@@ -70,6 +70,10 @@ pub(crate) struct Hot {
     pub lod: u8,
     /// The level it cross-fades from, and the frame (low 32 bits) the fade started.
     pub lod_from: u8,
+    /// The transform scales its three axes alike (within a few percent). Impostors are baked
+    /// from the mesh and drawn with one scale, so a stretched piece (a spring scaled to its
+    /// length) is never one. Fits in the padding before `lod_frame`.
+    pub uniform: bool,
     pub lod_frame: u32,
 }
 
@@ -697,6 +701,7 @@ impl MeshScene {
                     flags: 0,
                     lod: LOD_UNSET,
                     lod_from: LOD_UNSET,
+                    uniform: true,
                     lod_frame: 0,
                 });
                 s
@@ -718,6 +723,7 @@ impl MeshScene {
         let mirrored = transform.0.matrix3.determinant() < 0.0;
         self.hot[s] = Hot {
             scale: max_scale(&transform),
+            uniform: uniform_scale(&transform),
             max_distance: max,
             dither: fade,
             cast_texels,
@@ -803,6 +809,19 @@ fn count(users: &mut Vec<u32>, index: u32, delta: i32) {
         users.resize(i + 1, 0);
     }
     users[i] = users[i].saturating_add_signed(delta);
+}
+
+/// Whether the transform's axes are scaled alike, to 3% (`Hot::uniform`).
+pub(crate) fn uniform_scale(gt: &GlobalTransform) -> bool {
+    let m = gt.0.matrix3;
+    let l = [
+        m.x_axis.length_squared(),
+        m.y_axis.length_squared(),
+        m.z_axis.length_squared(),
+    ];
+    let (lo, hi) = (l[0].min(l[1]).min(l[2]), l[0].max(l[1]).max(l[2]));
+    // Squared lengths: 1.03^2.
+    lo * 1.0609 >= hi
 }
 
 fn set_transform(cold: &mut Cold, transform: GlobalTransform) {
@@ -892,6 +911,33 @@ mod tests {
         assert_eq!(scene.hot.len(), 1);
         assert_eq!(scene.cold[0].entity, new);
         assert_eq!(scene.slot_of[new.index_u32() as usize], (new, 0));
+    }
+
+    /// A piece stretched along one axis (a spring scaled to its length) is never drawn as an
+    /// impostor, which is drawn with one scale; turned and evenly scaled ones may be.
+    #[test]
+    fn a_stretched_piece_is_not_uniformly_scaled() {
+        let mut world = World::new();
+        let a = spawn(&mut world, 1.0, 0, 0);
+        let mut scene = MeshScene::default();
+        scene.ensure_query(&mut world);
+        scene.sync(&world, 1);
+        assert!(scene.hot[slot(&scene, a)].uniform);
+        *world.get_mut::<GlobalTransform>(a).unwrap() = GlobalTransform::from(
+            Transform::from_xyz(1.0, 0.0, 0.0)
+                .with_rotation(Quat::from_rotation_z(0.7))
+                .with_scale(Vec3::splat(2.5)),
+        );
+        scene.sync(&world, 2);
+        assert!(
+            scene.hot[slot(&scene, a)].uniform,
+            "turned and evenly scaled"
+        );
+        *world.get_mut::<GlobalTransform>(a).unwrap() = GlobalTransform::from(
+            Transform::from_xyz(1.0, 0.0, 0.0).with_scale(Vec3::new(1.0, 0.4, 1.0)),
+        );
+        scene.sync(&world, 3);
+        assert!(!scene.hot[slot(&scene, a)].uniform, "stretched");
     }
 
     #[test]

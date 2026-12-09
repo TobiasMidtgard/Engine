@@ -1208,12 +1208,14 @@ impl Cull<'_> {
         };
         // Far away, meshes whose levels of detail can't get cheap are drawn as impostors,
         // baked the first time one is that small. The bake keeps no emission, so glowing
-        // materials stay meshes.
+        // materials stay meshes. The impostor is drawn with one scale (its model matrix's
+        // first column), so a mesh stretched along one axis stays a mesh.
         let impostor_ok = self.p.impostor_pixels > 0.0
             && self.impostors.is_some()
             && !mat.blend
             && !mat.glows
-            && mesh.impostor;
+            && mesh.impostor
+            && hot.uniform;
         // Size on screen in units of the impostor threshold: from 1 down to `IMPOSTOR_FADE`
         // both are drawn (the cross-fade), under that the impostor alone.
         let size = meters_per_pixel.map_or(f32::INFINITY, |m| {
