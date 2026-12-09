@@ -371,8 +371,19 @@ fn fs_reflect_resolve(in: FullscreenOut) -> @location(0) vec4<f32> {
         return written(vec4<f32>(own.rgb, own_cover), own.w != 0.0);
     }
     let size = size_i();
-    let blurred = saturate(radius * 0.5 - 1.0);
-    let lod = clamp(log2(max(radius, 1.0)) - 2.0, 0.0, f32(textureNumLevels(previous_blur) - 1u));
+    // At a grazing angle the reflection's lobe is as tall on screen as `radius` (along the
+    // surface's normal drawn on the screen: up the picture for a floor) but narrower across it
+    // by n·v: a lamp or a lit window mirrored in a wet street is a streak toward the camera,
+    // not a round blur (Stachowiak and Uludag 2015 narrow their cone so at grazing angles;
+    // the elongation of a GGX lobe seen edge-on, Karis 2013). The taps spread over that ellipse
+    // and the blurred chain is read at the width across.
+    let n_dot_v = saturate(dot(n, normalize(-pos)));
+    let along_screen = vec2<f32>(n.x, -n.y);
+    let tilt = length(along_screen);
+    let up = select(vec2<f32>(0.0, -1.0), along_screen / max(tilt, 1e-6), tilt > 1e-3);
+    let across = mix(1.0, max(n_dot_v, 0.1), saturate(tilt * 4.0));
+    let blurred = saturate(radius * across * 0.5 - 1.0);
+    let lod = clamp(log2(max(radius * across, 1.0)) - 2.0, 0.0, f32(textureNumLevels(previous_blur) - 1u));
     let noise = interleaved_gradient_noise(vec2<f32>(px) + frame.time.w * 5.588238);
     let angle0 = noise * TAU;
     // How far from the surface's plane a tap may lie (its own bumps, and the depth's steps).
@@ -385,7 +396,8 @@ fn fs_reflect_resolve(in: FullscreenOut) -> @location(0) vec4<f32> {
     for (var i = 0; i < RESOLVE_TAPS; i++) {
         let t = (f32(i) + 0.5) / f32(RESOLVE_TAPS);
         let a = angle0 + f32(i) * 2.39996323;
-        let o = vec2<f32>(cos(a), sin(a)) * sqrt(t) * radius;
+        let e = vec2<f32>(cos(a), sin(a)) * sqrt(t) * radius;
+        let o = up * e.x + vec2<f32>(-up.y, up.x) * (e.y * across);
         let q = clamp(vec2<i32>(floor(vec2<f32>(px) + 0.5 + o)), vec2<i32>(0), size - 1);
         let qz = textureLoad(depth_input, q, 0);
         let q_nr = textureLoad(normal_input, q, 0);
