@@ -3321,6 +3321,8 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
         return;
     }
     let law = law.clone();
+    // When word of each region fades and how long its bar runs (round 44), as story.law says.
+    let told = engine_script::bounty::describe(world);
     ui.add_space(8.0);
     let top = ui.vertical(|ui| heading(ui, "🔒 The law")).response;
     if tab.scroll_to.as_deref() == Some("law") {
@@ -3349,9 +3351,16 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                 .strong()
                 .color(ODDS_BAD),
             );
+            if s.sanctuary {
+                ui.label(
+                    RichText::new("  in sanctuary at a shrine: the watch can't take them there")
+                        .color(SPOT_COOL),
+                );
+            }
             ui.add_space(4.0);
         }
         for (name, r) in &law.regions {
+            let about = &told["regions"][name.as_str()];
             let owed = if r.bounty > 0 {
                 RichText::new(format!("{name}: {} chits owed", r.bounty))
                     .strong()
@@ -3395,6 +3404,27 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                 }
                 ui.label(RichText::new(text).color(theme::TEXT_DIM));
             }
+            if let Some(h) = about["fades_in_h"].as_f64() {
+                let when = hours_words(h);
+                let text = if told["here"].as_str() == Some(name.as_str()) {
+                    format!("  word of it fades {when} after they leave")
+                } else {
+                    format!("  word of it fades in {when} if they keep away")
+                };
+                ui.label(RichText::new(text).color(WHEN));
+            }
+            let barred = about["barred_h"].as_f64().unwrap_or(0.0);
+            if barred > 0.0 {
+                let leave = about["leave_h"].as_f64().unwrap_or(0.0);
+                let mut text = format!("  abjured: barred for {}", hours_words(barred));
+                if leave > 0.0 {
+                    text += &format!(
+                        ", {} to be gone (the watch lets them go)",
+                        hours_words(leave)
+                    );
+                }
+                ui.label(RichText::new(text).color(ODDS_BAD));
+            }
             if r.let_off {
                 ui.label(theme::dim("  let off here once: not again"));
             }
@@ -3406,6 +3436,20 @@ fn law_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             }
         }
     });
+}
+
+/// Game hours in words: "5 hours", "a day", "about 3 days".
+fn hours_words(h: f64) -> String {
+    let days = (h / 24.0).round();
+    if h < 23.5 {
+        format!("{} hours", h.ceil().max(1.0))
+    } else if days <= 1.0 {
+        "a day".to_string()
+    } else if (h / 24.0 - days).abs() < 0.05 {
+        format!("{days} days")
+    } else {
+        format!("about {days} days")
+    }
 }
 
 fn facts(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {

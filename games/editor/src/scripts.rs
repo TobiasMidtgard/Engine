@@ -12140,6 +12140,12 @@ struct LawShot {
     released: Option<f64>,
     way_in: usize,
     way_out: usize,
+    /// Round 44: the player runs for the shrine after the theft; when they got there, when they
+    /// confessed, and when they set off out of the yard.
+    sanctuary: bool,
+    at_shrine: Option<f64>,
+    confessed: Option<f64>,
+    leaving: Option<f64>,
 }
 
 /// The cell door of the law shots: what the stand-in `game.door` was told, and how far open
@@ -12236,6 +12242,7 @@ fn law_escort_drive(world: &mut World) {
     };
     let (kept_up, released, way_in, way_out) =
         (shot.kept_up, shot.released, shot.way_in, shot.way_out);
+    let (sanctuary, stolen, leaving) = (shot.sanctuary, shot.stolen.is_some(), shot.leaving);
     let Some(me) = engine_script::quest_world::player(world) else {
         return;
     };
@@ -12243,6 +12250,28 @@ fn law_escort_drive(world: &mut World) {
         return;
     };
     let flat = |a: DVec3, b: DVec3| DVec3::new(b.x - a.x, 0.0, b.z - a.z);
+    // Round 44: from the stall they run for the shrine, and once sworn to leave walk off.
+    if sanctuary && stolen {
+        let (goal, speed) = if leaving.is_some() {
+            (LAW_GONE, 1.4)
+        } else {
+            (LAW_SHRINE_FEET, 3.2)
+        };
+        let d = flat(p, goal);
+        if d.length() < 0.05 {
+            if leaving.is_none() && world.resource::<LawShot>().at_shrine.is_none() {
+                let now = law_now(world);
+                world.resource_mut::<LawShot>().at_shrine = Some(now);
+            }
+            return;
+        }
+        let step = (speed * dt).min(d.length());
+        if let Some(mut t) = world.get_mut::<Transform>(me) {
+            t.translation += d.normalize() * step;
+            t.rotation = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+        }
+        return;
+    }
     let (goal, speed) = match escort_leg(world) {
         // Let out: back out of the cell.
         _ if released.is_some() => {
@@ -12298,6 +12327,12 @@ const LAW_CELL: DVec3 = DVec3::new(-5.4, 0.0, -4.4);
 const LAW_PLAYER: DVec3 = DVec3::new(1.3, 0.6, 2.25);
 /// Where the player hangs back to when the watchman sets off, away from the lockup.
 const LAW_DAWDLE: DVec3 = DVec3::new(4.3, 0.6, 2.7);
+/// The shrine of the sanctuary shots (round 44) against the yard's back wall: its altar, and
+/// where the player stands before it.
+const LAW_SHRINE: DVec3 = DVec3::new(4.0, 0.0, -4.95);
+const LAW_SHRINE_FEET: DVec3 = DVec3::new(4.0, 0.6, -3.55);
+/// Where the player walks off to once they have sworn to leave: out across the yard.
+const LAW_GONE: DVec3 = DVec3::new(8.5, 0.6, 9.0);
 /// The cell's barred door (`game.door`'s name for it), hung at the doorway's west side.
 const LAW_DOOR: &str = "village cell door";
 const LAW_HINGE: DVec3 = DVec3::new(-5.45, 0.0, -3.175);
@@ -12386,7 +12421,7 @@ const LAW_FOLK: [LawFolk; 6] = [
     ),
 ];
 
-fn law_market(world: &mut World, editor: &mut Editor, root: &Path) {
+fn law_market(world: &mut World, editor: &mut Editor, root: &Path, shrine: bool) {
     use engine::render::MaterialPreset;
     use engine::world::{SpotKind, UseSpot};
     // The courtyard's crates, barrel, ramp and stones stand where the market goes, and the
@@ -12593,18 +12628,37 @@ fn law_market(world: &mut World, editor: &mut Editor, root: &Path) {
             ChildOf(e),
         ));
     }
+    // Round 44: a shrine against the yard's back wall (a stone altar, a standing stone behind
+    // it, two candles), the Valley's sanctuary.
+    if shrine {
+        law_shrine(world, editor);
+    }
     // The lockup's cell, a place of the Valley's (the courtyard is in the village's ring), its
-    // door, and the guard room in front of it where the watchman waits (round 43).
+    // door, and the guard room in front of it where the watchman waits (round 43); the shrine.
+    let mut places = vec![
+        json!({"id": "village.lockup.cell", "name": "the village lockup", "kind": "cell",
+               "region": "the Valley", "at": [LAW_CELL.x, 0.0, LAW_CELL.z], "radius": 1.0,
+               "door": LAW_DOOR}),
+        json!({"id": "village.lockup", "name": "the village lockup's guard room",
+               "kind": "lockup", "region": "the Valley",
+               "at": [LAW_GUARD_ROOM.x, 0.0, LAW_GUARD_ROOM.z], "radius": 1.2}),
+    ];
+    if shrine {
+        places.push(json!({"id": "village.shrine", "name": "the village shrine",
+                           "kind": "shrine", "region": "the Valley",
+                           "at": [LAW_SHRINE_FEET.x, 0.0, LAW_SHRINE_FEET.z - 0.4],
+                           "radius": 1.6}));
+    }
     let _ = std::fs::write(
         root.join("places/law_shots.places"),
         format!(
-            "// The law shots' lockup (rounds 42, 43), in the courtyard: SHOT-ONLY.\n[{},\n{}]\n",
-            json!({"id": "village.lockup.cell", "name": "the village lockup", "kind": "cell",
-                   "region": "the Valley", "at": [LAW_CELL.x, 0.0, LAW_CELL.z], "radius": 1.0,
-                   "door": LAW_DOOR}),
-            json!({"id": "village.lockup", "name": "the village lockup's guard room",
-                   "kind": "lockup", "region": "the Valley",
-                   "at": [LAW_GUARD_ROOM.x, 0.0, LAW_GUARD_ROOM.z], "radius": 1.2}),
+            "// The law shots' lockup and shrine (rounds 42 to 44), in the courtyard: \
+             SHOT-ONLY.\n[{}]\n",
+            places
+                .iter()
+                .map(Value::to_string)
+                .collect::<Vec<_>>()
+                .join(",\n")
         ),
     );
     let player = engine_script::quest_world::player(world);
@@ -12678,6 +12732,20 @@ fn law_cell_view(_: &mut World) -> (DVec3, DVec3) {
     )
 }
 
+/// Once the watchman has stopped the player and his options show: the guard's "Stop right
+/// there!" still over them (or, before round 42, the guard just standing there).
+fn law_stopped(w: &mut World) -> bool {
+    let now = law_now(w);
+    let stopped = w
+        .get_resource::<engine_script::bounty::Law>()
+        .is_some_and(|l| l.stop.is_some());
+    if stopped && w.resource::<LawShot>().stopped.is_none() {
+        w.resource_mut::<LawShot>().stopped = Some(now);
+    }
+    let since = w.resource::<LawShot>().stopped.map_or(0.0, |s| now - s);
+    (stopped && law_options(w) && since > 0.8) || since > 2.0 || law_clock(w) > 120.0
+}
+
 /// Whether the watchman's conversation shows its options.
 fn law_options(world: &mut World) -> bool {
     call_api(world, "story.state", json!({}))
@@ -12693,7 +12761,7 @@ fn law_options(world: &mut World) -> bool {
 /// lockup, and the Story tab's law panel. `law_before`: the same with the watch's conversation
 /// taken out of the scripts, as NPC AI's law played before this round (no game side).
 pub fn law_shots(dir: String, before: bool) -> ShotScript {
-    law_script(dir, before, false)
+    law_script(dir, before, false, false)
 }
 
 /// `editor --headless --size 2560x1440 --shots <dir> --script escort`: round 43's walk to the
@@ -12703,7 +12771,137 @@ pub fn law_shots(dir: String, before: bool) -> ShotScript {
 /// then the Story tab's law panel. The player is walked by the shot (SHOT-ONLY), the door is
 /// the shot's stand-in game.door.
 pub fn escort_shots(dir: String) -> ShotScript {
-    law_script(dir, false, true)
+    law_script(dir, false, true, false)
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script sanctuary`: round 44's sanctuary,
+/// after the law shots' theft (not shot again): the player runs from the stall to the shrine
+/// against the yard's back wall before the watchman gets to them; he can't take them there and
+/// says so (law.yarn `Sanctuary`, in the Story tab); they confess and abjure the Valley (the
+/// cloth and the chits forfeit, a day to be gone, then barred), and the law panel shows it
+/// with a charge on the Bell Road fading (SHOT-ONLY: set back on the clock, the clock being
+/// stopped for the shots); then they walk off across the yard and nobody stops them. The
+/// player is walked by the shot.
+pub fn sanctuary_shots(dir: String) -> ShotScript {
+    law_script(dir, false, false, true)
+}
+
+/// The sanctuary shots' shrine: a stone altar, a standing stone behind it, two candles.
+fn law_shrine(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    film_block(
+        world,
+        editor,
+        "Shrine altar",
+        LAW_SHRINE + DVec3::new(0.0, 0.45, 0.0),
+        Vec3::new(1.5, 0.9, 0.7),
+        0.0,
+        preset(MaterialPreset::Rock),
+    );
+    film_block(
+        world,
+        editor,
+        "Shrine standing stone",
+        LAW_SHRINE + DVec3::new(0.0, 1.25, -0.6),
+        Vec3::new(0.7, 2.5, 0.35),
+        0.0,
+        preset(MaterialPreset::Rock),
+    );
+    for (k, x) in [-0.5, 0.5].into_iter().enumerate() {
+        editor::spawn_with(
+            world,
+            editor,
+            format!("Shrine candle {k}"),
+            vec![(
+                "MeshRenderer",
+                serde_json::to_value(MeshRenderer::new(
+                    Shape::Cuboid {
+                        size: [0.08, 0.26, 0.08],
+                    },
+                    StandardMaterial::hex(0xf2ead2),
+                ))
+                .unwrap_or_default(),
+            )],
+            Transform::from_translation(LAW_SHRINE + DVec3::new(x, 1.03, 0.1)),
+        );
+    }
+}
+
+/// From the market side toward the shrine: the player at it, the villagers and the watchman
+/// coming.
+fn law_shrine_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(9.0, 4.2, 6.0), DVec3::new(3.6, 0.7, -2.6))
+}
+
+/// Across the yard toward the shrine from where the player walks to: them coming away from it,
+/// the watchman and the villagers letting them by.
+fn law_let_go_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(9.8, 3.4, 11.5), DVec3::new(4.8, 0.7, -1.0))
+}
+
+/// The shrine from the stall's side, the player before it.
+fn law_shrine_close_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(1.2, 2.6, -0.3), DVec3::new(4.3, 0.7, -4.1))
+}
+
+/// The player at the shrine and the watchman by them, from the yard's west side.
+fn law_sanctuary_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = live_player_at(world).unwrap_or(LAW_SHRINE_FEET);
+    let g = law_guard_at(world).unwrap_or(p + DVec3::new(1.5, 0.0, 1.5));
+    let mid = DVec3::new((p.x + g.x) * 0.5, 0.0, (p.z + g.z) * 0.5);
+    (
+        mid + DVec3::new(-3.4, 2.1, 3.6),
+        mid + DVec3::new(0.3, 0.8, -0.5),
+    )
+}
+
+/// Picks the watchman's option beginning `start` once his options show (true once picked).
+fn choose_option(w: &mut World, start: &str) -> bool {
+    if !law_options(w) {
+        return false;
+    }
+    let options = call_api(w, "story.state", json!({}))
+        .map(|s| s["current"]["options"].clone())
+        .unwrap_or_default();
+    let Some(pick) = options.as_array().and_then(|o| {
+        o.iter()
+            .position(|t| t.as_str().is_some_and(|t| t.starts_with(start)))
+    }) else {
+        return false;
+    };
+    call_api(w, "story.choose", json!({"index": pick + 1})).is_ok()
+}
+
+/// The sanctuary shots' charges on the Bell Road (SHOT-ONLY, the clock being stopped): a
+/// trespass three days back and a small theft a day after it, the player away since: the next
+/// look at the ledger forgets the trespass (2 days), and the theft (3) has most of a day to go.
+fn law_bell_road_charges(world: &mut World) {
+    let now = engine_script::quest_world::game_hours(world);
+    let mut law = world.resource_mut::<engine_script::bounty::Law>();
+    let r = law.regions.entry("the Bell Road".into()).or_default();
+    r.charges = vec![
+        engine_script::bounty::Charge {
+            crime: "trespass".into(),
+            chits: engine_script::bounty::TRESPASS,
+            place: "halfbell.bunkroom".into(),
+            witness: "Hedda".into(),
+            hours: now - 70.0,
+            ..Default::default()
+        },
+        engine_script::bounty::Charge {
+            crime: "theft".into(),
+            chits: 14,
+            place: "halfbell.yard".into(),
+            witness: "Old Bertil".into(),
+            goods: "Copper pot".into(),
+            hours: now - 52.0,
+        },
+    ];
+    r.bounty = engine_script::bounty::TRESPASS + 14;
+    r.last_seen = now - 52.0;
+    law.checked = f64::NEG_INFINITY;
+    law.version += 1;
 }
 
 /// Picks "I'll come quietly" once the watchman's options show (true once picked).
@@ -12758,7 +12956,7 @@ fn law_bars_view(_: &mut World) -> (DVec3, DVec3) {
     (DVec3::new(-5.3, 2.4, 1.6), DVec3::new(-5.2, 0.7, -4.0))
 }
 
-fn law_script(dir: String, before: bool, escort: bool) -> ShotScript {
+fn law_script(dir: String, before: bool, escort: bool, sanctuary: bool) -> ShotScript {
     let _ = std::fs::create_dir_all(&dir);
     let root = std::fs::canonicalize(&dir)
         .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
@@ -12770,7 +12968,7 @@ fn law_script(dir: String, before: bool, escort: bool) -> ShotScript {
             if before {
                 let _ = std::fs::remove_file(root.join("dialogue/shared/law.yarn"));
             }
-            law_market(world, editor, &root);
+            law_market(world, editor, &root, sanctuary);
             stand_in_cell_door(world);
         }
     };
@@ -12793,6 +12991,7 @@ fn law_script(dir: String, before: bool, escort: bool) -> ShotScript {
         let now = law_now(world);
         world.insert_resource(LawShot {
             began: Some(now),
+            sanctuary,
             ..Default::default()
         });
         world.resource_mut::<crate::story::StoryTab>().scroll_to = Some("conversation".into());
@@ -12846,24 +13045,100 @@ fn law_script(dir: String, before: bool, escort: bool) -> ShotScript {
         },
         LiveMoment {
             name: "r42_02_the_watchman",
-            when: |w| {
-                let now = law_now(w);
-                let stopped = w
-                    .get_resource::<engine_script::bounty::Law>()
-                    .is_some_and(|l| l.stop.is_some());
-                if stopped && w.resource::<LawShot>().stopped.is_none() {
-                    w.resource_mut::<LawShot>().stopped = Some(now);
-                }
-                let since = w.resource::<LawShot>().stopped.map_or(0.0, |s| now - s);
-                // The guard's "Stop right there!" still over them (or, before this round, the
-                // guard just standing there).
-                (stopped && law_options(w) && since > 0.8) || since > 2.0 || law_clock(w) > 120.0
-            },
+            when: law_stopped,
             camera: law_guard_view,
             layout: film_view_layout,
         },
     ];
-    if escort {
+    if sanctuary {
+        // Round 42's market and theft aren't shot again; the stop is at the shrine.
+        moments.truncate(2);
+        for m in &mut moments {
+            m.name = "";
+        }
+        moments.extend([
+            LiveMoment {
+                name: "r44_00_to_the_shrine",
+                when: |w| {
+                    let now = law_now(w);
+                    let there = w
+                        .resource::<LawShot>()
+                        .at_shrine
+                        .is_some_and(|t| now - t > 0.8);
+                    let stopped = w
+                        .get_resource::<engine_script::bounty::Law>()
+                        .is_some_and(|l| l.stop.is_some());
+                    let since = now - w.resource::<LawShot>().stolen.unwrap_or(now);
+                    there || stopped || since > 15.0
+                },
+                camera: law_shrine_view,
+                layout: film_view_layout,
+            },
+            // "You can't stay in there forever": the Story tab on the watch's script, its talk
+            // at the shrine playing (opened a moment before, as round 42's "what to say").
+            LiveMoment {
+                name: "r44_01_sanctuary",
+                when: |w| {
+                    let now = law_now(w);
+                    let Some(at) = w.resource::<LawShot>().opened else {
+                        if law_stopped(w) {
+                            crate::story::open(w, "dialogue/shared/law.yarn");
+                            w.resource_mut::<LawShot>().opened = Some(now);
+                        }
+                        return false;
+                    };
+                    now - at > 1.5
+                },
+                camera: law_sanctuary_view,
+                layout: story_layout,
+            },
+            // "I confess. I'll leave the Valley and not come back." The Bell Road's charges are
+            // set back on the stopped clock for the panel (SHOT-ONLY).
+            LiveMoment {
+                name: "",
+                when: |w| {
+                    if !choose_option(w, "I confess") {
+                        return law_now(w) - w.resource::<LawShot>().opened.unwrap_or(0.0) > 30.0;
+                    }
+                    let now = law_now(w);
+                    w.resource_mut::<LawShot>().confessed = Some(now);
+                    law_bell_road_charges(w);
+                    true
+                },
+                camera: law_shrine_close_view,
+                layout: story_layout,
+            },
+            LiveMoment {
+                name: "r44_02_the_law_panel",
+                when: |w| {
+                    let now = law_now(w);
+                    now - w.resource::<LawShot>().confessed.unwrap_or(now) > 1.5
+                },
+                camera: law_shrine_close_view,
+                layout: story_layout,
+            },
+            // A day to be gone, and the watch lets them go: they walk off across the yard.
+            LiveMoment {
+                name: "",
+                when: |w| {
+                    let now = law_now(w);
+                    w.resource_mut::<LawShot>().leaving = Some(now);
+                    true
+                },
+                camera: law_let_go_view,
+                layout: film_view_layout,
+            },
+            LiveMoment {
+                name: "r44_03_let_go",
+                when: |w| {
+                    let now = law_now(w);
+                    now - w.resource::<LawShot>().leaving.unwrap_or(now) > 4.0
+                },
+                camera: law_let_go_view,
+                layout: film_view_layout,
+            },
+        ]);
+    } else if escort {
         // Round 42's shots aren't taken again: its moments only move the story on.
         for m in &mut moments {
             m.name = "";
@@ -13064,7 +13339,7 @@ fn law_script(dir: String, before: bool, escort: bool) -> ShotScript {
         ]);
     }
     let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "law"));
-    let frames = if escort { 3200 } else { 2400 };
+    let frames = if escort || sanctuary { 3200 } else { 2400 };
     let mut steps = vec![
         Step::Do(Box::new(setup)),
         Step::Tool(crate::editor::Tool::Select),
