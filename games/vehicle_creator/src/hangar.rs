@@ -58,6 +58,12 @@ pub fn setup(
     if let Projection::Perspective { near, .. } = &mut camera.projection {
         *near = 0.05;
     }
+    // `--dusk`: the sun just under the horizon, the sky's afterglow lighting the apron and
+    // the camera exposed for it (about EV 4), so anything glowing shows as it would.
+    let dusk = std::env::args().any(|a| a == "--dusk");
+    if dusk {
+        camera = camera.with_exposure(Exposure::Manual { ev100: 4.0 });
+    }
     commands.spawn((
         Name::new("camera"),
         camera,
@@ -67,13 +73,29 @@ pub fn setup(
     // Late-afternoon sun from the camera's left, high enough to model every curve.
     commands.spawn((
         Name::new("sun"),
-        DirectionalLight {
-            color: [1.0, 0.95, 0.88],
-            illuminance: 95_000.0,
-            cast_shadows: true,
-            angular_size_deg: 0.53,
+        if dusk {
+            DirectionalLight {
+                color: [1.0, 0.52, 0.28],
+                illuminance: 220.0,
+                cast_shadows: true,
+                angular_size_deg: 0.53,
+            }
+        } else {
+            DirectionalLight {
+                color: [1.0, 0.95, 0.88],
+                illuminance: 95_000.0,
+                cast_shadows: true,
+                angular_size_deg: 0.53,
+            }
         },
-        Transform::default().looking_at(DVec3::new(-0.45, -0.55, -0.7), Vec3::Y),
+        Transform::default().looking_at(
+            if dusk {
+                DVec3::new(-0.55, -0.03, -0.83)
+            } else {
+                DVec3::new(-0.45, -0.55, -0.7)
+            },
+            Vec3::Y,
+        ),
     ));
     // Painted guide lines: a yellow cross and a ring under the craft.
     let paint = StandardMaterial::hex(0xd9a520).with_roughness(0.7);

@@ -15,6 +15,7 @@ pub fn all() -> Vec<(&'static str, CraftDesign)> {
         ("coupe", coupe()),
         ("saloon", saloon()),
         ("van", van()),
+        ("buggy", buggy()),
         ("pickup", pickup()),
         ("speedboat", speedboat()),
         ("airship", airship()),
@@ -306,6 +307,80 @@ pub fn van() -> CraftDesign {
                 PartKind::Motor,
                 &with(
                     engine::standard_params(PartKind::Motor, "2.0 diesel"),
+                    &[("gears", 6.0)],
+                ),
+            ),
+            Attach::node("engine"),
+        ),
+        Some(body),
+    );
+    d
+}
+
+/// A mid-engined, rear-drive desert buggy: a tube frame on long-travel suspension and
+/// gravel tyres.
+pub fn buggy() -> CraftDesign {
+    let mut d = CraftDesign::new("Buggy", CraftKind::Car);
+    d.livery = Livery {
+        primary: 0xe0751c,
+        secondary: 0x1b1d20,
+        accent: 0xf2c230,
+        trim: 0x26282b,
+    };
+    let body = d.add(
+        part(
+            PartKind::CarBody,
+            &[
+                ("style", 4.0),
+                ("length", 3.95),
+                ("width", 2.05),
+                ("height", 1.30),
+                ("wheelbase", 2.65),
+                ("cabin", 0.45),
+                ("clearance", 0.34),
+                ("wheel_radius", 0.42),
+            ],
+        ),
+        None,
+    );
+    let wheel = |steer: f32, drive: f32, w: f32| {
+        part(
+            PartKind::Wheel,
+            &[
+                ("radius", 0.40),
+                ("width", w),
+                ("travel", 0.38),
+                ("steer", steer),
+                ("drive", drive),
+                ("style", 1.0),
+                ("compound", 4.0),
+                ("ride_hz", 1.2),
+                ("damping", 0.5),
+                ("camber", 0.0),
+                ("camber_gain", -6.0),
+            ],
+        )
+    };
+    d.add(
+        sym(
+            on(wheel(1.0, 0.0, 0.27), Attach::node("wheel_front")),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        sym(
+            on(wheel(0.0, 1.0, 0.31), Attach::node("wheel_rear")),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Motor,
+                &with(
+                    engine::standard_params(PartKind::Motor, "2.0 I4 turbo"),
                     &[("gears", 6.0)],
                 ),
             ),

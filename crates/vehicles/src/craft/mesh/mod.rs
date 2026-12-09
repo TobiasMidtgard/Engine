@@ -8,10 +8,12 @@
 //! mesh.
 
 pub mod car_body;
+pub mod car_buggy;
 pub mod car_sculpt;
 pub mod engines;
 pub mod fuselage;
 pub mod launcher;
+pub mod links;
 pub mod materials;
 pub mod parts;
 pub mod shapes;
@@ -112,6 +114,14 @@ enum CachedMover {
         tip: Vec3,
         pieces: Vec<Cached>,
     },
+    Link {
+        a: Vec3,
+        b: Vec3,
+        ride: [f32; 2],
+        stretch: bool,
+        hub_y: f32,
+        pieces: Vec<Cached>,
+    },
 }
 
 #[derive(Clone, Default)]
@@ -140,7 +150,8 @@ impl CachedDrawn {
             let (a, b): (&[Cached], Option<&Cached>) = match m {
                 CachedMover::Surface { pieces, .. }
                 | CachedMover::Swing { pieces, .. }
-                | CachedMover::Strut { pieces, .. } => (pieces, None),
+                | CachedMover::Strut { pieces, .. }
+                | CachedMover::Link { pieces, .. } => (pieces, None),
                 CachedMover::Prop { pieces, blur, .. } => (pieces, blur.as_ref()),
                 CachedMover::Wheel {
                     pieces, mirrored, ..
@@ -389,6 +400,32 @@ fn cached(world: &mut World, p: &Placed, ctx: Context) -> CachedDrawn {
                     axis: m(axis),
                     angle: if p.mirrored { -angle } else { angle },
                     tip: m(tip),
+                    pieces,
+                });
+            }
+            Mover::Link {
+                a,
+                b,
+                ride,
+                stretch,
+                hub_y,
+                pieces,
+            } => {
+                let pieces = merge_by_mat(pieces)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(k, pc)| Cached {
+                        mat: pc.mat,
+                        mesh: store(format!("{key}/k{mi}/{k}"), pc.mesh),
+                    })
+                    .collect();
+                let m = |v: Vec3| if p.mirrored { mirror_v(v) } else { v };
+                out.movers.push(CachedMover::Link {
+                    a: m(a),
+                    b: m(b),
+                    ride,
+                    stretch,
+                    hub_y,
                     pieces,
                 });
             }
@@ -728,6 +765,30 @@ pub fn spawn_anchored(
                     for c in pieces {
                         let r = renderer(world, c, &paint);
                         world.spawn((tf, r, ChildOf(parent), tag, strut));
+                    }
+                }
+                CachedMover::Link {
+                    a,
+                    b,
+                    ride,
+                    stretch,
+                    hub_y,
+                    pieces,
+                } => {
+                    let (parent, part) = hang(i, part_tf);
+                    let origin = part.translation.as_vec3();
+                    let link = links::SuspensionLink {
+                        a: origin + part.rotation * *a,
+                        b: origin + part.rotation * *b,
+                        ride: *ride,
+                        stretch: *stretch,
+                        hub_y: origin.y + *hub_y,
+                        wheel: None,
+                    };
+                    let tf = link.pose(0.0);
+                    for c in pieces {
+                        let r = renderer(world, c, &paint);
+                        world.spawn((tf, r, ChildOf(parent), tag, link));
                     }
                 }
             }

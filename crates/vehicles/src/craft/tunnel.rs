@@ -111,7 +111,7 @@ pub fn surface(placed: &[Placed]) -> Vec<[(Vec3, Vec3); 3]> {
                         push(p, &pc.mesh, Vec3::ZERO);
                     }
                 }
-                Mover::Strut { .. } => {}
+                Mover::Strut { .. } | Mover::Link { .. } => {}
                 Mover::Wheel { center, pieces, .. } => {
                     for pc in pieces {
                         push(p, &pc.mesh, *center);

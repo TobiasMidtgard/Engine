@@ -83,6 +83,19 @@ pub enum Mover {
         tip: Vec3,
         pieces: Vec<Piece>,
     },
+    /// A suspension link from `a` to `b` (part local, at the design ride height); each end
+    /// rises with the nearest wheel by its `ride` share (0 on the frame, 1 on the upright). Pieces are built along
+    /// +Y from the origin: one metre long and stretched to the link when `stretch`, else at
+    /// their own length and only turned (a damper body, a rigid upright).
+    Link {
+        a: Vec3,
+        b: Vec3,
+        ride: [f32; 2],
+        stretch: bool,
+        /// The wheel centre's design height (part local).
+        hub_y: f32,
+        pieces: Vec<Piece>,
+    },
 }
 
 /// A part's drawing.
@@ -2564,7 +2577,8 @@ mod tests {
                         | Mover::Prop { pieces, .. }
                         | Mover::Wheel { pieces, .. }
                         | Mover::Swing { pieces, .. }
-                        | Mover::Strut { pieces, .. } => pieces
+                        | Mover::Strut { pieces, .. }
+                        | Mover::Link { pieces, .. } => pieces
                             .iter()
                             .map(|p| p.mesh.triangle_count())
                             .sum::<usize>(),

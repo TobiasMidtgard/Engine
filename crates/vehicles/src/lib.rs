@@ -133,6 +133,7 @@ impl Plugin for VehiclesPlugin {
                 Update,
                 (
                     visuals::wheel_visuals,
+                    craft::mesh::links::suspension_links,
                     visuals::gear_visuals,
                     visuals::aircraft_visuals,
                     visuals::plume_visuals,
