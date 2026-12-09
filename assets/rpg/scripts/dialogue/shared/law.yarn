@@ -17,6 +17,10 @@
 // <<hold_till_morning>> holds them in the lockup till first light (`LockedTillMorning`), when
 // their pack is turned out: `Morning` they go free, `MorningFound` found_goods() is stolen and
 // owed. `PassAgain`: asked again by one who let them pass tonight.
+// Murder (Round 47): crime() is "murder" when they are named for a killing, slain() whom. The
+// watch takes no coin for a life and nobody talks their way out of one: <<pay_wergild>> pays
+// the wergild, wergild() chits, to the slain's household before him (can_pay_wergild()), else
+// it's the longest the lockup has (dead.yarn has the household's side).
 // STAND-IN LINES.
 #status:stand_in
 
@@ -30,13 +34,21 @@ title: Halt
     _: There you are. You ran from the watch once. Not twice. #line:2da4ab34
 <<elseif crime() == "returned">>
     _: You swore to leave {law_region()} and not come back. You came back. #line:999c3521
+<<elseif crime() == "murder" and slain() != "">>
+    _: Stand where you are. {slain()} lies dead, and you're named for it. #line:ad4c2c0e
+<<elseif crime() == "murder">>
+    _: Stand where you are. There's blood on the cobbles, and you're named for it. #line:c5b2056e
 <<else>>
     _: You were told to get out of a house that isn't yours, and you stayed. #line:5fdcdff0
 <<endif>>
 <<if stolen() > 0>>
     _: {stolen_goods()} goes back to whom it belongs. #line:c0fb2342
 <<endif>>
-_: That's {bounty()} chits owed to {law_region()}. Pay it, or it's {jail_time()} in the lockup. #line:49de53a3
+<<if crime() == "murder" and wergild() > 0>>
+    _: No coin pays the watch for a life. {slain()}'s wergild is owed to the household: {wergild()} chits, paid here, before me. Or it's {jail_time()} in the lockup. #line:18eea3bb
+<<else>>
+    _: That's {bounty()} chits owed to {law_region()}. Pay it, or it's {jail_time()} in the lockup. #line:49de53a3
+<<endif>>
 <<jump Choose>>
 ===
 
@@ -64,6 +76,17 @@ _: You've a day to be out of {law_region()}. Come back inside {abjure_days()} da
 
 title: Choose
 ---
+-> I'll pay the wergild to {slain()}'s household. ({wergild()} chits) <<if crime() == "murder" and can_pay_wergild()>> #line:8704e68e
+    <<pay_wergild>>
+    <<if ok()>>
+        _: Paid to the household, before the watch. The law's done with you for it. They may not be. #line:2a507ba1
+        <<if bounty() > 0>>
+            <<jump Choose>>
+        <<endif>>
+    <<else>>
+        _: {why()} Then it's the lockup. #line:5634fb93
+        <<jump Lockup>>
+    <<endif>>
 -> I'll pay. ({bounty()} chits) <<if can_pay()>> #line:e80f15f1
     <<pay_bounty>>
     <<if ok()>>
@@ -125,7 +148,7 @@ _: Stop! Stop, I said! #line:a8a5b24b
 
 title: Settle
 topic: I've come to pay what I owe.
-when: speaker_is_watch() and bounty() > 0
+when: speaker_is_watch() and bounty() > 0 and crime() != "murder"
 ---
 <<pay_bounty>>
 <<if ok()>>

@@ -1,0 +1,47 @@
+// The town's dead (bounty.rs `dead`, Round 47). NPC AI's villagers find a body, cry out, fetch
+// the watch to view it and name the killer if they saw it done; the household keeps vigil by
+// the body and then mourns at home. The game buries the dead the next morning, and the priest
+// says `Burial` at the grave (buried() is whom).
+// mourning() whether the speaker mourns one of their household now, mourned() whom;
+// killed_their_kin() whether the player killed one of their household. slain() is the one of
+// their household the player is charged with killing, wergild() what is owed for it and
+// can_pay_wergild() whether the player has it; <<pay_wergild>> pays it to the speaker and the
+// murder is answered (law.yarn has the watch's side).
+// STAND-IN LINES.
+#status:stand_in
+
+title: Greeting
+when: mourning() and mourned() != "" and not killed_their_kin()
+---
+_: Not today. We lost {mourned()}. #line:0a03bd8a
+<<stop>>
+===
+
+title: Greeting
+when: mourning() and mourned() != "" and killed_their_kin()
+---
+_: You. You come to this door, with {mourned()} hardly in the ground? #line:6dae0a15
+_: Get away from me. #line:c54aa5ca
+<<stop>>
+===
+
+title: Wergild
+topic: I've come about your dead.
+when: wergild() > 0
+---
+_: You come to me? After what you did to {slain()}? #line:5f8015d1
+-> I've come to pay the wergild. ({wergild()} chits) <<if can_pay_wergild()>> #line:c60521dd
+    <<pay_wergild>>
+    <<if ok()>>
+        _: That's what the law says a life is worth. Leave it on the table and go. #line:fd4a5c33
+    <<else>>
+        _: {why()} #line:0e449b4b
+    <<endif>>
+-> I'm sorry. That's all. #line:c766c27d
+    _: Sorry. Get out of my house. #line:4261787f
+===
+
+title: Burial
+---
+_: We give you back to the earth, {buried()}. Rest now. #line:d8fbb8d5
+===

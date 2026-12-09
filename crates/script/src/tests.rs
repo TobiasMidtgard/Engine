@@ -14058,6 +14058,7 @@ fn stolen_goods_given_back_to_their_owner_earn_a_reward_and_cut_the_charge() {
                 witness: "Merchant Ilse".into(),
                 goods: "Copper pot".into(),
                 hours: 0.0,
+                ..Default::default()
             },
             crate::bounty::Charge {
                 crime: "theft".into(),
@@ -14066,6 +14067,7 @@ fn stolen_goods_given_back_to_their_owner_earn_a_reward_and_cut_the_charge() {
                 witness: "Merchant Ilse".into(),
                 goods: "Bolt of cloth".into(),
                 hours: 0.0,
+                ..Default::default()
             },
         ];
         r.bounty = 55;
@@ -14131,5 +14133,388 @@ fn stolen_goods_given_back_to_their_owner_earn_a_reward_and_cut_the_charge() {
             .iter()
             .any(|n| n == "Watchman Aldo waits outside the market shrine for them to come out"),
         "{l}"
+    );
+}
+
+// ------------------------------------------------------------- the town's dead (bounty/dead.rs)
+
+/// NPC AI's `Resident` as the law reads it (through the registry, by name).
+#[derive(Component, Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct DeadResident {
+    id: String,
+    home: String,
+    groups: Vec<String>,
+}
+
+/// The dead's tests: the law town with dead.yarn and the shared talk, NPC AI's `Resident`
+/// registered, and four residents: Hal the smith and Maud of one household (home
+/// `town.ward`), Old Bertil of another, and Father Anselm, the priest, by the market shrine.
+/// (town, hal, maud, bertil)
+fn dead_town(chits: u64) -> (LawTown, Entity, Entity, Entity) {
+    let mut t = law_town(chits);
+    t._folder.write(
+        "dialogue/shared/dead.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/dead.yarn"),
+    );
+    t._folder.write(
+        "dialogue/shared/talk.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/talk.yarn"),
+    );
+    let app = &mut t.app;
+    if app
+        .world
+        .get_resource::<Messages<engine_world::Died>>()
+        .is_none()
+    {
+        app.add_message::<engine_world::Died>();
+    }
+    app.register_component_named::<DeadResident>("Resident", "NPC AI's resident (a test's).");
+    let mut folk = |name: &str, id: &str, home: &str, groups: &[&str], at: DVec3| {
+        app.world
+            .spawn((
+                Name::new(name.to_string()),
+                Transform::from_translation(at),
+                crate::quest_world::Talk::default(),
+                DeadResident {
+                    id: id.into(),
+                    home: home.into(),
+                    groups: groups.iter().map(|g| g.to_string()).collect(),
+                },
+            ))
+            .id()
+    };
+    let hal = folk(
+        "Hal",
+        "npc.hal",
+        "town.ward",
+        &["trade.smith"],
+        DVec3::new(4.0, 0.0, 3.0),
+    );
+    let maud = folk(
+        "Maud",
+        "npc.maud",
+        "town.ward",
+        &[],
+        DVec3::new(6.0, 0.0, 4.0),
+    );
+    let bertil = folk(
+        "Old Bertil",
+        "npc.bertil",
+        "town.mill",
+        &[],
+        DVec3::new(-2.0, 0.0, 5.0),
+    );
+    folk(
+        "Father Anselm",
+        "npc.priest",
+        "town.manse",
+        &["trade.priest"],
+        DVec3::new(-9.0, 0.0, 1.5),
+    );
+    t.app.update_n(2);
+    (t, hal, maud, bertil)
+}
+
+/// `who` dies at `by`'s hand (engine_world's `Died`).
+fn kill(app: &mut App, who: Entity, by: Entity) {
+    app.world
+        .resource_mut::<Messages<engine_world::Died>>()
+        .write(engine_world::Died {
+            entity: who,
+            killer: Some(by),
+            cause: engine_world::DamageKind::Slash,
+            point: DVec3::ZERO,
+        });
+}
+
+fn noted(l: &Value, text: &str) -> bool {
+    l["notes"].as_array().is_some_and(|ns| {
+        ns.iter()
+            .any(|n| n.as_str().is_some_and(|n| n.contains(text)))
+    })
+}
+
+/// Killing a resident is murder: charged as the murder of them (the wergild's 200 chits, and
+/// word of it never fades). At the watch's stop no coin pays the watch for a life and there's
+/// no talking out of it: the slayer pays the wergild to the household, before the watch, or
+/// goes to the lockup for the longest. Paid, the murder is answered: a witness naming them
+/// later charges nothing, and the watch lets them be.
+#[test]
+fn a_murder_is_charged_as_murder_and_the_wergild_paid_to_the_household_answers_it() {
+    let (
+        LawTown {
+            mut app,
+            player,
+            guard,
+            calls,
+            _folder: _keep,
+            ..
+        },
+        hal,
+        maud,
+        bertil,
+    ) = dead_town(300);
+    kill(&mut app, hal, player);
+    app.update_n(2);
+    tell(&mut app, "found_dead", hal, Some(maud), "murder", "market");
+    tell(
+        &mut app,
+        "witnessed",
+        player,
+        Some(maud),
+        "murder",
+        "market",
+    );
+    app.update_n(3);
+    let l = law(&mut app);
+    let town = &l["regions"]["Brookfield"];
+    assert_eq!(town["bounty"], json!(crate::bounty::dead::WERGILD), "{l}");
+    assert_eq!(town["charges"].as_array().unwrap().len(), 1, "{l}");
+    assert_eq!(town["charges"][0]["crime"], "murder");
+    assert_eq!(town["charges"][0]["slain"], "Hal");
+    assert_eq!(
+        town["fades_in_h"],
+        Value::Null,
+        "word of a murder never fades: {l}"
+    );
+    assert!(crate::bounty::fade_days("murder", 200).is_infinite());
+    let d = &l["dead"][0];
+    assert_eq!(d["who"], "Hal", "{l}");
+    assert_eq!(d["finder"], "Maud");
+    assert_eq!(d["verdict"], "murder");
+    assert_eq!(d["by_player"], true);
+    assert!(noted(&l, "killed Hal"), "{l}");
+    assert!(noted(&l, "Hal found dead by Maud: murder"), "{l}");
+    assert!(noted(&l, "murder of Hal, seen by Maud: 200 chits"), "{l}");
+
+    // The watchman stops them.
+    tell(&mut app, "accost", player, Some(guard), "murder", "market");
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options,
+        vec![
+            "I'll pay the wergild to Hal's household. (200 chits)",
+            "I'll come quietly. (7 days)",
+            "Run."
+        ],
+        "no paying the watch, no talking out of it: {}",
+        story_now(&mut app)
+    );
+    let lines = said(&mut app);
+    assert!(
+        lines.contains(&"Stand where you are. Hal lies dead, and you're named for it.".into()),
+        "{lines:?}"
+    );
+    assert!(
+        lines.contains(
+            &"No coin pays the watch for a life. Hal's wergild is owed to the household: 200 \
+              chits, paid here, before me. Or it's 7 days in the lockup."
+                .into()
+        ),
+        "{lines:?}"
+    );
+    let refused = call_api(&mut app.world, "story.law", json!({"act": "pay"})).unwrap();
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert!(
+        refused["why"]
+            .as_str()
+            .unwrap()
+            .contains("No coin pays the watch"),
+        "{refused}"
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert!(
+        lines.contains(
+            &"Paid to the household, before the watch. The law's done with you for it. They \
+              may not be."
+                .into()
+        ),
+        "{lines:?}"
+    );
+    assert_eq!(
+        calls_of(&calls, "pay"),
+        vec![json!({"amount": 200, "to": "Maud"})],
+        "paid to Maud, the household's"
+    );
+    let l = law(&mut app);
+    assert_eq!(l["regions"]["Brookfield"]["bounty"], 0, "{l}");
+    assert_eq!(l["regions"]["Brookfield"]["history"][0]["how"], "wergild");
+    assert_eq!(l["stop"], Value::Null);
+    assert_eq!(l["dead"][0]["wergild"], 200);
+    assert_eq!(l["dead"][0]["paid_to"], "Maud");
+    assert!(
+        noted(
+            &l,
+            "paid Hal's wergild, 200 chits, to Maud: the murder is answered"
+        ),
+        "{l}"
+    );
+
+    // Named later by another who saw it: nothing more is charged, and the watch lets them be.
+    tell(
+        &mut app,
+        "witnessed",
+        player,
+        Some(bertil),
+        "murder",
+        "market",
+    );
+    app.update_n(3);
+    assert_eq!(law(&mut app)["regions"]["Brookfield"]["bounty"], 0);
+    tell(&mut app, "accost", player, Some(guard), "murder", "market");
+    app.update_n(3);
+    let l = law(&mut app);
+    assert_eq!(l["stop"], Value::Null, "{l}");
+    assert_eq!(l["regions"]["Brookfield"]["charges"], json!([]), "{l}");
+    assert!(
+        noted(&l, "Watchman Aldo lets them be: the wergild is paid"),
+        "{l}"
+    );
+    let settled = happened(&app, "settled");
+    assert_eq!(
+        settled.iter().map(|s| s.item.as_str()).collect::<Vec<_>>(),
+        vec!["wergild", "answered"],
+        "NPC AI is told: {settled:?}"
+    );
+}
+
+/// NPC AI's villagers find the dead (`found_dead`), the watch views the body (`viewed`), a
+/// witness names the killer (`named`) and the household mourns (`mourn`): the law remembers it
+/// all, and one of the household won't talk while they mourn. The body is taken away to be
+/// buried the morning after: despawned, a grave dug beside the shrine (the region has no
+/// churchyard), and the priest says the burial words over it.
+#[test]
+fn the_dead_are_mourned_and_buried_the_morning_after_beside_the_shrine() {
+    let (
+        LawTown {
+            mut app,
+            player,
+            guard,
+            _folder: _keep,
+            ..
+        },
+        hal,
+        maud,
+        bertil,
+    ) = dead_town(50);
+    let cutpurse = app
+        .world
+        .spawn((Name::new("Cutpurse"), Transform::from_xyz(5.0, 0.0, 6.0)))
+        .id();
+    kill(&mut app, hal, cutpurse);
+    app.update_n(2);
+    tell(
+        &mut app,
+        "found_dead",
+        hal,
+        Some(bertil),
+        "murder",
+        "market",
+    );
+    tell(
+        &mut app,
+        "report_dead",
+        hal,
+        Some(guard),
+        "murder",
+        "market",
+    );
+    tell(&mut app, "viewed", hal, Some(guard), "murder", "market");
+    tell(
+        &mut app,
+        "named",
+        cutpurse,
+        Some(guard),
+        "murder",
+        "npc.bertil",
+    );
+    tell(&mut app, "mourn", hal, Some(maud), "murder", "npc.hal");
+    app.update_n(3);
+    let l = law(&mut app);
+    assert_eq!(l["regions"], json!({}), "not theirs to answer for: {l}");
+    let d = &l["dead"][0];
+    assert_eq!(d["who"], "Hal", "{l}");
+    assert_eq!(d["id"], "npc.hal");
+    assert_eq!(d["homes"], json!(["home:town.ward"]));
+    assert_eq!(d["finder"], "Old Bertil");
+    assert_eq!(d["viewer"], "Watchman Aldo");
+    assert_eq!(d["killer"], "Cutpurse");
+    assert_eq!(d["named_by"], "Old Bertil");
+    assert_eq!(d["by_player"], false);
+    assert_eq!(d["kin"][0][0], "Maud");
+    for text in [
+        "Hal found dead by Old Bertil: murder",
+        "word of Hal's death taken to Watchman Aldo",
+        "Watchman Aldo views the body of Hal: murder",
+        "Old Bertil names Cutpurse as Hal's killer",
+        "Maud mourns Hal",
+    ] {
+        assert!(noted(&l, text), "{text}: {l}");
+    }
+    assert!(!noted(&l, "killed Hal"), "{l}");
+
+    // Maud mourns: not today.
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/talk.yarn", "node": "Talk", "owner": "Maud"}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(
+        lines_until_done(&mut app, 120),
+        vec!["Not today. We lost Hal."]
+    );
+
+    // The morning after, at the burial hour: the body taken away, the grave dug beside the
+    // shrine and the priest's words said over it.
+    let l = law(&mut app);
+    let bury_in = l["dead"][0]["bury_in_h"].as_f64().unwrap();
+    assert!(bury_in >= crate::bounty::dead::LIE_H - 0.1, "{l}");
+    let at = l["hours"].as_f64().unwrap() + bury_in;
+    assert!(
+        (at.rem_euclid(24.0) - crate::bounty::dead::BURY_HOUR).abs() < 1e-6,
+        "at the burial hour: {at}"
+    );
+    app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(-7.5, 0.0, 2.0);
+    crate::quest_world::wait_hours(&mut app.world, bury_in + 0.05);
+    let mut heard = Vec::new();
+    for _ in 0..60 {
+        app.update_n(1);
+        hear(&app, &mut heard);
+    }
+    assert!(app.world.get_entity(hal).is_err(), "taken away");
+    let l = law(&mut app);
+    assert!(noted(&l, "Hal buried at the market shrine"), "{l}");
+    assert_eq!(l["dead"][0]["grave"], "the market shrine");
+    let at: Vec<f64> = serde_json::from_value(l["dead"][0]["grave_at"].clone()).unwrap();
+    assert!((at[0] + 6.4).abs() < 1e-6 && at[2].abs() < 1e-6, "{at:?}");
+    let grave = crate::story::named(&mut app.world, "Grave of Hal").expect("a grave");
+    let g = app.world.get::<Transform>(grave).unwrap().translation;
+    assert!(g.distance(DVec3::new(-6.4, 0.0, 0.0)) < 1e-6, "{g:?}");
+    assert!(
+        heard.contains(&"Father Anselm: We give you back to the earth, Hal. Rest now.".into()),
+        "{heard:?}"
+    );
+
+    // Maud mourns through the burial and a day past it, then talks again.
+    let talk = |app: &mut App| {
+        call_api(
+            &mut app.world,
+            "story.start",
+            json!({"path": "dialogue/shared/talk.yarn", "node": "Talk", "owner": "Maud"}),
+        )
+        .unwrap_or_else(|e| panic!("{e}"));
+        app.update_n(3);
+        said(app)
+    };
+    assert_eq!(talk(&mut app), vec!["Not today. We lost Hal."]);
+    crate::quest_world::wait_hours(&mut app.world, crate::bounty::dead::MOURN_H + 0.5);
+    app.update_n(3);
+    let lines = talk(&mut app);
+    assert!(
+        !lines.is_empty() && !lines[0].starts_with("Not today"),
+        "{lines:?}"
     );
 }

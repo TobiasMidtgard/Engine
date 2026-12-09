@@ -57,6 +57,12 @@
 //!   ([`Law::lifted`]), the speaker made the RPG's fence for one trade; goods given back to
 //!   their owner for a reward, or none. NPC AI's `sanctuary` (a watchman waiting at the
 //!   shrine's door) is noted.
+//! * **The town's dead** (Round 47, research §52, [`dead`]). NPC AI's villagers finding a body,
+//!   the watch viewing it and a witness naming the killer are remembered ([`Law::dead`]); a
+//!   killing is charged as murder ([`dead::WERGILD`]: no fading, no paying the watch for it, the
+//!   longest lockup) and answered by paying the dead's household their wergild
+//!   (`<<pay_wergild>>`); the dead are buried the next morning, a grave made in the region's
+//!   churchyard or beside its shrine, and the household mourns.
 //! * The ledger is saved with the story (`"law"` in story.save); a hue in progress is not (NPC
 //!   AI's isn't either), nor a walk to the lockup: after a load the bounty is still owed.
 //!
@@ -76,6 +82,7 @@ use serde_json::{Value as Json, json};
 
 use crate::quest_world::{StoryWorld, game_hours, place_around, player, pos_of};
 
+pub mod dead;
 pub mod fence;
 pub mod night;
 
@@ -133,7 +140,7 @@ const NOTES: usize = 16;
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Charge {
-    /// trespass, theft, assault, fled.
+    /// trespass, theft, assault, fled, returned, murder.
     pub crime: String,
     pub chits: u64,
     /// Where (a room or place id).
@@ -142,6 +149,8 @@ pub struct Charge {
     pub witness: String,
     /// What was taken ("Bolt of cloth"), for a theft.
     pub goods: String,
+    /// Who was killed, for a murder.
+    pub slain: String,
     /// Game hours.
     pub hours: f64,
 }
@@ -191,6 +200,7 @@ impl Region {
     /// The worst crime owed ("" with none).
     pub fn worst(&self) -> &str {
         let rank = |c: &str| match c {
+            "murder" => 5,
             "returned" => 4,
             "assault" => 3,
             "theft" => 2,
@@ -297,6 +307,19 @@ pub struct Law {
     /// A fence's trade open now.
     #[serde(skip)]
     pub fencing: Option<fence::Fencing>,
+    /// The dead, as NPC AI found them and the law knows them ([`dead`]).
+    pub dead: Vec<dead::Death>,
+    /// The graves standing (made, or found standing after a load), by the dead's name.
+    #[serde(skip)]
+    pub graves: std::collections::BTreeSet<String>,
+    /// Who is being buried now (the priest's words name them).
+    #[serde(skip)]
+    pub burying: String,
+    /// A burial going on (the priest at the grave).
+    #[serde(skip)]
+    pub burial: Option<dead::Burial>,
+    #[serde(skip)]
+    died: MessageCursor<engine_world::Died>,
     /// What happened, newest last, for the Story tab.
     #[serde(skip)]
     pub notes: Vec<String>,
@@ -327,6 +350,15 @@ pub fn jail_days(bounty: u64) -> u64 {
     bounty.div_ceil(CHITS_A_DAY).clamp(1, MOST_DAYS)
 }
 
+/// Days in the lockup for what `region` owes: [`jail_days`], or the most there are for a murder.
+pub fn days_owed(law: &Law, region: &str, owed: u64) -> u64 {
+    if dead::murder_in(law, region).is_some() {
+        MOST_DAYS
+    } else {
+        jail_days(owed)
+    }
+}
+
 /// A crime's fine before any goods.
 pub fn fine_for(crime: &str) -> u64 {
     match crime {
@@ -335,15 +367,17 @@ pub fn fine_for(crime: &str) -> u64 {
         "theft" => THEFT,
         "fled" => FLED,
         "returned" => RETURNED,
+        "murder" => dead::WERGILD,
         _ => TRESPASS,
     }
 }
 
 /// Game days away from the region (and unseen there) before word of a charge fades: trespass
 /// 2, a theft of 30 chits or less 3, a bigger theft, an assault or running from the watch 7,
-/// coming back from abjuring 14.
+/// coming back from abjuring 14. Word of a murder never fades.
 pub fn fade_days(crime: &str, chits: u64) -> f64 {
     match crime {
+        "murder" => f64::INFINITY,
         "trespass" => 2.0,
         "theft" if chits <= 30 => 3.0,
         "returned" => 14.0,
@@ -455,8 +489,9 @@ pub fn step(world: &mut World) {
     let Some(me) = player(world) else {
         return;
     };
+    dead::died(world, me);
     for ev in told {
-        if ev.actor != Some(me) {
+        if dead::told(world, &ev, me) || ev.actor != Some(me) {
             continue;
         }
         match ev.kind.as_str() {
@@ -535,6 +570,7 @@ pub fn step(world: &mut World) {
     }
     night::step(world);
     fence::step(world);
+    dead::step(world);
     fade_step(world, me);
     escort_step(world, me);
     say_now(world);
@@ -662,6 +698,17 @@ fn charge(world: &mut World, ev: &engine_world::StoryEvent, me: Entity) {
         return;
     }
     let (mut chits, mut goods) = (fine_for(&crime), String::new());
+    // A killing: the one they killed, unless every killing of theirs is answered (a wergild
+    // paid: a witness naming them later charges nothing).
+    let mut slain = String::new();
+    if crime == "murder" {
+        let law = world.resource::<Law>();
+        match dead::slain_for_charge(law, &region) {
+            Some(who) => slain = who,
+            None if dead::answered(law) => return,
+            None => {}
+        }
+    }
     if crime == "theft" {
         let taken = std::mem::take(&mut world.resource_mut::<Law>().taken);
         let carried = stolen_goods(world);
@@ -692,6 +739,7 @@ fn charge(world: &mut World, ev: &engine_world::StoryEvent, me: Entity) {
         place: ev.place.clone(),
         witness: witness.clone(),
         goods: goods.clone(),
+        slain: slain.clone(),
         hours,
     });
     let total = r.bounty;
@@ -700,7 +748,9 @@ fn charge(world: &mut World, ev: &engine_world::StoryEvent, me: Entity) {
     } else {
         format!(", seen by {witness}")
     };
-    let what = if goods.is_empty() {
+    let what = if !slain.is_empty() {
+        format!(" of {slain}")
+    } else if goods.is_empty() {
         String::new()
     } else {
         format!(" ({goods})")
@@ -737,6 +787,28 @@ fn stopped(world: &mut World, ev: &engine_world::StoryEvent, me: Entity) {
         charge(world, &seen, me);
     }
     let guard_name = name_of(world, guard);
+    // Stopped for a murder already answered (the wergild paid) and nothing else owed: the
+    // watch lets them be.
+    if crime == "murder" && world.resource::<Law>().bounty(&region) == 0 {
+        world.resource_mut::<Law>().stop = Some(Stop {
+            guard,
+            guard_name: guard_name.clone(),
+            region: region.clone(),
+            crime: crime.clone(),
+            talk: None,
+            sanctuary: false,
+        });
+        settle(world, &region, "answered", 0, 0);
+        world.resource_mut::<Law>().note(format!(
+            "{} lets them be: the wergild is paid",
+            if guard_name.is_empty() {
+                "the watch"
+            } else {
+                guard_name.as_str()
+            }
+        ));
+        return;
+    }
     let sanctuary = sanctuary_at(world, at);
     let mut stop = Stop {
         guard,
@@ -761,6 +833,8 @@ fn stopped(world: &mut World, ev: &engine_world::StoryEvent, me: Entity) {
         } else {
             HALT_NODE
         };
+        // Stopped already while the talk's first lines are said (they ask whom it's for).
+        world.resource_mut::<Law>().stop = Some(stop.clone());
         match call_api(
             world,
             "story.start",
@@ -880,6 +954,11 @@ pub fn act(world: &mut World, what: &str) -> Result<Json, String> {
     let owed = world.resource::<Law>().bounty(&region);
     match what {
         "pay" => {
+            if let Some((_, slain, _)) = dead::murder_in(world.resource::<Law>(), &region) {
+                return Ok(json!({"ok": false, "why": format!(
+                    "No coin pays the watch for a life: that's owed to {slain}'s kin."
+                )}));
+            }
             if owed > 0 && has_api(world, "rpg.pay") {
                 let r = call_api(world, "rpg.pay", json!({"amount": owed}))?;
                 if r["ok"] == json!(false) {
@@ -936,7 +1015,8 @@ pub fn act(world: &mut World, what: &str) -> Result<Json, String> {
         "hold" => Ok(night::hold_till_morning(world)),
         other => Err(format!(
             "story.law: act pay, jail, let_off, resist, abjure, pardon, answer, bribe, hold, \
-             fence_known, fence_wary, fence_open, fence_close or return_goods (not '{other}')"
+             fence_known, fence_wary, fence_open, fence_close, return_goods or pay_wergild (not \
+             '{other}')"
         )),
     }
 }
@@ -1202,7 +1282,7 @@ fn real_now(world: &World) -> f64 {
 /// on and takes its toll (the RPG: a skill's progress a day), else the story waits them out;
 /// then the bounty is settled. What `story.law {act: "jail"}` answers.
 fn serve(world: &mut World, region: &str, owed: u64, cell: Option<&Cell>, goods: &str) -> Json {
-    let days = jail_days(owed);
+    let days = days_owed(world.resource::<Law>(), region, owed);
     let planning = world.contains_resource::<crate::quest_play::Planning>();
     let jailed = if has_api(world, "rpg.jail") && !planning {
         call_api(world, "rpg.jail", json!({"days": days}))
@@ -1421,19 +1501,18 @@ fn take_in(
             amount: 0.0,
         });
     }
+    let days = days_owed(world.resource::<Law>(), region, owed);
     let mut law = world.resource_mut::<Law>();
     law.stop = None;
     law.note(format!(
         "{} takes them to {} ({} to serve{})",
         stop.guard_name,
         cell.title,
-        days_words(jail_days(owed)),
+        days_words(days),
         taken_words(goods)
     ));
     law.escort = Some(escort);
-    Some(
-        json!({"ok": true, "escort": true, "cell": cell.title, "days": jail_days(owed), "taken": goods}),
-    )
+    Some(json!({"ok": true, "escort": true, "cell": cell.title, "days": days, "taken": goods}))
 }
 
 /// Ran from the watch: [`FLED`] more owed, NPC AI told (`resisted`: the guards go for them)
@@ -1619,11 +1698,20 @@ pub fn info(world: &mut World, what: &str, owner: Option<Entity>) -> Json {
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
-        "days" => json!(jail_days(owed)),
-        "time" => json!(days_words(jail_days(owed))),
-        "can_pay" => json!(chits(world).is_none_or(|c| c >= owed)),
+        "days" => json!(days_owed(world.resource::<Law>(), &region, owed)),
+        "time" => json!(days_words(days_owed(
+            world.resource::<Law>(),
+            &region,
+            owed
+        ))),
+        // The watch takes no coin for a life, and nobody talks their way out of one.
+        "can_pay" => json!(
+            dead::murder_in(world.resource::<Law>(), &region).is_none()
+                && chits(world).is_none_or(|c| c >= owed)
+        ),
         "can_let_off" => json!(
             owed <= LET_OFF_MAX
+                && dead::murder_in(world.resource::<Law>(), &region).is_none()
                 && !world
                     .resource::<Law>()
                     .regions
@@ -1686,6 +1774,9 @@ pub fn info(world: &mut World, what: &str, owner: Option<Entity>) -> Json {
         // The fence (Round 46).
         "fence_known" | "fence_trusted" | "fence_wary" | "fence_worth" | "hot" | "hot_days"
         | "has_stolen" | "returnable" | "return_reward" => fence::info(world, what, owner),
+        // The town's dead (Round 47).
+        "slain" | "wergild" | "can_pay_wergild" | "mourning" | "mourned" | "killed_kin"
+        | "buried" => dead::info(world, what, owner),
         _ => Json::Null,
     }
 }
@@ -1780,12 +1871,26 @@ pub fn describe(world: &mut World) -> Json {
             "carried": carried.iter().any(|c| c.0 == l.item),
         })).collect::<Vec<_>>(),
         "fencing": law.fencing.as_ref().map(|f| f.name.clone()),
+        // The dead, with how long till each lying is buried and each household's mourning ends.
+        "dead": law.dead.iter().map(|d| {
+            let mut j = serde_json::to_value(d).unwrap_or_default();
+            j["verdict"] = json!(d.verdict());
+            j["bury_in_h"] = if d.buried_h.is_none() && d.found_h.is_some() {
+                json!((d.bury_at() - now).max(0.0))
+            } else {
+                Json::Null
+            };
+            j["mourned_h"] = json!(d.kin.iter().map(|k| d.mourn_until(k.1) - now)
+                .fold(0.0_f64, f64::max));
+            j
+        }).collect::<Vec<_>>(),
         "notes": law.notes,
         "fines": {"trespass": TRESPASS, "theft": THEFT, "assault": ASSAULT, "fled": FLED,
                   "returned": RETURNED, "chits_a_day": CHITS_A_DAY, "most_days": MOST_DAYS,
                   "let_off_max": LET_OFF_MAX, "abjure_days": ABJURE_DAYS,
                   "bribe": night::BRIBE, "morning_hour": night::MORNING_H,
-                  "fence_trusted": fence::TRUSTED, "reward_share": fence::REWARD_SHARE},
+                  "fence_trusted": fence::TRUSTED, "reward_share": fence::REWARD_SHARE,
+                  "murder": dead::WERGILD, "bury_hour": dead::BURY_HOUR},
     })
 }
 
@@ -1884,6 +1989,9 @@ pub fn after_load(world: &mut World) {
     let cursor = world
         .get_resource::<Messages<engine_world::StoryEvent>>()
         .map(Messages::get_cursor_current);
+    let died = world
+        .get_resource::<Messages<engine_world::Died>>()
+        .map(Messages::get_cursor_current);
     let mut law = world.get_resource_or_insert_with(Law::default);
     if let Some(c) = cursor {
         law.cursor = c;
@@ -1894,6 +2002,12 @@ pub fn after_load(world: &mut World) {
     law.holding = None;
     law.found = None;
     law.fencing = None;
+    if let Some(c) = died {
+        law.died = c;
+    }
+    law.graves.clear();
+    law.burying.clear();
+    law.burial = None;
     law.passed_by.clear();
     law.taken.clear();
     for r in law.regions.values_mut() {
@@ -1913,7 +2027,8 @@ pub fn register(app: &mut App) {
          {act: \"answer\" | \"bribe\" | \"hold\"} answers the night watch's question (passed, \
          a few chits to pass, held till morning); {act: \"fence_known\" | \"fence_wary\" | \
          \"fence_open\" | \"fence_close\" | \"return_goods\", fence, reward?} deals with a fence \
-         (the speaker's name) or gives an owner back their goods; \
+         (the speaker's name) or gives an owner back their goods; {act: \"pay_wergild\", kin?} \
+         pays the wergild of a murder to the slain's household (the speaker, if one of it); \
          {act: \"pardon\", region?} clears a region (the one the player is in by default).",
         r#"{"act": "pay"}"#,
         |world, args| {
@@ -1926,6 +2041,7 @@ pub fn register(app: &mut App) {
                 (Some(a), _) if a.starts_with("fence_") || a == "return_goods" => {
                     fence::act(world, a, &args)
                 }
+                (Some("pay_wergild"), _) => Ok(dead::pay_wergild(world, &args)),
                 (Some(what), _) => act(world, what),
                 (None, _) => Ok(describe(world)),
             }

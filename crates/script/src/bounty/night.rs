@@ -367,6 +367,7 @@ pub(super) fn search(world: &mut World, region: &str, guard_name: &str, place: &
         witness: guard_name.to_string(),
         goods: taken.clone(),
         hours,
+        ..Default::default()
     });
     let total = r.bounty;
     law.note(format!(

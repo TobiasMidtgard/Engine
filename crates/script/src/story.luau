@@ -463,6 +463,16 @@ local FENCE_ASKS: { [string]: string } = {
 	return_reward = "return_reward",
 }
 
+local DEAD_ASKS: { [string]: string } = {
+	slain = "slain",
+	wergild = "wergild",
+	can_pay_wergild = "can_pay_wergild",
+	mourning = "mourning",
+	mourned = "mourned",
+	killed_their_kin = "killed_kin",
+	buried = "buried",
+}
+
 function Ops:call(name: string, ...: any): any
 	if name == "standing_at" then
 		-- Where the conversation's chooser (the player) stands: `<<if standing_at("ear")>>`.
@@ -499,6 +509,20 @@ function Ops:call(name: string, ...: any): any
 		if name == "hot_goods" or name == "returnable" then
 			return text_of(v)
 		elseif name == "hot_days" or name == "return_reward" then
+			return tonumber(v) or 0
+		end
+		return v == true
+	elseif DEAD_ASKS[name] ~= nil then
+		-- The town's dead (Round 47), of the speaker: mourning() whether they mourn one of
+		-- their household now and mourned() whom, killed_their_kin() whether the player killed
+		-- one of them; slain() the one of theirs the player is charged with killing (the
+		-- watchman at a stop: the one the stop is for), wergild() what is owed for it and
+		-- can_pay_wergild() whether the player has it; buried() who the priest buries.
+		local o = rawget(self, "owner")
+		local v = story_info("law", o, DEAD_ASKS[name])
+		if name == "slain" or name == "mourned" or name == "buried" then
+			return text_of(v)
+		elseif name == "wergild" then
 			return tonumber(v) or 0
 		end
 		return v == true
@@ -1586,6 +1610,11 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	fence_close = function(c): any
 		return c:service("story.law", { act = "fence_close" }, false)
+	end,
+	-- `<<pay_wergild>>`: the wergild of a murder, paid to the slain's household (the speaker,
+	-- if one of it; else the nearest of them, as at the watch's stop).
+	pay_wergild = function(c): any
+		return c:service("story.law", { act = "pay_wergild", kin = c.owner and c.owner.name }, false)
 	end,
 	return_goods = function(c, how: any): any
 		return c:service(
