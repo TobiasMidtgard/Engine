@@ -15,6 +15,8 @@
 use engine::prelude::*;
 use engine::world::animation::Ragdoll;
 use engine::world::combat::BodyZone;
+use engine_movement::combat::CombatState;
+use engine_movement::mover::Mover;
 use engine_movement::player::PlayerControlled;
 use engine_rpg::defeat::{self, Outcome};
 use engine_rpg::{Defeats, Progress};
@@ -365,11 +367,26 @@ pub fn wake(world: &mut World, h: Entity) -> String {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct ControlsTaken;
 
-/// Down: limp (the animation module's ragdoll) and the controls taken; up: neither.
+/// Down: the knees give and the body falls and lies still (the movement module's rig for the
+/// pilot, the animation module's ragdoll for a body it animates), not moving on its own, the
+/// controls taken; up: none of it.
 pub fn limp(world: &mut World, h: Entity, down: bool) {
     let Ok(mut e) = world.get_entity_mut(h) else {
         return;
     };
+    if let Some(mut cs) = e.get_mut::<CombatState>() {
+        cs.defeated = down;
+        if down {
+            cs.attack = None;
+            cs.blocking = false;
+        }
+    }
+    if let Some(mut m) = e.get_mut::<Mover>() {
+        m.disabled = down;
+        if down {
+            m.dash = None;
+        }
+    }
     if down {
         e.insert(Ragdoll { weight: 1.0 });
         if e.take::<PlayerControlled>().is_some() {
@@ -381,6 +398,13 @@ pub fn limp(world: &mut World, h: Entity, down: bool) {
         && r.weight > 0.0
     {
         r.weight = 0.0;
+    }
+}
+
+/// The HUD back, unless it is there.
+fn hud_back(world: &mut World) {
+    if screens::find_screen(world, "rpg_hud").is_none() {
+        let _ = screens::show(world, "rpg_hud", &json!({}));
     }
 }
 
@@ -425,6 +449,7 @@ pub fn show(world: &mut World) {
             show = DownShow::default();
             limp(world, h, false);
             give_back_controls(world, h);
+            hud_back(world);
         }
         (Stage::Up, Some(d)) if !d.woke => {
             show.stage = Stage::Darkening;
@@ -432,7 +457,8 @@ pub fn show(world: &mut World) {
             show.title = d.outcome.title().into();
             show.sub = sub_line(&d.name, d.outcome);
             show.line.clear();
-            screens::hide_all(world, &["rpg_hud", "hud"], true);
+            // The HUD and its prompts go with the light (they come back as it clears).
+            screens::hide_all(world, &[], true);
             limp(world, h, true);
             show.veil = veil(world, 0.0, false);
             reword(world, &mut show, false, one_life);
@@ -473,6 +499,7 @@ pub fn show(world: &mut World) {
             let outcome = down.as_ref().map_or(Outcome::Beaten, |d| d.outcome);
             engine_rpg::defeat::stand(world, h);
             give_back_controls(world, h);
+            hud_back(world);
             // What the dark said stays a while as you see again.
             if !show.line.is_empty() {
                 let (kind, icon, title) = woke_toast(outcome);
@@ -621,12 +648,25 @@ mod tests {
     #[test]
     fn down_you_lie_limp_without_your_controls_and_get_both_back() {
         let mut world = World::new();
-        let h = world.spawn(PlayerControlled::default()).id();
+        let h = world
+            .spawn((
+                PlayerControlled::default(),
+                CombatState::default(),
+                Mover::default(),
+            ))
+            .id();
         limp(&mut world, h, true);
         assert_eq!(world.get::<Ragdoll>(h).map(|r| r.weight), Some(1.0));
+        assert!(
+            world.get::<CombatState>(h).unwrap().defeated,
+            "the rig's fall"
+        );
+        assert!(world.get::<Mover>(h).unwrap().disabled);
         assert!(world.get::<PlayerControlled>(h).is_none());
         limp(&mut world, h, false);
         assert_eq!(world.get::<Ragdoll>(h).map(|r| r.weight), Some(0.0));
+        assert!(!world.get::<CombatState>(h).unwrap().defeated);
+        assert!(!world.get::<Mover>(h).unwrap().disabled);
         assert!(
             world.get::<PlayerControlled>(h).is_none(),
             "not while it is dark"
