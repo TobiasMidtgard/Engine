@@ -1707,6 +1707,7 @@ pub(crate) struct LawWorld<'w, 's> {
     word: ResMut<'w, crate::word::Word>,
     dangers: ResMut<'w, crate::danger::Dangers>,
     night: ResMut<'w, crate::watch::Night>,
+    lights: Query<'w, 's, (Entity, &'static engine_world::LightOnBody)>,
     animals: Query<'w, 's, (Entity, &'static Transform, &'static crate::wildlife::Animal)>,
     fighters: Query<
         'w,
@@ -1884,6 +1885,10 @@ pub(crate) fn live_days(
             ground: &w.ground,
             obscurance: None,
         };
+        law.crimes.lit.clear();
+        law.crimes
+            .lit
+            .extend(law.lights.iter().map(|(e, l)| (e, l.visibility())));
         crate::word::forget_settled(&mut law.word, &law.crimes, &bodies);
         crate::law::raise_hues(
             &mut law.crimes,
@@ -1942,6 +1947,7 @@ pub(crate) fn live_days(
         crate::watch::tend_night(
             &mut law.night,
             &law.word,
+            &law.crimes,
             &mut residents,
             &bodies,
             &focus,

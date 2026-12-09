@@ -666,3 +666,39 @@ fn an_ordered_npc_takes_a_narrow_stair_down_to_the_cellar_and_up_again() {
         "up the stair: ended at {end:.2}"
     );
 }
+
+#[test]
+fn one_in_the_dark_is_made_out_later_than_one_under_a_lamp() {
+    let mut app = app();
+    // Night.
+    app.world
+        .resource_mut::<engine_world::WeatherState>()
+        .sun_direction = Vec3::new(0.3, -0.6, -0.7).normalize();
+    let npc = fighter(
+        &mut app,
+        DVec3::ZERO,
+        Vec3::NEG_Z,
+        Faction::ENEMY,
+        NpcSkills::veteran(),
+        NpcWeapon::rifle(),
+    );
+    app.world.get_mut::<Npc>(npc).unwrap().active = false;
+    let lit = dummy(&mut app, DVec3::new(-3.0, 0.0, -14.0), Vec3::Z);
+    let dark = dummy(&mut app, DVec3::new(3.0, 0.0, -14.0), Vec3::Z);
+    let sky = dummy(&mut app, DVec3::new(0.0, 0.0, -14.0), Vec3::Z);
+    app.world
+        .entity_mut(lit)
+        .insert(engine_world::LightOnBody { lux: 60.0 });
+    app.world
+        .entity_mut(dark)
+        .insert(engine_world::LightOnBody { lux: 0.05 });
+    run(&mut app, 0.6);
+    let (a_lit, a_dark, a_sky) = (
+        awareness(&app, npc, lit),
+        awareness(&app, npc, dark),
+        awareness(&app, npc, sky),
+    );
+    eprintln!("after 0.6 s: lamp-lit {a_lit:.2}, dark {a_dark:.2}, unmeasured {a_sky:.2}");
+    assert!(a_lit > a_sky && a_sky > a_dark, "{a_lit} {a_sky} {a_dark}");
+    assert!(a_lit > 2.5 * a_dark);
+}

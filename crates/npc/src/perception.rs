@@ -231,6 +231,9 @@ pub struct Perceivable {
     /// A companion keeping still with its sneaking leader: unseen by anyone not already in a
     /// fight ([`crate::companion`]).
     pub shadow: bool,
+    /// How well lit it is, 0 (dark) .. 1 (a lamp-lit room or day), when the game measures the
+    /// light on it ([`engine_world::LightOnBody`]); `None`: as light as the sky makes it.
+    pub lit: Option<f32>,
 }
 
 /// Everything with a [`Faction`] this tick, with a spatial hash (rebuilt every tick).
@@ -299,7 +302,10 @@ type PerceivableItem<'a> = (
     Option<&'a NpcClock>,
     Option<&'a AnimationParams>,
     Option<&'a NpcWeapon>,
-    Option<&'a engine_world::Statuses>,
+    (
+        Option<&'a engine_world::Statuses>,
+        Option<&'a engine_world::LightOnBody>,
+    ),
     Option<&'a crate::minds::Spellbound>,
     Option<&'a crate::companion::Companion>,
 );
@@ -338,7 +344,7 @@ pub(crate) fn collect_perceivables(
         clock,
         params,
         weapon,
-        statuses,
+        (statuses, lit),
         mind,
         companion,
     ) in &q
@@ -384,6 +390,7 @@ pub(crate) fn collect_perceivables(
                 },
             ),
             shadow: companion.is_some_and(|c| c.state.shadowing),
+            lit: lit.map(|l| l.visibility()),
         });
         out.index.insert(e, i);
         let key = (
@@ -393,6 +400,12 @@ pub(crate) fn collect_perceivables(
         out.hash.entry(key).or_default().push(i);
     }
     out.hash.retain(|_, v| !v.is_empty());
+}
+
+/// How light it is where a body stands: measured on it (`lit`, 0 dark .. 1 lamp-lit or day)
+/// when the game measures it, else the sky's light.
+pub fn lit_by(lit: Option<f32>, sky: f32) -> f32 {
+    lit.map_or(sky, |v| 0.15 + 0.85 * v.clamp(0.0, 1.0))
 }
 
 /// Light level 0.3 (night) .. 1 (day) from the sun's elevation.
@@ -564,14 +577,15 @@ pub(crate) fn perceive(
         let look_dt = if far { 0.8 } else { 0.1 };
         let fwd = t.forward();
         let fwd = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z);
-        let range =
-            perception.sight_range * (0.5 + 0.5 * awareness_skill) * light.max(0.45) * fog * rain;
+        // The farthest it could make anything out (one lit by a lamp at night too); each
+        // body then by the light on it.
+        let reach = perception.sight_range * (0.5 + 0.5 * awareness_skill) * fog * rain;
         let half_fov = (perception.fov_deg * 0.5).to_radians().cos();
         let half_periph = (perception.peripheral_deg * 0.5).to_radians().cos();
         for k in memory.known.iter_mut() {
             k.visible = false;
         }
-        seen.near(pos, range as f64, &mut near);
+        seen.near(pos, reach as f64, &mut near);
         // Already in a fight (sure of a foe it saw lately): a sneaking companion shows.
         let fighting = memory
             .known
@@ -586,6 +600,8 @@ pub(crate) fn perceive(
             {
                 continue;
             }
+            let light = lit_by(other.lit, light);
+            let range = reach * light.max(0.45);
             let to = other.position - pos;
             let dist = to.length() as f32;
             if dist > range || dist < 1e-3 {

@@ -370,3 +370,65 @@ fn the_watch_stops_a_thief_who_keeps_stepping_off_a_little() {
         "he stopped short and never spoke"
     );
 }
+
+/// Who saw a theft by `player` standing at `at`, with `lux` on them (`None`: not measured).
+fn witnesses_of_theft(lux: Option<f32>, at: DVec3) -> (Vec<Entity>, Vec<f64>) {
+    let (mut app, _, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    if let Some(lux) = lux {
+        app.world
+            .entity_mut(player)
+            .insert(engine_world::LightOnBody { lux });
+    }
+    put(&mut app, player, at);
+    seconds(&mut app, 1.0);
+    theft(&mut app, player);
+    seconds(&mut app, 0.5);
+    let w: Vec<Entity> = told(&app, "witnessed")
+        .iter()
+        .filter_map(|e| e.target)
+        .collect();
+    let d = w.iter().map(|&e| flat(pos(&app, e), at)).collect();
+    (w, d)
+}
+
+#[test]
+fn a_thief_in_the_dark_is_seen_only_close_by_and_one_under_a_lamp_from_afar() {
+    let at = DVec3::new(4.0, 0.05, 15.5);
+    let (sky, _) = witnesses_of_theft(None, at);
+    let (lamp, _) = witnesses_of_theft(Some(60.0), at);
+    let (dark, near) = witnesses_of_theft(Some(0.02), at);
+    eprintln!(
+        "witnesses: sky {}, lamp {}, dark {} at {near:.1?} m",
+        sky.len(),
+        lamp.len(),
+        dark.len()
+    );
+    assert!(lamp.len() >= 2);
+    assert_eq!(lamp.len(), sky.len(), "a lamp-lit thief is seen as by day");
+    assert!(dark.len() < lamp.len(), "the dark hid nothing");
+    assert!(near.iter().all(|&d| d <= law::NEAR_M + 0.6), "{near:?}");
+}
+
+#[test]
+fn one_whose_purse_is_picked_feels_it_and_raises_the_hue_in_the_dark() {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let priest = who(&people, "priest");
+    // Behind him at his altar, out of reach of his eyes and in the dark.
+    let p = pos(&app, priest);
+    put(&mut app, player, p + DVec3::new(0.0, 0.05, 3.6));
+    app.world
+        .entity_mut(player)
+        .insert(engine_world::LightOnBody { lux: 0.02 });
+    seconds(&mut app, 1.0);
+    app.world.write_message(StoryEvent {
+        kind: "crime".into(),
+        actor: Some(player),
+        target: Some(priest),
+        item: "item.purse".into(),
+        ..Default::default()
+    });
+    seconds(&mut app, 0.5);
+    let w = told(&app, "witnessed");
+    assert!(w.iter().any(|e| e.target == Some(priest)), "{w:?}");
+    assert!(hue_of(&app, priest).is_some(), "he never turned");
+}

@@ -1304,6 +1304,7 @@ mod tests {
             shooter: false,
             veil: 0.0,
             shadow: false,
+            lit: None,
         };
         let swing = |at: f64, heavy: bool, moving: bool| Strike {
             attacker: Entity::PLACEHOLDER,

@@ -221,6 +221,9 @@ pub struct Told {
     pub culprit: Entity,
     pub crime: Crime,
     pub item: String,
+    /// The villager it was done to who felt it (a hand in their purse): a witness whatever
+    /// they could see.
+    pub felt: Option<Entity>,
 }
 
 /// A culprit the game says is wanted where they are (`wanted`).
@@ -249,9 +252,19 @@ pub struct Crimes {
     pub fighting: Vec<(Entity, Entity)>,
     /// When to look for trespassers next.
     pub(crate) next_look: f64,
+    /// How well lit those the game measures are (0 dark .. 1 lamp-lit or day), this step
+    /// ([`engine_world::LightOnBody`]).
+    pub lit: Vec<(Entity, f32)>,
 }
 
 impl Crimes {
+    /// How far (meters) one could make `who` out who could see them `far` off in good light:
+    /// less in the dark when the game measures the light on them.
+    pub fn seen_far(&self, who: Entity, far: f64) -> f64 {
+        let lit = self.lit.iter().find(|l| l.0 == who).map(|l| l.1);
+        far * f64::from(crate::perception::lit_by(lit, 1.0))
+    }
+
     pub fn hue(&self, culprit: Entity) -> Option<&HueAndCry> {
         self.hues.iter().find(|h| h.culprit == culprit)
     }
@@ -317,6 +330,7 @@ pub(crate) fn hear_crimes(
                         culprit,
                         crime: Crime::Theft,
                         item: ev.item.clone(),
+                        felt: ev.target.filter(|t| residents.contains(*t)),
                     });
                 }
             }
@@ -354,6 +368,7 @@ pub(crate) fn hear_crimes(
                 culprit,
                 crime: Crime::Assault,
                 item: String::new(),
+                felt: Some(h.target),
             });
         }
     }
@@ -671,16 +686,20 @@ pub(crate) fn raise_hues(
         let chest = at + DVec3::Y;
         let place = room_name(indoors, at);
         let mut seen = false;
+        let far = c.seen_far(t.culprit, WITNESS_M);
         for p in people.iter().filter(|p| p.e != t.culprit) {
-            if !notices(
-                sight,
-                eye(p),
-                p.facing,
-                chest,
-                WITNESS_M,
-                p.asleep,
-                &[p.e, t.culprit],
-            ) {
+            // The one it was done to felt it; others must see it (less far in the dark).
+            if t.felt != Some(p.e)
+                && !notices(
+                    sight,
+                    eye(p),
+                    p.facing,
+                    chest,
+                    far,
+                    p.asleep,
+                    &[p.e, t.culprit],
+                )
+            {
                 continue;
             }
             if !seen {
@@ -731,6 +750,7 @@ pub(crate) fn raise_hues(
             if people.iter().any(|p| p.hue == Some(f)) {
                 continue;
             }
+            let far = c.seen_far(f, WITNESS_M);
             let teller = people
                 .iter()
                 .filter(|p| p.e != f && in_home(&room, &p.home))
@@ -740,7 +760,7 @@ pub(crate) fn raise_hues(
                         eye(p),
                         p.facing,
                         at + DVec3::Y,
-                        WITNESS_M,
+                        far,
                         p.asleep,
                         &[p.e, f],
                     )

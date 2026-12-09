@@ -354,7 +354,7 @@ pub(crate) fn tend_word(
                 pos + DVec3::Y * 1.6,
                 facing,
                 at + DVec3::Y,
-                KNOW_M,
+                crimes.seen_far(c, KNOW_M),
                 false,
                 &[me, c],
             ) {

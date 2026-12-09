@@ -157,6 +157,7 @@ fn door_of(indoors: &Indoors, room: &str, me: DVec3, toward: DVec3) -> Option<DV
 pub(crate) fn tend_night(
     n: &mut Night,
     word: &crate::word::Word,
+    crimes: &crate::law::Crimes,
     residents: &mut Query<crate::days::ResidentItem>,
     bodies: &Query<&Transform>,
     focus: &[Entity],
@@ -290,7 +291,7 @@ pub(crate) fn tend_night(
                     *p + DVec3::Y * 1.6,
                     *facing,
                     at + DVec3::Y * 1.2,
-                    CHALLENGE_M,
+                    crimes.seen_far(f, CHALLENGE_M),
                     false,
                     &[*g, f],
                 )
