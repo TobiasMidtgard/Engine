@@ -157,7 +157,7 @@ struct Person {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tend_chats(
     c: &mut Chats,
-    residents: &mut Query<crate::days::ResidentItem>,
+    residents: &mut Query<crate::days::ResidentItem, Without<crate::dead::Dead>>,
     bodies: &Query<&Transform>,
     focus: &[Entity],
     indoors: Option<&engine_world::Indoors>,
@@ -178,6 +178,9 @@ pub(crate) fn tend_chats(
                 || $item.2.alarm.is_some()
                 || $item.2.hue.is_some()
                 || $item.2.fright.is_some()
+                || $item.2.at_body.is_some()
+                || $item.2.mourning.is_some()
+                || $item.2.dead
                 || night.busy($item.0)
                 || word.wary_of($item.0).is_some()
         };

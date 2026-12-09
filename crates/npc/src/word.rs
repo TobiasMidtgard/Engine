@@ -176,7 +176,7 @@ pub(crate) fn tend_word(
     word: &mut Word,
     crimes: &mut Crimes,
     chats: &Chats,
-    residents: &mut Query<crate::days::ResidentItem>,
+    residents: &mut Query<crate::days::ResidentItem, Without<crate::dead::Dead>>,
     bodies: &Query<&Transform>,
     sight: &Sight,
     indoors: Option<&engine_world::Indoors>,

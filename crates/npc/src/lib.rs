@@ -17,6 +17,7 @@ pub mod companion;
 pub mod crowd;
 pub mod danger;
 pub mod days;
+pub mod dead;
 pub mod deer;
 pub mod demo;
 pub mod den;
@@ -140,6 +141,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<word::Word>()
             .init_resource::<danger::Dangers>()
             .init_resource::<watch::Night>()
+            .init_resource::<dead::Deaths>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()
             .init_resource::<squad::ShotTokens>()

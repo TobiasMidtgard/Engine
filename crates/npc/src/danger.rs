@@ -215,7 +215,7 @@ fn refuge(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sense_danger(
     d: &mut Dangers,
-    residents: &mut Query<crate::days::ResidentItem>,
+    residents: &mut Query<crate::days::ResidentItem, Without<crate::dead::Dead>>,
     animals: &Query<(Entity, &Transform, &Animal)>,
     fighters: &Query<(Entity, &Transform, &Npc, &NpcBrain), Without<Animal>>,
     blows: &[(Entity, DVec3)],

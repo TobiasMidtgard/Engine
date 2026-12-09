@@ -58,6 +58,18 @@ pub enum BarkLine {
     Challenge,
     /// Woken by a noise, at the door with a light: "Who's there?"
     WhoThere,
+    /// Finding someone killed: "Murder! Murder! Help, here!"
+    Murder,
+    /// Finding someone dead: "Help! Over here, quick!"
+    FoundDead,
+    /// The household of the dead, kneeling by them: "No... no..."
+    Keen,
+    /// The watch at a body, to the crowd: "Stand back, all of you!"
+    StandBack,
+    /// The watch, having viewed the body: "Who saw this?"
+    WhoDidThis,
+    /// A witness to the watch: "It was them! I saw it!"
+    SawIt,
 }
 
 impl BarkLine {
@@ -85,6 +97,12 @@ impl BarkLine {
             BarkLine::Hour => "hour",
             BarkLine::Challenge => "challenge",
             BarkLine::WhoThere => "who_there",
+            BarkLine::Murder => "murder",
+            BarkLine::FoundDead => "found_dead",
+            BarkLine::Keen => "keen",
+            BarkLine::StandBack => "stand_back",
+            BarkLine::WhoDidThis => "who_did_this",
+            BarkLine::SawIt => "saw_it",
         }
     }
 }

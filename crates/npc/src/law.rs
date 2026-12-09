@@ -100,6 +100,8 @@ pub enum Crime {
     Trespass,
     Theft,
     Assault,
+    /// A villager killed ([`crate::dead`]).
+    Murder,
 }
 
 impl Crime {
@@ -108,6 +110,7 @@ impl Crime {
             Crime::Trespass => "trespass",
             Crime::Theft => "theft",
             Crime::Assault => "assault",
+            Crime::Murder => "murder",
         }
     }
 
@@ -115,7 +118,8 @@ impl Crime {
     /// theft).
     pub fn named(name: &str) -> Crime {
         match name {
-            "assault" | "murder" => Crime::Assault,
+            "assault" => Crime::Assault,
+            "murder" => Crime::Murder,
             "trespass" => Crime::Trespass,
             _ => Crime::Theft,
         }
@@ -127,6 +131,7 @@ impl Crime {
             Crime::Trespass => 0,
             Crime::Theft => 1,
             Crime::Assault => 2,
+            Crime::Murder => 3,
         }
     }
 }
@@ -652,7 +657,7 @@ fn role_for(p: &Person, people: &[Person], h: &mut HueAndCry) -> HueRole {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn raise_hues(
     c: &mut Crimes,
-    residents: &mut Query<crate::days::ResidentItem>,
+    residents: &mut Query<crate::days::ResidentItem, Without<crate::dead::Dead>>,
     bodies: &Query<&Transform>,
     focus: &[Entity],
     indoors: Option<&Indoors>,
@@ -699,7 +704,7 @@ pub(crate) fn raise_hues(
     }
     let people: Vec<Person> = residents
         .iter()
-        .filter(|item| item.9.is_none_or(|n| !n.active))
+        .filter(|item| item.9.is_none_or(|n| !n.active) && !item.2.dead)
         .map(|item| Person {
             e: item.0,
             pos: item.3.translation,

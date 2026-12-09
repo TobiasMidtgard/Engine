@@ -79,10 +79,14 @@ pub enum Activity {
     Roused,
     /// The watch asking someone abroad after dark who they are ([`crate::watch`]).
     Challenge,
+    /// At a body: found it, come at the cry, viewing it, keening over it ([`crate::dead`]).
+    Gather,
+    /// Mourning one of its household at home ([`crate::dead`]).
+    Mourn,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 16] = [
+    pub const ALL: [Activity; 18] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -99,6 +103,8 @@ impl Activity {
         Activity::Hide,
         Activity::Roused,
         Activity::Challenge,
+        Activity::Gather,
+        Activity::Mourn,
     ];
 
     pub fn name(self) -> &'static str {
@@ -119,6 +125,8 @@ impl Activity {
             Activity::Hide => "hide",
             Activity::Roused => "roused",
             Activity::Challenge => "challenge",
+            Activity::Gather => "gather",
+            Activity::Mourn => "mourn",
         }
     }
 
@@ -141,7 +149,9 @@ impl Activity {
             | Activity::Wary
             | Activity::Hide
             | Activity::Roused
-            | Activity::Challenge => Vec::new(),
+            | Activity::Challenge
+            | Activity::Gather => Vec::new(),
+            Activity::Mourn => vec![Chair, Hearth],
         }
     }
 
@@ -450,6 +460,15 @@ pub struct ResidentState {
     /// A danger it is running from or hiding from ([`crate::danger`]).
     #[serde(skip)]
     pub fright: Option<crate::danger::Fright>,
+    /// At a body ([`crate::dead`]).
+    #[serde(skip)]
+    pub at_body: Option<crate::dead::AtBody>,
+    /// Mourning one of its household ([`crate::dead`]).
+    #[serde(skip)]
+    pub mourning: Option<crate::dead::Mourning>,
+    /// Died this step (out of its day from the next on: [`crate::dead::Dead`]).
+    #[serde(skip)]
+    pub(crate) dead: bool,
     /// The talk it is in ([`crate::chat::ChatGroup::key`]), and when it may stop to talk
     /// again.
     #[serde(skip)]
@@ -778,6 +797,51 @@ fn choose_spot<'a>(
         }
     }
     best.map(|b| b.1)
+}
+
+/// One mourning ([`crate::dead`]) sits at home by the hearth or in a chair instead of its
+/// day (it still sleeps when it sleeps).
+fn mourn_want(
+    who: &Resident,
+    me: Entity,
+    day: Want,
+    hour: f64,
+    today: u64,
+    spots: &[SpotInfo],
+    claimed: &[Entity],
+) -> Want {
+    if day.activity == Activity::Sleep || who.home.is_empty() {
+        return day;
+    }
+    let home = |room: &str| crate::law::in_home(room, &who.home);
+    let mine: Vec<Entity> = day.spot.into_iter().collect();
+    let claimed: Vec<Entity> = claimed
+        .iter()
+        .copied()
+        .filter(|c| !mine.contains(c))
+        .collect();
+    let Some(s) = choose_spot(
+        who,
+        me,
+        &Activity::Mourn.spots(),
+        &home,
+        false,
+        false,
+        hour,
+        today,
+        spots,
+        &claimed,
+    ) else {
+        return day;
+    };
+    Want {
+        activity: Activity::Mourn,
+        spot: Some(s.entity),
+        at: Some(s.at),
+        facing: Some(s.facing),
+        action: "sit".into(),
+        ..Default::default()
+    }
 }
 
 /// The middle of a room's first box, world space.
@@ -1324,7 +1388,7 @@ pub(crate) struct FireChains {
 /// line full and come back empty.
 fn tend_chains(
     fires: &mut FireChains,
-    residents: &mut Query<ResidentItem>,
+    residents: &mut Query<ResidentItem, Without<crate::dead::Dead>>,
     heat: Option<&HeatField>,
     now: f64,
     douses: &mut Vec<Douse>,
@@ -1538,7 +1602,7 @@ fn tend_chains(
 /// both are in their places and free, the last throws it, and the empties go back.
 fn work_chain(
     c: &mut errands::Chain,
-    residents: &Query<ResidentItem>,
+    residents: &Query<ResidentItem, Without<crate::dead::Dead>>,
     heat: Option<&HeatField>,
     now: f64,
     douses: &mut Vec<Douse>,
@@ -1724,6 +1788,9 @@ pub(crate) struct LawWorld<'w, 's> {
     barks: ResMut<'w, crate::bark::Barks>,
     noise: MessageWriter<'w, engine_world::NoiseEvent>,
     focus: Query<'w, 's, Entity, With<engine_world::SimulationFocus>>,
+    deaths: ResMut<'w, crate::dead::Deaths>,
+    died: MessageReader<'w, 's, engine_world::Died>,
+    vitals: Query<'w, 's, (&'static crate::agent::NpcVitals, Has<crate::dead::Dead>)>,
 }
 
 /// World resources the planner reads.
@@ -1787,7 +1854,7 @@ pub(crate) fn live_days(
     mut commands: Commands,
     mut w: DaysWorld,
     mut skipped: MessageReader<TimeSkipped>,
-    mut residents: Query<ResidentItem>,
+    mut residents: Query<ResidentItem, Without<crate::dead::Dead>>,
     spots: Query<SpotItem, Without<Resident>>,
     mut portals: Query<(&mut Portal, Has<Interactable>)>,
     mut interact: MessageWriter<Interact>,
@@ -1879,6 +1946,44 @@ pub(crate) fn live_days(
             })
             .collect();
         let focus: Vec<Entity> = law.focus.iter().collect();
+        // The dead of this step drop out of their day; the revived get up again.
+        let died: Vec<engine_world::Died> = law.died.read().copied().collect();
+        let freed = crate::dead::take_in(
+            &mut law.deaths,
+            died,
+            &mut law.crimes,
+            &mut law.word,
+            &mut residents,
+            &bodies,
+            &law.animals,
+            &focus,
+            indoors,
+            now,
+            &mut events,
+        );
+        for (e, spot) in freed {
+            commands
+                .entity(e)
+                .try_insert(crate::dead::Dead { since: now });
+            if let Some(s) = spot {
+                if let Some(i) = infos.iter_mut().find(|i| i.entity == s) {
+                    i.taken_by = None;
+                }
+                if let Ok(mut ec) = commands.get_entity(s) {
+                    ec.remove::<SpotTaken>();
+                }
+            }
+        }
+        for b in &law.deaths.bodies {
+            if b.gone.is_none()
+                && law
+                    .vitals
+                    .get(b.who)
+                    .is_ok_and(|(v, dead)| dead && !v.downed)
+            {
+                commands.entity(b.who).remove::<crate::dead::Dead>();
+            }
+        }
         let sight = crate::world_model::Sight {
             world: &w.world,
             physics: None,
@@ -1944,6 +2049,24 @@ pub(crate) fn live_days(
             &mut events,
             &mut law.barks,
         );
+        {
+            let night = &law.night;
+            let vitals = &law.vitals;
+            crate::dead::tend_dead(
+                &mut law.deaths,
+                &mut law.crimes,
+                &mut law.word,
+                &|e| night.busy(e),
+                &|e| vitals.get(e).is_ok_and(|(v, _)| !v.downed),
+                &mut residents,
+                &bodies,
+                &sight,
+                now,
+                clock.day() as f64 * 24.0 + clock.hour(),
+                &mut events,
+                &mut law.barks,
+            );
+        }
         crate::watch::tend_night(
             &mut law.night,
             &law.word,
@@ -1961,7 +2084,7 @@ pub(crate) fn live_days(
     // In the order of their ids, so the same residents get the same spots every time.
     let mut order: Vec<(String, Entity)> = residents
         .iter()
-        .filter(|item| item.9.is_none_or(|n| !n.active))
+        .filter(|item| item.9.is_none_or(|n| !n.active) && !item.2.dead)
         .map(|(e, r, ..)| (r.id.clone(), e))
         .collect();
     order.sort();
@@ -2129,6 +2252,7 @@ pub(crate) fn live_days(
             || law.night.busy(me)
             || st.hue.is_some()
             || st.chat.is_some()
+            || st.at_body.is_some()
             || law.word.wary_of(me).is_some();
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
@@ -2201,6 +2325,31 @@ pub(crate) fn live_days(
                 None
             };
             let by_law = by_law.or(by_night);
+            // At a body: found it, came at the cry, views it, keens over it.
+            let by_body = match st.at_body {
+                Some(mut ab) if by_law.is_none() => {
+                    let guard_at = match ab.role {
+                        crate::dead::BodyRole::Fetch(g) => {
+                            bodies.get(g).ok().map(|t| t.translation)
+                        }
+                        _ => None,
+                    };
+                    let wn = crate::dead::body_want(
+                        &mut ab,
+                        &law.deaths,
+                        who,
+                        &around,
+                        guard_at,
+                        &mut events,
+                        &mut law.barks,
+                        anim.as_deref_mut(),
+                    );
+                    st.at_body = wn.is_some().then_some(ab);
+                    wn
+                }
+                _ => None,
+            };
+            let by_law = by_law.or(by_body);
             let by_word = if by_law.is_none() {
                 let them = law
                     .word
@@ -2217,7 +2366,10 @@ pub(crate) fn live_days(
             }) {
                 Some(wn) => wn,
                 None => {
-                    let day = want(who, me, &clock, raining, indoors, &infos, &claimed);
+                    let mut day = want(who, me, &clock, raining, indoors, &infos, &claimed);
+                    if st.mourning.is_some() {
+                        day = mourn_want(who, me, day, clock.hour(), clock.day(), &infos, &claimed);
+                    }
                     // A watch with two posts or more walks them in a ring.
                     let posts: Vec<(DVec3, Vec3)> = match day.block {
                         Some(b) if day.activity == Activity::Guard && !day.sheltering => {
@@ -2248,13 +2400,25 @@ pub(crate) fn live_days(
                 }
             }
         };
+        // Called off from a body by something more pressing: up off its knees.
+        if st.at_body.is_some()
+            && wanted.activity != Activity::Gather
+            && let Some(an) = anim.as_deref_mut()
+            && an.values.get("pray").copied().unwrap_or(0.0) != 0.0
+        {
+            an.set("pray", 0.0);
+        }
         let on_round = law.night.round_of(me).is_some() && wanted.activity == Activity::Guard;
         // After dark a lantern, out of doors on the move or on watch, at the door or asking.
         {
             let out = indoors.is_none_or(|i| !i.sheltered(pos));
             let lit = crate::watch::dark(clock.hour())
                 && (matches!(wanted.activity, Activity::Roused | Activity::Challenge)
-                    || (out && (wanted.activity == Activity::Guard || st.phase == Phase::Going)));
+                    || (out
+                        && (matches!(
+                            wanted.activity,
+                            Activity::Guard | Activity::Errand | Activity::Gather
+                        ) || st.phase == Phase::Going)));
             crate::watch::lantern(
                 &mut law.night,
                 &mut commands,

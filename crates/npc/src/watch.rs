@@ -158,7 +158,7 @@ pub(crate) fn tend_night(
     n: &mut Night,
     word: &crate::word::Word,
     crimes: &crate::law::Crimes,
-    residents: &mut Query<crate::days::ResidentItem>,
+    residents: &mut Query<crate::days::ResidentItem, Without<crate::dead::Dead>>,
     bodies: &Query<&Transform>,
     focus: &[Entity],
     indoors: Option<&Indoors>,

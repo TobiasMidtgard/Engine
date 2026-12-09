@@ -240,3 +240,22 @@ fn a_noise_in_the_night_brings_the_sleepers_to_their_door_with_a_light() {
     let baker = who(&people, "baker");
     assert!(!roused.contains(&baker));
 }
+
+#[test]
+fn the_watch_held_on_an_errand_out_of_doors_after_dark_keeps_its_lantern_lit() {
+    use engine_npc::errands::{Errand, Task};
+    let (mut app, _, _, bellman) = night_town(23.3);
+    // The game holds him in the lane (a word with someone, walking them to the lockup).
+    let at = DVec3::new(-8.0, 0.0, 11.0);
+    let mut er = Errand::new(Task::GoTo {
+        at,
+        facing: None,
+        action: String::new(),
+    });
+    er.name = "law.night".into();
+    app.world.entity_mut(bellman).insert(er);
+    seconds(&mut app, 20.0);
+    assert!(flat(pos(&app, bellman), at) < 1.0, "never got there");
+    assert_eq!(activity(&app, bellman), Activity::Errand);
+    assert!(lit(&app, bellman), "standing in the dark");
+}
