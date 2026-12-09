@@ -1,6 +1,7 @@
 //! Rain on porous and sealed surfaces: wet grass and soil darken but stay rough, while a wet
-//! sealed surface (glazed tile, paint) turns nearly mirror-like. Needs a GPU or lavapipe;
-//! passes with a note when neither is available.
+//! sealed surface (glazed tile, paint) turns nearly mirror-like; while rain still falls on soaked
+//! stone, a sheet of water over it shines. Needs a GPU or lavapipe; passes with a note when
+//! neither is available.
 
 use engine_core::math::DVec2;
 use engine_core::prelude::*;
@@ -15,10 +16,10 @@ const H: u32 = 180;
 /// Where the sun (35° up straight ahead) is mirrored toward a camera 3 m up at z = 6.
 const GLINT: DVec3 = DVec3::new(0.0, 0.0, 1.716);
 
-/// A plane of `material` with the ground `wetness` everywhere, the sun 35° up straight ahead,
-/// seen from 3 m up looking at the sun's mirror image in it. Exposed for that glint (EV 20), so
-/// a diffuse or rough surface stays dark and only a glossy one lights up.
-fn wet_plane(material: StandardMaterial, wetness: f32) -> App {
+/// A plane of `material` with the ground `wetness` everywhere and `rain_mm_h` falling, the sun
+/// 35° up straight ahead, seen from 3 m up looking at the sun's mirror image in it. Exposed for
+/// that glint (EV 20), so a diffuse or rough surface stays dark and only a glossy one lights up.
+fn wet_plane(material: StandardMaterial, wetness: f32, rain_mm_h: f32) -> App {
     engine_core::log::init("error");
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
@@ -44,6 +45,12 @@ fn wet_plane(material: StandardMaterial, wetness: f32) -> App {
     app.world.insert_resource(SurfaceLayers {
         grid: Grid2::centered(DVec2::ZERO, 64.0, 1.0, cell),
     });
+    if rain_mm_h > 0.0 {
+        app.world.insert_resource(engine_world::WeatherState {
+            precipitation_mm_h: rain_mm_h,
+            ..Default::default()
+        });
+    }
     let w = &mut app.world;
     w.spawn((
         Camera {
@@ -72,7 +79,17 @@ fn wet_plane(material: StandardMaterial, wetness: f32) -> App {
 
 /// The brightest luma (0..255) within 7 pixels of where the sun's mirror image lands.
 fn glint(material: StandardMaterial, wetness: f32, name: &str) -> Option<f32> {
-    let mut app = wet_plane(material, wetness);
+    glint_in_rain(material, wetness, 0.0, name)
+}
+
+/// [`glint`] with `rain_mm_h` falling.
+fn glint_in_rain(
+    material: StandardMaterial,
+    wetness: f32,
+    rain_mm_h: f32,
+    name: &str,
+) -> Option<f32> {
+    let mut app = wet_plane(material, wetness, rain_mm_h);
     app.update_n(3);
     if let Some(d) = app.world.get_resource::<RenderDisabled>() {
         eprintln!("skipping: no GPU ({})", d.0);
@@ -135,5 +152,30 @@ fn wet_grass_stays_rough_while_a_wet_sealed_surface_turns_glossy() {
     assert!(
         tile_wet > tile_dry + 60.0,
         "a wet sealed surface should turn glossy ({tile_wet} vs {tile_dry} dry)"
+    );
+}
+
+fn stone() -> StandardMaterial {
+    StandardMaterial::color(0.35, 0.33, 0.3).with_roughness(0.65)
+}
+
+#[test]
+fn soaked_stone_shines_while_the_rain_still_falls() {
+    let Some(soaked) = glint(stone(), 1.0, "wet_stone_soaked") else {
+        return;
+    };
+    let raining = glint_in_rain(stone(), 1.0, 4.0, "wet_stone_raining").unwrap();
+    let damp = glint_in_rain(stone(), 0.4, 4.0, "wet_stone_damp_rain").unwrap();
+    eprintln!("sun glint on stone: soaked {soaked}, soaked in rain {raining}, damp in rain {damp}");
+    // Soaked through with the rain stopped, the stone took the water in: no bright image.
+    // While rain falls on it, the water it can't take in runs over it as a sheet that shines.
+    assert!(
+        raining > soaked + 60.0,
+        "rain on soaked stone should shine ({raining} vs {soaked} once the rain stopped)"
+    );
+    // Not yet soaked through, the stone still drinks the rain in.
+    assert!(
+        damp < soaked + 20.0,
+        "damp stone should not shine yet ({damp} vs {soaked})"
     );
 }

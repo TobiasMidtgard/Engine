@@ -867,6 +867,9 @@ fn material_is_thin(flags: u32) -> bool {
 // little darker for the light its surface turns back on the way in and out (Lekner and Dorf
 // 1988). A shore of middling roughness takes the lamps' highlights where neither the water nor
 // the soil does, so the shore is the hollow's sharp edge (forest_soil.wgsl).
+// The perceptual roughness of a soaked surface's water film.
+const WET_FILM_ROUGHNESS: f32 = 0.18;
+
 fn wet_surface(s: ptr<function, MaterialSample>, rain: f32, hollow: f32, soak: f32) {
     let band = saturate(min(hollow, 0.9) / 0.9);
     let soaking = saturate(soak * 2.0);
@@ -876,6 +879,15 @@ fn wet_surface(s: ptr<function, MaterialSample>, rain: f32, hollow: f32, soak: f
     (*s).albedo *= mix(1.0, darken, wet);
     let soaked = (*s).roughness * (1.0 - 0.2 * wet * porosity);
     (*s).roughness = mix(soaked, min(soaked, 0.1), wet * (1.0 - porosity));
+    // While rain falls on a porous surface soaked through, it takes no more in: the rest runs
+    // over it as a thin sheet over its grain, and its tops shine like the water (Lagarde 2013,
+    // "Water drop 3b": the saturated stage; the weather's surface model pools the same excess,
+    // `weather::surface`). It keeps its shape (a sett's dome, a board's grain), so each stone
+    // catches a lamp's light and the glints line up into the streak a wet street shows at
+    // night. Once the rain stops the sheet runs off and the surface is only soaked again.
+    let pouring = smoothstep(0.5, 3.0, frame.weather.w);
+    let saturated = smoothstep(0.7, 1.0, min(rain, soak)) * porosity * pouring;
+    (*s).roughness = mix((*s).roughness, min((*s).roughness, WET_FILM_ROUGHNESS), saturated);
     let standing = smoothstep(0.93, 0.97, hollow) * smoothstep(0.55, 0.85, soak);
     let film = max(band * band * soaking * 0.85, standing);
     if (film > 0.0) {
