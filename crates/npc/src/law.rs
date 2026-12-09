@@ -874,8 +874,12 @@ pub(crate) fn hue_want(
             h.shouts.push((a.pos, now));
         }
     }
+    // A new mark when they have moved on, or when the goal from the old one would leave it
+    // out of talking reach of them (a few short steps away add up).
     let goal_near = |hue: &mut Hue, gap: f64| {
-        if hue.goal.is_none() || hue.mark.is_none_or(|m| m.distance(known) > STEP_M) {
+        if hue.goal.is_none_or(|g| g.distance(known) > gap + 0.4)
+            || hue.mark.is_none_or(|m| m.distance(known) > STEP_M)
+        {
             hue.mark = Some(known);
             hue.goal = Some(crate::errands::gap_point(a.pos, known, gap));
         }
@@ -897,7 +901,9 @@ pub(crate) fn hue_want(
                 return Some(want);
             }
             hue.left = None;
-            if hue.goal.is_none() || hue.mark.is_none_or(|m| m.distance(them) > STEP_M) {
+            if hue.goal.is_none_or(|g| g.distance(them) > TALK_M + 0.4)
+                || hue.mark.is_none_or(|m| m.distance(them) > STEP_M)
+            {
                 hue.mark = Some(them);
                 hue.goal = Some(crate::errands::gap_point(a.pos, them, TALK_M));
             }

@@ -335,3 +335,38 @@ fn a_watchman_knows_one_who_is_wanted_here_on_sight() {
     assert_eq!(told(&app, "recognised").len(), 1);
     assert_eq!(told(&app, "accost").len(), 1, "he never stopped them");
 }
+
+#[test]
+fn the_watch_stops_a_thief_who_keeps_stepping_off_a_little() {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let watchman = who(&people, "watchman");
+    let mut at = DVec3::new(1.0, 0.05, 13.0);
+    put(&mut app, player, at);
+    seconds(&mut app, 1.0);
+    theft(&mut app, player);
+    // Each time he comes near, a short step on (under a stride's re-aim), away from him.
+    let mut stepped = 0;
+    for _ in 0..(60 * 60) {
+        put(&mut app, player, at);
+        app.update();
+        if !told(&app, "accost").is_empty() {
+            break;
+        }
+        let w = pos(&app, watchman);
+        if stepped < 3 && flat(w, at) < 2.6 {
+            let away = DVec3::new(at.x - w.x, 0.0, at.z - w.z).normalize_or_zero();
+            at += away * 1.3;
+            stepped += 1;
+        }
+    }
+    eprintln!(
+        "stepped {stepped}, watchman {:.1} m off",
+        flat(pos(&app, watchman), at)
+    );
+    assert_eq!(stepped, 3);
+    assert_eq!(
+        told(&app, "accost").len(),
+        1,
+        "he stopped short and never spoke"
+    );
+}
