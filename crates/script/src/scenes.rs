@@ -8,7 +8,9 @@
 //! screen or by walking (`#spot:`), and stage directions are commands:
 //!
 //! * `<<walk Kit "tavern.door">>`, `<<run Who Where>>` (add `wait` to wait until there): by
-//!   the NPC module's `npc.order` when it takes the order, else a stand-in glide.
+//!   the NPC module's `npc.order` when it takes the order, else a stand-in glide. The order is
+//!   to hold there (a move order is let go on arrival, and they drift back to their post while
+//!   the scene still plays); once no scene plays, those it held are let go.
 //! * `<<camera "Kit Fenn">>`, `<<camera off>>`: the animation module's conversation camera
 //!   (`anim.talk_camera`) frames the two of them, the player and Kit, while it is on. The
 //!   conversation screen turns it on by itself; a scene only when its file says so.
@@ -100,16 +102,17 @@ fn direct(world: &mut World, what: &str, a: &str, b: &str, c: f64) -> Json {
                 return json!(format!("there is no {b} to {what} to"));
             };
             world.entity_mut(e).remove::<SceneWalk>();
-            // The NPC module walks its own people ("ordered": how many took it); anyone else
-            // glides.
+            // The NPC module walks its own people ("ordered": how many took it), held there
+            // while scenes play; anyone else glides.
             if has_api(world, "npc.order")
                 && call_api(
                     world,
                     "npc.order",
-                    json!({ "ids": e.to_bits(), "order": { "move": [to.x, to.y, to.z] } }),
+                    json!({ "ids": e.to_bits(), "order": { "hold": [to.x, to.y, to.z] } }),
                 )
                 .is_ok_and(|out| out["ordered"].as_u64().unwrap_or(1) > 0)
             {
+                world.entity_mut(e).insert(SceneHeld);
                 return json!("npc");
             }
             let speed = if what == "run" { 3.6 } else { 1.4 };
@@ -237,8 +240,42 @@ pub(crate) fn install(lua: &Lua) -> mlua::Result<()> {
     Ok(())
 }
 
-/// Stand-in walks go on (game time); there, they stop.
+/// Someone a scene walked somewhere by the NPC module's hold order: let go (their order
+/// cleared, back to their day) once no scene plays.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct SceneHeld;
+
+/// Those scenes held where they walked them are let go once no scene plays.
+fn let_go_held(world: &mut World) {
+    let held: Vec<Entity> = world
+        .query_filtered::<Entity, With<SceneHeld>>()
+        .iter(world)
+        .collect();
+    if held.is_empty() {
+        return;
+    }
+    let playing = world
+        .get_resource::<crate::story::StoryRuns>()
+        .is_some_and(|r| r.runs.iter().any(|x| x.scene && !x.done));
+    if playing {
+        return;
+    }
+    for e in held {
+        world.entity_mut(e).remove::<SceneHeld>();
+        if has_api(world, "npc.order") {
+            let _ = call_api(
+                world,
+                "npc.order",
+                json!({ "ids": e.to_bits(), "order": "clear" }),
+            );
+        }
+    }
+}
+
+/// Stand-in walks go on (game time); there, they stop. Those held by scenes are let go once
+/// none plays.
 pub(crate) fn step_walks(world: &mut World) {
+    let_go_held(world);
     let dt = world
         .get_resource::<engine_core::prelude::Time>()
         .map(|t| t.delta_secs_f64())

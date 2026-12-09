@@ -12101,3 +12101,301 @@ fn a_camera_moved_in_takes_a_wider_lens() {
     assert!((3.0 * half(l) - 4.0 * half(45.0)).abs() < 1e-9, "{l}");
     assert_eq!(lens_for(45.0, 4.0, 1.0), WIDEST_FOV);
 }
+
+/// The composer turns a camera to put people where they go in the frame (research §46): two
+/// people each on a third, eyes on the upper third, from as far off as the toric space says;
+/// someone facing across the frame on the third away from where they look; and a camera that
+/// can't put them all where asked says how far off they are.
+#[test]
+fn a_shot_puts_its_people_on_the_thirds() {
+    use crate::film::{ASPECT, Across, Mark, THIRD, compose};
+    let fov: f64 = 45.0;
+    let tx = (fov.to_radians() * 0.5).tan() * ASPECT;
+    let eyes = |x: f64| DVec3::new(x, 1.6, 0.0);
+    let mark = |at: DVec3, x: Across| Mark {
+        what: "eyes".into(),
+        at,
+        x,
+        y: THIRD,
+        weight: 1.0,
+    };
+    // Two 1.4 m apart, seen from as far off as puts them on the thirds.
+    let reach = 0.7 / (tx * THIRD).atan().tan();
+    let from = DVec3::new(0.3, 1.75, reach);
+    let marks = [
+        mark(eyes(-0.7), Across::Spread(THIRD)),
+        mark(eyes(0.7), Across::Spread(THIRD)),
+    ];
+    let (f, placed, miss) = compose(from, fov, ASPECT, &marks).unwrap();
+    assert!(miss < 0.03, "{placed:?} off by {miss}");
+    for (p, x) in placed.iter().zip([-THIRD, THIRD]) {
+        assert!(
+            (p.got[0] - x).abs() < 0.04 && (p.got[1] - THIRD).abs() < 0.04,
+            "{placed:?}"
+        );
+    }
+    assert!(f.y < 0.0, "looks a little down to put their eyes high: {f}");
+    // Someone alone looking to the frame's right (along +x) is put on its left third.
+    let from = DVec3::new(0.0, 1.7, 3.0);
+    let (_, placed, miss) = compose(
+        from,
+        fov,
+        ASPECT,
+        &[mark(eyes(0.0), Across::Facing(DVec3::X, THIRD))],
+    )
+    .unwrap();
+    assert!(miss < 0.01, "{placed:?}");
+    assert!((placed[0].got[0] + THIRD).abs() < 0.01, "{placed:?}");
+    // Facing the camera: in the middle.
+    let (_, placed, _) = compose(
+        from,
+        fov,
+        ASPECT,
+        &[mark(eyes(0.0), Across::Facing(DVec3::Z, THIRD))],
+    )
+    .unwrap();
+    assert!(placed[0].got[0].abs() < 0.01, "{placed:?}");
+    // Two who can't both be on the thirds (too far apart for where the camera is): as near as
+    // it goes, and it says how far off.
+    let (_, placed, miss) = compose(
+        DVec3::new(0.0, 1.7, 1.0),
+        fov,
+        ASPECT,
+        &[
+            mark(eyes(-2.0), Across::Spread(THIRD)),
+            mark(eyes(2.0), Across::Spread(THIRD)),
+        ],
+    )
+    .unwrap();
+    assert!(miss > 0.5, "{placed:?} off by {miss}");
+}
+
+/// Over the shoulder from the toric space: the place a given distance behind the listener from
+/// which the listener and the speaker are a given angle apart, on the asked side of the line
+/// between them.
+#[test]
+fn an_over_the_shoulder_camera_sees_the_two_as_far_apart_as_asked() {
+    use crate::film::toric_flat;
+    let (a, b) = (DVec3::new(1.0, 0.0, 2.0), DVec3::new(2.2, 0.0, 2.9));
+    for (alpha_deg, near) in [(37.6, 0.9), (41.7, 1.2), (25.0, 0.7)] {
+        for side in [DVec3::new(-0.6, 0.0, 0.8), DVec3::new(0.6, 0.0, -0.8)] {
+            let alpha = f64::to_radians(alpha_deg);
+            let c = toric_flat(a, b, alpha, near, side).unwrap();
+            assert!((c.distance(a) - near).abs() < 1e-6, "{c} from {a}");
+            let seen = (a - c).angle_between(b - c);
+            assert!(
+                (seen - alpha).abs() < 1e-6,
+                "{} not {alpha_deg}",
+                seen.to_degrees()
+            );
+            let ab = (b - a).normalize();
+            assert!((c - a).dot(ab) < 0.0, "behind the listener: {c}");
+            let n = DVec3::new(-ab.z, 0.0, ab.x);
+            assert!(
+                (c - a).dot(n).signum() == side.dot(n).signum(),
+                "on the asked side: {c}"
+            );
+        }
+    }
+    // Atop each other: no line between them.
+    assert!(toric_flat(a, a, 0.6, 1.0, DVec3::X).is_none());
+}
+
+/// The 30° rule: a cut to the same subject is a jump cut unless the camera moves round them
+/// at least 30° or shows them clearly bigger or smaller; a cut to someone else never is.
+#[test]
+fn a_cut_to_the_same_subject_must_move_or_change_size() {
+    use crate::film::{jumps, recut};
+    let anchor = DVec3::new(0.0, 1.4, 0.0);
+    let round = |deg: f64, d: f64| {
+        let a = deg.to_radians();
+        anchor + DVec3::new(a.sin(), 0.0, a.cos()) * d
+    };
+    let was = round(0.0, 3.0);
+    let near = recut(was, anchor, 45.0, round(20.0, 3.0), anchor, 45.0);
+    assert!(jumps(near), "{near:?}");
+    let turned = recut(was, anchor, 45.0, round(40.0, 3.0), anchor, 45.0);
+    assert!(!jumps(turned), "{turned:?}");
+    let closer = recut(was, anchor, 45.0, round(15.0, 1.8), anchor, 45.0);
+    assert!(!jumps(closer), "{closer:?}");
+    // The same place through a much wider lens: a change of size.
+    let wider = recut(was, anchor, 45.0, was, anchor, 70.0);
+    assert!(!jumps(wider), "{wider:?}");
+    let other = recut(
+        was,
+        anchor,
+        45.0,
+        round(5.0, 3.0),
+        anchor + DVec3::X * 1.5,
+        45.0,
+    );
+    assert!(other.is_none() && !jumps(other));
+}
+
+/// A conversation filmed in the open is composed as a camera operator would: the two-shot has
+/// the two on the frame's thirds with their eyes on the upper third; over the shoulder, the
+/// speaker is on one third and the listener's head out toward the other edge; every shot of it
+/// has the speaker's eyes on the upper third; and no cut is a jump cut. The shot list says where
+/// each landed.
+#[test]
+fn a_conversation_is_composed_on_the_thirds() {
+    use crate::film::THIRD;
+    let folder = Folder::new();
+    folder.write("quests/job.quest", ROOM_JOB);
+    folder.write(
+        "dialogue/shared/talk.yarn",
+        &CHORES_TALK.replace("quest_stage(\"chores\")", "quest_stage(\"job\")"),
+    );
+    let mut app = app_in(&folder.0);
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::from_xyz(-1.5, 0.9, 0.0),
+        engine_world::Interactor,
+        stand_in(),
+    ));
+    app.world.spawn((
+        Name::new("Keeper"),
+        Transform::from_xyz(2.6, 0.9, 0.0),
+        crate::quest_world::Talk {
+            tags: vec!["innkeeper".into()],
+            ..Default::default()
+        },
+        stand_in(),
+    ));
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.film",
+        json!({"inline": {"title": "In the yard", "parts": [{"quest": "job"}],
+                          "director": {"min_shot": 1.0}}}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..60 * 60 {
+        app.update_n(1);
+        if app.world.resource::<crate::film::Filming>().ended {
+            break;
+        }
+    }
+    let s = call_api(&mut app.world, "story.film", json!({})).unwrap();
+    assert_eq!(s["ended"], json!(true), "{}", crate::film::text(&s));
+    let shots = s["shots"].as_array().unwrap();
+    let got = |p: &Value, i: usize| p["got"][i].as_f64().unwrap();
+    let want = |p: &Value, i: usize| p["want"][i].as_f64();
+    let (mut two, mut over) = (0, 0);
+    for shot in shots.iter().filter(|x| x["idiom"] == "talk") {
+        let placed = shot["placed"].as_array().unwrap();
+        assert!(!placed.is_empty(), "{shot:#}");
+        // Whoever is first is the one the shot is of: eyes on the upper third.
+        assert!((got(&placed[0], 1) - THIRD).abs() < 0.08, "{shot:#}");
+        match (
+            shot["who"].as_str().unwrap(),
+            shot["take"].as_str().unwrap(),
+        ) {
+            ("", "asked") => {
+                two += 1;
+                assert_eq!(placed.len(), 2, "{shot:#}");
+                for p in placed {
+                    let x = want(p, 0).unwrap();
+                    assert!((x.abs() - THIRD).abs() < 0.01, "{shot:#}");
+                    assert!((got(p, 0) - x).abs() < 0.08, "{shot:#}");
+                    assert!((got(p, 1) - THIRD).abs() < 0.08, "{shot:#}");
+                }
+                assert!(got(&placed[0], 0) * got(&placed[1], 0) < 0.0, "{shot:#}");
+            }
+            (_, "asked" | "over") if placed.len() == 2 => {
+                over += 1;
+                let x = want(&placed[0], 0).unwrap();
+                assert!((got(&placed[0], 0) - x).abs() < 0.1, "{shot:#}");
+                assert!(got(&placed[0], 0).abs() > 0.2, "on a third: {shot:#}");
+                assert!(
+                    got(&placed[1], 0) * got(&placed[0], 0) < 0.0 && got(&placed[1], 0).abs() > 0.4,
+                    "the listener's head toward the other edge: {shot:#}"
+                );
+            }
+            _ => {}
+        }
+    }
+    assert!(two > 0 && over > 0, "{shots:#?}");
+    for shot in shots {
+        if let Some([turned, size]) = shot["recut"]
+            .as_array()
+            .map(|a| [a[0].as_f64().unwrap(), a[1].as_f64().unwrap()])
+        {
+            assert!(
+                turned >= crate::film::JUMP_TURN_DEG || size >= crate::film::JUMP_SIZE,
+                "a jump cut: {shot:#}"
+            );
+        }
+    }
+}
+
+/// A scene walks the NPC module's people by a hold order (a move order is let go on arrival and
+/// they drift back to their post while the scene plays: the innkeeper out of the cellar in the
+/// fire), and lets them go once no scene plays.
+#[test]
+fn a_scene_holds_those_it_walks_until_it_is_over() {
+    let folder = Folder::new();
+    folder.write(
+        "dialogue/fire.yarn",
+        r#"title: Fire
+---
+<<run Innkeeper Cellar>>
+Innkeeper: Down, quick! Mind the steps!
+<<wait_for out_of_the_cellar>>
+Innkeeper: Out, then.
+===
+"#,
+    );
+    let mut app = app_in(&folder.0);
+    let orders: std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>> = Default::default();
+    {
+        let orders = orders.clone();
+        app.register_api("npc.order", "test", "{}", move |_, args| {
+            orders.lock().unwrap().push(args.clone());
+            Ok(json!({"ordered": 1}))
+        });
+    }
+    app.world.spawn((
+        Name::new("Player"),
+        Transform::default(),
+        engine_world::Interactor,
+    ));
+    let keeper = app
+        .world
+        .spawn((Name::new("Innkeeper"), Transform::from_xyz(1.0, 0.0, 0.0)))
+        .id();
+    app.world
+        .spawn((Name::new("Cellar"), Transform::from_xyz(4.0, -2.5, 1.0)));
+    app.update_n(2);
+    call_api(
+        &mut app.world,
+        "story.scene",
+        json!({"path": "dialogue/fire", "node": "Fire", "owner": "Innkeeper"}),
+    )
+    .unwrap();
+    app.update_n(30);
+    let given = orders.lock().unwrap().clone();
+    assert_eq!(given.len(), 1, "{given:?}");
+    assert_eq!(given[0]["ids"], json!(keeper.to_bits()));
+    assert_eq!(
+        given[0]["order"]["hold"],
+        json!([4.0, -2.5, 1.0]),
+        "{given:?}"
+    );
+    assert!(app.world.get::<crate::scenes::SceneHeld>(keeper).is_some());
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"out_of_the_cellar": true}}),
+    )
+    .unwrap();
+    for _ in 0..600 {
+        app.update_n(1);
+        if app.world.get::<crate::scenes::SceneHeld>(keeper).is_none() {
+            break;
+        }
+    }
+    let given = orders.lock().unwrap().clone();
+    assert_eq!(given.len(), 2, "let go once the scene is over: {given:?}");
+    assert_eq!(given[1]["order"], json!("clear"), "{given:?}");
+}

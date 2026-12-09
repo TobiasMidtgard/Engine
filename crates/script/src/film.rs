@@ -133,6 +133,27 @@ const EYELINE_M: f64 = 1.1;
 const HIGH_M: f64 = 3.0;
 /// A camera nearer what it looks at than this has no way to look.
 const MIN_LOOK_M: f64 = 0.3;
+/// Where eyes and people go in the frame (scripting-research.md §46): its thirds, in a frame
+/// that runs from -1 to 1 across and up.
+pub const THIRD: f64 = 1.0 / 3.0;
+/// Over the shoulder, how far out toward the frame's edge the listener's head is (the speaker
+/// on the third on the other side).
+const SHOULDER_X: f64 = 0.72;
+/// How near the listener's eyes an over-the-shoulder camera stands, as a part of `talk_m`.
+const SHOULDER_NEAR: f64 = 0.45;
+/// The film's frame when the game says nothing of its window (16:9).
+pub const ASPECT: f64 = 16.0 / 9.0;
+/// What a shot whose people land half a frame from where they should costs (out of 10 for
+/// showing everything): an over-the-shoulder shot that a small room squeezes until both are on
+/// one side loses to a medium shot of the speaker alone (a take that costs 3).
+const COMPOSE_COST: f64 = 10.0;
+/// A cut to a shot of the same subject (anchors this near) is a jump cut unless the camera
+/// moves round them at least [`JUMP_TURN_DEG`] or they change size by [`JUMP_SIZE`] (the 30°
+/// rule); one costs [`JUMP_COST`].
+const SAME_SUBJECT_M: f64 = 0.6;
+pub const JUMP_TURN_DEG: f64 = 30.0;
+pub const JUMP_SIZE: f64 = 1.4;
+const JUMP_COST: f64 = 5.0;
 
 // ------------------------------------------------------------------------------- the file
 
@@ -330,6 +351,13 @@ pub struct ShotLog {
     /// two-shot, the player), and where the player's feet were.
     pub anchor: [f64; 3],
     pub feet: [f64; 3],
+    /// Where its people were put in the frame, and where they landed (scripting-research.md
+    /// §46).
+    pub placed: Vec<Placed>,
+    /// A cut to the same subject as the shot before: how far the camera moved round them
+    /// (degrees) and how much bigger or smaller it shows them (×); a jump cut is under
+    /// [`JUMP_TURN_DEG`] and [`JUMP_SIZE`] both (the 30° rule).
+    pub recut: Option<[f64; 2]>,
 }
 
 /// Something a host may show a title for: a part begins, a stage, a moment, the end.
@@ -364,6 +392,9 @@ pub struct Filming {
     /// The film has its own camera ("Film view"); a host that looks through
     /// [`Filming::shot_now`] itself (the editor's scene view) turns it off.
     pub own_view: bool,
+    /// The film's frame, width over height, for composing its shots (else the game window's,
+    /// else [`ASPECT`]): the editor's scene view, when it watches.
+    pub aspect: Option<f64>,
     /// No parts of its own: the director films whatever is played live now (a sweep's ways,
     /// a tester's live run), until stopped.
     pub watching: bool,
@@ -434,6 +465,10 @@ struct Shot {
     /// What it is kept in the room of and in sight of, and the player's feet, this frame.
     anchor: DVec3,
     feet: DVec3,
+    /// Where its people are in the frame, this frame.
+    placed: Vec<Placed>,
+    /// Cut to from a shot of the same subject ([`ShotLog::recut`]).
+    recut: Option<[f64; 2]>,
 }
 
 impl Shot {
@@ -546,6 +581,196 @@ fn framing_kept(fov: f64, lens: f64, want_m: f64, got_m: f64) -> f64 {
     (got / want).min(1.0)
 }
 
+/// Where `p` lands in the frame of a camera at `from` looking along `f` (no roll), `tx` and `ty`
+/// the tangents of half its width and height: -1 to 1 across and up (far off past the edges
+/// when it is behind the camera).
+fn on_screen(from: DVec3, f: DVec3, tx: f64, ty: f64, p: DVec3) -> [f64; 2] {
+    let r = f.cross(DVec3::Y).normalize_or(DVec3::X);
+    let u = r.cross(f);
+    let v = p - from;
+    let z = v.dot(f).max(0.05);
+    [v.dot(r) / (z * tx), v.dot(u) / (z * ty)]
+}
+
+/// The way to look from `from` that puts each mark where it wants to be in a frame `fov`
+/// degrees high and `aspect` times as wide, by least squares over turning and tilting (no
+/// roll), as Cinemachine's Rotation Composer turns a camera to put its target at a screen
+/// position (scripting-research.md §46). With it: where each mark was wanted and landed, and
+/// how far off they are (root mean square, in frames).
+pub(crate) fn compose(
+    from: DVec3,
+    fov: f64,
+    aspect: f64,
+    marks: &[Mark],
+) -> Option<(DVec3, Vec<Placed>, f64)> {
+    let total: f64 = marks.iter().map(|m| m.weight).sum();
+    if marks.is_empty() || total <= 0.0 {
+        return None;
+    }
+    let ty = (fov.to_radians() * 0.5).tan();
+    let tx = ty * aspect;
+    let mid = marks.iter().map(|m| m.at * m.weight).sum::<DVec3>() / total;
+    let f0 = (mid - from).normalize_or_zero();
+    if f0 == DVec3::ZERO || f0.y.abs() > 0.999 {
+        return None;
+    }
+    // Which side each is on, and which way they face, as seen looking at their middle.
+    let r0 = f0.cross(DVec3::Y).normalize_or(DVec3::X);
+    let wants: Vec<Option<f64>> = marks
+        .iter()
+        .map(|m| match m.x {
+            Across::Free => None,
+            Across::Spread(k) => Some(if (m.at - from).dot(r0) < 0.0 { -k } else { k }),
+            Across::Facing(d, k) => {
+                let side = d.dot(r0);
+                Some(-side.signum() * k * (side.abs() / 0.5).min(1.0))
+            }
+        })
+        .collect();
+    let look = |yaw: f64, pitch: f64| {
+        DVec3::new(
+            pitch.cos() * yaw.sin(),
+            pitch.sin(),
+            -pitch.cos() * yaw.cos(),
+        )
+    };
+    let misses = |yaw: f64, pitch: f64| -> Vec<f64> {
+        let f = look(yaw, pitch);
+        let mut out = Vec::with_capacity(marks.len() * 2);
+        for (m, want) in marks.iter().zip(&wants) {
+            let w = m.weight.sqrt();
+            let [x, y] = on_screen(from, f, tx, ty, m.at);
+            out.push(want.map_or(0.0, |k| (x - k) * w));
+            out.push((y - m.y) * w);
+        }
+        out
+    };
+    let (mut yaw, mut pitch) = (f0.x.atan2(-f0.z), f0.y.asin());
+    // Gauss-Newton on (yaw, pitch), its Jacobian by differences.
+    for _ in 0..16 {
+        let r = misses(yaw, pitch);
+        let h = 1e-5;
+        let ry = misses(yaw + h, pitch);
+        let rp = misses(yaw, pitch + h);
+        let (mut a, mut b, mut c, mut gy, mut gp) = (1e-6, 0.0, 1e-6, 0.0, 0.0);
+        for i in 0..r.len() {
+            let (jy, jp) = ((ry[i] - r[i]) / h, (rp[i] - r[i]) / h);
+            a += jy * jy;
+            b += jy * jp;
+            c += jp * jp;
+            gy += jy * r[i];
+            gp += jp * r[i];
+        }
+        let det = a * c - b * b;
+        if det.abs() < 1e-12 {
+            break;
+        }
+        let dy = -(c * gy - b * gp) / det;
+        let dp = -(a * gp - b * gy) / det;
+        yaw += dy.clamp(-0.5, 0.5);
+        pitch = (pitch + dp.clamp(-0.5, 0.5)).clamp(-1.4, 1.4);
+        if dy.abs() + dp.abs() < 1e-7 {
+            break;
+        }
+    }
+    let f = look(yaw, pitch);
+    let r = misses(yaw, pitch);
+    let miss = (r.iter().map(|e| e * e).sum::<f64>() / total).sqrt();
+    let placed = marks
+        .iter()
+        .zip(&wants)
+        .map(|(m, want)| {
+            let [x, y] = on_screen(from, f, tx, ty, m.at);
+            Placed {
+                what: m.what.clone(),
+                want: [want.map(round2), Some(round2(m.y))],
+                got: [round2(x), round2(y)],
+            }
+        })
+        .collect();
+    Some((f, placed, miss))
+}
+
+fn round2(v: f64) -> f64 {
+    (v * 100.0).round() / 100.0
+}
+
+/// A frame composed from where it now stands: where it looks (as far off as it looked before),
+/// where its people landed, and how far off they are.
+fn aim(fr: &Frame, fov: f64, aspect: f64) -> (DVec3, Vec<Placed>, f64) {
+    let reach = fr.from.distance(fr.at).max(MIN_LOOK_M);
+    match compose(fr.from, fov, aspect, &fr.marks) {
+        Some((f, placed, miss)) => (fr.from + f * reach, placed, miss),
+        None => (fr.at, Vec::new(), 0.0),
+    }
+}
+
+/// Lino and Christie's toric space, flat (scripting-research.md §46): the place `near` from
+/// `a` on `side` of the line from `a` to `b` where the two are `alpha` apart as seen (radians),
+/// so that a camera there can put them that far apart in its frame. The places seeing two
+/// points at one angle are a circle's arc through them (the inscribed angle); the one at the
+/// given distance from `a` is where a circle round `a` crosses it, on the far side from `b`.
+pub fn toric_flat(a: DVec3, b: DVec3, alpha: f64, near: f64, side: DVec3) -> Option<DVec3> {
+    let ab = DVec3::new(b.x - a.x, 0.0, b.z - a.z);
+    let g = ab.length();
+    if g < 1e-3 || !(0.01..3.1).contains(&alpha) {
+        return None;
+    }
+    let e = ab / g;
+    let mut n = DVec3::new(-e.z, 0.0, e.x);
+    if n.dot(side) < 0.0 {
+        n = -n;
+    }
+    // In the plane, with a at (-g/2, 0) and b at (g/2, 0): the arc's centre is at (0, h).
+    let radius = g / (2.0 * alpha.sin());
+    let h = radius * alpha.cos();
+    let near = near.min(1.95 * radius);
+    let k = near * near - g * g * 0.5;
+    let qa = 4.0 * h * h + g * g;
+    let qb = -(4.0 * k * h + 2.0 * h * g * g);
+    let qc = k * k - g.powi(4) / 4.0;
+    let disc = qb * qb - 4.0 * qa * qc;
+    if disc < 0.0 {
+        return None;
+    }
+    let y = (-qb + disc.sqrt()) / (2.0 * qa);
+    let x = (k - 2.0 * h * y) / g;
+    let mid = DVec3::new((a.x + b.x) * 0.5, a.y, (a.z + b.z) * 0.5);
+    Some(mid + e * x + n * y)
+}
+
+/// The camera's turn round the same subject from the last shot to this one, and how much
+/// bigger or smaller it shows them (both ways, at least 1): `None` when this one is of
+/// someone else.
+pub(crate) fn recut(
+    was_from: DVec3,
+    was_anchor: DVec3,
+    was_fov: f64,
+    from: DVec3,
+    anchor: DVec3,
+    fov: f64,
+) -> Option<[f64; 2]> {
+    if was_anchor.distance(anchor) > SAME_SUBJECT_M {
+        return None;
+    }
+    let (a, b) = (was_from - was_anchor, from - anchor);
+    let turned = a.angle_between(b).to_degrees();
+    let tall = |d: DVec3, fov: f64| d.length() * (fov.to_radians() * 0.5).tan();
+    let (s0, s1) = (tall(a, was_fov), tall(b, fov));
+    let size = if s0.min(s1) > 1e-6 {
+        s0.max(s1) / s0.min(s1)
+    } else {
+        1.0
+    };
+    Some([round2(turned), round2(size)])
+}
+
+/// A cut that [`recut`] says is to the same subject from nearly the same place at nearly the
+/// same size: a jump cut (the 30° rule).
+pub(crate) fn jumps(recut: Option<[f64; 2]>) -> bool {
+    recut.is_some_and(|[turned, size]| turned < JUMP_TURN_DEG && size < JUMP_SIZE)
+}
+
 /// A stand-in's body, which the camera keeps out of and can't see through: a capsule's axis
 /// and radius (rays see only colliders, and the editor's stand-ins have none).
 struct Body {
@@ -564,6 +789,47 @@ struct Frame {
     anchor: DVec3,
     targets: Vec<DVec3>,
     ignore: Vec<Entity>,
+    /// Where its people go in the frame ([`compose`]); none: it looks at `at`.
+    marks: Vec<Mark>,
+}
+
+/// Someone (or something) put somewhere in the frame, as a camera operator composes a shot
+/// (scripting-research.md §46): eyes on the upper third, the speaker on the third away from
+/// whoever they talk to, the room in front of a face or a walk.
+#[derive(Clone, Debug)]
+pub(crate) struct Mark {
+    /// What it is, for the shot list ("Innkeeper's eyes").
+    pub what: String,
+    pub at: DVec3,
+    pub x: Across,
+    /// How high in the frame: -1 the bottom, 1 the top ([`THIRD`]: the upper third).
+    pub y: f64,
+    /// How much it counts against the others.
+    pub weight: f64,
+}
+
+/// Where a [`Mark`] goes across the frame.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Across {
+    /// Wherever it falls (only its height counts).
+    Free,
+    /// On whichever side of the frame it is on, this far out (two people, each on a third).
+    Spread(f64),
+    /// Facing (or walking) this flat way: this far out on the side away from it, so that the
+    /// room is in front of them (look room, lead room); toward the middle as they turn to face
+    /// the camera or away from it.
+    Facing(DVec3, f64),
+}
+
+/// Where one of a shot's people landed in its frame.
+#[derive(Clone, Debug, Serialize)]
+pub struct Placed {
+    /// "Innkeeper's eyes", "the player's eyes", "the place".
+    pub what: String,
+    /// Where they were wanted (`x` none: anywhere across) and where they are, from -1 to 1
+    /// across (left to right) and up (bottom to top).
+    pub want: [Option<f64>; 2],
+    pub got: [f64; 2],
 }
 
 #[derive(Default)]
@@ -654,6 +920,8 @@ impl Filming {
             fits: s.fits,
             anchor: s.anchor.to_array(),
             feet: s.feet.to_array(),
+            placed: s.placed.clone(),
+            recut: s.recut,
         })
     }
 
@@ -673,6 +941,8 @@ impl Filming {
                 "take": s.take.name(),
                 "fov": s.fov,
                 "fits": s.fits,
+                "placed": s.placed,
+                "recut": s.recut,
             })
         });
         json!({
@@ -1719,6 +1989,8 @@ fn frame_of(
     let d = &f.film.director;
     let heading = f.dir.heading;
     let up = DVec3::Y;
+    // Half the frame's width, as a tangent (for where people go across it).
+    let tx = (f64::from(d.fov).to_radians() * 0.5).tan() * frame_aspect(world, f);
     match want.idiom {
         "talk" | "scene" => {
             let other_e = ent(world, &want.with, me_e)?;
@@ -1736,7 +2008,11 @@ fn frame_of(
                 }
                 let mid = (me + o) * 0.5;
                 let gap = flat(me, o);
-                let off = rot_y(side_v * (gap * 0.9 + 3.2), yaw * 0.5);
+                // As far off as puts the two on the frame's thirds (the toric space's middle,
+                // Lino and Christie): each a third of the frame's half from its middle.
+                let half = (tx * THIRD).atan();
+                let reach = (gap * 0.5 / half.tan()).max(2.0);
+                let off = rot_y(side_v * reach, yaw * 0.5);
                 let mut targets = picks(me);
                 targets.extend(picks(o));
                 return Some(Frame {
@@ -1745,6 +2021,10 @@ fn frame_of(
                     anchor: mid + up * 1.25,
                     targets,
                     ignore: vec![me_e, other_e],
+                    marks: vec![
+                        eyes_mark(world, me_e, me_e, me, Across::Spread(THIRD), THIRD, 1.0),
+                        eyes_mark(world, me_e, other_e, o, Across::Spread(THIRD), THIRD, 1.0),
+                    ],
                 });
             }
             // Whoever speaks (a two-shot taken another way: the other one).
@@ -1785,23 +2065,54 @@ fn frame_of(
                 } else {
                     0.0
                 };
+                // Looking toward the other one: the room in front of their face.
+                let look = flat_dir(s, l).unwrap_or(-toward);
                 return Some(Frame {
                     from: s + off + up * (1.7 + eye),
                     at: s + up * 1.4,
                     anchor: s + up * 1.4,
                     targets: picks(s),
                     ignore: vec![s_e, l_e],
+                    marks: vec![eyes_mark(
+                        world,
+                        me_e,
+                        s_e,
+                        s,
+                        Across::Facing(look, THIRD),
+                        THIRD,
+                        1.0,
+                    )],
                 });
             }
-            // Behind the listener and to the side, just over their shoulder (far enough out
-            // that the shoulder is an edge of the frame, not half of it).
-            let off = rot_y(-toward * d.talk_m + side_v * 1.15, yaw * 0.4);
+            // Behind the listener and to the side, just over their shoulder: where the speaker
+            // is on one third and the listener's head out toward the other edge, seen apart as
+            // far as that (the toric space, scripting-research.md §46). Else (too near to fit
+            // the angle) behind the listener as before.
+            let eye_m = crate::quest_sight::EYE_M;
+            let alpha = (tx * THIRD).atan() + (tx * SHOULDER_X).atan();
+            // The farther round the listener a place is tried, the nearer them (in a small
+            // room the place behind them is often against a wall).
+            let near = d.talk_m * SHOULDER_NEAR * (1.0 - yaw.abs() / 200.0).max(0.6);
+            let off = toric_flat(l, s, alpha, near, side_v)
+                .map(|c| DVec3::new(c.x - l.x, 0.0, c.z - l.z))
+                .unwrap_or(-toward * d.talk_m + side_v * 1.15);
+            let off = rot_y(off, yaw * 0.4);
             Some(Frame {
-                from: l + off + up * 1.75,
+                from: l + off + up * (eye_m + 0.08),
                 at: s + up * 1.45,
                 anchor: s + up * 1.45,
                 targets: picks(s),
                 ignore: vec![s_e, l_e],
+                marks: vec![
+                    eyes_mark(world, me_e, s_e, s, Across::Spread(THIRD), THIRD, 1.0),
+                    Mark {
+                        what: format!("{}'s head", who_of(world, l_e, me_e)),
+                        at: l + up * (eye_m + 0.05),
+                        x: Across::Spread(SHOULDER_X),
+                        y: 0.2,
+                        weight: 0.35,
+                    },
+                ],
             })
         }
         "fight" => {
@@ -1812,10 +2123,37 @@ fn frame_of(
             // what they go for; an animal is looked for low down.
             let off = rot_y(-axis * 3.4 + left(axis) * side * 2.2, yaw * 0.5);
             let mut targets = picks(me);
+            // Each on a third, the player's eyes high, the one they go for lower (an animal
+            // low down).
+            let mut marks = vec![eyes_mark(
+                world,
+                me_e,
+                me_e,
+                me,
+                Across::Spread(0.3),
+                0.25,
+                1.0,
+            )];
             if capsule(world, t_e).is_some() {
                 targets.extend(picks(t));
+                marks.push(eyes_mark(
+                    world,
+                    me_e,
+                    t_e,
+                    t,
+                    Across::Spread(0.3),
+                    0.15,
+                    0.8,
+                ));
             } else {
                 targets.extend(LOW_PICKS.iter().map(|h| t + up * *h));
+                marks.push(Mark {
+                    what: who_of(world, t_e, me_e),
+                    at: t + up * 0.5,
+                    x: Across::Spread(0.3),
+                    y: -0.2,
+                    weight: 0.8,
+                });
             }
             Some(Frame {
                 from: me + off + up * 2.5,
@@ -1823,6 +2161,7 @@ fn frame_of(
                 anchor: me + up * 1.5,
                 targets,
                 ignore: vec![me_e, t_e],
+                marks,
             })
         }
         "establish" => {
@@ -1839,6 +2178,23 @@ fn frame_of(
                 anchor: me + up * 1.5,
                 targets,
                 ignore: vec![me_e],
+                // The player on a lower third, the place above and beyond.
+                marks: vec![
+                    Mark {
+                        what: "the player".into(),
+                        at: me + up * 1.2,
+                        x: Across::Spread(THIRD),
+                        y: -THIRD,
+                        weight: 1.0,
+                    },
+                    Mark {
+                        what: "the place".into(),
+                        at: c + up * 1.0,
+                        x: Across::Free,
+                        y: 0.1,
+                        weight: 0.5,
+                    },
+                ],
             })
         }
         "leave" | "let_go" => {
@@ -1862,23 +2218,44 @@ fn frame_of(
             let v = flat_dir(me, g).unwrap_or(heading);
             if want.idiom == "leave" {
                 let off = rot_y(-v * 3.0 + left(v) * side * 1.0, yaw * 0.5);
+                // The room ahead of them as they go.
+                let going = facing(world, g_e);
                 Some(Frame {
                     from: me + off + up * 2.1,
                     at: g + up * 1.2,
                     anchor: me + up * 1.5,
                     targets: picks(g),
                     ignore: vec![me_e, g_e],
+                    marks: vec![eyes_mark(
+                        world,
+                        me_e,
+                        g_e,
+                        g,
+                        Across::Facing(going, THIRD),
+                        0.2,
+                        1.0,
+                    )],
                 })
             } else {
                 // From between the player and them, looking back at the player: they are
                 // behind the camera, so they can go unseen.
                 let off = rot_y(v * 2.8 + left(v) * side * 0.8, yaw * 0.3);
+                let looking = facing(world, me_e);
                 Some(Frame {
                     from: me + off + up * 1.7,
                     at: me + up * 1.35,
                     anchor: me + up * 1.35,
                     targets: picks(me),
                     ignore: vec![me_e],
+                    marks: vec![eyes_mark(
+                        world,
+                        me_e,
+                        me_e,
+                        me,
+                        Across::Facing(looking, THIRD),
+                        THIRD,
+                        1.0,
+                    )],
                 })
             }
         }
@@ -1897,12 +2274,24 @@ fn frame_of(
                     me + h * 3.0 + up * 1.2,
                 )
             };
+            // Led: eyes on the upper third, the room ahead of the walk. Followed: lower, with
+            // the way ahead over them.
+            let y = if lead { THIRD } else { -0.2 };
             Some(Frame {
                 from,
                 at,
                 anchor: me + up * 1.5,
                 targets: picks(me),
                 ignore: vec![me_e],
+                marks: vec![eyes_mark(
+                    world,
+                    me_e,
+                    me_e,
+                    me,
+                    Across::Facing(h, THIRD),
+                    y,
+                    1.0,
+                )],
             })
         }
         "moment" => {
@@ -1933,21 +2322,36 @@ fn frame_of(
                     anchor: t + high,
                     targets: vec![t + up * 1.5, t + up * 3.0],
                     ignore,
+                    marks: Vec::new(),
                 })
             } else {
                 let off = rot_y(v * 4.0 + left(v) * side * 1.2, yaw);
+                let marks = match t_e {
+                    Some(e) => vec![eyes_mark(
+                        world,
+                        me_e,
+                        e,
+                        t,
+                        Across::Facing(facing(world, e), THIRD),
+                        THIRD,
+                        1.0,
+                    )],
+                    None => Vec::new(),
+                };
                 Some(Frame {
                     from: t + off + up * 2.0,
                     at: t + up * 1.3,
                     anchor: t + up * 1.3,
                     targets: picks(t),
                     ignore,
+                    marks,
                 })
             }
         }
         // Standing: from in front, a little to the side (turned round: from behind).
         _ => {
-            let fwd = facing(world, me_e) * if take == Take::Turned { -1.0 } else { 1.0 };
+            let looking = facing(world, me_e);
+            let fwd = looking * if take == Take::Turned { -1.0 } else { 1.0 };
             let off = rot_y(fwd * 3.6 + left(fwd) * side * 1.3, yaw);
             Some(Frame {
                 from: me + off + up * 1.8,
@@ -1955,9 +2359,59 @@ fn frame_of(
                 anchor: me + up * 1.3,
                 targets: picks(me),
                 ignore: vec![me_e],
+                marks: vec![eyes_mark(
+                    world,
+                    me_e,
+                    me_e,
+                    me,
+                    Across::Facing(looking, THIRD),
+                    THIRD,
+                    1.0,
+                )],
             })
         }
     }
+}
+
+/// Someone's eyes (feet `feet`) put `x` across and `y` up the frame.
+fn eyes_mark(
+    world: &World,
+    me_e: Entity,
+    e: Entity,
+    feet: DVec3,
+    x: Across,
+    y: f64,
+    weight: f64,
+) -> Mark {
+    Mark {
+        what: format!("{}'s eyes", who_of(world, e, me_e)),
+        at: feet + DVec3::Y * crate::quest_sight::EYE_M,
+        x,
+        y,
+        weight,
+    }
+}
+
+/// Someone's name for the shot list ("the player" for the player).
+fn who_of(world: &World, e: Entity, me_e: Entity) -> String {
+    if e == me_e {
+        return "the player".into();
+    }
+    world
+        .get::<Name>(e)
+        .map_or_else(|| "someone".into(), |n| n.as_str().to_string())
+}
+
+/// The film's frame, width over height: the host's, else the game window's, else 16:9.
+fn frame_aspect(world: &World, f: &Filming) -> f64 {
+    f.aspect
+        .or_else(|| {
+            world
+                .get_resource::<engine_core::prelude::Window>()
+                .map(|w| f64::from(w.aspect()))
+        })
+        .filter(|a| a.is_finite() && *a > 0.2)
+        .unwrap_or(ASPECT)
 }
 
 /// How much of what a shot must show it shows: targets in the frame, with rays to them past
@@ -2136,6 +2590,7 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
     let last_side = f.dir.shot.as_ref().map_or(1.0, |s| s.side);
     let bodies = bodies(world, me);
     let fov = f64::from(f.film.director.fov);
+    let aspect = frame_aspect(world, f);
     let mut best: Option<Candidate> = None;
     // Whether the shot as asked could be framed at all (people too far apart for over the
     // shoulder, or on two floors, can't), and had a place that fits.
@@ -2160,11 +2615,24 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
                 let lens = lens_for(fov, want_m, got_m);
                 let kept = framing_kept(fov, lens, want_m, got_m);
                 fr.from = fit.from;
+                // Turned (and tilted) to put its people where they go in the frame (§46).
+                let (at, placed, miss) = aim(&fr, lens, aspect);
+                fr.at = at;
                 let clear = clear_part(world, &fr, &bodies, lens);
                 let mut score = clear * 10.0
                     - yaw.abs() / 90.0
                     - PULL_COST * 0.5 * (fit.pulled + (1.0 - kept))
-                    - take.cost();
+                    - take.cost()
+                    - COMPOSE_COST * miss.min(1.0);
+                // The same subject from nearly the same place and size again: a jump cut.
+                let again = f
+                    .dir
+                    .shot
+                    .as_ref()
+                    .and_then(|p| recut(p.from, p.anchor, p.fov, fr.from, fr.anchor, lens));
+                if jumps(again) {
+                    score -= JUMP_COST;
+                }
                 if !fit.fits {
                     score -= NO_FIT_COST;
                 }
@@ -2198,6 +2666,8 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
                         fr,
                         fit,
                         clear,
+                        placed,
+                        again,
                     });
                 }
             }
@@ -2211,6 +2681,8 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
         mut fr,
         fit,
         clear,
+        placed,
+        again,
         ..
     }) = best
     else {
@@ -2310,7 +2782,22 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
         fits: fit.fits,
         anchor: fr.anchor.to_array(),
         feet: me.to_array(),
+        placed: placed.clone(),
+        recut: again,
     });
+    if jumps(again) {
+        f.note(format!(
+            "a jump cut to the {} shot{}: nothing else showed them (turned {:.0}°, {:.2}× the size)",
+            want.idiom,
+            if want.who.is_empty() {
+                String::new()
+            } else {
+                format!(" of {}", want.who)
+            },
+            again.map_or(0.0, |a| a[0]),
+            again.map_or(1.0, |a| a[1]),
+        ));
+    }
     if f.shots.len() > 2000 {
         f.shots.remove(0);
     }
@@ -2336,6 +2823,8 @@ fn cut(world: &mut World, f: &mut Filming, want: Want, swap: bool, me_e: Entity,
         fits: fit.fits,
         anchor: fr.anchor,
         feet: me,
+        placed,
+        recut: again,
     });
 }
 
@@ -2349,6 +2838,8 @@ struct Candidate {
     fr: Frame,
     fit: Fit,
     clear: f64,
+    placed: Vec<Placed>,
+    again: Option<[f64; 2]>,
 }
 
 /// The player and the other one of a conversation `want` stand on two floors ([`FLOORS_M`]).
@@ -2378,9 +2869,29 @@ fn follow(world: &mut World, f: &mut Filming, me_e: Entity, me: DVec3, dt: f64) 
             if !crate::camera_fit::still_fits(world, fr.anchor, from, &fit.room, &fr.ignore) {
                 from = fit.from;
             }
-            let at = s.at + (fr.at - s.at) * k;
+            // Turned to keep its people where they go, from where it now is.
+            let aspect = frame_aspect(world, f);
+            // (As far off as the idiom's own point is from where the camera now stands, as a
+            // cut aims, so that the lens below is worked out alike.)
+            let composed = Frame {
+                from,
+                at: fr.at,
+                anchor: fr.anchor,
+                targets: Vec::new(),
+                ignore: Vec::new(),
+                marks: fr.marks.clone(),
+            };
+            let (aimed, mut placed, _) = aim(&composed, s.fov, aspect);
+            let at = s.at + (aimed - s.at) * k;
             if from.distance(at) < MIN_LOOK_M {
                 from = at + (from - fr.anchor).normalize_or(DVec3::Y) * MIN_LOOK_M;
+            }
+            // Where they are as the camera now looks (it eases toward where they go).
+            let ty = (s.fov.to_radians() * 0.5).tan();
+            let look = (at - from).normalize_or(DVec3::NEG_Z);
+            for (p, m) in placed.iter_mut().zip(&fr.marks) {
+                let [x, y] = on_screen(from, look, ty * aspect, ty, m.at);
+                p.got = [round2(x), round2(y)];
             }
             // The lens as wide as where it stands now needs (moved in as it follows).
             let lens = lens_for(
@@ -2397,6 +2908,7 @@ fn follow(world: &mut World, f: &mut Filming, me_e: Entity, me: DVec3, dt: f64) 
                 shot.fov += (lens - shot.fov) * k;
                 shot.anchor = fr.anchor;
                 shot.feet = me;
+                shot.placed = placed;
             }
         }
         None => {
