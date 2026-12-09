@@ -15,7 +15,7 @@
 //! outside its entities); then it joins [`UNLOADABLE`]. Tours, films and tools load every zone.
 //! `TEST_CASES.md` lists every test case, which zone shows it and who owns it.
 
-use crate::landscape::{CaveHill, Cover, Lake, Landscape, Pad, Road, Scarp, Stream};
+use crate::landscape::{CaveHill, Cover, Hill, Lake, Landscape, Pad, Road, Scarp, Stream};
 use crate::placeholders as ph;
 use crate::scenery::Library;
 use engine::prelude::*;
@@ -360,6 +360,36 @@ pub const STREAM: [[f64; 2]; 7] = [
     [232.0, -268.0],
     [236.0, -235.0],
 ];
+
+/// Hills round the RPG's opening, each with its skirt clear of the zones' pads, the village,
+/// the farm fields, the roads, the stream, the lake's shore and the tour's camera stops (see
+/// the test `hills_keep_clear`).
+pub const HILLS: [Hill; 1] = [
+    // The wolves' den hill beyond the forest's south-west edge, in the woods: the den is in
+    // the rock face on its flank toward the woodline ([`DEN_FACE`]).
+    Hill {
+        center: DVec2::new(-494.0, -359.0),
+        radius: 170.0,
+        height: 40.0,
+    },
+];
+
+/// The den hill's rock face, 120 m long, turned to the forest, with the den's mouth at its
+/// foot halfway along.
+pub const DEN_FACE: Scarp = Scarp {
+    a: DVec2::new(-382.3, -345.7),
+    b: DVec2::new(-457.7, -252.3),
+    height: 9.0,
+    reach: 60.0,
+    notch: None,
+    den: Some(60.0),
+};
+
+/// The den's mouth (world x, z), where the RPG's `bear_den` place stands.
+pub fn den_mouth() -> DVec2 {
+    let f = DEN_FACE;
+    f.a + (f.b - f.a).normalize() * f.den.unwrap_or(0.0)
+}
 
 /// The lake zone's water: the lake over its basin, the stream from its spring over the falls,
 /// and a jetty on the west shore facing the waterfall across the lake.
@@ -1865,13 +1895,18 @@ pub fn landscape(seed: u64) -> Landscape {
         // A cliff south of the lake, with the land behind it raised 20 m: high enough that
         // the stream's falls break up into white water and throw a cloud of spray (Water,
         // 2026-11-04; it was 9 m).
-        scarps: vec![Scarp {
-            a: DVec2::new(300.0, -300.0),
-            b: DVec2::new(150.0, -300.0),
-            height: 20.0,
-            reach: 400.0,
-            notch: None,
-        }],
+        hills: HILLS.to_vec(),
+        scarps: vec![
+            Scarp {
+                a: DVec2::new(300.0, -300.0),
+                b: DVec2::new(150.0, -300.0),
+                height: 20.0,
+                reach: 400.0,
+                notch: None,
+                den: None,
+            },
+            DEN_FACE,
+        ],
         // From a spring in the southern woods, over the cliff as a waterfall, into the lake.
         streams: vec![Stream::new(&STREAM, 5.0, 1.4)],
     };
@@ -1949,6 +1984,62 @@ pub fn moon_position() -> DVec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hills_keep_clear() {
+        let land = crate::landscape::shared();
+        let stops = crate::places::places();
+        for hill in &HILLS {
+            // Every spot the hill raises, on a 4 m grid over its skirt.
+            let r = hill.radius;
+            let n = (r / 4.0) as i64;
+            let mut raised = 0;
+            for i in -n..=n {
+                for j in -n..=n {
+                    let p = hill.center + DVec2::new(i as f64, j as f64) * 4.0;
+                    if land.hill_rise(p) <= 0.0 {
+                        continue;
+                    }
+                    raised += 1;
+                    let (x, z) = (p.x, p.y);
+                    assert_eq!(land.pad_weight(x, z), 0.0, "a pad under the hill at {p}");
+                    assert_eq!(land.road_weight(x, z), 0.0, "a road over the hill at {p}");
+                    assert!(land.field_at(x, z).is_none(), "a field on the hill at {p}");
+                    assert!(
+                        !crate::places::near_lake_trail(x, z, 8.0),
+                        "the lake trail over the hill at {p}"
+                    );
+                    assert!(
+                        p.distance(land.lake.center) > land.lake.radius * 2.2,
+                        "the hill at the lake's shore at {p}"
+                    );
+                    let stream = STREAM.windows(2).any(|leg| {
+                        let (a, b) = (DVec2::from_array(leg[0]), DVec2::from_array(leg[1]));
+                        let t = ((p - a).dot(b - a) / (b - a).length_squared()).clamp(0.0, 1.0);
+                        p.distance(a + (b - a) * t) < 25.0
+                    });
+                    assert!(!stream, "the hill on the stream at {p}");
+                    assert!(p.length() > 120.0, "the hill in the village at {p}");
+                }
+            }
+            assert!(raised > 1000, "{raised} spots raised");
+            // No tour camera stands in it.
+            for stop in &stops {
+                let at = DVec2::new(stop.position.x, stop.position.z);
+                assert!(
+                    land.hill_rise(at) <= 0.0 && at.distance(hill.center) > r + 10.0,
+                    "the {} stop stands in the hill",
+                    stop.key
+                );
+            }
+        }
+        // The den's mouth is at the foot of its rock face, on the hill's flank.
+        let mouth = den_mouth();
+        assert!(
+            land.hill_rise(mouth) > 0.0,
+            "the den at {mouth} is off the hill"
+        );
+    }
 
     #[test]
     fn the_silk_rinse_streams_out_in_the_running_stream() {

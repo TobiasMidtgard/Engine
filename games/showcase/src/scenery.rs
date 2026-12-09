@@ -1402,6 +1402,13 @@ pub fn spawn_cliffs_and_stream(
             kit.spawn(commands, v, tf, look);
         }
     }
+    // Each den's hollow is open space: the terrain's ground behind the face is cut away there.
+    for den in &cliff.dens {
+        commands.spawn((
+            Transform::from_translation(den.center).with_rotation(den.rotation),
+            engine_terrain::TerrainCutout::new(den.half_extents),
+        ));
+    }
     for ch in cliff.chunks {
         near_tris += ch.near.triangle_count() + ch.wet.triangle_count();
         far_tris += ch.far.triangle_count();
