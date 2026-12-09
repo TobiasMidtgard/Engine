@@ -296,6 +296,41 @@ impl Cover {
     }
 }
 
+/// A hill on the valley floor: a dome `height` m high that rises out of the ground within
+/// `radius` m of `center`. Its rise and its slope both fall to nothing at the rim, so it meets
+/// the ground around it without a crease; its outline wanders in and out (never past
+/// `radius`) and its slopes are lumpy, so it reads as a hill, not a cone or a dish.
+#[derive(Debug, Clone, Copy)]
+pub struct Hill {
+    pub center: DVec2,
+    pub radius: f64,
+    pub height: f64,
+}
+
+impl Hill {
+    /// How much it raises the ground at `p` (m).
+    pub fn rise(&self, p: DVec2, seed: u64) -> f64 {
+        let rel = p - self.center;
+        let d = rel.length();
+        if d >= self.radius {
+            return 0.0;
+        }
+        // The rim between 75% and 100% of the radius, by direction (continuous all round:
+        // the noise reads the direction's cosine and sine).
+        let dir = if d > 1e-6 { rel / d } else { DVec2::X };
+        let key = self.center.x * 0.013 + self.center.y * 0.007;
+        let rim = 0.875 + 0.125 * perlin2(dir.x * 1.3 + key, dir.y * 1.3 - key, seed + 41) as f64;
+        let t = d / (self.radius * rim.clamp(0.75, 1.0));
+        if t >= 1.0 {
+            return 0.0;
+        }
+        let dome = (1.0 - t * t).powi(2);
+        // Knolls and hollows on its slopes, up to a fifth of its height, gone at the rim.
+        let lumps = fbm2(p.x / 70.0, p.y / 70.0, seed + 43, 4, 2.0, 0.5) as f64;
+        self.height * dome * (1.0 + 0.4 * lumps)
+    }
+}
+
 /// A rock step in the land: the ground on one side of the line from `a` to `b` (the side of
 /// `(-d.y, d.x)` for `d` = a → b) rises by `height`, as a cliff at the line, and stays up for
 /// `reach` metres before easing back into the hills.
@@ -309,6 +344,9 @@ pub struct Scarp {
     /// [`Landscape::lay_streams`]). There the step is sharp, just behind the worn rock face,
     /// so the water leaves the lip and falls clear instead of sliding down a slope.
     pub notch: Option<f64>,
+    /// Distance along the line of a den's mouth at the foot of the cliff (a hollow in the
+    /// rock a few meters deep, see `rocks`), if it has one.
+    pub den: Option<f64>,
 }
 
 impl Scarp {
@@ -447,7 +485,9 @@ pub struct Landscape {
     /// Farm fields on the valley floor: grid cell and crop, in cell order (see
     /// [`Landscape::plant_fields`]).
     pub fields: Vec<((i32, i32), Crop)>,
-    /// Rock steps (the cliff the waterfall drops over).
+    /// Hills on the valley floor (the wolves' den hill, the rises by the sheepfold).
+    pub hills: Vec<Hill>,
+    /// Rock steps (the cliff the waterfall drops over, the den's rock face).
     pub scarps: Vec<Scarp>,
     /// Streams down to the lake (lay them out with [`Landscape::lay_streams`]).
     pub streams: Vec<Stream>,
@@ -570,6 +610,11 @@ impl Landscape {
         h * edge
     }
 
+    /// How much the [`hills`](Self::hills) raise the ground at `p` (m).
+    pub fn hill_rise(&self, p: DVec2) -> f64 {
+        self.hills.iter().map(|hill| hill.rise(p, self.seed)).sum()
+    }
+
     /// Ground height without roads (roads sample this at their centerline).
     fn base_height(&self, x: f64, z: f64) -> f64 {
         self.shaped_height(x, z, true)
@@ -584,7 +629,7 @@ impl Landscape {
     /// Height before roads and curvature. `carve` digs the cave and the cut in front of it.
     fn shaped_height(&self, x: f64, z: f64, carve: bool) -> f64 {
         let p = DVec2::new(x, z);
-        let mut h = self.natural(x, z);
+        let mut h = self.natural(x, z) + self.hill_rise(p);
         for scarp in &self.scarps {
             h += scarp.rise(p, self.seed);
         }
@@ -936,6 +981,11 @@ impl Landscape {
                     r if r < 0.94 => Crop::Pasture,
                     _ => Crop::Lavender,
                 };
+                // None on the hills (tested once its crop is drawn, so the other fields keep
+                // theirs).
+                if samples.iter().any(|p| self.hill_rise(*p) > 0.0) {
+                    continue;
+                }
                 fields.push(((iu, iv), crop));
             }
         }

@@ -848,9 +848,9 @@ pub fn uncarved_height(land: &Landscape, x: f64, z: f64) -> f64 {
     own + (rebuilt_height(land, p) - own) * inside
 }
 
-/// The natural hills plus every scarp's step, with curvature.
+/// The natural hills, the hills set on them and every scarp's step, with curvature.
 fn rebuilt_height(land: &Landscape, p: DVec2) -> f64 {
-    let mut h = land.natural(p.x, p.y);
+    let mut h = land.natural(p.x, p.y) + land.hill_rise(p);
     for sc in &land.scarps {
         h += sc.rise(p, land.seed);
     }
@@ -956,6 +956,37 @@ struct CliffField {
     foot: Vec<f32>,
     strata: Strata,
     falls: Option<Falls>,
+    den: Option<Den>,
+}
+
+/// A den in the foot of the cliff: a hollow in the rock about 2 m wide and 5 m deep, its mouth
+/// at the face and its floor level with the ground in front.
+#[derive(Debug, Clone, Copy)]
+struct Den {
+    /// Along the scarp (m), the face at the foot (s) and the floor (world y).
+    u: f32,
+    s: f32,
+    y: f32,
+}
+
+impl Den {
+    /// Signed distance (m, negative inside) to the hollow at (u, s, y).
+    fn hollow(&self, p: Vec3) -> f32 {
+        let r = Vec3::new(1.6, 3.0, 1.6);
+        let q = (p - Vec3::new(self.u, self.s + 2.2, self.y + 0.7)) / r;
+        let shell = (q.length() - 1.0) * r.min_element();
+        smax(shell, self.y - p.z, 0.25)
+    }
+}
+
+/// The box of open space round a den's hollow (for a terrain cut-out, so the ground behind
+/// the face neither shows inside it nor holds people up on top of it): center, turn (x along
+/// the scarp, z into the rock) and half size.
+#[derive(Debug, Clone, Copy)]
+pub struct DenBox {
+    pub center: DVec3,
+    pub rotation: Quat,
+    pub half_extents: Vec3,
 }
 
 /// One piece of the cliff along the scarp, meshed relative to `origin`.
@@ -985,6 +1016,8 @@ pub struct TalusSpot {
 pub struct Cliff {
     pub chunks: Vec<CliffChunk>,
     pub talus: Vec<TalusSpot>,
+    /// Where the dens in the cliffs' feet are.
+    pub dens: Vec<DenBox>,
     fields: Vec<CliffField>,
 }
 
@@ -1026,9 +1059,11 @@ pub fn cliff_meshes(land: &Landscape, voxel: f32) -> Cliff {
         talus.extend(field.talus_spots(land));
         fields.push(field);
     }
+    let dens = fields.iter().filter_map(CliffField::den_box).collect();
     Cliff {
         chunks,
         talus,
+        dens,
         fields,
     }
 }
@@ -1090,7 +1125,11 @@ impl CliffField {
             foot: Vec::new(),
             strata: Strata::new(seed),
             falls,
+            den: None,
         };
+        // No talus in front of the den's mouth.
+        let den_u = sc.den.map(|u| u as f32);
+        let near_den = |u: f32| den_u.map_or(0.0, |d| smoothstep(6.0, 2.5, (u - d).abs()));
 
         // Coarse (u, s) samples of the land: ground, uncarved ground and the stream's channel.
         let ch = 0.6f32;
@@ -1221,6 +1260,15 @@ impl CliffField {
                 face[i * ny + k]
             })
             .collect();
+        me.den = den_u.map(|u| {
+            let i = (((u - u0) / h).round() as usize).min(nu - 1);
+            let s = me.foot[i];
+            Den {
+                u,
+                s,
+                y: coarse_at(u, s - 0.8, 0),
+            }
+        });
 
         // Cap top, talus top and channel floor per (u, s).
         let mut cols = vec![[0.0f32; 3]; nu * ns];
@@ -1253,6 +1301,7 @@ impl CliffField {
                 let ht = (0.2 * me_ref.height[i] + 0.3)
                     * (0.75 + 0.5 * (0.5 + 0.5 * n2(u / 9.0, 0.3, seed + 8, 2)))
                     * (1.0 - 0.85 * near_falls(u))
+                    * (1.0 - near_den(u))
                     * tall;
                 let wt = ht / 0.62 + 0.8;
                 let dist = me_ref.foot[i] - s;
@@ -1287,6 +1336,9 @@ impl CliffField {
                         let tal = y - talus;
                         let mut v = smin(cliff, tal, 0.9);
                         v = smax(v, y - chan, 0.25);
+                        if let Some(den) = me_ref.den {
+                            v = smax(v, -den.hollow(Vec3::new(u, s, y)), 0.35);
+                        }
                         if v.abs() < 1.6 {
                             let p = Vec3::new(u, s, y);
                             let rubble = smoothstep(0.3, -0.3, tal - cliff);
@@ -1377,6 +1429,23 @@ impl CliffField {
         let bound = start + width * (6.2 * t.clamp(0.0, 1.0) - 2.7) / 3.5 - 0.35;
         f = f + (smin(f, bound, 0.4) - f) * (1.0 - channel);
         f
+    }
+
+    /// The box round this cliff's den, if it has one.
+    fn den_box(&self) -> Option<DenBox> {
+        let den = self.den?;
+        // From just inside the face to past the back of the hollow, from under its floor to
+        // over its roof.
+        let (s_front, s_back) = (den.s + 0.2, den.s + 5.6);
+        let (y_low, y_high) = (den.y - 0.4, den.y + 2.6);
+        let mid = self.world(den.u as f64, ((s_front + s_back) * 0.5) as f64);
+        let x = Vec3::new(self.dir.x as f32, 0.0, self.dir.y as f32);
+        let rotation = Quat::from_mat3(&Mat3::from_cols(x, Vec3::Y, x.cross(Vec3::Y)));
+        Some(DenBox {
+            center: DVec3::new(mid.x, ((y_low + y_high) * 0.5) as f64, mid.y),
+            rotation,
+            half_extents: Vec3::new(1.8, (y_high - y_low) * 0.5, (s_back - s_front) * 0.5),
+        })
     }
 
     /// World x/z of frame coordinates (u along, s across).
@@ -1731,7 +1800,7 @@ impl CliffField {
             u += rng.range(0.25, 0.6);
             let i = (((u - self.u0) / self.h).round() as usize).min(self.nu - 1);
             let ht = self.height[i];
-            if ht < 1.5 {
+            if ht < 1.5 || self.den.is_some_and(|d| (u - d.u).abs() < 5.0) {
                 continue;
             }
             let wt = (0.2 * ht + 0.3) / 0.62 + 0.8;
