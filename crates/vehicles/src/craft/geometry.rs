@@ -340,7 +340,7 @@ impl BodyShape {
         // The front overhang is shorter on sports cars and buggies.
         let front_over = match self.style {
             0 | 4 => 0.42,
-            3 => 0.30,
+            3 => 0.5,
             _ => 0.47,
         };
         let spare = self.length - self.wheelbase;

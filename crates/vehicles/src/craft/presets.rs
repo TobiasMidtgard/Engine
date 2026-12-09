@@ -14,6 +14,7 @@ pub fn all() -> Vec<(&'static str, CraftDesign)> {
     vec![
         ("coupe", coupe()),
         ("saloon", saloon()),
+        ("van", van()),
         ("pickup", pickup()),
         ("speedboat", speedboat()),
         ("airship", airship()),
@@ -235,6 +236,77 @@ pub fn saloon() -> CraftDesign {
                 &with(
                     engine::standard_params(PartKind::Motor, "3.0 I6 turbo"),
                     &[("gears", 8.0)],
+                ),
+            ),
+            Attach::node("engine"),
+        ),
+        Some(body),
+    );
+    d
+}
+
+/// A rear-drive diesel panel van on street tyres.
+pub fn van() -> CraftDesign {
+    let mut d = CraftDesign::new("Van", CraftKind::Car);
+    d.livery = Livery {
+        primary: 0xe9e9e6,
+        secondary: 0x1b1d20,
+        accent: 0x2f6db3,
+        trim: 0x2a2c30,
+    };
+    let body = d.add(
+        part(
+            PartKind::CarBody,
+            &[
+                ("style", 3.0),
+                ("length", 5.15),
+                ("width", 1.95),
+                ("height", 1.80),
+                ("wheelbase", 3.30),
+                ("cabin", 0.3),
+                ("clearance", 0.17),
+                ("wheel_radius", 0.35),
+            ],
+        ),
+        None,
+    );
+    let wheel = |steer: f32, drive: f32| {
+        part(
+            PartKind::Wheel,
+            &[
+                ("radius", 0.345),
+                ("width", 0.225),
+                ("travel", 0.2),
+                ("steer", steer),
+                ("drive", drive),
+                ("compound", 0.0),
+                ("ride_hz", 1.5),
+                ("camber", 0.0),
+                ("camber_gain", -10.0),
+            ],
+        )
+    };
+    d.add(
+        sym(
+            on(wheel(1.0, 0.0), Attach::node("wheel_front")),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        sym(
+            on(wheel(0.0, 1.0), Attach::node("wheel_rear")),
+            Symmetry::MIRROR,
+        ),
+        Some(body),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Motor,
+                &with(
+                    engine::standard_params(PartKind::Motor, "2.0 diesel"),
+                    &[("gears", 6.0)],
                 ),
             ),
             Attach::node("engine"),

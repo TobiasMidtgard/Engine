@@ -1711,7 +1711,7 @@ pub fn wheel_pieces(radius: f32, width: f32, style: usize, brakes: bool) -> Vec<
         ));
     }
     if brakes && style != 2 {
-        out.push(piece(Mat::Gunmetal, scaled(carwheel::disc(&spec), s)));
+        out.push(piece(Mat::Rotor, scaled(carwheel::disc(&spec), s)));
         out.push(piece(
             Mat::Satin(0xb3261e),
             scaled(carwheel::caliper(&spec, 4), s),

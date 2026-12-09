@@ -143,6 +143,7 @@ impl Plugin for VehiclesPlugin {
                     models::cars::caliper_visuals,
                     crash::dent_visuals,
                     crash::debris_system,
+                    crash::disc_glow_visuals,
                 )
                     .in_set(UpdateSet::Logic),
             );

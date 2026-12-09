@@ -655,7 +655,22 @@ pub fn spawn_anchored(
                     }
                     for c in set {
                         let r = renderer(world, c, &paint);
-                        world.spawn((Transform::default(), r, ChildOf(hub), tag));
+                        let piece = world
+                            .spawn((Transform::default(), r, ChildOf(hub), tag))
+                            .id();
+                        // Brake discs glow with their temperature.
+                        if c.mat == Mat::Rotor
+                            && let Some(w) = wheel_of[i]
+                            && let Some(mut images) = world.get_resource_mut::<Assets<Image>>()
+                        {
+                            let base = Mat::Rotor.material(&mut images);
+                            world.entity_mut(piece).insert(crate::crash::DiscGlow {
+                                car: body,
+                                index: w,
+                                base,
+                                level: 0,
+                            });
+                        }
                     }
                 }
                 CachedMover::Swing {

@@ -477,6 +477,11 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
                 3 => 0.95,
                 _ => 1.0,
             };
+            // A van's box is mostly thin panels over a heavy floor and frame: its mass sits
+            // low, about a third of the way up (an empty van's rollover threshold is ≈ 1.1 g).
+            if style == 3 {
+                com.y -= 0.15 * p.get("height");
+            }
             (area * 29.0 + 160.0) * k
         }
         PartKind::Motor => {

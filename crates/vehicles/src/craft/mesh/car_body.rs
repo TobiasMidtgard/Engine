@@ -478,7 +478,10 @@ impl Body {
 
 /// Draw a car body (part local: ground at y = 0, nose toward −Z).
 pub fn draw(d: &mut Drawn, p: &Params, paint: Paint) {
-    if matches!(p.choice("style"), COUPE | super::car_sculpt::SALOON) {
+    if matches!(
+        p.choice("style"),
+        COUPE | super::car_sculpt::SALOON | super::car_sculpt::PICKUP | super::car_sculpt::VAN
+    ) {
         return super::car_sculpt::draw(d, p, paint);
     }
     let body = Body::new(p);
@@ -755,7 +758,9 @@ mod tests {
             accent: 0xffcc00,
             trim: 0x333333,
         };
-        for style in 0..5 {
+        // The other styles are sculpted (`car_sculpt`), with their own tests.
+        {
+            let style = BUGGY;
             let p = Part::new(PartKind::CarBody)
                 .with("style", style as f32)
                 .all_params();
@@ -792,83 +797,6 @@ mod tests {
                     "style {style}: no handles or bezels"
                 );
             }
-        }
-    }
-
-    /// The doors' shut lines are drawn: dark trim crosses the side at each door line,
-    /// between the sill and the belt.
-    #[test]
-    fn doors_have_shut_lines() {
-        let paint = Paint {
-            own: 0xaa2222,
-            primary: 0xaa2222,
-            secondary: 0x111111,
-            accent: 0xffcc00,
-            trim: 0x333333,
-        };
-        // Coupés and saloons are sculpted (`car_sculpt`), with their own tests.
-        for style in [2usize, 3] {
-            let p = Part::new(PartKind::CarBody)
-                .with("style", style as f32)
-                .all_params();
-            let body = Body::new(&p);
-            let mut d = Drawn::default();
-            draw(&mut d, &p, paint);
-            for z in body.door_lines() {
-                let on_line = d
-                    .fixed
-                    .iter()
-                    .filter(|p| p.mat == Mat::Trim)
-                    .flat_map(|p| p.mesh.vertices.iter())
-                    .filter(|v| {
-                        (v.position[2] - z).abs() < 0.006
-                            && v.normal[0].abs() > 0.7
-                            && v.position[1] > body.b.clearance + 0.2
-                            && v.position[1] < body.yb - 0.05
-                    })
-                    .count();
-                assert!(on_line > 6, "style {style}: no shut line at z {z:.2}");
-            }
-        }
-    }
-
-    /// The windshield is glass, not paint: forward-facing glass above the belt.
-    #[test]
-    fn windshields_are_glass() {
-        let paint = Paint {
-            own: 0xaa2222,
-            primary: 0xaa2222,
-            secondary: 0x111111,
-            accent: 0xffcc00,
-            trim: 0x333333,
-        };
-        // Coupés and saloons are sculpted (`car_sculpt`), with their own tests.
-        for style in [2usize, 3] {
-            let p = Part::new(PartKind::CarBody)
-                .with("style", style as f32)
-                .all_params();
-            let body = Body::new(&p);
-            let mut d = Drawn::default();
-            draw(&mut d, &p, paint);
-            let forward = |m: Mat| {
-                d.fixed
-                    .iter()
-                    .filter(|p| p.mat == m)
-                    .flat_map(|p| p.mesh.vertices.iter())
-                    .filter(|v| {
-                        v.normal[2] < -0.3
-                            && v.position[1] > body.yb + 0.1
-                            && v.position[1] < body.yr - 0.18
-                            && v.position[0].abs() < 0.3
-                    })
-                    .count()
-            };
-            let (glass, paint_n) = (forward(Mat::Glass), forward(Mat::Gloss(0xaa2222)));
-            println!("style {style}: windshield {glass} glass, {paint_n} paint vertices");
-            assert!(
-                glass > 4 * paint_n.max(1),
-                "style {style}: windshield is paint"
-            );
         }
     }
 }

@@ -11,7 +11,7 @@
 use engine_assets::Assets;
 use engine_core::math::{DVec3, Vec3, smoothstep};
 use engine_core::prelude::*;
-use engine_render::{Mesh, MeshRef, MeshRenderer};
+use engine_render::{Mesh, MeshRef, MeshRenderer, StandardMaterial};
 use engine_world::physics::{Collider, ColliderShape, RigidBody, Velocity};
 use engine_world::{DamageEvent, DamageKind};
 
@@ -420,4 +420,50 @@ mod tests {
         d.coolant_c = 130.0;
         assert!(d.power() < 0.5);
     }
+}
+
+/// A brake disc that glows with its temperature (a dull red from about 700 °C, plain to see
+/// in daylight past 900 °C, as race discs run), read from the car's [`Wheels`] brake state.
+#[derive(Component, Debug, Clone)]
+pub struct DiscGlow {
+    pub car: Entity,
+    /// The wheel's index in the car's [`Wheels`].
+    pub index: usize,
+    pub base: StandardMaterial,
+    /// Quantized glow level currently shown.
+    pub level: u8,
+}
+
+/// Brake discs glowing with heat: blackbody colour and brightness, a few dozen levels so the
+/// materials stay few.
+pub fn disc_glow_visuals(cars: Query<&Wheels>, mut q: Query<(&mut DiscGlow, &mut MeshRenderer)>) {
+    for (mut glow, mut r) in &mut q {
+        let Some(w) = cars
+            .get(glow.car)
+            .ok()
+            .and_then(|c| c.wheels.get(glow.index))
+        else {
+            continue;
+        };
+        let (level, color, strength) = disc_glow(w.state.brake.disc_c);
+        if level == glow.level {
+            continue;
+        }
+        glow.level = level;
+        let mut m = glow.base;
+        if level > 0 {
+            m = m.with_emissive(color, strength);
+        }
+        r.material = m.into();
+    }
+}
+
+/// Glow level (0 = none), colour and emissive strength of a disc at `disc_c` °C.
+pub fn disc_glow(disc_c: f32) -> (u8, [f32; 3], f32) {
+    const STEPS: f32 = 24.0;
+    const MAX_LOG: f32 = 5.0;
+    let (color, strength) = crate::ship::blackbody(disc_c + 273.15);
+    let level = ((strength + 1.0).log10() / MAX_LOG * STEPS).clamp(0.0, STEPS) as u8;
+    let s = 10f32.powf(level as f32 / STEPS * MAX_LOG) - 1.0;
+    (level, color, s)
 }

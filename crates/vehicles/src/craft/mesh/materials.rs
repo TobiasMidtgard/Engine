@@ -35,6 +35,8 @@ pub enum Mat {
     Carbon,
     /// Dark anodised metal (engine plumbing, struts).
     Gunmetal,
+    /// A brake disc's machined cast iron (it glows when hot: `crash::disc_glow_visuals`).
+    Rotor,
     /// Black plastic and rubber trim.
     Trim,
     /// Tyre rubber.
@@ -161,6 +163,11 @@ impl Mat {
                 normal_scale: 0.7,
                 reflectance: 0.6,
                 ..base([0.035, 0.036, 0.04, 1.0], 0.0, 0.22)
+            },
+            Mat::Rotor => StandardMaterial {
+                detail: 0.2,
+                detail_scale: 0.004,
+                ..base([0.30, 0.30, 0.31, 1.0], 1.0, 0.36)
             },
             Mat::Gunmetal => StandardMaterial {
                 detail: 0.15,

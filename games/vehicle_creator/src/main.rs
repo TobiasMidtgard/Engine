@@ -64,7 +64,12 @@ fn main() {
     if let Some(plan) = plan {
         app.insert_resource(plan).add_systems(
             Update,
-            (shots::tunnel_shots, shots::fly_shots, shots::run_shots)
+            (
+                shots::tunnel_shots,
+                shots::fly_shots,
+                shots::hot_brakes,
+                shots::run_shots,
+            )
                 .chain()
                 .after(hangar::orbit_camera),
         );

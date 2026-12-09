@@ -83,6 +83,15 @@ fn view(name: &str, vertical: bool) -> Option<Orbit> {
             zoom: if vertical { 1.35 } else { 1.5 },
             ..o
         },
+        // Close on a front wheel during a test drive (with `--hot-brakes`, a glowing disc).
+        "brakes" => Orbit {
+            yaw: 1.75,
+            pitch: 0.04,
+            zoom: 0.42,
+            // At the front wheel (the car leaves heading −Z).
+            pan: Vec3::new(0.0, -0.3, -0.95),
+            ..o
+        },
         // A crash test (`--crash`) from abeam and a little above, the barrier ahead of the nose.
         "crash" => Orbit {
             yaw: 1.35,
@@ -194,7 +203,7 @@ impl ShotPlan {
                     if v == "fly" && d.kind == CraftKind::Missile {
                         orbit.zoom *= 1.7;
                     }
-                    let fly_s = matches!(v.as_str(), "fly" | "crash").then(|| {
+                    let fly_s = matches!(v.as_str(), "fly" | "crash" | "brakes").then(|| {
                         arg("--fly-s")
                             .and_then(|a| a.parse().ok())
                             .unwrap_or(match d.kind {
@@ -467,4 +476,17 @@ pub fn tunnel_shots(world: &mut World) {
 /// The design's clean stall speed, m/s.
 fn craft_stall(d: &CraftDesign) -> Option<f32> {
     engine_vehicles::craft::stats::stats(d).number("stall_mps")
+}
+
+/// `--hot-brakes <°C>`: holds every car brake disc at that temperature during a test drive,
+/// to picture discs glowing as they do at the end of a long, hard stop on a race track.
+pub fn hot_brakes(mut cars: Query<&mut engine_vehicles::wheels::Wheels>) {
+    let Some(t) = arg("--hot-brakes").and_then(|a| a.parse::<f32>().ok()) else {
+        return;
+    };
+    for mut w in &mut cars {
+        for wheel in &mut w.wheels {
+            wheel.state.brake.disc_c = t;
+        }
+    }
 }

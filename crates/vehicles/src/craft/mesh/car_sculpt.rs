@@ -30,8 +30,10 @@ use crate::models::cars::glass::Pane;
 use crate::models::cars::mesher::{self, Assign, field_ao, split, surface_nets, vtx};
 use crate::models::cars::sdf::{Table, bump, gradient, on_surface, rmax, rmin, sd_polygon, sstep};
 
-/// The saloon's style number (`BODY_STYLES`); the coupé is 0.
+/// The saloon's and the pickup's style numbers (`BODY_STYLES`); the coupé is 0.
 pub const SALOON: usize = 1;
+pub const PICKUP: usize = 2;
+pub const VAN: usize = 3;
 
 /// Half the width of a panel shut line (reference metres).
 const GAP: f32 = 0.0045;
@@ -39,6 +41,13 @@ const GAP: f32 = 0.0045;
 /// The reference car's bumpers and axles (z) and the floor height its profiles are drawn on.
 const REF_Z: [f32; 4] = [-2.30, -1.35, 1.30, 2.30];
 const REF_FLOOR: f32 = 0.125;
+
+/// The glass's black ceramic edge band and its seals.
+const FRIT: Mat = Mat::Gloss(0x060708);
+
+/// The pickup's bed: front wall (reference z, behind the cab) and floor height.
+const BED_Z0: f32 = 0.985;
+const BED_FLOOR: f32 = 0.66;
 
 /// How far a pocket's rounded lip can sit below the plain skin past its outline.
 const LIP: f32 = 0.05;
@@ -132,6 +141,10 @@ pub struct Sculpt {
     pub b: BodyShape,
     m: Map,
     saloon: bool,
+    /// A pickup: a tall bonnet, a crew cab with a vertical back window, an open bed.
+    truck: bool,
+    /// A panel van: one box from a short bonnet to an upright tail, glass only in the cab.
+    van: bool,
     /// Greenhouse shift rearward (reference m) from the cabin-forward number.
     shift: f32,
     hood: Table,
@@ -166,10 +179,28 @@ impl Sculpt {
     pub fn new(p: &Params) -> Self {
         let b = BodyShape::of(p);
         let saloon = b.style == SALOON;
+        let truck = b.style == PICKUP;
+        let van = b.style == VAN;
         let (zf, zr) = b.axles();
         let l = b.length;
-        let roof_ref = if saloon { 1.455 } else { 1.25 };
-        let half_ref = if saloon { 0.955 } else { 0.985 };
+        let roof_ref = if van {
+            1.925
+        } else if truck {
+            1.745
+        } else if saloon {
+            1.455
+        } else {
+            1.25
+        };
+        let half_ref = if van {
+            0.965
+        } else if truck {
+            1.0
+        } else if saloon {
+            0.955
+        } else {
+            0.985
+        };
         let m = Map {
             zd: [-l * 0.5, zf, zr, l * 0.5],
             sx: half_ref / (b.width * 0.5),
@@ -182,7 +213,152 @@ impl Sculpt {
             Table::of(&moved)
         };
         let blank = || Table::from_fn(0.0, 1.0, 2, |_| (0.0, 0.0));
-        let mut s = if saloon {
+        let mut s = if van {
+            Self {
+                hood: Table::of(&[
+                    (-2.30, 0.77),
+                    (-2.22, 0.85),
+                    (-2.05, 0.925),
+                    (-1.85, 0.99),
+                    (-1.68, 1.03),
+                    (-1.50, 1.05),
+                    (0.00, 1.07),
+                    (2.30, 1.09),
+                ]),
+                fender: Table::of(&[
+                    (-2.30, 0.0),
+                    (-1.90, 0.008),
+                    (-1.35, 0.012),
+                    (-1.0, 0.0),
+                    (2.3, 0.0),
+                ]),
+                plan: Table::of(&[
+                    (-2.30, 0.87),
+                    (-2.16, 0.925),
+                    (-1.92, 0.952),
+                    (-1.35, 0.962),
+                    (2.00, 0.965),
+                    (2.30, 0.945),
+                ]),
+                hmax: Table::of(&[(-2.3, 0.70), (2.3, 0.72)]),
+                cup: Table::of(&[(-2.3, 0.16), (2.3, 0.12)]),
+                clow: Table::of(&[(-2.3, 0.3), (2.3, 0.3)]),
+                shoulder: Table::of(&[(-2.3, 0.045), (2.3, 0.04)]),
+                floor: Table::of(&[
+                    (-2.30, 0.30),
+                    (-2.10, 0.20),
+                    (-1.80, 0.125),
+                    (1.75, 0.125),
+                    (2.05, 0.19),
+                    (2.30, 0.27),
+                ]),
+                nose: Table::of(&[
+                    (0.25, -2.17),
+                    (0.33, -2.255),
+                    (0.45, -2.288),
+                    (0.68, -2.30),
+                    (0.78, -2.285),
+                    (0.84, -2.23),
+                ]),
+                tail: Table::of(&[(0.26, 2.15), (0.34, 2.255), (0.45, 2.288), (1.95, 2.30)]),
+                roof: Table::of(&[
+                    (-1.80, 0.98),
+                    (-1.62, 1.15),
+                    (-1.40, 1.42),
+                    (-1.20, 1.64),
+                    (-1.03, 1.79),
+                    (-0.86, 1.875),
+                    (-0.60, 1.915),
+                    (0.00, 1.925),
+                    (2.10, 1.925),
+                    (2.30, 1.91),
+                ]),
+                gh_w: Table::of(&[(-2.0, 0.96), (2.4, 0.96)]),
+                belt: Table::of(&[(-2.0, 1.04), (2.3, 1.09)]),
+                crease: Table::of(&[(-2.3, 0.90), (2.3, 0.93)]),
+                ..Self::blank(b, m, 0.0, blank)
+            }
+        } else if truck {
+            Self {
+                hood: Table::of(&[
+                    (-2.30, 0.985),
+                    (-2.22, 1.03),
+                    (-2.05, 1.06),
+                    (-1.60, 1.085),
+                    (-1.00, 1.105),
+                    (-0.70, 1.12),
+                    (-0.52, 1.15),
+                    (-0.30, 1.16),
+                    (0.50, 1.165),
+                    (2.30, 1.17),
+                ]),
+                fender: Table::of(&[
+                    (-2.30, 0.0),
+                    (-2.05, 0.012),
+                    (-1.35, 0.02),
+                    (-0.80, 0.012),
+                    (-0.50, 0.0),
+                    (2.30, 0.0),
+                ]),
+                plan: Table::of(&[
+                    (-2.30, 0.92),
+                    (-2.18, 0.965),
+                    (-1.95, 0.99),
+                    (-1.35, 1.0),
+                    (-0.70, 0.99),
+                    (0.30, 0.985),
+                    (1.00, 0.99),
+                    (1.30, 1.0),
+                    (2.05, 0.997),
+                    (2.30, 0.985),
+                ]),
+                hmax: Table::of(&[(-2.3, 0.78), (2.3, 0.80)]),
+                cup: Table::of(&[(-2.3, 0.22), (2.3, 0.18)]),
+                clow: Table::of(&[(-2.3, 0.3), (2.3, 0.3)]),
+                shoulder: Table::of(&[(-2.3, 0.04), (-0.6, 0.035), (2.3, 0.03)]),
+                floor: Table::of(&[
+                    (-2.30, 0.36),
+                    (-2.15, 0.27),
+                    (-1.90, 0.19),
+                    (-1.60, 0.125),
+                    (1.60, 0.125),
+                    (1.95, 0.20),
+                    (2.30, 0.33),
+                ]),
+                nose: Table::of(&[
+                    (0.30, -2.16),
+                    (0.40, -2.255),
+                    (0.55, -2.285),
+                    (0.80, -2.30),
+                    (0.95, -2.29),
+                    (1.01, -2.24),
+                    (1.05, -2.12),
+                ]),
+                tail: Table::of(&[
+                    (0.30, 2.14),
+                    (0.38, 2.26),
+                    (0.50, 2.29),
+                    (1.12, 2.30),
+                    (1.17, 2.28),
+                    (1.21, 2.18),
+                ]),
+                roof: Table::of(&[
+                    (-0.78, 1.08),
+                    (-0.62, 1.17),
+                    (-0.42, 1.37),
+                    (-0.22, 1.55),
+                    (-0.06, 1.67),
+                    (0.10, 1.725),
+                    (0.30, 1.745),
+                    (0.75, 1.745),
+                    (0.95, 1.735),
+                ]),
+                gh_w: Table::of(&[(-0.8, 0.98), (1.0, 0.98)]),
+                belt: Table::of(&[(-0.8, 1.15), (0.0, 1.16), (1.0, 1.17)]),
+                crease: Table::of(&[(-2.3, 0.97), (2.3, 1.0)]),
+                ..Self::blank(b, m, 0.0, blank)
+            }
+        } else if saloon {
             Self {
                 hood: Table::of(&[
                     (-2.30, 0.60),
@@ -503,12 +679,12 @@ impl Sculpt {
         // toward the tail, leaving shelves over the rear haunches).
         let designed = s.gh_w.clone();
         let flush = |z: f32| designed.at(z).min(s.side_w(z, s.belt.at(z), 0.0).0 - 0.006);
-        let gh = Table::from_fn(-1.2, 2.4, 1800, |z| {
+        let gh = Table::from_fn(-2.0, 2.4, 2400, |z| {
             (flush(z), (flush(z + 1e-3) - flush(z - 1e-3)) / 2e-3)
         });
         s.gh_w = gh;
         let corner = |z: f32| s.corner(z).0;
-        let cx = Table::from_fn(-1.2, 2.4, 900, |z| (corner(z), 0.0));
+        let cx = Table::from_fn(-2.0, 2.4, 1200, |z| (corner(z), 0.0));
         s.corner_x = cx;
         let (ws, bl, side) = s.windows();
         s.windshield = ws;
@@ -519,14 +695,18 @@ impl Sculpt {
 
     fn blank(b: BodyShape, m: Map, shift: f32, blank: impl Fn() -> Table) -> Self {
         let saloon = b.style == SALOON;
+        let truck = b.style == PICKUP;
+        let van = b.style == VAN;
         let dh = if saloon { 0.045 } else { 0.0 };
         let pane =
             || Pane::from_edges(vec![Vec2::ZERO; 2], vec![Vec2::ONE; 2], 0.0, Proj::Top, 0.0);
         let (zf, zr) = b.axles();
-        Self {
+        let mut out = Self {
             b,
             m,
             saloon,
+            truck,
+            van,
             shift,
             hood: blank(),
             fender: blank(),
@@ -624,7 +804,76 @@ impl Sculpt {
             ra: b.wheel_radius + 0.035,
             liner_x: b.hub_x() - 0.05,
             glass_floor: if saloon { 0.88 } else { 0.8 },
+        };
+        if truck {
+            // A tall, upright face: a wide grille between slim lamps at the top corners, a
+            // bumper intake below; vertical lamps up the bed's corners at the back.
+            out.open = Openings {
+                headlight: poly(&[
+                    (0.565, 0.77),
+                    (0.83, 0.765),
+                    (0.905, 0.79),
+                    (0.93, 0.86),
+                    (0.915, 0.925),
+                    (0.565, 0.932),
+                ]),
+                grille: poly(&[
+                    (-0.50, 0.53),
+                    (0.50, 0.53),
+                    (0.535, 0.59),
+                    (0.535, 0.925),
+                    (-0.535, 0.925),
+                    (-0.535, 0.59),
+                ]),
+                intake: poly(&[
+                    (0.22, 0.31),
+                    (0.56, 0.30),
+                    (0.60, 0.36),
+                    (0.58, 0.43),
+                    (0.24, 0.43),
+                ]),
+                tail: poly(&[(0.80, 0.74), (0.95, 0.74), (0.95, 1.10), (0.80, 1.10)]),
+                vent: None,
+                exhaust: (Vec2::new(0.62, 0.275), 0.04),
+                projectors: ([0.67, 0.80], 0.855, 0.042),
+            };
+            out.glass_floor = 1.12;
         }
+        if van {
+            // Lamps high on the front corners, a grille between, a bumper intake; tall
+            // lamps up the rear pillars.
+            out.open = Openings {
+                headlight: poly(&[
+                    (0.53, 0.665),
+                    (0.80, 0.66),
+                    (0.885, 0.69),
+                    (0.905, 0.76),
+                    (0.87, 0.82),
+                    (0.53, 0.83),
+                ]),
+                grille: poly(&[
+                    (-0.48, 0.52),
+                    (0.48, 0.52),
+                    (0.505, 0.57),
+                    (0.505, 0.80),
+                    (-0.505, 0.80),
+                    (-0.505, 0.57),
+                ]),
+                intake: poly(&[
+                    (0.20, 0.29),
+                    (0.52, 0.285),
+                    (0.56, 0.34),
+                    (0.54, 0.41),
+                    (0.22, 0.41),
+                ]),
+                tail: poly(&[(0.80, 0.46), (0.94, 0.46), (0.94, 0.98), (0.80, 0.98)]),
+                vent: None,
+                exhaust: (Vec2::new(0.60, 0.26), 0.036),
+                projectors: ([0.64, 0.78], 0.745, 0.04),
+            };
+            out.glass_floor = 1.0;
+        }
+        out
     }
 
     // ------------------------------------------------------------------ the profiles
@@ -647,14 +896,25 @@ impl Sculpt {
         let k = 0.012;
         let e = h - hk;
         let soft = 0.5 * (e + (e * e + k * k).sqrt());
-        let slope_k = 0.22 * sstep(-2.2, -1.7, z);
+        let slope_k = if self.van {
+            0.05
+        } else if self.truck {
+            0.08
+        } else {
+            0.22
+        } * sstep(-2.2, -1.7, z);
         let (c, dh) = (
             c + slope_k * soft,
             dh + slope_k * 0.5 * (1.0 + e / (e * e + k * k).sqrt()),
         );
         // A sculpted scoop low on the doors, deepest just ahead of the rear wheel.
-        let scoop = if self.saloon { 0.008 } else { 0.016 }
-            * sstep(-0.55, 0.55, z)
+        let scoop = if self.truck || self.van {
+            0.0
+        } else if self.saloon {
+            0.008
+        } else {
+            0.016
+        } * sstep(-0.55, 0.55, z)
             * (1.0 - sstep(0.62, 0.86, z))
             * bump(0.40, 0.14, h);
         (wp - c - scoop + lip, dwp, -dh)
@@ -678,7 +938,13 @@ impl Sculpt {
         let mut lip = 0.0;
         for za in self.za {
             let rho = Vec2::new(p.z - za, p.y - self.ay).length();
-            lip += 0.011 * bump(self.ra + 0.028, 0.045, rho) * sstep(0.12, 0.3, h);
+            // Pickups wear a broad, square-shouldered flare round each arch.
+            let (a, w) = if self.truck {
+                (0.024, 0.07)
+            } else {
+                (0.011, 0.045)
+            };
+            lip += a * bump(self.ra + 0.04, w, rho) * sstep(0.12, 0.3, h);
         }
         lip * self.m.sx
     }
@@ -692,56 +958,101 @@ impl Sculpt {
         let d_top = (h - t) / (1.0 + tz * tz + tx * tx).sqrt();
         let mut d = rmax(d_side, d_top, self.shoulder.at(z));
         // Nose and tail, rounded in plan view.
+        let (pf, pr, rf, rr) = if self.van {
+            (0.10, 0.03, 0.08, 0.05)
+        } else if self.truck {
+            (0.07, 0.025, 0.07, 0.04)
+        } else {
+            (0.16, 0.17, 0.11, 0.13)
+        };
         let (zf, dzf) = self.nose.eval(h);
-        let plan_f = 0.16 * (ax / 0.92).powi(2);
-        let d_front = (zf + plan_f - z) / (1.0 + dzf * dzf + (0.3 * ax / 0.85).powi(2)).sqrt();
-        d = rmax(d, d_front, 0.11);
+        let plan_f = pf * (ax / 0.92).powi(2);
+        let d_front = (zf + plan_f - z) / (1.0 + dzf * dzf + (2.0 * pf * ax / 0.85).powi(2)).sqrt();
+        d = rmax(d, d_front, rf);
         let (zr, dzr) = self.tail.eval(h);
-        let plan_r = 0.17 * (ax / 0.92).powi(2);
-        let d_rear = (z - zr + plan_r) / (1.0 + dzr * dzr + (0.34 * ax / 0.85).powi(2)).sqrt();
-        d = rmax(d, d_rear, 0.13);
+        let plan_r = pr * (ax / 0.92).powi(2);
+        let d_rear = (z - zr + plan_r) / (1.0 + dzr * dzr + (2.0 * pr * ax / 0.85).powi(2)).sqrt();
+        d = rmax(d, d_rear, rr);
         let (b, db) = self.floor.eval(z);
         let d_bot = (b - h) / (1.0 + db * db).sqrt();
-        rmax(d, d_bot, 0.04)
+        d = rmax(d, d_bot, 0.04);
+        if self.truck {
+            // The bed: a tub inside walls 5 cm thick, floor at wheel-arch height, a gap
+            // behind the cab.
+            let (z_in0, z_in1) = (BED_Z0 + 0.06, 2.235);
+            let tub = (ax - (self.plan.at(z) - 0.055))
+                .max(BED_FLOOR - h)
+                .max(z_in0 - z)
+                .max(z - z_in1);
+            d = rmax(d, -tub, 0.015);
+            // The cab and the bed are separate bodies: a slot between them.
+            let slot = (z - BED_Z0).abs() - 0.018;
+            d = rmax(d, -slot.max(0.32 - h), 0.004);
+        }
+        d
     }
 
     /// The greenhouse (pillars, roof and the glass areas, solid), reference distance.
     fn greenhouse(&self, q: Vec3) -> f32 {
         let (ax, h, z) = (q.x, q.y, q.z);
-        let (z0, z1) = (-0.95 + self.shift, 2.25 + self.shift);
+        let (z0, z1) = if self.van {
+            (-1.95, 2.40)
+        } else if self.truck {
+            (-0.95, BED_Z0 - 0.02)
+        } else {
+            (-0.95 + self.shift, 2.25 + self.shift)
+        };
         if !(z0..=z1).contains(&z) || h < 0.6 {
             return 0.35_f32.max(z0 - z).max(z - z1).max(0.6 - h);
         }
         let hb = self.belt.at(z);
         let wb = self.gh_w.at(z);
         let dh = (h - hb).max(0.0);
-        let (k1, k2) = if self.saloon {
-            (0.24, 0.3)
-        } else {
-            (0.30, 0.35)
-        };
+        let (k1, k2) = self.tumblehome();
         let wg = wb - k1 * dh - k2 * dh * dh;
         let slope = k1 + 2.0 * k2 * dh;
         let d_side = (ax - wg) / (1.0 + slope * slope).sqrt();
-        let (rc, drc) = self.roof.eval(z);
-        let r = rc - 0.055 * (ax / 0.6).powi(2);
+        let (_, drc) = self.roof.eval(z);
+        let r = self.roof_at(z, ax);
         let d_top = (h - r) / (1.0 + drc * drc + (0.18 * ax / 0.36).powi(2)).sqrt();
-        let d = rmax(d_side, d_top, 0.05);
+        let mut d = rmax(d_side, d_top, if self.truck { 0.035 } else { 0.05 });
+        if self.truck {
+            // The cab's back wall, upright.
+            d = rmax(d, z - (BED_Z0 - 0.035), 0.03);
+        }
+        if self.van {
+            // The upright tail, round the corners.
+            let plan_r = 0.03 * (ax / 0.92).powi(2);
+            d = rmax(d, z - 2.30 + plan_r, 0.05);
+        }
         d.max(hb - 0.14 - h)
+    }
+
+    /// The greenhouse sides' lean in: linear and quadratic in the height over the belt.
+    fn tumblehome(&self) -> (f32, f32) {
+        if self.van {
+            (0.05, 0.05)
+        } else if self.truck {
+            (0.13, 0.12)
+        } else if self.saloon {
+            (0.24, 0.3)
+        } else {
+            (0.30, 0.35)
+        }
     }
 
     fn gh_side(&self, z: f32, h: f32) -> f32 {
         let dh = (h - self.belt.at(z)).max(0.0);
-        let (k1, k2) = if self.saloon {
-            (0.24, 0.3)
-        } else {
-            (0.30, 0.35)
-        };
+        let (k1, k2) = self.tumblehome();
         self.gh_w.at(z) - k1 * dh - k2 * dh * dh
     }
 
     fn roof_at(&self, z: f32, ax: f32) -> f32 {
-        self.roof.at(z) - 0.055 * (ax / 0.6).powi(2)
+        if self.truck || self.van {
+            self.roof.at(z) - 0.03 * (ax / 0.8).powi(2)
+        } else {
+            self.roof.at(z) - 0.055 * (ax / 0.6).powi(2)
+        }
     }
 
     /// Where the greenhouse top meets its side at reference `z`: (|x|, h).
@@ -773,7 +1084,19 @@ impl Sculpt {
             }
             Pane::from_edges(lo, hi, frit, Proj::Top, 0.0)
         };
-        let (ws, bl) = if self.saloon {
+        let (ws, bl) = if self.van {
+            (
+                pane(-1.71, -1.08, (0.03, 0.02), 0.07, 0.045),
+                // Unused: the van's rear windows are upright (see `glass`).
+                pane(0.0, 0.1, (0.0, 0.0), 0.1, 0.0),
+            )
+        } else if self.truck {
+            (
+                pane(-0.60, -0.10, (0.03, 0.012), 0.07, 0.04),
+                // Unused: the pickup's back window is upright (see `glass`).
+                pane(0.0, 0.1, (0.0, 0.0), 0.1, 0.0),
+            )
+        } else if self.saloon {
             (
                 pane(-0.585 + s, 0.07 + s, (0.07, 0.035), 0.085, 0.05),
                 pane(1.10 + s, 1.80 + s, (0.05, -0.08), 0.095, 0.045),
@@ -787,7 +1110,11 @@ impl Sculpt {
         let saloon = self.saloon;
         let top = |z: f32| {
             let (_, hc) = self.corner(z - 0.075);
-            let tip = if saloon {
+            let tip = if self.van {
+                self.belt.at(z) + (-0.80 - z) * 12.0
+            } else if self.truck {
+                self.belt.at(z) + (BED_Z0 - 0.11 - z) * 12.0
+            } else if saloon {
                 self.belt.at(z) + (1.47 + s - z) * 2.1
             } else {
                 0.975 + (1.50 + s - z) * 1.25
@@ -795,7 +1122,7 @@ impl Sculpt {
             (hc - 0.045).min(tip)
         };
         let bot = |z: f32| self.belt.at(z) + 0.012;
-        let mut zs = -0.9 + s;
+        let mut zs = if self.van { -1.9 } else { -0.9 + s };
         while top(zs) < bot(zs) + 0.004 {
             zs += 0.002;
         }
@@ -815,7 +1142,11 @@ impl Sculpt {
 
     /// The B pillar's reference z on saloons.
     fn b_pillar(&self) -> Option<f32> {
-        self.saloon.then_some(0.36 + self.shift)
+        if self.truck {
+            Some(0.12)
+        } else {
+            self.saloon.then_some(0.36 + self.shift)
+        }
     }
 
     // ------------------------------------------------------------------ the shell
@@ -940,7 +1271,19 @@ impl Sculpt {
         }
         let x = p.x.signum() * ax;
         let ws = self.windshield.sd(Vec2::new(x, z)).max(low);
-        let bl = self.backlight.sd(Vec2::new(x, z)).max(low);
+        let bl = if self.van {
+            // Two upright windows in the rear doors.
+            let e = Vec2::new(ax - 0.40, h - 1.52).abs() - Vec2::new(0.31, 0.22);
+            let r = e.max(Vec2::ZERO).length() + e.x.max(e.y).min(0.0) - 0.03;
+            r.max(2.15 - z)
+        } else if self.truck {
+            // The upright back window, in rear view.
+            let e = Vec2::new(ax, h - 1.48).abs() - Vec2::new(0.52, 0.16);
+            let r = e.max(Vec2::ZERO).length() + e.x.max(e.y).min(0.0);
+            r.max(BED_Z0 - 0.2 - z).max(z - BED_Z0)
+        } else {
+            self.backlight.sd(Vec2::new(x, z)).max(low)
+        };
         (side, ws, bl)
     }
 
@@ -977,6 +1320,13 @@ impl Sculpt {
     /// corners onto the flanks (where it ends square across the side, not along it, so
     /// no outline edge runs at a grazing angle to the skin).
     fn tail_outline(&self, q: Vec3) -> f32 {
+        if self.van {
+            return sd_polygon(Vec2::new(q.x.min(0.9), q.y), &self.open.tail).max(2.18 - q.z);
+        }
+        if self.truck {
+            // Up the bed's corners, round onto the flanks.
+            return sd_polygon(Vec2::new(q.x.min(0.9), q.y), &self.open.tail).max(2.16 - q.z);
+        }
         sd_polygon(Vec2::new(q.x.clamp(0.1, 0.80), q.y), &self.open.tail).max(2.03 - q.z)
     }
 
@@ -1005,6 +1355,17 @@ impl Sculpt {
     /// Negative over the lower trim: splitter, side skirts and the rear diffuser.
     fn lower_trim(&self, p: Vec3) -> f32 {
         let (q, _) = self.m.refp(p);
+        if self.van {
+            let line =
+                0.25 + 0.23 * (1.0 - sstep(-2.14, -2.04, q.z)) + 0.13 * sstep(2.12, 2.20, q.z);
+            return q.y - line;
+        }
+        if self.truck {
+            // Black bumpers front and back, a rocker strip between.
+            let line =
+                0.27 + 0.21 * (1.0 - sstep(-2.12, -2.02, q.z)) + 0.14 * sstep(2.10, 2.18, q.z);
+            return q.y - line;
+        }
         let line = if q.z < 0.0 {
             0.17 + 0.02 * sstep(-2.05, -1.80, q.z)
         } else {
@@ -1018,7 +1379,12 @@ impl Sculpt {
         let s = self.shift;
         let front = self.m.z(self.za[0] + self.ra + 0.16).0;
         let behind = self.m.z(self.za[1] - self.ra - 0.08).0;
-        if self.saloon {
+        if self.van {
+            // The front door from the windscreen pillar, the sliding door behind it.
+            vec![-1.58, -0.72, 0.52]
+        } else if self.truck {
+            vec![front, 0.14, BED_Z0 - 0.09]
+        } else if self.saloon {
             let zb = self.b_pillar().unwrap_or(0.36);
             vec![front, zb + 0.02, (1.0 + s).min(behind)]
         } else {
@@ -1041,26 +1407,51 @@ impl Sculpt {
         };
         let on_side = self.plan.at(z) * 0.72 - ax;
         let belt = self.belt.at(z);
+        // A van's doors run up its panel sides to the roof.
+        let top = if self.van { 1.80 } else { belt + 0.02 };
         for zl in self.door_lines() {
-            let mask = (0.2 - h).max(h - (belt + 0.02)).max(on_side);
+            let mask = (0.2 - h).max(h - top).max(on_side);
             take(z - zl, mask);
         }
         // The bonnet: a lid between the wings from the nose's top edge to the cowl.
-        let (cowl, nose_top) = if self.saloon {
+        let (cowl, nose_top) = if self.van {
+            (-1.66, 0.82)
+        } else if self.truck {
+            (-0.56, 0.945)
+        } else if self.saloon {
             (-0.70 + s, 0.70)
         } else {
             (-0.33 + s, 0.648)
         };
-        take((ax - 0.74).max(z - cowl).max(nose_top - h), -1.0);
+        let lid_x = if self.truck || self.van { 0.86 } else { 0.74 };
+        take((ax - lid_x).max(z - cowl).max(nose_top - h), -1.0);
         // The boot lid, down the tail to below the lamps.
-        let (deck, low) = if self.saloon {
+        let (deck, low) = if self.van {
+            // The rear doors, split down the middle.
+            take(ax, (2.2 - z).max(0.42 - h).max(h - 1.84));
+            (2.2, 0.42)
+        } else if self.truck {
+            // The tailgate.
+            (2.12, 0.46)
+        } else if self.saloon {
             (1.86 + s, 0.875)
         } else {
             (1.83 + s, 0.84)
         };
-        take((ax - 0.70).max(deck - z).max(low - h), -1.0);
+        let gate_x = if self.van {
+            0.86
+        } else if self.truck {
+            0.78
+        } else {
+            0.70
+        };
+        take((ax - gate_x).max(deck - z).max(low - h), -1.0);
         // The fuel flap on the right rear wing.
-        let (zf, hf) = if self.saloon {
+        let (zf, hf) = if self.van {
+            (1.15, 0.86)
+        } else if self.truck {
+            (1.55, 0.98)
+        } else if self.saloon {
             (1.28 + s * 0.5, 0.86)
         } else {
             (1.12 + s * 0.5, 0.80)
@@ -1109,7 +1500,11 @@ impl Sculpt {
 
     fn cabin_box(&self) -> CabinBox {
         let s = self.shift;
-        let (z0, z1) = if self.saloon {
+        let (z0, z1) = if self.van {
+            (-1.66, -0.45)
+        } else if self.truck {
+            (-0.55, BED_Z0 - 0.06)
+        } else if self.saloon {
             (-0.55 + s, 1.62 + s)
         } else {
             (-0.18 + s, 1.32 + s)
@@ -1117,7 +1512,13 @@ impl Sculpt {
         CabinBox {
             z0: self.m.z_back(z0),
             z1: self.m.z_back(z1),
-            y0: self.m.y_back(0.25),
+            y0: self.m.y_back(if self.van {
+                0.48
+            } else if self.truck {
+                0.58
+            } else {
+                0.25
+            }),
             t: 0.035,
         }
     }
@@ -1320,7 +1721,8 @@ pub fn draw(d: &mut Drawn, p: &Params, paint: Paint) {
     let mats = [
         Mat::Gloss(paint.own),
         Mat::CarGlass,
-        Mat::Glass,
+        // The frit band and seals: black ceramic, glossy.
+        FRIT,
         Mat::Lamp,
         Mat::TailLamp,
         Mat::Trim,
@@ -1373,7 +1775,11 @@ fn draw_cabin(d: &mut Drawn, body: &Sculpt, cell: f32) {
     let s = body.shift;
     let floor = cb.y0;
     let leather = Mat::Satin(0x26221f);
-    let rows: Vec<(f32, f32, bool)> = if body.saloon {
+    let rows: Vec<(f32, f32, bool)> = if body.van {
+        vec![(-1.02, 0.40, true)]
+    } else if body.truck {
+        vec![(-0.06, 0.42, true), (0.66, 0.42, false)]
+    } else if body.saloon {
         vec![(0.30 + s, 0.37, true), (1.22 + s, 0.38, false)]
     } else {
         vec![(0.50 + s, 0.37, true)]
@@ -1428,7 +1834,13 @@ fn draw_cabin(d: &mut Drawn, body: &Sculpt, cell: f32) {
     }
 
     // Dashboard under the windshield, the instrument binnacle and the steering wheel.
-    let z_dash = m.z_back(if body.saloon { -0.38 } else { -0.02 } + s);
+    let z_dash = if body.van {
+        m.z_back(-1.50)
+    } else if body.truck {
+        m.z_back(-0.50)
+    } else {
+        m.z_back(if body.saloon { -0.38 } else { -0.02 } + s)
+    };
     let y_dash = m.y_back(body.belt.at(m.z(z_dash).0)) - 0.04;
     let inner_w = body.surface_x(y_dash, z_dash) - 0.08;
     add(
@@ -1464,7 +1876,13 @@ fn draw_cabin(d: &mut Drawn, body: &Sculpt, cell: f32) {
         ),
     );
     // Centre console between the front seats.
-    let z_seat = m.z_back(if body.saloon { 0.30 } else { 0.50 } + s);
+    let z_seat = if body.van {
+        m.z_back(-1.02)
+    } else if body.truck {
+        m.z_back(-0.06)
+    } else {
+        m.z_back(if body.saloon { 0.30 } else { 0.50 } + s)
+    };
     add(
         d,
         Mat::Satin(0x18181a),
@@ -1557,23 +1975,31 @@ fn draw_details(d: &mut Drawn, body: &Sculpt, paint: Paint) {
         }
     }
     // Mirrors on the door tops behind the A pillars: a sculpted cap on a slim arm.
-    let zm_r = if body.saloon { -0.43 } else { -0.08 } + body.shift;
+    let zm_r = if body.van {
+        -1.56
+    } else if body.truck {
+        -0.48
+    } else {
+        (if body.saloon { -0.43 } else { -0.08 }) + body.shift
+    };
+    // Pickups carry tall towing mirrors.
+    let mirror = if body.truck || body.van {
+        Vec3::new(0.11, 0.10, 0.05)
+    } else {
+        Vec3::new(0.09, 0.048, 0.045)
+    };
     let hm_r = body.belt.at(zm_r) + 0.07;
     let (ym, zm) = (m.y_back(hm_r), m.z_back(zm_r));
     let xg = body.surface_x(m.y_back(body.belt.at(zm_r) + 0.01), zm);
     for s in [-1.0f32, 1.0] {
         let at = Vec3::new(s * (xg + 0.12), ym, zm + 0.03);
-        add(
-            d,
-            Mat::Gloss(paint.own),
-            rbox(at, Vec3::new(0.09, 0.048, 0.045), 0.04),
-        );
+        add(d, Mat::Gloss(paint.own), rbox(at, mirror, 0.04));
         add(
             d,
             Mat::Chrome,
             rbox(
-                at + Vec3::new(0.0, 0.0, 0.043),
-                Vec3::new(0.075, 0.036, 0.002),
+                at + Vec3::new(0.0, 0.0, mirror.z - 0.002),
+                Vec3::new(mirror.x - 0.015, mirror.y - 0.012, 0.002),
                 0.002,
             ),
         );
@@ -1593,7 +2019,12 @@ fn draw_details(d: &mut Drawn, body: &Sculpt, paint: Paint) {
         let z = if front { z - 0.012 } else { z + 0.012 };
         rbox(Vec3::new(0.0, y, z), Vec3::new(0.25, 0.055, 0.006), 0.004)
     };
-    let (_, _, gy0, gy1) = span(&o.grille);
+    // Work bodies carry the front plate on the bumper, between the intakes.
+    let (_, _, gy0, gy1) = span(if body.truck || body.van {
+        &o.intake
+    } else {
+        &o.grille
+    });
     add(
         d,
         Mat::Satin(0xf0efe9),
@@ -1602,7 +2033,18 @@ fn draw_details(d: &mut Drawn, body: &Sculpt, paint: Paint) {
     add(
         d,
         Mat::Satin(0xf0efe9),
-        plate(m.y_back(if body.saloon { 0.62 } else { 0.58 }), false),
+        plate(
+            m.y_back(if body.van {
+                0.33
+            } else if body.truck {
+                0.335
+            } else if body.saloon {
+                0.62
+            } else {
+                0.58
+            }),
+            false,
+        ),
     );
     // Exhaust tips in their pockets.
     let (e, er) = o.exhaust;
@@ -1630,6 +2072,13 @@ fn draw_details(d: &mut Drawn, body: &Sculpt, paint: Paint) {
             ),
         );
     }
+    if body.truck {
+        draw_truck_details(d, body);
+        return;
+    }
+    if body.van {
+        return;
+    }
     // Diffuser fins under the tail.
     for k in [-1.5f32, -0.5, 0.5, 1.5] {
         let x = k * b.width * 0.1;
@@ -1644,6 +2093,98 @@ fn draw_details(d: &mut Drawn, body: &Sculpt, paint: Paint) {
             ),
         );
     }
+}
+
+/// The pickup's bed liner, tow hitch, side steps and a tailgate handle.
+fn draw_truck_details(d: &mut Drawn, body: &Sculpt) {
+    let b = body.b;
+    let m = body.m;
+    // A ribbed black liner on the bed floor.
+    let (z0, z1) = (m.z_back(BED_Z0 + 0.07), m.z_back(2.225));
+    let y = m.y_back(BED_FLOOR) + 0.004;
+    let half = body.plan.at(1.6) / m.sx - 0.07;
+    add(
+        d,
+        Mat::Satin(0x161718),
+        rbox(
+            Vec3::new(0.0, y, (z0 + z1) * 0.5),
+            Vec3::new(half, 0.006, (z1 - z0) * 0.5),
+            0.004,
+        ),
+    );
+    let ribs = 9;
+    for i in 0..ribs {
+        let x = (i as f32 / (ribs - 1) as f32 * 2.0 - 1.0) * (half - 0.06);
+        add(
+            d,
+            Mat::Satin(0x1c1d1f),
+            rbox(
+                Vec3::new(x, y + 0.012, (z0 + z1) * 0.5),
+                Vec3::new(0.018, 0.01, (z1 - z0) * 0.5 - 0.02),
+                0.006,
+            ),
+        );
+    }
+    // Tow hitch receiver under the rear bumper.
+    let zt = body.surface_z(0.0, m.y_back(0.3), false);
+    add(
+        d,
+        Mat::Trim,
+        rbox(
+            Vec3::new(0.0, m.y_back(0.24), zt + 0.06),
+            Vec3::new(0.035, 0.035, 0.12),
+            0.006,
+        ),
+    );
+    add(
+        d,
+        Mat::Chrome,
+        rod(
+            Vec3::new(0.0, m.y_back(0.24), zt + 0.16),
+            Vec3::new(0.0, m.y_back(0.24) + 0.06, zt + 0.16),
+            0.026,
+            16,
+        ),
+    );
+    // Side steps under the cab doors, on brackets.
+    let (zs0, zs1) = (m.z_back(-0.88), m.z_back(BED_Z0 - 0.12));
+    let ys = b.clearance + 0.01;
+    for sx in [-1.0f32, 1.0] {
+        let x = sx * (body.surface_x(m.y_back(0.35), (zs0 + zs1) * 0.5) + 0.02);
+        add(
+            d,
+            Mat::Trim,
+            rbox(
+                Vec3::new(x, ys, (zs0 + zs1) * 0.5),
+                Vec3::new(0.07, 0.022, (zs1 - zs0) * 0.5),
+                0.015,
+            ),
+        );
+        for t in [0.15f32, 0.85] {
+            let z = zs0 + (zs1 - zs0) * t;
+            add(
+                d,
+                Mat::Trim,
+                rbox(
+                    Vec3::new(x - sx * 0.08, ys + 0.03, z),
+                    Vec3::new(0.06, 0.012, 0.025),
+                    0.006,
+                ),
+            );
+        }
+    }
+    // The tailgate handle.
+    let yh = m.y_back(1.09);
+    let zh = body.surface_z(0.0, yh, false);
+    add(
+        d,
+        Mat::Trim,
+        rbox(
+            Vec3::new(0.0, yh, zh + 0.004),
+            Vec3::new(0.11, 0.025, 0.008),
+            0.008,
+        ),
+    );
 }
 
 #[cfg(test)]
@@ -1682,20 +2223,20 @@ mod tests {
 
     /// Both styles mesh with clear glass, a frit band, lit lamps, a cabin and trim.
     #[test]
-    fn coupe_and_saloon_mesh_with_glass_lamps_and_a_cabin() {
-        for style in [0, SALOON] {
+    fn coupe_saloon_and_pickup_mesh_with_glass_lamps_and_a_cabin() {
+        for style in [0, SALOON, PICKUP] {
             let (_, d, ms) = drawn(style);
             let paint_tris = tris(&d, Mat::Gloss(0xaa2222));
             println!(
                 "style {style}: {paint_tris} paint, {} glass, {} frit, {} lamp, {} cabin tris in {ms} ms",
                 tris(&d, Mat::CarGlass),
-                tris(&d, Mat::Glass),
+                tris(&d, FRIT),
                 tris(&d, Mat::Lamp),
                 tris(&d, Mat::Satin(0x1d1d20)),
             );
             assert!(paint_tris > 4000);
             assert!(tris(&d, Mat::CarGlass) > 200, "style {style}: no glass");
-            assert!(tris(&d, Mat::Glass) > 50, "style {style}: no frit");
+            assert!(tris(&d, FRIT) > 50, "style {style}: no frit");
             assert!(tris(&d, Mat::Lamp) > 50, "style {style}: no headlamps");
             assert!(tris(&d, Mat::TailLamp) > 10, "style {style}: no tail lamps");
             assert!(
@@ -1713,19 +2254,25 @@ mod tests {
     /// top there is open well, and the body closes over it.
     #[test]
     fn arches_follow_the_wheels() {
-        for (len, wb, r) in [
-            (4.45f32, 2.62f32, 0.34f32),
-            (4.9, 2.95, 0.36),
-            (4.1, 2.4, 0.31),
+        for (style, len, wb, r, h, c) in [
+            (0usize, 4.45f32, 2.62f32, 0.34f32, 1.28f32, 0.13f32),
+            (SALOON, 4.9, 2.95, 0.36, 1.43, 0.13),
+            (0, 4.1, 2.4, 0.31, 1.28, 0.13),
+            (PICKUP, 5.45, 3.35, 0.44, 1.62, 0.26),
+            (VAN, 5.15, 3.3, 0.35, 1.80, 0.17),
         ] {
             let p = Part::new(PartKind::CarBody)
+                .with("style", style as f32)
+                .with("height", h)
+                .with("clearance", c)
                 .with("length", len)
                 .with("wheelbase", wb)
                 .with("wheel_radius", r)
                 .all_params();
             let s = Sculpt::new(&p);
             for za in s.za {
-                let x = s.b.width * 0.5 - 0.1;
+                // Over a pickup's rear wheel the wing is the bed's thin side wall.
+                let x = s.b.width * 0.5 - if style == PICKUP { 0.03 } else { 0.1 };
                 let open = Vec3::new(x, s.ay + r + 0.012, za);
                 let closed = Vec3::new(x, s.ay + r + 0.11, za);
                 assert!(
@@ -1766,7 +2313,7 @@ mod tests {
     /// The doors' shut lines are drawn: dark trim crosses the side at each door line.
     #[test]
     fn doors_have_shut_lines() {
-        for style in [0, SALOON] {
+        for style in [0, SALOON, PICKUP, VAN] {
             let (s, d, _) = drawn(style);
             for zl in s.door_lines() {
                 let z = s.m.z_back(zl);
@@ -1785,5 +2332,59 @@ mod tests {
                 assert!(on_line > 6, "style {style}: no shut line at z {z:.2}");
             }
         }
+    }
+
+    /// Pickups and vans: glass, not paint, faces forward in the windscreen, and the pickup
+    /// has an open bed behind its cab.
+    #[test]
+    fn work_bodies_have_windscreens_and_a_bed() {
+        let work = |style: usize| {
+            let (len, w, h, wb, c, r) = if style == PICKUP {
+                (5.45, 2.02, 1.62, 3.35, 0.26, 0.44)
+            } else {
+                (5.15, 1.95, 1.80, 3.30, 0.17, 0.35)
+            };
+            Part::new(PartKind::CarBody)
+                .with("style", style as f32)
+                .with("length", len)
+                .with("width", w)
+                .with("height", h)
+                .with("wheelbase", wb)
+                .with("clearance", c)
+                .with("wheel_radius", r)
+                .all_params()
+        };
+        for style in [PICKUP, VAN] {
+            let p = work(style);
+            let s = Sculpt::new(&p);
+            let mut d = Drawn::default();
+            draw(&mut d, &p, paint());
+            let top = s.b.clearance + s.b.height - 0.15;
+            let ws = |m: Mat| {
+                d.fixed
+                    .iter()
+                    .filter(|p| p.mat == m)
+                    .flat_map(|p| p.mesh.vertices.iter())
+                    .filter(|v| {
+                        v.normal[2] < -0.3
+                            && v.normal[1] < 0.9
+                            && v.position[0].abs() < 0.3
+                            && v.position[1] > s.m.y_back(s.glass_floor) + 0.1
+                            && v.position[1] < top
+                    })
+                    .count()
+            };
+            let (glass, paint) = (ws(Mat::CarGlass), ws(Mat::Gloss(0xaa2222)));
+            println!("style {style}: windscreen {glass} glass, {paint} paint vertices");
+            assert!(
+                glass > 3 * paint.max(1),
+                "style {style}: windscreen is paint"
+            );
+        }
+        let s = Sculpt::new(&work(PICKUP));
+        let in_bed = Vec3::new(0.0, s.m.y_back(BED_FLOOR + 0.2), s.m.z_back(1.7));
+        let bed_floor = Vec3::new(0.0, s.m.y_back(BED_FLOOR - 0.06), s.m.z_back(1.7));
+        assert!(s.shell(in_bed) > 0.0, "the bed is not open");
+        assert!(s.shell(bed_floor) < 0.0, "the bed has no floor");
     }
 }
