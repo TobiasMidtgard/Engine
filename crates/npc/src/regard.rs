@@ -59,6 +59,24 @@ pub const SHADOW_LOST_S: f64 = 10.0;
 /// How often villagers look about for you (seconds).
 pub const LOOK_S: f64 = 0.4;
 
+/// The side of `focus` (at `at`) a new admirer coming from `me` stands: the first on its own
+/// side, the next two about 50 degrees either side of it, so they stand in an arc.
+fn admire_side(admiring: &[(Entity, Admire)], focus: Entity, me: DVec3, at: DVec3) -> DVec2 {
+    let own = DVec2::new(me.x - at.x, me.z - at.z)
+        .try_normalize()
+        .unwrap_or(DVec2::X);
+    let mut others = admiring.iter().filter(|(_, a)| a.focus == focus);
+    let Some((_, first)) = others.next() else {
+        return own;
+    };
+    let turn = if others.next().is_none() {
+        0.9_f64
+    } else {
+        -0.9
+    };
+    DVec2::from_angle(turn).rotate(first.side)
+}
+
 /// The name a tier goes by in story words.
 pub fn tier_name(t: RegardTier) -> &'static str {
     match t {
@@ -79,6 +97,9 @@ pub struct Admire {
     pub since: f64,
     /// When it got up to them.
     pub arrived: Option<f64>,
+    /// Which side of them it stands (a unit step on the ground from them): those who come
+    /// up together stand in an arc in front of them, not one behind another.
+    pub side: DVec2,
 }
 
 /// A guard following someone it thinks ill of.
@@ -343,12 +364,14 @@ pub(crate) fn tend_regard(
                 && pos.distance(fat) <= HAIL_M
                 && sees(HAIL_M)
             {
+                let side = admire_side(&r.admiring, f, pos, fat);
                 r.admiring.push((
                     me,
                     Admire {
                         focus: f,
                         since: now,
                         arrived: None,
+                        side,
                     },
                 ));
                 r.admired.push((me, f, day));
@@ -371,7 +394,14 @@ pub(crate) fn regard_want(
     if let Some((_, ad)) = r.admiring.iter_mut().find(|(e, _)| *e == a.me) {
         let f = bodies.get(ad.focus).ok()?.translation;
         let flat = DVec2::new(f.x - a.pos.x, f.z - a.pos.z).length();
-        let there = flat <= ADMIRE_GAP_M + 0.5;
+        let spot = DVec3::new(
+            f.x + ad.side.x * ADMIRE_GAP_M,
+            a.pos.y,
+            f.z + ad.side.y * ADMIRE_GAP_M,
+        );
+        let there = ad.arrived.is_some()
+            || DVec2::new(spot.x - a.pos.x, spot.z - a.pos.z).length() <= 0.5
+            || flat <= ADMIRE_GAP_M - 0.4;
         if there && ad.arrived.is_none() {
             ad.arrived = Some(a.now);
         }
@@ -381,11 +411,7 @@ pub(crate) fn regard_want(
         crate::chat::hands(anim, if up { 0.9 } else { 0.0 }, 1);
         return Some(Want {
             activity: Activity::Greet,
-            at: Some(if there {
-                a.pos
-            } else {
-                crate::errands::gap_point(a.pos, f, ADMIRE_GAP_M)
-            }),
+            at: Some(if there { a.pos } else { spot }),
             look: Some(f),
             facing: Some((f - a.pos).as_vec3().with_y(0.0).normalize_or_zero()),
             ..Default::default()

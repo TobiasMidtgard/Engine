@@ -72,9 +72,24 @@ fn the_honoured_are_hailed_come_up_to_and_welcomed() {
     name(&mut app, &people, player, RegardTier::Honoured, false);
     let mut most = 0;
     let mut closest: Vec<f64> = vec![f64::MAX; people.len()];
+    // How far apart those standing up to them are (an arc, not a queue).
+    let mut apart = f64::MAX;
     walk_in(&mut app, player, |app| {
         let n = app.world.resource::<Regards>().admiring.len();
         most = most.max(n);
+        let there: Vec<DVec3> = app
+            .world
+            .resource::<Regards>()
+            .admiring
+            .iter()
+            .filter(|(_, a)| a.arrived.is_some())
+            .map(|(e, _)| pos(app, *e))
+            .collect();
+        for (i, a) in there.iter().enumerate() {
+            for b in &there[i + 1..] {
+                apart = apart.min(flat(*a, *b));
+            }
+        }
         for (k, &e) in people.iter().enumerate() {
             if activity(app, e) == Activity::Greet {
                 closest[k] = closest[k].min(flat(pos(app, e), pos(app, player)));
@@ -84,7 +99,7 @@ fn the_honoured_are_hailed_come_up_to_and_welcomed() {
     let hail = told(&app, "hail");
     let near: Vec<f64> = closest.iter().copied().filter(|d| *d < 1e9).collect();
     eprintln!(
-        "hail {}: most at once {most}; closest {near:.1?}",
+        "hail {}: most at once {most}; closest {near:.1?}; {apart:.1} m apart",
         hail.len()
     );
     for (k, &e) in people.iter().enumerate() {
@@ -101,6 +116,10 @@ fn the_honoured_are_hailed_come_up_to_and_welcomed() {
         .filter(|&&d| d <= regard::ADMIRE_GAP_M + 0.6)
         .count();
     assert!(came >= 2, "they stopped short: {near:.1?}");
+    assert!(
+        apart >= 1.2,
+        "they stood one behind another ({apart:.1} m apart)"
+    );
     let merchant = who(&people, "merchant");
     let w = told(&app, "welcome");
     assert_eq!(w.len(), 1, "{w:?}");
