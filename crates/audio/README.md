@@ -114,7 +114,9 @@ the same grass sounds different wet, frozen, snowed on or burnt.
   when the game marked none; a fire's flames and glow are one hearth (`hearths.rs`;
   `AudioSettings.hearths`).
 - **Animals**: every `engine_world::AnimalCall` is voiced at the animal (howls, barks,
-  growls, yelps, bleats, grunts, squeals, whinnies, snorts, huffs). Wolf howls, dog barks,
+  growls, yelps, bleats, grunts, squeals, whinnies, snorts, huffs, and the birds' alarms:
+  a rook's caw, a raven's kronk, a mallard's dying string of quacks, a gull's kek, a heron's
+  rasping croak, a red grouse's go-back). Wolf howls, dog barks,
   sheep bleats and a red deer's rut roar are field recordings cut into single calls
   (`assets/audio/animals.json`: file, calls, and each cut's start, end and RMS), played at
   the loudness the synthesized call has and never the same cut twice running; the rest, and

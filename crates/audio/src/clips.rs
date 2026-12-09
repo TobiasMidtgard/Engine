@@ -1368,3 +1368,42 @@ fn render_hearth_clips() {
     render("hearth_synth.wav", None);
     render("hearth.wav", Some(HEARTH_BED));
 }
+
+/// Six birds' alarm calls (rook, raven, mallard, gull, heron, red grouse), as they played
+/// before (every unknown call was a bark) and now.
+#[test]
+#[ignore]
+fn render_bird_clips() {
+    use crate::animal::AnimalCallSound;
+    let dir = PathBuf::from(
+        std::env::var("ENGINE_AUDIO_CLIPS").unwrap_or_else(|_| "target/clips".into()),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let birds = [
+        ("rook", "caw"),
+        ("raven", "kronk"),
+        ("mallard", "quack"),
+        ("gull", "kek"),
+        ("heron", "croak"),
+        ("grouse", "go_back"),
+    ];
+    for after in [false, true] {
+        let mut out: Vec<f32> = Vec::new();
+        for (i, (species, call)) in birds.into_iter().enumerate() {
+            let (sp, c) = if after { (species, call) } else { ("?", "?") };
+            let mut s = AnimalCallSound::new(FS, sp, c, 0.6, 1.0, 900 + i as u64);
+            let mut buf = vec![0.0; (s.secs() * FS) as usize + 1];
+            let n = s.fill(&mut buf);
+            buf.truncate(n);
+            // 20 m off.
+            out.extend(buf.iter().flat_map(|v| [v * 0.15, v * 0.15]));
+            out.extend(std::iter::repeat_n(0.0, (1.0 * FS) as usize * 2));
+        }
+        let name = if after {
+            "birds_after.wav"
+        } else {
+            "birds_before.wav"
+        };
+        crate::save_wav(&dir.join(name), &out, FS).unwrap();
+    }
+}

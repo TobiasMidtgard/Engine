@@ -1,6 +1,7 @@
 //! Animal calls, synthesized: a wolf's howl, a dog's barks, a growl, a yelp, a sheep's
 //! quavering bleat, a boar's grunts and squeal, a horse's whinny, a deer's snort, a bear's
-//! huffs and jaw pops.
+//! huffs and jaw pops, and the birds: a rook's caw, a raven's kronk, a mallard's quacks, a
+//! gull's kek, a heron's croak, a red grouse's go-back.
 //!
 //! Each call is a source-filter voice like the stand-in speech ([`crate::babble`]): a glottal
 //! pulse train (or, for snorts and huffs, breath alone) through three formant bands, shaped
@@ -58,6 +59,9 @@ pub struct CallShape {
     pub level: f32,
     /// How far it carries, m (the voice's maximum distance).
     pub range_m: f32,
+    /// How much quieter and lower each utterance in a string is than the one before
+    /// (0..1 of the level; the pitch drops a fifth as much): a duck's quacks die away.
+    pub fall: f32,
 }
 
 const HOWL: CallShape = CallShape {
@@ -86,6 +90,7 @@ const HOWL: CallShape = CallShape {
     gap: (0.0, 0.0),
     level: 0.09,
     range_m: 1_200.0,
+    fall: 0.0,
 };
 
 const GROWL: CallShape = CallShape {
@@ -104,6 +109,7 @@ const GROWL: CallShape = CallShape {
     gap: (0.15, 0.35),
     level: 0.06,
     range_m: 45.0,
+    fall: 0.0,
 };
 
 const BARK: CallShape = CallShape {
@@ -122,6 +128,7 @@ const BARK: CallShape = CallShape {
     gap: (0.22, 0.45),
     level: 0.14,
     range_m: 400.0,
+    fall: 0.0,
 };
 
 const YELP: CallShape = CallShape {
@@ -144,6 +151,7 @@ const YELP: CallShape = CallShape {
     gap: (0.12, 0.3),
     level: 0.08,
     range_m: 150.0,
+    fall: 0.0,
 };
 
 const WHINE: CallShape = CallShape {
@@ -166,6 +174,7 @@ const WHINE: CallShape = CallShape {
     gap: (0.2, 0.5),
     level: 0.035,
     range_m: 40.0,
+    fall: 0.0,
 };
 
 const BLEAT: CallShape = CallShape {
@@ -184,6 +193,7 @@ const BLEAT: CallShape = CallShape {
     gap: (0.0, 0.0),
     level: 0.06,
     range_m: 150.0,
+    fall: 0.0,
 };
 
 const SNORT: CallShape = CallShape {
@@ -202,6 +212,7 @@ const SNORT: CallShape = CallShape {
     gap: (0.25, 0.5),
     level: 0.06,
     range_m: 60.0,
+    fall: 0.0,
 };
 
 const DEER_BARK: CallShape = CallShape {
@@ -220,6 +231,7 @@ const DEER_BARK: CallShape = CallShape {
     gap: (0.8, 1.5),
     level: 0.1,
     range_m: 300.0,
+    fall: 0.0,
 };
 
 const GRUNT: CallShape = CallShape {
@@ -238,6 +250,7 @@ const GRUNT: CallShape = CallShape {
     gap: (0.2, 0.45),
     level: 0.07,
     range_m: 60.0,
+    fall: 0.0,
 };
 
 const SQUEAL: CallShape = CallShape {
@@ -260,6 +273,7 @@ const SQUEAL: CallShape = CallShape {
     gap: (0.15, 0.3),
     level: 0.1,
     range_m: 200.0,
+    fall: 0.0,
 };
 
 const WHINNY: CallShape = CallShape {
@@ -278,6 +292,7 @@ const WHINNY: CallShape = CallShape {
     gap: (0.0, 0.0),
     level: 0.1,
     range_m: 300.0,
+    fall: 0.0,
 };
 
 const HUFF: CallShape = CallShape {
@@ -296,6 +311,7 @@ const HUFF: CallShape = CallShape {
     gap: (0.25, 0.4),
     level: 0.08,
     range_m: 50.0,
+    fall: 0.0,
 };
 
 const JAW_POP: CallShape = CallShape {
@@ -314,6 +330,149 @@ const JAW_POP: CallShape = CallShape {
     gap: (0.1, 0.2),
     level: 0.12,
     range_m: 60.0,
+    fall: 0.0,
+};
+
+// Birds. Numbers from field guides' sonograms and bioacoustics (corvid calls are harsh,
+// noisy and chaotic over a 0.4-0.7 kHz pitch with energy to ~4 kHz; a mallard's quack is a
+// nasal 0.15-0.25 s note in a dying string; gull alarm notes are short and rich at
+// ~0.7 kHz; a heron's "fraank" is a loud, rasping croak; a red grouse's "go-back" a guttural
+// string of quickening notes).
+
+/// A rook's (or crow's) caw: a harsh, nasal "kaah", one to three.
+const CAW: CallShape = CallShape {
+    secs: (0.28, 0.45),
+    pitch: &[(0.0, 560.0), (0.25, 640.0), (1.0, 500.0)],
+    jitter: 0.12,
+    vibrato: (0.0, 0.0),
+    tremolo: (45.0, 0.3),
+    formants: [
+        (1_250.0, 3.0, 1.0),
+        (2_100.0, 4.0, 0.7),
+        (3_300.0, 5.0, 0.35),
+    ],
+    voiced: 1.0,
+    noise: 0.7,
+    sub: 0.45,
+    attack: 0.02,
+    release: 0.08,
+    repeats: (1, 3),
+    gap: (0.35, 0.8),
+    level: 0.08,
+    range_m: 600.0,
+    fall: 0.05,
+};
+
+/// A raven's "kronk": deep, hollow and knocking, in twos and threes.
+const KRONK: CallShape = CallShape {
+    secs: (0.12, 0.24),
+    pitch: &[(0.0, 380.0), (0.3, 430.0), (1.0, 340.0)],
+    jitter: 0.07,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [
+        (720.0, 4.0, 1.0),
+        (1_450.0, 5.0, 0.55),
+        (2_300.0, 6.0, 0.25),
+    ],
+    voiced: 1.0,
+    noise: 0.35,
+    sub: 0.5,
+    attack: 0.01,
+    release: 0.05,
+    repeats: (2, 4),
+    gap: (0.25, 0.5),
+    level: 0.1,
+    range_m: 1_200.0,
+    fall: 0.0,
+};
+
+/// A mallard duck's quacks: a nasal "quaak" in a string that dies away.
+const QUACK: CallShape = CallShape {
+    secs: (0.14, 0.24),
+    pitch: &[(0.0, 420.0), (0.3, 470.0), (1.0, 360.0)],
+    jitter: 0.05,
+    vibrato: (0.0, 0.0),
+    tremolo: (60.0, 0.35),
+    formants: [
+        (1_050.0, 5.0, 1.0),
+        (1_900.0, 6.0, 0.8),
+        (2_900.0, 6.0, 0.4),
+    ],
+    voiced: 1.0,
+    noise: 0.3,
+    sub: 0.2,
+    attack: 0.012,
+    release: 0.06,
+    repeats: (3, 7),
+    gap: (0.09, 0.18),
+    level: 0.07,
+    range_m: 350.0,
+    fall: 0.14,
+};
+
+/// A gull's alarm: a quick "kek-kek-kek" (herring gull "ga-ga-ga").
+const KEK: CallShape = CallShape {
+    secs: (0.08, 0.13),
+    pitch: &[(0.0, 720.0), (0.4, 800.0), (1.0, 640.0)],
+    jitter: 0.03,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [
+        (1_500.0, 4.0, 1.0),
+        (2_600.0, 5.0, 0.6),
+        (4_000.0, 6.0, 0.3),
+    ],
+    voiced: 1.0,
+    noise: 0.2,
+    sub: 0.1,
+    attack: 0.008,
+    release: 0.04,
+    repeats: (3, 6),
+    gap: (0.07, 0.14),
+    level: 0.08,
+    range_m: 700.0,
+    fall: 0.03,
+};
+
+/// A grey heron's "fraank": a loud, rasping croak, as it lifts off.
+const FRAANK: CallShape = CallShape {
+    secs: (0.3, 0.55),
+    pitch: &[(0.0, 260.0), (0.2, 320.0), (1.0, 230.0)],
+    jitter: 0.16,
+    vibrato: (0.0, 0.0),
+    tremolo: (32.0, 0.4),
+    formants: [(650.0, 3.0, 1.0), (1_300.0, 3.5, 0.75), (2_500.0, 4.0, 0.4)],
+    voiced: 1.0,
+    noise: 0.85,
+    sub: 0.65,
+    attack: 0.015,
+    release: 0.12,
+    repeats: (1, 2),
+    gap: (0.6, 1.1),
+    level: 0.12,
+    range_m: 1_000.0,
+    fall: 0.0,
+};
+
+/// A red grouse's "go-back, go-back-back-back": guttural notes, quickening and falling.
+const GO_BACK: CallShape = CallShape {
+    secs: (0.09, 0.16),
+    pitch: &[(0.0, 520.0), (0.5, 560.0), (1.0, 430.0)],
+    jitter: 0.08,
+    vibrato: (0.0, 0.0),
+    tremolo: (28.0, 0.5),
+    formants: [(780.0, 3.5, 1.0), (1_500.0, 4.0, 0.6), (2_600.0, 5.0, 0.25)],
+    voiced: 1.0,
+    noise: 0.45,
+    sub: 0.35,
+    attack: 0.01,
+    release: 0.05,
+    repeats: (5, 9),
+    gap: (0.05, 0.2),
+    level: 0.09,
+    range_m: 500.0,
+    fall: 0.06,
 };
 
 /// How `species` makes `call`, and how much lower or higher than the call's usual pitch.
@@ -344,6 +503,16 @@ pub fn shape(species: &str, call: &str) -> (CallShape, f32) {
         (_, "whinny" | "neigh") => (WHINNY, 1.0),
         (_, "huff") => (HUFF, 1.0),
         (_, "jaw_pop" | "jaw-pop") => (JAW_POP, 1.0),
+        // Birds: by their calls, then by the bird (a jackdaw caws higher than a rook, a crow
+        // lower; a raven's croak is its kronk).
+        ("jackdaw", _) => (CAW, 1.35),
+        ("crow" | "carrion_crow" | "hooded_crow", _) => (CAW, 0.92),
+        ("raven", _) | (_, "kronk") => (KRONK, 1.0),
+        (_, "caw") | ("rook", _) => (CAW, 1.0),
+        (_, "quack") | ("mallard" | "duck", _) => (QUACK, 1.0),
+        (_, "kek" | "ha") | ("gull", _) => (KEK, 1.0),
+        (_, "croak" | "fraank") | ("heron", _) => (FRAANK, 1.0),
+        (_, "go_back" | "go-back") | ("grouse", _) => (GO_BACK, 1.0),
         _ => (BARK, 1.0),
     }
 }
@@ -354,6 +523,8 @@ struct Utterance {
     start: u32,
     len: u32,
     pitch: f32,
+    /// Level (0..1) against the first in the string.
+    amp: f32,
 }
 
 /// One animal's call. Mono, placed at the animal.
@@ -394,7 +565,11 @@ impl AnimalCallSound {
                 start: (at * fs) as u32,
                 len: (len * fs).max(1.0) as u32,
                 // Each in a string a little different; urgency pitches it up.
-                pitch: individual * (1.0 + 0.18 * u) * rng.range(0.96, 1.04),
+                pitch: individual
+                    * (1.0 + 0.18 * u)
+                    * rng.range(0.96, 1.04)
+                    * (1.0 - shape.fall * 0.2).powi(i as i32),
+                amp: (1.0 - shape.fall).powi(i as i32),
             });
             at += len;
             if i + 1 < n {
@@ -520,7 +695,7 @@ impl Sound for AnimalCallSound {
                 }
             }
             let noise = self.breath.process(self.rng.white()) * (s.noise + 0.25 * self.urgency);
-            let excite = (src * s.voiced + noise) * env * trem;
+            let excite = (src * s.voiced + noise) * env * trem * u.amp;
             let mut y = 0.0;
             for (f, (_, _, g)) in self.formants.iter_mut().zip(s.formants) {
                 y += f.process(excite) * g;
@@ -764,5 +939,47 @@ mod tests {
         // And a snort is breath, with no pitch to it.
         let snort = render(&mut AnimalCallSound::new(FS, "deer", "snort", 0.0, 1.0, 5));
         assert!(rms(&snort) > 1e-3);
+    }
+
+    /// Every bird's alarm is its own call, not the bark unknown calls fall back on; a duck's
+    /// quacks die away; a raven calls lower than a gull; all of them are sane.
+    #[test]
+    fn birds_call_as_birds() {
+        let calls = [
+            ("rook", "caw"),
+            ("raven", "kronk"),
+            ("mallard", "quack"),
+            ("gull", "kek"),
+            ("heron", "croak"),
+            ("grouse", "go_back"),
+        ];
+        for (species, call) in calls {
+            let (shape, _) = shape(species, call);
+            let bark = shape.pitch == BARK.pitch && shape.formants == BARK.formants;
+            assert!(!bark, "{species} {call} is a bark");
+            let mut s = AnimalCallSound::new(FS, species, call, 0.5, 1.0, 11);
+            let x = render(&mut s);
+            let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            assert!(x.iter().all(|v| v.is_finite()));
+            assert!(peak > 0.01 && peak < 0.95, "{species} {call}: peak {peak}");
+            assert!(shape.range_m >= 300.0, "{species} carries");
+        }
+        // The heron's croak is the heron's, the raven's croak the raven's.
+        assert_eq!(shape("raven", "croak").0.pitch, KRONK.pitch);
+        // The quacks die away: the last is well under the first.
+        let mut duck = AnimalCallSound::new(FS, "mallard", "quack", 0.0, 1.0, 5);
+        let n = duck.utterances();
+        assert!(n >= 3);
+        let amps: Vec<f32> = duck.utterances.iter().map(|u| u.amp).collect();
+        assert!(amps[n - 1] < amps[0] * 0.75, "{amps:?}");
+        let x = render(&mut duck);
+        let first = duck.utterances[0];
+        let last = duck.utterances[n - 1];
+        let level = |u: Utterance| rms(&x[u.start as usize..(u.start + u.len) as usize]);
+        assert!(level(last) < level(first) * 0.8);
+        // Deep raven, high gull.
+        let raven = render(&mut AnimalCallSound::new(FS, "raven", "kronk", 0.0, 1.0, 6));
+        let gull = render(&mut AnimalCallSound::new(FS, "gull", "kek", 0.0, 1.0, 6));
+        assert!(pitch(&raven, 600.0) < pitch(&gull, 1_100.0) * 0.8);
     }
 }
