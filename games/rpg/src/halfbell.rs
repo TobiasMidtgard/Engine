@@ -1164,6 +1164,16 @@ fn lockup(b: &mut Builder) {
         }
         z += gap;
     }
+    // Light and sight pass the bars either side of the door as through a window.
+    for (lo, hi) in [(z0, dz0 - 0.03), (dz1 + 0.03, z1)] {
+        b.bars(
+            "halfbell cell bars",
+            [BARS_X, 1.04, (lo + hi) * 0.5],
+            -90.0,
+            [((hi - lo) * 0.5) as f32, 0.98],
+            (LOCKUP, CELL),
+        );
+    }
     // The bars over the door, up to the ceiling.
     b.bx(
         "halfbell cell bars",
@@ -1530,6 +1540,17 @@ mod tests {
             p.open < 0.5 && h.locked && h.angle < 0.01,
             "shut and locked"
         );
+        // Shut, the bars still let light and sight through, the door and the bars either side.
+        assert!(p.light() > 0.99, "light through shut bars: {}", p.light());
+        let indoors = app.world.resource::<Indoors>();
+        let between: Vec<f32> = indoors
+            .portals
+            .iter()
+            .filter(|e| (e.portal.front.as_str(), e.portal.back.as_str()) == (LOCKUP, CELL))
+            .map(|e| e.portal.light())
+            .collect();
+        assert_eq!(between.len(), 3, "the door and two stretches of bars");
+        assert!(between.iter().all(|l| *l > 0.99), "{between:?}");
         let mut names = app.world.query::<&Name>();
         let names: Vec<&str> = names.iter(&app.world).map(|n| n.as_str()).collect();
         for n in [LOCKUP_DOOR, "halfbell guard stool", "halfbell cell cot"] {

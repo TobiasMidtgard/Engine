@@ -603,9 +603,45 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
             if open { 1.0 } else { 0.0 },
             rooms,
         );
-        self.c.entity(e).insert((stage_id(name), Saved));
+        // Shut, bars still let light, sound and sight through: the cell is seen (and drawn) from
+        // the guard's room, and the guard's lantern lights it.
+        self.c.entity(e).insert((
+            stage_id(name),
+            Saved,
+            Portal {
+                kind: PortalKind::Door,
+                half_size: Vec2::new(half[0], half[1]),
+                open: if open { 1.0 } else { 0.0 },
+                glass: 1.0,
+                front: rooms.0.into(),
+                back: rooms.1.into(),
+            },
+        ));
         crate::doors::hang_bars(self.c, e, &t, Vec2::new(half[0], half[1]), swing_deg, open);
         e
+    }
+
+    /// A wall of fixed bars over the rectangle `half` (X, Y) at `at`, facing `yaw_deg` like a
+    /// window: a portal of glass 1.0 between `rooms`, so light, sound and sight pass and people
+    /// don't. The bars themselves are the caller's.
+    pub fn bars(
+        &mut self,
+        name: &str,
+        at: [f64; 3],
+        yaw_deg: f32,
+        half: [f32; 2],
+        rooms: (&str, &str),
+    ) {
+        self.portal(
+            name,
+            at,
+            yaw_deg,
+            false,
+            half,
+            PortalKind::Window,
+            0.0,
+            rooms,
+        );
     }
 
     /// A casement window: a glazed leaf in a window's opening, hinged on its left as seen from

@@ -904,8 +904,8 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "63_halfbell_lockup",
-            // Evening in Halfbell's lockup, the lantern lit: from inside its door, the guard's
-            // stool and keys, and behind the bars the cell, its barred door shut and locked.
+            // Evening in Halfbell's lockup, the cell's barred door shut and locked: the
+            // prisoner's view out through the bars to the guard's stool, keys and lantern.
             enter: |w| {
                 to_hour(w, 20.0);
                 if let Some(door) = named(w, crate::halfbell::CELL_DOOR) {
@@ -919,12 +919,12 @@ fn steps() -> Vec<Step> {
                 at_place_pitched(
                     w,
                     crate::halfbell::HALFBELL,
-                    [-0.45, 0.0, -8.75],
-                    [0.6, 0.0, -0.8],
-                    0.6,
+                    [1.75, 0.0, -8.85],
+                    [-0.9, 0.0, -0.45],
+                    0.8,
                     -0.1,
                 );
-                shoulder(w, 0.35, -0.1);
+                shoulder(w, 0.3, -0.12);
             },
             frames: 60,
             check: None,
