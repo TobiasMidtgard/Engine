@@ -116,6 +116,10 @@ var<private> tumbling: f32 = 0.0;
 // The size of a pixel on a tumbling front, m (`pixel_footprint` takes the water to lie level:
 // on a face that stands up to the eye a pixel covers far less than on the sea round it).
 var<private> face_pixel: f32 = 0.0;
+// White water (what a breaker's landed lip throws up, and the roll it runs on as) at this
+// pixel: where on it this is, m along the crest and m round its cross-section from its foot;
+// how much of the surface is that; and how far its froth has thinned there, 0..1.
+var<private> white: vec4<f32> = vec4<f32>(0.0);
 // What `shade_water` would otherwise work out per pixel, from the surface's vertices instead
 // (`WaterSettings::vertex_sky_and_fog`, lakes only): the open sky's share above the water, and
 // the fog between the eye and it. A negative sky share: work both out per pixel.
@@ -1473,6 +1477,8 @@ struct Curl {
     thin: f32,
     wall: f32,
     face: vec3<f32>,
+    // The white water it has become (`white`).
+    roll: vec4<f32>,
 };
 const CURL_FROM_SLOPE: f32 = 0.05;
 const CURL_FULL_SLOPE: f32 = 0.14;
@@ -1510,7 +1516,8 @@ const CURL_DOWN_S: f32 = 1.6;
 const CURL_UP: f32 = 0.95;
 const CURL_AHEAD: f32 = 0.55;
 const CURL_ROLL: f32 = 1.2;
-const CURL_ROLL_BACK: f32 = 1.5;
+const CURL_ROLL_BACK: f32 = 1.7;
+const CURL_ROLL_ROWS: f32 = 0.72;
 const CURL_CREST_S: f32 = 0.9;
 const CURL_BURSTS_S: f32 = 0.3;
 const CURL_ROLL_LUMPS: f32 = 0.36;
@@ -1523,6 +1530,10 @@ const CURL_BIG_M: f32 = 0.7;
 // What is thrown up stands this much taller and lower along the crest (of its height, each
 // way), in jets.
 const CURL_JETS: f32 = 0.6;
+// And a stretch of the roll thrown up again stands this much taller.
+const CURL_PULSE: f32 = 0.35;
+// How far the froth has thinned at the roll's very foot (0 whole, 1 gone).
+const CURL_FOOT_THIN: f32 = 0.75;
 // How much more of the sun comes through a curling wave than through a sea wave's crest.
 const CURL_GLOW: f32 = 4.0;
 const CURL_G: f32 = 9.81;
@@ -1618,6 +1629,9 @@ struct Splash {
     sunk: f32,
     // 0 while it is thrown up, 1 once it is the roll.
     fall: f32,
+    // The mesh's share (0..1 of the way from the foot back) that is laid over the
+    // splash-up, from its foot over its top to the dip.
+    rows: f32,
 };
 fn splash(b: Breaker, a: f32, whole: f32, big: f32, uneven: f32, scallop: f32) -> Splash {
     var s: Splash;
@@ -1635,6 +1649,10 @@ fn splash(b: Breaker, a: f32, whole: f32, big: f32, uneven: f32, scallop: f32) -
     s.top = vec2<f32>(s.foot - mix(0.4, CURL_ROLL_BACK, fall) * tall, tall);
     s.fall = fall;
     s.sunk = smoothstep(0.0, CURL_CREST_S, a);
+    // (As the lip's share was while the old crest gives way; then most of the mesh goes to
+    // the roll, whose billows need it: on a third of it they stood a row and a half of
+    // points each, drawn out down the roll's face as folds in a curtain.)
+    s.rows = mix(b.q_tip, max(b.q_tip, CURL_ROLL_ROWS), smoothstep(0.55, 1.3, a));
     s.dip = vec2<f32>(mix(land - 0.1 * hh * rise, s.top.x - mix(0.8, 1.3, fall) * tall, smoothstep(0.0, CURL_UP_S * 1.5, a)),
                       mix(0.7, 1.0, fall) * whole * smoothstep(0.0, CURL_CREST_S * 0.8, a));
     let crest0 = b.k + vec2<f32>(0.0, CURL_LIP_THICK * hh);
@@ -1645,13 +1663,15 @@ fn splash(b: Breaker, a: f32, whole: f32, big: f32, uneven: f32, scallop: f32) -
 // lip's underside is the splash-up, the lip's upper side the dip and the crest). `z`: 4 the
 // splash-up's front, 5 its back, 6 from the dip to the crest, 3 the back.
 fn splash_at(b: Breaker, s: Splash, q: f32) -> vec4<f32> {
-    if (q <= b.q_tip) {
-        let u = q / b.q_tip;
+    if (q <= s.rows) {
+        let u = q / s.rows;
         if (u <= 0.55) {
-            // (Thrown up, a front that bulges out over its own foot; the roll's is a round
-            // nose and a slope up to its top.)
-            let leaves = mix(vec2<f32>(0.5, 1.0) * 1.3, vec2<f32>(0.25, 1.0) * 0.8, s.fall) * s.top.y;
-            let arrives = vec2<f32>(-mix(0.9, 1.7, s.fall), 0.12 * s.fall) * s.top.y;
+            // (Thrown up, a front that bulges out over its own foot. The roll's is an apron
+            // of froth running out ahead of it, low, then a face that steepens to half-way
+            // up and rounds off into its top: with a round nose standing straight up from
+            // its foot it was a bank of snow.)
+            let leaves = mix(vec2<f32>(0.5, 1.0) * 1.3, vec2<f32>(-0.9, 0.06), s.fall) * s.top.y;
+            let arrives = vec2<f32>(-mix(0.9, 0.8, s.fall), 0.0) * s.top.y;
             return vec4<f32>(curl_hermite(vec2<f32>(s.foot, 0.0), leaves, s.top, arrives, u / 0.55), 4.0, u / 0.55);
         }
         let t = (u - 0.55) / 0.45;
@@ -1661,7 +1681,7 @@ fn splash_at(b: Breaker, s: Splash, q: f32) -> vec4<f32> {
     // (The lip's upper side and the back as they were when it landed, giving way.)
     let old = breaker_at(b, q).xy;
     let gives = smoothstep(0.0, 1.0, s.sunk * 1.5);
-    let u = (q - b.q_tip) / (1.0 - b.q_tip);
+    let u = (q - s.rows) / (1.0 - s.rows);
     let top_share = 1.0 - b.back_share;
     if (u < top_share) {
         let t = u / top_share;
@@ -1689,7 +1709,10 @@ fn front_point(b: Breaker, s: Splash, q: f32, a: f32) -> vec4<f32> {
 fn splash_uneven(crest_way: f32, t: f32, jets: f32, big: f32) -> f32 {
     let heave = fbm2(vec2<f32>(crest_way * 0.6, t * 0.8), 2) / 0.75 - 0.5;
     let jet = value_noise2(vec2<f32>(crest_way * 1.5, t * 1.6 + 5.0)) - 0.5;
-    return 1.0 + (0.5 * heave + jets * jet) * mix(0.3, 1.0, big);
+    // (White water does not run in evenly: here and there along it a stretch a stride or two
+    // wide is thrown up again for a third of a second, and sinks back.)
+    let pulse = smoothstep(0.6, 0.9, value_noise2(vec2<f32>(crest_way * 0.8 + 21.0, t * 1.7)));
+    return 1.0 + (0.5 * heave + jets * jet + CURL_PULSE * pulse) * mix(0.3, 1.0, big);
 }
 // The lumps of froth on it, -0.5..0.5, at a place along the crest and round the
 // cross-section (both m): round billows two hands across, packed like a cauliflower's, that
@@ -1699,8 +1722,11 @@ fn splash_uneven(crest_way: f32, t: f32, jets: f32, big: f32) -> f32 {
 fn roll_lumps(crest_way: f32, round_m: f32, t: f32) -> f32 {
     let c = stone_cell(vec2<f32>(crest_way, round_m + t * 0.9) * 1.7);
     let big = 1.0 - smoothstep(0.0, 0.8, c.d1);
+    // (Smooth ones: the mesh's steps are a fifth of their width, and domes that met in
+    // creases stood on it as crags with ridges down them, a range of snow peaks. The
+    // creases are the pixels' to draw: `billows`.)
     let small = value_noise2(vec2<f32>(crest_way + 3.0, round_m + t * 1.6) * 4.5) - 0.5;
-    return big - 0.5 + 0.3 * small;
+    return big - 0.5 + 0.2 * small;
 }
 // How far ahead of its measure the roll's foot runs at a place along the crest, of its
 // height.
@@ -1709,7 +1735,7 @@ fn roll_scallop(crest_way: f32, t: f32) -> f32 {
         + (value_noise2(vec2<f32>(crest_way * 1.1 + 7.0, t * 0.4)) - 0.5) * 0.4;
 }
 fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, under: f32) -> Curl {
-    var out = Curl(vec3<f32>(0.0), 0.0, 0.0, 0.0, 0.0, vec3<f32>(0.0));
+    var out = Curl(vec3<f32>(0.0), 0.0, 0.0, 0.0, 0.0, vec3<f32>(0.0), vec4<f32>(0.0));
     if (sw.w <= 0.0 || sw.depth < TUMBLE_FROM_M) { return out; }
     let uv = (rest - water.g.swash.xy) / water.g.swash.z;
     if (any(uv <= vec2<f32>(0.0)) || any(uv >= vec2<f32>(1.0))) { return out; }
@@ -1795,12 +1821,14 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
     // How the surface rises along the crest (m/m), for its facing: the cross-section alone
     // does not know of the lumps and jets beside it.
     var rises = 0.0;
+    // (Round the splash-up from its foot over its top to the dip, 0..1, and on to the old
+    // crest, ..2; in meters, so that the billows are as wide as they are long, by the roll's
+    // own measure and not by how tall it stands here this moment: the froth is not drawn
+    // out and squeezed as a stretch of it heaves.)
+    let round_it = select(select(0.55 * at.w, 0.55 + 0.45 * at.w, at.z > 4.5), 1.0 + at.w, at.z > 5.5);
+    let girth = 3.2 * mix(0.9, CURL_ROLL, big) * whole;
     if (burst > 0.0 && at.z > 3.5) {
-        // (Round the splash-up from its foot over its top to the dip, 0..1.)
-        let round_it = select(select(0.55 * at.w, 0.55 + 0.45 * at.w, at.z > 4.5), 1.0 + at.w, at.z > 5.5);
         let much = CURL_ROLL_LUMPS * mix(0.4, 1.0, big) * sp.top.y * burst * select(sqrt(sin(saturate(round_it) * 3.14159)), 0.4 * sin(at.w * 3.14159), at.z > 5.5);
-        // (In meters round it, so that the billows are as wide as they are long.)
-        let girth = 3.2 * sp.top.y;
         let round_m = round_it * girth;
         let lumps = roll_lumps(crest_way, round_m, t);
         let way = normalize(next.xy - prev.xy + vec2<f32>(1e-6, 0.0));
@@ -1808,7 +1836,7 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
         let swell = out_n * much * lumps;
         at = vec4<f32>(at.xy + swell, at.zw);
         // (The points either side of it round the cross-section, each with its own lump.)
-        let dr = dq / b.q_tip * girth;
+        let dr = dq / sp.rows * girth;
         next = vec4<f32>(next.xy + out_n * much * roll_lumps(crest_way, round_m + dr, t), next.zw);
         prev = vec4<f32>(prev.xy + out_n * much * roll_lumps(crest_way, round_m - dr, t), prev.zw);
         rises = much * (roll_lumps(crest_way + dc, round_m, t) - lumps) / dc;
@@ -1850,6 +1878,11 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
     // mesh the back is laid out over: a low wave dragged meters of white behind it.)
     let back_m = at.w * max(d_end - hh, 0.1);
     let roll_white = select(1.0 - smoothstep(0.2 * hh, 1.3 * hh, back_m), 1.0, part > 3.5);
+    // (Where on the white water this is, for the pixels: `white`. At its very foot the froth
+    // is a ragged film the water shows through, not a wall's clean edge.)
+    let thin = select(0.0, CURL_FOOT_THIN * (1.0 - smoothstep(0.0, 0.25, round_it)), part > 3.5 && part < 4.5);
+    let round_m = select(2.0 * girth + back_m, round_it * girth, part > 3.5);
+    out.roll = vec4<f32>(crest_way, round_m, wall * far * burst * roll_white, thin);
     out.lip = wall * far * mix(max(sheet_white, crest_edge * 0.7), roll_white, burst);
     out.glass = glassy * (1.0 - joins);
     out.thin = wall * far * clear * mix(mix(0.3 + 0.5 * at.w, 0.6, saturate(part - 2.0)), 1.0, on_lip);
@@ -1862,11 +1895,72 @@ struct Front {
     push: vec4<f32>,
     curl: vec4<f32>,
     face: vec3<f32>,
+    roll: vec4<f32>,
 };
 fn front_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, under: f32) -> Front {
     let c = curl_at(rest, wp, sw, holds, far, under);
     let roll = tumble_at(rest, wp, sw) * vec4<f32>(holds, holds, holds, far) * (1.0 - c.wall);
-    return Front(roll + vec4<f32>(c.push, 0.0), vec4<f32>(c.glass, c.lip, c.thin, c.wall), c.face);
+    return Front(roll + vec4<f32>(c.push, 0.0), vec4<f32>(c.glass, c.lip, c.thin, c.wall), c.face, c.roll);
+}
+
+// White water is not a bank of snow: it is froth thrown up and falling back all over, in
+// billows that swell, roll forward and burst, with smaller ones on them, each a dome that
+// meets the next in a dark crease (a cauliflower's surface, boiling). The largest the pixels
+// draw are `BILLOW_M` across (the mesh holds the still larger ones: `roll_lumps`), each
+// size 0.4 of the one before and `BILLOW_TALL` of its width high; the creases see this share
+// of the sky and of the sun; and the froth reflects `WHITE_ALBEDO` of the light (thick fresh
+// foam, lit so that its sunlit tops are the brightest thing in the picture and its far
+// sides stand in their own blue shade: lit softly all round, it was a bank of snow).
+const BILLOW_M: f32 = 0.26;
+const BILLOW_TALL: f32 = 0.45;
+const BILLOW_BEATS: f32 = 1.4;
+const WHITE_CREASE_SKY: f32 = 0.5;
+const WHITE_CREASE_SUN: f32 = 0.55;
+const WHITE_ALBEDO: f32 = 0.92;
+// How much of the sun's light a face of it turned edge-on to the sun still gives back (it
+// comes through the froth), and how far its shade is greyed.
+const WHITE_FILL: f32 = 0.6;
+const WHITE_SHADE_GREY: f32 = 0.3;
+// `x`: how high the billows stand at a place on it (`white.xy`), m; `y`: 0 in a crease
+// between the largest of them, 1 on their tops; `zw`: how their height changes along the
+// crest and round the roll, m/m (known outright: read from how the height changes across the
+// screen, billows a few pixels wide came out as a weave of squares). A pixel that spans a
+// billow leaves it out.
+fn billows(q: vec2<f32>, pixel: f32) -> vec4<f32> {
+    let t = time_s();
+    var h = 0.0;
+    var grad = vec2<f32>(0.0);
+    var first = 0.5;
+    var size = BILLOW_M;
+    for (var k = 0; k < 3; k++) {
+        let seen = 1.0 - smoothstep(0.15 * size, 0.35 * size, pixel);
+        if (seen <= 0.0) { break; }
+        let fk = f32(k);
+        // Each billow swells, stands a third of a second and bursts, and another comes up
+        // beside where it was: two sets of them, each fading out as the other stands, and
+        // set out afresh each time it has faded.
+        let beat = t * BILLOW_BEATS + 0.37 * fk;
+        var dome = 0.0;
+        var slope = vec2<f32>(0.0);
+        for (var m = 0; m < 2; m++) {
+            let turn = beat + 0.5 * f32(m);
+            let share = 0.5 - 0.5 * cos(fract(turn) * 6.2832);
+            // (Each size rolls forward at its own pace, a sixth of its width a frame at most:
+            // faster, it flickered.)
+            let c = stone_cell(vec2<f32>(q.x, q.y + t * 4.5 * size) / size + vec2<f32>(13.7, 5.1) * (fk + 3.0 * f32(m)) + vec2<f32>(7.9, 3.3) * floor(turn));
+            // (A dome over each point, meeting the next in a crease.)
+            let r2 = dot(c.off, c.off) / 0.56;
+            if (r2 < 1.0) {
+                dome += share * (1.0 - r2);
+                slope -= share * 2.0 * c.off / 0.56;
+            }
+        }
+        h += size * BILLOW_TALL * dome * seen;
+        grad += BILLOW_TALL * slope * seen;
+        if (k == 0) { first = mix(0.5, dome, seen); }
+        size *= 0.4;
+    }
+    return vec4<f32>(h, first, grad);
 }
 
 // Froth's big bubbles: the cell one stands in (m; it is 0.4 to 0.9 of that wide), how steep
@@ -2264,8 +2358,15 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
     // Its grain: how far inside a pore this is, and how thick the froth is there.
     var pore = 0.0;
     var packed = 0.0;
+    // How much of the sky and of the sun the creases between white water's billows see, and
+    // the billows' own slopes (`billows`).
+    var crease = 1.0;
+    var billow_slope = vec2<f32>(0.0);
     if (foam > 0.001) {
-        let wp = tiling_pos(rel).xz + froth_shift;
+        // (White water's froth lies on its own surface, measured along the crest and round
+        // the roll: read by where it lies on the ground, it was drawn out down the roll's
+        // steep front in streaks, as plaster smoothed with a trowel.)
+        let wp = select(tiling_pos(rel).xz + froth_shift, white.xy, white.z > 0.5);
         var pattern = fbm2(wp * 2.3 + vec2<f32>(time_s() * 0.07, 0.0), 4);
         // Moving water draws its foam out into streaks along the current (blended in, so
         // a slowing current doesn't leave a seam where one pattern gives way to the other).
@@ -2314,6 +2415,15 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // stand as mounds: lit as mounds, a bore's back showed a grid of pits, the pattern
         // of one moment against the next, 2026-12-01. The mounds stand where it slows.)
         froth_m *= 1.0 - racing;
+        if (white.z > 0.0) {
+            let b = billows(white.xy, pixel);
+            billow_slope = b.zw * white.z;
+            crease = mix(1.0, smoothstep(0.0, 0.5, b.y), white.z);
+            // At its foot the froth is torn: it opens first in the creases between billows.
+            let torn = 0.55 * b.y + 0.45 * fbm2(white.xy * 1.9 + vec2<f32>(3.7, time_s() * 0.3), 3) / 0.875;
+            let thin = saturate(white.w) * 1.2;
+            cover *= mix(1.0, smoothstep(thin - 0.2, thin, torn), white.z);
+        }
         // What does stand on racing water is the roller: a bank of froth along the front
         // (`roller`), and on it and on the bore's back the clumps and the grain of froth as
         // it is made, heaving where they are (not carried by the flow, so nothing turns
@@ -2388,6 +2498,8 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
     }
     let froth_dx = dpdx(froth_m);
     let froth_dy = dpdy(froth_m);
+    let white_dx = dpdx(white.xy);
+    let white_dy = dpdy(white.xy);
     let across_x = dpdx(rel);
     let across_y = dpdy(rel);
     if (cover > 0.0) {
@@ -2397,29 +2509,44 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         let r2 = cross(n, across_x);
         let det = dot(across_x, r1);
         var tilt = (froth_dx * r1 + froth_dy * r2) * (sign(det) / max(abs(det), 1e-9));
+        // (White water's billows: their slopes along the crest and round the roll, laid on
+        // the surface along the ways those two run on it.)
+        let qd = white_dx.x * white_dy.y - white_dy.x * white_dx.y;
+        if (abs(qd) > 1e-12 && dot(billow_slope, billow_slope) > 0.0) {
+            let along = (across_x * white_dy.y - across_y * white_dx.y) / qd;
+            let round_it = (across_y * white_dx.x - across_x * white_dy.x) / qd;
+            tilt += along * (billow_slope.x / max(dot(along, along), 0.25)) + round_it * (billow_slope.y / max(dot(round_it, round_it), 0.25));
+        }
         let steep = length(tilt);
         if (steep > FROTH_STEEPEST) { tilt *= FROTH_STEEPEST / steep; }
         let nf = normalize(n - tilt - vec3<f32>(bubble_tilt.x, 0.0, bubble_tilt.y));
         // The hollows between mounds see less of the sky; the mounds' sunward sides are
         // bright and their far sides in their own shade. Thin froth lets the water through.
         let stands = saturate(froth_m / tall);
-        let hollow = mix(1.0, mix(mix(0.55, 0.8, tumbling), 1.0, smoothstep(0.0, 0.7, stands)), saturate(steep * 4.0 + stands));
+        let hollow = mix(1.0, mix(mix(0.55, 0.8, tumbling), 1.0, smoothstep(0.0, 0.7, stands)), saturate(steep * 4.0 + stands))
+            * mix(WHITE_CREASE_SKY, 1.0, crease);
         // (A tumbling front's froth is deep enough that the light in it has lost its way:
         // a face that leans over still takes most of its light from the sky, not from the
         // dark water under it.)
-        let up = sky_ambient(normalize(mix(nf, vec3<f32>(0.0, 1.0, 0.0), 0.65 * tumbling))) * sky_vis * PI * hollow;
+        var up = sky_ambient(normalize(mix(nf, vec3<f32>(0.0, 1.0, 0.0), 0.65 * tumbling))) * sky_vis * PI * hollow;
+        // (Light bounces many times inside white water's froth: its shade is a pale grey
+        // with a little of the sky's blue in it, not the sky's own blue.)
+        up = mix(up, vec3<f32>(dot(up, vec3<f32>(0.2126, 0.7152, 0.0722))), WHITE_SHADE_GREY * white.z);
         // Foam is a dense froth: light gets through it, so it glows even with the sun behind.
         // Its albedo is well under snow's (whitecaps reflect at most about 55%, Whitlock 1982;
         // ours is brighter, fresh froth on fresh water), and thin lace lets the water through.
         // (A tumbling front is froth a hand deep and more: the sun comes through it, and
         // its shaded face is not grey.)
-        let wrap = mix(max(dot(nf, l) * 0.68 + 0.32, 0.0), max(dot(nf, l) * 0.3 + 0.62, 0.0), tumbling);
+        // (White water's billows are lit as the round things they are, their creases in
+        // each other's shade.)
+        let wrap = mix(mix(max(dot(nf, l) * 0.68 + 0.32, 0.0), max(dot(nf, l) * 0.3 + 0.62, 0.0), tumbling),
+                       max(dot(nf, l) * (1.0 - WHITE_FILL) + WHITE_FILL, 0.0) * mix(WHITE_CREASE_SUN, 1.0, crease), white.z);
         // (Measured: thick fresh foam reflects about half the light, thin lace under a
         // fifth, Dierssen 2019. Ours is a little over, fresh froth on clear water; any
         // brighter and the sunlit sheet clips to white and its relief with it.)
         // (A tumbling front's froth is a hand deep and more: what light goes into it comes
         // back out, as it does from the thickest foam measured.)
-        let albedo = mix(mix(0.34, 0.66, body), 0.78, tumbling);
+        let albedo = mix(mix(mix(0.34, 0.66, body), 0.78, tumbling), WHITE_ALBEDO, white.z);
         var foam_col = pre_expose(albedo * (sun * shadow * wrap + up) * INV_PI) * foam_tint(look);
         // A big bubble's rim is froth piled against it, brighter; its dome is a clear
         // skin (the water shows through); the glint is the sun itself, small (the skin
@@ -2751,6 +2878,8 @@ struct BodyOut {
     // its lip is, how thin the water is (the sun comes through), and how much the front is
     // this wave and not yet the roll.
     @location(12) curl: vec4<f32>,
+    // The white water a landed breaker has become (`white`).
+    @location(13) roll: vec4<f32>,
 };
 
 @vertex
@@ -2831,6 +2960,7 @@ fn body_point(bi: u32, rest: vec2<f32>, spacing: f32, tile: f32) -> BodyOut {
     var steep = 0.0;
     var tumble = vec4<f32>(0.0);
     var curl = vec4<f32>(0.0);
+    var roll = vec4<f32>(0.0);
     var faces = vec3<f32>(0.0);
     if (water.bodies[bi].look.w > 0.5) {
         y += ripple_at(rest).x;
@@ -2859,6 +2989,7 @@ fn body_point(bi: u32, rest: vec2<f32>, spacing: f32, tile: f32) -> BodyOut {
             let here = front_at(rest, wp, sw, holds, far, under);
             tumble = here.push * free;
             curl = here.curl * free;
+            roll = here.roll * vec4<f32>(1.0, 1.0, free, 1.0);
             // Its facing, from where the points a step away each way are pushed to (the
             // pixels can't tell it from the cells' slope: that is the ramp's).
             let own = length(here.face);
@@ -2888,6 +3019,7 @@ fn body_point(bi: u32, rest: vec2<f32>, spacing: f32, tile: f32) -> BodyOut {
     out.tumble = tumble.xzw;
     out.faces = faces;
     out.curl = curl;
+    out.roll = roll;
     out.rel = vec3<f32>(rest.x + w.offset.x + tumble.x, y + tumble.y, rest.y + w.offset.z + tumble.z);
     // The fine waves near the camera, where the grid is fine enough to hold them.
     let bd = water.bodies[bi].detail;
@@ -3055,6 +3187,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         // (The white of a curling wave's lip is froth as deep as a tumbling front's, and lit like it:
         // as a film of foam on the face, with the sun behind the wave, it was a wall of wet concrete.)
         tumbling = max(tumbling, saturate(in.curl.y));
+        white = in.roll;
         face_pixel = pixel;
         froth_shift = -in.tumble.xy - flow.xy / max(run, TUMBLE_FROM_MS) * FACE_UNFOLD * in.tumble.z;
         // The wind's fine ripples ride it too, flattening out only in the last few centimeters.

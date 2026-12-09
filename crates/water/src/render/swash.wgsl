@@ -918,6 +918,26 @@ const LAND_ON: f32 = 1.8;
 const LAND_FROM_M: f32 = 0.4;
 const LAND_FULL_M: f32 = 0.6;
 const LAND_FOOT_M: f32 = 0.35;
+// A landed front this tall (m) starts to leave the water behind it white, and this tall
+// leaves it all white.
+const LEFT_FROM_M: f32 = 0.4;
+const LEFT_FULL_M: f32 = 0.65;
+// The roll's top, heights over the trough.
+const LEFT_TOP: f32 = 1.1;
+// What a roll throws off its top: as hard as this (a bore's own front is 1 to 2), for about
+// this long after the landing (s) and this share of it from then on; from this many heights
+// behind the foot, on at this many times sqrt(g x height); and this much of a landing's haze.
+const ROLL_ENERGY: f32 = 1.5;
+const ROLL_SPRAY_S: f32 = 2.5;
+const ROLL_SPRAY_OLD: f32 = 0.35;
+const ROLL_SPRAY_BACK: f32 = 1.2;
+const ROLL_SPRAY_ON: f32 = 1.1;
+const ROLL_HAZE: f32 = 0.4;
+// How much foam it leaves (of a white sheet) and how much air under it (of all the cells
+// hold): rafts of white with lace and pale water between them from the first, not a sheet
+// (left all white, the water behind the roll lay as a shelf of snow).
+const LEFT_FOAM: f32 = 0.5;
+const LEFT_AIR: f32 = 0.7;
 
 // The water at a place between cells (`p` in cells): its level, depth and foam (0..1), over
 // the wet cells round it; `w` 0 where there is none.
@@ -1086,10 +1106,42 @@ fn front_find(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_id
     // The spray (`reach_damp` has just told where the water breaks hardest, meter by meter).
     // A front that is going over throws nothing yet: its lip is in the air. Where the lip
     // lands, the water under it is thrown up.
-    if (clock <= 0.0 || clock >= CLOCK_BORE_S) { return; }
+    if (clock <= 0.0) { return; }
     let hh = whole * LAND_PEAK;
     let unit_s = sqrt(hh / G);
     let lands_s = LAND_AFTER * unit_s;
+    // White water: from the moment the lip has landed the front is a roll of froth, and what
+    // it runs over is left white and full of air behind it, a carpet that opens into lace
+    // over seconds as the air comes up (`after` fades both). A bore's own front makes foam
+    // only along its steep edge: a breaker a meter tall ran in as a bank of white with
+    // clear water right behind it.
+    if (clock >= lands_s) {
+        let left = counts * smoothstep(LEFT_FROM_M, LEFT_FULL_M, whole);
+        if (left > 0.0) {
+            water[k].w = max(c.w, LEFT_FOAM * left * c.x);
+            froth[k].x = max(froth[k].x, LEFT_AIR * left);
+        }
+        // And it goes on throwing drops and a haze off its top as it runs, most in its first
+        // seconds: its top stands over the cells' own front as the water's shader draws it
+        // (what the cells' front throws from its own level flies unseen inside the roll).
+        if (left > 0.0 && clock > lands_s + LAND_SPRAY_S && to_foot * cell <= LAND_FOOT_M) {
+            let young = exp(-(clock - lands_s) / ROLL_SPRAY_S);
+            let energy = ROLL_ENERGY * left * mix(ROLL_SPRAY_OLD, 1.0, young);
+            let p = here + dir * (to_foot - ROLL_SPRAY_BACK * whole / cell);
+            let q = vec2<i32>(round(p));
+            if (all(q >= vec2<i32>(0)) && all(q < vec2<i32>(i32(gn())))) {
+                let kq = at(q.x, q.y);
+                let blk = u32(params.more.x);
+                let o = 4u * ((u32(q.y) / blk) * (gn() / blk) + u32(q.x) / blk);
+                if (water[kq].x >= 0.05 && (u32(ground[kq].w) & 2u) == 0u && energy >= reach[o].y) {
+                    reach[o] = vec4<f32>(reach[o].x, energy, low + LEFT_TOP * whole, 0.0);
+                    reach[o + 1u] = vec4<f32>(dir * ROLL_SPRAY_ON * sqrt(G * whole), reach[o + 1u].z, ROLL_HAZE * young * left);
+                    reach[o + 3u] = vec4<f32>(fract((p + 0.5) / f32(blk)) - 0.5, vec2<f32>(0.0));
+                }
+            }
+        }
+    }
+    if (clock >= CLOCK_BORE_S) { return; }
     let block = u32(params.more.x);
     let m = gn() / block;
     if (clock < lands_s) {
