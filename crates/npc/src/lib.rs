@@ -56,6 +56,7 @@ pub mod vigilance;
 pub mod visuals;
 pub mod warren;
 pub mod wildlife;
+pub mod word;
 pub mod world_model;
 pub mod wounds;
 pub mod young;
@@ -134,6 +135,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<bark::Barks>()
             .init_resource::<law::Crimes>()
             .init_resource::<chat::Chats>()
+            .init_resource::<word::Word>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()
             .init_resource::<squad::ShotTokens>()

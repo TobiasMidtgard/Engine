@@ -71,10 +71,12 @@ pub enum Activity {
     Hue,
     /// Stopped to talk in the street ([`crate::chat`]).
     Chat,
+    /// Keeping an eye on someone it has heard is a thief ([`crate::word`]).
+    Wary,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 12] = [
+    pub const ALL: [Activity; 13] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -87,6 +89,7 @@ impl Activity {
         Activity::Fire,
         Activity::Hue,
         Activity::Chat,
+        Activity::Wary,
     ];
 
     pub fn name(self) -> &'static str {
@@ -103,6 +106,7 @@ impl Activity {
             Activity::Fire => "fire",
             Activity::Hue => "hue",
             Activity::Chat => "chat",
+            Activity::Wary => "wary",
         }
     }
 
@@ -118,7 +122,9 @@ impl Activity {
             Activity::Wander => vec![Lean],
             Activity::Shelter => vec![Chair, Hearth, Lean],
             Activity::Guard => vec![Post],
-            Activity::Errand | Activity::Fire | Activity::Hue | Activity::Chat => Vec::new(),
+            Activity::Errand | Activity::Fire | Activity::Hue | Activity::Chat | Activity::Wary => {
+                Vec::new()
+            }
         }
     }
 
@@ -1678,6 +1684,7 @@ fn put_params(anim: Option<&mut AnimationParams>, values: [f32; 5]) {
 pub(crate) struct LawWorld<'w, 's> {
     crimes: ResMut<'w, crate::law::Crimes>,
     chats: ResMut<'w, crate::chat::Chats>,
+    word: ResMut<'w, crate::word::Word>,
     barks: ResMut<'w, crate::bark::Barks>,
     noise: MessageWriter<'w, engine_world::NoiseEvent>,
     focus: Query<'w, 's, Entity, With<engine_world::SimulationFocus>>,
@@ -1842,6 +1849,7 @@ pub(crate) fn live_days(
             ground: &w.ground,
             obscurance: None,
         };
+        crate::word::forget_settled(&mut law.word, &law.crimes, &bodies);
         crate::law::raise_hues(
             &mut law.crimes,
             &mut residents,
@@ -1862,6 +1870,18 @@ pub(crate) fn live_days(
             &sight,
             now,
             clock.day(),
+            &law.word,
+            &mut law.barks,
+        );
+        crate::word::tend_word(
+            &mut law.word,
+            &mut law.crimes,
+            &law.chats,
+            &mut residents,
+            &bodies,
+            &sight,
+            now,
+            &mut events,
             &mut law.barks,
         );
     }
@@ -2030,8 +2050,11 @@ pub(crate) fn live_days(
             target: st.target,
             standing: matches!(st.phase, Phase::Idle | Phase::Using),
         };
-        let emergency =
-            st.alarm.is_some() || errand.is_some() || st.hue.is_some() || st.chat.is_some();
+        let emergency = st.alarm.is_some()
+            || errand.is_some()
+            || st.hue.is_some()
+            || st.chat.is_some()
+            || law.word.wary_of(me).is_some();
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -2078,7 +2101,19 @@ pub(crate) fn live_days(
                     crate::law::calm(anim.as_deref_mut());
                 }
             }
-            match by_law.or_else(|| {
+            let keeping =
+                st.phase == Phase::Using && matches!(st.action.as_str(), "sell" | "serve");
+            let by_word = if by_law.is_none() {
+                let them = law
+                    .word
+                    .wary_of(me)
+                    .and_then(|w| bodies.get(w.culprit).ok())
+                    .map(|t| t.translation);
+                crate::word::wary_want(&mut law.word, &around, them, keeping, &mut law.barks)
+            } else {
+                None
+            };
+            match by_law.or(by_word).or_else(|| {
                 st.chat
                     .and_then(|k| crate::chat::chat_want(k, &law.chats, &around, &bodies))
             }) {

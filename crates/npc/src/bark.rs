@@ -46,6 +46,10 @@ pub enum BarkLine {
     Halt,
     /// A villager passing you: "Good day."
     Greet,
+    /// Passing on news in a talk: "Did you hear...?"
+    Gossip,
+    /// Seeing someone it has heard of: "That's the one..." (muttered).
+    Wary,
 }
 
 impl BarkLine {
@@ -67,6 +71,8 @@ impl BarkLine {
             BarkLine::FetchGuard => "fetch_guard",
             BarkLine::Halt => "halt",
             BarkLine::Greet => "greet",
+            BarkLine::Gossip => "gossip",
+            BarkLine::Wary => "wary",
         }
     }
 }

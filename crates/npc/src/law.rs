@@ -98,7 +98,7 @@ impl Crime {
     }
 
     /// The worse of two.
-    fn rank(self) -> u8 {
+    pub(crate) fn rank(self) -> u8 {
         match self {
             Crime::Trespass => 0,
             Crime::Theft => 1,

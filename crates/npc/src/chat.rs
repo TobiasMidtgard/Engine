@@ -164,9 +164,11 @@ pub(crate) fn tend_chats(
     sight: &Sight,
     now: f64,
     day: u64,
+    word: &crate::word::Word,
     barks: &mut Barks,
 ) {
-    // Who can talk: not fighting, not far, not on an errand, in a fire or a hue.
+    // Who can talk: not fighting, not far, not on an errand, in a fire or a hue, nor keeping
+    // an eye on someone.
     macro_rules! busy {
         ($item:expr) => {
             $item.8
@@ -174,6 +176,7 @@ pub(crate) fn tend_chats(
                 || $item.10.is_some()
                 || $item.2.alarm.is_some()
                 || $item.2.hue.is_some()
+                || word.wary_of($item.0).is_some()
         };
     }
     // Groups whose members have gone elsewhere, or whose time is up, break up.
@@ -488,8 +491,10 @@ pub(crate) fn tend_chats(
         };
         let at = ft.translation;
         for p in &people {
+            // (Nor does it greet one it knows for a thief.)
             if p.e == f
                 || p.chat.is_some()
+                || word.knows(p.e, f).is_some()
                 || !p.awake
                 || p.pos.distance(at) > GREET_M
                 || c.greeted
