@@ -22,7 +22,7 @@ use crate::animator::{AnimationLibrary, AnimatorSettings};
 use crate::autorig::{self, quadruped};
 use crate::build::wild::{self, Wild};
 use crate::clip::AnimationClip;
-use crate::import::{ImportOptions, ImportedMaterial, import_gltf};
+use crate::import::{ImportOptions, ImportedMaterial, ImportedModel, import_gltf};
 use crate::muscle::{MorphWeights, MuscleRig};
 use crate::skeleton::Skeleton;
 use crate::skin::{SkinMaterial, SkinnedMesh, SkinnedMeshRenderer};
@@ -63,6 +63,38 @@ pub struct AnimalCharacter {
 /// Load a model file as `kind` at `scale` (blocking): turned to face −Z, sized to the rig's
 /// withers, rigged with the kind's skeleton.
 pub fn load_animal(path: &str, kind: Wild, scale: f32) -> Result<AnimalCharacter, String> {
+    // The template: the kind's own body at this size.
+    let template = wild::skeleton(kind, scale);
+    let look = wild::Look::of(kind, kind.name(), scale, 0);
+    let body = wild::mesh(kind, scale, look);
+    let body_at: Vec<Vec3> = body.vertices.iter().map(|v| v.position).collect();
+    let (model, landmarks) = fit_model(
+        path,
+        &template,
+        (&body_at, &body.indices),
+        &wild::skeleton_name(kind, scale),
+    )?;
+    let clips = wild::action_clips(kind, &model.skeleton, scale);
+    Ok(AnimalCharacter {
+        skeleton: model.skeleton,
+        clips,
+        mesh: model.mesh,
+        materials: model.materials,
+        images: model.images,
+        landmarks,
+    })
+}
+
+/// A four-legged model file on the rig `template`, whose own body is `body` (positions and
+/// triangles): turned to face −Z, as tall at the withers as that body, standing on the
+/// ground, and rigged ([`quadruped::rig`]) with a skeleton named `{prefix}.{file stem}`.
+/// Returns the rigged model and where its landmarks were found.
+pub fn fit_model(
+    path: &str,
+    template: &Skeleton,
+    body: (&[Vec3], &[u32]),
+    prefix: &str,
+) -> Result<(ImportedModel, quadruped::Landmarks), String> {
     let file = Path::new(path);
     let bytes = std::fs::read(file).map_err(|e| format!("{path}: {e}"))?;
     let stem = file
@@ -85,16 +117,10 @@ pub fn load_animal(path: &str, kind: Wild, scale: f32) -> Result<AnimalCharacter
     };
     let glb_yaw = ImportOptions::default().yaw_deg;
     let model = import(glb_yaw, None)?;
-    let positions = |m: &crate::import::ImportedModel| -> Vec<Vec3> {
-        m.mesh.vertices.iter().map(|v| v.position).collect()
-    };
+    let positions =
+        |m: &ImportedModel| -> Vec<Vec3> { m.mesh.vertices.iter().map(|v| v.position).collect() };
     let turn = quadruped::facing(&positions(&model));
-    // The template: the kind's own body at this size.
-    let template = wild::skeleton(kind, scale);
-    let look = wild::Look::of(kind, kind.name(), scale, 0);
-    let body = wild::mesh(kind, scale, look);
-    let body_at: Vec<Vec3> = body.vertices.iter().map(|v| v.position).collect();
-    let t = quadruped::landmarks(&body_at, &body.indices)?;
+    let t = quadruped::landmarks(body.0, body.1)?;
     // As tall at the withers as the template.
     let mut model = import(glb_yaw + turn, None)?;
     autorig::stand_on_ground(&mut model);
@@ -106,18 +132,10 @@ pub fn load_animal(path: &str, kind: Wild, scale: f32) -> Result<AnimalCharacter
         model = import(glb_yaw + turn, Some(tall * k))?;
         autorig::stand_on_ground(&mut model);
     }
-    let name = format!("{}.{stem}", wild::skeleton_name(kind, scale));
-    let landmarks = quadruped::rig(&mut model, &template, (&body_at, &body.indices), &name)
-        .map_err(|e| format!("{path}: {e}"))?;
-    let clips = wild::action_clips(kind, &model.skeleton, scale);
-    Ok(AnimalCharacter {
-        skeleton: model.skeleton,
-        clips,
-        mesh: model.mesh,
-        materials: model.materials,
-        images: model.images,
-        landmarks,
-    })
+    let name = format!("{prefix}.{stem}");
+    let landmarks =
+        quadruped::rig(&mut model, template, body, &name).map_err(|e| format!("{path}: {e}"))?;
+    Ok((model, landmarks))
 }
 
 /// A loaded animal model, shared by every animal wearing it.

@@ -215,20 +215,32 @@ fn animal_dump(models: &std::path::Path, out: &std::path::Path) {
     std::fs::create_dir_all(out).expect("output directory");
     for (i, (_, kind, path, withers)) in animal_list(models).into_iter().enumerate() {
         let Some(path) = path else { continue };
-        let k = wild::Wild::of_kind(kind).expect("kind");
-        let scale = wild::scale_for_height(k, withers);
-        let Ok(a) = engine_anim::animal_model::load_animal(&path, k, scale) else {
-            continue;
+        let (skeleton, mesh) = match wild::Wild::of_kind(kind) {
+            Some(k) => {
+                let scale = wild::scale_for_height(k, withers);
+                let Ok(a) = engine_anim::animal_model::load_animal(&path, k, scale) else {
+                    continue;
+                };
+                (a.skeleton, a.mesh)
+            }
+            None => {
+                let h = engine_anim::horse_model::HorseModel {
+                    scale: withers / engine_anim::horse_model::FILE_WITHERS,
+                    ..engine_anim::horse_model::HorseModel::new(path)
+                };
+                let Ok(c) = engine_anim::horse_model::load_horse(&h) else {
+                    continue;
+                };
+                (c.logic, c.mesh)
+            }
         };
-        let bones: Vec<String> = a
-            .skeleton
+        let bones: Vec<String> = skeleton
             .names
             .iter()
-            .zip(&a.skeleton.rest_model)
+            .zip(&skeleton.rest_model)
             .map(|(n, t)| format!("[\"{n}\",{},{},{}]", t.t.x, t.t.y, t.t.z))
             .collect();
-        let verts: Vec<String> = a
-            .mesh
+        let verts: Vec<String> = mesh
             .vertices
             .iter()
             .step_by(5)
@@ -239,7 +251,7 @@ fn animal_dump(models: &std::path::Path, out: &std::path::Path) {
                 )
             })
             .collect();
-        let names: Vec<String> = a.mesh.joints.iter().map(|n| format!("\"{n}\"")).collect();
+        let names: Vec<String> = mesh.joints.iter().map(|n| format!("\"{n}\"")).collect();
         let json = format!(
             "{{\"bones\":[{}],\"verts\":[{}],\"joints\":[{}]}}",
             bones.join(","),
@@ -580,6 +592,7 @@ fn animal_film(models: &std::path::Path, out: &std::path::Path, width: u32, heig
     let e = s.person(DVec3::ZERO, request);
     s.ready();
     engine_anim::animal_model::finish_loading(&mut s.app.world);
+    engine_anim::horse_model::finish_loading(&mut s.app.world);
     s.once = true;
     s.run(0.5);
     // (from s, speed m/s ahead (-Z), graze, lie).
@@ -648,6 +661,18 @@ fn animal_list(models: &std::path::Path) -> Vec<(&'static str, &'static str, Opt
             file("horse_hunyuan/animal.gltf"),
             1.5,
         ),
+        (
+            "horse with no bones on the horse rig",
+            "horse",
+            file("horse_unrigged/horse_unrigged.gltf"),
+            1.5,
+        ),
+        (
+            "horse remeshed as Hunyuan3D exports on the horse rig",
+            "horse",
+            file("horse_hunyuan/animal.gltf"),
+            1.5,
+        ),
     ]
 }
 
@@ -671,6 +696,7 @@ fn animal_gaits(models: &std::path::Path, out: &std::path::Path, width: u32, hei
     let e = s.person(DVec3::ZERO, request);
     s.ready();
     engine_anim::animal_model::finish_loading(&mut s.app.world);
+    engine_anim::horse_model::finish_loading(&mut s.app.world);
     s.once = true;
     s.run(0.5);
     // Speeds scale with the square root of size (walk 1.3 and trot 2.6 m/s for a 1.5 m
@@ -681,9 +707,11 @@ fn animal_gaits(models: &std::path::Path, out: &std::path::Path, width: u32, hei
     // threshold and the next's), a wide turn at the gallop, and back down.
     let fast = std::env::var("GAIT_COURSE").is_ok_and(|v| v == "fast");
     let plan: Vec<(f64, f64, f64)> = if fast {
-        use engine_anim::build::wild;
-        let w = wild::Wild::of_kind(kind).expect("kind");
-        let g = wild::gait(w, wild::scale_for_height(w, withers));
+        use engine_anim::build::{horse, wild};
+        let g = match wild::Wild::of_kind(kind) {
+            Some(w) => wild::gait(w, wild::scale_for_height(w, withers)),
+            None => horse::gait(),
+        };
         let mins: Vec<f64> = g.stages.iter().map(|st| st.min_speed as f64).collect();
         println!(
             "stages {:?}",
@@ -792,7 +820,24 @@ fn animal_probe(models: &std::path::Path) {
     use engine_anim::build::wild;
     for (label, kind, path, withers) in animal_list(models) {
         let Some(path) = path else { continue };
-        let k = wild::Wild::of_kind(kind).expect("kind");
+        let Some(k) = wild::Wild::of_kind(kind) else {
+            let started = std::time::Instant::now();
+            let h = engine_anim::horse_model::HorseModel {
+                scale: withers / engine_anim::horse_model::FILE_WITHERS,
+                ..engine_anim::horse_model::HorseModel::new(path)
+            };
+            match engine_anim::horse_model::load_horse(&h) {
+                Ok(c) => println!(
+                    "{label}: {} vertices, {} bones, soles {:?}, {:.1} s",
+                    c.mesh.vertices.len(),
+                    c.logic.len(),
+                    c.gait.legs.iter().map(|l| l.sole).collect::<Vec<_>>(),
+                    started.elapsed().as_secs_f32()
+                ),
+                Err(e) => println!("{label}: {e}"),
+            }
+            continue;
+        };
         let scale = wild::scale_for_height(k, withers);
         let started = std::time::Instant::now();
         match engine_anim::animal_model::load_animal(&path, k, scale) {
@@ -846,6 +891,7 @@ fn animals(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
     }
     s.ready();
     engine_anim::animal_model::finish_loading(&mut s.app.world);
+    engine_anim::horse_model::finish_loading(&mut s.app.world);
     {
         let w = &s.app.world;
         let models = w.get_resource::<engine_anim::animal_model::AnimalModels>();

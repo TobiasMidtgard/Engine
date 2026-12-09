@@ -200,7 +200,15 @@ compresses and stretches.
   and hock triangle, so a horse's lower hock on the deer's rig bends where its leg does. A
   hip set high in the template comes down to about two thirds of the withers, and skin
   between the legs is the trunk's, so the croup and belly stay whole at the canter and
-  gallop. `generated_shots` renders them (`animals`, `animal_probe`, `animal_dump`,
+  gallop. The neck's bones and the head are set down the middle of the model's own neck,
+  the head as far back from the nose as the template's is (scaled with the body), so a
+  head held out level isn't rigged as neck; the croup over each hip joint stays with the
+  trunk. A horse kind with a model that isn't the paddock's rigged horse file
+  (`BodyRequest::new("horse").with_model(path)`, or a `HorseModel` on such a file) gets the
+  same autorig onto the horse's own skeleton (`horse_model::from_generated_horse`), so it
+  walks, trots, canters and gallops with the horse's gait, hooves and timing, sized to
+  `HorseModel::scale` times the paddock file's 1.9 m (or the request's height); it keeps its
+  own surfaces (no repaint, mane cards or fur coat). `generated_shots` renders them (`animals`, `animal_probe`, `animal_dump`,
   `animal_film`, and `animal_gaits`: one animal walking, trotting and turning, or with
   `GAIT_COURSE=fast` up through every gait to the gallop and back; `GAIT_SIDE` films it
   side on).

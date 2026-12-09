@@ -49,6 +49,10 @@ pub struct Landmarks {
     /// front edge lies furthest back, between the cannon sloping one way below it and the
     /// gaskin sloping the other above.
     pub hocks: [Option<Vec3>; 2],
+    /// Down the body's middle line, from the nose back: (z, top, bottom) of the uppermost
+    /// solid stretch (the neck's or the head's at the front, the trunk's behind; ears and
+    /// antlers stand off the middle line).
+    pub spine: Vec<(f32, f32, f32)>,
     /// Half the trunk's width midway between the legs.
     pub flank: f32,
     /// The body's centre line (x).
@@ -62,6 +66,22 @@ impl Landmarks {
 
     fn hind_z(&self) -> f32 {
         0.5 * (self.feet[2].z + self.feet[3].z)
+    }
+
+    /// The top and bottom of the [`Self::spine`] at `z` (the nearest end's beyond it).
+    fn spine_at(&self, z: f32) -> Option<(f32, f32)> {
+        let t = &self.spine;
+        let (first, last) = (t.first()?, t.last()?);
+        if z <= first.0 {
+            return Some((first.1, first.2));
+        }
+        if z >= last.0 {
+            return Some((last.1, last.2));
+        }
+        let k = t.iter().position(|p| p.0 >= z)?;
+        let (a, b) = (t[k - 1], t[k]);
+        let f = (z - a.0) / (b.0 - a.0).max(1e-6);
+        Some((a.1 + (b.1 - a.1) * f, a.2 + (b.2 - a.2) * f))
     }
 
     /// The leg's centre at height `y`, when the leg reaches it.
@@ -313,6 +333,24 @@ fn landmarks_in(s: &Solid, positions: &[Vec3]) -> Result<Landmarks, String> {
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(k, _)| track[k])
     });
+    // The spine: down the middle line (three cells wide), the uppermost solid stretch.
+    let mut spine: Vec<(f32, f32, f32)> = Vec::new();
+    if let Some(mid) = s.index_at(Vec3::new(centre, ground + 0.5 * s.h, lo.z)) {
+        let cx = s.coords(mid)[0];
+        let xs = cx.saturating_sub(1)..=(cx + 1).min(s.n[0] - 1);
+        for z in 0..s.n[2] {
+            let full = |y: usize| xs.clone().any(|x| s.solid(s.index([x, y, z])));
+            let Some(top) = (0..s.n[1]).rev().find(|&y| full(y)) else {
+                continue;
+            };
+            let mut bottom = top;
+            while bottom > 0 && full(bottom - 1) {
+                bottom -= 1;
+            }
+            let at = |y: usize| s.center(s.index([cx, y, z]));
+            spine.push((at(top).z, at(top).y + 0.5 * s.h, at(bottom).y - 0.5 * s.h));
+        }
+    }
     Ok(Landmarks {
         ground,
         feet: feet.map(|f| Vec3::new(f.x, ground, f.z)),
@@ -324,6 +362,7 @@ fn landmarks_in(s: &Solid, positions: &[Vec3]) -> Result<Landmarks, String> {
         rear,
         tail_root,
         hocks,
+        spine,
         flank,
         centre,
     })
@@ -431,8 +470,76 @@ pub fn fit(template: &Skeleton, t: &Landmarks, m: &Landmarks) -> Vec<Vec3> {
             }
         }
     }
+    neck_to_model(template, t, m, &mut out);
     hocks_to_model(template, t, m, &warp, &mut out);
     out
+}
+
+/// The neck's bones and the head on the model's neck. The head goes as far back from the
+/// model's nose (along the neck's middle) as the template's is from its own, scaled with the body
+/// (its height and length): a head held out level, as a grazing or trotting horse's, keeps its
+/// length where the warp alone would set the poll back on the neck. The neck's bones keep
+/// their share of the way from the neck's base to the head, and each sits as far up the
+/// model's neck (or head) as the template's in its own, measured down the middle line
+/// ([`Landmarks::spine`]). Whatever hangs from them (jaw, ears) moves with them.
+fn neck_to_model(template: &Skeleton, t: &Landmarks, m: &Landmarks, out: &mut [Vec3]) {
+    let chain: Vec<usize> = (0..template.len())
+        .filter(|&b| {
+            let n = template.names[b].as_str();
+            n.starts_with("neck") || n == "head"
+        })
+        .collect();
+    let (Some(&base), Some(&head)) = (chain.first(), chain.last()) else {
+        return;
+    };
+    let ky = (m.withers.y - m.ground) / (t.withers.y - t.ground).max(1e-4);
+    let tall = m.withers.y - m.ground;
+    let rest = |b: usize| template.rest_model[b].t;
+    let middle = |l: &Landmarks, z: f32| l.spine_at(z).map(|(top, bottom)| 0.5 * (top + bottom));
+    // The head's place along the model: its length back from the nose, scaled with the
+    // body's size (its height and its length between the feet).
+    let kz = (m.hind_z() - m.front_z()) / (t.hind_z() - t.front_z()).max(1e-4);
+    let length = Vec2::new(rest(head).y - t.nose.y, rest(head).z - t.nose.z).length()
+        * (ky * kz.max(0.0)).sqrt();
+    let nose = Vec2::new(m.nose.y, m.nose.z);
+    let step = 0.005 * tall;
+    let mut head_z = None;
+    let mut z = m.nose.z;
+    while z < out[base].z {
+        if let Some(y) = middle(m, z)
+            && (Vec2::new(y, z) - nose).length() >= length
+        {
+            head_z = Some(z);
+            break;
+        }
+        z += step;
+    }
+    let before = out.to_vec();
+    let (tz0, tz1) = (rest(base).z, rest(head).z);
+    for &b in &chain {
+        if let Some(hz) = head_z
+            && b != base
+            && (tz1 - tz0).abs() > 1e-4
+        {
+            let k = (rest(b).z - tz0) / (tz1 - tz0);
+            out[b].z = out[base].z + k * (hz - out[base].z);
+        }
+        let tp = rest(b);
+        if let (Some((tt, tb)), Some((mt, mb))) = (t.spine_at(tp.z), m.spine_at(out[b].z)) {
+            let f = ((tp.y - tb) / (tt - tb).max(1e-4)).clamp(0.0, 1.0);
+            out[b].y = mb + f * (mt - mb);
+        }
+    }
+    // Jaw and ears: as the bone they hang from moved.
+    let mut delta: Vec<Option<Vec3>> = vec![None; out.len()];
+    for b in 0..template.len() {
+        if chain.contains(&b) {
+            delta[b] = Some(out[b] - before[b]);
+        } else if let Some(d) = template.parents[b].and_then(|p| delta[p as usize]) {
+            delta[b] = Some(d);
+            out[b] += d;
+        }
+    }
 }
 
 /// A template hip joint higher than this share of the withers' height is taken down to
@@ -543,7 +650,9 @@ fn segments(s: &Skeleton, m: &Landmarks) -> Vec<(usize, Vec3, Vec3)> {
         let end = match name {
             "body" => {
                 let from = find("neck_1").map_or(head, at);
-                let to = find("loin").map_or(head, at);
+                // To the loin, or (a rig with one trunk bone, as the horse's) the tail's
+                // root, so the croup stays with the trunk.
+                let to = find("loin").or_else(|| find("tail_1")).map_or(head, at);
                 out.push((b, from, to));
                 continue;
             }
@@ -552,7 +661,10 @@ fn segments(s: &Skeleton, m: &Landmarks) -> Vec<(usize, Vec3, Vec3)> {
             "loin" => find("tail_1").map_or(head, at),
             "head" => m.nose,
             "jaw" => head.lerp(m.nose, 0.7),
-            _ if name.ends_with("foot_l") || name.ends_with("foot_r") => {
+            _ if ["foot_l", "foot_r", "hoof_l", "hoof_r"]
+                .iter()
+                .any(|f| name.ends_with(f)) =>
+            {
                 let up = head - at(parent);
                 Vec3::new(
                     head.x,
@@ -603,7 +715,7 @@ pub fn rig(
     let bones = segments(&skeleton, &m);
     let size = (m.rear.z - m.nose.z).max(m.withers.y - m.ground);
     let mut dense = bind_dense(&solid, &model.mesh, &bones, size);
-    follow_file_weights(
+    let own = follow_file_weights(
         &model.mesh,
         &model.skeleton,
         &m,
@@ -611,7 +723,7 @@ pub fn rig(
         &bones,
         &mut dense,
     );
-    keep_legs_off_belly(&model.mesh, &m, &skeleton, &bones, &mut dense);
+    keep_legs_off_belly(&model.mesh, &m, &skeleton, &bones, !own, &mut dense);
     let weights = bind_finish(&model.mesh, &bones, size, dense);
     let mut mesh = std::mem::take(&mut model.mesh);
     mesh.joints = skeleton.names.iter().cloned().collect();
@@ -758,22 +870,21 @@ fn file_parts(
     )
 }
 
-/// Where a rigged model's own skin weights say which part of the body each vertex belongs
-/// to, keep it there: the voxels place the rig's bones well but blur the parts together (a
-/// thigh bone reaching into the belly, a shoulder into the chest), while a generator's or an
-/// artist's weights draw those borders with the body's shape. `w` is [`bind_dense`]'s,
-/// changed in place; nothing changes for a model without bones of its own (or whose rig
-/// doesn't show four legs). Each vertex shares its weight among its file bones' parts
-/// ([`file_parts`]), and within each part the voxels choose the bones.
 /// Takes the legs' hold off the trunk between them: skin further in than a leg's inner
 /// edge (behind a foreleg, in front of a hind leg), above the leg's lower part, goes over
 /// to the trunk within a tenth of the withers' height. Without it the belly follows the
 /// upper legs, and folds into a hard ridge at the canter and gallop as they swing far.
+/// Likewise the croup over each hip joint (the pelvis, part of the trunk) goes over to the
+/// trunk from a little below the hip to a sixth of the withers' height higher, and the
+/// buttock behind it half over: else the rump humps and creases as the thigh swings. With
+/// `croup` false (a model whose own weights already drew the haunch's border), only the
+/// belly.
 fn keep_legs_off_belly(
     mesh: &crate::skin::SkinnedMesh,
     m: &Landmarks,
     skeleton: &Skeleton,
     bones: &[(usize, Vec3, Vec3)],
+    croup: bool,
     w: &mut [f32],
 ) {
     let nb = bones.len();
@@ -790,26 +901,57 @@ fn keep_legs_off_belly(
         return;
     }
     let tops: [Option<Vec3>; 4] = std::array::from_fn(|l| m.legs[l].last().copied());
+    // Each hind leg's hip joint: the head of its highest bone.
+    let hips: [Option<Vec3>; 4] = std::array::from_fn(|l| {
+        (croup && l >= 2)
+            .then(|| {
+                bones
+                    .iter()
+                    .zip(&part)
+                    .filter(|(_, p)| **p == l)
+                    .map(|(b, _)| b.1)
+                    .max_by(|a, b| a.y.total_cmp(&b.y))
+            })
+            .flatten()
+    });
+    let smooth = |t: f32| {
+        let t = t.clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
     for (i, v) in mesh.vertices.iter().enumerate() {
         let p = v.position;
         let row = &mut w[i * nb..(i + 1) * nb];
         let mut freed = 0.0;
         for (leg, top) in tops.iter().enumerate() {
             let Some(top) = top else { continue };
-            if p.y < top.y - 0.15 * tall {
-                continue;
-            }
+            // Over the hip: the trunk's from a little below the joint. Behind it, down to
+            // the gaskin: half the trunk's (the hamstrings run from the pelvis), so the
+            // buttock doesn't swing round with the thigh as one block.
+            let croup = hips[leg].map_or(1.0, |hip| {
+                let over = 1.0 - smooth((p.y - hip.y + 0.04 * tall) / (0.16 * tall));
+                let behind = if p.y > hip.y - 0.3 * tall {
+                    let fade = smooth((p.y - (hip.y - 0.3 * tall)) / (0.1 * tall));
+                    1.0 - 0.5 * fade * smooth((p.z - hip.z) / (0.15 * tall))
+                } else {
+                    1.0
+                };
+                over.min(behind)
+            });
             let r = 0.5 * m.leg_depth[leg];
             let into = if leg < 2 {
                 p.z - (top.z + r)
             } else {
                 (top.z - r) - p.z
             };
-            if into <= 0.0 {
+            let belly = if p.y < top.y - 0.15 * tall || into <= 0.0 {
+                1.0
+            } else {
+                1.0 - smooth(into / (0.1 * tall))
+            };
+            let keep = belly * croup;
+            if keep >= 1.0 {
                 continue;
             }
-            let t = (into / (0.1 * tall)).min(1.0);
-            let keep = 1.0 - t * t * (3.0 - 2.0 * t);
             for b in (0..nb).filter(|&b| part[b] == leg) {
                 freed += row[b] * (1.0 - keep);
                 row[b] *= keep;
@@ -843,6 +985,13 @@ fn keep_legs_off_belly(
     }
 }
 
+/// Where a rigged model's own skin weights say which part of the body each vertex belongs
+/// to, keep it there: the voxels place the rig's bones well but blur the parts together (a
+/// thigh bone reaching into the belly, a shoulder into the chest), while a generator's or an
+/// artist's weights draw those borders with the body's shape. `w` is [`bind_dense`]'s,
+/// changed in place; nothing changes for a model without bones of its own (or whose rig
+/// doesn't show four legs). Each vertex shares its weight among its file bones' parts
+/// ([`file_parts`]), and within each part the voxels choose the bones.
 fn follow_file_weights(
     mesh: &crate::skin::SkinnedMesh,
     file: &Skeleton,

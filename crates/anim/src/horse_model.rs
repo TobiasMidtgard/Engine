@@ -1739,7 +1739,132 @@ pub fn load_horse(model: &HorseModel) -> Result<HorseCharacter, String> {
         },
     )
     .map_err(|e| format!("{path}: {e}"))?;
-    from_rigged_horse(&name, imported, &RIGGED_HORSE, model.coat)
+    if has_bones(&imported.skeleton, &RIGGED_HORSE) {
+        from_rigged_horse(&name, imported, &RIGGED_HORSE, model.coat)
+    } else {
+        from_generated_horse(path, FILE_WITHERS * model.scale)
+    }
+}
+
+/// Withers height (m) of the paddock's horse file: a [`HorseModel`]'s `scale` sizes any
+/// other file to this times the scale.
+pub const FILE_WITHERS: f32 = 1.9;
+
+/// Whether a file's skeleton has every bone `bones` names.
+fn has_bones(file: &Skeleton, bones: &QuadrupedBones) -> bool {
+    bones
+        .trunk
+        .iter()
+        .chain(bones.head)
+        .chain([&bones.neck, &bones.tail])
+        .chain(bones.front.iter().flatten())
+        .chain(bones.hind.iter().flatten())
+        .all(|b| file.index_of(b).is_some())
+}
+
+/// A horse from a 3D generator (Tripo, Hunyuan3D; rigged with bones of its own or not) on
+/// the horse rig, `withers` m tall: the procedural horse's skeleton fitted to the model and
+/// its mesh bound to it by the quadruped autorig ([`crate::autorig::quadruped`]), so the
+/// horse's own walk, trot, canter and gallop, idle and actions drive it. The model keeps its
+/// own surfaces: no repaint, hair cards or fur coat.
+pub fn from_generated_horse(path: &str, withers: f32) -> Result<HorseCharacter, String> {
+    let (template, body) = horse_template(withers)?;
+    let body_at: Vec<Vec3> = body.vertices.iter().map(|v| v.position).collect();
+    let (model, _) = crate::animal_model::fit_model(
+        path,
+        &template,
+        (&body_at, &body.indices),
+        horse::SKELETON,
+    )?;
+    horse_character(model, withers / template_withers()?)
+}
+
+/// A model rigged with the horse skeleton (at `s` times the procedural horse's size) as a
+/// horse: the horse's gait with hooves and steps sized to it, and its tail springs.
+fn horse_character(model: ImportedModel, s: f32) -> Result<HorseCharacter, String> {
+    let logic = model.skeleton;
+    let mut gait = horse::gait();
+    for leg in &mut gait.legs {
+        if let Some(hoof) = leg.bones.last().and_then(|b| logic.index_of(b)) {
+            leg.sole = logic.rest_model[hoof].t.y;
+        }
+        leg.foot_size = leg.foot_size.map(|f| f * s);
+    }
+    gait.step_height *= s;
+    gait.step_height_per_speed *= s;
+    let tip = ["tail_3", "tail_4"].map(|b| logic.index_of(b).map(|i| logic.rest_model[i].t));
+    let tail = SpringChainDef {
+        tip_length: match tip {
+            [Some(a), Some(b)] => a.distance(b).max(0.05 * s),
+            _ => horse::tail().tip_length * s,
+        },
+        ..horse::tail()
+    };
+    let cards_from = model.mesh.indices.len() as u32;
+    Ok(HorseCharacter {
+        logic,
+        mesh: model.mesh,
+        materials: model.materials,
+        images: model.images,
+        gait,
+        tail,
+        coat: None,
+        cards_from,
+    })
+}
+
+/// Withers height of the procedural horse as the quadruped autorig finds it.
+fn template_withers() -> Result<f32, String> {
+    static WITHERS: std::sync::OnceLock<Result<f32, String>> = std::sync::OnceLock::new();
+    WITHERS
+        .get_or_init(|| {
+            let body = horse::mesh();
+            let at: Vec<Vec3> = body.vertices.iter().map(|v| v.position).collect();
+            let t = crate::autorig::quadruped::landmarks(&at, &body.indices)?;
+            Ok(t.withers.y - t.ground)
+        })
+        .clone()
+}
+
+/// Hip joint height of a generated horse's rig, as a share of its withers' height.
+const GENERATED_HIP: f32 = 0.68;
+
+/// The procedural horse's skeleton and body scaled to stand `withers` m tall, its hips
+/// lowered to [`GENERATED_HIP`].
+fn horse_template(withers: f32) -> Result<(Skeleton, SkinnedMesh), String> {
+    let k = withers / template_withers()?;
+    let s = horse::skeleton();
+    let mut rest: Vec<crate::xform::Xf> = s
+        .rest
+        .iter()
+        .map(|x| {
+            let mut x = *x;
+            x.t *= k;
+            x
+        })
+        .collect();
+    // The hip joints where a horse's sit, about two thirds of the way up to the withers (the
+    // procedural horse's sit at the top of its haunch, which suits its own body): else the
+    // whole haunch turns with the thigh and the buttock rolls forward at the gallop. The
+    // stifles stay put.
+    for side in ["l", "r"] {
+        let (Some(hip), Some(stifle)) = (
+            s.index_of(&format!("hind_upper_{side}")),
+            s.index_of(&format!("hind_lower_{side}")),
+        ) else {
+            continue;
+        };
+        let y = s.rest_model[hip].t.y * k;
+        let down = (y - GENERATED_HIP * withers).max(0.0);
+        rest[hip].t.y -= down;
+        rest[stifle].t.y += down;
+    }
+    let skeleton = Skeleton::from_parts(&s.name, s.names.to_vec(), s.parents.to_vec(), rest, None);
+    let mut body = horse::mesh();
+    for v in &mut body.vertices {
+        v.position *= k;
+    }
+    Ok((skeleton, body))
 }
 
 fn register(world: &mut World, c: HorseCharacter) -> LoadedHorse {
@@ -2102,6 +2227,69 @@ mod tests {
             .copied()
             .min()
             .unwrap_or(0) as usize
+    }
+
+    #[test]
+    fn a_boneless_horse_gets_the_horse_rig_on_its_own_shape() {
+        // The procedural horse at 1.5 m, its bones taken away as a generator's would be.
+        let withers = 1.5;
+        let (template, body) = horse_template(withers).expect("template");
+        let at: Vec<Vec3> = body.vertices.iter().map(|v| v.position).collect();
+        let mut mesh = body.clone();
+        mesh.joints.clear();
+        mesh.inverse_bind.clear();
+        let mut model = ImportedModel {
+            skeleton: Skeleton::from_parts("file", Vec::new(), Vec::new(), Vec::new(), None),
+            mesh,
+            materials: Vec::new(),
+            images: Vec::new(),
+            clips: Vec::new(),
+            clip_info: Vec::new(),
+            unit_scale: 1.0,
+        };
+        let m = crate::autorig::quadruped::rig(&mut model, &template, (&at, &body.indices), "t")
+            .expect("rigged");
+        let c =
+            horse_character(model, withers / template_withers().expect("withers")).expect("horse");
+        let w = m.withers.y - m.ground;
+        // On its own body the fit finds the horse's joints again: hooves, hocks, the neck
+        // and the head (held where its length from the nose puts it).
+        for name in template.names.iter() {
+            let want = template.rest_model[template.bone(name)].t;
+            let got = c.logic.rest_model[c.logic.bone(name)].t;
+            assert!(
+                got.distance(want) < 0.1 * w,
+                "{name} at {got:?}, the horse's at {want:?}"
+            );
+        }
+        // The gait stands on the fitted fetlocks.
+        for leg in &c.gait.legs {
+            let hoof = c.logic.bone(leg.bones.last().expect("hoof"));
+            assert!((leg.sole - c.logic.rest_model[hoof].t.y).abs() < 1e-5);
+        }
+        // The croup over the hip joints stays with the trunk.
+        let hind: Vec<u16> = c
+            .logic
+            .names
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.starts_with("hind_"))
+            .map(|(i, _)| i as u16)
+            .collect();
+        let hip = c.logic.rest_model[c.logic.bone("hind_upper_l")].t.y;
+        let mut n = 0;
+        for v in &c.mesh.vertices {
+            if v.position.y < hip + 0.17 * w {
+                continue;
+            }
+            n += 1;
+            let legs: f32 = (0..4)
+                .filter(|&k| hind.contains(&v.joints[k]))
+                .map(|k| v.weights[k])
+                .sum();
+            assert!(legs < 0.01, "croup at {:?} {legs} on the thigh", v.position);
+        }
+        assert!(n > 50, "{n} croup vertices");
     }
 
     #[test]

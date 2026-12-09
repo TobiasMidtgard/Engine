@@ -96,8 +96,6 @@ const PEOPLE: [(&str, Outfit, f32); 4] = [
     ("reacher", Outfit::Shirt, 1.82),
     ("lifter", Outfit::Lifter, 1.81),
 ];
-/// Shoulder height of the imported horse at scale 1, m (the paddock wears it at 0.85).
-const HORSE_FILE_WITHERS: f32 = 1.9;
 /// Speed at which a person's effort (breathing, arm swing) is full, m/s.
 const EFFORT_SPEED: f32 = 4.0;
 /// Faster than this between two frames is a teleport, not motion, m/s.
@@ -908,8 +906,10 @@ fn person(request: &BodyRequest) -> (Option<HumanModel>, Outfit) {
 /// The imported horse, scaled to the requested shoulder height, if fetched.
 fn horse(request: &BodyRequest) -> Option<HorseModel> {
     let mut model = match &request.model {
+        // A fetched file, or one on disk (a generator's horse).
         Some(path) => HorseModel {
-            path: fetched_path(path)?,
+            path: fetched_path(path)
+                .or_else(|| std::path::Path::new(path).exists().then(|| path.clone()))?,
             ..Default::default()
         },
         None => horse_model()?,
@@ -922,7 +922,7 @@ fn horse(request: &BodyRequest) -> Option<HorseModel> {
         None => Some(crate::build::horse::withers_for(kind)),
     };
     if let Some(h) = withers {
-        model.scale = (h / HORSE_FILE_WITHERS).clamp(0.3, 1.5);
+        model.scale = (h / crate::horse_model::FILE_WITHERS).clamp(0.3, 1.5);
     }
     Some(model)
 }
