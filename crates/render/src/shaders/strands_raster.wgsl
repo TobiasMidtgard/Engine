@@ -926,6 +926,11 @@ var<workgroup> seg_rows: array<vec2<u32>, 64>;
 var<workgroup> seg_cut: array<vec4<f32>, 64>;
 // The middle of each segment's curve (`curve_mid`).
 var<workgroup> seg_mid: array<vec2<f32>, 64>;
+// Per pixel of the tile (a thread's `local_invocation_index`), the segments of the batch that
+// can cover it (`segment_rows`), a bit a segment: words 2p (segments 0-31) and 2p + 1 (32-63).
+// A pixel's thread walks only those, in the batch's order, where it used to test the bit of
+// every segment in the batch.
+var<workgroup> pixel_segments: array<atomic<u32>, 128>;
 
 // The pixels of the 8x8 tile at `corner` whose centers the segment can cover, a bit a pixel
 // and a byte a row (rows 0 to 3 in x, 4 to 7 in y). Every pixel `cs_raster` finds coverage
@@ -994,6 +999,9 @@ fn unpack_color(s: vec4<u32>) -> vec4<f32> {
 // One workgroup per tile with segments, a thread per pixel.
 @compute @workgroup_size(8, 8)
 fn cs_raster(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) lid: u32, @builtin(local_invocation_id) local: vec3<u32>) {
+    // (Each pixel's thread clears its own words; the uniform load below is the barrier.)
+    atomicStore(&pixel_segments[2u * lid], 0u);
+    atomicStore(&pixel_segments[2u * lid + 1u], 0u);
     if (lid == 0u) {
         let k = wg.x + wg.y * RASTER_ROW;
         var count = 0u;
@@ -1063,15 +1071,41 @@ fn cs_raster(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_ind
                 rows = segment_rows(a.pos, b.pos, vec2<f32>(corner), length(mid - (a.pos.xy + b.pos.xy) * 0.5));
             }
             seg_rows[lid] = rows;
+            // The pixels it can cover (bit p of `rows` is pixel p, row by row) list it.
+            let word = lid >> 5u;
+            let bit = 1u << (lid & 31u);
+            var low = rows.x;
+            while (low != 0u) {
+                let p = countTrailingZeros(low);
+                low &= low - 1u;
+                atomicOr(&pixel_segments[2u * p + word], bit);
+            }
+            var high = rows.y;
+            while (high != 0u) {
+                let p = 32u + countTrailingZeros(high);
+                high &= high - 1u;
+                atomicOr(&pixel_segments[2u * p + word], bit);
+            }
         }
         workgroupBarrier();
-        let n = min(64u, count - base);
+        // The segments that can cover this pixel, in the batch's order; the words are cleared
+        // for the next batch (only this thread reads them, and they are listed again after
+        // the next barrier).
+        var listed = vec2<u32>(atomicLoad(&pixel_segments[2u * lid]), atomicLoad(&pixel_segments[2u * lid + 1u]));
+        atomicStore(&pixel_segments[2u * lid], 0u);
+        atomicStore(&pixel_segments[2u * lid + 1u], 0u);
         if (inside) {
-            for (var i = 0u; i < n; i++) {
-                // Out of the segment's reach: nothing to work out.
-                let rows = seg_rows[i];
-                if (((select(rows.x, rows.y, local.y >= 4u) >> ((local.y & 3u) * 8u + local.x)) & 1u) == 0u) {
-                    continue;
+            loop {
+                if (listed.x == 0u && listed.y == 0u) {
+                    break;
+                }
+                var i: u32;
+                if (listed.x != 0u) {
+                    i = countTrailingZeros(listed.x);
+                    listed.x &= listed.x - 1u;
+                } else {
+                    i = 32u + countTrailingZeros(listed.y);
+                    listed.y &= listed.y - 1u;
                 }
                 let a = seg_a[i];
                 let b = seg_b[i];
