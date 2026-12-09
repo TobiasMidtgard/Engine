@@ -12424,7 +12424,8 @@ fn law_town(chits: u64) -> LawTown {
         "places/town.places",
         r#"[
   { "id": "market", "name": "the market", "kind": "town", "region": "Brookfield", "at": [0, 0, 0], "radius": 30 },
-  { "id": "market.lockup", "name": "the Brookfield lockup", "kind": "cell", "region": "Brookfield", "at": [20, 0, 0], "radius": 2, "door": "the lockup door" }
+  { "id": "market.lockup", "name": "the Brookfield lockup", "kind": "cell", "region": "Brookfield", "at": [20, 0, 0], "radius": 2, "door": "the lockup door" },
+  { "id": "market.lockup.post", "name": "the lockup's guard post", "kind": "guard_post", "region": "Brookfield", "at": [17, 0, 2], "radius": 0.5 }
 ]"#,
     );
     let mut app = app_in(&folder.0);
@@ -12781,6 +12782,11 @@ fn going_quietly_the_watchman_walks_the_player_to_the_lockup_and_locks_them_in()
         heard.iter().any(|h| h == "Watchman Aldo: In you go."),
         "{heard:?}"
     );
+    let g = app.world.get::<Transform>(guard).unwrap().translation;
+    assert!(
+        (g - DVec3::new(17.0, 0.0, 2.0)).length() < 0.5,
+        "he waits at the guard post, clear of the door: {g:?}"
+    );
     // In: the door shuts and locks, and he says how long.
     until_leg(&mut app, "locked", 30, &mut heard, |app| {
         app.world.get_mut::<Transform>(player).unwrap().translation = DVec3::new(20.0, 0.0, 0.0);
@@ -12802,8 +12808,8 @@ fn going_quietly_the_watchman_walks_the_player_to_the_lockup_and_locks_them_in()
     );
     let g = app.world.get::<Transform>(guard).unwrap().translation;
     assert!(
-        (g - DVec3::new(20.0, 0.0, 0.0)).length() < 4.0,
-        "still by the door: {g:?}"
+        (g - DVec3::new(17.0, 0.0, 2.0)).length() < 0.5,
+        "still at his post by the door: {g:?}"
     );
     for _ in 0..300 {
         app.update_n(1);

@@ -785,8 +785,8 @@ pub struct Cell {
     pub feet: DVec3,
     /// Its door (`game.door`'s name; "" none).
     pub door: String,
-    /// Where the watchman waits while they go in: the middle of the region's guard room (a
-    /// place of kind "lockup"), when it has one.
+    /// Where the watchman waits while they go in: the region's guard post (a place of kind
+    /// "guard_post"), else the middle of its guard room (kind "lockup"), when it has one.
     pub guard_room: Option<DVec3>,
 }
 
@@ -811,21 +811,27 @@ pub fn lockup(world: &mut World, region: &str) -> Option<Cell> {
         .or_else(|| sw.places.iter().find(|p| p.kind == "cell"))?
         .clone();
     let feet = crate::quest_world::place_center(world, &pick)?;
-    // The guard room: the nearest "lockup" place of the cell's region (not the cell itself).
-    let mut rooms: Vec<(f64, DVec3)> = sw
-        .places
-        .iter()
-        .filter(|p| p.kind == "lockup" && p.id != pick.id && p.region == pick.region)
-        .filter_map(|p| crate::quest_world::place_center(world, p))
-        .map(|c| (flat(c, feet), c))
-        .collect();
-    rooms.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Where the watchman waits: the nearest "guard_post" place of the cell's region (a spot
+    // clear of the open cell door and the way in, its `at`), else the middle of the nearest
+    // "lockup" place there (the guard room; not the cell itself).
+    let nearest = |world: &mut World, kind: &str| {
+        let mut at: Vec<(f64, DVec3)> = sw
+            .places
+            .iter()
+            .filter(|p| p.kind == kind && p.id != pick.id && p.region == pick.region)
+            .filter_map(|p| crate::quest_world::place_center(world, p))
+            .map(|c| (flat(c, feet), c))
+            .collect();
+        at.sort_by(|a, b| a.0.total_cmp(&b.0));
+        at.first().map(|a| a.1)
+    };
+    let wait = nearest(world, "guard_post").or_else(|| nearest(world, "lockup"));
     Some(Cell {
         id: pick.id.clone(),
         title: pick.title(),
         feet,
         door: pick.door.clone(),
-        guard_room: rooms.first().map(|r| r.1).filter(|_| pick.kind == "cell"),
+        guard_room: wait.filter(|_| pick.kind == "cell"),
     })
 }
 
@@ -1111,7 +1117,8 @@ fn escort_step(world: &mut World, me: Entity) {
             if flat(g, e.wait_at) < ARRIVE_M {
                 e.leg = Leg::AtCell;
                 e.since = now;
-                walk_guard(world, &e, None);
+                // The last step onto the spot, facing the cell.
+                walk_guard(world, &e, Some(e.wait_at));
                 door(world, &e.door.clone(), true);
                 say(world, &e.guard_name, "InYouGo");
             } else if gap > LAG_M {
