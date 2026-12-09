@@ -237,6 +237,7 @@ pub fn register(app: &mut App) {
     .save_resource::<QuestLog>()
     .save_resource::<Playtime>()
     .init_resource::<PendingCards>()
+    .init_resource::<Moments>()
     .init_resource::<Loading>();
     let s = slots(&app.world);
     app.world.insert_resource(s);
@@ -257,6 +258,27 @@ pub fn write(world: &mut World, id: &str) -> Result<(), String> {
         return Err("nothing to save yet: the character isn't made".into());
     }
     let kind = kind_of(id);
+    // You can save anywhere outside a fight (wiki play/difficulty.md, "Saving"); an autosave
+    // waits for the fight to end (`tick`). One life keeps one save, made by the game.
+    if engine_rpg::defeat::in_fight(world, h) {
+        let down = world
+            .get::<engine_rpg::Defeats>(h)
+            .is_some_and(|d| d.down.is_some());
+        let why = if down {
+            "You can't save now"
+        } else {
+            "You can't save during a fight"
+        };
+        if kind != SaveKind::Auto {
+            toast::notify(world, ToastKind::Warn, "sword", why, "", 2.4);
+        }
+        return Err(why.into());
+    }
+    if kind != SaveKind::Auto && one_life(world) {
+        let why = "One life: the game keeps your save";
+        toast::notify(world, ToastKind::Warn, "heart", why, "", 2.4);
+        return Err(why.into());
+    }
     // The story's copy of the rules (skill_*, level, has_*, ...) is refreshed only while time
     // runs; a save made in a menu after a level up would keep the old one.
     if world.contains_resource::<engine_script::story::StoryFacts>() {
@@ -388,6 +410,7 @@ fn finish_load(world: &mut World) {
         p.autosave_in = 0.0;
         p.since_autosave = 0.0;
     }
+    world.resource_mut::<Moments>().0 = None;
     flow::start_play(world);
 }
 
@@ -563,14 +586,86 @@ pub fn tick(world: &mut World) {
         }
         (due, p.since_autosave >= AUTOSAVE_EVERY_S)
     };
+    // A fight puts an autosave off until it is over.
+    let fighting = hero(world).is_some_and(|h| engine_rpg::defeat::in_fight(world, h));
+    if due && (menu || fighting) {
+        world.resource_mut::<Playtime>().autosave_in = 1.0;
+        return;
+    }
     if (due || periodic)
         && !menu
+        && !fighting
         && let Err(e) = write(world, "autosave")
     {
         tracing::warn!("autosave: {e}");
         world.resource_mut::<Playtime>().since_autosave = 0.0;
     }
 }
+
+/// The hero plays one life (Extreme's choice): no quicksaves or saves of their own, and death
+/// ends the story.
+pub fn one_life(world: &World) -> bool {
+    let mut q = world.try_query_filtered::<&engine_rpg::Defeats, With<crate::Hero>>();
+    q.as_mut()
+        .and_then(|q| q.iter(world).next())
+        .is_some_and(|d| d.one_life)
+}
+
+/// An autosave in a moment (a night's sleep, a town entered, a quest begun or ended): it waits
+/// for menus and fights to close.
+pub fn autosave_soon(world: &mut World) {
+    if *world.resource::<Phase>() == Phase::Play {
+        world.resource_mut::<Playtime>().autosave_in = 1.0;
+    }
+}
+
+/// The game saves when you enter a town and when a quest begins or ends (`Update`; the first
+/// look after a load or a new game only learns what is there).
+pub fn autosave_moments(world: &mut World) {
+    if *world.resource::<Phase>() != Phase::Play {
+        world.resource_mut::<Moments>().0 = None;
+        return;
+    }
+    let towns: Vec<String> = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|sw| {
+            sw.inside
+                .iter()
+                .filter_map(|id| sw.place(id))
+                .filter(|p| p.kind == "town")
+                .map(|p| p.id.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let quests: BTreeMap<String, u8> = world
+        .get_resource::<QuestLog>()
+        .map(|log| {
+            log.quests
+                .iter()
+                .map(|q| (q.id.clone(), q.state as u8))
+                .collect()
+        })
+        .unwrap_or_default();
+    let seen = world.resource::<Moments>().0.clone();
+    let Some((old_towns, old_quests)) = seen.as_ref() else {
+        world.resource_mut::<Moments>().0 = Some((towns, quests));
+        return;
+    };
+    let entered = towns.iter().any(|t| !old_towns.contains(t));
+    let moved = quests.iter().any(|(id, st)| {
+        let begun_or_ended = *st != engine_ui::quests::QuestState::Offered as u8;
+        begun_or_ended && old_quests.get(id) != Some(st)
+    });
+    if entered || moved {
+        autosave_soon(world);
+    }
+    world.resource_mut::<Moments>().0 = Some((towns, quests));
+}
+
+/// The towns the player was in and the quests' states, last frame (a load forgets them, so
+/// what it brings back is not news).
+#[derive(Resource, Debug, Default)]
+pub struct Moments(pub Option<(Vec<String>, BTreeMap<String, u8>)>);
 
 #[cfg(test)]
 mod tests {
@@ -738,6 +833,7 @@ mod tests {
             "Belongings",
             "WorldItem",
             "ItemContainer",
+            "Defeats",
         ] {
             assert!(names.contains(&kept), "{kept} is not kept: {names:?}");
         }
@@ -745,6 +841,52 @@ mod tests {
         for kept in ["GameClock", "QuestLog", "Playtime"] {
             assert!(res.contains(&kept), "{kept} is not kept: {res:?}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn no_saving_in_a_fight_or_while_down() {
+        let dir = std::env::temp_dir().join(format!("rpg_fight_{}", std::process::id()));
+        let mut app = app(&dir);
+        // The refusals say so on a toast.
+        app.world.init_resource::<engine_ui::theme::Theme>();
+        *app.world.resource_mut::<Phase>() = Phase::Play;
+        let h = player(&mut app.world);
+        assert!(app.world.get::<engine_rpg::Defeats>(h).is_some());
+        let brawler = app.world.spawn(Name::new("Tam Holm")).id();
+        app.world.write_message(engine::world::DamageEvent {
+            target: h,
+            amount: 2.0,
+            kind: engine::world::DamageKind::Blunt,
+            point: DVec3::ZERO,
+            impulse: Vec3::ZERO,
+            source: Some(brawler),
+        });
+        app.update();
+        let refused = write(&mut app.world, "quicksave");
+        assert_eq!(refused, Err("You can't save during a fight".to_string()));
+        // An autosave due waits for the fight.
+        app.world.resource_mut::<Playtime>().autosave_in = 0.01;
+        app.update();
+        assert!(
+            app.world.resource::<Playtime>().autosave_in > 0.0,
+            "put off"
+        );
+        // The fight over (fifteen quiet seconds), saving works again.
+        app.world
+            .get_mut::<engine_rpg::Defeats>(h)
+            .unwrap()
+            .fight
+            .last_s -= 100.0;
+        app.update();
+        assert!(write(&mut app.world, "quicksave").is_ok());
+        // One life: only the game's own saves.
+        app.world
+            .get_mut::<engine_rpg::Defeats>(h)
+            .unwrap()
+            .one_life = true;
+        assert!(write(&mut app.world, "quicksave").is_err());
+        assert!(write(&mut app.world, "autosave").is_ok());
         let _ = std::fs::remove_dir_all(dir);
     }
 

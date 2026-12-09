@@ -1139,7 +1139,168 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: None,
         },
+        Step {
+            name: "76_down",
+            // Old Sorrel beats you down on the Bell Road outside Halfbell's gate, in the
+            // afternoon. The screen goes dark over it: who did it.
+            enter: |w| {
+                close_menus(w);
+                crouch(w, false);
+                to_hour(w, 15.5);
+                on_the_road(w);
+                let sorrel = facing_you(w, "old_sorrel", "Old Sorrel", 1.7);
+                beat_down(w, sorrel);
+            },
+            frames: 28,
+            check: Some(down_note),
+        },
+        Step {
+            name: "77_robbed_dark",
+            // While it is dark: where you woke, and what she took.
+            enter: |_| {},
+            frames: 40,
+            check: Some(down_note),
+        },
+        Step {
+            name: "78_robbed_road",
+            // Hours later, by the road, away from her, hurt and poorer: the toasts say what.
+            enter: |_| {},
+            frames: 92,
+            check: Some(down_note),
+        },
+        Step {
+            name: "79_cell",
+            // Hob Garrow of the watch beats you down at the gate: you wake in Halfbell's cell.
+            enter: |w| {
+                close_menus(w);
+                // Old Sorrel has gone back to her mill.
+                if let Some(s) = named(w, "Old Sorrel") {
+                    call(w, "npc.despawn", json!({"id": s.to_bits()}));
+                    if w.get_entity(s).is_ok() {
+                        w.despawn(s);
+                    }
+                }
+                to_hour(w, 11.0);
+                guard_at_gate(w);
+                at_gate(w);
+                let hob = named(w, "Hob Garrow");
+                beat_down(w, hob);
+            },
+            frames: 170,
+            check: Some(down_note),
+        },
+        Step {
+            name: "80_wolf_death",
+            // A wolf on the Bell Road: no one robs you, you die. The death screen.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 17.0);
+                on_the_road(w);
+                let wolf = wolf_facing_you(w);
+                beat_down(w, wolf);
+            },
+            frames: 64,
+            check: Some(down_note),
+        },
     ]
+}
+
+/// On the Bell Road outside Halfbell's gate, looking down the road.
+fn on_the_road(w: &mut World) {
+    at_place_pitched(
+        w,
+        crate::halfbell::HALFBELL,
+        [-19.0, 0.0, 1.2],
+        [-1.0, 0.0, 0.08],
+        2.6,
+        -0.12,
+    );
+}
+
+/// The person `id` (spawned if not here) `m` metres in front of the player, facing them.
+fn facing_you(w: &mut World, id: &str, name: &str, m: f64) -> Option<Entity> {
+    if named(w, name).is_none() {
+        call(w, "game.people", json!({"spawn": id}));
+    }
+    let Some(e) = named(w, name) else {
+        tracing::warn!("tour: no {name}");
+        return None;
+    };
+    let h = hero(w)?;
+    let t = *w.get::<Transform>(h)?;
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero();
+    let feet = t.translation - DVec3::Y * 0.95;
+    let at = feet + fwd.as_dvec3() * m;
+    let facing = -fwd;
+    call(
+        w,
+        "npc.errand",
+        json!({"who": e.to_bits(), "task": "go_to", "at": [at.x, at.y, at.z],
+               "facing": [facing.x, facing.y, facing.z], "action": "watch"}),
+    );
+    let tr = Transform::from_translation(at)
+        .with_rotation(Quat::from_rotation_y((-facing.x).atan2(-facing.z)));
+    w.entity_mut(e).insert((tr, GlobalTransform::from(tr)));
+    Some(e)
+}
+
+/// A wolf a couple of metres in front of the player.
+fn wolf_facing_you(w: &mut World) -> Option<Entity> {
+    let h = hero(w)?;
+    let t = *w.get::<Transform>(h)?;
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero();
+    let at = t.translation - DVec3::Y * 0.95 + fwd.as_dvec3() * 2.2;
+    let out = engine::core::registry::call_api(
+        w,
+        "npc.spawn_animal",
+        json!({"species": "wolf", "position": [at.x, at.y, at.z], "name": "a wolf"}),
+    );
+    match out {
+        Ok(v) => engine::core::registry::resolve_entity(w, &v["id"])
+            .ok()
+            .filter(|e| w.get_entity(*e).is_ok()),
+        Err(e) => {
+            tracing::warn!("tour: no wolf: {e}");
+            None
+        }
+    }
+}
+
+/// Three hard blows from `by` take the player's health to nothing.
+fn beat_down(w: &mut World, by: Option<Entity>) {
+    let Some(h) = hero(w) else {
+        return;
+    };
+    let max = w
+        .get::<engine_rpg::Vitals>(h)
+        .map_or(100.0, |v| v.max_health);
+    let at = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+    for _ in 0..3 {
+        w.write_message(engine::world::DamageEvent {
+            target: h,
+            amount: max * 0.45,
+            kind: engine::world::DamageKind::Blunt,
+            point: at + DVec3::Y * 0.6,
+            impulse: Vec3::ZERO,
+            source: by,
+        });
+    }
+}
+
+/// The player's defeats and the dark's words, in the log.
+fn down_note(w: &mut World) {
+    let d = engine::core::registry::call_api(w, "rpg.defeats", json!({}));
+    tracing::info!("tour: defeats {d:?}");
+    let show = w.resource::<crate::down::DownShow>().clone();
+    tracing::info!(
+        "tour: down {:?}: {} / {} / {}",
+        show.stage,
+        show.title,
+        show.sub,
+        show.line
+    );
 }
 
 /// Behind Hob Garrow at Halfbell's gate, looking out at the road over his shoulder.

@@ -36,6 +36,7 @@ mod arena;
 mod beds;
 mod builder;
 mod doors;
+mod down;
 mod farmer;
 mod film;
 mod flow;
@@ -118,6 +119,10 @@ pub struct GameArgs {
     pub footprints: Option<PathBuf>,
     /// Film the opening into this folder.
     pub film: Option<PathBuf>,
+    /// Combat difficulty: easy, medium, hard, very_hard, extreme.
+    pub difficulty: Option<String>,
+    /// One life for a new character: one save the game keeps, and death ends the story.
+    pub one_life: bool,
 }
 
 impl GameArgs {
@@ -149,6 +154,8 @@ impl GameArgs {
             at: value("--at"),
             footprints: value("--footprints").map(PathBuf::from),
             film: value("--film").map(PathBuf::from),
+            difficulty: value("--difficulty"),
+            one_life: args.iter().any(|a| a == "--one-life"),
             // A film is a new game as the Valley hand, whose dawn the opening begins with.
             origin: value("--origin")
                 .or_else(|| value("--film").map(|_| "valley_hand".to_string())),
@@ -251,6 +258,16 @@ fn main() {
     // The game keeps time: the sun follows the clock, waits and sleep jump it. A new game
     // starts at half past eight in the morning.
     app.insert_resource(engine::world::GameClock::at(0, 8.5));
+    // `--difficulty`: how hard enemies fight, and who kills rather than robs.
+    if let Some(tier) = args
+        .difficulty
+        .as_deref()
+        .and_then(engine_rpg::defeat::tier_from)
+    {
+        app.world
+            .get_resource_or_insert_with(engine::world::combat::CombatDifficulty::default)
+            .tier = tier;
+    }
     app.insert_resource(args.clone())
         .init_resource::<Phase>()
         .init_resource::<flow::MenuPause>()
@@ -274,6 +291,7 @@ fn main() {
     thief::register(&mut app);
     sneak::register(&mut app);
     standing::register(&mut app);
+    down::register(&mut app);
     app.add_systems(
         Startup,
         (
@@ -300,6 +318,7 @@ fn main() {
             mirror::events,
             saves::answers,
             saves::tick,
+            saves::autosave_moments,
         )
             .chain(),
     )

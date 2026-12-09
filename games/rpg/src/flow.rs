@@ -259,6 +259,13 @@ pub fn apply_draft(world: &mut World) -> Result<(), String> {
     let mut args = serde_json::to_value(&c).map_err(|e| e.to_string())?;
     args["who"] = json!(hero.to_bits());
     engine::core::registry::call_api(world, "rpg.new_character", args)?;
+    if world.resource::<GameArgs>().one_life {
+        engine::core::registry::call_api(
+            world,
+            "rpg.difficulty",
+            json!({"one_life": true, "who": hero.to_bits()}),
+        )?;
+    }
     Ok(())
 }
 
@@ -709,10 +716,12 @@ pub fn keys(world: &mut World) {
     if *world.resource::<Phase>() != Phase::Play {
         return;
     }
+    // Down, the going-down screen has the keys (quickload still works).
+    let down_now = crate::down::hero_down(world);
     let Some(keys) = world.get_resource::<ButtonInput<KeyCode>>() else {
         return;
     };
-    let pressed = |k: KeyCode| keys.just_pressed(k);
+    let pressed = |k: KeyCode| keys.just_pressed(k) && (!down_now || k == KeyCode::F9);
     let (inv, sheet, journal, pause, quick, quickload) = (
         pressed(KeyCode::I) || pressed(KeyCode::Tab),
         pressed(KeyCode::K),

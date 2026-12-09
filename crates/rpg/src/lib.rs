@@ -37,6 +37,7 @@
 //! Systems run in `Update`, in `UpdateSet::Logic`.
 
 pub mod api;
+pub mod defeat;
 pub mod hooks;
 pub mod items;
 pub mod loot;
@@ -53,6 +54,7 @@ use std::collections::VecDeque;
 use engine_core::prelude::*;
 use thievery::lock_word;
 
+pub use defeat::{Defeats, Foe};
 pub use items::{Belongings, CharacterStats, ItemDef, Slot, Stack};
 pub use origins::{Creation, NewCharacter};
 pub use records::RpgRecords;
@@ -246,6 +248,27 @@ pub enum RpgEvent {
         level: String,
         rose: bool,
     },
+    /// The player went down: `by` (a name, or "a fall"), what they are (a
+    /// [`defeat::FoeKind`] name) and what comes of it (a [`defeat::Outcome`] name).
+    Defeated {
+        who: Entity,
+        by: String,
+        kind: String,
+        outcome: String,
+    },
+    /// The player came round after going down (`line`: where and what happened).
+    Woke {
+        who: Entity,
+        outcome: String,
+        line: String,
+    },
+    /// Robbed while down: `chits` and an item (an id, or empty).
+    Robbed {
+        who: Entity,
+        by: String,
+        chits: u64,
+        item: String,
+    },
 }
 
 impl RpgEvent {
@@ -348,6 +371,21 @@ impl RpgEvent {
                 format!("Talk of your {kind} dies down")
             }
             RpgEvent::Fame { kind, level, .. } => format!("Talk of you dies down: {level} {kind}"),
+            RpgEvent::Defeated { by, outcome, .. } if outcome == "death" => {
+                format!("Killed by {by}")
+            }
+            RpgEvent::Defeated { by, .. } => format!("{} put you down", capital(by)),
+            RpgEvent::Woke { line, .. } => line.clone(),
+            RpgEvent::Robbed {
+                by, chits, item, ..
+            } => {
+                let item = (!item.is_empty()).then(|| defeat::the(&item_name(item)));
+                match (chits, item) {
+                    (0, Some(i)) => format!("{by} took {i}"),
+                    (c, None) => format!("{by} took {c} chits"),
+                    (c, Some(i)) => format!("{by} took {c} chits and {i}"),
+                }
+            }
         }
     }
 
@@ -375,7 +413,10 @@ impl RpgEvent {
             | RpgEvent::Regard { who, .. }
             | RpgEvent::Rank { who, .. }
             | RpgEvent::Refused { who, .. }
-            | RpgEvent::Fame { who, .. } => *who,
+            | RpgEvent::Fame { who, .. }
+            | RpgEvent::Defeated { who, .. }
+            | RpgEvent::Woke { who, .. }
+            | RpgEvent::Robbed { who, .. } => *who,
         }
     }
 }
@@ -540,6 +581,8 @@ impl Plugin for RpgPlugin {
                 world::prompt,
                 world::interact,
                 hooks::take_damage,
+                defeat::track_fight,
+                defeat::has_went_down.pipe(engine_core::schedule::queue_when(defeat::fall)),
                 hooks::blocks,
                 hooks::kills,
                 hooks::motion,
@@ -556,6 +599,7 @@ impl Plugin for RpgPlugin {
         api::register(app);
         thievery::register(app);
         reputation::register(app);
+        defeat::register(app);
     }
 }
 

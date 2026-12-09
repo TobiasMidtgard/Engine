@@ -263,6 +263,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
         f.insert("carry_kg".into(), json!(st.carried_kg));
     }
     reputation::facts(world, e, &mut f);
+    crate::defeat::facts(world, e, &mut f);
     f
 }
 
@@ -407,6 +408,7 @@ pub fn register(app: &mut App) {
                 belongings,
                 made.vitals,
                 reputation::Reputation::default(),
+                crate::defeat::Defeats::default(),
             ));
             bump(world);
             Ok(describe(world, e))
@@ -885,7 +887,8 @@ pub fn register(app: &mut App) {
         "Flat facts for dialogue and quests: skill_<id>, attr_<name>, level, chits, marks, \
          origin, keepsake, perk_<skill>_<perk>, has_<item>, health, carry_kg, fame and infamy \
          (0..4), standing_<region or faction> (-100..100), tier_<..> (-2..4), rank_<faction> \
-         (1 the first); version changes with them.",
+         (1 the first), defeats, robbed, beaten_by_<name>, paid_lives, one_life, in_fight, \
+         down, difficulty (0 Easy .. 4 Extreme); version changes with them.",
         r#"{}"#,
         |world, args| {
             let e = who(world, &args)?;

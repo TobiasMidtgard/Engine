@@ -608,6 +608,10 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
             }
             RpgEvent::Fame { rose, .. } => (good_or_bad(!*rose), "dagger", "Infamy", 4.5),
             RpgEvent::Refused { .. } => (ToastKind::Bad, "coins", "", 3.5),
+            // The going-down screen says these, and toasts them as it clears (`down`).
+            RpgEvent::Defeated { .. } | RpgEvent::Woke { .. } | RpgEvent::Robbed { .. } => {
+                continue;
+            }
             RpgEvent::Used {
                 stopped_bleeding: true,
                 ..

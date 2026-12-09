@@ -79,6 +79,8 @@ pub fn sleep(world: &mut World, bed: Bed) {
             if bed.rent > 0 && !bed.inn.is_empty() {
                 let _ = call(world, "story.facts", json!({"set": {"lodging": bed.inn}}));
             }
+            // The game saves when you sleep (wiki play/difficulty.md, "Saving").
+            crate::saves::autosave_soon(world);
             ("You sleep the night through".to_string(), "good")
         }
         Err(e) => (format!("You can't sleep here: {e}"), "bad"),

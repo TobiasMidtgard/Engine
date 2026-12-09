@@ -766,6 +766,17 @@ pub fn pickpocket(
         return Ok(json!({"ok": true, "lifted": false, "caught": true, "chance": p.chance}));
     }
     let records = world.resource::<RpgRecords>().clone();
+    // What a robber took off you is yours again when you lift it back (not stolen).
+    let my_name = world
+        .get::<Name>(who)
+        .map_or(String::new(), |n| n.as_str().to_string());
+    let yours = item != "chit"
+        && !my_name.is_empty()
+        && world.get::<Belongings>(victim).is_some_and(|b| {
+            b.stacks.iter().any(|s| {
+                s.item == item && s.worn.is_none() && s.stolen_from.as_deref() == Some(&my_name)
+            })
+        });
     {
         let Some(mut theirs) = world.get_mut::<Belongings>(victim) else {
             return Ok(fail("they carry nothing"));
@@ -785,7 +796,7 @@ pub fn pickpocket(
             mine.chits += p.value_chits;
             mine.dirty = true;
         } else {
-            mine.add(&records, item, p.count, Some(&name))?;
+            mine.add(&records, item, p.count, (!yours).then_some(name.as_str()))?;
         }
     }
     let count = if item == "chit" {
@@ -795,20 +806,20 @@ pub fn pickpocket(
     };
     push_events(
         world,
-        vec![
-            RpgEvent::Took {
-                who,
-                item: item.to_string(),
-                count,
-                from: Some(name.clone()),
-            },
-            RpgEvent::Stole {
-                who,
-                item: item.to_string(),
-                count,
-                owner: name.clone(),
-            },
-        ],
+        vec![RpgEvent::Took {
+            who,
+            item: item.to_string(),
+            count,
+            from: Some(name.clone()),
+        }]
+        .into_iter()
+        .chain((!yours).then(|| RpgEvent::Stole {
+            who,
+            item: item.to_string(),
+            count,
+            owner: name.clone(),
+        }))
+        .collect(),
     );
     teach(
         world,
@@ -820,7 +831,7 @@ pub fn pickpocket(
     bump(world);
     Ok(
         json!({"ok": true, "lifted": true, "caught": false, "chance": p.chance,
-              "item": item, "count": count}),
+              "item": item, "count": count, "yours": yours}),
     )
 }
 

@@ -8,6 +8,7 @@ use engine_world::combat::{BodyHit, CombatSkills, ItemClass, Loadout};
 use engine_world::locomotion::{LocomotionMode, LocomotionState};
 use engine_world::{DamageEvent, DamageKind, Died, GameClock, TimeSkipped};
 
+use crate::defeat::{Defeats, WentDown};
 use crate::items::{
     ArmourWeight, Belongings, CLASSES, CharacterStats, FIST_DAMAGE, Slot, class_skill,
 };
@@ -36,8 +37,9 @@ fn name_of(names: &Query<&Name>, e: Entity) -> String {
 pub fn take_damage(
     mut hits: MessageReader<DamageEvent>,
     mut died: MessageWriter<Died>,
+    mut went_down: MessageWriter<WentDown>,
     mut uses: MessageWriter<SkillUse>,
-    mut bodies: Query<(&mut Vitals, Option<&CharacterStats>)>,
+    mut bodies: Query<(&mut Vitals, Option<&CharacterStats>, Has<Defeats>)>,
     attackers: Query<&Belongings, With<Skills>>,
     learners: Query<(), With<Skills>>,
     names: Query<&Name>,
@@ -49,7 +51,7 @@ pub fn take_damage(
             continue;
         }
         let mut amount = hit.amount;
-        if let Ok((mut v, stats)) = bodies.get_mut(hit.target) {
+        if let Ok((mut v, stats, goes_down)) = bodies.get_mut(hit.target) {
             if let Some(s) = stats {
                 amount *= match hit.kind {
                     DamageKind::Fire => 1.0 - s.resist_fire,
@@ -74,7 +76,18 @@ pub fn take_damage(
                         v.poise = (v.poise - amount * 0.5).max(0.0);
                     }
                 }
-                if v.health <= 0.0 {
+                if v.health <= 0.0 && goes_down {
+                    // The player: who did it decides what follows (`defeat`).
+                    v.health = 0.0;
+                    v.down = true;
+                    went_down.write(WentDown {
+                        who: hit.target,
+                        by: hit.source,
+                        cause: hit.kind,
+                        point: hit.point,
+                        outcome: None,
+                    });
+                } else if v.health <= 0.0 {
                     v.health = 0.0;
                     v.down = true;
                     died.write(Died {
@@ -386,7 +399,7 @@ pub fn vitals(
                 v.health = (v.health + rate * v.max_health * dt).min(v.max_health);
             }
         }
-        if v.healing > 0.0 {
+        if v.healing > 0.0 && !v.down {
             let h = v.healing.min(v.healing_rate.max(1.0) * dt);
             v.healing -= h;
             v.health = (v.health + h).min(v.max_health);
