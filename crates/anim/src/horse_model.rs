@@ -99,6 +99,8 @@ pub struct HorseCharacter {
     pub coat: Option<engine_world::FurCoat>,
     /// The first index of the hair cards in `mesh` (drawn until the shared fur shows).
     pub cards_from: u32,
+    /// Actions made for `logic` (registered with it); empty when the horse's own clips fit.
+    pub clips: Vec<crate::clip::AnimationClip>,
 }
 
 /// A leg found in the file.
@@ -553,6 +555,7 @@ pub fn from_rigged_horse(
         tail,
         coat: fur,
         cards_from,
+        clips: Vec::new(),
     })
 }
 
@@ -1786,11 +1789,12 @@ fn has_bones(file: &Skeleton, bones: &QuadrupedBones) -> bool {
 pub fn from_generated_horse(path: &str, withers: f32) -> Result<HorseCharacter, String> {
     let (template, body) = horse_template(withers)?;
     let body_at: Vec<Vec3> = body.vertices.iter().map(|v| v.position).collect();
+    // Named with its size, so its actions (made for it) are its own.
     let (model, landmarks) = crate::animal_model::fit_model(
         path,
         &template,
         (&body_at, &body.indices),
-        horse::SKELETON,
+        &format!("{}@{:.0}cm", horse::SKELETON, withers * 100.0),
     )?;
     horse_character(model, &landmarks, withers / template_withers()?)
 }
@@ -1811,6 +1815,11 @@ fn horse_character(
     } = model;
     hang_tail(&mut logic, &mut mesh, s)?;
     let fitted = fitted_on(&logic, &mesh, m, s);
+    // The actions on its own neck and shoulders, the muzzle as far from the model's nose
+    // (in the head's frame) as the horse's is from its own.
+    let head = logic.rest_model[logic.bone("head")];
+    let muzzle = horse::MUZZLE + head.inverse().transform_point(m.nose) / s - template_marks()?.1;
+    let clips = horse::fitted_actions(&logic, s, muzzle);
     let mut gait = horse::gait();
     for leg in &mut gait.legs {
         if let Some(hoof) = leg.bones.last().and_then(|b| logic.index_of(b)) {
@@ -1867,6 +1876,7 @@ fn horse_character(
         tail,
         coat: None,
         cards_from,
+        clips,
     })
 }
 
@@ -2112,13 +2122,20 @@ fn mane_color(
 
 /// Withers height of the procedural horse as the quadruped autorig finds it.
 fn template_withers() -> Result<f32, String> {
-    static WITHERS: std::sync::OnceLock<Result<f32, String>> = std::sync::OnceLock::new();
-    WITHERS
+    template_marks().map(|t| t.0)
+}
+
+/// The procedural horse's withers height and its nose in its head bone's frame.
+fn template_marks() -> Result<(f32, Vec3), String> {
+    static MARKS: std::sync::OnceLock<Result<(f32, Vec3), String>> = std::sync::OnceLock::new();
+    MARKS
         .get_or_init(|| {
             let body = horse::mesh();
             let at: Vec<Vec3> = body.vertices.iter().map(|v| v.position).collect();
             let t = crate::autorig::quadruped::landmarks(&at, &body.indices)?;
-            Ok(t.withers.y - t.ground)
+            let s = horse::skeleton();
+            let head = s.rest_model[s.bone("head")].inverse();
+            Ok((t.withers.y - t.ground, head.transform_point(t.nose)))
         })
         .clone()
 }
@@ -2184,9 +2201,13 @@ fn register(world: &mut World, c: HorseCharacter) -> LoadedHorse {
         let mut meshes = world.get_resource_or_init::<Assets<SkinnedMesh>>();
         (meshes.add(c.mesh), meshes.add(bare))
     };
-    let logic = world
-        .get_resource_or_init::<AnimationLibrary>()
-        .add_skeleton(c.logic);
+    let logic = {
+        let mut library = world.get_resource_or_init::<AnimationLibrary>();
+        for clip in c.clips {
+            library.add_clip(clip);
+        }
+        library.add_skeleton(c.logic)
+    };
     LoadedHorse {
         skeleton: logic.name.clone(),
         mesh,

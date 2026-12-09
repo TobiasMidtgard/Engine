@@ -43,7 +43,8 @@ compresses and stretches.
   plants the feet flat on a wall 0.55 m off with the body leaning 32° from it, the inside
   arm held out toward it and the head level, and `wall_ik` moves the feet onto the wall that
   is actually there (`build/humanoid/parkour.rs`).
-- **Animal actions.** A horse grazes, drinks, rears, shakes its head and paws; a dog sits,
+- **Animal actions.** A horse grazes (its neck solved so its lips reach the grass, the head
+  hanging steeply and the forehand lowered), drinks, rears, shakes its head and paws; a dog sits,
   lies down (from standing or from the sit), bows to play, shakes off and sniffs a trail.
   Each is a clip played over the gait that frees the legs it moves with `release` curves
   (`build::quadruped`, poses keyed as body, neck, tail and folded legs placed by IK) and puts
@@ -214,7 +215,11 @@ compresses and stretches.
   tail's bones are hung as the paddock horse's, clear of the rump (the model's own sculpted
   tail rides the dock). Normals that point into the body, as some exporters write them, are
   turned out on import. Behind each hip the buttock is mostly the trunk's, so it stretches
-  rather than rolling round with the thigh at full reach. `generated_shots` renders them (`animals`, `animal_probe`, `animal_dump`,
+  rather than rolling round with the thigh at full reach. Its actions are made for its own
+  rig (`horse::fitted_actions`, named with its size, `horse_graze@150cm.<file>`): the neck
+  bends until the muzzle (placed from the model's own nose) reaches the grass or the trough
+  as the paddock horse's does, the head held at the same angle, and a foreleg lifted to rear
+  or paw keeps to the model's own shoulder. `generated_shots` renders them (`animals`, `animal_probe`, `animal_dump`,
   `animal_film`, and `animal_gaits`: one animal walking, trotting and turning, or with
   `GAIT_COURSE=fast` up through every gait to the gallop and back; `GAIT_SIDE` films it
   side on).

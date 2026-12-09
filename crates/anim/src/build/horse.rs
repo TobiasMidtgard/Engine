@@ -5,7 +5,7 @@
 use engine_core::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use super::quadruped::{Leg, Rig, Stance, action_clip};
+use super::quadruped::{Leg, Rig, Stance, action_clip, sample, sized_name};
 use super::sdf::{Body, Paint, Shape};
 use super::{PoseBuilder, bone, cycle_sin};
 use crate::clip::AnimationClip;
@@ -807,8 +807,150 @@ fn idle(s: &Skeleton) -> AnimationClip {
 
 pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     let mut out = vec![idle(s)];
-    out.extend(actions(s));
+    out.extend(actions(s, None));
     out
+}
+
+/// The horse's actions for a horse rig fitted to a model (`s`, at `scale` times this horse's
+/// size, its muzzle at `muzzle` in its head's frame at scale 1), named for it with
+/// [`sized_name`] (`horse_graze@150cm.model` for `horse@150cm.model`): the head goes down
+/// until the muzzle is as low as this horse's, held the way this horse holds it, whatever the
+/// model's neck is like, and a foreleg lifted to rear or paw keeps to its own shoulder.
+pub fn fitted_actions(s: &Skeleton, scale: f32, muzzle: Vec3) -> Vec<AnimationClip> {
+    actions(s, Some(&Fit::new(s, scale, muzzle)))
+}
+
+/// How the actions carry over to a fitted horse rig (see [`fitted_actions`]).
+struct Fit {
+    scale: f32,
+    /// The fitted skeleton brought to scale 1.
+    unit: Skeleton,
+    template: Skeleton,
+    muzzle: Vec3,
+    /// Each leg's top at scale 1, the fitted rig's less this horse's.
+    tops: [Vec3; 4],
+}
+
+impl Fit {
+    fn new(s: &Skeleton, scale: f32, muzzle: Vec3) -> Fit {
+        let rest = s
+            .rest
+            .iter()
+            .map(|x| crate::xform::Xf {
+                t: x.t / scale,
+                ..*x
+            })
+            .collect();
+        let unit = Skeleton::from_parts(&s.name, s.names.to_vec(), s.parents.to_vec(), rest, None);
+        let template = skeleton();
+        let tops = std::array::from_fn(|leg| {
+            let top = RIG.legs[leg][0];
+            unit.rest_model[unit.bone(top)].t - template.rest_model[template.bone(top)].t
+        });
+        Fit {
+            scale,
+            unit,
+            template,
+            muzzle,
+            tops,
+        }
+    }
+
+    /// Neck pitches for the fitted rig that bring its muzzle down to `aim`'s height (m at
+    /// scale 1) with the head's poll-to-muzzle line `aim`'s degrees below level ahead (`None`:
+    /// as low as `base`'s brings this horse's, the head as it holds it). The neck's own
+    /// pitches are scaled to the first that reaches, by bisection (past `base`'s, only the
+    /// root's), and the head's is set to hold the angle.
+    fn neck(&self, base: Stance, aim: Option<(f32, f32)>) -> [f32; 4] {
+        let (nose, dir) = head_pose(&self.template, MUZZLE, &base);
+        let (goal, want) = match aim {
+            Some((height, below)) => {
+                let below = below.to_radians();
+                (height, (-below.sin()).atan2(-below.cos()))
+            }
+            None => (nose.y, dir.y.atan2(dir.z)),
+        };
+        let wrap = |a: f32| {
+            (a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
+        };
+        let pose = |t: f32| -> ([f32; 4], f32) {
+            let mut st = base;
+            // Past the pose's own bend, only the neck's root goes on swinging down (bending
+            // every bone further would curl the nose under).
+            let k = t.min(1.0);
+            st.neck = [base.neck[0] * t, base.neck[1] * k, base.neck[2] * k, 0.0];
+            let (_, d0) = head_pose(&self.unit, self.muzzle, &st);
+            st.neck[3] = 10.0;
+            let (_, d1) = head_pose(&self.unit, self.muzzle, &st);
+            let a0 = d0.y.atan2(d0.z);
+            let per = wrap(d1.y.atan2(d1.z) - a0) / 10.0;
+            st.neck[3] = if per.abs() > 1e-6 {
+                (wrap(want - a0) / per).clamp(-90.0, 90.0)
+            } else {
+                base.neck[3]
+            };
+            let (nose, _) = head_pose(&self.unit, self.muzzle, &st);
+            (st.neck, nose.y)
+        };
+        let steps = 44;
+        let at = |i: usize| 2.2 * i as f32 / steps as f32;
+        let (mut lo, mut hi) = match (0..=steps).find(|&i| pose(at(i)).1 <= goal) {
+            Some(0) => (0.0, 0.0),
+            Some(i) => (at(i - 1), at(i)),
+            None => {
+                let low = (0..=steps)
+                    .min_by(|a, b| pose(at(*a)).1.total_cmp(&pose(at(*b)).1))
+                    .unwrap_or(steps);
+                (at(low), at(low))
+            }
+        };
+        for _ in 0..24 {
+            let mid = 0.5 * (lo + hi);
+            if pose(mid).1 > goal {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        pose(hi).0
+    }
+
+    /// A foreleg's free pose moved with the fitted rig's shoulder.
+    fn leg(&self, leg: usize, l: Leg) -> Leg {
+        match l {
+            Leg::Free {
+                joint,
+                cannon,
+                end,
+                pole,
+            } => Leg::Free {
+                joint: joint + self.tops[leg],
+                cannon,
+                end,
+                pole,
+            },
+            l => l,
+        }
+    }
+}
+
+/// Where the muzzle (`muzzle`, in the head's frame) is in `base`'s first pose on `s` at scale
+/// 1, and which way it lies from the head.
+fn head_pose(s: &Skeleton, muzzle: Vec3, base: &Stance) -> (Vec3, Vec3) {
+    let keys = [base.at(0.0), base.at(1.0)];
+    let (posed, _) = sample(&RIG, s, 1.0, &keys, 0.0);
+    let mut local = s.rest.clone();
+    for (b, x) in &posed {
+        let k = s.bone(b);
+        local[k].r = x.r;
+        if x.t != Vec3::ZERO {
+            local[k].t = x.t;
+        }
+    }
+    let mut model = s.rest_model.clone();
+    s.to_model(&local, &mut model);
+    let head = &model[s.bone("head")];
+    (head.transform_point(muzzle), head.r * muzzle)
 }
 
 /// What the horse's actions move.
@@ -858,26 +1000,61 @@ pub const ACTIONS: [&str; 5] = ["graze", "drink", "rear", "shake", "paw"];
 /// Where the muzzle is in the head bone's frame (the head bone sits at the poll), m.
 pub const MUZZLE: Vec3 = Vec3::new(0.0, -0.34, -0.42);
 
-fn actions(s: &Skeleton) -> Vec<AnimationClip> {
+/// How high the muzzle comes down to graze, m (at full size): lips on the grass.
+const GRAZE_MUZZLE: f32 = 0.06;
+/// How steeply the head hangs to graze: its poll-to-muzzle line, degrees below level ahead.
+const GRAZE_HEAD: f32 = 80.0;
+
+/// How high the head bone (the poll) is at rest, m: a horse of another size reaches with its
+/// muzzle scaled by its own head's height over this.
+pub fn head_height() -> f32 {
+    static HEAD: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
+    *HEAD.get_or_init(|| {
+        let s = skeleton();
+        s.rest_model[s.bone("head")].t.y
+    })
+}
+
+fn actions(s: &Skeleton, fit: Option<&Fit>) -> Vec<AnimationClip> {
     let rest = Stance::REST;
+    // This horse's own rig is fitted to itself (its neck still solved to reach the grass).
+    let own;
+    let fit = match fit {
+        Some(f) => f,
+        None => {
+            own = Fit::new(s, 1.0, MUZZLE);
+            &own
+        }
+    };
+    let scale = fit.scale;
+    let name = |action: &str| sized_name(&format!("horse_{action}"), &s.name);
+    // The neck's pitches for a pose (down to a height with the head at an angle, or as low
+    // and as this horse's goes), and a free leg's, on this rig.
+    let neck = |base: Stance, aim: Option<(f32, f32)>| fit.neck(base, aim);
+    let leg = |k: usize, l: Leg| fit.leg(k, l);
     // Head down to the grass, nibbling and moving on a little, then up.
+    // The forehand lowered and tipped forward, so the neck can slope ahead to the grass.
     let down = Stance {
-        body: Vec3::new(0.0, -0.03, 0.0),
-        pitch: -4.0,
-        neck: [-58.0, -22.0, -12.0, -18.0],
+        body: Vec3::new(0.0, -0.06, 0.0),
+        pitch: -8.0,
+        neck: [-60.0, -8.0, -4.0, -18.0],
         tail: -4.0,
         ..rest
     };
+    let down = Stance {
+        neck: neck(down, Some((GRAZE_MUZZLE, GRAZE_HEAD))),
+        ..down
+    };
     let nibble = |at: f32, yaw: f32, nod: f32| Stance {
         neck_yaw: [yaw, yaw * 0.6, yaw * 0.3, 0.0],
-        neck: [-58.0, -22.0, -12.0, -18.0 + nod],
+        neck: [down.neck[0], down.neck[1], down.neck[2], down.neck[3] + nod],
         ..down.at(at)
     };
     let graze = action_clip(
         &RIG,
         s,
-        1.0,
-        "horse_graze",
+        scale,
+        &name("graze"),
         &[
             rest.at(0.0),
             down.at(1.3),
@@ -896,15 +1073,24 @@ fn actions(s: &Skeleton) -> Vec<AnimationClip> {
         pitch: -2.0,
         ..rest
     };
+    let low = Stance {
+        neck: neck(low, None),
+        ..low
+    };
     let pull = |at: f32, k: f32| Stance {
-        neck: [-38.0 - 2.0 * k, -16.0, -8.0, -20.0 - 3.0 * k],
+        neck: [
+            low.neck[0] - 2.0 * k,
+            low.neck[1],
+            low.neck[2],
+            low.neck[3] - 3.0 * k,
+        ],
         ..low.at(at)
     };
     let drink = action_clip(
         &RIG,
         s,
-        1.0,
-        "horse_drink",
+        scale,
+        &name("drink"),
         &[
             rest.at(0.0),
             low.at(1.1),
@@ -953,8 +1139,8 @@ fn actions(s: &Skeleton) -> Vec<AnimationClip> {
         neck: [14.0, 6.0, 4.0, 14.0],
         tail: -12.0,
         legs: [
-            mirror(folded(a, 0.05 * a)),
-            folded(b, 0.05 * b),
+            leg(0, mirror(folded(a, 0.05 * a))),
+            leg(1, folded(b, 0.05 * b)),
             Leg::Planted,
             Leg::Planted,
         ],
@@ -963,8 +1149,8 @@ fn actions(s: &Skeleton) -> Vec<AnimationClip> {
     let rear = action_clip(
         &RIG,
         s,
-        1.0,
-        "horse_rear",
+        scale,
+        &name("rear"),
         &[
             rest.at(0.0),
             gather.at(0.45),
@@ -987,8 +1173,8 @@ fn actions(s: &Skeleton) -> Vec<AnimationClip> {
     let shake = action_clip(
         &RIG,
         s,
-        1.0,
-        "horse_shake",
+        scale,
+        &name("shake"),
         &[
             rest.at(0.0),
             shake_to(0.25, 1.0),
@@ -1009,12 +1195,15 @@ fn actions(s: &Skeleton) -> Vec<AnimationClip> {
     let fore = |at: f32, joint: Vec3, cannon: Vec3| Stance {
         legs: [
             Leg::Planted,
-            Leg::Free {
-                joint,
-                cannon,
-                end: 20.0,
-                pole: Vec3::Z,
-            },
+            leg(
+                1,
+                Leg::Free {
+                    joint,
+                    cannon,
+                    end: 20.0,
+                    pole: Vec3::Z,
+                },
+            ),
             Leg::Planted,
             Leg::Planted,
         ],
@@ -1026,8 +1215,8 @@ fn actions(s: &Skeleton) -> Vec<AnimationClip> {
     let paw = action_clip(
         &RIG,
         s,
-        1.0,
-        "horse_paw",
+        scale,
+        &name("paw"),
         &[
             rest.at(0.0),
             fore(0.35, lift.0, lift.1),
@@ -1055,6 +1244,78 @@ pub fn graph() -> AnimGraph {
 mod tests {
     use super::*;
     use crate::muscle::MorphWeights;
+
+    /// The muzzle's height at `t` s into `clip` on `s` (muzzle in the head's frame).
+    fn muzzle_at(clip: &AnimationClip, s: &Skeleton, muzzle: Vec3, t: f32) -> f32 {
+        let binding = crate::clip::ClipBinding::new(clip, s);
+        let mut local = s.rest.clone();
+        clip.sample(t, &binding, &mut local);
+        let mut model = s.rest_model.clone();
+        s.to_model(&local, &mut model);
+        model[s.bone("head")].transform_point(muzzle).y
+    }
+
+    #[test]
+    fn a_horse_grazes_with_its_lips_on_the_grass_on_its_own_neck_or_another() {
+        let horse = skeleton();
+        let own = clips(&horse);
+        // A shorter, lower-set neck, a horse 1.2 times the size, and a muzzle further out.
+        let scale = 1.2;
+        let mut rest = horse.rest.clone();
+        for b in ["neck_2", "neck_3", "head"] {
+            rest[horse.bone(b)].t *= Vec3::new(1.0, 0.7, 1.15);
+        }
+        for x in &mut rest {
+            x.t *= scale;
+        }
+        let name = "horse@180cm.test";
+        let fitted = Skeleton::from_parts(
+            name,
+            horse.names.to_vec(),
+            horse.parents.to_vec(),
+            rest,
+            None,
+        );
+        let muzzle = MUZZLE + Vec3::new(0.0, 0.0, -0.06);
+        let made = fitted_actions(&fitted, scale, muzzle);
+        let names: Vec<&str> = made.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ACTIONS
+                .map(|a| format!("horse_{a}@180cm.test"))
+                .iter()
+                .map(|n| n.as_str())
+                .collect::<Vec<_>>()
+        );
+        for (action, at) in [("graze", 1.3), ("drink", 1.1)] {
+            let base = own
+                .iter()
+                .find(|c| c.name == format!("horse_{action}"))
+                .unwrap();
+            let fit = made
+                .iter()
+                .find(|c| c.name.starts_with(&format!("horse_{action}@")))
+                .unwrap();
+            let want = muzzle_at(base, &horse, MUZZLE, at) * scale;
+            if action == "graze" {
+                assert!(
+                    want < 0.1 * scale,
+                    "the horse grazes with its muzzle at {want}"
+                );
+            }
+            let got = muzzle_at(fit, &fitted, muzzle * scale, at);
+            assert!(
+                (got - want).abs() < 0.02 * scale,
+                "{action}: muzzle at {got}, the horse's at {want}"
+            );
+            // Without the fit, the horse's own pitches leave it well off the ground.
+            let unfit = muzzle_at(base, &fitted, muzzle * scale, at);
+            assert!(
+                (unfit - want).abs() > 0.05,
+                "{action}: unfitted muzzle at {unfit}"
+            );
+        }
+    }
 
     #[test]
     fn wild_horses_are_przewalskis_konik_and_fjord_dun_and_the_rest_vary_by_seed() {

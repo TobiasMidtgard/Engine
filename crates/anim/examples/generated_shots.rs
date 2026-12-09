@@ -365,6 +365,10 @@ fn main() {
         animal_gaits(&models, &out, width, height);
         return;
     }
+    if mode == "horse_actions" {
+        horse_actions(&models, &out, width, height);
+        return;
+    }
     if mode == "animal_film" {
         animal_film(&models, &out, width, height);
         return;
@@ -812,6 +816,75 @@ fn animal_gaits(models: &std::path::Path, out: &std::path::Path, width: u32, hei
                 )
             };
             s.shoot(&out.join(format!("gait_{:03}.png", f / 2)), eye, look);
+        }
+    }
+}
+
+/// One animal (`GAIT_ANIMAL`, a generated horse by default) standing and asked, in turn, for
+/// each of its actions (a horse grazes, drinks, rears, shakes its head and paws), filmed from
+/// ahead and to its right (`GAIT_ONLY` and `GAIT_ZOOM` as for `animal_gaits`).
+fn horse_actions(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::actions::AnimalActions;
+    std::fs::create_dir_all(out).expect("output directory");
+    let mut s = stage(width, height);
+    let pick: usize = std::env::var("GAIT_ANIMAL")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(6);
+    let (label, kind, path, withers) = animal_list(models).remove(pick);
+    println!("{label}");
+    let mut request = BodyRequest::new(kind).with_height(withers).with_seed(5);
+    if let Some(p) = path {
+        request = request.with_model(p);
+    }
+    let e = s.person(DVec3::ZERO, request);
+    s.ready();
+    engine_anim::animal_model::finish_loading(&mut s.app.world);
+    engine_anim::horse_model::finish_loading(&mut s.app.world);
+    s.once = true;
+    s.run(0.5);
+    match s.app.world.get_mut::<AnimalActions>(e) {
+        Some(mut a) => {
+            // Nothing picked while standing: only what is asked for.
+            a.idle_after = 0.0;
+            for act in ["graze", "drink", "rear", "shake", "paw"] {
+                a.request(act);
+            }
+            println!("asked for {:?}", a.queue);
+        }
+        None => println!("no actions for this body"),
+    }
+    let only: Option<Vec<usize>> = std::env::var("GAIT_ONLY")
+        .ok()
+        .map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect());
+    let zoom: f64 = std::env::var("GAIT_ZOOM")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1.0);
+    let length: f64 = std::env::var("ACT_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(23.0);
+    let side = std::env::var("ACT_SIDE").is_ok();
+    let h = withers as f64;
+    let frames = (length / STEP) as usize;
+    for f in 0..frames {
+        s.app.update();
+        let wanted = only.as_ref().is_none_or(|o| o.contains(&(f / 2)));
+        if f % 2 == 0 && wanted {
+            // Far enough to keep a rearing horse's head in the frame (`ACT_SIDE`: side on).
+            let d = (3.3 * h + 1.0) * zoom;
+            let at = s.at(e);
+            let eye = if side {
+                DVec3::new(d, 0.45 * h, -0.3 * h)
+            } else {
+                DVec3::new(0.82 * d, 0.5 * h + 0.3, -0.58 * d)
+            };
+            s.shoot(
+                &out.join(format!("act_{:03}.png", f / 2)),
+                at + eye,
+                at + DVec3::new(0.0, 0.62 * h, -0.3 * h),
+            );
         }
     }
 }

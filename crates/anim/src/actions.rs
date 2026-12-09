@@ -344,7 +344,13 @@ fn triggered_action(trigger: &str) -> &str {
 impl AnimalKind {
     /// The animal a skeleton is, if it is one with actions.
     pub fn of_skeleton(name: &str) -> Option<AnimalKind> {
-        if name == horse::SKELETON {
+        // A horse rig fitted to a model: `horse.<file>` (the paddock's rigged file) or
+        // `horse@<size>.<file>` (any other horse model, with actions of its own size).
+        let fitted = |sep: char| {
+            name.strip_prefix(horse::SKELETON)
+                .is_some_and(|rest| rest.starts_with(sep))
+        };
+        if name == horse::SKELETON || fitted('.') || fitted('@') {
             Some(AnimalKind::Horse)
         } else if name == dog::SKELETON || name.starts_with("dog@") {
             Some(AnimalKind::Dog)
@@ -388,7 +394,7 @@ impl AnimalKind {
     /// Where the muzzle is in the head's frame at full size, and the head's rest height there.
     fn muzzle(self) -> (Vec3, f32) {
         match self {
-            AnimalKind::Horse => (horse::MUZZLE, 0.0),
+            AnimalKind::Horse => (horse::MUZZLE, horse::head_height()),
             AnimalKind::Dog => (dog::MUZZLE, 0.69),
             AnimalKind::Wild(w) => wild::muzzle(w),
         }
