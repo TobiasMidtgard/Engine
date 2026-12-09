@@ -1,0 +1,58 @@
+// Robbed on the road (bounty/robbed.rs, Round 49). The game puts the player down instead of
+// killing them, and bandits and thieves take the purse and the thing worth most (the RPG's
+// going down). The one who did it remembers: robbed_me() whether the speaker robbed the player
+// and it isn't settled, took_from_me() what of, beaten_by() how many times they have put the
+// player down (the RPG's count, as Shadow of Mordor's nemeses remember). `GiveItBack`: made
+// to give it all back (the watch named, a check), bought back for its worth
+// (buy_back_price(), <<buy_back>>), or fought for (<<fight>>; what they took can be taken off
+// them when they're down, and lifting it back off them is no theft). `Taken`: the watchman's
+// words as he takes a robber the player told the watch of (law.yarn's `Robbed`), said over his
+// head. STAND-IN LINES.
+#status:stand_in
+
+title: Greeting
+when: robbed_me() and beaten_by() >= 2 and not speaker_is_watch() and not mourning() and not fears_me()
+---
+=> _: You again? That's twice I've put you on your back. Some never learn. #line:efdc1502
+=> _: Back for more? You've a hard head, I'll give you that. #line:826e76ad
+===
+
+title: Greeting
+when: robbed_me() and beaten_by() < 2 and not speaker_is_watch() and not mourning() and not fears_me()
+---
+=> _: Well, look who's up. Head still ringing? #line:382d9672
+=> _: You again? Thought you'd have learnt to keep off my road. #line:5d3534da
+===
+
+title: GiveItBack
+topic: Give back what you took.
+when: robbed_me()
+---
+_: What, {took_from_me()}? Finders keepers. #line:d5576270
+-> Give it back, or the watch hears your name. <<if not robbery_reported()>> #check:intimidate:9 #line:f5f005a0
+    <<if passed()>>
+        _: All right! All right. Take it, and we never met. #line:d66fe768
+        <<give_back>>
+    <<else>>
+        _: Go on, then. Tell them. See who they believe. #line:b5b67887
+    <<endif>>
+-> I'll buy it back. ({buy_back_price()} chits) <<if can_buy_back()>> #line:1144e84c
+    _: Now you're talking sense. #line:3f3bbc00
+    <<buy_back>>
+    <<if ok()>>
+        _: Pleasure doing business. Mind the road. #line:384f6b44
+    <<else>>
+        _: {why()} #line:cb069cb3
+    <<endif>>
+-> Then I'll take it off you. #line:e0d35ab3
+    _: You can try. #line:66e8344f
+    <<fight>>
+-> Never mind. #line:496e95cf
+    _: Thought not. #line:f51cd642
+===
+
+title: Taken
+---
+_: {robbed_by()}! In the Seal's name, you're taken, for robbery on the road. #line:a79b9429
+_: Turn out your pockets. Then walk, and don't make me run you down. #line:dc8b2998
+===

@@ -366,6 +366,41 @@ local Funcs: { [string]: (...any) -> any } = {
 	has_stolen = function(): boolean
 		return story_info("law", nil, "has_stolen") == true
 	end,
+	-- Robbed on the road (Round 49, bounty/robbed.rs): robbed_by() who robbed them last and
+	-- it isn't settled ("" none) and robbed_goods() what of, as they say it ("my purse (40
+	-- chits) and the pitchfork"); robbery_settled() and robbery_reported() of the latest one;
+	-- can_report() whether there's one the watch hasn't been told of; goods_held() what the
+	-- watch holds for them off a robber it took ("" nothing); region_owes() what a region
+	-- answers for a robbery whose robber it didn't take in time (0 none).
+	robbed_by = function(): string
+		return text_of(story_info("law", nil, "robbed_by"))
+	end,
+	robbed_goods = function(): string
+		return text_of(story_info("law", nil, "robbed_goods"))
+	end,
+	robbery_settled = function(): boolean
+		return story_info("law", nil, "robbery_settled") == true
+	end,
+	robbery_reported = function(): boolean
+		return story_info("law", nil, "robbery_reported") == true
+	end,
+	can_report = function(): boolean
+		return story_info("law", nil, "can_report") == true
+	end,
+	goods_held = function(): string
+		return text_of(story_info("law", nil, "goods_held"))
+	end,
+	region_owes = function(): number
+		return tonumber(story_info("law", nil, "region_owes")) or 0
+	end,
+	-- watch_fetching() whether a watchman is gone for a robber now; answer_days() the days a
+	-- region has to take a robber before it answers for the robbery.
+	watch_fetching = function(): boolean
+		return story_info("law", nil, "fetching") == true
+	end,
+	answer_days = function(): number
+		return tonumber(story_info("law", nil, "answer_days")) or 0
+	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
 	event = function(field: string?): any
@@ -463,6 +498,26 @@ local FENCE_ASKS: { [string]: string } = {
 	return_reward = "return_reward",
 }
 
+-- Robbed on the road (Round 49), of the speaker.
+local ROBBED_ASKS: { [string]: string } = {
+	robbed_me = "robbed_me",
+	took_from_me = "took_from_me",
+	buy_back_price = "buy_back",
+	can_buy_back = "can_buy_back",
+}
+
+-- The RPG's slug of a name, as its facts are keyed: "Old Sorrel" -> "old_sorrel".
+local function name_slug(name: string): string
+	local s = string.lower(name)
+	if string.sub(s, 1, 4) == "the " then
+		s = string.sub(s, 5)
+	end
+	s = string.gsub(s, "[^%w]+", "_")
+	s = string.gsub(s, "^_+", "")
+	s = string.gsub(s, "_+$", "")
+	return s
+end
+
 local DEAD_ASKS: { [string]: string } = {
 	slain = "slain",
 	wergild = "wergild",
@@ -543,6 +598,27 @@ function Ops:call(name: string, ...: any): any
 			return tonumber(v) or 0
 		end
 		return v == true
+	elseif ROBBED_ASKS[name] ~= nil then
+		-- Robbed on the road (Round 49), of the speaker: robbed_me() whether they robbed the
+		-- player (and it isn't settled), took_from_me() what of, buy_back_price() what they'd
+		-- sell the thing back for (its worth) and can_buy_back() whether the player has it.
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("law", o, ROBBED_ASKS[name]) else nil
+		if name == "took_from_me" then
+			return text_of(v)
+		elseif name == "buy_back_price" then
+			return tonumber(v) or 0
+		end
+		return v == true
+	elseif name == "beaten_by" then
+		-- How many times the speaker (or someone, by name) has put the player down: the RPG's
+		-- fact beaten_by_<their name>.
+		local who = (...)
+		local n = if who ~= nil then text_of(who) else (rawget(self, "owner") and rawget(self, "owner").name or "")
+		if n == "" then
+			return 0
+		end
+		return tonumber(F[`beaten_by_{name_slug(n)}`]) or 0
 	elseif name == "speaker_is" then
 		local o = rawget(self, "owner")
 		local n = if o then o.name else ""
@@ -1634,6 +1710,31 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	fence_close = function(c): any
 		return c:service("story.law", { act = "fence_close" }, false)
+	end,
+	-- Robbed on the road (Round 49): `<<report_robbery>>` tells the watchman (the speaker) of
+	-- the latest robbery (he goes for a robber near enough), `<<collect_goods>>` takes what
+	-- the watch took off a robber, `<<region_answers>>` takes what a region pays for a robbery
+	-- it didn't take the robber for in time; of the robber (the speaker), `<<give_back>>`
+	-- they give back all they took and `<<buy_back>>` they sell the thing back for its worth
+	-- (ok() false when it didn't happen); `<<fight>>` below.
+	report_robbery = function(c): any
+		return c:service("story.law", { act = "report_robbery", guard = c.owner and c.owner.name }, false)
+	end,
+	collect_goods = function(c): any
+		return c:service("story.law", { act = "collect_goods" }, false)
+	end,
+	region_answers = function(c): any
+		return c:service("story.law", { act = "region_answers" }, false)
+	end,
+	give_back = function(c): any
+		return c:service("story.law", { act = "give_back", robber = c.owner and c.owner.name }, false)
+	end,
+	buy_back = function(c): any
+		return c:service("story.law", { act = "buy_back", robber = c.owner and c.owner.name }, false)
+	end,
+	-- `<<fight>>`: the speaker sets on the player (NPC AI's attack order).
+	fight = function(c): any
+		return c:service("story.law", { act = "fight", robber = c.owner and c.owner.name }, false)
 	end,
 	-- `<<pay_wergild>>`: the wergild of a murder, paid to the slain's household (the speaker,
 	-- if one of it; else the nearest of them, as at the watch's stop).

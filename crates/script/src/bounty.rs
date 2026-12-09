@@ -63,6 +63,11 @@
 //!   longest lockup) and answered by paying the dead's household their wergild
 //!   (`<<pay_wergild>>`); the dead are buried the next morning, a grave made in the region's
 //!   churchyard or beside its shrine, and the household mourns.
+//! * **Robbed on the road** (Round 49, research §54, [`robbed`]). The RPG's robberies of the
+//!   player are kept ([`Law::robbed`]): a quest to get it back, the robber's talk (give it
+//!   back, sell it back), the watch told (a watchman fetches a robber near enough, takes them
+//!   for robbery and holds the goods for the player), and the region answering for a robbery
+//!   whose robber isn't taken in time (the Statute of Winchester's hundred).
 //! * The ledger is saved with the story (`"law"` in story.save); a hue in progress is not (NPC
 //!   AI's isn't either), nor a walk to the lockup: after a load the bounty is still owed.
 //!
@@ -85,6 +90,7 @@ use crate::quest_world::{StoryWorld, game_hours, place_around, player, pos_of};
 pub mod dead;
 pub mod fence;
 pub mod night;
+pub mod robbed;
 
 /// Fines in chits (10 a mark; a bed for the night is 10).
 pub const TRESPASS: u64 = 5;
@@ -312,6 +318,17 @@ pub struct Law {
     /// The graves standing (made, or found standing after a load), by the dead's name.
     #[serde(skip)]
     pub graves: std::collections::BTreeSet<String>,
+    /// Robberies of the player ([`robbed`]).
+    pub robbed: Vec<robbed::Robbery>,
+    /// A watchman fetching a robber.
+    #[serde(skip)]
+    pub fetch: Option<robbed::Fetch>,
+    /// Real seconds of the last look in robbers' pockets.
+    #[serde(skip)]
+    pub pockets_at: f64,
+    /// The RPG's robberies are heard before the quests are ([`robbed::hear`]).
+    #[serde(skip)]
+    robbed_cursor: MessageCursor<engine_world::StoryEvent>,
     /// Who is being buried now (the priest's words name them).
     #[serde(skip)]
     pub burying: String,
@@ -477,6 +494,7 @@ fn chits(world: &mut World) -> Option<u64> {
 /// Reads the story events NPC AI and the RPG sent this frame (after the story's own
 /// [`crate::quest_world::gather`]).
 pub fn step(world: &mut World) {
+    robbed::hear(world);
     let told: Vec<engine_world::StoryEvent> = {
         let mut law = world.get_resource_or_insert_with(Law::default).clone();
         let evs = match world.get_resource::<Messages<engine_world::StoryEvent>>() {
@@ -491,7 +509,7 @@ pub fn step(world: &mut World) {
     };
     dead::died(world, me);
     for ev in told {
-        if dead::told(world, &ev, me) || ev.actor != Some(me) {
+        if dead::told(world, &ev, me) || robbed::told(world, &ev, me) || ev.actor != Some(me) {
             continue;
         }
         match ev.kind.as_str() {
@@ -571,6 +589,7 @@ pub fn step(world: &mut World) {
     night::step(world);
     fence::step(world);
     dead::step(world);
+    robbed::step(world);
     fade_step(world, me);
     escort_step(world, me);
     say_now(world);
@@ -1013,9 +1032,12 @@ pub fn act(world: &mut World, what: &str) -> Result<Json, String> {
         "answer" => Ok(night::answer(world)),
         "bribe" => Ok(night::bribe(world)),
         "hold" => Ok(night::hold_till_morning(world)),
+        "collect_goods" => Ok(robbed::collect(world)),
+        "region_answers" => Ok(robbed::region_answers(world)),
         other => Err(format!(
             "story.law: act pay, jail, let_off, resist, abjure, pardon, answer, bribe, hold, \
-             fence_known, fence_wary, fence_open, fence_close, return_goods or pay_wergild (not \
+             fence_known, fence_wary, fence_open, fence_close, return_goods, pay_wergild, \
+             report_robbery, collect_goods, region_answers, give_back, buy_back or fight (not \
              '{other}')"
         )),
     }
@@ -1777,6 +1799,10 @@ pub fn info(world: &mut World, what: &str, owner: Option<Entity>) -> Json {
         // The town's dead (Round 47).
         "slain" | "wergild" | "can_pay_wergild" | "mourning" | "mourned" | "killed_kin"
         | "buried" => dead::info(world, what, owner),
+        // Robbed on the road (Round 49).
+        "robbed_by" | "robbed_goods" | "robbery_settled" | "robbery_reported" | "can_report"
+        | "robbed_me" | "took_from_me" | "buy_back" | "can_buy_back" | "goods_held"
+        | "region_owes" | "answer_days" | "fetching" => robbed::info(world, what, owner),
         _ => Json::Null,
     }
 }
@@ -1884,13 +1910,17 @@ pub fn describe(world: &mut World) -> Json {
                 .fold(0.0_f64, f64::max));
             j
         }).collect::<Vec<_>>(),
+        // Robberies of the player, and a watchman fetching a robber now.
+        "robbed": robbed::describe(&law, now),
+        "fetching": robbed::fetch_line(world),
         "notes": law.notes,
         "fines": {"trespass": TRESPASS, "theft": THEFT, "assault": ASSAULT, "fled": FLED,
                   "returned": RETURNED, "chits_a_day": CHITS_A_DAY, "most_days": MOST_DAYS,
                   "let_off_max": LET_OFF_MAX, "abjure_days": ABJURE_DAYS,
                   "bribe": night::BRIBE, "morning_hour": night::MORNING_H,
                   "fence_trusted": fence::TRUSTED, "reward_share": fence::REWARD_SHARE,
-                  "murder": dead::WERGILD, "bury_hour": dead::BURY_HOUR},
+                  "murder": dead::WERGILD, "bury_hour": dead::BURY_HOUR,
+                  "answer_days": robbed::ANSWER_DAYS},
     })
 }
 
@@ -1994,7 +2024,8 @@ pub fn after_load(world: &mut World) {
         .map(Messages::get_cursor_current);
     let mut law = world.get_resource_or_insert_with(Law::default);
     if let Some(c) = cursor {
-        law.cursor = c;
+        law.cursor = c.clone();
+        law.robbed_cursor = c;
     }
     law.stop = None;
     law.escort = None;
@@ -2008,6 +2039,7 @@ pub fn after_load(world: &mut World) {
     law.graves.clear();
     law.burying.clear();
     law.burial = None;
+    law.fetch = None;
     law.passed_by.clear();
     law.taken.clear();
     for r in law.regions.values_mut() {
@@ -2029,6 +2061,12 @@ pub fn register(app: &mut App) {
          \"fence_open\" | \"fence_close\" | \"return_goods\", fence, reward?} deals with a fence \
          (the speaker's name) or gives an owner back their goods; {act: \"pay_wergild\", kin?} \
          pays the wergild of a murder to the slain's household (the speaker, if one of it); \
+         {act: \"report_robbery\", guard} tells the watchman of a robbery of the player (he \
+         goes for a robber near enough), {act: \"collect_goods\"} gives back what the watch \
+         took off a robber, {act: \"region_answers\"} pays a robbery the region didn't take \
+         the robber for in time, {act: \"give_back\" | \"buy_back\", robber} the robber gives \
+         back what they took, or sells back the thing for its worth, {act: \"fight\", robber} \
+         they set on the player; \
          {act: \"pardon\", region?} clears a region (the one the player is in by default).",
         r#"{"act": "pay"}"#,
         |world, args| {
@@ -2042,6 +2080,10 @@ pub fn register(app: &mut App) {
                     fence::act(world, a, &args)
                 }
                 (Some("pay_wergild"), _) => Ok(dead::pay_wergild(world, &args)),
+                (Some("report_robbery"), _) => Ok(robbed::report(world, &args)),
+                (Some("give_back"), _) => Ok(robbed::give_back(world, &args)),
+                (Some("buy_back"), _) => Ok(robbed::buy_back(world, &args)),
+                (Some("fight"), _) => Ok(robbed::fight(world, &args)),
                 (Some(what), _) => act(world, what),
                 (None, _) => Ok(describe(world)),
             }

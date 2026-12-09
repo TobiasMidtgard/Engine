@@ -24,6 +24,11 @@
 // Regard (Round 48): a watchman who thinks well of the player (regard() of 2, respected, or
 // more) lets a small matter go on their word, once in a region, as Kingdom Come's guards go
 // easier on a good name; the persuade check counts his regard either way.
+// Robbed (Round 49): `Robbed` tells the watchman of a robbery of the player (<<report_robbery>>;
+// robbed_by() who, robbed_goods() what): a robber near enough is fetched (watch_fetching()),
+// else the hue is raised and, under the Statute of Winchester, the region answers for the
+// robbery if the robber isn't taken in answer_days() days (`Answers`, <<region_answers>>,
+// region_owes() chits). `Collect`: what the watch took off a robber it took, goods_held().
 // STAND-IN LINES.
 #status:stand_in
 
@@ -220,4 +225,37 @@ title: MorningFound
 _: Morning. I turned out your pack while you slept, and {found_goods()} isn't yours. #line:22a31960
 _: That goes back where it came from, and it's {bounty()} chits owed to {law_region()}. #line:99666a3a
 <<jump Choose>>
+===
+
+title: Robbed
+topic: I've been robbed.
+when: speaker_is_watch() and can_report()
+---
+_: Robbed? By whom? #line:0c6dcffd
+-> {robbed_by()}. They took {robbed_goods()}. #line:ec64e6be
+    <<report_robbery>>
+    <<if watch_fetching()>>
+        _: {robbed_by()}? They've not gone far. Wait here. #line:4da778d3
+    <<else>>
+        _: Then the hue's raised, town to town. If they're taken, you'll have yours back. #line:eb7c8115
+        _: And if they're not taken in {answer_days()} days, {law_region()} answers for it. That's the law. #line:11e47b4c
+    <<endif>>
+-> Never mind. #line:04eedcf4
+===
+
+title: Collect
+topic: Did you get my things back?
+when: speaker_is_watch() and goods_held() != ""
+---
+_: We did. {goods_held()}, as they were found on them. Count them. #line:0cc9fc64
+<<collect_goods>>
+===
+
+title: Answers
+topic: The one who robbed me was never taken.
+when: speaker_is_watch() and region_owes() > 0
+---
+_: No. And the law's the law: when a robber on our roads isn't brought in, {law_region()} answers for the robbery. #line:d8d1f76b
+_: {region_owes()} chits, for what was taken. #line:dc5b499c
+<<region_answers>>
 ===

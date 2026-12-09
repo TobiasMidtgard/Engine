@@ -15066,3 +15066,545 @@ fn the_tangle_opens_the_fence_and_goods_given_back_are_a_good_deed() {
     assert_eq!(deeds[0]["to"], "Old Bertil");
     assert_eq!(deeds[0]["known_by"], 1);
 }
+
+/// Everyone's pockets, as the RPG's `rpg.describe` gives them, by entity bits (the player's
+/// under 0).
+type Pockets = Arc<std::sync::Mutex<std::collections::BTreeMap<u64, Value>>>;
+
+/// The law town robbed: a robber (Wat) near the watch with what they took in their pockets,
+/// the RPG's pockets per person (describe, confiscate, pay and give by `who`), NPC AI's errands
+/// and orders noted, and the robber's file, the shared talk and the quest.
+fn robbed_town() -> (LawTown, Entity, Calls, Pockets) {
+    let mut t = law_town(100);
+    t._folder.write(
+        "dialogue/shared/robbed.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/robbed.yarn"),
+    );
+    t._folder.write(
+        "dialogue/shared/talk.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/talk.yarn"),
+    );
+    t._folder.write(
+        "quests/robbed_on_the_road.quest",
+        include_str!("../../../assets/rpg/scripts/quests/robbed_on_the_road.quest"),
+    );
+    let guard = t.guard;
+    t.app
+        .world
+        .entity_mut(guard)
+        .insert(crate::quest_world::Talk {
+            tags: vec!["watch".into()],
+            ..Default::default()
+        });
+    let wat = t
+        .app
+        .world
+        .spawn((Name::new("Wat"), Transform::from_xyz(40.0, 0.0, 0.0)))
+        .id();
+    let pockets: Pockets = Default::default();
+    {
+        let mut p = pockets.lock().unwrap();
+        p.insert(0, json!({"chits": 100, "stacks": []}));
+        p.insert(
+            wat.to_bits(),
+            json!({"chits": 46, "stacks": [
+                {"item": "pitchfork", "name": "Pitchfork", "count": 1, "value_chits": 30,
+                 "stolen_from": "Player"},
+                {"item": "knife", "name": "Knife", "count": 1, "value_chits": 8,
+                 "stolen_from": null}
+            ]}),
+        );
+    }
+    let calls: Calls = Default::default();
+    let key = |args: &Value| args["who"].as_u64().unwrap_or(0);
+    {
+        let p = pockets.clone();
+        t.app
+            .register_api("rpg.describe", "test", "{}", move |_, args| {
+                let p = p.lock().unwrap();
+                Ok(json!({"belongings": p.get(&key(&args)).cloned().unwrap_or(json!({}))}))
+            });
+    }
+    {
+        let (p, calls) = (pockets.clone(), calls.clone());
+        t.app.register_api("rpg.pay", "test", "{}", move |_, args| {
+            calls.lock().unwrap().push(("rpg.pay".into(), args.clone()));
+            let mut p = p.lock().unwrap();
+            let b = p
+                .entry(key(&args))
+                .or_insert(json!({"chits": 0, "stacks": []}));
+            let have = b["chits"].as_u64().unwrap_or(0);
+            let want = args["amount"].as_u64().unwrap_or(0);
+            if want > have {
+                return Ok(json!({"ok": false, "why": "You haven't the chits."}));
+            }
+            b["chits"] = json!(have - want);
+            Ok(json!({"ok": true}))
+        });
+    }
+    {
+        let (p, calls) = (pockets.clone(), calls.clone());
+        t.app
+            .register_api("rpg.give", "test", "{}", move |_, args| {
+                calls
+                    .lock()
+                    .unwrap()
+                    .push(("rpg.give".into(), args.clone()));
+                let mut p = p.lock().unwrap();
+                let b = p
+                    .entry(key(&args))
+                    .or_insert(json!({"chits": 0, "stacks": []}));
+                let n = args["count"].as_u64().unwrap_or(1);
+                if args["item"] == "chit" {
+                    b["chits"] = json!(b["chits"].as_u64().unwrap_or(0) + n);
+                } else {
+                    b["stacks"].as_array_mut().unwrap().push(
+                        json!({"item": args["item"], "name": args["item"], "count": n,
+                           "value_chits": 0, "stolen_from": null}),
+                    );
+                }
+                Ok(json!({"ok": true}))
+            });
+    }
+    {
+        let (p, calls) = (pockets.clone(), calls.clone());
+        t.app
+            .register_api("rpg.confiscate", "test", "{}", move |_, args| {
+                calls
+                    .lock()
+                    .unwrap()
+                    .push(("rpg.confiscate".into(), args.clone()));
+                let mut p = p.lock().unwrap();
+                let b = p
+                    .entry(key(&args))
+                    .or_insert(json!({"chits": 0, "stacks": []}));
+                let owner = args["owner"].as_str().unwrap_or_default().to_string();
+                let (taken, kept): (Vec<Value>, Vec<Value>) = b["stacks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .cloned()
+                    .partition(|s| s["stolen_from"] == json!(owner));
+                b["stacks"] = json!(kept);
+                Ok(json!({"ok": true, "taken": taken}))
+            });
+    }
+    for api in ["npc.errand", "npc.order"] {
+        let calls = calls.clone();
+        t.app.register_api(api, "test", "{}", move |_, args| {
+            calls.lock().unwrap().push((api.into(), args.clone()));
+            Ok(json!({"ok": true}))
+        });
+    }
+    call_api(&mut t.app.world, "story.quests", json!({})).unwrap();
+    t.app.update_n(2);
+    (t, wat, calls, pockets)
+}
+
+/// The RPG's word that the player was robbed (and, before it, put down).
+fn rob(app: &mut App, robber: Entity, player: Entity, item: &str, chits: u64) {
+    let mut m = app
+        .world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>();
+    m.write(engine_world::StoryEvent {
+        kind: "defeated".into(),
+        actor: Some(robber),
+        target: Some(player),
+        item: "outcome.robbed".into(),
+        place: "market".into(),
+        amount: 0.0,
+    });
+    m.write(engine_world::StoryEvent {
+        kind: "robbed".into(),
+        actor: Some(robber),
+        target: Some(player),
+        item: format!("item.{item}"),
+        place: "market".into(),
+        amount: chits as f64,
+    });
+}
+
+fn quest_now(app: &mut App, id: &str) -> Value {
+    let all = call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    all.as_array()
+        .and_then(|a| a.iter().find(|q| q["id"] == id).cloned())
+        .unwrap_or(Value::Null)
+}
+
+/// Robbed on the road (Round 49): the law keeps the robbery and a quest starts to get it back,
+/// the robber marked. The robber greets the one they put down (worse the second time), can be
+/// made to give it back, or sells back what they took for its worth; what goes from their
+/// pockets otherwise (lifted back) is back too.
+#[test]
+fn a_robbery_starts_a_quest_and_the_robber_gives_it_back_or_sells_it() {
+    let (
+        LawTown {
+            mut app,
+            player,
+            _folder: _keep,
+            ..
+        },
+        wat,
+        calls,
+        pockets,
+    ) = robbed_town();
+    night_at(&mut app, 10.0);
+    rob(&mut app, wat, player, "pitchfork", 40);
+    app.update_n(4);
+    let l = law(&mut app);
+    let r = &l["robbed"][0];
+    assert_eq!(r["by"], "Wat", "{l}");
+    assert_eq!(r["what"], "your purse (40 chits) and the pitchfork", "{l}");
+    assert_eq!(r["worth"], 30, "{l}");
+    assert_eq!(r["owed"], 70, "{l}");
+    assert_eq!(r["state"], "not told to the watch", "{l}");
+    assert!(noted(&l, "put down by Wat"), "{l}");
+    assert!(
+        noted(
+            &l,
+            "robbed by Wat at the market: your purse (40 chits) and the pitchfork"
+        ),
+        "{l}"
+    );
+    // The quest to get it back, the robber marked.
+    let q = quest_now(&mut app, "robbed_on_the_road");
+    assert_eq!(q["state"], "active", "{q}");
+    assert_eq!(q["roles"]["robber"], "Wat", "{q}");
+    assert_eq!(q["objectives"][0]["at"], "@robber", "{q}");
+
+    // The robber remembers: once, then twice.
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"beaten_by_wat": 1}}),
+    )
+    .unwrap();
+    let (hello, topics) = greeting(&mut app, "Wat");
+    assert!(
+        [
+            "Well, look who's up. Head still ringing?",
+            "You again? Thought you'd have learnt to keep off my road."
+        ]
+        .contains(&hello.as_str()),
+        "{hello}"
+    );
+    assert!(
+        topics.contains(&"Give back what you took.".to_string()),
+        "{topics:?}"
+    );
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"beaten_by_wat": 2}}),
+    )
+    .unwrap();
+    let (hello, _) = greeting(&mut app, "Wat");
+    assert!(
+        [
+            "You again? That's twice I've put you on your back. Some never learn.",
+            "Back for more? You've a hard head, I'll give you that."
+        ]
+        .contains(&hello.as_str()),
+        "{hello}"
+    );
+
+    // Made to give it back: the watch named.
+    let give = |app: &mut App| {
+        call_api(
+            &mut app.world,
+            "story.start",
+            json!({"path": "dialogue/shared/robbed.yarn", "node": "GiveItBack", "owner": "Wat"}),
+        )
+        .unwrap();
+    };
+    give(&mut app);
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options,
+        vec![
+            "Give it back, or the watch hears your name.",
+            "I'll buy it back. (30 chits)",
+            "Then I'll take it off you.",
+            "Never mind."
+        ]
+    );
+    call_api(
+        &mut app.world,
+        "story.choose",
+        json!({"index": 1, "pass": true}),
+    )
+    .unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert!(
+        lines.contains(&"What, your purse (40 chits) and the pitchfork? Finders keepers.".into()),
+        "{lines:?}"
+    );
+    assert_eq!(
+        lines.last().unwrap(),
+        "All right! All right. Take it, and we never met."
+    );
+    let p = pockets.lock().unwrap().clone();
+    assert_eq!(p[&wat.to_bits()]["chits"], 6, "{p:?}");
+    assert_eq!(p[&0]["chits"], 140, "{p:?}");
+    assert!(p[&0]["stacks"].to_string().contains("pitchfork"), "{p:?}");
+    let l = law(&mut app);
+    assert_eq!(l["robbed"][0]["how"], "given", "{l}");
+    assert!(noted(&l, "Wat gave back 40 chits and the pitchfork"), "{l}");
+    app.update_n(6);
+    // Done once, and ready for the next robbery (it comes back).
+    let q = quest_now(&mut app, "robbed_on_the_road");
+    assert_eq!(
+        (q["state"].as_str(), q["times"].as_u64()),
+        (Some("inactive"), Some(1)),
+        "{q}"
+    );
+
+    // Robbed again: bought back for its worth this time, and they keep the purse.
+    pockets.lock().unwrap().insert(
+        wat.to_bits(),
+        json!({"chits": 25, "stacks": [
+            {"item": "lantern", "name": "Lantern", "count": 1, "value_chits": 12,
+             "stolen_from": "Player"}
+        ]}),
+    );
+    rob(&mut app, wat, player, "lantern", 25);
+    app.update_n(4);
+    assert_eq!(quest_now(&mut app, "robbed_on_the_road")["state"], "active");
+    give(&mut app);
+    let options = options_shown(&mut app);
+    assert_eq!(options[1], "I'll buy it back. (12 chits)", "{options:?}");
+    call_api(&mut app.world, "story.choose", json!({"index": 2})).unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(
+        lines.last().unwrap(),
+        "Pleasure doing business. Mind the road."
+    );
+    let p = pockets.lock().unwrap().clone();
+    assert_eq!(p[&0]["chits"], 128, "paid 12: {p:?}");
+    assert!(p[&0]["stacks"].to_string().contains("lantern"), "{p:?}");
+    assert_eq!(
+        p[&wat.to_bits()]["chits"],
+        37,
+        "Wat keeps the purse and the 12: {p:?}"
+    );
+    let l = law(&mut app);
+    assert_eq!(l["robbed"][1]["how"], "bought", "{l}");
+    assert!(
+        noted(
+            &l,
+            "bought the lantern back from Wat for 12 chits; they keep your 25 chits"
+        ),
+        "{l}"
+    );
+
+    // Robbed a third time: lifted back off them, the law sees it gone from their pockets.
+    pockets.lock().unwrap().insert(
+        wat.to_bits(),
+        json!({"chits": 10, "stacks": [
+            {"item": "rope", "name": "Rope", "count": 1, "value_chits": 4,
+             "stolen_from": "Player"}
+        ]}),
+    );
+    rob(&mut app, wat, player, "rope", 10);
+    app.update_n(80);
+    let l = law(&mut app);
+    assert_eq!(l["robbed"][2]["how"], "", "{l}");
+    pockets
+        .lock()
+        .unwrap()
+        .insert(wat.to_bits(), json!({"chits": 0, "stacks": []}));
+    app.update_n(80);
+    let l = law(&mut app);
+    assert_eq!(l["robbed"][2]["how"], "got_back", "{l}");
+    assert!(
+        noted(&l, "got back your purse (10 chits) and the rope off Wat"),
+        "{l}"
+    );
+    assert!(calls_of(&calls, "npc.order").is_empty());
+}
+
+/// Told of a robbery, a watchman goes for a robber near enough, takes them for robbery (his
+/// words over his head), takes what was the player's off them and walks them to the lockup; the
+/// goods are collected from the watch. A robber not taken in the days allowed, and the region
+/// answers for the robbery (the Statute of Winchester's hundred).
+#[test]
+fn told_the_watch_takes_the_robber_and_the_region_answers_for_one_not_taken() {
+    let (
+        LawTown {
+            mut app,
+            player,
+            guard,
+            _folder: _keep,
+            ..
+        },
+        wat,
+        calls,
+        pockets,
+    ) = robbed_town();
+    night_at(&mut app, 10.0);
+    rob(&mut app, wat, player, "pitchfork", 40);
+    app.update_n(4);
+    let report = |app: &mut App| {
+        call_api(
+            &mut app.world,
+            "story.start",
+            json!({"path": "dialogue/shared/law.yarn", "node": "Robbed", "owner": "Watchman Aldo"}),
+        )
+        .unwrap();
+    };
+    report(&mut app);
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options,
+        vec![
+            "Wat. They took my purse (40 chits) and the pitchfork.",
+            "Never mind."
+        ]
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(
+        lines.last().unwrap(),
+        "Wat? They've not gone far. Wait here."
+    );
+    let errands = calls_of(&calls, "npc.errand");
+    assert_eq!(
+        errands[0],
+        json!({"who": guard.to_bits(), "task": "ask", "whom": wat.to_bits(), "run": true,
+               "name": "law.robber"})
+    );
+    let l = law(&mut app);
+    assert_eq!(l["fetching"], "Watchman Aldo goes for Wat", "{l}");
+    // He reaches them: the taking.
+    tell(&mut app, "ask", guard, Some(wat), "law.robber", "");
+    app.update_n(6);
+    let heard = said(&mut app);
+    assert!(
+        heard.contains(&"Wat! In the Seal's name, you're taken, for robbery on the road.".into()),
+        "{heard:?}"
+    );
+    let p = pockets.lock().unwrap().clone();
+    assert_eq!(p[&wat.to_bits()]["chits"], 6, "{p:?}");
+    assert_eq!(
+        p[&wat.to_bits()]["stacks"].as_array().unwrap().len(),
+        1,
+        "only the knife left: {p:?}"
+    );
+    let errands = calls_of(&calls, "npc.errand");
+    assert_eq!(errands[1]["who"], wat.to_bits());
+    assert_eq!(errands[1]["name"], "law.robber_cell");
+    assert_eq!(errands[1]["at"], json!([20.0, 0.0, 0.0]));
+    assert_eq!(errands[2]["task"], "follow");
+    let l = law(&mut app);
+    assert_eq!(
+        l["fetching"], "Watchman Aldo walks Wat to the lockup",
+        "{l}"
+    );
+    assert!(
+        noted(
+            &l,
+            "Watchman Aldo takes Wat for robbery: 40 chits and the pitchfork held for you; to the Brookfield lockup"
+        ),
+        "{l}"
+    );
+    tell(&mut app, "arrive", wat, None, "law.robber_cell", "");
+    app.update_n(3);
+    let l = law(&mut app);
+    assert!(l["fetching"].is_null(), "{l}");
+    assert!(
+        noted(&l, "Wat is held in the Brookfield lockup for robbery"),
+        "{l}"
+    );
+    assert_eq!(
+        calls_of(&calls, "npc.errand").last().unwrap(),
+        &json!({"who": guard.to_bits(), "off": true})
+    );
+    // Collected from the watch.
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/talk.yarn", "node": "Talk", "owner": "Watchman Aldo"}),
+    )
+    .unwrap();
+    let topics = options_shown(&mut app);
+    let k = topics
+        .iter()
+        .position(|t| t == "Did you get my things back?")
+        .unwrap_or_else(|| panic!("{topics:?}"));
+    call_api(&mut app.world, "story.choose", json!({"index": k + 1})).unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert!(
+        lines.contains(
+            &"We did. 40 chits and the pitchfork, as they were found on them. Count them.".into()
+        ),
+        "{lines:?}"
+    );
+    let p = pockets.lock().unwrap().clone();
+    assert_eq!(p[&0]["chits"], 140, "{p:?}");
+    let l = law(&mut app);
+    assert_eq!(l["robbed"][0]["how"], "collected", "{l}");
+    assert_eq!(l["robbed"][0]["state"], "collected from the watch", "{l}");
+
+    // A robber the watch can't reach: the hue raised, and the region answers in 3 days.
+    let nell = app
+        .world
+        .spawn((
+            Name::new("Cutpurse Nell"),
+            Transform::from_xyz(900.0, 0.0, 0.0),
+        ))
+        .id();
+    pockets.lock().unwrap().insert(
+        nell.to_bits(),
+        json!({"chits": 20, "stacks": [
+            {"item": "boots", "name": "Good boots", "count": 1, "value_chits": 25,
+             "stolen_from": "Player"}
+        ]}),
+    );
+    rob(&mut app, nell, player, "boots", 20);
+    app.update_n(4);
+    report(&mut app);
+    options_shown(&mut app);
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(
+        &lines[lines.len() - 2..],
+        &[
+            "Then the hue's raised, town to town. If they're taken, you'll have yours back.",
+            "And if they're not taken in 3 days, Brookfield answers for it. That's the law."
+        ]
+    );
+    let l = law(&mut app);
+    assert!(l["fetching"].is_null(), "{l}");
+    assert_eq!(
+        l["robbed"][1]["state"], "told Watchman Aldo; Brookfield answers in 3 d",
+        "{l}"
+    );
+    stay(&mut app, player, DVec3::new(2.0, 0.0, 1.0), 73.0);
+    let l = law(&mut app);
+    assert!(
+        noted(
+            &l,
+            "Cutpurse Nell not taken in 3 days: Brookfield answers for the robbery (45 chits)"
+        ),
+        "{l}"
+    );
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/law.yarn", "node": "Answers", "owner": "Watchman Aldo"}),
+    )
+    .unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(lines.last().unwrap(), "45 chits, for what was taken.");
+    let p = pockets.lock().unwrap().clone();
+    assert_eq!(p[&0]["chits"], 185, "{p:?}");
+    let l = law(&mut app);
+    assert_eq!(l["robbed"][1]["how"], "answered", "{l}");
+    assert!(
+        noted(
+            &l,
+            "Brookfield answers for the robbery by Cutpurse Nell: 45 chits paid"
+        ),
+        "{l}"
+    );
+}

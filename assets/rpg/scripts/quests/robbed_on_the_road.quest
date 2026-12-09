@@ -1,0 +1,27 @@
+{
+  "id": "robbed_on_the_road",
+  "title": "What Was Taken",
+  "kind": "side",
+  "giver": "{robber}",
+  "giver_title": "Robber",
+  "region": "the Valley",
+  "summary": "STAND-IN. Put down and robbed by {robber}. Get it back: from them (made to give it up, bought back, lifted or fought for), from the watch if they take them, or from the region, which answers for a robbery on its roads when the robber isn't taken (bounty/robbed.rs, Round 49).",
+  "repeat": { "after_hours": 0 },
+  "start_on": { "event": "robbed" },
+  "roles": [{ "id": "robber", "event": "actor" }],
+  "start": "taken",
+  "stages": [
+    {
+      "id": "taken",
+      "log": "STAND-IN. I came to by the road with my head ringing. {robber} had my purse and the best of what I carried.",
+      "objectives": [
+        { "text": "Get back what {robber} took", "at": "@robber", "done_when": "robbery_settled()" },
+        { "text": "Tell the watch", "optional": true, "done_when": "robbery_reported() or robbery_settled()" }
+      ],
+      "next": [{ "to": "done" }],
+      "position": [0, 0]
+    },
+    { "id": "done", "complete": true, "position": [420, 0] }
+  ],
+  "track": true
+}

@@ -3836,6 +3836,8 @@ pub(crate) fn run_story(world: &mut World) {
         book.refresh_repeats();
     }
     crate::quest_world::advance_clock(world);
+    // The law hears of a robbery before a quest it starts asks after it.
+    crate::bounty::robbed::hear(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);
