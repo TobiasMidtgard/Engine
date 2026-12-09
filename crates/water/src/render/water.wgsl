@@ -2807,17 +2807,7 @@ fn vs_fine(@builtin(vertex_index) vid: u32, @builtin(instance_index) inst: u32) 
     let live = water.bodies[bi].look.w > 0.5 && water.g.swash.w > 1.5
         && length(corner + vec2<f32>(0.5 * FINE_TILE_M)) < FINE_TO_M
         && textureLoad(swash_t, vec2<i32>(at), 0).x > 0.5;
-    // And only for the lake whose water lies there (every lake with a swash drew every
-    // tile, each its own still water a finger under the other's wave): at its corners or
-    // its middle.
-    var own = false;
-    if (live) {
-        for (var k = 0; k < 5; k++) {
-            let o = select(vec2<f32>(f32(k % 2), f32(k / 2)), vec2<f32>(0.5), k == 4);
-            if (swash_of(bi, corner + o * FINE_TILE_M).w > 0.0) { own = true; }
-        }
-    }
-    if (!own) {
+    if (!live) {
         var none: BodyOut;
         none.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
         return none;
