@@ -44,17 +44,20 @@ pub mod origins;
 pub mod records;
 pub mod skills;
 pub mod stats;
+pub mod thievery;
 pub mod world;
 
 use std::collections::VecDeque;
 
 use engine_core::prelude::*;
+use thievery::lock_word;
 
 pub use items::{Belongings, CharacterStats, ItemDef, Slot, Stack};
 pub use origins::{Creation, NewCharacter};
 pub use records::RpgRecords;
 pub use skills::{Rank, SkillUse, Skills};
 pub use stats::{Attributes, Being, Progress, Vitals};
+pub use thievery::Lock;
 pub use world::{ItemContainer, Merchant, Trainer, WorldItem};
 
 /// Tuning for the rules. A resource (`rpg.settings` reads and writes it).
@@ -183,6 +186,26 @@ pub enum RpgEvent {
         item: String,
         taught: Option<(String, u32)>,
     },
+    /// A lock opened: `how` is "key", "picked" or "skill" (a quick roll, `rpg.pick_lock`);
+    /// `owner` whose it was.
+    Unlocked {
+        who: Entity,
+        target: Entity,
+        how: String,
+        owner: Option<String>,
+    },
+    /// A lockpick snapped; `left` are carried still.
+    PickBroke {
+        who: Entity,
+        left: u32,
+    },
+    /// A hand in someone's pocket was felt: `victim` knows, and raises the hue.
+    Caught {
+        who: Entity,
+        victim: Entity,
+        name: String,
+        item: String,
+    },
 }
 
 impl RpgEvent {
@@ -260,6 +283,11 @@ impl RpgEvent {
                 ..
             } => format!("{}: {} +{n}", item_name(item), skill_name(s)),
             RpgEvent::Read { item, .. } => item_name(item),
+            RpgEvent::Unlocked { how, .. } if how == "key" => "Unlocked with the key".into(),
+            RpgEvent::Unlocked { .. } => "The lock gives".into(),
+            RpgEvent::PickBroke { left: 0, .. } => "Your last lockpick snapped".into(),
+            RpgEvent::PickBroke { left, .. } => format!("A lockpick snapped ({left} left)"),
+            RpgEvent::Caught { name, .. } => format!("{name} felt your hand"),
         }
     }
 
@@ -279,7 +307,10 @@ impl RpgEvent {
             | RpgEvent::Trained { who, .. }
             | RpgEvent::OpenTrade { who, .. }
             | RpgEvent::Used { who, .. }
-            | RpgEvent::Read { who, .. } => *who,
+            | RpgEvent::Read { who, .. }
+            | RpgEvent::Unlocked { who, .. }
+            | RpgEvent::PickBroke { who, .. }
+            | RpgEvent::Caught { who, .. } => *who,
         }
     }
 }
@@ -298,16 +329,6 @@ fn perk_name(records: &RpgRecords, skill: &str, perk: &str) -> String {
                 .map(|x| x.name.clone())
         })
         .unwrap_or_else(|| perk.to_string())
-}
-
-fn lock_word(lock: u32) -> &'static str {
-    match lock {
-        0..=24 => "Novice",
-        25..=49 => "Apprentice",
-        50..=74 => "Adept",
-        75..=99 => "Expert",
-        _ => "Master",
-    }
 }
 
 /// Events raised this frame, sent as [`RpgEvent`] messages (and story events) at the next
@@ -407,6 +428,10 @@ impl Plugin for RpgPlugin {
         .register_component::<Trainer>(
             "A teacher: skills and rank 1 Apprentice (to 49), 2 Adept (74), 3 Expert (99), \
              4 Master (100).",
+        )
+        .register_component::<Lock>(
+            "A lock on a door or box: level 0..100 (2 to 6 pins), key (the item that opens it), \
+             owner (picking it is a crime when seen).",
         );
         // Saves keep what a body is and has, and what lies and is kept in the world (on the
         // entities marked `Saved`; `CharacterStats` is derived again).
@@ -420,7 +445,8 @@ impl Plugin for RpgPlugin {
                 .save_component::<WorldItem>()
                 .save_component::<ItemContainer>()
                 .save_component::<Merchant>()
-                .save_component::<Trainer>();
+                .save_component::<Trainer>()
+                .save_component::<Lock>();
         }
         app.add_systems(
             Update,
@@ -442,6 +468,7 @@ impl Plugin for RpgPlugin {
                 .in_set(UpdateSet::Logic),
         );
         api::register(app);
+        thievery::register(app);
     }
 }
 
@@ -574,6 +601,39 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
         RpgEvent::Read { who, item: i, .. } => StoryEvent {
             kind: "read".into(),
             actor: Some(*who),
+            item: item(i),
+            amount: 1.0,
+            ..Default::default()
+        },
+        // Picking someone's lock is a crime when seen; any other opening is for the quests.
+        RpgEvent::Unlocked {
+            who,
+            target,
+            how,
+            owner,
+        } => StoryEvent {
+            kind: if how == "picked" && owner.is_some() {
+                "crime"
+            } else {
+                "unlock"
+            }
+            .into(),
+            actor: Some(*who),
+            target: Some(*target),
+            item: format!("lock.{how}"),
+            amount: 1.0,
+            ..Default::default()
+        },
+        // A hand felt in a pocket: the victim (`target`) knows, whatever anyone saw.
+        RpgEvent::Caught {
+            who,
+            victim,
+            item: i,
+            ..
+        } => StoryEvent {
+            kind: "crime".into(),
+            actor: Some(*who),
+            target: Some(*victim),
             item: item(i),
             amount: 1.0,
             ..Default::default()

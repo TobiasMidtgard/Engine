@@ -20,6 +20,10 @@
     {
      "item": "hatchet",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 18
     }
    ],
    "look": {
@@ -125,6 +129,14 @@
    "items": [
     {
      "item": "kitchen_knife",
+     "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 60
+    },
+    {
+     "item": "iron_key",
      "count": 1
     }
    ],
@@ -280,7 +292,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 6
+    }
+   ]
   },
   {
    "id": "shepherd",
@@ -301,6 +319,10 @@
     {
      "item": "shepherds_crook",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 4
     }
    ],
    "look": {
@@ -402,7 +424,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 9
+    }
+   ]
   },
   {
    "id": "arena_trainer",
@@ -423,6 +451,10 @@
     {
      "item": "arming_sword",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 35
     }
    ],
    "look": {
@@ -511,6 +543,10 @@
     {
      "item": "outrider_coat",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 80
     }
    ],
    "look": {
@@ -563,6 +599,10 @@
     {
      "item": "ration",
      "count": 2
+    },
+    {
+     "item": "chit",
+     "count": 120
     }
    ],
    "look": {
@@ -646,6 +686,10 @@
     {
      "item": "arming_sword",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 25
     }
    ],
    "look": {
@@ -698,6 +742,10 @@
     {
      "item": "boathook",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 40
     }
    ],
    "look": {
@@ -737,6 +785,10 @@
     {
      "item": "hatchet",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 30
     }
    ],
    "look": {
@@ -977,7 +1029,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 8
+    }
+   ]
   },
   {
    "id": "edric",
@@ -1086,7 +1144,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 3
+    }
+   ]
   },
   {
    "id": "brannoc",
@@ -1199,7 +1263,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 22
+    }
+   ]
   },
   {
    "id": "ilse",
@@ -1303,7 +1373,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 14
+    }
+   ]
   },
   {
    "id": "corin",
@@ -1319,6 +1395,10 @@
     {
      "item": "hatchet",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 26
     }
    ],
    "look": {
@@ -1537,7 +1617,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 12
+    }
+   ]
   },
   {
    "id": "pell",
@@ -1650,7 +1736,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 1
+    }
+   ]
   },
   {
    "id": "cobb",
@@ -1759,7 +1851,17 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 5
+    },
+    {
+     "item": "apple",
+     "count": 2
+    }
+   ]
   },
   {
    "id": "lark",
@@ -1872,7 +1974,17 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 4
+    },
+    {
+     "item": "apple",
+     "count": 1
+    }
+   ]
   },
   {
    "id": "fenwick",
@@ -1984,7 +2096,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 2
+    }
+   ]
   },
   {
    "id": "rolf",
@@ -2091,7 +2209,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 18
+    }
+   ]
   },
   {
    "id": "ama",
@@ -2220,7 +2344,13 @@
     "buys": [
      "food"
     ]
-   }
+   },
+   "items": [
+    {
+     "item": "chit",
+     "count": 9
+    }
+   ]
   },
   {
    "id": "hild",
@@ -2347,7 +2477,13 @@
      "food",
      "material"
     ]
-   }
+   },
+   "items": [
+    {
+     "item": "chit",
+     "count": 11
+    }
+   ]
   },
   {
    "id": "orm",
@@ -2456,7 +2592,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 6
+    }
+   ]
   },
   {
    "id": "wat",
@@ -2569,7 +2711,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "apple",
+     "count": 1
+    }
+   ]
   },
   {
    "id": "aldous",
@@ -2684,7 +2832,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 70
+    }
+   ]
   },
   {
    "id": "merrit",
@@ -2801,7 +2955,17 @@
     "buys": [
      "clothing"
     ]
-   }
+   },
+   "items": [
+    {
+     "item": "chit",
+     "count": 90
+    },
+    {
+     "item": "ring",
+     "count": 1
+    }
+   ]
   },
   {
    "id": "bryn",
@@ -2901,7 +3065,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 15
+    }
+   ]
   },
   {
    "id": "gerda",
@@ -3014,7 +3184,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 7
+    }
+   ]
   },
   {
    "id": "tobb",
@@ -3030,6 +3206,10 @@
     {
      "item": "hatchet",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 10
     }
    ],
    "look": {
@@ -3367,6 +3547,10 @@
     {
      "item": "bandage",
      "count": 3
+    },
+    {
+     "item": "chit",
+     "count": 12
     }
    ],
    "look": {
@@ -3599,7 +3783,17 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 5
+    },
+    {
+     "item": "candle",
+     "count": 2
+    }
+   ]
   },
   {
    "id": "harl",
@@ -3618,6 +3812,10 @@
     {
      "item": "short_spear",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 15
     }
    ],
    "look": {
@@ -3712,6 +3910,10 @@
     {
      "item": "short_spear",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 15
     }
    ],
    "look": {
@@ -3902,7 +4104,13 @@
      "misc",
      "tool"
     ]
-   }
+   },
+   "items": [
+    {
+     "item": "chit",
+     "count": 20
+    }
+   ]
   },
   {
    "id": "bertil",
@@ -4009,7 +4217,13 @@
      "armour",
      "tool"
     ]
-   }
+   },
+   "items": [
+    {
+     "item": "chit",
+     "count": 16
+    }
+   ]
   },
   {
    "id": "maddy",
@@ -4029,6 +4243,14 @@
    "items": [
     {
      "item": "kitchen_knife",
+     "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 8
+    },
+    {
+     "item": "cheese_wedge",
      "count": 1
     }
    ],
@@ -4145,7 +4367,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 5
+    }
+   ]
   },
   {
    "id": "pim",
@@ -4166,6 +4394,10 @@
     {
      "item": "pitchfork",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 3
     }
    ],
    "look": {
@@ -4267,6 +4499,10 @@
     {
      "item": "pitchfork",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 3
     }
    ],
    "look": {
@@ -4439,7 +4675,17 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 14
+    },
+    {
+     "item": "ration",
+     "count": 1
+    }
+   ]
   },
   {
    "id": "grete",
@@ -4534,7 +4780,13 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "items": [
+    {
+     "item": "chit",
+     "count": 6
+    }
+   ]
   },
   {
    "id": "vessa",
@@ -4555,6 +4807,10 @@
     {
      "item": "short_spear",
      "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 22
     }
    ],
    "look": {
@@ -4646,6 +4902,14 @@
    "items": [
     {
      "item": "short_spear",
+     "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 18
+    },
+    {
+     "item": "halfbell_cell_key",
      "count": 1
     }
    ],

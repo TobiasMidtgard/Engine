@@ -43,6 +43,11 @@ pub const CELL: &str = "halfbell.lockup.cell";
 pub const CELL_DOOR: &str = "halfbell cell door";
 /// The lockup's door onto the yard.
 pub const LOCKUP_DOOR: &str = "halfbell lockup door";
+/// The cell door's lock: Adept, four pins.
+pub const CELL_LOCK: u32 = 55;
+/// Its key (an item), and whose the lock and the key are.
+pub const CELL_KEY: &str = "halfbell_cell_key";
+pub const WATCH: &str = "the Halfbell watch";
 
 /// The yard wall: inside half sizes, height, thickness.
 const YX: f64 = 14.0;
@@ -1181,7 +1186,7 @@ fn lockup(b: &mut Builder) {
         [BARS_X + 0.03, h, z1],
         iron(),
     );
-    b.barred_door(
+    let cell_door = b.barred_door(
         CELL_DOOR,
         [BARS_X, 1.01, (dz0 + dz1) * 0.5],
         -90.0,
@@ -1190,6 +1195,14 @@ fn lockup(b: &mut Builder) {
         true,
         (LOCKUP, CELL),
     );
+    // An Adept lock (four pins), the watch's: its key hangs on the guard's peg and rides in his
+    // pocket. Open while nobody is held; the story locks it (`game.door`).
+    b.c.entity(cell_door).insert(engine_rpg::Lock {
+        level: CELL_LOCK,
+        key: Some(CELL_KEY.into()),
+        owner: Some(WATCH.into()),
+        locked: false,
+    });
     // The cell: a plank cot along the east wall, a blanket, a bucket.
     b.furniture(
         "halfbell cell cot",
@@ -1255,12 +1268,23 @@ fn lockup(b: &mut Builder) {
         [x0 + 0.1, 1.54, z0 + 1.2],
         timber(),
     );
-    b.deco(
+    // The spare key on the peg: the watch's, so taking it is stealing.
+    let keys = b.deco(
         "halfbell lockup keys",
         [x0 + 0.04, 1.32, z0 + 1.08],
         [x0 + 0.08, 1.5, z0 + 1.22],
         iron(),
     );
+    b.c.entity(keys).insert((
+        engine_rpg::WorldItem {
+            item: CELL_KEY.into(),
+            count: 1,
+            owner: Some(WATCH.into()),
+            ..Default::default()
+        },
+        crate::stage::stage_id("halfbell lockup keys"),
+        engine::world::Saved,
+    ));
     b.hung_lantern(
         "halfbell lockup lantern",
         [(x0 + BARS_X) * 0.5, 2.1, z0 + 0.6],
@@ -1527,6 +1551,18 @@ mod tests {
         let (p, h) = door(&mut app);
         assert_eq!((p.front.as_str(), p.back.as_str()), (LOCKUP, CELL));
         assert!(p.open > 0.5 && !h.locked, "open while nobody is held");
+        let lock = {
+            let mut q = app.world.query::<(&Name, &engine_rpg::Lock)>();
+            q.iter(&app.world)
+                .find(|(n, _)| n.as_str() == CELL_DOOR)
+                .map(|(_, l)| l.clone())
+                .expect("the cell door's lock")
+        };
+        assert_eq!(
+            (lock.level, lock.key.as_deref()),
+            (CELL_LOCK, Some(CELL_KEY))
+        );
+        assert!(!lock.locked);
         let r = engine::core::registry::call_api(
             &mut app.world,
             "game.door",
@@ -1540,6 +1576,12 @@ mod tests {
             p.open < 0.5 && h.locked && h.angle < 0.01,
             "shut and locked"
         );
+        let locked = {
+            let mut q = app.world.query::<(&Name, &engine_rpg::Lock)>();
+            q.iter(&app.world)
+                .any(|(n, l)| n.as_str() == CELL_DOOR && l.locked)
+        };
+        assert!(locked, "the story's lock is the lock's");
         // Shut, the bars still let light and sight through, the door and the bars either side.
         assert!(p.light() > 0.99, "light through shut bars: {}", p.light());
         let indoors = app.world.resource::<Indoors>();

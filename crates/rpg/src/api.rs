@@ -38,27 +38,27 @@ pub fn player(world: &mut World) -> Option<Entity> {
     q.iter(world).next()
 }
 
-fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+pub(crate) fn arg_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     args.get(key)
         .and_then(Value::as_str)
         .ok_or_else(|| format!("'{key}' (a string) is needed"))
 }
 
-fn arg_u32(args: &Value, key: &str, default: u32) -> u32 {
+pub(crate) fn arg_u32(args: &Value, key: &str, default: u32) -> u32 {
     args.get(key)
         .and_then(Value::as_u64)
         .map_or(default, |v| v as u32)
 }
 
-fn fail(why: impl Into<String>) -> Value {
+pub(crate) fn fail(why: impl Into<String>) -> Value {
     json!({"ok": false, "why": why.into()})
 }
 
-fn bump(world: &mut World) {
+pub(crate) fn bump(world: &mut World) {
     world.resource_mut::<FactsVersion>().0 += 1;
 }
 
-fn push_events(world: &mut World, events: Vec<RpgEvent>) {
+pub(crate) fn push_events(world: &mut World, events: Vec<RpgEvent>) {
     if !events.is_empty() {
         world.resource_mut::<RpgEvents>().0.extend(events);
     }
@@ -312,7 +312,7 @@ pub fn prices(world: &World, e: Entity, value: u32) -> (u64, u64) {
     ((v * buy).ceil().max(1.0) as u64, (v * sell).floor() as u64)
 }
 
-fn teach(world: &mut World, e: Entity, u: SkillUse) {
+pub(crate) fn teach(world: &mut World, e: Entity, u: SkillUse) {
     let _ = with_skills(world, e, |s, p, r, set, ev| {
         skills::apply_use(e, s, p, &u, r, set, ev);
     });

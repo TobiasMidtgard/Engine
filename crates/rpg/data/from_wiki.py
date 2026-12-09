@@ -664,6 +664,8 @@ def items():
     thing("ale", "Bottle of ale", "food", 0.5, 3, stack=20, use={"stamina": 30})
     thing("candle", "Candle", "misc", 0.1, 1, stack=50)
     thing("iron_key", "Iron key", "key", 0.05, 0, quest=True)
+    thing("halfbell_cell_key", "Halfbell cell key", "key", 0.12, 0, quest=True,
+          effect="Heavy iron, worn bright: the lockup's cell at Halfbell")
     # The Valley opening's things (wiki quests/main/a-rat-in-the-cellar.md; stand-ins until the
     # story is written).
     thing("bandage", "Bandage", "misc", 0.05, 2, stack=20,

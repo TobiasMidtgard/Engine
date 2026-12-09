@@ -1742,6 +1742,18 @@
    "stack": 1
   },
   {
+   "id": "halfbell_cell_key",
+   "name": "Halfbell cell key",
+   "category": "key",
+   "type": "Key",
+   "weight_kg": 0.12,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "effect": "Heavy iron, worn bright: the lockup's cell at Halfbell",
+   "stack": 1
+  },
+  {
    "id": "iron_key",
    "name": "Iron key",
    "category": "key",

@@ -929,7 +929,186 @@ fn steps() -> Vec<Step> {
             frames: 60,
             check: None,
         },
+        Step {
+            name: "64_lockup_pick",
+            // The same evening and view as 63, with picks in the pocket: the locked cell door
+            // now offers its lock (before, a locked door did nothing).
+            enter: |w| {
+                lock_the_cell(w);
+                call(w, "rpg.give", json!({"item": "lockpicks", "count": 6}));
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [1.75, 0.0, -8.85],
+                    [-0.9, 0.0, -0.45],
+                    0.8,
+                    -0.1,
+                );
+                shoulder(w, 0.3, -0.12);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "65_lock_screen",
+            // The lock screen on the cell door: two pins set, the third binding and lifted to
+            // the shear line, the line glowing.
+            enter: |w| {
+                if let Some(door) = named(w, crate::halfbell::CELL_DOOR)
+                    && let Err(e) = crate::thief::open_lock_screen(w, door)
+                {
+                    tracing::warn!("tour: lock screen: {e}");
+                }
+                if let Some(mut p) = w.get_resource_mut::<crate::thief::Picking>() {
+                    let s = &mut p.session;
+                    for _ in 0..2 {
+                        if let Some(b) = s.binding() {
+                            s.set[b] = true;
+                            s.lift[b] = s.shear[b];
+                        }
+                    }
+                    if let Some(b) = s.binding() {
+                        s.move_to(b);
+                        s.lift[b] = s.shear[b] + s.window * 0.3;
+                        s.lifting = true;
+                        s.note = Some(engine_rpg::thievery::PickNote::AtLine);
+                    }
+                    p.said = "It gives at the line. Let go.".into();
+                    p.said_tone = 1;
+                    p.still = true;
+                }
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "66_pockets_prompt",
+            // Night at Halfbell's gate: Hob Garrow on watch, looking out at the road, the
+            // player crouched behind him. E offers his pockets.
+            enter: |w| {
+                to_hour(w, 22.5);
+                crouch(w, true);
+                guard_at_gate(w);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-10.75, 0.0, 0.9],
+                    [-1.0, 0.0, 0.05],
+                    2.1,
+                    -0.16,
+                );
+            },
+            frames: 90,
+            check: Some(guard_at_gate),
+        },
+        Step {
+            name: "67_pockets_screen",
+            // His pockets: the purse, the cell key, his spear in hand; each with its chance.
+            enter: |w| {
+                guard_at_gate(w);
+                if let Some(hob) = named(w, "Hob Garrow")
+                    && let Err(e) = crate::thief::open_pockets(w, hob)
+                {
+                    tracing::warn!("tour: pockets: {e}");
+                }
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "68_eye_dark",
+            // Crouched in the yard's dark south-west corner: the eye shut.
+            enter: |w| {
+                close_menus(w);
+                crouch(w, true);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-12.9, 0.0, -9.9],
+                    [0.9, 0.0, 0.45],
+                    2.4,
+                    -0.12,
+                );
+            },
+            frames: 60,
+            check: Some(light_note),
+        },
+        Step {
+            name: "69_eye_lit",
+            // Crouched under the gate's lantern: the eye wide and gold.
+            enter: |w| {
+                close_menus(w);
+                crouch(w, true);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-12.75, 0.0, 2.05],
+                    [1.0, 0.0, -0.3],
+                    2.4,
+                    -0.12,
+                );
+            },
+            frames: 60,
+            check: Some(light_note),
+        },
     ]
+}
+
+/// Halfbell's cell shut and locked for the evening (the door and its lock), as the story locks
+/// it.
+fn lock_the_cell(w: &mut World) {
+    to_hour(w, 20.0);
+    call(
+        w,
+        "game.door",
+        json!({"name": crate::halfbell::CELL_DOOR, "open": false, "locked": true}),
+    );
+}
+
+/// Holds (or lets go of) the crouch key.
+fn crouch(w: &mut World, on: bool) {
+    if let Some(mut a) = w.get_resource_mut::<engine::input::ActionState>() {
+        if on {
+            a.press("crouch");
+        } else {
+            a.release("crouch");
+        }
+    }
+}
+
+/// Hob Garrow on watch just inside Halfbell's gate, looking out at the road.
+fn guard_at_gate(w: &mut World) {
+    let Some(hob) = named(w, "Hob Garrow") else {
+        tracing::warn!("tour: no Hob Garrow");
+        return;
+    };
+    let at = w
+        .resource::<stage::Site>()
+        .at(crate::halfbell::HALFBELL + DVec3::new(-11.55, 0.0, 0.85));
+    let facing = Vec3::new(-1.0, 0.0, 0.0);
+    call(
+        w,
+        "npc.errand",
+        json!({"who": hob.to_bits(), "task": "go_to", "at": [at.x, at.y, at.z],
+               "facing": [facing.x, facing.y, facing.z], "action": "watch"}),
+    );
+    let t = Transform::from_translation(at)
+        .with_rotation(Quat::from_rotation_y((-facing.x).atan2(-facing.z)));
+    w.entity_mut(hob).insert((t, GlobalTransform::from(t)));
+}
+
+/// The light on the player, in the log (what the eye shows).
+fn light_note(w: &mut World) {
+    if let Some(l) = w.get_resource::<crate::sneak::LightOnYou>() {
+        tracing::info!(
+            "tour: light on you {:.2} lx (direct {:.2}, sky {:.2}, lamps {:.2}): visibility {:.2}",
+            l.lux,
+            l.direct,
+            l.sky,
+            l.lamps,
+            l.visibility
+        );
+    }
 }
 
 /// The two people nearest the hero say something in passing and the hero shouts back,

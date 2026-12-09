@@ -13,6 +13,10 @@
 //!
 //! Taking something with an `owner` is stealing: it stacks apart, marked with the owner, and an
 //! [`RpgEvent::Stole`](crate::RpgEvent) goes out for crime and reputation.
+//!
+//! A container with a `lock` gets a [`Lock`] when first seen. E on it opens it with its key if
+//! the user carries one; otherwise [`RpgEvent::Locked`](crate::RpgEvent) goes out and the game
+//! opens its lock screen ([`crate::thievery`]).
 
 use engine_core::prelude::*;
 use engine_world::PersistentId;
@@ -20,6 +24,7 @@ use engine_world::interact::{Interact, Interactable};
 
 use crate::items::{Belongings, Stack};
 use crate::stats::Progress;
+use crate::thievery::Lock;
 use crate::{RpgEvent, RpgEvents, RpgRecords};
 
 /// An item lying in the world. Registered (cells remember it, saves keep it).
@@ -143,7 +148,7 @@ pub fn prompt(
     mut commands: Commands,
     records: Res<RpgRecords>,
     items: Query<(Entity, &WorldItem), Without<Interactable>>,
-    boxes: Query<(Entity, &ItemContainer), Without<Interactable>>,
+    boxes: Query<(Entity, &ItemContainer, Option<&Lock>), Without<Interactable>>,
 ) {
     for (e, w) in &items {
         let name = records
@@ -163,25 +168,33 @@ pub fn prompt(
             ..Default::default()
         });
     }
-    for (e, c) in &boxes {
-        commands.entity(e).insert(Interactable {
-            verb: container_verb(c),
+    for (e, c, lock) in &boxes {
+        let mut ent = commands.entity(e);
+        if lock.is_none() && c.lock > 0 {
+            let mut l = Lock::new(c.lock);
+            l.owner = c.owner.clone();
+            ent.insert(l);
+        }
+        let locked = lock.map_or(c.lock > 0, |l| l.locked);
+        ent.insert(Interactable {
+            verb: container_verb(c, locked),
             reach_m: 2.2,
             ..Default::default()
         });
     }
 }
 
-fn container_verb(c: &ItemContainer) -> String {
+/// What E on a container says.
+pub fn container_verb(c: &ItemContainer, locked: bool) -> String {
     let label = if c.label.is_empty() {
         "container"
     } else {
         c.label.as_str()
     };
-    if c.is_empty() {
-        format!("{label} (empty)")
-    } else if c.lock > 0 {
+    if locked {
         format!("Unlock {label}")
+    } else if c.is_empty() {
+        format!("{label} (empty)")
     } else {
         format!("Search {label}")
     }
@@ -237,6 +250,7 @@ pub fn interact(
         Option<&PersistentId>,
         Option<&Transform>,
         Option<&mut Interactable>,
+        Option<&mut Lock>,
     )>,
     names: Query<&Name>,
 ) {
@@ -273,16 +287,35 @@ pub fn interact(
             commands.entity(u.target).despawn();
             continue;
         }
-        let Ok((mut c, id, at, prompt)) = boxes.get_mut(u.target) else {
+        let Ok((mut c, id, at, prompt, mut lock)) = boxes.get_mut(u.target) else {
             continue;
         };
-        if c.lock > 0 {
-            events.push(RpgEvent::Locked {
-                who: u.actor,
-                target: u.target,
-                lock: c.lock,
-            });
-            continue;
+        let locked = lock.as_deref().map_or(c.lock > 0, |l| l.locked);
+        if locked {
+            let has_key = lock
+                .as_deref()
+                .and_then(|l| l.key.as_deref())
+                .is_some_and(|k| bag.count(k) > 0);
+            if has_key {
+                // Its key opens it; then it is searched as any other.
+                c.lock = 0;
+                if let Some(l) = lock.as_deref_mut() {
+                    l.locked = false;
+                }
+                events.push(RpgEvent::Unlocked {
+                    who: u.actor,
+                    target: u.target,
+                    how: "key".into(),
+                    owner: c.owner.clone(),
+                });
+            } else {
+                events.push(RpgEvent::Locked {
+                    who: u.actor,
+                    target: u.target,
+                    lock: lock.as_deref().map_or(c.lock, |l| l.level),
+                });
+                continue;
+            }
         }
         let level = progress.map_or(1, |p| p.level);
         let seed = container_seed(&c, id, at);
@@ -321,7 +354,7 @@ pub fn interact(
             c.chits = 0;
         }
         if let Some(mut p) = prompt {
-            p.verb = container_verb(&c);
+            p.verb = container_verb(&c, false);
         }
     }
 }

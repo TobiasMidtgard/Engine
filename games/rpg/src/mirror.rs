@@ -583,6 +583,9 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
             }
             RpgEvent::Stole { .. } => (ToastKind::Bad, "ui_lock", "Stolen", 3.0),
             RpgEvent::Locked { .. } => (ToastKind::Info, "lockpick", "", 2.4),
+            RpgEvent::Unlocked { .. } => (ToastKind::Good, "key", "", 2.4),
+            RpgEvent::PickBroke { .. } => (ToastKind::Bad, "lockpick", "", 2.4),
+            RpgEvent::Caught { .. } => (ToastKind::Bad, "ui_lock", "Caught", 3.5),
             RpgEvent::Breakthrough { .. } => (ToastKind::Good, "star", "Breakthrough", 5.0),
             RpgEvent::Down { .. } => (ToastKind::Bad, "heart", "", 3.0),
             RpgEvent::Bought { .. } | RpgEvent::Sold { .. } => (ToastKind::Info, "coins", "", 2.4),

@@ -51,8 +51,10 @@ mod roads;
 mod saves;
 mod screens;
 mod sheepfold;
+mod sneak;
 mod stage;
 mod tavern;
+mod thief;
 mod tour;
 mod towns;
 mod village;
@@ -268,6 +270,8 @@ fn main() {
     wounds::register(&mut app);
     lamps::register(&mut app);
     notices::register(&mut app);
+    thief::register(&mut app);
+    sneak::register(&mut app);
     app.add_systems(
         Startup,
         (

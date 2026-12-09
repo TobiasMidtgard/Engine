@@ -4,7 +4,8 @@
 //! solid board stands in the doorway. A portal with `Saved` and a [`PersistentId`] keeps its
 //! state in saves (`saves` saves `Portal`). A portal laid flat (its front up) makes a trap
 //! door that lifts. The story opens, shuts, locks and unlocks doors by name with
-//! `game.door {name, open, locked}`.
+//! `game.door {name, open, locked}`. A door with an [`engine_rpg::Lock`] can be picked or opened
+//! with its key while locked (`crate::thief`).
 //!
 //! [`PersistentId`]: engine::world::PersistentId
 
@@ -184,13 +185,22 @@ pub fn use_doors(mut used: MessageReader<Interact>, mut doors: Query<(&mut Porta
 pub fn swing_doors(
     time: Res<Time>,
     mut commands: Commands,
-    mut doors: Query<(&Portal, &Transform, &mut Hinged, &mut Interactable)>,
+    mut doors: Query<(
+        &Portal,
+        &Transform,
+        &mut Hinged,
+        &mut Interactable,
+        Has<engine_rpg::Lock>,
+    )>,
     mut leaves: Query<&mut Transform, Without<Hinged>>,
 ) {
     let dt = time.delta_secs().max(0.0);
-    for (p, at, mut h, mut use_it) in &mut doors {
-        if use_it.enabled == h.locked {
-            use_it.enabled = !h.locked;
+    for (p, at, mut h, mut use_it, has_lock) in &mut doors {
+        // A locked door is shut to E, unless it has a lock to pick or a key to fit
+        // (`crate::thief`).
+        let usable = !h.locked || has_lock;
+        if use_it.enabled != usable {
+            use_it.enabled = usable;
         }
         let target = if p.open > 0.5 { 1.0 } else { 0.0 };
         if (h.angle - target).abs() < 1e-4 {
@@ -250,10 +260,14 @@ pub fn register(app: &mut App) {
             {
                 p.open = if open { 1.0 } else { 0.0 };
             }
-            if let Some(locked) = args.get("locked").and_then(Value::as_bool)
-                && let Some(mut h) = world.get_mut::<Hinged>(e)
-            {
-                h.locked = locked;
+            if let Some(locked) = args.get("locked").and_then(Value::as_bool) {
+                if let Some(mut h) = world.get_mut::<Hinged>(e) {
+                    h.locked = locked;
+                }
+                // Its lock (if it has one) follows, so saves keep it and the lock screen knows.
+                if let Some(mut l) = world.get_mut::<engine_rpg::Lock>(e) {
+                    l.locked = locked;
+                }
             }
             let open = world.get::<Portal>(e).is_some_and(|p| p.open > 0.5);
             let locked = world.get::<Hinged>(e).is_some_and(|h| h.locked);

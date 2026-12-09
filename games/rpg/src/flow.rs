@@ -635,6 +635,8 @@ pub fn actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>) {
             creation_action(world, a)
         } else if let Some(id) = action.strip_prefix("rpg.notice.take:") {
             crate::notices::take(world, id)
+        } else if let Some(item) = action.strip_prefix("rpg.pocket.lift:") {
+            crate::thief::lift(world, item)
         } else if let Some(id) = action.strip_prefix("game.save:") {
             saves::write(world, id).map(|_| ())
         } else if let Some(id) = action.strip_prefix("game.load:") {
