@@ -625,6 +625,8 @@ pub(crate) fn physics_sync(
             dt
         };
         if teleported {
+            // Taken as written, so the write back knows a later move of gameplay's from it.
+            c.written = Some(t.translation);
             let (rid, body) = (c.region, c.body);
             let region = sim.region_mut(rid);
             let local_p = region.local(t.translation);
@@ -1389,6 +1391,13 @@ impl Poses for WriteBack<'_, '_> {
     }
 }
 
+/// Gameplay has moved an entity since the simulation last wrote it (`written`): a step whose
+/// inputs were taken before that move (Rapier's part ran beside the frame, [`kick_step`])
+/// must not write over it. The next step's sync takes the move as a teleport.
+fn moved_since<T: PartialEq>(written: Option<T>, now: Option<T>) -> bool {
+    matches!((written, now), (Some(w), Some(n)) if w != n)
+}
+
 /// The physics step, last part (`FixedUpdate`, `SimSet::Physics`, after
 /// [`physics_simulate`]): write poses, velocities, masses and character states back, send
 /// contact messages and stats. A plain system (it was exclusive: every step waited for an
@@ -1443,6 +1452,17 @@ fn write_back(p: &mut WriteBack) {
             }
             None => (w.translation, w.rotation),
         };
+        // Gameplay moved it since the step's inputs were taken (a teleport while the step ran
+        // beside the frame): its move wins, and the next step starts from it.
+        if moved_since(
+            sim.bodies.get(&w.entity).and_then(|b| b.written),
+            p.transforms
+                .get(w.entity)
+                .ok()
+                .map(|t| (t.translation, t.rotation)),
+        ) {
+            continue;
+        }
         if let Ok(mut t) = p.transforms.get_mut(w.entity) {
             t.translation = local.0;
             t.rotation = local.1;
@@ -1533,6 +1553,11 @@ fn write_back(p: &mut WriteBack) {
     let char_writes: Vec<(Entity, DVec3, CharacterState)> = sim
         .characters
         .iter()
+        // Put somewhere by gameplay since the step's inputs were taken: as for bodies above.
+        .filter(|(e, c)| {
+            let now = p.transforms.get(**e).ok().map(|t| t.translation);
+            !moved_since(c.written, now)
+        })
         .filter_map(|(e, c)| {
             let region = sim.region(c.region);
             let rb = region.world.bodies.get(c.body)?;
