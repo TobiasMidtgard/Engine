@@ -1,0 +1,75 @@
+// The watch's words (bounty.rs, Round 42). NPC AI's villagers raise the hue and cry and fetch
+// the watch; the watchman who stops the player says this as its owner (`Halt`). bounty() is
+// what the player owes in the region, crime() what they were stopped for (trespass, theft,
+// assault, fled), stolen() how many stolen things they carry; <<pay_bounty>>, <<go_to_jail>>,
+// <<let_off>> and <<resist>> are the law's (story.law). `Settle` is a topic any watchman offers
+// while something is owed in their region.
+// STAND-IN LINES.
+#status:stand_in
+
+title: Halt
+---
+<<if crime() == "theft">>
+    _: Stop there, thief. Turn out what you took. #line:a0cb2a3f
+<<elseif crime() == "assault">>
+    _: Stand still. You struck one of ours, and there were eyes on you. #line:9fd5a74d
+<<elseif crime() == "fled">>
+    _: There you are. You ran from the watch once. Not twice. #line:2da4ab34
+<<else>>
+    _: You were told to get out of a house that isn't yours, and you stayed. #line:5fdcdff0
+<<endif>>
+<<if stolen() > 0>>
+    _: {stolen_goods()} goes back to whom it belongs. #line:c0fb2342
+<<endif>>
+_: That's {bounty()} chits owed to {law_region()}. Pay it, or it's {jail_time()} in the lockup. #line:49de53a3
+<<jump Choose>>
+===
+
+title: Choose
+---
+-> I'll pay. ({bounty()} chits) <<if can_pay()>> #line:e80f15f1
+    <<pay_bounty>>
+    <<if ok()>>
+        _: Paid in full. Don't let me catch you at it again. #line:e81ce53a
+    <<else>>
+        _: {why()} Then it's the lockup. #line:83d04058
+        <<jump Lockup>>
+    <<endif>>
+-> I'll come quietly. ({jail_time()}) #line:c89b8003
+    <<jump Lockup>>
+-> It's a misunderstanding. Let me go, this once. <<if can_let_off() and not visited("LetOff")>> #check:persuade:10 #line:352b7585
+    <<jump LetOff>>
+-> Run. #line:f1345504
+    _: Stop! Stop, I said! #line:a87a47b7
+    <<resist>>
+===
+
+title: LetOff
+---
+<<if passed()>>
+    _: Once. Give it back and go, and don't make me sorry. #line:00fcb300
+    <<let_off>>
+<<else>>
+    _: I've heard that one before. Pay, or come with me. #line:1880f943
+    <<jump Choose>>
+<<endif>>
+===
+
+title: Lockup
+---
+_: Come on, then. You'll see the lockup for {jail_time()}. #line:83b6f1e0
+<<go_to_jail>>
+_: Up. Your time's served and the door's open. Mind how you go. #line:182a3425
+===
+
+title: Settle
+topic: I've come to pay what I owe.
+when: speaker_is_watch() and bounty() > 0
+---
+<<pay_bounty>>
+<<if ok()>>
+    _: That's you square with {law_region()}. #line:96e645ee
+<<else>>
+    _: {why()} Come back when you have it. #line:0653dba0
+<<endif>>
+===

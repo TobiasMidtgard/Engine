@@ -769,6 +769,7 @@ pub fn skip_messages_before_load(world: &mut World) {
         sw.told = c;
     }
     sw.queue.clear();
+    crate::bounty::after_load(world);
 }
 
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage

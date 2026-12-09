@@ -285,6 +285,44 @@ local Funcs: { [string]: (...any) -> any } = {
 	quest_role_text = function(q: string, r: string): string
 		return quest_ctl("role_text", text_of(q), text_of(r))
 	end,
+	-- The law (bounty.rs), of the region the watchman stopped the player in (else the one
+	-- they stand in): bounty() chits owed, law_region() its name, crime() the crime they were
+	-- stopped for (trespass, theft, assault, fled), stolen() how many stolen things they
+	-- carry and stolen_goods() what, jail_days() the days the lockup would be (jail_time() in
+	-- words), can_pay()
+	-- whether they have the chits, can_let_off() whether the bounty is small enough to be
+	-- talked out of (and they haven't been here yet), lockup() the lockup's name ("" with none).
+	bounty = function(): number
+		return tonumber(story_info("law", nil, "bounty")) or 0
+	end,
+	law_region = function(): string
+		return text_of(story_info("law", nil, "region"))
+	end,
+	crime = function(): string
+		return text_of(story_info("law", nil, "crime"))
+	end,
+	stolen = function(): number
+		return tonumber(story_info("law", nil, "stolen")) or 0
+	end,
+	stolen_goods = function(): string
+		return text_of(story_info("law", nil, "goods"))
+	end,
+	jail_days = function(): number
+		return tonumber(story_info("law", nil, "days")) or 1
+	end,
+	-- The lockup's time in words: "a day", "3 days".
+	jail_time = function(): string
+		return text_of(story_info("law", nil, "time"))
+	end,
+	can_pay = function(): boolean
+		return story_info("law", nil, "can_pay") == true
+	end,
+	can_let_off = function(): boolean
+		return story_info("law", nil, "can_let_off") == true
+	end,
+	lockup = function(): string
+		return text_of(story_info("law", nil, "lockup"))
+	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
 	event = function(field: string?): any
@@ -391,6 +429,11 @@ function Ops:call(name: string, ...: any): any
 		end
 		local l = rawget(self, "last")
 		return l and l.speaker or ""
+	elseif name == "speaker_is_watch" then
+		-- Whether the speaker keeps the watch (a guard or watchman: NPC AI's groups, or a
+		-- "watch" / "guard" talk tag).
+		local o = rawget(self, "owner")
+		return o ~= nil and story_info("law", o, "watch") == true
 	elseif name == "speaker_is" then
 		local o = rawget(self, "owner")
 		local n = if o then o.name else ""
@@ -1418,6 +1461,22 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	-- `<<pay 20>>`: the player pays (ok() false when they can't).
 	pay = function(c, amount: number): any
 		return c:service("rpg.pay", { amount = tonumber(amount) or 0, to = c.owner and c.owner.name }, false)
+	end,
+	-- The law (bounty.rs): `<<pay_bounty>>` pays what is owed in the region (the stolen goods
+	-- go back; ok() false without the chits), `<<go_to_jail>>` the lockup (the days pass),
+	-- `<<let_off>>` the watchman lets it go, `<<resist>>` the player runs (more owed, and the
+	-- hue goes on). All but resist settle it with the villagers.
+	pay_bounty = function(c): any
+		return c:service("story.law", { act = "pay" }, false)
+	end,
+	go_to_jail = function(c): any
+		return c:service("story.law", { act = "jail" }, false)
+	end,
+	let_off = function(c): any
+		return c:service("story.law", { act = "let_off" }, false)
+	end,
+	resist = function(c): any
+		return c:service("story.law", { act = "resist" }, false)
 	end,
 	-- Stage directions (scenes.rs). `<<walk Kit "tavern.door">>`, `<<run Who Where>>`: by the
 	-- NPC module when it takes the order, else a stand-in glide; with `wait`, the

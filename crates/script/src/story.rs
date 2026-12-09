@@ -3766,6 +3766,8 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                         let place = b.clone().unwrap_or_default();
                         json!(crate::quest_world::at_place(w, &text, &place))
                     }
+                    // The law (bounty.rs): story_info("law", owner, "bounty").
+                    "law" => crate::bounty::info(w, b.as_deref().unwrap_or_default(), ent),
                     _ => Json::Null,
                 })
             })?;
@@ -3824,6 +3826,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::quest_do::keep_standing(world);
     crate::quest_do::step_delayed(world);
     crate::quest_sight::step(world);
+    crate::bounty::step(world);
     crate::scenes::step_walks(world);
     crate::live::step(world);
     crate::report::step(world);

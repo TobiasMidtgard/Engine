@@ -44,10 +44,15 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<StoryWorld>()
         .cloned()
         .unwrap_or_default();
+    let law = world
+        .get_resource::<crate::bounty::Law>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
         "world": sw,
+        "law": law,
     })
 }
 
@@ -77,6 +82,10 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     let hours = state["quests"]["hours"].as_f64().unwrap_or(0.0);
     let ahead = state["quests"]["ahead"].as_f64().unwrap_or(0.0);
     let sw: StoryWorld = serde_json::from_value(state["world"].clone()).unwrap_or_default();
+    let law: crate::bounty::Law = serde_json::from_value(state["law"].clone()).unwrap_or_default();
+    world
+        .get_resource_or_insert_with(crate::bounty::Law::default)
+        .regions = law.regions;
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {
@@ -1153,7 +1162,8 @@ before it brought through first; film: how it goes; film stop; film list), sweep
 <quest|all> [speed] [cover] (play every way of a quest live, or only the fewest that make every \
 move; sweep: how it goes; sweep stop). Facts: set \
 <fact> <value>, get <fact>, facts [prefix]. World: event <kind> [key=value...], wait <hours>, \
-places, visit <place>, talk <entity>, events. Talk: walk <file> [node] (every way through), \
+places, visit <place>, talk <entity>, events. Law: bounty (what is owed in each region), \
+bounty [region] <chits> (set it). Talk: walk <file> [node] (every way through), \
 lines [file] (the line table), taglines [file] (give lines ids), loose (loose ends). \
 Language: lang [code|qps|written] (the language the game shows: a table's, the pseudo-language, \
 or as written), strings [lang] [write] (how far a language's table is; write: as it should be \
@@ -1511,6 +1521,7 @@ pub fn console(world: &mut World, line: &str) -> Result<String, String> {
             push_event(world, ev);
             format!("sent: {d}")
         }
+        "bounty" => crate::bounty::console(world, args)?,
         "wait" => {
             let h: f64 = arg(0, "hours")?.parse().map_err(|_| "wait <hours>")?;
             crate::quest_world::wait_hours(world, h.max(0.0));

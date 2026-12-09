@@ -12399,3 +12399,432 @@ Innkeeper: Out, then.
     assert_eq!(given.len(), 2, "let go once the scene is over: {given:?}");
     assert_eq!(given[1]["order"], json!("clear"), "{given:?}");
 }
+
+// ------------------------------------------------------------------- the law (bounty.rs)
+
+/// A small town for the law tests: the market in the region "Brookfield", its lockup cell, the
+/// player, a merchant and the watchman, and the RPG's sheet faked (chits, one stolen bolt of
+/// cloth worth 30) with what pay, take and confiscate were asked.
+struct LawTown {
+    app: App,
+    _folder: Folder,
+    player: Entity,
+    guard: Entity,
+    merchant: Entity,
+    calls: Arc<std::sync::Mutex<Vec<(String, Value)>>>,
+}
+
+fn law_town(chits: u64) -> LawTown {
+    let folder = Folder::new();
+    folder.write(
+        "dialogue/shared/law.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/law.yarn"),
+    );
+    folder.write(
+        "places/town.places",
+        r#"[
+  { "id": "market", "name": "the market", "kind": "town", "region": "Brookfield", "at": [0, 0, 0], "radius": 30 },
+  { "id": "market.lockup", "name": "the Brookfield lockup", "kind": "cell", "region": "Brookfield", "at": [20, 0, 0], "radius": 2 }
+]"#,
+    );
+    let mut app = app_in(&folder.0);
+    if app
+        .world
+        .get_resource::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .is_none()
+    {
+        app.add_message::<engine_world::StoryEvent>();
+    }
+    let calls: Arc<std::sync::Mutex<Vec<(String, Value)>>> = Default::default();
+    let sheet = Arc::new(std::sync::Mutex::new(json!({
+        "belongings": {"chits": chits, "stacks": [
+            {"item": "bread", "name": "Bread", "count": 2, "value_chits": 2, "stolen_from": null},
+            {"item": "bolt_of_cloth", "name": "Bolt of cloth", "count": 1, "value_chits": 30,
+             "stolen_from": "npc.merchant"}
+        ]}
+    })));
+    {
+        let sheet = sheet.clone();
+        app.register_api("rpg.describe", "test", "{}", move |_, _| {
+            Ok(sheet.lock().unwrap().clone())
+        });
+    }
+    {
+        let (sheet, calls) = (sheet.clone(), calls.clone());
+        app.register_api("rpg.pay", "test", "{}", move |_, args| {
+            calls.lock().unwrap().push(("pay".into(), args.clone()));
+            let mut s = sheet.lock().unwrap();
+            let have = s["belongings"]["chits"].as_u64().unwrap_or(0);
+            let want = args["amount"].as_u64().unwrap_or(0);
+            if want > have {
+                return Ok(json!({"ok": false, "why": "You haven't the chits."}));
+            }
+            s["belongings"]["chits"] = json!(have - want);
+            Ok(json!({"ok": true}))
+        });
+    }
+    {
+        let (sheet, calls) = (sheet.clone(), calls.clone());
+        app.register_api("rpg.confiscate", "test", "{}", move |_, args| {
+            calls
+                .lock()
+                .unwrap()
+                .push(("confiscate".into(), args.clone()));
+            let mut s = sheet.lock().unwrap();
+            let kept: Vec<Value> = s["belongings"]["stacks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|st| st["stolen_from"].is_null())
+                .cloned()
+                .collect();
+            s["belongings"]["stacks"] = json!(kept);
+            Ok(json!({"ok": true}))
+        });
+    }
+    {
+        // The RPG's jail: its clock moves on the days, a skill's progress lost a day.
+        let calls = calls.clone();
+        app.register_api("rpg.jail", "test", "{}", move |w, args| {
+            calls.lock().unwrap().push(("jail".into(), args.clone()));
+            let days = args["days"].as_f64().unwrap_or(1.0);
+            crate::quest_world::wait_hours(w, days * 24.0);
+            Ok(json!({"ok": true, "days": days, "lost": [{"skill": "sword", "xp": 12}]}))
+        });
+    }
+    let player = app
+        .world
+        .spawn((
+            Name::new("Player"),
+            Transform::from_xyz(2.0, 0.0, 1.0),
+            engine_world::Interactor,
+        ))
+        .id();
+    let guard = app
+        .world
+        .spawn((
+            Name::new("Watchman Aldo"),
+            Transform::from_xyz(3.0, 0.0, 1.0),
+        ))
+        .id();
+    let merchant = app
+        .world
+        .spawn((
+            Name::new("Merchant Ilse"),
+            Transform::from_xyz(0.0, 0.0, 3.0),
+        ))
+        .id();
+    app.update_n(3);
+    LawTown {
+        app,
+        _folder: folder,
+        player,
+        guard,
+        merchant,
+        calls,
+    }
+}
+
+/// NPC AI's (or the RPG's) story event.
+fn tell(app: &mut App, kind: &str, actor: Entity, target: Option<Entity>, item: &str, place: &str) {
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: kind.into(),
+            actor: Some(actor),
+            target,
+            item: item.into(),
+            place: place.into(),
+            amount: 1.0,
+        });
+}
+
+fn law(app: &mut App) -> Value {
+    call_api(&mut app.world, "story.law", json!({})).unwrap()
+}
+
+/// Frames until the newest conversation shows options (their text).
+fn options_shown(app: &mut App) -> Vec<String> {
+    for _ in 0..900 {
+        app.update_n(1);
+        let now = story_now(app);
+        if now["waiting"] == "options" {
+            return now["options"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|o| o.as_str().unwrap_or_default().to_string())
+                .collect();
+        }
+    }
+    panic!("no options: {} (law: {})", story_now(app), law(app));
+}
+
+fn happened(app: &App, kind: &str) -> Vec<crate::quest_world::StoryEvent> {
+    app.world
+        .resource::<crate::quest_world::StoryWorld>()
+        .log
+        .iter()
+        .filter(|e| e.kind == kind)
+        .cloned()
+        .collect()
+}
+
+/// A theft nobody saw is no crime; seen by two, it is charged once (its fine and half the
+/// goods' worth) in the region it was done in. The watchman who stops the player says so in
+/// their conversation, and paying takes the chits and the goods and settles it with the
+/// villagers.
+#[test]
+fn a_theft_seen_is_charged_once_and_paying_the_watchman_settles_it() {
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        merchant,
+        calls,
+        _folder: _keep,
+        ..
+    } = law_town(100);
+    tell(&mut app, "crime", player, None, "item.bolt_of_cloth", "");
+    app.update_n(3);
+    assert_eq!(law(&mut app)["regions"], json!({}), "nobody saw it");
+    let other = app.world.spawn(Name::new("Old Bertil")).id();
+    tell(
+        &mut app,
+        "witnessed",
+        player,
+        Some(merchant),
+        "theft",
+        "market",
+    );
+    tell(
+        &mut app,
+        "witnessed",
+        player,
+        Some(other),
+        "theft",
+        "market",
+    );
+    app.update_n(3);
+    let l = law(&mut app);
+    let town = &l["regions"]["Brookfield"];
+    assert_eq!(
+        town["bounty"],
+        json!(crate::bounty::THEFT + 15),
+        "the fine and half the cloth's 30: {l}"
+    );
+    assert_eq!(town["charges"].as_array().unwrap().len(), 1, "{l}");
+    assert_eq!(town["charges"][0]["goods"], "Bolt of cloth");
+    assert_eq!(town["charges"][0]["witness"], "Merchant Ilse");
+
+    tell(&mut app, "accost", player, Some(guard), "theft", "market");
+    let options = options_shown(&mut app);
+    let now = story_now(&mut app);
+    assert_eq!(now["speaker"], "Watchman Aldo", "{now}");
+    assert_eq!(
+        options,
+        vec![
+            "I'll pay. (25 chits)",
+            "I'll come quietly. (a day)",
+            "It's a misunderstanding. Let me go, this once.",
+            "Run."
+        ],
+        "{now}"
+    );
+    assert!(
+        law(&mut app)["stop"]["guard"] == "Watchman Aldo",
+        "{}",
+        law(&mut app)
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    app.update_n(10);
+    let asked = calls.lock().unwrap().clone();
+    assert_eq!(
+        asked[0],
+        ("pay".to_string(), json!({"amount": 25})),
+        "{asked:?}"
+    );
+    assert_eq!(asked[1].0, "confiscate", "{asked:?}");
+    let l = law(&mut app);
+    assert_eq!(l["regions"]["Brookfield"]["bounty"], 0, "{l}");
+    assert_eq!(l["regions"]["Brookfield"]["history"][0]["how"], "paid");
+    assert_eq!(l["stop"], Value::Null);
+    let settled = happened(&app, "settled");
+    assert_eq!(settled.len(), 1, "NPC AI is told: {settled:?}");
+    assert_eq!(settled[0].actor, "Player");
+    assert_eq!(settled[0].target, "Watchman Aldo");
+    assert_eq!(settled[0].item, "paid");
+    assert_eq!(settled[0].amount, 25.0);
+}
+
+/// An assault the watchman stops the player for at once is charged then; going quietly puts
+/// the player in the region's lockup cell and passes the days on the clock, the stolen goods
+/// taken back; without the chits, paying isn't offered.
+#[test]
+fn going_quietly_puts_the_player_in_the_lockup_for_the_days() {
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        calls,
+        _folder: _keep,
+        ..
+    } = law_town(10);
+    let before = crate::quest_world::game_hours(&app.world);
+    tell(&mut app, "accost", player, Some(guard), "assault", "market");
+    let options = options_shown(&mut app);
+    assert_eq!(
+        law(&mut app)["regions"]["Brookfield"]["bounty"],
+        json!(crate::bounty::ASSAULT)
+    );
+    assert_eq!(
+        options,
+        vec!["I'll come quietly. (a day)", "Run."],
+        "10 chits can't pay 40, and 40 is too much to be let off... {}",
+        story_now(&mut app)
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    for _ in 0..300 {
+        app.update_n(1);
+        if story_now(&mut app)["done"] == true || law(&mut app)["stop"].is_null() {
+            break;
+        }
+    }
+    app.update_n(5);
+    let l = law(&mut app);
+    let h = &l["regions"]["Brookfield"]["history"][0];
+    assert_eq!(h["how"], "jailed", "{l}");
+    assert_eq!(h["days"], 1);
+    let at = app.world.get::<Transform>(player).unwrap().translation;
+    assert!(
+        (at.x - 20.0).abs() < 0.5 && at.z.abs() < 0.5,
+        "in the cell: {at:?}"
+    );
+    let waited = crate::quest_world::game_hours(&app.world) - before;
+    assert!(waited >= 24.0, "a day passed: {waited}");
+    assert!(
+        calls.lock().unwrap().iter().any(|c| c.0 == "confiscate"),
+        "the goods go back"
+    );
+    assert!(
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.0 == "jail" && c.1["days"] == 1),
+        "the game's jail took its toll"
+    );
+    assert!(waited < 48.0, "the day passed once, not twice: {waited}");
+    assert!(l.to_string().contains("progress lost in sword"), "{l}");
+    assert_eq!(happened(&app, "settled")[0].item, "jailed");
+    assert_eq!(crate::bounty::jail_days(40), 1);
+    assert_eq!(crate::bounty::jail_days(51), 2);
+    assert_eq!(crate::bounty::jail_days(5000), crate::bounty::MOST_DAYS);
+}
+
+/// A small bounty can be talked out of once in a region (a check); the next time the watchman
+/// won't hear it, and running costs more and settles nothing. What is owed is saved with the
+/// story, and a hue lost leaves it owed.
+#[test]
+fn a_watchman_lets_a_trespasser_off_once_and_a_runaway_owes_more() {
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        _folder: _keep,
+        ..
+    } = law_town(100);
+    tell(&mut app, "hue", player, Some(guard), "trespass", "market");
+    tell(
+        &mut app,
+        "accost",
+        player,
+        Some(guard),
+        "trespass",
+        "market",
+    );
+    let options = options_shown(&mut app);
+    assert_eq!(options.len(), 4, "{options:?}");
+    assert!(
+        options[2].starts_with("It's a misunderstanding"),
+        "{options:?}"
+    );
+    call_api(
+        &mut app.world,
+        "story.choose",
+        json!({"index": 3, "pass": true}),
+    )
+    .unwrap();
+    app.update_n(20);
+    let l = law(&mut app);
+    let town = &l["regions"]["Brookfield"];
+    assert_eq!(town["bounty"], 0, "{l}");
+    assert_eq!(town["let_off"], true);
+    assert_eq!(town["history"][0]["how"], "let off");
+
+    // Again: no talking out of it, so the player runs.
+    tell(&mut app, "hue", player, Some(guard), "trespass", "market");
+    tell(
+        &mut app,
+        "accost",
+        player,
+        Some(guard),
+        "trespass",
+        "market",
+    );
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options,
+        vec!["I'll pay. (5 chits)", "I'll come quietly. (a day)", "Run."]
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 3})).unwrap();
+    app.update_n(20);
+    let l = law(&mut app);
+    assert_eq!(
+        l["regions"]["Brookfield"]["bounty"],
+        json!(crate::bounty::TRESPASS + crate::bounty::FLED),
+        "{l}"
+    );
+    assert_eq!(l["stop"], Value::Null);
+    assert_eq!(
+        happened(&app, "settled").len(),
+        1,
+        "running settles nothing"
+    );
+    assert_eq!(happened(&app, "resisted").len(), 1);
+    let wanted = happened(&app, "wanted");
+    assert_eq!(wanted.len(), 1, "running makes them wanted");
+    assert_eq!(wanted[0].item, "fled");
+    assert_eq!(wanted[0].amount, 25.0);
+
+    // Got away: still owed, and owed after a save and a load.
+    tell(&mut app, "lost", player, None, "trespass", "market");
+    app.update_n(3);
+    assert_eq!(happened(&app, "wanted").len(), 2, "got away: still wanted");
+
+    // Recognised by the same watchman later: the hue raised anew is for the crime already owed.
+    tell(
+        &mut app,
+        "recognised",
+        player,
+        Some(guard),
+        "trespass",
+        "market",
+    );
+    tell(&mut app, "hue", player, Some(guard), "trespass", "market");
+    app.update_n(3);
+    assert_eq!(law(&mut app)["regions"]["Brookfield"]["bounty"], 25);
+    tell(&mut app, "lost", player, None, "trespass", "market");
+    app.update_n(3);
+    let saved = call_api(&mut app.world, "story.save", json!({})).unwrap();
+    call_api(&mut app.world, "story.law", json!({})).unwrap();
+    crate::bounty::console(&mut app.world, &["Brookfield", "0"]).unwrap();
+    assert_eq!(law(&mut app)["regions"]["Brookfield"]["bounty"], 0);
+    call_api(&mut app.world, "story.load", json!({"state": saved})).unwrap();
+    let l = law(&mut app);
+    assert_eq!(l["regions"]["Brookfield"]["bounty"], json!(25), "{l}");
+    assert_eq!(l["regions"]["Brookfield"]["let_off"], true);
+    let text = crate::bounty::console(&mut app.world, &[]).unwrap();
+    assert!(text.contains("Brookfield: 25 chits owed"), "{text}");
+    assert!(text.contains("fled 20 chits"), "{text}");
+}
