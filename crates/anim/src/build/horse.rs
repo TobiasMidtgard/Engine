@@ -915,6 +915,24 @@ impl Fit {
         pose(hi).0
     }
 
+    /// `leg` set down `ahead` m forward of where it stands (`lift` m up), the cannon swung
+    /// `tilt` degrees (+ its foot forward), the hoof kept flat; on this rig at scale 1.
+    fn step(&self, leg: usize, ahead: f32, lift: f32, tilt: f32) -> Leg {
+        let m = &self.unit.rest_model;
+        let chain = RIG.legs[leg];
+        let joint = m[self.unit.bone(chain[2])].t;
+        let fetlock = m[self.unit.bone(chain[3])].t;
+        let len = joint.distance(fetlock);
+        let dir = Quat::from_rotation_x(tilt.to_radians()) * ((fetlock - joint) / len);
+        let at = fetlock + Vec3::new(0.0, lift, -ahead);
+        Leg::Free {
+            joint: at - dir * len,
+            cannon: dir,
+            end: tilt,
+            pole: if leg < 2 { Vec3::Z } else { Vec3::NEG_Z },
+        }
+    }
+
     /// A foreleg's free pose moved with the fitted rig's shoulder.
     fn leg(&self, leg: usize, l: Leg) -> Leg {
         match l {
@@ -1004,6 +1022,8 @@ pub const MUZZLE: Vec3 = Vec3::new(0.0, -0.34, -0.42);
 const GRAZE_MUZZLE: f32 = 0.06;
 /// How steeply the head hangs to graze: its poll-to-muzzle line, degrees below level ahead.
 const GRAZE_HEAD: f32 = 80.0;
+/// How far ahead the leading foreleg stands while grazing, m (at full size).
+const GRAZE_STEP: f32 = 0.3;
 
 /// How high the head bone (the poll) is at rest, m: a horse of another size reaches with its
 /// muzzle scaled by its own head's height over this.
@@ -1032,24 +1052,37 @@ fn actions(s: &Skeleton, fit: Option<&Fit>) -> Vec<AnimationClip> {
     // and as this horse's goes), and a free leg's, on this rig.
     let neck = |base: Stance, aim: Option<(f32, f32)>| fit.neck(base, aim);
     let leg = |k: usize, l: Leg| fit.leg(k, l);
-    // Head down to the grass, nibbling and moving on a little, then up.
+    // Head down to the grass, nibbling, then up. Going down, the left foreleg steps out
+    // ahead (a grazing horse stands split, one foreleg forward, so the short neck reaches
+    // the ground); halfway, the right one steps up a little as it moves on; coming up, it
+    // squares up again.
     // The forehand lowered and tipped forward, so the neck can slope ahead to the grass.
+    let planted = [Leg::Planted; 4];
+    let split = |left: Leg, right: Leg| [left, right, Leg::Planted, Leg::Planted];
+    let out = fit.step(0, GRAZE_STEP, 0.0, 8.0);
+    let lifting = fit.step(0, 0.4 * GRAZE_STEP, 0.13, -22.0);
+    let up_r = fit.step(1, 0.5 * GRAZE_STEP, 0.12, -24.0);
+    let on_r = fit.step(1, 0.35 * GRAZE_STEP, 0.0, 4.0);
+    let back_r = fit.step(1, 0.0, 0.11, -18.0);
     let down = Stance {
-        body: Vec3::new(0.0, -0.06, 0.0),
+        body: Vec3::new(0.0, -0.07, -0.03),
         pitch: -8.0,
         neck: [-60.0, -8.0, -4.0, -18.0],
         tail: -4.0,
+        legs: split(out, Leg::Planted),
         ..rest
     };
     let down = Stance {
         neck: neck(down, Some((GRAZE_MUZZLE, GRAZE_HEAD))),
         ..down
     };
-    let nibble = |at: f32, yaw: f32, nod: f32| Stance {
+    let nibble = |at: f32, yaw: f32, nod: f32, legs: [Leg; 4]| Stance {
         neck_yaw: [yaw, yaw * 0.6, yaw * 0.3, 0.0],
         neck: [down.neck[0], down.neck[1], down.neck[2], down.neck[3] + nod],
+        legs,
         ..down.at(at)
     };
+    let moved = split(out, on_r);
     let graze = action_clip(
         &RIG,
         s,
@@ -1057,13 +1090,37 @@ fn actions(s: &Skeleton, fit: Option<&Fit>) -> Vec<AnimationClip> {
         &name("graze"),
         &[
             rest.at(0.0),
+            Stance {
+                legs: split(lifting, Leg::Planted),
+                body: Vec3::new(0.0, -0.02, -0.01),
+                neck: [-20.0, -4.0, -2.0, -8.0],
+                ..rest.at(0.45)
+            },
+            Stance {
+                legs: split(out, Leg::Planted),
+                ..down.at(0.85)
+            },
             down.at(1.3),
-            nibble(2.2, 4.0, -5.0),
-            nibble(3.0, 6.0, 2.0),
-            nibble(3.8, -3.0, -6.0),
-            nibble(4.8, -5.0, 3.0),
-            nibble(5.6, 0.0, -2.0),
-            rest.at(7.0),
+            nibble(2.2, 4.0, -5.0, down.legs),
+            nibble(3.0, 6.0, 2.0, down.legs),
+            nibble(3.4, 2.0, -1.0, split(out, up_r)),
+            nibble(3.8, -3.0, -6.0, moved),
+            nibble(4.8, -5.0, 3.0, moved),
+            nibble(5.6, 0.0, -2.0, moved),
+            Stance {
+                legs: split(lifting, on_r),
+                body: Vec3::new(0.0, -0.03, -0.02),
+                neck: [-24.0, -5.0, -2.0, -8.0],
+                ..rest.at(6.2)
+            },
+            Stance {
+                legs: split(Leg::Planted, back_r),
+                ..rest.at(6.6)
+            },
+            Stance {
+                legs: planted,
+                ..rest.at(7.0)
+            },
         ],
         &[(1.0, 0.0), (1.3, 1.0), (5.6, 1.0), (6.1, 0.0)],
     );
@@ -1253,6 +1310,38 @@ mod tests {
         let mut model = s.rest_model.clone();
         s.to_model(&local, &mut model);
         model[s.bone("head")].transform_point(muzzle).y
+    }
+
+    #[test]
+    fn a_grazing_horse_stands_with_a_foreleg_out_ahead() {
+        let horse = skeleton();
+        let clips = clips(&horse);
+        let graze = clips.iter().find(|c| c.name == "horse_graze").unwrap();
+        let hooves = |t: f32| {
+            let binding = crate::clip::ClipBinding::new(graze, &horse);
+            let mut local = horse.rest.clone();
+            graze.sample(t, &binding, &mut local);
+            let mut model = horse.rest_model.clone();
+            horse.to_model(&local, &mut model);
+            ["front_hoof_l", "front_hoof_r"].map(|b| model[horse.bone(b)].t)
+        };
+        let rest = ["front_hoof_l", "front_hoof_r"].map(|b| horse.rest_model[horse.bone(b)].t);
+        let [l, r] = hooves(2.5);
+        assert!(
+            l.z < rest[0].z - 0.25,
+            "left fore out ahead: {l} from {}",
+            rest[0]
+        );
+        assert!((l.y - rest[0].y).abs() < 0.02, "and on the ground: {l}");
+        let [l, r2] = hooves(4.5);
+        assert!(
+            l.z < r2.z - 0.12 && r2.z < r.z - 0.05,
+            "the right steps up: {r} {r2}"
+        );
+        let [l, r] = hooves(7.0);
+        for (h, at) in [(l, rest[0]), (r, rest[1])] {
+            assert!(h.distance(at) < 0.01, "squared up again: {h} {at}");
+        }
     }
 
     #[test]

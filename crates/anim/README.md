@@ -44,7 +44,9 @@ compresses and stretches.
   arm held out toward it and the head level, and `wall_ik` moves the feet onto the wall that
   is actually there (`build/humanoid/parkour.rs`).
 - **Animal actions.** A horse grazes (its neck solved so its lips reach the grass, the head
-  hanging steeply and the forehand lowered), drinks, rears, shakes its head and paws; a dog sits,
+  hanging steeply and the forehand lowered; going down it steps the left foreleg 30 cm out
+  ahead and stands split, moves the right one up as it grazes on, and squares up again as
+  the head comes up), drinks, rears, shakes its head and paws; a dog sits,
   lies down (from standing or from the sit), bows to play, shakes off and sniffs a trail.
   Each is a clip played over the gait that frees the legs it moves with `release` curves
   (`build::quadruped`, poses keyed as body, neck, tail and folded legs placed by IK) and puts
