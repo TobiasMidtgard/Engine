@@ -73,10 +73,12 @@ pub enum Activity {
     Chat,
     /// Keeping an eye on someone it has heard is a thief ([`crate::word`]).
     Wary,
+    /// Running from a wolf, a bear or a fight, or in out of its way ([`crate::danger`]).
+    Hide,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 13] = [
+    pub const ALL: [Activity; 14] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -90,6 +92,7 @@ impl Activity {
         Activity::Hue,
         Activity::Chat,
         Activity::Wary,
+        Activity::Hide,
     ];
 
     pub fn name(self) -> &'static str {
@@ -107,6 +110,7 @@ impl Activity {
             Activity::Hue => "hue",
             Activity::Chat => "chat",
             Activity::Wary => "wary",
+            Activity::Hide => "hide",
         }
     }
 
@@ -122,9 +126,12 @@ impl Activity {
             Activity::Wander => vec![Lean],
             Activity::Shelter => vec![Chair, Hearth, Lean],
             Activity::Guard => vec![Post],
-            Activity::Errand | Activity::Fire | Activity::Hue | Activity::Chat | Activity::Wary => {
-                Vec::new()
-            }
+            Activity::Errand
+            | Activity::Fire
+            | Activity::Hue
+            | Activity::Chat
+            | Activity::Wary
+            | Activity::Hide => Vec::new(),
         }
     }
 
@@ -430,6 +437,9 @@ pub struct ResidentState {
     /// A trespasser in its house or a hue and cry it has taken up ([`crate::law`]).
     #[serde(skip)]
     pub hue: Option<crate::law::Hue>,
+    /// A danger it is running from or hiding from ([`crate::danger`]).
+    #[serde(skip)]
+    pub fright: Option<crate::danger::Fright>,
     /// The talk it is in ([`crate::chat::ChatGroup::key`]), and when it may stop to talk
     /// again.
     #[serde(skip)]
@@ -1685,6 +1695,20 @@ pub(crate) struct LawWorld<'w, 's> {
     crimes: ResMut<'w, crate::law::Crimes>,
     chats: ResMut<'w, crate::chat::Chats>,
     word: ResMut<'w, crate::word::Word>,
+    dangers: ResMut<'w, crate::danger::Dangers>,
+    animals: Query<'w, 's, (Entity, &'static Transform, &'static crate::wildlife::Animal)>,
+    fighters: Query<
+        'w,
+        's,
+        (
+            Entity,
+            &'static Transform,
+            &'static Npc,
+            &'static crate::NpcBrain,
+        ),
+        Without<crate::wildlife::Animal>,
+    >,
+    attacks: MessageReader<'w, 's, engine_world::AttackEvent>,
     barks: ResMut<'w, crate::bark::Barks>,
     noise: MessageWriter<'w, engine_world::NoiseEvent>,
     focus: Query<'w, 's, Entity, With<engine_world::SimulationFocus>>,
@@ -1885,6 +1909,24 @@ pub(crate) fn live_days(
             &mut events,
             &mut law.barks,
         );
+        let blows: Vec<(Entity, DVec3)> = law
+            .attacks
+            .read()
+            .filter_map(|a| Some((a.attacker, bodies.get(a.attacker).ok()?.translation)))
+            .collect();
+        crate::danger::sense_danger(
+            &mut law.dangers,
+            &mut residents,
+            &law.animals,
+            &law.fighters,
+            &blows,
+            &law.crimes.fighting,
+            indoors,
+            &sight,
+            now,
+            &mut events,
+            &mut law.barks,
+        );
     }
     // In the order of their ids, so the same residents get the same spots every time.
     let mut order: Vec<(String, Entity)> = residents
@@ -2053,6 +2095,7 @@ pub(crate) fn live_days(
         };
         let emergency = st.alarm.is_some()
             || errand.is_some()
+            || st.fright.is_some()
             || st.hue.is_some()
             || st.chat.is_some()
             || law.word.wary_of(me).is_some();
@@ -2081,6 +2124,17 @@ pub(crate) fn live_days(
             let mut p = std::mem::take(&mut st.errand);
             let wn = errand_want(er, &mut p, &around, &mut events);
             st.errand = p;
+            wn
+        } else if let Some(mut f) = st.fright {
+            let wn = crate::danger::fright_want(
+                &mut f,
+                who,
+                &around,
+                &bodies,
+                &mut events,
+                anim.as_deref_mut(),
+            );
+            st.fright = Some(f);
             wn
         } else {
             let mut by_law = None;

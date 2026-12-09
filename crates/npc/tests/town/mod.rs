@@ -75,8 +75,13 @@ pub fn building(app: &mut App, name: &str, x0: f64, x1: f64) {
 
 /// An open yard (the market, the fields): a room with no walls.
 pub fn yard(app: &mut App, name: &str, center: DVec3, half: Vec3) {
-    app.world
-        .spawn((Transform::from_translation(center), Room::new(name, half)));
+    app.world.spawn((
+        Transform::from_translation(center),
+        Room {
+            indoor: false,
+            ..Room::new(name, half)
+        },
+    ));
 }
 
 pub fn spot(app: &mut App, at: DVec3, kind: SpotKind, owner: &str, room: &str) -> Entity {

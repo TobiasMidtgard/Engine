@@ -176,6 +176,7 @@ pub(crate) fn tend_chats(
                 || $item.10.is_some()
                 || $item.2.alarm.is_some()
                 || $item.2.hue.is_some()
+                || $item.2.fright.is_some()
                 || word.wary_of($item.0).is_some()
         };
     }

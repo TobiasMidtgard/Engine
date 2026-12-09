@@ -15,6 +15,7 @@ pub mod chat;
 pub mod combat;
 pub mod companion;
 pub mod crowd;
+pub mod danger;
 pub mod days;
 pub mod deer;
 pub mod demo;
@@ -136,6 +137,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<law::Crimes>()
             .init_resource::<chat::Chats>()
             .init_resource::<word::Word>()
+            .init_resource::<danger::Dangers>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()
             .init_resource::<squad::ShotTokens>()
@@ -262,6 +264,7 @@ impl Plugin for NpcPlugin {
                         errands::hear_the_fire,
                         law::hear_crimes,
                         law::take_sides,
+                        danger::stand_to,
                         days::live_days,
                         crowd::move_crowds,
                     )

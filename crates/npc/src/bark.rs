@@ -50,6 +50,8 @@ pub enum BarkLine {
     Gossip,
     /// Seeing someone it has heard of: "That's the one..." (muttered).
     Wary,
+    /// Fleeing danger, to those about: "Run! Get inside!"
+    Run,
 }
 
 impl BarkLine {
@@ -73,6 +75,7 @@ impl BarkLine {
             BarkLine::Greet => "greet",
             BarkLine::Gossip => "gossip",
             BarkLine::Wary => "wary",
+            BarkLine::Run => "run",
         }
     }
 }
