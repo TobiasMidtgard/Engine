@@ -1880,6 +1880,7 @@ pub(crate) fn live_days(
             &mut residents,
             &bodies,
             &sight,
+            indoors,
             now,
             &mut events,
             &mut law.barks,

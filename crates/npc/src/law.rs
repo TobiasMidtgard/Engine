@@ -27,6 +27,13 @@
 //! fetched), `accost` (the target is the guard), `left` (they went when told) and `lost`. The
 //! game keeps bounties, fines and jail; the villagers only see, shout, fetch and close in.
 //!
+//! The game tells back: `settled` (above); `resisted` (actor the culprit, target the guard who
+//! stopped them): the guards in the hue fight them (their [`Npc`] bodies' minds take over with
+//! an order to attack) and the able-bodied close in to lay hands on them ([`GRAB_M`]) until it
+//! is settled or they get away; `wanted` (actor the culprit, item the crime, place the place
+//! whose guards know them, empty for all): every guard of that place knows them on sight and
+//! stops them as for a fresh crime ([`crate::word`]).
+//!
 //! This follows the medieval English hue and cry, which the Statute of Winchester (1285) made
 //! everyone's duty: whoever saw a felony raised it, and every able man from fifteen to sixty
 //! who heard it had to join the pursuit, "from town to town" until the culprit was taken and
@@ -43,8 +50,9 @@ use engine_world::animation::AnimationParams;
 use engine_world::{DamageEvent, DamageKind, Indoors, NoiseEvent, StoryEvent};
 
 use crate::bark::{BarkLine, Barks};
-use crate::days::{Activity, Around, Resident, Want};
+use crate::days::{Activity, Around, Resident, ResidentState, Want};
 use crate::world_model::Sight;
+use crate::{Npc, NpcBrain, NpcOrder};
 
 /// A crime is seen this far off, in front, in the clear (meters); anyone this close sees it
 /// whichever way they face.
@@ -79,6 +87,12 @@ pub const STEP_M: f64 = 1.5;
 /// Where the culprit was is known to everyone in the hue this long after anyone saw them
 /// (the shouts say where): seconds.
 pub const SHARED_S: f64 = 3.0;
+/// When the culprit resists the guard, the able-bodied close in to lay hands on them: meters.
+pub const GRAB_M: f64 = 1.2;
+
+fn flat_to(a: DVec3, b: DVec3) -> f64 {
+    DVec2::new(a.x - b.x, a.z - b.z).length()
+}
 
 /// What was done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -94,6 +108,16 @@ impl Crime {
             Crime::Trespass => "trespass",
             Crime::Theft => "theft",
             Crime::Assault => "assault",
+        }
+    }
+
+    /// The crime a story word names (`theft`, `assault`, `trespass`; anything else is a
+    /// theft).
+    pub fn named(name: &str) -> Crime {
+        match name {
+            "assault" | "murder" => Crime::Assault,
+            "trespass" => Crime::Trespass,
+            _ => Crime::Theft,
         }
     }
 
@@ -186,6 +210,9 @@ pub struct HueAndCry {
     /// Someone has gone for a guard; a guard has stopped the culprit.
     pub fetching: Option<Entity>,
     pub accosted: bool,
+    /// The culprit resisted the guard (the game's `resisted`): the guards fight them and the
+    /// rest close in to lay hands on them.
+    pub resisted: bool,
 }
 
 /// A crime the game or a blow has told of, not yet looked at.
@@ -194,6 +221,15 @@ pub struct Told {
     pub culprit: Entity,
     pub crime: Crime,
     pub item: String,
+}
+
+/// A culprit the game says is wanted where they are (`wanted`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Wanted {
+    pub culprit: Entity,
+    pub crime: Crime,
+    /// The place (a room or town id prefix) whose guards know them; empty: every guard.
+    pub place: String,
 }
 
 /// The village's crimes: those told of this step, the hues raised and the culprits the game
@@ -205,6 +241,12 @@ pub struct Crimes {
     pub settled: Vec<Entity>,
     /// Guards fetched (the guard, the culprit), to take up the hue next step.
     pub(crate) fetched: Vec<(Entity, Entity)>,
+    /// Culprits the game says resisted a guard (culprit, the guard), this step.
+    pub resisted: Vec<(Entity, Option<Entity>)>,
+    /// Culprits the game says are wanted (a bounty owed) where they are now, this step.
+    pub wanted: Vec<Wanted>,
+    /// Guards fighting a culprit who resisted (guard, culprit).
+    pub fighting: Vec<(Entity, Entity)>,
     /// When to look for trespassers next.
     pub(crate) next_look: f64,
 }
@@ -243,6 +285,7 @@ impl Crimes {
                 shouts: Vec::new(),
                 fetching: None,
                 accosted: false,
+                resisted: false,
             }),
         }
     }
@@ -269,6 +312,20 @@ pub(crate) fn hear_crimes(
                 }
             }
             "settled" => crimes.settled.extend(ev.actor.into_iter().chain(ev.target)),
+            "resisted" => {
+                if let Some(culprit) = ev.actor {
+                    crimes.resisted.push((culprit, ev.target));
+                }
+            }
+            "wanted" => {
+                if let Some(culprit) = ev.actor {
+                    crimes.wanted.push(Wanted {
+                        culprit,
+                        crime: Crime::named(&ev.item),
+                        place: ev.place.clone(),
+                    });
+                }
+            }
             _ => {}
         }
     }
@@ -289,6 +346,59 @@ pub(crate) fn hear_crimes(
                 crime: Crime::Assault,
                 item: String::new(),
             });
+        }
+    }
+}
+
+/// A culprit who resisted the guard: the guards in that hue fight them (their bodies' minds
+/// take over, with an order to attack), until the game settles with them or they get away;
+/// then the guards go back to their day. After [`hear_crimes`], before the residents' day.
+pub(crate) fn take_sides(
+    mut crimes: ResMut<Crimes>,
+    mut guards: Query<(Entity, &Resident, &ResidentState, &mut Npc, &mut NpcBrain)>,
+) {
+    if crimes.resisted.is_empty() && crimes.fighting.is_empty() {
+        return;
+    }
+    for (culprit, guard) in std::mem::take(&mut crimes.resisted) {
+        let Some(h) = crimes.hue_mut(culprit) else {
+            continue;
+        };
+        h.resisted = true;
+        for (e, who, st, mut npc, mut brain) in guards.iter_mut() {
+            let on_it = Some(e) == guard
+                || st
+                    .hue
+                    .is_some_and(|h| h.culprit == culprit && h.role == HueRole::Guard);
+            if !on_it || !is_guard(who) || crimes.fighting.contains(&(e, culprit)) {
+                continue;
+            }
+            npc.active = true;
+            brain.order = Some(NpcOrder::Attack {
+                target: culprit.to_bits(),
+            });
+            brain.next_think = 0.0;
+            crimes.fighting.push((e, culprit));
+        }
+    }
+    // Settled with, got away: back to their day.
+    let over: Vec<(Entity, Entity)> = crimes
+        .fighting
+        .iter()
+        .copied()
+        .filter(|&(_, c)| crimes.hue(c).is_none() || crimes.settled.contains(&c))
+        .collect();
+    for (g, c) in over {
+        crimes.fighting.retain(|&f| f != (g, c));
+        if let Ok((_, _, _, mut npc, mut brain)) = guards.get_mut(g) {
+            npc.active = false;
+            if brain.order
+                == Some(NpcOrder::Attack {
+                    target: c.to_bits(),
+                })
+            {
+                brain.order = None;
+            }
         }
     }
 }
@@ -837,9 +947,17 @@ pub(crate) fn hue_want(
             want.run = flat(known) > 3.0;
         }
         HueRole::Chase => {
-            if hue.goal.is_none() || hue.mark.is_none_or(|m| m.distance(known) > STEP_M) {
+            let resisted = c.hue(culprit).is_some_and(|h| h.resisted);
+            if hue.goal.is_none()
+                || hue.mark.is_none_or(|m| m.distance(known) > STEP_M)
+                || (resisted && hue.goal.is_some_and(|g| flat_to(g, known) > GRAB_M + 0.3))
+            {
                 hue.mark = Some(known);
-                hue.goal = Some(ring_point(known, a.pos, &who.id));
+                hue.goal = Some(if resisted {
+                    crate::errands::gap_point(a.pos, known, GRAB_M)
+                } else {
+                    ring_point(known, a.pos, &who.id)
+                });
             }
             want.at = hue.goal;
             want.run = flat(known) > 5.0;

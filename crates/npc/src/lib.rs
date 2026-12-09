@@ -261,6 +261,7 @@ impl Plugin for NpcPlugin {
                     (
                         errands::hear_the_fire,
                         law::hear_crimes,
+                        law::take_sides,
                         days::live_days,
                         crowd::move_crowds,
                     )

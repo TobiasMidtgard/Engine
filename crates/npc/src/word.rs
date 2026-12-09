@@ -16,6 +16,8 @@
 //!     [`WATCH_S`] after it last saw them, steps back to [`BACK_M`] when they come within
 //!     [`WARY_M`], mutters ([`BarkLine::Wary`]), and won't greet them; one keeping a stall or
 //!     a counter turns them away ("shun", for the game to refuse trade).
+//! * **Wanted.** The game's `wanted` (a bounty owed where the culprit is) makes every guard of
+//!   that place know them, so the first to see them stops them.
 //! * **Forgetting.** The game settling with the culprit (`settled`) clears what everyone knows
 //!   of them; so does the culprit going from the world.
 //!
@@ -177,10 +179,29 @@ pub(crate) fn tend_word(
     residents: &mut Query<crate::days::ResidentItem>,
     bodies: &Query<&Transform>,
     sight: &Sight,
+    indoors: Option<&engine_world::Indoors>,
     now: f64,
     events: &mut Vec<StoryEvent>,
     barks: &mut Barks,
 ) {
+    // Wanted where they are: the guards of that place know them.
+    for w in std::mem::take(&mut crimes.wanted) {
+        for item in residents.iter() {
+            if crate::law::is_guard(item.1)
+                && (w.place.is_empty() || item.1.home.starts_with(&w.place))
+            {
+                word.learn(
+                    item.0,
+                    Known {
+                        culprit: w.culprit,
+                        crime: w.crime,
+                        firsthand: false,
+                        since: now,
+                    },
+                );
+            }
+        }
+    }
     // Those in a hue and cry know of it at first hand.
     for item in residents.iter() {
         if let Some(h) = item.2.hue
@@ -345,7 +366,11 @@ pub(crate) fn tend_word(
                 // The hue and cry again (once a step per culprit; others take it up).
                 if !raised.contains(&c) {
                     raised.push(c);
-                    crimes.raise(c, k.crime, at, "", now);
+                    let place = indoors
+                        .and_then(|i| i.room_at(at))
+                        .map(|r| r.name.clone())
+                        .unwrap_or_default();
+                    crimes.raise(c, k.crime, at, &place, now);
                 }
                 let role = if guard {
                     HueRole::Guard

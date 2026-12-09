@@ -248,3 +248,90 @@ fn a_blow_at_a_villager_is_an_assault() {
             .all(|e| e.item == "assault" && e.actor == Some(player))
     );
 }
+
+#[test]
+fn a_thief_who_resists_the_watch_is_fought_and_the_town_closes_in_to_grab_them() {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let watchman = who(&people, "watchman");
+    // His body, which can fight.
+    app.world.entity_mut(watchman).insert((
+        Npc {
+            active: false,
+            ..Default::default()
+        },
+        NpcWeapon::fists(),
+    ));
+    put(&mut app, player, DVec3::new(1.0, 0.05, 13.0));
+    seconds(&mut app, 1.0);
+    theft(&mut app, player);
+    seconds(&mut app, 20.0);
+    assert_eq!(told(&app, "accost").len(), 1, "the watch never came");
+    app.world.write_message(StoryEvent {
+        kind: "resisted".into(),
+        actor: Some(player),
+        target: Some(watchman),
+        ..Default::default()
+    });
+    seconds(&mut app, 0.5);
+    assert!(
+        app.world.get::<Npc>(watchman).unwrap().active,
+        "he doesn't fight"
+    );
+    assert_eq!(
+        app.world.get::<NpcBrain>(watchman).unwrap().order,
+        Some(NpcOrder::Attack {
+            target: player.to_bits()
+        })
+    );
+    seconds(&mut app, 6.0);
+    let thief = pos(&app, player);
+    let mut grab = 0;
+    for &e in &people {
+        if hue_of(&app, e).is_some_and(|h| h.role == HueRole::Chase) {
+            let d = flat(pos(&app, e), thief);
+            eprintln!("{}: {d:.1} m", app.world.get::<Resident>(e).unwrap().id);
+            if d <= law::GRAB_M + 0.7 {
+                grab += 1;
+            }
+        }
+    }
+    assert!(grab >= 2, "nobody closed in to grab");
+    // Settled: he stands down.
+    app.world.write_message(StoryEvent {
+        kind: "settled".into(),
+        actor: Some(player),
+        ..Default::default()
+    });
+    seconds(&mut app, 1.0);
+    assert!(!app.world.get::<Npc>(watchman).unwrap().active);
+    assert_eq!(app.world.get::<NpcBrain>(watchman).unwrap().order, None);
+}
+
+#[test]
+fn a_watchman_knows_one_who_is_wanted_here_on_sight() {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let watchman = who(&people, "watchman");
+    put(&mut app, player, DVec3::new(0.0, 0.05, 140.0));
+    app.world.write_message(StoryEvent {
+        kind: "wanted".into(),
+        actor: Some(player),
+        item: "theft".into(),
+        place: "town".into(),
+        ..Default::default()
+    });
+    seconds(&mut app, 0.5);
+    let k = app
+        .world
+        .resource::<word::Word>()
+        .knows(watchman, player)
+        .copied();
+    assert_eq!(k.map(|k| k.crime), Some(law::Crime::Theft));
+    // Nobody else was told.
+    assert_eq!(app.world.resource::<word::Word>().count(player), 1);
+    let at = pos(&app, watchman);
+    let face = (app.world.get::<Transform>(watchman).unwrap().rotation * Vec3::NEG_Z).as_dvec3();
+    put(&mut app, player, at + face * 9.0 + DVec3::Y * 0.05);
+    seconds(&mut app, 12.0);
+    assert_eq!(told(&app, "recognised").len(), 1);
+    assert_eq!(told(&app, "accost").len(), 1, "he never stopped them");
+}
