@@ -79,6 +79,8 @@ mod sheet;
 mod sheet_ui;
 mod shops_ui;
 mod shots;
+mod shots_kit;
+mod shots_vantress;
 mod show;
 mod skills_ui;
 mod snap;
@@ -89,6 +91,7 @@ mod story;
 mod theme;
 mod thumbs;
 mod town;
+mod town_blueprints;
 mod town_days;
 mod town_file;
 mod town_lines;
@@ -150,6 +153,7 @@ fn main() {
             engine_movement::MovementPlugin,
             engine_audio::AudioPlugin,
             engine_softbody::SoftBodyPlugin,
+            engine_kit::KitPlugin,
         ))
         .add_plugins((
             engine_script::ScriptPlugin,
@@ -225,6 +229,11 @@ fn main() {
             Some("town") => shots::town(dir),
             Some("town_roads") => shots::town_roads(dir),
             Some("town_roofs") => shots::town_roofs(dir),
+            Some("kit_gallery") => shots_kit::kit_gallery(dir),
+            Some("kit_props") => shots_kit::kit_props(dir),
+            Some("kit_compare") => shots_kit::kit_compare(dir),
+            Some("kit_village") => shots_kit::kit_village(dir),
+            Some("vantress") => shots_vantress::vantress(dir),
             Some("town_names") => shots::town_names(dir),
             Some("town_crowd") => shots::town_crowd(dir),
             Some("play_stop") => shots::play_stop(dir),

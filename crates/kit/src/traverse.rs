@@ -1,0 +1,299 @@
+//! What each piece offers someone crossing a city by hand, foot and rope: perches to land on,
+//! beams and rails to balance along, ropes to walk, lines to ride, ladders and nets to climb,
+//! awnings that throw a jumper up and hay that breaks a fall.
+//!
+//! The kit only describes them, in the piece's own frame ([`features`]). A game's movement
+//! system turns them into its own markup (`engine_movement`'s `TraversalElement` and
+//! `Zipline` take the same points); ladders and nets also get the `engine_world`
+//! [`Climbable`] contract from [`crate::KitPlugin`], so any character controller that reads
+//! the contract climbs them. The numbers the pieces are sized by are in
+//! [`crate::pieces::layers`].
+
+use engine_core::math::Vec3;
+use engine_world::Climbable;
+use serde::Serialize;
+
+use crate::pieces::{layers, roofs};
+use crate::{KitPiece, LEVEL};
+
+/// A kind of traversal feature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Way {
+    /// A small top to land and stand on (a pile, a post, a chimney).
+    Perch,
+    /// A line 0.25 m wide or more, walked and run along.
+    Beam,
+    /// A narrower line, balanced along.
+    Rail,
+    /// A taut rope, walked with balance; it sags under the walker.
+    Tightrope,
+    /// A slack line, crossed hand over hand.
+    Clothesline,
+    /// A cable ridden from the high end to the low end.
+    Zipline,
+    /// A ladder or net, climbed.
+    Ladder,
+    /// An upright pole or chain, climbed and swung round.
+    Pole,
+    /// A level bar, swung from.
+    Bar,
+    /// Canvas that throws a jumper back up.
+    Awning,
+    /// A soft landing from any height.
+    Soft,
+}
+
+/// One feature, in the piece's frame, meters.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Feature {
+    pub way: Way,
+    /// The line's ends (equal for a point).
+    pub a: Vec3,
+    pub b: Vec3,
+    /// A line's or a top's width, a pole's thickness.
+    pub width: f32,
+    /// How far a rope hangs below the straight line at its middle.
+    pub sag: f32,
+}
+
+fn point(way: Way, at: Vec3, width: f32) -> Feature {
+    Feature {
+        way,
+        a: at,
+        b: at,
+        width,
+        sag: 0.0,
+    }
+}
+
+fn span(way: Way, a: Vec3, b: Vec3, width: f32) -> Feature {
+    Feature {
+        way,
+        a,
+        b,
+        width,
+        sag: 0.0,
+    }
+}
+
+/// Everything `p` offers.
+pub fn features(p: &KitPiece) -> Vec<Feature> {
+    let s = p.size();
+    let v = Vec3::new;
+    let mut out = Vec::new();
+    match p.piece.as_str() {
+        "catwalk" if s.z <= 0.5 => {
+            out.push(span(
+                Way::Beam,
+                v(-s.x * 0.5, 0.0, 0.0),
+                v(s.x * 0.5, 0.0, 0.0),
+                s.z,
+            ));
+        }
+        "gallery" if p.flags & layers::NO_RAIL == 0 => {
+            let z = p.style.thickness() * 0.5 + s.z - 0.05;
+            out.push(span(
+                Way::Rail,
+                v(-s.x * 0.5, 1.065, z),
+                v(s.x * 0.5, 1.065, z),
+                0.11,
+            ));
+        }
+        "scaffold" => {
+            let z = p.style.thickness() * 0.5 + 0.18 + s.z;
+            let lifts = (s.y / LEVEL).round().max(1.0) as usize;
+            for l in 1..=lifts {
+                let y = l as f32 * LEVEL - 0.13 + 1.2;
+                out.push(span(
+                    Way::Bar,
+                    v(-s.x * 0.5, y, z + 0.05),
+                    v(s.x * 0.5, y, z + 0.05),
+                    0.06,
+                ));
+            }
+            for x in [-s.x * 0.5 + 0.1, s.x * 0.5 - 0.1] {
+                out.push(span(Way::Pole, v(x, 0.0, z), v(x, s.y + 0.9, z), 0.09));
+            }
+        }
+        "mast" => {
+            let h = s.y.max(6.0);
+            let nest = h - 2.4;
+            out.push(span(Way::Ladder, v(0.0, 0.6, 0.3), v(0.0, nest, 0.3), 0.5));
+            out.push(point(Way::Perch, v(0.0, nest, 0.0), 1.9));
+            out.push(span(
+                Way::Bar,
+                v(-1.5, h - 0.7, 0.0),
+                v(1.5, h - 0.7, 0.0),
+                0.08,
+            ));
+        }
+        "line" => {
+            let (a, b) = (v(-s.x * 0.5, 0.0, 0.0), v(s.x * 0.5, p.size[2], 0.0));
+            let way = match p.flags & 3 {
+                layers::CLOTHESLINE => Way::Clothesline,
+                layers::ZIPLINE => Way::Zipline,
+                _ => Way::Tightrope,
+            };
+            out.push(Feature {
+                way,
+                a,
+                b,
+                width: if way == Way::Tightrope { 0.06 } else { 0.03 },
+                sag: s.y,
+            });
+        }
+        "ladder" => out.push(span(Way::Ladder, v(0.0, 0.0, 0.12), v(0.0, s.y, 0.12), s.x)),
+        "net" => out.push(span(Way::Ladder, v(0.0, 0.0, 0.25), v(0.0, s.y, 0.25), s.x)),
+        "pile" => out.push(point(Way::Perch, v(0.0, s.y, 0.0), s.x + 0.04)),
+        "crane" => {
+            let (reach, h) = (s.x.max(3.0), s.y.max(4.0));
+            let back = (reach * 0.3).clamp(1.2, 2.6);
+            out.push(span(Way::Beam, v(-back, h, 0.0), v(reach, h, 0.0), 0.3));
+            out.push(span(
+                Way::Ladder,
+                v(0.0, 0.8, -0.38),
+                v(0.0, h - 0.3, -0.38),
+                0.4,
+            ));
+            let tip = v(reach - 0.25, h - 0.58, 0.0);
+            out.push(span(
+                Way::Pole,
+                tip - Vec3::Y * (h * 0.55).min(h - 1.4),
+                tip,
+                0.06,
+            ));
+        }
+        "lantern" => out.push(point(Way::Perch, v(0.0, 3.1, 0.0), 0.12)),
+        "lamp" => out.push(point(Way::Perch, v(0.0, s.y, 0.0), 0.25)),
+        "anchor" => out.push(point(Way::Perch, v(0.0, 1.56, 0.0), 0.5)),
+        "chimney" => out.push(point(Way::Perch, v(0.0, s.y, 0.0), 0.7)),
+        "water_tower" => out.push(point(Way::Perch, v(0.0, 4.6, 0.0), 0.7)),
+        "awning" | "stall" => {
+            out.push(point(Way::Awning, v(0.0, s.y - 0.2, 0.0), s.x.min(s.z)));
+        }
+        "hay" => out.push(point(Way::Soft, v(0.0, s.y, 0.0), s.x)),
+        "raft" => {
+            let (hx, hz) = (s.x * 0.5 - 0.3, s.z * 0.5 - 0.3);
+            for (x, z) in [
+                (-hx, -hz),
+                (hx, -hz),
+                (-hx, hz),
+                (hx, hz),
+                (0.0, hz),
+                (0.0, -hz),
+            ] {
+                out.push(point(Way::Perch, v(x, 0.46, z), 0.2));
+            }
+        }
+        "rope_bridge" => {
+            for e in [-1.0f32, 1.0] {
+                let z = e * (s.z * 0.5 + 0.05);
+                out.push(Feature {
+                    way: Way::Tightrope,
+                    a: v(-s.x * 0.5, 1.15, z),
+                    b: v(s.x * 0.5, 1.15, z),
+                    width: 0.056,
+                    sag: s.y * 0.75,
+                });
+            }
+        }
+        "gangway" => {
+            for e in [-1.0f32, 1.0] {
+                let z = e * (s.z * 0.5 - 0.04);
+                out.push(span(
+                    Way::Rail,
+                    v(-s.x * 0.5, 1.035, z),
+                    v(s.x * 0.5, 1.035, z),
+                    0.11,
+                ));
+            }
+        }
+        "half" | "fence" => {
+            let w = p.style.thickness();
+            let way = if w >= 0.25 { Way::Beam } else { Way::Rail };
+            out.push(span(
+                way,
+                v(-s.x * 0.5, s.y, 0.0),
+                v(s.x * 0.5, s.y, 0.0),
+                w.max(0.08),
+            ));
+        }
+        "roof" if p.flags & (roofs::FLAT | roofs::LEAN | roofs::HIP) == 0 => {
+            // The ridge: capped wide enough to run along.
+            let y = roofs::rise(s.z, p.cover);
+            out.push(span(
+                Way::Beam,
+                v(-s.x * 0.5, y, 0.0),
+                v(s.x * 0.5, y, 0.0),
+                0.26,
+            ));
+        }
+        _ => {}
+    }
+    out
+}
+
+/// The climb a piece is, if it is one: ladders and nets, climbed facing the wall behind
+/// them (−z) and stepped off over its top.
+pub fn climb(p: &KitPiece) -> Option<Climbable> {
+    let s = p.size();
+    let (z, half) = match p.piece.as_str() {
+        "ladder" => (0.12, s.x * 0.5),
+        "net" => (0.25, s.x * 0.5),
+        _ => return None,
+    };
+    Some(
+        Climbable::ladder(Vec3::new(0.0, 0.3, z), Vec3::new(0.0, s.y, z), Vec3::NEG_Z)
+            .with_half_width(half.max(0.25)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Style;
+
+    /// The numbers from crates/movement the layer pieces are sized by.
+    const LEAP: f32 = 8.0;
+    const VAULT: f32 = 1.3;
+    const JUMP_AND_GRAB: f32 = 1.35 + 2.7;
+
+    #[test]
+    fn default_layer_pieces_fit_what_a_runner_can_do() {
+        // A rail is low enough to vault, a storey is one jump and a pull, a default line or
+        // catwalk is no longer than a running leap.
+        let rail = features(&KitPiece::new("gallery", Style::Lacquer));
+        assert!(rail.iter().all(|f| f.a.y <= VAULT));
+        const { assert!(LEVEL <= JUMP_AND_GRAB) };
+        for key in ["line", "catwalk"] {
+            assert!(KitPiece::new(key, Style::Lacquer).size().x <= LEAP);
+        }
+    }
+
+    #[test]
+    fn lines_say_what_they_are() {
+        let line = |flags| features(&KitPiece::new("line", Style::Lacquer).flags(flags))[0];
+        assert_eq!(line(layers::TIGHTROPE).way, Way::Tightrope);
+        assert_eq!(line(layers::CLOTHESLINE).way, Way::Clothesline);
+        assert_eq!(line(layers::ZIPLINE).way, Way::Zipline);
+        let down = KitPiece::new("line", Style::Lacquer)
+            .sized([20.0, 0.4, -6.0])
+            .flags(layers::ZIPLINE);
+        assert_eq!(features(&down)[0].b.y, -6.0, "a line can run downhill");
+    }
+
+    #[test]
+    fn ladders_and_nets_are_climbable_and_nothing_else_is() {
+        let ladder =
+            climb(&KitPiece::new("ladder", Style::Lacquer).sized([0.5, 6.0, 0.0])).unwrap();
+        assert_eq!(ladder.top.y, 6.0);
+        assert!(
+            ladder.exit.z < ladder.top.z,
+            "steps off over the top, toward the wall"
+        );
+        let net = climb(&KitPiece::new("net", Style::Lacquer)).unwrap();
+        assert!(net.half_width >= 1.4);
+        assert!(climb(&KitPiece::new("wall", Style::Timber)).is_none());
+    }
+}

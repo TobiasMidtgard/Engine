@@ -1,0 +1,56 @@
+//! The detailed pieces. Each builder lays its piece in the piece's own frame (see the crate
+//! docs for the grid and each module for its origin).
+
+pub mod castle;
+pub mod layers;
+pub mod props;
+pub mod roofs;
+pub mod walls;
+pub mod water;
+
+use crate::KitPiece;
+use crate::build::Builder;
+
+/// Build `p` if a detailed builder knows it (false leaves it to the first kit).
+pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
+    match p.piece.as_str() {
+        "floor" => walls::floor(p, b),
+        k if walls::is_wall(k) => walls::wall(p, b),
+        "corner" => walls::corner(p, b),
+        "roof" => roofs::roof(p, b),
+        "gable" => roofs::gable(p, b),
+        "chimney" => roofs::chimney(p, b),
+        "dormer" => roofs::dormer(p, b),
+        "cone" => roofs::cone(p, b),
+        "porch" => roofs::porch(p, b),
+        "curtain" => castle::curtain(p, b),
+        "tower" => castle::tower(p, b),
+        "gatehouse" => castle::gatehouse(p, b),
+        "battlement" => castle::battlement(p, b),
+        "well" => props::well(p, b),
+        "fence" => props::fence(p, b),
+        "cart" => props::cart(p, b),
+        "hay" => props::hay(p, b),
+        "woodpile" => props::woodpile(p, b),
+        "plinth" => props::plinth(p, b),
+        "raft" => water::raft(p, b),
+        "rope_bridge" => water::rope_bridge(p, b),
+        "gangway" => water::gangway(p, b),
+        "anchor" => water::anchor(p, b),
+        "water_tower" => water::water_tower(p, b),
+        "awning" => water::awning(p, b),
+        "lantern" => water::lantern(p, b),
+        "skiff" => water::skiff(p, b),
+        "catwalk" => layers::catwalk(p, b),
+        "gallery" => layers::gallery(p, b),
+        "scaffold" => layers::scaffold(p, b),
+        "mast" => layers::mast(p, b),
+        "line" => layers::line(p, b),
+        "ladder" => layers::ladder(p, b),
+        "net" => layers::net(p, b),
+        "pile" => layers::pile(p, b),
+        "crane" => layers::crane(p, b),
+        _ => return false,
+    }
+    true
+}

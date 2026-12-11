@@ -1,0 +1,16 @@
+[package]
+name = "engine_kit"
+description = "The building kit: walls, roofs, doors, windows, towers, castle walls, wells, fences, rafts and bridges as KitPiece components that build their own detailed meshes and colliders, so towns and cities are small files the editor and games both read."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+engine_core.workspace = true
+engine_world.workspace = true
+engine_render.workspace = true
+engine_assets.workspace = true
+bevy_ecs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true

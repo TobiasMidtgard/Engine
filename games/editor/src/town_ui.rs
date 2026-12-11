@@ -6,7 +6,7 @@ use engine::prelude::*;
 use engine::world::{Room, UseSpot};
 
 use crate::editor::Editor;
-use crate::kit::{self, Group, Style};
+use crate::kit::{self, Cover, Style};
 use crate::theme;
 use crate::town::{self, Person};
 use crate::town_lines;
@@ -17,9 +17,37 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     let tool = &mut editor.build;
     ui.horizontal(|ui| {
         ui.label(theme::dim("Style"));
-        for s in [Style::Timber, Style::Stone] {
-            ui.selectable_value(&mut tool.style, s, s.label());
+        for s in Style::ALL {
+            ui.selectable_value(&mut tool.style, s, s.label())
+                .on_hover_text(match s {
+                    Style::Timber => {
+                        "Half-timbered: lime plaster between oak posts, rails and braces"
+                    }
+                    Style::Stone => "Coursed rubble stone with dressed quoins and arched doors",
+                    Style::Castle => "Big dressed ashlar blocks, arched windows, thick walls",
+                    Style::Lacquer => "Vantress: black lacquered boards, red trim, copper roofs",
+                });
         }
+    });
+    ui.horizontal(|ui| {
+        ui.label(theme::dim("Roof"));
+        let text = tool
+            .cover
+            .map_or("Style's own".to_string(), |c| c.label().to_string());
+        egui::ComboBox::from_id_salt("build cover")
+            .selected_text(text)
+            .width(96.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut tool.cover, None, "Style's own")
+                    .on_hover_text(
+                        "Clay for timber, slate for stone and castles, copper for Vantress",
+                    );
+                for c in Cover::ALL {
+                    ui.selectable_value(&mut tool.cover, Some(c), c.label());
+                }
+            });
+        ui.checkbox(&mut tool.hip, "Hipped")
+            .on_hover_text("Roofs slope on all four sides instead of ending in gables");
         ui.separator();
         ui.label(theme::dim("Storey"));
         let text = tool.level.map_or("Auto".to_string(), |l| l.to_string());
@@ -36,18 +64,85 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                 }
             });
     });
-    for group in Group::ALL {
-        ui.label(theme::dim(group.label()));
+    ui.label(theme::dim("Blueprints: a whole building in one click"));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+        for b in crate::town_blueprints::BLUEPRINTS {
+            let on = tool.blueprint == Some(b.key);
+            if ui
+                .selectable_label(on, format!("{} {}", b.icon, b.label))
+                .on_hover_text(b.tip)
+                .clicked()
+            {
+                tool.blueprint = if on { None } else { Some(b.key) };
+                if !on && b.sized {
+                    // Every sized blueprint starts at its own size.
+                    tool.bp_size = b.size;
+                }
+                tool.drawing_wall = false;
+                tool.lines.kind = None;
+                tool.lines.drawing.clear();
+            }
+        }
+    });
+    if let Some(b) = tool.blueprint.and_then(crate::town_blueprints::find)
+        && b.sized
+    {
+        ui.horizontal(|ui| {
+            ui.label(theme::dim("Size"));
+            ui.add(
+                egui::DragValue::new(&mut tool.bp_size[0])
+                    .range(1..=8)
+                    .suffix(" wide"),
+            );
+            ui.add(
+                egui::DragValue::new(&mut tool.bp_size[1])
+                    .range(1..=8)
+                    .suffix(" deep"),
+            );
+            ui.add(
+                egui::DragValue::new(&mut tool.bp_size[2])
+                    .range(1..=6)
+                    .suffix(" storeys"),
+            );
+        })
+        .response
+        .on_hover_text("In 4 m cells and 3 m storeys");
+    }
+    for group in kit::GROUPS {
+        ui.label(theme::dim(group));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            if group == engine_kit::catalog::CASTLE {
+                let on = tool.drawing_wall;
+                if ui
+                    .selectable_label(on, "✏ Draw castle wall")
+                    .on_hover_text(
+                        "Click, click, click: a round tower at every click and a curtain wall \
+                         with battlements between them. Right click or Esc ends the wall.",
+                    )
+                    .clicked()
+                {
+                    tool.drawing_wall = !on;
+                    tool.wall_from = None;
+                    tool.blueprint = None;
+                    tool.lines.kind = None;
+                    tool.lines.drawing.clear();
+                }
+            }
             for p in kit::PIECES.iter().filter(|p| p.group == group) {
-                let on = tool.lines.kind.is_none() && tool.piece == p.key;
+                let on = tool.lines.kind.is_none()
+                    && tool.blueprint.is_none()
+                    && !tool.drawing_wall
+                    && tool.piece == p.key;
                 if ui
                     .selectable_label(on, format!("{} {}", p.icon, p.label))
                     .on_hover_text(p.tip)
                     .clicked()
                 {
                     tool.piece = p.key;
+                    tool.blueprint = None;
+                    tool.drawing_wall = false;
                     tool.lines.kind = None;
                     tool.lines.drawing.clear();
                 }
@@ -66,6 +161,8 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             {
                 tool.lines.kind = Some(l.key);
                 tool.lines.drawing.clear();
+                tool.blueprint = None;
+                tool.drawing_wall = false;
             }
         }
     });
@@ -98,10 +195,17 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         )));
     } else {
         let hint = match &tool.hover {
+            _ if tool.blueprint.is_some() => "Click builds it",
+            _ if tool.drawing_wall && tool.wall_from.is_some() => {
+                "Click: the next tower · right click or Esc ends the wall"
+            }
+            _ if tool.drawing_wall => "Click puts the first tower",
             Some(p) if p.building.is_none() && p.new_root.is_some() => {
                 "Click starts a new building"
             }
-            Some(p) if p.building.is_some() => "Click adds it to the building",
+            Some(p) if p.building.is_some() => {
+                "Click adds it to the building (a wall on a wall swaps it)"
+            }
             _ => "Click places it",
         };
         ui.label(theme::dim(format!(

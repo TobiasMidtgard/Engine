@@ -1014,6 +1014,12 @@ pub fn bounds(world: &World, e: Entity) -> Option<(DVec3, f64)> {
 
 /// What a click on `hit` selects: the demo it belongs to, else the entity itself.
 pub fn selectable(world: &World, hit: Entity) -> Entity {
+    // A mesh the building kit made selects its piece.
+    let hit = if world.get::<engine_kit::KitPart>(hit).is_some() {
+        world.get::<ChildOf>(hit).map_or(hit, |p| p.parent())
+    } else {
+        hit
+    };
     // A part a script's `construct` built selects the scripted entity (Unity picks the object
     // whose gizmo or child was clicked the same way), through parts of parts.
     let mut hit = hit;

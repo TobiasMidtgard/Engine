@@ -4226,7 +4226,7 @@ pub fn journeys(dir: impl Into<PathBuf>) -> ShotScript {
 }
 
 /// Put a kit piece down as a click at `hit` would: the tool's piece, style, turn and storey.
-fn put(
+pub(crate) fn put(
     world: &mut World,
     editor: &mut Editor,
     key: &'static str,
@@ -4247,7 +4247,7 @@ fn put(
 }
 
 /// The building whose room is (or was first) `room`.
-fn building_named(world: &mut World, room: &str) -> Option<Entity> {
+pub(crate) fn building_named(world: &mut World, room: &str) -> Option<Entity> {
     crate::town::buildings(world)
         .into_iter()
         .find(|(_, r)| r == room)
@@ -4263,7 +4263,7 @@ fn name_building(world: &mut World, editor: &mut Editor, room: &str, name: &str,
 }
 
 /// The shot towns' meadow: an empty scene with 160 m of grass, building in "westend".
-fn meadow(world: &mut World, editor: &mut Editor) {
+pub(crate) fn meadow(world: &mut World, editor: &mut Editor) {
     editor::new_scene(world, editor);
     crate::scene_ops::clear_scene(world);
     let mut components = serde_json::Map::new();

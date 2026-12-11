@@ -175,6 +175,16 @@ pub fn split(scene: &SceneDoc) -> (SceneDoc, Split) {
 /// How far a root's children reach from its origin across the ground, meters (with a cell's
 /// margin for what they are made of).
 fn reach(root: &EntityDoc) -> f32 {
+    // A loose kit piece (a tower, a raft, a wall run) reaches as far as it is big.
+    if root.children.is_empty()
+        && let Some(k) = root
+            .components
+            .get("KitPiece")
+            .and_then(|v| serde_json::from_value::<engine_kit::KitPiece>(v.clone()).ok())
+    {
+        let s = k.size();
+        return (s.x.max(s.z) * 0.75) + crate::kit::CELL as f32;
+    }
     let mut r = 0.0f64;
     for c in &root.children {
         let t = transform(c).translation;

@@ -1239,6 +1239,7 @@ dependencies = [
  "engine_destruction",
  "engine_fire",
  "engine_foliage",
+ "engine_kit",
  "engine_movement",
  "engine_npc",
  "engine_physics",
@@ -1564,6 +1565,20 @@ dependencies = [
  "engine_core",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "engine_kit"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "engine_assets",
+ "engine_core",
+ "engine_render",
+ "engine_world",
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]

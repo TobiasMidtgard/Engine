@@ -22,18 +22,34 @@ use engine::world::{Building, BuildingUse, Portal, Room, RoomBox, SpotKind, UseS
 use serde_json::{Map, Value};
 
 use crate::editor::{self, Editor};
-use crate::kit::{self, CELL, Group, LEVEL, Snap, Style};
+use crate::kit::{self, CELL, Cover, LEVEL, Snap, Style};
 use crate::records::Catalog;
 use crate::records_ui::RecordsTab;
 use crate::scene_ops::{self, EditorOnly, InScene};
 use crate::undo::Command;
 use crate::view::ViewInfo;
+use engine_kit::{KitGhost, KitPiece};
 
 /// The build tool's settings and what is under the cursor.
 pub struct BuildTool {
     /// The kit piece placed on click.
     pub piece: &'static str,
     pub style: Style,
+    /// The roof covering for roofs, spires, porches and wells; `None`: the style's own.
+    pub cover: Option<Cover>,
+    /// Roof it makes hipped roofs (all sides sloping) instead of gables.
+    pub hip: bool,
+    /// The blueprint a click stamps (a whole house, tower, market or raft), instead of a piece.
+    pub blueprint: Option<&'static str>,
+    /// The blueprint's size in cells and storeys (houses).
+    pub bp_size: [i32; 3],
+    /// Drawing a castle wall: the last tower put down (each click adds a wall run and a tower;
+    /// Esc or a right click ends it).
+    pub wall_from: Option<DVec3>,
+    pub drawing_wall: bool,
+    /// Where the blueprint's frame would go, and the wall's next tower.
+    pub bp_hover: Option<Transform>,
+    pub wall_hover: Option<DVec3>,
     /// Quarter turns (R).
     pub turns: u8,
     /// The storey grid pieces go on; `None` picks it from the height under the cursor.
@@ -70,6 +86,14 @@ impl Default for BuildTool {
         Self {
             piece: "wall",
             style: Style::Timber,
+            cover: None,
+            hip: false,
+            blueprint: None,
+            bp_size: [3, 2, 2],
+            wall_from: None,
+            drawing_wall: false,
+            bp_hover: None,
+            wall_hover: None,
             turns: 0,
             level: None,
             building: None,
@@ -95,6 +119,7 @@ impl Default for BuildTool {
 pub struct Placement {
     pub key: &'static str,
     pub style: Style,
+    pub cover: Cover,
     pub level: i32,
     /// The building it joins (`None` with `new_root`: a new building; else the scene root).
     pub building: Option<Entity>,
@@ -275,6 +300,52 @@ fn inside_building(world: &mut World, hit: DVec3) -> Option<Entity> {
     None
 }
 
+/// The grid of the raft under `hit`, if any: its corner (where a building on it starts) and
+/// its turn, so houses built on a raft line up with its deck.
+pub fn raft_grid(world: &mut World, hit: DVec3) -> Option<(DVec3, DQuat)> {
+    let mut q = world.query::<(&KitPiece, &GlobalTransform)>();
+    for (k, gt) in q.iter(world) {
+        if k.piece != "raft" {
+            continue;
+        }
+        let rot = gt.rotation().as_dquat();
+        let local = rot.inverse() * (hit - gt.translation());
+        let s = k.size();
+        let (hx, hz) = (s.x as f64 * 0.5, s.z as f64 * 0.5);
+        if local.x.abs() <= hx + 0.05
+            && local.z.abs() <= hz + 0.05
+            && local.y > -1.0
+            && local.y < 4.0
+        {
+            return Some((gt.translation() + rot * DVec3::new(-hx, 0.0, -hz), rot));
+        }
+    }
+    None
+}
+
+/// The height of still water under `p` (the highest water body whose circle holds it).
+pub fn water_level(world: &mut World, p: DVec3) -> Option<f64> {
+    let mut q = world.query::<(&engine_water::WaterBody, &GlobalTransform)>();
+    let mut best: Option<f64> = None;
+    for (body, gt) in q.iter(world) {
+        let c = gt.translation();
+        let inside = match body.extent {
+            engine_water::WaterExtent::Circle { radius } => {
+                (DVec3::new(p.x - c.x, 0.0, p.z - c.z)).length() <= radius as f64
+            }
+            engine_water::WaterExtent::Infinite => true,
+            _ => {
+                let d = DVec3::new(p.x - c.x, 0.0, p.z - c.z).length();
+                d < 2000.0
+            }
+        };
+        if inside && best.is_none_or(|b| c.y > b) {
+            best = Some(c.y);
+        }
+    }
+    best
+}
+
 /// Where the tool's piece would go for a cursor on `hit`.
 pub fn placement(
     world: &mut World,
@@ -286,19 +357,29 @@ pub fn placement(
     let yaw_t = |s: kit::Snapped| {
         Transform::from_translation(s.at).with_rotation(Quat::from_rotation_y(s.yaw as f32))
     };
-    if matches!(piece.group, Group::Structure | Group::Yard) {
-        let building = near_building(world, tool, hit, piece.group == Group::Yard);
+    let cover = tool
+        .cover
+        .unwrap_or_else(|| kit::default_cover(piece.key, tool.style));
+    if kit::joins_building(piece) || kit::joins_yard(piece) {
+        let building = near_building(world, tool, hit, kit::joins_yard(piece));
         let (f, new_root) = match building {
             Some(b) => (frame(world, b), None),
             None => {
-                let root = DVec3::new(
-                    (hit.x / CELL).floor() * CELL,
-                    hit.y,
-                    (hit.z / CELL).floor() * CELL,
-                );
+                // On a raft the new building takes the raft's grid; elsewhere the world's.
+                let (root, rot) = match raft_grid(world, hit) {
+                    Some(f) => f,
+                    None => (
+                        DVec3::new(
+                            (hit.x / CELL).floor() * CELL,
+                            hit.y,
+                            (hit.z / CELL).floor() * CELL,
+                        ),
+                        DQuat::IDENTITY,
+                    ),
+                };
                 (
-                    (root, DQuat::IDENTITY),
-                    Some(Transform::from_translation(root)),
+                    (root, rot),
+                    Some(Transform::from_translation(root).with_rotation(rot.as_quat())),
                 )
             }
         };
@@ -309,6 +390,7 @@ pub fn placement(
         return Some(Placement {
             key: piece.key,
             style: tool.style,
+            cover,
             level,
             building,
             new_root,
@@ -331,6 +413,7 @@ pub fn placement(
     Some(Placement {
         key: piece.key,
         style: tool.style,
+        cover,
         level: kit::level_of(local_hit.y),
         building,
         new_root: None,
@@ -342,7 +425,7 @@ pub fn placement(
 /// Pieces that take each other's place: a door wall put on a wall replaces it.
 fn slot(key: &str) -> &str {
     match key {
-        "wall" | "door" | "window" => "wall",
+        "wall" | "door" | "window" | "shop" | "balcony" | "arch" | "half" => "wall",
         "paving" | "plot" => "ground",
         k => k,
     }
@@ -450,28 +533,59 @@ pub fn new_building(
     (b, cmd)
 }
 
+/// A building's look seed (0..25: its plaster and paint colours), from its room's name so
+/// every piece of it agrees.
+pub fn building_seed(world: &World, b: Option<Entity>) -> u32 {
+    let name = b
+        .and_then(|b| world.get::<Room>(b))
+        .map_or("", |r| r.name.as_str());
+    let mut h: u32 = 0x811c_9dc5;
+    for c in name.bytes() {
+        h = (h ^ c as u32).wrapping_mul(0x0100_0193);
+    }
+    h % 25
+}
+
+/// A piece's seed: its building's colours, and one of four stone and plank layouts picked by
+/// where it stands (equal pieces share meshes, so a street draws few).
+pub fn piece_seed(base: u32, local: &Transform) -> u32 {
+    let t = local.translation;
+    let k = ((t.x * 7.0).round() as i64 * 31
+        + (t.z * 13.0).round() as i64 * 17
+        + (t.y * 3.0).round() as i64)
+        .rem_euclid(4) as u32;
+    base + 25 * k
+}
+
 /// Spawn one piece under `parent`, as an undo command.
-fn spawn_piece(
+pub fn spawn_kit(
     world: &mut World,
-    key: &str,
-    style: Style,
-    level: i32,
+    piece: &KitPiece,
     local: Transform,
     parent: Option<Entity>,
 ) -> (Entity, Command) {
-    let surfaces = world
-        .get_resource::<engine::world::SurfaceMaterials>()
-        .cloned()
-        .unwrap_or_default();
-    let doc = kit::doc(key, style, level, local, &|name| {
-        surfaces.id_or_default(name)
-    });
+    let doc = kit::doc(piece, local);
     let e = scene_ops::spawn_doc_tree(world, &doc, parent);
     let cmd = Command::Spawned {
         saved: scene_ops::save_entity(world, e),
         parent,
     };
     (e, cmd)
+}
+
+/// Spawn the tool's kind of piece (`key` in `style`, the cover it gets) under `parent`.
+fn spawn_piece(
+    world: &mut World,
+    key: &str,
+    style: Style,
+    cover: Cover,
+    level: i32,
+    local: Transform,
+    parent: Option<Entity>,
+) -> (Entity, Command) {
+    let seed = piece_seed(building_seed(world, parent), &local);
+    let piece = kit::piece(key, style, level).cover(cover).seed(seed);
+    spawn_kit(world, &piece, local, parent)
 }
 
 fn despawn_piece(world: &mut World, e: Entity) -> Command {
@@ -505,9 +619,9 @@ pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<En
             commands.push(despawn_piece(world, old.entity));
         }
     }
-    let (e, cmd) = spawn_piece(world, p.key, p.style, p.level, p.local, building);
+    let (e, cmd) = spawn_piece(world, p.key, p.style, p.cover, p.level, p.local, building);
     commands.push(cmd);
-    if slot(piece.key) == "wall" && building.is_some() {
+    if slot(piece.key) == "wall" && piece.key != "half" && building.is_some() {
         let yaw = {
             let f = p.local.rotation * Vec3::Z;
             (f.x as f64).atan2(f.z as f64)
@@ -521,6 +635,7 @@ pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<En
                     world,
                     "corner",
                     p.style,
+                    p.cover,
                     p.level,
                     Transform::from_translation(end),
                     building,
@@ -541,30 +656,264 @@ pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<En
     Some(e)
 }
 
+/// Where the tool's blueprint would go for a cursor on `hit`: its frame's origin and turn,
+/// the footprint centered on the cursor (on the world's 4 m grid, or a raft's; floating ones
+/// anywhere, at the water line).
+pub fn blueprint_at(
+    world: &mut World,
+    tool: &BuildTool,
+    hit: DVec3,
+    exact: bool,
+) -> Option<Transform> {
+    let bp = crate::town_blueprints::find(tool.blueprint?)?;
+    let plan = crate::town_blueprints::plan(bp.key, tool.bp_size, tool.style, tool.cover, tool.hip);
+    let yaw = tool.turns as f64 * std::f64::consts::FRAC_PI_2;
+    let rot = DQuat::from_rotation_y(yaw);
+    let half = DVec3::new(plan.footprint[0] * 0.5, 0.0, plan.footprint[1] * 0.5);
+    if bp.floats {
+        let y = water_level(world, hit).map_or(hit.y, |w| w.max(hit.y)) + 0.6;
+        let mut at = hit - rot * half;
+        if !exact {
+            at.x = (at.x / kit::FINE).round() * kit::FINE;
+            at.z = (at.z / kit::FINE).round() * kit::FINE;
+        }
+        at.y = y;
+        return Some(Transform::from_translation(at).with_rotation(rot.as_quat()));
+    }
+    if let Some((corner, raft_rot)) = raft_grid(world, hit) {
+        // On a raft: its grid, its turn and the blueprint's quarter turns.
+        let local = raft_rot.inverse() * (hit - corner) - rot * half;
+        let snapped = DVec3::new(
+            (local.x / CELL).round() * CELL,
+            0.0,
+            (local.z / CELL).round() * CELL,
+        );
+        let at = corner + raft_rot * snapped;
+        return Some(Transform::from_translation(at).with_rotation((raft_rot * rot).as_quat()));
+    }
+    let mut at = hit - rot * half;
+    if !exact {
+        at.x = (at.x / CELL).round() * CELL;
+        at.z = (at.z / CELL).round() * CELL;
+    }
+    at.y = hit.y;
+    Some(Transform::from_translation(at).with_rotation(rot.as_quat()))
+}
+
+/// Stamp the tool's blueprint with its frame at `root`: a new building (room, use, name) with
+/// every piece as its child, or loose pieces for towers and gates. One undo step.
+pub fn stamp(world: &mut World, editor: &mut Editor, root: Transform) -> Option<Entity> {
+    let tool = &editor.build;
+    let bp = crate::town_blueprints::find(tool.blueprint?)?;
+    let plan = crate::town_blueprints::plan(bp.key, tool.bp_size, tool.style, tool.cover, tool.hip);
+    let mut commands = Vec::new();
+    let made = match plan.building.clone() {
+        Some((name, use_)) => {
+            let (b, cmd) = new_building_named(world, &editor.build, root, name, use_);
+            commands.push(cmd);
+            let base = building_seed(world, Some(b));
+            for it in plan.clone().seeded(base).items {
+                let (_, cmd) = spawn_kit(world, &it.piece, it.at, Some(b));
+                commands.push(cmd);
+            }
+            commands.extend(sync(world, b));
+            editor.build.building = Some(b);
+            Some(b)
+        }
+        None => {
+            let f = (root.translation, root.rotation.as_dquat());
+            let base = (root.translation.x.abs() as u32 * 7 + root.translation.z.abs() as u32) % 25;
+            let mut first = None;
+            for it in plan.clone().seeded(base).items {
+                let (e, cmd) = spawn_kit(world, &it.piece, to_world(f, it.at), None);
+                first.get_or_insert(e);
+                commands.push(cmd);
+            }
+            first
+        }
+    };
+    let t = editor::now(world);
+    editor.history.record(
+        world,
+        Command::Group(format!("Build {}", bp.label), commands),
+        t,
+    );
+    editor.info(t, format!("Built a {} from its blueprint · every piece stays a piece: Ctrl+click takes one out, a click on a wall swaps it", bp.label.to_lowercase()));
+    made
+}
+
+/// [`new_building`] with a name and use given (blueprints).
+pub fn new_building_named(
+    world: &mut World,
+    tool: &BuildTool,
+    at: Transform,
+    base: &str,
+    use_: BuildingUse,
+) -> (Entity, Command) {
+    let names: HashSet<String> = buildings(world)
+        .iter()
+        .filter_map(|(e, _)| world.get::<Name>(*e).map(|n| n.as_str().to_string()))
+        .collect();
+    let name = (1..)
+        .map(|i| format!("{base} {i}"))
+        .find(|n| !names.contains(n))
+        .unwrap_or_default();
+    let town = crate::build_ui::slug(&tool.town);
+    let slug = crate::build_ui::slug(&name);
+    let wanted = match use_ {
+        // The days find markets by a name starting "market", inns by "inn".
+        BuildingUse::Yard if base == "Market" => {
+            format!("market_{}", slug.trim_start_matches("market_"))
+        }
+        BuildingUse::Tavern => format!(
+            "{}.{}_inn",
+            if town.is_empty() { "town" } else { &town },
+            slug
+        ),
+        _ => format!("{}.{}", if town.is_empty() { "town" } else { &town }, slug),
+    };
+    let room_name = free_room_name(world, &wanted);
+    let mut components = Map::new();
+    components.insert("Transform".into(), to_value(&at));
+    components.insert(
+        "Room".into(),
+        to_value(&Room {
+            name: room_name.clone(),
+            boxes: Vec::new(),
+            indoor: false,
+            reverb_s: 0.6,
+            exposure_ev: -0.7,
+            priority: 0,
+        }),
+    );
+    components.insert(
+        "Building".into(),
+        to_value(&Building {
+            place: room_name,
+            name: name.clone(),
+            use_,
+            household: String::new(),
+        }),
+    );
+    let doc = EntityDoc {
+        name: Some(name),
+        components,
+        children: Vec::new(),
+    };
+    let b = scene_ops::spawn_doc_tree(world, &doc, None);
+    let cmd = Command::Spawned {
+        saved: scene_ops::save_entity(world, b),
+        parent: None,
+    };
+    (b, cmd)
+}
+
+/// A castle wall run from `a` to `b` on the ground: the curtain between the two towers'
+/// faces, and a tower at `b` (and at `a` when it starts the wall). One undo step.
+pub fn draw_wall(world: &mut World, editor: &mut Editor, a: Option<DVec3>, b: DVec3) {
+    let mut commands = Vec::new();
+    let tower = KitPiece::new("tower", Style::Castle).cover(Cover::Slate);
+    let r = tower.size().x as f64 * 0.5;
+    let seed =
+        |p: DVec3| ((p.x * 3.0).round() as i64 + (p.z * 5.0).round() as i64).rem_euclid(97) as u32;
+    if a.is_none() {
+        let (_, cmd) = spawn_kit(
+            world,
+            &tower.clone().seed(seed(b)),
+            Transform::from_translation(b),
+            None,
+        );
+        commands.push(cmd);
+    }
+    if let Some(a) = a {
+        let d = DVec3::new(b.x - a.x, 0.0, b.z - a.z);
+        let len = d.length();
+        if len > r * 2.0 + 0.5 {
+            let yaw = (-d.z).atan2(d.x);
+            let mid = DVec3::new((a.x + b.x) * 0.5, a.y.min(b.y), (a.z + b.z) * 0.5);
+            let run = (len - r * 1.4) as f32;
+            let wall = KitPiece::new("curtain", Style::Castle)
+                .sized([run, 0.0, 0.0])
+                .seed(seed(mid));
+            let t =
+                Transform::from_translation(mid).with_rotation(Quat::from_rotation_y(yaw as f32));
+            let (_, cmd) = spawn_kit(world, &wall, t, None);
+            commands.push(cmd);
+        }
+        let (_, cmd) = spawn_kit(
+            world,
+            &tower.seed(seed(b)),
+            Transform::from_translation(b),
+            None,
+        );
+        commands.push(cmd);
+    }
+    let t = editor::now(world);
+    editor.history.record(
+        world,
+        Command::Group("Build castle wall".into(), commands),
+        t,
+    );
+}
+
 /// The style most of a building's walls are in at `level` (its own style for the roof's
 /// gables); timber when it has none.
 fn wall_style(world: &World, placed: &[Placed], level: i32) -> Style {
-    let mut stone = 0i32;
+    let mut count = [0usize; 4];
     for p in placed
         .iter()
         .filter(|p| p.level() == level && matches!(slot(p.piece.key), "wall"))
     {
         let style = world
-            .get::<Name>(p.entity)
-            .and_then(|n| kit::from_name(n.as_str()))
-            .map_or(Style::Timber, |(_, s)| s);
-        stone += if style == Style::Stone { 1 } else { -1 };
+            .get::<KitPiece>(p.entity)
+            .map(|k| k.style)
+            .or_else(|| {
+                world
+                    .get::<Name>(p.entity)
+                    .and_then(|n| kit::from_name(n.as_str()))
+                    .map(|(_, s)| s)
+            })
+            .unwrap_or(Style::Timber);
+        count[Style::ALL.iter().position(|s| *s == style).unwrap_or(0)] += 1;
     }
-    if stone > 0 {
-        Style::Stone
-    } else {
+    let best = (0..4).max_by_key(|&i| (count[i], i == 0)).unwrap_or(0);
+    if count[best] == 0 {
         Style::Timber
+    } else {
+        Style::ALL[best]
     }
 }
 
-/// Roof a building to fit: the roofs and gables on its top take out, and one gabled roof
-/// put over each rectangle of its top floor, the ridge along the rectangle's longer side,
-/// its gables in the top storey's wall style. One undo step; returns how many roofs.
+/// The outside edges of a set of cells: where each edge's middle is (y = 0) and the turn that
+/// faces a piece on it outwards.
+pub fn perimeter(cells: &[(i32, i32)]) -> Vec<(DVec3, f64)> {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    let set: HashSet<(i32, i32)> = cells.iter().copied().collect();
+    let mut out = Vec::new();
+    let mut sorted: Vec<(i32, i32)> = set.iter().copied().collect();
+    sorted.sort_unstable();
+    for (x, z) in sorted {
+        let (fx, fz) = (x as f64 * CELL, z as f64 * CELL);
+        let h = CELL * 0.5;
+        for (dx, dz, at, yaw) in [
+            (0, 1, DVec3::new(fx + h, 0.0, fz + CELL), 0.0),
+            (0, -1, DVec3::new(fx + h, 0.0, fz), PI),
+            (1, 0, DVec3::new(fx + CELL, 0.0, fz + h), FRAC_PI_2),
+            (-1, 0, DVec3::new(fx, 0.0, fz + h), -FRAC_PI_2),
+        ] {
+            if !set.contains(&(x + dx, z + dz)) {
+                out.push((at, yaw));
+            }
+        }
+    }
+    out
+}
+
+/// Roof a building to fit: the roofs, gables and battlements on its top take out, and one
+/// roof put over each rectangle of its top floor, the ridge along the rectangle's longer side,
+/// laid in the tool's covering (or the walls' own), gabled in the top storey's wall style or
+/// hipped; castle walls get a flat flagstone roof behind battlements instead. One undo step;
+/// returns how many roofs.
 pub fn roof_building(world: &mut World, editor: &mut Editor, b: Entity) -> usize {
     let placed = pieces(world, Some(b));
     let fl = floors(&placed);
@@ -581,17 +930,24 @@ pub fn roof_building(world: &mut World, editor: &mut Editor, b: Entity) -> usize
     cells.dedup();
     let roof_level = top + 1;
     let style = wall_style(world, &placed, top);
+    let cover = editor.build.cover.unwrap_or_else(|| style.cover());
+    let castle = style == Style::Castle;
+    let flags = if castle {
+        engine_kit::pieces::roofs::FLAT
+    } else if editor.build.hip {
+        engine_kit::pieces::roofs::HIP
+    } else {
+        0
+    };
+    let base = building_seed(world, Some(b));
     let mut commands = Vec::new();
     for p in &placed {
-        if matches!(p.piece.key, "roof" | "gable") && p.level() >= roof_level {
+        if matches!(p.piece.key, "roof" | "gable" | "battlement") && p.level() >= roof_level {
             commands.push(despawn_piece(world, p.entity));
         }
     }
-    let surfaces = world
-        .get_resource::<engine::world::SurfaceMaterials>()
-        .cloned()
-        .unwrap_or_default();
     let rects = kit::rectangles(&cells);
+    let mut ridge = 0.0f64;
     for &(x0, z0, x1, z1) in &rects {
         let (w, d) = ((x1 - x0 + 1) as f64 * CELL, (z1 - z0 + 1) as f64 * CELL);
         let mid = DVec3::new(
@@ -606,44 +962,43 @@ pub fn roof_building(world: &mut World, editor: &mut Editor, b: Entity) -> usize
             (d, w, std::f32::consts::FRAC_PI_2)
         };
         let local = Transform::from_translation(mid).with_rotation(Quat::from_rotation_y(yaw));
-        let doc = kit::doc_of(
-            "roof",
-            style,
-            kit::span_roof(len as f32, span as f32, style),
-            local,
-            &|n| surfaces.id_or_default(n),
-        );
-        let e = scene_ops::spawn_doc_tree(world, &doc, Some(b));
-        commands.push(Command::Spawned {
-            saved: scene_ops::save_entity(world, e),
-            parent: Some(b),
-        });
+        let piece = KitPiece::new("roof", style)
+            .cover(cover)
+            .sized([len as f32, 0.0, span as f32])
+            .level(roof_level)
+            .flags(flags)
+            .seed(base);
+        let (_, cmd) = spawn_kit(world, &piece, local, Some(b));
+        commands.push(cmd);
+        if !castle {
+            ridge = ridge.max(engine_kit::pieces::roofs::rise(span as f32, cover) as f64);
+        }
+    }
+    if castle {
+        for (at, yaw) in perimeter(&cells) {
+            let local = Transform::from_translation(at + DVec3::Y * (roof_level as f64 * LEVEL))
+                .with_rotation(Quat::from_rotation_y(yaw as f32));
+            let piece = KitPiece::new("battlement", Style::Castle)
+                .level(roof_level)
+                .seed(piece_seed(base, &local));
+            let (_, cmd) = spawn_kit(world, &piece, local, Some(b));
+            commands.push(cmd);
+        }
     }
     // Chimneys rise a metre above the new ridge, so a taller house does not bury them.
-    let top_y = rects
-        .iter()
-        .map(|&(x0, z0, x1, z1)| (x1 - x0 + 1).min(z1 - z0 + 1) as f64 * CELL * 0.5)
-        .fold(0.0, f64::max)
-        * (kit::PITCH as f64).tan()
-        + roof_level as f64 * LEVEL;
+    let top_y = ridge + roof_level as f64 * LEVEL;
     for p in &placed {
         if p.piece.key != "chimney" {
             continue;
         }
         let height = (top_y + 1.0 - p.local.translation.y).max(6.4) as f32;
+        let old = world.get::<KitPiece>(p.entity).cloned();
         commands.push(despawn_piece(world, p.entity));
-        let doc = kit::doc_of(
-            "chimney",
-            Style::Timber,
-            kit::chimney(height),
-            p.local,
-            &|n| surfaces.id_or_default(n),
-        );
-        let e = scene_ops::spawn_doc_tree(world, &doc, Some(b));
-        commands.push(Command::Spawned {
-            saved: scene_ops::save_entity(world, e),
-            parent: Some(b),
-        });
+        let piece = old
+            .unwrap_or_else(|| KitPiece::new("chimney", style))
+            .sized([0.0, height, 0.0]);
+        let (_, cmd) = spawn_kit(world, &piece, p.local, Some(b));
+        commands.push(cmd);
     }
     commands.extend(sync(world, b));
     let t = editor::now(world);
@@ -651,13 +1006,22 @@ pub fn roof_building(world: &mut World, editor: &mut Editor, b: Entity) -> usize
     editor
         .history
         .record(world, Command::Group(format!("Roof {name}"), commands), t);
+    let how = if castle {
+        "flat, behind battlements".to_string()
+    } else {
+        format!(
+            "{}, {} at {:.0}°",
+            if editor.build.hip { "hipped" } else { "gabled" },
+            cover.label().to_lowercase(),
+            engine_kit::pieces::roofs::pitch(cover).to_degrees()
+        )
+    };
     editor.info(
         t,
         format!(
-            "Roofed {name}: {} roof{} over storey {top}, pitched {:.0}°",
+            "Roofed {name}: {} roof{} over storey {top}, {how}",
             rects.len(),
             if rects.len() == 1 { "" } else { "s" },
-            kit::PITCH.to_degrees()
         ),
     );
     rects.len()
@@ -760,7 +1124,9 @@ pub fn sync(world: &mut World, b: Entity) -> Vec<Command> {
     let placed = pieces(world, Some(b));
     let fl = floors(&placed);
     let boxes = room_boxes(&fl);
-    let indoor = placed.iter().any(|p| p.piece.key == "roof");
+    let indoor = placed
+        .iter()
+        .any(|p| matches!(p.piece.key, "roof" | "battlement"));
     let after = Room {
         boxes: boxes.clone(),
         indoor,
@@ -773,7 +1139,7 @@ pub fn sync(world: &mut World, b: Entity) -> Vec<Command> {
     {
         for p in placed
             .iter()
-            .filter(|p| kit::opening(p.piece.key).is_some())
+            .filter(|p| kit::opening(p.piece.key, Style::Timber).is_some())
         {
             let [front, back] = kit::edge_cells(p.local.translation, p.yaw());
             let level = p.level();
@@ -1970,37 +2336,81 @@ pub fn rename_room(world: &mut World, editor: &mut Editor, b: Entity, new_name: 
 
 // ----------------------------------------------------------------------------- the tool
 
-/// The ghost of the piece about to be placed: the piece's meshes, see-through.
+/// A ghost: its frame, the pieces in that frame, and the line of help shown with it.
+type Ghost = (Transform, Vec<(KitPiece, Transform)>, String);
+
+/// What the ghost shows: pieces in its frame.
+fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
+    if tool.blueprint.is_some() {
+        let root = tool.bp_hover?;
+        let plan = crate::town_blueprints::plan(
+            tool.blueprint?,
+            tool.bp_size,
+            tool.style,
+            tool.cover,
+            tool.hip,
+        );
+        let key = format!(
+            "bp:{:?}:{:?}:{:?}:{:?}:{}",
+            tool.blueprint, tool.bp_size, tool.style, tool.cover, tool.hip
+        );
+        let items = plan.items.into_iter().map(|i| (i.piece, i.at)).collect();
+        return Some((root, items, key));
+    }
+    if tool.drawing_wall {
+        let to = tool.wall_hover?;
+        let tower = KitPiece::new("tower", Style::Castle);
+        let mut items = vec![(tower.clone(), Transform::IDENTITY)];
+        let mut key = format!("wall:{:.1}:{:.1}", to.x, to.z);
+        if let Some(a) = tool.wall_from {
+            let d = DVec3::new(to.x - a.x, 0.0, to.z - a.z);
+            let len = d.length();
+            let r = tower.size().x as f64 * 0.5;
+            if len > r * 2.0 + 0.5 {
+                let yaw = (-d.z).atan2(d.x);
+                let mid = DVec3::new((a.x - to.x) * 0.5, a.y.min(to.y) - to.y, (a.z - to.z) * 0.5);
+                let wall = KitPiece::new("curtain", Style::Castle).sized([
+                    (len - r * 1.4) as f32,
+                    0.0,
+                    0.0,
+                ]);
+                items.push((
+                    wall,
+                    Transform::from_translation(mid)
+                        .with_rotation(Quat::from_rotation_y(yaw as f32)),
+                ));
+            }
+            key = format!("wall:{:.1}:{:.1}:{:.1}:{:.1}", a.x, a.z, to.x, to.z);
+        }
+        return Some((Transform::from_translation(to), items, key));
+    }
+    let p = tool.hover.clone()?;
+    let piece = kit::piece(p.key, p.style, p.level).cover(p.cover);
+    let key = format!("{}:{:?}:{:?}:{}", p.key, p.style, p.cover, p.level == 0);
+    let _ = world;
+    Some((p.world, vec![(piece, Transform::IDENTITY)], key))
+}
+
+/// The ghost of what a click would place: the kit's pieces, see-through (KitGhost).
 fn update_ghost(world: &mut World, tool: &mut BuildTool) {
-    let Some(p) = tool.hover.clone() else {
+    let Some((root_at, items, key)) = ghost_items(world, tool) else {
         clear_ghost(world, tool);
         return;
     };
-    let key = format!("{}:{:?}:{}", p.key, p.style, p.level == 0);
     if tool.ghost.as_ref().is_none_or(|(_, k)| *k != key) {
         clear_ghost(world, tool);
         let root = world
-            .spawn((EditorOnly, p.world, Name::new("Build ghost")))
+            .spawn((EditorOnly, root_at, Name::new("Build ghost")))
             .id();
-        let tint = StandardMaterial::hex(0x8fd3ff)
-            .with_alpha(0.42)
-            .with_emissive([0.25, 0.55, 0.9], 0.8);
-        for part in kit::parts(p.key, p.style, p.level) {
-            let mut r = MeshRenderer::new(part.shape, tint);
-            r.cast_shadows = false;
-            world.spawn((
-                EditorOnly,
-                Transform::from_translation(part.at.as_dvec3()).with_rotation(part.rot),
-                r,
-                ChildOf(root),
-            ));
+        for (piece, at) in items {
+            world.spawn((EditorOnly, KitGhost, piece, at, ChildOf(root)));
         }
         tool.ghost = Some((root, key));
     }
     if let Some((g, _)) = tool.ghost
         && let Some(mut t) = world.get_mut::<Transform>(g)
     {
-        *t = p.world;
+        *t = root_at;
     }
 }
 
@@ -2015,9 +2425,12 @@ pub fn clear_ghost(world: &mut World, tool: &mut BuildTool) {
 fn ghost_parts(world: &World, tool: &BuildTool) -> HashSet<Entity> {
     let mut out = HashSet::new();
     if let Some((g, _)) = tool.ghost {
-        out.insert(g);
-        if let Some(c) = world.get::<Children>(g) {
-            out.extend(c.iter());
+        let mut stack = vec![g];
+        while let Some(e) = stack.pop() {
+            out.insert(e);
+            if let Some(c) = world.get::<Children>(e) {
+                stack.extend(c.iter());
+            }
         }
     }
     out
@@ -2060,7 +2473,10 @@ pub fn update_cutaway(world: &mut World, editor: &mut Editor) {
         for (b, _) in buildings(world) {
             for p in pieces(world, Some(b)) {
                 let above = p.level() > level;
-                let lid = matches!(p.piece.key, "roof" | "gable" | "chimney");
+                let lid = matches!(
+                    p.piece.key,
+                    "roof" | "gable" | "chimney" | "dormer" | "cone" | "battlement"
+                );
                 if above || lid {
                     set.insert(p.entity);
                 }
@@ -2137,6 +2553,42 @@ pub fn brush(
         clear_ghost(world, &mut editor.build);
         return;
     };
+    if editor.build.blueprint.is_some() {
+        editor.build.hover = None;
+        editor.build.bp_hover = blueprint_at(world, &editor.build, hit, shift);
+        update_ghost(world, &mut editor.build);
+        if response.clicked()
+            && let Some(root) = editor.build.bp_hover
+        {
+            stamp(world, editor, root);
+            clear_ghost(world, &mut editor.build);
+        }
+        return;
+    }
+    if editor.build.drawing_wall {
+        editor.build.hover = None;
+        if response.secondary_clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            editor.build.wall_from = None;
+        }
+        let at = if shift {
+            hit
+        } else {
+            DVec3::new(
+                (hit.x / 0.5).round() * 0.5,
+                hit.y,
+                (hit.z / 0.5).round() * 0.5,
+            )
+        };
+        editor.build.wall_hover = Some(at);
+        update_ghost(world, &mut editor.build);
+        if response.clicked() {
+            let from = editor.build.wall_from;
+            draw_wall(world, editor, from, at);
+            editor.build.wall_from = Some(at);
+            clear_ghost(world, &mut editor.build);
+        }
+        return;
+    }
     editor.build.hover = placement(world, &editor.build, hit, shift);
     update_ghost(world, &mut editor.build);
     if response.clicked()

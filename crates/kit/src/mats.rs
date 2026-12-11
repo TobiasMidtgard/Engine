@@ -1,0 +1,220 @@
+//! The kit's surfaces: the engine's procedural material presets, tinted, plus plain painted,
+//! glazed and lit ones. Vertex tints from the builder vary each stone, tile and plank.
+
+use engine_render::{MaterialPreset, StandardMaterial};
+use serde::{Deserialize, Serialize};
+
+/// A surface pieces are made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Mat {
+    Plaster,
+    Beam,
+    Planks,
+    Boards,
+    Stone,
+    Footing,
+    Roof,
+    Iron,
+    Brass,
+    Glass,
+    Shutter,
+    Linen,
+    Wool,
+    Soil,
+    Crop,
+    Ember,
+    Flame,
+    Marble,
+    Water,
+    Canvas,
+    Stripe,
+    Cobbles,
+    Bark,
+    Apple,
+    Gravel,
+    // Added with the detailed kit (2026-12-11).
+    Mortar,
+    Ashlar,
+    Brick,
+    ClayTile,
+    Slate,
+    Shingle,
+    Thatch,
+    Copper,
+    Lacquer,
+    LacquerRed,
+    Deck,
+    Ceramic,
+    Rope,
+    ChainRed,
+    Algae,
+    LitWindow,
+    Leaves,
+    FlowerRed,
+    FlowerGold,
+    FlowerViolet,
+    AwningRed,
+    AwningBlue,
+    AwningGold,
+    AwningGreen,
+    Paper,
+    Gold,
+    Banner,
+    Lead,
+    Hay,
+    DarkWater,
+    // Added with Vantress's upper layers.
+    Bamboo,
+}
+
+impl Mat {
+    /// Glass and water draw no shadow and have no collider.
+    pub fn casts_shadow(self) -> bool {
+        !matches!(self, Mat::Glass | Mat::Water | Mat::DarkWater | Mat::Flame)
+    }
+
+    /// The surface (engine_world SurfaceMaterials name) for friction, footsteps, fire and
+    /// destruction.
+    pub fn surface(self) -> &'static str {
+        use Mat::*;
+        match self {
+            Beam | Planks | Boards | Roof | Shutter | Bark | Shingle | Lacquer | LacquerRed
+            | Deck | Bamboo => "wood",
+            Stone | Footing | Marble | Cobbles | Ashlar | Brick | ClayTile | Slate | Mortar
+            | Ceramic => "rock",
+            Plaster => "concrete",
+            Iron | Brass | Copper | ChainRed | Gold | Lead => "metal",
+            Glass | LitWindow => "glass",
+            Linen | Wool | Canvas | Stripe | AwningRed | AwningBlue | AwningGold | AwningGreen
+            | Paper | Banner | Rope => "fabric",
+            Soil | Gravel => "dirt",
+            Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet => {
+                "leaves"
+            }
+            Water | DarkWater => "water",
+            Ember | Flame | Apple => "default",
+        }
+    }
+}
+
+/// The material a surface is drawn with.
+pub fn material(m: Mat) -> StandardMaterial {
+    use MaterialPreset as P;
+    let preset = |p: P| StandardMaterial::preset(p);
+    let hex = StandardMaterial::hex;
+    match m {
+        Mat::Plaster => preset(P::Plaster)
+            .with_triplanar_world()
+            .with_tint_hex(0xeadfc8),
+        Mat::Beam => preset(P::WoodPlanks)
+            .with_triplanar()
+            .with_tint_hex(0x5b4636),
+        Mat::Planks => preset(P::WoodPlanks)
+            .with_triplanar()
+            .with_tint_hex(0xb28a5e),
+        Mat::Boards => preset(P::WoodPlanks)
+            .with_triplanar()
+            .with_tint_hex(0x7d6a58),
+        Mat::Stone => preset(P::Rock)
+            .with_triplanar_world()
+            .with_tint_hex(0xc4bdb1),
+        Mat::Footing => preset(P::Rock)
+            .with_triplanar_world()
+            .with_tint_hex(0x9e978d),
+        Mat::Roof => preset(P::WoodPlanks)
+            .with_triplanar()
+            .with_tint_hex(0x6a3f33),
+        Mat::Iron => preset(P::PaintedMetal).with_tint_hex(0x2b2b2e),
+        Mat::Brass => hex(0xc0954a).with_metallic(1.0).with_roughness(0.38),
+        Mat::Glass => hex(0x9fb6c2).with_roughness(0.04).with_alpha(0.32),
+        Mat::Shutter => preset(P::WoodPlanks)
+            .with_triplanar()
+            .with_tint_hex(0x4f6e66),
+        Mat::Linen => hex(0xe9e1d0).with_roughness(0.9).with_subsurface(0.2),
+        Mat::Wool => hex(0x8b3a2c).with_roughness(0.95).with_subsurface(0.15),
+        Mat::Soil => preset(P::ForestSoil)
+            .with_triplanar_world()
+            .with_tint_hex(0x8a6e55),
+        Mat::Crop => hex(0x6d8c34).with_roughness(0.8).with_subsurface(0.35),
+        Mat::Ember => hex(0x3a1a0c)
+            .with_roughness(0.9)
+            .with_emissive([1.0, 0.38, 0.1], 6.0),
+        Mat::Flame => hex(0xffd08a).with_emissive([1.0, 0.72, 0.35], 14.0),
+        Mat::Marble => preset(P::Marble).with_triplanar_world(),
+        Mat::Water => hex(0x24414a).with_roughness(0.03).with_alpha(0.85),
+        Mat::Canvas => hex(0xe8dcc0).with_roughness(0.92).with_subsurface(0.25),
+        Mat::Stripe => hex(0xa8362b).with_roughness(0.92).with_subsurface(0.25),
+        Mat::Cobbles => preset(P::Cobblestone).with_triplanar_world(),
+        Mat::Bark => preset(P::Bark).with_triplanar(),
+        Mat::Apple => hex(0xb2321f).with_roughness(0.45),
+        Mat::Gravel => preset(P::Gravel)
+            .with_triplanar_world()
+            .with_tint_hex(0xc2ad8e),
+        Mat::Mortar => preset(P::Concrete)
+            .with_triplanar_world()
+            .with_tint_hex(0x8d877c),
+        Mat::Ashlar => preset(P::Concrete)
+            .with_triplanar_world()
+            .with_tint_hex(0xcfc2a8)
+            .with_roughness(0.86),
+        Mat::Brick => preset(P::Brick)
+            .with_triplanar_world()
+            .with_tint_hex(0xb7735a),
+        Mat::ClayTile => preset(P::Concrete)
+            .with_triplanar()
+            .with_tint_hex(0xa9583c)
+            .with_roughness(0.72),
+        Mat::Slate => preset(P::Concrete)
+            .with_triplanar()
+            .with_tint_hex(0x4f5760)
+            .with_roughness(0.55),
+        Mat::Shingle => preset(P::WoodPlanks)
+            .with_triplanar()
+            .with_tint_hex(0x7a7064)
+            .with_roughness(0.85),
+        Mat::Thatch => preset(P::Bark)
+            .with_triplanar()
+            .with_tint_hex(0xc9ad6e)
+            .with_roughness(1.0),
+        Mat::Copper => preset(P::PaintedMetal)
+            .with_tint_hex(0x5e9e8a)
+            .with_roughness(0.62),
+        Mat::Lacquer => preset(P::WoodPlanks)
+            .with_triplanar()
+            .with_tint_hex(0x221c18)
+            .with_roughness(0.42),
+        Mat::LacquerRed => preset(P::WoodPlanks)
+            .with_triplanar()
+            .with_tint_hex(0x9a2a1e)
+            .with_roughness(0.34),
+        Mat::Deck => preset(P::WoodPlanks)
+            .with_triplanar()
+            .with_tint_hex(0x7a6650),
+        Mat::Ceramic => hex(0xdcd6c6).with_roughness(0.22),
+        Mat::Rope => hex(0x9b8358).with_roughness(0.95),
+        Mat::ChainRed => preset(P::PaintedMetal).with_tint_hex(0x9a271b),
+        Mat::Algae => hex(0x1f6f66)
+            .with_roughness(0.6)
+            .with_emissive([0.1, 0.62, 0.58], 0.22),
+        Mat::LitWindow => hex(0xf0c890)
+            .with_roughness(0.1)
+            .with_emissive([1.0, 0.7, 0.4], 3.0),
+        Mat::Leaves => hex(0x4d6e2c).with_roughness(0.85).with_subsurface(0.4),
+        Mat::FlowerRed => hex(0xc23a35).with_roughness(0.7).with_subsurface(0.3),
+        Mat::FlowerGold => hex(0xe2b33c).with_roughness(0.7).with_subsurface(0.3),
+        Mat::FlowerViolet => hex(0x7d4fa3).with_roughness(0.7).with_subsurface(0.3),
+        Mat::AwningRed => hex(0xb3352a).with_roughness(0.9).with_subsurface(0.25),
+        Mat::AwningBlue => hex(0x2f5d8c).with_roughness(0.9).with_subsurface(0.25),
+        Mat::AwningGold => hex(0xd49a2e).with_roughness(0.9).with_subsurface(0.25),
+        Mat::AwningGreen => hex(0x2f7a5a).with_roughness(0.9).with_subsurface(0.25),
+        Mat::Paper => hex(0xf2c27a)
+            .with_roughness(0.8)
+            .with_emissive([1.0, 0.62, 0.3], 4.0),
+        Mat::Gold => hex(0xd4a640).with_metallic(1.0).with_roughness(0.3),
+        Mat::Banner => hex(0x23407a).with_roughness(0.9).with_subsurface(0.2),
+        Mat::Lead => hex(0x3a3d40).with_metallic(0.6).with_roughness(0.5),
+        Mat::Hay => hex(0xc8ac62).with_roughness(1.0).with_subsurface(0.3),
+        Mat::DarkWater => hex(0x0e1a1c).with_roughness(0.05),
+        Mat::Bamboo => hex(0xb9a45f).with_roughness(0.48),
+    }
+}

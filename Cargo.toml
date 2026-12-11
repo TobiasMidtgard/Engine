@@ -17,6 +17,7 @@ engine = { path = "crates/engine" }
 engine_core = { path = "crates/core" }
 engine_world = { path = "crates/world" }
 engine_continent = { path = "crates/continent" }
+engine_kit = { path = "crates/kit" }
 engine_assets = { path = "crates/assets" }
 engine_input = { path = "crates/input" }
 engine_render = { path = "crates/render" }

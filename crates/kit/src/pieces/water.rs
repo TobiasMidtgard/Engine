@@ -1,0 +1,914 @@
+//! Vantress's pieces: floating rafts, rope bridges and gangways between them, anchor posts
+//! with red-painted chains, ceramic rain cisterns, market awnings, paper lanterns, and a
+//! skiff. From the city's source notes: square rafts of tarred logs, narrow seams a jump
+//! wide, rope bridges as streets, black lacquer, pale ceramic, oxidised copper, brilliant
+//! awnings, turquoise algae at the waterline, amber lanterns.
+//!
+//! A raft's origin is the middle of its deck top; the water line is `size.y` below it.
+
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
+use engine_core::math::{Quat, Vec3};
+use engine_render::mesh::{cylinder, torus, uv_sphere};
+
+use crate::build::Builder;
+use crate::mats::Mat;
+use crate::{KitPiece, Style};
+
+/// A chain of oval links from `a` to `e`, each link turned a quarter to the last.
+pub fn chain(b: &mut Builder, mat: Mat, a: Vec3, e: Vec3, link: f32) {
+    let d = e - a;
+    let len = d.length();
+    if len < 0.05 {
+        return;
+    }
+    let dir = d / len;
+    let n = (len / (link * 0.8)).ceil() as usize;
+    let base = Quat::from_rotation_arc(Vec3::X, dir);
+    for i in 0..n {
+        let at = a + dir * (link * 0.8 * (i as f32 + 0.5));
+        let turn = if i % 2 == 0 {
+            Quat::IDENTITY
+        } else {
+            Quat::from_rotation_x(FRAC_PI_2)
+        };
+        // A torus is a ring about Y; stand it in the XY plane and stretch it along the chain
+        // by laying two of them a little apart (an oval link).
+        let rot = base * turn * Quat::from_rotation_x(FRAC_PI_2);
+        let r = link * 0.32;
+        for s in [-1.0f32, 1.0] {
+            b.add(
+                mat,
+                &torus(r, link * 0.08, 8),
+                at + base * Vec3::new(s * link * 0.1, 0.0, 0.0),
+                rot,
+            );
+        }
+    }
+}
+
+/// A raft: tarred logs on the water, cross bearers, a plank deck in random lengths, a black
+/// rim beam with a red band, bollards with coiled lines, rope fenders, algae at the water
+/// line and red mooring chains down into the dark (`p.size` = [x, freeboard, z]).
+pub fn raft(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (lx, free, lz) = (s.x, s.y, s.z);
+    let (hx, hz) = (lx * 0.5, lz * 0.5);
+    // Logs along x, half under water.
+    let log_r = 0.27;
+    let n = (lz / (log_r * 2.0)).floor() as usize;
+    let log_y = -free + 0.05;
+    for i in 0..n {
+        let z = -hz + log_r + (lz - log_r * 2.0) * i as f32 / (n - 1).max(1) as f32;
+        b.vary(0.1);
+        b.add(
+            Mat::Lacquer,
+            &cylinder(log_r, log_r * 0.95, lx - 0.1 + b.rng.s() * 0.1, 9),
+            Vec3::new(b.rng.s() * 0.05, log_y, z),
+            Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_y(b.rng.f() * TAU),
+        );
+    }
+    b.plain();
+    // Algae on the logs at the water line, round the edge.
+    for (size, at) in [
+        (
+            Vec3::new(lx + 0.06, 0.1, 0.12),
+            Vec3::new(0.0, -free + 0.02, hz),
+        ),
+        (
+            Vec3::new(lx + 0.06, 0.1, 0.12),
+            Vec3::new(0.0, -free + 0.02, -hz),
+        ),
+        (
+            Vec3::new(0.12, 0.1, lz),
+            Vec3::new(hx - 0.02, -free + 0.02, 0.0),
+        ),
+        (
+            Vec3::new(0.12, 0.1, lz),
+            Vec3::new(-hx + 0.02, -free + 0.02, 0.0),
+        ),
+    ] {
+        b.vary(0.15);
+        b.cube(Mat::Algae, size, at);
+    }
+    // Cross bearers on the logs.
+    let bearers = ((lx / 1.6).ceil() as usize).max(2);
+    for i in 0..=bearers {
+        let x = -hx + 0.15 + (lx - 0.3) * i as f32 / bearers as f32;
+        b.vary(0.06);
+        b.cube(
+            Mat::Lacquer,
+            Vec3::new(0.2, 0.2, lz - 0.1),
+            Vec3::new(x, -0.16, 0.0),
+        );
+    }
+    // The deck: planks across the bearers in random lengths, joints staggered.
+    let pw = 0.24;
+    let rows = (lx / pw).floor() as usize;
+    for i in 0..rows {
+        let x = -hx + pw * (i as f32 + 0.5);
+        let mut z = -hz + 0.05 - b.rng.range(0.0, 1.6);
+        while z < hz - 0.05 {
+            let l = b.rng.range(1.6, 3.6);
+            let (a, c) = (z.max(-hz + 0.05), (z + l).min(hz - 0.05));
+            z += l;
+            if c - a < 0.1 {
+                continue;
+            }
+            b.vary(0.13);
+            b.cube(
+                Mat::Deck,
+                Vec3::new(pw - 0.012, 0.06, c - a - 0.01),
+                Vec3::new(x, -0.03, (a + c) * 0.5),
+            );
+        }
+    }
+    b.plain();
+    b.solid(
+        Mat::Deck,
+        Vec3::new(lx, 0.8, lz),
+        Vec3::new(0.0, -0.4, 0.0),
+        Quat::IDENTITY,
+    );
+    // Rim beam with a red band.
+    for (size, at) in [
+        (
+            Vec3::new(lx + 0.3, 0.3, 0.16),
+            Vec3::new(0.0, -0.08, hz + 0.08),
+        ),
+        (
+            Vec3::new(lx + 0.3, 0.3, 0.16),
+            Vec3::new(0.0, -0.08, -hz - 0.08),
+        ),
+        (Vec3::new(0.16, 0.3, lz), Vec3::new(hx + 0.08, -0.08, 0.0)),
+        (Vec3::new(0.16, 0.3, lz), Vec3::new(-hx - 0.08, -0.08, 0.0)),
+    ] {
+        b.vary(0.05);
+        b.bevel(Mat::Lacquer, size, at, Quat::IDENTITY);
+        b.plain();
+        let band = Vec3::new(
+            if size.x > 1.0 { size.x } else { size.x + 0.01 },
+            0.05,
+            if size.z > 1.0 { size.z } else { size.z + 0.01 },
+        );
+        b.cube(Mat::LacquerRed, band, at + Vec3::Y * 0.02);
+    }
+    // Bollards at the corners and halfway along, lines coiled on two of them.
+    for (k, (x, z)) in [
+        (-hx + 0.3, -hz + 0.3),
+        (hx - 0.3, -hz + 0.3),
+        (-hx + 0.3, hz - 0.3),
+        (hx - 0.3, hz - 0.3),
+        (0.0, hz - 0.3),
+        (0.0, -hz + 0.3),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = Vec3::new(x, 0.0, z);
+        b.post(Mat::Lacquer, 0.13, 0.11, 0.42, at, 10);
+        b.post(Mat::LacquerRed, 0.15, 0.15, 0.06, at + Vec3::Y * 0.38, 10);
+        b.post(Mat::Iron, 0.1, 0.1, 0.03, at + Vec3::Y * 0.44, 10);
+        b.solid(
+            Mat::Lacquer,
+            Vec3::new(0.26, 0.45, 0.26),
+            at + Vec3::Y * 0.22,
+            Quat::IDENTITY,
+        );
+        if k.is_multiple_of(3) {
+            for j in 0..3 {
+                b.add(
+                    Mat::Rope,
+                    &torus(0.2 - j as f32 * 0.02, 0.025, 14),
+                    at + Vec3::new(0.3, 0.03 + j as f32 * 0.045, 0.0),
+                    Quat::IDENTITY,
+                );
+            }
+        }
+    }
+    // Rope fenders hung over the sides.
+    for i in 0..4 {
+        let t = (i as f32 + 0.5) / 4.0;
+        for (at, rot) in [
+            (Vec3::new(-hx + lx * t, -0.35, hz + 0.2), Quat::IDENTITY),
+            (
+                Vec3::new(hx + 0.2, -0.35, -hz + lz * t),
+                Quat::from_rotation_y(FRAC_PI_2),
+            ),
+        ] {
+            b.vary(0.1);
+            b.add(
+                Mat::Rope,
+                &engine_render::mesh::capsule(0.12, 0.3, 8),
+                at,
+                rot * Quat::from_rotation_z(0.1),
+            );
+        }
+    }
+    b.plain();
+    // Red mooring chains from two corners down into the water.
+    if p.flags & 1 == 0 {
+        for (x, z, dx, dz) in [(-hx, -hz, -1.0f32, -1.0f32), (hx, hz, 1.0, 1.0)] {
+            let a = Vec3::new(x + dx * 0.1, -0.15, z + dz * 0.1);
+            let e = a + Vec3::new(dx * 1.1, -2.2, dz * 1.1);
+            chain(b, Mat::ChainRed, a, e, 0.2);
+        }
+    }
+}
+
+/// Planks hung on two sagging ropes, with hand lines, suspenders and posts at both ends
+/// (`p.size` = [length, sag, width]); the ends are at deck height (y = 0).
+pub fn rope_bridge(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (len, sag, w) = (s.x, s.y, s.z);
+    let half = len * 0.5;
+    let y_at = |x: f32| {
+        let t = (x + half) / len;
+        -sag * 4.0 * t * (1.0 - t)
+    };
+    let slope = |x: f32| {
+        let t = (x + half) / len;
+        -sag * 4.0 * (1.0 - 2.0 * t) / len
+    };
+    let n = (len / 0.3).floor() as usize;
+    for i in 0..n {
+        let x = -half + 0.15 + (len - 0.3) * i as f32 / (n - 1).max(1) as f32;
+        let rot = Quat::from_rotation_z(slope(x).atan() + b.rng.s() * 0.02)
+            * Quat::from_rotation_y(b.rng.s() * 0.03);
+        b.vary(0.15);
+        b.cube_r(
+            Mat::Deck,
+            Vec3::new(0.22, 0.05, w + b.rng.s() * 0.06),
+            Vec3::new(x, y_at(x) - 0.025, 0.0),
+            rot,
+        );
+    }
+    b.plain();
+    // Foot ropes under the plank ends, hand lines over them, suspenders between.
+    for e in [-1.0f32, 1.0] {
+        let z = e * (w * 0.5 - 0.06);
+        b.rope(
+            Mat::Rope,
+            Vec3::new(-half - 0.1, -0.06, z),
+            Vec3::new(half + 0.1, -0.06, z),
+            sag,
+            0.03,
+        );
+        b.rope(
+            Mat::Rope,
+            Vec3::new(-half - 0.1, 1.15, e * (w * 0.5 + 0.05)),
+            Vec3::new(half + 0.1, 1.15, e * (w * 0.5 + 0.05)),
+            sag * 0.75,
+            0.028,
+        );
+        let m = (len / 0.6).floor() as usize;
+        for i in 1..m {
+            let x = -half + len * i as f32 / m as f32;
+            let t = (x + half) / len;
+            let top = 1.15 - sag * 0.75 * 4.0 * t * (1.0 - t);
+            b.rod(
+                Mat::Rope,
+                Vec3::new(x, y_at(x) - 0.06, z),
+                Vec3::new(x, top, e * (w * 0.5 + 0.05)),
+                0.012,
+                4,
+            );
+        }
+        // Posts at both ends, black with red caps.
+        for x in [-half - 0.12, half + 0.12] {
+            let at = Vec3::new(x, -0.4, e * (w * 0.5 + 0.08));
+            b.post(Mat::Lacquer, 0.08, 0.07, 1.7, at, 8);
+            b.post(Mat::LacquerRed, 0.09, 0.09, 0.1, at + Vec3::Y * 1.62, 8);
+            b.solid(
+                Mat::Lacquer,
+                Vec3::new(0.16, 1.3, 0.16),
+                Vec3::new(x, 0.65, e * (w * 0.5 + 0.08)),
+                Quat::IDENTITY,
+            );
+        }
+    }
+    // Walkable segments along the curve.
+    let segs = ((len / 0.75).ceil() as usize).max(2);
+    for i in 0..segs {
+        let x0 = -half + len * i as f32 / segs as f32;
+        let x1 = -half + len * (i + 1) as f32 / segs as f32;
+        let (y0, y1) = (y_at(x0), y_at(x1));
+        let l = ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt();
+        b.solid(
+            Mat::Deck,
+            Vec3::new(l + 0.02, 0.08, w),
+            Vec3::new((x0 + x1) * 0.5, (y0 + y1) * 0.5 - 0.04, 0.0),
+            Quat::from_rotation_z(((y1 - y0) / (x1 - x0)).atan()),
+        );
+    }
+}
+
+/// A stiff plank gangway with rails between two decks (`p.size` = [length, -, width]).
+pub fn gangway(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (len, w) = (s.x, s.z);
+    let half = len * 0.5;
+    for e in [-1.0f32, 1.0] {
+        b.vary(0.05);
+        b.bevel(
+            Mat::Lacquer,
+            Vec3::new(len, 0.22, 0.1),
+            Vec3::new(0.0, -0.17, e * (w * 0.5 - 0.05)),
+            Quat::IDENTITY,
+        );
+        let n = ((len / 1.0).round() as usize).max(1);
+        for i in 0..=n {
+            let x = -half + 0.05 + (len - 0.1) * i as f32 / n as f32;
+            b.plain();
+            b.cube(
+                Mat::Lacquer,
+                Vec3::new(0.08, 1.05, 0.08),
+                Vec3::new(x, 0.47, e * (w * 0.5 - 0.04)),
+            );
+        }
+        b.bevel(
+            Mat::LacquerRed,
+            Vec3::new(len, 0.07, 0.11),
+            Vec3::new(0.0, 1.0, e * (w * 0.5 - 0.04)),
+            Quat::IDENTITY,
+        );
+        b.cube(
+            Mat::Lacquer,
+            Vec3::new(len, 0.04, 0.05),
+            Vec3::new(0.0, 0.55, e * (w * 0.5 - 0.04)),
+        );
+        b.solid(
+            Mat::Lacquer,
+            Vec3::new(len, 1.0, 0.1),
+            Vec3::new(0.0, 0.5, e * (w * 0.5 - 0.04)),
+            Quat::IDENTITY,
+        );
+    }
+    let n = (len / 0.25).floor() as usize;
+    for i in 0..n {
+        let x = -half + 0.125 + (len - 0.25) * i as f32 / (n - 1).max(1) as f32;
+        b.vary(0.12);
+        b.cube(
+            Mat::Deck,
+            Vec3::new(0.23, 0.05, w - 0.02),
+            Vec3::new(x, -0.03, 0.0),
+        );
+    }
+    b.plain();
+    b.solid(
+        Mat::Deck,
+        Vec3::new(len, 0.1, w),
+        Vec3::new(0.0, -0.05, 0.0),
+        Quat::IDENTITY,
+    );
+}
+
+/// A low stone anchor post: drums of dressed stone on a foot that goes down under the
+/// water, an iron cap, a ring and a red chain to the raft it holds.
+pub fn anchor(_p: &KitPiece, b: &mut Builder) {
+    let r = 0.45;
+    b.vary(0.08);
+    b.add(
+        Mat::Stone,
+        &cylinder(r + 0.15, r + 0.1, 2.4, 8),
+        Vec3::new(0.0, -1.2, 0.0),
+        Quat::IDENTITY,
+    );
+    b.vary(0.1);
+    b.add(
+        Mat::Algae,
+        &cylinder(r + 0.13, r + 0.13, 0.25, 8),
+        Vec3::new(0.0, -0.05, 0.0),
+        Quat::IDENTITY,
+    );
+    let mut y = 0.0;
+    for k in 0..3 {
+        let h = 0.42;
+        b.vary(0.07);
+        b.add(
+            Mat::Ashlar,
+            &cylinder(r - k as f32 * 0.02, r - k as f32 * 0.02 - 0.01, h - 0.02, 8),
+            Vec3::new(0.0, y + h * 0.5, 0.0),
+            Quat::from_rotation_y(k as f32 * 0.2),
+        );
+        y += h;
+    }
+    b.plain();
+    b.add(
+        Mat::Iron,
+        &cylinder(r - 0.02, 0.18, 0.28, 8),
+        Vec3::new(0.0, y + 0.14, 0.0),
+        Quat::IDENTITY,
+    );
+    b.ball(Mat::Iron, 0.1, Vec3::new(0.0, y + 0.3, 0.0), 8);
+    b.add(
+        Mat::Iron,
+        &cylinder(r + 0.03, r + 0.03, 0.06, 8),
+        Vec3::new(0.0, 0.85, 0.0),
+        Quat::IDENTITY,
+    );
+    let ring = Vec3::new(0.0, 0.85, r + 0.06);
+    b.add(
+        Mat::Iron,
+        &torus(0.15, 0.025, 14),
+        ring - Vec3::Y * 0.12,
+        Quat::from_rotation_x(FRAC_PI_2),
+    );
+    chain(
+        b,
+        Mat::ChainRed,
+        ring - Vec3::Y * 0.27,
+        ring + Vec3::new(0.0, -1.6, 1.4),
+        0.2,
+    );
+    b.solid(
+        Mat::Stone,
+        Vec3::new(r * 2.0, 1.6, r * 2.0),
+        Vec3::new(0.0, 0.8, 0.0),
+        Quat::IDENTITY,
+    );
+}
+
+/// A pale glazed ceramic rain cistern on four lacquered legs with a funnel, iron bands, a
+/// copper outlet with a tap and a ladder.
+pub fn water_tower(_p: &KitPiece, b: &mut Builder) {
+    let r = 1.0;
+    let base = 2.5;
+    let tank_h: f32 = 1.6;
+    // Legs and braces.
+    let lx = 0.75;
+    for (x, z) in [(-lx, -lx), (lx, -lx), (-lx, lx), (lx, lx)] {
+        b.vary(0.05);
+        b.bevel(
+            Mat::Lacquer,
+            Vec3::new(0.16, base, 0.16),
+            Vec3::new(x, base * 0.5, z),
+            Quat::IDENTITY,
+        );
+        b.solid(
+            Mat::Lacquer,
+            Vec3::new(0.16, base, 0.16),
+            Vec3::new(x, base * 0.5, z),
+            Quat::IDENTITY,
+        );
+    }
+    b.plain();
+    for (a, c) in [
+        ((-lx, -lx), (lx, -lx)),
+        ((lx, -lx), (lx, lx)),
+        ((lx, lx), (-lx, lx)),
+        ((-lx, lx), (-lx, -lx)),
+    ] {
+        let (a, c) = (Vec3::new(a.0, 0.3, a.1), Vec3::new(c.0, 0.3, c.1));
+        b.beam(Mat::LacquerRed, a, c + Vec3::Y * (base - 0.6), 0.08, 0.06);
+        b.beam(Mat::LacquerRed, a + Vec3::Y * (base - 0.6), c, 0.08, 0.06);
+        b.beam(
+            Mat::Lacquer,
+            a + Vec3::Y * (base - 0.3),
+            c + Vec3::Y * (base - 0.3),
+            0.14,
+            0.12,
+        );
+    }
+    // Platform.
+    b.cube(
+        Mat::Deck,
+        Vec3::new(2.0, 0.1, 2.0),
+        Vec3::new(0.0, base, 0.0),
+    );
+    b.solid(
+        Mat::Deck,
+        Vec3::new(2.0, 0.1, 2.0),
+        Vec3::new(0.0, base, 0.0),
+        Quat::IDENTITY,
+    );
+    // The tank: glazed tiles course by course.
+    let n = 22;
+    let ch = 0.4;
+    let courses = (tank_h / ch).round() as usize;
+    for k in 0..courses {
+        let a0 = if k % 2 == 0 { 0.0 } else { PI / n as f32 };
+        for i in 0..n {
+            let a = a0 + TAU * i as f32 / n as f32;
+            b.vary(0.06);
+            b.cube_r(
+                Mat::Ceramic,
+                Vec3::new(2.0 * r * (PI / n as f32).tan() - 0.01, ch - 0.01, 0.05),
+                Vec3::new(
+                    a.cos() * (r - 0.025),
+                    base + 0.05 + ch * (k as f32 + 0.5),
+                    -a.sin() * (r - 0.025),
+                ),
+                Quat::from_rotation_y(a + FRAC_PI_2),
+            );
+        }
+    }
+    b.plain();
+    let top = base + 0.05 + tank_h;
+    b.add(
+        Mat::Mortar,
+        &cylinder(r - 0.04, r - 0.04, tank_h, 16),
+        Vec3::new(0.0, base + 0.05 + tank_h * 0.5, 0.0),
+        Quat::IDENTITY,
+    );
+    for y in [base + 0.25, base + tank_h * 0.5 + 0.05, top - 0.15] {
+        b.add(
+            Mat::Iron,
+            &torus(r + 0.005, 0.02, 24),
+            Vec3::new(0.0, y, 0.0),
+            Quat::IDENTITY,
+        );
+    }
+    // A domed lid and the rain funnel.
+    b.add(
+        Mat::Ceramic,
+        &cylinder(r + 0.04, 0.35, 0.45, 22),
+        Vec3::new(0.0, top + 0.22, 0.0),
+        Quat::IDENTITY,
+    );
+    b.add(
+        Mat::Copper,
+        &cylinder(0.12, 0.38, 0.35, 14),
+        Vec3::new(0.0, top + 0.62, 0.0),
+        Quat::IDENTITY,
+    );
+    b.add(
+        Mat::Copper,
+        &torus(0.38, 0.025, 14),
+        Vec3::new(0.0, top + 0.8, 0.0),
+        Quat::IDENTITY,
+    );
+    // Outlet and tap.
+    b.rod(
+        Mat::Copper,
+        Vec3::new(0.0, base + 0.1, r - 0.2),
+        Vec3::new(0.0, base - 0.6, r - 0.2),
+        0.04,
+        8,
+    );
+    b.rod(
+        Mat::Copper,
+        Vec3::new(0.0, base - 0.6, r - 0.2),
+        Vec3::new(0.0, base - 0.6, r + 0.05),
+        0.035,
+        8,
+    );
+    b.rod(
+        Mat::Brass,
+        Vec3::new(-0.08, base - 0.5, r + 0.02),
+        Vec3::new(0.08, base - 0.5, r + 0.02),
+        0.015,
+        6,
+    );
+    // Ladder up one side.
+    for e in [-1.0f32, 1.0] {
+        b.rod(
+            Mat::Lacquer,
+            Vec3::new(lx + 0.15, 0.0, e * 0.2),
+            Vec3::new(lx + 0.15, base + 0.9, e * 0.2),
+            0.025,
+            6,
+        );
+    }
+    let mut y = 0.3;
+    while y < base + 0.8 {
+        b.rod(
+            Mat::Deck,
+            Vec3::new(lx + 0.15, y, -0.2),
+            Vec3::new(lx + 0.15, y, 0.2),
+            0.018,
+            5,
+        );
+        y += 0.3;
+    }
+}
+
+/// A market awning on poles with stripes, a scalloped valance, guy lines and a trestle of
+/// goods under it (`p.size` = [width, height, depth]; the seed picks the colour).
+pub fn awning(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (w, h, d) = (s.x, s.y, s.z);
+    let colours = [
+        Mat::AwningRed,
+        Mat::AwningBlue,
+        Mat::AwningGold,
+        Mat::AwningGreen,
+    ];
+    let colour = colours[(p.seed % 4) as usize];
+    let (back_h, front_h) = (h, h - 0.45);
+    let pole = |b: &mut Builder, x: f32, z: f32, top: f32| {
+        b.plain();
+        b.post(Mat::Lacquer, 0.045, 0.04, top, Vec3::new(x, 0.0, z), 8);
+        b.ball(Mat::Brass, 0.05, Vec3::new(x, top + 0.03, z), 8);
+    };
+    for e in [-1.0f32, 1.0] {
+        pole(b, e * w * 0.5, -d * 0.5, back_h);
+        pole(b, e * w * 0.5, d * 0.5, front_h);
+        // Guy lines to pegs.
+        b.rod(
+            Mat::Rope,
+            Vec3::new(e * w * 0.5, front_h, d * 0.5),
+            Vec3::new(e * (w * 0.5 + 0.5), 0.02, d * 0.5 + 0.9),
+            0.008,
+            4,
+        );
+        b.cube(
+            Mat::Beam,
+            Vec3::new(0.04, 0.15, 0.04),
+            Vec3::new(e * (w * 0.5 + 0.5), 0.05, d * 0.5 + 0.9),
+        );
+    }
+    // Canvas in stripes, sloping down to the front.
+    let drop = back_h - front_h;
+    let slope = (drop / d).atan();
+    let cl = (d * d + drop * drop).sqrt() + 0.1;
+    let stripes = ((w / 0.32).round() as usize).max(2);
+    let sw = w / stripes as f32;
+    for i in 0..stripes {
+        let x = -w * 0.5 + sw * (i as f32 + 0.5);
+        let mat = if i % 2 == 0 { colour } else { Mat::Canvas };
+        b.vary(0.04);
+        b.cube_r(
+            mat,
+            Vec3::new(sw + 0.002, 0.02, cl),
+            Vec3::new(x, (back_h + front_h) * 0.5 + 0.03, 0.0),
+            Quat::from_rotation_x(slope),
+        );
+        // Scalloped valance at the front.
+        b.cube(
+            mat,
+            Vec3::new(sw + 0.002, 0.22, 0.015),
+            Vec3::new(x, front_h - 0.08, d * 0.5 + 0.06),
+        );
+        b.add(
+            mat,
+            &cylinder(sw * 0.5, sw * 0.5, 0.015, 10),
+            Vec3::new(x, front_h - 0.19, d * 0.5 + 0.06),
+            Quat::from_rotation_x(FRAC_PI_2),
+        );
+    }
+    b.plain();
+    // A trestle table with goods.
+    let ty = 0.85;
+    b.cube(
+        Mat::Planks,
+        Vec3::new(w - 0.4, 0.05, d * 0.5),
+        Vec3::new(0.0, ty, d * 0.15),
+    );
+    for e in [-1.0f32, 1.0] {
+        let x = e * (w * 0.5 - 0.35);
+        for s in [-1.0f32, 1.0] {
+            b.rod(
+                Mat::Beam,
+                Vec3::new(x + s * 0.2, 0.0, d * 0.15),
+                Vec3::new(x - s * 0.05, ty - 0.03, d * 0.15),
+                0.025,
+                5,
+            );
+        }
+    }
+    b.solid(
+        Mat::Planks,
+        Vec3::new(w - 0.4, ty, d * 0.5),
+        Vec3::new(0.0, ty * 0.5, d * 0.15),
+        Quat::IDENTITY,
+    );
+    let goods = [Mat::Apple, Mat::FlowerGold, Mat::Leaves, Mat::FlowerViolet];
+    let baskets = ((w - 0.6) / 0.55).floor() as usize;
+    for i in 0..baskets {
+        let x = -(w - 0.6) * 0.5 + 0.27 + 0.55 * i as f32;
+        let at = Vec3::new(x, ty + 0.03, d * 0.15);
+        b.vary(0.1);
+        b.add(
+            Mat::Hay,
+            &cylinder(0.2, 0.24, 0.16, 12),
+            at + Vec3::Y * 0.08,
+            Quat::IDENTITY,
+        );
+        let g = goods[(i + p.seed as usize) % goods.len()];
+        for j in 0..7 {
+            let a = j as f32 * 2.4;
+            let rr = if j == 0 { 0.0 } else { 0.11 };
+            b.vary(0.12);
+            b.ball(
+                g,
+                0.065,
+                at + Vec3::new(
+                    a.cos() * rr,
+                    0.2 + if j == 0 { 0.05 } else { 0.0 },
+                    a.sin() * rr,
+                ),
+                6,
+            );
+        }
+    }
+    b.plain();
+    // Crates behind.
+    b.vary(0.1);
+    b.bevel(
+        Mat::Planks,
+        Vec3::new(0.5, 0.45, 0.45),
+        Vec3::new(-w * 0.25, 0.225, -d * 0.3),
+        Quat::from_rotation_y(0.2),
+    );
+    b.vary(0.1);
+    b.bevel(
+        Mat::Planks,
+        Vec3::new(0.5, 0.45, 0.45),
+        Vec3::new(-w * 0.25 + 0.05, 0.675, -d * 0.3),
+        Quat::from_rotation_y(-0.1),
+    );
+    b.plain();
+}
+
+/// A lacquered pole with a curved arm and a hanging amber paper lantern.
+pub fn lantern(_p: &KitPiece, b: &mut Builder) {
+    let h = 3.1;
+    b.post(Mat::Stone, 0.16, 0.14, 0.2, Vec3::ZERO, 8);
+    b.post(Mat::Lacquer, 0.06, 0.05, h, Vec3::ZERO, 8);
+    b.post(
+        Mat::LacquerRed,
+        0.07,
+        0.07,
+        0.12,
+        Vec3::new(0.0, h - 0.5, 0.0),
+        8,
+    );
+    b.solid(
+        Mat::Lacquer,
+        Vec3::new(0.15, h, 0.15),
+        Vec3::new(0.0, h * 0.5, 0.0),
+        Quat::IDENTITY,
+    );
+    // The arm: three segments curving out and over.
+    let pts = [
+        Vec3::new(0.0, h - 0.1, 0.0),
+        Vec3::new(0.25, h + 0.05, 0.0),
+        Vec3::new(0.55, h + 0.05, 0.0),
+        Vec3::new(0.7, h - 0.05, 0.0),
+    ];
+    for w in pts.windows(2) {
+        b.rod(Mat::Lacquer, w[0], w[1], 0.03, 6);
+    }
+    let hang = Vec3::new(0.7, h - 0.05, 0.0);
+    b.rod(Mat::Iron, hang, hang - Vec3::Y * 0.2, 0.008, 4);
+    lantern_body(b, hang - Vec3::Y * 0.5);
+}
+
+/// A paper lantern with red caps and ribs and a tassel, its middle at `at`.
+pub fn lantern_body(b: &mut Builder, at: Vec3) {
+    b.add(Mat::Paper, &uv_sphere(0.22, 12), at, Quat::IDENTITY);
+    b.add(
+        Mat::Paper,
+        &cylinder(0.215, 0.215, 0.18, 14),
+        at,
+        Quat::IDENTITY,
+    );
+    for y in [-0.15f32, 0.0, 0.15] {
+        let r = (0.225f32 * 0.225 - (y * 0.7) * (y * 0.7)).max(0.01).sqrt();
+        b.add(
+            Mat::LacquerRed,
+            &torus(r, 0.008, 16),
+            at + Vec3::Y * y,
+            Quat::IDENTITY,
+        );
+    }
+    b.add(
+        Mat::LacquerRed,
+        &cylinder(0.1, 0.1, 0.07, 10),
+        at + Vec3::Y * 0.24,
+        Quat::IDENTITY,
+    );
+    b.add(
+        Mat::LacquerRed,
+        &cylinder(0.1, 0.1, 0.07, 10),
+        at - Vec3::Y * 0.24,
+        Quat::IDENTITY,
+    );
+    b.add(
+        Mat::LacquerRed,
+        &cylinder(0.02, 0.05, 0.22, 6),
+        at - Vec3::Y * 0.4,
+        Quat::IDENTITY,
+    );
+}
+
+/// A flat-bottomed skiff on the water with thwarts, oars, a crate and a coiled line; its
+/// origin at the water line.
+pub fn skiff(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (len, w) = (s.x, s.z);
+    let half = len * 0.5;
+    let (hull, strake) = match p.style {
+        Style::Lacquer => (Mat::Lacquer, Mat::LacquerRed),
+        _ => (Mat::Planks, Mat::Beam),
+    };
+    // Plan: beam at x, narrowing to the ends; the sheer rising at bow and stern.
+    let beam_at = |x: f32| {
+        let t = (x / half).abs();
+        (w * 0.5) * (1.0 - 0.72 * t.powf(2.2))
+    };
+    let sheer = |x: f32| 0.38 + 0.22 * (x / half).powi(4);
+    let n = 12;
+    let bottom = -0.22;
+    for i in 0..n {
+        let x0 = -half + len * i as f32 / n as f32;
+        let x1 = -half + len * (i + 1) as f32 / n as f32;
+        // Bottom planks.
+        let (b0, b1) = (beam_at(x0) * 0.8, beam_at(x1) * 0.8);
+        b.vary(0.06);
+        b.cube(
+            hull,
+            Vec3::new(x1 - x0 + 0.01, 0.05, (b0 + b1) - 0.02),
+            Vec3::new((x0 + x1) * 0.5, bottom, 0.0),
+        );
+        for e in [-1.0f32, 1.0] {
+            // Three strakes flaring out, the top one red.
+            for k in 0..3 {
+                let f0 = k as f32 / 3.0;
+                let f1 = (k + 1) as f32 / 3.0;
+                let lo = |x: f32, f: f32| {
+                    let z = beam_at(x) * (0.8 + 0.2 * f);
+                    let y = bottom + (sheer(x) - bottom) * f;
+                    Vec3::new(x, y, e * z)
+                };
+                let (a0, a1) = (lo(x0, f0), lo(x1, f0));
+                let (c0, c1) = (lo(x0, f1), lo(x1, f1));
+                let mid0 = (a0 + c0) * 0.5;
+                let mid1 = (a1 + c1) * 0.5;
+                let hgt = ((c0 - a0).length() + (c1 - a1).length()) * 0.5;
+                b.vary(0.05);
+                let mat = if k == 2 { strake } else { hull };
+                // Lay the strake as a beam from mid0 to mid1, tilted by its flare.
+                let dir = (mid1 - mid0).normalize_or(Vec3::X);
+                let up = ((c0 + c1) * 0.5 - (a0 + a1) * 0.5).normalize_or(Vec3::Y);
+                let side = dir.cross(up).normalize_or(Vec3::Z);
+                let up = side.cross(dir);
+                let rot = Quat::from_mat3(&engine_core::math::Mat3::from_cols(dir, up, side));
+                b.cube_r(
+                    mat,
+                    Vec3::new((mid1 - mid0).length() + 0.02, hgt + 0.01, 0.035),
+                    (mid0 + mid1) * 0.5,
+                    rot,
+                );
+            }
+        }
+    }
+    b.plain();
+    // Stem and stern posts, thwarts, oars, a crate and a line.
+    for e in [-1.0f32, 1.0] {
+        b.beam(
+            strake,
+            Vec3::new(e * (half - 0.05), bottom, 0.0),
+            Vec3::new(e * (half + 0.08), sheer(e * half) + 0.12, 0.0),
+            0.1,
+            0.08,
+        );
+    }
+    for x in [-half * 0.45, 0.1, half * 0.5] {
+        b.vary(0.08);
+        b.cube(
+            Mat::Planks,
+            Vec3::new(0.24, 0.04, beam_at(x) * 1.9),
+            Vec3::new(x, 0.12, 0.0),
+        );
+    }
+    b.plain();
+    for e in [-1.0f32, 1.0] {
+        b.rod(
+            Mat::Planks,
+            Vec3::new(-half * 0.6, 0.16, e * 0.22),
+            Vec3::new(half * 0.55, 0.2, e * 0.3),
+            0.022,
+            6,
+        );
+        b.cube_r(
+            Mat::Planks,
+            Vec3::new(0.55, 0.015, 0.13),
+            Vec3::new(half * 0.55 + 0.2, 0.2, e * 0.32),
+            Quat::from_rotation_y(-0.08 * e),
+        );
+    }
+    b.vary(0.1);
+    b.bevel(
+        Mat::Planks,
+        Vec3::new(0.45, 0.35, 0.4),
+        Vec3::new(-half * 0.2, -0.02, 0.0),
+        Quat::from_rotation_y(0.3),
+    );
+    b.plain();
+    for j in 0..3 {
+        b.add(
+            Mat::Rope,
+            &torus(0.16 - j as f32 * 0.02, 0.02, 12),
+            Vec3::new(half * 0.72, -0.17 + j as f32 * 0.035, 0.0),
+            Quat::IDENTITY,
+        );
+    }
+    b.solid(
+        Mat::Planks,
+        Vec3::new(len, 0.6, w),
+        Vec3::new(0.0, 0.05, 0.0),
+        Quat::IDENTITY,
+    );
+}
