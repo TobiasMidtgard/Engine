@@ -16,7 +16,7 @@ use engine_core::math::{Mat3, Quat, Vec2, Vec3};
 use engine_render::mesh::cylinder;
 
 use crate::build::Builder;
-use crate::mats::Mat;
+use crate::mats::{Dye, Mat};
 use crate::{Cover, KitPiece, Style};
 
 /// Hipped: the ends slope too, no gables.
@@ -585,7 +585,7 @@ pub fn roof(p: &KitPiece, b: &mut Builder) {
                 } else {
                     (-half, half, 0.0)
                 };
-                gable_fill(b, p.style, p.seed, z0, z1, apex, rise, t);
+                gable_fill(b, p.style, z0, z1, apex, rise, t);
             });
         }
     }
@@ -594,16 +594,7 @@ pub fn roof(p: &KitPiece, b: &mut Builder) {
 /// Fill a gable triangle: base from `x0` to `x1` on the wall top (y = 0), apex at `apex`,
 /// `rise` high, `t` thick (its middle on z = 0, outside towards +z), in a style.
 #[allow(clippy::too_many_arguments)]
-pub fn gable_fill(
-    b: &mut Builder,
-    style: Style,
-    seed: u32,
-    x0: f32,
-    x1: f32,
-    apex: f32,
-    rise: f32,
-    t: f32,
-) {
+pub fn gable_fill(b: &mut Builder, style: Style, x0: f32, x1: f32, apex: f32, rise: f32, t: f32) {
     if rise < 0.05 || x1 - x0 < 0.1 {
         return;
     }
@@ -625,8 +616,7 @@ pub fn gable_fill(
     );
     match style {
         Style::Timber => {
-            let tint = super::walls::plaster_tint(seed);
-            b.tinted(tint);
+            b.dyed(Dye::Plaster, Vec3::ONE);
             b.prism(Mat::Plaster, &tri, t - 0.05, Vec3::ZERO, Quat::IDENTITY);
             b.plain();
             let z = t * 0.5 - 0.06;
@@ -823,16 +813,7 @@ pub fn gable_fill(
 pub fn gable(p: &KitPiece, b: &mut Builder) {
     let s = p.size();
     let half = s.x * 0.5;
-    gable_fill(
-        b,
-        p.style,
-        p.seed,
-        -half,
-        half,
-        0.0,
-        s.y,
-        p.style.thickness(),
-    );
+    gable_fill(b, p.style, -half, half, 0.0, s.y, p.style.thickness());
 }
 
 /// A chimney stack `p.size.y` tall standing outside a wall (its face on the wall at z = 0
@@ -937,7 +918,6 @@ pub fn dormer(p: &KitPiece, b: &mut Builder) {
     let s = p.size();
     let (w, h, d) = (s.x, s.y, s.z);
     let t = 0.12;
-    let tint = super::walls::plaster_tint(p.seed);
     let (face, frame) = match p.style {
         Style::Lacquer => (Mat::Lacquer, Mat::LacquerRed),
         Style::Stone | Style::Castle => (Mat::Plaster, Mat::Ashlar),
@@ -947,11 +927,12 @@ pub fn dormer(p: &KitPiece, b: &mut Builder) {
     // Front, around the window.
     let ww = (w - 0.5).max(0.5);
     let (wy0, wy1) = (0.35, h - 0.2);
-    b.tinted(if face == Mat::Plaster {
-        tint
+    // Plaster takes the building's colour.
+    if face == Mat::Plaster {
+        b.dyed(Dye::Plaster, Vec3::ONE);
     } else {
-        Vec3::ONE
-    });
+        b.plain();
+    }
     for (x0, x1) in [(-w * 0.5, -ww * 0.5), (ww * 0.5, w * 0.5)] {
         b.wall(
             face,

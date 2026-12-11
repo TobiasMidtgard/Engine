@@ -7,7 +7,7 @@
 use engine_core::math::{Quat, Vec2, Vec3};
 
 use crate::build::Builder;
-use crate::mats::Mat;
+use crate::mats::{Dye, Mat};
 use crate::{KitPiece, Style};
 
 /// A hole in a wall: `w` wide, from `low` to `high` above the floor, centered at `x`.
@@ -61,30 +61,6 @@ pub fn is_wall(key: &str) -> bool {
         key,
         "wall" | "door" | "window" | "shop" | "balcony" | "arch" | "half"
     )
-}
-
-/// The plaster colour of a building (picked by its seed, the same on every piece of it).
-pub(crate) fn plaster_tint(seed: u32) -> Vec3 {
-    const TINTS: [[f32; 3]; 5] = [
-        [1.0, 1.0, 1.0],
-        [1.0, 0.92, 0.76],
-        [1.0, 0.88, 0.82],
-        [0.93, 0.95, 0.96],
-        [0.98, 0.93, 0.84],
-    ];
-    Vec3::from(TINTS[(seed % 5) as usize])
-}
-
-/// Shutter and door paint of a building.
-pub(crate) fn paint_tint(seed: u32) -> Vec3 {
-    const PAINT: [[f32; 3]; 5] = [
-        [1.0, 1.0, 1.0],
-        [0.7, 0.85, 1.3],
-        [1.5, 0.75, 0.6],
-        [1.05, 1.15, 0.75],
-        [0.6, 0.6, 0.6],
-    ];
-    Vec3::from(PAINT[((seed / 5) % 5) as usize])
 }
 
 pub fn wall(p: &KitPiece, b: &mut Builder) {
@@ -194,7 +170,7 @@ fn timber(p: &KitPiece, b: &mut Builder, len: f32, h: f32, t: f32, hole: Option<
     let infill = 0.16;
     let beam = t;
     let half = len * 0.5;
-    b.tinted(plaster_tint(p.seed));
+    b.dyed(Dye::Plaster, Vec3::ONE);
     panel(
         b,
         Mat::Plaster,
@@ -440,7 +416,7 @@ pub(crate) fn masonry(
     };
     if !castle {
         // Lime plaster inside.
-        b.tinted(plaster_tint(p.seed) * 0.97);
+        b.dyed(Dye::Plaster, Vec3::splat(0.97));
         panel(
             b,
             Mat::Plaster,
@@ -770,10 +746,11 @@ fn door(p: &KitPiece, b: &mut Builder, o: Opening, t: f32) {
     let z = -t * 0.5 + 0.12;
     let boards = if castle { 7 } else { 5 };
     let bw = leaf_w / boards as f32;
-    let (mat, paint) = if lacquer {
-        (Mat::LacquerRed, Vec3::ONE)
+    // Lacquered doors stay red; painted boards take the building's paint.
+    let (mat, dye) = if lacquer {
+        (Mat::LacquerRed, Dye::None)
     } else {
-        (Mat::Boards, paint_tint(p.seed))
+        (Mat::Boards, Dye::Paint)
     };
     for i in 0..boards {
         let x = o.x - leaf_w * 0.5 + bw * (i as f32 + 0.5);
@@ -784,8 +761,8 @@ fn door(p: &KitPiece, b: &mut Builder, o: Opening, t: f32) {
             let dx = (x - o.x).abs();
             top = o.high - r + (r * r - dx * dx).max(0.0).sqrt() - 0.02;
         }
-        let tint = paint * (1.0 + b.rng.s() * 0.08);
-        b.tinted(tint);
+        let shade = Vec3::splat(1.0 + b.rng.s() * 0.08);
+        b.dyed(dye, shade);
         b.cube(
             mat,
             Vec3::new(bw - 0.012, top, 0.07),
@@ -996,7 +973,6 @@ fn window(p: &KitPiece, b: &mut Builder, o: Opening, t: f32, shutters: bool) {
     }
     // Shutters folded back, made of boards with a Z-brace.
     if shutters {
-        let paint = paint_tint(p.seed);
         let leaf = o.w * 0.5;
         let sh = top - o.low;
         let smat = if lacquer {
@@ -1009,14 +985,15 @@ fn window(p: &KitPiece, b: &mut Builder, o: Opening, t: f32, shutters: bool) {
             let zz = outer + 0.04;
             for k in 0..3 {
                 let bx = cx - leaf * 0.5 + leaf * (k as f32 + 0.5) / 3.0;
-                b.tinted(paint * (1.0 + b.rng.s() * 0.07));
+                let shade = Vec3::splat(1.0 + b.rng.s() * 0.07);
+                b.dyed(Dye::Paint, shade);
                 b.cube(
                     smat,
                     Vec3::new(leaf / 3.0 - 0.01, sh, 0.035),
                     Vec3::new(bx, o.low + sh * 0.5, zz),
                 );
             }
-            b.tinted(paint * 0.9);
+            b.dyed(Dye::Paint, Vec3::splat(0.9));
             for y in [o.low + 0.15, top - 0.15] {
                 b.cube(
                     smat,

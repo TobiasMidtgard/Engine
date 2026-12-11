@@ -97,6 +97,43 @@ impl Mat {
     }
 }
 
+/// A colour a building picks by its seed (`seed % 25`): its plaster, and the paint on its doors
+/// and shutters. A dyed part of a piece is a mesh of its own and gets the colour from its
+/// material, not from its vertices, so equal pieces of differently coloured buildings share
+/// one mesh.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum Dye {
+    #[default]
+    None,
+    Plaster,
+    Paint,
+}
+
+impl Dye {
+    /// The colour for a piece's seed, as a multiplier on the material's colour.
+    pub fn color(self, seed: u32) -> [f32; 3] {
+        const PLASTER: [[f32; 3]; 5] = [
+            [1.0, 1.0, 1.0],
+            [1.0, 0.92, 0.76],
+            [1.0, 0.88, 0.82],
+            [0.93, 0.95, 0.96],
+            [0.98, 0.93, 0.84],
+        ];
+        const PAINT: [[f32; 3]; 5] = [
+            [1.0, 1.0, 1.0],
+            [0.7, 0.85, 1.3],
+            [1.5, 0.75, 0.6],
+            [1.05, 1.15, 0.75],
+            [0.6, 0.6, 0.6],
+        ];
+        match self {
+            Dye::None => [1.0; 3],
+            Dye::Plaster => PLASTER[(seed % 5) as usize],
+            Dye::Paint => PAINT[((seed / 5) % 5) as usize],
+        }
+    }
+}
+
 /// The material a surface is drawn with.
 pub fn material(m: Mat) -> StandardMaterial {
     use MaterialPreset as P;

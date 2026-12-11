@@ -6,7 +6,7 @@ use engine_core::math::{Quat, Vec2, Vec3, Vec4};
 use engine_render::Mesh;
 use engine_render::mesh::{cuboid, cylinder, rounded_cuboid, uv_sphere};
 
-use crate::mats::Mat;
+use crate::mats::{Dye, Mat};
 
 /// A steady random stream (xorshift), so a piece looks the same on every build. It draws
 /// through a shared reference, so `b.cube(.., b.rng.s())` reads naturally.
@@ -65,11 +65,14 @@ pub struct Solid {
 
 /// Collects a piece's geometry.
 pub struct Builder {
-    pub meshes: Vec<(Mat, Mesh)>,
+    /// One mesh per material and dye.
+    pub meshes: Vec<(Mat, Dye, Mesh)>,
     pub solids: Vec<Solid>,
     pub rng: Rng,
     /// Multiplies the color of what is added next.
     pub tint: Vec3,
+    /// The building colour what is added next takes from its material (see [`Dye`]).
+    pub dye: Dye,
     pos: Vec3,
     rot: Quat,
 }
@@ -81,6 +84,7 @@ impl Builder {
             solids: Vec::new(),
             rng: Rng::new(seed),
             tint: Vec3::ONE,
+            dye: Dye::None,
             pos: Vec3::ZERO,
             rot: Quat::IDENTITY,
         }
@@ -104,6 +108,7 @@ impl Builder {
     /// Plain color for what follows.
     pub fn plain(&mut self) -> &mut Self {
         self.tint = Vec3::ONE;
+        self.dye = Dye::None;
         self
     }
 
@@ -112,24 +117,39 @@ impl Builder {
         let b = 1.0 + self.rng.s() * amount;
         let w = self.rng.s() * amount * 0.25;
         self.tint = Vec3::new(b * (1.0 + w), b, b * (1.0 - w));
+        self.dye = Dye::None;
         self
     }
 
     /// An exact tint for what follows.
     pub fn tinted(&mut self, t: Vec3) -> &mut Self {
         self.tint = t;
+        self.dye = Dye::None;
+        self
+    }
+
+    /// What follows takes one of its building's colours (plaster, paint) from its material,
+    /// times `shade` in the mesh. Any other tint call ends it.
+    pub fn dyed(&mut self, dye: Dye, shade: Vec3) -> &mut Self {
+        self.tint = shade;
+        self.dye = dye;
         self
     }
 
     fn bucket(&mut self, mat: Mat) -> &mut Mesh {
-        let i = match self.meshes.iter().position(|(m, _)| *m == mat) {
+        let dye = self.dye;
+        let i = match self
+            .meshes
+            .iter()
+            .position(|(m, d, _)| *m == mat && *d == dye)
+        {
             Some(i) => i,
             None => {
-                self.meshes.push((mat, Mesh::default()));
+                self.meshes.push((mat, dye, Mesh::default()));
                 self.meshes.len() - 1
             }
         };
-        &mut self.meshes[i].1
+        &mut self.meshes[i].2
     }
 
     /// Add a mesh at `at` turned by `rot` (in the current frame).
@@ -314,7 +334,10 @@ impl Builder {
     }
 
     pub fn triangles(&self) -> usize {
-        self.meshes.iter().map(|(_, m)| m.indices.len() / 3).sum()
+        self.meshes
+            .iter()
+            .map(|(_, _, m)| m.indices.len() / 3)
+            .sum()
     }
 }
 

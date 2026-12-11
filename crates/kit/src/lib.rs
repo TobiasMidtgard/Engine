@@ -34,7 +34,7 @@ use engine_world::physics::{Collider, ColliderShape, RigidBody};
 
 pub use build::{Builder, Rng, Solid};
 pub use catalog::{CATALOG, PieceInfo, Snap};
-pub use mats::{Mat, material};
+pub use mats::{Dye, Mat, material};
 
 /// One grid cell, meters.
 pub const CELL: f32 = 4.0;
@@ -149,7 +149,9 @@ pub struct KitPiece {
     pub size: [f32; 3],
     /// The storey it stands on (floors get a footing on storey 0, upper timber walls a jetty).
     pub level: i32,
-    /// Picks the stones, tiles and colours; equal pieces with equal seeds share one mesh.
+    /// `seed % 25` picks the building's colours (plaster, paint: see [`mats::Dye`]) and a
+    /// piece's own variants; `seed / 25` picks the layout of its stones, tiles and planks.
+    /// Pieces that come out the same share one mesh, whatever their building's colours.
     pub seed: u32,
     /// Piece switches (see each piece in [`CATALOG`]): a roof's hip ends, a raft's open sides.
     pub flags: u32,
@@ -229,9 +231,10 @@ impl KitPiece {
         h
     }
 
-    /// Build the piece's geometry.
+    /// Build the piece's geometry. The random layout comes from `seed / 25` alone, so the 25
+    /// colourings of a building do not make 25 different walls.
     pub fn build(&self) -> Builder {
-        let mut b = Builder::new(self.seed ^ 0x51ed_270b);
+        let mut b = Builder::new((self.seed / 25) ^ 0x51ed_270b);
         if !pieces::build(self, &mut b) {
             legacy::build(self, &mut b);
         }
@@ -254,9 +257,10 @@ pub struct KitBuilt {
 #[derive(Component, Debug, Clone, Copy, Default)]
 pub struct KitPart;
 
-/// A piece built once: its meshes (registered keyed assets) and colliders.
+/// A piece built once: its meshes (keyed by what is in them, so equal meshes of different
+/// pieces are one asset), each with its material and dye, and its colliders.
 pub struct BuiltPiece {
-    pub meshes: Vec<(Mat, Handle<Mesh>)>,
+    pub meshes: Vec<(Mat, Dye, Handle<Mesh>)>,
     pub solids: Vec<Solid>,
     pub triangles: usize,
 }
@@ -327,7 +331,36 @@ fn ghost_material() -> StandardMaterial {
         .with_emissive([0.25, 0.55, 0.9], 0.8)
 }
 
-/// Build the meshes of a piece once and register them as keyed assets.
+/// A mesh's content as a 128-bit key (two different hash streams over its vertices and
+/// indices, so two meshes get one key only when they are the same mesh).
+fn mesh_key(m: &Mesh) -> String {
+    let (mut a, mut b) = (0xcbf2_9ce4_8422_2325u64, 0x6c62_272e_07bb_0142u64);
+    let mut eat = |word: u32| {
+        for byte in word.to_le_bytes() {
+            a = (a ^ byte as u64).wrapping_mul(0x0100_0000_01b3);
+            b = (b.rotate_left(5) ^ byte as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        }
+    };
+    eat(m.vertices.len() as u32);
+    for v in &m.vertices {
+        for f in v
+            .position
+            .iter()
+            .chain(&v.normal)
+            .chain(&v.uv)
+            .chain(&v.color)
+        {
+            eat(f.to_bits());
+        }
+    }
+    for i in &m.indices {
+        eat(*i);
+    }
+    format!("kit/mesh/{a:016x}{b:016x}")
+}
+
+/// Build the meshes of a piece once and register them as assets keyed by their content: a
+/// wall of a red-shuttered house and the same wall of a blue-shuttered one are one mesh.
 pub fn built(cache: &mut KitCache, meshes: &mut Assets<Mesh>, piece: &KitPiece) -> Arc<BuiltPiece> {
     let key = piece.key();
     if let Some(b) = cache.built.get(&key) {
@@ -339,12 +372,10 @@ pub fn built(cache: &mut KitCache, meshes: &mut Assets<Mesh>, piece: &KitPiece) 
         meshes: b
             .meshes
             .into_iter()
-            .filter(|(_, m)| !m.indices.is_empty())
-            .map(|(mat, m)| {
-                (
-                    mat,
-                    meshes.insert_keyed(&format!("kit/{key:016x}/{mat:?}"), m),
-                )
+            .filter(|(_, _, m)| !m.indices.is_empty())
+            .map(|(mat, dye, m)| {
+                let key = mesh_key(&m);
+                (mat, dye, meshes.get_or_insert_keyed(&key, || m))
             })
             .collect(),
         solids: b.solids,
@@ -399,11 +430,17 @@ pub fn build_pieces(
                 }
             }
         }
-        for (mat, handle) in &b.meshes {
+        for (mat, dye, handle) in &b.meshes {
             let material = if ghost {
                 ghost_material()
             } else {
-                material(*mat)
+                // The building's colour goes on the material, so the mesh stays shared.
+                let mut m = material(*mat);
+                let c = dye.color(piece.seed);
+                for (base, c) in m.base_color.iter_mut().zip(c) {
+                    *base *= c;
+                }
+                m
             };
             let mut r = MeshRenderer::new(MeshRef::Handle(*handle), MaterialRef::Inline(material));
             r.cast_shadows = !ghost && mat.casts_shadow();
@@ -464,7 +501,7 @@ mod tests {
                 let piece = KitPiece::new(p.key, style);
                 let b = piece.build();
                 assert!(b.triangles() > 0, "{} ({style:?}) built nothing", p.key);
-                for (_, m) in &b.meshes {
+                for (_, _, m) in &b.meshes {
                     for v in &m.vertices {
                         assert!(
                             v.position.iter().all(|c| c.is_finite()),
@@ -483,6 +520,46 @@ mod tests {
         assert_eq!(a.key(), a.clone().key());
         assert_ne!(a.key(), a.clone().seed(3).key());
         assert_ne!(a.key(), KitPiece::new("wall", Style::Timber).key());
+    }
+
+    #[test]
+    fn a_buildings_colours_do_not_make_new_meshes() {
+        let mut meshes = Assets::<Mesh>::default();
+        let mut cache = KitCache::default();
+        for key in ["wall", "window", "door", "gable", "roof"] {
+            for style in [Style::Timber, Style::Lacquer] {
+                // Seeds 3 and 17 are two colourings of the same layout (both under 25).
+                let a = built(&mut cache, &mut meshes, &KitPiece::new(key, style).seed(3));
+                let b = built(&mut cache, &mut meshes, &KitPiece::new(key, style).seed(17));
+                assert_eq!(a.meshes.len(), b.meshes.len(), "{key} ({style:?})");
+                for (x, y) in a.meshes.iter().zip(&b.meshes) {
+                    assert_eq!((x.0, x.1), (y.0, y.1), "{key} ({style:?})");
+                    assert!(x.2 == y.2, "{key} ({style:?}) {:?} is two meshes", x.0);
+                }
+            }
+        }
+        // The colours themselves still differ: they are on the material.
+        let wall = built(
+            &mut cache,
+            &mut meshes,
+            &KitPiece::new("wall", Style::Timber),
+        );
+        assert!(wall.meshes.iter().any(|(_, dye, _)| *dye == Dye::Plaster));
+        assert_ne!(Dye::Plaster.color(3), Dye::Plaster.color(17));
+        assert_ne!(Dye::Paint.color(3), Dye::Paint.color(17));
+    }
+
+    #[test]
+    fn a_layout_is_picked_by_the_seed_over_25() {
+        let key = |seed: u32| {
+            let b = KitPiece::new("wall", Style::Stone).seed(seed).build();
+            b.meshes
+                .iter()
+                .map(|(_, _, m)| mesh_key(m))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(key(0), key(24));
+        assert_ne!(key(0), key(25));
     }
 
     #[test]
