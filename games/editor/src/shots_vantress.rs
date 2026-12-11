@@ -628,9 +628,10 @@ fn knot_square(world: &mut World, lots: &[Lot]) {
         let turn = 0.35 + n as f64 * 2.4;
         part(world, "handcart", cart, turn, 1.0);
         let (s, c) = turn.sin_cos();
-        for (along, yaw) in [(-0.32, 0.3), (0.34, 1.9)] {
-            let at = cart + v(c * along, 0.56, -s * along);
-            part(world, "greens", at, turn + yaw, 0.9);
+        // The bed is 0.7 m up and runs from 0.5 m behind the axle's middle to 1 m ahead.
+        for (along, yaw) in [(-0.05, 0.3), (0.58, 1.9)] {
+            let at = cart + v(c * along, 0.69, -s * along);
+            part(world, "greens", at, turn + yaw, 1.0);
         }
         part(world, "rain_jar", m + v(1.9, 0.0, 5.2), n as f64 * 1.1, 1.0);
         part(world, "chain_winch", m + v(-5.1, 0.0, -5.0), FRAC_PI_2, 1.0);
