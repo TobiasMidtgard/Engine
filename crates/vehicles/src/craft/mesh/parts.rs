@@ -193,6 +193,7 @@ pub fn draw(kind: PartKind, p: &Params, paint: Paint, ctx: Context) -> Drawn {
         PartKind::LifeSupport => super::station::life_support(&mut d, p),
         PartKind::DockingPort => super::station::docking_port(&mut d, p),
         PartKind::Truss => super::station::truss(&mut d, p),
+        PartKind::EngineMount => super::station::engine_mount(&mut d, p, paint),
         PartKind::Float => super::station::float(&mut d, p, paint),
         PartKind::Custom => super::station::custom(&mut d, p, paint),
     }

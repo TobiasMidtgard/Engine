@@ -34,6 +34,7 @@ pub mod geometry;
 pub mod loft;
 pub mod materials;
 pub mod mesh;
+pub mod mounts;
 pub mod physics;
 pub mod presets;
 pub mod resolve;
@@ -143,44 +144,143 @@ impl Livery {
     }
 }
 
-/// Copies of a part (and everything under it).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Copies of a part (and everything under it): radial copies around the parent's axis or
+/// on a ring around the attach point, a row of evenly spaced copies, one more at the ring's
+/// centre, and a mirrored set across the craft's X = 0 plane.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Symmetry {
     /// Radial copies spaced evenly around the parent's axis (1 = just this part).
     pub count: u8,
     /// One more copy mirrored across the craft's X = 0 plane (wings, wheels, fins on a plane).
     pub mirror: bool,
+    /// Above 0: the radial copies stand on a ring of this radius around the attach point
+    /// (metres) instead of turning about the parent's axis: engines under a stage.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub ring_m: f32,
+    /// One more copy at the centre of the ring (an engine cluster's centre engine).
+    #[serde(skip_serializing_if = "is_false")]
+    pub center: bool,
+    /// Copies in a row, evenly spaced (1 = no row); the row is centred on the part.
+    #[serde(skip_serializing_if = "is_one")]
+    pub row: u8,
+    /// Spacing along the row, metres.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub row_step_m: f32,
+    /// The row's direction in the parent's frame: 0 sideways (X), 1 up (Y), 2 forward (Z).
+    #[serde(skip_serializing_if = "is_zero_u8")]
+    pub row_axis: u8,
+}
+
+fn is_zero(v: &f32) -> bool {
+    *v == 0.0
+}
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+fn is_one(v: &u8) -> bool {
+    *v <= 1
+}
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 impl Default for Symmetry {
     fn default() -> Self {
-        Self {
-            count: 1,
-            mirror: false,
-        }
+        Self::NONE
     }
+}
+
+/// Where one symmetry copy goes ([`Symmetry::slot`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Slot {
+    /// Radial copy, 0..count.
+    pub radial: u32,
+    /// Row copy, 0..row.
+    pub row: u32,
+    /// The copy at the ring's centre.
+    pub center: bool,
 }
 
 impl Symmetry {
     pub const NONE: Symmetry = Symmetry {
         count: 1,
         mirror: false,
+        ring_m: 0.0,
+        center: false,
+        row: 1,
+        row_step_m: 0.0,
+        row_axis: 0,
     };
     pub const MIRROR: Symmetry = Symmetry {
-        count: 1,
         mirror: true,
+        ..Self::NONE
     };
     pub fn radial(count: u8) -> Self {
         Self {
             count: count.max(1),
-            mirror: false,
+            ..Self::NONE
         }
+    }
+
+    /// `count` copies on a ring of `radius` metres around the attach point, and one more at
+    /// its centre when `center`.
+    pub fn ring(count: u8, radius: f32, center: bool) -> Self {
+        Self {
+            count: count.max(1),
+            ring_m: radius.max(0.0),
+            center,
+            ..Self::NONE
+        }
+    }
+
+    /// `n` copies in a row `step` metres apart along the parent's `axis` (0 X, 1 Y, 2 Z).
+    pub fn row(n: u8, step: f32, axis: u8) -> Self {
+        Self {
+            row: n.max(1),
+            row_step_m: step,
+            row_axis: axis.min(2),
+            ..Self::NONE
+        }
+    }
+
+    /// Copies on one side of the mirror: radial × row, plus the centre one.
+    pub fn per_side(&self) -> usize {
+        self.count.max(1) as usize * self.row.max(1) as usize + self.has_center() as usize
+    }
+
+    /// A centre copy is made only on a ring.
+    pub fn has_center(&self) -> bool {
+        self.center && self.ring_m > 0.0
     }
 
     /// Copies this symmetry makes.
     pub fn copies(&self) -> usize {
-        self.count.max(1) as usize * if self.mirror { 2 } else { 1 }
+        self.per_side() * if self.mirror { 2 } else { 1 }
+    }
+
+    /// Copy `k` (0..[`Symmetry::per_side`]) of one side.
+    pub fn slot(&self, k: u32) -> Slot {
+        let n = self.count.max(1) as u32;
+        let rows = self.row.max(1) as u32;
+        if self.has_center() && k >= n * rows {
+            return Slot {
+                radial: 0,
+                row: (k - n * rows).min(rows - 1),
+                center: true,
+            };
+        }
+        Slot {
+            radial: k % n,
+            row: k / n,
+            center: false,
+        }
+    }
+
+    /// Where row copy `j` sits along the row, metres from the part.
+    pub fn row_offset(&self, j: u32) -> f32 {
+        let rows = self.row.max(1) as f32;
+        (j as f32 - (rows - 1.0) * 0.5) * self.row_step_m
     }
 }
 
@@ -290,6 +390,9 @@ pub struct Part {
     /// Off: an engine that will not light, a panel left folded, a system switched off.
     #[serde(skip_serializing_if = "is_true")]
     pub enabled: bool,
+    /// A colour of its own (sRGB hex) instead of its livery slot's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<u32>,
 }
 
 fn is_true(b: &bool) -> bool {
@@ -311,6 +414,7 @@ impl Default for Part {
             shape: None,
             material: String::new(),
             enabled: true,
+            color: None,
         }
     }
 }
@@ -471,6 +575,17 @@ pub struct CraftDesign {
     /// ([`tunnel`]); used in flight while its shape hash matches the design.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aero: Option<crate::aeromap::AeroMap>,
+    /// Named sets of parts the designer selects, moves and paints together.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<PartGroup>,
+}
+
+/// A named set of parts ([`CraftDesign::groups`]).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PartGroup {
+    pub name: String,
+    pub parts: Vec<u32>,
 }
 
 impl Default for CraftDesign {
@@ -482,6 +597,7 @@ impl Default for CraftDesign {
             livery: Livery::default(),
             parts: Vec::new(),
             aero: None,
+            groups: Vec::new(),
         }
     }
 }
@@ -542,6 +658,10 @@ impl CraftDesign {
         }
         let before = self.parts.len();
         self.parts.retain(|p| !gone.contains(&p.id));
+        for g in &mut self.groups {
+            g.parts.retain(|p| !gone.contains(p));
+        }
+        self.groups.retain(|g| !g.parts.is_empty());
         before - self.parts.len()
     }
 

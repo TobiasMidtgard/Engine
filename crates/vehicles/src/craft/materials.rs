@@ -643,7 +643,12 @@ pub fn structural_share(kind: super::PartKind) -> f32 {
     use super::PartKind as K;
     match kind {
         K::Tube | K::Nose | K::Tank | K::Fuselage | K::Wing | K::Fin | K::Rudder | K::Hull => 1.0,
-        K::Fairing | K::Decoupler | K::RadialDecoupler | K::Truss | K::DockingPort => 1.0,
+        K::Fairing
+        | K::Decoupler
+        | K::RadialDecoupler
+        | K::Truss
+        | K::DockingPort
+        | K::EngineMount => 1.0,
         K::Booster | K::Envelope | K::Gondola | K::Float => 0.7,
         K::HeatShield => 0.0,
         K::Habitat => 0.55,

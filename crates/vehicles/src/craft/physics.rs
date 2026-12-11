@@ -623,6 +623,11 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
         // ISS integrated truss ≈ 1.5 t per metre at 4.6 m wide with everything on it; a bare
         // lattice ≈ 40 kg/m per metre of width.
         PartKind::Truss => 40.0 * p.get("length") * p.get("width"),
+        // An open aluminium thrust structure and a fitting per mount.
+        PartKind::EngineMount => {
+            let r = p.get("radius");
+            PI * r * r * p.get("depth") * 150.0 + super::mounts::mount_count(p) as f32 * 60.0
+        }
         PartKind::Float => {
             let (l, r) = (p.get("length"), p.get("radius"));
             match p.choice("kind") {

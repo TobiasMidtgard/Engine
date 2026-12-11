@@ -569,7 +569,7 @@ pub fn spawn_anchored(
         };
         let drawn = cached(world, p, ctx);
         let paint = Paint {
-            own: liv.slot(p.paint),
+            own: p.color.unwrap_or_else(|| liv.slot(p.paint)),
             primary: liv.primary,
             secondary: liv.secondary,
             accent: liv.accent,

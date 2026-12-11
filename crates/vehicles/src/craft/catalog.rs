@@ -276,6 +276,7 @@ pub enum PartKind {
     Truss,
     Float,
     Custom,
+    EngineMount,
 }
 
 /// A part type's catalogue entry.
@@ -470,6 +471,22 @@ pub static CATALOG: &[PartDef] = &[
             num("gimbal_deg", "Gimbal", 0.0, 12.0, 5.0, 0.5, "deg"),
             num("count", "Engines in cluster", 1.0, 33.0, 1.0, 1.0, ""),
             num("skirt", "Thrust skirt radius", 0.0, 7.0, 0.0, 0.05, "m")
+        ]
+    ),
+    def!(
+        EngineMount,
+        "engine_mount",
+        "Engine mount plate",
+        Engines,
+        false,
+        true,
+        "Splits a stage's bottom into rings of engine mounts: one, a ring, a centre engine \
+         and a ring, up to 33 in three rings. An engine on a ring is placed on all its mounts.",
+        [
+            num("radius", "Radius", 0.2, 9.0, 1.85, 0.05, "m"),
+            pick("layout", "Mounts", &crate::craft::mounts::LAYOUT_NAMES, 6.0),
+            num("spread", "Outer ring", 0.4, 0.95, 0.74, 0.01, "of radius"),
+            num("depth", "Depth", 0.1, 3.0, 0.6, 0.05, "m")
         ]
     ),
     def!(
@@ -1320,6 +1337,12 @@ impl PartKind {
 /// The node a new child uses to meet its parent's `parent_node`.
 pub fn default_child_node(child: PartKind, parent_node: &str) -> &'static str {
     let def = child.def();
+    // An engine mount plate's rings hang their parts like a bottom node.
+    let parent_node = if parent_node.starts_with("ring") {
+        "bottom"
+    } else {
+        parent_node
+    };
     // Engines hang under wings and hulls by their pylon.
     if parent_node == "surface"
         && matches!(child, PartKind::Jet | PartKind::Propeller | PartKind::Screw)
@@ -1411,6 +1434,7 @@ mod tests {
             PartKind::Truss,
             PartKind::Float,
             PartKind::Custom,
+            PartKind::EngineMount,
         ];
         assert_eq!(kinds.len(), CATALOG.len());
         for k in kinds {

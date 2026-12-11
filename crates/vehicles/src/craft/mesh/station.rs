@@ -1049,3 +1049,60 @@ pub fn custom(d: &mut Drawn, p: &Params, paint: Paint) {
         _ => {}
     }
 }
+
+/// An engine mount plate: a thrust structure as wide as the stage, a dark heat shield on its
+/// underside, and a cup and flange at every mount, tied to the centre by beams.
+pub fn engine_mount(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (r, h) = (p.get("radius"), p.get("depth"));
+    let (y0, y1) = (-h * 0.5, h * 0.5);
+    let seg = seg_for(r);
+    let collar = y1 - h * 0.3;
+    add(d, Mat::Satin(paint.own), band(collar, y1, r, seg));
+    add(
+        d,
+        Mat::Aluminium,
+        revolve(
+            &[(y0, 0.0), (y0, r * 0.97), (collar, r), (collar, 0.0)],
+            seg,
+            0.0,
+            30.0,
+        ),
+    );
+    add(d, Mat::Gunmetal, ring(collar, r, h * 0.05, r * 0.006, seg));
+    add(
+        d,
+        Mat::Satin(0x2a2826),
+        band(y0 - h * 0.03, y0, r * 0.955, seg),
+    );
+    let mounts = crate::craft::mounts::mount_points(p);
+    let mut beams = Vec::new();
+    let yb = y0 - h * 0.05;
+    for (at, slot) in &mounts {
+        let flat = Vec3::new(at.x, 0.0, at.z);
+        if flat.length() > 1e-3 {
+            let dir = flat.normalize();
+            beams.push(rod(
+                Vec3::new(0.0, yb, 0.0),
+                Vec3::new(at.x, yb, at.z) + dir * (r * 0.95 - flat.length()).max(0.0),
+                (h * 0.05).clamp(0.01, 0.06),
+                6,
+            ));
+        }
+        let s = slot.max(0.05);
+        let sg = seg_for(s).min(48);
+        let base = Vec3::new(at.x, y0, at.z);
+        add(
+            d,
+            Mat::Gunmetal,
+            moved(band(-h * 0.16, 0.0, s * 0.72, sg), base),
+        );
+        add(
+            d,
+            Mat::Aluminium,
+            moved(ring(-h * 0.02, s * 0.86, h * 0.04, s * 0.04, sg), base),
+        );
+    }
+    if !beams.is_empty() {
+        add(d, Mat::Gunmetal, merged(beams));
+    }
+}

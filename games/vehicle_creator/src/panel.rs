@@ -13,7 +13,7 @@ use engine_ui::input::read_events;
 use engine_ui::style::{Align, Overflow, Position, Val};
 use engine_ui::widgets::{self, Slider};
 use engine_ui::{Color, El, Screen, UiData, UiEvent, el, screens};
-use engine_vehicles::craft::catalog::{CATALOG, Category, PartKind};
+use engine_vehicles::craft::catalog::{Category, PartKind};
 use engine_vehicles::craft::loft::{Skin, Station};
 use engine_vehicles::craft::{CraftKind, Livery, Params, Symmetry, engine as power, presets};
 use serde_json::{Map, Value};
@@ -28,16 +28,19 @@ const TABS: [&str; 6] = ["Parts", "Part", "Craft", "Systems", "Mission", "Tunnel
 const RACE_NUMBERS: [u16; 9] = [0, 3, 7, 11, 23, 42, 55, 88, 99];
 
 /// Livery swatches (sRGB hex).
-const SWATCHES: [u32; 16] = [
+pub(crate) const SWATCHES: [u32; 16] = [
     0xe9e7e2, 0xf4f1ea, 0x22252b, 0x3a3f47, 0x9aa0a6, 0xc8452c, 0xb3261e, 0xe0a21b, 0x2f6fb3,
     0x1d3f6e, 0x2f7d4f, 0x14532d, 0x6b4fa0, 0x0f7c8a, 0xd86a2a, 0x111214,
 ];
 
-type Shown = (u64, Option<u32>, usize, usize, Option<Skin>);
+/// What the panels were built for: design version, main selection, tab, shaped section,
+/// panel brush, the panel's own changes, and the whole selection.
+type Shown = (u64, Option<u32>, usize, usize, Option<Skin>, u64, u64);
 
 #[derive(Resource, Debug)]
 pub struct CreatorUi {
     tab: usize,
+    tabs: Option<Entity>,
     left: Option<Entity>,
     right: Option<Entity>,
     /// What the panels show was built for this design version, selection, tab, shaped
@@ -47,12 +50,38 @@ pub struct CreatorUi {
     /// The Systems tab's sunlight choice.
     sun: usize,
     mission: MissionUi,
+    /// The Parts tab's search text, and whether keys type into it.
+    pub search: String,
+    pub typing: bool,
+    /// Open part categories (bit per [`Category::ALL`] entry).
+    pub(crate) open_cats: u32,
+    /// Branches of the craft's part tree folded shut.
+    pub(crate) folded: std::collections::BTreeSet<u32>,
+    /// Part tab sections folded shut.
+    pub(crate) closed: std::collections::BTreeSet<String>,
+    /// The example craft list is open.
+    pub(crate) examples: bool,
+    /// Move and turn steps (indices into [`MOVE_STEPS`], [`TURN_STEPS`]).
+    pub(crate) move_step: usize,
+    pub(crate) turn_step: usize,
+    /// Bumped by changes only the panel shows.
+    rev: u64,
 }
+
+/// Steps the move buttons take, metres.
+pub(crate) const MOVE_STEPS: [f32; 4] = [0.05, 0.25, 1.0, 5.0];
+/// Steps the turn buttons take, degrees.
+pub(crate) const TURN_STEPS: [f32; 4] = [5.0, 15.0, 45.0, 90.0];
 
 impl CreatorUi {
     /// Rebuild the panels on the next frame.
     pub fn refresh(&mut self) {
         self.shown.0 = 0;
+    }
+
+    /// Show a change only the panel holds.
+    pub fn bump(&mut self) {
+        self.rev += 1;
     }
 }
 
@@ -64,22 +93,40 @@ pub fn setup(world: &mut World) {
         .unwrap_or(0);
     world.insert_resource(CreatorUi {
         tab,
+        tabs: None,
         left: None,
         right: None,
-        shown: (0, None, usize::MAX, 0, None),
+        shown: (0, None, usize::MAX, 0, None, 0, 0),
         data_version: 0,
         sun: 1,
         mission: MissionUi::new(),
-    });
-    let preset_rows: Vec<El> =
-        presets::all()
-            .chunks(4)
-            .map(|row| {
-                El::new().class("row").children(row.iter().map(|(n, d)| {
-                    El::button(d.name.clone(), format!("vc.preset:{n}")).class("chip")
-                }))
+        search: arg("--search").unwrap_or_default(),
+        typing: false,
+        // The categories a new design most likely needs first.
+        open_cats: arg("--open")
+            .map(|list| {
+                Category::ALL
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| {
+                        list.split(',').any(|n| {
+                            c.name()
+                                .to_lowercase()
+                                .starts_with(&n.trim().to_lowercase())
+                        })
+                    })
+                    .fold(0, |m, (i, _)| m | 1 << i)
             })
-            .collect();
+            .unwrap_or(1 << 3),
+        folded: Default::default(),
+        closed: arg("--closed")
+            .map(|l| l.split(',').map(|s| s.trim().to_string()).collect())
+            .unwrap_or_default(),
+        examples: std::env::args().any(|a| a == "--examples"),
+        move_step: 1,
+        turn_step: 1,
+        rev: 0,
+    });
     let left = El::new()
         .class("panel")
         .with_style(|s| {
@@ -87,7 +134,7 @@ pub fn setup(world: &mut World) {
                 .left(20.0)
                 .top(20.0)
                 .bottom(20.0)
-                .width(470.0)
+                .width(500.0)
                 .gap(8.0)
         })
         .child(El::text("Vehicle creator").class("title"))
@@ -97,26 +144,19 @@ pub fn setup(world: &mut World) {
             ("Redo", "vc.redo"),
             ("Save", "vc.save"),
             ("Load", "vc.load"),
+            ("Examples", "vc.examples"),
         ]))
         .child(button_row(&[
-            ("Markers", "vc.markers"),
             ("Fly", "vc.fly"),
             ("{vc_pilot}", "vc.pilot"),
+            ("Markers", "vc.markers"),
         ]))
-        .child(button_row(&[
-            ("{vc_road}", "vc.road"),
-            ("{vc_crash}", "vc.crash"),
-            ("{vc_jump}", "vc.jump"),
-        ]))
-        .children(preset_rows)
         .child(
             El::new()
                 .class("row")
-                .children(TABS.iter().enumerate().map(|(i, t)| {
-                    El::button(*t, format!("vc.tab:{i}"))
-                        .class("chip")
-                        .id(format!("vc_tab_{i}"))
-                })),
+                .id("vc_tabs")
+                .with_style(|s| s.wrap(true).gap(6.0))
+                .children(tab_chips(tab)),
         )
         .child(
             El::new()
@@ -136,7 +176,7 @@ pub fn setup(world: &mut World) {
         .child(El::text("{vc_title}").class("title"))
         .child(El::text("{vc_flight}").class("caption"))
         .child(El::text("{vc_fdata}").class("caption"))
-        .children((0..6).map(|i| El::text(format!("{{vc_car{i}}}")).class("caption")))
+        .child(El::text("{vc_car}").class("caption"))
         .child(
             El::new()
                 .id("vc_right")
@@ -155,10 +195,34 @@ pub fn setup(world: &mut World) {
         Ok(sp) => {
             let mut ui = world.resource_mut::<CreatorUi>();
             ui.left = sp.get("vc_left");
+            ui.tabs = sp.get("vc_tabs");
             ui.right = sp.get("vc_right");
         }
         Err(e) => tracing::warn!("creator panel: {e}"),
     }
+}
+
+fn tab_chips(tab: usize) -> Vec<El> {
+    TABS.iter()
+        .enumerate()
+        .map(|(i, t)| {
+            El::button(*t, format!("vc.tab:{i}"))
+                .class("chip")
+                .selected(i == tab)
+        })
+        .collect()
+}
+
+fn arg(name: &str) -> Option<String> {
+    std::env::args().skip_while(|a| a != name).nth(1)
+}
+
+/// Chips or buttons that wrap onto as many lines as they need.
+pub(crate) fn flow(items: impl IntoIterator<Item = El>) -> El {
+    El::new()
+        .class("row")
+        .with_style(|s| s.wrap(true).gap(6.0))
+        .children(items)
 }
 
 fn button_row(buttons: &[(&str, &str)]) -> El {
@@ -176,15 +240,12 @@ pub(crate) fn heading(text: &str) -> El {
 }
 
 pub(crate) fn chips(items: impl Iterator<Item = (String, String, bool)>) -> Vec<El> {
-    let all: Vec<El> = items
-        .map(|(label, action, on)| El::button(label, action).class("chip").selected(on))
-        .collect();
-    all.chunks(4)
-        .map(|c| El::new().class("row").children(c.to_vec()))
-        .collect()
+    vec![flow(items.map(|(label, action, on)| {
+        El::button(label, action).class("chip").selected(on)
+    }))]
 }
 
-fn slider(label: &str, bind: String, min: f32, max: f32, step: f32, unit: &str) -> El {
+pub(crate) fn slider(label: &str, bind: String, min: f32, max: f32, step: f32, unit: &str) -> El {
     widgets::slider_row(
         &if unit.is_empty() {
             label.to_string()
@@ -209,268 +270,35 @@ fn slider(label: &str, bind: String, min: f32, max: f32, step: f32, unit: &str) 
     )
 }
 
-fn category_parts(c: Category) -> impl Iterator<Item = &'static engine_vehicles::craft::PartDef> {
-    CATALOG.iter().filter(move |d| d.category == c)
-}
-
 /// `fl`: the flight's air-start height and speed choices.
 fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab) -> Vec<El> {
     let mut out = Vec::new();
+    if ui.examples {
+        out.push(heading("Example craft"));
+        out.push(flow(presets::all().into_iter().map(|(n, d)| {
+            El::button(d.name.clone(), format!("vc.preset:{n}")).class("chip")
+        })));
+    }
     match TABS[ui.tab] {
         "Tunnel" => out.extend(tunnel_section(ed, lab)),
         "Systems" => out.extend(sections::systems_section(ed, ui.sun)),
         "Mission" => out.extend(sections::mission_section(ed, &ui.mission)),
         "Parts" => {
-            out.push(
-                El::text("Pick a part to add it to the selected one.")
-                    .class("caption")
-                    .with_style(|s| s.margin([4.0, 4.0, 0.0, 4.0])),
-            );
-            for c in Category::ALL {
-                out.push(heading(c.name()));
-                out.extend(chips(
-                    category_parts(c)
-                        .map(|d| (d.name.to_string(), format!("vc.add:{}", d.id), false)),
-                ));
-            }
-            out.push(heading("This craft"));
-            // The part tree, indented.
-            let mut rows = Vec::new();
-            fn walk(ed: &Editor, id: u32, depth: usize, rows: &mut Vec<El>) {
-                let Some(p) = ed.design.part(id) else {
-                    return;
-                };
-                let name = if p.label.is_empty() {
-                    p.part.def().name.to_string()
-                } else {
-                    p.label.clone()
-                };
-                let copies = p.symmetry.copies();
-                let label = format!(
-                    "{}{}{}{}",
-                    "    ".repeat(depth),
-                    name,
-                    if copies > 1 {
-                        format!(" ×{copies}")
-                    } else {
-                        String::new()
-                    },
-                    p.stage
-                        .map(|s| format!("  · stage {s}"))
-                        .unwrap_or_default()
-                );
-                rows.push(
-                    El::button(label, format!("vc.select:{id}"))
-                        .class("ghost")
-                        .selected(ed.selected == Some(id)),
-                );
-                let kids: Vec<u32> = ed.design.children(id).map(|c| c.id).collect();
-                for k in kids {
-                    walk(ed, k, depth + 1, rows);
-                }
-            }
-            if let Some(r) = ed.design.root() {
-                walk(ed, r.id, 0, &mut rows);
-            }
-            out.extend(rows);
+            out.extend(crate::partui::selection_bar(ed));
+            out.extend(crate::partui::palette(ui));
+            out.extend(crate::partui::tree(ui, ed));
         }
         "Part" => {
-            let Some(p) = ed.selected_part() else {
-                out.push(El::text("Nothing selected: click a part.").class("caption"));
-                return out;
-            };
-            let def = p.part.def();
-            out.push(heading(def.name));
-            out.push(El::text(def.blurb).class("caption"));
-            out.push(button_row(&[
-                ("Select parent", "vc.parent"),
-                ("Copy", "vc.copy"),
-                ("Delete", "vc.delete"),
-            ]));
-            let params = p.all_params();
-            out.extend(sections::part_controls(p, &params));
-            // A custom part is shaped first, then given its material.
-            if p.part != PartKind::Custom {
-                out.extend(sections::material_picker(p, &params));
-            }
-            out.push(heading(if p.part == PartKind::Custom {
-                "Shape it"
-            } else {
-                "Size and build"
-            }));
-            if p.part == PartKind::Fuselage {
-                out.extend(shape_section(ed));
-            }
-            let has_engine = power::design(p.part, &params).is_some();
-            if has_engine {
-                out.extend(engine_section(ed, p.part, &params));
-                out.push(heading("Design it yourself"));
-            }
-            for spec in def.params {
-                if has_engine && !power::relevant(p.part, &params, spec.key) {
-                    continue;
-                }
-                if !sections::shown_param(p.part, &params, spec.key) {
-                    continue;
-                }
-                if spec.is_choice() {
-                    out.push(
-                        El::text(spec.label)
-                            .class("caption")
-                            .with_style(|s| s.margin([4.0, 4.0, 0.0, 4.0])),
-                    );
-                    let now = p.param(spec.key).round() as usize;
-                    out.extend(chips(spec.choices.iter().enumerate().map(|(i, c)| {
-                        (
-                            c.to_string(),
-                            format!("vc.choice:{}:{i}", spec.key),
-                            i == now,
-                        )
-                    })));
-                } else {
-                    out.push(slider(
-                        spec.label,
-                        format!("vc_part.{}", spec.key),
-                        spec.min,
-                        spec.max,
-                        spec.step,
-                        spec.unit,
-                    ));
-                }
-            }
-            if p.part == PartKind::Custom {
-                out.extend(sections::material_picker(p, &params));
-            }
-            if p.parent.is_some() {
-                out.push(heading("Where it sits"));
-                if p.attach.node == "surface" {
-                    out.push(slider(
-                        "Along the parent",
-                        "vc_attach.along".into(),
-                        0.0,
-                        1.0,
-                        0.005,
-                        "",
-                    ));
-                    out.push(slider(
-                        "Around",
-                        "vc_attach.around_deg".into(),
-                        0.0,
-                        360.0,
-                        1.0,
-                        "deg",
-                    ));
-                } else {
-                    out.push(
-                        El::text(format!("On the parent's {} node", p.attach.node))
-                            .class("caption"),
-                    );
-                }
-                out.push(slider(
-                    "Out from the skin",
-                    "vc_attach.out_m".into(),
-                    -2.0,
-                    4.0,
-                    0.01,
-                    "m",
-                ));
-                out.push(slider(
-                    "Shift sideways",
-                    "vc_attach.ox".into(),
-                    -10.0,
-                    10.0,
-                    0.01,
-                    "m",
-                ));
-                out.push(slider(
-                    "Shift up",
-                    "vc_attach.oy".into(),
-                    -10.0,
-                    10.0,
-                    0.01,
-                    "m",
-                ));
-                out.push(slider(
-                    "Shift forward",
-                    "vc_attach.oz".into(),
-                    -10.0,
-                    10.0,
-                    0.01,
-                    "m",
-                ));
-                out.push(slider(
-                    "Pitch",
-                    "vc_attach.rx".into(),
-                    -180.0,
-                    180.0,
-                    1.0,
-                    "deg",
-                ));
-                out.push(slider(
-                    "Yaw",
-                    "vc_attach.ry".into(),
-                    -180.0,
-                    180.0,
-                    1.0,
-                    "deg",
-                ));
-                out.push(slider(
-                    "Roll",
-                    "vc_attach.rz".into(),
-                    -180.0,
-                    180.0,
-                    1.0,
-                    "deg",
-                ));
-                out.push(heading("Symmetry"));
-                let s = p.symmetry;
-                out.extend(chips(
-                    [1u8, 2, 3, 4, 6, 8]
-                        .into_iter()
-                        .map(|n| {
-                            (
-                                if n == 1 {
-                                    "Single".to_string()
-                                } else {
-                                    format!("×{n}")
-                                },
-                                format!("vc.sym:{n}"),
-                                s.count == n,
-                            )
-                        })
-                        .chain([("Mirror".to_string(), "vc.mirror".to_string(), s.mirror)]),
-                ));
-            }
-            if def.stages {
-                out.push(heading("Stage"));
-                out.push(
-                    El::new().class("row").children([
-                        El::button("Earlier", "vc.stage:-1").class("ghost"),
-                        El::text(match p.stage {
-                            Some(s) => format!("Stage {s}"),
-                            None => "Always on".into(),
-                        })
-                        .class("caption"),
-                        El::button("Later", "vc.stage:1").class("ghost"),
-                        El::button("Always on", "vc.stage:none").class("ghost"),
-                    ]),
-                );
-            }
-            out.push(heading("Paint"));
-            out.extend(chips(
-                ["Primary", "Secondary", "Accent", "Trim"]
-                    .iter()
-                    .enumerate()
-                    .map(|(i, n)| {
-                        (
-                            n.to_string(),
-                            format!("vc.paint:{i}"),
-                            p.paint as usize == i,
-                        )
-                    }),
-            ));
+            out.extend(crate::partui::selection_bar(ed));
+            out.extend(crate::partui::part_tab(ui, ed));
         }
         _ => {
+            out.push(heading("Test drive"));
+            out.push(button_row(&[
+                ("{vc_road}", "vc.road"),
+                ("{vc_crash}", "vc.crash"),
+                ("{vc_jump}", "vc.jump"),
+            ]));
             out.push(heading("Kind"));
             out.extend(chips(
                 [
@@ -669,7 +497,7 @@ fn tunnel_section(ed: &Editor, lab: &TunnelLab) -> Vec<El> {
 
 /// The shape tools for a shaped fuselage: its sections, the selected one's size and place,
 /// and the panel brush.
-fn shape_section(ed: &Editor) -> Vec<El> {
+pub(crate) fn shape_section(ed: &Editor) -> Vec<El> {
     let mut out = vec![heading("Shape")];
     let Some((_, shape, _)) = crate::shape::selected_fuselage(ed) else {
         return out;
@@ -794,7 +622,7 @@ fn right_content(ed: &Editor) -> Vec<El> {
 }
 
 /// The engine designer: standard engines, what the design makes, its curve and notes.
-fn engine_section(ed: &Editor, kind: PartKind, params: &Params) -> Vec<El> {
+pub(crate) fn engine_section(ed: &Editor, kind: PartKind, params: &Params) -> Vec<El> {
     let mut out = Vec::new();
     let Some(design) = power::design(kind, params) else {
         return out;
@@ -1019,9 +847,9 @@ fn curve_chart(m: &power::EngineModel) -> El {
     ])
 }
 
-fn part_values(ed: &Editor) -> (Value, Value) {
+fn part_values(ed: &Editor) -> (Value, Value, Value) {
     let Some(p) = ed.selected_part() else {
-        return (Value::Null, Value::Null);
+        return (Value::Null, Value::Null, Value::Null);
     };
     let mut m = Map::new();
     for spec in p.part.def().params {
@@ -1042,7 +870,13 @@ fn part_values(ed: &Editor) -> (Value, Value) {
     ] {
         at.insert(k.into(), Value::from(v as f64));
     }
-    (Value::Object(m), Value::Object(at))
+    let mut sym = Map::new();
+    sym.insert("ring_m".into(), Value::from(p.symmetry.ring_m as f64));
+    sym.insert(
+        "row_step_m".into(),
+        Value::from(p.symmetry.row_step_m as f64),
+    );
+    (Value::Object(m), Value::Object(at), Value::Object(sym))
 }
 
 pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>) {
@@ -1054,8 +888,15 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
         })
         .collect();
     for action in actions {
+        act(world, &action);
+    }
+}
+
+/// Carry out one panel action (`vc.verb:arg`).
+pub fn act(world: &mut World, action: &str) {
+    {
         let Some(rest) = action.strip_prefix("vc.") else {
-            continue;
+            return;
         };
         let (verb, arg) = rest.split_once(':').unwrap_or((rest, ""));
         if verb == "fly" {
@@ -1064,29 +905,29 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
                 world.resource_mut::<Editor>().toggle_bench();
             }
             crate::flight::toggle(world);
-            continue;
+            return;
         }
         if verb == "pilot" {
             let mut f = world.resource_mut::<crate::flight::Flight>();
             f.manual = !f.manual;
-            continue;
+            return;
         }
         if verb == "road" {
             let mut f = world.resource_mut::<crate::flight::Flight>();
             f.road = (f.road + 1) % crate::flight::ROADS.len();
-            continue;
+            return;
         }
         if verb == "crash" {
             let mut f = world.resource_mut::<crate::flight::Flight>();
             f.crash = !f.crash;
             f.jump &= !f.crash;
-            continue;
+            return;
         }
         if verb == "jump" {
             let mut f = world.resource_mut::<crate::flight::Flight>();
             f.jump = !f.jump;
             f.crash &= !f.jump;
-            continue;
+            return;
         }
         if verb == "airstart" || verb == "airspeed" {
             let i: usize = arg.parse().unwrap_or(0);
@@ -1100,7 +941,7 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
             }
             // Show the new choice.
             world.resource_mut::<CreatorUi>().shown.0 = 0;
-            continue;
+            return;
         }
         if verb == "tunnel" {
             let design = world.resource::<Editor>().design.clone();
@@ -1121,7 +962,7 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
                 _ => {}
             }
             world.resource_mut::<CreatorUi>().refresh();
-            continue;
+            return;
         }
         if matches!(verb, "sun" | "target" | "year" | "from") {
             let mut ui = world.resource_mut::<CreatorUi>();
@@ -1137,12 +978,57 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
                 _ => ui.mission.from_orbit = arg == "orbit",
             }
             ui.refresh();
-            continue;
+            return;
         }
         if verb == "tab" {
             world.resource_mut::<CreatorUi>().tab = arg.parse().unwrap_or(0).min(TABS.len() - 1);
-            continue;
+            return;
         }
+        if matches!(
+            verb,
+            "examples" | "search" | "cat" | "fold" | "sec" | "mstep" | "tstep"
+        ) {
+            let Some(mut ui) = world.get_resource_mut::<CreatorUi>() else {
+                return;
+            };
+            match verb {
+                "examples" => ui.examples = !ui.examples,
+                "search" => match arg {
+                    "focus" => ui.typing = true,
+                    "clear" => {
+                        ui.search.clear();
+                        ui.typing = false;
+                    }
+                    _ => {}
+                },
+                "cat" => {
+                    let i: u32 = arg.parse().unwrap_or(0);
+                    ui.open_cats ^= 1 << i.min(31);
+                }
+                "fold" => {
+                    if let Ok(id) = arg.parse::<u32>()
+                        && !ui.folded.remove(&id)
+                    {
+                        ui.folded.insert(id);
+                    }
+                }
+                "sec" => {
+                    if !ui.closed.remove(arg) {
+                        ui.closed.insert(arg.to_string());
+                    }
+                }
+                "mstep" => ui.move_step = arg.parse().unwrap_or(1).min(MOVE_STEPS.len() - 1),
+                _ => ui.turn_step = arg.parse().unwrap_or(1).min(TURN_STEPS.len() - 1),
+            }
+            ui.bump();
+            return;
+        }
+        let (mstep, tstep) = world.get_resource::<CreatorUi>().map_or((0.25, 15.0), |u| {
+            (MOVE_STEPS[u.move_step], TURN_STEPS[u.turn_step])
+        });
+        let shift = world
+            .get_resource::<ButtonInput<KeyCode>>()
+            .is_some_and(|k| k.pressed(KeyCode::ShiftLeft) || k.pressed(KeyCode::ShiftRight));
         let mut ed = world.resource_mut::<Editor>();
         let sel = ed.selected;
         match verb {
@@ -1178,9 +1064,122 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
                 }
             }
             "select" => {
-                ed.selected = arg.parse().ok();
-                ed.focus_shape();
+                if let Ok(id) = arg.parse() {
+                    ed.select(id, shift);
+                }
             }
+            "scope" => ed.select_scope(arg),
+            // The first part of a kind (scripted shots).
+            "pick" => {
+                // `tank/2`: the second tank.
+                let (kind, nth) = arg.split_once('/').unwrap_or((arg, "1"));
+                let nth: usize = nth.parse().unwrap_or(1);
+                if let Some(id) = ed
+                    .design
+                    .parts
+                    .iter()
+                    .filter(|p| p.part.def().id == kind)
+                    .nth(nth.saturating_sub(1))
+                    .map(|p| p.id)
+                {
+                    ed.select(id, false);
+                }
+            }
+            "group" => ed.select_group(arg.parse().unwrap_or(0)),
+            "groupnew" => ed.group_sel(),
+            "ungroup" => ed.ungroup(arg.parse().unwrap_or(usize::MAX)),
+            "dup" => ed.duplicate(),
+            "cut" => ed.cut_sel(),
+            "paste" => ed.paste(),
+            "move" => {
+                let (neg, axis) = match arg.strip_prefix('-') {
+                    Some(a) => (-1.0, a),
+                    None => (1.0, arg),
+                };
+                let unit = match axis {
+                    "x" => Vec3::X,
+                    "y" => Vec3::Y,
+                    _ => Vec3::Z,
+                };
+                ed.nudge(unit * neg * mstep);
+            }
+            "turn" => {
+                if let Some((a, sgn)) = arg.split_once(':') {
+                    let sgn: f32 = sgn.parse().unwrap_or(1.0);
+                    ed.turn(a.parse().unwrap_or(0), sgn * tstep);
+                }
+            }
+            "tint" => {
+                if let Ok(c) = u32::from_str_radix(arg, 16) {
+                    ed.edit_sel(|p| p.color = Some(c));
+                }
+            }
+            "pattern" => {
+                let size = ed.selected_part().map_or(1.0, |p| {
+                    let (lo, hi) =
+                        engine_vehicles::craft::geometry::Form::of(p.part, &p.all_params())
+                            .bounds();
+                    (hi - lo).max_element().max(0.1)
+                });
+                let vertical = ed.design.kind.vertical();
+                ed.edit_tops(|p| {
+                    let s = &mut p.symmetry;
+                    match arg {
+                        "around" => {
+                            s.count = s.count.max(2);
+                            s.ring_m = 0.0;
+                            s.row = 1;
+                        }
+                        "ring" => {
+                            if s.count < 2 {
+                                s.count = 6;
+                            }
+                            if s.ring_m <= 0.0 {
+                                s.ring_m = (size * 1.2).clamp(0.2, 8.0);
+                            }
+                            s.row = 1;
+                        }
+                        "row" => {
+                            s.count = 1;
+                            s.ring_m = 0.0;
+                            s.row = s.row.max(3);
+                            if s.row_step_m <= 0.0 {
+                                s.row_step_m = (size * 1.25).clamp(0.1, 20.0);
+                            }
+                            if !vertical && s.row_axis == 0 {
+                                s.row_axis = 2;
+                            }
+                        }
+                        _ => {
+                            let m = s.mirror;
+                            *s = Symmetry {
+                                mirror: m,
+                                ..Symmetry::NONE
+                            };
+                        }
+                    }
+                });
+                if let Some(p) = ed.selected_part() {
+                    ed.symmetry = p.symmetry;
+                }
+            }
+            "row" => {
+                let n: u8 = arg.parse().unwrap_or(1);
+                ed.edit_tops(|p| p.symmetry.row = n.clamp(1, 16));
+            }
+            "rowstep" => {
+                let m: f32 = arg.parse().unwrap_or(1.0);
+                ed.edit_tops(|p| p.symmetry.row_step_m = m.clamp(0.05, 50.0));
+            }
+            "rowaxis" => {
+                let a: u8 = arg.parse().unwrap_or(0);
+                ed.edit_tops(|p| p.symmetry.row_axis = a.min(2));
+            }
+            "center" => {
+                let on = !ed.selected_part().is_some_and(|p| p.symmetry.center);
+                ed.edit_tops(|p| p.symmetry.center = on);
+            }
+            "mounts" => ed.engine_mounts(arg.parse().unwrap_or(0)),
             "station" => ed.shape.station = arg.parse().unwrap_or(0),
             "brush" => {
                 ed.shape.brush = match arg {
@@ -1235,26 +1234,15 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
                     ed.selected = Some(p);
                 }
             }
-            "delete" => ed.delete_selected(),
-            "copy" => ed.copy_selected(),
+            "delete" => ed.delete_sel(),
+            "copy" => ed.copy_sel(),
             "enable" => {
-                if let Some(id) = sel {
-                    ed.edit(|d| {
-                        if let Some(p) = d.part_mut(id) {
-                            p.enabled = !p.enabled;
-                        }
-                    });
-                }
+                let on = !ed.selected_part().is_some_and(|p| p.enabled);
+                ed.edit_sel(|p| p.enabled = on);
             }
             "material" => {
-                if let Some(id) = sel {
-                    let m = arg.to_string();
-                    ed.edit(|d| {
-                        if let Some(p) = d.part_mut(id) {
-                            p.material = m;
-                        }
-                    });
-                }
+                let m = arg.to_string();
+                ed.edit_sel(|p| p.material = m.clone());
             }
             "bench" => ed.toggle_bench(),
             // A standard engine: every engine param of the part from it.
@@ -1276,55 +1264,54 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
                 if let (Some(id), Some((key, v))) = (sel, arg.split_once(':')) {
                     let v: f32 = v.parse().unwrap_or(0.0);
                     ed.edit(|d| {
+                        let mut plate = false;
                         if let Some(p) = d.part_mut(id) {
                             p.set(key, v);
+                            plate = p.part == PartKind::EngineMount && key == "layout";
+                        }
+                        if plate {
+                            engine_vehicles::craft::mounts::refit(d, id);
                         }
                     });
                 }
             }
             "sym" | "mirror" => {
-                if let Some(id) = sel {
+                if sel.is_some() {
                     let n: u8 = arg.parse().unwrap_or(1);
-                    let mut new_sym = None;
-                    ed.edit(|d| {
-                        if let Some(p) = d.part_mut(id) {
-                            if verb == "mirror" {
-                                p.symmetry.mirror = !p.symmetry.mirror;
-                            } else {
-                                p.symmetry.count = n;
-                            }
-                            new_sym = Some(p.symmetry);
+                    let on = !ed.selected_part().is_some_and(|p| p.symmetry.mirror);
+                    ed.edit_tops(|p| {
+                        if verb == "mirror" {
+                            p.symmetry.mirror = on;
+                        } else {
+                            p.symmetry.count = n.max(1);
                         }
                     });
-                    if let Some(s) = new_sym {
-                        ed.symmetry = s;
+                    if let Some(p) = ed.selected_part() {
+                        ed.symmetry = p.symmetry;
                     }
                 } else if verb == "sym" {
                     ed.symmetry = Symmetry::radial(arg.parse().unwrap_or(1));
                 }
             }
             "stage" => {
-                if let Some(id) = sel {
-                    ed.edit(|d| {
-                        if let Some(p) = d.part_mut(id) {
-                            p.stage = match arg {
-                                "none" => None,
-                                "1" => Some(p.stage.unwrap_or(0) + 1),
-                                _ => p.stage.map(|s| s.saturating_sub(1).max(1)),
-                            };
-                        }
-                    });
-                }
+                let arg = arg.to_string();
+                ed.edit_sel(|p| {
+                    if !p.part.def().stages {
+                        return;
+                    }
+                    p.stage = match arg.as_str() {
+                        "none" => None,
+                        "1" => Some(p.stage.unwrap_or(0) + 1),
+                        _ => p.stage.map(|s| s.saturating_sub(1).max(1)),
+                    };
+                });
             }
             "paint" => {
-                if let Some(id) = sel {
-                    let slot: u8 = arg.parse().unwrap_or(0);
-                    ed.edit(|d| {
-                        if let Some(p) = d.part_mut(id) {
-                            p.paint = slot.min(3);
-                        }
-                    });
-                }
+                let slot: u8 = arg.parse().unwrap_or(0);
+                ed.edit_sel(|p| {
+                    p.paint = slot.min(3);
+                    p.color = None;
+                });
             }
             "color" => {
                 if let Some((slot, hex)) = arg.split_once(':')
@@ -1453,12 +1440,7 @@ pub fn sync(world: &mut World) {
             ("vc_road", road),
             ("vc_crash", crash),
             ("vc_jump", jump),
-            ("vc_car0", car.first().cloned().unwrap_or_default()),
-            ("vc_car1", car.get(1).cloned().unwrap_or_default()),
-            ("vc_car2", car.get(2).cloned().unwrap_or_default()),
-            ("vc_car3", car.get(3).cloned().unwrap_or_default()),
-            ("vc_car4", car.get(4).cloned().unwrap_or_default()),
-            ("vc_car5", car.get(5).cloned().unwrap_or_default()),
+            ("vc_car", car.join("\n")),
         ] {
             if data.get(k).and_then(|x| x.as_str()) != Some(v.as_str()) {
                 data.set(k, v);
@@ -1472,30 +1454,39 @@ pub fn sync(world: &mut World) {
     }
     let key: Shown = {
         let ed = world.resource::<Editor>();
+        let ui = world.resource::<CreatorUi>();
         (
             ed.version,
             ed.selected,
-            world.resource::<CreatorUi>().tab,
+            ui.tab,
             ed.shape.station,
             ed.shape.brush,
+            ui.rev,
+            ed.selection_key(),
         )
     };
     let shown = world.resource::<CreatorUi>().shown;
     let data_version = world.resource::<UiData>().version;
     if shown != key {
         // Rebuild the panels and write the selection's values for the sliders.
-        let (vals, attach) = part_values(world.resource::<Editor>());
+        let (vals, attach, sym) = part_values(world.resource::<Editor>());
         let shape = shape_values(world.resource::<Editor>());
         {
             let mut data = world.resource_mut::<UiData>();
             data.set("vc_part", vals);
             data.set("vc_attach", attach);
             data.set("vc_shape", shape);
+            data.set("vc_sym", sym);
         }
-        let (left, right) = {
+        let (left, right, tabs, tab) = {
             let ui = world.resource::<CreatorUi>();
-            (ui.left, ui.right)
+            (ui.left, ui.right, ui.tabs, ui.tab)
         };
+        if let Some(t) = tabs
+            && let Err(e) = el::replace_children(world, t, &tab_chips(tab))
+        {
+            tracing::warn!("creator panel: {e}");
+        }
         let fl = {
             let f = world.resource::<crate::flight::Flight>();
             (f.air_start, f.air_speed)
@@ -1529,12 +1520,13 @@ pub fn sync(world: &mut World) {
     }
     world.resource_mut::<CreatorUi>().data_version = data_version;
     // A slider moved: carry it into the design.
-    let (vals, attach, shape) = {
+    let (vals, attach, shape, sym) = {
         let data = world.resource::<UiData>();
         (
             data.get("vc_part").cloned(),
             data.get("vc_attach").cloned(),
             data.get("vc_shape").cloned(),
+            data.get("vc_sym").cloned(),
         )
     };
     let mut ed = world.resource_mut::<Editor>();
@@ -1574,6 +1566,16 @@ pub fn sync(world: &mut World) {
         set(&mut a.rotation_deg.x, "rx");
         set(&mut a.rotation_deg.y, "ry");
         set(&mut a.rotation_deg.z, "rz");
+        if let Some(v) = get(&sym, "ring_m")
+            && p.symmetry.ring_m > 0.0
+        {
+            p.symmetry.ring_m = v.max(0.05);
+        }
+        if let Some(v) = get(&sym, "row_step_m")
+            && p.symmetry.row > 1
+        {
+            p.symmetry.row_step_m = v;
+        }
         // The selected section's sliders.
         if p.part == PartKind::Fuselage {
             let mut l = p.loft();
@@ -1605,7 +1607,102 @@ pub fn sync(world: &mut World) {
         }
     });
     // The panel stays as it is (its sliders already show the values).
-    let key = (ed.version, ed.selected, 0, ed.shape.station, ed.shape.brush);
+    let key = (
+        ed.version,
+        ed.selected,
+        ed.shape.station,
+        ed.shape.brush,
+        ed.selection_key(),
+    );
     let mut ui = world.resource_mut::<CreatorUi>();
-    ui.shown = (key.0, key.1, ui.tab, key.3, key.4);
+    ui.shown = (key.0, key.1, ui.tab, key.2, key.3, ui.rev, key.4);
+}
+
+/// Keys: typing into the part search while it has focus; otherwise Ctrl+C / X / V / D / Z / Y
+/// / G / A, Delete and Escape for the selection, and Ctrl+F (or /) to search.
+pub fn keys(world: &mut World) {
+    if world.resource::<crate::flight::Flight>().active() {
+        return;
+    }
+    let Some(k) = world.get_resource::<ButtonInput<KeyCode>>() else {
+        return;
+    };
+    let pressed: Vec<KeyCode> = k.get_just_pressed().copied().collect();
+    if pressed.is_empty() {
+        return;
+    }
+    let ctrl = k.pressed(KeyCode::ControlLeft) || k.pressed(KeyCode::ControlRight);
+    let typing = world.get_resource::<CreatorUi>().is_some_and(|u| u.typing);
+    if typing {
+        let mut ui = world.resource_mut::<CreatorUi>();
+        for key in pressed {
+            let c = match key {
+                KeyCode::Escape => {
+                    ui.search.clear();
+                    ui.typing = false;
+                    None
+                }
+                KeyCode::Enter | KeyCode::NumpadEnter => {
+                    ui.typing = false;
+                    None
+                }
+                KeyCode::Backspace => {
+                    ui.search.pop();
+                    None
+                }
+                KeyCode::Space => Some(' '),
+                KeyCode::Minus => Some('-'),
+                other => key_char(other),
+            };
+            if let Some(c) = c
+                && ui.search.chars().count() < 40
+            {
+                ui.search.push(c);
+            }
+        }
+        ui.bump();
+        return;
+    }
+    for key in pressed {
+        let action = match (ctrl, key) {
+            (true, KeyCode::C) => "vc.copy",
+            (true, KeyCode::X) => "vc.cut",
+            (true, KeyCode::V) => "vc.paste",
+            (true, KeyCode::D) => "vc.dup",
+            (true, KeyCode::Z) => "vc.undo",
+            (true, KeyCode::Y) => "vc.redo",
+            (true, KeyCode::G) => "vc.groupnew",
+            (true, KeyCode::A) => "vc.scope:craft",
+            (true, KeyCode::S) => "vc.save",
+            (true, KeyCode::F) | (false, KeyCode::Slash) => {
+                let mut ui = world.resource_mut::<CreatorUi>();
+                ui.tab = 0;
+                ui.typing = true;
+                ui.bump();
+                continue;
+            }
+            (false, KeyCode::Delete) => "vc.delete",
+            (false, KeyCode::Escape) => "vc.scope:part",
+            _ => continue,
+        };
+        act(world, action);
+    }
+}
+
+/// The letter or digit a key types.
+fn key_char(k: KeyCode) -> Option<char> {
+    use KeyCode::*;
+    const LETTERS: [KeyCode; 26] = [
+        A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+    ];
+    const DIGITS: [KeyCode; 10] = [
+        Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+    ];
+    if let Some(i) = LETTERS.iter().position(|l| *l == k) {
+        return Some((b'a' + i as u8) as char);
+    }
+    DIGITS
+        .iter()
+        .position(|d| *d == k)
+        .map(|i| (b'0' + i as u8) as char)
 }

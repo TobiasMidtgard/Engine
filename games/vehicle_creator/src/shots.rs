@@ -53,6 +53,8 @@ pub struct ShotPlan {
     completed_before: u64,
     fly: FlyPhase,
     clock: Option<engine::core::time::TimeSource>,
+    /// The shot (index + 1) whose `--do` actions have run.
+    scripted: usize,
 }
 
 fn view(name: &str, vertical: bool) -> Option<Orbit> {
@@ -280,6 +282,7 @@ impl ShotPlan {
             completed_before: 0,
             fly: FlyPhase::Idle,
             clock: None,
+            scripted: 0,
         })
     }
 }
@@ -319,7 +322,8 @@ pub fn run_shots(
         return;
     }
     // `--select rocket_engine` selects the first part of that kind (for panel shots).
-    if let Some(k) = arg("--select")
+    if plan.scripted != plan.next + 1
+        && let Some(k) = arg("--select")
         && let Some(id) = shot
             .design
             .parts
@@ -372,6 +376,34 @@ pub fn run_shots(
         shots.request(path);
         plan.requested = true;
     }
+}
+
+/// `--do "scope:craft;mounts:6"`: panel actions (`vc.` verbs) run on each shot's design
+/// once it is up and selected, before its picture is taken (needs `--ui`).
+pub fn scripted(world: &mut World) {
+    let Some(list) = arg("--do") else {
+        return;
+    };
+    let Some((next, done, settled)) = world
+        .get_resource::<ShotPlan>()
+        .map(|p| (p.next, p.scripted, p.settled))
+    else {
+        return;
+    };
+    if done == next + 1 || settled < 2 || world.get_resource::<crate::panel::CreatorUi>().is_none()
+    {
+        return;
+    }
+    for a in list.split(';').filter(|a| !a.trim().is_empty()) {
+        crate::panel::act(world, &format!("vc.{}", a.trim()));
+    }
+    let d = world.resource::<Editor>().design.clone();
+    let mut p = world.resource_mut::<ShotPlan>();
+    if let Some(s) = p.shots.get_mut(next) {
+        s.design = d;
+    }
+    p.scripted = next + 1;
+    p.settled = 0;
 }
 
 /// Runs a `fly` shot's test flight: starts it, steps the clock [`FLY_STEP`] a frame for the

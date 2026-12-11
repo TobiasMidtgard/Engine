@@ -19,6 +19,7 @@ mod ground;
 mod hangar;
 mod mission;
 mod panel;
+mod partui;
 mod sections;
 mod shape;
 mod shots;
@@ -77,6 +78,7 @@ fn main() {
                 shots::tunnel_shots,
                 shots::fly_shots,
                 shots::hot_brakes,
+                shots::scripted,
                 shots::run_shots,
             )
                 .chain()
@@ -97,7 +99,7 @@ fn main() {
             .add_systems(Startup, panel::setup.after(hangar::setup))
             .add_systems(
                 Update,
-                (panel::apply_actions, panel::sync)
+                (panel::keys, panel::apply_actions, panel::sync)
                     .chain()
                     .before(editor::rebuild),
             );

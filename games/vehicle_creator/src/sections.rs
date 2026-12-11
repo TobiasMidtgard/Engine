@@ -64,13 +64,13 @@ impl MissionUi {
     }
 }
 
-fn caption(text: impl Into<String>) -> El {
+pub(crate) fn caption(text: impl Into<String>) -> El {
     El::text(text.into())
         .class("caption")
         .with_style(|s| s.margin([2.0, 4.0, 0.0, 4.0]))
 }
 
-fn row(label: &str, value: impl Into<String>) -> El {
+pub(crate) fn row(label: &str, value: impl Into<String>) -> El {
     widgets::stat_row(label, &value.into(), None)
 }
 
@@ -127,7 +127,7 @@ pub fn shown_param(kind: PartKind, p: &Params, key: &str) -> bool {
 }
 
 /// The selected part's switch, material picker and own numbers.
-pub fn part_controls(part: &Part, params: &Params) -> Vec<El> {
+pub fn part_controls(part: &Part, params: &Params, copies: usize) -> Vec<El> {
     let mut out = Vec::new();
     out.push(
         El::new().class("row").children([
@@ -150,9 +150,8 @@ pub fn part_controls(part: &Part, params: &Params) -> Vec<El> {
         ]),
     );
     // This part on its own.
-    out.push(heading("This part"));
     let mi = physics::mass(part.part, params);
-    let copies = part.symmetry.copies() as f32;
+    let copies = copies.max(1) as f32;
     out.push(row(
         "Mass (each)",
         if mi.propellant_kg > 0.5 {
@@ -223,7 +222,7 @@ pub fn part_controls(part: &Part, params: &Params) -> Vec<El> {
     out
 }
 
-fn kg(m: f32) -> String {
+pub(crate) fn kg(m: f32) -> String {
     if m >= 10_000.0 {
         format!("{:.1} t", m / 1000.0)
     } else {

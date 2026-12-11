@@ -477,6 +477,10 @@ impl Form {
                 let (r, h) = (p.get("radius"), p.get("height"));
                 lathe(vec![(-h * 0.5, r), (h * 0.5, r)])
             }
+            PartKind::EngineMount => {
+                let (r, h) = (p.get("radius"), p.get("depth"));
+                lathe(vec![(-h * 0.5, r * 0.97), (h * 0.5, r)])
+            }
             PartKind::Parachute => {
                 let r = p.get("radius");
                 lathe(vec![(0.0, r), (r * 0.9, r * 0.8), (r * 1.15, r * 0.3)])
@@ -933,6 +937,20 @@ pub fn nodes(kind: PartKind, p: &Params) -> Vec<Node> {
             ]
         }
         PartKind::HeatShield => vec![node("top", Vec3::ZERO, up, p.get("radius"))],
+        PartKind::EngineMount => {
+            let h = p.get("depth") * 0.5;
+            let mut v = vec![node("top", Vec3::new(0.0, h, 0.0), up, p.get("radius"))];
+            for (i, r) in super::mounts::rings(p).iter().enumerate() {
+                v.push(node(
+                    super::mounts::RING_NODES[i.min(2)],
+                    Vec3::new(0.0, -h, 0.0),
+                    down,
+                    r.slot,
+                ));
+            }
+            v.push(side(&form));
+            v
+        }
         PartKind::Parachute => vec![node("bottom", Vec3::ZERO, down, p.get("radius"))],
         PartKind::Jet => {
             let j = physics::jet(p);

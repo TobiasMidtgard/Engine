@@ -11,7 +11,7 @@ use engine_core::math::{EulerRot, Quat, Vec3};
 
 use super::catalog::{PartKind, default_child_node};
 use super::geometry::{Form, Node, find_node, seat, surface};
-use super::{CraftDesign, Params, Part};
+use super::{CraftDesign, Params, Part, Symmetry};
 
 /// Copies per design part at most (stable `index` = part id × this + copy).
 pub const MAX_COPIES: u32 = 64;
@@ -36,6 +36,8 @@ pub struct Placed {
     pub parent: Option<usize>,
     pub stage: Option<u32>,
     pub paint: u8,
+    /// The part's own colour, over its paint slot's.
+    pub color: Option<u32>,
 }
 
 impl Placed {
@@ -192,6 +194,78 @@ pub fn seat_on_parent(
     (p, q)
 }
 
+/// The point a part attaches at on its parent and the outward normal there (parent frame).
+fn attach_point(part: &Part, parent_kind: PartKind, parent_params: &Params) -> (Vec3, Vec3) {
+    let a = &part.attach;
+    if a.node == "surface" {
+        surface(parent_kind, parent_params, a.along, a.around_deg)
+    } else {
+        find_node(parent_kind, parent_params, &a.node)
+            .map(|n| (n.pos, n.normal))
+            .unwrap_or((Vec3::ZERO, Vec3::Y))
+    }
+}
+
+/// The symmetry a part is placed with: its own, or on an engine mount's ring node the ring's
+/// mounts (as many copies as the ring has, on its radius).
+pub fn effective_symmetry(
+    part: &Part,
+    parent_kind: Option<PartKind>,
+    parent_params: &Params,
+) -> Symmetry {
+    if parent_kind == Some(PartKind::EngineMount)
+        && let Some(ring) = super::mounts::ring_index(&part.attach.node)
+        && let Some(r) = super::mounts::rings(parent_params).get(ring)
+    {
+        return Symmetry {
+            mirror: false,
+            ..Symmetry::ring(r.count, r.radius, false)
+        };
+    }
+    part.symmetry
+}
+
+/// Where copy `k` of `part` meets its parent (parent frame) under symmetry `sym`: turned
+/// about the parent's axis, or set on a ring around the attach point, and moved along the
+/// row.
+pub fn seat_copy(
+    part: &Part,
+    params: &Params,
+    parent_kind: PartKind,
+    parent_params: &Params,
+    sym: &Symmetry,
+    k: u32,
+) -> (Vec3, Quat) {
+    let slot = sym.slot(k);
+    let n = sym.count.max(1) as u32;
+    let (mut p, q) = if sym.ring_m > 0.0 || slot.center {
+        let (p0, q0) = seat_on_parent(part, params, parent_kind, parent_params, 0, 1);
+        if slot.center {
+            (p0, q0)
+        } else {
+            let (pt, normal) = attach_point(part, parent_kind, parent_params);
+            let normal = normal.try_normalize().unwrap_or(Vec3::Y);
+            let start = if normal.y.abs() > 0.9 {
+                Vec3::X
+            } else {
+                Vec3::Y.cross(normal).normalize()
+            };
+            let r = Quat::from_axis_angle(
+                normal,
+                slot.radial as f32 / n as f32 * std::f32::consts::TAU,
+            );
+            (pt + r * (p0 - pt) + r * start * sym.ring_m, r * q0)
+        }
+    } else {
+        seat_on_parent(part, params, parent_kind, parent_params, slot.radial, n)
+    };
+    if sym.row > 1 {
+        let axis = [Vec3::X, Vec3::Y, Vec3::Z][sym.row_axis.min(2) as usize];
+        p += axis * sym.row_offset(slot.row);
+    }
+    (p, q)
+}
+
 fn place(
     design: &CraftDesign,
     part: &Part,
@@ -205,19 +279,19 @@ fn place(
         return;
     }
     let params = part.all_params();
-    let n = part.symmetry.count.max(1) as u32;
-    let mirrors: &[bool] = if part.symmetry.mirror {
-        &[false, true]
-    } else {
-        &[false]
+    let sym = match parent {
+        Some((pi, _, _)) => effective_symmetry(part, Some(out[pi].kind), &out[pi].params),
+        None => Symmetry::NONE,
     };
+    let n = sym.per_side() as u32;
+    let mirrors: &[bool] = if sym.mirror { &[false, true] } else { &[false] };
     for k in 0..n {
         for &m in mirrors {
             let (p_local, q_local) = match parent {
                 None => (part.attach.offset, euler(part.attach.rotation_deg)),
                 Some((pi, _, _)) => {
                     let pp: &Placed = &out[pi];
-                    seat_on_parent(part, &params, pp.kind, &pp.params.clone(), k, n)
+                    seat_copy(part, &params, pp.kind, &pp.params.clone(), &sym, k)
                 }
             };
             // The unmirrored chain's pose.
@@ -249,6 +323,7 @@ fn place(
                 parent: parent.map(|p| p.0),
                 stage: part.stage,
                 paint: part.paint,
+                color: part.color,
             });
             for child in design.children(part.id) {
                 place(
