@@ -204,6 +204,38 @@ impl ShotPlan {
                 }
             }
         }
+        // `--material "tank=nullsteel,nose=cfrp"`: build every part of a kind from a material.
+        if let Some(list) = arg("--material") {
+            for (_, d) in designs.iter_mut() {
+                for kv in list.split(',') {
+                    if let Some((kind, id)) = kv.split_once('=') {
+                        for p in d
+                            .parts
+                            .iter_mut()
+                            .filter(|p| p.part.def().id == kind.trim())
+                        {
+                            p.material = id.trim().into();
+                        }
+                    }
+                }
+            }
+        }
+        // `--steps 1,4,9`: the design built up part by part, the first N parts of it (parents
+        // come before their children, so every step is a whole craft).
+        if let Some(list) = arg("--steps") {
+            let mut out = Vec::new();
+            for (name, d) in &designs {
+                for n in list
+                    .split(',')
+                    .filter_map(|n| n.trim().parse::<usize>().ok())
+                {
+                    let mut d = d.clone();
+                    d.parts.truncate(n.max(1));
+                    out.push((format!("{name}-step{n:02}"), d));
+                }
+            }
+            designs = out;
+        }
         let mut shots = Vec::new();
         for (name, d) in designs {
             for v in &views {

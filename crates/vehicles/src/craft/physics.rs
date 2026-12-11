@@ -541,7 +541,14 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
             16.0 * PI * r * l * (1.0 - nose * 0.35) * finish_factor(p)
         }
         PartKind::Satellite => p.get("mass_kg"),
-        PartKind::HeatShield => 140.0 * PI * p.get("radius").powi(2),
+        // A carrier structure (≈ 60 kg/m², honeycomb or a titanium skeleton) under the
+        // ablator at its density and thickness: Orion's 5 m shield is ≈ 1.4 t of 4 cm Avcoat.
+        PartKind::HeatShield => {
+            let r = p.get("radius");
+            let a = PI * r * r * 1.1;
+            let rho = p.material.as_ref().map_or(510.0, |m| m.density);
+            a * (60.0 + rho * p.get("thickness_cm") * 0.01)
+        }
         PartKind::ReactionWheel => {
             25.0 + 110.0 * p.get("radius").powi(3) + p.get("torque_knm") * 1.5
         }
@@ -552,6 +559,90 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
         }
         PartKind::Warhead => p.get("mass_kg"),
         PartKind::Seeker => 8.0 + 90.0 * p.get("radius").powi(2),
+        // ISS arrays ≈ 3.5 kg/m² of cells with their blanket and mast, Juno's ≈ 3.8 (rigid
+        // triple junction), roll-out arrays ≈ 2.6; plus the boom and its drive.
+        PartKind::SolarPanel => {
+            let (_, kg_m2) = super::systems::solar_cells(p.choice("cells"));
+            p.get("area") * kg_m2 + 6.0 + 0.4 * p.get("area").sqrt()
+        }
+        PartKind::Battery => {
+            let (wh_kg, _) = super::systems::battery_chemistry(p.choice("chemistry"));
+            p.get("capacity_kwh") * 1000.0 / wh_kg * 1.15 + 2.0
+        }
+        PartKind::PowerPlant => {
+            let kw = p.get("power_kw");
+            match p.choice("kind") {
+                // MMRTG: 110 W from 45 kg, 2.4 W/kg.
+                0 => kw * 1000.0 / 2.45,
+                // Shuttle fuel cell: 7 kW from 116 kg (60 W/kg).
+                1 => kw * 1000.0 / 60.0 + 10.0,
+                // Kilopower-class reactor with its shield and converters.
+                _ => 400.0 + 110.0 * kw.powf(0.9),
+            }
+        }
+        PartKind::Antenna => {
+            let d = p.get("diameter");
+            let base = match p.choice("kind") {
+                0 => 0.3 + 2.0 * d,
+                // A graphite dish ≈ 8 kg/m² with its feed and gimbal (MRO's 3 m is ≈ 60 kg).
+                1 => 8.0 * PI * (d * 0.5).powi(2) + 3.0,
+                2 => 25.0 * d * d,
+                _ => 6.0 + 120.0 * d * d,
+            };
+            base + 0.05 * p.get("power_w")
+        }
+        // ISS radiators ≈ 5 kg/m² of panel with fluid.
+        PartKind::Radiator => 5.0 * p.get("area") + 10.0,
+        PartKind::Habitat => {
+            let form = Form::of(kind, p);
+            let (a, v) = if p.choice("kind") == 3 {
+                let (rr, t) = (
+                    super::systems::ring_radius(p),
+                    super::systems::ring_tube_radius(p),
+                );
+                (4.0 * PI * PI * rr * t, 2.0 * PI * PI * rr * t * t)
+            } else {
+                (area, form.volume())
+            };
+            // Destiny: 14.5 t for 106 m³ under 120 m² of skin, outfitted (skin + racks).
+            let shell = match p.choice("kind") {
+                1 => a * 15.0 + v * 40.0,
+                2 => a * 60.0,
+                _ => a * 35.0 + v * 70.0,
+            };
+            shell + p.get("crew") * 90.0
+        }
+        PartKind::LifeSupport => {
+            let e = super::systems::eclss(p.choice("kind"));
+            let crew = p.get("crew");
+            let stores = e.makeup_kg_day * crew * p.get("days");
+            e.hardware_kg.0 + e.hardware_kg.1 * crew + stores
+        }
+        // The NASA Docking System ≈ 340 kg at 0.8 m.
+        PartKind::DockingPort => 330.0 * (p.get("radius") / 0.8).powi(2),
+        // ISS integrated truss ≈ 1.5 t per metre at 4.6 m wide with everything on it; a bare
+        // lattice ≈ 40 kg/m per metre of width.
+        PartKind::Truss => 40.0 * p.get("length") * p.get("width"),
+        PartKind::Float => {
+            let (l, r) = (p.get("length"), p.get("radius"));
+            match p.choice("kind") {
+                // Aluminium pontoon ≈ 8 kg/m² of skin plus struts.
+                0 => 2.0 * PI * r * l * 8.0 + 4.0 * l,
+                // Coated fabric bag with its gas bottle.
+                1 => 4.0 * PI * r * r * 1.2 + 6.0 + 2.0 * r * r * r,
+                _ => 4.0 * PI * r * r * 12.0,
+            }
+        }
+        PartKind::Custom => custom_mass(p, &mut propellant_kg, &mut prop),
+    };
+    // The structure scales with what it is made of (custom parts and shields already
+    // weigh their own material).
+    let dry = match &p.material {
+        Some(m) => {
+            let s = super::materials::structural_share(kind);
+            dry * (1.0 - s + s * m.structure_factor())
+        }
+        None => dry,
     };
     let total = dry + propellant_kg;
     MassInfo {
@@ -561,6 +652,31 @@ pub fn mass(kind: PartKind, p: &Params) -> MassInfo {
         com,
         inertia: inertia_of(&form, kind, total),
     }
+}
+
+/// A custom part's mass: its wall at its material's density, with frames and fittings, plus
+/// what it holds.
+pub fn custom_mass(p: &Params, propellant_kg: &mut f32, prop: &mut Option<Propellant>) -> f32 {
+    let (vol, area) = super::systems::custom_volume_area(p);
+    let rho = p.material.as_ref().map_or(2_840.0, |m| m.density);
+    let shell = area * p.get("wall_mm") * 1e-3 * rho * 1.25;
+    let inside = match p.choice("function") {
+        1 => {
+            let pr = propellant(p.choice("propellant"));
+            *prop = Some(pr);
+            *propellant_kg = vol * 0.94 * pr.density_kg_m3();
+            0.0
+        }
+        // Racks, floor and crew (see the habitat).
+        2 => vol * 70.0 + p.get("crew") * 90.0,
+        // Cells at 250 Wh/L and 160 Wh/kg.
+        3 => vol * 250_000.0 / 160.0,
+        4 => area * 2.0,
+        // Ballast: packed with the material itself.
+        6 => vol * rho,
+        _ => 0.0,
+    };
+    shell + inside
 }
 
 /// A shaped fuselage's mass from its skin: metal panels at their thickness and material,

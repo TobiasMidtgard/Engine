@@ -5503,6 +5503,7 @@ dependencies = [
  "bevy_ecs",
  "engine",
  "engine_physics",
+ "engine_space",
  "engine_ui",
  "engine_vehicles",
  "engine_vfx",

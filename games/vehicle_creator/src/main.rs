@@ -17,7 +17,9 @@ mod editor;
 mod flight;
 mod ground;
 mod hangar;
+mod mission;
 mod panel;
+mod sections;
 mod shape;
 mod shots;
 mod tunnel;
@@ -28,6 +30,13 @@ fn main() {
     let mut app = App::new();
     engine::core::log::init("info,wgpu=warn,naga=warn");
     engine::apply_cli_args(&mut app);
+    // The player's own materials, beside the built-in ones.
+    if let Ok(text) = std::fs::read_to_string(format!("{}/materials.json", editor::DESIGN_DIR)) {
+        match engine_vehicles::craft::materials::load_json(&text) {
+            Ok(n) => tracing::info!("loaded {n} materials from designs/materials.json"),
+            Err(e) => tracing::warn!("designs/materials.json: {e}"),
+        }
+    }
     let plan = shots::ShotPlan::from_args();
     let headless = app.world.resource::<EngineConfig>().headless;
     let start = std::env::args()

@@ -93,6 +93,7 @@ impl Plugin for VehiclesPlugin {
                         aero::aero_surfaces_system,
                         aero::propulsion_system,
                         craft::compile::lifting_gas_system,
+                        craft::compile::antigravity_system,
                         ship::spacecraft_system,
                         rocket::flight::rocket_forces_system,
                         ship::heating_system,

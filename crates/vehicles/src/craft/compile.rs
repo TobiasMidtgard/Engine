@@ -10,7 +10,7 @@
 //! - Wings, fins and rudders: [`AeroSurface`]s at their mean chords, with ailerons, elevators,
 //!   rudders, elevons and flaps from their control choice; rudders on boats work in water.
 //! - Jets, propellers and ship screws: [`Propulsor`]s.
-//! - Envelopes: [`LiftingGas`].
+//! - Envelopes: [`LiftingGas`]; exotic antigravity materials: [`Antigravity`].
 //! - Rockets and missiles: [`rocket_design`] for `rocket::spawn` (staging, Isp by pressure,
 //!   gimbals and guidance are the rocketry module's).
 
@@ -119,6 +119,84 @@ pub fn lifting_gas_system(
         forces.add_at(f.gravity * gas.ballast_kg, f.com);
         forces.add_at(f.gravity * gas.trim_kg, f.to_world(gas.trim_at));
     }
+}
+
+/// Exotic matter that pushes back against gravity (a material with the antigravity trait):
+/// an upward force of `lift_kg` × g × `level` at `center`, in air or vacuum alike. The pilot
+/// turns the field up and down with `VehicleControls::lift`.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Antigravity {
+    /// The weight the material cancels at full field, kg.
+    pub lift_kg: f32,
+    /// Where it pushes, body local.
+    pub center: Vec3,
+    /// Field strength, 0..1.
+    pub level: f32,
+    /// The field that balances the craft's weight (set by the trim; 1 when it can't).
+    pub balance: f32,
+    /// At the first step, set the field so the craft hangs weightless where it starts.
+    pub trim: bool,
+}
+
+impl Default for Antigravity {
+    fn default() -> Self {
+        Self {
+            lift_kg: 0.0,
+            center: Vec3::ZERO,
+            level: 1.0,
+            balance: 1.0,
+            trim: true,
+        }
+    }
+}
+
+/// Push every [`Antigravity`] body up by its field.
+pub fn antigravity_system(
+    mut q: Query<(
+        &mut Antigravity,
+        &mut crate::chassis::VehicleForces,
+        Option<&VehicleControls>,
+    )>,
+) {
+    /// Share of the full field the pilot can change per second.
+    const RATE: f32 = 0.2;
+    for (mut ag, mut forces, controls) in &mut q {
+        let f = forces.frame;
+        if f.gravity.length_squared() < 1e-6 || ag.lift_kg <= 0.0 {
+            continue;
+        }
+        if ag.trim {
+            ag.trim = false;
+            ag.level = (f.mass / ag.lift_kg).min(1.0);
+            ag.balance = ag.level;
+            // Trim the field fore and aft and side to side (as a ship's ballast is trimmed)
+            // so it pushes straight up through the centre of mass; its height stays, so a
+            // field above the centre of mass hangs the craft below it like a pendulum.
+            let com = f.rotation.inverse() * (f.com - f.position).as_vec3();
+            ag.center = Vec3::new(com.x, ag.center.y.max(com.y), com.z);
+        }
+        let input = controls.map_or(0.0, |c| c.lift);
+        ag.level = (ag.level + input * RATE * f.dt).clamp(0.0, 1.0);
+        forces.add_at(-f.gravity * ag.lift_kg * ag.level, f.to_world(ag.center));
+    }
+}
+
+/// The exotic lift of a craft's parts.
+pub fn antigravity(placed: &[Placed]) -> Option<Antigravity> {
+    let (mut kg, mut moment) = (0.0, Vec3::ZERO);
+    for p in placed {
+        let k = super::systems::antigravity_kg(p.kind, &p.params);
+        if k > 0.0 {
+            kg += k;
+            moment += p.to_craft(p.form().centroid()) * k;
+        }
+    }
+    (kg > 0.0).then(|| Antigravity {
+        lift_kg: kg,
+        center: moment / kg,
+        ..Default::default()
+    })
 }
 
 /// Marks a body spawned from a design (the design itself is the [`CraftDesign`] component
@@ -332,11 +410,23 @@ pub fn rocket_design(design: &CraftDesign, placed: &[Placed]) -> RocketDesign {
                 });
             }
             PartKind::HeatShield => {
+                // The shield's material sets how hot its face may run and how well it sheds
+                // heat by radiation; its char layer holds more heat the higher its specific
+                // heat (Avcoat ≈ 1 300 J/kg·K).
                 let r = p.params.get("radius");
+                let base = rocket::HeatShieldSpec::default();
+                let (max_t, eps, cp) = p
+                    .params
+                    .material
+                    .as_ref()
+                    .map_or((base.max_temperature_k, base.emissivity, 1_300.0), |m| {
+                        (m.max_temp_k, m.emissivity, m.specific_heat)
+                    });
                 spec.heat_shield = Some(rocket::HeatShieldSpec {
                     nose_radius_m: r * 1.2,
-                    heat_capacity_j_k: 2.0e5 * r * r,
-                    ..Default::default()
+                    heat_capacity_j_k: 2.0e5 * r * r * (cp / 1_300.0),
+                    max_temperature_k: max_t,
+                    emissivity: eps,
                 });
             }
             PartKind::Capsule => {
@@ -1455,6 +1545,9 @@ pub fn spawn(commands: &mut Commands, design: &CraftDesign, transform: Transform
     if let Some(g) = lifting_gas(&placed) {
         commands.entity(body).insert(g);
     }
+    if let Some(a) = antigravity(&placed) {
+        commands.entity(body).insert(a);
+    }
     if let Some(map) = measured_map(design) {
         commands.entity(body).insert(map);
     }
@@ -1505,6 +1598,13 @@ mod tests {
                     assert!(propulsion(&placed).is_some(), "{name}");
                     assert!(wheels(d.kind, &placed, mp.mass, mp.com).is_some(), "{name}");
                 }
+                // A boat without screws (a capsule afloat) only has to float.
+                CraftKind::Boat if !placed.iter().any(|p| p.kind == PartKind::Screw) => {
+                    assert!(
+                        matches!(collider(&placed).shape, ColliderShape::Compound(_)),
+                        "{name}"
+                    );
+                }
                 CraftKind::Boat => {
                     let p = propulsion(&placed).expect(name);
                     assert!(
@@ -1514,6 +1614,11 @@ mod tests {
                     );
                     let a = aircraft(d.kind, &placed).expect(name);
                     assert!(a.surfaces.iter().any(|s| s.water), "{name}");
+                }
+                CraftKind::Airship if lifting_gas(&placed).is_none() => {
+                    // Exotic lift instead of gas: it carries the craft.
+                    let a = antigravity(&placed).expect(name);
+                    assert!(a.lift_kg > mp.mass, "{name}: {} vs {}", a.lift_kg, mp.mass);
                 }
                 CraftKind::Airship => {
                     let g = lifting_gas(&placed).expect(name);
@@ -1525,7 +1630,10 @@ mod tests {
                     let rd = rocket_design(&d, &placed);
                     assert!(rd.check().is_empty(), "{name}: {:?}", rd.check());
                     let st = crate::rocket::stage_stats(&rd, G0, 0.0);
-                    assert!(!st.is_empty(), "{name}");
+                    let engines = placed
+                        .iter()
+                        .any(|p| matches!(p.kind, PartKind::RocketEngine | PartKind::Booster));
+                    assert!(!engines || !st.is_empty(), "{name}");
                 }
             }
         }

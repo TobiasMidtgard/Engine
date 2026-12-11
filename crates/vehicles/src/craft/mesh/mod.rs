@@ -18,6 +18,7 @@ pub mod links;
 pub mod materials;
 pub mod parts;
 pub mod shapes;
+pub mod station;
 
 use std::collections::HashMap;
 

@@ -12,6 +12,9 @@ pub enum Category {
     Structure,
     Propellant,
     Engines,
+    Power,
+    Crew,
+    Comms,
     Aero,
     Ground,
     Water,
@@ -20,11 +23,14 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 9] = [
+    pub const ALL: [Category; 12] = [
         Category::Command,
         Category::Structure,
         Category::Propellant,
         Category::Engines,
+        Category::Power,
+        Category::Crew,
+        Category::Comms,
         Category::Aero,
         Category::Ground,
         Category::Water,
@@ -38,6 +44,9 @@ impl Category {
             Category::Structure => "Structure",
             Category::Propellant => "Propellant",
             Category::Engines => "Engines",
+            Category::Power => "Power and heat",
+            Category::Crew => "Crew and life support",
+            Category::Comms => "Communications",
             Category::Aero => "Aero",
             Category::Ground => "Ground",
             Category::Water => "Water",
@@ -174,6 +183,47 @@ pub const HULLS: &[&str] = &["planing", "displacement"];
 pub const GASES: &[&str] = &["helium", "hydrogen", "hot air"];
 pub const SEEKERS: &[&str] = &["infrared", "radar"];
 pub const SKINS: &[&str] = &["aluminium", "carbon fibre", "steel", "wood and fabric"];
+pub const CELLS: &[&str] = &["silicon", "triple-junction GaAs", "roll-out thin film"];
+pub const CHEMISTRIES: &[&str] = &[
+    "lithium-ion",
+    "lithium-sulphur",
+    "solid state",
+    "nickel-hydrogen",
+];
+pub const PLANTS: &[&str] = &["radioisotope (RTG)", "fuel cell", "fission reactor"];
+pub const ANTENNAS: &[&str] = &[
+    "omni whip",
+    "parabolic dish",
+    "phased array",
+    "laser terminal",
+];
+pub const BANDS: &[&str] = &["S band (2.2 GHz)", "X band (8.4 GHz)", "Ka band (32 GHz)"];
+pub const HABITATS: &[&str] = &["rigid module", "inflatable", "cupola", "spin ring"];
+pub const ECLSS: &[&str] = &[
+    "open loop (LiOH, stored oxygen)",
+    "regenerative (ISS-like)",
+    "bioregenerative greenhouse",
+];
+pub const FLOATS: &[&str] = &["pontoon", "inflatable airbag", "buoy"];
+pub const SHAPES: &[&str] = &[
+    "cylinder",
+    "cone",
+    "sphere",
+    "capsule",
+    "box",
+    "torus",
+    "hex prism",
+    "wedge",
+];
+pub const FUNCTIONS: &[&str] = &[
+    "structure",
+    "propellant tank",
+    "habitat",
+    "battery",
+    "radiator",
+    "float",
+    "ballast",
+];
 
 /// A part type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -215,6 +265,17 @@ pub enum PartKind {
     GridFin,
     Fairing,
     Satellite,
+    SolarPanel,
+    Battery,
+    PowerPlant,
+    Antenna,
+    Radiator,
+    Habitat,
+    LifeSupport,
+    DockingPort,
+    Truss,
+    Float,
+    Custom,
 }
 
 /// A part type's catalogue entry.
@@ -958,8 +1019,20 @@ pub static CATALOG: &[PartDef] = &[
         Utility,
         false,
         true,
-        "Ablative shield for re-entry.",
-        [num("radius", "Radius", 0.3, 7.0, 1.95, 0.05, "m")]
+        "Shield for re-entry: an ablator (AVCOAT unless you pick another material) that chars \
+         and erodes, soaking up the heat; thicker takes a hotter entry.",
+        [
+            num("radius", "Radius", 0.3, 7.0, 1.95, 0.05, "m"),
+            num(
+                "thickness_cm",
+                "Ablator thickness",
+                0.5,
+                20.0,
+                4.0,
+                0.1,
+                "cm"
+            )
+        ]
     ),
     def!(
         ReactionWheel,
@@ -1024,6 +1097,186 @@ pub static CATALOG: &[PartDef] = &[
             num("nav_gain", "Navigation gain", 2.0, 6.0, 4.0, 0.1, "")
         ]
     ),
+    def!(
+        SolarPanel,
+        "solar_panel",
+        "Solar array",
+        Power,
+        false,
+        false,
+        "A wing of solar cells on a boom: power in sunlight, falling with the square of the \
+         distance from the Sun.",
+        [
+            num("area", "Cell area", 0.5, 600.0, 30.0, 0.5, "m²"),
+            num("aspect", "Length / width", 1.0, 14.0, 4.0, 0.1, ""),
+            pick("cells", "Cells", CELLS, 1.0)
+        ]
+    ),
+    def!(
+        Battery,
+        "battery",
+        "Battery",
+        Power,
+        false,
+        false,
+        "Stores power for the night side of an orbit and for peaks.",
+        [
+            num("capacity_kwh", "Capacity", 0.05, 2000.0, 12.0, 0.05, "kWh"),
+            pick("chemistry", "Chemistry", CHEMISTRIES, 0.0)
+        ]
+    ),
+    def!(
+        PowerPlant,
+        "power_plant",
+        "Power plant",
+        Power,
+        false,
+        false,
+        "Power that does not need the Sun: a radioisotope generator, a fuel cell burning \
+         hydrogen and oxygen, or a small fission reactor behind its shadow shield.",
+        [
+            pick("kind", "Kind", PLANTS, 0.0),
+            num("power_kw", "Electric power", 0.05, 2000.0, 0.11, 0.01, "kW")
+        ]
+    ),
+    def!(
+        Antenna,
+        "antenna",
+        "Antenna",
+        Comms,
+        false,
+        false,
+        "Talks to the ground: a bigger dish, a higher band or more power carries more data \
+         farther (the link is worked out against a 34 m deep-space station).",
+        [
+            pick("kind", "Kind", ANTENNAS, 1.0),
+            num("diameter", "Dish or aperture", 0.05, 12.0, 2.0, 0.05, "m"),
+            pick("band", "Band", BANDS, 1.0),
+            num("power_w", "Transmit power", 0.5, 2000.0, 20.0, 0.5, "W")
+        ]
+    ),
+    def!(
+        Radiator,
+        "radiator",
+        "Radiator",
+        Power,
+        false,
+        false,
+        "A two-sided panel that sheds the craft's waste heat into space by radiation \
+         (σεT⁴ from both faces).",
+        [
+            num("area", "Panel area", 0.5, 400.0, 20.0, 0.5, "m²"),
+            num(
+                "temp_k",
+                "Running temperature",
+                250.0,
+                1200.0,
+                290.0,
+                5.0,
+                "K"
+            )
+        ]
+    ),
+    def!(
+        Habitat,
+        "habitat",
+        "Habitat module",
+        Crew,
+        false,
+        true,
+        "Where a crew lives: a rigid aluminium module, an inflatable that packs small for \
+         launch, a cupola of windows, or a spinning ring that makes gravity.",
+        [
+            pick("kind", "Kind", HABITATS, 0.0),
+            num("radius", "Radius", 0.8, 12.0, 2.1, 0.05, "m"),
+            num("length", "Length", 0.8, 30.0, 7.0, 0.1, "m"),
+            num("crew", "Crew it houses", 0.0, 40.0, 3.0, 1.0, ""),
+            num("spin_rpm", "Spin (rings)", 0.0, 6.0, 3.0, 0.1, "rpm")
+        ]
+    ),
+    def!(
+        LifeSupport,
+        "life_support",
+        "Life support",
+        Crew,
+        false,
+        false,
+        "Keeps the air and water fit to live on: scrubs CO₂, makes oxygen, recycles water, \
+         and stores the consumables for the days it is sized for.",
+        [
+            pick("kind", "System", ECLSS, 1.0),
+            num("crew", "Crew it serves", 1.0, 40.0, 4.0, 1.0, ""),
+            num("days", "Supplies for", 1.0, 1500.0, 60.0, 1.0, "days")
+        ]
+    ),
+    def!(
+        DockingPort,
+        "docking_port",
+        "Docking port",
+        Structure,
+        false,
+        true,
+        "An androgynous docking ring with guide petals and a hatch.",
+        [num("radius", "Radius", 0.3, 3.0, 0.8, 0.05, "m")]
+    ),
+    def!(
+        Truss,
+        "truss",
+        "Truss",
+        Structure,
+        false,
+        true,
+        "A square lattice girder: carries arrays and radiators far from the modules.",
+        [
+            num("length", "Length", 0.5, 60.0, 10.0, 0.1, "m"),
+            num("width", "Width", 0.3, 8.0, 1.8, 0.05, "m")
+        ]
+    ),
+    def!(
+        Float,
+        "float",
+        "Float",
+        Water,
+        false,
+        false,
+        "Keeps a craft on the water: a seaplane pontoon, an airbag that inflates for a \
+         splashdown, or a round buoy.",
+        [
+            pick("kind", "Kind", FLOATS, 0.0),
+            num("length", "Length", 0.3, 20.0, 4.0, 0.05, "m"),
+            num("radius", "Radius", 0.1, 3.0, 0.45, 0.01, "m")
+        ]
+    ),
+    def!(
+        Custom,
+        "custom",
+        "Custom part",
+        Structure,
+        false,
+        true,
+        "A part of your own: pick a shape, size it, give it a wall and a material, and say \
+         what it does. Its mass, volume and strength come from what it is made of.",
+        [
+            pick("shape", "Shape", SHAPES, 0.0),
+            pick("function", "What it does", FUNCTIONS, 0.0),
+            num("length", "Length", 0.05, 60.0, 2.0, 0.05, "m"),
+            num(
+                "radius_bottom",
+                "Radius (bottom)",
+                0.02,
+                15.0,
+                1.0,
+                0.01,
+                "m"
+            ),
+            num("radius_top", "Radius (top)", 0.0, 15.0, 1.0, 0.01, "m"),
+            num("width", "Width", 0.05, 40.0, 2.0, 0.05, "m"),
+            num("depth", "Depth", 0.05, 40.0, 2.0, 0.05, "m"),
+            num("wall_mm", "Wall", 0.2, 300.0, 4.0, 0.1, "mm"),
+            pick("propellant", "Propellant (tanks)", PROPELLANTS, 0.0),
+            num("crew", "Crew (habitats)", 0.0, 40.0, 2.0, 1.0, "")
+        ]
+    ),
 ];
 
 impl PartKind {
@@ -1080,6 +1333,13 @@ pub fn default_child_node(child: PartKind, parent_node: &str) -> &'static str {
             PartKind::Gear | PartKind::Leg => "mount",
             PartKind::BoosterLeg | PartKind::GridFin | PartKind::Fairing => "mount",
             PartKind::RadialDecoupler | PartKind::Rcs => "mount",
+            PartKind::SolarPanel
+            | PartKind::Radiator
+            | PartKind::Battery
+            | PartKind::PowerPlant
+            | PartKind::Antenna
+            | PartKind::LifeSupport
+            | PartKind::Float => "mount",
             PartKind::CarBody | PartKind::Hull | PartKind::Gondola | PartKind::Motor => "top",
             _ => "side",
         };
@@ -1140,6 +1400,17 @@ mod tests {
             PartKind::GridFin,
             PartKind::Fairing,
             PartKind::Satellite,
+            PartKind::SolarPanel,
+            PartKind::Battery,
+            PartKind::PowerPlant,
+            PartKind::Antenna,
+            PartKind::Radiator,
+            PartKind::Habitat,
+            PartKind::LifeSupport,
+            PartKind::DockingPort,
+            PartKind::Truss,
+            PartKind::Float,
+            PartKind::Custom,
         ];
         assert_eq!(kinds.len(), CATALOG.len());
         for k in kinds {

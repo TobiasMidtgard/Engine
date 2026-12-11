@@ -32,11 +32,13 @@ pub mod compile;
 pub mod engine;
 pub mod geometry;
 pub mod loft;
+pub mod materials;
 pub mod mesh;
 pub mod physics;
 pub mod presets;
 pub mod resolve;
 pub mod stats;
+pub mod systems;
 pub mod tunnel;
 
 use std::collections::BTreeMap;
@@ -282,6 +284,16 @@ pub struct Part {
     /// The freeform shape of a shaped fuselage ([`loft::Loft`]); `None` takes the default.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shape: Option<loft::Loft>,
+    /// What it is made of ([`materials`] id); empty: the part's usual build.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub material: String,
+    /// Off: an engine that will not light, a panel left folded, a system switched off.
+    #[serde(skip_serializing_if = "is_true")]
+    pub enabled: bool,
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
 }
 
 impl Default for Part {
@@ -297,6 +309,8 @@ impl Default for Part {
             paint: 0,
             label: String::new(),
             shape: None,
+            material: String::new(),
+            enabled: true,
         }
     }
 }
@@ -332,6 +346,12 @@ impl Part {
         if self.part == PartKind::Fuselage {
             p.shape = Some(Arc::new(self.loft()));
         }
+        p.material = materials::get(&self.material).or_else(|| match self.part {
+            // A heat shield is an ablator even when the designer picked none.
+            PartKind::HeatShield => materials::get("avcoat"),
+            _ => None,
+        });
+        p.enabled = self.enabled;
         p
     }
 
@@ -348,6 +368,10 @@ pub struct Params {
     pub values: Vec<(&'static str, f32)>,
     /// A shaped fuselage's loft as designed (before its stretch sliders).
     pub shape: Option<Arc<loft::Loft>>,
+    /// What the part is made of, when the designer picked a material.
+    pub material: Option<Arc<materials::Material>>,
+    /// The part is switched on (see [`Part::enabled`]).
+    pub enabled: bool,
 }
 
 impl Params {
@@ -361,6 +385,8 @@ impl Params {
                 .map(|s| (s.key, param_of(kind, set, s.key)))
                 .collect(),
             shape: None,
+            material: None,
+            enabled: true,
         }
     }
 
@@ -410,6 +436,13 @@ impl Params {
         if let Some(s) = &self.shape {
             h ^= s.hash();
             h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        if let Some(m) = &self.material {
+            h ^= m.hash();
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+        if !self.enabled {
+            h = h.rotate_left(17) ^ 0x5bd1_e995;
         }
         h
     }

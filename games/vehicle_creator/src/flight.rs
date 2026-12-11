@@ -252,6 +252,9 @@ pub fn start(world: &mut World) {
             CraftKind::Boat => "the test helm loops the basin",
             CraftKind::Plane if air.is_some() => "level flight along the runway",
             CraftKind::Plane => "take-off run, rotate, climb out",
+            CraftKind::Airship if design.parts.iter().any(|p| !p.material.is_empty()) => {
+                "rise on the field to 40 m, then engines ahead"
+            }
             CraftKind::Airship => "drop ballast, engines ahead",
             _ => "first stage lit, the next ones staged as each burns out",
         }
@@ -470,6 +473,18 @@ pub fn stop(world: &mut World) {
 
 /// Steering toward a point (x, z) from the body's pose: −1 (left) .. 1 (right), and how far
 /// off the nose the point is (radians, positive to the right).
+/// Elevator that holds the nose level: a craft on exotic lift hangs from its field almost
+/// at its centre of mass, with little pendulum to right it, so its pilot flies it level.
+pub fn level_pitch(tf: &Transform, angular: Vec3) -> f32 {
+    let nose = (tf.rotation * Vec3::NEG_Z)
+        .y
+        .clamp(-1.0, 1.0)
+        .asin()
+        .to_degrees();
+    let rate = angular.dot(tf.rotation * Vec3::X).to_degrees();
+    (-nose * 0.08 - rate * 0.25).clamp(-1.0, 1.0)
+}
+
 pub fn steer_to(tf: &Transform, target: Vec2) -> (f32, f32) {
     let p = tf.translation.as_vec3();
     let local = tf.rotation.inverse() * (Vec3::new(target.x, p.y, target.y) - p);
@@ -593,6 +608,7 @@ pub fn pilot(
         Option<&engine_vehicles::Wheels>,
         Option<&engine_vehicles::drivetrain::Drivetrain>,
         Option<&engine_vehicles::crash::CarDamage>,
+        Option<&mut engine_vehicles::craft::compile::Antigravity>,
     )>,
 ) {
     let Some(body) = flight.body else {
@@ -601,7 +617,7 @@ pub fn pilot(
     for mut t in &mut craft {
         t.translation.y = -10_000.0;
     }
-    let Ok((tf, mut c, mut rocket, tel, vel, aircraft, wheels, drivetrain, damage)) =
+    let Ok((tf, mut c, mut rocket, tel, vel, aircraft, wheels, drivetrain, damage, antigravity)) =
         q.get_mut(body)
     else {
         return;
@@ -718,10 +734,24 @@ pub fn pilot(
                     c.throttle = (0.5 + (set - v) * 0.05).clamp(0.05, 0.9);
                 }
             }
-            CraftKind::Airship => {
-                c.lift = if t < 4.0 { 1.0 } else { 0.0 };
-                c.throttle = 0.8;
-            }
+            CraftKind::Airship => match antigravity {
+                // Exotic lift: rise to 40 m and hold it by the field (a spring on the height,
+                // damped by the climb rate, about the field that balances the weight).
+                Some(mut ag) if !ag.trim => {
+                    let goal = ground::start_for(CraftKind::Airship).y + 40.0;
+                    let vs = tel.map_or(0.0, |t| t.vertical_speed);
+                    let e = goal - tf.translation.y as f32;
+                    ag.level = (ag.balance * (1.0 + 0.04 * e - 0.12 * vs)).clamp(0.0, 1.0);
+                    c.lift = 0.0;
+                    c.throttle = if t < 6.0 { 0.0 } else { 0.8 };
+                    c.pitch = level_pitch(tf, vel.map_or(Vec3::ZERO, |v| v.angular));
+                }
+                Some(_) => c.throttle = 0.0,
+                None => {
+                    c.lift = if t < 4.0 { 1.0 } else { 0.0 };
+                    c.throttle = 0.8;
+                }
+            },
             CraftKind::Rocket | CraftKind::Missile | CraftKind::Spaceship => {
                 c.throttle = 1.0;
                 if let Some(r) = rocket.as_mut() {
@@ -1324,6 +1354,91 @@ mod tests {
             d.x.abs() < ground::BASIN_HALF.x && d.y.abs() < ground::BASIN_HALF.y,
             "left the basin: {d:?}"
         );
+    }
+
+    /// The splashdown capsule rides upright in the basin on its airbags.
+    #[test]
+    fn the_splashdown_capsule_floats_upright() {
+        let mut app = app();
+        let boat = spawn(&mut app, "splashdown_capsule");
+        step(&mut app, 10.0, |_| {});
+        let (tf, v) = pose(&app, boat);
+        let y = tf.translation.y as f32;
+        let up = (tf.rotation * Vec3::Y).y;
+        println!(
+            "capsule afloat at y {y:.2} (water {}), {v:.2} m/s, up {up:.2}",
+            ground::WATER_Y
+        );
+        assert!(
+            (y - ground::WATER_Y).abs() < 2.5 && v < 1.0,
+            "not floating: y {y:.2}, {v:.2} m/s"
+        );
+        assert!(up > 0.9, "capsized: up {up:.2}");
+    }
+
+    /// The levium skiff hangs weightless on its field where it starts, rises when the field
+    /// is turned up and holds a height with the test pilot's loop.
+    #[test]
+    fn the_levium_skiff_floats_on_its_field() {
+        let mut app = app();
+        let skiff = spawn(&mut app, "levium_skiff");
+        let y0 = pose(&app, skiff).0.translation.y;
+        step(&mut app, 4.0, |_| {});
+        let ag = *app
+            .world
+            .get::<craft::compile::Antigravity>(skiff)
+            .expect("no antigravity");
+        println!(
+            "skiff: {:.1} t of lift, balanced at {:.2} of the field",
+            ag.lift_kg / 1000.0,
+            ag.balance
+        );
+        assert!(ag.balance > 0.3 && ag.balance < 0.99, "{}", ag.balance);
+        let (tf, v) = pose(&app, skiff);
+        assert!(
+            (tf.translation.y - y0).abs() < 1.0 && v < 0.5,
+            "drifted: {:.2} m, {v:.2} m/s",
+            tf.translation.y - y0
+        );
+        step(&mut app, 5.0, |app| {
+            app.world.get_mut::<VehicleControls>(skiff).unwrap().lift = 1.0;
+        });
+        let rise = pose(&app, skiff).0.translation.y - y0;
+        println!("skiff rose {rise:.1} m with the field up");
+        assert!(rise > 3.0, "rose only {rise:.1} m");
+        let up = (pose(&app, skiff).0.rotation * Vec3::Y).y;
+        assert!(up > 0.9, "tipped: up {up:.2}");
+        // Engines ahead with the field back at balance: it cruises level.
+        // The test pilot's loop: hold this height with the field, the nose level with
+        // the elevators.
+        let hold = pose(&app, skiff).0.translation.y as f32;
+        let mut worst = 1.0f32;
+        let mut t = 0.0;
+        step(&mut app, 16.0, |app| {
+            t += 1.0 / 60.0;
+            let (tf, _) = pose(app, skiff);
+            let v = *app.world.get::<Velocity>(skiff).unwrap();
+            {
+                let mut ag = app
+                    .world
+                    .get_mut::<craft::compile::Antigravity>(skiff)
+                    .unwrap();
+                let e = hold - tf.translation.y as f32;
+                ag.level = (ag.balance * (1.0 + 0.04 * e - 0.12 * v.linear.y)).clamp(0.0, 1.0);
+            }
+            let mut c = app.world.get_mut::<VehicleControls>(skiff).unwrap();
+            c.lift = 0.0;
+            c.throttle = if t < 4.0 { 0.0 } else { 0.8 };
+            c.pitch = level_pitch(&tf, v.angular);
+            worst = worst.min((tf.rotation * Vec3::Y).y);
+        });
+        let vel = app.world.get::<Velocity>(skiff).unwrap().linear;
+        let v = vel.length();
+        println!(
+            "skiff cruising at {v:.1} m/s (climbing {:.1}), worst up {worst:.2}",
+            vel.y
+        );
+        assert!(worst > 0.9, "pitched over: up {worst:.2}");
     }
 
     /// The propeller plane takes off down the runway and climbs out along its line, not

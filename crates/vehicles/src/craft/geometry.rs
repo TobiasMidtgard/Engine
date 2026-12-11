@@ -597,6 +597,49 @@ impl Form {
                     half: s * 0.5,
                 }
             }
+            PartKind::SolarPanel | PartKind::Radiator => {
+                let (l, w) = super::systems::panel_dims(kind, p);
+                let boom = super::systems::PANEL_BOOM;
+                Form::Box {
+                    center: Vec3::new(boom + l * 0.5, 0.0, 0.0),
+                    half: Vec3::new(l * 0.5, 0.025, w * 0.5),
+                }
+            }
+            PartKind::Battery
+            | PartKind::PowerPlant
+            | PartKind::Antenna
+            | PartKind::LifeSupport => {
+                let size = super::systems::box_dims(kind, p);
+                Form::Box {
+                    center: Vec3::new(size.x * 0.5, 0.0, 0.0),
+                    half: size * 0.5,
+                }
+            }
+            PartKind::Float => {
+                let (l, r) = (p.get("length"), p.get("radius"));
+                let strut = super::systems::float_strut(p);
+                let half = match p.choice("kind") {
+                    0 => Vec3::new(r, r, l * 0.5),
+                    _ => Vec3::splat(r),
+                };
+                Form::Box {
+                    center: Vec3::new(strut + half.x, 0.0, 0.0),
+                    half,
+                }
+            }
+            PartKind::Habitat => lathe(super::systems::habitat_stations(p)),
+            PartKind::DockingPort => {
+                let r = p.get("radius");
+                lathe(vec![(-r * 0.3, r * 1.08), (0.0, r * 1.08), (r * 0.3, r)])
+            }
+            PartKind::Truss => Form::Lathe {
+                stations: vec![
+                    (-p.get("length") * 0.5, p.get("width") * 0.5),
+                    (p.get("length") * 0.5, p.get("width") * 0.5),
+                ],
+                square: 1.0,
+            },
+            PartKind::Custom => custom_form(p),
             PartKind::Hull => Form::Hull(HullShape::of(p)),
             PartKind::Fuselage => Form::Loft(std::sync::Arc::new(p.loft())),
             PartKind::Gondola => {
@@ -986,6 +1029,30 @@ pub fn nodes(kind: PartKind, p: &Params) -> Vec<Node> {
                 ),
             ]
         }
+        PartKind::SolarPanel
+        | PartKind::Radiator
+        | PartKind::Battery
+        | PartKind::PowerPlant
+        | PartKind::Antenna
+        | PartKind::LifeSupport
+        | PartKind::Float => vec![node("mount", Vec3::ZERO, Vec3::NEG_X, 0.0)],
+        PartKind::Habitat if p.choice("kind") == 3 => {
+            let hub = super::systems::ring_hub_radius(p);
+            let h = super::systems::ring_tube_radius(p);
+            vec![
+                node("top", Vec3::new(0.0, h, 0.0), up, hub),
+                node("bottom", Vec3::new(0.0, -h, 0.0), down, hub),
+            ]
+        }
+        PartKind::Custom if matches!(p.choice("shape"), 4 | 7) => {
+            let (l, w) = (p.get("length"), p.get("width"));
+            let r = w * 0.5;
+            vec![
+                node("top", Vec3::new(0.0, l * 0.5, 0.0), up, r),
+                node("bottom", Vec3::new(0.0, -l * 0.5, 0.0), down, r),
+                node("side", Vec3::new(w * 0.5, 0.0, 0.0), Vec3::X, 0.0),
+            ]
+        }
         PartKind::Motor => vec![node("top", Vec3::ZERO, up, 0.0)],
         PartKind::Fuselage => {
             let l = p.loft();
@@ -1025,6 +1092,66 @@ pub fn nodes(kind: PartKind, p: &Params) -> Vec<Node> {
                 side(&form),
             ]
         }
+    }
+}
+
+/// A custom part's outline: bodies of revolution for the round shapes, a box for boxes and
+/// wedges, a flat disc around a torus.
+pub fn custom_form(p: &Params) -> Form {
+    let (l, rb, rt) = (p.get("length"), p.get("radius_bottom"), p.get("radius_top"));
+    let (w, d) = (p.get("width"), p.get("depth"));
+    let lathe = |stations: Vec<(f32, f32)>| Form::Lathe {
+        stations,
+        square: 0.0,
+    };
+    let h = l * 0.5;
+    match p.choice("shape") {
+        // Cone: the top radius runs to a point.
+        1 => lathe(vec![(-h, rb), (h, rt.min(rb * 0.999).max(0.0))]),
+        2 => {
+            let r = rb;
+            lathe(
+                (0..=12)
+                    .map(|k| {
+                        let a = PI * (k as f32 / 12.0 - 0.5);
+                        (
+                            r * a.sin(),
+                            (r * a.cos()).max(if k == 0 || k == 12 { 0.0 } else { 0.01 }),
+                        )
+                    })
+                    .collect(),
+            )
+        }
+        3 => {
+            let r = rb;
+            let body = (l - 2.0 * r).max(0.0) * 0.5;
+            let mut st = Vec::new();
+            for k in 0..=6 {
+                let a = PI * 0.5 * (k as f32 / 6.0);
+                st.push((
+                    -body - r * a.cos(),
+                    (r * a.sin()).max(if k == 0 { 0.0 } else { 0.01 }),
+                ));
+            }
+            for k in 0..=6 {
+                let a = PI * 0.5 * (k as f32 / 6.0);
+                st.push((
+                    body + r * a.sin(),
+                    (r * a.cos()).max(if k == 6 { 0.0 } else { 0.01 }),
+                ));
+            }
+            lathe(st)
+        }
+        4 | 7 => Form::Box {
+            center: Vec3::ZERO,
+            half: Vec3::new(w * 0.5, h, d * 0.5),
+        },
+        // Torus: the ring radius is the bottom radius, the tube's the top radius.
+        5 => {
+            let tube = rt.clamp(0.02, rb * 0.95);
+            lathe(vec![(-tube, rb + tube), (tube, rb + tube)])
+        }
+        _ => lathe(vec![(-h, rb), (h, rt)]),
     }
 }
 

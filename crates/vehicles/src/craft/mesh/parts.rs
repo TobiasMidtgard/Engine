@@ -184,8 +184,68 @@ pub fn draw(kind: PartKind, p: &Params, paint: Paint, ctx: Context) -> Drawn {
         PartKind::GridFin => super::launcher::grid_fin(&mut d, p, paint),
         PartKind::Fairing => super::launcher::fairing(&mut d, p, paint),
         PartKind::Satellite => super::launcher::satellite(&mut d, p, paint),
+        PartKind::SolarPanel => super::station::solar_panel(&mut d, p),
+        PartKind::Battery => super::station::battery(&mut d, p),
+        PartKind::PowerPlant => super::station::power_plant(&mut d, p),
+        PartKind::Antenna => super::station::antenna(&mut d, p),
+        PartKind::Radiator => super::station::radiator(&mut d, p),
+        PartKind::Habitat => super::station::habitat(&mut d, p, paint),
+        PartKind::LifeSupport => super::station::life_support(&mut d, p),
+        PartKind::DockingPort => super::station::docking_port(&mut d, p),
+        PartKind::Truss => super::station::truss(&mut d, p),
+        PartKind::Float => super::station::float(&mut d, p, paint),
+        PartKind::Custom => super::station::custom(&mut d, p, paint),
+    }
+    if let Some(m) = &p.material {
+        made_of(&mut d, kind, m);
     }
     d
+}
+
+/// Show a part's chosen material on its structure: the painted, bare-metal, foam and
+/// composite pieces (and a heat shield's ablator) take the material's own surface.
+fn made_of(d: &mut Drawn, kind: PartKind, m: &crate::craft::materials::Material) {
+    // The default shield material keeps the charred honeycomb it has always had.
+    if kind == PartKind::HeatShield && m.id == "avcoat" {
+        return;
+    }
+    let Some(i) = crate::craft::materials::index_of(&m.id) else {
+        return;
+    };
+    let made = Mat::Made(i as u16);
+    let swap = |mat: &mut Mat| {
+        let structural = match *mat {
+            Mat::Panels(_)
+            | Mat::Gloss(_)
+            | Mat::Satin(_)
+            | Mat::Fabric(_)
+            | Mat::Foam
+            | Mat::Stainless
+            | Mat::Aluminium
+            | Mat::Carbon => true,
+            Mat::Ablator => kind == PartKind::HeatShield,
+            _ => false,
+        };
+        if structural {
+            *mat = made;
+        }
+    };
+    for piece in &mut d.fixed {
+        swap(&mut piece.mat);
+    }
+    for mover in &mut d.movers {
+        let pieces = match mover {
+            Mover::Surface { pieces, .. }
+            | Mover::Prop { pieces, .. }
+            | Mover::Swing { pieces, .. }
+            | Mover::Strut { pieces, .. }
+            | Mover::Link { pieces, .. } => pieces,
+            Mover::Wheel { .. } => continue,
+        };
+        for piece in pieces {
+            swap(&mut piece.mat);
+        }
+    }
 }
 
 pub(super) fn add(d: &mut Drawn, mat: Mat, mesh: Mesh) {
@@ -230,12 +290,12 @@ fn skin_plate(
 }
 
 /// A band (short cylinder) of radius `r` from `y0` to `y1`, with closed ends.
-fn band(y0: f32, y1: f32, r: f32, seg: usize) -> Mesh {
+pub(super) fn band(y0: f32, y1: f32, r: f32, seg: usize) -> Mesh {
     revolve(&[(y0, 0.0), (y0, r), (y1, r), (y1, 0.0)], seg, 0.0, 30.0)
 }
 
 /// A raised ring (weld land or joint) on a cylinder.
-fn ring(y: f32, r: f32, h: f32, out: f32, seg: usize) -> Mesh {
+pub(super) fn ring(y: f32, r: f32, h: f32, out: f32, seg: usize) -> Mesh {
     revolve(
         &[
             (y - h * 0.5, r - 0.002),

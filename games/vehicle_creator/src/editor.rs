@@ -296,6 +296,44 @@ impl Editor {
         self.selected = parent.or_else(|| self.design.root().map(|r| r.id));
     }
 
+    /// Copy the selected part with everything on it onto the same parent: beside it on the
+    /// skin (between its symmetry copies), or on the skin where its node is taken.
+    pub fn copy_selected(&mut self) {
+        let Some(id) = self.selected else {
+            return;
+        };
+        let Some(src) = self.design.part(id).cloned() else {
+            return;
+        };
+        let Some(parent) = src.parent else {
+            return;
+        };
+        fn copy_tree(d: &mut CraftDesign, from: u32, to: u32) {
+            let kids: Vec<Part> = d.children(from).cloned().collect();
+            for k in kids {
+                let old = k.id;
+                let new = d.add(k, Some(to));
+                copy_tree(d, old, new);
+            }
+        }
+        let mut new_id = None;
+        self.edit(|d| {
+            let mut top = src.clone();
+            if top.attach.node == "surface" {
+                let step = 360.0 / (2.0 * top.symmetry.copies().max(1) as f32);
+                top.attach.around_deg = (top.attach.around_deg + step).rem_euclid(360.0);
+            } else {
+                top.attach = Attach::surface(0.5, 90.0);
+            }
+            let nid = d.add(top, Some(parent));
+            copy_tree(d, id, nid);
+            new_id = Some(nid);
+        });
+        if new_id.is_some() {
+            self.selected = new_id;
+        }
+    }
+
     pub fn selected_part(&self) -> Option<&Part> {
         self.selected.and_then(|id| self.design.part(id))
     }

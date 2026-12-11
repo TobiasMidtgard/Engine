@@ -1,0 +1,1051 @@
+//! Spacecraft systems and station parts: solar wings and radiators on their booms, batteries,
+//! power plants, antennas, habitat modules (rigid, inflatable, cupola, spin ring), life
+//! support racks, docking ports, lattice trusses, floats and the custom part, each built from
+//! the same sizes its physics and collider use (`craft::systems`, `geometry::Form`).
+
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
+
+use engine_core::math::{Quat, Vec2, Vec3};
+use engine_render::Mesh;
+
+use super::materials::Mat;
+use super::parts::{Drawn, Paint, add, band, ring};
+use super::shapes::*;
+use crate::craft::Params;
+use crate::craft::catalog::PartKind;
+use crate::craft::geometry::{Form, custom_form};
+use crate::craft::systems::{self, PANEL_BOOM};
+use crate::models::aircraft::toolkit::{self, merged};
+
+/// White thermal blanket (station module covers, radiators).
+const BLANKET: u32 = 0xe9e7e0;
+const RADIATOR: u32 = 0xf3f3ef;
+const SIGNAL: u32 = 0xe8612b;
+
+/// +Y turned onto +X (bodies of revolution laid along a mount's outward axis).
+fn y_to_x() -> Quat {
+    Quat::from_rotation_z(-FRAC_PI_2)
+}
+
+/// +Y turned onto +Z.
+fn y_to_z() -> Quat {
+    Quat::from_rotation_x(FRAC_PI_2)
+}
+
+fn seg_for(r: f32) -> usize {
+    ((40.0 + r * 14.0) as usize).clamp(32, 112)
+}
+
+/// A flat polygon face (both windings fixed to `n`).
+fn face(pts: &[Vec3], n: Vec3) -> Mesh {
+    let (u, v) = if n.y.abs() > 0.9 {
+        (Vec3::X, Vec3::Z)
+    } else {
+        (n.cross(Vec3::Y).normalize_or(Vec3::X), Vec3::Y)
+    };
+    toolkit::fan(pts, n, |p| Vec2::new(p.dot(u), p.dot(v)))
+}
+
+/// The boom and hinge a wing-like panel hangs off (solar arrays, radiators).
+fn boom(d: &mut Drawn, w: f32) {
+    let r = (0.03 + w * 0.012).min(0.12);
+    add(
+        d,
+        Mat::Gunmetal,
+        rod(Vec3::ZERO, Vec3::X * PANEL_BOOM, r, 14),
+    );
+    add(
+        d,
+        Mat::Aluminium,
+        rbox(Vec3::X * 0.06, Vec3::new(0.06, r * 2.2, r * 2.2), 0.01),
+    );
+    // The drive and yoke at the panel's root.
+    add(
+        d,
+        Mat::Gunmetal,
+        rbox(
+            Vec3::X * (PANEL_BOOM - 0.04),
+            Vec3::new(0.04, r * 1.4, (w * 0.5).min(r * 6.0)),
+            0.01,
+        ),
+    );
+}
+
+pub fn solar_panel(d: &mut Drawn, p: &Params) {
+    let (l, w) = systems::panel_dims(PartKind::SolarPanel, p);
+    boom(d, w);
+    let x0 = PANEL_BOOM;
+    // Blankets folded accordion-style when stowed; drawn deployed as hinged panels with a
+    // gap between them and a frame round each.
+    let n = ((l / w.max(0.3)).round() as usize)
+        .clamp(1, 16)
+        .max((l / 2.5).ceil() as usize)
+        .min(40);
+    let step = l / n as f32;
+    let gap = (step * 0.03).min(0.04);
+    let t = 0.012;
+    for k in 0..n {
+        let c = Vec3::new(x0 + (k as f32 + 0.5) * step, 0.0, 0.0);
+        add(
+            d,
+            Mat::Solar,
+            rbox(c, Vec3::new(step * 0.5 - gap, t, w * 0.5 - 0.02), 0.002),
+        );
+        add(
+            d,
+            Mat::Aluminium,
+            merged([
+                rbox(
+                    c + Vec3::Z * (w * 0.5 - 0.012),
+                    Vec3::new(step * 0.5 - gap * 0.5, t * 1.4, 0.014),
+                    0.003,
+                ),
+                rbox(
+                    c - Vec3::Z * (w * 0.5 - 0.012),
+                    Vec3::new(step * 0.5 - gap * 0.5, t * 1.4, 0.014),
+                    0.003,
+                ),
+                rbox(
+                    c + Vec3::X * (step * 0.5 - gap),
+                    Vec3::new(0.008, t * 1.4, w * 0.5),
+                    0.003,
+                ),
+            ]),
+        );
+    }
+    // A mast down the middle on the back of big wings.
+    if l > 6.0 {
+        add(
+            d,
+            Mat::Gunmetal,
+            rod(
+                Vec3::new(x0, -t * 3.0, 0.0),
+                Vec3::new(x0 + l, -t * 3.0, 0.0),
+                0.03 + w * 0.004,
+                10,
+            ),
+        );
+    }
+}
+
+pub fn radiator(d: &mut Drawn, p: &Params) {
+    let (l, w) = systems::panel_dims(PartKind::Radiator, p);
+    boom(d, w);
+    let x0 = PANEL_BOOM;
+    let n = ((l / 2.0).ceil() as usize).clamp(1, 30);
+    let step = l / n as f32;
+    let t = 0.02;
+    for k in 0..n {
+        let c = Vec3::new(x0 + (k as f32 + 0.5) * step, 0.0, 0.0);
+        add(
+            d,
+            Mat::Satin(RADIATOR),
+            rbox(c, Vec3::new(step * 0.5 - 0.03, t, w * 0.5 - 0.03), 0.006),
+        );
+    }
+    // Coolant manifolds along both long edges.
+    for s in [-1.0f32, 1.0] {
+        add(
+            d,
+            Mat::Gunmetal,
+            rod(
+                Vec3::new(x0, 0.0, s * (w * 0.5 - 0.02)),
+                Vec3::new(x0 + l, 0.0, s * (w * 0.5 - 0.02)),
+                0.03,
+                10,
+            ),
+        );
+    }
+}
+
+pub fn battery(d: &mut Drawn, p: &Params) {
+    let s = systems::box_dims(PartKind::Battery, p);
+    let c = Vec3::new(s.x * 0.5, 0.0, 0.0);
+    add(
+        d,
+        Mat::Satin(0x3a3d42),
+        rbox(c, s * 0.5, s.min_element() * 0.06),
+    );
+    // Cooling ribs across the top and a connector block.
+    let n = 6;
+    for k in 0..n {
+        let z = -s.z * 0.4 + s.z * 0.8 * k as f32 / (n - 1) as f32;
+        add(
+            d,
+            Mat::Aluminium,
+            rbox(
+                Vec3::new(s.x * 0.5, s.y * 0.5 + s.y * 0.02, z),
+                Vec3::new(s.x * 0.45, s.y * 0.03, s.z * 0.02),
+                0.002,
+            ),
+        );
+    }
+    add(
+        d,
+        Mat::Satin(SIGNAL),
+        rbox(
+            Vec3::new(s.x, s.y * 0.25, 0.0),
+            Vec3::new(s.x * 0.04, s.y * 0.1, s.z * 0.15),
+            0.004,
+        ),
+    );
+}
+
+pub fn power_plant(d: &mut Drawn, p: &Params) {
+    let s = systems::box_dims(PartKind::PowerPlant, p);
+    match p.choice("kind") {
+        // RTG: a finned cylinder off its mount on a short stand.
+        0 => {
+            let r = s.y * 0.22;
+            let x0 = 0.5;
+            add(
+                d,
+                Mat::Gunmetal,
+                rod(Vec3::ZERO, Vec3::X * x0, r * 0.35, 12),
+            );
+            add(
+                d,
+                Mat::Niobium,
+                placed(
+                    revolve(
+                        &[
+                            (0.0, 0.0),
+                            (0.0, r * 0.8),
+                            (s.x - x0, r),
+                            (s.x - x0, r * 0.4),
+                            (s.x - x0 + 0.02, 0.0),
+                        ],
+                        24,
+                        0.0,
+                        30.0,
+                    ),
+                    y_to_x(),
+                    Vec3::X * x0,
+                ),
+            );
+            for k in 0..8 {
+                let a = k as f32 / 8.0 * TAU;
+                let dir = Vec3::new(0.0, a.cos(), a.sin());
+                add(
+                    d,
+                    Mat::Niobium,
+                    rbox_rot(
+                        Vec3::X * (x0 + (s.x - x0) * 0.5) + dir * (s.y * 0.36),
+                        Vec3::new((s.x - x0) * 0.46, s.y * 0.14, 0.006),
+                        0.002,
+                        Quat::from_rotation_x(a),
+                    ),
+                );
+            }
+        }
+        // Fuel cell stack with its reactant lines.
+        1 => {
+            add(
+                d,
+                Mat::Aluminium,
+                rbox(s * Vec3::new(0.5, 0.0, 0.0), s * 0.5, 0.02),
+            );
+            for k in 0..5 {
+                let x = s.x * (0.15 + 0.17 * k as f32);
+                add(
+                    d,
+                    Mat::Gunmetal,
+                    rbox(Vec3::X * x, Vec3::new(0.01, s.y * 0.53, s.z * 0.53), 0.004),
+                );
+            }
+            for (z, m) in [(-0.25, Mat::Satin(0x3b6fd1)), (0.25, Mat::Satin(0xd8dde4))] {
+                add(
+                    d,
+                    m,
+                    pipe(
+                        &[
+                            Vec3::new(s.x * 0.1, s.y * 0.5, z * s.z),
+                            Vec3::new(s.x * 0.1, s.y * 0.62, z * s.z),
+                            Vec3::new(s.x * 0.9, s.y * 0.62, z * s.z),
+                        ],
+                        s.y * 0.04,
+                        8,
+                    ),
+                );
+            }
+        }
+        // Fission reactor: core at the far end of a boom behind a conical shadow shield,
+        // with its radiator fins round the boom.
+        _ => {
+            let r = s.y * 0.5;
+            let core_l = s.x * 0.18;
+            let shield_x = s.x - core_l - r * 0.6;
+            add(
+                d,
+                Mat::Gunmetal,
+                rod(Vec3::ZERO, Vec3::X * shield_x, r * 0.12, 12),
+            );
+            add(
+                d,
+                Mat::Stainless,
+                placed(
+                    revolve(
+                        &[(0.0, 0.0), (0.0, r * 0.5), (r * 0.6, r), (r * 0.6, 0.0)],
+                        32,
+                        0.0,
+                        30.0,
+                    ),
+                    y_to_x(),
+                    Vec3::X * shield_x,
+                ),
+            );
+            add(
+                d,
+                Mat::Copper,
+                placed(
+                    band(0.0, core_l, r * 0.45, 28),
+                    y_to_x(),
+                    Vec3::X * (s.x - core_l),
+                ),
+            );
+            add(
+                d,
+                Mat::Gold,
+                placed(
+                    band(core_l * 0.1, core_l * 0.9, r * 0.47, 28),
+                    y_to_x(),
+                    Vec3::X * (s.x - core_l),
+                ),
+            );
+            for k in 0..4 {
+                let a = k as f32 / 4.0 * TAU + PI * 0.25;
+                let dir = Vec3::new(0.0, a.cos(), a.sin());
+                add(
+                    d,
+                    Mat::Satin(RADIATOR),
+                    rbox_rot(
+                        Vec3::X * (shield_x * 0.5) + dir * (r * 0.55),
+                        Vec3::new(shield_x * 0.42, r * 0.45, 0.012),
+                        0.004,
+                        Quat::from_rotation_x(a),
+                    ),
+                );
+            }
+        }
+    }
+}
+
+pub fn antenna(d: &mut Drawn, p: &Params) {
+    let dia = p.get("diameter");
+    let s = systems::box_dims(PartKind::Antenna, p);
+    match p.choice("kind") {
+        0 => {
+            add(d, Mat::Gunmetal, rod(Vec3::ZERO, Vec3::X * 0.06, 0.05, 14));
+            add(
+                d,
+                Mat::Alloy,
+                rod(Vec3::X * 0.05, Vec3::X * s.x, 0.008 + dia * 0.05, 8),
+            );
+            add(
+                d,
+                Mat::Trim,
+                moved(
+                    revolve(&[(0.0, 0.0), (0.0, 0.015), (0.03, 0.0)], 10, 0.0, 60.0),
+                    Vec3::X * s.x,
+                ),
+            );
+        }
+        // Parabolic dish facing +X on a gimbal mast, a feed on three struts.
+        1 => {
+            let base = 0.3;
+            let rr = dia * 0.5;
+            let f = 0.4 * dia;
+            add(
+                d,
+                Mat::Gunmetal,
+                rod(
+                    Vec3::ZERO,
+                    Vec3::X * base,
+                    (0.04 + dia * 0.03).min(0.25),
+                    14,
+                ),
+            );
+            add(
+                d,
+                Mat::Gunmetal,
+                rbox(
+                    Vec3::X * (base - 0.03),
+                    Vec3::splat(0.05 + dia * 0.04),
+                    0.01,
+                ),
+            );
+            let n = 16;
+            let profile: Vec<(f32, f32)> = (0..=n)
+                .map(|k| {
+                    let r = rr * k as f32 / n as f32;
+                    (r * r / (4.0 * f), r)
+                })
+                .collect();
+            let back: Vec<(f32, f32)> = profile
+                .iter()
+                .map(|&(y, r)| (y - 0.01 - dia * 0.006, r))
+                .collect();
+            let seg = seg_for(rr);
+            add(
+                d,
+                Mat::Satin(0xeeede8),
+                placed(revolve_in(&profile, seg, 70.0), y_to_x(), Vec3::X * base),
+            );
+            add(
+                d,
+                Mat::Satin(0xd9d8d2),
+                placed(revolve(&back, seg, 0.0, 70.0), y_to_x(), Vec3::X * base),
+            );
+            let rim_y = rr * rr / (4.0 * f);
+            let feed = Vec3::X * (base + f);
+            for k in 0..3 {
+                let a = k as f32 / 3.0 * TAU;
+                let at = Vec3::new(base + rim_y, rr * 0.92 * a.cos(), rr * 0.92 * a.sin());
+                add(d, Mat::Gunmetal, rod(at, feed, 0.006 + dia * 0.004, 6));
+            }
+            add(
+                d,
+                Mat::Gold,
+                placed(
+                    band(-dia * 0.04, dia * 0.04, dia * 0.035, 16),
+                    y_to_x(),
+                    feed,
+                ),
+            );
+        }
+        // Phased array: a flat tiled panel facing +X.
+        2 => {
+            add(
+                d,
+                Mat::Gunmetal,
+                rbox(Vec3::X * 0.04, Vec3::new(0.04, dia * 0.5, dia * 0.5), 0.01),
+            );
+            let n = ((dia / 0.12).round() as usize).clamp(2, 24);
+            let t = dia / n as f32;
+            let mut tiles = Vec::new();
+            for i in 0..n {
+                for j in 0..n {
+                    let y = -dia * 0.5 + (i as f32 + 0.5) * t;
+                    let z = -dia * 0.5 + (j as f32 + 0.5) * t;
+                    tiles.push(rbox(
+                        Vec3::new(0.09, y, z),
+                        Vec3::new(0.012, t * 0.45, t * 0.45),
+                        0.002,
+                    ));
+                }
+            }
+            add(d, Mat::Satin(0xdcdad0), merged(tiles));
+        }
+        // Laser terminal: a sunshaded telescope on a two-axis gimbal.
+        _ => {
+            let r = dia * 0.6;
+            add(
+                d,
+                Mat::Gunmetal,
+                rod(Vec3::ZERO, Vec3::X * 0.2, r * 0.3, 14),
+            );
+            add(
+                d,
+                Mat::Gold,
+                rbox(Vec3::X * 0.25, Vec3::new(0.08, r * 0.9, r * 0.9), 0.01),
+            );
+            add(
+                d,
+                Mat::Satin(0xeceae4),
+                placed(
+                    revolve(
+                        &[(0.0, r * 0.9), (s.x - 0.35, r), (s.x - 0.3, r * 1.02)],
+                        32,
+                        0.0,
+                        40.0,
+                    ),
+                    y_to_x(),
+                    Vec3::X * 0.3,
+                ),
+            );
+            add(
+                d,
+                Mat::Soot,
+                placed(
+                    revolve_in(&[(0.02, r * 0.85), (s.x - 0.3, r * 0.98)], 32, 40.0),
+                    y_to_x(),
+                    Vec3::X * 0.3,
+                ),
+            );
+            add(
+                d,
+                Mat::Glass,
+                placed(
+                    annulus(0.05, 0.0, r * 0.85, 32, true),
+                    y_to_x(),
+                    Vec3::X * 0.3,
+                ),
+            );
+        }
+    }
+}
+
+pub fn habitat(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (r, l) = (p.get("radius"), p.get("length"));
+    let st = systems::habitat_stations(p);
+    let seg = seg_for(r);
+    match p.choice("kind") {
+        1 => {
+            add(d, Mat::Fabric(0xece6d6), revolve(&st, seg, 0.0, 60.0));
+            // Restraint straps round the bladder.
+            for k in 1..8 {
+                let y = st[0].0 + (st[st.len() - 1].0 - st[0].0) * k as f32 / 8.0;
+                let rr = crate::craft::geometry::lathe_radius(&st, y);
+                add(d, Mat::Satin(0xbab3a2), ring(y, rr, 0.06, 0.01, seg));
+            }
+            let core = st[0].1;
+            let h = l * 0.5;
+            add(
+                d,
+                Mat::Aluminium,
+                band(-h - 0.12, -h + 0.05, core * 1.05, seg),
+            );
+            add(
+                d,
+                Mat::Aluminium,
+                band(h - 0.05, h + 0.12, core * 1.05, seg),
+            );
+            windows(d, r * 0.98, 0.0, 2, 0.25);
+        }
+        2 => {
+            // Cupola: an aluminium frustum with six side windows and a round top window.
+            add(d, Mat::Aluminium, revolve(&st, seg, 0.0, 30.0));
+            let h = l * 0.5;
+            let (y0, y1) = (st[1].0, st[2].0);
+            let (r0, r1) = (st[1].1, st[2].1);
+            let ym = (y0 + y1) * 0.5;
+            for k in 0..6 {
+                let a = k as f32 / 6.0 * TAU;
+                let rm = (r0 + r1) * 0.5;
+                let slope = ((r0 - r1) / (y1 - y0)).atan();
+                let out = Vec3::new(a.cos(), 0.0, -a.sin());
+                let n = (out * slope.cos() + Vec3::Y * slope.sin()).normalize();
+                let c = out * (rm + 0.012) + Vec3::Y * ym;
+                let up = (Vec3::Y * slope.cos() - out * slope.sin()).normalize();
+                let side = n.cross(up);
+                let hw = rm * 0.38;
+                let hh = (y1 - y0) * 0.36;
+                let pts = [
+                    c - side * hw - up * hh,
+                    c + side * hw - up * hh,
+                    c + side * hw * 0.8 + up * hh,
+                    c - side * hw * 0.8 + up * hh,
+                ];
+                add(d, Mat::Glass, face(&pts, n));
+            }
+            add(d, Mat::Glass, annulus(h + 0.005, 0.0, r1 * 0.7, seg, false));
+            add(d, Mat::Gunmetal, ring(h, r1 * 0.85, 0.05, 0.02, seg));
+        }
+        3 => spin_ring(d, p),
+        _ => {
+            add(d, Mat::Satin(BLANKET), revolve(&st, seg, 0.0, 30.0));
+            // Debris-shield panels: slightly raised plates in rows round the barrel.
+            let (y0, y1) = (st[1].0, st[2].0);
+            let rows = ((y1 - y0) / 1.4).round().max(1.0) as usize;
+            let cols = ((TAU * r) / 1.6).round().max(4.0) as usize;
+            let rad = |_y: f32| r;
+            let mut plates = Vec::new();
+            for i in 0..rows {
+                let y = y0 + (i as f32 + 0.5) * (y1 - y0) / rows as f32;
+                for j in 0..cols {
+                    if (i + j) % 3 == 0 {
+                        continue;
+                    }
+                    let a = (j as f32 + 0.5) / cols as f32 * TAU;
+                    plates.push(plate(
+                        &rad,
+                        a,
+                        y,
+                        TAU * r / cols as f32 * 0.94,
+                        (y1 - y0) / rows as f32 * 0.94,
+                    ));
+                }
+            }
+            add(d, Mat::Satin(0xdedbd2), merged(plates));
+            // Hatch rings and berthing flanges at both ends.
+            let (yb, yt) = (st[0].0, st[st.len() - 1].0);
+            let hatch = st[0].1;
+            add(
+                d,
+                Mat::Aluminium,
+                band(yb - 0.15, yb + 0.02, hatch * 1.04, seg),
+            );
+            add(
+                d,
+                Mat::Aluminium,
+                band(yt - 0.02, yt + 0.15, hatch * 1.04, seg),
+            );
+            add(d, Mat::Gunmetal, bolt_ring(yb - 0.15, hatch * 1.04, 16));
+            add(d, Mat::Gunmetal, bolt_ring(yt + 0.15, hatch * 1.04, 16));
+            // Handrails in yellow along the barrel.
+            for k in 0..4 {
+                let a = k as f32 / 4.0 * TAU + 0.4;
+                let out = Vec3::new(a.cos(), 0.0, -a.sin());
+                let pts: Vec<Vec3> = (0..=6)
+                    .map(|i| {
+                        let y = y0 + 0.3 + (y1 - y0 - 0.6) * i as f32 / 6.0;
+                        let lift = if i % 2 == 0 { 0.02 } else { 0.09 };
+                        out * (r + lift) + Vec3::Y * y
+                    })
+                    .collect();
+                add(d, Mat::Satin(0xe2b43a), pipe(&pts, 0.018, 6));
+            }
+            if p.get("crew") > 0.0 {
+                windows(d, r, (y0 + y1) * 0.5, 1, 0.22);
+            }
+            let _ = paint;
+        }
+    }
+}
+
+/// A raised plate on a cylinder.
+fn plate(radius: &dyn Fn(f32) -> f32, a: f32, y: f32, w: f32, h: f32) -> Mesh {
+    let rr = radius(y) + 0.015;
+    cyl_plate(rr, a, y, w, h, 0.05, 0.0)
+}
+
+fn bolt_ring(y: f32, r: f32, n: usize) -> Mesh {
+    merged((0..n).map(|k| {
+        let a = k as f32 / n as f32 * TAU;
+        let dir = Vec3::new(a.cos(), 0.0, -a.sin());
+        rbox(dir * (r + 0.01) + Vec3::Y * y, Vec3::splat(0.03), 0.01)
+    }))
+}
+
+/// Round windows set into a cylinder of radius `r` at height `y`.
+fn windows(d: &mut Drawn, r: f32, y: f32, n: usize, size: f32) {
+    for k in 0..n {
+        let a = 0.6 + k as f32 / n as f32 * TAU;
+        let out = Vec3::new(a.cos(), 0.0, -a.sin());
+        let q = Quat::from_rotation_arc(Vec3::Y, out);
+        let c = out * (r + 0.005) + Vec3::Y * y;
+        add(
+            d,
+            Mat::Gunmetal,
+            placed(
+                revolve(
+                    &[(0.0, size * 1.25), (0.03, size * 1.2), (0.03, size * 1.02)],
+                    24,
+                    0.0,
+                    40.0,
+                ),
+                q,
+                c,
+            ),
+        );
+        add(
+            d,
+            Mat::Glass,
+            placed(annulus(0.02, 0.0, size, 24, false), q, c),
+        );
+    }
+}
+
+/// A spinning habitat ring: a torus of pressurised tube on spokes round a docking hub.
+fn spin_ring(d: &mut Drawn, p: &Params) {
+    let rr = systems::ring_radius(p);
+    let t = systems::ring_tube_radius(p);
+    let hub = systems::ring_hub_radius(p);
+    let seg = seg_for(rr).max(96);
+    let circle: Vec<(f32, f32)> = (0..=24)
+        .map(|k| {
+            let a = k as f32 / 24.0 * TAU;
+            (t * a.sin(), rr + t * a.cos())
+        })
+        .collect();
+    add(d, Mat::Satin(BLANKET), revolve(&circle, seg, 0.0, 80.0));
+    // Window band round the outside rim and stiffening rings between the segments.
+    let nwin = (TAU * rr / 2.0).round() as usize;
+    let mut glass = Vec::new();
+    for k in 0..nwin {
+        let a = (k as f32 + 0.5) / nwin as f32 * TAU;
+        let out = Vec3::new(a.cos(), 0.0, -a.sin());
+        let side = Vec3::new(-a.sin(), 0.0, -a.cos());
+        let c = out * (rr + t + 0.01);
+        let (hw, hh) = (0.35, t * 0.22);
+        glass.push(face(
+            &[
+                c - side * hw - Vec3::Y * hh,
+                c + side * hw - Vec3::Y * hh,
+                c + side * hw + Vec3::Y * hh,
+                c - side * hw + Vec3::Y * hh,
+            ],
+            out,
+        ));
+    }
+    add(d, Mat::Glass, merged(glass));
+    let nseg = 12;
+    for k in 0..nseg {
+        let a = k as f32 / nseg as f32 * TAU;
+        let ring_m: Vec<(f32, f32)> = (0..=16)
+            .map(|i| {
+                let b = i as f32 / 16.0 * TAU;
+                (0.08 * b.sin(), t * 1.04 + 0.08 * b.cos())
+            })
+            .collect();
+        let m = revolve(&ring_m, 24, 0.0, 80.0);
+        let q = Quat::from_rotation_y(a) * Quat::from_rotation_z(FRAC_PI_2);
+        let out = Vec3::new(a.cos(), 0.0, -a.sin());
+        add(d, Mat::Aluminium, placed(m, q, out * rr));
+    }
+    // Spokes: pressurised tunnels to the hub.
+    let spokes = if rr > 15.0 { 6 } else { 4 };
+    for k in 0..spokes {
+        let a = (k as f32 + 0.5) / spokes as f32 * TAU;
+        let out = Vec3::new(a.cos(), 0.0, -a.sin());
+        add(
+            d,
+            Mat::Satin(0xdedbd2),
+            rod(out * hub, out * (rr - t * 0.9), (t * 0.32).min(1.2), 16),
+        );
+    }
+    // The hub and its docking faces.
+    add(d, Mat::Aluminium, band(-t, t, hub, 48));
+    add(d, Mat::Gunmetal, ring(-t * 0.6, hub, 0.1, 0.04, 48));
+    add(d, Mat::Gunmetal, ring(t * 0.6, hub, 0.1, 0.04, 48));
+}
+
+pub fn life_support(d: &mut Drawn, p: &Params) {
+    let s = systems::box_dims(PartKind::LifeSupport, p);
+    let c = Vec3::new(s.x * 0.5, 0.0, 0.0);
+    match p.choice("kind") {
+        // A greenhouse: a glazed box over rows of plants under grow lights.
+        2 => {
+            add(
+                d,
+                Mat::Satin(BLANKET),
+                rbox(
+                    c - Vec3::Y * s.y * 0.42,
+                    Vec3::new(s.x * 0.5, s.y * 0.08, s.z * 0.5),
+                    0.02,
+                ),
+            );
+            let rows = 4;
+            for k in 0..rows {
+                let z = -s.z * 0.38 + s.z * 0.76 * k as f32 / (rows - 1) as f32;
+                add(
+                    d,
+                    Mat::Satin(0x3f7d34),
+                    rbox(
+                        Vec3::new(s.x * 0.5, -s.y * 0.28, z),
+                        Vec3::new(s.x * 0.44, s.y * 0.08, s.z * 0.07),
+                        s.z * 0.05,
+                    ),
+                );
+            }
+            add(
+                d,
+                Mat::CarGlass,
+                rbox(
+                    c + Vec3::Y * s.y * 0.06,
+                    Vec3::new(s.x * 0.5, s.y * 0.42, s.z * 0.5),
+                    0.03,
+                ),
+            );
+            add(
+                d,
+                Mat::Lamp,
+                rbox(
+                    c + Vec3::Y * s.y * 0.42,
+                    Vec3::new(s.x * 0.42, 0.01, s.z * 0.4),
+                    0.005,
+                ),
+            );
+        }
+        // A rack: CO₂ scrubber, oxygen generator, water processor and its tanks.
+        k => {
+            add(d, Mat::Satin(BLANKET), rbox(c, s * 0.5, 0.03));
+            let front = s.x;
+            for (i, h) in [0.3f32, 0.25, 0.3].iter().enumerate() {
+                let y = -s.y * 0.5 + s.y * (0.05 + 0.32 * i as f32) + s.y * h * 0.5;
+                add(
+                    d,
+                    Mat::Gunmetal,
+                    rbox(
+                        Vec3::new(front, y, 0.0),
+                        Vec3::new(0.015, s.y * h * 0.45, s.z * 0.44),
+                        0.006,
+                    ),
+                );
+            }
+            // Oxygen (green) and water (blue) tanks on the side, more of them on open loops.
+            let n = if k == 0 { 3 } else { 2 };
+            for i in 0..n {
+                let y = -s.y * 0.3 + s.y * 0.3 * i as f32;
+                let m = if i % 2 == 0 {
+                    Mat::Satin(0x4e9c5a)
+                } else {
+                    Mat::Satin(0x3d6fc4)
+                };
+                add(
+                    d,
+                    m,
+                    rod(
+                        Vec3::new(s.x * 0.12, y, s.z * 0.5 + s.y * 0.1),
+                        Vec3::new(s.x * 0.88, y, s.z * 0.5 + s.y * 0.1),
+                        s.y * 0.1,
+                        16,
+                    ),
+                );
+            }
+        }
+    }
+}
+
+pub fn docking_port(d: &mut Drawn, p: &Params) {
+    let r = p.get("radius");
+    let seg = seg_for(r);
+    add(d, Mat::Aluminium, band(-r * 0.3, 0.0, r * 1.08, seg));
+    add(
+        d,
+        Mat::Gunmetal,
+        ring(-r * 0.05, r * 1.08, r * 0.05, r * 0.03, seg),
+    );
+    add(
+        d,
+        Mat::Satin(BLANKET),
+        revolve(
+            &[(0.0, r * 1.0), (r * 0.3, r * 0.92), (r * 0.3, 0.0)],
+            seg,
+            0.0,
+            30.0,
+        ),
+    );
+    // Hatch.
+    add(
+        d,
+        Mat::Satin(0xcfccc4),
+        moved(band(0.0, 0.02, r * 0.55, seg), Vec3::Y * r * 0.3),
+    );
+    // Three guide petals leaning in.
+    for k in 0..3 {
+        let a = k as f32 / 3.0 * TAU + 0.3;
+        let out = Vec3::new(a.cos(), 0.0, -a.sin());
+        let q = Quat::from_rotation_y(a) * Quat::from_rotation_z(0.25);
+        add(
+            d,
+            Mat::Aluminium,
+            rbox_rot(
+                out * r * 0.85 + Vec3::Y * r * 0.42,
+                Vec3::new(0.015, r * 0.22, r * 0.25),
+                0.01,
+                q,
+            ),
+        );
+    }
+    add(d, Mat::Gunmetal, bolt_ring(r * 0.31, r * 0.75, 12));
+}
+
+pub fn truss(d: &mut Drawn, p: &Params) {
+    let (l, w) = (p.get("length"), p.get("width"));
+    let h = l * 0.5;
+    let c = w * 0.5 * 0.92;
+    let rl = (w * 0.035).clamp(0.015, 0.12);
+    let corners = [
+        Vec3::new(c, 0.0, c),
+        Vec3::new(-c, 0.0, c),
+        Vec3::new(-c, 0.0, -c),
+        Vec3::new(c, 0.0, -c),
+    ];
+    let mut rods = Vec::new();
+    for k in corners {
+        rods.push(rod(k - Vec3::Y * h, k + Vec3::Y * h, rl, 8));
+    }
+    let bays = ((l / w).round() as usize).clamp(1, 48);
+    let step = l / bays as f32;
+    for b in 0..=bays {
+        let y = -h + b as f32 * step;
+        for i in 0..4 {
+            let (a0, a1) = (corners[i], corners[(i + 1) % 4]);
+            rods.push(rod(a0 + Vec3::Y * y, a1 + Vec3::Y * y, rl * 0.7, 6));
+            if b < bays {
+                let (s0, s1) = if b % 2 == 0 { (a0, a1) } else { (a1, a0) };
+                rods.push(rod(
+                    s0 + Vec3::Y * y,
+                    s1 + Vec3::Y * (y + step),
+                    rl * 0.55,
+                    6,
+                ));
+            }
+        }
+    }
+    add(d, Mat::Aluminium, merged(rods));
+    // End plates where it bolts on.
+    for y in [-h, h] {
+        add(
+            d,
+            Mat::Gunmetal,
+            rbox(Vec3::Y * y, Vec3::new(c + rl, 0.03, c + rl), 0.01),
+        );
+    }
+}
+
+pub fn float(d: &mut Drawn, p: &Params, paint: Paint) {
+    let (l, r) = (p.get("length"), p.get("radius"));
+    let strut = systems::float_strut(p);
+    match p.choice("kind") {
+        // A seaplane pontoon along Z: rounded bow forward (−Z), a step, a tapering tail.
+        0 => {
+            let cx = strut + r;
+            let h = l * 0.5;
+            let prof = vec![
+                (-h, 0.0),
+                (-h + r * 0.15, r * 0.55),
+                (-h + r * 0.6, r * 0.92),
+                (-h + r * 1.4, r),
+                (h * 0.15, r),
+                (h * 0.15, r * 0.9),
+                (h * 0.85, r * 0.55),
+                (h, r * 0.2),
+                (h, 0.0),
+            ];
+            add(
+                d,
+                Mat::Panels(paint.own),
+                placed(revolve(&prof, 40, 0.35, 35.0), y_to_z(), Vec3::X * cx),
+            );
+            // Two pairs of struts up to the mount.
+            for z in [-l * 0.22, l * 0.18] {
+                for s in [-1.0f32, 1.0] {
+                    add(
+                        d,
+                        Mat::Gunmetal,
+                        rod(
+                            Vec3::new(0.0, s * r * 0.4, z),
+                            Vec3::new(cx - r * 0.9, s * r * 0.25, z),
+                            (r * 0.08).max(0.02),
+                            10,
+                        ),
+                    );
+                }
+            }
+            add(
+                d,
+                Mat::Satin(SIGNAL),
+                placed(
+                    ring(-h + r * 1.4, r, 0.05, 0.005, 40),
+                    y_to_z(),
+                    Vec3::X * cx,
+                ),
+            );
+        }
+        // A splashdown airbag: an orange bladder on a stowage plate.
+        1 => {
+            let cx = strut + r;
+            let sphere: Vec<(f32, f32)> = (0..=16)
+                .map(|k| {
+                    let a = PI * (k as f32 / 16.0 - 0.5);
+                    (
+                        r * a.sin(),
+                        (r * a.cos()).max(if k == 0 || k == 16 { 0.0 } else { 0.01 }),
+                    )
+                })
+                .collect();
+            add(
+                d,
+                Mat::Fabric(0xe5782a),
+                placed(
+                    scaled(revolve(&sphere, 32, 0.0, 70.0), Vec3::new(1.0, 0.85, 1.0)),
+                    y_to_x(),
+                    Vec3::X * cx,
+                ),
+            );
+            add(
+                d,
+                Mat::Gunmetal,
+                rbox(Vec3::X * 0.03, Vec3::new(0.03, r * 0.4, r * 0.4), 0.01),
+            );
+        }
+        // A buoy: a round float with a reflective band.
+        _ => {
+            let cx = strut + r;
+            add(
+                d,
+                Mat::Gunmetal,
+                rod(Vec3::ZERO, Vec3::X * (strut + 0.05), 0.04, 10),
+            );
+            let sphere: Vec<(f32, f32)> = (0..=16)
+                .map(|k| {
+                    let a = PI * (k as f32 / 16.0 - 0.5);
+                    (
+                        r * a.sin(),
+                        (r * a.cos()).max(if k == 0 || k == 16 { 0.0 } else { 0.01 }),
+                    )
+                })
+                .collect();
+            add(
+                d,
+                Mat::Satin(SIGNAL),
+                placed(revolve(&sphere, 32, 0.0, 70.0), y_to_x(), Vec3::X * cx),
+            );
+            add(
+                d,
+                Mat::Chrome,
+                placed(ring(0.0, r, r * 0.15, 0.004, 32), y_to_x(), Vec3::X * cx),
+            );
+        }
+    }
+}
+
+/// The custom part: its shape in its function's finish (a tank in panels, a habitat in
+/// blanket white, a battery dark, a float orange), with end rings on round shapes.
+pub fn custom(d: &mut Drawn, p: &Params, paint: Paint) {
+    let mat = match p.choice("function") {
+        1 => Mat::Panels(paint.own),
+        2 => Mat::Satin(BLANKET),
+        3 | 6 => Mat::Satin(0x3a3d42),
+        4 => Mat::Satin(RADIATOR),
+        5 => Mat::Satin(SIGNAL),
+        _ => Mat::Panels(paint.own),
+    };
+    let (l, w, dp) = (p.get("length"), p.get("width"), p.get("depth"));
+    match custom_form(p) {
+        Form::Lathe { stations, .. } => {
+            let r = stations.iter().map(|s| s.1).fold(0.0, f32::max);
+            let seg = seg_for(r);
+            add(d, mat, revolve(&stations, seg, 0.0, 30.0));
+            let shape = p.choice("shape");
+            if matches!(shape, 0 | 1 | 6) {
+                let (y0, r0) = stations[0];
+                let (y1, r1) = stations[stations.len() - 1];
+                if r0 > 0.05 {
+                    add(d, Mat::Gunmetal, ring(y0 + 0.03, r0, 0.06, 0.012, seg));
+                }
+                if r1 > 0.05 {
+                    add(d, Mat::Gunmetal, ring(y1 - 0.03, r1, 0.06, 0.012, seg));
+                }
+            }
+        }
+        _ if p.choice("shape") == 7 => {
+            // Wedge: full height at −X, a sloping face to the +X edge.
+            let (hx, hy, hz) = (w * 0.5, l * 0.5, dp * 0.5);
+            let a = Vec3::new(-hx, -hy, -hz);
+            let b = Vec3::new(hx, -hy, -hz);
+            let c = Vec3::new(-hx, hy, -hz);
+            let a2 = a + Vec3::Z * dp;
+            let b2 = b + Vec3::Z * dp;
+            let c2 = c + Vec3::Z * dp;
+            let slope = Vec3::new(l, w, 0.0).normalize();
+            add(
+                d,
+                mat,
+                merged([
+                    face(&[a, b, c], Vec3::NEG_Z),
+                    face(&[a2, b2, c2], Vec3::Z),
+                    face(&[a, b, b2, a2], Vec3::NEG_Y),
+                    face(&[a, c, c2, a2], Vec3::NEG_X),
+                    face(&[b, c, c2, b2], slope),
+                ]),
+            );
+        }
+        Form::Box { center, half } => {
+            add(d, mat, rbox(center, half, half.min_element() * 0.08));
+        }
+        _ => {}
+    }
+}

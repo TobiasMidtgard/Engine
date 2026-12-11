@@ -19,9 +19,10 @@ use engine_vehicles::craft::{CraftKind, Livery, Params, Symmetry, engine as powe
 use serde_json::{Map, Value};
 
 use crate::editor::Editor;
+use crate::sections::{self, MissionUi};
 use crate::tunnel::{self, TunnelLab};
 
-const TABS: [&str; 4] = ["Parts", "Part", "Craft", "Tunnel"];
+const TABS: [&str; 6] = ["Parts", "Part", "Craft", "Systems", "Mission", "Tunnel"];
 
 /// Race numbers offered in the Craft tab (0 = none).
 const RACE_NUMBERS: [u16; 9] = [0, 3, 7, 11, 23, 42, 55, 88, 99];
@@ -43,6 +44,9 @@ pub struct CreatorUi {
     /// section and panel brush.
     shown: Shown,
     data_version: u64,
+    /// The Systems tab's sunlight choice.
+    sun: usize,
+    mission: MissionUi,
 }
 
 impl CreatorUi {
@@ -64,6 +68,8 @@ pub fn setup(world: &mut World) {
         right: None,
         shown: (0, None, usize::MAX, 0, None),
         data_version: 0,
+        sun: 1,
+        mission: MissionUi::new(),
     });
     let preset_rows: Vec<El> =
         presets::all()
@@ -163,13 +169,13 @@ fn button_row(buttons: &[(&str, &str)]) -> El {
     )
 }
 
-fn heading(text: &str) -> El {
+pub(crate) fn heading(text: &str) -> El {
     El::text(text.to_uppercase())
         .class("label_caps")
         .with_style(|s| s.margin([10.0, 4.0, 2.0, 4.0]))
 }
 
-fn chips(items: impl Iterator<Item = (String, String, bool)>) -> Vec<El> {
+pub(crate) fn chips(items: impl Iterator<Item = (String, String, bool)>) -> Vec<El> {
     let all: Vec<El> = items
         .map(|(label, action, on)| El::button(label, action).class("chip").selected(on))
         .collect();
@@ -212,6 +218,8 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
     let mut out = Vec::new();
     match TABS[ui.tab] {
         "Tunnel" => out.extend(tunnel_section(ed, lab)),
+        "Systems" => out.extend(sections::systems_section(ed, ui.sun)),
+        "Mission" => out.extend(sections::mission_section(ed, &ui.mission)),
         "Parts" => {
             out.push(
                 El::text("Pick a part to add it to the selected one.")
@@ -276,12 +284,23 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
             out.push(El::text(def.blurb).class("caption"));
             out.push(button_row(&[
                 ("Select parent", "vc.parent"),
+                ("Copy", "vc.copy"),
                 ("Delete", "vc.delete"),
             ]));
+            let params = p.all_params();
+            out.extend(sections::part_controls(p, &params));
+            // A custom part is shaped first, then given its material.
+            if p.part != PartKind::Custom {
+                out.extend(sections::material_picker(p, &params));
+            }
+            out.push(heading(if p.part == PartKind::Custom {
+                "Shape it"
+            } else {
+                "Size and build"
+            }));
             if p.part == PartKind::Fuselage {
                 out.extend(shape_section(ed));
             }
-            let params = p.all_params();
             let has_engine = power::design(p.part, &params).is_some();
             if has_engine {
                 out.extend(engine_section(ed, p.part, &params));
@@ -289,6 +308,9 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
             }
             for spec in def.params {
                 if has_engine && !power::relevant(p.part, &params, spec.key) {
+                    continue;
+                }
+                if !sections::shown_param(p.part, &params, spec.key) {
                     continue;
                 }
                 if spec.is_choice() {
@@ -315,6 +337,9 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
                         spec.unit,
                     ));
                 }
+            }
+            if p.part == PartKind::Custom {
+                out.extend(sections::material_picker(p, &params));
             }
             if p.parent.is_some() {
                 out.push(heading("Where it sits"));
@@ -1098,6 +1123,22 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
             world.resource_mut::<CreatorUi>().refresh();
             continue;
         }
+        if matches!(verb, "sun" | "target" | "year" | "from") {
+            let mut ui = world.resource_mut::<CreatorUi>();
+            match verb {
+                "sun" => ui.sun = arg.parse().unwrap_or(1).min(sections::SUNLIGHT.len() - 1),
+                "target" => {
+                    ui.mission.target = arg
+                        .parse()
+                        .unwrap_or(0)
+                        .min(crate::mission::TARGETS.len() - 1)
+                }
+                "year" => ui.mission.year = arg.parse().unwrap_or(2026).clamp(2000, 2200),
+                _ => ui.mission.from_orbit = arg == "orbit",
+            }
+            ui.refresh();
+            continue;
+        }
         if verb == "tab" {
             world.resource_mut::<CreatorUi>().tab = arg.parse().unwrap_or(0).min(TABS.len() - 1);
             continue;
@@ -1195,6 +1236,26 @@ pub fn apply_actions(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>)
                 }
             }
             "delete" => ed.delete_selected(),
+            "copy" => ed.copy_selected(),
+            "enable" => {
+                if let Some(id) = sel {
+                    ed.edit(|d| {
+                        if let Some(p) = d.part_mut(id) {
+                            p.enabled = !p.enabled;
+                        }
+                    });
+                }
+            }
+            "material" => {
+                if let Some(id) = sel {
+                    let m = arg.to_string();
+                    ed.edit(|d| {
+                        if let Some(p) = d.part_mut(id) {
+                            p.material = m;
+                        }
+                    });
+                }
+            }
             "bench" => ed.toggle_bench(),
             // A standard engine: every engine param of the part from it.
             "std" => {
@@ -1439,6 +1500,7 @@ pub fn sync(world: &mut World) {
             let f = world.resource::<crate::flight::Flight>();
             (f.air_start, f.air_speed)
         };
+        world.resource_mut::<CreatorUi>().mission.plan();
         let lc = left_content(
             world.resource::<CreatorUi>(),
             world.resource::<Editor>(),

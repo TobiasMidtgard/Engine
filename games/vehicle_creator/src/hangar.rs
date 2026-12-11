@@ -54,10 +54,6 @@ pub fn setup(
     settings.vignette = 0.2;
     settings.sharpness = 0.2;
     settings.tonemapper = Tonemapper::Neutral;
-    // No impostors: the apron has no forests to save, and suspension links stretch their
-    // pieces along one axis, which an impostor quad (rotation and uniform scale only) can't
-    // show: a far coil spring would stand up at its full built length.
-    settings.impostor_pixels = 0.0;
     let mut camera = Camera::perspective(30.0);
     if let Projection::Perspective { near, .. } = &mut camera.projection {
         *near = 0.05;

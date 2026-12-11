@@ -25,7 +25,315 @@ pub fn all() -> Vec<(&'static str, CraftDesign)> {
         ("heavy_launcher", heavy_launcher()),
         ("reusable_launcher", reusable_launcher()),
         ("missile", missile()),
+        ("orbital_station", orbital_station()),
+        ("splashdown_capsule", splashdown_capsule()),
+        ("levium_skiff", levium_skiff()),
     ]
+}
+
+fn made_of(mut p: Part, material: &str) -> Part {
+    p.material = material.into();
+    p
+}
+
+/// An orbital station: a lattice truss with four solar wings and radiators across it, a crew
+/// module with its life support rack and an inflatable on the side, a spinning gravity ring
+/// on a docking port above it, and a cupola on the ring's hub.
+pub fn orbital_station() -> CraftDesign {
+    let mut d = CraftDesign::new("Orbital station", CraftKind::Spaceship);
+    d.livery = Livery {
+        primary: 0xe9e7e0,
+        secondary: 0x2b3a55,
+        accent: 0xc8452c,
+        trim: 0x8a8f96,
+        ..Livery::default()
+    };
+    let truss = d.add(
+        on(
+            part(PartKind::Truss, &[("length", 48.0), ("width", 2.6)]),
+            Attach::default().with_rotation(Vec3::new(0.0, 0.0, 90.0)),
+        ),
+        None,
+    );
+    for along in [0.04, 0.96] {
+        d.add(
+            sym(
+                on(
+                    part(
+                        PartKind::SolarPanel,
+                        &[("area", 170.0), ("aspect", 3.6), ("cells", 0.0)],
+                    ),
+                    Attach::surface(along, 90.0).with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+                ),
+                Symmetry::radial(2),
+            ),
+            Some(truss),
+        );
+    }
+    for along in [0.3, 0.7] {
+        d.add(
+            sym(
+                on(
+                    part(PartKind::Radiator, &[("area", 60.0), ("temp_k", 290.0)]),
+                    Attach::surface(along, 90.0).with_rotation(Vec3::new(90.0, 0.0, 0.0)),
+                ),
+                Symmetry::radial(2),
+            ),
+            Some(truss),
+        );
+    }
+    d.add(
+        on(
+            part(
+                PartKind::Antenna,
+                &[
+                    ("kind", 1.0),
+                    ("diameter", 3.0),
+                    ("band", 2.0),
+                    ("power_w", 100.0),
+                ],
+            ),
+            Attach::surface(0.64, 0.0),
+        ),
+        Some(truss),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Battery,
+                &[("capacity_kwh", 60.0), ("chemistry", 0.0)],
+            ),
+            Attach::surface(0.42, 270.0),
+        ),
+        Some(truss),
+    );
+    let core = d.add(
+        on(
+            part(
+                PartKind::Habitat,
+                &[
+                    ("kind", 0.0),
+                    ("radius", 2.1),
+                    ("length", 9.0),
+                    ("crew", 4.0),
+                ],
+            ),
+            Attach::surface(0.5, 0.0).with_child_node("bottom"),
+        ),
+        Some(truss),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Habitat,
+                &[
+                    ("kind", 1.0),
+                    ("radius", 3.2),
+                    ("length", 6.0),
+                    ("crew", 2.0),
+                ],
+            ),
+            Attach::surface(0.55, 90.0).with_child_node("bottom"),
+        ),
+        Some(core),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::LifeSupport,
+                &[("kind", 1.0), ("crew", 18.0), ("days", 180.0)],
+            ),
+            Attach::surface(0.35, 270.0),
+        ),
+        Some(core),
+    );
+    let dock = d.add(
+        on(
+            part(PartKind::DockingPort, &[("radius", 0.8)]),
+            Attach::node("top"),
+        ),
+        Some(core),
+    );
+    let ring = d.add(
+        on(
+            part(
+                PartKind::Habitat,
+                &[
+                    ("kind", 3.0),
+                    ("radius", 8.0),
+                    ("length", 7.0),
+                    ("crew", 12.0),
+                    ("spin_rpm", 4.0),
+                ],
+            ),
+            Attach::node("top"),
+        ),
+        Some(dock),
+    );
+    d.add(
+        on(
+            part(
+                PartKind::Habitat,
+                &[
+                    ("kind", 2.0),
+                    ("radius", 1.4),
+                    ("length", 1.6),
+                    ("crew", 0.0),
+                ],
+            ),
+            Attach::node("top"),
+        ),
+        Some(ring),
+    );
+    d
+}
+
+/// A crew capsule back from orbit, afloat on its uprighting bags: a PICA heat shield, its
+/// parachutes packed, airbags round its shoulder.
+pub fn splashdown_capsule() -> CraftDesign {
+    let mut d = CraftDesign::new("Splashdown capsule", CraftKind::Boat);
+    d.livery = Livery {
+        primary: 0xeeeeea,
+        secondary: 0x202227,
+        accent: 0xd86a2a,
+        trim: 0x8a8f96,
+        ..Livery::default()
+    };
+    let capsule = d.add(
+        part(
+            PartKind::Capsule,
+            &[("radius", 1.95), ("height", 3.4), ("crew", 4.0)],
+        ),
+        None,
+    );
+    d.add(
+        on(
+            part(PartKind::Parachute, &[("canopy_m", 22.0), ("radius", 0.5)]),
+            Attach::node("top"),
+        ),
+        Some(capsule),
+    );
+    d.add(
+        made_of(
+            on(
+                part(
+                    PartKind::HeatShield,
+                    &[("radius", 1.95), ("thickness_cm", 7.0)],
+                ),
+                Attach::node("bottom"),
+            ),
+            "pica",
+        ),
+        Some(capsule),
+    );
+    d.add(
+        sym(
+            on(
+                part(PartKind::Float, &[("kind", 1.0), ("radius", 0.75)]),
+                Attach::surface(0.72, 45.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(capsule),
+    );
+    d.add(
+        on(
+            part(PartKind::Float, &[("kind", 2.0), ("radius", 0.22)]),
+            Attach::surface(0.9, 0.0),
+        ),
+        Some(capsule),
+    );
+    d
+}
+
+/// A skiff that flies on levium, an exotic crystal that repels gravity: its hull of it
+/// carries the gondola, engines and fins, and the pilot turns the field up and down.
+pub fn levium_skiff() -> CraftDesign {
+    let mut d = CraftDesign::new("Levium skiff", CraftKind::Airship);
+    d.livery = Livery {
+        primary: 0xdfe6ea,
+        secondary: 0x1d3f6e,
+        accent: 0x0f7c8a,
+        trim: 0x3a3f47,
+        ..Livery::default()
+    };
+    let hull = d.add(
+        made_of(
+            on(
+                part(
+                    PartKind::Custom,
+                    &[
+                        ("shape", 3.0),
+                        ("function", 0.0),
+                        ("length", 16.0),
+                        ("radius_bottom", 2.2),
+                        ("wall_mm", 20.0),
+                    ],
+                ),
+                Attach::default().with_rotation(Vec3::new(-90.0, 0.0, 0.0)),
+            ),
+            "levium",
+        ),
+        None,
+    );
+    d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Gondola,
+                    &[("length", 6.5), ("width", 2.4), ("height", 2.0)],
+                ),
+                Attach::surface(0.6, 90.0).with_out(-0.2),
+            ),
+            1,
+        ),
+        Some(hull),
+    );
+    let prop = d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Propeller,
+                    &with(
+                        engine::standard_params(PartKind::Propeller, "Flat-6 air-cooled"),
+                        &[("reduction", 1.45), ("diameter", 2.2), ("blades", 3.0)],
+                    ),
+                ),
+                // On the hull's flanks, level with the centre of mass: thrust there
+                // doesn't pitch the skiff, which hangs from its field almost at its
+                // own centre.
+                Attach::surface(0.42, 0.0)
+                    .with_child_node("pylon")
+                    .with_out(0.6),
+            ),
+            Symmetry::MIRROR,
+        ),
+        Some(hull),
+    );
+    aim(&mut d, prop, Vec3::Y, Vec3::NEG_Z);
+    d.add(
+        paint(
+            sym(
+                on(
+                    part(
+                        PartKind::Fin,
+                        &[
+                            ("span", 2.2),
+                            ("root_chord", 3.2),
+                            ("tip_chord", 1.8),
+                            ("sweep_deg", 35.0),
+                            ("control", 1.0),
+                        ],
+                    ),
+                    Attach::surface(0.1, 0.0).with_out(-0.1),
+                ),
+                Symmetry::radial(4),
+            ),
+            2,
+        ),
+        Some(hull),
+    );
+    d
 }
 
 /// A preset by name.

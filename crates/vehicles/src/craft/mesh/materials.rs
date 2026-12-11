@@ -81,6 +81,8 @@ pub enum Mat {
     Soot,
     /// Nickel-aluminium bronze (ship screws).
     Bronze,
+    /// A design material's own surface (its place in `craft::materials`' list).
+    Made(u16),
 }
 
 impl Mat {
@@ -90,6 +92,10 @@ impl Mat {
             Mat::Gloss(c) => format!("{PREFIX}/mat/gloss/{c:06x}"),
             Mat::Satin(c) => format!("{PREFIX}/mat/satin/{c:06x}"),
             Mat::Fabric(c) => format!("{PREFIX}/mat/fabric/{c:06x}"),
+            Mat::Made(i) => {
+                let h = crate::craft::materials::at(i as usize).map_or(0, |m| m.hash());
+                format!("{PREFIX}/mat/made/{i}/{h:016x}")
+            }
             other => format!("{PREFIX}/mat/{other:?}").to_lowercase(),
         }
     }
@@ -293,6 +299,50 @@ impl Mat {
                 detail_scale: 0.01,
                 ..base([0.78, 0.6, 0.36, 1.0], 1.0, 0.28)
             },
+            Mat::Made(i) => {
+                use crate::craft::materials::MaterialClass as C;
+                let Some(m) = crate::craft::materials::at(i as usize) else {
+                    return base([0.7, 0.7, 0.7, 1.0], 0.0, 0.5);
+                };
+                let look = m.look;
+                let mut s = base(lin(look.color), look.metallic, look.roughness);
+                match m.class {
+                    C::Ablator => {
+                        s.normal_texture = tex("ablator_n", ablator_normal);
+                        s.texture_scale = ABLATOR_TILE;
+                        s.detail = 0.25;
+                        s.detail_scale = 0.01;
+                    }
+                    C::Metal | C::Exotic if look.metallic > 0.5 => {
+                        s.normal_texture = tex("panels_n", panels_normal);
+                        s.texture_scale = PANEL_TILE;
+                        s.detail = 0.07;
+                        s.detail_scale = 0.02;
+                    }
+                    _ => {
+                        s.detail = 0.12;
+                        s.detail_scale = 0.012;
+                    }
+                }
+                if look.weave {
+                    s.normal_texture = tex("carbon_n", carbon_normal);
+                    s.texture_scale = CARBON_TILE;
+                    s.normal_scale = 0.7;
+                    s.reflectance = 0.6;
+                }
+                if m.traits.transparent {
+                    s.alpha_mode = AlphaMode::Blend;
+                    s.double_sided = true;
+                    s.base_color[3] = 0.4;
+                    s.reflectance = 0.9;
+                }
+                if look.glow > 0.0 {
+                    let c = hex(look.color);
+                    s.emissive = [c.x, c.y, c.z];
+                    s.emissive_strength = look.glow * 6.0;
+                }
+                s
+            }
             Mat::Blur => StandardMaterial {
                 alpha_mode: AlphaMode::Blend,
                 double_sided: true,

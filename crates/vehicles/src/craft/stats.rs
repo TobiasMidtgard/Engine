@@ -718,7 +718,31 @@ pub const SEA_WATER: f32 = 1025.0;
 
 fn boat_stats(placed: &[Placed], s: &mut CraftStats) {
     let Some(hull) = placed.iter().find(|p| p.kind == PartKind::Hull) else {
-        s.warnings.push("No hull: it will sink.".into());
+        // No hull: floats and a sealed capsule's own volume keep it up.
+        let float: f32 = placed
+            .iter()
+            .map(|p| {
+                let sys = super::systems::part_systems(p.kind, &p.params);
+                sys.float_m3
+                    + if p.kind == PartKind::Capsule {
+                        p.form().volume()
+                    } else {
+                        0.0
+                    }
+            })
+            .sum();
+        if float * SEA_WATER > s.mass_kg {
+            s.line(
+                "Buoyancy",
+                format!(
+                    "{:.1} t ({:.0}% spare)",
+                    float * SEA_WATER / 1000.0,
+                    (float * SEA_WATER / s.mass_kg.max(1.0) - 1.0) * 100.0
+                ),
+            );
+        } else {
+            s.warnings.push("No hull: it will sink.".into());
+        }
         return;
     };
     let h = HullShape::of(&hull.params);
@@ -794,11 +818,33 @@ fn airship_stats(placed: &[Placed], s: &mut CraftStats) {
         volume += v;
         gross += v * physics::gas_lift_per_m3(p.params.choice("gas"));
     }
+    // Exotic matter carries its share without any gas.
+    let exotic: f32 = placed
+        .iter()
+        .map(|p| super::systems::antigravity_kg(p.kind, &p.params))
+        .sum();
+    if exotic > 0.0 {
+        s.line(
+            "Antigravity lift",
+            format!(
+                "{:.1} t ({:.0}% of the field holds it)",
+                exotic / 1000.0,
+                (s.mass_kg / exotic * 100.0).min(999.0)
+            ),
+        );
+        if volume <= 0.0 {
+            if exotic < s.mass_kg {
+                s.warnings
+                    .push("Its exotic lift is less than its weight: it cannot rise.".into());
+            }
+            return;
+        }
+    }
     if volume <= 0.0 {
         s.warnings.push("No gas envelope: it cannot float.".into());
         return;
     }
-    let net = gross - s.mass_kg;
+    let net = gross + exotic - s.mass_kg;
     s.line("Gas volume", format!("{volume:.0} m³"));
     s.line("Gross lift", fmt_mass(gross));
     s.line(

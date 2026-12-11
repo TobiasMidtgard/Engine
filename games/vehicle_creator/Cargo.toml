@@ -17,3 +17,4 @@ engine_ui.workspace = true
 engine_physics.workspace = true
 engine_vfx.workspace = true
 engine_water.workspace = true
+engine_space.workspace = true
