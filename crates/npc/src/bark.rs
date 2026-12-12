@@ -102,6 +102,16 @@ pub enum BarkLine {
     Whoop,
     /// The leader of a ring with no piper, singing the verse for the ring to answer.
     Carol,
+    /// A toast at the inn: "Your health!"
+    Cheers,
+    /// Leading the inn in a song.
+    Song,
+    /// A drunk picking a fight: "What did you say?"
+    WhatDidYouSay,
+    /// The one who won a brawl: "And stay down!"
+    AndStayDown,
+    /// The innkeeper parting a brawl: "Take it outside!"
+    TakeItOutside,
 }
 
 impl BarkLine {
@@ -151,6 +161,11 @@ impl BarkLine {
             BarkLine::StrikeUp => "strike_up",
             BarkLine::Whoop => "whoop",
             BarkLine::Carol => "carol",
+            BarkLine::Cheers => "cheers",
+            BarkLine::Song => "song",
+            BarkLine::WhatDidYouSay => "what_did_you_say",
+            BarkLine::AndStayDown => "and_stay_down",
+            BarkLine::TakeItOutside => "take_it_outside",
         }
     }
 }

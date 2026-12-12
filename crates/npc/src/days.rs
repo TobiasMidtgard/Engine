@@ -97,10 +97,12 @@ pub enum Activity {
     /// At the rest day's dance on the green: in the ring, piping or looking on
     /// ([`crate::merry`]).
     Dance,
+    /// In a brawl at the inn: fighting, standing round it or parting it ([`crate::tavern`]).
+    Brawl,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 24] = [
+    pub const ALL: [Activity; 25] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -125,6 +127,7 @@ impl Activity {
         Activity::Search,
         Activity::Play,
         Activity::Dance,
+        Activity::Brawl,
     ];
 
     pub fn name(self) -> &'static str {
@@ -153,6 +156,7 @@ impl Activity {
             Activity::Search => "search",
             Activity::Play => "play",
             Activity::Dance => "dance",
+            Activity::Brawl => "brawl",
         }
     }
 
@@ -182,7 +186,8 @@ impl Activity {
             | Activity::Curious
             | Activity::Search
             | Activity::Play
-            | Activity::Dance => Vec::new(),
+            | Activity::Dance
+            | Activity::Brawl => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1829,6 +1834,7 @@ pub(crate) struct LawWorld<'w, 's> {
     disguises: ResMut<'w, crate::disguise::Disguises>,
     plays: ResMut<'w, crate::play::Plays>,
     dances: ResMut<'w, crate::merry::Dances>,
+    taverns: ResMut<'w, crate::tavern::Taverns>,
     /// How the player moves (crouched, still), for how soon they are made out.
     focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
 }
@@ -2206,6 +2212,60 @@ pub(crate) fn live_days(
                 }
             }
         }
+        // Evenings at the inn: who drinks where, who keeps it, who is in a brawl.
+        {
+            let room_at = |p: DVec3| indoors.and_then(|i| i.room_at(p)).map(|r| r.name.clone());
+            let taverns = &law.taverns;
+            let folk: Vec<crate::tavern::Drinker> = residents
+                .iter()
+                .filter(|i| !i.2.dead)
+                .filter_map(|i| {
+                    let pos = i.3.translation;
+                    let at_inn = (i.2.activity == Activity::Inn && i.2.phase == Phase::Using)
+                        .then(|| room_at(pos))
+                        .flatten();
+                    let keeper_of = (i.2.activity == Activity::Work
+                        && i.1.groups.iter().any(|g| g == "trade.innkeeper"))
+                    .then(|| room_at(pos))
+                    .flatten();
+                    let wanted = at_inn.is_some()
+                        || keeper_of.is_some()
+                        || taverns.ale_of(i.0) > 0.0
+                        || taverns.busy(i.0);
+                    wanted.then(|| crate::tavern::Drinker {
+                        who: i.0,
+                        id: i.1.id.clone(),
+                        pos,
+                        at_inn,
+                        house: i
+                            .1
+                            .groups
+                            .iter()
+                            .find(|g| g.starts_with("household."))
+                            .cloned(),
+                        keeper_of,
+                        free: !i.8
+                            && i.9.is_none_or(|n| !n.active)
+                            && i.10.is_none()
+                            && i.2.alarm.is_none()
+                            && i.2.hue.is_none()
+                            && i.2.fright.is_none()
+                            && i.2.at_body.is_none()
+                            && i.2.mourning.is_none(),
+                    })
+                })
+                .collect();
+            crate::tavern::tend_taverns(
+                &mut law.taverns,
+                &folk,
+                clock.total_hours(),
+                clock.hour(),
+                clock.day(),
+                now,
+                &mut events,
+                &mut law.barks,
+            );
+        }
         crate::chat::tend_chats(
             &mut law.chats,
             &mut residents,
@@ -2221,6 +2281,7 @@ pub(crate) fn live_days(
             &law.regards,
             &law.plays,
             &law.dances,
+            &law.taverns,
             &mut law.barks,
         );
         crate::word::tend_word(
@@ -2482,6 +2543,8 @@ pub(crate) fn live_days(
             target: st.target,
             standing: matches!(st.phase, Phase::Idle | Phase::Using),
         };
+        // Cups up, singing, how drunk.
+        crate::tavern::poses(&law.taverns, me, now, anim.as_deref_mut());
         let emergency = st.alarm.is_some()
             || errand.is_some()
             || st.fright.is_some()
@@ -2494,7 +2557,8 @@ pub(crate) fn live_days(
             || law.word.wary_of(me).is_some()
             || law.disguises.closing_in(me)
             || law.plays.of(me).is_some()
-            || law.dances.of(me).is_some();
+            || law.dances.of(me).is_some()
+            || law.taverns.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -2620,6 +2684,22 @@ pub(crate) fn live_days(
                     &bodies,
                     &who.id,
                     anim.as_deref_mut(),
+                )
+            });
+            // In a brawl at the inn.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::tavern::brawl_want(
+                    &mut law.taverns,
+                    &around,
+                    &who.id,
+                    clock.day(),
+                    anim.as_deref_mut(),
+                    &mut triggers,
+                    &mut events,
+                    &mut law.barks,
                 )
             });
             // At the dance.
@@ -2915,6 +2995,19 @@ pub(crate) fn live_days(
                 *intent = MoveIntent::default();
                 break 'body;
             }
+            // Squared up in a brawl: held on its place, circling the other.
+            if st.activity == Activity::Brawl
+                && let Some((at, face)) = law.taverns.held(me, t.translation, now)
+            {
+                hold = Some(Hold {
+                    at: DVec3::new(at.x, t.translation.y, at.z),
+                    yaw: yaw_of(Some(face)),
+                    blend: 0.25,
+                    walk: true,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
+            }
             match st.phase {
                 Phase::New | Phase::Idle => {
                     // Facing what it watches (an errand's quarry, the fire), else its way.
@@ -3148,10 +3241,19 @@ pub(crate) fn live_days(
                     } else {
                         1.0
                     };
-                    let speed = if st.run { pace } else { walk / run * pace };
+                    let mut speed = if st.run { pace } else { walk / run * pace };
+                    // Home from the inn the worse for drink: slower, weaving.
+                    let mut dir = dir.normalize_or_zero();
+                    let drunk = law.taverns.drunk(me);
+                    if drunk > 0.0 {
+                        let phase = (mix((&who.id, "sway")) % 6283) as f64 / 1000.0;
+                        let (turn, slow) = crate::tavern::sway(drunk, now, phase);
+                        dir = Quat::from_rotation_y(turn) * dir;
+                        speed *= slow;
+                    }
                     *intent = MoveIntent {
-                        direction: dir.normalize_or_zero() * speed,
-                        look: (len > 0.05).then(|| dir / len),
+                        direction: dir * speed,
+                        look: (len > 0.05).then_some(dir),
                         ..Default::default()
                     };
                 }

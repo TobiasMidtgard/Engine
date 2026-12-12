@@ -330,6 +330,7 @@ impl Crimes {
 /// The crimes the world tells of: the game's `crime` (a theft) and `settled` story events, and
 /// a blow struck at a resident by someone who is not one. Before the residents' day
 /// (`FixedUpdate`, `NpcSet::Prepare`).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn hear_crimes(
     mut story: MessageReader<StoryEvent>,
     mut hurts: MessageReader<DamageEvent>,
@@ -338,6 +339,7 @@ pub(crate) fn hear_crimes(
     mut crimes: ResMut<Crimes>,
     mut night: ResMut<crate::watch::Night>,
     mut disguises: ResMut<crate::disguise::Disguises>,
+    mut taverns: ResMut<crate::tavern::Taverns>,
 ) {
     // The night's noises and answers to the watch, for the villagers' step.
     night.noises.clear();
@@ -349,6 +351,7 @@ pub(crate) fn hear_crimes(
         match ev.kind.as_str() {
             "answered" => night.answered.extend(ev.actor),
             "disguise" | "undisguise" | "talked_past" | "seen_through" => disguises.hear(ev),
+            "drink" | "round" => taverns.hear(ev),
             "crime" => {
                 if let Some(culprit) = ev.actor {
                     disguises.blow(culprit);

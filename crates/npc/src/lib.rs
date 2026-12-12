@@ -58,6 +58,7 @@ pub mod social;
 pub mod sounder;
 pub mod squad;
 pub mod tactics;
+pub mod tavern;
 pub mod trades;
 pub mod training;
 pub mod vigilance;
@@ -153,6 +154,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<disguise::Disguises>()
             .init_resource::<play::Plays>()
             .init_resource::<merry::Dances>()
+            .init_resource::<tavern::Taverns>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()
