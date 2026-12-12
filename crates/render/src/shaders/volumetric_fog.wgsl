@@ -449,7 +449,7 @@ fn cs_scatter(
                 let dist2 = dot(to_light, to_light);
                 let range2 = sq(pl.position_range.w);
                 if (dist2 >= range2) { continue; }
-                var reach = lamp_reach(lamp_room(pl), here, pl.position_range.xyz, rel, lamp_radius(pl));
+                var reach = lamp_reach_sized(lamp_room(pl), here, pl.position_range.xyz, rel, lamp_radius(pl));
                 if (reach <= 0.0) { continue; }
                 reach *= lamp_shadow_point(pl, rel);
                 let falloff = reach * sq(saturate(1.0 - sq(dist2 / range2))) / max(dist2, sq(pl.color_radius.w));

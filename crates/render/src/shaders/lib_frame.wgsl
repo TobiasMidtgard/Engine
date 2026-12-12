@@ -1739,7 +1739,13 @@ fn lamp_radius(light: PointLight) -> f32 {
 
 // Whether any of a lamp in room `room` reaches `rel` in room `here` (`lamp_reach`).
 fn lamp_reaches(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>, radius: f32) -> bool {
-    return lamp_reach(room, here, at, rel, radius) > 0.0;
+    return lamp_reach_sized(room, here, at, rel, radius) > 0.0;
+}
+
+// `lamp_reach_sized` for a point lamp: openings with hard edges (other modules' shaders call
+// it so: its signature stays).
+fn lamp_reach(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>) -> f32 {
+    return lamp_reach_sized(room, here, at, rel, 0.0);
 }
 
 // How much of a lamp in room `room` (`lamp_room`) at camera-relative `at` reaches
@@ -1752,7 +1758,7 @@ fn lamp_reaches(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>, radius: f32
 //
 // `radius` is the lamp's: the openings' edges blur by the penumbra its sphere casts through
 // them (`sky_volume_lets_through_soft`).
-fn lamp_reach(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>, radius: f32) -> f32 {
+fn lamp_reach_sized(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>, radius: f32) -> f32 {
     if (room == here) { return 1.0; }
     if (room != 0u && here != 0u) {
         let group = sky_volume_group(room - 1u);
@@ -2412,7 +2418,7 @@ fn shade_surface_sides(s: Surface, rel: vec3<f32>, sun_visibility: f32, face: ve
             let pl = to_light / max(dist, 1e-4);
             let nl = saturate(dot(n, pl));
             if (nl <= 0.0 && s.subsurface <= 0.0) { continue; }
-            var reach = lamp_reach(lamp_room(light), here, light.position_range.xyz, rel, lamp_radius(light));
+            var reach = lamp_reach_sized(lamp_room(light), here, light.position_range.xyz, rel, lamp_radius(light));
             if (reach <= 0.0) { continue; }
             reach *= lamp_shadow(light, rel, smooth_normal, lamp_noise);
             if (reach <= 0.0) { continue; }
