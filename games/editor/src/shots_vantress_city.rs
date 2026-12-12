@@ -435,6 +435,15 @@ impl House {
 #[derive(Component)]
 struct Mist(f32);
 
+/// A hearth's smoke with the density it has in the streets. The renderer draws the 64 bodies
+/// of fog nearest the eye: seen from the air a city's worth of them would crowd the mist and
+/// the big fires out, so there only the `far` ones show (`far_view`).
+#[derive(Component)]
+struct Smoke {
+    density: f32,
+    far: bool,
+}
+
 /// A body of smoke or mist round `at`, leaning `lean` radians downwind.
 fn fog(world: &mut World, name: &str, at: DVec3, lean: f64, volume: FogVolume) -> Entity {
     // Its top goes downwind: a turn about the level axis across the wind.
@@ -460,7 +469,7 @@ fn fog(world: &mut World, name: &str, at: DVec3, lean: f64, volume: FogVolume) -
 
 /// A hearth's smoke from a chimney's top: a thick foot standing in the flue's draught, and
 /// over it a thinner body the wind has taken, drawn out and breaking up.
-fn smoke(world: &mut World, top: DVec3, seed: u32) {
+fn smoke(world: &mut World, top: DVec3, seed: u32, far: bool) {
     let f = |k: u32| (hash(seed as i32, k as i32, 131) % 1000) as f64 / 1000.0;
     let wind = DVec3::new(WIND.0, 0.0, WIND.1);
     let size = 0.8 + 0.5 * f(0);
@@ -475,13 +484,19 @@ fn smoke(world: &mut World, top: DVec3, seed: u32) {
         noise_scale: 0.6,
         ..Default::default()
     };
-    fog(
+    let density = foot.density;
+    let e = fog(
         world,
         "Chimney smoke",
         top + DVec3::Y * (0.75 * size) + wind * (0.15 * size),
         0.2,
         foot,
     );
+    // (From the air the foot is a pixel: the drift alone shows there.)
+    world.entity_mut(e).insert(Smoke {
+        density,
+        far: false,
+    });
     let drift = FogVolume {
         shape: FogShape::Ellipsoid,
         half_extents: [0.8 * size as f32, 2.3 * size as f32, 0.8 * size as f32],
@@ -492,13 +507,58 @@ fn smoke(world: &mut World, top: DVec3, seed: u32) {
         noise_scale: 1.3,
         ..Default::default()
     };
-    fog(
+    let density = drift.density;
+    let e = fog(
         world,
         "Chimney smoke",
         top + DVec3::Y * (2.7 * size) + wind * (1.7 * size),
         0.95 + 0.25 * f(2),
         drift,
     );
+    world.entity_mut(e).insert(Smoke { density, far });
+}
+
+/// The smoke of a big fire (a tannery's vats, a forge, a tavern's kitchen), `size` meters
+/// across where it leaves the roof at `foot`: three bodies, each wider, thinner and further
+/// downwind than the one below, a column that stands over the roofs and is seen from across
+/// the city.
+fn plume(world: &mut World, foot: DVec3, size: f64, seed: u32) {
+    let f = |k: u32| (hash(seed as i32, k as i32, 133) % 1000) as f64 / 1000.0;
+    let wind = DVec3::new(WIND.0, 0.0, WIND.1);
+    let soot = 0.3 + 0.12 * f(0) as f32;
+    // Each body: how far up and downwind its middle is (in sizes), its half width and half
+    // height (in sizes), its density, and how far it leans.
+    let bodies = [
+        (1.3, 0.25, 0.55, 1.5, 0.6, 0.25),
+        (4.0, 1.9, 1.15, 2.6, 0.27, 0.7),
+        (7.6, 5.6, 2.1, 3.9, 0.11, 1.0),
+    ];
+    for (k, (up, down, wide, tall, density, lean)) in bodies.into_iter().enumerate() {
+        let pale = soot + 0.07 * k as f32;
+        let body = FogVolume {
+            shape: FogShape::Ellipsoid,
+            half_extents: [
+                (wide * size) as f32,
+                (tall * size) as f32,
+                (wide * size) as f32,
+            ],
+            density,
+            albedo: [pale, pale * 0.98, pale * 0.95],
+            edge_falloff: 0.3 + 0.2 * k as f32,
+            noise: 0.5 + 0.12 * k as f32,
+            noise_scale: (0.9 + 0.7 * k as f64) as f32 * size as f32,
+            ..Default::default()
+        };
+        let at = foot + DVec3::Y * (up * size) + wind * (down * size);
+        let e = fog(
+            world,
+            "Smoke plume",
+            at,
+            lean + 0.15 * f(k as u32 + 1),
+            body,
+        );
+        world.entity_mut(e).insert(Smoke { density, far: true });
+    }
 }
 
 /// A lantern's light on the decks and walls round it.
@@ -1775,9 +1835,16 @@ fn build(world: &mut World) {
     for (k, house) in houses.iter().enumerate() {
         let h = hash(k as i32, 7, 130);
         if let (Some(top), true) = (house.chimney(), h % 100 < 42) {
-            smoke(world, top, h >> 8);
+            // (One in five is also seen from the air: 20 or so.)
+            smoke(world, top, h >> 8, smokes % 5 == 0);
             smokes += 1;
         }
+    }
+    // The big fires, seen from across the city: Reedwalk's vats, the Raftworks' forge and
+    // pitch kettle, the kitchen of the Drunken Sailor, a smokehouse in Fossil Reach and a
+    // bakery in the Lantern Ward.
+    for (k, &(i, j, x, z, up, size)) in PLUMES.iter().enumerate() {
+        plume(world, centre(i, j) + v(x, up, z), size, k as u32);
     }
     // Evening mist: banks lying on the water among the cypresses, a ring of them round the
     // city, thin and broken by day and thick enough at dusk to take the lanterns' glow.
@@ -1812,14 +1879,25 @@ fn build(world: &mut World) {
     let lamps = world.query::<&PointLight>().iter(world).count();
     engine::core::log::info!(
         "vantress: {} houses, {lamps} lamps, {} models, {} crossings, {lines} high lines, \
-         {smokes} chimneys smoking, {banks} mist banks",
+         {smokes} chimneys smoking, {} big fires, {banks} mist banks",
         houses.len(),
         sizes.0.len(),
-        ways.len()
+        ways.len(),
+        PLUMES.len()
     );
 }
 
-/// Where the views from a boat are taken (raft on the map, and how far east and south of
+/// The big fires' smoke: the raft, how far east and south of its middle, how high over the
+/// deck the smoke starts, and how wide it is there (m).
+const PLUMES: [(i32, i32, f64, f64, f64, f64); 6] = [
+    (22, 18, 1.5, -1.0, 3.2, 1.5),
+    (19, 19, -2.0, 1.5, 3.0, 1.2),
+    (2, 18, 2.0, 2.0, 5.5, 1.4),
+    (11, 10, 0.5, -2.0, 11.5, 1.2),
+    (22, 11, 0.0, 1.0, 9.5, 1.1),
+    (4, 10, -1.0, 0.0, 10.5, 1.0),
+];
+
 /// its middle): piers keep off.
 const BOAT_EYES: [(i32, i32, f64, f64); 3] =
     [(9, 13, 0.4, 3.0), (17, 5, -2.0, 2.0), (21, 21, 3.6, 7.2)];
@@ -1828,8 +1906,8 @@ const BOAT_EYES: [(i32, i32, f64, f64); 3] =
 /// water from the air (duckweed against the hulls and in the dead corners, froth in rows,
 /// oil off the yards, leaves).
 const SKIN: engine_water::WaterScum = engine_water::WaterScum {
-    duckweed: 0.2,
-    scum: 0.3,
+    duckweed: 0.18,
+    scum: 0.22,
     oil: 0.4,
     litter: 0.35,
 };
@@ -1849,6 +1927,55 @@ fn skin_of(list: &str) -> Option<engine_water::WaterScum> {
         litter: parts.next()??,
     };
     parts.next().is_none().then_some(skin)
+}
+
+/// Vantress's water on every body of water in the scene. Sump water: a city's drains in a
+/// swamp that does not flow, olive-brown and thick with what is in it, so nothing shows a
+/// hand's depth down, and a greasy film dulls the mirror a little (`VANTRESS_WATER=slate` is
+/// the cleaner slate blue the city had before). What floats on it is the water's own skin
+/// (duckweed mats that pack against the hulls, froth in windrows, oil films, sodden leaves),
+/// thinner than the water's own `sump` preset: at that cover the channels read from the air
+/// as meadows between the islands. `VANTRESS_SKIN` picks one of the water's presets ("sump",
+/// "swamp", "harbour"), "clean" none, "kit" none with the kit's floating mats laid out
+/// instead (as before the water had a skin), or four covers in hundredths,
+/// "weed,scum,oil,litter".
+pub(crate) fn sump_water(world: &mut World) {
+    let optics = if std::env::var("VANTRESS_WATER").as_deref() == Ok("slate") {
+        engine_water::WaterOptics {
+            absorption: [0.5, 0.42, 0.36],
+            scattering: 3.0,
+            scatter_color: [0.42, 0.5, 0.6],
+            backscatter: 0.04,
+            roughness: 0.04,
+            foam: 0.7,
+            caustics: 0.15,
+            refraction: 0.3,
+        }
+    } else {
+        engine_water::WaterOptics {
+            absorption: [1.2, 1.05, 1.25],
+            scattering: 3.0,
+            scatter_color: [0.42, 0.4, 0.27],
+            backscatter: 0.016,
+            roughness: 0.08,
+            foam: 0.5,
+            caustics: 0.0,
+            refraction: 0.15,
+        }
+    };
+    let skin = match std::env::var("VANTRESS_SKIN").as_deref() {
+        Ok("clean" | "kit") => engine_water::WaterScum::CLEAN,
+        Ok("sump") => engine_water::WaterScum::sump(),
+        Ok("swamp") => engine_water::WaterScum::swamp(),
+        Ok("harbour") => engine_water::WaterScum::harbour(),
+        Ok(list) => skin_of(list).unwrap_or(SKIN),
+        Err(_) => SKIN,
+    };
+    let mut bodies = world.query::<&mut engine_water::WaterBody>();
+    for mut body in bodies.iter_mut(world) {
+        body.optics = optics;
+        body.scum = skin;
+    }
 }
 
 /// Whether this script lays the far views' shadows and sky map out itself, as it did before
@@ -1884,6 +2011,15 @@ pub fn startup(world: &mut World) {
 fn far_view(world: &mut World, reach: Option<f32>) {
     let usual = RenderSettings::default();
     let own = own_rig();
+    let far = reach.is_some();
+    let mut smokes = world.query::<(&Smoke, &mut FogVolume)>();
+    for (smoke, mut body) in smokes.iter_mut(world) {
+        body.density = if far && !smoke.far {
+            0.0
+        } else {
+            smoke.density
+        };
+    }
     let mut settings = world.resource_mut::<RenderSettings>();
     match reach {
         Some(reach) => {
@@ -2059,53 +2195,7 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             editor.grid = false;
             editor.icons = false;
             lake(world, v(0.0, 0.0, 0.0), 0.0);
-            // Sump water: a city's drains in a swamp that does not flow. Olive-brown and
-            // thick with what is in it, so nothing shows a hand's depth down; a greasy film
-            // dulls the mirror a little. `VANTRESS_WATER=slate` is the cleaner slate blue
-            // the city had before.
-            let optics = if std::env::var("VANTRESS_WATER").as_deref() == Ok("slate") {
-                engine_water::WaterOptics {
-                    absorption: [0.5, 0.42, 0.36],
-                    scattering: 3.0,
-                    scatter_color: [0.42, 0.5, 0.6],
-                    backscatter: 0.04,
-                    roughness: 0.04,
-                    foam: 0.7,
-                    caustics: 0.15,
-                    refraction: 0.3,
-                }
-            } else {
-                engine_water::WaterOptics {
-                    absorption: [1.2, 1.05, 1.25],
-                    scattering: 3.0,
-                    scatter_color: [0.42, 0.4, 0.27],
-                    backscatter: 0.016,
-                    roughness: 0.08,
-                    foam: 0.5,
-                    caustics: 0.0,
-                    refraction: 0.15,
-                }
-            };
-            // What floats on it is the water's own skin (duckweed mats that pack against
-            // the hulls, froth in windrows, oil films, sodden leaves), thinner than the
-            // water's own `sump` preset: at that cover the channels read from the air as
-            // meadows between the islands. `VANTRESS_SKIN` picks one of the water's presets
-            // ("sump", "swamp", "harbour"), "clean" none, "kit" none with the kit's floating
-            // mats laid out instead (as before the water had a skin), or four covers in
-            // hundredths, "weed,scum,oil,litter".
-            let skin = match std::env::var("VANTRESS_SKIN").as_deref() {
-                Ok("clean" | "kit") => engine_water::WaterScum::CLEAN,
-                Ok("sump") => engine_water::WaterScum::sump(),
-                Ok("swamp") => engine_water::WaterScum::swamp(),
-                Ok("harbour") => engine_water::WaterScum::harbour(),
-                Ok(list) => skin_of(list).unwrap_or(SKIN),
-                Err(_) => SKIN,
-            };
-            let mut bodies = world.query::<&mut engine_water::WaterBody>();
-            for mut body in bodies.iter_mut(world) {
-                body.optics = optics;
-                body.scum = skin;
-            }
+            sump_water(world);
             // Clear evening air: the far wards stay readable from across the city, with no
             // ground fog off the weather either.
             world.resource_mut::<FogSettings>().density = haze;
