@@ -2519,6 +2519,10 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     let beds = (sin(beds_h * 0.015) * 0.6 + sin(beds_h * 0.0048 + 2.0) * 0.4)
         * (1.0 - smoothstep(150.0, 600.0, pixel)) * (1.0 - 0.75 * vegetation);
     col[M_ROCK] = rock_col * (1.0 + strata * 0.1) * (1.0 + beds * 0.1);
+    // Seen from kilometers a range's rock is not one gray: whole spurs and faces of buff, gray
+    // and darker stone (other beds, other weathering), dark couloirs where water, shade and
+    // lichen gather, and paler, fresher rock on the crests.
+    // (Applied below, after paint and tint, so hand-made ranges get it too.)
     // Where water runs down cliffs it leaves streaks along the fall line, a few meters wide and
     // tens of meters long: dark varnish, and here and there a pale mineral stain. (World y is
     // up near the camera; elsewhere on a globe the streaks fade out.)
@@ -2583,6 +2587,9 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     w[M_ROCK] += rock;
     // Past this a level's painted forest floor gives way to the woods' canopy.
     let painted_far = smoothstep(250.0, 500.0, eye_dist);
+    // The rock's own shading so far (strata, beds, fall-line streaks), kept for painted rock:
+    // a hand-made range takes its color from the paint and tint, and would lose it all.
+    let rock_shade = col[M_ROCK] / max(rock_col, vec3<f32>(1e-3));
     // Painted ground, each layer by its weight (snow and mud paint are overlays, below).
     let paint_base = saturate(paint_w - pw[1] - pw[2]);
     for (var i = 0u; i < MAT_COUNT; i++) { w[i] *= 1.0 - paint_base; }
@@ -2620,6 +2627,10 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     // browner than a valley meadow, so it sits with the rock instead of glowing against it.
     let steep_turf = smoothstep(rock_slope - 0.3, rock_slope + 0.02, slope) * vegetation;
     col[M_GRASS] = mix(col[M_GRASS], mix(col[M_GRASS], planet.colors[C_DRY].rgb, 0.5) * 0.85, steep_turf * 0.75);
+    col[M_ROCK] *= mix(vec3<f32>(1.0), clamp(rock_shade, vec3<f32>(0.5), vec3<f32>(1.5)), saturate(pw[6] * 4.0 + tint_a));
+    let lith = smoothstep(0.3, 0.7, tile_fbm(tp + 913.0, 1.0 / 900.0, 3) + (variety - 0.5) * 0.3);
+    col[M_ROCK] *= mix(vec3<f32>(0.86, 0.89, 0.94), vec3<f32>(1.1, 1.02, 0.9), lith)
+        * mix(1.0, 0.7, gully) * mix(1.0, 1.08, sharp);
     // ---- Worn paths. The edge of a path is ragged (turf holds on in tufts, bare earth bites
     // into it), and a well-used one has a bare middle and a trodden margin. Grass and leaf
     // litter are trodden flat and pale, then thin to packed earth; gravel is pushed aside
