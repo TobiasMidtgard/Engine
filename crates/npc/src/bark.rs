@@ -88,6 +88,14 @@ pub enum BarkLine {
     SpreadOut,
     /// Looked and found no one: "Not here."
     NotHere,
+    /// A child at tag, touching another: "You're it!"
+    YoureIt,
+    /// Done counting at hide and seek: "Ready or not, here I come!"
+    ReadyOrNot,
+    /// Seeking, seeing a hider: "Found you!"
+    FoundYou,
+    /// Seeking, given up: "Come out, come out, wherever you are!"
+    ComeOut,
 }
 
 impl BarkLine {
@@ -130,6 +138,10 @@ impl BarkLine {
             BarkLine::NotOneOfUs => "not_one_of_us",
             BarkLine::SpreadOut => "spread_out",
             BarkLine::NotHere => "not_here",
+            BarkLine::YoureIt => "youre_it",
+            BarkLine::ReadyOrNot => "ready_or_not",
+            BarkLine::FoundYou => "found_you",
+            BarkLine::ComeOut => "come_out",
         }
     }
 }

@@ -93,6 +93,11 @@ impl Disguises {
         })
     }
 
+    /// Is `villager` coming up for a closer look at someone?
+    pub(crate) fn closing_in(&self, villager: Entity) -> bool {
+        self.close_in.iter().any(|c| c.0 == villager)
+    }
+
     /// How suspicious `villager` is of `who` (0 to 1).
     pub fn suspicion(&self, villager: Entity, who: Entity) -> f32 {
         self.looks

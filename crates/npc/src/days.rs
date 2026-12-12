@@ -89,12 +89,15 @@ pub enum Activity {
     Shadow,
     /// Stopped to look at something it half saw or heard ([`crate::notice`]).
     Curious,
-    /// Gone to look where it half saw or heard something ([`crate::notice`]).
+    /// Gone to look where it half saw or heard something ([`crate::notice`]), or hunting
+    /// one the hue lost sight of ([`crate::hunt`]).
     Search,
+    /// A child at play: tag, hide and seek ([`crate::play`]).
+    Play,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 22] = [
+    pub const ALL: [Activity; 23] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -117,6 +120,7 @@ impl Activity {
         Activity::Shadow,
         Activity::Curious,
         Activity::Search,
+        Activity::Play,
     ];
 
     pub fn name(self) -> &'static str {
@@ -143,6 +147,7 @@ impl Activity {
             Activity::Shadow => "shadow",
             Activity::Curious => "curious",
             Activity::Search => "search",
+            Activity::Play => "play",
         }
     }
 
@@ -170,7 +175,8 @@ impl Activity {
             | Activity::Greet
             | Activity::Shadow
             | Activity::Curious
-            | Activity::Search => Vec::new(),
+            | Activity::Search
+            | Activity::Play => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1815,6 +1821,7 @@ pub(crate) struct LawWorld<'w, 's> {
     regard_of: Query<'w, 's, (Entity, &'static engine_world::Regard)>,
     notices: ResMut<'w, crate::notice::Notices>,
     disguises: ResMut<'w, crate::disguise::Disguises>,
+    plays: ResMut<'w, crate::play::Plays>,
     /// How the player moves (crouched, still), for how soon they are made out.
     focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
 }
@@ -2104,6 +2111,34 @@ pub(crate) fn live_days(
             now,
             &mut events,
         );
+        // The children find each other and play.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let clock = &clock;
+            let free = |who: &Resident, st: &ResidentState| {
+                !raining
+                    && st.alarm.is_none()
+                    && st.hue.is_none()
+                    && st.fright.is_none()
+                    && st.at_body.is_none()
+                    && st.mourning.is_none()
+                    && !st.dead
+                    && who
+                        .block_for(hour, day, clock.weekday(who.schedule.week.max(1) as u64))
+                        .is_some_and(|b| who.schedule.blocks[b].activity == Activity::Wander)
+            };
+            crate::play::tend_play(
+                &mut law.plays,
+                &residents,
+                &free,
+                &hides,
+                &sight,
+                &|p| indoors.is_some_and(|i| i.sheltered(p)),
+                now,
+                &mut events,
+                &mut law.barks,
+            );
+        }
         crate::chat::tend_chats(
             &mut law.chats,
             &mut residents,
@@ -2117,6 +2152,7 @@ pub(crate) fn live_days(
             &law.word,
             &law.night,
             &law.regards,
+            &law.plays,
             &mut law.barks,
         );
         crate::word::tend_word(
@@ -2382,7 +2418,9 @@ pub(crate) fn live_days(
             || st.at_body.is_some()
             || law.regards.busy(me)
             || law.notices.busy(me)
-            || law.word.wary_of(me).is_some();
+            || law.word.wary_of(me).is_some()
+            || law.disguises.closing_in(me)
+            || law.plays.of(me).is_some();
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -2497,6 +2535,19 @@ pub(crate) fn live_days(
             } else {
                 None
             };
+            // A child at play.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::play::play_want(
+                    &mut law.plays,
+                    &around,
+                    &bodies,
+                    &who.id,
+                    anim.as_deref_mut(),
+                )
+            });
             match by_law.or(by_word).or_else(|| {
                 st.chat
                     .and_then(|k| crate::chat::chat_want(k, &law.chats, &around, &bodies))
