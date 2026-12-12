@@ -6,7 +6,7 @@
 
 struct FlameInstance {
     pos_height: vec4<f32>, // camera-relative base (flames) or center (embers), height (m)
-    shape: vec4<f32>,      // half-width (m), intensity 0..1, seed, kind (0 flame, 1 ember, 2 a flame a flame volume shows: only its heat haze is drawn)
+    shape: vec4<f32>,      // half-width (m), intensity 0..1, seed, kind (0 flame, 1 ember, 2 a flame a flame volume shows: only its heat haze is drawn, 3 a tile of flame rolling under a ceiling: see `sheet_vertex`)
     extra: vec4<f32>,      // flames: lean x, lean z (m per m of height), heat, root fade (negative: a steady lamp flame, -sprite/flame width); embers: velocity xyz, heat
     hidden: vec4<f32>,     // x: how much smoke lies between the camera and it (0 clear .. 1 hidden)
 };
@@ -108,11 +108,61 @@ fn flame_vertex(inst: FlameInstance, c: vec2<f32>, grow: f32, widen: f32) -> VsO
     return out;
 }
 
+// Flame rolling under a ceiling (rollover, then the whole layer burning at flashover): the
+// underside of a room's hot layer drawn as a sheet of tiles, one quad each, lying level in the
+// room's frame. Its instance:
+//   pos_height: camera-relative grid point, half-spacing of the grid along the room's z (m)
+//   shape:      half-spacing along x (m), intensity, seed, 3
+//   extra:      the point in the room's frame (x, z), the room's turn about y (rad), how far
+//               the flames have run out from where the fire's plume hits the ceiling (m)
+//   hidden:     smoke in front, sides cut off at the room's edge (bits -x +x -z +z), the
+//               plume's point in the room's frame (x, z)
+// Each quad reaches to the next grid points and weighs its light by a tent falling to 0
+// there: the tents of a grid add up to 1, so its per-tile values (smoke in front, the seen
+// light) blend smoothly and no tile shows. The flames are noise in the room's frame, so they
+// run on across tiles.
+fn sheet_vertex(inst: FlameInstance, c: vec2<f32>) -> VsOut {
+    let base = inst.pos_height.xyz;
+    let sx = inst.shape.x;
+    let sz = inst.pos_height.w;
+    let cut = u32(inst.hidden.y + 0.5);
+    var u = c.x;
+    var v = c.y * 2.0 - 1.0;
+    if (u < 0.0 && (cut & 1u) != 0u) { u = 0.0; }
+    if (u > 0.0 && (cut & 2u) != 0u) { u = 0.0; }
+    if (v < 0.0 && (cut & 4u) != 0u) { v = 0.0; }
+    if (v > 0.0 && (cut & 8u) != 0u) { v = 0.0; }
+    let yaw = inst.extra.z;
+    let ax = vec3<f32>(cos(yaw), 0.0, -sin(yaw));
+    let az = vec3<f32>(sin(yaw), 0.0, cos(yaw));
+    let p = base + ax * (u * sx) + az * (v * sz);
+    var out: VsOut;
+    out.clip = frame.view_proj * vec4<f32>(p, 1.0);
+    out.uv = vec2<f32>(u, v);
+    out.params = vec4<f32>(inst.shape.y, inst.shape.z, inst.shape.w, inst.extra.w);
+    // In the room's frame: where this corner is, and the plume's point.
+    out.size = inst.extra.xy + vec2<f32>(u * sx, v * sz);
+    out.base = vec3<f32>(inst.hidden.z, inst.hidden.w, yaw);
+    out.rel = p;
+    out.pixels_per_m = frame.proj[1].y * 0.5 * frame.viewport.y / max(view_depth(base), 0.05);
+    out.lean = vec2<f32>(0.0);
+    out.seen = 1.0 - inst.hidden.x;
+    return out;
+}
+
 @vertex
 fn vs_flame(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VsOut {
     let inst = instances[ii];
     if (inst.shape.w < 0.5) {
         return flame_vertex(inst, strip_corner(vi), 1.0, 1.0);
+    }
+    if (inst.shape.w > 2.5) {
+        if (vi >= 6u) {
+            var none: VsOut;
+            none.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0);
+            return none;
+        }
+        return sheet_vertex(inst, corner(vi));
     }
     // Embers are one quad: the rest of the strip is degenerate. So is a flame that a flame
     // volume shows.
@@ -303,6 +353,96 @@ fn steady_flame(in: VsOut, ratio: f32, intensity: f32, seed: f32, t: f32) -> vec
     return vec4<f32>((col * fog.transmittance + fog.inscatter * cover) * in.seen * fade, cover * in.seen * fade);
 }
 
+// Turbulent gas under the ceiling at `q` (room frame, m). `dir` is the way it runs out from
+// the plume: the coarse warp pushes the gas along it, so the tongues draw out in the flow
+// (without singling out the plume's point, as polar coordinates would).
+fn sheet_noise(q: vec2<f32>, dir: vec2<f32>, t: f32, seed: f32) -> f32 {
+    var x = vec3<f32>(q * 1.5, t * 0.45 + seed);
+    let w = value_noise3(x * 0.4 + vec3<f32>(5.2, 1.3, 0.0)) - 0.5;
+    let w2 = value_noise3(x * 0.55 + vec3<f32>(-3.1, 8.4, 2.0)) - 0.5;
+    x += vec3<f32>(dir * (w * 1.3) + vec2<f32>(-dir.y, dir.x) * (w2 * 0.6), 0.0);
+    var sum = 0.0;
+    var amp = 0.5;
+    for (var i = 0; i < 5; i++) {
+        sum += amp * value_noise3(x);
+        x = x * 2.07 + vec3<f32>(1.7, 9.2, t * 0.6);
+        amp *= 0.52;
+    }
+    return sum / 0.98;
+}
+
+// Steps up through the burning layer under each pixel of a ceiling sheet.
+const SHEET_STEPS: i32 = 5;
+
+// A ceiling sheet's pixel (see `sheet_vertex`). Gas from the plume runs out under the
+// ceiling as a ceiling jet, a meter or two a second (Alpert), and burns in it as rolling
+// tongues: before flashover they reach `front` meters from the plume, ragged fingers at their
+// edge; once the room has flashed over the whole layer burns. The sheet is the layer's
+// underside: the tongues hang from it, so each pixel looks up through a slab of the layer (a
+// few steps along the view ray) and sees the tongues reaching down into it, with depth that
+// shifts as the camera moves.
+fn ceiling_sheet(in: VsOut) -> vec4<f32> {
+    let intensity = in.params.x;
+    let seed = in.params.y;
+    let front = in.params.w;
+    let t = frame.time.x;
+    let tent = (1.0 - abs(in.uv.x)) * (1.0 - abs(in.uv.y));
+    if (tent < 0.002) { discard; }
+    let src = in.base.xy;
+    let yaw = in.base.z;
+    // The view ray in the room's frame, climbing (from below the sheet).
+    let ray = normalize(in.rel);
+    let rx = ray.x * cos(yaw) - ray.z * sin(yaw);
+    let rz = ray.x * sin(yaw) + ray.z * cos(yaw);
+    // At grazing angles the ray crosses meters of the slab: cap its drift across it, or the
+    // steps' copies of the tongues would smear into streaks.
+    var slope = vec2<f32>(rx, rz) / max(ray.y, 0.05);
+    slope = slope * min(1.0, 1.5 / max(length(slope), 1e-4));
+    // Tongues hang down to about 0.4 m below the layer's body.
+    let thick = 0.4;
+    // Flow-map advection: two phases of the noise carried outward, each restarting while the
+    // other shows, cross-faded and restored to full contrast.
+    let period = 2.4;
+    let speed = 1.4;
+    let ph0 = fract(t / period);
+    let ph1 = fract(t / period + 0.5);
+    let w0 = 1.0 - abs(2.0 * ph0 - 1.0);
+    let norm = inverseSqrt(w0 * w0 + (1.0 - w0) * (1.0 - w0));
+    var heat = 0.0;
+    for (var i = 0; i < SHEET_STEPS; i++) {
+        let h = (f32(i) + 0.5) / f32(SHEET_STEPS);
+        let p = in.size + slope * (h * thick);
+        let d = p - src;
+        let r = length(d);
+        // Over the plume the gas wells up and spreads: it runs outward only from a meter or so.
+        let dir = d / max(r, 1e-3) * smoothstep(0.2, 1.6, r);
+        let n0 = sheet_noise(p - dir * (speed * period * ph0), dir, t, seed);
+        let n1 = sheet_noise(p - dir * (speed * period * ph1) + vec2<f32>(13.7, 7.1), dir, t, seed + 3.0);
+        let n = 0.5 + (mix(n1, n0, w0) - 0.5) * norm;
+        // Out to the front the flames thin into fingers; past it, none. The lower in the slab,
+        // the hotter the gas must be to burn there (tongues hang from the layer).
+        let edge = smoothstep(0.55, 1.05, r / max(front, 0.05));
+        let need = 0.56 - 0.1 * intensity + 0.3 * edge + 0.2 * (1.0 - h);
+        // Fullest right where the plume strikes the ceiling.
+        let strike = exp(-r * r * 0.8) * 0.25;
+        // Each tongue hottest in its core, cooling to deep red at its edge.
+        let m = n + strike - need;
+        // Fine eddies tear the tongues into brighter and dimmer streaks.
+        let fine = value_noise3(vec3<f32>(p * 4.5, t * 1.8 + seed));
+        heat = max(heat, smoothstep(0.0, 0.05, m) * (0.4 + 0.6 * smoothstep(0.0, 0.25, m))
+            * (0.55 + 0.7 * fine));
+    }
+    if (heat < 0.03) { discard; }
+    let body = smoothstep(0.15, 0.4, heat);
+    let kelvin = mix(1150.0, 1950.0, pow(heat, 1.3));
+    let glow = flame_peak(intensity, in.seen) * pow(heat, 2.2) * body;
+    let c = blackbody(kelvin) * glow;
+    let cover = saturate(body * 0.8 * smoothstep(0.3, 0.75, heat));
+    let fade = soft_fade(in.clip, in.rel, 0.15) * smoothstep(0.0, 0.03, intensity) * tent;
+    let fog = surface_fog(in.rel);
+    return vec4<f32>((c * fog.transmittance + fog.inscatter * cover * in.seen) * fade, cover * in.seen * fade);
+}
+
 @fragment
 fn fs_flame(in: VsOut) -> @location(0) vec4<f32> {
     let intensity = in.params.x;
@@ -310,6 +450,9 @@ fn fs_flame(in: VsOut) -> @location(0) vec4<f32> {
     let kind = in.params.z;
     let t = frame.time.x;
 
+    if (kind > 2.5) {
+        return ceiling_sheet(in);
+    }
     if (kind > 0.5) {
         // Ember streak.
         let x = in.uv.x;
@@ -387,8 +530,8 @@ fn fs_flame(in: VsOut) -> @location(0) vec4<f32> {
 fn vs_haze(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VsOut {
     let inst = instances[ii];
     var out = flame_vertex(inst, strip_corner(vi), 2.2, 1.5);
-    // Embers make no haze: a degenerate quad.
-    if (inst.shape.w > 0.5 && inst.shape.w < 1.5) { out.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0); }
+    // Embers and ceiling sheets make no haze: a degenerate quad.
+    if ((inst.shape.w > 0.5 && inst.shape.w < 1.5) || inst.shape.w > 2.5) { out.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0); }
     return out;
 }
 

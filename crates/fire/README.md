@@ -132,6 +132,12 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   furniture in it (flashover near 600 °C); timber walls and ceilings (`FireRoom`) catch and
   burn; a room burns only as fast as its openings let air in (Kawagoe), and the rest comes out
   as flames out of its windows (Law's heights) that climb the front and take the next room.
+  Rollover: from about 500 °C the layer's underside burns, flames running out under the
+  ceiling from where the biggest fire's plume strikes it and reaching the walls by about
+  700 °C; at flashover the whole layer burns. They are drawn as one sheet per room (tiles
+  that blend into each other, `ceiling_sheet` in flames.wgsl): turbulent tongues carried
+  outward with the ceiling jet, ragged fingers at their front, hanging down into the room
+  with depth that shifts as the camera moves, dark smoke between them.
   Linings char as they burn (Eurocode 5 rates); once about a third of a room's boards
   gone they read as black alligator char (`char_boards`, a 2 m tile of 12 boards) whose
   cracks and board joints glow in patches while the room is fierce, flames come out through

@@ -9,8 +9,9 @@
 //!
 //! `stages` is a comma-separated list of seconds after the fire starts to take pictures at
 //! (default 40,90,150,240); `views` a comma-separated subset of: street, common, upstairs,
-//! cellar, back (default all); `size` the pictures' size, WxH (default 1280x720).
-//! `FIRE_FILM=150:90` films 90 frames (3 s at 30 a second) from the street at 150 s, as
+//! cellar, back, ruin, rollover (default all); `size` the pictures' size, WxH (default 1280x720).
+//! `FIRE_FILM=150:90` films 90 frames (3 s at 30 a second) at 150 s from the first view asked
+//! for (the street if all), as
 //! `film0000.png` on, in place of the stills. `FIRE_PACE=2` runs the building's fire twice as
 //! fast as a real one (the story's pace; default 2). What happens is printed with its time.
 
@@ -39,6 +40,8 @@ const VIEWS: &[(&str, [f64; 3], [f64; 3])] = &[
     ("cellar", [5.4, -1.2, -2.4], [3.4, -1.4, 2.4]),
     ("back", [8.0, 3.0, 12.0], [0.0, 3.5, 0.0]),
     ("ruin", [-10.5, 2.6, 6.5], [-1.5, 0.8, 0.0]),
+    // Low in the common room looking up at its ceiling (flames rolling under it).
+    ("rollover", [1.2, 0.9, -2.5], [-4.5, 2.7, 1.5]),
 ];
 
 /// A glass pane or a shutter in a portal: gone once the fire has opened it.
@@ -894,7 +897,7 @@ fn main() {
     };
     if let Some((at, frames)) = film {
         run_to(&mut app, at, &mut t, &mut seen);
-        let (_, eye, target) = VIEWS[0];
+        let (_, eye, target) = *VIEWS.iter().find(|v| wanted(v.0)).unwrap_or(&VIEWS[0]);
         if let Some(r) = render.take() {
             app.world.resource_mut::<Schedules>().insert(r);
         }

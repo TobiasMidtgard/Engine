@@ -27,6 +27,9 @@ pub const SCORCH_SHADER: &str = include_str!("shaders/scorch.wgsl");
 /// Vertices per flame: a strip of four quads up its height (`FLAME_SEGMENTS` in flames.wgsl).
 const FLAME_VERTICES: u32 = 4 * 6;
 
+/// Grid spacing of the flame sheet under a burning room's ceiling, m.
+const SHEET_SPACING_M: f32 = 1.2;
+
 /// GPU layout of `FlameInstance` in `flames.wgsl`.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
@@ -34,7 +37,8 @@ pub struct FlameInstance {
     pub pos_height: [f32; 4],
     pub shape: [f32; 4],
     pub extra: [f32; 4],
-    /// How much smoke lies between the camera and it (x: 0 clear .. 1 hidden; yzw unused).
+    /// How much smoke lies between the camera and it (x: 0 clear .. 1 hidden; yzw unused but
+    /// by ceiling sheets, kind 3: see `sheet_vertex` in flames.wgsl).
     /// Flames are drawn after the smoke, so the smoke in front dims them by this and the smoke
     /// behind them doesn't.
     pub hidden: [f32; 4],
@@ -411,7 +415,7 @@ impl FireFeature {
         }
 
         // Burning objects: a cluster of sprites filling their flame volume.
-        for (id, pos, fuel_kg, b, shape) in objects {
+        for (id, pos, fuel_kg, b, shape) in objects.iter().copied() {
             let shape = shape.unwrap_or_else(|| FlameShape::from_fuel(fuel_kg));
             let base = shape.base(pos);
             // (A fire too wide for a volume keeps its sprites inside another fire's box.)
@@ -473,7 +477,7 @@ impl FireFeature {
         // Buildings on fire: flames out of their doors and windows, rolling under burning
         // ceilings and up burning walls; and flour flashing.
         if let Some(rooms) = world.get_resource::<crate::rooms::RoomFires>() {
-            self.room_flames(rooms, view, max_d);
+            self.room_flames(rooms, &objects, view, max_d);
         }
         // Little flames a gust fans on a ruin's smouldering heaps.
         if let Some(ruin) = world.get_resource::<crate::ruin::RuinFlames>() {
@@ -551,7 +555,9 @@ impl FireFeature {
         self.keyed.clear();
         self.keyed.extend(self.scratch.iter().map(|i| {
             let p = Vec3::new(i.pos_height[0], i.pos_height[1], i.pos_height[2]);
-            (p.length_squared(), *i)
+            // Ceiling sheets first: they are the layer above every flame in the room.
+            let sheet = if i.shape[3] > 2.5 { 1.0e12 } else { 0.0 };
+            (p.length_squared() + sheet, *i)
         }));
         self.keyed.sort_by(|a, b| b.0.total_cmp(&a.0));
         self.scratch.clear();
@@ -562,7 +568,13 @@ impl FireFeature {
     }
 
     /// Sprites for the fires of rooms: out of openings, under ceilings, up walls.
-    fn room_flames(&mut self, rooms: &crate::rooms::RoomFires, view: &ViewData, max_d: f64) {
+    fn room_flames(
+        &mut self,
+        rooms: &crate::rooms::RoomFires,
+        objects: &[(u32, DVec3, f32, Burning, Option<FlameShape>)],
+        view: &ViewData,
+        max_d: f64,
+    ) {
         let origin = view.origin;
         for (n, f) in rooms.flames.iter().enumerate() {
             let rel_c = (f.top - origin).as_vec3();
@@ -606,7 +618,10 @@ impl FireFeature {
             } else {
                 r.lining_burning
             };
-            if (rolling < 0.03 && r.burnt_through() * r.fierce() < 0.05) || r.boxes.is_empty() {
+            let rollover = r.layer_c(r.ambient_c) > 480.0;
+            if (rolling < 0.03 && !rollover && r.burnt_through() * r.fierce() < 0.05)
+                || r.boxes.is_empty()
+            {
                 continue;
             }
             let c = (r.min + r.max) * 0.5;
@@ -615,20 +630,11 @@ impl FireFeature {
             if rel_c.length() as f64 > max_d || !view.frustum.intersects_sphere(rel_c, radius) {
                 continue;
             }
-            // Under the ceiling: tongues rolling along it.
-            let count = ((r.area / 1.2) * rolling).ceil().clamp(2.0, 48.0) as u32;
-            for i in 0..count {
-                let h = |k: i64| engine_core::math::hash01(n as i64 + 5000, i as i64, k, 0xF6);
-                let p = r.point(i as usize, Vec3::new(h(1), 1.0, h(2)));
-                let tall = 0.35 + 0.45 * h(3);
-                let rel = (p - DVec3::Y * (tall as f64 + 0.05) - origin).as_vec3();
-                let a = h(4) * std::f32::consts::TAU;
-                self.scratch.push(FlameInstance {
-                    hidden: [0.0; 4],
-                    pos_height: [rel.x, rel.y, rel.z, tall],
-                    shape: [tall * 1.4, rolling, h(5) * 113.0, 0.0],
-                    extra: [a.cos() * 1.2, a.sin() * 1.2, rolling, 0.3],
-                });
+            // Under the ceiling: flames rolling along the underside of the hot layer, from
+            // where the fire's plume strikes the ceiling out toward the walls (see
+            // `ceiling_sheet` in flames.wgsl).
+            if !r.roofless {
+                self.ceiling_sheet(n, r, rolling, objects, view);
             }
             // Up the walls where the lining burns.
             if r.lining_burning > 0.05 {
@@ -716,6 +722,84 @@ impl FireFeature {
                         pos_height: [rel.x, rel.y, rel.z, tall],
                         shape: [0.8 + 0.6 * h(4), through, h(5) * 113.0, 0.0],
                         extra: [0.0, 0.0, through, 0.2],
+                    });
+                }
+            }
+        }
+    }
+
+    /// Tiles of the flame sheet under a room's ceiling ([`FlameInstance`] kind 3).
+    ///
+    /// Rollover: once the hot layer passes about 500 °C its gas burns where it meets the air
+    /// below, flames running out under the ceiling from the plume (they reach the walls by
+    /// about 700 °C); at flashover the whole layer burns. `rolling` is how much of the
+    /// lining is in flames (or the room flashed over).
+    fn ceiling_sheet(
+        &mut self,
+        n: usize,
+        r: &crate::rooms::RoomFire,
+        rolling: f32,
+        objects: &[(u32, DVec3, f32, Burning, Option<FlameShape>)],
+        view: &ViewData,
+    ) {
+        let depth = r.layer_depth();
+        let layer_c = r.layer_c(r.ambient_c);
+        let spread = if r.flashed_over && r.hrr_w > 0.0 {
+            1.0
+        } else {
+            ((layer_c - 480.0) / 220.0).clamp(0.0, 1.0)
+        };
+        let intensity = rolling.max(spread * 0.75).min(1.0);
+        if depth < 0.1 || intensity < 0.03 || r.boxes.is_empty() {
+            return;
+        }
+        let to_room = r.to_world.inverse();
+        // The plume strikes the ceiling over the biggest fire in the room.
+        let src = objects
+            .iter()
+            .filter(|o| r.holds(o.1))
+            .max_by(|a, b| (a.2 * a.3.intensity).total_cmp(&(b.2 * b.3.intensity)))
+            .map(|o| to_room.transform_point3(o.1).as_vec3())
+            .unwrap_or(r.boxes[0].center);
+        let reach = (r.max - r.min).length() as f32;
+        let front = if spread >= 1.0 {
+            1.0e3
+        } else {
+            spread * reach * 1.1
+        };
+        let ax = r.to_world.transform_vector3(DVec3::X);
+        let yaw = (-ax.z).atan2(ax.x) as f32;
+        // The layer's underside, kept a little under the ceiling and, when the layer reaches
+        // down most of the room, near the top of it (that is where it burns, its tongues
+        // hanging from there: see `ceiling_sheet`).
+        let y = r.ceiling_y - depth.clamp(0.25, 0.5) as f64;
+        let origin = view.origin;
+        for b in &r.boxes {
+            let half = b.half_extents;
+            let nx = ((half.x * 2.0 / SHEET_SPACING_M).ceil() as u32).clamp(1, 24);
+            let nz = ((half.z * 2.0 / SHEET_SPACING_M).ceil() as u32).clamp(1, 24);
+            let sx = half.x * 2.0 / nx as f32;
+            let sz = half.z * 2.0 / nz as f32;
+            for i in 0..=nx {
+                for j in 0..=nz {
+                    let lx = b.center.x - half.x + i as f32 * sx;
+                    let lz = b.center.z - half.z + j as f32 * sz;
+                    let w = r
+                        .to_world
+                        .transform_point3(DVec3::new(lx as f64, 0.0, lz as f64));
+                    let rel = (DVec3::new(w.x, y, w.z) - origin).as_vec3();
+                    if !view.frustum.intersects_sphere(rel, sx.max(sz) * 1.5) {
+                        continue;
+                    }
+                    let cut = (i == 0) as u32
+                        | ((i == nx) as u32) << 1
+                        | ((j == 0) as u32) << 2
+                        | ((j == nz) as u32) << 3;
+                    self.scratch.push(FlameInstance {
+                        hidden: [0.0, cut as f32, src.x, src.z],
+                        pos_height: [rel.x, rel.y, rel.z, sz],
+                        shape: [sx, intensity, (n as f32 * 7.31).fract() * 113.0, 3.0],
+                        extra: [lx, lz, yaw, front],
                     });
                 }
             }
@@ -943,7 +1027,8 @@ fn veil_in_smoke(
     engine_core::tasks::par_chunks_mut(instances, 64, |_, chunk| {
         for i in chunk {
             let base = Vec3::new(i.pos_height[0], i.pos_height[1], i.pos_height[2]);
-            let ember = i.shape[3] > 0.5 && i.shape[3] < 1.5;
+            // Embers and ceiling sheets: at their point; flames: partway up.
+            let ember = (i.shape[3] > 0.5 && i.shape[3] < 1.5) || i.shape[3] > 2.5;
             let at = if ember {
                 base
             } else {
