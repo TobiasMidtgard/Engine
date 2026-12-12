@@ -2492,15 +2492,20 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     // Between grass slopes and cliffs, mountainsides are a patchwork: outcrops on spurs,
     // grass and scree in the hollows between them.
     let veg_hold = vegetation * (0.03 + 0.06 * (1.0 - smoothstep(1400.0, 2600.0, altitude + (variety - 0.5) * 600.0)));
-    let outcrop = (macro_v - 0.5) * 0.4 * macro_fade + (mid_v - 0.5) * 0.12 * clump_fade
-        + (far_n.y - 0.5) * 0.3 * far - convex * 0.06;
+    // (Mostly the land's own shape: rock on spurs and ribs, grass in the hollows and gullies
+    // between them. Noise alone scattered green blobs over the faces like camouflage.)
+    let outcrop = (macro_v - 0.5) * 0.2 * macro_fade + (mid_v - 0.5) * 0.1 * clump_fade
+        + (far_n.y - 0.5) * 0.12 * far - convex * 0.14;
     let rock_slope = planet.params.y * (1.0 - 0.45 * smoothstep(4.0, 150.0, in.lod.x)) + veg_hold + outcrop;
     let alpine = smoothstep(2100.0, 3000.0, altitude + (variety - 0.5) * 800.0) * vegetation;
     // Sharp crests are bare rock even where their top is level, and mountain crests are stony;
     // rounded hills stay green.
     let sharp = smoothstep(0.5, 0.85, convex);
     let stony_crest = smoothstep(0.3, 0.6, convex) * smoothstep(600.0, 1400.0, altitude + (variety - 0.5) * 400.0);
-    let rock = saturate(smoothstep(rock_slope - 0.08, rock_slope + 0.05, slope + (detail_n - 0.5) * 0.12 * fine_fade) + alpine * 0.8 + sharp * 0.8);
+    // Up close the edge between turf and rock is a line; from afar a pixel spans both, so the
+    // change is gradual there (grass thinning out over the rock), not hard-edged patches.
+    let rock_edge = 0.065 + 0.14 * smoothstep(1.0, 40.0, pixel);
+    let rock = saturate(smoothstep(rock_slope - 0.015 - rock_edge, rock_slope - 0.015 + rock_edge, slope + (detail_n - 0.5) * 0.12 * fine_fade) + alpine * 0.8 + sharp * 0.8);
     // Weathered rock: warmer, iron-stained faces next to gray ones, water-darkened gullies.
     let stain = saturate((patch_v - 0.55) * 4.0) * macro_fade;
     let rock_col = mix(planet.colors[C_ROCK].rgb * (0.85 + 0.3 * variety), mare_col, mare_soft)
@@ -2513,7 +2518,7 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     let beds_h = altitude + (macro_v - 0.5) * 300.0 * macro_fade;
     let beds = (sin(beds_h * 0.015) * 0.6 + sin(beds_h * 0.0048 + 2.0) * 0.4)
         * (1.0 - smoothstep(150.0, 600.0, pixel)) * (1.0 - 0.75 * vegetation);
-    col[M_ROCK] = rock_col * (1.0 + strata * 0.1) * (1.0 + beds * 0.16);
+    col[M_ROCK] = rock_col * (1.0 + strata * 0.1) * (1.0 + beds * 0.1);
     // Where water runs down cliffs it leaves streaks along the fall line, a few meters wide and
     // tens of meters long: dark varnish, and here and there a pale mineral stain. (World y is
     // up near the camera; elsewhere on a globe the streaks fade out.)
@@ -2535,8 +2540,9 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
         let f = bh - bed;
         let hard = hash13(vec3<f32>(bed, 3.1, 7.7));
         let tone = hash13(vec3<f32>(bed, 11.3, 1.9));
-        let bed_tone = mix(vec3<f32>(0.86, 0.88, 0.92), vec3<f32>(1.12, 1.04, 0.92), tone);
-        col[M_ROCK] *= mix(vec3<f32>(1.0), bed_tone, steep * (1.0 - smoothstep(4.0, 30.0, pixel)));
+        // (Gentle: from a few kilometers strong shades read as zebra stripes.)
+        let bed_tone = mix(vec3<f32>(0.92, 0.93, 0.95), vec3<f32>(1.07, 1.03, 0.96), tone);
+        col[M_ROCK] *= mix(vec3<f32>(1.0), bed_tone, steep * (1.0 - smoothstep(3.0, 15.0, pixel)));
         let profile = smoothstep(0.0, 0.85, f) * (1.0 - smoothstep(0.92, 1.0, f)) - 0.5;
         // Some stretches of cliff are massive rock with the bedding barely showing.
         let bedded = smoothstep(0.3, 0.6, macro_v + (variety - 0.5) * 0.4);
@@ -2610,6 +2616,10 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
             if (i != M_SNOW && i != M_MUD) { col[i] = mix(col[i], tint_ground, tint_a * own); }
         }
     }
+    // Turf on steep mountainsides, between the rocks, is thin, short and sun-dried: duller and
+    // browner than a valley meadow, so it sits with the rock instead of glowing against it.
+    let steep_turf = smoothstep(rock_slope - 0.3, rock_slope + 0.02, slope) * vegetation;
+    col[M_GRASS] = mix(col[M_GRASS], mix(col[M_GRASS], planet.colors[C_DRY].rgb, 0.5) * 0.85, steep_turf * 0.75);
     // ---- Worn paths. The edge of a path is ragged (turf holds on in tufts, bare earth bites
     // into it), and a well-used one has a bare middle and a trodden margin. Grass and leaf
     // litter are trodden flat and pale, then thin to packed earth; gravel is pushed aside
@@ -2764,7 +2774,12 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     // (Uneven beds: the spacing itself wanders, 30 to 110 m from one band to the next.)
     let rock_bed = sin(bed_alt * 0.09 + 2.6 * sin(bed_alt * 0.019 + variety * 4.0) + variety * 6.0)
         + 0.35 * sin(bed_alt * 0.031 + 1.7);
-    mat_variant[M_ROCK] = smoothstep(0.35, 0.6, rock_bed + vn * 0.25);
+    // Only some ranges are layered (a regional choice), the rest massive, and the bands fade
+    // softly into each other. Where a pixel spans more than a few meters the two scans settle
+    // to their mix, so a far range doesn't wear even zebra stripes of light and dark stone.
+    let layered = smoothstep(0.3, 0.6, variety + (macro_v - 0.5) * 0.3 * macro_fade);
+    let band = smoothstep(0.1, 0.8, rock_bed + vn * 0.5) * layered;
+    mat_variant[M_ROCK] = mix(band, 0.4 * layered, smoothstep(1.5, 12.0, pixel));
     // Angular scree on natural slopes below cliffs; painted gravel (paths, yards) stays gravel.
     mat_variant[M_GRAVEL] = smoothstep(0.25, 0.45, scree + vn * 0.2) * saturate(1.0 - pw[9] * 4.0);
     // Wet, darker sand along the waterline.
@@ -2935,8 +2950,12 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     var sward_b = 0.0;
     for (var i = 0u; i < MAT_COUNT; i++) {
         if (wt[i] > 0.003) {
-            // From afar a pixel covers a mix of grounds in proportion to their weights.
-            let b = mix(max(bh[i] - hmax + 0.3, 0.0), wt[i], far);
+            // From afar a pixel covers a mix of grounds in proportion to their weights. So do
+            // grounds whose weights come from vertices tens of meters apart (painted ground on
+            // distant slopes): a sharp edge there follows the triangles, drawing hard-edged
+            // polygons of grass on the rock like camouflage.
+            let coarse = smoothstep(12.0, 60.0, in.lod.x);
+            let b = mix(max(bh[i] - hmax + 0.3, 0.0), wt[i], max(far, coarse));
             var k = vec3<f32>(1.0);
             if (i == M_GRASS) {
                 k = sward_k * SWARD_TONE;

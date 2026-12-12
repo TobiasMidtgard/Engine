@@ -674,6 +674,17 @@ fn views() -> Vec<View> {
             fov: 60.0,
             ..BASE
         },
+        // The range on the skyline from the valley floor, the way the village sees it: ground
+        // whose rock and grass come from vertices tens of meters apart.
+        View {
+            name: "valley_range",
+            eye: DVec3::new(-56.0, 0.0, 54.0),
+            above_ground: Some(6.0),
+            target: DVec3::new(-3_000.0, 1_600.0, -22_000.0),
+            sun: (130.0, 28.0),
+            fov: 45.0,
+            ..BASE
+        },
         View {
             name: "earth_mountains",
             eye: DVec3::new(-14_000.0, 0.0, -19_000.0),
