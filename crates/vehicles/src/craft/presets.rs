@@ -208,7 +208,8 @@ pub fn splashdown_capsule() -> CraftDesign {
     );
     d.add(
         on(
-            part(PartKind::Parachute, &[("canopy_m", 22.0), ("radius", 0.5)]),
+            // One big main: about 9 m/s at splashdown (Apollo came down at 8.5 under three).
+            part(PartKind::Parachute, &[("canopy_m", 45.0), ("radius", 0.5)]),
             Attach::node("top"),
         ),
         Some(capsule),
@@ -1439,7 +1440,8 @@ pub fn heavy_launcher() -> CraftDesign {
     d.add(
         stage(
             on(
-                part(PartKind::Parachute, &[("canopy_m", 22.0), ("radius", 0.5)]),
+                // One big main: about 9 m/s at splashdown (Apollo came down at 8.5 under three).
+                part(PartKind::Parachute, &[("canopy_m", 45.0), ("radius", 0.5)]),
                 Attach::node("top"),
             ),
             5,

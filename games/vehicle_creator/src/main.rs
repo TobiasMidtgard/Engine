@@ -14,6 +14,7 @@
 //! 600 m up).
 
 mod editor;
+mod entry;
 mod flight;
 mod ground;
 mod hangar;
@@ -62,6 +63,7 @@ fn main() {
                 flight::road_system,
                 flight::force_arrows,
                 editor::rebuild,
+                entry::glow,
                 tunnel::poll,
                 tunnel::overlays,
                 editor::markers,

@@ -37,6 +37,7 @@ pub mod mesh;
 pub mod mounts;
 pub mod physics;
 pub mod presets;
+pub mod reentry;
 pub mod resolve;
 pub mod stats;
 pub mod systems;

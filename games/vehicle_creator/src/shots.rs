@@ -119,6 +119,13 @@ fn view(name: &str, vertical: bool) -> Option<Orbit> {
             fov_deg: 34.0,
             ..o
         },
+        // Looking up at the entry body (`--entry`) against the sky, its plasma trailing.
+        "entry" => Orbit {
+            yaw: 0.35,
+            pitch: -0.18,
+            zoom: 1.05,
+            ..o
+        },
         "top" => Orbit {
             yaw: 0.6,
             pitch: 1.2,
@@ -333,6 +340,12 @@ pub fn run_shots(
         && editor.selected != Some(id)
     {
         editor.selected = Some(id);
+        plan.settled = 0;
+        return;
+    }
+    // `--entry`: the entry body by itself in its plasma.
+    if std::env::args().any(|a| a == "--entry") && !editor.entry_view {
+        editor.set_entry_view(true);
         plan.settled = 0;
         return;
     }

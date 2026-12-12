@@ -449,7 +449,7 @@ pub fn systems_section(ed: &Editor, sun: usize) -> Vec<El> {
         ));
         out.push(caption(format!(
             "Low orbit return ≈ 0.1 GJ/m², from the Moon ≈ 0.4, straight in from Mars ≈ 1. \
-             This shield: {}.",
+             This shield: {}. Fly the entry itself in the Entry tab.",
             if gj >= 1.0 {
                 "Mars direct"
             } else if gj >= 0.4 {

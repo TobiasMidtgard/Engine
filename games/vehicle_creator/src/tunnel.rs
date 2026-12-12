@@ -401,7 +401,7 @@ pub fn overlays(world: &mut World) {
         let lab = world.resource::<TunnelLab>();
         let ed = world.resource::<Editor>();
         let flying = world.resource::<crate::flight::Flight>().active();
-        let fits = !flying && ed.bench.is_none() && lab.matches(&ed.design);
+        let fits = !flying && !ed.solo() && lab.matches(&ed.design);
         (
             fits && lab.smoke,
             fits && lab.pressure,

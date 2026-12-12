@@ -22,7 +22,9 @@ use crate::editor::Editor;
 use crate::sections::{self, MissionUi};
 use crate::tunnel::{self, TunnelLab};
 
-const TABS: [&str; 6] = ["Parts", "Part", "Craft", "Systems", "Mission", "Tunnel"];
+const TABS: [&str; 7] = [
+    "Parts", "Part", "Craft", "Systems", "Mission", "Entry", "Tunnel",
+];
 
 /// Race numbers offered in the Craft tab (0 = none).
 const RACE_NUMBERS: [u16; 9] = [0, 3, 7, 11, 23, 42, 55, 88, 99];
@@ -50,6 +52,8 @@ pub struct CreatorUi {
     /// The Systems tab's sunlight choice.
     sun: usize,
     mission: MissionUi,
+    /// The Entry tab's choices.
+    pub(crate) entry: crate::entry::EntryUi,
     /// The Parts tab's search text, and whether keys type into it.
     pub search: String,
     pub typing: bool,
@@ -100,6 +104,7 @@ pub fn setup(world: &mut World) {
         data_version: 0,
         sun: 1,
         mission: MissionUi::new(),
+        entry: crate::entry::EntryUi::from_args(),
         search: arg("--search").unwrap_or_default(),
         typing: false,
         // The categories a new design most likely needs first.
@@ -283,6 +288,7 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
         "Tunnel" => out.extend(tunnel_section(ed, lab)),
         "Systems" => out.extend(sections::systems_section(ed, ui.sun)),
         "Mission" => out.extend(sections::mission_section(ed, &ui.mission)),
+        "Entry" => out.extend(crate::entry::section(ed, &ui.entry)),
         "Parts" => {
             out.extend(crate::partui::selection_bar(ed));
             out.extend(crate::partui::palette(ui));
@@ -904,6 +910,7 @@ pub fn act(world: &mut World, action: &str) {
             if world.resource::<Editor>().bench.is_some() {
                 world.resource_mut::<Editor>().toggle_bench();
             }
+            world.resource_mut::<Editor>().set_entry_view(false);
             crate::flight::toggle(world);
             return;
         }
@@ -981,7 +988,32 @@ pub fn act(world: &mut World, action: &str) {
             return;
         }
         if verb == "tab" {
-            world.resource_mut::<CreatorUi>().tab = arg.parse().unwrap_or(0).min(TABS.len() - 1);
+            let tab = arg.parse().unwrap_or(0).min(TABS.len() - 1);
+            world.resource_mut::<CreatorUi>().tab = tab;
+            // The entry view belongs to the Entry tab.
+            if TABS[tab] != "Entry" {
+                world.resource_mut::<Editor>().set_entry_view(false);
+            }
+            return;
+        }
+        if matches!(verb, "eplanet" | "earrive" | "eangle" | "elift" | "eview") {
+            if verb == "eview" {
+                let on = match arg {
+                    "on" => true,
+                    "off" => false,
+                    _ => !world.resource::<Editor>().entry_view,
+                };
+                world.resource_mut::<Editor>().set_entry_view(on);
+            }
+            let mut ui = world.resource_mut::<CreatorUi>();
+            match verb {
+                "eplanet" => ui.entry.set_planet(arg.parse().unwrap_or(0)),
+                "earrive" => ui.entry.set_arrival(arg.parse().unwrap_or(0)),
+                "eangle" => ui.entry.angle = arg.parse::<f32>().unwrap_or(-2.0).clamp(-90.0, -0.1),
+                "elift" => ui.entry.lifting = arg != "off",
+                _ => {}
+            }
+            ui.refresh();
             return;
         }
         if matches!(

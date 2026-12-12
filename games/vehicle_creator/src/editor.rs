@@ -47,8 +47,10 @@ pub struct Editor {
     pub shape: crate::shape::ShapeTool,
     /// An engine part shown by itself on a stand, opened up (the engine designer's view).
     pub bench: Option<u32>,
-    /// The bench's one-part design, resolved.
+    /// The bench's one-part design, resolved (or the entry body in the entry view).
     pub bench_placed: Vec<Placed>,
+    /// The entry view: the entry body by itself, high up in its plasma (the Entry tab).
+    pub entry_view: bool,
 }
 
 impl Editor {
@@ -77,6 +79,7 @@ impl Editor {
             shape: Default::default(),
             bench: None,
             bench_placed: Vec::new(),
+            entry_view: false,
         };
         e.focus_shape();
         e.refresh();
@@ -98,6 +101,13 @@ impl Editor {
             return;
         }
         self.bench = None;
+        if let Some(e) = self.entry_design() {
+            self.bench_placed = craft::resolve(&e);
+            let (lo, hi) = craft::resolve::bounds(&self.bench_placed);
+            // High enough that the view looks up at it against the sky.
+            self.lift = -lo.y + (6.0 * (hi - lo).length()).max(24.0);
+            return;
+        }
         self.bench_placed.clear();
         let (lo, _) = craft::resolve::bounds(&self.placed);
         // Airships hang moored a few metres up, clear of the apron.
@@ -208,6 +218,9 @@ impl Editor {
             let (lo, hi) = craft::mesh::engines::bench_bounds(r.part, &r.all_params());
             let up = Vec3::Y * self.lift;
             return (lo + up, hi + up);
+        }
+        if self.entry_view && !self.bench_placed.is_empty() {
+            return crate::entry::view_bounds(&self.bench_placed, self.lift);
         }
         let shown = if self.bench.is_some() {
             &self.bench_placed
@@ -765,6 +778,46 @@ impl Editor {
         Some(d)
     }
 
+    /// The entry body (the root's parts down to the first decoupler) as a design of its own,
+    /// while the entry view is on.
+    pub fn entry_design(&self) -> Option<CraftDesign> {
+        if !self.entry_view {
+            return None;
+        }
+        let keep = craft::reentry::entry_parts(&self.design);
+        if keep.is_empty() {
+            return None;
+        }
+        let mut d = self.design.clone();
+        d.parts.retain(|p| keep.contains(&p.id));
+        d.groups.clear();
+        d.aero = None;
+        Some(d)
+    }
+
+    /// The design the view shows instead of the craft: the engine on its stand or the entry
+    /// body.
+    pub fn solo_design(&self) -> Option<CraftDesign> {
+        self.bench_design().or_else(|| self.entry_design())
+    }
+
+    /// The view shows one engine or the entry body, not the craft.
+    pub fn solo(&self) -> bool {
+        self.bench.is_some() || self.entry_view
+    }
+
+    /// Show the entry body by itself, or the craft again.
+    pub fn set_entry_view(&mut self, on: bool) {
+        if on {
+            self.bench = None;
+        }
+        if self.entry_view != on {
+            self.entry_view = on;
+            self.version += 1;
+            self.refresh();
+        }
+    }
+
     /// Put the selected engine on the stand, or take it off.
     pub fn toggle_bench(&mut self) {
         self.bench = if self.bench.is_some() {
@@ -772,6 +825,9 @@ impl Editor {
         } else {
             self.selected
         };
+        if self.bench.is_some() {
+            self.entry_view = false;
+        }
         self.version += 1;
         self.refresh();
     }
@@ -842,11 +898,16 @@ pub fn rebuild(world: &mut World) {
     if version == built && built != 0 {
         return;
     }
-    let (design, placed, lift) = {
+    let (design, placed, lift, pose) = {
         let e = world.resource::<Editor>();
-        match e.bench_design() {
-            Some(b) => (b, e.bench_placed.clone(), e.lift),
-            None => (e.design.clone(), e.placed.clone(), e.lift),
+        let pose = if e.entry_view && e.bench.is_none() {
+            crate::entry::pose()
+        } else {
+            Quat::IDENTITY
+        };
+        match e.solo_design() {
+            Some(b) => (b, e.bench_placed.clone(), e.lift, pose),
+            None => (e.design.clone(), e.placed.clone(), e.lift, pose),
         }
     };
     mesh::despawn_visuals(world, body);
@@ -854,6 +915,7 @@ pub fn rebuild(world: &mut World) {
     mesh::spawn_now(world, body, &design, &placed);
     if let Some(mut tf) = world.get_mut::<Transform>(body) {
         tf.translation = DVec3::new(0.0, lift as f64, 0.0);
+        tf.rotation = pose;
     }
     tracing::info!(
         "{}: {} parts drawn in {:.0} ms",
@@ -940,7 +1002,7 @@ pub fn markers(
             mr,
         ));
     };
-    if flying {
+    if flying || editor.entry_view {
         return;
     }
     if editor.show_nodes {
@@ -1087,7 +1149,7 @@ pub fn pick(
     mut press: Local<Option<Vec2>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
 ) {
-    if ui.is_some_and(|u| u.hit.is_some()) || editor.shape.took_press || editor.bench.is_some() {
+    if ui.is_some_and(|u| u.hit.is_some()) || editor.shape.took_press || editor.solo() {
         return;
     }
     let Some(px) = motion.position else {
