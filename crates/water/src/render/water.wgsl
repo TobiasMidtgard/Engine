@@ -2190,6 +2190,10 @@ const WHITE_ALBEDO: f32 = 0.92;
 // comes through the froth), and how far its shade is greyed.
 const WHITE_FILL: f32 = 0.6;
 const WHITE_SHADE_GREY: f32 = 0.3;
+// How much of a crease is the milky water under the froth, and how much more air that water
+// holds than a fading wake's (`BUBBLE_BB`).
+const WHITE_MILK: f32 = 0.0;
+const WHITE_MILK_BB: f32 = 4.0;
 // `x`: how high the billows stand at a place on it (`white.xy`), m; `y`: 0 in a crease
 // between the largest of them, 1 on their tops; `zw`: how their height changes along the
 // crest and round the roll, m/m (known outright: read from how the height changes across the
@@ -2825,6 +2829,13 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // skin (the water shows through); the glint is the sun itself, small (the skin
         // mirrors a few percent of it).
         foam_col = foam_col * (1.0 + BUBBLE_RIM * rim) + pre_expose(sun * shadow * BUBBLE_GLINT) * glint;
+        // (In white water's creases the froth is torn open on water full of air: milky, in
+        // the water's own colour, darker than the billows' tops. It is what makes it boil
+        // rather than lie like snow.)
+        if (white.z > 0.0) {
+            let milk = pre_expose(backscatter_in(look, 0.0, BUBBLE_BB * WHITE_MILK_BB, sun * shadow, sky_vis));
+            foam_col = mix(foam_col, milk, WHITE_MILK * white.z * (1.0 - crease));
+        }
         gaps *= 1.0 - BUBBLE_CLEAR * window * (1.0 - glint);
         foam_col *= 1.0 - PORE_DARK * pore * packed * (1.0 - glint);
         gaps *= 1.0 - PORE_CLEAR * pore * (1.0 - packed) * (1.0 - glint);
