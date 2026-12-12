@@ -24,5 +24,26 @@ fn vs_shadow(@builtin(instance_index) instance: u32, @builtin(vertex_index) vert
         s.width *= 0.6;
     }
     let b = grass_vertex(s, vertex & 15u, shadow_view.time.x, s.tip);
-    return shadow_view.view_proj * vec4<f32>(b.rel, 1.0);
+    // In a low sun a blade casts as a shorter one (`grass_low_sun_cast`), so the tips over a
+    // meadow catch the light.
+    let up = grass_fields[s.field].axis_y.xyz;
+    let rise = dot(b.rel - s.root, up);
+    let rel = b.rel - up * (rise * (1.0 - grass_low_sun_cast(up)));
+    return shadow_view.view_proj * vec4<f32>(rel, 1.0);
+}
+
+// How tall a blade casts into the cascades, as a share of its height, by the sun's height over
+// the field (`up`). A meadow's top is open: a low sun's light runs between the tips and lights
+// their upper parts, gold, and shines through them seen against it, while the sward below lies
+// in their shade. The cascades see every blade as solid, and a grazing ray through a meter or
+// two of solid tips is lost: the whole sward came out in its own shade at golden hour, a flat
+// dark carpet. So a low sun's blades cast as if shorter, their upper part (two fifths of it at 6
+// degrees, less as the sun climbs) never in another blade's shade; from 30 degrees up, as tall as they
+// are. Trees, rocks and people cast as they did.
+fn grass_low_sun_cast(up: vec3<f32>) -> f32 {
+    // The light's depth axis: the clip z row (camera-relative position to depth).
+    let m = shadow_view.view_proj;
+    let toward = normalize(vec3<f32>(m[0].z, m[1].z, m[2].z));
+    let height = abs(dot(toward, up));
+    return mix(0.6, 1.0, smoothstep(0.1, 0.5, height));
 }

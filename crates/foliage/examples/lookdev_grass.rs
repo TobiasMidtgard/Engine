@@ -27,7 +27,8 @@
 //!
 //! `gale` and `gale_even`: the showcase meadow in a gale with and without the weather's gust
 //! fronts (`engine_world::GustWaves`), from 8 m up with the sun behind; `wet`: the `field` view
-//! after rain (`SurfaceLayers` wetness 1).
+//! after rain (`SurfaceLayers` wetness 1); `golden` and `golden_against`: the `field` at golden
+//! hour, the sun 6 degrees up beside the camera and ahead of it.
 //!
 //! `LOOKDEV_PERF=1` (with `ENGINE_PROFILE=1`) also prints, for each shot, what the grass costs:
 //! the GPU passes and triangles with the grass drawn and without it (`grass_density` 0).
@@ -708,6 +709,23 @@ fn main() {
                     eye + DVec3::new(10.0, -0.9, -14.0),
                     side_sun,
                 );
+            }
+            // Golden hour, the sun 6 degrees up: from the side (the blades' tips catch it, long
+            // shade between them) and into it (the meadow lit through from behind).
+            let low_side = Vec3::new(0.95, 0.105, 0.3);
+            let low_ahead = Vec3::new(0.55, 0.105, -0.83);
+            for (name, sun) in [("golden", low_side), ("golden_against", low_ahead)] {
+                if wanted(name) {
+                    let eye = o + DVec3::new(0.0, 1.7, 0.0);
+                    shot(
+                        &mut app,
+                        &out,
+                        name,
+                        eye,
+                        eye + DVec3::new(10.0, -1.6, -14.0),
+                        sun,
+                    );
+                }
             }
         } else if b.name == "communities" {
             // The field's -x -z corner is 150 m from its center.
