@@ -1,0 +1,1096 @@
+//! Spells heard. Magic writes what a spell looks like to the engine's spell contracts
+//! (`engine_world::magic`): a [`SpellLook`] on each carrier (a bolt in flight, a field, a wall
+//! piece, an aura, a charge gathering in a caster's hands, a status on a body) and a
+//! [`SpellCue`] for each moment (an impact, a cone breathed, a beam, a fizzle). Each is heard
+//! by the look's family ([`Family`]):
+//!
+//! * fire roars and crackles, and bursts with a whoomp;
+//! * frost shimmers and tinkles, and shatters;
+//! * storm buzzes and sparks, and cracks like close lightning;
+//! * light rings in a soft chord, and strikes like a bell;
+//! * shadow drones low with whispering breath, and booms;
+//! * stone grinds, and crunches down in debris;
+//! * water bubbles (steam hisses), and splashes;
+//! * anything else (force, portals, the mind, arcane weaves) hums and swirls, and thumps.
+//!
+//! A weave of two (a "black_flame", "steam", "acid_storm") is heard as both. Carriers loop
+//! while they last and follow their entity (a bolt's flight is heard passing); a charge
+//! swells as it gathers; bigger and stronger spells are louder and heard further. The nearest
+//! [`MAX_LOOPS`] carriers play.
+//!
+//! Recorded sounds (`assets/audio/spells.json`) play under the impacts where they load.
+
+use std::collections::HashMap;
+use std::f32::consts::TAU;
+use std::sync::OnceLock;
+
+use engine_core::math::DVec3;
+use engine_core::prelude::*;
+use engine_world::{SpellCue, SpellLook, SpellRole};
+
+use crate::ambience::FireSound;
+use crate::animal_takes::{Cut, TakeFile, TakeSound};
+use crate::dsp::{Biquad, Bubble, Noise, OnePole, Resonator};
+use crate::foley::{Foley, modes};
+use crate::recordings::Recordings;
+use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
+
+/// Spell carriers heard at once, the nearest.
+pub const MAX_LOOPS: usize = 10;
+
+/// How a look sounds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Family {
+    Fire,
+    Frost,
+    Storm,
+    Light,
+    Shadow,
+    Stone,
+    Water,
+    Arcane,
+}
+
+impl Family {
+    /// The families a look is heard as: its own, and a second for a weave ("black_flame" is
+    /// fire and shadow; "steam" water and fire; "acid_storm" storm and water).
+    pub fn of(look: &str) -> (Family, Option<Family>) {
+        let l = look.to_ascii_lowercase();
+        let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
+        let mut found: Vec<Family> = Vec::new();
+        let mut add = |f: Family| {
+            if !found.contains(&f) {
+                found.push(f);
+            }
+        };
+        if has(&[
+            "steam", "boil", "mist", "acid", "water", "wave", "tide", "rain",
+        ]) {
+            add(Family::Water);
+        }
+        if has(&[
+            "storm",
+            "tempest",
+            "aether",
+            "lightning",
+            "thunder",
+            "shock",
+            "spark",
+            "plasma",
+        ]) {
+            add(Family::Storm);
+        }
+        if has(&[
+            "fire", "flame", "burn", "hell", "ember", "ash", "inferno", "plasma", "rocket",
+            "energy", "steam", "boil",
+        ]) {
+            add(Family::Fire);
+        }
+        if has(&[
+            "frost", "ice", "freez", "frozen", "chill", "snow", "shard", "cold",
+        ]) {
+            add(Family::Frost);
+        }
+        if has(&["stone", "rock", "earth", "raise", "bone", "quake", "sand"]) {
+            add(Family::Stone);
+        }
+        if has(&[
+            "shadow", "doom", "void", "blight", "plague", "night", "wither", "rot", "dread",
+            "ghost", "black", "dark", "death", "terror", "blood", "bleed",
+        ]) {
+            add(Family::Shadow);
+        }
+        if has(&[
+            "light", "radian", "holy", "life", "heal", "sun", "transfer", "dawn",
+        ]) {
+            add(Family::Light);
+        }
+        // A plasma is more fire than storm to the ear; steam more water than fire.
+        match found.as_slice() {
+            [] => (Family::Arcane, None),
+            [a] => (*a, None),
+            [a, b, ..] => (*a, Some(*b)),
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Family::Fire => "fire",
+            Family::Frost => "frost",
+            Family::Storm => "storm",
+            Family::Light => "light",
+            Family::Shadow => "shadow",
+            Family::Stone => "stone",
+            Family::Water => "water",
+            Family::Arcane => "arcane",
+        }
+    }
+}
+
+/// How loud a spell of `scale` and `power_j` is against its look's default, and how far it is
+/// heard, m.
+pub fn loudness(role: SpellRole, scale: f32, power_j: f32) -> (f32, f32) {
+    let size = scale.clamp(0.1, 20.0).sqrt();
+    // A spark of a few hundred joules is a whisper; a sun of megajoules is not much louder
+    // than a big fireball (the look's size carries most of it).
+    let power = if power_j > 0.0 {
+        ((power_j / 5_000.0).log10() * 0.15 + 1.0).clamp(0.5, 1.6)
+    } else {
+        1.0
+    };
+    let role_k = match role {
+        SpellRole::Bolt => 1.0,
+        SpellRole::Field | SpellRole::Wall => 0.8,
+        SpellRole::Aura => 0.5,
+        SpellRole::Charge => 0.7,
+        SpellRole::Status => 0.45,
+    };
+    let level = (size * power * role_k).clamp(0.1, 3.0);
+    let reach = (30.0 * size * power).clamp(12.0, 90.0);
+    (level, reach)
+}
+
+/// One family's sound going on: its voice and its state.
+enum Bed {
+    Fire(Box<FireSound>),
+    Frost {
+        bells: Vec<Resonator>,
+        hiss: Biquad,
+        next: u32,
+        crack: Foley,
+    },
+    Storm {
+        phase: f32,
+        hz: f32,
+        buzz: Biquad,
+        spark: Biquad,
+        burst: u32,
+        zap: Foley,
+        next_zap: u32,
+    },
+    Light {
+        phases: [f32; 5],
+        hz: f32,
+        shimmer: Biquad,
+    },
+    Shadow {
+        phase: f32,
+        hz: f32,
+        breath: Biquad,
+        sweep: f32,
+        low: OnePole,
+    },
+    Stone {
+        rumble: OnePole,
+        grit: Biquad,
+        ticks: Foley,
+        next: u32,
+    },
+    Water {
+        bubbles: Vec<Bubble>,
+        next: u32,
+        hiss: Biquad,
+        steam: bool,
+    },
+    Arcane {
+        phase: f32,
+        hz: f32,
+        swirl: Biquad,
+        t: f32,
+    },
+}
+
+impl Bed {
+    fn new(fs: f32, fam: Family, look: &str, role: SpellRole, scale: f32, rng: &mut Noise) -> Bed {
+        // Bigger spells sit lower.
+        let low = scale.clamp(0.3, 10.0).powf(-0.15);
+        match fam {
+            Family::Fire => {
+                let mut f = FireSound::new(fs, rng.next_u32() as u64);
+                let size = match role {
+                    SpellRole::Bolt | SpellRole::Charge | SpellRole::Status => 2.0,
+                    _ => 6.0,
+                } * scale.clamp(0.2, 10.0);
+                f.set_param("size", size);
+                Bed::Fire(Box::new(f))
+            }
+            Family::Frost => Bed::Frost {
+                bells: (0..6)
+                    .map(|_| {
+                        Resonator::new(fs, rng.range(2_400.0, 7_500.0) * low, rng.range(0.15, 0.5))
+                    })
+                    .collect(),
+                hiss: Biquad::highpass(fs, 4_500.0, 0.7),
+                next: 0,
+                crack: Foley::new(fs, Noise::new(rng.next_u32() as u64)),
+            },
+            Family::Storm => Bed::Storm {
+                phase: 0.0,
+                hz: rng.range(55.0, 110.0) * low,
+                buzz: Biquad::bandpass(fs, 900.0, 0.8),
+                spark: Biquad::bandpass(fs, 3_500.0, 0.7),
+                burst: 0,
+                zap: Foley::new(fs, Noise::new(rng.next_u32() as u64)),
+                next_zap: (rng.range(0.1, 0.6) * fs) as u32,
+            },
+            Family::Light => Bed::Light {
+                phases: [0.0; 5],
+                hz: rng.range(440.0, 660.0) * low,
+                shimmer: Biquad::bandpass(fs, 6_000.0, 1.0),
+            },
+            Family::Shadow => Bed::Shadow {
+                phase: 0.0,
+                hz: rng.range(42.0, 62.0) * low,
+                breath: Biquad::bandpass(fs, 700.0, 2.0),
+                sweep: rng.uniform(),
+                low: OnePole::new(fs, 90.0),
+            },
+            Family::Stone => Bed::Stone {
+                rumble: OnePole::new(fs, 140.0 * low),
+                grit: Biquad::bandpass(fs, 1_800.0, 0.6),
+                ticks: Foley::new(fs, Noise::new(rng.next_u32() as u64)),
+                next: 0,
+            },
+            Family::Water => Bed::Water {
+                bubbles: Vec::new(),
+                next: 0,
+                hiss: Biquad::highpass(fs, 2_200.0, 0.6),
+                steam: look.contains("steam") || look.contains("boil") || look.contains("mist"),
+            },
+            Family::Arcane => Bed::Arcane {
+                phase: 0.0,
+                hz: rng.range(180.0, 300.0) * low,
+                swirl: Biquad::bandpass(fs, 800.0, 3.0),
+                t: rng.uniform() * 10.0,
+            },
+        }
+    }
+
+    /// The next sample (`speed` the carrier's, m/s).
+    #[inline]
+    fn next(&mut self, fs: f32, rng: &mut Noise, scratch: &mut [f32; 1]) -> f32 {
+        match self {
+            Bed::Fire(f) => {
+                f.fill(scratch);
+                scratch[0] * 1.6
+            }
+            Bed::Frost {
+                bells,
+                hiss,
+                next,
+                crack,
+            } => {
+                let mut kick = 0.0;
+                if *next == 0 {
+                    *next = (rng.exp_interval(18.0) * fs) as u32;
+                    kick = rng.range(0.004, 0.02);
+                    if rng.chance(0.03) && crack.t >= crack.len {
+                        *crack = Foley::new(fs, Noise::new(rng.next_u32() as u64));
+                        let b =
+                            crack.burst(0.0, 0.03, Biquad::bandpass(fs, 3_000.0, 0.7), 0.3, 0.05);
+                        b.grains = 0.3;
+                        crack.last(0.05);
+                    }
+                } else {
+                    *next -= 1;
+                }
+                let i = (rng.next_u32() as usize) % bells.len();
+                let mut y = 0.0;
+                for (k, b) in bells.iter_mut().enumerate() {
+                    y += b.process(if k == i { kick } else { 0.0 });
+                }
+                crack.fill(scratch);
+                y + hiss.process(rng.white()) * 0.012 + scratch[0]
+            }
+            Bed::Storm {
+                phase,
+                hz,
+                buzz,
+                spark,
+                burst,
+                zap,
+                next_zap,
+            } => {
+                // A mains-like buzz with jitter, sparks crackling in bursts, now and then a zap.
+                *phase += *hz * rng.range(0.97, 1.03) / fs;
+                *phase -= phase.floor();
+                let saw = 2.0 * *phase - 1.0;
+                let mut y = buzz.process(saw) * 0.12;
+                if *burst == 0 {
+                    if rng.chance(12.0 / fs) {
+                        *burst = (rng.range(0.02, 0.12) * fs) as u32;
+                    }
+                } else {
+                    *burst -= 1;
+                    let n = rng.white() * if rng.chance(0.08) { 6.0 } else { 0.3 };
+                    y += spark.process(n) * 0.08;
+                }
+                if *next_zap == 0 {
+                    *next_zap = (rng.range(0.4, 1.6) * fs) as u32;
+                    *zap = Foley::new(fs, Noise::new(rng.next_u32() as u64));
+                    let b = zap.burst(0.0, 0.06, Biquad::bandpass(fs, 4_000.0, 0.8), 0.35, 0.05);
+                    b.glide = Some((5_000.0, 1_200.0, 0.8));
+                    b.grains = 0.2;
+                    zap.last(0.08);
+                } else {
+                    *next_zap -= 1;
+                }
+                zap.fill(scratch);
+                y + scratch[0]
+            }
+            Bed::Light {
+                phases,
+                hz,
+                shimmer,
+            } => {
+                // A soft major chord, each partial beating slowly against its neighbour.
+                let ratios = [1.0, 1.25, 1.5, 2.0, 3.0];
+                let amps = [0.05, 0.035, 0.04, 0.025, 0.012];
+                let mut y = 0.0;
+                for k in 0..5 {
+                    phases[k] += *hz * ratios[k] * (1.0 + 0.0015 * k as f32) / fs;
+                    phases[k] -= phases[k].floor();
+                    y += (TAU * phases[k]).sin() * amps[k];
+                }
+                y + shimmer.process(rng.white()) * 0.01
+            }
+            Bed::Shadow {
+                phase,
+                hz,
+                breath,
+                sweep,
+                low,
+            } => {
+                // A drone that slowly bends, a breath through a mouth that keeps changing.
+                *sweep += 0.07 / fs;
+                let bend = 1.0 + 0.04 * (TAU * *sweep).sin();
+                *phase += *hz * bend / fs;
+                *phase -= phase.floor();
+                let drone = (TAU * *phase).sin() * 0.1 + (TAU * 2.0 * *phase).sin() * 0.03;
+                if ((*sweep * fs) as u32).is_multiple_of(64) {
+                    let f = 450.0 + 700.0 * (0.5 + 0.5 * (TAU * *sweep * 3.1).sin());
+                    breath.retune(Biquad::bandpass(fs, f, 2.0));
+                }
+                let air = breath.process(rng.white()) * (0.04 + 0.03 * (TAU * *sweep * 5.3).sin());
+                drone + air + low.process(rng.white()) * 0.15
+            }
+            Bed::Stone {
+                rumble,
+                grit,
+                ticks,
+                next,
+            } => {
+                if *next == 0 {
+                    *next = (rng.exp_interval(6.0) * fs) as u32;
+                    if ticks.t >= ticks.len {
+                        *ticks = Foley::new(fs, Noise::new(rng.next_u32() as u64));
+                        let f0 = rng.range(1_500.0, 3_500.0);
+                        ticks.strike(
+                            0.0,
+                            0.0004,
+                            0.06,
+                            modes(fs, f0, &[(1.0, 0.04, 1.0), (1.7, 0.03, 0.5)]),
+                        );
+                        ticks.last(0.08);
+                    }
+                } else {
+                    *next -= 1;
+                }
+                ticks.fill(scratch);
+                let n = rng.white();
+                rumble.process(n) * 0.5
+                    + grit.process(n * if rng.chance(0.05) { 4.0 } else { 0.3 }) * 0.04
+                    + scratch[0]
+            }
+            Bed::Water {
+                bubbles,
+                next,
+                hiss,
+                steam,
+            } => {
+                let rate = if *steam { 4.0 } else { 25.0 };
+                if *next == 0 {
+                    *next = (rng.exp_interval(rate) * fs) as u32;
+                    let r = rng.range(1.0e-3, 4.0e-3);
+                    bubbles.push(Bubble::new(fs, r, rng.range(0.01, 0.04), 0.2, 0.0));
+                } else {
+                    *next -= 1;
+                }
+                let mut y = 0.0;
+                for b in bubbles.iter_mut() {
+                    y += b.process();
+                }
+                if bubbles.len() > 48 {
+                    bubbles.retain(|b| !b.done());
+                }
+                let h = if *steam { 0.05 } else { 0.006 };
+                y + hiss.process(rng.white()) * h
+            }
+            Bed::Arcane {
+                phase,
+                hz,
+                swirl,
+                t,
+            } => {
+                // A hum with a slow tremolo, and air swirling round through a moving band.
+                *t += 1.0 / fs;
+                *phase += *hz / fs;
+                *phase -= phase.floor();
+                let trem = 0.6 + 0.4 * (TAU * 3.0 * *t).sin();
+                let hum = ((TAU * *phase).sin() * 0.05 + (TAU * 2.0 * *phase).sin() * 0.02) * trem;
+                if ((*t * fs) as u32).is_multiple_of(64) {
+                    let f = 500.0 * 2f32.powf(1.5 * (TAU * 0.4 * *t).sin());
+                    swirl.retune(Biquad::bandpass(fs, f, 3.0));
+                }
+                hum + swirl.process(rng.white()) * 0.05
+            }
+        }
+    }
+}
+
+/// A spell carrier's sound while it lasts: its families' beds, shaped by its role (a charge
+/// swells, a bolt rushes through the air with its speed). Mono; params `"speed"` (m/s) and
+/// `"level"`. Plays until stopped.
+pub struct SpellSound {
+    fs: f32,
+    rng: Noise,
+    beds: Vec<(Bed, f32)>,
+    role: SpellRole,
+    level: f32,
+    gain: f32,
+    speed: f32,
+    rush: Biquad,
+    age: f32,
+}
+
+impl SpellSound {
+    pub fn new(fs: f32, look: &SpellLook, seed: u64) -> Self {
+        let mut rng = Noise::new(seed ^ 0x5DE1_1500);
+        let (a, b) = Family::of(&look.look);
+        let mut beds = vec![(
+            Bed::new(fs, a, &look.look, look.role, look.scale, &mut rng),
+            1.0,
+        )];
+        if let Some(b) = b {
+            beds.push((
+                Bed::new(fs, b, &look.look, look.role, look.scale, &mut rng),
+                0.6,
+            ));
+        }
+        let (level, _) = loudness(look.role, look.scale, look.power_j);
+        Self {
+            fs,
+            rng,
+            beds,
+            role: look.role,
+            level,
+            gain: 0.0,
+            speed: 0.0,
+            rush: Biquad::bandpass(fs, 700.0, 0.7),
+            age: 0.0,
+        }
+    }
+}
+
+impl Sound for SpellSound {
+    fn set_param(&mut self, name: &str, value: f32) {
+        match name {
+            "speed" => self.speed = value.max(0.0),
+            "level" => self.level = value.max(0.0),
+            _ => {}
+        }
+    }
+
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let fs = self.fs;
+        let k = 1.0 - (-1.0 / (0.08 * fs)).exp();
+        let mut s = [0.0f32; 1];
+        for o in out.iter_mut() {
+            self.age += 1.0 / fs;
+            // A charge swells over its first second and a half.
+            let want = match self.role {
+                SpellRole::Charge => self.level * (0.2 + 0.8 * (self.age / 1.5).min(1.0)),
+                _ => self.level,
+            };
+            self.gain += (want - self.gain) * k;
+            let mut y = 0.0;
+            for (bed, w) in &mut self.beds {
+                y += bed.next(fs, &mut self.rng, &mut s) * *w;
+            }
+            // Air torn by a bolt in flight.
+            if self.speed > 3.0 {
+                let r = ((self.speed - 3.0) / 30.0).min(1.0);
+                y += self.rush.process(self.rng.white()) * 0.08 * r;
+            }
+            *o = (2.5 * y * self.gain).tanh();
+        }
+        out.len()
+    }
+}
+
+/// A spell moment: an impact, a cone breathed, a beam, a fizzle. Mono.
+pub struct SpellBurst {
+    f: Foley,
+    beds: Vec<(Bed, f32)>,
+    /// When the beds (a cone's breath, a beam's crackle) play, samples, and their fade.
+    bed_len: u32,
+    bed_t: u32,
+    rng: Noise,
+    level: f32,
+}
+
+/// The kind of spell moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Moment {
+    Impact,
+    Cone,
+    Beam,
+    Fizzle,
+}
+
+impl SpellBurst {
+    pub fn new(fs: f32, look: &str, moment: Moment, scale: f32, secs: f32, seed: u64) -> Self {
+        let mut rng = Noise::new(seed ^ 0xB0_0575);
+        let mut f = Foley::new(fs, Noise::new(rng.next_u32() as u64));
+        let (a, b) = Family::of(look);
+        let big = scale.clamp(0.2, 10.0);
+        let low = big.powf(-0.2);
+        let (level, _) = loudness(SpellRole::Bolt, scale, 0.0);
+        let mut bed_len = 0;
+        let mut beds = Vec::new();
+        match moment {
+            Moment::Impact => {
+                impact(&mut f, a, low, &mut rng, 1.0);
+                if let Some(b) = b {
+                    impact(&mut f, b, low, &mut rng, 0.5);
+                }
+            }
+            Moment::Cone | Moment::Beam => {
+                let secs = if moment == Moment::Cone {
+                    1.2
+                } else {
+                    secs.clamp(0.1, 6.0)
+                };
+                bed_len = (secs * fs) as u32;
+                let role = SpellRole::Field;
+                beds.push((Bed::new(fs, a, look, role, scale, &mut rng), 1.0));
+                if let Some(b) = b {
+                    beds.push((Bed::new(fs, b, look, role, scale, &mut rng), 0.6));
+                }
+                // The rush of it leaving.
+                f.whoosh(0.0, secs.min(0.6), 300.0 * low, 1_500.0 * low, 0.15);
+                f.last(secs + 0.3);
+            }
+            Moment::Fizzle => {
+                for i in 0..4 {
+                    let at = i as f32 * rng.range(0.05, 0.12);
+                    let b = f.burst(
+                        at,
+                        0.04,
+                        Biquad::bandpass(fs, rng.range(1_500.0, 4_000.0), 0.8),
+                        0.12,
+                        0.1,
+                    );
+                    b.grains = 0.3;
+                }
+                f.whoosh(0.0, 0.5, 1_200.0, 300.0, 0.08);
+                f.last(0.7);
+            }
+        }
+        Self {
+            f,
+            beds,
+            bed_len,
+            bed_t: 0,
+            rng,
+            level,
+        }
+    }
+
+    /// Recordings under the synthesis, where they have loaded (`wait` for tools and tests):
+    /// for an impact ice shattering, an electric arc, a fire whoomp, stone falling, a splash;
+    /// for a cone or a beam a longer piece (an arc crackling, a torch's roar, steam, whispers)
+    /// laid end to end for `secs`.
+    pub fn recorded(
+        mut self,
+        look: &str,
+        moment: Moment,
+        secs: f32,
+        recordings: &mut Recordings,
+        wait: bool,
+    ) -> Self {
+        let (a, _) = Family::of(look);
+        let (kind, span, rms) = match moment {
+            Moment::Impact => (a.key().to_string(), 0.0, 0.18),
+            Moment::Cone => (format!("{}_long", a.key()), 1.2, 0.1),
+            Moment::Beam => (format!("{}_long", a.key()), secs.clamp(0.1, 6.0), 0.1),
+            Moment::Fizzle => return self,
+        };
+        let all = cuts(&kind);
+        if all.is_empty() {
+            return self;
+        }
+        for (f, _) in &all {
+            recordings.get(&f.path());
+        }
+        let mut at = 0.0;
+        loop {
+            let (file, mut cut) = all[self.rng.next_u32() as usize % all.len()];
+            let rec = if wait {
+                recordings.wait(&file.path(), 5.0)
+            } else {
+                recordings.loaded(&file.path())
+            };
+            let Some(rec) = rec else { return self };
+            if span > 0.0 {
+                cut.end = cut.end.min(cut.start + span - at + 0.25);
+            }
+            let pitch = self.rng.range(0.92, 1.08);
+            let rms = rms * self.level.min(2.0) * self.rng.range(0.85, 1.1);
+            let Some(take) = TakeSound::filtered(
+                self.f.fs,
+                &rec,
+                cut,
+                pitch,
+                rms / cut.rms.max(1e-5),
+                file.highpass_hz,
+            ) else {
+                return self;
+            };
+            let len = take.secs(self.f.fs);
+            self.f.take(at, take);
+            self.f.synth = 0.5;
+            // Pieces overlap by their fades until the beam is over.
+            at += (len - 0.2).max(0.3);
+            if at >= span {
+                return self;
+            }
+        }
+    }
+}
+
+/// An impact of family `fam` into `f`, at `k` of full strength.
+fn impact(f: &mut Foley, fam: Family, low: f32, rng: &mut Noise, k: f32) {
+    let fs = f.fs;
+    match fam {
+        Family::Fire => {
+            // The whoomp of air catching, then flames crackling out.
+            f.burst(
+                0.0,
+                0.35,
+                Biquad::lowpass(fs, 500.0 * low, 0.7),
+                0.9 * k,
+                0.15,
+            );
+            f.strike(
+                0.0,
+                0.01,
+                0.6 * k,
+                modes(fs, 55.0 * low, &[(1.0, 0.25, 1.0), (2.1, 0.15, 0.4)]),
+            );
+            let b = f.burst(
+                0.05,
+                0.9,
+                Biquad::bandpass(fs, 2_500.0, 0.6),
+                0.12 * k,
+                0.05,
+            );
+            b.grains = 0.08;
+            f.last(1.1);
+        }
+        Family::Frost => {
+            // A crack, then shards tinkling down.
+            let b = f.burst(0.0, 0.03, Biquad::bandpass(fs, 3_500.0, 0.7), 0.6 * k, 0.05);
+            b.grains = 0.4;
+            for _ in 0..14 {
+                let at = rng.range(0.0, 0.5);
+                let hz = rng.range(2_500.0, 8_000.0) * low;
+                f.strike(
+                    at,
+                    0.0002,
+                    rng.range(0.03, 0.09) * k,
+                    modes(
+                        fs,
+                        hz,
+                        &[(1.0, rng.range(0.1, 0.35), 1.0), (2.37, 0.1, 0.4)],
+                    ),
+                );
+            }
+            f.last(0.9);
+        }
+        Family::Storm => {
+            // The crack of a close strike, its rumble rolling off, the air sizzling.
+            f.burst(0.0, 0.008, Biquad::highpass(fs, 800.0, 0.7), 1.2 * k, 0.05);
+            f.strike(
+                0.0,
+                0.002,
+                0.5 * k,
+                modes(fs, 70.0 * low, &[(1.0, 0.6, 1.0), (1.6, 0.4, 0.6)]),
+            );
+            let r = f.burst(
+                0.01,
+                1.4,
+                Biquad::lowpass(fs, 220.0 * low, 0.7),
+                1.2 * k,
+                0.05,
+            );
+            r.wobble = 2.5;
+            let s = f.burst(0.0, 0.5, Biquad::bandpass(fs, 4_000.0, 0.7), 0.15 * k, 0.05);
+            s.grains = 0.15;
+            f.last(1.6);
+        }
+        Family::Light => {
+            // A bell-like strike in the chord, rising air.
+            let hz = rng.range(520.0, 700.0) * low;
+            f.strike(
+                0.0,
+                0.0008,
+                0.25 * k,
+                modes(
+                    fs,
+                    hz,
+                    &[
+                        (1.0, 1.5, 1.0),
+                        (1.5, 1.2, 0.7),
+                        (2.0, 1.0, 0.5),
+                        (3.0, 0.6, 0.3),
+                    ],
+                ),
+            );
+            f.whoosh(0.0, 0.6, 800.0, 4_000.0, 0.08 * k);
+            f.last(1.8);
+        }
+        Family::Shadow => {
+            // A deep boom, then a hiss drawing back in.
+            f.strike(
+                0.0,
+                0.015,
+                0.9 * k,
+                modes(fs, 38.0 * low, &[(1.0, 0.7, 1.0), (2.0, 0.4, 0.3)]),
+            );
+            f.burst(0.0, 0.2, Biquad::lowpass(fs, 300.0, 0.7), 0.6 * k, 0.1);
+            let b = f.burst(0.1, 0.9, Biquad::bandpass(fs, 900.0, 1.5), 0.12 * k, 0.8);
+            b.glide = Some((1_400.0, 500.0, 1.5));
+            f.last(1.2);
+        }
+        Family::Stone => {
+            f.strike(
+                0.0,
+                0.008,
+                0.8 * k,
+                modes(fs, 70.0 * low, &[(1.0, 0.2, 1.0), (2.4, 0.1, 0.5)]),
+            );
+            f.burst(0.0, 0.05, Biquad::lowpass(fs, 1_200.0, 0.7), 0.6 * k, 0.1);
+            for _ in 0..10 {
+                let at = rng.range(0.05, 0.8);
+                let hz = rng.range(900.0, 3_000.0);
+                f.strike(
+                    at,
+                    0.0005,
+                    rng.range(0.04, 0.1) * k,
+                    modes(fs, hz, &[(1.0, 0.05, 1.0), (1.8, 0.03, 0.5)]),
+                );
+            }
+            let g = f.burst(0.03, 0.8, Biquad::bandpass(fs, 1_500.0, 0.6), 0.1 * k, 0.05);
+            g.grains = 0.1;
+            f.last(1.0);
+        }
+        Family::Water => {
+            f.burst(0.0, 0.05, Biquad::lowpass(fs, 600.0, 0.7), 0.6 * k, 0.1);
+            let s = f.burst(0.0, 0.5, Biquad::bandpass(fs, 1_800.0, 0.6), 0.25 * k, 0.05);
+            s.grains = 0.1;
+            let d = f.burst(0.2, 0.6, Biquad::bandpass(fs, 3_000.0, 0.8), 0.06 * k, 0.1);
+            d.grains = 0.2;
+            f.last(0.9);
+        }
+        Family::Arcane => {
+            f.strike(
+                0.0,
+                0.012,
+                0.6 * k,
+                modes(fs, 80.0 * low, &[(1.0, 0.3, 1.0), (1.5, 0.2, 0.5)]),
+            );
+            f.whoosh(0.0, 0.5, 2_000.0, 400.0, 0.12 * k);
+            let hz = rng.range(300.0, 500.0);
+            f.strike(
+                0.0,
+                0.001,
+                0.1 * k,
+                modes(fs, hz, &[(1.0, 0.8, 1.0), (2.01, 0.6, 0.5)]),
+            );
+            f.last(1.0);
+        }
+    }
+}
+
+impl Sound for SpellBurst {
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let n = self.f.fill(out);
+        if self.bed_t < self.bed_len {
+            let fs = self.f.fs;
+            let mut s = [0.0f32; 1];
+            let fade = (0.15 * fs) as u32;
+            for o in out[..n].iter_mut() {
+                if self.bed_t >= self.bed_len {
+                    break;
+                }
+                let t = self.bed_t;
+                let env = (t.min(self.bed_len - t) as f32 / fade.max(1) as f32).min(1.0);
+                let mut y = 0.0;
+                for (bed, w) in &mut self.beds {
+                    y += bed.next(fs, &mut self.rng, &mut s) * *w;
+                }
+                *o += (2.5 * y * self.level * env).tanh();
+                self.bed_t += 1;
+            }
+        }
+        n
+    }
+}
+
+/// Recorded spell sounds (`assets/audio/spells.json`), by family.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/spells.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/spells.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+fn cuts(kind: &str) -> Vec<(&'static TakeFile, Cut)> {
+    takes()
+        .iter()
+        .filter(|f| f.species == kind)
+        .flat_map(|f| f.cuts.iter().map(move |c| (f, *c)))
+        .collect()
+}
+
+struct Playing {
+    id: VoiceId,
+    look: SpellLook,
+    last: DVec3,
+}
+
+#[derive(Default)]
+pub(crate) struct SpellState {
+    playing: HashMap<Entity, Playing>,
+}
+
+/// Every spell carrier near the listener heard while it lasts, and every spell moment.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn spell_sounds(
+    mut audio: ResMut<Audio>,
+    settings: Res<AudioSettings>,
+    time: Res<Time>,
+    carriers: Query<(Entity, &SpellLook, &GlobalTransform)>,
+    mut moments: MessageReader<SpellCue>,
+    mut recordings: ResMut<Recordings>,
+    mut cues: MessageWriter<AudioCue>,
+    mut state: Local<SpellState>,
+) {
+    let enabled = audio.is_running() && settings.spells;
+    let listener = audio.listener_position();
+    let fs = audio.sample_rate();
+    let dt = time.delta_secs().max(1e-4);
+    // The nearest carriers in reach.
+    let mut near: Vec<(Entity, &SpellLook, DVec3, f64)> = carriers
+        .iter()
+        .filter(|(_, l, _)| !l.look.is_empty())
+        .map(|(e, l, t)| (e, l, t.translation(), t.translation().distance(listener)))
+        .filter(|(_, l, _, d)| *d < loudness(l.role, l.scale, l.power_j).1 as f64)
+        .collect();
+    near.sort_by(|a, b| a.3.total_cmp(&b.3));
+    near.truncate(MAX_LOOPS);
+    state.playing.retain(|e, p| {
+        let keep = enabled
+            && audio.is_playing(p.id)
+            && near
+                .iter()
+                .any(|n| n.0 == *e && n.1.look == p.look.look && n.1.role == p.look.role);
+        if !keep {
+            audio.stop(p.id, 0.25);
+        }
+        keep
+    });
+    if enabled {
+        for (e, look, at, _) in near {
+            if let Some(p) = state.playing.get_mut(&e) {
+                let speed = (at.distance(p.last) as f32 / dt).min(200.0);
+                audio.set_param(p.id, "speed", speed);
+                if p.look.scale != look.scale || p.look.power_j != look.power_j {
+                    audio.set_param(
+                        p.id,
+                        "level",
+                        loudness(look.role, look.scale, look.power_j).0,
+                    );
+                    p.look = look.clone();
+                }
+                p.last = at;
+                continue;
+            }
+            let (_, reach) = loudness(look.role, look.scale, look.power_j);
+            let sound = SpellSound::new(fs, look, audio.next_seed());
+            let id = audio.play(
+                sound,
+                PlayOptions::at(at)
+                    .follow(e)
+                    .range(2.0, reach)
+                    .reverb(0.35)
+                    .fade_in(0.08),
+            );
+            if id.is_none() {
+                continue;
+            }
+            cues.write(AudioCue {
+                voice: id,
+                position: Some(at),
+                name: format!("spell.{}", Family::of(&look.look).0.key()),
+                loudness: 0.5,
+            });
+            state.playing.insert(
+                e,
+                Playing {
+                    id,
+                    look: look.clone(),
+                    last: at,
+                },
+            );
+        }
+    }
+    for cue in moments.read() {
+        if !enabled {
+            continue;
+        }
+        let (at, look, moment, scale, secs) = match cue {
+            SpellCue::Impact {
+                at, look, scale, ..
+            } => (*at, look, Moment::Impact, *scale, 0.0),
+            SpellCue::Cone {
+                at, look, range_m, ..
+            } => (*at, look, Moment::Cone, range_m / 4.0, 0.0),
+            SpellCue::Beam {
+                from,
+                to,
+                look,
+                secs,
+                ..
+            } => {
+                // Heard along it, where it passes nearest.
+                let d = *to - *from;
+                let len = d.length().max(1e-6);
+                let s = ((listener - *from).dot(d) / (len * len)).clamp(0.0, 1.0);
+                (*from + d * s, look, Moment::Beam, 1.0, *secs)
+            }
+            SpellCue::Fizzle { at, look } => (*at, look, Moment::Fizzle, 0.5, 0.0),
+            SpellCue::Mark { .. } => continue,
+        };
+        let (_, reach) = loudness(SpellRole::Bolt, scale, 0.0);
+        let reach = reach * 1.5;
+        if at.distance(listener) > reach as f64 {
+            continue;
+        }
+        let sound = SpellBurst::new(fs, look, moment, scale, secs, audio.next_seed()).recorded(
+            look,
+            moment,
+            secs,
+            &mut recordings,
+            audio.is_offline(),
+        );
+        let id = audio.play(sound, PlayOptions::at(at).range(3.0, reach).reverb(0.45));
+        if !id.is_none() {
+            cues.write(AudioCue {
+                voice: id,
+                position: Some(at),
+                name: format!(
+                    "spell.{}.{}",
+                    Family::of(look).0.key(),
+                    match moment {
+                        Moment::Impact => "impact",
+                        Moment::Cone => "cone",
+                        Moment::Beam => "beam",
+                        Moment::Fizzle => "fizzle",
+                    }
+                ),
+                loudness: 0.8,
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FS: f32 = 48_000.0;
+
+    fn render(s: &mut dyn Sound, secs: f32) -> Vec<f32> {
+        let mut out = vec![0.0; (secs * FS) as usize];
+        let n = s.fill(&mut out);
+        out.truncate(n);
+        out
+    }
+
+    fn rms(x: &[f32]) -> f32 {
+        (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+    }
+
+    #[test]
+    fn looks_are_heard_by_family_and_weaves_as_two() {
+        assert_eq!(Family::of("fire"), (Family::Fire, None));
+        assert_eq!(Family::of("frozen_veins"), (Family::Frost, None));
+        assert_eq!(
+            Family::of("black_flame"),
+            (Family::Fire, Some(Family::Shadow))
+        );
+        assert_eq!(Family::of("steam"), (Family::Water, Some(Family::Fire)));
+        assert_eq!(
+            Family::of("acid_storm"),
+            (Family::Water, Some(Family::Storm))
+        );
+        assert_eq!(Family::of("portal"), (Family::Arcane, None));
+        assert_eq!(Family::of("heal"), (Family::Light, None));
+    }
+
+    #[test]
+    fn every_family_loops_and_bursts() {
+        for look in [
+            "fire", "frost", "storm", "light", "shadow", "stone", "water", "steam", "force",
+        ] {
+            let l = SpellLook {
+                look: look.into(),
+                ..Default::default()
+            };
+            let x = render(&mut SpellSound::new(FS, &l, 1), 1.5);
+            let level = rms(&x[24_000..]);
+            assert!(level > 0.005 && level < 0.5, "{look} loop {level}");
+            for m in [Moment::Impact, Moment::Cone, Moment::Beam, Moment::Fizzle] {
+                let x = render(&mut SpellBurst::new(FS, look, m, 1.0, 1.0, 2), 4.0);
+                assert!(x.len() < (3.0 * FS) as usize, "{look} {m:?} {}", x.len());
+                let peak = x.iter().fold(0.0f32, |p, v| p.max(v.abs()));
+                assert!(peak > 0.01 && peak < 1.0, "{look} {m:?} {peak}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_charge_swells_and_bigger_spells_are_louder_and_heard_further() {
+        let l = SpellLook {
+            look: "arcane".into(),
+            role: SpellRole::Charge,
+            ..Default::default()
+        };
+        let x = render(&mut SpellSound::new(FS, &l, 1), 2.0);
+        assert!(rms(&x[72_000..]) > rms(&x[4_800..14_400]) * 2.0);
+        let (a, ra) = loudness(SpellRole::Bolt, 1.0, 0.0);
+        let (b, rb) = loudness(SpellRole::Bolt, 4.0, 0.0);
+        assert!(b > a * 1.5 && rb > ra);
+    }
+}

@@ -1,0 +1,774 @@
+{
+ "files": [
+  {
+   "species": "frost",
+   "calls": [
+    "frost"
+   ],
+   "file": "audio/foley/spells/rmsound_icicles_breaking_264420.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.035,
+     "end": 1.235,
+     "rms": 0.04303,
+     "snr": 83.3
+    },
+    {
+     "start": 3.875,
+     "end": 5.075,
+     "rms": 0.01976,
+     "snr": 76.5
+    },
+    {
+     "start": 7.815,
+     "end": 9.015,
+     "rms": 0.02474,
+     "snr": 78.5
+    },
+    {
+     "start": 10.675,
+     "end": 11.875,
+     "rms": 0.04179,
+     "snr": 83.1
+    }
+   ]
+  },
+  {
+   "species": "frost",
+   "calls": [
+    "frost"
+   ],
+   "file": "audio/foley/spells/humanoide9000_ice_break_329744.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.045,
+     "end": 1.22,
+     "rms": 0.0266,
+     "snr": 41.2
+    },
+    {
+     "start": 4.085,
+     "end": 4.2,
+     "rms": 0.03363,
+     "snr": 43.2
+    },
+    {
+     "start": 4.765,
+     "end": 5.27,
+     "rms": 0.02729,
+     "snr": 41.4
+    },
+    {
+     "start": 5.705,
+     "end": 6.17,
+     "rms": 0.02101,
+     "snr": 39.2
+    },
+    {
+     "start": 6.275,
+     "end": 6.41,
+     "rms": 0.03725,
+     "snr": 44.1
+    },
+    {
+     "start": 6.545,
+     "end": 6.86,
+     "rms": 0.03744,
+     "snr": 44.2
+    },
+    {
+     "start": 8.435,
+     "end": 8.54,
+     "rms": 0.01655,
+     "snr": 37.1
+    },
+    {
+     "start": 8.865,
+     "end": 9.19,
+     "rms": 0.01727,
+     "snr": 37.5
+    }
+   ]
+  },
+  {
+   "species": "frost",
+   "calls": [
+    "frost"
+   ],
+   "file": "audio/foley/spells/dheming_breaking_ice_268023.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 7.825,
+     "end": 8.06,
+     "rms": 0.04534,
+     "snr": 93.1
+    },
+    {
+     "start": 15.405,
+     "end": 15.79,
+     "rms": 0.03417,
+     "snr": 90.7
+    },
+    {
+     "start": 18.055,
+     "end": 18.17,
+     "rms": 0.04007,
+     "snr": 92.1
+    },
+    {
+     "start": 23.695,
+     "end": 24.12,
+     "rms": 0.03144,
+     "snr": 89.9
+    },
+    {
+     "start": 25.065,
+     "end": 25.18,
+     "rms": 0.04237,
+     "snr": 92.5
+    },
+    {
+     "start": 35.965,
+     "end": 36.08,
+     "rms": 0.03256,
+     "snr": 90.3
+    },
+    {
+     "start": 36.185,
+     "end": 36.4,
+     "rms": 0.03552,
+     "snr": 91.0
+    },
+    {
+     "start": 40.045,
+     "end": 40.17,
+     "rms": 0.08507,
+     "snr": 98.6
+    }
+   ]
+  },
+  {
+   "species": "frost_long",
+   "calls": [
+    "frost_long"
+   ],
+   "file": "audio/foley/spells/dheming_breaking_ice_268023.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 5.205,
+     "end": 6.69,
+     "rms": 0.01563,
+     "snr": 83.9
+    },
+    {
+     "start": 15.405,
+     "end": 18.405,
+     "rms": 0.01661,
+     "snr": 84.4
+    },
+    {
+     "start": 31.865,
+     "end": 33.06,
+     "rms": 0.00335,
+     "snr": 70.5
+    },
+    {
+     "start": 35.725,
+     "end": 36.82,
+     "rms": 0.01925,
+     "snr": 85.7
+    }
+   ]
+  },
+  {
+   "species": "storm",
+   "calls": [
+    "storm"
+   ],
+   "file": "audio/foley/spells/jensfelger_jacobs_ladder_367456.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.595,
+     "end": 4.595,
+     "rms": 0.03903,
+     "snr": 15.1
+    },
+    {
+     "start": 16.385,
+     "end": 17.385,
+     "rms": 0.03906,
+     "snr": 15.1
+    }
+   ]
+  },
+  {
+   "species": "fire",
+   "calls": [
+    "fire"
+   ],
+   "file": "audio/foley/spells/hnhnh_fire_whoosh_244926.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.175,
+     "end": 2.675,
+     "rms": 0.09384,
+     "snr": 36.8
+    }
+   ]
+  },
+  {
+   "species": "fire_long",
+   "calls": [
+    "fire_long"
+   ],
+   "file": "audio/foley/spells/hnhnh_fire_whoosh_244926.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.155,
+     "end": 3.155,
+     "rms": 0.08788,
+     "snr": 36.2
+    }
+   ]
+  },
+  {
+   "species": "fire",
+   "calls": [
+    "fire"
+   ],
+   "file": "audio/foley/spells/unfa_gas_ignition_212458.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.985,
+     "end": 4.68,
+     "rms": 0.04693,
+     "snr": 29.0
+    },
+    {
+     "start": 6.025,
+     "end": 6.31,
+     "rms": 0.07863,
+     "snr": 33.5
+    }
+   ]
+  },
+  {
+   "species": "fire_long",
+   "calls": [
+    "fire_long"
+   ],
+   "file": "audio/foley/spells/kev_durr_fire_torch_whoosh_426208.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.145,
+     "end": 1.33,
+     "rms": 0.15386,
+     "snr": 48.9
+    }
+   ]
+  },
+  {
+   "species": "stone",
+   "calls": [
+    "stone"
+   ],
+   "file": "audio/foley/spells/alancat_rockfall_389303.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.205,
+     "end": 2.705,
+     "rms": 0.07663,
+     "snr": 43.1
+    }
+   ]
+  },
+  {
+   "species": "stone",
+   "calls": [
+    "stone"
+   ],
+   "file": "audio/foley/spells/mediaman57_stone_block_drag_347149.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.095,
+     "end": 0.59,
+     "rms": 0.22179,
+     "snr": 86.0
+    }
+   ]
+  },
+  {
+   "species": "stone_long",
+   "calls": [
+    "stone_long"
+   ],
+   "file": "audio/foley/spells/garuda1982_stone_grinds_560310.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.715,
+     "end": 2.82,
+     "rms": 0.07309,
+     "snr": 62.3
+    },
+    {
+     "start": 5.045,
+     "end": 6.39,
+     "rms": 0.05395,
+     "snr": 59.7
+    },
+    {
+     "start": 8.485,
+     "end": 9.47,
+     "rms": 0.07268,
+     "snr": 62.3
+    },
+    {
+     "start": 10.885,
+     "end": 12.66,
+     "rms": 0.04665,
+     "snr": 58.4
+    },
+    {
+     "start": 14.845,
+     "end": 16.33,
+     "rms": 0.03595,
+     "snr": 56.2
+    },
+    {
+     "start": 17.985,
+     "end": 19.21,
+     "rms": 0.03144,
+     "snr": 55.0
+    },
+    {
+     "start": 21.325,
+     "end": 22.2,
+     "rms": 0.11643,
+     "snr": 66.4
+    },
+    {
+     "start": 24.845,
+     "end": 26.33,
+     "rms": 0.01866,
+     "snr": 50.5
+    }
+   ]
+  },
+  {
+   "species": "shadow",
+   "calls": [
+    "shadow"
+   ],
+   "file": "audio/foley/spells/geoneo0_four_voices_whispering_193810.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.215,
+     "end": 2.715,
+     "rms": 0.00852,
+     "snr": 78.6
+    }
+   ]
+  },
+  {
+   "species": "shadow_long",
+   "calls": [
+    "shadow_long"
+   ],
+   "file": "audio/foley/spells/geoneo0_four_voices_whispering_193810.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.215,
+     "end": 4.715,
+     "rms": 0.01423,
+     "snr": 83.1
+    }
+   ]
+  },
+  {
+   "species": "water",
+   "calls": [
+    "water"
+   ],
+   "file": "audio/foley/spells/roboroo_large_splash_436792.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.005,
+     "end": 1.56,
+     "rms": 0.08653,
+     "snr": 27.5
+    }
+   ]
+  },
+  {
+   "species": "arcane",
+   "calls": [
+    "arcane"
+   ],
+   "file": "audio/foley/spells/kyles_flag_unfurl_637534.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.085,
+     "end": 2.085,
+     "rms": 0.03762,
+     "snr": 50.8
+    },
+    {
+     "start": 2.715,
+     "end": 3.69,
+     "rms": 0.00567,
+     "snr": 34.4
+    }
+   ]
+  },
+  {
+   "species": "arcane",
+   "calls": [
+    "arcane"
+   ],
+   "file": "audio/foley/spells/brunoboselli_air_pressure_release_457294.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.005,
+     "end": 1.205,
+     "rms": 0.1625,
+     "snr": 67.4
+    },
+    {
+     "start": 6.295,
+     "end": 7.495,
+     "rms": 0.06479,
+     "snr": 59.4
+    }
+   ]
+  },
+  {
+   "species": "arcane_long",
+   "calls": [
+    "arcane_long"
+   ],
+   "file": "audio/foley/spells/brunoboselli_air_pressure_release_457294.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.005,
+     "end": 3.005,
+     "rms": 0.10592,
+     "snr": 63.7
+    },
+    {
+     "start": 5.945,
+     "end": 8.945,
+     "rms": 0.09302,
+     "snr": 62.6
+    }
+   ]
+  },
+  {
+   "species": "light_long",
+   "calls": [
+    "light_long"
+   ],
+   "file": "audio/foley/spells/anthousai_singing_wine_glass_447779.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.345,
+     "end": 4.345,
+     "rms": 0.43974,
+     "snr": 55.5
+    }
+   ]
+  },
+  {
+   "species": "light",
+   "calls": [
+    "light"
+   ],
+   "file": "audio/foley/spells/inoshirodesign_singing_bowl_strike_271370.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.025,
+     "end": 3.025,
+     "rms": 0.01627,
+     "snr": 29.0
+    }
+   ]
+  },
+  {
+   "species": "light",
+   "calls": [
+    "light"
+   ],
+   "file": "audio/foley/spells/caiogracco_crystal_bowl_150454.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.21,
+     "rms": 0.07657,
+     "snr": 54.4
+    }
+   ]
+  },
+  {
+   "species": "storm",
+   "calls": [
+    "storm"
+   ],
+   "file": "audio/foley/spells/jensfelger_jacobs_ladder_367456.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.49,
+     "end": 4.09,
+     "rms": 0.04248,
+     "snr": 90.4
+    },
+    {
+     "start": 4.88,
+     "end": 5.48,
+     "rms": 0.04655,
+     "snr": 90.3
+    },
+    {
+     "start": 10.07,
+     "end": 10.67,
+     "rms": 0.04265,
+     "snr": 90.4
+    },
+    {
+     "start": 14.34,
+     "end": 14.94,
+     "rms": 0.04376,
+     "snr": 90.1
+    },
+    {
+     "start": 16.28,
+     "end": 16.88,
+     "rms": 0.04262,
+     "snr": 90.4
+    },
+    {
+     "start": 17.55,
+     "end": 18.15,
+     "rms": 0.04653,
+     "snr": 90.3
+    }
+   ]
+  },
+  {
+   "species": "storm_long",
+   "calls": [
+    "storm_long"
+   ],
+   "file": "audio/foley/spells/jensfelger_jacobs_ladder_367456.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.14,
+     "end": 5.64,
+     "rms": 0.03861,
+     "snr": 89.4
+    },
+    {
+     "start": 10.15,
+     "end": 12.65,
+     "rms": 0.03605,
+     "snr": 88.7
+    },
+    {
+     "start": 15.9,
+     "end": 18.4,
+     "rms": 0.03775,
+     "snr": 89.1
+    }
+   ]
+  },
+  {
+   "species": "storm",
+   "calls": [
+    "storm"
+   ],
+   "file": "audio/foley/spells/sclolex_high_voltage_arc_210878.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.38,
+     "end": 2.38,
+     "rms": 0.13071,
+     "snr": 10.5
+    },
+    {
+     "start": 3.38,
+     "end": 4.38,
+     "rms": 0.15398,
+     "snr": 11.7
+    }
+   ]
+  },
+  {
+   "species": "storm",
+   "calls": [
+    "storm"
+   ],
+   "file": "audio/foley/spells/kinoton_high_voltage_sparks_499690.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.11,
+     "end": 1.61,
+     "rms": 0.1975,
+     "snr": 20.7
+    },
+    {
+     "start": 2.86,
+     "end": 3.36,
+     "rms": 0.18862,
+     "snr": 21.1
+    },
+    {
+     "start": 17.01,
+     "end": 17.51,
+     "rms": 0.20702,
+     "snr": 20.8
+    },
+    {
+     "start": 34.31,
+     "end": 34.81,
+     "rms": 0.18692,
+     "snr": 20.4
+    },
+    {
+     "start": 37.44,
+     "end": 37.94,
+     "rms": 0.18758,
+     "snr": 20.6
+    },
+    {
+     "start": 41.21,
+     "end": 41.71,
+     "rms": 0.18828,
+     "snr": 20.6
+    }
+   ]
+  },
+  {
+   "species": "shadow",
+   "calls": [
+    "shadow"
+   ],
+   "file": "audio/foley/spells/qubodup_ghostly_whispering_194628.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 14.16,
+     "end": 15.36,
+     "rms": 0.08681,
+     "snr": 8.1
+    },
+    {
+     "start": 34.26,
+     "end": 35.46,
+     "rms": 0.08307,
+     "snr": 7.7
+    },
+    {
+     "start": 52.99,
+     "end": 54.19,
+     "rms": 0.09325,
+     "snr": 8.3
+    },
+    {
+     "start": 77.92,
+     "end": 79.12,
+     "rms": 0.08757,
+     "snr": 8.3
+    }
+   ]
+  },
+  {
+   "species": "shadow_long",
+   "calls": [
+    "shadow_long"
+   ],
+   "file": "audio/foley/spells/qubodup_ghostly_whispering_194628.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 33.71,
+     "end": 36.71,
+     "rms": 0.07801,
+     "snr": 6.9
+    },
+    {
+     "start": 51.94,
+     "end": 54.94,
+     "rms": 0.07846,
+     "snr": 6.8
+    },
+    {
+     "start": 77.29,
+     "end": 80.29,
+     "rms": 0.0828,
+     "snr": 7.5
+    },
+    {
+     "start": 86.43,
+     "end": 89.43,
+     "rms": 0.07479,
+     "snr": 6.8
+    }
+   ]
+  },
+  {
+   "species": "water_long",
+   "calls": [
+    "water_long"
+   ],
+   "file": "audio/foley/spells/sniperous_steam_365071.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.44,
+     "end": 2.94,
+     "rms": 0.03675,
+     "snr": 21.2
+    }
+   ]
+  },
+  {
+   "species": "water_long",
+   "calls": [
+    "water_long"
+   ],
+   "file": "audio/foley/spells/fryzu82_water_boil_142333.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.88,
+     "end": 4.88,
+     "rms": 0.0119,
+     "snr": 7.3
+    }
+   ]
+  }
+ ]
+}

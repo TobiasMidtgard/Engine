@@ -2084,3 +2084,43 @@ fn moves_are_heard_from_the_movement_modules_triggers() {
     // Not a move (a combat clip's trigger).
     assert!(heard(&mut app, "attack_heavy").is_empty());
 }
+
+#[test]
+fn spells_are_heard_in_flight_and_where_they_land() {
+    use engine_world::magic::{SpellCue, SpellLook, SpellRole};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    app.world.spawn((
+        SpellLook {
+            look: "frost".into(),
+            role: SpellRole::Bolt,
+            ..Default::default()
+        },
+        Transform::from_xyz(6.0, 1.5, 0.0),
+    ));
+    let spells = |app: &mut App| {
+        let mut n = Vec::new();
+        for _ in 0..2 {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("spell"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    // The bolt in flight starts its loop once.
+    assert_eq!(spells(&mut app), vec!["spell.frost".to_string()]);
+    assert!(spells(&mut app).is_empty());
+    app.world.write_message(SpellCue::Impact {
+        at: DVec3::new(4.0, 0.0, 2.0),
+        normal: Vec3::Y,
+        look: "fire".into(),
+        scale: 1.0,
+        color: [1.0, 0.5, 0.2],
+    });
+    assert_eq!(spells(&mut app), vec!["spell.fire.impact".to_string()]);
+}

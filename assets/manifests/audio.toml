@@ -1341,3 +1341,179 @@ sha256 = "40f626ecaf576ed2b0ee6472ae804667409be0cef1d69d5f17c0045d1d92f791"
 license = "CC0-1.0"
 source = "https://freesound.org/people/conradts/sounds/190558/"
 author = "conradts"
+# Spells: small icicles snapping off a ledge.
+[[file]]
+path = "audio/foley/spells/rmsound_icicles_breaking_264420.ogg"
+url = "https://cdn.freesound.org/previews/264/264420_4582664-hq.ogg"
+sha256 = "9733a98ea2780526f5c6f18bc24d0053040e371fa68fe4872c0009f61c6a18ed"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RMSound/sounds/264420/"
+author = "RMSound"
+# Spells: an ice cube tray bent, crack and tinkle.
+[[file]]
+path = "audio/foley/spells/humanoide9000_ice_break_329744.ogg"
+url = "https://cdn.freesound.org/previews/329/329744_4361321-hq.ogg"
+sha256 = "0f3fc9f86c0207c3d0e7dfd42db1e4051802ff67a64d553c85f3a855078f1157"
+license = "CC0-1.0"
+source = "https://freesound.org/people/humanoide9000/sounds/329744/"
+author = "humanoide9000"
+# Spells: an ice sheet cracking and creaking underfoot.
+[[file]]
+path = "audio/foley/spells/dheming_breaking_ice_268023.ogg"
+url = "https://cdn.freesound.org/previews/268/268023_2035780-hq.ogg"
+sha256 = "62d081669e44944f75c26e964c5d988ef5f467062a747c916ffdad5fb5392aa5"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dheming/sounds/268023/"
+author = "dheming"
+# Spells: a 50 kV Jacob's ladder arc.
+[[file]]
+path = "audio/foley/spells/jensfelger_jacobs_ladder_367456.ogg"
+url = "https://cdn.freesound.org/previews/367/367456_6750383-hq.ogg"
+sha256 = "c1161792ab31ba20867fe0bdb2f4806001f8df80fcfc9636b3c781b03878086a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jensfelger/sounds/367456/"
+author = "jensfelger"
+# Spells: a 20 kV transformer arcing over.
+[[file]]
+path = "audio/foley/spells/sclolex_high_voltage_arc_210878.ogg"
+url = "https://cdn.freesound.org/previews/210/210878_985466-hq.ogg"
+sha256 = "ddcd47074d45c5aa261f56d326010352e59b32cb8be1c5defd855137a1eb9edc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sclolex/sounds/210878/"
+author = "Sclolex"
+# Spells: high-voltage sparks in a large hall.
+[[file]]
+path = "audio/foley/spells/kinoton_high_voltage_sparks_499690.ogg"
+url = "https://cdn.freesound.org/previews/499/499690_2247456-hq.ogg"
+sha256 = "83fba1cc120c69ff2f4d2f77111e4597c43cde81ea68e3c5c83e717a9837cbfb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/499690/"
+author = "Kinoton"
+# Spells: diesel thrown on a fire, a deep flare-up.
+[[file]]
+path = "audio/foley/spells/hnhnh_fire_whoosh_244926.ogg"
+url = "https://cdn.freesound.org/previews/244/244926_3983630-hq.ogg"
+sha256 = "e567f17dc104916a618144a25a3ddc7158da5360cf41d5439c1db69b43fe5f3b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/hnhnh/sounds/244926/"
+author = "hnhnh"
+# Spells: gas lit with a match.
+[[file]]
+path = "audio/foley/spells/unfa_gas_ignition_212458.ogg"
+url = "https://cdn.freesound.org/previews/212/212458_1038806-hq.ogg"
+sha256 = "045993ddd1db60c40bcbd601bfb674a38b7021a4008a0a8402f948e845dc796b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/unfa/sounds/212458/"
+author = "unfa"
+# Spells: a burning torch swung.
+[[file]]
+path = "audio/foley/spells/kev_durr_fire_torch_whoosh_426208.ogg"
+url = "https://cdn.freesound.org/previews/426/426208_5415774-hq.ogg"
+sha256 = "dd46c43ff51ed46ac56d4d479fe7aa2b7f0827add8d7a657512f279f2a8372f8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/kev_durr/sounds/426208/"
+author = "kev_durr"
+# Spells: rocks falling down a cliff with pebbles.
+[[file]]
+path = "audio/foley/spells/alancat_rockfall_389303.ogg"
+url = "https://cdn.freesound.org/previews/389/389303_5486695-hq.ogg"
+sha256 = "3fa6bfe658e702ab78559f0b99746b9b069721924fa4e91669779a925ab3dd66"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AlanCat/sounds/389303/"
+author = "AlanCat"
+# Spells: two pieces of granite scraped together.
+[[file]]
+path = "audio/foley/spells/mediaman57_stone_block_drag_347149.ogg"
+url = "https://cdn.freesound.org/previews/347/347149_5501146-hq.ogg"
+sha256 = "4e65cc62555e231c83d56976985cdccbc17770838ab0ce47d97712fc19af27cf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Mediaman57/sounds/347149/"
+author = "Mediaman57"
+# Spells: stone grinding on stone.
+[[file]]
+path = "audio/foley/spells/garuda1982_stone_grinds_560310.ogg"
+url = "https://cdn.freesound.org/previews/560/560310_2061858-hq.ogg"
+sha256 = "abbd6e77a1269f0890dc594fe39839b921beb1df5ba2345982f526b9cd672218"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Garuda1982/sounds/560310/"
+author = "Garuda1982"
+# Spells: ghostly whispering voices.
+[[file]]
+path = "audio/foley/spells/qubodup_ghostly_whispering_194628.ogg"
+url = "https://cdn.freesound.org/previews/194/194628_71257-hq.ogg"
+sha256 = "66ffb7acd90355ebf04382a72c9ddff8ce751c4c7ae8cde45e94acb9050ab2b4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/qubodup/sounds/194628/"
+author = "qubodup"
+# Spells: one whisper layered four times, dry.
+[[file]]
+path = "audio/foley/spells/geoneo0_four_voices_whispering_193810.ogg"
+url = "https://cdn.freesound.org/previews/193/193810_2000738-hq.ogg"
+sha256 = "8ffe073db8e07eb131776135235a23ebba8248043d1b122265b44e1497c3069a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/geoneo0/sounds/193810/"
+author = "geoneo0"
+# Spells: a large water splash.
+[[file]]
+path = "audio/foley/spells/roboroo_large_splash_436792.ogg"
+url = "https://cdn.freesound.org/previews/436/436792_3206727-hq.ogg"
+sha256 = "14b01bece66c03b139701e2a04a74db715f900fe6a3e46c2b43df86cc9ee962d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/roboroo/sounds/436792/"
+author = "roboroo"
+# Spells: a steam iron releasing steam.
+[[file]]
+path = "audio/foley/spells/sniperous_steam_365071.ogg"
+url = "https://cdn.freesound.org/previews/365/365071_6639672-hq.ogg"
+sha256 = "0b97feb9b3dbc9f52c0556e9bc08c88312989159b987019f7eebc30ad2fc114f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sniperous/sounds/365071/"
+author = "sniperous"
+# Spells: water boiling in a kettle.
+[[file]]
+path = "audio/foley/spells/fryzu82_water_boil_142333.ogg"
+url = "https://cdn.freesound.org/previews/142/142333_2557292-hq.ogg"
+sha256 = "e3922eab2c57e8c391d2a7c480c7cc2e674e3217974e0db0f19598e548a24b2d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/fryzu82/sounds/142333/"
+author = "fryzu82"
+# Spells: a flag thrown and snapped open.
+[[file]]
+path = "audio/foley/spells/kyles_flag_unfurl_637534.ogg"
+url = "https://cdn.freesound.org/previews/637/637534_612689-hq.ogg"
+sha256 = "446703a5e3c7ea401c9525abd376e4819f4aa69050f207258fd08ca94e4d3816"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/637534/"
+author = "kyles"
+# Spells: an air pressure release.
+[[file]]
+path = "audio/foley/spells/brunoboselli_air_pressure_release_457294.ogg"
+url = "https://cdn.freesound.org/previews/457/457294_300738-hq.ogg"
+sha256 = "b75fb4020dddfdcae9d9b833977558c2a4e0312f0ed070700affca803ce7f6ec"
+license = "CC0-1.0"
+source = "https://freesound.org/people/brunoboselli/sounds/457294/"
+author = "brunoboselli"
+# Spells: a full wine glass sung with a wet finger.
+[[file]]
+path = "audio/foley/spells/anthousai_singing_wine_glass_447779.ogg"
+url = "https://cdn.freesound.org/previews/447/447779_5923045-hq.ogg"
+sha256 = "cf511ef6efe8a6a1c7c6adc9093d90deb99b25c16550e9fbb175bbf97605d565"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/447779/"
+author = "Anthousai"
+# Spells: a Tibetan singing bowl struck.
+[[file]]
+path = "audio/foley/spells/inoshirodesign_singing_bowl_strike_271370.ogg"
+url = "https://cdn.freesound.org/previews/271/271370_5159066-hq.ogg"
+sha256 = "574693f83a9e98f6325b603e66273c6ff0fb7e574356a3eb335af49ea55d882e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/inoshirodesign/sounds/271370/"
+author = "inoshirodesign"
+# Spells: a crystal bowl tapped, F#3.
+[[file]]
+path = "audio/foley/spells/caiogracco_crystal_bowl_150454.ogg"
+url = "https://cdn.freesound.org/previews/150/150454_2703701-hq.ogg"
+sha256 = "3ad8efe11eee31e42150fbd9bbd10602f4fd680deb1b315283b2b3f715648854"
+license = "CC0-1.0"
+source = "https://freesound.org/people/caiogracco/sounds/150454/"
+author = "caiogracco"

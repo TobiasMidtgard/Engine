@@ -32,6 +32,7 @@ pub mod roof;
 mod rooms;
 pub mod samples;
 pub mod speech;
+pub mod spells;
 pub mod stream;
 mod systems;
 pub mod thunder;
@@ -94,6 +95,7 @@ impl Plugin for AudioPlugin {
             .add_message::<AudioCue>()
             .add_message::<engine_world::animation::AnimationEvent>()
             .add_message::<engine_world::animation::AnimationTrigger>()
+            .add_message::<engine_world::SpellCue>()
             .shift_messages::<AudioCue>()
             .add_message::<bells::RingBell>()
             .shift_messages::<bells::RingBell>()
@@ -170,6 +172,7 @@ impl Plugin for AudioPlugin {
                         doors::door_sounds,
                         work::work_sounds,
                         traversal::traversal_sounds,
+                        spells::spell_sounds,
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -291,6 +294,9 @@ pub struct AudioSettings {
     /// Moves heard: leaps, grabs, mantles, rolls, hard landings, the grapple, and the wind
     /// rushing past the body nearest the listener at speed (`traversal.rs`).
     pub traversal: bool,
+    /// Spells heard: bolts, fields, walls, auras and charges while they last, and impacts,
+    /// cones, beams and fizzles, by the look's family (`spells.rs`).
+    pub spells: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -338,6 +344,7 @@ impl Default for AudioSettings {
             doors: true,
             work: true,
             traversal: true,
+            spells: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
