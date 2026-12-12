@@ -53,6 +53,13 @@ pub struct BuildTool {
     /// Where the blueprint's frame would go, and the wall's next tower.
     pub bp_hover: Option<Transform>,
     pub wall_hover: Option<DVec3>,
+    /// Drawing a bridge, a walk on piles, a ferry or a rope line (`kit::spans`): its first
+    /// end, once clicked, and where the cursor would put the next end.
+    pub span_from: Option<DVec3>,
+    pub span_hover: Option<DVec3>,
+    /// The kind of the piece picked (`kit::kinds`: a rope line as a washing line, a walk
+    /// with no rail): the flags new pieces of it get.
+    pub kind: u32,
     /// Quarter turns (R).
     pub turns: u8,
     /// The storey grid pieces go on; `None` picks it from the height under the cursor.
@@ -98,6 +105,9 @@ impl Default for BuildTool {
             drawing_wall: false,
             bp_hover: None,
             wall_hover: None,
+            span_from: None,
+            span_hover: None,
+            kind: 0,
             turns: 0,
             level: None,
             building: None,
@@ -125,6 +135,8 @@ pub struct Placement {
     pub style: Style,
     pub cover: Cover,
     pub level: i32,
+    /// The piece's kind (`kit::kinds`).
+    pub flags: u32,
     /// The building it joins (`None` with `new_root`: a new building; else the scene root).
     pub building: Option<Entity>,
     /// A new building's root transform.
@@ -396,6 +408,7 @@ pub fn placement(
             style: tool.style,
             cover,
             level,
+            flags: tool.kind,
             building,
             new_root,
             local,
@@ -419,6 +432,7 @@ pub fn placement(
         style: tool.style,
         cover,
         level: kit::level_of(local_hit.y),
+        flags: tool.kind,
         building,
         new_root: None,
         local,
@@ -578,17 +592,22 @@ pub fn spawn_kit(
 }
 
 /// Spawn the tool's kind of piece (`key` in `style`, the cover it gets) under `parent`.
+#[allow(clippy::too_many_arguments)]
 fn spawn_piece(
     world: &mut World,
     key: &str,
     style: Style,
     cover: Cover,
     level: i32,
+    flags: u32,
     local: Transform,
     parent: Option<Entity>,
 ) -> (Entity, Command) {
     let seed = piece_seed(building_seed(world, parent), &local);
-    let piece = kit::piece(key, style, level).cover(cover).seed(seed);
+    let piece = kit::piece(key, style, level)
+        .cover(cover)
+        .seed(seed)
+        .flags(flags);
     spawn_kit(world, &piece, local, parent)
 }
 
@@ -623,7 +642,9 @@ pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<En
             commands.push(despawn_piece(world, old.entity));
         }
     }
-    let (e, cmd) = spawn_piece(world, p.key, p.style, p.cover, p.level, p.local, building);
+    let (e, cmd) = spawn_piece(
+        world, p.key, p.style, p.cover, p.level, p.flags, p.local, building,
+    );
     commands.push(cmd);
     if slot(piece.key) == "wall" && piece.key != "half" && building.is_some() {
         let yaw = {
@@ -641,6 +662,7 @@ pub fn place(world: &mut World, editor: &mut Editor, p: &Placement) -> Option<En
                     p.style,
                     p.cover,
                     p.level,
+                    0,
                     Transform::from_translation(end),
                     building,
                 );
@@ -872,6 +894,36 @@ pub fn draw_wall(world: &mut World, editor: &mut Editor, a: Option<DVec3>, b: DV
         Command::Group("Build castle wall".into(), commands),
         t,
     );
+}
+
+/// The tool's spanning piece (`kit::spans`) as it would run from `a` to `b`, and where:
+/// `None` when the two are too close.
+fn span_piece(tool: &BuildTool, a: DVec3, b: DVec3) -> Option<(KitPiece, Transform)> {
+    let info = kit::find(tool.piece)?;
+    let cover = tool
+        .cover
+        .unwrap_or_else(|| kit::default_cover(info.key, tool.style));
+    let piece = kit::piece(info.key, tool.style, 0)
+        .cover(cover)
+        .flags(tool.kind);
+    kit::span(piece, a, b)
+}
+
+/// Draw the tool's spanning piece from `a` to `b`: a bridge, a walk on piles, a ferry, a
+/// gangway, a catwalk or a rope line as long as the gap (a rope line's far end as high as
+/// `b`). One undo step; `None` when the two are too close for the piece.
+pub fn span(world: &mut World, editor: &mut Editor, a: DVec3, b: DVec3) -> Option<Entity> {
+    let info = kit::find(editor.build.piece)?;
+    let (piece, at) = span_piece(&editor.build, a, b)?;
+    // Its planks' and ropes' layout from where it stands, as for every piece.
+    let seed = piece_seed(0, &at);
+    let (e, cmd) = spawn_kit(world, &piece.seed(seed), at, None);
+    let t = editor::now(world);
+    let label = format!("Build {}", kit::name(info, editor.build.style));
+    editor
+        .history
+        .record(world, Command::Group(label, vec![cmd]), t);
+    Some(e)
 }
 
 /// The style most of a building's walls are in at `level` (its own style for the roof's
@@ -2403,9 +2455,43 @@ fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
         }
         return Some((Transform::from_translation(to), items, key));
     }
+    if kit::spans(tool.piece) {
+        let to = tool.span_hover?;
+        // Before the first click: a mooring pile where the first end would go. After it: the
+        // piece itself out to the cursor (in quarter meter steps, so the ghost is rebuilt as
+        // the cursor crosses the fine grid, not every frame), or the pile again while the
+        // two are too close.
+        let pile = || {
+            (
+                Transform::from_translation(to),
+                vec![(KitPiece::new("pile", tool.style), Transform::IDENTITY)],
+                format!("span:{}", tool.piece),
+            )
+        };
+        let Some(a) = tool.span_from else {
+            return Some(pile());
+        };
+        let Some((piece, at)) = span_piece(tool, a, to) else {
+            return Some(pile());
+        };
+        let key = format!(
+            "span:{}:{:?}:{}:{:.2}:{:.2}",
+            tool.piece, tool.style, tool.kind, piece.size[0], piece.size[2]
+        );
+        return Some((at, vec![(piece, Transform::IDENTITY)], key));
+    }
     let p = tool.hover.clone()?;
-    let piece = kit::piece(p.key, p.style, p.level).cover(p.cover);
-    let key = format!("{}:{:?}:{:?}:{}", p.key, p.style, p.cover, p.level == 0);
+    let piece = kit::piece(p.key, p.style, p.level)
+        .cover(p.cover)
+        .flags(p.flags);
+    let key = format!(
+        "{}:{:?}:{:?}:{}:{}",
+        p.key,
+        p.style,
+        p.cover,
+        p.level == 0,
+        p.flags
+    );
     let _ = world;
     Some((p.world, vec![(piece, Transform::IDENTITY)], key))
 }
@@ -2528,9 +2614,13 @@ pub fn brush(
 ) {
     if editor.build.lines.kind.is_some() {
         editor.build.hover = None;
+        editor.build.span_from = None;
         clear_ghost(world, &mut editor.build);
         crate::town_lines::brush(ui, world, editor, view, response);
         return;
+    }
+    if editor.build.blueprint.is_some() || editor.build.drawing_wall {
+        editor.build.span_from = None;
     }
     crate::town_lines::clear_ghost(world, &mut editor.build.lines);
     let (ctrl, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
@@ -2613,6 +2703,30 @@ pub fn brush(
         }
         return;
     }
+    if kit::spans(editor.build.piece) {
+        // Two clicks: the first end, then the far end.
+        editor.build.hover = None;
+        if response.secondary_clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            editor.build.span_from = None;
+        }
+        let at = span_end(hit, editor.build.span_from, shift);
+        editor.build.span_hover = Some(at);
+        update_ghost(world, &mut editor.build);
+        if response.clicked() {
+            match editor.build.span_from {
+                None => editor.build.span_from = Some(at),
+                // (Too close for the piece: the first end stays, for another try.)
+                Some(a) => {
+                    if span(world, editor, a, at).is_some() {
+                        editor.build.span_from = None;
+                    }
+                }
+            }
+            clear_ghost(world, &mut editor.build);
+        }
+        return;
+    }
+    editor.build.span_from = None;
     editor.build.hover = placement(world, &editor.build, hit, shift);
     update_ghost(world, &mut editor.build);
     if response.clicked()
@@ -2622,6 +2736,26 @@ pub fn brush(
         // The ghost stands where the piece now is: rebuild it next frame.
         clear_ghost(world, &mut editor.build);
     }
+}
+
+/// Where a click puts an end of a spanning piece for a cursor on `hit`: on the fine grid, and
+/// the far end square to the first along the grid when it is nearly so (within a sixteenth
+/// of the run, so a bridge between two decks comes out straight), unless `exact` (Shift).
+pub fn span_end(hit: DVec3, from: Option<DVec3>, exact: bool) -> DVec3 {
+    if exact {
+        return hit;
+    }
+    let fine = |v: f64| (v / kit::FINE).round() * kit::FINE;
+    let mut at = DVec3::new(fine(hit.x), hit.y, fine(hit.z));
+    if let Some(a) = from {
+        let (dx, dz) = ((at.x - a.x).abs(), (at.z - a.z).abs());
+        if dz * 16.0 < dx {
+            at.z = a.z;
+        } else if dx * 16.0 < dz {
+            at.x = a.x;
+        }
+    }
+    at
 }
 
 fn outline_piece(world: &mut World, e: Entity) {
@@ -2643,6 +2777,33 @@ fn outline_piece(world: &mut World, e: Entity) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_span_s_far_end_squares_up_when_nearly_square() {
+        let a = DVec3::new(4.0, 0.6, 2.0);
+        // On the fine grid.
+        assert_eq!(
+            span_end(DVec3::new(1.1, 0.6, 2.9), None, false),
+            DVec3::new(1.0, 0.6, 3.0)
+        );
+        // Nearly due east of the first end: due east.
+        assert_eq!(
+            span_end(DVec3::new(16.1, 0.6, 2.4), Some(a), false),
+            DVec3::new(16.0, 0.6, 2.0)
+        );
+        // Nearly due south: due south.
+        assert_eq!(
+            span_end(DVec3::new(4.3, 0.6, 14.0), Some(a), false),
+            DVec3::new(4.0, 0.6, 14.0)
+        );
+        // A real diagonal stays one, and Shift keeps the point as it is.
+        assert_eq!(
+            span_end(DVec3::new(10.0, 0.6, 9.0), Some(a), false),
+            DVec3::new(10.0, 0.6, 9.0)
+        );
+        let free = DVec3::new(16.13, 0.6, 2.41);
+        assert_eq!(span_end(free, Some(a), true), free);
+    }
 
     #[test]
     fn hours_cover_blocks_across_midnight() {

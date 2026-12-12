@@ -878,3 +878,230 @@ pub(crate) fn part(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f3
         engine::core::log::warn!("vantress: {key}: {e}");
     }
 }
+
+/// Where a world point is on the screen (the window's middle before a view has been drawn).
+fn screen(editor: &Editor, at: DVec3) -> egui::Pos2 {
+    editor
+        .view
+        .and_then(|v| v.project(at))
+        .unwrap_or(egui::pos2(800.0, 450.0))
+}
+
+/// Queue input events for the next frame, as a user's hands would make them.
+fn inject(world: &mut World, events: Vec<egui::Event>) {
+    world
+        .resource_mut::<crate::egui_bridge::EguiInput>()
+        .injected
+        .extend(events);
+}
+
+/// The cursor moved onto a world point, then the left button pressed or let go there.
+fn mouse(at: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
+    vec![
+        egui::Event::PointerMoved(at),
+        egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        },
+    ]
+}
+
+/// The Build tool's two-click pieces (`--script kit_spans`, shots 430 on): five rafts with
+/// open water between them, a rope bridge drawn with the mouse (first end, then the ghost
+/// following the cursor, then the far end), a pile bridge, a walk on piles and a rope ferry
+/// drawn the same way, and rope lines of every kind strung between roofs and from a mast.
+pub fn kit_spans(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::editor::Tool;
+    use crate::shots_vantress::{DECK, NEST};
+    let v = DVec3::new;
+    let wait = std::env::var("VANTRESS_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let l = Style::Lacquer;
+    // The rafts' middles: a house, a shopstack, a chain yard, a garden and a mast.
+    let (house, shops, yard, garden, mast) = (
+        v(-22.0, DECK, 0.0),
+        v(0.0, DECK, 0.0),
+        v(26.0, DECK, 0.0),
+        v(0.0, DECK, 28.0),
+        v(-26.0, DECK, 30.0),
+    );
+    // The rope bridge's ends, half a meter in on the two decks.
+    let (first, far) = (v(-16.5, DECK, 2.0), v(-5.5, DECK, 2.0));
+    let pick = |editor: &mut Editor, piece: &'static str, kind: u32| {
+        editor.build.piece = piece;
+        editor.build.kind = kind;
+        editor.build.style = Style::Lacquer;
+        editor.build.cover = None;
+        editor.build.blueprint = None;
+        editor.build.span_from = None;
+    };
+    let only = std::env::var("VANTRESS_ONLY").unwrap_or_default();
+    let steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            viewport_only(world);
+            crate::editor::new_scene(world, editor);
+            crate::scene_ops::clear_scene(world);
+            editor.history.clear();
+            editor.selection.clear();
+            editor.build.town = "vantress".into();
+            editor.grid = false;
+            editor.icons = false;
+            lake(world, v(0.0, 0.0, 0.0), 0.0);
+            let rafts: [(&'static str, DVec3, [i32; 3], Cover, u32); 5] = [
+                ("raft_house", house, [2, 2, 3], Cover::Shingle, 2),
+                ("shopstack", shops, [3, 2, 4], Cover::Slate, 5),
+                ("yard_raft", yard, [3, 3, 0], Cover::Copper, 0),
+                ("garden_raft", garden, [3, 3, 0], Cover::Copper, 0),
+                ("mast_raft", mast, [3, 3, 0], Cover::Copper, 0),
+            ];
+            for (key, at, size, cover, variant) in rafts {
+                stamp_varied(world, editor, key, size, l, Some(cover), at, 0, variant);
+            }
+            crate::shots_vantress_city::sump_water(world);
+            // No building's panel over the view.
+            editor.build.building = None;
+        })),
+        Step::Wait(3),
+        Step::Do(Box::new(|world, _| hold_hour(world, 15.5))),
+        Step::Tool(Tool::Build),
+        Step::Do(Box::new(move |_, editor| pick(editor, "rope_bridge", 1))),
+        Step::Camera(v(-14.0, 27.0, 62.0), v(-7.0, 1.0, 11.0)),
+        Step::Wait(wait),
+        Step::Shot("430_five_rafts_and_no_way_across"),
+        // The rope bridge with the mouse: a click on the house's deck, and the bridge follows
+        // the cursor over the water to the shopstack's.
+        Step::Camera(v(-16.5, 7.5, 17.5), v(-12.5, 1.2, 1.0)),
+        Step::Wait(8),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, mouse(screen(editor, first), true));
+        })),
+        Step::Wait(2),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, mouse(screen(editor, first), false));
+        })),
+        Step::Wait(2),
+        Step::Do(Box::new(move |world, editor| {
+            let at = screen(editor, far);
+            inject(world, vec![egui::Event::PointerMoved(at)]);
+        })),
+        Step::Wait(wait),
+        Step::Shot("431_first_end_clicked_the_bridge_follows_the_cursor"),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, mouse(screen(editor, far), true));
+        })),
+        Step::Wait(2),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, mouse(screen(editor, far), false));
+        })),
+        Step::Wait(2),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, vec![egui::Event::PointerGone]);
+            // If the script's clicks missed (a window too small for the view), draw it the
+            // way the click does.
+            let drawn = {
+                let mut pieces = world.query::<&KitPiece>();
+                pieces.iter(world).any(|p| p.piece == "rope_bridge")
+            };
+            if !drawn {
+                engine::core::log::warn!("kit_spans: the clicks drew no bridge");
+                editor.build.span_from = None;
+                crate::town::span(world, editor, first, far);
+            }
+        })),
+        Step::Wait(wait),
+        Step::Shot("432_second_click_a_rope_bridge_as_long_as_the_gap"),
+        // The rest, drawn the same way: a pile bridge to the chain yard, a walk on piles to
+        // the garden, a rope ferry from the garden to the mast raft.
+        Step::Do(Box::new(move |world, editor| {
+            pick(editor, "pile_bridge", 1);
+            crate::town::span(world, editor, v(5.5, DECK, -1.0), v(20.5, DECK, -1.0));
+            pick(editor, "pile_walk", 0);
+            crate::town::span(world, editor, v(1.5, DECK, 5.5), v(1.5, DECK, 22.5));
+            pick(editor, "ferry", 0);
+            crate::town::span(world, editor, v(-6.5, DECK, 30.0), v(-19.5, DECK, 30.0));
+            pick(editor, "gangway", 0);
+            crate::town::span(
+                world,
+                editor,
+                v(-21.0, DECK, 5.5),
+                v(-21.0, DECK - 0.45, 9.5),
+            );
+        })),
+        Step::Camera(v(-14.0, 27.0, 62.0), v(-7.0, 1.0, 11.0)),
+        Step::Wait(wait),
+        Step::Shot("433_a_pile_bridge_a_walk_on_piles_and_a_ferry_drawn_the_same_way"),
+        // Rope lines, each from one click to the next: washing between the house and the
+        // shopstack, lanterns from the shopstack to the yard's crane, a zip line from the
+        // mast's nest down to the shopstack's roof, a tightrope to the garden.
+        Step::Do(Box::new(move |world, editor| {
+            pick(editor, "line", 1);
+            crate::town::span(
+                world,
+                editor,
+                v(-17.5, DECK + 6.4, -2.0),
+                v(-6.2, DECK + 6.6, -2.5),
+            );
+            pick(editor, "line", 2);
+            crate::town::span(
+                world,
+                editor,
+                v(6.2, DECK + 4.2, 3.0),
+                v(21.0, DECK + 5.0, 3.0),
+            );
+            crate::town::span(
+                world,
+                editor,
+                v(-5.0, DECK + 3.4, 6.1),
+                v(-5.0, DECK + 3.0, 22.4),
+            );
+            pick(editor, "line", 3);
+            crate::town::span(
+                world,
+                editor,
+                mast + v(0.6, NEST + 1.0, -0.6),
+                shops + v(-4.5, 13.3, 3.5),
+            );
+            pick(editor, "line", 0);
+            crate::town::span(
+                world,
+                editor,
+                shops + v(4.0, 12.6, 5.0),
+                garden + v(4.0, 2.4, -5.5),
+            );
+            pick(editor, "line", 1);
+        })),
+        // (The afternoon sun stands in the north-east here: these two look with it.)
+        Step::Camera(v(30.0, 17.0, -36.0), v(-7.0, 5.0, 10.0)),
+        Step::Wait(wait),
+        Step::Shot("434_rope_lines_washing_lanterns_a_zip_line_and_a_tightrope"),
+        Step::Camera(v(15.0, 4.4, -19.0), v(12.5, 1.6, -1.0)),
+        Step::Wait(wait),
+        Step::Shot("435_the_pile_bridge_close"),
+        Step::Do(Box::new(|world, _| hold_hour(world, 18.6))),
+        Step::Tool(Tool::Select),
+        Step::Camera(v(-30.0, 10.0, 44.0), v(-6.0, 4.0, 10.0)),
+        Step::Wait(wait),
+        Step::Shot("436_the_same_rafts_at_dusk"),
+    ];
+    // `VANTRESS_ONLY` ("431,434") takes only those pictures: the others' waits go too.
+    let wanted =
+        |name: &str| only.is_empty() || only.split(',').any(|n| name.starts_with(n.trim()));
+    let mut kept: Vec<Step> = Vec::new();
+    for step in steps {
+        if let Step::Shot(name) = &step
+            && !wanted(name)
+        {
+            // Drop the settling wait before a picture that is not taken.
+            if matches!(kept.last(), Some(Step::Wait(n)) if *n == wait) {
+                kept.pop();
+            }
+            continue;
+        }
+        kept.push(step);
+    }
+    ShotScript::new(dir, kept)
+}

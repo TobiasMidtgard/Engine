@@ -23,7 +23,7 @@ use engine_kit::KitPiece;
 use engine_water::{WaterBed, WaterBody};
 use serde_json::{Map, Value};
 
-pub use engine_kit::catalog::{GROUPS, PieceInfo as Piece};
+pub use engine_kit::catalog::{GROUPS, PieceInfo as Piece, kinds, spans};
 pub use engine_kit::{CATALOG as PIECES, Cover, Mat, Snap, Style, material};
 
 /// One grid cell, meters.
@@ -346,6 +346,25 @@ pub fn piece(key: &str, style: Style, level: i32) -> KitPiece {
         .level(level)
 }
 
+/// A spanning piece ([`spans`]: a bridge, a walk on piles, a ferry, a rope line) run from `a`
+/// to `b`: the piece at that length, and where its middle stands, turned to lie along the
+/// run. It lies level at the first end's height; a rope line climbs or drops to the second.
+/// `None` when the two are closer than the piece can be made.
+pub fn span(piece: KitPiece, a: DVec3, b: DVec3) -> Option<(KitPiece, Transform)> {
+    use engine_kit::catalog::{span_min, span_size};
+    let d = DVec3::new(b.x - a.x, 0.0, b.z - a.z);
+    let len = d.length();
+    if len < span_min(&piece.piece) as f64 {
+        return None;
+    }
+    // A piece's length runs along its x.
+    let yaw = (-d.z).atan2(d.x);
+    let mid = DVec3::new((a.x + b.x) * 0.5, a.y, (a.z + b.z) * 0.5);
+    let size = span_size(&piece.piece, len as f32, (b.y - a.y) as f32);
+    let at = Transform::from_translation(mid).with_rotation(Quat::from_rotation_y(yaw as f32));
+    Some((piece.sized(size), at))
+}
+
 /// A placed piece as a scene document: the root (named, with its `KitPiece` and use spot) at
 /// `transform`, with a light, water and a portal as children where it has them. The kit's
 /// plugin builds its meshes and colliders.
@@ -395,6 +414,43 @@ pub fn doc(piece: &KitPiece, transform: Transform) -> EntityDoc {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_span_runs_from_the_first_click_to_the_second() {
+        let bridge = || piece("pile_bridge", Style::Lacquer, 0);
+        // East: no turn, its middle between the two, level at the first end's height.
+        let (p, t) = span(
+            bridge(),
+            DVec3::new(2.0, 0.6, 1.0),
+            DVec3::new(14.0, 0.0, 1.0),
+        )
+        .expect("12 m is long enough");
+        assert_eq!(p.size[0], 12.0);
+        assert!(p.size[1] > 1.0, "a 12 m pile bridge humps over a meter");
+        assert!((t.translation - DVec3::new(8.0, 0.6, 1.0)).length() < 1e-9);
+        let along = t.rotation * Vec3::X;
+        assert!((along - Vec3::X).length() < 1e-5);
+        // North (toward -z): the piece's length turned to run there.
+        let (_, t) = span(bridge(), DVec3::ZERO, DVec3::new(0.0, 0.0, -9.0)).expect("9 m");
+        let along = t.rotation * Vec3::X;
+        assert!((along - Vec3::NEG_Z).length() < 1e-5, "{along:?}");
+        // Too close: nothing.
+        assert!(span(bridge(), DVec3::ZERO, DVec3::new(0.5, 0.0, 0.5)).is_none());
+        assert!(
+            span(
+                piece("ferry", Style::Lacquer, 0),
+                DVec3::ZERO,
+                DVec3::X * 5.0
+            )
+            .is_none()
+        );
+        // A rope line's far end is as high as the second click.
+        let line = piece("line", Style::Lacquer, 0).flags(3);
+        let (p, t) =
+            span(line, DVec3::new(0.0, 20.0, 0.0), DVec3::new(30.0, 8.0, 0.0)).expect("30 m");
+        assert_eq!((p.size[0], p.size[2], p.flags), (30.0, -12.0, 3));
+        assert_eq!(t.translation.y, 20.0);
+    }
 
     #[test]
     fn every_piece_has_a_unique_name_that_reads_back() {

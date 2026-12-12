@@ -222,3 +222,91 @@ pub const CATALOG: &[PieceInfo] = &[
 pub fn find(key: &str) -> Option<&'static PieceInfo> {
     CATALOG.iter().find(|p| p.key == key)
 }
+
+/// Whether a piece runs from one point to another (a bridge, a walk on piles, a ferry on its
+/// rope, a gangway, a catwalk, a rope line): the build tool draws these with two clicks, as
+/// long as the gap between them ([`span_size`]).
+pub fn spans(key: &str) -> bool {
+    matches!(
+        key,
+        "rope_bridge" | "gangway" | "pile_bridge" | "pile_walk" | "ferry" | "catwalk" | "line"
+    )
+}
+
+/// The shortest a spanning piece is drawn, meters (a ferry needs room for its punt).
+pub fn span_min(key: &str) -> f32 {
+    if key == "ferry" { 7.0 } else { 1.5 }
+}
+
+/// A spanning piece's size at `len` meters ([`spans`]): a longer rope bridge sags more and a
+/// longer pile bridge humps higher, the rest keep their own width and height. A rope line's
+/// third number is how much higher its far end is (`rise`); the others lie level.
+pub fn span_size(key: &str, len: f32, rise: f32) -> [f32; 3] {
+    let own = find(key).map_or([len, 0.0, 0.0], |p| p.size);
+    match key {
+        "rope_bridge" => [len, 0.2 + len * 0.03, own[2].max(1.5)],
+        "pile_bridge" => [len, (0.5 + len * 0.055).min(1.9), own[2]],
+        // A slack line hangs a twentieth of its length; one that climbs is hauled tighter.
+        "line" => [len, (len * 0.05).clamp(0.1, 1.2), rise],
+        _ => [len, own[1], own[2]],
+    }
+}
+
+/// The kinds a piece comes in, each with the flags that build it (a rope line is a tightrope,
+/// a washing line, a string of lanterns or a zip line). Empty for a piece of one kind.
+pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
+    match key {
+        "line" => &[
+            ("Tightrope", 0),
+            ("Washing line", 1),
+            ("Lantern string", 2),
+            ("Zip line", 3),
+        ],
+        "catwalk" | "pile_walk" => &[
+            ("Rail on one side", 0),
+            ("No rail", 1),
+            ("Rails on both sides", 2),
+        ],
+        "gallery" => &[("Railed", 0), ("No rail", 1)],
+        "rope_bridge" | "pile_bridge" => &[("Plain", 0), ("With lanterns", 1)],
+        "scum" => &[("Duckweed", 0), ("Foam", 1), ("Oil slick", 2)],
+        "mast" => &[("Stayed", 0), ("No stays", 1)],
+        "crane" => &[("Empty hook", 0), ("Loaded", 1)],
+        "tower" | "gatehouse" => &[("Battlements", 0), ("Spires", 1)],
+        _ => &[],
+    }
+}
+
+#[cfg(test)]
+mod span_tests {
+    use super::*;
+
+    #[test]
+    fn spanning_pieces_are_in_the_catalog_and_take_a_length() {
+        for p in CATALOG.iter().filter(|p| spans(p.key)) {
+            assert_eq!(p.snap, Snap::Free, "{}", p.key);
+            let size = span_size(p.key, 17.0, 0.0);
+            assert_eq!(size[0], 17.0, "{}", p.key);
+            assert!(span_min(p.key) >= 1.5);
+        }
+        assert_eq!(CATALOG.iter().filter(|p| spans(p.key)).count(), 7);
+        // A rope line climbs; a bridge lies level whatever it is told.
+        assert_eq!(span_size("line", 10.0, 2.5)[2], 2.5);
+        assert_eq!(
+            span_size("pile_walk", 10.0, 2.5)[2],
+            find("pile_walk").unwrap().size[2]
+        );
+    }
+
+    #[test]
+    fn kinds_name_pieces_of_the_catalog() {
+        for p in CATALOG.iter() {
+            let kinds = kinds(p.key);
+            if let Some(first) = kinds.first() {
+                assert_eq!(first.1, 0, "{}: the first kind is the plain one", p.key);
+            }
+        }
+        assert_eq!(kinds("line").len(), 4);
+        assert!(kinds("wall").is_empty());
+    }
+}

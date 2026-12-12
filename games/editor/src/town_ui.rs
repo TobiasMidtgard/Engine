@@ -151,11 +151,33 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     .on_hover_text(p.tip)
                     .clicked()
                 {
+                    if tool.piece != p.key {
+                        tool.kind = 0;
+                    }
                     tool.piece = p.key;
+                    tool.span_from = None;
                     tool.blueprint = None;
                     tool.drawing_wall = false;
                     tool.lines.kind = None;
                     tool.lines.drawing.clear();
+                }
+            }
+        });
+    }
+    // The kinds the picked piece comes in: a rope line as a washing line or a zip line, a
+    // walk with no rail, a bridge with lanterns.
+    let kinds = kit::kinds(tool.piece);
+    if !kinds.is_empty()
+        && tool.blueprint.is_none()
+        && !tool.drawing_wall
+        && tool.lines.kind.is_none()
+    {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            ui.label(theme::dim("Kind"));
+            for &(label, flags) in kinds {
+                if ui.selectable_label(tool.kind == flags, label).clicked() {
+                    tool.kind = flags;
                 }
             }
         });
@@ -205,12 +227,23 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
              takes a line out"
         )));
     } else {
+        // A bridge or a line being drawn: how long it is so far.
+        let far_end = match (tool.span_from, tool.span_hover) {
+            (Some(a), Some(b)) => format!(
+                "Click the far end ({:.1} m so far): it is made as long as the gap · right \
+                 click or Esc starts again",
+                (b.x - a.x).hypot(b.z - a.z)
+            ),
+            _ => "Click the far end: it is made as long as the gap".to_string(),
+        };
         let hint = match &tool.hover {
             _ if tool.blueprint.is_some() => "Click builds it",
             _ if tool.drawing_wall && tool.wall_from.is_some() => {
                 "Click: the next tower · right click or Esc ends the wall"
             }
             _ if tool.drawing_wall => "Click puts the first tower",
+            _ if kit::spans(tool.piece) && tool.span_from.is_some() => far_end.as_str(),
+            _ if kit::spans(tool.piece) => "Click where it starts, then where it ends",
             Some(p) if p.building.is_none() && p.new_root.is_some() => {
                 "Click starts a new building"
             }
