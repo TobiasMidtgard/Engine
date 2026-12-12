@@ -161,6 +161,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "engine",
+ "engine_audio",
  "engine_foliage",
  "engine_terrain",
  "engine_ui",

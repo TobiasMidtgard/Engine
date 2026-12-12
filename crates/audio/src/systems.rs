@@ -73,6 +73,7 @@ pub(crate) fn update_listener(
     env: Env,
     listeners: Query<(Entity, &GlobalTransform, &AudioListener)>,
     cameras: Query<(Entity, &GlobalTransform, &Camera)>,
+    overhead: Query<&crate::town::OverheadListener>,
     mut last: Local<Option<DVec3>>,
 ) {
     if !audio.is_running() {
@@ -91,12 +92,21 @@ pub(crate) fn update_listener(
         });
     audio.listener_entity = pose.map(|(e, _)| e);
     let (pos, rot) = pose
-        .map(|(_, t)| (t.translation(), t.rotation()))
+        .map(|(e, t)| {
+            // A strategy camera hears from partway down its view to the ground.
+            let at = match overhead.get(e) {
+                Ok(o) => o.ears_at(t.translation()),
+                Err(_) => t.translation(),
+            };
+            (at, t.rotation())
+        })
         .unwrap_or((DVec3::ZERO, Quat::IDENTITY));
     let dt = time.real_delta_secs().max(1e-4) as f64;
-    // A jump of more than 50 m in one frame is a teleport, not a velocity.
+    // A jump of more than 50 m in one frame is a teleport, not a velocity. A strategy
+    // camera's ears don't move through the air: no wind from panning, no Doppler from zooming.
+    let overhead_ears = audio.listener_entity.is_some_and(|e| overhead.contains(e));
     let velocity = match *last {
-        Some(p) if p.distance(pos) < 50.0 => ((pos - p) / dt).as_vec3(),
+        Some(p) if p.distance(pos) < 50.0 && !overhead_ears => ((pos - p) / dt).as_vec3(),
         _ => Vec3::ZERO,
     };
     *last = Some(pos);

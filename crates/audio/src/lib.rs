@@ -37,6 +37,7 @@ pub mod spells;
 pub mod stream;
 mod systems;
 pub mod thunder;
+pub mod town;
 pub mod traversal;
 pub mod vehicle;
 mod water;
@@ -61,6 +62,7 @@ pub use music::{MusicLibrary, MusicOverride, MusicState, MusicZone};
 pub use samples::{FootstepSamples, RecordedSteps};
 pub use speech::VoiceLibrary;
 pub use systems::MIN_STEP_GAP_S;
+pub use town::OverheadListener;
 
 use mixer::{Command, Mixer, MixerEvent, MixerSettings, Play};
 use output::Backend;
@@ -181,6 +183,7 @@ impl Plugin for AudioPlugin {
                         traversal::traversal_sounds,
                         spells::spell_sounds,
                         aftermath::aftermath_sounds,
+                        town::town_sounds,
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -309,6 +312,9 @@ pub struct AudioSettings {
     /// rooted, veiled; fire set, water thrown, water freezing, plants growing or withering,
     /// minds turned, deaths by fire, cold and magic (`aftermath.rs`).
     pub aftermath: bool,
+    /// A town heard from a strategy camera: each building at its trade, the bustle round the
+    /// ground in view, the wind and sea from on high (`town.rs`).
+    pub town: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -358,6 +364,7 @@ impl Default for AudioSettings {
             traversal: true,
             spells: true,
             aftermath: true,
+            town: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

@@ -62,6 +62,7 @@ mod settle;
 mod setup;
 mod shipyard;
 mod sim;
+mod sounds;
 mod stamps;
 mod streets;
 mod title;
@@ -220,6 +221,7 @@ pub fn add_game(app: &mut App) {
             engine_foliage::FoliagePlugin,
             engine_ui::UiPlugin,
             engine_vfx::VfxPlugin,
+            engine_audio::AudioPlugin,
         ))
         .init_resource::<grid::Grid>()
         .init_resource::<sim::Economy>()
@@ -240,6 +242,7 @@ pub fn add_game(app: &mut App) {
         .init_resource::<incidents::Incidents>()
         .init_resource::<fittings::Designs>()
         .init_resource::<brain::Captains>()
+        .init_resource::<sounds::Sounding>()
         .add_systems(Startup, setup)
         .add_systems(FixedUpdate, sim::economy_system)
         .add_systems(
@@ -288,7 +291,7 @@ pub fn add_game(app: &mut App) {
                 )
                     .chain(),
                 tools::ghost,
-                hud::update_data,
+                (hud::update_data, sounds::ears, sounds::places),
             )
                 .chain(),
         );
