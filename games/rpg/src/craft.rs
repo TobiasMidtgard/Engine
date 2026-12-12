@@ -126,12 +126,24 @@ pub fn place_stations(world: &mut World, mut tries: Local<u32>) {
 
 // ---------------------------------------------------------------- herbs
 
-/// A herb patch's flowers: the foliage module's plant while there is something to pick.
+/// A herb patch's flowers: a clump of the foliage module's plants while there is something
+/// to pick.
 #[derive(Component, Debug, Clone)]
 pub struct HerbLook {
     pub species: &'static str,
-    pub plant: Option<Entity>,
+    pub plants: Vec<Entity>,
 }
+
+/// Where a patch's stems stand round its middle (m) and how big each is: a clump that reads
+/// from the road, not a lone stem lost in the grass.
+const CLUMP: [(f64, f64, f32); 6] = [
+    (0.0, 0.0, 1.5),
+    (0.32, 0.14, 1.25),
+    (-0.27, 0.22, 1.35),
+    (0.12, -0.31, 1.2),
+    (-0.18, -0.24, 1.3),
+    (0.38, -0.12, 1.1),
+];
 
 /// Woundwort along the farm's front fence, outside it (the Valley's hedgerows), farm frame.
 pub const WOUNDWORT: [[f64; 2]; 9] = [
@@ -225,7 +237,7 @@ pub fn plant_herbs(world: &mut World, mut done: Local<bool>) {
                 Interactable::new(format!("Pick {name}")).reach(1.8),
                 HerbLook {
                     species,
-                    plant: None,
+                    plants: Vec::new(),
                 },
                 stage::stage_id(&id),
                 engine::world::Saved,
@@ -248,29 +260,43 @@ pub fn herb_looks(world: &mut World, mut every: Local<u32>) {
             .collect()
     };
     for (e, look, ready, at) in patches {
-        match (ready, look.plant) {
-            (true, None) => {
+        match (ready, look.plants.is_empty()) {
+            (true, true) => {
                 let foot = at - DVec3::Y * 0.25;
-                let out = engine::core::registry::call_api(
-                    world,
-                    "foliage.plant",
-                    serde_json::json!({"species": look.species, "at": [foot.x, foot.y, foot.z],
-                                       "size": 1.0}),
-                );
-                let plant = out
-                    .ok()
-                    .and_then(|v| v["id"].as_u64())
-                    .and_then(Entity::try_from_bits);
+                // Each patch turns its clump its own way (by where it is, the same every run).
+                let turn = ((at.x * 1.618 + at.z * 2.399) * 7.0).rem_euclid(std::f64::consts::TAU);
+                let (sin, cos) = turn.sin_cos();
+                let mut plants = Vec::new();
+                for (dx, dz, size) in CLUMP {
+                    let p = foot + DVec3::new(dx * cos - dz * sin, 0.0, dx * sin + dz * cos);
+                    let p = world
+                        .get_resource::<engine::world::Ground>()
+                        .and_then(|g| g.height(p + DVec3::Y * 2.0))
+                        .map_or(p, |y| DVec3::new(p.x, y, p.z));
+                    let out = engine::core::registry::call_api(
+                        world,
+                        "foliage.plant",
+                        serde_json::json!({"species": look.species, "at": [p.x, p.y, p.z],
+                                           "size": size}),
+                    );
+                    plants.extend(
+                        out.ok()
+                            .and_then(|v| v["id"].as_u64())
+                            .and_then(Entity::try_from_bits),
+                    );
+                }
                 if let Some(mut l) = world.get_mut::<HerbLook>(e) {
-                    l.plant = plant;
+                    l.plants = plants;
                 }
             }
-            (false, Some(p)) => {
-                if world.get_entity(p).is_ok() {
-                    world.despawn(p);
+            (false, false) => {
+                for p in look.plants {
+                    if world.get_entity(p).is_ok() {
+                        world.despawn(p);
+                    }
                 }
                 if let Some(mut l) = world.get_mut::<HerbLook>(e) {
-                    l.plant = None;
+                    l.plants.clear();
                 }
             }
             _ => {}
