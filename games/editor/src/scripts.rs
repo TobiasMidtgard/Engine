@@ -19057,6 +19057,531 @@ fn bout_moments(before: bool) -> Vec<LiveMoment> {
     moments
 }
 
+// ------------------------------------------------------------- round 51: disguises
+
+/// The disguise shots' state: when the last step was taken (law clock seconds), the Story
+/// tab's side to keep in view (else the conversation), whether this is the before build's run,
+/// the lines the newest conversation had said when the step was taken, and whether law.yarn
+/// was opened for the watchman's stop.
+#[derive(Resource, Default)]
+struct DisguiseShot {
+    at: Option<f64>,
+    panel: Option<&'static str>,
+    before: bool,
+    said: usize,
+    halt: bool,
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script disguise`: round 51, disguises,
+/// in the law shots' market yard by day. Imke Dunmore (the fence; one of the Tangle is known
+/// to her) offers A Borrowed Coat and lends a watch coat. In it Maud, who distrusts the
+/// player, answers the coat ("Yes, watchman?"), and the watchman, who distrusts them too,
+/// takes them for one of the watch and hands over the seizure ledger on a lie (its check
+/// counting how good the coat is). Ilse half knows the face ("Do I know you?") and a lie talks
+/// her past it; the watchman's own "Do I know you?" goes wrong, and he sees through the coat:
+/// impersonating the watch, charged, and he stops them for it. Then the disguise and law
+/// panels. NPC AI's words
+/// (`suspicious`) are written by the shot at set times, its own suspicion held quiet
+/// (SHOT-ONLY), and the coat goes on with the game's word as the RPG would say it.
+/// `disguise_before`: the same steps with the story as it was before this round (run with that
+/// build): the coat changes nothing anyone says.
+pub fn disguise_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            fence_wagon(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 10.0;
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": hour, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 165.0,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
+        });
+        standing_stand_in_rpg(world);
+        standing_regard(world);
+        // One of the Tangle (SHOT-ONLY: as the RPG's `rank_thieves_guild`), and Imke knows
+        // them for it already (as round 48's talk with her left it).
+        let _ = call_api(
+            world,
+            "story.facts",
+            json!({"set": {"rank_thieves_guild": 1}}),
+        );
+        let _ = call_api(
+            world,
+            "story.law",
+            json!({"act": "fence_known", "fence": FENCE_NAME}),
+        );
+        // NPC AI's suspicion held (SHOT-ONLY): the shot writes its words at set times.
+        if let Some(mut d) = world.get_resource_mut::<engine_npc::disguise::Disguises>() {
+            d.quiet = true;
+        }
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(DisguiseShot {
+            before,
+            ..Default::default()
+        });
+        world.resource_mut::<crate::story::StoryTab>().scroll_to = Some("conversation".into());
+    };
+    let director = std::sync::Arc::new(live_director_at(
+        dir.clone(),
+        disguise_moments(before),
+        "conversation",
+    ));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(1.0, 2.4, 5.5), LAW_STALL + DVec3::Y * 0.8),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..3200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            if let Some(p) = w.get_resource::<DisguiseShot>().and_then(|s| s.panel) {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+fn disguise_before(world: &World) -> bool {
+    world
+        .get_resource::<DisguiseShot>()
+        .is_some_and(|s| s.before)
+}
+
+/// A step taken now: its time, and the lines said so far (said anew past them).
+fn disguise_mark(world: &mut World) -> bool {
+    let now = law_now(world);
+    let said = fence_said(world).len();
+    let mut s = world.resource_mut::<DisguiseShot>();
+    s.at = Some(now);
+    s.said = said;
+    true
+}
+
+fn disguise_since(world: &World) -> f64 {
+    let now = law_now(world);
+    now - world
+        .get_resource::<DisguiseShot>()
+        .and_then(|s| s.at)
+        .unwrap_or(now)
+}
+
+/// Whether the newest conversation has said a line starting `needle` since the step.
+fn disguise_said(world: &mut World, needle: &str) -> bool {
+    let from = world.resource::<DisguiseShot>().said;
+    fence_said(world)
+        .iter()
+        .skip(from)
+        .any(|l| l.starts_with(needle))
+}
+
+/// Picks the option starting `start` (a skill check on it forced to pass or fail, as the
+/// API's own `pass` does; SHOT-ONLY: the editor has no RPG skills to roll).
+fn disguise_choose(world: &mut World, start: &str, pass: Option<bool>) -> bool {
+    if !law_options(world) {
+        return false;
+    }
+    let options = call_api(world, "story.state", json!({}))
+        .map(|s| s["current"]["options"].clone())
+        .unwrap_or_default();
+    let Some(pick) = options.as_array().and_then(|o| {
+        o.iter()
+            .position(|t| t.as_str().is_some_and(|t| t.starts_with(start)))
+    }) else {
+        return false;
+    };
+    let mut args = json!({"index": pick + 1});
+    if let Some(p) = pass {
+        args["pass"] = json!(p);
+    }
+    if call_api(world, "story.choose", args).is_err() {
+        return false;
+    }
+    disguise_mark(world)
+}
+
+/// The talk's options are up (or it waited long enough).
+fn disguise_options(world: &mut World) -> bool {
+    (law_options(world) && disguise_since(world) > 2.0) || disguise_since(world) > 20.0
+}
+
+/// The game's word that the coat went on (the RPG's, when clothes go on; written by the shot
+/// in both builds: the story before this round paid it no heed).
+fn disguise_coat_on(world: &mut World) {
+    let me = engine_script::quest_world::player(world);
+    world.write_message(engine::world::StoryEvent {
+        kind: "disguise".into(),
+        actor: me,
+        item: "watch".into(),
+        amount: 0.75,
+        ..Default::default()
+    });
+}
+
+/// NPC AI's villager `who` half sure of the face (`suspicious`), the player before them.
+fn disguise_suspicious(world: &mut World, who: &str) -> bool {
+    let Some(e) = named_entity(world, who) else {
+        return false;
+    };
+    let Some(at) = world.get::<Transform>(e).map(|t| t.translation) else {
+        return false;
+    };
+    let _ = call_api(world, "story.stop", json!({}));
+    let toward_yard = DVec3::new(2.0 - at.x, 0.0, 4.0 - at.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    let me = DVec3::new(at.x, 0.6, at.z) + toward_yard * 1.4;
+    fence_put_player(world, me, at);
+    let player = engine_script::quest_world::player(world);
+    world.write_message(engine::world::StoryEvent {
+        kind: "suspicious".into(),
+        actor: player,
+        target: Some(e),
+        item: "watch".into(),
+        ..Default::default()
+    });
+    crate::story::open(world, "dialogue/shared/disguise.yarn");
+    disguise_mark(world)
+}
+
+/// Opens the shared talk with `who` (the player before them).
+fn disguise_talk(world: &mut World, who: &str) -> bool {
+    if !standing_talk(world, who) {
+        return false;
+    }
+    if !disguise_before(world) {
+        crate::story::open(world, "dialogue/shared/disguise.yarn");
+    }
+    disguise_mark(world)
+}
+
+fn disguise_show(world: &mut World, panel: Option<&'static str>) -> bool {
+    world.resource_mut::<DisguiseShot>().panel = panel;
+    disguise_mark(world)
+}
+
+/// The disguise shots' moments (round 51).
+fn disguise_moments(before: bool) -> Vec<LiveMoment> {
+    let shot = |after: &'static str, b: &'static str| if before { b } else { after };
+    let only_after = |after: &'static str| if before { "" } else { after };
+    vec![
+        // Imke at her wagon: what she'll talk of.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if law_clock(w) < 3.0 {
+                    return false;
+                }
+                let _ = call_api(w, "story.stop", json!({}));
+                fence_put_player(w, FENCE_STOP, FENCE_SPOT);
+                fence_talk(w, FENCE_NAME, "dialogue/shared/fence.yarn");
+                if !disguise_before(w) {
+                    crate::story::open(w, "dialogue/shared/disguise.yarn");
+                    crate::story::focus(w, "CoatJob");
+                }
+                disguise_mark(w)
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r51_00_the_job", "r51b_00_the_job"),
+            when: |w| {
+                if !disguise_before(w) && law_options(w) {
+                    crate::story::focus(w, "CoatJob");
+                }
+                disguise_options(w)
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        // "Have you work...": the job, taken.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                disguise_before(w)
+                    || disguise_choose(w, "Have you work", None)
+                    || disguise_since(w) > 10.0
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                disguise_before(w)
+                    || disguise_choose(w, "I'll fetch it.", None)
+                    || disguise_since(w) > 20.0
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        // The coat on (her topic stands in for the RPG's clothes).
+        LiveMoment {
+            name: "",
+            when: |w| {
+                disguise_before(w)
+                    || disguise_choose(w, "(Put on the borrowed watch coat.)", None)
+                    || disguise_since(w) > 20.0
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r51_01_coat_on"),
+            when: |w| {
+                if disguise_before(w) {
+                    return true;
+                }
+                (disguise_said(w, "Suits you.") && disguise_since(w) > 1.5)
+                    || disguise_since(w) > 20.0
+            },
+            camera: fence_view,
+            layout: story_layout,
+        },
+        // Maud, who distrusts them: the coat, not the face.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                disguise_coat_on(w);
+                disguise_show(w, None);
+                disguise_talk(w, "Maud")
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r51_02_maud", "r51b_02_maud"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The watchman, who distrusts them too: one of the watch.
+        LiveMoment {
+            name: "",
+            when: |w| disguise_talk(w, "Watchman Aldo"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r51_03_the_watch", "r51b_03_the_watch"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The seizure ledger, on a lie (the coat counted in its check).
+        LiveMoment {
+            name: "",
+            when: |w| {
+                disguise_before(w)
+                    || disguise_choose(w, "The reeve wants", None)
+                    || disguise_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r51_04_the_ledger"),
+            when: |w| disguise_before(w) || disguise_options(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                disguise_before(w)
+                    || disguise_choose(w, "Since the caravans", Some(true))
+                    || disguise_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                disguise_before(w)
+                    || (disguise_said(w, "Ha. Here, take it") && disguise_since(w) > 1.0)
+                    || disguise_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Ilse half knows the face: "Do I know you?" (NPC AI's word). Before: she greets
+        // them warmly, through the coat.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if disguise_before(w) {
+                    disguise_suspicious(w, "Ilse");
+                    disguise_talk(w, "Ilse")
+                } else {
+                    disguise_suspicious(w, "Ilse")
+                }
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r51_05_do_i_know_you", "r51b_05_do_i_know_you"),
+            when: |w| {
+                if disguise_before(w) {
+                    standing_greeted(w)
+                } else {
+                    disguise_options(w)
+                }
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                disguise_before(w)
+                    || disguise_choose(w, "You've mistaken me", Some(true))
+                    || disguise_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r51_06_talked_past"),
+            when: |w| {
+                if disguise_before(w) {
+                    return true;
+                }
+                let said = disguise_said(w, "Must have.");
+                if said && w.resource::<DisguiseShot>().panel.is_none() {
+                    w.resource_mut::<DisguiseShot>().panel = Some("disguise");
+                }
+                (said && disguise_since(w) > 1.5) || disguise_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The watchman's own "Do I know you?": the lie goes wrong, and he sees through it.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                disguise_before(w) || {
+                    w.resource_mut::<DisguiseShot>().panel = None;
+                    disguise_suspicious(w, "Watchman Aldo")
+                }
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                disguise_before(w)
+                    || (disguise_since(w) > 2.0
+                        && disguise_choose(w, "You've mistaken me", Some(false)))
+                    || disguise_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r51_07_seen_through"),
+            when: |w| {
+                if disguise_before(w) {
+                    return true;
+                }
+                (disguise_said(w, "No. I know you") && disguise_since(w) > 1.5)
+                    || disguise_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The hue raised (NPC AI's watch told the face): the watchman stops them for it.
+        LiveMoment {
+            name: "",
+            when: |w| disguise_before(w) || disguise_mark(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r51_08_stopped"),
+            when: |w| {
+                if disguise_before(w) {
+                    return true;
+                }
+                let stopped = w
+                    .get_resource::<engine_script::bounty::Law>()
+                    .is_some_and(|l| l.stop.is_some());
+                // The watchman's talk is law.yarn's: the conversation panel shows this file's.
+                if stopped && !w.resource::<DisguiseShot>().halt {
+                    w.resource_mut::<DisguiseShot>().halt = true;
+                    crate::story::open(w, "dialogue/shared/law.yarn");
+                    crate::story::focus(w, "Halt");
+                }
+                (stopped && law_options(w) && disguise_since(w) > 1.0) || disguise_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // What the story keeps: the disguise, and the law's charge.
+        LiveMoment {
+            name: "",
+            when: |w| disguise_before(w) || disguise_show(w, Some("disguise")),
+            camera: standing_yard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r51_09_the_disguise"),
+            when: |w| disguise_before(w) || disguise_since(w) > 1.5,
+            camera: standing_yard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| disguise_before(w) || disguise_show(w, Some("law")),
+            camera: standing_yard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r51_10_the_law"),
+            when: |w| disguise_before(w) || disguise_since(w) > 1.5,
+            camera: standing_yard_view,
+            layout: story_layout,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

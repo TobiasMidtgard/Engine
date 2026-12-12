@@ -285,6 +285,8 @@ fn main() {
             Some("robbed_before") => scripts::robbed_shots(dir, true),
             Some("bout") => scripts::bout_shots(dir, false),
             Some("bout_before") => scripts::bout_shots(dir, true),
+            Some("disguise") => scripts::disguise_shots(dir, false),
+            Some("disguise_before") => scripts::disguise_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),
             Some("film_from_before") => scripts::film_from_shots(dir, false),

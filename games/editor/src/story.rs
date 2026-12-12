@@ -2782,6 +2782,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     facts(ui, world, tab);
     law_panel(ui, world, tab);
     bouts_panel(ui, world, tab);
+    disguise_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -3505,6 +3506,163 @@ fn bouts_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             );
         }
         for note in s["notes"].as_array().into_iter().flatten().rev().take(4) {
+            ui.label(
+                RichText::new(note.as_str().unwrap_or(""))
+                    .small()
+                    .color(theme::TEXT_DIM),
+            );
+        }
+    });
+}
+
+/// What a disguise is called in the panel: "a watch coat".
+fn disguise_words(what: &str) -> String {
+    match what {
+        "watch" => "a watch coat".into(),
+        "guard" => "a guard's coat".into(),
+        "seal" => "a Warden of the Seal's coat".into(),
+        "priest" => "a priest's habit".into(),
+        "hood" => "a hood".into(),
+        "" => "nothing".into(),
+        w => format!("a {w}'s clothes"),
+    }
+}
+
+/// The disguise (engine_script::disguise, Round 51): what the player wears to pass as someone
+/// else and how good it is, who takes them for one of their own, who asked "Do I know you?",
+/// who a lie talked past (and how many lies will still hold), who saw through it, whether
+/// wearing the watch's colours was charged, and the wearings before. Shown once one was worn.
+fn disguise_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    if world
+        .get_resource::<engine_script::disguise::Guises>()
+        .is_none_or(|g| g.on.is_none() && g.record.is_empty())
+    {
+        return;
+    }
+    let s = engine_script::disguise::state(world);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "The disguise")).response;
+    if tab.scroll_to.as_deref() == Some("disguise") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1a, 0x1c, 0x1e))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x3e, 0x5a, 0x5e)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    let names = |v: &Value| -> String {
+        v.as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_default()
+    };
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let on = &s["on"];
+        if on.is_object() {
+            let what = on["what"].as_str().unwrap_or("");
+            let q = on["quality"].as_f64().unwrap_or(0.0);
+            ui.label(
+                RichText::new(format!(
+                    "Wearing {} ({:.0}% good)",
+                    disguise_words(what),
+                    q * 100.0
+                ))
+                .strong()
+                .color(WHEN),
+            );
+            let mimics = match what {
+                "watch" | "guard" => "the watch take them for one of their own",
+                "seal" => "the Seal's wardens take them for one of their own",
+                "hood" => "it imitates nobody: it only hides the face",
+                _ => "those who wear the real thing take them for one of their own",
+            };
+            ui.label(
+                RichText::new(format!(
+                    "Nobody who hasn't seen through it knows their face (what they think of the \
+                     player counts for nothing); {mimics}, the rest answer to it."
+                ))
+                .color(theme::TEXT),
+            );
+            if engine_script::disguise::WATCH_COLOURS.contains(&what) {
+                ui.label(
+                    RichText::new(
+                        "The watch's colours: seen through in them is impersonating the watch.",
+                    )
+                    .small()
+                    .color(theme::TEXT_DIM),
+                );
+            }
+            let left = s["chances"].as_u64().unwrap_or(0);
+            ui.label(
+                RichText::new(format!(
+                    "\"Do I know you?\": {left} of {} lies will still hold",
+                    engine_script::disguise::CHANCES
+                ))
+                .strong()
+                .color(if left > 0 { SPOT_COOL } else { ODDS_BAD }),
+            );
+            for (key, words, color) in [
+                ("asked", "asking now", WHEN),
+                ("suspect", "half sure", WHEN),
+                ("talked", "talked past", ODDS_GOOD),
+                ("seen", "saw through it", ODDS_BAD),
+            ] {
+                let who = if key == "asked" {
+                    s[key].as_str().unwrap_or("").to_string()
+                } else {
+                    names(&s[key])
+                };
+                if !who.is_empty() {
+                    ui.label(RichText::new(format!("  • {words}: {who}")).color(color));
+                }
+            }
+            if s["charged"].as_bool() == Some(true) {
+                ui.label(
+                    RichText::new(format!(
+                        "Charged: impersonating the watch ({} chits)",
+                        engine_script::bounty::fine_for(engine_script::disguise::IMPERSONATION)
+                    ))
+                    .strong()
+                    .color(ODDS_BAD),
+                );
+            }
+        } else {
+            ui.label(
+                RichText::new("Wearing nothing: known to all")
+                    .strong()
+                    .color(theme::TEXT),
+            );
+        }
+        let record = s["record"].as_array().cloned().unwrap_or_default();
+        if !record.is_empty() {
+            ui.add_space(4.0);
+            ui.label(RichText::new("Worn before").color(theme::TEXT_DIM));
+        }
+        for w in record.iter().rev().take(6) {
+            let seen = w["seen"].as_array().map_or(0, Vec::len);
+            let talked = w["talked"].as_array().map_or(0, Vec::len);
+            let how = w["how"].as_str().unwrap_or("");
+            let color = if how.starts_with("blown") || seen > 0 {
+                ODDS_BAD
+            } else {
+                theme::TEXT
+            };
+            ui.label(
+                RichText::new(format!(
+                    "  • {} ({:.0}%): {how} \u{b7} seen through by {seen}, talked past {talked}",
+                    disguise_words(w["what"].as_str().unwrap_or("")),
+                    w["quality"].as_f64().unwrap_or(0.0) * 100.0
+                ))
+                .color(color),
+            );
+        }
+        for note in s["notes"].as_array().into_iter().flatten().take(4) {
             ui.label(
                 RichText::new(note.as_str().unwrap_or(""))
                     .small()
