@@ -73,8 +73,12 @@ fn luminance(c: Vec3) -> f32 {
 
 /// The halos for the view's lamps, brightest first (empty with the setting at 0, in an
 /// orthographic view or a mirror's).
+///
+/// `seen`: how much of each of the first lights the eye sees past smoke (`ViewData::lamp_seen`;
+/// lights past its end are seen whole): a halo dims with it.
 pub fn glare_lamps(
     lights: &[GpuPointLight],
+    seen: &[f32],
     view_proj: Mat4,
     exposure: f32,
     near: f32,
@@ -85,7 +89,8 @@ pub fn glare_lamps(
     }
     let mut out: Vec<(f32, GlareLamp)> = lights
         .iter()
-        .filter_map(|l| {
+        .enumerate()
+        .filter_map(|(i, l)| {
             let rel = Vec3::new(
                 l.position_range[0],
                 l.position_range[1],
@@ -105,7 +110,8 @@ pub fn glare_lamps(
             }
             // The light it sends to the eye: candela times color over the distance squared.
             let e = Vec3::new(l.color_radius[0], l.color_radius[1], l.color_radius[2])
-                * (exposure * strength / (d * d));
+                * (exposure * strength / (d * d))
+                * seen.get(i).copied().unwrap_or(1.0).clamp(0.0, 1.0);
             let lum = luminance(e);
             if !lum.is_finite() || lum <= 0.0 {
                 return None;
@@ -315,11 +321,26 @@ mod tests {
             lamp(Vec3::new(0.0, 0.0, 10.0), 600.0),
         ];
         // Night: the eye opened up so moonlit ground (0.02 cd/m²) shows dark gray.
-        let night = glare_lamps(&lights, view_proj(), 5.0, 0.1, 0.04);
+        let night = glare_lamps(&lights, &[], view_proj(), 5.0, 0.1, 0.04);
         assert_eq!(night.len(), 1, "only the lamp in front");
         assert!(night[0].at[3] > 2f32.to_radians().tan(), "{:?}", night[0]);
         // Noon: exposure about 1/20000 of that.
-        assert!(glare_lamps(&lights, view_proj(), 2.5e-4, 0.1, 0.04).is_empty());
-        assert!(glare_lamps(&lights, view_proj(), 5.0, 0.1, 0.0).is_empty());
+        assert!(glare_lamps(&lights, &[], view_proj(), 2.5e-4, 0.1, 0.04).is_empty());
+        assert!(glare_lamps(&lights, &[], view_proj(), 5.0, 0.1, 0.0).is_empty());
+    }
+
+    /// A lamp behind thick smoke has no halo, one behind thin smoke a fainter one: the halo is
+    /// the eye scattering the light that reaches it.
+    #[test]
+    fn smoke_dims_a_lamps_glare() {
+        let lights = [lamp(Vec3::new(1.0, 0.5, -10.0), 600.0)];
+        let clear = glare_lamps(&lights, &[], view_proj(), 5.0, 0.1, 0.04);
+        let thin = glare_lamps(&lights, &[0.3], view_proj(), 5.0, 0.1, 0.04);
+        assert_eq!((clear.len(), thin.len()), (1, 1));
+        assert!(
+            thin[0].light[0] < clear[0].light[0] * 0.31,
+            "{thin:?} {clear:?}"
+        );
+        assert!(glare_lamps(&lights, &[0.0], view_proj(), 5.0, 0.1, 0.04).is_empty());
     }
 }

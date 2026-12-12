@@ -1676,14 +1676,33 @@ fn sky_volume_passes(v: SkyVolume, face: u32, uv: vec2<f32>) -> bool {
 // The light a ray crossing face `face` of indoor volume `v` at face point `uv` keeps: the most
 // any opening there lets through (`sky_opening_light`), 0 through a wall.
 fn sky_volume_lets_through(v: SkyVolume, face: u32, uv: vec2<f32>) -> f32 {
+    return sky_volume_lets_through_soft(v, face, uv, 0.0);
+}
+
+// `sky_volume_lets_through` for a light of some size: the edges of each opening blur across
+// `penumbra` meters of the face, the width over which a lamp's sphere seen from the receiver
+// slides from wholly beside the opening's edge to wholly within it. A doorway lit from inside
+// so throws a patch on the street as soft as the light is large and the room is deep: a
+// burning room's light spills out in a broad glow, a candle's in a crisp-edged shape.
+fn sky_volume_lets_through_soft(v: SkyVolume, face: u32, uv: vec2<f32>, penumbra: f32) -> f32 {
     if ((u32(v.params.y) & (1u << face)) == 0u) { return 0.0; }
     var through = 0.0;
     let range = sky_volume_openings(v);
+    let inv = 1.0 / max(penumbra, 1e-3);
     for (var k = range.x; k < range.y; k++) {
         let o = frame.sky_openings[k];
         if ((u32(o.z) & 7u) != face) { continue; }
         let rect = sky_volume_opening_rect(o);
-        if (all(uv >= rect.xy) && all(uv <= rect.zw)) { through = max(through, sky_opening_light(o)); }
+        if (penumbra <= 1e-3) {
+            if (all(uv >= rect.xy) && all(uv <= rect.zw)) { through = max(through, sky_opening_light(o)); }
+            continue;
+        }
+        // The share of the sphere seen through the opening, along each of the face's axes:
+        // how much of a penumbra-wide span round `uv` the opening covers (so its edges keep
+        // their place, and one narrower than the span lets through its width's share).
+        let half = 0.5 * penumbra;
+        let covered = max(min(uv + half, rect.zw) - max(uv - half, rect.xy), vec2<f32>(0.0)) * inv;
+        through = max(through, covered.x * covered.y * sky_opening_light(o));
     }
     return through;
 }
@@ -1713,9 +1732,14 @@ fn lamp_room(light: PointLight) -> u32 {
     return bitcast<u32>(light.color_radius.w) & 0x1fu;
 }
 
+// A lamp's radius, meters (its low bits hold its room and shadow slot, a few millionths).
+fn lamp_radius(light: PointLight) -> f32 {
+    return abs(light.color_radius.w);
+}
+
 // Whether any of a lamp in room `room` reaches `rel` in room `here` (`lamp_reach`).
-fn lamp_reaches(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>) -> bool {
-    return lamp_reach(room, here, at, rel) > 0.0;
+fn lamp_reaches(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>, radius: f32) -> bool {
+    return lamp_reach(room, here, at, rel, radius) > 0.0;
 }
 
 // How much of a lamp in room `room` (`lamp_room`) at camera-relative `at` reaches
@@ -1725,7 +1749,10 @@ fn lamp_reaches(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>) -> bool {
 // glass lets through, so a lamp in a house lights neither the outside of its walls nor the
 // next room through them, and its light spills out of the door. Walls are the indoor volumes'
 // boxes; only lamps in another room than the pixel pay for the test.
-fn lamp_reach(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>) -> f32 {
+//
+// `radius` is the lamp's: the openings' edges blur by the penumbra its sphere casts through
+// them (`sky_volume_lets_through_soft`).
+fn lamp_reach(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>, radius: f32) -> f32 {
     if (room == here) { return 1.0; }
     if (room != 0u && here != 0u) {
         let group = sky_volume_group(room - 1u);
@@ -1736,8 +1763,8 @@ fn lamp_reach(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>) -> f32 {
     if (dist < 1e-4) { return 1.0; }
     let dir = d / dist;
     var reach = 1.0;
-    if (room != 0u) { reach = sky_volume_through(room - 1u, at, dir, dist); }
-    if (here != 0u && reach > 0.0) { reach *= sky_volume_through(here - 1u, rel, -dir, dist); }
+    if (room != 0u) { reach = sky_volume_through_soft(room - 1u, at, dir, dist, radius, true); }
+    if (here != 0u && reach > 0.0) { reach *= sky_volume_through_soft(here - 1u, rel, -dir, dist, radius, false); }
     return reach;
 }
 
@@ -1745,6 +1772,23 @@ fn lamp_reach(room: u32, here: u32, at: vec3<f32>, rel: vec3<f32>) -> f32 {
 // crosses none, else the product of what each crossing's opening lets through
 // (`sky_volume_lets_through`), 0 through a wall.
 fn sky_volume_through(i: u32, origin: vec3<f32>, dir: vec3<f32>, t_max: f32) -> f32 {
+    return sky_volume_through_soft(i, origin, dir, t_max, 0.0, true);
+}
+
+// The penumbra (meters, across a face crossed `t` meters along a ray of length `t_max`) that a
+// light of radius `radius` casts through an opening there: its diameter times the receiver's
+// distance past the opening over the light's distance before it. `from_light`: the ray starts
+// at the light (else at the receiver).
+fn opening_penumbra(radius: f32, t: f32, t_max: f32, from_light: bool) -> f32 {
+    if (radius <= 0.0) { return 0.0; }
+    let to_light = select(t_max - t, t, from_light);
+    let to_receiver = t_max - to_light;
+    return min(2.0 * radius * max(to_receiver, 0.0) / max(to_light, 0.05), 6.0);
+}
+
+// `sky_volume_through` from (or toward, `from_light` false) a light of radius `radius`: the
+// openings' edges soften by its penumbra (`opening_penumbra`).
+fn sky_volume_through_soft(i: u32, origin: vec3<f32>, dir: vec3<f32>, t_max: f32, radius: f32, from_light: bool) -> f32 {
     let v = frame.sky_volumes[i];
     let o = vec3<f32>(dot(v.to_local[0], vec4<f32>(origin, 1.0)), dot(v.to_local[1], vec4<f32>(origin, 1.0)), dot(v.to_local[2], vec4<f32>(origin, 1.0)));
     let d = vec3<f32>(dot(v.to_local[0].xyz, dir), dot(v.to_local[1].xyz, dir), dot(v.to_local[2].xyz, dir));
@@ -1762,12 +1806,12 @@ fn sky_volume_through(i: u32, origin: vec3<f32>, dir: vec3<f32>, t_max: f32) -> 
     if (t_in > SKY_VOLUME_SKIN) {
         let axis = select(select(2u, 1u, near.y >= near.z), 0u, near.x >= near.y && near.x >= near.z);
         let face = 2u * axis + select(0u, 1u, d[axis] > 0.0);
-        through *= sky_volume_lets_through(v, face, sky_volume_face_point(o + d * t_in, axis));
+        through *= sky_volume_lets_through_soft(v, face, sky_volume_face_point(o + d * t_in, axis), opening_penumbra(radius, t_in, t_max, from_light));
     }
     if (t_out <= t_max && through > 0.0) {
         let axis = select(select(2u, 1u, far.y <= far.z), 0u, far.x <= far.y && far.x <= far.z);
         let face = 2u * axis + select(1u, 0u, d[axis] > 0.0);
-        through *= sky_volume_lets_through(v, face, sky_volume_face_point(o + d * t_out, axis));
+        through *= sky_volume_lets_through_soft(v, face, sky_volume_face_point(o + d * t_out, axis), opening_penumbra(radius, t_out, t_max, from_light));
     }
     return through;
 }
@@ -2368,7 +2412,7 @@ fn shade_surface_sides(s: Surface, rel: vec3<f32>, sun_visibility: f32, face: ve
             let pl = to_light / max(dist, 1e-4);
             let nl = saturate(dot(n, pl));
             if (nl <= 0.0 && s.subsurface <= 0.0) { continue; }
-            var reach = lamp_reach(lamp_room(light), here, light.position_range.xyz, rel);
+            var reach = lamp_reach(lamp_room(light), here, light.position_range.xyz, rel, lamp_radius(light));
             if (reach <= 0.0) { continue; }
             reach *= lamp_shadow(light, rel, smooth_normal, lamp_noise);
             if (reach <= 0.0) { continue; }

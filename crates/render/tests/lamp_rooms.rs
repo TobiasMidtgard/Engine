@@ -83,6 +83,11 @@ fn render(room: Room, name: &str) -> Option<(App, RgbaImage)> {
 
 /// [`render`] with the lamp at `lamp`.
 fn render_lit(room: Room, lamp: DVec3, name: &str) -> Option<(App, RgbaImage)> {
+    render_sized(room, lamp, PointLight::default().radius, name)
+}
+
+/// [`render_lit`] with a lamp of radius `radius`.
+fn render_sized(room: Room, lamp: DVec3, radius: f32, name: &str) -> Option<(App, RgbaImage)> {
     engine_core::log::init("error");
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
@@ -148,6 +153,7 @@ fn render_lit(room: Room, lamp: DVec3, name: &str) -> Option<(App, RgbaImage)> {
         PointLight {
             intensity_lm: 800.0,
             range: 12.0,
+            radius,
             ..Default::default()
         },
     ));
@@ -298,4 +304,38 @@ fn a_street_lamp_lights_the_outside_of_a_house() {
             );
         }
     }
+}
+
+/// A large light's patch through a doorway has soft edges, a small one's crisp: the door's
+/// edges blur across the penumbra the light's sphere casts through it. Before, a burning room's
+/// light (a sphere half a meter across) left the door as a hard-edged beam across the street,
+/// a projector's rather than a fire's.
+#[test]
+fn a_large_light_spills_out_of_a_door_with_soft_edges() {
+    // On the ground 3.5 m out, the ray from the lamp crosses the door's plane (z = 2) at 4/7 of
+    // the way: x = 0.35 there is 0.15 m inside the door's edge, x = 0.65 0.15 m outside it.
+    let inside = DVec3::new(0.35 * 3.5 / 2.0, 0.0, 3.5);
+    let outside = DVec3::new(0.65 * 3.5 / 2.0, 0.0, 3.5);
+    let Some((app, img)) = render_sized(Room::Door(1.0), LAMP, 0.02, "door_small_lamp") else {
+        return;
+    };
+    let (small_in, small_out) = (luma_at(&app, &img, inside), luma_at(&app, &img, outside));
+    drop(app);
+    let (app, img) =
+        render_sized(Room::Door(1.0), LAMP, 0.3, "door_large_lamp").expect("rendered once");
+    let (large_in, large_out) = (luma_at(&app, &img, inside), luma_at(&app, &img, outside));
+    eprintln!(
+        "small lamp: inside the edge {small_in:.4}, outside {small_out:.4}; large lamp: inside \
+         {large_in:.4}, outside {large_out:.4}"
+    );
+    assert!(small_in > 0.01, "nothing lit through the door: {small_in}");
+    assert!(
+        small_out < small_in * 0.03,
+        "a small lamp's patch has a soft edge: {small_out:.4} beside {small_in:.4}"
+    );
+    assert!(
+        large_out > small_in * 0.08 && large_in < small_in * 0.95,
+        "a large lamp's patch keeps a hard edge: inside {large_in:.4}, outside {large_out:.4} \
+         against {small_in:.4}"
+    );
 }

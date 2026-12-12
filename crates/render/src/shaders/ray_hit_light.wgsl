@@ -161,7 +161,7 @@ fn reflected_hit_lit(p: vec3<f32>, dir: vec3<f32>, t: f32, s: RaySurface, lights
         let ld = to_light * inverseSqrt(max(dist2, 1e-8));
         let nl = dot(n, ld);
         if (nl <= 0.0) { continue; }
-        if (!lamp_reaches(lamp_room(pl), here, pl.position_range.xyz, lift)) { continue; }
+        if (!lamp_reaches(lamp_room(pl), here, pl.position_range.xyz, lift, lamp_radius(pl))) { continue; }
         let to_lamp = pl.position_range.xyz - lift;
         let len = length(to_lamp);
         if (len >= 1e-4 && !hit_unshadowed(lift, to_lamp / len, len)) { continue; }

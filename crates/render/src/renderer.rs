@@ -4104,6 +4104,7 @@ impl Renderer {
             self.perf.pass(&mut cpu, &mut encoder, "lamp glare");
             let lamps = crate::lamp_glare::glare_lamps(
                 &view.point_lights,
+                &view.lamp_seen,
                 view.unjittered_view_proj,
                 view.exposure,
                 view.near,

@@ -355,7 +355,7 @@ fn hit_radiance_with(p: vec3<f32>, n: vec3<f32>, t: f32, spacing: f32, albedo: v
         if (dist2 > range * range) { continue; }
         let nl = dot(n, to_light) * inverseSqrt(max(dist2, 1e-8));
         if (nl <= 0.0) { continue; }
-        if (!lamp_reaches(lamp_room(pl), here, pl.position_range.xyz, lift)) { continue; }
+        if (!lamp_reaches(lamp_room(pl), here, pl.position_range.xyz, lift, lamp_radius(pl))) { continue; }
         if (!visible(lift, pl.position_range.xyz)) { continue; }
         let falloff = sq(saturate(1.0 - sq(dist2 / (range * range)))) / max(dist2, sq(pl.color_radius.w));
         light += pl.color_radius.rgb * falloff * nl;

@@ -277,6 +277,9 @@ pub fn lamp_radius_with_shadow(radius: f32, slot: Option<usize>) -> f32 {
     f32::from_bits((radius.to_bits() & !LAMP_SHADOW_BITS) | bits)
 }
 
+/// The nearest lamps whose sight past smoke is checked for their glare (`ViewData::lamp_seen`).
+const LAMP_SEEN_COUNT: usize = 64;
+
 /// Bits of a lamp's radius that hold its shadow slot (see [`lamp_radius_with_shadow`]).
 const LAMP_SHADOW_BITS: u32 = 0xe0;
 
@@ -462,6 +465,9 @@ pub struct ViewData {
     pub delta: f32,
     pub frame_index: u64,
     pub point_lights: Vec<GpuPointLight>,
+    /// How much of each of the first `point_lights` the eye sees past what obscures sight
+    /// (`engine_world::Obscurance`, smoke above all), 0..1; lamps past its end are seen whole.
+    pub lamp_seen: Vec<f32>,
     /// The lamps with a cube shadow map this frame (`crate::lamp_shadows`): their slots are in
     /// their lights' radius bits (`lamp_radius_with_shadow`).
     pub lamp_shadows: Vec<crate::lamp_shadows::LampShadow>,
@@ -1222,6 +1228,18 @@ pub fn build_view(
     }
     lights.sort_by(|a, b| a.0.total_cmp(&b.0));
     lights.truncate(settings.max_point_lights as usize);
+    // How much of each of the nearest lamps the eye sees past smoke and the like
+    // (`engine_world::Obscurance`): its glare dims with it (lamp_glare.rs), since a halo is the
+    // eye scattering light that reached it. A fire's light sits in its own smoke, and through
+    // it showed as a pale ball floating in the black.
+    let lamp_seen: Vec<f32> = match world.get_resource::<engine_world::Obscurance>() {
+        Some(o) if !extra_view && o.names().next().is_some() => lights
+            .iter()
+            .take(LAMP_SEEN_COUNT)
+            .map(|(_, _, _, at)| o.transmittance(origin, *at))
+            .collect(),
+        _ => Vec::new(),
+    };
     // Shadows for the lamps that light the view most (`crate::lamp_shadows`): bright and near,
     // within reach of the camera; the main view's alone.
     let lamp_shadows = pick_lamp_shadows(world, &mut lights, origin, &settings, extra_view);
@@ -1315,6 +1333,7 @@ pub fn build_view(
         delta,
         frame_index,
         point_lights: lights.into_iter().map(|(_, l, _, _)| l).collect(),
+        lamp_seen,
         lamp_shadows,
         lamp_shadow_size: settings.lamp_shadow_size,
         capsule_people: people.count,
