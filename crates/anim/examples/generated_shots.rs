@@ -19,7 +19,9 @@
 //!   walking, stopping, crouching, standing up and running, the camera alongside.
 //! * `greet`: frames at 30 fps of the wizard walking up waving, then kneeling by the dead
 //!   with a hand on them (`GREET_OFF`: no wave, kneeling in prayer).
-//! * `jobs`: the wizard at each villager's work (hammer, hoe, cook, ... mourn, surrender).
+//! * `jobs`: the wizard at each villager's work (hammer, hoe, cook, ... mourn, surrender);
+//!   `JOB_ONLY=sit,pray` picks jobs, `JOB_CAM=x,y,z` moves the camera, `JOB_MODEL=<file>` and
+//!   `JOB_HEIGHT` film another person. Prints each one's most stretched triangles.
 //! * `probe`: load each file and print what the importer made of it.
 //! * `animals`: generated-style animals on the engine's rigs beside the engine's own
 //!   (`fox_khronos.glb`, a rigged fox; `horse_unrigged/horse_unrigged.gltf`, a horse with no
@@ -593,7 +595,30 @@ fn jobs(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
         .and_then(|v| v.parse().ok())
         .unwrap_or(4.0);
     let mut s = stage(width, height);
-    let (_, path, h) = people(models).remove(0);
+    // JOB_ONLY=sit,cower films only those; JOB_CAM=x,y,z moves the camera off each person;
+    // JOB_MODEL=<file in models_dir> and JOB_HEIGHT pick another person than the first.
+    let only = std::env::var("JOB_ONLY").ok();
+    let list: Vec<_> = list
+        .into_iter()
+        .filter(|(n, _)| only.as_ref().is_none_or(|o| o.split(',').any(|w| w == *n)))
+        .collect();
+    let cam = std::env::var("JOB_CAM")
+        .ok()
+        .and_then(|v| {
+            let c: Vec<f64> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+            (c.len() == 3).then(|| DVec3::new(c[0], c[1], c[2]))
+        })
+        .unwrap_or(DVec3::new(1.6, 1.4, -3.1));
+    let (_, mut path, mut h) = people(models).remove(0);
+    if let Ok(m) = std::env::var("JOB_MODEL") {
+        path = models.join(m).to_string_lossy().into_owned();
+    }
+    if let Some(v) = std::env::var("JOB_HEIGHT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+    {
+        h = v;
+    }
     let ids: Vec<Entity> = (0..list.len())
         .map(|i| {
             s.person(
@@ -616,12 +641,64 @@ fn jobs(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
     }
     s.run(secs);
     for (&e, (name, _)) in ids.iter().zip(&list) {
+        torn(&s, e, name);
         let at = s.at(e);
         s.shoot(
             &out.join(format!("job_{name}.png")),
-            at + DVec3::new(1.6, 1.4, -3.1),
-            at + DVec3::new(0.0, 0.82, 0.0),
+            at + cam,
+            at + DVec3::new(0.0, 0.7, 0.0),
         );
+    }
+}
+
+/// Print the triangles of a person's skin stretched most from rest (a robe tearing), with
+/// the bone each corner follows most.
+fn torn(s: &Stage, e: Entity, name: &str) {
+    let w = &s.app.world;
+    let (Some(r), Some(pose)) = (
+        w.get::<engine_anim::SkinnedMeshRenderer>(e),
+        w.get::<engine_anim::SkinPose>(e),
+    ) else {
+        return;
+    };
+    let meshes = w.resource::<engine_assets::Assets<engine_anim::SkinnedMesh>>();
+    let Some(mesh) = r.mesh.as_ref().and_then(|h| meshes.get(*h)) else {
+        return;
+    };
+    let (p, _) = engine_anim::skin::skin_on_cpu(mesh, pose);
+    let rest: Vec<Vec3> = mesh.vertices.iter().map(|v| v.position).collect();
+    let mut worst: Vec<(f32, [u32; 3])> = mesh
+        .indices
+        .chunks(3)
+        .filter(|t| t[0] != t[1])
+        .map(|t| {
+            let edge = |q: &[Vec3], a: u32, b: u32| q[a as usize].distance(q[b as usize]);
+            let pairs = [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])];
+            let stretch = pairs
+                .iter()
+                .map(|&(a, b)| edge(&p, a, b) / edge(&rest, a, b).max(0.004))
+                .fold(0.0f32, f32::max);
+            (stretch, [t[0], t[1], t[2]])
+        })
+        .collect();
+    worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let over = worst.iter().filter(|w| w.0 > 2.5).count();
+    println!("{name}: {over} triangles stretched past 2.5x");
+    for (k, t) in worst.iter().take(6) {
+        let bones: Vec<String> = t
+            .iter()
+            .map(|&i| {
+                let v = &mesh.vertices[i as usize];
+                let (n, _) = (0..4)
+                    .map(|n| (n, v.weights[n]))
+                    .fold((0, -1.0), |a, b| if b.1 > a.1 { b } else { a });
+                format!(
+                    "{}:{:.2} rest y {:.2}",
+                    mesh.joints[v.joints[n] as usize], v.weights[n], v.position.y
+                )
+            })
+            .collect();
+        println!("  {k:.1}x {}", bones.join(" | "));
     }
 }
 
@@ -697,6 +774,9 @@ fn robe(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
         s.app.world.get_mut::<Transform>(e).unwrap().translation.z -= speed * STEP;
         s.app.update();
         cam += (s.at(e) - cam) * 0.08;
+        if std::env::var("ROBE_TORN").is_ok() && f % 20 == 0 {
+            torn(&s, e, &format!("frame {f}"));
+        }
         // ROBE_VIEW=front: from ahead and to its left, every fourth frame.
         if front && f % 4 == 0 {
             s.shoot(

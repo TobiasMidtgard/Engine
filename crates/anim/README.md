@@ -227,18 +227,23 @@ compresses and stretches.
   side on).
 - **Robes and fingers on generated people.** A robe, skirt or long coat on an imported
   person (`autorig::skirt`: cloth standing out past the thighs in one piece round both
-  legs) gets 8 chains of 3 bones of its own under the hips. The robe's vertices move to
-  them; boots and trousers under the hem stay on the legs. Each chain's top turns with the
-  thigh on its side (`SkirtDrive`), then springs add the lag and swing, kept out of the legs
-  by capsules (`SpringCollider`), so the hem flares with the stride. An unrigged person's
+  legs, or a fitted coat or dress that bridges the gap between the legs above the knees)
+  gets 8 chains of 3 bones of its own under the hips. The robe's vertices move to them;
+  boots and trousers under the hem stay on the legs, trousers modelled under the cloth go
+  with it above the knees. `SkirtDrive` lays the chains on the legs: down to the knees each
+  joint rides on the thighs where it hangs at rest, below them it hangs from the joint above
+  (rest flare, turned with the hips, resting on the ground), kept off each leg; springs add
+  the lag and swing, kept out of the legs by capsules (`SpringCollider`), so the hem flares
+  with the stride and a seated or kneeling robe lies on the thighs and hangs from the knees. An unrigged person's
   hands get finger bones (thumb and four fingers, three joints each) traced on the skin
   (`autorig::hand`: geodesic distance from the wrist; each fingertip is a peak and the
   fingers' pieces join at the webs, so curled, touching fingers still come apart), each
   finger's skin on its own bones and the palm on the hand, so fists close with knuckles.
   Hands whose fingers can't be traced fall back on a standard hand scaled to the measured
   width. Finger curls count from a straight finger, so half-curled models relax right.
-  `generated_shots` renders them (`robe`, `hands`; `finger_probe` measures the traced
-  joints against a scan's own rig).
+  `generated_shots` renders them (`robe`, `hands`, `jobs` with `JOB_MODEL`/`JOB_ONLY`/
+  `JOB_CAM`; `finger_probe` measures the traced joints against a scan's own rig; `jobs`
+  and `ROBE_TORN=1 robe` print the most stretched triangles).
 - **Directions and blows.** People blend by `heading` (where they move relative to where
   they face, positive left): walking ahead, sidestepping (stance widened so the feet never
   cross) and backpedalling, jogging and running sideways (hips turned into the run) and

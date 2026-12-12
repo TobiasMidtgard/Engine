@@ -20,7 +20,7 @@ use crate::animator::Animator;
 use crate::procedural::spring::{SpringChainDef, SpringCollider};
 use crate::skeleton::Skeleton;
 use crate::skin::SkinnedMesh;
-use crate::xform::Xf;
+use crate::xform::{Xf, rotation_between};
 
 /// Chains round the body.
 pub const CHAINS: usize = 8;
@@ -51,20 +51,45 @@ pub struct SkirtRig {
     pub drive: SkirtDrive,
 }
 
-/// Swings a robe's chains with the thighs before the springs add their lag: each chain's top
-/// bone turns with the thighs (relative to the hips) by how close the chain hangs to each,
-/// so the cloth goes where the legs go, and a stride never opens a gap under the hem.
+/// Lays a robe's chains on the legs before the springs add their lag, so the cloth goes where
+/// the legs go, a stride never opens a gap under the hem, and a seated or kneeling body's robe
+/// lies along the thighs instead of standing off them. Down to the knees each chain joint
+/// rides on the thighs (in proportion to how close the chain hangs to each), as if stitched
+/// to them where it lies at rest; below the knees it hangs from the joint above, with the
+/// flare it has at rest, turned with the hips, and rests on the ground rather than going
+/// through it (a kneeling body's hem).
 #[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SkirtDrive {
     pub hips: String,
     /// Left and right thigh bones.
     pub thighs: [String; 2],
-    /// Each chain's top bone and how much it follows the left and right thigh.
-    pub chains: Vec<(String, [f32; 2])>,
+    pub chains: Vec<DrapedChain>,
+    /// Joints at rest lower than this (model space, the knees) hang instead of riding.
+    pub knee: f32,
+    /// The ground (model space) a hanging joint rests on.
+    pub floor: f32,
+    /// How near a leg (m) a joint hangs at rest to be kept off it.
+    pub reach: f32,
+    /// Left and right shin and foot bones: a joint is kept as far from each leg as it hangs
+    /// at rest (less a little), so a leg swinging back doesn't push through the cloth.
+    pub shins: [String; 2],
+    pub feet: [String; 2],
 }
 
-/// Turn the robes' chains with the thighs ([`SkirtDrive`]).
+/// One chain of a [`SkirtDrive`].
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DrapedChain {
+    /// Its bones from the hips down.
+    pub bones: Vec<String>,
+    /// How much it rides on the left and right thigh (they add up to 1).
+    pub thighs: [f32; 2],
+    /// Its joints at rest (model space), from the top, then the tip at the hem.
+    pub rest: Vec<Vec3>,
+}
+
+/// Lay the robes' chains on the legs ([`SkirtDrive`]).
 pub(crate) fn skirt_drive_system(mut q: Query<(&mut Animator, &SkirtDrive)>) {
     for (mut animator, drive) in &mut q {
         if !animator.posed() {
@@ -78,23 +103,96 @@ pub(crate) fn skirt_drive_system(mut q: Query<(&mut Animator, &SkirtDrive)>) {
         ) else {
             continue;
         };
-        // Each thigh's turn from rest, in the hips' frame.
-        let turn = |a: &Animator, b: usize| {
-            let now = a.model[hips].r.conjugate() * a.model[b].r;
-            let rest = skeleton.rest_model[hips].r.conjugate() * skeleton.rest_model[b].r;
-            (now * rest.conjugate()).normalize()
+        // Each thigh from rest to now (model space): a point stitched to it goes along.
+        let carry = |a: &Animator, b: usize| a.model[b].mul(&skeleton.rest_model[b].inverse());
+        let thighs = [carry(&animator, l), carry(&animator, r)];
+        // The hips' turn about the vertical, for the hanging cloth's flare.
+        let yaw = {
+            let f = animator.model[hips].r * skeleton.rest_model[hips].r.conjugate() * Vec3::NEG_Z;
+            let f = Vec3::new(f.x, 0.0, f.z);
+            if f.length_squared() > 1e-6 {
+                rotation_between(Vec3::NEG_Z, f.normalize())
+            } else {
+                Quat::IDENTITY
+            }
         };
-        let turns = [turn(&animator, l), turn(&animator, r)];
-        let hips_r = animator.model[hips].r;
+        // The legs' bones now and at rest (thigh, then shin, each side).
+        let leg_bones: Vec<usize> = [&drive.thighs, &drive.shins, &drive.feet]
+            .iter()
+            .flat_map(|n| n.iter().filter_map(|b| skeleton.index_of(b)))
+            .collect();
+        let segments = |m: &dyn Fn(usize) -> Vec3| -> Vec<(Vec3, Vec3)> {
+            if leg_bones.len() != 6 {
+                return Vec::new();
+            }
+            let [tl, tr, sl, sr, fl, fr] = std::array::from_fn(|i| m(leg_bones[i]));
+            vec![(tl, sl), (tr, sr), (sl, fl), (sr, fr)]
+        };
+        let now = segments(&|b| animator.model[b].t);
+        let rest_legs = segments(&|b| skeleton.rest_model[b].t);
         let mut edit = animator.edit();
-        for (bone, w) in &drive.chains {
-            let Some(b) = skeleton.index_of(bone) else {
+        for chain in &drive.chains {
+            let bones: Vec<usize> = chain
+                .bones
+                .iter()
+                .filter_map(|b| skeleton.index_of(b))
+                .collect();
+            if bones.len() != chain.bones.len() || chain.rest.len() != bones.len() + 1 {
                 continue;
-            };
-            let blended =
-                Quat::IDENTITY.slerp(turns[0], w[0]) * Quat::IDENTITY.slerp(turns[1], w[1]);
-            let rest = skeleton.rest_model[hips].r.conjugate() * skeleton.rest_model[b].r;
-            edit.set_model_rotation(b, (hips_r * blended * rest).normalize());
+            }
+            // Where each joint goes: on the thighs, or hanging from the one above.
+            let mut target = vec![edit.position(bones[0]); chain.rest.len()];
+            for k in 1..chain.rest.len() {
+                let rest = chain.rest[k];
+                target[k] = if rest.y >= drive.knee {
+                    thighs[0].transform_point(rest) * chain.thighs[0]
+                        + thighs[1].transform_point(rest) * chain.thighs[1]
+                } else {
+                    let d = rest - chain.rest[k - 1];
+                    let flat = yaw * Vec3::new(d.x, 0.0, d.z);
+                    let mut p = target[k - 1] + flat + Vec3::new(0.0, d.y, 0.0);
+                    if p.y < drive.floor {
+                        // On the ground: what would hang below it lies out along the floor.
+                        let above = (target[k - 1].y - drive.floor).max(0.0);
+                        let out = (d.length().powi(2) - above * above).max(0.0).sqrt();
+                        let dir = Vec3::new(flat.x, 0.0, flat.z).normalize_or(yaw * Vec3::NEG_Z);
+                        p = target[k - 1] + dir * out - Vec3::new(0.0, above, 0.0);
+                    }
+                    p
+                };
+                // Kept off each leg it hangs near at rest: nearly as far from the thighs, and
+                // a little further from the shins (the cloth between this joint and the next
+                // runs straight, so a shin swinging forward would bulge through it).
+                for (n, ((a0, b0), (a, b))) in rest_legs.iter().zip(&now).enumerate() {
+                    let keep = if n < 2 { 0.9 } else { 1.15 } * segment_distance(rest, *a0, *b0);
+                    if keep > drive.reach {
+                        continue;
+                    }
+                    let ab = *b - *a;
+                    let t =
+                        ((target[k] - *a).dot(ab) / ab.length_squared().max(1e-12)).clamp(0.0, 1.0);
+                    let q = *a + ab * t;
+                    let d = target[k] - q;
+                    if d.length() < keep {
+                        target[k] = q + d.normalize_or(Vec3::NEG_Z) * keep;
+                    }
+                }
+            }
+            // Aim each bone at its joint below, the top first.
+            for (k, &bone) in bones.iter().enumerate() {
+                let here = edit.position(bone);
+                let child = if k + 1 < bones.len() {
+                    edit.position(bones[k + 1])
+                } else {
+                    let local = skeleton.rest_model[bone]
+                        .inverse()
+                        .transform_point(chain.rest[k + 1]);
+                    edit.model[bone].transform_point(local)
+                };
+                let from = (child - here).normalize_or(Vec3::NEG_Y);
+                let to = (target[k + 1] - here).normalize_or(from);
+                edit.rotate_model(bone, rotation_between(from, to));
+            }
         }
     }
 }
@@ -195,18 +293,6 @@ pub fn find(positions: &[Vec3], indices: &[u32], legs: &[Leg; 2], height: f32) -
             });
         (hi - lo) - (b.x - a.x).abs()
     };
-    // Cloth out to a hand's breadth (each side) past the thighs, from high on the thigh to
-    // just above the knees: trousers, shorts and bare legs fit closer (5-10% of height; a
-    // robe stands out 18% or more).
-    let crotch = top - 0.25 * (top - knee);
-    let thigh = knee + 0.1 * (top - knee);
-    let mut y = crotch;
-    while y > thigh {
-        if beyond(y) < 0.14 * height {
-            return None;
-        }
-        y -= cell;
-    }
     // The hem: the lowest slice where one piece still holds both legs (above the ankles).
     let round_both = |y: f32| {
         let (a, b) = (leg_at(&legs[0], y), leg_at(&legs[1], y));
@@ -215,6 +301,66 @@ pub fn find(positions: &[Vec3], indices: &[u32], legs: &[Leg; 2], height: f32) -
             .iter()
             .any(|p| p.holds(a, 0.0) && p.holds(b, 0.0))
     };
+    // Cloth out to a hand's breadth (each side) past the thighs, from high on the thigh to
+    // just above the knees: trousers, shorts and bare legs fit closer (5-10% of height; a
+    // robe stands out 18% or more). Or, for a fitted coat or dress, cloth that closes round
+    // both legs together and bridges the gap between them just above the knees.
+    let crotch = top - 0.25 * (top - knee);
+    let thigh = knee + 0.1 * (top - knee);
+    let slices = |from: f32, f: &dyn Fn(f32) -> bool| {
+        let mut y = from;
+        while y > thigh {
+            if !f(y) {
+                return false;
+            }
+            y -= cell;
+        }
+        true
+    };
+    // Bridged: straight ahead of and behind the point between the legs there is cloth, either
+    // solid from the legs' middle (a robe modelled without legs inside) or a shell beyond a
+    // gap (a coat over trousers). Touching knees or thighs meet at a point, with nothing in
+    // front of or behind it.
+    let bridged = |y: f32| {
+        let (a, b) = (leg_at(&legs[0], y), leg_at(&legs[1], y));
+        let mid = Vec3::new(0.5 * (a.x + b.x), y, 0.5 * (a.z + b.z));
+        let solid_run = 0.8 * 0.032 * height;
+        [-1.0f32, 1.0].iter().all(|&side| {
+            let mut gap = None;
+            let mut z = 0.0;
+            while z < 0.2 * height {
+                let filled = solid.filled(mid + Vec3::new(0.0, 0.0, side * z));
+                match (filled, gap) {
+                    (true, Some(_)) => return true,
+                    (false, None) if z >= solid_run => return true,
+                    (false, None) => gap = Some(z),
+                    _ => {}
+                }
+                z += 0.5 * cell;
+            }
+            false
+        })
+    };
+    let flared = slices(crotch, &|y| beyond(y) >= 0.14 * height);
+    // A fitted coat still stands off the legs further than trousers do (a tenth of the
+    // height past the legs' centres each side, trousers 8-9%), and bridges most slices (by
+    // the knees the cloth may close in on them).
+    let fitted = || {
+        let (mut all, mut bridges) = (0, 0);
+        let mut y = knee + 0.3 * (top - knee);
+        while y > thigh {
+            if !round_both(y) || beyond(y) < 0.105 * height {
+                return false;
+            }
+            all += 1;
+            bridges += usize::from(bridged(y));
+            y -= cell;
+        }
+        all > 0 && 4 * bridges >= 3 * all
+    };
+    if !flared && !fitted() {
+        return None;
+    }
     let mut hem = thigh;
     let mut y = thigh;
     while y > ankle + 0.02 * height {
@@ -359,17 +505,30 @@ pub fn rig(skirt: &Skirt, legs: &[Leg; 2], height: f32, names: [[&str; 3]; 2]) -
             ]
         })
         .collect();
-    // How much each chain follows each thigh: its own side's fully, the far side's not at
-    // all, the middle front and back half and half; in all a little less than the legs swing.
+    // How much each chain rides on each thigh: its own side's fully, the far side's not at
+    // all, the middle front and back half and half.
+    let knee = 0.5 * (legs[0][1].y + legs[1][1].y);
     let drive = SkirtDrive {
         hips: "hips".into(),
         thighs: [names[0][0].into(), names[1][0].into()],
-        chains: (0..CHAINS)
-            .map(|i| {
+        chains: skirt
+            .chains
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
                 let left = smoothstep(-0.75, 0.75, -direction(i).x);
-                (bone_name(i, 0), [0.8 * left, 0.8 * (1.0 - left)])
+                DrapedChain {
+                    bones: (0..LEVELS).map(|k| bone_name(i, k)).collect(),
+                    thighs: [left, 1.0 - left],
+                    rest: c.to_vec(),
+                }
             })
             .collect(),
+        knee: knee - 0.03 * height,
+        floor: 0.01 * height,
+        reach: 0.1 * height,
+        shins: [names[0][1].into(), names[1][1].into()],
+        feet: [names[0][2].into(), names[1][2].into()],
     };
     SkirtRig {
         chains,
@@ -399,8 +558,45 @@ pub fn weight(
     }
     let joint = |i: usize, k: usize| (first + i * LEVELS + k) as u16;
     let span = (skirt.top - skirt.hem).max(1e-4);
+    let knee = 0.5 * (legs[0][1].y + legs[1][1].y);
+    // The robe's outer shell: how far out from the axis the body reaches, by height and
+    // direction. What lies well inside it (trousers under a coat, a modelled body) is the
+    // legs', hidden by the cloth over it.
+    const AROUND: usize = 32;
+    let row_of = |y: f32| ((skirt.top - y) / skirt.cell).floor().max(0.0) as usize;
+    let bin_of = |p: Vec3| {
+        let flat = p - axis_at(legs, p.y);
+        let a = (-flat.x).atan2(-flat.z).rem_euclid(TAU);
+        ((a / TAU * AROUND as f32) as usize).min(AROUND - 1)
+    };
+    let radial = |p: Vec3| {
+        let flat = p - axis_at(legs, p.y);
+        Vec3::new(flat.x, 0.0, flat.z).length()
+    };
+    let rows = row_of(skirt.hem) + 1;
+    let mut shell = vec![[0.0f32; AROUND]; rows];
+    for v in &mesh.vertices {
+        let p = v.position;
+        if p.y > skirt.top || p.y < skirt.hem {
+            continue;
+        }
+        let (r, b) = (row_of(p.y).min(rows - 1), bin_of(p));
+        shell[r][b] = shell[r][b].max(radial(p));
+    }
+    let inside = |p: Vec3| -> f32 {
+        let r = row_of(p.y).min(rows - 1);
+        let b = bin_of(p);
+        // The shell over a few neighbouring rows and directions (thin cloth, sparse meshes).
+        let mut out = 0.0f32;
+        for row in &shell[r.saturating_sub(1)..(r + 2).min(rows)] {
+            for db in [AROUND - 1, 0, 1] {
+                out = out.max(row[(b + db) % AROUND]);
+            }
+        }
+        out - radial(p)
+    };
     let mut robe = vec![0.0f32; mesh.vertices.len()];
-    for (v, robe) in mesh.vertices.iter_mut().zip(&mut robe) {
+    for (v, robe) in mesh.vertices.iter().zip(&mut robe) {
         let p = v.position;
         let down = smoothstep(skirt.top + 0.02 * height, skirt.top - 0.1 * height, p.y);
         if down <= 0.0 || p.y < skirt.hem - 0.12 * height {
@@ -409,8 +605,15 @@ pub fn weight(
         let s = if p.y >= skirt.hem {
             // Inside the robe the legs aren't there to see: a slim body's thickness, so the
             // trousers that show through a slit stay on the legs.
+            // Trousers or a body modelled under the cloth: above the knees they go with the
+            // robe over them (so a thigh can't push them out through it), below the knees,
+            // where the cloth hangs loose, they stay on the legs.
             let (d, r) = from_legs(legs, p, height);
-            down * smoothstep(1.1 * r, 1.2 * r, d)
+            let depth = inside(p) / height;
+            let high = smoothstep(knee - 0.03 * height, knee + 0.03 * height, p.y);
+            let near = smoothstep(1.1 * r, 1.2 * r, d)
+                * (1.0 - smoothstep(0.02, 0.03, depth) * (1.0 - high));
+            down * near.max(smoothstep(0.006, 0.012, depth) * high)
         } else {
             // Under the hem, what is in the pieces round the legs is leg; a dipped hem hanging
             // apart from them is robe. Below the rows looked at (the feet) is all leg.
@@ -428,9 +631,12 @@ pub fn weight(
             if on_leg { 0.0 } else { down }
         };
         *robe = s;
+    }
+    for (v, &s) in mesh.vertices.iter_mut().zip(&robe) {
         if s <= 0.01 {
             continue;
         }
+        let p = v.position;
         // Along the chains: between the two bones whose middles it lies between.
         let t = ((skirt.top - p.y) / span).clamp(0.0, 1.0) * LEVELS as f32 - 0.5;
         let k0 = (t.floor().max(0.0) as usize).min(LEVELS - 1);
@@ -483,8 +689,10 @@ pub fn weight(
         let normal = (p(t[1]) - p(t[0]))
             .cross(p(t[2]) - p(t[0]))
             .normalize_or_zero();
-        let low = (p(t[0]).y + p(t[1]).y + p(t[2]).y) / 3.0 < skirt.hem + 0.03 * height;
-        if mixed && (normal.y < -0.3 || low) {
+        let y = (p(t[0]).y + p(t[1]).y + p(t[2]).y) / 3.0;
+        let low = y < skirt.hem + 0.03 * height;
+        // Cloth facing down higher up (under a coat's seat) is the robe's own, not a floor.
+        if mixed && (low || normal.y < -0.3 && y < knee) {
             *t = [t[0]; 3];
         }
     }

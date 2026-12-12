@@ -557,6 +557,11 @@ impl Solid {
         (c[0] < self.n[0] && c[1] < self.n[1] && c[2] < self.n[2]).then(|| self.index(c))
     }
 
+    /// Whether the cell at `p` is surface or inside.
+    fn filled(&self, p: Vec3) -> bool {
+        self.index_at(p).is_some_and(|k| self.cells[k] != EMPTY)
+    }
+
     fn center(&self, k: usize) -> Vec3 {
         let [x, y, z] = self.coords(k);
         self.origin + (Vec3::new(x as f32, y as f32, z as f32) + Vec3::splat(0.5)) * self.h
@@ -2249,6 +2254,54 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_fitted_coat_over_trousers_is_a_robe_but_trousers_alone_are_not() {
+        use crate::build::humanoid as h;
+        let mesh = h::mesh(h::Outfit::Shirt);
+        let rig = h::skeleton();
+        let at = |b: &str| rig.rest_model[rig.bone(b)].t;
+        let (hip, knee, ankle) = (at("upper_leg_l"), at("lower_leg_l"), at("foot_l"));
+        let base: Vec<Vec3> = mesh.vertices.iter().map(|v| v.position).collect();
+        let tall = {
+            let (lo, hi) = bounds(&base);
+            hi.y - lo.y
+        };
+        let legs: [skirt::Leg; 2] = ["l", "r"].map(|s| {
+            [
+                at(&format!("upper_leg_{s}")),
+                at(&format!("lower_leg_{s}")),
+                at(&format!("foot_{s}")),
+            ]
+        });
+        assert!(
+            skirt::find(&base, &mesh.indices, &legs, tall).is_none(),
+            "trousers are not a robe"
+        );
+        // A coat hanging straight from the hips to mid-shin, a hand's breadth round the legs
+        // (narrower than the flared robe a robe is found by).
+        let spread = (at("upper_leg_r").x - hip.x).abs();
+        let radius = 0.5 * (spread + 0.12 * tall);
+        let mut positions = base.clone();
+        let mut indices = mesh.indices.clone();
+        tube(
+            &mut positions,
+            &mut indices,
+            Vec3::new(0.0, 0.0, hip.z),
+            &[
+                (0.5 * (knee.y + ankle.y), radius),
+                (knee.y, radius),
+                (hip.y + 0.08, radius),
+            ],
+        );
+        let coat = skirt::find(&positions, &indices, &legs, tall).expect("the coat is a robe");
+        assert!(
+            coat.hem < knee.y,
+            "hem {} below the knees {}",
+            coat.hem,
+            knee.y
+        );
     }
 
     #[test]
