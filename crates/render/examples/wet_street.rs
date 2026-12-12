@@ -8,7 +8,8 @@
 //!
 //! Variants (default `wet`): `dry`; `wet` soaks the street as during rain; names holding
 //! `damp` wet it only halfway, `after` soaks it with the rain stopped, `low` puts the camera at 1 m, `concrete` lays a concrete road in
-//! place of the setts, `no_ssr` turns screen-space reflections off.
+//! place of the setts, `soil` a muddy lane whose hollows fill with water the rain rings,
+//! `no_ssr` turns screen-space reflections off.
 
 use engine_core::prelude::*;
 use engine_render::prelude::*;
@@ -135,6 +136,8 @@ fn world(variant: &str, size: UVec2) -> App {
     ));
     let road = if variant.contains("concrete") {
         StandardMaterial::preset(MaterialPreset::Concrete).with_tint_hex(0x8a8580)
+    } else if variant.contains("soil") {
+        StandardMaterial::preset(MaterialPreset::ForestSoil)
     } else {
         StandardMaterial::preset(MaterialPreset::Cobblestone).with_tint_hex(0xc4beb6)
     };

@@ -870,7 +870,45 @@ fn material_is_thin(flags: u32) -> bool {
 // The perceptual roughness of a soaked surface's water film.
 const WET_FILM_ROUGHNESS: f32 = 0.18;
 
-fn wet_surface(s: ptr<function, MaterialSample>, rain: f32, hollow: f32, soak: f32) {
+// Expanding rings from raindrops on standing water: a height for bumping (the terrain's own,
+// `terrain.wgsl`, so a drop rings the same on a street as on the ground beside it).
+fn rain_ripples(p: vec2<f32>, t: f32, rate: f32) -> f32 {
+    var h = 0.0;
+    let cell = floor(p * 2.0);
+    for (var j = -1; j <= 1; j++) {
+        for (var i = -1; i <= 1; i++) {
+            var c = cell + vec2<f32>(f32(i), f32(j));
+            // Wrap the cell ids so drops stay put across camera tiles (4096 m · 2 cells/m).
+            c -= 8192.0 * floor(c / 8192.0);
+            let r1 = hash12(c);
+            let r2 = hash12(c + 17.31);
+            let center = (cell + vec2<f32>(f32(i), f32(j)) + vec2(r1, r2)) * 0.5;
+            let period = 1.0 / max(rate, 0.05);
+            let phase = fract(t / period + hash12(c + 3.7));
+            let d = length(p - center);
+            let radius = phase * 0.35;
+            let ring = exp(-sq((d - radius) * 40.0)) * (1.0 - phase);
+            h += ring * sin((d - radius) * 90.0);
+        }
+    }
+    return h;
+}
+
+// How far the rings tilt a level wet surface's normal (x, z), fading out past 6 to 14 m,
+// where the rings are smaller than a pixel and would only shimmer.
+fn rain_ripple_tilt(rel: vec3<f32>, rate: f32) -> vec2<f32> {
+    let fade = 1.0 - smoothstep(6.0, 14.0, length(rel));
+    if (fade <= 0.0) { return vec2<f32>(0.0); }
+    let p = tiling_pos(rel).xz;
+    let t = frame.time.x;
+    let e = 0.004;
+    let h = rain_ripples(p, t, rate);
+    let gx = rain_ripples(p + vec2<f32>(e, 0.0), t, rate) - h;
+    let gz = rain_ripples(p + vec2<f32>(0.0, e), t, rate) - h;
+    return -vec2<f32>(gx, gz) / e * 0.006 * fade;
+}
+
+fn wet_surface(s: ptr<function, MaterialSample>, rain: f32, hollow: f32, soak: f32, rel: vec3<f32>) {
     let band = saturate(min(hollow, 0.9) / 0.9);
     let soaking = saturate(soak * 2.0);
     let wet = max(rain, band * mix(0.3, 1.0, soaking));
@@ -894,6 +932,14 @@ fn wet_surface(s: ptr<function, MaterialSample>, rain: f32, hollow: f32, soak: f
         (*s).normal = normalize(mix((*s).normal, (*s).smooth_normal, film));
         (*s).albedo *= mix(1.0, 0.8, standing);
         (*s).roughness = mix((*s).roughness, 0.045, standing);
+    }
+    // While it rains, drops ring the water lying on level ground (the sheet and what stands in
+    // the hollows), so a lamp's reflection breaks up into the trembling streak of a street in
+    // the rain instead of a still mirror's.
+    let ringing = max(standing, saturated * 0.5) * pouring * smoothstep(0.7, 0.9, (*s).smooth_normal.y);
+    if (ringing > 0.0) {
+        let tilt = rain_ripple_tilt(rel, clamp(frame.weather.w * 0.25, 0.2, 3.0)) * ringing;
+        (*s).normal = normalize((*s).normal + vec3<f32>(tilt.x, 0.0, tilt.y));
     }
 }
 
@@ -1058,7 +1104,7 @@ fn evaluate_material_with(si: SurfaceIn, shadows: bool, base_only: bool) -> Mate
         }
         // Rain (`wet_surface`); puddles on open ground are the weather's own pass, those in a
         // material's hollows fill here as the ground soaks.
-        wet_surface(&out, ground.x * saturate(n_up * 0.7 + 0.5), 1.0 - mr.a, ground.x);
+        wet_surface(&out, ground.x * saturate(n_up * 0.7 + 0.5), 1.0 - mr.a, ground.x, si.rel);
         // Snow settles on top faces.
         let fallen = saturate(ground.z * SURFACE_SNOW_SCALE_M * 10.0);
         let snow_cover = fallen * smoothstep(0.35, 0.8, n_up);
@@ -1110,7 +1156,7 @@ fn evaluate_material_with(si: SurfaceIn, shadows: bool, base_only: bool) -> Mate
     } else if (mr.a < 1.0) {
         // Without the weather, a material's hollows show as its maps were made for: soaked,
         // with water standing in them.
-        wet_surface(&out, 0.0, 1.0 - mr.a, 1.0);
+        wet_surface(&out, 0.0, 1.0 - mr.a, 1.0, si.rel);
     }
     return out;
 }
