@@ -1064,8 +1064,8 @@ fn build(world: &mut World) {
 }
 
 /// Vantress after its picture: the whole city from the south, then Knot Square, a channel
-/// from a boat, a lane in the Lantern Ward, the wards' landmarks and the square from a
-/// gallery, by day (380 to 388) and at dusk (390 to 398).
+/// from a boat, a lane in the Lantern Ward, the wards' landmarks, the square from a gallery
+/// and the city in its swamp, by day (380 to 389) and at dusk (390 to 399).
 /// `VANTRESS_ONLY` ("380,390") picks shots, `VANTRESS_WAIT` the frames before each,
 /// `VANTRESS_DAY` the day's hour in hundredths (1400), `VANTRESS_DUSK` the evening's (1860;
 /// several with commas are each taken),
@@ -1146,13 +1146,13 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     };
     // The views: lens, eye, where it looks, frames to settle, and the name by day.
     let eye = DECK + 1.7;
-    let views: [(f32, DVec3, DVec3, u32, &str); 9] = [
-        // As the city's own picture has it: from the south and a little west, low enough to
-        // see the house fronts and their windows.
+    let views: [(f32, DVec3, DVec3, u32, &str); 10] = [
+        // As the city's own picture has it: from high over the south shore, the wards
+        // filling the frame.
         (
-            34.0,
-            v(-30.0, 205.0, 300.0),
-            v(0.0, 0.0, 12.0),
+            28.0,
+            v(0.0, 276.0, 250.0),
+            v(0.0, 0.0, 9.0),
             wait * 3,
             "vantress_from_the_south",
         ),
@@ -1213,6 +1213,14 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             at(13, 11) + v(3.0, 4.6, -12.0),
             wait,
             "knot_square_from_a_gallery",
+        ),
+        // From lower and further off: the house fronts, and the swamp the city floats in.
+        (
+            34.0,
+            v(-30.0, 205.0, 300.0),
+            v(0.0, 0.0, 12.0),
+            wait * 3,
+            "vantress_in_its_swamp",
         ),
     ];
     let several = dusks.len() > 1;
