@@ -94,10 +94,13 @@ pub enum Activity {
     Search,
     /// A child at play: tag, hide and seek ([`crate::play`]).
     Play,
+    /// At the rest day's dance on the green: in the ring, piping or looking on
+    /// ([`crate::merry`]).
+    Dance,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 23] = [
+    pub const ALL: [Activity; 24] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -121,6 +124,7 @@ impl Activity {
         Activity::Curious,
         Activity::Search,
         Activity::Play,
+        Activity::Dance,
     ];
 
     pub fn name(self) -> &'static str {
@@ -148,6 +152,7 @@ impl Activity {
             Activity::Curious => "curious",
             Activity::Search => "search",
             Activity::Play => "play",
+            Activity::Dance => "dance",
         }
     }
 
@@ -176,7 +181,8 @@ impl Activity {
             | Activity::Shadow
             | Activity::Curious
             | Activity::Search
-            | Activity::Play => Vec::new(),
+            | Activity::Play
+            | Activity::Dance => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1822,6 +1828,7 @@ pub(crate) struct LawWorld<'w, 's> {
     notices: ResMut<'w, crate::notice::Notices>,
     disguises: ResMut<'w, crate::disguise::Disguises>,
     plays: ResMut<'w, crate::play::Plays>,
+    dances: ResMut<'w, crate::merry::Dances>,
     /// How the player moves (crouched, still), for how soon they are made out.
     focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
 }
@@ -2139,6 +2146,66 @@ pub(crate) fn live_days(
                 &mut law.barks,
             );
         }
+        // The rest day's dance on the green.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let greens = crate::merry::greens(
+                infos
+                    .iter()
+                    .filter(|s| s.spot.kind == crate::merry::dance_kind())
+                    .map(|s| s.at),
+                indoors,
+                &|p| w.ground.height(p),
+            );
+            let free: Vec<crate::merry::Free> = if greens.is_empty() || raining {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| {
+                        let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                        !i.8 && i.9.is_none_or(|n| !n.active)
+                            && i.10.is_none()
+                            && i.2.alarm.is_none()
+                            && i.2.hue.is_none()
+                            && i.2.fright.is_none()
+                            && i.2.at_body.is_none()
+                            && i.2.mourning.is_none()
+                            && !i.2.dead
+                            && !crate::play::child(i.1)
+                            && law.plays.of(i.0).is_none()
+                            && crate::merry::dance_hours(i.1, hour, day, wd)
+                    })
+                    .map(|i| crate::merry::Free {
+                        who: i.0,
+                        pos: i.3.translation,
+                        looks_on: crate::merry::looks_on(i.1, day),
+                        id: i.1.id.clone(),
+                    })
+                    .collect()
+            };
+            crate::merry::tend_dances(
+                &mut law.dances,
+                &free,
+                &greens,
+                day,
+                now,
+                &mut events,
+                &mut law.barks,
+            );
+            // Those who have left the dance stop dancing, piping and clapping.
+            for e in law.dances.let_go() {
+                if let Ok(mut i) = residents.get_mut(e)
+                    && let Some(an) = i.7.as_deref_mut()
+                {
+                    for n in ["dance", "pipe", "clap"] {
+                        if an.values.get(n).copied().unwrap_or(0.0) != 0.0 {
+                            an.set(n, 0.0);
+                        }
+                    }
+                }
+            }
+        }
         crate::chat::tend_chats(
             &mut law.chats,
             &mut residents,
@@ -2153,6 +2220,7 @@ pub(crate) fn live_days(
             &law.night,
             &law.regards,
             &law.plays,
+            &law.dances,
             &mut law.barks,
         );
         crate::word::tend_word(
@@ -2420,7 +2488,8 @@ pub(crate) fn live_days(
             || law.notices.busy(me)
             || law.word.wary_of(me).is_some()
             || law.disguises.closing_in(me)
-            || law.plays.of(me).is_some();
+            || law.plays.of(me).is_some()
+            || law.dances.of(me).is_some();
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -2547,6 +2616,13 @@ pub(crate) fn live_days(
                     &who.id,
                     anim.as_deref_mut(),
                 )
+            });
+            // At the dance.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::merry::dance_want(&mut law.dances, &around, anim.as_deref_mut())
             });
             match by_law.or(by_word).or_else(|| {
                 st.chat
@@ -2820,6 +2896,19 @@ pub(crate) fn live_days(
                     break 'body;
                 }
                 st.rise = None;
+            }
+            // On its place in the ring: held there, stepping round with the dance.
+            if st.activity == Activity::Dance
+                && let Some((at, face, steps)) = law.dances.on_ring(me, t.translation, now)
+            {
+                hold = Some(Hold {
+                    at: DVec3::new(at.x, t.translation.y, at.z),
+                    yaw: yaw_of(Some(face)),
+                    blend: 0.3,
+                    walk: steps,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
             }
             match st.phase {
                 Phase::New | Phase::Idle => {

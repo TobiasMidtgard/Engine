@@ -96,6 +96,12 @@ pub enum BarkLine {
     FoundYou,
     /// Seeking, given up: "Come out, come out, wherever you are!"
     ComeOut,
+    /// The piper, as the dance begins: "Strike up!"
+    StrikeUp,
+    /// A dancer going in to the middle: "Hey!"
+    Whoop,
+    /// The leader of a ring with no piper, singing the verse for the ring to answer.
+    Carol,
 }
 
 impl BarkLine {
@@ -142,6 +148,9 @@ impl BarkLine {
             BarkLine::ReadyOrNot => "ready_or_not",
             BarkLine::FoundYou => "found_you",
             BarkLine::ComeOut => "come_out",
+            BarkLine::StrikeUp => "strike_up",
+            BarkLine::Whoop => "whoop",
+            BarkLine::Carol => "carol",
         }
     }
 }

@@ -37,6 +37,7 @@ pub mod law;
 pub mod learning;
 pub mod lob;
 pub mod locomotion;
+pub mod merry;
 pub mod minds;
 pub mod nav;
 pub mod notice;
@@ -151,6 +152,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<notice::Notices>()
             .init_resource::<disguise::Disguises>()
             .init_resource::<play::Plays>()
+            .init_resource::<merry::Dances>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()

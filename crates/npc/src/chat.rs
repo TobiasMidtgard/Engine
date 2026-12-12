@@ -171,6 +171,7 @@ pub(crate) fn tend_chats(
     night: &crate::watch::Night,
     regards: &crate::regard::Regards,
     plays: &crate::play::Plays,
+    dances: &crate::merry::Dances,
     barks: &mut Barks,
 ) {
     // Who can talk: not fighting, not far, not on an errand, in a fire or a hue, nor keeping
@@ -190,6 +191,7 @@ pub(crate) fn tend_chats(
                 || night.busy($item.0)
                 || word.wary_of($item.0).is_some()
                 || plays.of($item.0).is_some()
+                || dances.of($item.0).is_some()
         };
     }
     // Groups whose members have gone elsewhere, or whose time is up, break up.
