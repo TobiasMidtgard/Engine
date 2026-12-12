@@ -51,6 +51,9 @@ pub struct Editor {
     pub bench_placed: Vec<Placed>,
     /// The entry view: the entry body by itself, high up in its plasma (the Entry tab).
     pub entry_view: bool,
+    /// The thermal camera: every part painted with its temperature at orbit noon (`true`) or
+    /// at the end of the night (the Orbit tab).
+    pub thermal: Option<bool>,
 }
 
 impl Editor {
@@ -80,6 +83,7 @@ impl Editor {
             bench: None,
             bench_placed: Vec::new(),
             entry_view: false,
+            thermal: None,
         };
         e.focus_shape();
         e.refresh();
@@ -804,6 +808,15 @@ impl Editor {
     /// The view shows one engine or the entry body, not the craft.
     pub fn solo(&self) -> bool {
         self.bench.is_some() || self.entry_view
+    }
+
+    /// Turn the thermal camera on (noon or the end of the night) or off.
+    pub fn set_thermal(&mut self, t: Option<bool>) {
+        if self.thermal != t {
+            self.thermal = t;
+            // Redraw: the craft's own paint comes back, or is painted over again.
+            self.version += 1;
+        }
     }
 
     /// Show the entry body by itself, or the craft again.

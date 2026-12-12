@@ -19,6 +19,7 @@ mod flight;
 mod ground;
 mod hangar;
 mod mission;
+mod orbit;
 mod panel;
 mod partui;
 mod sections;
@@ -64,6 +65,7 @@ fn main() {
                 flight::force_arrows,
                 editor::rebuild,
                 entry::glow,
+                orbit::thermal_paint,
                 tunnel::poll,
                 tunnel::overlays,
                 editor::markers,

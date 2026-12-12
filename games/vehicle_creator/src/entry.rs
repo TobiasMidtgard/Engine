@@ -232,12 +232,13 @@ fn columns(e: &Entry, n: usize, f: impl Fn(&reentry::Sample) -> f32) -> Vec<(f32
 }
 
 /// A column chart: each value of `max`, `h` px tall.
-fn chart(values: &[(f32, u32)], max: f32, h: f32) -> El {
+pub(crate) fn chart(values: &[(f32, u32)], max: f32, h: f32) -> El {
     const W: f32 = 4.0;
     El::new()
         .with_style(move |s| {
             s.row()
                 .size(Val::Auto, Val::Px(h))
+                .shrink(0.0)
                 .margin([3.0, 4.0, 0.0, 4.0])
                 .bg(Color::hex(0x14171c))
         })
@@ -253,7 +254,7 @@ fn chart(values: &[(f32, u32)], max: f32, h: f32) -> El {
         }))
 }
 
-fn axis(left: String, right: String) -> El {
+pub(crate) fn axis(left: String, right: String) -> El {
     El::new().class("row").children([
         El::text(left).class("caption"),
         El::new().with_style(|s| s.grow(1.0)),
@@ -262,11 +263,12 @@ fn axis(left: String, right: String) -> El {
 }
 
 /// A bar of coloured segments `w` px wide each.
-fn strip(cells: &[(f32, u32)], h: f32) -> El {
+pub(crate) fn strip(cells: &[(f32, u32)], h: f32) -> El {
     El::new()
         .with_style(move |s| {
             s.row()
                 .size(Val::Auto, Val::Px(h))
+                .shrink(0.0)
                 .margin([3.0, 4.0, 3.0, 4.0])
         })
         .children(cells.iter().map(|&(w, c)| {
@@ -278,7 +280,7 @@ fn strip(cells: &[(f32, u32)], h: f32) -> El {
         }))
 }
 
-fn legend(items: &[(&str, u32)]) -> El {
+pub(crate) fn legend(items: &[(&str, u32)]) -> El {
     flow(items.iter().map(|&(t, c)| {
         El::new()
             .class("row")
@@ -636,7 +638,7 @@ fn glow_material(color: [f32; 3], strength: f32) -> StandardMaterial {
 }
 
 /// Mid-grey luminance the camera is exposed for, cd/m².
-fn mid_grey(cams: &Query<&Camera>) -> f32 {
+pub(crate) fn mid_grey(cams: &Query<&Camera>) -> f32 {
     let ev = cams
         .iter()
         .find(|c| c.active)

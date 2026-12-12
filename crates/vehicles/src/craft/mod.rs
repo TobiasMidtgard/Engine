@@ -35,6 +35,7 @@ pub mod loft;
 pub mod materials;
 pub mod mesh;
 pub mod mounts;
+pub mod orbit_day;
 pub mod physics;
 pub mod presets;
 pub mod reentry;

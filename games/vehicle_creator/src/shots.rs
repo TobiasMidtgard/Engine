@@ -343,6 +343,14 @@ pub fn run_shots(
         plan.settled = 0;
         return;
     }
+    // `--thermal noon|dawn`: the thermal camera.
+    if let Some(t) = arg("--thermal")
+        && editor.thermal.is_none()
+    {
+        editor.set_thermal(Some(t != "dawn"));
+        plan.settled = 0;
+        return;
+    }
     // `--entry`: the entry body by itself in its plasma.
     if std::env::args().any(|a| a == "--entry") && !editor.entry_view {
         editor.set_entry_view(true);
