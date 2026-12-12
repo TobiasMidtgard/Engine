@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 
+pub mod aftermath;
 pub mod ambience;
 pub mod animal;
 pub mod animal_takes;
@@ -96,6 +97,12 @@ impl Plugin for AudioPlugin {
             .add_message::<engine_world::animation::AnimationEvent>()
             .add_message::<engine_world::animation::AnimationTrigger>()
             .add_message::<engine_world::SpellCue>()
+            .add_message::<engine_world::IgniteRequest>()
+            .add_message::<engine_world::Douse>()
+            .add_message::<engine_world::FreezeRequest>()
+            .add_message::<engine_world::GrowthPulse>()
+            .add_message::<engine_world::MindEffect>()
+            .add_message::<engine_world::Died>()
             .shift_messages::<AudioCue>()
             .add_message::<bells::RingBell>()
             .shift_messages::<bells::RingBell>()
@@ -173,6 +180,7 @@ impl Plugin for AudioPlugin {
                         work::work_sounds,
                         traversal::traversal_sounds,
                         spells::spell_sounds,
+                        aftermath::aftermath_sounds,
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -297,6 +305,10 @@ pub struct AudioSettings {
     /// Spells heard: bolts, fields, walls, auras and charges while they last, and impacts,
     /// cones, beams and fizzles, by the look's family (`spells.rs`).
     pub spells: bool,
+    /// What spells leave behind heard: bodies catching fire, freezing and shattering, shocked,
+    /// rooted, veiled; fire set, water thrown, water freezing, plants growing or withering,
+    /// minds turned, deaths by fire, cold and magic (`aftermath.rs`).
+    pub aftermath: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -345,6 +357,7 @@ impl Default for AudioSettings {
             work: true,
             traversal: true,
             spells: true,
+            aftermath: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

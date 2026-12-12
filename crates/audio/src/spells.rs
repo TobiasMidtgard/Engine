@@ -198,12 +198,56 @@ enum Bed {
         swirl: Biquad,
         t: f32,
     },
+    /// Bleeding: drops falling from the body.
+    Drips {
+        drops: Vec<Bubble>,
+        next: u32,
+    },
+    /// Rot: flies circling the body.
+    Flies {
+        flies: Vec<Fly>,
+    },
+}
+
+/// A fly circling: its wings' buzz, coming close and going off.
+struct Fly {
+    phase: f32,
+    hz: f32,
+    band: Biquad,
+    t: f32,
+    rate: f32,
+    off: f32,
 }
 
 impl Bed {
     fn new(fs: f32, fam: Family, look: &str, role: SpellRole, scale: f32, rng: &mut Noise) -> Bed {
         // Bigger spells sit lower.
         let low = scale.clamp(0.3, 10.0).powf(-0.15);
+        // Two statuses aren't a spell's element to the ear: a bleeding body drips, a rotting
+        // one draws flies.
+        if role == SpellRole::Status {
+            let l = look.to_ascii_lowercase();
+            if l.contains("bleed") || l.contains("blood") {
+                return Bed::Drips {
+                    drops: Vec::new(),
+                    next: (rng.range(0.1, 0.5) * fs) as u32,
+                };
+            }
+            if l.contains("rot") || l.contains("blight") || l.contains("plague") {
+                return Bed::Flies {
+                    flies: (0..3)
+                        .map(|_| Fly {
+                            phase: rng.uniform(),
+                            hz: rng.range(170.0, 240.0),
+                            band: Biquad::bandpass(fs, 600.0, 1.2),
+                            t: rng.uniform() * 20.0,
+                            rate: rng.range(0.15, 0.4),
+                            off: rng.uniform() * TAU,
+                        })
+                        .collect(),
+                };
+            }
+        }
         match fam {
             Family::Fire => {
                 let mut f = FireSound::new(fs, rng.next_u32() as u64);
@@ -444,6 +488,43 @@ impl Bed {
                 }
                 hum + swirl.process(rng.white()) * 0.05
             }
+            Bed::Drips { drops, next } => {
+                // A drop every half second or so, heavier now and then, onto the ground.
+                if *next == 0 {
+                    *next = (rng.exp_interval(2.2) * fs) as u32;
+                    let r = rng.range(1.6e-3, 3.2e-3);
+                    drops.push(Bubble::new(fs, r, rng.range(0.03, 0.08), 0.6, 0.0));
+                } else {
+                    *next -= 1;
+                }
+                let mut y = 0.0;
+                for d in drops.iter_mut() {
+                    y += d.process();
+                }
+                if drops.len() > 8 {
+                    drops.retain(|d| !d.done());
+                }
+                y
+            }
+            Bed::Flies { flies } => {
+                let mut y = 0.0;
+                for f in flies.iter_mut() {
+                    f.t += 1.0 / fs;
+                    // Circling: the buzz bends up coming close and down going off, and swells.
+                    let c = (TAU * f.rate * f.t + f.off).sin();
+                    let hz = f.hz * (1.0 + 0.06 * c) * (1.0 + 0.01 * (TAU * 9.0 * f.t).sin());
+                    f.phase += hz / fs;
+                    f.phase -= f.phase.floor();
+                    if ((f.t * fs) as u32).is_multiple_of(64) {
+                        f.band
+                            .retune(Biquad::bandpass(fs, 500.0 + 500.0 * (0.5 + 0.5 * c), 1.2));
+                    }
+                    let saw = 2.0 * f.phase - 1.0;
+                    let amp = 0.02 + 0.03 * (0.5 + 0.5 * c).powi(2);
+                    y += f.band.process(saw) * amp;
+                }
+                y
+            }
         }
     }
 }
@@ -577,8 +658,9 @@ impl SpellBurst {
                 if let Some(b) = b {
                     beds.push((Bed::new(fs, b, look, role, scale, &mut rng), 0.6));
                 }
-                // The rush of it leaving.
-                f.whoosh(0.0, secs.min(0.6), 300.0 * low, 1_500.0 * low, 0.15);
+                // The rush of it leaving (faint for a spark).
+                let rush = 0.15 * (secs / 0.4).clamp(0.15, 1.0);
+                f.whoosh(0.0, secs.min(0.6), 300.0 * low, 1_500.0 * low, rush);
                 f.last(secs + 0.3);
             }
             Moment::Fizzle => {
@@ -605,6 +687,15 @@ impl SpellBurst {
             rng,
             level,
         }
+    }
+
+    /// Its beam or cone held on until stopped: magic redraws a held beam, a breath or a body's
+    /// sparks every fraction of a second, and they are heard as one sound going on.
+    pub fn held(mut self) -> Self {
+        if self.bed_len > 0 {
+            self.bed_len = u32::MAX;
+        }
+        self
     }
 
     /// Recordings under the synthesis, where they have loaded (`wait` for tools and tests):
@@ -670,7 +761,7 @@ impl SpellBurst {
 }
 
 /// An impact of family `fam` into `f`, at `k` of full strength.
-fn impact(f: &mut Foley, fam: Family, low: f32, rng: &mut Noise, k: f32) {
+pub(crate) fn impact(f: &mut Foley, fam: Family, low: f32, rng: &mut Noise, k: f32) {
     let fs = f.fs;
     match fam {
         Family::Fire => {
@@ -825,8 +916,13 @@ fn impact(f: &mut Foley, fam: Family, low: f32, rng: &mut Noise, k: f32) {
 
 impl Sound for SpellBurst {
     fn fill(&mut self, out: &mut [f32]) -> usize {
-        let n = self.f.fill(out);
+        let mut n = self.f.fill(out);
         if self.bed_t < self.bed_len {
+            let left = (self.bed_len - self.bed_t).min(out.len() as u32) as usize;
+            if left > n {
+                out[n..left].fill(0.0);
+                n = left;
+            }
             let fs = self.f.fs;
             let mut s = [0.0f32; 1];
             let fade = (0.15 * fs) as u32;
@@ -865,7 +961,7 @@ pub fn takes() -> &'static [TakeFile] {
     })
 }
 
-fn cuts(kind: &str) -> Vec<(&'static TakeFile, Cut)> {
+pub(crate) fn cuts(kind: &str) -> Vec<(&'static TakeFile, Cut)> {
     takes()
         .iter()
         .filter(|f| f.species == kind)
@@ -879,9 +975,24 @@ struct Playing {
     last: DVec3,
 }
 
+/// A beam or a cone going on: magic's repeated cues for it are heard as one sound.
+struct Stream {
+    id: VoiceId,
+    look: String,
+    moment: Moment,
+    /// Where it comes from (a beam's start, a cone's mouth), to know its next cue.
+    from: DVec3,
+    /// Heard until, s of game time.
+    until: f64,
+}
+
+/// A repeated beam or cone cue within this far of a stream's start is the same stream, m.
+const STREAM_JOIN_M: f64 = 2.0;
+
 #[derive(Default)]
 pub(crate) struct SpellState {
     playing: HashMap<Entity, Playing>,
+    streams: Vec<Stream>,
 }
 
 /// Every spell carrier near the listener heard while it lasts, and every spell moment.
@@ -965,10 +1076,23 @@ pub(crate) fn spell_sounds(
             );
         }
     }
+    let now = time.elapsed_secs_f64();
+    state.streams.retain(|st| {
+        let keep = enabled && now <= st.until && audio.is_playing(st.id);
+        if !keep {
+            audio.stop(st.id, 0.2);
+        }
+        keep
+    });
     for cue in moments.read() {
         if !enabled {
             continue;
         }
+        let from = match cue {
+            SpellCue::Beam { from, .. } => *from,
+            SpellCue::Cone { at, .. } => *at,
+            _ => DVec3::ZERO,
+        };
         let (at, look, moment, scale, secs) = match cue {
             SpellCue::Impact {
                 at, look, scale, ..
@@ -997,14 +1121,44 @@ pub(crate) fn spell_sounds(
         if at.distance(listener) > reach as f64 {
             continue;
         }
-        let sound = SpellBurst::new(fs, look, moment, scale, secs, audio.next_seed()).recorded(
+        let stream = matches!(moment, Moment::Beam | Moment::Cone);
+        // Seconds a beam or cone cue keeps its stream going.
+        let hold = if moment == Moment::Cone {
+            1.2
+        } else {
+            secs.max(0.05)
+        } as f64
+            + 0.05;
+        if stream
+            && let Some(st) = state.streams.iter_mut().find(|st| {
+                st.moment == moment && st.look == *look && st.from.distance(from) < STREAM_JOIN_M
+            })
+        {
+            st.until = st.until.max(now + hold);
+            st.from = from;
+            audio.set_position(st.id, at, Vec3::ZERO);
+            continue;
+        }
+        let mut sound = SpellBurst::new(fs, look, moment, scale, secs, audio.next_seed()).recorded(
             look,
             moment,
             secs,
             &mut recordings,
             audio.is_offline(),
         );
+        if stream {
+            sound = sound.held();
+        }
         let id = audio.play(sound, PlayOptions::at(at).range(3.0, reach).reverb(0.45));
+        if stream && !id.is_none() {
+            state.streams.push(Stream {
+                id,
+                look: look.clone(),
+                moment,
+                from,
+                until: now + hold,
+            });
+        }
         if !id.is_none() {
             cues.write(AudioCue {
                 voice: id,

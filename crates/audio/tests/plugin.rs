@@ -2124,3 +2124,66 @@ fn spells_are_heard_in_flight_and_where_they_land() {
     });
     assert_eq!(spells(&mut app), vec!["spell.fire.impact".to_string()]);
 }
+
+#[test]
+fn spell_aftermath_is_heard_once_and_repeated_beams_are_one_sound() {
+    use engine_world::magic::{SpellCue, Statuses};
+    use engine_world::{Douse, MindEffect, MindKind};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let body = app
+        .world
+        .spawn((Statuses::default(), Transform::from_xyz(4.0, 0.0, 0.0)))
+        .id();
+    let heard = |app: &mut App, frames: usize| {
+        let mut n = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("aftermath") || c.name.starts_with("spell"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    // First sighting is silent.
+    assert!(heard(&mut app, 2).is_empty());
+    app.world.get_mut::<Statuses>(body).unwrap().frozen = true;
+    assert_eq!(heard(&mut app, 2), vec!["aftermath.frozen".to_string()]);
+    app.world.get_mut::<Statuses>(body).unwrap().frozen = false;
+    assert_eq!(heard(&mut app, 2), vec!["aftermath.shatter".to_string()]);
+    app.world.write_message(Douse {
+        at: DVec3::new(3.0, 0.5, 1.0),
+        radius: 1.0,
+        water_kg: 10.0,
+        velocity: Vec3::ZERO,
+        source: None,
+    });
+    app.world.write_message(MindEffect {
+        target: body,
+        kind: MindKind::Calm,
+        secs: 3.0,
+        source: None,
+    });
+    assert_eq!(
+        heard(&mut app, 2),
+        vec!["aftermath.douse".to_string(), "aftermath.calm".to_string()]
+    );
+    // A shocked body's sparks, a beam every few frames: one sound going on.
+    let mut beams = Vec::new();
+    for i in 0..12 {
+        let k = i as f64 * 0.1;
+        app.world.write_message(SpellCue::Beam {
+            from: DVec3::new(4.0 + k * 0.1, 1.8, 0.0),
+            to: DVec3::new(4.0, 0.5, 0.3),
+            look: "storm".into(),
+            width_m: 0.05,
+            secs: 0.09,
+        });
+        beams.extend(heard(&mut app, 3));
+    }
+    assert_eq!(beams, vec!["spell.storm.beam".to_string()]);
+}
