@@ -595,6 +595,8 @@ struct GpuBody {
     grid2: [f32; 4],
     wind: [f32; 4],
     detail: [f32; 4],
+    /// What floats on it: duckweed, scum, oil, litter (`WaterScum`).
+    scum: [f32; 4],
     waves: [GpuWave; MAX_WAVES],
 }
 
@@ -2148,6 +2150,7 @@ impl WaterFeature {
             wind: [dir[0], dir[1], b.body.current[0], b.body.current[1]],
             // Filled in by `prepare` once the fine waves' tiles are known.
             detail: [0.0; 4],
+            scum: b.body.scum.to_array(),
             waves,
         };
         Some((
@@ -3569,7 +3572,7 @@ mod tests {
             (10 + 4 + MAX_PLUNGES + 4 + 2 + 1 + 2 + 2 + 1 + 1 + 3 + MAX_MOUTHS + MAX_PLUNGES + 1)
                 * 16
         );
-        assert_eq!(std::mem::size_of::<GpuBody>(), (11 + MAX_WAVES * 2) * 16);
+        assert_eq!(std::mem::size_of::<GpuBody>(), (12 + MAX_WAVES * 2) * 16);
         assert_eq!(
             std::mem::size_of::<WaterUniform>(),
             std::mem::size_of::<Globals>() + MAX_BODIES * std::mem::size_of::<GpuBody>()

@@ -333,6 +333,21 @@ impl WaterOptics {
         }
     }
 
+    /// A town sump: thick olive-brown with algae, sewage silt and tannin; nothing shows below
+    /// a hand's depth. Pair it with [`WaterScum::sump`] for what floats on top.
+    pub fn sump() -> Self {
+        Self {
+            foam: 0.5,
+            roughness: 0.06,
+            ..Self::from_constituents(WaterConstituents {
+                chlorophyll: 30.0,
+                cdom_440: 3.0,
+                sediment: 9.0,
+                sediment_color: [0.5, 0.44, 0.26],
+            })
+        }
+    }
+
     /// Every preset by name, clearest first (the showcase's row of pools).
     pub const PRESETS: [&'static str; 12] = [
         "iceberg",
@@ -363,6 +378,7 @@ impl WaterOptics {
             "silty_river" | "silt" | "flood" => Self::silty_river(),
             "peat" | "blackwater" => Self::peat(),
             "swamp" => Self::swamp(),
+            "sump" | "sewer" | "ditch" => Self::sump(),
             "algal_bloom" | "bloom" => Self::algal_bloom(),
             "murky_pond" | "pond" => Self::murky_pond(),
             _ => return None,
@@ -378,6 +394,83 @@ impl WaterOptics {
     pub fn backscattering(&self) -> [f32; 3] {
         self.scatter_color
             .map(|c| c * self.scattering * self.backscatter)
+    }
+}
+
+/// What floats on a body: the skin of a stagnant, dirty water (a sump, a harbour ditch, a
+/// swamp town's channels). Everything is 0..1 coverage; all zero (the default) is clean water.
+///
+/// Duckweed lies in ragged mats that pack against piles, hulls and walls and in sheltered
+/// corners, and boats part it into lanes that fill in slowly; oil spreads as thin rainbow films
+/// that flatten the ripples; scum is tan froth drawn out in windrows; litter is sodden leaves
+/// and chaff. Seen from the air the mats and slicks break the water into the patchwork of a
+/// real sump instead of one even colour.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WaterScum {
+    /// Share of the surface under duckweed and floating plant mats.
+    pub duckweed: f32,
+    /// Tan froth and grease in windrows and along edges.
+    pub scum: f32,
+    /// Thin oil films: rainbow sheen, flattened ripples.
+    pub oil: f32,
+    /// Floating leaves, chaff and rot.
+    pub litter: f32,
+}
+
+impl Default for WaterScum {
+    fn default() -> Self {
+        Self::CLEAN
+    }
+}
+
+impl WaterScum {
+    /// Nothing on the water.
+    pub const CLEAN: Self = Self {
+        duckweed: 0.0,
+        scum: 0.0,
+        oil: 0.0,
+        litter: 0.0,
+    };
+
+    /// A town sump: weed mats along every edge and corner, oily rainbows, tan froth, rot.
+    pub fn sump() -> Self {
+        Self {
+            duckweed: 0.55,
+            scum: 0.6,
+            oil: 0.55,
+            litter: 0.5,
+        }
+    }
+
+    /// A wild swamp: thick weed, a little froth, no oil.
+    pub fn swamp() -> Self {
+        Self {
+            duckweed: 0.75,
+            scum: 0.3,
+            oil: 0.0,
+            litter: 0.6,
+        }
+    }
+
+    /// A working harbour: oil and froth, little weed.
+    pub fn harbour() -> Self {
+        Self {
+            duckweed: 0.1,
+            scum: 0.45,
+            oil: 0.8,
+            litter: 0.35,
+        }
+    }
+
+    /// True when anything floats on the water.
+    pub fn any(&self) -> bool {
+        self.duckweed > 0.0 || self.scum > 0.0 || self.oil > 0.0 || self.litter > 0.0
+    }
+
+    /// For the GPU: duckweed, scum, oil, litter, each clamped to 0..1.
+    pub fn to_array(&self) -> [f32; 4] {
+        [self.duckweed, self.scum, self.oil, self.litter].map(|v| v.clamp(0.0, 1.0))
     }
 }
 
@@ -476,6 +569,8 @@ pub struct WaterBody {
     pub interactive: bool,
     /// Draw the surface.
     pub visible: bool,
+    /// What floats on it: duckweed, scum, oil, litter (none by default).
+    pub scum: WaterScum,
 }
 
 impl Default for WaterBody {
@@ -488,6 +583,7 @@ impl Default for WaterBody {
             current: [0.0, 0.0],
             interactive: true,
             visible: true,
+            scum: WaterScum::CLEAN,
         }
     }
 }
@@ -547,6 +643,11 @@ impl WaterBody {
 
     pub fn with_current(mut self, x: f32, z: f32) -> Self {
         self.current = [x, z];
+        self
+    }
+
+    pub fn with_scum(mut self, scum: WaterScum) -> Self {
+        self.scum = scum;
         self
     }
 }
@@ -700,5 +801,31 @@ impl Default for RainShower {
             radius_m: 10.0,
             mm_h: 8.0,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scum_is_clean_by_default_and_presets_stay_in_range() {
+        assert!(!WaterBody::default().scum.any());
+        assert!(!WaterScum::default().any());
+        for scum in [WaterScum::sump(), WaterScum::swamp(), WaterScum::harbour()] {
+            assert!(scum.any());
+            assert!(scum.to_array().iter().all(|v| (0.0..=1.0).contains(v)));
+        }
+        let wild = WaterScum {
+            duckweed: 3.0,
+            scum: -1.0,
+            oil: 0.5,
+            litter: 1.0,
+        };
+        assert_eq!(wild.to_array(), [1.0, 0.0, 0.5, 1.0]);
+        // A saved body without the field loads clean.
+        let body: WaterBody = serde_json::from_str("{}").unwrap();
+        assert_eq!(body.scum, WaterScum::CLEAN);
+        assert!(WaterOptics::preset("sump").is_some());
     }
 }

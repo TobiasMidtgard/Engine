@@ -10,7 +10,8 @@
 //! pools_dark, jetty, grazing, low_pass, cove, cove_surf, cove_rocks. `GALLERY_SIZE=2560x1440`
 //! sets the pictures' size; `GALLERY_FRAMES=n` draws n frames at each view before its picture
 //! (the surf only runs while frames are drawn); `GALLERY_SERIES=n,step` takes n more pictures of
-//! each view, `step` frames apart; `GALLERY_WATER_QUALITY=ultra` sets how fine the shallows run.
+//! each view, `step` frames apart; `GALLERY_WATER_QUALITY=ultra` sets how fine the shallows run;
+//! `GALLERY_SUMP=sump|swamp|harbour|bare` turns every body into a town sump's water (`WaterScum`).
 //! `GALLERY_BEND=ball|clash` starts the water caster's scene at a view (`bend`, `clash`) and
 //! `GALLERY_FILM=n` then saves the next n frames (30 a second), for a film
 //! (`GALLERY_BEND_LEAD=s`: the scene waits that long first, as a tour stop's does, the sea
@@ -312,6 +313,22 @@ fn main() {
     // The crate, once the valley's ground is in: a meter-wide box standing in the stream a few
     // meters above the ford (`GALLERY_NO_CRATE=1` leaves it out, to compare).
     app.update_n(3);
+    // `GALLERY_SUMP=sump|swamp|harbour`: every body a town sump's water, with what floats on
+    // it (`WaterScum`): weed mats, scum, oil, leaves.
+    if let Ok(kind) = std::env::var("GALLERY_SUMP") {
+        let scum = match kind.as_str() {
+            "swamp" => engine_water::WaterScum::swamp(),
+            "harbour" => engine_water::WaterScum::harbour(),
+            // (The sump's water with nothing on it, to compare.)
+            "bare" => engine_water::WaterScum::CLEAN,
+            _ => engine_water::WaterScum::sump(),
+        };
+        let mut bodies = app.world.query::<&mut engine_water::WaterBody>();
+        for mut body in bodies.iter_mut(&mut app.world) {
+            body.optics = engine_water::WaterOptics::sump();
+            body.scum = scum;
+        }
+    }
     if std::env::var_os("GALLERY_NO_CRATE").is_none() {
         let at = demo::outlet_point(31.0);
         // On the stream's bed.

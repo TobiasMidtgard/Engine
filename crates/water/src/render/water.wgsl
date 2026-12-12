@@ -30,6 +30,7 @@ struct GpuBody {
     grid2: vec4<f32>,   // rings, segments, outer radius (m), max wave amplitude (m)
     wind: vec4<f32>,    // wind direction x, z, current x, z (m/s)
     detail: vec4<f32>,  // fine waves: amplitude scale, cos and sin of the turn from the tiles' wind, slope variance nothing draws
+    scum: vec4<f32>,    // what floats: duckweed, scum, oil, litter (0..1 cover)
     waves: array<GpuWave, 24>,
 };
 
@@ -128,6 +129,17 @@ var<private> stream_bed: f32 = 0.0;
 var<private> stream_speed: f32 = 0.0;
 var<private> stream_depth: f32 = 0.0;
 var<private> stream_dir: vec2<f32> = vec2<f32>(0.0);
+// What floats on a sump here (`fs_body` sets it from the body's `WaterScum`, `floating_at`):
+// how much of the pixel is duckweed, tan scum, oil film and litter, 0..1 each; and their
+// looks: the weed's hue (0 fresh green .. 1 yellowed, negative: rotting brown), the oil
+// film's thickness (µm), the leaf's tone, and how far inside a weed mat this is (0 at its
+// ragged edge .. 1 well in).
+var<private> floating: vec4<f32> = vec4<f32>(0.0);
+var<private> float_look: vec4<f32> = vec4<f32>(0.0);
+// A green film of algae in the water's top centimeters, 0..1: it tints, it doesn't hide.
+var<private> algae: f32 = 0.0;
+// The body's own `WaterScum` (duckweed, scum, oil, litter), for what packs against posts.
+var<private> sump: vec4<f32> = vec4<f32>(0.0);
 
 struct FlowGpu {
     origin: vec4<f32>,  // corner rel camera x, base y, z, cell (m)
@@ -828,6 +840,246 @@ fn slicks(p: vec2<f32>, wind_dir: vec2<f32>, wind: f32) -> f32 {
     let warp = value_noise2(p * 0.05 + vec2<f32>(4.1, 9.3)) * 2.0;
     let bands = value_noise2(q + vec2<f32>(warp, 0.0)) * 0.7 + value_noise2(q * 2.7 + vec2<f32>(1.3, 6.1)) * 0.3;
     return smoothstep(0.52, 0.66, bands) * calm;
+}
+
+// ---------------------------------------------------------------- what floats on a sump
+// A stagnant town water grows a skin (`WaterScum`): duckweed in mats tens of meters across,
+// with ragged edges, fingers and loose fronds drifting off them; tan scum drawn out by the
+// breeze into windrows (Langmuir rows) and gathered in the lee; oil in thin marbled films;
+// sodden leaves. Boats and swimmers push it aside (`churn`: their wakes' foam and bubbles),
+// and the lanes they leave fill in slowly. The mats drift with the wind at a few cm/s.
+// (Seen from the air these break the water into a sump's patchwork; from a deck the mats
+// are a carpet of fronds you could count.)
+// (Measured duckweed reflects about a tenth of the green, half that of the red, a thirtieth
+// of the blue: a dull olive, not a lawn.)
+// (Sump weed is dulled further by the scum and silt on it.)
+const WEED_ALBEDO: vec3<f32> = vec3<f32>(0.05, 0.075, 0.026);
+const WEED_YELLOW: vec3<f32> = vec3<f32>(0.1, 0.1, 0.04);
+const WEED_ROT: vec3<f32> = vec3<f32>(0.05, 0.045, 0.025);
+// A bloom's film in the top of the water: its hue, how much brighter than the water it is,
+// and how much of the water's own light it stands in for where thickest.
+const ALGAE_TINT: vec3<f32> = vec3<f32>(0.7, 1.0, 0.32);
+const ALGAE_GAIN: f32 = 1.1;
+const ALGAE_HIDES: f32 = 0.6;
+const SCUM_ALBEDO: vec3<f32> = vec3<f32>(0.24, 0.21, 0.14);
+const LEAF_ALBEDO: vec3<f32> = vec3<f32>(0.2, 0.11, 0.04);
+// How far a mat drifts with the wind, m/s.
+const FLOAT_DRIFT_MS: f32 = 0.03;
+// The weed's fronds (m): a few millimeters, told apart only close up.
+const FROND_M: f32 = 0.006;
+// Loose fronds and clumps off a mat's edge, m apart.
+const CLUMP_M: f32 = 0.05;
+// Leaves: one cell (m) a leaf at most.
+const LEAF_CELL_M: f32 = 0.35;
+
+fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, churn: f32, pixel: f32) {
+    sump = sc;
+    let t = time_s();
+    let p = wp - wind_dir * t * FLOAT_DRIFT_MS;
+    let across = vec2<f32>(-wind_dir.y, wind_dir.x);
+    // Shared warp: the mats, slicks and rows bend round the same slow eddies.
+    let warp = vec2<f32>(value_noise2(p * 0.011 + vec2<f32>(3.1, 7.4)), value_noise2(p * 0.011 + vec2<f32>(11.7, 1.9))) - 0.5;
+    let q = p + warp * 60.0;
+    // How finely the noise can be drawn here: an octave whose cells are under a few pixels
+    // is averaged (its share stays, its detail goes), so the far water doesn't crawl.
+    let fine_seen = 1.0 - smoothstep(0.04, 0.25, pixel);
+    let finer_seen = 1.0 - smoothstep(0.01, 0.06, pixel);
+
+    // A second, finer warp drawn out by the first: what the drift makes of a bloom, marbled
+    // filaments and swirls (seen from the air the most telling thing about a dirty water).
+    let warp2 = vec2<f32>(value_noise2(q * 0.035 + vec2<f32>(8.2, 0.7)), value_noise2(q * 0.035 + vec2<f32>(1.4, 6.6))) - 0.5;
+    let q2 = q + warp2 * 22.0;
+
+    // ---- algae and duckweed
+    var weed = 0.0;
+    var inside = 0.0;
+    var frond = 0.0;
+    var mat_field = 0.0;
+    var mat_th = 1.0;
+    if (sc.x > 0.0) {
+        // A green film in the water's top centimeters where the bloom is thick: it tints the
+        // water, it doesn't hide it.
+        algae = smoothstep(0.32, 0.62, fbm2(q2 * 0.018 + vec2<f32>(4.4, 2.0), 3)) * min(1.0, sc.x * 1.5);
+        // Mats a few strides to tens of meters across, more in the lee of the banks.
+        let big = fbm2(q * 0.055, 3);
+        let mid = value_noise2(q * 0.3 + vec2<f32>(5.3, 2.2)) - 0.5;
+        let rag = (value_noise2(q * 1.7 + vec2<f32>(1.1, 8.3)) - 0.5) * fine_seen;
+        let tear = (value_noise2(q * 9.0) - 0.5) * finer_seen;
+        mat_field = big + 0.14 * mid + 0.07 * rag + 0.03 * tear + 0.1 * (1.0 - lee) + 0.08 * algae;
+        mat_th = 0.75 - 0.28 * sc.x;
+        // (Edge as sharp as the pixel lets it be: a mat's edge is a line of fronds.)
+        let w = max(0.004, pixel * 0.6);
+        // Holes of open water in it, where a fish rose or a coot went through.
+        let holes = smoothstep(0.7, 0.74, value_noise2(q * 0.6 + vec2<f32>(9.9, 3.3)) + 0.05 * rag) * (1.0 - smoothstep(0.0, 0.15, mat_field - mat_th - 0.05));
+        let mat = smoothstep(mat_th - w, mat_th + w, mat_field) * (1.0 - holes);
+        inside = smoothstep(mat_th, mat_th + 0.08, mat_field);
+        // Streaks: the bloom's filaments, where the drift has gathered the fronds into lines.
+        let ridge = 1.0 - abs(2.0 * fbm2(q2 * 0.04 + vec2<f32>(2.9, 5.1), 3) / 0.875 - 1.0);
+        let wide = max(0.012, pixel * 0.08);
+        let streak = smoothstep(0.9 - wide, 0.93 + wide, ridge + 0.04 * rag) * smoothstep(0.15, 0.5, algae + 0.3 * sc.x);
+        // Loose fronds and clumps scattered off the edges, thinning out over a few meters.
+        let loose = max(smoothstep(mat_th - 0.09, mat_th, mat_field) * (1.0 - mat), smoothstep(0.82, 0.9, ridge) * 0.6 * (1.0 - streak));
+        let clumps_seen = 1.0 - smoothstep(0.006, 0.02, pixel);
+        var clump = 0.0;
+        if (clumps_seen > 0.0 && loose > 0.0) {
+            let c = stone_cell(p / CLUMP_M);
+            let has = step(hash12(c.id + vec2<f32>(4.7, 1.3)), loose * 0.8);
+            clump = has * (1.0 - smoothstep(0.2, 0.32, c.d1));
+        }
+        weed = max(max(mat, streak * 0.95), mix(loose * 0.25, clump, clumps_seen));
+        // The fronds themselves: each its own green, with the water between them showing
+        // through the thin parts.
+        if (pixel < FROND_M * 1.5 && weed > 0.0) {
+            let f = stone_cell(p / FROND_M);
+            let seen = 1.0 - smoothstep(FROND_M * 0.4, FROND_M * 1.5, pixel);
+            let gap = smoothstep(0.42, 0.5, f.d1) * (1.0 - inside * 0.6);
+            weed *= 1.0 - gap * seen;
+            frond = (hash12(f.id) - 0.5) * seen;
+        }
+        // Pushed aside by wakes; the cleared lane's edges are packed.
+        let part = smoothstep(0.08, 0.4, churn);
+        weed = weed * (1.0 - part) + mat * smoothstep(0.02, 0.1, churn) * (1.0 - part) * 0.3;
+        weed = saturate(weed) * min(1.0, sc.x * 3.0);
+        algae *= 1.0 - 0.7 * part;
+        // Its colour: fresh green, yellowed in the sun, brown and rotting where it piles up.
+        let hue = value_noise2(q * 0.09 + vec2<f32>(2.7, 9.1)) * 0.7 + value_noise2(q * 0.8) * 0.3 * fine_seen;
+        float_look.x = smoothstep(0.45, 0.8, hue) - 0.8 * smoothstep(0.55, 0.85, inside * value_noise2(q * 0.05 + vec2<f32>(7.0, 3.0)) * 1.4) + frond;
+        float_look.w = max(inside, 0.5 * streak);
+    }
+
+    // ---- scum: tan froth in thin lines along the wind (Langmuir rows), and rimming the mats
+    var scum = 0.0;
+    if (sc.y > 0.0) {
+        let a = dot(p, across);
+        let b = dot(p, wind_dir);
+        let wob = (value_noise2(vec2<f32>(b * 0.03, a * 0.04)) - 0.5) * 14.0;
+        let rows = 1.0 - abs(2.0 * value_noise2(vec2<f32>(b * 0.025, (a + wob) * 0.12)) - 1.0);
+        // Lumpy, broken lines: clots of froth strung along them, gaps between.
+        let lump = value_noise2(p * 0.9 + vec2<f32>(t * 0.02, 0.0)) * 0.65 + value_noise2(p * 3.7) * 0.35 * fine_seen;
+        let wide = max(0.01, pixel * 0.15);
+        let row = smoothstep(0.93 - wide - 0.04 * sc.y, 0.96 + wide, rows) * smoothstep(0.35, 0.6, lump);
+        // The froth catches on a mat's edge, a ragged tan rim.
+        let rim = 1.0 - smoothstep(0.0, 0.025 + pixel * 0.1, abs(mat_field - mat_th + 0.012));
+        scum = saturate(max(row, rim * smoothstep(0.3, 0.55, lump) * 0.8) * min(1.0, sc.y * 2.0));
+        scum *= 1.0 - smoothstep(0.1, 0.5, churn);
+    }
+
+    // ---- oil: marbled films, rainbow at their thin edges, dull bronze where thick
+    var oil = 0.0;
+    if (sc.z > 0.0) {
+        let o = fbm2(q * 0.045 + vec2<f32>(21.0, 6.0) + warp * 3.0, 3);
+        let th = 0.62 - 0.22 * sc.z;
+        oil = smoothstep(th, th + 0.07, o) * min(1.0, sc.z * 2.0);
+        // How thick it lies (µm): marbled streaks, thinning to nothing at the edge.
+        let swirl = value_noise2(q * 0.4 + warp * 8.0) * 0.65 + value_noise2(q * 1.3 + vec2<f32>(t * 0.01, 0.0)) * 0.35 * fine_seen;
+        // (Mostly past the colours, a dull bronze; the bands only toward the thin edges.)
+        float_look.y = mix(0.15, 2.4, smoothstep(0.0, 0.1, o - th) * smoothstep(0.15, 0.6, swirl));
+        // The weed and the scum lie over it (it spreads between them).
+        oil *= 1.0 - max(weed, scum);
+        // A hull's churn breaks it into ragged islands that run back together.
+        oil *= 1.0 - 0.6 * smoothstep(0.1, 0.6, churn);
+    }
+
+    // ---- litter: sodden leaves, a few to a square meter
+    var litter = 0.0;
+    if (sc.w > 0.0) {
+        let seen = 1.0 - smoothstep(0.012, 0.04, pixel);
+        if (seen > 0.0) {
+            let c = stone_cell(p / LEAF_CELL_M);
+            if (hash12(c.id + vec2<f32>(2.2, 7.7)) < sc.w * 0.6 * (0.5 + weed)) {
+                let ang = hash12(c.id + vec2<f32>(9.4, 0.3)) * TAU;
+                let d = c.off * LEAF_CELL_M;
+                let u = vec2<f32>(dot(d, vec2<f32>(cos(ang), sin(ang))), dot(d, vec2<f32>(-sin(ang), cos(ang))));
+                let len = mix(0.04, 0.1, hash12(c.id + vec2<f32>(1.9, 5.5)));
+                // A leaf: pointed at both ends, wider at a third of its length.
+                let x = u.x / len;
+                let wide = mix(0.22, 0.36, hash12(c.id + vec2<f32>(3.3, 8.8))) * len * sqrt(max(1.0 - x * x, 0.0)) * (1.0 - 0.3 * x);
+                let e = max(pixel, 0.002);
+                litter = (1.0 - smoothstep(wide - e, wide + e, abs(u.y))) * step(abs(x), 1.0) * seen;
+                float_look.z = hash12(c.id + vec2<f32>(6.1, 2.8));
+            }
+        }
+        litter *= 1.0 - smoothstep(0.2, 0.6, churn);
+    }
+    floating = vec4<f32>(weed, scum, oil, litter);
+}
+
+// The skin of a sump over the water's own colour `color` (`floating_at` set what lies here).
+// Oil tints the reflection with a thin film's colours and darkens what is under it; weed,
+// scum and leaves are matte stuff lying on the water, lit by the sun and the sky as the bank
+// is, with a wet sheen. Against posts and hulls (`contact`) the weed packs and the scum rims.
+fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>, refl: vec3<f32>,
+                  water_col: vec3<f32>, fresnel: f32, sun_lit: vec3<f32>, sky_vis: f32, contact: f32) -> vec3<f32> {
+    var color = color_in;
+    let l = frame.sun_dir.xyz;
+    // The film: the reflection the water already gives, through the oil's colours, a little
+    // stronger (oil's index is higher) and the water under it duller.
+    let oil = floating.z;
+    if (oil > 0.0) {
+        let cos_t = sqrt(1.0 - (1.0 - dot(n, v) * dot(n, v)) / (1.45 * 1.45));
+        let film = oil_film(float_look.y, cos_t);
+        let f_oil = min(fresnel * 1.6 + 0.012, 1.0);
+        // (Muted: a real sheen is a faint swirl of magenta, green and gold, not a rainbow.)
+        let sheen = refl * f_oil * mix(film, vec3<f32>(0.5), 0.5) * 1.25;
+        let under = water_col * (1.0 - f_oil) * 0.75;
+        color = mix(color, under + sheen, oil);
+    }
+    // The algae film: the light the water sends back comes up through green, and more of it.
+    // (As bright as the water it lies in, a little more where the sun is on it, but olive: a
+    // film lit on its own terms glowed pool green over the dark sump.)
+    if (algae > 0.0) {
+        let luma = dot(water_col, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let olive = ALGAE_TINT / dot(ALGAE_TINT, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let film = olive * luma * ALGAE_GAIN;
+        color += (1.0 - fresnel) * algae * ALGAE_HIDES * (film - water_col);
+    }
+    // Matte stuff on the water: weed, scum, leaves, each a wet diffuse layer.
+    // (Against a post or a hull the weed packs in a ragged collar, with a rim of froth.)
+    let weed = saturate(floating.x + contact * 0.8 * saturate(sump.x * 2.0));
+    let scum = saturate(floating.y * (1.0 - floating.x) + contact * 0.5 * saturate(sump.y * 2.0) * (1.0 - weed));
+    let leaf = floating.w;
+    let cover = saturate(weed + scum + leaf);
+    if (cover > 0.0) {
+        // Lying on the water it follows the long waves, not the ripples.
+        // (A mat lies matte and nearly flat: the ripples die under it, the swell lifts it.)
+        let nf = normalize(mix(n, vec3<f32>(0.0, 1.0, 0.0), 0.8));
+        let lambert = max(dot(nf, l), 0.0);
+        let sky = sky_ambient(nf) * sky_vis * PI;
+        let light = sun_lit * lambert + sky;
+        let hue = float_look.x;
+        var weed_alb = mix(WEED_ALBEDO, WEED_YELLOW, saturate(hue));
+        weed_alb = mix(weed_alb, WEED_ROT, saturate(-hue));
+        // A mat's edge is a single layer of fronds over dark water; well inside they pile up.
+        weed_alb *= mix(0.6, 1.0, float_look.w);
+        // Clumps and drifts in the mat: some thicker and sunlit, some sodden and dark.
+        let wp = tiling_pos(rel).xz;
+        weed_alb *= mix(0.6, 1.3, fbm2(wp * 0.45 + vec2<f32>(3.3, 1.7), 3) / 0.875);
+        // (and hand-sized clusters, where the fronds ride on one another)
+        let near = 1.0 - smoothstep(0.02, 0.08, pixel_footprint(rel));
+        weed_alb *= 1.0 + 0.45 * near * (value_noise2(wp * 7.0 + vec2<f32>(1.2, 4.4)) - 0.5);
+        // Leaves of every age: yellow, russet, brown, near black where sodden.
+        let age = float_look.z;
+        let leaf_alb = mix(mix(vec3<f32>(0.24, 0.17, 0.05), LEAF_ALBEDO, smoothstep(0.0, 0.4, age)), vec3<f32>(0.05, 0.035, 0.02), smoothstep(0.5, 1.0, age));
+        let lump = 0.85 + 0.3 * value_noise2(wp * 3.0);
+        let alb = (weed_alb * weed + SCUM_ALBEDO * lump * scum + leaf_alb * leaf) / max(weed + scum + leaf, 1e-4);
+        // A wet waxy sheen: a few percent of what the water mirrors.
+        let wet = refl * (0.02 + 0.5 * pow(1.0 - max(dot(nf, v), 0.0), 5.0)) * mix(0.6, 0.2, weed);
+        let stuff = pre_expose(alb * light * INV_PI) + wet;
+        color = mix(color, stuff, saturate(cover));
+    }
+    return color;
+}
+
+// Light off a thin oil film on water, per channel (two-beam interference): `d_um` thick, seen
+// at cos θ inside the film. Oil (n 1.45) over water (1.33): one of the two reflections flips
+// phase, so the film is dark where it is thinnest and bands through the colours as it thickens;
+// past a micron and a half the bands blur to a bronze sheen.
+fn oil_film(d_um: f32, cos_t: f32) -> vec3<f32> {
+    let lambda = vec3<f32>(0.65, 0.53, 0.45);
+    let path = 2.0 * 1.45 * d_um * cos_t;
+    let bands = 0.5 - 0.5 * cos(TAU * path / lambda + PI);
+    let blur = smoothstep(0.8, 1.6, d_um);
+    return mix(bands, vec3<f32>(0.62, 0.5, 0.36), blur);
 }
 
 // Small wind ripples (capillary waves): gradient (dh/dx, dh/dz) of short analytic waves
@@ -2214,13 +2466,17 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
     // it: the glitter, light through a crest, bubbles or foam. Elsewhere it multiplies nothing
     // a pixel can show (under a millionth of the sunlight).
     let lit_by_sun = max(spec.r, max(spec.g, spec.b)) > 1e-6 || behind_sun * crest > 1e-6
-        || bubbles > 0.001 || foam_in + contact * 0.45 > 0.0 || shore_depth > 0.0;
+        || bubbles > 0.001 || foam_in + contact * 0.45 > 0.0 || shore_depth > 0.0
+        || dot(floating, vec4<f32>(1.0)) + algae > 0.0;
     var shadow = 1.0;
     if (lit_by_sun) { shadow = shadow_factor(rel, n); }
     let glitter = pre_expose(spec * sun * shadow);
     let sss = pre_expose(tint * 0.6 * sun * shadow * behind_sun * crest * 0.012);
 
     var color = water_col * (1.0 - fresnel) + refl * fresnel + glitter + sss;
+    if (dot(floating, vec4<f32>(1.0)) + algae + contact * dot(sump, vec4<f32>(1.0)) > 0.0) {
+        color = shade_floating(color, rel, n, v, refl, water_col, fresnel, sun * shadow, sky_vis, contact);
+    }
 
     // ---- bubbles: churned under the foam, they rise out over seconds after it has burst. The
     // cloud scatters light back up just under the surface and hides what is below, so a wake
@@ -2999,6 +3255,15 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         foam += trail.x * 1.6;
         bubbles += trail.y;
     }
+    // What floats on a sump: weed, scum, oil, litter, pushed aside where the water churns.
+    let sc = water.bodies[bi].scum;
+    var skin = 1.0;
+    if (max(max(sc.x, sc.y), max(sc.z, sc.w)) > 0.0) {
+        floating_at(wp, sc, wind_dir, exposure, saturate(bubbles * 1.5 + foam), pixel);
+        // A mat or a film holds the short ripples down (oil most of all: the calm, glassy
+        // patches of a harbour); the long waves lift it as they pass.
+        skin = 1.0 - 0.9 * max(floating.x, floating.z) - 0.5 * floating.y;
+    }
     // The fine waves, roughened in gusts, calmed in the lee and the slicks.
     let bd = water.bodies[bi].detail;
     let fine = detail_at(wp, bd.x, bd.yz, footprint(in.rel));
@@ -3034,10 +3299,10 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // bring up), so it lies glassy for a while after the white has gone: the dark slick wake
     // seen from the air and on radar (Peltzer et al. 1992, Milgram et al. 1993).
     let slick = 1.0 - 0.35 * smoothstep(0.05, 0.5, bubbles) * (1.0 - saturate(foam * 3.0));
-    var g = fine.grad * gust * slick;
+    var g = fine.grad * gust * slick * skin;
     // What the pixel can't resolve roughens it: waves faded for being too short to draw, fine
     // waves averaged away by the mips, and ripples under 2 cm.
-    let slope_var = w.slope_var * tilt * tilt + (fine.variance * gust * gust + bd.w * calm * calm) * slick * slick;
+    let slope_var = w.slope_var * tilt * tilt + (fine.variance * gust * gust + bd.w * calm * calm) * slick * slick * skin * skin;
     g += rain_gradient(wp, rain_at(in.rest), saturate(1.0 - pixel / 0.02), vec2<f32>(0.0));
     let boil = plunge_boil(in.rel);
     foam += boil.x;

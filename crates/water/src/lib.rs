@@ -33,8 +33,8 @@ pub mod waves;
 
 pub use boat::{Boat, HullCut, Interior, hull_collider};
 pub use body::{
-    RainShower, WaterBed, WaterBody, WaterConstituents, WaterExtent, WaterOptics, WaterSettings,
-    WaveSettings,
+    RainShower, WaterBed, WaterBody, WaterConstituents, WaterExtent, WaterOptics, WaterScum,
+    WaterSettings, WaveSettings,
 };
 pub use buoyancy::{Buoyancy, Floating, Tether};
 pub use flow::{FlowBed, FlowFill, FlowRegion, FlowRock, FlowSource, Lip};
