@@ -32,6 +32,14 @@ pub struct TakeFile {
     pub cuts: Vec<Cut>,
 }
 
+impl TakeFile {
+    /// Its path under the asset root, as [`crate::recordings::Recordings`] loads it (`file`
+    /// is under the fetched folder, as the manifest names it).
+    pub fn path(&self) -> String {
+        format!("fetched/{}", self.file)
+    }
+}
+
 /// One utterance in a recording.
 #[derive(Debug, Clone, Copy, Deserialize)]
 pub struct Cut {

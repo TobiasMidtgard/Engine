@@ -757,7 +757,7 @@ fn recorded_call(
     // Start every file of the call loading, so the next call has its pick of them.
     let mut ready = Vec::new();
     for (i, (file, _)) in cuts.iter().enumerate() {
-        if let Some(Some(rec)) = recordings.get(&file.file) {
+        if let Some(Some(rec)) = recordings.get(&file.path()) {
             ready.push((i, rec));
         }
     }

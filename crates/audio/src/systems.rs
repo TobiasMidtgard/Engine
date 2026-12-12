@@ -245,6 +245,8 @@ pub(crate) fn play_footsteps(
     time: Res<Time>,
     mut last: Local<LastSteps>,
     mut cues: MessageWriter<AudioCue>,
+    physics: Option<Res<PhysicsQueries>>,
+    mut recordings: ResMut<crate::recordings::Recordings>,
 ) {
     if !audio.is_running() {
         contacts.clear();
@@ -327,7 +329,7 @@ pub(crate) fn play_footsteps(
             Some((synth, take)) => FootstepSound::with_sample(fs, synth, take),
             None => FootstepSound::new(fs, &step),
         };
-        let voice = audio.play(sound, opts);
+        let voice = audio.play(sound, opts.clone());
         if !voice.is_none() {
             played += 1;
             cues.write(AudioCue {
@@ -336,6 +338,49 @@ pub(crate) fn play_footsteps(
                 name: format!("footstep.{}", material.name),
                 loudness: (step.intensity * 0.4).min(1.0),
             });
+        }
+        // Timber over air: the boards boom and may creak.
+        if settings.hollow_boards
+            && matches!(
+                c.kind,
+                ContactKind::Foot | ContactKind::Paw | ContactKind::Hoof | ContactKind::Body
+            )
+            && wading <= 0.0
+            && crate::hollow::timber(&material.name)
+            && let Some(physics) = physics.as_deref()
+            && let Some(under) = crate::hollow::underfoot(physics, &env, c.position, c.entity)
+            && under.gap_m >= crate::hollow::HOLLOW_FROM_M
+        {
+            let load = if c.load_kg > 0.0 {
+                c.load_kg / 75.0
+            } else {
+                1.0
+            };
+            // Heel to toe: quicker the faster the walk.
+            let roll = (0.2 - 0.03 * speed).clamp(0.07, 0.2);
+            let boards = crate::hollow::HollowStep::new(
+                fs,
+                &under,
+                step.intensity,
+                load,
+                roll,
+                audio.next_seed(),
+            )
+            .recorded(&mut recordings, audio.is_offline());
+            let name = if boards.creaks() {
+                "boards.creak"
+            } else {
+                "boards"
+            };
+            let voice = audio.play(boards, opts);
+            if !voice.is_none() {
+                cues.write(AudioCue {
+                    voice,
+                    position: Some(c.position),
+                    name: name.into(),
+                    loudness: (0.3 * under.hollow()).min(1.0),
+                });
+            }
         }
     }
 }

@@ -154,6 +154,10 @@ fn main() {
         ..Default::default()
     });
     app.add_plugins((WorldPlugin, AudioPlugin));
+    // The fetched recordings, wherever this is run from.
+    app.insert_resource(engine_audio::recordings::Recordings::with_root(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../assets"),
+    ));
     app.insert_resource(engine_world::Water(Arc::new(Swamp)));
     app.insert_resource(PhysicsQueries(Arc::new(Swamp)));
     // Late spring, 20:58, the sun just down, mild and still.

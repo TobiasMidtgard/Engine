@@ -17,6 +17,7 @@ mod fires;
 pub mod footstep;
 pub mod frogs;
 pub mod hearths;
+pub mod hollow;
 pub mod layers;
 mod mill;
 pub mod mixer;
@@ -269,6 +270,9 @@ pub struct AudioSettings {
     /// Frogs calling from still water at dusk and on warm nights in spring and summer
     /// (`frogs.rs`); needs `nature` too.
     pub frogs: bool,
+    /// Timber with air or water under it sounds hollow under a step, creaky boards creak,
+    /// and walkways hung over a drop groan on their ropes (`hollow.rs`).
+    pub hollow_boards: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -312,6 +316,7 @@ impl Default for AudioSettings {
             bells: true,
             moorings: true,
             frogs: true,
+            hollow_boards: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

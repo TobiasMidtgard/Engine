@@ -939,3 +939,75 @@ sha256 = "e9dbea193c24e4bf8adbf33d7890603221cecf4ecb34630f20dec84df3eb7edd"
 license = "CC0-1.0"
 source = "https://freesound.org/people/f_ilippo/sounds/59160/"
 author = "f_ilippo"
+
+# Creaks: one creaking floorboard step.
+[[file]]
+path = "audio/foley/creaks/rudmer_rotteveel_creak_502504.ogg"
+url = "https://cdn.freesound.org/previews/502/502504_4921277-hq.ogg"
+sha256 = "005c30125d517cfaec88412bbceaba25ddd4bb3b208497ae7fe92c279201324d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rudmer_Rotteveel/sounds/502504/"
+author = "Rudmer_Rotteveel"
+
+# Creaks: one creaking floorboard step, longer.
+[[file]]
+path = "audio/foley/creaks/rudmer_rotteveel_creak_506660.ogg"
+url = "https://cdn.freesound.org/previews/506/506660_4921277-hq.ogg"
+sha256 = "675be22f8445addad9434cefedb8c6735096d2552aa506322022154b621384b3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rudmer_Rotteveel/sounds/506660/"
+author = "Rudmer_Rotteveel"
+
+# Creaks: a floorboard creaking four times.
+[[file]]
+path = "audio/foley/creaks/rudmer_rotteveel_creaks_502507.ogg"
+url = "https://cdn.freesound.org/previews/502/502507_4921277-hq.ogg"
+sha256 = "4c4d7d82658673e3949f8de4aae75e24b5b4fe42892e327210ef05e23a9bd6ed"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rudmer_Rotteveel/sounds/502507/"
+author = "Rudmer_Rotteveel"
+
+# Creaks: one wood floor creak.
+[[file]]
+path = "audio/foley/creaks/sthran_creak_572645.ogg"
+url = "https://cdn.freesound.org/previews/572/572645_5149316-hq.ogg"
+sha256 = "29f07c3600bedb385db1b71495aad36b85cd492229f7fe37c60de672aee06563"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sthran/sounds/572645/"
+author = "sthran"
+
+# Creaks: old floorboards creaking as they are pressed.
+[[file]]
+path = "audio/foley/creaks/seth_m_creaks_269722.ogg"
+url = "https://cdn.freesound.org/previews/269/269722_3366749-hq.ogg"
+sha256 = "373fa69ec0c8c6de9b3710095450fb89a9ec1442e82eac4877891b5e6fd56044"
+license = "CC0-1.0"
+source = "https://freesound.org/people/seth-m/sounds/269722/"
+author = "seth-m"
+
+# Creaks: one floorboard creak.
+[[file]]
+path = "audio/foley/creaks/bennstir_creak_81080.ogg"
+url = "https://cdn.freesound.org/previews/81/81080_16052-hq.ogg"
+sha256 = "938e15a20e539b336429768d80adda21237b81ebb4d919f6dbf50a05902ca775"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/bennstir/sounds/81080/"
+author = "bennstir"
+
+# Creaks: one short floorboard creak.
+[[file]]
+path = "audio/foley/creaks/bennstir_creak_81071.ogg"
+url = "https://cdn.freesound.org/previews/81/81071_16052-hq.ogg"
+sha256 = "f9e29f5bb47c53b1439ca2819433332caed6618a4af1fea87e37d7d8d20d870f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/bennstir/sounds/81071/"
+author = "bennstir"
+
+# Creaks: a floorboard rocked under a foot, many creaks.
+[[file]]
+path = "audio/foley/creaks/fm_audio_floor_creaking_554762.ogg"
+url = "https://cdn.freesound.org/previews/554/554762_7805242-hq.ogg"
+sha256 = "c85db9d5fe1c92e6389f0aff4e9c2d53ee1410b1032eda9f359edd86f871cbda"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/F.M.Audio/sounds/554762/"
+author = "F.M.Audio"

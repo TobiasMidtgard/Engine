@@ -1899,3 +1899,46 @@ fn water_slaps_under_a_raft_and_underfoot_on_its_deck() {
     let far = cues(&mut app, 150);
     assert!(far.is_empty(), "{far:?}");
 }
+
+#[test]
+fn boards_over_water_sound_hollow_and_boards_on_the_ground_do_not() {
+    let mut app = app();
+    app.insert_resource(engine_world::Water(std::sync::Arc::new(Raft)));
+    app.insert_resource(engine_world::physics::PhysicsQueries(std::sync::Arc::new(
+        Raft,
+    )));
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 2.3, 0.0)));
+    app.update();
+    let wood = app
+        .world
+        .resource::<engine_world::SurfaceMaterials>()
+        .id("wood");
+    let step = |app: &mut App, at: DVec3| {
+        app.world.write_message(engine_world::GroundContact {
+            position: at,
+            normal: Vec3::Y,
+            size: [0.1, 0.27],
+            yaw: 0.0,
+            load_kg: 75.0,
+            speed: 1.3,
+            kind: engine_world::ContactKind::Foot,
+            surface: wood,
+            entity: None,
+        });
+        let mut boards = 0;
+        for _ in 0..3 {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            boards += msgs
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("boards"))
+                .count();
+        }
+        boards
+    };
+    // On the raft's deck, 0.6 m over the water.
+    assert_eq!(step(&mut app, DVec3::new(1.0, 0.6, 0.5)), 1);
+    // Off the raft: the foot is on no collider (planks laid on the ground in a game).
+    assert_eq!(step(&mut app, DVec3::new(9.0, 0.6, 0.5)), 0);
+}
