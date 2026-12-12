@@ -182,6 +182,8 @@ pub const CATALOG: &[PieceInfo] = &[
         "A low stone anchor post with an iron ring and a red-painted chain into the water: what keeps a raft where its seal says."),
     p("water_tower", "Water tower", "🏺", RAFTS, Snap::Free, false, [2.4, 4.6, 2.4],
         "A pale ceramic rain cistern on legs, for roofs and decks."),
+    p("tank", "Rain tank", "🛢", RAFTS, Snap::Free, false, [4.6, 8.0, 4.6],
+        "A tall riveted rain tank on a timber cradle with a ladder, a hatch and an outlet: the Rainworks' skyline. Size sets its width and height."),
     p("awning", "Awning", "⛱", RAFTS, Snap::Free, false, [3.0, 2.6, 1.8],
         "A bright market awning on poles; seed picks the colour."),
     p("lantern", "Lantern pole", "🏮", RAFTS, Snap::Free, false, [0.6, 3.2, 0.6],

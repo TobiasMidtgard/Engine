@@ -169,6 +169,7 @@ pub fn features(p: &KitPiece) -> Vec<Feature> {
         "anchor" => out.push(point(Way::Perch, v(0.0, 1.56, 0.0), 0.5)),
         "chimney" => out.push(point(Way::Perch, v(0.0, s.y, 0.0), 0.7)),
         "water_tower" => out.push(point(Way::Perch, v(0.0, 4.6, 0.0), 0.7)),
+        "tank" => out.push(point(Way::Perch, v(0.0, s.y, 0.0), s.x * 0.4)),
         "awning" | "stall" => {
             out.push(point(Way::Awning, v(0.0, s.y - 0.2, 0.0), s.x.min(s.z)));
         }

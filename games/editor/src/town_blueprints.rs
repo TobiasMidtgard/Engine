@@ -96,6 +96,14 @@ pub const BLUEPRINTS: &[Blueprint] = &[
         "Vantress: a raft of garden beds with a rain cistern, hay and a bench."),
     bp("yard_raft", "Chain yard", "⚒", [3, 3, 0], false, Some(Style::Lacquer), true,
         "Vantress: a working raft with a jib crane, stacked crates and casks, a woodpile and a cart."),
+    bp("cistern_raft", "Cistern court", "🏺", [3, 3, 0], false, Some(Style::Lacquer), true,
+        "Vantress: a Rainworks court of three rain cisterns on stilts, a short jump from tank to tank, with a bench under them."),
+    bp("tank_raft", "Rain tank raft", "🛢", [3, 3, 0], false, Some(Style::Lacquer), true,
+        "Vantress: three Rainworks tanks on a raft with a pump shed between them."),
+    bp("pagoda_raft", "Pagoda", "🏯", [3, 3, 0], false, Some(Style::Lacquer), true,
+        "Vantress: a three-tier lacquer pagoda under red tiles, a skirt roof round every tier."),
+    bp("prison_raft", "Dockside block", "⛓", [3, 3, 0], false, Some(Style::Lacquer), true,
+        "Vantress: a stone keep with corner towers on a raft, the way the Dockside Prison is built."),
     bp("raft", "Empty raft", "🟫", [3, 3, 0], false, Some(Style::Lacquer), true,
         "Vantress: a bare raft with bollards, to build on like on land."),
 ];
@@ -118,6 +126,56 @@ pub struct Plan {
     pub items: Vec<Item>,
     pub building: Option<(&'static str, BuildingUse)>,
     pub footprint: [f64; 2],
+    /// A varied Vantress raft's layout, for what is placed between rafts.
+    pub raft: Option<Raft>,
+}
+
+/// What a varied raft lot's layout leaves for whatever is placed between rafts (bridges,
+/// planks, lines) to read: where the house stands, its galleries and the deck that is taken.
+/// All in the lot's frame (x across, z from the back edge to the front).
+#[derive(Debug, Clone, Default)]
+pub struct Raft {
+    /// The house's tallest part: x from and to, and its storeys.
+    pub top: (f64, f64, i32),
+    /// Storeys with a gallery along the front: (storey, x from, x to).
+    pub galleries: Vec<(i32, f64, f64)>,
+    /// Deck rectangles that are taken: (x min, x max, z min, z max).
+    pub taken: Vec<[f64; 4]>,
+}
+
+/// A small generator for a blueprint's variant: the same variant always lays out the same.
+struct Rng(u32);
+
+impl Rng {
+    fn new(variant: u32) -> Self {
+        let mut r = Rng(variant.wrapping_mul(0x9E37_79B1) ^ 0x5bd1_e995 | 1);
+        for _ in 0..4 {
+            r.next();
+        }
+        r
+    }
+
+    fn next(&mut self) -> u32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 17;
+        self.0 ^= self.0 << 5;
+        self.0
+    }
+
+    /// A whole number under `n`.
+    fn below(&mut self, n: u32) -> u32 {
+        (self.next() >> 8) % n.max(1)
+    }
+
+    /// True `pct` times in a hundred.
+    fn chance(&mut self, pct: u32) -> bool {
+        self.below(100) < pct
+    }
+
+    /// A number from `a` to `b`.
+    fn range(&mut self, a: f64, b: f64) -> f64 {
+        a + (b - a) * self.below(10_000) as f64 / 10_000.0
+    }
 }
 
 impl Plan {
@@ -149,10 +207,29 @@ enum Use {
 
 /// Lay out blueprint `key`: `size` = cells across, deep, storeys (for sized ones).
 pub fn plan(key: &str, size: [i32; 3], style: Style, cover: Option<Cover>, hip: bool) -> Plan {
+    plan_varied(key, size, style, cover, hip, 0)
+}
+
+/// Lay out blueprint `key` in its `variant`: 0 is the plain layout, every other number a
+/// different one of the same kind (Vantress's raft house, shopstack and bridgeback so far,
+/// which then also take the `style` given instead of their own lacquer).
+pub fn plan_varied(
+    key: &str,
+    size: [i32; 3],
+    style: Style,
+    cover: Option<Cover>,
+    hip: bool,
+    variant: u32,
+) -> Plan {
     let Some(bp) = find(key) else {
         return Plan::default();
     };
-    let style = bp.style.unwrap_or(style);
+    let own = bp.style.unwrap_or(style);
+    let style = if variant != 0 && matches!(key, "raft_house" | "shopstack" | "bridgeback") {
+        style
+    } else {
+        own
+    };
     let [w, d, n] = if bp.sized { size } else { bp.size };
     let (w, d, n) = (w.clamp(1, 8), d.clamp(1, 8), n.clamp(0, 6));
     let mut p = Plan::default();
@@ -307,7 +384,26 @@ pub fn plan(key: &str, size: [i32; 3], style: Style, cover: Option<Cover>, hip: 
             p.building = Some(("Farm", BuildingUse::Farm));
         }
         "raft_house" | "shopstack" | "bridgeback" | "mast_raft" | "garden_raft" | "yard_raft"
-        | "raft" => raft_lot(&mut p, key, w, d, n, cover, hip),
+        | "cistern_raft" | "tank_raft" | "pagoda_raft" | "prison_raft" | "raft" => {
+            if variant != 0 && matches!(key, "raft_house" | "shopstack" | "bridgeback") {
+                p.put(
+                    KitPiece::new("raft", Style::Lacquer),
+                    DVec3::new(6.0, 0.0, 6.0),
+                    0.0,
+                );
+                p.footprint = [12.0, 12.0];
+                raft_varied(
+                    &mut p,
+                    key,
+                    n,
+                    style,
+                    cover.unwrap_or(Cover::Copper),
+                    variant,
+                );
+            } else {
+                raft_lot(&mut p, key, w, d, n, cover, hip);
+            }
+        }
         _ => {
             house(&mut p, w, d, n, style, cover, hip, Use::Home);
             p.building = Some(("House", BuildingUse::Home));
@@ -381,6 +477,75 @@ fn raft_lot(p: &mut Plan, key: &str, w: i32, d: i32, n: i32, cover: Option<Cover
             p.put(KitPiece::new("cart", t), v(8.6, 0.0, 9.2), 0.4);
             lanterns(p);
             p.building = Some(("Chain yard", BuildingUse::Yard));
+        }
+        "tank_raft" => {
+            for (x, z, wide, high, yaw) in [
+                (3.3, 3.4, 4.6, 8.6, 0.4),
+                (8.7, 3.5, 4.4, 7.2, 2.3),
+                (3.5, 8.7, 3.8, 6.2, 1.1),
+            ] {
+                let tank = KitPiece::new("tank", l).sized([wide, high, wide]);
+                p.put(tank, v(x, 0.0, z), yaw);
+            }
+            // The pump shed in the last corner.
+            let mut shed = Plan::default();
+            house(
+                &mut shed,
+                1,
+                1,
+                1,
+                t,
+                Some(Cover::Shingle),
+                false,
+                Use::Home,
+            );
+            for mut it in shed.items {
+                it.at.translation += v(7.5, 0.0, 7.5);
+                p.items.push(it);
+            }
+            lanterns(p);
+            p.building = Some(("Rain tanks", BuildingUse::Yard));
+        }
+        "pagoda_raft" => {
+            // Three tiers, each narrower all round than the one under it, its walls rising
+            // through that one's skirt roof: (cells across, storeys, storeys up, inset).
+            for (cells, storeys, lift, inset) in [(3, 1, 0, 0.0), (2, 2, 1, 2.0), (1, 2, 3, 4.0)] {
+                let mut tier = Plan::default();
+                let use_ = if lift == 0 { Use::Inn } else { Use::Home };
+                house(
+                    &mut tier,
+                    cells,
+                    cells,
+                    storeys,
+                    l,
+                    Some(Cover::Clay),
+                    true,
+                    use_,
+                );
+                for mut it in tier.items {
+                    if it.piece.piece == "chimney" {
+                        continue;
+                    }
+                    it.piece.level += lift;
+                    it.at.translation += v(inset, lift as f64 * LEVEL, inset);
+                    p.items.push(it);
+                }
+            }
+            p.building = Some(("Pagoda", BuildingUse::Tavern));
+        }
+        "prison_raft" => {
+            let mut keep = plan("keep", [3, 3, 3], Style::Castle, None, false);
+            p.items.append(&mut keep.items);
+            p.building = Some(("Dockside block", BuildingUse::Barracks));
+        }
+        "cistern_raft" => {
+            // Tank tops 4.1 m up and 1.6 m apart: a perch each, a short jump between them.
+            for (x, z) in [(4.2, 4.0), (7.8, 4.0), (6.0, 7.4)] {
+                p.put(KitPiece::new("water_tower", l), v(x, 0.0, z), 0.0);
+            }
+            p.put(KitPiece::new("bench", t), v(6.0, 0.0, 10.0), PI);
+            lanterns(p);
+            p.building = Some(("Cistern court", BuildingUse::Yard));
         }
         "mast_raft" => {
             p.put(
@@ -500,6 +665,336 @@ fn raft_lot(p: &mut Plan, key: &str, w: i32, d: i32, n: i32, cover: Option<Cover
             });
         }
     }
+}
+
+/// Shuffle a house's upper bays a little: a blind bay here, a window or a balcony there.
+fn vary_bays(h: &mut Plan, r: &mut Rng) {
+    for it in &mut h.items {
+        let t = it.at.translation;
+        // The ground floor keeps its fronts, the chimney's wall stays blind.
+        if it.piece.level == 0 || (t.x.abs() < 0.01 && (t.z - CELL * 0.5).abs() < 0.01) {
+            continue;
+        }
+        let new = match it.piece.piece.as_str() {
+            "window" if r.chance(14) => "wall",
+            "window" if r.chance(10) => "balcony",
+            "wall" if r.chance(30) => "window",
+            _ => continue,
+        };
+        it.piece.piece = new.into();
+    }
+}
+
+/// A raft house, shopstack or bridgeback that comes out different for every `variant`: how
+/// wide the house is and where it stands across the raft, an upper part stepped back under
+/// a lean-to roof or a railed terrace, a lower annex beside it, which bays are windows,
+/// balconies or blind, and what stands on the deck. The front wall stays 8 m from the back
+/// edge with a gallery along it on the first floor, so neighbours still join.
+fn raft_varied(p: &mut Plan, key: &str, n: i32, style: Style, cover: Cover, variant: u32) {
+    let v = DVec3::new;
+    let (l, t) = (Style::Lacquer, Style::Timber);
+    let mut r = Rng::new(variant);
+    let (shop, back) = (key == "shopstack", key == "bridgeback");
+    let n = n.clamp(if back { 3 } else { 1 }, 6);
+    let w: i32 = if back {
+        3
+    } else if shop {
+        if r.chance(35) { 2 } else { 3 }
+    } else if r.chance(20) {
+        1
+    } else {
+        2
+    };
+    let d = 2;
+    let (fw, fd) = (w as f64 * CELL, d as f64 * CELL);
+    // Where the house stands across the raft: in the middle with a gallery down both sides,
+    // or against an edge with room for an annex.
+    let slot = r.below(3) as usize;
+    let x0 = match w {
+        3 => 0.0,
+        2 => [0.0, 2.0, 4.0][slot],
+        _ => [0.0, 4.0, 8.0][slot],
+    };
+    let sides = w == 2 && x0 == 2.0;
+    // The top storeys on fewer bays: (the base's storeys, the top's first bay, its bays).
+    let step = (n >= 3 && w >= 2 && r.chance(55)).then(|| {
+        let k = 2 + r.below((n - 2) as u32) as i32;
+        let c0 = if back { 0 } else { r.below(2) as i32 };
+        (k, c0, w - 1)
+    });
+    let base_n = step.map_or(n, |s| s.0);
+    let use_ = if shop { Use::Shop } else { Use::Home };
+    let scaffold_bay = back.then_some(0);
+    let mut raft = Raft {
+        top: (x0, x0 + fw, n),
+        ..Raft::default()
+    };
+    let mut h = Plan::default();
+    house(&mut h, w, d, base_n, style, Some(cover), r.chance(30), use_);
+    vary_bays(&mut h, &mut r);
+    let wanted: Vec<i32> = if back {
+        (1..n).collect()
+    } else if shop {
+        vec![1, 3]
+    } else {
+        vec![1]
+    };
+    for &g in wanted.iter().filter(|&&g| g < base_n) {
+        gallery_ring(&mut h, w, d, g, sides && g == 1, scaffold_bay, g == 1);
+        let (a, b) = if sides && g == 1 {
+            (-1.4, fw + 1.4)
+        } else if g == 1 && !back {
+            (0.0, fw - 0.6)
+        } else {
+            (0.0, fw)
+        };
+        raft.galleries.push((g, x0 + a, x0 + b));
+    }
+    if let Some(bay) = scaffold_bay {
+        let mut s = KitPiece::new("scaffold", l);
+        s.size = [CELL as f32, (n as f64 * LEVEL) as f32, 1.2];
+        h.put(s, v((bay as f64 + 0.5) * CELL, 0.0, fd), 0.0);
+        raft.taken.push([x0, x0 + 4.0, fd, fd + 1.6]);
+    } else if base_n > 1 {
+        // A ladder from the deck to the gallery's open end.
+        if sides {
+            h.put(KitPiece::new("ladder", l), v(fw + 0.7, 0.0, 0.42), PI);
+            raft.taken.push([x0 + fw + 0.3, x0 + fw + 1.1, -0.2, 1.0]);
+        } else {
+            h.put(
+                KitPiece::new("ladder", l),
+                v(fw - 0.42, 0.0, fd + 0.45),
+                FRAC_PI_2,
+            );
+            raft.taken.push([x0 + fw - 0.9, x0 + fw, fd, fd + 0.9]);
+        }
+    }
+    if n >= 4 {
+        // A cargo net down the back, over the seam behind.
+        let mut net = KitPiece::new("net", l);
+        net.size = [3.0, (base_n as f64 * LEVEL - 0.3) as f32, 0.0];
+        h.put(net, v((fw * 0.5 + 2.0).min(fw - 1.7), 0.05, -0.22), PI);
+    }
+    match step {
+        None if back => terrace(&mut h, w, d, n, cover, scaffold_bay),
+        None => {}
+        Some((k, c0, cw)) => {
+            h.items
+                .retain(|it| !matches!(it.piece.piece.as_str(), "roof" | "chimney"));
+            let mut top = Plan::default();
+            house(
+                &mut top,
+                cw,
+                d,
+                n - k,
+                style,
+                Some(cover),
+                r.chance(35),
+                Use::Home,
+            );
+            vary_bays(&mut top, &mut r);
+            for it in &mut top.items {
+                if it.piece.piece == "door" && it.at.translation.y < 0.01 {
+                    it.piece.piece = "window".into();
+                }
+            }
+            for &g in wanted.iter().filter(|&&g| g > k && g < n) {
+                gallery_ring(&mut top, cw, d, g - k, false, scaffold_bay, false);
+                let a = x0 + c0 as f64 * CELL;
+                raft.galleries.push((g, a, a + cw as f64 * CELL));
+            }
+            if back {
+                terrace(&mut top, cw, d, n - k, cover, scaffold_bay);
+            }
+            let lift = k as f64 * LEVEL;
+            for mut it in top.items {
+                it.piece.level += k;
+                it.at.translation += v(c0 as f64 * CELL, lift, 0.0);
+                if it.piece.piece == "chimney" && c0 == 0 {
+                    // On the shared side wall: the stack runs up from the deck.
+                    it.at.translation.y -= lift;
+                    it.piece.size[1] += lift as f32;
+                }
+                h.items.push(it);
+            }
+            raft.top = (x0 + c0 as f64 * CELL, x0 + (c0 + cw) as f64 * CELL, n);
+            // What the base shows beside the top: a lean-to roof or a railed terrace.
+            for (s0, sw) in [(0, c0), (c0 + cw, w - c0 - cw)] {
+                if sw <= 0 {
+                    continue;
+                }
+                let span = sw as f64 * CELL;
+                let cx = s0 as f64 * CELL + span * 0.5;
+                let left = s0 == 0;
+                if style == Style::Lacquer && r.chance(40) {
+                    let roof = KitPiece::new("roof", style)
+                        .sized([span as f32, 0.0, fd as f32])
+                        .level(k)
+                        .flags(roofs::FLAT);
+                    h.put(roof, v(cx, lift, fd * 0.5), 0.0);
+                    let cells: Vec<(i32, i32)> = (s0..s0 + sw)
+                        .flat_map(|x| (0..d).map(move |z| (x, z)))
+                        .collect();
+                    let wall_x = if left { span } else { s0 as f64 * CELL };
+                    for (at, yaw) in crate::town::perimeter(&cells) {
+                        if (at.x - wall_x).abs() > 0.01 {
+                            h.put(
+                                KitPiece::new("half", style).level(k),
+                                at + DVec3::Y * (lift + 0.1),
+                                yaw,
+                            );
+                        }
+                    }
+                    h.put(KitPiece::new("bench", t), v(cx, lift + 0.1, 0.9), 0.0);
+                    if r.chance(50) {
+                        h.put(
+                            KitPiece::new("barrel", t),
+                            v(cx + 0.9, lift + 0.1, fd - 1.0),
+                            0.0,
+                        );
+                    }
+                } else {
+                    let roof = KitPiece::new("roof", style)
+                        .cover(cover)
+                        .sized([fd as f32, 1.5, span as f32])
+                        .level(k)
+                        .flags(roofs::LEAN);
+                    let yaw = if left { -FRAC_PI_2 } else { FRAC_PI_2 };
+                    h.put(roof, v(cx, lift, fd * 0.5), yaw);
+                }
+            }
+        }
+    }
+    for mut it in h.items {
+        it.at.translation += v(x0, 0.0, 0.0);
+        p.items.push(it);
+    }
+    raft.taken.push([x0, x0 + fw, -1.0, fd]);
+    // A lower annex in a gap beside the house: a workshop, a store, somebody's two rooms.
+    let gaps = [(0.0, x0, true), (x0 + fw, 12.0, false)];
+    for (g0, g1, left) in gaps {
+        if sides || g1 - g0 < 4.0 || !r.chance(75) {
+            continue;
+        }
+        let aw = if g1 - g0 >= 8.0 && r.chance(40) { 2 } else { 1 };
+        let ad = 1 + r.below(2) as i32;
+        let an = (1 + r.below(2) as i32).min((n - 1).max(1));
+        let astyle = if r.chance(35) { t } else { style };
+        let acover = [cover, Cover::Shingle, Cover::Slate, Cover::Thatch][r.below(4) as usize];
+        let ax = if left { g1 - aw as f64 * CELL } else { g0 };
+        let az = if ad == 1 && r.chance(50) { CELL } else { 0.0 };
+        let mut a = Plan::default();
+        house(&mut a, aw, ad, an, astyle, Some(acover), false, Use::Home);
+        vary_bays(&mut a, &mut r);
+        for mut it in a.items {
+            it.at.translation += v(ax, 0.0, az);
+            p.items.push(it);
+        }
+        raft.taken
+            .push([ax, ax + aw as f64 * CELL, az - 0.3, az + ad as f64 * CELL]);
+    }
+    // The deck: awnings before the front, lanterns at the corners, goods wherever there is
+    // room.
+    let awnings = if shop {
+        1 + r.chance(60) as u32
+    } else {
+        r.chance(if back { 45 } else { 55 }) as u32
+    };
+    let mut slots = [2.4, 6.0, 9.6];
+    slots.swap(0, r.below(3) as usize);
+    slots.swap(1, 1 + r.below(2) as usize);
+    let mut placed = 0;
+    for x in slots {
+        let rect = [x - 1.7, x + 1.7, fd + 1.3, 12.0];
+        if placed < awnings && clear(&raft.taken, rect) {
+            let yaw = r.range(-0.07, 0.07);
+            p.put(
+                KitPiece::new("awning", l).seed(r.below(4)),
+                v(x, 0.0, fd + 2.5),
+                yaw,
+            );
+            raft.taken.push(rect);
+            placed += 1;
+        }
+    }
+    for (x, yaw) in [(0.55, 0.0), (11.45, PI)] {
+        if r.chance(65) {
+            let x: f64 = x + r.range(-0.25, 0.25);
+            let rect = [x - 0.35, x + 0.35, 11.1, 11.8];
+            if clear(&raft.taken, rect) {
+                p.put(KitPiece::new("lantern", l), v(x, 0.0, 11.45), yaw);
+                raft.taken.push(rect);
+            }
+        }
+    }
+    let mut cart = false;
+    for _ in 0..2 + r.below(4) {
+        let kind = r.below(8);
+        let reach = match kind {
+            2 => 1.2,
+            5 => 1.6,
+            6 => 1.5,
+            7 => 0.5,
+            _ => 0.95,
+        };
+        if (kind == 5 && cart) || (kind == 6 && !shop) {
+            continue;
+        }
+        let spot = (0..10).find_map(|_| {
+            let (x, z) = (r.range(0.9, 11.1), r.range(0.9, 11.1));
+            let rect = [x - reach, x + reach, z - reach, z + reach];
+            clear(&raft.taken, rect).then_some((x, z, rect))
+        });
+        let Some((x, z, rect)) = spot else {
+            continue;
+        };
+        raft.taken.push(rect);
+        let yaw = r.range(-PI, PI);
+        let at = v(x, 0.0, z);
+        match kind {
+            0 => {
+                p.put(KitPiece::new("crate", t), at, yaw);
+                p.put(
+                    KitPiece::new("crate", t),
+                    at + v(0.04, 0.7, -0.03),
+                    yaw + 0.4,
+                );
+                if r.chance(60) {
+                    p.put(KitPiece::new("crate", t), at + v(0.2, 0.0, 0.8), yaw - 0.3);
+                }
+            }
+            1 => {
+                for k in 0..1 + r.below(3) {
+                    let a = k as f64 * 2.2 + yaw;
+                    let off = v(a.cos() * 0.42, 0.0, a.sin() * 0.42);
+                    p.put(KitPiece::new("barrel", t), at + off, 0.0);
+                }
+            }
+            2 => p.put(KitPiece::new("woodpile", t), at, yaw),
+            3 => p.put(KitPiece::new("bench", t), at, yaw),
+            // 4 and 5 leave the spot bare for goods set down later (a handcart, sacks).
+            4 | 5 => cart = true,
+            6 => p.put(KitPiece::new("stall", t).seed(r.below(6)), at, yaw),
+            _ => p.put(KitPiece::new("signpost", t), at, yaw),
+        }
+    }
+    p.raft = Some(raft);
+    p.building = Some(match key {
+        "shopstack" => ("Shopstack", BuildingUse::Shop),
+        "bridgeback" => ("Bridgeback", BuildingUse::Home),
+        _ => ("Raft house", BuildingUse::Home),
+    });
+}
+
+/// `rect` (x min, x max, z min, z max) is on the raft and touches nothing in `taken`.
+fn clear(taken: &[[f64; 4]], rect: [f64; 4]) -> bool {
+    rect[0] >= 0.2
+        && rect[1] <= 11.8
+        && rect[2] >= 0.2
+        && rect[3] <= 12.0
+        && !taken
+            .iter()
+            .any(|t| rect[0] < t[1] && rect[1] > t[0] && rect[2] < t[3] && rect[3] > t[2])
 }
 
 /// A gallery on storey `level` of a `w` by `d` house: along the front, and down both sides

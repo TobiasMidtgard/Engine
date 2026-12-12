@@ -75,6 +75,23 @@ pub fn stamp(
     at: DVec3,
     turns: u8,
 ) -> Option<Entity> {
+    stamp_varied(world, editor, key, size, style, cover, at, turns, 0)
+}
+
+/// `stamp` in one of the blueprint's variants (0 is the plain layout).
+#[allow(clippy::too_many_arguments)]
+pub fn stamp_varied(
+    world: &mut World,
+    editor: &mut Editor,
+    key: &'static str,
+    size: [i32; 3],
+    style: Style,
+    cover: Option<Cover>,
+    at: DVec3,
+    turns: u8,
+    variant: u32,
+) -> Option<Entity> {
+    editor.build.variant = variant;
     editor.build.blueprint = Some(key);
     editor.build.bp_size = size;
     editor.build.style = style;
@@ -90,6 +107,7 @@ pub fn stamp(
         Transform::from_translation(corner).with_rotation(rot),
     );
     editor.build.blueprint = None;
+    editor.build.variant = 0;
     e
 }
 
@@ -837,11 +855,19 @@ pub(crate) fn prop(world: &mut World, name: &str, at: DVec3, yaw: f64) {
 /// `yaw` and scaled, if this machine has it. Parts are combined where they are placed: an
 /// empty crate and a heap of lotus roots, a basket and its fish.
 pub(crate) fn part(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f32) {
-    let key = format!("fetched/city/vantress/parts/{name}.glb");
     let root = world
         .get_resource::<engine::assets::AssetServer>()
         .map(|s| s.root())
         .unwrap_or_default();
+    // `VANTRESS_PARTS` names another folder beside `parts` to look in first (a set with
+    // smaller textures, for a machine short of memory).
+    let mut key = format!("fetched/city/vantress/parts/{name}.glb");
+    if let Ok(folder) = std::env::var("VANTRESS_PARTS") {
+        let other = format!("fetched/city/vantress/{folder}/{name}.glb");
+        if root.join(&other).exists() {
+            key = other;
+        }
+    }
     if !root.join(&key).exists() {
         return;
     }

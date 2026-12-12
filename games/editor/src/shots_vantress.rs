@@ -21,6 +21,13 @@
 //!
 //! Every lot is stamped from a blueprint the way a player would in the Build tool; what goes
 //! between lots is placed from each lot's own measurements, so it lands where the pieces are.
+//!
+//! `VANTRESS_BLOCKS=2` or `3` builds the greater city: past a ring of wide boat channels the
+//! wards lie as on the city's map (north is upstream): Argent Heights north, Rainworks
+//! north-east, Fossil Reach east, Reedwalk Yards south-east, the Lowwater Chainyards south
+//! with their harbour basin, the Lantern Ward west. Each ward has its own mix of houses,
+//! heights, roofs and courtyards, and the outer edge is ragged. Shots 352 on show it
+//! (`VANTRESS_FROM=352` skips the ones before).
 
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::path::PathBuf;
@@ -31,19 +38,23 @@ use engine_kit::{Cover, KitPiece, Style};
 
 use crate::editor::Editor;
 use crate::shots::{ShotScript, Step};
-use crate::shots_kit::{hold_hour, kit, lake, part, stamp, viewport_only};
+use crate::shots_kit::{hold_hour, kit, lake, part, stamp, stamp_varied, viewport_only};
 
 /// A 12 m raft and a 1.4 m seam.
-const PITCH: f64 = 13.4;
+pub(crate) const PITCH: f64 = 13.4;
 /// Extra water between blocks: rafts 7.4 m apart across a canal.
 const CANAL: f64 = 6.0;
+/// Extra water in the wide channels round the middle blocks, kept open for boats: rafts
+/// 15.4 m apart, past a running leap, so they are crossed by bridge, pile, zip line or a
+/// skiff moored halfway.
+const WIDE: f64 = 8.0;
 /// The decks' height over the water.
-const DECK: f64 = 0.6;
+pub(crate) const DECK: f64 = 0.6;
 const L: Style = Style::Lacquer;
-const LEVEL: f64 = 3.0;
+pub(crate) const LEVEL: f64 = 3.0;
 /// A mast's height and where its crow's nest floor is.
 const MAST: f64 = 22.0;
-const NEST: f64 = MAST - 2.4;
+pub(crate) const NEST: f64 = MAST - 2.4;
 
 fn block_of(i: i32) -> i32 {
     (i + 31).div_euclid(3) - 10
@@ -55,10 +66,16 @@ fn in_block(i: i32) -> i32 {
 
 /// Where raft column (or row) `i` is, meters from the middle of the Concourse.
 fn coord(i: i32) -> f64 {
-    i as f64 * PITCH + block_of(i) as f64 * CANAL
+    let b = block_of(i);
+    let wide = if b.abs() >= 2 {
+        b.signum() as f64 * WIDE
+    } else {
+        0.0
+    };
+    i as f64 * PITCH + b as f64 * CANAL + wide
 }
 
-fn hash(i: i32, j: i32, salt: u32) -> u32 {
+pub(crate) fn hash(i: i32, j: i32, salt: u32) -> u32 {
     let mut h = (i as u32).wrapping_mul(0x9E37_79B1)
         ^ (j as u32).wrapping_mul(0x85EB_CA77)
         ^ salt.wrapping_mul(0xC2B2_AE3D);
@@ -81,6 +98,130 @@ enum Kind {
     Open,
     /// A bare raft the market is set out on.
     Market,
+    /// A Rainworks court of cisterns and rain jars.
+    Cisterns,
+}
+
+/// The part of the city a block belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ward {
+    /// Knot Square and the eight blocks round it, inside the wide channels.
+    Knot,
+    Argent,
+    Rainworks,
+    Fossil,
+    Lantern,
+    Chainyards,
+    Reedwalk,
+}
+
+/// The ward of block (`bi`, `bj`), by its bearing from Knot Square (north is -z).
+fn ward(bi: i32, bj: i32) -> Ward {
+    if bi.abs() <= 1 && bj.abs() <= 1 {
+        return Ward::Knot;
+    }
+    // Sixteenths of a turn clockwise from north.
+    let turn = (bi as f64).atan2(-bj as f64) / std::f64::consts::TAU;
+    match (turn * 16.0).round() as i32 {
+        -2..=1 => Ward::Argent,
+        2..=3 => Ward::Rainworks,
+        4..=5 => Ward::Fossil,
+        6..=7 => Ward::Reedwalk,
+        -5..=-3 => Ward::Lantern,
+        _ => Ward::Chainyards,
+    }
+}
+
+/// What a ward builds on its rafts.
+struct Recipe {
+    /// Chances in a hundred of a raft house, a shopstack and a bridgeback on a block's corner
+    /// raft; the rest are `open`.
+    house: u32,
+    shop: u32,
+    back: u32,
+    open: Kind,
+    /// The block's courtyard raft.
+    court: Kind,
+    /// Chance in a hundred that the middle of a block's side is a bridgeback, not a shopstack.
+    tall: u32,
+    /// Storeys over (or under) the usual.
+    lift: i32,
+    covers: [Cover; 5],
+}
+
+fn recipe(ward: Ward, bi: i32, bj: i32) -> Recipe {
+    use Cover::*;
+    let r = |house, shop, back, open, court, tall, lift, covers| Recipe {
+        house,
+        shop,
+        back,
+        open,
+        court,
+        tall,
+        lift,
+        covers,
+    };
+    match ward {
+        // Shopstacks round the square, taller toward Argent Heights in the north, lower
+        // toward the Chainyards; masts in the diagonal blocks, the chain yard south.
+        Ward::Knot => {
+            let court = if bi != 0 && bj != 0 {
+                Kind::Mast
+            } else if bj > 0 {
+                Kind::Yard
+            } else {
+                Kind::Garden
+            };
+            let covers = [Clay, Slate, Copper, Copper, Copper];
+            r(58, 18, 14, Kind::Garden, court, 45, -bj.signum(), covers)
+        }
+        // The wealthy upstream quarter: tall, under copper, gardens in the courts.
+        Ward::Argent => {
+            let covers = [Copper, Copper, Copper, Copper, Slate];
+            r(15, 35, 45, Kind::Garden, Kind::Garden, 60, 1, covers)
+        }
+        // Rainjar courts between middling houses under slate.
+        Ward::Rainworks => {
+            let covers = [Slate, Slate, Copper, Copper, Clay];
+            r(35, 30, 15, Kind::Cisterns, Kind::Cisterns, 35, 0, covers)
+        }
+        // Divers' masts over workshops.
+        Ward::Fossil => {
+            let covers = [Slate, Slate, Slate, Copper, Shingle];
+            r(30, 35, 25, Kind::Yard, Kind::Mast, 45, 0, covers)
+        }
+        // Tenements and nightlife: bridgebacks under clay, a mast strung with lanterns in
+        // every court.
+        Ward::Lantern => {
+            let covers = [Clay, Clay, Copper, Copper, Slate];
+            r(20, 25, 50, Kind::Garden, Kind::Mast, 65, 0, covers)
+        }
+        // Docks and heavy work: low bunkhouses and a crane in every other yard.
+        Ward::Chainyards => {
+            let covers = [Slate, Shingle, Shingle, Slate, Clay];
+            r(35, 12, 18, Kind::Yard, Kind::Yard, 30, -1, covers)
+        }
+        // Eel pens and gardens under thatch.
+        Ward::Reedwalk => {
+            let covers = [Thatch, Thatch, Shingle, Shingle, Clay];
+            r(45, 15, 5, Kind::Garden, Kind::Garden, 15, -1, covers)
+        }
+    }
+}
+
+/// Open water where a block or a raft would be in the greater city: its four corners, the
+/// harbour basin in the south and one outer raft in four along the rim.
+fn water(blocks: i32, i: i32, j: i32) -> bool {
+    if blocks < 2 {
+        return false;
+    }
+    let (bi, bj) = (block_of(i), block_of(j));
+    if (bi.abs() == blocks && bj.abs() == blocks) || (bi == 0 && bj == blocks) {
+        return true;
+    }
+    let rim_i = bi.abs() == blocks && in_block(i) == bi.signum() && in_block(j) != 0;
+    let rim_j = bj.abs() == blocks && in_block(j) == bj.signum() && in_block(i) != 0;
+    (rim_i || rim_j) && hash(i, j, 3).is_multiple_of(4)
 }
 
 /// One raft and what stands on it. Its frame is its blueprint's: the origin at the raft's
@@ -94,6 +235,7 @@ struct Lot {
     /// Quarter turns: 0 faces +z (south), 1 +x (east), 2 north, 3 west.
     turns: u8,
     kind: Kind,
+    ward: Ward,
     /// Cells wide (4 m) and storeys.
     w: i32,
     n: i32,
@@ -204,11 +346,18 @@ impl Lot {
                 [9.3, 11.1, 0.9, 2.1],
                 [0.8, 1.6, 10.2, 11.0],
             ],
+            Kind::Cisterns => vec![[2.5, 9.5, 2.8, 9.0], [5.1, 6.9, 9.6, 10.4]],
             Kind::Market => vec![[1.0, 11.0, 2.8, 9.8]],
             Kind::Open => vec![[2.2, 9.8, 2.2, 9.8]],
         };
         if self.kind != Kind::Open && self.kind != Kind::Market {
             out.extend(lanterns);
+        }
+        // What `dress` sets down.
+        match (self.ward, self.kind) {
+            (Ward::Reedwalk, Kind::Garden) => out.push([2.6, 4.9, 10.5, 11.7]),
+            (Ward::Chainyards, Kind::Yard) => out.push([3.8, 7.4, 4.4, 8.2]),
+            _ => {}
         }
         out
     }
@@ -231,18 +380,24 @@ fn lots(blocks: i32) -> Vec<Lot> {
     let mut out = Vec::new();
     for j in -r..=r {
         for i in -r..=r {
+            if water(blocks, i, j) {
+                continue;
+            }
             let (bi, bj, ri, rj) = (block_of(i), block_of(j), in_block(i), in_block(j));
             let h = hash(i, j, 1);
+            let ward = ward(bi, bj);
             let mut lot = Lot {
                 i,
                 j,
                 c: DVec3::new(coord(i), DECK, coord(j)),
                 turns: 0,
                 kind: Kind::Open,
+                ward,
                 w: 0,
                 n: 0,
                 cover: Cover::Copper,
             };
+            let recipe = recipe(ward, bi, bj);
             if bi == 0 && bj == 0 {
                 // Knot Square: the Gilded Ledger north of the Concourse with a house and a
                 // shopstack beside it, the Ward Captain west, the Hall of Seals east, the
@@ -258,15 +413,7 @@ fn lots(blocks: i32) -> Vec<Lot> {
                     _ => (Kind::Market, 0, 0, 0, Cover::Copper),
                 };
             } else if ri == 0 && rj == 0 {
-                // A block's courtyard: masts in the diagonal blocks, the chain yard south,
-                // floating gardens elsewhere.
-                lot.kind = if bi != 0 && bj != 0 {
-                    Kind::Mast
-                } else if bj > 0 {
-                    Kind::Yard
-                } else {
-                    Kind::Garden
-                };
+                lot.kind = recipe.court;
             } else {
                 // The ring of a block faces out over its canals.
                 let z_face = match rj {
@@ -294,35 +441,36 @@ fn lots(blocks: i32) -> Vec<Lot> {
                 let roll = (h >> 4) % 100;
                 // The middle of a block's side carries the bridges: always a full-width house.
                 lot.kind = if ri == 0 || rj == 0 {
-                    if roll < 55 {
+                    if roll < 100 - recipe.tall {
                         Kind::Shop
                     } else {
                         Kind::Bridgeback
                     }
-                } else if roll < 58 {
+                } else if roll < recipe.house {
                     Kind::House
-                } else if roll < 76 {
+                } else if roll < recipe.house + recipe.shop {
                     Kind::Shop
-                } else if roll < 90 {
+                } else if roll < recipe.house + recipe.shop + recipe.back {
                     Kind::Bridgeback
                 } else {
-                    Kind::Garden
+                    recipe.open
                 };
-                // Taller toward Argent Heights in the north, lower toward the Chainyards.
-                let lean = -bj.signum();
+                let lift = recipe.lift;
                 let pick = ((h >> 12) % 3) as i32;
+                // Round the square a house never drops under the usual two to four storeys.
+                let house_lift = if ward == Ward::Knot {
+                    lift.max(0)
+                } else {
+                    lift
+                };
                 lot.n = match lot.kind {
-                    Kind::House => (2 + pick + lean.max(0)).clamp(2, 5),
-                    Kind::Shop => (3 + pick.min(1) + lean).clamp(3, 5),
-                    Kind::Bridgeback => (5 + lean).clamp(4, 6),
+                    Kind::House => (2 + pick + house_lift).clamp(2, 5),
+                    Kind::Shop => (3 + pick.min(1) + lift).clamp(3, 5),
+                    Kind::Bridgeback => (5 + lift).clamp(4, 6),
                     _ => 0,
                 };
                 lot.w = if lot.kind == Kind::House { 2 } else { 3 };
-                lot.cover = match (h >> 20) % 5 {
-                    0 => Cover::Clay,
-                    1 => Cover::Slate,
-                    _ => Cover::Copper,
-                };
+                lot.cover = recipe.covers[((h >> 20) % 5) as usize];
             }
             out.push(lot);
         }
@@ -331,7 +479,7 @@ fn lots(blocks: i32) -> Vec<Lot> {
 }
 
 /// Take the rail off the front gallery's bay round frame x `x` on storey `level`.
-fn open_rail(world: &mut World, root: Option<Entity>, level: i32, x: f64) {
+pub(crate) fn open_rail(world: &mut World, root: Option<Entity>, level: i32, x: f64) {
     let Some(children) = root.and_then(|r| world.get::<Children>(r)) else {
         return;
     };
@@ -358,7 +506,7 @@ fn open_rail(world: &mut World, root: Option<Entity>, level: i32, x: f64) {
 }
 
 /// A rope line from `a` to `b` (a tightrope, clothesline, lantern string or zip line).
-fn rope_line(world: &mut World, a: DVec3, b: DVec3, sag: f32, kind: u32, seed: u32) {
+pub(crate) fn rope_line(world: &mut World, a: DVec3, b: DVec3, sag: f32, kind: u32, seed: u32) {
     let d = b - a;
     let len = (d.x * d.x + d.z * d.z).sqrt();
     if len < 0.5 {
@@ -391,11 +539,8 @@ fn join(
         block_of(a.j) != block_of(b.j)
     };
     let mid = (a.c + b.c) * 0.5;
-    let gap = if canal {
-        PITCH + CANAL - 12.0
-    } else {
-        PITCH - 12.0
-    };
+    let gap = (b.c - a.c).dot(axis) - 12.0;
+    let wide = gap > 10.0;
     let h = hash(a.i * 3 + b.i, a.j * 3 + b.j, 7);
     // Where along the seam both decks are clear for a landing `reach` wide.
     let landing = |reach: f64, margin: f64| {
@@ -424,10 +569,30 @@ fn join(
                 yaw,
             );
         }
-    } else if r <= 0 {
+    } else if r == 0 || (r < 0 && !wide) {
         if let Some(off) = landing(1.3, 0.85) {
-            let bridge = KitPiece::new("rope_bridge", L).sized([(gap + 0.5) as f32, 0.45, 1.3]);
+            let sag = if wide { 0.8 } else { 0.45 };
+            let bridge = KitPiece::new("rope_bridge", L).sized([(gap + 0.5) as f32, sag, 1.3]);
             kit(world, bridge, mid + side * off, yaw);
+        }
+    } else if wide && r < 0 {
+        // A skiff moored halfway: a running leap on to it and another off.
+        let off = if h & 1 == 0 { 2.5 } else { -2.5 };
+        let at = mid + side * off;
+        let skiff = KitPiece::new("skiff", L).seed(h % 7);
+        kit(world, skiff, v(at.x, 0.0, at.z), yaw + FRAC_PI_2);
+    } else if wide {
+        // Layer 0: five piles in a staggered row, each hop under 2.6 m.
+        let off = if h & 1 == 0 { 3.0 } else { -3.0 };
+        for k in -2i32..=2 {
+            let d = k as f64 * gap / 6.0;
+            let at = mid + side * (off + (k.rem_euclid(2) as f64 - 0.5) * 0.7) + axis * d;
+            kit(
+                world,
+                KitPiece::new("pile", L).seed(h.wrapping_add(k as u32)),
+                v(at.x, 0.0, at.z),
+                0.0,
+            );
         }
     } else {
         // Layer 0: two piles to hop the canal on, each hop under 2.6 m.
@@ -447,13 +612,19 @@ fn join(
     if canal && r == 0 && fa.dot(axis) > 0.9 && fb.dot(axis) < -0.9 {
         // Face to face over a canal: rope bridges from gallery to gallery, landing before
         // each house's door.
-        for level in [1, 3] {
+        // A wide channel gets one high bridge, clear of the boats' poles.
+        let levels = if wide { [3, 1] } else { [1, 3] };
+        for level in levels {
             if a.gallery(level) && b.gallery(level) {
                 let span = gap + 2.0 * (4.0 - 1.3) + 0.3;
-                let bridge = KitPiece::new("rope_bridge", L).sized([span as f32, 0.7, 1.2]);
+                let sag = if wide { 1.1 } else { 0.7 };
+                let bridge = KitPiece::new("rope_bridge", L).sized([span as f32, sag, 1.2]);
                 kit(world, bridge, mid + DVec3::Y * (level as f64 * LEVEL), yaw);
                 open_rail(world, roots.0, level, 6.0);
                 open_rail(world, roots.1, level, 6.0);
+                if wide {
+                    break;
+                }
             }
         }
     }
@@ -526,11 +697,11 @@ fn join(
     }
 }
 
-/// The Concourse of Laurels and the Central Market, on Knot Square's open rafts.
-fn knot_square(world: &mut World, lots: &[Lot]) {
+/// The Concourse of Laurels and the Central Market, on Knot Square's open rafts: the middle
+/// of the Concourse's deck and of each market raft's.
+pub(crate) fn knot_square(world: &mut World, concourse: Option<DVec3>, markets: &[DVec3]) {
     let v = DVec3::new;
-    let find = |i, j| lots.iter().find(|l| l.i == i && l.j == j).copied();
-    if let Some(mid) = find(0, 0).map(|l| l.c) {
+    if let Some(mid) = concourse {
         let plinth = KitPiece::new("plinth", L).sized([1.8, 1.9, 1.8]);
         let top = plinth.size().y as f64;
         kit(world, plinth, mid, 0.0);
@@ -552,10 +723,7 @@ fn knot_square(world: &mut World, lots: &[Lot]) {
             );
         }
     }
-    for (n, (i, j)) in [(0, 1), (1, 1)].into_iter().enumerate() {
-        let Some(m) = find(i, j).map(|l| l.c) else {
-            continue;
-        };
+    for (n, &m) in markets.iter().enumerate() {
         for k in 0..3 {
             let x = -3.6 + k as f64 * 3.6;
             let seed = (n * 3 + k) as u32;
@@ -638,6 +806,91 @@ fn knot_square(world: &mut World, lots: &[Lot]) {
     }
 }
 
+/// What each ward sets down on its own rafts.
+fn dress(world: &mut World, lots: &[Lot]) {
+    let v = DVec3::new;
+    for lot in lots {
+        let h = hash(lot.i, lot.j, 11);
+        let turn = |k: u32| ((h >> (k * 3)) % 64) as f64 * 0.1;
+        match (lot.ward, lot.kind) {
+            // Rainworks: rain jars at the cisterns' feet.
+            (_, Kind::Cisterns) => {
+                for (k, (x, z)) in [(3.2, 6.7), (3.4, 8.3), (8.8, 6.7), (8.6, 8.3)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    part(world, "rain_jar", lot.at(v(x, 0.0, z)), turn(k as u32), 1.0);
+                }
+            }
+            // The Chainyards: a chain winch and casks under every crane.
+            (Ward::Chainyards, Kind::Yard) => {
+                part(
+                    world,
+                    "chain_winch",
+                    lot.at(v(5.2, 0.0, 6.9)),
+                    lot.yaw(turn(0)),
+                    1.0,
+                );
+                for (k, (x, z)) in [(6.4, 5.0), (7.0, 5.7), (5.6, 5.3)].into_iter().enumerate() {
+                    part(world, "cask", lot.at(v(x, 0.0, z)), turn(k as u32 + 1), 1.0);
+                }
+            }
+            // Reedwalk Yards: the day's eels and fish by the garden bench.
+            (Ward::Reedwalk, Kind::Garden) => {
+                for (k, (heap, x)) in [("eels", 3.1), ("fish", 3.75), ("", 4.4)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let at = lot.at(v(x, 0.0, 11.1 - (k % 2) as f64 * 0.12));
+                    part(world, "basket", at, turn(k as u32), 1.0);
+                    if !heap.is_empty() {
+                        part(
+                            world,
+                            heap,
+                            at + v(0.0, 0.25, 0.0),
+                            turn(k as u32) + 0.4,
+                            0.9,
+                        );
+                    }
+                }
+            }
+            // The Lantern Ward: lantern strings from under each mast's nest to the roofs
+            // round its court.
+            (Ward::Lantern, Kind::Mast) => {
+                let from = lot.at(v(7.6, NEST - 1.2, 7.2));
+                let ring = lots
+                    .iter()
+                    .filter(|l| l.built() && (l.i - lot.i).abs() <= 1 && (l.j - lot.j).abs() <= 1);
+                for (k, l) in ring.enumerate() {
+                    // The point of its eave nearest the mast.
+                    let (x0, x1, z0, z1) = l.rect();
+                    let rail = if l.kind == Kind::Bridgeback {
+                        1.3
+                    } else {
+                        0.15
+                    };
+                    let to = v(
+                        from.x.clamp(x0, x1),
+                        DECK + l.top() + rail,
+                        from.z.clamp(z0, z1),
+                    );
+                    if from.y - to.y >= 1.0 {
+                        rope_line(
+                            world,
+                            from,
+                            to,
+                            0.9,
+                            layers::LANTERNS,
+                            h.wrapping_add(k as u32),
+                        );
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Zip lines from a high point down to the nearest terraces.
 fn zip_lines(world: &mut World, lots: &[Lot], from: DVec3, most: usize, seed: u32) {
     let mut ends: Vec<(f64, DVec3)> = lots
@@ -674,6 +927,7 @@ fn build(world: &mut World, editor: &mut Editor, blocks: i32) {
             Kind::Garden => ("garden_raft", [3, 3, 0]),
             Kind::Yard => ("yard_raft", [3, 3, 0]),
             Kind::Mast => ("mast_raft", [3, 3, 0]),
+            Kind::Cisterns => ("cistern_raft", [3, 3, 0]),
             Kind::Open | Kind::Market => ("raft", [3, 3, 0]),
         };
         roots.push(stamp(
@@ -695,7 +949,13 @@ fn build(world: &mut World, editor: &mut Editor, blocks: i32) {
             }
         }
     }
-    knot_square(world, &lots);
+    let middle = |i: i32, j: i32| find(i, j).map(|k| lots[k].c);
+    let markets: Vec<DVec3> = [(0, 1), (1, 1)]
+        .into_iter()
+        .filter_map(|(i, j)| middle(i, j))
+        .collect();
+    knot_square(world, middle(0, 0), &markets);
+    dress(world, &lots);
     // Layer 4: zip lines from every mast's nest and from the bell-pylon.
     for (k, m) in lots.iter().filter(|l| l.kind == Kind::Mast).enumerate() {
         let nest = m.at(v(7.6, NEST + 1.05, 7.2));
@@ -748,6 +1008,83 @@ fn build(world: &mut World, editor: &mut Editor, blocks: i32) {
             yaw,
         );
     }
+    if blocks >= 2 {
+        // The harbour basin, where the southmost block would be: skiffs at the quays and an
+        // anchor post in the middle.
+        let basin = v(coord(0), 0.0, coord(3 * blocks));
+        kit(world, KitPiece::new("anchor", L).seed(7), basin, 0.0);
+        for (k, (x, z, yaw)) in [
+            (-17.5, -9.0, FRAC_PI_2 + 0.06),
+            (-17.3, 4.5, FRAC_PI_2 - 0.1),
+            (17.6, -4.0, FRAC_PI_2 + 0.12),
+            (17.4, 10.0, FRAC_PI_2),
+            (-6.0, -17.6, 0.08),
+            (7.5, -17.4, -0.1),
+            (3.0, 6.0, 0.7),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            kit(
+                world,
+                KitPiece::new("skiff", L).seed(k as u32 + 20),
+                basin + v(x, 0.0, z),
+                yaw,
+            );
+        }
+    }
+}
+
+/// `--script vantress_rafts`: twelve stamps of the three raft blueprints, each in its own
+/// variant, to see that no two come out alike.
+pub fn rafts(dir: impl Into<PathBuf>) -> ShotScript {
+    let v = DVec3::new;
+    let wait = std::env::var("VANTRESS_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            viewport_only(world);
+            crate::editor::new_scene(world, editor);
+            crate::scene_ops::clear_scene(world);
+            editor.history.clear();
+            editor.selection.clear();
+            editor.build.town = "vantress".into();
+            editor.grid = false;
+            editor.icons = false;
+            lake(world, v(0.0, 0.0, 0.0), 0.0);
+            let rows: [(&'static str, Style, Cover, i32); 3] = [
+                ("bridgeback", Style::Lacquer, Cover::Copper, 5),
+                ("shopstack", Style::Timber, Cover::Slate, 4),
+                ("raft_house", Style::Timber, Cover::Shingle, 3),
+            ];
+            for (j, (key, style, cover, n)) in rows.into_iter().enumerate() {
+                for i in 0..4 {
+                    let at = v(
+                        (i as f64 - 1.5) * PITCH,
+                        DECK,
+                        (j as f64 - 1.0) * (PITCH + 4.0),
+                    );
+                    let size = [3, 2, n - (i % 2)];
+                    let variant = 1 + (j as u32 * 4 + i as u32);
+                    stamp_varied(world, editor, key, size, style, Some(cover), at, 0, variant);
+                }
+            }
+        })),
+        Step::Wait(3),
+        Step::Do(Box::new(|world, _| hold_hour(world, 15.5))),
+        Step::Camera(v(16.0, 24.0, 54.0), v(0.0, 4.0, 0.0)),
+        Step::Wait(wait),
+        Step::Shot("370_twelve_stamps_no_two_alike"),
+        Step::Camera(v(-24.0, 6.0, 36.0), v(-8.0, 4.0, 12.0)),
+        Step::Wait(wait),
+        Step::Shot("371_raft_houses_close"),
+        Step::Camera(v(22.0, 9.0, 12.0), v(4.0, 6.0, -14.0)),
+        Step::Wait(wait),
+        Step::Shot("372_bridgebacks_close"),
+    ];
+    ShotScript::new(dir, steps)
 }
 
 /// The middle of Vantress in layers (`VANTRESS_BLOCKS=0` builds Knot Square's block alone).
@@ -761,6 +1098,10 @@ pub fn vantress(dir: impl Into<PathBuf>) -> ShotScript {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(30);
+    let from: u32 = std::env::var("VANTRESS_FROM")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
     let mc = (coord(1) + coord(2)) * 0.5;
     let mut steps = vec![
         Step::Do(Box::new(move |world, editor| {
@@ -778,11 +1119,14 @@ pub fn vantress(dir: impl Into<PathBuf>) -> ShotScript {
         Step::Wait(3),
         Step::Do(Box::new(|world, _| hold_hour(world, 17.2))),
     ];
-    fn shot(steps: &mut Vec<Step>, eye: DVec3, look: DVec3, frames: u32, name: &'static str) {
-        steps.push(Step::Camera(eye, look));
-        steps.push(Step::Wait(frames));
-        steps.push(Step::Shot(name));
-    }
+    // Shots numbered under `VANTRESS_FROM` are left out.
+    let shot = |steps: &mut Vec<Step>, eye: DVec3, look: DVec3, frames: u32, name: &'static str| {
+        if name[..3].parse::<u32>().is_ok_and(|n| n >= from) {
+            steps.push(Step::Camera(eye, look));
+            steps.push(Step::Wait(frames));
+            steps.push(Step::Shot(name));
+        }
+    };
     // The whole of it, then down through the layers.
     let s = &mut steps;
     shot(
@@ -842,5 +1186,69 @@ pub fn vantress(dir: impl Into<PathBuf>) -> ShotScript {
         wait,
         "347_west_canal_at_dusk",
     );
+    if blocks >= 2 {
+        // The greater city, ward by ward. `at` is a block's middle.
+        let at = |bi: i32, bj: i32| v(coord(bi * 3), 0.0, coord(bj * 3));
+        let wc = (coord(4) + coord(5)) * 0.5;
+        let far = coord(3 * blocks + 1) + 6.0;
+        s.push(Step::Do(Box::new(|world, _| hold_hour(world, 17.2))));
+        shot(
+            s,
+            v(far * 1.05, far * 0.85, far * 1.5),
+            v(-far * 0.1, 0.0, far * 0.08),
+            wait * 3,
+            "352_greater_vantress_from_the_south_east",
+        );
+        shot(
+            s,
+            v(16.0, 31.0, -wc + 26.0),
+            v(-8.0, 9.0, -wc - 40.0),
+            wait,
+            "353_argent_heights_over_the_north_channel",
+        );
+        shot(
+            s,
+            at(2, -2) + v(-17.0, 36.0, 19.0),
+            at(2, -2) + v(1.0, 0.0, -1.0),
+            wait,
+            "354_rainworks_cistern_courts",
+        );
+        shot(
+            s,
+            at(0, blocks) + v(34.0, 30.0, 34.0),
+            at(0, blocks) + v(-22.0, 2.0, -26.0),
+            wait,
+            "355_chainyards_and_the_harbour_basin",
+        );
+        shot(
+            s,
+            at(2, 2) + v(-30.0, 21.0, 30.0),
+            at(2, 2) + v(0.0, 2.0, -4.0),
+            wait,
+            "356_reedwalk_yards_under_thatch",
+        );
+        shot(
+            s,
+            v(wc + 0.5, 2.4, 44.0),
+            v(wc - 0.5, 5.5, -30.0),
+            wait,
+            "357_the_east_channel_from_a_skiff",
+        );
+        s.push(Step::Do(Box::new(|world, _| hold_hour(world, 18.9))));
+        shot(
+            s,
+            at(-2, 0) + v(26.0, 33.0, 24.0),
+            at(-2, 0) + v(-6.0, 9.0, -3.0),
+            wait,
+            "358_lantern_ward_at_dusk",
+        );
+        shot(
+            s,
+            v(-far * 1.0, far * 0.7, -far * 1.35),
+            v(far * 0.1, 0.0, far * 0.05),
+            wait,
+            "359_greater_vantress_at_dusk",
+        );
+    }
     ShotScript::new(dir, steps)
 }

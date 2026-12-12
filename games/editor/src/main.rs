@@ -81,6 +81,7 @@ mod shops_ui;
 mod shots;
 mod shots_kit;
 mod shots_vantress;
+mod shots_vantress_city;
 mod show;
 mod skills_ui;
 mod snap;
@@ -234,6 +235,9 @@ fn main() {
             Some("kit_compare") => shots_kit::kit_compare(dir),
             Some("kit_village") => shots_kit::kit_village(dir),
             Some("vantress") => shots_vantress::vantress(dir),
+            Some("vantress_rafts") => shots_vantress::rafts(dir),
+            Some("vantress_city") => shots_vantress_city::city(dir),
+            Some("vantress_models") => shots_vantress_city::models(dir),
             Some("town_names") => shots::town_names(dir),
             Some("town_crowd") => shots::town_crowd(dir),
             Some("play_stop") => shots::play_stop(dir),

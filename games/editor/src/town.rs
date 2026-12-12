@@ -39,6 +39,9 @@ pub struct BuildTool {
     pub cover: Option<Cover>,
     /// Roof it makes hipped roofs (all sides sloping) instead of gables.
     pub hip: bool,
+    /// Which layout a varied blueprint stamps next: 0 the plain one, any other number its
+    /// own (Vantress's rafts). Moves on after every stamp unless it is 0.
+    pub variant: u32,
     /// The blueprint a click stamps (a whole house, tower, market or raft), instead of a piece.
     pub blueprint: Option<&'static str>,
     /// The blueprint's size in cells and storeys (houses).
@@ -88,6 +91,7 @@ impl Default for BuildTool {
             style: Style::Timber,
             cover: None,
             hip: false,
+            variant: 0,
             blueprint: None,
             bp_size: [3, 2, 2],
             wall_from: None,
@@ -666,7 +670,14 @@ pub fn blueprint_at(
     exact: bool,
 ) -> Option<Transform> {
     let bp = crate::town_blueprints::find(tool.blueprint?)?;
-    let plan = crate::town_blueprints::plan(bp.key, tool.bp_size, tool.style, tool.cover, tool.hip);
+    let plan = crate::town_blueprints::plan_varied(
+        bp.key,
+        tool.bp_size,
+        tool.style,
+        tool.cover,
+        tool.hip,
+        tool.variant,
+    );
     let yaw = tool.turns as f64 * std::f64::consts::FRAC_PI_2;
     let rot = DQuat::from_rotation_y(yaw);
     let half = DVec3::new(plan.footprint[0] * 0.5, 0.0, plan.footprint[1] * 0.5);
@@ -705,7 +716,14 @@ pub fn blueprint_at(
 pub fn stamp(world: &mut World, editor: &mut Editor, root: Transform) -> Option<Entity> {
     let tool = &editor.build;
     let bp = crate::town_blueprints::find(tool.blueprint?)?;
-    let plan = crate::town_blueprints::plan(bp.key, tool.bp_size, tool.style, tool.cover, tool.hip);
+    let plan = crate::town_blueprints::plan_varied(
+        bp.key,
+        tool.bp_size,
+        tool.style,
+        tool.cover,
+        tool.hip,
+        tool.variant,
+    );
     let mut commands = Vec::new();
     let made = match plan.building.clone() {
         Some((name, use_)) => {
@@ -2343,16 +2361,17 @@ type Ghost = (Transform, Vec<(KitPiece, Transform)>, String);
 fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
     if tool.blueprint.is_some() {
         let root = tool.bp_hover?;
-        let plan = crate::town_blueprints::plan(
+        let plan = crate::town_blueprints::plan_varied(
             tool.blueprint?,
             tool.bp_size,
             tool.style,
             tool.cover,
             tool.hip,
+            tool.variant,
         );
         let key = format!(
-            "bp:{:?}:{:?}:{:?}:{:?}:{}",
-            tool.blueprint, tool.bp_size, tool.style, tool.cover, tool.hip
+            "bp:{:?}:{:?}:{:?}:{:?}:{}:{}",
+            tool.blueprint, tool.bp_size, tool.style, tool.cover, tool.hip, tool.variant
         );
         let items = plan.items.into_iter().map(|i| (i.piece, i.at)).collect();
         return Some((root, items, key));
@@ -2561,6 +2580,11 @@ pub fn brush(
             && let Some(root) = editor.build.bp_hover
         {
             stamp(world, editor, root);
+            // The next stamp of a varied blueprint is a different one.
+            let variant = &mut editor.build.variant;
+            if *variant != 0 {
+                *variant = variant.wrapping_mul(1_664_525).wrapping_add(1_013_904_223) | 1;
+            }
             clear_ghost(world, &mut editor.build);
         }
         return;

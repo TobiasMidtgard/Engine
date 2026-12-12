@@ -38,6 +38,7 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "gangway" => water::gangway(p, b),
         "anchor" => water::anchor(p, b),
         "water_tower" => water::water_tower(p, b),
+        "tank" => water::tank(p, b),
         "awning" => water::awning(p, b),
         "lantern" => water::lantern(p, b),
         "skiff" => water::skiff(p, b),

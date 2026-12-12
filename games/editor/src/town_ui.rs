@@ -48,6 +48,17 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             });
         ui.checkbox(&mut tool.hip, "Hipped")
             .on_hover_text("Roofs slope on all four sides instead of ending in gables");
+        let mut vary = tool.variant != 0;
+        if ui
+            .checkbox(&mut vary, "Vary")
+            .on_hover_text(
+                "Every stamp of a Vantress raft comes out different: where the house stands, \
+                 how its top steps back, its annex, its windows and the goods on its deck",
+            )
+            .changed()
+        {
+            tool.variant = vary as u32;
+        }
         ui.separator();
         ui.label(theme::dim("Storey"));
         let text = tool.level.map_or("Auto".to_string(), |l| l.to_string());

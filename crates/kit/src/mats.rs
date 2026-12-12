@@ -224,15 +224,18 @@ pub fn material(m: Mat) -> StandardMaterial {
             .with_triplanar()
             .with_tint_hex(0x9a2a1e)
             .with_roughness(0.34),
+        // Weathered to grey-brown by sun and swamp water.
         Mat::Deck => preset(P::WoodPlanks)
             .with_triplanar()
-            .with_tint_hex(0x7a6650),
+            .with_tint_hex(0x4c5557)
+            .with_roughness(0.82),
         Mat::Ceramic => hex(0xdcd6c6).with_roughness(0.22),
         Mat::Rope => hex(0x9b8358).with_roughness(0.95),
         Mat::ChainRed => preset(P::PaintedMetal).with_tint_hex(0x9a271b),
-        Mat::Algae => hex(0x1f6f66)
+        // Glow algae at the water line: a faint sheen after dark, not a lit edge at dusk.
+        Mat::Algae => hex(0x1c4f48)
             .with_roughness(0.6)
-            .with_emissive([0.1, 0.62, 0.58], 0.22),
+            .with_emissive([0.1, 0.62, 0.58], 0.04),
         Mat::LitWindow => hex(0xf0c890)
             .with_roughness(0.1)
             .with_emissive([1.0, 0.7, 0.4], 3.0),
