@@ -1011,3 +1011,92 @@ sha256 = "c85db9d5fe1c92e6389f0aff4e9c2d53ee1410b1032eda9f359edd86f871cbda"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/F.M.Audio/sounds/554762/"
 author = "F.M.Audio"
+
+# Doors: a wooden door slowly opening, its hinges creaking.
+[[file]]
+path = "audio/foley/doors/thebuilder15_door_creak_367052.ogg"
+url = "https://cdn.freesound.org/previews/367/367052_6090639-hq.ogg"
+sha256 = "1ede83738f7ac1711f844a1623f0f48d98c3c9cca2ade56ed89dcc9faefc91ac"
+license = "CC0-1.0"
+source = "https://freesound.org/people/TheBuilder15/sounds/367052/"
+author = "TheBuilder15"
+# Doors: a squeaky wooden door opening.
+[[file]]
+path = "audio/foley/doors/devern_door_open_381305.ogg"
+url = "https://cdn.freesound.org/previews/381/381305_2866779-hq.ogg"
+sha256 = "a9d91017e77a3a3d8cdc1e7583c2a9493a55c21cb17e5f29ee19c06568d987fd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/DeVern/sounds/381305/"
+author = "DeVern"
+# Doors: a squeaky wooden door opened quickly.
+[[file]]
+path = "audio/foley/doors/castironcarousel_squeaky_door_216878.ogg"
+url = "https://cdn.freesound.org/previews/216/216878_4049088-hq.ogg"
+sha256 = "68fdc4e16489cbc6b0dfe4ff69894d757181190d56a51f2d8b8decf3b7e42161"
+license = "CC0-1.0"
+source = "https://freesound.org/people/CastIronCarousel/sounds/216878/"
+author = "CastIronCarousel"
+# Doors: a creaky wooden door opening and closing, with its handle.
+[[file]]
+path = "audio/foley/doors/howardv_creaky_door_393800.ogg"
+url = "https://cdn.freesound.org/previews/393/393800_1654262-hq.ogg"
+sha256 = "45f732b095457180a04641deaaca599a128d4259f506b5bb7c6eb004cfa50ea0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/HowardV/sounds/393800/"
+author = "HowardV"
+# Doors: an old door creaking gently on its hinges.
+[[file]]
+path = "audio/foley/doors/federico_casazza_old_door_547996.ogg"
+url = "https://cdn.freesound.org/previews/547/547996_2549389-hq.ogg"
+sha256 = "ee4b669e4926bbb12db58b769bb54fb696277a9cf7be8f24f9285d6704513be6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Federico_Casazza/sounds/547996/"
+author = "Federico_Casazza"
+# Doors: a door creaking.
+[[file]]
+path = "audio/foley/doors/jagadamba_door_creak_270225.ogg"
+url = "https://cdn.freesound.org/previews/270/270225_4062622-hq.ogg"
+sha256 = "098dec15d704f5d18dbbec9cedf6c70f9cfacb82bf45d667573b6f693bb15753"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Jagadamba/sounds/270225/"
+author = "Jagadamba"
+# Doors: a wooden door closed with a little force.
+[[file]]
+path = "audio/foley/doors/inspectorj_wooden_door_close_411791.ogg"
+url = "https://cdn.freesound.org/previews/411/411791_5121236-hq.ogg"
+sha256 = "868086006af139a95341cfe6f7bb7a8a26ca652bbe5081089656251645d0c416"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/411791/"
+author = "InspectorJ"
+# Doors: a heavy wooden front door shut.
+[[file]]
+path = "audio/foley/doors/dwoboyle_heavy_door_close_151987.ogg"
+url = "https://cdn.freesound.org/previews/151/151987_2289019-hq.ogg"
+sha256 = "cba6910c03d7e15dd6491997bf84923732b7d7f86bd4565dedfeba682b959d8a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/DWOBoyle/sounds/151987/"
+author = "DWOBoyle"
+# Doors: a wooden door shut.
+[[file]]
+path = "audio/foley/doors/ecodios_wooden_door_shut_120007.ogg"
+url = "https://cdn.freesound.org/previews/120/120007_1990691-hq.ogg"
+sha256 = "6068c4c11e7ee7d609b4394f3854379e344c816c05322f30b407ad74fa735b5c"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/ecodios/sounds/120007/"
+author = "ecodios"
+# Doors: a wooden door shut, short.
+[[file]]
+path = "audio/foley/doors/mattruthsound_door_shut_381962.ogg"
+url = "https://cdn.freesound.org/previews/381/381962_7107243-hq.ogg"
+sha256 = "5bf9c2b85b0e9892282834ab7c52b66fe9e6b162bd1627b19775781f46ba8f66"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/MattRuthSound/sounds/381962/"
+author = "MattRuthSound"
+# Doors: a wooden door opened and shut mildly.
+[[file]]
+path = "audio/foley/doors/amholma_door_open_close_344360.ogg"
+url = "https://cdn.freesound.org/previews/344/344360_6128004-hq.ogg"
+sha256 = "efe10f44be158d666834778f695b223cd862ade187553b2950d275ba6ee9e3d8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/amholma/sounds/344360/"
+author = "amholma"

@@ -11,6 +11,7 @@ mod clips;
 pub mod combat;
 pub mod crowd;
 pub mod demo;
+pub mod doors;
 pub mod dsp;
 pub mod effects;
 mod fires;
@@ -161,6 +162,7 @@ impl Plugin for AudioPlugin {
                         fires::fire_ambience,
                         hearths::hearth_sounds,
                         bells::bell_sounds,
+                        doors::door_sounds,
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -273,6 +275,9 @@ pub struct AudioSettings {
     /// Timber with air or water under it sounds hollow under a step, creaky boards creak,
     /// and walkways hung over a drop groan on their ropes (`hollow.rs`).
     pub hollow_boards: bool,
+    /// Doors heard opening and shutting: latch, hinges, the leaf meeting the frame
+    /// (`doors.rs`), whoever moves them.
+    pub doors: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -317,6 +322,7 @@ impl Default for AudioSettings {
             moorings: true,
             frogs: true,
             hollow_boards: true,
+            doors: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

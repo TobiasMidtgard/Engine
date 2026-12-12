@@ -1942,3 +1942,62 @@ fn boards_over_water_sound_hollow_and_boards_on_the_ground_do_not() {
     // Off the raft: the foot is on no collider (planks laid on the ground in a game).
     assert_eq!(step(&mut app, DVec3::new(9.0, 0.6, 0.5)), 0);
 }
+
+#[test]
+fn a_door_is_heard_opening_and_shutting_but_not_when_it_first_appears() {
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let door = app
+        .world
+        .spawn((
+            engine_world::Portal {
+                open: 1.0,
+                ..Default::default()
+            },
+            Transform::from_xyz(3.0, 1.0, 0.0),
+        ))
+        .id();
+    let doors = |app: &mut App, frames: usize| {
+        let mut n = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("door"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    // Already open when it appears: nothing.
+    assert!(doors(&mut app, 5).is_empty());
+    app.world
+        .get_mut::<engine_world::Portal>(door)
+        .unwrap()
+        .open = 0.0;
+    let shut = doors(&mut app, 3);
+    assert!(
+        shut.len() == 1 && shut[0].starts_with("door.shut"),
+        "{shut:?}"
+    );
+    app.world
+        .get_mut::<engine_world::Portal>(door)
+        .unwrap()
+        .open = 1.0;
+    let open = doors(&mut app, 3);
+    assert!(
+        open.len() == 1 && open[0].starts_with("door.open"),
+        "{open:?}"
+    );
+    // A window's shutters are not a door.
+    app.world.spawn((
+        engine_world::Portal {
+            kind: engine_world::PortalKind::Window,
+            ..Default::default()
+        },
+        Transform::from_xyz(-3.0, 1.0, 0.0),
+    ));
+    assert!(doors(&mut app, 3).is_empty());
+}

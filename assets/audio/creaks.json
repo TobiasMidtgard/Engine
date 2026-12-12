@@ -395,6 +395,214 @@
      "snr": 28.6
     }
    ]
+  },
+  {
+   "species": "hinge",
+   "calls": [
+    "creak"
+   ],
+   "file": "audio/foley/doors/thebuilder15_door_creak_367052.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.06,
+     "end": 3.06,
+     "rms": 0.04183,
+     "snr": 29.0
+    }
+   ]
+  },
+  {
+   "species": "hinge",
+   "calls": [
+    "creak"
+   ],
+   "file": "audio/foley/doors/devern_door_open_381305.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.02,
+     "end": 1.86,
+     "rms": 0.05782,
+     "snr": 20.5
+    }
+   ]
+  },
+  {
+   "species": "hinge",
+   "calls": [
+    "creak"
+   ],
+   "file": "audio/foley/doors/castironcarousel_squeaky_door_216878.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.06,
+     "end": 0.74,
+     "rms": 0.02083,
+     "snr": 39.1
+    },
+    {
+     "start": 0.95,
+     "end": 2.38,
+     "rms": 0.00925,
+     "snr": 32.0
+    }
+   ]
+  },
+  {
+   "species": "hinge",
+   "calls": [
+    "creak"
+   ],
+   "file": "audio/foley/doors/howardv_creaky_door_393800.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.32,
+     "end": 4.01,
+     "rms": 0.04792,
+     "snr": 87.9
+    },
+    {
+     "start": 4.79,
+     "end": 5.94,
+     "rms": 0.05267,
+     "snr": 88.8
+    },
+    {
+     "start": 6.35,
+     "end": 7.26,
+     "rms": 0.10712,
+     "snr": 94.9
+    },
+    {
+     "start": 8.14,
+     "end": 9.26,
+     "rms": 0.08213,
+     "snr": 92.6
+    },
+    {
+     "start": 10.11,
+     "end": 10.84,
+     "rms": 0.02479,
+     "snr": 82.2
+    },
+    {
+     "start": 11.7,
+     "end": 12.47,
+     "rms": 0.0281,
+     "snr": 83.3
+    }
+   ]
+  },
+  {
+   "species": "hinge",
+   "calls": [
+    "creak"
+   ],
+   "file": "audio/foley/doors/federico_casazza_old_door_547996.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 24.48,
+     "end": 27.11,
+     "rms": 0.00171,
+     "snr": 33.1
+    },
+    {
+     "start": 27.84,
+     "end": 30.84,
+     "rms": 0.00132,
+     "snr": 30.9
+    },
+    {
+     "start": 58.74,
+     "end": 61.74,
+     "rms": 0.00111,
+     "snr": 29.4
+    }
+   ]
+  },
+  {
+   "species": "shut",
+   "calls": [
+    "creak"
+   ],
+   "file": "audio/foley/doors/inspectorj_wooden_door_close_411791.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 0.51,
+     "rms": 0.05118,
+     "snr": 71.1
+    }
+   ]
+  },
+  {
+   "species": "shut",
+   "calls": [
+    "creak"
+   ],
+   "file": "audio/foley/doors/dwoboyle_heavy_door_close_151987.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.07,
+     "end": 1.87,
+     "rms": 0.05748,
+     "snr": 39.1
+    }
+   ]
+  },
+  {
+   "species": "shut",
+   "calls": [
+    "creak"
+   ],
+   "file": "audio/foley/doors/ecodios_wooden_door_shut_120007.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 0.57,
+     "rms": 0.02974,
+     "snr": 27.4
+    }
+   ]
+  },
+  {
+   "species": "shut",
+   "calls": [
+    "creak"
+   ],
+   "file": "audio/foley/doors/mattruthsound_door_shut_381962.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.26,
+     "rms": 0.04158,
+     "snr": 57.7
+    }
+   ]
+  },
+  {
+   "species": "shut",
+   "calls": [
+    "creak"
+   ],
+   "file": "audio/foley/doors/amholma_door_open_close_344360.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 4.44,
+     "end": 5.39,
+     "rms": 0.04505,
+     "snr": 44.3
+    }
+   ]
   }
  ]
 }
