@@ -38,6 +38,7 @@ pub mod vehicle;
 mod water;
 pub mod wav;
 pub mod woods;
+pub mod work;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -89,6 +90,7 @@ impl Plugin for AudioPlugin {
             )
             .insert_resource(Audio::new())
             .add_message::<AudioCue>()
+            .add_message::<engine_world::animation::AnimationEvent>()
             .shift_messages::<AudioCue>()
             .add_message::<bells::RingBell>()
             .shift_messages::<bells::RingBell>()
@@ -163,6 +165,7 @@ impl Plugin for AudioPlugin {
                         hearths::hearth_sounds,
                         bells::bell_sounds,
                         doors::door_sounds,
+                        work::work_sounds,
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -278,6 +281,9 @@ pub struct AudioSettings {
     /// Doors heard opening and shutting: latch, hinges, the leaf meeting the frame
     /// (`doors.rs`), whoever moves them.
     pub doors: bool,
+    /// Villagers heard at their work: an anvil, a hoe, a knife, a pot, tankards, coins
+    /// (`work.rs`).
+    pub work: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -323,6 +329,7 @@ impl Default for AudioSettings {
             frogs: true,
             hollow_boards: true,
             doors: true,
+            work: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

@@ -2001,3 +2001,53 @@ fn a_door_is_heard_opening_and_shutting_but_not_when_it_first_appears() {
     ));
     assert!(doors(&mut app, 3).is_empty());
 }
+
+#[test]
+fn villagers_at_work_are_heard_on_their_blows() {
+    use engine_world::animation::{AnimationEvent, AnimationParams};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let body = |app: &mut App, action: &str, x: f64| {
+        let mut p = AnimationParams::default();
+        p.set(action, 1.0);
+        app.world.spawn((p, Transform::from_xyz(x, 0.0, 2.0))).id()
+    };
+    let smith = body(&mut app, "hammer", 4.0);
+    // Sitting is not work.
+    let sitter = body(&mut app, "sit", -2.0);
+    let cues = |app: &mut App, frames: usize, strike: Option<Entity>| {
+        let mut n = Vec::new();
+        for f in 0..frames {
+            if f == 0
+                && let Some(e) = strike
+            {
+                app.world.write_message(AnimationEvent {
+                    entity: e,
+                    name: "strike".into(),
+                    bone: Some("hand_r".into()),
+                });
+            }
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("work"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    // The animation keeps time: its strike is heard at once, and its beat isn't doubled.
+    let first = cues(&mut app, 3, Some(smith));
+    assert_eq!(first, vec!["work.hammer".to_string()], "{first:?}");
+    // The sitter's strike event (a clip that isn't work) is not.
+    assert!(cues(&mut app, 3, Some(sitter)).is_empty());
+    // While the animation keeps time nothing else plays; when it stops sending, the smith
+    // keeps the clip's own beat (1.1 s).
+    let quiet = cues(&mut app, 60, None);
+    assert!(quiet.is_empty(), "{quiet:?}");
+    let own = cues(&mut app, 150, None);
+    let n = own.iter().filter(|c| *c == "work.hammer").count();
+    assert!((3..=6).contains(&n), "{own:?}");
+}

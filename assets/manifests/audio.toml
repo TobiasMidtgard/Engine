@@ -1100,3 +1100,123 @@ sha256 = "efe10f44be158d666834778f695b223cd862ade187553b2950d275ba6ee9e3d8"
 license = "CC0-1.0"
 source = "https://freesound.org/people/amholma/sounds/344360/"
 author = "amholma"
+# Work: four blows of a hammer on white-hot steel over a 100 kg anvil.
+[[file]]
+path = "audio/foley/work/ldezem_anvil_hot_steel_386121.ogg"
+url = "https://cdn.freesound.org/previews/386/386121_1655965-hq.ogg"
+sha256 = "e1490023a7a370a47de3168fd6fb520537176140faf0106fb77cbe124038d93b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ldezem/sounds/386121/"
+author = "ldezem"
+# Work: one hammer blow on hot steel over an anvil.
+[[file]]
+path = "audio/foley/work/ldezem_anvil_hot_steel_386123.ogg"
+url = "https://cdn.freesound.org/previews/386/386123_1655965-hq.ogg"
+sha256 = "e9d51bb78c83af23cf0d36dba0305b7591dbdcacf69e5f1519761c7a58cf73f8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ldezem/sounds/386123/"
+author = "ldezem"
+# Work: a steel hammer on hot steel over a large anvil.
+[[file]]
+path = "audio/foley/work/benboncan_anvil_103628.ogg"
+url = "https://cdn.freesound.org/previews/103/103628_634166-hq.ogg"
+sha256 = "9443a6314d316757949983e2cbb92745b3a04ae46e52fadc9641a2a2bd85e90c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/103628/"
+author = "Benboncan"
+# Work: a steel hammer on hot steel over a large anvil, again.
+[[file]]
+path = "audio/foley/work/benboncan_anvil_103630.ogg"
+url = "https://cdn.freesound.org/previews/103/103630_634166-hq.ogg"
+sha256 = "85c6252fb1664741929cec7b0f082b45f6bbc4d17aada7bc40da82ab1441f7ad"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/103630/"
+author = "Benboncan"
+# Work: hoeing sandy loam with small stones.
+[[file]]
+path = "audio/foley/work/benboncan_hoe_73495.ogg"
+url = "https://cdn.freesound.org/previews/73/73495_634166-hq.ogg"
+sha256 = "94ca516c35aa51bd6370e4737b655ee8be19e529b3051df2c4e800359af1cf09"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/73495/"
+author = "Benboncan"
+# Work: hoeing lightly in sandy loam.
+[[file]]
+path = "audio/foley/work/benboncan_hoe_73494.ogg"
+url = "https://cdn.freesound.org/previews/73/73494_634166-hq.ogg"
+sha256 = "271c26ae2d3a2a949c8e487032672cda58487176b4be31161aecbbc476a57d31"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/73494/"
+author = "Benboncan"
+# Work: a small shovel digging into grass and dirt.
+[[file]]
+path = "audio/foley/work/dr19_shovel_dirt_353907.ogg"
+url = "https://cdn.freesound.org/previews/353/353907_5984825-hq.ogg"
+sha256 = "c4b9b510b96e91219569721c0e87ebe323f5e2dda7335d6301f52e7cb756cc81"
+license = "CC0-1.0"
+source = "https://freesound.org/people/dr19/sounds/353907/"
+author = "dr19"
+# Work: a kitchen knife chopping on a wooden board.
+[[file]]
+path = "audio/foley/work/klankbeeld_chopping_knife_237359.ogg"
+url = "https://cdn.freesound.org/previews/237/237359_1648170-hq.ogg"
+sha256 = "7bb3785d94bcac8cfede875b3384849b61d75b161109932a323fd4fe550baa57"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/klankbeeld/sounds/237359/"
+author = "klankbeeld"
+# Work: cutting peppers on a chopping board.
+[[file]]
+path = "audio/foley/work/spanrucker_cutting_peppers_272220.ogg"
+url = "https://cdn.freesound.org/previews/272/272220_220835-hq.ogg"
+sha256 = "6a793ed64b97a65fba741508be369f1e4deed3132a0b09d36958c5f1d7668951"
+license = "CC0-1.0"
+source = "https://freesound.org/people/spanrucker/sounds/272220/"
+author = "spanrucker"
+# Work: a metal pot of water simmering on a stove.
+[[file]]
+path = "audio/foley/work/kyles_pot_simmering_635618.ogg"
+url = "https://cdn.freesound.org/previews/635/635618_612689-hq.ogg"
+sha256 = "689453de84bd10b6f0813da703eaa2982451d559afde0b540f558a0abb3924a1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/635618/"
+author = "kyles"
+# Work: a handful of coins spilled onto a wooden desk.
+[[file]]
+path = "audio/foley/work/clairinski_coin_spill_184372.ogg"
+url = "https://cdn.freesound.org/previews/184/184372_2379373-hq.ogg"
+sha256 = "b31338be0bcd2761f5615c77e54ce4c841d6970dda8841f9b043e4bae428c8fb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/clairinski/sounds/184372/"
+author = "clairinski"
+# Work: coins sorted in the hand and dropped on a table.
+[[file]]
+path = "audio/foley/work/rightpurdy_change_on_table_243517.ogg"
+url = "https://cdn.freesound.org/previews/243/243517_2426942-hq.ogg"
+sha256 = "687e3a663c7a6665a7b4c6628bb8cdbf2e44e66f0a8abe0e4b30f1056b248cfb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/rightpurdy/sounds/243517/"
+author = "rightpurdy"
+# Work: a pint glass set down hard on a wooden table.
+[[file]]
+path = "audio/foley/work/kyles_pint_glass_down_454222.ogg"
+url = "https://cdn.freesound.org/previews/454/454222_612689-hq.ogg"
+sha256 = "f7935c46a94c276992483aacff70384e55a51a2fca55535a4657878ea542ec28"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/454222/"
+author = "kyles"
+# Work: a cup set down on a table.
+[[file]]
+path = "audio/foley/work/atlaslives_cup_on_table_96185.ogg"
+url = "https://cdn.freesound.org/previews/96/96185_1471442-hq.ogg"
+sha256 = "9cf5a141e248a01c578bb1b0c0660519211cc93c2d71ff6356521d17e2421989"
+license = "CC0-1.0"
+source = "https://freesound.org/people/atlaslives/sounds/96185/"
+author = "atlaslives"
+# Work: a plate and a mug set on and lifted off a table.
+[[file]]
+path = "audio/foley/work/woodstokk_plate_mug_538378.ogg"
+url = "https://cdn.freesound.org/previews/538/538378_6316190-hq.ogg"
+sha256 = "f7099c53ab1ed2cb4365b5858eade00b3655fc6fee4d8284d84e7e5460f034bf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Woodstokk/sounds/538378/"
+author = "Woodstokk"
