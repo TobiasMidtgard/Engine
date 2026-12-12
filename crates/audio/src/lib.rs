@@ -22,6 +22,7 @@ pub mod frogs;
 pub mod hearths;
 pub mod hollow;
 pub mod layers;
+pub mod merry;
 mod mill;
 pub mod mixer;
 pub mod moorings;
@@ -32,6 +33,7 @@ pub mod recordings;
 pub mod roof;
 mod rooms;
 pub mod samples;
+mod singing;
 pub mod speech;
 pub mod spells;
 pub mod stream;
@@ -105,6 +107,7 @@ impl Plugin for AudioPlugin {
             .add_message::<engine_world::GrowthPulse>()
             .add_message::<engine_world::MindEffect>()
             .add_message::<engine_world::Died>()
+            .add_message::<engine_world::StoryEvent>()
             .shift_messages::<AudioCue>()
             .add_message::<bells::RingBell>()
             .shift_messages::<bells::RingBell>()
@@ -184,6 +187,7 @@ impl Plugin for AudioPlugin {
                         spells::spell_sounds,
                         aftermath::aftermath_sounds,
                         town::town_sounds,
+                        merry::merry_sounds,
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -315,6 +319,10 @@ pub struct AudioSettings {
     /// A town heard from a strategy camera: each building at its trade, the bustle round the
     /// ground in view, the wind and sea from on high (`town.rs`).
     pub town: bool,
+    /// Music where people make it and a merry room: the dance's piper (bagpipe, or pipe and
+    /// tabor) or sung carole, claps, the inn's drinking songs, toasts, a brawl's ring and fists
+    /// (`merry.rs`).
+    pub merry: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -365,6 +373,7 @@ impl Default for AudioSettings {
             spells: true,
             aftermath: true,
             town: true,
+            merry: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

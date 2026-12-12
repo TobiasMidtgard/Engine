@@ -2187,3 +2187,89 @@ fn spell_aftermath_is_heard_once_and_repeated_beams_are_one_sound() {
     }
     assert_eq!(beams, vec!["spell.storm.beam".to_string()]);
 }
+
+#[test]
+fn the_dance_has_its_music_and_the_inn_its_song_and_brawl() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let body = |app: &mut App, param: &str, x: f64, z: f64| {
+        let mut p = AnimationParams::default();
+        p.set(param, 1.0);
+        app.world.spawn((p, Transform::from_xyz(x, 0.0, z))).id()
+    };
+    let cues = |app: &mut App, frames: usize| {
+        let mut n: Vec<String> = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(msgs.iter_current_update_messages().map(|c| c.name.clone()));
+        }
+        n
+    };
+    // A ring dancing round a piper 20 m off, with someone clapping.
+    app.world.write_message(StoryEvent {
+        kind: "dance".into(),
+        ..Default::default()
+    });
+    let piper = body(&mut app, "pipe", 20.0, 0.0);
+    let dancers: Vec<Entity> = (0..6)
+        .map(|k| {
+            body(
+                &mut app,
+                "dance",
+                20.0 + 3.0 * (k as f64).cos(),
+                3.0 * (k as f64).sin(),
+            )
+        })
+        .collect();
+    body(&mut app, "clap", 26.0, 0.0);
+    let got = cues(&mut app, 10);
+    assert_eq!(
+        got.iter().filter(|c| *c == "merry.dance").count(),
+        1,
+        "{got:?}"
+    );
+    assert!(app.world.resource::<Audio>().voice_count() >= 1);
+    // A song at a table far off is not heard; a brawl ring nearby is, with its blows.
+    for k in 0..4 {
+        body(&mut app, "sing", -200.0 + k as f64, 0.0);
+    }
+    let a = body(&mut app, "brawl", 2.0, -3.0);
+    let b = body(&mut app, "brawl", 3.0, -3.0);
+    for k in 0..3 {
+        body(&mut app, "cheer", 2.5 + (k as f64 - 1.0) * 1.5, -5.0);
+    }
+    let got = cues(&mut app, 5);
+    assert!(got.iter().any(|c| c == "merry.ring"), "{got:?}");
+    assert!(!got.iter().any(|c| c == "merry.song"), "{got:?}");
+    app.world.write_message(AnimationTrigger {
+        entity: a,
+        name: "punch".into(),
+    });
+    app.world.write_message(AnimationTrigger {
+        entity: b,
+        name: "flinch".into(),
+    });
+    app.world
+        .get_mut::<AnimationParams>(b)
+        .unwrap()
+        .set("knocked_down", 1.0);
+    let got = cues(&mut app, 3);
+    assert!(got.iter().any(|c| c == "merry.fall"), "{got:?}");
+    // The dance over: its music stops.
+    app.world
+        .get_mut::<AnimationParams>(piper)
+        .unwrap()
+        .set("pipe", 0.0);
+    for e in dancers {
+        app.world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set("dance", 0.0);
+    }
+    let got = cues(&mut app, 120);
+    assert!(!got.iter().any(|c| c == "merry.dance"), "{got:?}");
+}
