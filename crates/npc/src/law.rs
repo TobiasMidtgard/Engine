@@ -177,6 +177,11 @@ pub struct Hue {
     pub goal: Option<DVec3>,
     /// Shocked until this time (the "aghast" pose).
     pub aghast_until: f64,
+    /// Hunting for them ([`crate::hunt`]): the place it took (an index into the hue's
+    /// places), when it took it, when it got there (NaN: not yet).
+    pub hunt: Option<(u16, f64, f64)>,
+    /// Has hunted for them (told once).
+    pub hunted: bool,
 }
 
 impl Hue {
@@ -196,6 +201,8 @@ impl Hue {
             mark: None,
             goal: None,
             aghast_until: now,
+            hunt: None,
+            hunted: false,
         }
     }
 }
@@ -221,6 +228,9 @@ pub struct HueAndCry {
     /// The culprit has taken sanctuary (in a church, a chapel or a shrine) after being
     /// stopped: the watch waits at the door ([`sanctuary`]).
     pub sanctuary: bool,
+    /// Lost sight of: the places to look ([`crate::hunt`]) and how far out they reach.
+    pub search: Vec<crate::hunt::SearchSpot>,
+    pub rings: u8,
 }
 
 /// A crime the game or a blow has told of, not yet looked at.
@@ -263,6 +273,8 @@ pub struct Crimes {
     /// How well lit those the game measures are (0 dark .. 1 lamp-lit or day), this step
     /// ([`engine_world::LightOnBody`]).
     pub lit: Vec<(Entity, f32)>,
+    /// Places to hide (spots the game marks [`crate::hunt::HIDE`]), while a hue is up.
+    pub hides: Vec<DVec3>,
 }
 
 impl Crimes {
@@ -308,6 +320,8 @@ impl Crimes {
                 accosted: false,
                 resisted: false,
                 sanctuary: false,
+                search: Vec::new(),
+                rings: 0,
             }),
         }
     }
@@ -914,6 +928,19 @@ pub(crate) fn hue_want(
             if let Some(h) = c.hue_mut(culprit)
                 && now >= h.last_seen.1
             {
+                // Found again after a hunt: the places are forgotten.
+                if !h.search.is_empty() && now - h.last_seen.1 >= crate::hunt::GRACE_S {
+                    events.push(said(
+                        "found",
+                        culprit,
+                        Some(a.me),
+                        h.crime,
+                        &room_name(a.indoors, at),
+                        0.0,
+                    ));
+                    h.search.clear();
+                    h.rings = 0;
+                }
                 h.last_seen = (at, now);
             }
         }
@@ -1001,6 +1028,14 @@ pub(crate) fn hue_want(
             hue.goal = Some(crate::errands::gap_point(a.pos, known, gap));
         }
     };
+    // Lost sight of: the guards and the able-bodied look for them.
+    if matches!(hue.role, HueRole::Guard | HueRole::Chase) && !sees {
+        if let Some(w) = crate::hunt::hunt_want(hue, c, who, a, &want, events, barks, noise) {
+            return Some(w);
+        }
+    } else {
+        hue.hunt = None;
+    }
     match hue.role {
         HueRole::Warn => {
             // The owner keeps an eye on them in the house itself (it hears them, too).

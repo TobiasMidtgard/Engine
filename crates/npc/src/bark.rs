@@ -84,6 +84,10 @@ pub enum BarkLine {
     DoIKnowYou,
     /// Seen through: "You're not one of us!"
     NotOneOfUs,
+    /// The hue lost sight of them: "Where'd they go? Spread out!"
+    SpreadOut,
+    /// Looked and found no one: "Not here."
+    NotHere,
 }
 
 impl BarkLine {
@@ -124,6 +128,8 @@ impl BarkLine {
             BarkLine::Nothing => "nothing",
             BarkLine::DoIKnowYou => "do_i_know_you",
             BarkLine::NotOneOfUs => "not_one_of_us",
+            BarkLine::SpreadOut => "spread_out",
+            BarkLine::NotHere => "not_here",
         }
     }
 }

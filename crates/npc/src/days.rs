@@ -2020,6 +2020,18 @@ pub(crate) fn live_days(
         law.regards
             .of
             .extend(law.regard_of.iter().map(|(e, r)| (e, *r)));
+        // Places to hide, for a hunt.
+        law.crimes.hides.clear();
+        if !law.crimes.hues.is_empty() {
+            law.crimes.hides.extend(
+                infos
+                    .iter()
+                    .filter(
+                        |i| matches!(&i.spot.kind, SpotKind::Other(k) if k == crate::hunt::HIDE),
+                    )
+                    .map(|i| i.at),
+            );
+        }
         law.crimes.lit.clear();
         law.crimes
             .lit

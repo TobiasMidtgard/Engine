@@ -30,6 +30,7 @@ pub mod features;
 pub mod grenade;
 pub mod guard;
 pub mod habitat;
+pub mod hunt;
 pub mod instinct;
 pub mod intent_body;
 pub mod law;
