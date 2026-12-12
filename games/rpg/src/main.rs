@@ -40,6 +40,7 @@ mod down;
 mod farmer;
 mod film;
 mod flow;
+mod footing;
 mod halfbell;
 mod hud;
 mod lamps;
@@ -303,6 +304,7 @@ fn main() {
     sneak::register(&mut app);
     standing::register(&mut app);
     down::register(&mut app);
+    footing::register(&mut app);
     app.add_systems(
         Startup,
         (
