@@ -527,6 +527,19 @@ compresses and stretches.
   drooping mouth, pain's squinting grimace. The tongue (a joint ending in `tongue`) is
   shaded as inside the mouth (`SkinVertex::cavity`), so it no longer mirrors the sky.
   `talk_shots moods` draws the same line said in each mood.
+- **Merrymaking (`merry.rs`, `build/humanoid/merry.rs`).** The game's `dance`, `pipe`,
+  `clap` and `count` (0 or 1, as the NPC module's ring dance and hide and seek set them) are
+  eased into `dancing`, `piping`, `clapping` and `counting`, each a layer above the hips over
+  whatever the legs do. Dancers hold their arms low and out with the hands half closed, the
+  chest and head bobbing on the steps; next to each other in a ring (on each other's left
+  and right, shoulders within both arms' reach) they take hands: each pair's hands meet at
+  the lowest point both arms reach, a little ahead, by two-bone IK (`merry::join_hands`,
+  after the reach IK), so a child and a grown-up meet nearer the child. A piper holds a pipe
+  at the lips in both hands (`tools::Tool::Pipe`, attached to the head; the clip's IK puts the
+  hands on it), the head bobbing and the trunk swaying; onlookers clap palm to palm twice a
+  second; a child counting bows its head with a hand flat over each eye.
+  `generated_shots merry <rocketbox dir>` films a ring of eight round a piper with onlookers
+  and a counting child (`MERRY_OFF`, `MERRY_FILM`, `MERRY_AT`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

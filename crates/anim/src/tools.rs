@@ -2,8 +2,9 @@
 //! [`crate::build::humanoid::HOE`]): a smith's hand hammer in the right fist while `hammer`
 //! is up, a long-handled hoe while `hoe` is, its blade on the ground ahead of the fists
 //! (wherever the hoeing takes them); a ladle to `cook`, a kitchen knife to `chop`, a tankard
-//! and a cloth to `serve`, a staff to `watch` with ([`crate::build::humanoid::COOK`] and the
-//! rest). Taken up when the parameter rises, gone when it drops.
+//! and a cloth to `serve`, a staff to `watch` with, a pipe at the lips to `pipe` for a dance
+//! ([`crate::build::humanoid::COOK`] and the rest). Taken up when the parameter rises,
+//! gone when it drops.
 
 use engine_core::prelude::*;
 use engine_render::{MeshRenderer, Shape, StandardMaterial};
@@ -12,7 +13,9 @@ use engine_world::animation::AnimationParams;
 use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
-use crate::build::humanoid::{CHOP, COOK, HAMMER, HOE, SERVE, WATCH};
+use crate::build::humanoid::{
+    CHOP, COOK, HAMMER, HOE, MOUTH, PIPE, PIPE_DIR, PIPE_LENGTH, SERVE, WATCH,
+};
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::grip::{GripPresets, HeldItems};
 use crate::xform::Xf;
@@ -27,6 +30,8 @@ pub enum Tool {
     /// A tankard in the left hand, a cloth in the right.
     Tankard,
     Staff,
+    /// A wooden pipe at the lips, played for a dance.
+    Pipe,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -150,6 +155,27 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
+        Tool::Pipe => {
+            // At the lips in the head's frame (the hands are posed onto it), a darker bell
+            // at its end.
+            let d = PIPE_DIR.normalize();
+            vec![
+                (
+                    "head",
+                    cyl(0.0105, PIPE_LENGTH),
+                    StandardMaterial::hex(0x6e4f32).with_roughness(0.6),
+                    MOUTH + d * (PIPE_LENGTH * 0.5 + 0.005),
+                    along(d),
+                ),
+                (
+                    "head",
+                    cyl(0.017, 0.035),
+                    StandardMaterial::hex(0x4a3320).with_roughness(0.6),
+                    MOUTH + d * (PIPE_LENGTH - 0.012),
+                    along(d),
+                ),
+            ]
+        }
         // The staff stands on the ground (a [`HoePart`]), not in the fist's frame.
         _ => Vec::new(),
     }
@@ -185,6 +211,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Tankard)
         } else if params.get(WATCH) > 0.5 {
             Some(Tool::Staff)
+        } else if params.get(PIPE) > 0.5 {
+            Some(Tool::Pipe)
         } else {
             None
         };
@@ -348,6 +376,20 @@ pub(crate) fn take_up_tools(
                             &preset,
                         ));
                     gripped = true;
+                }
+            }
+            Some(Tool::Pipe) => {
+                for (bone, shape, material, offset, rotation) in held_parts(Tool::Pipe) {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                BoneAttachment::new(person, bone).with_offset(offset, rotation),
+                            ))
+                            .id(),
+                    );
                 }
             }
             None => {}

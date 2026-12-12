@@ -2,7 +2,7 @@
 //! offscreen, beside a person on its own hand-made rig.
 //!
 //! ```text
-//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|greet|jobs|probe|animals|animal_probe|animal_dump|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
+//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|greet|jobs|merry|probe|animals|animal_probe|animal_dump|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
 //! ```
 //!
 //! `models_dir` holds generator-style files (any of them may be missing):
@@ -35,6 +35,11 @@
 //! * `robe`: frames at 30 fps close on the first person's legs from the side, walking then
 //!   running (a robe swinging).
 //! * `animal_film`: frames at 30 fps of the horse walking, grazing and lying down.
+//! * `merry`: a rest day on the green: eight people dance a branle ring round a piper, three
+//!   look on clapping and a child counts at a tree (Rocketbox people in `models_dir`, see
+//!   [`merry_people`]). Stills at `MERRY_AT` seconds (`wide`, `hands`, `piper`, `clap`,
+//!   `count`), or with `MERRY_FILM=1` frames at 30 fps circling the ring; `MERRY_OFF=1` leaves
+//!   the merrymaking parameters down (as before the module played them).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -388,6 +393,10 @@ fn main() {
     }
     if mode == "jobs" {
         jobs(&models, &out, width, height);
+        return;
+    }
+    if mode == "merry" {
+        merry(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -1239,4 +1248,214 @@ fn animals(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
     set(&mut s, "lie", 1.0);
     s.run(4.0);
     shoot(&mut s, "a3_lie");
+}
+
+/// The people of [`merry`]: (file in the models dir or fetched, height m).
+fn merry_people(models: &std::path::Path) -> Vec<(String, f32)> {
+    let file = |f: &str| {
+        let p = models.join(f);
+        if p.exists() {
+            p.to_string_lossy().into_owned()
+        } else {
+            format!("anim/characters/{f}")
+        }
+    };
+    [
+        // The ring (eight, a girl among them).
+        ("Female_Adult_01.glb", 1.66),
+        ("Male_Adult_01.glb", 1.80),
+        ("Female_Adult_05.glb", 1.70),
+        ("Male_Adult_08.glb", 1.83),
+        ("Female_Child_01.glb", 1.32),
+        ("Male_Adult_05.glb", 1.78),
+        ("walker.glb", 1.80),
+        ("athlete.glb", 1.73),
+        // The piper.
+        ("lifter.glb", 1.76),
+        // Onlookers clapping.
+        ("chef.glb", 1.65),
+        ("reacher.glb", 1.74),
+        // The child counting.
+        ("Male_Child_01.glb", 1.25),
+    ]
+    .into_iter()
+    .map(|(f, h)| (file(f), h))
+    .collect()
+}
+
+/// Ring radius, m, and the branle's beat, s.
+const RING: f64 = 1.35;
+const BEAT: f64 = 0.5;
+
+/// How far round the ring (radians, positive to the dancers' left) after `t` seconds of a
+/// branle: a double left (two beats, each a step and a close) and a single right (one beat),
+/// each beat eased; and how far in toward the middle (m), the ring drawing in on the double.
+fn branle(t: f64) -> (f64, f64) {
+    let step = 0.3 / RING;
+    let beats = t / BEAT;
+    let cycle = (beats / 3.0).floor();
+    let b = beats - cycle * 3.0;
+    let ease = |x: f64| {
+        let x = x.clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let round = cycle * step
+        + if b < 2.0 {
+            ease(b / 2.0) * 2.0 * step
+        } else {
+            2.0 * step - ease(b - 2.0) * step
+        };
+    let inward = 0.12 * (std::f64::consts::PI * b / 3.0).sin();
+    (round, inward)
+}
+
+fn merry(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{CLAP, COUNT, DANCE, PIPE};
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("MERRY_OFF").is_ok();
+    let film = std::env::var("MERRY_FILM").is_ok();
+    let at: f64 = std::env::var("MERRY_AT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(4.2);
+    let secs: f64 = std::env::var("MERRY_SECS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(9.0);
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(40 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    // Facing -Z at yaw 0: a yaw turns the face toward (-sin, -cos).
+    let facing = |from: DVec3, to: DVec3| {
+        let d = to - from;
+        (-d.x).atan2(-d.z) as f32
+    };
+    let n = 8;
+    let ring_at = |i: usize, t: f64| {
+        let (round, inward) = branle(t);
+        let a = i as f64 / n as f64 * std::f64::consts::TAU + round;
+        let r = RING - inward;
+        DVec3::new(a.cos() * r, 0.0, a.sin() * r)
+    };
+    let dancers: Vec<Entity> = (0..n)
+        .map(|i| {
+            let p = ring_at(i, 0.0);
+            spawn(&mut s, i, p, facing(p, DVec3::ZERO))
+        })
+        .collect();
+    let piper = spawn(&mut s, 8, DVec3::ZERO, 0.0);
+    let clappers = [
+        (DVec3::new(-2.45, 0.0, 0.7), 9),
+        (DVec3::new(-0.6, 0.0, -3.0), 10),
+    ]
+    .map(|(p, i)| spawn(&mut s, i, p, facing(p, DVec3::ZERO)));
+    // Its back to the ring, facing a tree.
+    let counter_at = DVec3::new(2.7, 0.0, -1.5);
+    let away = DVec3::new(counter_at.x, 0.0, counter_at.z).normalize();
+    let tree_at = counter_at + away * 0.62;
+    let counter = spawn(&mut s, 11, counter_at, facing(counter_at, tree_at));
+    let trunk = Transform::from_translation(tree_at + DVec3::Y * 2.0);
+    s.app.world.spawn((
+        trunk,
+        GlobalTransform::from(trunk),
+        MeshRenderer::new(
+            Shape::Cylinder {
+                radius: 0.22,
+                height: 4.0,
+                segments: 20,
+            },
+            StandardMaterial::hex(0x5a4632).with_roughness(0.9),
+        ),
+    ));
+    s.ready();
+    s.once = true;
+    if !off {
+        let w = &mut s.app.world;
+        for &e in &dancers {
+            w.get_mut::<AnimationParams>(e).unwrap().set(DANCE, 1.0);
+        }
+        w.get_mut::<AnimationParams>(piper).unwrap().set(PIPE, 1.0);
+        for &e in &clappers {
+            w.get_mut::<AnimationParams>(e).unwrap().set(CLAP, 1.0);
+        }
+        w.get_mut::<AnimationParams>(counter)
+            .unwrap()
+            .set(COUNT, 1.0);
+    }
+    let frames = (secs / STEP).round() as usize;
+    let shot_frame = (at / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        for (i, &e) in dancers.iter().enumerate() {
+            let p = ring_at(i, t);
+            // Facing the middle, turned a little the way the ring goes.
+            let yaw = facing(p, DVec3::ZERO) - 0.12;
+            let mut tf = s.app.world.get_mut::<Transform>(e).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        // The piper turns slowly.
+        s.app.world.get_mut::<Transform>(piper).unwrap().rotation =
+            Quat::from_rotation_y((t * 0.25) as f32);
+        s.app.update();
+        if film && f % 2 == 0 {
+            let a = 0.35 + t * 0.12;
+            let eye = DVec3::new(a.sin() * 5.2, 2.1, a.cos() * 5.2);
+            s.shoot(
+                &out.join(format!("merry_{:03}.png", f / 2)),
+                eye,
+                DVec3::new(0.0, 0.85, 0.0),
+            );
+        }
+        if !film && f == shot_frame {
+            let piper_face = s.app.world.get::<Transform>(piper).unwrap().rotation;
+            let ahead = (piper_face * Vec3::NEG_Z).as_dvec3();
+            let clap_at = s.at(clappers[0]);
+            let views = [
+                ("wide", DVec3::new(0.4, 2.5, 6.6), DVec3::new(0.3, 0.8, 0.0)),
+                (
+                    "hands",
+                    DVec3::new(0.75, 1.4, 0.2),
+                    DVec3::new(-0.3, 0.95, -1.15),
+                ),
+                (
+                    "piper",
+                    ahead * 0.75 + DVec3::new(0.0, 1.95, 0.0),
+                    DVec3::new(0.0, 1.45, 0.0),
+                ),
+                (
+                    "piper_side",
+                    DVec3::new(ahead.z, 0.0, -ahead.x) * 0.9 + DVec3::new(0.0, 1.55, 0.0),
+                    DVec3::new(0.0, 1.4, 0.0) + ahead * 0.15,
+                ),
+                (
+                    "clap",
+                    clap_at + DVec3::new(1.5, 1.4, 1.2),
+                    clap_at + DVec3::new(0.0, 1.2, 0.0),
+                ),
+                (
+                    "count",
+                    counter_at
+                        + away * 0.8
+                        + DVec3::new(-away.z, 0.0, away.x) * 0.8
+                        + DVec3::Y * 1.15,
+                    counter_at + DVec3::Y * 1.0 + away * 0.1,
+                ),
+            ];
+            for (name, eye, target) in views {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+            }
+            break;
+        }
+    }
 }

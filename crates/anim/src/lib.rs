@@ -28,6 +28,7 @@ pub mod hurt;
 pub mod ik;
 pub mod import;
 pub mod knockdown;
+pub mod merry;
 pub mod mocap;
 pub mod model;
 pub mod motion;
@@ -200,6 +201,8 @@ impl Plugin for AnimationPlugin {
                 )
                     .chain()
                     .in_set(AnimSet::Setup),
+                // After the game's logic set the merrymaking, before the graph plays it.
+                merry::ease_merry.in_set(AnimSet::Setup),
                 animator::evaluate_animators.in_set(AnimSet::Graph),
                 fur_coat::export_fur_coats.after(AnimSet::Graph),
                 // After the graph so the events it fires aren't cleared before they are
@@ -256,6 +259,7 @@ impl Plugin for AnimationPlugin {
                     actions::reach_heads,
                     combat::aim_strikes,
                     ik::reach_ik_system,
+                    merry::join_hands,
                     talk::talk_body,
                     ik::look_at_system,
                     first_person::first_person_body,
