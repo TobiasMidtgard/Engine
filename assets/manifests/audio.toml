@@ -885,3 +885,57 @@ sha256 = "9bea443a1ac250f84224987d826e6967642071ef45378a9ee469952cb81612b7"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/dobroide/sounds/65264/"
 author = "dobroide"
+
+# Swamp: a frog chorus in a ditch at dusk (water frogs, near Hamburg), almost no wind.
+[[file]]
+path = "audio/ambience/swamp/oliver1206_frogs_233404.ogg"
+url = "https://cdn.freesound.org/previews/233/233404_1840289-hq.ogg"
+sha256 = "b9c3688d3dd9dbc869f806abad8dc1b048105b73c18173da2dcb560fdf4b4223"
+license = "CC0-1.0"
+source = "https://freesound.org/people/oliver1206/sounds/233404/"
+author = "oliver1206"
+
+# Swamp: frogs croaking at midnight in June, two close, nightingales far off (Hasle, Denmark).
+[[file]]
+path = "audio/ambience/swamp/juskiddink_frogs_june_122055.ogg"
+url = "https://cdn.freesound.org/previews/122/122055_649468-hq.ogg"
+sha256 = "927b1c27c34e2a76c317433775499cb643741333a618506c356882dabca3084b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/122055/"
+author = "juskiddink"
+
+# Water: small waves sloshing under a wharf, hollow (Princess Wharf, Auckland).
+[[file]]
+path = "audio/ambience/water/travesia_sonora_hollow_wharf_332268.ogg"
+url = "https://cdn.freesound.org/previews/332/332268_5838800-hq.ogg"
+sha256 = "da5ae62bb0ab656d9a3b9a67c0e70238b616ff48e95a7d0c7a57787fe739fea0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Travesia_Sonora/sounds/332268/"
+author = "Travesia_Sonora"
+
+# Water: waves slapping a wooden landing stage, dock creaks (hydrophone and contact mic).
+[[file]]
+path = "audio/ambience/water/klankbeeld_quay_waves_261049.ogg"
+url = "https://cdn.freesound.org/previews/261/261049_1648170-hq.ogg"
+sha256 = "733d5f2b2a0ac3477641449da095ae2c6f56cb1fbe14f63f7018804672e6cb03"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/klankbeeld/sounds/261049/"
+author = "klankbeeld"
+
+# Moorings: a floating pier squeaking and grinding as it rides the waves (Lisbon).
+[[file]]
+path = "audio/ambience/moorings/amabok_floating_pier_41307.ogg"
+url = "https://cdn.freesound.org/previews/41/41307_266274-hq.ogg"
+sha256 = "24f56e1567bfbafbe5da39b877a6253ea5b8f0eba4ee59e14df5fe7f010b931d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/amabok/sounds/41307/"
+author = "amabok"
+
+# Moorings: a moored paddle steamer rocking, its mooring rope creaking on the quay.
+[[file]]
+path = "audio/ambience/moorings/f_ilippo_mooring_creak_59160.ogg"
+url = "https://cdn.freesound.org/previews/59/59160_745228-hq.ogg"
+sha256 = "e9dbea193c24e4bf8adbf33d7890603221cecf4ecb34630f20dec84df3eb7edd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/f_ilippo/sounds/59160/"
+author = "f_ilippo"

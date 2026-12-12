@@ -5,6 +5,7 @@ pub mod animal;
 pub mod animal_takes;
 mod api;
 pub mod babble;
+pub mod bells;
 #[cfg(test)]
 mod clips;
 pub mod combat;
@@ -14,10 +15,12 @@ pub mod dsp;
 pub mod effects;
 mod fires;
 pub mod footstep;
+pub mod frogs;
 pub mod hearths;
 pub mod layers;
 mod mill;
 pub mod mixer;
+pub mod moorings;
 mod music;
 pub mod nature;
 mod output;
@@ -85,6 +88,8 @@ impl Plugin for AudioPlugin {
             .insert_resource(Audio::new())
             .add_message::<AudioCue>()
             .shift_messages::<AudioCue>()
+            .add_message::<bells::RingBell>()
+            .shift_messages::<bells::RingBell>()
             .register_resource::<AudioSettings>(
                 "Audio settings: output (Auto/Device/Offline/Off), master_db, speed_of_sound (m/s), \
                  doppler (0..1), air_absorption (/m), slow_motion_pitch (0..1, how much time \
@@ -92,7 +97,8 @@ impl Plugin for AudioPlugin {
                  footstep_distance_m, recorded_footsteps (play fetched recordings of real \
                  steps), max_voices, weather_ambience, occlusion (walls muffle sounds), fires, \
                  water, vehicles, nature (birds, owls, crickets, cicadas), animals (their calls), combat (blows, parries, swings, \
-                 mail and scabbards), woods (wind in leaves, conifers and grass).",
+                 mail and scabbards), woods (wind in leaves, conifers and grass), bells (tower bells strike \
+                 the hours; RingBell rings any).",
             )
             .register_resource::<AudioMix>(
                 "Bus volumes in dB: world (footsteps, impacts, explosions), ambience (rain, wind, \
@@ -150,9 +156,13 @@ impl Plugin for AudioPlugin {
                     systems::play_world_events,
                     water::play_splashes,
                     (systems::weather_ambience, woods::woods_wind),
-                    (fires::fire_ambience, hearths::hearth_sounds),
-                    water::water_ambience,
-                    nature::nature_ambience,
+                    (
+                        fires::fire_ambience,
+                        hearths::hearth_sounds,
+                        bells::bell_sounds,
+                    ),
+                    (water::water_ambience, moorings::mooring_sounds),
+                    (nature::nature_ambience, frogs::frog_sounds),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
                     systems::reverb_zones,
@@ -250,6 +260,15 @@ pub struct AudioSettings {
     /// Hear the fires people keep lit (hearths, kitchen fires, braziers, campfires): each
     /// [`hearths::Hearth`], or an entity named as one (`hearths.rs`).
     pub hearths: bool,
+    /// Ring bells ([`bells::Bell`], or entities named as bells): the hours from towers,
+    /// and [`bells::RingBell`].
+    pub bells: bool,
+    /// Hear water slapping and sloshing under decks over water (jetties, rafts, pontoons)
+    /// and their lines creaking (`moorings.rs`); needs `water` too.
+    pub moorings: bool,
+    /// Frogs calling from still water at dusk and on warm nights in spring and summer
+    /// (`frogs.rs`); needs `nature` too.
+    pub frogs: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -290,6 +309,9 @@ impl Default for AudioSettings {
             animal_recordings: true,
             room_crowds: true,
             hearths: true,
+            bells: true,
+            moorings: true,
+            frogs: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

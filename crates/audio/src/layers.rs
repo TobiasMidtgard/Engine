@@ -6,6 +6,50 @@
 
 use crate::mixer::Sound;
 
+/// A sound with its rumble taken off (a recording's wind and traffic under the part that
+/// matters): two second-order high-passes, mono or stereo.
+pub struct HighPassed<S: Sound> {
+    inner: S,
+    filters: Vec<[crate::dsp::Biquad; 2]>,
+}
+
+impl<S: Sound> HighPassed<S> {
+    pub fn new(inner: S, fs: f32, hz: f32) -> Self {
+        let ch = inner.channels().max(1);
+        let f = || {
+            [
+                crate::dsp::Biquad::highpass(fs, hz, 0.54),
+                crate::dsp::Biquad::highpass(fs, hz, 1.31),
+            ]
+        };
+        Self {
+            inner,
+            filters: (0..ch).map(|_| f()).collect(),
+        }
+    }
+}
+
+impl<S: Sound> Sound for HighPassed<S> {
+    fn channels(&self) -> usize {
+        self.inner.channels()
+    }
+
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let n = self.inner.fill(out);
+        let ch = self.filters.len();
+        for (i, v) in out[..n * ch].iter_mut().enumerate() {
+            let f = &mut self.filters[i % ch];
+            let a = f[0].process(*v);
+            *v = f[1].process(a);
+        }
+        n
+    }
+
+    fn set_param(&mut self, name: &str, value: f32) {
+        self.inner.set_param(name, value);
+    }
+}
+
 /// A parameter a layer follows, and the curve from its value to the layer's gain.
 type Follow = (&'static str, fn(f32) -> f32);
 

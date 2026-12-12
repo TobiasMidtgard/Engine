@@ -1737,3 +1737,165 @@ fn a_lit_hearth_is_heard_and_its_flames_and_glow_are_one_fire() {
     assert_eq!(heard.len(), 2, "{heard:?}");
     assert!((heard[1].z - 150.0).abs() < 0.5, "{heard:?}");
 }
+
+#[test]
+fn the_town_bell_strikes_the_hour_and_rings_when_asked() {
+    use engine_audio::bells::{Bell, RingBell, Ringing};
+    use engine_world::GameClock;
+    let mut app = app();
+    app.insert_resource(GameClock::at(0, 8.95));
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)));
+    // The bell crane as the city names it, a ship's bell (it keeps no hours) and the
+    // village of Halfbell's sign (no bell at all).
+    app.world.spawn((
+        Name::new("bell_crane"),
+        Transform::from_xyz(40.0, 18.0, 0.0),
+    ));
+    app.world.spawn((
+        Name::new("ship's bell"),
+        Transform::from_xyz(10.0, 1.0, 0.0),
+    ));
+    app.world
+        .spawn((Name::new("Halfbell"), Transform::from_xyz(5.0, 1.0, 0.0)));
+    let bells = |app: &mut App, frames: usize| {
+        let mut n = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name == "bell")
+                    .filter_map(|c| c.position),
+            );
+        }
+        n
+    };
+    assert!(bells(&mut app, 5).is_empty(), "no bell before the hour");
+    // Nine o'clock: the crane's bell, and only it.
+    app.world.resource_mut::<GameClock>().seconds = 9.01 * 3_600.0;
+    let heard = bells(&mut app, 5);
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert!((heard[0].x - 40.0).abs() < 0.5);
+    // Still nine: nothing more.
+    assert!(bells(&mut app, 30).is_empty());
+    // A script rings an alarm in another ward.
+    app.world.write_message(RingBell {
+        bell: None,
+        position: DVec3::new(-60.0, 10.0, 0.0),
+        kind: Some(Bell::TOWER),
+        ringing: Ringing::Alarm { secs: 5.0 },
+    });
+    let heard = bells(&mut app, 3);
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    assert!((heard[0].x + 60.0).abs() < 0.5);
+}
+
+/// Open water everywhere (3 m deep) with one raft on it: a deck 12 m square, 0.6 m over the
+/// water, around the origin.
+struct Raft;
+
+impl engine_world::WaterQuery for Raft {
+    fn sample(&self, _: DVec3) -> Option<engine_world::WaterSample> {
+        Some(engine_world::WaterSample {
+            surface_height: 0.0,
+            depth: 3.0,
+            velocity: Vec3::ZERO,
+            normal: Vec3::Y,
+        })
+    }
+}
+
+impl engine_world::physics::PhysicsQuery for Raft {
+    fn raycast(
+        &self,
+        origin: DVec3,
+        dir: Vec3,
+        max_distance: f32,
+        _: &engine_world::physics::QueryFilter,
+    ) -> Option<engine_world::physics::Hit> {
+        let on = origin.x.abs() < 6.0 && origin.z.abs() < 6.0;
+        if dir.y > -0.9 || !on || origin.y < 0.6 {
+            return None;
+        }
+        let t = (origin.y - 0.6) as f32;
+        (t <= max_distance).then(|| engine_world::physics::Hit {
+            entity: Entity::PLACEHOLDER,
+            point: DVec3::new(origin.x, 0.6, origin.z),
+            normal: Vec3::Y,
+            distance: t,
+            surface: engine_world::SurfaceId(0),
+        })
+    }
+    fn shapecast(
+        &self,
+        _: &engine_world::physics::ColliderShape,
+        _: DVec3,
+        _: Quat,
+        _: Vec3,
+        _: f32,
+        _: &engine_world::physics::QueryFilter,
+    ) -> Option<engine_world::physics::Hit> {
+        None
+    }
+    fn overlap(
+        &self,
+        _: &engine_world::physics::ColliderShape,
+        _: DVec3,
+        _: Quat,
+        _: &engine_world::physics::QueryFilter,
+        _: &mut Vec<Entity>,
+    ) {
+    }
+    fn closest_point(
+        &self,
+        _: DVec3,
+        _: f32,
+        _: &engine_world::physics::QueryFilter,
+    ) -> Option<engine_world::physics::Hit> {
+        None
+    }
+}
+
+#[test]
+fn water_slaps_under_a_raft_and_underfoot_on_its_deck() {
+    let mut app = app();
+    app.insert_resource(engine_world::Water(std::sync::Arc::new(Raft)));
+    app.insert_resource(engine_world::physics::PhysicsQueries(std::sync::Arc::new(
+        Raft,
+    )));
+    let ears = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 2.3, 0.0)))
+        .id();
+    let cues = |app: &mut App, frames: usize| {
+        let mut n = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name == "moorings")
+                    .filter_map(|c| c.position),
+            );
+        }
+        n
+    };
+    let heard = cues(&mut app, 120);
+    // The water under the deck, underfoot, and at the raft's edges (about 6 m out).
+    assert!(
+        heard
+            .iter()
+            .any(|p| p.x.abs() < 1.0 && p.z.abs() < 1.0 && p.y < 0.6),
+        "{heard:?}"
+    );
+    let edges: Vec<&DVec3> = heard
+        .iter()
+        .filter(|p| (p.x.abs() - 6.0).abs() < 2.5 || (p.z.abs() - 6.0).abs() < 2.5)
+        .collect();
+    assert!(!edges.is_empty(), "{heard:?}");
+    // Swim far out into open water: nothing more starts, and what played fades away.
+    *app.world.get_mut::<Transform>(ears).unwrap() = Transform::from_xyz(200.0, 0.5, 0.0);
+    let far = cues(&mut app, 150);
+    assert!(far.is_empty(), "{far:?}");
+}

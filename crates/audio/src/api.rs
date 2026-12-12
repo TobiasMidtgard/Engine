@@ -67,6 +67,54 @@ pub(crate) fn register(app: &mut App) {
         play,
     )
     .register_api(
+        "audio.ring",
+        "Ring a bell where it hangs: at [x,y,z]; kind tower|ship|hand and mass_kg (tower 600, \
+         chapel 180, ship 15, hand 1); ring toll (strikes, default 1), alarm (secs, default 8) \
+         or once. Bells the game marked (Bell) or named as bells strike the hours themselves.",
+        r#"{"at": [10, 18, -4], "kind": "tower", "mass_kg": 600, "ring": "alarm", "secs": 10}"#,
+        |world, args| {
+            use crate::bells::{Bell, BellKind, RingBell, Ringing};
+            let at = args["at"]
+                .as_array()
+                .and_then(|a| {
+                    let v: Vec<f64> = a.iter().filter_map(|x| x.as_f64()).collect();
+                    (v.len() == 3).then(|| DVec3::new(v[0], v[1], v[2]))
+                })
+                .ok_or("at: [x, y, z] is needed")?;
+            let kind = match args["kind"].as_str().unwrap_or("tower") {
+                "tower" | "chapel" | "church" => BellKind::Tower,
+                "ship" | "harbour" | "harbor" => BellKind::Ship,
+                "hand" => BellKind::Hand,
+                other => return Err(format!("No bell kind \"{other}\": tower, ship or hand.")),
+            };
+            let default_kg = match kind {
+                BellKind::Tower => 600.0,
+                BellKind::Ship => 15.0,
+                BellKind::Hand => 1.0,
+            };
+            let bell = Bell {
+                kind,
+                mass_kg: num(&args, "mass_kg", default_kg).clamp(0.2, 20_000.0),
+                hours: false,
+            };
+            let ringing = match args["ring"].as_str().unwrap_or("toll") {
+                "toll" => Ringing::Toll(num(&args, "strikes", 1.0).clamp(1.0, 24.0) as u32),
+                "alarm" => Ringing::Alarm {
+                    secs: num(&args, "secs", 8.0).clamp(1.0, 120.0),
+                },
+                "once" => Ringing::Once,
+                other => return Err(format!("No ringing \"{other}\": toll, alarm or once.")),
+            };
+            world.write_message(RingBell {
+                bell: None,
+                position: at,
+                kind: Some(bell),
+                ringing,
+            });
+            Ok(json!({ "ringing": true }))
+        },
+    )
+    .register_api(
         "audio.record",
         "Record what the listener hears to a WAV file: {\"path\": \"out.wav\", \"seconds\": 20}. \
          {\"stop\": true} ends it early and writes the file.",
