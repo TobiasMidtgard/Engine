@@ -867,6 +867,8 @@ const ALGAE_GAIN: f32 = 1.1;
 const ALGAE_HIDES: f32 = 0.6;
 const SCUM_ALBEDO: vec3<f32> = vec3<f32>(0.24, 0.21, 0.14);
 const LEAF_ALBEDO: vec3<f32> = vec3<f32>(0.2, 0.11, 0.04);
+// How far a sump's films calm the wind's short waves over all of it, at full cover.
+const SUMP_CALM: f32 = 0.8;
 // How far a mat drifts with the wind, m/s.
 const FLOAT_DRIFT_MS: f32 = 0.03;
 // The weed's fronds (m): a few millimeters, told apart only close up.
@@ -3385,7 +3387,12 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     let reach = max(exposure, touch * 0.7);
     let sheltering = water.g.shelter.w > -1.5;
     let film = select(0.0, slicks(wp, wind_dir, wind * reach), sheltering);
-    let calm = select(1.0, reach * (1.0 - 0.85 * film), sheltering);
+    // A sump's films (its scum and oil, `WaterScum`) lie over all of it, not only where they
+    // gather, and hold the wind's short waves down: a dirty town water lies near glassy
+    // between its houses, with a slow swell of light on it.
+    let sc = water.bodies[bi].scum;
+    let filmed = 1.0 - SUMP_CALM * max(sc.y, sc.z);
+    let calm = select(1.0, reach * (1.0 - 0.85 * film), sheltering) * filmed;
     let tilt = mix(0.2, 1.0, calm);
     var n = normalize(vec3<f32>(w.normal.x * tilt, w.normal.y, w.normal.z * tilt));
     var foam = 0.0;
@@ -3405,7 +3412,6 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         bubbles += trail.y;
     }
     // What floats on a sump: weed, scum, oil, litter, pushed aside where the water churns.
-    let sc = water.bodies[bi].scum;
     var skin = 1.0;
     if (max(max(sc.x, sc.y), max(sc.z, sc.w)) > 0.0) {
         floating_at(wp, sc, wind_dir, exposure, saturate(bubbles * 1.5 + foam), pixel);
