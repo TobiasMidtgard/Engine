@@ -2297,6 +2297,10 @@ pub(crate) fn live_days(
                 &mut law.barks,
             );
         }
+        // Takes them for one of the watch: made out, in its coat, not seen through.
+        let passes = |e: Entity, who: Entity| {
+            knows(e, who) && disguises.passes_as(e, who, &["guard", "watch"])
+        };
         crate::watch::tend_night(
             &mut law.night,
             &law.word,
@@ -2308,6 +2312,7 @@ pub(crate) fn live_days(
             &sight,
             clock.hour(),
             &asks,
+            &passes,
             now,
             &mut events,
         );

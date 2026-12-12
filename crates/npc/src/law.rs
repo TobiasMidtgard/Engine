@@ -348,7 +348,7 @@ pub(crate) fn hear_crimes(
     for ev in story.read() {
         match ev.kind.as_str() {
             "answered" => night.answered.extend(ev.actor),
-            "disguise" | "undisguise" => disguises.hear(ev),
+            "disguise" | "undisguise" | "talked_past" | "seen_through" => disguises.hear(ev),
             "crime" => {
                 if let Some(culprit) = ev.actor {
                     disguises.blow(culprit);

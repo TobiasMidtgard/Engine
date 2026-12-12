@@ -167,3 +167,44 @@ fn a_priests_habit_is_no_business_of_the_watch() {
         0.0
     );
 }
+
+#[test]
+fn a_lie_talks_the_watch_round_and_a_failed_one_gives_it_away() {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    let watchman = who(&people, "watchman");
+    disguise(&mut app, player, "guard", 0.5);
+    let at = pos(&app, watchman);
+    let to = at + front(&app, watchman) * 5.0 + DVec3::Y * 0.05;
+    put(&mut app, player, to);
+    for _ in 0..(60 * 20) {
+        app.update();
+        if !told(&app, "suspicious").is_empty() {
+            break;
+        }
+    }
+    assert!(!told(&app, "suspicious").is_empty(), "never asked");
+    // The story's talk: the player talked him round. His suspicion starts again.
+    app.world.write_message(StoryEvent {
+        kind: "talked_past".into(),
+        actor: Some(player),
+        target: Some(watchman),
+        ..Default::default()
+    });
+    seconds(&mut app, 0.2);
+    let s = app
+        .world
+        .resource::<Disguises>()
+        .suspicion(watchman, player);
+    assert!(s < 0.1, "still suspicious: {s}");
+    assert!(told(&app, "unmasked").is_empty());
+    assert!(!app.world.resource::<Disguises>().known(watchman, player));
+    // A lie that fails: seen through, as if he had unmasked them himself.
+    app.world.write_message(StoryEvent {
+        kind: "seen_through".into(),
+        actor: Some(player),
+        target: Some(watchman),
+        ..Default::default()
+    });
+    seconds(&mut app, 0.2);
+    assert!(app.world.resource::<Disguises>().known(watchman, player));
+}

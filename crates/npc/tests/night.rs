@@ -259,3 +259,33 @@ fn the_watch_held_on_an_errand_out_of_doors_after_dark_keeps_its_lantern_lit() {
     assert_eq!(activity(&app, bellman), Activity::Errand);
     assert!(lit(&app, bellman), "standing in the dark");
 }
+
+#[test]
+fn a_stranger_in_a_watch_coat_is_let_by_and_the_story_hears_of_it() {
+    let (mut app, _, player, bellman) = night_town(23.3);
+    app.world.write_message(StoryEvent {
+        kind: "disguise".into(),
+        actor: Some(player),
+        item: "watch".into(),
+        amount: 0.9,
+        ..Default::default()
+    });
+    let at = DVec3::new(-8.0, 0.05, 11.0);
+    for _ in 0..(60 * 60) {
+        put(&mut app, player, at);
+        app.update();
+        if !told(&app, "passed_as").is_empty() {
+            break;
+        }
+    }
+    let p = told(&app, "passed_as");
+    assert_eq!(p.len(), 1, "never let by: {p:?}");
+    assert_eq!((p[0].actor, p[0].target), (Some(player), Some(bellman)));
+    assert!(told(&app, "challenge").is_empty(), "asked who goes there");
+    // Once a night.
+    for _ in 0..(60 * 5) {
+        put(&mut app, player, at);
+        app.update();
+    }
+    assert_eq!(told(&app, "passed_as").len(), 1);
+}

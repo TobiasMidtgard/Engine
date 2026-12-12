@@ -20,9 +20,12 @@
 //! you see your face up close.
 //!
 //! Story words the game writes: `disguise` {actor: who, item: what it is (`guard`, `watch`,
-//! `seal`, `priest`, `hood`, ...), amount: how good, 0 to 1}, `undisguise` {actor}. Story words
-//! written here: actor = the disguised, target = the villager, item = the disguise:
-//! `suspicious`, `unmasked`, `disguise_blown` (target none).
+//! `seal`, `priest`, `hood`, ...), amount: how good, 0 to 1}, `undisguise` {actor}; and from
+//! the story's "Do I know you?" talk, actor = the disguised, target = the villager:
+//! `talked_past` (a lie talked them round: its suspicion starts again) and `seen_through` (the
+//! lie failed). Story words written here: actor = the disguised, target = the villager, item =
+//! the disguise: `suspicious`, `unmasked` (also when one of those it imitates knows the face
+//! up close), `disguise_blown` (target none).
 
 use engine_core::prelude::*;
 use engine_world::StoryEvent;
@@ -123,6 +126,28 @@ impl Disguises {
                 ));
             }
             "undisguise" => self.off(who),
+            // The story's talk: a lie talked the villager past it (its suspicion starts
+            // again), or the lie failed (seen through).
+            "talked_past" => {
+                if let Some(v) = ev.target {
+                    for l in self.looks.iter_mut().filter(|l| l.0 == v && l.1 == who) {
+                        l.2 = 0.0;
+                        l.3 = 0.0;
+                        l.4 = false;
+                    }
+                    self.close_in.retain(|c| c.0 != v || c.1 != who);
+                }
+            }
+            "seen_through" => {
+                if let Some(v) = ev.target
+                    && self.of(who).is_some()
+                    && !self.seen.contains(&(v, who))
+                {
+                    self.seen.push((v, who));
+                    self.looks.retain(|l| l.0 != v || l.1 != who);
+                    self.close_in.retain(|c| c.0 != v || c.1 != who);
+                }
+            }
             _ => {}
         }
     }
@@ -244,19 +269,24 @@ pub(crate) fn tend_disguise(
                 l.2 = 0.0;
             }
             let mut through = l.2 >= FACE_S;
+            let told = |kind: &str| StoryEvent {
+                kind: kind.into(),
+                actor: Some(*f),
+                target: Some(me),
+                item: dis.what.clone(),
+                place: String::new(),
+                amount: 0.0,
+            };
+            // One of those it imitates knows its own up close: seen through, quietly (the
+            // story hears it). (Anyone else seeing the face only knows it if it knew it.)
+            if through && enforcer && !d.quiet {
+                events.push(told("unmasked"));
+            }
             // One who wears the real thing looks closer.
             if enforcer && !d.quiet && !through {
                 let near = (1.0 - dist / CLOSE_M).clamp(0.0, 1.0) as f32;
                 let rate = SUSPECT_RATE * near * (1.25 - dis.quality) * if odd { ODD } else { 1.0 };
                 l.3 = (l.3 + rate * dt as f32).min(1.0);
-                let told = |kind: &str| StoryEvent {
-                    kind: kind.into(),
-                    actor: Some(*f),
-                    target: Some(me),
-                    item: dis.what.clone(),
-                    place: String::new(),
-                    amount: 0.0,
-                };
                 if l.3 >= ASK_AT && !l.4 {
                     l.4 = true;
                     barks.say_quietly(now, me, BarkLine::DoIKnowYou, item.3.translation);

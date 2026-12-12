@@ -14,7 +14,9 @@
 //!   answers with a story word `answered` (actor = the one asked): `passed`, the guard goes
 //!   back to its round. Walking off past [`GONE_M`] without a word: `evaded`. Silent for
 //!   [`ANSWER_S`]: `unanswered`, it lets them be. One guard asks one person once in
-//!   [`ASK_EVERY_S`]; one the town knows for a crime is the law's business, not asked.
+//!   [`ASK_EVERY_S`]; one the town knows for a crime is the law's business, not asked. One in
+//!   the watch's own coat ([`crate::disguise`]) it takes for a brother and lets by:
+//!   `passed_as` (actor = them, target = the guard), once a night.
 //! * **Roused.** A noise ([`NoiseEvent`]) heard at least [`QUIET_M`] off that is within
 //!   [`ROUSE_M`] of a sleeper wakes it. It gets up, takes a light to its door, looks out toward
 //!   the noise for [`LOOK_OUT_S`] ([`BarkLine::WhoThere`]; `roused`, place = its room), then
@@ -95,6 +97,8 @@ pub struct Night {
     pub challenges: Vec<Challenge>,
     /// Who asked whom when (for [`ASK_EVERY_S`]).
     pub(crate) asked: Vec<(Entity, Entity, f64)>,
+    /// (guard, who): let by tonight as one of the watch (`passed_as`, once a night).
+    pub(crate) passed: Vec<(Entity, Entity)>,
     pub roused: Vec<(Entity, Roused)>,
     pub(crate) woke: Vec<(Entity, f64)>,
     /// Lanterns carried: whose, and its light.
@@ -165,6 +169,7 @@ pub(crate) fn tend_night(
     sight: &Sight,
     hour: f64,
     knows: &dyn Fn(Entity, Entity) -> bool,
+    passes: &dyn Fn(Entity, Entity) -> bool,
     now: f64,
     events: &mut Vec<StoryEvent>,
 ) {
@@ -245,6 +250,7 @@ pub(crate) fn tend_night(
         events.push(told(how, Some(c.who), c.guard, "", 0.0));
     }
     if !dark(hour) || focus.is_empty() {
+        n.passed.clear();
         return;
     }
     let guards: Vec<(Entity, DVec3, Vec3)> = residents
@@ -299,6 +305,25 @@ pub(crate) fn tend_night(
                 )
             })
             .min_by(|a, b| flat(a.1, at).total_cmp(&flat(b.1, at)));
+        // One of the watch who takes them for one of its own lets them by (once a night).
+        for &(g, p, facing) in &guards {
+            if flat(p, at) <= CHALLENGE_M
+                && passes(g, f)
+                && !n.passed.contains(&(g, f))
+                && crate::law::notices(
+                    sight,
+                    p + DVec3::Y * 1.6,
+                    facing,
+                    at + DVec3::Y * 1.2,
+                    crimes.seen_far(f, CHALLENGE_M),
+                    false,
+                    &[g, f],
+                )
+            {
+                n.passed.push((g, f));
+                events.push(told("passed_as", Some(f), g, "", 0.0));
+            }
+        }
         if let Some(&(g, _, _)) = asker {
             n.asked.push((g, f, now));
             n.challenges.push(Challenge {
