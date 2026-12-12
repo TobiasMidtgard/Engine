@@ -23,6 +23,8 @@ pub struct FoliageLoading {
     /// The species visuals have been looked at once (before that, nothing is known to build).
     pub(crate) species_checked: bool,
     pub(crate) species_building: usize,
+    /// Species whose leaf-by-leaf crowns are being built, or asked for this frame.
+    pub(crate) heroes_building: usize,
     pub(crate) regions_building: usize,
     /// New plants or scenery trees left without their parts last frame (out of time).
     pub(crate) plants_waiting: bool,
@@ -48,6 +50,7 @@ impl Default for FoliageLoading {
             budget_ms: 6.0,
             species_checked: false,
             species_building: 0,
+            heroes_building: 0,
             regions_building: 0,
             plants_waiting: false,
             trees_waiting: false,
@@ -76,6 +79,7 @@ impl FoliageLoading {
     pub fn is_ready(&self) -> bool {
         self.species_checked
             && self.species_building == 0
+            && self.heroes_building == 0
             && self.regions_building == 0
             && !self.plants_waiting
             && !self.trees_waiting

@@ -361,6 +361,7 @@ pub fn sync_plant_visuals(
     let fresh_budget = loading.fresh_budget(screen.as_deref());
     let fresh_cap = loading.fresh_cap(screen.as_deref());
     let (mut fresh_seen, mut out_of_time, mut skipped) = (0u32, false, false);
+    let mut asked_hero = false;
     for (entity, plant, mut transform, visual, fungi, base, region) in &mut plants {
         let fresh = visual.is_none();
         if fresh {
@@ -406,6 +407,7 @@ pub fn sync_plant_visuals(
         let distance = cam
             .map(|c| c.distance(transform.translation) as f32)
             .unwrap_or(0.0);
+        asked_hero |= visuals.want_hero(&plant, vis, distance, &settings);
         // Grass under a region's GPU meadow is drawn as blades there, and ferns as fronds in
         // its fern layer (`grass::sync_region_grass`).
         let region_e = region.and_then(|r| r.0);
@@ -512,7 +514,11 @@ pub fn sync_plant_visuals(
             }
         }
     }
-    loading.bypass_change_detection().plants_waiting = skipped;
+    let loading = loading.bypass_change_detection();
+    loading.plants_waiting = skipped;
+    if asked_hero {
+        loading.heroes_building = loading.heroes_building.max(1);
+    }
 }
 
 /// Count the full passes each hidden, settled part of `visual` has waited, and despawn the ones

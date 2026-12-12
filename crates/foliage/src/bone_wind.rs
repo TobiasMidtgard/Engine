@@ -107,6 +107,8 @@ pub fn wind_meshes(v: &VariantMeshes) -> Vec<(&Handle<Mesh>, u8, bool)> {
 #[derive(Default)]
 pub struct Registered {
     built_from: Option<crate::species::PlantSpecies>,
+    /// The leaf-by-leaf crowns were there (they come later: [`crate::assets::SpeciesVisual::hero_built`]).
+    hero: bool,
     meshes: Vec<Handle<Mesh>>,
 }
 
@@ -131,13 +133,16 @@ pub fn register_bone_wind(
     }
     for (i, r) in done.iter_mut().enumerate() {
         let v = visuals.species.get(i).and_then(|v| v.as_ref());
-        if v.map(|v| &v.built_from) == r.built_from.as_ref() {
+        if v.map(|v| &v.built_from) == r.built_from.as_ref()
+            && v.is_none_or(|v| v.hero_built == r.hero)
+        {
             continue;
         }
         for h in r.meshes.drain(..) {
             meshes.remove(h);
         }
         r.built_from = v.map(|v| v.built_from.clone());
+        r.hero = v.is_some_and(|v| v.hero_built);
         let Some(v) = v else { continue };
         if let Some(slot) = species.slots.get_mut(i) {
             *slot = species_wind(&v.built_from.wind);

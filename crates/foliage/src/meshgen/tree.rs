@@ -818,11 +818,18 @@ impl Crowns {
 /// Build the meshes of one variant of a woody species. `sapling` builds the slender young form
 /// used while a tree is small.
 pub fn woody(sp: &PlantSpecies, seed: u64, sapling: bool) -> PlantMeshes {
+    woody_with(sp, seed, sapling, true)
+}
+
+/// [`woody`], with or without the crown leaf by leaf ([`PlantMeshes::foliage_hero`]): by far
+/// the heaviest mesh of a broadleaf (up to a million vertices) and drawn only within a few
+/// meters, so a species' visuals are built without it until a tree of the kind comes near.
+pub fn woody_with(sp: &PlantSpecies, seed: u64, sapling: bool, hero: bool) -> PlantMeshes {
     let mut m = match sp.form {
         _ if sp.shape.leaf == LeafStyle::Palm => palm(sp, seed, sapling),
         PlantForm::Conifer => conifer(sp, seed, sapling),
-        PlantForm::Shrub => shrub(sp, seed),
-        _ => broadleaf(sp, seed, sapling),
+        PlantForm::Shrub => shrub(sp, seed, hero),
+        _ => broadleaf(sp, seed, sapling, hero),
     };
     m.share_bounds();
     m
@@ -2157,6 +2164,7 @@ fn assemble(
     h: f32,
     cut: f32,
     sapling: bool,
+    hero: bool,
 ) -> PlantMeshes {
     // The trunk goes on a meter under its foot, so a tree on ground drawn a little lower than
     // the height it was planted at (coarser terrain further off, a cell planted before an edit)
@@ -2398,7 +2406,9 @@ fn assemble(
             out.wood = Some(b.finish());
             out.foliage = Some(f);
             out.foliage_thin = thin;
-            out.foliage_hero = hero_crown(&crowns.cards, &shading, kind, sp.shape.leaf, seed);
+            if hero {
+                out.foliage_hero = hero_crown(&crowns.cards, &shading, kind, sp.shape.leaf, seed);
+            }
         }
     }
     out.wood_distant = Some(distant_wood(sp, trunk_path, trunk_r, branches, h, seed));
@@ -2482,7 +2492,7 @@ fn taper(segs: usize, r0: f32, r1: f32) -> Vec<f32> {
 }
 
 /// Oak-, maple- or birch-like tree.
-fn broadleaf(sp: &PlantSpecies, seed: u64, sapling: bool) -> PlantMeshes {
+fn broadleaf(sp: &PlantSpecies, seed: u64, sapling: bool, hero: bool) -> PlantMeshes {
     let mut rng = Rng::new(seed);
     let sh = sp.shape;
     let h = sp.max_height_m;
@@ -2786,7 +2796,7 @@ fn broadleaf(sp: &PlantSpecies, seed: u64, sapling: bool) -> PlantMeshes {
     } else {
         (0.55, 0.3, 0.42)
     };
-    assemble(sp, seed, &path, &radius, cr, shading, h, cut, sapling)
+    assemble(sp, seed, &path, &radius, cr, shading, h, cut, sapling, hero)
 }
 
 /// A palm (coconut): one unbranched stem, swollen at its foot and bowed by the wind, slender
@@ -2916,6 +2926,7 @@ fn palm(sp: &PlantSpecies, seed: u64, sapling: bool) -> PlantMeshes {
         h,
         cut,
         sapling,
+        true,
     )
 }
 
@@ -3098,7 +3109,7 @@ fn conifer(sp: &PlantSpecies, seed: u64, sapling: bool) -> PlantMeshes {
     } else {
         (0.5, 0.2, 0.3)
     };
-    assemble(sp, seed, &path, &radius, cr, shading, h, cut, sapling)
+    assemble(sp, seed, &path, &radius, cr, shading, h, cut, sapling, true)
 }
 
 /// Where an old pine's trunk ends, as a share of its height: its upper limbs make the top.
@@ -3363,7 +3374,7 @@ fn spruce_limb(
 }
 
 /// Multi-stemmed bush.
-fn shrub(sp: &PlantSpecies, seed: u64) -> PlantMeshes {
+fn shrub(sp: &PlantSpecies, seed: u64, hero: bool) -> PlantMeshes {
     let mut rng = Rng::new(seed);
     let sh = sp.shape;
     let h = sp.max_height_m;
@@ -3495,7 +3506,9 @@ fn shrub(sp: &PlantSpecies, seed: u64) -> PlantMeshes {
             out.wood = Some(b.finish());
             out.foliage = Some(f);
             out.foliage_thin = thin;
-            out.foliage_hero = hero_crown(&cr.cards, &shading, kind, sh.leaf, seed);
+            if hero {
+                out.foliage_hero = hero_crown(&cr.cards, &shading, kind, sh.leaf, seed);
+            }
         }
     }
     // Far off a shrub is its leaves alone.

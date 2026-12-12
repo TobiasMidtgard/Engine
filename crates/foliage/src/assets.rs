@@ -27,7 +27,7 @@ use crate::meshgen::textures::{
     ALPHA_CUTOFF, HERO_ATLAS_SIZE, LeafKind, MASS_ATLAS_SIZE, atlas_seed, hero_leaf_textures,
     kind_of, leaf_textures, mass_textures,
 };
-use crate::meshgen::tree::{PlantMeshes, crown_tone, woody};
+use crate::meshgen::tree::{PlantMeshes, crown_tone, woody_with};
 use crate::meshgen::wind_bones::WindSkeleton;
 use crate::species::{LeafStyle, PlantForm, PlantLibrary, PlantSpecies, srgb};
 
@@ -170,6 +170,10 @@ pub struct SpeciesVisual {
     pub leaves: [Handle<StandardMaterial>; LEAF_SLOTS],
     /// `leaves` with the single-leaf atlas, double-sided, for crowns drawn leaf by leaf.
     pub leaves_hero: Option<[Handle<StandardMaterial>; LEAF_SLOTS]>,
+    /// The variants carry their leaf-by-leaf crowns ([`VariantMeshes::foliage_hero`]). They
+    /// are built apart from the rest, once a tree of the species comes near
+    /// ([`FoliageVisuals::want_hero`]).
+    pub hero_built: bool,
     /// `leaves` with the mass atlas (clumps of foliage rather than single sprays), for the far
     /// and distant crowns; the same as `leaves` without an atlas.
     pub leaves_far: [Handle<StandardMaterial>; LEAF_SLOTS],
@@ -212,6 +216,9 @@ impl SpeciesVisual {
 #[derive(Resource, Default)]
 pub struct FoliageVisuals {
     pub species: Vec<Option<SpeciesVisual>>,
+    /// Species whose leaf-by-leaf crowns a tree near the camera asks for
+    /// ([`FoliageVisuals::want_hero`]); the drawing systems hold the visuals read-only.
+    hero_wanted: Mutex<HashSet<usize>>,
     /// Leaf texture and its normal map per leaf style (trees and shrubs).
     textures: HashMap<LeafStyle, LeafImages>,
     /// Bark texture sets, one per kind of bark, shared by every species with that bark.
@@ -276,7 +283,37 @@ impl FoliageVisuals {
     pub fn get(&self, id: crate::species::SpeciesId) -> Option<&SpeciesVisual> {
         self.species.get(id.0 as usize).and_then(|s| s.as_ref())
     }
+
+    /// Ask for a species' leaf-by-leaf crowns if `plant`, `distance` meters off, will soon be
+    /// drawn with them and they are not built yet: a broadleaf within [`HERO_AHEAD`] times
+    /// the distance it shows them at ([`crate::visuals::desired_parts`]). They are built beside
+    /// the frame and come in a few seconds later; meanwhile the tree shows its near crown.
+    /// Whether it asked (a loading screen waits for them: `FoliageLoading::heroes_building`).
+    pub fn want_hero(
+        &self,
+        plant: &crate::plant::Plant,
+        vis: &SpeciesVisual,
+        distance: f32,
+        settings: &crate::plant::EcologySettings,
+    ) -> bool {
+        let asks = !vis.hero_built
+            && vis.leaves_hero.is_some()
+            && vis.glow.is_empty()
+            && plant.size >= SAPLING_SIZE
+            && distance < settings.tree_hero_distance_m * (0.5 + plant.size) * HERO_AHEAD;
+        if asks && let Ok(mut wanted) = self.hero_wanted.lock() {
+            wanted.insert(plant.species.0 as usize);
+        }
+        asks
+    }
 }
+
+/// How many times its leaf-by-leaf distance off a tree asks for its species' crowns
+/// ([`FoliageVisuals::want_hero`]), so they are there by the time it is that near.
+pub const HERO_AHEAD: f32 = 3.0;
+
+/// Below this size a tree is drawn as its sapling, which has no leaf-by-leaf crown.
+const SAPLING_SIZE: f32 = 0.22;
 
 /// A species' leaf texture (color with alpha cut-out) and its normal map.
 #[derive(Debug, Clone, Copy)]
@@ -343,14 +380,36 @@ fn paint_leaves(style: LeafStyle) -> PaintedLeaves {
     }
 }
 
+/// One variant's meshes and its sapling's, without the leaf-by-leaf crown ([`Job::Hero`]
+/// builds that once it is wanted).
 fn build_meshes(sp: &PlantSpecies, seed: u64) -> (PlantMeshes, Option<PlantMeshes>) {
     match sp.form {
-        PlantForm::Broadleaf | PlantForm::Conifer => {
-            (woody(sp, seed, false), Some(woody(sp, seed ^ 0x5a, true)))
-        }
-        PlantForm::Shrub => (woody(sp, seed, false), None),
+        PlantForm::Broadleaf | PlantForm::Conifer => (
+            woody_with(sp, seed, false, false),
+            Some(woody_with(sp, seed ^ 0x5a, true, false)),
+        ),
+        PlantForm::Shrub => (woody_with(sp, seed, false, false), None),
         _ => (small(sp, seed), None),
     }
+}
+
+/// What each of a species' variants grows from, in [`SpeciesVisual::variants`]' order: the
+/// species (or its open-grown form: the same tree as the forest one it shares a seed with,
+/// grown in the open), the seed, and the base variant whose crown tone it takes.
+fn variant_forms(sp: &PlantSpecies) -> Vec<(PlantSpecies, u64, usize)> {
+    let seed = name_seed(&sp.name);
+    let open = has_open_form(sp).then(|| open_form(sp));
+    let count = VARIANTS + if open.is_some() { OPEN_VARIANTS } else { 0 };
+    (0..count as u64)
+        .map(|v| {
+            let base = v % VARIANTS as u64;
+            let form = match &open {
+                Some(open) if v >= VARIANTS as u64 => open.clone(),
+                _ => sp.clone(),
+            };
+            (form, seed ^ (base * 0x9e37_79b9), base as usize)
+        })
+        .collect()
 }
 
 fn name_seed(name: &str) -> u64 {
@@ -369,6 +428,8 @@ enum Job {
     Moss,
     /// A species' variants; with `bool`, baked on their wind skeletons.
     Meshes(usize, Box<PlantSpecies>, bool),
+    /// A species' leaf-by-leaf crowns, one per variant (the same options).
+    Hero(usize, Box<PlantSpecies>, bool),
 }
 
 /// What a [`Job`] made.
@@ -378,6 +439,7 @@ enum Baked {
     Small(SmallKind, TextureSet),
     Moss([Image; 3]),
     Meshes(usize, PlantSpecies, Vec<(PlantMeshes, Option<PlantMeshes>)>),
+    Hero(usize, PlantSpecies, Vec<Option<Mesh>>),
 }
 
 impl Job {
@@ -392,22 +454,12 @@ impl Job {
             Job::Moss => Baked::Moss(paint_moss()),
             Job::Meshes(i, sp, bone_wind) => {
                 let sp = *sp;
-                let seed = name_seed(&sp.name);
-                let open = has_open_form(&sp).then(|| open_form(&sp));
-                let count = VARIANTS + if open.is_some() { OPEN_VARIANTS } else { 0 };
-                let parts = (0..count as u64)
-                    .map(|v| {
-                        // An open-grown variant is the same tree as the forest one it shares a
-                        // seed with, grown in the open.
-                        let base = v % VARIANTS as u64;
-                        let form = match &open {
-                            Some(open) if v >= VARIANTS as u64 => open,
-                            _ => &sp,
-                        };
-                        let (mut full, mut sapling) =
-                            build_meshes(form, seed ^ (base * 0x9e37_79b9));
+                let parts = variant_forms(&sp)
+                    .into_iter()
+                    .map(|(form, seed, base)| {
+                        let (mut full, mut sapling) = build_meshes(&form, seed);
                         if sp.is_woody() {
-                            let tone = crown_tone(&sp, base as usize);
+                            let tone = crown_tone(&sp, base);
                             full.tone_leaves(tone);
                             if let Some(s) = &mut sapling {
                                 s.tone_leaves(tone);
@@ -428,6 +480,28 @@ impl Job {
                     })
                     .collect();
                 Baked::Meshes(i, sp, parts)
+            }
+            Job::Hero(i, sp, bone_wind) => {
+                let sp = *sp;
+                // The same trees grown again (same forms, same seeds), this time keeping the
+                // crown leaf by leaf, toned and baked on its wind bones as the other levels
+                // were; the rest is dropped.
+                let heroes = variant_forms(&sp)
+                    .into_iter()
+                    .map(|(form, seed, base)| {
+                        if !sp.is_woody() {
+                            return None;
+                        }
+                        let mut full = woody_with(&form, seed, false, true);
+                        full.tone_leaves(crown_tone(&sp, base));
+                        if !bone_wind {
+                            full.wind = None;
+                        }
+                        full.bake_wind_bones();
+                        full.foliage_hero
+                    })
+                    .collect();
+                Baked::Hero(i, sp, heroes)
             }
         }
     }
@@ -476,6 +550,45 @@ fn bake(jobs: Vec<Job>, spare: usize) -> Vec<Baked> {
 pub struct SpeciesLoad {
     bake: Option<Arc<Mutex<Option<Vec<Baked>>>>>,
     ready: VecDeque<Baked>,
+    /// Species whose leaf-by-leaf crowns are being built.
+    heroes: HashSet<usize>,
+}
+
+/// Bake `jobs` beside the frame (or here and now in a test or a tool) into `state`.
+fn start_bake(
+    jobs: Vec<Job>,
+    state: &mut SpeciesLoad,
+    loading: &FoliageLoading,
+    screen: Option<&engine_world::LoadingBudget>,
+) {
+    // (No task pools: a test or a tool, which bakes here and now.)
+    match AsyncComputeTaskPool::try_get().filter(|_| loading.background) {
+        Some(_) => {
+            let slot = Arc::new(Mutex::new(None));
+            let out = slot.clone();
+            // In play the bake runs beside the frame: leave it two cores, or a bake on
+            // every core can starve the main and render threads (the lead's real-clock
+            // flight on a 4-core VM logged a spruce upload, 0.0 ms of work on its own,
+            // "taking" 155 ms beside a 1 s frame). Behind a loading screen take them all.
+            let spare = if screen.is_some() { 0 } else { 2 };
+            // On a thread of its own, not on the async pool: the bake only waits for
+            // its workers (seconds, minutes on 4 cores), and a pool thread waiting with
+            // it holds up every job beside the frame queued behind it (water's lake
+            // depths waited 133 s at the arena, VM, with the pool's one thread here).
+            let run = move || {
+                let baked = bake(jobs, spare);
+                if let Ok(mut s) = out.lock() {
+                    *s = Some(baked);
+                }
+            };
+            std::thread::Builder::new()
+                .name("foliage bake".into())
+                .spawn(run)
+                .expect("a thread for the foliage bake");
+            state.bake = Some(slot);
+        }
+        None => state.ready.extend(bake(jobs, 0)),
+    }
 }
 
 fn is_built(visuals: &FoliageVisuals, i: usize, sp: &PlantSpecies) -> bool {
@@ -563,36 +676,38 @@ pub fn ensure_species_visuals(
                 todo.into_iter()
                     .map(|(i, sp)| Job::Meshes(i, Box::new(sp), bone_wind)),
             );
-            // (No task pools: a test or a tool, which bakes here and now.)
-            match AsyncComputeTaskPool::try_get().filter(|_| loading.background) {
-                Some(_) => {
-                    let slot = Arc::new(Mutex::new(None));
-                    let out = slot.clone();
-                    // In play the bake runs beside the frame: leave it two cores, or a bake on
-                    // every core can starve the main and render threads (the lead's real-clock
-                    // flight on a 4-core VM logged a spruce upload, 0.0 ms of work on its own,
-                    // "taking" 155 ms beside a 1 s frame). Behind a loading screen take them all.
-                    let spare = if screen.is_some() { 0 } else { 2 };
-                    // On a thread of its own, not on the async pool: the bake only waits for
-                    // its workers (seconds, minutes on 4 cores), and a pool thread waiting with
-                    // it holds up every job beside the frame queued behind it (water's lake
-                    // depths waited 133 s at the arena, VM, with the pool's one thread here).
-                    let run = move || {
-                        let baked = bake(jobs, spare);
-                        if let Ok(mut s) = out.lock() {
-                            *s = Some(baked);
-                        }
-                    };
-                    std::thread::Builder::new()
-                        .name("foliage bake".into())
-                        .spawn(run)
-                        .expect("a thread for the foliage bake");
-                    state.bake = Some(slot);
-                }
-                None => state.ready.extend(bake(jobs, 0)),
-            }
+            start_bake(jobs, &mut state, &loading, screen.as_deref());
         }
     }
+    // Leaf-by-leaf crowns that trees near the camera ask for, between the species builds.
+    if state.bake.is_none() && state.ready.is_empty() {
+        let bone_wind = settings.as_ref().is_none_or(|s| s.bone_wind);
+        let wanted: Vec<usize> = visuals
+            .hero_wanted
+            .lock()
+            .map(|mut w| w.drain().collect())
+            .unwrap_or_default();
+        let wanted: Vec<usize> = wanted
+            .into_iter()
+            .filter(|&i| {
+                visuals
+                    .species
+                    .get(i)
+                    .and_then(|v| v.as_ref())
+                    .is_some_and(|v| !v.hero_built && library.species.get(i) == Some(&v.built_from))
+                    && !state.heroes.contains(&i)
+            })
+            .collect();
+        state.heroes.extend(&wanted);
+        let jobs: Vec<Job> = wanted
+            .into_iter()
+            .map(|i| Job::Hero(i, Box::new(library.species[i].clone()), bone_wind))
+            .collect();
+        if !jobs.is_empty() {
+            start_bake(jobs, &mut state, &loading, screen.as_deref());
+        }
+    }
+    loading.heroes_building = state.heroes.len();
     if state.ready.is_empty() {
         return;
     }
@@ -609,6 +724,7 @@ pub fn ensure_species_visuals(
             Baked::Small(kind, _) => format!("{kind:?} maps"),
             Baked::Moss(_) => "moss".to_string(),
             Baked::Meshes(_, sp, _) => sp.name.clone(),
+            Baked::Hero(_, sp, _) => format!("{} crowns leaf by leaf", sp.name),
         };
         match baked {
             Baked::Leaves(style, painted) => {
@@ -655,6 +771,24 @@ pub fn ensure_species_visuals(
                     loading.species_building = loading.species_building.saturating_sub(1);
                     tracing::debug!("foliage: built visuals for {}", sp.name);
                 }
+            }
+            Baked::Hero(i, sp, heroes) => {
+                state.heroes.remove(&i);
+                let FoliageVisuals {
+                    species, standins, ..
+                } = &mut *visuals;
+                // (A species edited meanwhile is built again, its crowns asked for anew.)
+                if let Some(Some(vis)) = species.get_mut(i)
+                    && vis.built_from == sp
+                    && !vis.hero_built
+                {
+                    for (v, m) in vis.variants.iter_mut().zip(heroes) {
+                        v.foliage_hero = m.map(|m| meshes.add(m));
+                    }
+                    vis.hero_built = true;
+                    standins.add(&sp, vis);
+                }
+                loading.heroes_building = state.heroes.len();
             }
         }
         let ms = item.elapsed().as_secs_f32() * 1000.0;
@@ -1017,6 +1151,7 @@ fn build_species(
         bark_rigid: materials.add(bark_rigid),
         leaves,
         leaves_hero,
+        hero_built: false,
         leaves_far,
         leaf_colors,
         dead_leaves,
@@ -1145,6 +1280,131 @@ mod open_form_tests {
         // Spruce keeps its branches to the ground anyway; shrubs and herbs have no such form.
         for name in ["spruce", "hazel", "fern"] {
             assert!(!has_open_form(lib.get(lib.id(name).unwrap())), "{name}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod memory_tests {
+    use super::*;
+
+    fn bytes(m: &Mesh) -> usize {
+        m.vertices.len() * std::mem::size_of::<engine_render::Vertex>() + m.indices.len() * 4
+    }
+
+    fn all_bytes(p: &PlantMeshes) -> usize {
+        let one = [
+            &p.base,
+            &p.wood,
+            &p.foliage,
+            &p.wood_lod,
+            &p.foliage_lod,
+            &p.foliage_dead,
+            &p.foliage_dead_lod,
+            &p.wood_mid,
+            &p.foliage_mid,
+            &p.wood_distant,
+            &p.foliage_distant,
+            &p.foliage_hero,
+            &p.log,
+            &p.snag,
+            &p.log_fungi,
+            &p.snag_fungi,
+            &p.stump_fungi,
+        ];
+        let many = [
+            &p.base_weathered,
+            &p.foliage_thin,
+            &p.foliage_mid_thin,
+            &p.foliage_lod_thin,
+            &p.foliage_distant_thin,
+            &p.log_mossy,
+        ];
+        one.iter()
+            .flat_map(|m| m.as_ref())
+            .map(bytes)
+            .sum::<usize>()
+            + many.iter().flat_map(|v| v.iter()).map(bytes).sum::<usize>()
+            + p.base_moss
+                .iter()
+                .chain(&p.log_moss)
+                .flatten()
+                .map(bytes)
+                .sum::<usize>()
+            + p.one_sided.iter().map(|(_, m)| bytes(m)).sum::<usize>()
+    }
+
+    /// Every species' meshes in memory, MB, and what their crowns leaf by leaf add:
+    /// `cargo test -p engine_foliage --lib memory_tests -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn print_species_memory() {
+        let lib = PlantLibrary::default();
+        let (mut rest, mut hero) = (0usize, 0usize);
+        for (i, sp) in lib.species.iter().enumerate() {
+            let Baked::Meshes(_, _, parts) = Job::Meshes(i, Box::new(sp.clone()), true).run()
+            else {
+                unreachable!()
+            };
+            let r: usize = parts
+                .iter()
+                .map(|(f, s)| all_bytes(f) + s.as_ref().map_or(0, all_bytes))
+                .sum();
+            let Baked::Hero(_, _, heroes) = Job::Hero(i, Box::new(sp.clone()), true).run() else {
+                unreachable!()
+            };
+            let h: usize = heroes.iter().flatten().map(bytes).sum();
+            println!(
+                "{:<18} rest {:>7.1} MB  leaf by leaf {:>7.1} MB",
+                sp.name,
+                r as f64 / 1e6,
+                h as f64 / 1e6
+            );
+            rest += r;
+            hero += h;
+        }
+        println!(
+            "ALL rest {:.0} MB, leaf by leaf {:.0} MB",
+            rest as f64 / 1e6,
+            hero as f64 / 1e6
+        );
+    }
+
+    /// The same trees whether or not their crowns leaf by leaf are built with them, and the
+    /// crowns built later the same as built with the rest.
+    #[test]
+    fn crowns_leaf_by_leaf_built_later_match() {
+        let lib = PlantLibrary::default();
+        let i = lib.id("birch").unwrap().0 as usize;
+        let sp = lib.species[i].clone();
+        let Baked::Meshes(_, _, parts) = Job::Meshes(i, Box::new(sp.clone()), true).run() else {
+            unreachable!()
+        };
+        let Baked::Hero(_, _, heroes) = Job::Hero(i, Box::new(sp.clone()), true).run() else {
+            unreachable!()
+        };
+        assert_eq!(parts.len(), heroes.len());
+        for (((full, _), hero), (form, seed, base)) in
+            parts.iter().zip(&heroes).zip(variant_forms(&sp))
+        {
+            assert!(full.foliage_hero.is_none());
+            let mut whole = woody_with(&form, seed, false, true);
+            whole.tone_leaves(crown_tone(&sp, base));
+            whole.bake_wind_bones();
+            // The rest of the tree is the one grown with its crown leaf by leaf.
+            assert_eq!(
+                full.wood.as_ref().map(bytes),
+                whole.wood.as_ref().map(bytes)
+            );
+            assert_eq!(
+                full.foliage.as_ref().map(|m| &m.vertices),
+                whole.foliage.as_ref().map(|m| &m.vertices)
+            );
+            let hero = hero.as_ref().expect("a crown leaf by leaf");
+            assert_eq!(
+                Some(&hero.vertices),
+                whole.foliage_hero.as_ref().map(|m| &m.vertices)
+            );
         }
     }
 }

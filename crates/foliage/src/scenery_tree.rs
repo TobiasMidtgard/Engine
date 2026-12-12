@@ -165,6 +165,7 @@ pub fn sync_scenery_trees(
     let fresh_budget = loading.fresh_budget(screen.as_deref());
     let fresh_cap = loading.fresh_cap(screen.as_deref());
     let (mut fresh_seen, mut out_of_time, mut skipped) = (0u32, false, false);
+    let mut asked_hero = false;
     // Near woods trees planted while the camera moves on (a new cell coming into range) fade
     // in rather than appear; after a cut they are part of the new view.
     let fade_in = fades.settled();
@@ -198,6 +199,7 @@ pub fn sync_scenery_trees(
             plant.stage = crate::plant::PlantStage::Dead { years: d.years };
         }
         let distance = cam.distance(global.translation()) as f32;
+        asked_hero |= visuals.want_hero(&plant, vis, distance, &settings);
         let shadows = distance <= shadow_reach;
         let pick = |d: f32| {
             if d > settings.scenery_tree_draw_distance_m {
@@ -276,7 +278,11 @@ pub fn sync_scenery_trees(
             }
         }
     }
-    loading.bypass_change_detection().trees_waiting = skipped;
+    let loading = loading.bypass_change_detection();
+    loading.trees_waiting = skipped;
+    if asked_hero {
+        loading.heroes_building = loading.heroes_building.max(1);
+    }
 }
 
 /// Dither retiring scenery trees out ([`RetireTree`]) and despawn them once gone. Runs after
@@ -405,6 +411,61 @@ mod tests {
                 "tree {i}"
             );
         }
+    }
+
+    /// A broadleaf's crown leaf by leaf is built only once one of its trees comes near: none
+    /// for a wood seen from afar, then the near tree draws it.
+    #[test]
+    fn crowns_leaf_by_leaf_are_built_when_a_tree_comes_near() {
+        let mut app = app();
+        let all = PlantLibrary::default();
+        let oak = all.get(all.id("oak").unwrap()).clone();
+        app.world
+            .insert_resource(PlantLibrary { species: vec![oak] });
+        let library = app.world.resource::<PlantLibrary>().clone();
+        let tree = SceneryTree::new(&library, "oak", 3).unwrap();
+        let cam = app
+            .world
+            .spawn((Camera::default(), Transform::from_translation(DVec3::ZERO)))
+            .id();
+        let t = app
+            .world
+            .spawn((
+                Transform::from_translation(DVec3::new(200.0, 0.0, 0.0)),
+                tree,
+            ))
+            .id();
+        app.update_n(SLICES as usize + 3);
+        let heroes = |app: &App| {
+            let vis = app
+                .world
+                .resource::<FoliageVisuals>()
+                .get(tree.species)
+                .unwrap();
+            let n = vis
+                .variants
+                .iter()
+                .filter(|v| v.foliage_hero.is_some())
+                .count();
+            (vis.hero_built, n, vis.variants.len())
+        };
+        assert!(!heroes(&app).0);
+        assert_eq!(heroes(&app).1, 0, "no crowns leaf by leaf for a far tree");
+        assert!(app.world.resource::<crate::FoliageLoading>().is_ready());
+        // The camera walks up to it: the crowns are asked for, built, and drawn.
+        app.world.get_mut::<Transform>(cam).unwrap().translation = DVec3::new(196.0, 0.0, 0.0);
+        app.update_n(SLICES as usize + 3);
+        let (built, n, all) = heroes(&app);
+        assert!(built);
+        assert_eq!(n, all, "every variant has its crown leaf by leaf");
+        let vis = app
+            .world
+            .resource::<FoliageVisuals>()
+            .get(tree.species)
+            .unwrap();
+        let v = vis.variants[tree.genes.variant as usize % crate::assets::VARIANTS].clone();
+        assert_eq!(shown(&app, t)[2], v.foliage_hero);
+        assert!(app.world.resource::<crate::FoliageLoading>().is_ready());
     }
 
     /// The meshes a scenery tree's parts show.
