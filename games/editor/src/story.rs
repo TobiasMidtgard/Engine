@@ -2781,6 +2781,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     walk_plan(ui, world, editor, tab);
     facts(ui, world, tab);
     law_panel(ui, world, tab);
+    bouts_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -3335,6 +3336,182 @@ fn waiting_text(w: &str) -> &'static str {
         "real" => "a moment (the roll)",
         _ => "running",
     }
+}
+
+/// What a bout's rules allow, in words.
+fn bout_rules_text(rules: &str) -> &'static str {
+    match rules {
+        "fists" => "Fists only: a blade or a spell is a foul. Until one yields.",
+        "first_blood" => "Blades, to the first cut either way. A spell is a foul.",
+        "yield" => "Anything goes, until one yields.",
+        _ => "",
+    }
+}
+
+/// How a bout ended, in words, and whether the player won it (None: no one did).
+fn bout_how_text(how: &str) -> (&'static str, Option<bool>) {
+    match how {
+        "yielded" => ("they yielded", Some(true)),
+        "first_blood" => ("first blood to you", Some(true)),
+        "fled" => ("they ran from the ring", Some(true)),
+        "beaten" => ("you went down", Some(false)),
+        "cut" => ("first blood to them", Some(false)),
+        "gave_up" => ("you yielded", Some(false)),
+        "left" => ("you left the ring: forfeit", Some(false)),
+        "foul_blade" => ("foul: steel in a fist fight", Some(false)),
+        "foul_spell" => ("foul: a spell", Some(false)),
+        "foul_yielded" => ("foul: struck one who had yielded", Some(false)),
+        "foul_early" => ("foul: struck before the call", Some(false)),
+        "killed" => ("someone died: no winner", None),
+        "stopped" => ("called off", None),
+        _ => ("", None),
+    }
+}
+
+/// The bouts (engine_script::bout, Round 50): the one going on (its rules, where it is, the
+/// opponent's health against where they will yield, the blows), the bouts fought and how each
+/// ended, the player's fouls. Shown once there is a bout.
+fn bouts_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    if world
+        .get_resource::<engine_script::bout::Bouts>()
+        .is_none_or(|b| b.now.is_none() && b.records.is_empty())
+    {
+        return;
+    }
+    let s = engine_script::bout::state(world);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "The bouts")).response;
+    if tab.scroll_to.as_deref() == Some("bouts") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1a, 0x1a, 0x1e))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x4a, 0x4a, 0x62)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let n = &s["now"];
+        if n.is_object() {
+            let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+            ui.label(
+                RichText::new(format!(
+                    "{}: {} with {}, try {}",
+                    text(&n["id"]),
+                    text(&n["rules"]).replace('_', " "),
+                    text(&n["with"]),
+                    n["try"].as_u64().unwrap_or(1)
+                ))
+                .strong()
+                .color(WHEN),
+            );
+            ui.label(
+                RichText::new(bout_rules_text(n["rules"].as_str().unwrap_or("")))
+                    .color(theme::TEXT),
+            );
+            ui.label(
+                RichText::new(
+                    "Always: no blow before the call or at one who yielded; leaving the ring \
+                     forfeits; nobody dies.",
+                )
+                .small()
+                .color(theme::TEXT_DIM),
+            );
+            let referee = text(&n["referee"]);
+            let phase = match n["phase"].as_str().unwrap_or("") {
+                "waiting" => "waiting for both fighters in the ring".to_string(),
+                "ready" => format!("{referee}: to your marks. The call comes."),
+                "fight" => "fighting".to_string(),
+                _ => {
+                    let (words, won) = bout_how_text(n["how"].as_str().unwrap_or(""));
+                    format!(
+                        "called by {referee}: {words}{}",
+                        match won {
+                            Some(true) => ", the bout is yours",
+                            Some(false) => ", the bout is lost",
+                            None => "",
+                        }
+                    )
+                }
+            };
+            ui.label(RichText::new(phase).strong().color(SPOT_COOL));
+            if let (Some(h), Some(max)) = (n["health"].as_f64(), n["max_health"].as_f64()) {
+                let at = n["yields_at"].as_f64().unwrap_or(0.0);
+                ui.add_space(2.0);
+                let w = ui.available_width().min(320.0);
+                let (r, painter) = ui.allocate_painter(egui::vec2(w, 12.0), egui::Sense::hover());
+                let rect = r.rect;
+                painter.rect_filled(rect, 2.0, Color32::from_rgb(0x30, 0x2a, 0x2a));
+                let f = (h / max.max(1.0)).clamp(0.0, 1.0) as f32;
+                let mut full = rect;
+                full.set_width(rect.width() * f);
+                let color = if h <= at { ODDS_BAD } else { ODDS_GOOD };
+                painter.rect_filled(full, 2.0, color);
+                let x = rect.left() + rect.width() * (at / max.max(1.0)).clamp(0.0, 1.0) as f32;
+                painter.line_segment(
+                    [
+                        egui::pos2(x, rect.top() - 2.0),
+                        egui::pos2(x, rect.bottom() + 2.0),
+                    ],
+                    egui::Stroke::new(2.0, WHEN),
+                );
+                let hardest = n["hardest"].as_f64().unwrap_or(0.0);
+                ui.label(
+                    RichText::new(format!(
+                        "{}: {:.0} of {:.0} health · yields at {:.0} (a quarter, or 1.25 × the \
+                         hardest blow, {:.0})",
+                        text(&n["with"]),
+                        h,
+                        max,
+                        at,
+                        hardest
+                    ))
+                    .color(theme::TEXT),
+                );
+            }
+            ui.label(
+                RichText::new(format!(
+                    "your blows landed {} · theirs {}",
+                    n["blows"].as_u64().unwrap_or(0),
+                    n["taken"].as_u64().unwrap_or(0)
+                ))
+                .color(theme::TEXT_DIM),
+            );
+            ui.add_space(4.0);
+        }
+        for r in s["records"].as_array().into_iter().flatten().rev().take(8) {
+            let (words, won) = bout_how_text(r["how"].as_str().unwrap_or(""));
+            let color = match won {
+                Some(true) => ODDS_GOOD,
+                Some(false) => ODDS_BAD,
+                None => theme::TEXT_DIM,
+            };
+            ui.label(
+                RichText::new(format!(
+                    "  • {} ({}), try {}: {}",
+                    r["id"].as_str().unwrap_or(""),
+                    r["rules"].as_str().unwrap_or("").replace('_', " "),
+                    r["tries"].as_u64().unwrap_or(1),
+                    words
+                ))
+                .color(color),
+            );
+        }
+        let fouls = s["fouls"].as_u64().unwrap_or(0);
+        if fouls > 0 {
+            ui.label(
+                RichText::new(format!("Fouls: {fouls} (the referee remembers)")).color(ODDS_BAD),
+            );
+        }
+        for note in s["notes"].as_array().into_iter().flatten().rev().take(4) {
+            ui.label(
+                RichText::new(note.as_str().unwrap_or(""))
+                    .small()
+                    .color(theme::TEXT_DIM),
+            );
+        }
+    });
 }
 
 /// 🔒 The law (engine_script::bounty, Round 42): each region's bounty, the crimes it is for

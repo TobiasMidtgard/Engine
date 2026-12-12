@@ -18202,6 +18202,861 @@ fn robbed_moments(before: bool) -> Vec<LiveMoment> {
     moments
 }
 
+// ------------------------------------------------------------------------- round 50: bouts
+
+/// The arena moved into the courtyard for the bout shots: its middle (the ring is 6 m round,
+/// as First Blood's rows say), and where the trainer stands, outside it (talking to them is
+/// out of the ring, so a bout fought again waits for the player to step back in).
+const BOUT_ARENA: DVec3 = DVec3::new(3.0, 0.0, 9.0);
+const BOUT_TRAINER: &str = "Arena trainer";
+const BOUT_TRAINER_AT: DVec3 = DVec3::new(3.0, 0.0, 1.0);
+const BOUT_RING_M: f64 = 6.0;
+
+/// Where the bout shots are: the last step's time, the line count a moment waits to grow
+/// past, when the awaited line was first heard, the Story tab's side to keep in view, and the
+/// player's blows (SHOT-ONLY: the editor has no player combat): whom at, what kind, how hard,
+/// how often, and the last.
+#[derive(Resource, Default)]
+struct BoutShot {
+    at: Option<f64>,
+    /// How many lines each conversation and scene had at the last step (by run id).
+    said0: Option<Vec<(u64, usize)>>,
+    heard: Option<f64>,
+    panel: Option<&'static str>,
+    strike: Option<(&'static str, engine::world::DamageKind, f32)>,
+    last_blow: f64,
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script bout` (and `bout_before`):
+/// First Blood in the courtyard, refereed (Round 50, research §55). The trainer signs the
+/// player up; NPC AI's fighters (`npc.spawn`, fists, a sword, a sword and shield) are held at
+/// their mark till the player is in the ring, set on the player at the trainer's call, and
+/// yield, kneeling, before a blow could kill them; first blood ends the blades bout either way
+/// (a loss, then fought again by asking the trainer); a blow at one who yielded is a foul.
+/// The player's blows are the shot's own (SHOT-ONLY: the editor has no player combat), and
+/// with no RPG the RPG's duellist mark isn't set. Before: the quest as it was, a bout won by
+/// killing the fighter.
+pub fn bout_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(
+                world,
+                editor,
+                &root,
+                &[("arena", [BOUT_ARENA.x, BOUT_ARENA.y, BOUT_ARENA.z], 8.0)],
+            );
+            bout_ring(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": 15.5, "day_of_year": 165.0, "hours_per_second": 0.0}),
+            );
+        }
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(BoutShot {
+            at: Some(now),
+            ..Default::default()
+        });
+    };
+    let director = std::sync::Arc::new(live_director_at(
+        dir.clone(),
+        bout_moments(before),
+        "conversation",
+    ));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(9.0, 3.4, 16.0), BOUT_ARENA + DVec3::Y * 0.8),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..3200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            if let Some(p) = w.get_resource::<BoutShot>().and_then(|s| s.panel) {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            bout_strike(w);
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The trainer (a stand-in body, someone to talk to) and the ring's posts, 6 m round.
+fn bout_ring(world: &mut World, editor: &mut Editor) {
+    let trainer = editor::spawn_with(
+        world,
+        editor,
+        BOUT_TRAINER.into(),
+        vec![(
+            "Talk",
+            json!({"path": "", "node": "", "tags": ["trainer"], "verb": "Talk"}),
+        )],
+        Transform::from_translation(BOUT_TRAINER_AT).with_rotation(Quat::from_rotation_y(3.1)),
+    );
+    world.spawn((
+        Name::new(format!("{BOUT_TRAINER} (stand-in body)")),
+        Transform::from_xyz(0.0, 0.6, 0.0),
+        MeshRenderer::new(
+            Shape::Capsule {
+                radius: 0.3,
+                height: 1.2,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x9a7040),
+        ),
+        ChildOf(trainer),
+    ));
+    for k in 0..16 {
+        let a = k as f64 / 16.0 * std::f64::consts::TAU;
+        let at = BOUT_ARENA + DVec3::new(a.cos(), 0.0, a.sin()) * BOUT_RING_M + DVec3::Y * 0.5;
+        world.spawn((
+            Name::new(format!("Ring post {}", k + 1)),
+            Transform::from_translation(at),
+            MeshRenderer::new(
+                Shape::Cylinder {
+                    radius: 0.07,
+                    height: 1.0,
+                    segments: 12,
+                },
+                StandardMaterial::hex(0x6b4a2a),
+            ),
+        ));
+    }
+}
+
+fn bout_mark(world: &mut World) -> bool {
+    let now = law_now(world);
+    let said = bout_all_said(world);
+    let mut s = world.resource_mut::<BoutShot>();
+    s.at = Some(now);
+    s.heard = None;
+    s.said0 = Some(said);
+    true
+}
+
+fn bout_since(world: &World) -> f64 {
+    let now = law_now(world);
+    now - world
+        .get_resource::<BoutShot>()
+        .and_then(|s| s.at)
+        .unwrap_or(now)
+}
+
+fn bout_panel(world: &mut World, panel: Option<&'static str>) {
+    world.resource_mut::<BoutShot>().panel = panel;
+}
+
+/// Every conversation and scene kept (the story keeps only the last few finished ones), by
+/// id, with the lines said in it.
+fn bout_runs(world: &mut World) -> Vec<(u64, Vec<String>)> {
+    call_api(world, "story.state", json!({})).map_or(Vec::new(), |s| {
+        s["all"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|r| {
+                let lines = r["lines"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|l| l["text"].as_str().map(str::to_string))
+                    .collect();
+                (r["id"].as_u64().unwrap_or(0), lines)
+            })
+            .collect()
+    })
+}
+
+/// How many lines said so far in each conversation and scene, for [`bout_said_anew`].
+fn bout_all_said(world: &mut World) -> Vec<(u64, usize)> {
+    bout_runs(world)
+        .into_iter()
+        .map(|(id, lines)| (id, lines.len()))
+        .collect()
+}
+
+/// How many lines with any of `needles` in them were said since the last step: lines past
+/// the count each conversation had then, and every line of a newer one.
+fn bout_said_anew(world: &mut World, needles: &[&str]) -> usize {
+    let Some(before) = world.resource::<BoutShot>().said0.clone() else {
+        return 0;
+    };
+    let newest = before.iter().map(|b| b.0).max().unwrap_or(0);
+    bout_runs(world)
+        .into_iter()
+        .map(|(id, lines)| {
+            let from = match before.iter().find(|b| b.0 == id) {
+                Some(b) => b.1,
+                None if id > newest => 0,
+                None => lines.len(),
+            };
+            lines
+                .iter()
+                .skip(from)
+                .filter(|t| needles.iter().any(|n| t.contains(n)))
+                .count()
+        })
+        .sum()
+}
+
+/// `min` seconds after a line with `needle` in it was said anew (since the last step), or
+/// `max` seconds after the last step.
+fn bout_heard(world: &mut World, needle: &str, min: f64, max: f64) -> bool {
+    let now = law_now(world);
+    if world.resource::<BoutShot>().heard.is_none() && bout_said_anew(world, &[needle]) > 0 {
+        world.resource_mut::<BoutShot>().heard = Some(now);
+    }
+    let done = bout_since(world) > max
+        || world
+            .resource::<BoutShot>()
+            .heard
+            .is_some_and(|h| now - h > min);
+    if done {
+        bout_mark(world);
+    }
+    done
+}
+
+/// Either of two lines (a node's variants) heard anew.
+fn bout_heard_either(world: &mut World, a: &str, b: &str, min: f64, max: f64) -> bool {
+    let now = law_now(world);
+    if world.resource::<BoutShot>().heard.is_none() && bout_said_anew(world, &[a, b]) > 0 {
+        world.resource_mut::<BoutShot>().heard = Some(now);
+    }
+    let done = bout_since(world) > max
+        || world
+            .resource::<BoutShot>()
+            .heard
+            .is_some_and(|h| now - h > min);
+    if done {
+        bout_mark(world);
+    }
+    done
+}
+
+/// Talks to the trainer (the shared talk), the Story tab on the side jobs' file.
+fn bout_talk(world: &mut World) -> bool {
+    if bout_since(world) < 2.0 || !standing_talk(world, BOUT_TRAINER) {
+        return false;
+    }
+    crate::story::open(world, "dialogue/shared/jobs.yarn");
+    bout_panel(world, None);
+    bout_mark(world)
+}
+
+fn bout_choose(world: &mut World, start: &str, card: &str) -> bool {
+    if !choose_option(world, start) {
+        return false;
+    }
+    if !card.is_empty() {
+        crate::story::focus(world, card);
+    }
+    bout_mark(world)
+}
+
+/// The fighter of bout `n` once NPC AI has them: the player put in the ring before them, the
+/// Story tab on the bouts (the quest card on the old build) and the player's blows set.
+fn bout_fighter_in(
+    world: &mut World,
+    n: u32,
+    strike: Option<(&'static str, engine::world::DamageKind, f32)>,
+) -> bool {
+    let name = format!("Bout fighter {n}");
+    let Some(f) = named_entity(world, &name) else {
+        return false;
+    };
+    if bout_since(world) < 1.0 {
+        return false;
+    }
+    let at = world
+        .get::<Transform>(f)
+        .map_or(BOUT_ARENA, |t| t.translation);
+    let me = at + DVec3::new(1.6, 0.0, 1.9);
+    fence_put_player(world, DVec3::new(me.x, 0.88, me.z), at);
+    let _ = call_api(world, "story.stop", json!({}));
+    crate::story::open(world, "quests/first_blood.quest");
+    bout_panel(world, Some("bouts"));
+    world.resource_mut::<BoutShot>().strike = strike;
+    bout_mark(world)
+}
+
+/// The bout going on (the referee's): its phase and how it ended, else "" (none, or the old
+/// build).
+fn bout_phase(world: &mut World) -> (String, String) {
+    call_api(world, "story.bout", json!({})).map_or((String::new(), String::new()), |s| {
+        (
+            s["now"]["phase"].as_str().unwrap_or_default().to_string(),
+            s["now"]["how"].as_str().unwrap_or_default().to_string(),
+        )
+    })
+}
+
+/// A fighter's health and most, as NPC AI keeps it.
+fn bout_health(world: &mut World, name: &str) -> Option<(f64, f64, bool)> {
+    let e = named_entity(world, name)?;
+    let get = world
+        .get_resource::<TypeRegistry>()?
+        .component("NpcVitals")?
+        .get;
+    let v = get(world, e)?;
+    Some((
+        v["health"].as_f64()?,
+        v["max_health"].as_f64().unwrap_or(100.0),
+        v["downed"].as_bool().unwrap_or(false),
+    ))
+}
+
+/// One of the player's blows (SHOT-ONLY), at whoever they strike at.
+fn bout_blow(world: &mut World, at: &str, kind: engine::world::DamageKind, amount: f32) {
+    let (Some(me), Some(f)) = (
+        engine_script::quest_world::player(world),
+        named_entity(world, at),
+    ) else {
+        return;
+    };
+    let p = world
+        .get::<Transform>(me)
+        .map_or(DVec3::ZERO, |t| t.translation);
+    let q = world
+        .get::<Transform>(f)
+        .map_or(DVec3::ZERO, |t| t.translation);
+    let dir = DVec3::new(q.x - p.x, 0.0, q.z - p.z)
+        .try_normalize()
+        .unwrap_or(DVec3::X)
+        .as_vec3();
+    world.write_message(engine::world::DamageEvent {
+        target: f,
+        amount,
+        kind,
+        point: q + DVec3::Y * 1.3,
+        impulse: dir * amount * 2.0,
+        source: Some(me),
+    });
+    world.resource_mut::<BoutShot>().last_blow = law_now(world);
+}
+
+/// The fighter's cut at the player (SHOT-ONLY): the editor has no RPG, so the player's capsule
+/// takes no blows from NPC AI's fighters; the shot writes the cut they would have landed.
+fn bout_cut_player(world: &mut World, from: &str, amount: f32) {
+    let (Some(me), Some(f)) = (
+        engine_script::quest_world::player(world),
+        named_entity(world, from),
+    ) else {
+        return;
+    };
+    let p = world
+        .get::<Transform>(me)
+        .map_or(DVec3::ZERO, |t| t.translation);
+    let q = world
+        .get::<Transform>(f)
+        .map_or(DVec3::ZERO, |t| t.translation);
+    let dir = DVec3::new(p.x - q.x, 0.0, p.z - q.z)
+        .try_normalize()
+        .unwrap_or(DVec3::X)
+        .as_vec3();
+    world.write_message(engine::world::DamageEvent {
+        target: me,
+        amount,
+        kind: engine::world::DamageKind::Slash,
+        point: p + DVec3::Y * 1.2,
+        impulse: dir * amount * 2.0,
+        source: Some(f),
+    });
+}
+
+/// The player's blows while the shot sets them going: up to the fighter (1.6 m/s), a blow a
+/// second once in reach.
+fn bout_strike(world: &mut World) {
+    let Some((who, kind, amount)) = world.get_resource::<BoutShot>().and_then(|s| s.strike) else {
+        return;
+    };
+    let (Some(me), Some(f)) = (
+        engine_script::quest_world::player(world),
+        named_entity(world, who),
+    ) else {
+        return;
+    };
+    let dt = world
+        .get_resource::<Time>()
+        .map_or(0.0, |t| t.delta_secs_f64());
+    let p = world
+        .get::<Transform>(me)
+        .map_or(DVec3::ZERO, |t| t.translation);
+    let q = world
+        .get::<Transform>(f)
+        .map_or(DVec3::ZERO, |t| t.translation);
+    let d = DVec3::new(q.x - p.x, 0.0, q.z - p.z);
+    if let Some(mut t) = world.get_mut::<Transform>(me) {
+        if d.length() > 1.3 {
+            t.translation += d.normalize() * (1.6 * dt).min(d.length() - 1.3);
+        }
+        t.rotation = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+    }
+    let last = world.resource::<BoutShot>().last_blow;
+    if d.length() < 1.9 && law_now(world) - last >= 1.0 && bout_fair_game(world) {
+        bout_blow(world, who, kind, amount);
+    }
+}
+
+/// The bout is on and the fighter hasn't yielded: a fair player stops striking at the yield.
+/// The old build has no referee (no `story.bout`): there the blows go on.
+fn bout_fair_game(world: &mut World) -> bool {
+    let Ok(s) = call_api(world, "story.bout", json!({})) else {
+        return true;
+    };
+    let n = &s["now"];
+    let down = match (n["health"].as_f64(), n["yields_at"].as_f64()) {
+        (Some(h), Some(y)) => h <= y,
+        _ => false,
+    };
+    n["phase"] == "fight" && !down
+}
+
+/// The player a step from the fighter on the ring's side of them, in the ring (a fighter held
+/// at a mark by the ring's edge left the player outside it, and the bout waiting).
+fn bout_close_in(world: &mut World, fighter: &str) {
+    let Some(f) = named_entity(world, fighter) else {
+        return;
+    };
+    let at = world
+        .get::<Transform>(f)
+        .map_or(BOUT_ARENA, |t| t.translation);
+    let centre = call_api(world, "story.bout", json!({}))
+        .ok()
+        .and_then(|s| {
+            let c = s["now"]["centre"].as_array()?.clone();
+            Some(DVec3::new(c.first()?.as_f64()?, 0.0, c.get(2)?.as_f64()?))
+        })
+        .unwrap_or(BOUT_ARENA);
+    let inward = DVec3::new(centre.x - at.x, 0.0, centre.z - at.z)
+        .try_normalize()
+        .unwrap_or(DVec3::X);
+    let me = at + inward * 1.4;
+    fence_put_player(world, DVec3::new(me.x, 0.88, me.z), at);
+    engine::core::log::info!("bout shot: {fighter} at {at:.1}, the player put at {me:.1}");
+}
+
+fn bout_stop_striking(world: &mut World) {
+    world.resource_mut::<BoutShot>().strike = None;
+}
+
+/// The ring from outside it, the trainer on the far side.
+fn bout_wide_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        BOUT_ARENA + DVec3::new(6.5, 3.4, 7.5),
+        BOUT_ARENA + DVec3::new(-0.3, 0.7, -1.4),
+    )
+}
+
+/// The player and the fighter side on, the trainer behind when it can be.
+fn bout_pair_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let name = call_api(world, "story.bout", json!({}))
+        .ok()
+        .and_then(|s| s["now"]["with"].as_str().map(str::to_string))
+        .or_else(|| {
+            (1..=3)
+                .rev()
+                .map(|n| format!("Bout fighter {n}"))
+                .find(|n| named_entity(world, n).is_some())
+        })
+        .unwrap_or_default();
+    let q = named_entity(world, &name)
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(BOUT_ARENA);
+    let (from, at) = side_on(p, q, BOUT_TRAINER_AT);
+    (from + DVec3::Y * 0.2, at + DVec3::Y * 0.1)
+}
+
+fn bout_moments(before: bool) -> Vec<LiveMoment> {
+    use engine::world::DamageKind::{Blunt, Slash};
+    let shot = |after: &'static str, b: &'static str| if before { b } else { after };
+    let mut moments = vec![
+        // The trainer: "I want to fight in the arena."
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && bout_talk(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                standing_greeted(w) && bout_choose(w, "I want to fight in the arena.", "Bouts")
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r50_00_sign_up", "r50b_00_sign_up"),
+            when: |w| bout_heard(w, "Three bouts.", 1.5, 15.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| bout_choose(w, "Sign me up.", ""),
+            camera: standing_view,
+            layout: story_layout,
+        },
+    ];
+    if before {
+        moments.extend([
+            // The old quest: the fighter (claws for fists) beaten till dead.
+            LiveMoment {
+                name: "",
+                when: |w| bout_fighter_in(w, 1, Some(("Bout fighter 1", Blunt, 18.0))),
+                camera: bout_pair_view,
+                layout: story_layout,
+            },
+            LiveMoment {
+                name: "r50b_01_fists",
+                when: |w| {
+                    bout_health(w, "Bout fighter 1").is_some_and(|h| h.0 <= 50.0)
+                        || bout_since(w) > 40.0
+                },
+                camera: bout_pair_view,
+                layout: story_layout,
+            },
+            LiveMoment {
+                name: "r50b_02_killed",
+                when: |w| {
+                    let gone = bout_health(w, "Bout fighter 1").is_none_or(|h| h.2);
+                    if gone && w.resource::<BoutShot>().heard.is_none() {
+                        let now = law_now(w);
+                        w.resource_mut::<BoutShot>().heard = Some(now);
+                    }
+                    let now = law_now(w);
+                    let done = w
+                        .resource::<BoutShot>()
+                        .heard
+                        .is_some_and(|h| now - h > 1.5)
+                        || bout_since(w) > 40.0;
+                    if done {
+                        bout_stop_striking(w);
+                        bout_mark(w);
+                    }
+                    done
+                },
+                camera: bout_pair_view,
+                layout: story_layout,
+            },
+            LiveMoment {
+                name: "",
+                when: |w| bout_fighter_in(w, 2, Some(("Bout fighter 2", Slash, 14.0))),
+                camera: bout_pair_view,
+                layout: story_layout,
+            },
+            // First blood drawn, and the fight goes on.
+            LiveMoment {
+                name: "r50b_03_blades_go_on",
+                when: |w| {
+                    bout_health(w, "Bout fighter 2").is_some_and(|h| h.0 <= 60.0)
+                        || bout_since(w) > 40.0
+                },
+                camera: bout_pair_view,
+                layout: story_layout,
+            },
+        ]);
+        return moments;
+    }
+    moments.extend([
+        // Bout 1, fists: to their marks, the call, the blows, the yield.
+        LiveMoment {
+            name: "",
+            when: |w| bout_fighter_in(w, 1, None),
+            camera: bout_wide_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_01_marks",
+            when: |w| bout_heard_either(w, "To your marks.", "Fighters, to your marks.", 1.0, 20.0),
+            camera: bout_wide_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_02_fight",
+            when: |w| {
+                let done = bout_heard_either(w, "Fight!", "Go!", 1.2, 20.0);
+                if done {
+                    w.resource_mut::<BoutShot>().strike = Some(("Bout fighter 1", Blunt, 18.0));
+                }
+                done
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_03_blows",
+            when: |w| {
+                bout_health(w, "Bout fighter 1").is_some_and(|h| h.0 <= 50.0)
+                    || bout_since(w) > 40.0
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_04_yields",
+            when: |w| {
+                let done = bout_heard(w, "yield", 1.6, 40.0);
+                if done {
+                    bout_stop_striking(w);
+                }
+                done
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        // Bout 2, blades: cut first, lost; fought again; first blood to the player.
+        LiveMoment {
+            name: "",
+            when: |w| bout_fighter_in(w, 2, None),
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        // NPC AI's fighter cuts first; in the editor (no RPG) the shot writes its cut.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let (phase, _) = bout_phase(w);
+                if phase == "over" {
+                    return bout_mark(w);
+                }
+                if phase != "fight" {
+                    return bout_since(w) > 30.0 && bout_mark(w);
+                }
+                if bout_since(w) > 7.0 {
+                    bout_cut_player(w, "Bout fighter 2", 9.0);
+                    return bout_mark(w);
+                }
+                false
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_05_cut",
+            when: |w| bout_heard(w, "First blood to Bout fighter 2", 1.2, 20.0),
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: bout_talk,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| standing_greeted(w) && bout_choose(w, "Let me go again.", "BoutAgain"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_06_again",
+            when: |w| bout_heard(w, "Again? Get your breath back", 1.5, 15.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let ok = bout_fighter_in(w, 2, None);
+                if ok {
+                    // Close in before the call.
+                    bout_close_in(w, "Bout fighter 2");
+                }
+                ok
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if bout_phase(w).0 != "fight" {
+                    return bout_since(w) > 30.0;
+                }
+                bout_blow(w, "Bout fighter 2", Slash, 14.0);
+                bout_mark(w)
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_07_first_blood",
+            when: |w| bout_heard(w, "First blood to you", 1.2, 20.0),
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        // Bout 3, anything goes: the fighter yields; a blow after the call is a foul.
+        LiveMoment {
+            name: "",
+            when: |w| bout_fighter_in(w, 3, None),
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let (phase, _) = bout_phase(w);
+                if phase == "waiting" && bout_since(w) > 1.5 {
+                    bout_close_in(w, "Bout fighter 3");
+                }
+                let done = phase == "fight";
+                if done {
+                    w.resource_mut::<BoutShot>().strike = Some(("Bout fighter 3", Slash, 22.0));
+                    bout_mark(w);
+                }
+                done || bout_since(w) > 30.0
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_08_yields",
+            when: |w| {
+                let done = bout_heard(w, "yield", 1.4, 40.0);
+                if done {
+                    bout_stop_striking(w);
+                }
+                done
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if bout_since(w) < 0.6 {
+                    return false;
+                }
+                bout_blow(w, "Bout fighter 3", Blunt, 4.0);
+                bout_mark(w)
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_09_foul",
+            when: |w| bout_heard(w, "Foul!", 1.5, 20.0),
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: bout_talk,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| standing_greeted(w) && bout_choose(w, "Let me go again.", "BoutAgain"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_10_fight_clean",
+            when: |w| bout_heard(w, "Fight clean this time", 1.5, 15.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| bout_fighter_in(w, 3, None),
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let (phase, _) = bout_phase(w);
+                if phase == "waiting" && bout_since(w) > 1.5 {
+                    bout_close_in(w, "Bout fighter 3");
+                }
+                let done = phase == "fight";
+                if done {
+                    w.resource_mut::<BoutShot>().strike = Some(("Bout fighter 3", Slash, 22.0));
+                    bout_mark(w);
+                }
+                done || bout_since(w) > 30.0
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let done = bout_heard(w, "yield", 0.5, 40.0);
+                if done {
+                    bout_stop_striking(w);
+                }
+                done
+            },
+            camera: bout_pair_view,
+            layout: story_layout,
+        },
+        // The ring cleared: the quest at "Collect from the trainer", the bouts fought.
+        LiveMoment {
+            name: "r50_11_bouts",
+            when: |w| {
+                let paid = call_api(w, "story.quests", json!({})).is_ok_and(|q| {
+                    q.as_array().into_iter().flatten().any(|q| {
+                        q["id"] == "first_blood"
+                            && q["active"]
+                                .as_array()
+                                .is_some_and(|a| a.iter().any(|s| s == "paid"))
+                    })
+                });
+                (paid && bout_since(w) > 1.0) || bout_since(w) > 30.0
+            },
+            camera: bout_wide_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                bout_panel(w, Some("play first_blood"));
+                bout_mark(w)
+            },
+            camera: bout_wide_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r50_12_quest",
+            when: |w| bout_since(w) > 1.0,
+            camera: bout_wide_view,
+            layout: story_layout,
+        },
+    ]);
+    moments
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
