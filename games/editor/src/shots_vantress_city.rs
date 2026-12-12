@@ -395,9 +395,110 @@ fn facing(i: i32, j: i32) -> u8 {
 /// A house that stands in the city: the middle of its foot, half its greatest width and
 /// its height.
 struct House {
+    name: &'static str,
     at: DVec3,
+    yaw: f64,
+    scale: f64,
     r: f64,
     h: f64,
+}
+
+/// Where each house model's chimney ends, in the model's own meters (x, y, z; +z its front):
+/// the highest small top of its mesh (found by `city-models/chimneys.py`).
+const CHIMNEYS: &[(&str, [f64; 3])] = &[
+    ("house_crooked", [0.4, 8.5, -2.2]),
+    ("house_narrow", [0.9, 10.0, -1.7]),
+    ("lodging_house", [3.0, 13.9, 0.4]),
+    ("mansion", [-4.0, 15.4, 2.4]),
+    ("row_houses", [-3.9, 11.1, -2.4]),
+    ("shop_house", [2.6, 10.0, 0.1]),
+    ("tavern", [1.2, 10.9, -3.9]),
+    ("tenement", [2.5, 13.0, 0.3]),
+    ("town_house", [3.4, 13.0, 0.2]),
+    ("villa", [3.3, 11.8, 3.6]),
+];
+
+/// The way the air moves over the city: east and a little south, as the duckweed's windrows
+/// lie.
+const WIND: (f64, f64) = (0.95, 0.31);
+
+impl House {
+    /// Its chimney's top, if its model has one.
+    fn chimney(&self) -> Option<DVec3> {
+        let &(_, [x, y, z]) = CHIMNEYS.iter().find(|(name, _)| *name == self.name)?;
+        Some(self.at + DQuat::from_rotation_y(self.yaw) * (DVec3::new(x, y, z) * self.scale))
+    }
+}
+
+/// Mist that lies out on the swamp in the evening: its fog's full density, which `light`
+/// thins by day.
+#[derive(Component)]
+struct Mist(f32);
+
+/// A body of smoke or mist round `at`, leaning `lean` radians downwind.
+fn fog(world: &mut World, name: &str, at: DVec3, lean: f64, volume: FogVolume) -> Entity {
+    // Its top goes downwind: a turn about the level axis across the wind.
+    let across = DVec3::new(WIND.1, 0.0, -WIND.0).normalize();
+    let turn = DQuat::from_axis_angle(across, lean).as_quat();
+    let mut components = serde_json::Map::new();
+    components.insert(
+        "Transform".into(),
+        serde_json::to_value(Transform::from_translation(at).with_rotation(turn))
+            .unwrap_or_default(),
+    );
+    components.insert(
+        "FogVolume".into(),
+        serde_json::to_value(volume).unwrap_or_default(),
+    );
+    let doc = engine::core::scene::EntityDoc {
+        name: Some(name.into()),
+        components,
+        children: Vec::new(),
+    };
+    crate::scene_ops::spawn_doc_tree(world, &doc, None)
+}
+
+/// A hearth's smoke from a chimney's top: a thick foot standing in the flue's draught, and
+/// over it a thinner body the wind has taken, drawn out and breaking up.
+fn smoke(world: &mut World, top: DVec3, seed: u32) {
+    let f = |k: u32| (hash(seed as i32, k as i32, 131) % 1000) as f64 / 1000.0;
+    let wind = DVec3::new(WIND.0, 0.0, WIND.1);
+    let size = 0.8 + 0.5 * f(0);
+    let soot = 0.42 + 0.2 * f(1) as f32;
+    let foot = FogVolume {
+        shape: FogShape::Ellipsoid,
+        half_extents: [0.34 * size as f32, 0.95 * size as f32, 0.34 * size as f32],
+        density: 0.55,
+        albedo: [soot, soot * 0.97, soot * 0.93],
+        edge_falloff: 0.25,
+        noise: 0.45,
+        noise_scale: 0.6,
+        ..Default::default()
+    };
+    fog(
+        world,
+        "Chimney smoke",
+        top + DVec3::Y * (0.75 * size) + wind * (0.15 * size),
+        0.2,
+        foot,
+    );
+    let drift = FogVolume {
+        shape: FogShape::Ellipsoid,
+        half_extents: [0.8 * size as f32, 2.3 * size as f32, 0.8 * size as f32],
+        density: 0.16,
+        albedo: [soot + 0.1, soot + 0.1, soot + 0.1],
+        edge_falloff: 0.7,
+        noise: 0.75,
+        noise_scale: 1.3,
+        ..Default::default()
+    };
+    fog(
+        world,
+        "Chimney smoke",
+        top + DVec3::Y * (2.7 * size) + wind * (1.7 * size),
+        0.95 + 0.25 * f(2),
+        drift,
+    );
 }
 
 /// A lantern's light on the decks and walls round it.
@@ -546,12 +647,82 @@ fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>
         let at = local(c, turns, v(x + w * 0.5, 0.0, -depth * 0.5 + back + d * 0.5));
         part(world, name, at, yaw, s as f32);
         houses.push(House {
+            name,
             at,
+            yaw,
+            scale: s,
             r: w.max(d) * 0.5,
             h,
         });
         let front = -depth * 0.5 + back + d;
         lane = f64::max(lane, front);
+        // Its back wall. Where that looks onto the next raft's lane or yard it is put to
+        // use: a cargo net or a ladder up it, washing along it, goods stacked at its foot.
+        // Over water a net now and then; hard against another row's backs, nothing.
+        let (bi, bj) = match turns {
+            0 => (0, -1),
+            1 => (-1, 0),
+            2 => (0, 1),
+            _ => (1, 0),
+        };
+        let seen = match (present(i + bi, j + bj), use_of(sizes, i + bi, j + bj)) {
+            (false, _) => Some(false),
+            (true, Use::Landmark) => None,
+            (true, Use::Row) => (facing(i + bi, j + bj) == turns).then_some(true),
+            (true, _) => Some(true),
+        };
+        let hb = hash(i * 5 + k, j, 120);
+        let wall = -depth * 0.5 + back;
+        let away = turns as f64 * FRAC_PI_2 + std::f64::consts::PI;
+        let spot = |t: f64, off: f64| local(c, turns, v(x + w * t, 0.0, wall - off));
+        let t = 0.3 + 0.4 * unit(i * 5 + k, j, 121);
+        match (seen, hb % 100) {
+            (Some(true), 0..=29) | (Some(false), 0..=21) => {
+                let net = KitPiece::new("net", L)
+                    .sized([
+                        (w * 0.4).clamp(1.5, 3.0) as f32,
+                        (h * 0.42).min(4.5) as f32,
+                        0.2,
+                    ])
+                    .seed((hb >> 8) % 4 * 25);
+                kit(world, net, spot(t, 0.1), away);
+            }
+            (Some(true), 30..=44) => {
+                let ladder = KitPiece::new("ladder", L)
+                    .sized([0.5, (h * 0.5).min(5.5) as f32, 0.2])
+                    .seed((hb >> 8) % 4 * 25);
+                kit(world, ladder, spot(t, 0.06), away);
+            }
+            (Some(true), 45..=69) if w > 3.0 => {
+                let up = v(0.0, 2.6 + 0.5 * unit(i * 5 + k, j, 122), 0.0);
+                rope_line(
+                    world,
+                    spot(0.1, 0.32) + up,
+                    spot(0.9, 0.32) + up,
+                    0.3,
+                    layers::CLOTHESLINE,
+                    hb >> 8,
+                );
+            }
+            _ => {}
+        }
+        if seen == Some(true) && hb % 100 < 86 {
+            for g in 0..(hb >> 16) % 3 {
+                let g = g as i32;
+                let tg = 0.1 + 0.8 * unit(i * 5 + k, j * 3 + g, 123);
+                // Clear of the net's or the ladder's foot.
+                if hb % 100 < 45 && (tg - t).abs() * w < 1.9 {
+                    continue;
+                }
+                let off = 0.5 + 0.35 * unit(i * 5 + k, j * 3 + g, 124);
+                good(
+                    world,
+                    letter,
+                    spot(tg, off),
+                    hash(i * 5 + k, j * 3 + g, 125),
+                );
+            }
+        }
         for g in 0..hash(i * 5 + k, j, 38) % 4 {
             let g = g as i32;
             let gx = x + w * (0.12 + 0.76 * unit(i * 5 + k, j * 3 + g, 39));
@@ -1172,6 +1343,8 @@ fn mat(world: &mut World, at: DVec3, len: f32, wide: f32, yaw: f64, kind: u32, s
 /// adrift on the open water round the city, and the drains that feed it all.
 fn sump(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)]) {
     let v = DVec3::new;
+    // The water lays its own skin; the kit's mats are for water without one.
+    let mats_too = std::env::var("VANTRESS_SKIN").as_deref() == Ok("kit");
     const LENGTHS: [f32; 4] = [3.0, 4.5, 6.0, 8.0];
     const WIDTHS: [f32; 3] = [0.9, 1.4, 2.0];
     for &(i, j) in cells.iter().filter(|&&(i, j)| present(i, j)) {
@@ -1191,7 +1364,7 @@ fn sump(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)]) {
             // Up to two mats against this side of the hull, their length along it.
             for (m, share) in [62, 30].into_iter().enumerate() {
                 let h = hash(i * 4 + k as i32, j * 2 + m as i32, 110);
-                if h % 100 >= share {
+                if !mats_too || h % 100 >= share {
                     continue;
                 }
                 let len = LENGTHS[((h >> 12) % 4) as usize];
@@ -1214,12 +1387,19 @@ fn sump(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)]) {
             if h % 100 < drains {
                 let slide = (((h >> 8) % 1000) as f64 / 500.0 - 1.0) * (side - 1.5);
                 let at = c + out * (half - 0.02) + along * slide;
-                let drain = KitPiece::new("outfall", L)
+                let mut drain = KitPiece::new("outfall", L)
                     .sized([0.4, DECK as f32, 1.6])
                     .seed(h % 5 * 25);
+                if !mats_too {
+                    // No fan of kit scum under it: the water's skin gathers there.
+                    drain.size[2] = -1.0;
+                }
                 kit(world, drain, at, (di as f64).atan2(dj as f64));
             }
         }
+    }
+    if !mats_too {
+        return;
     }
     // The water itself: a mat pushed into every corner and narrow channel, and carpets
     // adrift within a few rafts' lengths of the city.
@@ -1384,15 +1564,44 @@ fn build(world: &mut World) {
             } else {
                 "cargo_boat"
             };
-            let clear = !present(i + 2 * di, j + 2 * dj);
-            if roll < 12 && clear {
-                let len = 6.5 + ((h >> 16) % 30) as f64 / 10.0;
-                let pier = c + out * (half + len * 0.5) + along * slide;
-                let yaw = if di != 0 { 0.0 } else { FRAC_PI_2 };
-                boardwalk(world, pier, len, 2.2, yaw, h);
+            // A pier on piles out into open water: a boat at one hand or at both, goods
+            // waiting at its head under a lantern on a pole. (Not where a view is taken from
+            // the water: its boat would fill the picture.)
+            let len = 7.0 + ((h >> 16) % 50) as f64 / 10.0;
+            let pier = c + out * (half + len * 0.5 - 0.1) + along * slide;
+            let clear = !present(i + 2 * di, j + 2 * dj)
+                && BOAT_EYES.iter().all(|&(a, b, x, z)| {
+                    let eye = centre(a, b) + v(x, 0.0, z);
+                    (eye.x - pier.x).hypot(eye.z - pier.z) > len * 0.5 + 9.0
+                });
+            if roll < 22 && clear {
+                // A piece's length runs along its x: turned to run out from the deck.
+                let yaw = (-out.z).atan2(out.x);
+                let walk = KitPiece::new("pile_walk", L)
+                    .sized([len as f32, 0.4, 2.0])
+                    .seed((h >> 3) % 6 * 25)
+                    .flags(spans::NO_RAIL);
+                kit(world, walk, pier, yaw);
                 let hand = if h & 1 == 0 { 1.0 } else { -1.0 };
-                let at = pier + out * (len * 0.2) + along * hand * (1.3 + beam(&sizes, name) * 0.5);
-                boat(world, &sizes, name, at, out);
+                let off = |name: &str| 1.15 + beam(&sizes, name) * 0.5;
+                boat(
+                    world,
+                    &sizes,
+                    name,
+                    pier + out * (len * 0.2) + along * hand * off(name),
+                    out,
+                );
+                if (h >> 5) % 5 < 2 {
+                    let at = pier - out * (len * 0.12) - along * hand * off("skiff");
+                    boat(world, &sizes, "skiff", at, out);
+                }
+                let head = pier + out * (len * 0.5 - 0.75);
+                good(world, cell(i, j), head + along * (0.4 * hand), h >> 9);
+                // (A lantern on one pier in five: a view takes 256 lamps at most.)
+                if (h >> 7).is_multiple_of(5) {
+                    let pole = KitPiece::new("lantern", L).seed(h % 4 * 25);
+                    kit(world, pole, head - along * (0.7 * hand), yaw);
+                }
             } else if roll < 52 {
                 let at = c + out * (half + 0.3 + beam(&sizes, name) * 0.5) + along * slide;
                 let lie = along + out * (((h >> 12) % 100) as f64 / 100.0 - 0.5) * 0.12;
@@ -1560,18 +1769,101 @@ fn build(world: &mut World) {
             );
         }
     }
+    // Hearths: smoke from the chimney of about two houses in five. The renderer draws the
+    // 64 bodies of fog nearest the eye, so a view shows the smoke of the streets round it.
+    let mut smokes = 0;
+    for (k, house) in houses.iter().enumerate() {
+        let h = hash(k as i32, 7, 130);
+        if let (Some(top), true) = (house.chimney(), h % 100 < 42) {
+            smoke(world, top, h >> 8);
+            smokes += 1;
+        }
+    }
+    // Evening mist: banks lying on the water among the cypresses, a ring of them round the
+    // city, thin and broken by day and thick enough at dusk to take the lanterns' glow.
+    let mut banks = 0;
+    for k in 0..26 {
+        let t = (k as f64 + 0.5 * unit(k, 0, 140)) / 26.0 * TAU;
+        let reach = 1.02 + 0.3 * unit(k, 1, 140);
+        let squared = |a: f64| a.signum() * a.abs().powf(0.6);
+        let at = middle
+            + v(
+                squared(t.cos()) * half.x * reach,
+                0.9,
+                squared(t.sin()) * half.z * reach,
+            );
+        let (long, wide) = (22.0 + 14.0 * unit(k, 2, 140), 11.0 + 8.0 * unit(k, 3, 140));
+        let density = 0.03 + 0.03 * unit(k, 4, 140) as f32;
+        let bank = FogVolume {
+            shape: FogShape::Ellipsoid,
+            half_extents: [long as f32, 1.5, wide as f32],
+            density,
+            albedo: [0.86, 0.9, 0.93],
+            edge_falloff: 1.2,
+            noise: 0.7,
+            noise_scale: 7.0,
+            anisotropy: 0.6,
+            ..Default::default()
+        };
+        let e = fog(world, "Swamp mist", at, 0.0, bank);
+        world.entity_mut(e).insert(Mist(density));
+        banks += 1;
+    }
     let lamps = world.query::<&PointLight>().iter(world).count();
     engine::core::log::info!(
-        "vantress: {} houses, {lamps} lamps, {} models, {} crossings, {lines} high lines",
+        "vantress: {} houses, {lamps} lamps, {} models, {} crossings, {lines} high lines, \
+         {smokes} chimneys smoking, {banks} mist banks",
         houses.len(),
         sizes.0.len(),
         ways.len()
     );
 }
 
-/// Before the renderer starts: shadow maps and the map of what is open to the sky fine enough
-/// to hold a whole city seen from far off (`far_view`). Their sizes are fixed at startup.
+/// Where the views from a boat are taken (raft on the map, and how far east and south of
+/// its middle): piers keep off.
+const BOAT_EYES: [(i32, i32, f64, f64); 3] =
+    [(9, 13, 0.4, 3.0), (17, 5, -2.0, 2.0), (21, 21, 3.6, 7.2)];
+
+/// What floats on Vantress's water: a town sump's skin thin enough that the channels stay
+/// water from the air (duckweed against the hulls and in the dead corners, froth in rows,
+/// oil off the yards, leaves).
+const SKIN: engine_water::WaterScum = engine_water::WaterScum {
+    duckweed: 0.2,
+    scum: 0.3,
+    oil: 0.4,
+    litter: 0.35,
+};
+
+/// "weed,scum,oil,litter" in hundredths (`VANTRESS_SKIN`).
+fn skin_of(list: &str) -> Option<engine_water::WaterScum> {
+    let mut parts = list.split(',').map(|v| {
+        v.trim()
+            .parse::<f32>()
+            .ok()
+            .map(|v| (v / 100.0).clamp(0.0, 1.0))
+    });
+    let skin = engine_water::WaterScum {
+        duckweed: parts.next()??,
+        scum: parts.next()??,
+        oil: parts.next()??,
+        litter: parts.next()??,
+    };
+    parts.next().is_none().then_some(skin)
+}
+
+/// Whether this script lays the far views' shadows and sky map out itself, as it did before
+/// the renderer lifted them for a high camera (`VANTRESS_RIG=script`): kept to compare.
+fn own_rig() -> bool {
+    std::env::var("VANTRESS_RIG").as_deref() == Ok("script")
+}
+
+/// Before the renderer starts. With `VANTRESS_RIG=script`: shadow maps and the map of what is
+/// open to the sky fine enough to hold a whole city seen from far off (their sizes are fixed
+/// at startup).
 pub fn startup(world: &mut World) {
+    if !own_rig() {
+        return;
+    }
     let mut settings = world
         .get_resource::<RenderSettings>()
         .cloned()
@@ -1584,23 +1876,27 @@ pub fn startup(world: &mut World) {
 /// Sets the renderer up for a view of the whole city from `reach` meters off, or back for
 /// the views from the decks (`None`).
 ///
-/// The renderer's light is laid out round the camera for someone standing in a street: sun
-/// shadows to 350 m, the map of what is open to the sky 128 m each way, ambient occlusion over
-/// a meter and a half. From 370 m up and away the city is outside all three, and is lit like
-/// a model on a table: no house shades the lane behind it and every wall gets the whole sky.
-/// For such a view the shadows reach past the far wards, the sky map covers the city from
-/// the camera's side of it, and occlusion looks as far as a lane is wide.
+/// A camera high over the city gets its shadow cascades and its map of what is open to the
+/// sky from the renderer, which lifts both to where the view meets the ground. What is left
+/// to this view: ambient occlusion that looks as far as a lane is wide, and fog lit as far
+/// as the swamp's mist lies. (`VANTRESS_RIG=script` lays the shadows and the sky map out
+/// here instead, as this script did before the renderer could.)
 fn far_view(world: &mut World, reach: Option<f32>) {
     let usual = RenderSettings::default();
+    let own = own_rig();
     let mut settings = world.resource_mut::<RenderSettings>();
     match reach {
         Some(reach) => {
-            settings.shadow_distance = reach * 1.7;
-            settings.shadow_split_lambda = 0.0;
-            settings.sky_occlusion_extent = reach * 2.4;
+            if own {
+                settings.shadow_distance = reach * 1.7;
+                settings.shadow_split_lambda = 0.0;
+                settings.sky_occlusion_extent = reach * 2.4;
+            }
             settings.ao_radius = 3.0;
+            settings.volumetric_fog_range = reach * 1.5;
         }
         None => {
+            settings.volumetric_fog_range = usual.volumetric_fog_range;
             settings.shadow_distance = usual.shadow_distance;
             settings.shadow_split_lambda = usual.shadow_split_lambda;
             settings.sky_occlusion_extent = usual.sky_occlusion_extent;
@@ -1670,6 +1966,16 @@ fn light(world: &mut World, take: Take) {
     hold_hour(world, take.hour);
     if let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>() {
         weather.cloud_cover = take.clouds;
+    }
+    // The mist burns off by day and gathers again as the light goes.
+    let share = if (7.5..17.6).contains(&take.hour) {
+        0.12
+    } else {
+        1.0
+    };
+    let mut banks = world.query::<(&Mist, &mut FogVolume)>();
+    for (mist, mut bank) in banks.iter_mut(world) {
+        bank.density = mist.0 * share;
     }
     let was = world.get_resource::<LampGain>().map_or(1.0, |g| g.0);
     if (take.lamps - was).abs() > 1e-3 {
@@ -1780,9 +2086,25 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
                     refraction: 0.15,
                 }
             };
+            // What floats on it is the water's own skin (duckweed mats that pack against
+            // the hulls, froth in windrows, oil films, sodden leaves), thinner than the
+            // water's own `sump` preset: at that cover the channels read from the air as
+            // meadows between the islands. `VANTRESS_SKIN` picks one of the water's presets
+            // ("sump", "swamp", "harbour"), "clean" none, "kit" none with the kit's floating
+            // mats laid out instead (as before the water had a skin), or four covers in
+            // hundredths, "weed,scum,oil,litter".
+            let skin = match std::env::var("VANTRESS_SKIN").as_deref() {
+                Ok("clean" | "kit") => engine_water::WaterScum::CLEAN,
+                Ok("sump") => engine_water::WaterScum::sump(),
+                Ok("swamp") => engine_water::WaterScum::swamp(),
+                Ok("harbour") => engine_water::WaterScum::harbour(),
+                Ok(list) => skin_of(list).unwrap_or(SKIN),
+                Err(_) => SKIN,
+            };
             let mut bodies = world.query::<&mut engine_water::WaterBody>();
             for mut body in bodies.iter_mut(world) {
                 body.optics = optics;
+                body.scum = skin;
             }
             // Clear evening air: the far wards stay readable from across the city, with no
             // ground fog off the weather either.
@@ -1941,6 +2263,9 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             let far = from.y > 100.0;
             let compensation = match (far && pass > 0, from.y > 10.0) {
                 (true, _) => air_dusk,
+                // The pagoda's view by day is half bright sky and open water, and the meter
+                // would leave the quarter itself in the dark.
+                (_, true) if pass == 0 && k == 4 => compensation + 1.1,
                 (_, true) => compensation,
                 _ => 0.0,
             };

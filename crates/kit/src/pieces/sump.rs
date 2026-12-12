@@ -113,13 +113,16 @@ pub fn scum(p: &KitPiece, b: &mut Builder) {
     mat_of(b, mat, Vec2::ZERO, s.x.max(0.4), s.z.max(0.4), shade);
 }
 
-/// A drain out of a deck's side (`p.size` = [-, drop to the water, reach of its scum]): a
+/// A drain out of a deck's side (`p.size` = [-, drop to the water, reach of its scum; a
+/// negative reach leaves the scum out]): a
 /// lead pipe with a collar, what runs out of it, the stain it has left down the hull and
 /// the scum it feeds. Its origin is on the hull's face at the deck's top, +z out over the
 /// water.
 pub fn outfall(p: &KitPiece, b: &mut Builder) {
     let s = p.size();
     let (drop, reach) = (s.y.max(0.3), s.z.max(0.6));
+    // A negative reach leaves the scum out: for water that has a skin of its own.
+    let fan = p.size[2] >= 0.0;
     let mouth = Vec3::new(0.0, -0.32, 0.5);
     b.vary(0.08);
     b.rod(Mat::Lead, Vec3::new(0.0, -0.26, -0.2), mouth, 0.16, 12);
@@ -157,6 +160,9 @@ pub fn outfall(p: &KitPiece, b: &mut Builder) {
         Vec3::new(0.2, fall, 0.02),
         Vec3::new(-0.02, -0.4 - fall * 0.5, 0.02),
     );
+    if !fan {
+        return;
+    }
     b.at(Vec3::new(0.0, -drop, 0.0), Quat::IDENTITY, |b| {
         mat_of(
             b,
