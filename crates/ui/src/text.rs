@@ -275,6 +275,15 @@ impl TextSpec {
                     700
                 }
             }
+            // Harbour Serif ships Bold and Black only, its small capitals Bold only.
+            Some(DISPLAY_FONT) => {
+                if w < 800 {
+                    700
+                } else {
+                    900
+                }
+            }
+            Some(DISPLAY_CAPS_FONT) => 700,
             _ => w.max(100),
         }
     }

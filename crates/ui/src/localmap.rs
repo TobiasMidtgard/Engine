@@ -27,7 +27,7 @@ use crate::input::UiInputState;
 use crate::kit::brass::Colors;
 use crate::node::*;
 use crate::style::Fill;
-use crate::text::{DISPLAY_CAPS_FONT, DISPLAY_FONT, TextSpec};
+use crate::text::{BOOK_FONT, DISPLAY_CAPS_FONT, DISPLAY_FONT, TextSpec};
 use engine_input::{
     ButtonInput, GamepadAxis, GamepadButton, Gamepads, KeyCode, Mouse, MouseButton,
 };
@@ -1058,7 +1058,13 @@ pub(crate) fn outline(
 /// upright ink; a roof large enough on the sheet carries its name in cream, a smaller one in
 /// ink under its eaves. Names that would run into one already written are left off, the
 /// grounds first and then the larger roofs, so zooming in brings the small houses' names.
-fn feature_labels(ctx: &mut DrawCtx, features: &[MapFeature], fr: &Frame, sheet: Rect) {
+fn feature_labels(
+    ctx: &mut DrawCtx,
+    features: &[MapFeature],
+    fr: &Frame,
+    sheet: Rect,
+    avoid: &[Rect],
+) {
     let px = ctx.px;
     let mut named: Vec<(&MapFeature, f32)> = features
         .iter()
@@ -1078,6 +1084,7 @@ fn feature_labels(ctx: &mut DrawCtx, features: &[MapFeature], fr: &Frame, sheet:
         })
         .collect();
     named.sort_by(|a, b| b.1.total_cmp(&a.1));
+    // The markers, places and the player are drawn over the names: a name moves off them.
     let mut taken: Vec<Rect> = Vec::new();
     let inner = sheet.inflate(-24.0 * px);
     for (f, _) in named {
@@ -1089,10 +1096,12 @@ fn feature_labels(ctx: &mut DrawCtx, features: &[MapFeature], fr: &Frame, sheet:
             continue;
         }
         let building = f.kind == FeatureKind::Building;
-        let (size, weight, italic) = if building {
-            (12.5, 600, true)
+        // Roofs in a book italic, grounds in the display serif (both faces exist in these
+        // weights, so neither falls back to a sans).
+        let (size, weight, italic, family) = if building {
+            (14.0, 400, true, BOOK_FONT)
         } else {
-            (15.0, 700, false)
+            (15.0, 700, false, DISPLAY_FONT)
         };
         let spec = TextSpec {
             text: f.label.clone(),
@@ -1101,12 +1110,12 @@ fn feature_labels(ctx: &mut DrawCtx, features: &[MapFeature], fr: &Frame, sheet:
             italic,
             wrap: false,
             rich: false,
-            family: Some(DISPLAY_FONT.to_string()),
+            family: Some(family.to_string()),
             ..Default::default()
         };
         let wh = ctx.measure(&spec);
         // Where it goes: on the roof when it fits there, else under it.
-        let (at, anchor, on_roof) = match (&f.shape, building) {
+        let (at, anchor, on_roof, others) = match (&f.shape, building) {
             (Shape::Box { half, yaw, .. }, true) => {
                 let axis = Vec2::new(yaw.cos(), -yaw.sin());
                 let normal = Vec2::new(-axis.y, axis.x);
@@ -1127,25 +1136,50 @@ fn feature_labels(ctx: &mut DrawCtx, features: &[MapFeature], fr: &Frame, sheet:
                         let d = Vec2::new(sx * (wh.x * 0.5 + 3.0 * px), sy * wh.y * 0.45);
                         d.dot(axis).abs() <= h.x - 2.0 * px && d.dot(normal).abs() <= h.y - 2.0 * px
                     });
+                let under = (
+                    Vec2::new(c.x, c.y + ext.y + 3.0 * px),
+                    Vec2::new(0.5, 0.0),
+                    false,
+                );
+                let over = (
+                    Vec2::new(c.x, c.y - ext.y - 3.0 * px),
+                    Vec2::new(0.5, 1.0),
+                    false,
+                );
                 if fits {
-                    (c, Vec2::splat(0.5), true)
+                    (c, Vec2::splat(0.5), true, vec![under, over])
                 } else {
-                    (
-                        Vec2::new(c.x, c.y + ext.y + 3.0 * px),
-                        Vec2::new(0.5, 0.0),
-                        false,
-                    )
+                    (under.0, under.1, under.2, vec![over])
                 }
             }
-            _ => (c, Vec2::splat(0.5), false),
+            // A ground's name steps above a marker in its middle (the marker's objective
+            // hangs below it), else below.
+            _ => (
+                c,
+                Vec2::splat(0.5),
+                false,
+                vec![
+                    (Vec2::new(c.x, c.y - 20.0 * px), Vec2::new(0.5, 1.0), false),
+                    (Vec2::new(c.x, c.y + 20.0 * px), Vec2::new(0.5, 0.0), false),
+                ],
+            ),
         };
-        let bx = Rect::new(at.x - wh.x * anchor.x, at.y - wh.y * anchor.y, wh.x, wh.y);
-        if !inner.contains(Vec2::new(bx.x, bx.y))
-            || !inner.contains(Vec2::new(bx.x + bx.w, bx.y + bx.h))
-            || taken.iter().any(|t| !t.intersect(&bx).is_empty())
-        {
+        let free = |at: Vec2, anchor: Vec2, taken: &[Rect]| {
+            let bx = Rect::new(at.x - wh.x * anchor.x, at.y - wh.y * anchor.y, wh.x, wh.y);
+            (inner.contains(Vec2::new(bx.x, bx.y))
+                && inner.contains(Vec2::new(bx.x + bx.w, bx.y + bx.h))
+                && !taken.iter().any(|t| !t.intersect(&bx).is_empty())
+                && !avoid.iter().any(|t| !t.intersect(&bx).is_empty()))
+            .then_some(bx)
+        };
+        // Where it was meant to go, else (when a marker or a name sits there) the next place
+        // beside the roof or the ground's middle that is free.
+        let found = std::iter::once((at, anchor, on_roof))
+            .chain(others)
+            .find_map(|(a, n, r)| free(a, n, &taken).map(|bx| (a, n, r, bx)));
+        let Some((at, anchor, on_roof, bx)) = found else {
             continue;
-        }
+        };
         taken.push(bx.inflate(2.0 * px));
         let ink_color = if on_roof {
             Colors::cream()
@@ -1332,7 +1366,42 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                 draw_feature(ctx, f, &fr);
             }
         }
-        feature_labels(ctx, &map.features, &fr, r);
+        let mut avoid: Vec<Rect> = Vec::new();
+        for p in map.places.iter().filter(|p| p.discovered) {
+            let c = fr.at(p.at[0], p.at[1]);
+            let rad = 15.0 * px;
+            avoid.push(Rect::new(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0));
+            let wh = ctx.measure(&TextSpec {
+                text: p.name.clone(),
+                size: 17.0 * px,
+                weight: 700,
+                wrap: false,
+                rich: false,
+                family: Some(DISPLAY_FONT.to_string()),
+                ..Default::default()
+            });
+            avoid.push(Rect::new(
+                c.x - wh.x * 0.5,
+                c.y + rad + 3.0 * px,
+                wh.x,
+                wh.y,
+            ));
+        }
+        for m in &marks {
+            let c = fr.at(m.at.x, m.at.z);
+            let h = if m.tracked { 17.0 } else { 12.0 } * px;
+            avoid.push(Rect::new(c.x - h, c.y - h, h * 2.0, h * 2.0));
+        }
+        if let Some(pl) = map.player {
+            let c = fr.at(pl.at.x, pl.at.z);
+            avoid.push(Rect::new(
+                c.x - 16.0 * px,
+                c.y - 16.0 * px,
+                32.0 * px,
+                32.0 * px,
+            ));
+        }
+        feature_labels(ctx, &map.features, &fr, r, &avoid);
 
         // Named places.
         for p in map.places.iter().filter(|p| p.discovered) {
@@ -1415,11 +1484,12 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             if m.tracked && !m.title.is_empty() {
                 let spec = TextSpec {
                     text: m.title.clone(),
-                    size: 14.0 * px,
+                    size: 15.0 * px,
                     weight: 700,
                     color: Colors::cream(),
                     wrap: false,
                     rich: false,
+                    family: Some(BOOK_FONT.to_string()),
                     ..Default::default()
                 };
                 let sz = ctx.measure(&spec);

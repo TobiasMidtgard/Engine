@@ -364,7 +364,7 @@ fn content(world: &mut World) -> El {
                 .pick_ignore(),
         );
     }
-    let mut side = meridian::parchment()
+    let mut side = meridian::folio()
         .class("col")
         .with_style(|s| s.width(360.0).padding([24.0, 26.0]).gap(16.0))
         .child(

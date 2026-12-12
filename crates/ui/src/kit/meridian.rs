@@ -592,6 +592,22 @@ pub fn install(theme: &mut Theme) {
                 .pick(Pick::Block),
         ),
     );
+    // The second surface in gilt: the side of a screen, framed like the panels but lighter.
+    add(
+        "m_folio",
+        ClassStyle::base(
+            plain()
+                .merged(
+                    &s().background(paper)
+                        .radius(Corners::all(2.0))
+                        .border(1.0, Color::TRANSPARENT)
+                        .frame(gframe("gframe_panel", 40.0, 22.0, 3.0, 0.85))
+                        .shadow(Shadow::new(Color::hexa(0x00000080), 20.0, 8.0))
+                        .color(Colors::ink()),
+                )
+                .pick(Pick::Block),
+        ),
+    );
     add(
         "cartouche",
         ClassStyle::base(
@@ -934,6 +950,11 @@ pub fn plate() -> El {
 /// The second surface: a card a shade lighter than the panels.
 pub fn parchment() -> El {
     El::new().class("parchment")
+}
+
+/// The second surface in gilt corners: the side panel of a screen.
+pub fn folio() -> El {
+    El::new().class("m_folio")
 }
 
 /// A round button `size` px across with `icon` in its middle.

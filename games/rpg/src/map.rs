@@ -615,7 +615,7 @@ fn content(world: &mut World) -> El {
             .child(icon_row("marker_quest", "Quest target"))
             .child(icon_row("map_arrow", "You"))
     };
-    let side = meridian::parchment()
+    let side = meridian::folio()
         .class("col")
         .with_style(|s| s.width(340.0).padding([22.0, 24.0]).gap(18.0))
         .child(quest)
