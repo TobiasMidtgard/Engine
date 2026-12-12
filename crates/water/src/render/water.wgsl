@@ -1484,6 +1484,8 @@ const CURL_FROM_SLOPE: f32 = 0.05;
 const CURL_FULL_SLOPE: f32 = 0.14;
 const CURL_MOST_M: f32 = 3.0;
 const CURL_TOE_M: f32 = 0.4;
+// What the cells say of a front is evened out along its crest over twice this far each way, m.
+const CURL_EVEN_M: f32 = 0.15;
 // A breaker stands this much taller than the bore it becomes (a bore is 0.5 to 0.8 of the
 // breaker's height: Ting & Kirby 1994).
 const CURL_PEAK: f32 = 1.35;
@@ -1741,9 +1743,24 @@ fn curl_at(rest: vec2<f32>, wp: vec2<f32>, sw: Swash, holds: f32, far: f32, unde
     if (any(uv <= vec2<f32>(0.0)) || any(uv >= vec2<f32>(1.0))) { return out; }
     // (Both hold sums over the cells round each, weighted by how surely each is on a
     // front: `f.w` is the weight.)
-    let f = textureSampleLevel(swash_f, linear_clamp, uv, 0.0);
+    let f_here = textureSampleLevel(swash_f, linear_clamp, uv, 0.0);
+    if (f_here.w < 0.02 || dot(f_here.xy, f_here.xy) < 1e-6) { return out; }
+    // (Evened out along the crest, over a few cells each way: the cells find the front's
+    // foot each for itself, a few centimeters further on here and further back there, and
+    // laid out from that the wave's cross-section stood a little further on in one row of
+    // the mesh than in the next: folds down the face of the white water, as in a curtain,
+    // and its billows drawn out along them.)
+    let beside = select(vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0), abs(f_here.x) > abs(f_here.y)) * (CURL_EVEN_M / water.g.swash.z);
+    var f = f_here;
+    var e_all = textureSampleLevel(swash_e, linear_clamp, uv, 0.0);
+    for (var k = 1; k <= 2; k++) {
+        let off = beside * f32(k);
+        f += textureSampleLevel(swash_f, linear_clamp, uv + off, 0.0) + textureSampleLevel(swash_f, linear_clamp, uv - off, 0.0);
+        e_all += textureSampleLevel(swash_e, linear_clamp, uv + off, 0.0) + textureSampleLevel(swash_e, linear_clamp, uv - off, 0.0);
+    }
+    f *= 0.2;
     if (f.w < 0.02 || dot(f.xy, f.xy) < 1e-6) { return out; }
-    let e = textureSampleLevel(swash_e, linear_clamp, uv, 0.0) / f.w;
+    let e = e_all * 0.2 / f.w;
     let dir = normalize(f.xy);
     // How far behind the front's foot this point lies, m; the wave's height and its face's
     // length as the cells have them; and the trough's level.
@@ -3188,6 +3205,9 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         // as a film of foam on the face, with the sun behind the wave, it was a wall of wet concrete.)
         tumbling = max(tumbling, saturate(in.curl.y));
         white = in.roll;
+        // (The water that shows through its torn foot is full of air, pale and milky: clear,
+        // it showed the sea behind the roll, as blue glass.)
+        bubbles = max(bubbles, in.roll.z);
         face_pixel = pixel;
         froth_shift = -in.tumble.xy - flow.xy / max(run, TUMBLE_FROM_MS) * FACE_UNFOLD * in.tumble.z;
         // The wind's fine ripples ride it too, flattening out only in the last few centimeters.
