@@ -23,6 +23,8 @@ const SUN_STEPS: i32 = 32;
 const SKY_STEPS: i32 = 16;
 const SIDE_STEPS: i32 = 8;
 const LAMP_STEPS: i32 = 6;
+// Light from one lamp or fire on smoke eases off past this, lux.
+const LAMP_KNEE_LUX: f32 = 350.0;
 // Smoke this much hotter than the air (°C) starts to be lit by the flames under it...
 const FIRELIT_FROM_C: f32 = 40.0;
 // ...and fully at this.
@@ -117,13 +119,20 @@ fn cs_light(@builtin(global_invocation_id) id: vec3<u32>) {
         let dist2 = dot(to_light, to_light);
         let range = light.position_range.w;
         if (dist2 > range * range) { continue; }
-        let falloff = sq(saturate(1.0 - sq(dist2 / (range * range))))
-            / max(dist2, sq(max(light.color_radius.w, cell)));
+        // A fire's light stands for flames a meter or two across, not a point: near it the
+        // smoke is lit as by a glowing body of the flames' size (1/(d² + s²), s three times the
+        // light's radius and at least 1.2 m or two voxels), never by the 1/d² spike at its
+        // center that drew a bright ball round every fire light in its plume.
+        let soft = max(3.0 * light.color_radius.w, max(2.0 * cell, 1.2));
+        let falloff = sq(saturate(1.0 - sq(dist2 / (range * range)))) / (dist2 + soft * soft);
         let dist = sqrt(dist2);
         let dir = to_light / max(dist, 1e-4);
         let span = min(dist / cell, smoke.dims.x + smoke.dims.y + smoke.dims.z);
         let tau = optical_depth(q, dir, LAMP_STEPS, span / f32(LAMP_STEPS), 1.0);
-        glow += light.color_radius.rgb * falloff * exp(-tau);
+        // And no brighter than the flames themselves light their smoke (a soft knee at a few
+        // hundred lux, about what firelit walls get), however strong the light.
+        let e = light.color_radius.rgb * falloff * exp(-tau);
+        glow += e * (LAMP_KNEE_LUX / (LAMP_KNEE_LUX + max(e.r, max(e.g, e.b))));
     }
     // The flames under a plume light it from below over their whole length, which a few point
     // lights at their centers can't: smoke still hot from the fire (it cools within meters of
