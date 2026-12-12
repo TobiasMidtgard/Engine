@@ -618,9 +618,15 @@ fn build(world: &World, st: &DialogueScreen) -> El {
 
     // The text box.
     let accent = speaker.color;
+    let gilt_name = crate::kit::active(world) == crate::kit::Preset::Meridian;
     let name_row = El::new()
         .class("row")
         .with_style(|s| s.gap(12.0).align_items(Align::End))
+        .child_opt(gilt_name.then(|| {
+            El::icon("gilt_bullet_diamond")
+                .with_style(|s| s.size(20.0, 20.0).margin([0.0, -4.0, 5.0, 0.0]))
+                .pick_ignore()
+        }))
         .child(
             El::text(speaker.name.clone())
                 .text_style(|t| t.bold().color(accent.lerp(Color::WHITE, 0.2)).nowrap())
@@ -793,31 +799,44 @@ fn build(world: &World, st: &DialogueScreen) -> El {
         Side::Left => 24.0,
         Side::Right => -24.0,
     };
+    // In the gilt look the box is two gold rules over the scene's shade (the theme's
+    // `dialogue_box`): no box, no shadow, no accent line of its own.
+    let gilt = crate::kit::active(world) == crate::kit::Preset::Meridian;
     let panel = El::new()
         .class("dialogue_box")
         .id("dlg_box")
         .on_click("dialogue.next")
         .focusable(false)
-        .with_style(|s| {
-            s.width(1040.0)
+        .with_style(move |s| {
+            let s = s
+                .width(1040.0)
                 .max_width(pct(70.0))
-                .border_color(accent.fade(0.35))
-                .shadow(Shadow::new(Color::hexa(0x000000a0), 40.0, 12.0))
                 .translate([x_offset, 0.0])
-                .transition(0.3)
+                .transition(0.3);
+            if gilt {
+                s
+            } else {
+                s.border_color(accent.fade(0.35)).shadow(Shadow::new(
+                    Color::hexa(0x000000a0),
+                    40.0,
+                    12.0,
+                ))
+            }
         })
-        .child(El::new().with_style(|s| {
-            s.position(Position::Absolute)
-                .top(-1.0)
-                .left(40.0)
-                .right(40.0)
-                .height(2.0)
-                .background(Fill::Linear {
-                    from: accent.fade(0.0),
-                    to: accent,
-                    angle_deg: 0.0,
-                })
-                .pick(Pick::Ignore)
+        .child_opt((!gilt).then(|| {
+            El::new().with_style(|s| {
+                s.position(Position::Absolute)
+                    .top(-1.0)
+                    .left(40.0)
+                    .right(40.0)
+                    .height(2.0)
+                    .background(Fill::Linear {
+                        from: accent.fade(0.0),
+                        to: accent,
+                        angle_deg: 0.0,
+                    })
+                    .pick(Pick::Ignore)
+            })
         }))
         .child(body)
         .child(cont);

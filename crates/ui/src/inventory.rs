@@ -417,6 +417,15 @@ fn build(world: &mut World, st: &InventoryScreen) -> El {
         .map(String::from)
         .or_else(|| world.get::<Name>(st.owner).map(|n| n.as_str().to_string()))
         .unwrap_or_else(|| "Traveler".into());
+    // The player's picture: `player.portrait` (any icon), the engine's pilot otherwise. In the
+    // gilt look it sits in the gold diamond of the HUD's portrait.
+    let portrait = world
+        .resource::<crate::data::UiData>()
+        .get_str("player.portrait")
+        .filter(|s| !s.is_empty())
+        .unwrap_or("portrait:pilot")
+        .to_string();
+    let gilt = crate::kit::active(world) == crate::kit::Preset::Meridian;
     let p = &theme.palette;
     let sel = st.selected;
 
@@ -458,11 +467,22 @@ fn build(world: &mut World, st: &InventoryScreen) -> El {
                     outer: Color::TRANSPARENT,
                 })
         })
-        .child(
-            El::icon("portrait:pilot")
+        .child(if gilt {
+            El::new()
+                .paint("gilt_portrait")
+                .attach(
+                    "GiltPortrait",
+                    &crate::gilt::GiltPortrait {
+                        picture: portrait.clone(),
+                    },
+                )
+                .with_style(|s| s.size(176.0, 176.0))
+                .pick_ignore()
+        } else {
+            El::icon(portrait.clone())
                 .with_style(|s| s.size(170.0, 200.0).opacity(0.95))
-                .pick_ignore(),
-        );
+                .pick_ignore()
+        });
     let equipment = El::new()
         .class("panel")
         .id("inv_equipment")

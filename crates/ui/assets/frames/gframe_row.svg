@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<defs>
+<linearGradient id="gc" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="20" y2="20"><stop offset="0" stop-color="#fff4d2"/><stop offset="0.2" stop-color="#edd294"/><stop offset="0.46" stop-color="#b48f55"/><stop offset="0.66" stop-color="#f4dfab"/><stop offset="0.84" stop-color="#c9a566"/><stop offset="1" stop-color="#8e6c38"/></linearGradient><linearGradient id="fr" gradientUnits="userSpaceOnUse" x1="62" y1="0" x2="44" y2="0"><stop offset="0" stop-color="#d4b77f" stop-opacity="0"/><stop offset="1" stop-color="#d4b77f" stop-opacity="1.0"/></linearGradient>
+</defs>
+
+<path d="M0 1.6 H44" stroke="#050403" stroke-opacity="0.6" stroke-width="2.6"/><path d="M0 1.6 H44" stroke="#e6cc93" stroke-width="1.1"/><path d="M44 1.6 H62" stroke="url(#fr)" stroke-width="1.1"/><path d="M0 62.4 H44" stroke="#050403" stroke-opacity="0.6" stroke-width="2.6"/><path d="M0 62.4 H44" stroke="#e6cc93" stroke-width="1.1"/><path d="M44 62.4 H62" stroke="url(#fr)" stroke-width="1.1"/>
+<path d="M1.6 1.6 V62.4" stroke="#050403" stroke-opacity="0.6" stroke-width="3.2"/>
+<path d="M1.6 1.6 V62.4" stroke="#e6cc93" stroke-width="1.4"/>
+<g><path d="M1.6 15 V1.6 H15" fill="none" stroke="#050403" stroke-width="4" opacity="0.7"/><path d="M1.6 15 V1.6 H15" fill="none" stroke="url(#gc)" stroke-width="2.4"/></g><g transform="translate(0 64) scale(1 -1)"><path d="M1.6 15 V1.6 H15" fill="none" stroke="#050403" stroke-width="4" opacity="0.7"/><path d="M1.6 15 V1.6 H15" fill="none" stroke="url(#gc)" stroke-width="2.4"/></g>
+</svg>

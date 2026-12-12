@@ -4,7 +4,8 @@
 //!
 //! Shots: hud, wheel, dialogue, dialogue_choices, dialogue_log, shop, shop_sell, inventory, inventory_drag,
 //! journal, journal_finished, skills, crafting, crafting_busy, saves, saves_save, title, loading, loading_ready, map_galaxy, map_system, map_globe, map_surface, map_rings, pause, confirm, settings, settings_gameplay, settings_video, settings_audio,
-//! settings_controls, theme_cyan (all by default). `--kit=glass` renders them in the glass kit.
+//! settings_controls, theme_cyan (all by default). `--kit=glass` renders them in the glass kit,
+//! `--kit=meridian` in the RPG's gilt look.
 //! Needs a GPU or a software Vulkan driver (lavapipe).
 
 use engine_core::math::{DVec3, Vec2};
@@ -141,6 +142,12 @@ fn main() {
     }
     if glass {
         engine_ui::kit::glass::install(&mut app.world.resource_mut::<engine_ui::Theme>());
+    }
+    if args.iter().any(|a| a == "--kit=meridian") {
+        engine_ui::kit::use_preset(&mut app.world, engine_ui::kit::Preset::Meridian);
+        app.world
+            .resource_mut::<engine_ui::UiData>()
+            .set("player.portrait", "portrait:hood".to_string());
     }
     send(
         &mut app,

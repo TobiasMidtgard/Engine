@@ -453,6 +453,182 @@ def glyph(shape, metal):
     return svg(64, body, defs)
 
 
+# -------------------------------------------------------------------------------- frames
+# Nine-slice frames for the screens' furniture (style `Frame`): each piece's corners hold the
+# ornament and its edges are uniform along their length, so they stretch to any size. The
+# straight lines are one solid gold; only the corner ornaments carry the metal's gradient.
+
+LINE = "#d4b77f"
+BED = "#050403"
+
+
+def mirror4(g, size):
+    s = size
+    return (
+        f"<g>{g}</g>"
+        f'<g transform="translate({s} 0) scale(-1 1)">{g}</g>'
+        f'<g transform="translate(0 {s}) scale(1 -1)">{g}</g>'
+        f'<g transform="translate({s} {s}) scale(-1 -1)">{g}</g>'
+    )
+
+
+def frame_svg(view, body, defs=""):
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {view} {view}" '
+        f'width="{view}" height="{view}">\n<defs>\n{defs}\n</defs>\n{body}\n</svg>\n'
+    )
+
+
+def fade(name, x0, x1, y=0, alpha=1.0, color=LINE, vertical=False):
+    """A gradient that brings `color` in from nothing at `x0` to `alpha` at `x1`."""
+    a = f'x1="{x0}" y1="{y}" x2="{x1}" y2="{y}"' if not vertical else f'x1="{y}" y1="{x0}" x2="{y}" y2="{x1}"'
+    return (
+        f'<linearGradient id="{name}" gradientUnits="userSpaceOnUse" {a}>'
+        f'<stop offset="0" stop-color="{color}" stop-opacity="0"/>'
+        f'<stop offset="1" stop-color="{color}" stop-opacity="{alpha}"/></linearGradient>'
+    )
+
+
+def frame_panel():
+    """A big panel (96, corners 40): an outer hairline, the gold line on a dark bed, an
+    inner hairline; at each corner a heavy bracket, a gold diamond on the line's corner,
+    scroll curls running off along both edges and a sparkle set inward."""
+    S = 96
+    defs = gold(40, "gc")
+    curl = (
+        "M31 7 C25 7 21.5 9.2 21.8 12.4 C22.1 15.2 25.6 15.4 25.6 13.2 "
+        "M7 31 C7 25 9.2 21.5 12.4 21.8 C15.2 22.1 15.4 25.6 13.2 25.6"
+    )
+    corner = f"""
+<path d="M2.5 27 V2.5 H27" fill="none" stroke="{BED}" stroke-width="3.8" opacity="0.8"/>
+<path d="M2.5 27 V2.5 H27" fill="none" stroke="url(#gc)" stroke-width="1.9" stroke-linecap="square"/>
+<path d="{curl}" fill="none" stroke="{BED}" stroke-width="2.6" opacity="0.7" stroke-linecap="round"/>
+<path d="{curl}" fill="none" stroke="url(#gc)" stroke-width="1.1" stroke-linecap="round"/>
+<path d="{dia(7, 7, 5.6)}" fill="url(#gc)" stroke="{BED}" stroke-width="1.6"/>
+<path d="{dia(7, 7, 2.1)}" fill="#2a1f12"/>
+<path d="{star4(17.5, 17.5, 4.4)}" fill="url(#gc)" stroke="{BED}" stroke-width="0.7"/>"""
+    body = f"""
+<rect x="2.5" y="2.5" width="{S - 5}" height="{S - 5}" fill="none" stroke="#c9a86a" stroke-opacity="0.32" stroke-width="0.8"/>
+<rect x="7" y="7" width="{S - 14}" height="{S - 14}" fill="none" stroke="{BED}" stroke-opacity="0.75" stroke-width="3.4"/>
+<rect x="7" y="7" width="{S - 14}" height="{S - 14}" fill="none" stroke="{LINE}" stroke-width="1.3"/>
+<rect x="10.6" y="10.6" width="{S - 21.2}" height="{S - 21.2}" fill="none" stroke="#c9a86a" stroke-opacity="0.22" stroke-width="0.6"/>
+{mirror4(corner, S)}"""
+    return frame_svg(S, body, defs)
+
+
+def frame_row():
+    """A chosen row (64, corners 20): gold along the top and the foot that thins away to the
+    right, a gold left edge with heavy brackets at its corners."""
+    S = 64
+    defs = gold(20, "gc") + fade("fr", 62, 44)
+    run = lambda y: (
+        f'<path d="M0 {y} H44" stroke="{BED}" stroke-opacity="0.6" stroke-width="2.6"/>'
+        f'<path d="M0 {y} H44" stroke="#e6cc93" stroke-width="1.1"/>'
+        f'<path d="M44 {y} H62" stroke="url(#fr)" stroke-width="1.1"/>'
+    )
+    bracket = (
+        f'<path d="M1.6 15 V1.6 H15" fill="none" stroke="{BED}" stroke-width="4" opacity="0.7"/>'
+        f'<path d="M1.6 15 V1.6 H15" fill="none" stroke="url(#gc)" stroke-width="2.4"/>'
+    )
+    body = f"""
+{run(1.6)}{run(S - 1.6)}
+<path d="M1.6 1.6 V{S - 1.6}" stroke="{BED}" stroke-opacity="0.6" stroke-width="3.2"/>
+<path d="M1.6 1.6 V{S - 1.6}" stroke="#e6cc93" stroke-width="1.4"/>
+<g>{bracket}</g><g transform="translate(0 {S}) scale(1 -1)">{bracket}</g>"""
+    return frame_svg(S, body, defs)
+
+
+def frame_rule():
+    """A quiet row (64, corners 20): one gold hairline at its foot, thinning to nothing at
+    both ends."""
+    S = 64
+    defs = fade("fl", 0, 20, alpha=0.5) + fade("fr", 64, 44, alpha=0.5)
+    y = S - 0.8
+    body = f"""
+<path d="M0 {y} H20" stroke="url(#fl)" stroke-width="1"/>
+<path d="M20 {y} H44" stroke="{LINE}" stroke-opacity="0.5" stroke-width="1"/>
+<path d="M44 {y} H64" stroke="url(#fr)" stroke-width="1"/>"""
+    return frame_svg(S, body, defs)
+
+
+def frame_slot():
+    """An item slot (48, corners 14): a gold hairline round it, gold ticks at its corners."""
+    S = 48
+    tick = f'<path d="M1.2 10 V1.2 H10" fill="none" stroke="#e0c58c" stroke-width="1.6"/>'
+    body = f"""
+<rect x="1.2" y="1.2" width="{S - 2.4}" height="{S - 2.4}" fill="none" stroke="{LINE}" stroke-opacity="0.3" stroke-width="0.8"/>
+{mirror4(tick, S)}"""
+    return frame_svg(S, body)
+
+
+def frame_button():
+    """A button (48, corners 14): a gold line on a dark bed, a small diamond at each corner."""
+    S = 48
+    defs = gold(14, "gc")
+    corner = f'<path d="{dia(2.6, 2.6, 2.6)}" fill="url(#gc)" stroke="{BED}" stroke-width="0.8"/>'
+    body = f"""
+<rect x="2.6" y="2.6" width="{S - 5.2}" height="{S - 5.2}" fill="none" stroke="{BED}" stroke-opacity="0.6" stroke-width="2.6"/>
+<rect x="2.6" y="2.6" width="{S - 5.2}" height="{S - 5.2}" fill="none" stroke="{LINE}" stroke-opacity="0.9" stroke-width="1"/>
+{mirror4(corner, S)}"""
+    return frame_svg(S, body, defs)
+
+
+def frame_tab():
+    """A chosen tab (48, corners 16): a gold rule along its foot ending in a diamond at each
+    end."""
+    S = 48
+    defs = gold(16, "gc")
+    y = S - 3
+    end = (
+        f'<path d="M8 {y} H16" stroke="{BED}" stroke-opacity="0.6" stroke-width="2.8"/>'
+        f'<path d="M8 {y} H16" stroke="#e6cc93" stroke-width="1.3"/>'
+        f'<path d="{dia(6, y, 2.8)}" fill="url(#gc)" stroke="{BED}" stroke-width="0.8"/>'
+    )
+    body = f"""
+<path d="M16 {y} H32" stroke="{BED}" stroke-opacity="0.6" stroke-width="2.8"/>
+<path d="M16 {y} H32" stroke="#e6cc93" stroke-width="1.3"/>
+<g>{end}</g><g transform="translate({S} 0) scale(-1 1)">{end}</g>"""
+    return frame_svg(S, body, defs)
+
+
+def frame_band():
+    """The conversation's rules (96, corners 44): a gold line along the top and the foot
+    with a hairline beside it; toward each end a diamond, and past it the line thins away.
+    No sides: the words sit between two rules over the scene's shade."""
+    S = 96
+    defs = gold(44, "gc") + fade("fi", 4, 32, alpha=0.75)
+    def run(y, side):
+        h = y + 3.6 * side
+        return (
+            f'<path d="M4 {y} H31" stroke="url(#fi)" stroke-width="1"/>'
+            f'<path d="M36 {y} H44" stroke="{BED}" stroke-opacity="0.6" stroke-width="3"/>'
+            f'<path d="M36 {y} H44" stroke="{LINE}" stroke-width="1.3"/>'
+            f'<path d="{dia(34, y, 3.4)}" fill="url(#gc)" stroke="{BED}" stroke-width="0.9"/>'
+            f'<path d="M40 {h} H44" stroke="#c9a86a" stroke-opacity="0.3" stroke-width="0.6"/>'
+        )
+    mid = lambda y, side: (
+        f'<path d="M44 {y} H52" stroke="{BED}" stroke-opacity="0.6" stroke-width="3"/>'
+        f'<path d="M44 {y} H52" stroke="{LINE}" stroke-width="1.3"/>'
+        f'<path d="M44 {y + 3.6 * side} H52" stroke="#c9a86a" stroke-opacity="0.3" stroke-width="0.6"/>'
+    )
+    end = run(5, 1) + run(S - 5, -1)
+    body = f"""
+{mid(5, 1)}{mid(S - 5, -1)}
+<g>{end}</g><g transform="translate({S} 0) scale(-1 1)">{end}</g>"""
+    return frame_svg(S, body, defs)
+
+
+FRAMES = {
+    "gframe_panel": frame_panel,
+    "gframe_row": frame_row,
+    "gframe_rule": frame_rule,
+    "gframe_slot": frame_slot,
+    "gframe_button": frame_button,
+    "gframe_tab": frame_tab,
+    "gframe_band": frame_band,
+}
+
+
 def write(root, rel, text):
     path = os.path.join(root, rel)
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -475,6 +651,8 @@ def main():
         write(root, f"icons/gilt_{name}.svg", glyph(shape, "flat"))
     for name, shape in STATUS.items():
         write(root, f"icons/gilt_status_{name}.svg", glyph(shape, "line"))
+    for name, make in FRAMES.items():
+        write(root, f"frames/{name}.svg", make())
 
 
 if __name__ == "__main__":

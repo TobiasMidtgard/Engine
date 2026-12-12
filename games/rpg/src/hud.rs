@@ -229,7 +229,7 @@ pub fn update(world: &mut World) {
             ("game.chapter", String::new()),
             ("game.build", String::new()),
             ("player.title", origin),
-            ("player.portrait", "star".to_string()),
+            ("player.portrait", "portrait:hood".to_string()),
         ] {
             if d.get_str(k) != Some(v.as_str()) {
                 d.set(k, v);

@@ -146,10 +146,10 @@ pub struct Colors;
 
 impl Colors {
     pub fn panel_top() -> Color {
-        Color::hexa(0x17140fe8)
+        Color::hexa(0x14100bec)
     }
     pub fn panel_bottom() -> Color {
-        Color::hexa(0x0c0a08f2)
+        Color::hexa(0x090705f4)
     }
     /// Ivory.
     pub fn text() -> Color {
@@ -221,6 +221,35 @@ fn deep() -> Shadow {
     Shadow::new(Color::hexa(0x00000099), 44.0, 16.0)
 }
 
+/// A light veil for a row or a tile: the filigree's gold, never white (UI colours blend in
+/// linear light, where even a faint white veil turns smoke grey).
+fn warm(alpha: f32) -> Color {
+    Color::hex(0xc9a86a).with_alpha(alpha)
+}
+
+/// One of the gilt frames (`assets/frames/gframe_*.svg`, drawn by `make_gilt.py`): `slice`
+/// is its corner in the picture's units, `width` the corner on screen.
+fn gframe(name: &str, slice: f32, width: f32, outset: f32, alpha: f32) -> Frame {
+    Frame::new(name, slice, width)
+        .outset(outset)
+        .tint(Color::WHITE.with_alpha(alpha))
+}
+
+/// The big panel's frame: lines, brackets, a diamond and curls at each corner.
+pub fn panel_frame() -> Frame {
+    gframe("gframe_panel", 40.0, 30.0, 4.0, 1.0)
+}
+
+/// A chosen row's frame: gold top and foot thinning to the right, brackets on the left.
+pub fn row_frame() -> Frame {
+    gframe("gframe_row", 20.0, 16.0, 0.0, 1.0)
+}
+
+/// A quiet row's frame: one hairline at its foot, thinning at both ends.
+pub fn rule_frame() -> Frame {
+    gframe("gframe_rule", 20.0, 40.0, 0.0, 1.0)
+}
+
 /// Ivory and smoke, the accent for selection.
 pub fn palette() -> Palette {
     let a = Colors::accent();
@@ -228,8 +257,8 @@ pub fn palette() -> Palette {
         panel_top: Colors::panel_top(),
         panel_bottom: Colors::panel_bottom(),
         line: Colors::line(),
-        surface: Color::hexa(0xffffff08),
-        surface_hover: Color::hexa(0xffffff14),
+        surface: Color::hexa(0x00000038),
+        surface_hover: warm(0.07),
         well: Color::hexa(0x000000a0),
         text: Colors::text(),
         text_dim: Colors::text_dim(),
@@ -260,16 +289,12 @@ fn panel() -> StylePatch {
         .corner_shape(crate::style::CornerShape::Round)
         .backdrop_blur(14.0)
         .radius(Corners::all(2.0))
-        .border(1.0, Colors::line())
+        .border(1.0, Color::TRANSPARENT)
         .shadow(deep())
         .shadow2(Shadow::new(Color::hexa(0x00000000), 0.0, 0.0))
-        // Gilt corners (brackets, curls and a jewel) in the filigree's gold, whatever the
-        // city: the accent is for what is chosen.
-        .frame(
-            Frame::new("frame_gilt", 26.0, 26.0)
-                .outset(7.0)
-                .tint(Color::hex(0xc9a86a)),
-        )
+        // Gilt lines round it, and at each corner a bracket, a diamond, curls and a sparkle
+        // in the filigree's gold, whatever the city: the accent is for what is chosen.
+        .frame(panel_frame())
         .color(Colors::text())
 }
 
@@ -288,11 +313,12 @@ fn plain() -> StylePatch {
 /// A selected row: the accent washing in from the left, a hairline in the accent.
 fn selected_row() -> StylePatch {
     s().background(Fill::Linear {
-        from: Colors::accent().with_alpha(0.26),
-        to: Colors::accent().with_alpha(0.03),
+        from: Color::hexa(0x050403e8),
+        to: Colors::accent().with_alpha(0.04),
         angle_deg: 0.0,
     })
-    .border_color(Colors::accent().with_alpha(0.6))
+    .border_color(Color::TRANSPARENT)
+    .frame(row_frame())
     .color(Colors::text())
 }
 
@@ -304,15 +330,27 @@ pub fn restyled() -> Theme {
         let c = t.classes.entry(name.to_string()).or_default();
         f(c);
     };
-    for name in ["panel", "glass", "dialogue_box"] {
+    for name in ["panel", "glass"] {
         patch(name, &|c| c.base.merge(&panel()));
     }
+    patch("dialogue_box", &|c| {
+        c.base.merge(
+            &plain().merged(
+                &s().background(Color::TRANSPARENT)
+                    .backdrop_blur(0.0)
+                    .radius(Corners::all(0.0))
+                    .border(1.0, Color::TRANSPARENT)
+                    .frame(gframe("gframe_band", 44.0, 40.0, 4.0, 1.0))
+                    .color(Colors::text()),
+            ),
+        )
+    });
     patch("hud_panel", &|c| {
         c.base.merge(
             &plain().merged(
                 &s().background(Fill::vertical(
-                    Color::hexa(0x101114b0),
-                    Color::hexa(0x0a0b0dc8),
+                    Color::hexa(0x0f0c09b0),
+                    Color::hexa(0x090705c8),
                 ))
                 .backdrop_blur(10.0)
                 .radius(Corners::all(2.0))
@@ -324,65 +362,108 @@ pub fn restyled() -> Theme {
         patch(name, &|c| {
             c.base.merge(
                 &plain().merged(
-                    &s().background(Color::hexa(0xffffff06))
-                        .radius(Corners::all(2.0))
-                        .border(1.0, Color::hexa(0xffffff0c))
+                    &s().background(Color::hexa(0x0000002e))
+                        .radius(Corners::all(0.0))
+                        .border(1.0, Color::TRANSPARENT)
+                        .frame(rule_frame())
                         .transition(0.14),
                 ),
             );
             c.hover.merge(
-                &s().background(Color::hexa(0xffffff12))
-                    .border_color(Colors::line_strong()),
+                &s().background(Fill::Linear {
+                    from: warm(0.12),
+                    to: warm(0.0),
+                    angle_deg: 0.0,
+                })
+                .frame(row_frame().tint(Color::WHITE.with_alpha(0.6))),
             );
+            c.focused.merge(&selected_row());
             c.selected.merge(&selected_row());
         });
     }
     patch("slot", &|c| {
         c.base.merge(
             &plain().merged(
-                &s().background(Color::hexa(0x00000070))
-                    .radius(Corners::all(2.0))
-                    .border(1.0, Color::hexa(0xffffff16))
-                    .inset_shadow(Shadow::new(Color::hexa(0x00000090), 10.0, 0.0)),
+                &s().background(Fill::Radial {
+                    inner: Color::hexa(0x1a140d90),
+                    outer: Color::hexa(0x030202b0),
+                })
+                .radius(Corners::all(0.0))
+                .border(1.0, Color::TRANSPARENT)
+                .inset_shadow(Shadow::new(Color::hexa(0x000000a0), 10.0, 0.0))
+                .frame(gframe("gframe_slot", 14.0, 12.0, 0.0, 0.7)),
             ),
         );
-        c.hover.merge(&s().border_color(Colors::line_strong()));
-        c.selected
-            .merge(&s().border_color(Colors::accent().with_alpha(0.9)));
+        c.hover
+            .merge(&s().frame(gframe("gframe_slot", 14.0, 12.0, 0.0, 1.0)));
+        c.selected.merge(
+            &s().background(Fill::Radial {
+                inner: Colors::accent().with_alpha(0.22),
+                outer: Color::hexa(0x030202b0),
+            })
+            .frame(gframe("gframe_slot", 14.0, 14.0, 1.0, 1.0)),
+        );
     });
     patch("button", &|c| {
         c.base.merge(
             &plain().merged(
-                &s().background(Color::hexa(0xffffff08))
-                    .radius(Corners::all(2.0))
-                    .border(1.0, Colors::line_strong())
-                    .font_family(TITLE_FONT)
-                    .font_weight(700)
-                    .color(Colors::text())
-                    .transition(0.14),
+                &s().background(Fill::vertical(
+                    Color::hexa(0x1a140de4),
+                    Color::hexa(0x0a0806ec),
+                ))
+                .radius(Corners::all(0.0))
+                .border(1.0, Color::TRANSPARENT)
+                .frame(gframe("gframe_button", 14.0, 11.0, 2.0, 0.8))
+                .font_family(TITLE_FONT)
+                .font_weight(700)
+                .color(Colors::text())
+                .transition(0.14),
             ),
         );
         c.hover.merge(
-            &s().background(Colors::accent().with_alpha(0.16))
-                .border_color(Colors::accent()),
+            &s().background(Fill::vertical(
+                Colors::accent().with_alpha(0.26),
+                Color::hexa(0x0a0806ec),
+            ))
+            .frame(gframe("gframe_button", 14.0, 11.0, 2.0, 1.0))
+            .color(Color::hex(0xfff8ea)),
         );
     });
+    // The main button: dark gold under the button's frame at full strength, ivory words.
     patch("primary", &|c| {
         c.base.merge(
             &plain().merged(
-                &s().background(Fill::vertical(Colors::accent_light(), Colors::accent()))
-                    .border(1.0, Colors::accent_light())
-                    .color(Color::hex(0x14110b)),
+                &s().background(Fill::vertical(
+                    Colors::accent().with_alpha(0.42),
+                    Colors::accent_dark().with_alpha(0.75),
+                ))
+                .radius(Corners::all(0.0))
+                .border(1.0, Color::TRANSPARENT)
+                .frame(gframe("gframe_button", 14.0, 11.0, 2.0, 1.0))
+                .color(Color::hex(0xfff8ea)),
             ),
         );
-        c.hover
-            .merge(&s().background(Fill::vertical(Color::hex(0xfff8ea), Colors::accent_light())));
+        c.hover.merge(&s().background(Fill::vertical(
+            Colors::accent().with_alpha(0.62),
+            Colors::accent_dark().with_alpha(0.8),
+        )));
+    });
+    // A row of tabs: no box, a hairline under it.
+    patch("tab_bar", &|c| {
+        c.base.merge(
+            &plain().merged(
+                &s().background(Color::TRANSPARENT)
+                    .border(1.0, Color::TRANSPARENT)
+                    .radius(Corners::all(0.0))
+                    .frame(rule_frame()),
+            ),
+        )
     });
     patch("ghost", &|c| {
         c.base.merge(
             &plain().merged(
                 &s().background(Color::hexa(0x00000000))
-                    .border(1.0, Color::hexa(0xffffff10)),
+                    .border(1.0, Colors::line().with_alpha(0.16)),
             ),
         )
     });
@@ -405,9 +486,10 @@ pub fn restyled() -> Theme {
         c.selected.merge(
             &s().background(Fill::vertical(
                 Colors::accent().with_alpha(0.0),
-                Colors::accent().with_alpha(0.22),
+                Colors::accent().with_alpha(0.16),
             ))
-            .border_color(Colors::accent().with_alpha(0.45))
+            .border_color(Color::TRANSPARENT)
+            .frame(gframe("gframe_tab", 16.0, 14.0, 0.0, 1.0))
             .color(Colors::accent_light()),
         );
     });
@@ -430,7 +512,7 @@ pub fn restyled() -> Theme {
             &plain().merged(
                 &s().background(Color::hexa(0x00000080))
                     .radius(Corners::all(1.0))
-                    .border(1.0, Color::hexa(0xffffff12)),
+                    .border(1.0, Colors::line().with_alpha(0.16)),
             ),
         )
     });
@@ -529,7 +611,7 @@ pub fn install(theme: &mut Theme) {
         "m_tile",
         ClassStyle {
             base: plain().merged(
-                &s().background(Color::hexa(0xffffff08))
+                &s().background(Color::hexa(0x00000040))
                     .radius(Corners::all(2.0))
                     .border(1.0, Colors::line())
                     .color(Colors::text())
@@ -538,7 +620,7 @@ pub fn install(theme: &mut Theme) {
             ),
             hover: s()
                 .translate([0.0, -3.0])
-                .background(Color::hexa(0xffffff14))
+                .background(warm(0.1))
                 .border_color(Colors::line_strong()),
             pressed: s().translate([0.0, -1.0]),
             selected: selected_row(),
@@ -610,17 +692,13 @@ pub fn install(theme: &mut Theme) {
                             to: Color::hexa(0x17140fd8),
                             angle_deg: 0.0,
                         })
-                        .radius(Corners::all(2.0))
-                        .border(1.0, Colors::line())
+                        .radius(Corners::all(0.0))
+                        .border(1.0, Color::TRANSPARENT)
                         .shadow(deep())
                         .color(Colors::text())
                         .transition(0.2),
                 )
-                .frame(
-                    Frame::new("frame_gilt", 26.0, 16.0)
-                        .outset(4.0)
-                        .tint(Color::hex(0xc9a86a)),
-                ),
+                .frame(gframe("gframe_panel", 40.0, 22.0, 6.0, 1.0)),
         ),
     );
     add(
@@ -676,9 +754,13 @@ pub fn install(theme: &mut Theme) {
                     .center()
                     .gap(8.0)
                     .padding([7.0, 18.0])
-                    .background(Color::hexa(0xffffff06))
-                    .radius(Corners::all(2.0))
-                    .border(1.0, Colors::line_strong())
+                    .background(Fill::vertical(
+                        Color::hexa(0x1a140de4),
+                        Color::hexa(0x0a0806ec),
+                    ))
+                    .radius(Corners::all(0.0))
+                    .border(1.0, Color::TRANSPARENT)
+                    .frame(gframe("gframe_button", 14.0, 11.0, 2.0, 0.8))
                     .color(Colors::text())
                     .font_family(TITLE_FONT)
                     .font_weight(700)
@@ -687,9 +769,9 @@ pub fn install(theme: &mut Theme) {
                     .ease(Ease::Out),
             ),
             hover: s()
-                .border_color(Colors::text())
-                .background(Color::hexa(0xffffff14)),
-            pressed: s().background(Color::hexa(0xffffff1e)),
+                .background(warm(0.14))
+                .frame(gframe("gframe_button", 14.0, 11.0, 2.0, 1.0)),
+            pressed: s().background(warm(0.22)),
             disabled: s().opacity(0.45),
             ..Default::default()
         },
@@ -704,7 +786,7 @@ pub fn install(theme: &mut Theme) {
                     .padding([3.0, 12.0, 3.0, 3.0])
                     .background(Color::hexa(0x00000070))
                     .radius(Corners::all(999.0))
-                    .border(1.0, Color::hexa(0xffffff14))
+                    .border(1.0, Colors::line().with_alpha(0.16))
                     .transition(0.15),
             ),
             hover: s().border_color(Colors::accent().with_alpha(0.6)),
@@ -735,7 +817,7 @@ pub fn install(theme: &mut Theme) {
                 &s().height(6.0)
                     .radius(Corners::all(1.0))
                     .background(Color::hexa(0x00000090))
-                    .border(1.0, Color::hexa(0xffffff10))
+                    .border(1.0, Colors::line().with_alpha(0.16))
                     .padding(1.0),
             ),
         ),
@@ -814,12 +896,13 @@ pub fn install(theme: &mut Theme) {
                     .padding([14.0, 18.0])
                     .max_width(360.0)
                     .background(Fill::vertical(
-                        Color::hexa(0x1c1e22f4),
-                        Color::hexa(0x121316f6),
+                        Color::hexa(0x17120cf6),
+                        Color::hexa(0x0b0907f8),
                     ))
                     .backdrop_blur(10.0)
-                    .radius(Corners::all(2.0))
-                    .border(1.0, Colors::line_strong())
+                    .radius(Corners::all(0.0))
+                    .border(1.0, Color::TRANSPARENT)
+                    .frame(gframe("gframe_panel", 40.0, 20.0, 5.0, 1.0))
                     .shadow(Shadow::new(Color::hexa(0x000000b0), 24.0, 8.0))
                     .color(Colors::text())
                     .pick(Pick::Ignore)
