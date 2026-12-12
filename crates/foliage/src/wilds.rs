@@ -476,11 +476,41 @@ pub fn biome_palette(biome: Biome, day: f32) -> Vec<GrassStyle> {
         }
         Biome::Temperate | Biome::Foothills => {}
     }
+    // The floor under a country's woods is its trees' own litter.
+    let litter = &mut kinds[Litter as usize - 1];
+    match biome {
+        // Pine, spruce and larch: a rust carpet of needles and scale, in fine tufts.
+        Biome::Alpine | Biome::DryHills => {
+            litter.height = 0.05;
+            litter.width = 0.022;
+            litter.lush_color = [0.085, 0.045, 0.022];
+            litter.dry_color = [0.2, 0.11, 0.05];
+        }
+        // Big tropical leaves, slow to rot in the swamp's shade.
+        Biome::Delta => {
+            litter.height = 0.2;
+            litter.width = 0.1;
+            litter.blades_per_m2 *= 0.45;
+        }
+        // Small hard leaves of olive and evergreen oak, sun-bleached.
+        Biome::Mediterranean | Biome::Steppe => {
+            litter.height = 0.06;
+            litter.width = 0.03;
+            litter.dry_color = [0.24, 0.18, 0.1];
+        }
+        _ => {}
+    }
     // Out of flower, a spike kind is its tall grass: bare racemes read as paddles.
     if meadow::blooming(day) < 0.25 {
         kinds[Fireweed as usize - 1] = kinds[Tall as usize - 1];
     }
     kinds
+}
+
+/// Whether `site` lies deep enough under a wood's crowns that its floor is fallen leaves, not
+/// grass; `noise` (about -1..1) frays the edge.
+fn under_crowns(site: &meadow::Site, noise: f32) -> bool {
+    site.shade > 0.68 + 0.14 * noise && site.water < 0.75 && site.wear < 0.3
 }
 
 /// How much a biome favours each kind over the meadow's own weighing, ×.
@@ -531,6 +561,8 @@ struct Point {
     site: meadow::Site,
     /// Grass cover 0..1.
     density: f32,
+    /// Cover 0..1 if fallen leaves lie here: as `density` but not thinned by the shade.
+    litter: f32,
     dryness: f32,
     height: f32,
     /// Meters from the road's edge.
@@ -586,6 +618,13 @@ fn wild_kind(biome: Biome, p: &Point, x: f64, z: f64, seed: u64) -> GrassKind {
         && brush(0xfe54, 34.0) > -0.12
     {
         out = Bracken;
+    }
+    // Deep under the crowns grass gives out: the floor is last autumn's leaves, ragged at the
+    // edge where the shade lets up. Ferns keep their drifts (an old wood's above, and in a
+    // country that grows bracken a third of its floor) and reeds the wet.
+    if under_crowns(&site, brush(0x1177, 9.0)) && !matches!(out, Bracken | Sedge) {
+        let ferny = kind_bias(biome, Bracken) > 1.0 && brush(0xfe54, 34.0) > 0.25;
+        return if ferny { Bracken } else { Litter };
     }
     if kind_bias(biome, out) < 0.3 && out != host {
         out = Meadow;
@@ -742,7 +781,9 @@ impl ChunkJob {
                 } else {
                     0.6
                 };
-                density *= 1.0 - shy * smoothstep(0.55, 0.95, shade);
+                // (Fallen leaves are not shaded out: where they lie this is undone.)
+                let shaded = 1.0 - shy * smoothstep(0.55, 0.95, shade);
+                density *= shaded;
                 // Bare patches in dry country, more of them the drier. (Only there: a meadow, a
                 // down or a moor is one sward, and the ground showing through it in patches
                 // reads as sand.)
@@ -774,6 +815,7 @@ impl ChunkJob {
                 points.push(Some(Point {
                     site,
                     density: density.clamp(0.0, 1.0),
+                    litter: (density / shaded).clamp(0.0, 1.0),
                     dryness,
                     height: (g.height - base_y) as f32,
                     road_m,
@@ -800,10 +842,15 @@ impl ChunkJob {
             );
             match p {
                 Some(p) => {
+                    let kind = wild_kind(biome, p, x, z, self.seed);
                     field.heights.push(p.height);
-                    field.density.push(p.density);
+                    field.density.push(if kind == GrassKind::Litter {
+                        p.litter
+                    } else {
+                        p.density
+                    });
                     field.dryness.push(p.dryness);
-                    field.kinds.push(wild_kind(biome, p, x, z, self.seed) as u8);
+                    field.kinds.push(kind as u8);
                 }
                 None => {
                     field.heights.push(0.0);
@@ -1236,6 +1283,70 @@ mod tests {
         };
         let on_verge = verge.iter().filter(|&&k| flowery(k)).count() as f32 / verge.len() as f32;
         assert!(on_verge > 0.6, "{on_verge}");
+    }
+
+    /// A closed wood everywhere off the road.
+    struct Wood;
+    impl engine_world::ForestQuery for Wood {
+        fn sample(&self, _p: DVec3) -> Option<ForestSample> {
+            Some(ForestSample {
+                density: 1.0,
+                conifer: 0.0,
+            })
+        }
+    }
+
+    #[test]
+    fn a_woods_floor_is_fallen_leaves_not_thinned_grass() {
+        let under = |biome: Biome| {
+            ChunkJob {
+                corner: DVec3::new(0.0, 0.0, 200.0),
+                chunk_m: 64.0,
+                cam_y: 0.0,
+                seed: 7,
+                day: 190.0,
+                biomes: BiomeMap::new(Arc::new(Country(biome))),
+                ground: Some(Ground::default()),
+                water: None,
+                cover: ForestCover(Arc::new(Wood)),
+                bare: Vec::new(),
+                sand: None,
+                regions: Vec::new(),
+                keep_clear: Vec::new(),
+            }
+            .run()
+            .expect("a floor")
+        };
+        let wood = under(Biome::Farmland);
+        let litter = share(&wood, GrassKind::Litter);
+        assert!(litter > 0.8, "{litter}");
+        // The leaves lie as thick as the meadow would grow in the open, not shaded out.
+        let thick = wood
+            .field
+            .kinds
+            .iter()
+            .zip(&wood.field.density)
+            .filter(|&(&k, &d)| k == GrassKind::Litter as u8 && d > 0.95)
+            .count() as f32
+            / wood.field.kinds.len() as f32;
+        assert!(thick > 0.7, "{thick}");
+        let style = wood.field.styles[GrassKind::Litter as usize - 1];
+        assert!(style.lying > 0.5 && style.leaf > 0.5);
+        assert!(style.blades_per_m2 <= wood.field.style.blades_per_m2);
+        // An old wood keeps its fern drifts and lies in leaves between them; no grass.
+        let old = under(Biome::OldForest);
+        let ferns = share(&old, GrassKind::Bracken);
+        let leaves = share(&old, GrassKind::Litter);
+        assert!(ferns > 0.4 && leaves > 0.05, "{ferns} {leaves}");
+        assert!(ferns + leaves > 0.95, "{ferns} {leaves}");
+        // Out in the open the same country is all grass.
+        assert_eq!(
+            share(
+                &lay(Biome::Farmland, DVec3::new(0.0, 0.0, 200.0)),
+                GrassKind::Litter
+            ),
+            0.0
+        );
     }
 
     #[test]

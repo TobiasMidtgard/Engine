@@ -67,6 +67,7 @@ pub fn meadow_cover(kind: GrassKind) -> CoverKind {
         Clover => CoverKind::Forbs,
         Bracken => CoverKind::Bracken,
         Heather => CoverKind::Heather,
+        Litter => CoverKind::Bare,
     }
 }
 
@@ -74,7 +75,7 @@ fn meadow_kind(i: u8) -> Option<GrassKind> {
     use GrassKind::*;
     const ALL: [GrassKind; crate::meadow::KINDS] = [
         Meadow, Turf, Tall, Dry, Sedge, Clover, Bracken, Heather, Buttercups, Daisies, RedClover,
-        Yarrow, Harebells, Fireweed,
+        Yarrow, Harebells, Fireweed, Litter,
     ];
     ALL.get(i as usize).copied()
 }

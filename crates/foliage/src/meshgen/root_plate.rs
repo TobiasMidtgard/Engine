@@ -20,11 +20,12 @@ use super::{MeshBuilder, rgb};
 /// Points around the rim.
 const AROUND: usize = 64;
 /// Rings from the center out (relative radius).
-const RINGS: [f32; 6] = [0.0, 0.3, 0.55, 0.75, 0.9, 1.0];
+const RINGS: [f32; 10] = [0.0, 0.12, 0.25, 0.4, 0.55, 0.68, 0.8, 0.9, 0.96, 1.0];
 
-/// Forest floor on the plate's top: dark humus, mossy in patches.
-const HUMUS: [f32; 3] = [0.075, 0.055, 0.035];
-const MOSS: [f32; 3] = [0.06, 0.085, 0.03];
+/// Forest floor on the plate's top: dark humus under old leaves, mossy in patches.
+const HUMUS: [f32; 3] = [0.06, 0.042, 0.028];
+const LEAVES: [f32; 3] = [0.11, 0.07, 0.035];
+const MOSS: [f32; 3] = [0.05, 0.075, 0.025];
 /// Raw earth on the torn side: brown mineral soil, darker in clods, paler where sandy.
 const EARTH: [f32; 3] = [0.1, 0.068, 0.042];
 const CLOD: [f32; 3] = [0.055, 0.04, 0.028];
@@ -40,7 +41,7 @@ pub fn root_plate(seed: u64) -> Mesh {
     let mut b = MeshBuilder::new();
     // Ragged rim: a few lobes where big roots tore out further.
     let phase: [f32; 3] = std::array::from_fn(|_| rng.range(0.0, std::f32::consts::TAU));
-    let jag: Vec<f32> = (0..AROUND).map(|_| rng.range(-0.13, 0.13)).collect();
+    let jag: Vec<f32> = (0..AROUND).map(|_| rng.range(-0.06, 0.06)).collect();
     let rim = |a: f32| {
         let k = ((a / std::f32::consts::TAU * AROUND as f32).round() as usize) % AROUND;
         1.0 + 0.16 * (2.0 * a + phase[0]).sin()
@@ -53,8 +54,11 @@ pub fn root_plate(seed: u64) -> Mesh {
             + (x * 13.0 - z * 11.0 + salt * 2.0).sin() * 0.25
     };
     let angle = |k: usize| k as f32 / AROUND as f32 * std::f32::consts::TAU;
-    // The forest floor face (+Y): nearly flat, its edge rolled over a little.
-    let top_y = |rho: f32, x: f32, z: f32| 0.13 - 0.06 * rho * rho + 0.02 * bump(x, z, 1.0);
+    // The forest floor face (+Y): nearly flat, its edge rolled over where the soil crumbled
+    // away, so the rim reads round, not cut out of a sheet.
+    let top_y = |rho: f32, x: f32, z: f32| {
+        0.13 - 0.06 * rho * rho - 0.12 * rho.powi(6) + 0.025 * bump(x * 1.7, z * 1.7, 1.0)
+    };
     // The raw earth face (−Y): bulging out in the middle where the roots were densest.
     let bottom_y =
         |rho: f32, x: f32, z: f32| -0.12 - 0.26 * (1.0 - rho * rho) + 0.08 * bump(x, z, 4.0);
@@ -67,10 +71,11 @@ pub fn root_plate(seed: u64) -> Mesh {
                 let a = angle(k);
                 let r = rho * rim(a);
                 let (x, z) = (r * a.cos(), r * a.sin());
-                let clump = if top || ri == 0 {
+                // (Only where the rings are far enough apart for lumps not to fold over.)
+                let clump = if top || !(3..=6).contains(&ri) {
                     0.0
                 } else {
-                    rng.range(-0.03, 0.03)
+                    rng.range(-0.02, 0.02)
                 };
                 let y = if top {
                     top_y(rho, x, z)
@@ -86,8 +91,13 @@ pub fn root_plate(seed: u64) -> Mesh {
                     z * 0.35 * rho + rng.range(-tilt, tilt),
                 );
                 let color = if top {
-                    let m = (0.5 + 0.5 * bump(x * 0.6, z * 0.6, 7.0)).clamp(0.0, 1.0);
-                    rgb(HUMUS, 1.0).lerp(rgb(MOSS, 1.0), m * m)
+                    // Old leaves over humus, moss in patches a hand to a foot across, each
+                    // point its own shade.
+                    let leaves = (0.5 + bump(x * 2.6, z * 2.6, 3.0)).clamp(0.0, 1.0);
+                    let moss = (bump(x * 1.5, z * 1.5, 7.0) + 0.1).clamp(0.0, 0.5) * 2.0;
+                    rgb(HUMUS, rng.range(0.8, 1.15))
+                        .lerp(rgb(LEAVES, 1.0), leaves * 0.7)
+                        .lerp(rgb(MOSS, rng.range(0.9, 1.2)), moss * 0.85)
                 } else {
                     let c = (0.5 + bump(x * 1.4, z * 1.4, 2.0)).clamp(0.0, 1.0);
                     let earth = rgb(EARTH, rng.range(0.85, 1.12)).lerp(rgb(CLOD, 1.0), c * 0.7);
@@ -161,6 +171,28 @@ pub fn root_plate(seed: u64) -> Mesh {
             b.tri(p, r, s);
             b.tri(p, s, q);
         }
+    }
+    // The trunk's flare roots on the forest-floor face: ridges running out from where the
+    // trunk grew, half sunk in the soil, thick at the foot and thinning, over the rim.
+    let flare = rng.range(9.0, 13.0) as usize;
+    let turn = rng.range(0.0, std::f32::consts::TAU);
+    for i in 0..flare {
+        let a = turn + i as f32 / flare as f32 * std::f32::consts::TAU + rng.range(-0.2, 0.2);
+        let reach = rng.range(0.55, 1.0);
+        let r0 = rng.range(0.03, 0.045);
+        let sway = rng.range(-0.25, 0.25);
+        let path: Vec<Vec3> = (0..7)
+            .map(|j| {
+                let t = j as f32 / 6.0;
+                let rho = 0.06 + (reach - 0.06) * t;
+                let a = a + sway * t * t;
+                let (x, z) = (rho * a.cos(), rho * a.sin());
+                Vec3::new(x, top_y(rho, x, z) + r0 * (0.25 - 0.3 * t), z)
+            })
+            .collect();
+        let radius: Vec<f32> = (0..7).map(|j| r0 * (1.0 - 0.7 * j as f32 / 6.0)).collect();
+        let bark = |_: usize, _: f32| rgb(ROOT_BARK, 1.1);
+        b.tube(&path, &radius, 6, 1.0, &bark, None, None);
     }
     // Torn roots: out of the earth face, curving down and out, and out through the rim.
     let root_color = |_: usize, around: f32| {
@@ -257,7 +289,7 @@ mod tests {
         let across = (hi.x - lo.x).max(hi.z - lo.z);
         // The roots reach past the earth (−Y): deeper than the plate itself.
         assert!((1.8..4.6).contains(&across), "{across} m across");
-        assert!(hi.y < 0.2 && lo.y < -0.45, "{lo} .. {hi}");
+        assert!(hi.y < 0.22 && lo.y < -0.45, "{lo} .. {hi}");
         assert!(m.vertices.len() > 300, "{} vertices", m.vertices.len());
         // Front faces wind counter-clockwise (as the renderer culls): normals out.
         let mut inward = 0;
@@ -282,6 +314,20 @@ mod tests {
             root_plate(3).vertices[5].position,
             root_plate(4).vertices[5].position
         );
+    }
+
+    #[test]
+    fn every_plate_shape_faces_outward() {
+        for seed in 0..8 {
+            let m = root_plate(seed);
+            for tri in m.indices.as_chunks::<3>().0 {
+                let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| m.vertices[i as usize]);
+                let pa = Vec3::from(a.position);
+                let geo = (Vec3::from(b.position) - pa).cross(Vec3::from(c.position) - pa);
+                let n = Vec3::from(a.normal) + Vec3::from(b.normal) + Vec3::from(c.normal);
+                assert!(geo.length() < 1e-8 || geo.dot(n) > 0.0, "seed {seed}: {pa}");
+            }
+        }
     }
 
     #[test]

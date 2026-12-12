@@ -529,13 +529,31 @@ fn shoot(app: &mut App, c: &Continent, v: &View, out: &Path, dusk: bool) {
     )>();
     let (mut fields, mut grown) = (0, 0);
     let mut lowest = f64::INFINITY;
+    // What grows within 25 m of the eye, by kind (points growing).
+    let mut near = std::collections::BTreeMap::<String, usize>::new();
     for (_, f, t) in wild.iter(&app.world) {
         fields += 1;
         grown += f.density.iter().filter(|&&d| d > 0.0).count();
         lowest = lowest.min((t.translation() - eye).length());
+        let [nx, nz] = f.resolution.map(|n| n.max(2) as usize);
+        let step = [f.size[0] / (nx - 1) as f32, f.size[1] / (nz - 1) as f32];
+        for (k, &d) in f.density.iter().enumerate() {
+            let local = Vec3::new(
+                (k % nx) as f32 * step[0] - f.size[0] * 0.5,
+                0.0,
+                (k / nx) as f32 * step[1] - f.size[1] * 0.5,
+            );
+            let p = t.transform_point(local.as_dvec3());
+            if d > 0.0 && DVec2::new(p.x - eye.x, p.z - eye.z).length() < 25.0 {
+                let kind = f.kinds.get(k).copied().unwrap_or(0);
+                let name = engine_foliage::meadow::GrassKind::from_u8(kind)
+                    .map_or(format!("kind {kind}"), |g| format!("{g:?}"));
+                *near.entry(name).or_default() += 1;
+            }
+        }
     }
     eprintln!(
-        "{}: {fields} wild grass fields, {grown} points growing, nearest {lowest:.0} m",
+        "{}: {fields} wild grass fields, {grown} points growing, nearest {lowest:.0} m; within 25 m: {near:?}",
         v.name
     );
     // An old wood's deadwood: the fallen logs round the eye and where the nearest lie.

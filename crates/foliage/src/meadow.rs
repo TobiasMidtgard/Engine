@@ -48,10 +48,12 @@ pub enum GrassKind {
     Harebells,
     /// Fireweed spikes: burns and clearings.
     Fireweed,
+    /// Fallen leaves lying on a wood's floor, where the crowns overhead shade out the grass.
+    Litter,
 }
 
 /// How many kinds [`palette`] makes (with the field's own style).
-pub const KINDS: usize = GrassKind::Fireweed as usize + 1;
+pub const KINDS: usize = GrassKind::Litter as usize + 1;
 
 /// What the ground is like at a point, each 0..1.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -144,7 +146,7 @@ impl GrassKind {
         use GrassKind::*;
         [
             Meadow, Turf, Tall, Dry, Sedge, Clover, Bracken, Heather, Buttercups, Daisies,
-            RedClover, Yarrow, Harebells, Fireweed,
+            RedClover, Yarrow, Harebells, Fireweed, Litter,
         ]
     };
 
@@ -364,7 +366,25 @@ pub fn palette(meadow: &GrassStyle, day_of_year: f32) -> Vec<GrassStyle> {
     let fireweed = &mut kinds[Fireweed as usize - 1];
     fireweed.bloom_length = 0.22;
     fireweed.florets = 14.0;
+    kinds[Litter as usize - 1] = litter(meadow);
     kinds
+}
+
+/// Fallen leaves on a wood's floor, under a meadow whose own grass is `meadow`: last autumn's
+/// leaves lying flat, dark where damp, paler and curled where dry, in drifts.
+pub fn litter(meadow: &GrassStyle) -> GrassStyle {
+    let base = GrassStyle::leaf_litter();
+    GrassStyle {
+        // No kind outnumbers the meadow's own blades (see `palette`).
+        blades_per_m2: base.blades_per_m2.min(meadow.blades_per_m2),
+        // Out a little further than a stop's floor: past it the terrain's own litter.
+        draw_distance: 22.0,
+        width: 0.06,
+        clump_size: 1.4,
+        clump_pull: 0.35,
+        clump_height: 0.3,
+        ..base
+    }
 }
 
 /// Kinds for a grid of `resolution` points over `size` meters (row by row along x, the first

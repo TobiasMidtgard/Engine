@@ -814,7 +814,9 @@ pub fn place_logs(
 }
 
 /// Where a thrown tree's root plate stands, in its log's frame (`rest`): on edge at the butt, the
-/// trunk growing out of its forest-floor face, about two thirds of it above the ground.
+/// trunk growing out of the middle of its forest-floor face. The log lies on the ground, so the
+/// plate has slumped back into its pit: a little over half of it stands above the ground (a
+/// plate raised higher stood over the butt as a cut-out with the trunk running under it).
 fn root_plate_transform(
     ground: Option<&Ground>,
     rest: &Transform,
@@ -829,7 +831,7 @@ fn root_plate_transform(
     let butt = rest.transform_point(DVec3::new(0.0, cut as f64, 0.0));
     let mut center = butt - axis * (0.12 * radius) as f64;
     let floor = ground_y(ground, center);
-    center.y = center.y.max(floor + 0.55 * radius as f64);
+    center.y = center.y.max(floor + 0.15 * radius as f64);
     let translation = rest.to_affine().inverse().transform_point3(center);
     // The log's frame is scaled (girth across, height along): undo it, so the plate keeps its
     // own proportions. Its turn about the trunk's axis varies tree to tree.
