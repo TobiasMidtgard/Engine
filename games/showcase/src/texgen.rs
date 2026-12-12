@@ -297,6 +297,60 @@ fn plaster(size: u32) -> TexSet {
     })
 }
 
+/// Long straw thatch seen on the roof: combed stems lying down the slope (V), laid in courses
+/// a third of a meter deep, each course in handfuls (yealms) a hand or so wide with dark
+/// gaps between them, shifted from the course below. Each course's butt ends catch the light
+/// at its lower edge and shade the top of the next; the straw is weathered from gold to
+/// silver-brown. The base color is the weathered straw; the material tints it. Covers
+/// [`THATCH_SPAN`].
+fn thatch(size: u32) -> TexSet {
+    let s = 1100;
+    bake(size, size, Vec2::splat(THATCH_SPAN), 0.7, |u, v| {
+        // The stems wander a little sideways down the slope.
+        let wu = u
+            + 0.006 * noise(u * 3.0, v * 2.0, 3, 2, s)
+            + 0.003 * noise(u * 9.0, v * 6.0, 9, 6, s + 1);
+        // Courses: three to a meter down the slope, their butt edges a little ragged.
+        let cv = v * 3.0 + 0.08 * noise(u * 12.0, v * 3.0, 12, 3, s + 6);
+        let row = cv.floor() as i32;
+        let course = cv - cv.floor();
+        // Yealms across each course, shifted course to course, with wavy edges.
+        let shift = bits01(hash(row.rem_euclid(3), 0, s + 2), 0);
+        let bx = wu * 8.0 + shift * 8.0 + 0.3 * noise(wu * 4.0, v * 3.0, 4, 3, s + 9);
+        let band = bx.floor() as i32;
+        let edge = bx - bx.floor();
+        let gap = smooth(0.0, 0.1, edge.min(1.0 - edge));
+        let own = bits01(hash(band.rem_euclid(8), row.rem_euclid(3), s + 3), 0);
+        let own2 = bits01(hash(band.rem_euclid(8), row.rem_euclid(3), s + 3), 8);
+        // Stems: fine ridges along V at three scales.
+        let fine = noise(wu * 420.0, v * 6.0, 420, 6, s + 3);
+        let mid = noise(wu * 150.0 + own * 7.0, v * 3.0, 150, 3, s + 4);
+        let coarse = noise(wu * 40.0 + own * 3.0, v * 3.0, 40, 3, s + 5);
+        // The course above shades the top of each course; its butt ends catch the light.
+        let shade = 1.0 - smooth(0.0, 0.16, course);
+        let butt = smooth(0.8, 0.97, course);
+        let stub = smooth(0.55, 0.85, noise(u * 90.0, v * 60.0, 90, 60, s + 7)) * butt;
+        let h = fine * 0.0012
+            + mid * 0.0022
+            + coarse * 0.0016
+            + gap * 0.004
+            + course * 0.007
+            + stub * 0.001;
+        let age = smooth(-0.35, 0.55, fbm(u, v, 3, 3, 3, 0.5, s + 8));
+        let straw = Vec3::new(0.5, 0.41, 0.27)
+            .lerp(Vec3::new(0.41, 0.38, 0.33), age * 0.8)
+            .lerp(Vec3::new(0.58, 0.47, 0.29), (own2 - 0.5).max(0.0) * 0.7);
+        let albedo = straw
+            * (0.84 + 0.16 * own)
+            * (0.84 + 0.1 * fine + 0.16 * mid + 0.08 * coarse)
+            * (0.7 + 0.3 * gap)
+            * (1.0 - 0.38 * shade)
+            * (1.0 + 0.1 * butt);
+        let ao = (0.55 + 0.45 * gap) * (1.0 - 0.4 * shade);
+        Px::new(albedo, h, 0.92 - 0.05 * fine.abs(), ao)
+    })
+}
+
 /// Old oak timber, hand-hewn: wandering growth rings along U, fibers, adze scallops, drying
 /// checks and knots. A light neutral brown; the material tints it. Covers [`TIMBER_SPAN`].
 fn timber(size: u32) -> TexSet {
@@ -710,6 +764,8 @@ pub const BRICK_SPAN: f32 = 1.0;
 pub const IRON_SPAN: f32 = 0.5;
 /// Meters covered by one repeat of the garden soil texture.
 pub const SOIL_SPAN: f32 = 1.0;
+/// Meters covered by one repeat of the thatch texture (straw down V).
+pub const THATCH_SPAN: f32 = 1.0;
 /// Width of one roof tile, meters.
 pub const TILE_WIDTH: f32 = 0.18;
 /// Visible length of one course of tiles along the slope, meters.
@@ -723,6 +779,7 @@ pub const GLASS_CELLS: u32 = 4;
 
 /// Shared materials for the village. Per-instance color variety comes from several materials
 /// that share one texture set (they still draw in one batch per mesh).
+#[derive(Clone)]
 pub struct VillageMats {
     /// Lime plaster in a few tints (white, cream, ochre, pink, gray).
     pub plaster: Vec<Handle<StandardMaterial>>,
@@ -749,10 +806,12 @@ pub struct VillageMats {
     pub plants: Handle<StandardMaterial>,
     /// Dug garden earth.
     pub soil: Handle<StandardMaterial>,
+    /// Long straw thatch (vertex colors carry its weathering and moss).
+    pub thatch: Handle<StandardMaterial>,
 }
 
 /// Every village texture set (plain data: built off the frame thread).
-pub struct VillageTextures([TexSet; 9]);
+pub struct VillageTextures([TexSet; 10]);
 
 /// Generate every village texture in parallel.
 pub fn village_textures() -> VillageTextures {
@@ -767,6 +826,7 @@ pub fn village_textures() -> VillageTextures {
         let gl = sc.spawn(|| glass(256));
         let ir = sc.spawn(|| iron(256));
         let so = sc.spawn(|| soil(512));
+        let th = sc.spawn(|| thatch(1024));
         let j = |h: std::thread::ScopedJoinHandle<'_, TexSet>| h.join().expect("texture thread");
         [
             j(pl),
@@ -778,6 +838,7 @@ pub fn village_textures() -> VillageTextures {
             j(gl),
             j(ir),
             j(so),
+            j(th),
         ]
     });
     engine::core::log::info!(
@@ -793,7 +854,7 @@ pub fn village_materials(
     materials: &mut Assets<StandardMaterial>,
     images: &mut Assets<Image>,
 ) -> VillageMats {
-    let [pl, tb, st, br, clay, slate, gl, ir, so] = textures.0;
+    let [pl, tb, st, br, clay, slate, gl, ir, so, th] = textures.0;
     // Keyed, so the memory report names the showcase as their owner.
     let mut add = |name: &str, set: TexSet| {
         let key = |map: &str| format!("showcase/village/{name}/{map}");
@@ -814,6 +875,7 @@ pub fn village_materials(
     let gl = add("glass", gl);
     let ir = add("iron", ir);
     let so = add("soil", so);
+    let th = add("thatch", th);
     type Set = (
         Handle<Image>,
         Handle<Image>,
@@ -898,6 +960,13 @@ pub fn village_materials(
                 .with_subsurface(0.5),
         ),
         soil: materials.add(textured(&so, Vec2::splat(SOIL_SPAN), 1.0, [1.0, 1.0, 1.0])),
+        // The roof's mesh carries its UVs in meters.
+        thatch: materials.add(textured(
+            &th,
+            Vec2::splat(THATCH_SPAN),
+            1.0,
+            [1.0, 1.0, 1.0],
+        )),
     }
 }
 

@@ -266,6 +266,9 @@ fn main() {
         })
         .insert_resource(site);
     }
+    // The West End's cottages in the village's timber, plaster and thatch (alone on the yard,
+    // the game makes those materials itself).
+    app.add_plugins(showcase::cottage::CottagePlugin { own_kit: args.yard });
     app.add_plugins(engine_rpg::RpgPlugin::default());
     // The game keeps time: the sun follows the clock, waits and sleep jump it. A new game
     // starts at half past eight in the morning.

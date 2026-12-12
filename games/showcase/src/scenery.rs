@@ -1475,7 +1475,7 @@ const PROP_HIDE: f32 = 75.0;
 /// the framing and windows last.
 fn house_lod_distance(part: Part) -> f32 {
     match part {
-        Part::Roof | Part::Stone => 80.0,
+        Part::Roof | Part::Stone | Part::Thatch => 80.0,
         Part::Iron => 50.0,
         Part::Plants => 60.0,
         _ => 140.0,
@@ -1518,6 +1518,7 @@ fn village_material(lib: &Library, part: Part, look: &HouseLook) -> Handle<Stand
         Part::Glass => vm.glass,
         Part::Iron => vm.iron,
         Part::Plants => vm.plants,
+        Part::Thatch => vm.thatch,
     }
 }
 
@@ -1542,7 +1543,7 @@ pub fn house_solid(parts: &[(Part, Mesh)]) -> Option<ColliderShape> {
             .flat_map(|(_, m)| m.vertices.iter().map(|v| Vec3::from(v.position)))
             .collect()
     };
-    let roof = points(&[Part::Roof]);
+    let roof = points(&[Part::Roof, Part::Thatch]);
     let (rlo, rhi) = roof.iter().fold(
         (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
         |(lo, hi), &p| (lo.min(p), hi.max(p)),
@@ -1570,7 +1571,7 @@ pub fn house_solid(parts: &[(Part, Mesh)]) -> Option<ColliderShape> {
     let mut stacks: Vec<Vec<Vec3>> = Vec::new();
     for p in parts
         .iter()
-        .filter(|(p, _)| !matches!(p, Part::Roof | Part::Plants | Part::Glass))
+        .filter(|(p, _)| !matches!(p, Part::Roof | Part::Thatch | Part::Plants | Part::Glass))
         .flat_map(|(_, m)| m.vertices.iter().map(|v| Vec3::from(v.position)))
         .filter(|p| p.y > rhi.y + 0.05)
     {

@@ -738,10 +738,12 @@ pub enum Part {
     Glass,
     Iron,
     Plants,
+    /// Long straw thatch.
+    Thatch,
 }
 
 impl Part {
-    pub const ALL: [Part; 9] = [
+    pub const ALL: [Part; 10] = [
         Part::Plaster,
         Part::Timber,
         Part::Paint,
@@ -751,11 +753,12 @@ impl Part {
         Part::Glass,
         Part::Iron,
         Part::Plants,
+        Part::Thatch,
     ];
 }
 
 struct Parts {
-    m: [Mb; 9],
+    m: [Mb; 10],
 }
 
 impl Parts {
@@ -797,6 +800,10 @@ pub struct HouseMeshes {
     /// Footprint half extents (x, z) including the roof overhang.
     pub half: Vec2,
     pub props: Vec<PropSpot>,
+    /// Its doors and windows ([`Opening`]), for a game that builds rooms behind them.
+    pub openings: Vec<Opening>,
+    /// The top of the chimney's flue, where its smoke comes out.
+    pub chimney_top: Vec3,
 }
 
 impl HouseMeshes {
@@ -841,6 +848,42 @@ pub struct HouseSpec {
     pub stone_sills: bool,
     /// Dormers on the street side of the roof (eaves-front houses).
     pub dormers: u32,
+    /// The roof is long straw thatch (a thick rounded coat with a block-cut ridge) instead of
+    /// tiles.
+    pub thatch: bool,
+    /// The ground floor's height from sill bottom to plate top, when not the village's
+    /// (`None`: 2.75 m). A low cottage's windows and door shrink to fit it.
+    pub ground_h: Option<f32>,
+    /// The door stands on the ground: the plinth and sill stop either side of it and a flat
+    /// threshold stone lies in it, for a house whose floor is at the ground (a game's
+    /// cottage with a room behind the door), instead of steps up to a raised floor.
+    pub ground_door: bool,
+    /// Draw the door's boards and ironwork (`false`: an opening only, for a game that hangs
+    /// its own door in it).
+    pub door_leaf: bool,
+    /// Draw the windows' glass (`false`: frames, casements and sills only, for a game that
+    /// glazes them itself so a lit room shows through).
+    pub glass: bool,
+    /// Where the chimney stands, x and z in the finished house's frame (door toward +Z):
+    /// over a hearth the game has put there. `None`: on the ridge at `chimney_at`.
+    pub chimney_xz: Option<Vec2>,
+    /// No window within these circles (x, z in the finished house's frame, radius), where a
+    /// game's room has a hearth or a bed against the wall.
+    pub no_window: Vec<(Vec2, f32)>,
+    /// The door in the bay nearest this x along the front (finished frame), not the middle
+    /// one. [`door_middle`] says where it ends up.
+    pub door_at: Option<f32>,
+}
+
+/// A door or a window a house was built with, in the finished house's frame (door toward
+/// +Z): its middle on the plaster's plane, the wall's outward normal, half its width and
+/// height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Opening {
+    pub door: bool,
+    pub center: Vec3,
+    pub normal: Vec3,
+    pub half: Vec2,
 }
 
 /// The village's house archetypes.
@@ -872,6 +915,14 @@ pub fn archetypes() -> Vec<HouseSpec> {
         door_paint: brown,
         stone_sills: false,
         dormers: 0,
+        thatch: false,
+        ground_h: None,
+        ground_door: false,
+        door_leaf: true,
+        glass: true,
+        chimney_xz: None,
+        no_window: Vec::new(),
+        door_at: None,
     };
     vec![
         // A one-floor cottage, gable to the street, green shutters.
@@ -1163,7 +1214,7 @@ pub fn house(spec: &HouseSpec, far: bool) -> HouseMeshes {
         z0: -hl,
         z1: hl,
         y0: spec.plinth,
-        h: FLOOR_H[0],
+        h: spec.ground_h.unwrap_or(FLOOR_H[0]),
     };
     for f in 0..spec.floors {
         if f > 0 {
@@ -1194,12 +1245,40 @@ pub fn house(spec: &HouseSpec, far: bool) -> HouseMeshes {
         tan_kick: (spec.pitch_deg.to_radians() - 0.3).max(0.4).tan(),
     };
 
-    plinth(&mut p, &floors[0], spec, &mut rng);
+    // The finished frame (door toward +Z) from the build frame, and back.
+    let turn = if spec.eaves_front {
+        Mat4::from_rotation_y(-FRAC_PI_2)
+    } else {
+        Mat4::IDENTITY
+    };
+    let to_build = turn.inverse();
+    let door_gap = if spec.ground_door {
+        let w = floors[0].wall(door_side);
+        let (a, b) = door_bay_span(w.len, spec.door_at);
+        Some((door_side, a, b))
+    } else {
+        None
+    };
+    plinth(&mut p, &floors[0], spec, &mut rng, door_gap);
     let mut props = Vec::new();
+    let mut openings = Vec::new();
+    let keep_clear: Vec<(Vec2, f32)> = spec
+        .no_window
+        .iter()
+        .map(|&(c, r)| {
+            let q = to_build.transform_point3(Vec3::new(c.x, 0.0, c.y));
+            (Vec2::new(q.x, q.z), r)
+        })
+        .collect();
     for (fi, fl) in floors.iter().enumerate() {
         corner_posts(&mut p, fl, &mut rng, spec);
         for side in SIDES {
-            floor_wall(&mut p, spec, fl, fi, side, door_side, &mut rng, &mut props);
+            let out = WallOut {
+                props: &mut props,
+                openings: &mut openings,
+                keep_clear: &keep_clear,
+            };
+            floor_wall(&mut p, spec, fl, fi, side, door_side, &mut rng, out);
         }
         if fi + 1 < floors.len() {
             joists(&mut p, fl, &floors[fi + 1], spec, &mut rng);
@@ -1223,8 +1302,16 @@ pub fn house(spec: &HouseSpec, far: bool) -> HouseMeshes {
             col,
         );
     }
-    roof_build(&mut p, spec, &roof, &top, &mut rng);
-    chimney(&mut p, spec, &roof, &mut rng);
+    if spec.thatch {
+        thatch_roof(&mut p, spec, &roof, &mut rng);
+    } else {
+        roof_build(&mut p, spec, &roof, &top, &mut rng);
+    }
+    let chimney_at = spec.chimney_xz.map(|c| {
+        let q = to_build.transform_point3(Vec3::new(c.x, 0.0, c.y));
+        Vec2::new(q.x, q.z)
+    });
+    let chimney_top = chimney(&mut p, spec, &roof, &mut rng, chimney_at);
     if spec.dormers > 0 {
         dormers(&mut p, spec, &roof, &top, &mut rng);
     }
@@ -1240,8 +1327,10 @@ pub fn house(spec: &HouseSpec, far: bool) -> HouseMeshes {
         .filter(|(_, mb)| !mb.mesh.indices.is_empty())
         .map(|(part, mb)| (*part, mb.mesh))
         .collect();
+    if !spec.glass {
+        parts.retain(|(part, _)| *part != Part::Glass);
+    }
     if spec.eaves_front {
-        let turn = Mat4::from_rotation_y(-FRAC_PI_2);
         for (_, m) in &mut parts {
             m.transform(&turn);
         }
@@ -1249,9 +1338,73 @@ pub fn house(spec: &HouseSpec, far: bool) -> HouseMeshes {
             s.pos = turn.transform_point3(s.pos);
             s.facing = turn.transform_vector3(s.facing);
         }
+        for o in &mut openings {
+            o.center = turn.transform_point3(o.center);
+            o.normal = turn.transform_vector3(o.normal);
+        }
         half = Vec2::new(half.y, half.x);
     }
-    HouseMeshes { parts, half, props }
+    HouseMeshes {
+        parts,
+        half,
+        props,
+        openings,
+        chimney_top: turn.transform_point3(chimney_top),
+    }
+}
+
+/// What a wall hands back: spots for props, its doors and windows, and where it may have none.
+struct WallOut<'a> {
+    props: &'a mut Vec<PropSpot>,
+    openings: &'a mut Vec<Opening>,
+    keep_clear: &'a [(Vec2, f32)],
+}
+
+/// How a ground-floor wall of length `len` is divided: the first bay's start, the bays' width
+/// and their number (posts about 1.25 m apart between the corner posts).
+fn bay_layout(len: f32) -> (f32, f32, usize) {
+    let (ui0, ui1) = (CORNER_W - F, len + F - CORNER_W);
+    let li = ui1 - ui0;
+    let n = ((li / 1.25).round() as usize).max(1);
+    (ui0, li / n as f32, n)
+}
+
+/// The clear span (between its posts) of a bay of a wall laid out by [`bay_layout`].
+fn bay_clear(len: f32, k: usize) -> (f32, f32) {
+    let (ui0, bw, n) = bay_layout(len);
+    let a = ui0 + k as f32 * bw + if k > 0 { POST_W * 0.5 } else { 0.0 };
+    let b = ui0 + (k + 1) as f32 * bw - if k + 1 < n { POST_W * 0.5 } else { 0.0 };
+    (a, b)
+}
+
+/// Which bay of a door wall of length `len` the door is in: the middle one, or the one whose
+/// middle is nearest `at` (along the wall from its middle, toward the finished house's +X).
+fn door_bay(len: f32, at: Option<f32>) -> usize {
+    let (ui0, bw, n) = bay_layout(len);
+    match at {
+        None => n / 2,
+        Some(x) => {
+            let k = ((x + len * 0.5 - ui0) / bw - 0.5).round();
+            k.clamp(0.0, (n - 1) as f32) as usize
+        }
+    }
+}
+
+/// The door bay's clear span along its wall.
+fn door_bay_span(len: f32, at: Option<f32>) -> (f32, f32) {
+    bay_clear(len, door_bay(len, at))
+}
+
+/// Where the door's middle is along the front of the finished house (x, door toward +Z):
+/// cheap, without building the house.
+pub fn door_middle(spec: &HouseSpec) -> f32 {
+    let len = if spec.eaves_front {
+        spec.length
+    } else {
+        spec.width
+    };
+    let (ui0, bw, _) = bay_layout(len);
+    ui0 + (door_bay(len, spec.door_at) as f32 + 0.5) * bw - len * 0.5
 }
 
 fn timber_col(rng: &mut Rng) -> Vec3 {
@@ -1260,8 +1413,29 @@ fn timber_col(rng: &mut Rng) -> Vec3 {
 
 /// The stone plinth: rows of single rough stones in front of a mortar core, corners bonded
 /// (each row's corner stone belongs to alternating walls).
-fn plinth(p: &mut Parts, fl: &Floor, spec: &HouseSpec, rng: &mut Rng) {
+fn plinth(
+    p: &mut Parts,
+    fl: &Floor,
+    spec: &HouseSpec,
+    rng: &mut Rng,
+    door_gap: Option<(usize, f32, f32)>,
+) {
     let top = spec.plinth;
+    // The span a ground-floor door cuts out of a wall's plinth.
+    let gap_of = |side: usize| match door_gap {
+        Some((s, a, b)) if s == side => Some((a, b)),
+        _ => None,
+    };
+    // A stretch of plinth from u0 to u1, minus the door's gap: one or two pieces.
+    let pieces = |side: usize, u0: f32, u1: f32| -> Vec<(f32, f32)> {
+        match gap_of(side) {
+            Some((a, b)) => [(u0, a.min(u1)), (b.max(u0), u1)]
+                .into_iter()
+                .filter(|(x, y)| y - x > 0.02)
+                .collect(),
+            None => vec![(u0, u1)],
+        }
+    };
     let bottom = -0.75;
     let depth = 0.24;
     let gap = 0.014;
@@ -1270,34 +1444,38 @@ fn plinth(p: &mut Parts, fl: &Floor, spec: &HouseSpec, rng: &mut Rng) {
     for side in SIDES {
         let w = fl.wall(side);
         let ext = PLINTH_OUT - 0.025;
-        let pts = [
-            w.at(Vec2::new(-ext, -1.1), ext),
-            w.at(Vec2::new(w.len + ext, -1.1), ext),
-            w.at(Vec2::new(w.len + ext, top), ext),
-            w.at(Vec2::new(-ext, top), ext),
-        ];
         let col = Vec3::new(0.5, 0.48, 0.45);
         if far {
             // Far away the plinth is one stone-textured band.
-            let pts = [
-                w.at(Vec2::new(-PLINTH_OUT, -1.1), PLINTH_OUT),
-                w.at(Vec2::new(w.len + PLINTH_OUT, -1.1), PLINTH_OUT),
-                w.at(Vec2::new(w.len + PLINTH_OUT, top), PLINTH_OUT),
-                w.at(Vec2::new(-PLINTH_OUT, top), PLINTH_OUT),
-            ];
-            p.get(Part::Stone)
-                .face(&pts, w.n, w.u, Vec3::Y, Vec3::new(0.62, 0.6, 0.56));
-            let lid = [
-                w.at(Vec2::new(-PLINTH_OUT, top), PLINTH_OUT),
-                w.at(Vec2::new(w.len + PLINTH_OUT, top), PLINTH_OUT),
-                w.at(Vec2::new(w.len + PLINTH_OUT, top), -0.1),
-                w.at(Vec2::new(-PLINTH_OUT, top), -0.1),
-            ];
-            p.get(Part::Stone)
-                .face(&lid, Vec3::Y, w.u, w.n, Vec3::new(0.62, 0.6, 0.56));
+            for (u0, u1) in pieces(side, -PLINTH_OUT, w.len + PLINTH_OUT) {
+                let pts = [
+                    w.at(Vec2::new(u0, -1.1), PLINTH_OUT),
+                    w.at(Vec2::new(u1, -1.1), PLINTH_OUT),
+                    w.at(Vec2::new(u1, top), PLINTH_OUT),
+                    w.at(Vec2::new(u0, top), PLINTH_OUT),
+                ];
+                p.get(Part::Stone)
+                    .face(&pts, w.n, w.u, Vec3::Y, Vec3::new(0.62, 0.6, 0.56));
+                let lid = [
+                    w.at(Vec2::new(u0, top), PLINTH_OUT),
+                    w.at(Vec2::new(u1, top), PLINTH_OUT),
+                    w.at(Vec2::new(u1, top), -0.1),
+                    w.at(Vec2::new(u0, top), -0.1),
+                ];
+                p.get(Part::Stone)
+                    .face(&lid, Vec3::Y, w.u, w.n, Vec3::new(0.62, 0.6, 0.56));
+            }
             continue;
         }
-        p.get(Part::Plaster).face(&pts, w.n, w.u, Vec3::Y, col);
+        for (u0, u1) in pieces(side, -ext, w.len + ext) {
+            let pts = [
+                w.at(Vec2::new(u0, -1.1), ext),
+                w.at(Vec2::new(u1, -1.1), ext),
+                w.at(Vec2::new(u1, top), ext),
+                w.at(Vec2::new(u0, top), ext),
+            ];
+            p.get(Part::Plaster).face(&pts, w.n, w.u, Vec3::Y, col);
+        }
     }
     if far {
         return;
@@ -1336,6 +1514,16 @@ fn plinth(p: &mut Parts, fl: &Floor, spec: &HouseSpec, rng: &mut Rng) {
                 let mut len = rng.range(0.3, 0.68);
                 if end - (u + len) < 0.22 {
                     len = end - u;
+                }
+                // The door's gap: stones stop at its jambs.
+                if let Some((a, b)) = gap_of(side) {
+                    if u >= a - 0.01 && u < b {
+                        u = b;
+                        continue;
+                    }
+                    if u < a && u + len > a {
+                        len = a - u;
+                    }
                 }
                 let out = rng.range(-0.008, 0.01);
                 let d = depth + out;
@@ -1406,24 +1594,40 @@ fn floor_wall(
     side: usize,
     door_side: usize,
     rng: &mut Rng,
-    props: &mut Vec<PropSpot>,
+    out: WallOut,
 ) {
+    let WallOut {
+        props,
+        openings,
+        keep_clear,
+    } = out;
     let w = fl.wall(side);
     let far = p.far();
     let ext = if w.through { F + 0.09 } else { -DEEP };
     let (y_sill, y_plate) = (fl.sill_top(), fl.plate_bottom());
     let tcol = |rng: &mut Rng| timber_col(rng);
+    let is_door_wall = fi == 0 && side == door_side;
+    // On the ground the door cuts the sill: the sill runs either side of it.
+    let ground_door = spec.ground_door && is_door_wall;
+    let sill_runs = if ground_door {
+        let (a, b) = door_bay_span(w.len, spec.door_at);
+        vec![(-ext, a), (b, w.len + ext)]
+    } else {
+        vec![(-ext, w.len + ext)]
+    };
     // Sill and plate.
-    let c = tcol(rng);
-    p.get(Part::Timber).member(
-        &w,
-        &Rect::new(-ext, fl.y0, w.len + ext, y_sill).poly(),
-        -DEEP,
-        F + 0.005,
-        CHAMFER,
-        Vec2::X,
-        c * if fi == 0 { 0.85 } else { 1.0 },
-    );
+    for (u0, u1) in sill_runs {
+        let c = tcol(rng);
+        p.get(Part::Timber).member(
+            &w,
+            &Rect::new(u0, fl.y0, u1, y_sill).poly(),
+            -DEEP,
+            F + 0.005,
+            CHAMFER,
+            Vec2::X,
+            c * if fi == 0 { 0.85 } else { 1.0 },
+        );
+    }
     let c = tcol(rng);
     p.get(Part::Timber).member(
         &w,
@@ -1436,12 +1640,8 @@ fn floor_wall(
     );
 
     // Bays between the corner posts.
-    let (ui0, ui1) = (CORNER_W - F, w.len + F - CORNER_W);
-    let li = ui1 - ui0;
-    let n = ((li / 1.25).round() as usize).max(1);
-    let bw = li / n as f32;
-    let is_door_wall = fi == 0 && side == door_side;
-    let door_bay = n / 2;
+    let (ui0, bw, n) = bay_layout(w.len);
+    let door_bay = door_bay(w.len, spec.door_at);
     let mut bays = vec![Bay::Plain; n];
     for (k, bay) in bays.iter_mut().enumerate() {
         let corner = n >= 4 && (k == 0 || k == n - 1);
@@ -1456,7 +1656,12 @@ fn floor_wall(
                 3 if spec.eaves_front => 0.55,
                 _ => 0.8,
             };
-            if hash01(k as i64, side as i64, fi as i64, spec.seed) < keep {
+            // A game's hearth or bed against the wall keeps a window off it.
+            let mid = w.at(Vec2::new(ui0 + (k as f32 + 0.5) * bw, 0.0), 0.0);
+            let blocked = keep_clear
+                .iter()
+                .any(|&(c, r)| Vec2::new(mid.x, mid.z).distance(c) < r + bw * 0.5);
+            if !blocked && hash01(k as i64, side as i64, fi as i64, spec.seed) < keep {
                 Bay::Window
             } else {
                 Bay::Plain
@@ -1472,20 +1677,31 @@ fn floor_wall(
             (a - db).abs() < bw * 0.6 || (b - da).abs() < bw * 0.6
         }
     };
-    let clear = |k: usize| {
-        let a = ui0 + k as f32 * bw + if k > 0 { POST_W * 0.5 } else { 0.0 };
-        let b = ui0 + (k + 1) as f32 * bw - if k + 1 < n { POST_W * 0.5 } else { 0.0 };
-        (a, b)
-    };
-    // Window and rail heights.
-    let (win_y0, win_h) = if fi == 0 {
+    let clear = |k: usize| bay_clear(w.len, k);
+    // Window and rail heights (a low cottage's shrink to fit under its plate).
+    let low = fi == 0 && spec.ground_h.is_some_and(|h| h < FLOOR_H[0]);
+    let (win_y0, win_h) = if low {
+        let y0 = y_sill + 0.62;
+        (y0, (y_plate - RAIL_H - 0.04 - y0).clamp(0.5, 1.1))
+    } else if fi == 0 {
         (y_sill + 0.8, 1.2)
     } else {
         (y_sill + 0.72, 1.15)
     };
     let win_y1 = win_y0 + win_h;
     let rails = [(win_y0 - RAIL_H, win_y0), (win_y1, win_y1 + RAIL_H)];
-    let door_top = y_sill + 2.1;
+    let door_top = if low {
+        (y_sill + 2.1).min(y_plate - 0.2)
+    } else {
+        y_sill + 2.1
+    };
+    let door_bottom = if ground_door { 0.0 } else { y_sill };
+    let opening = |r: Rect, door: bool| Opening {
+        door,
+        center: w.at(r.center(), 0.0),
+        normal: w.n,
+        half: Vec2::new(r.w() * 0.5, r.h() * 0.5),
+    };
 
     // Posts between bays.
     for k in 1..n {
@@ -1511,6 +1727,7 @@ fn floor_wall(
                 let r = Rect::new(a, win_y0, b, win_y1);
                 holes.push(r);
                 windows.push(r);
+                openings.push(opening(r, false));
                 for (y0, y1) in rails {
                     let c = tcol(rng);
                     p.get(Part::Timber).member(
@@ -1552,8 +1769,9 @@ fn floor_wall(
                 }
             }
             Bay::Door => {
-                let r = Rect::new(a, y_sill, b, door_top);
+                let r = Rect::new(a, door_bottom, b, door_top);
                 holes.push(r);
+                openings.push(opening(r, true));
                 let c = tcol(rng);
                 p.get(Part::Timber).member(
                     &w,
@@ -2233,7 +2451,9 @@ fn door(p: &mut Parts, w: &Wall, r: Rect, spec: &HouseSpec, rng: &mut Rng, fl: &
     let far = p.far();
     let pm = p.get(Part::Paint);
     let (d0, d1) = (-0.11, -0.065);
-    if far {
+    if !spec.door_leaf {
+        // The game hangs its own door.
+    } else if far {
         pm.member(w, &r.poly(), d0, d1, 0.0, Vec2::Y, spec.door_paint);
     } else {
         let boards = ((r.w() / 0.17).round() as usize).max(3);
@@ -2299,6 +2519,22 @@ fn door(p: &mut Parts, w: &Wall, r: Rect, spec: &HouseSpec, rng: &mut Rng, fl: &
             })
             .collect();
         im.sweep(&ring, &|_| 0.007, 6, Vec3::ONE, false);
+    }
+    if spec.ground_door {
+        // A worn threshold stone in the doorway, flush with the ground, a step's lip
+        // proud of the wall.
+        let c = Vec3::new(0.6, 0.58, 0.54) * rng.range(0.85, 1.0);
+        p.get(Part::Stone).cbox_rough(
+            w.at(Vec2::new(r.center().x, -0.06), 0.05),
+            [w.u, Vec3::Y, w.n],
+            Vec3::new(r.w() * 0.5 + 0.12, 0.1, DEEP + 0.2),
+            0.03,
+            c,
+            0,
+            0.006,
+            spec.seed * 77,
+        );
+        return;
     }
     // Steps: rough stone blocks from the threshold down to the ground.
     let rise = fl.sill_top();
@@ -2610,13 +2846,298 @@ fn roof_build(p: &mut Parts, spec: &HouseSpec, roof: &RoofShape, top: &Floor, rn
     }
 }
 
-/// A brick chimney through the roof with a corbelled top, a stone cap and clay pots.
-fn chimney(p: &mut Parts, spec: &HouseSpec, roof: &RoofShape, rng: &mut Rng) {
+/// Long-straw thatch, measured square to the slope.
+const THATCH_T: f32 = 0.32;
+/// Spacing of the points cut along the block-cut ridge's lower edge.
+const RIDGE_POINT: f32 = 0.42;
+
+/// A grid of `nu + 1` by `nv + 1` vertices from `at(i, j) -> (position, normal, uv, color)`,
+/// each triangle wound to face its vertices' normals.
+fn grid_surface(
+    mb: &mut Mb,
+    nu: usize,
+    nv: usize,
+    at: impl Fn(usize, usize) -> (Vec3, Vec3, Vec2, Vec3),
+) {
+    let b = mb.mesh.vertices.len() as u32;
+    let mut ps = Vec::with_capacity((nu + 1) * (nv + 1));
+    let mut ns = Vec::with_capacity(ps.capacity());
+    for i in 0..=nu {
+        for j in 0..=nv {
+            let (p, n, uv, c) = at(i, j);
+            mb.mesh
+                .vertices
+                .push(Vertex::new(p, n, uv).with_color(c.extend(1.0)));
+            ps.push(p);
+            ns.push(n);
+        }
+    }
+    let id = |i: usize, j: usize| i * (nv + 1) + j;
+    for i in 0..nu {
+        for j in 0..nv {
+            let q = [id(i, j), id(i + 1, j), id(i + 1, j + 1), id(i, j + 1)];
+            let fnorm = (ps[q[1]] - ps[q[0]]).cross(ps[q[2]] - ps[q[0]])
+                + (ps[q[2]] - ps[q[0]]).cross(ps[q[3]] - ps[q[0]]);
+            let want: Vec3 = q.iter().map(|&k| ns[k]).sum();
+            let [a, b1, c, d] = q.map(|k| b + k as u32);
+            if fnorm.dot(want) >= 0.0 {
+                mb.mesh.indices.extend_from_slice(&[a, b1, c, a, c, d]);
+            } else {
+                mb.mesh.indices.extend_from_slice(&[a, c, b1, a, d, c]);
+            }
+        }
+    }
+}
+
+/// A thin round-ish rod (hazel spar or ligger) from `a` to `b`, lying on a surface whose
+/// normal is `up`.
+fn rod(mb: &mut Mb, a: Vec3, b: Vec3, up: Vec3, r: f32, col: Vec3) {
+    let d = b - a;
+    let len = d.length();
+    if len < 1e-3 {
+        return;
+    }
+    let dir = d / len;
+    let n = (up - dir * up.dot(dir)).normalize_or(Vec3::Y);
+    let side = dir.cross(n);
+    mb.cbox(
+        (a + b) * 0.5 + n * r * 0.6,
+        [dir, side, n],
+        Vec3::new(len * 0.5, r, r),
+        r * 0.4,
+        col,
+        0,
+    );
+}
+
+/// A long-straw thatched roof over the rafters: one thick coat per side whose eaves and verges
+/// roll over in a bullnose, lumpy where the yealms were laid, weathered silver at the eaves and
+/// green with moss low on the -X side, under a block-cut ridge whose lower edge is cut into
+/// points and pinned by hazel liggers with crossed spars between them.
+fn thatch_roof(p: &mut Parts, spec: &HouseSpec, roof: &RoofShape, rng: &mut Rng) {
+    use engine::core::math::smoothstep;
     let far = p.far();
-    let z = (roof.z0 + roof.z1) * 0.5 + spec.chimney_at * (roof.z1 - roof.z0) * 0.3;
-    let x = roof.xc + if spec.chimney_at > 0.0 { 0.35 } else { -0.3 };
+    let sec = (1.0 + roof.tan * roof.tan).sqrt();
+    let tv = THATCH_T * sec;
+    let xc = roof.xc;
+    // The coat runs a little past the rafter ends and past the verges.
+    let xe = roof.x_eaves + 0.1;
+    let (za, zb) = (roof.z0 - 0.1, roof.z1 + 0.1);
+    let seed = spec.seed;
+    let tint = Vec3::new(
+        rng.range(0.94, 1.04),
+        rng.range(0.93, 1.02),
+        rng.range(0.9, 1.0),
+    );
+    let quarter = |d: f32, r: f32| {
+        let t = 1.0 - (d / r).clamp(0.0, 1.0);
+        (1.0 - t * t).sqrt()
+    };
+    // The coat's underside, just above the rafters; `x` from the ridge.
+    let base = |x: f32| roof.main(x) + 0.02;
+    let coat = |x: f32, z: f32| {
+        let x = x.abs();
+        let f = quarter((z - za).min(zb - z), 0.3);
+        let g = quarter(xe - x, 0.32);
+        let lumps = (0.032 * perlin2(z as f64 * 1.3, x as f64 * 1.7, seed)
+            + 0.012 * perlin2(z as f64 * 4.1, x as f64 * 3.7, seed + 1))
+            * smoothstep(0.5, 1.4, x * sec);
+        base(x) + tv * (0.35 + 0.65 * f * g) + lumps * f * g
+    };
+    // The ridge block's lower edge (x from the ridge), cut into points.
+    let edge = |z: f32| {
+        let t = ((z - za) / RIDGE_POINT).rem_euclid(1.0);
+        (0.62 + 0.16 * (1.0 - (2.0 * t - 1.0).abs())) / sec
+    };
+    let raise = |z: f32| 0.13 * quarter((z - za).min(zb - z) - 0.04, 0.3);
+    let cap = |x: f32, z: f32| {
+        let s = x.abs() * sec;
+        coat(x, z) + raise(z) * (1.0 + 0.6 * (1.0 - (s / 0.5).powi(2)).max(0.0))
+    };
+    let normal = |h: &dyn Fn(f32, f32) -> f32, sgn: f32, x: f32, z: f32| {
+        let e = 0.02;
+        let dx = (h(x + e, z) - h(x - e, z)) / (2.0 * e);
+        let dz = (h(x, z + e) - h(x, z - e)) / (2.0 * e);
+        Vec3::new(-sgn * dx, 1.0, -dz).normalize()
+    };
+    let coat_col = |sgn: f32, x: f32, z: f32| {
+        let to_eaves = (xe - x) * sec;
+        let mut c = tint.lerp(
+            Vec3::new(0.8, 0.79, 0.78),
+            (1.0 - smoothstep(0.0, 1.4, to_eaves)) * 0.55,
+        );
+        if sgn < 0.0 {
+            let m = smoothstep(0.3, 0.85, x / xe)
+                * (0.55 + 0.45 * perlin2(z as f64 * 0.7, x as f64 * 0.9, seed + 5));
+            c = c.lerp(Vec3::new(0.5, 0.58, 0.36), m.clamp(0.0, 1.0) * 0.6);
+        }
+        c
+    };
+    let (nx, nz) = if far {
+        (5, ((zb - za) / 1.6).ceil().max(3.0) as usize)
+    } else {
+        (
+            (xe * sec / 0.08).ceil() as usize,
+            ((zb - za) / 0.07).ceil() as usize,
+        )
+    };
+    let zj = |j: usize, n: usize| za + (zb - za) * j as f32 / n as f32;
+    let cap_step = RIDGE_POINT / if far { 2.0 } else { 8.0 };
+    let ncz = ((zb - za) / cap_step).ceil() as usize;
+    let czj = |j: usize| (za + j as f32 * cap_step).min(zb);
+    let cap_m = if far { 2 } else { 6 };
+    let fresh = tint * Vec3::new(1.1, 1.03, 0.84);
+
+    for sgn in [1.0f32, -1.0] {
+        let w = |x: f32, y: f32, z: f32| Vec3::new(xc + sgn * x, y, z);
+        let mb = p.get(Part::Thatch);
+        // The coat.
+        grid_surface(mb, nx, nz, |i, j| {
+            let x = xe * i as f32 / nx as f32;
+            let z = zj(j, nz);
+            (
+                w(x, coat(x, z), z),
+                normal(&coat, sgn, x, z),
+                Vec2::new(z, x * sec),
+                coat_col(sgn, x, z),
+            )
+        });
+        // The cut butts at the eaves and the verges, and the dark underside.
+        let butt = tint * 0.62;
+        for j in 0..nz {
+            let (z0, z1) = (zj(j, nz), zj(j + 1, nz));
+            let pts = [
+                w(xe, base(xe), z0),
+                w(xe, base(xe), z1),
+                w(xe, coat(xe, z1), z1),
+                w(xe, coat(xe, z0), z0),
+            ];
+            let s = xe * sec;
+            let uvs = [
+                Vec2::new(z0, s),
+                Vec2::new(z1, s),
+                Vec2::new(z1, s - 0.3),
+                Vec2::new(z0, s - 0.3),
+            ];
+            mb.poly(&pts, &uvs, &[butt], Vec3::new(sgn, -0.2, 0.0));
+        }
+        for i in 0..nx {
+            let (x0, x1) = (xe * i as f32 / nx as f32, xe * (i + 1) as f32 / nx as f32);
+            for (z, out) in [(za, -1.0f32), (zb, 1.0)] {
+                let pts = [
+                    w(x0, base(x0), z),
+                    w(x1, base(x1), z),
+                    w(x1, coat(x1, z), z),
+                    w(x0, coat(x0, z), z),
+                ];
+                let uvs = [
+                    Vec2::new(x0 * sec, 0.0),
+                    Vec2::new(x1 * sec, 0.0),
+                    Vec2::new(x1 * sec, 0.3),
+                    Vec2::new(x0 * sec, 0.3),
+                ];
+                mb.poly(&pts, &uvs, &[butt], Vec3::Z * out);
+            }
+        }
+        mb.poly(
+            &[
+                w(0.0, base(0.0), za),
+                w(0.0, base(0.0), zb),
+                w(xe, base(xe), zb),
+                w(xe, base(xe), za),
+            ],
+            &[
+                Vec2::new(za, 0.0),
+                Vec2::new(zb, 0.0),
+                Vec2::new(zb, xe * sec),
+                Vec2::new(za, xe * sec),
+            ],
+            &[tint * 0.3],
+            -Vec3::Y,
+        );
+        // The ridge block, its pointed lower edge, and the shadowed cut under it.
+        grid_surface(mb, cap_m, ncz, |i, j| {
+            let z = czj(j);
+            let x = edge(z) * i as f32 / cap_m as f32;
+            (
+                w(x, cap(x, z), z),
+                normal(&cap, sgn, x, z),
+                Vec2::new(z, x * sec),
+                fresh,
+            )
+        });
+        for j in 0..ncz {
+            let (z0, z1) = (czj(j), czj(j + 1));
+            let (x0, x1) = (edge(z0), edge(z1));
+            let pts = [
+                w(x0, coat(x0, z0), z0),
+                w(x1, coat(x1, z1), z1),
+                w(x1, cap(x1, z1), z1),
+                w(x0, cap(x0, z0), z0),
+            ];
+            let uvs = [
+                Vec2::new(z0, x0 * sec + 0.2),
+                Vec2::new(z1, x1 * sec + 0.2),
+                Vec2::new(z1, x1 * sec),
+                Vec2::new(z0, x0 * sec),
+            ];
+            mb.poly(&pts, &uvs, &[fresh * 0.5], Vec3::new(sgn, -roof.tan, 0.0));
+        }
+        if far {
+            continue;
+        }
+        // Hazel liggers along the ridge block, crossed spars between them.
+        let on = |s: f32, z: f32| {
+            let x = s / sec;
+            (w(x, cap(x, z) + 0.004, z), normal(&cap, sgn, x, z))
+        };
+        let hazel = Vec3::new(0.52, 0.42, 0.3);
+        let tm = p.get(Part::Timber);
+        let (lo, hi) = (za + 0.35, zb - 0.35);
+        let n = ((hi - lo) / RIDGE_POINT).floor().max(1.0) as usize;
+        let step = (hi - lo) / n as f32;
+        for (s0, s1) in [(0.22f32, 0.5f32)] {
+            for k in 0..n {
+                let (z0, z1) = (lo + k as f32 * step, lo + (k + 1) as f32 * step);
+                for s in [s0, s1] {
+                    let (a, na) = on(s, z0);
+                    let (b, nb) = on(s, z1);
+                    rod(tm, a, b, na + nb, 0.012, hazel);
+                }
+                let (a, na) = on(s0, z0);
+                let (b, nb) = on(s1, z1);
+                rod(tm, a, b, na + nb, 0.009, hazel * 0.95);
+                let (a, na) = on(s0, z1);
+                let (b, nb) = on(s1, z0);
+                rod(tm, a, b, na + nb, 0.009, hazel * 0.9);
+            }
+        }
+    }
+}
+
+/// A brick chimney through the roof with a corbelled top, a stone cap and clay pots.
+/// The chimney stack (on the ridge, or at `at` in the build frame over a game's hearth); its
+/// flue's top.
+fn chimney(
+    p: &mut Parts,
+    spec: &HouseSpec,
+    roof: &RoofShape,
+    rng: &mut Rng,
+    at: Option<Vec2>,
+) -> Vec3 {
+    let far = p.far();
+    let (x, z) = match at {
+        Some(c) => (c.x, c.y),
+        None => (
+            roof.xc + if spec.chimney_at > 0.0 { 0.35 } else { -0.3 },
+            (roof.z0 + roof.z1) * 0.5 + spec.chimney_at * (roof.z1 - roof.z0) * 0.3,
+        ),
+    };
     let (hx, hz) = (0.33, 0.27);
-    let top = roof.ridge_y() + 1.1;
+    // Off the ridge a stack still clears it (fire codes and the draught both want that); on
+    // thatch, by more.
+    let clear = if spec.thatch { 1.9 } else { 1.1 };
+    let top = roof.ridge_y() + clear;
     let bottom = roof.y_top;
     let bm = p.get(Part::Brick);
     let start = bm.mark();
@@ -2650,8 +3171,9 @@ fn chimney(p: &mut Parts, spec: &HouseSpec, roof: &RoofShape, rng: &mut Rng) {
         0,
         Vec3::new(0.5, 0.49, 0.46),
     );
+    let flue = Vec3::new(x, top + 0.3, z);
     if far {
-        return;
+        return flue;
     }
     let pots = if rng.chance(0.5) { 2 } else { 1 };
     for i in 0..pots {
@@ -2677,6 +3199,7 @@ fn chimney(p: &mut Parts, spec: &HouseSpec, roof: &RoofShape, rng: &mut Rng) {
             0.0,
         );
     }
+    flue
 }
 
 /// Gabled dormers on the +X slope (the street side of eaves-front houses).

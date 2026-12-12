@@ -41,6 +41,7 @@
 mod build;
 mod camera;
 mod census;
+pub mod cottage;
 mod film;
 mod forest;
 mod garden;

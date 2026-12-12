@@ -165,6 +165,9 @@ const STEPS: [Step; 13] = [
                 &mut images,
                 &plants,
             )));
+            // Other games' cottages wear the village's materials.
+            let kit = crate::cottage::VillageKit(b.lib.as_ref().expect(LIB).mats.village.clone());
+            world.insert_resource(kit);
             true
         },
     ),

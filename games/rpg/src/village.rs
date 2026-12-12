@@ -28,6 +28,8 @@ use engine::world::{Saved, SpotKind, UseSpot};
 use engine_fire::rooms::{FireRoom, Lining};
 use engine_rpg::ItemContainer;
 
+use showcase::cottage::{self, Cottage, CottageLook, HouseMeshes, HouseSpec, Opening};
+
 use crate::builder::{Builder, MATTRESS, boards, flags, plaster, roof_tiles, stone, timber};
 use crate::lamps::{HOUSE_LANTERN_LM, Hook, LANE_LANTERN_LM, LitHours, lantern, votive};
 use crate::stage::{Site, mat, prop, stage_id};
@@ -129,9 +131,48 @@ impl House {
         (self.inner[0] * 0.5, self.inner[1] * 0.5)
     }
 
-    /// The door's middle along the front.
+    /// The door's middle along the front: in the shell's bay nearest 1.25 m in from the right.
     fn door_x(&self) -> f64 {
-        self.half().0 - 1.25
+        f64::from(cottage::door_middle(&self.shell()))
+    }
+
+    /// The chimney's middle (x, z): over the hearth, or the bakery's oven.
+    fn flue(&self) -> [f64; 2] {
+        let (hx, hz) = self.half();
+        if self.trade == Trade::Oven {
+            [hx - 0.95, -hz + 0.2]
+        } else {
+            [hx - 0.675, -hz + 0.2]
+        }
+    }
+
+    /// The showcase village's half-timbered house built round this cottage's room: a stone
+    /// plinth, the oak frame with plaster panels, windows with casements and shutters, thatch
+    /// or clay tiles, the chimney over the hearth; no window where the hearth and the shelf
+    /// are. Its door and glass are the game's own (the room's hinged door and windows).
+    pub fn shell(&self) -> HouseSpec {
+        let (hx, hz) = self.half();
+        let seed = self.id.bytes().fold(7_100u64, |a, b| {
+            a.wrapping_mul(31).wrapping_add(u64::from(b))
+        });
+        let mut s = cottage::plan(
+            seed,
+            Vec2::new(self.inner[0] as f32, self.inner[1] as f32),
+            WALL_T as f32,
+            EAVES as f32,
+            self.roof == Roof::Thatch,
+        );
+        s.door_at = Some((hx - 1.25) as f32);
+        let [fx, fz] = self.flue();
+        s.chimney_xz = Some(Vec2::new(fx as f32, fz as f32));
+        let back = (-hz - WALL_T) as f32;
+        s.no_window = vec![
+            (Vec2::new(fx as f32, back), 1.1),
+            (Vec2::new(-0.1, back), 0.8),
+        ];
+        s.door_leaf = false;
+        s.glass = false;
+        s
     }
 
     /// A point of the house (its own frame: front toward +Z) in the farm's frame.
@@ -447,13 +488,14 @@ pub fn build(world: &mut World) {
             lane_and_green(&mut b, !site.valley);
             gardens(&mut b);
         }
-        for h in &HOUSES {
+        let shells = cottage::build_all(&HOUSES.map(|h| h.shell()));
+        for (k, (h, shell)) in HOUSES.iter().zip(shells).enumerate() {
             let mut b = Builder {
                 c: &mut commands,
                 o: site.at(lane(h.at[0], h.at[1])),
                 yaw: LANE_YAW + h.yaw,
             };
-            house(&mut b, h);
+            house(&mut b, h, k, shell);
         }
         smithy(&mut Builder {
             c: &mut commands,
@@ -496,10 +538,6 @@ pub fn plant_trees(world: &mut World) {
             serde_json::json!({"species": species, "at": [at.x, at.y, at.z], "size": size, "seed": 900 + k}),
         );
     }
-}
-
-fn thatch() -> StandardMaterial {
-    mat(MaterialPreset::Bark, [0.86, 0.72, 0.46]).with_roughness(1.0)
 }
 
 fn earth() -> StandardMaterial {
@@ -772,7 +810,11 @@ fn gardens(b: &mut Builder) {
 /// thatched or tiled roof, the door, windows front, back and right, the hearth (or oven) in
 /// the back right corner, beds along the left wall, a table with its seats, a chest, and what
 /// the house's trade needs.
-fn house(b: &mut Builder, h: &House) {
+/// A cottage: its room with the hinged door and glazed windows where its shell
+/// ([`House::shell`], built in `shell`) has them, thick walls behind the shell's plaster, the
+/// floor and ceiling, the hearth, beds, table and the household's things; the shell itself
+/// drawn once the village's materials exist.
+fn house(b: &mut Builder, h: &House, k: usize, shell: HouseMeshes) {
     let (hx, hz) = h.half();
     let t = WALL_T;
     let room = h.room();
@@ -789,147 +831,100 @@ fn house(b: &mut Builder, h: &House) {
         },
         -1.0,
     );
-    let dx = h.door_x();
     let wx = -hx * 0.45;
     let course = 0.45;
-    // The front: the door and a window.
-    b.wall(
-        &name("wall"),
-        2,
-        hz + t * 0.5,
-        (-hx - t, hx + t),
-        (0.0, course),
-        t,
-        &[[dx - 0.55, dx + 0.55, 0.0, course]],
-        stone(),
-        None,
-    );
-    b.wall(
-        &name("wall"),
-        2,
-        hz + t * 0.5,
-        (-hx - t, hx + t),
-        (course, EAVES),
-        t,
-        &[
-            [dx - 0.55, dx + 0.55, course, 2.1],
-            [wx - 0.5, wx + 0.5, 1.0, 1.95],
-        ],
-        plaster(),
-        None,
-    );
-    // The back with a window; the sides, a window on the right.
-    b.wall(
-        &name("wall"),
-        2,
-        -hz - t * 0.5,
-        (-hx - t, hx + t),
-        (0.0, course),
-        t,
-        &[],
-        stone(),
-        None,
-    );
-    b.wall(
-        &name("wall"),
-        2,
-        -hz - t * 0.5,
-        (-hx - t, hx + t),
-        (course, EAVES),
-        t,
-        &[[-0.3, 0.7, 1.0, 1.95]],
-        plaster(),
-        None,
-    );
-    for (x, holes) in [
-        (-hx - t * 0.5, vec![]),
-        (hx + t * 0.5, vec![[-0.2, 0.8, 1.0, 1.95]]),
+    // The walls: a stone course, then plaster to the eaves, holed where the shell has its
+    // door and windows. Each wall's openings along it (u: x on the front and back, z on the
+    // sides) and their heights.
+    let holes_of = |side: Vec3| -> Vec<[f64; 4]> {
+        let mut v: Vec<[f64; 4]> = shell
+            .openings
+            .iter()
+            .filter(|o| o.normal.dot(side) > 0.9)
+            .map(|o| {
+                let u = if side.x.abs() > 0.5 {
+                    o.center.z
+                } else {
+                    o.center.x
+                };
+                [
+                    f64::from(u - o.half.x),
+                    f64::from(u + o.half.x),
+                    f64::from(o.center.y - o.half.y),
+                    f64::from(o.center.y + o.half.y),
+                ]
+            })
+            .collect();
+        v.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        v
+    };
+    let band = |holes: &[[f64; 4]], (y0, y1): (f64, f64)| -> Vec<[f64; 4]> {
+        holes
+            .iter()
+            .filter(|o| o[2] < y1 && o[3] > y0)
+            .map(|o| [o[0], o[1], o[2].max(y0), o[3].min(y1)])
+            .collect()
+    };
+    for (side, axis, at, span) in [
+        (Vec3::Z, 2, hz + t * 0.5, (-hx - t, hx + t)),
+        (Vec3::NEG_Z, 2, -hz - t * 0.5, (-hx - t, hx + t)),
+        (Vec3::X, 0, hx + t * 0.5, (-hz, hz)),
+        (Vec3::NEG_X, 0, -hx - t * 0.5, (-hz, hz)),
     ] {
-        b.wall(
-            &name("wall"),
-            0,
-            x,
-            (-hz, hz),
-            (0.0, course),
-            t,
-            &[],
-            stone(),
-            None,
-        );
-        b.wall(
-            &name("wall"),
-            0,
-            x,
-            (-hz, hz),
-            (course, EAVES),
-            t,
-            &holes,
-            plaster(),
-            None,
+        let holes = holes_of(side);
+        for (ys, m) in [((0.0, course), stone()), ((course, EAVES), plaster())] {
+            b.wall(
+                &name("wall"),
+                axis,
+                at,
+                span,
+                ys,
+                t,
+                &band(&holes, ys),
+                m,
+                None,
+            );
+        }
+    }
+    let on_wall = |o: &Opening| -> ([f64; 3], f32) {
+        let (c, n) = (o.center, o.normal);
+        if n.z > 0.9 {
+            ([f64::from(c.x), f64::from(c.y), hz + t * 0.5], 0.0)
+        } else if n.z < -0.9 {
+            ([f64::from(c.x), f64::from(c.y), -hz - t * 0.5], 180.0)
+        } else if n.x > 0.9 {
+            ([hx + t * 0.5, f64::from(c.y), f64::from(c.z)], 90.0)
+        } else {
+            ([-hx - t * 0.5, f64::from(c.y), f64::from(c.z)], -90.0)
+        }
+    };
+    for (i, o) in shell.openings.iter().filter(|o| !o.door).enumerate() {
+        let (at, yaw) = on_wall(o);
+        let which = match yaw {
+            0.0 => "front",
+            180.0 => "back",
+            _ => "side",
+        };
+        b.window(
+            &format!("westend {} {which} window {}", h.id, i + 1),
+            at,
+            yaw,
+            [o.half.x - 0.02, o.half.y - 0.02],
+            ("", r),
         );
     }
-    b.window(
-        &name("front window"),
-        [wx, 1.475, hz + t * 0.5],
-        0.0,
-        [0.5, 0.475],
-        ("", r),
-    );
-    b.window(
-        &name("back window"),
-        [0.2, 1.475, -hz - t * 0.5],
-        180.0,
-        [0.5, 0.475],
-        ("", r),
-    );
-    b.window(
-        &name("side window"),
-        [hx + t * 0.5, 1.475, 0.3],
-        90.0,
-        [0.5, 0.475],
-        ("", r),
-    );
-    b.door(
-        &name("door"),
-        [dx, 1.05, hz + t * 0.5],
-        0.0,
-        [0.55, 1.05],
-        100.0,
-        false,
-        ("", r),
-    );
-    // Timber framing outside: corner posts, the wall plates under the eaves, studs either side
-    // of the front window.
-    for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-        let (x, z) = (sx * (hx + t), sz * (hz + t));
-        b.deco(
-            &name("corner post"),
-            [x - 0.1, course, z - 0.1],
-            [x + 0.1, EAVES, z + 0.1],
-            timber(),
+    if let Some(o) = shell.openings.iter().find(|o| o.door) {
+        let (at, yaw) = on_wall(o);
+        b.door(
+            &name("door"),
+            at,
+            yaw,
+            [o.half.x - 0.02, o.half.y - 0.01],
+            100.0,
+            false,
+            ("", r),
         );
     }
-    for s in [-1.0, 1.0] {
-        let (lo, hi) = corners(
-            [-hx - t - 0.1, EAVES - 0.2, s * (hz + t - 0.05)],
-            [hx + t + 0.1, EAVES + 0.4, s * (hz + t + 0.1)],
-        );
-        b.deco(&name("wall plate"), lo, hi, timber());
-    }
-    for x in [wx - 0.62, wx + 0.62] {
-        b.deco(
-            &name("stud"),
-            [x - 0.07, course, hz + t - 0.02],
-            [x + 0.07, EAVES - 0.2, hz + t + 0.06],
-            timber(),
-        );
-    }
-    b.deco(
-        &name("doorstep"),
-        [dx - 0.65, 0.0, hz + t],
-        [dx + 0.65, 0.08, hz + t + 0.5],
-        flags(),
-    );
     // Floor, ceiling, two beams.
     b.bx(&name("floor"), [-hx, -0.05, -hz], [hx, 0.06, hz], boards());
     b.deco(
@@ -946,7 +941,34 @@ fn house(b: &mut Builder, h: &House) {
             timber(),
         );
     }
-    roof(b, h);
+    // The shell: plinth, frame, plaster, windows, roof and chimney, in the village's materials.
+    let n = |v: usize| v.wrapping_mul(2_654_435_761) >> 7;
+    b.c.spawn((
+        Name::new(name("shell")),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: shell.parts,
+            look: CottageLook {
+                plaster: n(k + 1),
+                timber: n(k + 7),
+                roof: k,
+                slate: false,
+            },
+        },
+    ));
+    let flue = shell.chimney_top;
+    // The stack as a solid (the shell draws it): from the ceiling to the pots' tops.
+    let stack = b.bx(
+        &name("chimney"),
+        [f64::from(flue.x) - 0.27, EAVES, f64::from(flue.z) - 0.33],
+        [
+            f64::from(flue.x) + 0.27,
+            f64::from(flue.y),
+            f64::from(flue.z) + 0.33,
+        ],
+        stone(),
+    );
+    b.c.entity(stack).remove::<MeshRenderer>();
     // The hearth (or the bakery's oven) in the back right corner, its chimney.
     if h.trade == Trade::Oven {
         b.bx(
@@ -1026,12 +1048,6 @@ fn house(b: &mut Builder, h: &House) {
                 StandardMaterial::hex(0xa8642c).with_roughness(0.8),
             );
         }
-        b.bx(
-            &name("chimney"),
-            [hx - 1.25, 1.2, -hz - 0.1],
-            [hx - 0.65, EAVES + 2.8, -hz + 0.5],
-            stone(),
-        );
     } else {
         // An open fireplace in the back wall, a kept fire in it, its smoke up the chimney.
         b.fireplace(
@@ -1041,7 +1057,7 @@ fn house(b: &mut Builder, h: &House) {
             [0.9, 0.85, 0.6],
             0.2,
             EAVES,
-            [hx - 0.675, EAVES + 2.6, -hz + 0.2],
+            [f64::from(flue.x), f64::from(flue.y), f64::from(flue.z)],
         );
         spot(
             b,
@@ -1053,12 +1069,6 @@ fn house(b: &mut Builder, h: &House) {
             "",
             r,
             [0.0, 0.0],
-        );
-        b.bx(
-            &name("chimney"),
-            [hx - 1.0, EAVES, -hz - 0.1],
-            [hx - 0.35, EAVES + 2.6, -hz + 0.5],
-            stone(),
         );
     }
     // Beds along the left wall, heads to it.
@@ -1189,70 +1199,6 @@ fn house(b: &mut Builder, h: &House) {
         [0.0, 0.0],
     );
     trade(b, h);
-}
-
-/// The roof: two pitches with the ridge along the front, gable ends, a ridge roll on thatch.
-fn roof(b: &mut Builder, h: &House) {
-    let (hx, hz) = h.half();
-    let t = WALL_T;
-    let (ox, oz) = (hx + t + 0.45, hz + t + 0.55);
-    let (rise, thick, m) = match h.roof {
-        Roof::Thatch => (2.1, 0.38, thatch()),
-        Roof::Tiles => (1.7, 0.14, roof_tiles()),
-    };
-    let a = (rise / oz).atan() as f32;
-    let len = ((oz * oz + rise * rise).sqrt() + 0.15) as f32;
-    for s in [-1.0_f64, 1.0] {
-        prop(
-            b.c,
-            &format!("westend {} roof", h.id),
-            Transform::from_translation(b.p(
-                0.0,
-                EAVES + rise * 0.5 - 0.1 + thick * 0.5,
-                s * oz * 0.5,
-            ))
-            .with_rotation(b.turn() * Quat::from_rotation_x(s as f32 * a)),
-            Shape::Cuboid {
-                size: [(ox * 2.0) as f32, thick as f32, len],
-            },
-            m,
-        );
-    }
-    let ridge_y = EAVES + rise - 0.1 + thick * 0.6;
-    match h.roof {
-        Roof::Thatch => {
-            prop(
-                b.c,
-                &format!("westend {} ridge", h.id),
-                Transform::from_translation(b.p(0.0, ridge_y, 0.0))
-                    .with_rotation(b.turn() * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-                Shape::Cylinder {
-                    radius: 0.24,
-                    height: (ox * 2.0) as f32,
-                    segments: 0,
-                },
-                thatch(),
-            );
-        }
-        Roof::Tiles => {
-            b.deco(
-                &format!("westend {} ridge", h.id),
-                [-ox, ridge_y - 0.08, -0.16],
-                [ox, ridge_y + 0.06, 0.16],
-                roof_tiles(),
-            );
-        }
-    }
-    // The gables: plaster stepped up under the pitches.
-    for s in [-1.0_f64, 1.0] {
-        for k in 0..6 {
-            let f = (k as f64 + 0.5) / 6.0;
-            let w = (hz + t) * (1.0 - f) + 0.1;
-            let y = EAVES + rise * k as f64 / 6.0;
-            let (lo, hi) = corners([s * hx, y, -w], [s * (hx + t), y + rise / 6.0, w]);
-            b.deco(&format!("westend {} gable", h.id), lo, hi, plaster());
-        }
-    }
 }
 
 /// What a house's trade puts in it or in front of it.
@@ -2030,11 +1976,11 @@ mod tests {
             })
             .collect();
         let mut q = app.world.query::<(&Name, &Transform, &Collider)>();
-        let solid: Vec<(String, DVec3, Vec3)> = q
+        let solid: Vec<(String, DVec3, Vec3, Quat)> = q
             .iter(&app.world)
             .filter_map(|(n, t, c)| match c.shape {
                 ColliderShape::Cuboid { half_extents } => {
-                    Some((n.to_string(), t.translation, half_extents))
+                    Some((n.to_string(), t.translation, half_extents, t.rotation))
                 }
                 _ => None,
             })
@@ -2055,7 +2001,7 @@ mod tests {
         );
         for (name, at, front, out) in &fires {
             // The chimney it smokes up: a solid stack whose top is the outlet.
-            let chimney = solid.iter().find(|(n, c, h)| {
+            let chimney = solid.iter().find(|(n, c, h, _)| {
                 n.contains("chimney")
                     && (out.x - c.x).abs() <= f64::from(h.x) + 0.05
                     && (out.z - c.z).abs() <= f64::from(h.z) + 0.05
@@ -2069,10 +2015,10 @@ mod tests {
             );
             // A meter in front of it is clear of the fireplace's own stone: the room.
             let ahead = *at + (*front * 1.0).as_dvec3() + DVec3::Y * 0.6;
-            let blocked = solid.iter().find(|(_, c, h)| {
-                (ahead.x - c.x).abs() < f64::from(h.x)
-                    && (ahead.y - c.y).abs() < f64::from(h.y)
-                    && (ahead.z - c.z).abs() < f64::from(h.z)
+            // (In each block's own frame: the walls of turned houses are turned.)
+            let blocked = solid.iter().find(|(_, c, h, r)| {
+                let p = r.inverse() * (ahead - *c).as_vec3();
+                p.x.abs() < h.x && p.y.abs() < h.y && p.z.abs() < h.z
             });
             assert!(blocked.is_none(), "{name} faces into {blocked:?}");
         }
