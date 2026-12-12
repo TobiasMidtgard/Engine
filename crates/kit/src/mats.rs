@@ -65,12 +65,25 @@ pub enum Mat {
     DarkWater,
     // Added with Vantress's upper layers.
     Bamboo,
+    // Added with the sump: what floats on Vantress's water.
+    Duckweed,
+    Scum,
+    Slick,
 }
 
 impl Mat {
     /// Glass and water draw no shadow and have no collider.
     pub fn casts_shadow(self) -> bool {
-        !matches!(self, Mat::Glass | Mat::Water | Mat::DarkWater | Mat::Flame)
+        !matches!(
+            self,
+            Mat::Glass
+                | Mat::Water
+                | Mat::DarkWater
+                | Mat::Flame
+                | Mat::Duckweed
+                | Mat::Scum
+                | Mat::Slick
+        )
     }
 
     /// The surface (engine_world SurfaceMaterials name) for friction, footsteps, fire and
@@ -88,10 +101,9 @@ impl Mat {
             Linen | Wool | Canvas | Stripe | AwningRed | AwningBlue | AwningGold | AwningGreen
             | Paper | Banner | Rope => "fabric",
             Soil | Gravel => "dirt",
-            Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet => {
-                "leaves"
-            }
-            Water | DarkWater => "water",
+            Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
+            | Duckweed => "leaves",
+            Water | DarkWater | Scum | Slick => "water",
             Ember | Flame | Apple => "default",
         }
     }
@@ -227,15 +239,15 @@ pub fn material(m: Mat) -> StandardMaterial {
         // Weathered to grey-brown by sun and swamp water.
         Mat::Deck => preset(P::WoodPlanks)
             .with_triplanar()
-            .with_tint_hex(0x4c5557)
+            .with_tint_hex(0x626a6b)
             .with_roughness(0.82),
         Mat::Ceramic => hex(0xdcd6c6).with_roughness(0.22),
         Mat::Rope => hex(0x9b8358).with_roughness(0.95),
         Mat::ChainRed => preset(P::PaintedMetal).with_tint_hex(0x9a271b),
         // Glow algae at the water line: a faint sheen after dark, not a lit edge at dusk.
-        Mat::Algae => hex(0x1c4f48)
+        Mat::Algae => hex(0x263f2a)
             .with_roughness(0.6)
-            .with_emissive([0.1, 0.62, 0.58], 0.04),
+            .with_emissive([0.1, 0.62, 0.58], 0.03),
         Mat::LitWindow => hex(0xf0c890)
             .with_roughness(0.1)
             .with_emissive([1.0, 0.7, 0.4], 3.0),
@@ -256,5 +268,11 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::Hay => hex(0xc8ac62).with_roughness(1.0).with_subsurface(0.3),
         Mat::DarkWater => hex(0x0e1a1c).with_roughness(0.05),
         Mat::Bamboo => hex(0xb9a45f).with_roughness(0.48),
+        // A carpet of leaves the size of a lentil: matt and dull green, a shade off the water.
+        Mat::Duckweed => hex(0x374020).with_roughness(0.95),
+        // Grey-brown froth: what a city's drains leave on still water.
+        Mat::Scum => hex(0x4e4c3a).with_roughness(0.75),
+        // Oil on the water: nearly black, and a mirror to the sky.
+        Mat::Slick => hex(0x1b1a1e).with_roughness(0.07).with_metallic(0.55),
     }
 }

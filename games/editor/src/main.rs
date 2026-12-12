@@ -236,7 +236,10 @@ fn main() {
             Some("kit_village") => shots_kit::kit_village(dir),
             Some("vantress") => shots_vantress::vantress(dir),
             Some("vantress_rafts") => shots_vantress::rafts(dir),
-            Some("vantress_city") => shots_vantress_city::city(dir),
+            Some("vantress_city") => {
+                shots_vantress_city::startup(&mut app.world);
+                shots_vantress_city::city(dir)
+            }
             Some("vantress_models") => shots_vantress_city::models(dir),
             Some("town_names") => shots::town_names(dir),
             Some("town_crowd") => shots::town_crowd(dir),

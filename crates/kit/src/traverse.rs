@@ -13,7 +13,7 @@ use engine_core::math::Vec3;
 use engine_world::Climbable;
 use serde::Serialize;
 
-use crate::pieces::{layers, roofs};
+use crate::pieces::{crossings, layers, roofs};
 use crate::{KitPiece, LEVEL};
 
 /// A kind of traversal feature.
@@ -197,6 +197,44 @@ pub fn features(p: &KitPiece) -> Vec<Feature> {
                     width: 0.056,
                     sag: s.y * 0.75,
                 });
+            }
+        }
+        "pile_bridge" => {
+            // Each rail in two runs, up to the bridge's top and down again.
+            let top = v(0.0, s.y + 1.065, 0.0);
+            for e in [-1.0f32, 1.0] {
+                let z = e * (s.z * 0.5 - 0.07);
+                for end in [-1.0f32, 1.0] {
+                    out.push(span(
+                        Way::Rail,
+                        v(end * s.x * 0.5, 1.065, z),
+                        top + v(0.0, 0.0, z),
+                        0.1,
+                    ));
+                }
+            }
+        }
+        "pile_walk" if p.flags & 3 != crossings::BOTH_RAILS => {
+            // The mooring posts along its open side.
+            let posts = ((s.x / 6.8).round() as usize).max(1);
+            for k in 0..posts {
+                let x = -s.x * 0.5 + s.x * (k as f32 + 0.5) / posts as f32;
+                out.push(point(Way::Perch, v(x, 0.9, s.z * 0.5 + 0.1), 0.24));
+            }
+        }
+        "ferry" => {
+            // The rope from landing to landing, and the posts it is made fast to.
+            let z = -(s.z * 0.5 - 0.12);
+            let (a, b) = (v(-s.x * 0.5 - 0.4, 1.6, z), v(s.x * 0.5 + 0.4, 1.6, z));
+            out.push(Feature {
+                way: Way::Clothesline,
+                a,
+                b,
+                width: 0.052,
+                sag: 0.9,
+            });
+            for at in [a, b] {
+                out.push(point(Way::Perch, at + Vec3::Y * 0.39, 0.2));
             }
         }
         "gangway" => {

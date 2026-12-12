@@ -35,7 +35,7 @@ pub const LANTERNS: u32 = 2;
 pub const ZIPLINE: u32 = 3;
 
 /// A rope rail: thin posts with red caps and two ropes between them, along x at `z`.
-fn rope_rail(b: &mut Builder, half: f32, z: f32, y: f32) {
+pub(crate) fn rope_rail(b: &mut Builder, half: f32, z: f32, y: f32) {
     let n = ((half * 2.0 / 1.6).round() as usize).max(1);
     let mut prev: Option<Vec3> = None;
     for i in 0..=n {

@@ -220,8 +220,14 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
     }
 }
 
+/// Rope bridge flag: a lantern hangs at each of a long bridge's gates.
+pub const BRIDGE_LANTERNS: u32 = 1;
+/// From this length a rope bridge's end posts are gates with a beam across.
+pub const GATE_FROM: f32 = 8.0;
+
 /// Planks hung on two sagging ropes, with hand lines, suspenders and posts at both ends
-/// (`p.size` = [length, sag, width]); the ends are at deck height (y = 0).
+/// (`p.size` = [length, sag, width]); the ends are at deck height (y = 0). From 8 m long
+/// the posts are gates to walk under, with a lantern each when the flag asks.
 pub fn rope_bridge(p: &KitPiece, b: &mut Builder) {
     let s = p.size();
     let (len, sag, w) = (s.x, s.y, s.z);
@@ -278,17 +284,48 @@ pub fn rope_bridge(p: &KitPiece, b: &mut Builder) {
                 4,
             );
         }
-        // Posts at both ends, black with red caps.
+        // Posts at both ends, black with red caps: head high on a short bridge, a gate to
+        // walk under on a long one.
+        let tall = if len >= GATE_FROM { 2.85 } else { 1.7 };
         for x in [-half - 0.12, half + 0.12] {
             let at = Vec3::new(x, -0.4, e * (w * 0.5 + 0.08));
-            b.post(Mat::Lacquer, 0.08, 0.07, 1.7, at, 8);
-            b.post(Mat::LacquerRed, 0.09, 0.09, 0.1, at + Vec3::Y * 1.62, 8);
+            b.post(Mat::Lacquer, 0.08, 0.07, tall, at, 8);
+            b.post(
+                Mat::LacquerRed,
+                0.09,
+                0.09,
+                0.1,
+                at + Vec3::Y * (tall - 0.08),
+                8,
+            );
             b.solid(
                 Mat::Lacquer,
-                Vec3::new(0.16, 1.3, 0.16),
-                Vec3::new(x, 0.65, e * (w * 0.5 + 0.08)),
+                Vec3::new(0.16, tall - 0.4, 0.16),
+                Vec3::new(x, (tall - 0.4) * 0.5, e * (w * 0.5 + 0.08)),
                 Quat::IDENTITY,
             );
+        }
+    }
+    if len >= GATE_FROM {
+        // The gates' cross beams, lashed on, and a lantern out at one hand of each.
+        for (k, x) in [-half - 0.12, half + 0.12].into_iter().enumerate() {
+            let reach = w * 0.5 + 0.08;
+            let hand = if k == 0 { 1.0 } else { -1.0 };
+            let lit = p.flags & BRIDGE_LANTERNS != 0;
+            let (near, far) = (
+                Vec3::new(x, 2.22, -hand * (reach + 0.22)),
+                Vec3::new(x, 2.22, hand * (reach + if lit { 0.62 } else { 0.22 })),
+            );
+            b.plain();
+            b.beam(Mat::Lacquer, near, far, 0.09, 0.09);
+            for e in [-1.0f32, 1.0] {
+                b.post(Mat::Rope, 0.1, 0.1, 0.14, Vec3::new(x, 2.15, e * reach), 8);
+            }
+            if lit {
+                let hang = far - Vec3::Z * (hand * 0.1);
+                b.rod(Mat::Rope, hang, hang - Vec3::Y * 0.16, 0.008, 4);
+                lantern_body(b, hang - Vec3::Y * 0.42);
+            }
         }
     }
     // Walkable segments along the curve.

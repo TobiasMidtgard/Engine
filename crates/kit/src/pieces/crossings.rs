@@ -1,0 +1,410 @@
+//! Ways over Vantress's channels besides the rope bridge: a humpbacked timber bridge on piles
+//! for the main routes (boats pass under its middle), a level pile walk for the long reaches
+//! and a rope ferry where a channel is too wide for either.
+//!
+//! Each lies along x with its origin in the middle of the span, at the height of the decks
+//! it joins; the water is [`WATER`] below that.
+
+use std::f32::consts::{PI, TAU};
+
+use engine_core::math::{Quat, Vec3};
+
+use super::layers::rope_rail;
+use super::water::lantern_body;
+use crate::KitPiece;
+use crate::build::Builder;
+use crate::mats::Mat;
+
+/// How far below a deck's top the water is, meters (a raft's deck is this thick).
+pub const WATER: f32 = 0.6;
+/// Pile bridge flag: paper lanterns hang at its four end posts.
+pub const LANTERNS: u32 = 1;
+/// Pile walk flag: no rail.
+pub const NO_RAIL: u32 = 1;
+/// Pile walk flag: a rail on both sides.
+pub const BOTH_RAILS: u32 = 2;
+
+/// The height of a span's walking surface over the decks it joins, `x` from its middle: level
+/// where it meets them and at its top, `rise` high there.
+pub fn hump(x: f32, len: f32, rise: f32) -> f32 {
+    rise * 0.5 * (1.0 + (TAU * x / len).cos())
+}
+
+fn slope(x: f32, len: f32, rise: f32) -> f32 {
+    -rise * PI / len * (TAU * x / len).sin()
+}
+
+/// The planks, the stringers under them, the pile bents down into the water and the
+/// colliders to walk on, for a span `len` long and `w` wide that rises `rise`.
+fn span(b: &mut Builder, len: f32, rise: f32, w: f32) {
+    let half = len * 0.5;
+    let y = |x: f32| hump(x, len, rise);
+    // Planks across, no two quite alike, each lying on the curve.
+    let n = ((len / 0.24).floor() as usize).max(2);
+    for i in 0..n {
+        let x = -half + 0.12 + (len - 0.24) * i as f32 / (n - 1) as f32;
+        let rot = Quat::from_rotation_z(slope(x, len, rise).atan() + b.rng.s() * 0.012)
+            * Quat::from_rotation_y(b.rng.s() * 0.02);
+        b.vary(0.14);
+        b.cube_r(
+            Mat::Deck,
+            Vec3::new(0.225, 0.05, w - 0.04 + b.rng.s() * 0.05),
+            Vec3::new(x, y(x) - 0.025, 0.0),
+            rot,
+        );
+    }
+    b.plain();
+    // Two stringers under the planks.
+    let pieces = ((len / 1.6).ceil() as usize).max(2);
+    for e in [-1.0f32, 1.0] {
+        let z = e * (w * 0.5 - 0.3);
+        for i in 0..pieces {
+            let x0 = -half + len * i as f32 / pieces as f32;
+            let x1 = -half + len * (i + 1) as f32 / pieces as f32;
+            b.beam(
+                Mat::Lacquer,
+                Vec3::new(x0, y(x0) - 0.15, z),
+                Vec3::new(x1, y(x1) - 0.15, z),
+                0.2,
+                0.13,
+            );
+        }
+    }
+    // Bents: two tarred piles, a cap beam across them and a brace, slimed at the water line.
+    let bents = ((len / 3.4).round() as usize).max(2) - 1;
+    for k in 1..=bents {
+        let x = -half + len * k as f32 / (bents + 1) as f32;
+        let top = y(x) - 0.3;
+        let zp = w * 0.5 - 0.16;
+        for e in [-1.0f32, 1.0] {
+            let lean = Vec3::new(b.rng.s() * 0.07, 0.0, e * 0.12 + b.rng.s() * 0.05);
+            let foot = Vec3::new(x, -WATER - 2.4, e * zp) + lean;
+            let head = Vec3::new(x, top, e * zp);
+            b.vary(0.08);
+            b.rod(Mat::Lacquer, foot, head, 0.12, 8);
+            let wet = foot.lerp(head, (2.4 - 0.12) / (head.y - foot.y));
+            b.plain();
+            b.post(Mat::Algae, 0.135, 0.13, 0.3, wet, 8);
+        }
+        b.beam(
+            Mat::Lacquer,
+            Vec3::new(x, top + 0.08, -w * 0.5 - 0.12),
+            Vec3::new(x, top + 0.08, w * 0.5 + 0.12),
+            0.16,
+            0.2,
+        );
+        if top + WATER > 1.0 {
+            let (lo, hi) = (-WATER + 0.25, top - 0.15);
+            b.beam(
+                Mat::Boards,
+                Vec3::new(x + 0.13, lo, -zp),
+                Vec3::new(x + 0.13, hi, zp),
+                0.05,
+                0.14,
+            );
+            b.beam(
+                Mat::Boards,
+                Vec3::new(x - 0.13, lo, zp),
+                Vec3::new(x - 0.13, hi, -zp),
+                0.05,
+                0.14,
+            );
+        }
+    }
+    // Walkable segments along the curve.
+    let segs = ((len / 0.8).ceil() as usize).max(2);
+    for i in 0..segs {
+        let x0 = -half + len * i as f32 / segs as f32;
+        let x1 = -half + len * (i + 1) as f32 / segs as f32;
+        let (y0, y1) = (y(x0), y(x1));
+        let l = ((x1 - x0).powi(2) + (y1 - y0).powi(2)).sqrt();
+        b.solid(
+            Mat::Deck,
+            Vec3::new(l + 0.02, 0.1, w),
+            Vec3::new((x0 + x1) * 0.5, (y0 + y1) * 0.5 - 0.05, 0.0),
+            Quat::from_rotation_z(((y1 - y0) / (x1 - x0)).atan()),
+        );
+    }
+}
+
+/// A humpbacked timber bridge on piles (`p.size` = [length, rise, width]): planks on
+/// stringers, pile bents with braces, posts with a red top rail and a mid rail on both sides,
+/// taller capped posts at its ends. The ends are at deck height and level, so it is walked on
+/// to without a step; a skiff passes under its middle from a rise of about a meter.
+pub fn pile_bridge(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (len, rise, w) = (s.x.max(3.0), s.y.max(0.0), s.z.max(1.0));
+    let half = len * 0.5;
+    span(b, len, rise, w);
+    let y = |x: f32| hump(x, len, rise);
+    let n = ((len / 1.4).round() as usize).max(2);
+    for e in [-1.0f32, 1.0] {
+        let z = e * (w * 0.5 - 0.07);
+        let mut prev: Option<Vec3> = None;
+        for i in 0..=n {
+            let x = -half + 0.08 + (len - 0.16) * i as f32 / n as f32;
+            let foot = Vec3::new(x, y(x), z);
+            let end = i == 0 || i == n;
+            let h = if end { 1.5 } else { 1.08 };
+            b.vary(0.06);
+            b.cube(
+                Mat::Lacquer,
+                Vec3::new(0.09, h + 0.3, 0.09),
+                foot + Vec3::Y * (h * 0.5 - 0.15),
+            );
+            if end {
+                b.plain();
+                b.cube(
+                    Mat::LacquerRed,
+                    Vec3::new(0.16, 0.05, 0.16),
+                    foot + Vec3::Y * (h + 0.025),
+                );
+                b.ball(Mat::LacquerRed, 0.06, foot + Vec3::Y * (h + 0.1), 8);
+                if p.flags & LANTERNS != 0 {
+                    // A bracket out over the water and a lantern under it.
+                    let out = foot + Vec3::new(0.0, h - 0.12, e * 0.42);
+                    b.beam(Mat::Lacquer, foot + Vec3::Y * (h - 0.12), out, 0.05, 0.05);
+                    b.rod(
+                        Mat::Rope,
+                        out - Vec3::Z * (e * 0.06),
+                        out - Vec3::new(0.0, 0.2, e * 0.06),
+                        0.008,
+                        4,
+                    );
+                    lantern_body(b, out - Vec3::new(0.0, 0.46, e * 0.06));
+                }
+            }
+            if let Some(a) = prev {
+                b.plain();
+                b.beam(
+                    Mat::LacquerRed,
+                    a + Vec3::Y * 1.03,
+                    foot + Vec3::Y * 1.03,
+                    0.07,
+                    0.1,
+                );
+                b.beam(
+                    Mat::Lacquer,
+                    a + Vec3::Y * 0.55,
+                    foot + Vec3::Y * 0.55,
+                    0.045,
+                    0.05,
+                );
+                let d = foot - a;
+                b.solid(
+                    Mat::Lacquer,
+                    Vec3::new(d.length(), 1.05, 0.1),
+                    (a + foot) * 0.5 + Vec3::Y * 0.53,
+                    Quat::from_rotation_z((d.y / d.x).atan()),
+                );
+            }
+            prev = Some(foot);
+        }
+    }
+    b.plain();
+}
+
+/// A level plank walk on piles (`p.size` = [length, -, width]) with a rope rail on its −z
+/// side (flags: none, or both sides); on the open side every other pile stands up through
+/// the planks as a mooring post.
+pub fn pile_walk(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (len, w) = (s.x.max(2.0), s.z.max(0.8));
+    span(b, len, 0.0, w);
+    let sides: &[f32] = match p.flags & 3 {
+        NO_RAIL => &[],
+        BOTH_RAILS => &[-1.0, 1.0],
+        _ => &[-1.0],
+    };
+    for &e in sides {
+        rope_rail(b, len * 0.5, e * (w * 0.5 - 0.06), 0.0);
+        b.solid(
+            Mat::Rope,
+            Vec3::new(len, 1.0, 0.06),
+            Vec3::new(0.0, 0.5, e * (w * 0.5 - 0.06)),
+            Quat::IDENTITY,
+        );
+    }
+    if p.flags & 3 != BOTH_RAILS {
+        let posts = ((len / 6.8).round() as usize).max(1);
+        for k in 0..posts {
+            let x = -len * 0.5 + len * (k as f32 + 0.5) / posts as f32 + b.rng.s() * 0.4;
+            let at = Vec3::new(x, -0.3, w * 0.5 + 0.1);
+            b.plain();
+            b.post(Mat::Lacquer, 0.11, 0.1, 1.15, at, 8);
+            b.post(Mat::Iron, 0.12, 0.12, 0.05, at + Vec3::Y * 1.15, 8);
+            b.solid(
+                Mat::Lacquer,
+                Vec3::new(0.2, 1.2, 0.2),
+                at + Vec3::Y * 0.6,
+                Quat::IDENTITY,
+            );
+        }
+    }
+}
+
+/// Where a ferry floats along its rope, from the span's middle, for a piece's seed (the
+/// part of it that does not pick a layout: `seed % 25`).
+pub fn ferry_at(span: f32, seed: u32) -> f32 {
+    let t = (seed % 25 % 11) as f32 / 10.0 - 0.5;
+    t * (span - 6.4).max(0.0)
+}
+
+/// A rope ferry (`p.size` = [span, -, width]): a flat punt with a plank deck, a rail on one
+/// side and a lantern on a pole, pulled along a rope that runs through two forks on its other
+/// side between a post on each landing. The seed says where on the crossing it floats.
+pub fn ferry(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (span, w) = (s.x.max(7.0), s.z.max(1.6));
+    let half = span * 0.5;
+    let xf = ferry_at(span, p.seed);
+    let rope_z = -(w * 0.5 - 0.12);
+    // A stout post with a red cap and a knee brace on each landing.
+    let mut ends = [Vec3::ZERO; 2];
+    for (k, e) in [-1.0f32, 1.0].into_iter().enumerate() {
+        let foot = Vec3::new(e * (half + 0.4), 0.0, rope_z);
+        b.plain();
+        b.post(Mat::Lacquer, 0.1, 0.085, 1.9, foot, 8);
+        b.post(Mat::LacquerRed, 0.1, 0.1, 0.09, foot + Vec3::Y * 1.9, 8);
+        b.beam(
+            Mat::Lacquer,
+            foot + Vec3::new(e * 0.7, 0.0, 0.0),
+            foot + Vec3::Y * 1.1,
+            0.07,
+            0.07,
+        );
+        b.solid(
+            Mat::Lacquer,
+            Vec3::new(0.22, 1.9, 0.22),
+            foot + Vec3::Y * 0.95,
+            Quat::IDENTITY,
+        );
+        ends[k] = foot + Vec3::Y * 1.6;
+    }
+    // The punt: a tarred hull low in the water, planks across it, ramps at both ends.
+    let (hull, deck) = (4.4f32, -0.3f32);
+    b.bevel(
+        Mat::Lacquer,
+        Vec3::new(hull, 0.5, w),
+        Vec3::new(xf, deck - 0.27, 0.0),
+        Quat::IDENTITY,
+    );
+    b.cube(
+        Mat::Algae,
+        Vec3::new(hull + 0.02, 0.1, w + 0.02),
+        Vec3::new(xf, -WATER + 0.03, 0.0),
+    );
+    let n = (hull / 0.24).floor() as usize;
+    for i in 0..n {
+        let x = xf - hull * 0.5 + 0.12 + (hull - 0.24) * i as f32 / (n - 1) as f32;
+        b.vary(0.14);
+        b.cube(
+            Mat::Deck,
+            Vec3::new(0.225, 0.04, w - 0.05 + b.rng.s() * 0.04),
+            Vec3::new(x, deck, 0.0),
+        );
+    }
+    for e in [-1.0f32, 1.0] {
+        b.vary(0.1);
+        b.cube_r(
+            Mat::Deck,
+            Vec3::new(0.9, 0.04, w - 0.3),
+            Vec3::new(xf + e * (hull * 0.5 + 0.4), deck + 0.1, 0.0),
+            Quat::from_rotation_z(e * 0.24),
+        );
+    }
+    b.plain();
+    b.solid(
+        Mat::Deck,
+        Vec3::new(hull, 0.1, w),
+        Vec3::new(xf, deck - 0.03, 0.0),
+        Quat::IDENTITY,
+    );
+    // A rail on the far side from the rope.
+    let rz = w * 0.5 - 0.07;
+    for i in 0..=3 {
+        let x = xf - hull * 0.5 + 0.3 + (hull - 0.6) * i as f32 / 3.0;
+        b.cube(
+            Mat::Lacquer,
+            Vec3::new(0.07, 0.95, 0.07),
+            Vec3::new(x, deck + 0.47, rz),
+        );
+    }
+    b.bevel(
+        Mat::LacquerRed,
+        Vec3::new(hull - 0.4, 0.06, 0.09),
+        Vec3::new(xf, deck + 0.95, rz),
+        Quat::IDENTITY,
+    );
+    b.solid(
+        Mat::Lacquer,
+        Vec3::new(hull - 0.4, 0.95, 0.1),
+        Vec3::new(xf, deck + 0.47, rz),
+        Quat::IDENTITY,
+    );
+    // The rope's two forks, and the rope: slack from each landing, taut between the forks.
+    let forks = [-1.0f32, 1.0].map(|e| Vec3::new(xf + e * 1.5, deck + 1.05, rope_z));
+    for f in forks {
+        b.post(
+            Mat::Lacquer,
+            0.045,
+            0.04,
+            1.05,
+            Vec3::new(f.x, deck, f.z),
+            6,
+        );
+        for e in [-1.0f32, 1.0] {
+            b.rod(
+                Mat::Iron,
+                f - Vec3::Y * 0.02,
+                f + Vec3::new(0.0, 0.12, e * 0.07),
+                0.012,
+                5,
+            );
+        }
+    }
+    let slack = |a: Vec3, e: Vec3| ((a - e).length() * 0.045).min(a.y.min(e.y) + WATER - 0.25);
+    b.rope(
+        Mat::Rope,
+        ends[0],
+        forks[0],
+        slack(ends[0], forks[0]),
+        0.026,
+    );
+    b.rope(Mat::Rope, forks[0], forks[1], 0.03, 0.026);
+    b.rope(
+        Mat::Rope,
+        forks[1],
+        ends[1],
+        slack(forks[1], ends[1]),
+        0.026,
+    );
+    // A lantern on a pole at one corner, and what is being carried over.
+    let pole = Vec3::new(xf + hull * 0.5 - 0.3, deck, rz - 0.05);
+    b.post(Mat::Lacquer, 0.035, 0.03, 2.3, pole, 6);
+    b.beam(
+        Mat::Lacquer,
+        pole + Vec3::Y * 2.25,
+        pole + Vec3::new(-0.4, 2.25, 0.0),
+        0.04,
+        0.04,
+    );
+    lantern_body(b, pole + Vec3::new(-0.36, 1.85, 0.0));
+    b.vary(0.1);
+    b.bevel(
+        Mat::Boards,
+        Vec3::splat(0.6),
+        Vec3::new(xf - 0.9, deck + 0.32, 0.25),
+        Quat::from_rotation_y(0.3),
+    );
+    b.vary(0.1);
+    b.post(
+        Mat::Beam,
+        0.26,
+        0.24,
+        0.72,
+        Vec3::new(xf - 0.15, deck + 0.02, 0.4),
+        10,
+    );
+    b.plain();
+}

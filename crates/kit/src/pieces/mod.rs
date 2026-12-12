@@ -2,9 +2,11 @@
 //! docs for the grid and each module for its origin).
 
 pub mod castle;
+pub mod crossings;
 pub mod layers;
 pub mod props;
 pub mod roofs;
+pub mod sump;
 pub mod walls;
 pub mod water;
 
@@ -42,6 +44,11 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "awning" => water::awning(p, b),
         "lantern" => water::lantern(p, b),
         "skiff" => water::skiff(p, b),
+        "pile_bridge" => crossings::pile_bridge(p, b),
+        "pile_walk" => crossings::pile_walk(p, b),
+        "ferry" => crossings::ferry(p, b),
+        "scum" => sump::scum(p, b),
+        "outfall" => sump::outfall(p, b),
         "catwalk" => layers::catwalk(p, b),
         "gallery" => layers::gallery(p, b),
         "scaffold" => layers::scaffold(p, b),

@@ -10,12 +10,12 @@
 //! market round the statue, goods before the doors, boats made fast along the quays and
 //! swamp cypresses round the edge. A model this machine lacks is left out.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::f64::consts::{FRAC_PI_2, TAU};
 use std::path::PathBuf;
 
 use engine::prelude::*;
-use engine_kit::pieces::layers;
+use engine_kit::pieces::{crossings as spans, layers, sump as mats, water as rafts};
 use engine_kit::{KitPiece, Style};
 
 use crate::shots::{ShotScript, Step};
@@ -825,6 +825,464 @@ fn boardwalk(world: &mut World, mid: DVec3, len: f64, width: f64, yaw: f64, seed
     kit(world, walk, DVec3::new(mid.x, DECK - 0.07, mid.z), yaw);
 }
 
+/// A way over the water from one raft to another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// A humpbacked timber bridge on piles: a ward's main way, with boats under it.
+    PileBridge,
+    /// Planks on ropes.
+    RopeBridge,
+    /// Two rope bridges that meet on a staging raft in the middle of a wide channel.
+    Staged,
+    /// A level plank walk on piles.
+    PileWalk,
+    /// A punt pulled along a rope.
+    Ferry,
+    /// Floating planks inside an island, over a basin or a notch.
+    Planks,
+}
+
+/// One crossing: what it is, the rafts it joins (the west one first, or the north one),
+/// where on their sides it lands (meters from their middles, south or east) and whether it
+/// is the first between its two islands (those carry lanterns).
+#[derive(Debug, Clone, Copy)]
+struct Crossing {
+    way: Way,
+    from: (i32, i32),
+    to: (i32, i32),
+    slide: f64,
+    main: bool,
+}
+
+impl Crossing {
+    /// It runs east (else south).
+    fn east(&self) -> bool {
+        self.from.1 == self.to.1
+    }
+
+    /// Its ends, on the edges of the two decks.
+    fn ends(&self) -> (DVec3, DVec3) {
+        let (a, b) = (
+            centre(self.from.0, self.from.1),
+            centre(self.to.0, self.to.1),
+        );
+        let (out, along) = if self.east() {
+            (DVec3::X * RAFT.0 * 0.5, DVec3::Z)
+        } else {
+            (DVec3::Z * RAFT.1 * 0.5, DVec3::X)
+        };
+        (a + out + along * self.slide, b - out + along * self.slide)
+    }
+}
+
+/// The island each raft is of: the rafts reached from it deck to deck.
+fn islands() -> HashMap<(i32, i32), usize> {
+    let mut of = HashMap::new();
+    let mut count = 0;
+    for j in 0..MAP.len() as i32 {
+        for i in 0..MAP[0].len() as i32 {
+            if !present(i, j) || of.contains_key(&(i, j)) {
+                continue;
+            }
+            of.insert((i, j), count);
+            let mut open = vec![(i, j)];
+            while let Some((a, b)) = open.pop() {
+                for (da, db) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let next = (a + da, b + db);
+                    if present(next.0, next.1) && !of.contains_key(&next) {
+                        of.insert(next, count);
+                        open.push(next);
+                    }
+                }
+            }
+            count += 1;
+        }
+    }
+    of
+}
+
+/// Where a crossing may come ashore on one side of a raft.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Landing {
+    /// Nowhere: the backs of its houses, or a landmark's flank.
+    Shut,
+    /// Anywhere along it.
+    Open,
+    /// On the lane before its houses, this far from the side's middle.
+    Lane(f64),
+}
+
+/// How raft (`i`, `j`) takes a crossing on its side toward `side`.
+fn landing(sizes: &Sizes, i: i32, j: i32, side: (i32, i32)) -> Landing {
+    let front = |turns: u8| [(0, 1), (1, 0), (0, -1), (-1, 0)][turns as usize % 4];
+    match use_of(sizes, i, j) {
+        Use::Square | Use::Yard | Use::Tanks => Landing::Open,
+        Use::Landmark => {
+            let turns = landmark(i, j).map_or(0, |k| LANDMARKS[k].2);
+            if front(turns) == side {
+                Landing::Open
+            } else {
+                Landing::Shut
+            }
+        }
+        Use::Row => {
+            let f = front(facing(i, j));
+            if f == side {
+                Landing::Open
+            } else if f == (-side.0, -side.1) {
+                Landing::Shut
+            } else {
+                let depth = if f.0 == 0 { RAFT.1 } else { RAFT.0 };
+                Landing::Lane((f.0 + f.1) as f64 * (depth * 0.5 - 1.3))
+            }
+        }
+    }
+}
+
+/// Every way over the water: between each two islands a channel or two apart, a main
+/// crossing and others spaced along the water they share, landing where the decks are
+/// open (a lane, a yard, a house's front, never its back); and floating planks over one
+/// basin in three inside an island. Knot Square's and Argent Heights' main ways are pile
+/// bridges, the other wards' rope bridges; a channel two rafts wide gets a pile walk (a
+/// long pile bridge from the Heights), then a ferry at the Raftworks and the prison, or
+/// two rope bridges by way of a staging raft.
+fn crossings(sizes: &Sizes) -> Vec<Crossing> {
+    struct Found {
+        from: (i32, i32),
+        to: (i32, i32),
+        east: bool,
+        gap: i32,
+        slide: Option<f64>,
+    }
+    impl Found {
+        /// Where along the shared water it is.
+        fn pos(&self) -> i32 {
+            if self.east { self.from.1 } else { self.from.0 }
+        }
+    }
+    let island = islands();
+    let mut out = Vec::new();
+    let mut pairs: BTreeMap<(usize, usize), Vec<Found>> = BTreeMap::new();
+    for j in 0..MAP.len() as i32 {
+        for i in 0..MAP[0].len() as i32 {
+            if !present(i, j) {
+                continue;
+            }
+            for (di, dj) in [(1, 0), (0, 1)] {
+                let water = |n: i32| !present(i + di * n, j + dj * n);
+                let Some(gap) = (1..=2).find(|&n| (1..=n).all(water) && !water(n + 1)) else {
+                    continue;
+                };
+                let to = (i + di * (gap + 1), j + dj * (gap + 1));
+                let h = hash(i * 2 + di, j, 90);
+                let half = if di != 0 { RAFT.1 } else { RAFT.0 } * 0.5;
+                let free = (((h >> 8) % 1000) as f64 / 500.0 - 1.0) * (half - 2.0);
+                let (a, b) = (island[&(i, j)], island[&to]);
+                if a == b {
+                    if gap == 1 && h % 100 < 34 {
+                        out.push(Crossing {
+                            way: Way::Planks,
+                            from: (i, j),
+                            to,
+                            slide: free,
+                            main: false,
+                        });
+                    }
+                    continue;
+                }
+                let near = landing(sizes, i, j, (di, dj));
+                let far = landing(sizes, to.0, to.1, (-di, -dj));
+                let slide = match (near, far) {
+                    (Landing::Shut, _) | (_, Landing::Shut) => None,
+                    (Landing::Open, Landing::Open) => Some(free),
+                    (Landing::Lane(s), Landing::Open) | (Landing::Open, Landing::Lane(s)) => {
+                        Some(s)
+                    }
+                    (Landing::Lane(s), Landing::Lane(t)) => ((s - t).abs() < 0.5).then_some(s),
+                };
+                pairs.entry((a.min(b), a.max(b))).or_default().push(Found {
+                    from: (i, j),
+                    to,
+                    east: di != 0,
+                    gap,
+                    slide,
+                });
+            }
+        }
+    }
+    let letters = |f: &Found| [cell(f.from.0, f.from.1), cell(f.to.0, f.to.1)];
+    for found in pairs.values() {
+        // The narrowest water, and of the places there the ones with open landings; where
+        // every landing is shut, the narrowest water all the same.
+        let open = |f: &&Found| f.slide.is_some();
+        let narrow = found
+            .iter()
+            .filter(open)
+            .map(|f| f.gap)
+            .min()
+            .or_else(|| found.iter().map(|f| f.gap).min())
+            .unwrap_or(1);
+        let mut good: Vec<&Found> = found
+            .iter()
+            .filter(|f| f.gap == narrow)
+            .filter(open)
+            .collect();
+        if good.is_empty() {
+            good = found.iter().filter(|f| f.gap == narrow).collect();
+        }
+        good.sort_by_key(|f| (f.east, f.pos()));
+        // The main one: on the statue's row or column where that crosses here, else a third
+        // of the way along. Then up to two more, the furthest from it first, two rafts apart.
+        let route = |f: &Found| if f.east { MID.1 } else { MID.0 };
+        let main = good
+            .iter()
+            .position(|f| f.pos() == route(f))
+            .unwrap_or((good.len() - 1) / 3);
+        let mut picks = vec![good[main]];
+        let mut rest: Vec<&Found> = good.clone();
+        rest.sort_by_key(|f| -(f.pos() - good[main].pos()).abs());
+        for f in &rest {
+            let apart = picks
+                .iter()
+                .all(|p| p.east != f.east || (p.pos() - f.pos()).abs() >= 2);
+            if apart && picks.len() < 3 {
+                picks.push(f);
+            }
+        }
+        // Where the shared water is too short for that, a second one beside the first.
+        if picks.len() == 1
+            && let Some(f) = rest.iter().find(|f| f.from != picks[0].from)
+        {
+            picks.push(f);
+        }
+        for (k, f) in picks.into_iter().enumerate() {
+            let wards = letters(f);
+            let has = |ward: u8| wards.contains(&ward);
+            let way = match (f.gap, k) {
+                (1, 0) if has(b'K') || has(b'A') => Way::PileBridge,
+                (1, _) => Way::RopeBridge,
+                (_, 0) if has(b'A') => Way::PileBridge,
+                (_, 0) => Way::PileWalk,
+                (_, 1) if has(b'W') || has(b'P') => Way::Ferry,
+                _ => Way::Staged,
+            };
+            out.push(Crossing {
+                way,
+                from: f.from,
+                to: f.to,
+                slide: f.slide.unwrap_or(0.0),
+                main: k == 0,
+            });
+        }
+    }
+    out
+}
+
+/// Builds one crossing.
+fn cross(world: &mut World, c: &Crossing) {
+    let v = DVec3::new;
+    let (a, b) = c.ends();
+    let (mid, len) = ((a + b) * 0.5, a.distance(b));
+    // A piece's length runs along its x: east as it stands, south turned a quarter.
+    let yaw = if c.east() { 0.0 } else { -FRAC_PI_2 };
+    let seed = hash(c.from.0, c.from.1, 92);
+    let rope = |world: &mut World, a: DVec3, b: DVec3, lit: bool| {
+        let len = a.distance(b);
+        let bridge = KitPiece::new("rope_bridge", L)
+            .sized([len as f32, (0.2 + len * 0.03) as f32, 1.5])
+            .seed(seed % 8 * 25)
+            .flags(if lit { rafts::BRIDGE_LANTERNS } else { 0 });
+        kit(world, bridge, (a + b) * 0.5, yaw);
+    };
+    match c.way {
+        Way::PileBridge => {
+            let rise = (0.5 + len * 0.055).min(1.9);
+            let bridge = KitPiece::new("pile_bridge", L)
+                .sized([len as f32 + 0.3, rise as f32, 2.8])
+                .seed(seed % 8 * 25)
+                .flags(spans::LANTERNS);
+            kit(world, bridge, mid, yaw);
+            lamp(world, mid + v(0.0, rise + 1.9, 0.0), 1800.0, 14.0);
+        }
+        Way::RopeBridge => rope(world, a, b, c.main),
+        Way::Staged => {
+            // The staging raft keeps the rope bridges long enough for their gates.
+            let side = if c.east() { 4.4 } else { 3.2 };
+            let along = (b - a) / len;
+            let stage = KitPiece::new("raft", L)
+                .sized([side as f32, DECK as f32, side as f32])
+                .seed(seed % 100)
+                .flags(1);
+            kit(world, stage, mid, 0.0);
+            let corner = v(side * 0.5 - 0.45, 0.0, side * 0.5 - 0.45);
+            kit(
+                world,
+                KitPiece::new("lantern", L).seed(seed % 7),
+                mid + DQuat::from_rotation_y(yaw) * corner,
+                0.0,
+            );
+            rope(world, a, mid - along * (side * 0.5), c.main);
+            rope(world, mid + along * (side * 0.5), b, c.main);
+        }
+        Way::PileWalk => {
+            let walk = KitPiece::new("pile_walk", L)
+                .sized([len as f32 + 0.3, 0.4, 2.0])
+                .seed(seed % 8 * 25);
+            kit(world, walk, mid, yaw);
+        }
+        Way::Ferry => {
+            let ferry = KitPiece::new("ferry", L)
+                .sized([len as f32, 0.5, 2.4])
+                // Somewhere in the middle of its crossing.
+                .seed(3 + seed % 5 + (seed >> 8) % 4 * 25);
+            kit(world, ferry, mid, yaw);
+        }
+        Way::Planks => boardwalk(world, mid, len + 0.5, 2.6, yaw, seed),
+    }
+}
+
+/// What a ward's water carries most of: a number from 0 to 99 picks duckweed, scum or oil.
+fn floating(letter: u8, roll: u32) -> u32 {
+    let (weed, scum) = match letter {
+        b'W' | b'F' | b'P' => (30, 70),
+        b'Y' => (25, 90),
+        b'A' => (80, 100),
+        _ => (50, 90),
+    };
+    if roll < weed {
+        mats::DUCKWEED
+    } else if roll < scum {
+        mats::FOAM
+    } else {
+        mats::SLICK
+    }
+}
+
+/// A mat on the water at (`x`, `z`), `len` by `wide`, its length turned `yaw`.
+fn mat(world: &mut World, at: DVec3, len: f32, wide: f32, yaw: f64, kind: u32, seed: u32) {
+    let piece = KitPiece::new("scum", L)
+        .sized([len, 0.02, wide])
+        .seed(seed % 6 * 25)
+        .flags(kind);
+    kit(world, piece, DVec3::new(at.x, 0.0, at.z), yaw);
+}
+
+/// The sump the city floats in: duckweed, scum and oil lying against the hulls, thick in
+/// the corners and the narrow channels where nothing moves them on, carpets of duckweed
+/// adrift on the open water round the city, and the drains that feed it all.
+fn sump(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)]) {
+    let v = DVec3::new;
+    const LENGTHS: [f32; 4] = [3.0, 4.5, 6.0, 8.0];
+    const WIDTHS: [f32; 3] = [0.9, 1.4, 2.0];
+    for &(i, j) in cells.iter().filter(|&&(i, j)| present(i, j)) {
+        let c = centre(i, j);
+        let letter = cell(i, j);
+        for (k, (di, dj)) in [(0, 1), (1, 0), (0, -1), (-1, 0)].into_iter().enumerate() {
+            if present(i + di, j + dj) {
+                continue;
+            }
+            let out = v(di as f64, 0.0, dj as f64);
+            let along = v(-dj as f64, 0.0, di as f64);
+            let (half, side) = if di != 0 {
+                (RAFT.0 * 0.5, RAFT.1 * 0.5)
+            } else {
+                (RAFT.1 * 0.5, RAFT.0 * 0.5)
+            };
+            // Up to two mats against this side of the hull, their length along it.
+            for (m, share) in [62, 30].into_iter().enumerate() {
+                let h = hash(i * 4 + k as i32, j * 2 + m as i32, 110);
+                if h % 100 >= share {
+                    continue;
+                }
+                let len = LENGTHS[((h >> 12) % 4) as usize];
+                let wide = WIDTHS[((h >> 14) % 3) as usize];
+                let slide =
+                    (((h >> 16) % 1000) as f64 / 500.0 - 1.0) * (side - len as f64 * 0.35).max(0.0);
+                let at = c + out * (half + wide as f64 * 0.42) + along * slide;
+                let yaw = if di != 0 { FRAC_PI_2 } else { 0.0 };
+                let kind = floating(letter, (h >> 7) % 100);
+                mat(world, at, len, wide, yaw, kind, h >> 26);
+            }
+            // A drain through the hull on one house raft's side in seven; the tanners' yards
+            // and the prison have more to be rid of.
+            let h = hash(i * 4 + k as i32, j, 113);
+            let drains = match (use_of(sizes, i, j), letter) {
+                (_, b'Y' | b'P') => 34,
+                (Use::Row, _) => 14,
+                _ => 0,
+            };
+            if h % 100 < drains {
+                let slide = (((h >> 8) % 1000) as f64 / 500.0 - 1.0) * (side - 1.5);
+                let at = c + out * (half - 0.02) + along * slide;
+                let drain = KitPiece::new("outfall", L)
+                    .sized([0.4, DECK as f32, 1.6])
+                    .seed(h % 5 * 25);
+                kit(world, drain, at, (di as f64).atan2(dj as f64));
+            }
+        }
+    }
+    // The water itself: a mat pushed into every corner and narrow channel, and carpets
+    // adrift within a few rafts' lengths of the city.
+    let cols = MAP[0].len() as i32;
+    let rows = MAP.len() as i32;
+    for j in -3..rows + 3 {
+        for i in -3..cols + 3 {
+            if present(i, j) {
+                continue;
+            }
+            let h = hash(i, j, 112);
+            let decks: Vec<(i32, i32)> = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .into_iter()
+                .filter(|&(a, b)| present(i + a, j + b))
+                .collect();
+            let c = centre(i, j);
+            if decks.len() >= 2 && h % 100 < 72 {
+                // Pushed toward the decks: into the corner, or to one side of a channel.
+                let (mut px, mut pz) = (0.0, 0.0);
+                for &(a, b) in &decks {
+                    px += a as f64;
+                    pz += b as f64;
+                }
+                if px == 0.0 && pz == 0.0 {
+                    let (a, b) = decks[(h >> 8) as usize % decks.len()];
+                    (px, pz) = (a as f64, b as f64);
+                }
+                let len = 6.0 + ((h >> 10) % 3) as f32 * 1.5;
+                let wide = 3.0 + ((h >> 13) % 3) as f32;
+                let at = c + v(
+                    px.signum() * px.abs().min(1.0) * (RAFT.0 * 0.5 - len as f64 * 0.45),
+                    0.0,
+                    pz.signum() * pz.abs().min(1.0) * (RAFT.1 * 0.5 - wide as f64 * 0.45),
+                );
+                let near = decks[0];
+                let kind = floating(cell(i + near.0, j + near.1), (h >> 17) % 100);
+                mat(world, at, len, wide, 0.0, kind, h >> 26);
+                continue;
+            }
+            let reach = |r: i32| (-r..=r).any(|a| (-r..=r).any(|b| present(i + a, j + b)));
+            let share = if reach(2) {
+                10
+            } else if reach(4) {
+                4
+            } else {
+                0
+            };
+            if h % 100 < share {
+                // Windrows: long and narrow, all lying the way the wind has drawn them out.
+                let len = 10.0 + ((h >> 10) % 3) as f32 * 3.0;
+                let wide = 2.5 + ((h >> 13) % 3) as f32 * 0.75;
+                let at = c + v(
+                    (unit(i, j, 114) - 0.5) * RAFT.0,
+                    0.0,
+                    (unit(i, j, 115) - 0.5) * RAFT.1,
+                );
+                let yaw = -0.32 + ((h >> 17) % 3) as f64 * 0.06;
+                mat(world, at, len, wide, yaw, mats::DUCKWEED, h >> 26);
+            }
+        }
+    }
+}
+
 fn build(world: &mut World) {
     let v = DVec3::new;
     let sizes = Sizes::load();
@@ -869,6 +1327,21 @@ fn build(world: &mut World) {
         }
     }
     square(world, &sizes);
+    // The ways over the water, the sides of the rafts they land on and the water under them.
+    let ways = crossings(&sizes);
+    let mut landed = HashSet::new();
+    let mut spanned = HashSet::new();
+    for c in &ways {
+        cross(world, c);
+        let step = if c.east() { (1, 0) } else { (0, 1) };
+        landed.insert((c.from, step));
+        landed.insert((c.to, (-step.0, -step.1)));
+        let mut at = (c.from.0 + step.0, c.from.1 + step.1);
+        while at != c.to {
+            spanned.insert(at);
+            at = (at.0 + step.0, at.1 + step.1);
+        }
+    }
     let mut houses = Vec::new();
     let mut cranes = 0;
     for &(i, j) in cells.iter().filter(|&&(i, j)| present(i, j)) {
@@ -892,7 +1365,7 @@ fn build(world: &mut World) {
         // Along the water: a boat made fast on about every other open side, a lamp on some
         // of the rest, and now and then a plank pier with a boat at its end.
         for (k, (di, dj)) in [(0, 1), (1, 0), (0, -1), (-1, 0)].into_iter().enumerate() {
-            if present(i + di, j + dj) {
+            if present(i + di, j + dj) || landed.contains(&((i, j), (di, dj))) {
                 continue;
             }
             let h = hash(i * 4 + k as i32, j, 70);
@@ -930,57 +1403,50 @@ fn build(world: &mut World) {
             }
         }
     }
-    // Plank walks over the channels: on the four bridge routes, and one channel raft's
-    // width in three elsewhere. A boat is under way on one stretch of open channel in seven.
-    for &(i, j) in cells.iter().filter(|&&(i, j)| !present(i, j)) {
+    // A boat under way on one stretch of open channel in seven, clear of the crossings.
+    for &(i, j) in cells
+        .iter()
+        .filter(|&&(i, j)| cell(i, j) == b'.' && !spanned.contains(&(i, j)))
+    {
         let h = hash(i, j, 90);
-        let east_west = present(i - 1, j) && present(i + 1, j);
-        let north_south = present(i, j - 1) && present(i, j + 1);
-        let c = centre(i, j);
-        let slide = ((h >> 8) % 1000) as f64 / 500.0 - 1.0;
-        if east_west && (j == MID.1 || h % 100 < 34) {
-            let span = 2.0 * PITCH.0 - RAFT.0 + 0.5;
-            let at = c + v(0.0, 0.0, slide * (RAFT.1 * 0.5 - 1.8));
-            boardwalk(world, at, span, 2.6, 0.0, h);
-        } else if north_south && (i == MID.0 || h % 100 < 34) {
-            let span = 2.0 * PITCH.1 - RAFT.1 + 0.5;
-            let at = c + v(slide * (RAFT.0 * 0.5 - 1.8), 0.0, 0.0);
-            boardwalk(world, at, span, 2.6, FRAC_PI_2, h);
-        } else if (h >> 4).is_multiple_of(7) && cell(i, j) == b'.' {
-            let near = [
-                (1, 0),
-                (-1, 0),
-                (0, 1),
-                (0, -1),
-                (2, 0),
-                (-2, 0),
-                (0, 2),
-                (0, -2),
-            ]
-            .into_iter()
-            .any(|(a, b)| present(i + a, j + b));
-            if near {
-                let name = if h & 0x100 == 0 {
-                    "cargo_boat"
-                } else {
-                    "skiff"
-                };
-                let heading = ((h >> 12) % 628) as f64 / 100.0;
-                let at = c + v(
+        if !(h >> 4).is_multiple_of(7) {
+            continue;
+        }
+        let near = [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (2, 0),
+            (-2, 0),
+            (0, 2),
+            (0, -2),
+        ]
+        .into_iter()
+        .any(|(a, b)| present(i + a, j + b));
+        if near {
+            let name = if h & 0x100 == 0 {
+                "cargo_boat"
+            } else {
+                "skiff"
+            };
+            let heading = ((h >> 12) % 628) as f64 / 100.0;
+            let at = centre(i, j)
+                + v(
                     ((h >> 20) % 100) as f64 / 25.0 - 2.0,
                     0.0,
                     ((h >> 26) % 32) as f64 / 8.0 - 2.0,
                 );
-                boat(
-                    world,
-                    &sizes,
-                    name,
-                    at,
-                    v(heading.cos(), 0.0, heading.sin()),
-                );
-            }
+            boat(
+                world,
+                &sizes,
+                name,
+                at,
+                v(heading.cos(), 0.0, heading.sin()),
+            );
         }
     }
+    sump(world, &sizes, &cells);
     // Lantern strings and washing from house to house across the lanes and alleys.
     for (ia, a) in houses.iter().enumerate() {
         let near = houses
@@ -1012,6 +1478,45 @@ fn build(world: &mut World) {
             kind,
             h,
         );
+    }
+    // High lines from island to island for those who do not care for bridges: a tightrope
+    // where two roofs are of a height, a zip line down from the taller.
+    let island = islands();
+    let raft_of = |at: DVec3| {
+        (
+            (at.x / PITCH.0).round() as i32 + MID.0,
+            (at.z / PITCH.1).round() as i32 + MID.1,
+        )
+    };
+    let mut lines = 0;
+    for (ia, a) in houses.iter().enumerate() {
+        let h = hash(ia as i32, 7, 97);
+        if h % 100 >= 34 || lines >= 28 {
+            continue;
+        }
+        let Some(home) = island.get(&raft_of(a.at)) else {
+            continue;
+        };
+        let over = houses
+            .iter()
+            .filter(|b| island.get(&raft_of(b.at)).is_some_and(|i| i != home))
+            .map(|b| (b, a.at.distance(b.at) - a.r - b.r))
+            .filter(|&(_, gap)| (8.0..=24.0).contains(&gap))
+            .min_by(|x, y| x.1.total_cmp(&y.1));
+        let Some((b, _)) = over else {
+            continue;
+        };
+        lines += 1;
+        let (high, low) = if a.h >= b.h { (a, b) } else { (b, a) };
+        if high.h - low.h >= 2.5 {
+            let from = high.at + v(0.0, high.h * 0.9, 0.0);
+            let to = low.at + v(0.0, low.h * 0.62, 0.0);
+            rope_line(world, from, to, 0.45, layers::ZIPLINE, h);
+        } else {
+            let from = high.at + v(0.0, high.h * 0.8, 0.0);
+            let to = low.at + v(0.0, low.h * 0.8, 0.0);
+            rope_line(world, from, to, 0.25, layers::TIGHTROPE, h);
+        }
     }
     // Swamp cypresses in clumps on the shallows round the city, clear of every deck.
     let half = v(
@@ -1057,20 +1562,140 @@ fn build(world: &mut World) {
     }
     let lamps = world.query::<&PointLight>().iter(world).count();
     engine::core::log::info!(
-        "vantress: {} houses, {lamps} lamps, {} models",
+        "vantress: {} houses, {lamps} lamps, {} models, {} crossings, {lines} high lines",
         houses.len(),
-        sizes.0.len()
+        sizes.0.len(),
+        ways.len()
     );
+}
+
+/// Before the renderer starts: shadow maps and the map of what is open to the sky fine enough
+/// to hold a whole city seen from far off (`far_view`). Their sizes are fixed at startup.
+pub fn startup(world: &mut World) {
+    let mut settings = world
+        .get_resource::<RenderSettings>()
+        .cloned()
+        .unwrap_or_default();
+    settings.shadow_map_size = 4096;
+    settings.sky_occlusion_size = 4096;
+    world.insert_resource(settings);
+}
+
+/// Sets the renderer up for a view of the whole city from `reach` meters off, or back for
+/// the views from the decks (`None`).
+///
+/// The renderer's light is laid out round the camera for someone standing in a street: sun
+/// shadows to 350 m, the map of what is open to the sky 128 m each way, ambient occlusion over
+/// a meter and a half. From 370 m up and away the city is outside all three, and is lit like
+/// a model on a table: no house shades the lane behind it and every wall gets the whole sky.
+/// For such a view the shadows reach past the far wards, the sky map covers the city from
+/// the camera's side of it, and occlusion looks as far as a lane is wide.
+fn far_view(world: &mut World, reach: Option<f32>) {
+    let usual = RenderSettings::default();
+    let mut settings = world.resource_mut::<RenderSettings>();
+    match reach {
+        Some(reach) => {
+            settings.shadow_distance = reach * 1.7;
+            settings.shadow_split_lambda = 0.0;
+            settings.sky_occlusion_extent = reach * 2.4;
+            settings.ao_radius = 3.0;
+        }
+        None => {
+            settings.shadow_distance = usual.shadow_distance;
+            settings.shadow_split_lambda = usual.shadow_split_lambda;
+            settings.sky_occlusion_extent = usual.sky_occlusion_extent;
+            settings.ao_radius = usual.ao_radius;
+        }
+    }
+}
+
+/// How a view is lit: the hour, the share of the sky under cloud, and how many times
+/// brighter than for the streets the lanterns burn (from far off a lantern's pool of light
+/// is a few pixels: a wide shot is lit for the wide shot).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Take {
+    hour: f32,
+    clouds: f32,
+    lamps: f32,
+}
+
+impl Take {
+    /// The streets' light at `hour`: the weather's own sky, the lanterns as they are.
+    fn at(hour: f32) -> Self {
+        Self {
+            hour,
+            clouds: engine::world::WeatherState::default().cloud_cover,
+            lamps: 1.0,
+        }
+    }
+
+    /// The takes an environment variable asks for, else `usual`: "1660" or "1852:90:300",
+    /// the hour, then the cloud cover and the lanterns' strength, all in hundredths; several
+    /// with commas between.
+    fn list(name: &str, usual: Take) -> Vec<Take> {
+        let list: Vec<Take> = std::env::var(name)
+            .unwrap_or_default()
+            .split(',')
+            .filter_map(|take| {
+                let mut parts = take
+                    .split(':')
+                    .map(|p| p.trim().parse::<f32>().ok().map(|n| n / 100.0));
+                Some(Take {
+                    hour: parts.next()??,
+                    clouds: parts.next().flatten().unwrap_or(usual.clouds),
+                    lamps: parts.next().flatten().unwrap_or(usual.lamps),
+                })
+            })
+            .collect();
+        if list.is_empty() { vec![usual] } else { list }
+    }
+
+    /// Its name on a shot when a view is taken more than once.
+    fn label(&self) -> String {
+        format!(
+            "_at_{:.0}_{:.0}_{:.0}",
+            self.hour * 100.0,
+            self.clouds * 100.0,
+            self.lamps * 100.0
+        )
+    }
+}
+
+/// How many times their own strength the lanterns burn at now.
+#[derive(Resource)]
+struct LampGain(f32);
+
+/// Lights the scene for a take.
+fn light(world: &mut World, take: Take) {
+    hold_hour(world, take.hour);
+    if let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>() {
+        weather.cloud_cover = take.clouds;
+    }
+    let was = world.get_resource::<LampGain>().map_or(1.0, |g| g.0);
+    if (take.lamps - was).abs() > 1e-3 {
+        let gain = take.lamps / was;
+        let mut lamps = world.query::<&mut PointLight>();
+        for mut lamp in lamps.iter_mut(world) {
+            lamp.intensity_lm *= gain;
+            // As far as the brighter light still shows.
+            lamp.range *= gain.sqrt();
+        }
+        world.insert_resource(LampGain(take.lamps));
+    }
 }
 
 /// Vantress after its picture: the whole city from the south, then Knot Square, a channel
 /// from a boat, a lane in the Lantern Ward, the wards' landmarks, the square from a gallery
-/// and the city in its swamp, by day (380 to 389) and at dusk (390 to 399).
+/// and the city in its swamp, by day (380 to 389) and at dusk (390 to 399), then the ways
+/// over the water and the sump (480 to 484, 490 to 494).
 /// `VANTRESS_ONLY` ("380,390") picks shots, `VANTRESS_WAIT` the frames before each,
 /// `VANTRESS_DAY` the day's hour in hundredths (1400), `VANTRESS_DUSK` the evening's (1860;
-/// several with commas are each taken),
-/// and `VANTRESS_DAY_EV` and `VANTRESS_EV` how far from the meter the views from the air are
-/// taken by day and in the evening, in tenths of a stop (-5, -7).
+/// several with commas are each taken), `VANTRESS_AIR_DAY` and `VANTRESS_AIR_DUSK` the takes
+/// of the two views of the whole city (see `Take::list`), `VANTRESS_WATER=slate` the cleaner
+/// water the city had before,
+/// and `VANTRESS_DAY_EV` and `VANTRESS_EV` how far from the meter the views from above the
+/// roofs are taken by day and in the evening, in tenths of a stop (-5, -7; `VANTRESS_AIR_EV`,
+/// -4, for the whole city in the evening).
 pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     let v = DVec3::new;
     let env = |name: &str, default: u32| -> u32 {
@@ -1095,10 +1720,27 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
         .collect();
     let dusks = if dusks.is_empty() { vec![18.6] } else { dusks };
     let day = env("VANTRESS_DAY", 1400) as f32 / 100.0;
+    // From far off the sun stands lower than for the streets: long shadows give the roofs
+    // and lanes their depth, as a photograph from the air has them.
+    let air_days = Take::list("VANTRESS_AIR_DAY", Take::at(16.6));
+    // At dusk an overcast sky lights the roofs evenly from above, and the lanterns burn four
+    // times as bright as on the streets: their pools of light are what shows the lanes.
+    let air_dusks = Take::list(
+        "VANTRESS_AIR_DUSK",
+        Take {
+            hour: 18.52,
+            clouds: 1.0,
+            lamps: 4.0,
+        },
+    );
+    let haze = env("VANTRESS_HAZE", 40) as f32 * 1e-6;
+    let air_haze = env("VANTRESS_AIR_HAZE", 40) as f32 * 1e-6;
     // From the air the meter reads mostly water, darker than the roofs, and would wash the
     // city out: both are taken a little under it.
     let by_day = stops("VANTRESS_DAY_EV", -5);
     let at_dusk = stops("VANTRESS_EV", -7);
+    // Under the overcast evening sky the whole city is lit by its lanterns: nearer the meter.
+    let air_dusk = stops("VANTRESS_AIR_EV", -4);
     let only = std::env::var("VANTRESS_ONLY").unwrap_or_default();
     let mut steps = vec![
         Step::Do(Box::new(move |world, editor| {
@@ -1111,11 +1753,12 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             editor.grid = false;
             editor.icons = false;
             lake(world, v(0.0, 0.0, 0.0), 0.0);
-            // Swamp water as the picture has it: slate blue-grey, clouded with fine pale silt
-            // that gives the evening sky back, and nothing to be seen a hand's depth down.
-            let mut bodies = world.query::<&mut engine_water::WaterBody>();
-            for mut body in bodies.iter_mut(world) {
-                body.optics = engine_water::WaterOptics {
+            // Sump water: a city's drains in a swamp that does not flow. Olive-brown and
+            // thick with what is in it, so nothing shows a hand's depth down; a greasy film
+            // dulls the mirror a little. `VANTRESS_WATER=slate` is the cleaner slate blue
+            // the city had before.
+            let optics = if std::env::var("VANTRESS_WATER").as_deref() == Ok("slate") {
+                engine_water::WaterOptics {
                     absorption: [0.5, 0.42, 0.36],
                     scattering: 3.0,
                     scatter_color: [0.42, 0.5, 0.6],
@@ -1124,11 +1767,26 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
                     foam: 0.7,
                     caustics: 0.15,
                     refraction: 0.3,
-                };
+                }
+            } else {
+                engine_water::WaterOptics {
+                    absorption: [1.2, 1.05, 1.25],
+                    scattering: 3.0,
+                    scatter_color: [0.42, 0.4, 0.27],
+                    backscatter: 0.016,
+                    roughness: 0.08,
+                    foam: 0.5,
+                    caustics: 0.0,
+                    refraction: 0.15,
+                }
+            };
+            let mut bodies = world.query::<&mut engine_water::WaterBody>();
+            for mut body in bodies.iter_mut(world) {
+                body.optics = optics;
             }
             // Clear evening air: the far wards stay readable from across the city, with no
             // ground fog off the weather either.
-            world.resource_mut::<FogSettings>().density = 0.000_04;
+            world.resource_mut::<FogSettings>().density = haze;
             if let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>() {
                 weather.fog = 0.0;
             }
@@ -1146,7 +1804,7 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     };
     // The views: lens, eye, where it looks, frames to settle, and the name by day.
     let eye = DECK + 1.7;
-    let views: [(f32, DVec3, DVec3, u32, &str); 10] = [
+    let views: [(f32, DVec3, DVec3, u32, &str); 15] = [
         // As the city's own picture has it: from high over the south shore, the wards
         // filling the frame.
         (
@@ -1222,43 +1880,106 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             wait * 3,
             "vantress_in_its_swamp",
         ),
+        // The ways over the water (480 on by day, 490 on at dusk): a rope bridge from the
+        // Lantern Ward to the pagoda quarter, walked up to.
+        (
+            58.0,
+            at(2, 7) + v(-4.7, eye + 0.2, -3.7),
+            at(2, 5) + v(-4.4, 2.2, 4.8),
+            wait,
+            "the_rope_bridge_to_the_pagoda_quarter",
+        ),
+        // The long pile bridge from Argent Heights to the Rainworks, from a boat south of it.
+        (
+            55.0,
+            at(17, 5) + v(-2.0, 1.6, 2.0),
+            at(16, 3) + v(3.0, 2.6, 3.5),
+            wait,
+            "the_long_bridge_to_the_rainworks",
+        ),
+        // The Raftworks' ferry and pile walk to the prison's island.
+        (
+            50.0,
+            at(8, 21) + v(-1.0, 7.0, 3.0),
+            at(8, 18) + v(-2.0, 0.5, 3.0),
+            wait,
+            "the_ferry_and_the_pile_walk_to_the_prison",
+        ),
+        // Fossil Reach to Reedwalk: a pile walk, and two rope bridges by a staging raft.
+        (
+            50.0,
+            at(17, 15) + v(0.0, 9.0, 0.0),
+            at(21, 15) + v(0.0, 0.5, -3.0),
+            wait,
+            "the_ways_from_fossil_reach_to_reedwalk",
+        ),
+        // The sump: Reedwalk's drains, scum and duckweed along its south quays, from a boat
+        // close under the hulls.
+        (
+            50.0,
+            at(21, 21) + v(3.6, 1.1, RAFT.1 * 0.5 + 2.4),
+            at(19, 21) + v(0.0, 0.3, RAFT.1 * 0.5 + 0.3),
+            wait,
+            "reedwalks_drains_and_the_sump",
+        ),
     ];
     let several = dusks.len() > 1;
     let mut passes = vec![(0u32, day, by_day)];
     passes.extend(dusks.iter().map(|&hour| (1u32, hour, at_dusk)));
     for (pass, hour, compensation) in passes {
-        steps.push(Step::Do(Box::new(move |world, _| hold_hour(world, hour))));
         for (k, &(fov_y_deg, from, to, frames, name)) in views.iter().enumerate() {
-            let number = 380 + pass * 10 + k as u32;
+            let number = if k < 10 {
+                380 + pass * 10 + k as u32
+            } else {
+                470 + pass * 10 + k as u32
+            };
             if !only.is_empty() && !only.split(',').any(|n| n.parse() == Ok(number)) {
                 continue;
             }
             // From the decks the meter reads the houses; from the air it reads the water.
-            let compensation = if from.y > 10.0 { compensation } else { 0.0 };
-            steps.push(Step::Do(Box::new(move |world, editor| {
-                if let Some(mut c) = world.get_mut::<Camera>(editor.camera) {
-                    c.projection = Projection::Perspective {
-                        fov_y_deg,
-                        near: 0.3,
-                    };
-                    c.exposure = Exposure::Auto {
-                        min_ev100: -3.0,
-                        max_ev100: 18.0,
-                        speed: 2.0,
-                        compensation,
-                    };
-                }
-            })));
-            steps.push(Step::Camera(from, to));
-            steps.push(Step::Wait(frames));
-            let label = match (pass, several) {
-                (0, _) => String::new(),
-                (_, false) => "_at_dusk".into(),
-                (_, true) => format!("_at_{:.0}", hour * 100.0),
+            // The whole city from far off is its own kind of view: see `far_view`.
+            let far = from.y > 100.0;
+            let compensation = match (far && pass > 0, from.y > 10.0) {
+                (true, _) => air_dusk,
+                (_, true) => compensation,
+                _ => 0.0,
             };
-            steps.push(Step::Shot(Box::leak(
-                format!("{number}_{name}{label}").into_boxed_str(),
-            )));
+            let takes = match (far, pass) {
+                (false, _) => vec![Take::at(hour)],
+                (true, 0) => air_days.clone(),
+                (true, _) => air_dusks.clone(),
+            };
+            for &take in &takes {
+                let reach = from.distance(to) as f32;
+                steps.push(Step::Do(Box::new(move |world, editor| {
+                    light(world, take);
+                    far_view(world, far.then_some(reach));
+                    world.resource_mut::<FogSettings>().density = if far { air_haze } else { haze };
+                    if let Some(mut c) = world.get_mut::<Camera>(editor.camera) {
+                        c.projection = Projection::Perspective {
+                            fov_y_deg,
+                            near: if far { reach * 0.5 } else { 0.3 },
+                        };
+                        c.exposure = Exposure::Auto {
+                            min_ev100: -3.0,
+                            max_ev100: 18.0,
+                            speed: 2.0,
+                            compensation,
+                        };
+                    }
+                })));
+                steps.push(Step::Camera(from, to));
+                steps.push(Step::Wait(frames));
+                let label = match (pass, several, takes.len() > 1) {
+                    (_, _, true) => take.label(),
+                    (0, _, _) => String::new(),
+                    (_, false, _) => "_at_dusk".into(),
+                    (_, true, _) => format!("_at_{:.0}", take.hour * 100.0),
+                };
+                steps.push(Step::Shot(Box::leak(
+                    format!("{number}_{name}{label}").into_boxed_str(),
+                )));
+            }
         }
     }
     ShotScript::new(dir, steps)
@@ -1321,4 +2042,183 @@ pub fn models(dir: impl Into<PathBuf>) -> ShotScript {
         }
     }
     ShotScript::new(dir, steps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The models a machine may or may not have: with none, the landmarks' rafts are built
+    /// on like their neighbours; with all, they are landmarks.
+    fn models(all: bool) -> Sizes {
+        let mut map = HashMap::new();
+        if all {
+            for l in LANDMARKS {
+                map.insert(l.0.to_string(), [8.0, 8.0, 8.0]);
+            }
+        }
+        Sizes(map)
+    }
+
+    /// The rafts reached from the statue's deck to deck and over `ways`.
+    fn reached(ways: &[Crossing]) -> HashSet<(i32, i32)> {
+        let mut seen = HashSet::from([MID]);
+        let mut open = vec![MID];
+        while let Some((i, j)) = open.pop() {
+            let decks = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .into_iter()
+                .map(|(a, b)| (i + a, j + b))
+                .filter(|&(a, b)| present(a, b));
+            let over = ways.iter().filter_map(|c| {
+                if c.from == (i, j) {
+                    Some(c.to)
+                } else if c.to == (i, j) {
+                    Some(c.from)
+                } else {
+                    None
+                }
+            });
+            for next in decks.chain(over).collect::<Vec<_>>() {
+                if seen.insert(next) {
+                    open.push(next);
+                }
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn every_raft_is_reached_on_foot_from_the_statue() {
+        let rafts = (0..MAP.len() as i32)
+            .flat_map(|j| (0..MAP[0].len() as i32).map(move |i| (i, j)))
+            .filter(|&(i, j)| present(i, j))
+            .count();
+        for all in [false, true] {
+            let ways = crossings(&models(all));
+            // Bridges and walks alone, without waiting for a ferry.
+            let dry: Vec<Crossing> = ways
+                .iter()
+                .copied()
+                .filter(|c| c.way != Way::Ferry)
+                .collect();
+            assert_eq!(reached(&dry).len(), rafts, "landmark models: {all}");
+        }
+    }
+
+    #[test]
+    fn every_island_has_two_ways_off_it_and_they_land_in_the_open() {
+        for all in [false, true] {
+            let sizes = models(all);
+            let ways = crossings(&sizes);
+            let island = islands();
+            let count = island.values().max().map_or(0, |n| n + 1);
+            assert!(count >= 9, "the nine wards are islands, found {count}");
+            for k in 0..count {
+                let off = ways
+                    .iter()
+                    .filter(|c| (island[&c.from] == k) != (island[&c.to] == k))
+                    .count();
+                assert!(off >= 2, "island {k} has {off} ways off it");
+            }
+            for c in ways.iter().filter(|c| c.way != Way::Planks) {
+                let step = if c.east() { (1, 0) } else { (0, 1) };
+                let near = landing(&sizes, c.from.0, c.from.1, step);
+                let far = landing(&sizes, c.to.0, c.to.1, (-step.0, -step.1));
+                assert!(
+                    near != Landing::Shut && far != Landing::Shut,
+                    "{c:?} lands behind a house"
+                );
+                let (a, b) = c.ends();
+                assert!(a.distance(b) < 25.0, "{c:?} is {} m long", a.distance(b));
+            }
+        }
+    }
+
+    /// `cargo test -p editor print_crossings -- --ignored --nocapture`: the list.
+    #[test]
+    #[ignore]
+    fn print_crossings() {
+        let island = islands();
+        for c in crossings(&models(true)) {
+            let (a, b) = c.ends();
+            println!(
+                "{:?} {}{} ({},{}) to ({},{}), {:.1} m, slide {:.1}{}",
+                c.way,
+                cell(c.from.0, c.from.1) as char,
+                cell(c.to.0, c.to.1) as char,
+                c.from.0,
+                c.from.1,
+                c.to.0,
+                c.to.1,
+                a.distance(b),
+                c.slide,
+                if c.main { ", main" } else { "" },
+            );
+        }
+        println!("{} islands", island.values().max().map_or(0, |n| n + 1));
+        for j in 0..MAP.len() as i32 {
+            let row: String = (0..MAP[0].len() as i32)
+                .map(|i| {
+                    if present(i, j) {
+                        cell(i, j) as char
+                    } else {
+                        '.'
+                    }
+                })
+                .collect();
+            println!("map {row}");
+        }
+        // Where the drains are, for aiming a view at one.
+        let sizes = models(true);
+        for j in 0..MAP.len() as i32 {
+            for i in 0..MAP[0].len() as i32 {
+                if !present(i, j) {
+                    continue;
+                }
+                for (k, (di, dj)) in [(0, 1), (1, 0), (0, -1), (-1, 0)].into_iter().enumerate() {
+                    if present(i + di, j + dj) {
+                        continue;
+                    }
+                    let h = hash(i * 4 + k as i32, j, 113);
+                    let drains = match (use_of(&sizes, i, j), cell(i, j)) {
+                        (_, b'Y' | b'P') => 34,
+                        (Use::Row, _) => 14,
+                        _ => 0,
+                    };
+                    if h % 100 < drains {
+                        let side = if di != 0 { RAFT.1 * 0.5 } else { RAFT.0 * 0.5 };
+                        let slide = (((h >> 8) % 1000) as f64 / 500.0 - 1.0) * (side - 1.5);
+                        println!(
+                            "drain {} ({i},{j}) side ({di},{dj}) slide {slide:.1}",
+                            cell(i, j) as char
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_wards_get_the_crossings_their_water_asks_for() {
+        let ways = crossings(&models(true));
+        let count = |way: Way| ways.iter().filter(|c| c.way == way).count();
+        assert!(count(Way::PileBridge) >= 4, "Knot Square's four main ways");
+        assert!(count(Way::RopeBridge) >= 6);
+        assert!(count(Way::PileWalk) >= 2);
+        assert!(
+            count(Way::Ferry) >= 2,
+            "the Raftworks' and the prison's ferries"
+        );
+        // A lamp to a pile bridge, and the renderer lights 256 a view.
+        assert!(count(Way::PileBridge) <= 10);
+        // Narrow water is bridged, wide water walked on piles, ferried or staged.
+        for c in &ways {
+            let rafts = (c.to.0 - c.from.0) + (c.to.1 - c.from.1) - 1;
+            match c.way {
+                Way::RopeBridge | Way::Planks => assert_eq!(rafts, 1, "{c:?}"),
+                Way::PileWalk | Way::Ferry | Way::Staged => assert_eq!(rafts, 2, "{c:?}"),
+                Way::PileBridge => {}
+            }
+        }
+    }
 }
