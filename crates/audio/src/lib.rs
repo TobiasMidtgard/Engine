@@ -40,6 +40,7 @@ pub mod stream;
 mod systems;
 pub mod thunder;
 pub mod town;
+pub mod traffic;
 pub mod traversal;
 pub mod vehicle;
 mod water;
@@ -65,6 +66,7 @@ pub use samples::{FootstepSamples, RecordedSteps};
 pub use speech::VoiceLibrary;
 pub use systems::MIN_STEP_GAP_S;
 pub use town::OverheadListener;
+pub use traffic::Traffic;
 
 use mixer::{Command, Mixer, MixerEvent, MixerSettings, Play};
 use output::Backend;
@@ -188,6 +190,7 @@ impl Plugin for AudioPlugin {
                         aftermath::aftermath_sounds,
                         town::town_sounds,
                         merry::merry_sounds,
+                        traffic::traffic_sounds,
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -323,6 +326,9 @@ pub struct AudioSettings {
     /// tabor) or sung carole, claps, the inn's drinking songs, toasts, a brawl's ring and fists
     /// (`merry.rs`).
     pub merry: bool,
+    /// Carts, ships and aircraft a game marks with [`Traffic`]: hooves and wheels, wakes,
+    /// steam engines and paddles, propellers (`traffic.rs`).
+    pub traffic: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -374,6 +380,7 @@ impl Default for AudioSettings {
             aftermath: true,
             town: true,
             merry: true,
+            traffic: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

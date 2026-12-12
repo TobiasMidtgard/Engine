@@ -291,7 +291,12 @@ pub fn add_game(app: &mut App) {
                 )
                     .chain(),
                 tools::ghost,
-                (hud::update_data, sounds::ears, sounds::places),
+                (
+                    hud::update_data,
+                    sounds::ears,
+                    sounds::places,
+                    sounds::traffic,
+                ),
             )
                 .chain(),
         );

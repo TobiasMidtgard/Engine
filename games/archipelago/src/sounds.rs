@@ -6,13 +6,16 @@ use std::collections::HashMap;
 
 use engine::prelude::*;
 use engine::world::{Building as Place, BuildingUse};
-use engine_audio::{AudioListener, OverheadListener};
+use engine_audio::{AudioListener, OverheadListener, Traffic};
 
 use crate::camera::StrategyCam;
 use crate::defs::{Category, Kind};
+use crate::fleet::Vessel;
 use crate::globe::Frame;
 use crate::grid;
+use crate::logistics::Cart;
 use crate::sim::Building;
+use crate::vessels::Craft;
 
 /// The sound entity standing for each building.
 #[derive(Resource, Default)]
@@ -108,5 +111,54 @@ pub fn places(
                 sounding.0.insert(e, s);
             }
         }
+    }
+}
+
+/// How each craft is heard.
+fn traffic_of(craft: Craft) -> Traffic {
+    let sail = |length_m| Traffic::Sail { length_m };
+    let steam = |length_m, paddles| Traffic::Steam { length_m, paddles };
+    match craft {
+        Craft::Schooner => sail(30.0),
+        Craft::Smack => sail(11.0),
+        Craft::Barque => sail(44.0),
+        Craft::Clipper => sail(62.0),
+        Craft::Cutter => sail(20.0),
+        Craft::Brig => sail(34.0),
+        Craft::Frigate => sail(52.0),
+        Craft::Steamer => steam(56.0, false),
+        Craft::Gunboat => steam(30.0, false),
+        Craft::Liner => steam(80.0, false),
+        Craft::Dreadnought => steam(150.0, false),
+        Craft::PaddleSteamer => steam(42.0, true),
+        Craft::Leviathan => steam(180.0, true),
+        Craft::Biplane => Traffic::Prop {
+            engines: 1,
+            span_m: 9.0,
+        },
+        Craft::Seaplane => Traffic::Prop {
+            engines: 1,
+            span_m: 13.0,
+        },
+        Craft::FlyingBoat => Traffic::Prop {
+            engines: 4,
+            span_m: 32.0,
+        },
+        Craft::Airship => Traffic::Airship { length_m: 96.0 },
+        Craft::SkyCarrier => Traffic::Airship { length_m: 220.0 },
+    }
+}
+
+/// Carts, ships and aircraft are heard as they go.
+pub fn traffic(
+    mut commands: Commands,
+    carts: Query<Entity, Added<Cart>>,
+    vessels: Query<(Entity, &Vessel), Added<Vessel>>,
+) {
+    for e in &carts {
+        commands.entity(e).insert(Traffic::Cart);
+    }
+    for (e, v) in &vessels {
+        commands.entity(e).insert(traffic_of(v.craft));
     }
 }
