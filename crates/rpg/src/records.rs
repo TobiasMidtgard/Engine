@@ -16,13 +16,14 @@ use engine_world::records::Records;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
+use crate::craft::RecipeDef;
 use crate::items::ItemDef;
 use crate::loot::LootList;
 use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 7] = [
+const BASE_FILES: [(&str, &str); 8] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -30,6 +31,10 @@ const BASE_FILES: [(&str, &str); 7] = [
     (
         "records/rpg/items.json",
         include_str!("../../../assets/records/rpg/items.json"),
+    ),
+    (
+        "records/rpg/recipes.json",
+        include_str!("../../../assets/records/rpg/recipes.json"),
     ),
     (
         "records/rpg/origins.json",
@@ -54,8 +59,8 @@ const BASE_FILES: [(&str, &str); 7] = [
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 7] = [
-    "item", "skill", "origin", "keepsake", "loot", "faction", "outlook",
+pub const KINDS: [&str; 8] = [
+    "item", "skill", "recipe", "origin", "keepsake", "loot", "faction", "outlook",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -63,6 +68,8 @@ pub const KINDS: [&str; 7] = [
 pub struct RpgRecords {
     pub items: BTreeMap<String, ItemDef>,
     pub skills: BTreeMap<String, SkillDef>,
+    /// What can be made from what, where (crafting/*.md).
+    pub recipes: BTreeMap<String, RecipeDef>,
     pub origins: BTreeMap<String, OriginDef>,
     pub keepsakes: BTreeMap<String, KeepsakeDef>,
     pub loot: BTreeMap<String, LootList>,
@@ -97,6 +104,7 @@ impl RpgRecords {
         };
         r.items = typed(records, "item", &mut r.problems);
         r.skills = typed(records, "skill", &mut r.problems);
+        r.recipes = typed(records, "recipe", &mut r.problems);
         r.origins = typed(records, "origin", &mut r.problems);
         r.keepsakes = typed(records, "keepsake", &mut r.problems);
         r.loot = typed(records, "loot", &mut r.problems);
@@ -160,6 +168,18 @@ impl RpgRecords {
         for f in self.factions.values() {
             if !f.outlook.is_empty() && !self.outlooks.contains_key(&f.outlook) {
                 out.push(format!("faction '{}': no outlook '{}'", f.id, f.outlook));
+            }
+        }
+        for r in self.recipes.values() {
+            if !self.items.contains_key(&r.output) {
+                out.push(format!("recipe '{}': no item '{}'", r.id, r.output));
+            }
+            for i in &r.inputs {
+                for o in std::iter::once(&i.item).chain(i.or.iter()) {
+                    if !o.starts_with('#') && !self.items.contains_key(o) {
+                        out.push(format!("recipe '{}': no item '{o}'", r.id));
+                    }
+                }
             }
         }
         out

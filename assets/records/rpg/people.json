@@ -107,7 +107,8 @@
     "buys": [
      "tool",
      "material",
-     "food"
+     "food",
+     "ingredient"
     ]
    }
   },
@@ -204,7 +205,8 @@
     "buys": [
      "food",
      "potion",
-     "misc"
+     "misc",
+     "ingredient"
     ]
    }
   },
@@ -2342,7 +2344,8 @@
     "restock": "baker_stock",
     "chits": 80,
     "buys": [
-     "food"
+     "food",
+     "ingredient"
     ]
    },
    "items": [
@@ -2475,7 +2478,8 @@
     "chits": 60,
     "buys": [
      "food",
-     "material"
+     "material",
+     "ingredient"
     ]
    },
    "items": [
@@ -3675,7 +3679,9 @@
     "chits": 200,
     "buys": [
      "potion",
-     "material"
+     "material",
+     "ingredient",
+     "poison"
     ]
    },
    "trainer": {
@@ -4215,7 +4221,8 @@
     "buys": [
      "weapon",
      "armour",
-     "tool"
+     "tool",
+     "material"
     ]
    },
    "items": [

@@ -37,6 +37,7 @@
 //! Systems run in `Update`, in `UpdateSet::Logic`.
 
 pub mod api;
+pub mod craft;
 pub mod defeat;
 pub mod hooks;
 pub mod items;
@@ -54,6 +55,7 @@ use std::collections::VecDeque;
 use engine_core::prelude::*;
 use thievery::lock_word;
 
+pub use craft::{Gatherable, KnownEffects, Quality, RecipeDef, Station};
 pub use defeat::{Defeats, Foe};
 pub use items::{Belongings, CharacterStats, ItemDef, Slot, Stack};
 pub use origins::{Creation, NewCharacter};
@@ -269,6 +271,34 @@ pub enum RpgEvent {
         chits: u64,
         item: String,
     },
+    /// Something made (`craft`: alchemy, smithing, leatherwork, cooking) at a quality; `wild`
+    /// for a wild brew.
+    Crafted {
+        who: Entity,
+        item: String,
+        count: u32,
+        quality: String,
+        craft: String,
+        wild: bool,
+    },
+    /// Left too long on the heat: the inputs are lost.
+    Spoiled {
+        who: Entity,
+        item: String,
+        craft: String,
+    },
+    /// Picked, mined or skinned.
+    Gathered {
+        who: Entity,
+        item: String,
+        count: u32,
+    },
+    /// An ingredient tasted: its first effect is known.
+    Tasted {
+        who: Entity,
+        item: String,
+        effect: String,
+    },
 }
 
 impl RpgEvent {
@@ -386,6 +416,34 @@ impl RpgEvent {
                     (c, Some(i)) => format!("{by} took {c} chits and {i}"),
                 }
             }
+            RpgEvent::Crafted {
+                item,
+                count,
+                quality,
+                ..
+            } => {
+                let q = if quality == "Common" {
+                    String::new()
+                } else {
+                    format!("{quality} ")
+                };
+                if *count > 1 {
+                    format!("{q}{} ×{count}", item_name(item))
+                } else {
+                    format!("{q}{}", item_name(item))
+                }
+            }
+            RpgEvent::Spoiled { item, craft, .. } => match craft.as_str() {
+                "smithing" => format!("The {} cracked", item_name(item).to_lowercase()),
+                "cooking" => format!("The {} burned", item_name(item).to_lowercase()),
+                _ => format!("The {} spoiled", item_name(item).to_lowercase()),
+            },
+            RpgEvent::Gathered { item, count, .. } => {
+                format!("{} ×{count}", item_name(item))
+            }
+            RpgEvent::Tasted { item, effect, .. } => {
+                format!("{}: {effect}", item_name(item))
+            }
         }
     }
 
@@ -416,7 +474,11 @@ impl RpgEvent {
             | RpgEvent::Fame { who, .. }
             | RpgEvent::Defeated { who, .. }
             | RpgEvent::Woke { who, .. }
-            | RpgEvent::Robbed { who, .. } => *who,
+            | RpgEvent::Robbed { who, .. }
+            | RpgEvent::Crafted { who, .. }
+            | RpgEvent::Spoiled { who, .. }
+            | RpgEvent::Gathered { who, .. }
+            | RpgEvent::Tasted { who, .. } => *who,
         }
     }
 }
@@ -600,6 +662,7 @@ impl Plugin for RpgPlugin {
         thievery::register(app);
         reputation::register(app);
         defeat::register(app);
+        craft::register(app);
     }
 }
 
@@ -731,6 +794,36 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
         },
         RpgEvent::Read { who, item: i, .. } => StoryEvent {
             kind: "read".into(),
+            actor: Some(*who),
+            item: item(i),
+            amount: 1.0,
+            ..Default::default()
+        },
+        RpgEvent::Crafted {
+            who,
+            item: i,
+            count,
+            ..
+        } => StoryEvent {
+            kind: "craft".into(),
+            actor: Some(*who),
+            item: item(i),
+            amount: f64::from(*count),
+            ..Default::default()
+        },
+        RpgEvent::Gathered {
+            who,
+            item: i,
+            count,
+        } => StoryEvent {
+            kind: "gather".into(),
+            actor: Some(*who),
+            item: item(i),
+            amount: f64::from(*count),
+            ..Default::default()
+        },
+        RpgEvent::Tasted { who, item: i, .. } => StoryEvent {
+            kind: "taste".into(),
             actor: Some(*who),
             item: item(i),
             amount: 1.0,

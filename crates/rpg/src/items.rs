@@ -19,6 +19,7 @@ use engine_core::prelude::*;
 use engine_world::combat::ItemClass;
 
 use crate::RpgRecords;
+use crate::craft::Quality;
 
 /// Where a worn item sits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -275,6 +276,10 @@ pub struct ItemDef {
     pub effect: String,
     #[serde(rename = "where")]
     pub where_: String,
+    /// An alchemy ingredient's effects, the one you taste first (wiki crafting/alchemy.md).
+    pub effects: Vec<String>,
+    /// What a recipe may take it as (`#meat`, `#root`, `#salt`...).
+    pub tags: Vec<String>,
 }
 
 impl Default for ItemDef {
@@ -319,6 +324,8 @@ impl Default for ItemDef {
             look: None,
             effect: String::new(),
             where_: String::new(),
+            effects: Vec::new(),
+            tags: Vec::new(),
         }
     }
 }
@@ -350,6 +357,9 @@ pub struct Stack {
     pub worn: Option<Slot>,
     /// Whose it was, if it was taken without asking.
     pub stolen_from: Option<String>,
+    /// How well it was made (Common unless someone made it better).
+    #[serde(skip_serializing_if = "Quality::is_common")]
+    pub quality: Quality,
 }
 
 impl Default for Stack {
@@ -360,6 +370,7 @@ impl Default for Stack {
             condition: 1.0,
             worn: None,
             stolen_from: None,
+            quality: Quality::Common,
         }
     }
 }
@@ -403,6 +414,27 @@ impl Belongings {
         count: u32,
         stolen_from: Option<&str>,
     ) -> Result<(), String> {
+        self.add_quality(records, item, count, Quality::Common, stolen_from)
+    }
+
+    /// How many of `item` at `quality` are carried.
+    pub fn count_quality(&self, item: &str, quality: Quality) -> u32 {
+        self.stacks
+            .iter()
+            .filter(|s| s.item == item && s.quality == quality)
+            .map(|s| s.count)
+            .sum()
+    }
+
+    /// [`Belongings::add`] of things made at `quality`: they stack only with their like.
+    pub fn add_quality(
+        &mut self,
+        records: &RpgRecords,
+        item: &str,
+        count: u32,
+        quality: Quality,
+        stolen_from: Option<&str>,
+    ) -> Result<(), String> {
         let def = records.item(item)?;
         if def.category == "money" {
             self.chits += u64::from(count) * u64::from(def.value_chits.max(1));
@@ -418,6 +450,7 @@ impl Belongings {
             if s.item == item
                 && s.worn.is_none()
                 && s.stolen_from.as_deref() == stolen_from
+                && s.quality == quality
                 && s.condition >= 1.0
                 && s.count < cap
             {
@@ -430,6 +463,7 @@ impl Belongings {
             let n = left.min(cap);
             self.stacks.push(Stack {
                 stolen_from: stolen_from.map(str::to_string),
+                quality,
                 ..Stack::new(item, n)
             });
             left -= n;
@@ -452,6 +486,24 @@ impl Belongings {
             self.dirty = true;
         }
         out
+    }
+
+    /// Takes one unworn `item` of the best quality carried away: its quality, `None` if none.
+    pub fn take_best(&mut self, item: &str) -> Option<Quality> {
+        let i = self
+            .stacks
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.item == item && s.worn.is_none() && s.count > 0)
+            .max_by_key(|(i, s)| (s.quality, *i))
+            .map(|(i, _)| i)?;
+        let q = self.stacks[i].quality;
+        self.stacks[i].count -= 1;
+        if self.stacks[i].count == 0 {
+            self.stacks.remove(i);
+        }
+        self.dirty = true;
+        Some(q)
     }
 
     /// Takes `count` of `item` away, unworn stacks first. Fails (taking nothing) if there are

@@ -1202,7 +1202,234 @@ fn steps() -> Vec<Step> {
             frames: 64,
             check: Some(down_note),
         },
+        // Crafting and gathering.
+        Step {
+            name: "81_forge",
+            // Ten in the morning in the West End's smithy, by the anvil on its stump, the forge's
+            // coals behind it in the back corner.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 10.0);
+                at_lane(w, [20.9, -7.8], [-0.9, -1.1], 1.6, -0.24);
+                shoulder(w, 0.65, -0.24);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "82_herb_table",
+            // Two in the afternoon in the healer's house: the herb table under the drying
+            // herbs, the herbal open on it.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 14.0);
+                at_house(w, "vell", [1.3, 0.3], [1.0, 0.15], 1.3, -0.26);
+                shoulder(w, -0.6, -0.26);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "83_woundwort",
+            // Eleven in the morning outside the farm's front fence, by the gate.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 11.0);
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    [4.2, 0.0, 16.3],
+                    [0.1, 0.0, -1.0],
+                    2.4,
+                    -0.22,
+                );
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "84_brew",
+            // At the healer's herb table: woundwort and healing moss in the mortar, the heat
+            // rising through the gold window towards its bright heart.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 14.0);
+                at_house(w, "vell", [1.3, 0.3], [1.0, 0.15], 1.3, -0.26);
+                shoulder(w, -0.6, -0.26);
+                call(
+                    w,
+                    "rpg.train_free",
+                    json!({"skills": ["alchemy"], "to": 12}),
+                );
+                for (item, n) in [
+                    ("woundwort", 3),
+                    ("healing_moss", 2),
+                    ("dune_rose", 1),
+                    ("snowbell", 2),
+                    ("wolfsbane", 1),
+                    ("mire_lily", 1),
+                ] {
+                    call(w, "rpg.give", json!({"item": item, "count": n}));
+                }
+                do_soon(w, 6, |w| {
+                    open_station(w, "westend vell herb table");
+                    let sel = crate::craft::ingredient_row(w, "healing_moss");
+                    crate::craft::tour_set(w, 0, sel, &["woundwort", "healing_moss"], 0.62, false);
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "85_brewed",
+            // Taken off at the heart: a Fine Mending draught, and the toast says so.
+            enter: |w| {
+                let sel = crate::craft::ingredient_row(w, "healing_moss");
+                crate::craft::tour_set(w, 0, sel, &["woundwort", "healing_moss"], 0.67, true);
+            },
+            frames: 14,
+            check: None,
+        },
+        Step {
+            name: "86_forge",
+            // At the smithy's anvil: a dirk from a steel ingot and a leather strip, the iron
+            // still short of its window.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 10.0);
+                at_lane(w, [20.9, -7.8], [-0.9, -1.1], 1.6, -0.24);
+                shoulder(w, 0.65, -0.24);
+                call(
+                    w,
+                    "rpg.train_free",
+                    json!({"skills": ["smithing"], "to": 15}),
+                );
+                for (item, n) in [
+                    ("steel_ingot", 2),
+                    ("iron_ingot", 3),
+                    ("leather_strip", 3),
+                    ("leather", 2),
+                    ("wolf_pelt", 1),
+                ] {
+                    call(w, "rpg.give", json!({"item": item, "count": n}));
+                }
+                do_soon(w, 6, |w| {
+                    open_station(w, "westend anvil");
+                    let sel = crate::craft::row_of(w, "dirk");
+                    crate::craft::tour_set(w, 0, sel, &[], 0.48, false);
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "87_forged",
+            // Off the anvil at the heart of the heat: a Fine dirk, a sixth again as sharp.
+            enter: |w| {
+                let sel = crate::craft::row_of(w, "dirk");
+                crate::craft::tour_set(w, 0, sel, &[], 0.67, true);
+            },
+            frames: 14,
+            check: None,
+        },
+        Step {
+            name: "88_cook",
+            // In the tavern's kitchen: a hunter's stew of venison, a turnip and thyme.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 18.0);
+                at_place(w, TAVERN, [5.5, 2.5, -1.9], [-0.25, 0.0, 1.0], 1.4);
+                shoulder(w, 0.8, -0.24);
+                for (item, n) in [
+                    ("venison", 2),
+                    ("turnip", 2),
+                    ("thyme", 1),
+                    ("mutton", 1),
+                    ("river_fish", 1),
+                    ("barley", 1),
+                ] {
+                    call(w, "rpg.give", json!({"item": item, "count": n}));
+                }
+                do_soon(w, 6, |w| {
+                    open_station(w, "tavern kitchen hearth");
+                    let sel = crate::craft::row_of(w, "hunters_stew");
+                    crate::craft::tour_set(w, 0, sel, &[], 0.66, false);
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "89_pick",
+            // Back at the farm gate: a woundwort picked, its stem gone from the patch.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 11.0);
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    [4.2, 0.0, 16.3],
+                    [0.1, 0.0, -1.0],
+                    2.4,
+                    -0.22,
+                );
+                do_soon(w, 4, |w| pick_nearest(w, "Pick"));
+            },
+            frames: 36,
+            check: None,
+        },
+        Step {
+            name: "90_skin",
+            // A wolf killed on the Bell Road, skinned with a kitchen knife: pelt and fangs.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 16.0);
+                on_the_road(w);
+                call(w, "rpg.give", json!({"item": "kitchen_knife", "count": 1}));
+                if let Some(wolf) = wolf_facing_you(w) {
+                    let h = hero(w).map(|h| h.to_bits());
+                    call(
+                        w,
+                        "npc.kill",
+                        json!({"id": wolf.to_bits(), "cause": "slash", "killer": h}),
+                    );
+                }
+                do_soon(w, 30, |w| pick_nearest(w, "Skin"));
+            },
+            frames: 50,
+            check: None,
+        },
     ]
+}
+
+/// Opens the craft screen at the station beside the prop called `name`.
+fn open_station(w: &mut World, name: &str) {
+    match crate::craft::station_named(w, name) {
+        Some(e) => {
+            if let Err(err) = crate::craft::open(w, e) {
+                tracing::warn!("tour: {name}: {err}");
+            }
+        }
+        None => tracing::warn!("tour: no station by {name}"),
+    }
+}
+
+/// Picks or skins (by `verb`) the nearest thing to the player that has something to give.
+fn pick_nearest(w: &mut World, verb: &str) {
+    let Some(h) = hero(w) else { return };
+    let at = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+    let now = engine_rpg::reputation::game_hours(w);
+    let mut q = w.query::<(Entity, &engine_rpg::Gatherable, &Transform)>();
+    let near = q
+        .iter(w)
+        .filter(|(_, g, _)| g.verb == verb && g.ready(now))
+        .map(|(e, _, t)| (e, t.translation.distance(at)))
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(e, _)| e);
+    match near {
+        Some(e) => crate::craft::pick(w, h, e),
+        None => tracing::warn!("tour: nothing to {verb} near the player"),
+    }
 }
 
 /// On the Bell Road outside Halfbell's gate, looking down the road.
@@ -1388,6 +1615,14 @@ struct ScreenSoon(u32, &'static str);
 
 fn screen_soon(w: &mut World, frames: u32, key: &'static str) {
     w.insert_resource(ScreenSoon(frames, key));
+}
+
+/// Does something this many frames from now (once the step's move and hour have happened).
+#[derive(Resource, Clone, Copy)]
+struct DoSoon(u32, fn(&mut World));
+
+fn do_soon(w: &mut World, frames: u32, f: fn(&mut World)) {
+    w.insert_resource(DoSoon(frames, f));
 }
 
 fn crouch_soon(w: &mut World) {
@@ -2118,6 +2353,14 @@ fn run(world: &mut World) {
             }
         } else {
             world.insert_resource(ScreenSoon(n - 1, key));
+        }
+    }
+    if let Some(DoSoon(n, f)) = world.get_resource::<DoSoon>().copied() {
+        if n == 0 {
+            world.remove_resource::<DoSoon>();
+            f(world);
+        } else {
+            world.insert_resource(DoSoon(n - 1, f));
         }
     }
     if let Some(CrouchSoon(n)) = world.get_resource::<CrouchSoon>().copied() {

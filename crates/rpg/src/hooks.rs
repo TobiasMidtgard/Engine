@@ -609,7 +609,8 @@ pub fn derive(
             }
         }
         let Some(arm) = d.armour else { continue };
-        let condition = 0.5 + 0.5 * stack.condition.clamp(0.0, 1.0);
+        // Worn and torn takes off up to half; well made adds 15% or 30% (crafting).
+        let condition = (0.5 + 0.5 * stack.condition.clamp(0.0, 1.0)) * stack.quality.gear();
         if d.slots.contains(&Slot::Clothes) {
             clothes = clothes.max(arm.rating * condition);
             continue;
@@ -663,7 +664,12 @@ pub fn derive(
         })
         .unwrap_or_else(|| "unarmed".into());
     let rank = skills.rank(&skill);
-    let base = main.map_or(FIST_DAMAGE, |d| d.damage);
+    let made = bag
+        .stacks
+        .iter()
+        .find(|st| st.worn == Some(Slot::MainHand))
+        .map_or(1.0, |st| st.quality.gear());
+    let base = main.map_or(FIST_DAMAGE, |d| d.damage * made);
     let melee = main.is_none_or(|d| !matches!(d.class, ItemClass::Bow | ItemClass::Firearm));
     s.damage_mult = rank.damage_mult() * if melee { stats::strength_mult(a) } else { 1.0 };
     s.melee_damage = base * s.damage_mult;

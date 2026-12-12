@@ -98,11 +98,43 @@ pub fn icon_for(def: &engine_rpg::ItemDef) -> &'static str {
             _ => "elixir",
         },
         "poison" => "elixir",
-        "food" => match id {
-            "apple" | "lamplight_cap" => "herb",
-            "ale" => "potion_stamina",
-            "ration" => "meat",
+        "food" => match (id, tag(def)) {
+            ("apple" | "lamplight_cap", _) | (_, "fruit" | "root") => "herb",
+            ("ale" | "wine" | "spirit", _) => "potion_stamina",
+            (_, "fish" | "shellfish") => "fish",
+            (_, "mushroom") => "mushroom_glow",
+            (_, "meat") => "meat",
+            (i, _)
+                if ["ration", "jerky", "roast", "stew", "boar", "eel"]
+                    .iter()
+                    .any(|w| i.contains(w)) =>
+            {
+                "meat"
+            }
+            (i, _) if i.contains("fish") || i.contains("crab") => "fish",
             _ => "bread",
+        },
+        // What alchemy, cooking and the forge take: plants, beast parts and minerals.
+        "ingredient" => match (id, tag(def)) {
+            (_, "mushroom") => "mushroom_glow",
+            (_, "fat") => "meat",
+            (_, "flour" | "grain" | "pulse") => "bread",
+            (_, "salt") | ("brimstone" | "grave_dust" | "guano" | "silver_filings", _) => {
+                "crystal_glow"
+            }
+            ("mind_shards" | "wisp_light" | "glow_glands", _) => "crystal_glow",
+            ("vampire_blood" | "leech_spit" | "venom_sacs" | "eel_oil", _) => "elixir",
+            (i, _)
+                if [
+                    "horn", "antler", "fang", "beak", "shell", "tail", "ears", "whiskers",
+                ]
+                .iter()
+                .any(|w| i.contains(w)) =>
+            {
+                "meat"
+            }
+            (i, _) if i.contains("feathers") => "cloak",
+            _ => "herb",
         },
         "key" => "key",
         "document" => "scroll",
@@ -116,16 +148,35 @@ pub fn icon_for(def: &engine_rpg::ItemDef) -> &'static str {
             i if i.contains("kit") => "medkit",
             _ => "backpack",
         },
-        "material" => match id {
-            "herbs" | "marsh_fibre" => "herb",
-            "iron_ingot" | "steel_ingot" | "nest_metal" => "ore_iron",
-            "gold" => "ore_gold",
-            "avarren_heartwood" => "wood_log",
-            "bone" => "meat",
-            i if i.contains("glass") || i.contains("stone") || i.contains("glow") => "gem_emerald",
-            _ => "wood_log",
+        "material" => match (id, tag(def)) {
+            (_, "ore") => "ore_iron",
+            (_, "hide" | "fur" | "leather" | "cloth") => "cloak",
+            (_, "fuel") => "wood_log",
+            (_, "metal") => "ore_gold",
+            (i, _) => material_icon(i),
         },
         _ => "backpack",
+    }
+}
+
+/// The first tag of an item (`""` when it has none).
+fn tag(def: &engine_rpg::ItemDef) -> &str {
+    def.tags.first().map_or("", String::as_str)
+}
+
+/// Materials without a telling tag, by name.
+fn material_icon(id: &str) -> &'static str {
+    match id {
+        "herbs" | "marsh_fibre" | "lamplight_moss" | "marrowfruit" => "herb",
+        "leather" | "fungal_cloth" => "cloak",
+        "lamp_oil" | "cloudwater" | "blackwater_lacquer" => "elixir",
+        "black_powder" | "embalming_salt" | "soul_gems" | "stormglass" => "crystal_glow",
+        "iron_ingot" | "steel_ingot" | "nest_metal" => "ore_iron",
+        "gold" | "silver" => "ore_gold",
+        "avarren_heartwood" => "wood_log",
+        "bone" => "meat",
+        i if i.contains("glass") || i.contains("stone") || i.contains("glow") => "gem_emerald",
+        _ => "wood_log",
     }
 }
 
@@ -608,6 +659,16 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
             }
             RpgEvent::Fame { rose, .. } => (good_or_bad(!*rose), "dagger", "Infamy", 4.5),
             RpgEvent::Refused { .. } => (ToastKind::Bad, "coins", "", 3.5),
+            RpgEvent::Crafted { item, .. } => {
+                let icon = records.items.get(item).map_or("star", icon_for);
+                (ToastKind::Good, icon, "Made", 3.5)
+            }
+            RpgEvent::Spoiled { .. } => (ToastKind::Bad, "ui_close", "Spoiled", 3.5),
+            RpgEvent::Gathered { item, .. } => {
+                let icon = records.items.get(item).map_or("herb", icon_for);
+                (ToastKind::Info, icon, "", 2.4)
+            }
+            RpgEvent::Tasted { .. } => (ToastKind::Info, "herb", "Tasted", 3.5),
             // The going-down screen says these, and toasts them as it clears (`down`).
             RpgEvent::Defeated { .. } | RpgEvent::Woke { .. } | RpgEvent::Robbed { .. } => {
                 continue;

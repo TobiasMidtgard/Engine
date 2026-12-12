@@ -588,15 +588,21 @@ pub fn register(app: &mut App) {
     )
     .register_api(
         "rpg.give",
-        "Gives the player (or `who`) items: {item, count}. Money: item \"chit\".",
+        "Gives the player (or `who`) items: {item, count, quality: Common|Fine|Masterwork}. \
+         Money: item \"chit\".",
         r#"{"item": "healing_potion", "count": 2}"#,
         |world, args| {
             let e = who(world, &args)?;
             let item = arg_str(&args, "item")?.to_string();
             let count = arg_u32(&args, "count", 1);
+            let quality = args
+                .get("quality")
+                .and_then(Value::as_str)
+                .and_then(crate::craft::Quality::from_name)
+                .unwrap_or_default();
             let records = world.resource::<RpgRecords>().clone();
             let mut bag = world.get::<Belongings>(e).cloned().unwrap_or_default();
-            if let Err(why) = bag.add(&records, &item, count, None) {
+            if let Err(why) = bag.add_quality(&records, &item, count, quality, None) {
                 return Ok(fail(why));
             }
             world.entity_mut(e).insert(bag);
@@ -763,19 +769,21 @@ pub fn register(app: &mut App) {
                 return Ok(fail(format!("{} can't be used like that", def.name)));
             };
             let mut bag = world.get::<Belongings>(e).cloned().ok_or("carries nothing")?;
-            if let Err(why) = bag.remove(&item, 1) {
-                return Ok(fail(why));
-            }
+            // The best made of them first: a Fine draught works a quarter again as strongly.
+            let Some(quality) = bag.take_best(&item) else {
+                return Ok(fail(format!("no {} carried", def.name)));
+            };
             world.entity_mut(e).insert(bag);
+            let k = quality.potency();
             if let Some(mut v) = world.get_mut::<Vitals>(e) {
                 if u.over_s > 0.0 {
-                    v.healing += u.heal;
+                    v.healing += u.heal * k;
                     v.healing_rate = v.healing / u.over_s;
                 } else {
-                    v.health = (v.health + u.heal).min(v.max_health);
+                    v.health = (v.health + u.heal * k).min(v.max_health);
                 }
-                v.stamina = (v.stamina + u.stamina).min(v.max_stamina);
-                v.mana = (v.mana + u.mana).min(v.max_mana);
+                v.stamina = (v.stamina + u.stamina * k).min(v.max_stamina);
+                v.mana = (v.mana + u.mana * k).min(v.max_mana);
             }
             let mut stopped = false;
             if u.stops_bleeding

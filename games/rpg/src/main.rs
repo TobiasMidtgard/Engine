@@ -35,6 +35,7 @@
 mod arena;
 mod beds;
 mod builder;
+mod craft;
 mod doors;
 mod down;
 mod farmer;
@@ -308,6 +309,7 @@ fn main() {
     standing::register(&mut app);
     down::register(&mut app);
     footing::register(&mut app);
+    craft::register(&mut app);
     app.add_systems(
         Startup,
         (

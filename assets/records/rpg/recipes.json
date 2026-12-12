@@ -1,0 +1,1934 @@
+{
+ "kind": "recipe",
+ "records": [
+  {
+   "id": "ash_water",
+   "name": "Ash-water",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "ashroot",
+     "count": 1
+    },
+    {
+     "item": "dune_rose",
+     "count": 1
+    }
+   ],
+   "output": "ash_water",
+   "rank": "Apprentice",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Cool",
+    "Heal"
+   ],
+   "note": "Soothes burns; halves Fire damage for two minutes"
+  },
+  {
+   "id": "berserk_draught",
+   "name": "Berserk draught",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "red_ember_berries",
+     "count": 1
+    },
+    {
+     "item": "bulls_horn_root",
+     "count": 1
+    },
+    {
+     "item": "demon_horn",
+     "count": 1,
+     "or": [
+      "vampire_blood"
+     ]
+    }
+   ],
+   "output": "berserk_draught",
+   "rank": "Adept",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Rage",
+    "Strength",
+    "Warmth"
+   ],
+   "note": "+40% damage, −30% armour for 45 seconds"
+  },
+  {
+   "id": "black_powder",
+   "name": "Black powder",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "guano",
+     "count": 1
+    },
+    {
+     "item": "brimstone",
+     "count": 1
+    },
+    {
+     "item": "charcoal",
+     "count": 1
+    }
+   ],
+   "output": "black_powder",
+   "rank": "Apprentice",
+   "hours": 1.0,
+   "exact": true,
+   "note": "Firearms, mining and the occasional wall. Licence in most cities."
+  },
+  {
+   "id": "blackroot",
+   "name": "Blackroot",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "raw_blackroot",
+     "count": 1
+    },
+    {
+     "item": "ghost_orchid",
+     "count": 1
+    },
+    {
+     "item": "wolfsbane",
+     "count": 1
+    }
+   ],
+   "output": "blackroot",
+   "rank": "Master",
+   "perk": "poisoner",
+   "hours": 0.5,
+   "base": "wine",
+   "effects": [
+    "Harm",
+    "Still heart",
+    "Weaken"
+   ],
+   "note": "Kills within a day. Only a Masterwork clean-blood tonic, drunk in the first hour, saves the drinker"
+  },
+  {
+   "id": "blackwater_lacquer",
+   "name": "Blackwater lacquer",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "saltreed",
+     "count": 1
+    },
+    {
+     "item": "eel_oil",
+     "count": 1
+    }
+   ],
+   "output": "blackwater_lacquer",
+   "rank": "Adept",
+   "hours": 1.0,
+   "exact": true,
+   "note": "Rot-proofing for wood and leather, as Heronwick makes it"
+  },
+  {
+   "id": "bone_knit_salve",
+   "name": "Bone-knit salve",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "woundwort",
+     "count": 1
+    },
+    {
+     "item": "salt_crab_shell",
+     "count": 1
+    },
+    {
+     "item": "antler",
+     "count": 1
+    }
+   ],
+   "output": "bone_knit_salve",
+   "rank": "Adept",
+   "hours": 0.5,
+   "base": "fat",
+   "effects": [
+    "Mend",
+    "Sour"
+   ],
+   "note": "Mends one fracture overnight, or unlocks a locked knee at once"
+  },
+  {
+   "id": "bull_tonic",
+   "name": "Bull tonic",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "bulls_horn_root",
+     "count": 1
+    },
+    {
+     "item": "red_ember_berries",
+     "count": 1
+    }
+   ],
+   "output": "bull_tonic",
+   "rank": "Apprentice",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Strength",
+    "Rage"
+   ],
+   "note": "+25% melee damage for a minute"
+  },
+  {
+   "id": "choking_smoke",
+   "name": "Choking smoke",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "guano",
+     "count": 1
+    },
+    {
+     "item": "sneezewort",
+     "count": 1
+    }
+   ],
+   "output": "choking_smoke",
+   "rank": "Novice",
+   "hours": 0.5,
+   "base": "smoke_jar",
+   "effects": [
+    "Choke",
+    "Sour"
+   ],
+   "note": "Blinds and chokes everyone in a corridor for 15 seconds"
+  },
+  {
+   "id": "clarity",
+   "name": "Clarity",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "glass_sage",
+     "count": 1
+    },
+    {
+     "item": "mire_lily",
+     "count": 1
+    }
+   ],
+   "output": "clarity",
+   "rank": "Apprentice",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Clarity"
+   ],
+   "note": "50 mana, and a quarter fewer fizzles for a minute"
+  },
+  {
+   "id": "clean_blood_tonic",
+   "name": "Clean-blood tonic",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "pilgrims_balm",
+     "count": 1
+    },
+    {
+     "item": "mire_lily",
+     "count": 1
+    }
+   ],
+   "output": "clean_blood_tonic",
+   "rank": "Apprentice",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Cleanse"
+   ],
+   "note": "Cures common poisons and fevers"
+  },
+  {
+   "id": "deaths_door",
+   "name": "Death's door",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "ghost_orchid",
+     "count": 1
+    },
+    {
+     "item": "hushmoss",
+     "count": 1
+    }
+   ],
+   "output": "deaths_door",
+   "rank": "Expert",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Still heart"
+   ],
+   "note": "Your heart stops for an hour and starts again. Fools anyone but a necromancer."
+  },
+  {
+   "id": "drunkards_draught",
+   "name": "Drunkard's draught",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "dusk_poppy",
+     "count": 1
+    },
+    {
+     "item": "wisp_light",
+     "count": 1
+    }
+   ],
+   "output": "drunkards_draught",
+   "rank": "Adept",
+   "hours": 0.5,
+   "base": "spirit",
+   "effects": [
+    "Visions"
+   ],
+   "note": "The drinker seems drunk, or a drunk seems sober, for an hour"
+  },
+  {
+   "id": "embalming_salt",
+   "name": "Embalming salt",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "sea_salt",
+     "count": 1
+    },
+    {
+     "item": "saltreed",
+     "count": 1
+    },
+    {
+     "item": "thyme",
+     "count": 1
+    }
+   ],
+   "output": "embalming_salt",
+   "rank": "Novice",
+   "hours": 1.0,
+   "exact": true,
+   "note": "Keeps a body or a ham for a season"
+  },
+  {
+   "id": "fever_mask",
+   "name": "Fever mask",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "ghost_orchid",
+     "count": 1
+    },
+    {
+     "item": "black_feathers",
+     "count": 1
+    }
+   ],
+   "output": "fever_mask",
+   "rank": "Expert",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Still heart",
+    "Visions"
+   ],
+   "note": "You look gravely ill for a day: a way out of a cell, or into a hospital"
+  },
+  {
+   "id": "gill_drink",
+   "name": "Gill-drink",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "mire_lung",
+     "count": 1
+    },
+    {
+     "item": "eel_oil",
+     "count": 1
+    }
+   ],
+   "output": "gill_drink",
+   "rank": "Expert",
+   "hours": 0.5,
+   "base": "cloudwater",
+   "effects": [
+    "Breath"
+   ],
+   "note": "Breathe water for three minutes"
+  },
+  {
+   "id": "glow_jar",
+   "name": "Glow jar",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "glowcap",
+     "count": 1
+    },
+    {
+     "item": "glow_glands",
+     "count": 1
+    },
+    {
+     "item": "eel_oil",
+     "count": 1
+    }
+   ],
+   "output": "glow_jar",
+   "rank": "Novice",
+   "hours": 1.0,
+   "exact": true,
+   "note": "A lamp that needs no fire, for a week"
+  },
+  {
+   "id": "grey_fever_cure",
+   "name": "Grey fever cure",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "lamplight_moss",
+     "count": 1
+    },
+    {
+     "item": "pilgrims_balm",
+     "count": 1
+    },
+    {
+     "item": "marrowfruit",
+     "count": 1,
+     "or": [
+      "leech_spit"
+     ]
+    }
+   ],
+   "output": "grey_fever_cure",
+   "rank": "Expert",
+   "hours": 0.5,
+   "base": "cloudwater",
+   "effects": [
+    "Cleanse",
+    "Heal"
+   ],
+   "note": "Cures the grey fever"
+  },
+  {
+   "id": "healing_potion",
+   "name": "Healing potion",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "woundwort",
+     "count": 1
+    },
+    {
+     "item": "healing_moss",
+     "count": 1
+    },
+    {
+     "item": "dune_rose",
+     "count": 1
+    }
+   ],
+   "output": "healing_potion",
+   "rank": "Apprentice",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Heal",
+    "Mend"
+   ],
+   "note": "60 health over 3 seconds"
+  },
+  {
+   "id": "lock_acid",
+   "name": "Lock acid",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "brimstone",
+     "count": 1
+    },
+    {
+     "item": "sea_salt",
+     "count": 1
+    }
+   ],
+   "output": "lock_acid",
+   "rank": "Adept",
+   "hours": 1.0,
+   "exact": true,
+   "note": "Eats through a lock in a minute, loudly and smokily"
+  },
+  {
+   "id": "mending_draught",
+   "name": "Mending draught",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "woundwort",
+     "count": 1
+    },
+    {
+     "item": "healing_moss",
+     "count": 1
+    }
+   ],
+   "output": "mending_draught",
+   "rank": "Novice",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Heal"
+   ],
+   "note": "30 health over 20 seconds"
+  },
+  {
+   "id": "night_eyes",
+   "name": "Night eyes",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "glowcap",
+     "count": 1
+    },
+    {
+     "item": "glow_glands",
+     "count": 1
+    }
+   ],
+   "output": "night_eyes",
+   "rank": "Apprentice",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Night eyes",
+    "Glow"
+   ],
+   "note": "See in the dark for an hour"
+  },
+  {
+   "id": "nightcap",
+   "name": "Nightcap",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "dusk_poppy",
+     "count": 1
+    },
+    {
+     "item": "mire_lily",
+     "count": 1
+    }
+   ],
+   "output": "nightcap",
+   "rank": "Apprentice",
+   "hours": 0.5,
+   "base": "wine",
+   "effects": [
+    "Sleep"
+   ],
+   "note": "Heavy sleep for four hours, from one cup"
+  },
+  {
+   "id": "nightcap_strong",
+   "name": "Nightcap, strong",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "dusk_poppy",
+     "count": 1
+    },
+    {
+     "item": "mire_lily",
+     "count": 1
+    },
+    {
+     "item": "black_feathers",
+     "count": 1
+    }
+   ],
+   "output": "nightcap",
+   "rank": "Adept",
+   "hours": 0.5,
+   "base": "wine",
+   "effects": [
+    "Sleep",
+    "Visions",
+    "Still heart"
+   ],
+   "note": "Sleep that a dose too many makes permanent"
+  },
+  {
+   "id": "quickening",
+   "name": "Quickening",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "quickthorn",
+     "count": 1
+    },
+    {
+     "item": "storm_feathers",
+     "count": 1
+    },
+    {
+     "item": "glass_sage",
+     "count": 1
+    }
+   ],
+   "output": "quickening",
+   "rank": "Expert",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Quicken",
+    "Clarity"
+   ],
+   "note": "The world slows by a fifth for 30 seconds"
+  },
+  {
+   "id": "second_wind",
+   "name": "Second wind",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "snowbell",
+     "count": 1
+    },
+    {
+     "item": "healing_moss",
+     "count": 1
+    }
+   ],
+   "output": "second_wind",
+   "rank": "Novice",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Stamina"
+   ],
+   "note": "All your stamina, at once"
+  },
+  {
+   "id": "silver_dust",
+   "name": "Silver dust",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "silver_filings",
+     "count": 1
+    },
+    {
+     "item": "wolfsbane",
+     "count": 1
+    }
+   ],
+   "output": "silver_dust",
+   "rank": "Novice",
+   "hours": 0.5,
+   "base": "dust",
+   "effects": [
+    "Bane"
+   ],
+   "note": "Burns vampires and werebeasts where it lands, and stops them changing shape for a minute"
+  },
+  {
+   "id": "sleeping_smoke",
+   "name": "Sleeping smoke",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "dusk_poppy",
+     "count": 1
+    },
+    {
+     "item": "mire_lily",
+     "count": 1
+    }
+   ],
+   "output": "sleeping_smoke",
+   "rank": "Adept",
+   "hours": 0.5,
+   "base": "smoke_jar",
+   "effects": [
+    "Sleep"
+   ],
+   "note": "Sends a room to sleep for a minute; for an hour in a small room, and a small person may not wake"
+  },
+  {
+   "id": "slow_grey",
+   "name": "Slow grey",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "grave_dust",
+     "count": 1
+    },
+    {
+     "item": "hushmoss",
+     "count": 1
+    },
+    {
+     "item": "rat_tail",
+     "count": 1
+    }
+   ],
+   "output": "slow_grey",
+   "rank": "Expert",
+   "perk": "poisoner",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Still heart",
+    "Weaken",
+    "Harm"
+   ],
+   "note": "Imitates the grey fever: weeks of decline that look natural"
+  },
+  {
+   "id": "sneezing_powder",
+   "name": "Sneezing powder",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "sneezewort",
+     "count": 1
+    },
+    {
+     "item": "rat_tail",
+     "count": 1
+    }
+   ],
+   "output": "sneezing_powder",
+   "rank": "Novice",
+   "hours": 0.5,
+   "base": "dust",
+   "effects": [
+    "Sour"
+   ],
+   "note": "A dog loses your scent; a guard loses his patience"
+  },
+  {
+   "id": "stoneblood",
+   "name": "Stoneblood",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "dusk_poppy",
+     "count": 1
+    },
+    {
+     "item": "pilgrims_balm",
+     "count": 1
+    },
+    {
+     "item": "leech_spit",
+     "count": 1
+    }
+   ],
+   "output": "stoneblood",
+   "rank": "Expert",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Numb",
+    "Cleanse"
+   ],
+   "note": "Ignore injury penalties for two minutes"
+  },
+  {
+   "id": "truth_wine",
+   "name": "Truth wine",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "dusk_poppy",
+     "count": 1
+    },
+    {
+     "item": "mind_shards",
+     "count": 1
+    },
+    {
+     "item": "glow",
+     "count": 1
+    }
+   ],
+   "output": "truth_wine",
+   "rank": "Master",
+   "hours": 0.5,
+   "base": "wine",
+   "effects": [
+    "Visions",
+    "Clarity"
+   ],
+   "note": "The drinker answers three questions truthfully, and remembers asking"
+  },
+  {
+   "id": "ward_chalk",
+   "name": "Ward chalk",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "salt_crab_shell",
+     "count": 1
+    },
+    {
+     "item": "silver_filings",
+     "count": 1
+    }
+   ],
+   "output": "ward_chalk",
+   "rank": "Apprentice",
+   "hours": 1.0,
+   "exact": true,
+   "note": "Shows wards and magical traps (see Tools)"
+  },
+  {
+   "id": "warmth",
+   "name": "Warmth",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "snowbell",
+     "count": 1
+    },
+    {
+     "item": "red_ember_berries",
+     "count": 1
+    }
+   ],
+   "output": "warmth",
+   "rank": "Novice",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Warmth"
+   ],
+   "note": "Cold can't hurt you for an hour"
+  },
+  {
+   "id": "wolfsbane_coating",
+   "name": "Wolfsbane coating",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "wolfsbane",
+     "count": 1
+    },
+    {
+     "item": "wolf_fangs",
+     "count": 1
+    },
+    {
+     "item": "silver_filings",
+     "count": 1
+    }
+   ],
+   "output": "wolfsbane_coating",
+   "rank": "Novice",
+   "hours": 0.5,
+   "base": "oil",
+   "effects": [
+    "Harm",
+    "Bane"
+   ],
+   "note": "4 damage a second for 6 seconds, and slows; doubled on werebeasts"
+  },
+  {
+   "id": "bread",
+   "name": "Bread",
+   "craft": "cooking",
+   "station": "kitchen",
+   "inputs": [
+    {
+     "item": "#flour",
+     "count": 1
+    }
+   ],
+   "output": "bread",
+   "rank": "Novice",
+   "hours": 1.0
+  },
+  {
+   "id": "crab_boil",
+   "name": "Crab boil",
+   "craft": "cooking",
+   "station": "fire",
+   "inputs": [
+    {
+     "item": "crab",
+     "count": 1
+    },
+    {
+     "item": "#salt",
+     "count": 1
+    },
+    {
+     "item": "citrus",
+     "count": 1
+    }
+   ],
+   "output": "crab_boil",
+   "rank": "Novice",
+   "hours": 0.5,
+   "note": "Well fed: Swim speed +20%"
+  },
+  {
+   "id": "fish_soup",
+   "name": "Fish soup",
+   "craft": "cooking",
+   "station": "fire",
+   "inputs": [
+    {
+     "item": "#fish",
+     "count": 1
+    },
+    {
+     "item": "#root",
+     "count": 1
+    },
+    {
+     "item": "#salt",
+     "count": 1
+    }
+   ],
+   "output": "fish_soup",
+   "rank": "Novice",
+   "hours": 1.0,
+   "note": "Well fed: Warmth for an hour"
+  },
+  {
+   "id": "flour",
+   "name": "Flour",
+   "craft": "cooking",
+   "station": "kitchen",
+   "inputs": [
+    {
+     "item": "wheat",
+     "count": 2
+    }
+   ],
+   "output": "flour",
+   "rank": "Novice",
+   "hours": 0.5
+  },
+  {
+   "id": "goat_and_barley",
+   "name": "Goat and barley",
+   "craft": "cooking",
+   "station": "fire",
+   "inputs": [
+    {
+     "item": "goat_meat",
+     "count": 1
+    },
+    {
+     "item": "barley",
+     "count": 1
+    },
+    {
+     "item": "thyme",
+     "count": 1
+    }
+   ],
+   "output": "goat_and_barley",
+   "rank": "Novice",
+   "hours": 1.0,
+   "note": "Well fed: Warmth: cold can't hurt you for four hours"
+  },
+  {
+   "id": "grilled_fish",
+   "name": "Grilled fish",
+   "craft": "cooking",
+   "station": "fire",
+   "inputs": [
+    {
+     "item": "#fish",
+     "count": 1
+    }
+   ],
+   "output": "grilled_fish",
+   "rank": "Novice",
+   "hours": 0.5
+  },
+  {
+   "id": "hunters_stew",
+   "name": "Hunter's stew",
+   "craft": "cooking",
+   "station": "fire",
+   "inputs": [
+    {
+     "item": "venison",
+     "or": [
+      "boar_meat"
+     ],
+     "count": 1
+    },
+    {
+     "item": "#root",
+     "count": 1
+    },
+    {
+     "item": "thyme",
+     "count": 1
+    }
+   ],
+   "output": "hunters_stew",
+   "rank": "Novice",
+   "hours": 1.0,
+   "note": "Well fed: Health recovers out of combat twice as fast"
+  },
+  {
+   "id": "jerky",
+   "name": "Jerky",
+   "craft": "cooking",
+   "station": "fire",
+   "inputs": [
+    {
+     "item": "#meat",
+     "count": 1
+    },
+    {
+     "item": "#salt",
+     "count": 1
+    }
+   ],
+   "output": "jerky",
+   "rank": "Apprentice",
+   "hours": 2.0,
+   "note": "Keeps a season"
+  },
+  {
+   "id": "march_rations",
+   "name": "March rations",
+   "craft": "cooking",
+   "station": "kitchen",
+   "inputs": [
+    {
+     "item": "barley",
+     "count": 1
+    },
+    {
+     "item": "jerky",
+     "count": 1
+    },
+    {
+     "item": "#fat",
+     "count": 1
+    },
+    {
+     "item": "#salt",
+     "count": 1
+    }
+   ],
+   "output": "march_rations",
+   "rank": "Expert",
+   "hours": 2.0,
+   "note": "Keeps two years"
+  },
+  {
+   "id": "mushroom_pie",
+   "name": "Mushroom pie",
+   "craft": "cooking",
+   "station": "kitchen",
+   "inputs": [
+    {
+     "item": "#mushroom",
+     "count": 1
+    },
+    {
+     "item": "fungal_flour",
+     "count": 1
+    },
+    {
+     "item": "butter",
+     "count": 1
+    }
+   ],
+   "output": "mushroom_pie",
+   "rank": "Novice",
+   "hours": 1.0,
+   "note": "Well fed: +10 carry weight"
+  },
+  {
+   "id": "porridge",
+   "name": "Porridge",
+   "craft": "cooking",
+   "station": "fire",
+   "inputs": [
+    {
+     "item": "barley",
+     "or": [
+      "oats"
+     ],
+     "count": 1
+    }
+   ],
+   "output": "porridge",
+   "rank": "Novice",
+   "hours": 0.5,
+   "note": "Well fed: Stamina recovers 10% faster"
+  },
+  {
+   "id": "potted_boar",
+   "name": "Potted boar",
+   "craft": "cooking",
+   "station": "kitchen",
+   "inputs": [
+    {
+     "item": "boar_meat",
+     "count": 1
+    },
+    {
+     "item": "#fat",
+     "count": 1
+    },
+    {
+     "item": "#salt",
+     "count": 1
+    }
+   ],
+   "output": "potted_boar",
+   "rank": "Expert",
+   "hours": 2.0,
+   "note": "Keeps a year"
+  },
+  {
+   "id": "roast_meat",
+   "name": "Roast meat",
+   "craft": "cooking",
+   "station": "fire",
+   "inputs": [
+    {
+     "item": "#meat",
+     "count": 1
+    }
+   ],
+   "output": "roast_meat",
+   "rank": "Novice",
+   "hours": 0.5
+  },
+  {
+   "id": "smoked_eel",
+   "name": "Smoked eel",
+   "craft": "cooking",
+   "station": "fire",
+   "inputs": [
+    {
+     "item": "eel",
+     "count": 1
+    }
+   ],
+   "output": "smoked_eel",
+   "rank": "Expert",
+   "hours": 4.0,
+   "note": "Keeps a year"
+  },
+  {
+   "id": "trail_bread",
+   "name": "Trail bread",
+   "craft": "cooking",
+   "station": "kitchen",
+   "inputs": [
+    {
+     "item": "#flour",
+     "count": 1
+    },
+    {
+     "item": "#salt",
+     "count": 1
+    },
+    {
+     "item": "#fruit",
+     "count": 1
+    }
+   ],
+   "output": "trail_bread",
+   "rank": "Apprentice",
+   "hours": 1.0,
+   "note": "Keeps a season"
+  },
+  {
+   "id": "boiled_leather_cuirass",
+   "name": "Boiled-leather cuirass",
+   "craft": "leatherwork",
+   "station": "workbench",
+   "inputs": [
+    {
+     "item": "heavy_leather",
+     "count": 3
+    }
+   ],
+   "output": "boiled_leather_cuirass",
+   "rank": "Apprentice",
+   "hours": 2.0,
+   "note": "Armour 8"
+  },
+  {
+   "id": "fur_wolf_pelt",
+   "name": "Fur (wolf pelt)",
+   "craft": "leatherwork",
+   "station": "rack",
+   "inputs": [
+    {
+     "item": "wolf_pelt",
+     "count": 1
+    }
+   ],
+   "output": "fur",
+   "rank": "Novice",
+   "hours": 6.0
+  },
+  {
+   "id": "hunters_coat",
+   "name": "Hunter's coat",
+   "craft": "leatherwork",
+   "station": "workbench",
+   "inputs": [
+    {
+     "item": "leather",
+     "count": 3
+    },
+    {
+     "item": "fur",
+     "count": 1
+    }
+   ],
+   "output": "hunters_coat",
+   "rank": "Apprentice",
+   "hours": 2.0,
+   "note": "Armour 6, and Warmth"
+  },
+  {
+   "id": "jerkin",
+   "name": "Jerkin",
+   "craft": "leatherwork",
+   "station": "workbench",
+   "inputs": [
+    {
+     "item": "leather",
+     "count": 3
+    }
+   ],
+   "output": "jerkin",
+   "rank": "Novice",
+   "hours": 2.0,
+   "note": "Armour 6"
+  },
+  {
+   "id": "lacquered_jack",
+   "name": "Lacquered jack",
+   "craft": "leatherwork",
+   "station": "workbench",
+   "inputs": [
+    {
+     "item": "leather",
+     "count": 3
+    },
+    {
+     "item": "blackwater_lacquer",
+     "count": 1
+    }
+   ],
+   "output": "lacquered_jack",
+   "rank": "Adept",
+   "hours": 2.0,
+   "note": "Armour 8, and never rots"
+  },
+  {
+   "id": "leather_strips",
+   "name": "Leather strips",
+   "craft": "leatherwork",
+   "station": "workbench",
+   "inputs": [
+    {
+     "item": "leather",
+     "count": 1
+    }
+   ],
+   "output": "leather_strip",
+   "count": 4,
+   "rank": "Novice",
+   "hours": 0.25
+  },
+  {
+   "id": "padded_jack",
+   "name": "Padded jack",
+   "craft": "leatherwork",
+   "station": "workbench",
+   "inputs": [
+    {
+     "item": "cloth",
+     "count": 4
+    }
+   ],
+   "output": "padded_jack",
+   "rank": "Novice",
+   "hours": 2.0,
+   "note": "Armour 4"
+  },
+  {
+   "id": "padding",
+   "name": "Padding",
+   "craft": "leatherwork",
+   "station": "workbench",
+   "inputs": [
+    {
+     "item": "cloth",
+     "count": 2
+    }
+   ],
+   "output": "padding",
+   "rank": "Novice",
+   "hours": 0.5
+  },
+  {
+   "id": "tan_bear_pelt",
+   "name": "Heavy leather (bear pelt)",
+   "craft": "leatherwork",
+   "station": "rack",
+   "inputs": [
+    {
+     "item": "bear_pelt",
+     "count": 1
+    }
+   ],
+   "output": "heavy_leather",
+   "count": 2,
+   "rank": "Novice",
+   "hours": 6.0
+  },
+  {
+   "id": "tan_boar_hide",
+   "name": "Heavy leather (boar hide)",
+   "craft": "leatherwork",
+   "station": "rack",
+   "inputs": [
+    {
+     "item": "boar_hide",
+     "count": 1
+    }
+   ],
+   "output": "heavy_leather",
+   "count": 1,
+   "rank": "Novice",
+   "hours": 6.0
+  },
+  {
+   "id": "tan_deer_hide",
+   "name": "Leather (deer hide)",
+   "craft": "leatherwork",
+   "station": "rack",
+   "inputs": [
+    {
+     "item": "deer_hide",
+     "count": 1
+    }
+   ],
+   "output": "leather",
+   "count": 1,
+   "rank": "Novice",
+   "hours": 6.0
+  },
+  {
+   "id": "tan_rabbit_pelt",
+   "name": "Leather (rabbit pelts)",
+   "craft": "leatherwork",
+   "station": "rack",
+   "inputs": [
+    {
+     "item": "rabbit_pelt",
+     "count": 3
+    }
+   ],
+   "output": "leather",
+   "rank": "Novice",
+   "hours": 6.0
+  },
+  {
+   "id": "tan_wolf_pelt",
+   "name": "Leather (wolf pelt)",
+   "craft": "leatherwork",
+   "station": "rack",
+   "inputs": [
+    {
+     "item": "wolf_pelt",
+     "count": 1
+    }
+   ],
+   "output": "leather",
+   "count": 1,
+   "rank": "Novice",
+   "hours": 6.0
+  },
+  {
+   "id": "arming_sword",
+   "name": "Arming sword",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 2
+    },
+    {
+     "item": "leather_strip",
+     "count": 1
+    }
+   ],
+   "output": "arming_sword",
+   "rank": "Novice",
+   "hours": 2.0
+  },
+  {
+   "id": "bearded_axe",
+   "name": "Bearded axe",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 2
+    },
+    {
+     "item": "timber",
+     "count": 1
+    }
+   ],
+   "output": "bearded_axe",
+   "rank": "Apprentice",
+   "hours": 2.0
+  },
+  {
+   "id": "brigandine",
+   "name": "Brigandine",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 3
+    },
+    {
+     "item": "leather",
+     "count": 2
+    },
+    {
+     "item": "cloth",
+     "count": 1
+    }
+   ],
+   "output": "brigandine",
+   "rank": "Adept",
+   "perk": "armourer",
+   "hours": 5.0
+  },
+  {
+   "id": "cuirass",
+   "name": "Cuirass",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 5
+    },
+    {
+     "item": "leather_strip",
+     "count": 2
+    }
+   ],
+   "output": "cuirass",
+   "rank": "Adept",
+   "perk": "armourer",
+   "hours": 6.0
+  },
+  {
+   "id": "cutlass",
+   "name": "Cutlass",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 2
+    },
+    {
+     "item": "leather_strip",
+     "count": 1
+    },
+    {
+     "item": "brass",
+     "count": 1
+    }
+   ],
+   "output": "cutlass",
+   "rank": "Apprentice",
+   "hours": 2.0
+  },
+  {
+   "id": "dirk",
+   "name": "Dirk",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 1
+    },
+    {
+     "item": "leather_strip",
+     "count": 1
+    }
+   ],
+   "output": "dirk",
+   "rank": "Novice",
+   "hours": 1.0
+  },
+  {
+   "id": "flanged_mace",
+   "name": "Flanged mace",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 3
+    },
+    {
+     "item": "timber",
+     "count": 1
+    }
+   ],
+   "output": "flanged_mace",
+   "rank": "Apprentice",
+   "hours": 2.0
+  },
+  {
+   "id": "gauntlets",
+   "name": "Gauntlets",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 1
+    },
+    {
+     "item": "leather",
+     "count": 1
+    }
+   ],
+   "output": "gauntlets",
+   "rank": "Apprentice",
+   "hours": 2.0
+  },
+  {
+   "id": "great_axe",
+   "name": "Great axe",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 4
+    },
+    {
+     "item": "timber",
+     "count": 2
+    }
+   ],
+   "output": "great_axe",
+   "rank": "Adept",
+   "perk": "weaponsmith",
+   "hours": 4.0
+  },
+  {
+   "id": "greatsword",
+   "name": "Greatsword",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 4
+    },
+    {
+     "item": "leather_strip",
+     "count": 2
+    }
+   ],
+   "output": "greatsword",
+   "rank": "Adept",
+   "perk": "weaponsmith",
+   "hours": 4.0
+  },
+  {
+   "id": "hatchet",
+   "name": "Hatchet",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 1
+    },
+    {
+     "item": "timber",
+     "count": 1
+    }
+   ],
+   "output": "hatchet",
+   "rank": "Novice",
+   "hours": 1.0
+  },
+  {
+   "id": "helm",
+   "name": "Helm",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "iron_ingot",
+     "count": 2
+    },
+    {
+     "item": "padding",
+     "count": 1
+    }
+   ],
+   "output": "helm",
+   "rank": "Novice",
+   "hours": 2.0
+  },
+  {
+   "id": "longsword",
+   "name": "Longsword",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 3
+    },
+    {
+     "item": "leather_strip",
+     "count": 1
+    }
+   ],
+   "output": "longsword",
+   "rank": "Adept",
+   "hours": 3.0
+  },
+  {
+   "id": "mail_chausses",
+   "name": "Mail chausses",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 2
+    }
+   ],
+   "output": "mail_chausses",
+   "rank": "Apprentice",
+   "hours": 3.0
+  },
+  {
+   "id": "mail_coif",
+   "name": "Mail coif",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 2
+    }
+   ],
+   "output": "mail_coif",
+   "rank": "Apprentice",
+   "hours": 3.0
+  },
+  {
+   "id": "mail_shirt",
+   "name": "Mail shirt",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 4
+    },
+    {
+     "item": "padding",
+     "count": 1
+    }
+   ],
+   "output": "mail_shirt",
+   "rank": "Apprentice",
+   "hours": 6.0
+  },
+  {
+   "id": "plate_arms",
+   "name": "Plate arms",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 3
+    },
+    {
+     "item": "leather_strip",
+     "count": 2
+    }
+   ],
+   "output": "plate_arms",
+   "rank": "Adept",
+   "perk": "armourer",
+   "hours": 4.0
+  },
+  {
+   "id": "plate_legs",
+   "name": "Plate legs",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 3
+    },
+    {
+     "item": "leather_strip",
+     "count": 2
+    }
+   ],
+   "output": "plate_legs",
+   "rank": "Adept",
+   "perk": "armourer",
+   "hours": 4.0
+  },
+  {
+   "id": "round_shield",
+   "name": "Round shield",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "iron_ingot",
+     "count": 1
+    },
+    {
+     "item": "timber",
+     "count": 3
+    },
+    {
+     "item": "leather",
+     "count": 1
+    }
+   ],
+   "output": "round_shield",
+   "rank": "Novice",
+   "hours": 2.0
+  },
+  {
+   "id": "sabre",
+   "name": "Sabre",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 2
+    },
+    {
+     "item": "leather_strip",
+     "count": 1
+    },
+    {
+     "item": "brass",
+     "count": 1
+    }
+   ],
+   "output": "sabre",
+   "rank": "Apprentice",
+   "hours": 2.0
+  },
+  {
+   "id": "short_spear",
+   "name": "Short spear",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 1
+    },
+    {
+     "item": "timber",
+     "count": 2
+    }
+   ],
+   "output": "short_spear",
+   "rank": "Novice",
+   "hours": 1.0
+  },
+  {
+   "id": "smelt_bog_iron",
+   "name": "Iron ingot (bog iron)",
+   "craft": "smithing",
+   "station": "smelter",
+   "inputs": [
+    {
+     "item": "bog_iron",
+     "count": 3
+    }
+   ],
+   "output": "iron_ingot",
+   "rank": "Novice",
+   "hours": 0.5
+  },
+  {
+   "id": "smelt_iron_ingot",
+   "name": "Iron ingot",
+   "craft": "smithing",
+   "station": "smelter",
+   "inputs": [
+    {
+     "item": "iron_ore",
+     "count": 2
+    }
+   ],
+   "output": "iron_ingot",
+   "rank": "Novice",
+   "hours": 0.5
+  },
+  {
+   "id": "smelt_silver",
+   "name": "Silver",
+   "craft": "smithing",
+   "station": "smelter",
+   "inputs": [
+    {
+     "item": "silver_ore",
+     "count": 2
+    }
+   ],
+   "output": "silver",
+   "rank": "Expert",
+   "hours": 0.5
+  },
+  {
+   "id": "smelt_steel_ingot",
+   "name": "Steel ingot",
+   "craft": "smithing",
+   "station": "smelter",
+   "inputs": [
+    {
+     "item": "iron_ingot",
+     "count": 1
+    },
+    {
+     "item": "charcoal",
+     "count": 1
+    }
+   ],
+   "output": "steel_ingot",
+   "rank": "Novice",
+   "hours": 0.5
+  },
+  {
+   "id": "tower_shield",
+   "name": "Tower shield",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 2
+    },
+    {
+     "item": "timber",
+     "count": 5
+    },
+    {
+     "item": "leather",
+     "count": 1
+    }
+   ],
+   "output": "tower_shield",
+   "rank": "Apprentice",
+   "hours": 3.0
+  },
+  {
+   "id": "war_hammer",
+   "name": "War hammer",
+   "craft": "smithing",
+   "station": "anvil",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 4
+    },
+    {
+     "item": "timber",
+     "count": 2
+    }
+   ],
+   "output": "war_hammer",
+   "rank": "Adept",
+   "perk": "weaponsmith",
+   "hours": 4.0
+  }
+ ]
+}

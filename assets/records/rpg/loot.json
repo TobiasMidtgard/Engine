@@ -541,6 +541,38 @@
     },
     {
      "level": 1,
+     "item": "iron_ore",
+     "count": [
+      2,
+      4
+     ]
+    },
+    {
+     "level": 1,
+     "item": "charcoal",
+     "count": [
+      2,
+      5
+     ]
+    },
+    {
+     "level": 1,
+     "item": "leather_strip",
+     "count": [
+      2,
+      6
+     ]
+    },
+    {
+     "level": 1,
+     "item": "leather",
+     "count": [
+      1,
+      3
+     ]
+    },
+    {
+     "level": 1,
      "list": "weapon_common"
     },
     {
@@ -568,6 +600,22 @@
      "count": [
       4,
       8
+     ]
+    },
+    {
+     "level": 1,
+     "item": "bread",
+     "count": [
+      2,
+      5
+     ]
+    },
+    {
+     "level": 1,
+     "item": "flour",
+     "count": [
+      2,
+      5
      ]
     },
     {
@@ -670,6 +718,47 @@
     },
     {
      "level": 1,
+     "item": "turnip",
+     "count": [
+      3,
+      6
+     ]
+    },
+    {
+     "level": 1,
+     "item": "onion",
+     "count": [
+      2,
+      5
+     ]
+    },
+    {
+     "level": 1,
+     "item": "barley",
+     "count": [
+      2,
+      4
+     ]
+    },
+    {
+     "level": 1,
+     "item": "thyme",
+     "count": [
+      1,
+      3
+     ]
+    },
+    {
+     "level": 1,
+     "item": "mutton",
+     "count": [
+      1,
+      2
+     ],
+     "chance": 0.6
+    },
+    {
+     "level": 1,
      "item": "ration",
      "count": [
       1,
@@ -732,6 +821,42 @@
       2,
       5
      ]
+    },
+    {
+     "level": 1,
+     "item": "healing_moss",
+     "count": [
+      2,
+      5
+     ]
+    },
+    {
+     "level": 1,
+     "item": "snowbell",
+     "count": [
+      1,
+      3
+     ],
+     "chance": 0.6
+    },
+    {
+     "level": 1,
+     "item": "pilgrims_balm",
+     "count": [
+      1,
+      2
+     ],
+     "chance": 0.4
+    },
+    {
+     "level": 1,
+     "item": "mire_lily",
+     "chance": 0.3
+    },
+    {
+     "level": 1,
+     "item": "field_alchemy_kit",
+     "chance": 0.3
     },
     {
      "level": 1,

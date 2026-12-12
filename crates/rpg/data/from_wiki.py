@@ -8,7 +8,7 @@ the item's `note`.
 
     python3 crates/rpg/data/from_wiki.py      # from the repository root
 
-Writes assets/records/rpg/{skills,items,origins,keepsakes,loot,factions,outlooks}.json, the engine's records
+Writes assets/records/rpg/{skills,items,recipes,origins,keepsakes,loot,factions,outlooks}.json, the engine's records
 format (`{"kind": "item", "records": [...]}`, engine_world::records), so mods override them
 field by field through the plugin load order.
 """
@@ -687,12 +687,380 @@ def items():
     thing("lantern", "Lantern", "misc", 1.0, 6, effect="Lights the way, held or hung")
     thing("cheese_wedge", "Wedge of cheese", "food", 0.4, 4, stack=10, use={"stamina": 15},
           effect="Gnawed at one end")
+    crafting_items(add, out, like, thing)
     for book in books():
         add(book)
     for item in out.values():
         for k in [k for k, v in item.items() if v is None]:
             del item[k]
     return sorted(out.values(), key=lambda i: (i["category"], i["id"]))
+
+
+# ---------------------------------------------------------------- crafting
+
+# The plain brew of one effect: "<word> brew" (crafting/alchemy.md "How brewing works").
+BREW_WORD = {
+    "Heal": "Healing", "Mend": "Mending", "Stamina": "Stamina", "Clarity": "Clarity",
+    "Warmth": "Warming", "Cool": "Cooling", "Breath": "Breathing", "Night eyes": "Night-eye",
+    "Glow": "Glowing", "Cleanse": "Cleansing", "Strength": "Strength", "Quicken": "Quickening",
+    "Numb": "Numbing", "Steady": "Steadying", "Rage": "Rage", "Visions": "Vision",
+    "Sleep": "Sleeping", "Still heart": "Still-heart", "Sour": "Sour", "Choke": "Choking",
+    "Weaken": "Weakening", "Paralyse": "Paralysing", "Harm": "Harming", "Bane": "Bane",
+}
+# What a plain brew does when drunk, where the rules can do it now.
+BREW_USE = {
+    "Heal": {"heal": 30, "over_s": 10}, "Mend": {"heal": 10, "stops_bleeding": True},
+    "Stamina": {"stamina": 50}, "Clarity": {"mana": 40},
+}
+# Ingredients named like another item.
+INGREDIENT_ID = {"Blackroot": "raw_blackroot"}
+INGREDIENT_NAME = {"raw_blackroot": "Raw blackroot"}
+
+
+def effects_table():
+    return [(c[0], c[1], c[2]) for c in rows("crafting/alchemy.md", "Effect | In a potion")]
+
+
+def ingredient_rows():
+    """(name, where, effects, note, value) of every alchemy ingredient (crafting/alchemy.md)."""
+    known = {e for e, _, _ in effects_table()}
+    out = []
+    for cells in all_tables("crafting/alchemy.md", "Ingredient | "):
+        name = cells[0].split(",")[0].strip()
+        first, _, rest = cells[2].partition(". ")
+        fx = [f.strip().rstrip(".") for f in first.split(",")]
+        if not all(f in known for f in fx):
+            continue  # Changed parts: a different effect every time
+        out.append((name, cells[1], fx, rest.strip().rstrip(".") or None, chits(cells[3])))
+    return out
+
+
+def restores(text):
+    use = {}
+    for what, key in (("health", "heal"), ("stamina", "stamina"), ("mana", "mana")):
+        m = re.search(r"(\d+)\s+" + what, text)
+        if m:
+            use[key] = int(m.group(1))
+    if "heal" in use:
+        use["over_s"] = 60
+    return use or None
+
+
+# Dishes: value in chits (cooking.md leaves prices open).
+DISH_VALUE = {
+    "roast_meat": 5, "grilled_fish": 4, "bread": 2, "porridge": 2, "hunters_stew": 10,
+    "fish_soup": 8, "mushroom_pie": 9, "crab_boil": 9, "goat_and_barley": 9, "trail_bread": 6,
+    "jerky": 5, "smoked_eel": 8, "potted_boar": 10, "march_rations": 14,
+}
+
+
+def crafting_items(add, out, like, thing):
+    """Ingredients with their effects, plain brews, cooking's ingredients and dishes, ore,
+    hides and the smith's and leatherworker's parts (wiki crafting/*.md)."""
+    for name, where, fx, note, value in ingredient_rows():
+        iid = INGREDIENT_ID.get(name, slug(name))
+        if iid in out:  # glow, lamplight moss, marrowfruit, marsh viper venom
+            out[iid]["effects"] = fx
+            continue
+        add({"id": iid, "name": INGREDIENT_NAME.get(iid, name), "category": "ingredient",
+             "type": "Alchemy ingredient", "effects": fx, "where": where, "effect": note,
+             "weight_kg": 0.1, "value_chits": value or 0, "for_sale": value is not None,
+             "rarity": "Fine" if (value or 0) >= 10 else "Common", "stack": 99})
+    for effect, potion, poison in effects_table():
+        add({"id": "brew_" + slug(effect), "name": f"{BREW_WORD[effect]} brew",
+             "category": "potion" if potion else "poison", "type": "Brew", "effects": [effect],
+             "effect": potion or poison, "use": BREW_USE.get(effect), "weight_kg": 0.3,
+             "value_chits": 6 if potion else 8, "rarity": "Common", "stack": 20,
+             "note": "a plain brew of one effect; value filled in by from_wiki.py"})
+
+    # Cooking's ingredients (cooking.md "Ingredients"; the Valley's sheep and turnips too).
+    def raw(iid, name, v, tags, w=0.3, heal=0, cat="ingredient", where=None):
+        add({"id": iid, "name": name, "category": cat,
+             "type": "Food" if cat == "food" else "Cooking ingredient", "tags": tags,
+             "weight_kg": w, "value_chits": v, "rarity": "Common", "stack": 50,
+             "use": {"heal": heal, "over_s": 20} if heal else None, "where": where})
+
+    for iid, name, v, tags in (("wheat", "Wheat", 1, ["grain"]), ("barley", "Barley", 1, ["grain"]),
+                               ("oats", "Oats", 1, ["grain"]), ("flour", "Flour", 2, ["flour"]),
+                               ("fungal_flour", "Fungal flour", 1, ["flour"]),
+                               ("rice", "Rice", 1, ["grain"]), ("lentils", "Lentils", 2, ["pulse"]),
+                               ("butter", "Butter", 2, ["fat"]), ("honey", "Honey", 2, ["sweet"]),
+                               ("olives", "Olives", 2, ["fruit"])):
+        raw(iid, name, v, tags, w=0.5)
+    for iid, name, v, tags, heal in (
+            ("venison", "Venison", 2, ["meat"], 3), ("rabbit_meat", "Rabbit", 2, ["meat"], 3),
+            ("boar_meat", "Boar", 3, ["meat"], 3), ("goat_meat", "Goat", 3, ["meat"], 3),
+            ("mutton", "Mutton", 2, ["meat"], 3), ("river_fish", "River fish", 2, ["fish"], 3),
+            ("smoked_fish", "Smoked fish", 3, ["fish"], 8), ("eel", "Eel", 3, ["fish"], 3),
+            ("crab", "Crab", 4, ["shellfish"], 3), ("mussels", "Mussels", 1, ["shellfish"], 2),
+            ("turnip", "Turnip", 1, ["root"], 2), ("onion", "Onion", 1, ["root"], 1),
+            ("mineral_root", "Mineral-root", 1, ["root"], 2),
+            ("lotus_root", "Lotus root", 1, ["root"], 2), ("mushrooms", "Mushrooms", 1, ["mushroom"], 2),
+            ("citrus", "Citrus", 2, ["fruit"], 3), ("dates", "Dates", 2, ["fruit"], 3),
+            ("grapes", "Grapes", 2, ["fruit"], 3)):
+        raw(iid, name, v, tags, heal=heal, cat="food")
+    out["apple"]["tags"] = ["fruit"]
+    for iid, tags in (("thyme", ["herb"]), ("sea_salt", ["salt"]), ("bear_fat", ["fat"]),
+                      ("glowcap", ["mushroom"])):
+        out[iid]["tags"] = tags
+    thing("wine", "Wine", "food", 0.8, 4, stack=20, use={"heal": 15, "over_s": 30},
+          effect="Tipsy; a base for potions that hides the taste in someone's cup")
+    thing("spirit", "Spirit", "food", 0.5, 5, stack=20, use={"stamina": 10},
+          effect="Tipsy; a base for potions")
+    thing("lamp_oil", "Lamp oil", "material", 0.5, 2, stack=20,
+          effect="Burns in a lantern; a base for blade coatings")
+
+    # Dishes (cooking.md "Everyday", "Rations and preserves").
+    for cells in rows("crafting/cooking.md", "Dish | Ingredients | Station | Restores | Well fed"):
+        iid = slug(cells[0])
+        add({"id": iid, "name": cells[0], "category": "food", "type": "Meal",
+             "use": restores(cells[3]), "effect": ("Well fed: " + cells[4]) if cells[4] else None,
+             "weight_kg": 0.5, "value_chits": DISH_VALUE.get(iid, 4), "rarity": "Common",
+             "stack": 10})
+    for cells in rows("crafting/cooking.md", "Food | Ingredients | Rank | Keeps | Restores"):
+        iid = slug(cells[0])
+        if iid not in DISH_VALUE:
+            continue
+        add({"id": iid, "name": cells[0], "category": "food", "type": "Ration",
+             "use": restores(cells[4]), "effect": f"Keeps {cells[3].lower()}",
+             "weight_kg": 0.3, "value_chits": DISH_VALUE[iid], "rarity": "Common", "stack": 20})
+
+    # Ore and the smith's parts (smithing.md "Ore and where to find it", "What you can make").
+    for iid, name, w, v, tags, where in (
+            ("iron_ore", "Iron ore", 1.5, 2, ["ore"], "Greystair's old pits; the Long Ridges"),
+            ("bog_iron", "Bog iron", 1.5, 1, ["ore"], "The Middle River's marshes: a third slag"),
+            ("silver_ore", "Silver ore", 1.5, 8, ["ore"], "Esk Stair"),
+            ("charcoal", "Charcoal", 1.0, 1, ["fuel"], "Charcoal burners, a chit a sack"),
+            ("leather_strip", "Leather strip", 0.1, 2, ["leather"], None),
+            ("padding", "Padding", 0.5, 3, ["cloth"], None),
+            ("cloth", "Linen cloth", 0.3, 3, ["cloth"], None),
+            ("brass", "Brass", 0.5, 6, ["metal"], None),
+            ("heavy_leather", "Heavy leather", 1.2, 10, ["leather"], None),
+            ("fur", "Fur", 0.8, 8, ["fur"], None),
+            ("deer_hide", "Deer hide", 2.0, 4, ["hide"], "Red deer"),
+            ("wolf_pelt", "Wolf pelt", 1.5, 6, ["hide"], "Wolves"),
+            ("rabbit_pelt", "Rabbit pelt", 0.2, 1, ["hide"], "Rabbits"),
+            ("boar_hide", "Boar hide", 2.5, 5, ["hide"], "Wild boar"),
+            ("bear_pelt", "Bear pelt", 5.0, 15, ["hide"], "Brown bears")):
+        add({"id": iid, "name": name, "category": "material", "type": "Material", "tags": tags,
+             "weight_kg": w, "value_chits": v, "rarity": "Common", "stack": 99, "where": where})
+    # Light armour made at the workbench (smithing.md "Leatherwork").
+    like("jerkin", id="padded_jack", name="Padded jack", value_chits=12, weight_kg=2.4,
+         armour={"weight": "Light", "rating": 4, "poise": 1.2})
+    like("jerkin", id="hunters_coat", name="Hunter's coat", value_chits=40, weight_kg=3.2,
+         armour={"weight": "Light", "rating": 6, "poise": 1.8},
+         effect="Fur-lined: keeps out the cold like a Warmth potion")
+    like("jerkin", id="boiled_leather_cuirass", name="Boiled-leather cuirass", value_chits=45,
+         weight_kg=4.0, armour={"weight": "Light", "rating": 8, "poise": 2.4})
+    # What alchemy's bench recipes make that isn't an item yet.
+    thing("glow_jar", "Glow jar", "misc", 0.4, 8, stack=10,
+          effect="A lamp that needs no fire, for a week")
+    thing("black_powder", "Black powder", "material", 0.5, 10, stack=20,
+          effect="Firearms, mining and the occasional wall. Licence in most cities")
+    thing("embalming_salt", "Embalming salt", "material", 0.3, 5, stack=20,
+          effect="Keeps a body or a ham for a season")
+
+
+def ingredient_id(name):
+    n = name.strip().lower().removeprefix("ground ")
+    return {"blackroot": "raw_blackroot"}.get(n, slug(n))
+
+
+def recipe_inputs(text):
+    """'Woundwort, healing moss, marrowfruit or leech spit' -> inputs with alternatives."""
+    out = []
+    for part in re.split(r",\s*", text):
+        alts = [ingredient_id(p) for p in part.split(" or ")]
+        rec = {"item": alts[0], "count": 1}
+        if alts[1:]:
+            rec["or"] = alts[1:]
+        out.append(rec)
+    return out
+
+
+def rank_perk(text):
+    parts = [p.strip() for p in text.split(",")]
+    return parts[0], (slug(parts[1]) if len(parts) > 1 else None)
+
+
+def forge_hours(text):
+    t = text.lower()
+    if t.startswith("half"):
+        return 0.5
+    m = re.match(r"([\d.]+)", t)
+    return float(m.group(1)) if m else 1.0
+
+
+def smith_parts(text):
+    """'Leather strip, brass for the guard' -> inputs; None when a part isn't an item."""
+    names = {"leather strip": "leather_strip", "leather strips": "leather_strip",
+             "leather straps": "leather_strip", "timber": "timber", "leather": "leather",
+             "padding": "padding", "cloth": "cloth", "brass": "brass", "fur": "fur",
+             "heavy leather": "heavy_leather", "blackwater lacquer": "blackwater_lacquer"}
+    out = []
+    for p in re.split(r",\s*", text.strip()):
+        if not p:
+            continue
+        m = re.match(r"(\d+)\s+(.*)", p)
+        n, what = (int(m.group(1)), m.group(2)) if m else (1, p)
+        what = re.sub(r" for the .*", "", what.lower().removeprefix("a ").strip())
+        if what not in names:
+            return None
+        out.append({"item": names[what], "count": 2 if what == "leather straps" else n})
+    return out
+
+
+# Smithing rows that name an item by another name, or two items.
+SMITH_IDS = {
+    "Dagger": ["dirk"], "Sabre or cutlass": ["sabre", "cutlass"],
+    "Great axe or war hammer": ["great_axe", "war_hammer"], "Iron helm": ["helm"],
+    "Mail hood, mail chausses": ["mail_coif", "mail_chausses"], "Plate cuirass": ["cuirass"],
+    "Plate arms, plate legs": ["plate_arms", "plate_legs"], "Leather jerkin": ["jerkin"],
+}
+
+# Cooking: what each dish takes (cooking.md's words made into inputs) and where.
+COOK = {
+    "roast_meat": ([{"item": "#meat"}], "fire", "Novice", 0.5),
+    "grilled_fish": ([{"item": "#fish"}], "fire", "Novice", 0.5),
+    "bread": ([{"item": "#flour"}], "kitchen", "Novice", 1.0),
+    "porridge": ([{"item": "barley", "or": ["oats"]}], "fire", "Novice", 0.5),
+    "hunters_stew": ([{"item": "venison", "or": ["boar_meat"]}, {"item": "#root"},
+                      {"item": "thyme"}], "fire", "Novice", 1.0),
+    "fish_soup": ([{"item": "#fish"}, {"item": "#root"}, {"item": "#salt"}], "fire", "Novice", 1.0),
+    "mushroom_pie": ([{"item": "#mushroom"}, {"item": "fungal_flour"}, {"item": "butter"}],
+                     "kitchen", "Novice", 1.0),
+    "crab_boil": ([{"item": "crab"}, {"item": "#salt"}, {"item": "citrus"}], "fire", "Novice", 0.5),
+    "goat_and_barley": ([{"item": "goat_meat"}, {"item": "barley"}, {"item": "thyme"}], "fire",
+                        "Novice", 1.0),
+    "trail_bread": ([{"item": "#flour"}, {"item": "#salt"}, {"item": "#fruit"}], "kitchen",
+                    "Apprentice", 1.0),
+    "jerky": ([{"item": "#meat"}, {"item": "#salt"}], "fire", "Apprentice", 2.0),
+    "smoked_eel": ([{"item": "eel"}], "fire", "Expert", 4.0),
+    "potted_boar": ([{"item": "boar_meat"}, {"item": "#fat"}, {"item": "#salt"}], "kitchen",
+                    "Expert", 2.0),
+    "march_rations": ([{"item": "barley"}, {"item": "jerky"}, {"item": "#fat"}, {"item": "#salt"}],
+                      "kitchen", "Expert", 2.0),
+}
+
+# Alchemy's bench recipes (followed exactly): the wiki's recipe words as inputs.
+BENCH = {
+    "lock_acid": ["brimstone", "sea_salt"], "ward_chalk": ["salt_crab_shell", "silver_filings"],
+    "glow_jar": ["glowcap", "glow_glands", "eel_oil"],
+    "blackwater_lacquer": ["saltreed", "eel_oil"],
+    "black_powder": ["guano", "brimstone", "charcoal"],
+    "embalming_salt": ["sea_salt", "saltreed", "thyme"],
+}
+
+POTION_BASE = {"water": "water", "water or spirit": "water", "spirit": "spirit", "wine": "wine",
+               "bear fat": "fat", "cloudwater": "cloudwater", "smoke jar": "smoke_jar",
+               "dust": "dust", "oil": "oil"}
+
+
+def recipes(items):
+    """Every recipe in crafting/*.md that makes an item there is (records kind `recipe`)."""
+    out = {}
+
+    def recipe(rid, **kw):
+        rec = {"id": rid, **{k: v for k, v in kw.items() if v is not None}}
+        for i in rec["inputs"]:
+            i.setdefault("count", 1)
+            for o in [i["item"], *i.get("or", [])]:
+                assert o.startswith("#") or o in items, (rid, o)
+        assert rec["output"] in items, (rid, rec["output"])
+        assert rid not in out, rid
+        out[rid] = rec
+
+    def shared(ins):
+        counts = {}
+        for i in ins:
+            for e in items[i["item"]].get("effects", []):
+                counts[e] = counts.get(e, 0) + 1
+        return [e for e, n in counts.items() if n >= 2]
+
+    skipped = []
+    # Alchemy's potions, tonics, thieves' brews, poisons and dark brews.
+    for header, (n, i, b, r, note) in (
+            ("Potion | Ingredients | Base | Rank | Strength", (0, 1, 2, 3, 4)),
+            ("Potion | Ingredients | Rank | Strength | The catch", (0, 1, None, 2, 3)),
+            ("Potion | Ingredients | Base | Rank | What it does", (0, 1, 2, 3, 4)),
+            ("Poison | Ingredients | Base | Rank | What it does", (0, 1, 2, 3, 4)),
+            ("Brew | Ingredients | Rank | What it does", (0, 1, None, 2, 3))):
+        for cells in rows("crafting/alchemy.md", header):
+            rid = slug(cells[n])
+            output = {"nightcap_strong": "nightcap"}.get(rid, rid)
+            ins = recipe_inputs(cells[i])
+            if output not in items or any(x["item"] not in items for x in ins):
+                skipped.append(cells[n])
+                continue
+            rank, perk = rank_perk(cells[r])
+            fx = shared(ins)
+            recipe(rid, name=cells[n], craft="alchemy", station="bench", inputs=ins,
+                   output=output, rank=rank, perk=perk, hours=0.5,
+                   base=POTION_BASE[cells[b].lower()] if b is not None else "water",
+                   effects=fx, exact=not fx or None, note=cells[note])
+    for cells in rows("crafting/alchemy.md", "Product | Recipe | Rank | Used for"):
+        rid = slug(cells[0])
+        recipe(rid, name=cells[0], craft="alchemy", station="bench",
+               inputs=[{"item": x} for x in BENCH[rid]], output=rid, rank=cells[2], hours=1.0,
+               exact=True, note=cells[3])
+    # Smelting and smithing (smithing.md).
+    for out_id, ins, rank in (("iron_ingot", [{"item": "iron_ore", "count": 2}], "Novice"),
+                              ("steel_ingot", [{"item": "iron_ingot"}, {"item": "charcoal"}],
+                               "Novice"),
+                              ("silver", [{"item": "silver_ore", "count": 2}], "Expert")):
+        recipe("smelt_" + out_id, name=items[out_id]["name"], craft="smithing", station="smelter",
+               inputs=ins, output=out_id, rank=rank, hours=0.5)
+    recipe("smelt_bog_iron", name="Iron ingot (bog iron)", craft="smithing", station="smelter",
+           inputs=[{"item": "bog_iron", "count": 3}], output="iron_ingot", rank="Novice",
+           hours=0.5)
+    for cells in all_tables("crafting/smithing.md", "Item | Ingots | Other parts | Rank"):
+        m = re.match(r"(\d+)\s*(iron|silver|stormglass)?", cells[1])
+        metal = {"iron": "iron_ingot", None: "steel_ingot"}.get(m.group(2)) if m else None
+        other = smith_parts(cells[2]) if cells[2] else []
+        ids = SMITH_IDS.get(cells[0], [slug(cells[0])])
+        if metal is None or other is None or any(x not in items for x in ids):
+            skipped.append(cells[0])
+            continue
+        rank, perk = rank_perk(cells[3])
+        for iid in ids:
+            recipe(iid, name=items[iid]["name"], craft="smithing", station="anvil",
+                   inputs=[{"item": metal, "count": int(m.group(1))}] + other, output=iid,
+                   rank=rank, perk=perk, hours=forge_hours(cells[4]))
+    # Leatherwork: tanning on the rack, cutting and sewing at the workbench.
+    for hide, makes, n in (("deer_hide", "leather", 1), ("wolf_pelt", "leather", 1),
+                           ("boar_hide", "heavy_leather", 1), ("bear_pelt", "heavy_leather", 2)):
+        recipe("tan_" + hide, name=f"{items[makes]['name']} ({items[hide]['name'].lower()})",
+               craft="leatherwork", station="rack", inputs=[{"item": hide}], output=makes,
+               count=n, rank="Novice", hours=6.0)
+    recipe("tan_rabbit_pelt", name="Leather (rabbit pelts)", craft="leatherwork", station="rack",
+           inputs=[{"item": "rabbit_pelt", "count": 3}], output="leather", rank="Novice",
+           hours=6.0)
+    recipe("fur_wolf_pelt", name="Fur (wolf pelt)", craft="leatherwork", station="rack",
+           inputs=[{"item": "wolf_pelt"}], output="fur", rank="Novice", hours=6.0)
+    recipe("leather_strips", name="Leather strips", craft="leatherwork", station="workbench",
+           inputs=[{"item": "leather"}], output="leather_strip", count=4, rank="Novice",
+           hours=0.25)
+    recipe("padding", name="Padding", craft="leatherwork", station="workbench",
+           inputs=[{"item": "cloth", "count": 2}], output="padding", rank="Novice", hours=0.5)
+    for cells in rows("crafting/smithing.md", "Light armour | Materials | Rank | Armour"):
+        ids = SMITH_IDS.get(cells[0], [slug(cells[0])])
+        ins = smith_parts(cells[1])
+        if ins is None or any(x not in items for x in ids):
+            skipped.append(cells[0])
+            continue
+        for iid in ids:
+            recipe(iid, name=items[iid]["name"], craft="leatherwork", station="workbench",
+                   inputs=ins, output=iid, rank=cells[2], hours=2.0, note=f"Armour {cells[3]}")
+    # Cooking.
+    recipe("flour", name="Flour", craft="cooking", station="kitchen",
+           inputs=[{"item": "wheat", "count": 2}], output="flour", rank="Novice", hours=0.5)
+    for iid, (ins, station, rank, hours) in COOK.items():
+        recipe(iid, name=items[iid]["name"], craft="cooking", station=station,
+               inputs=[dict(x) for x in ins], output=iid, rank=rank, hours=hours,
+               note=items[iid].get("effect"))
+    if skipped:
+        print("recipes skipped (no item for them yet): " + ", ".join(skipped))
+    return sorted(out.values(), key=lambda r: (r["craft"], r["id"]))
 
 
 # ---------------------------------------------------------------- books
@@ -896,11 +1264,18 @@ def loot():
             {"level": 1, "item": "pitchfork", "chance": 0.7},
             {"level": 1, "item": "iron_ingot", "count": [2, 5]},
             {"level": 1, "item": "steel_ingot", "count": [0, 2]},
+            # What a smith works with (crafting/smithing.md).
+            {"level": 1, "item": "iron_ore", "count": [2, 4]},
+            {"level": 1, "item": "charcoal", "count": [2, 5]},
+            {"level": 1, "item": "leather_strip", "count": [2, 6]},
+            {"level": 1, "item": "leather", "count": [1, 3]},
             {"level": 1, "list": "weapon_common"}, {"level": 1, "list": "weapon_common"},
             {"level": 1, "list": "armour_light"},
             {"level": 1, "item": "the_long_strike", "chance": 0.3}]},
         {"id": "baker_stock", "use_all": True, "entries": [
             {"level": 1, "item": "festival_bread", "count": [4, 8]},
+            {"level": 1, "item": "bread", "count": [2, 5]},
+            {"level": 1, "item": "flour", "count": [2, 5]},
             {"level": 1, "item": "ration", "count": [3, 6]},
             {"level": 1, "item": "apple", "count": [2, 5]},
             {"level": 1, "item": "cheese_wedge", "count": [1, 3]}]},
@@ -914,6 +1289,11 @@ def loot():
             {"level": 1, "item": "apple", "count": [4, 9]},
             {"level": 1, "item": "cheese_wedge", "count": [1, 3]},
             {"level": 1, "item": "herbs", "count": [1, 4]},
+            {"level": 1, "item": "turnip", "count": [3, 6]},
+            {"level": 1, "item": "onion", "count": [2, 5]},
+            {"level": 1, "item": "barley", "count": [2, 4]},
+            {"level": 1, "item": "thyme", "count": [1, 3]},
+            {"level": 1, "item": "mutton", "count": [1, 2], "chance": 0.6},
             {"level": 1, "item": "ration", "count": [1, 3]},
             {"level": 1, "item": "lamplight_cap", "count": [1, 3], "chance": 0.4}]},
         {"id": "healer_stock", "use_all": True, "entries": [
@@ -923,6 +1303,12 @@ def loot():
             {"level": 1, "item": "clean_blood_tonic", "chance": 0.5},
             {"level": 1, "item": "bone_knit_salve", "chance": 0.3},
             {"level": 1, "item": "herbs", "count": [2, 5]},
+            # Ingredients the Valley doesn't grow (crafting/alchemy.md).
+            {"level": 1, "item": "healing_moss", "count": [2, 5]},
+            {"level": 1, "item": "snowbell", "count": [1, 3], "chance": 0.6},
+            {"level": 1, "item": "pilgrims_balm", "count": [1, 2], "chance": 0.4},
+            {"level": 1, "item": "mire_lily", "chance": 0.3},
+            {"level": 1, "item": "field_alchemy_kit", "chance": 0.3},
             {"level": 1, "item": "a_hedge_herbal", "chance": 0.5}]},
         {"id": "coppersmith_stock", "use_all": True, "entries": [
             {"level": 1, "item": "lantern", "count": [1, 2]},
@@ -1057,6 +1443,7 @@ def outlooks():
 def main():
     data = {"skill": skills(), "item": items()}
     ids = {i["id"] for i in data["item"]}
+    data["recipe"] = recipes({i["id"]: i for i in data["item"]})
     data["origin"] = origins(ids)
     data["keepsake"] = keepsakes()
     data["loot"] = loot()

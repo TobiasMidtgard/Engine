@@ -93,6 +93,32 @@
    "stack": 1
   },
   {
+   "id": "boiled_leather_cuirass",
+   "name": "Boiled-leather cuirass",
+   "category": "armour",
+   "type": "Light",
+   "slots": [
+    "body"
+   ],
+   "armour": {
+    "weight": "Light",
+    "rating": 8,
+    "poise": 2.4
+   },
+   "weight_kg": 4.0,
+   "value_chits": 45,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.16,
+     0.11,
+     0.07
+    ]
+   },
+   "stack": 1
+  },
+  {
    "id": "boots",
    "name": "Boots",
    "category": "armour",
@@ -402,6 +428,33 @@
    "stack": 1
   },
   {
+   "id": "hunters_coat",
+   "name": "Hunter's coat",
+   "category": "armour",
+   "type": "Light",
+   "slots": [
+    "body"
+   ],
+   "armour": {
+    "weight": "Light",
+    "rating": 6,
+    "poise": 1.8
+   },
+   "weight_kg": 3.2,
+   "value_chits": 40,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.16,
+     0.11,
+     0.07
+    ]
+   },
+   "stack": 1,
+   "effect": "Fur-lined: keeps out the cold like a Warmth potion"
+  },
+  {
    "id": "hushwalker_cloak",
    "name": "Hushwalker cloak",
    "category": "armour",
@@ -693,6 +746,32 @@
    },
    "look": {
     "top": "gambeson"
+   },
+   "stack": 1
+  },
+  {
+   "id": "padded_jack",
+   "name": "Padded jack",
+   "category": "armour",
+   "type": "Light",
+   "slots": [
+    "body"
+   ],
+   "armour": {
+    "weight": "Light",
+    "rating": 4,
+    "poise": 1.2
+   },
+   "weight_kg": 2.4,
+   "value_chits": 12,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.16,
+     0.11,
+     0.07
+    ]
    },
    "stack": 1
   },
@@ -1624,7 +1703,41 @@
    "use": {
     "heal": 4,
     "over_s": 20
+   },
+   "tags": [
+    "fruit"
+   ]
+  },
+  {
+   "id": "boar_meat",
+   "name": "Boar",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "meat"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
    }
+  },
+  {
+   "id": "bread",
+   "name": "Bread",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 10,
+    "over_s": 60
+   },
+   "weight_kg": 0.5,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 10
   },
   {
    "id": "cheese_wedge",
@@ -1639,6 +1752,90 @@
     "stamina": 15
    },
    "effect": "Gnawed at one end"
+  },
+  {
+   "id": "citrus",
+   "name": "Citrus",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fruit"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "crab",
+   "name": "Crab",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "shellfish"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 4,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "crab_boil",
+   "name": "Crab boil",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 40,
+    "stamina": 30,
+    "over_s": 60
+   },
+   "effect": "Well fed: Swim speed +20%",
+   "weight_kg": 0.5,
+   "value_chits": 9,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
+   "id": "dates",
+   "name": "Dates",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fruit"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "eel",
+   "name": "Eel",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fish"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
   },
   {
    "id": "festival_bread",
@@ -1656,6 +1853,117 @@
    "effect": "Orath's festival loaf"
   },
   {
+   "id": "fish_soup",
+   "name": "Fish soup",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 40,
+    "stamina": 40,
+    "over_s": 60
+   },
+   "effect": "Well fed: Warmth for an hour",
+   "weight_kg": 0.5,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
+   "id": "goat_and_barley",
+   "name": "Goat and barley",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 50,
+    "over_s": 60
+   },
+   "effect": "Well fed: Warmth: cold can't hurt you for four hours",
+   "weight_kg": 0.5,
+   "value_chits": 9,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
+   "id": "goat_meat",
+   "name": "Goat",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "meat"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "grapes",
+   "name": "Grapes",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fruit"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "grilled_fish",
+   "name": "Grilled fish",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 20,
+    "stamina": 30,
+    "over_s": 60
+   },
+   "weight_kg": 0.5,
+   "value_chits": 4,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
+   "id": "hunters_stew",
+   "name": "Hunter's stew",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 50,
+    "stamina": 50,
+    "over_s": 60
+   },
+   "effect": "Well fed: Health recovers out of combat twice as fast",
+   "weight_kg": 0.5,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
+   "id": "jerky",
+   "name": "Jerky",
+   "category": "food",
+   "type": "Ration",
+   "use": {
+    "heal": 20,
+    "over_s": 60
+   },
+   "effect": "Keeps a season",
+   "weight_kg": 0.3,
+   "value_chits": 5,
+   "rarity": "Common",
+   "stack": 20
+  },
+  {
    "id": "lamplight_cap",
    "name": "Lamplight cap",
    "category": "food",
@@ -1671,6 +1979,187 @@
    "effect": "A glowing mushroom from Rillvault's warrens"
   },
   {
+   "id": "lotus_root",
+   "name": "Lotus root",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "root"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 2,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "march_rations",
+   "name": "March rations",
+   "category": "food",
+   "type": "Ration",
+   "use": {
+    "heal": 50,
+    "stamina": 50,
+    "over_s": 60
+   },
+   "effect": "Keeps two years",
+   "weight_kg": 0.3,
+   "value_chits": 14,
+   "rarity": "Common",
+   "stack": 20
+  },
+  {
+   "id": "mineral_root",
+   "name": "Mineral-root",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "root"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 2,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "mushroom_pie",
+   "name": "Mushroom pie",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 45,
+    "over_s": 60
+   },
+   "effect": "Well fed: +10 carry weight",
+   "weight_kg": 0.5,
+   "value_chits": 9,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
+   "id": "mushrooms",
+   "name": "Mushrooms",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "mushroom"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 2,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "mussels",
+   "name": "Mussels",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "shellfish"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 2,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "mutton",
+   "name": "Mutton",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "meat"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "onion",
+   "name": "Onion",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "root"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 1,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "porridge",
+   "name": "Porridge",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 15,
+    "stamina": 40,
+    "over_s": 60
+   },
+   "effect": "Well fed: Stamina recovers 10% faster",
+   "weight_kg": 0.5,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
+   "id": "potted_boar",
+   "name": "Potted boar",
+   "category": "food",
+   "type": "Ration",
+   "use": {
+    "heal": 40,
+    "over_s": 60
+   },
+   "effect": "Keeps a year",
+   "weight_kg": 0.3,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 20
+  },
+  {
+   "id": "rabbit_meat",
+   "name": "Rabbit",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "meat"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
+  },
+  {
    "id": "ration",
    "name": "Travel ration",
    "category": "food",
@@ -1683,6 +2172,1044 @@
     "heal": 15,
     "over_s": 60
    }
+  },
+  {
+   "id": "river_fish",
+   "name": "River fish",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fish"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "roast_meat",
+   "name": "Roast meat",
+   "category": "food",
+   "type": "Meal",
+   "use": {
+    "heal": 25,
+    "stamina": 30,
+    "over_s": 60
+   },
+   "weight_kg": 0.5,
+   "value_chits": 5,
+   "rarity": "Common",
+   "stack": 10
+  },
+  {
+   "id": "smoked_eel",
+   "name": "Smoked eel",
+   "category": "food",
+   "type": "Ration",
+   "use": {
+    "heal": 35,
+    "over_s": 60
+   },
+   "effect": "Keeps a year",
+   "weight_kg": 0.3,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 20
+  },
+  {
+   "id": "smoked_fish",
+   "name": "Smoked fish",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "fish"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 8,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "spirit",
+   "name": "Spirit",
+   "category": "food",
+   "type": "Food",
+   "weight_kg": 0.5,
+   "value_chits": 5,
+   "rarity": "Common",
+   "stack": 20,
+   "use": {
+    "stamina": 10
+   },
+   "effect": "Tipsy; a base for potions"
+  },
+  {
+   "id": "trail_bread",
+   "name": "Trail bread",
+   "category": "food",
+   "type": "Ration",
+   "use": {
+    "heal": 20,
+    "stamina": 30,
+    "over_s": 60
+   },
+   "effect": "Keeps a season",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20
+  },
+  {
+   "id": "turnip",
+   "name": "Turnip",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "root"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 2,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "venison",
+   "name": "Venison",
+   "category": "food",
+   "type": "Food",
+   "tags": [
+    "meat"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50,
+   "use": {
+    "heal": 3,
+    "over_s": 20
+   }
+  },
+  {
+   "id": "wine",
+   "name": "Wine",
+   "category": "food",
+   "type": "Food",
+   "weight_kg": 0.8,
+   "value_chits": 4,
+   "rarity": "Common",
+   "stack": 20,
+   "use": {
+    "heal": 15,
+    "over_s": 30
+   },
+   "effect": "Tipsy; a base for potions that hides the taste in someone's cup"
+  },
+  {
+   "id": "antler",
+   "name": "Antler",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Strength",
+    "Mend"
+   ],
+   "where": "Red deer",
+   "weight_kg": 0.1,
+   "value_chits": 4,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "ashroot",
+   "name": "Ashroot",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Cool",
+    "Heal",
+    "Breath"
+   ],
+   "where": "Burnt ground around Ashwell, in the Pilgrim Hills",
+   "weight_kg": 0.1,
+   "value_chits": 3,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "barley",
+   "name": "Barley",
+   "category": "ingredient",
+   "type": "Cooking ingredient",
+   "tags": [
+    "grain"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "bear_fat",
+   "name": "Bear fat",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Warmth",
+    "Stamina"
+   ],
+   "where": "Brown bears",
+   "effect": "The best salve base there is",
+   "weight_kg": 0.1,
+   "value_chits": 4,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99,
+   "tags": [
+    "fat"
+   ]
+  },
+  {
+   "id": "black_feathers",
+   "name": "Black feathers",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Still heart",
+    "Visions"
+   ],
+   "where": "Marrow crows",
+   "weight_kg": 0.1,
+   "value_chits": 6,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "brimstone",
+   "name": "Brimstone",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Choke",
+    "Harm",
+    "Warmth"
+   ],
+   "where": "Demons; Arena City's markets, no questions asked",
+   "weight_kg": 0.1,
+   "value_chits": 4,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "bulls_horn_root",
+   "name": "Bull's-horn root",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Strength",
+    "Stamina",
+    "Rage"
+   ],
+   "where": "Dry riverbeds of the Black Steppe; the forest floor of the Canopy Marches",
+   "weight_kg": 0.1,
+   "value_chits": 3,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "butter",
+   "name": "Butter",
+   "category": "ingredient",
+   "type": "Cooking ingredient",
+   "tags": [
+    "fat"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "crawler_ears",
+   "name": "Crawler ears",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Night eyes",
+    "Steady"
+   ],
+   "where": "Echo-crawlers",
+   "weight_kg": 0.1,
+   "value_chits": 6,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "demon_horn",
+   "name": "Demon horn",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Rage",
+    "Strength",
+    "Warmth"
+   ],
+   "where": "Demons",
+   "effect": "Dark",
+   "weight_kg": 0.1,
+   "value_chits": 100,
+   "for_sale": true,
+   "rarity": "Fine",
+   "stack": 99
+  },
+  {
+   "id": "dune_rose",
+   "name": "Dune rose",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Heal",
+    "Mend",
+    "Cool"
+   ],
+   "where": "Rock crevices of the Sifting Desert; flowers only in the week after a Rain Day",
+   "weight_kg": 0.1,
+   "value_chits": 10,
+   "for_sale": true,
+   "rarity": "Fine",
+   "stack": 99
+  },
+  {
+   "id": "dusk_poppy",
+   "name": "Dusk poppy",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Sleep",
+    "Numb",
+    "Visions",
+    "Still heart"
+   ],
+   "where": "Fallow fields of the Tollands in summer; the moor's edge on the Grey Coast. Picked by day, it is half as strong.",
+   "weight_kg": 0.1,
+   "value_chits": 2,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "eel_oil",
+   "name": "Eel oil",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Breath",
+    "Warmth",
+    "Glow"
+   ],
+   "where": "Mire eels",
+   "weight_kg": 0.1,
+   "value_chits": 6,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "flour",
+   "name": "Flour",
+   "category": "ingredient",
+   "type": "Cooking ingredient",
+   "tags": [
+    "flour"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "frostcap_lichen",
+   "name": "Frostcap lichen",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Warmth",
+    "Steady",
+    "Weaken"
+   ],
+   "where": "Rocks above the tree line in the Whitecrowns",
+   "weight_kg": 0.1,
+   "value_chits": 3,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "fungal_flour",
+   "name": "Fungal flour",
+   "category": "ingredient",
+   "type": "Cooking ingredient",
+   "tags": [
+    "flour"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "ghost_orchid",
+   "name": "Ghost orchid",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Still heart",
+    "Visions",
+    "Clarity"
+   ],
+   "where": "Sea caves of the Grey Coast, reachable only at low tide",
+   "weight_kg": 0.1,
+   "value_chits": 20,
+   "for_sale": true,
+   "rarity": "Fine",
+   "stack": 99
+  },
+  {
+   "id": "glass_sage",
+   "name": "Glass sage",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Clarity",
+    "Steady",
+    "Quicken"
+   ],
+   "where": "The edge of the Sifting Desert; dry hills of the Sunward Coast",
+   "weight_kg": 0.1,
+   "value_chits": 4,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "glow_glands",
+   "name": "Glow glands",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Glow",
+    "Night eyes"
+   ],
+   "where": "Lantern spiders",
+   "weight_kg": 0.1,
+   "value_chits": 8,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "glowcap",
+   "name": "Glowcap",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Night eyes",
+    "Glow",
+    "Visions"
+   ],
+   "where": "Cave mouths in the Hollow Downs",
+   "weight_kg": 0.1,
+   "value_chits": 4,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99,
+   "tags": [
+    "mushroom"
+   ]
+  },
+  {
+   "id": "grave_dust",
+   "name": "Grave dust",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Still heart",
+    "Weaken",
+    "Harm"
+   ],
+   "where": "The undead",
+   "effect": "Dark",
+   "weight_kg": 0.1,
+   "value_chits": 5,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "guano",
+   "name": "Guano",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Choke",
+    "Sour"
+   ],
+   "where": "Gloomwing roosts",
+   "weight_kg": 0.1,
+   "value_chits": 1,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "healing_moss",
+   "name": "Healing moss",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Heal",
+    "Stamina",
+    "Glow"
+   ],
+   "where": "The Hollow Downs, farmed by the tonne in Rillvault",
+   "weight_kg": 0.1,
+   "value_chits": 1,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "honey",
+   "name": "Honey",
+   "category": "ingredient",
+   "type": "Cooking ingredient",
+   "tags": [
+    "sweet"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "hushmoss",
+   "name": "Hushmoss",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Steady",
+    "Still heart",
+    "Weaken"
+   ],
+   "where": "Old quarry faces in the Hushlands",
+   "weight_kg": 0.1,
+   "value_chits": 6,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "leech_spit",
+   "name": "Leech spit",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Numb",
+    "Cleanse"
+   ],
+   "where": "Giant leeches",
+   "weight_kg": 0.1,
+   "value_chits": 5,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "lentils",
+   "name": "Lentils",
+   "category": "ingredient",
+   "type": "Cooking ingredient",
+   "tags": [
+    "pulse"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "mind_shards",
+   "name": "Mind shards",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Visions",
+    "Clarity",
+    "Steady"
+   ],
+   "where": "Shardlings",
+   "weight_kg": 0.1,
+   "value_chits": 20,
+   "for_sale": true,
+   "rarity": "Fine",
+   "stack": 99
+  },
+  {
+   "id": "mire_lily",
+   "name": "Mire lily",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Clarity",
+    "Sleep",
+    "Cleanse"
+   ],
+   "where": "Still water in the Mirewood",
+   "weight_kg": 0.1,
+   "value_chits": 4,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "mire_lung",
+   "name": "Mire lung",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Breath",
+    "Stamina",
+    "Choke"
+   ],
+   "where": "Reed beds of the Mirewood and the Saltmire: a plant with air sacs",
+   "weight_kg": 0.1,
+   "value_chits": 6,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "oats",
+   "name": "Oats",
+   "category": "ingredient",
+   "type": "Cooking ingredient",
+   "tags": [
+    "grain"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "olives",
+   "name": "Olives",
+   "category": "ingredient",
+   "type": "Cooking ingredient",
+   "tags": [
+    "fruit"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "pilgrims_balm",
+   "name": "Pilgrim's balm",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Cleanse",
+    "Heal",
+    "Numb"
+   ],
+   "where": "Scrub on the dry valleys of the Pilgrim Hills",
+   "weight_kg": 0.1,
+   "value_chits": 3,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "quickthorn",
+   "name": "Quickthorn",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Quicken",
+    "Harm",
+    "Stamina"
+   ],
+   "where": "The hedges of Kestrel Vale, in the Canopy Marches",
+   "weight_kg": 0.1,
+   "value_chits": 5,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "rat_tail",
+   "name": "Rat tail",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Sour",
+    "Harm"
+   ],
+   "where": "House rats",
+   "weight_kg": 0.1,
+   "value_chits": 1,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "raw_blackroot",
+   "name": "Raw blackroot",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Harm",
+    "Still heart",
+    "Weaken"
+   ],
+   "where": "The root-gardens of the Rootdark, under Orravell. On the red pages.",
+   "weight_kg": 0.1,
+   "value_chits": 30,
+   "for_sale": true,
+   "rarity": "Fine",
+   "stack": 99
+  },
+  {
+   "id": "red_ember_berries",
+   "name": "Red-ember berries",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Rage",
+    "Strength",
+    "Warmth"
+   ],
+   "where": "Ridge thickets of the Black Steppe, in autumn",
+   "weight_kg": 0.1,
+   "value_chits": 3,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "rice",
+   "name": "Rice",
+   "category": "ingredient",
+   "type": "Cooking ingredient",
+   "tags": [
+    "grain"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "salt_crab_shell",
+   "name": "Salt-crab shell",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Mend",
+    "Sour"
+   ],
+   "where": "Salt crabs",
+   "weight_kg": 0.1,
+   "value_chits": 3,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "saltreed",
+   "name": "Saltreed",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Cleanse",
+    "Sour",
+    "Stamina"
+   ],
+   "where": "Mudflats of the Saltmire",
+   "weight_kg": 0.1,
+   "value_chits": 1,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "sea_salt",
+   "name": "Sea salt",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Cleanse",
+    "Sour"
+   ],
+   "where": "Coveport's pans on the Sunward Coast",
+   "weight_kg": 0.1,
+   "value_chits": 1,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99,
+   "tags": [
+    "salt"
+   ]
+  },
+  {
+   "id": "silver_filings",
+   "name": "Silver filings",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Bane",
+    "Cleanse"
+   ],
+   "where": "The Esk mines of the Bell Foothills and the Whitecrowns",
+   "weight_kg": 0.1,
+   "value_chits": 5,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "sneezewort",
+   "name": "Sneezewort",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Sour",
+    "Numb",
+    "Choke"
+   ],
+   "where": "Meadows of the Valley and the Tollands",
+   "weight_kg": 0.1,
+   "value_chits": 1,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "snowbell",
+   "name": "Snowbell",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Warmth",
+    "Stamina",
+    "Clarity"
+   ],
+   "where": "High meadows of the Bell Foothills and the Whitecrowns",
+   "weight_kg": 0.1,
+   "value_chits": 2,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "stalker_beak",
+   "name": "Stalker beak",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Quicken",
+    "Harm"
+   ],
+   "where": "Reed stalkers",
+   "weight_kg": 0.1,
+   "value_chits": 10,
+   "for_sale": true,
+   "rarity": "Fine",
+   "stack": 99
+  },
+  {
+   "id": "storm_feathers",
+   "name": "Storm feathers",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Quicken",
+    "Clarity"
+   ],
+   "where": "Storm hawks",
+   "weight_kg": 0.1,
+   "value_chits": 10,
+   "for_sale": true,
+   "rarity": "Fine",
+   "stack": 99
+  },
+  {
+   "id": "thyme",
+   "name": "Thyme",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Cleanse",
+    "Stamina"
+   ],
+   "where": "Terraces of the Pilgrim Hills",
+   "weight_kg": 0.1,
+   "value_chits": 1,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99,
+   "tags": [
+    "herb"
+   ]
+  },
+  {
+   "id": "vampire_blood",
+   "name": "Vampire blood",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Heal",
+    "Rage"
+   ],
+   "where": "Vampires, and it is always somebody's",
+   "effect": "Dark",
+   "weight_kg": 0.1,
+   "value_chits": 0,
+   "for_sale": false,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "venom_sacs",
+   "name": "Venom sacs",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Paralyse",
+    "Harm"
+   ],
+   "where": "Lantern spiders",
+   "weight_kg": 0.1,
+   "value_chits": 10,
+   "for_sale": true,
+   "rarity": "Fine",
+   "stack": 99
+  },
+  {
+   "id": "wheat",
+   "name": "Wheat",
+   "category": "ingredient",
+   "type": "Cooking ingredient",
+   "tags": [
+    "grain"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 50
+  },
+  {
+   "id": "white_whiskers",
+   "name": "White whiskers",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Night eyes",
+    "Quicken",
+    "Warmth"
+   ],
+   "where": "Frost lynxes",
+   "weight_kg": 0.1,
+   "value_chits": 10,
+   "for_sale": true,
+   "rarity": "Fine",
+   "stack": 99
+  },
+  {
+   "id": "wisp_light",
+   "name": "Wisp light",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Visions",
+    "Glow",
+    "Clarity"
+   ],
+   "where": "Bog wisps",
+   "weight_kg": 0.1,
+   "value_chits": 10,
+   "for_sale": true,
+   "rarity": "Fine",
+   "stack": 99
+  },
+  {
+   "id": "wolf_fangs",
+   "name": "Wolf fangs",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Strength",
+    "Harm"
+   ],
+   "where": "Wolves",
+   "weight_kg": 0.1,
+   "value_chits": 3,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "wolfsbane",
+   "name": "Wolfsbane",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Harm",
+    "Bane",
+    "Weaken"
+   ],
+   "where": "Woodland edges of the Bell Foothills",
+   "weight_kg": 0.1,
+   "value_chits": 3,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "woundwort",
+   "name": "Woundwort",
+   "category": "ingredient",
+   "type": "Alchemy ingredient",
+   "effects": [
+    "Heal",
+    "Mend",
+    "Sour"
+   ],
+   "where": "Hedgerows of the Tollands, the Valley and the Bell Foothills",
+   "weight_kg": 0.1,
+   "value_chits": 1,
+   "for_sale": true,
+   "rarity": "Common",
+   "stack": 99
   },
   {
    "id": "brinewing_feather",
@@ -1793,6 +3320,31 @@
    "note": "weight and price filled in by from_wiki.py"
   },
   {
+   "id": "bear_pelt",
+   "name": "Bear pelt",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "hide"
+   ],
+   "weight_kg": 5.0,
+   "value_chits": 15,
+   "rarity": "Common",
+   "stack": 99,
+   "where": "Brown bears"
+  },
+  {
+   "id": "black_powder",
+   "name": "Black powder",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.5,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 20,
+   "effect": "Firearms, mining and the occasional wall. Licence in most cities"
+  },
+  {
    "id": "blackwater_lacquer",
    "name": "Blackwater lacquer",
    "category": "material",
@@ -1801,6 +3353,34 @@
    "value_chits": 15,
    "rarity": "Common",
    "stack": 99
+  },
+  {
+   "id": "boar_hide",
+   "name": "Boar hide",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "hide"
+   ],
+   "weight_kg": 2.5,
+   "value_chits": 5,
+   "rarity": "Common",
+   "stack": 99,
+   "where": "Wild boar"
+  },
+  {
+   "id": "bog_iron",
+   "name": "Bog iron",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "ore"
+   ],
+   "weight_kg": 1.5,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 99,
+   "where": "The Middle River's marshes: a third slag"
   },
   {
    "id": "bone",
@@ -1817,6 +3397,19 @@
    "note": "weight and price filled in by from_wiki.py"
   },
   {
+   "id": "brass",
+   "name": "Brass",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "metal"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
    "id": "brinewing_scale",
    "name": "Brinewing scale",
    "category": "material",
@@ -1829,6 +3422,33 @@
    "rarity": "Exotic",
    "stack": 99,
    "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "charcoal",
+   "name": "Charcoal",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "fuel"
+   ],
+   "weight_kg": 1.0,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 99,
+   "where": "Charcoal burners, a chit a sack"
+  },
+  {
+   "id": "cloth",
+   "name": "Linen cloth",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "cloth"
+   ],
+   "weight_kg": 0.3,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 99
   },
   {
    "id": "cloudwater",
@@ -1857,11 +3477,49 @@
    "stack": 1
   },
   {
+   "id": "deer_hide",
+   "name": "Deer hide",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "hide"
+   ],
+   "weight_kg": 2.0,
+   "value_chits": 4,
+   "rarity": "Common",
+   "stack": 99,
+   "where": "Red deer"
+  },
+  {
+   "id": "embalming_salt",
+   "name": "Embalming salt",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.3,
+   "value_chits": 5,
+   "rarity": "Common",
+   "stack": 20,
+   "effect": "Keeps a body or a ham for a season"
+  },
+  {
    "id": "fungal_cloth",
    "name": "Fungal cloth",
    "category": "material",
    "type": "Material",
    "weight_kg": 0.3,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "fur",
+   "name": "Fur",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "fur"
+   ],
+   "weight_kg": 0.8,
    "value_chits": 8,
    "rarity": "Common",
    "stack": 99
@@ -1878,7 +3536,12 @@
    "value_chits": 50,
    "rarity": "Fine",
    "stack": 99,
-   "note": "weight and price filled in by from_wiki.py"
+   "note": "weight and price filled in by from_wiki.py",
+   "effects": [
+    "Glow",
+    "Visions",
+    "Clarity"
+   ]
   },
   {
    "id": "gold",
@@ -1893,6 +3556,19 @@
    "rarity": "Exotic",
    "stack": 99,
    "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "heavy_leather",
+   "name": "Heavy leather",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "leather"
+   ],
+   "weight_kg": 1.2,
+   "value_chits": 10,
+   "rarity": "Common",
+   "stack": 99
   },
   {
    "id": "herbs",
@@ -1940,6 +3616,31 @@
    "stack": 99
   },
   {
+   "id": "iron_ore",
+   "name": "Iron ore",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "ore"
+   ],
+   "weight_kg": 1.5,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 99,
+   "where": "Greystair's old pits; the Long Ridges"
+  },
+  {
+   "id": "lamp_oil",
+   "name": "Lamp oil",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.5,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 20,
+   "effect": "Burns in a lantern; a base for blade coatings"
+  },
+  {
    "id": "lamplight_moss",
    "name": "Lamplight moss",
    "category": "material",
@@ -1951,7 +3652,13 @@
    "value_chits": 20,
    "rarity": "Fine",
    "stack": 99,
-   "note": "weight and price filled in by from_wiki.py"
+   "note": "weight and price filled in by from_wiki.py",
+   "effects": [
+    "Cleanse",
+    "Heal",
+    "Glow",
+    "Clarity"
+   ]
   },
   {
    "id": "leather",
@@ -1960,6 +3667,19 @@
    "type": "Material",
    "weight_kg": 0.8,
    "value_chits": 6,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
+   "id": "leather_strip",
+   "name": "Leather strip",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "leather"
+   ],
+   "weight_kg": 0.1,
+   "value_chits": 2,
    "rarity": "Common",
    "stack": 99
   },
@@ -1975,7 +3695,12 @@
    "value_chits": 5,
    "rarity": "Fine",
    "stack": 99,
-   "note": "weight and price filled in by from_wiki.py"
+   "note": "weight and price filled in by from_wiki.py",
+   "effects": [
+    "Heal",
+    "Stamina",
+    "Cleanse"
+   ]
   },
   {
    "id": "marsh_fibre",
@@ -1999,6 +3724,19 @@
    "effect": "Latticeback-sifted metal dust from the Sifting Basin"
   },
   {
+   "id": "padding",
+   "name": "Padding",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "cloth"
+   ],
+   "weight_kg": 0.5,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 99
+  },
+  {
    "id": "patternwork_tiles",
    "name": "Patternwork tiles",
    "category": "material",
@@ -2013,6 +3751,20 @@
    "note": "weight and price filled in by from_wiki.py"
   },
   {
+   "id": "rabbit_pelt",
+   "name": "Rabbit pelt",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "hide"
+   ],
+   "weight_kg": 0.2,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 99,
+   "where": "Rabbits"
+  },
+  {
    "id": "silver",
    "name": "Silver",
    "category": "material",
@@ -2025,6 +3777,20 @@
    "rarity": "Fine",
    "stack": 99,
    "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "silver_ore",
+   "name": "Silver ore",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "ore"
+   ],
+   "weight_kg": 1.5,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 99,
+   "where": "Esk Stair"
   },
   {
    "id": "soul_gems",
@@ -2075,6 +3841,20 @@
    "stack": 99
   },
   {
+   "id": "wolf_pelt",
+   "name": "Wolf pelt",
+   "category": "material",
+   "type": "Material",
+   "tags": [
+    "hide"
+   ],
+   "weight_kg": 1.5,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 99,
+   "where": "Wolves"
+  },
+  {
    "id": "bandage",
    "name": "Bandage",
    "category": "misc",
@@ -2099,6 +3879,17 @@
    "value_chits": 1,
    "rarity": "Common",
    "stack": 50
+  },
+  {
+   "id": "glow_jar",
+   "name": "Glow jar",
+   "category": "misc",
+   "type": "Misc",
+   "weight_kg": 0.4,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 10,
+   "effect": "A lamp that needs no fire, for a week"
   },
   {
    "id": "lantern",
@@ -2134,6 +3925,96 @@
    "note": "weight and price filled in by from_wiki.py"
   },
   {
+   "id": "brew_bane",
+   "name": "Bane brew",
+   "category": "poison",
+   "type": "Brew",
+   "effects": [
+    "Bane"
+   ],
+   "effect": "Burns vampires and werebeasts",
+   "weight_kg": 0.3,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_choke",
+   "name": "Choking brew",
+   "category": "poison",
+   "type": "Brew",
+   "effects": [
+    "Choke"
+   ],
+   "effect": "Coughing, streaming eyes, a cleared corridor",
+   "weight_kg": 0.3,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_harm",
+   "name": "Harming brew",
+   "category": "poison",
+   "type": "Brew",
+   "effects": [
+    "Harm"
+   ],
+   "effect": "Damage over time",
+   "weight_kg": 0.3,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_paralyse",
+   "name": "Paralysing brew",
+   "category": "poison",
+   "type": "Brew",
+   "effects": [
+    "Paralyse"
+   ],
+   "effect": "Can't move, for a moment",
+   "weight_kg": 0.3,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_sour",
+   "name": "Sour brew",
+   "category": "poison",
+   "type": "Brew",
+   "effects": [
+    "Sour"
+   ],
+   "effect": "Sneezing, retching, a dog loses the scent",
+   "weight_kg": 0.3,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_weaken",
+   "name": "Weakening brew",
+   "category": "poison",
+   "type": "Brew",
+   "effects": [
+    "Weaken"
+   ],
+   "effect": "Saps stamina and strength",
+   "weight_kg": 0.3,
+   "value_chits": 8,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
    "id": "marsh_viper_venom",
    "name": "Marsh viper venom",
    "category": "poison",
@@ -2143,7 +4024,12 @@
    "value_chits": 60,
    "rarity": "Fine",
    "stack": 99,
-   "note": "weight and price filled in by from_wiki.py"
+   "note": "weight and price filled in by from_wiki.py",
+   "effects": [
+    "Paralyse",
+    "Harm",
+    "Numb"
+   ]
   },
   {
    "id": "nightcap",
@@ -2232,6 +4118,290 @@
    "rarity": "Fine",
    "stack": 99,
    "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_breath",
+   "name": "Breathing brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Breath"
+   ],
+   "effect": "Clears smoke from the lungs; strong enough, breathe water",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_clarity",
+   "name": "Clarity brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Clarity"
+   ],
+   "effect": "Restores mana; fewer fizzles",
+   "use": {
+    "mana": 40
+   },
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_cleanse",
+   "name": "Cleansing brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Cleanse"
+   ],
+   "effect": "Cures poison and disease",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_cool",
+   "name": "Cooling brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Cool"
+   ],
+   "effect": "Keeps out fire and heat; soothes burns",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_glow",
+   "name": "Glowing brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Glow"
+   ],
+   "effect": "You give off a faint light",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_heal",
+   "name": "Healing brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Heal"
+   ],
+   "effect": "Restores health",
+   "use": {
+    "heal": 30,
+    "over_s": 10
+   },
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_mend",
+   "name": "Mending brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Mend"
+   ],
+   "effect": "Closes an injury, knits a bone",
+   "use": {
+    "heal": 10,
+    "stops_bleeding": true
+   },
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_night_eyes",
+   "name": "Night-eye brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Night eyes"
+   ],
+   "effect": "See in the dark",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_numb",
+   "name": "Numbing brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Numb"
+   ],
+   "effect": "Ignore pain and injury penalties",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_quicken",
+   "name": "Quickening brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Quicken"
+   ],
+   "effect": "Faster reflexes",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_rage",
+   "name": "Rage brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Rage"
+   ],
+   "effect": "More damage, less defence",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_sleep",
+   "name": "Sleeping brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Sleep"
+   ],
+   "effect": "Rest heals faster",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_stamina",
+   "name": "Stamina brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Stamina"
+   ],
+   "effect": "Restores stamina",
+   "use": {
+    "stamina": 50
+   },
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_steady",
+   "name": "Steadying brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Steady"
+   ],
+   "effect": "Calmer casting; steady hands for locks and aim",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_still_heart",
+   "name": "Still-heart brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Still heart"
+   ],
+   "effect": "Hold your breath for longer",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_strength",
+   "name": "Strength brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Strength"
+   ],
+   "effect": "Harder blows",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_visions",
+   "name": "Vision brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Visions"
+   ],
+   "effect": "Insight, and strange dreams",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
+  },
+  {
+   "id": "brew_warmth",
+   "name": "Warming brew",
+   "category": "potion",
+   "type": "Brew",
+   "effects": [
+    "Warmth"
+   ],
+   "effect": "Keeps out cold",
+   "weight_kg": 0.3,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "note": "a plain brew of one effect; value filled in by from_wiki.py"
   },
   {
    "id": "bull_tonic",
