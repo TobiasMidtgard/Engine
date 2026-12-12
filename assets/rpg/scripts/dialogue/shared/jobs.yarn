@@ -7,12 +7,26 @@ title: Bouts
 topic: I want to fight in the arena.
 when: quest_state("first_blood") == "inactive" and speaker_tag("trainer") and regard() >= 0
 ---
-_: Three bouts. Fists, then blades, then anything goes. First blood wins. #line:ab20ed07
+_: Three bouts. Fists, then blades till first blood, then anything goes till one yields. Nobody dies in my ring. #line:ab20ed07
 -> Sign me up. #line:7a20f3e9
     <<quest start first_blood>>
     <<set $first_blood_signed to true>>
     _: Into the ring, then. #line:e343bf77
 -> Not today. #line:e1bda709
+===
+
+title: BoutAgain
+topic: Let me go again.
+when: speaker_tag("trainer") and quest_state("first_blood") == "active" and bout_can_again()
+---
+<<if bout_how() == "foul_yielded" or bout_how() == "foul_blade" or bout_how() == "foul_spell" or bout_how() == "foul_early">>
+    _: Fight clean this time, or don't fight here at all. #line:bef49175
+<<elseif bout_how() == "left">>
+    _: The ring's the ring. Stay in it. #line:d910fc63
+<<else>>
+    _: Again? Get your breath back, then into the ring. #line:b32f760c
+<<endif>>
+<<bout_again>>
 ===
 
 title: BoutsPaid

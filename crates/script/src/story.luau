@@ -401,6 +401,39 @@ local Funcs: { [string]: (...any) -> any } = {
 	answer_days = function(): number
 		return tonumber(story_info("law", nil, "answer_days")) or 0
 	end,
+	-- Bouts (bout.rs, Round 50): bout_on() whether one is being fought (or waited for) now;
+	-- of bout `id` (the last one when left out), bout_how() how it ended (yielded, first_blood,
+	-- fled, beaten, cut, gave_up, left, foul_blade, foul_spell, foul_yielded, foul_early,
+	-- killed, stopped; "" before), bout_won() / bout_lost() and bout_tries(); bout_opponent()
+	-- and bout_rules() of the last; bout_can_again() whether it can be fought again (lost or
+	-- broken off, the opponent fit); bout_fouls() the player's fouls, all told.
+	bout_on = function(): boolean
+		return story_info("bout", "", "on") == true
+	end,
+	bout_how = function(id: string?): string
+		return text_of(story_info("bout", if id == nil then "" else text_of(id), "how"))
+	end,
+	bout_won = function(id: string?): boolean
+		return story_info("bout", if id == nil then "" else text_of(id), "won") == true
+	end,
+	bout_lost = function(id: string?): boolean
+		return story_info("bout", if id == nil then "" else text_of(id), "lost") == true
+	end,
+	bout_tries = function(id: string?): number
+		return tonumber(story_info("bout", if id == nil then "" else text_of(id), "tries")) or 0
+	end,
+	bout_opponent = function(): string
+		return text_of(story_info("bout", "", "opponent"))
+	end,
+	bout_rules = function(): string
+		return text_of(story_info("bout", "", "rules"))
+	end,
+	bout_can_again = function(): boolean
+		return story_info("bout", "", "can_again") == true
+	end,
+	bout_fouls = function(): number
+		return tonumber(story_info("bout", "", "fouls")) or 0
+	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
 	event = function(field: string?): any
@@ -1735,6 +1768,15 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	-- `<<fight>>`: the speaker sets on the player (NPC AI's attack order).
 	fight = function(c): any
 		return c:service("story.law", { act = "fight", robber = c.owner and c.owner.name }, false)
+	end,
+	-- Bouts (Round 50): `<<bout_again>>` fights the last bout again, the speaker its
+	-- referee (ok() false when it can't be: why() says); `<<yield_bout>>` the player gives up
+	-- the bout going on.
+	bout_again = function(c): any
+		return c:service("story.bout", { act = "again", referee = c.owner and c.owner.name }, false)
+	end,
+	yield_bout = function(c): any
+		return c:service("story.bout", { act = "yield" }, false)
 	end,
 	-- `<<pay_wergild>>`: the wergild of a murder, paid to the slain's household (the speaker,
 	-- if one of it; else the nearest of them, as at the watch's stop).

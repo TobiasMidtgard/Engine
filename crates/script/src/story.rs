@@ -3792,6 +3792,8 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     }
                     // The law (bounty.rs): story_info("law", owner, "bounty").
                     "law" => crate::bounty::info(w, b.as_deref().unwrap_or_default(), ent),
+                    // Bouts (bout.rs): story_info("bout", id, "won").
+                    "bout" => crate::bout::info(w, b.as_deref().unwrap_or_default(), &text),
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3854,6 +3856,8 @@ pub(crate) fn run_story(world: &mut World) {
         }
     }
     crate::quest_do::run_actions(world, false);
+    // The referee watches the bout a stage's row (or a conversation) started.
+    crate::bout::step(world);
     crate::quest_do::keep_standing(world);
     crate::quest_do::step_delayed(world);
     crate::quest_sight::step(world);

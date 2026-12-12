@@ -1,0 +1,89 @@
+// The referee's calls in a bout (bout.rs, Round 50): said over the referee's head as the
+// bout goes, a node for each way it ends, and IYield said by the opponent as they yield.
+// bout_opponent() is the one fighting the player. STAND-IN LINES.
+#status:stand_in
+
+title: Ready
+---
+=> _: To your marks. No killing in my ring. #line:af40f15f
+=> _: Fighters, to your marks. On my word, and not before. #line:faf3ca8b
+===
+
+title: Fight
+---
+=> _: Fight! #line:2d41a7ff
+=> _: Go! #line:1e904196
+===
+
+title: IYield
+---
+=> _: Enough! Enough, I yield! #line:43937e54
+=> _: Hold! I yield! #line:51d2f392
+===
+
+title: Yielded
+---
+=> _: That's it! {bout_opponent()} yields. The bout is yours. #line:aeebfcfc
+=> _: Enough! Hold off, they've yielded. Yours. #line:b6db1499
+===
+
+title: FirstBlood
+---
+_: Blood! First blood to you. Hold, both of you! #line:e6263c6b
+===
+
+title: Cut
+---
+_: Blood! First blood to {bout_opponent()}. Hold! #line:e3c132f0
+===
+
+title: Beaten
+---
+=> _: Down, and done. {bout_opponent()} has it. #line:58bb386c
+=> _: That's you on your back. {bout_opponent()} takes it. #line:43eaa841
+===
+
+title: GaveUp
+---
+_: You yield? Then it's {bout_opponent()}'s bout. #line:ad4d4e7d
+===
+
+title: Left
+---
+_: Out of the ring is out of the bout. Forfeit. #line:a2fa8dd8
+===
+
+title: Fled
+---
+_: {bout_opponent()}'s run off! The bout is yours. #line:974dd7f7
+===
+
+title: FoulBlade
+---
+_: Steel in a fist fight? Foul! The bout's forfeit. #line:f0c1abc5
+===
+
+title: FoulSpell
+---
+_: No spells in my ring! Foul, and the bout's forfeit. #line:f31deaa5
+===
+
+title: FoulYielded
+---
+_: They'd yielded! Foul! You've thrown the bout away, and my good opinion with it. #line:9b91eb9e
+===
+
+title: FoulEarly
+---
+_: Not before I call it! Foul. The bout's forfeit. #line:07b65715
+===
+
+title: Killed
+---
+_: Dead? In my ring? There's no winning that. #line:51120eaf
+===
+
+title: Stopped
+---
+_: Enough. We'll finish this another day. #line:42a0ace3
+===

@@ -15608,3 +15608,587 @@ fn told_the_watch_takes_the_robber_and_the_region_answers_for_one_not_taken() {
         "{l}"
     );
 }
+
+// ------------------------------------------------------------------------------- bouts
+
+/// NPC AI's fighter health as the type registry has it (a stand-in of the same name).
+#[derive(Component, Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+struct NpcVitals {
+    health: f32,
+    max_health: f32,
+    downed: bool,
+}
+
+/// The RPG's mark on a foe (a stand-in of the same name).
+#[derive(Component, Clone, Debug, serde::Serialize, serde::Deserialize)]
+struct Foe(String);
+
+/// The law town with an arena (a ring 10 m round [40, 0, 0]), its trainer, a bout fighter
+/// with NPC AI's health, the referee's calls, and NPC AI's orders noted. Frames are 0.1 s.
+fn arena_town() -> (LawTown, Entity, Entity) {
+    let mut t = law_town(100);
+    t._folder.write(
+        "dialogue/shared/bout.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/bout.yarn"),
+    );
+    t._folder.write(
+        "places/arena.places",
+        r#"[{ "id": "arena", "name": "the arena", "kind": "arena", "region": "Brookfield", "at": [40, 0, 0], "radius": 12 }]"#,
+    );
+    let app = &mut t.app;
+    app.world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual { step_secs: 0.1 });
+    if !app
+        .world
+        .contains_resource::<bevy_ecs::message::Messages<engine_world::DamageEvent>>()
+    {
+        app.add_message::<engine_world::DamageEvent>();
+    }
+    if !app
+        .world
+        .contains_resource::<bevy_ecs::message::Messages<engine_world::Died>>()
+    {
+        app.add_message::<engine_world::Died>();
+    }
+    if !app
+        .world
+        .contains_resource::<bevy_ecs::message::Messages<engine_world::MindEffect>>()
+    {
+        app.add_message::<engine_world::MindEffect>();
+    }
+    app.register_component::<NpcVitals>("test: NPC AI's health");
+    app.register_component::<Foe>("test: the RPG's foe kind");
+    {
+        let calls = t.calls.clone();
+        app.register_api("npc.order", "test", "{}", move |_, args| {
+            calls
+                .lock()
+                .unwrap()
+                .push(("npc.order".into(), args.clone()));
+            Ok(json!({"ok": true}))
+        });
+    }
+    let trainer = app
+        .world
+        .spawn((
+            Name::new("Arena trainer"),
+            Transform::from_xyz(40.0, 0.0, 8.0),
+            crate::quest_world::Talk {
+                tags: vec!["trainer".into()],
+                ..Default::default()
+            },
+        ))
+        .id();
+    let fighter = app
+        .world
+        .spawn((
+            Name::new("Bout fighter 1"),
+            Transform::from_xyz(42.0, 0.0, 0.0),
+            NpcVitals {
+                health: 100.0,
+                max_health: 100.0,
+                downed: false,
+            },
+        ))
+        .id();
+    // The place files are looked at again every half second.
+    app.update_n(8);
+    (t, trainer, fighter)
+}
+
+fn bout_state(app: &mut App) -> Value {
+    call_api(&mut app.world, "story.bout", json!({})).unwrap()
+}
+
+fn blow(app: &mut App, from: Entity, to: Entity, kind: engine_world::DamageKind, amount: f32) {
+    app.world.write_message(engine_world::DamageEvent {
+        target: to,
+        amount,
+        kind,
+        point: DVec3::ZERO,
+        impulse: Vec3::ZERO,
+        source: Some(from),
+    });
+}
+
+fn health_to(app: &mut App, e: Entity, h: f32) {
+    app.world.get_mut::<NpcVitals>(e).unwrap().health = h;
+}
+
+fn place_at(app: &mut App, e: Entity, at: DVec3) {
+    app.world.get_mut::<Transform>(e).unwrap().translation = at;
+}
+
+/// `n` frames, listening to what is said over heads.
+fn frames(app: &mut App, n: usize, heard: &mut Vec<String>) {
+    for _ in 0..n {
+        app.update_n(1);
+        hear(app, heard);
+    }
+}
+
+fn heard_any(heard: &[String], texts: &[&str]) -> bool {
+    heard.iter().any(|h| texts.iter().any(|t| h.ends_with(t)))
+}
+
+/// Into the ring, through the call: the bout fought.
+fn to_the_call(app: &mut App, player: Entity, heard: &mut Vec<String>) {
+    place_at(app, player, DVec3::new(38.0, 0.0, 0.0));
+    frames(app, 2, heard);
+    assert_eq!(
+        bout_state(app)["now"]["phase"],
+        "ready",
+        "{}",
+        bout_state(app)
+    );
+    frames(app, 32, heard);
+    assert_eq!(
+        bout_state(app)["now"]["phase"],
+        "fight",
+        "{}",
+        bout_state(app)
+    );
+}
+
+/// A fist fight refereed (Skyrim's brawl, Kingdom Come's tourney): the opponent marked a
+/// duellist for the RPG and held at their mark till the player is in the ring; the call, then
+/// "Fight!" and NPC AI's fighter set on the player; the beaten fighter yields before a blow
+/// like the hardest one could kill them, calmed, held and kneeling, and the bout is the
+/// player's. A blow at them after the call is a foul that loses it; a lost bout is fought
+/// again with the opponent rested.
+#[test]
+fn a_fist_fight_is_called_when_the_beaten_fighter_yields() {
+    let (mut t, _trainer, fighter) = arena_town();
+    let (app, player) = (&mut t.app, t.player);
+    let mut heard = Vec::new();
+    let out = call_api(
+        &mut app.world,
+        "story.bout",
+        json!({"id": "first_blood_1", "with": "Bout fighter 1", "rules": "fists",
+               "referee": "Arena trainer", "at": [40, 0, 0], "place": "arena"}),
+    )
+    .unwrap();
+    assert_eq!(out["ok"], true, "{out}");
+    frames(app, 2, &mut heard);
+    let s = bout_state(app);
+    assert_eq!(s["now"]["phase"], "waiting", "{s}");
+    assert_eq!(app.world.get::<Foe>(fighter).unwrap().0, "duellist");
+    let orders = calls_of(&t.calls, "npc.order");
+    assert_eq!(
+        orders[0],
+        json!({"ids": fighter.to_bits(), "order": {"hold": [42.0, 0.0, 0.0]}})
+    );
+    assert_eq!(fact(app, "bout_first_blood_1_won"), json!(false));
+
+    to_the_call(app, player, &mut heard);
+    assert!(
+        heard_any(
+            &heard,
+            &[
+                "To your marks. No killing in my ring.",
+                "Fighters, to your marks. On my word, and not before."
+            ]
+        ),
+        "{heard:?}"
+    );
+    assert!(heard_any(&heard, &["Fight!", "Go!"]), "{heard:?}");
+    let orders = calls_of(&t.calls, "npc.order");
+    assert_eq!(
+        orders.last().unwrap(),
+        &json!({"ids": fighter.to_bits(), "order": {"attack": player.to_bits()}})
+    );
+
+    // Blows: the hardest 20, so a fighter under 25 (a quarter, and 1.25 of 20) yields.
+    blow(app, player, fighter, engine_world::DamageKind::Blunt, 20.0);
+    health_to(app, fighter, 60.0);
+    frames(app, 1, &mut heard);
+    blow(app, fighter, player, engine_world::DamageKind::Slash, 8.0);
+    blow(app, player, fighter, engine_world::DamageKind::Blunt, 12.0);
+    health_to(app, fighter, 26.0);
+    frames(app, 1, &mut heard);
+    assert_eq!(
+        bout_state(app)["now"]["phase"],
+        "fight",
+        "{}",
+        bout_state(app)
+    );
+    blow(app, player, fighter, engine_world::DamageKind::Blunt, 10.0);
+    health_to(app, fighter, 24.0);
+    frames(app, 3, &mut heard);
+    let s = bout_state(app);
+    assert_eq!(s["now"]["phase"], "over", "{s}");
+    assert_eq!(s["now"]["how"], "yielded", "{s}");
+    assert_eq!(s["records"][0]["won"], true, "{s}");
+    assert_eq!(s["records"][0]["blows"], 3, "{s}");
+    assert_eq!(s["records"][0]["taken"], 1, "{s}");
+    // The win is theirs once the ring is cleared.
+    assert_eq!(fact(app, "bout_first_blood_1_won"), json!(false));
+    assert_eq!(fact(app, "bout_first_blood_1_lost"), json!(false));
+    let kneels = app
+        .world
+        .get::<engine_world::animation::AnimationParams>(fighter)
+        .map(|p| p.get("surrender"));
+    assert_eq!(kneels, Some(1.0));
+    let orders = calls_of(&t.calls, "npc.order");
+    assert_eq!(
+        orders.last().unwrap(),
+        &json!({"ids": fighter.to_bits(), "order": {"hold": [42.0, 0.0, 0.0]}})
+    );
+    assert!(
+        heard_any(&heard, &["Enough! Enough, I yield!", "Hold! I yield!"]),
+        "{heard:?}"
+    );
+    assert!(
+        heard_any(
+            &heard,
+            &[
+                "That's it! Bout fighter 1 yields. The bout is yours.",
+                "Enough! Hold off, they've yielded. Yours."
+            ]
+        ),
+        "{heard:?}"
+    );
+    let info = |app: &mut App, what: &str| crate::bout::info(&mut app.world, what, "");
+    assert_eq!(info(app, "won"), json!(true));
+    assert_eq!(info(app, "can_again"), json!(false));
+
+    // Struck after the call: a foul, and the bout lost.
+    frames(app, 13, &mut heard);
+    blow(app, player, fighter, engine_world::DamageKind::Blunt, 5.0);
+    frames(app, 2, &mut heard);
+    let s = bout_state(app);
+    assert_eq!(s["now"]["how"], "foul_yielded", "{s}");
+    assert_eq!(s["records"].as_array().unwrap().len(), 1, "{s}");
+    assert_eq!(s["records"][0]["won"], false, "{s}");
+    assert_eq!(s["fouls"], 1, "{s}");
+    assert_eq!(fact(app, "bout_first_blood_1_won"), json!(false));
+    assert_eq!(fact(app, "bout_first_blood_1_lost"), json!(true));
+    assert!(
+        heard_any(
+            &heard,
+            &["They'd yielded! Foul! You've thrown the bout away, and my good opinion with it."]
+        ),
+        "{heard:?}"
+    );
+
+    // Fought again: the opponent rested and up off their knees.
+    assert_eq!(info(app, "can_again"), json!(true));
+    let out = call_api(&mut app.world, "story.bout", json!({"act": "again"})).unwrap();
+    assert_eq!(out["ok"], true, "{out}");
+    frames(app, 2, &mut heard);
+    let s = bout_state(app);
+    assert_eq!(s["now"]["phase"], "ready", "{s}");
+    assert_eq!(s["now"]["try"], 2, "{s}");
+    assert_eq!(app.world.get::<NpcVitals>(fighter).unwrap().health, 100.0);
+    let kneels = app
+        .world
+        .get::<engine_world::animation::AnimationParams>(fighter)
+        .map(|p| p.get("surrender"));
+    assert_eq!(kneels, Some(0.0));
+    assert_eq!(fact(app, "bout_first_blood_1_lost"), json!(false));
+    // Won clean: the ring cleared five seconds after the call.
+    frames(app, 32, &mut heard);
+    assert_eq!(bout_state(app)["now"]["phase"], "fight");
+    blow(app, player, fighter, engine_world::DamageKind::Blunt, 10.0);
+    health_to(app, fighter, 20.0);
+    frames(app, 2, &mut heard);
+    assert_eq!(bout_state(app)["now"]["how"], "yielded");
+    frames(app, 45, &mut heard);
+    assert_eq!(fact(app, "bout_first_blood_1_won"), json!(false));
+    frames(app, 10, &mut heard);
+    assert_eq!(fact(app, "bout_first_blood_1_won"), json!(true));
+}
+
+/// What loses a bout, and what wins one: a blade in a fist fight, a blow before the call, the
+/// first cut either way in a first-blood bout, leaving the ring, the RPG putting the player
+/// down, giving up; and a fighter killed ends it with no winner.
+#[test]
+fn bouts_are_lost_by_fouls_cuts_and_leaving_and_won_by_first_blood() {
+    let (mut t, _trainer, fighter) = arena_town();
+    let (app, player) = (&mut t.app, t.player);
+    let mut heard = Vec::new();
+    let start = |app: &mut App, id: &str, rules: &str| {
+        let out = call_api(
+            &mut app.world,
+            "story.bout",
+            json!({"id": id, "with": "Bout fighter 1", "rules": rules,
+                   "referee": "Arena trainer", "at": [40, 0, 0]}),
+        )
+        .unwrap();
+        assert_eq!(out["ok"], true, "{out}");
+    };
+    let how = |app: &mut App| bout_state(app)["now"]["how"].clone();
+    use engine_world::DamageKind::{Blunt, Magic, Slash};
+
+    // Steel in a fist fight.
+    start(app, "fists", "fists");
+    to_the_call(app, player, &mut heard);
+    blow(app, player, fighter, Slash, 15.0);
+    frames(app, 2, &mut heard);
+    assert_eq!(how(app), "foul_blade");
+    assert!(
+        heard_any(
+            &heard,
+            &["Steel in a fist fight? Foul! The bout's forfeit."]
+        ),
+        "{heard:?}"
+    );
+    // A blow before the call.
+    place_at(app, player, DVec3::new(2.0, 0.0, 1.0));
+    call_api(&mut app.world, "story.bout", json!({"act": "again"})).unwrap();
+    frames(app, 2, &mut heard);
+    place_at(app, player, DVec3::new(38.0, 0.0, 0.0));
+    frames(app, 2, &mut heard);
+    blow(app, player, fighter, Blunt, 5.0);
+    frames(app, 2, &mut heard);
+    assert_eq!(how(app), "foul_early");
+    // A spell in a fist fight.
+    place_at(app, player, DVec3::new(2.0, 0.0, 1.0));
+    call_api(&mut app.world, "story.bout", json!({"act": "again"})).unwrap();
+    to_the_call(app, player, &mut heard);
+    blow(app, player, fighter, Magic, 5.0);
+    frames(app, 2, &mut heard);
+    assert_eq!(how(app), "foul_spell");
+    assert_eq!(bout_state(app)["fouls"], 3);
+
+    // First blood: the opponent's cut first loses it, the player's wins it; blunt blows don't.
+    place_at(app, player, DVec3::new(2.0, 0.0, 1.0));
+    start(app, "blades", "first_blood");
+    to_the_call(app, player, &mut heard);
+    blow(app, player, fighter, Blunt, 5.0);
+    frames(app, 1, &mut heard);
+    assert_eq!(bout_state(app)["now"]["phase"], "fight");
+    blow(app, fighter, player, Slash, 8.0);
+    frames(app, 2, &mut heard);
+    assert_eq!(how(app), "cut");
+    assert_eq!(fact(app, "bout_blades_lost"), json!(true));
+    assert!(
+        heard_any(&heard, &["Blood! First blood to Bout fighter 1. Hold!"]),
+        "{heard:?}"
+    );
+    place_at(app, player, DVec3::new(2.0, 0.0, 1.0));
+    call_api(&mut app.world, "story.bout", json!({"act": "again"})).unwrap();
+    to_the_call(app, player, &mut heard);
+    blow(app, player, fighter, Slash, 9.0);
+    frames(app, 2, &mut heard);
+    assert_eq!(how(app), "first_blood");
+    frames(app, 55, &mut heard);
+    assert_eq!(fact(app, "bout_blades_won"), json!(true));
+    assert_eq!(bout_state(app)["records"].as_array().unwrap().len(), 5);
+
+    // Anything goes: leaving the ring forfeits.
+    place_at(app, player, DVec3::new(2.0, 0.0, 1.0));
+    start(app, "anything", "yield");
+    to_the_call(app, player, &mut heard);
+    blow(app, player, fighter, Magic, 5.0);
+    frames(app, 1, &mut heard);
+    assert_eq!(
+        bout_state(app)["now"]["phase"],
+        "fight",
+        "spells are allowed"
+    );
+    place_at(app, player, DVec3::new(55.0, 0.0, 0.0));
+    frames(app, 34, &mut heard);
+    assert_eq!(how(app), "left");
+    // Put down by the opponent: the RPG's lost bout.
+    place_at(app, player, DVec3::new(2.0, 0.0, 1.0));
+    call_api(&mut app.world, "story.bout", json!({"act": "again"})).unwrap();
+    to_the_call(app, player, &mut heard);
+    tell(
+        app,
+        "defeated",
+        fighter,
+        Some(player),
+        "outcome.bout",
+        "arena",
+    );
+    frames(app, 2, &mut heard);
+    assert_eq!(how(app), "beaten");
+    // Giving up.
+    place_at(app, player, DVec3::new(2.0, 0.0, 1.0));
+    call_api(&mut app.world, "story.bout", json!({"act": "again"})).unwrap();
+    to_the_call(app, player, &mut heard);
+    let out = call_api(&mut app.world, "story.bout", json!({"act": "yield"})).unwrap();
+    assert_eq!(out["ok"], true, "{out}");
+    assert_eq!(how(app), "gave_up");
+    // Killed: no one wins, and it can't be fought again.
+    place_at(app, player, DVec3::new(2.0, 0.0, 1.0));
+    call_api(&mut app.world, "story.bout", json!({"act": "again"})).unwrap();
+    to_the_call(app, player, &mut heard);
+    app.world.write_message(engine_world::Died {
+        entity: fighter,
+        killer: Some(player),
+        cause: Slash,
+        point: DVec3::ZERO,
+    });
+    app.world.get_mut::<NpcVitals>(fighter).unwrap().downed = true;
+    frames(app, 2, &mut heard);
+    let s = bout_state(app);
+    assert_eq!(
+        s["records"].as_array().unwrap().last().unwrap()["how"],
+        "killed",
+        "{s}"
+    );
+    assert_eq!(
+        s["records"].as_array().unwrap().last().unwrap()["won"],
+        Value::Null,
+        "{s}"
+    );
+    assert_eq!(fact(app, "bout_anything_won"), json!(false));
+    assert_eq!(fact(app, "bout_anything_lost"), json!(false));
+    assert_eq!(
+        crate::bout::info(&mut app.world, "can_again", ""),
+        json!(false)
+    );
+    assert!(
+        heard_any(&heard, &["Dead? In my ring? There's no winning that."]),
+        "{heard:?}"
+    );
+}
+
+/// First Blood as shipped, refereed: each stage's row starts its bout, a won bout moves the
+/// quest on (the fighter taken away, the next brought in), a lost one is fought again by
+/// asking the trainer, and a fighter killed in the ring fails it. The bouts are kept in the
+/// story's save, and the law's fences, dead and robberies with them.
+#[test]
+fn first_blood_is_refereed_bout_by_bout() {
+    let (mut t, trainer, fighter0) = arena_town();
+    t._folder.write(
+        "quests/first_blood.quest",
+        include_str!("../../../assets/rpg/scripts/quests/first_blood.quest"),
+    );
+    t._folder.write(
+        "dialogue/shared/jobs.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/jobs.yarn"),
+    );
+    let (app, player) = (&mut t.app, t.player);
+    app.world.despawn(fighter0);
+    let _ = trainer;
+    let mut heard = Vec::new();
+    call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    crate::story::start_quest(&mut app.world, "first_blood", None).unwrap();
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"first_blood_signed": true}}),
+    )
+    .unwrap();
+    frames(app, 4, &mut heard);
+    let stage = |app: &mut App| {
+        let q = call_api(&mut app.world, "story.quests", json!({})).unwrap();
+        q.as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["id"] == "first_blood")
+            .map(|q| q["active"].clone())
+            .unwrap_or(Value::Null)
+    };
+    assert_eq!(stage(app), json!(["fists"]));
+    let s = bout_state(app);
+    assert_eq!(s["now"]["id"], "first_blood_1", "{s}");
+    assert_eq!(s["now"]["rules"], "fists", "{s}");
+    assert_eq!(s["now"]["referee"], "Arena trainer", "{s}");
+    assert_eq!(s["now"]["centre"], json!([40.0, 0.0, 0.0]), "{s}");
+    // NPC AI's fighter, as the game would have it.
+    let f1 = crate::story::named(&mut app.world, "Bout fighter 1").unwrap();
+    app.world.entity_mut(f1).insert(NpcVitals {
+        health: 100.0,
+        max_health: 100.0,
+        downed: false,
+    });
+    to_the_call(app, player, &mut heard);
+    blow(app, player, f1, engine_world::DamageKind::Blunt, 15.0);
+    health_to(app, f1, 20.0);
+    frames(app, 4, &mut heard);
+    assert_eq!(stage(app), json!(["fists"]), "not till the ring is cleared");
+    frames(app, 55, &mut heard);
+    assert_eq!(stage(app), json!(["blades"]));
+    assert!(crate::story::named(&mut app.world, "Bout fighter 1").is_none());
+
+    // Blades: cut first, lost; the trainer sends them in again; first blood wins it.
+    let f2 = crate::story::named(&mut app.world, "Bout fighter 2").unwrap();
+    app.world.entity_mut(f2).insert(NpcVitals {
+        health: 100.0,
+        max_health: 100.0,
+        downed: false,
+    });
+    place_at(app, player, DVec3::new(2.0, 0.0, 1.0));
+    frames(app, 2, &mut heard);
+    assert_eq!(bout_state(app)["now"]["id"], "first_blood_2");
+    to_the_call(app, player, &mut heard);
+    blow(app, f2, player, engine_world::DamageKind::Slash, 10.0);
+    frames(app, 2, &mut heard);
+    assert_eq!(bout_state(app)["now"]["how"], "cut");
+    assert_eq!(stage(app), json!(["blades"]));
+    place_at(app, player, DVec3::new(2.0, 0.0, 1.0));
+    frames(app, 30, &mut heard);
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/jobs.yarn", "node": "BoutAgain", "owner": "Arena trainer"}),
+    )
+    .unwrap();
+    let lines = lines_until_done(app, 120);
+    assert_eq!(
+        lines.last().unwrap(),
+        "Again? Get your breath back, then into the ring."
+    );
+    let s = bout_state(app);
+    assert_eq!(s["now"]["try"], 2, "{s}");
+    to_the_call(app, player, &mut heard);
+    blow(app, player, f2, engine_world::DamageKind::Slash, 10.0);
+    frames(app, 60, &mut heard);
+    assert_eq!(stage(app), json!(["anything"]));
+
+    // Saved and loaded: the bouts fought, and the law's robberies, kept.
+    app.world
+        .resource_mut::<crate::bounty::Law>()
+        .robbed
+        .push(crate::bounty::robbed::Robbery {
+            by: "Wat".into(),
+            ..Default::default()
+        });
+    let saved = call_api(&mut app.world, "story.save", json!({})).unwrap();
+    app.world
+        .resource_mut::<crate::bout::Bouts>()
+        .records
+        .clear();
+    app.world
+        .resource_mut::<crate::bounty::Law>()
+        .robbed
+        .clear();
+    call_api(&mut app.world, "story.load", json!({"state": saved})).unwrap();
+    let s = bout_state(app);
+    assert_eq!(s["records"].as_array().unwrap().len(), 3, "{s}");
+    assert_eq!(s["now"], Value::Null, "a bout broken off by a load");
+    assert_eq!(app.world.resource::<crate::bounty::Law>().robbed.len(), 1);
+    // The third bout's row ran before the load: fought again by asking.
+    assert_eq!(
+        crate::bout::info(&mut app.world, "can_again", ""),
+        json!(true)
+    );
+    call_api(&mut app.world, "story.bout", json!({"act": "again"})).unwrap();
+    frames(app, 2, &mut heard);
+    assert_eq!(bout_state(app)["now"]["id"], "first_blood_3");
+
+    // Killed in the ring: the quest fails.
+    let f3 = crate::story::named(&mut app.world, "Bout fighter 3").unwrap();
+    app.world.write_message(engine_world::Died {
+        entity: f3,
+        killer: Some(player),
+        cause: engine_world::DamageKind::Slash,
+        point: DVec3::ZERO,
+    });
+    frames(app, 4, &mut heard);
+    let q = call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    let fb = q
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["id"] == "first_blood")
+        .cloned()
+        .unwrap();
+    assert_eq!(fb["state"], "failed", "{fb}");
+}

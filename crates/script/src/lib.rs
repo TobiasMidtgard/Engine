@@ -341,6 +341,7 @@ mod api;
 mod bind;
 pub mod board;
 pub mod bounty;
+pub mod bout;
 pub mod camera_fit;
 mod convert;
 pub mod curve;
@@ -718,6 +719,7 @@ impl Plugin for ScriptPlugin {
         mods::register(app);
         loose_ends::register(app);
         bounty::register(app);
+        bout::register(app);
         standing::register(app);
     }
 }

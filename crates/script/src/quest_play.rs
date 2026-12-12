@@ -48,11 +48,16 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::bounty::Law>()
         .cloned()
         .unwrap_or_default();
+    let bouts = world
+        .get_resource::<crate::bout::Bouts>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
         "world": sw,
         "law": law,
+        "bouts": bouts,
     })
 }
 
@@ -83,9 +88,25 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     let ahead = state["quests"]["ahead"].as_f64().unwrap_or(0.0);
     let sw: StoryWorld = serde_json::from_value(state["world"].clone()).unwrap_or_default();
     let law: crate::bounty::Law = serde_json::from_value(state["law"].clone()).unwrap_or_default();
-    world
-        .get_resource_or_insert_with(crate::bounty::Law::default)
-        .regions = law.regions;
+    {
+        // What the law keeps (its doings of the moment start afresh).
+        let mut l = world.get_resource_or_insert_with(crate::bounty::Law::default);
+        l.regions = law.regions;
+        l.lifted = law.lifted;
+        l.fences = law.fences;
+        l.dead = law.dead;
+        l.robbed = law.robbed;
+        l.version += 1;
+    }
+    let bouts: crate::bout::Bouts =
+        serde_json::from_value(state["bouts"].clone()).unwrap_or_default();
+    {
+        let mut b = world.get_resource_or_insert_with(crate::bout::Bouts::default);
+        b.records = bouts.records;
+        b.last = bouts.last;
+        b.fouls = bouts.fouls;
+    }
+    crate::bout::after_load(world);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {
