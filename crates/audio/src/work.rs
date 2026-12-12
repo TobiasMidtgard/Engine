@@ -16,7 +16,6 @@
 //! (`assets/audio/work.json`) play under the synthesized ones where they have loaded.
 
 use std::collections::HashMap;
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
@@ -25,6 +24,7 @@ use engine_world::animation::{AnimationEvent, AnimationParams, SkeletonPose};
 
 use crate::animal_takes::{Cut, TakeFile, TakeSound};
 use crate::dsp::{Biquad, Bubble, Noise, Resonator};
+use crate::foley::{Burst, Foley, Strike, modes};
 use crate::layers::{Layer, Layered};
 use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
@@ -217,42 +217,10 @@ impl WorkVoice {
     }
 }
 
-/// A struck body: modes (resonator, weight) driven by `count` half-sine pushes of `w`
-/// samples, `every` samples apart (a stick-slip squeal is many), from `at`.
-struct Strike {
-    at: u32,
-    w: u32,
-    force: f32,
-    count: u32,
-    every: u32,
-    modes: Vec<(Resonator, f32)>,
-}
-
-/// Noise through a band: `at`, `len` samples, the share of it rising, a level, how much of it
-/// comes as grains (0 none) and a wobble (Hz, 0 none) for a circling scrape.
-struct Burst {
-    at: u32,
-    len: u32,
-    band: Biquad,
-    amp: f32,
-    attack: f32,
-    grains: f32,
-    wobble: f32,
-}
-
 /// One sound of work ([`Blow`]). Mono.
 pub struct WorkSound {
-    fs: f32,
-    t: u32,
-    len: u32,
-    rng: Noise,
-    strikes: Vec<Strike>,
-    bursts: Vec<Burst>,
-    /// A recorded blow under it, from its start, and how loud the synthesis then plays.
-    take: Option<(u32, TakeSound)>,
-    synth: f32,
+    f: Foley,
     blow: Blow,
-    scratch: Vec<f32>,
 }
 
 impl WorkSound {
@@ -261,12 +229,6 @@ impl WorkSound {
         let s = |x: f32| (x * fs).max(0.0) as u32;
         let mut strikes = Vec::new();
         let mut bursts = Vec::new();
-        let modes = |fs: f32, f: f32, ratios: &[(f32, f32, f32)]| -> Vec<(Resonator, f32)> {
-            ratios
-                .iter()
-                .map(|&(r, t60, w)| (Resonator::new(fs, f * r, t60), w))
-                .collect()
-        };
         let one = |at: f32, w: f32, force: f32, modes: Vec<(Resonator, f32)>| Strike {
             at: s(at),
             w: s(w).max(1),
@@ -283,6 +245,7 @@ impl WorkSound {
             attack,
             grains: 0.0,
             wobble: 0.0,
+            glide: None,
         };
         let end: f32 = match blow {
             Blow::Hammer => {
@@ -512,16 +475,8 @@ impl WorkSound {
             }
         };
         Self {
-            fs,
-            t: 0,
-            len: s(end),
-            rng,
-            strikes,
-            bursts,
-            take: None,
-            synth: 1.0,
+            f: Foley::from_parts(fs, rng, strikes, bursts, end),
             blow,
-            scratch: Vec::new(),
         }
     }
 
@@ -536,7 +491,7 @@ impl WorkSound {
         for (f, _) in &all {
             recordings.get(&f.path());
         }
-        let pick = (self.rng.next_u32() as usize) % all.len();
+        let pick = (self.f.rng.next_u32() as usize) % all.len();
         let (file, cut) = all[pick];
         let rec = if wait {
             recordings.wait(&file.path(), 5.0)
@@ -546,13 +501,13 @@ impl WorkSound {
         let Some(rec) = rec else {
             return self;
         };
-        let fs = self.fs;
+        let fs = self.f.fs;
         let pitch = match self.blow {
             // Each smith's anvil a little apart.
             Blow::Hammer => (v.anvil_hz / 830.0).powf(0.25),
             _ => 1.0,
-        } * self.rng.range(0.96, 1.04);
-        let rms = self.blow.take_rms() * self.rng.range(0.8, 1.1);
+        } * self.f.rng.range(0.96, 1.04);
+        let rms = self.blow.take_rms() * self.f.rng.range(0.8, 1.1);
         if let Some(take) = TakeSound::filtered(
             fs,
             &rec,
@@ -561,13 +516,8 @@ impl WorkSound {
             rms / cut.rms.max(1e-5),
             file.highpass_hz,
         ) {
-            // The cut starts a little before its blow.
-            let start = 0;
-            self.len = self
-                .len
-                .max((take.secs(fs) * fs) as u32 + (0.05 * fs) as u32);
-            self.take = Some((start, take));
-            self.synth = if self.blow == Blow::Hammer {
+            self.f.take(0.0, take);
+            self.f.synth = if self.blow == Blow::Hammer {
                 0.25
             } else {
                 0.35
@@ -578,81 +528,13 @@ impl WorkSound {
 
     /// Whether a recording plays under it.
     pub fn is_recorded(&self) -> bool {
-        self.take.is_some()
-    }
-
-    fn synth(&mut self, out: &mut [f32]) -> usize {
-        for (i, o) in out.iter_mut().enumerate() {
-            if self.t >= self.len {
-                return i;
-            }
-            let t = self.t;
-            let mut y = 0.0;
-            for st in &mut self.strikes {
-                if t < st.at {
-                    continue;
-                }
-                let d = t - st.at;
-                let k = d.checked_div(st.every).unwrap_or(0);
-                let local = d - k * st.every;
-                let mut f = 0.0;
-                if k < st.count && local < st.w {
-                    let x = local as f32 / st.w as f32;
-                    let env = if st.count > 1 {
-                        (PI * (k as f32 + 0.5) / st.count as f32).sin()
-                    } else {
-                        1.0
-                    };
-                    f = st.force * env * (x * PI).sin() * FRAC_PI_2 / st.w as f32;
-                }
-                for (m, w) in &mut st.modes {
-                    y += m.process(f) * *w;
-                }
-            }
-            for b in &mut self.bursts {
-                if t < b.at || t >= b.at + b.len {
-                    continue;
-                }
-                let x = (t - b.at) as f32 / b.len as f32;
-                let mut env = if x < b.attack {
-                    x / b.attack
-                } else {
-                    let r = (1.0 - x) / (1.0 - b.attack).max(1e-3);
-                    r * r
-                };
-                if b.wobble > 0.0 {
-                    let secs = (t - b.at) as f32 / self.fs;
-                    env *= 0.35 + 0.65 * (TAU * b.wobble * secs).sin().abs();
-                }
-                let mut n = self.rng.white();
-                if b.grains > 0.0 {
-                    n *= if self.rng.chance(b.grains) { 5.0 } else { 0.35 };
-                }
-                y += b.band.process(n) * b.amp * env;
-            }
-            *o = (y * self.synth).tanh();
-            self.t += 1;
-        }
-        out.len()
+        !self.f.takes.is_empty()
     }
 }
 
 impl Sound for WorkSound {
     fn fill(&mut self, out: &mut [f32]) -> usize {
-        let n = self.synth(out);
-        let t0 = self.t - n as u32;
-        if let Some((start, take)) = &mut self.take {
-            let from = start.saturating_sub(t0) as usize;
-            if from < n {
-                self.scratch.clear();
-                self.scratch.resize(n - from, 0.0);
-                let got = take.fill(&mut self.scratch);
-                for (o, v) in out[from..from + got].iter_mut().zip(&self.scratch) {
-                    *o += v;
-                }
-            }
-        }
-        n
+        self.f.fill(out)
     }
 }
 
@@ -1030,6 +912,7 @@ pub(crate) fn work_sounds(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::f32::consts::TAU;
 
     const FS: f32 = 48_000.0;
 

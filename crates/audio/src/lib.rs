@@ -15,6 +15,7 @@ pub mod doors;
 pub mod dsp;
 pub mod effects;
 mod fires;
+pub(crate) mod foley;
 pub mod footstep;
 pub mod frogs;
 pub mod hearths;
@@ -34,6 +35,7 @@ pub mod speech;
 pub mod stream;
 mod systems;
 pub mod thunder;
+pub mod traversal;
 pub mod vehicle;
 mod water;
 pub mod wav;
@@ -91,6 +93,7 @@ impl Plugin for AudioPlugin {
             .insert_resource(Audio::new())
             .add_message::<AudioCue>()
             .add_message::<engine_world::animation::AnimationEvent>()
+            .add_message::<engine_world::animation::AnimationTrigger>()
             .shift_messages::<AudioCue>()
             .add_message::<bells::RingBell>()
             .shift_messages::<bells::RingBell>()
@@ -166,6 +169,7 @@ impl Plugin for AudioPlugin {
                         bells::bell_sounds,
                         doors::door_sounds,
                         work::work_sounds,
+                        traversal::traversal_sounds,
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -284,6 +288,9 @@ pub struct AudioSettings {
     /// Villagers heard at their work: an anvil, a hoe, a knife, a pot, tankards, coins
     /// (`work.rs`).
     pub work: bool,
+    /// Moves heard: leaps, grabs, mantles, rolls, hard landings, the grapple, and the wind
+    /// rushing past the body nearest the listener at speed (`traversal.rs`).
+    pub traversal: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -330,6 +337,7 @@ impl Default for AudioSettings {
             hollow_boards: true,
             doors: true,
             work: true,
+            traversal: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

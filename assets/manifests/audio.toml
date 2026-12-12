@@ -1220,3 +1220,124 @@ sha256 = "f7099c53ab1ed2cb4365b5858eade00b3655fc6fee4d8284d84e7e5460f034bf"
 license = "CC0-1.0"
 source = "https://freesound.org/people/Woodstokk/sounds/538378/"
 author = "Woodstokk"
+
+# Traversal: fast short T-shirt swings and whooshes.
+[[file]]
+path = "audio/foley/traversal/soundholder_tshirt_swipes_425856.ogg"
+url = "https://cdn.freesound.org/previews/425/425856_4421503-hq.ogg"
+sha256 = "a76b93239ab02468e21be389d5b76ffb632aba2deca02b83d79705ae454aff21"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Soundholder/sounds/425856/"
+author = "Soundholder"
+# Traversal: quick motions in a leather jacket.
+[[file]]
+path = "audio/foley/traversal/jtnewlin13_leather_jacket_wooshes_349863.ogg"
+url = "https://cdn.freesound.org/previews/349/349863_5765365-hq.ogg"
+sha256 = "69cb44a8589f9805dece2b97cf1673cf0e247797a50e6ff2352d834a00088bf5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jtnewlin13/sounds/349863/"
+author = "jtnewlin13"
+# Traversal: a jacket swung around, light.
+[[file]]
+path = "audio/foley/traversal/obrchr96_jacket_whoosh_350553.ogg"
+url = "https://cdn.freesound.org/previews/350/350553_6430468-hq.ogg"
+sha256 = "9d52f8132e54147f4f899ad82af16c6ebceb83f759d9c3471964e448bad561ab"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/OBRCHR96/sounds/350553/"
+author = "OBRCHR96"
+# Traversal: hands touching a concrete wall.
+[[file]]
+path = "audio/foley/traversal/sheyvan_touching_concrete_wall_540750.ogg"
+url = "https://cdn.freesound.org/previews/540/540750_3248005-hq.ogg"
+sha256 = "714d347a82fa1e6ee0c8ebbd4291e6bdfdbcfb21eb835ae2d452f5d0b9867f37"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sheyvan/sounds/540750/"
+author = "Sheyvan"
+# Traversal: grabbing a handrail.
+[[file]]
+path = "audio/foley/traversal/speedygonzo_handrail_grab_257660.ogg"
+url = "https://cdn.freesound.org/previews/257/257660_3865966-hq.ogg"
+sha256 = "344d8cc6b255e955c83f133c97e311cc2d25b9b46c42cf9eba12f2a853bc52dc"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/speedygonzo/sounds/257660/"
+author = "speedygonzo"
+# Traversal: skin impacts, grabs and slaps.
+[[file]]
+path = "audio/foley/traversal/apocbot_skin_impact_235335.ogg"
+url = "https://cdn.freesound.org/previews/235/235335_3374079-hq.ogg"
+sha256 = "beb0dbb88d5c275d1e197f4ae8eed553acca34d2447eae140efa5f4872d99e79"
+license = "CC0-1.0"
+source = "https://freesound.org/people/apocbot/sounds/235335/"
+author = "apocbot"
+# Traversal: male grunts, as efforts.
+[[file]]
+path = "audio/foley/traversal/ale_batec_male_grunts_511023.ogg"
+url = "https://cdn.freesound.org/previews/511/511023_1484610-hq.ogg"
+sha256 = "7fda1d902e44f3fbfe639ad9d7d675367782f0cef99ea188832869e448f89070"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ale-batec/sounds/511023/"
+author = "ale-batec"
+# Traversal: body slams on a wooden floor.
+[[file]]
+path = "audio/foley/traversal/project_trident_body_slams_128103.ogg"
+url = "https://cdn.freesound.org/previews/128/128103_2338419-hq.ogg"
+sha256 = "4d5637f5d9f5c959a8fabd7167e98a12a6a7b2b4171c31e4485369c64b3145f8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Project_Trident/sounds/128103/"
+author = "Project_Trident"
+# Traversal: a heavy body fall onto dirt.
+[[file]]
+path = "audio/foley/traversal/leonelmail_body_fall_dirt_504626.ogg"
+url = "https://cdn.freesound.org/previews/504/504626_4437257-hq.ogg"
+sha256 = "7d50922d1789c5470ef0abcd755f4f85bf9949af097b027d21636ba31381b9ec"
+license = "CC0-1.0"
+source = "https://freesound.org/people/leonelmail/sounds/504626/"
+author = "leonelmail"
+# Traversal: a heavy body fall on wood.
+[[file]]
+path = "audio/foley/traversal/vrymaa_body_fall_734629.ogg"
+url = "https://cdn.freesound.org/previews/734/734629_13973196-hq.ogg"
+sha256 = "a6d5dbc8247bfbbc588286dc3d86705e46521ea7877897a9b67545b09c701051"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vrymaa/sounds/734629/"
+author = "Vrymaa"
+# Traversal: clothes ruffling in a roll.
+[[file]]
+path = "audio/foley/traversal/drmrsir_roll_529563.ogg"
+url = "https://cdn.freesound.org/previews/529/529563_11669218-hq.ogg"
+sha256 = "43379e99ae5661655a3d8b0dcd06fbd5a9c027dca8ebe791faa0e1eee07b977e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/DrMrSir/sounds/529563/"
+author = "DrMrSir"
+# Traversal: a metal buckle clanging on a stone floor (the grapple's hook).
+[[file]]
+path = "audio/foley/traversal/kessir_buckle_on_stone_264206.ogg"
+url = "https://cdn.freesound.org/previews/264/264206_4521595-hq.ogg"
+sha256 = "24c97aac37c77d391623d1cf0ae08c5667565c82fa1d244dc677848b577d5e8f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kessir/sounds/264206/"
+author = "kessir"
+# Traversal: a grappling hook extending and retracting.
+[[file]]
+path = "audio/foley/traversal/randbsoundbites_grappling_hook_792318.ogg"
+url = "https://cdn.freesound.org/previews/792/792318_16968183-hq.ogg"
+sha256 = "d62c8bb955b1d74b5d826e8081ca8383529c8f3c28f6931abd1bf0f80c4bfeb9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/randbsoundbites/sounds/792318/"
+author = "randbsoundbites"
+# Traversal: sneaker rubber squeaks.
+[[file]]
+path = "audio/foley/traversal/shakaharu_sneaker_squeak_88502.ogg"
+url = "https://cdn.freesound.org/previews/88/88502_357009-hq.ogg"
+sha256 = "d51346221f394b47c0a1f0ea010ffb340bf0a25e2b1265129054dcba04dd5977"
+license = "CC0-1.0"
+source = "https://freesound.org/people/shakaharu/sounds/88502/"
+author = "shakaharu"
+# Traversal: a basketball shoe squeak on wood.
+[[file]]
+path = "audio/foley/traversal/conradts_basketball_shoes_190558.ogg"
+url = "https://cdn.freesound.org/previews/190/190558_2457428-hq.ogg"
+sha256 = "40f626ecaf576ed2b0ee6472ae804667409be0cef1d69d5f17c0045d1d92f791"
+license = "CC0-1.0"
+source = "https://freesound.org/people/conradts/sounds/190558/"
+author = "conradts"

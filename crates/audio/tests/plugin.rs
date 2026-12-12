@@ -2051,3 +2051,36 @@ fn villagers_at_work_are_heard_on_their_blows() {
     let n = own.iter().filter(|c| *c == "work.hammer").count();
     assert!((3..=6).contains(&n), "{own:?}");
 }
+
+#[test]
+fn moves_are_heard_from_the_movement_modules_triggers() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let runner = app.world.spawn(Transform::from_xyz(3.0, 0.0, 0.0)).id();
+    let heard = |app: &mut App, name: &str| {
+        app.world.write_message(AnimationTrigger {
+            entity: runner,
+            name: name.into(),
+        });
+        let mut n = Vec::new();
+        for _ in 0..2 {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("move"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    assert_eq!(heard(&mut app, "ledge_grab"), vec!["move.grab".to_string()]);
+    assert_eq!(
+        heard(&mut app, "hard_land"),
+        vec!["move.hard_land".to_string()]
+    );
+    // Not a move (a combat clip's trigger).
+    assert!(heard(&mut app, "attack_heavy").is_empty());
+}

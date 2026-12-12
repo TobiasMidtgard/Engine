@@ -1,0 +1,818 @@
+{
+ "files": [
+  {
+   "species": "whoosh",
+   "calls": [
+    "whoosh"
+   ],
+   "file": "audio/foley/traversal/soundholder_tshirt_swipes_425856.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.345,
+     "end": 0.68,
+     "rms": 0.07161,
+     "snr": 79.3
+    },
+    {
+     "start": 1.385,
+     "end": 1.78,
+     "rms": 0.03175,
+     "snr": 72.3
+    },
+    {
+     "start": 2.235,
+     "end": 2.55,
+     "rms": 0.03505,
+     "snr": 73.1
+    },
+    {
+     "start": 3.215,
+     "end": 3.56,
+     "rms": 0.03478,
+     "snr": 73.1
+    },
+    {
+     "start": 4.295,
+     "end": 4.72,
+     "rms": 0.03616,
+     "snr": 73.4
+    },
+    {
+     "start": 5.195,
+     "end": 5.53,
+     "rms": 0.05907,
+     "snr": 77.7
+    },
+    {
+     "start": 6.225,
+     "end": 6.56,
+     "rms": 0.0396,
+     "snr": 74.2
+    },
+    {
+     "start": 7.285,
+     "end": 7.69,
+     "rms": 0.03971,
+     "snr": 74.2
+    },
+    {
+     "start": 8.325,
+     "end": 8.73,
+     "rms": 0.03717,
+     "snr": 73.6
+    },
+    {
+     "start": 9.235,
+     "end": 9.63,
+     "rms": 0.05674,
+     "snr": 77.3
+    },
+    {
+     "start": 10.155,
+     "end": 10.53,
+     "rms": 0.03591,
+     "snr": 73.3
+    },
+    {
+     "start": 11.475,
+     "end": 11.84,
+     "rms": 0.0438,
+     "snr": 75.1
+    },
+    {
+     "start": 12.305,
+     "end": 12.7,
+     "rms": 0.04404,
+     "snr": 75.1
+    },
+    {
+     "start": 13.365,
+     "end": 13.7,
+     "rms": 0.07477,
+     "snr": 79.7
+    },
+    {
+     "start": 14.285,
+     "end": 14.65,
+     "rms": 0.0583,
+     "snr": 77.6
+    },
+    {
+     "start": 15.375,
+     "end": 15.7,
+     "rms": 0.05109,
+     "snr": 76.4
+    }
+   ]
+  },
+  {
+   "species": "whoosh",
+   "calls": [
+    "whoosh"
+   ],
+   "file": "audio/foley/traversal/jtnewlin13_leather_jacket_wooshes_349863.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.185,
+     "end": 2.785,
+     "rms": 0.01312,
+     "snr": 29.1
+    },
+    {
+     "start": 4.035,
+     "end": 4.635,
+     "rms": 0.00848,
+     "snr": 25.3
+    },
+    {
+     "start": 6.225,
+     "end": 6.825,
+     "rms": 0.00873,
+     "snr": 25.6
+    },
+    {
+     "start": 8.185,
+     "end": 8.785,
+     "rms": 0.00892,
+     "snr": 25.8
+    },
+    {
+     "start": 11.415,
+     "end": 12.015,
+     "rms": 0.01025,
+     "snr": 27.0
+    },
+    {
+     "start": 13.645,
+     "end": 14.17,
+     "rms": 0.0088,
+     "snr": 25.6
+    },
+    {
+     "start": 15.335,
+     "end": 15.82,
+     "rms": 0.00443,
+     "snr": 19.7
+    },
+    {
+     "start": 16.735,
+     "end": 17.18,
+     "rms": 0.0073,
+     "snr": 24.0
+    },
+    {
+     "start": 18.665,
+     "end": 18.98,
+     "rms": 0.00437,
+     "snr": 19.6
+    },
+    {
+     "start": 21.245,
+     "end": 21.845,
+     "rms": 0.0067,
+     "snr": 23.3
+    }
+   ]
+  },
+  {
+   "species": "whoosh",
+   "calls": [
+    "whoosh"
+   ],
+   "file": "audio/foley/traversal/obrchr96_jacket_whoosh_350553.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.215,
+     "end": 0.815,
+     "rms": 0.01565,
+     "snr": 42.2
+    },
+    {
+     "start": 2.355,
+     "end": 2.95,
+     "rms": 0.02057,
+     "snr": 44.6
+    },
+    {
+     "start": 3.015,
+     "end": 3.13,
+     "rms": 0.00205,
+     "snr": 24.5
+    },
+    {
+     "start": 4.395,
+     "end": 4.995,
+     "rms": 0.01676,
+     "snr": 42.8
+    },
+    {
+     "start": 6.855,
+     "end": 7.39,
+     "rms": 0.02448,
+     "snr": 46.1
+    },
+    {
+     "start": 8.985,
+     "end": 9.585,
+     "rms": 0.01121,
+     "snr": 39.3
+    },
+    {
+     "start": 12.795,
+     "end": 13.395,
+     "rms": 0.01857,
+     "snr": 43.7
+    },
+    {
+     "start": 16.095,
+     "end": 16.695,
+     "rms": 0.01773,
+     "snr": 43.3
+    },
+    {
+     "start": 17.415,
+     "end": 17.62,
+     "rms": 0.00242,
+     "snr": 26.0
+    }
+   ]
+  },
+  {
+   "species": "grab",
+   "calls": [
+    "grab"
+   ],
+   "file": "audio/foley/traversal/apocbot_skin_impact_235335.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.455,
+     "end": 2.56,
+     "rms": 0.00728,
+     "snr": 44.8
+    },
+    {
+     "start": 4.035,
+     "end": 4.16,
+     "rms": 0.01207,
+     "snr": 49.2
+    },
+    {
+     "start": 5.635,
+     "end": 5.8,
+     "rms": 0.04331,
+     "snr": 60.3
+    },
+    {
+     "start": 7.165,
+     "end": 7.34,
+     "rms": 0.01543,
+     "snr": 51.3
+    },
+    {
+     "start": 8.815,
+     "end": 9.03,
+     "rms": 0.03244,
+     "snr": 57.8
+    },
+    {
+     "start": 10.265,
+     "end": 10.39,
+     "rms": 0.01539,
+     "snr": 51.3
+    },
+    {
+     "start": 15.655,
+     "end": 15.77,
+     "rms": 0.01002,
+     "snr": 47.5
+    },
+    {
+     "start": 17.025,
+     "end": 17.18,
+     "rms": 0.01294,
+     "snr": 49.8
+    },
+    {
+     "start": 19.015,
+     "end": 19.15,
+     "rms": 0.01069,
+     "snr": 48.1
+    },
+    {
+     "start": 20.365,
+     "end": 20.5,
+     "rms": 0.01312,
+     "snr": 49.9
+    },
+    {
+     "start": 24.345,
+     "end": 24.48,
+     "rms": 0.00678,
+     "snr": 44.2
+    },
+    {
+     "start": 28.465,
+     "end": 28.57,
+     "rms": 0.00962,
+     "snr": 47.2
+    },
+    {
+     "start": 29.805,
+     "end": 29.91,
+     "rms": 0.00761,
+     "snr": 45.2
+    },
+    {
+     "start": 38.625,
+     "end": 38.72,
+     "rms": 0.00785,
+     "snr": 45.4
+    },
+    {
+     "start": 40.345,
+     "end": 40.48,
+     "rms": 0.01344,
+     "snr": 50.1
+    },
+    {
+     "start": 44.375,
+     "end": 44.51,
+     "rms": 0.01558,
+     "snr": 51.4
+    }
+   ]
+  },
+  {
+   "species": "grab",
+   "calls": [
+    "grab"
+   ],
+   "file": "audio/foley/traversal/speedygonzo_handrail_grab_257660.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.035,
+     "end": 0.435,
+     "rms": 0.00958,
+     "snr": 29.1
+    },
+    {
+     "start": 13.425,
+     "end": 13.54,
+     "rms": 0.00285,
+     "snr": 18.5
+    },
+    {
+     "start": 14.305,
+     "end": 14.43,
+     "rms": 0.00329,
+     "snr": 19.8
+    },
+    {
+     "start": 19.625,
+     "end": 19.81,
+     "rms": 0.00304,
+     "snr": 19.1
+    },
+    {
+     "start": 21.085,
+     "end": 21.43,
+     "rms": 0.00393,
+     "snr": 21.3
+    },
+    {
+     "start": 22.055,
+     "end": 22.15,
+     "rms": 0.00282,
+     "snr": 18.4
+    },
+    {
+     "start": 23.555,
+     "end": 23.81,
+     "rms": 0.00386,
+     "snr": 21.1
+    }
+   ]
+  },
+  {
+   "species": "effort",
+   "calls": [
+    "effort"
+   ],
+   "file": "audio/foley/traversal/ale_batec_male_grunts_511023.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.535,
+     "end": 0.9,
+     "rms": 0.03565,
+     "snr": 74.4
+    },
+    {
+     "start": 2.055,
+     "end": 2.33,
+     "rms": 0.0236,
+     "snr": 70.9
+    },
+    {
+     "start": 3.955,
+     "end": 4.26,
+     "rms": 0.02383,
+     "snr": 70.9
+    },
+    {
+     "start": 5.365,
+     "end": 5.7,
+     "rms": 0.03368,
+     "snr": 73.9
+    },
+    {
+     "start": 7.245,
+     "end": 7.51,
+     "rms": 0.0224,
+     "snr": 70.4
+    },
+    {
+     "start": 9.055,
+     "end": 9.46,
+     "rms": 0.05771,
+     "snr": 78.6
+    },
+    {
+     "start": 11.495,
+     "end": 11.8,
+     "rms": 0.03028,
+     "snr": 73.0
+    },
+    {
+     "start": 13.755,
+     "end": 14.06,
+     "rms": 0.04626,
+     "snr": 76.7
+    },
+    {
+     "start": 16.665,
+     "end": 17.01,
+     "rms": 0.03463,
+     "snr": 74.2
+    },
+    {
+     "start": 18.285,
+     "end": 18.61,
+     "rms": 0.04067,
+     "snr": 75.6
+    },
+    {
+     "start": 20.415,
+     "end": 20.68,
+     "rms": 0.028,
+     "snr": 72.3
+    },
+    {
+     "start": 21.315,
+     "end": 21.6,
+     "rms": 0.03404,
+     "snr": 74.0
+    },
+    {
+     "start": 22.285,
+     "end": 22.6,
+     "rms": 0.04036,
+     "snr": 75.5
+    },
+    {
+     "start": 23.505,
+     "end": 23.84,
+     "rms": 0.04618,
+     "snr": 76.7
+    },
+    {
+     "start": 26.305,
+     "end": 26.87,
+     "rms": 0.04556,
+     "snr": 76.6
+    },
+    {
+     "start": 27.505,
+     "end": 27.73,
+     "rms": 0.02557,
+     "snr": 71.5
+    }
+   ]
+  },
+  {
+   "species": "land",
+   "calls": [
+    "land"
+   ],
+   "file": "audio/foley/traversal/project_trident_body_slams_128103.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.475,
+     "end": 0.89,
+     "rms": 0.11437,
+     "snr": 59.1
+    },
+    {
+     "start": 4.375,
+     "end": 4.8,
+     "rms": 0.08035,
+     "snr": 56.1
+    },
+    {
+     "start": 9.985,
+     "end": 10.42,
+     "rms": 0.12028,
+     "snr": 59.6
+    },
+    {
+     "start": 12.785,
+     "end": 13.35,
+     "rms": 0.03971,
+     "snr": 50.0
+    },
+    {
+     "start": 14.155,
+     "end": 15.055,
+     "rms": 0.01757,
+     "snr": 42.9
+    },
+    {
+     "start": 15.595,
+     "end": 15.81,
+     "rms": 0.0628,
+     "snr": 53.9
+    },
+    {
+     "start": 18.815,
+     "end": 19.24,
+     "rms": 0.11533,
+     "snr": 59.2
+    },
+    {
+     "start": 21.185,
+     "end": 21.75,
+     "rms": 0.14004,
+     "snr": 60.9
+    },
+    {
+     "start": 22.895,
+     "end": 23.02,
+     "rms": 0.01488,
+     "snr": 41.4
+    },
+    {
+     "start": 23.665,
+     "end": 24.565,
+     "rms": 0.02547,
+     "snr": 46.1
+    },
+    {
+     "start": 26.235,
+     "end": 26.4,
+     "rms": 0.04082,
+     "snr": 50.2
+    },
+    {
+     "start": 27.795,
+     "end": 28.19,
+     "rms": 0.1162,
+     "snr": 59.3
+    },
+    {
+     "start": 32.795,
+     "end": 33.04,
+     "rms": 0.10136,
+     "snr": 58.1
+    },
+    {
+     "start": 34.775,
+     "end": 35.06,
+     "rms": 0.10256,
+     "snr": 58.2
+    },
+    {
+     "start": 38.175,
+     "end": 38.54,
+     "rms": 0.14665,
+     "snr": 61.3
+    },
+    {
+     "start": 42.065,
+     "end": 42.4,
+     "rms": 0.13243,
+     "snr": 60.4
+    }
+   ]
+  },
+  {
+   "species": "land",
+   "calls": [
+    "land"
+   ],
+   "file": "audio/foley/traversal/leonelmail_body_fall_dirt_504626.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.115,
+     "end": 1.315,
+     "rms": 0.06622,
+     "snr": 46.7
+    }
+   ]
+  },
+  {
+   "species": "land",
+   "calls": [
+    "land"
+   ],
+   "file": "audio/foley/traversal/vrymaa_body_fall_734629.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.165,
+     "end": 1.065,
+     "rms": 0.06684,
+     "snr": 90.2
+    },
+    {
+     "start": 1.535,
+     "end": 1.84,
+     "rms": 0.00823,
+     "snr": 72.0
+    },
+    {
+     "start": 2.665,
+     "end": 3.55,
+     "rms": 0.04173,
+     "snr": 86.1
+    },
+    {
+     "start": 4.185,
+     "end": 4.93,
+     "rms": 0.04895,
+     "snr": 87.5
+    },
+    {
+     "start": 5.755,
+     "end": 6.61,
+     "rms": 0.00508,
+     "snr": 67.8
+    },
+    {
+     "start": 7.555,
+     "end": 8.455,
+     "rms": 0.04754,
+     "snr": 87.2
+    }
+   ]
+  },
+  {
+   "species": "roll",
+   "calls": [
+    "roll"
+   ],
+   "file": "audio/foley/traversal/drmrsir_roll_529563.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.075,
+     "end": 0.46,
+     "rms": 0.02883,
+     "snr": 60.6
+    }
+   ]
+  },
+  {
+   "species": "hook",
+   "calls": [
+    "hook"
+   ],
+   "file": "audio/foley/traversal/kessir_buckle_on_stone_264206.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.8,
+     "rms": 0.00485,
+     "snr": 34.5
+    },
+    {
+     "start": 1.975,
+     "end": 2.44,
+     "rms": 0.00392,
+     "snr": 32.6
+    },
+    {
+     "start": 2.635,
+     "end": 2.74,
+     "rms": 0.00165,
+     "snr": 25.1
+    },
+    {
+     "start": 2.905,
+     "end": 3.48,
+     "rms": 0.02452,
+     "snr": 48.6
+    },
+    {
+     "start": 3.965,
+     "end": 4.765,
+     "rms": 0.00778,
+     "snr": 38.6
+    }
+   ]
+  },
+  {
+   "species": "launch",
+   "calls": [
+    "launch"
+   ],
+   "file": "audio/foley/traversal/randbsoundbites_grappling_hook_792318.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.715,
+     "end": 1.23,
+     "rms": 0.10354,
+     "snr": 94.9
+    }
+   ]
+  },
+  {
+   "species": "squeak",
+   "calls": [
+    "squeak"
+   ],
+   "file": "audio/foley/traversal/shakaharu_sneaker_squeak_88502.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.705,
+     "end": 2.07,
+     "rms": 0.10047,
+     "snr": 33.2
+    },
+    {
+     "start": 2.085,
+     "end": 2.43,
+     "rms": 0.16553,
+     "snr": 37.6
+    },
+    {
+     "start": 3.365,
+     "end": 3.72,
+     "rms": 0.12137,
+     "snr": 34.9
+    },
+    {
+     "start": 4.635,
+     "end": 5.03,
+     "rms": 0.29098,
+     "snr": 42.5
+    },
+    {
+     "start": 5.775,
+     "end": 6.26,
+     "rms": 0.0777,
+     "snr": 31.0
+    },
+    {
+     "start": 6.325,
+     "end": 6.49,
+     "rms": 0.04203,
+     "snr": 25.7
+    },
+    {
+     "start": 6.965,
+     "end": 7.37,
+     "rms": 0.29031,
+     "snr": 42.4
+    },
+    {
+     "start": 7.705,
+     "end": 8.03,
+     "rms": 0.08697,
+     "snr": 32.0
+    },
+    {
+     "start": 8.655,
+     "end": 8.93,
+     "rms": 0.12339,
+     "snr": 35.0
+    },
+    {
+     "start": 9.215,
+     "end": 9.54,
+     "rms": 0.06461,
+     "snr": 29.4
+    }
+   ]
+  }
+ ]
+}
