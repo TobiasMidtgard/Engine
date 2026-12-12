@@ -277,6 +277,53 @@ pub fn lamp_radius_with_shadow(radius: f32, slot: Option<usize>) -> f32 {
     f32::from_bits((radius.to_bits() & !LAMP_SHADOW_BITS) | bits)
 }
 
+/// The sky occlusion map's view: the square of `RenderSettings::sky_occlusion_extent` round the
+/// camera, or for a camera `lift` meters from what it sees (`crate::shadows::view_lift`), over
+/// `ground` (its height under the camera), a square up to 16 times as wide (in octaves, so its
+/// texels keep their size between steps) round where the view meets the ground, its depth
+/// range from above the rooftops to under the ground. From the air, the town below lay outside
+/// the 256 m round the camera: its streets saw as much sky as open fields.
+fn sky_occlusion_view(
+    settings: &RenderSettings,
+    origin: DVec3,
+    rotation: Quat,
+    ground: Option<f64>,
+    lift: f32,
+) -> SkyOcclusionView {
+    const DEPTH_RANGE_M: f32 = 800.0;
+    let size = settings.sky_occlusion_size.clamp(64, 4096);
+    let extent = settings.sky_occlusion_extent.max(8.0);
+    let Some(ground) = ground.filter(|_| lift > 0.0) else {
+        return SkyOcclusionView::new(origin, size, extent, DEPTH_RANGE_M, settings.sky_occlusion);
+    };
+    let wanted = (lift * crate::shadows::LIFT_REACH).max(extent);
+    let extent = extent * 2f32.powf((wanted / extent).log2().ceil().min(4.0));
+    // Where the view's middle meets the ground, at most the map's half width out (looking at
+    // the horizon, the map stays ahead of the camera).
+    let forward = (rotation * Vec3::NEG_Z).as_dvec3();
+    let height = origin.y - ground;
+    let reach = if forward.y < -1e-3 {
+        (height / -forward.y).min(extent as f64 * 0.5)
+    } else {
+        extent as f64 * 0.5
+    };
+    let flat = DVec3::new(forward.x, 0.0, forward.z).normalize_or_zero();
+    let along = (forward * reach).dot(flat).max(0.0);
+    let center = DVec3::new(
+        origin.x + flat.x * along,
+        ground + DEPTH_RANGE_M as f64 * 0.25,
+        origin.z + flat.z * along,
+    );
+    SkyOcclusionView::new_at(
+        center,
+        origin,
+        size,
+        extent,
+        DEPTH_RANGE_M,
+        settings.sky_occlusion,
+    )
+}
+
 /// The nearest lamps whose sight past smoke is checked for their glare (`ViewData::lamp_seen`).
 const LAMP_SEEN_COUNT: usize = 64;
 
@@ -1257,9 +1304,17 @@ pub fn build_view(
         Vec::new()
     };
 
+    // A camera high over the ground (a city from the air, a map's camera, a tower top) sees
+    // nothing within its height of it: its cascades start there and its sky occlusion map
+    // covers what it looks at (`crate::shadows::view_lift`).
+    let ground = world
+        .get_resource::<engine_world::Ground>()
+        .and_then(|g| g.0.height(origin));
+    let lift = ground.map_or(0.0, |g| crate::shadows::view_lift(origin.y - g));
     let cascades = if sun_shadows && luminance(sun_color) > 0.0 {
-        crate::shadows::compute_cascades(
+        crate::shadows::compute_cascades_lifted(
             &settings,
+            lift,
             origin,
             rotation,
             near,
@@ -1318,13 +1373,7 @@ pub fn build_view(
         sun_shadows: sun_shadows && cascades.count > 0,
         cascades,
         far_shadow,
-        sky_occlusion: SkyOcclusionView::new(
-            origin,
-            settings.sky_occlusion_size.clamp(64, 4096),
-            settings.sky_occlusion_extent.max(8.0),
-            800.0,
-            settings.sky_occlusion,
-        ),
+        sky_occlusion: sky_occlusion_view(&settings, origin, rotation, ground, lift),
         exposure: ev100_to_exposure(ev100),
         ev100,
         wind,

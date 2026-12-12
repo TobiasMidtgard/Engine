@@ -401,7 +401,9 @@ impl ShadowCache {
         if sky.enabled {
             let r = sky.extent * 0.5;
             let keep = self.sky.filter(|l| {
-                let d = origin - l.center;
+                // Where the map wants to be now (round the camera, or round what a lifted
+                // camera looks at: `frame::sky_occlusion_view`) against where it was drawn.
+                let d = sky.center - l.center;
                 !fresh
                     && !requested[SKY_OCCLUSION_VIEW]
                     && l.half_extent == r
@@ -525,11 +527,24 @@ impl SkyOcclusionView {
     /// Build the view for a camera at world position `origin`. The square is snapped to whole
     /// texels in world space so the map doesn't shimmer as the camera moves.
     pub fn new(origin: DVec3, map_size: u32, extent: f32, depth_range: f32, enabled: bool) -> Self {
+        Self::new_at(origin, origin, map_size, extent, depth_range, enabled)
+    }
+
+    /// [`SkyOcclusionView::new`] centered on `center` (snapped likewise; its height is the
+    /// middle of the depth range) rather than on the camera at `origin`.
+    pub fn new_at(
+        center: DVec3,
+        origin: DVec3,
+        map_size: u32,
+        extent: f32,
+        depth_range: f32,
+        enabled: bool,
+    ) -> Self {
         let texel = extent as f64 / map_size.max(1) as f64;
         let snapped = DVec3::new(
-            (origin.x / texel).floor() * texel,
-            origin.y,
-            (origin.z / texel).floor() * texel,
+            (center.x / texel).floor() * texel,
+            center.y,
+            (center.z / texel).floor() * texel,
         );
         Self {
             enabled,
@@ -789,13 +804,69 @@ pub fn compute_cascades(
     sun_dir: Vec3,
     proj: &Mat4,
 ) -> Cascades {
+    compute_cascades_lifted(
+        settings,
+        0.0,
+        origin,
+        rotation,
+        near,
+        fov_y,
+        aspect,
+        orthographic,
+        sun_dir,
+        proj,
+    )
+}
+
+/// Ground below the camera closer than this (meters, past what stands on it: rooftops, trees,
+/// towers) lifts nothing ([`view_lift`]).
+pub const LIFT_CLEARANCE_M: f64 = 40.0;
+
+/// How much farther than [`RenderSettings::shadow_distance`] a lifted camera's cascades reach,
+/// per meter of lift: looking down at the usual angles, ground fills a view out to two or
+/// three times the camera's height.
+pub const LIFT_REACH: f32 = 2.5;
+
+/// How far a camera `height` meters over the ground (`engine_world::Ground`) is from anything
+/// it can see, meters: its height less [`LIFT_CLEARANCE_M`] for what stands on the ground, 0
+/// near the ground. In steps of a fourth of an octave (16 m, 19 m, 22.6 m, ...), so a camera
+/// climbing or sinking keeps its shadow maps' texel sizes, and their still images, between
+/// steps.
+pub fn view_lift(height: f64) -> f32 {
+    let h = height - LIFT_CLEARANCE_M;
+    if !h.is_finite() || h < 16.0 {
+        return 0.0;
+    }
+    2f64.powf(((h.log2() * 4.0).floor() / 4.0).min(16.0)) as f32
+}
+
+/// [`compute_cascades`] for a camera `lift` meters ([`view_lift`]) from anything it sees: the
+/// cascades start there instead of at the camera and reach [`LIFT_REACH`] times as much
+/// farther. From a city's sky, the cascades kept to the 350 m round the camera, all empty air,
+/// and the town below had only the far shadow map's coarse shadows of its houses (its trees,
+/// under a texel, none) where a street's view has crisp ones.
+#[allow(clippy::too_many_arguments)]
+pub fn compute_cascades_lifted(
+    settings: &RenderSettings,
+    lift: f32,
+    origin: DVec3,
+    rotation: Quat,
+    near: f32,
+    fov_y: f32,
+    aspect: f32,
+    orthographic: bool,
+    sun_dir: Vec3,
+    proj: &Mat4,
+) -> Cascades {
     let count = MAX_CASCADES;
     let map_size = settings.shadow_map_size.max(256);
-    let far = settings.shadow_distance.max(near * 4.0 + 1.0);
-    // The first cascade starts a little in front of the camera to give it more resolution.
+    let lift = lift.max(0.0);
+    let far = (settings.shadow_distance + lift * LIFT_REACH).max(near * 4.0 + 1.0);
+    // The first cascade starts a little in front of the camera to give it more resolution, or
+    // where a lifted camera's view starts.
     let first_near = near.max(0.1);
     let splits = split_distances(
-        first_near.max(1.0),
+        first_near.max(1.0).max(lift.min(far * 0.5)),
         far,
         count,
         settings.shadow_split_lambda,
@@ -1518,5 +1589,67 @@ mod caster_culling_tests {
         assert!(box_only(behind));
         assert!(!c.sphere_in_cascade(i, behind, 5.0));
         assert!(c.sphere_in_cascade(i, ahead, 5.0));
+    }
+}
+
+#[cfg(test)]
+mod lift_tests {
+    use super::*;
+
+    /// Near the ground nothing lifts; high up the lift is the height less the clearance, in
+    /// steps, so a camera climbing a little keeps it.
+    #[test]
+    fn a_high_camera_is_lifted_in_steps() {
+        assert_eq!(view_lift(1.7), 0.0);
+        assert_eq!(view_lift(LIFT_CLEARANCE_M + 10.0), 0.0);
+        let lift = view_lift(400.0);
+        assert!((300.0..=360.0).contains(&lift), "{lift}");
+        assert_eq!(view_lift(401.0), lift);
+        assert!(view_lift(800.0) > lift * 1.8);
+        assert_eq!(view_lift(f64::NAN), 0.0);
+    }
+
+    /// A lifted camera's cascades start where its view does and reach farther; unlifted, they
+    /// are the cascades they always were.
+    #[test]
+    fn lifted_cascades_cover_the_ground_below() {
+        let settings = RenderSettings::default();
+        let proj = crate::frame::perspective_infinite_reverse(0.9, 1.78, 0.1);
+        let at = |lift: f32| {
+            compute_cascades_lifted(
+                &settings,
+                lift,
+                DVec3::new(0.0, 400.0, 0.0),
+                Quat::from_rotation_x(-0.6),
+                0.1,
+                0.9,
+                1.78,
+                false,
+                Vec3::new(-0.5, 0.6, -0.6).normalize(),
+                &proj,
+            )
+        };
+        let flat = at(0.0);
+        let plain = compute_cascades(
+            &settings,
+            DVec3::new(0.0, 400.0, 0.0),
+            Quat::from_rotation_x(-0.6),
+            0.1,
+            0.9,
+            1.78,
+            false,
+            Vec3::new(-0.5, 0.6, -0.6).normalize(),
+            &proj,
+        );
+        assert_eq!(flat.splits, plain.splits);
+        assert_eq!(flat.splits[3], settings.shadow_distance);
+        let lifted = at(360.0);
+        assert!(lifted.splits[0] > 360.0, "{:?}", lifted.splits);
+        assert!(
+            (lifted.splits[3] - (settings.shadow_distance + 360.0 * LIFT_REACH)).abs() < 1e-3,
+            "{:?}",
+            lifted.splits
+        );
+        assert!(lifted.splits.windows(2).all(|w| w[0] < w[1]));
     }
 }
