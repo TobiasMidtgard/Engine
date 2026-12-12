@@ -55,9 +55,14 @@ pub fn person_words(t: RegardTier) -> &'static str {
     }
 }
 
-/// What `who` thinks of the player, if they think anything (the RPG writes it).
+/// What `who` thinks of the player, if they think anything (the RPG writes it): nothing while
+/// the player is in a disguise they haven't seen through.
 pub fn regard_of(world: &mut World, who: Entity) -> Option<Regard> {
     let me = player(world);
+    // In a disguise they haven't seen through, the player is a stranger to them (Round 51).
+    if crate::disguise::stranger_to(world, who) {
+        return None;
+    }
     world
         .get::<Regard>(who)
         .copied()

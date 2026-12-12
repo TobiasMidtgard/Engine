@@ -16192,3 +16192,552 @@ fn first_blood_is_refereed_bout_by_bout() {
         .unwrap();
     assert_eq!(fb["state"], "failed", "{fb}");
 }
+
+// ------------------------------------------------------------------ disguises (disguise.rs)
+
+/// The regard town with disguise.yarn, a priest, a villager, and Halfbell's lockup post.
+fn disguise_town() -> (LawTown, Entity, Entity) {
+    let (mut t, shepherd) = regard_town();
+    t._folder.write(
+        "dialogue/shared/disguise.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/disguise.yarn"),
+    );
+    t._folder.write(
+        "places/halfbell.places",
+        r#"[{ "id": "halfbell.lockup.post", "name": "the lockup's guard post", "kind": "guard_post", "region": "Brookfield", "at": [6, 0, 2], "radius": 0.5 }]"#,
+    );
+    let priest = t
+        .app
+        .world
+        .spawn((
+            Name::new("Brother Anselm"),
+            Transform::from_xyz(-1.0, 0.0, 2.0),
+            crate::quest_world::Talk {
+                tags: vec!["priest".into()],
+                ..Default::default()
+            },
+        ))
+        .id();
+    // The place files are looked at again every half second.
+    t.app.update_n(8);
+    (t, shepherd, priest)
+}
+
+fn guises(app: &mut App) -> Value {
+    call_api(&mut app.world, "story.disguise", json!({})).unwrap()
+}
+
+fn wear(app: &mut App, what: &str, quality: f64) {
+    call_api(
+        &mut app.world,
+        "story.disguise",
+        json!({"as": what, "quality": quality}),
+    )
+    .unwrap();
+    app.update_n(2);
+}
+
+/// The lines the newest run said, once it has said at least one.
+fn scene_lines(app: &mut App, n: usize) -> Vec<String> {
+    for _ in 0..n {
+        app.update_n(1);
+        let s = said(app);
+        if !s.is_empty() {
+            return s;
+        }
+    }
+    said(app)
+}
+
+/// In a disguise nobody has seen through, the player is a stranger: one who distrusts them
+/// answers the coat instead (a watch coat: "Yes, watchman?"), the watch takes them for one of
+/// their own and, at night, waves them on without the question; a priest's habit is "Father"
+/// to the laity and "Brother" to a priest. Taken off, they are known again; every wearing is
+/// kept, and the game (NPC AI) is told what is worn.
+#[test]
+fn people_talk_to_the_coat_not_the_face() {
+    use engine_world::RegardTier as T;
+    let (
+        LawTown {
+            mut app,
+            player,
+            guard,
+            merchant,
+            _folder: _keep,
+            ..
+        },
+        shepherd,
+        _priest,
+    ) = disguise_town();
+    night_at(&mut app, 10.0);
+    think(&mut app, merchant, player, T::Distrusted, false);
+    let cold = ["What do you want?", "Make it quick. I've work."];
+    let (first, _) = greeting(&mut app, "Merchant Ilse");
+    assert!(cold.contains(&first.as_str()), "{first}");
+
+    wear(&mut app, "watch", 0.6);
+    let g = guises(&mut app);
+    assert_eq!(g["on"]["what"], "watch", "{g}");
+    assert_eq!(g["chances"], 3, "{g}");
+    assert!(
+        happened(&app, "disguise")
+            .iter()
+            .any(|e| e.item == "watch" && e.actor == "Player"),
+        "NPC AI told"
+    );
+    assert_eq!(
+        call_api(&mut app.world, "story.facts", json!({})).unwrap()["facts"]["disguised"],
+        "watch"
+    );
+    assert!(crate::standing::regard_of(&mut app.world, merchant).is_none());
+    let deference = [
+        "Yes, watchman? Is there trouble?",
+        "I've done nothing, I swear it. What can I do for you, sir?",
+    ];
+    for who in ["Merchant Ilse", "Shepherd"] {
+        let (first, _) = greeting(&mut app, who);
+        assert!(deference.contains(&first.as_str()), "{who}: {first}");
+    }
+    let brother = [
+        "Evening, brother. Quiet on your end?",
+        "Which house are you out of? Never mind. We're all short-handed. What is it?",
+    ];
+    let (first, _) = greeting(&mut app, "Watchman Aldo");
+    assert!(brother.contains(&first.as_str()), "{first}");
+    assert!(crate::disguise::one_of_us(&app.world, guard));
+    assert!(!crate::disguise::one_of_us(&app.world, shepherd));
+
+    // The night's question: one of their own is waved on.
+    night_at(&mut app, 23.0);
+    tell(&mut app, "challenge", player, Some(guard), "", "");
+    let lines = scene_lines(&mut app, 60);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("one of ours") || l.contains("Evening, brother. Cold")),
+        "{lines:?}"
+    );
+    let l = law(&mut app);
+    assert_eq!(l["asked"], Value::Null, "no question: {l}");
+    assert!(
+        l["notes"].as_array().unwrap().iter().any(|n| n
+            .as_str()
+            .unwrap()
+            .contains("takes them for one of the watch")),
+        "{l}"
+    );
+    // NPC AI's watchman lets them by unasked: his word to a brother, once a night.
+    tell(&mut app, "passed_as", player, Some(shepherd), "watch", "");
+    tell(&mut app, "passed_as", player, Some(guard), "watch", "");
+    app.update_n(2);
+    tell(&mut app, "passed_as", player, Some(guard), "watch", "");
+    app.update_n(2);
+    let notes = guises(&mut app)["notes"].clone();
+    let let_by: Vec<&Value> = notes
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| {
+            n.as_str()
+                .unwrap()
+                .contains("took them for one of the watch")
+        })
+        .collect();
+    assert_eq!(let_by.len(), 1, "{notes}");
+    assert!(let_by[0].as_str().unwrap().starts_with("Watchman Aldo"));
+    night_at(&mut app, 10.0);
+
+    // A priest's habit.
+    wear(&mut app, "priest", 0.8);
+    let (first, _) = greeting(&mut app, "Merchant Ilse");
+    assert!(
+        [
+            "Your blessing, Father.",
+            "Good day to you, Father. Come to bless the road?"
+        ]
+        .contains(&first.as_str()),
+        "{first}"
+    );
+    let (first, _) = greeting(&mut app, "Brother Anselm");
+    assert_eq!(
+        first,
+        "Brother. You're not of our house, are you? Welcome, all the same."
+    );
+
+    // Off: known again.
+    call_api(&mut app.world, "story.disguise", json!({"act": "off"})).unwrap();
+    app.update_n(2);
+    let (first, _) = greeting(&mut app, "Merchant Ilse");
+    assert!(cold.contains(&first.as_str()), "{first}");
+    let g = guises(&mut app);
+    assert_eq!(g["on"], Value::Null, "{g}");
+    let how: Vec<&str> = g["record"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["how"].as_str().unwrap())
+        .collect();
+    assert_eq!(how, vec!["changed", "taken off"], "{g}");
+    assert!(!happened(&app, "undisguise").is_empty());
+    assert_eq!(
+        call_api(&mut app.world, "story.facts", json!({})).unwrap()["facts"]["disguised"],
+        ""
+    );
+}
+
+/// NPC AI's half-sure villager asks "Do I know you?": a lie talks them past it (a good disguise
+/// counts in the check), three times to a wearing; a failed lie, or a fourth, and they see
+/// through it. Seen through in the watch's colours is impersonating the watch, charged once,
+/// and the watch told the face; NPC AI's own `unmasked` sees through it too, and a crime done
+/// in it (`disguise_blown`) ends it.
+#[test]
+fn do_i_know_you_three_lies_hold_then_the_coat_is_seen_through() {
+    let (
+        LawTown {
+            mut app,
+            player,
+            guard,
+            merchant,
+            _folder: _keep,
+            ..
+        },
+        shepherd,
+        _priest,
+    ) = disguise_town();
+    night_at(&mut app, 10.0);
+    wear(&mut app, "watch", 0.9);
+    // Talking to the shepherd when Ilse grows half sure: her question waits for the talk.
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/talk.yarn", "node": "Talk", "owner": "Shepherd"}),
+    )
+    .unwrap();
+    let topics = options_shown(&mut app);
+    tell(&mut app, "suspicious", player, Some(merchant), "watch", "");
+    app.update_n(3);
+    assert_eq!(story_now(&mut app)["owner"], "Shepherd");
+    assert_eq!(guises(&mut app)["asked"], Value::Null);
+    call_api(
+        &mut app.world,
+        "story.choose",
+        json!({"index": topics.len()}),
+    )
+    .unwrap();
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options,
+        vec![
+            "You've mistaken me for someone.",
+            "(Say nothing, and walk on.)"
+        ]
+    );
+    let now = story_now(&mut app);
+    assert_eq!(now["speaker"], "Merchant Ilse", "{now}");
+    assert_eq!(
+        now["text"],
+        "Wait. You're not our watchman. Look at me. Do I know you?"
+    );
+    assert_eq!(
+        now["checks"][0]["bonuses"],
+        json!([[2.0, "A good watch disguise"]]),
+        "{now}"
+    );
+    assert_eq!(guises(&mut app)["suspect"], json!(["Merchant Ilse"]));
+    call_api(
+        &mut app.world,
+        "story.choose",
+        json!({"index": 1, "pass": true}),
+    )
+    .unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(
+        lines.last().unwrap(),
+        "Must have. Sorry. You've one of those faces."
+    );
+    assert!(
+        happened(&app, "talked_past")
+            .iter()
+            .any(|e| e.target == "Merchant Ilse"),
+        "NPC AI told"
+    );
+    let g = guises(&mut app);
+    assert_eq!(g["chances"], 2, "{g}");
+    assert_eq!(g["talked"], json!(["Merchant Ilse"]), "{g}");
+    assert_eq!(g["suspect"], json!([]), "{g}");
+    let (first, _) = greeting(&mut app, "Merchant Ilse");
+    assert!(
+        [
+            "Sorry about before. You've one of those faces.",
+            "No offence meant earlier. I took you for someone else."
+        ]
+        .contains(&first.as_str()),
+        "{first}"
+    );
+
+    // The watchman asks; the lie fails: seen through, impersonating the watch.
+    tell(&mut app, "suspicious", player, Some(guard), "watch", "");
+    options_shown(&mut app);
+    assert_eq!(
+        story_now(&mut app)["text"],
+        "Hold up. Which house are you out of? I don't know your face."
+    );
+    call_api(
+        &mut app.world,
+        "story.choose",
+        json!({"index": 1, "pass": false}),
+    )
+    .unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(
+        lines.last().unwrap(),
+        "No. I know you, and that's not your coat. Watch!"
+    );
+    assert!(
+        happened(&app, "seen_through")
+            .iter()
+            .any(|e| e.target == "Watchman Aldo"),
+        "NPC AI told"
+    );
+    let g = guises(&mut app);
+    assert_eq!(g["seen"], json!(["Watchman Aldo"]), "{g}");
+    assert_eq!(g["charged"], true, "{g}");
+    let l = law(&mut app);
+    let town = &l["regions"]["Brookfield"];
+    assert_eq!(town["bounty"], json!(crate::bounty::IMPERSONATION), "{l}");
+    assert_eq!(town["charges"][0]["crime"], "impersonation", "{l}");
+    assert_eq!(town["charges"][0]["witness"], "Watchman Aldo", "{l}");
+    assert!(
+        happened(&app, "wanted")
+            .iter()
+            .any(|e| e.item == "impersonation"),
+        "the watch told the face"
+    );
+    assert_eq!(
+        call_api(&mut app.world, "story.facts", json!({})).unwrap()["facts"]["disguise_seen"],
+        true
+    );
+    let (first, _) = greeting(&mut app, "Watchman Aldo");
+    assert_eq!(
+        first,
+        "That's a watch coat, and you're no watchman. Where did you get it?"
+    );
+    // Stopped for it (NPC AI's watchman, who knows the face now; NPC AI names only four
+    // crimes, so its word says "theft").
+    tell(&mut app, "accost", player, Some(guard), "theft", "");
+    let options = options_shown(&mut app);
+    assert!(
+        said(&mut app).contains(
+            &"Take that coat off. You're no watchman, and wearing ours is a crime of its own."
+                .to_string()
+        ),
+        "{:?}",
+        said(&mut app)
+    );
+    assert_eq!(options[0], "I'll pay. (10 chits)", "{options:?}");
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    lines_until_done(&mut app, 120);
+    // The rest still don't know the face.
+    assert!(crate::disguise::stranger_to(&app.world, shepherd));
+    assert!(!crate::disguise::stranger_to(&app.world, guard));
+
+    // Two more lies hold; a fourth nobody believes.
+    for who in ["Shepherd", "Brother Anselm"] {
+        let e = crate::story::named(&mut app.world, who).unwrap();
+        tell(&mut app, "suspicious", player, Some(e), "watch", "");
+        options_shown(&mut app);
+        call_api(
+            &mut app.world,
+            "story.choose",
+            json!({"index": 1, "pass": true}),
+        )
+        .unwrap();
+        let lines = lines_until_done(&mut app, 120);
+        assert_eq!(
+            lines.last().unwrap(),
+            "Must have. Sorry. You've one of those faces.",
+            "{who}: a lie failed with one is no lie to the next"
+        );
+    }
+    let g = guises(&mut app);
+    assert_eq!(g["chances"], 0, "{g} {}", law(&mut app));
+    let bertil = app
+        .world
+        .spawn((Name::new("Old Bertil"), Transform::from_xyz(1.0, 0.0, -1.0)))
+        .id();
+    tell(&mut app, "suspicious", player, Some(bertil), "watch", "");
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options,
+        vec![
+            "You've mistaken me for someone.",
+            "(Say nothing, and walk on.)"
+        ]
+    );
+    assert_eq!(story_now(&mut app)["checks"], json!([]), "no check left");
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(
+        lines.last().unwrap(),
+        "That's what you told the last one. I know you."
+    );
+    let g = guises(&mut app);
+    assert_eq!(g["seen"], json!(["Watchman Aldo", "Old Bertil"]), "{g}");
+    let l = law(&mut app);
+    assert_eq!(
+        l["regions"]["Brookfield"]["charges"],
+        json!([]),
+        "paid, and charged once a wearing: {l}"
+    );
+
+    // NPC AI sure on its own; then a crime in it.
+    tell(&mut app, "unmasked", player, Some(merchant), "watch", "");
+    app.update_n(2);
+    assert!(
+        guises(&mut app)["seen"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("Merchant Ilse"))
+    );
+    tell(&mut app, "disguise_blown", player, None, "watch", "");
+    app.update_n(2);
+    let g = guises(&mut app);
+    assert_eq!(g["on"], Value::Null, "{g}");
+    let last = g["record"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["how"], "blown: seen in a crime", "{g}");
+    assert_eq!(last["seen"].as_array().unwrap().len(), 3, "{g}");
+    assert_eq!(last["talked"].as_array().unwrap().len(), 3, "{g}");
+}
+
+/// A Borrowed Coat as shipped: Imke's coat goes on, the watchman at the lockup takes them for
+/// one of the watch and hands over the ledger on a lie, the coat comes off and the ledger goes
+/// to Imke. What is worn is kept over a save (and NPC AI told again). Seen through before the
+/// ledger is out, the quest fails and the watch charges the impersonation.
+#[test]
+fn a_borrowed_coat_fetches_the_ledger_unless_the_coat_is_seen_through() {
+    for caught in [false, true] {
+        let (mut t, _shepherd, _priest) = disguise_town();
+        t._folder.write(
+            "quests/borrowed_coat.quest",
+            include_str!("../../../assets/rpg/scripts/quests/borrowed_coat.quest"),
+        );
+        let (app, player, merchant) = (&mut t.app, t.player, t.merchant);
+        app.world.spawn((
+            Name::new("Imke Dunmore"),
+            Transform::from_xyz(5.0, 0.0, -2.0),
+            crate::quest_world::Talk {
+                tags: vec!["caravan_master".into()],
+                ..Default::default()
+            },
+        ));
+        night_at(app, 10.0);
+        call_api(&mut app.world, "story.quests", json!({})).unwrap();
+        crate::story::start_quest(&mut app.world, "borrowed_coat", None).unwrap();
+        app.update_n(4);
+        assert_eq!(stages(app, "borrowed_coat"), vec!["coat"]);
+        let harl = crate::story::named(&mut app.world, "Watchman Harl").expect("the watchman");
+        assert!(crate::bounty::is_watch(&app.world, harl));
+        call_api(
+            &mut app.world,
+            "story.start",
+            json!({"path": "dialogue/shared/disguise.yarn", "node": "PutOnCoat", "owner": "Imke Dunmore"}),
+        )
+        .unwrap();
+        let lines = lines_until_done(app, 120);
+        assert_eq!(
+            lines.last().unwrap(),
+            "Suits you. Stand up straight, and don't smile at anyone."
+        );
+        app.update_n(4);
+        assert_eq!(stages(app, "borrowed_coat"), vec!["ledger"]);
+        if caught {
+            tell(app, "unmasked", player, Some(merchant), "watch", "");
+            app.update_n(6);
+            let q = call_api(&mut app.world, "story.quests", json!({})).unwrap();
+            let bc = q
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|q| q["id"] == "borrowed_coat")
+                .cloned()
+                .unwrap();
+            assert_eq!(bc["state"], "failed", "{bc}");
+            let l = law(app);
+            assert_eq!(
+                l["regions"]["Brookfield"]["charges"][0]["crime"], "impersonation",
+                "{l}"
+            );
+            continue;
+        }
+        call_api(
+            &mut app.world,
+            "story.start",
+            json!({"path": "dialogue/shared/disguise.yarn", "node": "AskLedger", "owner": "Watchman Harl"}),
+        )
+        .unwrap();
+        options_shown(app);
+        assert_eq!(
+            story_now(app)["text"],
+            "The reeve? Since when does the reeve read?"
+        );
+        call_api(
+            &mut app.world,
+            "story.choose",
+            json!({"index": 1, "pass": true}),
+        )
+        .unwrap();
+        lines_until_done(app, 120);
+        app.update_n(4);
+        assert_eq!(stages(app, "borrowed_coat"), vec!["back"]);
+
+        // Saved and loaded: the coat still on, and NPC AI told so again.
+        let saved = call_api(&mut app.world, "story.save", json!({})).unwrap();
+        assert_eq!(
+            saved["guises"]["on"]["what"], "watch",
+            "{}",
+            saved["guises"]
+        );
+        app.world
+            .insert_resource(crate::disguise::Guises::default());
+        let told = happened(app, "disguise").len();
+        call_api(&mut app.world, "story.load", json!({"state": saved})).unwrap();
+        app.update_n(3);
+        assert_eq!(guises(app)["on"]["what"], "watch");
+        assert!(happened(app, "disguise").len() > told, "NPC AI told again");
+
+        call_api(
+            &mut app.world,
+            "story.start",
+            json!({"path": "dialogue/shared/disguise.yarn", "node": "CoatBack", "owner": "Imke Dunmore"}),
+        )
+        .unwrap();
+        let lines = lines_until_done(app, 120);
+        assert_eq!(
+            lines.last().unwrap(),
+            "Not in that coat, you fool. Not in my yard. Take it off first."
+        );
+        call_api(&mut app.world, "story.disguise", json!({"act": "off"})).unwrap();
+        call_api(
+            &mut app.world,
+            "story.start",
+            json!({"path": "dialogue/shared/disguise.yarn", "node": "CoatBack", "owner": "Imke Dunmore"}),
+        )
+        .unwrap();
+        let lines = lines_until_done(app, 120);
+        assert_eq!(
+            lines.last().unwrap(),
+            "Here, for your trouble. And I'll have my coat back."
+        );
+        app.update_n(6);
+        let q = call_api(&mut app.world, "story.quests", json!({})).unwrap();
+        let bc = q
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|q| q["id"] == "borrowed_coat")
+            .cloned()
+            .unwrap();
+        assert_eq!(bc["state"], "completed", "{bc}");
+        assert_eq!(law(app)["regions"], json!({}), "nothing charged");
+    }
+}

@@ -99,6 +99,9 @@ pub const ASSAULT: u64 = 40;
 pub const THEFT: u64 = 10;
 /// Running from the watch when stopped.
 pub const FLED: u64 = 20;
+/// Seen through in the watch's colours (Round 51): the Town Police Clauses Act 1847 s.12 fined
+/// whoever "not being a constable" wore a constable's dress.
+pub const IMPERSONATION: u64 = 10;
 /// The lockup: a day for each this many chits owed, at least one day and at most
 /// [`MOST_DAYS`] (Oblivion's day for each 100 gold, Skyrim's seven at most).
 pub const CHITS_A_DAY: u64 = 50;
@@ -385,13 +388,48 @@ pub fn fine_for(crime: &str) -> u64 {
         "fled" => FLED,
         "returned" => RETURNED,
         "murder" => dead::WERGILD,
+        crate::disguise::IMPERSONATION => IMPERSONATION,
         _ => TRESPASS,
     }
 }
 
+/// The crimes NPC AI can name; any other of the story's (impersonation, fled, returned) reaches
+/// its watch as a theft.
+pub const NPC_CRIMES: [&str; 4] = ["trespass", "theft", "assault", "murder"];
+
+/// The crime NPC AI's word is for: its "theft" is one of the story's crimes it can't name when
+/// `region` (or, with `region` None, anywhere) holds that and no theft.
+fn as_npc_meant(law: &Law, region: Option<&str>, crime: &str) -> String {
+    if crime != "theft" {
+        return crime.to_string();
+    }
+    let open = |r: &Region| {
+        if r.open.iter().any(|c| c == "theft") {
+            return None;
+        }
+        r.open
+            .iter()
+            .chain(r.charges.iter().map(|c| &c.crime))
+            .find(|c| !NPC_CRIMES.contains(&c.as_str()))
+            .cloned()
+    };
+    let theirs = match region {
+        Some(name) => law.regions.get(name).and_then(open),
+        None if law
+            .regions
+            .values()
+            .any(|r| r.charges.iter().any(|c| c.crime == "theft")) =>
+        {
+            None
+        }
+        None => law.regions.values().find_map(open),
+    };
+    theirs.unwrap_or_else(|| crime.to_string())
+}
+
 /// Game days away from the region (and unseen there) before word of a charge fades: trespass
-/// 2, a theft of 30 chits or less 3, a bigger theft, an assault or running from the watch 7,
-/// coming back from abjuring 14. Word of a murder never fades.
+/// 2, a theft of 30 chits or less 3, a bigger theft, an assault, running from the watch or
+/// impersonating it 7, coming back from abjuring 14. Word of a murder never fades.
 pub fn fade_days(crime: &str, chits: u64) -> f64 {
     match crime {
         "murder" => f64::INFINITY,
@@ -612,7 +650,7 @@ fn recognised(world: &mut World, ev: &engine_world::StoryEvent, me: Entity) {
     let crime = if ev.item.is_empty() {
         "trespass".to_string()
     } else {
-        ev.item.clone()
+        as_npc_meant(world.resource::<Law>(), None, &ev.item)
     };
     let at = pos_of(world, me);
     let here = region_of(world, &ev.place, at);
@@ -697,6 +735,28 @@ fn wanted(world: &mut World, me: Entity) {
             amount: bounty as f64,
         });
     }
+}
+
+/// A crime the story saw (not NPC AI's witness: impersonating the watch, Round 51), seen by
+/// `witness`: charged as NPC AI's `witnessed` is, and the watch told to know the face.
+pub(crate) fn charge_crime(
+    world: &mut World,
+    me: Entity,
+    crime: &str,
+    witness: Option<Entity>,
+    place: &str,
+) {
+    world.get_resource_or_insert_with(Law::default);
+    let ev = engine_world::StoryEvent {
+        kind: "witnessed".into(),
+        actor: Some(me),
+        target: witness,
+        item: crime.to_string(),
+        place: place.to_string(),
+        amount: 0.0,
+    };
+    charge(world, &ev, me);
+    wanted(world, me);
 }
 
 /// A crime seen: charged once while the hue is up.
@@ -793,7 +853,7 @@ fn stopped(world: &mut World, ev: &engine_world::StoryEvent, me: Entity) {
     let crime = if ev.item.is_empty() {
         "trespass".to_string()
     } else {
-        ev.item.clone()
+        as_npc_meant(world.resource::<Law>(), Some(&region), &ev.item)
     };
     if !world
         .resource::<Law>()

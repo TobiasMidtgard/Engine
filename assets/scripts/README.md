@@ -530,7 +530,8 @@ and `passed()` in the reply says how it went.
   the speaker's regard for the player (fact `$regard_captain` for Captain); and luck, +1 for
   each check failed in a row.
 - A failed check (white) is shut until the skill is higher; a **red** check (`#red`) rolls
-  once, ever. Both are remembered with the facts.
+  once, ever. Both are remembered with the facts. `#each` keeps them for each person whose
+  conversation it is (a lie told to one villager can still be told to the next).
 - `dialogue.settings({ dice = "d20", difficulty = "easy", luck = false })` (or the Story tab's
   Checks row, or the `story.settings` API): a d20 with natural 20 and 1 instead, easy or hard
   (−2 or +2 on every difficulty), no luck.

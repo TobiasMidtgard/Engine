@@ -1,0 +1,55 @@
+{
+  "id": "borrowed_coat",
+  "title": "A Borrowed Coat",
+  "kind": "side",
+  "giver": "Imke Dunmore",
+  "giver_title": "Caravan master",
+  "region": "the Bell Road",
+  "summary": "Imke Dunmore, the caravan master and the Bell Road's fence, lends a watch coat to walk her wagon's entry out of the Halfbell watch's seizure ledger. In the coat the watch takes the player for one of their own and everyone else answers to it (disguise.rs); seen through before the ledger is out, and it is impersonating the watch. STAND-IN: Imke's topic puts the coat on until the RPG says `disguise` when clothes go on, and the Halfbell watchman is a stand-in until the RPG has one.",
+  "roles": [{ "id": "fence", "tag": "caravan_master", "optional": true }],
+  "from_game": {
+    "disguise_seen": "the story's disguise (story.disguise): someone saw through the one worn (NPC AI's `unmasked`, or a lie that failed)"
+  },
+  "start": "coat",
+  "stages": [
+    {
+      "id": "coat",
+      "log": "The watch at Halfbell took one of Imke Dunmore's wagons and wrote every crate of it in their seizure ledger. She wants the ledger, and she has lent me a watch coat to fetch it in.",
+      "do": [
+        { "spawn": "Watchman Harl", "at": "halfbell.lockup.post", "tags": ["watch"], "stand_in": "a watchman at the Halfbell lockup until the RPG has one" }
+      ],
+      "objectives": [{ "text": "Put on the borrowed watch coat", "at": "@fence", "done_when": "disguised() == \"watch\"" }],
+      "next": [{ "to": "ledger" }],
+      "position": [0, 0]
+    },
+    {
+      "id": "ledger",
+      "log": "In the coat, nobody looks at my face. The watchman at the lockup keeps the ledger.",
+      "objectives": [{ "text": "Get the seizure ledger from the watchman at the lockup", "at": "Watchman Harl", "done_when": "$coat_ledger" }],
+      "next": [
+        { "to": "caught", "when": "$disguise_seen and not $coat_ledger" },
+        { "to": "back" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "back",
+      "log": "I have the ledger. Imke wants it, and her coat back, but not in her yard while I'm wearing it.",
+      "objectives": [
+        { "text": "Take off the watch coat", "done_when": "disguised() == \"\"" },
+        { "text": "Bring the ledger to Imke", "at": "@fence", "done_when": "$coat_ledger_given" }
+      ],
+      "next": [{ "to": "done" }],
+      "position": [840, 0]
+    },
+    { "id": "done", "complete": true, "position": [1260, 0] },
+    {
+      "id": "caught",
+      "log": "Somebody saw through the coat before I had the ledger. The watch knows my face now, and wearing their colours is a crime of its own.",
+      "fail": true,
+      "position": [840, 300]
+    }
+  ],
+  "rewards": { "xp": 60, "chits": 40 },
+  "track": true
+}

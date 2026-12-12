@@ -3794,6 +3794,8 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "law" => crate::bounty::info(w, b.as_deref().unwrap_or_default(), ent),
                     // Bouts (bout.rs): story_info("bout", id, "won").
                     "bout" => crate::bout::info(w, b.as_deref().unwrap_or_default(), &text),
+                    // The player's disguise (disguise.rs): story_info("disguise", owner, "on").
+                    "disguise" => crate::disguise::info(w, b.as_deref().unwrap_or_default(), ent),
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3840,6 +3842,8 @@ pub(crate) fn run_story(world: &mut World) {
     crate::quest_world::advance_clock(world);
     // The law hears of a robbery before a quest it starts asks after it.
     crate::bounty::robbed::hear(world);
+    // So is what the player wears (and who saw through it).
+    crate::disguise::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

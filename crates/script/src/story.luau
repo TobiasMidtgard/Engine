@@ -434,6 +434,25 @@ local Funcs: { [string]: (...any) -> any } = {
 	bout_fouls = function(): number
 		return tonumber(story_info("bout", "", "fouls")) or 0
 	end,
+	-- Disguises (disguise.rs, Round 51): disguised() what the player wears to pass as someone
+	-- else ("guard", "watch", "seal", "priest", "hood"; "" none), disguise_quality() how good
+	-- (0 to 1), disguise_watch() whether it's the watch's colours, disguise_chances() the lies
+	-- that will still hold in it (three to a wearing), disguise_seen_by() who saw through it.
+	disguised = function(): string
+		return text_of(story_info("disguise", nil, "on"))
+	end,
+	disguise_quality = function(): number
+		return tonumber(story_info("disguise", nil, "quality")) or 0
+	end,
+	disguise_watch = function(): boolean
+		return story_info("disguise", nil, "watch") == true
+	end,
+	disguise_chances = function(): number
+		return tonumber(story_info("disguise", nil, "chances")) or 0
+	end,
+	disguise_seen_by = function(): string
+		return text_of(story_info("disguise", nil, "seen_by"))
+	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
 	event = function(field: string?): any
@@ -551,6 +570,14 @@ local function name_slug(name: string): string
 	return s
 end
 
+-- Disguises (Round 51), of the speaker.
+local DISGUISE_ASKS: { [string]: string } = {
+	sees_through = "sees_through",
+	one_of_us = "one_of_us",
+	talked_past = "talked_past",
+	suspects_me = "suspects",
+}
+
 local DEAD_ASKS: { [string]: string } = {
 	slain = "slain",
 	wergild = "wergild",
@@ -603,6 +630,13 @@ function Ops:call(name: string, ...: any): any
 	elseif name == "regard_of" then
 		-- What someone else (by name) thinks of the player: regard_of("Maud").
 		return tonumber(story_info("regard", text_of((...)), "tier")) or 0
+	elseif DISGUISE_ASKS[name] ~= nil then
+		-- Disguises (Round 51), of the speaker: sees_through() whether they saw through what
+		-- the player wears, one_of_us() whether they take the player for one of their own (they
+		-- wear what it imitates: the watch a watch coat), talked_past() whether a lie talked
+		-- them past it, suspects_me() whether they asked "Do I know you?" and weren't answered.
+		local o = rawget(self, "owner")
+		return o ~= nil and story_info("disguise", o, DISGUISE_ASKS[name]) == true
 	elseif FENCE_ASKS[name] ~= nil then
 		-- The fence (Round 46), of the speaker: fence_known() whether she knows them as one of
 		-- the trade, fence_trusted() whether she takes hot goods too, fence_wary() whether a
@@ -1238,7 +1272,7 @@ function Run:skill(name: string): number
 	return tonumber(F[`skill_{name}`]) or 0
 end
 
--- An option's skill check (`#check:skill:difficulty`, `#red`) as it stands now: the odds and
+-- An option's skill check (`#check:skill:difficulty`, `#red`, `#each`) as it stands now: the odds and
 -- everything in them; { shut } for a failed white check until the skill is higher, { gone }
 -- for a red one rolled before; nil without a check.
 function Run:check_of(it: any): any
@@ -1253,6 +1287,12 @@ function Run:check_of(it: any): any
 	end
 	local red = tag_value(it.tags, "red") ~= nil
 	local key = `{self.path}:{it.line}`
+	-- `#each`: rolled anew with each person (a lie to one villager is no lie to the next), kept
+	-- by whose conversation it is.
+	if tag_value(it.tags, "each") ~= nil then
+		local o = rawget(self, "owner")
+		key = `{key}@{if o ~= nil then o.name else ""}`
+	end
 	local value = self:skill(skill)
 	local rec = check_get(key)
 	if type(rec) == "table" then
@@ -1301,6 +1341,19 @@ function Run:check_of(it: any): any
 			local t = tonumber(story_info("regard", who, "tier")) or 0
 			if t ~= 0 then
 				table.insert(bonuses, { n = t * scale, why = `{who} {text_of(story_info("regard", who, "words"))}` })
+			end
+		end
+	end
+	-- A lie told in a disguise (Round 51, disguise.rs) counts how good it is, as Hitman's
+	-- better outfits hold up longer: -2 for a poor one to +2 for a fine one.
+	if skill == "lie" then
+		local what = text_of(story_info("disguise", nil, "on"))
+		if what ~= "" then
+			local q = tonumber(story_info("disguise", nil, "quality")) or 0.5
+			local n = math.floor((q - 0.5) * 4 + 0.5)
+			if n ~= 0 then
+				local how = if n > 0 then "A good" else "A poor"
+				table.insert(bonuses, { n = n * scale, why = `{how} {what} disguise` })
 			end
 		end
 	end
@@ -1777,6 +1830,22 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	yield_bout = function(c): any
 		return c:service("story.bout", { act = "yield" }, false)
+	end,
+	-- Disguises (Round 51): `<<disguise watch 0.6>>` the player puts on a disguise (what it is,
+	-- how good: the game's word when the clothes go on), `<<undisguise>>` takes it off;
+	-- `<<disguise_talked>>` a lie talked the speaker past their "Do I know you?" (one of the
+	-- wearing's three chances), `<<disguise_seen>>` they saw through it.
+	disguise = function(c, what: any, quality: any): any
+		return c:service("story.disguise", { as = text_of(what), quality = tonumber(quality) or 0.5 }, false)
+	end,
+	undisguise = function(c): any
+		return c:service("story.disguise", { act = "off" }, false)
+	end,
+	disguise_talked = function(c): any
+		return c:service("story.disguise", { act = "talked", who = c.owner and c.owner.name }, false)
+	end,
+	disguise_seen = function(c): any
+		return c:service("story.disguise", { act = "seen", who = c.owner and c.owner.name }, false)
 	end,
 	-- `<<pay_wergild>>`: the wergild of a murder, paid to the slain's household (the speaker,
 	-- if one of it; else the nearest of them, as at the watch's stop).

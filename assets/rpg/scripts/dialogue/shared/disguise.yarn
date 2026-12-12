@@ -1,0 +1,195 @@
+// Disguises (disguise.rs, Round 51). People talk to the clothes before the face. In a disguise
+// nobody has seen through, the player is a stranger to everyone (regard() is 0, so the cold
+// don't freeze them and the warm don't hail them); those who wear what it imitates take them
+// for one of their own (one_of_us(): the watch for a watch or guard's coat, a Warden of the Seal
+// for a warden's, a priest for a habit) and the rest answer to the coat. NPC AI's villagers
+// grow suspicious of a face they don't know in clothes they do; half sure, one asks `DoIKnowYou`
+// (the story starts it, they its owner). A lie (a check rolled anew with each person,
+// `#each`; a good disguise helps, a poor one hurts) talks them past it, three times to a
+// wearing (disguise_chances()); a failed one and they see through it (sees_through()). Seen
+// through in the watch's colours is impersonating the watch: a crime (10 chits, as the Town
+// Police Clauses Act 1847 fined it), and the watch knows the face.
+// disguised() what is worn ("" none), disguise_watch() whether it's the watch's colours,
+// talked_past() whether a lie got past the speaker, suspects_me() whether they asked and
+// weren't answered. <<disguise watch 0.75>> puts one on (STAND-IN: the RPG should say so when
+// the clothes go on; until then Imke's topic does), <<undisguise>> takes it off.
+// A Borrowed Coat (borrowed_coat.quest): Imke Dunmore, the fence, lends a watch coat to fetch
+// the seizure ledger from the Halfbell watch. Every greeting here tests at least six things, so
+// it outranks the plain, cold and robbed ones: a robber doesn't know the face in a disguise
+// either. STAND-IN LINES.
+#status:stand_in
+
+// ----------------------------------------------------------------------------- not seen through
+
+title: Greeting
+when: disguise_watch() and one_of_us() and speaker_is_watch() and not sees_through() and not suspects_me() and not talked_past() and not mourning()
+---
+=> _: Evening, brother. Quiet on your end? #line:9dadd874
+=> _: Which house are you out of? Never mind. We're all short-handed. What is it? #line:522d0e0a
+===
+
+title: Greeting
+when: disguise_watch() and not one_of_us() and speaker_is_watch() and not sees_through() and not suspects_me() and not talked_past() and not mourning()
+---
+_: A Warden of the Seal, out here? What does the Seal want with us? #line:7823308c
+===
+
+title: Greeting
+when: disguise_watch() and not one_of_us() and not speaker_is_watch() and not sees_through() and not suspects_me() and not talked_past() and not mourning()
+---
+=> _: Yes, watchman? Is there trouble? #line:be82a3a4
+=> _: I've done nothing, I swear it. What can I do for you, sir? #line:55160af7
+===
+
+title: Greeting
+when: disguised() == "priest" and one_of_us() and not sees_through() and not suspects_me() and not talked_past() and not mourning()
+---
+_: Brother. You're not of our house, are you? Welcome, all the same. #line:4f22aaee
+===
+
+title: Greeting
+when: disguised() == "priest" and not one_of_us() and not sees_through() and not suspects_me() and not talked_past() and not mourning()
+---
+=> _: Your blessing, Father. #line:12bc2c9e
+=> _: Good day to you, Father. Come to bless the road? #line:09864e2f
+===
+
+title: Greeting
+when: disguised() == "hood" and not speaker_is_watch() and not sees_through() and not suspects_me() and not talked_past() and not mourning()
+---
+=> _: Can't see your face under that. What do you want? #line:6935beb9
+=> _: Keep your hood, then. What is it? #line:d67683b1
+===
+
+title: Greeting
+when: disguised() == "hood" and speaker_is_watch() and not sees_through() and not suspects_me() and not talked_past() and not mourning()
+---
+_: Hood down when you talk to the watch. Hm. Go on, then. What is it? #line:1093d4e6
+===
+
+// --------------------------------------------------------------- asked, talked past, seen through
+
+title: Greeting
+when: disguised() != "" and suspects_me() and not sees_through() and not mourning() and not robbed_me() and not fears_me()
+---
+=> _: You again. I know you from somewhere. It'll come to me. #line:e1d499f6
+=> _: I'm still thinking where I've seen you. #line:f94cacb2
+===
+
+title: Greeting
+when: disguised() != "" and talked_past() and not suspects_me() and not sees_through() and not mourning() and not robbed_me()
+---
+=> _: Sorry about before. You've one of those faces. #line:464fb3f2
+=> _: No offence meant earlier. I took you for someone else. #line:7aa5b8ed
+===
+
+title: Greeting
+when: disguised() != "" and sees_through() and disguise_watch() and speaker_is_watch() and not mourning() and not fears_me()
+---
+_: That's a watch coat, and you're no watchman. Where did you get it? #line:cd64f25d
+===
+
+title: Greeting
+when: disguised() != "" and sees_through() and disguise_watch() and not speaker_is_watch() and not mourning() and not fears_me()
+---
+=> _: That's not your coat. I know you. The watch will hear of this. #line:2e7b0a31
+=> _: Watchman, my eye. I know that face. #line:e0c29b15
+===
+
+title: Greeting
+when: disguised() != "" and sees_through() and not disguise_watch() and not mourning() and not fears_me() and not robbed_me()
+---
+=> _: Nice try. I'd know that face under a sack. #line:89d48047
+=> _: You can take that off. I know who you are. #line:65e040d8
+===
+
+// "Do I know you?": a half-sure villager stops the player (NPC AI's `suspicious`; the story
+// starts it, they its owner).
+title: DoIKnowYou
+---
+<<if speaker_is_watch() and disguise_watch()>>
+    _: Hold up. Which house are you out of? I don't know your face. #line:4187a896
+<<elseif disguise_watch()>>
+    _: Wait. You're not our watchman. Look at me. Do I know you? #line:b3a232f0
+<<elseif talked_past()>>
+    _: You again. I'd swear I know you from somewhere. #line:38fb6372
+<<else>>
+    _: Hold on. Look at me. Do I know you from somewhere? #line:d1c9696c
+<<endif>>
+-> You've mistaken me for someone. <<if disguise_chances() > 0>> #check:lie:8 #each #line:f4cc0006
+    <<if passed()>>
+        <<disguise_talked>>
+        _: Must have. Sorry. You've one of those faces. #line:51f5dfe0
+    <<else>>
+        <<disguise_seen>>
+        <<if disguise_watch()>>
+            _: No. I know you, and that's not your coat. Watch! #line:04b8f1d1
+        <<else>>
+            _: No. I know that face. What are you playing at? #line:18bf672f
+        <<endif>>
+    <<endif>>
+-> You've mistaken me for someone. <<if disguise_chances() == 0>> #line:0a630f63
+    <<disguise_seen>>
+    _: That's what you told the last one. I know you. #line:ce775f16
+-> (Say nothing, and walk on.) #line:e3cf6a26
+    _: Hm. #line:f648661f
+===
+
+// ----------------------------------------------------------------------------- A Borrowed Coat
+
+title: CoatJob
+topic: Have you work for someone who keeps their mouth shut?
+when: (speaker_tag("fence") or speaker_tag("caravan_master")) and fence_known() and quest_state("borrowed_coat") == "inactive"
+---
+_: Might have. The watch here took a wagon of mine last month and wrote every crate of it in their seizure ledger. #line:867b72b5
+_: If that ledger walks out of the lockup, nobody can say what was in my wagon. #line:25f7f08c
+_: I've a watch coat. Came off a washing line in Brookfield. Nobody looks at a watchman's face. #line:1457e5f3
+-> I'll fetch it. #line:fda13733
+    <<quest start borrowed_coat>>
+    _: Good. Put it on round the back of the wagons, not here. #line:338536b9
+-> Not my kind of work. #line:d133d1d5
+    _: Then you never heard it. #line:7ddc90b5
+===
+
+// STAND-IN for the RPG's clothes: until it says `disguise` when the coat goes on, Imke's topic
+// puts it on.
+title: PutOnCoat
+topic: (Put on the borrowed watch coat.)
+when: (speaker_tag("fence") or speaker_tag("caravan_master")) and quest_stage("borrowed_coat") == "coat" and disguised() != "watch"
+---
+<<disguise watch 0.75>>
+_: Suits you. Stand up straight, and don't smile at anyone. #line:d4574d74
+===
+
+title: AskLedger
+topic: The reeve wants the seizure ledger up at the hall.
+when: speaker_is_watch() and quest_stage("borrowed_coat") == "ledger" and disguised() != "" and not sees_through()
+---
+<<if one_of_us()>>
+    _: The reeve? Since when does the reeve read? #line:edefaf5b
+<<else>>
+    _: And what does the Seal want with our ledger? #line:f03ff44d
+<<endif>>
+-> Since the caravans started complaining. I'm only sent. #check:lie:7 #each #line:b3a453c0
+    <<if passed()>>
+        _: Ha. Here, take it, and tell him the blots aren't mine. #line:bde152f1
+        <<set $coat_ledger to true>>
+    <<else>>
+        <<disguise_seen>>
+        _: Sent by whom? Let's see your face. I know you. That's not your coat. #line:eae696f3
+    <<endif>>
+-> Never mind. #line:ff1edb77
+===
+
+title: CoatBack
+topic: Here's your ledger.
+when: (speaker_tag("fence") or speaker_tag("caravan_master")) and quest_stage("borrowed_coat") == "back"
+---
+<<if disguised() == "watch">>
+    _: Not in that coat, you fool. Not in my yard. Take it off first. #line:0514ab94
+<<else>>
+    _: Let's see. There's my wagon, every crate of it. Into the stove with it. #line:6dfc2ef4
+    <<set $coat_ledger_given to true>>
+    _: Here, for your trouble. And I'll have my coat back. #line:570f52c8
+<<endif>>
+===

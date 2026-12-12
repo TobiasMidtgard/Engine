@@ -351,6 +351,7 @@ pub mod debug;
 mod debugger;
 pub mod demo;
 pub mod diagram;
+pub mod disguise;
 mod draw;
 pub mod ease;
 pub mod editing;
@@ -720,6 +721,7 @@ impl Plugin for ScriptPlugin {
         loose_ends::register(app);
         bounty::register(app);
         bout::register(app);
+        disguise::register(app);
         standing::register(app);
     }
 }

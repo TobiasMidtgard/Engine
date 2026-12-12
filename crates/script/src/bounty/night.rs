@@ -108,6 +108,15 @@ pub(super) fn challenged(world: &mut World, ev: &engine_world::StoryEvent, me: E
         ));
         return;
     }
+    // In the watch's colours and not seen through (Round 51): one of their own, waved on.
+    if crate::disguise::passes_as_watch(world, guard) {
+        answered(world, me, guard);
+        say(world, &guard_name, "PassBrother");
+        world.resource_mut::<Law>().note(format!(
+            "{guard_name} asked who goes there: takes them for one of the watch, and waves them on"
+        ));
+        return;
+    }
     let dark = in_the_dark(world, me, guard);
     {
         // (Before the talk starts: its first lines ask the law about it.)

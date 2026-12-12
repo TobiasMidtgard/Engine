@@ -52,12 +52,17 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::bout::Bouts>()
         .cloned()
         .unwrap_or_default();
+    let guises = world
+        .get_resource::<crate::disguise::Guises>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
         "world": sw,
         "law": law,
         "bouts": bouts,
+        "guises": guises,
     })
 }
 
@@ -107,6 +112,18 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
         b.fouls = bouts.fouls;
     }
     crate::bout::after_load(world);
+    let guises: crate::disguise::Guises =
+        serde_json::from_value(state["guises"].clone()).unwrap_or_default();
+    {
+        // What is worn and every wearing (who saw through it starts afresh).
+        let mut g = world.get_resource_or_insert_with(crate::disguise::Guises::default);
+        g.on = guises.on;
+        g.chances = guises.chances;
+        g.charged = guises.charged;
+        g.record = guises.record;
+        g.notes = guises.notes;
+    }
+    crate::disguise::after_load(world);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {
