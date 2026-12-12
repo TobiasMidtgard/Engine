@@ -112,6 +112,10 @@ pub enum BarkLine {
     AndStayDown,
     /// The innkeeper parting a brawl: "Take it outside!"
     TakeItOutside,
+    /// Standing aside at a narrow way for someone coming over: "After you."
+    AfterYou,
+    /// Passing someone who stood aside: "Thank you kindly."
+    ThankYou,
 }
 
 impl BarkLine {
@@ -166,6 +170,8 @@ impl BarkLine {
             BarkLine::WhatDidYouSay => "what_did_you_say",
             BarkLine::AndStayDown => "and_stay_down",
             BarkLine::TakeItOutside => "take_it_outside",
+            BarkLine::AfterYou => "after_you",
+            BarkLine::ThankYou => "thank_you",
         }
     }
 }

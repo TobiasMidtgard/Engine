@@ -43,6 +43,7 @@ pub mod nav;
 pub mod notice;
 pub mod pack;
 pub mod pair;
+pub mod passing;
 pub mod perception;
 pub mod play;
 pub mod raid;
@@ -155,6 +156,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<play::Plays>()
             .init_resource::<merry::Dances>()
             .init_resource::<tavern::Taverns>()
+            .init_resource::<passing::Passing>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()

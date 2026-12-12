@@ -4,11 +4,12 @@
 //! tired stand round and clap.
 //!
 //! * **The ring.** Up to [`MOST`] dancers hand in hand on a ring wide enough for them
-//!   ([`SPACING_M`] apart, at least [`MIN_R`]), facing in. The figure is the branle's: a
+//!   ([`SPACING_M`] apart, near enough to hold hands, at least [`MIN_R`]), facing in. The figure is the branle's: a
 //!   double to the left (eight beats), a single back to the right (four), then in to the
 //!   middle and back out (four), so the ring creeps round to the left ([`figure`]). Each step
 //!   is a step and a close, on the beat ([`BEAT_S`]).
-//! * **The piper** stands in the middle and plays (`pipe`); with no one to pipe, the first
+//! * **The piper** stands in the middle and plays (`pipe`), or just outside a ring too small
+//!   for it ([`PIPER_IN_R`]); with no one to pipe, the first
 //!   dancer leads the song (a carole: the leader sings, the ring answers).
 //! * **Round about.** Those who don't dance stand in a looser ring outside ([`WATCH_GAP_M`]),
 //!   face the dancers and clap (`clap`). A dancer dances a while ([`DANCE_S`]) and stands out
@@ -38,10 +39,15 @@ pub const GATHER_M: f64 = 70.0;
 pub const FEWEST: usize = 4;
 /// ... and takes this many at most in the ring.
 pub const MOST: usize = 12;
-/// Hand in hand: this far apart round the ring (m) ...
-pub const SPACING_M: f64 = 1.15;
+/// Hand in hand: this far apart round the ring, centre to centre (m; hands join within
+/// about 1.2 m) ...
+pub const SPACING_M: f64 = 1.1;
 /// ... on a ring at least this wide (radius, m).
-pub const MIN_R: f64 = 2.3;
+pub const MIN_R: f64 = 0.75;
+/// The piper stands in the middle of a ring at least this wide (radius, m); in a smaller one
+/// there is no room, and it stands just outside ([`PIPE_OUT_M`]).
+pub const PIPER_IN_R: f64 = 1.6;
+pub const PIPE_OUT_M: f64 = 1.2;
 /// One beat (s): a step, or a close.
 pub const BEAT_S: f64 = 0.5;
 /// One step along the ring (m).
@@ -102,8 +108,9 @@ impl Dance {
 
     /// The ring's radius for the dancers it has.
     pub fn radius(&self) -> f64 {
-        let n = self.dancers().count() as f64;
-        (n * SPACING_M / std::f64::consts::TAU).max(MIN_R)
+        // Neighbours SPACING_M apart across the chord (the hands join straight across).
+        let n = self.dancers().count().max(3) as f64;
+        (SPACING_M / (2.0 * (std::f64::consts::PI / n).sin())).max(MIN_R)
     }
 
     /// Where `who` should be at `now`, and the way it faces (the middle, for the ring and the
@@ -119,7 +126,16 @@ impl Dance {
                 let (arc, inward) = figure(t);
                 let a = self.turn + std::f64::consts::TAU * i as f64 / n as f64 + arc * STEP_M / r;
                 let out = DVec3::new(a.cos(), 0.0, a.sin());
-                let at = self.at + out * (r - inward * IN_M);
+                // In toward the middle, no further than leaves the ring shoulder to shoulder
+                // (and clear of a piper there).
+                let tight = 0.65 / (2.0 * (std::f64::consts::PI / n as f64).sin());
+                let floor = if r >= PIPER_IN_R {
+                    tight.max(0.8)
+                } else {
+                    tight
+                };
+                let deep = IN_M.min(r - floor).max(0.0);
+                let at = self.at + out * (r - inward * deep);
                 // Facing in, turned toward the way the ring steps (left is round the way the
                 // angle grows).
                 let going = figure(t + 0.1).0 - arc;
@@ -131,10 +147,16 @@ impl Dance {
                 };
                 Some((at, face.as_vec3()))
             }
-            Part::Piper => {
+            Part::Piper if r >= PIPER_IN_R => {
                 // Turning slowly to play to each side of the ring.
                 let a = t * 0.12;
                 Some((self.at, Vec3::new(a.cos() as f32, 0.0, a.sin() as f32)))
+            }
+            Part::Piper => {
+                // A small ring: just outside it, playing in.
+                let a = (self.key % 61) as f64 / 61.0 * std::f64::consts::TAU;
+                let out = DVec3::new(a.cos(), 0.0, a.sin());
+                Some((self.at + out * (r + PIPE_OUT_M), (-out).as_vec3()))
             }
             Part::Onlooker => {
                 let n = self

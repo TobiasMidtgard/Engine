@@ -136,15 +136,21 @@ fn on_the_rest_day_afternoon_the_town_dances_a_ring_on_the_green() {
     assert!(widest_gap < 2.2, "bunched up: a gap of {widest_gap:.1} rad");
     // It goes round to the left (the branle nets two steps a figure), and in and out.
     assert!(turned > 2.0, "the ring didn't turn: {turned:.1} m");
-    assert!(in_and_out.1 - in_and_out.0 > 0.5, "never in and out");
-    // The piper pipes in the middle; the old grandmother looks on and claps.
+    // In to shoulder to shoulder and back out (a small ring steps in less than IN_M).
+    assert!(in_and_out.1 - in_and_out.0 > 0.35, "never in and out");
+    // The piper pipes at the ring; the old grandmother looks on and claps.
     let piper = d
         .members
         .iter()
         .find(|m| m.part == Part::Piper)
         .expect("no piper")
         .who;
-    assert!(flat(pos(&app, piper), d.at) < 1.0);
+    // (In the middle of a big ring, just outside a small one.)
+    let at_pipe = d
+        .place_of(piper, app.world.resource::<Time>().elapsed_secs_f64())
+        .unwrap()
+        .0;
+    assert!(flat(pos(&app, piper), at_pipe) < 1.0);
     assert_eq!(param(&app, piper, "pipe"), 1.0);
     let gran = *people.last().unwrap();
     let gm = d

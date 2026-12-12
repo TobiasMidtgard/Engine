@@ -474,6 +474,13 @@ pub struct ResidentState {
     /// World time of its next path plan.
     #[serde(skip)]
     next_plan: f64,
+    /// It stood aside to give way: its path is planned afresh once it walks on.
+    #[serde(skip)]
+    stood_aside: bool,
+    /// Where it was and when, checked every [`STALL_S`]: one that has not got on is pressed
+    /// against something off its line and plans its way afresh.
+    #[serde(skip)]
+    stall: (DVec3, f64),
     /// The road points it follows on a long trip, and the target they lead to.
     #[serde(skip)]
     road: Vec<DVec2>,
@@ -1835,6 +1842,7 @@ pub(crate) struct LawWorld<'w, 's> {
     plays: ResMut<'w, crate::play::Plays>,
     dances: ResMut<'w, crate::merry::Dances>,
     taverns: ResMut<'w, crate::tavern::Taverns>,
+    passing: ResMut<'w, crate::passing::Passing>,
     /// How the player moves (crouched, still), for how soon they are made out.
     focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
 }
@@ -1882,6 +1890,9 @@ type SpotItem<'a> = (
 
 /// Seconds between path plans of a walking resident.
 const REPLAN_S: f64 = 1.0;
+/// How often a walker checks it is getting on, and how far it must have got meanwhile.
+const STALL_S: f64 = 2.0;
+const STALL_M: f64 = 0.3;
 /// Close enough to a spot to take it, meters.
 pub(crate) const ARRIVE_M: f64 = 0.45;
 /// How near a shut door a resident stops to open it, meters.
@@ -2405,6 +2416,33 @@ pub(crate) fn live_days(
                 claimed.push(s);
             }
         }
+    }
+    // The street this step: who is walking where, for stepping round and giving way.
+    if !law.passing.quiet {
+        let players: Vec<(Entity, DVec3, Vec3)> = law
+            .focus
+            .iter()
+            .filter_map(|f| {
+                let at = bodies.get(f).ok()?.translation;
+                let v = law.focus_moves.get(f).map_or(Vec3::ZERO, |m| m.velocity);
+                Some((f, at, v))
+            })
+            .collect();
+        law.passing.observe(
+            now,
+            residents
+                .iter()
+                .filter(|item| item.9.is_none_or(|n| !n.active) && !item.2.dead)
+                .map(|(e, r, st, t, ..)| {
+                    (
+                        e,
+                        t.translation,
+                        st.phase == Phase::Going,
+                        crate::passing::rank(&r.id),
+                    )
+                }),
+            players.into_iter(),
+        );
     }
     for (_, e) in order {
         let Ok((me, who, mut st, t, mut intent, mut nav, motor, mut anim, resting, _, errand)) =
@@ -3251,9 +3289,68 @@ pub(crate) fn live_days(
                         dir = Quat::from_rotation_y(turn) * dir;
                         speed *= slow;
                     }
+                    // In the street: step round whoever is in the way, and give way on a
+                    // narrow way to whoever is on it or there first.
+                    let mut v = dir * speed * run;
+                    let mut look = (len > 0.05).then_some(dir);
+                    if !law.passing.quiet {
+                        let way = if law.passing.needs_scan(me, now) {
+                            let mut ctx = w.nav.ctx(&w.world, &w.ground, &w.water);
+                            law.passing.scan_for(me, now, pos, &nav.path, &mut ctx)
+                        } else {
+                            law.passing.way_from(me, pos)
+                        };
+                        let rank = crate::passing::rank(&who.id);
+                        if let Some((wait, say)) = law.passing.give_way(me, rank, pos, way, now) {
+                            st.stood_aside = true;
+                            let to = DVec3::new(wait.at.x - pos.x, 0.0, wait.at.z - pos.z);
+                            if to.length() > 0.3 {
+                                let d = to.as_vec3().normalize_or_zero();
+                                v = d * walk.min(1.2) * (to.length() as f32 / 0.8).min(1.0);
+                                look = Some(d);
+                            } else {
+                                v = Vec3::ZERO;
+                                look = Some(wait.face);
+                            }
+                            if say {
+                                law.barks.say_quietly(
+                                    now,
+                                    me,
+                                    crate::bark::BarkLine::AfterYou,
+                                    pos,
+                                );
+                            }
+                        } else {
+                            let stalled = if now - st.stall.1 >= STALL_S {
+                                let stuck = st.stall.0.distance(pos) < STALL_M;
+                                st.stall = (pos, now);
+                                stuck
+                            } else {
+                                false
+                            };
+                            if std::mem::take(&mut st.stood_aside) || stalled {
+                                // Off its line from standing aside, or pushed against a wall
+                                // in a crowd: plan from here next step.
+                                nav.goal = None;
+                            }
+                            let on = way.is_some_and(|w| w.ahead <= 0.25);
+                            v = law.passing.steer(me, pos, v, on, flat);
+                            if v.length() > 0.2 {
+                                look = Some(v.normalize());
+                            }
+                            if law.passing.thank(me, pos).is_some() {
+                                law.barks.say_quietly(
+                                    now,
+                                    me,
+                                    crate::bark::BarkLine::ThankYou,
+                                    pos,
+                                );
+                            }
+                        }
+                    }
                     *intent = MoveIntent {
-                        direction: dir * speed,
-                        look: (len > 0.05).then_some(dir),
+                        direction: v / run,
+                        look,
                         ..Default::default()
                     };
                 }
