@@ -17,6 +17,7 @@ use std::path::PathBuf;
 use engine::prelude::*;
 use engine_kit::pieces::{crossings as spans, layers, sump as mats, water as rafts};
 use engine_kit::{KitPiece, Style};
+use engine_water::{Waste, WaterOutfall};
 
 use crate::shots::{ShotScript, Step};
 use crate::shots_kit::{hold_hour, kit, lake, part, part_at, viewport_only};
@@ -1650,7 +1651,23 @@ fn sump(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)]) {
                     // No fan of kit scum under it: the water's skin gathers there.
                     drain.size[2] = -1.0;
                 }
-                kit(world, drain, at, (di as f64).atan2(dj as f64));
+                let pipe = kit(world, drain, at, (di as f64).atan2(dj as f64));
+                // What it lets out stains the water where it lands (the water's own drains):
+                // the tanners' spent bark liquor, rust brown and the most of it; the prison's
+                // one sewer; soap and lime milk from the wash houses of Argent Heights; a
+                // house's grey-brown slops everywhere else.
+                let share = ((h >> 20) % 100) as f32 / 100.0;
+                let (waste, flow_l_s) = match letter {
+                    b'Y' => (Waste::Tannery, 6.0 + 8.0 * share),
+                    b'P' => (Waste::Sewage, 9.0),
+                    b'A' => (Waste::Lime, 1.5 + 2.0 * share),
+                    _ => (Waste::Sewage, 1.0 + 3.5 * share),
+                };
+                world.entity_mut(pipe).insert(WaterOutfall {
+                    waste,
+                    flow_l_s,
+                    reach_m: 0.7,
+                });
             }
         }
     }
@@ -2451,8 +2468,10 @@ fn build(world: &mut World) {
         banks += 1;
     }
     let lamps = world.query::<&PointLight>().iter(world).count();
+    let drains = world.query::<&WaterOutfall>().iter(world).count();
     engine::core::log::info!(
-        "vantress: {} houses, {lamps} lamps, {} models, {} crossings, {lines} high lines, \
+        "vantress: {} houses, {lamps} lamps, {drains} drains, {} models, {} crossings, \
+         {lines} high lines, \
          {walks} catwalks, {} masts with {ropes} lines between them, {smokes} chimneys \
          smoking, {} big fires, {banks} mist banks",
         houses.len(),
