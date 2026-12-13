@@ -447,7 +447,7 @@ fn shell_worley(p: vec3<f32>) -> f32 {
 
 // The clouds' own detail at shell point `pn` (turned with their drift), with `foot` the size
 // of a pixel there (R): octaves from about the map's texel (20 km on Earth) down to a few
-// hundred meters, each faded out before it is smaller than a couple of pixels (octaves too
+// hundred meters, each faded out before it is smaller than a few pixels (octaves too
 // small to see count as their mean). The coarse ones shape the cloud fields, the fine ones are
 // billows. Returns the detail (spread about 0.19 when all are seen), the billows' light and
 // dark (cell middles and seams), and how much of the detail is resolved.
@@ -459,7 +459,9 @@ fn shell_detail(pn: vec3<f32>, foot: f32, octaves: i32) -> vec3<f32> {
     var freq = 150.0;
     var amp = 1.0;
     for (var i = 0; i < octaves; i++) {
-        let w = clamp(1.0 / (freq * foot) * 0.5 - 0.5, 0.0, 1.0);
+        // Gone by a wavelength of 3 pixels, whole from 8: finer octaves drew as grain over the
+        // decks seen from a few radii out.
+        let w = smoothstep(3.0, 8.0, 1.0 / (freq * foot));
         if (w > 0.0) {
             let q = pn * freq + vec3<f32>(f32(i) * 17.1);
             if (i < 3) {
@@ -547,7 +549,16 @@ fn shell_shadow(b: Body, p: vec3<f32>, os: vec3<f32>, foot: f32, apart: f32) -> 
     let density = shell_density(coverage, d);
     let edge = 0.12 + 0.4 * (1.0 - d.z);
     let thickness = 0.55 + 0.45 * smoothstep(0.2, 0.7, coverage);
-    return smoothstep(-edge, edge * 1.6, density) * thickness;
+    return smoothstep(-edge, edge * 1.6, density) * thickness * shell_lone(coverage, foot);
+}
+
+// How much of the crisp clouds a thin cover keeps (0..1) with a pixel of `foot` (R) on the
+// shell. Where the map has only a few clouds, they are the coarse noise's lone crests: from a
+// few radii out they drew as worm-shaped flecks scattered over the clear sea (and their
+// shadows as dark ones). They come in once a pixel is under a kilometer or so on Earth, where
+// they read as fields of cumulus.
+fn shell_lone(coverage: f32, foot: f32) -> f32 {
+    return max(smoothstep(0.03, 0.22, coverage), 1.0 - smoothstep(1.2e-4, 3.5e-4, foot));
 }
 
 @fragment
@@ -614,7 +625,7 @@ fn fs_shell(in: VsOut) -> FsOut {
     let edge = 0.08 + 0.4 * (1.0 - resolved);
     let density = shell_density(coverage, d);
     let thickness = 0.55 + 0.45 * smoothstep(0.2, 0.7, coverage);
-    let puffs = smoothstep(-edge, edge * 1.6, density) * thickness;
+    let puffs = smoothstep(-edge, edge * 1.6, density) * thickness * shell_lone(coverage, foot);
     // Relief: the tops are a height field (a dense spot stands higher, up to
     // `SHELL_RELIEF_M`), lit as ground would be. One more look a short step toward the sun
     // along the shell gives the slope there: sides facing the sun brighten, the far sides
