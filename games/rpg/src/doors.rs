@@ -63,6 +63,68 @@ pub fn hang(
     hinge(commands, portal, at, half, swing_deg, size, leaf, open);
 }
 
+/// Hangs a glazed casement in `portal`, as [`hang`]: a timber frame and a cross of glazing
+/// bars round a pane of the windows' clear glass, so the room is lit through it and the sky
+/// shows in it (an opaque leaf reads as a black slab against a bright morning).
+pub fn hang_glazed(
+    commands: &mut Commands,
+    portal: Entity,
+    at: &Transform,
+    half: Vec2,
+    swing_deg: f32,
+    open: bool,
+) {
+    let size = Vec3::new(half.x * 2.0 - 0.04, half.y * 2.0 - 0.03, 0.05);
+    let glass = StandardMaterial::color(0.03, 0.04, 0.04)
+        .with_roughness(0.05)
+        .with_alpha(0.12);
+    let leaf = commands
+        .spawn((
+            Name::new("door leaf"),
+            leaf_transform(at, size, if open { 1.0 } else { 0.0 }, swing_deg),
+            MeshRenderer::new(
+                Shape::Cuboid {
+                    size: [size.x - 0.08, size.y - 0.08, 0.02],
+                },
+                glass,
+            ),
+        ))
+        .id();
+    let stile = 0.055;
+    let mut bar = |name: &str, x: f32, y: f32, w: f32, h: f32, d: f32| {
+        commands.spawn((
+            Name::new(name.to_string()),
+            Transform::from_xyz(f64::from(x), f64::from(y), 0.0),
+            MeshRenderer::new(Shape::Cuboid { size: [w, h, d] }, crate::builder::timber()),
+            ChildOf(leaf),
+        ));
+    };
+    let (hx, hy) = (size.x * 0.5 - stile * 0.5, size.y * 0.5 - stile * 0.5);
+    for x in [-hx, hx] {
+        bar("casement stile", x, 0.0, stile, size.y, size.z);
+    }
+    for y in [-hy, hy] {
+        bar("casement rail", 0.0, y, size.x, stile, size.z);
+    }
+    bar(
+        "casement glazing bar",
+        0.0,
+        0.0,
+        0.03,
+        size.y - stile,
+        0.035,
+    );
+    bar(
+        "casement glazing bar",
+        0.0,
+        0.0,
+        size.x - stile,
+        0.03,
+        0.035,
+    );
+    hinge(commands, portal, at, half, swing_deg, size, leaf, open);
+}
+
 /// Hangs a door of iron bars (a cell's) in `portal`, as [`hang`]: a rail across its middle,
 /// top and foot, and uprights a hand apart, so the cell is seen through it.
 pub fn hang_bars(

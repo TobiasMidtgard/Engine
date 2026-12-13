@@ -669,17 +669,7 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
             rooms,
         );
         self.c.entity(e).insert((stage_id(name), Saved));
-        crate::doors::hang(
-            self.c,
-            e,
-            &t,
-            Vec2::new(half[0], half[1]),
-            swing_deg,
-            StandardMaterial::hex(0x2a3a40)
-                .with_roughness(0.06)
-                .with_metallic(0.5),
-            false,
-        );
+        crate::doors::hang_glazed(self.c, e, &t, Vec2::new(half[0], half[1]), swing_deg, false);
         e
     }
 
