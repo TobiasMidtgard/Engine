@@ -19582,6 +19582,510 @@ fn disguise_moments(before: bool) -> Vec<LiveMoment> {
     ]
 }
 
+// ------------------------------------------------------- round 52: witnesses who see wrong
+
+/// The case shots' state: when the last step was taken (law clock seconds), the Story tab's
+/// side to keep in view (else the conversation), whether this is the before build's run, the
+/// file the conversation's lines are in (to open in the Story tab), and the lines said when
+/// the step was taken.
+#[derive(Resource, Default)]
+struct CaseShot {
+    at: Option<f64>,
+    panel: Option<&'static str>,
+    before: bool,
+    said: usize,
+}
+
+/// Where the player stands to talk to Pip through the cell's barred door.
+const CASE_AT_BARS: DVec3 = DVec3::new(-5.1, 0.6, -2.0);
+/// Where the player stands off at the start, clear of Ilse's stall (its clues are noticed
+/// within 2.5 and 3.5 m).
+const CASE_AWAY: DVec3 = DVec3::new(7.5, 0.6, 9.0);
+/// Where the player looks round Ilse's stall, behind it.
+const CASE_STALL_FEET: DVec3 = DVec3::new(0.2, 0.6, -0.4);
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script case`: round 52, witnesses who
+/// see wrong, in the law shots' market yard by day. Named at Dusk opens its case (the quest
+/// started outright: the shot has no Valley opening): Ilse's red cloth went off her stall at
+/// half past six the evening before, and old Agnes swears she saw Pip run with it from her
+/// step, 31 m off in about 6 lux (the places file's widow's step, a STAND-IN POSITION outside
+/// the courtyard). Pip is in the lockup for the noon court. Maud (Pip's household) and Pip
+/// say so; Agnes, asked, says where she stood and why it's like Pip; doubted (the check
+/// counting the 31 m and the dark; forced to pass, SHOT-ONLY: the editor has no RPG skills)
+/// she won't swear to it, and the watchman lets Pip go. At the stall the flour and the print
+/// are found, Edda owns up and goes to the watch. Then the case panel. `case_before`: the same
+/// steps with the story as it was before this round (run with that build): no case, nobody
+/// held, everyone greets the player as on any day.
+pub fn case_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 10.0;
+        let sky = world
+            .resource::<TypeRegistry>()
+            .resource("Sky")
+            .map(|r| r.patch);
+        if let Some(patch) = sky {
+            let _ = patch(
+                world,
+                json!({"hour": hour, "day_of_year": 80.0, "hours_per_second": 0.0}),
+            );
+        }
+        // The equinox: dusk at half past six is about 6 lux on open ground.
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 80.0 - engine_npc::trades::MARKET_DAY as f64,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
+        });
+        standing_stand_in_rpg(world);
+        // Clear of the stall before the case opens (its clues are found by walking up).
+        let away = CASE_AWAY;
+        fence_put_player(world, away, LAW_STALL);
+        let _ = call_api(world, "story.quests", json!({}));
+        let _ = call_api(world, "story.quests", json!({"start": "named_at_dusk"}));
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: (!before).then_some("case"),
+            ..Default::default()
+        });
+        world.resource_mut::<crate::story::StoryTab>().scroll_to = Some("case".into());
+    };
+    let director = std::sync::Arc::new(live_director_at(
+        dir.clone(),
+        case_moments(before),
+        "conversation",
+    ));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(1.0, 2.4, 5.5), LAW_STALL + DVec3::Y * 0.8),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..3200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+fn case_before(world: &World) -> bool {
+    world.get_resource::<CaseShot>().is_some_and(|s| s.before)
+}
+
+/// A step taken now: its time, and the lines said so far.
+fn case_mark(world: &mut World) -> bool {
+    let now = law_now(world);
+    let said = fence_said(world).len();
+    let mut s = world.resource_mut::<CaseShot>();
+    s.at = Some(now);
+    s.said = said;
+    true
+}
+
+fn case_since(world: &World) -> f64 {
+    let now = law_now(world);
+    now - world
+        .get_resource::<CaseShot>()
+        .and_then(|s| s.at)
+        .unwrap_or(now)
+}
+
+/// Whether the newest conversation has said a line starting `needle` since the step.
+fn case_said(world: &mut World, needle: &str) -> bool {
+    let from = world.resource::<CaseShot>().said;
+    fence_said(world)
+        .iter()
+        .skip(from)
+        .any(|l| l.starts_with(needle))
+}
+
+/// Picks the option (or topic) starting `start`, its check forced to `pass` (SHOT-ONLY).
+fn case_choose(world: &mut World, start: &str, pass: Option<bool>) -> bool {
+    if !law_options(world) {
+        return false;
+    }
+    let options = call_api(world, "story.state", json!({}))
+        .map(|s| s["current"]["options"].clone())
+        .unwrap_or_default();
+    let Some(pick) = options.as_array().and_then(|o| {
+        o.iter()
+            .position(|t| t.as_str().is_some_and(|t| t.starts_with(start)))
+    }) else {
+        return false;
+    };
+    let mut args = json!({"index": pick + 1});
+    if let Some(p) = pass {
+        args["pass"] = json!(p);
+    }
+    if call_api(world, "story.choose", args).is_err() {
+        return false;
+    }
+    case_mark(world)
+}
+
+/// The talk is back at its options a moment after the step (or waited long enough).
+fn case_options(world: &mut World) -> bool {
+    (law_options(world) && case_since(world) > 2.0) || case_since(world) > 20.0
+}
+
+/// The line starting `needle` said and the options back (or waited long enough).
+fn case_heard(world: &mut World, needle: &str) -> bool {
+    (case_said(world, needle) && law_options(world) && case_since(world) > 1.5)
+        || case_since(world) > 20.0
+}
+
+/// The shared talk with `who` (the player before them), the Story tab on case.yarn where
+/// their greeting and topics are (the conversation shown is the open file's).
+fn case_talk(world: &mut World, who: &str) -> bool {
+    if !standing_talk(world, who) {
+        return false;
+    }
+    if !case_before(world) {
+        crate::story::open(world, "dialogue/shared/case.yarn");
+    }
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Pip through the cell's bars (in the lockup since the case opened; before this round,
+/// wherever Pip is).
+fn case_talk_to_pip(world: &mut World) -> bool {
+    let Some(e) = named_entity(world, "Pip") else {
+        return false;
+    };
+    let at = world
+        .get::<Transform>(e)
+        .map(|t| t.translation)
+        .unwrap_or(LAW_CELL);
+    if case_before(world) {
+        return case_talk(world, "Pip");
+    }
+    fence_put_player(world, CASE_AT_BARS, at);
+    fence_talk(world, "Pip", "dialogue/shared/case.yarn");
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Pip through the bars (before this round: wherever Pip stands, the cell empty).
+fn case_pip_view(world: &mut World) -> (DVec3, DVec3) {
+    if case_before(world) {
+        standing_view(world)
+    } else {
+        law_cell_view(world)
+    }
+}
+
+fn case_show(world: &mut World, panel: Option<&'static str>) -> bool {
+    world.resource_mut::<CaseShot>().panel = panel;
+    case_mark(world)
+}
+
+/// The yard toward the lockup: the cell, the guard room and the yard's corner.
+fn case_lockup_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(1.5, 4.2, 4.5), DVec3::new(-4.2, 0.6, -2.8))
+}
+
+/// The player behind Ilse's stall, looking it over.
+fn case_stall_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        LAW_STALL + DVec3::new(2.6, 2.2, 3.2),
+        LAW_STALL + DVec3::new(-0.3, 0.6, -0.6),
+    )
+}
+
+/// The case shots' moments (round 52).
+fn case_moments(before: bool) -> Vec<LiveMoment> {
+    let shot = |after: &'static str, b: &'static str| if before { b } else { after };
+    let only_after = |after: &'static str| if before { "" } else { after };
+    vec![
+        // Pip in the lockup, held for the noon court on Agnes's word; the case panel.
+        LiveMoment {
+            name: shot("r52_00_held", "r52b_00_held"),
+            when: |w| law_clock(w) > 4.0,
+            camera: law_cell_view,
+            layout: story_layout,
+        },
+        // Maud: her child is in the lockup.
+        LiveMoment {
+            name: "",
+            when: |w| case_talk(w, "Maud"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r52_01_maud", "r52b_01_maud"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || case_choose(w, "What happened?", None) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r52_02_what_happened"),
+            when: |w| case_before(w) || case_options(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || case_choose(w, "I'll find out", None) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Pip, through the bars.
+        LiveMoment {
+            name: "",
+            when: case_talk_to_pip,
+            camera: case_pip_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r52_03_pip", "r52b_03_pip"),
+            when: standing_greeted,
+            camera: case_pip_view,
+            layout: story_layout,
+        },
+        // Agnes: she saw Pip, plain as day.
+        LiveMoment {
+            name: "",
+            when: |w| case_talk(w, "Agnes"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r52_04_agnes", "r52b_04_agnes"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || case_choose(w, "About a bolt", None) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || (case_since(w) > 1.0 && case_choose(w, "Where were you", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r52_05_where"),
+            when: |w| case_before(w) || case_heard(w, "And it's like them"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // "You couldn't have known a face from there": the check counts the 31 m and the dark.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || case_choose(w, "You couldn't have known", None)
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r52_06_doubt"),
+            when: |w| case_before(w) || case_options(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || case_choose(w, "From that far off", Some(true))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r52_07_wont_swear"),
+            when: |w| case_before(w) || case_heard(w, "Tell the watch what you like"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The watchman: nobody swears to it now, so Pip goes home.
+        LiveMoment {
+            name: "",
+            when: |w| case_talk(w, "Watchman Aldo"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("", "r52b_08_the_watch"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || case_choose(w, "Pip didn't do it", None) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r52_08_let_go"),
+            when: |w| case_before(w) || case_heard(w, "Then they go home"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r52_09_out"),
+            when: |w| {
+                case_before(w) || {
+                    let _ = call_api(w, "story.stop", json!({}));
+                    case_show(w, Some("case"))
+                }
+            },
+            camera: case_lockup_view,
+            layout: story_layout,
+        },
+        // Behind Ilse's stall: the flour on the board, the print in the mud.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || {
+                    fence_put_player(w, CASE_STALL_FEET, LAW_STALL);
+                    case_show(w, Some("case"))
+                }
+            },
+            camera: case_stall_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r52_10_the_stall"),
+            when: |w| case_before(w) || case_since(w) > 1.5,
+            camera: case_stall_view,
+            layout: story_layout,
+        },
+        // Edda: the flour puts it to her, and she owns up.
+        LiveMoment {
+            name: "",
+            when: |w| case_before(w) || case_talk(w, "Edda"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || (case_since(w) > 2.0 && case_choose(w, "There was flour", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || (case_since(w) > 1.0 && case_choose(w, "And a woman's shoe", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r52_11_edda"),
+            when: |w| case_before(w) || case_heard(w, "I meant to sell it"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || case_choose(w, "Tell the watch yourself", None)
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || (case_said(w, "... All right.") && case_since(w) > 1.5)
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // What the story keeps: the case, and the quest.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || {
+                    let _ = call_api(w, "story.stop", json!({}));
+                    case_show(w, Some("case"))
+                }
+            },
+            camera: law_cell_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r52_12_the_case"),
+            when: |w| case_before(w) || case_since(w) > 1.5,
+            camera: law_cell_view,
+            layout: story_layout,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

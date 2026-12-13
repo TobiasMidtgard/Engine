@@ -2783,6 +2783,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     law_panel(ui, world, tab);
     bouts_panel(ui, world, tab);
     disguise_panel(ui, world, tab);
+    case_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -3670,6 +3671,260 @@ fn disguise_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             );
         }
     });
+}
+
+/// The case (engine_script::case, Round 52): a crime the watch didn't see done, each witness's
+/// account against the Rule of 15 (how far off, how dark: a face, or only a figure), whom they
+/// name and why, what was found at the place, who is held and when the reeve sits, and how it
+/// ended. Shown once a case was opened.
+fn case_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::case::{CaseState, FACE_LUX, FACE_M, hour_words};
+    let Some(cs) = world.get_resource::<engine_script::case::Cases>().cloned() else {
+        return;
+    };
+    let Some(i) = cs.current().or(cs.cases.len().checked_sub(1)) else {
+        return;
+    };
+    let c = &cs.cases[i];
+    let now_h = engine_script::quest_world::game_hours(world);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "The case")).response;
+    if tab.scroll_to.as_deref() == Some("case") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1c, 0x1b, 0x19))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x6e, 0x5c, 0x3e)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        let (state, state_color) = match c.state {
+            CaseState::Open => ("open: nobody named", WHEN),
+            CaseState::Named => ("someone named and held", WHEN),
+            CaseState::Cleared => ("the named let go", SPOT_COOL),
+            CaseState::Settled => ("settled", ODDS_GOOD),
+            CaseState::Punished if c.wrong => ("punished: the wrong one", ODDS_BAD),
+            CaseState::Punished => ("punished", ODDS_GOOD),
+            CaseState::Unsolved => ("unsolved", theme::TEXT_DIM),
+        };
+        ui.horizontal_wrapped(|ui| {
+            let title = if c.title.is_empty() { &c.id } else { &c.title };
+            ui.label(RichText::new(title).strong().size(15.0).color(SPEAKER));
+            ui.label(RichText::new(state).strong().color(state_color));
+            if c.live {
+                ui.label(
+                    RichText::new("(the player's own, unseen)")
+                        .small()
+                        .color(theme::TEXT_DIM),
+                );
+            }
+        });
+        let from = if c.victim.is_empty() {
+            String::new()
+        } else {
+            format!(" from {}", c.victim)
+        };
+        ui.label(
+            RichText::new(format!(
+                "The {} of {}{from}, at {}, {}",
+                c.crime,
+                if c.what.is_empty() {
+                    "something"
+                } else {
+                    &c.what
+                },
+                if c.place_name.is_empty() {
+                    "?"
+                } else {
+                    &c.place_name
+                },
+                hour_words(c.when_h)
+            ))
+            .color(theme::TEXT),
+        );
+        if c.held {
+            let left = (c.due_h - now_h).max(0.0);
+            ui.label(
+                RichText::new(format!(
+                    "{} held in the lockup on {}: the reeve sits at noon, in {left:.1} h",
+                    c.named,
+                    if c.named_by == c.named {
+                        "their own word".to_string()
+                    } else {
+                        format!("{}'s word", c.named_by)
+                    }
+                ))
+                .strong()
+                .color(WHEN),
+            );
+        }
+        ui.add_space(4.0);
+        ui.label(
+            RichText::new(format!(
+                "Witnesses (the Rule of 15: a face is known within {FACE_M:.0} m and in \
+                 {FACE_LUX:.0} lux; past that, a figure)"
+            ))
+            .color(theme::TEXT_DIM),
+        );
+        for a in &c.accounts {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(&a.who).strong().color(SPEAKER));
+                if !a.from_name.is_empty() {
+                    ui.label(RichText::new(format!("from {}", a.from_name)).color(theme::TEXT));
+                }
+                ui.label(RichText::new(hour_words(a.hour)).color(theme::TEXT_DIM));
+            });
+            ui.horizontal(|ui| {
+                ui.add_space(12.0);
+                // Distance: 0 to 45 m, the face known left of 15 m.
+                let far = a.from_m > FACE_M;
+                rule_gauge(
+                    ui,
+                    (a.from_m / 45.0) as f32,
+                    (FACE_M / 45.0) as f32,
+                    true,
+                    !far,
+                );
+                ui.label(RichText::new(format!("{:.1} m", a.from_m)).color(if far {
+                    ODDS_BAD
+                } else {
+                    ODDS_GOOD
+                }));
+                ui.add_space(6.0);
+                // Light: 0.001 to 100000 lux on a log scale, the face known right of 15 lux.
+                let scale = |l: f64| ((l.max(0.001).log10() + 3.0) / 8.0) as f32;
+                let dark = a.lux < FACE_LUX;
+                rule_gauge(ui, scale(a.lux), scale(FACE_LUX), false, !dark);
+                let lux = if a.lux < 1.0 {
+                    format!("{:.2} lux", a.lux)
+                } else {
+                    format!("{:.0} lux", a.lux)
+                };
+                ui.label(RichText::new(lux).color(if dark { ODDS_BAD } else { ODDS_GOOD }));
+                ui.add_space(6.0);
+                let (seen, color) = if a.face_seen() {
+                    ("a face", ODDS_GOOD)
+                } else if !a.facing {
+                    ("looking away", ODDS_BAD)
+                } else {
+                    ("a figure only", ODDS_BAD)
+                };
+                ui.label(RichText::new(seen).strong().color(color));
+            });
+            if !a.saw.is_empty() {
+                ui.label(
+                    RichText::new(format!("    \"{}\"", a.saw))
+                        .italics()
+                        .color(theme::TEXT),
+                );
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(12.0);
+                if a.names.is_empty() {
+                    ui.label(RichText::new("names nobody").color(theme::TEXT_DIM));
+                } else {
+                    let color = if a.withdrawn { theme::TEXT_DIM } else { WHEN };
+                    ui.label(
+                        RichText::new(format!("names {}", a.names))
+                            .strong()
+                            .color(color),
+                    );
+                    if !a.grudge.is_empty() {
+                        ui.label(
+                            RichText::new(format!("a grudge: {} {}", a.names, a.grudge))
+                                .color(MOD_BACK),
+                        );
+                    }
+                }
+                for (on, words, color) in [
+                    (a.told && !a.withdrawn, "told the watch", theme::TEXT_DIM),
+                    (a.afraid && !a.told, "afraid to tell", WHEN),
+                    (a.asked, "asked", SPOT_COOL),
+                    (a.withdrawn, "won't swear to it now", ODDS_GOOD),
+                ] {
+                    if on {
+                        ui.label(RichText::new(format!("\u{b7} {words}")).color(color));
+                    }
+                }
+            });
+        }
+        if !c.clues.is_empty() {
+            ui.add_space(4.0);
+            ui.label(RichText::new("At the place").color(theme::TEXT_DIM));
+        }
+        for x in &c.clues {
+            let mut what = if x.found {
+                x.text.clone()
+            } else {
+                "(not found yet)".to_string()
+            };
+            if x.found && !x.points.is_empty() {
+                what.push_str(&format!(" \u{b7} points at {}", x.points));
+            }
+            if x.found && !x.clears.is_empty() {
+                what.push_str(&format!(" \u{b7} clears {}", x.clears));
+            }
+            ui.label(
+                RichText::new(format!("  \u{2022} {what}")).color(if x.found {
+                    FACT
+                } else {
+                    theme::TEXT_DIM
+                }),
+            );
+        }
+        if !c.confessed.is_empty() {
+            let kept = if c.kept {
+                " (you keep it to yourself)"
+            } else {
+                ""
+            };
+            ui.label(
+                RichText::new(format!("{} owned up to you{kept}", c.confessed))
+                    .strong()
+                    .color(ODDS_GOOD),
+            );
+        }
+        if !c.let_go.is_empty() {
+            ui.label(RichText::new(format!("Let go: {}", c.let_go.join(", "))).color(SPOT_COOL));
+        }
+        if !c.outcome.is_empty() {
+            let wrong = if c.wrong { " (they didn't do it)" } else { "" };
+            ui.label(
+                RichText::new(format!("{}{wrong}", c.outcome))
+                    .strong()
+                    .color(if c.wrong { ODDS_BAD } else { ODDS_GOOD }),
+            );
+        }
+        for note in cs.notes.iter().take(4) {
+            ui.label(RichText::new(note).small().color(theme::TEXT_DIM));
+        }
+    });
+}
+
+/// A small bar for one half of the Rule of 15: the part where a face is known tinted (left of
+/// the mark when `known_left`, else right), the mark, and where this account stands.
+fn rule_gauge(ui: &mut egui::Ui, value: f32, limit: f32, known_left: bool, ok: bool) {
+    let (r, _) = ui.allocate_exact_size(Vec2::new(120.0, 10.0), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(r, 3.0, GRID);
+    let x = |f: f32| r.min.x + r.width() * f.clamp(0.0, 1.0);
+    let known = if known_left {
+        Rect::from_min_max(r.min, Pos2::new(x(limit), r.max.y))
+    } else {
+        Rect::from_min_max(Pos2::new(x(limit), r.min.y), r.max)
+    };
+    p.rect_filled(known, 3.0, ODDS_GOOD.gamma_multiply(0.25));
+    p.line_segment(
+        [
+            Pos2::new(x(limit), r.min.y - 2.0),
+            Pos2::new(x(limit), r.max.y + 2.0),
+        ],
+        egui::Stroke::new(1.5, theme::TEXT_DIM),
+    );
+    let at = Pos2::new(x(value), r.center().y);
+    p.circle_filled(at, 5.0, if ok { ODDS_GOOD } else { ODDS_BAD });
 }
 
 /// 🔒 The law (engine_script::bounty, Round 42): each region's bounty, the crimes it is for
