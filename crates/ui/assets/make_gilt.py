@@ -463,6 +463,39 @@ def snowflake():
     )
 
 
+def small_flake():
+    """A small six-armed snowflake for the cold need."""
+    import math
+    parts = []
+    for i in range(6):
+        a = math.radians(60 * i)
+        dx, dy = math.sin(a), -math.cos(a)
+        tip = (32 + 14 * dx, 32 + 14 * dy)
+        parts.append(f"M32 32 L{tip[0]:.2f} {tip[1]:.2f}")
+        base = (32 + 9 * dx, 32 + 9 * dy)
+        for side in (-1, 1):
+            b = a + side * math.radians(45)
+            end = (base[0] + 4.6 * math.sin(b), base[1] - 4.6 * math.cos(b))
+            parts.append(f"M{base[0]:.2f} {base[1]:.2f} L{end[0]:.2f} {end[1]:.2f}")
+    return f'<path d="{" ".join(parts)}" fill="none" stroke="G" stroke-width="2" stroke-linecap="round"/>'
+
+
+# The survival needs (64), in the statuses' manner: a ring and a sign.
+NEEDS = {
+    # Tired: a crescent moon and a z.
+    "tired": ROUND + '<path d="M36.4 18.6 C28.6 19.8 23.4 26.2 23.4 33.4 C23.4 40.8 29.4 46.2 36.4 46.2 C40.2 46.2 43.2 44.8 45.4 42.4 C37 42.6 30.8 36.4 30.8 28.8 C30.8 24.8 33 21.2 36.4 18.6 Z" fill="none" stroke="G" stroke-width="2.2" stroke-linejoin="round"/><path d="M40.6 19.6 H46.4 L40.6 26.4 H46.4" fill="none" stroke="G" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>',
+    "cold": ROUND + small_flake(),
+    # Hot: a sun over a shimmer of heat.
+    "hot": ROUND + '<circle cx="32" cy="28" r="6.2" fill="none" stroke="G" stroke-width="2.2"/><path d="M32 16.4 V19.4 M32 36.6 V39.6 M20.4 28 H23.4 M40.6 28 H43.6 M23.8 19.8 L26 22 M40.2 19.8 L38 22 M23.8 36.2 L26 34 M40.2 36.2 L38 34" stroke="G" stroke-width="1.9" stroke-linecap="round"/><path d="M22 44.6 Q25 42.2 28 44.6 T34 44.6 T40 44.6 T44 44" fill="none" stroke="G" stroke-width="1.8" stroke-linecap="round"/>',
+    # Hungry: an empty bowl and its spoon.
+    "hungry": ROUND + '<path d="M19.4 33 H44.6 C44.6 40.6 39 45.6 32 45.6 C25 45.6 19.4 40.6 19.4 33 Z" fill="none" stroke="G" stroke-width="2.2" stroke-linejoin="round"/><path d="M30.6 29.4 L40.6 19.4" stroke="G" stroke-width="2.2" stroke-linecap="round"/><ellipse cx="43" cy="17" rx="2.4" ry="3.8" transform="rotate(45 43 17)" fill="none" stroke="G" stroke-width="1.8"/>',
+    # Wet: a drop over ripples.
+    "wet": ROUND + '<path d="M32 16.4 C35.8 23 40.4 27.8 40.4 33.6 C40.4 38.6 36.6 42 32 42 C27.4 42 23.6 38.6 23.6 33.6 C23.6 27.8 28.2 23 32 16.4 Z" fill="none" stroke="G" stroke-width="2.2" stroke-linejoin="round"/><path d="M19.6 46.6 Q25.8 44.4 32 46.6 T44.4 46.6" fill="none" stroke="G" stroke-width="1.8" stroke-linecap="round"/><path d="M28.4 34.4 C28.4 31.6 30 29.2 31.4 27.6" fill="none" stroke="G" stroke-width="1.4" stroke-linecap="round"/>',
+    # Poisoned: a flask with a bubbling dose in it.
+    "poison": ROUND + '<path d="M28.4 16.4 H35.6 M29.8 16.4 V25.2 L21.8 39.8 C20.6 42.4 22.2 45.4 25.2 45.4 H38.8 C41.8 45.4 43.4 42.4 42.2 39.8 L34.2 25.2 V16.4" fill="none" stroke="G" stroke-width="2.1" stroke-linejoin="round" stroke-linecap="round"/><path d="M24.6 35.6 H39.4 L42.2 39.8 C43.4 42.4 41.8 45.4 38.8 45.4 H25.2 C22.2 45.4 20.6 42.4 21.8 39.8 Z" fill="G"/><circle cx="30.4" cy="31" r="1.5" fill="G"/><circle cx="34.6" cy="28.2" r="1.1" fill="G"/>',
+}
+
+
 # The spells (64): solid gold shapes in the menu's manner, one for each kind of magic the
 # hero can slot (fire, frost, storm, heal, ward, light, stone, shadow).
 SPELLS = {
@@ -693,6 +726,8 @@ def main():
         write(root, f"icons/gilt_{name}.svg", glyph(shape, "flat"))
     for name, shape in STATUS.items():
         write(root, f"icons/gilt_status_{name}.svg", glyph(shape, "line"))
+    for name, shape in NEEDS.items():
+        write(root, f"icons/gilt_need_{name}.svg", glyph(shape, "line"))
     for name, shape in SPELLS.items():
         write(root, f"icons/gilt_spell_{name}.svg", glyph(shape, "flat"))
     for name, make in FRAMES.items():

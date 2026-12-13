@@ -68,6 +68,66 @@ fn who() -> El {
     })
 }
 
+/// Where the survival needs' icons start: after the four statuses under the bars.
+const NEEDS_LEFT: f32 = 436.0;
+
+/// The survival needs that are bad now, as (gilt picture, stage words): tired, cold from
+/// Very cold, hot, hungry from Hungry (Survival only), wet, poisoned.
+pub fn bad_needs(world: &mut World) -> Vec<(&'static str, String)> {
+    use engine_rpg::survival::{CHILL_STAGES, HEAT_STAGES, HUNGER_STAGES, WEARY_STAGES};
+    let Some(n) = crate::flow::hero(world)
+        .and_then(|h| world.get::<engine_rpg::survival::Needs>(h))
+        .cloned()
+    else {
+        return Vec::new();
+    };
+    let now = engine_rpg::reputation::game_hours(world);
+    let mut out = Vec::new();
+    if n.weary_stage() >= 1 {
+        out.push(("gilt_need_tired", WEARY_STAGES[n.weary_stage()].to_string()));
+    }
+    if n.chill_stage() >= 3 {
+        out.push((
+            "gilt_need_cold",
+            CHILL_STAGES[n.chill_stage()].1.to_string(),
+        ));
+    }
+    if n.heat_stage() >= 1 {
+        out.push(("gilt_need_hot", HEAT_STAGES[n.heat_stage()].1.to_string()));
+    }
+    if n.survival && n.hunger_stage() >= 3 {
+        out.push((
+            "gilt_need_hungry",
+            HUNGER_STAGES[n.hunger_stage()].1.to_string(),
+        ));
+    }
+    if n.wet > 0.3 {
+        out.push((
+            "gilt_need_wet",
+            if n.wet > 0.75 { "Soaked" } else { "Wet" }.to_string(),
+        ));
+    }
+    if n.poisoned(now) {
+        out.push(("gilt_need_poison", "Poisoned".to_string()));
+    }
+    out
+}
+
+/// The row the bad needs' icons stand in, beside the statuses (filled by `update`).
+fn needs_row() -> El {
+    El::new().id("rpg_needs").class("row").with_style(|s| {
+        s.position(Position::Absolute)
+            .left(NEEDS_LEFT)
+            .top(194.0)
+            .gap(15.0)
+            .pick(Pick::Ignore)
+    })
+}
+
+/// The needs shown now (their pictures), so the row is rebuilt only when they change.
+#[derive(Resource, Default)]
+struct NeedsShown(Vec<&'static str>);
+
 fn prompt() -> El {
     El::new()
         .with_style(|s| {
@@ -153,6 +213,7 @@ pub fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> 
         .with_style(|s| s.pick(Pick::Ignore))
         .child(blocks::compass("rpg_compass"))
         .child(who())
+        .child(needs_row())
         .child(blocks::map_block(
             "rpg_when",
             "rpg_minimap",
@@ -171,6 +232,8 @@ pub fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> 
         .child(blocks::boss_bar("rpg_boss", "rpg.boss"))
         .child(prompt())
         .child(sight());
+    // A new HUD fills its needs' row afresh.
+    world.remove_resource::<NeedsShown>();
     // Speech bubbles stay under the compass band.
     if let Some(mut b) = world.get_resource_mut::<engine_ui::bubbles::SpeechBubbles>() {
         b.top_px = 150.0;
@@ -332,6 +395,33 @@ pub fn update(world: &mut World) {
             && g.lit != lit
         {
             g.lit = lit;
+        }
+    }
+    // The survival needs that are bad now, lit beside the statuses.
+    let needs: Vec<&'static str> = bad_needs(world).into_iter().map(|(i, _)| i).collect();
+    if world
+        .get_resource::<NeedsShown>()
+        .is_none_or(|s| s.0 != needs)
+        && let Some(row) = screens::find_in(world, root, "rpg_needs")
+    {
+        let icons: Vec<El> = needs
+            .iter()
+            .map(|icon| {
+                El::new()
+                    .paint("gilt_diamond")
+                    .attach(
+                        "GiltDiamond",
+                        &GiltDiamond {
+                            icon: (*icon).into(),
+                            lit: true,
+                            tint: None,
+                        },
+                    )
+                    .with_style(|s| s.size(40.0, 40.0).pick(Pick::Ignore))
+            })
+            .collect();
+        if engine_ui::el::replace_children(world, row, &icons).is_ok() {
+            world.insert_resource(NeedsShown(needs));
         }
     }
     // The sun by day, the moon by night, over the clock's shoulder.

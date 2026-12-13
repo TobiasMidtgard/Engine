@@ -1563,6 +1563,31 @@ fn steps() -> Vec<Step> {
             check: None,
         },
         Step {
+            name: "98e_needs",
+            // Cold, wet, tired and poisoned on the road at dawn: the needs' gilt icons lit
+            // beside the statuses.
+            enter: |w| {
+                close_menus(w);
+                clear_foes(w);
+                to_hour(w, 6.0);
+                on_the_road(w);
+                worn_down(w);
+            },
+            frames: 16,
+            check: None,
+        },
+        Step {
+            name: "98f_needs_sheet",
+            // The sheet's condition: warmth, the air as felt, how you are.
+            enter: |w| {
+                worn_down(w);
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let _ = engine_ui::screens::show(w, "skills", &json!({}));
+            },
+            frames: 16,
+            check: None,
+        },
+        Step {
             name: "99_on_the_road",
             // Set out for the market square: the dark, and over it where you are and how
             // long it took.
@@ -2520,6 +2545,19 @@ fn foe_ahead(w: &mut World, m: f64, kind: Option<&str>) {
         let hp = stats["health"].as_f64().unwrap_or(100.0) as f32;
         nv.max_health = hp;
         nv.health = hp;
+    }
+}
+
+/// The player tired, very cold, soaked and poisoned.
+fn worn_down(w: &mut World) {
+    let now = engine_rpg::reputation::game_hours(w);
+    if let Some(h) = hero(w)
+        && let Some(mut n) = w.get_mut::<engine_rpg::survival::Needs>(h)
+    {
+        n.awake_h = 30.0;
+        n.chill = 360.0;
+        n.wet = 0.9;
+        n.poisoned_until_h = now + 6.0;
     }
 }
 

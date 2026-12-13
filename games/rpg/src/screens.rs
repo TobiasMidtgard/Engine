@@ -489,6 +489,15 @@ fn sheet(world: &mut World) -> El {
     let sk = world.get::<Skills>(h).cloned().unwrap_or_default();
     let cs = world.get::<CharacterStats>(h).cloned().unwrap_or_default();
     let chits = world.get::<Belongings>(h).map_or(0, |b| b.chits);
+    // Survival: warmth, the air as felt, and the needs that are bad now (the HUD's icons).
+    let needs = world
+        .get::<engine_rpg::survival::Needs>(h)
+        .cloned()
+        .unwrap_or_default();
+    let bad: Vec<String> = crate::hud::bad_needs(world)
+        .into_iter()
+        .map(|(_, words)| words)
+        .collect();
     let origin = records
         .origins
         .get(&p.origin)
@@ -594,7 +603,18 @@ fn sheet(world: &mut World) -> El {
             "Carrying",
             format!("{:.1} / {:.0} kg", cs.carried_kg, cs.carry_limit_kg),
         ))
-        .child(stat("Money", engine_rpg::items::money_text(chits)));
+        .child(stat("Money", engine_rpg::items::money_text(chits)))
+        .child(heading("Condition"))
+        .child(stat("Warmth of clothes", format!("{:.0}", needs.warmth)))
+        .child(stat("The air feels", format!("{:.0} °C", needs.feel_c)))
+        .child(stat(
+            "How you are",
+            if bad.is_empty() {
+                "Well".to_string()
+            } else {
+                bad.join(", ")
+            },
+        ));
 
     // Skills by group, in the wiki's order.
     let mut groups: Vec<(String, Vec<String>)> = Vec::new();
