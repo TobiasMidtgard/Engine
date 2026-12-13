@@ -2465,6 +2465,56 @@ fn a_game_of_tag_is_heard_and_the_one_caught_shrieks() {
 }
 
 #[test]
+fn a_room_flashing_over_and_its_window_bursting_are_heard() {
+    use engine_world::{Portal, PortalKind, Room, StoryEvent};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    app.world.spawn((
+        Room {
+            name: "lane.house.parlour".into(),
+            ..Default::default()
+        },
+        Transform::from_xyz(0.0, 0.0, -10.0),
+    ));
+    let window = app
+        .world
+        .spawn((
+            Portal {
+                kind: PortalKind::Window,
+                glass: 0.8,
+                back: "lane.house.parlour".into(),
+                ..Default::default()
+            },
+            Transform::from_xyz(1.0, 1.5, -8.0),
+        ))
+        .id();
+    app.update();
+    app.world.write_message(StoryEvent {
+        kind: "room_flashover".into(),
+        place: "lane.house.parlour".into(),
+        ..Default::default()
+    });
+    {
+        let mut p = app.world.get_mut::<Portal>(window).unwrap();
+        p.open = 1.0;
+        p.glass = 0.0;
+    }
+    app.update();
+    let msgs = app.world.resource::<Messages<AudioCue>>();
+    let heard: Vec<(String, DVec3)> = msgs
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("blaze."))
+        .map(|c| (c.name.clone(), c.position.unwrap()))
+        .collect();
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    assert_eq!(heard[0].0, "blaze.flashover");
+    assert!((heard[0].1 - DVec3::new(0.0, 0.0, -10.0)).length() < 1e-6);
+    assert_eq!(heard[1].0, "blaze.glass");
+    assert!((heard[1].1 - DVec3::new(1.0, 1.5, -8.0)).length() < 1e-6);
+}
+
+#[test]
 fn a_ferryman_hauling_is_heard_until_he_stops() {
     use engine_world::animation::AnimationParams;
     let mut app = app();

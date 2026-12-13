@@ -8,6 +8,7 @@ mod api;
 pub mod babble;
 pub mod bells;
 pub mod belongings;
+pub mod blaze;
 #[cfg(test)]
 mod clips;
 pub mod combat;
@@ -109,6 +110,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<recordings::Recordings>()
             .init_resource::<woods::Canopy>()
             .init_resource::<play::Playground>()
+            .init_resource::<blaze::Blazes>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -220,6 +222,7 @@ impl Plugin for AudioPlugin {
                             crafting::craft_sounds,
                             market::market_sounds,
                             play::play_sounds,
+                            blaze::blaze_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -385,6 +388,10 @@ pub struct AudioSettings {
     /// Children at play: tag's laughter and shrieks, hide and seek's held-in giggles, a squeal
     /// when found (`play.rs`, from the `play`, `tagged` and `found_you` story events).
     pub play: bool,
+    /// A burning building's moments: a room catching, a flashover's whump and roar, a charred
+    /// beam crashing down, windows bursting in the heat (`blaze.rs`, from the fire module's
+    /// `room_on_fire`, `room_flashover` and `beam_falls` story events and its windows).
+    pub blaze: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -445,6 +452,7 @@ impl Default for AudioSettings {
             crafting: true,
             market: true,
             play: true,
+            blaze: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
