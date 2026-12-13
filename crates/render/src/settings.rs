@@ -813,6 +813,11 @@ pub struct RenderSettings {
     pub ao_radius: f32,
     /// 0..2 strength of the ambient occlusion (1 = physical).
     pub ao_intensity: f32,
+    /// A camera high over the ground (`crate::shadows::view_lift`) keeps ambient occlusion out
+    /// as far as its lifted shadows reach, with a radius that grows to stay some pixels wide
+    /// (`crate::frame::ao_reach`). Off: it fades out from 150 to 300 m whatever the height.
+    /// `ENGINE_AO_FROM_ABOVE=on|off` overrides it in any game.
+    pub ao_from_above: bool,
     /// Screen-space reflections: smooth and glossy surfaces reflect what is on screen (as of
     /// the previous frame), blending into the prefiltered sky where the reflection leaves the
     /// screen or is hidden.
@@ -1302,6 +1307,7 @@ impl Default for RenderSettings {
             far_lamp_shadows: crate::lamp_shadows::FAR_LAMP_SHADOWS as u32,
             far_lamp_shadow_size: 128,
             ground_from_view: true,
+            ao_from_above: true,
             room_dust: 0.012,
             cloud_shadows: true,
             night_exposure_bias: 2.5,
@@ -1435,6 +1441,10 @@ pub(crate) fn effective(world: &World) -> RenderSettings {
         } else {
             0
         };
+    }
+    static AO_FROM_ABOVE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    if let Some(on) = switch_from_env("ENGINE_AO_FROM_ABOVE", &AO_FROM_ABOVE) {
+        s.ao_from_above = on;
     }
     static GROUND_FROM_VIEW: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     if let Some(on) = switch_from_env("ENGINE_GROUND_FROM_VIEW", &GROUND_FROM_VIEW) {

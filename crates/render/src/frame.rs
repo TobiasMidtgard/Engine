@@ -164,6 +164,9 @@ pub struct FrameUniform {
     pub lamp_far_at: [[f32; 4]; crate::lamp_shadows::FAR_LAMP_SHADOWS],
     /// The ground the view sees ([`ViewData::ground_seen`]).
     pub ground_seen: [f32; 4],
+    /// Ambient occlusion's reach ([`ao_reach`]): view depths (m) its fade starts and ends at,
+    /// the least radius in pixels it keeps far away, and the most radius (m) that may grow to.
+    pub ao_reach: [f32; 4],
 }
 
 /// Most [`crate::GrassBender`]s that push grass and swaying plants aside (nearest the camera).
@@ -561,6 +564,11 @@ pub struct ViewData {
     /// (cd/m²), and w its weight over `Atmosphere::ground_color` (`ground_radiance` in
     /// lib_frame.wgsl).
     pub ground_seen: [f32; 4],
+    /// How far the camera is from anything it sees, meters (`crate::shadows::view_lift`), as
+    /// ambient occlusion reaches for it ([`ao_reach`]): 0 near the ground or with
+    /// `RenderSettings::ao_from_above` off, about its height less the rooftops' over a town
+    /// from the air.
+    pub ao_lift: f32,
     /// The lamps with a cube shadow map this frame (`crate::lamp_shadows`): their slots are in
     /// their lights' radius bits (`lamp_radius_with_shadow`).
     pub lamp_shadows: Vec<crate::lamp_shadows::LampShadow>,
@@ -962,6 +970,35 @@ pub fn sky_night(sun_dir: Vec3, up: Vec3, sun_color: Vec3, sun_camera: Vec3) -> 
     let night = 1.0 - daylight;
     let stand_in_moon = night * smoothstep(MOON_LUX, SUN_LUX, luminance(sun_color));
     (night, stand_in_moon)
+}
+
+/// Ambient occlusion's fade, near the ground: it starts at this view depth (m) …
+pub const AO_FADE_FROM_M: f32 = 150.0;
+/// … and is gone here: past it the effect would be sub-pixel and noisy.
+pub const AO_FADE_TO_M: f32 = 300.0;
+/// Seen from high up, ambient occlusion's radius keeps at least this many pixels on screen …
+pub const AO_FAR_PIXELS: f32 = 10.0;
+/// … growing up to this radius (m): about a street's width, so a street between houses and the
+/// foot of a wall darken as they do seen from the street.
+pub const AO_FAR_RADIUS_M: f32 = 8.0;
+
+/// Ambient occlusion's reach (`FrameUniform::ao_reach`, gtao.wgsl) for a camera `lift` meters
+/// from anything it sees (`crate::shadows::view_lift`): the view depths its fade starts and ends
+/// at, the least radius it keeps far away (pixels) and the most that may grow to (m). Near the
+/// ground it fades out from 150 to 300 m with a fixed radius. From a city's sky everything is
+/// farther than that, so the occlusion that grounds houses in their streets was gone; there it
+/// reaches as far out as the lifted shadow cascades and its radius grows with distance.
+pub fn ao_reach(lift: f32) -> [f32; 4] {
+    if lift.is_nan() || lift <= 0.0 {
+        return [AO_FADE_FROM_M, AO_FADE_TO_M, 0.0, 0.0];
+    }
+    let reach = lift * crate::shadows::LIFT_REACH;
+    [
+        AO_FADE_FROM_M + reach,
+        AO_FADE_TO_M + 2.0 * reach,
+        AO_FAR_PIXELS,
+        AO_FAR_RADIUS_M,
+    ]
 }
 
 /// The ground light eased toward a new reading of the ground the view sees (`ExposureState::
@@ -1515,6 +1552,7 @@ pub fn build_view(
         point_lights: lights.into_iter().map(|(_, l, _, _)| l).collect(),
         lamp_seen,
         ground_seen: exposure_state.ground,
+        ao_lift: if settings.ao_from_above { lift } else { 0.0 },
         lamp_shadows,
         lamp_shadow_size: settings.lamp_shadow_size,
         far_lamp_shadow_size: settings.far_lamp_shadow_size,
@@ -1808,6 +1846,7 @@ pub fn frame_uniform(world: &World, v: &ViewData) -> FrameUniform {
             at
         },
         ground_seen: v.ground_seen,
+        ao_reach: ao_reach(v.ao_lift),
         lamp_far_at: {
             let mut at = [[0.0; 4]; crate::lamp_shadows::FAR_LAMP_SHADOWS];
             for l in v
@@ -2041,6 +2080,7 @@ mod tests {
                 + crate::lamp_shadows::MAX_LAMP_SHADOWS * 16
                 + crate::lamp_shadows::FAR_LAMP_SHADOWS * 16
                 + 16
+                + 16
         );
         assert_eq!(std::mem::size_of::<GpuSkyVolume>(), 80);
         assert_eq!(std::mem::size_of::<GpuPointLight>(), 32);
@@ -2048,6 +2088,19 @@ mod tests {
 
     /// The ground light jumps to its first reading, then follows readings by how much ground
     /// they saw; looking up at the sky a moment keeps it, and it is off when asked.
+    #[test]
+    fn ambient_occlusion_reaches_the_ground_seen_from_high_up() {
+        // Near the ground: the usual fade and radius.
+        assert_eq!(ao_reach(0.0), [150.0, 300.0, 0.0, 0.0]);
+        assert_eq!(ao_reach(f32::NAN), [150.0, 300.0, 0.0, 0.0]);
+        // A camera 400 m over a town sees its streets 700 m away and more: they keep their
+        // occlusion, with a radius that stays some pixels wide.
+        let lift = crate::shadows::view_lift(400.0);
+        let [from, to, pixels, most] = ao_reach(lift);
+        assert!(from > 700.0 && to > 1500.0, "{from} {to}");
+        assert!(pixels >= 4.0 && most >= 4.0);
+    }
+
     #[test]
     fn the_ground_light_eases_toward_the_ground_seen() {
         use crate::exposure::GroundSeen;

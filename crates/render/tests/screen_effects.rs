@@ -159,6 +159,13 @@ fn ambient_occlusion_darkens_the_crease_but_not_open_ground() {
 /// The crease at the foot of a 3 m crate `away` meters off, as the ambient occlusion view shows it
 /// through a lens long enough that the crate is as large on screen as `scene_app`'s.
 fn far_crease(away: f64) -> Option<f32> {
+    far_crease_seen(away, None)
+}
+
+/// `far_crease` with the ground known to the renderer (`engine_world::Ground`, flat at 0) and
+/// `RenderSettings::ao_from_above` as given: the camera, `away * 0.28` meters up, is then lifted
+/// over what it sees. (`None`: no ground known, as `far_crease`.)
+fn far_crease_seen(away: f64, from_above: Option<bool>) -> Option<f32> {
     engine_core::log::init("error");
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
@@ -178,6 +185,12 @@ fn far_crease(away: f64) -> Option<f32> {
         s.tonemapper = Tonemapper::None;
         s.saturation = 1.0;
         s.anti_aliasing = AntiAliasing::None;
+        if let Some(on) = from_above {
+            s.ao_from_above = on;
+        }
+    }
+    if from_above.is_some() {
+        app.world.insert_resource(engine_world::Ground::default());
     }
     let fov = 2.0 * (4.5 / away).atan().to_degrees() as f32;
     let w = &mut app.world;
@@ -211,8 +224,8 @@ fn far_crease(away: f64) -> Option<f32> {
     Some(decode(luma_at(&app, &img, CREASE)))
 }
 
-/// The occlusion fades out between 150 and 300 m of view depth. Past the fade the passes write
-/// "open" without searching (gtao.wgsl `OPEN_FROM`, `BLUR_OPEN_FROM`), which is only the same
+/// The occlusion fades out between 150 and 300 m of view depth near the ground. Past the fade the
+/// passes write "open" without searching (gtao.wgsl `ao_open_from`, `blur_open_from`), which is only the same
 /// picture while the fade ends where they start: a crease the search darkens at 100 m has to be
 /// open at 330 m, and partly open in between.
 #[test]
@@ -236,6 +249,28 @@ fn ambient_occlusion_fades_out_with_distance() {
     assert!(
         far > 0.97,
         "the crease is still occluded past the fade: {far:.2}"
+    );
+}
+
+/// Seen from high up (a town from the air) the occlusion reaches as far as the view does: the
+/// crease 650 m off and 180 m below is as dark as from 100 m, where near the ground's fade it
+/// would be open.
+#[test]
+fn ambient_occlusion_reaches_a_crease_seen_from_high_up() {
+    let (Some(lifted), Some(faded)) = (
+        far_crease_seen(650.0, Some(true)),
+        far_crease_seen(650.0, Some(false)),
+    ) else {
+        return;
+    };
+    eprintln!("ambient visibility in the crease from 650 m: {lifted:.2} lifted, {faded:.2} not");
+    assert!(
+        faded > 0.97,
+        "the crease is occluded past the fade: {faded:.2}"
+    );
+    assert!(
+        lifted < 0.85,
+        "the crease seen from high up is open: {lifted:.2}"
     );
 }
 
