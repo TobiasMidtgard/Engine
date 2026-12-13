@@ -31,7 +31,7 @@ use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::{Node, Screen, Text};
 use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::{Align, Corners, Fill, Pick, Val};
-use engine_ui::text::{HUMANIST_FONT, TITLE_FONT};
+use engine_ui::text::TITLE_FONT;
 use engine_ui::widgets;
 use serde_json::Value;
 
@@ -169,58 +169,28 @@ pub const SNEEZEWORT: [[f64; 2]; 7] = [
     [-26.5, 1.0],
 ];
 
-/// The two herbs as foliage species: meadow flowers of their colours that neither spread nor
-/// die off.
-fn define_herbs(world: &mut World) -> bool {
-    use engine_foliage::species::srgb;
-    let Some(lib) = world.get_resource::<engine_foliage::PlantLibrary>() else {
-        return false;
-    };
-    if lib.id("woundwort").is_some() {
-        return true;
-    }
-    let Some(base) = lib.id("wildflowers").map(|id| lib.get(id).clone()) else {
-        return false;
-    };
-    let herb = |name: &str, h: f32, petals: u32, stems: u32, size: f32, branches: u32| {
-        let mut sp = base.clone();
-        sp.name = name.to_string();
-        sp.max_height_m = h;
-        sp.crown_radius_m = 0.36;
-        sp.leaf_color = srgb(petals);
-        sp.accent_color = srgb(petals);
-        sp.bark_color = srgb(stems);
-        sp.shape.leaf_size_m = size;
-        sp.shape.branches = branches;
-        sp.seeds_per_year = 0.0;
-        sp.establishment = 0.0;
-        sp.lifespan_years = 1000.0;
-        sp
-    };
-    let woundwort = herb("woundwort", 0.72, 0xa03a8c, 0x4d6a2c, 0.036, 12);
-    let sneezewort = herb("sneezewort", 0.58, 0xf3f0e6, 0x5a7434, 0.028, 13);
-    let mut lib = world.resource_mut::<engine_foliage::PlantLibrary>();
-    lib.add(woundwort);
-    lib.add(sneezewort);
-    true
+/// The foliage plant a herb patch shows: the meadow's wildflowers, grown in a clump (the
+/// foliage module's own species for each herb can replace it). A species of its own each
+/// would build a whole new set of plant meshes for sixteen patches.
+const HERB_LOOK: &str = "wildflowers";
+
+/// Whether the foliage library is up with the herbs' look.
+fn herbs_ready(world: &World) -> bool {
+    world
+        .get_resource::<engine_foliage::PlantLibrary>()
+        .is_some_and(|lib| lib.id(HERB_LOOK).is_some())
 }
 
 /// The Valley's herb patches (`Update`, once the foliage library is up).
 pub fn plant_herbs(world: &mut World, mut done: Local<bool>) {
-    if *done || !define_herbs(world) {
+    if *done || !herbs_ready(world) {
         return;
     }
     *done = true;
     let site = *world.resource::<stage::Site>();
-    for (species, name, item, spots, days) in [
-        ("woundwort", "woundwort", "woundwort", &WOUNDWORT[..], 3.0),
-        (
-            "sneezewort",
-            "sneezewort",
-            "sneezewort",
-            &SNEEZEWORT[..],
-            3.0,
-        ),
+    for (name, item, spots, days) in [
+        ("woundwort", "woundwort", &WOUNDWORT[..], 3.0),
+        ("sneezewort", "sneezewort", &SNEEZEWORT[..], 3.0),
     ] {
         for (i, [x, z]) in spots.iter().enumerate() {
             let at = site.at(DVec3::new(*x, 0.0, *z));
@@ -228,7 +198,7 @@ pub fn plant_herbs(world: &mut World, mut done: Local<bool>) {
                 .get_resource::<engine::world::Ground>()
                 .and_then(|g| g.height(at + DVec3::Y * 2.0))
                 .map_or(at, |y| DVec3::new(at.x, y, at.z));
-            let id = format!("{species} patch {i}");
+            let id = format!("{name} patch {i}");
             world.spawn((
                 Name::new(id.clone()),
                 Transform::from_translation(at + DVec3::Y * 0.25),
@@ -236,7 +206,7 @@ pub fn plant_herbs(world: &mut World, mut done: Local<bool>) {
                 Gatherable::herb(name, item, 2, 3, days),
                 Interactable::new(format!("Pick {name}")).reach(1.8),
                 HerbLook {
-                    species,
+                    species: HERB_LOOK,
                     plants: Vec::new(),
                 },
                 stage::stage_id(&id),
@@ -1122,8 +1092,8 @@ fn heat_panel(win: (f32, f32), c: &Crafting) -> El {
                 .id("heat_said")
                 .text_style(|t| t.semibold().nowrap().shadow())
                 .with_style(move |s| {
-                    s.font_size(21.0)
-                        .font_family(HUMANIST_FONT)
+                    s.font_size(22.0)
+                        .font_family(TITLE_FONT)
                         .color(said_color)
                         .min_height(28.0)
                 })

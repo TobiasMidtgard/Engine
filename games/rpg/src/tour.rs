@@ -1271,6 +1271,9 @@ fn steps() -> Vec<Step> {
                 ] {
                     call(w, "rpg.give", json!({"item": item, "count": n}));
                 }
+                // A taste of each tells its first effect: both heal.
+                call(w, "rpg.taste", json!({"item": "woundwort"}));
+                call(w, "rpg.taste", json!({"item": "healing_moss"}));
                 do_soon(w, 6, |w| {
                     open_station(w, "westend vell herb table");
                     let sel = crate::craft::ingredient_row(w, "healing_moss");
