@@ -6,7 +6,10 @@ use std::collections::{HashMap, HashSet};
 
 use engine::prelude::*;
 use engine::world::{Building as Place, BuildingUse};
-use engine_audio::{AudioListener, Happen, Happening, OverheadListener, Tone, Traffic, UiSound};
+use engine_audio::{
+    AudioListener, AudioSettings, Happen, Happening, MusicOverride, OverheadListener, Tone,
+    Traffic, UiSound,
+};
 use engine_ui::input::UiEvent;
 use engine_ui::style::Fill;
 use engine_ui::theme::Theme;
@@ -417,6 +420,31 @@ pub fn menus(
     }
     if ready {
         out.write_batch(said);
+    }
+}
+
+/// Brightsund's own music (assets/audio/brightsund_music.json).
+pub const MUSIC: &str = "audio/brightsund_music.json";
+
+/// The score: Brightsund's library, calm by default and martial while the player is at war.
+pub fn music(
+    settings: Option<ResMut<AudioSettings>>,
+    rivals: Option<Res<crate::rivals::Rivals>>,
+    over: Option<ResMut<MusicOverride>>,
+    mut was_war: Local<bool>,
+) {
+    if let Some(mut s) = settings
+        && s.music_library.is_empty()
+    {
+        s.music_library = MUSIC.into();
+    }
+    let war = rivals.is_some_and(|r| r.0.iter().any(|r| r.treaty == crate::rivals::Treaty::War));
+    // Only a change of war is told, so a script's own choice of mood stands in between.
+    if war != *was_war
+        && let Some(mut o) = over
+    {
+        o.mood = war.then(|| "war".to_string());
+        *was_war = war;
     }
 }
 

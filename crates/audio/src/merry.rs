@@ -1583,6 +1583,7 @@ pub(crate) fn merry_sounds(
     mut stories: MessageReader<StoryEvent>,
     mut triggers: MessageReader<AnimationTrigger>,
     mut cues: MessageWriter<AudioCue>,
+    mut live: ResMut<crate::music::LiveMusic>,
     mut state: Local<MerryState>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -1967,7 +1968,18 @@ pub(crate) fn merry_sounds(
         }
         !gone
     });
+    // Music played here and heard: the score makes way for it.
+    if state.groups.iter().any(|g| {
+        matches!(g.kind, Kind::Green | Kind::Song)
+            && g.voice.is_some()
+            && g.at.distance(listener) < LIVE_MUSIC_M
+    }) {
+        live.heard = time.real_elapsed_secs_f64();
+    }
 }
+
+/// Within this of a dance's band or a singing room the score falls silent, meters.
+const LIVE_MUSIC_M: f64 = 50.0;
 
 #[cfg(test)]
 mod tests {

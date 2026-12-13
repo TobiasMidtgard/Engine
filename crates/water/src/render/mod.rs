@@ -624,9 +624,6 @@ struct Globals {
     /// The wind exposure mask (`crate::shelter`): corner rel camera x, z, size (m), body slot
     /// or -1 (-2: shelter and slicks off).
     shelter: [f32; 4],
-    /// Where a sump's skin gathers (`crate::gather`): corner rel camera x, z, size (m), body
-    /// slot or -1. Its texels share the shelter mask's texture, under the mask's rows.
-    gather: [f32; 4],
     /// The swash (`render/swash.rs`): corner rel camera x, z, size (m), on (1/0); its datum rel
     /// camera y, cell (m), false colour on (`ENGINE_WATER_SWASH_DEBUG`), reflection sources in
     /// false colour (`ENGINE_WATER_REFLECT_DEBUG`).
@@ -867,7 +864,6 @@ struct Gpu {
     /// The wind exposure mask over the nearest lake, and the mask version it holds.
     shelter: wgpu::Texture,
     shelter_version: u64,
-    gather_version: u64,
     /// The ripple grid's trail (`crate::trail`): foam, bubbles; and the version it holds.
     trail: wgpu::Texture,
     trail_version: u64,
@@ -977,11 +973,6 @@ const MIRROR_SETTLE_FRAMES: u32 = 8;
 
 /// A camera that moved farther than this in a frame, m, jumped.
 const MIRROR_JUMP_M: f64 = 30.0;
-
-/// The shelter mask's and the gather field's texture (`Gpu::shelter`): the mask in the top
-/// left corner, the field under it (water.wgsl `shelter_at`, `gather_at`).
-const ATLAS_W: u32 = crate::gather::GATHER_N as u32;
-const ATLAS_H: u32 = (crate::gather::GATHER_N + crate::shelter::MASK_N) as u32;
 
 fn create_texture(
     device: &wgpu::Device,
@@ -1857,16 +1848,14 @@ impl WaterFeature {
             group1: Vec::new(),
             group1_now: 0,
             no_mirror,
-            // The shelter mask in the top left corner, the gather field under it.
             shelter: create_texture(
                 device,
-                "water shelter and gather",
-                ATLAS_W,
-                ATLAS_H,
-                wgpu::TextureFormat::Rgba8Unorm,
+                "water shelter",
+                crate::shelter::MASK_N as u32,
+                crate::shelter::MASK_N as u32,
+                wgpu::TextureFormat::R8Unorm,
             ),
             shelter_version: u64::MAX,
-            gather_version: u64::MAX,
             trail: create_texture(
                 device,
                 "water trail",
@@ -2797,14 +2786,14 @@ impl RenderFeature for WaterFeature {
             let bytes: Vec<u8> = mask
                 .exposure
                 .iter()
-                .flat_map(|e| [(e.clamp(0.0, 1.0) * 255.0).round() as u8, 0, 0, 255])
+                .map(|e| (e.clamp(0.0, 1.0) * 255.0).round() as u8)
                 .collect();
             shared.queue.write_texture(
                 gpu.shelter.as_image_copy(),
                 &bytes,
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
-                    bytes_per_row: Some(n * 4),
+                    bytes_per_row: Some(n),
                     rows_per_image: Some(n),
                 },
                 wgpu::Extent3d {
@@ -2814,39 +2803,6 @@ impl RenderFeature for WaterFeature {
                 },
             );
             gpu.shelter_version = mask.version;
-        }
-        let gather = world.get_resource::<crate::gather::GatherField>();
-        let gather_body = gather.and_then(|f| f.body);
-        let gather_place = gather.map(|f| (f.corner, f.cell));
-        if let (Some(field), Some(gpu)) = (gather, self.gpu.as_mut())
-            && field.version != gpu.gather_version
-            && field.texels.len() == crate::gather::GATHER_N * crate::gather::GATHER_N
-        {
-            let n = crate::gather::GATHER_N as u32;
-            shared.queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &gpu.shelter,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d {
-                        x: 0,
-                        y: crate::shelter::MASK_N as u32,
-                        z: 0,
-                    },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                bytemuck::cast_slice(&field.texels),
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(n * 4),
-                    rows_per_image: Some(n),
-                },
-                wgpu::Extent3d {
-                    width: n,
-                    height: n,
-                    depth_or_array_layers: 1,
-                },
-            );
-            gpu.gather_version = field.version;
         }
 
         let lock = tracing::info_span!("water", name = "prepare: lock").entered();
@@ -2914,7 +2870,6 @@ impl RenderFeature for WaterFeature {
         };
         let mut mirror_slot = None;
         let mut shelter_slot = None;
-        let mut gather_slot = None;
         for &(_, i) in order.iter() {
             if self.bodies.len() >= MAX_BODIES {
                 break;
@@ -2943,9 +2898,6 @@ impl RenderFeature for WaterFeature {
             }
             if shelter_body == Some(b.entity) {
                 shelter_slot = Some(slot);
-            }
-            if gather_body == Some(b.entity) {
-                gather_slot = Some(slot);
             }
             uniform.bodies[slot] = body;
             self.bodies.push(draw);
@@ -3165,16 +3117,6 @@ impl RenderFeature for WaterFeature {
                 "water.ray_bodies",
                 if self.ray_water { calm as f64 } else { 0.0 },
             );
-        }
-        g.gather = [0.0, 0.0, 1.0, -1.0];
-        if let (Some((corner, cell)), Some(slot)) = (gather_place, gather_slot) {
-            let rel = view.relative(DVec3::new(corner.x, 0.0, corner.y));
-            g.gather = [
-                rel.x,
-                rel.z,
-                cell * crate::gather::GATHER_N as f32,
-                slot as f32,
-            ];
         }
         if let (Some((corner, cell)), Some(slot)) = (shelter_place, shelter_slot) {
             let rel = view.relative(DVec3::new(corner.x, 0.0, corner.y));
@@ -3622,12 +3564,12 @@ mod tests {
     #[test]
     fn uniform_layout_matches_the_shader() {
         // WGSL: Globals 10 vec4 + 4 showers + 16 plunges + the mirror's matrix and 2 vec4 +
-        // the shelter mask's and the gather field's + the swash's 2 + the waterline's 2 + the trail's + the falls' +
+        // the shelter mask's + the swash's 2 + the waterline's 2 + the trail's + the falls' +
         // the plume's 3 + mouths + plunges' ways + `cheaper`; GpuBody 11 vec4
         // + 24 waves of 2 vec4.
         assert_eq!(
             std::mem::size_of::<Globals>(),
-            (10 + 4 + MAX_PLUNGES + 4 + 2 + 2 + 2 + 2 + 1 + 1 + 3 + MAX_MOUTHS + MAX_PLUNGES + 1)
+            (10 + 4 + MAX_PLUNGES + 4 + 2 + 1 + 2 + 2 + 1 + 1 + 3 + MAX_MOUTHS + MAX_PLUNGES + 1)
                 * 16
         );
         assert_eq!(std::mem::size_of::<GpuBody>(), (12 + MAX_WAVES * 2) * 16);

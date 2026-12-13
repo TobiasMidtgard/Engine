@@ -10,9 +10,11 @@
 //! 2. a fight: an attack or a blow within [`FIGHT_RANGE_M`] of the listener starts it, and it
 //!    ends [`FIGHT_HOLD_S`] after the last,
 //! 3. a big fire near (a burning building),
+//!    then silence while music made in the world is heard (a dance's band, a singing room),
 //! 4. the room the listener is in (`rooms`, matched on the [`engine_world::Room`] name),
 //! 5. a [`MusicZone`] the game placed (the road, the caravanserai),
-//! 6. the time of day from [`engine_world::GameClock`] (`hours`).
+//! 6. the time of day from [`engine_world::GameClock`] (`hours`),
+//! 7. the library's `default` mood (a game with no clock).
 //!
 //! Like Skyrim's and Kingdom Come's scores it switches between whole tracks rather than
 //! re-orchestrating: a calm change crossfades over [`CALM_FADE_S`], a fight cuts in within a
@@ -101,6 +103,8 @@ pub struct MusicLibrary {
     /// The mood of a fight and of a big fire (empty: none).
     pub fight: String,
     pub fire: String,
+    /// The mood when nothing else picks one (a game with no clock, like a city builder's).
+    pub default: String,
 }
 
 impl MusicLibrary {
@@ -159,6 +163,13 @@ impl Default for MusicZone {
 #[serde(default)]
 pub struct MusicOverride {
     pub mood: Option<String>,
+}
+
+/// When music made in the world (a dance's band, a singing room) was last heard (real
+/// seconds): the score makes way for it, as it does for a band in a room.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct LiveMusic {
+    pub heard: f64,
 }
 
 /// What the music is doing now (read-only; for debugging and the evidence page).
@@ -315,6 +326,7 @@ pub(crate) fn direct_music(
     mut state: ResMut<MusicState>,
     time: Res<Time>,
     clock: Option<Res<GameClock>>,
+    live: Res<LiveMusic>,
     indoors: Option<Res<Indoors>>,
     zones: Query<(&GlobalTransform, &MusicZone)>,
     places: Query<&GlobalTransform>,
@@ -386,6 +398,8 @@ pub(crate) fn direct_music(
         (library.fight.clone(), "fight")
     } else if fire_near {
         (library.fire.clone(), "fire")
+    } else if now - live.heard < 1.0 {
+        (String::new(), "live music")
     } else if let Some(r) = room_rule {
         (r.mood.clone(), "room")
     } else if let Some(z) = zone {
@@ -394,6 +408,8 @@ pub(crate) fn direct_music(
         && let Some(x) = library.hours.iter().find(|x| hour_in(h, x.from, x.to))
     {
         (x.mood.clone(), "hour")
+    } else if !library.default.is_empty() {
+        (library.default.clone(), "default")
     } else {
         (String::new(), "none")
     };
@@ -530,6 +546,7 @@ const BAND_RANGE_M: f64 = 45.0;
 pub(crate) fn register(app: &mut App) {
     app.init_resource::<MusicLibrary>()
         .init_resource::<MusicOverride>()
+        .init_resource::<LiveMusic>()
         .init_resource::<MusicState>()
         .register_component::<MusicZone>(
             "An area with its own music: inside the box (half_extents, entity axes) the music's \
@@ -594,6 +611,25 @@ mod tests {
             let i = d.pick(&l, "village").unwrap();
             assert_ne!(d.last.get("village"), Some(&i));
             d.last.insert("village".into(), i);
+        }
+    }
+
+    #[test]
+    fn brightsund_plays_its_harbour_music_by_default_and_war_music_at_war() {
+        let l: MusicLibrary =
+            serde_json::from_str(include_str!("../../../assets/audio/brightsund_music.json"))
+                .unwrap();
+        assert_eq!(l.default, "harbour");
+        assert!(l.tracks_for("harbour").len() >= 8);
+        assert!(!l.tracks_for("war").is_empty());
+        assert!(l.hours.is_empty(), "Brightsund has no clock");
+        for t in &l.tracks {
+            assert!(
+                t.file.starts_with("fetched/audio/music/brightsund/"),
+                "{}",
+                t.file
+            );
+            assert!(!t.credit.is_empty(), "{} needs its credit", t.file);
         }
     }
 }

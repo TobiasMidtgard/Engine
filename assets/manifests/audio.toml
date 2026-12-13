@@ -1517,3 +1517,135 @@ sha256 = "3ad8efe11eee31e42150fbd9bbd10602f4fd680deb1b315283b2b3f715648854"
 license = "CC0-1.0"
 source = "https://freesound.org/people/caiogracco/sounds/150454/"
 author = "caiogracco"
+
+# ---- Brightsund's music (assets/audio/brightsund_music.json): period chamber and orchestral
+# music for the harbour towns, and martial music while at war. Musopen's recordings are
+# released into the public domain (CC0 in the Musopen master item).
+# Music, Brightsund: Haydn, String Quartet Op. 64 No. 5 "Lark", III Menuetto, Musopen String Quartet.
+[[file]]
+path = "audio/music/brightsund/haydn_lark_menuetto.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Haydn_StringQuartetInDMajorOp.64/JosephHaydn-StringQuartetInDOp.645H363Lark-03-MenuettoAllegretto.ogg"
+sha256 = "f1d11420a169ce2802510a110fa0b6d03c047beec4292fa4c8a204ea8b4dfd78"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Haydn, "Lark" quartet, I Allegro moderato, Musopen String Quartet.
+[[file]]
+path = "audio/music/brightsund/haydn_lark_allegro.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Haydn_StringQuartetInDMajorOp.64/JosephHaydn-StringQuartetInDOp.645H363Lark-01-AllegroModerato.ogg"
+sha256 = "b355d0857ba7ef6f235fbac9b758c4978a7e99ea8f0feacdedf2cddd876bf7dc"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Haydn, "Lark" quartet, II Adagio cantabile, Musopen String Quartet.
+[[file]]
+path = "audio/music/brightsund/haydn_lark_adagio.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Haydn_StringQuartetInDMajorOp.64/JosephHaydn-StringQuartetInDOp.645H363Lark-02-AdagioCantabile.ogg"
+sha256 = "9df3d09e5a9087db404e88fa1a6ccdf4dc17e5c6d65ec0e8dd4132e36e5aa574"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Mozart, String Quartet K. 465, III Menuetto, Musopen String Quartet.
+[[file]]
+path = "audio/music/brightsund/mozart_k465_menuetto.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Mozart_StringQuartetNo.19inCMajorK465/WolfgangAmadeusMozart-StringQuartetNo.19InCK465Dissonance-03-MinuettoAllegretto.ogg"
+sha256 = "336535a6857202dc0fdc860d92db0bc476bf99bf43b9b932b2188beede316b49"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Mozart, String Quartet K. 421, II Andante, Musopen String Quartet.
+[[file]]
+path = "audio/music/brightsund/mozart_k421_andante.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Mozart_StringQuartetNo.15inDMinorK421/WolfgangAmadeusMozart-StringQuartetNo.15InDMinorK421-02-Andante.ogg"
+sha256 = "d7c9783da5eb29243c540bd8a9504a107027de43b3ad647d437a7a7c8ff90a32"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Grieg, Peer Gynt, Morning Mood, Czech National Symphony Orchestra.
+[[file]]
+path = "audio/music/brightsund/grieg_morning.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Greig_PeerGynt/EdvardGrieg-PeerGyntSuiteNo.1Op.46-01-Morning.ogg"
+sha256 = "c286bbb1723ef04b6b8adec04cdb9773312d6eceead3d4f7d182eb063d15812a"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Mozart, The Marriage of Figaro overture, Czech National Symphony Orchestra.
+[[file]]
+path = "audio/music/brightsund/mozart_figaro.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Mozart_MarriageOfFigaro/WolfgangAmadeusMozart-MarriageOfFigaro.ogg"
+sha256 = "63d3e559baddf29e87e33d2fefbb51fcf758acb74b00ac2520cb2597fc1a3304"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Beethoven, String Quartet Op. 18 No. 6, I Allegro con brio, Musopen String Quartet.
+[[file]]
+path = "audio/music/brightsund/beethoven_op18_6.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Beethoven_StringQuartetNo.6inBFlatMajorOp.18/LudwigVanBeethoven-StringQuartetNo.6InBFlatMajorOp.18No.6-01-AllegroConBrio.ogg"
+sha256 = "5f16e075d6a6c1e13afe51409e11e5517a0681fe9539529cc0b9cc7ee9a000e5"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Mendelssohn, Italian Symphony, II Andante con moto, Czech National Symphony Orchestra.
+[[file]]
+path = "audio/music/brightsund/mendelssohn_italian_andante.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Mendelssohn_ItalianSymphony/FelixMendelssohn-SymphonyNo.4InAMajorOp.90italian-02-AndanteConMoto.ogg"
+sha256 = "3cd90c8bfec30b9880f12bdff57609c1b371c514358c4d115aa431e279a6d3a3"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Bach, Goldberg Variations, Aria, Kimiko Ishizaka.
+[[file]]
+path = "audio/music/brightsund/bach_goldberg_aria.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Bach_GoldbergVariations/JohannSebastianBach-01-GoldbergVariationsBwv.988-Aria.ogg"
+sha256 = "6b2f93801af98782bc9f54a855d7bcc4d59d5652460a74d5e858817cba745a29"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Mozart, Symphony No. 40, IV Allegro assai, Czech National Symphony Orchestra.
+[[file]]
+path = "audio/music/brightsund/mozart_40_finale.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Mozart_SymphonyNo.40inGMinor/WolfgangAmadeusMozart-SymphonyNo.40InGMinorK.550-04-AllegroAssai.ogg"
+sha256 = "6f493656d6ce03ac1585805123973acc94c958667ce1cf99576724a5e19d5e15"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Grieg, Peer Gynt, In the Hall of the Mountain King, Czech National Symphony Orchestra.
+[[file]]
+path = "audio/music/brightsund/grieg_mountain_king.ogg"
+url = "https://archive.org/download/MusopenCollectionAsFlac/Greig_PeerGynt/EdvardGrieg-PeerGyntSuiteNo.1Op.46-04-InTheHallOfTheMountainKing.ogg"
+sha256 = "58721be3087e11d5ea56bd86ef4c419eda8f4e6f31589b43cc7b2303fa8fb9c6"
+license = "CC0-1.0"
+source = "https://archive.org/details/MusopenCollectionAsFlac"
+author = "Musopen"
+# Music, Brightsund: Baroque Opusendo: baroque-style strings and harpsichord.
+[[file]]
+path = "audio/music/brightsund/zhelanov_baroque_opusendo.ogg"
+url = "https://opengameart.org/sites/default/files/Baroque%20Opusendo.ogg"
+sha256 = "3c7a143ee863fe5516675c8058770ccbc41f0efba9a00accb7873cc034729836"
+license = "CC-BY-4.0"
+source = "https://opengameart.org/node/108935"
+author = "Alexandr Zhelanov"
+# Music, Brightsund: Apologies To JSB: a harpsichord ricercar.
+[[file]]
+path = "audio/music/brightsund/yubatake_apologies_to_jsb.ogg"
+url = "https://opengameart.org/sites/default/files/ApologiesToJSB.ogg"
+sha256 = "0fa2748d6f3c8bc74e93496358f3af9591e0e358cd258478e9681e1c0d162ac3"
+license = "CC-BY-3.0"
+source = "https://opengameart.org/content/apologies-to-jsb"
+author = "Yubatake"
+# Music, Brightsund: Waltz: a light orchestral waltz.
+[[file]]
+path = "audio/music/brightsund/eastman_waltz.ogg"
+url = "https://opengameart.org/sites/default/files/Waltz.ogg"
+sha256 = "c2b93a4d931585588f64fc0696ad8c9cb933718941767a3a0ab74ca6702699a6"
+license = "CC-BY-3.0"
+source = "https://opengameart.org/content/waltz"
+author = "Peter Eastman"
+# Music, Brightsund: Orchestral Battle Music: drums and brass.
+[[file]]
+path = "audio/music/brightsund/lisboa_battle.ogg"
+url = "https://opengameart.org/sites/default/files/Batalha%20%231.ogg"
+sha256 = "a106f60511f2306cdecca055a6b5380eadfce0cb3742386c26bc4e3b2d9f6f09"
+license = "CC-BY-3.0"
+source = "https://opengameart.org/content/orchestral-battle-music-0"
+author = "Lisboa"

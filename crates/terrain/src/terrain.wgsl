@@ -2631,18 +2631,6 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     let lith = smoothstep(0.3, 0.7, tile_fbm(tp + 913.0, 1.0 / 900.0, 3) + (variety - 0.5) * 0.3);
     col[M_ROCK] *= mix(vec3<f32>(0.86, 0.89, 0.94), vec3<f32>(1.1, 1.02, 0.9), lith)
         * mix(1.0, 0.7, gully) * mix(1.0, 1.08, sharp);
-    // Grassland seen from a few hundred meters (a town builder's camera, a hillside) is never
-    // one color: clumps a few meters across, damp and dry patches tens of meters across, whole
-    // bleached knolls and greener hollows. A hand-made tint flattens the climate's own patches,
-    // so these lie over any tint. (Reuses the noises above: no extra cost.)
-    let gb_lum = 1.0 + (mid_v - 0.5) * 0.7 * clump_fade + (patch_v - 0.5) * 0.8 * macro_fade
-        + (macro_v - 0.5) * 0.6 * macro_fade + (meadow_v - 0.5) * 0.5 * meadow_fade;
-    let gb_dry = smoothstep(-0.12, 0.22, (patch_v - 0.5) * 0.9 * macro_fade + (macro_v - 0.5) * 0.7 * macro_fade
-        + (meadow_v - 0.5) * 0.6 * meadow_fade - gully * 0.25 + crest * 0.2);
-    var gb = col[M_GRASS] * gb_lum;
-    gb = mix(gb * vec3<f32>(0.9, 1.0, 0.92), gb * vec3<f32>(1.14, 1.03, 0.74), gb_dry * 0.75);
-    col[M_GRASS] = mix(col[M_GRASS], gb, vegetation);
-    col[M_SOIL] *= mix(1.0, 1.0 + (patch_v - 0.5) * 0.6 * macro_fade + (mid_v - 0.5) * 0.5 * clump_fade, vegetation);
     // ---- Worn paths. The edge of a path is ragged (turf holds on in tufts, bare earth bites
     // into it), and a well-used one has a bare middle and a trodden margin. Grass and leaf
     // litter are trodden flat and pale, then thin to packed earth; gravel is pushed aside

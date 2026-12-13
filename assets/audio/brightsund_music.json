@@ -1,0 +1,147 @@
+{
+  "_about": "Brightsund's music (engine_audio::music): period chamber and orchestral music while the islands grow, martial music while the player is at war (games/archipelago/src/sounds.rs sets the mood). Tracks are fetched files (assets/manifests/audio.toml); missing ones are skipped. Gains bring each to about -14 LUFS (war -12) before the music bus.",
+  "default": "harbour",
+  "silence_s": {
+    "harbour": [
+      30,
+      90
+    ],
+    "war": [
+      3,
+      10
+    ]
+  },
+  "fallback": {
+    "war": "harbour"
+  },
+  "tracks": [
+    {
+      "file": "fetched/audio/music/brightsund/haydn_lark_menuetto.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 10.0,
+      "credit": "Haydn: String Quartet Op. 64 No. 5 \"Lark\", Menuetto, Musopen String Quartet (musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/haydn_lark_allegro.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 8.3,
+      "credit": "Haydn: \"Lark\" Quartet, Allegro moderato, Musopen String Quartet (musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/haydn_lark_adagio.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 10.0,
+      "credit": "Haydn: \"Lark\" Quartet, Adagio cantabile, Musopen String Quartet (musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/mozart_k465_menuetto.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 6.3,
+      "credit": "Mozart: String Quartet K. 465, Menuetto, Musopen String Quartet (musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/mozart_k421_andante.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 9.7,
+      "credit": "Mozart: String Quartet K. 421, Andante, Musopen String Quartet (musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/grieg_morning.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 5.3,
+      "credit": "Grieg: Peer Gynt, Morning Mood, Czech National Symphony Orchestra (musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/mozart_figaro.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 2.2,
+      "credit": "Mozart: The Marriage of Figaro, Overture, Czech National Symphony Orchestra (musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/beethoven_op18_6.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 6.9,
+      "credit": "Beethoven: String Quartet Op. 18 No. 6, Allegro con brio, Musopen String Quartet (musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/mendelssohn_italian_andante.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 8.6,
+      "credit": "Mendelssohn: Italian Symphony, Andante con moto, Czech National Symphony Orchestra (musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/bach_goldberg_aria.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 10.0,
+      "credit": "Bach: Goldberg Variations, Aria, Kimiko Ishizaka (Open Goldberg, musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/zhelanov_baroque_opusendo.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": -0.9,
+      "credit": "Baroque Opusendo by Alexandr Zhelanov (opengameart.org/node/108935), CC BY 4.0"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/yubatake_apologies_to_jsb.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 4.4,
+      "credit": "Apologies To JSB by Yubatake (opengameart.org/content/apologies-to-jsb), CC BY 3.0"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/eastman_waltz.ogg",
+      "moods": [
+        "harbour"
+      ],
+      "gain_db": 0.9,
+      "credit": "Waltz by Peter Eastman (opengameart.org/content/waltz), CC BY 3.0"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/lisboa_battle.ogg",
+      "moods": [
+        "war"
+      ],
+      "gain_db": 0.0,
+      "credit": "Orchestral Battle Music by Lisboa (opengameart.org/content/orchestral-battle-music-0), CC BY 3.0"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/mozart_40_finale.ogg",
+      "moods": [
+        "war"
+      ],
+      "gain_db": 5.2,
+      "credit": "Mozart: Symphony No. 40, Allegro assai, Czech National Symphony Orchestra (musopen.org), public domain"
+    },
+    {
+      "file": "fetched/audio/music/brightsund/grieg_mountain_king.ogg",
+      "moods": [
+        "war"
+      ],
+      "gain_db": 0.7,
+      "credit": "Grieg: Peer Gynt, In the Hall of the Mountain King, Czech National Symphony Orchestra (musopen.org), public domain"
+    }
+  ]
+}

@@ -51,7 +51,6 @@ struct Globals {
     mirror: vec4<f32>,   // its exposure / ours, near plane (m), mips, body slot (-1 none)
     mirror2: vec4<f32>,  // the mirrored eye rel camera xyz, the plane's y rel camera
     shelter: vec4<f32>,  // wind exposure mask (crate::shelter): corner rel camera x, z, size (m), body slot (-1 none)
-    gather: vec4<f32>,   // where a sump's skin gathers (crate::gather): corner rel camera x, z, size (m), body slot (-1 none)
     swash: vec4<f32>,    // the swash (render/swash.rs): corner rel camera x, z, size (m), on (1/0)
     swash2: vec4<f32>,   // its datum rel camera y, cell (m), swash debug, reflection debug
     waterline: vec4<f32>,  // the camera at the waterline: split per pixel (1/0), lens dome radius (m), lens wetness 0..1, seconds since it surfaced
@@ -82,7 +81,7 @@ struct WaterUniform {
 @group(1) @binding(8) var coarse_tex: texture_2d<f32>;      // their long waves, on a grid 4 times larger: the same
 @group(1) @binding(9) var mirror_tex: texture_2d<f32>;      // the lake mirror's picture: pre-exposed HDR, mip chain
 @group(1) @binding(10) var mirror_depth: texture_depth_2d;  // its depth (reverse-Z, near / view depth)
-@group(1) @binding(11) var shelter_tex: texture_2d<f32>;    // top left SHELTER_N²: wind exposure over the nearest lake (r: 0 lee .. 1 open); under it GATHER_N²: where a sump's skin gathers (`gather_at`)
+@group(1) @binding(11) var shelter_tex: texture_2d<f32>;    // wind exposure over the nearest lake: 0 lee .. 1 open
 @group(1) @binding(12) var swash_a: texture_2d<f32>;        // the swash: level drawn (m over its datum; below -1e3 none), depth (m), strip weight, foam
 @group(1) @binding(13) var swash_b: texture_2d<f32>;
 @group(1) @binding(15) var swash_c: texture_2d<f32>;        // what breaking leaves: air under the surface, breaking now, sand stirred up, the wall's share
@@ -830,32 +829,7 @@ fn shelter_at(bi: u32, rel: vec3<f32>) -> f32 {
     if (i32(bi) != i32(s.w)) { return 1.0; }
     let uv = (rel.xz - s.xy) / s.z;
     if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) { return 1.0; }
-    let t = clamp(uv * SHELTER_N, vec2<f32>(0.5), vec2<f32>(SHELTER_N - 0.5));
-    return textureSampleLevel(shelter_tex, linear_clamp, t / ATLAS, 0.0).r;
-}
-
-// The shelter mask's and the gather field's texture: the mask's SHELTER_N² texels in the top
-// left corner, the field's GATHER_N² under them (render/mod.rs `ATLAS_W`, `ATLAS_H`).
-const SHELTER_N: f32 = 64.0;
-const GATHER_N: f32 = 192.0;
-const ATLAS: vec2<f32> = vec2<f32>(192.0, 256.0);
-// crate::gather::DIST_MAX_M: the field's distances to a wall are kept to this (m).
-const GATHER_DIST_M: f32 = 16.0;
-
-// Where a sump's skin gathers on body `bi` at camera-relative `rel` (crate::gather): distance
-// to the nearest wall, pile or hull (m), how shut in the water is (0 open .. 1 walled round),
-// how near the next obstacle downwind is (0 none .. 1 right there), and how much of the field
-// is there (1 inside, fading to 0 at its edge; 0 with none: a neutral, open-ish water).
-fn gather_at(bi: u32, rel: vec3<f32>) -> vec4<f32> {
-    let g = water.g.gather;
-    if (i32(bi) != i32(g.w)) { return vec4<f32>(GATHER_DIST_M, 0.3, 0.0, 0.0); }
-    let uv = (rel.xz - g.xy) / g.z;
-    let inside = smoothstep(0.0, 0.06, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
-    if (inside <= 0.0) { return vec4<f32>(GATHER_DIST_M, 0.3, 0.0, 0.0); }
-    let t = clamp(uv * GATHER_N, vec2<f32>(0.5), vec2<f32>(GATHER_N - 0.5)) + vec2<f32>(0.0, SHELTER_N);
-    let f = textureSampleLevel(shelter_tex, linear_clamp, t / ATLAS, 0.0);
-    let here = vec3<f32>(f.x * GATHER_DIST_M, f.y, f.z);
-    return vec4<f32>(mix(vec3<f32>(GATHER_DIST_M, 0.3, 0.0), here, inside), inside);
+    return textureSampleLevel(shelter_tex, linear_clamp, uv, 0.0).r;
 }
 
 // Natural slicks (0..1): below about 4 m/s, films of surfactant (algae, pollen) damp the short
@@ -886,7 +860,6 @@ fn slicks(p: vec2<f32>, wind_dir: vec2<f32>, wind: f32) -> f32 {
 const WEED_ALBEDO: vec3<f32> = vec3<f32>(0.05, 0.075, 0.026);
 const WEED_YELLOW: vec3<f32> = vec3<f32>(0.1, 0.1, 0.04);
 const WEED_ROT: vec3<f32> = vec3<f32>(0.05, 0.045, 0.025);
-const WEED_SILT: vec3<f32> = vec3<f32>(0.05, 0.047, 0.03);
 // A bloom's film in the top of the water: its hue, how much brighter than the water it is,
 // and how much of the water's own light it stands in for where thickest.
 const ALGAE_TINT: vec3<f32> = vec3<f32>(0.7, 1.0, 0.32);
@@ -904,19 +877,8 @@ const FROND_M: f32 = 0.006;
 const CLUMP_M: f32 = 0.05;
 // Leaves: one cell (m) a leaf at most.
 const LEAF_CELL_M: f32 = 0.35;
-// Rubbish: one cell (m) a piece at most.
-const JUNK_CELL_M: f32 = 1.1;
-// How the gather field moves the mats (`floating_at`'s `heap`): a wall's pull and how far it
-// reaches (m), how much shut-in water closes over, how much a downwind end piles up, and how
-// far all that lowers the mats' threshold.
-const GATHER_WALL: f32 = 0.6;
-const GATHER_WALL_M: f32 = 1.8;
-const GATHER_SHUT: f32 = 0.2;
-const GATHER_DOWN: f32 = 0.35;
-const GATHER_LANE: f32 = 0.3;
-const GATHER_MATS: f32 = 0.6;
 
-fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, churn: f32, pixel: f32, gat: vec4<f32>) {
+fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, churn: f32, pixel: f32) {
     sump = sc;
     let t = time_s();
     let p = wp - wind_dir * t * FLOAT_DRIFT_MS;
@@ -934,18 +896,6 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
     let warp2 = vec2<f32>(value_noise2(q * 0.035 + vec2<f32>(8.2, 0.7)), value_noise2(q * 0.035 + vec2<f32>(1.4, 6.6))) - 0.5;
     let q2 = q + warp2 * 22.0;
 
-    // Where it gathers (`gather_at`): packed against walls, piles and hulls, closed over the
-    // shut-in canals, piled into the downwind ends, thin over open water. (The distance is
-    // wobbled so the packed band along a wall isn't ruled.)
-    let wall_d = max(gat.x + (value_noise2(q * 0.3 + vec2<f32>(6.2, 1.4)) - 0.5) * 2.2
-        + (value_noise2(q * 1.4 + vec2<f32>(2.5, 8.1)) - 0.5) * 0.7 * fine_seen, 0.0);
-    let at_wall = exp(-wall_d / GATHER_WALL_M);
-    // (Away from the walls a canal's middle is a lane kept open by the boats and the drift
-    // that carries the mats to the sides: dark water, not a lawn.)
-    let lane = smoothstep(1.5, 4.5, wall_d) * gat.w;
-    let heap = GATHER_WALL * at_wall + GATHER_SHUT * (gat.y - 0.3) + GATHER_DOWN * gat.z * exp(-wall_d / 8.0)
-        - GATHER_LANE * lane;
-
     // ---- algae and duckweed
     var weed = 0.0;
     var inside = 0.0;
@@ -955,13 +905,13 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
     if (sc.x > 0.0) {
         // A green film in the water's top centimeters where the bloom is thick: it tints the
         // water, it doesn't hide it.
-        algae = smoothstep(0.32 - 0.25 * heap, 0.62 - 0.2 * heap, fbm2(q2 * 0.018 + vec2<f32>(4.4, 2.0), 3)) * min(1.0, sc.x * 1.5);
+        algae = smoothstep(0.32, 0.62, fbm2(q2 * 0.018 + vec2<f32>(4.4, 2.0), 3)) * min(1.0, sc.x * 1.5);
         // Mats a few strides to tens of meters across, more in the lee of the banks.
         let big = fbm2(q * 0.055, 3);
         let mid = value_noise2(q * 0.3 + vec2<f32>(5.3, 2.2)) - 0.5;
         let rag = (value_noise2(q * 1.7 + vec2<f32>(1.1, 8.3)) - 0.5) * fine_seen;
         let tear = (value_noise2(q * 9.0) - 0.5) * finer_seen;
-        mat_field = big + 0.14 * mid + 0.07 * rag + 0.03 * tear + 0.1 * (1.0 - lee) + 0.08 * algae + GATHER_MATS * heap;
+        mat_field = big + 0.14 * mid + 0.07 * rag + 0.03 * tear + 0.1 * (1.0 - lee) + 0.08 * algae;
         mat_th = 0.75 - 0.28 * sc.x;
         // (Edge as sharp as the pixel lets it be: a mat's edge is a line of fronds.)
         let w = max(0.004, pixel * 0.6);
@@ -979,7 +929,7 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         var clump = 0.0;
         if (clumps_seen > 0.0 && loose > 0.0) {
             let c = stone_cell(p / CLUMP_M);
-            let has = step(hash12(c.id + vec2<f32>(4.7, 1.3)), loose * 0.5);
+            let has = step(hash12(c.id + vec2<f32>(4.7, 1.3)), loose * 0.8);
             clump = has * (1.0 - smoothstep(0.2, 0.32, c.d1));
         }
         weed = max(max(mat, streak * 0.95), mix(loose * 0.25, clump, clumps_seen));
@@ -1000,9 +950,7 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         // Its colour: fresh green, yellowed in the sun, brown and rotting where it piles up.
         let hue = value_noise2(q * 0.09 + vec2<f32>(2.7, 9.1)) * 0.7 + value_noise2(q * 0.8) * 0.3 * fine_seen;
         float_look.x = smoothstep(0.45, 0.8, hue) - 0.8 * smoothstep(0.55, 0.85, inside * value_noise2(q * 0.05 + vec2<f32>(7.0, 3.0)) * 1.4) + frond;
-        // Packed against a wall the fronds ride on one another, thick and rotting.
-        float_look.w = max(max(inside, 0.5 * streak), at_wall * smoothstep(-0.1, 0.3, heap));
-        float_look.x -= 0.6 * smoothstep(0.5, 0.9, at_wall) * smoothstep(0.3, 0.7, value_noise2(q * 0.5 + vec2<f32>(1.7, 4.2)));
+        float_look.w = max(inside, 0.5 * streak);
     }
 
     // ---- scum: tan froth in thin lines along the wind (Langmuir rows), and rimming the mats
@@ -1017,10 +965,8 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         let wide = max(0.01, pixel * 0.15);
         let row = smoothstep(0.93 - wide - 0.04 * sc.y, 0.96 + wide, rows) * smoothstep(0.35, 0.6, lump);
         // The froth catches on a mat's edge, a ragged tan rim.
-        let rim = 1.0 - smoothstep(0.0, 0.015 + pixel * 0.1, abs(mat_field - mat_th + 0.012));
-        // The drift line: froth packed tight along the wall, broadest where the wind drives at it.
-        let drift = (1.0 - smoothstep(0.15, 0.9 + 1.6 * gat.z, wall_d)) * (0.45 + 0.55 * gat.z) * gat.w;
-        scum = saturate(max(max(row, rim * smoothstep(0.35, 0.6, lump) * 0.5), drift * smoothstep(0.3, 0.5, lump)) * min(1.0, sc.y * 2.0));
+        let rim = 1.0 - smoothstep(0.0, 0.025 + pixel * 0.1, abs(mat_field - mat_th + 0.012));
+        scum = saturate(max(row, rim * smoothstep(0.3, 0.55, lump) * 0.8) * min(1.0, sc.y * 2.0));
         scum *= 1.0 - smoothstep(0.1, 0.5, churn);
     }
 
@@ -1028,7 +974,7 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
     var oil = 0.0;
     if (sc.z > 0.0) {
         let o = fbm2(q * 0.045 + vec2<f32>(21.0, 6.0) + warp * 3.0, 3);
-        let th = 0.62 - 0.22 * sc.z - 0.1 * heap;
+        let th = 0.62 - 0.22 * sc.z;
         oil = smoothstep(th, th + 0.07, o) * min(1.0, sc.z * 2.0);
         // How thick it lies (µm): marbled streaks, thinning to nothing at the edge.
         let swirl = value_noise2(q * 0.4 + warp * 8.0) * 0.65 + value_noise2(q * 1.3 + vec2<f32>(t * 0.01, 0.0)) * 0.35 * fine_seen;
@@ -1046,7 +992,7 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         let seen = 1.0 - smoothstep(0.012, 0.04, pixel);
         if (seen > 0.0) {
             let c = stone_cell(p / LEAF_CELL_M);
-            if (hash12(c.id + vec2<f32>(2.2, 7.7)) < sc.w * 0.25 * (0.3 + weed) * clamp(0.3 + 1.5 * heap, 0.1, 1.5)) {
+            if (hash12(c.id + vec2<f32>(2.2, 7.7)) < sc.w * 0.6 * (0.5 + weed)) {
                 let ang = hash12(c.id + vec2<f32>(9.4, 0.3)) * TAU;
                 let d = c.off * LEAF_CELL_M;
                 let u = vec2<f32>(dot(d, vec2<f32>(cos(ang), sin(ang))), dot(d, vec2<f32>(-sin(ang), cos(ang))));
@@ -1057,40 +1003,6 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
                 let e = max(pixel, 0.002);
                 litter = (1.0 - smoothstep(wide - e, wide + e, abs(u.y))) * step(abs(x), 1.0) * seen;
                 float_look.z = hash12(c.id + vec2<f32>(6.1, 2.8));
-            }
-        }
-        // Rubbish where the drift leaves it: sticks and broken staves, rags and paper, packed
-        // in the corners and along the downwind walls.
-        let junk_seen = 1.0 - smoothstep(0.03, 0.09, pixel);
-        let junk_here = saturate(1.6 * heap + 0.8 * (1.0 - smoothstep(0.0, 2.5, wall_d)) * gat.w - 0.25);
-        if (junk_seen > 0.0 && junk_here > 0.0 && litter < 0.5) {
-            let c = stone_cell(p / JUNK_CELL_M);
-            if (hash12(c.id + vec2<f32>(5.1, 0.9)) < sc.w * 0.35 * junk_here) {
-                let ang = hash12(c.id + vec2<f32>(0.6, 7.3)) * TAU;
-                let d = c.off * JUNK_CELL_M;
-                var u = vec2<f32>(dot(d, vec2<f32>(cos(ang), sin(ang))), dot(d, vec2<f32>(-sin(ang), cos(ang))));
-                let kind = hash12(c.id + vec2<f32>(8.8, 3.1));
-                let e = max(pixel, 0.003);
-                var half_len = 0.0;
-                var half_w = 0.0;
-                if (kind < 0.85) {
-                    // A stick or a stave: long and thin, a little bowed.
-                    half_len = mix(0.12, 0.42, hash12(c.id + vec2<f32>(2.4, 6.6)));
-                    half_w = mix(0.012, 0.04, hash12(c.id + vec2<f32>(7.2, 1.8)));
-                    u.y += 0.06 * (u.x / half_len) * (u.x / half_len) * (hash12(c.id + vec2<f32>(4.0, 4.0)) - 0.5);
-                } else {
-                    // A rag or a sodden sheet of paper: ragged, near square.
-                    half_len = mix(0.05, 0.13, hash12(c.id + vec2<f32>(2.4, 6.6)));
-                    half_w = half_len * mix(0.6, 1.0, hash12(c.id + vec2<f32>(7.2, 1.8)));
-                    half_w *= 0.85 + 0.3 * value_noise2(u * 40.0 + c.id);
-                }
-                let junk = (1.0 - smoothstep(half_len - e, half_len + e, abs(u.x)))
-                    * (1.0 - smoothstep(half_w - e, half_w + e, abs(u.y))) * junk_seen;
-                if (junk > litter) {
-                    litter = junk;
-                    // (Negative: wood, -1 .. -2 by how weathered; -0.5: something pale.)
-                    float_look.z = select(-0.5, -1.0 - hash12(c.id + vec2<f32>(3.9, 9.2)), kind < 0.85);
-                }
             }
         }
         litter *= 1.0 - smoothstep(0.2, 0.6, churn);
@@ -1142,8 +1054,6 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         let light = sun_lit * lambert + sky;
         let hue = float_look.x;
         var weed_alb = mix(WEED_ALBEDO, WEED_YELLOW, saturate(hue));
-        // (Silted over: a sump's weed carries its mud.)
-        weed_alb = mix(weed_alb, WEED_SILT, 0.3);
         weed_alb = mix(weed_alb, WEED_ROT, saturate(-hue));
         // A mat's edge is a single layer of fronds over dark water; well inside they pile up.
         weed_alb *= mix(0.6, 1.0, float_look.w);
@@ -1155,13 +1065,7 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         weed_alb *= 1.0 + 0.45 * near * (value_noise2(wp * 7.0 + vec2<f32>(1.2, 4.4)) - 0.5);
         // Leaves of every age: yellow, russet, brown, near black where sodden.
         let age = float_look.z;
-        var leaf_alb = mix(mix(vec3<f32>(0.16, 0.11, 0.04), LEAF_ALBEDO, smoothstep(0.0, 0.3, age)), vec3<f32>(0.05, 0.035, 0.02), smoothstep(0.35, 0.9, age));
-        // Rubbish: grey weathered wood, dark where it has soaked; rags and paper gone grey-tan.
-        if (age < -0.9) {
-            leaf_alb = mix(vec3<f32>(0.2, 0.17, 0.13), vec3<f32>(0.07, 0.055, 0.04), saturate(-1.0 - age));
-        } else if (age < 0.0) {
-            leaf_alb = vec3<f32>(0.2, 0.185, 0.15);
-        }
+        let leaf_alb = mix(mix(vec3<f32>(0.24, 0.17, 0.05), LEAF_ALBEDO, smoothstep(0.0, 0.4, age)), vec3<f32>(0.05, 0.035, 0.02), smoothstep(0.5, 1.0, age));
         let lump = 0.85 + 0.3 * value_noise2(wp * 3.0);
         let alb = (weed_alb * weed + SCUM_ALBEDO * lump * scum + leaf_alb * leaf) / max(weed + scum + leaf, 1e-4);
         // A wet waxy sheen: a few percent of what the water mirrors.
@@ -3510,7 +3414,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // What floats on a sump: weed, scum, oil, litter, pushed aside where the water churns.
     var skin = 1.0;
     if (max(max(sc.x, sc.y), max(sc.z, sc.w)) > 0.0) {
-        floating_at(wp, sc, wind_dir, exposure, saturate(bubbles * 1.5 + foam), pixel, gather_at(bi, in.rel));
+        floating_at(wp, sc, wind_dir, exposure, saturate(bubbles * 1.5 + foam), pixel);
         // A mat or a film holds the short ripples down (oil most of all: the calm, glassy
         // patches of a harbour); the long waves lift it as they pass.
         skin = 1.0 - 0.9 * max(floating.x, floating.z) - 0.5 * floating.y;

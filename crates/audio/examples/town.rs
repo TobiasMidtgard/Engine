@@ -3,8 +3,12 @@
 //! the group of islands, and back down onto the woodcutter's and the sawmill.
 //!
 //! ```text
-//! cargo run -p engine_audio --release --example town -- [out.wav] [--before]
+//! cargo run -p engine_audio --release --example town -- [out.wav] [--before] [--music] [--war]
+//!     [--secs N]
 //! ```
+//!
+//! `--music` plays Brightsund's score (assets/audio/brightsund_music.json, run from the
+//! repository root after `cargo run -p fetch-assets`), `--war` its music for a war.
 //!
 //! The buildings are `engine_world::Building`s named as Brightsund names them; the camera
 //! carries an `OverheadListener` with its focus. `--before` turns the town off (Brightsund
@@ -88,9 +92,19 @@ fn view(t: f64) -> (DVec3, f64) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let before = args.iter().any(|a| a == "--before");
+    let music = args.iter().any(|a| a == "--music");
+    let war = args.iter().any(|a| a == "--war");
+    let secs: f32 = args
+        .iter()
+        .position(|a| a == "--secs")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(46.0);
     let out = args
         .iter()
-        .find(|a| !a.starts_with("--"))
+        .enumerate()
+        .find(|(i, a)| !a.starts_with("--") && (*i == 0 || args[i - 1] != "--secs"))
+        .map(|(_, a)| a)
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("town.wav"));
 
@@ -113,9 +127,17 @@ fn main() {
         moorings: false,
         frogs: false,
         bells: !before,
+        music_library: if music {
+            "audio/brightsund_music.json".into()
+        } else {
+            String::new()
+        },
         ..Default::default()
     });
     app.add_plugins((WorldPlugin, AudioPlugin));
+    if war {
+        app.world.resource_mut::<engine_audio::MusicOverride>().mood = Some("war".into());
+    }
     app.insert_resource(Ground(Arc::new(Isle)));
     app.insert_resource(Water(Arc::new(Sea)));
     app.insert_resource(engine_audio::recordings::Recordings::with_root(
@@ -178,7 +200,6 @@ fn main() {
             Transform::from_translation(f0 + DVec3::new(0.0, d0, 0.0)),
         ))
         .id();
-    let secs = 46.0f32;
     let total = (secs * fps as f32) as usize;
     app.update();
     app.world
@@ -214,5 +235,9 @@ fn main() {
         .resource_mut::<Audio>()
         .stop_recording()
         .expect("stop recording");
+    let m = app.world.resource::<engine_audio::MusicState>();
+    if !m.mood.is_empty() {
+        println!("music: {} ({}), {}", m.mood, m.why, m.track);
+    }
     println!("wrote {}", out.display());
 }

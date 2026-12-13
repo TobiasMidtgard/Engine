@@ -12,7 +12,6 @@ pub mod detail;
 pub mod drops;
 pub mod flow;
 pub mod freshet;
-pub mod gather;
 pub mod held;
 pub mod interact;
 pub mod mirror;
@@ -92,7 +91,6 @@ impl Plugin for WaterPlugin {
             .init_resource::<sim::BedJobs>()
             .init_resource::<WaterLoading>()
             .init_resource::<shelter::ShelterMask>()
-            .init_resource::<gather::GatherField>()
             .init_resource::<creeks::CreekRibbons>()
             .init_resource::<creek_sim::CreekSims>()
             .init_resource::<creek_stones::CreekStones>()
@@ -185,7 +183,6 @@ impl Plugin for WaterPlugin {
                 (
                     boat::boat_bodies_system,
                     mist::falls_mist_system,
-                    gather::gather_system,
                     (
                         freshet::freshet_system,
                         freshet::freshet_regions_system,

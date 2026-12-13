@@ -67,7 +67,6 @@ pub mod vigilance;
 pub mod visuals;
 pub mod warren;
 pub mod watch;
-pub mod waterside;
 pub mod wildlife;
 pub mod word;
 pub mod world_model;
@@ -160,7 +159,6 @@ impl Plugin for NpcPlugin {
             .init_resource::<tavern::Taverns>()
             .init_resource::<passing::Passing>()
             .init_resource::<ferry::Ferries>()
-            .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()
