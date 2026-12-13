@@ -41,6 +41,10 @@ use crate::schools::{Element, Status};
 use crate::status::Afflictions;
 use crate::stone::NewStone;
 
+/// A beam is this thick against bodies without colliders (soft.rs), m: a jet of flame as wide
+/// as the hand, where against the physics world it is a ray.
+pub const BEAM_SOFT_RADIUS_M: f32 = 0.06;
+
 /// Stages nest at most this deep (Noita's limit): a blast's linger fires, the linger's own
 /// stages don't.
 pub const MAX_STAGE_DEPTH: u8 = 2;
@@ -168,6 +172,16 @@ pub struct Field {
     pub spent: Option<f32>,
 }
 
+/// A beam's look is drawn this long at a time, seconds, and again from where the hand is then.
+pub const BEAM_PIECE_SECS: f32 = 0.5;
+/// While it sweeps (off its last drawn line by [`SWEEP_COS`] or [`SWEEP_STEP_M`]) the pieces
+/// are this short, so the look keeps up with the aim.
+pub const SWEEP_PIECE_SECS: f32 = 0.15;
+/// The cosine of the turn (5 degrees) past which a beam counts as sweeping.
+pub const SWEEP_COS: f32 = 0.9962;
+/// How far the hand moves, m, before it does.
+pub const SWEEP_STEP_M: f64 = 0.35;
+
 /// A continuous beam from the caster's hand.
 #[derive(Component, Debug, Clone)]
 pub struct BeamCast {
@@ -178,8 +192,13 @@ pub struct BeamCast {
     pub next_tick: f32,
     pub end: DVec3,
     pub drawn: bool,
-    /// The age its look lasts until; a channel held past it draws again.
+    /// The age its look lasts until: it draws again then, from where the hand is now.
     pub drawn_until: f32,
+    /// The age it was last drawn at, and where from and which way: a beam that has swept
+    /// off that line draws again sooner ([`SWEEP_PIECE_SECS`]).
+    pub drawn_at: f32,
+    pub drawn_from: DVec3,
+    pub drawn_dir: Vec3,
     /// A tether's hold on its body (tether.rs): set on its first tick.
     pub tether: Option<crate::tether::TetherLink>,
 }
@@ -316,6 +335,9 @@ pub struct MagicQueue {
     /// circles to lay on the floor.
     pub heals: Vec<crate::life::HealAt>,
     pub circles: Vec<crate::life::NewCircle>,
+    /// This step's bodies without colliders (soft.rs): what bolts, touches and beams can hit
+    /// besides the physics world. Rewritten each step, never flushed.
+    pub soft: crate::soft::SoftBodies,
 }
 
 /// Bodies spells look for: anything with health, a skeleton or a character controller.
@@ -334,6 +356,21 @@ pub fn roll(seed: u64, salt: u64) -> f32 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^= z >> 31;
     (z >> 40) as f32 / (1u64 << 24) as f32
+}
+
+/// Cast types sent out from the hand along the aim (the rest are put down at a point).
+pub fn flies_from_the_hand(cast: CastType) -> bool {
+    matches!(
+        cast,
+        CastType::Bolt
+            | CastType::Lob
+            | CastType::Beam
+            | CastType::Cone
+            | CastType::Wave
+            | CastType::Chain
+            | CastType::Touch
+            | CastType::Tether
+    )
 }
 
 /// The caster's hand in the world.
@@ -528,6 +565,7 @@ pub fn advance_casts(
         (Option<&SkeletonPose>, Option<&Loadout>),
     )>,
     targets: Query<&GlobalTransform>,
+    bars: Query<&crate::player::SpellBar>,
     queries: Res<PhysicsQueries>,
     mut queue: ResMut<MagicQueue>,
     mut hits: ResMut<HitQueue>,
@@ -566,12 +604,27 @@ pub fn advance_casts(
                 let reach = spell.carrier.range.max(spell.payload.blink_m).max(1.0);
                 hand + (d.normalize_or(Vec3::NEG_Z) * reach).as_dvec3()
             }
-            Aim::Point(p) => p,
-            // A body gone while the spell gathered (killed by another): where it was last.
-            Aim::Entity(target) => targets
-                .get(target)
-                .map(|g| g.translation() + DVec3::Y * 1.0)
+            // What leaves a player's hand goes where the crosshair is now, not where it was
+            // when the key went down: the aim is kept on a runner while the spell gathers.
+            // (What is placed stays where it was put.)
+            Aim::Point(p) => bars
+                .get(e)
                 .ok()
+                .and_then(|b| b.aim_point)
+                .filter(|_| flies_from_the_hand(spell.cast))
+                .unwrap_or(p),
+            // A body gone while the spell gathered (killed by another): where it was last.
+            // (A body without a collider is aimed at its middle: a wolf stands lower than a
+            // person's chest.)
+            Aim::Entity(target) => queue
+                .soft
+                .center(target)
+                .or_else(|| {
+                    targets
+                        .get(target)
+                        .map(|g| g.translation() + DVec3::Y * 1.0)
+                        .ok()
+                })
                 .or(casting.seen_at)
                 .unwrap_or(hand + DVec3::NEG_Z * 10.0),
         };
@@ -581,7 +634,7 @@ pub fn advance_casts(
         };
         if !echo {
             // Pay first: a fizzle still costs half.
-            let fizzled = !caster.steady && roll(seed, 1) < spell.fizzle;
+            let fizzled = roll(seed, 1) < caster.fizzle_chance(&spell);
             let pay = if fizzled { 0.5 } else { 1.0 };
             caster.mana = (caster.mana - spell.cost.mana * pay).max(0.0);
             if spell.cost.health > 0.0
@@ -1016,6 +1069,9 @@ pub fn release(
                     end: aim_point,
                     drawn: false,
                     drawn_until: 0.0,
+                    drawn_at: 0.0,
+                    drawn_from: hand,
+                    drawn_dir: Vec3::NEG_Z,
                     tether: None,
                 },
                 hand,
@@ -1069,6 +1125,9 @@ pub fn release(
                 c.range,
                 &exclude,
             );
+            let hit = queue
+                .soft
+                .nearer(hit, hand, dir, c.range, c.radius, &exclude);
             if let Some(h) = hit {
                 hits.0.push(PendingHit {
                     cast: info.clone(),
@@ -1412,6 +1471,10 @@ pub fn fly_missiles(
             len,
             &filter,
         );
+        // A body without a collider in the way (soft.rs: a wolf, a villager).
+        let hit = queue
+            .soft
+            .nearer(hit, from, dir, len, c.radius.max(0.05), &filter);
         // A portal end in the way first (space.rs): through a linked one it flies on out of
         // the other end; an end alone stops it.
         let reach = hit.map_or(len, |h| h.distance);
@@ -2048,6 +2111,7 @@ pub fn tick_beams(
                     .unwrap_or_default();
                 let linked = crate::tether::link_target(
                     &queries,
+                    &queue.soft,
                     from,
                     point,
                     aimed,
@@ -2097,9 +2161,15 @@ pub fn tick_beams(
             continue;
         }
         let aim = match b.aim {
-            Aim::Entity(t) => anchors
-                .get(t)
-                .map(|g| g.translation() + DVec3::Y * 1.1)
+            Aim::Entity(t) => queue
+                .soft
+                .center(t)
+                .or_else(|| {
+                    anchors
+                        .get(t)
+                        .map(|g| g.translation() + DVec3::Y * 1.1)
+                        .ok()
+                })
                 .unwrap_or(b.end),
             Aim::Point(p) => p,
             Aim::Direction(d) => from + (d * spell.carrier.range).as_dvec3(),
@@ -2114,11 +2184,15 @@ pub fn tick_beams(
         // linked end it bends on out of the other one for the rest of its range (Portal 2's
         // laser); an end alone stops it.
         let mut start = from;
+        let aimed_along = dir;
         let mut dir = dir;
         let mut range = spell.carrier.range;
         let mut bent: Option<(DVec3, DVec3)> = None;
         let (hit, ward, stop) = loop {
             let hit = queries.raycast(start, dir, range, &filter);
+            let hit = queue
+                .soft
+                .nearer(hit, start, dir, range, BEAM_SOFT_RADIUS_M, &filter);
             let reach = hit.map_or(range, |h| h.distance);
             let gate = (!doors.is_empty() && bent.is_none())
                 .then(|| {
@@ -2161,17 +2235,27 @@ pub fn tick_beams(
                 .map(|h| h.point)
                 .unwrap_or(start + (dir * range).as_dvec3()),
         };
-        // Drawn once for its whole duration; a channel held past that (the spell bar keeps
-        // extending it) draws again every half second, from where the hand is now.
-        let held_on = b.duration > b.drawn_until + 0.1 && b.age + 0.05 >= b.drawn_until;
-        if !b.drawn || held_on {
-            let secs = if b.drawn {
-                0.5
+        // Drawn in pieces from where the hand is now, so the look follows the aim: half a
+        // second at a time while it holds still (a poured look, a jet of flame, is that long
+        // whatever it is told), and in shorter pieces while it sweeps.
+        let sweeping = b.drawn
+            && (aimed_along.dot(b.drawn_dir) < SWEEP_COS
+                || from.distance(b.drawn_from) > SWEEP_STEP_M);
+        let due = !b.drawn
+            || b.age + 0.05 >= b.drawn_until
+            || (sweeping && b.age >= b.drawn_at + SWEEP_PIECE_SECS);
+        if due {
+            let piece = if sweeping {
+                SWEEP_PIECE_SECS
             } else {
-                (b.duration - b.age).max(0.1)
+                BEAM_PIECE_SECS
             };
+            let secs = piece.min((b.duration - b.age).max(0.1));
             b.drawn = true;
+            b.drawn_at = b.age;
             b.drawn_until = b.age + secs;
+            b.drawn_from = from;
+            b.drawn_dir = aimed_along;
             let pieces = match bent {
                 Some((into, out)) => vec![(from, into), (out, b.end)],
                 None => vec![(from, b.end)],
@@ -2737,8 +2821,10 @@ pub fn flush(
                     entity: id,
                     look: m.cast.spell.weave.key.clone(),
                     role: Role::Bolt,
-                    scale: (m.cast.spell.carrier.radius / 0.16 * m.cast.scale.sqrt())
-                        .clamp(0.2, 30.0)
+                    scale: (m.cast.spell.carrier.radius / 0.16
+                        * m.cast.scale.sqrt()
+                        * crate::hits::look_size(m.cast.spell.power))
+                    .clamp(0.2, 30.0)
                         * if blade {
                             0.5
                         } else if spear {

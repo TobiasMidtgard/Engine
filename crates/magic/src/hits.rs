@@ -49,6 +49,21 @@ pub struct SpellHit {
     pub killed: bool,
 }
 
+/// A heal reached a living body. Where magic keeps the body's health ([`Vitality`]) it has
+/// given `given` already; where another module does (a game's rules), `offered` is what the
+/// heal would give, for that module to add to its own health (it may say the message again
+/// with what it took as `given`, for whoever counts heals).
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct Mended {
+    pub target: Entity,
+    pub caster: Option<Entity>,
+    /// Health given (magic's own count).
+    pub given: f32,
+    /// Health offered to a body whose health magic does not keep.
+    pub offered: f32,
+    pub at: DVec3,
+}
+
 /// Every message a hit can send.
 #[derive(SystemParam)]
 pub struct HitWriters<'w> {
@@ -63,6 +78,7 @@ pub struct HitWriters<'w> {
     growth: MessageWriter<'w, GrowthPulse>,
     mind: MessageWriter<'w, MindEffect>,
     ward: MessageWriter<'w, crate::wards::WardStruck>,
+    mended: MessageWriter<'w, Mended>,
 }
 
 /// What the hits may read about a body.
@@ -95,6 +111,21 @@ pub fn reaction_spell(
     s.payload.force = None;
     s.stages.clear();
     Some(Arc::new(s))
+}
+
+/// How big what a reaction leaves is (its burst, its cloud), by the power of the spell that
+/// set it off: full size from a hall mage's (level 40) up, a third for an ordinary person's
+/// cantrip, so a novice's spark on a rimed wolf puffs steam and does not fog the yard.
+pub fn reaction_size(power: Power) -> f32 {
+    (0.34 + 0.66 * power.magnitude() / 2.3).clamp(0.34, 1.0)
+}
+
+/// How big a spell is drawn (its bolt, its trail, its burst) by the power behind it: full size
+/// from a hall mage's (level 40) up, a little over half for a first-level cantrip. A caster's
+/// spells are seen to grow as the caster does, and a cantrip thrown at a wolf three steps away
+/// does not hide the wolf.
+pub fn look_size(power: Power) -> f32 {
+    reaction_size(power).sqrt()
 }
 
 /// How much a spell speeds plants up (> 0, life) or withers them (< 0, blight) where it lands.
@@ -697,7 +728,11 @@ pub fn apply_hits(
                     // burst smaller still.
                     // A touch (a blade's cut, a golem's fist, a hand's spell) bursts small
                     // where it lands, so a melee doesn't hide the bodies in it.
-                    scale: ((spell.carrier.radius / 0.16).powf(0.6) * 0.8 * scale.sqrt()
+                    // (And a novice's is smaller than a hall mage's: look_size.)
+                    scale: ((spell.carrier.radius / 0.16).powf(0.6)
+                        * 0.8
+                        * scale.sqrt()
+                        * look_size(spell.power)
                         / if h.multi { 1.6 } else { 1.0 })
                     .clamp(
                         0.3,
@@ -813,12 +848,14 @@ pub fn apply_hits(
             });
         if let Some(r) = reaction.or(woven) {
             let at = t_pos.map(|p| p + DVec3::Y).unwrap_or(h.point);
+            // A cantrip's steam is a puff, a hall mage's a cloud.
+            let size = reaction_size(spell.power);
             queue.looks.push(LookCmd::Burst {
                 at,
                 up: Vec3::Y,
                 look: r.key.into(),
                 role: Role::Impact,
-                scale: 1.5,
+                scale: 1.5 * size,
                 color: r.color,
             });
             // What a safeguarded spell sets off spares its side as the spell does: frost
@@ -840,24 +877,26 @@ pub fn apply_hits(
                 seed: h.cast.seed.wrapping_add(977),
                 reaction: true,
             };
-            if r.reaction.cloud_m > 0.0
-                && let Some(s) = reaction_spell(r, spell.power, r.reaction.cloud_m, 6.0, 0.25)
+            let cloud_m = r.reaction.cloud_m * size;
+            if cloud_m > 0.0
+                && let Some(s) = reaction_spell(r, spell.power, cloud_m, 6.0, 0.25)
             {
                 let ground = crate::runtime::ground_below(&queries, at, &QueryFilter::default());
                 queue.spawns.push(Spawn::Field(
                     crate::runtime::field(
                         &child(s),
                         crate::runtime::FieldKind::Lasting,
-                        r.reaction.cloud_m,
+                        cloud_m,
                         6.0,
                     ),
                     ground,
                 ));
                 out.smoke.write(SmokeEmission {
                     position: at,
-                    velocity: Vec3::Y * 1.5,
-                    radius: r.reaction.cloud_m * 0.6,
-                    mass_kg: 0.4 * r.reaction.cloud_m,
+                    velocity: Vec3::Y * 1.5 * size,
+                    radius: cloud_m * 0.6,
+                    // (As much smoke as the cloud's floor.)
+                    mass_kg: 0.4 * r.reaction.cloud_m * size * size,
                     temperature_c: if r.reaction.cloud_dark < 0.3 {
                         100.0
                     } else {
@@ -899,17 +938,37 @@ pub fn apply_hits(
             let mut amount = 0.0;
             if let Some(t) = target {
                 let blocked = affs.get(t).is_ok_and(|a| a.heal_blocked());
-                if let Ok(mut v) = vitals.get_mut(t)
-                    && !v.down()
-                {
-                    if dead {
-                        amount =
-                            (p.heal * scale * crate::life::SEAR).min(v.max * crate::life::SEAR_CAP);
-                        v.health = (v.health - amount).max(0.0);
-                    } else if !blocked {
-                        amount = p.heal * scale;
-                        v.health = (v.health + p.heal * scale).min(v.max);
+                match vitals.get_mut(t) {
+                    Ok(mut v) if !v.down() => {
+                        if dead {
+                            amount = (p.heal * scale * crate::life::SEAR)
+                                .min(v.max * crate::life::SEAR_CAP);
+                            v.health = (v.health - amount).max(0.0);
+                        } else if !blocked {
+                            amount = p.heal * scale;
+                            let before = v.health;
+                            v.health = (v.health + amount).min(v.max);
+                            out.mended.write(Mended {
+                                target: t,
+                                caster: h.cast.caster,
+                                given: v.health - before,
+                                offered: 0.0,
+                                at: t_pos.unwrap_or(h.point),
+                            });
+                        }
                     }
+                    // Its health is another module's: say what the heal offers.
+                    Err(_) if creature && !dead && !blocked => {
+                        amount = p.heal * scale;
+                        out.mended.write(Mended {
+                            target: t,
+                            caster: h.cast.caster,
+                            given: 0.0,
+                            offered: amount,
+                            at: t_pos.unwrap_or(h.point),
+                        });
+                    }
+                    _ => {}
                 }
             }
             let (height, radius) = crate::life::body_of(target.and_then(|t| minions.get(t).ok()));
@@ -926,6 +985,20 @@ pub fn apply_hits(
             });
         }
         let steal = p.lifesteal + reaction.map(|r| r.reaction.drain).unwrap_or(0.0);
+        if steal > 0.0
+            && damage > 0.0
+            && let Some(c) = h.cast.caster
+            && !vitals.contains(c)
+        {
+            // The caster's health is another module's.
+            out.mended.write(Mended {
+                target: c,
+                caster: Some(c),
+                given: 0.0,
+                offered: damage * steal,
+                at: h.point,
+            });
+        }
         if steal > 0.0
             && damage > 0.0
             && let Some(c) = h.cast.caster
@@ -1072,5 +1145,26 @@ pub fn recover(time: Res<Time>, mut vitals: Query<&mut Vitality>) {
         } else if v.regen > 0.0 && v.health < v.max {
             v.health = (v.health + v.regen * dt).min(v.max);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reaction_is_as_big_as_the_power_behind_it() {
+        // The hall's mages: as it always was.
+        assert_eq!(reaction_size(Power::at_level(40.0)), 1.0);
+        assert_eq!(reaction_size(Power::at_level(100.0)), 1.0);
+        // A first-level cantrip: a third.
+        assert!((reaction_size(Power::at_level(1.0)) - 0.34).abs() < 1e-6);
+        let mid = reaction_size(Power::at_level(20.0));
+        assert!(mid > 0.6 && mid < 0.75, "{mid}");
+        // What is drawn shrinks less than the cloud does, and never past the hall's size.
+        assert_eq!(look_size(Power::at_level(40.0)), 1.0);
+        let novice = look_size(Power::at_level(1.0));
+        assert!(novice > 0.55 && novice < 0.62, "{novice}");
+        assert!(look_size(Power::at_level(20.0)) > novice);
     }
 }

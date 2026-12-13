@@ -206,6 +206,20 @@ impl Subclass {
         Subclass::Domination,
     ];
 
+    /// Its key in data (`evocation`): a game's skill id for it, a record's `school`.
+    pub fn id(self) -> &'static str {
+        match self {
+            Subclass::Evocation => "evocation",
+            Subclass::Malefice => "malefice",
+            Subclass::Vitalism => "vitalism",
+            Subclass::Necromancy => "necromancy",
+            Subclass::Shaping => "shaping",
+            Subclass::Pactbinding => "pactbinding",
+            Subclass::Illusion => "illusion",
+            Subclass::Domination => "domination",
+        }
+    }
+
     pub fn class(self) -> Class {
         match self {
             Subclass::Evocation | Subclass::Malefice => Class::Destructor,

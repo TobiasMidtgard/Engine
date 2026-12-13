@@ -64,8 +64,10 @@ pub fn strain(d: f32, break_m: f32) -> f32 {
 
 /// What a tether cast from `hand` links to: the aimed body, else the first body a sphere
 /// sweep meets toward the aim within `range` (never the ground under it).
+#[allow(clippy::too_many_arguments)]
 pub fn link_target(
     queries: &PhysicsQueries,
+    soft: &crate::soft::SoftBodies,
     hand: DVec3,
     aim_point: DVec3,
     aimed: Option<Entity>,
@@ -88,7 +90,9 @@ pub fn link_target(
             dir,
             range,
             &filter,
-        )?;
+        );
+        // A body without a collider (soft.rs) links like any other.
+        let h = soft.nearer(h, hand, dir, range, LINK_RADIUS, &filter)?;
         if alive(h.entity) {
             return Some(h.entity);
         }

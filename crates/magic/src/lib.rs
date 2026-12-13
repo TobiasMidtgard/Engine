@@ -71,7 +71,9 @@ pub mod pact_art;
 pub mod player;
 pub mod runtime;
 pub mod schools;
+pub mod soft;
 pub mod space;
+pub mod spellbook;
 pub mod status;
 pub mod stone;
 pub mod summon;
@@ -93,7 +95,7 @@ pub use combine::{Recipe, Weave, weave};
 pub use compile::{CastContext, Spell, compile};
 pub use design::{CastType, Modifier, SpellDesign, Stage, TargetFilter, Trigger};
 pub use growth::{Growth, grow};
-pub use hits::SpellHit;
+pub use hits::{Mended, SpellHit};
 pub use meet::SpellsMet;
 pub use schools::{Element, Mastery, Power, Status, Subclass};
 pub use status::Afflictions;
@@ -121,6 +123,7 @@ impl Plugin for MagicPlugin {
             .add_message::<SpellCast>()
             .add_message::<MasteryGained>()
             .add_message::<SpellHit>()
+            .add_message::<Mended>()
             .add_message::<SpellsMet>()
             .init_resource::<runtime::HitQueue>()
             .init_resource::<runtime::MagicQueue>()
@@ -155,6 +158,7 @@ impl Plugin for MagicPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    soft::snapshot,
                     runtime::regen_mana,
                     player::drive_spell_bars,
                     runtime::begin_casts,
@@ -299,6 +303,7 @@ impl Plugin for MagicPlugin {
                     .before(runtime::sync_transforms),
             );
         api::register(app);
+        spellbook::register(app);
         crafter::register(app);
         wards::register(app);
         space::register(app);

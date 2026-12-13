@@ -49,6 +49,7 @@ mod homes;
 mod hud;
 mod hunt;
 mod lamps;
+mod magic;
 mod map;
 mod mill;
 mod mirror;
@@ -324,6 +325,7 @@ fn main() {
     homes::register(&mut app);
     foes::register(&mut app);
     hunt::register(&mut app);
+    magic::register(&mut app);
     app.add_systems(
         Startup,
         (

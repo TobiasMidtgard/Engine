@@ -127,6 +127,7 @@ struct Seen {
     wards: Vec<wards::WardStruck>,
     blasts: Vec<engine_world::WorldImpulse>,
     minds: Vec<engine_world::MindEffect>,
+    mended: Vec<Mended>,
 }
 
 fn snapshot(scene: Res<SceneRes>, q: Query<(Entity, &GlobalTransform, &Body)>) {
@@ -154,7 +155,9 @@ fn collect(
     mut struck: MessageReader<wards::WardStruck>,
     mut blasts: MessageReader<engine_world::WorldImpulse>,
     mut minds: MessageReader<engine_world::MindEffect>,
+    mut mended: MessageReader<Mended>,
 ) {
+    seen.mended.extend(mended.read().copied());
     seen.minds.extend(minds.read().copied());
     seen.blasts.extend(blasts.read().copied());
     seen.wards.extend(struck.read().copied());
@@ -924,6 +927,35 @@ fn aim_input(
     f(&mut input);
 }
 
+/// A bolt gathers for a moment before it leaves. The crosshair moved on in that moment (a wolf
+/// ran): the bolt goes where the crosshair is as it leaves, not where the key went down.
+#[test]
+fn a_bolt_leaves_for_where_the_crosshair_is_now() {
+    let mut app = app();
+    let me = weaver(&mut app, DVec3::ZERO);
+    let first = dummy(&mut app, DVec3::new(-6.0, 0.0, -14.0));
+    let second = dummy(&mut app, DVec3::new(6.0, 0.0, -14.0));
+    run(&mut app, 0.1);
+    let eye = DVec3::new(0.0, 2.0, 3.0);
+    let (a, b) = (DVec3::new(-6.0, 1.0, -14.0), DVec3::new(6.0, 1.0, -14.0));
+    aim_input(&mut app, me, eye, a, |i| i.press(0));
+    run(&mut app, 0.3);
+    aim_input(&mut app, me, eye, a, |i| i.release(0));
+    run(&mut app, 0.05);
+    assert!(
+        app.world.get::<engine_magic::Casting>(me).is_some(),
+        "it gathers before it leaves"
+    );
+    // The crosshair goes over to the second while it gathers.
+    aim_input(&mut app, me, eye, b, |_| {});
+    run(&mut app, 2.5);
+    assert!(
+        hits_on(&app, first).is_empty(),
+        "it went where the key went down"
+    );
+    assert!(!hits_on(&app, second).is_empty(), "it missed the new aim");
+}
+
 #[test]
 fn the_spell_bar_charges_on_hold_and_pays_only_on_release() {
     use engine_magic::player::SpellBar;
@@ -1133,6 +1165,50 @@ fn a_channelled_beam_lasts_while_the_key_is_held() {
     aim_input(&mut app, me, eye, target, |i| i.release(5));
     run(&mut app, 0.6);
     assert_eq!(beams(&mut app), 0, "let go, it ends");
+}
+
+/// A held beam's look follows the aim: it is drawn again from where the hand points, every
+/// half second while it holds still and sooner while it sweeps. (It was drawn once for its
+/// whole length, so a jet of flame poured for the first half second of a hold and a beam
+/// stayed where it was first pointed.)
+#[test]
+fn a_held_beam_is_drawn_again_along_the_aim() {
+    use engine_magic::runtime::{BEAM_PIECE_SECS, SWEEP_PIECE_SECS};
+    let mut app = app();
+    let me = weaver(&mut app, DVec3::ZERO);
+    run(&mut app, 0.1);
+    let eye = DVec3::new(0.5, 2.0, 3.0);
+    let ahead = DVec3::new(0.0, 1.0, -10.0);
+    let pieces = |app: &App| -> Vec<(DVec3, DVec3)> {
+        app.world
+            .resource::<Seen>()
+            .cues
+            .iter()
+            .filter_map(|c| match c {
+                SpellCue::Beam { from, to, .. } => Some((*from, *to)),
+                _ => None,
+            })
+            .collect()
+    };
+    // Slot 6 is the flame jet. Held still once it is out: a piece every half second.
+    aim_input(&mut app, me, eye, ahead, |i| i.press(5));
+    run(&mut app, 1.0);
+    let out = pieces(&app).len();
+    assert!(out >= 1, "the jet is out");
+    run(&mut app, 1.5);
+    let still = pieces(&app).len() - out;
+    assert!(
+        (2..=4).contains(&still),
+        "1.5 s held still is {still} pieces of {BEAM_PIECE_SECS} s"
+    );
+    // Swept off to the side: drawn again at once, along the new aim.
+    aim_input(&mut app, me, eye, DVec3::new(10.0, 1.0, -2.0), |_| {});
+    run(&mut app, SWEEP_PIECE_SECS + 0.1);
+    let all = pieces(&app);
+    assert!(all.len() > out + still, "a sweep draws it again at once");
+    let (from, to) = *all.last().unwrap();
+    let d = (to - from).as_vec3().normalize();
+    assert!(d.x > 0.5, "the last piece points where the aim went: {d:?}");
 }
 
 #[test]
@@ -6707,4 +6783,175 @@ fn the_life_hall_heals_the_golem_burns_the_dead_and_revives_the_golem_when_it_fa
         missed * 10 <= looked,
         "the golem and treant out of view {missed} of {looked}"
     );
+}
+
+/// A body the NPC module would walk: a skeleton and a name, no collider, no health of
+/// magic's (a wolf, a villager). The stand-in physics doesn't see it.
+fn walker(app: &mut App, at: DVec3) -> Entity {
+    use engine_world::animation::{BonePose, SkeletonPose};
+    let bone = |y: f32| BonePose {
+        translation: Vec3::new(0.0, y, 0.0),
+        ..Default::default()
+    };
+    app.world
+        .spawn((
+            Name::new("Walker"),
+            Transform::from_translation(at),
+            SkeletonPose {
+                names: vec![
+                    "hips".to_string(),
+                    "spine".to_string(),
+                    "chest".to_string(),
+                    "head".to_string(),
+                ]
+                .into(),
+                parents: vec![None, Some(0), Some(1), Some(2)].into(),
+                bones: vec![bone(0.3), bone(0.9), bone(1.3), bone(1.6)],
+            },
+        ))
+        .id()
+}
+
+#[test]
+fn spells_find_bodies_that_have_no_collider() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    // In line with the casting hand, so a straight bolt, touch and beam all cross it.
+    let hand = runtime::hand_of(
+        &GlobalTransform::IDENTITY,
+        app.world.get::<MagicCaster>(me).unwrap(),
+    );
+    let wolf = walker(&mut app, DVec3::new(hand.x, 0.0, -9.0));
+    let behind = dummy(&mut app, DVec3::new(hand.x, 0.0, -16.0));
+    run(&mut app, 0.1);
+    // A bolt at the dummy behind it stops at the walker in its way, and hurts it through the
+    // engine's damage (whoever keeps its health takes it from there).
+    let bolt = SpellDesign::new(&["fire"], CastType::Bolt);
+    cast(&mut app, me, bolt.clone(), Aim::Entity(behind));
+    run(&mut app, 2.0);
+    let hits = hits_on(&app, wolf);
+    assert!(!hits.is_empty(), "the bolt went through the walker");
+    assert!(hits[0].damage > 0.0);
+    assert!(
+        hits_on(&app, behind).is_empty(),
+        "and hit what stood behind"
+    );
+    assert!(
+        app.world
+            .resource::<Seen>()
+            .damage
+            .iter()
+            .any(|d| d.target == wolf && d.source == Some(me) && d.amount > 0.0),
+        "no damage for the walker's keeper"
+    );
+    // A touch reaches it too, and a beam stops on it.
+    let touched = hits_on(&app, wolf).len();
+    app.world.get_mut::<Transform>(me).unwrap().translation = DVec3::new(0.0, 0.0, -7.8);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["frost"], CastType::Touch),
+        Aim::Direction(Vec3::NEG_Z),
+    );
+    run(&mut app, 1.5);
+    assert!(hits_on(&app, wolf).len() > touched, "the touch missed it");
+    let beamed = hits_on(&app, wolf).len();
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["fire"], CastType::Beam),
+        Aim::Direction(Vec3::NEG_Z),
+    );
+    run(&mut app, 2.5);
+    assert!(hits_on(&app, wolf).len() > beamed, "the beam missed it");
+    assert!(hits_on(&app, behind).is_empty(), "the beam went through it");
+    // Dead, it stops nothing: the next bolt flies over it to the dummy.
+    app.world.write_message(Died {
+        entity: wolf,
+        killer: Some(me),
+        cause: engine_world::DamageKind::Fire,
+        point: DVec3::new(hand.x, 1.0, -9.0),
+    });
+    run(&mut app, 3.0);
+    let before = hits_on(&app, wolf).len();
+    cast(&mut app, me, bolt, Aim::Entity(behind));
+    run(&mut app, 2.0);
+    assert_eq!(
+        hits_on(&app, wolf).len(),
+        before,
+        "a carcass stopped a bolt"
+    );
+    assert!(!hits_on(&app, behind).is_empty(), "the bolt never arrived");
+}
+
+#[test]
+fn a_heal_says_what_it_gave_or_offers_it_to_whoever_keeps_the_health() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Ascended1);
+    app.world.get_mut::<Vitality>(me).unwrap().health = 40.0;
+    run(&mut app, 0.1);
+    // Magic keeps this caster's health: the heal lands and says what it gave.
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["heal"], CastType::OnSelf),
+        Aim::Direction(Vec3::NEG_Z),
+    );
+    run(&mut app, 2.0);
+    let gave: f32 = app
+        .world
+        .resource::<Seen>()
+        .mended
+        .iter()
+        .filter(|m| m.target == me)
+        .map(|m| m.given)
+        .sum();
+    let health = app.world.get::<Vitality>(me).unwrap().health;
+    assert!(gave > 5.0, "{gave}");
+    assert!((health - 40.0 - gave).abs() < 0.5, "{health} after {gave}");
+    assert!(
+        app.world
+            .resource::<Seen>()
+            .mended
+            .iter()
+            .all(|m| m.offered == 0.0)
+    );
+    // A caster whose health another module keeps (no `Vitality`): the heal is offered, for
+    // that module to take what fits.
+    let other = app
+        .world
+        .spawn((
+            Name::new("Hedge healer"),
+            Transform::from_translation(DVec3::new(20.0, 0.0, 0.0)),
+            MagicCaster {
+                mana_regen: 0.0,
+                ..MagicCaster::new(40.0, Mastery::Ascended1)
+            },
+            engine_world::physics::CharacterController::default(),
+        ))
+        .id();
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        other,
+        SpellDesign::new(&["heal"], CastType::OnSelf),
+        Aim::Direction(Vec3::NEG_Z),
+    );
+    run(&mut app, 2.0);
+    let offers: Vec<Mended> = app
+        .world
+        .resource::<Seen>()
+        .mended
+        .iter()
+        .filter(|m| m.target == other)
+        .copied()
+        .collect();
+    assert!(!offers.is_empty(), "nothing offered");
+    assert!(
+        offers
+            .iter()
+            .all(|m| m.given == 0.0 && m.caster == Some(other))
+    );
+    assert!(offers.iter().map(|m| m.offered).sum::<f32>() > 5.0);
 }

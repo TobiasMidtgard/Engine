@@ -92,6 +92,9 @@ pub struct MagicCaster {
     /// Never fizzles or backfires: a focus that shows a spell as it flies (the Spellcrafter's
     /// crystal), whatever the chances its readout gives.
     pub steady: bool,
+    /// Added to every spell's chance to fizzle (a game's rules: armour adds, a focus takes
+    /// away). A spell that never fizzles (an ascended caster's) still never does.
+    pub fizzle_add: f32,
     /// Seeds the fizzle and backfire rolls.
     pub seed: u64,
 }
@@ -114,6 +117,7 @@ impl Default for MagicCaster {
             off_hand: false,
             learns: true,
             steady: false,
+            fizzle_add: 0.0,
             seed: 1,
         }
     }
@@ -209,6 +213,17 @@ impl MagicCaster {
                 own_power: own,
             },
         )
+    }
+
+    /// The chance this caster's cast of `spell` fizzles: the spell's own (its mastery's, more
+    /// near the edge of the budget) moved by [`MagicCaster::fizzle_add`]. A steady caster
+    /// never does.
+    pub fn fizzle_chance(&self, spell: &Spell) -> f32 {
+        if self.steady {
+            0.0
+        } else {
+            (spell.fizzle + self.fizzle_add).clamp(0.0, 0.95)
+        }
     }
 
     /// Train the subclass after a cast: more for complex spells and for hits. Returns the new
@@ -370,6 +385,35 @@ pub struct Casting {
 mod tests {
     use super::*;
     use crate::design::{CastType, Modifier};
+
+    #[test]
+    fn what_a_caster_wears_and_holds_moves_its_fizzles() {
+        let mut c = MagicCaster::new(10.0, Mastery::Novice);
+        let spark = c
+            .compile(&SpellDesign::new(&["fire"], CastType::Bolt), 0.0)
+            .unwrap();
+        let bare = c.fizzle_chance(&spark);
+        assert!((bare - spark.fizzle).abs() < 1e-6 && bare > 0.3);
+        // Heavy armour: more. A focus: less, to none. Never a certainty.
+        c.fizzle_add = 0.15;
+        assert!((c.fizzle_chance(&spark) - bare - 0.15).abs() < 1e-6);
+        c.fizzle_add = -0.25;
+        assert!((c.fizzle_chance(&spark) - bare + 0.25).abs() < 1e-6);
+        c.fizzle_add = -1.0;
+        assert_eq!(c.fizzle_chance(&spark), 0.0);
+        c.fizzle_add = 5.0;
+        assert_eq!(c.fizzle_chance(&spark), 0.95);
+        c.steady = true;
+        assert_eq!(c.fizzle_chance(&spark), 0.0);
+        // A master in plate fizzles as the armour says.
+        let mut m = MagicCaster::new(10.0, Mastery::Ascended1);
+        let sure = m
+            .compile(&SpellDesign::new(&["fire"], CastType::Bolt), 0.0)
+            .unwrap();
+        assert_eq!(m.fizzle_chance(&sure), 0.0);
+        m.fizzle_add = 0.15;
+        assert!((m.fizzle_chance(&sure) - 0.15).abs() < 1e-6);
+    }
 
     #[test]
     fn casting_trains_until_a_tier_opens() {

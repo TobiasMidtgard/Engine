@@ -1,0 +1,370 @@
+{
+ "kind": "spell",
+ "about": "The common spells: what a caster takes up once it knows a spell's effects and its school's skill has reached `level`. Read by engine_magic::spellbook; `growth` is the path a damage bolt follows as mastery rises (volley, blast, burn, lance). Effects are learnt through a game's rules (an origin, a book, a teacher).",
+ "records": [
+  {
+   "id": "spark",
+   "name": "Spark",
+   "effects": [
+    "fire"
+   ],
+   "cast": "bolt",
+   "growth": "blast",
+   "icon": "gilt_spell_fire",
+   "level": 0,
+   "order": 10,
+   "words": "A spark thrown from the hand. It lights oil, tinder and fur. With Evocation it grows: a firebolt at Apprentice, a fireball that bursts at Adept."
+  },
+  {
+   "id": "rime",
+   "name": "Rime",
+   "effects": [
+    "frost"
+   ],
+   "cast": "bolt",
+   "growth": "lance",
+   "icon": "gilt_spell_frost",
+   "level": 0,
+   "order": 20,
+   "words": "A bolt of frost that chills and slows. Five in a row freeze a body solid. With Evocation it grows into a lance that goes through the first thing it meets."
+  },
+  {
+   "id": "jolt",
+   "name": "Jolt",
+   "effects": [
+    "storm"
+   ],
+   "cast": "bolt",
+   "growth": "volley",
+   "icon": "gilt_spell_storm",
+   "level": 0,
+   "order": 30,
+   "words": "A snap of lightning that stuns for a moment, and jumps to the wet and the already shocked. With Evocation it grows into a volley."
+  },
+  {
+   "id": "warmth",
+   "name": "Warmth",
+   "effects": [
+    "fire"
+   ],
+   "cast": "touch",
+   "icon": "torch",
+   "level": 0,
+   "order": 40,
+   "words": "Heat through the palm: it lights a hearth, dries what it holds and burns what it grabs."
+  },
+  {
+   "id": "flame_jet",
+   "name": "Flame jet",
+   "effects": [
+    "fire"
+   ],
+   "cast": "beam",
+   "icon": "gilt_spell_fire",
+   "level": 15,
+   "order": 50,
+   "words": "A jet of flame for as long as it is held and the mana lasts."
+  },
+  {
+   "id": "frost_wall",
+   "name": "Frost wall",
+   "effects": [
+    "frost"
+   ],
+   "cast": "wall",
+   "icon": "gilt_spell_frost",
+   "level": 25,
+   "order": 60,
+   "words": "A wall of ice drawn where you look. It stops arrows and people until it is broken or melts."
+  },
+  {
+   "id": "chain_lightning",
+   "name": "Chain lightning",
+   "effects": [
+    "storm"
+   ],
+   "cast": "chain",
+   "icon": "gilt_spell_storm",
+   "level": 25,
+   "order": 70,
+   "words": "Lightning that leaps from the first body to the next within reach."
+  },
+  {
+   "id": "mend",
+   "name": "Mend",
+   "effects": [
+    "heal"
+   ],
+   "cast": "self",
+   "icon": "gilt_spell_heal",
+   "level": 0,
+   "order": 80,
+   "words": "Closes your own cuts. It gives back health at once, more with every level."
+  },
+  {
+   "id": "soothe",
+   "name": "Soothe",
+   "effects": [
+    "heal"
+   ],
+   "cast": "touch",
+   "icon": "gilt_spell_heal",
+   "level": 0,
+   "order": 90,
+   "words": "Mends the one you touch. It burns the dead instead."
+  },
+  {
+   "id": "kitchen_ward",
+   "name": "Kitchen ward",
+   "effects": [
+    "ward"
+   ],
+   "cast": "cone",
+   "icon": "gilt_spell_ward",
+   "level": 0,
+   "order": 100,
+   "words": "A ward held in front of you while the key is down. It takes blows and spells until it breaks."
+  },
+  {
+   "id": "healing_circle",
+   "name": "Healing circle",
+   "effects": [
+    "heal"
+   ],
+   "cast": "area",
+   "icon": "gilt_spell_heal",
+   "level": 25,
+   "order": 110,
+   "words": "A circle on the ground that mends everyone of yours who stands in it."
+  },
+  {
+   "id": "quicken",
+   "name": "Quicken",
+   "effects": [
+    "haste"
+   ],
+   "cast": "self",
+   "icon": "ability_dash",
+   "level": 25,
+   "order": 120,
+   "words": "Your own time runs faster for a few breaths."
+  },
+  {
+   "id": "bark_skin",
+   "name": "Bark skin",
+   "effects": [
+    "wilds"
+   ],
+   "cast": "self",
+   "icon": "shield",
+   "level": 40,
+   "order": 130,
+   "words": "Bark grows over you and takes the edge off blows until it is hacked away."
+  },
+  {
+   "id": "candle",
+   "name": "Candle",
+   "effects": [
+    "light"
+   ],
+   "cast": "self",
+   "icon": "gilt_spell_light",
+   "level": 0,
+   "order": 140,
+   "words": "A light that follows you."
+  },
+  {
+   "id": "veil",
+   "name": "Veil",
+   "effects": [
+    "veil"
+   ],
+   "cast": "self",
+   "icon": "cloak",
+   "level": 25,
+   "order": 150,
+   "words": "Eyes slide off you until you strike."
+  },
+  {
+   "id": "lull",
+   "name": "Lull",
+   "effects": [
+    "calm"
+   ],
+   "cast": "bolt",
+   "icon": "herb",
+   "level": 25,
+   "order": 160,
+   "words": "Takes the fight out of a beast or a person for a while."
+  },
+  {
+   "id": "breeze",
+   "name": "Breeze",
+   "effects": [
+    "push"
+   ],
+   "cast": "cone",
+   "icon": "ability_dash",
+   "level": 0,
+   "order": 170,
+   "words": "A shove of air: it clears smoke, scatters embers and pushes back whatever is close."
+  },
+  {
+   "id": "pillar",
+   "name": "Pillar",
+   "effects": [
+    "lift",
+    "stone"
+   ],
+   "cast": "area",
+   "icon": "gilt_spell_stone",
+   "level": 25,
+   "order": 180,
+   "words": "A pillar of stone pushed up out of the ground where you look."
+  },
+  {
+   "id": "telekinesis",
+   "name": "Telekinesis",
+   "effects": [
+    "grip"
+   ],
+   "cast": "bolt",
+   "icon": "gloves",
+   "level": 25,
+   "order": 190,
+   "words": "Takes hold of a thing at a distance while the key is down, and throws it when the key comes up."
+  },
+  {
+   "id": "stone_wall",
+   "name": "Stone wall",
+   "effects": [
+    "stone"
+   ],
+   "cast": "wall",
+   "icon": "gilt_spell_stone",
+   "level": 40,
+   "order": 200,
+   "words": "A wall of stone raised along a line."
+  },
+  {
+   "id": "blood_dart",
+   "name": "Blood dart",
+   "effects": [
+    "blood"
+   ],
+   "cast": "bolt",
+   "icon": "dagger",
+   "level": 0,
+   "order": 210,
+   "words": "A dart of your own blood. The wound it makes bleeds on."
+  },
+  {
+   "id": "blight",
+   "name": "Blight",
+   "effects": [
+    "blight"
+   ],
+   "cast": "area",
+   "icon": "mushroom_glow",
+   "level": 25,
+   "order": 220,
+   "words": "A rot that withers what grows and sickens what breathes it."
+  },
+  {
+   "id": "shadow_bolt",
+   "name": "Shadow bolt",
+   "effects": [
+    "shadow"
+   ],
+   "cast": "bolt",
+   "icon": "gilt_spell_shadow",
+   "level": 25,
+   "order": 230,
+   "words": "A bolt of dark that blinds what it hits."
+  },
+  {
+   "id": "leech",
+   "name": "Leech",
+   "effects": [
+    "drain"
+   ],
+   "cast": "tether",
+   "icon": "heart",
+   "level": 0,
+   "order": 240,
+   "words": "A thread that draws health from a body to you while it holds."
+  },
+  {
+   "id": "bone_spear",
+   "name": "Bone spear",
+   "effects": [
+    "bone"
+   ],
+   "cast": "bolt",
+   "icon": "dagger",
+   "level": 25,
+   "order": 250,
+   "words": "A spear of bone that goes through one body and pins the next."
+  },
+  {
+   "id": "raise_dead",
+   "name": "Raise dead",
+   "effects": [
+    "raise"
+   ],
+   "cast": "area",
+   "icon": "scroll",
+   "level": 25,
+   "order": 260,
+   "words": "The dead inside the circle stand up and fight for you."
+  },
+  {
+   "id": "fetter",
+   "name": "Fetter",
+   "effects": [
+    "chains"
+   ],
+   "cast": "bolt",
+   "icon": "rope",
+   "level": 0,
+   "order": 270,
+   "words": "A chain from the hand that catches a body and drags it to you."
+  },
+  {
+   "id": "mire",
+   "name": "Mire",
+   "effects": [
+    "slow"
+   ],
+   "cast": "area",
+   "icon": "ability_time_slow",
+   "level": 25,
+   "order": 280,
+   "words": "Time runs thick inside the circle."
+  },
+  {
+   "id": "dread",
+   "name": "Dread",
+   "effects": [
+    "fear"
+   ],
+   "cast": "cone",
+   "icon": "marker_danger",
+   "level": 0,
+   "order": 290,
+   "words": "Those in front of you run."
+  },
+  {
+   "id": "goad",
+   "name": "Goad",
+   "effects": [
+    "wrath"
+   ],
+   "cast": "bolt",
+   "icon": "sword",
+   "level": 25,
+   "order": 300,
+   "words": "The one it hits turns on whoever is nearest."
+  }
+ ]
+}

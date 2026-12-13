@@ -392,26 +392,30 @@ pub fn read_spell_keys(
 /// range.
 pub fn aim_point(
     queries: Option<&PhysicsQueries>,
+    soft: &crate::soft::SoftBodies,
     origin: DVec3,
     dir: Vec3,
     caster: Entity,
 ) -> DVec3 {
     let far = origin + (dir * AIM_RANGE_M).as_dvec3();
-    let Some(q) = queries else {
-        return far;
-    };
-    q.shapecast(
-        &ColliderShape::Sphere {
-            radius: AIM_RADIUS_M,
-        },
-        origin,
-        Quat::IDENTITY,
-        dir,
-        AIM_RANGE_M,
-        &QueryFilter::excluding(caster),
-    )
-    .map(|h| origin + (dir * h.distance).as_dvec3())
-    .unwrap_or(far)
+    let filter = QueryFilter::excluding(caster);
+    let hit = queries.and_then(|q| {
+        q.shapecast(
+            &ColliderShape::Sphere {
+                radius: AIM_RADIUS_M,
+            },
+            origin,
+            Quat::IDENTITY,
+            dir,
+            AIM_RANGE_M,
+            &filter,
+        )
+    });
+    // A wolf with no collider under the crosshair is what is aimed at (soft.rs), not the
+    // hillside behind it.
+    soft.nearer(hit, origin, dir, AIM_RANGE_M, AIM_RADIUS_M, &filter)
+        .map(|h| origin + (dir * h.distance).as_dvec3())
+        .unwrap_or(far)
 }
 
 /// Run each bar: cooldowns, holds, and the casts they release.
@@ -449,7 +453,7 @@ pub fn drive_spell_bars(
             .filter(|b| b.1 > 0.0);
         let target = input
             .ray
-            .map(|(o, d)| aim_point(queries.as_deref(), o, d, e));
+            .map(|(o, d)| aim_point(queries.as_deref(), &queue.soft, o, d, e));
         bar.aim_point = target;
         let aim = || match target {
             Some(p) => Aim::Point(p),
