@@ -60,6 +60,10 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::case::Cases>()
         .cloned()
         .unwrap_or_default();
+    let rumours = world
+        .get_resource::<crate::rumour::Rumours>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
@@ -68,6 +72,7 @@ pub fn save_state(world: &World) -> Json {
         "bouts": bouts,
         "guises": guises,
         "cases": cases,
+        "rumours": rumours,
     })
 }
 
@@ -138,6 +143,16 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
         c.notes = cases.notes;
     }
     crate::case::after_load(world);
+    let rumours: crate::rumour::Rumours =
+        serde_json::from_value(state["rumours"].clone()).unwrap_or_default();
+    {
+        let mut r = world.get_resource_or_insert_with(crate::rumour::Rumours::default);
+        r.rumours = rumours.rumours;
+        r.homes = rumours.homes;
+        r.notes = rumours.notes;
+        r.told = rumours.told;
+    }
+    crate::rumour::after_load(world);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {

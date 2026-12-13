@@ -16635,7 +16635,7 @@ fn a_borrowed_coat_fetches_the_ledger_unless_the_coat_is_seen_through() {
         crate::story::start_quest(&mut app.world, "borrowed_coat", None).unwrap();
         app.update_n(4);
         assert_eq!(stages(app, "borrowed_coat"), vec!["coat"]);
-        let harl = crate::story::named(&mut app.world, "Watchman Harl").expect("the watchman");
+        let harl = crate::story::named(&mut app.world, "Corran Pike").expect("the watchman");
         assert!(crate::bounty::is_watch(&app.world, harl));
         call_api(
             &mut app.world,
@@ -16672,7 +16672,7 @@ fn a_borrowed_coat_fetches_the_ledger_unless_the_coat_is_seen_through() {
         call_api(
             &mut app.world,
             "story.start",
-            json!({"path": "dialogue/shared/disguise.yarn", "node": "AskLedger", "owner": "Watchman Harl"}),
+            json!({"path": "dialogue/shared/disguise.yarn", "node": "AskLedger", "owner": "Corran Pike"}),
         )
         .unwrap();
         options_shown(app);
@@ -17263,4 +17263,577 @@ fn a_theft_in_the_dark_is_put_on_someone_else_until_the_player_owns_up() {
     tell(&mut app, "witnessed", player, Some(guard), "theft", "");
     app.update_n(100);
     assert_eq!(cases(&mut app)["cases"].as_array().unwrap().len(), 1);
+}
+
+// ------------------------------------------------------------------- word gets round (rumour.rs)
+
+/// The case town with word.yarn, What They Say and the West End's folk round the green, the
+/// lane and the Brand house (NPC AI's residents' households), the reeve Aldous Penn, and the
+/// grudges Gerda Lowe and Rolf Brisk bear Corwen.
+fn word_town() -> LawTown {
+    let mut t = case_town();
+    t._folder.write(
+        "dialogue/shared/word.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/word.yarn"),
+    );
+    t._folder.write(
+        "quests/what_they_say.quest",
+        include_str!("../../../assets/rpg/scripts/quests/what_they_say.quest"),
+    );
+    t._folder.write(
+        "places/westend.places",
+        r#"{
+  "places": [
+    { "id": "westend.green", "name": "the West End green", "kind": "green", "region": "Brookfield", "at": [-30, 0, 30], "radius": 6 }
+  ]
+}"#,
+    );
+    // The green, the lane 12 m off, and the Brand house further.
+    let folk: [(&str, [f64; 3], &str, &[&str]); 12] = [
+        ("Gerda Lowe", [-30.0, 0.0, 30.0], "westend.lowe", &[]),
+        ("Hild Saddler", [-28.0, 0.0, 31.0], "westend.saddler", &[]),
+        ("Merrit Penn", [-31.0, 0.0, 33.0], "westend.penn", &[]),
+        ("Ama Brisk", [-27.0, 0.0, 28.0], "westend.brisk", &[]),
+        ("Rolf Brisk", [-40.0, 0.0, 22.0], "westend.brisk", &[]),
+        ("Orm Saddler", [-42.0, 0.0, 24.0], "westend.saddler", &[]),
+        ("Cobb Marsh", [-39.0, 0.0, 25.0], "westend.marsh", &[]),
+        ("Una Vell", [-43.0, 0.0, 21.0], "westend.vell", &[]),
+        (
+            "Aldous Penn",
+            [-50.0, 0.0, 40.0],
+            "westend.penn",
+            &["reeve"],
+        ),
+        (
+            "Harl Brand",
+            [-60.0, 0.0, 50.0],
+            "westend.brand",
+            &["watch"],
+        ),
+        ("Edda Brand", [-61.0, 0.0, 51.0], "westend.brand", &[]),
+        ("Corwen", [-62.0, 0.0, 49.0], "westend.brand", &["fiddler"]),
+    ];
+    for (name, at, home, tags) in folk {
+        t.app.world.spawn((
+            Name::new(name),
+            Transform::from_xyz(at[0], at[1], at[2]),
+            crate::quest_world::Talk {
+                tags: tags.iter().map(|s| s.to_string()).collect(),
+                ..Default::default()
+            },
+            Resident { home: home.into() },
+        ));
+    }
+    t.app.update_n(8);
+    t
+}
+
+fn rumours(app: &mut App) -> Value {
+    call_api(&mut app.world, "story.rumour", json!({})).unwrap()
+}
+
+fn word_of(app: &mut App, id: &str) -> Value {
+    rumours(app)["rumours"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .rev()
+        .find(|r| r["id"] == id)
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+/// `hours` of game time, the words passed on as it goes.
+fn pass_hours(app: &mut App, hours: f64) {
+    call_api(
+        &mut app.world,
+        "story.rumour",
+        json!({"act": "pass", "hours": hours}),
+    )
+    .unwrap();
+    app.update_n(3);
+}
+
+/// Talks with `owner` from `node` of word.yarn up to its options: the lines said.
+fn word_talk(app: &mut App, owner: &str, node: &str) -> Vec<String> {
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/word.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    options_shown(app);
+    said(app)
+}
+
+/// Picks the option starting `start` (its check forced to `pass`), and the lines to the end.
+fn word_choose(app: &mut App, start: &str, pass: Option<bool>) -> Vec<String> {
+    let options = story_now(app)["options"].clone();
+    let i = options
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|o| o.as_str().unwrap_or_default().starts_with(start))
+        .unwrap_or_else(|| panic!("{start}: {options}"));
+    let mut args = json!({"index": i + 1});
+    if let Some(p) = pass {
+        args["pass"] = json!(p);
+    }
+    call_api(&mut app.world, "story.choose", args).unwrap();
+    lines_until_done(app, 200)
+}
+
+fn holder<'a>(w: &'a Value, who: &str) -> &'a Value {
+    w["heard"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["who"] == who)
+        .unwrap_or_else(|| panic!("{who} hasn't heard: {w}"))
+}
+
+/// What the story does with a telling, by itself: a count grows to the next round number, a
+/// level drops detail, each version knows who told it, and good report leaves out the
+/// spiteful and anyone who had it through a spiteful teller the reeve was shown.
+#[test]
+fn a_word_levels_and_sharpens_and_good_report_leaves_out_spite() {
+    use crate::rumour::{Heard, Rumour, count_words, phrase, roll, sharpened, telling};
+    assert_eq!(sharpened(3.0), 5.0);
+    assert_eq!(sharpened(5.0), 8.0);
+    assert_eq!(sharpened(8.0), 12.0);
+    assert_eq!(sharpened(12.0), 20.0);
+    assert_eq!(sharpened(100.0), 150.0);
+    assert_eq!(count_words(5.0), "five");
+    assert_eq!(count_words(50.0), "fifty");
+    assert_eq!(count_words(150.0), "150");
+    assert_eq!(roll(&["a", "b"], 7), roll(&["a", "b"], 7));
+    assert_ne!(roll(&["a", "b"], 7), roll(&["a", "b"], 8));
+    assert_ne!(roll(&["ab"], 7), roll(&["a", "b"], 7));
+    let mut r = Rumour {
+        id: "tin".into(),
+        about: "Corwen".into(),
+        levels: vec![
+            "sold {amount} pots on {where} {when}".into(),
+            "sold {amount} pots on {where}".into(),
+            "{hard}".into(),
+        ],
+        hard: vec!["is a cheat".into(), "has cheated half the Valley".into()],
+        place_name: "the green".into(),
+        when_h: 10.0,
+        ..Default::default()
+    };
+    let h = |who: &str, via: &str, level: usize, sharp: usize, amount: f64, spite: &str| Heard {
+        who: who.into(),
+        via: via.into(),
+        subject: "Corwen".into(),
+        level,
+        sharp,
+        amount,
+        spite: spite.into(),
+        interest: 1.0,
+        ..Default::default()
+    };
+    r.heard = vec![
+        h("Gerda", "", 0, 0, 3.0, "kept the fee"),
+        h("Hild", "Gerda", 1, 1, 5.0, ""),
+        h("Ama", "Hild", 2, 1, 5.0, ""),
+        h("Rolf", "Ama", 2, 2, 5.0, "fiddles till midnight"),
+        h("Una", "Rolf", 2, 2, 5.0, ""),
+        h("Cobb", "talk", 2, 0, 3.0, ""),
+    ];
+    assert_eq!(
+        telling(&r, &r.heard[0], 12.0),
+        "Corwen sold three pots on the green today, about ten o'clock in the morning"
+    );
+    assert_eq!(
+        telling(&r, &r.heard[0], 30.0),
+        "Corwen sold three pots on the green yesterday, about ten o'clock in the morning"
+    );
+    assert_eq!(phrase(&r, &r.heard[1], 12.0), "sold five pots on the green");
+    assert_eq!(phrase(&r, &r.heard[2], 12.0), "has cheated half the Valley");
+    assert_eq!(r.chain("Una"), vec!["Una", "Rolf", "Ama", "Hild", "Gerda"]);
+    assert_eq!(r.hops("Una"), 4);
+    assert_eq!(r.hops("Cobb"), 1, "the talk going round: someone told them");
+    // Gerda and Rolf bear him a grudge: their word is spite. The rest is good report.
+    assert_eq!(r.reports("Corwen"), 4);
+    assert_eq!(r.most_said(), ("Corwen".to_string(), 4));
+    // Asked, Hild says Gerda told her: the player knows Gerda passed it on, and why.
+    r.heard[1].asked = true;
+    assert_eq!(r.spiteful_traced(), vec!["Gerda".to_string()]);
+    r.exposed.push("Gerda".into());
+    // Everything that came through Gerda is off the count: only Cobb, from the talk, is left.
+    assert_eq!(r.reports("Corwen"), 1);
+    assert!(r.spiteful_traced().is_empty());
+}
+
+/// What They Say: Gerda Lowe puts it about that Corwen sells tin for copper. Passed on each
+/// quarter hour round the green, the lane and the households, it loses its when and where,
+/// its three pots grow to five, the kin of the Brand house won't have it, and once five of
+/// good report say it the reeve has Corwen held on common fame; left alone, the noon court
+/// pillories him for what nobody did.
+#[test]
+fn word_goes_round_until_common_fame_and_the_court_pillories_an_innocent() {
+    let LawTown {
+        mut app,
+        _folder: _keep,
+        ..
+    } = word_town();
+    night_at(&mut app, 14.0);
+    call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    crate::story::start_quest(&mut app.world, "what_they_say", None).unwrap();
+    app.update_n(4);
+    assert_eq!(stages(&app, "what_they_say"), vec!["word"]);
+    let w = word_of(&mut app, "corwen_tin");
+    assert_eq!(w["heard"].as_array().unwrap().len(), 1, "{w}");
+    assert_eq!(holder(&w, "Gerda Lowe")["via"], "", "she started it");
+    assert_eq!(
+        holder(&w, "Gerda Lowe")["spite"],
+        "kept the fee for my Bee's naming and never played a note"
+    );
+    assert_eq!(w["place_name"], "the West End green", "{w}");
+
+    // Two hours: the green has it, and a little changed.
+    pass_hours(&mut app, 2.0);
+    let w = word_of(&mut app, "corwen_tin");
+    assert_eq!(holder(&w, "Hild Saddler")["via"], "Gerda Lowe", "{w}");
+    assert_eq!(
+        holder(&w, "Hild Saddler")["level"],
+        1,
+        "the when went first: {w}"
+    );
+    let ama = holder(&w, "Ama Brisk");
+    assert_eq!(ama["via"], "Hild Saddler", "{w}");
+    assert_eq!(ama["amount"], 5.0, "three pots grew to five: {w}");
+    assert_eq!(w["fame"], "", "not yet common fame: {w}");
+    let told = rumours(&mut app)["told"].clone();
+    assert!(
+        told.as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["hearer"] == "Ama Brisk"
+                && t["text"] == "Corwen sold five pots of tin for copper"
+                && t["sharpened"] == true),
+        "{told}"
+    );
+
+    // Four hours: the lane has it too; Rolf's word is spite, the rest good report: common fame.
+    pass_hours(&mut app, 2.0);
+    let w = word_of(&mut app, "corwen_tin");
+    assert_eq!(
+        holder(&w, "Rolf Brisk")["spite"],
+        "fiddles under our window till midnight"
+    );
+    assert_eq!(w["fame"], "Corwen", "{w}");
+    let facts = call_api(&mut app.world, "story.facts", json!({})).unwrap()["facts"].clone();
+    assert_eq!(facts["rumour_corwen_tin_fame"], "Corwen", "{facts}");
+    assert_eq!(facts["rumour_corwen_tin"], "going", "{facts}");
+    let fame = happened(&app, "fame");
+    assert_eq!(fame.last().unwrap().actor, "Corwen");
+    assert_eq!(fame.last().unwrap().item, "lie");
+    // The reeve has him held for the noon court.
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["id"], "fame_corwen_tin", "{c}");
+    assert_eq!(c["named"], "Corwen", "{c}");
+    assert_eq!(c["named_by"], "common fame", "{c}");
+    assert_eq!(c["held"], true, "{c}");
+    assert_eq!(c["no_crime"], true, "{c}");
+    let corwen = feet_of(&mut app, "Corwen");
+    assert!(
+        corwen.distance(DVec3::new(20.0, 0.0, 0.0)) < 0.1,
+        "{corwen}"
+    );
+    // His household won't hear it said of him, and says so.
+    let (first, _) = greeting(&mut app, "Edda Brand");
+    assert!(
+        first.contains("common fame") || first.contains("Nobody saw anything"),
+        "{first}"
+    );
+    let (first, _) = greeting(&mut app, "Corwen");
+    assert!(
+        first.starts_with("Tin, they say!") || first.starts_with("Have you come from the reeve?"),
+        "{first}"
+    );
+
+    // Next day the Brand house has it, and sets others right.
+    pass_hours(&mut app, 16.0);
+    let w = word_of(&mut app, "corwen_tin");
+    assert_eq!(holder(&w, "Harl Brand")["right"], true, "{w}");
+    assert_eq!(holder(&w, "Harl Brand")["right_by"], "Harl Brand", "{w}");
+
+    // Left alone, the court sits at noon and pillories him for what never happened.
+    wait_until_court(&mut app);
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["state"], "punished", "{c}");
+    assert_eq!(c["wrong"], true, "{c}");
+    assert_eq!(
+        c["outcome"], "Corwen put in the pillory, the wares burnt before them for the false sale",
+        "{c}"
+    );
+    app.update_n(4);
+    let q = quest(&mut app, "what_they_say");
+    assert_eq!(q["state"], "failed", "{q}");
+}
+
+/// The player asks who told whom back to Gerda Lowe, who had it from nobody and has a grudge,
+/// and shows the reeve: report from the spiteful counts for nothing, so there is no common
+/// fame left and Corwen goes home. Setting a hearer right is easier the further they are from
+/// the source and once a spiteful teller behind them is known.
+#[test]
+fn the_player_traces_the_word_to_spite_and_the_reeve_lets_corwen_go() {
+    let LawTown {
+        mut app,
+        _folder: _keep,
+        ..
+    } = word_town();
+    night_at(&mut app, 14.0);
+    call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    crate::story::start_quest(&mut app.world, "what_they_say", None).unwrap();
+    app.update_n(4);
+    pass_hours(&mut app, 4.0);
+    assert_eq!(word_of(&mut app, "corwen_tin")["fame"], "Corwen");
+
+    // Corwen asks for help.
+    let lines = word_talk(&mut app, "Corwen", "CorwenTroubled");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("There's a word going round that my copper's tin")),
+        "{lines:?}"
+    );
+    word_choose(&mut app, "I'll find out where it started.", None);
+
+    // Ama heard it from Hild.
+    let (_, topics) = greeting(&mut app, "Ama Brisk");
+    assert!(topics.iter().any(|t| t == "Heard anything?"), "{topics:?}");
+    let lines = word_talk(&mut app, "Ama Brisk", "WordTalk");
+    assert!(
+        lines.contains(&"They're saying Corwen sold five pots of tin for copper.".to_string()),
+        "{lines:?}"
+    );
+    assert!(
+        lines.contains(
+            &"Everyone says so. It's common fame now, and the reeve's heard.".to_string()
+        ),
+        "{lines:?}"
+    );
+    let lines = word_choose(&mut app, "Who told you that?", None);
+    assert!(
+        lines.contains(&"Hild Saddler did.".to_string()),
+        "{lines:?}"
+    );
+    // The player has it now, as Ama told it.
+    let w = word_of(&mut app, "corwen_tin");
+    assert_eq!(holder(&w, "player")["via"], "Ama Brisk", "{w}");
+    assert_eq!(holder(&w, "Ama Brisk")["asked"], true, "{w}");
+
+    // Hild heard it from Gerda.
+    word_talk(&mut app, "Hild Saddler", "WordTalk");
+    let lines = word_choose(&mut app, "Who told you that?", None);
+    assert!(lines.contains(&"Gerda Lowe did.".to_string()), "{lines:?}");
+    // That's enough to know Gerda passed it on, and she has a grudge.
+    assert_eq!(
+        crate::rumour::info(&mut app.world, "exposable", None, ""),
+        json!("Gerda Lowe")
+    );
+
+    // Gerda had it from nobody.
+    let lines = word_talk(&mut app, "Gerda Lowe", "WordTalk");
+    assert!(
+        lines.contains(
+            &"I'll tell you what I know. Corwen sold three pots of tin washed with copper for good copper, on the green today, about ten o'clock in the morning."
+                .to_string()
+        ),
+        "{lines:?}"
+    );
+    let lines = word_choose(&mut app, "Who told you that?", None);
+    for want in [
+        "Nobody told me. I know what I know.",
+        "And I'll say it to anyone: Corwen kept the fee for my Bee's naming and never played a note.",
+    ] {
+        assert!(lines.iter().any(|l| l == want), "{want}: {lines:?}");
+    }
+    app.update_n(4);
+    let facts = call_api(&mut app.world, "story.facts", json!({})).unwrap()["facts"].clone();
+    assert_eq!(facts["rumour_corwen_tin_source"], "Gerda Lowe", "{facts}");
+
+    // Setting Una right: third-hand talk or further, and from a spiteful mouth once shown.
+    word_talk(&mut app, "Una Vell", "WordTalk");
+    let bonuses = story_now(&mut app)["checks"][0]["bonuses"].clone();
+    assert!(bonuses.to_string().contains("-hand talk"), "{bonuses}");
+    let lines = word_choose(&mut app, "That's not how it was.", Some(true));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Isn't it? ... Well. I only had it from")),
+        "{lines:?}"
+    );
+    let w = word_of(&mut app, "corwen_tin");
+    assert_eq!(holder(&w, "Una Vell")["right"], true, "{w}");
+    assert_eq!(holder(&w, "Una Vell")["right_by"], "player", "{w}");
+
+    // The reeve.
+    let (_, topics) = greeting(&mut app, "Aldous Penn");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "About what they're saying of Corwen."),
+        "{topics:?}"
+    );
+    let lines = word_talk(&mut app, "Aldous Penn", "WordReeve");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Half the West End says it")),
+        "{lines:?}"
+    );
+    let lines = word_choose(
+        &mut app,
+        "It started with Gerda Lowe, who told me why",
+        None,
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Spite, is it. The canon's plain")),
+        "{lines:?}"
+    );
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["held"], false, "{c}");
+    assert_eq!(c["state"], "cleared", "{c}");
+    let w = word_of(&mut app, "corwen_tin");
+    assert_eq!(w["exposed"], json!(["Gerda Lowe"]), "{w}");
+    assert_eq!(w["fame"], "", "{w}");
+    app.update_n(6);
+    let q = quest(&mut app, "what_they_say");
+    assert_eq!(q["state"], "completed", "{q}");
+    // The word's still about: the player can pass it on, to the dark end of it.
+    let lines = {
+        let (_, topics) = greeting(&mut app, "Watchman Aldo");
+        topics
+    };
+    assert!(
+        lines
+            .iter()
+            .any(|t| t.starts_with("Have you heard? Corwen sold five pots")),
+        "{lines:?}"
+    );
+}
+
+/// Words the world starts: NPC AI's villager who learnt of a crime, a bout won before those
+/// round the ring, and a telling near the player, said aloud and overheard; the player passes
+/// it on; and a save keeps every version.
+#[test]
+fn the_world_starts_words_and_the_player_overhears_and_passes_them_on() {
+    let LawTown {
+        mut app,
+        player,
+        _folder: _keep,
+        ..
+    } = word_town();
+    night_at(&mut app, 11.0);
+    let hild = crate::story::named(&mut app.world, "Hild Saddler").unwrap();
+    let cobb = crate::story::named(&mut app.world, "Cobb Marsh").unwrap();
+    // NPC AI: Hild saw the player thieve; Cobb was told in a talk.
+    for (who, first) in [(hild, 1.0), (cobb, 0.0)] {
+        app.world.write_message(engine_world::StoryEvent {
+            kind: "word".into(),
+            actor: Some(player),
+            target: Some(who),
+            item: "theft".into(),
+            place: "westend.green".into(),
+            amount: first,
+        });
+    }
+    app.update_n(3);
+    let all = rumours(&mut app)["rumours"].clone();
+    let w = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["kind"] == "theft")
+        .cloned()
+        .unwrap_or_else(|| panic!("{all}"));
+    assert_eq!(w["about"], "player", "{w}");
+    assert_eq!(holder(&w, "Hild Saddler")["via"], "", "{w}");
+    assert_eq!(holder(&w, "Cobb Marsh")["via"], "talk", "{w}");
+    assert_eq!(w["crime"], "", "NPC AI's hue does the law's part: {w}");
+    // They greet the player with it.
+    let (first, _) = greeting(&mut app, "Hild Saddler");
+    assert!(
+        first
+            == "They're saying the outlander was seen thieving at the West End green, today, about eleven o'clock in the morning. That's you, isn't it?"
+            || first.starts_with("Is it true what they say? That the outlander was seen thieving"),
+        "{first}"
+    );
+
+    // A bout won: those round the ring saw it.
+    let corwen = crate::story::named(&mut app.world, "Corwen").unwrap();
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-29.0, 0.0, 29.0));
+    app.world.write_message(engine_world::StoryEvent {
+        kind: "bout_over".into(),
+        actor: Some(player),
+        target: Some(corwen),
+        item: "bout.yielded".into(),
+        place: String::new(),
+        amount: 1.0,
+    });
+    app.update_n(3);
+    let all = rumours(&mut app)["rumours"].clone();
+    let b = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["kind"] == "bout_won")
+        .cloned()
+        .unwrap_or_else(|| panic!("{all}"));
+    assert_eq!(b["victim"], "Corwen", "{b}");
+    assert_eq!(b["good"], 1, "{b}");
+    holder(&b, "Gerda Lowe");
+    holder(&b, "player");
+
+    // A telling near the player is said aloud, and the player has it from the teller.
+    call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    crate::story::start_quest(&mut app.world, "what_they_say", None).unwrap();
+    app.update_n(4);
+    // A quarter hour at a time, as play goes (a wait's talk isn't overheard).
+    for _ in 0..4 {
+        pass_hours(&mut app, 0.25);
+    }
+    let w = word_of(&mut app, "corwen_tin");
+    let me = holder(&w, "player");
+    assert_eq!(me["overheard"], true, "{w}");
+    let barks = app
+        .world
+        .resource::<crate::story::StoryBarks>()
+        .lines
+        .clone();
+    assert!(
+        barks.iter().any(|l| l.text.contains("Corwen")),
+        "{:?}",
+        barks.iter().map(|l| l.text.clone()).collect::<Vec<_>>()
+    );
+
+    // Passed on: the watchman hears it from the player.
+    let (_, topics) = greeting(&mut app, "Watchman Aldo");
+    let tell = topics
+        .iter()
+        .find(|t| t.starts_with("Have you heard? Corwen"))
+        .cloned()
+        .unwrap_or_else(|| panic!("{topics:?}"));
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/word.yarn", "node": "WordTell", "owner": "Watchman Aldo"}),
+    )
+    .unwrap();
+    lines_until_done(&mut app, 120);
+    let w = word_of(&mut app, "corwen_tin");
+    assert_eq!(holder(&w, "Watchman Aldo")["via"], "player", "{tell}: {w}");
+
+    // Saved and loaded: every version and who told it.
+    let saved = crate::quest_play::save_state(&app.world);
+    app.world.insert_resource(crate::rumour::Rumours::default());
+    crate::quest_play::load_state(&mut app.world, &saved).unwrap();
+    let w2 = word_of(&mut app, "corwen_tin");
+    assert_eq!(w2["heard"], w["heard"]);
 }

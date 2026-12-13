@@ -17,7 +17,8 @@
 // roof, then down) and the coal store's back door. The shrine on the green (the RPG's altar and
 // standing stone) is sanctuary from the watch (kind "shrine", bounty.rs Round 44). Ilse's cloth
 // stall and the widow's step are STAND-IN POSITIONS for Named at Dusk (31 m apart). `grudges`:
-// whom each would name for a figure seen in the dark (case.rs Round 52), STAND-IN.
+// whom each would name for a figure seen in the dark (case.rs Round 52), and whose word about
+// them is spite, not good report (rumour.rs Round 53: What They Say), STAND-IN.
 {
   "places": [
     { "id": "farm", "name": "the Ostrow farm", "kind": "farm", "region": "the Valley", "at": [125, 0, -35], "radius": 30 },
@@ -81,6 +82,8 @@
   "grudges": [
     { "who": "Agnes", "against": "Pip", "why": "put a stone through my shutter, and laughed about it" },
     { "who": "Maud", "against": "Edda", "why": "still owes us for the ploughshare, and won't look at me" },
-    { "who": "Ilse", "against": "Pip", "why": "is forever at my stall with her fingers in everything" }
+    { "who": "Ilse", "against": "Pip", "why": "is forever at my stall with her fingers in everything" },
+    { "who": "Gerda Lowe", "against": "Corwen", "why": "kept the fee for my Bee's naming and never played a note" },
+    { "who": "Rolf Brisk", "against": "Corwen", "why": "fiddles under our window till midnight" }
   ]
 }

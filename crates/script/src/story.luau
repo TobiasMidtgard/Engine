@@ -500,6 +500,48 @@ local Funcs: { [string]: (...any) -> any } = {
 	case_mine = function(): boolean
 		return story_info("case", nil, "mine") == true
 	end,
+	-- case_by_fame(): the one held was named by common fame (Round 53), not a witness.
+	case_by_fame = function(): boolean
+		return story_info("case", nil, "by_fame") == true
+	end,
+	-- Words going round (rumour.rs, Round 53). Of a word, by its id (quest conditions):
+	-- rumour_state("corwen_tin") "going", "dead", or "" before it starts; rumour_fame(id) whom
+	-- it is common fame of now ("" nobody); rumour_source(id) whom the player traced it back
+	-- to; rumour_exposed(id) whether the reeve was shown it came from spite; rumour_holders(id)
+	-- how many hold it; rumour_reports(id) how many of good report say it of whom most say it
+	-- of. Of everything: rumour_famous() whom something going round is common fame of,
+	-- rumour_exposable() the spiteful tellers the player traced a word to ("" none) and
+	-- rumour_exposable_why() why the first would say it. has_rpg(): the RPG game is running.
+	rumour_state = function(id: string): string
+		return text_of(story_info("rumour", text_of(id), "state"))
+	end,
+	rumour_fame = function(id: string): string
+		return text_of(story_info("rumour", text_of(id), "fame"))
+	end,
+	rumour_source = function(id: string): string
+		return text_of(story_info("rumour", text_of(id), "source"))
+	end,
+	rumour_exposed = function(id: string): boolean
+		return story_info("rumour", text_of(id), "exposed") == true
+	end,
+	rumour_holders = function(id: string): number
+		return tonumber(story_info("rumour", text_of(id), "holders")) or 0
+	end,
+	rumour_reports = function(id: string): number
+		return tonumber(story_info("rumour", text_of(id), "reports")) or 0
+	end,
+	rumour_famous = function(): string
+		return text_of(story_info("rumour", nil, "famous"))
+	end,
+	rumour_exposable = function(): string
+		return text_of(story_info("rumour", nil, "exposable"))
+	end,
+	rumour_exposable_why = function(): string
+		return text_of(story_info("rumour", nil, "exposable_why"))
+	end,
+	has_rpg = function(): boolean
+		return has_api("rpg.give")
+	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
 	event = function(field: string?): any
@@ -654,6 +696,42 @@ local CASE_TEXT: { [string]: boolean } = {
 }
 local CASE_NUMBER: { [string]: boolean } = { from_m = true, lux = true, broken = true }
 
+-- Words going round (Round 53), of the speaker: what is a string, a number or true/false.
+local RUMOUR_ASKS: { [string]: string } = {
+	rumour_heard = "heard",
+	rumour_about_me = "about_me",
+	rumour_says = "says",
+	rumour_says_cap = "says_cap",
+	rumour_phrase = "phrase",
+	rumour_subject = "subject",
+	rumour_title = "title",
+	rumour_via = "via",
+	rumour_from_talk = "from_talk",
+	rumour_from_me = "from_me",
+	rumour_is_source = "source",
+	rumour_spite = "spite",
+	rumour_hops = "hops",
+	rumour_set_right = "right",
+	rumour_was_asked = "asked",
+	rumour_kin = "kin",
+	rumour_is_fame = "fame",
+	rumour_spite_behind = "spite_behind",
+	rumour_gossip = "gossip",
+	rumour_news = "news_for",
+}
+local RUMOUR_TEXT: { [string]: boolean } = {
+	says = true,
+	says_cap = true,
+	phrase = true,
+	subject = true,
+	title = true,
+	via = true,
+	spite = true,
+	spite_behind = true,
+	gossip = true,
+	news_for = true,
+}
+
 local DEAD_ASKS: { [string]: string } = {
 	slain = "slain",
 	wergild = "wergild",
@@ -730,6 +808,30 @@ function Ops:call(name: string, ...: any): any
 		if CASE_TEXT[what] then
 			return text_of(v)
 		elseif CASE_NUMBER[what] then
+			return tonumber(v) or 0
+		end
+		return v == true
+	elseif RUMOUR_ASKS[name] ~= nil then
+		-- Words going round (Round 53), of the speaker's word (the one they'd tell the player,
+		-- or the one this talk is about): rumour_heard() whether they have one to tell,
+		-- rumour_about_me() whether it is of the player, rumour_says() what they say ("Corwen
+		-- sold five pots of tin ..."), rumour_phrase() the same without whom it is of,
+		-- rumour_subject() whom, rumour_title() the word's title; rumour_via() who told them
+		-- ("" nobody in particular), rumour_from_talk() whether they can't say who,
+		-- rumour_from_me() whether the player told them, rumour_is_source() whether they had
+		-- it from nobody (saw it, or started it), rumour_spite() why they'd say it of whom
+		-- they say it of ("" no grudge), rumour_hops() how many tellings from the source,
+		-- rumour_set_right() whether they know it isn't so, rumour_kin() whether they won't
+		-- have it said of their own, rumour_was_asked() whether the player asked who told
+		-- them, rumour_is_fame() whether it is common fame, rumour_spite_behind() a teller
+		-- behind them the player knows spoke from spite; rumour_gossip() what they last said
+		-- aloud; rumour_news() what the player heard that they haven't.
+		local o = rawget(self, "owner")
+		local what = RUMOUR_ASKS[name]
+		local v = if o ~= nil then story_info("rumour", o, what) else nil
+		if RUMOUR_TEXT[what] then
+			return text_of(v)
+		elseif what == "hops" then
 			return tonumber(v) or 0
 		end
 		return v == true
@@ -1469,6 +1571,24 @@ function Run:check_of(it: any): any
 			end
 		end
 	end
+	-- `#hearsay`: setting someone right about a word going round (Round 53, rumour.rs) is
+	-- easier the further they are from whoever saw it (+1 a telling past the first, up to +3),
+	-- and +2 when the player knows one who told it spoke from spite.
+	if tag_value(it.tags, "hearsay") ~= nil then
+		local o = rawget(self, "owner")
+		if o ~= nil then
+			local hops = tonumber(story_info("rumour", o, "hops")) or 0
+			local n = math.min(math.max(hops - 1, 0), 3)
+			if n > 0 then
+				local said = ({ "Second", "Third", "Fourth", "Fifth" })[math.min(hops, 4)] or "Fifth"
+				table.insert(bonuses, { n = n * scale, why = `{said}-hand talk` })
+			end
+			local spite = text_of(story_info("rumour", o, "spite_behind"))
+			if spite ~= "" then
+				table.insert(bonuses, { n = 2 * scale, why = `{spite} spoke from spite` })
+			end
+		end
+	end
 	if st.luck then
 		local l = luck_op("get")
 		if l > 0 then
@@ -1989,6 +2109,26 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	case_own_up = function(c): any
 		return c:service("story.case", { act = "own_up", guard = c.owner and c.owner.name }, false)
+	end,
+	-- Words going round (Round 53): `<<rumour_listen>>` the player hears the speaker's
+	-- version; `<<rumour_asked>>` asks who told them; `<<rumour_right>>` sets them right
+	-- (after a `#hearsay` check); `<<rumour_tell>>` tells them what the player heard;
+	-- `<<rumour_expose>>` shows the reeve (or the watch) that a word came from spite (ok()
+	-- false and why() says when the player has traced it to nobody with a grudge).
+	rumour_listen = function(c): any
+		return c:service("story.rumour", { act = "listen", who = c.owner and c.owner.name }, false)
+	end,
+	rumour_asked = function(c): any
+		return c:service("story.rumour", { act = "asked", who = c.owner and c.owner.name }, false)
+	end,
+	rumour_right = function(c): any
+		return c:service("story.rumour", { act = "right", who = c.owner and c.owner.name }, false)
+	end,
+	rumour_tell = function(c): any
+		return c:service("story.rumour", { act = "tell", who = c.owner and c.owner.name }, false)
+	end,
+	rumour_expose = function(c): any
+		return c:service("story.rumour", { act = "expose", guard = c.owner and c.owner.name }, false)
 	end,
 	-- `<<pay_wergild>>`: the wergild of a murder, paid to the slain's household (the speaker,
 	-- if one of it; else the nearest of them, as at the watch's stop).

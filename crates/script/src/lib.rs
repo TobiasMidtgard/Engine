@@ -376,6 +376,7 @@ pub mod quest_sight;
 pub mod quest_world;
 pub mod report;
 pub mod rewind;
+pub mod rumour;
 mod runtime;
 pub mod scenes;
 pub mod sneak;
@@ -724,6 +725,7 @@ impl Plugin for ScriptPlugin {
         bout::register(app);
         disguise::register(app);
         case::register(app);
+        rumour::register(app);
         standing::register(app);
     }
 }

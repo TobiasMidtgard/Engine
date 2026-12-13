@@ -1,0 +1,146 @@
+// Word gets round (rumour.rs, Round 53). What people say of a deed is passed on each quarter
+// hour to those they meet, and changes on the way: the when and the where drop out, the
+// striking part grows, and one with a grudge, told that someone did it, knows who. Each
+// version knows who told it. rumour_says(): what the speaker says; rumour_via(): who told
+// them; rumour_is_source(): they had it from nobody; rumour_spite(): why they'd say it of
+// whom they say it of. `WordTalk` hears it and asks who told them (`#hearsay`: setting them
+// right is easier the further they are from the source); `WordTell` passes on what the
+// player heard; `WordReeve` shows the reeve a word came from spite (Lateran IV: report from
+// the spiteful doesn't count). `Gossip` is barked over a teller when the player is near.
+// STAND-IN LINES.
+#status:stand_in
+
+// ----------------------------------------------------------------------- said aloud
+
+title: Gossip
+---
+=> _: Have you heard? {rumour_gossip()}. #line:0583d9e8
+=> _: You'll never guess. {rumour_gossip()}. #line:f4328479
+=> _: Between ourselves... {rumour_gossip()}. #line:324a7bae
+===
+
+// --------------------------------------------------------------------------- greetings
+
+title: Greeting
+when: rumour_about_me() and not mourning() and not robbed_me() and not fears_me() and not killed_their_kin() and not case_kin_held()
+---
+<<rumour_listen>>
+=> _: They're saying {rumour_says()}. That's you, isn't it? #line:8e7df10d
+=> _: Is it true what they say? That {rumour_says()}? #line:e32a4311
+===
+
+title: Greeting
+when: case_kin_held() and case_by_fame() and not mourning() and not robbed_me() and not fears_me() and not killed_their_kin()
+---
+=> _: They've taken {case_held()}. On common fame, the reeve says. Common fame! Half of them never bought so much as a ladle off him. #line:5256d900
+=> _: {case_held()} is in the lockup because the whole West End says so. Nobody saw anything. They only say it. #line:6a2465a9
+===
+
+title: Greeting
+when: case_is_held() and case_by_fame() and not mourning() and not robbed_me() and not fears_me() and not killed_their_kin()
+---
+=> _: Tin, they say! I've worked copper twenty years. And who says it? Nobody can tell me who says it! #line:c11aae21
+=> _: Have you come from the reeve? Did anyone tell him who started it? #line:70b63ca4
+===
+
+// ------------------------------------------------------------------ What They Say
+
+title: CorwenTroubled
+topic: You look troubled.
+when: speaker_is("Corwen") and quest_stage("what_they_say") == "word"
+---
+<<set $corwen_heard to true>>
+_: Folk have stopped buying. Hild crossed the lane this morning rather than say good day to me. #line:7e5d7baa
+_: There's a word going round that my copper's tin with a wash on it. Tin! #line:769321a8
+_: Once enough honest folk say a thing here, the reeve calls it common fame and holds you to answer for it. I'd be in the pillory at noon with my pots burnt in front of me. #line:1055c70d
+-> Who's saying it? #line:d0f90b48
+    _: Everybody, and nobody. Ask them who told them, and then ask that one. Somebody started it. #line:763d6654
+-> I'll find out where it started. #line:fb2c32d8
+    _: Would you? I'll play at your wedding for nothing. #line:a7a34ed7
+===
+
+// ------------------------------------------------------------------- what they say
+
+title: WordTalk
+topic: Heard anything?
+when: rumour_heard() and not rumour_about_me()
+---
+<<rumour_listen>>
+<<if rumour_is_source()>>
+    _: I'll tell you what I know. {rumour_says_cap()}. #line:996d38af
+<<elseif rumour_from_me()>>
+    _: Only what you told me yourself. {rumour_says_cap()}. #line:f6e5594a
+<<else>>
+    _: They're saying {rumour_says()}. #line:3a8b5f52
+<<endif>>
+<<if rumour_is_fame()>>
+    _: Everyone says so. It's common fame now, and the reeve's heard. #line:21d4e401
+<<endif>>
+-> Who told you that? #line:a83da525
+    <<rumour_asked>>
+    <<if rumour_is_source()>>
+        <<if rumour_spite() != "">>
+            _: Nobody told me. I know what I know. #line:b5d1d1fa
+            _: And I'll say it to anyone: {rumour_subject()} {rumour_spite()}. #line:e885a6c2
+        <<else>>
+            _: Nobody told me. I saw it with my own eyes. #line:3e912d41
+        <<endif>>
+    <<elseif rumour_from_talk()>>
+        _: Couldn't rightly say. Everyone's saying it. #line:2f583034
+    <<elseif rumour_from_me()>>
+        _: You did. Don't you remember? #line:063fb8d6
+    <<else>>
+        _: {rumour_via()} did. #line:6ea250f4
+    <<endif>>
+-> That's not how it was. #check:persuade:9 #hearsay #each #line:c8fc3e78
+    <<if passed()>>
+        <<rumour_right>>
+        <<if rumour_via() != "">>
+            _: Isn't it? ... Well. I only had it from {rumour_via()}. Maybe I heard it wrong. #line:6951c1a1
+        <<else>>
+            _: Isn't it? ... Maybe I had it wrong, then. I'll not say it again. #line:59d6600c
+        <<endif>>
+    <<else>>
+        _: Everybody knows it. Ask anyone. #line:f811e7d4
+    <<endif>>
+-> Thank you. #line:901f00f3
+    _: You didn't hear it from me. #line:de862d90
+===
+
+title: WordTell
+topic: Have you heard? {rumour_news()}.
+when: rumour_news() != ""
+---
+<<rumour_tell>>
+=> _: Never! Well. Wait till I tell the others. #line:6c9df527
+=> _: I knew it. I always said so. #line:3f7c06b2
+===
+
+// --------------------------------------------------------------------------- the reeve
+
+title: WordReeve
+topic: About what they're saying of {rumour_famous()}.
+when: (speaker_tag("reeve") or speaker_is_watch()) and rumour_famous() != ""
+---
+<<if case_held() != "" and case_by_fame()>>
+    _: Half the West End says it, and none of them spitefully. That's common fame, and common fame is enough to hold a man to answer at noon. #line:e39da0d8
+<<else>>
+    _: I've heard it. Everyone has. If it's still said by honest folk at the next court, I'll have to hear it there. #line:29a3d581
+<<endif>>
+<<if rumour_exposable() != "">>
+    -> It started with {rumour_exposable()}, who told me why: "{rumour_famous()} {rumour_exposable_why()}." It was never forgiven. #line:b41f0ac3
+        <<rumour_expose>>
+        <<if ok() and case_held() == "">>
+            _: Spite, is it. The canon's plain: report from the spiteful counts for nothing. Without it there's no common fame, and I'll hold nobody on none. Let him go. #line:77ae9bea
+        <<elseif ok()>>
+            _: Then that much of it is spite, and I'll not count it. Others still say it, though, and not from spite. #line:c33037c6
+        <<else>>
+            _: {why()} #line:6d477bd1
+        <<endif>>
+<<else>>
+    -> It isn't true. #line:f97c1920
+        _: Perhaps not. But I can't hold the whole West End to account for what it says. Show me where it came from. #line:eb034a4c
+<<endif>>
+-> I'll leave it with you. #line:39c7d929
+    _: Do. #line:b9936e44
+===

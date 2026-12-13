@@ -3819,6 +3819,11 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "disguise" => crate::disguise::info(w, b.as_deref().unwrap_or_default(), ent),
                     // Cases (case.rs): story_info("case", owner or name, "names").
                     "case" => crate::case::info(w, b.as_deref().unwrap_or_default(), ent, &text),
+                    // Words going round (rumour.rs): story_info("rumour", owner or word id,
+                    // "says").
+                    "rumour" => {
+                        crate::rumour::info(w, b.as_deref().unwrap_or_default(), ent, &text)
+                    }
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3869,6 +3874,8 @@ pub(crate) fn run_story(world: &mut World) {
     crate::disguise::step(world);
     // And the cases: crimes nobody saw clearly, and who is held for them.
     crate::case::step(world);
+    // And what people say of it all, passed on each quarter hour.
+    crate::rumour::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

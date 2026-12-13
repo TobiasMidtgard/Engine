@@ -151,14 +151,21 @@ _: I've a watch coat. Came off a washing line in Brookfield. Nobody looks at a w
     _: Then you never heard it. #line:7ddc90b5
 ===
 
-// STAND-IN for the RPG's clothes: until it says `disguise` when the coat goes on, Imke's topic
-// puts it on.
+// In the RPG game Imke hands over its watch coat (the RPG says `disguise` when it is worn,
+// its quality from the player's Disguise skill and the coat); without the RPG (the editor)
+// her topic puts a stand-in coat on.
 title: PutOnCoat
-topic: (Put on the borrowed watch coat.)
-when: (speaker_tag("fence") or speaker_tag("caravan_master")) and quest_stage("borrowed_coat") == "coat" and disguised() != "watch"
+topic: (Take the borrowed watch coat.)
+when: (speaker_tag("fence") or speaker_tag("caravan_master")) and quest_stage("borrowed_coat") == "coat" and disguised() != "watch" and not $coat_lent
 ---
-<<disguise watch 0.75>>
-_: Suits you. Stand up straight, and don't smile at anyone. #line:d4574d74
+<<if has_rpg()>>
+    <<give watch_coat>>
+    <<set $coat_lent to true>>
+    _: Here. Put it on behind the wagon, stand up straight, and don't smile at anyone. #line:04b2593a
+<<else>>
+    <<disguise watch 0.75>>
+    _: Suits you. Stand up straight, and don't smile at anyone. #line:d4574d74
+<<endif>>
 ===
 
 title: AskLedger

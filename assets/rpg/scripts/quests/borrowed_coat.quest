@@ -5,7 +5,7 @@
   "giver": "Imke Dunmore",
   "giver_title": "Caravan master",
   "region": "the Bell Road",
-  "summary": "Imke Dunmore, the caravan master and the Bell Road's fence, lends a watch coat to walk her wagon's entry out of the Halfbell watch's seizure ledger. In the coat the watch takes the player for one of their own and everyone else answers to it (disguise.rs); seen through before the ledger is out, and it is impersonating the watch. STAND-IN: Imke's topic puts the coat on until the RPG says `disguise` when clothes go on, and the Halfbell watchman is a stand-in until the RPG has one.",
+  "summary": "Imke Dunmore, the caravan master and the Bell Road's fence, lends a watch coat to walk her wagon's entry out of the Halfbell watch's seizure ledger. In the coat the watch takes the player for one of their own and everyone else answers to it (disguise.rs); seen through before the ledger is out, and it is impersonating the watch. In the RPG Imke gives the watch_coat and the RPG says `disguise` when it is worn; the Halfbell watchman is the RPG's Corran Pike. STAND-IN: without the RPG (the editor) Imke's topic puts a stand-in coat on and Corran is spawned.",
   "roles": [{ "id": "fence", "tag": "caravan_master", "optional": true }],
   "from_game": {
     "disguise_seen": "the story's disguise (story.disguise): someone saw through the one worn (NPC AI's `unmasked`, or a lie that failed)"
@@ -16,7 +16,7 @@
       "id": "coat",
       "log": "The watch at Halfbell took one of Imke Dunmore's wagons and wrote every crate of it in their seizure ledger. She wants the ledger, and she has lent me a watch coat to fetch it in.",
       "do": [
-        { "spawn": "Watchman Harl", "at": "halfbell.lockup.post", "tags": ["watch"], "stand_in": "a watchman at the Halfbell lockup until the RPG has one" }
+        { "spawn": "Corran Pike", "person": "corran", "at": "halfbell.lockup.post", "tags": ["watch"], "stand_in": "the RPG's keeper of the Halfbell lockup (its person record corran); a stand-in only where the game has no people records" }
       ],
       "objectives": [{ "text": "Put on the borrowed watch coat", "at": "@fence", "done_when": "disguised() == \"watch\"" }],
       "next": [{ "to": "ledger" }],
@@ -25,7 +25,7 @@
     {
       "id": "ledger",
       "log": "In the coat, nobody looks at my face. The watchman at the lockup keeps the ledger.",
-      "objectives": [{ "text": "Get the seizure ledger from the watchman at the lockup", "at": "Watchman Harl", "done_when": "$coat_ledger" }],
+      "objectives": [{ "text": "Get the seizure ledger from the watchman at the lockup", "at": "Corran Pike", "done_when": "$coat_ledger" }],
       "next": [
         { "to": "caught", "when": "$disguise_seen and not $coat_ledger" },
         { "to": "back" }

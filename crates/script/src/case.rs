@@ -66,6 +66,8 @@ pub const KEEP: usize = 24;
 pub const CLUE_M: f64 = 2.5;
 /// The player owning up to a case's crime: charged as the watch charges a crime seen.
 pub const PLAYER: &str = "player";
+/// Who names one held by common fame ([`Case::fame`]).
+pub const FAME: &str = "common fame";
 
 /// One witness's account.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -211,6 +213,12 @@ pub struct Case {
     pub wrong: bool,
     /// The player stole it and none of NPC AI's witnesses saw.
     pub live: bool,
+    /// Named by common fame (Round 53, [`crate::rumour`]): the word going round that named
+    /// them ("" a witness named them), whether enough of good report still say it, and
+    /// whether the crime was ever done (a lie put about: whoever is punished, it is wrong).
+    pub fame: String,
+    pub fame_holds: bool,
+    pub no_crime: bool,
 }
 
 impl Case {
@@ -236,10 +244,15 @@ impl Case {
         if self.named.is_empty() {
             return false;
         }
-        !self
-            .accounts
-            .iter()
-            .any(|a| a.stands() && a.names == self.named)
+        // On common fame: while enough of good report say it, only a clue or a confession.
+        let stands = if self.fame.is_empty() {
+            self.accounts
+                .iter()
+                .any(|a| a.stands() && a.names == self.named)
+        } else {
+            self.fame_holds
+        };
+        !stands
             || self.clues.iter().any(|c| c.found && c.clears == self.named)
             || (!self.confessed.is_empty() && self.confessed != self.named)
     }
@@ -397,32 +410,32 @@ pub fn hour_words(hour: f64) -> String {
 
 // ------------------------------------------------------------------------------ the people
 
-fn name_of(world: &World, e: Entity) -> String {
+pub(crate) fn name_of(world: &World, e: Entity) -> String {
     world
         .get::<Name>(e)
         .map(|n| n.as_str().to_string())
         .unwrap_or_default()
 }
 
-fn set_fact(world: &mut World, name: &str, value: Json) {
+pub(crate) fn set_fact(world: &mut World, name: &str, value: Json) {
     world
         .get_resource_or_insert_with(crate::story::StoryFacts::default)
         .set(name, value);
 }
 
-fn tell(world: &mut World, ev: StoryEvent) {
+pub(crate) fn tell(world: &mut World, ev: StoryEvent) {
     if world.contains_resource::<Messages<StoryEvent>>() {
         world.write_message(ev);
     }
 }
 
-fn has_api(world: &World, name: &str) -> bool {
+pub(crate) fn has_api(world: &World, name: &str) -> bool {
     world
         .get_resource::<ApiRegistry>()
         .is_some_and(|r| r.get(name).is_some())
 }
 
-fn real_now(world: &World) -> f64 {
+pub(crate) fn real_now(world: &World) -> f64 {
     world
         .get_resource::<Time>()
         .map_or(0.0, |t| t.elapsed_secs_f64())
@@ -436,7 +449,7 @@ fn resident(world: &World, e: Entity) -> Option<Json> {
 }
 
 /// The townsfolk: named, with a talk or a day of their own (NPC AI's residents).
-fn people(world: &mut World) -> Vec<(Entity, String)> {
+pub(crate) fn people(world: &mut World) -> Vec<(Entity, String)> {
     let all: Vec<(Entity, String)> = world
         .query::<(Entity, &Name)>()
         .iter(world)
@@ -456,7 +469,7 @@ fn people(world: &mut World) -> Vec<(Entity, String)> {
 }
 
 /// Their household (NPC AI's resident's home; "" none, or an inn, open to all).
-fn home_of(world: &World, e: Entity) -> String {
+pub(crate) fn home_of(world: &World, e: Entity) -> String {
     resident(world, e)
         .and_then(|r| r["home"].as_str().map(str::to_string))
         .filter(|h| !h.contains("inn"))
@@ -464,7 +477,7 @@ fn home_of(world: &World, e: Entity) -> String {
 }
 
 /// The grudges of `who`: the places files' and those given at run time.
-fn grudges_of(world: &World, who: &str) -> Vec<Grudge> {
+pub(crate) fn grudges_of(world: &World, who: &str) -> Vec<Grudge> {
     let mut g: Vec<Grudge> = world
         .get_resource::<crate::quest_world::StoryWorld>()
         .map(|w| w.grudges.clone())
@@ -492,7 +505,7 @@ fn expected(world: &mut World, who: &str, guise: Option<&str>) -> Option<(String
         .map(|g| (g.against, g.why))
 }
 
-fn place_name(world: &World, id: &str) -> String {
+pub(crate) fn place_name(world: &World, id: &str) -> String {
     world
         .get_resource::<crate::quest_world::StoryWorld>()
         .and_then(|w| w.place(id).map(|p| p.title()))
@@ -509,7 +522,7 @@ fn place_at(world: &mut World, id: &str) -> Option<DVec3> {
 
 /// A place given as its id, or as a point (a quest's stage puts positions in for `from` and
 /// `at`): its id ("" when no place holds the point) and where it is.
-fn place_or_point(world: &mut World, v: Option<&Json>) -> (String, Option<DVec3>) {
+pub(crate) fn place_or_point(world: &mut World, v: Option<&Json>) -> (String, Option<DVec3>) {
     match v {
         Some(Json::String(id)) if !id.is_empty() => (id.clone(), place_at(world, id)),
         Some(Json::Array(a)) => {
@@ -525,7 +538,7 @@ fn place_or_point(world: &mut World, v: Option<&Json>) -> (String, Option<DVec3>
 }
 
 /// The smallest place that holds `p` ("" none).
-fn place_holding(world: &mut World, p: DVec3) -> String {
+pub(crate) fn place_holding(world: &mut World, p: DVec3) -> String {
     let places = world
         .get_resource::<crate::quest_world::StoryWorld>()
         .map(|w| w.places.clone())
@@ -542,7 +555,7 @@ fn place_holding(world: &mut World, p: DVec3) -> String {
     best.map(|b| b.1).unwrap_or_default()
 }
 
-fn flat(a: DVec3, b: DVec3) -> f64 {
+pub(crate) fn flat(a: DVec3, b: DVec3) -> f64 {
     DVec3::new(a.x - b.x, 0.0, a.z - b.z).length()
 }
 
@@ -600,12 +613,15 @@ fn hold(world: &mut World, i: usize, name: &str, by: &str) {
             .map(|c| format!(" in {}", c.title))
             .unwrap_or_default();
         let word = if by == name {
-            "their own word".to_string()
+            "on their own word".to_string()
+        } else if by == FAME {
+            "by common fame".to_string()
         } else {
-            format!("{by}'s word")
+            format!("on {by}'s word")
         };
         cs.note(format!(
-            "{name} named for the {crime} of {what} on {word}, held{at} for the court at {}",
+            "{name} named for the {} of {what} {word}, held{at} for the court at {}",
+            crime_words(&crime),
             hour_words(due)
         ));
         id
@@ -683,10 +699,18 @@ fn court(world: &mut World, i: usize) {
     let now = game_hours(world);
     let c = world.resource::<Cases>().cases[i].clone();
     let id = c.id.clone();
+    // Named by common fame, and nobody of good report says it any more: the reeve has nothing.
+    if c.held && !c.fame.is_empty() && !c.fame_holds && c.state != CaseState::Settled {
+        release(world, i, "the reeve heard no good report of it");
+        let mut cs = world.resource_mut::<Cases>();
+        cs.cases[i].ended_h = now;
+        cs.cases[i].outcome = format!("{} let go: no good report of it", c.named);
+        return;
+    }
     if c.held && !c.named.is_empty() {
         // Settled already (owned up, or taken on what was found): the court only passes sentence.
         let settled = c.state == CaseState::Settled;
-        let wrong = !c.culprit.is_empty() && c.culprit != c.named;
+        let wrong = c.no_crime || (!c.culprit.is_empty() && c.culprit != c.named);
         let how = punishment(&c.crime);
         if let Some(e) = crate::story::named(world, &c.named) {
             let_out(world, e);
@@ -711,10 +735,12 @@ fn court(world: &mut World, i: usize) {
             x.held = false;
             x.wrong = wrong;
             x.ended_h = now;
-            x.outcome = format!("{} {how} for the {}", c.named, c.crime);
+            x.outcome = format!("{} {how} for the {}", c.named, crime_words(&c.crime));
             cs.note(format!(
                 "the court: {} {how} for the {} of {}",
-                c.named, c.crime, c.what
+                c.named,
+                crime_words(&c.crime),
+                c.what
             ));
         }
         if !settled {
@@ -726,12 +752,21 @@ fn court(world: &mut World, i: usize) {
         let x = &mut cs.cases[i];
         x.state = CaseState::Unsolved;
         x.ended_h = now;
-        x.outcome = format!("nobody answered for the {}", c.crime);
+        x.outcome = format!("nobody answered for the {}", crime_words(&c.crime));
         cs.note(format!(
             "the court: nobody answers for the {} of {}",
-            c.crime, c.what
+            crime_words(&c.crime),
+            c.what
         ));
         set_fact(world, &format!("case_{id}"), json!("unsolved"));
+    }
+}
+
+/// A crime in words, for the case's lines ("the false sale of tin as copper").
+pub fn crime_words(crime: &str) -> String {
+    match crime {
+        "false_wares" => "false sale".into(),
+        c => c.replace('_', " "),
     }
 }
 
@@ -741,6 +776,9 @@ pub fn punishment(crime: &str) -> &'static str {
         "murder" => "hanged",
         "assault" => "flogged",
         "trespass" => "fined",
+        // Selling false wares: the pillory, and the wares burnt before them (the London
+        // custumals' punishment for false goods).
+        "false_wares" => "put in the pillory, the wares burnt before them",
         _ => "put in the stocks and fined the worth",
     }
 }
@@ -905,7 +943,7 @@ fn open(world: &mut World, args: &Json) -> Result<Json, String> {
         let line = format!(
             "case {}: the {} of {} at {}, {}",
             c.id,
-            c.crime,
+            crime_words(&c.crime),
             if c.what.is_empty() {
                 "something"
             } else {
@@ -1108,6 +1146,8 @@ pub fn step(world: &mut World) {
         let cs = world.resource::<Cases>();
         (0..cs.cases.len())
             .filter(|&i| !cs.cases[i].state.ended() || cs.cases[i].held)
+            // A lie put about, its named let go: nothing was done, no court for it.
+            .filter(|&i| !(cs.cases[i].no_crime && !cs.cases[i].held))
             .collect()
     };
     let hours = game_hours(world);
@@ -1429,6 +1469,7 @@ pub fn info(world: &mut World, what: &str, owner: Option<Entity>, text: &str) ->
         "confessed" => json!(c.confessed),
         "doubted" => json!(c.accounts.iter().any(|a| a.withdrawn)),
         "mine" => json!(c.culprit == PLAYER),
+        "by_fame" => json!(!c.fame.is_empty()),
         // Of the speaker.
         "witness" => json!(a.as_ref().is_some_and(|a| a.told || a.afraid)),
         "names" => json!(a.as_ref().map(|a| a.names.clone()).unwrap_or_default()),
@@ -1453,6 +1494,107 @@ pub fn info(world: &mut World, what: &str, owner: Option<Entity>, text: &str) ->
         "owned_up" => json!(c.confessed == who),
         _ => Json::Null,
     }
+}
+
+/// What a word going round gives the reeve to hold someone on ([`crate::rumour`]).
+pub(crate) struct FameCharge {
+    pub word: String,
+    pub title: String,
+    pub named: String,
+    pub crime: String,
+    pub what: String,
+    pub victim: String,
+    pub place: String,
+    pub region: String,
+    pub when_h: f64,
+    /// Who really did it ("" unknown), and whether it was ever done.
+    pub culprit: String,
+    pub no_crime: bool,
+}
+
+/// Common fame names someone (Round 53): the reeve has them held for the court, as on a
+/// witness's word, until nobody of good report says it ([`Case::fame_holds`]). Nothing if a
+/// case of that word already holds them.
+pub(crate) fn open_by_fame(world: &mut World, f: FameCharge) {
+    let id = format!("fame_{}", f.word);
+    world.get_resource_or_insert_with(Cases::default);
+    if let Some(i) = world.resource::<Cases>().by_id(&id) {
+        let c = &world.resource::<Cases>().cases[i];
+        if (c.held && c.named == f.named) || (c.state.ended() && !c.no_crime) {
+            return;
+        }
+    }
+    let place_name = place_name(world, &f.place);
+    let case = Case {
+        id: id.clone(),
+        title: f.title,
+        crime: f.crime,
+        what: f.what,
+        victim: f.victim,
+        place: f.place,
+        place_name,
+        region: f.region,
+        when_h: f.when_h,
+        culprit: f.culprit,
+        fame: f.word,
+        fame_holds: true,
+        no_crime: f.no_crime,
+        ..Default::default()
+    };
+    let i = {
+        let mut cs = world.resource_mut::<Cases>();
+        match cs.by_id(&id) {
+            Some(i) => {
+                cs.cases[i] = case;
+                i
+            }
+            None => {
+                cs.cases.push(case);
+                cs.cases.len() - 1
+            }
+        }
+    };
+    hold(world, i, &f.named, FAME);
+}
+
+/// Whether enough of good report still say what the case of `word` holds its named for.
+pub(crate) fn fame_holds(world: &mut World, word: &str, holds: bool) {
+    let Some(mut cs) = world.get_resource_mut::<Cases>() else {
+        return;
+    };
+    let mut changed = false;
+    for c in cs.cases.iter_mut().filter(|c| c.fame == word) {
+        if c.fame_holds != holds {
+            c.fame_holds = holds;
+            changed = true;
+        }
+    }
+    if changed {
+        cs.version += 1;
+    }
+}
+
+/// The reeve shown that the word going round came from spite (Round 53): the one held for it
+/// let go, if no good report holds them now. Whether they were.
+pub(crate) fn clear_by_fame(world: &mut World, word: &str) -> bool {
+    let Some(i) = world
+        .get_resource::<Cases>()
+        .and_then(|cs| cs.cases.iter().rposition(|c| c.fame == word && c.held))
+    else {
+        return false;
+    };
+    if world.resource::<Cases>().cases[i].fame_holds {
+        return false;
+    }
+    let now = game_hours(world);
+    let named = world.resource::<Cases>().cases[i].named.clone();
+    release(world, i, "it came from spite, not good report");
+    let mut cs = world.resource_mut::<Cases>();
+    if cs.cases[i].no_crime {
+        cs.cases[i].ended_h = now;
+        cs.cases[i].outcome = format!("{named} let go: the word came from spite");
+    }
+    true
 }
 
 /// After a load (or a skip past old messages): read only what comes next; a crime waiting on

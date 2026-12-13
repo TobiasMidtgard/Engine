@@ -14,14 +14,14 @@
 // --------------------------------------------------------------------------- greetings
 
 title: Greeting
-when: case_kin_held() and not mourning() and not robbed_me() and not fears_me() and not killed_their_kin()
+when: case_kin_held() and not case_by_fame() and not mourning() and not robbed_me() and not fears_me() and not killed_their_kin()
 ---
 => _: They've taken {case_held()}. {case_named_by()} swears to it. My child was home by the fire all evening. #line:4a7c9389
 => _: {case_held()} is in the lockup for something they never touched. The reeve sits at noon. #line:93c0642f
 ===
 
 title: Greeting
-when: case_is_held() and not mourning() and not robbed_me() and not fears_me() and not killed_their_kin()
+when: case_is_held() and not case_by_fame() and not mourning() and not robbed_me() and not fears_me() and not killed_their_kin()
 ---
 => _: I never touched it! Tell them! I was home, ask my mother! #line:fa8f1ed0
 => _: Have you come to get me out? Please. I didn't take anything. #line:9c5b3d00
@@ -38,7 +38,7 @@ when: case_witness() and not case_withdrawn() and case_names() != "" and not mou
 
 title: CaseKin
 topic: What happened?
-when: case_kin_held()
+when: case_kin_held() and not case_by_fame()
 ---
 <<set $case_kin_heard to true>>
 _: {case_victim()}'s cloth went off her stall at dusk. {case_named_by()} says they saw my child run with it. #line:71cecf4d
@@ -129,7 +129,7 @@ _: Flour? There's flour on half the Valley. My husband's the miller. #line:3932c
 
 title: CaseWatchHeld
 topic: {case_held()} didn't do it.
-when: speaker_is_watch() and case_held() != "" and not case_mine()
+when: speaker_is_watch() and case_held() != "" and not case_mine() and not case_by_fame()
 ---
 <<if case_can_clear()>>
     <<if case_doubted()>>
