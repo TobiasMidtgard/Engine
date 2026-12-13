@@ -18,11 +18,15 @@
 //!   picture `gilt_ring`, north up, quests on the ring when they are farther.
 //! * [`GiltSmoke`] (`gilt_smoke`): the dark band behind words and bars, so they read on a
 //!   bright sky.
+//! * [`GiltSlot`] (`gilt_slot`): a spell or ability slot: a dark square with cut corners in a
+//!   double gold edge, its icon, the cooldown as a dark sweep, its key in a diamond on its
+//!   foot; dim and cold when there is not enough mana, lit in hand or at a cast.
+//! * [`GiltCast`] (`gilt_cast`): the name of the spell just cast, in gold over the bar.
 //!
 //! The metal is drawn once, as pictures (`assets/make_gilt.py`: one gradient for every
 //! piece); lines the painters add use [`gold`] and its two shades. The cities' accents
 //! ([`crate::kit::meridian`]) tint highlights, never the filigree. [`blocks`] builds the
-//! HUD's four corners and the menu from these.
+//! HUD's four corners, the spell bar and the menu from these.
 
 pub mod blocks;
 
@@ -1335,8 +1339,279 @@ fn paint_row(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     );
 }
 
+// ---------------------------------------------------------------------------------- slot
+
+/// One slot of a spell or ability bar (`paint: "gilt_slot"`), read from the data under
+/// `bind` (`spells.0`): `icon`, `key` (the words on its key), `cooldown` and `total` (seconds
+/// left and in full), `flash` (1 at a cast fading to 0, or true), `short` (not enough mana or
+/// stamina: drawn dim and cold), `held` (in hand or being channelled: a lit edge). A slot
+/// whose index is past `{prefix}.count` or with no icon is drawn empty.
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GiltSlot {
+    pub bind: String,
+}
+
+fn value_f32(v: Option<&serde_json::Value>) -> f32 {
+    match v {
+        Some(serde_json::Value::Bool(b)) => f32::from(u8::from(*b)),
+        Some(v) => v.as_f64().unwrap_or(0.0) as f32,
+        None => 0.0,
+    }
+}
+
+/// What a slot shows, read from its data.
+#[derive(Debug, Default)]
+struct SlotData {
+    icon: String,
+    key: String,
+    /// The part of the cooldown still to run, 0..1, and its seconds.
+    left: f32,
+    secs: f32,
+    flash: f32,
+    short: bool,
+    held: bool,
+}
+
+fn slot_data(world: &World, bind: &str) -> SlotData {
+    let Some(d) = world.get_resource::<crate::data::UiData>() else {
+        return SlotData::default();
+    };
+    // `spells.3` is past the end when `spells.count` is 3 or less.
+    if let Some((prefix, i)) = bind.rsplit_once('.')
+        && let (Ok(i), Some(n)) = (i.parse::<f64>(), d.get_f64(&format!("{prefix}.count")))
+        && i >= n
+    {
+        return SlotData::default();
+    }
+    let field = |k: &str| d.get(&format!("{bind}.{k}"));
+    let text = |k: &str| match field(k) {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        Some(serde_json::Value::Number(n)) => n.to_string(),
+        _ => String::new(),
+    };
+    let secs = value_f32(field("cooldown")).max(0.0);
+    let total = value_f32(field("total"));
+    SlotData {
+        icon: text("icon"),
+        key: text("key"),
+        left: if total > 0.0 {
+            (secs / total).clamp(0.0, 1.0)
+        } else if secs > 0.0 {
+            1.0
+        } else {
+            0.0
+        },
+        secs,
+        flash: value_f32(field("flash")).clamp(0.0, 1.0),
+        short: value_f32(field("short")) > 0.0,
+        held: value_f32(field("held")) > 0.0,
+    }
+}
+
+/// The slot's edge: a square with its corners cut, as `width` lines.
+fn cut_square(ctx: &mut DrawCtx, r: Rect, cut: f32, width: f32, color: Color) {
+    let (x0, y0, x1, y1) = (r.x, r.y, r.x + r.w, r.y + r.h);
+    let pts = [
+        Vec2::new(x0 + cut, y0),
+        Vec2::new(x1 - cut, y0),
+        Vec2::new(x1, y0 + cut),
+        Vec2::new(x1, y1 - cut),
+        Vec2::new(x1 - cut, y1),
+        Vec2::new(x0 + cut, y1),
+        Vec2::new(x0, y1 - cut),
+        Vec2::new(x0, y0 + cut),
+    ];
+    for i in 0..8 {
+        ctx.line(pts[i], pts[(i + 1) % 8], width, color, 0.0);
+    }
+}
+
+/// A spell slot: a dark square with cut corners in a fine double gold edge, its icon, the
+/// cooldown as a dark sweep with the seconds on it, its key in a small diamond on its foot.
+fn paint_slot(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
+    let Some(slot) = world.get::<GiltSlot>(e).cloned() else {
+        return;
+    };
+    let s = slot_data(world, &slot.bind);
+    let full = ctx.rect;
+    let px = ctx.px;
+    // A painter draws only inside its own rect: the square keeps a 10 px margin for its
+    // shadow and light, and the key's diamond hangs below it (a slot is laid out 16 px taller
+    // than wide).
+    let side = full.w.min(full.h - 16.0 * px) - 20.0 * px;
+    let r = Rect::new(full.center().x - side * 0.5, full.y + 10.0 * px, side, side);
+    let c = r.center();
+    let cut = r.w * 0.14;
+    let empty = s.icon.is_empty();
+    let lit = s.held || s.flash > 0.0;
+    // Shadow, a warm light round it when in hand or just cast.
+    ctx.shadow(r, cut, 8.0 * px, Color::hexa(0x000000a0));
+    if lit {
+        ctx.shadow(
+            r,
+            cut,
+            9.0 * px,
+            gold().with_alpha(0.18 + 0.30 * s.flash.max(if s.held { 0.6 } else { 0.0 })),
+        );
+    }
+    // The ground: near black, a little warmer in the middle; the corners cut by the edge.
+    ctx.rect(
+        r.inflate(-px),
+        umber().with_alpha(0.93),
+        cut * 0.6,
+        0.0,
+        Color::TRANSPARENT,
+    );
+    ctx.glow(
+        c,
+        r.w * 0.55,
+        Color::hex(0x4a3c22).with_alpha(if empty { 0.10 } else { 0.30 }),
+        1.4,
+    );
+    if !empty {
+        let pad = r.w * 0.15;
+        let tint = if s.short {
+            Color::hex(0x8a93a6).with_alpha(0.55)
+        } else if s.left > 0.0 {
+            // Recharging: the whole icon dims, the part still to come darker (below).
+            Color::hex(0x8f8574)
+        } else if lit {
+            Color::WHITE
+        } else {
+            Color::hex(0xe6dcc6)
+        };
+        ctx.icon(&s.icon, r.inflate(-pad), tint);
+        if s.flash > 0.0 {
+            ctx.glow(c, r.w * 0.5, gold_light().with_alpha(0.35 * s.flash), 1.2);
+        }
+    }
+    // The cooldown: the part still to run is dark, sweeping away clockwise from the top; a
+    // fine gold line on its leading edge.
+    if s.left > 0.0 && !empty {
+        let reach = r.w * 0.75;
+        let done = std::f32::consts::TAU * (1.0 - s.left);
+        let inner = r.inflate(-2.0 * px);
+        ctx.with_clip(inner, |ctx| {
+            // Twice: the UI blends in linear light, where one dark veil reads pale.
+            for _ in 0..2 {
+                ctx.ring(
+                    c,
+                    Vec2::splat(reach * 0.5),
+                    reach,
+                    Color::hexa(0x050403c8),
+                    done,
+                    std::f32::consts::TAU * s.left,
+                    0.0,
+                );
+            }
+            let edge = Vec2::new(done.sin(), -done.cos());
+            ctx.line(
+                c,
+                c + edge * reach,
+                1.4 * px,
+                gold_light().with_alpha(0.8),
+                0.0,
+            );
+        });
+        if s.secs >= 0.95 {
+            let spec = serif(
+                &format!("{}", s.secs.ceil() as i32),
+                r.w * 0.36,
+                700,
+                bright(),
+            );
+            shaded(ctx, &spec, c, Vec2::splat(0.5));
+        }
+    }
+    // The edge: a dark bed, the gold line, a fainter line inside it; lit in hand.
+    let edge = if lit { gold_light() } else { gold() };
+    let edge = if empty { edge.with_alpha(0.45) } else { edge };
+    cut_square(ctx, r, cut, 3.2 * px, Color::hexa(0x00000090));
+    cut_square(ctx, r, cut, if lit { 1.8 } else { 1.3 } * px, edge);
+    cut_square(
+        ctx,
+        r.inflate(-4.0 * px),
+        (cut - 2.0 * px).max(1.0),
+        0.8 * px,
+        gold().with_alpha(if empty { 0.10 } else { 0.30 }),
+    );
+    // A small diamond on the top edge's middle (and on the foot when there is no key): the
+    // gilt's one ornament.
+    if !empty {
+        jewel(ctx, Vec2::new(c.x, r.y), 3.4 * px, lit);
+        if s.key.is_empty() {
+            jewel(ctx, Vec2::new(c.x, r.y + r.h), 3.4 * px, lit);
+        }
+    }
+    // The key on the foot: a diamond holding its numeral.
+    if !s.key.is_empty() {
+        let at = Vec2::new(c.x, r.y + r.h + 1.0 * px);
+        let d = 12.5 * px;
+        diamond_fill(ctx, at, d + 1.5 * px, Color::hexa(0x000000a0));
+        diamond_fill(ctx, at, d, umber());
+        diamond_line(ctx, at, d, 1.2 * px, edge);
+        let spec = serif(
+            &s.key,
+            15.0 * px,
+            700,
+            if empty {
+                tan().with_alpha(0.6)
+            } else {
+                bright()
+            },
+        );
+        let size = ctx.measure(&spec);
+        ctx.label(&spec, at - size * 0.5 + Vec2::new(0.0, 0.5 * px));
+    }
+}
+
+/// The name of the spell just cast over a bar (`paint: "gilt_cast"`): the slot under `bind`
+/// (`spells`, slots `0..slots`) whose `flash` is highest names itself in gold serif, fading
+/// with it.
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GiltCast {
+    pub bind: String,
+    pub slots: u32,
+}
+
+fn paint_cast(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
+    let Some(cast) = world.get::<GiltCast>(e).cloned() else {
+        return;
+    };
+    let Some(d) = world.get_resource::<crate::data::UiData>() else {
+        return;
+    };
+    let best = (0..cast.slots)
+        .filter_map(|i| {
+            let k = format!("{}.{i}", cast.bind);
+            let f = value_f32(d.get(&format!("{k}.flash")));
+            let name = d.get_str(&format!("{k}.name"))?.to_string();
+            (f > 0.0 && !name.is_empty()).then_some((f, name))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0));
+    let Some((f, name)) = best else { return };
+    let r = ctx.rect;
+    let px = ctx.px;
+    let k = (f * 1.6).min(1.0);
+    let c = r.center();
+    ctx.faded(k, |ctx| {
+        let spec = serif(&name, 30.0 * px, 700, gold_light());
+        let box_ = shaded(ctx, &spec, c, Vec2::splat(0.5));
+        let y = box_.y + box_.h + 3.0 * px;
+        let half = box_.w * 0.5 + 26.0 * px;
+        let mid = Vec2::new(c.x, y);
+        rule(ctx, mid, half, gold().with_alpha(0.85));
+        rule(ctx, mid, -half, gold().with_alpha(0.85));
+        jewel(ctx, mid, 3.4 * px, true);
+    });
+}
+
 /// Registers the gilt painters.
 pub fn add_painters(p: &mut Painters) {
+    p.add("gilt_slot", paint_slot);
+    p.add("gilt_cast", paint_cast);
     p.add("gilt_portrait", paint_portrait);
     p.add("gilt_bar", paint_bar);
     p.add("gilt_diamond", paint_diamond);

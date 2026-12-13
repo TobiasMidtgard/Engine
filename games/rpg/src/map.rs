@@ -263,6 +263,91 @@ fn compound_roofs(world: &mut World, site: &Site) -> Vec<MapFeature> {
         .collect()
 }
 
+/// How far round the player the map draws roads, roofs and trees, m.
+const AROUND_PLAYER: f64 = 180.0;
+
+/// The road network's stretches near `at` (the villages' lanes and the roads between).
+fn roads_near(world: &World, at: DVec3) -> Vec<MapFeature> {
+    let Some(roads) = world.get_resource::<engine_npc::roads::NavRoads>() else {
+        return Vec::new();
+    };
+    let p0 = DVec2::new(at.x, at.z);
+    let reach = AROUND_PLAYER + 60.0;
+    roads
+        .edges
+        .iter()
+        .filter_map(|&(a, b)| {
+            let (a, b) = (
+                *roads.points.get(a as usize)?,
+                *roads.points.get(b as usize)?,
+            );
+            let near = a.distance(p0) < reach || b.distance(p0) < reach;
+            near.then(|| MapFeature::line(FeatureKind::Path, vec![[a.x, a.y], [b.x, b.y]], 3.6))
+        })
+        .collect()
+}
+
+/// The roofs of the houses near `at` that have rooms inside (one roof over a house's floors
+/// and cellar), leaving out any the farm's plan already drew.
+fn roofs_near(world: &mut World, at: DVec3, drawn: &[MapFeature]) -> Vec<MapFeature> {
+    let mut boxes: Vec<([f64; 2], [f64; 2], f64)> = Vec::new();
+    let mut q = world.query::<(&engine::world::interior::Room, &Transform)>();
+    for (room, t) in q.iter(world) {
+        if !room.indoor {
+            continue;
+        }
+        let x = t.rotation * Vec3::X;
+        let yaw = f64::from((-x.z).atan2(x.x));
+        for b in &room.boxes {
+            let c = t.translation + (t.rotation * b.center).as_dvec3();
+            if DVec2::new(c.x - at.x, c.z - at.z).length() > AROUND_PLAYER {
+                continue;
+            }
+            let half = [
+                f64::from(b.half_extents.x) + 0.3,
+                f64::from(b.half_extents.z) + 0.3,
+            ];
+            boxes.push(([c.x, c.z], half, yaw));
+        }
+    }
+    let inside = |p: [f64; 2], (c, h, yaw): &([f64; 2], [f64; 2], f64)| {
+        let (sn, cs) = yaw.sin_cos();
+        let (dx, dz) = (p[0] - c[0], p[1] - c[1]);
+        let (x, z) = (dx * cs - dz * sn, dx * sn + dz * cs);
+        x.abs() <= h[0] + 0.5 && z.abs() <= h[1] + 0.5
+    };
+    let already: Vec<([f64; 2], [f64; 2], f64)> = drawn
+        .iter()
+        .filter(|f| f.kind == FeatureKind::Building)
+        .filter_map(|f| match &f.shape {
+            localmap::Shape::Box { center, half, yaw } => Some((
+                *center,
+                [f64::from(half[0]), f64::from(half[1])],
+                f64::from(*yaw),
+            )),
+            _ => None,
+        })
+        .collect();
+    boxes.sort_by(|a, b| (b.1[0] * b.1[1]).total_cmp(&(a.1[0] * a.1[1])));
+    let mut kept: Vec<([f64; 2], [f64; 2], f64)> = Vec::new();
+    for b in boxes {
+        if already.iter().any(|k| inside(b.0, k)) {
+            continue;
+        }
+        let corners = ring(b.0, b.1, b.2);
+        let covered = kept.iter().any(|k| {
+            let grown = (k.0, [k.1[0] + 0.2, k.1[1] + 0.2], k.2);
+            corners[..4].iter().all(|p| inside(*p, &grown))
+        });
+        if !covered {
+            kept.push(b);
+        }
+    }
+    kept.into_iter()
+        .map(|(c, h, yaw)| MapFeature::building(c, [h[0] as f32, h[1] as f32], yaw as f32, ""))
+        .collect()
+}
+
 /// The player's place and heading, the trees and the farmer now and then, and M for the map
 /// (`Update`).
 pub fn update(world: &mut World) {
@@ -401,9 +486,22 @@ fn refresh(world: &mut World) {
     let site = world.get_resource::<Site>().copied().unwrap_or_default();
     let mut features = world.resource::<MapState>().built.clone();
     features.extend(compound_roofs(world, &site));
+    // Wherever the player is, the map draws what is round them too: the roads, the roofs of
+    // the houses that have rooms, and the trees (the farm's own plan is drawn in full).
+    let player = crate::flow::hero(world)
+        .and_then(|h| world.get::<GlobalTransform>(h))
+        .map(|t| t.translation());
+    if let Some(at) = player {
+        features.extend(roads_near(world, at));
+        features.extend(roofs_near(world, at, &features));
+    }
     let near = |p: DVec3| {
         let d = p - site.origin;
-        (d.x * d.x + d.z * d.z).sqrt() < TREES_WITHIN
+        let by_player = player.is_some_and(|a| {
+            let e = p - a;
+            (e.x * e.x + e.z * e.z).sqrt() < AROUND_PLAYER
+        });
+        (d.x * d.x + d.z * d.z).sqrt() < TREES_WITHIN || by_player
     };
     let mut q = world.query::<(&engine_foliage::Plant, &GlobalTransform)>();
     for (plant, t) in q.iter(world) {

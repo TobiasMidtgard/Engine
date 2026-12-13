@@ -6,8 +6,8 @@
 use serde::Serialize;
 
 use super::{
-    GiltBar, GiltCompass, GiltDiamond, GiltMinimap, GiltPortrait, GiltRow, GiltSmoke, bright,
-    gold_light, ivory,
+    GiltBar, GiltCast, GiltCompass, GiltDiamond, GiltMinimap, GiltPortrait, GiltRow, GiltSlot,
+    GiltSmoke, bright, gold_light, ivory,
 };
 use crate::color::Color;
 use crate::el::El;
@@ -411,4 +411,67 @@ pub fn menu_ground(rows: usize) -> El {
             }),
         )
         .child(smoke_at([-60.0, 325.0, 520.0, h], 1, 0.55, 0))
+}
+
+/// Bottom middle: a spell or ability bar of `slots` gilt slots (keys 1-8), each reading the
+/// data under `{bind_prefix}.N` ([`GiltSlot`]: icon, key, cooldown, total, flash, short,
+/// held; `{bind_prefix}.count` hides the slots past it), on a band of smoke with a gold rule,
+/// and the name of the spell just cast over it ([`GiltCast`]: `{bind_prefix}.N.name`).
+pub fn hotbar(id: &str, bind_prefix: &str, slots: usize) -> El {
+    // A slot's square is 72 px; its painted rect keeps 10 px round it and 16 px under it
+    // for the key.
+    const SLOT: f32 = 92.0;
+    let row = (0..slots).fold(
+        El::new()
+            .class("row")
+            .with_style(|s| s.gap(0.0).pick(Pick::Ignore)),
+        |row, i| {
+            row.child(
+                painted(
+                    "gilt_slot",
+                    "GiltSlot",
+                    &GiltSlot {
+                        bind: format!("{bind_prefix}.{i}"),
+                    },
+                )
+                .id(format!("{id}:{i}"))
+                .with_style(|s| s.size(SLOT, SLOT + 16.0)),
+            )
+        },
+    );
+    let w = SLOT * slots as f32;
+    El::new()
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(0.0)
+                .right(0.0)
+                .bottom(14.0)
+                .row()
+                .justify(Justify::Center)
+                .pick(Pick::Ignore)
+        })
+        .child(
+            El::new()
+                .id(id)
+                .class("col")
+                .with_style(move |s| {
+                    s.size(w, 160.0)
+                        .gap(0.0)
+                        .align_items(Align::Center)
+                        .pick(Pick::Ignore)
+                })
+                .child(smoke_at([-120.0, 58.0, w + 240.0, 104.0], 0, 0.62, 0))
+                .child(
+                    painted(
+                        "gilt_cast",
+                        "GiltCast",
+                        &GiltCast {
+                            bind: bind_prefix.into(),
+                            slots: slots as u32,
+                        },
+                    )
+                    .with_style(move |s| s.size(w, 52.0)),
+                )
+                .child(row),
+        )
 }

@@ -501,8 +501,17 @@ fn build(world: &mut World, st: &InventoryScreen) -> El {
             El::new()
                 .class("col")
                 .with_style(|s| s.gap(0.0))
-                .child(widgets::stat_row("Armor", &format!("{armor:.0}"), None))
-                .child(widgets::stat_row("Damage", &format!("{damage:.0}"), None))
+                // Rounded first and + 0.0, so nothing worn reads "0", not "-0".
+                .child(widgets::stat_row(
+                    "Armor",
+                    &format!("{}", armor.round() + 0.0),
+                    None,
+                ))
+                .child(widgets::stat_row(
+                    "Damage",
+                    &format!("{}", damage.round() + 0.0),
+                    None,
+                ))
                 .child(widgets::stat_row(
                     "Speed",
                     &format!(
@@ -735,7 +744,11 @@ pub fn build_screen(world: &mut World, args: &Value) -> Result<Entity, String> {
                 .position(|s| s.as_ref().is_some_and(|s| s.item == *id))
         }),
         Some(v) => v.as_u64().map(|i| i as usize),
-        None => None,
+        // Nothing asked for: the first thing carried, so the details panel opens full
+        // instead of on a hint.
+        None => snapshot
+            .as_ref()
+            .and_then(|inv| inv.slots.iter().position(Option::is_some)),
     }
     .map(SlotRef::Bag);
     let st = InventoryScreen {

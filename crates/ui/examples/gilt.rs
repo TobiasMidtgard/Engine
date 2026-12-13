@@ -246,6 +246,29 @@ fn main() {
         ] {
             d.set(k, v.to_string());
         }
+        // A spell bar: six spells, one cooling down, one just cast, one held, one short.
+        let spells = [
+            ("fire", "Firebolt", 0.0, 0.0, 0.0, false, false),
+            ("frost", "Frost lance", 4.2, 8.0, 0.0, false, false),
+            ("storm", "Arc", 0.0, 0.0, 0.8, false, false),
+            ("heal", "Mend", 0.0, 0.0, 0.0, false, true),
+            ("ward", "Ward", 0.0, 0.0, 0.0, false, false),
+            ("light", "Lantern", 0.0, 0.0, 0.0, true, false),
+            ("stone", "Stoneskin", 0.0, 0.0, 0.0, false, false),
+        ];
+        for (i, (icon, name, cd, total, flash, short, held)) in spells.iter().enumerate() {
+            let k = format!("spells.{i}");
+            d.set(&format!("{k}.icon"), format!("gilt_spell_{icon}"));
+            d.set(&format!("{k}.name"), name.to_string());
+            d.set(&format!("{k}.key"), (i + 1).to_string());
+            d.set(&format!("{k}.cooldown"), *cd);
+            d.set(&format!("{k}.total"), *total);
+            d.set(&format!("{k}.flash"), *flash);
+            d.set(&format!("{k}.short"), *short);
+            d.set(&format!("{k}.held"), *held);
+        }
+        d.set("spells.7.key", "8");
+        d.set("spells.count", 8.0);
     }
     app.world.insert_resource(village());
     app.world.spawn((
@@ -312,7 +335,8 @@ fn main() {
                 "{rpg.quest_dist}",
             )
             .with_style(|s| s.opacity(1.0)),
-        );
+        )
+        .child(blocks::hotbar("gilt_spells", "spells", 8));
     let spawn = |app: &mut App, key: &str, layer: i32, el: &El| {
         if let Err(e) = engine_ui::screens::spawn_screen(&mut app.world, screen(key, layer), el) {
             eprintln!("{key}: {e}");

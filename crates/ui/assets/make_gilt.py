@@ -442,6 +442,48 @@ STATUS = {
 }
 
 
+def snowflake():
+    """Six arms, each with two pairs of short branches."""
+    import math
+    parts = []
+    for i in range(6):
+        a = math.radians(60 * i)
+        dx, dy = math.sin(a), -math.cos(a)
+        tip = (32 + 27 * dx, 32 + 27 * dy)
+        parts.append(f"M32 32 L{tip[0]:.2f} {tip[1]:.2f}")
+        for at, reach in ((13.0, 8.0), (20.5, 6.0)):
+            base = (32 + at * dx, 32 + at * dy)
+            for side in (-1, 1):
+                b = a + side * math.radians(42)
+                end = (base[0] + reach * math.sin(b), base[1] - reach * math.cos(b))
+                parts.append(f"M{base[0]:.2f} {base[1]:.2f} L{end[0]:.2f} {end[1]:.2f}")
+    return (
+        f'<path d="{" ".join(parts)}" stroke="G" stroke-width="3.4" stroke-linecap="round" fill="none"/>'
+        f'<path d="{dia(32, 32, 6.5)}" fill="G"/><path d="{dia(32, 32, 2.6)}" fill="K"/>'
+    )
+
+
+# The spells (64): solid gold shapes in the menu's manner, one for each kind of magic the
+# hero can slot (fire, frost, storm, heal, ward, light, stone, shadow).
+SPELLS = {
+    # A flame with a hotter heart cut out of it.
+    "fire": '<path d="M32 4 C36 14 47 20.5 48.4 34 C49.6 47 41.4 59 32 59 C22.6 59 14.4 47.6 15.6 36 C16.4 28.4 20.6 23 24 17.6 C25 23.6 27.2 27 30.2 28.2 C28.8 19.4 29.8 11.4 32 4 Z" fill="G"/><path d="M32 30.4 C35.4 36.4 40.4 39.6 40.4 46.4 C40.4 51.6 36.6 54.8 32 54.8 C27.4 54.8 23.6 51.6 23.6 46.4 C23.6 41.2 27.8 38 32 30.4 Z" fill="K"/>',
+    "frost": snowflake(),
+    # A cloud and the bolt out of it.
+    "storm": '<path d="M14.6 26.4 C14.6 18.8 20.6 13.8 27.4 14.8 C30.4 8.8 36.4 6.2 42.4 8.6 C47.8 10.6 50.8 15.6 50.4 20.6 C55.2 21.6 58.2 25.6 57.8 30 C57.4 34.6 53.4 37.6 49 37.6 H17.6 C12.6 37.2 9.6 33.6 10 29.6 C10.4 27.8 12.4 26.6 14.6 26.4 Z" fill="G"/><path d="M34 31 L24.4 48.6 H31.4 L27 61.4 L42.4 42.4 H34.6 L39.8 31 Z" fill="G" stroke="E" stroke-width="2"/><path d="M18 31 C24 33 40 33 48 30.6" fill="none" stroke="K" stroke-width="1.6" stroke-linecap="round"/>',
+    # A drop with a cross cut out of it.
+    "heal": '<path d="M32 4.6 C40.4 17.6 50.4 28 50.4 40.4 C50.4 51.4 42.2 59.4 32 59.4 C21.8 59.4 13.6 51.4 13.6 40.4 C13.6 28 23.6 17.6 32 4.6 Z" fill="G"/><path d="M29 29.4 H35 V36.8 H42.4 V42.8 H35 V50.2 H29 V42.8 H21.6 V36.8 H29 Z" fill="K"/>',
+    # A shield with an inner edge and a star on it.
+    "ward": '<path d="M32 4 L54.4 11.4 V30 C54.4 44.4 45.4 54.4 32 60.4 C18.6 54.4 9.6 44.4 9.6 30 V11.4 Z" fill="G"/><path d="M32 10.6 L48.4 16 V30 C48.4 40.6 42 48.8 32 53.8 C22 48.8 15.6 40.6 15.6 30 V16 Z" fill="none" stroke="K" stroke-width="2"/><path d="' + star4(32, 31, 12.5, 0.22, 1.2) + '" fill="K"/>',
+    # A radiant star over a smaller one turned between its points.
+    "light": '<path d="' + star4(32, 32, 29, 0.15) + '" fill="G"/><path d="' + star4(32, 32, 19, 0.26) + '" fill="G" transform="rotate(45 32 32)"/><circle cx="32" cy="32" r="8.4" fill="none" stroke="K" stroke-width="1.8"/><circle cx="32" cy="32" r="3.2" fill="K"/>',
+    # A cut stone, its facets marked, on the ground.
+    "stone": '<path d="M12.4 46 L8 31 L18.4 15.6 L36.4 9 L52.4 17.4 L57.6 33.6 L50.4 48.4 L30 54.4 Z" fill="G"/><path d="M18.4 15.6 L26.4 30.4 L36.4 9 M26.4 30.4 L8 31 M26.4 30.4 L40.4 34.4 L52.4 17.4 M40.4 34.4 L57.6 33.6 M40.4 34.4 L30 54.4 M26.4 30.4 L12.4 46" fill="none" stroke="K" stroke-width="1.7" stroke-linejoin="round"/><path d="M5 59.6 H59" stroke="G" stroke-width="2.6" stroke-linecap="round"/>',
+    # An open eye with a slit pupil.
+    "shadow": '<path d="M3.6 32 C13.6 18 23.6 12.6 32 12.6 C40.4 12.6 50.4 18 60.4 32 C50.4 46 40.4 51.4 32 51.4 C23.6 51.4 13.6 46 3.6 32 Z M11.4 32 C18.6 41.4 25.4 45.4 32 45.4 C38.6 45.4 45.4 41.4 52.6 32 C45.4 22.6 38.6 18.6 32 18.6 C25.4 18.6 18.6 22.6 11.4 32 Z" fill="G" fill-rule="evenodd"/><circle cx="32" cy="32" r="9.6" fill="G"/><path d="M32 23.6 C34.4 27 34.4 37 32 40.4 C29.6 37 29.6 27 32 23.6 Z" fill="K"/><path d="M32 2 V8.6 M14 7.6 L18 13 M50 7.6 L46 13 M32 62 V55.4" stroke="G" stroke-width="2.2" stroke-linecap="round"/>',
+}
+
+
 def glyph(shape, metal):
     defs = gold(64, "g") if metal == "line" else gold_flat(64, "g")
     body = (
@@ -651,6 +693,8 @@ def main():
         write(root, f"icons/gilt_{name}.svg", glyph(shape, "flat"))
     for name, shape in STATUS.items():
         write(root, f"icons/gilt_status_{name}.svg", glyph(shape, "line"))
+    for name, shape in SPELLS.items():
+        write(root, f"icons/gilt_spell_{name}.svg", glyph(shape, "flat"))
     for name, make in FRAMES.items():
         write(root, f"frames/{name}.svg", make())
 

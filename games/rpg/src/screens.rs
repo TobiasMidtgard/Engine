@@ -531,37 +531,48 @@ fn sheet(world: &mut World) -> El {
                 ),
         );
     }
+    // The hero's picture in the HUD's gilt diamond beside the name, the level under it.
+    let portrait = world
+        .resource::<engine_ui::UiData>()
+        .get_str("player.portrait")
+        .unwrap_or("portrait:hood")
+        .to_string();
     let left = meridian::plate()
         .class("col")
         .with_style(|s| s.width(400.0).padding([22.0, 22.0]).gap(6.0))
-        .child(display(
-            if p.name.is_empty() { "Wren" } else { &p.name },
-            36.0,
-            Colors::text(),
-        ))
-        .child(small(
-            format!(
-                "{origin}  ·  {}",
-                title_cap(&format!("{:?}", p.being).to_lowercase())
-            ),
-            15.0,
-            Colors::accent_light(),
-        ))
         .child(
             El::new()
                 .class("row")
-                .with_style(|s| {
-                    s.gap(12.0)
-                        .align_items(Align::Center)
-                        .margin([8.0, 0.0, 4.0, 0.0])
-                })
-                .child(meridian::badge("star", 40.0))
+                .with_style(|s| s.gap(14.0).align_items(Align::Center))
+                .child(
+                    El::new()
+                        .paint("gilt_portrait")
+                        .attach(
+                            "GiltPortrait",
+                            &engine_ui::gilt::GiltPortrait { picture: portrait },
+                        )
+                        .with_style(|s| s.size(112.0, 112.0).shrink(0.0))
+                        .pick_ignore(),
+                )
                 .child(
                     El::new()
                         .class("col")
                         .with_style(|s| s.gap(4.0).grow(1.0))
+                        .child(display(
+                            if p.name.is_empty() { "Wren" } else { &p.name },
+                            36.0,
+                            Colors::text(),
+                        ))
+                        .child(small(
+                            format!(
+                                "{origin}  ·  {}",
+                                title_cap(&format!("{:?}", p.being).to_lowercase())
+                            ),
+                            15.0,
+                            Colors::accent_light(),
+                        ))
                         .child(small(format!("Level {}", p.level), 18.0, Colors::text()))
-                        .child(meridian::meter(250.0, p.fraction())),
+                        .child(meridian::meter(200.0, p.fraction())),
                 ),
         )
         .child(stat("Attribute points", p.attribute_points.to_string()))
