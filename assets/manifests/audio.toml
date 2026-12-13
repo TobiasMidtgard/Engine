@@ -4106,3 +4106,84 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/noah0189/sounds/264499/"
 author = "noah0189"
 # Street players (crowd_ooh): A crowd's oohs and ahhs.
+
+[[file]]
+path = "audio/foley/weather/eleonora_diana_hail_ground_274093.ogg"
+url = "https://cdn.freesound.org/previews/274/274093_1357811-hq.ogg"
+sha256 = "36ca3d15939947d9db671d7db02c767cc20259e57e9c15b511047f52b02a166c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/eleonora_diana/sounds/274093/"
+author = "eleonora_diana"
+# Weather (hail_ground): Hail heard from a balcony in Turin.
+
+[[file]]
+path = "audio/foley/weather/urkki69_hail_ground_822760.ogg"
+url = "https://cdn.freesound.org/previews/822/822760_12244617-hq.ogg"
+sha256 = "fe91b363cbc74493208326f4a73c3a48fc7eb4e05e53c742a7275a5842f66d59"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Urkki69/sounds/822760/"
+author = "Urkki69"
+# Weather (hail_ground): A hail shower on a patio: wooden deck, plastic cover, metal lid.
+
+[[file]]
+path = "audio/foley/weather/flyingmarmot_hail_metal_609901.ogg"
+url = "https://cdn.freesound.org/previews/609/609901_2724967-hq.ogg"
+sha256 = "b1c30667d38f060be67da6d898666dc08305404c89300e7e11ae3242961dd455"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FlyingMarmot/sounds/609901/"
+author = "FlyingMarmot"
+# Weather (hail_metal): Graupel on a tin roof.
+
+[[file]]
+path = "audio/foley/weather/sadiquecat_hail_roof_730271.ogg"
+url = "https://cdn.freesound.org/previews/730/730271_5287430-hq.ogg"
+sha256 = "35c8484c95509ab0ba77ef969cc69630e3394385649156eb6983f5dfe608e6f5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sadiquecat/sounds/730271/"
+author = "Sadiquecat"
+# Weather (hail_roof): Hail on a translucent plastic roof, long.
+
+[[file]]
+path = "audio/foley/weather/klankbeeld_hail_roof_347003.ogg"
+url = "https://cdn.freesound.org/previews/347/347003_1648170-hq.ogg"
+sha256 = "5cd13a81ca1378423cc92ffcc0cb41eb982dd2a80f3b9159d5ee93aad22f400f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/klankbeeld/sounds/347003/"
+author = "klankbeeld"
+# Weather (hail_roof): Hail on a barn's corrugated roof, heard inside.
+
+[[file]]
+path = "audio/foley/weather/joly1_hail_roof_81452.ogg"
+url = "https://cdn.freesound.org/previews/81/81452_466559-hq.ogg"
+sha256 = "65369576ef272ce0151cf07ab800da9dfcccb05d93146aed59e53e08335a47e8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/joly1/sounds/81452/"
+author = "joly1"
+# Weather (hail_roof): Hail tapping on a roof window, from the attic.
+
+[[file]]
+path = "audio/foley/weather/martypinso_blizzard_22606.ogg"
+url = "https://cdn.freesound.org/previews/22/22606_85523-hq.ogg"
+sha256 = "ed18cde816ba79a9274196f9e690af8d7d88e602ecd9d85d4c4dd3a53cf87066"
+license = "CC0-1.0"
+source = "https://freesound.org/people/martypinso/sounds/22606/"
+author = "martypinso"
+# Weather (blizzard): A heavy snowstorm: snow sliding over snow in high wind.
+
+[[file]]
+path = "audio/foley/weather/ylearkisto_blizzard_243348.ogg"
+url = "https://cdn.freesound.org/previews/243/243348_4415905-hq.ogg"
+sha256 = "80b54f892d303826fe19faa04a9fd22b94876b4b5a56a651cac2bcd3c4971c17"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/243348/"
+author = "YleArkisto"
+# Weather (blizzard): A snowstorm, snow drifting and hissing in a whistling wind.
+
+[[file]]
+path = "audio/foley/weather/joshuarlyon_sleet_558415.ogg"
+url = "https://cdn.freesound.org/previews/558/558415_4440061-hq.ogg"
+sha256 = "8a2b2f2f917528452b2db9e5c792a399ae4c05eb256ed51b57c88d373178498f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/joshuarlyon/sounds/558415/"
+author = "joshuarlyon"
+# Weather (sleet): A sleet storm from a front porch, long and steady.

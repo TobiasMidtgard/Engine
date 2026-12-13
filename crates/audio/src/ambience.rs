@@ -43,7 +43,8 @@ struct Drop {
 }
 
 /// Rain around the listener. Parameters: `intensity` (mm/h), and what the rain falls on as
-/// fractions: `soft` (vegetation, soil), `hard` (stone, wood), `water`, `metal`.
+/// fractions: `soft` (vegetation, soil), `hard` (stone, wood), `water`, `metal`; `slush` (0..1,
+/// sleet: that share of the drops land as soft wet splats, with no ring or bubble).
 pub struct RainSound {
     fs: f32,
     rng: Noise,
@@ -55,6 +56,7 @@ pub struct RainSound {
     bed_hp: [Biquad; 2],
     rumble: [Biquad; 2],
     drops: Vec<Drop>,
+    slush: f32,
 }
 
 impl RainSound {
@@ -73,6 +75,7 @@ impl RainSound {
             bed_hp: [Biquad::highpass(fs, 700.0, 0.7); 2],
             rumble: [Biquad::lowpass(fs, 380.0, 0.7); 2],
             drops: Vec::with_capacity(MAX_DROPS),
+            slush: 0.0,
         }
     }
 
@@ -143,6 +146,13 @@ impl RainSound {
                 d.res = Resonator::new(fs, rng.range(1_800.0, 5_000.0), rng.range(0.08, 0.25));
             }
         }
+        // Sleet: a wet clot of ice lands as a soft splat.
+        if self.slush > 0.0 && rng.uniform() < self.slush {
+            d.kind = DropKind::Tick;
+            d.len = (rng.range(0.002, 0.005) * fs) as u32;
+            d.filter = Biquad::bandpass(fs, rng.range(700.0, 1_800.0), 0.8);
+            d.amp *= 1.3;
+        }
         d.left = d.len.max(1);
         if self.drops.len() < MAX_DROPS {
             self.drops.push(d);
@@ -168,6 +178,7 @@ impl Sound for RainSound {
             "hard" => self.mix_target[1] = value.max(0.0),
             "water" => self.mix_target[2] = value.max(0.0),
             "metal" => self.mix_target[3] = value.max(0.0),
+            "slush" => self.slush = value.clamp(0.0, 1.0),
             _ => {}
         }
     }

@@ -17,6 +17,7 @@ use crate::ambience::{RainSound, WindSound};
 use crate::dsp::{Noise, to_db};
 use crate::effects::{ExplosionSound, WhizSound, WhooshSound};
 use crate::footstep::{FootstepSound, Step, SurfaceSound};
+use crate::hail::{BedStretch, HailSound, SnowSound};
 use crate::mixer::{Bus, Clock, Command, VoiceId};
 use crate::roof::{RoofKind, RoofRainSound, RunoffSound};
 use crate::samples::RecordedSteps;
@@ -590,6 +591,58 @@ pub(crate) struct AmbienceState {
     /// Water off the eaves at the doors and windows of the room the listener is in.
     runoff: Vec<(Entity, VoiceId)>,
     next_runoff_scan: f64,
+    /// Hail around you and its recorded bed; snow driven by the wind and its bed; the roof's
+    /// recorded hail (and which recording it is).
+    hail: VoiceId,
+    hail_bed: VoiceId,
+    sleet_bed: VoiceId,
+    snow: VoiceId,
+    snow_bed: VoiceId,
+    roof_bed: VoiceId,
+    roof_bed_path: &'static str,
+}
+
+/// A recorded bed kept playing at `level` (started once its recording has loaded, stopped at
+/// level 0): the first of `beds`, or the one `seed` picks.
+fn keep_bed(
+    audio: &mut Audio,
+    recordings: &mut crate::recordings::Recordings,
+    id: &mut VoiceId,
+    beds: &[BedStretch],
+    level: f32,
+    outdoors: bool,
+) -> Option<&'static str> {
+    if level <= 0.0 || beds.is_empty() {
+        if !id.is_none() {
+            audio.stop(*id, 2.5);
+            *id = VoiceId::NONE;
+        }
+        return None;
+    }
+    if !audio.is_playing(*id) {
+        let seed = audio.next_seed();
+        let b = &beds[seed as usize % beds.len()];
+        let rec = if audio.is_offline() {
+            recordings.wait(b.path, 5.0)
+        } else {
+            recordings.loaded(b.path)
+        };
+        let Some(rec) = rec else {
+            recordings.get(b.path);
+            return None;
+        };
+        let fs = audio.sample_rate();
+        let bed = crate::hail::Bed::new(&rec, b.from, b.to, b.rms, fs, seed)?;
+        let mut o = PlayOptions::ambience().fade_in(2.0);
+        if outdoors {
+            o = o.outdoors();
+        }
+        *id = audio.play(bed, o);
+        audio.set_param(*id, "level", level);
+        return Some(b.path);
+    }
+    audio.set_param(*id, "level", level);
+    None
 }
 
 /// Eaves farther than this from the listener aren't heard pouring, meters.
@@ -641,6 +694,7 @@ pub(crate) fn weather_ambience(
     strikes: Res<thunder::Strikes>,
     indoors: Option<Res<engine_world::Indoors>>,
     canopy: Res<crate::woods::Canopy>,
+    mut recordings: ResMut<crate::recordings::Recordings>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<AmbienceState>,
 ) {
@@ -650,9 +704,18 @@ pub(crate) fn weather_ambience(
     let state = &mut *state;
     if !settings.weather_ambience {
         let runoff = state.runoff.drain(..).map(|(_, id)| id);
+        let more = [
+            std::mem::take(&mut state.hail),
+            std::mem::take(&mut state.hail_bed),
+            std::mem::take(&mut state.sleet_bed),
+            std::mem::take(&mut state.snow),
+            std::mem::take(&mut state.snow_bed),
+            std::mem::take(&mut state.roof_bed),
+        ];
         for id in [state.rain, state.wind, state.roof]
             .into_iter()
             .chain(runoff)
+            .chain(more)
         {
             if !id.is_none() {
                 audio.stop(id, 1.0);
@@ -669,22 +732,53 @@ pub(crate) fn weather_ambience(
     let up = env.up(p);
     let roof = physics.raycast(p, up, 40.0, &QueryFilter::default());
 
-    // Rain.
-    let rain = if w.is_raining() || w.precipitation_kind == PrecipitationKind::Hail {
+    // Rain (and sleet), and hail.
+    let rain = if w.is_raining() {
         w.precipitation_mm_h
+    } else {
+        0.0
+    };
+    let hail = if w.precipitation_kind == PrecipitationKind::Hail {
+        w.precipitation_mm_h
+    } else {
+        0.0
+    };
+    let sleet = if w.precipitation_kind == PrecipitationKind::Sleet {
+        1.0
     } else {
         0.0
     };
     let indoors = indoors.as_deref();
     let room = indoors.and_then(|i| i.room_at(p)).filter(|r| r.indoor);
-    if rain > 0.02 {
-        if !audio.is_playing(state.rain) {
-            let seed = audio.next_seed();
-            state.rain = audio.play(
-                RainSound::new(fs, seed),
-                PlayOptions::ambience().outdoors().fade_in(2.0),
-            );
-        }
+    if rain > 0.02 || hail > 0.02 {
+        let (id, falls) = if hail > 0.02 {
+            if !state.rain.is_none() {
+                audio.stop(state.rain, 3.0);
+                state.rain = VoiceId::NONE;
+            }
+            if !audio.is_playing(state.hail) {
+                let seed = audio.next_seed();
+                state.hail = audio.play(
+                    HailSound::new(fs, seed),
+                    PlayOptions::ambience().outdoors().fade_in(2.0),
+                );
+            }
+            (state.hail, hail)
+        } else {
+            if !state.hail.is_none() {
+                audio.stop(state.hail, 3.0);
+                state.hail = VoiceId::NONE;
+            }
+            if !audio.is_playing(state.rain) {
+                let seed = audio.next_seed();
+                state.rain = audio.play(
+                    RainSound::new(fs, seed),
+                    PlayOptions::ambience().outdoors().fade_in(2.0),
+                );
+            }
+            audio.set_param(state.rain, "slush", sleet);
+            (state.rain, rain)
+        };
         // The rain around you, on what it falls on (not the floors of houses).
         let mut mix = [0.0f32; 4];
         let mut open = 0.0;
@@ -711,23 +805,66 @@ pub(crate) fn weather_ambience(
         if open == 0.0 {
             mix[1] = 1.0;
         }
-        let id = state.rain;
         // Under a porch roof the rain falls a step away instead of on you.
         let porch = roof.is_some() && room.is_none();
         // Under trees the crowns catch much of it (heard as patter and drips in `woods`).
         let caught = 1.0 - canopy.interception;
-        audio.set_param(
-            id,
-            "intensity",
-            rain * caught * if porch { 0.75 } else { 1.0 },
-        );
+        let falling = falls * caught * if porch { 0.75 } else { 1.0 };
+        audio.set_param(id, "intensity", falling);
         let total = mix.iter().sum::<f32>().max(1.0);
         for (i, name) in ["soft", "hard", "water", "metal"].into_iter().enumerate() {
             audio.set_param(id, name, mix[i] / total);
         }
-    } else if !state.rain.is_none() {
-        audio.stop(state.rain, 3.0);
-        state.rain = VoiceId::NONE;
+        // Recorded hail under the stones.
+        let level = if hail > 0.02 {
+            crate::hail::hail_bed_level(falling)
+        } else {
+            0.0
+        };
+        keep_bed(
+            &mut audio,
+            &mut recordings,
+            &mut state.hail_bed,
+            crate::hail::HAIL_BEDS,
+            level,
+            true,
+        );
+        let level = if hail <= 0.02 && sleet > 0.0 {
+            crate::hail::sleet_bed_level(falling) * sleet
+        } else {
+            0.0
+        };
+        keep_bed(
+            &mut audio,
+            &mut recordings,
+            &mut state.sleet_bed,
+            crate::hail::SLEET_BEDS,
+            level,
+            true,
+        );
+    } else {
+        for id in [&mut state.rain, &mut state.hail] {
+            if !id.is_none() {
+                audio.stop(*id, 3.0);
+                *id = VoiceId::NONE;
+            }
+        }
+        keep_bed(
+            &mut audio,
+            &mut recordings,
+            &mut state.hail_bed,
+            crate::hail::HAIL_BEDS,
+            0.0,
+            true,
+        );
+        keep_bed(
+            &mut audio,
+            &mut recordings,
+            &mut state.sleet_bed,
+            crate::hail::SLEET_BEDS,
+            0.0,
+            true,
+        );
     }
 
     // The roof over you drumming: what it's made of, how high it is.
@@ -741,8 +878,9 @@ pub(crate) fn weather_ambience(
         (_, Some(_)) => Some((RoofKind::Wood, 3.0)),
         _ => None,
     };
+    let on_roof = rain.max(hail);
     match over {
-        Some((kind, height)) if rain > 0.02 => {
+        Some((kind, height)) if on_roof > 0.02 => {
             if state.roof_kind != Some(kind) || !audio.is_playing(state.roof) {
                 if !state.roof.is_none() {
                     audio.stop(state.roof, 1.0);
@@ -754,8 +892,38 @@ pub(crate) fn weather_ambience(
                 );
                 state.roof_kind = Some(kind);
             }
-            audio.set_param(state.roof, "intensity", rain);
+            audio.set_param(state.roof, "intensity", on_roof);
             audio.set_param(state.roof, "height", height);
+            audio.set_param(state.roof, "hail", if hail > 0.02 { 1.0 } else { 0.0 });
+            // Recorded hail drumming on the roof (tin, or tiles and boards).
+            let beds = if kind == RoofKind::Metal {
+                crate::hail::METAL_HAIL_BEDS
+            } else {
+                crate::hail::ROOF_HAIL_BEDS
+            };
+            let level = if hail > 0.02 && kind != RoofKind::Thatch {
+                0.9 * crate::hail::hail_bed_level(hail) * RoofRainSound::height_gain(height)
+            } else {
+                0.0
+            };
+            // A different roof: its own recording.
+            if beds.first().is_some_and(|b| b.path != state.roof_bed_path)
+                && !state.roof_bed.is_none()
+                && !beds.iter().any(|b| b.path == state.roof_bed_path)
+            {
+                audio.stop(state.roof_bed, 1.0);
+                state.roof_bed = VoiceId::NONE;
+            }
+            if let Some(path) = keep_bed(
+                &mut audio,
+                &mut recordings,
+                &mut state.roof_bed,
+                beds,
+                level,
+                false,
+            ) {
+                state.roof_bed_path = path;
+            }
         }
         _ => {
             if !state.roof.is_none() {
@@ -763,6 +931,14 @@ pub(crate) fn weather_ambience(
                 state.roof = VoiceId::NONE;
                 state.roof_kind = None;
             }
+            keep_bed(
+                &mut audio,
+                &mut recordings,
+                &mut state.roof_bed,
+                crate::hail::ROOF_HAIL_BEDS,
+                0.0,
+                false,
+            );
         }
     }
 
@@ -838,6 +1014,43 @@ pub(crate) fn weather_ambience(
         audio.stop(state.wind, 2.0);
         state.wind = VoiceId::NONE;
     }
+
+    // Snow: still, it only muffles (the mixer); driven by the wind, it hisses and rattles.
+    let snow = if w.is_snowing() {
+        w.precipitation_mm_h
+    } else {
+        0.0
+    };
+    // In the open air: a roof over you keeps it off.
+    let open_air = roof.is_none() && room.is_none();
+    let snow_wind = air.length();
+    if snow > 0.02 && open_air {
+        if !audio.is_playing(state.snow) {
+            let seed = audio.next_seed();
+            state.snow = audio.play(
+                SnowSound::new(fs, seed),
+                PlayOptions::ambience().outdoors().fade_in(2.0),
+            );
+        }
+        audio.set_param(state.snow, "snow", snow);
+        audio.set_param(state.snow, "wind", snow_wind);
+    } else if !state.snow.is_none() {
+        audio.stop(state.snow, 2.5);
+        state.snow = VoiceId::NONE;
+    }
+    let drive = if open_air {
+        SnowSound::drive(snow, snow_wind)
+    } else {
+        0.0
+    };
+    keep_bed(
+        &mut audio,
+        &mut recordings,
+        &mut state.snow_bed,
+        crate::hail::BLIZZARD_BEDS,
+        crate::hail::blizzard_bed_level(drive),
+        true,
+    );
 
     // Thunder, made up while the weather doesn't send its own lightning strikes.
     if w.storm > 0.02 && !strikes.weather_has_lightning(time.real_elapsed_secs_f64()) {

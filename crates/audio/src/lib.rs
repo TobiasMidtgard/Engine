@@ -33,6 +33,7 @@ pub(crate) mod foley;
 pub mod footstep;
 pub mod frogs;
 pub mod funeral;
+pub mod hail;
 pub mod happenings;
 pub mod haul;
 pub mod hearths;

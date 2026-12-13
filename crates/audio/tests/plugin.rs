@@ -1403,6 +1403,42 @@ fn indoors_the_rain_drums_on_the_roof_and_pours_off_the_eaves_at_the_door() {
 }
 
 #[test]
+fn hail_clatters_harder_than_rain_and_a_blizzard_hisses() {
+    use engine_world::{PrecipitationKind, WeatherState};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)));
+    let set = |app: &mut App, kind: PrecipitationKind, mm_h: f32, wind: f32| {
+        let mut w = app.world.resource_mut::<WeatherState>();
+        w.precipitation_kind = kind;
+        w.precipitation_mm_h = mm_h;
+        w.wind = Vec3::new(wind, 0.0, 0.0);
+    };
+    let tail = |x: &[f32]| x[x.len() / 2..].to_vec();
+    let spiky = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs())) / rms(x).max(1e-9);
+    set(&mut app, PrecipitationKind::Rain, 10.0, 0.0);
+    let rain = tail(&record(&mut app, "rain_for_hail", 120, |_, _| {}));
+    set(&mut app, PrecipitationKind::Hail, 10.0, 0.0);
+    let hail = tail(&record(&mut app, "hail", 120, |_, _| {}));
+    assert!(
+        rms(&hail) > 1.5 * rms(&rain) && spiky(&hail) > 0.8 * spiky(&rain),
+        "hailstones clatter louder than the patter of rain: {} vs {}",
+        rms(&hail),
+        rms(&rain)
+    );
+    set(&mut app, PrecipitationKind::Snow, 3.0, 0.5);
+    let still = tail(&record(&mut app, "snow_still", 120, |_, _| {}));
+    set(&mut app, PrecipitationKind::Snow, 3.0, 18.0);
+    let storm = tail(&record(&mut app, "snow_storm", 150, |_, _| {}));
+    assert!(
+        brightness(&storm) > brightness(&still) && rms(&storm) > 4.0 * rms(&still),
+        "the blizzard hisses: {} vs {}",
+        rms(&storm),
+        rms(&still)
+    );
+}
+
+#[test]
 fn animal_calls_are_heard_as_far_as_they_carry() {
     use engine_world::AnimalCall;
     let mut app = app();

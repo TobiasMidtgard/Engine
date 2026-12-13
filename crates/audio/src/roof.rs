@@ -120,6 +120,8 @@ const MAX_TAPS: usize = 32;
 
 #[derive(Clone, Copy)]
 struct Tap {
+    /// Samples before it lands (a hailstone's bounce).
+    wait: u32,
     left: u32,
     len: u32,
     amp: f32,
@@ -132,7 +134,8 @@ struct Tap {
 }
 
 /// Rain on the roof over the listener. Parameters: `intensity` (mm/h), `roof` (a
-/// [`RoofKind::index`]), `height` (m from the ears up to the roof).
+/// [`RoofKind::index`]), `height` (m from the ears up to the roof), `hail` (1 when it is hail:
+/// fewer, much harder hits that bounce and rattle, over less of a wash).
 pub struct RoofRainSound {
     fs: f32,
     rng: Noise,
@@ -149,6 +152,8 @@ pub struct RoofRainSound {
     sway: f32,
     taps: Vec<Tap>,
     t: u32,
+    hail: f32,
+    hail_target: f32,
 }
 
 impl RoofRainSound {
@@ -179,6 +184,8 @@ impl RoofRainSound {
             sway: 1.0,
             taps: Vec::with_capacity(MAX_TAPS),
             t: 0,
+            hail: 0.0,
+            hail_target: 0.0,
         }
     }
 
@@ -202,9 +209,10 @@ impl RoofRainSound {
         let rng = &mut self.rng;
         // Most land a little way off; a few right over your head.
         let close = rng.uniform().powi(3);
-        let amp = (0.015 + 0.12 * close) * rng.range(0.5, 1.0) * m.tap;
+        let hail = self.hail;
+        let amp = (0.015 + 0.12 * close) * rng.range(0.5, 1.0) * m.tap * (1.0 + 2.5 * hail);
         let (gl, gr) = pan_gains(rng.range(-0.9, 0.9));
-        let len = (rng.range(m.tap_len.0, m.tap_len.1) * fs).max(1.0) as u32;
+        let len = (rng.range(m.tap_len.0, m.tap_len.1) * fs * (1.0 + 1.5 * hail)).max(1.0) as u32;
         let band = rng.range(m.tap_band.0, m.tap_band.1);
         let ring = if m.tap_ring.2 > 0.0 {
             Resonator::new(
@@ -216,6 +224,7 @@ impl RoofRainSound {
             Resonator::default()
         };
         let tap = Tap {
+            wait: 0,
             left: len,
             len,
             amp,
@@ -225,10 +234,33 @@ impl RoofRainSound {
             gl,
             gr,
         };
-        if self.taps.len() < MAX_TAPS {
-            self.taps.push(tap);
-        } else if let Some(slot) = self.taps.iter_mut().find(|t| t.left == 0 && t.ring.quiet()) {
-            *slot = tap;
+        let mut all = vec![tap];
+        // A hailstone hops on the roof once or twice before it rolls off.
+        if hail > 0.5 && self.kind != RoofKind::Thatch {
+            let mut at = 0.0;
+            let mut gap = rng.range(0.05, 0.12);
+            let mut a = amp;
+            for _ in 0..1 + (rng.uniform() * 1.6) as u32 {
+                at += gap;
+                gap *= 0.6;
+                a *= rng.range(0.3, 0.45);
+                all.push(Tap {
+                    wait: (at * fs) as u32,
+                    amp: a,
+                    ..tap
+                });
+            }
+        }
+        for tap in all {
+            if self.taps.len() < MAX_TAPS {
+                self.taps.push(tap);
+            } else if let Some(slot) = self
+                .taps
+                .iter_mut()
+                .find(|t| t.wait == 0 && t.left == 0 && t.ring.quiet())
+            {
+                *slot = tap;
+            }
         }
     }
 }
@@ -242,6 +274,7 @@ impl Sound for RoofRainSound {
         match name {
             "intensity" => self.target = value.max(0.0),
             "height" => self.near_target = Self::height_gain(value),
+            "hail" => self.hail_target = value.clamp(0.0, 1.0),
             "roof" => {
                 let kind = RoofKind::from_index(value);
                 if kind != self.kind {
@@ -251,6 +284,8 @@ impl Sound for RoofRainSound {
                     s.target = self.target;
                     s.near = self.near;
                     s.near_target = self.near_target;
+                    s.hail = self.hail;
+                    s.hail_target = self.hail_target;
                     *self = s;
                 }
             }
@@ -269,6 +304,7 @@ impl Sound for RoofRainSound {
                 let k = 1.0 - (-64.0 / (0.6 * fs)).exp();
                 self.intensity += (self.target - self.intensity) * k;
                 self.near += (self.near_target - self.near) * k;
+                self.hail += (self.hail_target - self.hail) * k;
                 let i = self.intensity;
                 // A roof gathers far more rain than falls around you: it's loud early on and
                 // saturates in a downpour.
@@ -276,7 +312,9 @@ impl Sound for RoofRainSound {
                 if i < 0.02 {
                     level = 0.0;
                 }
-                rate = Self::tap_rate(i) * m.tap_rate;
+                rate = Self::tap_rate(i) * m.tap_rate * (1.0 - 0.6 * self.hail);
+                // Hail is fewer, harder stones: less of a wash between the hits.
+                level *= 1.0 - 0.45 * self.hail;
                 // Gusts drive the rain at the roof in waves (~0.4 Hz).
                 let g = 1.0 - (-64.0 * std::f32::consts::TAU * 0.4 / fs).exp();
                 self.gust[0] += (self.rng.white() * 1.7 - self.gust[0]) * g;
@@ -302,6 +340,10 @@ impl Sound for RoofRainSound {
                 *v = (bed * m.bed + body * m.modes_gain) * lvl;
             }
             for t in &mut self.taps {
+                if t.wait > 0 {
+                    t.wait -= 1;
+                    continue;
+                }
                 let mut x = 0.0;
                 if t.left > 0 {
                     x = self.rng.white() * t.amp * (t.left as f32 / t.len as f32);
