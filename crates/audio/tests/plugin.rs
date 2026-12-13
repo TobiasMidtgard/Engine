@@ -3015,3 +3015,71 @@ fn a_sword_made_at_the_anvil_and_herbs_picked_are_heard_where_they_are_done() {
         vec!["craft.blade".to_string(), "craft.herb".to_string()]
     );
 }
+
+#[test]
+fn a_hunt_is_heard_where_they_look_and_in_the_hidden_players_heart_until_they_give_up() {
+    use engine_world::{SpotKind, StoryEvent, UseSpot};
+    let mut app = app();
+    let thief = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.0, 0.0)))
+        .id();
+    app.world.spawn((
+        UseSpot {
+            kind: SpotKind::Other("hide".into()),
+            ..Default::default()
+        },
+        Transform::from_xyz(6.0, 0.0, -4.0),
+    ));
+    let searcher = app.world.spawn(Transform::from_xyz(20.0, 0.0, 0.0)).id();
+    app.world.write_message(StoryEvent {
+        kind: "hunt".into(),
+        actor: Some(thief),
+        target: Some(searcher),
+        item: "theft".into(),
+        ..Default::default()
+    });
+    let mut cues = Vec::new();
+    let take = |app: &mut App, cues: &mut Vec<String>| {
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        cues.extend(
+            msgs.iter_current_update_messages()
+                .filter(|c| c.name.starts_with("hunt."))
+                .map(|c| c.name.clone()),
+        );
+    };
+    app.update();
+    take(&mut app, &mut cues);
+    assert_eq!(cues, vec!["hunt.hidden".to_string()]);
+    // Running to the hay pile is not looking; standing at it is.
+    for f in 0..30 {
+        let x = 20.0 - 14.0 * (f as f64 / 29.0);
+        app.world
+            .get_mut::<Transform>(searcher)
+            .unwrap()
+            .translation = DVec3::new(x, 0.0, -4.0 * (f as f64 / 29.0));
+        app.update();
+        take(&mut app, &mut cues);
+    }
+    assert_eq!(cues.len(), 1, "{cues:?}");
+    for _ in 0..30 {
+        app.update();
+        take(&mut app, &mut cues);
+    }
+    assert_eq!(
+        cues,
+        vec!["hunt.hidden".to_string(), "hunt.prod".to_string()]
+    );
+    // They got away: the heart slows and stops.
+    let voices = app.world.resource::<Audio>().voice_count();
+    app.world.write_message(StoryEvent {
+        kind: "lost".into(),
+        actor: Some(thief),
+        item: "theft".into(),
+        ..Default::default()
+    });
+    for _ in 0..300 {
+        app.update();
+    }
+    assert!(app.world.resource::<Audio>().voice_count() < voices);
+}

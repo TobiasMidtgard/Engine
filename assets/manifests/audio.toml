@@ -2233,3 +2233,131 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/aunrea/sounds/495654/"
 author = "aunrea"
 # Wash day (peg): A clothespin opening and closing, close.
+[[file]]
+path = "audio/foley/hunt/thesuprememuffinpooter_hay_525268.ogg"
+url = "https://cdn.freesound.org/previews/525/525268_2456299-hq.ogg"
+sha256 = "919848ed85c00ede191c82136a3243e41a6cb334bf328d5fb4cb42b271db248b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/TheSupremeMuffinPooter/sounds/525268/"
+author = "TheSupremeMuffinPooter"
+# The hunt (hay): Dry wheatgrass rustled by hand, close.
+[[file]]
+path = "audio/foley/hunt/pfranzen_hay_365558.ogg"
+url = "https://cdn.freesound.org/previews/365/365558_3482490-hq.ogg"
+sha256 = "0321ec5197988becbdc83a0e7b36b9df399d27c039e7517c9a1d6d3adbd15a1d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/pfranzen/sounds/365558/"
+author = "pfranzen"
+# The hunt (hay): A bag of hay thrown down: the straw's crunch.
+[[file]]
+path = "audio/foley/hunt/kinoton_bush_347557.ogg"
+url = "https://cdn.freesound.org/previews/347/347557_2247456-hq.ogg"
+sha256 = "9f0dc6d7ff024489eedcedbb206235e025ef3d77e500fd739c9e27d978a5fc19"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/347557/"
+author = "Kinoton"
+# The hunt (bush): A rolled reed mat squeezed: dry, crackly rustle of shrubbery.
+[[file]]
+path = "audio/foley/hunt/fairhavencollection_bush_874461.ogg"
+url = "https://cdn.freesound.org/previews/874/874461_4357738-hq.ogg"
+sha256 = "0951a96799ae3108e4da86b770fd8f9c3ddb078d595e320985ed3f2b21f6ce2b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FairhavenCollection/sounds/874461/"
+author = "FairhavenCollection"
+# The hunt (bush): Brushes shaken like someone moving in the bushes.
+[[file]]
+path = "audio/foley/hunt/darceyprodanovic_bush_833453.ogg"
+url = "https://cdn.freesound.org/previews/833/833453_16837934-hq.ogg"
+sha256 = "308887899fd4738add8f8ba68d7d03526eb1ba750a32ac8087a27e99866aae63"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/darceyprodanovic/sounds/833453/"
+author = "darceyprodanovic"
+# The hunt (bush): A stick struck into a dry bush.
+[[file]]
+path = "audio/foley/hunt/overlookhotelrecords_rummage_271375.ogg"
+url = "https://cdn.freesound.org/previews/271/271375_4709749-hq.ogg"
+sha256 = "2d72e1cf00476414deb8642ec26fcd7c40540e3b9dd802b15cf45ed1dbfe0ae2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/OverlookHotelRecords/sounds/271375/"
+author = "OverlookHotelRecords"
+# The hunt (rummage): Rummaging through wooden toys in a chest, close.
+[[file]]
+path = "audio/foley/hunt/overlookhotelrecords_rummage_271376.ogg"
+url = "https://cdn.freesound.org/previews/271/271376_4709749-hq.ogg"
+sha256 = "dde411f4f056eaba2571ec87238b599a55906dc3a89aabdd94e06c827521f0fb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/OverlookHotelRecords/sounds/271376/"
+author = "OverlookHotelRecords"
+# The hunt (rummage): Rummaging through an old wooden trunk of wooden things.
+[[file]]
+path = "audio/foley/hunt/gyzhor_rummage_52097.ogg"
+url = "https://cdn.freesound.org/previews/52/52097_383523-hq.ogg"
+sha256 = "dcadc6f9d55b3fbbbe38c6ddc66e5313c80204e15d476f9a3f32ac7cd659dd5f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/gyzhor/sounds/52097/"
+author = "gyzhor"
+# The hunt (rummage): A small wooden footlocker opened, rummaged and shut.
+[[file]]
+path = "audio/foley/hunt/craigsmith_barrel_675975.ogg"
+url = "https://cdn.freesound.org/previews/675/675975_2524442-hq.ogg"
+sha256 = "0c6e53daeff15d1b70c6d7ac08baca38af0c4107563a58d4cea1011c5af31f1b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/675975/"
+author = "craigsmith"
+# The hunt (barrel): A wooden barrel dropped, several times.
+[[file]]
+path = "audio/foley/hunt/craigsmith_barrel_675976.ogg"
+url = "https://cdn.freesound.org/previews/675/675976_2524442-hq.ogg"
+sha256 = "62380533f7a2f4ccec8be2c909a985a2aa2165d26ddcd668f9e42801e229a1de"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/675976/"
+author = "craigsmith"
+# The hunt (barrel): A wooden object falls but does not break.
+[[file]]
+path = "audio/foley/hunt/alex_hears_things_barrel_376667.ogg"
+url = "https://cdn.freesound.org/previews/376/376667_2309965-hq.ogg"
+sha256 = "99e1f820545e8da9d6ff5c06226bab8fed647755f66450f0d26ca4241101400b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Alex_hears_things/sounds/376667/"
+author = "Alex_hears_things"
+# The hunt (barrel): A hammer knocking different pieces of wood.
+[[file]]
+path = "audio/foley/hunt/casiba842_breath_554307.ogg"
+url = "https://cdn.freesound.org/previews/554/554307_10081166-hq.ogg"
+sha256 = "9a952363c63de075addd808bc43dae298be0bd1b907c40d64342abd46daa6b97"
+license = "CC0-1.0"
+source = "https://freesound.org/people/casiba842/sounds/554307/"
+author = "casiba842"
+# The hunt (breath): A man's scared, uneven breathing.
+[[file]]
+path = "audio/foley/hunt/jason130178_breath_210000.ogg"
+url = "https://cdn.freesound.org/previews/210/210000_3172805-hq.ogg"
+sha256 = "20b37883d519ac026c99fe436e10d5f86e633107e927d02d80808c5732ccff13"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/jason130178/sounds/210000/"
+author = "jason130178"
+# The hunt (breath): A man breathing, tense.
+[[file]]
+path = "audio/foley/hunt/reitanna_exhale_215380.ogg"
+url = "https://cdn.freesound.org/previews/215/215380_950925-hq.ogg"
+sha256 = "85bce01d35ce8570b505d7f1a2dd70853bf67a7c3824c022bb2485ec7e7ab723"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Reitanna/sounds/215380/"
+author = "Reitanna"
+# The hunt (exhale): A man sighing.
+[[file]]
+path = "audio/foley/hunt/randbsoundbites_exhale_799579.ogg"
+url = "https://cdn.freesound.org/previews/799/799579_16968183-hq.ogg"
+sha256 = "a4f0fea4df01cd2a67b5f1ac7f267bd99b293169abe12ce7b778b1aabf2bc041"
+license = "CC0-1.0"
+source = "https://freesound.org/people/randbsoundbites/sounds/799579/"
+author = "randbsoundbites"
+# The hunt (exhale): A man's sigh.
+[[file]]
+path = "audio/foley/hunt/everydayeldritch_exhale_615047.ogg"
+url = "https://cdn.freesound.org/previews/615/615047_13501316-hq.ogg"
+sha256 = "9bfe5571612090e8a3c8531ba3275368cef78d6d719445947a15d2a5764654dc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EverydayEldritch/sounds/615047/"
+author = "EverydayEldritch"
+# The hunt (exhale): A deep breath in and out.
