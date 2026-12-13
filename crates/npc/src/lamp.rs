@@ -12,8 +12,8 @@
 //! * **The rounds.** A lamplighter (a resident in the group `trade.lamplighter`) with lamps to
 //!   change and nothing else on goes round them, the nearest next each time, and at each stops
 //!   [`TEND_S`] reaching up with its pole (param `light_lamp`; trigger `light_lamp` or
-//!   `snuff_lamp`), the lamp changing partway. Its pole (param `lamp_pole`) carries a small
-//!   flame on the dusk round. Two lamplighters share the lamps out by who is nearer. A lamp it
+//!   `snuff_lamp`), the lamp changing partway. Its pole (param `lamp_pole`, drawn by the
+//!   animation module) carries a small flame on the dusk round (param `pole_flame`). Two lamplighters share the lamps out by who is nearer. A lamp it
 //!   cannot reach in [`REACH_S`] is left for the next round.
 //! * **No lamplighter.** A town without one has its lamps light and go out by themselves, each
 //!   at its own moment in the first [`SELF_SPREAD_H`] of the hour.
@@ -133,7 +133,6 @@ pub struct Round {
     pub place: DVec3,
     pub face: DVec3,
     pub look: DVec3,
-    pole: Option<Vec<Entity>>,
 }
 
 impl Round {
@@ -300,7 +299,6 @@ impl Lamps {
                     place: f.pos,
                     face: DVec3::Z,
                     look: f.pos,
-                    pole: None,
                 };
                 self.aim(&mut r);
                 self.rounds.push(r);
@@ -394,7 +392,6 @@ impl Lamps {
 
     fn end(&mut self, k: usize) {
         let r = self.rounds.remove(k);
-        self.gone.extend(r.pole.into_iter().flatten());
         self.left.push(r.who);
     }
 
@@ -509,57 +506,6 @@ impl Lamps {
                 _ => {}
             }
         }
-        // The pole, held up and forward; a small flame on its tip at dusk.
-        for r in &mut self.rounds {
-            if r.pole.is_some() {
-                continue;
-            }
-            let pole = commands
-                .spawn((
-                    Name::new("lamplighter's pole"),
-                    Transform {
-                        translation: DVec3::new(0.22, 1.55, -0.32),
-                        rotation: Quat::from_rotation_x(-0.42),
-                        ..Default::default()
-                    },
-                    MeshRenderer::new(
-                        Shape::Cylinder {
-                            radius: 0.018,
-                            height: 2.1,
-                            segments: 6,
-                        },
-                        StandardMaterial::hex(0x5a4128).with_roughness(0.8),
-                    ),
-                    ChildOf(r.who),
-                ))
-                .id();
-            let mut parts = vec![pole];
-            if r.lighting {
-                parts.push(
-                    commands
-                        .spawn((
-                            Transform::from_translation(DVec3::Y * 1.07),
-                            MeshRenderer::new(
-                                Shape::Sphere {
-                                    radius: 0.03,
-                                    segments: 6,
-                                },
-                                StandardMaterial::hex(0xffc36a)
-                                    .with_emissive([1.0, 0.6, 0.2], 14.0),
-                            ),
-                            PointLight {
-                                color: [1.0, 0.62, 0.3],
-                                intensity_lm: 60.0,
-                                range: 4.0,
-                                radius: 0.03,
-                            },
-                            ChildOf(pole),
-                        ))
-                        .id(),
-                );
-            }
-            r.pole = Some(parts);
-        }
     }
 }
 
@@ -576,13 +522,28 @@ fn poses(anim: Option<&mut AnimationParams>, poses: &[(&str, bool)]) {
 
 /// Off with the lamplighter's poses.
 pub(crate) fn calm(anim: Option<&mut AnimationParams>) {
-    poses(anim, &[("lamp_pole", false), ("light_lamp", false)]);
+    poses(
+        anim,
+        &[
+            ("lamp_pole", false),
+            ("light_lamp", false),
+            ("pole_flame", false),
+        ],
+    );
 }
 
 /// A lamplighter on its round: to the next lamp, reaching up to it.
 pub(crate) fn lamp_want(l: &Lamps, a: &Around, anim: Option<&mut AnimationParams>) -> Option<Want> {
     let r = l.of(a.me)?;
-    poses(anim, &[("lamp_pole", true), ("light_lamp", r.tending())]);
+    // (Animation draws the pole, and its flame while `pole_flame` is up: the dusk round.)
+    poses(
+        anim,
+        &[
+            ("lamp_pole", true),
+            ("light_lamp", r.tending()),
+            ("pole_flame", r.lighting),
+        ],
+    );
     Some(Want {
         activity: Activity::Lamps,
         at: Some(r.place),
