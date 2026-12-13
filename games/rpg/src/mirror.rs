@@ -688,6 +688,9 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
             }
             RpgEvent::Approval { delta, .. } => (good_or_bad(*delta > 0), "heart", "", 4.0),
             RpgEvent::WageDue { .. } => (ToastKind::Bad, "coins", "Wages due", 5.0),
+            RpgEvent::Discovered { .. } => (ToastKind::Good, "map_scroll", "Place found", 5.0),
+            // The trip's dark says where you are, and toasts it as it clears (`travel`).
+            RpgEvent::Travelled { .. } => continue,
             // The going-down screen says these, and toasts them as it clears (`down`).
             RpgEvent::Defeated { .. } | RpgEvent::Woke { .. } | RpgEvent::Robbed { .. } => {
                 continue;

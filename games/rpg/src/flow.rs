@@ -716,8 +716,8 @@ pub fn keys(world: &mut World) {
     if *world.resource::<Phase>() != Phase::Play {
         return;
     }
-    // Down, the going-down screen has the keys (quickload still works).
-    let down_now = crate::down::hero_down(world);
+    // Down or on the road, the dark has the keys (quickload still works).
+    let down_now = crate::down::hero_down(world) || crate::travel::on_the_road(world);
     let Some(keys) = world.get_resource::<ButtonInput<KeyCode>>() else {
         return;
     };

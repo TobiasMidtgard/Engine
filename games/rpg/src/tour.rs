@@ -1495,7 +1495,127 @@ fn steps() -> Vec<Step> {
             frames: 14,
             check: None,
         },
+        Step {
+            name: "97_signpost",
+            // Halfbell's signpost where the river road, the Bell Road and the lane meet, the
+            // gate behind it: walked up to, it is found (the toast), and E on it says Travel.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 16.4);
+                knows_the_valley(w);
+                by_the_signpost(w);
+                do_soon(w, 3, vessa_along);
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "98_road_map",
+            // The road from Halfbell: every stop in its order with the distance on the road
+            // between, the Burnt Mill not yet found; the farm chosen: how far, how long, when
+            // you'd be there, how often trouble is met, Set out.
+            enter: |w| {
+                close_menus(w);
+                by_the_signpost(w);
+                w.resource_mut::<crate::travel::TravelScreen>().sel = "farm".into();
+                screen_soon(w, 4, crate::travel::TRAVEL_SCREEN);
+            },
+            frames: 14,
+            check: None,
+        },
+        Step {
+            name: "99_on_the_road",
+            // Set out for the farm: the dark, and over it where you are and how long it took.
+            enter: |w| {
+                close_menus(w);
+                by_the_signpost(w);
+                do_soon(w, 2, |w| {
+                    if let Err(e) = crate::travel::set_out(w, "farm", None) {
+                        tracing::warn!("tour: no trip: {e}");
+                    }
+                });
+            },
+            frames: 52,
+            check: None,
+        },
+        Step {
+            name: "100_arrived",
+            // The dark clears at the farm's signpost at dusk, Vessa behind; the toast.
+            enter: |_| {},
+            frames: 66,
+            check: None,
+        },
+        Step {
+            name: "101_waylaid",
+            // Back toward Halfbell after dark, waylaid half way down the river road: the
+            // robbers come at you as the dark clears.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let ambush = Some((0.45, "bandits".to_string()));
+                    if let Err(e) = crate::travel::set_out(w, "halfbell", ambush) {
+                        tracing::warn!("tour: no trip: {e}");
+                    }
+                });
+            },
+            frames: 118,
+            check: None,
+        },
     ]
+}
+
+/// The Valley's places known, Halfbell's not yet (found on walking up to its signpost).
+fn knows_the_valley(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    let known = ["farm", "village", "tavern", "westend"];
+    w.entity_mut(h).insert(engine_rpg::Travels {
+        known: known.iter().map(|k| k.to_string()).collect(),
+        ..Default::default()
+    });
+}
+
+/// Halfbell's signpost a step ahead and to the left, the crossroads and the gate past it.
+fn by_the_signpost(w: &mut World) {
+    let post = DVec3::new(18.8, 0.0, -244.6) - stage::Site::VALLEY.origin;
+    let feet = post + DVec3::new(-1.9, 0.0, -0.9);
+    at_place_pitched(
+        w,
+        DVec3::ZERO,
+        feet.to_array(),
+        [0.97, 0.0, 0.25],
+        3.4,
+        -0.1,
+    );
+    shoulder(w, 0.75, -0.1);
+}
+
+/// Vessa Thorn walks with the player: hired if she isn't (a tour begun here), then told to
+/// follow, a few steps behind.
+fn vessa_along(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    if named(w, "Vessa Thorn").is_none() {
+        call(w, "game.people", json!({"spawn": "vessa"}));
+    }
+    let Some(v) = named(w, "Vessa Thorn") else {
+        return;
+    };
+    let t = *w.get::<Transform>(h).unwrap();
+    let back = t.rotation * Vec3::Z;
+    let at = t.translation - DVec3::Y * 0.95 + back.as_dvec3() * 2.6 + DVec3::X * 1.2;
+    let tv = Transform::from_translation(at).with_rotation(t.rotation);
+    w.entity_mut(v).insert((tv, GlobalTransform::from(tv)));
+    let hired = w
+        .get::<engine_rpg::Party>(h)
+        .is_some_and(|p| p.members.iter().any(|m| m.key() == "vessa"));
+    if !hired {
+        call(w, "rpg.give", json!({"item": "chit", "count": 40}));
+        call(w, "rpg.recruit", json!({"who": v.to_bits(), "days": 2}));
+    }
+    call(
+        w,
+        "npc.companion",
+        json!({"who": v.to_bits(), "leader": h.to_bits(), "command": "follow"}),
+    );
 }
 
 /// Halfbell's yard: the player a few steps from the bunkhouse wall, Vessa Thorn ahead and to

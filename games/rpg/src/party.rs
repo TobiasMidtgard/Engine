@@ -71,11 +71,14 @@ pub fn hand_across(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>
     };
     for ev in evs {
         match ev {
-            RpgEvent::Joined { who, member, .. } => npc(
-                world,
-                "npc.companion",
-                json!({"who": member.to_bits(), "leader": who.to_bits(), "command": "follow"}),
-            ),
+            RpgEvent::Joined { who, member, .. } => {
+                arm(world, member);
+                npc(
+                    world,
+                    "npc.companion",
+                    json!({"who": member.to_bits(), "leader": who.to_bits(), "command": "follow"}),
+                );
+            }
             // NPC AI let them go itself when they left.
             RpgEvent::Parted { member, why, .. } if why != "left" => npc(
                 world,
@@ -92,8 +95,64 @@ pub fn hand_across(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>
     }
 }
 
+/// A person who joins fights for the one they follow: NPC AI's fighter on their body (asleep
+/// until they are told to follow: their day goes on until then), with the weapon of their
+/// style. A person spawned as a fighter keeps theirs.
+pub(crate) fn arm(world: &mut World, e: Entity) {
+    use engine_npc::agent::{Npc, NpcWeapon};
+    use engine_npc::skills::NpcSkills;
+    if world.get::<Npc>(e).is_some() {
+        return;
+    }
+    let style = world
+        .get::<engine_rpg::Hireable>(e)
+        .map(|h| h.style.clone())
+        .unwrap_or_default();
+    let weapon = match style.as_str() {
+        "tank" => "sword_and_shield",
+        "archer" => "bow",
+        "healer" | "mage" => "fists",
+        _ => "sword",
+    };
+    let home = world.get::<Transform>(e).map(|t| t.translation);
+    let Ok(mut ent) = world.get_entity_mut(e) else {
+        return;
+    };
+    ent.insert((
+        Npc {
+            home,
+            active: false,
+            ..Default::default()
+        },
+        NpcSkills::preset("soldier").unwrap_or_default(),
+        NpcWeapon::preset(weapon).unwrap_or_else(NpcWeapon::sword),
+    ));
+}
+
+/// After a load (or anything that lost them): every member with a body is armed and following
+/// again, unless NPC AI already has them (every second).
+pub fn keep_up(world: &mut World, mut next: Local<f64>) {
+    let now = world.resource::<Time>().elapsed_secs_f64();
+    if now < *next {
+        return;
+    }
+    *next = now + 1.0;
+    let Some(h) = hero(world) else { return };
+    for (e, _) in members(world, h) {
+        if world.get::<Companion>(e).is_some() {
+            continue;
+        }
+        arm(world, e);
+        npc(
+            world,
+            "npc.companion",
+            json!({"who": e.to_bits(), "leader": h.to_bits(), "command": "follow"}),
+        );
+    }
+}
+
 /// The members with a body now.
-fn members(world: &mut World, h: Entity) -> Vec<(Entity, String)> {
+pub(crate) fn members(world: &mut World, h: Entity) -> Vec<(Entity, String)> {
     let json = party::party_json(world, h);
     json["members"]
         .as_array()
@@ -245,7 +304,10 @@ fn say(world: &mut World, good: bool, text: &str) {
 
 /// G: held, the orders wheel; tapped, the party screen (`Update`, after the menu keys).
 pub fn keys(world: &mut World) {
-    if *world.resource::<Phase>() != Phase::Play || crate::down::hero_down(world) {
+    if *world.resource::<Phase>() != Phase::Play
+        || crate::down::hero_down(world)
+        || crate::travel::on_the_road(world)
+    {
         world.insert_resource(OrdersKey::default());
         return;
     }
@@ -759,7 +821,7 @@ pub fn register(app: &mut App) {
     );
     app.add_systems(
         Update,
-        (hand_across, keys.after(flow::keys), actions).chain(),
+        (hand_across, keep_up, keys.after(flow::keys), actions).chain(),
     );
 }
 
@@ -767,6 +829,47 @@ pub fn register(app: &mut App) {
 mod tests {
     use super::*;
     use crate::people::PersonDef;
+
+    /// A person from the records (a resident, no fighter) taken on is armed so NPC AI will
+    /// have them as a companion ("only an NPC fighter can be a companion" before).
+    #[test]
+    fn a_hired_person_is_armed_so_npc_ai_takes_them_as_a_companion() {
+        use engine::core::time::TimeSource;
+        let mut app = App::new();
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        app.world
+            .resource_mut::<Time>()
+            .set_source(TimeSource::Manual {
+                step_secs: 1.0 / 60.0,
+            });
+        app.add_plugins((engine::world::WorldPlugin, engine_npc::NpcPlugin));
+        let leader = app
+            .world
+            .spawn((Name::new("Wren"), Transform::default()))
+            .id();
+        let vessa = app
+            .world
+            .spawn((
+                Name::new("Vessa Thorn"),
+                Transform::from_translation(DVec3::new(3.0, 0.0, 0.0)),
+                engine_rpg::Hireable {
+                    style: "tank".into(),
+                    ..Default::default()
+                },
+            ))
+            .id();
+        let ask = json!({"who": vessa.to_bits(), "leader": leader.to_bits(), "command": "follow"});
+        assert!(
+            engine::core::registry::call_api(&mut app.world, "npc.companion", ask.clone()).is_err()
+        );
+        arm(&mut app.world, vessa);
+        let npc = app.world.get::<engine_npc::agent::Npc>(vessa).unwrap();
+        assert!(!npc.active, "asleep until told to follow");
+        assert_eq!(npc.home, Some(DVec3::new(3.0, 0.0, 0.0)));
+        engine::core::registry::call_api(&mut app.world, "npc.companion", ask).unwrap();
+        app.update();
+        assert!(app.world.get::<Companion>(vessa).is_some());
+    }
 
     #[test]
     fn the_caravan_guards_will_come_for_a_wage_and_mind_only_known_deeds() {

@@ -63,6 +63,7 @@ mod tavern;
 mod thief;
 mod tour;
 mod towns;
+mod travel;
 mod village;
 mod wounds;
 
@@ -314,6 +315,7 @@ fn main() {
     craft::register(&mut app);
     party::register(&mut app);
     sounds::register(&mut app);
+    travel::register(&mut app);
     app.add_systems(
         Startup,
         (

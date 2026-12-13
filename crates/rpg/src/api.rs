@@ -265,6 +265,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
     reputation::facts(world, e, &mut f);
     crate::defeat::facts(world, e, &mut f);
     crate::party::facts(world, e, &mut f);
+    crate::travel::facts(world, e, &mut f);
     f
 }
 
@@ -898,7 +899,8 @@ pub fn register(app: &mut App) {
          (0..4), standing_<region or faction> (-100..100), tier_<..> (-2..4), rank_<faction> \
          (1 the first), defeats, robbed, beaten_by_<name>, paid_lives, one_life, in_fight, \
          down, difficulty (0 Easy .. 4 Extreme), party_size, party_room, in_party_<key>, \
-         approval_<key> (-100..100), approval_tier_<key>; version changes with them.",
+         approval_<key> (-100..100), approval_tier_<key>, known_<waystation>, \
+         waystations_known, trips, waylaid; version changes with them.",
         r#"{}"#,
         |world, args| {
             let e = who(world, &args)?;

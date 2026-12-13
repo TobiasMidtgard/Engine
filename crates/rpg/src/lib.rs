@@ -24,6 +24,8 @@
 //!   character experience; sprinting, swimming, climbing, wall runs and falls teach the body
 //!   skills.
 //! * **Origins** ([`origins`]): the wiki's 13 origins and 6 keepsakes make a level 1 character.
+//! * **Travel** ([`travel`]): waystations found by walking near their signposts, trips between
+//!   them by the road's km, and the road's trouble on the way.
 //! * **Party** ([`party`]): followers for a wage a day and the story's companions, as many as
 //!   Presence allows; approval of the deeds they see; their pack.
 //!
@@ -52,6 +54,7 @@ pub mod reputation;
 pub mod skills;
 pub mod stats;
 pub mod thievery;
+pub mod travel;
 pub mod world;
 
 use std::collections::VecDeque;
@@ -70,6 +73,7 @@ pub use reputation::{Opinion, Reputation};
 pub use skills::{Rank, SkillUse, Skills};
 pub use stats::{Attributes, Being, Progress, Vitals};
 pub use thievery::Lock;
+pub use travel::{Travels, Waystation};
 pub use world::{ItemContainer, Merchant, Trainer, WorldItem};
 
 /// Tuning for the rules. A resource (`rpg.settings` reads and writes it).
@@ -353,6 +357,25 @@ pub enum RpgEvent {
         name: String,
         wage: u32,
     },
+    /// A waystation found ([`travel`]).
+    Discovered {
+        who: Entity,
+        id: String,
+        name: String,
+        region: String,
+    },
+    /// A trip made: `hours` on the road from `from` toward `to`, `along` of the way (1 there;
+    /// less when `waylaid` by wolves or robbers). The game
+    /// puts the player at the far signpost, or on the road where it happened.
+    Travelled {
+        who: Entity,
+        from: String,
+        to: String,
+        to_name: String,
+        hours: f64,
+        along: f64,
+        waylaid: Option<String>,
+    },
 }
 
 impl RpgEvent {
@@ -531,6 +554,18 @@ impl RpgEvent {
             RpgEvent::WageDue { name, wage, .. } => {
                 format!("{name} wants paying: {wage} chits a day")
             }
+            RpgEvent::Discovered { name, region, .. } if !region.is_empty() => {
+                format!("{}, {region}", capital(name))
+            }
+            RpgEvent::Discovered { name, .. } => capital(name),
+            RpgEvent::Travelled {
+                to_name,
+                waylaid: Some(kind),
+                ..
+            } => format!("{} on the road to {to_name}", travel::waylaid_words(kind)),
+            RpgEvent::Travelled { to_name, hours, .. } => {
+                format!("{} after {}", capital(to_name), travel::hours_words(*hours))
+            }
         }
     }
 
@@ -571,7 +606,9 @@ impl RpgEvent {
             | RpgEvent::Joined { who, .. }
             | RpgEvent::Parted { who, .. }
             | RpgEvent::Approval { who, .. }
-            | RpgEvent::WageDue { who, .. } => *who,
+            | RpgEvent::WageDue { who, .. }
+            | RpgEvent::Discovered { who, .. }
+            | RpgEvent::Travelled { who, .. } => *who,
         }
     }
 }
@@ -748,6 +785,7 @@ impl Plugin for RpgPlugin {
                 hooks::waited,
                 reputation::listen.pipe(engine_core::schedule::queue_when(reputation::hear)),
                 party::watch,
+                travel::find_now.pipe(engine_core::schedule::queue_when(travel::find)),
                 party::due_now.pipe(engine_core::schedule::queue_when(party::judge)),
                 has_events.pipe(engine_core::schedule::queue_when(flush)),
             )
@@ -760,6 +798,7 @@ impl Plugin for RpgPlugin {
         defeat::register(app);
         craft::register(app);
         party::register(app);
+        travel::register(app);
     }
 }
 
@@ -985,6 +1024,33 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             actor: Some(*who),
             target: Some(*member),
             amount: f64::from(*wage),
+            ..Default::default()
+        },
+        // Travel: places found, trips made, the road's trouble.
+        RpgEvent::Discovered { who, id, .. } => StoryEvent {
+            kind: "discover".into(),
+            actor: Some(*who),
+            place: id.clone(),
+            amount: 1.0,
+            ..Default::default()
+        },
+        RpgEvent::Travelled {
+            who,
+            to,
+            hours,
+            waylaid,
+            ..
+        } => StoryEvent {
+            kind: if waylaid.is_some() {
+                "waylaid"
+            } else {
+                "travel"
+            }
+            .into(),
+            actor: Some(*who),
+            place: to.clone(),
+            item: waylaid.clone().unwrap_or_default(),
+            amount: *hours,
             ..Default::default()
         },
         // Picking someone's lock is a crime when seen; any other opening is for the quests.
