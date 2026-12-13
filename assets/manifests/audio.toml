@@ -3077,3 +3077,83 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/laft2k/sounds/397620/"
 author = "laft2k"
 # Hauling (crate_creak): Timbers creaking.
+[[file]]
+path = "audio/foley/climbing/ecfike_ice_pick_177222.ogg"
+url = "https://cdn.freesound.org/previews/177/177222_2337290-hq.ogg"
+sha256 = "337b1db80b85a35b024d1b18a54440f65e8d681ce7e1340b05b4394e94f6a723"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ecfike/sounds/177222/"
+author = "ecfike"
+# Climbing (ice_pick): A hit on ice with a crack.
+[[file]]
+path = "audio/foley/climbing/ecfike_ice_pick_177225.ogg"
+url = "https://cdn.freesound.org/previews/177/177225_2337290-hq.ogg"
+sha256 = "4f94b19d0a260d4678954bd7c481ca1a873706f82aee1b2dc7ec8e72b3f0d108"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ecfike/sounds/177225/"
+author = "ecfike"
+# Climbing (ice_pick): A short hit on ice with a crack.
+[[file]]
+path = "audio/foley/climbing/inspectorj_ice_pick_420878.ogg"
+url = "https://cdn.freesound.org/previews/420/420878_5121236-hq.ogg"
+sha256 = "9572d11295671d9cc9cd46e396b41a18889691ac8ff8f4edeb2a2d9abf5a51f1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/420878/"
+author = "InspectorJ (www.jshaw.co.uk)"
+# Climbing (ice_pick): A hammer biting into a block of ice. Credit: "Digging, Ice, Hammer, A" by InspectorJ (www.jshaw.co.uk) of Freesound.org.
+[[file]]
+path = "audio/foley/climbing/inspectorj_ice_pick_420877.ogg"
+url = "https://cdn.freesound.org/previews/420/420877_5121236-hq.ogg"
+sha256 = "256ab10e43aa5cabb8c157877fcee1860ab6c67360808f5c160034d96ae94886"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/420877/"
+author = "InspectorJ (www.jshaw.co.uk)"
+# Climbing (ice_pick): A hammer biting into a block of ice. Credit: "Digging, Ice, Hammer, B" by InspectorJ (www.jshaw.co.uk) of Freesound.org.
+[[file]]
+path = "audio/foley/climbing/inspectorj_ice_chips_420884.ogg"
+url = "https://cdn.freesound.org/previews/420/420884_5121236-hq.ogg"
+sha256 = "c0862aa55157c2523c48bdd5fef44d193b93697453635e97cd2472d418f63def"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/420884/"
+author = "InspectorJ (www.jshaw.co.uk)"
+# Climbing (ice_chips): A small chunk of ice skittering on stone. Credit: "Impact, Ice, Small, B" by InspectorJ (www.jshaw.co.uk) of Freesound.org.
+[[file]]
+path = "audio/foley/climbing/oscaraudiogeek_rock_foot_328935.ogg"
+url = "https://cdn.freesound.org/previews/328/328935_5117035-hq.ogg"
+sha256 = "5b1efbffd57d15d1b0d8411d776f57433f736406f04d22f0d253806322307fc7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/oscaraudiogeek/sounds/328935/"
+author = "oscaraudiogeek"
+# Climbing (rock_foot): A boot scuffing on small rocks and grit in a canyon.
+[[file]]
+path = "audio/foley/climbing/lpa134_rock_foot_329514.ogg"
+url = "https://cdn.freesound.org/previews/329/329514_424694-hq.ogg"
+sha256 = "48ba0934000b6df1b5c8a6b71d1331fe080c18075ecb2c902743dcaad1733a69"
+license = "CC0-1.0"
+source = "https://freesound.org/people/LPA134/sounds/329514/"
+author = "LPA134"
+# Climbing (rock_foot): Shoe scrapes on stone.
+[[file]]
+path = "audio/foley/climbing/kastenfrosch_pebbles_521955.ogg"
+url = "https://cdn.freesound.org/previews/521/521955_311243-hq.ogg"
+sha256 = "47894b1ae6e1f1f18a585d3d01a145c9e02da500760905cf6f2e8476dd73101d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kastenfrosch/sounds/521955/"
+author = "Kastenfrosch"
+# Climbing (pebbles): Small stones crumbling and trickling.
+[[file]]
+path = "audio/foley/climbing/gfrog_pebbles_190505.ogg"
+url = "https://cdn.freesound.org/previews/190/190505_401105-hq.ogg"
+sha256 = "6060c5208ffcd0480d31e523f04e777c9a54ee828f4191dde30ac80083879ecc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/gfrog/sounds/190505/"
+author = "gfrog"
+# Climbing (pebbles): Small rocks tumbling down a steep rocky slope.
+[[file]]
+path = "audio/foley/climbing/rmutt_rope_creak_145721.ogg"
+url = "https://cdn.freesound.org/previews/145/145721_981371-hq.ogg"
+sha256 = "86138d18990401987a6edc9cefbc61f9a03d67ed694893014789703cdf72df94"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rmutt/sounds/145721/"
+author = "Rmutt"
+# Climbing (rope_creak): A mooring hawser creaking under load.

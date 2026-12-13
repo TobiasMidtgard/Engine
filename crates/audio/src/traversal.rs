@@ -16,8 +16,9 @@ use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
-use engine_world::LocomotionState;
 use engine_world::animation::AnimationTrigger;
+use engine_world::physics::{PhysicsQueries, QueryFilter};
+use engine_world::{LocomotionState, SurfaceMaterials};
 
 use crate::animal_takes::{Cut, TakeFile, TakeSound};
 use crate::dsp::{Biquad, Noise, OnePole};
@@ -44,6 +45,40 @@ pub enum Hold {
     Rope,
     /// A ladder's rung.
     Ladder,
+}
+
+/// What a line walked with balance is (from what is under the feet: nothing solid is a rope
+/// or a cable).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Line {
+    /// A tightrope, a cable, a clothesline: it creaks and thrums under each step.
+    Rope,
+    /// A beam, a plank, a branch: wood creaking.
+    Plank,
+    /// A railing or a pipe: metal ringing faintly.
+    Rail,
+}
+
+impl Line {
+    /// The line a surface named `name` makes (no surface hit: a rope).
+    pub fn of_surface(name: Option<&str>) -> Self {
+        let Some(n) = name.map(str::to_ascii_lowercase) else {
+            return Self::Rope;
+        };
+        if ["metal", "iron", "steel", "brass", "copper"]
+            .iter()
+            .any(|w| n.contains(w))
+        {
+            Self::Rail
+        } else if ["rope", "cable", "hemp", "cloth"]
+            .iter()
+            .any(|w| n.contains(w))
+        {
+            Self::Rope
+        } else {
+            Self::Plank
+        }
+    }
 }
 
 /// A move heard.
@@ -75,6 +110,18 @@ pub enum Move {
     Hay,
     /// A takedown's blow.
     Takedown,
+    /// A hand onto a hold on a rock face: a slap on stone, grit.
+    RockHand,
+    /// A foot onto a hold on a rock face: rubber scuffing, grit.
+    RockFoot,
+    /// An ice axe swung into an ice face: the pick biting, ice crackling and chips falling.
+    IcePick,
+    /// Crampon points kicked into ice.
+    Crampon,
+    /// A step along a line walked with balance.
+    LineStep(Line),
+    /// A swing or a perch released at just the right moment: thrown farther.
+    Perfect,
 }
 
 impl Move {
@@ -105,6 +152,13 @@ impl Move {
             "awning_bounce" => Move::Awning,
             "hay" => Move::Hay,
             "takedown" => Move::Takedown,
+            "face_grab" | "hold" => Move::RockHand,
+            "foothold" => Move::RockFoot,
+            "pick" => Move::IcePick,
+            "crampon" => Move::Crampon,
+            "line_step" => Move::LineStep(Line::Rope),
+            "step_down" => Move::Land,
+            "perfect" => Move::Perfect,
             _ => return None,
         })
     }
@@ -126,6 +180,10 @@ impl Move {
             Move::Awning => "move.awning",
             Move::Hay => "move.hay",
             Move::Takedown => "move.takedown",
+            Move::RockHand | Move::RockFoot => "move.rock",
+            Move::IcePick | Move::Crampon => "move.ice",
+            Move::LineStep(_) => "move.line",
+            Move::Perfect => "move.perfect",
         }
     }
 
@@ -133,7 +191,10 @@ impl Move {
     fn height(self) -> f32 {
         match self {
             Move::Grab(_) | Move::Zip | Move::GrappleFire | Move::GrappleRelease => 1.9,
+            Move::RockHand | Move::IcePick => 2.0,
             Move::Land | Move::HardLand | Move::Roll | Move::Slide | Move::Hay => 0.3,
+            Move::RockFoot | Move::Crampon => 0.2,
+            Move::LineStep(_) => 0.0,
             _ => 1.0,
         }
     }
@@ -149,8 +210,47 @@ impl Move {
             Move::Vault => 0.3,
             Move::Roll => 0.35,
             Move::Takedown => 0.8,
+            Move::IcePick => 0.25,
+            Move::RockHand => 0.12,
+            Move::Perfect => 0.6,
             _ => 0.0,
         }
+    }
+}
+
+/// A few bits of grit and pebbles knocked loose, skittering down the face below.
+fn pebbles(f: &mut Foley, at: f32) {
+    let fs = f.fs;
+    let n = f.rng.range(3.0, 7.0) as usize;
+    let mut t = at;
+    for k in 0..n {
+        let hz = f.rng.range(1_800.0, 3_600.0);
+        let force = 0.05 * (1.0 - k as f32 / n as f32 * 0.7);
+        f.strike(
+            t,
+            0.0006,
+            force,
+            modes(fs, hz, &[(1.0, 0.012, 1.0), (1.8, 0.008, 0.5)]),
+        );
+        t += f.rng.range(0.06, 0.2);
+    }
+}
+
+/// Ice chips falling away: bright little tinkles, thinning.
+fn chips(f: &mut Foley, at: f32) {
+    let fs = f.fs;
+    let n = f.rng.range(5.0, 10.0) as usize;
+    let mut t = at;
+    for k in 0..n {
+        let hz = f.rng.range(3_500.0, 6_500.0);
+        let force = 0.12 * (1.0 - k as f32 / n as f32 * 0.8);
+        f.strike(
+            t,
+            0.0003,
+            force,
+            modes(fs, hz, &[(1.0, 0.03, 1.0), (1.53, 0.02, 0.5)]),
+        );
+        t += f.rng.range(0.04, 0.14);
     }
 }
 
@@ -452,6 +552,144 @@ impl MoveSound {
                     .grains = 0.12;
                 0.5
             }
+            Move::RockHand => {
+                let fs = f.fs;
+                // The palm's slap on stone, the fingers' grit.
+                f.burst(0.0, 0.01, Biquad::lowpass(fs, 2_500.0, 0.7), 0.3, 0.1);
+                let f0 = r(&mut f, 200.0, 320.0);
+                f.strike(
+                    0.0,
+                    0.002,
+                    0.18,
+                    modes(fs, f0, &[(1.0, 0.025, 1.0), (2.9, 0.015, 0.4)]),
+                );
+                let g = f.burst(0.01, 0.09, Biquad::bandpass(fs, 3_200.0, 0.8), 0.05, 0.2);
+                g.grains = 0.7;
+                if f.rng.chance(0.3) {
+                    pebbles(&mut f, 0.2);
+                }
+                0.9
+            }
+            Move::RockFoot => {
+                let fs = f.fs;
+                // Shoe rubber scuffing onto the hold, grit under it.
+                let s = f.burst(0.0, 0.12, Biquad::bandpass(fs, 1_400.0, 0.7), 0.09, 0.3);
+                s.grains = 0.35;
+                let g = f.burst(0.02, 0.1, Biquad::bandpass(fs, 3_800.0, 0.8), 0.04, 0.2);
+                g.grains = 0.8;
+                if f.rng.chance(0.35) {
+                    pebbles(&mut f, 0.15);
+                }
+                0.9
+            }
+            Move::IcePick => {
+                let fs = f.fs;
+                // The swing, then the pick biting: a hard high crack over a thunk, the ice
+                // crackling round it and chips falling away.
+                f.whoosh(0.0, 0.14, 500.0 * cloth, 1_600.0 * cloth, 0.06);
+                let bite = 0.13;
+                let f0 = r(&mut f, 2_300.0, 3_100.0);
+                f.strike(
+                    bite,
+                    0.0003,
+                    0.2,
+                    modes(
+                        fs,
+                        f0,
+                        &[(1.0, 0.02, 1.0), (1.47, 0.015, 0.7), (2.31, 0.01, 0.5)],
+                    ),
+                );
+                let f1 = r(&mut f, 260.0, 360.0);
+                f.strike(
+                    bite,
+                    0.002,
+                    0.25,
+                    modes(fs, f1, &[(1.0, 0.04, 1.0), (2.2, 0.025, 0.4)]),
+                );
+                let c = f.burst(bite, 0.16, Biquad::bandpass(fs, 5_000.0, 0.9), 0.08, 0.15);
+                c.grains = 0.9;
+                chips(&mut f, bite + 0.03);
+                0.9
+            }
+            Move::Crampon => {
+                let fs = f.fs;
+                // The front points kicked in: a crunch and a thunk.
+                let c = f.burst(0.0, 0.08, Biquad::bandpass(fs, 2_600.0, 0.8), 0.2, 0.15);
+                c.grains = 0.85;
+                let f0 = r(&mut f, 170.0, 240.0);
+                f.strike(
+                    0.0,
+                    0.003,
+                    0.3,
+                    modes(fs, f0, &[(1.0, 0.04, 1.0), (2.5, 0.02, 0.4)]),
+                );
+                if f.rng.chance(0.5) {
+                    chips(&mut f, 0.04);
+                }
+                0.7
+            }
+            Move::LineStep(line) => {
+                let fs = f.fs;
+                match line {
+                    Line::Rope => {
+                        // The rope creaking where the foot presses, the span thrumming low.
+                        let n = r(&mut f, 8.0, 18.0) as u32;
+                        let rate = r(&mut f, 80.0, 150.0);
+                        let hz = r(&mut f, 240.0, 420.0);
+                        f.squeal(
+                            0.0,
+                            n,
+                            rate,
+                            0.06,
+                            modes(fs, hz, &[(1.0, 0.05, 1.0), (1.93, 0.04, 0.6)]),
+                        );
+                        let f0 = r(&mut f, 70.0, 110.0);
+                        f.strike(
+                            0.0,
+                            0.01,
+                            0.08,
+                            modes(
+                                fs,
+                                f0,
+                                &[(1.0, 0.35, 1.0), (2.0, 0.25, 0.5), (3.0, 0.15, 0.25)],
+                            ),
+                        );
+                    }
+                    Line::Plank => {
+                        let n = r(&mut f, 6.0, 14.0) as u32;
+                        let rate = r(&mut f, 50.0, 90.0);
+                        let hz = r(&mut f, 180.0, 320.0);
+                        f.squeal(
+                            0.02,
+                            n,
+                            rate,
+                            0.05,
+                            modes(fs, hz, &[(1.0, 0.04, 1.0), (2.6, 0.03, 0.4)]),
+                        );
+                        f.burst(0.0, 0.02, Biquad::lowpass(fs, 900.0, 0.7), 0.12, 0.1);
+                    }
+                    Line::Rail => {
+                        let f0 = r(&mut f, 700.0, 1_100.0);
+                        f.strike(
+                            0.0,
+                            0.001,
+                            0.08,
+                            modes(
+                                fs,
+                                f0,
+                                &[(1.0, 0.4, 1.0), (2.76, 0.3, 0.5), (5.4, 0.2, 0.3)],
+                            ),
+                        );
+                        f.burst(0.0, 0.02, Biquad::lowpass(fs, 1_500.0, 0.7), 0.08, 0.1);
+                    }
+                }
+                0.6
+            }
+            Move::Perfect => {
+                // Thrown out at the top of the swing: a big bright rush of cloth.
+                f.whoosh(0.0, 0.4, 450.0 * cloth, 2_200.0 * cloth, 0.2);
+                0.6
+            }
         };
         f.last(end);
         Self { f, mv, seed }
@@ -474,6 +712,26 @@ impl MoveSound {
             Move::WallRun => want.push(("squeak", 0.0, 0.03)),
             Move::GrappleHit => want.push(("hook", 0.0, 0.08)),
             Move::GrappleFire => want.push(("launch", 0.0, 0.05)),
+            Move::RockHand => {
+                want.push(("rock_hand", 0.0, 0.05));
+                if rng.chance(0.25) {
+                    want.push(("pebbles", 0.25, 0.015));
+                }
+            }
+            Move::RockFoot => {
+                want.push(("rock_foot", 0.0, 0.035));
+                if rng.chance(0.3) {
+                    want.push(("pebbles", 0.2, 0.015));
+                }
+            }
+            Move::IcePick => {
+                want.push(("ice_pick", 0.11, 0.045));
+                want.push(("ice_chips", 0.18, 0.02));
+            }
+            Move::Crampon => want.push(("crampon", 0.0, 0.035)),
+            Move::LineStep(Line::Rope) => want.push(("rope_creak", 0.0, 0.016)),
+            Move::LineStep(Line::Plank) => want.push(("plank_creak", 0.0, 0.03)),
+            Move::Perfect => want.push(("whoosh", 0.0, 0.06)),
             _ => {}
         }
         if rng.chance(self.mv.effort()) {
@@ -611,9 +869,28 @@ pub fn takes() -> &'static [TakeFile] {
     })
 }
 
+/// Recorded climbing and line-walking foley (`assets/audio/climbing.json`): `ice_pick`,
+/// `crampon`, `ice_chips`, `rock_hand`, `rock_foot`, `pebbles`, `rope_creak`, `plank_creak`.
+pub fn climbing_takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/climbing.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/climbing.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
 fn cuts(kind: &str) -> Vec<(&'static TakeFile, Cut)> {
     takes()
         .iter()
+        .chain(climbing_takes().iter())
         .filter(|f| f.species == kind)
         .flat_map(|f| f.cuts.iter().map(move |c| (f, *c)))
         .collect()
@@ -636,6 +913,8 @@ pub(crate) fn traversal_sounds(
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<TraversalState>,
+    physics: Option<Res<PhysicsQueries>>,
+    surfaces: Option<Res<SurfaceMaterials>>,
 ) {
     let enabled = audio.is_running() && settings.traversal;
     let listener = audio.listener_position();
@@ -652,6 +931,22 @@ pub(crate) fn traversal_sounds(
             if at.distance(listener) > REACH_M as f64 {
                 continue;
             }
+            // A line's step: what is under the feet says what the line is.
+            let mv = match mv {
+                Move::LineStep(_) => {
+                    let hit = physics.as_ref().and_then(|p| {
+                        p.raycast(at + up * 0.3, -Vec3::Y, 0.8, &QueryFilter::excluding(e))
+                    });
+                    let name = hit.and_then(|h| {
+                        surfaces
+                            .as_ref()
+                            .map(|s| s.get(h.surface).name.clone())
+                            .or(Some(String::new()))
+                    });
+                    Move::LineStep(Line::of_surface(name.as_deref()))
+                }
+                mv => mv,
+            };
             let sound = MoveSound::new(fs, mv, 75.0, e.to_bits(), audio.next_seed())
                 .recorded(&mut recordings, audio.is_offline());
             // The listener's own body (a camera rides behind it) is heard at full level.
@@ -764,6 +1059,14 @@ mod tests {
             "awning_bounce",
             "hay",
             "takedown",
+            "face_grab",
+            "hold",
+            "foothold",
+            "pick",
+            "crampon",
+            "line_step",
+            "step_down",
+            "perfect",
         ] {
             let mv = Move::of(name).unwrap();
             let x = render(&mut MoveSound::new(FS, mv, 75.0, 3, 9), 3.0);
@@ -771,6 +1074,38 @@ mod tests {
             let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
             assert!(peak > 0.005 && peak < 0.99, "{name} {peak}");
         }
+    }
+
+    #[test]
+    fn lines_are_told_by_what_is_underfoot() {
+        assert_eq!(Line::of_surface(None), Line::Rope);
+        assert_eq!(Line::of_surface(Some("wood")), Line::Plank);
+        assert_eq!(Line::of_surface(Some("default")), Line::Plank);
+        assert_eq!(Line::of_surface(Some("metal")), Line::Rail);
+        assert_eq!(Line::of_surface(Some("rope")), Line::Rope);
+        for line in [Line::Rope, Line::Plank, Line::Rail] {
+            let x = render(
+                &mut MoveSound::new(FS, Move::LineStep(line), 75.0, 3, 9),
+                1.0,
+            );
+            let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            assert!(peak > 0.005, "{line:?} {peak}");
+        }
+    }
+
+    #[test]
+    fn an_ice_pick_bites_hard_and_its_chips_fall_after() {
+        let x = render(&mut MoveSound::new(FS, Move::IcePick, 75.0, 3, 9), 1.0);
+        let at = |a: f32, b: f32| rms(&x[(a * FS) as usize..(b * FS) as usize]);
+        // The swing before the bite is quieter than the bite.
+        assert!(
+            at(0.13, 0.18) > 3.0 * at(0.0, 0.1),
+            "{} {}",
+            at(0.13, 0.18),
+            at(0.0, 0.1)
+        );
+        // The chips still falling after it.
+        assert!(at(0.3, 0.6) > 0.0005, "{}", at(0.3, 0.6));
     }
 
     #[test]

@@ -3817,3 +3817,36 @@ fn a_docker_is_heard_lifting_carrying_and_setting_down_each_load() {
     });
     assert_eq!(heard(&mut app), vec!["haul.down"]);
 }
+
+#[test]
+fn climbing_faces_and_walking_lines_are_heard() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 3.0)));
+    let climber = app.world.spawn(Transform::from_xyz(0.0, 2.0, 0.0)).id();
+    let heard = |app: &mut App, name: &str| -> Vec<String> {
+        app.world.write_message(AnimationTrigger {
+            entity: climber,
+            name: name.into(),
+        });
+        app.update();
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("move."))
+            .map(|c| c.name.clone())
+            .collect()
+    };
+    for (name, cue) in [
+        ("pick", "move.ice"),
+        ("crampon", "move.ice"),
+        ("hold", "move.rock"),
+        ("foothold", "move.rock"),
+        ("line_step", "move.line"),
+        ("step_down", "move.land"),
+        ("perfect", "move.perfect"),
+    ] {
+        assert_eq!(heard(&mut app, name), vec![cue.to_string()], "{name}");
+    }
+}
