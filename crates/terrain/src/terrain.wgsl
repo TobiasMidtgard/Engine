@@ -2631,6 +2631,11 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     let lith = smoothstep(0.3, 0.7, tile_fbm(tp + 913.0, 1.0 / 900.0, 3) + (variety - 0.5) * 0.3);
     col[M_ROCK] *= mix(vec3<f32>(0.86, 0.89, 0.94), vec3<f32>(1.1, 1.02, 0.9), lith)
         * mix(1.0, 0.7, gully) * mix(1.0, 1.08, sharp);
+    // In warm, wet country bare rock never stays pale: algae, moss and lichen film it dark gray
+    // green within years (tropical karst, rainforest crags), so cliffs and outcrops sit among
+    // the trees instead of glaring out of them. Least on dry crests, most in damp hollows.
+    let film = smoothstep(0.25, 0.65, moisture + wet_bias * 0.5) * smoothstep(8.0, 22.0, temp_c) * vegetation;
+    col[M_ROCK] = mix(col[M_ROCK], col[M_ROCK] * vec3<f32>(0.46, 0.53, 0.43), film * 0.85);
     // Grassland seen from a few hundred meters (a town builder's camera, a hillside) is never
     // one color: clumps a few meters across, damp and dry patches tens of meters across, whole
     // bleached knolls and greener hollows. A hand-made tint flattens the climate's own patches,
