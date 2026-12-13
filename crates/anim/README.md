@@ -633,6 +633,15 @@ compresses and stretches.
   of the set-down and hides its own piece between the grip and the release; the load in
   the hands is this crate's. `generated_shots haul <rocketbox dir>` films three porters
   across a warehouse yard (`HAUL_OFF`, `HAUL_FILM`).
+- **The lamplighter (`lamp.rs`, `build/humanoid/lamp.rs`).** `lamp_pole` carries the long
+  pole upright in the right hand over the walk (`Tool::Pole`, the brass snuffer cap on its
+  tip, a wick out of its side). The `light_lamp` trigger takes it in both hands, raises it
+  till the tip is in the lantern's door (`LANTERN`, 2.75 m up and 0.65 m ahead), turns the
+  wick to light it at `LAMP_CHANGES` and brings it down (`TEND_SECS`); `snuff_lamp` caps the
+  flame the same way (events `lamp_lit`, `lamp_snuffed`). With `light_lamp` up and no
+  trigger seen it reaches up and holds. The wick burns while the game's `pole_flame` is up,
+  or without it after `light_lamp` until `snuff_lamp`. `generated_shots lamps <rocketbox
+  dir>` films a dusk street, one lighting and one putting out (`LAMPS_OFF`, `LAMPS_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

@@ -15,7 +15,7 @@
 //! Taken up when the parameter rises, gone when it drops.
 
 use engine_core::prelude::*;
-use engine_render::{MeshRenderer, Shape, StandardMaterial};
+use engine_render::{MeshRenderer, PointLight, Shape, StandardMaterial};
 use engine_world::animation::AnimationParams;
 
 use crate::animator::Animator;
@@ -24,12 +24,12 @@ use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
     BARREL, CARRYING_BASKET, CARRYING_LAUNDRY, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING,
     FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP,
-    HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT, HOLDING_RING, HOLDING_SCROLL,
-    HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load,
-    MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE,
-    PIPE_DIR, PIPE_LENGTH, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING,
-    SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, WASHING, WATCH,
-    WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
+    HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT, HOLDING_POLE, HOLDING_RING,
+    HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, LAUNDRY_BASKET, LAUNDRY_ON_HIP,
+    LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS,
+    PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP, RAISING_CUP, REAP_HELD,
+    REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS,
+    SERVE, SKIPPING, SOWING, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::grip::{GripPresets, HeldItems};
@@ -93,6 +93,11 @@ pub enum Tool {
     /// Goods being hauled: a crate or a barrel between the hands, a sack lifted in both and
     /// carried on the right shoulder.
     Load(Load),
+    /// The lamplighter's pole in the right fist (and the left on it while both hold it), a
+    /// little flame at its tip on the lighting round.
+    Pole {
+        lit: bool,
+    },
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -159,6 +164,12 @@ enum PartKind {
     LoadHoop {
         top: bool,
     },
+    /// The lamplighter's pole: its shaft, the brass snuffer cap on its tip, the wick holder
+    /// out of the cap's side, and the wick's flame.
+    PoleShaft,
+    PoleCap,
+    PoleWick,
+    PoleFlame,
 }
 
 /// How far the linen hangs from the hands, and the proclamation (m).
@@ -581,6 +592,10 @@ pub(crate) fn take_up_tools(
             Some(Tool::Load(Load::from_index(
                 params.get(LOAD_KIND).round().max(0.0) as usize,
             )))
+        } else if params.get(HOLDING_POLE) > 0.5 {
+            Some(Tool::Pole {
+                lit: params.get(POLE_LIT) > 0.5,
+            })
         } else if params.get(SCROLL_OPEN) > 0.5 {
             Some(Tool::Proclamation)
         } else if params.get(HOLDING_LINEN) > 0.5 {
@@ -1016,6 +1031,69 @@ pub(crate) fn take_up_tools(
                     );
                 }
             }
+            Some(Tool::Pole { lit }) => {
+                let brass = || {
+                    StandardMaterial::hex(0xb08d3a)
+                        .with_metallic(1.0)
+                        .with_roughness(0.35)
+                };
+                let mut set: Vec<(Shape, StandardMaterial, PartKind)> = vec![
+                    (
+                        Shape::Cylinder {
+                            radius: 0.017,
+                            height: POLE_UP + POLE_BUTT,
+                            segments: 8,
+                        },
+                        StandardMaterial::hex(0x5a4128).with_roughness(0.8),
+                        PartKind::PoleShaft,
+                    ),
+                    (
+                        Shape::Cone {
+                            radius: 0.035,
+                            height: 0.07,
+                            segments: 10,
+                        },
+                        brass(),
+                        PartKind::PoleCap,
+                    ),
+                    (
+                        Shape::Cylinder {
+                            radius: 0.006,
+                            height: POLE_WICK,
+                            segments: 6,
+                        },
+                        brass(),
+                        PartKind::PoleWick,
+                    ),
+                ];
+                if lit {
+                    set.push((
+                        Shape::Sphere {
+                            radius: 0.016,
+                            segments: 8,
+                        },
+                        StandardMaterial::hex(0xffc36a).with_emissive([1.0, 0.6, 0.2], 14.0),
+                        PartKind::PoleFlame,
+                    ));
+                }
+                for (shape, material, kind) in set {
+                    let mut part = commands.spawn((
+                        at,
+                        GlobalTransform::from(at),
+                        MeshRenderer::new(shape, material),
+                        HoePart { person, kind },
+                    ));
+                    if kind == PartKind::PoleFlame {
+                        part.insert(PointLight {
+                            color: [1.0, 0.62, 0.3],
+                            intensity_lm: 60.0,
+                            range: 4.0,
+                            radius: 0.02,
+                        });
+                    }
+                    parts.push(part.id());
+                }
+            }
             Some(tool @ (Tool::SeedLip | Tool::Sheaf | Tool::Crank)) => {
                 let straw = || StandardMaterial::hex(0xc9a24e).with_roughness(0.95);
                 let set: Vec<(Shape, StandardMaterial, PartKind)> = match tool {
@@ -1261,6 +1339,9 @@ pub(crate) fn hoe_pose(
         PartKind::LoadBody(_) | PartKind::LoadHoop { .. } => {
             return load_pose(part.kind, animator, owner);
         }
+        PartKind::PoleShaft | PartKind::PoleCap | PartKind::PoleWick | PartKind::PoleFlame => {
+            return pole_pose(part.kind, animator, owner);
+        }
         PartKind::LipBody | PartKind::LipSeed => {
             // On the belly, turning with the hips.
             let i = s.index_of("hips")?;
@@ -1390,6 +1471,56 @@ pub(crate) fn hoe_pose(
             Vec3::ONE,
         )
     })
+}
+
+/// The wick holder's length out of the cap's side (m).
+const POLE_WICK: f32 = 0.09;
+
+/// Where the lamplighter's pole is this frame: along the right fist's thumb, or along the line
+/// from the left fist to the right while the left holds it lower down.
+fn pole_pose(
+    kind: PartKind,
+    animator: &Animator,
+    owner: &GlobalTransform,
+) -> Option<(DVec3, Quat, Vec3)> {
+    let s = &animator.skeleton;
+    let hand_r = *animator.model.get(s.index_of("hand_r")?)?;
+    let hand_l = *animator.model.get(s.index_of("hand_l")?)?;
+    // In the animator's model space: the fists and the right thumb's line.
+    let r = hand_r.t + hand_r.r * GRIP;
+    let l = hand_l.t + hand_l.r * GRIP;
+    let thumb = (hand_r.r * HANDLE_AXIS).normalize();
+    // How near the left fist is to the pole's line through the right (both hold it).
+    let off = (l - r) - thumb * (l - r).dot(thumb);
+    let both = ((0.13 - off.length()) / 0.08).clamp(0.0, 1.0)
+        * if (r - l).dot(thumb) > 0.2 { 1.0 } else { 0.0 };
+    let axis = thumb
+        .lerp((r - l).normalize_or(thumb), both)
+        .normalize_or(thumb);
+    let tip = r + axis * POLE_UP;
+    let foot = r - axis * POLE_BUTT;
+    // The wick's side: toward where the pole leans (the lantern), square to the pole.
+    let lean = Vec3::new(axis.x, 0.0, axis.z);
+    let side = (lean - axis * lean.dot(axis)).normalize_or(Vec3::NEG_Z);
+    let along = |a: Vec3| Quat::from_rotation_arc(Vec3::Y, a);
+    let (at, rot) = match kind {
+        PartKind::PoleShaft => ((tip + foot) * 0.5, along(axis)),
+        // The cap over the tip, its mouth down (a cone's point is its +Y).
+        PartKind::PoleCap => (tip + axis * 0.03, along(axis)),
+        PartKind::PoleWick => {
+            let out = (side + axis).normalize();
+            (tip - axis * 0.02 + out * (POLE_WICK * 0.5), along(out))
+        }
+        _ => {
+            let out = (side + axis).normalize();
+            (
+                tip - axis * 0.02 + out * (POLE_WICK + 0.012),
+                Quat::IDENTITY,
+            )
+        }
+    };
+    let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
+    Some((at, rot, Vec3::ONE))
 }
 
 /// Where a hauled load is this frame, from the fists: a crate square between them; a barrel

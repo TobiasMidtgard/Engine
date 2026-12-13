@@ -81,6 +81,11 @@
 //!   (`HAUL_ONLY=a,b` for some), or with `HAUL_FILM=1` frames at 30 fps; `HAUL_OFF=1` sends no
 //!   triggers and draws the goods fixed to the body as the game did (`HAUL_NPC_PIECE=1` that
 //!   alone).
+//! * `lamps`: a street at dusk, the lamplighter going down one side lighting the lamps with
+//!   its pole and another down the other side putting them out. Stills at their own moments
+//!   (`LAMPS_ONLY=a,b` for some, though a run without it draws every prop), or with
+//!   `LAMPS_FILM=1` frames at 30 fps; `LAMPS_OFF=1` sets no parameters and sends no triggers
+//!   (as before the module played them).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -466,6 +471,10 @@ fn main() {
     }
     if mode == "haul" {
         haul(&models, &out, width, height);
+        return;
+    }
+    if mode == "lamps" {
+        lamps(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -3598,6 +3607,425 @@ fn haul(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                         p + DVec3::new(0.0, 0.7, -0.4),
                     )
                 }
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// `lamps`: a street at dusk, the lamplighter going along one side lighting the lamps and
+/// another along the other side putting them out (the dawn round, shown in the same street).
+fn lamps(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        LAMP_CHANGES, LAMP_POLE, LIGHT_LAMP, POLE_FLAME, TEND_SECS,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("LAMPS_OFF").is_ok();
+    let film = std::env::var("LAMPS_FILM").is_ok();
+    let only = std::env::var("LAMPS_ONLY").ok();
+    let mut s = stage(width, height);
+    // Dusk: the sun low and blue-grey, the lamps the warm light.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 900.0;
+            l.color = [0.62, 0.7, 1.0];
+            *t = Transform::default().looking_at(DVec3::new(0.7, -0.22, -0.68), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3| {
+        let (path, h) = &people[i];
+        s.person(
+            p,
+            BodyRequest::human(300 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        )
+    };
+    let hidden = DVec3::new(0.0, -50.0, 0.0);
+    // A street: house fronts either side with their doors, the cobbles between.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([12.0, 0.01, 24.0], DVec3::new(0.0, 0.005, -3.0), 0x5f5a52),
+            ([0.6, 4.2, 24.0], DVec3::new(-3.4, 2.1, -3.0), 0x8a7a64),
+            ([0.6, 4.2, 24.0], DVec3::new(3.4, 2.1, -3.0), 0x7d6e5c),
+            ([0.06, 2.1, 1.0], DVec3::new(-3.08, 1.05, -2.2), 0x3e2c1e),
+            ([0.06, 2.1, 1.0], DVec3::new(-3.08, 1.05, -7.4), 0x3e2c1e),
+            ([0.06, 2.1, 1.0], DVec3::new(3.08, 1.05, -0.4), 0x3e2c1e),
+            ([0.06, 2.1, 1.0], DVec3::new(3.08, 1.05, -5.6), 0x3e2c1e),
+        ],
+    );
+    // The lamps: a post, the lantern on it (its glass lit or dark), its flame and light.
+    let stand = 0.65;
+    let lantern = 2.75;
+    let lamp = |s: &mut Stage, foot: DVec3| -> [Entity; 4] {
+        boxes(
+            s,
+            foot,
+            0.0,
+            false,
+            &[
+                ([0.12, 0.3, 0.12], DVec3::new(0.0, 0.15, 0.0), 0x26282a),
+                (
+                    [0.08, lantern as f32 - 0.17, 0.08],
+                    DVec3::new(0.0, (lantern - 0.17) / 2.0, 0.0),
+                    0x2c2e30,
+                ),
+                (
+                    [0.26, 0.03, 0.26],
+                    DVec3::new(0.0, lantern - 0.17, 0.0),
+                    0x26282a,
+                ),
+                (
+                    [0.28, 0.05, 0.28],
+                    DVec3::new(0.0, lantern + 0.18, 0.0),
+                    0x26282a,
+                ),
+                (
+                    [0.1, 0.08, 0.1],
+                    DVec3::new(0.0, lantern + 0.24, 0.0),
+                    0x26282a,
+                ),
+            ],
+        );
+        let glass = |s: &mut Stage, m: StandardMaterial| {
+            let t = Transform::from_translation(hidden);
+            s.app
+                .world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(
+                        Shape::Cuboid {
+                            size: [0.22, 0.32, 0.22],
+                        },
+                        m,
+                    ),
+                ))
+                .id()
+        };
+        let lit = glass(
+            s,
+            StandardMaterial::hex(0xffd9a0).with_emissive([1.0, 0.7, 0.35], 3.0),
+        );
+        let dark = glass(s, StandardMaterial::hex(0x2e3236).with_roughness(0.15));
+        let t = Transform::from_translation(hidden);
+        let flame = s
+            .app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(
+                    Shape::Sphere {
+                        radius: 0.03,
+                        segments: 8,
+                    },
+                    StandardMaterial::hex(0xffc36a).with_emissive([1.0, 0.6, 0.2], 20.0),
+                ),
+            ))
+            .id();
+        let light = s
+            .app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                PointLight {
+                    color: [1.0, 0.68, 0.36],
+                    intensity_lm: 1500.0,
+                    range: 15.0,
+                    radius: 0.05,
+                },
+            ))
+            .id();
+        [lit, dark, flame, light]
+    };
+    // (post's foot, the side it is on: -1 left, +1 right).
+    let posts = [
+        (DVec3::new(-1.5, 0.0, 0.0), -1.0),
+        (DVec3::new(-1.5, 0.0, -4.6), -1.0),
+        (DVec3::new(1.5, 0.0, -3.0), 1.0),
+        (DVec3::new(1.5, 0.0, -7.6), 1.0),
+    ];
+    let lamp_parts: Vec<(DVec3, [Entity; 4])> =
+        posts.iter().map(|&(f, _)| (f, lamp(&mut s, f))).collect();
+    let show = |s: &mut Stage, (foot, parts): &(DVec3, [Entity; 4]), on: bool| {
+        let c = *foot + DVec3::Y * lantern;
+        let place = [
+            (parts[0], on, c),
+            (parts[1], !on, c),
+            (parts[2], on, c - DVec3::Y * 0.04),
+            (parts[3], on, c),
+        ];
+        for (e, shown, at) in place {
+            s.app.world.get_mut::<Transform>(e).unwrap().translation =
+                if shown { at } else { hidden };
+        }
+    };
+    // The lamplighters: the one lighting walks down the left side, the one putting them out
+    // down the right; each stops at its lamps, turns to the post and reaches up.
+    let lighter = spawn(&mut s, 1, DVec3::new(-1.5 + stand, 0.0, 1.6));
+    // As the game drew it before: the pole fixed up and forward of the body (a flame on the
+    // lighting round's), the arms not on it.
+    let npc_pole = |s: &mut Stage, lit: bool| -> Vec<(Entity, DVec3, Quat)> {
+        let pole_at = DVec3::new(0.22, 1.55, -0.32);
+        let pole_rot = Quat::from_rotation_x(-0.42);
+        let mut v = Vec::new();
+        let t = Transform::from_translation(hidden);
+        v.push((
+            s.app
+                .world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(
+                        Shape::Cylinder {
+                            radius: 0.018,
+                            height: 2.1,
+                            segments: 6,
+                        },
+                        StandardMaterial::hex(0x5a4128).with_roughness(0.8),
+                    ),
+                ))
+                .id(),
+            pole_at,
+            pole_rot,
+        ));
+        if lit {
+            v.push((
+                s.app
+                    .world
+                    .spawn((
+                        t,
+                        GlobalTransform::from(t),
+                        MeshRenderer::new(
+                            Shape::Sphere {
+                                radius: 0.03,
+                                segments: 6,
+                            },
+                            StandardMaterial::hex(0xffc36a).with_emissive([1.0, 0.6, 0.2], 14.0),
+                        ),
+                    ))
+                    .id(),
+                pole_at + (pole_rot * Vec3::Y * 1.07).as_dvec3(),
+                pole_rot,
+            ));
+        }
+        v
+    };
+    let snuffer = spawn(&mut s, 3, DVec3::new(1.5 - stand, 0.0, -1.0));
+    let npc_poles = if off {
+        vec![npc_pole(&mut s, true), npc_pole(&mut s, false)]
+    } else {
+        vec![Vec::new(), Vec::new()]
+    };
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    // Each lamplighter's round: (who, its side, its lamps, when it starts).
+    let speed = 1.15;
+    let turn = 0.45;
+    let tend = TEND_SECS as f64;
+    struct Round {
+        who: Entity,
+        side: f64,
+        lamps: [usize; 2],
+        start: f64,
+        from_z: f64,
+        lighting: bool,
+    }
+    let rounds = [
+        Round {
+            who: lighter,
+            side: -1.0,
+            lamps: [0, 1],
+            start: 0.3,
+            from_z: 1.6,
+            lighting: true,
+        },
+        Round {
+            who: snuffer,
+            side: 1.0,
+            lamps: [2, 3],
+            start: 1.6,
+            from_z: -1.0,
+            lighting: false,
+        },
+    ];
+    // The round's timeline: walking from `from_z` to each lamp's stand, turning in, tending,
+    // turning back. (arrive, start tending) for each lamp.
+    let plan = |r: &Round| -> Vec<(f64, f64, f64, f64)> {
+        // (walk from, walk to, z from, z to) legs and the tending start of each lamp.
+        let mut t = r.start;
+        let mut z = r.from_z;
+        let mut v = Vec::new();
+        for &k in &r.lamps {
+            let to = posts[k].0.z;
+            let walk = (z - to).abs() / speed;
+            let tend_at = t + walk + turn;
+            v.push((t, t + walk, z, tend_at));
+            t = tend_at + tend + turn;
+            z = to;
+        }
+        v
+    };
+    let plans: Vec<_> = rounds.iter().map(plan).collect();
+    let last = plans
+        .iter()
+        .map(|p| p.last().unwrap().3 + tend + turn + 0.8)
+        .fold(0.0, f64::max);
+    let lit_at = |r: usize, j: usize| plans[r][j].3 + LAMP_CHANGES as f64;
+    let stills: Vec<(String, f64)> = vec![
+        ("raise".to_string(), plans[0][0].3 + 1.2),
+        ("light".to_string(), lit_at(0, 0) - 0.15),
+        ("lit".to_string(), lit_at(0, 0) + 0.9),
+        ("carry".to_string(), plans[0][1].0 + 1.6),
+        ("light2".to_string(), lit_at(0, 1) - 0.15),
+        ("snuff".to_string(), lit_at(1, 0) - 0.1),
+        ("snuff2".to_string(), lit_at(1, 1) - 0.1),
+        ("street".to_string(), lit_at(0, 1) + 1.0),
+    ];
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        for (r, round) in rounds.iter().enumerate() {
+            let e = round.who;
+            let p = &plans[r];
+            // Where it is: walking a leg or standing at a lamp.
+            let mut z = round.from_z;
+            let mut yaw = 0.0_f32;
+            let mut tending = false;
+            for &(a, b, z0, tend_at) in p.iter() {
+                let to = z0 - speed * (b - a);
+                if t < a {
+                    break;
+                }
+                let u = ((t - a) / (b - a)).clamp(0.0, 1.0);
+                z = z0 + (to - z0) * u;
+                let into = -(round.side as f32) * std::f32::consts::FRAC_PI_2;
+                if t >= b {
+                    let tin = ((t - b) / turn).clamp(0.0, 1.0);
+                    let tout = ((t - tend_at - tend) / turn).clamp(0.0, 1.0);
+                    yaw = lerp_angle(lerp_angle(0.0, into, tin), 0.0, tout);
+                }
+                tending |= t >= tend_at && t < tend_at + tend;
+            }
+            let x = posts[round.lamps[0]].0.x - round.side * stand;
+            let tf = &mut *s.app.world.get_mut::<Transform>(e).unwrap();
+            tf.translation = DVec3::new(x, 0.0, z);
+            tf.rotation = Quat::from_rotation_y(yaw);
+            let body = Quat::from_rotation_y(yaw);
+            for &(part, o, rot) in &npc_poles[r] {
+                let tp = &mut *s.app.world.get_mut::<Transform>(part).unwrap();
+                tp.translation = DVec3::new(x, 0.0, z) + (body * o.as_vec3()).as_dvec3();
+                tp.rotation = body * rot;
+            }
+            if !off {
+                set(&mut s, e, LAMP_POLE, 1.0);
+                set(&mut s, e, LIGHT_LAMP, if tending { 1.0 } else { 0.0 });
+                set(
+                    &mut s,
+                    e,
+                    POLE_FLAME,
+                    if round.lighting { 1.0 } else { 0.0 },
+                );
+                for &(_, _, _, tend_at) in p.iter() {
+                    if now(tend_at) {
+                        trigger(
+                            &mut s,
+                            e,
+                            if round.lighting {
+                                "light_lamp"
+                            } else {
+                                "snuff_lamp"
+                            },
+                        );
+                    }
+                }
+            }
+            // The lamps change when the pole is in them.
+            for (j, &k) in round.lamps.iter().enumerate() {
+                let changed = t >= lit_at(r, j);
+                let on = if round.lighting { changed } else { !changed };
+                show(&mut s, &lamp_parts[k], on);
+            }
+        }
+        s.app.update();
+        if film && f % 2 == 0 {
+            // Behind the lighter from the street's middle, the posts on its far side.
+            let l = s.at(lighter);
+            let eye = DVec3::new(0.4, 2.5, l.z + 3.2);
+            let target = DVec3::new(-1.0, 1.8, l.z - 0.8);
+            s.shoot(&out.join(format!("lamps_{:03}.png", f / 2)), eye, target);
+            continue;
+        }
+        if film {
+            continue;
+        }
+        for (name, at) in &stills {
+            if f != (at / STEP).round() as usize {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let who = if name.starts_with("snuff") {
+                snuffer
+            } else {
+                lighter
+            };
+            let p = s.at(who);
+            let side = if who == snuffer { 1.0 } else { -1.0 };
+            let (eye, target) = if name == "street" {
+                (
+                    DVec3::new(0.4, 2.0, p.z + 5.5),
+                    DVec3::new(0.0, 1.4, p.z - 3.0),
+                )
+            } else if name == "carry" {
+                (
+                    p + DVec3::new(-1.0, 1.4, -3.0),
+                    p + DVec3::new(0.0, 1.2, 0.0),
+                )
+            } else if who == lighter {
+                // From behind it on the post's side: the lamplighter turned to the post, the
+                // pole and the lantern over them (the other lamplighter is across the street).
+                (
+                    p + DVec3::new(-1.3, 1.8, 3.4),
+                    p + DVec3::new(-0.4, 2.1, -0.2),
+                )
+            } else {
+                // From the street's middle ahead of it.
+                (
+                    p + DVec3::new(-side * 1.9, 0.9, -2.0),
+                    p + DVec3::new(side * 0.35, 1.85, 0.0),
+                )
             };
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
                 .max(1.0)

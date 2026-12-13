@@ -31,6 +31,7 @@ pub mod ik;
 pub mod import;
 pub mod inn;
 pub mod knockdown;
+pub mod lamp;
 pub mod market;
 pub mod merry;
 pub mod mocap;
@@ -131,6 +132,7 @@ impl Plugin for AnimationPlugin {
             .init_resource::<town::Town>()
             .init_resource::<fields::Fields>()
             .init_resource::<haul::Hauling>()
+            .init_resource::<lamp::Lamplighting>()
             .init_asset::<SkinnedMesh>()
             // Written and read here; registering them again is a no-op with WorldPlugin.
             .add_message::<AnimationTrigger>()
@@ -232,6 +234,8 @@ impl Plugin for AnimationPlugin {
                     fields::ease_fields,
                     haul::play_haul,
                     haul::ease_haul,
+                    lamp::play_lamp,
+                    lamp::ease_lamp,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

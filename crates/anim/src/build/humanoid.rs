@@ -34,6 +34,7 @@ mod fire;
 mod fright;
 mod haul;
 mod inn;
+mod lamp;
 mod market;
 mod merry;
 mod rites;
@@ -67,6 +68,10 @@ pub use haul::{
 pub use inn::{
     BRAWL, CHEER, CHEERING, DRUNK, DRUNK_WALK, DRUNK_WALK_SPEED, FLINCH_CLIP, HOLDING_CUP, INN,
     KNOCKED_DOWN, KNOCKED_OUT, KNOCKOUT, PUNCHES, SING, SINGING, SWAYING, TOAST, TOASTING,
+};
+pub use lamp::{
+    CARRYING_POLE, HOLDING_POLE, LAMP_CHANGES, LAMP_POLE, LANTERN, LIGHT_CLIP, LIGHT_LAMP,
+    POLE_BUTT, POLE_FLAME, POLE_LIT, POLE_UP, SNUFF_CLIP, TEND_SECS, TENDING_LAMP, pole_grips,
 };
 pub use market::{
     BASKET, CARRYING_BASKET, GIVE_CLIP, GIVE_SECS, GIVING_WATER, HAND_OVER_CLIP, HAND_OVER_SECS,
@@ -4476,6 +4481,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(town::clips(s))
     .chain(fields::clips(s))
     .chain(haul::clips(s))
+    .chain(lamp::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4836,6 +4842,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = fields::layers(leaning);
     // Hauling goods: a crate or a barrel before the chest, a sack on the shoulder.
     let leaning = haul::layers(leaning);
+    // The lamplighter's pole, carried, and reaching up held.
+    let leaning = lamp::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'
