@@ -588,6 +588,18 @@ const WARM_UP: u32 = 20;
 /// Frames drawn before a still, for the same.
 const BEFORE_A_STILL: f32 = 6.0;
 
+/// The frames to draw before a clip: none in a dry run, a few for stills (each still has
+/// its own before it; these bring the city's textures in).
+fn warm_up() -> u32 {
+    if dry() {
+        0
+    } else if env_list("HIGHROAD_STILLS").is_empty() {
+        WARM_UP
+    } else {
+        4
+    }
+}
+
 const CLIPS: &[Clip] = &[
     Clip {
         name: "mast_zip",
@@ -760,7 +772,7 @@ fn begin(world: &mut World, k: usize) {
         eye: None,
         heading,
         over: 0.0,
-        warm: if dry() { 0 } else { WARM_UP },
+        warm: warm_up(),
     });
 }
 
@@ -912,7 +924,9 @@ pub fn highroad(city: ShotScript, dir: impl Into<PathBuf>) -> ShotScript {
         .unwrap_or(1500.0)
         / 100.0;
     let mut steps = vec![
-        // The city's models load and its pieces build.
+        // The city's models load and its pieces build (nothing is drawn meanwhile: a frame
+        // of the whole city costs many seconds without a graphics card).
+        Step::Do(Box::new(|world, _| world.insert_resource(RenderPaused))),
         Step::Wait(40),
         Step::Do(Box::new(move |world, editor| {
             crate::shots_kit::hold_hour(world, hour);
@@ -935,9 +949,6 @@ pub fn highroad(city: ShotScript, dir: impl Into<PathBuf>) -> ShotScript {
             time.set_source(engine::core::time::TimeSource::Manual { step_secs: DT });
             time.resume();
             world.resource_mut::<FixedTime>().set_hz(60.0);
-            if dry() {
-                world.insert_resource(RenderPaused);
-            }
         })),
     ];
     for (k, clip) in CLIPS.iter().enumerate() {
