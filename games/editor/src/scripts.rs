@@ -22773,6 +22773,939 @@ fn road_before_moments() -> Vec<LiveMoment> {
     ]
 }
 
+// ------------------------------------------------------------------ market day (round 56)
+
+/// The market's things in the law shots' yard (SHOT-ONLY positions: the Valley's cross and
+/// pillory stand by its square, where the RPG builds them): the market cross, where the court
+/// sits and the king's standard is kept; the king's beam on its trestle beside it; the pillory
+/// at the end of the back wall; Ama Brisk's bread board; the farm gate the forestaller meets the
+/// carrier at (the Valley's is up the farm road; here across the yard); where Aldous Penn, the
+/// market's steward, keeps by the cross.
+const FAIR_CROSS: DVec3 = DVec3::new(4.6, 0.0, -1.0);
+const FAIR_BEAM: DVec3 = DVec3::new(2.7, 0.0, -2.0);
+const FAIR_PILLORY: DVec3 = DVec3::new(7.6, 0.0, -4.3);
+const FAIR_BREAD: DVec3 = DVec3::new(6.6, 0.0, 3.3);
+const FAIR_GATE: DVec3 = DVec3::new(12.4, 0.0, 0.8);
+const FAIR_STEWARD: DVec3 = DVec3::new(3.4, 0.0, 0.2);
+
+/// The market shots' state: when the court's hour was called (law clock seconds).
+#[derive(Resource, Default)]
+struct FairShot {
+    court: Option<f64>,
+}
+
+/// The RPG's side of the market (rpg.pay, rpg.bar, rpg.market), SHOT-ONLY: the editor has no
+/// RPG. What was paid and barred is kept; every shop says it is open (the story shuts a barred
+/// one itself).
+#[derive(Resource, Clone, Default)]
+struct FairStandIn(Value);
+
+fn fair_stand_in_rpg(world: &mut World) {
+    world.insert_resource(FairStandIn(json!({"paid": [], "bars": []})));
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.pay", "SHOT-ONLY stand-in", "{}", |w, args| {
+        if let Some(p) = w.resource_mut::<FairStandIn>().0["paid"].as_array_mut() {
+            p.push(args.clone());
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.bar", "SHOT-ONLY stand-in", "{}", |w, args| {
+        if let Some(p) = w.resource_mut::<FairStandIn>().0["bars"].as_array_mut() {
+            p.push(args.clone());
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.market", "SHOT-ONLY stand-in", "{}", |_, _| {
+        Ok(json!({"ok": true, "open": true, "opens": 8.0}))
+    });
+}
+
+/// The cross, the beam, the pillory, the bread board and the farm gate (stand-in blocks), Tobb
+/// Lowe and Joss Arn at the gate with the farm's basket, and Aldous Penn moved to the cross.
+fn fair_props(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    let up = |at: DVec3, x: f64, y: f64, z: f64| at + DVec3::new(x, y, z);
+    // The market cross: two steps, its shaft and head.
+    for (name, at, size) in [
+        (
+            "Market cross step",
+            up(FAIR_CROSS, 0.0, 0.15, 0.0),
+            Vec3::new(1.9, 0.3, 1.9),
+        ),
+        (
+            "Market cross upper step",
+            up(FAIR_CROSS, 0.0, 0.45, 0.0),
+            Vec3::new(1.2, 0.3, 1.2),
+        ),
+        (
+            "Market cross shaft",
+            up(FAIR_CROSS, 0.0, 1.9, 0.0),
+            Vec3::new(0.26, 2.6, 0.26),
+        ),
+        (
+            "Market cross head",
+            up(FAIR_CROSS, 0.0, 3.0, 0.0),
+            Vec3::new(0.86, 0.2, 0.2),
+        ),
+    ] {
+        film_block(
+            world,
+            editor,
+            name,
+            at,
+            size,
+            0.0,
+            preset(MaterialPreset::Rock),
+        );
+    }
+    // The king's beam: a trestle, the beam on its post, a loaf in one pan (high: short) and the
+    // standard weight in the other.
+    film_block(
+        world,
+        editor,
+        "Beam trestle",
+        up(FAIR_BEAM, 0.0, 0.8, 0.0),
+        Vec3::new(1.5, 0.08, 0.7),
+        0.0,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    for (i, x) in [-0.62f64, 0.62].into_iter().enumerate() {
+        film_block(
+            world,
+            editor,
+            &format!("Beam trestle leg {}", i + 1),
+            up(FAIR_BEAM, x, 0.38, 0.0),
+            Vec3::new(0.08, 0.76, 0.6),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        );
+    }
+    for (name, at, size, hex) in [
+        (
+            "King's beam post",
+            up(FAIR_BEAM, 0.0, 1.2, 0.0),
+            Vec3::new(0.06, 0.72, 0.06),
+            0x3a3634,
+        ),
+        (
+            "King's beam",
+            up(FAIR_BEAM, 0.0, 1.56, 0.0),
+            Vec3::new(1.0, 0.05, 0.05),
+            0x3a3634,
+        ),
+        (
+            "Beam pan (loaf)",
+            up(FAIR_BEAM, -0.45, 1.3, 0.0),
+            Vec3::new(0.34, 0.03, 0.34),
+            0xb08a3a,
+        ),
+        (
+            "Beam pan (weight)",
+            up(FAIR_BEAM, 0.45, 1.06, 0.0),
+            Vec3::new(0.34, 0.03, 0.34),
+            0xb08a3a,
+        ),
+        (
+            "Loaf on the beam",
+            up(FAIR_BEAM, -0.45, 1.38, 0.0),
+            Vec3::new(0.24, 0.13, 0.16),
+            0xc08a4a,
+        ),
+        (
+            "Standard weight",
+            up(FAIR_BEAM, 0.45, 1.13, 0.0),
+            Vec3::new(0.12, 0.11, 0.12),
+            0x55524e,
+        ),
+    ] {
+        film_block(
+            world,
+            editor,
+            name,
+            at,
+            size,
+            0.0,
+            StandardMaterial::hex(hex),
+        );
+    }
+    // The pillory: two posts and its board at a standing head's height.
+    for (i, x) in [-0.8f64, 0.8].into_iter().enumerate() {
+        film_block(
+            world,
+            editor,
+            &format!("Pillory post {}", i + 1),
+            up(FAIR_PILLORY, x, 0.8, 0.0),
+            Vec3::new(0.16, 1.6, 0.16),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        );
+    }
+    film_block(
+        world,
+        editor,
+        "Pillory board",
+        up(FAIR_PILLORY, 0.0, 1.02, 0.0),
+        Vec3::new(1.76, 0.3, 0.12),
+        0.0,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    // Ama Brisk's bread board.
+    film_block(
+        world,
+        editor,
+        "Bread board",
+        up(FAIR_BREAD, 0.0, 0.76, 0.0),
+        Vec3::new(1.2, 0.06, 0.6),
+        0.0,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    for (i, x) in [-0.5f64, 0.5].into_iter().enumerate() {
+        film_block(
+            world,
+            editor,
+            &format!("Bread board leg {}", i + 1),
+            up(FAIR_BREAD, x, 0.37, 0.0),
+            Vec3::new(0.08, 0.74, 0.5),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        );
+    }
+    for i in 0..5 {
+        film_block(
+            world,
+            editor,
+            &format!("Loaf {}", i + 1),
+            up(
+                FAIR_BREAD,
+                -0.44 + 0.22 * i as f64,
+                0.86,
+                if i % 2 == 0 { -0.1 } else { 0.12 },
+            ),
+            Vec3::new(0.18, 0.12, 0.13),
+            0.2 * i as f32,
+            StandardMaterial::hex(0xc8904c),
+        );
+    }
+    // The farm gate: two posts and three rails, and the farm's basket of cheese and butter.
+    for (i, z) in [-1.2f64, 1.2].into_iter().enumerate() {
+        film_block(
+            world,
+            editor,
+            &format!("Farm gate post {}", i + 1),
+            up(FAIR_GATE, 0.0, 0.65, z),
+            Vec3::new(0.16, 1.3, 0.16),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        );
+    }
+    for (i, y) in [0.4f64, 0.75, 1.1].into_iter().enumerate() {
+        film_block(
+            world,
+            editor,
+            &format!("Farm gate rail {}", i + 1),
+            up(FAIR_GATE, 0.0, y, 0.0),
+            Vec3::new(0.07, 0.1, 2.3),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        );
+    }
+    film_block(
+        world,
+        editor,
+        "Basket of cheese and butter",
+        up(FAIR_GATE, -0.2, 0.18, 1.7),
+        Vec3::new(0.55, 0.36, 0.42),
+        0.3,
+        StandardMaterial::hex(0x9a7a4a),
+    );
+    // Tobb Lowe and Joss Arn at the gate, facing each other.
+    let tobb = up(FAIR_GATE, -0.9, 0.0, 0.9);
+    let joss = up(FAIR_GATE, -0.6, 0.0, 2.2);
+    for (name, tag, hex, at, toward) in [
+        ("Tobb Lowe", "chapman", 0x6a4a3a, tobb, joss),
+        ("Joss Arn", "carrier", 0x8a8a5a, joss, tobb),
+    ] {
+        let face = toward - at;
+        let e = editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(at)
+                .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32)),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+    // The steward keeps by the cross.
+    if let Some(e) = named_entity(world, "Aldous Penn")
+        && let Some(mut t) = world.get_mut::<Transform>(e)
+    {
+        let face = DVec3::new(2.0, 0.0, 4.0) - FAIR_STEWARD;
+        *t = Transform::from_translation(FAIR_STEWARD)
+            .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32));
+    }
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script market` (`market_before`):
+/// round 56, market day, in the word shots' yard and folk with the market's things set up in it
+/// (SHOT-ONLY positions), the RPG's purse stood in (SHOT-ONLY). At half past six, before the
+/// bell, Tobb Lowe buys up all Joss Arn's cheese and butter at the farm gate, the player
+/// watching: Before the Bell starts. At eight the steward rings the market open (SHOT-ONLY:
+/// rung through the story's API; by itself it rings at eight). The player buys a loaf of Ama
+/// Brisk's (the RPG's buy, told as it tells it) where three saw it sold, has the steward weigh
+/// it at the cross (three-quarters of the assize) and pleads it: the court sits at the cross an
+/// hour on, two traders judging, those who saw it saying so, and finds a first fault, amerced.
+/// Her next fault (SHOT-ONLY: her second set, and the third loaf bought, weighed and pleaded
+/// through the API, to skip a court) puts her in the pillory, jeered at. The forestalling is
+/// pleaded and found; a baker beaten down 12 chits (the RPG's haggle, told) remembers it;
+/// a fourth short loaf bars Ama from the market a week. Before this round the same yard has
+/// none of it.
+pub fn market_shots(dir: String, before: bool) -> ShotScript {
+    let moments = if before {
+        market_before_moments()
+    } else {
+        market_moments()
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, true, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 6.2;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 80.0 - engine_npc::trades::MARKET_DAY as f64,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        fence_put_player(world, FAIR_GATE + DVec3::new(-6.4, 0.6, 3.6), FAIR_GATE);
+        let _ = call_api(world, "story.quests", json!({}));
+        let _ = call_api(world, "story.fair", json!({"act": "quiet"}));
+        let (c, p, g) = (FAIR_CROSS, FAIR_PILLORY, FAIR_GATE);
+        let _ = call_api(
+            world,
+            "story.fair",
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z],
+                   "meet": [g.x - 0.7, g.y, g.z + 1.5], "who": "Tobb Lowe"}),
+        );
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: Some(if before { "conversation" } else { "market" }),
+            ..Default::default()
+        });
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(
+            FAIR_GATE + DVec3::new(-5.5, 2.2, 4.0),
+            FAIR_GATE + DVec3::new(0.0, 0.9, 1.0),
+        ),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..4200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The story's market (null before this round).
+fn fair_state(world: &mut World) -> Value {
+    call_api(world, "story.fair", json!({})).unwrap_or_default()
+}
+
+fn fair_last_plea(world: &mut World) -> Value {
+    fair_state(world)["pleas"]
+        .as_array()
+        .and_then(|p| p.last().cloned())
+        .unwrap_or_default()
+}
+
+/// The last plea heard and nothing more being said over heads.
+fn fair_heard(world: &mut World) -> bool {
+    let st = fair_state(world);
+    let last = st["pleas"].as_array().and_then(|p| p.last().cloned());
+    last.is_some_and(|p| p["state"] == "heard") && st["saying"] != true
+}
+
+/// The shared talk with `who`, the Story tab on market.yarn (before this round, talk.yarn).
+fn fair_talk(world: &mut World, who: &str) -> bool {
+    road_talk(world, who, "dialogue/shared/market.yarn")
+}
+
+/// Half past six by the clock, a moment over (the forestaller's hour).
+fn fair_dawn(world: &mut World) -> bool {
+    purge_pass_to(world, 6.52);
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "market"
+    };
+    case_show(world, Some(panel))
+}
+
+/// Eight o'clock, the player by the cross, and the bell (SHOT-ONLY: rung through the story's
+/// API; by itself it rings at eight, kept quiet here with the forestaller's walking).
+fn fair_bell(world: &mut World) -> bool {
+    purge_pass_to(world, 8.02);
+    fence_put_player(world, FAIR_CROSS + DVec3::new(2.6, 0.6, 3.6), FAIR_CROSS);
+    let _ = call_api(world, "story.fair", json!({"act": "ring"}));
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "market"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The player before `who`, a step and a half off on the yard's side (no talk).
+fn fair_before(world: &mut World, who: &str) -> Option<DVec3> {
+    let at =
+        named_entity(world, who).and_then(|e| world.get::<Transform>(e).map(|t| t.translation))?;
+    let toward_yard = DVec3::new(2.0 - at.x, 0.0, 4.0 - at.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    fence_put_player(world, DVec3::new(at.x, 0.6, at.z) + toward_yard * 1.4, at);
+    Some(at)
+}
+
+/// A loaf bought of Ama Brisk at her board (the RPG's `buy`, told as it tells it, SHOT-ONLY).
+fn fair_buy(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    if fair_before(world, "Ama Brisk").is_none() {
+        return false;
+    }
+    let me = engine_script::quest_world::player(world);
+    let ama = named_entity(world, "Ama Brisk");
+    world.write_message(engine::world::StoryEvent {
+        kind: "buy".into(),
+        actor: me,
+        target: ama,
+        item: "item.bread".into(),
+        place: String::new(),
+        amount: 1.0,
+    });
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "market"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The court's hour: the clock on to it (the words going round meanwhile), the player by the
+/// cross.
+fn fair_court(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    match fair_last_plea(world)["due_h"].as_f64() {
+        Some(due) if fair_last_plea(world)["state"] == "summoned" => {
+            purge_pass_until(world, due + 0.02)
+        }
+        _ => {
+            let _ = call_api(world, "story.fair", json!({"act": "sit"}));
+        }
+    }
+    fence_put_player(world, FAIR_CROSS + DVec3::new(2.8, 0.6, 3.8), FAIR_CROSS);
+    let now = law_now(world);
+    world.resource_mut::<FairShot>().court = Some(now);
+    case_show(world, Some("market"))
+}
+
+fn fair_court_since(world: &World) -> f64 {
+    let now = law_now(world);
+    now - world
+        .get_resource::<FairShot>()
+        .and_then(|s| s.court)
+        .unwrap_or(now)
+}
+
+/// Another short loaf of Ama Brisk's, weighed and pleaded through the story's API (SHOT-ONLY,
+/// as the talk does), her faults first set to `faults` where given (SHOT-ONLY: a court
+/// skipped); then the court's hour.
+fn fair_again(world: &mut World, faults: Option<u32>) -> bool {
+    if !fair_heard(world) {
+        return false;
+    }
+    if let Some(n) = faults {
+        let _ = call_api(
+            world,
+            "story.fair",
+            json!({"act": "fault", "who": "Ama Brisk", "n": n}),
+        );
+    }
+    fair_before(world, "Ama Brisk");
+    for args in [
+        json!({"act": "bought", "merchant": "Ama Brisk", "item": "bread"}),
+        json!({"act": "weigh"}),
+        json!({"act": "plead", "kind": "short_weight"}),
+    ] {
+        let _ = call_api(world, "story.fair", args);
+    }
+    fair_court(world)
+}
+
+/// Rolf Brisk the baker beaten down 12 chits (the RPG's haggle, told as it tells it,
+/// SHOT-ONLY), the player coming by him in the lane after; the market's own doings no longer
+/// kept quiet.
+fn fair_haggle(world: &mut World) -> bool {
+    if !fair_heard(world) {
+        return false;
+    }
+    let _ = call_api(world, "story.fair", json!({"act": "quiet", "quiet": false}));
+    let me = engine_script::quest_world::player(world);
+    let rolf = named_entity(world, "Rolf Brisk");
+    world.write_message(engine::world::StoryEvent {
+        kind: "haggled".into(),
+        actor: me,
+        target: rolf,
+        item: "item.bread".into(),
+        place: String::new(),
+        amount: 12.0,
+    });
+    fair_before(world, "Rolf Brisk");
+    case_show(world, Some("market"))
+}
+
+/// Whether a line starting `needle` is said over a head now, or the court has gone on `secs`.
+fn fair_said(world: &mut World, needle: &str, secs: f64) -> bool {
+    purge_barked(world, needle) || fair_court_since(world) > secs
+}
+
+/// The farm gate at dawn: Tobb Lowe and Joss Arn, the basket between them.
+fn fair_gate_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        FAIR_GATE + DVec3::new(-5.2, 2.0, 4.6),
+        FAIR_GATE + DVec3::new(-0.6, 0.9, 1.4),
+    )
+}
+
+/// The cross from the open side of the yard, the back wall behind it: the court round it.
+fn fair_cross_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        FAIR_CROSS + DVec3::new(5.8, 2.5, 4.4),
+        FAIR_CROSS + DVec3::new(-0.6, 1.0, -0.5),
+    )
+}
+
+/// The pillory from the front, whoever is in it, and those jeering.
+fn fair_pillory_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        FAIR_PILLORY + DVec3::new(-1.4, 1.7, 5.2),
+        FAIR_PILLORY + DVec3::new(-0.3, 0.9, 0.0),
+    )
+}
+
+/// Ama Brisk's board, Ama and the player buying.
+fn fair_stall_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        FAIR_BREAD + DVec3::new(-3.6, 2.0, 4.6),
+        FAIR_BREAD + DVec3::new(-0.8, 0.8, 0.6),
+    )
+}
+
+/// The player and `who`, side on.
+fn fair_pair_view(world: &mut World, who: &str) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = named_entity(world, who)
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(LAW_STALL);
+    let (from, at) = side_on(p, q, LAW_SHRINE);
+    (from + DVec3::Y * 0.3, at)
+}
+
+fn fair_rolf_view(world: &mut World) -> (DVec3, DVec3) {
+    fair_pair_view(world, "Rolf Brisk")
+}
+
+fn fair_ama_view(world: &mut World) -> (DVec3, DVec3) {
+    fair_pair_view(world, "Ama Brisk")
+}
+
+fn market_moments() -> Vec<LiveMoment> {
+    vec![
+        // Half past six at the farm gate: the forestaller's deal.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && fair_dawn(w),
+            camera: fair_gate_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_00_ill_take_the_lot",
+            when: |w| {
+                purge_barked(w, "I'll take the lot")
+                    || purge_barked(w, "The whole basket")
+                    || case_since(w) > 20.0
+            },
+            camera: fair_gate_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_01_saves_my_legs",
+            when: |w| {
+                purge_barked(w, "Saves my legs")
+                    || purge_barked(w, "Done. Don't tell")
+                    || case_since(w) > 25.0
+            },
+            camera: fair_gate_view,
+            layout: story_layout,
+        },
+        // Eight: the bell.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && fair_bell(w),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_02_the_bell",
+            when: |w| {
+                purge_barked(w, "The bell!")
+                    || purge_barked(w, "Market's open!")
+                    || case_since(w) > 20.0
+            },
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        // A loaf of Ama Brisk's.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && fair_buy(w),
+            camera: fair_ama_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_03_a_loaf_of_ama_brisks",
+            when: |w| case_since(w) > 5.0,
+            camera: fair_ama_view,
+            layout: story_layout,
+        },
+        // Weighed at the cross, and pleaded.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && fair_talk(w, "Aldous Penn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Weigh a loaf", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_04_three_quarters_of_the_assize",
+            when: |w| case_heard(w, "three-quarters of the assize"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Then I've a plea against", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_05_summoned",
+            when: |w| {
+                (case_said(w, "The market court sits at the cross") && case_since(w) > 2.0)
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The hour: the court at the cross.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 4.0 && fair_court(w),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_06_the_court_sits",
+            when: |w| fair_said(w, "The market court sits.", 60.0),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_07_its_a_lie",
+            when: |w| fair_said(w, "It's a lie.", 65.0),
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_08_on_the_kings_beam",
+            when: |w| fair_said(w, "On the king's beam", 70.0),
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_09_i_saw_it_sold",
+            when: |w| purge_barked(w, "I saw it sold") || fair_said(w, "I was at the stall", 75.0),
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_10_short_is_short",
+            when: |w| fair_said(w, "Short is short", 85.0),
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_11_amerced",
+            when: |w| fair_said(w, "Ama Brisk: a first fault", 95.0),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        // A third fault: the pillory.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && fair_again(w, Some(2)),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_12_a_third_fault",
+            when: |w| fair_said(w, "Ama Brisk: a third fault", 100.0),
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_13_the_pillory",
+            when: |w| {
+                purge_barked(w, "Short weight! There's")
+                    || purge_barked(w, "Fair weight next time")
+                    || fair_said(w, "Look at them", 140.0)
+            },
+            camera: fair_pillory_view,
+            layout: story_layout,
+        },
+        // The forestalling pleaded.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && fair_heard(w) && fair_talk(w, "Aldous Penn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I saw Tobb Lowe", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_14_thats_forestalling",
+            when: |w| {
+                (case_said(w, "The court sits at the cross") && case_since(w) > 2.0)
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && fair_court(w),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_15_i_saw_it_done",
+            when: |w| {
+                purge_barked(w, "I saw it done") || fair_said(w, "Met at the farm gate", 70.0)
+            },
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_16_forfeit",
+            when: |w| fair_said(w, "Tobb Lowe: a first fault", 95.0),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        // A hard bargain remembered.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && fair_haggle(w),
+            camera: fair_rolf_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_17_you_again",
+            when: |w| {
+                purge_barked(w, "You again")
+                    || purge_barked(w, "Oh, it's you")
+                    || case_since(w) > 25.0
+            },
+            camera: fair_rolf_view,
+            layout: story_layout,
+        },
+        // A fourth fault: barred.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 4.0 && fair_again(w, None),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_18_barred",
+            when: |w| fair_said(w, "Ama Brisk: fault upon fault", 100.0),
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && fair_heard(w) && fair_talk(w, "Ama Brisk"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Are you open?", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_19_a_week_they_said",
+            when: |w| {
+                (case_said(w, "The market court's barred me") && case_since(w) > 2.0)
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Market day, all of it.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && case_show(w, Some("market")),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56_20_market_day",
+            when: |w| case_since(w) > 3.0,
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+fn market_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && fair_dawn(w),
+            camera: fair_gate_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56b_00_nothing_at_the_gate",
+            when: |w| case_since(w) > 8.0,
+            camera: fair_gate_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && fair_bell(w),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56b_01_no_bell",
+            when: |w| case_since(w) > 5.0,
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && fair_buy(w),
+            camera: fair_stall_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fair_talk(w, "Aldous Penn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56b_02_the_reeve",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fair_talk(w, "Ama Brisk"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r56b_03_ama",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

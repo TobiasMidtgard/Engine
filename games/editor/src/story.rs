@@ -2791,6 +2791,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     purge_panel(ui, world, tab);
     companion_panel(ui, world, tab);
     road_panel(ui, world, tab);
+    fair_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -4619,6 +4620,281 @@ fn road_strip(
             egui::FontId::proportional(12.0),
             if s.known {
                 theme::TEXT
+            } else {
+                theme::TEXT_DIM
+            },
+        );
+    }
+}
+
+/// Market day (engine_script::fair, Round 56): the market and its bell, the pleas at its
+/// court (judges, witnesses, what it found), each trader's faults on the assize's ladder,
+/// whoever is in the pillory, deals seen on the road before the bell, what the player bought
+/// and how it weighed, and merchants beaten down lately.
+fn fair_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::case::hour_words;
+    use engine_script::fair::{Fair, weighs_words};
+    let Some(f) = world.get_resource::<Fair>().cloned() else {
+        return;
+    };
+    if f.purchases.is_empty()
+        && f.forestalled.is_empty()
+        && f.pleas.is_empty()
+        && f.notes.is_empty()
+    {
+        return;
+    }
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|w| w.fair.clone())
+        .unwrap_or_default();
+    let now = engine_script::quest_world::game_hours(world);
+    let saying = !f.queue.is_empty();
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "Market day")).response;
+    if tab.scroll_to.as_deref() == Some("market") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1b, 0x1a, 0x16))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x8e, 0x76, 0x3c)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if let Some(m) = defs.markets.first() {
+            let h = now.rem_euclid(24.0);
+            let rung = f.rung.get(&m.id).copied() == Some((now / 24.0).floor() as i64);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(m.name.clone())
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                let (s, c) = if h < m.bell {
+                    (format!("before the bell ({})", hour_words(m.bell)), WHEN)
+                } else if h < m.close || m.close <= 0.0 {
+                    (
+                        if rung {
+                            "open: the bell has rung".to_string()
+                        } else {
+                            "open".to_string()
+                        },
+                        ODDS_GOOD,
+                    )
+                } else {
+                    ("shut for the day".to_string(), theme::TEXT_DIM)
+                };
+                ui.label(RichText::new(s).strong().color(c));
+            });
+            ui.label(
+                RichText::new(format!(
+                    "{} keeps it; its court sits at the cross, {} judging.",
+                    m.steward,
+                    m.traders.join(", ")
+                ))
+                .color(theme::TEXT_DIM),
+            );
+        }
+        for (n, p) in f.pleas.iter().rev().take(2).enumerate() {
+            ui.separator();
+            let kind = if p.kind == "forestalling" {
+                "forestalling"
+            } else {
+                "short weight"
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("{}: {kind}", p.defendant))
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                let (s, c) = match p.state.as_str() {
+                    "summoned" => (format!("the court sits {}", hour_words(p.due_h)), WHEN),
+                    "sitting" => ("gathering at the cross".to_string(), WHEN),
+                    "saying" => ("the court sits".to_string(), SPOT_COOL),
+                    "agreed" => ("agreed: no plea".to_string(), ODDS_GOOD),
+                    _ => match p.sentence.as_str() {
+                        "plaintiff_amerced" => ("not proved".to_string(), ODDS_BAD),
+                        "amerced" => (format!("found: amerced {} chits", p.fine), ODDS_GOOD),
+                        "forfeit" => ("found: goods forfeit".to_string(), ODDS_GOOD),
+                        "pillory" => ("found: the pillory".to_string(), ODDS_GOOD),
+                        "barred" => ("found: barred from the market".to_string(), ODDS_GOOD),
+                        s => (s.to_string(), theme::TEXT_DIM),
+                    },
+                };
+                ui.label(RichText::new(s).strong().color(c));
+                if n == 0 && saying {
+                    ui.label(RichText::new("(said over heads now)").color(theme::TEXT_DIM));
+                }
+            });
+            let mut line = format!("{}, pleaded by you", p.what);
+            if !p.judges.is_empty() {
+                line += &format!("; judged by {}", p.judges.join(" and "));
+            }
+            line += &if p.witnesses.is_empty() {
+                "; nobody saw it but you".to_string()
+            } else {
+                format!("; saw it: {}", p.witnesses.join(", "))
+            };
+            ui.label(RichText::new(line).color(theme::TEXT));
+            // What the court gives, once it has said it.
+            if !p.sentence_words.is_empty() && matches!(p.state.as_str(), "heard" | "agreed") {
+                ui.label(
+                    RichText::new(format!("\u{201c}{}.\u{201d}", p.sentence_words))
+                        .italics()
+                        .color(theme::TEXT),
+                );
+            }
+        }
+        let mut faults: Vec<(&String, &u32)> = f.faults.iter().filter(|(_, n)| **n > 0).collect();
+        faults.sort();
+        if !faults.is_empty() {
+            ui.separator();
+            ui.label(RichText::new("The assize's ladder").color(theme::TEXT_DIM));
+        }
+        for (who, n) in faults {
+            let barred = f.barred.get(who).is_some_and(|u| *u > now);
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(10.0);
+                ui.label(RichText::new(who).strong().color(if barred {
+                    ODDS_BAD
+                } else {
+                    theme::TEXT
+                }));
+                fair_ladder(ui, *n);
+                let next = match n {
+                    1 => "next: 8 chits",
+                    2 => "next: the pillory",
+                    3 => "next: barred",
+                    _ if barred => "barred",
+                    _ => "barred again",
+                };
+                ui.label(RichText::new(next).color(theme::TEXT_DIM));
+            });
+        }
+        for x in f.pillory.iter().filter(|x| !x.done) {
+            ui.label(
+                RichText::new(format!(
+                    "{} in the pillory for {}, till {}",
+                    x.who,
+                    x.why,
+                    hour_words(x.until_h)
+                ))
+                .strong()
+                .color(WHEN),
+            );
+        }
+        for d in f.forestalled.iter().rev().take(1) {
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("Before the bell")
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                let seen = d.saw.iter().any(|s| s == "player");
+                ui.label(
+                    RichText::new(if d.pleaded {
+                        "pleaded"
+                    } else if seen {
+                        "you saw it"
+                    } else {
+                        "nobody saw it"
+                    })
+                    .strong()
+                    .color(if seen { WHEN } else { theme::TEXT_DIM }),
+                );
+            });
+            ui.label(
+                RichText::new(format!(
+                    "{} bought up {}'s {} at {}, {}, to sell dear.",
+                    d.who,
+                    d.seller,
+                    d.goods,
+                    d.at_name,
+                    hour_words(d.at_h)
+                ))
+                .color(theme::TEXT),
+            );
+        }
+        if !f.purchases.is_empty() {
+            ui.separator();
+            ui.label(RichText::new("Bought at the market").color(theme::TEXT_DIM));
+        }
+        for p in f.purchases.iter().rev().take(3) {
+            let what = defs
+                .assize
+                .iter()
+                .find(|a| a.item == p.item)
+                .map(|a| a.name.clone())
+                .unwrap_or_else(|| p.item.replace('_', " "));
+            let (w, c) = match p.weighed.as_str() {
+                "short" => (format!("weighed {}", weighs_words(p.weighs)), ODDS_BAD),
+                "full" => ("full weight".to_string(), ODDS_GOOD),
+                _ => ("not weighed".to_string(), theme::TEXT_DIM),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(10.0);
+                ui.label(
+                    RichText::new(format!("{what} from {}", p.merchant))
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.label(RichText::new(w).color(c));
+                ui.label(
+                    RichText::new(if p.saw.is_empty() {
+                        "nobody saw it sold".to_string()
+                    } else {
+                        format!("{} saw it sold", p.saw.len())
+                    })
+                    .color(theme::TEXT_DIM),
+                );
+            });
+        }
+        for b in f.bargains.iter().rev().take(2) {
+            ui.label(
+                RichText::new(format!(
+                    "{} beaten down {} chits lately{}",
+                    b.merchant,
+                    b.saved,
+                    if b.saved >= 5.0 { ": remembers it" } else { "" }
+                ))
+                .color(theme::TEXT),
+            );
+        }
+        for note in f.notes.iter().rev().take(3) {
+            ui.label(RichText::new(note).small().color(theme::TEXT_DIM));
+        }
+    });
+}
+
+/// The assize's ladder as four pips (amerced, amerced, the pillory, barred), filled to the
+/// faults found.
+fn fair_ladder(ui: &mut egui::Ui, faults: u32) {
+    const STEPS: [&str; 4] = ["4", "8", "P", "B"];
+    let (r, _) = ui.allocate_exact_size(Vec2::new(22.0 * 4.0, 16.0), Sense::hover());
+    let painter = ui.painter();
+    for (k, label) in STEPS.iter().enumerate() {
+        let c = Pos2::new(r.min.x + 11.0 + 22.0 * k as f32, r.center().y);
+        let done = (k as u32) < faults;
+        if done {
+            let color = if k >= 2 { ODDS_BAD } else { WHEN };
+            painter.circle_filled(c, 8.0, color);
+        } else {
+            painter.circle_stroke(c, 7.5, egui::Stroke::new(1.4, theme::TEXT_DIM));
+        }
+        painter.text(
+            c,
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(10.0),
+            if done {
+                Color32::from_rgb(0x1b, 0x1a, 0x16)
             } else {
                 theme::TEXT_DIM
             },
