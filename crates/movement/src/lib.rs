@@ -18,6 +18,7 @@ pub mod ladder;
 pub mod lockon;
 mod locomotion;
 pub mod look;
+pub mod markup;
 pub mod mover;
 pub mod perch;
 pub mod platform;
