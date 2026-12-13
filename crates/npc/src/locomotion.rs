@@ -157,10 +157,11 @@ pub(crate) fn fallback_move(
     mut contacts: MessageWriter<GroundContact>,
     mut events: MessageWriter<AnimationEvent>,
     ferries: Res<crate::ferry::Ferries>,
+    boats: Res<crate::boats::Boats>,
     mut rafts: crate::ferry::Rafts,
 ) {
-    // The ferries' punts, with their riders held on them below.
-    crate::ferry::place_rafts(&ferries, &mut rafts);
+    // The ferries' punts and the fishing boats, with those aboard held on them below.
+    crate::ferry::place_rafts(&ferries, &boats, &mut rafts);
     if !settings.builtin_locomotion {
         return;
     }

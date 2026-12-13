@@ -708,18 +708,22 @@ pub(crate) enum FerryAct {
     },
 }
 
-/// The punts the fallback mover places: a [`Ferry`]'s entity, never something walking.
+/// The punts and boats the fallback mover places: a [`Ferry`]'s or a
+/// [`crate::boats::FishingBoat`]'s entity, never something walking.
 pub(crate) type Rafts<'w, 's> = Query<
     'w,
     's,
     (Entity, &'static mut Transform),
-    (With<Ferry>, Without<engine_world::MoveIntent>),
+    (
+        Or<(With<Ferry>, With<crate::boats::FishingBoat>)>,
+        Without<engine_world::MoveIntent>,
+    ),
 >;
 
-/// Put each punt where its run says (FixedUpdate, in the fallback mover's step).
-pub(crate) fn place_rafts(ferries: &Ferries, rafts: &mut Rafts) {
+/// Put each punt and boat where its run says (FixedUpdate, in the fallback mover's step).
+pub(crate) fn place_rafts(ferries: &Ferries, boats: &crate::boats::Boats, rafts: &mut Rafts) {
     for (e, mut t) in rafts.iter_mut() {
-        if let Some((at, yaw)) = ferries.raft(e) {
+        if let Some((at, yaw)) = ferries.raft(e).or_else(|| boats.boat(e)) {
             let q = Quat::from_rotation_y(yaw);
             if t.translation != at || t.rotation != q {
                 t.translation = at;

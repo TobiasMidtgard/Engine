@@ -9,6 +9,7 @@ pub mod bark;
 pub mod bear;
 pub mod besiege;
 pub mod birds;
+pub mod boats;
 pub mod brain;
 pub mod camp;
 pub mod chat;
@@ -160,6 +161,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<tavern::Taverns>()
             .init_resource::<passing::Passing>()
             .init_resource::<ferry::Ferries>()
+            .init_resource::<boats::Boats>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()

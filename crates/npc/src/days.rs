@@ -1852,6 +1852,8 @@ pub(crate) struct LawWorld<'w, 's> {
     ferries: ResMut<'w, crate::ferry::Ferries>,
     waterside: ResMut<'w, crate::waterside::Waterside>,
     rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
+    boats: ResMut<'w, crate::boats::Boats>,
+    boat_q: Query<'w, 's, (Entity, &'static crate::boats::FishingBoat)>,
     /// How the player moves (crouched, still), for how soon they are made out.
     focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
 }
@@ -2166,6 +2168,7 @@ pub(crate) fn live_days(
                             && (crate::play::child(i.1) || law.plays.of(i.0).is_none())
                             && law.dances.of(i.0).is_none()
                             && !law.ferries.busy(i.0)
+                            && !law.boats.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 i.1.schedule.blocks[b].activity == Activity::Wander
                             })
@@ -2529,6 +2532,64 @@ pub(crate) fn live_days(
             });
         }
     }
+    // The fishing boats: who rows out, where each boat is, bites, coming home.
+    if !law.boat_q.is_empty() {
+        let LawWorld { boats, boat_q, .. } = &mut law;
+        boats.sync(boat_q.iter());
+        let owners: Vec<String> = boat_q.iter().map(|(_, b)| b.owner.clone()).collect();
+        let (hour, day) = (clock.hour(), clock.day());
+        let fishers: Vec<(String, crate::boats::Fisher)> = residents
+            .iter()
+            .filter(|i| owners.contains(&i.1.id) && !i.2.dead)
+            .map(|i| {
+                let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                let work_left_h =
+                    i.1.block_for(hour, day, wd)
+                        .map(|b| &i.1.schedule.blocks[b])
+                        .filter(|b| b.activity == Activity::Work)
+                        .map_or(0.0, |b| {
+                            (b.to as f64 - i.1.own_hour(hour, day)).rem_euclid(24.0)
+                        });
+                let spot =
+                    i.2.spot
+                        .and_then(|s| bodies.get(s).ok())
+                        .map(|t| t.translation);
+                (
+                    i.1.id.clone(),
+                    crate::boats::Fisher {
+                        who: i.0,
+                        spot,
+                        pos: i.3.translation,
+                        work_left_h,
+                    },
+                )
+            })
+            .collect();
+        let ground = &w.ground;
+        let water = &w.water;
+        let deep = |p: DVec3| {
+            let s = water.sample(p)?;
+            let bed = ground.height(p).unwrap_or(s.surface_height - 1.0);
+            Some((s.surface_height - bed, s.surface_height))
+        };
+        boats.tend(
+            now,
+            w.time.delta_secs_f64(),
+            hour,
+            clock.total_hours(),
+            day,
+            !raining,
+            |id| fishers.iter().find(|f| f.0 == id).map(|f| f.1),
+            &deep,
+            &mut events,
+        );
+        for (who, name) in std::mem::take(&mut law.boats.triggers) {
+            triggers.push(AnimationTrigger {
+                entity: who,
+                name: name.into(),
+            });
+        }
+    }
     // The street this step: who is walking where, for stepping round and giving way.
     if !law.passing.quiet {
         let players: Vec<(Entity, DVec3, Vec3)> = law
@@ -2709,7 +2770,8 @@ pub(crate) fn live_days(
             || law.plays.of(me).is_some()
             || law.dances.of(me).is_some()
             || law.taverns.busy(me)
-            || law.ferries.busy(me);
+            || law.ferries.busy(me)
+            || law.boats.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -3195,6 +3257,38 @@ pub(crate) fn live_days(
             if law.ferries.landed(me) {
                 // Ashore from the punt: on from the landing.
                 nav.goal = None;
+            }
+            // In its boat: stepping aboard or ashore, rowing, fishing over the side.
+            if let Some((act, held)) = law.boats.act(me, now)
+                && let crate::ferry::FerryAct::Held { at, yaw, walk, .. } = act
+            {
+                hold = Some(Hold {
+                    at,
+                    yaw: Some(yaw),
+                    blend: 1.0,
+                    walk,
+                });
+                *intent = MoveIntent::default();
+                if let Some(an) = anim.as_deref_mut() {
+                    for n in ["row", "fish"] {
+                        let v = if n == held { 1.0 } else { 0.0 };
+                        if an.get(n) != v {
+                            an.set(n, v);
+                        }
+                    }
+                }
+                break 'body;
+            }
+            if law.boats.landed(me) {
+                // Ashore from the boat: off to the bench.
+                nav.goal = None;
+                if let Some(an) = anim.as_deref_mut() {
+                    for n in ["row", "fish"] {
+                        if an.get(n) != 0.0 {
+                            an.set(n, 0.0);
+                        }
+                    }
+                }
             }
             // On its place in the ring: held there, stepping round with the dance.
             if st.activity == Activity::Dance
