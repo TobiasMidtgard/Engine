@@ -53,7 +53,9 @@ pub use plant::{
 };
 pub use scenery_tree::{RetireTree, SceneryTree, StreamedTree};
 pub use season::FoliageSeason;
-pub use species::{Glow, Layer, Need, PlantForm, PlantLibrary, PlantSpecies, SpeciesId, Tolerance};
+pub use species::{
+    Bloom, Glow, Layer, Need, PlantForm, PlantLibrary, PlantSpecies, SpeciesId, Tolerance,
+};
 pub use wilds::{WildChunk, WildGrass};
 
 /// Where to ask a ground for the point under world X/Z, given a height near it (`hint`).

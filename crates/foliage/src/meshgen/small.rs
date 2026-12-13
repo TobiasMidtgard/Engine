@@ -26,7 +26,7 @@ use engine_core::math::{Quat, Rng, TAU, Vec2, Vec3, Vec4, hash01, smoothstep};
 use super::MeshBuilder;
 use super::small_textures::{Cell, cap_uv, fern_stem_uv, gill_uv, pinna_uv, stem_uv};
 use super::tree::{DEAD_LEAF_SRGB, PlantMeshes};
-use crate::species::{PlantForm, PlantSpecies, srgb};
+use crate::species::{Bloom, PlantForm, PlantSpecies, srgb};
 
 const UP: Vec3 = Vec3::Y;
 
@@ -871,10 +871,11 @@ fn fiddlehead(
 fn flowers(sp: &PlantSpecies, seed: u64) -> PlantMeshes {
     let mut b = MeshBuilder::new();
     let mut lod = MeshBuilder::new();
-    if sp.shape.tip_bend < -0.3 {
-        bluebells(sp, seed, &mut b, &mut lod);
-    } else {
-        meadow_flowers(sp, seed, &mut b, &mut lod);
+    match sp.bloom {
+        Bloom::Spike => spike_flowers(sp, seed, &mut b, &mut lod),
+        Bloom::Buttons => button_flowers(sp, seed, &mut b, &mut lod),
+        Bloom::Meadow if sp.shape.tip_bend < -0.3 => bluebells(sp, seed, &mut b, &mut lod),
+        Bloom::Meadow => meadow_flowers(sp, seed, &mut b, &mut lod),
     }
     PlantMeshes {
         foliage: Some(b.finish()),
@@ -889,6 +890,8 @@ enum Head {
     Poppy,
     Buttercup,
     Cranesbill,
+    /// A small daisy of a few broad rays round a domed centre (sneezewort, feverfew).
+    Button,
 }
 
 /// A thin three-sided stem along `path`, darker at its foot.
@@ -1026,7 +1029,7 @@ fn meadow_flowers(sp: &PlantSpecies, seed: u64, b: &mut MeshBuilder, lod: &mut M
             bud(b, top, tangent, size * 0.4, stem_c, red.lerp(white, 0.5));
         } else {
             let petal = match kind {
-                Head::Daisy => white,
+                Head::Daisy | Head::Button => white,
                 Head::Poppy => red,
                 Head::Buttercup => Vec3::from(srgb(0xf2c014)),
                 Head::Cranesbill => Vec3::from(srgb(0x8a62c4)),
@@ -1047,6 +1050,228 @@ fn meadow_flowers(sp: &PlantSpecies, seed: u64, b: &mut MeshBuilder, lod: &mut M
                 stem_c,
             );
             bud(b, tip, dir, size * 0.32, stem_c, white.lerp(red, rng.f32()));
+        }
+    }
+}
+
+/// A button daisy's centre: its rays' color gone cream.
+fn button_centre(petal: Vec3) -> Vec3 {
+    petal * Vec3::new(0.9, 0.88, 0.7)
+}
+
+/// A pair of leaves facing each other on a stem at `at`, `az` the way the first one points:
+/// broad at the foot and pointed (nettle-like) when `broad`, else narrow straps.
+#[allow(clippy::too_many_arguments)]
+fn leaf_pair(
+    b: &mut MeshBuilder,
+    lod: Option<&mut MeshBuilder>,
+    at: Vec3,
+    az: f32,
+    len: f32,
+    broad: bool,
+    tint: Vec3,
+    rng: &mut Rng,
+) {
+    let mut lod = lod;
+    for k in 0..2 {
+        let a = az + k as f32 * std::f32::consts::PI + rng.range(-0.2, 0.2);
+        let out = Vec3::new(a.cos(), 0.0, a.sin());
+        let path = arc(at, out, len, rng.range(0.95, 1.3), 0.45, 1.5, 3);
+        let width = |s: f32| {
+            if broad {
+                len * 0.95 * (s * 4.0).min(1.0).sqrt() * (1.0 - s.powf(1.4))
+            } else {
+                len * 0.22 * (s * 6.0).min(1.0) * (1.0 - s.powf(3.0))
+            }
+        };
+        let tint = tint * rng.range(0.88, 1.1);
+        let color = |s: f32, _: Vec3| tint * (0.85 + 0.2 * s);
+        ribbon(
+            b,
+            &Ribbon {
+                path: &path,
+                out,
+                width: &width,
+                twist: rng.range(-0.2, 0.2),
+                fold: 0.25,
+                cols: 3,
+                cell: Cell::Leaf,
+                span: (0.0, 1.0),
+                color: &color,
+                soft: None,
+            },
+        );
+        if let Some(lod) = lod.as_deref_mut() {
+            ribbon(
+                lod,
+                &Ribbon {
+                    path: &coarse(&path, 3),
+                    out,
+                    width: &width,
+                    twist: 0.0,
+                    fold: 0.0,
+                    cols: 2,
+                    cell: Cell::Leaf,
+                    span: (0.0, 1.0),
+                    color: &color,
+                    soft: None,
+                },
+            );
+        }
+    }
+}
+
+/// Woundwort and its kin: a few upright stems, nettle-like leaves in pairs (each pair crossed
+/// over the one below), and the top third a spike of whorls of two-lipped flowers, each a
+/// hood over a lip hanging out and down, with gaps between the whorls low on the spike.
+fn spike_flowers(sp: &PlantSpecies, seed: u64, b: &mut MeshBuilder, lod: &mut MeshBuilder) {
+    let mut rng = Rng::new(seed);
+    let h = sp.max_height_m;
+    let reach = sp.crown_radius_m;
+    let stem_c = Vec3::from(sp.bark_color);
+    let leaf_c = stem_c * Vec3::new(0.78, 0.9, 0.72);
+    let petal = Vec3::from(sp.leaf_color);
+    let throat = Vec3::from(sp.accent_color);
+    let n = (sp.shape.branches as i32 + rng.range_i32(-1, 2)).max(2);
+    for _ in 0..n {
+        let spot = rng.in_unit_disk() * reach * 0.35;
+        let base = Vec3::new(spot.x, 0.0, spot.y);
+        let az = rng.range(0.0, TAU);
+        let out = Vec3::new(az.cos(), 0.0, az.sin());
+        let height = h * rng.range(0.7, 1.0);
+        let path = arc(
+            base,
+            out,
+            height,
+            rng.range(0.02, 0.14),
+            rng.range(-0.1, 0.12),
+            1.5,
+            6,
+        );
+        let top = *path.last().unwrap();
+        stem(b, &path, 0.0028, 0.0018, stem_c);
+        stem(lod, &[path[0], top], 0.004, 0.003, stem_c);
+        let pairs = rng.range_i32(4, 6);
+        let mut turn = rng.range(0.0, TAU);
+        for k in 0..pairs {
+            let s = 0.08 + 0.54 * k as f32 / (pairs - 1).max(1) as f32;
+            let (at, _) = along(&path, s);
+            let len = h * rng.range(0.15, 0.19) * (1.0 - 0.45 * s);
+            let far = (k < 2).then_some(&mut *lod);
+            leaf_pair(b, far, at, turn, len, true, leaf_c, &mut rng);
+            turn += std::f32::consts::FRAC_PI_2;
+        }
+        // The spike: whorls closer together toward its tip, smaller and still in bud there.
+        let whorls = rng.range_i32(5, 8);
+        for k in 0..whorls {
+            let f = k as f32 / (whorls - 1).max(1) as f32;
+            let s = 0.64 + 0.36 * (1.0 - (1.0 - f) * (1.0 - f));
+            let (at, t) = along(&path, s);
+            let size = sp.shape.leaf_size_m * rng.range(0.85, 1.15) * (1.0 - 0.35 * f);
+            let per = if f > 0.85 { 4 } else { 6 };
+            let phase = rng.range(0.0, TAU);
+            for j in 0..per {
+                let a = phase + j as f32 / per as f32 * TAU;
+                let o = Vec3::new(a.cos(), 0.0, a.sin());
+                let o = (o - t * o.dot(t)).normalize_or(o);
+                let foot = at + o * 0.0025;
+                if f > 0.85 {
+                    bud(b, foot, (o + t).normalize(), size * 0.45, stem_c, petal);
+                    continue;
+                }
+                // The lip: out and down, broad, dark in the throat.
+                petal_mesh(
+                    b,
+                    foot,
+                    (o * 0.9 - t * 0.2).normalize(),
+                    t,
+                    size,
+                    size * 0.85,
+                    -0.15,
+                    0.6,
+                    0.25,
+                    Cell::PetalBroad,
+                    2,
+                    (throat, petal * rng.range(0.9, 1.08)),
+                );
+                // The hood: up and out over it.
+                petal_mesh(
+                    b,
+                    foot + t * (size * 0.25),
+                    (o * 0.55 + t).normalize(),
+                    -o,
+                    size * 0.75,
+                    size * 0.5,
+                    0.0,
+                    -0.4,
+                    0.4,
+                    Cell::PetalBroad,
+                    2,
+                    (petal * 0.75, petal),
+                );
+            }
+            far_head(lod, Head::Cranesbill, at, t, size * 0.9, petal);
+        }
+    }
+}
+
+/// Sneezewort and its kin: upright stems with narrow leaves in pairs that branch near the
+/// top into a loose, flat-topped head of small white button daisies on stalks of their own.
+fn button_flowers(sp: &PlantSpecies, seed: u64, b: &mut MeshBuilder, lod: &mut MeshBuilder) {
+    let mut rng = Rng::new(seed);
+    let h = sp.max_height_m;
+    let reach = sp.crown_radius_m;
+    let stem_c = Vec3::from(sp.bark_color);
+    let leaf_c = stem_c * Vec3::new(0.8, 0.9, 0.75);
+    let petal = Vec3::from(sp.leaf_color);
+    let n = (sp.shape.branches as i32 + rng.range_i32(-1, 2)).max(2);
+    for _ in 0..n {
+        let spot = rng.in_unit_disk() * reach * 0.35;
+        let base = Vec3::new(spot.x, 0.0, spot.y);
+        let az = rng.range(0.0, TAU);
+        let out = Vec3::new(az.cos(), 0.0, az.sin());
+        let height = h * rng.range(0.65, 0.95);
+        let path = arc(
+            base,
+            out,
+            height,
+            rng.range(0.03, 0.16),
+            rng.range(-0.1, 0.12),
+            1.5,
+            6,
+        );
+        let top = *path.last().unwrap();
+        stem(b, &path, 0.0024, 0.0016, stem_c);
+        stem(lod, &[path[0], top], 0.0035, 0.0025, stem_c);
+        let pairs = rng.range_i32(4, 6);
+        let mut turn = rng.range(0.0, TAU);
+        for k in 0..pairs {
+            let s = 0.08 + 0.62 * k as f32 / (pairs - 1).max(1) as f32;
+            let (at, _) = along(&path, s);
+            let len = h * rng.range(0.11, 0.15) * (1.0 - 0.4 * s);
+            let far = (k < 2).then_some(&mut *lod);
+            leaf_pair(b, far, at, turn, len, false, leaf_c, &mut rng);
+            turn += std::f32::consts::FRAC_PI_2 + rng.range(-0.3, 0.3);
+        }
+        // A loose corymb: stalks from the top part of the stem to heads at about one level.
+        let heads = rng.range_i32(3, 7);
+        let crown = top.y;
+        for k in 0..heads {
+            let s = 0.8 + 0.2 * k as f32 / heads as f32;
+            let (at, t) = along(&path, s);
+            let a = rng.range(0.0, TAU);
+            let o = Vec3::new(a.cos(), 0.0, a.sin());
+            let spread = h * rng.range(0.03, 0.09);
+            let tip = Vec3::new(at.x, crown + h * rng.range(-0.03, 0.03), at.z) + o * spread;
+            let tip = if k == heads - 1 { top } else { tip };
+            if k != heads - 1 {
+                let mid = at.lerp(tip, 0.5) + t * (h * 0.02);
+                stem(b, &[at, mid, tip], 0.0013, 0.001, stem_c);
+            }
+            let face = (UP * 0.8 + o * 0.35).normalize();
+            let size = sp.shape.leaf_size_m * rng.range(0.85, 1.2);
+            flower_head(b, Head::Button, tip, face, size, petal, &mut rng);
+            far_head(lod, Head::Button, tip, face, size, petal);
         }
     }
 }
@@ -1126,6 +1351,17 @@ fn flower_head(
             petal * Vec3::new(0.7, 0.75, 0.3),
             Cell::PetalBroad,
             3,
+        ),
+        Head::Button => (
+            rng.range_i32(8, 13),
+            size * 0.7,
+            0.6,
+            0.1,
+            0.3,
+            0.15,
+            petal * 0.9,
+            Cell::PetalBroad,
+            2,
         ),
         Head::Cranesbill => (
             5,
@@ -1238,12 +1474,13 @@ fn flower_head(
                 false,
             );
         }
-        Head::Buttercup | Head::Cranesbill => {
+        Head::Buttercup | Head::Cranesbill | Head::Button => {
             let dome = [(0.0, 0.14), (0.1, 0.12), (0.17, 0.06), (0.18, 0.0)];
-            let c = if kind == Head::Buttercup {
-                Vec3::from(srgb(0xc9b02a))
-            } else {
-                Vec3::from(srgb(0xe6dcef))
+            let (dome, c) = match kind {
+                Head::Buttercup => (dome, Vec3::from(srgb(0xc9b02a))),
+                // A button's centre is most of it: a wide low dome of cream florets.
+                Head::Button => (dome.map(|(r, y)| (r * 1.9, y * 1.3)), button_centre(petal)),
+                _ => (dome, Vec3::from(srgb(0xe6dcef))),
             };
             lathe(
                 b,
@@ -1269,6 +1506,7 @@ fn far_head(b: &mut MeshBuilder, kind: Head, at: Vec3, face: Vec3, size: f32, pe
         Head::Poppy => (size * 1.15, petal * 0.35),
         Head::Buttercup => (size * 0.65, Vec3::from(srgb(0xc9b02a))),
         Head::Cranesbill => (size * 0.78, petal.lerp(Vec3::splat(0.85), 0.6)),
+        Head::Button => (size * 0.85, button_centre(petal)),
     };
     let u = face.any_orthonormal_vector();
     let w = face.cross(u);
@@ -2029,6 +2267,8 @@ mod tests {
             "grass",
             "wildflowers",
             "bluebell",
+            "woundwort",
+            "sneezewort",
             "glowcap",
             "lantern cap",
         ] {
@@ -2068,6 +2308,8 @@ mod tests {
             ("fern", 6_000),
             ("wildflowers", 4_500),
             ("bluebell", 5_000),
+            ("woundwort", 5_000),
+            ("sneezewort", 5_000),
             ("glowcap", 6_000),
             ("lantern cap", 8_000),
         ] {

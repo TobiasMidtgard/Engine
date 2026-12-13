@@ -6,7 +6,7 @@
 //!
 //! A sunlit forest-edge patch (a meadow of grass clumps with wildflowers, a fern bed and a
 //! bluebell drift) seen at eye level and close up, and a dark cave floor of glowcaps and lantern
-//! caps lit only by their own glow, plus near and far meshes side by side from the 22 m
+//! caps lit only by their own glow, the herbs a player picks (woundwort, sneezewort), plus near and far meshes side by side from the 22 m
 //! switch distance. The second argument prefixes the file names, so renders before and after
 //! a change sit side by side. Also prints triangle counts per species.
 
@@ -120,6 +120,8 @@ fn print_triangle_counts(library: &PlantLibrary) {
         "fern",
         "wildflowers",
         "bluebell",
+        "woundwort",
+        "sneezewort",
         "glowcap",
         "lantern cap",
     ] {
@@ -229,9 +231,17 @@ fn main() {
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
     {
+        // 640x360 unless `LOOKDEV_SIZE=WxH`.
+        let (width, height) = std::env::var("LOOKDEV_SIZE")
+            .ok()
+            .and_then(|s| {
+                let (w, h) = s.split_once('x')?;
+                Some((w.parse().ok()?, h.parse().ok()?))
+            })
+            .unwrap_or((640, 360));
         let mut w = app.world.resource_mut::<Window>();
-        w.width = 640;
-        w.height = 360;
+        w.width = width;
+        w.height = height;
     }
     app.world
         .resource_mut::<Time>()
@@ -386,6 +396,37 @@ fn main() {
         &file("8_dead_fronds"),
         row + DVec3::new(0.0, 3.2, 2.6),
         row + DVec3::new(0.0, 0.0, -0.2),
+    );
+    // The herbs a player picks: a clump of six woundwort (left) and six sneezewort (right),
+    // as the RPG plants them, among grass.
+    let herbs = DVec3::new(-120.0, 0.0, 0.0);
+    for (i, at) in scatter(6, [herbs.x, herbs.z - 2.2], 2.4, 0.8)
+        .into_iter()
+        .enumerate()
+    {
+        plant(
+            &mut app.world,
+            "grass",
+            at,
+            0.75 + 0.25 * ((i * 7 % 10) as f32 / 10.0),
+        );
+    }
+    for (k, name) in ["woundwort", "sneezewort"].into_iter().enumerate() {
+        let centre = herbs + DVec3::new(k as f64 * 1.3 - 0.65, 0.0, 0.0);
+        for (i, at) in scatter(20 + k as u64, [centre.x, centre.z], 0.45, 0.3)
+            .into_iter()
+            .take(6)
+            .enumerate()
+        {
+            plant(&mut app.world, name, at, 0.85 + 0.03 * i as f32);
+        }
+    }
+    app.update();
+    shot(
+        &mut app,
+        &file("9_herbs"),
+        herbs + DVec3::new(0.0, 0.7, 1.6),
+        herbs + DVec3::new(0.0, 0.3, 0.0),
     );
     set_sun(&mut app.world, sun, 0.0);
     shot(

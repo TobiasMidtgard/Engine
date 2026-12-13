@@ -67,6 +67,22 @@ impl Default for Tolerance {
     }
 }
 
+/// How a [`PlantForm::Flower`] carries its flowers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Bloom {
+    /// A rosette under stems of mixed meadow heads (daisy, poppy, buttercup, cranesbill);
+    /// bluebells when the stems bend over (`tip_bend` below -0.3).
+    #[default]
+    Meadow,
+    /// Upright stems with leaves in crossed pairs under a spike of whorled two-lipped
+    /// flowers, petals `leaf_color`, throats `accent_color` (woundwort, betony, self-heal).
+    Spike,
+    /// Stems that branch near the top into a loose head of small button daisies, rays
+    /// `leaf_color` round cream centres (sneezewort, feverfew).
+    Buttons,
+}
+
 /// The overall shape, which picks the mesh generator.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum PlantForm {
@@ -326,6 +342,8 @@ pub struct PlantSpecies {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub seasons: Option<Seasons>,
     pub shape: PlantShape,
+    /// How a flowering plant carries its flowers ([`PlantForm::Flower`] only).
+    pub bloom: Bloom,
 
     // ---- fire
     /// Fuel of a mature plant, kg.
@@ -368,6 +386,7 @@ impl Default for PlantSpecies {
             glow: None,
             seasons: None,
             shape: PlantShape::default(),
+            bloom: Bloom::Meadow,
             fuel_kg: 400.0,
             ignition_c: 300.0,
             toughness: 100.0,
@@ -1050,8 +1069,88 @@ pub fn builtin_species() -> Vec<PlantSpecies> {
     // (Appended, so the ids above stay as they were.)
     all.extend(stand_trees());
     all.extend(regional_trees());
+    all.extend(herbs());
     crate::wind::fill(&mut all);
     all
+}
+
+/// Wild herbs a player picks (the RPG's crafting): each its own flower with a look of its
+/// own, sharing the meadow atlas.
+fn herbs() -> Vec<PlantSpecies> {
+    let t = Tolerance::new;
+    let herb = |name: &str| PlantSpecies {
+        name: name.into(),
+        form: PlantForm::Flower,
+        layer: Layer::Ground,
+        trunk_radius_m: 0.004,
+        years_to_mature: 0.8,
+        lifespan_years: 8.0,
+        canopy_density: 0.06,
+        water: t(0.1, 0.3, 0.8, 0.95),
+        light: t(0.15, 0.45, 1.0, 1.01),
+        nutrients: t(0.1, 0.3, 1.0, 1.01),
+        uptake: 0.03,
+        seeds_per_year: 10.0,
+        seed_range_m: 3.0,
+        wind_dispersal: 0.3,
+        establishment: 0.15,
+        min_spacing_m: 0.8,
+        wind_sway_m: 0.08,
+        seasons: Some(Seasons {
+            leaf_out_day: 105.0,
+            turn_day: 250.0,
+            bare_day: 290.0,
+            autumn_color: srgb(0x7f6a3a),
+        }),
+        fuel_kg: 0.3,
+        ignition_c: 250.0,
+        toughness: 1.0,
+        ..Default::default()
+    };
+    vec![
+        // Stachys sylvatica: hedge woundwort, hairy stems 40-70 cm, nettle-like leaves,
+        // whorls of claret-magenta flowers with white-marked lips.
+        PlantSpecies {
+            max_height_m: 0.65,
+            crown_radius_m: 0.3,
+            bark_color: srgb(0x4f6a2c),
+            leaf_color: srgb(0x9a2a6a),
+            accent_color: srgb(0x4a1030),
+            bloom: Bloom::Spike,
+            shape: PlantShape {
+                crown_base: 0.0,
+                tip_bend: 0.0,
+                branches: 4,
+                leaf_size_m: 0.014,
+                leaf: LeafStyle::Broad,
+                bark: BarkStyle::Plain,
+                ..PlantShape::default()
+            },
+            ..herb("woundwort")
+        },
+        // Achillea ptarmica: sneezewort, 30-60 cm, narrow toothed leaves, loose heads of
+        // white button flowers with greenish-cream centres.
+        PlantSpecies {
+            max_height_m: 0.55,
+            crown_radius_m: 0.3,
+            bark_color: srgb(0x56723a),
+            leaf_color: srgb(0xf1efe6),
+            accent_color: srgb(0xd9d3ad),
+            light: t(0.3, 0.6, 1.0, 1.01),
+            water: t(0.25, 0.45, 0.9, 0.98),
+            bloom: Bloom::Buttons,
+            shape: PlantShape {
+                crown_base: 0.0,
+                tip_bend: 0.0,
+                branches: 4,
+                leaf_size_m: 0.01,
+                leaf: LeafStyle::Broad,
+                bark: BarkStyle::Plain,
+                ..PlantShape::default()
+            },
+            ..herb("sneezewort")
+        },
+    ]
 }
 
 /// The trees and shrubs that make the stands of a northern landscape besides oak, birch, pine,
