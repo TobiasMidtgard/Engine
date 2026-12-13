@@ -58,6 +58,19 @@ impl Kit {
         }
     }
 
+    /// Darken or lighten everything built so far by `f` of each point in the kit's frame (1:
+    /// as built), as soot over a burnt opening or damp at a wall's foot.
+    pub fn shade(&mut self, f: impl Fn(Vec3) -> f32) {
+        for (_, mb) in &mut self.m {
+            for v in &mut mb.mesh.vertices {
+                let m = f(Vec3::from(v.position)).max(0.0);
+                for c in &mut v.color[..3] {
+                    *c *= m;
+                }
+            }
+        }
+    }
+
     /// The kit's meshes, one per part.
     pub fn finish(self) -> Vec<(Part, Mesh)> {
         self.m
@@ -115,6 +128,9 @@ pub struct RubbleWall {
     pub coping: bool,
     /// Dry stone: thin, uneven stones laid without mortar, deep shadow between them.
     pub dry: bool,
+    /// A ruin's broken top: how far (m) below `top` the stones may stop, unevenly along the
+    /// wall, the rubble core showing between the faces (0: a whole wall).
+    pub ragged: f32,
     pub seed: u64,
 }
 
@@ -134,8 +150,27 @@ impl RubbleWall {
             holes: Vec::new(),
             coping: false,
             dry: false,
+            ragged: 0.0,
             seed,
         }
+    }
+
+    /// Where the stones stop at `x`: the top, less a ruin's breaks.
+    pub fn broken_top(&self, x: f32) -> f32 {
+        if self.ragged <= 0.0 {
+            return self.top_at(x);
+        }
+        // Two octaves of smooth noise along the wall, pushed toward whole breaks and whole
+        // stretches.
+        let noise = |f: f32, salt: u64| {
+            let i = (x / f).floor();
+            let t = x / f - i;
+            let a = hash01(i as i64, 0, 0, self.seed ^ salt);
+            let b = hash01(i as i64 + 1, 0, 0, self.seed ^ salt);
+            a + (b - a) * t * t * (3.0 - 2.0 * t)
+        };
+        let n = 0.65 * noise(1.9, 0x51) + 0.35 * noise(0.55, 0x77);
+        self.top_at(x) - self.ragged * smoothstep(0.25, 0.8, n)
     }
 
     /// The top at `x`.
@@ -278,6 +313,7 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
                 .collect();
             spans.sort_by(|p, q| p.0.total_cmp(&q.0));
             let (ta, tb) = (w.top_at(a), w.top_at(b));
+            let core = |x: f32| w.broken_top(x) - 0.1;
             let mut y0 = w.bottom;
             let mut quad = |y0: f32, y1: f32, top: bool| {
                 let (ya, yb) = if top { (ta, tb) } else { (y1, y1) };
@@ -295,9 +331,68 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
                 }
                 y0 = y0.max(h1);
             }
-            if ta.max(tb) > y0 + 1e-3 {
+            if w.ragged > 0.0 {
+                // Under a broken top the core follows the breaks, in short steps.
+                let n = ((b - a) / 0.12).ceil().max(1.0) as usize;
+                for i in 0..n {
+                    let xa = a + (b - a) * i as f32 / n as f32;
+                    let xb = a + (b - a) * (i + 1) as f32 / n as f32;
+                    let (ya, yb) = (core(xa), core(xb));
+                    if ya.max(yb) > y0 + 1e-3 {
+                        let pts = [
+                            Vec3::new(xa, y0, z),
+                            Vec3::new(xb, y0, z),
+                            Vec3::new(xb, yb.max(y0), z),
+                            Vec3::new(xa, ya.max(y0), z),
+                        ];
+                        mm.face(&pts, Vec3::Z * s, Vec3::X, Vec3::Y, mortar);
+                    }
+                }
+            } else if ta.max(tb) > y0 + 1e-3 {
                 quad(y0, 0.0, true);
             }
+        }
+    }
+    // A broken top: the rubble core between the faces, and loose stones lying on it.
+    if w.ragged > 0.0 {
+        let core = |x: f32| w.broken_top(x) - 0.1;
+        let n = (w.len / 0.12).ceil().max(1.0) as usize;
+        let zi = ht - MORTAR_IN;
+        let mm = k.get(Part::Plaster);
+        for i in 0..n {
+            let xa = -hl + w.len * i as f32 / n as f32;
+            let xb = -hl + w.len * (i + 1) as f32 / n as f32;
+            let (ya, yb) = (core(xa), core(xb));
+            let pts = [
+                Vec3::new(xa, ya, zi),
+                Vec3::new(xb, yb, zi),
+                Vec3::new(xb, yb, -zi),
+                Vec3::new(xa, ya, -zi),
+            ];
+            mm.face(&pts, Vec3::Y, Vec3::X, Vec3::Z, MORTAR * 0.7);
+        }
+        let loose = (w.len / 0.5) as usize;
+        for _ in 0..loose {
+            let x = rng.range(-hl + 0.15, hl - 0.15);
+            let s = Vec3::new(
+                rng.range(0.08, 0.17),
+                rng.range(0.05, 0.1),
+                rng.range(0.07, 0.14),
+            );
+            let turn = Quat::from_rotation_y(rng.range(0.0, PI))
+                * Quat::from_rotation_z(rng.range(-0.3, 0.3));
+            let tint = stone_tint(&mut rng, 2.0);
+            seed += 1;
+            k.get(Part::Stone).cbox_rough(
+                Vec3::new(x, core(x) + s.y * 0.6, rng.range(-ht * 0.6, ht * 0.6)),
+                [turn * Vec3::X, turn * Vec3::Y, turn * Vec3::Z],
+                s,
+                0.03,
+                tint,
+                0,
+                0.012,
+                seed,
+            );
         }
     }
     // Face stones, course by course, stopping square at the holes and under the top.
@@ -327,7 +422,10 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
                     len = o[0] - x;
                 }
                 let top = w.top_at(x + len * 0.5);
-                let hh = h.min(top - y0);
+                let mut hh = h.min(top - y0);
+                if w.ragged > 0.0 && y0 + h * 0.5 > w.broken_top(x + len * 0.5) {
+                    hh = 0.0;
+                }
                 if len < 0.06 || hh < 0.07 {
                     x += len.max(0.06);
                     continue;
@@ -356,7 +454,7 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
             continue;
         }
         let x = sx * hl;
-        let top = if ei == 0 { w.top.0 } else { w.top.1 };
+        let top = w.broken_top(x);
         let span = ht + 0.006;
         let mm = k.get(Part::Plaster);
         let pts = [
@@ -424,7 +522,7 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
         }
     }
     // A dry wall's cope: stones on edge across the top, leaning a little this way and that.
-    if w.coping && w.dry {
+    if w.coping && w.dry && w.ragged <= 0.0 {
         let y = w.top.0.max(w.top.1);
         let mut x = -hl;
         while x < hl - 0.03 {
@@ -450,7 +548,7 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
         }
     }
     // Coping: slabs across the top, a little wider than the wall.
-    if w.coping && !w.dry {
+    if w.coping && !w.dry && w.ragged <= 0.0 {
         let y = w.top.0.max(w.top.1);
         let (x0, x1) = (
             -hl - if w.ends[0] { 0.05 } else { 0.0 },
@@ -1119,6 +1217,237 @@ pub fn hurdle(k: &mut Kit, len: f32, h: f32, seed: u64) {
     }
 }
 
+/// A rough dressed stone block (a step, a pad) at `c` with half extents `h`.
+pub fn stone_block(k: &mut Kit, c: Vec3, h: Vec3, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x5b10_c000);
+    let tint = stone_tint(&mut rng, c.y.max(0.4)) * 1.04;
+    k.get(Part::Stone).cbox_rough(
+        c,
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        h,
+        0.02,
+        tint,
+        0,
+        0.008,
+        seed,
+    );
+}
+
+/// Canvas, weathered: drawn on the plaster part, its tint the cloth's.
+const CANVAS: Vec3 = Vec3::new(0.6, 0.55, 0.44);
+
+/// A ridge tent along X from its middle, standing on y = 0: two sagging canvas sides on a
+/// ridge pole between two uprights, the back closed, the front flaps tied back, guy lines out
+/// to pegs at both ends and pegs along the hems. `len` ridge long, `w` hem to hem, `h` high.
+pub fn ridge_tent(k: &mut Kit, len: f32, w: f32, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x7e47_0000);
+    let (hl, hw) = (len * 0.5, w * 0.5);
+    let cloth = CANVAS * rng.range(0.85, 1.05);
+    let inside = cloth * 0.45;
+    let (nx, ns) = (8usize, 5usize);
+    let sag = 0.05 + 0.02 * rng.f32();
+    // Both sides: (u along, v ridge to hem) to a point, sagging between the poles and pegs.
+    for s in [1.0f32, -1.0] {
+        let out_n = Vec3::new(0.0, hw, s * h).normalize();
+        let at = |i: usize, j: usize| {
+            let u = i as f32 / nx as f32;
+            let v = j as f32 / ns as f32;
+            let p = Vec3::new(-hl + len * u, h - v * (h - 0.04), s * v * hw);
+            let dip = (u * PI).sin() * (v * PI).sin().max(0.0);
+            // Between the hem pegs the hem lifts a little.
+            let hem = v * v * 0.04 * (u * PI * 4.0).sin().abs();
+            p - out_n * sag * dip + Vec3::Y * hem
+        };
+        let m = k.get(Part::Plaster);
+        for i in 0..nx {
+            for j in 0..ns {
+                let q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+                let n = (q[1] - q[0]).cross(q[3] - q[0]).normalize_or(out_n);
+                let n = if n.dot(out_n) < 0.0 { -n } else { n };
+                // Weather streaks down the cloth, mud splashed up the hem.
+                let streak = 0.9 + 0.15 * hash01(i as i64, 0, s as i64, seed);
+                let v = (j as f32 + 0.5) / ns as f32;
+                let shade = streak * (1.0 - 0.4 * v * v * v);
+                m.face(&q, n, Vec3::X, Vec3::Y, cloth * shade);
+                m.face(&q, -n, Vec3::X, Vec3::Y, inside * shade);
+            }
+        }
+    }
+    let m = k.get(Part::Plaster);
+    // The back, closed.
+    let back = [
+        Vec3::new(-hl, 0.04, -hw),
+        Vec3::new(-hl, 0.04, hw),
+        Vec3::new(-hl, h, 0.0),
+    ];
+    m.face(&back, -Vec3::X, Vec3::Z, Vec3::Y, cloth * 0.95);
+    m.face(&back, Vec3::X, Vec3::Z, Vec3::Y, inside);
+    // The front flaps, rolled back to each side and tied.
+    for s in [1.0f32, -1.0] {
+        let flap = [
+            Vec3::new(hl, h, 0.0),
+            Vec3::new(hl, 0.04, s * hw),
+            Vec3::new(hl + 0.3, 0.3, s * hw * 0.55),
+        ];
+        let n = (flap[1] - flap[0])
+            .cross(flap[2] - flap[0])
+            .normalize_or(Vec3::X);
+        m.face(&flap, n, Vec3::Z, Vec3::Y, cloth * 0.9);
+        m.face(&flap, -n, Vec3::Z, Vec3::Y, inside);
+    }
+    // The poles, the ridge pole, the guy lines and pegs.
+    for x in [-hl, hl] {
+        log_post(
+            k,
+            Vec3::new(x, 0.0, 0.0),
+            h + 0.1,
+            0.03,
+            seed ^ x.to_bits() as u64,
+        );
+        let sx = x.signum();
+        let peg = Vec3::new(x + sx * 0.95, 0.0, 0.0);
+        rail(
+            k,
+            Vec3::new(x, h + 0.06, 0.0),
+            peg + Vec3::Y * 0.12,
+            0.012,
+            0.012,
+            seed + 3,
+        );
+        rail(
+            k,
+            peg - Vec3::Y * 0.05,
+            peg + Vec3::Y * 0.16,
+            0.03,
+            0.03,
+            seed + 4,
+        );
+    }
+    rail(
+        k,
+        Vec3::new(-hl - 0.06, h + 0.03, 0.0),
+        Vec3::new(hl + 0.06, h + 0.03, 0.0),
+        0.05,
+        0.05,
+        seed + 5,
+    );
+    for s in [1.0f32, -1.0] {
+        for i in 0..=4 {
+            let x = -hl + len * i as f32 / 4.0;
+            let p = Vec3::new(x, 0.0, s * (hw + 0.12));
+            rail(
+                k,
+                p - Vec3::Y * 0.04,
+                p + Vec3::Y * 0.1,
+                0.025,
+                0.025,
+                seed + 6 + i,
+            );
+        }
+    }
+}
+
+/// A plank trough along X from its middle on y = 0: `len` long, `w` wide, `h` high, its
+/// boards held by two iron bands; the water is the game's.
+pub fn trough(k: &mut Kit, len: f32, w: f32, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x7209_6000);
+    let (hl, hw) = (len * 0.5, w * 0.5);
+    let t = 0.05;
+    let tm = k.get(Part::Timber);
+    let c = |rng: &mut Rng| weathered(rng);
+    tm.abox(
+        Vec3::new(-hl, 0.08, -hw),
+        Vec3::new(hl, 0.08 + t, hw),
+        0.008,
+        0,
+        c(&mut rng),
+    );
+    for s in [1.0f32, -1.0] {
+        let z = s * (hw - t * 0.5);
+        tm.abox(
+            Vec3::new(-hl, 0.08, z - t * 0.5),
+            Vec3::new(hl, h, z + t * 0.5),
+            0.01,
+            0,
+            c(&mut rng),
+        );
+        let x = s * (hl - t * 0.5);
+        tm.abox(
+            Vec3::new(x - t * 0.5, 0.08, -hw + t),
+            Vec3::new(x + t * 0.5, h - 0.02, hw - t),
+            0.01,
+            2,
+            c(&mut rng),
+        );
+        // A trestle foot under each end.
+        tm.abox(
+            Vec3::new(s * (hl - 0.25) - 0.06, 0.0, -hw - 0.08),
+            Vec3::new(s * (hl - 0.25) + 0.06, 0.08, hw + 0.08),
+            0.01,
+            2,
+            c(&mut rng),
+        );
+    }
+    let im = k.get(Part::Iron);
+    for x in [-hl * 0.6, hl * 0.6] {
+        im.abox(
+            Vec3::new(x - 0.025, 0.07, -hw - 0.006),
+            Vec3::new(x + 0.025, h - 0.03, hw + 0.006),
+            0.0,
+            1,
+            Vec3::splat(0.6),
+        );
+    }
+}
+
+/// A rack along X from its middle on y = 0: two crossed-leg ends, a bar across them `h` up,
+/// and staves and spears leaning on it.
+pub fn rack(k: &mut Kit, len: f32, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x4ac4_0000);
+    let hl = len * 0.5;
+    for x in [-hl, hl] {
+        for s in [1.0f32, -1.0] {
+            rail(
+                k,
+                Vec3::new(x, 0.0, s * 0.35),
+                Vec3::new(x, h + 0.12, -s * 0.08),
+                0.06,
+                0.06,
+                seed + 1,
+            );
+        }
+    }
+    rail(
+        k,
+        Vec3::new(-hl - 0.1, h, 0.0),
+        Vec3::new(hl + 0.1, h, 0.0),
+        0.07,
+        0.07,
+        seed + 2,
+    );
+    let n = (len / 0.22) as usize;
+    for i in 0..n {
+        let x = -hl + 0.15 + (len - 0.3) * i as f32 / (n.max(2) - 1) as f32;
+        let foot = Vec3::new(x + rng.range(-0.05, 0.05), 0.0, rng.range(0.38, 0.5));
+        let top = Vec3::new(x + rng.range(-0.12, 0.12), h + rng.range(0.25, 0.7), -0.05);
+        rail(k, foot, top, 0.035, 0.035, seed + 10 + i as u64);
+        if i % 2 == 0 {
+            // An iron head on a spear.
+            let d = (top - foot).normalize();
+            k.get(Part::Iron).cbox_rough(
+                top + d * 0.1,
+                [d, d.cross(Vec3::X).normalize_or(Vec3::Z), Vec3::X],
+                Vec3::new(0.1, 0.008, 0.025),
+                0.004,
+                Vec3::splat(0.45),
+                0,
+                0.0,
+                seed + 40 + i as u64,
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1250,5 +1579,26 @@ mod tests {
         assert!(lo.x > -1.6 && hi.x < 7.1, "{lo} {hi}");
         assert!(hi.y < 1.1 + 0.33 && lo.y > -0.35, "{lo} {hi}");
         assert!(lo.z > -0.95 && hi.z < 0.95, "{lo} {hi}");
+    }
+
+    #[test]
+    fn a_ruined_wall_stops_under_its_top_and_a_tent_and_trough_stay_in_their_bounds() {
+        let mut w = RubbleWall::new(4.0, 0.5, 3.0, 11);
+        w.ragged = 1.0;
+        w.ends = [true, true];
+        let mut k = Kit::new();
+        rubble_wall(&mut k, &w);
+        let (lo, hi) = bounds(&k.finish());
+        assert!(hi.y < 3.0 + 0.15 && hi.y > 2.0, "{lo} {hi}");
+        assert!((0..40).any(|i| w.broken_top(-2.0 + i as f32 * 0.1) < 2.7));
+        let mut k = Kit::new();
+        ridge_tent(&mut k, 2.4, 2.0, 1.6, 12);
+        trough(&mut k, 2.0, 0.8, 0.6, 13);
+        rack(&mut k, 1.8, 1.1, 14);
+        k.shade(|p| if p.y > 1.0 { 0.5 } else { 1.0 });
+        let (lo, hi) = bounds(&k.finish());
+        assert!(lo.x > -2.4 && hi.x < 2.4, "{lo} {hi}");
+        assert!(lo.y > -0.15 && hi.y < 2.1, "{lo} {hi}");
+        assert!(lo.z > -1.3 && hi.z < 1.3, "{lo} {hi}");
     }
 }

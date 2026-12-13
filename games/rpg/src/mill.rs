@@ -21,8 +21,9 @@ use engine::world::interact::{Interact, Interactable};
 use engine::world::{Saved, SpotKind, UseSpot};
 use engine_fire::rooms::{FireRoom, Flour, Lining};
 use serde::{Deserialize, Serialize};
+use showcase::furniture::Kind;
 
-use crate::builder::{Builder, flags, stone, timber};
+use crate::builder::{Builder, FurnitureLook, flags, stone, timber};
 use crate::lamps::{CELLAR_LANTERN_LM, LitHours, candle, lantern};
 use crate::stage::{Site, mat, prop, stage_id};
 
@@ -59,16 +60,8 @@ fn char_wood() -> StandardMaterial {
     mat(MaterialPreset::WoodPlanks, [0.12, 0.1, 0.09]).with_roughness(0.95)
 }
 
-fn soot() -> StandardMaterial {
-    StandardMaterial::hex(0x15110e).with_roughness(1.0)
-}
-
 fn sacking() -> StandardMaterial {
     mat(MaterialPreset::Plaster, [0.74, 0.66, 0.52])
-}
-
-fn canvas() -> StandardMaterial {
-    mat(MaterialPreset::Plaster, [0.55, 0.5, 0.4]).with_roughness(0.95)
 }
 
 /// Everything the mill built: moved together when it is seated on the ground.
@@ -130,8 +123,26 @@ pub fn build(world: &mut World) {
         .iter(world)
         .filter(|e| !before.contains(e))
         .collect();
+    // The stone and timber [`dress`] draws stand round these boxes: they keep their
+    // colliders only.
+    const DRESSED: [&str; 7] = [
+        "mill footing",
+        "mill wall",
+        "mill gable",
+        "mill stair",
+        "mill stair landing",
+        "mill wheelhouse wall",
+        "mill trough",
+    ];
     for e in built {
-        world.entity_mut(e).insert(MillPart);
+        let dressed = world
+            .get::<Name>(e)
+            .is_some_and(|n| DRESSED.contains(&n.as_str()) || n.as_str() == "mill rack");
+        let mut em = world.entity_mut(e);
+        em.insert(MillPart);
+        if dressed {
+            em.remove::<MeshRenderer>();
+        }
     }
 }
 
@@ -172,6 +183,389 @@ pub fn seat(world: &mut World) {
         }
     }
     world.insert_resource(MillSeat(h));
+    // The yard's ground under the frame's level floor, so the camp sits on it.
+    let ground = world.get_resource::<engine::world::Ground>().cloned();
+    let below = |x: f64, z: f64| -> f64 {
+        let p = o + (turn * Vec3::new(x as f32, 0.0, z as f32)).as_dvec3();
+        ground
+            .as_ref()
+            .and_then(|g| g.0.height(DVec3::new(p.x, 1000.0, p.z)))
+            .map_or(0.0, |g| (g - h).min(0.0))
+    };
+    // The trough and the rack stand on it too, their colliders with them.
+    let mut q = world.query::<(&Name, &mut Transform)>();
+    for (name, mut t) in q.iter_mut(world) {
+        if matches!(
+            name.as_str(),
+            "mill trough" | "mill trough water" | "mill rack"
+        ) {
+            let local = turn.inverse() * (t.translation - o).as_vec3();
+            t.translation.y += below(f64::from(local.x), f64::from(local.z));
+        }
+    }
+    for (name, look, parts) in dress(&|x, z| below(f64::from(x), f64::from(z)) as f32) {
+        world.spawn((
+            Name::new(name),
+            Transform::from_translation(o + DVec3::Y * dy).with_rotation(turn),
+            showcase::cottage::Cottage { parts, look },
+            MillPart,
+        ));
+    }
+}
+
+/// One set of the mill's drawn pieces: its name, its look, one mesh per material.
+type Dressing = (
+    &'static str,
+    showcase::cottage::CottageLook,
+    Vec<(showcase::cottage::Part, Mesh)>,
+);
+
+/// The mill as it is drawn, in its own frame: coursed rubble burnt black over every opening,
+/// the east gable broken off, the west pitch's tiles still on its rafters and a patch of the
+/// east one, the rest bare charred rafters; the wheelhouse's planks half burnt through; the
+/// outside stair's stone and treads; the gang's ridge tents, the trough, the rack. Each set is
+/// one mesh per material, with the look it is drawn in.
+fn dress(ground: &dyn Fn(f32, f32) -> f32) -> Vec<Dressing> {
+    use engine::core::math::smoothstep;
+    use showcase::cottage::CottageLook;
+    use showcase::outbuilding::{self as ob, Kit, LeanRoof, RoofTop, RubbleWall};
+    use std::f32::consts::FRAC_PI_2;
+    let (mx, mz) = (MX as f32, MZ as f32);
+    let (floor_y, floor_top, footing) = (FLOOR_Y as f32, FLOOR_TOP as f32, FOOTING as f32);
+    let rise = 2.4f32;
+    let half = mx + 0.4;
+    // The roof deck's underside over x.
+    let roof_y = |x: f32| floor_top + rise * (1.0 - x.abs() / half);
+    let look = |timber: usize, roof: usize| CottageLook {
+        plaster: 0,
+        timber,
+        roof,
+        slate: false,
+    };
+    let noise = |p: Vec3, f: f32, salt: u64| {
+        engine::core::math::hash01(
+            (p.x * f).floor() as i64,
+            (p.y * f).floor() as i64,
+            (p.z * f).floor() as i64,
+            salt,
+        )
+    };
+
+    // The stonework. Each shell stands 2.5 cm outside the solid wall it dresses.
+    let mut k = Kit::new();
+    let t = 0.55;
+    let along_z = |k: &mut Kit, x: f32, z: f32, w: &RubbleWall| {
+        k.place(ob::at(Vec3::new(x, 0.0, z), -FRAC_PI_2), |k| {
+            ob::rubble_wall(k, w)
+        });
+    };
+    let along_x = |k: &mut Kit, x: f32, z: f32, w: &RubbleWall| {
+        k.place(ob::at(Vec3::new(x, 0.0, z), 0.0), |k| ob::rubble_wall(k, w));
+    };
+    // West (the cellar door, two slits) and east (the doorway to the wheelhouse, the axle),
+    // between the long walls.
+    let inner = 2.0 * mz - 1.0;
+    for (x, holes, seed) in [
+        (
+            -mx + 0.25,
+            vec![
+                [-0.6, 0.6, 0.0, 2.1],
+                [1.8, 2.2, 3.6, 4.6],
+                [-2.2, -1.8, 3.6, 4.6],
+            ],
+            1,
+        ),
+        (
+            mx - 0.25,
+            vec![[-1.9, -0.9, 0.0, 2.0], [-0.25, 0.25, 0.75, 1.25]],
+            2,
+        ),
+    ] {
+        let mut w = RubbleWall::new(inner, t, floor_top, 0x6d11_0000 + seed);
+        w.bottom = -footing;
+        w.holes = holes;
+        along_z(&mut k, x, 0.0, &w);
+    }
+    // North (the floor door off the stair) and south (two windows), each in two halves up to
+    // the gables; the east halves broken off.
+    let hl = mx + 0.025;
+    for (z, holes, seed) in [
+        (
+            mz - 0.25,
+            vec![[-2.6f32, -1.6, floor_y, floor_y + 2.1]],
+            3u64,
+        ),
+        (
+            -mz + 0.25,
+            vec![[-1.5, -0.5, 3.6, 4.7], [1.2, 2.2, 3.6, 4.7]],
+            5,
+        ),
+    ] {
+        for (side, s) in [(0u64, -1.0f32), (1, 1.0)] {
+            let c = s * hl * 0.5;
+            let mut w = RubbleWall::new(hl, t, floor_top, 0x6d11_0000 + seed + side);
+            w.bottom = -footing;
+            let (ya, yb) = (roof_y(c - hl * 0.5) - 0.04, roof_y(c + hl * 0.5) - 0.04);
+            w.top = (ya, yb);
+            w.ends = [s < 0.0, s > 0.0];
+            if s > 0.0 {
+                w.ragged = 1.5;
+            }
+            w.holes = holes
+                .iter()
+                .filter(|h| (h[0] + h[1]) * 0.5 * s > 0.0)
+                .map(|h| [h[0] - c, h[1] - c, h[2], h[3]])
+                .collect();
+            along_x(&mut k, c, z, &w);
+        }
+    }
+    // The wheelhouse: two side walls and the outer wall the axle comes through, their tops
+    // broken.
+    let wl = 2.1;
+    for (z, seed) in [(2.6f32, 7u64), (-2.6, 8)] {
+        let mut w = RubbleWall::new(wl, 0.4, 3.2, 0x6d11_0000 + seed);
+        w.bottom = -1.5;
+        w.ends = [false, true];
+        w.ragged = 0.55;
+        along_x(&mut k, mx + 0.025 + wl * 0.5, z, &w);
+    }
+    let mut w = RubbleWall::new(4.8, 0.35, 3.2, 0x6d11_0009);
+    w.bottom = -1.5;
+    w.ragged = 0.45;
+    w.holes = vec![[-0.3, 0.3, WHEEL_Y as f32 - 0.3, WHEEL_Y as f32 + 0.3]];
+    along_z(&mut k, mx + 1.95, 0.0, &w);
+    // The outside stair: its face along the north wall, a stone under each tread.
+    let steps = 11;
+    let top_of = |i: usize| floor_y * (i + 1) as f32 / (steps + 1) as f32;
+    let flight = {
+        let mut w = RubbleWall::new(3.96, 1.1, 0.0, 0x6d11_000a);
+        w.bottom = -footing * 0.5;
+        w.top = (floor_y - 0.26, top_of(0) - 0.26);
+        w.faces = [true, false];
+        w.ends = [false, true];
+        w
+    };
+    along_x(&mut k, 0.02, mz + 0.55, &flight);
+    let mut landing = RubbleWall::new(1.24, 1.1, floor_y - 0.26, 0x6d11_000b);
+    landing.bottom = -footing * 0.5;
+    landing.faces = [true, false];
+    landing.ends = [true, false];
+    along_x(&mut k, -2.58, mz + 0.55, &landing);
+    let mut camp = Kit::new();
+    // Treads of boards across the stair, a little proud of its face.
+    let treads = |x0: f32, x1: f32, top: f32, camp: &mut Kit, seed: u64| {
+        let n = ((x1 - x0) / 0.3).ceil().max(1.0) as usize;
+        for i in 0..n {
+            let a = x0 + (x1 - x0) * i as f32 / n as f32;
+            let b = x0 + (x1 - x0) * (i + 1) as f32 / n as f32;
+            let x = (a + b) * 0.5;
+            ob::rail(
+                camp,
+                Vec3::new(x, top - 0.025, mz),
+                Vec3::new(x, top - 0.025, mz + 1.13),
+                b - a - 0.012,
+                0.05,
+                seed + i as u64,
+            );
+        }
+    };
+    for i in 0..steps {
+        let x = 2.0 - 0.36 * i as f32;
+        let top = top_of(i);
+        ob::stone_block(
+            &mut k,
+            Vec3::new(x - 0.18, top - 0.155, mz + 0.55),
+            Vec3::new(0.18, 0.105, 0.56),
+            0x6d11_0200 + i as u64,
+        );
+        treads(
+            x - 0.38,
+            x + 0.02,
+            top,
+            &mut camp,
+            0x6d11_0100 + 8 * i as u64,
+        );
+    }
+    ob::stone_block(
+        &mut k,
+        Vec3::new(-2.58, floor_y - 0.155, mz + 0.55),
+        Vec3::new(0.62, 0.105, 0.56),
+        0x6d11_0300,
+    );
+    treads(-3.2, -1.96, floor_y, &mut camp, 0x6d11_0180);
+    // Soot over every opening the fire came out of, the inside black above the floor, the
+    // crown darker, all of it patchy.
+    let plumes: [(usize, f32, f32, f32, f32); 5] = [
+        (0, -mx, 0.0, 0.6, 2.1),
+        (0, -mx, 2.0, 0.2, 4.6),
+        (0, -mx, -2.0, 0.2, 4.6),
+        (2, -mz, -1.0, 0.5, 4.7),
+        (2, -mz, 1.7, 0.5, 4.7),
+    ];
+    let plumes = [plumes.as_slice(), &[(2, mz, -2.1, 0.5, floor_y + 2.1)]].concat();
+    k.shade(|p| {
+        let mut m = 1.0f32;
+        for &(axis, at, c, hw, top) in &plumes {
+            let (depth, along) = if axis == 0 { (p.x, p.z) } else { (p.z, p.x) };
+            if (depth - at).abs() > 0.5 {
+                continue;
+            }
+            let dy = p.y - top;
+            let width = hw * (1.2 + 0.7 * dy.max(0.0)) + 0.25;
+            let side = 1.0 - smoothstep(width * 0.45, width, (along - c).abs());
+            let up = smoothstep(-0.4, 0.05, dy) * (1.0 - smoothstep(0.6, 3.6, dy));
+            m *= 1.0 - 0.93 * side * up * (0.85 + 0.3 * noise(p, 3.0, 3));
+        }
+        let inside = p.x.abs() < mx - 0.35 && p.z.abs() < mz - 0.35;
+        if inside {
+            m *= if p.y > floor_y { 0.3 } else { 0.7 };
+        }
+        // Weathered and smoke-stained all over, the crown blackest where the roof burnt.
+        m *= 1.0 - 0.55 * smoothstep(4.2, 7.8, p.y);
+        m * 0.72 * (0.85 + 0.3 * noise(p, 1.5, 9))
+    });
+    let mut out = vec![("mill stonework", look(1, 5), k.finish())];
+
+    // The roof: the west pitch on its rafters to the ridge, a patch of the east one at the
+    // south gable, sooty, the broken edge black.
+    let mut roof = Kit::new();
+    roof.place(ob::at(Vec3::ZERO, FRAC_PI_2), |k| {
+        ob::lean_roof(
+            k,
+            &LeanRoof {
+                x: (-mz - 0.4, mz + 0.4),
+                eaves: Vec2::new(-half, floor_top),
+                top: Vec2::new(0.0, floor_top + rise),
+                rafters: true,
+                top_edge: RoofTop::Ridge,
+                seed: 0x6d11_0400,
+            },
+        );
+        ob::lean_roof(
+            k,
+            &LeanRoof {
+                x: (mz - 1.5, mz + 0.4),
+                eaves: Vec2::new(half, floor_top),
+                top: Vec2::new(0.0, floor_top + rise),
+                rafters: false,
+                top_edge: RoofTop::Open,
+                seed: 0x6d11_0401,
+            },
+        );
+    });
+    roof.shade(|p| {
+        let edge = if p.x > 0.0 {
+            0.35 + 0.65 * smoothstep(0.1, 0.9, (-mz + 1.5) - p.z)
+        } else {
+            1.0
+        };
+        (0.5 + 0.35 * noise(p, 1.2, 21)) * edge
+    });
+    out.push(("mill roof", look(1, 5), roof.finish()));
+
+    // Charred timber: the east rafters bare, a few battens left on them, one rafter fallen
+    // across the floor, the wheelhouse's planks.
+    let mut char_k = Kit::new();
+    for i in 0..7 {
+        let z = -mz + 0.2 + i as f32 * (mz * 2.0 - 0.4) / 6.0;
+        ob::rail(
+            &mut char_k,
+            Vec3::new(0.05, roof_y(0.05) - 0.08, z),
+            Vec3::new(half, roof_y(half) - 0.08, z),
+            0.12,
+            0.16,
+            0x6d11_0500 + i,
+        );
+    }
+    for (x, z0, z1, seed) in [
+        (1.1f32, -mz - 0.3, 0.9, 1u64),
+        (1.9, -mz - 0.3, -0.4, 2),
+        (2.7, -1.2, 1.6, 3),
+        (3.6, -mz - 0.3, 0.2, 4),
+    ] {
+        ob::rail(
+            &mut char_k,
+            Vec3::new(x, roof_y(x) + 0.01, z0),
+            Vec3::new(x, roof_y(x) + 0.01, z1),
+            0.05,
+            0.03,
+            0x6d11_0510 + seed,
+        );
+    }
+    let fallen = Quat::from_rotation_y(0.4) * Quat::from_rotation_z(0.35);
+    let c = Vec3::new(2.6, floor_y + 0.7, 1.6);
+    let d = fallen * Vec3::X * 1.8;
+    ob::rail(&mut char_k, c - d, c + d, 0.12, 0.16, 0x6d11_0520);
+    for (band, burnt) in [
+        (0, false),
+        (1, true),
+        (2, false),
+        (3, false),
+        (4, true),
+        (5, false),
+    ] {
+        let z0 = -2.6 + 0.9 * band as f32;
+        for b in 0..4 {
+            let z = z0 + 0.11 + b as f32 * 0.22;
+            let (x0, mut x1) = (mx - 0.1, mx + 2.5);
+            if burnt || (band + b) % 3 == 0 {
+                // Burnt through partway, or gone.
+                x1 = mx + 0.3 + 2.0 * noise(Vec3::new(z, 0.0, band as f32), 1.0, 31);
+                if x1 < mx + 0.6 {
+                    continue;
+                }
+            }
+            ob::rail(
+                &mut char_k,
+                Vec3::new(x0, 3.25, z),
+                Vec3::new(x1, 3.25, z),
+                0.2,
+                0.05,
+                0x6d11_0600 + (band * 4 + b) as u64,
+            );
+        }
+    }
+    char_k.shade(|p| 0.22 + 0.16 * noise(p, 2.5, 41));
+    out.push(("mill charred timbers", look(1, 5), char_k.finish()));
+
+    // The camp: three ridge tents, the trough by the track in, the rack by the wall.
+    for (i, (x, z)) in [(-11.0f32, -6.0f32), (-15.0, -1.5), (-12.5, 4.0)]
+        .into_iter()
+        .enumerate()
+    {
+        let yaw = (20.0 + 50.0 * i as f32).to_radians();
+        // On the lowest ground under it, the hems a little into the slope.
+        let y = [
+            (-1.3f32, -1.1f32),
+            (1.3, -1.1),
+            (-1.3, 1.1),
+            (1.3, 1.1),
+            (0.0, 0.0),
+        ]
+        .into_iter()
+        .map(|(a, b)| {
+            let d = Quat::from_rotation_y(yaw) * Vec3::new(a, 0.0, b);
+            ground(x + d.x, z + d.z)
+        })
+        .fold(f32::MAX, f32::min);
+        camp.place(ob::at(Vec3::new(x, y, z), yaw), |k| {
+            ob::ridge_tent(k, 2.6, 2.2, 1.55, 0x6d11_0700 + i as u64);
+        });
+    }
+    camp.place(
+        ob::at(Vec3::new(-16.0, ground(-16.0, 8.5), 8.5), 0.0),
+        |k| {
+            ob::trough(k, 2.0, 1.0, 0.6, 0x6d11_0710);
+        },
+    );
+    camp.place(
+        ob::at(Vec3::new(-6.55, ground(-6.55, -3.5), -3.5), -FRAC_PI_2),
+        |k| {
+            ob::rack(k, 1.8, 1.15, 0x6d11_0720);
+        },
+    );
+    out.push(("mill camp", look(4, 0), camp.finish()));
+    out
 }
 
 /// The rooms: the cellar (the undercroft), the grinding floor over it, the wheelhouse.
@@ -303,14 +697,8 @@ fn storey(b: &mut Builder) {
         stone(),
         None,
     );
-    // Soot licking up over the openings the fire came out of.
-    for (lo, hi) in [
-        ([-1.6, 3.4, -MZ - 0.02], [-0.4, 5.6, -MZ + 0.0]),
-        ([1.1, 3.4, -MZ - 0.02], [2.3, 5.6, -MZ + 0.0]),
-        ([-2.7, 4.9, MZ], [-1.5, 5.6, MZ + 0.02]),
-    ] {
-        b.deco("mill soot", lo, hi, soot());
-    }
+    // The soot licking up over the openings the fire came out of is in the stonework
+    // ([`dress`]).
     // The outside stair up the north wall, timber treads on stone blocks.
     let n = 11;
     for k in 0..n {
@@ -439,45 +827,10 @@ fn grinding_floor(b: &mut Builder) {
             hours: [0.0, 24.0],
         },
     );
-    // The roof: the west pitch still on (charred), the east one only bare rafters.
+    // The roof (the west pitch still on, charred; the east one bare rafters) is drawn by
+    // [`dress`].
     let rise = 2.4;
     let half = MX + 0.4;
-    let a = (rise / half).atan() as f32;
-    let len = (half * half + rise * rise).sqrt() as f32;
-    prop(
-        b.c,
-        "mill roof",
-        Transform::from_translation(b.p(-half * 0.5, FLOOR_TOP + rise * 0.5, 0.0))
-            .with_rotation(b.turn() * Quat::from_rotation_z(a)),
-        Shape::Cuboid {
-            size: [len + 0.2, 0.14, (MZ * 2.0) as f32 + 0.8],
-        },
-        char_wood(),
-    );
-    for k in 0..7 {
-        let z = -MZ + 0.2 + f64::from(k) * (MZ * 2.0 - 0.4) / 6.0;
-        prop(
-            b.c,
-            "mill rafter",
-            Transform::from_translation(b.p(half * 0.5, FLOOR_TOP + rise * 0.5, z))
-                .with_rotation(b.turn() * Quat::from_rotation_z(-a)),
-            Shape::Cuboid {
-                size: [len, 0.16, 0.12],
-            },
-            char_wood(),
-        );
-    }
-    // One rafter fallen across the floor.
-    prop(
-        b.c,
-        "mill fallen rafter",
-        Transform::from_translation(b.p(2.6, FLOOR_Y + 0.7, 1.6))
-            .with_rotation(b.turn() * Quat::from_rotation_z(0.35) * Quat::from_rotation_y(0.4)),
-        Shape::Cuboid {
-            size: [3.6, 0.16, 0.12],
-        },
-        char_wood(),
-    );
     // The gables: stone up to the ridge.
     for z in [-MZ + 0.25, MZ - 0.25] {
         for k in 0..5 {
@@ -529,16 +882,7 @@ fn wheelhouse(b: &mut Builder) {
         stone(),
         None,
     );
-    // Roof planks, half of them burnt through.
-    for k in [0, 1, 4, 5] {
-        let z = -2.6 + 0.9 * f64::from(k);
-        b.deco(
-            "mill wheelhouse roof",
-            [x0 - 0.1, 3.2, z],
-            [x1 + 0.4, 3.3, z + 0.85],
-            char_wood(),
-        );
-    }
+    // Its roof planks, half of them burnt through, are drawn by [`dress`].
     // The axle from the wheel through the wall, and the pit wheel on it.
     prop(
         b.c,
@@ -737,6 +1081,11 @@ fn cellar(b: &mut Builder) {
         StandardMaterial::hex(0x3a2a1a).with_roughness(0.7),
     );
     b.c.entity(strongbox).insert((
+        FurnitureLook {
+            kind: Kind::Chest,
+            size: Vec3::new(0.8, 0.45, 0.6),
+            seed: 1,
+        },
         stage_id("Sorrel's strongbox"),
         Saved,
         engine_rpg::ItemContainer::with_loot("Sorrel's strongbox", "bandit_body"),
@@ -773,12 +1122,17 @@ fn cellar(b: &mut Builder) {
         (-ix + 1.2, -iz + 0.45),
         (-ix + 0.5, iz - 0.5),
     ] {
-        b.bx(
+        let barrel = b.bx(
             "mill barrel",
             [x - 0.32, 0.05, z - 0.32],
             [x + 0.32, 0.9, z + 0.32],
             timber(),
         );
+        b.c.entity(barrel).insert(FurnitureLook {
+            kind: Kind::Barrel,
+            size: Vec3::new(0.64, 0.85, 0.64),
+            seed: (x * 10.0).abs() as u64 % 4,
+        });
     }
     b.furniture(
         "mill table",
@@ -801,24 +1155,7 @@ fn cellar(b: &mut Builder) {
 
 /// The yard: the gang's tents and fire, the old trough, a rack of sticks, a sack heap.
 fn camp(b: &mut Builder) {
-    for (k, (x, z)) in [(-11.0, -6.0), (-15.0, -1.5), (-12.5, 4.0)]
-        .into_iter()
-        .enumerate()
-    {
-        let yaw = 20.0 + 50.0 * k as f32;
-        prop(
-            b.c,
-            "mill tent",
-            Transform::from_translation(b.p(x, 0.9, z))
-                .with_rotation(b.turn() * Quat::from_rotation_y(yaw.to_radians())),
-            Shape::Cone {
-                radius: 1.6,
-                height: 1.8,
-                segments: 6,
-            },
-            canvas(),
-        );
-    }
+    // The gang's tents, the trough's planks and the rack are drawn by [`dress`].
     // The fire, its stones, its glow; seats round it.
     for k in 0..8 {
         let a = f64::from(k) * std::f64::consts::TAU / 8.0;
