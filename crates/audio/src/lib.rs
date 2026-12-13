@@ -35,6 +35,7 @@ mod output;
 pub mod recordings;
 pub mod roof;
 mod rooms;
+pub mod rowing;
 pub mod samples;
 mod singing;
 pub mod speech;
@@ -209,6 +210,7 @@ impl Plugin for AudioPlugin {
                             ferry::ferry_sounds,
                             town::inspect_sounds,
                             troubles::trouble_sounds,
+                            rowing::boat_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -359,6 +361,10 @@ pub struct AudioSettings {
     /// A town's troubles: buildings on fire, riots, sickness, and the crews that answer them
     /// (`troubles.rs`, from [`Trouble`], [`Smouldering`] and [`Responder`]).
     pub troubles: bool,
+    /// Rowing boats and fishing from them: oars in their thole pins, blades in and out, the
+    /// boat lying afloat, bites reeled in and fish landed (`rowing.rs`, from the `row` and
+    /// `fish` animation params, the `reel` trigger and the `catch` story event).
+    pub boats: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -415,6 +421,7 @@ impl Default for AudioSettings {
             interface: true,
             ferries: true,
             troubles: true,
+            boats: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

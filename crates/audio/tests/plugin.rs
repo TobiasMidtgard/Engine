@@ -2467,3 +2467,60 @@ fn a_fire_rings_the_alarm_and_burnt_out_brings_the_roof_down() {
     listen(&mut app, 2, &mut names);
     assert_eq!(names, vec!["trouble.fire.collapse".to_string()]);
 }
+
+#[test]
+fn a_fisher_is_heard_rowing_then_afloat_and_a_catch_is_heard_once() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut p = AnimationParams::default();
+    p.set("row", 1.0);
+    let fisher = app
+        .world
+        .spawn((p, Transform::from_xyz(2.0, 0.5, 8.0)))
+        .id();
+    let mut names = Vec::new();
+    let listen = |app: &mut App, frames: usize, names: &mut Vec<String>| {
+        for _ in 0..frames {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            names.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("boat."))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    listen(&mut app, 3, &mut names);
+    assert_eq!(names, vec!["boat.row".to_string()]);
+    names.clear();
+    {
+        let mut p = app.world.get_mut::<AnimationParams>(fisher).unwrap();
+        p.set("row", 0.0);
+        p.set("fish", 1.0);
+    }
+    app.world.write_message(AnimationTrigger {
+        entity: fisher,
+        name: "reel".into(),
+    });
+    app.world.write_message(StoryEvent {
+        kind: "catch".into(),
+        actor: Some(fisher),
+        target: None,
+        item: "fish".into(),
+        place: "boat".into(),
+        amount: 1.0,
+    });
+    listen(&mut app, 3, &mut names);
+    names.sort();
+    assert_eq!(
+        names,
+        vec![
+            "boat.afloat".to_string(),
+            "boat.catch".to_string(),
+            "boat.reel".to_string()
+        ]
+    );
+}
