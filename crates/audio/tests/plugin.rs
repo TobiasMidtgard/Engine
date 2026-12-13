@@ -2568,6 +2568,35 @@ fn a_funeral_tolls_chants_and_the_coffin_is_lifted_once() {
 }
 
 #[test]
+fn a_gang_raised_and_its_leader_giving_up_are_heard_where_they_are() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let lookout = app.world.spawn(Transform::from_xyz(-10.0, 3.0, -12.0)).id();
+    let leader = app.world.spawn(Transform::from_xyz(2.0, 1.2, -5.0)).id();
+    for (kind, who) in [("raise", lookout), ("surrender", leader)] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(who),
+            place: "burnt_mill".into(),
+            ..Default::default()
+        });
+    }
+    app.update();
+    let msgs = app.world.resource::<Messages<AudioCue>>();
+    let heard: Vec<(String, DVec3)> = msgs
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("alarm."))
+        .map(|c| (c.name.clone(), c.position.unwrap()))
+        .collect();
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    assert_eq!(heard[0].0, "alarm.raised");
+    assert!((heard[0].1 - DVec3::new(-10.0, 3.0, -12.0)).length() < 1e-6);
+    assert_eq!(heard[1].0, "alarm.surrender");
+}
+
+#[test]
 fn a_ferryman_hauling_is_heard_until_he_stops() {
     use engine_world::animation::AnimationParams;
     let mut app = app();

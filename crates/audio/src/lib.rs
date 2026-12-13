@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
 pub mod aftermath;
+pub mod alarm;
 pub mod ambience;
 pub mod animal;
 pub mod animal_takes;
@@ -226,6 +227,7 @@ impl Plugin for AudioPlugin {
                             play::play_sounds,
                             blaze::blaze_sounds,
                             funeral::funeral_sounds,
+                            alarm::alarm_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -400,6 +402,11 @@ pub struct AudioSettings {
     /// (`funeral.rs`, from the `knell`, `funeral` and `buried` story events and the bearers'
     /// triggers).
     pub funerals: bool,
+    /// Alarms: a gang roused with a shout, a cow horn and answering shouts, an ambush sprung
+    /// with a war cry, a weapon thrown down in surrender and snatched up again, the hue and cry
+    /// taken up (`alarm.rs`, from the `raise`, `ambush`, `surrender`, `fight_on` and `hue`
+    /// story events).
+    pub alarms: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -462,6 +469,7 @@ impl Default for AudioSettings {
             play: true,
             blaze: true,
             funerals: true,
+            alarms: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
