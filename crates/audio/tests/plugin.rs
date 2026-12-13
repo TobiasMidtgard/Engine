@@ -2473,6 +2473,7 @@ fn a_fisher_is_heard_rowing_then_afloat_and_a_catch_is_heard_once() {
     use engine_world::StoryEvent;
     use engine_world::animation::{AnimationParams, AnimationTrigger};
     let mut app = app();
+    app.insert_resource(engine_world::Water(std::sync::Arc::new(Raft)));
     app.world
         .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
     let mut p = AnimationParams::default();

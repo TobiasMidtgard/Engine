@@ -11,11 +11,16 @@
 //!   the fisher shifts.
 //! * A bite: the line drawn in hand over hand over the gunwale, dripping; the fish fights at the
 //!   surface. Landed, it thumps on the boards and flaps.
+//!
+//! From the bank (the NPC module's townsfolk fishing in their free time: `fish` up on land) the
+//! boat is not heard, only bites and catches, a landed fish flapping on the ground. A stone
+//! skipped (story event `skip`, its `amount` the skips) flies off the thrower's hand out over
+//! the water the way they face, skipping farther and quicker each time, and plunks in.
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
-use engine_world::StoryEvent;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
+use engine_world::{Env, StoryEvent};
 
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
@@ -358,11 +363,16 @@ pub(crate) fn reel(fs: f32, seed: u64) -> Foley {
     f
 }
 
-/// A fish landed: it thumps down on the boards and flaps, weaker and weaker.
-pub(crate) fn landed(fs: f32, seed: u64) -> Foley {
+/// A fish landed: it thumps down on the boards (or the bank) and flaps, weaker and weaker.
+pub(crate) fn landed(fs: f32, seed: u64, boards: bool) -> Foley {
     let mut r = Noise::new(seed ^ 0x00F1_5400);
     let mut f = Foley::new(fs, Noise::new(r.next_u32() as u64 | 1));
-    let board = r.range(170.0, 240.0);
+    // On the bank the ground answers dull and short.
+    let board = if boards {
+        r.range(170.0, 240.0)
+    } else {
+        r.range(80.0, 120.0)
+    };
     // Swung in over the side: the water off it, then the thump.
     f.burst(0.0, 0.25, Biquad::bandpass(fs, 1_100.0, 0.8), 0.12, 0.2)
         .grains = 0.6;
@@ -403,6 +413,56 @@ pub(crate) fn landed(fs: f32, seed: u64) -> Foley {
     f
 }
 
+/// A flat stone flicked off the hand: the arm's swing and the stone's whirr.
+pub(crate) fn throw(fs: f32, seed: u64) -> Foley {
+    let mut r = Noise::new(seed ^ 0x0057_0E5E);
+    let mut f = Foley::new(fs, Noise::new(r.next_u32() as u64 | 1));
+    f.whoosh(0.0, 0.25, 500.0, 1_400.0, 0.12);
+    f.whoosh(0.15, 0.35, 2_400.0, 1_800.0, 0.04);
+    f.last(0.6);
+    f
+}
+
+/// One skip of a stone on the water (`last`: it sinks with a plunk).
+pub(crate) fn skip(fs: f32, seed: u64, last: bool) -> Foley {
+    let mut r = Noise::new(seed ^ 0x005C_1990);
+    let mut f = Foley::new(fs, Noise::new(r.next_u32() as u64 | 1));
+    if last {
+        // In it goes: a bubble ringing up in pitch and a small splash.
+        let b = f.burst(0.0, 0.12, Biquad::bandpass(fs, 600.0, 4.0), 0.3, 0.05);
+        b.glide = Some((450.0, 1_100.0, 6.0));
+        f.strike(
+            0.0,
+            0.002,
+            0.25,
+            modes(fs, r.range(500.0, 750.0), &[(1.0, 0.05, 1.0)]),
+        );
+        f.burst(0.02, 0.25, Biquad::bandpass(fs, 1_800.0, 0.9), 0.1, 0.1)
+            .grains = 0.6;
+        f.last(0.5);
+    } else {
+        // A flat slap and a spit of spray.
+        f.burst(
+            0.0,
+            0.035,
+            Biquad::bandpass(fs, r.range(1_400.0, 2_200.0), 1.2),
+            0.35,
+            0.05,
+        );
+        f.burst(0.005, 0.09, Biquad::highpass(fs, 3_000.0, 0.7), 0.08, 0.1)
+            .grains = 0.6;
+        f.last(0.2);
+    }
+    f
+}
+
+/// Whether a body at `p` is on the water (in a boat), not on the bank: water a good depth under
+/// it.
+fn on_water(env: &Env, p: DVec3) -> bool {
+    let up = env.up(p).as_dvec3();
+    env.water(p + up * 2.0).is_some_and(|w| w.depth > 0.3)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Doing {
     Rowing,
@@ -421,6 +481,7 @@ pub(crate) struct Boats {
 pub(crate) fn boat_sounds(
     mut audio: ResMut<Audio>,
     settings: Res<AudioSettings>,
+    env: Env,
     bodies: Query<(Entity, &AnimationParams, &GlobalTransform)>,
     places: Query<&GlobalTransform>,
     mut triggers: MessageReader<AnimationTrigger>,
@@ -436,7 +497,7 @@ pub(crate) fn boat_sounds(
             .filter_map(|(e, p, t)| {
                 let doing = if p.get("row") > 0.5 {
                     Doing::Rowing
-                } else if p.get("fish") > 0.5 {
+                } else if p.get("fish") > 0.5 && on_water(&env, t.translation()) {
                     Doing::Fishing
                 } else {
                     return None;
@@ -491,23 +552,25 @@ pub(crate) fn boat_sounds(
         }
     }
     // Bites and catches.
-    let mut moments: Vec<(Entity, &str)> = Vec::new();
+    let mut moments: Vec<(Entity, &str, u32)> = Vec::new();
     for t in triggers.read() {
         if t.name == "reel" {
-            moments.push((t.entity, "reel"));
+            moments.push((t.entity, "reel", 0));
         }
     }
     for s in stories.read() {
-        if s.kind == "catch"
-            && let Some(who) = s.actor
-        {
-            moments.push((who, "catch"));
+        if let Some(who) = s.actor {
+            match s.kind.as_str() {
+                "catch" => moments.push((who, "catch", 0)),
+                "skip" => moments.push((who, "skip", s.amount.clamp(1.0, 12.0) as u32)),
+                _ => {}
+            }
         }
     }
     if !enabled {
         return;
     }
-    for (who, what) in moments {
+    for (who, what, skips) in moments {
         let Ok(t) = places.get(who) else {
             continue;
         };
@@ -516,10 +579,45 @@ pub(crate) fn boat_sounds(
             continue;
         }
         let seed = audio.next_seed();
+        if what == "skip" {
+            // Off the hand, then out over the water the way the thrower faces: each skip
+            // farther, quicker and lighter, the last a plunk.
+            let up = env.up(at).as_dvec3();
+            let mut out = t.forward().as_dvec3();
+            out -= up * out.dot(up);
+            let out = out.try_normalize().unwrap_or(DVec3::X);
+            let water = at - up * 1.2;
+            let mut opts = PlayOptions::at(at).range(2.0, REACH_M).gain_db(4.0);
+            opts.delay_secs = 0.0;
+            audio.play_boxed(Box::new(throw(fs, seed)), opts);
+            let (mut when, mut gap, mut dist) = (0.45f32, 0.36f32, 4.0f64);
+            for k in 0..=skips {
+                let last = k == skips;
+                let s = skip(fs, seed.wrapping_add(k as u64 * 7919), last);
+                let mut opts = PlayOptions::at(water + out * dist)
+                    .range(2.0, REACH_M)
+                    .reverb(0.2)
+                    .gain_db(6.0 - k as f32 * 0.8);
+                opts.delay_secs = when;
+                let id = audio.play_boxed(Box::new(s), opts);
+                if k == 0 && !id.is_none() {
+                    cues.write(AudioCue {
+                        voice: id,
+                        position: Some(water + out * dist),
+                        name: "boat.skip".into(),
+                        loudness: 0.15,
+                    });
+                }
+                when += gap;
+                dist += 3.5 * (gap / 0.36) as f64;
+                gap *= 0.8;
+            }
+            continue;
+        }
         let (f, delay) = match what {
             "reel" => (reel(fs, seed), 0.0),
             // Landed once it is reeled in.
-            _ => (landed(fs, seed), 2.4),
+            _ => (landed(fs, seed, on_water(&env, at)), 2.4),
         };
         let mut opts = PlayOptions::at(at)
             .follow(who)
@@ -581,7 +679,7 @@ mod tests {
             mean(&row)
         );
         assert!(mean(&afloat) > 0.002);
-        for mut f in [reel(FS, 3), landed(FS, 4)] {
+        for mut f in [reel(FS, 3), landed(FS, 4, true), landed(FS, 4, false)] {
             let mut out = vec![0.0; (6.0 * FS) as usize];
             let n = f.fill(&mut out);
             let secs = n as f32 / FS;

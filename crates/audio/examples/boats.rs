@@ -1,4 +1,5 @@
-//! A fisher rows out, fishes and starts back, heard from the landing (sound only).
+//! A fisher rows out, fishes and starts back, heard from the landing, and a child skips stones
+//! from the bank (sound only).
 //!
 //! ```text
 //! cargo run -p engine_audio --release --example boats -- [out.wav] [--before]
@@ -14,7 +15,21 @@ use engine_audio::{Audio, AudioListener, AudioOutput, AudioPlugin, AudioSettings
 use engine_core::prelude::*;
 use engine_core::time::TimeSource;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
-use engine_world::{StoryEvent, WorldPlugin};
+use engine_world::{StoryEvent, WaterQuery, WaterSample, WorldPlugin};
+
+/// A lake beyond the landing (z past 2 m), its surface at 0.
+struct Lake;
+
+impl WaterQuery for Lake {
+    fn sample(&self, p: DVec3) -> Option<WaterSample> {
+        (p.z > 2.0).then_some(WaterSample {
+            surface_height: 0.0,
+            depth: 3.0,
+            velocity: Vec3::ZERO,
+            normal: Vec3::Y,
+        })
+    }
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -45,6 +60,7 @@ fn main() {
         ..Default::default()
     });
     app.add_plugins((WorldPlugin, AudioPlugin));
+    app.insert_resource(engine_world::Water(std::sync::Arc::new(Lake)));
     app.world
         .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
     let fisher = app
@@ -52,6 +68,14 @@ fn main() {
         .spawn((
             AnimationParams::default(),
             Transform::from_xyz(1.0, 0.5, 3.0),
+        ))
+        .id();
+    // A child on the bank skipping stones out over the lake.
+    let skipper = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(-4.0, 1.2, 1.5).looking_at(DVec3::new(-4.0, 1.2, 20.0), Vec3::Y),
         ))
         .id();
     let secs = 36.0;
@@ -62,6 +86,7 @@ fn main() {
         .start_recording(&out, secs as f32 + 1.0)
         .expect("start recording");
     let mut told = [false; 3];
+    let mut thrown = [false; 2];
     for f in 0..total {
         let t = f as f64 / fps;
         // Rows out 1..17 s (3 m to 25 m off), fishes 17..31 s, starts back from 31 s.
@@ -79,6 +104,17 @@ fn main() {
             let mut p = app.world.get_mut::<AnimationParams>(fisher).unwrap();
             p.set("row", if row { 1.0 } else { 0.0 });
             p.set("fish", if fish { 1.0 } else { 0.0 });
+        }
+        for (i, (at, n)) in [(29.0, 4.0), (32.5, 6.0)].into_iter().enumerate() {
+            if t >= at && !thrown[i] {
+                thrown[i] = true;
+                app.world.write_message(StoryEvent {
+                    kind: "skip".into(),
+                    actor: Some(skipper),
+                    amount: n,
+                    ..Default::default()
+                });
+            }
         }
         for (k, at) in [20.0, 26.0].into_iter().enumerate() {
             if t >= at && !told[k] {
