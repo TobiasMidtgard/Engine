@@ -19,6 +19,7 @@ mod fires;
 pub(crate) mod foley;
 pub mod footstep;
 pub mod frogs;
+pub mod happenings;
 pub mod hearths;
 pub mod hollow;
 pub mod layers;
@@ -59,6 +60,7 @@ use engine_world::{FollowsWorldShift, WorldShift, WorldShiftAppExt};
 
 pub use crowd::Crowd;
 pub use footstep::{FootstepSound, FootstepSurfaces, Step, SurfaceSound};
+pub use happenings::{Happen, Happening};
 pub use mill::Waterwheel;
 pub use mixer::{Bus, Clock, Meters, Sound, Spatial, VoiceId};
 pub use music::{MusicLibrary, MusicOverride, MusicState, MusicZone};
@@ -113,6 +115,8 @@ impl Plugin for AudioPlugin {
             .shift_messages::<AudioCue>()
             .add_message::<bells::RingBell>()
             .shift_messages::<bells::RingBell>()
+            .add_message::<happenings::Happening>()
+            .shift_messages::<happenings::Happening>()
             .register_resource::<AudioSettings>(
                 "Audio settings: output (Auto/Device/Offline/Off), master_db, speed_of_sound (m/s), \
                  doppler (0..1), air_absorption (/m), slow_motion_pitch (0..1, how much time \
@@ -191,6 +195,7 @@ impl Plugin for AudioPlugin {
                         town::town_sounds,
                         merry::merry_sounds,
                         traffic::traffic_sounds,
+                        happenings::happening_sounds,
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -329,6 +334,9 @@ pub struct AudioSettings {
     /// Carts, ships and aircraft a game marks with [`Traffic`]: hooves and wheels, wakes,
     /// steam engines and paddles, propellers (`traffic.rs`).
     pub traffic: bool,
+    /// A city builder's moments, sent as [`Happening`]: building, paving, demolishing, ships
+    /// mooring, casting off and launched (`happenings.rs`).
+    pub happenings: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -381,6 +389,7 @@ impl Default for AudioSettings {
             town: true,
             merry: true,
             traffic: true,
+            happenings: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

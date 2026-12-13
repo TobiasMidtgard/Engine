@@ -2273,3 +2273,51 @@ fn the_dance_has_its_music_and_the_inn_its_song_and_brawl() {
     let got = cues(&mut app, 120);
     assert!(!got.iter().any(|c| c == "merry.dance"), "{got:?}");
 }
+
+#[test]
+fn a_towns_moments_are_heard_where_they_happen_and_not_too_far() {
+    use engine_audio::{Happen, Happening};
+    let mut app = app();
+    app.world.spawn((
+        AudioListener::default(),
+        Transform::from_xyz(0.0, 30.0, 0.0),
+    ));
+    let heard = |app: &mut App| {
+        app.update();
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        msgs.iter_current_update_messages()
+            .filter(|c| c.name.starts_with("happen"))
+            .map(|c| c.name.clone())
+            .collect::<Vec<_>>()
+    };
+    let at = DVec3::new(20.0, 0.0, -20.0);
+    for (what, name) in [
+        (Happen::Built { size_m: 8.0 }, "happen.built"),
+        (Happen::Paved, "happen.paved"),
+        (Happen::Demolished { size_m: 12.0 }, "happen.demolished"),
+        (
+            Happen::Moored {
+                steam: false,
+                length_m: 30.0,
+            },
+            "happen.moored",
+        ),
+        (
+            Happen::CastOff {
+                steam: true,
+                length_m: 56.0,
+            },
+            "happen.cast_off",
+        ),
+        (Happen::Launched { length_m: 44.0 }, "happen.launched"),
+    ] {
+        app.world.write_message(Happening { at, what });
+        assert_eq!(heard(&mut app), vec![name.to_string()]);
+    }
+    // A house going up on the far side of the island is not heard.
+    app.world.write_message(Happening {
+        at: DVec3::new(800.0, 0.0, 0.0),
+        what: Happen::Built { size_m: 8.0 },
+    });
+    assert!(heard(&mut app).is_empty());
+}

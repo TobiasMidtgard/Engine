@@ -296,6 +296,7 @@ pub fn add_game(app: &mut App) {
                     sounds::ears,
                     sounds::places,
                     sounds::traffic,
+                    sounds::moments,
                 ),
             )
                 .chain(),
