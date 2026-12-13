@@ -552,10 +552,59 @@ fn sync(world: &mut World, s: &mut Synced) {
 
 // ------------------------------------------------------------------------------- screen
 
+/// A game's calendar, for the journal: today's date on its top row and, when `month` is set,
+/// a third tab with this month's page. engine_ui knows no calendar; a game fills this in
+/// (`init_resource` is not needed: no resource, no date).
+#[derive(Resource, Debug, Clone, Default, PartialEq)]
+pub struct JournalCalendar {
+    /// Today in words: "Clayday, the 22nd of Thaw, 420".
+    pub today: String,
+    /// What the day is besides: "Market day", a festival's name (empty for none).
+    pub note: String,
+    pub month: Option<CalendarPage>,
+}
+
+/// One month's page.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CalendarPage {
+    /// "Thaw".
+    pub name: String,
+    /// "Spring, the year 420".
+    pub sub: String,
+    /// The week's days, in order (the columns).
+    pub weekdays: Vec<String>,
+    /// Columns that are market or rest days (shaded).
+    pub marked: Vec<usize>,
+    /// The column the month's first day falls in.
+    pub first_column: usize,
+    pub days: Vec<CalendarDay>,
+}
+
+/// One day on the page.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CalendarDay {
+    /// Day of the month, from 1.
+    pub n: u32,
+    pub today: bool,
+    pub festivals: Vec<String>,
+}
+
+/// The journal's tab labels: the calendar's page when the game keeps one.
+fn tab_labels(world: &World) -> &'static [&'static str] {
+    if world
+        .get_resource::<JournalCalendar>()
+        .is_some_and(|c| c.month.is_some())
+    {
+        &["Active", "Finished", "Calendar"]
+    } else {
+        &["Active", "Finished"]
+    }
+}
+
 /// State of the open journal (on its root).
 #[derive(Component, Debug, Clone, Default)]
 pub struct JournalScreen {
-    /// 0 = active quests, 1 = finished ones.
+    /// 0 = active quests, 1 = finished ones, 2 = the calendar (when the game keeps one).
     pub tab: usize,
     pub selected: Option<String>,
     pub snapshot: Option<QuestLog>,
@@ -1300,11 +1349,7 @@ fn hints() -> El {
         .child(widgets::key_hint("LMB", "A", "Select"))
         .child(widgets::key_hint("T", "X", "Track"))
         .child(widgets::key_hint("M", "Y", "Show on map"))
-        .child(widgets::key_hint2(
-            ["Q", "E"],
-            ["LB", "RB"],
-            "Active / Finished",
-        ))
+        .child(widgets::key_hint2(["Q", "E"], ["LB", "RB"], "Tabs"))
         .child(widgets::key_hint("Esc", "B", "Close"))
 }
 
@@ -1342,13 +1387,22 @@ fn build(world: &World, st: &JournalScreen) -> El {
                         .with_style(|s| s.font_size(13.0).font_weight(600).color(p.info)),
                 ),
         )
-        .child(El::new().class("spacer"))
-        .child(widgets::tabs(
-            &["Active", "Finished"],
-            st.tab,
-            "journal.tab",
-        ))
-        .child(widgets::close_button());
+        .child(El::new().class("spacer"));
+    let cal = world.get_resource::<JournalCalendar>();
+    let top = match cal.filter(|c| !c.today.is_empty()) {
+        Some(c) => top.child(today_line(p, c)).child(El::new().class("spacer")),
+        None => top,
+    }
+    .child(widgets::tabs(tab_labels(world), st.tab, "journal.tab"))
+    .child(widgets::close_button());
+    let body = match cal.and_then(|c| c.month.as_ref()) {
+        Some(page) if st.tab == 2 => calendar_page(p, page),
+        _ => El::new()
+            .class("row")
+            .with_style(|s| s.gap(18.0).align_items(Align::Stretch).height(720.0))
+            .child(list(world, st))
+            .child(details(world, st)),
+    };
     El::new()
         .with_style(|s| {
             s.fill_parent()
@@ -1358,14 +1412,252 @@ fn build(world: &World, st: &JournalScreen) -> El {
                 .pick(Pick::Ignore)
         })
         .child(top)
+        .child(body)
+        .child(hints())
+}
+
+/// Today, on the journal's top row: the date in a book hand between two gilt diamonds, what
+/// the day is besides under it.
+fn today_line(p: &Palette, c: &JournalCalendar) -> El {
+    let diamond = || {
+        El::new()
+            .with_style(|s| {
+                s.size(7.0, 7.0)
+                    .rotate_deg(45.0)
+                    .bg(p.accent)
+                    .border(1.0, p.accent_light.fade(0.7))
+            })
+            .pick_ignore()
+    };
+    let mut col = El::new()
+        .class("col")
+        .with_style(|s| s.align_items(Align::Center).gap(1.0))
+        .pick_ignore()
         .child(
             El::new()
                 .class("row")
-                .with_style(|s| s.gap(18.0).align_items(Align::Stretch).height(720.0))
-                .child(list(world, st))
-                .child(details(world, st)),
+                .with_style(|s| s.gap(12.0).align_items(Align::Center))
+                .child(diamond())
+                .child(
+                    El::text(c.today.clone())
+                        .text_style(|t| t.italic().nowrap().shadow())
+                        .with_style(|s| {
+                            s.font_size(21.0)
+                                .font_family(crate::text::BOOK_FONT)
+                                .font_weight(600)
+                                .color(p.accent_light)
+                        }),
+                )
+                .child(diamond()),
+        );
+    if !c.note.is_empty() {
+        col = col.child(
+            El::text(c.note.clone())
+                .text_style(|t| t.nowrap().shadow().caps(0.12))
+                .with_style(|s| s.font_size(12.0).font_weight(700).color(p.info)),
+        );
+    }
+    col
+}
+
+/// Width of a day on the calendar's page.
+const CAL_DAY_W: f32 = 166.0;
+/// Gap between days.
+const CAL_GAP: f32 = 6.0;
+
+/// The calendar's page: the month's name, the week's days across the top (market and rest
+/// days shaded), and the month's days under them, today lit and gilt-edged, festivals named
+/// in their day, days gone dimmed.
+fn calendar_page(p: &Palette, page: &CalendarPage) -> El {
+    let cols = page.weekdays.len().max(1);
+    let width = cols as f32 * (CAL_DAY_W + CAL_GAP) - CAL_GAP;
+    let cells = page.first_column + page.days.len();
+    let rows = cells.div_ceil(cols).max(1);
+    let day_h = ((560.0 - (rows as f32 - 1.0) * CAL_GAP) / rows as f32).min(104.0);
+    let today = page.days.iter().position(|d| d.today);
+    let shade = Color::hexa(0x1a1309b0);
+
+    let header = El::new()
+        .class("row")
+        .with_style(|s| s.width(width).align_items(Align::End).gap(18.0))
+        .child(
+            El::text(page.name.clone())
+                .text_style(|t| t.bold().nowrap().shadow().caps(0.2))
+                .with_style(|s| {
+                    s.font_size(40.0)
+                        .font_family(crate::text::TITLE_FONT)
+                        .color(p.accent_light)
+                }),
         )
-        .child(hints())
+        .child(
+            El::text(page.sub.clone())
+                .text_style(|t| t.italic().nowrap().shadow())
+                .with_style(|s| {
+                    s.font_size(20.0)
+                        .font_family(crate::text::BOOK_FONT)
+                        .color(p.text_dim)
+                        .margin([0.0, 0.0, 6.0, 0.0])
+                }),
+        )
+        .child(El::new().class("spacer"))
+        .child(legend_chip(p, shade, "Market and rest days"))
+        .child(legend_chip(p, Color::hexa(0x35270fec), "Today"));
+
+    let heads = El::new()
+        .class("row")
+        .with_style(|s| s.gap(CAL_GAP))
+        .children(page.weekdays.iter().enumerate().map(|(i, name)| {
+            let marked = page.marked.contains(&i);
+            El::text(name.clone())
+                .text_style(|t| t.nowrap().center().caps(0.1))
+                .with_style(move |s| {
+                    s.width(CAL_DAY_W)
+                        .font_size(13.0)
+                        .font_weight(700)
+                        .color(if marked { p.accent_light } else { p.text_dim })
+                })
+                .pick_ignore()
+        }));
+
+    let mut grid = El::new().class("col").with_style(|s| s.gap(CAL_GAP));
+    for r in 0..rows {
+        let mut row = El::new().class("row").with_style(|s| s.gap(CAL_GAP));
+        for c in 0..cols {
+            let i = r * cols + c;
+            let day = i
+                .checked_sub(page.first_column)
+                .and_then(|k| page.days.get(k).map(|d| (k, d)));
+            let Some((k, d)) = day else {
+                row = row.child(El::new().with_style(move |s| s.size(CAL_DAY_W, day_h)));
+                continue;
+            };
+            let gone = today.is_some_and(|t| k < t);
+            let marked = page.marked.contains(&c);
+            let mut cell = El::new()
+                .class("col")
+                .with_style(move |s| {
+                    let s = s
+                        .size(CAL_DAY_W, day_h)
+                        .padding([7.0, 10.0])
+                        .gap(2.0)
+                        .radius(Corners::all(2.0));
+                    if d.today {
+                        s.background(Fill::Linear {
+                            from: Color::hexa(0x35270fec),
+                            to: Color::hexa(0x080604c0),
+                            angle_deg: 0.0,
+                        })
+                        .border(1.5, p.accent)
+                        .frame(crate::kit::meridian::row_frame())
+                    } else {
+                        s.bg(if marked {
+                            shade
+                        } else {
+                            Color::hexa(0x0000004a)
+                        })
+                        .border(1.0, p.line.fade(0.55))
+                    }
+                })
+                .pick_ignore()
+                .child(
+                    El::new()
+                        .class("row")
+                        .with_style(|s| s.align_items(Align::Center).gap(8.0))
+                        .child(
+                            El::text(d.n.to_string())
+                                .text_style(|t| t.nowrap().shadow())
+                                .with_style(move |s| {
+                                    s.font_size(if d.today { 30.0 } else { 26.0 })
+                                        .font_family(crate::text::BOOK_FONT)
+                                        .font_weight(700)
+                                        .color(if d.today {
+                                            p.accent_light
+                                        } else if gone {
+                                            p.text_faint
+                                        } else {
+                                            p.text
+                                        })
+                                }),
+                        )
+                        .child(El::new().class("spacer"))
+                        .child(if d.today {
+                            El::text("Today")
+                                .text_style(|t| t.nowrap().caps(0.12))
+                                .with_style(|s| {
+                                    s.font_size(11.0).font_weight(700).color(p.accent_light)
+                                })
+                        } else {
+                            El::new()
+                        }),
+                );
+            for f in d.festivals.iter().take(2) {
+                cell = cell.child(
+                    El::new()
+                        .class("row")
+                        .with_style(|s| s.gap(6.0).align_items(Align::Center))
+                        .child(El::new().with_style(move |s| {
+                            s.size(6.0, 6.0).rotate_deg(45.0).bg(if gone {
+                                p.text_faint
+                            } else {
+                                p.accent
+                            })
+                        }))
+                        .child(El::text(f.clone()).text_style(|t| t.nowrap()).with_style(
+                            move |s| {
+                                s.font_size(13.0)
+                                    .font_weight(600)
+                                    .shrink(1.0)
+                                    .color(if gone { p.text_faint } else { p.info })
+                            },
+                        )),
+                );
+            }
+            row = row.child(cell);
+        }
+        grid = grid.child(row);
+    }
+
+    El::new()
+        .class("panel")
+        .id("journal_calendar")
+        .with_style(move |s| {
+            s.width(1240.0)
+                .height(720.0)
+                .padding([22.0, 28.0])
+                .gap(14.0)
+                .align_items(Align::Center)
+        })
+        .child(header)
+        .child(
+            El::new()
+                .class("divider")
+                .with_style(move |s| s.width(width)),
+        )
+        .child(heads)
+        .child(grid)
+}
+
+/// A swatch and its meaning, for the calendar's key.
+fn legend_chip(p: &Palette, fill: Color, label: &str) -> El {
+    El::new()
+        .class("row")
+        .with_style(|s| {
+            s.gap(8.0)
+                .align_items(Align::Center)
+                .margin([0.0, 0.0, 8.0, 0.0])
+        })
+        .pick_ignore()
+        .child(El::new().with_style(move |s| {
+            s.size(18.0, 14.0)
+                .bg(fill)
+                .border(1.0, p.accent.fade(0.6))
+                .radius(Corners::all(2.0))
+        }))
+        .child(
+            El::text(label)
+                .text_style(|t| t.nowrap())
+                .with_style(|s| s.font_size(14.0).color(p.text_dim)),
+        )
 }
 
 /// The banner's map: the surface around the quest's place, that place picked.
@@ -1441,8 +1733,13 @@ pub fn build_screen(world: &mut World, args: &Value) -> Result<Entity, String> {
         .filter(|id| log.get(id).is_some())
         .map(str::to_string);
     let tab = match args.get("tab") {
-        Some(Value::String(t)) => (t == "finished") as usize,
-        Some(v) => v.as_u64().unwrap_or(0).min(1) as usize,
+        Some(Value::String(t)) => match t.as_str() {
+            "finished" => 1,
+            "calendar" => 2,
+            _ => 0,
+        }
+        .min(tab_labels(world).len() - 1),
+        Some(v) => (v.as_u64().unwrap_or(0) as usize).min(tab_labels(world).len() - 1),
         // The tab the selected quest is on.
         None => selected
             .as_deref()
@@ -1596,7 +1893,7 @@ fn journal_input(world: &mut World, events: &[UiEvent]) {
                         .strip_prefix("journal.tab:")
                         .and_then(|t| t.parse::<usize>().ok())
                     {
-                        st.tab = t.min(1);
+                        st.tab = t.min(tab_labels(world).len() - 1);
                     } else if action == "journal.track" {
                         toggle = st.selected.clone();
                     } else if action == "journal.map" {
@@ -1610,7 +1907,10 @@ fn journal_input(world: &mut World, events: &[UiEvent]) {
                         map_at = Some(place.to_string());
                     }
                 }
-                UiEvent::Tab { screen, .. } if *screen == key => st.tab = 1 - st.tab.min(1),
+                UiEvent::Tab { screen, delta } if *screen == key => {
+                    let n = tab_labels(world).len() as i32;
+                    st.tab = (st.tab as i32 + delta).rem_euclid(n) as usize;
+                }
                 _ => {}
             }
         }

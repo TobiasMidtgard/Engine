@@ -558,7 +558,77 @@ pub fn register(app: &mut App) {
             book::update,
             book::on_read,
             menu::update,
+            journal_calendar,
         )
             .after(crate::flow::keys),
     );
+}
+
+/// Keeps the journal's calendar on today: the date on its top row, and this month's page
+/// (each day, its festivals, market and rest days shaded). Rebuilt when the day turns.
+pub fn journal_calendar(world: &mut World, mut shown: Local<Option<String>>) {
+    use engine_ui::quests::{CalendarDay, CalendarPage, JournalCalendar};
+    let Some((words, note)) = wait::today(world) else {
+        return;
+    };
+    if shown.as_deref() == Some(words.as_str()) {
+        return;
+    }
+    let Some((cal, d)) = engine_rpg::calendar::today(world) else {
+        return;
+    };
+    let m = engine_rpg::calendar::month_json(world, None);
+    let week = cal.weekdays.len().max(1);
+    let first_column =
+        (d.weekday + week * 8 - (d.day_of_month as usize).saturating_sub(1) % week) % week;
+    let days = m
+        .get("days")
+        .and_then(Value::as_array)
+        .map(|days| {
+            days.iter()
+                .map(|v| CalendarDay {
+                    n: v.get("day_of_month").and_then(Value::as_u64).unwrap_or(0) as u32,
+                    today: v.get("today").and_then(Value::as_bool).unwrap_or(false),
+                    festivals: v
+                        .get("festivals")
+                        .and_then(Value::as_array)
+                        .map(|f| {
+                            f.iter()
+                                .filter_map(|n| n.as_str().map(str::to_string))
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let season = m.get("season").and_then(Value::as_str).unwrap_or("");
+    let mut season = season.to_string();
+    if let Some(c) = season.get_mut(0..1) {
+        c.make_ascii_uppercase();
+    }
+    let page = CalendarPage {
+        name: m
+            .get("month")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        sub: format!("{season}, the year {}", d.year),
+        weekdays: cal.weekdays.iter().map(|w| w.name.clone()).collect(),
+        marked: cal
+            .weekdays
+            .iter()
+            .enumerate()
+            .filter(|(_, w)| w.market || w.rest)
+            .map(|(i, _)| i)
+            .collect(),
+        first_column,
+        days,
+    };
+    world.insert_resource(JournalCalendar {
+        today: words.clone(),
+        note,
+        month: Some(page),
+    });
+    *shown = Some(words);
 }

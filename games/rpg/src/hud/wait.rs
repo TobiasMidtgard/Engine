@@ -3,7 +3,10 @@
 //! "until dawn / noon / dusk / midnight", and what the rest gives (vitals back, and in a bed,
 //! rested for half a day). T opens it to wait; a bed opens it to sleep (a rented bed sleeps the
 //! night it is paid for). Waiting sweeps the hand round before the clock jumps
-//! (`rpg.rest`, which writes the clock's `WaitRequest`).
+//! (`rpg.rest`, which writes the clock's `WaitRequest`). Away from a bed, "Sleep rough" sleeps
+//! where you stand: in a bedroll if you carry one, else on the bare ground, and out in the
+//! wild the night can be cut short. Today's date, and a market day, rest day or festival, sit
+//! over the hours.
 
 use engine::prelude::*;
 use engine::world::GameClock;
@@ -15,7 +18,7 @@ use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::{Rect, Screen};
 use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::{Align, Fill, Pick};
-use engine_ui::text::{TITLE_FONT, TextSpec};
+use engine_ui::text::{BOOK_FONT, TITLE_FONT, TextSpec};
 use engine_ui::widgets;
 use serde_json::{Value, json};
 
@@ -39,6 +42,8 @@ pub enum Rest {
     Wait,
     /// Sleeping in a bed (rented when its rent is above 0).
     Sleep(Bed),
+    /// Sleeping where you stand: in a bedroll if you carry one, else on the ground.
+    Rough,
 }
 
 /// The wait screen's state.
@@ -49,6 +54,8 @@ pub struct WaitState {
     pub hours: u32,
     /// The hand sweeping round: real seconds since the wait was asked for.
     pub sweep: Option<f32>,
+    /// The player carries a bedroll (when the screen opened).
+    pub bedroll: bool,
 }
 
 impl WaitState {
@@ -77,6 +84,11 @@ pub fn open_wait(world: &mut World) {
     open(world, Rest::Wait);
 }
 
+/// Opens the screen to sleep rough where you stand (in a bedroll if you carry one).
+pub fn open_rough(world: &mut World) {
+    open(world, Rest::Rough);
+}
+
 /// Opens the screen to sleep in `bed`.
 pub fn open_sleep(world: &mut World, bed: Bed) {
     open(world, Rest::Sleep(bed));
@@ -87,13 +99,14 @@ fn open(world: &mut World, rest: Rest) {
     let hours = match rest {
         Rest::Wait => 1,
         Rest::Sleep(b) if b.rent > 0 => NIGHT_HOURS,
-        // Until a little after dawn, at least six hours (rested), at most twelve.
-        Rest::Sleep(_) => (hours_until(hour, 6.0).round() as u32).clamp(6, 12),
+        Rest::Sleep(_) | Rest::Rough => night(hour),
     };
+    let bedroll = has_bedroll(world);
     *world.resource_mut::<WaitState>() = WaitState {
         rest,
         hours,
         sweep: None,
+        bedroll,
     };
     if let Err(e) = screens::show(world, SCREEN, &json!({})) {
         tracing::warn!("wait: {e}");
@@ -105,6 +118,42 @@ fn clock(world: &World) -> GameClock {
         .get_resource::<GameClock>()
         .copied()
         .unwrap_or_else(|| GameClock::at(0, 12.0))
+}
+
+/// A night's sleep from `hour`: until a little after dawn, at least six hours, at most twelve.
+fn night(hour: f64) -> u32 {
+    (hours_until(hour, 6.0).round() as u32).clamp(6, 12)
+}
+
+/// Whether the player carries a bedroll (a rough sleep in it rests a little).
+fn has_bedroll(world: &mut World) -> bool {
+    let Some(p) = crate::flow::hero(world) else {
+        return false;
+    };
+    world
+        .get::<engine_rpg::items::Belongings>(p)
+        .is_some_and(|b| b.count(engine_rpg::survival::BEDROLL) > 0)
+}
+
+/// Today in words, and what the day is besides (a festival, market day, rest day).
+pub fn today(world: &World) -> Option<(String, String)> {
+    let d = engine_rpg::calendar::date_json(world);
+    let words = d.get("words")?.as_str()?.to_string();
+    let fest = d
+        .get("festivals")
+        .and_then(Value::as_array)
+        .and_then(|f| f.first())
+        .and_then(|f| f.get("name"))
+        .and_then(Value::as_str);
+    let flag = |k: &str| d.get(k).and_then(Value::as_bool).unwrap_or(false);
+    let note = match fest {
+        Some(f) => f.to_string(),
+        None if flag("market_day") => "Market day: stalls restocked at first bell".into(),
+        None if flag("rest_day") => "Rest day: shops shut, temples open".into(),
+        None if flag("quiet_day") => "A Quiet Day".into(),
+        None => String::new(),
+    };
+    Some((words, note))
 }
 
 /// Hours from `hour` until `to` (0 < h <= 24).
@@ -155,17 +204,64 @@ fn chip(label: &str, action: &str, on: bool) -> El {
         )
 }
 
+/// Today, over the hours: the date in a book hand between gilt rules, and what the day is
+/// besides in small capitals.
+fn date_block(words: &str, note: &str) -> El {
+    let rule = || {
+        El::new()
+            .with_style(|s| s.size(56.0, 1.5).bg(Colors::accent().fade(0.75)))
+            .pick_ignore()
+    };
+    let diamond = || {
+        El::new()
+            .with_style(|s| s.size(7.0, 7.0).rotate_deg(45.0).bg(Colors::accent_light()))
+            .pick_ignore()
+    };
+    let mut col = El::new()
+        .class("col")
+        .with_style(|s| s.align_items(Align::Center).gap(3.0))
+        .pick_ignore()
+        .child(
+            El::new()
+                .class("row")
+                .with_style(|s| s.gap(10.0).align_items(Align::Center))
+                .child(rule())
+                .child(diamond())
+                .child(
+                    El::text(words)
+                        .text_style(|t| t.italic().nowrap().shadow())
+                        .with_style(|s| {
+                            s.font_size(22.0)
+                                .font_family(BOOK_FONT)
+                                .font_weight(600)
+                                .color(Colors::accent_light())
+                        }),
+                )
+                .child(diamond())
+                .child(rule()),
+        );
+    if !note.is_empty() {
+        col = col.child(
+            El::text(note)
+                .text_style(|t| t.nowrap().caps(0.12))
+                .with_style(|s| s.font_size(12.0).font_weight(700).color(Colors::text_dim())),
+        );
+    }
+    col
+}
+
 fn content(world: &World) -> El {
     let st = world.resource::<WaitState>().clone();
     let now = clock(world);
     let hour = now.hour();
     let until = hour + f64::from(st.hours);
     let next_day = now.day() + (until / 24.0).floor() as u64;
-    let sleeping = matches!(st.rest, Rest::Sleep(_));
+    let sleeping = st.rest != Rest::Wait;
     let title = match st.rest {
         Rest::Wait => "Wait".to_string(),
         Rest::Sleep(b) if b.rent > 0 => "A bed for the night".to_string(),
         Rest::Sleep(_) => "Sleep".to_string(),
+        Rest::Rough => "Sleep rough".to_string(),
     };
 
     let dial = El::new()
@@ -254,6 +350,16 @@ fn content(world: &World) -> El {
             "You wake rested: skills learn a tenth faster for half a day.".to_string()
         }
         Rest::Sleep(_) => "Sleep six hours or more to wake rested.".to_string(),
+        Rest::Rough if st.bedroll => {
+            "In your bedroll: two hours or more and you wake a little rested, skills learning \
+             a twentieth faster for eight hours. Out in the wild, wolves or bandits may cut the \
+             night short; a fire and company keep them off."
+                .to_string()
+        }
+        Rest::Rough => "On the bare ground: the weariness lifts, but you wake stiff, with no \
+             rest to show for it. Out in the wild, wolves or bandits may cut the night short; a \
+             fire and company keep them off."
+            .to_string(),
     };
     let go_label = match st.rest {
         Rest::Wait => format!(
@@ -266,6 +372,8 @@ fn content(world: &World) -> El {
             engine_rpg::items::money_text(u64::from(b.rent))
         ),
         Rest::Sleep(_) => "Sleep".to_string(),
+        Rest::Rough if st.bedroll => "Sleep in your bedroll".to_string(),
+        Rest::Rough => "Sleep on the ground".to_string(),
     };
     let busy = st.sweep.is_some();
     let go = El::new()
@@ -283,9 +391,28 @@ fn content(world: &World) -> El {
 
     let mut side = El::new()
         .class("col")
-        .with_style(|s| s.gap(22.0).align_items(Align::Center).width(560.0))
-        .child(when)
-        .child(meridian::divider(480.0));
+        .with_style(|s| s.gap(22.0).align_items(Align::Center).width(560.0));
+    if let Some((words, note)) = today(world) {
+        side = side.child(date_block(&words, &note));
+    }
+    if matches!(st.rest, Rest::Wait | Rest::Rough) {
+        side = side.child(
+            El::new()
+                .class("row")
+                .with_style(|s| s.gap(8.0))
+                .child(chip("Wait", "rpg.wait.mode:wait", st.rest == Rest::Wait))
+                .child(chip(
+                    if st.bedroll {
+                        "Sleep rough"
+                    } else {
+                        "Sleep on the ground"
+                    },
+                    "rpg.wait.mode:rough",
+                    st.rest == Rest::Rough,
+                )),
+        );
+    }
+    side = side.child(when).child(meridian::divider(480.0));
     if !fixed {
         side = side.child(stepper).child(presets);
     }
@@ -644,6 +771,14 @@ pub fn update(world: &mut World, mut seen: Local<bevy_ecs::message::MessageCurso
             "rpg.wait.less" => st.hours = st.hours.saturating_sub(1).max(1),
             "rpg.wait.more" => st.hours = (st.hours + 1).min(MAX_HOURS),
             "rpg.wait.go" => go = true,
+            "rpg.wait.mode:wait" if st.rest == Rest::Rough => {
+                st.rest = Rest::Wait;
+                st.hours = 1;
+            }
+            "rpg.wait.mode:rough" if st.rest == Rest::Wait => {
+                st.rest = Rest::Rough;
+                st.hours = night(hour);
+            }
             a => {
                 if let Some(to) = a.strip_prefix("rpg.wait.until:") {
                     let target = match to {
@@ -707,16 +842,38 @@ fn finish(world: &mut World) {
                 "rpg.rest",
                 json!({"hours": st.hours, "bed": true}),
             );
-            let (title, kind) = match out {
-                Ok(_) if st.hours >= 6 => ("You wake rested".to_string(), "good"),
-                Ok(_) => (format!("You sleep {} hours", st.hours), "info"),
-                Err(e) => (format!("You can't sleep here: {e}"), "bad"),
+            // A refusal is told by the mirror ("Can't rest").
+            if out.is_ok() {
+                let (title, kind) = if st.hours >= 6 {
+                    ("You wake rested".to_string(), "good")
+                } else {
+                    (format!("You sleep {} hours", st.hours), "info")
+                };
+                notify(world, &title, kind);
+            }
+        }
+        Rest::Rough => {
+            let args = if st.bedroll {
+                json!({"hours": st.hours, "sleep": true})
+            } else {
+                json!({"hours": st.hours, "ground": true})
             };
-            let _ = engine::core::registry::call_api(
-                world,
-                "ui.notify",
-                json!({"title": title, "kind": kind}),
-            );
+            // Woken in the night, or refused: the mirror tells it.
+            if let Ok(v) = engine::core::registry::call_api(world, "rpg.rest", args)
+                && v.get("woken").is_none_or(Value::is_null)
+            {
+                let slept = v.get("hours").and_then(Value::as_f64).unwrap_or(0.0);
+                let rested = st.bedroll && slept >= engine_rpg::survival::ROUGH_REST_MIN_H;
+                let (title, kind) = if rested {
+                    ("You wake a little rested".to_string(), "good")
+                } else {
+                    (
+                        format!("You sleep {} hours on the ground", slept.round()),
+                        "info",
+                    )
+                };
+                notify(world, &title, kind);
+            }
         }
         Rest::Wait => {
             if let Err(e) =
@@ -726,6 +883,11 @@ fn finish(world: &mut World) {
             }
         }
     }
+}
+
+fn notify(world: &mut World, title: &str, kind: &str) {
+    let _ =
+        engine::core::registry::call_api(world, "ui.notify", json!({"title": title, "kind": kind}));
 }
 
 #[cfg(test)]

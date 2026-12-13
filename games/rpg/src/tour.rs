@@ -1588,6 +1588,39 @@ fn steps() -> Vec<Step> {
             check: None,
         },
         Step {
+            name: "98g_rough_sleep",
+            // Night on the road: the dial set to sleep rough in a bedroll, today's date
+            // over the hours.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 21.5);
+                on_the_road(w);
+                if let Some(h) = crate::flow::hero(w) {
+                    w.resource_scope(|w, records: Mut<engine_rpg::RpgRecords>| {
+                        if let Some(mut b) = w.get_mut::<engine_rpg::items::Belongings>(h) {
+                            let _ = b.add(&records, engine_rpg::survival::BEDROLL, 1, None);
+                        }
+                    });
+                }
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                // Once the clock has jumped to the night.
+                do_soon(w, 3, crate::hud::wait::open_rough);
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "98h_calendar",
+            // The journal's calendar page: this month, today lit, festivals in their days.
+            enter: |w| {
+                close_menus(w);
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                let _ = engine_ui::screens::show(w, "journal", &json!({"tab": "calendar"}));
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
             name: "99_on_the_road",
             // Set out for the market square: the dark, and over it where you are and how
             // long it took.
