@@ -148,6 +148,12 @@ pub enum BarkLine {
     Toast,
     /// Rain on wash day, running out to the line: "The washing!".
     TheWashing,
+    /// The town crier, after the bell: "Oyez! Oyez! Oyez!".
+    Oyez,
+    /// The town crier reading a piece of news (the `proclaim` story event says which).
+    Proclaim,
+    /// The town crier's close: "God save the King!".
+    GodSaveTheKing,
     /// A shopper at a counter: "How much?"
     HowMuch,
     /// The stallholder's price.
@@ -232,6 +238,9 @@ impl BarkLine {
             BarkLine::Hurrah => "hurrah",
             BarkLine::Toast => "toast",
             BarkLine::TheWashing => "the_washing",
+            BarkLine::Oyez => "oyez",
+            BarkLine::Proclaim => "proclaim",
+            BarkLine::GodSaveTheKing => "god_save_the_king",
             BarkLine::HowMuch => "how_much",
             BarkLine::Price => "price",
             BarkLine::TooDear => "too_dear",

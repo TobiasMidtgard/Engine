@@ -15,6 +15,7 @@ pub mod camp;
 pub mod chat;
 pub mod combat;
 pub mod companion;
+pub mod crier;
 pub mod crowd;
 pub mod danger;
 pub mod days;
@@ -173,6 +174,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<funeral::Funerals>()
             .init_resource::<wedding::Weddings>()
             .init_resource::<laundry::Laundry>()
+            .init_resource::<crier::Criers>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()

@@ -348,6 +348,7 @@ pub(crate) fn hear_crimes(
     mut stocks: ResMut<crate::stocks::Stocks>,
     mut funerals: ResMut<crate::funeral::Funerals>,
     mut weddings: ResMut<crate::wedding::Weddings>,
+    mut criers: ResMut<crate::crier::Criers>,
 ) {
     // The night's noises and answers to the watch, for the villagers' step.
     night.noises.clear();
@@ -356,6 +357,7 @@ pub(crate) fn hear_crimes(
         .noises
         .extend(noises.read().map(|n| (n.position, n.radius, n.source)));
     for ev in story.read() {
+        criers.hear(ev);
         match ev.kind.as_str() {
             "answered" => night.answered.extend(ev.actor),
             "disguise" | "undisguise" | "talked_past" | "seen_through" => disguises.hear(ev),

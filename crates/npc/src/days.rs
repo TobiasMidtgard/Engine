@@ -114,10 +114,14 @@ pub enum Activity {
     Wedding,
     /// Wash day: washing, pegging the washing out, taking it in ([`crate::laundry`]).
     Laundry,
+    /// The town crier ringing the bell and crying the news ([`crate::crier`]).
+    Proclaim,
+    /// Standing round the town crier to hear the news ([`crate::crier`]).
+    Hearken,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 32] = [
+    pub const ALL: [Activity; 34] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -150,6 +154,8 @@ impl Activity {
         Activity::Funeral,
         Activity::Wedding,
         Activity::Laundry,
+        Activity::Proclaim,
+        Activity::Hearken,
     ];
 
     pub fn name(self) -> &'static str {
@@ -186,6 +192,8 @@ impl Activity {
             Activity::Funeral => "funeral",
             Activity::Wedding => "wedding",
             Activity::Laundry => "laundry",
+            Activity::Proclaim => "proclaim",
+            Activity::Hearken => "hearken",
         }
     }
 
@@ -223,7 +231,9 @@ impl Activity {
             | Activity::Jeer
             | Activity::Funeral
             | Activity::Wedding
-            | Activity::Laundry => Vec::new(),
+            | Activity::Laundry
+            | Activity::Proclaim
+            | Activity::Hearken => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -445,7 +455,14 @@ impl Resident {
             stagger_h: crate::trades::STAGGER_H,
             // Its trade as a group ("trade.child", "trade.guard"), so the fire and the law
             // know the children, the old and the watch.
-            groups: vec![format!("trade.{}", crate::trades::Trade::of(role).name())],
+            // A town crier or bellman by day keeps a labourer's hours between cries.
+            groups: std::iter::once(format!("trade.{}", crate::trades::Trade::of(role).name()))
+                .chain(
+                    role.to_lowercase()
+                        .contains("crier")
+                        .then(|| "trade.crier".to_string()),
+                )
+                .collect(),
         }
     }
 
@@ -1891,6 +1908,7 @@ pub(crate) struct LawWorld<'w, 's> {
     funerals: ResMut<'w, crate::funeral::Funerals>,
     weddings: ResMut<'w, crate::wedding::Weddings>,
     laundry: ResMut<'w, crate::laundry::Laundry>,
+    criers: ResMut<'w, crate::crier::Criers>,
     rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
     boats: ResMut<'w, crate::boats::Boats>,
     boat_q: Query<'w, 's, (Entity, &'static crate::boats::FishingBoat)>,
@@ -2227,7 +2245,8 @@ pub(crate) fn live_days(
                                 && !law.taverns.busy(i.0)
                                 && !law.funerals.busy(i.0)
                                 && !law.weddings.busy(i.0)
-                                && !law.laundry.busy(i.0);
+                                && !law.laundry.busy(i.0)
+                                && !law.criers.busy(i.0);
                             let mut households: Vec<String> =
                                 i.1.groups
                                     .iter()
@@ -2645,6 +2664,167 @@ pub(crate) fn live_days(
                 }
             }
         }
+        // The town crier: the bell at the cross, the crowd, the news.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let fair = !raining && (7.0..20.0).contains(&hour);
+            law.criers.sort_news(clock.total_hours());
+            let due = law.criers.due(day, hour, fair);
+            let folk: Vec<crate::crier::Hearer> = if due.is_none() && law.criers.cry.is_none() {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                    .map(|i| {
+                        let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                        let calm = !i.8
+                            && i.10.is_none()
+                            && i.2.alarm.is_none()
+                            && i.2.hue.is_none()
+                            && i.2.fright.is_none()
+                            && i.2.at_body.is_none()
+                            && i.2.mourning.is_none()
+                            && i.2.chat.is_none()
+                            && law.plays.of(i.0).is_none()
+                            && law.dances.of(i.0).is_none()
+                            && !law.taverns.busy(i.0)
+                            && !law.ferries.busy(i.0)
+                            && !law.boats.busy(i.0)
+                            && !law.stocks.busy(i.0)
+                            && !law.funerals.busy(i.0)
+                            && !law.weddings.busy(i.0)
+                            && !law.laundry.busy(i.0);
+                        let block = i.1.block_for(hour, day, wd);
+                        let leisure = calm
+                            && block.is_some_and(|b| {
+                                i.1.schedule.blocks[b].activity == Activity::Wander
+                            });
+                        crate::crier::Hearer {
+                            who: i.0,
+                            pos: i.3.translation,
+                            id: i.1.id.clone(),
+                            crier: i.1.groups.iter().any(|g| g == "trade.crier"),
+                            guard: crate::law::is_guard(i.1),
+                            calm: calm
+                                && block.is_none_or(|b| {
+                                    i.1.schedule.blocks[b].activity != Activity::Sleep
+                                }),
+                            at_leisure: leisure,
+                            passing: calm && !leisure && i.2.phase == Phase::Going,
+                        }
+                    })
+                    .collect()
+            };
+            if let Some(slot) = due {
+                // Where: the market cross, before the stalls, the green, the church door, the
+                // inn's door.
+                let cross = infos
+                    .iter()
+                    .find(|s| {
+                        matches!(&s.spot.kind, SpotKind::Other(k) if k == crate::crier::CROSS_KIND)
+                    })
+                    .map(|s| (s.at, s.facing.as_dvec3()));
+                let stalls = || {
+                    let st: Vec<&SpotInfo> = infos
+                        .iter()
+                        .filter(|s| s.spot.kind == SpotKind::Stall)
+                        .collect();
+                    if st.is_empty() {
+                        return None;
+                    }
+                    let n = st.len() as f64;
+                    let mid = st.iter().map(|s| s.at).sum::<DVec3>() / n;
+                    let out = st.iter().map(|s| s.facing.as_dvec3()).sum::<DVec3>();
+                    let out = DVec3::new(out.x, 0.0, out.z).normalize_or(DVec3::Z);
+                    Some((mid + out * crate::crier::STALLS_OUT_M, out))
+                };
+                let green = || {
+                    let greens = crate::merry::greens(
+                        infos
+                            .iter()
+                            .filter(|s| s.spot.kind == crate::merry::dance_kind())
+                            .map(|s| s.at),
+                        indoors,
+                        &|p| w.ground.height(p),
+                    );
+                    greens.first().map(|g| (g.0, DVec3::Z))
+                };
+                let door = |room: Option<String>| {
+                    let i = indoors?;
+                    let room = room?;
+                    i.portals_of(&room)
+                        .find(|p| p.portal.front.is_empty() || p.portal.back.is_empty())
+                        .map(|p| {
+                            let n = p.normal.as_dvec3();
+                            let out = if p.portal.back == room { n } else { -n };
+                            let out = out.with_y(0.0).normalize_or(DVec3::Z);
+                            (DVec3::new(p.center.x, 0.0, p.center.z) + out * 3.0, out)
+                        })
+                };
+                let church = indoors.and_then(|i| {
+                    i.rooms
+                        .iter()
+                        .find(|r| crate::law::sanctuary(&r.name))
+                        .map(|r| r.name.clone())
+                });
+                let inn = indoors.and_then(|i| {
+                    let words = Activity::Inn.public_rooms().unwrap_or(&[]);
+                    i.rooms
+                        .iter()
+                        .find(|r| {
+                            let n = r.name.to_lowercase();
+                            r.indoor && words.iter().any(|w| n.contains(w))
+                        })
+                        .map(|r| r.name.clone())
+                });
+                let place = cross
+                    .or_else(stalls)
+                    .or_else(green)
+                    .or_else(|| door(church))
+                    .or_else(|| door(inn));
+                if let Some((at, facing)) = place
+                    && let Some(crier) = crate::crier::Criers::pick(&folk, at, cross.is_some())
+                {
+                    let tomorrow = (clock.weekday(7) + 1) % 7;
+                    law.criers.begin(
+                        crier,
+                        at,
+                        facing,
+                        day,
+                        slot,
+                        now,
+                        tomorrow == crate::trades::MARKET_DAY as u64,
+                        tomorrow == crate::trades::REST_DAY as u64,
+                    );
+                } else {
+                    // Nowhere to cry it, or nobody to: not this time.
+                    law.criers.cried.push((day, slot));
+                }
+            }
+            law.criers.tend(&folk, now, fair, &mut events);
+            if let Some((who, at)) = law.criers.rang {
+                law.noise.write(engine_world::NoiseEvent {
+                    position: at + DVec3::Y * 1.8,
+                    radius: crate::crier::BELL_M,
+                    source: Some(who),
+                });
+            }
+            for (who, at, line) in std::mem::take(&mut law.criers.said) {
+                law.barks.say(now, who, line, at, &mut law.noise);
+            }
+            for (who, name) in std::mem::take(&mut law.criers.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.criers.let_go() {
+                if let Ok(mut i) = residents.get_mut(e) {
+                    crate::crier::calm(i.7.as_deref_mut());
+                }
+            }
+        }
         // Free time at the water's edge: fishing, sitting, skipping stones.
         {
             let (hour, day) = (clock.hour(), clock.day());
@@ -2672,6 +2852,7 @@ pub(crate) fn live_days(
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
+                            && !law.criers.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
                                 b.activity == Activity::Wander
@@ -2781,6 +2962,7 @@ pub(crate) fn live_days(
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
+                            && !law.criers.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
                                 b.activity == Activity::Wander && in_market(&b.room)
@@ -2885,6 +3067,7 @@ pub(crate) fn live_days(
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
+                            && !law.criers.busy(i.0)
                             && crate::merry::dance_hours(i.1, hour, day, wd)
                     })
                     .map(|i| crate::merry::Free {
@@ -3553,6 +3736,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::laundry::laundry_want(&law.laundry, &around, anim.as_deref_mut())
+            });
+            // The town crier: crying the news, or standing round to hear it.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::crier::crier_want(&law.criers, &around, anim.as_deref_mut())
             });
             // The stocks: walking a culprit there, standing round, bringing water.
             let by_word = by_word.or_else(|| {
