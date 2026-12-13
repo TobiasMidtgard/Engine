@@ -261,7 +261,15 @@ impl Mb {
     /// orthonormal axes, `ax[0]` along the grain, `h` the half extents along them. Bit `2a` of
     /// `skip` leaves out the face on the negative side of axis `a`, bit `2a+1` the positive.
     #[allow(clippy::too_many_arguments)]
-    fn cbox(&mut self, center: Vec3, ax: [Vec3; 3], h: Vec3, c: f32, col: Vec3, skip: u8) {
+    pub(crate) fn cbox(
+        &mut self,
+        center: Vec3,
+        ax: [Vec3; 3],
+        h: Vec3,
+        c: f32,
+        col: Vec3,
+        skip: u8,
+    ) {
         self.cbox_rough(center, ax, h, c, col, skip, 0.0, 0);
     }
 
@@ -366,7 +374,7 @@ impl Mb {
 
     /// Axis-aligned chamfered box from `min` to `max`, grain along `grain_axis` (0 = X, 1 = Y,
     /// 2 = Z).
-    fn abox(&mut self, min: Vec3, max: Vec3, c: f32, grain_axis: usize, col: Vec3) {
+    pub(crate) fn abox(&mut self, min: Vec3, max: Vec3, c: f32, grain_axis: usize, col: Vec3) {
         let axes = [Vec3::X, Vec3::Y, Vec3::Z];
         let ax = [
             axes[grain_axis],
@@ -508,12 +516,19 @@ impl Mb {
     /// Surface of revolution around the vertical axis through `base`. `profile` holds
     /// (radius, height) points from bottom to top; creases sharper than ~35° stay sharp.
     /// `phase` turns the first vertex (radians).
-    fn lathe(&mut self, base: Vec3, profile: &[Vec2], sides: u32, col: Vec3, phase: f32) {
+    pub(crate) fn lathe(
+        &mut self,
+        base: Vec3,
+        profile: &[Vec2],
+        sides: u32,
+        col: Vec3,
+        phase: f32,
+    ) {
         self.lathe_axis(base, Vec3::Y, profile, sides, col, phase);
     }
 
     /// [`Mb::lathe`] around an arbitrary `axis`.
-    fn lathe_axis(
+    pub(crate) fn lathe_axis(
         &mut self,
         base: Vec3,
         axis: Vec3,

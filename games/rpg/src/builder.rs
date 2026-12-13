@@ -12,6 +12,7 @@ use engine_fire::lamps::Lamp;
 use engine_fire::rooms::{FireRoom, Lining, RoomLining};
 use engine_fire::{BurnTime, Burning, Charring, FlameShape};
 use engine_rpg::WorldItem;
+use showcase::furniture::{self, Kind};
 
 use crate::lamps::{Hook, LampBody, LitHours, hanging_from};
 
@@ -344,6 +345,15 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
             self.deco(name, lo, hi, boards())
         };
         let (x, y, z) = (hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+        if let Some(kind) = Kind::from_name(name) {
+            // Drawn as joined timber in its box (the box stays its collider).
+            let seed = (lo[0] * 7.0 + lo[2] * 13.0).abs() as u64 % 4;
+            self.c.entity(e).insert(FurnitureLook {
+                kind,
+                size: Vec3::new(x as f32, y as f32, z as f32),
+                seed,
+            });
+        }
         let faces = (2.0 * (x * y + y * z + x * z)) as f32;
         self.c.entity(e).insert((
             Combustible {
@@ -790,5 +800,30 @@ mod tests {
             "two lamps don't flicker in step"
         );
         assert!(flame("mill wheelhouse light", at).0.is_none());
+    }
+}
+
+/// A piece of furniture's look: drawn as the showcase's joined timber
+/// ([`showcase::furniture`]) filling its box instead of the plain box.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct FurnitureLook {
+    pub kind: Kind,
+    pub size: Vec3,
+    pub seed: u64,
+}
+
+/// Give new furniture its joined-timber mesh (one mesh per kind, size and variant, shared).
+pub fn furniture_looks(
+    mut pieces: Query<(&FurnitureLook, &mut MeshRenderer), Added<FurnitureLook>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+) {
+    for (f, mut r) in &mut pieces {
+        let key = format!(
+            "rpg/furniture/{:?}/{:.2}x{:.2}x{:.2}/{}",
+            f.kind, f.size.x, f.size.y, f.size.z, f.seed
+        );
+        r.mesh = meshes
+            .get_or_insert_keyed(&key, || furniture::mesh(f.kind, f.size, f.seed))
+            .into();
     }
 }

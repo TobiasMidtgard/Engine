@@ -357,6 +357,7 @@ fn main() {
         ),
     )
     .add_systems(Update, (map::update, map::pages).chain().after(flow::keys))
+    .add_systems(Update, builder::furniture_looks)
     .add_systems(Last, flow::menu_pause);
     if let Some(dir) = args.tour.clone() {
         let only = std::env::args()
