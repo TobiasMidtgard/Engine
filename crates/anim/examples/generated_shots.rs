@@ -68,6 +68,14 @@
 //!   proclamation, reads it out and rolls it up. Stills at their own moments (`TOWN_ONLY=a,b`
 //!   for some), or with `TOWN_FILM=1` frames at 30 fps; `TOWN_OFF=1` sets only the game's
 //!   `basket` (as before the module played the rest).
+//! * `fields`: the farming year and fetching water: two reapers cutting into the standing
+//!   corn with sickles and stepping on, a binder behind them tying sheaves and laying them
+//!   down, a sower broadcasting seed from the seed-lip as he walks the land, a hoer weeding the
+//!   bean rows a step at a time; one winding the bucket up the well on the windlass and
+//!   carrying the pails home to set them down at the door, one dipping pails at the pond.
+//!   Stills at their own moments (`FIELDS_ONLY=a,b` for some), or with `FIELDS_FILM=1` frames
+//!   at 30 fps; `FIELDS_OFF=1` sets only the chores' `hoe` (as before the module played the
+//!   rest).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -445,6 +453,10 @@ fn main() {
     }
     if mode == "town" {
         town(&models, &out, width, height);
+        return;
+    }
+    if mode == "fields" {
+        fields(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -2541,6 +2553,739 @@ fn town(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
             s.shoot(&out.join(format!("{name}.png")), eye, target);
         }
     }
+}
+
+fn fields(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BIND, BIND_SHEAF, CARRY_WATER, DIP, DIP_AHEAD, DIP_WATER_BELOW, DRAW, HOE, PAILS_LET_GO,
+        REAP, SOW, WINDLASS,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("FIELDS_OFF").is_ok();
+    let film = std::env::var("FIELDS_FILM").is_ok();
+    let only = std::env::var("FIELDS_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(200 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let yaw_to = |from: DVec3, to: DVec3| {
+        let d = to - from;
+        (-d.x).atan2(-d.z) as f32
+    };
+    let piece_rot = |s: &mut Stage, shape: Shape, at: DVec3, rot: Quat, colour: u32| {
+        let t = Transform::from_translation(at).with_rotation(rot);
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.9)),
+            ))
+            .id()
+    };
+    let piece = |s: &mut Stage, shape: Shape, at: DVec3, colour: u32| {
+        piece_rot(s, shape, at, Quat::IDENTITY, colour)
+    };
+    let cyl = |radius: f32, height: f32| Shape::Cylinder {
+        radius,
+        height,
+        segments: 10,
+    };
+    let cuboid = |size: [f32; 3]| Shape::Cuboid { size };
+    let pi = std::f32::consts::PI;
+    let hidden = DVec3::new(0.0, -5.0, 0.0);
+    // A cheap scatter for the corn and the grains.
+    let mut seed = 0x2545_f491_u64;
+    let mut rand = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f64 / (1u64 << 53) as f64
+    };
+
+    // ---- The harvest field (x -8.5..-1.5): stubble behind the reapers, the standing corn
+    // ahead of them, sheaves lying and stooks set up behind the binder.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([40.0, 0.01, 24.0], DVec3::new(3.0, 0.005, -2.0), 0x62703f),
+            ([7.4, 0.012, 7.0], DVec3::new(-5.0, 0.006, 1.0), 0xb59a5a),
+            ([7.4, 0.012, 5.0], DVec3::new(-5.0, 0.006, -5.0), 0x9c8445),
+        ],
+    );
+    let reap_slots = [-6.0, -4.2];
+    let reap_z0 = -2.0;
+    let corn_from = -2.55;
+    // The standing corn: close-set tufts narrowing to the ears (open on the right, so the
+    // reapers can be seen from that side).
+    let mut corn: Vec<(Entity, DVec3)> = Vec::new();
+    let mut z = corn_from;
+    while z > -7.0 {
+        let mut x = -8.0;
+        while x < -3.35 {
+            let p = DVec3::new(x + (rand() - 0.5) * 0.08, 0.0, z + (rand() - 0.5) * 0.08);
+            let k = (rand() * 3.0) as usize % 3;
+            let tall = [0.88f32, 0.94, 1.0][k];
+            let tuft = piece(
+                &mut s,
+                Shape::Cone {
+                    radius: 0.07,
+                    height: tall,
+                    segments: 6,
+                },
+                p + DVec3::Y * (tall as f64 * 0.5),
+                [0xcfae5a, 0xc29f4c, 0xd8bb6c][k],
+            );
+            corn.push((tuft, p));
+            x += 0.15;
+        }
+        z -= 0.15;
+    }
+    // Cut corn lying in the swath to the left of each reaper.
+    for &x in &reap_slots {
+        for i in 0..3 {
+            piece_rot(
+                &mut s,
+                cuboid([0.5, 0.05, 0.22]),
+                DVec3::new(x - 0.55, 0.03, reap_z0 + 0.25 + i as f64 * 0.45),
+                Quat::from_rotation_y(0.4 + 0.3 * i as f32),
+                0xcaa756,
+            );
+        }
+    }
+    let sheaf = |s: &mut Stage, at: DVec3, rot: Quat| {
+        // Lying: the straw along `rot`'s +Y, the ears at its head, a band round it.
+        let axis = (rot * Vec3::Y).as_dvec3();
+        piece_rot(s, cyl(0.075, 0.6), at, rot, 0xc9a24e);
+        piece_rot(s, cyl(0.098, 0.18), at + axis * 0.36, rot, 0xb08a3c);
+        piece_rot(
+            s,
+            Shape::Torus {
+                radius: 0.078,
+                tube: 0.012,
+                segments: 16,
+            },
+            at - axis * 0.04,
+            rot,
+            0xa98a45,
+        );
+    };
+    let binder_at = DVec3::new(-5.1, 0.0, reap_z0 + 2.2);
+    for (i, dx) in [-0.9, 0.7, 1.6].into_iter().enumerate() {
+        let rot = Quat::from_rotation_y(0.3 * i as f32 - 0.2) * Quat::from_rotation_z(pi * 0.5);
+        sheaf(
+            &mut s,
+            binder_at + DVec3::new(dx, 0.1, 0.6 + 0.3 * i as f64),
+            rot,
+        );
+    }
+    for c in [DVec3::new(-6.4, 0.0, 3.4), DVec3::new(-3.6, 0.0, 3.8)] {
+        // A stook: sheaves stood ears up, leaned in together.
+        for k in 0..6 {
+            let a = k as f32 / 6.0 * 2.0 * pi;
+            let out = Vec3::new(a.cos(), 0.0, a.sin());
+            let rot = Quat::from_axis_angle(out.cross(Vec3::Y).normalize(), 0.22) * Quat::IDENTITY;
+            let base = c + (out * 0.2).as_dvec3();
+            let axis = (rot * Vec3::Y).as_dvec3();
+            sheaf(&mut s, base + axis * 0.36, rot);
+        }
+    }
+
+    // ---- The sown land (x 0.5..3.5, ploughed) and the bean rows being weeded (x 4..6).
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([3.2, 0.014, 14.0], DVec3::new(2.0, 0.007, -2.0), 0x5e4a33),
+            ([2.4, 0.012, 9.0], DVec3::new(5.0, 0.006, -2.5), 0x6a5a3e),
+        ],
+    );
+    for i in 0..9 {
+        piece(
+            &mut s,
+            cuboid([0.05, 0.03, 14.0]),
+            DVec3::new(0.6 + i as f64 * 0.35, 0.02, -2.0),
+            0x4a3a28,
+        );
+    }
+    for row in [4.4, 5.6] {
+        let mut z = -6.8;
+        while z < 1.6 {
+            piece(
+                &mut s,
+                cuboid([0.16, 0.14, 0.12]),
+                DVec3::new(row + (rand() - 0.5) * 0.04, 0.07, z),
+                0x4f7a32,
+            );
+            z += 0.3;
+        }
+    }
+    // Weeds between the rows ahead of the hoer.
+    for i in 0..10 {
+        piece(
+            &mut s,
+            cuboid([0.08, 0.06, 0.08]),
+            DVec3::new(5.0 + (rand() - 0.5) * 0.5, 0.03, -2.4 - i as f64 * 0.4),
+            0x6f8f3a,
+        );
+    }
+
+    // ---- The well (x 10, z -2.5) with its windlass, and a cottage door to carry home to.
+    let well = DVec3::new(10.0, 0.0, -2.5);
+    piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.56,
+            height: 0.76,
+            segments: 28,
+        },
+        well + DVec3::Y * 0.38,
+        0x8d8679,
+    );
+    piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.41,
+            height: 0.01,
+            segments: 28,
+        },
+        well + DVec3::Y * 0.765,
+        0x16181a,
+    );
+    // The windlass runs along z from the winder over the well: posts, the drum, the rope.
+    let axle = well
+        + DVec3::new(
+            WINDLASS.x as f64,
+            WINDLASS.y as f64,
+            0.95 + WINDLASS.z as f64,
+        );
+    for z in [0.32, -0.46] {
+        piece(
+            &mut s,
+            cuboid([0.09, 0.42, 0.09]),
+            DVec3::new(axle.x, 0.76 + 0.21 + 0.03, well.z + z),
+            0x6b5038,
+        );
+    }
+    piece_rot(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.09,
+            height: 0.7,
+            segments: 16,
+        },
+        DVec3::new(axle.x, axle.y, well.z - 0.02),
+        Quat::from_rotation_x(pi * 0.5),
+        0x7a5a3a,
+    );
+    let rope_x = axle.x + 0.09;
+    let rope = piece(&mut s, cyl(0.011, 1.0), hidden, 0xb9a77f);
+    let bucket = piece(&mut s, cyl(0.12, 0.22), hidden, 0x6e5034);
+    let draw_at = well + DVec3::new(0.0, 0.0, 0.95);
+    // Two pails waiting by the winder's feet, and the pails stood down at the door after.
+    let waiting: Vec<Entity> = [-0.45, -0.72]
+        .into_iter()
+        .map(|dx| {
+            piece(
+                &mut s,
+                cyl(0.13, 0.24),
+                draw_at + DVec3::new(dx, 0.12, 0.1),
+                0x86663f,
+            )
+        })
+        .collect();
+    let wall_z = 5.6;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([7.0, 3.2, 0.7], DVec3::new(10.0, 1.6, wall_z), 0xb8ab92),
+            (
+                [1.1, 2.1, 0.06],
+                DVec3::new(10.0, 1.05, wall_z - 0.37),
+                0x4a3424,
+            ),
+        ],
+    );
+    let door = DVec3::new(10.0, 0.0, wall_z - 0.95);
+    let set_down_pails: Vec<(Entity, Entity)> = (0..2)
+        .map(|_| {
+            (
+                piece(&mut s, cyl(0.13, 0.24), hidden, 0x86663f),
+                piece(&mut s, cyl(0.118, 0.01), hidden, 0x3e5a66),
+            )
+        })
+        .collect();
+
+    // ---- The pond (x 14 on): its water a little below the bank.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[([12.0, 0.06, 24.0], DVec3::new(20.0, 0.0, -2.0), 0x3f5c66)],
+    );
+    // A raised bank along its edge to kneel on, the water `DIP_WATER_BELOW` under it.
+    let bank = DIP_WATER_BELOW as f64 + 0.03;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[(
+            [2.4, bank as f32 * 2.0, 24.0],
+            DVec3::new(12.8, 0.0, -2.0),
+            0x5b6a3a,
+        )],
+    );
+    let dip_at = DVec3::new(14.0 - DIP_AHEAD as f64 + 0.16, bank, -1.0);
+
+    // ---- The people.
+    let reapers: Vec<Entity> = [(1usize, reap_slots[0]), (3, reap_slots[1])]
+        .into_iter()
+        .map(|(i, x)| spawn(&mut s, i, DVec3::new(x, 0.0, reap_z0), 0.0))
+        .collect();
+    let binder = spawn(&mut s, 2, binder_at, 0.0);
+    let sower_from = DVec3::new(2.0, 0.0, 3.2);
+    let sower = spawn(&mut s, 5, sower_from, 0.0);
+    let hoe_from = DVec3::new(5.0, 0.0, -1.6);
+    let hoer = spawn(&mut s, 6, hoe_from, 0.0);
+    let drawer = spawn(&mut s, 0, draw_at, 0.0);
+    let dipper = spawn(&mut s, 10, dip_at, -pi * 0.5);
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let place = |s: &mut Stage, e: Entity, p: DVec3, yaw: f32| {
+        let mut tf = s.app.world.get_mut::<Transform>(e).unwrap();
+        tf.translation = p;
+        tf.rotation = Quat::from_rotation_y(yaw);
+    };
+    let move_to = |s: &mut Stage, e: Entity, p: DVec3| {
+        s.app.world.get_mut::<Transform>(e).unwrap().translation = p;
+    };
+
+    // The timeline (s). Reapers and binder: a bout of work, then a 0.8 s step on (the
+    // reapers 0.4 m, the binder too), each 6 s from 0.5; a sheaf bound each bout. The hoer:
+    // 2.7 s of hoeing and a 0.8 s step of 0.45 m. The sower walks the land at 0.55 m/s. The
+    // winder draws, then carries the pails home and sets them down at the door; the dipper
+    // dips throughout.
+    let work_from = 0.5;
+    let reap_cycle = 6.0;
+    let step_secs = 0.8;
+    let binds = [2.2, 8.2, 14.2];
+    let hoe_cycle = 3.5;
+    let draw = (0.5, 12.0);
+    let carry = (12.6, 19.4);
+    let set_down = 19.6;
+    let secs = 22.0;
+    let stills = [
+        ("warm_reap", 1.1),
+        ("reap", 1.25),
+        ("cut", 4.05),
+        ("step", 6.1),
+        ("warm_sheaf", 3.0),
+        ("bind", 3.45),
+        ("tie", 3.75),
+        ("laid", 4.5),
+        ("field", 7.0),
+        ("warm_sow", 2.3),
+        ("sow", 2.6),
+        ("cast", 3.15),
+        ("hoe", 2.0),
+        ("hoe_step", 3.8),
+        ("warm_draw", 1.6),
+        ("draw", 2.0),
+        ("draw_low", 2.8),
+        ("warm_dip", 2.4),
+        ("dip", 1.45),
+        ("dip_left", 4.45),
+        ("warm_carry", 13.3),
+        ("carry", 15.0),
+        ("set_down", set_down + 0.8),
+        ("home", 21.4),
+    ];
+    let frames = (secs / STEP).round() as usize;
+    // Grains in flight: (entity, position, velocity); landed ones stay where they fell.
+    let mut grains: Vec<(Entity, DVec3, DVec3)> = Vec::new();
+    let mut cast_events = 0;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        let span = |(a, b): (f64, f64)| ((t - a) / (b - a)).clamp(0.0, 1.0);
+        // Bouts and steps: how far into the cycle, how many steps taken so far.
+        let bout = |cycle: f64| -> (bool, f64) {
+            if t < work_from {
+                return (false, 0.0);
+            }
+            let k = (t - work_from) / cycle;
+            let into = (k.fract()) * cycle;
+            let stepping = into > cycle - step_secs;
+            let done = k.floor()
+                + if stepping {
+                    (into - (cycle - step_secs)) / step_secs
+                } else {
+                    0.0
+                };
+            (stepping, done)
+        };
+        let (reap_step, reap_done) = bout(reap_cycle);
+        for (n, &e) in reapers.iter().enumerate() {
+            move_to(
+                &mut s,
+                e,
+                DVec3::new(reap_slots[n], 0.0, reap_z0 - 0.4 * reap_done),
+            );
+        }
+        move_to(&mut s, binder, binder_at - DVec3::Z * 0.4 * reap_done);
+        // The corn falls to each reaper's sickle as the cut line moves on.
+        for &(tuft, p) in &corn {
+            let cut = reap_slots.iter().any(|&x| {
+                (p.x - x).abs() < 0.9
+                    && p.z > reap_z0 - 0.4 * reap_done - 0.62
+                    && t > work_from + 0.8
+            });
+            if cut {
+                let mut tf = s.app.world.get_mut::<Transform>(tuft).unwrap();
+                if tf.translation.y > -1.0 {
+                    tf.translation = hidden;
+                }
+            }
+        }
+        let (hoe_step, hoe_done) = bout(hoe_cycle);
+        move_to(&mut s, hoer, hoe_from - DVec3::Z * 0.45 * hoe_done);
+        let sow_t = (t - work_from).max(0.0);
+        move_to(&mut s, sower, sower_from - DVec3::Z * 0.55 * sow_t);
+        // The winder: at the well, then home with the pails.
+        let home_yaw = yaw_to(draw_at, door);
+        let (wp, wyaw) = if t < carry.0 {
+            (
+                draw_at,
+                if t < draw.1 + 0.2 {
+                    0.0
+                } else {
+                    lerp_angle(0.0, home_yaw, span((draw.1 + 0.2, carry.0)))
+                },
+            )
+        } else {
+            (draw_at.lerp(door, span(carry)), home_yaw)
+        };
+        place(&mut s, drawer, wp, wyaw);
+        // The bucket comes up the shaft as the windlass turns, and the rope with it.
+        let up = span(draw);
+        let bucket_y = -2.6 + (0.88 + 2.6) * up;
+        let bucket_at = DVec3::new(rope_x, bucket_y, well.z);
+        move_to(
+            &mut s,
+            bucket,
+            if t < draw.1 + 0.5 { bucket_at } else { hidden },
+        );
+        let rope_top = DVec3::new(rope_x, axle.y, well.z);
+        let rope_low = bucket_at + DVec3::Y * 0.2;
+        {
+            let len = (rope_top.y - rope_low.y).max(0.05);
+            let mut tf = s.app.world.get_mut::<Transform>(rope).unwrap();
+            tf.translation = (rope_top + rope_low) * 0.5;
+            tf.scale = Vec3::new(1.0, len as f32, 1.0);
+        }
+        for &e in &waiting {
+            if t > carry.0 {
+                move_to(&mut s, e, hidden);
+            }
+        }
+        // The pails left standing at the door once let go.
+        let down = t > set_down + PAILS_LET_GO as f64;
+        for (n, &(pail, water)) in set_down_pails.iter().enumerate() {
+            let side = if n == 0 { -1.0 } else { 1.0 };
+            let r = Quat::from_rotation_y(home_yaw);
+            let at = door + (r * Vec3::new(0.3 * side, 0.0, -0.08)).as_dvec3();
+            move_to(
+                &mut s,
+                pail,
+                if down { at + DVec3::Y * 0.12 } else { hidden },
+            );
+            move_to(
+                &mut s,
+                water,
+                if down { at + DVec3::Y * 0.243 } else { hidden },
+            );
+        }
+        if !off {
+            let reaping = t > work_from && !reap_step;
+            for &e in &reapers {
+                set(&mut s, e, REAP, if reaping { 1.0 } else { 0.0 });
+            }
+            set(&mut s, binder, BIND, if reaping { 1.0 } else { 0.0 });
+            for &b in &binds {
+                if now(b) {
+                    trigger(&mut s, binder, "bind");
+                }
+                if now(b + BIND_SHEAF.1 as f64) {
+                    // The sheaf laid down ahead, across the binder.
+                    let at = s.at(binder) + DVec3::new(0.0, 0.11, -0.58);
+                    sheaf(&mut s, at, Quat::from_rotation_z(-pi * 0.5));
+                }
+            }
+            set(
+                &mut s,
+                hoer,
+                HOE,
+                if t > work_from && !hoe_step { 1.0 } else { 0.0 },
+            );
+            set(&mut s, sower, SOW, if t > work_from { 1.0 } else { 0.0 });
+            let drawing = t > draw.0 && t < draw.1;
+            set(&mut s, drawer, DRAW, if drawing { 1.0 } else { 0.0 });
+            if now(draw.0) {
+                trigger(&mut s, drawer, "wind");
+            }
+            let carrying = t > carry.0 - 0.4 && t < set_down;
+            set(
+                &mut s,
+                drawer,
+                CARRY_WATER,
+                if carrying { 1.0 } else { 0.0 },
+            );
+            if now(set_down) {
+                trigger(&mut s, drawer, "set_down_pails");
+            }
+            set(&mut s, dipper, DIP, if t > work_from { 1.0 } else { 0.0 });
+        } else {
+            // As before: only the chores' hoeing (the game's `hoe`).
+            set(
+                &mut s,
+                hoer,
+                HOE,
+                if t > work_from && !hoe_step { 1.0 } else { 0.0 },
+            );
+        }
+        s.app.update();
+        // A handful of seed flung at each cast, flying out to the sower's right.
+        let casts = s
+            .app
+            .world
+            .get::<engine_anim::Animator>(sower)
+            .map_or(0, |a| {
+                a.events.iter().filter(|e| e.name == "seed_cast").count()
+            });
+        cast_events += casts;
+        if casts > 0 {
+            let r = s.app.world.get::<Transform>(sower).unwrap().rotation;
+            let from = s.at(sower) + (r * Vec3::new(0.45, 1.2, -0.42)).as_dvec3();
+            for _ in 0..18 {
+                let spread = (rand() - 0.5) * 1.4;
+                let dir = r * Vec3::new(1.0, 0.0, -0.6 + spread as f32).normalize();
+                let speed = 2.0 + rand() * 1.6;
+                let v = dir.as_dvec3() * speed + DVec3::Y * (0.8 + rand() * 0.8);
+                let e = piece(
+                    &mut s,
+                    Shape::Sphere {
+                        radius: 0.016,
+                        segments: 6,
+                    },
+                    from,
+                    0xe0c27a,
+                );
+                grains.push((e, from, v));
+            }
+        }
+        for (e, p, v) in grains.iter_mut() {
+            if p.y <= 0.03 {
+                continue;
+            }
+            v.y -= 9.81 * STEP;
+            *p += *v * STEP;
+            if p.y < 0.03 {
+                p.y = 0.03;
+            }
+            s.app.world.get_mut::<Transform>(*e).unwrap().translation = *p;
+        }
+        if std::env::var("FIELDS_DEBUG").is_ok() && f % 60 == 0 {
+            let p = s.app.world.get::<AnimationParams>(drawer).unwrap();
+            eprintln!(
+                "t {t:.1}: casts {cast_events} drawing {} carrying {} pails {}",
+                p.get("drawing"),
+                p.get("carrying_water"),
+                p.get("holding_pails")
+            );
+        }
+        // Views that keep with the one they watch: (who, eye offset, target offset).
+        let view = |s: &Stage, e: Entity, eye: DVec3, target: DVec3| {
+            let at = s.at(e);
+            (at + eye, at + target)
+        };
+        let reap_view = view(
+            &s,
+            reapers[1],
+            DVec3::new(2.6, 1.9, 2.4),
+            DVec3::new(-0.9, 0.5, -0.4),
+        );
+        let bind_view = view(
+            &s,
+            binder,
+            DVec3::new(2.4, 1.35, -0.2),
+            DVec3::new(-0.3, 0.5, -0.5),
+        );
+        let sow_view = view(
+            &s,
+            sower,
+            DVec3::new(2.4, 1.7, -2.6),
+            DVec3::new(0.5, 0.95, -0.2),
+        );
+        let hoe_view = view(
+            &s,
+            hoer,
+            DVec3::new(2.2, 1.5, -2.0),
+            DVec3::new(0.0, 0.7, -0.4),
+        );
+        let draw_view = view(
+            &s,
+            drawer,
+            DVec3::new(2.0, 1.6, 0.4),
+            DVec3::new(0.0, 0.95, -0.6),
+        );
+        let dip_view = view(
+            &s,
+            dipper,
+            DVec3::new(-0.6, 1.4, 2.3),
+            DVec3::new(0.4, 0.35, -0.1),
+        );
+        let carry_view = (door + DVec3::new(2.6, 1.7, -3.4), wp + DVec3::Y * 0.85);
+        if film && f % 2 == 0 && (0.8..=21.6).contains(&t) {
+            let keys = [
+                (0.8, reap_view),
+                (3.0, reap_view),
+                (3.6, bind_view),
+                (5.6, bind_view),
+                (6.3, sow_view),
+                (8.6, sow_view),
+                (9.3, hoe_view),
+                (10.8, hoe_view),
+                (11.5, draw_view),
+                (12.9, draw_view),
+                (13.6, dip_view),
+                (15.4, dip_view),
+                (16.2, carry_view),
+            ];
+            let (mut eye, mut target) = keys[keys.len() - 1].1;
+            for w in keys.windows(2) {
+                if t >= w[0].0 && t < w[1].0 {
+                    let u = span((w[0].0, w[1].0));
+                    let u = u * u * (3.0 - 2.0 * u);
+                    eye = w[0].1.0.lerp(w[1].1.0, u);
+                    target = w[0].1.1.lerp(w[1].1.1, u);
+                }
+            }
+            s.shoot(
+                &out.join(format!("fields_{:03}.png", (f - (0.8 / STEP) as usize) / 2)),
+                eye,
+                target,
+            );
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if f != (at / STEP).round() as usize {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let near = |e: Entity, eye: DVec3, target: DVec3| view(&s, e, eye, target);
+            let (eye, target) = match name {
+                "warm_reap" | "reap" | "cut" => near(
+                    reapers[1],
+                    DVec3::new(1.7, 1.25, 0.9),
+                    DVec3::new(-0.15, 0.5, -0.45),
+                ),
+                "step" => near(
+                    reapers[1],
+                    DVec3::new(2.3, 1.2, -0.4),
+                    DVec3::new(0.0, 0.7, -0.2),
+                ),
+                "warm_sheaf" | "bind" | "tie" | "laid" => near(
+                    binder,
+                    DVec3::new(1.9, 1.2, -0.9),
+                    DVec3::new(0.0, 0.55, -0.35),
+                ),
+                "field" => reap_view,
+                "warm_sow" | "sow" | "cast" => near(
+                    sower,
+                    DVec3::new(1.6, 1.5, -2.2),
+                    DVec3::new(0.35, 1.0, -0.2),
+                ),
+                "hoe" | "hoe_step" => hoe_view,
+                "warm_draw" | "draw" | "draw_low" => near(
+                    drawer,
+                    DVec3::new(1.6, 1.5, 0.3),
+                    DVec3::new(0.0, 0.95, -0.5),
+                ),
+                "warm_dip" | "dip" | "dip_left" => near(
+                    dipper,
+                    DVec3::new(-0.3, 1.2, 1.9),
+                    DVec3::new(0.35, 0.35, -0.1),
+                ),
+                "warm_carry" | "carry" => {
+                    let w = s.at(drawer);
+                    let r = s.app.world.get::<Transform>(drawer).unwrap().rotation;
+                    let side = (r * Vec3::new(-2.0, 0.0, -1.6)).as_dvec3();
+                    (w + side + DVec3::Y * 1.4, w + DVec3::Y * 0.8)
+                }
+                _ => (
+                    door + DVec3::new(1.6, 1.4, -2.2),
+                    door + DVec3::new(0.0, 0.5, -0.2),
+                ),
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// The angle from `a` to `b` the short way round, `u` of the way.
+fn lerp_angle(a: f32, b: f32, u: f64) -> f32 {
+    let pi = std::f32::consts::PI;
+    let mut d = b - a;
+    while d > pi {
+        d -= 2.0 * pi;
+    }
+    while d < -pi {
+        d += 2.0 * pi;
+    }
+    a + d * (u.clamp(0.0, 1.0) as f32)
 }
 
 /// Boxes (size, centre, colour) laid out in a frame at `at` turned `yaw` about up; floors

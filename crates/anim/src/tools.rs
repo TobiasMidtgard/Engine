@@ -9,7 +9,9 @@
 //! stallholder hands over, a cup of water held up to one in the stocks, a rotten egg or a
 //! cabbage to pelt them with, a battledore to beat the washing, a piece of linen between the
 //! hands to peg out or take in, the washing in a basket on the hip, a crier's handbell and
-//! proclamation, rolled or open ([`crate::build::humanoid::COOK`] and the rest).
+//! proclamation, rolled or open, a sower's seed-lip, a reaper's sickle, a sheaf being bound, a
+//! pail in each hand, the well's windlass handle ([`crate::build::humanoid::COOK`] and the
+//! rest).
 //! Taken up when the parameter rises, gone when it drops.
 
 use engine_core::prelude::*;
@@ -20,11 +22,14 @@ use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
-    CARRYING_BASKET, CARRYING_LAUNDRY, CHOP, COOK, FISHING_SEATED, FISHING_STANDING, GIVING_WATER,
-    HAMMER, HOE, HOLDING_CUP, HOLDING_LINEN, HOLDING_PELT, HOLDING_RING, HOLDING_SCROLL,
+    CARRYING_BASKET, CARRYING_LAUNDRY, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, DRAWING,
+    FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP,
+    HOLDING_LINEN, HOLDING_PAILS, HOLDING_PELT, HOLDING_RING, HOLDING_SCROLL, HOLDING_SHEAF,
     HOLDING_STONE, HOLDING_WARE, LAUNDRY_BASKET, LAUNDRY_ON_HIP, MOUTH, OAR_OUTBOARD, OARLOCK,
-    PIPE, PIPE_DIR, PIPE_LENGTH, RAISING_CUP, RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SCROLL_OPEN,
-    SERVE, SKIPPING, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK,
+    PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH,
+    RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SCROLL_OPEN, SEED_LIP,
+    SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK,
+    WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::grip::{GripPresets, HeldItems};
@@ -73,6 +78,18 @@ pub enum Tool {
     Scroll,
     /// The proclamation open between the hands, a roller along its top and bottom.
     Proclamation,
+    /// A sower's seed-lip on the belly.
+    SeedLip,
+    /// A reaper's sickle in the right fist.
+    Sickle,
+    /// A sheaf held across in front, being bound.
+    Sheaf,
+    /// A wooden pail by its bail in each hand, full or not.
+    Pails {
+        full: bool,
+    },
+    /// The well windlass's crank arm and handle, turned in the fists.
+    Crank,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -123,6 +140,17 @@ enum PartKind {
     /// The washing basket on the left hip, and the linen heaped in it.
     LaundryBody,
     LaundryLinen,
+    /// The seed-lip on the belly, and the seed in it.
+    LipBody,
+    LipSeed,
+    /// A sheaf across the hands: its straw, the ears at its head, the band round it.
+    SheafStraw,
+    SheafEars,
+    SheafBand,
+    /// The windlass: the axle's end, the crank arm out to the handle, the handle in the fists.
+    Axle,
+    CrankArm,
+    CrankHandle,
 }
 
 /// How far the linen hangs from the hands, and the proclamation (m).
@@ -131,6 +159,16 @@ const PROCLAMATION_HANG: f32 = 0.44;
 /// The battledore out of the right fist's thumb side, a little down; its blade's length.
 const BAT_DIR: Vec3 = Vec3::new(0.0, -0.15, -0.99);
 const BAT_BLADE: f32 = 0.3;
+
+/// A sickle's blade: the radius of its curve and how far round it goes (radians).
+const SICKLE_RADIUS: f32 = 0.13;
+const SICKLE_SWEEP: f32 = 3.4;
+/// A sheaf's straw: radius and length (m); held this far to the right of the left fist.
+const SHEAF_RADIUS: f32 = 0.075;
+const SHEAF_LENGTH: f32 = 0.6;
+const SHEAF_FROM_LEFT: f32 = 0.2;
+/// How far the windlass axle shows on ahead of the crank (m).
+const AXLE_SHOWN: f32 = 0.3;
 
 /// A basket's handle (radius) and body (across, high, along the arm), m.
 const BASKET_HANDLE: f32 = 0.13;
@@ -402,6 +440,108 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
             }
             parts
         }
+        Tool::Sickle => {
+            // A short handle out of the thumb side, the blade curving from its end round
+            // toward the palm's side, flat in the plane of the handle and the palm.
+            let a = HANDLE_AXIS.normalize();
+            let n = Vec3::NEG_X;
+            let handle_end = GRIP + a * 0.1;
+            let centre = handle_end + n * SICKLE_RADIUS;
+            let point = |phi: f32| centre + (-n * phi.cos() + a * phi.sin()) * SICKLE_RADIUS;
+            let mut parts = vec![(
+                "hand_r",
+                cyl(0.015, 0.13),
+                StandardMaterial::hex(0x6b4a2c).with_roughness(0.7),
+                GRIP + a * 0.035,
+                along(a),
+            )];
+            let steel = || {
+                StandardMaterial::hex(0xa4a8ad)
+                    .with_metallic(1.0)
+                    .with_roughness(0.35)
+            };
+            let segments = 8;
+            for i in 0..segments {
+                let (p0, p1) = (
+                    SICKLE_SWEEP * i as f32 / segments as f32,
+                    SICKLE_SWEEP * (i + 1) as f32 / segments as f32,
+                );
+                let (a0, a1) = (point(p0), point(p1));
+                let tangent = (a1 - a0).normalize();
+                let mid = (a0 + a1) * 0.5;
+                let radial = (centre - mid).normalize();
+                let radial = (radial - tangent * radial.dot(tangent)).normalize();
+                let normal = radial.cross(tangent);
+                // Tapering to the point, the edge on the inside of the curve.
+                let width = 0.028 * (1.0 - 0.75 * (i as f32 + 0.5) / segments as f32);
+                parts.push((
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [width, a0.distance(a1) + 0.004, 0.004],
+                    },
+                    steel(),
+                    mid - radial * (width * 0.5 - 0.004),
+                    Quat::from_mat3(&Mat3::from_cols(radial, tangent, normal)).normalize(),
+                ));
+            }
+            parts
+        }
+        Tool::Pails { full } => {
+            // Hanging under each fist by the bail (across the fist, the thumb side ahead), the
+            // pail's top [`PAIL_BELOW_FIST`] down the fingers.
+            let a = HANDLE_AXIS.normalize();
+            let down = Vec3::NEG_Y;
+            let top = GRIP + down * PAIL_BELOW_FIST;
+            let oak = || StandardMaterial::hex(0x86663f).with_roughness(0.8);
+            let mut parts = Vec::new();
+            for hand in ["hand_l", "hand_r"] {
+                parts.push((
+                    hand,
+                    cyl(PAIL_RADIUS, PAIL_HEIGHT),
+                    oak(),
+                    top + down * (PAIL_HEIGHT * 0.5),
+                    Quat::IDENTITY,
+                ));
+                for at in [0.02, PAIL_HEIGHT - 0.03] {
+                    parts.push((
+                        hand,
+                        Shape::Torus {
+                            radius: PAIL_RADIUS + 0.002,
+                            tube: 0.008,
+                            segments: 20,
+                        },
+                        iron(),
+                        top + down * at,
+                        Quat::IDENTITY,
+                    ));
+                }
+                // The bail: across the fist, and down each side to the rim.
+                parts.push((hand, cyl(0.006, 0.1), iron(), GRIP, along(a)));
+                for side in [-1.0f32, 1.0] {
+                    let from = GRIP + a * (0.05 * side);
+                    let to = top + a * (PAIL_RADIUS * side);
+                    parts.push((
+                        hand,
+                        cyl(0.005, from.distance(to)),
+                        iron(),
+                        (from + to) * 0.5,
+                        along(to - from),
+                    ));
+                }
+                if full {
+                    parts.push((
+                        hand,
+                        cyl(PAIL_RADIUS - 0.012, 0.01),
+                        StandardMaterial::hex(0x3e5a66)
+                            .with_metallic(0.0)
+                            .with_roughness(0.08),
+                        top - down * 0.002,
+                        Quat::IDENTITY,
+                    ));
+                }
+            }
+            parts
+        }
         // The staff stands on the ground (a [`HoePart`]), not in the fist's frame.
         _ => Vec::new(),
     }
@@ -441,13 +581,25 @@ pub(crate) fn take_up_tools(
             Some(Tool::Battledore)
         } else if params.get(CARRYING_LAUNDRY) > 0.5 {
             Some(Tool::LaundryBasket)
+        } else if params.get(HOLDING_SHEAF) > 0.5 {
+            Some(Tool::Sheaf)
+        } else if params.get(HOLDING_PAILS) > 0.5 {
+            Some(Tool::Pails {
+                full: params.get(PAILS_FULL) > 0.5,
+            })
+        } else if params.get(DRAWING) > 0.5 {
+            Some(Tool::Crank)
+        } else if params.get(REAP_HELD) > 0.5 || params.get(REAPING) > 0.5 {
+            Some(Tool::Sickle)
+        } else if params.get(SOWING) > 0.5 {
+            Some(Tool::SeedLip)
         } else if params.get(HOLDING_WARE) > 0.5 {
             Some(Tool::Ware)
         } else if params.get(HOLDING_PELT) > 0.5 {
             Some(Tool::Pelt)
         } else if params.get(HAMMER) > 0.5 {
             Some(Tool::Hammer)
-        } else if params.get(HOE) > 0.5 {
+        } else if params.get(HOE) > 0.5 || params.get(HOE_HELD) > 0.5 {
             Some(Tool::Hoe)
         } else if params.get(COOK) > 0.5 {
             Some(Tool::Ladle)
@@ -641,7 +793,9 @@ pub(crate) fn take_up_tools(
                 | Tool::Ring
                 | Tool::Battledore
                 | Tool::Bell
-                | Tool::Scroll),
+                | Tool::Scroll
+                | Tool::Sickle
+                | Tool::Pails { .. }),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
@@ -780,6 +934,99 @@ pub(crate) fn take_up_tools(
                             },
                             linen(),
                             PartKind::LaundryLinen,
+                        ),
+                    ],
+                };
+                for (shape, material, kind) in set {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
+                }
+            }
+            Some(tool @ (Tool::SeedLip | Tool::Sheaf | Tool::Crank)) => {
+                let straw = || StandardMaterial::hex(0xc9a24e).with_roughness(0.95);
+                let set: Vec<(Shape, StandardMaterial, PartKind)> = match tool {
+                    Tool::SeedLip => vec![
+                        (
+                            Shape::RoundedCuboid {
+                                size: SEED_LIP.to_array(),
+                                radius: 0.05,
+                                segments: 0,
+                            },
+                            StandardMaterial::hex(0x7a5c36).with_roughness(0.9),
+                            PartKind::LipBody,
+                        ),
+                        (
+                            Shape::RoundedCuboid {
+                                size: [SEED_LIP.x - 0.05, 0.02, SEED_LIP.z - 0.05],
+                                radius: 0.009,
+                                segments: 0,
+                            },
+                            StandardMaterial::hex(0xa8864e).with_roughness(1.0),
+                            PartKind::LipSeed,
+                        ),
+                    ],
+                    Tool::Sheaf => vec![
+                        (
+                            Shape::Cylinder {
+                                radius: SHEAF_RADIUS,
+                                height: SHEAF_LENGTH,
+                                segments: 14,
+                            },
+                            straw(),
+                            PartKind::SheafStraw,
+                        ),
+                        (
+                            Shape::Cylinder {
+                                radius: SHEAF_RADIUS * 1.3,
+                                height: 0.2,
+                                segments: 14,
+                            },
+                            StandardMaterial::hex(0xb08a3c).with_roughness(1.0),
+                            PartKind::SheafEars,
+                        ),
+                        (
+                            Shape::Torus {
+                                radius: SHEAF_RADIUS + 0.004,
+                                tube: 0.014,
+                                segments: 16,
+                            },
+                            StandardMaterial::hex(0xa98a45).with_roughness(1.0),
+                            PartKind::SheafBand,
+                        ),
+                    ],
+                    _ => vec![
+                        (
+                            Shape::Cylinder {
+                                radius: 0.035,
+                                height: 1.0,
+                                segments: 12,
+                            },
+                            wood(),
+                            PartKind::Axle,
+                        ),
+                        (
+                            Shape::Cuboid {
+                                size: [0.03, 1.0, 0.03],
+                            },
+                            iron(),
+                            PartKind::CrankArm,
+                        ),
+                        (
+                            Shape::Cylinder {
+                                radius: 0.017,
+                                height: 1.0,
+                                segments: 10,
+                            },
+                            wood(),
+                            PartKind::CrankHandle,
                         ),
                     ],
                 };
@@ -943,6 +1190,55 @@ pub(crate) fn hoe_pose(
                     )
                 }
                 _ => unreachable!(),
+            });
+        }
+        PartKind::LipBody | PartKind::LipSeed => {
+            // On the belly, turning with the hips.
+            let i = s.index_of("hips")?;
+            let hips = *animator.model.get(i)?;
+            let turn = hips.r * s.rest_model.get(i)?.r.inverse();
+            let mut at = hips.t + turn * SEED_LIP_ON_HIPS;
+            if part.kind == PartKind::LipSeed {
+                at += turn * Vec3::Y * (SEED_LIP.y * 0.5 - 0.012);
+            }
+            let (at, rot) = animator_world(owner, Xf::from_tr(at, turn));
+            return Some((at, rot, Vec3::ONE));
+        }
+        PartKind::SheafStraw | PartKind::SheafEars | PartKind::SheafBand => {
+            // Across in front, from the left fist to the right, the ears to the right.
+            let i = s.index_of("hips")?;
+            let turn = animator.model.get(i)?.r * s.rest_model.get(i)?.r.inverse();
+            let right = turn * Vec3::X;
+            let right = Vec3::new(right.x, 0.0, right.z).normalize_or(Vec3::X);
+            let hand = *animator.model.get(s.index_of("hand_l")?)?;
+            let fist = hand.t + hand.r * GRIP;
+            let mid = fist + right * SHEAF_FROM_LEFT + Vec3::new(0.0, -0.02, -0.03);
+            let at = match part.kind {
+                PartKind::SheafEars => mid + right * (SHEAF_LENGTH * 0.5 + 0.06),
+                PartKind::SheafBand => mid - right * 0.04,
+                _ => mid,
+            };
+            let rot = Quat::from_rotation_arc(Vec3::Y, right);
+            let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
+            return Some((at, rot, Vec3::ONE));
+        }
+        PartKind::Axle | PartKind::CrankArm | PartKind::CrankHandle => {
+            // The arm from the axle out to the handle at the right fist's turn; the handle out
+            // toward the winder through both fists.
+            let hand = *animator.model.get(s.index_of("hand_r")?)?;
+            let fist = hand.t + hand.r * GRIP;
+            let scale = owner.scale();
+            let axle = WINDLASS / scale;
+            let out = Vec2::new(fist.x - axle.x, fist.y - axle.y).normalize_or(Vec2::Y);
+            let base = axle + (out * CRANK_ARM / scale.x).extend(0.0);
+            let world = |p: Vec3| animator_world(owner, Xf::from_tr(p, Quat::IDENTITY)).0;
+            return Some(match part.kind {
+                PartKind::Axle => span(
+                    world(axle - Vec3::Z * 0.03),
+                    world(axle - Vec3::Z * AXLE_SHOWN),
+                ),
+                PartKind::CrankArm => span(world(axle), world(base)),
+                _ => span(world(base), world(base + Vec3::Z * CRANK_HANDLE)),
             });
         }
         PartKind::LaundryBody | PartKind::LaundryLinen => {

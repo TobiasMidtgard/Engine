@@ -77,7 +77,7 @@ const BELL_CLIP: &str = "crier_bell";
 const READ_CLIP: &str = "crier_read";
 
 /// Every bone a whole-body overlay keys.
-const ALL: [&str; 21] = [
+pub(super) const ALL: [&str; 21] = [
     "hips",
     "spine",
     "chest",
@@ -118,7 +118,7 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
 
 /// Kneeling up at the water or the tub, the shins flat behind, leaned over the board (`rub`
 /// rocks the hips a little with the scrubbing, + back).
-fn kneeling(at: f32, rub: f32) -> Key {
+pub(super) fn kneeling(at: f32, rub: f32) -> Key {
     Key {
         at,
         hips: Vec3::new(0.0, 0.53, 0.17 + 0.02 * rub),
@@ -281,7 +281,7 @@ fn laundry(s: &Skeleton) -> AnimationClip {
 }
 
 /// A path for the right hand mirrored onto the left.
-fn mirrored(path: &Path) -> Vec<Waypoint> {
+pub(super) fn mirrored(path: &Path) -> Vec<Waypoint> {
     let m = |v: Vec3| Vec3::new(-v.x, v.y, v.z);
     path.iter()
         .map(|&(t, w, f, p)| (t, m(w), m(f), m(p)))
@@ -474,7 +474,7 @@ fn take_in(s: &Skeleton) -> AnimationClip {
 }
 
 /// How closed the hands are holding the linen `t` s into a clip that holds it `(from, to)`.
-fn holding(t: f32, (from, to): (f32, f32)) -> f32 {
+pub(super) fn holding(t: f32, (from, to): (f32, f32)) -> f32 {
     smooth01((t - from + 0.1) / 0.15) * (1.0 - smooth01((t - to) / 0.15))
 }
 

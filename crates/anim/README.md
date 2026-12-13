@@ -608,6 +608,22 @@ compresses and stretches.
   the left fist, `unroll` opens it between the hands, `read` holds it at the chest and reads
   out, `roll_up` rolls it again. `generated_shots town <rocketbox dir>` films a cottage on
   wash day and a crier in the square (`TOWN_OFF`, `TOWN_FILM`).
+- **The farming year and fetching water (`fields.rs`, `build/humanoid/fields.rs`).** A
+  sower (`sow`) walks with the seed-lip on the belly (`Tool::SeedLip`) and flings a handful
+  out to the right from it each pass (event `seed_cast`) over the legs' walk. A reaper
+  (`reap`) stoops in the corn, closes the left hand on a handful and draws the sickle
+  (`Tool::Sickle`) through under it (event `sickle_cut`), laying the cut aside; a binder
+  (`bind`) sweeps the cut together, and the `bind` trigger gathers an armful up, ties it
+  with a band and lays the sheaf down (`Tool::Sheaf`, events `sheaf_bound`, `sheaf_laid`).
+  The game drops `reap`, `bind` and `hoe` for the step on: the legs walk it while the trunk
+  stays stooped (`stooped_step`) and the sickle and hoe stay in hand for
+  `fields::HELD_SECS`. `draw` turns the well's windlass with both hands on its handle
+  (`Tool::Crank`, the axle at `WINDLASS` in the winder's frame); `dip` kneels at the water's
+  edge and dips a pail from each hand in turn (`Tool::Pails`, the water `DIP_WATER_BELOW`
+  under the bank, `DIP_AHEAD` out); `carry_water` carries them full at arm's length and the
+  `set_down_pails` trigger squats and stands them at the sides. `generated_shots fields
+  <rocketbox dir>` films a harvest, a sower and a hoer, a well and a pond (`FIELDS_OFF`,
+  `FIELDS_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

@@ -15,6 +15,7 @@ pub mod course;
 pub mod demo;
 pub mod events;
 pub mod face;
+pub mod fields;
 pub mod fighter;
 pub mod first_person;
 pub mod footwork;
@@ -127,6 +128,7 @@ impl Plugin for AnimationPlugin {
             .init_resource::<market::InHand>()
             .init_resource::<rites::Rites>()
             .init_resource::<town::Town>()
+            .init_resource::<fields::Fields>()
             .init_asset::<SkinnedMesh>()
             // Written and read here; registering them again is a no-op with WorldPlugin.
             .add_message::<AnimationTrigger>()
@@ -224,6 +226,8 @@ impl Plugin for AnimationPlugin {
                     rites::ease_rites,
                     town::play_town,
                     town::ease_town,
+                    fields::play_fields,
+                    fields::ease_fields,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

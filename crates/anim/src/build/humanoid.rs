@@ -29,6 +29,7 @@ use crate::xform::Xf;
 mod acts;
 mod cast;
 mod chores;
+mod fields;
 mod fire;
 mod fright;
 mod inn;
@@ -45,6 +46,13 @@ pub use acts::{
     SURRENDER_UP, SURRENDERED, THROW, THROW_RELEASE, WEAPON_DROP,
 };
 pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, CHANNELING_PARAM};
+pub use fields::{
+    BIND, BIND_CLIP, BIND_HELD, BIND_SECS, BIND_SHEAF, BINDING, CARRY_WATER, CARRYING_WATER,
+    CRANK_ARM, CRANK_HANDLE, DIP, DIP_AHEAD, DIP_WATER_BELOW, DIPPING, DRAW, DRAWING, FIELDS,
+    FIELDS_QUICK, HOE_HELD, HOLDING_PAILS, HOLDING_SHEAF, PAIL_BELOW_FIST, PAIL_HEIGHT,
+    PAIL_RADIUS, PAILS_FULL, PAILS_LET_GO, REAP, REAP_HELD, REAPING, SEED_LIP, SEED_LIP_ON_HIPS,
+    SET_DOWN_PAILS_CLIP, SET_DOWN_PAILS_SECS, SOW, SOWING, STOOPED_STEP, WINDLASS, crank_handle,
+};
 pub use fire::{
     AGHAST, AGHAST_WATCHING, COUGH, COUGHING, COUGHS, DRAW_WATER, DRAWING_WATER, SMOKE,
 };
@@ -4459,6 +4467,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(market::clips(s))
     .chain(rites::clips(s))
     .chain(town::clips(s))
+    .chain(fields::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4815,6 +4824,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     // Weddings and funerals: bowing, a coffin on the shoulder, arm in arm.
     let leaning = rites::layers(leaning);
     let leaning = town::layers(leaning);
+    // The farming year and fetching water: reaping, binding, sowing, the well, the pails.
+    let leaning = fields::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'
