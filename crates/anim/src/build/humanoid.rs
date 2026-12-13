@@ -32,6 +32,7 @@ mod chores;
 mod fields;
 mod fire;
 mod fright;
+mod haul;
 mod inn;
 mod market;
 mod merry;
@@ -57,6 +58,12 @@ pub use fire::{
     AGHAST, AGHAST_WATCHING, COUGH, COUGHING, COUGHS, DRAW_WATER, DRAWING_WATER, SMOKE,
 };
 pub use fright::{AFRAID, COWER, COWERING, LOOKING_OUT, LOOKOUT};
+pub use haul::{
+    BARREL, BARREL_CARRIED, CARRY_BARREL, CARRY_CRATE, CARRY_KINDS, CARRY_LOAD, CARRY_SACK,
+    CARRYING_LOADS, CRATE, CRATE_CARRIED, HOLDING_LOAD, LIFT_LOAD_CLIPS, LIFT_LOAD_SECS,
+    LOAD_AHEAD, LOAD_GRIPPED, LOAD_KIND, LOAD_RELEASED, Load, SACK, SACK_CARRIED,
+    SET_DOWN_LOAD_CLIPS, SET_DOWN_LOAD_SECS,
+};
 pub use inn::{
     BRAWL, CHEER, CHEERING, DRUNK, DRUNK_WALK, DRUNK_WALK_SPEED, FLINCH_CLIP, HOLDING_CUP, INN,
     KNOCKED_DOWN, KNOCKED_OUT, KNOCKOUT, PUNCHES, SING, SINGING, SWAYING, TOAST, TOASTING,
@@ -4468,6 +4475,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(rites::clips(s))
     .chain(town::clips(s))
     .chain(fields::clips(s))
+    .chain(haul::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4826,6 +4834,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = town::layers(leaning);
     // The farming year and fetching water: reaping, binding, sowing, the well, the pails.
     let leaning = fields::layers(leaning);
+    // Hauling goods: a crate or a barrel before the chest, a sack on the shoulder.
+    let leaning = haul::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

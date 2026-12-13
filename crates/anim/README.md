@@ -624,6 +624,15 @@ compresses and stretches.
   `set_down_pails` trigger squats and stands them at the sides. `generated_shots fields
   <rocketbox dir>` films a harvest, a sower and a hoer, a well and a pond (`FIELDS_OFF`,
   `FIELDS_FILM`).
+- **Hauling (`haul.rs`, `build/humanoid/haul.rs`).** `carry_load` with one of `carry_crate`,
+  `carry_sack` or `carry_barrel` carries that load (`Tool::Load`): a crate on both forearms
+  at the belly, a barrel hugged to the chest, a sack slung on the right shoulder. The
+  `lift_load` trigger squats over the piece `LOAD_AHEAD` out, grips it (`LOAD_GRIPPED`),
+  drives up and settles it (`LIFT_LOAD_SECS`); `set_down_load` squats and sets it down,
+  letting go at `LOAD_RELEASED`. The game keeps the params up from `lift_load` to the end
+  of the set-down and hides its own piece between the grip and the release; the load in
+  the hands is this crate's. `generated_shots haul <rocketbox dir>` films three porters
+  across a warehouse yard (`HAUL_OFF`, `HAUL_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

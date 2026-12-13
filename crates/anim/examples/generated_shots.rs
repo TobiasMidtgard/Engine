@@ -76,6 +76,11 @@
 //!   Stills at their own moments (`FIELDS_ONLY=a,b` for some), or with `FIELDS_FILM=1` frames
 //!   at 30 fps; `FIELDS_OFF=1` sets only the chores' `hoe` (as before the module played the
 //!   rest).
+//! * `haul`: three porters in a warehouse yard lift a crate, a sack and a barrel, carry them
+//!   across and set them down at a shop's doorsteps. Stills at their own moments
+//!   (`HAUL_ONLY=a,b` for some), or with `HAUL_FILM=1` frames at 30 fps; `HAUL_OFF=1` sends no
+//!   triggers and draws the goods fixed to the body as the game did (`HAUL_NPC_PIECE=1` that
+//!   alone).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -457,6 +462,10 @@ fn main() {
     }
     if mode == "fields" {
         fields(&models, &out, width, height);
+        return;
+    }
+    if mode == "haul" {
+        haul(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -3265,6 +3274,324 @@ fn fields(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                     door + DVec3::new(1.6, 1.4, -2.2),
                     door + DVec3::new(0.0, 0.5, -0.2),
                 ),
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+fn haul(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BARREL, CARRY_KINDS, CARRY_LOAD, CRATE, LIFT_LOAD_SECS, LOAD_AHEAD, LOAD_GRIPPED,
+        LOAD_RELEASED, SACK, SET_DOWN_LOAD_SECS,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("HAUL_OFF").is_ok();
+    let film = std::env::var("HAUL_FILM").is_ok();
+    let only = std::env::var("HAUL_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3| {
+        let (path, h) = &people[i];
+        s.person(
+            p,
+            BodyRequest::human(300 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        )
+    };
+    let piece_rot = |s: &mut Stage, shape: Shape, at: DVec3, rot: Quat, colour: u32| {
+        let t = Transform::from_translation(at).with_rotation(rot);
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.85)),
+            ))
+            .id()
+    };
+    let pi = std::f32::consts::PI;
+    let hidden = DVec3::new(0.0, -5.0, 0.0);
+    // One piece of goods standing or lying on the ground at `at` (its foot), as its parts.
+    let goods = |s: &mut Stage, kind: usize, at: DVec3, yaw: f32| -> Vec<(Entity, DVec3)> {
+        let r = Quat::from_rotation_y(yaw);
+        match kind {
+            0 => vec![(
+                piece_rot(
+                    s,
+                    Shape::Cuboid {
+                        size: CRATE.to_array(),
+                    },
+                    at + DVec3::Y * (CRATE.y as f64 * 0.5),
+                    r,
+                    0x8f6d43,
+                ),
+                DVec3::Y * (CRATE.y as f64 * 0.5),
+            )],
+            1 => vec![(
+                piece_rot(
+                    s,
+                    Shape::Capsule {
+                        radius: SACK.x,
+                        height: SACK.y,
+                        segments: 12,
+                    },
+                    at + DVec3::Y * SACK.x as f64,
+                    r * Quat::from_rotation_z(pi * 0.5),
+                    0x857049,
+                ),
+                DVec3::Y * SACK.x as f64,
+            )],
+            _ => {
+                let mid = DVec3::Y * (BARREL.y as f64 * 0.5);
+                let mut v = vec![(
+                    piece_rot(
+                        s,
+                        Shape::Cylinder {
+                            radius: BARREL.x,
+                            height: BARREL.y,
+                            segments: 16,
+                        },
+                        at + mid,
+                        r,
+                        0x6d4a2b,
+                    ),
+                    mid,
+                )];
+                for dy in [-0.22, 0.22] {
+                    let o = mid + DVec3::Y * dy;
+                    v.push((
+                        piece_rot(
+                            s,
+                            Shape::Cylinder {
+                                radius: BARREL.x + 0.012,
+                                height: 0.05,
+                                segments: 16,
+                            },
+                            at + o,
+                            r,
+                            0x3a3a38,
+                        ),
+                        o,
+                    ));
+                }
+                v
+            }
+        }
+    };
+    let put = |s: &mut Stage, parts: &[(Entity, DVec3)], at: Option<DVec3>| {
+        for &(e, o) in parts {
+            s.app.world.get_mut::<Transform>(e).unwrap().translation = match at {
+                Some(at) => at + o,
+                None => hidden,
+            };
+        }
+    };
+    // A warehouse yard: the store's wall and its stacks behind the porters, a shop's front with
+    // its doorsteps ahead of them across the yard.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([20.0, 0.01, 16.0], DVec3::new(0.0, 0.005, -2.0), 0x8a8478),
+            ([12.0, 3.6, 0.7], DVec3::new(0.0, 1.8, 3.4), 0x9c8f78),
+            ([3.0, 2.8, 0.06], DVec3::new(0.0, 1.4, 3.03), 0x4a3424),
+            ([12.0, 3.2, 0.7], DVec3::new(0.0, 1.6, -6.6), 0xb8ab92),
+            ([1.1, 2.1, 0.06], DVec3::new(-1.6, 1.05, -6.23), 0x4a3424),
+            ([1.1, 2.1, 0.06], DVec3::new(1.6, 1.05, -6.23), 0x4a3424),
+        ],
+    );
+    let lanes = [-2.4, 0.0, 2.4];
+    for (n, &x) in [-4.6, -3.9, 3.9, 4.6].iter().enumerate() {
+        for k in 0..3 {
+            let kind = (n + k) % 3;
+            goods(
+                &mut s,
+                kind,
+                DVec3::new(x, 0.0, 1.6 + k as f64 * 0.62),
+                0.2 * k as f32,
+            );
+        }
+    }
+    // The porters: a crate, a sack, a barrel, each lying ahead of its porter to start.
+    let start_z = 0.4;
+    let walk = 4.6;
+    let porters: Vec<Entity> = [1usize, 3, 5]
+        .iter()
+        .zip(lanes)
+        .map(|(&i, x)| spawn(&mut s, i, DVec3::new(x, 0.0, start_z)))
+        .collect();
+    let loads: Vec<Vec<(Entity, DVec3)>> = (0..3)
+        .map(|k| {
+            goods(
+                &mut s,
+                k,
+                DVec3::new(lanes[k], 0.0, start_z - LOAD_AHEAD as f64),
+                0.0,
+            )
+        })
+        .collect();
+    // As the game drew it before: the piece fixed before the chest (on the shoulder for the
+    // sack) while carried.
+    let npc_style = off || std::env::var("HAUL_NPC_PIECE").is_ok();
+    let npc_at = [
+        DVec3::new(0.0, 1.02, -0.34),
+        DVec3::new(0.17, 1.6, 0.02),
+        DVec3::new(0.0, 0.95, -0.36),
+    ];
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    // The timeline (s), each porter a little after the one before: lift, carry across the
+    // yard, set down at the shop's doorstep.
+    let lift_at = |k: usize| 0.5 + 0.45 * k as f64;
+    let walk_span = |k: usize| {
+        let a = lift_at(k) + LIFT_LOAD_SECS as f64 + 0.2;
+        (a, a + walk / 0.95)
+    };
+    let set_down_at = |k: usize| walk_span(k).1 + 0.25;
+    let secs = set_down_at(2) + SET_DOWN_LOAD_SECS as f64 + 0.8;
+    let stills: Vec<(String, f64)> = (0..3)
+        .flat_map(|k| {
+            let name = ["crate", "sack", "barrel"][k];
+            [
+                (format!("warm_{name}"), lift_at(k) + 0.62),
+                (format!("lift_{name}"), lift_at(k) + 0.75),
+                (format!("up_{name}"), lift_at(k) + 1.25),
+                (format!("carry_{name}"), walk_span(k).0 + 2.2),
+                (format!("set_down_{name}"), set_down_at(k) + 0.7),
+            ]
+        })
+        .chain([("yard".to_string(), walk_span(1).0 + 1.6)])
+        .collect();
+    let frames = (secs / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        for k in 0..3 {
+            let e = porters[k];
+            let (a, b) = walk_span(k);
+            let u = ((t - a) / (b - a)).clamp(0.0, 1.0);
+            let u = u * u * (3.0 - 2.0 * u);
+            let p = DVec3::new(lanes[k], 0.0, start_z - walk * u);
+            s.app.world.get_mut::<Transform>(e).unwrap().translation = p;
+            // The load: on the ground until gripped, in the hands, on the doorstep once let go.
+            let lifted = t >= lift_at(k) + LOAD_GRIPPED as f64;
+            let down = t >= set_down_at(k) + LOAD_RELEASED as f64;
+            let doorstep = DVec3::new(lanes[k], 0.0, start_z - walk - LOAD_AHEAD as f64);
+            if npc_style {
+                // The game's way: on the ground until the lift is over, then fixed to the body.
+                let held = t >= lift_at(k) + LIFT_LOAD_SECS as f64
+                    && t < set_down_at(k) + SET_DOWN_LOAD_SECS as f64;
+                let gone = t >= set_down_at(k) + SET_DOWN_LOAD_SECS as f64;
+                let at = if held {
+                    Some(p + npc_at[k] - loads[k][0].1)
+                } else if gone {
+                    Some(doorstep)
+                } else {
+                    Some(DVec3::new(lanes[k], 0.0, start_z - LOAD_AHEAD as f64))
+                };
+                put(&mut s, &loads[k], at);
+                if !off {
+                    let up = held;
+                    set(&mut s, e, CARRY_LOAD, if up { 1.0 } else { 0.0 });
+                    set(&mut s, e, CARRY_KINDS[k], if up { 1.0 } else { 0.0 });
+                }
+            } else {
+                let at = if !lifted {
+                    Some(DVec3::new(lanes[k], 0.0, start_z - LOAD_AHEAD as f64))
+                } else if down {
+                    Some(doorstep)
+                } else {
+                    None
+                };
+                put(&mut s, &loads[k], at);
+                // The params up from the lift's start to the end of setting down.
+                let up = t >= lift_at(k) && t < set_down_at(k) + SET_DOWN_LOAD_SECS as f64;
+                set(&mut s, e, CARRY_LOAD, if up { 1.0 } else { 0.0 });
+                set(&mut s, e, CARRY_KINDS[k], if up { 1.0 } else { 0.0 });
+            }
+            if !off {
+                if now(lift_at(k)) {
+                    trigger(&mut s, e, "lift_load");
+                }
+                if now(set_down_at(k)) {
+                    trigger(&mut s, e, "set_down_load");
+                }
+            }
+        }
+        s.app.update();
+        let mid = s.at(porters[1]);
+        if film && f % 2 == 0 {
+            // Alongside the three as they lift, cross the yard and set down.
+            let eye = DVec3::new(5.4, 3.0, mid.z + 3.4);
+            let target = DVec3::new(0.0, 0.8, mid.z - 0.9);
+            s.shoot(&out.join(format!("haul_{:03}.png", f / 2)), eye, target);
+            continue;
+        }
+        if film {
+            continue;
+        }
+        for (name, at) in &stills {
+            if f != (at / STEP).round() as usize {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let k = ["crate", "sack", "barrel"]
+                .iter()
+                .position(|n| name.ends_with(n))
+                .unwrap_or(1);
+            let p = s.at(porters[k]);
+            let (eye, target) = if name == "yard" {
+                (
+                    DVec3::new(5.2, 2.4, mid.z + 3.0),
+                    DVec3::new(0.0, 0.8, mid.z - 1.2),
+                )
+            } else {
+                // From the open side: the crate's from the left, the barrel's from the right,
+                // the sack's from ahead.
+                let side = match k {
+                    0 => DVec3::new(-1.3, 0.0, -0.9),
+                    2 => DVec3::new(1.3, 0.0, -0.9),
+                    _ => DVec3::new(0.5, 0.0, -1.5),
+                };
+                if name.starts_with("carry") || name.starts_with("up") {
+                    // Up and walking: the sack on the shoulder wants the camera back and up.
+                    let (far, high) = if k == 1 { (1.95, 1.25) } else { (1.6, 1.0) };
+                    (
+                        p + side * far + DVec3::Y * (high + 0.45),
+                        p + DVec3::new(0.0, high, -0.1),
+                    )
+                } else {
+                    (
+                        p + side * 1.5 + DVec3::Y * 1.3,
+                        p + DVec3::new(0.0, 0.7, -0.4),
+                    )
+                }
             };
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
                 .max(1.0)

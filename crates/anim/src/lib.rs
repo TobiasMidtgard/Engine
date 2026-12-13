@@ -23,6 +23,7 @@ pub mod freeflow;
 pub mod fur_coat;
 pub mod graph;
 pub mod grip;
+pub mod haul;
 pub mod hit;
 pub mod horse_model;
 pub mod hurt;
@@ -129,6 +130,7 @@ impl Plugin for AnimationPlugin {
             .init_resource::<rites::Rites>()
             .init_resource::<town::Town>()
             .init_resource::<fields::Fields>()
+            .init_resource::<haul::Hauling>()
             .init_asset::<SkinnedMesh>()
             // Written and read here; registering them again is a no-op with WorldPlugin.
             .add_message::<AnimationTrigger>()
@@ -228,6 +230,8 @@ impl Plugin for AnimationPlugin {
                     town::ease_town,
                     fields::play_fields,
                     fields::ease_fields,
+                    haul::play_haul,
+                    haul::ease_haul,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

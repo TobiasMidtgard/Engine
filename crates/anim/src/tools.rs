@@ -10,7 +10,7 @@
 //! cabbage to pelt them with, a battledore to beat the washing, a piece of linen between the
 //! hands to peg out or take in, the washing in a basket on the hip, a crier's handbell and
 //! proclamation, rolled or open, a sower's seed-lip, a reaper's sickle, a sheaf being bound, a
-//! pail in each hand, the well's windlass handle ([`crate::build::humanoid::COOK`] and the
+//! pail in each hand, the well's windlass handle, a crate, a barrel or a sack being hauled ([`crate::build::humanoid::COOK`] and the
 //! rest).
 //! Taken up when the parameter rises, gone when it drops.
 
@@ -22,14 +22,14 @@ use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
-    CARRYING_BASKET, CARRYING_LAUNDRY, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, DRAWING,
+    BARREL, CARRYING_BASKET, CARRYING_LAUNDRY, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING,
     FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP,
-    HOLDING_LINEN, HOLDING_PAILS, HOLDING_PELT, HOLDING_RING, HOLDING_SCROLL, HOLDING_SHEAF,
-    HOLDING_STONE, HOLDING_WARE, LAUNDRY_BASKET, LAUNDRY_ON_HIP, MOUTH, OAR_OUTBOARD, OARLOCK,
-    PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH,
-    RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SCROLL_OPEN, SEED_LIP,
-    SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK,
-    WINDLASS,
+    HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT, HOLDING_RING, HOLDING_SCROLL,
+    HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load,
+    MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE,
+    PIPE_DIR, PIPE_LENGTH, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING,
+    SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, WASHING, WATCH,
+    WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::grip::{GripPresets, HeldItems};
@@ -90,6 +90,9 @@ pub enum Tool {
     },
     /// The well windlass's crank arm and handle, turned in the fists.
     Crank,
+    /// Goods being hauled: a crate or a barrel between the hands, a sack lifted in both and
+    /// carried on the right shoulder.
+    Load(Load),
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -151,6 +154,11 @@ enum PartKind {
     Axle,
     CrankArm,
     CrankHandle,
+    /// A hauled load's body, and a barrel's two hoops (the top one, or not).
+    LoadBody(Load),
+    LoadHoop {
+        top: bool,
+    },
 }
 
 /// How far the linen hangs from the hands, and the proclamation (m).
@@ -569,6 +577,10 @@ pub(crate) fn take_up_tools(
             Some(Tool::Cup)
         } else if params.get(HOLDING_RING) > 0.5 {
             Some(Tool::Ring)
+        } else if params.get(HOLDING_LOAD) > 0.5 {
+            Some(Tool::Load(Load::from_index(
+                params.get(LOAD_KIND).round().max(0.0) as usize,
+            )))
         } else if params.get(SCROLL_OPEN) > 0.5 {
             Some(Tool::Proclamation)
         } else if params.get(HOLDING_LINEN) > 0.5 {
@@ -950,6 +962,60 @@ pub(crate) fn take_up_tools(
                     );
                 }
             }
+            Some(Tool::Load(load)) => {
+                let mut set: Vec<(Shape, StandardMaterial, PartKind)> = vec![match load {
+                    Load::Crate => (
+                        Shape::Cuboid {
+                            size: CRATE.to_array(),
+                        },
+                        StandardMaterial::hex(0x8f6d43).with_roughness(0.8),
+                        PartKind::LoadBody(load),
+                    ),
+                    Load::Sack => (
+                        Shape::Capsule {
+                            radius: SACK.x,
+                            height: SACK.y,
+                            segments: 12,
+                        },
+                        StandardMaterial::hex(0x857049).with_roughness(0.95),
+                        PartKind::LoadBody(load),
+                    ),
+                    Load::Barrel => (
+                        Shape::Cylinder {
+                            radius: BARREL.x,
+                            height: BARREL.y,
+                            segments: 16,
+                        },
+                        StandardMaterial::hex(0x6d4a2b).with_roughness(0.75),
+                        PartKind::LoadBody(load),
+                    ),
+                }];
+                if load == Load::Barrel {
+                    for top in [false, true] {
+                        set.push((
+                            Shape::Cylinder {
+                                radius: BARREL.x + 0.012,
+                                height: 0.05,
+                                segments: 16,
+                            },
+                            StandardMaterial::hex(0x3a3a38).with_roughness(0.5),
+                            PartKind::LoadHoop { top },
+                        ));
+                    }
+                }
+                for (shape, material, kind) in set {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
+                }
+            }
             Some(tool @ (Tool::SeedLip | Tool::Sheaf | Tool::Crank)) => {
                 let straw = || StandardMaterial::hex(0xc9a24e).with_roughness(0.95);
                 let set: Vec<(Shape, StandardMaterial, PartKind)> = match tool {
@@ -1192,6 +1258,9 @@ pub(crate) fn hoe_pose(
                 _ => unreachable!(),
             });
         }
+        PartKind::LoadBody(_) | PartKind::LoadHoop { .. } => {
+            return load_pose(part.kind, animator, owner);
+        }
         PartKind::LipBody | PartKind::LipSeed => {
             // On the belly, turning with the hips.
             let i = s.index_of("hips")?;
@@ -1321,4 +1390,69 @@ pub(crate) fn hoe_pose(
             Vec3::ONE,
         )
     })
+}
+
+/// Where a hauled load is this frame, from the fists: a crate square between them; a barrel
+/// between them gripped at its sides, or behind them hugged round its front; a sack between
+/// them low, or across the right shoulder once the right hand has it up there.
+fn load_pose(
+    kind: PartKind,
+    animator: &Animator,
+    owner: &GlobalTransform,
+) -> Option<(DVec3, Quat, Vec3)> {
+    let s = &animator.skeleton;
+    let fist = |bone: &str| -> Option<Vec3> {
+        let hand = *animator.model.get(s.index_of(bone)?)?;
+        Some(hand.t + hand.r * GRIP)
+    };
+    let (l, r) = (fist("hand_l")?, fist("hand_r")?);
+    let mid = (l + r) * 0.5;
+    let i = s.index_of("hips")?;
+    let turn = animator.model.get(i)?.r * s.rest_model.get(i)?.r.inverse();
+    let right = turn * Vec3::X;
+    let right = Vec3::new(right.x, 0.0, right.z).normalize_or(Vec3::X);
+    let ahead = Vec3::Y.cross(right);
+    let across = Vec3::new(r.x - l.x, 0.0, r.z - l.z).normalize_or(right);
+    let load = match kind {
+        PartKind::LoadBody(load) => load,
+        _ => Load::Barrel,
+    };
+    let (at, rot) = match load {
+        Load::Crate => (
+            mid + Vec3::Y * 0.05,
+            Quat::from_rotation_arc(Vec3::X, across),
+        ),
+        Load::Barrel => {
+            // Hugged (the hands close together round its front) or gripped at the sides, high
+            // and towards its near edge (the lift's hold).
+            let hug = ((0.56 - l.distance(r)) / 0.18).clamp(0.0, 1.0);
+            let mut at =
+                mid + ahead * (0.22 * hug + 0.06 * (1.0 - hug)) - Vec3::Y * (0.16 - 0.11 * hug);
+            if let PartKind::LoadHoop { top } = kind {
+                at += Vec3::Y * if top { 0.22 } else { -0.22 };
+            }
+            (at, Quat::IDENTITY)
+        }
+        Load::Sack => {
+            let shoulder = animator.model.get(s.index_of("upper_arm_r")?)?.t;
+            let up = ((r.y - shoulder.y + 0.1) / 0.3).clamp(0.0, 1.0);
+            let up = up * up * (3.0 - 2.0 * up);
+            let low = mid + Vec3::Y * 0.03;
+            // Over the shoulder front to back, the front end down a little under the hand.
+            let high = shoulder + turn * Vec3::new(0.03, 0.17, 0.05);
+            let over = turn * Vec3::new(0.1, 0.22, -1.0).normalize();
+            let axis = (r - l)
+                .normalize_or(right)
+                .lerp(over, up)
+                .normalize_or(right);
+            let (at, rot) = animator_world(
+                owner,
+                Xf::from_tr(low.lerp(high, up), Quat::from_rotation_arc(Vec3::Y, axis)),
+            );
+            // Slumped flat.
+            return Some((at, rot, Vec3::new(1.0, 1.0, 0.72)));
+        }
+    };
+    let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
+    Some((at, rot, Vec3::ONE))
 }
