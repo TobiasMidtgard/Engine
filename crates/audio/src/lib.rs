@@ -57,6 +57,7 @@ pub mod roof;
 mod rooms;
 pub mod rowing;
 pub mod samples;
+pub mod shots;
 mod singing;
 pub mod sleepers;
 pub mod sneaking;
@@ -154,6 +155,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<barge::Barges>()
             .init_resource::<sneaking::Sneaking>()
             .init_resource::<carried::CarriedLanterns>()
+            .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -290,6 +292,7 @@ impl Plugin for AudioPlugin {
                                 barge::barge_sounds,
                                 sneaking::sneak_sounds,
                                 carried::carried_sounds,
+                                shots::shot_sounds,
                             ),
                         ),
                     ),
@@ -542,6 +545,9 @@ pub struct AudioSettings {
     /// squeaking as it swings, blown out and put away at daybreak (`carried.rs`, from the RPG's
     /// `Carried lantern`).
     pub carried_lantern: bool,
+    /// Bows and rifles: loosed and fired, going by, misses landing, draws and reloads
+    /// (`shots.rs`, from `ProjectileTrace` and the shooter's `Loadout`).
+    pub shots: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -626,6 +632,7 @@ impl Default for AudioSettings {
             barges: true,
             sneaking: true,
             carried_lantern: true,
+            shots: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

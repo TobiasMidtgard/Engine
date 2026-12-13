@@ -3351,3 +3351,307 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/glitterglass/sounds/420467/"
 author = "glitterglass"
 # Barge (hull_creak): A ship's timbers creaking (foley).
+[[file]]
+path = "audio/foley/shots/felixblume_gun_shot_136399.ogg"
+url = "https://cdn.freesound.org/previews/136/136399_1661766-hq.ogg"
+sha256 = "26a3df447a87e18d78ef547ee616fa5e57b33bd558cbb73f889bdf160a391e31"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/136399/"
+author = "felix.blume"
+# Shots (gun_shot): An AK47 rifle at an open-air range, close, several shots.
+[[file]]
+path = "audio/foley/shots/michorvath_gun_shot_427596.ogg"
+url = "https://cdn.freesound.org/previews/427/427596_3094998-hq.ogg"
+sha256 = "11fd12fc23ba00ce850db143d0eca054515d39e537b41b2082da6f2882521d79"
+license = "CC0-1.0"
+source = "https://freesound.org/people/michorvath/sounds/427596/"
+author = "michorvath"
+# Shots (gun_shot): A single AR15 rifle shot recorded close.
+[[file]]
+path = "audio/foley/shots/gezortenplotz_gun_shot_43756.ogg"
+url = "https://cdn.freesound.org/previews/43/43756_11536-hq.ogg"
+sha256 = "c7cefdd0b54c499198095f1f0bda4fcfe2d3330c697bf6fc4c7c582b64220704"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/gezortenplotz/sounds/43756/"
+author = "gezortenplotz"
+# Shots (gun_shot): A Remington 700 .308 rifle shot at an outdoor range, the bolt opened and the case ejected.
+[[file]]
+path = "audio/foley/shots/erokia_gun_shot_410400.ogg"
+url = "https://cdn.freesound.org/previews/410/410400_9497060-hq.ogg"
+sha256 = "f6b1ca99e97acf94b83422e1155df8e1b066da6a200b12e9aacec3f15a3898d3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Erokia/sounds/410400/"
+author = "Erokia"
+# Shots (gun_shot): A 30-30 lever rifle shot outdoors in mountain terrain.
+[[file]]
+path = "audio/foley/shots/inspectorj_gun_far_417345.ogg"
+url = "https://cdn.freesound.org/previews/417/417345_5121236-hq.ogg"
+sha256 = "252d072755f3b8f78b96452044c650f6719cacd6e31980717731eac05768dd0e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/417345/"
+author = "InspectorJ"
+# Shots (gun_far): A distant gunshot with its natural tail, Florida woodland.
+[[file]]
+path = "audio/foley/shots/straget_gun_far_404816.ogg"
+url = "https://cdn.freesound.org/previews/404/404816_7707368-hq.ogg"
+sha256 = "4daaee6f2719bbddae7198f6b6776a4b634d51c51079fa6fbd552c2b6a5f4a7a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/straget/sounds/404816/"
+author = "straget"
+# Shots (gun_far): A distant gunshot heard from a porch.
+[[file]]
+path = "audio/foley/shots/dobroide_gun_far_381388.ogg"
+url = "https://cdn.freesound.org/previews/381/381388_8043-hq.ogg"
+sha256 = "5e37dbb961aeb9ae944ac5b3c366006c1c55b715a8da2fe1d3e18d2f8c5e0973"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/381388/"
+author = "dobroide"
+# Shots (gun_far): A gunshot echoing off the mountains of Sierra de Grazalema.
+[[file]]
+path = "audio/foley/shots/michorvath_gun_far_427597.ogg"
+url = "https://cdn.freesound.org/previews/427/427597_3094998-hq.ogg"
+sha256 = "0311d0ffaad7eb484429aace7780b639a551eba995b047af35478055b479c139"
+license = "CC0-1.0"
+source = "https://freesound.org/people/michorvath/sounds/427597/"
+author = "michorvath"
+# Shots (gun_far): An AR15 rifle shot from about 50 yards.
+[[file]]
+path = "audio/foley/shots/craigsmith_bullet_by_675946.ogg"
+url = "https://cdn.freesound.org/previews/675/675946_2524442-hq.ogg"
+sha256 = "6ca0330d05363a992e52a614f79886f302fa62de78ff07607ed1393304a4a79d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/675946/"
+author = "craigsmith"
+# Shots (bullet_by): Library recording of bullets flying overhead and hitting objects.
+[[file]]
+path = "audio/foley/shots/haydensayshi123_bullet_by_138680.ogg"
+url = "https://cdn.freesound.org/previews/138/138680_2536305-hq.ogg"
+sha256 = "c50a095eac556fb9d9e53762b8ce2bf4326e7e28a318e564aad1555a4067fb62"
+license = "CC0-1.0"
+source = "https://freesound.org/people/haydensayshi123/sounds/138680/"
+author = "haydensayshi123"
+# Shots (bullet_by): Several bullet fly-by whizzes.
+[[file]]
+path = "audio/foley/shots/cgeffex_bullet_by_123222.ogg"
+url = "https://cdn.freesound.org/previews/123/123222_1386366-hq.ogg"
+sha256 = "eacd0e66124b36c52324b806095be2778205351af8d32cb32fed0db173d13c5b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/CGEffex/sounds/123222/"
+author = "CGEffex"
+# Shots (bullet_by): A bullet whiz past, from real gunshot and ricochet samples.
+[[file]]
+path = "audio/foley/shots/cedarstudios_ricochet_148827.ogg"
+url = "https://cdn.freesound.org/previews/148/148827_2676248-hq.ogg"
+sha256 = "200b3c9f684edf123c72f2b16ecc782710576841f3345481174169308ed2f16d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cedarstudios/sounds/148827/"
+author = "cedarstudios"
+# Shots (ricochet): Real .22 shots about 30 m from the gun with ricochet whines.
+[[file]]
+path = "audio/foley/shots/cedarstudios_ricochet_148840.ogg"
+url = "https://cdn.freesound.org/previews/148/148840_2676248-hq.ogg"
+sha256 = "43b25d5c852fa34d4a3a9b89eb787c114b13050c739129d1646431ff3d3fa8bd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cedarstudios/sounds/148840/"
+author = "cedarstudios"
+# Shots (ricochet): Isolated bullet ricochet whines from real recordings.
+[[file]]
+path = "audio/foley/shots/benboncan_ricochet_78092.ogg"
+url = "https://cdn.freesound.org/previews/78/78092_634166-hq.ogg"
+sha256 = "b215b9f3557952fa535be2c6d826d6c178081d54e33686fc3ef51b3bd2d0980f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/78092/"
+author = "Benboncan"
+# Shots (ricochet): An air-rifle slug ricocheting off granite.
+[[file]]
+path = "audio/foley/shots/toxicwafflezz_bullet_hit_150839.ogg"
+url = "https://cdn.freesound.org/previews/150/150839_2728422-hq.ogg"
+sha256 = "106eb7841bf761796710d85e69aedc4b9f762f75945f079d575e024908445659"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/toxicwafflezz/sounds/150839/"
+author = "toxicwafflezz"
+# Shots (bullet_hit): A bullet impact into dirt and rocks (foley).
+[[file]]
+path = "audio/foley/shots/toxicwafflezz_bullet_hit_150838.ogg"
+url = "https://cdn.freesound.org/previews/150/150838_2728422-hq.ogg"
+sha256 = "ef2e58c294ce7ce932fb21f063119cbc0451713068abafdcf80e9c75bd37d354"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/toxicwafflezz/sounds/150838/"
+author = "toxicwafflezz"
+# Shots (bullet_hit): A second bullet-into-dirt impact (foley).
+[[file]]
+path = "audio/foley/shots/noisecollector_bullet_hit_237448.ogg"
+url = "https://cdn.freesound.org/previews/237/237448_4948-hq.ogg"
+sha256 = "f00a2f9bcb153d1d9f56ac211f325f0ce1b79c05c6e898fe4bb514a4f29aff21"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/NoiseCollector/sounds/237448/"
+author = "NoiseCollector"
+# Shots (bullet_hit): Steel BBs shot into a wooden fence.
+[[file]]
+path = "audio/foley/shots/modusmogulus_bullet_hit_789388.ogg"
+url = "https://cdn.freesound.org/previews/789/789388_15956618-hq.ogg"
+sha256 = "f00a9f3a77378e54dbaebe221e177a6e3d4e85657f5ab4326c2a79575321e05a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/modusmogulus/sounds/789388/"
+author = "modusmogulus"
+# Shots (bullet_hit): A bullet impact into the ground (foley).
+[[file]]
+path = "audio/foley/shots/wadaltmon_reload_263513.ogg"
+url = "https://cdn.freesound.org/previews/263/263513_4675419-hq.ogg"
+sha256 = "eb7668a80bc55fb61a6ec80ad3c089ca7af3ae14c81637cdf8a78885683219ee"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wadaltmon/sounds/263513/"
+author = "wadaltmon"
+# Shots (reload): An AR-15 magazine removed and reinserted, charging handle cycled.
+[[file]]
+path = "audio/foley/shots/augustsandberg_reload_508747.ogg"
+url = "https://cdn.freesound.org/previews/508/508747_1934171-hq.ogg"
+sha256 = "e3be7c35787e1da59d9f61e09ade0bb64f5e088be9fa74f40a8fdd3e50ef286f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AugustSandberg/sounds/508747/"
+author = "AugustSandberg"
+# Shots (reload): A Mauser K98 bolt-action rifle reloaded.
+[[file]]
+path = "audio/foley/shots/mittelmorder_reload_122690.ogg"
+url = "https://cdn.freesound.org/previews/122/122690_1043663-hq.ogg"
+sha256 = "db02bc2a92e21dae1f2053a4866c9fc4cf9addb62b3820f0ebfde29f1c1c202e"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Mittelmorder/sounds/122690/"
+author = "Mittelmorder"
+# Shots (reload): AK-style rifle magazine and charging-handle handling.
+[[file]]
+path = "audio/foley/shots/fastson_reload_399121.ogg"
+url = "https://cdn.freesound.org/previews/399/399121_586391-hq.ogg"
+sha256 = "b41311af9a6a09db715b6a9474fb500f1813dec53bef93a7e2a31dfd9b14a935"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/fastson/sounds/399121/"
+author = "fastson"
+# Shots (reload): A magazine inserted into a rifle.
+[[file]]
+path = "audio/foley/shots/paveroux_bow_draw_490556.ogg"
+url = "https://cdn.freesound.org/previews/490/490556_992525-hq.ogg"
+sha256 = "9492219fa2d3e365803be6b4a2cc56dc080f559d7e66a3f2fcfe22eab75f344e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Paveroux/sounds/490556/"
+author = "Paveroux"
+# Shots (bow_draw): A bow slowly drawn into firing position.
+[[file]]
+path = "audio/foley/shots/benboncan_bow_draw_85019.ogg"
+url = "https://cdn.freesound.org/previews/85/85019_634166-hq.ogg"
+sha256 = "175bb68c7ed57cc188dceac948ea1867d148c8247cf3c8861b8be6e9673771d6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/85019/"
+author = "Benboncan"
+# Shots (bow_draw): A glass-fibre longbow drawn and dry-fired a few times.
+[[file]]
+path = "audio/foley/shots/eminyildirim_bow_draw_536085.ogg"
+url = "https://cdn.freesound.org/previews/536/536085_10912485-hq.ogg"
+sha256 = "dbed28d3d62bf8e6f507bec107616e6425b9ebce417edbe492c1bd963d9a1f36"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/EminYILDIRIM/sounds/536085/"
+author = "EminYILDIRIM"
+# Shots (bow_draw): A leather bow stretch creak.
+[[file]]
+path = "audio/foley/shots/joedinessound_bow_draw_534953.ogg"
+url = "https://cdn.freesound.org/previews/534/534953_579267-hq.ogg"
+sha256 = "7fa58ac92b0023c62cb8e3fab44768939fd5c7fd7b77f4389048d0340f46bae0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JoeDinesSound/sounds/534953/"
+author = "JoeDinesSound"
+# Shots (bow_draw): An arrow set up, drawn and fired from a 40 lb English longbow.
+[[file]]
+path = "audio/foley/shots/sgossner_bow_release_209399.ogg"
+url = "https://cdn.freesound.org/previews/209/209399_2475994-hq.ogg"
+sha256 = "39190d1a2c2e116971c4eddcbe5da107facbc02e909cadd0e3619608adf25f2f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/sgossner/sounds/209399/"
+author = "sgossner"
+# Shots (bow_release): A 40 lb recurve bow string released.
+[[file]]
+path = "audio/foley/shots/ali_6868_bow_release_384915.ogg"
+url = "https://cdn.freesound.org/previews/384/384915_984733-hq.ogg"
+sha256 = "8d2c251366262b07821fad7b230d7fabe6b8958f77183e06fc9a0ffa26a549e4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ali_6868/sounds/384915/"
+author = "Ali_6868"
+# Shots (bow_release): A bow string released as an arrow is shot.
+[[file]]
+path = "audio/foley/shots/hanbaal_bow_release_178872.ogg"
+url = "https://cdn.freesound.org/previews/178/178872_717950-hq.ogg"
+sha256 = "6229bbf4fd6f880672ca4acd7a7b1ef64c90da5187d0a912751289225a65e5f7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Hanbaal/sounds/178872/"
+author = "Hanbaal"
+# Shots (bow_release): Release twang of a 20 lb bow.
+[[file]]
+path = "audio/foley/shots/joedinessound_bow_release_534955.ogg"
+url = "https://cdn.freesound.org/previews/534/534955_579267-hq.ogg"
+sha256 = "35c238ab6b42f12bc280181f164c7efc0cc9cbd8ecf5c0a610554fda9612cab4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JoeDinesSound/sounds/534955/"
+author = "JoeDinesSound"
+# Shots (bow_release): An arrow shot from a 40 lb English longbow.
+[[file]]
+path = "audio/foley/shots/saturdaysoundguy_arrow_by_388036.ogg"
+url = "https://cdn.freesound.org/previews/388/388036_7280678-hq.ogg"
+sha256 = "a0b71959027a9956f4b99fdd309fc6f0b124a8e48e73f0a008e1e314deeea3ef"
+license = "CC0-1.0"
+source = "https://freesound.org/people/saturdaysoundguy/sounds/388036/"
+author = "saturdaysoundguy"
+# Shots (arrow_by): A real arrow passing a microphone, many passes.
+[[file]]
+path = "audio/foley/shots/ali_6868_arrow_by_384908.ogg"
+url = "https://cdn.freesound.org/previews/384/384908_984733-hq.ogg"
+sha256 = "60bdedbf0d7cfc34ee832de4789e0aba5b0d386a89ea8073688c40e50bfcd148"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ali_6868/sounds/384908/"
+author = "Ali_6868"
+# Shots (arrow_by): An arrow flying past the mic.
+[[file]]
+path = "audio/foley/shots/ali_6868_arrow_by_384910.ogg"
+url = "https://cdn.freesound.org/previews/384/384910_984733-hq.ogg"
+sha256 = "164bfd9084306634101ebbb99eec33897f8b07bbb70b51aab181b7442ba9ef66"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ali_6868/sounds/384910/"
+author = "Ali_6868"
+# Shots (arrow_by): A second arrow flying past.
+[[file]]
+path = "audio/foley/shots/saturdaysoundguy_arrow_by_394180.ogg"
+url = "https://cdn.freesound.org/previews/394/394180_7280678-hq.ogg"
+sha256 = "437def673bc215297b14989cd74e86f90f84305a468613ab1d7d5f81088a4d23"
+license = "CC0-1.0"
+source = "https://freesound.org/people/saturdaysoundguy/sounds/394180/"
+author = "saturdaysoundguy"
+# Shots (arrow_by): An arrow released and flying by.
+[[file]]
+path = "audio/foley/shots/cyoung510_arrow_hit_521242.ogg"
+url = "https://cdn.freesound.org/previews/521/521242_3249650-hq.ogg"
+sha256 = "c346a31001df4d1e29453503edb5a3c7fefb5849401ccb8ed6097f2788cfbe53"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cyoung510/sounds/521242/"
+author = "cyoung510"
+# Shots (arrow_hit): Several arrows hitting a target.
+[[file]]
+path = "audio/foley/shots/joedinessound_arrow_hit_534956.ogg"
+url = "https://cdn.freesound.org/previews/534/534956_579267-hq.ogg"
+sha256 = "bb66838cc2217d1d31031198c64bbd2ba04c78d591ceb7a4bd0e0a94780ecc4b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JoeDinesSound/sounds/534956/"
+author = "JoeDinesSound"
+# Shots (arrow_hit): An arrow striking a wooden shed.
+[[file]]
+path = "audio/foley/shots/joedinessound_arrow_hit_534952.ogg"
+url = "https://cdn.freesound.org/previews/534/534952_579267-hq.ogg"
+sha256 = "92b3f4eba3da300a963bb941b453eb5daf07f966899e7879f3387649284b6188"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JoeDinesSound/sounds/534952/"
+author = "JoeDinesSound"
+# Shots (arrow_hit): An arrow hitting a fabric archery target.
+[[file]]
+path = "audio/foley/shots/ali_6868_arrow_hit_384914.ogg"
+url = "https://cdn.freesound.org/previews/384/384914_984733-hq.ogg"
+sha256 = "8253b768b475356cb45dce96a7d4fcc6f8ad84a7e8498940e353d700e69864ba"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ali_6868/sounds/384914/"
+author = "Ali_6868"
+# Shots (arrow_hit): An arrow hitting a target.

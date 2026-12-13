@@ -4110,3 +4110,112 @@ fn the_players_lantern_is_heard_brought_out_swinging_at_a_walk_and_put_away() {
     ));
     assert!(heard(&mut app, 10, None).is_empty());
 }
+
+#[test]
+fn shots_are_heard_loosed_going_by_and_landing_and_the_hands_drawing_and_reloading() {
+    use engine_world::animation::AnimationTrigger;
+    use engine_world::{DamageEvent, DamageKind, ItemClass, Loadout, ProjectileTrace};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let heard = |app: &mut App, frames: usize| -> Vec<String> {
+        let mut h = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            h.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("shot."))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        h.sort();
+        h
+    };
+    let armed = |app: &mut App, x: f64, z: f64, main: ItemClass| {
+        app.world
+            .spawn((
+                Loadout {
+                    main,
+                    ..Default::default()
+                },
+                Transform::from_xyz(x, 0.0, z),
+            ))
+            .id()
+    };
+    let archer = armed(&mut app, -15.0, 5.0, ItemClass::Bow);
+    let rifle = armed(&mut app, 20.0, 5.0, ItemClass::Firearm);
+    let mage = armed(&mut app, 0.0, 10.0, ItemClass::SpellFocus);
+    let far = armed(&mut app, 0.0, 400.0, ItemClass::Firearm);
+    app.update();
+    let shoot = |app: &mut App, who: Entity, from: DVec3, to: DVec3, speed: f32| {
+        app.world.write_message(ProjectileTrace {
+            from,
+            to,
+            radius: 0.05,
+            speed,
+            shooter: Some(who),
+        });
+    };
+    // An archer draws and looses past your face into the earth behind you.
+    app.world.write_message(AnimationTrigger {
+        entity: archer,
+        name: "draw".into(),
+    });
+    assert_eq!(heard(&mut app, 2), vec!["shot.draw"]);
+    shoot(
+        &mut app,
+        archer,
+        DVec3::new(-15.0, 1.5, 5.0),
+        DVec3::new(10.0, 0.0, -3.0),
+        60.0,
+    );
+    assert_eq!(
+        heard(&mut app, 20),
+        vec!["shot.by", "shot.lands", "shot.loose"]
+    );
+    // A rifle shot that finds a body: the report, but no landing (that is the blow's sound).
+    let body = DVec3::new(3.0, 1.0, 9.0);
+    shoot(&mut app, rifle, DVec3::new(20.0, 1.5, 5.0), body, 600.0);
+    app.world.write_message(DamageEvent {
+        target: archer,
+        amount: 10.0,
+        kind: DamageKind::Ballistic,
+        point: body,
+        impulse: Vec3::ZERO,
+        source: Some(rifle),
+    });
+    assert_eq!(heard(&mut app, 20), vec!["shot.report"]);
+    app.world.write_message(AnimationTrigger {
+        entity: rifle,
+        name: "reload".into(),
+    });
+    assert_eq!(heard(&mut app, 2), vec!["shot.reload"]);
+    // A fight far off is a distant report; a spell bolt is not a shot.
+    shoot(
+        &mut app,
+        far,
+        DVec3::new(0.0, 1.5, 400.0),
+        DVec3::new(0.0, 0.0, 450.0),
+        600.0,
+    );
+    shoot(
+        &mut app,
+        mage,
+        DVec3::new(0.0, 1.5, 10.0),
+        DVec3::new(0.0, 1.5, -10.0),
+        40.0,
+    );
+    assert_eq!(heard(&mut app, 20), vec!["shot.report_far"]);
+    // Not with the shot sounds off.
+    app.world.resource_mut::<AudioSettings>().shots = false;
+    shoot(
+        &mut app,
+        rifle,
+        DVec3::new(20.0, 1.5, 5.0),
+        DVec3::new(0.0, 0.0, 3.0),
+        600.0,
+    );
+    assert!(heard(&mut app, 20).is_empty());
+}
