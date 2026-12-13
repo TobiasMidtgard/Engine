@@ -31,6 +31,10 @@ fn render(name: &str, ev100: f32, bloom: f32, limit: f32) -> Option<RgbaImage> {
         s.bloom_limit = limit;
     }
     app.world.resource_mut::<FogSettings>().density = 0.0;
+    // In the dark: no air, so no sky behind the ring. The night sky as the eye sees it
+    // (`NightSkyFeature`, a deep blue) lies just under the lit threshold below, and any glow
+    // over it would count as lit: the test would weigh the sky, not the glow.
+    app.world.resource_mut::<Atmosphere>().enabled = false;
     let w = &mut app.world;
     w.spawn((
         Camera {

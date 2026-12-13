@@ -1392,10 +1392,21 @@ fn sample_env_rough(dir: vec3<f32>, roughness: f32) -> vec3<f32> {
 // (`frame.ground_seen`, weighed by how much of it the view shows), else sky irradiance from
 // above plus sun times the ground albedo. Fades out high above the planet (frame.ground.w).
 fn ground_radiance() -> vec3<f32> {
+    return mix(ground_guess(), frame.ground_seen.rgb, saturate(frame.ground_seen.w)) * frame.ground.w;
+}
+
+// The ground's light without the view's measure of it: sky irradiance from above plus sun,
+// times the ground albedo (before the ground fade, `frame.ground.w`).
+fn ground_guess() -> vec3<f32> {
     let sky = textureSampleLevel(env_irradiance, env_sampler, vec2<f32>(0.5, 0.0), 0.0).rgb;
     let sun = frame.sun_camera.rgb * saturate(frame.sun_dir.y) * INV_PI;
-    let albedo = frame.ground.rgb * (sky + sun);
-    return mix(albedo, frame.ground_seen.rgb, saturate(frame.ground_seen.w)) * frame.ground.w;
+    return frame.ground.rgb * (sky + sun);
+}
+
+// What the ground the view sees (`frame.ground_seen`) adds to the environment's lower half over
+// the guess (`ground_guess`): the part of the light from below that the view measured.
+fn ground_seen_excess() -> vec3<f32> {
+    return (frame.ground_seen.rgb - ground_guess()) * saturate(frame.ground_seen.w) * frame.ground.w;
 }
 
 // Cosine-weighted sky radiance (cd/m^2) around normal `n`, plus ambient fill: diffuse sky light
@@ -1427,7 +1438,13 @@ fn sky_ambient_covered(n: vec3<f32>, sky_vis: f32) -> vec3<f32> {
     let around = (sky_ambient(vec3<f32>(0.0, 1.0, 0.0)) + sky_ambient(vec3<f32>(0.0, -1.0, 0.0))
         + sky_ambient(vec3<f32>(1.0, 0.0, 0.0)) + sky_ambient(vec3<f32>(-1.0, 0.0, 0.0))
         + sky_ambient(vec3<f32>(0.0, 0.0, 1.0)) + sky_ambient(vec3<f32>(0.0, 0.0, -1.0))) / 6.0;
-    return mix(around, sky_ambient(n), saturate(sky_vis));
+    // Half of the light from all around came from below. Under cover that is the sky's light
+    // come in and bounced, not the ground the view sees: indoors the view's ground is the floor
+    // under the lamp, and a covered floor read as the ground lit itself, brighter every frame
+    // (a lamp-lit room without the probes lit its ceiling by its own floor; a shaft's floor fed
+    // its own measure and crept for seconds). The view's measure gives way to the guess there.
+    let without_seen = max(around - 0.5 * ground_seen_excess(), vec3<f32>(0.0));
+    return mix(without_seen, sky_ambient(n), saturate(sky_vis));
 }
 
 // Fraction of the open sky seen from camera-relative `rel` with normal `n`: 1 outdoors, toward 0
@@ -2702,11 +2719,14 @@ fn height_fog_sunlight_between(a: vec3<f32>, b: vec3<f32>) -> vec2<f32> {
 }
 
 // Sky light reaching fog from every direction (cd/m^2, without the ambient fill): the sky's and
-// the ground's radiance averaged over the whole sphere, which fog scatters about evenly.
+// the ground's radiance averaged over the whole sphere, which fog scatters about evenly. The
+// ground's is the guess (`ground_guess`), not the ground the view sees: fog in front of the
+// ground is part of what the view measures as the ground, so fog lit by that measure lit
+// itself, brighter every frame (a still view's fog crept for seconds).
 fn fog_sky_light() -> vec3<f32> {
     let up = textureSampleLevel(env_irradiance, env_sampler, vec2<f32>(0.5, 0.0), 0.0).rgb;
     let down = textureSampleLevel(env_irradiance, env_sampler, vec2<f32>(0.5, 1.0), 0.0).rgb;
-    return 0.5 * (up + down);
+    return max(0.5 * (up + down - ground_seen_excess()), vec3<f32>(0.0));
 }
 
 // Radiance (cd/m^2, not pre-exposed) of height fog thick enough to hide everything behind it,

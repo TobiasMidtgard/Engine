@@ -160,7 +160,8 @@ const NIGHT_SKY_SEEN: f32 = 0.02;
 @fragment
 fn fs_night_sky(in: FullscreenOut) -> @location(0) vec4<f32> {
     let night = frame.sky.y;
-    if (night <= 0.0) { return vec4<f32>(0.0); }
+    // No air, no blue: with the atmosphere off (a void, a test box, space) the sky stays black.
+    if (night <= 0.0 || frame.planet.w <= 0.0) { return vec4<f32>(0.0); }
     let up = saturate(dot(view_dir(in.uv), fog_up(vec3<f32>(0.0))));
     let seen = NIGHT_SKY_SEEN * (0.6 + 1.4 * pow(1.0 - up, 4.0)) * night;
     let clear = 1.0 - smoothstep(0.4, 0.95, saturate(frame.weather.z));

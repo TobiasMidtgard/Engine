@@ -1064,7 +1064,10 @@ pub struct RenderSettings {
     /// sees (`exposure::ExposureMeter::measured_ground`: what faces up on screen, as lit)
     /// rather than from `Atmosphere::ground_color` alone: a swamp town's walls are lit by its
     /// dark water and decks, a desert's by its sand. Off: `ground_color` alone.
-    /// `ENGINE_GROUND_FROM_VIEW=on|off` overrides it in any game.
+    /// `ENGINE_GROUND_FROM_VIEW=on|off` overrides it in any game. Off by default: the light
+    /// then depends on where the camera looks, so a mirror's or a portal's view (and a
+    /// camera beyond the portal) lit the same walls differently, and seen from inside a
+    /// lamp-lit room the floor under the lamp lit the room as if it were the street.
     pub ground_from_view: bool,
     /// What stands in water (posts, piles, hulls, quay walls, the feet of houses) shows a dark
     /// band of wet wood or stone above the water and a film of green slime at the line, where
@@ -1312,7 +1315,7 @@ impl Default for RenderSettings {
             lamp_shadow_size: 512,
             far_lamp_shadows: crate::lamp_shadows::FAR_LAMP_SHADOWS as u32,
             far_lamp_shadow_size: 128,
-            ground_from_view: true,
+            ground_from_view: false,
             waterline_stains: true,
             ao_from_above: true,
             room_dust: 0.012,
