@@ -360,7 +360,7 @@ pub(crate) fn watch_sounds(
                 Box::new(lantern_sound(fs, seed)),
                 PlayOptions::at(at + DVec3::Y * 0.8)
                     .range(1.0, LANTERN_M as f32 * 1.2)
-                    .gain_db(6.0)
+                    .gain_db(10.0)
                     .follow(who),
             );
             if !id.is_none() {
@@ -422,7 +422,7 @@ pub(crate) fn watch_sounds(
                     Box::new(wake_sound(fs, seed, &mut recordings, wait)),
                     PlayOptions::at(at + DVec3::Y * 0.5)
                         .range(1.0, ROUSED_M as f32)
-                        .gain_db(8.0)
+                        .gain_db(10.0)
                         .follow(who),
                 );
                 cue(&mut cues, id, at, "watch.woken");
