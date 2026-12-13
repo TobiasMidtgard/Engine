@@ -54,6 +54,7 @@ mod rooms;
 pub mod rowing;
 pub mod samples;
 mod singing;
+pub mod sleepers;
 pub mod speech;
 pub mod spells;
 pub mod stream;
@@ -139,6 +140,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<disguise::Disguises>()
             .init_resource::<well::Wells>()
             .init_resource::<watch::NightWatch>()
+            .init_resource::<sleepers::Sleepers>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -267,6 +269,7 @@ impl Plugin for AudioPlugin {
                                 well::well_sounds,
                                 homes::home_sounds,
                                 watch::watch_sounds,
+                                sleepers::sleeper_sounds,
                             ),
                         ),
                     ),
@@ -493,6 +496,9 @@ pub struct AudioSettings {
     /// The night watch: lanterns swinging, the bellman's bell after the hour, the staff grounded
     /// at a challenge, a sleeper roused unbolting its door (`watch.rs`, from NPC AI's watch).
     pub night_watch: bool,
+    /// Sleepers breathing and snoring abed, heard through the walls (`sleepers.rs`, from NPC
+    /// AI's beds: param `sleep`).
+    pub sleepers: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -569,6 +575,7 @@ impl Default for AudioSettings {
             well: true,
             homes: true,
             night_watch: true,
+            sleepers: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

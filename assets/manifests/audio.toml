@@ -2836,3 +2836,84 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/altfuture/sounds/174633/"
 author = "altfuture"
 # Homes (mallet): Wood hit with a hard object.
+
+[[file]]
+path = "audio/foley/sleepers/mattyharm_snore_432997.ogg"
+url = "https://cdn.freesound.org/previews/432/432997_897016-hq.ogg"
+sha256 = "8108d13ca54ee92809db084083d0b20f97d902e94eff47e5b7824b462d74c0d8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mattyharm/sounds/432997/"
+author = "mattyharm"
+# Sleepers (snore): A man snoring, close and clean.
+[[file]]
+path = "audio/foley/sleepers/mattyharm_snore_432994.ogg"
+url = "https://cdn.freesound.org/previews/432/432994_897016-hq.ogg"
+sha256 = "f0f501f80c8df0c5d8256a22d315931fd74aee333f874aefd9f245923e67ae01"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mattyharm/sounds/432994/"
+author = "mattyharm"
+# Sleepers (snore): A man's heavy nasal snore.
+[[file]]
+path = "audio/foley/sleepers/daxter31_snore_114609.ogg"
+url = "https://cdn.freesound.org/previews/114/114609_1858592-hq.ogg"
+sha256 = "b250bd3fe33caec54cb8cad541fb7d7a006cf411b942d932057529567e107656"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Daxter31/sounds/114609/"
+author = "Daxter31"
+# Sleepers (snore): Loud snoring in a bedroom.
+[[file]]
+path = "audio/foley/sleepers/george_papargyris_snore_838107.ogg"
+url = "https://cdn.freesound.org/previews/838/838107_2550221-hq.ogg"
+sha256 = "e63b1fb9c6920a654ee47fa9ea6d70f8c57f8e6ebf21121c0993869b754a073d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/George_Papargyris/sounds/838107/"
+author = "George_Papargyris"
+# Sleepers (snore): A man's deep rattling snore.
+[[file]]
+path = "audio/foley/sleepers/savreese_snore_595470.ogg"
+url = "https://cdn.freesound.org/previews/595/595470_12672587-hq.ogg"
+sha256 = "3881deef71faeb8bd6314b6611b0e21b67130217b358c88e1930ba24394df980"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SavReese/sounds/595470/"
+author = "SavReese"
+# Sleepers (snore): A woman snoring and snorting in her sleep.
+[[file]]
+path = "audio/foley/sleepers/justinstroud_snore_180148.ogg"
+url = "https://cdn.freesound.org/previews/180/180148_3351291-hq.ogg"
+sha256 = "aeb8f2bd95857055efb0ccdb2d4a3a4e21e783e7084c58c16cdff204956bdba2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/justinstroud/sounds/180148/"
+author = "justinstroud"
+# Sleepers (snore): A man snoring in his sleep.
+[[file]]
+path = "audio/foley/sleepers/everythingsounds_snore_197454.ogg"
+url = "https://cdn.freesound.org/previews/197/197454_3272432-hq.ogg"
+sha256 = "946dab114e09c4068fc2cdd5daceb33016f2089c530af55cba46b2d574d3d61b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/everythingsounds/sounds/197454/"
+author = "everythingsounds"
+# Sleepers (snore): A friend asleep and snoring lightly.
+[[file]]
+path = "audio/foley/sleepers/ylearkisto_sleep_mumble_251508.ogg"
+url = "https://cdn.freesound.org/previews/251/251508_4415905-hq.ogg"
+sha256 = "d33f7229731258045cd7de7ffc7ae7d9aace019317d2a548b19d5a7174be96d8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/251508/"
+author = "YleArkisto"
+# Sleepers (sleep_mumble): A man sleeping, snoring and mumbling (1975 tape).
+[[file]]
+path = "audio/foley/sleepers/yuval_bed_turn_186557.ogg"
+url = "https://cdn.freesound.org/previews/186/186557_770707-hq.ogg"
+sha256 = "c1af2975fdc0e15b7fc251fb6aa2256b7bafe26363de0705b24f1942c191bfc9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Yuval/sounds/186557/"
+author = "Yuval"
+# Sleepers (bed_turn): Tossing and turning in bed: sheets and blankets.
+[[file]]
+path = "audio/foley/sleepers/carroll27_bed_turn_151886.ogg"
+url = "https://cdn.freesound.org/previews/151/151886_2094213-hq.ogg"
+sha256 = "944f9436552c3febf881454e70f033148bc80d724813a1d2e0c2d73fab088501"
+license = "CC0-1.0"
+source = "https://freesound.org/people/carroll27/sounds/151886/"
+author = "carroll27"
+# Sleepers (bed_turn): A wooden bed frame creaking.

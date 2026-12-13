@@ -3592,3 +3592,45 @@ fn the_night_watch_swings_its_lantern_rings_the_hour_and_a_sleeper_unbolts_its_d
     assert_eq!(count("watch.door_open"), 1, "{heard:?}");
     assert_eq!(count("watch.door_shut"), 0, "{heard:?}");
 }
+
+#[test]
+fn sleepers_abed_are_heard_breathing_the_nearest_few_and_stop_when_they_wake() {
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut abed = Vec::new();
+    for k in 0..5 {
+        let mut p = AnimationParams::default();
+        p.set("sleep", 1.0);
+        abed.push(
+            app.world
+                .spawn((p, Transform::from_xyz(3.0 + k as f64 * 2.0, 0.6, 2.0)))
+                .id(),
+        );
+    }
+    // One far off, one up and about.
+    let mut p = AnimationParams::default();
+    p.set("sleep", 1.0);
+    app.world.spawn((p, Transform::from_xyz(60.0, 0.6, 0.0)));
+    app.world.spawn((
+        AnimationParams::default(),
+        Transform::from_xyz(1.0, 0.0, 1.0),
+    ));
+    let heard = |app: &mut App| {
+        app.update();
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("sleep."))
+            .count()
+    };
+    assert_eq!(heard(&mut app), engine_audio::sleepers::MOST_SLEEPERS);
+    assert_eq!(heard(&mut app), 0, "each keeps its voice");
+    // The nearest wakes: the next one along is heard in its place.
+    app.world
+        .get_mut::<AnimationParams>(abed[0])
+        .unwrap()
+        .set("sleep", 0.0);
+    assert_eq!(heard(&mut app), 1);
+}
