@@ -86,6 +86,12 @@
 //!   (`LAMPS_ONLY=a,b` for some, though a run without it draws every prop), or with
 //!   `LAMPS_FILM=1` frames at 30 fps; `LAMPS_OFF=1` sets no parameters and sends no triggers
 //!   (as before the module played them).
+//! * `busker`: street players in a market square, a juggler keeping three balls going before
+//!   its ring of onlookers and a puppeteer working two glove puppets in its striped booth; the
+//!   hat laid down, gasps and laughs, the bow to the clapping, two givers tossing coins in, the
+//!   hat picked up. Stills at their own moments (`BUSK_ONLY=a,b` for some), or with
+//!   `BUSK_FILM=1` frames at 30 fps; `BUSK_OFF=1` sets no parameters and sends no triggers, and
+//!   draws the balls and the puppets on their own as the game did.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -475,6 +481,10 @@ fn main() {
     }
     if mode == "lamps" {
         lamps(&models, &out, width, height);
+        return;
+    }
+    if mode == "busker" {
+        busker(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -4026,6 +4036,595 @@ fn lamps(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                     p + DVec3::new(-side * 1.9, 0.9, -2.0),
                     p + DVec3::new(side * 0.35, 1.85, 0.0),
                 )
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// `busker`: street players in a market square. The juggler lays its hat down, juggles before
+/// its ring (gasps, laughs), bows to the clapping, two givers toss coins in, and it picks the
+/// hat up; beside it the puppeteer works its glove puppets in the booth all the while.
+fn busker(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::BoneAttachment;
+    use engine_anim::build::humanoid::{CLAP, COIN_LET_GO, HAT_UP, JUGGLE, PUPPETS};
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("BUSK_OFF").is_ok();
+    let film = std::env::var("BUSK_FILM").is_ok();
+    let only = std::env::var("BUSK_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let pi = std::f32::consts::PI;
+    // Facing a point from `from` (forward is -Z).
+    let facing = |from: DVec3, to: DVec3| -> f32 {
+        let d = to - from;
+        (-d.x as f32).atan2(-d.z as f32)
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(500 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let hidden = DVec3::new(0.0, -50.0, 0.0);
+    let mesh = |s: &mut Stage, shape: Shape, m: StandardMaterial| -> Entity {
+        let t = Transform::from_translation(hidden);
+        s.app
+            .world
+            .spawn((t, GlobalTransform::from(t), MeshRenderer::new(shape, m)))
+            .id()
+    };
+    // The square: cobbles, house fronts at the back and the left, two stalls.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([16.0, 0.01, 16.0], DVec3::new(0.0, 0.005, -1.0), 0x6a645a),
+            ([16.0, 5.0, 0.6], DVec3::new(0.0, 2.5, -8.0), 0x9a8a70),
+            ([0.6, 5.0, 16.0], DVec3::new(-6.5, 2.5, -1.0), 0x86765e),
+            ([0.06, 2.2, 1.1], DVec3::new(-6.18, 1.1, -3.5), 0x3e2c1e),
+            ([1.1, 2.2, 0.06], DVec3::new(-2.5, 1.1, -7.68), 0x3e2c1e),
+            ([1.1, 2.2, 0.06], DVec3::new(3.6, 1.1, -7.68), 0x3e2c1e),
+            // A stall: its counter, its posts and its awning.
+            ([2.0, 0.9, 0.8], DVec3::new(-4.2, 0.45, -6.4), 0x7a5a3a),
+            ([2.2, 0.05, 1.2], DVec3::new(-4.2, 2.2, -6.3), 0xc8a060),
+            ([0.06, 2.2, 0.06], DVec3::new(-5.2, 1.1, -5.8), 0x5a4128),
+            ([0.06, 2.2, 0.06], DVec3::new(-3.2, 1.1, -5.8), 0x5a4128),
+            ([2.0, 0.9, 0.8], DVec3::new(5.2, 0.45, -6.2), 0x7a5a3a),
+            ([2.2, 0.05, 1.2], DVec3::new(5.2, 2.2, -6.1), 0x5f8a6a),
+            ([0.06, 2.2, 0.06], DVec3::new(4.2, 1.1, -5.6), 0x5a4128),
+            ([0.06, 2.2, 0.06], DVec3::new(6.2, 1.1, -5.6), 0x5a4128),
+            // Barrels and crates by the stalls.
+            ([0.5, 0.7, 0.5], DVec3::new(-2.6, 0.35, -6.8), 0x6e5030),
+            ([0.6, 0.45, 0.6], DVec3::new(3.6, 0.225, -6.6), 0x8a6a45),
+        ],
+    );
+    // The juggler's pitch, and the puppeteer in its booth, both facing the crowd (+Z).
+    let jug = DVec3::new(-1.6, 0.0, -2.2);
+    let booth = DVec3::new(2.3, 0.0, -3.2);
+    let front = 0.5;
+    let board = 1.75;
+    let mut parts = vec![
+        // The sides, back from the front, and the posts up to the header.
+        (
+            [0.04, board as f32, 0.9],
+            DVec3::new(-0.8, board / 2.0, front - 0.45),
+            0xa83a32,
+        ),
+        (
+            [0.04, board as f32, 0.9],
+            DVec3::new(0.8, board / 2.0, front - 0.45),
+            0xa83a32,
+        ),
+        (
+            [0.05, 0.85, 0.05],
+            DVec3::new(-0.78, board + 0.42, front + 0.02),
+            0x5a4128,
+        ),
+        (
+            [0.05, 0.85, 0.05],
+            DVec3::new(0.78, board + 0.42, front + 0.02),
+            0x5a4128,
+        ),
+        (
+            [1.66, 0.3, 0.05],
+            DVec3::new(0.0, board + 0.7, front + 0.02),
+            0xa83a32,
+        ),
+        (
+            [1.66, 0.06, 0.06],
+            DVec3::new(0.0, board + 0.53, front + 0.03),
+            0xd8b030,
+        ),
+        // The playboard's ledge.
+        (
+            [1.64, 0.03, 0.12],
+            DVec3::new(0.0, board + 0.015, front - 0.02),
+            0x5a4128,
+        ),
+    ];
+    // The front, in stripes.
+    for k in 0..5 {
+        let colour = if k % 2 == 0 { 0xa83a32 } else { 0xe8dcc0 };
+        parts.push((
+            [0.32, board as f32, 0.04],
+            DVec3::new(-0.64 + 0.32 * k as f64, board / 2.0, front + 0.02),
+            colour,
+        ));
+    }
+    boxes(&mut s, booth, 0.0, false, &parts);
+
+    // The people. The juggler and the puppeteer (the shorter, its head under the playboard).
+    let juggler = spawn(&mut s, 1, jug, pi);
+    let player = spawn(&mut s, 0, booth, pi);
+    // The juggler's ring, the children in front; (who, angle round from straight ahead, how
+    // far out).
+    let ring: Vec<(usize, f64, f64)> = vec![
+        (2, -1.0, 2.5),
+        (3, -0.62, 2.8),
+        (10, -0.25, 3.2),
+        (7, 0.62, 2.8),
+        (9, 1.0, 2.5),
+        (4, -0.45, 1.7),
+        (5, 0.7, 2.0),
+    ];
+    let place = |a: f64, r: f64| jug + DVec3::new(a.sin() * r, 0.0, a.cos() * r);
+    let mut crowd = Vec::new();
+    for &(i, a, r) in &ring {
+        let p = place(a, r);
+        crowd.push((i, spawn(&mut s, i, p, facing(p, jug))));
+    }
+    // Watching the puppets.
+    let puppet_crowd = [
+        (6, booth + DVec3::new(-0.9, 0.0, 2.6)),
+        (8, booth + DVec3::new(0.9, 0.0, 2.8)),
+        (11, booth + DVec3::new(0.35, 0.0, 1.9)),
+    ];
+    for &(i, p) in &puppet_crowd {
+        crowd.push((i, spawn(&mut s, i, p, facing(p, booth + DVec3::Y * 1.9))));
+    }
+    let who = |i: usize| crowd.iter().find(|c| c.0 == i).unwrap().1;
+
+    // The hat: upturned on the ground before the juggler, or held by its brim.
+    let hat_parts = |s: &mut Stage| -> Vec<(Entity, Vec3)> {
+        let felt = || StandardMaterial::hex(0x3a3028).with_roughness(0.95);
+        let cyl = |radius: f32, height: f32| Shape::Cylinder {
+            radius,
+            height,
+            segments: 18,
+        };
+        vec![
+            (mesh(s, cyl(0.11, 0.1), felt()), Vec3::Y * -0.05),
+            (mesh(s, cyl(0.18, 0.012), felt()), Vec3::ZERO),
+            (
+                mesh(
+                    s,
+                    cyl(0.096, 0.006),
+                    StandardMaterial::hex(0x1c1510).with_roughness(1.0),
+                ),
+                Vec3::Y * 0.004,
+            ),
+        ]
+    };
+    let hat_spot = jug + DVec3::new(-0.07, 0.1, 0.66);
+    let ground_hat = hat_parts(&mut s);
+    let hand_hat = hat_parts(&mut s);
+    if !off {
+        // The brim in the right fist, the crown under it (the hand's +X up while the palm is
+        // down), the hat out along the fingers.
+        let brim = Vec3::new(0.0, -0.085 - 0.18, 0.0);
+        for &(e, o) in &hand_hat {
+            let up = Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2);
+            s.app.world.entity_mut(e).insert(
+                BoneAttachment::new(juggler, "hand_r")
+                    .with_offset(brim + up * o, up)
+                    .in_fist(),
+            );
+        }
+    }
+    // The coins: from the giver's hand into the hat.
+    let coin = |s: &mut Stage| {
+        mesh(
+            s,
+            Shape::Cylinder {
+                radius: 0.012,
+                height: 0.003,
+                segments: 10,
+            },
+            StandardMaterial::hex(0xd8b450)
+                .with_metallic(1.0)
+                .with_roughness(0.3),
+        )
+    };
+    let coins = [coin(&mut s), coin(&mut s)];
+    // And each in its giver's fist till it is let go.
+    let held_coins = [coin(&mut s), coin(&mut s)];
+    for (k, &e) in held_coins.iter().enumerate() {
+        let giver = who([4, 5][k]);
+        s.app.world.entity_mut(e).insert(
+            BoneAttachment::new(giver, "hand_r")
+                .with_offset(Vec3::new(0.0, -0.1, 0.0), Quat::from_rotation_x(pi / 2.0))
+                .in_fist(),
+        );
+    }
+    let mut let_go: [Option<DVec3>; 2] = [None; 2];
+
+    // As the game drew them before: the balls on their path before the juggler's body, the
+    // puppets on the playboard (the hands down).
+    let mut npc_props: Vec<(bool, u8, Entity)> = Vec::new();
+    if off {
+        for k in 0..3u8 {
+            let colour = [0xc8402e, 0xe0b830, 0x3a7ac0][k as usize];
+            npc_props.push((
+                false,
+                k,
+                mesh(
+                    &mut s,
+                    Shape::Sphere {
+                        radius: 0.04,
+                        segments: 10,
+                    },
+                    StandardMaterial::hex(colour).with_roughness(0.55),
+                ),
+            ));
+        }
+        for k in 0..2u8 {
+            let (robe, cap) = if k == 0 {
+                (0xb0302a, 0xd8b030)
+            } else {
+                (0x2f5f9a, 0xece4d4)
+            };
+            let body = mesh(
+                &mut s,
+                Shape::Cone {
+                    radius: 0.11,
+                    height: 0.3,
+                    segments: 10,
+                },
+                StandardMaterial::hex(robe).with_roughness(0.8),
+            );
+            npc_props.push((true, k, body));
+            let head = mesh(
+                &mut s,
+                Shape::Sphere {
+                    radius: 0.085,
+                    segments: 10,
+                },
+                StandardMaterial::hex(0xe2b48a).with_roughness(0.6),
+            );
+            npc_props.push((true, 10 + k, head));
+            let hat = mesh(
+                &mut s,
+                Shape::Cone {
+                    radius: 0.07,
+                    height: 0.17,
+                    segments: 10,
+                },
+                StandardMaterial::hex(cap).with_roughness(0.7),
+            );
+            npc_props.push((true, 20 + k, hat));
+        }
+    }
+    let npc_ball = |k: u8, t: f64| -> DVec3 {
+        let u = (t / 0.23 + 2.0 * k as f64).rem_euclid(6.0);
+        let (half, v) = if u < 3.0 { (1.0, u) } else { (-1.0, u - 3.0) };
+        let (x, y) = if v < 2.0 {
+            let s = v / 2.0;
+            let (x0, x1) = (half * 0.1, -half * 0.24);
+            (x0 + (x1 - x0) * s, 1.08 + 0.62 * 4.0 * s * (1.0 - s))
+        } else {
+            let s = v - 2.0;
+            let (x0, x1) = (-half * 0.24, -half * 0.1);
+            (
+                x0 + (x1 - x0) * s,
+                1.08 - 0.07 * (s * std::f64::consts::PI).sin(),
+            )
+        };
+        DVec3::new(x, y, -0.32)
+    };
+    let npc_puppet = |k: u8, t: f64| -> (DVec3, f32) {
+        let kf = k as f64;
+        let sign = if k == 0 { -1.0 } else { 1.0 };
+        let mut x = sign * 0.27 + 0.17 * (0.7 * t + kf * 2.1).sin();
+        let mut y = 1.86 + 0.045 * (3.3 * t + kf).sin().abs();
+        if k == 0 {
+            let u = t.rem_euclid(5.0);
+            if u < 0.7 {
+                x += 0.18 * (u / 0.7 * std::f64::consts::PI).sin();
+            }
+        } else {
+            let u = t.rem_euclid(9.0);
+            if (6.0..7.6).contains(&u) {
+                let s = ((u - 6.0) / 1.6 * std::f64::consts::PI).sin();
+                y -= 0.5 * s.min(0.8) / 0.8;
+            }
+        }
+        (
+            DVec3::new(x, y, front - 0.08),
+            0.12 * (1.9 * t + kf).sin() as f32,
+        )
+    };
+
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let lay = 0.3;
+    let juggle = (2.4, 12.4);
+    let bow = 12.8;
+    let clap = (12.7, 15.6);
+    // (who, set off, toss at, back by): a giver walks up, tosses, walks back.
+    let givers = [(4usize, 15.3, 16.6, 19.6), (5usize, 17.0, 18.4, 20.6)];
+    let lift = 20.9;
+    let last = lift + 2.8;
+    let reacts = [
+        (3usize, "gasp", 6.0),
+        (10, "gasp", 6.05),
+        (2, "laugh", 8.0),
+        (7, "laugh", 8.1),
+        (11, "laugh", 4.2),
+        (6, "laugh", 4.3),
+    ];
+    let toss_spot = |k: usize| hat_spot + DVec3::new((k as f64 - 0.5) * 0.36, -0.1, 0.44);
+    let home = |i: usize| {
+        place(
+            ring.iter().find(|r| r.0 == i).unwrap().1,
+            ring.iter().find(|r| r.0 == i).unwrap().2,
+        )
+    };
+    let stills: Vec<(&str, f64)> = vec![
+        ("lay", lay + 0.95),
+        ("puppets", 4.5),
+        ("juggle", 5.2),
+        ("gasp", 6.4),
+        ("juggle_close", 7.13),
+        ("laugh", 8.45),
+        ("puppeteer", 9.3),
+        ("square", 10.0),
+        ("bow", bow + 1.15),
+        ("coin", givers[0].2 + COIN_LET_GO as f64 + 0.04),
+        ("lift", lift + HAT_UP as f64 + 0.05),
+        ("collect", lift + 1.9),
+    ];
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // The juggler and the puppeteer.
+        if !off {
+            let juggling = t >= juggle.0 && t < juggle.1;
+            set(&mut s, juggler, JUGGLE, if juggling { 1.0 } else { 0.0 });
+            set(&mut s, player, PUPPETS, 1.0);
+            if now(lay) {
+                trigger(&mut s, juggler, "lay_hat");
+            }
+            if now(bow) {
+                trigger(&mut s, juggler, "bow");
+            }
+            if now(lift) {
+                trigger(&mut s, juggler, "lift_hat");
+            }
+            for &(i, name, at) in &reacts {
+                if now(at) {
+                    trigger(&mut s, who(i), name);
+                }
+            }
+            for &(i, ..) in &ring {
+                let clapping = t >= clap.0 && t < clap.1;
+                set(&mut s, who(i), CLAP, if clapping { 1.0 } else { 0.0 });
+            }
+        }
+        // The givers walk up to the hat, toss a coin in and walk back.
+        for (k, &(i, go, toss, back)) in givers.iter().enumerate() {
+            let e = who(i);
+            let from = home(i);
+            let to = toss_spot(k);
+            let walk = from.distance(to) / 1.1;
+            let (p, yaw) = if t < go {
+                (from, facing(from, jug))
+            } else if t < go + walk {
+                let u = (t - go) / walk;
+                (from.lerp(to, u), facing(from, to))
+            } else if t < toss + 1.4 {
+                (to, facing(to, hat_spot))
+            } else if t < back {
+                let u = ((t - toss - 1.4) / walk).min(1.0);
+                (
+                    to.lerp(from, u),
+                    if u < 1.0 {
+                        facing(to, from)
+                    } else {
+                        facing(from, jug)
+                    },
+                )
+            } else {
+                (from, facing(from, jug))
+            };
+            let tf = &mut *s.app.world.get_mut::<Transform>(e).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+            if !off && now(toss) {
+                trigger(&mut s, e, "toss_coin");
+            }
+            // The coin: out of the hand at the let-go, into the hat a moment later, in it after.
+            let out_at = toss + COIN_LET_GO as f64;
+            let rot = Quat::from_rotation_y(yaw);
+            let held = !off && t >= toss + 0.2 && t < out_at;
+            {
+                let r = &mut s.app.world.get_mut::<MeshRenderer>(held_coins[k]).unwrap();
+                if r.visible != held {
+                    r.visible = held;
+                }
+            }
+            if held {
+                let_go[k] = Some(
+                    s.app
+                        .world
+                        .get::<GlobalTransform>(held_coins[k])
+                        .unwrap()
+                        .translation(),
+                );
+            }
+            let hand =
+                let_go[k].unwrap_or_else(|| to + (rot * Vec3::new(0.08, 0.84, -0.52)).as_dvec3());
+            let rest = hat_spot + DVec3::new(0.03 * k as f64 - 0.015, -0.03, 0.02);
+            let c = if t < out_at {
+                hidden
+            } else if t < out_at + 0.2 {
+                let u = (t - out_at) / 0.2;
+                hand.lerp(rest, u) + DVec3::Y * (0.12 * 4.0 * u * (1.0 - u))
+            } else if t < lift + HAT_UP as f64 {
+                rest
+            } else {
+                hidden
+            };
+            s.app
+                .world
+                .get_mut::<Transform>(coins[k])
+                .unwrap()
+                .translation = c;
+        }
+        // The hat on the ground from when it is laid till it is picked up (all the while, as
+        // the game drew it), in the hand either side.
+        let down = off || (t >= lay + 1.0 && t < lift + HAT_UP as f64);
+        for &(e, o) in &ground_hat {
+            s.app.world.get_mut::<Transform>(e).unwrap().translation = if down {
+                hat_spot + o.as_dvec3()
+            } else {
+                hidden
+            };
+        }
+        let in_hand = !off
+            && ((t >= lay + 0.3 && t < lay + 1.0) || (t >= lift + HAT_UP as f64 && t < lift + 2.1));
+        for &(e, _) in &hand_hat {
+            let r = &mut s.app.world.get_mut::<MeshRenderer>(e).unwrap();
+            if r.visible != in_hand {
+                r.visible = in_hand;
+            }
+        }
+        // The game's own balls and puppets.
+        let jr = Quat::from_rotation_y(pi);
+        for &(puppet, k, e) in &npc_props {
+            let tf = &mut *s.app.world.get_mut::<Transform>(e).unwrap();
+            if !puppet {
+                let on = t >= juggle.0 && t < juggle.1;
+                tf.translation = if on {
+                    jug + (jr * npc_ball(k, t).as_vec3()).as_dvec3()
+                } else {
+                    hidden
+                };
+                continue;
+            }
+            let (at, lean) = npc_puppet(k % 10, t);
+            let at = booth + (jr * Vec3::new(at.x as f32, at.y as f32, -(at.z as f32))).as_dvec3();
+            let r = Quat::from_rotation_z(lean);
+            let (o, rot) = match k / 10 {
+                0 => (Vec3::ZERO, r),
+                1 => (r * Vec3::Y * 0.21, Quat::IDENTITY),
+                _ => (r * Vec3::Y * 0.33, r),
+            };
+            tf.translation = at + o.as_dvec3();
+            tf.rotation = rot;
+        }
+        s.app.update();
+        if film && f % 2 == 0 {
+            // Cut by the set: the hat laid, the juggling (closing in), the booth, the bow,
+            // the givers, the hat picked up.
+            let ring = |a: f64, r: f64, y: f64| jug + DVec3::new(a.sin() * r, y, a.cos() * r);
+            let ease = |a: f64, b: f64| ((t - a) / (b - a)).clamp(0.0, 1.0);
+            let (eye, target) = if t < juggle.0 {
+                (ring(0.12, 3.3, 1.6), jug + DVec3::new(0.0, 0.85, 0.3))
+            } else if t < 8.0 {
+                let u = ease(juggle.0, 8.0);
+                (
+                    ring(0.05 + 0.1 * u, 3.4 - 1.2 * u, 1.5),
+                    jug + DVec3::new(0.0, 1.3, 0.0),
+                )
+            } else if t < juggle.1 {
+                let u = ease(8.0, juggle.1);
+                (
+                    booth + DVec3::new(-0.6 + 0.5 * u, 1.75, 2.8 - 0.4 * u),
+                    booth + DVec3::new(0.0, 1.9, 0.4),
+                )
+            } else if t < givers[0].1 {
+                (ring(0.05, 3.6, 1.6), jug + DVec3::new(0.0, 1.0, 0.3))
+            } else if t < lift {
+                let p = toss_spot(0);
+                let u = ease(givers[0].1, lift);
+                (
+                    p + DVec3::new(-2.0, 1.6, 0.4 - 0.3 * u),
+                    p + DVec3::new(0.0, 0.7, -0.35),
+                )
+            } else {
+                (ring(0.1, 3.1, 1.6), jug + DVec3::new(0.0, 0.95, 0.3))
+            };
+            s.shoot(&out.join(format!("busk_{:03}.png", f / 2)), eye, target);
+            continue;
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let j = jug;
+            // Round the ring from straight ahead of the juggler, `a` radians, `r` out.
+            let round = |a: f64, r: f64, y: f64| j + DVec3::new(a.sin() * r, y, a.cos() * r);
+            // Looking at a face in the ring from in front of it, toward the juggler.
+            let at_face = |p: DVec3| {
+                let to = (jug - p).normalize();
+                (p + to * 1.7 + DVec3::Y * 1.5, p + DVec3::Y * 1.38)
+            };
+            let (eye, target) = match name {
+                "lay" | "lift" => (round(0.12, 2.4, 1.15), j + DVec3::new(0.0, 0.5, 0.35)),
+                "collect" => (round(0.1, 2.3, 1.65), j + DVec3::new(0.0, 1.25, 0.2)),
+                "juggle" => (round(0.05, 2.8, 1.45), j + DVec3::new(0.0, 1.3, 0.0)),
+                "juggle_close" => (round(0.12, 1.9, 1.5), j + DVec3::new(0.0, 1.35, 0.1)),
+                "bow" => (round(0.05, 3.1, 1.3), j + DVec3::new(0.0, 1.0, 0.0)),
+                "gasp" => at_face(s.at(who(3))),
+                "laugh" => at_face(s.at(who(2))),
+                "puppets" => (
+                    booth + DVec3::new(-0.25, 1.75, 2.4),
+                    booth + DVec3::new(0.0, 1.95, 0.4),
+                ),
+                "puppeteer" => (
+                    booth + DVec3::new(1.6, 2.4, -2.2),
+                    booth + DVec3::new(0.0, 1.7, 0.2),
+                ),
+                "square" => (DVec3::new(3.5, 4.0, 6.5), DVec3::new(0.0, 1.2, -2.4)),
+                _ => (
+                    toss_spot(0) + DVec3::new(-1.6, 1.2, 0.2),
+                    toss_spot(0) + DVec3::new(0.0, 0.55, -0.25),
+                ),
             };
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
                 .max(1.0)

@@ -7,6 +7,7 @@ pub mod attach;
 pub mod autorig;
 pub mod body;
 pub mod build;
+pub mod busk;
 pub mod bvh;
 pub mod character;
 pub mod clip;
@@ -133,6 +134,7 @@ impl Plugin for AnimationPlugin {
             .init_resource::<fields::Fields>()
             .init_resource::<haul::Hauling>()
             .init_resource::<lamp::Lamplighting>()
+            .init_resource::<busk::Busking>()
             .init_asset::<SkinnedMesh>()
             // Written and read here; registering them again is a no-op with WorldPlugin.
             .add_message::<AnimationTrigger>()
@@ -236,10 +238,14 @@ impl Plugin for AnimationPlugin {
                     haul::ease_haul,
                     lamp::play_lamp,
                     lamp::ease_lamp,
+                    busk::play_busk,
+                    busk::ease_busk,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),
                 animator::evaluate_animators.in_set(AnimSet::Graph),
+                // After the graph fires the throws, before the balls are placed by them.
+                busk::keep_the_beat.after(AnimSet::Graph),
                 fur_coat::export_fur_coats.after(AnimSet::Graph),
                 // After the graph so the events it fires aren't cleared before they are
                 // published; `downed` takes effect the next frame.

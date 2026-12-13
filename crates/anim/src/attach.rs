@@ -1,6 +1,7 @@
 //! Bone sockets: props, weapons and effects that follow a bone of an animated character.
 
 use engine_core::prelude::*;
+use engine_world::animation::AnimationParams;
 
 use crate::animator::Animator;
 use crate::grip::{HeldItems, fist_correction, side_of};
@@ -172,6 +173,7 @@ pub(crate) fn attachment_system(
             Ref<GlobalTransform>,
             Option<&Retarget>,
             Option<Ref<HeldItems>>,
+            Option<&AnimationParams>,
         ),
         (Without<BoneAttachment>, Without<HoePart>),
     >,
@@ -182,7 +184,7 @@ pub(crate) fn attachment_system(
         let Some((pos, rot, scale)) = characters
             .get(part.person)
             .ok()
-            .and_then(|(animator, owner, ..)| hoe_pose(part, animator, &owner))
+            .and_then(|(animator, owner, .., params)| hoe_pose(part, animator, &owner, params))
         else {
             continue;
         };
@@ -192,7 +194,7 @@ pub(crate) fn attachment_system(
         *gt = GlobalTransform::from(*t);
     }
     for (attach, mut t, mut gt) in &mut q {
-        let Some((animator, owner, retarget, held)) =
+        let Some((animator, owner, retarget, held, _)) =
             attach.target.and_then(|e| characters.get(e).ok())
         else {
             continue;

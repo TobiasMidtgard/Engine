@@ -8,7 +8,8 @@
 //! is doing: the `effort`, `brace`, `flex` and `strike` curves and the `move_effort`
 //! parameter squint the eyes, lower and knit the brows and pull the mouth into a grimace, the
 //! `shout` curve opens the mouth wide in a snarl (a war cry), the `fear` curve widens the eyes
-//! and lifts the brows (hands up), and a body gone limp (`Ragdoll` weight, or a clip's `slack`
+//! and lifts the brows (hands up), the `laugh` curve opens the jaw and lifts the cheeks and
+//! the corners of the mouth, and a body gone limp (`Ragdoll` weight, or a clip's `slack`
 //! curve: a death played as a clip) lets its lids droop
 //! and its jaw hang.
 //!
@@ -362,6 +363,8 @@ pub struct FaceInputs {
     pub shout: f32,
     /// Afraid (hands up, kneeling), 0..1: the eyes wide, the inner brows up.
     pub fear: f32,
+    /// Laughing, 0..1: the jaw open, the cheeks and the mouth's corners up, the eyes narrowed.
+    pub laugh: f32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -519,6 +522,12 @@ impl Face {
         c.corners_out += 0.004 * shout + 0.003 * fear;
         c.squint = (c.squint + 0.4 * shout).min(1.0) * (1.0 - fear);
         c.wide = c.wide.max(0.8 * fear);
+        let laugh = input.laugh.clamp(0.0, 1.0) * x * (1.0 - l);
+        c.jaw = c.jaw.max(0.55 * laugh);
+        c.cheeks += 0.004 * laugh;
+        c.corners_up += 0.005 * laugh;
+        c.corners_out += 0.003 * laugh;
+        c.squint = c.squint.max(0.5 * laugh);
         s.controls
     }
 }
@@ -577,6 +586,7 @@ pub(crate) fn face_system(targets: Query<&GlobalTransform>, mut q: Query<FaceQue
             talk,
             shout: animator.curve("shout"),
             fear: animator.curve("fear"),
+            laugh: animator.curve("laugh"),
         };
         let controls = face.update(animator.dt, input);
         rig.apply(&controls, &mut retarget.model);
@@ -812,6 +822,7 @@ pub(crate) fn appearance_face_system(
             talk,
             shout: animator.curve("shout"),
             fear: animator.curve("fear"),
+            laugh: animator.curve("laugh"),
         };
         let controls = face.update(animator.dt, input);
         controls.write_arkit(&mut out);

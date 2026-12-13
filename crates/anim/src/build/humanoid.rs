@@ -27,6 +27,7 @@ use crate::skin::SkinnedMesh;
 use crate::xform::Xf;
 
 mod acts;
+mod busk;
 mod cast;
 mod chores;
 mod fields;
@@ -46,6 +47,12 @@ mod wounded;
 pub use acts::{
     BUCKET_THROW, CARRY, HANDS_UP, SHOUT, SHOUTING, SPRING, SPRINGING, SURRENDER, SURRENDER_DOWN,
     SURRENDER_UP, SURRENDERED, THROW, THROW_RELEASE, WEAPON_DROP,
+};
+pub use busk::{
+    BUSK_TRIGGERS, COIN_LET_GO, GASP_CLIP, HAT_UP, JUGGLE, JUGGLE_BEAT, JUGGLE_HANDS,
+    JUGGLE_INSIDE, JUGGLE_OUTSIDE, JUGGLE_PEAK, JUGGLE_THROWS, JUGGLING, LAUGH_CLIP, LAY_HAT_CLIP,
+    LIFT_HAT_CLIP, PUPPET_HANDS, PUPPETEERING, PUPPETS, TAKE_A_BOW_CLIP, THROW_EVENT_BEAT,
+    TOSS_COIN_CLIP, juggling_fist, puppet_hand,
 };
 pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, CHANNELING_PARAM};
 pub use fields::{
@@ -4482,6 +4489,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(fields::clips(s))
     .chain(haul::clips(s))
     .chain(lamp::clips(s))
+    .chain(busk::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4844,6 +4852,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = haul::layers(leaning);
     // The lamplighter's pole, carried, and reaching up held.
     let leaning = lamp::layers(leaning);
+    // Street players: juggling, and the glove puppets worked over the head.
+    let leaning = busk::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

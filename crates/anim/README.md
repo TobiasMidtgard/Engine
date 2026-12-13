@@ -642,6 +642,19 @@ compresses and stretches.
   trigger seen it reaches up and holds. The wick burns while the game's `pole_flame` is up,
   or without it after `light_lamp` until `snuff_lamp`. `generated_shots lamps <rocketbox
   dir>` films a dusk street, one lighting and one putting out (`LAMPS_OFF`, `LAMPS_FILM`).
+- **Street players (`busk.rs`, `build/humanoid/busk.rs`).** `juggle` keeps a three-ball
+  cascade going: the hands throw from the inside and catch at the outside on the beat
+  (`JUGGLE_BEAT`, events `juggle_throw_r` / `juggle_throw_l`), the eyes up on the balls.
+  The balls (`Tool::Balls`) are this crate's: each flies the arc two beats of free fall make
+  (`JUGGLE_PEAK`) from one fist to the other and rides in the palm between, timed by a
+  clock (`juggle_clock`) that the throws set right. `puppets` works a glove puppet on each
+  hand up over the head (`Tool::Puppets`, a king and a fool), one scurrying and thwacking,
+  the other ducking out of sight and popping up; the booth's playboard should be a little
+  over the puppeteer's head. Triggers: `lay_hat` and `lift_hat` squat to the upturned hat
+  0.66 m ahead (on the ground at 1.0 s, off it at `HAT_UP`), `bow` sweeps the arm into a
+  deep bow, `toss_coin` lets the coin go at `COIN_LET_GO`, `laugh` (head back, shoulders
+  shaking, the face's `laugh` curve) and `gasp` (hands to the mouth, the `fear` curve).
+  `generated_shots busker <rocketbox dir>` films a market square (`BUSK_OFF`, `BUSK_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

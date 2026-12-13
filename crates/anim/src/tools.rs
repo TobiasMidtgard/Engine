@@ -10,8 +10,9 @@
 //! cabbage to pelt them with, a battledore to beat the washing, a piece of linen between the
 //! hands to peg out or take in, the washing in a basket on the hip, a crier's handbell and
 //! proclamation, rolled or open, a sower's seed-lip, a reaper's sickle, a sheaf being bound, a
-//! pail in each hand, the well's windlass handle, a crate, a barrel or a sack being hauled ([`crate::build::humanoid::COOK`] and the
-//! rest).
+//! pail in each hand, the well's windlass handle, a crate, a barrel or a sack being hauled, a
+//! lamplighter's pole, a juggler's three balls and a glove puppet on each of a puppeteer's
+//! hands ([`crate::build::humanoid::COOK`] and the rest).
 //! Taken up when the parameter rises, gone when it drops.
 
 use engine_core::prelude::*;
@@ -25,13 +26,15 @@ use crate::build::humanoid::{
     BARREL, CARRYING_BASKET, CARRYING_LAUNDRY, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING,
     FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP,
     HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT, HOLDING_POLE, HOLDING_RING,
-    HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, LAUNDRY_BASKET, LAUNDRY_ON_HIP,
-    LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS,
-    PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP, RAISING_CUP, REAP_HELD,
-    REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS,
-    SERVE, SKIPPING, SOWING, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
+    HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, JUGGLING, LAUNDRY_BASKET,
+    LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT,
+    PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP,
+    PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK,
+    SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, WASHING, WATCH,
+    WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
+use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::grip::{GripPresets, HeldItems};
 use crate::xform::Xf;
 
@@ -98,6 +101,11 @@ pub enum Tool {
     Pole {
         lit: bool,
     },
+    /// A juggler's three balls, in the cascade or in the hands.
+    Balls,
+    /// A glove puppet on each hand, worked over the head: a king in red and gold on the left,
+    /// a fool in blue on the right.
+    Puppets,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -170,6 +178,8 @@ enum PartKind {
     PoleCap,
     PoleWick,
     PoleFlame,
+    /// A juggled ball (which of the three).
+    Ball(usize),
 }
 
 /// How far the linen hangs from the hands, and the proclamation (m).
@@ -561,6 +571,107 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
             }
             parts
         }
+        Tool::Puppets => {
+            // Worn over the hand, the fingers up in the head: the robe from the wrist up to the
+            // neck, the head on the fingertips, its face (and nose) out of the palm, the
+            // little hands out at the sides, a hat on top.
+            let mut parts = Vec::new();
+            let skin = || StandardMaterial::hex(0xe8b896).with_roughness(0.6);
+            let flip = Quat::from_rotation_x(std::f32::consts::PI);
+            for (bone, palm, robe, hat) in [
+                ("hand_l", Vec3::X, 0xa8302a, 0xd8b030),
+                ("hand_r", Vec3::NEG_X, 0x2f5f9a, 0xece4d4),
+            ] {
+                let cloth = |hex: u32| StandardMaterial::hex(hex).with_roughness(0.9);
+                let up = Vec3::NEG_Y;
+                parts.push((
+                    bone,
+                    Shape::Cone {
+                        radius: 0.095,
+                        height: 0.3,
+                        segments: 14,
+                    },
+                    cloth(robe),
+                    up * 0.0,
+                    flip,
+                ));
+                // A collar where the robe meets the head.
+                parts.push((
+                    bone,
+                    Shape::Torus {
+                        radius: 0.035,
+                        tube: 0.014,
+                        segments: 14,
+                    },
+                    cloth(hat),
+                    up * 0.135,
+                    Quat::IDENTITY,
+                ));
+                let head = up * 0.2;
+                parts.push((
+                    bone,
+                    Shape::Sphere {
+                        radius: 0.062,
+                        segments: 14,
+                    },
+                    skin(),
+                    head,
+                    Quat::IDENTITY,
+                ));
+                parts.push((
+                    bone,
+                    Shape::Sphere {
+                        radius: 0.016,
+                        segments: 8,
+                    },
+                    StandardMaterial::hex(0xd07060).with_roughness(0.6),
+                    head + palm * 0.062,
+                    Quat::IDENTITY,
+                ));
+                for side in [-1.0f32, 1.0] {
+                    // The eyes, and the little hands at the sides.
+                    parts.push((
+                        bone,
+                        Shape::Sphere {
+                            radius: 0.008,
+                            segments: 6,
+                        },
+                        StandardMaterial::hex(0x1a1410),
+                        head + palm * 0.052 + Vec3::Z * (0.024 * side) + up * 0.02,
+                        Quat::IDENTITY,
+                    ));
+                    parts.push((
+                        bone,
+                        Shape::Sphere {
+                            radius: 0.024,
+                            segments: 8,
+                        },
+                        skin(),
+                        up * 0.08 + Vec3::Z * (0.1 * side) + palm * 0.02,
+                        Quat::IDENTITY,
+                    ));
+                }
+                // The king's crown, the fool's cap.
+                parts.push((
+                    bone,
+                    Shape::Cone {
+                        radius: 0.05,
+                        height: 0.11,
+                        segments: 10,
+                    },
+                    if bone == "hand_l" {
+                        StandardMaterial::hex(hat)
+                            .with_metallic(1.0)
+                            .with_roughness(0.3)
+                    } else {
+                        cloth(hat)
+                    },
+                    up * 0.29,
+                    flip,
+                ));
+            }
+            parts
+        }
         // The staff stands on the ground (a [`HoePart`]), not in the fist's frame.
         _ => Vec::new(),
     }
@@ -592,6 +703,10 @@ pub(crate) fn take_up_tools(
             Some(Tool::Load(Load::from_index(
                 params.get(LOAD_KIND).round().max(0.0) as usize,
             )))
+        } else if params.get(PUPPETEERING) > 0.5 {
+            Some(Tool::Puppets)
+        } else if params.get(JUGGLING) > 0.5 {
+            Some(Tool::Balls)
         } else if params.get(HOLDING_POLE) > 0.5 {
             Some(Tool::Pole {
                 lit: params.get(POLE_LIT) > 0.5,
@@ -822,7 +937,8 @@ pub(crate) fn take_up_tools(
                 | Tool::Bell
                 | Tool::Scroll
                 | Tool::Sickle
-                | Tool::Pails { .. }),
+                | Tool::Pails { .. }
+                | Tool::Puppets),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
@@ -1094,6 +1210,30 @@ pub(crate) fn take_up_tools(
                     parts.push(part.id());
                 }
             }
+            Some(Tool::Balls) => {
+                for k in 0..BALLS {
+                    let color = [0xc0392b, 0xe0b030, 0x2c6fb0][k % 3];
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(
+                                    Shape::Sphere {
+                                        radius: BALL_RADIUS,
+                                        segments: 14,
+                                    },
+                                    StandardMaterial::hex(color).with_roughness(0.7),
+                                ),
+                                HoePart {
+                                    person,
+                                    kind: PartKind::Ball(k),
+                                },
+                            ))
+                            .id(),
+                    );
+                }
+            }
             Some(tool @ (Tool::SeedLip | Tool::Sheaf | Tool::Crank)) => {
                 let straw = || StandardMaterial::hex(0xc9a24e).with_roughness(0.95);
                 let set: Vec<(Shape, StandardMaterial, PartKind)> = match tool {
@@ -1244,6 +1384,7 @@ pub(crate) fn hoe_pose(
     part: &HoePart,
     animator: &Animator,
     owner: &GlobalTransform,
+    params: Option<&AnimationParams>,
 ) -> Option<(DVec3, Quat, Vec3)> {
     let s = &animator.skeleton;
     let fist_of = |bone: &str| -> Option<DVec3> {
@@ -1341,6 +1482,18 @@ pub(crate) fn hoe_pose(
         }
         PartKind::PoleShaft | PartKind::PoleCap | PartKind::PoleWick | PartKind::PoleFlame => {
             return pole_pose(part.kind, animator, owner);
+        }
+        PartKind::Ball(k) => {
+            // In the animator's model space, where the hands' path is.
+            let fist = |bone: &str| -> Option<Vec3> {
+                let hand = *animator.model.get(s.index_of(bone)?)?;
+                Some(hand.t + hand.r * GRIP)
+            };
+            let fists = [fist("hand_l")?, fist("hand_r")?];
+            let clock = params.map_or(0.0, |p| p.get(JUGGLE_CLOCK));
+            let at = ball_at(k, clock, fists);
+            let (at, _) = animator_world(owner, Xf::from_tr(at, Quat::IDENTITY));
+            return Some((at, Quat::IDENTITY, Vec3::ONE));
         }
         PartKind::LipBody | PartKind::LipSeed => {
             // On the belly, turning with the hips.
