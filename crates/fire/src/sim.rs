@@ -954,6 +954,7 @@ pub fn emit_outputs(
                 let mut consumed = 0.0f32;
                 let mut glow = 0.0f32;
                 let mut darkness = 0.0f32;
+                let mut share = 0.0f32;
                 let mut moisture = 0.0f32;
                 let mut flame = 0.0f32;
                 let mut weight_pos = DVec3::ZERO;
@@ -984,6 +985,7 @@ pub fn emit_outputs(
                             * b.smoke_share;
                         glow += c.glow;
                         darkness += b.smoke_darkness;
+                        share += b.smoke_share;
                         moisture += c.effective_moisture();
                         flame = flame.max(c.flame_length());
                         weight_pos += p * c.hrr.max(1.0) as f64;
@@ -1019,10 +1021,11 @@ pub fn emit_outputs(
                 tile_centroid += pos * hrr as f64;
                 tile_sq += pos.length_squared() * hrr as f64;
                 // Smoke: flaming smoke rises hot; coals and wet fuel give whiter, cooler smoke.
-                // Grass coals only wisp: they glow for a minute after the flames, and more smoke
-                // than this lies over the burnt ground behind the front as a low brown bank.
+                // Coals only wisp, grass coals least (by how smoky the fuel burns): they glow for
+                // a minute after the flames, and more smoke than this, cool and low, lay over the
+                // burnt ground behind a grass front as a bank the camera stood in.
                 let moisture = moisture / n;
-                let smolder = (glow / n) * 0.00012 * B as f32 * B as f32 * area * dt;
+                let smolder = (glow / n) * 0.00006 * (share / n) * B as f32 * B as f32 * area * dt;
                 let mass = consumed * settings.smoke_yield + smolder;
                 if mass > 0.0 {
                     let steam = (moisture / 0.6).clamp(0.0, 1.0);

@@ -131,7 +131,7 @@ impl Default for FireSettings {
             damage_per_second: 25.0,
             max_lights: 8,
             light_lm_per_kw: 30.0,
-            smoke_yield: 0.06,
+            smoke_yield: 0.025,
             max_tiles: 4096,
             new_tiles_per_step: 2,
             view_distance_m: 1500.0,

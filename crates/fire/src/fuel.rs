@@ -77,7 +77,7 @@ impl FuelKind {
                 glow_secs: 4.0,
                 smoke_darkness: 0.35,
                 embers: 0.4,
-                smoke_share: 0.4,
+                smoke_share: 0.25,
             },
             FuelKind::Litter => FuelBehavior {
                 burn_secs: 25.0,
@@ -86,7 +86,7 @@ impl FuelKind {
                 glow_secs: 30.0,
                 smoke_darkness: 0.45,
                 embers: 0.3,
-                smoke_share: 0.6,
+                smoke_share: 0.4,
             },
             FuelKind::Brush => FuelBehavior {
                 burn_secs: 35.0,
@@ -95,7 +95,7 @@ impl FuelKind {
                 glow_secs: 30.0,
                 smoke_darkness: 0.55,
                 embers: 1.5,
-                smoke_share: 0.8,
+                smoke_share: 0.6,
             },
             FuelKind::Wood => FuelBehavior {
                 burn_secs: 150.0,

@@ -318,7 +318,16 @@ fn fs_smoke(in: VsOut) -> @location(0) vec4<f32> {
                 // Thin smoke is eroded half as much: eaten down to the noise's peaks it was left
                 // as loose round puffs hanging in the air, where a thinning plume is a veil.
                 let e = saturate(gaps * 1.6 - 0.35) * mix(1.25, 0.7, lumps) * min(detail, 1.0) * mix(0.9, 0.55, fog) * sqrt(fine) * (1.0 - 0.5 * thin);
-                k *= saturate((d - e) / max(1.0 - e, 1e-3)) / max(d, 1e-4);
+                let cut = saturate((d - e) / max(1.0 - e, 1e-3)) / max(d, 1e-4);
+                // Thin smoke (most of an outdoor plume: a few tenths per meter) cut by that
+                // threshold kept only the noise's peaks: popcorn puffs scattered over the sky
+                // where the smoke is a thin continuous veil. It is shaded by the noise instead,
+                // thicker in the billows and thinner between them, about as much smoke in all,
+                // never holed.
+                let ridge = smoothstep(0.2, 0.85, 1.0 - gaps);
+                let veil = mix(1.0, 0.06 + 2.0 * ridge * sqrt(ridge), min(detail, 1.0));
+                let veiled = (1.0 - smoothstep(0.08, 0.5, d)) * (1.0 - fog);
+                k *= mix(cut, veil, veiled);
                 crease = mix(1.0, mix(0.5, 1.15, 1.0 - gaps), min(detail, 1.0));
             }
             var m = mask;

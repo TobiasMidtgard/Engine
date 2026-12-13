@@ -58,7 +58,9 @@ shadowed volumes.
   scene's shadow map, softened by about a cell and taken only partly from the light that
   bounced around inside the smoke, so a tree's shadow falls through a plume as a soft shaft
   rather than a sharp dark copy of its crown), sky light from above and ground light from below, and firelight. Fine
-  billows are added with noise (fading out with distance), the march stops at the scene's
+  billows are added with noise (fading out with distance): dense smoke is eroded into round
+  billows, thin smoke (most of an outdoor plume) is only shaded thicker and thinner by the
+  noise, never cut into holes, so it stays a continuous veil instead of scattered puffs. The march stops at the scene's
   depth, and the result is fogged like the rest of the scene. Motion between simulation steps
   is blended so it stays smooth at any frame rate.
 - **Eddies in the wind:** the wind smoke feels has gusts that swing its direction too
