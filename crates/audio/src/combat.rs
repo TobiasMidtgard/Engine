@@ -18,6 +18,7 @@
 //! [`AttackWindow`] snapping from its active phase into a cancel with no blow landed.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
@@ -28,8 +29,10 @@ use engine_world::{
     GroundContact, ItemClass, Loadout, MeleeContact, MeleeJudge,
 };
 
+use crate::animal_takes::{Cut, TakeFile, TakeSound};
 use crate::dsp::{Biquad, Noise, Resonator, soft_clip};
 use crate::mixer::Sound;
+use crate::recordings::Recordings;
 use crate::systems::clock_for;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 
@@ -458,6 +461,9 @@ pub struct MeleeHitSound {
     pool: [Resonator; 8],
     pool_next: usize,
     blow: Blow,
+    /// Recorded layers (`recorded`), each from a sample.
+    takes: Vec<(u32, TakeSound)>,
+    scratch: Vec<f32>,
 }
 
 impl MeleeHitSound {
@@ -476,6 +482,8 @@ impl MeleeHitSound {
             pool: [Resonator::default(); 8],
             pool_next: 0,
             blow,
+            takes: Vec::new(),
+            scratch: Vec::new(),
         };
         s.build();
         s.len = s.len.max((0.1 * fs) as u32);
@@ -855,8 +863,148 @@ impl MeleeHitSound {
     }
 }
 
+impl MeleeHitSound {
+    /// Lays real recordings (`assets/audio/combat.json`) under the synthesis: blades
+    /// clashing, a shield's face, punches into meat and the wet of a cut, chains for mail,
+    /// struck steel for plate, an axe in wood. The synthesis is turned down under them.
+    pub fn recorded(mut self, recordings: &mut Recordings, wait: bool) -> Self {
+        let b = self.blow;
+        let edged = b.striker.edged();
+        let hard = b.strength.clamp(0.3, 1.4).powf(0.7);
+        let mut layers: Vec<(&str, f32, f32)> = Vec::new();
+        match b.struck {
+            Struck::Steel => layers.push(("clash", 0.055, 0.9)),
+            Struck::Shield => {
+                layers.push(("shield", 0.045, 0.8));
+                layers.push(("wood", 0.04, 0.5));
+            }
+            Struck::Wood => {
+                if matches!(b.striker, Striker::Axe | Striker::GreatAxe) {
+                    layers.push(("chop", 0.11, 0.7));
+                } else {
+                    layers.push(("wood", 0.07, 0.5));
+                }
+            }
+            Struck::Plate | Struck::Metal => layers.push(("plate", 0.035, 0.9)),
+            Struck::Mail => {
+                layers.push(("rings", 0.03, 0.7));
+                layers.push(("punch", 0.035, 0.4));
+            }
+            Struck::Flesh | Struck::Cloth | Struck::Padded => {
+                let soft = if b.struck == Struck::Padded { 0.7 } else { 1.0 };
+                layers.push(("punch", 0.07 * soft, 0.4));
+                if edged
+                    && b.clean > 0.4
+                    && matches!(b.kind, DamageKind::Slash | DamageKind::Pierce)
+                {
+                    layers.push(("cut", 0.045 * b.clean, 0.5));
+                }
+            }
+            Struck::Stone => {}
+        }
+        let mut rng = Noise::new(self.rng.next_u32() as u64 | 1);
+        let mut played = false;
+        for (species, rms, most) in layers {
+            if let Some(t) = take(
+                self.fs,
+                species,
+                rms * hard,
+                most,
+                recordings,
+                wait,
+                &mut rng,
+            ) {
+                let end = (t.secs(self.fs) * self.fs) as u32 + 1;
+                self.len = self.len.max(end);
+                self.takes.push((0, t));
+                played = true;
+            }
+        }
+        if played {
+            self.gain *= 0.7;
+        }
+        self
+    }
+}
+
+/// Recorded combat takes (`assets/audio/combat.json`), by species.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/combat.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/combat.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
+/// A recorded `species` take, `rms` loud and at most `most` s long (from the combat takes,
+/// or the work takes for an axe in wood); none if it isn't loaded.
+pub fn take(
+    fs: f32,
+    species: &str,
+    rms: f32,
+    most: f32,
+    recordings: &mut Recordings,
+    wait: bool,
+    rng: &mut Noise,
+) -> Option<TakeSound> {
+    let all: Vec<(&'static TakeFile, Cut)> = takes()
+        .iter()
+        .chain(crate::work::takes().iter())
+        .filter(|t| t.species == species)
+        .flat_map(|t| t.cuts.iter().map(move |c| (t, *c)))
+        .collect();
+    if all.is_empty() {
+        return None;
+    }
+    for (t, _) in &all {
+        recordings.get(&t.path());
+    }
+    let (file, mut cut) = all[rng.next_u32() as usize % all.len()];
+    let rec = if wait {
+        recordings.wait(&file.path(), 5.0)
+    } else {
+        recordings.loaded(&file.path())
+    }?;
+    cut.end = cut.end.min(cut.start + most);
+    TakeSound::filtered(
+        fs,
+        &rec,
+        cut,
+        rng.range(0.94, 1.06),
+        (rms / cut.rms.max(1e-5)).min(10.0),
+        file.highpass_hz,
+    )
+}
+
 impl Sound for MeleeHitSound {
     fn fill(&mut self, out: &mut [f32]) -> usize {
+        let n = self.synth(out);
+        let t0 = self.t - n as u32;
+        for (start, take) in &mut self.takes {
+            let from = start.saturating_sub(t0) as usize;
+            if from < n {
+                self.scratch.clear();
+                self.scratch.resize(n - from, 0.0);
+                let got = take.fill(&mut self.scratch);
+                for (o, v) in out[from..from + got].iter_mut().zip(&self.scratch) {
+                    *o += v;
+                }
+            }
+        }
+        n
+    }
+}
+
+impl MeleeHitSound {
+    fn synth(&mut self, out: &mut [f32]) -> usize {
         let fs = self.fs;
         for (i, o) in out.iter_mut().enumerate() {
             if self.t >= self.len {
@@ -1108,10 +1256,11 @@ pub(crate) fn melee_sounds(
     colliders: Query<&Collider>,
     scales: Query<&LocalTimeScale>,
     env: Env,
-    time: Res<Time>,
+    (time, mut recordings): (Res<Time>, ResMut<Recordings>),
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<CombatAudio>,
 ) {
+    let wait = audio.is_offline();
     if !audio.is_running() || !settings.combat {
         damage.clear();
         contacts.clear();
@@ -1195,7 +1344,7 @@ pub(crate) fn melee_sounds(
             .clean(hit.map_or(0.6, |h| h.cut_quality));
         let seed = audio.next_seed();
         let voice = audio.play(
-            MeleeHitSound::new(fs, blow, seed),
+            MeleeHitSound::new(fs, blow, seed).recorded(&mut recordings, wait),
             PlayOptions::at(d.point)
                 .range(2.0, HIT_RANGE_M)
                 .clock(clock_for(Some(d.target), &scales))
@@ -1295,7 +1444,7 @@ pub(crate) fn melee_sounds(
                 let blow = Blow::new(striker, struck, 1.0).clean(0.3);
                 let seed = audio.next_seed();
                 let voice = audio.play(
-                    MeleeHitSound::new(fs, blow, seed),
+                    MeleeHitSound::new(fs, blow, seed).recorded(&mut recordings, wait),
                     PlayOptions::at(point)
                         .range(2.0, HIT_RANGE_M)
                         .clock(clock_for(Some(e), &scales))

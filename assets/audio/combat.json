@@ -1,0 +1,584 @@
+{
+ "files": [
+  {
+   "species": "clash",
+   "calls": [
+    "clash"
+   ],
+   "file": "audio/foley/combat/fenodyrie_swords_568790.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.595,
+     "end": 1.83,
+     "rms": 0.17349,
+     "snr": 55.9
+    },
+    {
+     "start": 2.315,
+     "end": 3.015,
+     "rms": 0.17957,
+     "snr": 56.2
+    },
+    {
+     "start": 16.145,
+     "end": 16.63,
+     "rms": 0.14854,
+     "snr": 54.5
+    },
+    {
+     "start": 23.805,
+     "end": 24.09,
+     "rms": 0.16955,
+     "snr": 55.7
+    },
+    {
+     "start": 29.975,
+     "end": 30.675,
+     "rms": 0.17294,
+     "snr": 55.9
+    },
+    {
+     "start": 33.085,
+     "end": 33.48,
+     "rms": 0.15595,
+     "snr": 55.0
+    },
+    {
+     "start": 52.425,
+     "end": 52.73,
+     "rms": 0.15377,
+     "snr": 54.8
+    },
+    {
+     "start": 53.365,
+     "end": 53.96,
+     "rms": 0.17751,
+     "snr": 56.1
+    },
+    {
+     "start": 60.235,
+     "end": 60.9,
+     "rms": 0.14965,
+     "snr": 54.6
+    },
+    {
+     "start": 67.015,
+     "end": 67.33,
+     "rms": 0.17297,
+     "snr": 55.9
+    }
+   ]
+  },
+  {
+   "species": "clash",
+   "calls": [
+    "clash"
+   ],
+   "file": "audio/foley/combat/rileyb711_swords_708196.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 2.045,
+     "end": 2.28,
+     "rms": 0.01547,
+     "snr": 46.5
+    },
+    {
+     "start": 2.975,
+     "end": 3.19,
+     "rms": 0.01188,
+     "snr": 44.2
+    },
+    {
+     "start": 5.015,
+     "end": 5.24,
+     "rms": 0.02106,
+     "snr": 49.2
+    },
+    {
+     "start": 7.035,
+     "end": 7.26,
+     "rms": 0.01797,
+     "snr": 47.8
+    },
+    {
+     "start": 7.375,
+     "end": 7.6,
+     "rms": 0.01546,
+     "snr": 46.5
+    },
+    {
+     "start": 7.655,
+     "end": 7.89,
+     "rms": 0.00982,
+     "snr": 42.5
+    },
+    {
+     "start": 8.445,
+     "end": 8.66,
+     "rms": 0.01369,
+     "snr": 45.4
+    },
+    {
+     "start": 9.275,
+     "end": 9.5,
+     "rms": 0.01658,
+     "snr": 47.1
+    },
+    {
+     "start": 9.595,
+     "end": 9.79,
+     "rms": 0.00892,
+     "snr": 41.7
+    },
+    {
+     "start": 10.005,
+     "end": 10.18,
+     "rms": 0.01083,
+     "snr": 43.4
+    },
+    {
+     "start": 10.255,
+     "end": 10.48,
+     "rms": 0.0202,
+     "snr": 48.8
+    },
+    {
+     "start": 10.935,
+     "end": 11.15,
+     "rms": 0.01267,
+     "snr": 44.7
+    },
+    {
+     "start": 11.705,
+     "end": 11.92,
+     "rms": 0.01654,
+     "snr": 47.1
+    },
+    {
+     "start": 11.945,
+     "end": 12.18,
+     "rms": 0.01301,
+     "snr": 45.0
+    },
+    {
+     "start": 12.415,
+     "end": 12.66,
+     "rms": 0.01681,
+     "snr": 47.2
+    },
+    {
+     "start": 12.815,
+     "end": 13.01,
+     "rms": 0.01544,
+     "snr": 46.5
+    }
+   ]
+  },
+  {
+   "species": "shield",
+   "calls": [
+    "shield"
+   ],
+   "file": "audio/foley/combat/marchelonia_shield_588277.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.005,
+     "end": 0.31,
+     "rms": 0.06504,
+     "snr": 68.0
+    },
+    {
+     "start": 2.495,
+     "end": 2.78,
+     "rms": 0.06224,
+     "snr": 67.6
+    },
+    {
+     "start": 4.875,
+     "end": 5.11,
+     "rms": 0.03385,
+     "snr": 62.3
+    },
+    {
+     "start": 6.945,
+     "end": 7.16,
+     "rms": 0.0326,
+     "snr": 62.0
+    },
+    {
+     "start": 9.075,
+     "end": 9.6,
+     "rms": 0.08183,
+     "snr": 70.0
+    },
+    {
+     "start": 11.945,
+     "end": 12.19,
+     "rms": 0.0414,
+     "snr": 64.1
+    },
+    {
+     "start": 14.045,
+     "end": 14.49,
+     "rms": 0.11516,
+     "snr": 72.9
+    },
+    {
+     "start": 17.845,
+     "end": 18.23,
+     "rms": 0.07341,
+     "snr": 69.0
+    },
+    {
+     "start": 21.945,
+     "end": 22.21,
+     "rms": 0.05229,
+     "snr": 66.1
+    },
+    {
+     "start": 26.625,
+     "end": 26.74,
+     "rms": 0.00784,
+     "snr": 49.6
+    },
+    {
+     "start": 27.615,
+     "end": 27.78,
+     "rms": 0.0087,
+     "snr": 50.5
+    }
+   ]
+  },
+  {
+   "species": "wood",
+   "calls": [
+    "wood"
+   ],
+   "file": "audio/foley/combat/deleted_user_2104797_wood_325271.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.895,
+     "end": 1.04,
+     "rms": 0.03315,
+     "snr": 69.3
+    },
+    {
+     "start": 1.825,
+     "end": 2.06,
+     "rms": 0.01365,
+     "snr": 61.6
+    }
+   ]
+  },
+  {
+   "species": "punch",
+   "calls": [
+    "punch"
+   ],
+   "file": "audio/foley/combat/sonictechtonic_punch_241872.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.015,
+     "end": 0.24,
+     "rms": 0.06193,
+     "snr": 95.8
+    },
+    {
+     "start": 0.925,
+     "end": 1.09,
+     "rms": 0.09524,
+     "snr": 99.6
+    },
+    {
+     "start": 1.865,
+     "end": 2.08,
+     "rms": 0.07196,
+     "snr": 97.1
+    },
+    {
+     "start": 2.805,
+     "end": 3.1,
+     "rms": 0.07459,
+     "snr": 97.5
+    },
+    {
+     "start": 3.745,
+     "end": 3.93,
+     "rms": 0.05895,
+     "snr": 95.4
+    },
+    {
+     "start": 4.675,
+     "end": 4.97,
+     "rms": 0.0378,
+     "snr": 91.5
+    },
+    {
+     "start": 5.615,
+     "end": 5.84,
+     "rms": 0.04742,
+     "snr": 93.5
+    },
+    {
+     "start": 6.555,
+     "end": 6.85,
+     "rms": 0.0484,
+     "snr": 93.7
+    },
+    {
+     "start": 7.495,
+     "end": 7.78,
+     "rms": 0.04931,
+     "snr": 93.9
+    },
+    {
+     "start": 8.425,
+     "end": 8.85,
+     "rms": 0.04046,
+     "snr": 92.1
+    }
+   ]
+  },
+  {
+   "species": "punch",
+   "calls": [
+    "punch"
+   ],
+   "file": "audio/foley/combat/slave2thelight_hits_157021.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.075,
+     "end": 0.29,
+     "rms": 0.11762,
+     "snr": 101.4
+    },
+    {
+     "start": 1.025,
+     "end": 1.31,
+     "rms": 0.12314,
+     "snr": 101.8
+    },
+    {
+     "start": 2.125,
+     "end": 2.33,
+     "rms": 0.08908,
+     "snr": 99.0
+    },
+    {
+     "start": 2.655,
+     "end": 2.95,
+     "rms": 0.11121,
+     "snr": 100.9
+    },
+    {
+     "start": 4.455,
+     "end": 4.75,
+     "rms": 0.13158,
+     "snr": 102.4
+    }
+   ]
+  },
+  {
+   "species": "cut",
+   "calls": [
+    "cut"
+   ],
+   "file": "audio/foley/combat/d_n_audio_uk_stab_461048.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.055,
+     "end": 0.21,
+     "rms": 0.04712,
+     "snr": 70.5
+    }
+   ]
+  },
+  {
+   "species": "rings",
+   "calls": [
+    "rings"
+   ],
+   "file": "audio/foley/combat/vrymaa_chains_734608.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.425,
+     "end": 1.6,
+     "rms": 0.02997,
+     "snr": 36.7
+    },
+    {
+     "start": 4.715,
+     "end": 5.415,
+     "rms": 0.04148,
+     "snr": 39.6
+    },
+    {
+     "start": 6.155,
+     "end": 6.855,
+     "rms": 0.06932,
+     "snr": 44.0
+    },
+    {
+     "start": 10.705,
+     "end": 11.405,
+     "rms": 0.08032,
+     "snr": 45.3
+    },
+    {
+     "start": 22.625,
+     "end": 22.94,
+     "rms": 0.06642,
+     "snr": 43.7
+    }
+   ]
+  },
+  {
+   "species": "plate",
+   "calls": [
+    "plate"
+   ],
+   "file": "audio/foley/combat/mickyman5000_disk_340583.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.7,
+     "rms": 0.03596,
+     "snr": 31.4
+    },
+    {
+     "start": 1.055,
+     "end": 1.75,
+     "rms": 0.03446,
+     "snr": 31.0
+    },
+    {
+     "start": 1.945,
+     "end": 2.64,
+     "rms": 0.04166,
+     "snr": 32.7
+    },
+    {
+     "start": 2.915,
+     "end": 3.57,
+     "rms": 0.05601,
+     "snr": 35.3
+    },
+    {
+     "start": 3.955,
+     "end": 4.69,
+     "rms": 0.06556,
+     "snr": 36.6
+    }
+   ]
+  },
+  {
+   "species": "plate",
+   "calls": [
+    "plate"
+   ],
+   "file": "audio/foley/combat/stereo_surgeon_sheet_262516.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.27,
+     "rms": 0.16601,
+     "snr": 104.4
+    }
+   ]
+  },
+  {
+   "species": "chop",
+   "calls": [
+    "chop"
+   ],
+   "file": "audio/foley/combat/ddt197_axe_445782.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.915,
+     "end": 1.05,
+     "rms": 0.11799,
+     "snr": 55.7
+    },
+    {
+     "start": 3.485,
+     "end": 3.61,
+     "rms": 0.15584,
+     "snr": 58.1
+    },
+    {
+     "start": 6.735,
+     "end": 6.87,
+     "rms": 0.10506,
+     "snr": 54.7
+    },
+    {
+     "start": 9.795,
+     "end": 9.95,
+     "rms": 0.13456,
+     "snr": 56.8
+    },
+    {
+     "start": 11.885,
+     "end": 12.01,
+     "rms": 0.10725,
+     "snr": 54.8
+    },
+    {
+     "start": 15.065,
+     "end": 15.2,
+     "rms": 0.108,
+     "snr": 54.9
+    },
+    {
+     "start": 16.945,
+     "end": 17.08,
+     "rms": 0.13707,
+     "snr": 57.0
+    }
+   ]
+  },
+  {
+   "species": "fall",
+   "calls": [
+    "fall"
+   ],
+   "file": "audio/foley/combat/leonelmail_bodyfall_504626.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.115,
+     "end": 1.36,
+     "rms": 0.06742,
+     "snr": 46.8
+    }
+   ]
+  },
+  {
+   "species": "fall",
+   "calls": [
+    "fall"
+   ],
+   "file": "audio/foley/combat/deleted_user_2104797_bodyfall_325270.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.735,
+     "end": 1.21,
+     "rms": 0.05462,
+     "snr": 77.9
+    }
+   ]
+  }
+ ]
+}

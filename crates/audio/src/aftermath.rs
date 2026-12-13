@@ -92,6 +92,8 @@ pub enum Aftermath {
     DiedBurning,
     DiedFrozen,
     DiedMagic,
+    /// Killed by a blow or an arrow: the body falling.
+    Fell,
 }
 
 impl Aftermath {
@@ -120,6 +122,7 @@ impl Aftermath {
             Aftermath::VeilOff => "veil_off",
             Aftermath::DiedBurning => "died_burning",
             Aftermath::DiedMagic => "died_magic",
+            Aftermath::Fell => "fell",
         }
     }
 
@@ -132,6 +135,7 @@ impl Aftermath {
             Aftermath::Grow { .. } | Aftermath::Wither { .. } => 25.0,
             Aftermath::Shatter | Aftermath::WardBreak => 30.0,
             Aftermath::DiedBurning | Aftermath::DiedFrozen | Aftermath::DiedMagic => 30.0,
+            Aftermath::Fell => 35.0,
             Aftermath::Burn | Aftermath::Frozen | Aftermath::Shock | Aftermath::Root => 25.0,
             Aftermath::Fear | Aftermath::Calm | Aftermath::Command | Aftermath::Frenzy => 20.0,
             Aftermath::Unroot => 20.0,
@@ -391,6 +395,14 @@ impl Aftermath {
                 rec.take(&mut f, "shadow", 0.1, 0.07, 1.5, 0.85);
                 f.last(1.8);
             }
+            Aftermath::Fell => {
+                // A recorded body falling on the ground, else knees and then the rest.
+                match crate::combat::take(fs, "fall", 0.035, 1.4, rec.recordings, wait, &mut rng) {
+                    Some(t) => f.take(0.0, t),
+                    None => return crate::merry::fall(fs, seed),
+                }
+                f.last(1.4);
+            }
         }
         f
     }
@@ -571,7 +583,7 @@ pub(crate) fn aftermath_sounds(
             DamageKind::Fire => Aftermath::DiedBurning,
             DamageKind::Cold => Aftermath::DiedFrozen,
             DamageKind::Magic => Aftermath::DiedMagic,
-            _ => continue,
+            _ => Aftermath::Fell,
         };
         heard.push((d.point, what));
     }
@@ -667,6 +679,7 @@ mod tests {
             Aftermath::DiedBurning,
             Aftermath::DiedFrozen,
             Aftermath::DiedMagic,
+            Aftermath::Fell,
         ];
         for what in all {
             let (r, secs) = rms(what);

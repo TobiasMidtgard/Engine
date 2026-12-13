@@ -1953,3 +1953,107 @@ sha256 = "c9c0a59be61a145e1029a317e47391e24f8aeaaae60e763335710b152a1d54ae"
 license = "CC0-1.0"
 source = "https://freesound.org/people/SpliceSound/sounds/188205/"
 author = "SpliceSound"
+# Combat (clash): A bastard sword struck against steel, many clashes.
+[[file]]
+path = "audio/foley/combat/fenodyrie_swords_568790.ogg"
+url = "https://cdn.freesound.org/previews/568/568790_6371307-hq.ogg"
+sha256 = "c407fc6f00432d0362d24f7cc47b912ba62da798a2fbd3b7c02a821322141acd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Fenodyrie/sounds/568790/"
+author = "Fenodyrie"
+# Combat (clash): Two swords clashing.
+[[file]]
+path = "audio/foley/combat/rileyb711_swords_708196.ogg"
+url = "https://cdn.freesound.org/previews/708/708196_15366380-hq.ogg"
+sha256 = "01db1fe935a7ea70dc004f7dd58abb2c1319cb1e3ba7acf5e0ae65ed11e4d96f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RileyB711/sounds/708196/"
+author = "RileyB711"
+# Combat (shield): A sword against a shield, many hits.
+[[file]]
+path = "audio/foley/combat/marchelonia_shield_588277.ogg"
+url = "https://cdn.freesound.org/previews/588/588277_6461270-hq.ogg"
+sha256 = "1ff92c9ddd54424e8da287bbbdc5be80306047c38a1895d125ab19ea9d20fd49"
+license = "CC0-1.0"
+source = "https://freesound.org/people/marchelonia/sounds/588277/"
+author = "marchelonia"
+# Combat (wood): A piece of wood hit (a plank's thud).
+[[file]]
+path = "audio/foley/combat/deleted_user_2104797_wood_325271.ogg"
+url = "https://cdn.freesound.org/previews/325/325271_2104797-hq.ogg"
+sha256 = "0cba734403eb58100ea438f7c53758ed056ba39c5486d8df667f05febc4f9c45"
+license = "CC0-1.0"
+source = "https://freesound.org/people/deleted_user_2104797/sounds/325271/"
+author = "deleted_user_2104797"
+# Combat (punch): A cabbage hit with a hammer, a mallet and a glove: punches.
+[[file]]
+path = "audio/foley/combat/sonictechtonic_punch_241872.ogg"
+url = "https://cdn.freesound.org/previews/241/241872_4382307-hq.ogg"
+sha256 = "cb1ca3967553aab279b82b5beb9082681af7e8d469096df84f35d9b4a1a5c610"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/sonictechtonic/sounds/241872/"
+author = "sonictechtonic"
+# Combat (punch): A wooden bat on meat: body blows.
+[[file]]
+path = "audio/foley/combat/slave2thelight_hits_157021.ogg"
+url = "https://cdn.freesound.org/previews/157/157021_2835342-hq.ogg"
+sha256 = "769350de1500f0f4bacc0cbbdb5bde8aeac494a1c4936d6a5fdbbd3d8727055e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Slave2theLight/sounds/157021/"
+author = "Slave2theLight"
+# Combat (cut): A knife stabbed into a watermelon.
+[[file]]
+path = "audio/foley/combat/d_n_audio_uk_stab_461048.ogg"
+url = "https://cdn.freesound.org/previews/461/461048_147613-hq.ogg"
+sha256 = "60b4949f7e4ceba5ce426c5ddc0faf443f383a1e8b668f99bc8d1672fab7058b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/d.n.audio.uk/sounds/461048/"
+author = "d.n.audio.uk"
+# Combat (rings): Metal chains pulled and dropped.
+[[file]]
+path = "audio/foley/combat/vrymaa_chains_734608.ogg"
+url = "https://cdn.freesound.org/previews/734/734608_13973196-hq.ogg"
+sha256 = "007c2cf215c5d8c5593d77bbfccb74d034fe95a205e6b592138d296ebed5a3c8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vrymaa/sounds/734608/"
+author = "Vrymaa"
+# Combat (plate): A steel disk banged.
+[[file]]
+path = "audio/foley/combat/mickyman5000_disk_340583.ogg"
+url = "https://cdn.freesound.org/previews/340/340583_4959511-hq.ogg"
+sha256 = "2f310d9b0c4d438e5b5948c29f4d0a599617f31345a876921bec95ba8158e896"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mickyman5000/sounds/340583/"
+author = "mickyman5000"
+# Combat (plate): A sheet of steel hit with a steel implement.
+[[file]]
+path = "audio/foley/combat/stereo_surgeon_sheet_262516.ogg"
+url = "https://cdn.freesound.org/previews/262/262516_2297168-hq.ogg"
+sha256 = "4ffb6817ce858d6b57196b22f431a85e43b0cafe0ecf39cb97777faabf8261ca"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Stereo%20Surgeon/sounds/262516/"
+author = "Stereo Surgeon"
+# Combat (chop): An axe striking firewood.
+[[file]]
+path = "audio/foley/combat/ddt197_axe_445782.ogg"
+url = "https://cdn.freesound.org/previews/445/445782_8292592-hq.ogg"
+sha256 = "a05db2a7b914e43d14bddf2045ab0850b9fc18a8d1966a26045fa08e5d0c3716"
+license = "CC0-1.0"
+source = "https://freesound.org/people/DDT197/sounds/445782/"
+author = "DDT197"
+# Combat (fall): A heavy body falling on dirt.
+[[file]]
+path = "audio/foley/combat/leonelmail_bodyfall_504626.ogg"
+url = "https://cdn.freesound.org/previews/504/504626_4437257-hq.ogg"
+sha256 = "7d50922d1789c5470ef0abcd755f4f85bf9949af097b027d21636ba31381b9ec"
+license = "CC0-1.0"
+source = "https://freesound.org/people/leonelmail/sounds/504626/"
+author = "leonelmail"
+# Combat (fall): A body fall (sleeping bag and leather jacket).
+[[file]]
+path = "audio/foley/combat/deleted_user_2104797_bodyfall_325270.ogg"
+url = "https://cdn.freesound.org/previews/325/325270_2104797-hq.ogg"
+sha256 = "80b5e9ce002607f272b0cfdeff71d42f9dd4c24fbbc030a0798c897c4a519d92"
+license = "CC0-1.0"
+source = "https://freesound.org/people/deleted_user_2104797/sounds/325270/"
+author = "deleted_user_2104797"
