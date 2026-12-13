@@ -1975,6 +1975,22 @@ fn high_road(
             if !(1.6..=6.5).contains(&gap) || !a.square_to(dir) || !b.square_to(dir) {
                 continue;
             }
+            // Nothing stands between the two: across a row of three, the walk would run
+            // through the house in the middle.
+            let across = v(-dir.z, 0.0, dir.x);
+            let between = houses.iter().enumerate().any(|(ic, c)| {
+                let rel = c.at - a.at;
+                let along = rel.x * dir.x + rel.z * dir.z;
+                let side = (rel.x * across.x + rel.z * across.z).abs();
+                ic != ia
+                    && ic != ib
+                    && along + c.reach(dir) > ea
+                    && along - c.reach(dir) < dist - eb
+                    && side < c.reach(across) + 0.8
+            });
+            if between {
+                continue;
+            }
             let h = hash(ia as i32, ib as i32, 150);
             if h % 100 >= 62 {
                 continue;
