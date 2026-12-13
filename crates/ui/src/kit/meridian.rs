@@ -313,11 +313,15 @@ fn plain() -> StylePatch {
 /// A selected row: the accent washing in from the left, a hairline in the accent.
 fn selected_row() -> StylePatch {
     s().background(Fill::Linear {
-        from: Color::hexa(0x050403e8),
-        to: Colors::accent().with_alpha(0.04),
+        // Umber lit from the bracketed left, darkening to the right (a gold veil at any
+        // alpha blends to a pale tan slab in linear light).
+        from: Color::hexa(0x35270fec),
+        to: Color::hexa(0x080604c0),
         angle_deg: 0.0,
     })
     .border_color(Color::TRANSPARENT)
+    // No glow: the base theme's accent glow showed through the smoke as a pale tan slab.
+    .shadow(Shadow::new(Color::hexa(0x00000000), 0.0, 0.0))
     .frame(row_frame())
     .color(Colors::text())
 }
@@ -371,8 +375,9 @@ pub fn restyled() -> Theme {
             );
             c.hover.merge(
                 &s().background(Fill::Linear {
-                    from: warm(0.12),
-                    to: warm(0.0),
+                    // Deep umber, not a gold veil: gold at any alpha blends pale.
+                    from: Color::hexa(0x2c200ee6),
+                    to: Color::hexa(0x0000002e),
                     angle_deg: 0.0,
                 })
                 .frame(row_frame().tint(Color::WHITE.with_alpha(0.6))),
@@ -422,8 +427,8 @@ pub fn restyled() -> Theme {
         );
         c.hover.merge(
             &s().background(Fill::vertical(
-                Colors::accent().with_alpha(0.26),
-                Color::hexa(0x0a0806ec),
+                Color::hexa(0x5e4721ec),
+                Color::hexa(0x1a130af0),
             ))
             .frame(gframe("gframe_button", 14.0, 11.0, 2.0, 1.0))
             .color(Color::hex(0xfff8ea)),
@@ -433,9 +438,10 @@ pub fn restyled() -> Theme {
     patch("primary", &|c| {
         c.base.merge(
             &plain().merged(
+                // Opaque: a gold veil this light blends pale in linear light.
                 &s().background(Fill::vertical(
-                    Colors::accent().with_alpha(0.42),
-                    Colors::accent_dark().with_alpha(0.75),
+                    Color::hexa(0x6a5024f4),
+                    Color::hexa(0x261b0cf8),
                 ))
                 .radius(Corners::all(0.0))
                 .border(1.0, Color::TRANSPARENT)
@@ -444,8 +450,8 @@ pub fn restyled() -> Theme {
             ),
         );
         c.hover.merge(&s().background(Fill::vertical(
-            Colors::accent().with_alpha(0.62),
-            Colors::accent_dark().with_alpha(0.8),
+            Color::hexa(0x8a6a30f6),
+            Color::hexa(0x342512f8),
         )));
     });
     // A row of tabs: no box, a hairline under it.
@@ -485,8 +491,8 @@ pub fn restyled() -> Theme {
         c.hover.merge(&s().color(Colors::text()));
         c.selected.merge(
             &s().background(Fill::vertical(
-                Colors::accent().with_alpha(0.0),
-                Colors::accent().with_alpha(0.16),
+                Color::hexa(0x00000000),
+                Color::hexa(0x35270fd8),
             ))
             .border_color(Color::TRANSPARENT)
             .frame(gframe("gframe_tab", 16.0, 14.0, 0.0, 1.0))
@@ -626,19 +632,31 @@ pub fn install(theme: &mut Theme) {
     add(
         "m_tile",
         ClassStyle {
+            // A gilt row: smoke fading to the right over a gold hairline at its foot; the
+            // pointer warms it and lights its brackets, the chosen one is lit in full.
             base: plain().merged(
-                &s().background(Color::hexa(0x00000040))
-                    .radius(Corners::all(2.0))
-                    .border(1.0, Colors::line())
-                    .color(Colors::text())
-                    .transition(0.18)
-                    .ease(Ease::Out),
+                &s().background(Fill::Linear {
+                    from: Color::hexa(0x000000a0),
+                    to: Color::hexa(0x00000030),
+                    angle_deg: 0.0,
+                })
+                .radius(Corners::all(0.0))
+                .border(1.0, Color::TRANSPARENT)
+                .frame(rule_frame())
+                .color(Colors::text())
+                .transition(0.18)
+                .ease(Ease::Out),
             ),
             hover: s()
-                .translate([0.0, -3.0])
-                .background(warm(0.1))
-                .border_color(Colors::line_strong()),
-            pressed: s().translate([0.0, -1.0]),
+                .translate([4.0, 0.0])
+                .background(Fill::Linear {
+                    from: Color::hexa(0x2c200ee6),
+                    to: Color::hexa(0x00000030),
+                    angle_deg: 0.0,
+                })
+                .frame(row_frame().tint(Color::WHITE.with_alpha(0.7))),
+            pressed: s().translate([2.0, 0.0]),
+            focused: selected_row(),
             selected: selected_row(),
             disabled: s().opacity(0.5),
             ..Default::default()
@@ -744,9 +762,14 @@ pub fn install(theme: &mut Theme) {
                     .center()
                     .gap(8.0)
                     .padding([7.0, 18.0])
-                    .background(Colors::accent().with_alpha(0.1))
-                    .radius(Corners::all(2.0))
-                    .border(1.0, Colors::accent().with_alpha(0.85))
+                    // Smoked gold under the button's gilt line and corner diamonds.
+                    .background(Fill::vertical(
+                        Color::hexa(0x3c2d15d8),
+                        Color::hexa(0x17110ae8),
+                    ))
+                    .radius(Corners::all(0.0))
+                    .border(1.0, Color::TRANSPARENT)
+                    .frame(gframe("gframe_button", 14.0, 11.0, 2.0, 0.85))
                     .color(Colors::accent_light())
                     .font_family(TITLE_FONT)
                     .font_weight(700)
@@ -755,9 +778,16 @@ pub fn install(theme: &mut Theme) {
                     .ease(Ease::Out),
             ),
             hover: s()
-                .background(Colors::accent().with_alpha(0.28))
+                .background(Fill::vertical(
+                    Color::hexa(0x5e4721ec),
+                    Color::hexa(0x261c0ef0),
+                ))
+                .frame(gframe("gframe_button", 14.0, 11.0, 2.0, 1.0))
                 .color(Color::hex(0xfff8ea)),
-            pressed: s().background(Colors::accent().with_alpha(0.4)),
+            pressed: s().background(Fill::vertical(
+                Color::hexa(0x6e5428f0),
+                Color::hexa(0x2e2210f4),
+            )),
             disabled: s().opacity(0.45),
             ..Default::default()
         },
@@ -785,9 +815,15 @@ pub fn install(theme: &mut Theme) {
                     .ease(Ease::Out),
             ),
             hover: s()
-                .background(warm(0.14))
+                .background(Fill::vertical(
+                    Color::hexa(0x3c2d15e8),
+                    Color::hexa(0x17110af0),
+                ))
                 .frame(gframe("gframe_button", 14.0, 11.0, 2.0, 1.0)),
-            pressed: s().background(warm(0.22)),
+            pressed: s().background(Fill::vertical(
+                Color::hexa(0x5e4721ec),
+                Color::hexa(0x261c0ef0),
+            )),
             disabled: s().opacity(0.45),
             ..Default::default()
         },

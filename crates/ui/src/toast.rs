@@ -34,6 +34,8 @@ pub struct Toast {
     pub duration: f32,
     pub age: f32,
     pub leaving: bool,
+    /// What it is about (for a listener such as a sound, without reading its colours).
+    pub kind: ToastKind,
 }
 
 impl Default for Toast {
@@ -42,6 +44,7 @@ impl Default for Toast {
             duration: 3.5,
             age: 0.0,
             leaving: false,
+            kind: ToastKind::Info,
         }
     }
 }
@@ -113,6 +116,8 @@ pub fn notify(
         icon
     };
     let glyph = icon.starts_with("ui_");
+    // In gilt the frame is gold whatever the news: the badge alone carries its colour.
+    let gilt = crate::kit::active(world) == crate::kit::Preset::Meridian;
     let themed_badge = world
         .resource::<Theme>()
         .classes
@@ -134,13 +139,17 @@ pub fn notify(
     let el = El::new()
         .class("toast")
         .with_style(|s| {
-            s.border_color(color.fade(0.45))
-                .opacity(0.0)
+            let s = if gilt {
+                s
+            } else {
+                s.border_color(color.fade(0.45))
+            };
+            s.opacity(0.0)
                 .translate([48.0, 0.0])
                 .transition(0.22)
                 .pick(Pick::Ignore)
         })
-        .child(
+        .child_opt((!gilt).then(|| {
             El::new()
                 .with_style(|s| {
                     s.width(4.0)
@@ -152,8 +161,8 @@ pub fn notify(
                         .bg(color)
                         .shadow(crate::style::Shadow::glow(color.fade(0.6), 10.0))
                 })
-                .pick_ignore(),
-        )
+                .pick_ignore()
+        }))
         .child(if themed_badge {
             // A kit's own badge (brass: an enamel disc), ringed in the toast's colour.
             El::new()
@@ -197,6 +206,7 @@ pub fn notify(
     {
         world.entity_mut(e).insert(Toast {
             duration,
+            kind,
             ..Default::default()
         });
     }
