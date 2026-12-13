@@ -1120,7 +1120,7 @@ pub fn emit_outputs(
                 darkness: if room.is_some() && contained.is_none() {
                     0.85
                 } else {
-                    0.6 * (1.0 - 0.5 * (c.moisture / 0.6).clamp(0.0, 1.0))
+                    0.65 * (1.0 - 0.35 * (c.moisture / 0.6).clamp(0.0, 1.0))
                 },
             });
             emissions += 1;

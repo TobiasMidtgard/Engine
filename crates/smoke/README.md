@@ -19,8 +19,9 @@ shadowed volumes.
   and erode thin smoke less. At most `max_volumes` (8) are made round released smoke; past
   that, one far from the player (30 m and half as far again as the new smoke) gives way to
   smoke nearer them, so of a valley full of chimneys the ones in view smoke.
-- **It moves like smoke:** hot smoke rises (buoyancy from its temperature) and cools as it
-  mixes; dense, cold smoke sinks and spreads along the ground. The air takes up the wind
+- **It moves like smoke:** hot smoke rises (buoyancy from its temperature, three times
+  physical as the grid smears plumes) and cools as it mixes (1/e in 12 s, so a fire's plume
+  stands up as a column in a wind rather than lying over the burnt ground); dense, cold smoke sinks and spreads along the ground. The air takes up the wind
   (`WindField`, sampled every few voxels), swirls (vorticity confinement), stays
   incompressible (a pressure solve: it flows around rather than piling up) and can't go into
   the ground. Smoke mixes outward a little (`diffusion_m2_s`), thins over minutes

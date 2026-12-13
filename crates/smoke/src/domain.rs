@@ -168,15 +168,19 @@ impl Default for StepParams {
         Self {
             dt: 0.05,
             ambient_c: 15.0,
-            // Twice physical: the grid smears thin plumes, which would rob them of their heat.
-            buoyancy: 2.0,
+            // Three times physical: the grid smears plumes and robs them of their heat, and a
+            // fire's plume, buoyant from its own heat, should stand up as a column rather than
+            // lie over the burnt ground in a wind.
+            buoyancy: 3.0,
             weight: 2.0,
             wind_coupling: 0.6,
             vertical_coupling: 0.1,
             vorticity: 0.35,
             iterations: 8,
             dissipation_secs: 120.0,
-            cool_secs: 5.0,
+            // A plume cools as it draws in air; 5 s let a grass front's smoke go cold and
+            // stop rising a few meters up (it lay over the ground as a bank).
+            cool_secs: 12.0,
             diffusion_m2_s: 0.2,
             sharp: true,
         }

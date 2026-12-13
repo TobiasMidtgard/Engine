@@ -1,7 +1,8 @@
 //! The burning-meadow gallery (engine_fire's `fire_gallery`) with its smoke: renders the demo
 //! from each of its viewpoints (`engine_fire::demo::VIEWS`) into PNGs, without a window, in
 //! minutes rather than the showcase tour's half hour. The land is a stand-in (no terrain, a
-//! plain sky light), so check finished looks in the tour.
+//! plain sky light, no clouds: `MEADOW_SUN=0.1` dims the sun as the showcase's clouds do), so
+//! check finished looks in the tour.
 //!
 //! ```text
 //! cargo run --release -p showcase --example meadow_smoke -- [out_dir] [views] [width] [height]
@@ -186,6 +187,16 @@ fn main() {
         }
         *settings = serde_json::from_value(v).expect("FLAME_SET names settings");
     }
+    // `SMOKE_SET='{"cool_secs": 8.0}'` patches `SmokeSettings` the same way.
+    if let Ok(patch) = std::env::var("SMOKE_SET") {
+        let mut settings = app.world.resource_mut::<engine_smoke::SmokeSettings>();
+        let mut v = serde_json::to_value(&*settings).expect("settings");
+        let p: serde_json::Value = serde_json::from_str(&patch).expect("SMOKE_SET is JSON");
+        for (k, val) in p.as_object().expect("SMOKE_SET is an object") {
+            v[k] = val.clone();
+        }
+        *settings = serde_json::from_value(v).expect("SMOKE_SET names settings");
+    }
     // The showcase's default weather: 5 m/s from 250° (blowing toward −X, a little +Z).
     let from = 250.0f32.to_radians();
     app.world.resource_mut::<WeatherState>().wind = Vec3::new(from.sin(), 0.0, -from.cos()) * 5.0;
@@ -335,8 +346,15 @@ fn main() {
         // The showcase's sky fades the sun out over nautical twilight and lets its planet's
         // atmosphere hide it below the horizon. There is no planet here, so the sun goes out
         // as it sets: shading with a sun from below the horizon blacks out the scene.
-        let sun_lux =
-            120_000.0 * smoothstep(-14.0, -5.0, elevation) * smoothstep(0.0, 1.0, elevation);
+        // `MEADOW_SUN=0.1` dims it (the showcase's clouds shade the low sun).
+        let sun_scale: f32 = std::env::var("MEADOW_SUN")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(1.0);
+        let sun_lux = sun_scale
+            * 120_000.0
+            * smoothstep(-14.0, -5.0, elevation)
+            * smoothstep(0.0, 1.0, elevation);
         let phase = 0.42f32;
         let moon_dir = celestial_direction(
             (view.hour - phase * 24.0).rem_euclid(24.0),
