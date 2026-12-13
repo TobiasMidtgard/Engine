@@ -73,6 +73,7 @@ pub mod well;
 pub mod wolves;
 pub mod woods;
 pub mod work;
+pub mod worship;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -141,6 +142,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<well::Wells>()
             .init_resource::<watch::NightWatch>()
             .init_resource::<sleepers::Sleepers>()
+            .init_resource::<worship::Worship>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -270,6 +272,7 @@ impl Plugin for AudioPlugin {
                                 homes::home_sounds,
                                 watch::watch_sounds,
                                 sleepers::sleeper_sounds,
+                                worship::worship_sounds,
                             ),
                         ),
                     ),
@@ -499,6 +502,9 @@ pub struct AudioSettings {
     /// Sleepers breathing and snoring abed, heard through the walls (`sleepers.rs`, from NPC
     /// AI's beds: param `sleep`).
     pub sleepers: bool,
+    /// The church at prayer: the priest chanting at the altar, at mass the congregation
+    /// coughing, creaking, answering and the sanctus bell (`worship.rs`).
+    pub worship: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -576,6 +582,7 @@ impl Default for AudioSettings {
             homes: true,
             night_watch: true,
             sleepers: true,
+            worship: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

@@ -3634,3 +3634,61 @@ fn sleepers_abed_are_heard_breathing_the_nearest_few_and_stop_when_they_wake() {
         .set("sleep", 0.0);
     assert_eq!(heard(&mut app), 1);
 }
+
+#[test]
+fn the_priest_chants_mass_with_the_benches_full_and_only_in_a_church() {
+    use engine_world::Room;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 6.0)));
+    app.world.spawn((
+        Room {
+            reverb_s: 2.4,
+            ..Room::new("valley.church.nave", Vec3::new(4.0, 4.0, 10.0))
+        },
+        Transform::from_xyz(0.0, 4.0, 0.0),
+    ));
+    let posed = |name: &str| {
+        let mut p = AnimationParams::default();
+        p.set(name, 1.0);
+        p
+    };
+    // A priest praying out in a field is no service.
+    app.world
+        .spawn((posed("pray"), Transform::from_xyz(30.0, 0.0, 0.0)));
+    let priest = app
+        .world
+        .spawn((posed("pray"), Transform::from_xyz(0.0, 0.0, -8.0)))
+        .id();
+    let heard = |app: &mut App| -> Vec<String> {
+        app.update();
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("worship."))
+            .map(|c| c.name.clone())
+            .collect()
+    };
+    // Alone: the hours.
+    assert_eq!(heard(&mut app), vec!["worship.hours"]);
+    // The benches fill: mass, with the congregation and their answer.
+    for k in 0..4 {
+        app.world.spawn((
+            posed("sit"),
+            Transform::from_xyz(-2.0 + k as f64, 0.5, -2.0),
+        ));
+    }
+    let mut got = heard(&mut app);
+    got.sort();
+    assert_eq!(
+        got,
+        vec!["worship.amen", "worship.congregation", "worship.mass"]
+    );
+    // The priest leaves the altar: nothing new.
+    app.world
+        .get_mut::<AnimationParams>(priest)
+        .unwrap()
+        .set("pray", 0.0);
+    assert!(heard(&mut app).is_empty());
+}
