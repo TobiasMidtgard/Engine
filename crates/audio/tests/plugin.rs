@@ -3157,3 +3157,65 @@ fn wolves_snarl_while_they_bare_their_teeth_rush_in_and_yelp_as_they_break_off()
     }
     assert!(app.world.resource::<Audio>().voice_count() < voices);
 }
+
+#[test]
+fn the_crier_rings_unrolls_the_paper_and_the_crowd_answers_the_news() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut p = AnimationParams::default();
+    p.set("bell", 1.0);
+    let crier = app
+        .world
+        .spawn((p, Transform::from_xyz(6.0, 0.0, 0.0)))
+        .id();
+    app.update();
+    let heard = |app: &App, of: &str| -> Vec<String> {
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with(of))
+            .map(|c| c.name.clone())
+            .collect()
+    };
+    assert_eq!(heard(&app, "crier."), vec!["crier.bell"]);
+    // Rung on, not again.
+    app.update();
+    assert!(heard(&app, "crier.").is_empty());
+    let voices = app.world.resource::<Audio>().voice_count();
+    app.world
+        .get_mut::<AnimationParams>(crier)
+        .unwrap()
+        .set("bell", 0.0);
+    app.world.write_message(AnimationTrigger {
+        entity: crier,
+        name: "unroll".into(),
+    });
+    for item in ["theft:purse", "all_well"] {
+        app.world.write_message(StoryEvent {
+            kind: "proclaim".into(),
+            actor: Some(crier),
+            item: item.into(),
+            amount: 6.0,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let mut got = heard(&app, "crier.");
+    got.dedup();
+    assert_eq!(got[0], "crier.paper");
+    // A grumble at the theft (voices, or the recorded crowd), a word or two; nothing at
+    // "All's well".
+    assert!(got.iter().any(|n| n == "crier.remark"), "{got:?}");
+    assert!(
+        got.iter().any(|n| n == "crier.voice" || n == "crier.crowd"),
+        "{got:?}"
+    );
+    assert!(got.len() <= 8, "{got:?}");
+    for _ in 0..400 {
+        app.update();
+    }
+    assert!(app.world.resource::<Audio>().voice_count() < voices);
+}

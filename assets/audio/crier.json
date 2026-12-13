@@ -1,0 +1,340 @@
+{
+ "_about": "Town crier takes (engine_audio::crier): handbell, scroll, crowd_murmur, crowd_gasp, crowd_laugh, crowd_cheer, crowd_grumble. Cut by scratchpad crier/cut_crier.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "handbell",
+   "calls": [
+    "handbell"
+   ],
+   "file": "audio/foley/crier/craigsmith_handbell_479978.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 4.25,
+     "rms": 0.02314
+    },
+    {
+     "start": 4.25,
+     "end": 8.25,
+     "rms": 0.02871
+    },
+    {
+     "start": 8.25,
+     "end": 12.0,
+     "rms": 0.02768
+    }
+   ]
+  },
+  {
+   "species": "handbell",
+   "calls": [
+    "handbell"
+   ],
+   "file": "audio/foley/crier/webbfilmsuk_handbell_200318.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 4.6,
+     "rms": 0.08898
+    }
+   ]
+  },
+  {
+   "species": "scroll",
+   "calls": [
+    "scroll"
+   ],
+   "file": "audio/foley/crier/benboncan_scroll_77319.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.525,
+     "end": 2.925,
+     "rms": 0.01789,
+     "snr": 37.0
+    },
+    {
+     "start": 11.775,
+     "end": 13.175,
+     "rms": 0.02584,
+     "snr": 40.0
+    }
+   ]
+  },
+  {
+   "species": "scroll",
+   "calls": [
+    "scroll"
+   ],
+   "file": "audio/foley/crier/dredile_scroll_112579.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.015,
+     "end": 0.54,
+     "rms": 0.10145,
+     "snr": 50.4
+    },
+    {
+     "start": 1.255,
+     "end": 2.64,
+     "rms": 0.09895,
+     "snr": 50.1
+    },
+    {
+     "start": 3.465,
+     "end": 4.08,
+     "rms": 0.0496,
+     "snr": 44.2
+    },
+    {
+     "start": 5.165,
+     "end": 5.66,
+     "rms": 0.08001,
+     "snr": 48.3
+    },
+    {
+     "start": 7.155,
+     "end": 7.57,
+     "rms": 0.07868,
+     "snr": 48.2
+    },
+    {
+     "start": 8.565,
+     "end": 8.87,
+     "rms": 0.06025,
+     "snr": 45.8
+    },
+    {
+     "start": 9.515,
+     "end": 10.2,
+     "rms": 0.0964,
+     "snr": 49.9
+    },
+    {
+     "start": 10.325,
+     "end": 10.809,
+     "rms": 0.06168,
+     "snr": 46.1
+    }
+   ]
+  },
+  {
+   "species": "scroll",
+   "calls": [
+    "scroll"
+   ],
+   "file": "audio/foley/crier/spookymodem_scroll_202107.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 3.3,
+     "rms": 0.00446
+    }
+   ]
+  },
+  {
+   "species": "crowd_murmur",
+   "calls": [
+    "crowd_murmur"
+   ],
+   "file": "audio/foley/crier/jayfrosting_murmur_333395.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 3.4,
+     "rms": 0.016
+    },
+    {
+     "start": 3.4,
+     "end": 6.4,
+     "rms": 0.01148
+    }
+   ]
+  },
+  {
+   "species": "crowd_murmur",
+   "calls": [
+    "crowd_murmur"
+   ],
+   "file": "audio/foley/crier/jayfrosting_murmur_333414.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 2.6,
+     "rms": 0.02265
+    },
+    {
+     "start": 2.6,
+     "end": 4.6,
+     "rms": 0.00755
+    }
+   ]
+  },
+  {
+   "species": "crowd_gasp",
+   "calls": [
+    "crowd_gasp"
+   ],
+   "file": "audio/foley/crier/howardv_gasp_264376.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 2.4,
+     "rms": 0.27366
+    }
+   ]
+  },
+  {
+   "species": "crowd_gasp",
+   "calls": [
+    "crowd_gasp"
+   ],
+   "file": "audio/foley/crier/jayfrosting_gasp_333412.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 2.2,
+     "rms": 0.02698
+    }
+   ]
+  },
+  {
+   "species": "crowd_gasp",
+   "calls": [
+    "crowd_gasp"
+   ],
+   "file": "audio/foley/crier/jayfrosting_gasp_333399.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 2.6,
+     "rms": 0.03577
+    }
+   ]
+  },
+  {
+   "species": "crowd_laugh",
+   "calls": [
+    "crowd_laugh"
+   ],
+   "file": "audio/foley/crier/jorickhoofd_laugh_179992.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 3.6,
+     "rms": 0.03176
+    }
+   ]
+  },
+  {
+   "species": "crowd_laugh",
+   "calls": [
+    "crowd_laugh"
+   ],
+   "file": "audio/foley/crier/snakebarney_laugh_138112.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 2.6,
+     "rms": 0.02848
+    }
+   ]
+  },
+  {
+   "species": "crowd_laugh",
+   "calls": [
+    "crowd_laugh"
+   ],
+   "file": "audio/foley/crier/timkahn_laugh_30043.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 3.0,
+     "rms": 0.07058
+    }
+   ]
+  },
+  {
+   "species": "crowd_cheer",
+   "calls": [
+    "crowd_cheer"
+   ],
+   "file": "audio/foley/crier/howardv_cheer_264377.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.6,
+     "rms": 0.26718
+    },
+    {
+     "start": 10.0,
+     "end": 13.6,
+     "rms": 0.26876
+    }
+   ]
+  },
+  {
+   "species": "crowd_cheer",
+   "calls": [
+    "crowd_cheer"
+   ],
+   "file": "audio/foley/crier/vesperia94_cheer_403057.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 4.0,
+     "rms": 0.16498
+    }
+   ]
+  },
+  {
+   "species": "crowd_grumble",
+   "calls": [
+    "crowd_grumble"
+   ],
+   "file": "audio/foley/crier/jayfrosting_grumble_333393.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 2.6,
+     "rms": 0.01802
+    }
+   ]
+  },
+  {
+   "species": "crowd_grumble",
+   "calls": [
+    "crowd_grumble"
+   ],
+   "file": "audio/foley/crier/processaurus_grumble_440087.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 3.5,
+     "rms": 0.08385
+    },
+    {
+     "start": 3.5,
+     "end": 6.5,
+     "rms": 0.0701
+    }
+   ]
+  }
+ ]
+}

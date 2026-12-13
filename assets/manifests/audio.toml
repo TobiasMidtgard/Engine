@@ -2449,3 +2449,141 @@ license = "CC-BY-3.0"
 source = "https://freesound.org/people/sabotovat/sounds/414350/"
 author = "sabotovat"
 # Wolves (paws): A dog running past, slowed to sound like a wolf.
+
+[[file]]
+path = "audio/foley/crier/craigsmith_handbell_479978.ogg"
+url = "https://cdn.freesound.org/previews/479/479978_2524442-hq.ogg"
+sha256 = "36ecab6f61de1e8401773f56adc536122d18f22c7eb378434bc62f9e10f497cf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/479978/"
+author = "craigsmith"
+# Town crier (handbell): Brass bell rung by hand.
+[[file]]
+path = "audio/foley/crier/webbfilmsuk_handbell_200318.ogg"
+url = "https://cdn.freesound.org/previews/200/200318_2641534-hq.ogg"
+sha256 = "aa1bcec74590fa0da13b74c71f7bd67bb678e6f4fd27b7d23d912ac2479d01a6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/WebbFilmsUK/sounds/200318/"
+author = "WebbFilmsUK"
+# Town crier (handbell): An old-fashioned hand bell rung.
+[[file]]
+path = "audio/foley/crier/benboncan_scroll_77319.ogg"
+url = "https://cdn.freesound.org/previews/77/77319_634166-hq.ogg"
+sha256 = "ff3fb61366d341b475c62201c258a50b9e594c1e435cc7454298c7842c7cf682"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/77319/"
+author = "Benboncan"
+# Town crier (scroll): A stiff paper map unrolled and rolled up.
+[[file]]
+path = "audio/foley/crier/dredile_scroll_112579.ogg"
+url = "https://cdn.freesound.org/previews/112/112579_1046667-hq.ogg"
+sha256 = "0f03850bfed2b87f10f6584978e623c11acc2243fb637e06b202bc9fb81c6a0f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Dredile/sounds/112579/"
+author = "Dredile"
+# Town crier (scroll): An old heavy sheet of parchment handled.
+[[file]]
+path = "audio/foley/crier/spookymodem_scroll_202107.ogg"
+url = "https://cdn.freesound.org/previews/202/202107_3756348-hq.ogg"
+sha256 = "77fa3f45338d0ae1bb76e55efd7f57551524b4b20059291fb3001f0fddbd2083"
+license = "CC0-1.0"
+source = "https://freesound.org/people/spookymodem/sounds/202107/"
+author = "spookymodem"
+# Town crier (scroll): A scroll unrolled.
+[[file]]
+path = "audio/foley/crier/jayfrosting_murmur_333395.ogg"
+url = "https://cdn.freesound.org/previews/333/333395_5884138-hq.ogg"
+sha256 = "12adbf95d3743076e1cd4535dcaa3a1f27cd55701f71749f3548ddc84ff51ec9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jayfrosting/sounds/333395/"
+author = "jayfrosting"
+# Town crier (murmur): A small audience murmuring.
+[[file]]
+path = "audio/foley/crier/jayfrosting_murmur_333414.ogg"
+url = "https://cdn.freesound.org/previews/333/333414_5884138-hq.ogg"
+sha256 = "759c9fea8fec354414ba02f7c2bdc4d57f6ad98293b409dd6b7b2b2a07e7777a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jayfrosting/sounds/333414/"
+author = "jayfrosting"
+# Town crier (murmur): A small crowd murmuring approval.
+[[file]]
+path = "audio/foley/crier/howardv_gasp_264376.ogg"
+url = "https://cdn.freesound.org/previews/264/264376_1654262-hq.ogg"
+sha256 = "9a5d9d86ad8929f922217adadc38e17b37f04984e84d000903865777913d4d06"
+license = "CC0-1.0"
+source = "https://freesound.org/people/HowardV/sounds/264376/"
+author = "HowardV"
+# Town crier (gasp): About 20 people gasping in a small hall.
+[[file]]
+path = "audio/foley/crier/jayfrosting_gasp_333412.ogg"
+url = "https://cdn.freesound.org/previews/333/333412_5884138-hq.ogg"
+sha256 = "d375de93ea7500b33ef0e039a21b35127efa96663562d44c2faa6166606a8e61"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jayfrosting/sounds/333412/"
+author = "jayfrosting"
+# Town crier (gasp): A small crowd gasping in surprise.
+[[file]]
+path = "audio/foley/crier/jayfrosting_gasp_333399.ogg"
+url = "https://cdn.freesound.org/previews/333/333399_5884138-hq.ogg"
+sha256 = "eef65e2936294a96e53a671dbd6e3241fb93c404191714fb66c9b3e72c409d9e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jayfrosting/sounds/333399/"
+author = "jayfrosting"
+# Town crier (gasp): A small crowd gasping with worry.
+[[file]]
+path = "audio/foley/crier/snakebarney_laugh_138112.ogg"
+url = "https://cdn.freesound.org/previews/138/138112_1572282-hq.ogg"
+sha256 = "0f1c421e650eb0b9fa9998458415d537e99893ca83838a6ad0c99f50600652d0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/snakebarney/sounds/138112/"
+author = "snakebarney"
+# Town crier (laugh): A small party of people laughing.
+[[file]]
+path = "audio/foley/crier/jorickhoofd_laugh_179992.ogg"
+url = "https://cdn.freesound.org/previews/179/179992_2888453-hq.ogg"
+sha256 = "b396a7519a18397d5c561b5ae4ebfe019e73d9ba43a9e566c5a2d35f6709bb99"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/jorickhoofd/sounds/179992/"
+author = "jorickhoofd"
+# Town crier (laugh): A small group laughing.
+[[file]]
+path = "audio/foley/crier/timkahn_laugh_30043.ogg"
+url = "https://cdn.freesound.org/previews/30/30043_7037-hq.ogg"
+sha256 = "9b66ecd698917501a8fa44ba489f3705503c796a5a891056d122335093379638"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/tim.kahn/sounds/30043/"
+author = "tim.kahn"
+# Town crier (laugh): About 20 people laughing.
+[[file]]
+path = "audio/foley/crier/howardv_cheer_264377.ogg"
+url = "https://cdn.freesound.org/previews/264/264377_1654262-hq.ogg"
+sha256 = "577ace9c00f94b34e18d3105d855ee7c3d56288e36f62292fb18868db4137f92"
+license = "CC0-1.0"
+source = "https://freesound.org/people/HowardV/sounds/264377/"
+author = "HowardV"
+# Town crier (cheer): About 20 people cheering in a small hall.
+[[file]]
+path = "audio/foley/crier/vesperia94_cheer_403057.ogg"
+url = "https://cdn.freesound.org/previews/403/403057_7025862-hq.ogg"
+sha256 = "81e98bb71063cab6c6772492ce66ef730671d892df173bc7c108e0059cf205a5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vesperia94/sounds/403057/"
+author = "Vesperia94"
+# Town crier (cheer): A crowd shouting hooray.
+[[file]]
+path = "audio/foley/crier/jayfrosting_grumble_333393.ogg"
+url = "https://cdn.freesound.org/previews/333/333393_5884138-hq.ogg"
+sha256 = "accabb7e4070b1b39e279704670128fa4359b1c1398c20b6368d4249f843f73b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jayfrosting/sounds/333393/"
+author = "jayfrosting"
+# Town crier (grumble): A few people booing.
+[[file]]
+path = "audio/foley/crier/processaurus_grumble_440087.ogg"
+url = "https://cdn.freesound.org/previews/440/440087_2000259-hq.ogg"
+sha256 = "26df161f2c9ee71895583498fbd24ae026d37e462e8daf8eedaab3abc9ad0385"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Processaurus/sounds/440087/"
+author = "Processaurus"
+# Town crier (grumble): A small theatre group disapproving.
+
