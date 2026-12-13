@@ -16,6 +16,7 @@ use engine::world::interior::{Portal, PortalKind, Room, RoomBox};
 use engine::world::physics::{Collider, RigidBody};
 use engine::world::{PersistentId, Saved};
 use engine_rpg::{ItemContainer, WorldItem};
+use showcase::cottage::{self, Cottage, CottageLook, Face, FixedOpening, HouseSpec};
 
 /// Where the farm stands.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
@@ -294,14 +295,14 @@ fn window_wall(
         yaw_deg,
         plaster(),
     );
-    // A sill and a lintel.
+    // A sill and a lintel (inside the wall: the shell frames the window outside).
     for (y, n) in [(sill, "window sill"), (top, "window lintel")] {
         prop(
             commands,
             n,
             Transform::from_translation(place(along, y)).with_rotation(rot),
             Shape::Cuboid {
-                size: [(ww + 0.2) as f32, 0.08, (t + 0.12) as f32],
+                size: [(ww + 0.2) as f32, 0.08, (t - 0.02) as f32],
             },
             dark_wood(),
         );
@@ -328,11 +329,61 @@ fn window_wall(
     ));
 }
 
-/// The farmhouse: plaster walls on a stone footing, a plank floor, a door standing open, a hip
-/// roof; inside a table, a bed, a chest and a lamp.
+/// The farmhouse's middle (x, z), its walls' outer size along x and z (measured on the walls'
+/// middles), height over its floor and thickness; its doorway's middle along the front.
+const FARM_XZ: (f64, f64) = (-8.0, -9.0);
+const FARM_SIZE: (f32, f32, f32, f32) = (8.0, 6.0, 2.9, 0.25);
+const FARM_DOOR_X: f64 = -1.2;
+/// Where the hearth's chimney stands (x, z from the middle): in the back right corner.
+const FARM_FLUE: [f64; 2] = [3.3, -2.7];
+
+/// The farmhouse's outside: a thatched cottage of the village fitted round its walls, its
+/// door and windows where the room has them, the chimney over the hearth.
+pub fn farmhouse_shell() -> HouseSpec {
+    let (w, d, h, t) = FARM_SIZE;
+    let mut s = cottage::plan(0xfa2e_0001, Vec2::new(w - t, d - t), t, 0.2 + h, true);
+    s.door_leaf = false;
+    s.glass = false;
+    s.shutters = true;
+    s.chimney_xz = Some(Vec2::new(FARM_FLUE[0] as f32, FARM_FLUE[1] as f32));
+    let (ww, wh, sill) = WINDOW;
+    let o = |face, a: f64, b: f64, y0: f64, y1: f64, door| FixedOpening {
+        face,
+        along: (a as f32, b as f32),
+        y: (y0 as f32, y1 as f32),
+        door,
+        bare: false,
+    };
+    let win = |face, mid: f64| {
+        o(
+            face,
+            mid - ww * 0.5,
+            mid + ww * 0.5,
+            0.2 + sill,
+            0.2 + sill + wh,
+            false,
+        )
+    };
+    s.fixed = vec![
+        o(
+            Face::Front,
+            FARM_DOOR_X - 0.6,
+            FARM_DOOR_X + 0.6,
+            0.2,
+            2.3,
+            true,
+        ),
+        win(Face::Back, 1.2),
+        win(Face::Right, 0.0),
+    ];
+    s
+}
+
+/// The farmhouse: plaster walls on a stone footing, a plank floor, a door standing open, a
+/// thatched shell round it; inside a table, a bed, a chest and a lamp.
 fn farmhouse(commands: &mut Commands) {
-    let (cx, cz) = (-8.0, -9.0);
-    let (w, d, h, t) = (8.0_f32, 6.0_f32, 2.9_f32, 0.25_f32);
+    let (cx, cz) = FARM_XZ;
+    let (w, d, h, t) = FARM_SIZE;
     let at = |x: f64, y: f64, z: f64| DVec3::new(cx + x, y, cz + z);
     let wall_y = f64::from(h) * 0.5 + 0.2;
     // Footing and floor.
@@ -384,7 +435,7 @@ fn farmhouse(commands: &mut Commands) {
         at(0.0, 1.0, 0.0),
     );
     // The front wall with a doorway 1.2 m wide, 2.1 m high, left of middle.
-    let door_x = -1.2;
+    let door_x = FARM_DOOR_X;
     let door_w = 1.2_f64;
     let left = (door_x - door_w * 0.5) + hw;
     let right = hw - (door_x + door_w * 0.5);
@@ -412,32 +463,6 @@ fn farmhouse(commands: &mut Commands) {
         0.0,
         plaster(),
     );
-    // Timber: corner posts and a beam under the eaves.
-    for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-        prop(
-            commands,
-            "farmhouse corner post",
-            Transform::from_translation(at(sx * hw, wall_y, sz * hd)),
-            Shape::Cuboid {
-                size: [0.32, h + 0.02, 0.32],
-            },
-            dark_wood(),
-        );
-    }
-    for (z, name) in [
-        (hd + 0.02, "farmhouse front beam"),
-        (-hd - 0.02, "farmhouse back beam"),
-    ] {
-        prop(
-            commands,
-            name,
-            Transform::from_translation(at(0.0, 0.2 + f64::from(h) - 0.12, z)),
-            Shape::Cuboid {
-                size: [w + 0.1, 0.24, 0.3],
-            },
-            dark_wood(),
-        );
-    }
     // The door, swung open into the room.
     let hinge = at(door_x - door_w * 0.5 + 0.04, 0.2 + 1.05, hd - 0.06);
     prop(
@@ -450,27 +475,23 @@ fn farmhouse(commands: &mut Commands) {
         },
         dark_wood(),
     );
-    // Roof: eaves overhanging the walls. A cone's mesh is centered on its middle, so the roof
-    // stands half its height above the eaves (else its slopes hang into the room).
+    // The shell: plinth, frame, plaster, casements, the thatch and the chimney.
     let eaves = 0.2 + f64::from(h);
-    let roof_w = w + 1.0;
-    let roof_d = d + 1.0;
-    let side = std::f32::consts::SQRT_2;
-    prop(
-        commands,
-        "farmhouse roof",
-        Transform {
-            translation: at(0.0, eaves + 1.2, 0.0),
-            rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_4),
-            scale: Vec3::new(roof_w / side, 1.0, roof_d / side),
+    let shell = cottage::house(&farmhouse_shell(), false);
+    commands.spawn((
+        Name::new("farmhouse shell"),
+        Transform::from_translation(at(0.0, 0.0, 0.0)),
+        Cottage {
+            parts: shell.parts,
+            look: CottageLook {
+                plaster: 2,
+                timber: 4,
+                roof: 0,
+                slate: false,
+            },
         },
-        Shape::Cone {
-            radius: 1.0,
-            height: 2.4,
-            segments: 4,
-        },
-        mat(MaterialPreset::WoodPlanks, [0.36, 0.24, 0.2]),
-    );
+    ));
+    let flue = shell.chimney_top.as_dvec3();
     // Ceiling, so the room is dark under the roof.
     prop(
         commands,
@@ -539,15 +560,17 @@ fn farmhouse(commands: &mut Commands) {
         [0.85, 0.85, 0.6],
         0.175,
         eaves - 0.22,
-        // The chimney's top, 4.6 m over the ground (this frame is on the floor, 0.2 up).
-        [3.3, 4.4, -hd],
+        // The chimney's top, the shell's flue (this frame is on the floor, 0.2 up).
+        [flue.x, flue.y - 0.2, flue.z],
     );
-    b.bx(
+    // The stack as a solid (the shell draws it): from the ceiling to the pots' tops.
+    let stack = b.bx(
         "farmhouse chimney",
-        [2.95, eaves - 0.2, -hd - 0.3],
-        [3.65, 4.6 - 0.2, -hd + 0.3],
+        [flue.x - 0.27, eaves - 0.2, flue.z - 0.33],
+        [flue.x + 0.27, flue.y - 0.2, flue.z + 0.33],
         stone(),
     );
+    b.c.entity(stack).remove::<MeshRenderer>();
     // A lantern on a chain from the ceiling over the table, lit at dusk and before light.
     let mut b = crate::builder::Builder::at(commands, at(0.0, 0.2, 0.0));
     b.hung_lantern(
