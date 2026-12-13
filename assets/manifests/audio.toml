@@ -3157,3 +3157,108 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/Rmutt/sounds/145721/"
 author = "Rmutt"
 # Climbing (rope_creak): A mooring hawser creaking under load.
+
+[[file]]
+path = "audio/foley/lamps/imafoley_lantern_door_516740.ogg"
+url = "https://cdn.freesound.org/previews/516/516740_7117640-hq.ogg"
+sha256 = "890606c1c9136d7a9e29b17c7eecd72a170e8394a8dd9900b904cd1041557bda"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ImAFoley/sounds/516740/"
+author = "ImAFoley"
+# Lamplighter (lantern_door): A small oil lantern opened and closed to light its wick.
+[[file]]
+path = "audio/foley/lamps/happy_boozer_lantern_door_411530.ogg"
+url = "https://cdn.freesound.org/previews/411/411530_7117788-hq.ogg"
+sha256 = "407d1dfa51ba3e7e0233b7bba29f7cbbea68f5ced441a1818681dc693e27c5ad"
+license = "CC0-1.0"
+source = "https://freesound.org/people/happy_boozer/sounds/411530/"
+author = "happy_boozer"
+# Lamplighter (lantern_door): A metal lantern swung, its handle and bail clinking.
+[[file]]
+path = "audio/foley/lamps/jaklocke_lantern_door_697573.ogg"
+url = "https://cdn.freesound.org/previews/697/697573_4877546-hq.ogg"
+sha256 = "db933a6a489fee54dfa67736728f38c782d0dfc413f802949d87809a9c6d7dc1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/JakLocke/sounds/697573/"
+author = "JakLocke"
+# Lamplighter (lantern_door): A small metal box opened on its hinge.
+[[file]]
+path = "audio/foley/lamps/randbsoundbites_lantern_door_792525.ogg"
+url = "https://cdn.freesound.org/previews/792/792525_16968183-hq.ogg"
+sha256 = "c22339aa25d75da4e16233f6b6c475d018c0e85ee9a428a8851bf22008d1d05f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/randbsoundbites/sounds/792525/"
+author = "randbsoundbites"
+# Lamplighter (lantern_door): A small hinged metal container opened and closed.
+[[file]]
+path = "audio/foley/lamps/devilqube_wick_light_370362.ogg"
+url = "https://cdn.freesound.org/previews/370/370362_4502575-hq.ogg"
+sha256 = "f6c301bd13835895ef74f9ac5c1ef00a63472a34c624d47ef10ebf0f2ae043f6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/devilqube/sounds/370362/"
+author = "devilqube"
+# Lamplighter (wick_light): A match struck and a candle lit.
+[[file]]
+path = "audio/foley/lamps/mfearnley_wick_light_434145.ogg"
+url = "https://cdn.freesound.org/previews/434/434145_7561523-hq.ogg"
+sha256 = "290833cb40de567872b9bc74eb67334e7f3bc9a8dbe6ddeec7e5a4d4296296b0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mfearnley/sounds/434145/"
+author = "mfearnley"
+# Lamplighter (wick_light): A candle lit with a lighter, then blown out.
+[[file]]
+path = "audio/foley/lamps/inspectorj_wick_light_484266.ogg"
+url = "https://cdn.freesound.org/previews/484/484266_5121236-hq.ogg"
+sha256 = "484b2113d5195ffaab7a95dbe3db9f537c4580ba3ca96bfd7ddd4c87b0497527"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/484266/"
+author = "InspectorJ"
+# Lamplighter (wick_light): A wooden match lit against its box.
+[[file]]
+path = "audio/foley/lamps/baidonovan_wick_light_187348.ogg"
+url = "https://cdn.freesound.org/previews/187/187348_3297044-hq.ogg"
+sha256 = "8ca4206197c98fef7558e5adbdbec96e418a1e8268a1b2c3591db34b9e4d3c7e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/baidonovan/sounds/187348/"
+author = "baidonovan"
+# Lamplighter (wick_light): A stick lighter's flame catching.
+[[file]]
+path = "audio/foley/lamps/reitanna_snuff_242867.ogg"
+url = "https://cdn.freesound.org/previews/242/242867_950925-hq.ogg"
+sha256 = "da55c24a95a0488237dedf7342b872341ef7082821fd9c4e4bf79fcae3cc3a2c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Reitanna/sounds/242867/"
+author = "Reitanna"
+# Lamplighter (snuff): A candle blown out.
+[[file]]
+path = "audio/foley/lamps/bbrocer_snuff_382667.ogg"
+url = "https://cdn.freesound.org/previews/382/382667_4297074-hq.ogg"
+sha256 = "4ebe1489459b3bb890a3823b85ddf59ce856af6dbcc79696ec39148a7898d136"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bbrocer/sounds/382667/"
+author = "bbrocer"
+# Lamplighter (snuff): A candle blown out, several takes.
+[[file]]
+path = "audio/foley/lamps/anthousai_pole_tap_406556.ogg"
+url = "https://cdn.freesound.org/previews/406/406556_5923045-hq.ogg"
+sha256 = "6d483d8b6625e96963f595fa5c8c48c65118d027fe80a231fbe21858d6e7f5ad"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/406556/"
+author = "Anthousai"
+# Lamplighter (pole_tap): A metal pipe knocked with a wooden rod.
+[[file]]
+path = "audio/foley/lamps/anthousai_pole_tap_406555.ogg"
+url = "https://cdn.freesound.org/previews/406/406555_5923045-hq.ogg"
+sha256 = "2f475d038fb02ab3805b5b3ad7dcec7c76d36e67f1594278097f5fbcc996725e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/406555/"
+author = "Anthousai"
+# Lamplighter (pole_tap): A metal pipe knocked with a wooden rod, second take.
+[[file]]
+path = "audio/foley/lamps/colorscrimsontears_pole_tap_531378.ogg"
+url = "https://cdn.freesound.org/previews/531/531378_11785387-hq.ogg"
+sha256 = "1458a897002ec4a51e963ab30011cecac08bcc40b91ff377e43b11f4548a87ec"
+license = "CC0-1.0"
+source = "https://freesound.org/people/colorsCrimsonTears/sounds/531378/"
+author = "colorsCrimsonTears"
+# Lamplighter (pole_tap): A stick knocked on a swing set's metal pole.

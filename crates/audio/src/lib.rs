@@ -37,6 +37,7 @@ pub mod hollow;
 pub mod homes;
 pub mod hunt;
 pub mod interface;
+pub mod lamps;
 pub mod laundry;
 pub mod layers;
 pub mod market;
@@ -279,6 +280,7 @@ impl Plugin for AudioPlugin {
                                 worship::worship_sounds,
                                 table::table_sounds,
                                 haul::haul_sounds,
+                                lamps::lamp_sounds,
                             ),
                         ),
                     ),
@@ -517,6 +519,9 @@ pub struct AudioSettings {
     /// Goods carried by hand: crates, sacks and kegs lifted, carried and set down (`haul.rs`,
     /// from NPC AI's hauling at the quay).
     pub hauling: bool,
+    /// The lamplighter at its posts: lanterns lit at dusk and put out at dawn (`lamps.rs`,
+    /// from NPC AI's `light_lamp` and `snuff_lamp`).
+    pub lamps: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -597,6 +602,7 @@ impl Default for AudioSettings {
             worship: true,
             tables: true,
             hauling: true,
+            lamps: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

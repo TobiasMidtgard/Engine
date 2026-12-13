@@ -3906,3 +3906,60 @@ fn a_zip_line_ride_whines_until_let_go_and_a_ladder_knocks_rung_by_rung() {
     }
     assert!((4..=5).contains(&rungs), "rungs {rungs}");
 }
+
+#[test]
+fn the_lamplighter_is_heard_lighting_and_putting_out_each_lamp_up_at_its_lantern() {
+    use engine_world::animation::AnimationTrigger;
+    use engine_world::{SpotKind, UseSpot};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let heard = |app: &mut App| -> Vec<(String, DVec3)> {
+        app.update();
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("lamp."))
+            .map(|c| (c.name.clone(), c.position.unwrap_or_default()))
+            .collect()
+    };
+    app.world.spawn((
+        UseSpot {
+            kind: SpotKind::Other("lamp".into()),
+            action: "post".into(),
+            ..Default::default()
+        },
+        Transform::from_xyz(2.0, 0.0, 4.0),
+    ));
+    let lighter = app.world.spawn(Transform::from_xyz(2.0, 0.0, 3.4)).id();
+    // One lighting a lamp far down the street is not heard.
+    let far = app.world.spawn(Transform::from_xyz(80.0, 0.0, 0.0)).id();
+    for who in [lighter, far] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: "light_lamp".into(),
+        });
+    }
+    let h = heard(&mut app);
+    assert_eq!(h.len(), 1, "{h:?}");
+    assert_eq!(h[0].0, "lamp.light");
+    // Up at the lantern over the post, not at the lamplighter's feet.
+    assert!(
+        (h[0].1 - DVec3::new(2.0, 2.75, 4.0)).length() < 0.01,
+        "{:?}",
+        h[0].1
+    );
+    // At dawn, put out.
+    app.world.write_message(AnimationTrigger {
+        entity: lighter,
+        name: "snuff_lamp".into(),
+    });
+    assert_eq!(heard(&mut app)[0].0, "lamp.snuff");
+    // Not with the lamp sounds off.
+    app.world.resource_mut::<AudioSettings>().lamps = false;
+    app.world.write_message(AnimationTrigger {
+        entity: lighter,
+        name: "light_lamp".into(),
+    });
+    assert!(heard(&mut app).is_empty());
+}
