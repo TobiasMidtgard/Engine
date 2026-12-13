@@ -419,6 +419,7 @@ pub(crate) fn play_world_events(
     mut traces: MessageReader<ProjectileTrace>,
     mut attacks: MessageReader<AttackEvent>,
     mut contacts: MessageReader<ContactEvent>,
+    mut stories: MessageReader<engine_world::StoryEvent>,
     transforms: Query<&GlobalTransform>,
     windows: Query<(), With<engine_world::AttackWindow>>,
     colliders: Query<&Collider>,
@@ -440,8 +441,17 @@ pub(crate) fn play_world_events(
     let fs = audio.sample_rate();
     let listener = audio.listener;
 
+    // A flour sack's dust flashing is a fireball's whoomph, not a bang (`blaze.rs`).
+    let dust: Vec<Entity> = stories
+        .read()
+        .filter(|s| s.kind == "flour_flash")
+        .filter_map(|s| s.target)
+        .collect();
     // Explosions and other blasts.
     for i in impulses.read() {
+        if i.source.is_some_and(|s| dust.contains(&s)) {
+            continue;
+        }
         let energy = i.energy_j.max(i.strength * i.strength * 2_000.0);
         // A lightning strike's blast is already in its thunder.
         if energy < 5e4 || strikes.is_strike(i.center) {

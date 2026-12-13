@@ -4,6 +4,9 @@
 //!   reach up and a rush of crackling.
 //! * `room_flashover` (`place` the room): everything in the room catches at once, a deep
 //!   "whump" and the roar swelling to a full-room fire.
+//! * `flour_flash` (`target` the sack): a sack of flour burst in the flames and its dust cloud
+//!   flashing to a fireball, a soft, huge "whoomph" and a rushing roar gone in a second or two
+//!   (the blast's own [`engine_world::WorldImpulse`] is not also heard as an explosion).
 //! * `beam_falls` (`target` the timber): a charred beam groans, cracks and comes down, crashing
 //!   and throwing up embers.
 //! * A window's glass breaking in the heat (a [`Portal`] window whose glass goes to nothing as
@@ -44,6 +47,9 @@ pub enum Blaze {
     Shatters,
     /// Shutters or a door burnt through.
     BurnsThrough,
+    /// A sack of flour (meal, sawdust) burst in the flames, its dust cloud flashing to a
+    /// fireball.
+    DustFlash,
 }
 
 impl Blaze {
@@ -52,6 +58,7 @@ impl Blaze {
             "room_on_fire" => Some(Blaze::Caught),
             "room_flashover" => Some(Blaze::Flashover),
             "beam_falls" => Some(Blaze::BeamFalls),
+            "flour_flash" => Some(Blaze::DustFlash),
             _ => None,
         }
     }
@@ -63,6 +70,7 @@ impl Blaze {
             Blaze::BeamFalls => "blaze.beam",
             Blaze::Shatters => "blaze.glass",
             Blaze::BurnsThrough => "blaze.boards",
+            Blaze::DustFlash => "blaze.dust_flash",
         }
     }
 
@@ -74,6 +82,7 @@ impl Blaze {
             Blaze::BeamFalls => (100.0, 6.0),
             Blaze::Shatters => (80.0, 0.0),
             Blaze::BurnsThrough => (70.0, -2.0),
+            Blaze::DustFlash => (150.0, 6.0),
         }
     }
 }
@@ -174,6 +183,62 @@ fn flashover(fs: f32, seed: u64, bed: Option<&Recording>) -> Foley {
     f
 }
 
+/// A dust cloud flashing: the sack bursting in a puff, then a soft, huge "whoomph" as the
+/// cloud lights all through, the fireball's rushing roar rising and gone in a second or two,
+/// the burning dust fizzing down after it. No crack: a dust flash in the open pushes, it does
+/// not shatter.
+fn dust_flash(fs: f32, seed: u64, bed: Option<&Recording>) -> Foley {
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x4455_5354));
+    // The sack giving way and the flour thrown up.
+    let p = f.burst(0.0, 0.18, Biquad::bandpass(fs, 900.0, 0.8), 0.25, 0.1);
+    p.grains = 0.3;
+    let t0 = 0.12;
+    // The whoomph: the air pushed out all round, low and long.
+    f.strike(
+        t0,
+        0.06,
+        1.0,
+        modes(
+            fs,
+            rng.range(30.0, 40.0),
+            &[(1.0, 0.9, 1.0), (1.6, 0.5, 0.6), (2.3, 0.3, 0.35)],
+        ),
+    );
+    f.burst(t0, 0.7, Biquad::lowpass(fs, 300.0, 0.7), 0.9, 0.25);
+    // The fireball's roar: rising fast as it swells, opening out, falling away.
+    let r = f.burst(t0 + 0.02, 1.6, Biquad::bandpass(fs, 350.0, 0.6), 0.8, 0.2);
+    r.glide = Some((220.0, 1_300.0, 0.6));
+    r.wobble = 0.5;
+    let w = f.burst(
+        t0 + 0.08,
+        1.3,
+        Biquad::bandpass(fs, 1_800.0, 0.7),
+        0.3,
+        0.25,
+    );
+    w.glide = Some((900.0, 3_200.0, 0.7));
+    // The burning dust fizzing as it falls.
+    let z = f.burst(t0 + 0.5, 1.8, Biquad::bandpass(fs, 5_000.0, 0.9), 0.1, 0.3);
+    z.grains = 0.95;
+    for _ in 0..18 {
+        let at = t0 + rng.range(0.3, 2.0);
+        f.strike(
+            at,
+            0.0004,
+            rng.range(0.1, 0.3),
+            modes(fs, rng.range(1_200.0, 3_500.0), &[(1.0, 0.03, 1.0)]),
+        );
+    }
+    if let Some(rec) = bed
+        && let Some(t) = stretch(fs, rec, (seed % 50) as f32, 1.8, 0.07)
+    {
+        f.take(t0 + 0.05, t);
+    }
+    f.last(t0 + 2.6);
+    f
+}
+
 /// Glass bursting in the heat: a sharp pop (the pane cracking across), then the shards.
 fn shatters(fs: f32, seed: u64) -> Foley {
     let mut f = smash_glass(fs, seed);
@@ -212,6 +277,7 @@ pub fn sound(
         }
         Blaze::Shatters => Box::new(shatters(fs, seed)),
         Blaze::BurnsThrough => Box::new(smash_wood(fs, seed)),
+        Blaze::DustFlash => Box::new(dust_flash(fs, seed, get(FIRE_BED).as_ref())),
     }
 }
 
@@ -255,11 +321,11 @@ pub(crate) fn blaze_sounds(
         let Some(b) = Blaze::of(&s.kind) else {
             continue;
         };
-        if b != Blaze::BeamFalls && !s.place.is_empty() {
+        if !matches!(b, Blaze::BeamFalls | Blaze::DustFlash) && !s.place.is_empty() {
             seen.burning.insert(s.place.clone(), now);
         }
         let at = match b {
-            Blaze::BeamFalls => s
+            Blaze::BeamFalls | Blaze::DustFlash => s
                 .target
                 .and_then(|e| places.get(e).ok())
                 .map(|t| t.translation())
@@ -330,6 +396,7 @@ mod tests {
         assert_eq!(Blaze::of("room_on_fire"), Some(Blaze::Caught));
         assert_eq!(Blaze::of("room_flashover"), Some(Blaze::Flashover));
         assert_eq!(Blaze::of("beam_falls"), Some(Blaze::BeamFalls));
+        assert_eq!(Blaze::of("flour_flash"), Some(Blaze::DustFlash));
         assert_eq!(Blaze::of("fire_out"), None);
     }
 
@@ -343,6 +410,7 @@ mod tests {
             Blaze::BeamFalls,
             Blaze::Shatters,
             Blaze::BurnsThrough,
+            Blaze::DustFlash,
         ] {
             let mut s = sound(b, fs, 5, &mut recordings, false);
             let mut out = vec![0.0; (fs * 12.0) as usize];
