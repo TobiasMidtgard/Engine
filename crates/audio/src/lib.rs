@@ -58,6 +58,7 @@ pub mod troubles;
 pub mod vehicle;
 mod water;
 pub mod wav;
+pub mod wedding;
 pub mod woods;
 pub mod work;
 
@@ -116,6 +117,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<blaze::Blazes>()
             .init_resource::<funeral::Funerals>()
             .init_resource::<daze::Daze>()
+            .init_resource::<wedding::Weddings>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -231,6 +233,7 @@ impl Plugin for AudioPlugin {
                             funeral::funeral_sounds,
                             alarm::alarm_sounds,
                             daze::daze_sounds,
+                            wedding::wedding_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -414,6 +417,10 @@ pub struct AudioSettings {
     /// ears and a slowing heart, and come back with a breath (`daze.rs`, from the RPG's
     /// `defeated` story event).
     pub daze: bool,
+    /// Weddings: the church's bells rung in a peal as the vows are made, the ring given, the
+    /// guests' cheer, grain pattering over the couple, the toast on the green (`wedding.rs`,
+    /// from the `wedded` and `shower` story events and the guests' triggers).
+    pub weddings: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -478,6 +485,7 @@ impl Default for AudioSettings {
             funerals: true,
             alarms: true,
             daze: true,
+            weddings: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

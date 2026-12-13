@@ -403,7 +403,41 @@ pub(crate) struct Funerals {
 }
 
 type Mourners<'w, 's> = Query<'w, 's, (Entity, &'static AnimationParams, &'static GlobalTransform)>;
-type Named<'w, 's> = Query<'w, 's, (Entity, &'static Name, &'static GlobalTransform)>;
+pub(crate) type Named<'w, 's> = Query<'w, 's, (Entity, &'static Name, &'static GlobalTransform)>;
+pub(crate) type Bells<'w, 's> = Query<'w, 's, (Entity, &'static GlobalTransform), With<Bell>>;
+
+/// The church's bell for something happening at `from`: the nearest bell (marked, or named as
+/// one); else a church or chapel by its name, its bell 12 m up; else a chapel's bell 14 m above
+/// `from`. The bell's entity, if it has one, and where it hangs.
+pub(crate) fn church_bell(from: DVec3, bells: &Bells, named: &Named) -> (Option<Entity>, DVec3) {
+    let near = |p: &DVec3| p.distance(from) < BELL_NEAR_M;
+    let closest = |a: &(Option<Entity>, DVec3), b: &(Option<Entity>, DVec3)| {
+        a.1.distance(from).total_cmp(&b.1.distance(from))
+    };
+    bells
+        .iter()
+        .map(|(e, t)| (Some(e), t.translation()))
+        .chain(
+            named
+                .iter()
+                .filter(|(_, n, _)| Bell::from_name(n.as_str()).is_some())
+                .map(|(e, _, t)| (Some(e), t.translation())),
+        )
+        .filter(|(_, p)| near(p))
+        .min_by(closest)
+        .or_else(|| {
+            named
+                .iter()
+                .filter(|(_, n, _)| {
+                    let n = n.as_str().to_ascii_lowercase();
+                    n.contains("church") || n.contains("chapel") || n.contains("kirk")
+                })
+                .map(|(_, _, t)| (None, t.translation() + DVec3::Y * 12.0))
+                .filter(|(_, p)| near(p))
+                .min_by(closest)
+        })
+        .unwrap_or((None, from + DVec3::new(0.0, 14.0, 0.0)))
+}
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn funeral_sounds(
@@ -414,7 +448,7 @@ pub(crate) fn funeral_sounds(
     mut triggers: MessageReader<AnimationTrigger>,
     people: Mourners,
     places: Query<&GlobalTransform>,
-    bells: Query<(Entity, &GlobalTransform), With<Bell>>,
+    bells: Bells,
     named: Named,
     mut rings: MessageWriter<RingBell>,
     mut state: ResMut<Funerals>,
@@ -430,31 +464,7 @@ pub(crate) fn funeral_sounds(
         match s.kind.as_str() {
             "knell" => {
                 let Some(from) = pos(s.actor) else { continue };
-                // The nearest bell; else a church's; else a chapel's bell above the priest.
-                let near = |p: &DVec3| p.distance(from) < BELL_NEAR_M;
-                let mut bell = bells
-                    .iter()
-                    .map(|(e, t)| (Some(e), t.translation()))
-                    .chain(
-                        named
-                            .iter()
-                            .filter(|(_, n, _)| Bell::from_name(n.as_str()).is_some())
-                            .map(|(e, _, t)| (Some(e), t.translation())),
-                    )
-                    .filter(|(_, p)| near(p))
-                    .min_by(|a, b| a.1.distance(from).total_cmp(&b.1.distance(from)));
-                if bell.is_none() {
-                    bell = named
-                        .iter()
-                        .filter(|(_, n, _)| {
-                            let n = n.as_str().to_ascii_lowercase();
-                            n.contains("church") || n.contains("chapel") || n.contains("kirk")
-                        })
-                        .map(|(_, _, t)| (None, t.translation() + DVec3::Y * 12.0))
-                        .filter(|(_, p)| near(p))
-                        .min_by(|a, b| a.1.distance(from).total_cmp(&b.1.distance(from)));
-                }
-                let (bell, at) = bell.unwrap_or((None, from + DVec3::new(0.0, 14.0, 0.0)));
+                let (bell, at) = church_bell(from, &bells, &named);
                 if running {
                     rings.write(RingBell {
                         bell,
