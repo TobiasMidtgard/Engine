@@ -115,6 +115,8 @@ struct Row {
     price: u64,
     /// Why it can't change hands, if it can't.
     blocked: Option<String>,
+    /// Stolen goods (a fence takes its cut).
+    stolen: bool,
 }
 
 fn records(world: &World) -> RpgRecords {
@@ -152,26 +154,29 @@ fn rows(world: &mut World, side: Side) -> Vec<Row> {
     match side {
         Side::Wares => {
             for s in &m.stock {
-                let (buy, _) = engine_rpg::api::prices(world, h, value(&recs, &s.item));
+                // The rules' own price: the region's worth of the category, the merchant's.
+                let buy = recs.items.get(&s.item).map_or(0, |d| {
+                    engine_rpg::market::asking(world, h, st.merchant, d, false).buy
+                });
                 let row = |d: &engine_rpg::ItemDef| Row {
                     item: d.id.clone(),
                     name: d.name.clone(),
                     count: 0,
                     price: buy,
                     blocked: (buy > bag.chits).then(|| "you can't afford it".to_string()),
+                    stolen: false,
                 };
                 add(&s.item, s.count, &row);
             }
         }
         Side::Pack => {
             for s in bag.stacks.iter().filter(|s| s.worn.is_none()) {
-                let (_, sell) = engine_rpg::api::prices(world, h, value(&recs, &s.item));
                 let stolen = s.stolen_from.is_some();
-                let each = if m.fence {
-                    (sell as f32 * 0.6) as u64
-                } else {
-                    sell
-                };
+                // What they pay for one: the region's worth, their glut of it lately, and a
+                // fence's cut on stolen goods only.
+                let each = recs.items.get(&s.item).map_or(0, |d| {
+                    engine_rpg::market::asking(world, h, st.merchant, d, stolen).sell
+                });
                 let row = |d: &engine_rpg::ItemDef| {
                     let blocked = if d.quest {
                         Some("you need that".to_string())
@@ -194,6 +199,7 @@ fn rows(world: &mut World, side: Side) -> Vec<Row> {
                         count: 0,
                         price: each,
                         blocked,
+                        stolen,
                     }
                 };
                 add(&s.item, s.count, &row);
@@ -208,10 +214,6 @@ fn rows(world: &mut World, side: Side) -> Vec<Row> {
             .then(a.name.cmp(&b.name))
     });
     out
-}
-
-fn value(recs: &RpgRecords, item: &str) -> u32 {
-    recs.items.get(item).map_or(0, |d| d.value_chits)
 }
 
 // --------------------------------------------------------------------------------- money
@@ -445,7 +447,13 @@ fn middle(world: &mut World, st: &TradeState) -> El {
         .with_style(|s| s.gap(12.0).align_items(Align::Center));
     if let Some((side, r)) = &chosen {
         let n = st.count.clamp(1, r.count.max(1));
-        let total = r.price * u64::from(n);
+        // Selling several: each one more fetches less (the merchant's glut).
+        let total = match (side, hero(world), recs.items.get(&r.item)) {
+            (Side::Pack, Some(h), Some(d)) => {
+                engine_rpg::market::selling(world, h, st.merchant, d, r.stolen, n, 0)
+            }
+            _ => r.price * u64::from(n),
+        };
         let verb = match side {
             Side::Wares => "Buy",
             Side::Pack => "Sell",
@@ -616,6 +624,30 @@ fn content(world: &mut World) -> El {
     );
     let pack = column(world, Side::Pack, "YOUR PACK", "Your", mine, &st.selected);
     let mid = middle(world, &st);
+    // The market: where it is and what it prices its own way, and the shop's hours.
+    let market = match hero(world) {
+        Some(h) => engine_rpg::market::market_json(world, h, st.merchant),
+        None => Value::Null,
+    };
+    let market_line = {
+        let get = |k: &str| {
+            market
+                .get(k)
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string()
+        };
+        let mut parts: Vec<String> = Vec::new();
+        let about = get("about");
+        if !about.is_empty() {
+            parts.push(capital(&about));
+        }
+        let hours = get("hours");
+        if !hours.is_empty() {
+            parts.push(format!("Open {hours}"));
+        }
+        parts.join(" · ")
+    };
 
     El::new()
         .with_style(|s| s.fill_parent().column().center().pick(Pick::Ignore))
@@ -641,7 +673,11 @@ fn content(world: &mut World) -> El {
                             ),
                             16.0,
                             Colors::accent_light(),
-                        )),
+                        ))
+                        .child_opt(
+                            (!market_line.is_empty())
+                                .then(|| text(market_line.clone(), 14.0, Colors::text_dim())),
+                        ),
                 ),
         )
         .child(
@@ -659,6 +695,7 @@ fn content(world: &mut World) -> El {
                 .child(widgets::key_hint("Click", "", "Choose"))
                 .child(widgets::key_hint("Right click", "", "Buy or sell one"))
                 .child(widgets::key_hint("Enter", "", "Deal"))
+                .child(widgets::key_hint("H", "", "Haggle"))
                 .child(widgets::key_hint("Esc", "", "Leave")),
         )
 }
