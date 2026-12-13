@@ -2844,6 +2844,34 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
         })),
         Step::Wait(3),
     ];
+    // `VANTRESS_PILOT` ("x y z dx dy dz", then "own" for the view over its shoulder): the
+    // world plays, and the movement system's pilot stands at that spot (its feet) and walks
+    // off along (dx, dy, dz), or stands still for zeros. The views after it are of a city
+    // with a runner in it. "here x y z x y z" (an eye and where it looks) presses the Build
+    // tool's "Run from here" from that view instead.
+    let pilot = std::env::var("VANTRESS_PILOT").unwrap_or_default();
+    let spot: Vec<f64> = pilot
+        .split_whitespace()
+        .filter_map(|s| s.parse().ok())
+        .collect();
+    if let ([ex, ey, ez, tx, ty, tz], true) = (&spot[..], pilot.contains("here")) {
+        // "here", an eye and where it looks: the Build tool's "Run from here" from that view.
+        steps.push(Step::Camera(v(*ex, *ey, *ez), v(*tx, *ty, *tz)));
+        steps.push(Step::Wait(2));
+        steps.push(Step::Do(Box::new(crate::town_run::run_from_view)));
+        steps.push(Step::Wait(8));
+    } else if let [x, y, z, dx, dy, dz] = spot[..] {
+        let own = pilot.contains("own");
+        steps.push(Step::Do(Box::new(|world, editor| {
+            crate::town_run::sync_now(world);
+            crate::editor::play(world, editor);
+        })));
+        steps.push(Step::Wait(4));
+        steps.push(Step::Do(Box::new(move |world, _| {
+            let along = Vec3::new(dx as f32, dy as f32, dz as f32);
+            crate::town_run::put_runner(world, Some(v(x, y, z)), along, own);
+        })));
+    }
     // A raft's middle on the map, at the water.
     let at = |i: i32, j: i32| {
         v(
@@ -3086,6 +3114,9 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
                 })));
                 steps.push(Step::Camera(from, to));
                 steps.push(Step::Wait(frames));
+                steps.push(Step::Do(Box::new(|world, _| {
+                    crate::town_run::tell_runner(world);
+                })));
                 let label = match (pass, several, takes.len() > 1) {
                     (_, _, true) => take.label(),
                     (0, _, _) => String::new(),

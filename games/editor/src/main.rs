@@ -97,6 +97,7 @@ mod town_blueprints;
 mod town_days;
 mod town_file;
 mod town_lines;
+mod town_run;
 mod town_ui;
 mod ui;
 mod undo;

@@ -267,7 +267,8 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::Lead => hex(0x3a3d40).with_metallic(0.6).with_roughness(0.5),
         Mat::Hay => hex(0xc8ac62).with_roughness(1.0).with_subsurface(0.3),
         Mat::DarkWater => hex(0x0e1a1c).with_roughness(0.05),
-        Mat::Bamboo => hex(0xb9a45f).with_roughness(0.48),
+        // Cane that has stood out in the weather: grey straw, not the yellow of fresh cut.
+        Mat::Bamboo => hex(0x8a7c56).with_roughness(0.7),
         // A carpet of leaves the size of a lentil: matt and dull green, a shade off the water.
         Mat::Duckweed => hex(0x374020).with_roughness(0.95),
         // Grey-brown froth: what a city's drains leave on still water.

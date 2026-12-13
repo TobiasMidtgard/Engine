@@ -84,6 +84,30 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
 }
 
 fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
+    // Try what is built on foot.
+    ui.horizontal(|ui| {
+        if editor.mode == crate::editor::Mode::Edit {
+            if ui
+                .button("🏃 Run from here")
+                .on_hover_text(
+                    "Play, with a runner set down on whatever is six meters before the view: a \
+                     deck, a roof, a catwalk. WASD runs, Space jumps (again in the air), Shift \
+                     sprints, Ctrl crouches and slides. Beams and ropes are balanced over, \
+                     ladders, nets and scaffold poles climbed, zip lines ridden from the top. \
+                     Esc ends the run and puts everything back",
+                )
+                .clicked()
+            {
+                crate::town_run::run_from_view(world, editor);
+            }
+        } else if ui
+            .button("■ Stop running")
+            .on_hover_text("Back to building: the scene is put back as it was")
+            .clicked()
+        {
+            crate::editor::stop(world, editor);
+        }
+    });
     let tool = &mut editor.build;
     // What is picked now. When that changed since the last frame, by a click here or from
     // elsewhere, its tab comes to the front.

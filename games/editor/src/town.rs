@@ -2819,6 +2819,9 @@ fn ghost_parts(world: &World, tool: &BuildTool) -> HashSet<Entity> {
 /// Play. Run its body sync once whenever the bodies change.
 pub fn show_water(world: &mut World, editor: &mut Editor) {
     use std::hash::{Hash, Hasher};
+    // Every frame, whatever the mode: bodies for the generated models, and the kit's beams,
+    // ropes and lines in the movement system's words.
+    crate::town_run::sync(world, editor.mode != editor::Mode::Edit);
     if editor.mode != editor::Mode::Edit {
         editor.build.water_seen = 0;
         return;
