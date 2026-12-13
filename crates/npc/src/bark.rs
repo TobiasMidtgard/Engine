@@ -146,6 +146,8 @@ pub enum BarkLine {
     Hurrah,
     /// Drinking a wedded couple's health: "To the happy pair!".
     Toast,
+    /// Rain on wash day, running out to the line: "The washing!".
+    TheWashing,
     /// A shopper at a counter: "How much?"
     HowMuch,
     /// The stallholder's price.
@@ -229,6 +231,7 @@ impl BarkLine {
             BarkLine::Blessing => "blessing",
             BarkLine::Hurrah => "hurrah",
             BarkLine::Toast => "toast",
+            BarkLine::TheWashing => "the_washing",
             BarkLine::HowMuch => "how_much",
             BarkLine::Price => "price",
             BarkLine::TooDear => "too_dear",

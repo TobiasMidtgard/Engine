@@ -36,6 +36,7 @@ pub mod habitat;
 pub mod hunt;
 pub mod instinct;
 pub mod intent_body;
+pub mod laundry;
 pub mod law;
 pub mod learning;
 pub mod lob;
@@ -170,6 +171,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<stocks::Stocks>()
             .init_resource::<funeral::Funerals>()
             .init_resource::<wedding::Weddings>()
+            .init_resource::<laundry::Laundry>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()

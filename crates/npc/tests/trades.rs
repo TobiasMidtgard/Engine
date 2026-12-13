@@ -283,7 +283,12 @@ fn a_town_of_homes_and_workplaces_lives_its_days_from_its_peoples_trades() {
     at(&mut app, 0, 9.0);
     ok &= check(&app, "9:00", "smith", &[Anvil], "town.smithy");
     ok &= check(&app, "9:00", "farmer", &[Field], "town.fields");
-    ok &= check(&app, "9:00", "wife", &[Hearth, Workbench], "town.ward");
+    // Day 0 is wash day: the housewife may be at the washing (tests/laundry.rs).
+    let washing = app
+        .world
+        .resource::<engine_npc::laundry::Laundry>()
+        .busy(who("wife"));
+    ok &= washing || check(&app, "9:00", "wife", &[Hearth, Workbench], "town.ward");
     ok &= check(&app, "9:00", "merchant", &[Stall], "market");
     ok &= check(&app, "9:00", "priest", &[Altar], "town.chapel");
     ok &= check(&app, "9:00", "innkeeper", &[Counter], "town.inn");

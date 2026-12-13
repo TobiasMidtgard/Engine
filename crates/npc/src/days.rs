@@ -112,10 +112,12 @@ pub enum Activity {
     Funeral,
     /// Wed, a guest at a wedding, or waving to the wedding party ([`crate::wedding`]).
     Wedding,
+    /// Wash day: washing, pegging the washing out, taking it in ([`crate::laundry`]).
+    Laundry,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 31] = [
+    pub const ALL: [Activity; 32] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -147,6 +149,7 @@ impl Activity {
         Activity::Jeer,
         Activity::Funeral,
         Activity::Wedding,
+        Activity::Laundry,
     ];
 
     pub fn name(self) -> &'static str {
@@ -182,6 +185,7 @@ impl Activity {
             Activity::Jeer => "jeer",
             Activity::Funeral => "funeral",
             Activity::Wedding => "wedding",
+            Activity::Laundry => "laundry",
         }
     }
 
@@ -218,7 +222,8 @@ impl Activity {
             | Activity::Stocks
             | Activity::Jeer
             | Activity::Funeral
-            | Activity::Wedding => Vec::new(),
+            | Activity::Wedding
+            | Activity::Laundry => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -816,6 +821,11 @@ fn mix(parts: impl Hash) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     parts.hash(&mut h);
     h.finish()
+}
+
+/// Flat distance between two points (meters).
+fn flat_dist(a: DVec3, b: DVec3) -> f64 {
+    DVec2::new(a.x - b.x, a.z - b.z).length()
 }
 
 /// Centimeters, for hashing a position.
@@ -1880,6 +1890,7 @@ pub(crate) struct LawWorld<'w, 's> {
     stocks: ResMut<'w, crate::stocks::Stocks>,
     funerals: ResMut<'w, crate::funeral::Funerals>,
     weddings: ResMut<'w, crate::wedding::Weddings>,
+    laundry: ResMut<'w, crate::laundry::Laundry>,
     rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
     boats: ResMut<'w, crate::boats::Boats>,
     boat_q: Query<'w, 's, (Entity, &'static crate::boats::FishingBoat)>,
@@ -2215,7 +2226,8 @@ pub(crate) fn live_days(
                                 && !law.boats.busy(i.0)
                                 && !law.taverns.busy(i.0)
                                 && !law.funerals.busy(i.0)
-                                && !law.weddings.busy(i.0);
+                                && !law.weddings.busy(i.0)
+                                && !law.laundry.busy(i.0);
                             let mut households: Vec<String> =
                                 i.1.groups
                                     .iter()
@@ -2475,6 +2487,164 @@ pub(crate) fn live_days(
                 });
             }
         }
+        // Wash day: the washing out at the water or the tub, on the lines, and in again.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let weekday = clock.weekday(7);
+            let looking = law.laundry.wash_day(weekday, hour, !raining);
+            let folk: Vec<crate::laundry::Homefolk> = if !looking && law.laundry.washes().is_empty()
+            {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                    .map(|i| {
+                        let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                        let calm = !i.8
+                            && i.10.is_none()
+                            && i.2.alarm.is_none()
+                            && i.2.hue.is_none()
+                            && i.2.fright.is_none()
+                            && i.2.at_body.is_none()
+                            && i.2.mourning.is_none()
+                            && !law.stocks.busy(i.0)
+                            && !law.funerals.busy(i.0)
+                            && !law.weddings.busy(i.0);
+                        let home = i.1.home.clone();
+                        let at_home = calm
+                            && !home.is_empty()
+                            && i.1.block_for(hour, day, wd).is_some_and(|b| {
+                                let b = &i.1.schedule.blocks[b];
+                                b.room == home && b.activity != Activity::Sleep
+                            });
+                        let house =
+                            i.1.groups
+                                .iter()
+                                .find(|g| g.starts_with("household."))
+                                .cloned()
+                                .or_else(|| (!home.is_empty()).then(|| format!("home:{home}")))
+                                .unwrap_or_default();
+                        crate::laundry::Homefolk {
+                            who: i.0,
+                            pos: i.3.translation,
+                            id: i.1.id.clone(),
+                            house,
+                            home,
+                            homemaker: i.1.groups.iter().any(|g| g == "trade.homemaker"),
+                            at_home,
+                        }
+                    })
+                    .collect()
+            };
+            let due = law.laundry.due(&folk, day, weekday, hour, !raining);
+            if !due.is_empty() {
+                let ground = &w.ground;
+                let water = &w.water;
+                let mut ctx = w.nav.ctx(&w.world, ground, water);
+                let mut open = |p: DVec3| {
+                    let y = ground.height(p).unwrap_or(p.y);
+                    let (_, ok) = ctx.sample(DVec3::new(p.x, y, p.z));
+                    ok && water.sample(p).is_none()
+                        && indoors.is_none_or(|i| i.room_at(p).is_none_or(|r| !r.indoor))
+                };
+                for (house, washer) in due {
+                    let Some(home) = folk
+                        .iter()
+                        .find(|f| f.who == washer)
+                        .map(|f| f.home.clone())
+                    else {
+                        continue;
+                    };
+                    // Before the house's way out, and the way out of it.
+                    let Some((door, out)) = indoors.and_then(|i| {
+                        i.portals_of(&home)
+                            .find(|p| p.portal.front.is_empty() || p.portal.back.is_empty())
+                            .map(|p| {
+                                let n = p.normal.as_dvec3();
+                                let out = if p.portal.back == home { n } else { -n };
+                                let out = out.with_y(0.0).normalize_or_zero();
+                                let c = DVec3::new(p.center.x, 0.0, p.center.z) + out * 1.2;
+                                (DVec3::new(c.x, ground.height(c).unwrap_or(0.0), c.z), out)
+                            })
+                    }) else {
+                        continue;
+                    };
+                    let side = DVec3::new(-out.z, 0.0, out.x);
+                    // A line on whichever side of the door has room for one.
+                    let line = [side, -side].into_iter().find_map(|s| {
+                        let [a, b] = crate::laundry::Yard::line_on(door, out, s);
+                        let ok = [a, a.lerp(b, 0.5), b, b + s * 0.5]
+                            .into_iter()
+                            .all(&mut open);
+                        ok.then(|| {
+                            let g =
+                                |p: DVec3| DVec3::new(p.x, ground.height(p).unwrap_or(p.y), p.z);
+                            (s, [g(a), g(b)])
+                        })
+                    });
+                    let away = line.map_or(side, |l| l.0);
+                    // The water's edge or a well near the door, else a tub before it.
+                    let edge = law
+                        .waterside
+                        .edges()
+                        .filter(|e| flat_dist(e.at, door) < crate::laundry::WATER_M)
+                        .min_by(|a, b| flat_dist(a.at, door).total_cmp(&flat_dist(b.at, door)))
+                        .map(|e| {
+                            (
+                                flat_dist(e.at, door),
+                                crate::laundry::Site::Water(e.at, e.out),
+                            )
+                        });
+                    let well = wells
+                        .iter()
+                        .filter(|p| flat_dist(**p, door) < crate::laundry::WATER_M)
+                        .min_by(|a, b| flat_dist(**a, door).total_cmp(&flat_dist(**b, door)))
+                        .map(|p| (flat_dist(*p, door), crate::laundry::Site::Well(*p)));
+                    let site = match (edge, well) {
+                        (Some(e), Some(w)) => Some(if e.0 <= w.0 { e.1 } else { w.1 }),
+                        (e, w) => e.or(w).map(|x| x.1),
+                    }
+                    .unwrap_or_else(|| {
+                        let t = crate::laundry::Yard::tub(door, out, away);
+                        let t = if open(t) {
+                            t
+                        } else {
+                            door + out * crate::laundry::TUB_OUT_M
+                        };
+                        crate::laundry::Site::Tub(DVec3::new(
+                            t.x,
+                            ground.height(t).unwrap_or(door.y),
+                            t.z,
+                        ))
+                    });
+                    let yard = crate::laundry::Yard {
+                        door,
+                        out,
+                        site,
+                        line: line.map(|l| l.1),
+                    };
+                    law.laundry.begin(&house, washer, yard, day);
+                }
+            }
+            law.laundry
+                .tend(&folk, now, day, hour, !raining, &mut events);
+            law.laundry.show(&mut commands);
+            for (who, at, line) in std::mem::take(&mut law.laundry.said) {
+                law.barks.say(now, who, line, at, &mut law.noise);
+            }
+            for (who, name) in std::mem::take(&mut law.laundry.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.laundry.let_go() {
+                if let Ok(mut i) = residents.get_mut(e) {
+                    crate::laundry::calm(i.7.as_deref_mut());
+                }
+            }
+        }
         // Free time at the water's edge: fishing, sitting, skipping stones.
         {
             let (hour, day) = (clock.hour(), clock.day());
@@ -2501,6 +2671,7 @@ pub(crate) fn live_days(
                             && !law.stocks.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
+                            && !law.laundry.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
                                 b.activity == Activity::Wander
@@ -2609,6 +2780,7 @@ pub(crate) fn live_days(
                             && !law.stocks.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
+                            && !law.laundry.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
                                 b.activity == Activity::Wander && in_market(&b.room)
@@ -2651,12 +2823,14 @@ pub(crate) fn live_days(
             let stocks = &law.stocks;
             let funerals = &law.funerals;
             let weddings = &law.weddings;
+            let laundry = &law.laundry;
             let free = |e: Entity, who: &Resident, st: &ResidentState| {
                 !raining
                     && waterside.of(e).is_none()
                     && !stocks.busy(e)
                     && !funerals.busy(e)
                     && !weddings.busy(e)
+                    && !laundry.busy(e)
                     && st.alarm.is_none()
                     && st.hue.is_none()
                     && st.fright.is_none()
@@ -2710,6 +2884,7 @@ pub(crate) fn live_days(
                             && law.waterside.of(i.0).is_none()
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
+                            && !law.laundry.busy(i.0)
                             && crate::merry::dance_hours(i.1, hour, day, wd)
                     })
                     .map(|i| crate::merry::Free {
@@ -3203,7 +3378,8 @@ pub(crate) fn live_days(
             || law.boats.busy(me)
             || law.stocks.busy(me)
             || law.funerals.busy(me)
-            || law.weddings.busy(me);
+            || law.weddings.busy(me)
+            || law.laundry.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -3370,6 +3546,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::wedding::wedding_want(&law.weddings, &around, anim.as_deref_mut())
+            });
+            // Wash day: at the washing.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::laundry::laundry_want(&law.laundry, &around, anim.as_deref_mut())
             });
             // The stocks: walking a culprit there, standing round, bringing water.
             let by_word = by_word.or_else(|| {
