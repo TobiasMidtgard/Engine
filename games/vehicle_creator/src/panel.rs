@@ -22,8 +22,8 @@ use crate::editor::Editor;
 use crate::sections::{self, MissionUi};
 use crate::tunnel::{self, TunnelLab};
 
-const TABS: [&str; 9] = [
-    "Parts", "Part", "Craft", "Systems", "Orbit", "Comms", "Mission", "Entry", "Tunnel",
+const TABS: [&str; 10] = [
+    "Parts", "Part", "Craft", "Systems", "Life", "Orbit", "Comms", "Mission", "Entry", "Tunnel",
 ];
 
 /// Race numbers offered in the Craft tab (0 = none).
@@ -57,6 +57,7 @@ pub struct CreatorUi {
     /// The Orbit tab's choices.
     pub(crate) orbit: crate::orbit::OrbitUi,
     pub(crate) comms: crate::comms::CommsUi,
+    pub(crate) life: crate::life::LifeUi,
     /// The Parts tab's search text, and whether keys type into it.
     pub search: String,
     pub typing: bool,
@@ -110,6 +111,7 @@ pub fn setup(world: &mut World) {
         entry: crate::entry::EntryUi::from_args(),
         orbit: crate::orbit::OrbitUi::from_args(),
         comms: crate::comms::CommsUi::from_args(),
+        life: crate::life::LifeUi::from_args(),
         search: arg("--search").unwrap_or_default(),
         typing: false,
         // The categories a new design most likely needs first.
@@ -297,6 +299,7 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
         "Entry" => out.extend(crate::entry::section(ed, &ui.entry)),
         "Orbit" => out.extend(crate::orbit::section(ed, &ui.orbit)),
         "Comms" => out.extend(crate::comms::section(ed, &ui.comms)),
+        "Life" => out.extend(crate::life::section(ed, &ui.life)),
         "Parts" => {
             out.extend(crate::partui::selection_bar(ed));
             out.extend(crate::partui::palette(ui));
@@ -1005,6 +1008,21 @@ pub fn act(world: &mut World, action: &str) {
             if TABS[tab] != "Orbit" {
                 world.resource_mut::<Editor>().set_thermal(None);
             }
+            return;
+        }
+        if matches!(verb, "lmission" | "lfault") {
+            use engine_vehicles::craft::life_support::{Fault, MISSIONS};
+            let mut ui = world.resource_mut::<CreatorUi>();
+            if verb == "lmission" {
+                ui.life.mission = arg.parse().unwrap_or(1usize).min(MISSIONS.len() - 1);
+            } else {
+                ui.life.fault = match arg {
+                    "Water" => Fault::Water,
+                    "Oxygen" => Fault::Oxygen,
+                    _ => Fault::None,
+                };
+            }
+            ui.refresh();
             return;
         }
         if matches!(verb, "ccase" | "cnet") {

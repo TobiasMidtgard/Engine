@@ -21,6 +21,7 @@ mod flight;
 mod ground;
 mod hangar;
 mod land;
+mod life;
 mod mission;
 mod orbit;
 mod panel;
@@ -55,6 +56,9 @@ fn main() {
             engine_vehicles::VehiclesPlugin,
             engine_vfx::VfxPlugin,
             engine_water::WaterPlugin,
+            // Engines and tyres are heard on test flights: vehicles write `EngineState` and
+            // `WheelContacts`, Audio voices them.
+            engine_audio::AudioPlugin,
         ))
         .insert_resource(editor::Editor::new(&start))
         .init_resource::<flight::Flight>()
@@ -79,6 +83,12 @@ fn main() {
         );
     let ui = std::env::args().any(|a| a == "--ui");
     let shooting = plan.is_some();
+    if shooting {
+        // Picture sheets stay quick: no offline mixing.
+        app.world
+            .resource_mut::<engine_audio::AudioSettings>()
+            .output = engine_audio::AudioOutput::Off;
+    }
     if let Some(plan) = plan {
         app.insert_resource(plan).add_systems(
             Update,
@@ -115,6 +125,9 @@ fn main() {
         app.world
             .resource_mut::<engine_ui::Painters>()
             .add("vc.comms_map", comms::paint_map);
+        app.world
+            .resource_mut::<engine_ui::Painters>()
+            .add("vc.life_flow", life::paint_flow);
     }
     app.run();
 }
