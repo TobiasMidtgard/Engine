@@ -426,7 +426,7 @@ impl Lamps {
                                     height: (LAMP_H - 0.25) as f32,
                                     segments: 10,
                                 },
-                                iron.clone(),
+                                iron,
                             ),
                         ))
                         .id(),
@@ -440,7 +440,7 @@ impl Lamps {
                                 Shape::Cuboid {
                                     size: [0.3, 0.4, 0.3],
                                 },
-                                glass.clone(),
+                                glass,
                             ),
                         ))
                         .id(),
@@ -453,7 +453,7 @@ impl Lamps {
                                 Shape::Cuboid {
                                     size: [0.42, 0.08, 0.42],
                                 },
-                                iron.clone(),
+                                iron,
                             ),
                         ))
                         .id(),
