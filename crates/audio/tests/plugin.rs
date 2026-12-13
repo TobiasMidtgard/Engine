@@ -2425,3 +2425,45 @@ fn a_picked_building_is_heard_close_up_once_and_then_falls_quiet() {
     let busy = app.world.resource::<Audio>().voice_count();
     assert!(busy > 0);
 }
+
+#[test]
+fn a_fire_rings_the_alarm_and_burnt_out_brings_the_roof_down() {
+    use engine_audio::{Smouldering, Trouble, TroubleKind};
+    let mut app = app();
+    app.world.spawn((
+        AudioListener::default(),
+        Transform::from_xyz(0.0, 30.0, 0.0),
+    ));
+    let house = app.world.spawn(Transform::from_xyz(15.0, 3.0, 5.0)).id();
+    let mut names = Vec::new();
+    let listen = |app: &mut App, frames: usize, names: &mut Vec<String>| {
+        for _ in 0..frames {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            names.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("trouble"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    listen(&mut app, 2, &mut names);
+    app.world.entity_mut(house).insert(Trouble {
+        what: TroubleKind::Fire,
+        level: 0.5,
+        fought: false,
+    });
+    listen(&mut app, 3, &mut names);
+    assert!(names.contains(&"trouble.fire".to_string()), "{names:?}");
+    assert!(
+        names.contains(&"trouble.fire.alarm".to_string()),
+        "{names:?}"
+    );
+    names.clear();
+    app.world
+        .entity_mut(house)
+        .remove::<Trouble>()
+        .insert(Smouldering);
+    listen(&mut app, 2, &mut names);
+    assert_eq!(names, vec!["trouble.fire.collapse".to_string()]);
+}

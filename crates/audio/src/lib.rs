@@ -45,6 +45,7 @@ pub mod thunder;
 pub mod town;
 pub mod traffic;
 pub mod traversal;
+pub mod troubles;
 pub mod vehicle;
 mod water;
 pub mod wav;
@@ -73,6 +74,7 @@ pub use systems::MIN_STEP_GAP_S;
 pub use town::Inspect;
 pub use town::OverheadListener;
 pub use traffic::Traffic;
+pub use troubles::{Responder, Smouldering, Trouble, TroubleKind};
 
 use mixer::{Command, Mixer, MixerEvent, MixerSettings, Play};
 use output::Backend;
@@ -206,6 +208,7 @@ impl Plugin for AudioPlugin {
                             interface::interface_sounds,
                             ferry::ferry_sounds,
                             town::inspect_sounds,
+                            troubles::trouble_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -353,6 +356,9 @@ pub struct AudioSettings {
     /// A rope ferry hauled across: the wet rope over the gunwale, water along the punt
     /// (`ferry.rs`, from the `haul` animation param).
     pub ferries: bool,
+    /// A town's troubles: buildings on fire, riots, sickness, and the crews that answer them
+    /// (`troubles.rs`, from [`Trouble`], [`Smouldering`] and [`Responder`]).
+    pub troubles: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -408,6 +414,7 @@ impl Default for AudioSettings {
             happenings: true,
             interface: true,
             ferries: true,
+            troubles: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

@@ -112,6 +112,8 @@ pub struct CrowdSound {
     rng: Noise,
     people: f32,
     agitation: f32,
+    /// 0 frightened .. 1 angry: what agitation turns the voices to (a riot, not a panic).
+    anger: f32,
     bed: Option<Box<dyn Sound>>,
     panic: Option<Box<dyn Sound>>,
     bed_gain: f32,
@@ -170,6 +172,7 @@ impl CrowdSound {
             rng: Noise::new(seed),
             people: 0.0,
             agitation: 0.0,
+            anger: 0.0,
             bed,
             panic,
             bed_gain: 0.0,
@@ -201,7 +204,13 @@ impl CrowdSound {
         let profile = VoiceProfile::from_name(&String::from_utf8_lossy(&name));
         let afraid = self.agitation > 0.5;
         let mood = if afraid {
-            if r.chance(0.5) { "shout" } else { "afraid" }
+            if r.chance(0.5) {
+                "shout"
+            } else if self.anger > 0.5 {
+                "angry"
+            } else {
+                "afraid"
+            }
         } else if r.chance(0.15) {
             "happy"
         } else {
@@ -451,6 +460,7 @@ impl Sound for CrowdSound {
         match name {
             "people" => self.people = value.max(0.0),
             "agitation" => self.agitation = value.clamp(0.0, 1.0),
+            "anger" => self.anger = value.clamp(0.0, 1.0),
             _ => {}
         }
     }

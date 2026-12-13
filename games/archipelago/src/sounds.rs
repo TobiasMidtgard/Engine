@@ -8,7 +8,7 @@ use engine::prelude::*;
 use engine::world::{Building as Place, BuildingUse};
 use engine_audio::{
     AudioListener, AudioSettings, Happen, Happening, Inspect, MusicOverride, OverheadListener,
-    Tone, Traffic, UiSound,
+    Responder, Smouldering, Tone, Traffic, Trouble, TroubleKind, UiSound,
 };
 use engine_ui::input::UiEvent;
 use engine_ui::style::Fill;
@@ -20,6 +20,7 @@ use crate::defs::{CELL_M, Category, Kind};
 use crate::fleet::{Doing, Vessel};
 use crate::globe::Frame;
 use crate::grid::{self, Grid};
+use crate::incidents::{Crew, Incident, Ruin, Trouble as Trouble_};
 use crate::logistics::Cart;
 use crate::shipyard::Yard;
 use crate::sim::{Acting, Building, Economy};
@@ -465,6 +466,76 @@ pub fn picks(
     }
 }
 
+fn kind_of(t: Trouble_) -> TroubleKind {
+    match t {
+        Trouble_::Fire => TroubleKind::Fire,
+        Trouble_::Riot => TroubleKind::Riot,
+        Trouble_::Sickness => TroubleKind::Sickness,
+    }
+}
+
+/// Fires, riots and sickness told to the audio module on the building's sound entity, burnt
+/// out ruins as smouldering, and the crews answering them (the pump cart and the doctor's gig
+/// are horse-drawn).
+#[allow(clippy::type_complexity)]
+pub fn troubles(
+    mut commands: Commands,
+    sounding: Res<Sounding>,
+    buildings: Query<(Option<&Incident>, Has<Ruin>), With<Building>>,
+    told: Query<(Option<&Trouble>, Has<Smouldering>)>,
+    crews: Query<(Entity, &Crew, Option<&Responder>)>,
+    incidents: Query<&Incident>,
+) {
+    for (b, s) in &sounding.0 {
+        let (Ok((incident, ruin)), Ok((was, smoulders))) = (buildings.get(*b), told.get(*s)) else {
+            continue;
+        };
+        let now = incident.map(|i| Trouble {
+            what: kind_of(i.what),
+            level: i.level,
+            fought: i.fought,
+        });
+        if now.as_ref() != was {
+            match now {
+                Some(t) => {
+                    commands.entity(*s).insert(t);
+                }
+                None => {
+                    commands.entity(*s).remove::<Trouble>();
+                }
+            }
+        }
+        if ruin != smoulders {
+            if ruin {
+                commands.entity(*s).insert(Smouldering);
+            } else {
+                commands.entity(*s).remove::<Smouldering>();
+            }
+        }
+    }
+    for (e, c, was) in &crews {
+        let total = c.lengths.last().copied().unwrap_or(0.0);
+        let there = !c.back && c.s >= total;
+        let working = there
+            && incidents
+                .get(c.to)
+                .is_ok_and(|i| i.crew == Some(e) && i.fought);
+        let now = Responder {
+            what: kind_of(c.what),
+            going: !c.back && !there,
+            working,
+        };
+        if was == Some(&now) {
+            continue;
+        }
+        if was.is_none() && c.what != Trouble_::Riot {
+            commands.entity(e).insert((now, Traffic::Cart));
+        } else {
+            commands.entity(e).insert(now);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -522,6 +593,46 @@ mod tests {
         assert_eq!(said(&app), vec![Happen::Paved]);
         app.update();
         assert!(said(&app).is_empty());
+    }
+
+    #[test]
+    fn a_fire_is_told_while_it_burns_and_its_ruin_smoulders() {
+        let mut app = App::new();
+        app.init_resource::<Sounding>()
+            .add_systems(Update, troubles);
+        let b = house(&mut app, 0);
+        let s = app.world.spawn(Transform::default()).id();
+        app.world.resource_mut::<Sounding>().0.insert(b, s);
+        app.update();
+        assert!(app.world.get::<Trouble>(s).is_none());
+        app.world.entity_mut(b).insert(Incident {
+            what: Trouble_::Fire,
+            level: 0.4,
+            worst_s: 0.0,
+            since_s: 0.0,
+            crew: None,
+            fought: false,
+            spread_in: 1.0,
+            props: Vec::new(),
+            alert: 1,
+        });
+        app.update();
+        assert_eq!(
+            app.world.get::<Trouble>(s),
+            Some(&Trouble {
+                what: TroubleKind::Fire,
+                level: 0.4,
+                fought: false
+            })
+        );
+        app.world.entity_mut(b).remove::<Incident>().insert(Ruin {
+            was: std::sync::Arc::new(Vec::new()),
+            since_s: 0.0,
+            smoke: None,
+        });
+        app.update();
+        assert!(app.world.get::<Trouble>(s).is_none());
+        assert!(app.world.get::<Smouldering>(s).is_some());
     }
 
     #[test]

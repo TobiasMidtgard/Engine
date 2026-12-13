@@ -1,0 +1,262 @@
+{
+ "files": [
+  {
+   "species": "cough",
+   "calls": [
+    "cough"
+   ],
+   "file": "audio/foley/troubles/georgisound_cough_369295.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.465,
+     "end": 2.065,
+     "rms": 0.09183,
+     "snr": 68.1
+    },
+    {
+     "start": 4.045,
+     "end": 5.27,
+     "rms": 0.05144,
+     "snr": 63.1
+    },
+    {
+     "start": 5.815,
+     "end": 7.23,
+     "rms": 0.03643,
+     "snr": 60.1
+    },
+    {
+     "start": 7.825,
+     "end": 8.31,
+     "rms": 0.03326,
+     "snr": 59.3
+    },
+    {
+     "start": 9.025,
+     "end": 10.58,
+     "rms": 0.04704,
+     "snr": 62.3
+    }
+   ]
+  },
+  {
+   "species": "cough",
+   "calls": [
+    "cough"
+   ],
+   "file": "audio/foley/troubles/bobtheross_cough_407839.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.275,
+     "end": 1.04,
+     "rms": 0.05009,
+     "snr": 73.7
+    },
+    {
+     "start": 3.545,
+     "end": 4.39,
+     "rms": 0.03171,
+     "snr": 69.7
+    },
+    {
+     "start": 5.735,
+     "end": 7.28,
+     "rms": 0.04908,
+     "snr": 73.5
+    },
+    {
+     "start": 8.155,
+     "end": 9.62,
+     "rms": 0.08016,
+     "snr": 77.8
+    },
+    {
+     "start": 10.115,
+     "end": 11.14,
+     "rms": 0.07156,
+     "snr": 76.8
+    },
+    {
+     "start": 11.585,
+     "end": 13.185,
+     "rms": 0.03817,
+     "snr": 71.3
+    },
+    {
+     "start": 15.425,
+     "end": 17.025,
+     "rms": 0.08161,
+     "snr": 77.9
+    },
+    {
+     "start": 17.795,
+     "end": 18.03,
+     "rms": 0.0328,
+     "snr": 70.0
+    },
+    {
+     "start": 18.815,
+     "end": 19.32,
+     "rms": 0.11605,
+     "snr": 81.0
+    },
+    {
+     "start": 19.565,
+     "end": 19.98,
+     "rms": 0.06927,
+     "snr": 76.5
+    },
+    {
+     "start": 20.275,
+     "end": 20.6,
+     "rms": 0.08048,
+     "snr": 77.8
+    },
+    {
+     "start": 21.055,
+     "end": 21.32,
+     "rms": 0.03169,
+     "snr": 69.7
+    },
+    {
+     "start": 21.935,
+     "end": 22.96,
+     "rms": 0.07429,
+     "snr": 77.1
+    },
+    {
+     "start": 23.275,
+     "end": 24.66,
+     "rms": 0.06664,
+     "snr": 76.2
+    },
+    {
+     "start": 24.915,
+     "end": 26.515,
+     "rms": 0.06651,
+     "snr": 76.1
+    },
+    {
+     "start": 26.815,
+     "end": 27.2,
+     "rms": 0.04418,
+     "snr": 72.6
+    }
+   ]
+  },
+  {
+   "species": "glass",
+   "calls": [
+    "glass"
+   ],
+   "file": "audio/foley/troubles/chewiesmissus_glass_244238.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.185,
+     "end": 1.41,
+     "rms": 0.23221,
+     "snr": 61.8
+    }
+   ]
+  },
+  {
+   "species": "glass",
+   "calls": [
+    "glass"
+   ],
+   "file": "audio/foley/troubles/klankbeeld_window_255182.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.025,
+     "end": 1.56,
+     "rms": 0.07677,
+     "snr": 15.0
+    }
+   ]
+  },
+  {
+   "species": "wood",
+   "calls": [
+    "wood"
+   ],
+   "file": "audio/foley/troubles/kevinkace_barrel_66770.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.005,
+     "end": 0.95,
+     "rms": 0.09477,
+     "snr": 45.2
+    }
+   ]
+  },
+  {
+   "species": "rattle",
+   "calls": [
+    "rattle"
+   ],
+   "file": "audio/foley/troubles/kineticturtle_rattle_92618.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 8.815,
+     "end": 9.44,
+     "rms": 0.0164,
+     "snr": 57.8
+    },
+    {
+     "start": 12.195,
+     "end": 14.695,
+     "rms": 0.019,
+     "snr": 59.0
+    },
+    {
+     "start": 17.385,
+     "end": 19.885,
+     "rms": 0.03297,
+     "snr": 63.8
+    },
+    {
+     "start": 24.335,
+     "end": 25.71,
+     "rms": 0.06962,
+     "snr": 70.3
+    },
+    {
+     "start": 29.255,
+     "end": 31.01,
+     "rms": 0.07588,
+     "snr": 71.1
+    },
+    {
+     "start": 36.605,
+     "end": 38.35,
+     "rms": 0.05963,
+     "snr": 69.0
+    },
+    {
+     "start": 41.945,
+     "end": 44.445,
+     "rms": 0.05668,
+     "snr": 68.5
+    },
+    {
+     "start": 56.755,
+     "end": 58.3,
+     "rms": 0.0528,
+     "snr": 67.9
+    },
+    {
+     "start": 61.615,
+     "end": 64.115,
+     "rms": 0.04805,
+     "snr": 67.1
+    }
+   ]
+  }
+ ]
+}

@@ -1649,3 +1649,75 @@ sha256 = "a106f60511f2306cdecca055a6b5380eadfce0cb3742386c26bc4e3b2d9f6f09"
 license = "CC-BY-3.0"
 source = "https://opengameart.org/content/orchestral-battle-music-0"
 author = "Lisboa"
+# Riot: 14 drama students as an angry mob (Henry VI).
+[[file]]
+path = "audio/ambience/crowd/fillmat_riot_384401.ogg"
+url = "https://cdn.freesound.org/previews/384/384401_3252134-hq.ogg"
+sha256 = "4f0367154f1f942c6be2646bd96586c61257ac382be477870bd5ea4cd39ed006"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FillMat/sounds/384401/"
+author = "FillMat"
+# Riot: 30 to 40 people shouting angrily.
+[[file]]
+path = "audio/ambience/crowd/beeproductive_angry_395583.ogg"
+url = "https://cdn.freesound.org/previews/395/395583_4298084-hq.ogg"
+sha256 = "60c67dcc176c90251a122b887aefbc155d4dd634cc03d197c07e21a1ef642837"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BeeProductive/sounds/395583/"
+author = "BeeProductive"
+# Sickness: a very sick man coughing.
+[[file]]
+path = "audio/foley/troubles/georgisound_cough_369295.ogg"
+url = "https://cdn.freesound.org/previews/369/369295_6790631-hq.ogg"
+sha256 = "256f3cb2949516dac1fc37fed0e0cf77424af7c0a04b3adab5a6f181d035c8a5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/georgisound/sounds/369295/"
+author = "georgisound"
+# Sickness: medium coughing, several takes.
+[[file]]
+path = "audio/foley/troubles/bobtheross_cough_407839.ogg"
+url = "https://cdn.freesound.org/previews/407/407839_2519489-hq.ogg"
+sha256 = "79c445b0dcffc9217f5f1bdb3ed2d0d99ce7c5f67dab9a0d6928edab3a1c4604"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BOBtheROSS/sounds/407839/"
+author = "BOBtheROSS"
+# Riot: a glass smash.
+[[file]]
+path = "audio/foley/troubles/chewiesmissus_glass_244238.ogg"
+url = "https://cdn.freesound.org/previews/244/244238_3156517-hq.ogg"
+sha256 = "7b50e61a9b9575bc12444053eec8e1dacb8bfc7a75eaa662b0856d34a836fd3a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/chewiesmissus/sounds/244238/"
+author = "chewiesmissus"
+# Riot: a window broken. Credit: "window break" by klankbeeld of Freesound.org.
+[[file]]
+path = "audio/foley/troubles/klankbeeld_window_255182.ogg"
+url = "https://cdn.freesound.org/previews/255/255182_1648170-hq.ogg"
+sha256 = "7414afb27d91773376adcd0174446c65b1f868fc751a9103f03fc497d8eef22e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/klankbeeld/sounds/255182/"
+author = "klankbeeld"
+# Riot: a wooden barrel breaking.
+[[file]]
+path = "audio/foley/troubles/kevinkace_barrel_66770.ogg"
+url = "https://cdn.freesound.org/previews/66/66770_242154-hq.ogg"
+sha256 = "22e6c0258bd3d0e2fc5c1bfadf8ab21a2043924be4eb510a95296022ce95196d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kevinkace/sounds/66770/"
+author = "kevinkace"
+# Constables: an early-1900s wooden ratchet noisemaker swung (a watchman's rattle). Credit: kineticturtle of Freesound.org.
+[[file]]
+path = "audio/foley/troubles/kineticturtle_rattle_92618.ogg"
+url = "https://cdn.freesound.org/previews/92/92618_39299-hq.ogg"
+sha256 = "27c08ea16d5f9bf11e1e35b2bd6ad6771cf69befdf89fcf172aab3733cfc51be"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/kineticturtle/sounds/92618/"
+author = "kineticturtle"
+# Fire crew: an old hand water pump worked steadily.
+[[file]]
+path = "audio/foley/troubles/garuda1982_hand_pump_580670.ogg"
+url = "https://cdn.freesound.org/previews/580/580670_2061858-hq.ogg"
+sha256 = "7ec9cd8480d2f5bbccb92805d4edaf23ffc79fe03eac274b1582aad4b4c0e159"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Garuda1982/sounds/580670/"
+author = "Garuda1982"
