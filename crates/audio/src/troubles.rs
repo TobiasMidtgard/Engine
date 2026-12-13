@@ -462,7 +462,7 @@ pub(crate) fn trouble_sounds(
                     // Water from the pump's hose on what burns.
                     let kg = h.rng.range(5.0, 12.0);
                     let s = Aftermath::Douse { kg }.sound(fs, seed, &mut recordings, wait);
-                    let id = moment(&mut audio, Box::new(s), at, 10.0, 140.0, -2.0, None);
+                    let id = moment(&mut audio, Box::new(s), at, 10.0, 140.0, 3.0, None);
                     cue(&mut cues, id, at, "trouble.fire.water".into());
                 }
             }
@@ -617,7 +617,7 @@ pub(crate) fn trouble_sounds(
                         at,
                         6.0,
                         CREW_M as f32,
-                        0.0,
+                        7.0,
                         Some(e),
                     );
                     c.voice = (!id.is_none()).then_some(id);
@@ -626,7 +626,7 @@ pub(crate) fn trouble_sounds(
             }
             (TroubleKind::Fire, false) => {
                 // The cart's bell, rung all the way.
-                if c.voice.is_none() {
+                if now >= c.next {
                     let seed = audio.next_seed();
                     let s = BellSound::new(fs, Bell::HAND, Ringing::Alarm { secs: 3.0 }, seed);
                     let id = moment(
@@ -640,6 +640,7 @@ pub(crate) fn trouble_sounds(
                     );
                     c.voice = (!id.is_none()).then_some(id);
                     cue(&mut cues, id, at, "trouble.crew.bell".into());
+                    c.next = now + 2.9;
                 }
             }
             (TroubleKind::Riot, working) => {
