@@ -126,6 +126,9 @@ pub struct Merchant {
     pub barred_until_h: f64,
     /// What they say while barred ("barred from the market till Thursday").
     pub barred_why: String,
+    /// Their trade (their person's talk tag: "smith", "innkeeper"), which the calendar's rest
+    /// day and festivals shut or price by.
+    pub kind: String,
 }
 
 impl Default for Merchant {
@@ -149,6 +152,7 @@ impl Default for Merchant {
             region: String::new(),
             barred_until_h: 0.0,
             barred_why: String::new(),
+            kind: String::new(),
         }
     }
 }

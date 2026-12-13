@@ -26,7 +26,7 @@ use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 12] = [
+const BASE_FILES: [(&str, &str); 15] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -75,10 +75,22 @@ const BASE_FILES: [(&str, &str); 12] = [
         "records/rpg/foes.json",
         include_str!("../../../assets/records/rpg/foes.json"),
     ),
+    (
+        "records/rpg/calendar.json",
+        include_str!("../../../assets/records/rpg/calendar.json"),
+    ),
+    (
+        "records/rpg/festivals.json",
+        include_str!("../../../assets/records/rpg/festivals.json"),
+    ),
+    (
+        "records/rpg/preserves.json",
+        include_str!("../../../assets/records/rpg/preserves.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 13] = [
+pub const KINDS: [&str; 16] = [
     "item",
     "skill",
     "recipe",
@@ -92,6 +104,9 @@ pub const KINDS: [&str; 13] = [
     "home_upgrade",
     "foe",
     "zone",
+    "calendar",
+    "festival",
+    "preserve",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -118,6 +133,12 @@ pub struct RpgRecords {
     pub foes: BTreeMap<String, FoeDef>,
     /// Regions and dungeons and the levels of what lives there.
     pub zones: BTreeMap<String, ZoneDef>,
+    /// The calendar the game keeps (the wiki's merchants' calendar).
+    pub calendars: BTreeMap<String, crate::calendar::CalendarDef>,
+    /// Festivals by the calendar.
+    pub festivals: BTreeMap<String, crate::calendar::FestivalDef>,
+    /// Game preserves: hunting in them is poaching.
+    pub preserves: BTreeMap<String, crate::hunting::PreserveDef>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -156,6 +177,9 @@ impl RpgRecords {
         r.home_upgrades = typed(records, "home_upgrade", &mut r.problems);
         r.foes = typed(records, "foe", &mut r.problems);
         r.zones = typed(records, "zone", &mut r.problems);
+        r.calendars = typed(records, "calendar", &mut r.problems);
+        r.festivals = typed(records, "festival", &mut r.problems);
+        r.preserves = typed(records, "preserve", &mut r.problems);
         let mut order: Vec<(i64, String)> = records
             .of_kind("skill")
             .map(|rec| {

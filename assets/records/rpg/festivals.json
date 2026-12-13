@@ -1,0 +1,254 @@
+{
+ "kind": "festival",
+ "about": "The festivals of the wiki's calendar page (lore/calendar.md). city: who keeps it (\"*\": every lodge of a guild, everywhere); regions: where its effects apply. when: {month, day (0 = the month's last day)} or {quiet: 1..5} or {every_years} for the Quiet Days of every Nth year. Effects: shut (these trades, by talk tag, don't open), prices (a factor on what they sell, by trade and item category), free_room, open_doors and thieves (facts for the story and the minds). Rain Day (the Sifting Basin, whenever it rains) has no date and is left to the weather. Days marked as stand-ins in 'about' are guesses where the wiki gives only a month or a season.",
+ "records": [
+  {
+   "id": "restriking",
+   "name": "The Restriking",
+   "city": "The Gilded Ascent",
+   "regions": [
+    "the Gilded Ascent"
+   ],
+   "when": {
+    "every_years": 7
+   },
+   "line": "Every Copper and Silver Seal is weighed again; some rise, many fall.",
+   "effects": [
+    {
+     "kind": "shut",
+     "trades": [
+      "*"
+     ]
+    }
+   ],
+   "about": "The Five Quiet Days of every seventh year; the next is due this year."
+  },
+  {
+   "id": "unbarred_night",
+   "name": "The Unbarred Night",
+   "city": "Orath",
+   "regions": [
+    "Orath"
+   ],
+   "when": {
+    "month": "Highgrass",
+    "day": 15
+   },
+   "line": "The night the civilians were let into the Hollow Crown: every door in the city stands open.",
+   "effects": [
+    {
+     "kind": "open_doors"
+    }
+   ],
+   "about": "The wiki gives the month; the 15th is a stand-in."
+  },
+  {
+   "id": "peace_day",
+   "name": "Peace Day",
+   "city": "*",
+   "regions": [],
+   "when": {
+    "month": "Sowing",
+    "day": 0
+   },
+   "line": "The Long Strike's end: no smith works, and every smith eats for free.",
+   "effects": [
+    {
+     "kind": "shut",
+     "trades": [
+      "smith",
+      "farrier",
+      "fiddler"
+     ]
+    }
+   ],
+   "about": "Kept by every lodge of the Makers' Compact, so every smithy shuts (the farrier's and the coppersmith's too)."
+  },
+  {
+   "id": "long_table",
+   "name": "The Long Table",
+   "city": "Rillvault",
+   "regions": [
+    "Rillvault"
+   ],
+   "when": {
+    "month": "Russet",
+    "day": 1
+   },
+   "line": "A feast in every tunnel at once, and the best recipes of the year judged.",
+   "effects": [
+    {
+     "kind": "prices",
+     "trades": [
+      "innkeeper"
+     ],
+     "categories": [
+      "food",
+      "drink"
+     ],
+     "factor": 0.5
+    }
+   ],
+   "about": "After the autumn harvest: the first of Russet is a stand-in."
+  },
+  {
+   "id": "the_turning",
+   "name": "The Turning",
+   "city": "Vantress",
+   "regions": [
+    "Vantress"
+   ],
+   "when": {
+    "month": "Greening",
+    "day": 10
+   },
+   "line": "The districts move to their summer moorings, and jurisdiction changes overnight. Every thief's favourite night.",
+   "effects": [
+    {
+     "kind": "thieves"
+    }
+   ],
+   "about": "When the spring floods peak: the 10th of Greening is a stand-in."
+  },
+  {
+   "id": "longest_night",
+   "name": "The Longest Night",
+   "city": "The Second City",
+   "regions": [
+    "the Second City"
+   ],
+   "when": {
+    "month": "Deepnight",
+    "day": 15
+   },
+   "line": "The Eaves open the night-sails and hold a market on the roofs from dusk to dusk. The Boulevard locks its doors.",
+   "effects": [
+    {
+     "kind": "prices",
+     "trades": [
+      "*"
+     ],
+     "factor": 0.85
+    }
+   ],
+   "about": "The wiki gives the month; the 15th is a stand-in."
+  },
+  {
+   "id": "hundred_gates",
+   "name": "The Hundred Gates",
+   "city": "Keth Veyra",
+   "regions": [
+    "Keth Veyra"
+   ],
+   "when": {
+    "month": "Reaping",
+    "day": 5
+   },
+   "line": "Every gate of the dam is opened in turn, and the Brinewings fly the spillway.",
+   "effects": [],
+   "about": "After the monsoon: the 5th of Reaping is a stand-in."
+  },
+  {
+   "id": "night_of_champions",
+   "name": "The Night of the Champions",
+   "city": "Arena City",
+   "regions": [
+    "Arena City"
+   ],
+   "when": {
+    "month": "Reaping",
+    "day": 20
+   },
+   "line": "The four reigning champions defend their gates in one night.",
+   "effects": [],
+   "about": "The wiki gives the month; the 20th is a stand-in."
+  },
+  {
+   "id": "open_measure",
+   "name": "The Open Measure",
+   "city": "Tessara",
+   "regions": [
+    "Tessara"
+   ],
+   "when": {
+    "month": "Greening",
+    "day": 1
+   },
+   "line": "Citizens review Ison's year and vote on its charter.",
+   "effects": [
+    {
+     "kind": "shut",
+     "trades": [
+      "*"
+     ]
+    }
+   ],
+   "about": "Every Greening: the 1st is a stand-in."
+  },
+  {
+   "id": "first_cut",
+   "name": "The First Cut",
+   "city": "Veyrhold",
+   "regions": [
+    "Veyrhold"
+   ],
+   "when": {
+    "month": "Thaw",
+    "day": 1
+   },
+   "line": "The quarry's year begins with one cut, made by hand, in memory of the city's founders.",
+   "effects": []
+  },
+  {
+   "id": "feather_day",
+   "name": "Feather Day",
+   "city": "Sky City",
+   "regions": [
+    "Sky City"
+   ],
+   "when": {
+    "month": "Longday",
+    "day": 15
+   },
+   "line": "The anchors slacken by a hand's width, the island tilts, and the whole city watches the view change.",
+   "effects": [],
+   "about": "The wiki gives the month; the 15th is a stand-in."
+  },
+  {
+   "id": "the_bloom",
+   "name": "The Bloom",
+   "city": "Oruvai",
+   "regions": [
+    "Oruvai"
+   ],
+   "when": {
+    "month": "Greening",
+    "day": 20
+   },
+   "line": "The valley flowers all at once, and the Chorus sings across the whole valley.",
+   "effects": [],
+   "about": "Every Greening: the 20th is a stand-in."
+  },
+  {
+   "id": "canopy_victory",
+   "name": "The Victory of the Canopy",
+   "city": "Orravell",
+   "regions": [
+    "Orravell"
+   ],
+   "when": {
+    "month": "Haying",
+    "day": 0
+   },
+   "line": "Parades, speeches and new maps with a larger canopy drawn on them.",
+   "effects": [
+    {
+     "kind": "shut",
+     "trades": [
+      "*"
+     ]
+    }
+   ]
+  }
+ ]
+}

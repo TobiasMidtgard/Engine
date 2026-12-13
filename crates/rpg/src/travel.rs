@@ -120,7 +120,7 @@ pub struct Trip {
     pub waylaid: Option<(f64, String)>,
 }
 
-fn fnv(parts: &[&str]) -> u64 {
+pub(crate) fn fnv(parts: &[&str]) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for p in parts {
         for b in p.bytes().chain(std::iter::once(0xff)) {
@@ -132,7 +132,7 @@ fn fnv(parts: &[&str]) -> u64 {
 }
 
 /// Three numbers in 0..1 from a seed (splitmix64).
-fn rolls(seed: u64) -> (f64, f64, f64) {
+pub(crate) fn rolls(seed: u64) -> (f64, f64, f64) {
     let mut s = seed;
     let mut next = || {
         s = s.wrapping_add(0x9e37_79b9_7f4a_7c15);
@@ -144,7 +144,7 @@ fn rolls(seed: u64) -> (f64, f64, f64) {
     (next(), next(), next())
 }
 
-fn is_night(hour: f64) -> bool {
+pub(crate) fn is_night(hour: f64) -> bool {
     let h = hour.rem_euclid(24.0);
     !(NIGHT_TO..NIGHT_FROM).contains(&h)
 }

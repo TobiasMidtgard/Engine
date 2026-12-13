@@ -56,6 +56,7 @@ mod mirror;
 mod notices;
 mod party;
 mod people;
+mod rest;
 mod roads;
 mod saves;
 mod screens;
@@ -325,6 +326,7 @@ fn main() {
     homes::register(&mut app);
     foes::register(&mut app);
     hunt::register(&mut app);
+    rest::register(&mut app);
     magic::register(&mut app);
     app.add_systems(
         Startup,

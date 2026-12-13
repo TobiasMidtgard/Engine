@@ -328,6 +328,10 @@ pub fn spawn_as(
         if m.seed == 0 {
             m.seed = def.seed();
         }
+        // Their trade, which the calendar's rest day and festivals go by.
+        if m.kind.is_empty() {
+            m.kind = def.talk.clone();
+        }
         e.insert(m);
     }
     if let Some(t) = &def.trainer {

@@ -1,0 +1,18 @@
+{
+ "kind": "preserve",
+ "about": "Game preserves (G15, engine-design/rpg-gap-plan/calendar-rpg.md, after Kingdom Come): a game animal killed in one is poached. Anything skinned from it is stolen from the owner (guards take it back, only a fence buys it), and the kill is told to the story (poached). The game places each preserve's ring; game: the species that count (empty: all hunted game). STAND-IN until the story says whose woods are whose.",
+ "records": [
+  {
+   "id": "reeves_chase",
+   "name": "the Reeve's Chase",
+   "owner": "the reeve",
+   "region": "the Valley",
+   "game": [
+    "deer",
+    "boar",
+    "rabbit"
+   ],
+   "line": "The woods east of the Ostrow farm are the reeve's chase: the deer and boar in it are his."
+  }
+ ]
+}

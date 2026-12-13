@@ -725,6 +725,27 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
                 ..
             } => (ToastKind::Good, "gilt_tick", "A clean kill", 5.0),
             RpgEvent::Graded { .. } => (ToastKind::Info, "bow", "Skinned", 4.0),
+            // A new day: told on a market or rest day or a festival; any other day only the
+            // story hears.
+            RpgEvent::DayBegins {
+                festivals,
+                market,
+                rest,
+                ..
+            } => {
+                if !festivals.is_empty() {
+                    (ToastKind::Good, "gilt_sun", "A feast day", 6.0)
+                } else if *market {
+                    (ToastKind::Info, "coins", "Market day", 5.0)
+                } else if *rest {
+                    (ToastKind::Info, "gilt_moon", "Rest day", 5.0)
+                } else {
+                    continue;
+                }
+            }
+            RpgEvent::Poached { .. } => (ToastKind::Bad, "ui_lock", "Poaching", 6.0),
+            RpgEvent::Woken { .. } => (ToastKind::Bad, "gilt_status_hurt", "Woken", 5.0),
+            RpgEvent::RestRefused { .. } => (ToastKind::Bad, "ui_lock", "Can't rest", 3.5),
             // A kind you have killed before: its experience shows on the bar, not a toast.
             RpgEvent::Slain { .. } => continue,
             // The trip's dark says where you are, and toasts it as it clears (`travel`).

@@ -329,12 +329,13 @@ pub fn apply_use(
         None => (1.0, false),
     };
     let rested = progress.as_ref().is_some_and(|p| p.rested_s > 0.0);
+    let rough = progress.as_ref().is_some_and(|p| p.rested_rough);
     let mut xp = u.xp.max(0.0) * def.use_mult * settings.skill_rate * ch * nov;
     if !u.success {
         xp *= 0.25;
     }
     if rested {
-        xp *= 1.1;
+        xp *= if rough { 1.05 } else { 1.1 };
     }
     let state = skills.skills.entry(u.skill.clone()).or_default();
     state.uses += 1;

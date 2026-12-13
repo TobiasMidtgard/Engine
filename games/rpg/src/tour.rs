@@ -1873,11 +1873,266 @@ fn steps() -> Vec<Step> {
             frames: 50,
             check: None,
         },
+        Step {
+            name: "118_market_day",
+            // Half past seven on the week's market day at the market square: first bell has
+            // rung, and the day is told ("Market day", the date in words, the wiki's line).
+            enter: |w| {
+                to_day(w, 7.5, |cal, _, d| {
+                    cal.weekday(d).is_some_and(|wd| wd.market)
+                });
+                do_soon(w, 4, calm_needs);
+                let site = *w.resource::<stage::Site>();
+                let (at, out) = crate::village::stall_keeper(&site, -43.0);
+                let feet = at - out * 6.5;
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    feet.to_array(),
+                    out.as_vec3().to_array(),
+                    5.0,
+                    -0.1,
+                );
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "119_rest_day",
+            // Ten the next morning, the rest day: Garr's smithy is shut till Clayday, though
+            // it is well within his hours.
+            enter: |w| {
+                to_day(w, 10.0, |cal, _, d| {
+                    cal.weekday(d).is_some_and(|wd| wd.rest)
+                });
+                at_lane(w, [24.0, 1.2], [-1.0, -0.1], 5.0, -0.12);
+                call(w, "rpg.spawn_person", json!({"person": "garr"}));
+                do_soon(w, 6, |w| {
+                    calm_needs(w);
+                    trade_with(w, "Garr Holm");
+                });
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "120_peace_day",
+            // Peace Day, the last of Sowing: the Long Strike's end, a feast day told at first
+            // bell, and no smith works; Garr's shop is shut for it on a Goldday.
+            enter: |w| {
+                to_day(w, 10.0, |cal, records, d| {
+                    records
+                        .festivals
+                        .get("peace_day")
+                        .is_some_and(|f| cal.falls_on(f, d))
+                });
+                at_lane(w, [24.0, 1.2], [-1.0, -0.1], 5.0, -0.12);
+                call(w, "rpg.spawn_person", json!({"person": "garr"}));
+                do_soon(w, 6, |w| {
+                    calm_needs(w);
+                    trade_with(w, "Garr Holm");
+                });
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "121_rest_refused",
+            // Six in the evening in the meadow, a pair of wolves shadowing you from the edge
+            // of the trees: no rest with enemies near.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 18.0);
+                at_place_pitched(w, DVec3::ZERO, MEADOW, [0.6, 0.0, 0.8], 3.4, -0.08);
+                do_soon(w, 3, |w| {
+                    for (x, m) in [(-3.0, 22.0), (4.0, 25.0)] {
+                        animal_ahead(w, "wolf", "a wolf", x, m, true);
+                    }
+                    // After the rules have seen them (every 15 frames).
+                    do_soon(w, 24, |w| call(w, "rpg.rest", json!({"hours": 2})));
+                });
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "122_woken",
+            // Ten at night in the meadow by a fire, bedded down in a bedroll for eight hours:
+            // a little past one the wolves come and the sleep is cut short.
+            enter: |w| {
+                close_menus(w);
+                send_off_wolves(w);
+                to_hour(w, 22.0);
+                at_place_pitched(w, DVec3::ZERO, MEADOW, [0.6, 0.0, 0.8], 3.4, -0.1);
+                camp_fire(w, 1.6);
+                call(
+                    w,
+                    "rpg.give",
+                    json!({"item": engine_rpg::survival::BEDROLL, "count": 1}),
+                );
+                do_soon(w, 20, |w| {
+                    call(
+                        w,
+                        "rpg.rest",
+                        json!({"hours": 8, "sleep": true, "ambush": "wolves"}),
+                    );
+                });
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "123_poached",
+            // Nine the next morning in the Reeve's Chase: a hind shot dead and skinned, and
+            // her hide and venison are the reeve's (stolen goods, "Poaching").
+            enter: |w| {
+                close_menus(w);
+                send_off_wolves(w);
+                to_hour(w, 9.0);
+                at_place_pitched(w, DVec3::ZERO, MEADOW, [0.6, 0.0, 0.8], 2.6, -0.2);
+                call(w, "rpg.give", json!({"item": "kitchen_knife", "count": 1}));
+                do_soon(w, 3, |w| {
+                    calm_needs(w);
+                    animal_ahead(w, "deer", "a hind", 0.0, 2.4, false);
+                    do_soon(w, 4, |w| {
+                        let (Some(deer), Some(h)) = (named(w, "a hind"), hero(w)) else {
+                            return;
+                        };
+                        let at = w
+                            .get::<Transform>(deer)
+                            .map_or(DVec3::ZERO, |t| t.translation);
+                        w.write_message(engine::world::DamageEvent {
+                            target: deer,
+                            amount: 400.0,
+                            kind: engine::world::DamageKind::Pierce,
+                            point: at + DVec3::Y * 0.6,
+                            impulse: Vec3::ZERO,
+                            source: Some(h),
+                        });
+                        do_soon(w, 24, |w| pick_nearest(w, "Skin"));
+                    });
+                });
+            },
+            frames: 56,
+            check: None,
+        },
     ]
 }
 
-/// The meadow east of the farm gate (the farm's frame), for the hunting shots.
+/// The meadow east of the farm gate (the farm's frame), for the hunting shots. Inside the
+/// Reeve's Chase ([`crate::rest::PRESERVES`]).
 const MEADOW: [f64; 3] = [12.0, 0.0, 24.0];
+
+/// Sleeps the clock on to `hour` on the next day that `pick` takes (today, if that hour is
+/// still to come): the calendar's shots.
+fn to_day(
+    w: &mut World,
+    hour: f64,
+    pick: fn(
+        &engine_rpg::calendar::CalendarDef,
+        &engine_rpg::RpgRecords,
+        &engine_rpg::calendar::Date,
+    ) -> bool,
+) {
+    close_menus(w);
+    let Some(clock) = w.get_resource::<engine::world::GameClock>().copied() else {
+        return;
+    };
+    let now = clock.total_hours();
+    let found = {
+        let records = w.resource::<engine_rpg::RpgRecords>();
+        let cal = engine_rpg::calendar::calendar(records);
+        (clock.day()..clock.day() + 800).find(|&d| {
+            d as f64 * 24.0 + hour > now + 0.01
+                && pick(&cal, records, &cal.date_of(d, clock.first_day_of_year))
+        })
+    };
+    let Some(day) = found else {
+        tracing::warn!("tour: no such day in two years");
+        return;
+    };
+    let hours = day as f64 * 24.0 + hour - now;
+    w.write_message(engine::world::WaitRequest { hours });
+    if let Some(h) = hero(w)
+        && let Some(mut n) = w.get_mut::<engine_rpg::survival::Needs>(h)
+    {
+        n.sleeping_h = hours;
+    }
+}
+
+/// The hero fed, dry, warm and slept (after a jump of weeks), so the shots aren't about
+/// hunger.
+fn calm_needs(w: &mut World) {
+    call(
+        w,
+        "rpg.needs",
+        json!({"set": {"awake_h": 1.0, "chill": 0.0, "heat": 0.0, "wet": 0.0, "hunger": 0.0}}),
+    );
+}
+
+/// An animal `m` metres ahead of the player and `x` to the right, named `name`; `hunting`:
+/// it hunts the player (a wolf's pack shadows them).
+fn animal_ahead(
+    w: &mut World,
+    species: &str,
+    name: &str,
+    x: f64,
+    m: f64,
+    hunting: bool,
+) -> Option<Entity> {
+    let h = hero(w)?;
+    let t = *w.get::<Transform>(h)?;
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero().as_dvec3();
+    let right = DVec3::new(-fwd.z, 0.0, fwd.x);
+    let at = t.translation - DVec3::Y * 0.95 + fwd * m + right * x;
+    let mut args = json!({"species": species, "position": [at.x, at.y, at.z], "name": name});
+    if hunting {
+        args["hunting"] = json!(h.to_bits());
+        args["herd"] = json!(91);
+    }
+    match engine::core::registry::call_api(w, "npc.spawn_animal", args) {
+        Ok(v) => engine::core::registry::resolve_entity(w, &v["id"])
+            .ok()
+            .filter(|e| w.get_entity(*e).is_ok()),
+        Err(e) => {
+            tracing::warn!("tour: no {species}: {e}");
+            None
+        }
+    }
+}
+
+/// The wolves of the shots before gone: any pack hunting, and the tour's own.
+fn send_off_wolves(w: &mut World) {
+    let mut q = w.query::<(Entity, Option<&Name>, Has<engine_npc::stalk::Stalker>)>();
+    let gone: Vec<Entity> = q
+        .iter(w)
+        .filter(|(_, n, stalking)| *stalking || n.is_some_and(|n| n.as_str() == "a wolf"))
+        .map(|(e, _, _)| e)
+        .collect();
+    for e in gone {
+        w.despawn(e);
+    }
+}
+
+/// A camp fire `m` metres ahead of the player, its ring of ash on the grass.
+fn camp_fire(w: &mut World, m: f64) {
+    let Some(h) = hero(w) else { return };
+    let Some(t) = w.get::<Transform>(h).copied() else {
+        return;
+    };
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero().as_dvec3();
+    let at = t.translation - DVec3::Y * 0.92 + fwd * m;
+    let fire = w
+        .spawn((
+            engine_fire::hearth(0.7, Vec3::Y * 3.0),
+            Transform::from_translation(at),
+            Name::new("tour camp fire"),
+        ))
+        .id();
+    w.entity_mut(fire).remove::<engine_fire::Flue>();
+}
 
 /// A trail of `species` prints across the ground ahead of the player: from `a` to `b` in the
 /// player's frame (x right, z ahead), `age_min` old at `b`.

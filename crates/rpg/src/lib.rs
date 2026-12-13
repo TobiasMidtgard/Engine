@@ -41,6 +41,7 @@
 //! Systems run in `Update`, in `UpdateSet::Logic`.
 
 pub mod api;
+pub mod calendar;
 pub mod craft;
 pub mod defeat;
 pub mod disguise;
@@ -470,6 +471,38 @@ pub enum RpgEvent {
         quality: craft::Quality,
         why: String,
     },
+    /// First bell: a new day in the merchants' calendar (told on market and rest days and
+    /// festivals; the story hears every day).
+    DayBegins {
+        who: Entity,
+        /// "Market day, the 27th of Thaw, 420".
+        date: String,
+        weekday: String,
+        market: bool,
+        rest: bool,
+        /// Festival ids kept where the player is.
+        festivals: Vec<String>,
+        /// The day's or the first festival's line.
+        line: String,
+    },
+    /// Game killed in a preserve: poaching.
+    Poached {
+        who: Entity,
+        preserve: String,
+        owner: String,
+        species: String,
+    },
+    /// A wait or sleep refused (enemies near, in the air, in the water).
+    RestRefused {
+        who: Entity,
+        why: String,
+    },
+    /// A rough sleep cut short: woken by what came (wolves, robbers).
+    Woken {
+        who: Entity,
+        by: String,
+        slept_h: f64,
+    },
 }
 
 impl RpgEvent {
@@ -720,6 +753,28 @@ impl RpgEvent {
             RpgEvent::Graded {
                 name, quality, why, ..
             } => format!("{} pelt from {name}: {why}", hunting::pelt_word(*quality)),
+            RpgEvent::DayBegins { date, line, .. } => {
+                if line.is_empty() {
+                    date.clone()
+                } else {
+                    format!("{date}. {line}")
+                }
+            }
+            RpgEvent::Poached {
+                preserve,
+                owner,
+                species,
+                ..
+            } => format!(
+                "Poaching: the {species} was {owner}'s game in {preserve}, and what you skin \
+                 from it is stolen"
+            ),
+            RpgEvent::RestRefused { why, .. } => capital(why),
+            RpgEvent::Woken { by, slept_h, .. } => format!(
+                "Woken after {} by {}",
+                travel::hours_words(*slept_h),
+                travel::waylaid_words(by).to_lowercase()
+            ),
         }
     }
 
@@ -773,7 +828,11 @@ impl RpgEvent {
             | RpgEvent::Need { who, .. }
             | RpgEvent::WentOff { who, .. }
             | RpgEvent::Poisoned { who, .. }
-            | RpgEvent::Graded { who, .. } => *who,
+            | RpgEvent::Graded { who, .. }
+            | RpgEvent::DayBegins { who, .. }
+            | RpgEvent::Poached { who, .. }
+            | RpgEvent::RestRefused { who, .. }
+            | RpgEvent::Woken { who, .. } => *who,
         }
     }
 }
@@ -968,6 +1027,7 @@ impl Plugin for RpgPlugin {
         foes::register(app);
         survival::register(app);
         hunting::register(app);
+        calendar::register(app);
     }
 }
 
@@ -1313,6 +1373,51 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             actor: Some(*who),
             place: quality.name().to_lowercase(),
             amount: 1.0,
+            ..Default::default()
+        },
+        // First bell: `item` "weekday.<name>", `place` the date in words, `amount` 1 on a
+        // market day, 2 on a rest day (festivals are `festival_<id>` facts).
+        RpgEvent::DayBegins {
+            who,
+            date,
+            weekday,
+            market,
+            rest,
+            ..
+        } => StoryEvent {
+            kind: "day_begins".into(),
+            actor: Some(*who),
+            item: format!("weekday.{}", weekday.to_lowercase().replace(' ', "_")),
+            place: date.clone(),
+            amount: if *market {
+                1.0
+            } else if *rest {
+                2.0
+            } else {
+                0.0
+            },
+            ..Default::default()
+        },
+        // Game killed in a preserve: `item` "species.<name>", `place` the preserve.
+        RpgEvent::Poached {
+            who,
+            preserve,
+            species,
+            ..
+        } => StoryEvent {
+            kind: "poached".into(),
+            actor: Some(*who),
+            item: format!("species.{species}"),
+            place: preserve.clone(),
+            amount: 1.0,
+            ..Default::default()
+        },
+        // A rough sleep cut short: `item` what came (wolves, bandits), `amount` hours slept.
+        RpgEvent::Woken { who, by, slept_h } => StoryEvent {
+            kind: "woken".into(),
+            actor: Some(*who),
+            item: by.clone(),
+            amount: *slept_h,
             ..Default::default()
         },
         // A merchant barred by a market court (or the bar lifted): the actor is the merchant.

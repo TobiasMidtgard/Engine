@@ -124,12 +124,18 @@ pub fn shut(world: &mut World, who: Entity, merchant: Entity) -> Option<String> 
     let now = game_hours(world);
     let m = world.get::<Merchant>(merchant)?;
     let bar = barred(m, now);
+    let kind = m.kind.clone();
     let (opens, line) = match &bar {
         Some(why) => (m.hours.map_or(0.0, |h| h[0]), why.clone()),
-        None => {
-            let opens = open_at(m, clock_hour(world)).err()?;
-            (opens, format!("shut till {}", hour_words(opens)))
-        }
+        None => match open_at(m, clock_hour(world)) {
+            Err(opens) => (opens, format!("shut till {}", hour_words(opens))),
+            // Open by the hour; the calendar may still shut them (the rest day, a festival).
+            Ok(()) => {
+                let region = region_of(world, merchant);
+                let (why, opens) = crate::calendar::shut_today(world, &kind, &region)?;
+                (opens, why)
+            }
+        },
     };
     let name = world
         .get::<Name>(merchant)
@@ -192,10 +198,14 @@ pub fn restock(world: &mut World, m: Entity, buyer: Entity) -> Result<(), String
     let level = world.get::<crate::Progress>(buyer).map_or(1, |p| p.level);
     let now = game_hours(world);
     let records = world.resource::<RpgRecords>().clone();
+    // Every two days, and on market day at first bell (the calendar's day for it).
+    let market_bell = crate::calendar::last_market_bell(world, now);
     let Some(mut merchant) = world.get_mut::<Merchant>(m) else {
         return Err("they don't trade".into());
     };
-    let due = !merchant.stocked || now - merchant.restocked_h >= RESTOCK_H;
+    let due = !merchant.stocked
+        || now - merchant.restocked_h >= RESTOCK_H
+        || market_bell.is_some_and(|b| merchant.restocked_h < b);
     if !due {
         return Ok(());
     }
@@ -301,6 +311,17 @@ pub fn asking(world: &World, e: Entity, m: Entity, def: &ItemDef, stolen: bool) 
     let (buy, sell, region) = base(world, e, m, def);
     let g = lately(world, m, &def.id);
     let glut_k = GLUT_FALL.powf(g).max(GLUT_FLOOR);
+    // A festival's prices (half off at a feast, free ale).
+    let kind = world
+        .get::<Merchant>(m)
+        .map(|m| m.kind.clone())
+        .unwrap_or_default();
+    let fest = crate::calendar::price_factor(world, &kind, &region_of(world, m), &def.category);
+    let buy = if fest == 1.0 {
+        buy
+    } else {
+        (buy as f32 * fest).round() as u64
+    };
     Asking {
         buy,
         sell: (sell as f32 * glut_k * fence_cut(world, m, stolen)).floor() as u64,

@@ -145,6 +145,9 @@ pub struct Progress {
     pub training_points: u32,
     /// Seconds of the rested bonus left (game time).
     pub rested_s: f32,
+    /// The rest was rough (a bedroll, hay, the ground): half the bonus (Skyrim's Rested, not
+    /// Well Rested).
+    pub rested_rough: bool,
     pub breakthroughs: Vec<BreakthroughNote>,
     /// Who: the name the player chose, the origin and keepsake ids.
     pub name: String,
@@ -161,6 +164,7 @@ impl Default for Progress {
             attribute_points: 0,
             training_points: TRAINING_PER_LEVEL,
             rested_s: 0.0,
+            rested_rough: false,
             breakthroughs: Vec::new(),
             name: String::new(),
             origin: String::new(),

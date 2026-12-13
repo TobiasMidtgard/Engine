@@ -270,6 +270,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
     crate::homes::facts(world, e, &mut f);
     crate::foes::facts(world, e, &mut f);
     crate::survival::facts(world, e, &mut f);
+    crate::calendar::facts(world, &mut f);
     f
 }
 
@@ -412,6 +413,9 @@ pub fn register(app: &mut App) {
             };
             let mut belongings = made.belongings;
             belongings.dirty = true;
+            let today = world
+                .get_resource::<engine_world::GameClock>()
+                .map(|c| c.day());
             world.entity_mut(e).insert((
                 made.attributes,
                 made.skills,
@@ -424,6 +428,8 @@ pub fn register(app: &mut App) {
                     survival: args.get("survival").and_then(Value::as_bool).unwrap_or(false),
                     ..Default::default()
                 },
+                // The first day is not told at its first bell (the opening tells it).
+                crate::calendar::Almanac { told_day: today },
             ));
             bump(world);
             Ok(describe(world, e))
@@ -784,6 +790,22 @@ pub fn register(app: &mut App) {
             if def.category == "document" && def.teaches.is_some() {
                 return read_book(world, e, &item, true);
             }
+            // A bedroll is slept in where you stand, till first bell (at least two hours).
+            if item == crate::survival::BEDROLL {
+                if world.get::<Belongings>(e).is_none_or(|b| b.count(&item) == 0) {
+                    return Ok(fail(format!("no {} carried", def.name)));
+                }
+                let hours = crate::calendar::hours_till_first_bell(world).clamp(2.0, 10.0);
+                return engine_core::registry::call_api(
+                    world,
+                    "rpg.rest",
+                    json!({"who": e.to_bits(), "hours": hours.round(), "sleep": true}),
+                )
+                .map(|mut v| {
+                    v["slept"] = json!(true);
+                    v
+                });
+            }
             let Some(u) = def.use_ else {
                 return Ok(fail(format!("{} can't be used like that", def.name)));
             };
@@ -1039,14 +1061,66 @@ pub fn register(app: &mut App) {
         "rpg.rest",
         "Rests for some hours (the game clock jumps): vitals come back; in a bed you own or \
          rent (bed: true) you are rested for half a day after (skills learn 10% faster). A \
-         bed, or sleep: true (rough, on the ground), is a sleep and clears weariness; a plain \
-         wait does not.",
+         bed, or sleep: true (rough: with a bedroll and tent, rested 5% for 8 hours; ground: \
+         true without one, no bonus), is a sleep and clears weariness; a plain wait does not. \
+         Refused where the game says no rest is allowed (enemies near, falling, swimming). A \
+         rough sleep out in the wild can be cut short by what the nearest road holds: \
+         {woken: wolves | bandits, hours: slept}; ambush: wolves | bandits arranges it (a \
+         story's night attack).",
         r#"{"hours": 8, "bed": true}"#,
         |world, args| {
             let e = who(world, &args)?;
-            let hours = args.get("hours").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+            let mut hours = args.get("hours").and_then(Value::as_f64).unwrap_or(1.0) as f32;
             let bed = args.get("bed").and_then(Value::as_bool).unwrap_or(false);
+            let ground = args.get("ground").and_then(Value::as_bool).unwrap_or(false);
+            let rough =
+                !bed && (args.get("sleep").and_then(Value::as_bool).unwrap_or(false) || ground);
+            if let Some(why) = crate::survival::why_no_rest(world) {
+                push_events(
+                    world,
+                    vec![RpgEvent::RestRefused {
+                        who: e,
+                        why: why.clone(),
+                    }],
+                );
+                return Err(why);
+            }
+            let bedroll = world
+                .get::<Belongings>(e)
+                .is_some_and(|b| b.count(crate::survival::BEDROLL) > 0);
+            if rough && !ground && !bedroll {
+                return Err("you have no bedroll to sleep in (sleep on the ground?)".into());
+            }
             let world_has_clock = world.contains_resource::<engine_world::GameClock>();
+            // A rough sleep out in the wild can be cut short.
+            let mut woken = None;
+            if rough && world_has_clock {
+                let here = world
+                    .get_resource::<crate::survival::RestHere>()
+                    .cloned()
+                    .unwrap_or_default();
+                let now = reputation::game_hours(world);
+                let company = world
+                    .get::<crate::party::Party>(e)
+                    .map_or(0, |p| p.members.len());
+                let fire = world
+                    .get::<crate::survival::Surroundings>(e)
+                    .is_some_and(|s| s.fire_m.is_some_and(|d| d < crate::survival::FIRE_REACH_M));
+                let name = world.get::<Progress>(e).map(|p| p.name.clone()).unwrap_or_default();
+                let minute = ((now * 60.0).floor() as i64).to_string();
+                let seed = crate::travel::fnv(&[&name, "night", &minute]);
+                // A story can arrange the night's trouble (as rpg.ambush does a trip's).
+                let forced = args
+                    .get("ambush")
+                    .and_then(Value::as_str)
+                    .map(|k| (0.4, k.to_string()));
+                if let Some((f, by)) = forced.or_else(|| {
+                    crate::survival::rough_night(&here, now, f64::from(hours), company, fire, seed)
+                }) {
+                    hours = (f64::from(hours) * f) as f32;
+                    woken = Some(by);
+                }
+            }
             if world_has_clock {
                 // The clock jumps; the hours heal when it says so (TimeSkipped).
                 world.write_message(engine_world::WaitRequest { hours: f64::from(hours) });
@@ -1057,31 +1131,60 @@ pub fn register(app: &mut App) {
                 v.mana = (v.mana + k * 2.0 * v.max_mana).min(v.max_mana);
                 v.poise = v.max_poise;
             }
-            if bed && hours >= 6.0 && let Some(mut p) = world.get_mut::<Progress>(e) {
-                // Half a day from waking (the wait's hours come off it as they pass).
-                p.rested_s = 12.0 * 3600.0 + hours * 3600.0;
+            if let Some(mut p) = world.get_mut::<Progress>(e) {
+                if bed && hours >= 6.0 {
+                    // Half a day from waking (the wait's hours come off it as they pass).
+                    p.rested_s = 12.0 * 3600.0 + hours * 3600.0;
+                    p.rested_rough = false;
+                } else if rough
+                    && !ground
+                    && f64::from(hours) >= crate::survival::ROUGH_REST_MIN_H
+                    && (p.rested_s <= 0.0 || p.rested_rough)
+                {
+                    p.rested_s = ((crate::survival::ROUGH_REST_H + f64::from(hours)) * 3600.0) as f32;
+                    p.rested_rough = true;
+                }
             }
             // A sleep clears weariness as the clock passes it (now, with no clock); a wait
             // where you stand is hours awake like any others.
-            let sleep = bed || args.get("sleep").and_then(Value::as_bool).unwrap_or(false);
-            if sleep && let Some(mut n) = world.get_mut::<crate::survival::Needs>(e) {
+            if (bed || rough) && let Some(mut n) = world.get_mut::<crate::survival::Needs>(e) {
                 if world_has_clock {
                     n.sleeping_h = f64::from(hours);
                 } else {
                     crate::survival::sleep_off(&mut n, f64::from(hours));
                 }
             }
+            if let Some(by) = &woken {
+                push_events(
+                    world,
+                    vec![RpgEvent::Woken {
+                        who: e,
+                        by: by.clone(),
+                        slept_h: f64::from(hours),
+                    }],
+                );
+            }
             bump(world);
-            Ok(json!({"ok": true}))
+            Ok(json!({"ok": true, "hours": hours, "woken": woken}))
         },
     )
     .register_api(
         "rpg.rent_room",
-        "Pays for a room at an inn and sleeps: {price} in chits; rested afterwards.",
+        "Pays for a room at an inn and sleeps: {price} in chits; rested afterwards. A festival \
+         that gives rooms free where the player is makes it free ({free: festival}).",
         r#"{"price": 10}"#,
         |world, args| {
             let e = who(world, &args)?;
-            let price = args.get("price").and_then(Value::as_u64).unwrap_or(10);
+            let here = world
+                .get_resource::<reputation::Regions>()
+                .map(|r| r.here.clone())
+                .unwrap_or_default();
+            let free = crate::calendar::free_room(world, &here);
+            let price = if free.is_some() {
+                0
+            } else {
+                args.get("price").and_then(Value::as_u64).unwrap_or(10)
+            };
             let Some(mut bag) = world.get::<Belongings>(e).cloned() else {
                 return Ok(fail("nothing to pay with"));
             };
@@ -1090,7 +1193,7 @@ pub fn register(app: &mut App) {
             }
             world.entity_mut(e).insert(bag);
             engine_core::registry::call_api(world, "rpg.rest", json!({"who": e.to_bits(), "hours": 8, "bed": true}))?;
-            Ok(json!({"ok": true}))
+            Ok(json!({"ok": true, "free": free}))
         },
     )
     .register_api(

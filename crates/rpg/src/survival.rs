@@ -737,6 +737,90 @@ pub fn facts(world: &World, player: Entity, f: &mut Map<String, Value>) {
     f.insert("survival".into(), json!(u8::from(n.survival)));
 }
 
+// ---------------------------------------------------------------- resting
+
+/// Where the player stands, as the game sees it for resting (written every half second): what
+/// forbids a rest here, and whether a rough sleep here is out in the wild.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct RestHere {
+    /// Why no rest is allowed here now ("enemies are near", "you are falling").
+    pub blocked: Option<String>,
+    /// Out in the wild: no settlement near and no roof (a rough sleep can be cut short).
+    pub wild: bool,
+    /// The danger of the nearest road (travel's 0..1) and what waits on it (wolves, bandits).
+    pub danger: f32,
+    pub waits: Vec<String>,
+}
+
+/// What a rough sleep is had in (the wiki's bedroll and tent).
+pub const BEDROLL: &str = "bedroll_and_tent";
+
+/// A fire by a rough sleep keeps this share of the night's trouble away.
+pub const FIRE_GUARD: f64 = 0.5;
+/// A rough sleep shorter than this gives no rest bonus (Skyrim's "Refreshed").
+pub const ROUGH_REST_MIN_H: f64 = 2.0;
+/// A rough sleep's rest bonus lasts this long (a bed's lasts half a day).
+pub const ROUGH_REST_H: f64 = 8.0;
+
+/// Why the player can't rest now (the game's word), if they can't.
+pub fn why_no_rest(world: &World) -> Option<String> {
+    world
+        .get_resource::<RestHere>()
+        .and_then(|r| r.blocked.clone())
+}
+
+/// A rough night: whether something comes, how far into the sleep (a share of it) and what
+/// (wolves, bandits); travel's roll, by the nearest road's danger, the night, company and a
+/// fire. None in a settlement or under a roof.
+pub fn rough_night(
+    here: &RestHere,
+    now_h: f64,
+    hours: f64,
+    company: usize,
+    fire: bool,
+    seed: u64,
+) -> Option<(f64, String)> {
+    use crate::travel::{COMPANY_MULT, NIGHT_MULT, PER_HOUR, STOPS};
+    if !here.wild || here.danger <= 0.0 || hours <= 0.0 {
+        return None;
+    }
+    let waits: Vec<&str> = here
+        .waits
+        .iter()
+        .map(String::as_str)
+        .filter(|w| STOPS.contains(w))
+        .collect();
+    if waits.is_empty() {
+        return None;
+    }
+    let steps = (hours * 4.0).ceil().max(1.0) as usize;
+    let night = (0..steps)
+        .filter(|i| crate::travel::is_night(now_h + hours * (*i as f64 + 0.5) / steps as f64))
+        .count() as f64
+        * hours
+        / steps as f64;
+    let guard = if fire { FIRE_GUARD } else { 1.0 };
+    let exposure =
+        PER_HOUR * f64::from(here.danger) * ((hours - night) + night * NIGHT_MULT) * guard;
+    let risk = 1.0 - (-exposure * COMPANY_MULT.powi(company as i32)).exp();
+    let (r, at, pick) = crate::travel::rolls(seed);
+    (r < risk).then(|| {
+        let f = 0.25 + 0.6 * at;
+        let dark = crate::travel::is_night(now_h + hours * f);
+        let first = if dark { "wolves" } else { "bandits" };
+        let kind = if waits.contains(&first) && (waits.len() == 1 || pick < 0.7) {
+            first
+        } else {
+            waits
+                .iter()
+                .copied()
+                .find(|w| *w != first)
+                .unwrap_or(waits[0])
+        };
+        (f, kind.to_string())
+    })
+}
+
 pub fn register(app: &mut App) {
     use engine_world::SaveAppExt;
     app.register_component::<Needs>(
@@ -748,6 +832,7 @@ pub fn register(app: &mut App) {
          sheltered, the nearest fire, in water, sun.",
     )
     .save_component::<Needs>();
+    app.init_resource::<RestHere>();
     app.add_systems(
         Update,
         (tick, waited)

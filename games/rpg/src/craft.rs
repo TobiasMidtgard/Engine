@@ -317,14 +317,36 @@ fn remains(species: engine_npc::wildlife::Species, male: bool) -> Vec<Yield> {
 
 /// An animal that dies lies there to be skinned (`Update`).
 pub fn skin_the_dead(world: &mut World, mut cursor: Local<MessageCursor<engine::world::Died>>) {
-    let died: Vec<Entity> = match world.get_resource::<Messages<engine::world::Died>>() {
-        Some(m) => cursor.read(m).map(|d| d.entity).collect(),
-        None => return,
-    };
-    for e in died {
-        let Some(a) = world.get::<engine_npc::wildlife::Animal>(e) else {
+    let died: Vec<(Entity, Option<Entity>, DVec3)> =
+        match world.get_resource::<Messages<engine::world::Died>>() {
+            Some(m) => cursor
+                .read(m)
+                .map(|d| (d.entity, d.killer, d.point))
+                .collect(),
+            None => return,
+        };
+    let me = hero(world);
+    for (e, killer, point) in died {
+        let Some(a) = world.get::<engine_npc::wildlife::Animal>(e).cloned() else {
             continue;
         };
+        // Game the player killed in a preserve is poached: its skins are the owner's.
+        let at = world.get::<Transform>(e).map_or(point, |t| t.translation);
+        let poached = match (me, killer) {
+            (Some(h), Some(k)) if h == k => crate::rest::preserve_at(world, at).and_then(|id| {
+                engine_rpg::hunting::poached(
+                    world.resource::<engine_rpg::RpgRecords>(),
+                    id,
+                    a.species.name(),
+                    h,
+                )
+            }),
+            _ => None,
+        };
+        let owner = poached.as_ref().map(|(o, _)| o.clone());
+        if let Some((_, ev)) = poached {
+            world.resource_mut::<engine_rpg::RpgEvents>().push(ev);
+        }
         let yields = remains(a.species, a.male);
         if yields.is_empty() {
             continue;
@@ -348,6 +370,7 @@ pub fn skin_the_dead(world: &mut World, mut cursor: Local<MessageCursor<engine::
                 keep,
                 why: why.into(),
                 died_h: Some(now),
+                owner,
                 ..Default::default()
             },
             Interactable::new(format!("Skin {name}")).reach(2.4),

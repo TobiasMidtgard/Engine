@@ -161,6 +161,52 @@ pub fn count_blows(
     }
 }
 
+/// A game preserve (kind `preserve`): game killed in it is poached ([`poached`]). The game
+/// places its ring.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PreserveDef {
+    pub id: String,
+    /// "the Reeve's Chase".
+    pub name: String,
+    /// Whose the game is (what skinned goods are marked stolen from).
+    pub owner: String,
+    pub region: String,
+    /// The species that count, by name ("deer"; empty: any hunted game).
+    pub game: Vec<String>,
+    /// What the story says of it.
+    pub line: String,
+}
+
+impl PreserveDef {
+    /// Does killing a `species` here count?
+    pub fn counts(&self, species: &str) -> bool {
+        self.game.is_empty() || self.game.iter().any(|g| g.eq_ignore_ascii_case(species))
+    }
+}
+
+/// A `species` killed by `who` in preserve `id`: the owner the body's skins go to (stolen), and
+/// the event told; None if it isn't poaching (not a preserve, not game, not the player's kill).
+pub fn poached(
+    records: &crate::RpgRecords,
+    id: &str,
+    species: &str,
+    who: Entity,
+) -> Option<(String, crate::RpgEvent)> {
+    let p = records.preserves.get(id)?;
+    p.counts(species).then(|| {
+        (
+            p.owner.clone(),
+            crate::RpgEvent::Poached {
+                who,
+                preserve: p.name.clone(),
+                owner: p.owner.clone(),
+                species: species.to_string(),
+            },
+        )
+    })
+}
+
 pub fn register(app: &mut App) {
     use engine_world::SaveAppExt;
     app.register_component::<Wounds>(

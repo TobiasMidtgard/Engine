@@ -1,0 +1,118 @@
+{
+ "kind": "calendar",
+ "about": "The merchants' calendar the whole continent keeps (wiki lore/calendar.md): seven-day weeks named for the seals, twelve months of thirty days in four seasons, and the Five Quiet Days. The game's clock counts days from the first; year_start is the sky's day of the year (0 = what would be 1 January) the first of Thaw falls on, so the game's first day (the sky's 80, the spring equinox) is the 22nd of Thaw. first_year is the Ascent's year the game begins in (the wiki: founded about 420 years ago; the Restriking is due this year, every seventh). rest_open: trades (people's talk tags) that keep open on the rest day.",
+ "records": [
+  {
+   "id": "merchants",
+   "name": "The merchants' calendar",
+   "year_start": 59,
+   "first_year": 420,
+   "era": "of the Ascent",
+   "weekdays": [
+    {
+     "name": "Clayday",
+     "named_for": "the Clay Seal",
+     "line": "The week's first work. Porters are hired at dawn."
+    },
+    {
+     "name": "Copperday",
+     "named_for": "the Copper Seal",
+     "line": "Weighing day in the Weighhouse."
+    },
+    {
+     "name": "Silverday",
+     "named_for": "the Silver Seal",
+     "line": "Bonded goods are counted."
+    },
+    {
+     "name": "Goldday",
+     "named_for": "the Gold Seal",
+     "line": "Loans and contracts are signed."
+    },
+    {
+     "name": "Glassday",
+     "named_for": "the Glass Seal",
+     "line": "The Court of Seals sits."
+    },
+    {
+     "name": "Market day",
+     "line": "Shelves and purses refill; every town holds a market.",
+     "market": true
+    },
+    {
+     "name": "Rest day",
+     "line": "Shops shut, temples open. Thieves work.",
+     "rest": true
+    }
+   ],
+   "months": [
+    {
+     "name": "Thaw",
+     "season": "spring"
+    },
+    {
+     "name": "Sowing",
+     "season": "spring"
+    },
+    {
+     "name": "Greening",
+     "season": "spring"
+    },
+    {
+     "name": "Highgrass",
+     "season": "summer"
+    },
+    {
+     "name": "Longday",
+     "season": "summer"
+    },
+    {
+     "name": "Haying",
+     "season": "summer"
+    },
+    {
+     "name": "Reaping",
+     "season": "autumn"
+    },
+    {
+     "name": "Russet",
+     "season": "autumn"
+    },
+    {
+     "name": "Fogfall",
+     "season": "autumn"
+    },
+    {
+     "name": "Frostmark",
+     "season": "winter"
+    },
+    {
+     "name": "Deepnight",
+     "season": "winter"
+    },
+    {
+     "name": "Coldwake",
+     "season": "winter"
+    }
+   ],
+   "quiet_days": [
+    "the Quiet Day of Clay",
+    "the Quiet Day of Copper",
+    "the Quiet Day of Silver",
+    "the Quiet Day of Gold",
+    "the Quiet Day of Glass"
+   ],
+   "rest_open": [
+    "innkeeper",
+    "caravan_master",
+    "healer"
+   ],
+   "bells": [
+    "first bell",
+    "noon bell",
+    "dusk bell",
+    "last bell"
+   ]
+  }
+ ]
+}
