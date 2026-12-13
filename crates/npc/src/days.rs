@@ -104,10 +104,14 @@ pub enum Activity {
     Waterside,
     /// Going round the stalls on market day, haggling at the counters ([`crate::market`]).
     Shop,
+    /// Walked to the stocks and sitting a sentence in them ([`crate::stocks`]).
+    Stocks,
+    /// Standing round one in the stocks, jeering and throwing ([`crate::stocks`]).
+    Jeer,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 27] = [
+    pub const ALL: [Activity; 29] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -135,6 +139,8 @@ impl Activity {
         Activity::Brawl,
         Activity::Waterside,
         Activity::Shop,
+        Activity::Stocks,
+        Activity::Jeer,
     ];
 
     pub fn name(self) -> &'static str {
@@ -166,6 +172,8 @@ impl Activity {
             Activity::Brawl => "brawl",
             Activity::Waterside => "waterside",
             Activity::Shop => "shop",
+            Activity::Stocks => "stocks",
+            Activity::Jeer => "jeer",
         }
     }
 
@@ -198,7 +206,9 @@ impl Activity {
             | Activity::Dance
             | Activity::Brawl
             | Activity::Waterside
-            | Activity::Shop => Vec::new(),
+            | Activity::Shop
+            | Activity::Stocks
+            | Activity::Jeer => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1857,6 +1867,7 @@ pub(crate) struct LawWorld<'w, 's> {
     ferries: ResMut<'w, crate::ferry::Ferries>,
     waterside: ResMut<'w, crate::waterside::Waterside>,
     markets: ResMut<'w, crate::market::Markets>,
+    stocks: ResMut<'w, crate::stocks::Stocks>,
     rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
     boats: ResMut<'w, crate::boats::Boats>,
     boat_q: Query<'w, 's, (Entity, &'static crate::boats::FishingBoat)>,
@@ -2152,6 +2163,85 @@ pub(crate) fn live_days(
             now,
             &mut events,
         );
+        // The stocks: the court's petty culprits sit their sentence, the town comes to look.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let fair = !raining && (7.0..20.0).contains(&hour);
+            let frames: Vec<crate::stocks::Frame> = infos
+                .iter()
+                .filter(|s| {
+                    matches!(&s.spot.kind, SpotKind::Other(k) if k == crate::stocks::STOCKS_KIND)
+                })
+                .map(|s| crate::stocks::Frame {
+                    spot: s.entity,
+                    at: s.at,
+                    facing: s.facing,
+                    action: s.spot.action.clone(),
+                    taken_by: s.taken_by,
+                })
+                .collect();
+            let folk: Vec<crate::stocks::Townsfolk> = if frames.is_empty() {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                    .map(|i| {
+                        let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                        let calm = !i.8
+                            && i.10.is_none()
+                            && i.2.alarm.is_none()
+                            && i.2.hue.is_none()
+                            && i.2.fright.is_none()
+                            && i.2.at_body.is_none()
+                            && i.2.mourning.is_none()
+                            && i.2.chat.is_none()
+                            && law.plays.of(i.0).is_none()
+                            && law.dances.of(i.0).is_none()
+                            && !law.taverns.busy(i.0)
+                            && !law.ferries.busy(i.0)
+                            && !law.boats.busy(i.0);
+                        let leisure = calm
+                            && i.1.block_for(hour, day, wd).is_some_and(|b| {
+                                i.1.schedule.blocks[b].activity == Activity::Wander
+                            });
+                        crate::stocks::Townsfolk {
+                            who: i.0,
+                            pos: i.3.translation,
+                            id: i.1.id.clone(),
+                            house: i
+                                .1
+                                .groups
+                                .iter()
+                                .find(|g| g.starts_with("household."))
+                                .cloned()
+                                .unwrap_or_else(|| i.1.home.clone()),
+                            child: crate::play::child(i.1),
+                            elder: i
+                                .1
+                                .groups
+                                .iter()
+                                .any(|g| g.contains("elder") || g.contains("priest")),
+                            guard: crate::law::is_guard(i.1),
+                            calm,
+                            at_leisure: leisure,
+                            passing: calm && !leisure && i.2.phase == Phase::Going,
+                        }
+                    })
+                    .collect()
+            };
+            law.stocks
+                .tend(&frames, &folk, now, clock.total_hours(), fair, &mut events);
+            for (who, at, line) in std::mem::take(&mut law.stocks.said) {
+                law.barks.say(now, who, line, at, &mut law.noise);
+            }
+            for (who, name) in std::mem::take(&mut law.stocks.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+        }
         // Free time at the water's edge: fishing, sitting, skipping stones.
         {
             let (hour, day) = (clock.hour(), clock.day());
@@ -2175,6 +2265,7 @@ pub(crate) fn live_days(
                             && law.dances.of(i.0).is_none()
                             && !law.ferries.busy(i.0)
                             && !law.boats.busy(i.0)
+                            && !law.stocks.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
                                 b.activity == Activity::Wander
@@ -2280,6 +2371,7 @@ pub(crate) fn live_days(
                             && law.dances.of(i.0).is_none()
                             && !law.ferries.busy(i.0)
                             && !law.boats.busy(i.0)
+                            && !law.stocks.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
                                 b.activity == Activity::Wander && in_market(&b.room)
@@ -2319,9 +2411,11 @@ pub(crate) fn live_days(
             let (hour, day) = (clock.hour(), clock.day());
             let clock = &clock;
             let waterside = &law.waterside;
+            let stocks = &law.stocks;
             let free = |e: Entity, who: &Resident, st: &ResidentState| {
                 !raining
                     && waterside.of(e).is_none()
+                    && !stocks.busy(e)
                     && st.alarm.is_none()
                     && st.hue.is_none()
                     && st.fright.is_none()
@@ -2863,7 +2957,8 @@ pub(crate) fn live_days(
             || law.dances.of(me).is_some()
             || law.taverns.busy(me)
             || law.ferries.busy(me)
-            || law.boats.busy(me);
+            || law.boats.busy(me)
+            || law.stocks.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -2873,7 +2968,10 @@ pub(crate) fn live_days(
             crate::law::HueRole::Fetch(g) => bodies.get(g).ok().map(|t| t.translation),
             _ => None,
         });
-        let wanted = if let Some(mut alarm) = st.alarm {
+        let wanted = if let Some(wn) = crate::stocks::held_want(&law.stocks, &around) {
+            // Locked in the stocks, or walked there: nothing else.
+            wn
+        } else if let Some(mut alarm) = st.alarm {
             let wn = fire_want(
                 who,
                 &mut alarm,
@@ -3013,6 +3111,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::merry::dance_want(&mut law.dances, &around, anim.as_deref_mut())
+            });
+            // The stocks: walking a culprit there, standing round, bringing water.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::stocks::town_want(&law.stocks, &around)
             });
             // Down at the water's edge.
             let by_word = by_word.or_else(|| {

@@ -61,6 +61,7 @@ pub mod smoke;
 pub mod social;
 pub mod sounder;
 pub mod squad;
+pub mod stocks;
 pub mod tactics;
 pub mod tavern;
 pub mod trades;
@@ -164,6 +165,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<ferry::Ferries>()
             .init_resource::<boats::Boats>()
             .init_resource::<market::Markets>()
+            .init_resource::<stocks::Stocks>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()

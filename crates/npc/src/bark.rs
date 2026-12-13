@@ -124,6 +124,16 @@ pub enum BarkLine {
     NoWatchman,
     /// A stallholder crying its wares: "Fresh bread!" (the story event "cry" names the ware).
     Wares,
+    /// A guard locking a culprit in the stocks: "In you go."
+    InYouGo,
+    /// One of the crowd at the stocks: "Shame on you!", "Thief!".
+    Jeer,
+    /// The one in the stocks, hit: "Mercy!".
+    Mercy,
+    /// Kin bringing water to the stocks: "Here, drink this."
+    Drink,
+    /// An elder or a priest at the stocks: "Enough! Leave them be."
+    Enough,
     /// A shopper at a counter: "How much?"
     HowMuch,
     /// The stallholder's price.
@@ -196,6 +206,11 @@ impl BarkLine {
             BarkLine::Coming => "coming",
             BarkLine::NoWatchman => "thats_no_watchman",
             BarkLine::Wares => "wares",
+            BarkLine::InYouGo => "in_you_go",
+            BarkLine::Jeer => "jeer",
+            BarkLine::Mercy => "mercy",
+            BarkLine::Drink => "drink",
+            BarkLine::Enough => "enough",
             BarkLine::HowMuch => "how_much",
             BarkLine::Price => "price",
             BarkLine::TooDear => "too_dear",
