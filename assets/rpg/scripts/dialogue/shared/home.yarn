@@ -1,0 +1,39 @@
+// Homes (the RPG's G16, Round 55's beats): Ostrow sells the old paddock behind the farmhouse
+// (rpg.buy_home: 800 chits; the sign by its gate opens the plans), and when the house on it
+// stands (the RPG's home_old_paddock_standing fact) he brings bread and salt for its hearth.
+// STAND-IN LINES.
+#status:stand_in
+
+title: OldPaddock
+topic: About the old paddock.
+when: speaker_is("Ostrow") and ($home_old_paddock or 0) < 1
+---
+_: The old paddock, behind the house? Nobody's kept a horse in it since my father. #line:73461e38
+_: Good ground, mind, and the well's sweet. I'd sell it to the right body. Eight hundred chits. #line:e7500565
+-> I'll buy it. (800 chits) <<if rpg_has("buy_home")>> #line:865daeb2
+    <<buy_home old_paddock>>
+    <<if ok()>>
+        _: Done, then. It's yours, fence and all. The sign by the gate has the plans for a house. #line:277e5d76
+    <<else>>
+        _: {why()} #line:a8209e7e
+    <<endif>>
+-> What would I do with a paddock? #line:5225d3a9
+    _: Put a roof on it. A body can't sleep at the tavern for ever. #line:6f375336
+-> Not now. #line:2072b3c6
+    _: It'll keep. Nobody else is asking. #line:1b58dd20
+===
+
+title: PaddockHouse
+topic: The house on the paddock is standing.
+when: speaker_is("Ostrow") and ($home_old_paddock_standing or 0) >= 1 and not $paddock_warmed
+---
+_: I saw the smoke from your chimney this morning. First smoke on that ground in thirty years. #line:2e5791e9
+_: Here. Bread and salt for the hearth, as my mother did it. Don't laugh. #line:3da8a847
+<<reward item bread 1>>
+<<reward item sea_salt 1>>
+<<set $paddock_warmed to true>>
+-> Thank you, neighbour. #line:ad6784da
+    _: Neighbour. Ha. I'll get used to it. #line:006c5939
+-> I'm not laughing. #line:262dc6c4
+    _: Good. She'd have clipped your ear. #line:d4e40fa0
+===

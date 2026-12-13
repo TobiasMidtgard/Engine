@@ -138,6 +138,7 @@ impl Robbery {
             "got_back" => "got back off them".into(),
             "collected" => "collected from the watch".into(),
             "answered" => format!("{} answered for it: {} chits", self.region, self.answered),
+            "letter" => format!("the Road's letter paid {} chits", self.answered),
             "dead" => format!("{} is dead: it's on the body", self.by),
             _ if self.taken_h.is_some() => format!(
                 "{} taken by {}: held by the watch for you",
@@ -670,6 +671,39 @@ pub(super) fn region_answers(world: &mut World) -> Json {
         r.region, r.by
     ));
     json!({"ok": true, "paid": owed, "region": r.region})
+}
+
+/// A letter of conduct answers for a robbery done under it (Round 55, [`crate::road`]): the
+/// open robbery by `by` done at `at_h` (else the latest open one since then) paid its owed,
+/// ended "letter". What was paid.
+pub(crate) fn answer_by_letter(
+    world: &mut World,
+    at_h: f64,
+    by: &str,
+    letter: &str,
+) -> Option<u64> {
+    let law = world.get_resource::<Law>()?;
+    let i = law
+        .robbed
+        .iter()
+        .rposition(|r| r.open() && r.by == by && (r.hours - at_h).abs() < 0.01)
+        .or_else(|| {
+            law.robbed
+                .iter()
+                .rposition(|r| r.open() && r.hours >= at_h - 0.01)
+        })?;
+    let r = law.robbed[i].clone();
+    let owed = r.owed();
+    give(world, owed, None);
+    let mut law = world.resource_mut::<Law>();
+    let x = &mut law.robbed[i];
+    x.how = "letter".into();
+    x.answered = owed;
+    law.note(format!(
+        "{letter} paid for the robbery by {}: {owed} chits",
+        r.by
+    ));
+    Some(owed)
 }
 
 /// `story.law {act: "give_back", robber}`: the robber (the speaker) gives back all they took.

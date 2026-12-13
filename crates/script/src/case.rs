@@ -68,6 +68,8 @@ pub const CLUE_M: f64 = 2.5;
 pub const PLAYER: &str = "player";
 /// Who names one held by common fame ([`Case::fame`]).
 pub const FAME: &str = "common fame";
+/// Setting robbers on a traveller's road (Round 55, [`crate::road`]).
+pub const ABETTING: &str = "abetting_robbery";
 
 /// One witness's account.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -774,6 +776,8 @@ fn court(world: &mut World, i: usize) {
 pub fn crime_words(crime: &str) -> String {
     match crime {
         "false_wares" => "false sale".into(),
+        // Selling a traveller's road to the robbers.
+        "abetting_robbery" => "sale".into(),
         c => c.replace('_', " "),
     }
 }
@@ -787,6 +791,9 @@ pub fn punishment(crime: &str) -> &'static str {
         // Selling false wares: the pillory, and the wares burnt before them (the London
         // custumals' punishment for false goods).
         "false_wares" => "put in the pillory, the wares burnt before them",
+        // Setting robbers on a traveller: the stocks, and the loss made good out of their
+        // goods (STAND-IN: an accessory before a felony could hang with the felons).
+        "abetting_robbery" => "put in the stocks, the traveller's loss paid out of their goods",
         _ => "put in the stocks and fined the worth",
     }
 }
@@ -1563,6 +1570,58 @@ pub(crate) fn open_by_fame(world: &mut World, f: FameCharge) {
         }
     };
     hold(world, i, &f.named, FAME);
+}
+
+/// What a robber's word gives the reeve (Round 55, [`crate::road`]): who set them on the
+/// player's road, named by them.
+pub(crate) struct ApproverCharge {
+    /// The informer named, and the robber who named them.
+    pub named: String,
+    pub approver: String,
+    /// The road sold (its waystation's name), where and when it was sold, the region.
+    pub to_name: String,
+    pub place: String,
+    pub region: String,
+    pub when_h: f64,
+    /// Whose road it was.
+    pub victim: String,
+    /// The waystation the road led to.
+    pub to: String,
+}
+
+/// A robber names who sold them the player's road (Round 55): the reeve holds the one named
+/// for the court on it, as a medieval approver's appeal held his fellows. The informer did it,
+/// so the court punishes rightly. The case's id.
+pub(crate) fn open_by_approver(world: &mut World, a: ApproverCharge) -> String {
+    world.get_resource_or_insert_with(Cases::default);
+    let n = world
+        .resource::<Cases>()
+        .cases
+        .iter()
+        .filter(|c| c.id.starts_with("sold_"))
+        .count();
+    let id = format!("sold_{}_{}", a.to, n + 1);
+    let place_name = place_name(world, &a.place);
+    let case = Case {
+        id: id.clone(),
+        title: format!("The road to {} sold", a.to_name),
+        crime: ABETTING.into(),
+        what: format!("the road to {}", a.to_name),
+        victim: a.victim,
+        place: a.place,
+        place_name,
+        region: a.region,
+        when_h: a.when_h,
+        culprit: a.named.clone(),
+        ..Default::default()
+    };
+    let i = {
+        let mut cs = world.resource_mut::<Cases>();
+        cs.cases.push(case);
+        cs.cases.len() - 1
+    };
+    hold(world, i, &a.named, &a.approver);
+    id
 }
 
 /// Whether enough of good report still say what the case of `word` holds its named for.

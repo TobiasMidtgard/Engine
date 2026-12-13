@@ -378,6 +378,7 @@ pub mod quest_sight;
 pub mod quest_world;
 pub mod report;
 pub mod rewind;
+pub mod road;
 pub mod rumour;
 mod runtime;
 pub mod scenes;
@@ -730,6 +731,7 @@ impl Plugin for ScriptPlugin {
         rumour::register(app);
         purge::register(app);
         companion::register(app);
+        road::register(app);
         standing::register(app);
     }
 }

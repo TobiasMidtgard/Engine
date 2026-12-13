@@ -231,6 +231,10 @@ pub struct StoryWorld {
     /// [`crate::case`]).
     #[serde(skip)]
     pub grudges: Vec<crate::case::Grudge>,
+    /// Who knows the way where, the carts, letters of conduct and who asks where the player is
+    /// bound (the places files' `road`, [`crate::road`]).
+    #[serde(skip)]
+    pub road: crate::road::RoadDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -284,6 +288,7 @@ impl StoryWorld {
         self.stamps = stamps;
         self.places.clear();
         self.grudges.clear();
+        self.road = crate::road::RoadDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -307,14 +312,21 @@ impl StoryWorld {
                     places: Vec<PlaceDef>,
                     #[serde(default)]
                     grudges: Vec<crate::case::Grudge>,
+                    #[serde(default)]
+                    road: crate::road::RoadDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
                 Ok(doc @ (File::List(_) | File::Doc { .. })) => {
                     let l = match doc {
                         File::List(l) => l,
-                        File::Doc { places, grudges } => {
+                        File::Doc {
+                            places,
+                            grudges,
+                            road,
+                        } => {
                             self.grudges.extend(grudges);
+                            self.road.extend(road);
                             places
                         }
                     };
@@ -794,6 +806,7 @@ pub fn skip_messages_before_load(world: &mut World) {
     crate::rumour::after_load(world);
     crate::purge::after_load(world);
     crate::companion::after_load(world);
+    crate::road::after_load(world);
 }
 
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage

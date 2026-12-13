@@ -1,0 +1,38 @@
+{
+  "id": "a_roof_of_your_own",
+  "title": "A Roof of Your Own",
+  "kind": "side",
+  "giver": "Ostrow",
+  "giver_title": "Farmer",
+  "region": "the Valley",
+  "summary": "STAND-IN. The old paddock behind the Ostrow farm is the player's (the RPG's homes, G16): raise a house on it from the plans by its gate, and when its chimney first smokes Ostrow comes with bread and salt for the hearth.",
+  "start_when": "($home_old_paddock or 0) >= 1",
+  "from_game": {
+    "home_old_paddock": "the RPG's homes: 1 once the old paddock is the player's",
+    "home_old_paddock_standing": "the RPG's homes: 1 once the house on it stands"
+  },
+  "start": "bought",
+  "stages": [
+    {
+      "id": "bought",
+      "log": "STAND-IN. The old paddock is mine. The plans for a house are on the sign by its gate.",
+      "objectives": [
+        { "text": "Raise a house on the old paddock", "done_when": "($home_old_paddock_standing or 0) >= 1" }
+      ],
+      "next": [{ "to": "standing", "when": "($home_old_paddock_standing or 0) >= 1" }],
+      "position": [0, 0]
+    },
+    {
+      "id": "standing",
+      "log": "STAND-IN. The house on the paddock stands, and there's smoke from its chimney.",
+      "objectives": [
+        { "text": "Tell Ostrow", "at": "Ostrow", "done_when": "$paddock_warmed" }
+      ],
+      "next": [{ "to": "warmed", "when": "$paddock_warmed" }],
+      "position": [420, 0]
+    },
+    { "id": "warmed", "complete": true, "log": "STAND-IN. Ostrow brought bread and salt for the hearth, as his mother did. Neighbours, he says.", "position": [840, 0] }
+  ],
+  "rewards": { "xp": 20 },
+  "track": true
+}

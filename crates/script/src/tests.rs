@@ -18701,3 +18701,704 @@ fn hob_is_hired_in_talk_and_says_what_he_makes_of_a_lie() {
     let st = call_api(&mut app.world, "story.companion", json!({})).unwrap();
     assert_eq!(st["said"]["Hob Garrow"]["what"], "dismissed", "{st}");
 }
+
+// ------------------------------------------------------------------------ on the road (road.rs)
+
+/// The word town with way.yarn, Who Sold My Road, the market square's signpost where the player
+/// stands, Halfbell and the Burnt Mill down the road, and the road's folk: Kit Fenn of the
+/// Chartered Road (who knows the way and sells its letter) and Ewan Dray the carter.
+fn road_town() -> LawTown {
+    let mut t = word_town();
+    t._folder.write(
+        "dialogue/shared/way.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/way.yarn"),
+    );
+    t._folder.write(
+        "quests/sold_on_the_road.quest",
+        include_str!("../../../assets/rpg/scripts/quests/sold_on_the_road.quest"),
+    );
+    t._folder.write(
+        "places/road.places",
+        r#"{
+  "places": [
+    { "id": "village", "name": "the market square", "kind": "town", "region": "Brookfield", "at": [10, 0, -10], "radius": 6 },
+    { "id": "halfbell", "name": "Halfbell", "kind": "town", "region": "the Bell Road", "at": [300, 0, -300], "radius": 20 },
+    { "id": "burnt_mill", "name": "the Burnt Mill", "kind": "ruin", "region": "the Bell Foothills", "at": [400, 0, -400], "radius": 20 }
+  ],
+  "road": {
+    "ways": [
+      { "to": "halfbell", "by": ["Kit Fenn", "Merrit Penn"], "coin": 2, "words": "South past the farm, the water on your left. Two hours." },
+      { "to": "burnt_mill", "by": ["Kit Fenn"], "coin": 3, "words": "Through Halfbell and up to the falls." }
+    ],
+    "carts": [
+      { "master": "Ewan Dray", "from": "village", "to": "halfbell", "leaves": 15.0, "fee": 6 },
+      { "master": "Ewan Dray", "from": "halfbell", "to": "village", "leaves": 7.0, "fee": 6 }
+    ],
+    "letters": [
+      { "seller": "Kit Fenn", "name": "the Road's letter", "fee": 15, "days": 7, "covers": ["Brookfield", "the Bell Road"], "pays_at": ["Kit Fenn"] }
+    ],
+    "askers": [
+      { "who": "Cobb Marsh", "roads": ["halfbell", "burnt_mill"], "sells": true, "band": "Highwayman", "why": "owes the band for dice" },
+      { "who": "Hild Saddler", "roads": ["halfbell"], "sells": false }
+    ]
+  }
+}"#,
+    );
+    for (name, at) in [
+        ("Kit Fenn", [8.0, 0.0, -8.0]),
+        ("Ewan Dray", [12.0, 0.0, -8.0]),
+    ] {
+        t.app.world.spawn((
+            Name::new(name),
+            Transform::from_xyz(at[0], at[1], at[2]),
+            crate::quest_world::Talk::default(),
+            Resident {
+                home: "halfbell.bunks".into(),
+            },
+        ));
+    }
+    t.app.update_n(20);
+    t
+}
+
+/// The RPG's travel (G12) as the story sees it, standing in for engine_rpg's: signposts at the
+/// market square, Halfbell and the Burnt Mill; `rpg.waystations`, `rpg.discover`, `rpg.travel`
+/// (from the signpost the player stands by; waylaid where forced, or where a story's ambush
+/// waits, told as the RPG tells it), `rpg.ambush` (unless `ambush` is false), `rpg.give`.
+fn stand_in_roads(app: &mut App, player: Entity, ambush: bool) -> Arc<std::sync::Mutex<Value>> {
+    use bevy_ecs::message::Messages;
+    let roads = Arc::new(std::sync::Mutex::new(json!({
+        "known": ["village"], "ambush": null, "trips": [], "given": 0
+    })));
+    const POSTS: [(&str, &str, &str, [f64; 3]); 3] = [
+        (
+            "village",
+            "the market square",
+            "Brookfield",
+            [10.0, 0.0, -10.0],
+        ),
+        (
+            "halfbell",
+            "Halfbell",
+            "the Bell Road",
+            [300.0, 0.0, -300.0],
+        ),
+        (
+            "burnt_mill",
+            "the Burnt Mill",
+            "the Bell Foothills",
+            [400.0, 0.0, -400.0],
+        ),
+    ];
+    fn here(world: &World, player: Entity) -> Option<&'static str> {
+        let at = crate::quest_world::pos_of(world, player)?;
+        POSTS
+            .iter()
+            .find(|p| (DVec3::from(p.3) - at).length() <= 12.0)
+            .map(|p| p.0)
+    }
+    {
+        let roads = roads.clone();
+        app.register_api("rpg.waystations", "test", "{}", move |world, _| {
+            let r = roads.lock().unwrap();
+            let h = here(world, player);
+            let list: Vec<Value> = POSTS
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    json!({"id": p.0, "name": p.1, "region": p.2, "road_km": i as f64 * 8.0,
+                           "known": r["known"].as_array().unwrap().iter().any(|k| k == p.0),
+                           "here": h == Some(p.0)})
+                })
+                .collect();
+            Ok(json!({"from": h, "waystations": list}))
+        });
+    }
+    {
+        let roads = roads.clone();
+        app.register_api("rpg.discover", "test", "{}", move |_, args| {
+            let mut r = roads.lock().unwrap();
+            let id = args["id"].clone();
+            let known = r["known"].as_array_mut().unwrap();
+            let new = !known.contains(&id);
+            if new {
+                known.push(id);
+            }
+            Ok(json!({"ok": true, "new": new}))
+        });
+    }
+    {
+        let roads = roads.clone();
+        app.register_api("rpg.travel", "test", "{}", move |world, args| {
+            let to = args["to"].as_str().unwrap_or_default().to_string();
+            let from = here(world, player).ok_or("Find a signpost to set out from.")?;
+            let force = {
+                let mut r = roads.lock().unwrap();
+                if !r["known"].as_array().unwrap().iter().any(|k| k == &to) {
+                    return Err(format!("You haven't found the way to {to} yet."));
+                }
+                r["trips"].as_array_mut().unwrap().push(args.clone());
+                // A story's ambush on that road takes the trip, even a safe one; then it's spent.
+                let armed = r["ambush"]["to"] == to;
+                if armed {
+                    let k = r["ambush"]["kind"].clone();
+                    r["ambush"] = Value::Null;
+                    k.as_str().map(str::to_string)
+                } else {
+                    args["waylaid"].as_str().map(str::to_string)
+                }
+            };
+            let tell = |world: &mut World, kind: &str, item: &str| {
+                world
+                    .resource_mut::<Messages<engine_world::StoryEvent>>()
+                    .write(engine_world::StoryEvent {
+                        kind: kind.into(),
+                        actor: Some(player),
+                        target: Some(player),
+                        item: item.into(),
+                        place: to.clone(),
+                        amount: 1.0,
+                    });
+            };
+            let post = POSTS.iter().find(|p| p.0 == to).unwrap().3;
+            let start = POSTS.iter().find(|p| p.0 == from).unwrap().3;
+            tell(world, "travel", "");
+            if let Some(k) = &force {
+                tell(world, "waylaid", k);
+                let mid = DVec3::from(start).lerp(DVec3::from(post), 0.6);
+                crate::quest_world::put_feet(world, player, mid);
+            } else {
+                crate::quest_world::put_feet(world, player, DVec3::from(post));
+            }
+            Ok(json!({"from": from, "to": to, "waylaid": force}))
+        });
+    }
+    if ambush {
+        let roads = roads.clone();
+        app.register_api("rpg.ambush", "test", "{}", move |_, args| {
+            let mut r = roads.lock().unwrap();
+            if args["clear"] == true {
+                r["ambush"] = Value::Null;
+            } else if args["to"].is_string() {
+                r["ambush"] =
+                    json!({"to": args["to"], "kind": args["kind"], "along": args["along"]});
+            }
+            Ok(json!({"armed": !r["ambush"].is_null(), "to": r["ambush"]["to"]}))
+        });
+    }
+    {
+        let roads = roads.clone();
+        app.register_api("rpg.give", "test", "{}", move |_, args| {
+            let mut r = roads.lock().unwrap();
+            if args["item"] == "chit" {
+                let n = r["given"].as_u64().unwrap() + args["count"].as_u64().unwrap_or(1);
+                r["given"] = json!(n);
+            }
+            Ok(json!({"ok": true}))
+        });
+    }
+    roads
+}
+
+fn road(app: &mut App) -> Value {
+    call_api(&mut app.world, "story.road", json!({})).unwrap()
+}
+
+/// Talks with `owner` from `node` of way.yarn up to its options or its end: that talk's lines.
+fn way_talk(app: &mut App, owner: &str, node: &str) -> Vec<String> {
+    let run = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/way.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..200 {
+        app.update_n(1);
+        let now = story_now(app);
+        if now.is_null() || now["waiting"] == "options" {
+            break;
+        }
+    }
+    app.update_n(2);
+    run_lines(app, &run)
+}
+
+/// Asked the way to Halfbell, Gerda Lowe doesn't know it and names Kit Fenn, who tells it for
+/// two chits (the player a stranger to him): Halfbell is known. Ewan Dray takes a seat's fee for
+/// his three o'clock cart, the player waits for it by the signpost and sets out with it, safe
+/// from what waits by chance; a cart missed keeps the fee. Kit Fenn's letter, bought, pays a
+/// robbery done on a road it covers, once, and the robbery is ended by it.
+#[test]
+fn the_way_asked_a_seat_on_the_cart_and_the_roads_letter() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        calls,
+        ..
+    } = road_town();
+    let roads = stand_in_roads(&mut app, player, true);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(10.0, 0.0, -10.0));
+    app.update_n(4);
+
+    let lines = way_talk(&mut app, "Gerda Lowe", "AskWay");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Halfbell? Never been") && l.contains("Ask Kit Fenn")),
+        "{lines:?}"
+    );
+    let lines = way_talk(&mut app, "Kit Fenn", "AskWay");
+    assert!(lines.iter().any(|l| l.contains("2 chits")), "{lines:?}");
+    let lines = word_choose(&mut app, "Here.", None);
+    assert!(
+        lines.iter().any(|l| l.contains("South past the farm")),
+        "{lines:?}"
+    );
+    assert!(
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(k, a)| k == "pay" && a["amount"] == 2 && a["to"] == "Kit Fenn"),
+        "paid the way"
+    );
+    let known = roads.lock().unwrap()["known"].clone();
+    assert!(
+        known.as_array().unwrap().iter().any(|k| k == "halfbell"),
+        "{known}"
+    );
+    let r = road(&mut app);
+    assert_eq!(r["ways"][0]["who"], "Kit Fenn", "{r}");
+    assert_eq!(r["ways"][0]["to_name"], "Halfbell", "{r}");
+    // Now the first road the player hasn't found is the mill's: Gerda can't help with that one.
+    let lines = way_talk(&mut app, "Kit Fenn", "AskWay");
+    assert!(lines.iter().any(|l| l.contains("3 chits")), "{lines:?}");
+    word_choose(&mut app, "I'll find it myself", None);
+
+    // A seat on the cart.
+    let h = crate::quest_world::game_hours(&app.world);
+    crate::quest_world::wait_hours(&mut app.world, (9.0 - h).rem_euclid(24.0));
+    app.update_n(3);
+    let lines = way_talk(&mut app, "Ewan Dray", "CartPassage");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("three o'clock in the afternoon for Halfbell")),
+        "{lines:?}"
+    );
+    word_choose(&mut app, "I'll take a seat", None);
+    let r = road(&mut app);
+    assert_eq!(r["bookings"][0]["state"], "booked", "{r}");
+    assert_eq!(r["bookings"][0]["fee"], 6, "{r}");
+    let leaves = r["bookings"][0]["leaves_h"].as_f64().unwrap();
+    // Waiting for it: the hours pass to just before, and nothing goes yet.
+    let r = call_api(&mut app.world, "story.road", json!({"act": "wait"})).unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    app.update_n(4);
+    let now = crate::quest_world::game_hours(&app.world);
+    assert!(now < leaves && leaves - now < 0.1, "{now} {leaves}");
+    assert_eq!(road(&mut app)["bookings"][0]["state"], "booked");
+    crate::quest_world::wait_hours(&mut app.world, 0.1);
+    app.update_n(4);
+    let r = road(&mut app);
+    assert_eq!(r["bookings"][0]["state"], "gone", "{r}");
+    let trip = roads.lock().unwrap()["trips"][0].clone();
+    assert_eq!(trip["to"], "halfbell", "{trip}");
+    assert_eq!(trip["safe"], true, "{trip}");
+    assert!(trip["waylaid"].is_null(), "nothing waits by chance: {trip}");
+
+    // The cart back at seven: missed, the fee kept.
+    let feet = crate::quest_world::pos_of(&app.world, player).unwrap();
+    let dray = crate::story::named(&mut app.world, "Ewan Dray").unwrap();
+    crate::quest_world::put_feet(&mut app.world, dray, feet + DVec3::new(40.0, 0.0, 0.0));
+    call_api(
+        &mut app.world,
+        "story.road",
+        json!({"act": "book", "master": "Ewan Dray"}),
+    )
+    .unwrap();
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(150.0, 0.0, -150.0));
+    let leaves = road(&mut app)["bookings"][1]["leaves_h"].as_f64().unwrap();
+    let now = crate::quest_world::game_hours(&app.world);
+    crate::quest_world::wait_hours(&mut app.world, leaves - now + 0.6);
+    app.update_n(4);
+    let r = road(&mut app);
+    assert_eq!(r["bookings"][1]["state"], "missed", "{r}");
+    assert_eq!(roads.lock().unwrap()["trips"].as_array().unwrap().len(), 1);
+
+    // The Road's letter, and a robbery under it.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(10.0, 0.0, -10.0));
+    app.update_n(2);
+    let lines = way_talk(&mut app, "Kit Fenn", "RoadLetter");
+    assert!(
+        lines.iter().any(|l| l.contains("15 chits, good 7 days")),
+        "{lines:?}"
+    );
+    word_choose(&mut app, "I'll buy one", None);
+    let r = road(&mut app);
+    assert_eq!(r["letters"][0]["state"], "", "{r}");
+    let robber = app
+        .world
+        .spawn((
+            Name::new("Highwayman 1"),
+            Transform::from_xyz(300.0, 0.0, -290.0),
+        ))
+        .id();
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: "robbed".into(),
+            actor: Some(robber),
+            target: Some(player),
+            item: String::new(),
+            place: "halfbell".into(),
+            amount: 20.0,
+        });
+    app.update_n(4);
+    let r = road(&mut app);
+    assert_eq!(r["letters"][0]["state"], "owed", "{r}");
+    assert_eq!(r["letters"][0]["owed"], 20, "{r}");
+    let lines = way_talk(&mut app, "Kit Fenn", "LetterClaim");
+    assert!(
+        lines.iter().any(|l| l.contains("20 chits, then")),
+        "{lines:?}"
+    );
+    lines_until_done(&mut app, 200);
+    let r = road(&mut app);
+    assert_eq!(r["letters"][0]["state"], "paid", "{r}");
+    assert_eq!(roads.lock().unwrap()["given"], 20);
+    let l = law(&mut app);
+    assert_eq!(l["robbed"][0]["how"], "letter", "{l}");
+    // Spent: nothing more is owed on it.
+    let r = call_api(
+        &mut app.world,
+        "story.road",
+        json!({"act": "claim", "who": "Kit Fenn"}),
+    )
+    .unwrap();
+    assert_eq!(r["ok"], false, "{r}");
+}
+
+/// Cobb Marsh asks where the player is bound when they pass, and sells it: told "Halfbell", the
+/// band waits on that road (the RPG's ambush). Hild Saddler asks too, and only likes to know.
+/// Waylaid on the road to Halfbell, the road was sold: Who Sold My Road starts, both of them
+/// suspects. A highwayman, frightened, names Cobb Marsh; told, the reeve holds him for the court
+/// on the robber's word, and the court punishes the one who did it.
+#[test]
+fn a_road_sold_is_waited_on_and_a_robber_names_who_sold_it() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = road_town();
+    let roads = stand_in_roads(&mut app, player, true);
+    roads.lock().unwrap()["known"] = json!(["village", "halfbell"]);
+    // Passing Cobb Marsh: he asks.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-36.0, 0.0, 24.0));
+    let options = options_shown(&mut app);
+    assert!(
+        options.iter().any(|o| o.starts_with("Halfbell.")),
+        "{options:?}"
+    );
+    assert!(
+        !options.iter().any(|o| o.starts_with("The Burnt Mill")),
+        "{options:?}"
+    );
+    let lines = said(&mut app);
+    assert!(
+        lines.iter().any(|l| l.contains("Where are you bound?")),
+        "{lines:?}"
+    );
+    word_choose(&mut app, "Halfbell.", None);
+    let r = road(&mut app);
+    assert_eq!(r["told"][0]["who"], "Cobb Marsh", "{r}");
+    assert_eq!(r["sold"][0]["state"], "armed", "{r}");
+    assert_eq!(roads.lock().unwrap()["ambush"]["to"], "halfbell");
+    // Hild Saddler asks as well, and keeps it to herself.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-26.0, 0.0, 33.0));
+    options_shown(&mut app);
+    word_choose(&mut app, "Halfbell.", None);
+    let r = road(&mut app);
+    assert_eq!(r["told"][1]["who"], "Hild Saddler", "{r}");
+    assert_eq!(r["sold"].as_array().unwrap().len(), 1, "{r}");
+    // Neither asks again today.
+    app.update_n(30);
+    assert!(story_now(&mut app).is_null(), "{}", story_now(&mut app));
+
+    // Off to Halfbell from the market square's signpost: they were waiting.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(10.0, 0.0, -10.0));
+    app.update_n(2);
+    call_api(&mut app.world, "rpg.travel", json!({"to": "halfbell"})).unwrap();
+    app.update_n(6);
+    let r = road(&mut app);
+    assert_eq!(r["sold"][0]["state"], "sprung", "{r}");
+    assert_eq!(
+        r["sold"][0]["suspects"],
+        json!(["Cobb Marsh", "Hild Saddler"]),
+        "{r}"
+    );
+    app.update_n(10);
+    let q = quest_now(&mut app, "sold_on_the_road");
+    assert_eq!(q["active"], json!(["waiting"]), "{q}");
+    assert_eq!(q["roles_text"]["road"], "Halfbell", "{q}");
+    assert_eq!(
+        q["roles_text"]["suspects"], "Cobb Marsh and Hild Saddler",
+        "{q}"
+    );
+
+    // Robbed by the first of them: the loss is the road's.
+    let robber = app
+        .world
+        .spawn((
+            Name::new("Highwayman 1"),
+            Transform::from_xyz(184.0, 0.0, -184.0),
+            crate::quest_world::Talk::default(),
+        ))
+        .id();
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: "robbed".into(),
+            actor: Some(robber),
+            target: Some(player),
+            item: String::new(),
+            place: String::new(),
+            amount: 12.0,
+        });
+    app.update_n(4);
+    assert_eq!(road(&mut app)["sold"][0]["loss"], 12);
+    // A frightened highwayman names him.
+    let lines = way_talk(&mut app, "Highwayman 1", "WhoToldYou");
+    assert!(
+        lines.iter().any(|l| l.contains("Nobody told me")),
+        "{lines:?}"
+    );
+    let lines = word_choose(&mut app, "Somebody did", Some(true));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Cobb Marsh. Sold us your road")),
+        "{lines:?}"
+    );
+    let r = road(&mut app);
+    assert_eq!(r["sold"][0]["state"], "named", "{r}");
+    assert_eq!(r["sold"][0]["named_by"], "Highwayman 1", "{r}");
+    app.update_n(6);
+    assert_eq!(
+        quest_now(&mut app, "sold_on_the_road")["active"],
+        json!(["named"])
+    );
+    // To the reeve: held for the court on the robber's word.
+    let lines = way_talk(&mut app, "Aldous Penn", "Informer");
+    assert!(
+        lines.iter().any(|l| l.contains("An approver's word")),
+        "{lines:?}"
+    );
+    let r = road(&mut app);
+    assert_eq!(r["sold"][0]["state"], "held", "{r}");
+    let c = cases(&mut app);
+    let case = c["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "sold_halfbell_1")
+        .cloned()
+        .unwrap_or_else(|| panic!("{c}"));
+    assert_eq!(case["named"], "Cobb Marsh", "{case}");
+    assert_eq!(case["named_by"], "Highwayman 1", "{case}");
+    assert_eq!(case["held"], true, "{case}");
+    app.update_n(6);
+    let done = happened(&app, "quest_done");
+    assert!(
+        done.iter()
+            .any(|e| format!("{e:?}").contains("sold_on_the_road")),
+        "{done:?}"
+    );
+    wait_until_court(&mut app);
+    let c = cases(&mut app);
+    let case = c["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == "sold_halfbell_1")
+        .cloned()
+        .unwrap();
+    assert_eq!(case["state"], "punished", "{case}");
+    assert_eq!(case["wrong"], false, "{case}");
+    assert!(
+        case["outcome"]
+            .as_str()
+            .unwrap()
+            .contains("put in the stocks"),
+        "{case}"
+    );
+}
+
+/// Without the RPG's ambush, a road sold waits for the story's own cart: the carter's trip is
+/// waylaid where the band is. Named, the informer can pay the loss instead of answering to the
+/// reeve.
+#[test]
+fn a_road_sold_waylays_the_cart_and_the_informer_pays_the_loss() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = road_town();
+    let roads = stand_in_roads(&mut app, player, false);
+    roads.lock().unwrap()["known"] = json!(["village", "halfbell"]);
+    let h = crate::quest_world::game_hours(&app.world);
+    crate::quest_world::wait_hours(&mut app.world, (9.0 - h).rem_euclid(24.0));
+    app.update_n(3);
+    let r = call_api(
+        &mut app.world,
+        "story.road",
+        json!({"act": "bound", "who": "Cobb Marsh", "to": "halfbell"}),
+    )
+    .unwrap();
+    assert_eq!(r["sold"][0]["state"], "armed", "{r}");
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(10.0, 0.0, -10.0));
+    call_api(
+        &mut app.world,
+        "story.road",
+        json!({"act": "book", "master": "Ewan Dray"}),
+    )
+    .unwrap();
+    call_api(&mut app.world, "story.road", json!({"act": "wait"})).unwrap();
+    app.update_n(3);
+    crate::quest_world::wait_hours(&mut app.world, 0.1);
+    app.update_n(6);
+    let trip = roads.lock().unwrap()["trips"][0].clone();
+    assert_eq!(trip["safe"], true, "{trip}");
+    assert_eq!(trip["waylaid"], "bandits", "{trip}");
+    let r = road(&mut app);
+    assert_eq!(r["sold"][0]["state"], "sprung", "{r}");
+    assert_eq!(r["bookings"][0]["state"], "gone", "{r}");
+    app.world.spawn((
+        Name::new("Highwayman 2"),
+        Transform::from_xyz(184.0, 0.0, -184.0),
+        crate::quest_world::Talk::default(),
+    ));
+    app.update_n(2);
+    let r = call_api(
+        &mut app.world,
+        "story.road",
+        json!({"act": "named", "who": "Highwayman 2"}),
+    )
+    .unwrap();
+    assert_eq!(r["informer"], "Cobb Marsh", "{r}");
+    // Face to face.
+    let lines = way_talk(&mut app, "Cobb Marsh", "SoldMeOut");
+    assert!(
+        lines.iter().any(|l| l.contains("Highwayman 2 says so")),
+        "{lines:?}"
+    );
+    word_choose(&mut app, "Pay me what I lost", None);
+    let r = road(&mut app);
+    assert_eq!(r["sold"][0]["state"], "paid", "{r}");
+    assert_eq!(
+        roads.lock().unwrap()["given"],
+        1,
+        "no robbery: a token chit"
+    );
+    // Answered: the reeve has nothing to hear, and nobody can name him twice.
+    let r = call_api(
+        &mut app.world,
+        "story.road",
+        json!({"act": "accuse", "guard": "Aldous Penn"}),
+    )
+    .unwrap();
+    assert_eq!(r["ok"], false, "{r}");
+}
+
+/// Ostrow sells the old paddock (the RPG's homes, G16, standing in here): bought in talk, A Roof
+/// of Your Own starts; when the house on it stands, he brings bread and salt for the hearth.
+#[test]
+fn ostrow_sells_the_old_paddock_and_warms_the_house() {
+    let (mut t, _shepherd) = regard_town();
+    t._folder.write(
+        "dialogue/shared/home.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/home.yarn"),
+    );
+    t._folder.write(
+        "quests/a_roof_of_your_own.quest",
+        include_str!("../../../assets/rpg/scripts/quests/a_roof_of_your_own.quest"),
+    );
+    let app = &mut t.app;
+    app.world.spawn((
+        Name::new("Ostrow"),
+        Transform::from_xyz(3.0, 0.0, 3.0),
+        crate::quest_world::Talk::default(),
+    ));
+    let bought: Arc<std::sync::Mutex<Vec<Value>>> = Default::default();
+    {
+        let bought = bought.clone();
+        app.register_api("rpg.buy_home", "test", "{}", move |world, args| {
+            bought.lock().unwrap().push(args.clone());
+            crate::case::set_fact(world, "home_old_paddock", json!(1));
+            Ok(json!({"ok": true}))
+        });
+    }
+    let given: Arc<std::sync::Mutex<Vec<Value>>> = Default::default();
+    {
+        let given = given.clone();
+        app.register_api("rpg.give", "test", "{}", move |_, args| {
+            given.lock().unwrap().push(args.clone());
+            Ok(json!({"ok": true}))
+        });
+    }
+    app.update_n(20);
+    let run = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/home.yarn", "node": "OldPaddock", "owner": "Ostrow"}),
+    )
+    .unwrap();
+    options_shown(app);
+    assert!(
+        run_lines(app, &run)
+            .iter()
+            .any(|l| l.contains("Eight hundred chits")),
+        "{:?}",
+        run_lines(app, &run)
+    );
+    let lines = word_choose(app, "I'll buy it", None);
+    assert!(lines.iter().any(|l| l.contains("It's yours")), "{lines:?}");
+    assert_eq!(bought.lock().unwrap()[0]["home"], "old_paddock");
+    app.update_n(10);
+    assert_eq!(
+        quest_now(app, "a_roof_of_your_own")["active"],
+        json!(["bought"])
+    );
+    // Bought: Ostrow no longer offers it (its `when:` holds the talk back).
+    let run = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/home.yarn", "node": "OldPaddock", "owner": "Ostrow"}),
+    )
+    .unwrap();
+    app.update_n(10);
+    let lines = run_lines(app, &run);
+    assert!(lines.is_empty(), "{lines:?}");
+    crate::case::set_fact(&mut app.world, "home_old_paddock_standing", json!(1));
+    app.update_n(10);
+    assert_eq!(
+        quest_now(app, "a_roof_of_your_own")["active"],
+        json!(["standing"])
+    );
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/home.yarn", "node": "PaddockHouse", "owner": "Ostrow"}),
+    )
+    .unwrap();
+    options_shown(app);
+    word_choose(app, "Thank you, neighbour", None);
+    app.update_n(10);
+    let g = given.lock().unwrap().clone();
+    assert!(g.iter().any(|x| x["item"] == "bread"), "{g:?}");
+    assert!(g.iter().any(|x| x["item"] == "sea_salt"), "{g:?}");
+    assert_eq!(quest_now(app, "a_roof_of_your_own")["state"], "completed");
+}

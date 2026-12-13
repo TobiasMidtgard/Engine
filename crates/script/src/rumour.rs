@@ -815,7 +815,7 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
         "accused" => (
             -1,
             vec![
-                "is held for the {crime} of {what}, on {by}'s word",
+                "is held for {what}, on {by}'s word",
                 "is held for {what}",
                 "{hard}",
             ],
@@ -828,7 +828,7 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
         "punished" => (
             -1,
             vec![
-                "was punished at the reeve's court for the {crime} of {what}",
+                "was punished at the reeve's court for {what}",
                 "was punished for {what}",
                 "{hard}",
             ],
@@ -1049,13 +1049,19 @@ fn heard_event(world: &mut World, ev: &StoryEvent, me: Option<Entity>) {
                     seen.push(n.clone());
                 }
             }
+            // The deed in words ("the theft of a purse"): the word carries no crime of its own, so
+            // it never reaches fame as one.
+            let deed = match (crate::case::crime_words(&c.crime), c.what.as_str()) {
+                (cr, "") => format!("the {cr}"),
+                (cr, what) => format!("the {cr} of {what}"),
+            };
             world_word(
                 world,
                 format!("{}_{}", ev.kind, c.id),
                 &ev.kind,
                 &actor,
                 &c.victim,
-                &c.what,
+                &deed,
                 c.place.clone(),
                 &seen,
                 "",

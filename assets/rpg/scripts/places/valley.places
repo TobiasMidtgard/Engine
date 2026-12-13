@@ -18,7 +18,12 @@
 // standing stone) is sanctuary from the watch (kind "shrine", bounty.rs Round 44). Ilse's cloth
 // stall and the widow's step are STAND-IN POSITIONS for Named at Dusk (31 m apart). `grudges`:
 // whom each would name for a figure seen in the dark (case.rs Round 52), and whose word about
-// them is spite, not good report (rumour.rs Round 53: What They Say), STAND-IN.
+// them is spite, not good report (rumour.rs Round 53: What They Say), STAND-IN. `road` (road.rs
+// Round 55, STAND-IN): who knows the way to each waystation and how they tell it (`by`: names,
+// "home:<place>", "tag:<talk tag>", "*" everyone; anyone living there knows it too; `coin` what
+// a stranger wants for it), Ewan Dray's cart between the market square and Halfbell, the Road's
+// letter of conduct Kit Fenn sells, and who asks where you're bound (Cobb Marsh sells it to the
+// highwaymen; Hild Saddler only likes to know).
 {
   "places": [
     { "id": "farm", "name": "the Ostrow farm", "kind": "farm", "region": "the Valley", "at": [125, 0, -35], "radius": 30 },
@@ -85,5 +90,26 @@
     { "who": "Ilse", "against": "Pip", "why": "is forever at my stall with her fingers in everything" },
     { "who": "Gerda Lowe", "against": "Corwen", "why": "kept the fee for my Bee's naming and never played a note" },
     { "who": "Rolf Brisk", "against": "Corwen", "why": "fiddles under our window till midnight" }
-  ]
+  ],
+  "road": {
+    "ways": [
+      { "to": "village", "by": ["*"], "words": "The market square? Follow the street down to the fountain. You can't miss it; nobody can." },
+      { "to": "westend", "by": ["*"], "words": "West, over the green. The smithy's on the corner; you'll hear the hammer before you see it." },
+      { "to": "tavern", "by": ["*"], "words": "Up the market street, and follow the noise. The sign's a black kettle." },
+      { "to": "farm", "by": ["*"], "words": "Out along the river road, east. Ostrow's is the farm with the sheepfold. You'll smell it first." },
+      { "to": "halfbell", "by": ["Kit Fenn", "Ewan Dray", "Merrit Penn", "Ostrow", "Harl Brand", "Edda Brand", "Aldous Penn"], "coin": 2, "words": "Halfbell? Down the river road past Ostrow's, south, with the water on your left. Past the ditch the road bends; keep on, and Halfbell's wall is the next thing you'll see. Two hours at a walk." },
+      { "to": "burnt_mill", "by": ["Kit Fenn", "Joss Arn", "Tobb Lowe", "Imke Dunmore"], "coin": 3, "words": "Through Halfbell and on up the Bell Road to the falls. The mill's below them, burnt black, between the pool and the lake. Folk don't go there now, and you'd do well not to." }
+    ],
+    "carts": [
+      { "master": "Ewan Dray", "from": "village", "to": "halfbell", "leaves": 15.0, "fee": 6 },
+      { "master": "Ewan Dray", "from": "halfbell", "to": "village", "leaves": 7.0, "fee": 6 }
+    ],
+    "letters": [
+      { "seller": "Kit Fenn", "name": "the Road's letter", "fee": 15, "days": 7, "covers": ["the Valley", "the Bell Road", "the Bell Foothills"], "pays_at": ["Kit Fenn", "Imke Dunmore"] }
+    ],
+    "askers": [
+      { "who": "Cobb Marsh", "roads": ["halfbell", "burnt_mill"], "sells": true, "band": "Highwayman", "why": "owes the band for dice, and pays it off in roads" },
+      { "who": "Hild Saddler", "roads": ["halfbell"], "sells": false }
+    ]
+  }
 }

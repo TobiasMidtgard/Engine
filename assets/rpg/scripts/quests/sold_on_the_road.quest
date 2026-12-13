@@ -1,0 +1,45 @@
+{
+  "id": "sold_on_the_road",
+  "title": "Who Sold My Road",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Robbers were waiting on the road the player took, as if they knew. The Coterel gang of the 1320s had friends in the villages who told them who travelled where (research §60). Whoever the player told where they were bound could have sold it; a robber of the band, beaten or bought, names who did, and the one named answers for it: held for the court on the robber's word (an approver's appeal), made to pay the loss, or let off (road.rs, Round 55).",
+  "repeat": { "after_hours": 0 },
+  "start_on": { "event": "road_sold" },
+  "roles": [
+    { "id": "informer", "event": "actor" },
+    { "id": "road", "event": "road" },
+    { "id": "suspects", "event": "suspects" }
+  ],
+  "start": "waiting",
+  "stages": [
+    {
+      "id": "waiting",
+      "log": "STAND-IN. They were waiting for me on the road to {road}, as if they knew I'd come. Who knew? I told {suspects} where I was bound.",
+      "objectives": [
+        { "text": "Find out who told them I'd be on that road", "done_when": "sold_informer() != \"\"" },
+        { "text": "Ask one of the band, beaten or bought", "optional": true, "done_when": "sold_informer() != \"\"" }
+      ],
+      "next": [{ "to": "named", "when": "sold_informer() != \"\"" }],
+      "position": [0, 0]
+    },
+    {
+      "id": "named",
+      "log": "STAND-IN. One of the band named {informer}: they asked where I was bound, and sold it.",
+      "objectives": [
+        { "text": "Make {informer} answer for it: tell the reeve, or face them", "at": "@informer", "done_when": "sold_answered() != \"\"" }
+      ],
+      "next": [
+        { "to": "held", "when": "sold_answered() == \"held\"" },
+        { "to": "paid", "when": "sold_answered() == \"paid\"" },
+        { "to": "forgiven", "when": "sold_answered() == \"forgiven\"" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "held", "complete": true, "log": "STAND-IN. The reeve has {informer} held for the court on the robber's word.", "position": [840, -150] },
+    { "id": "paid", "complete": true, "log": "STAND-IN. {informer} paid what I lost on the road, and the reeve won't hear it from me.", "position": [840, 0] },
+    { "id": "forgiven", "complete": true, "log": "STAND-IN. I let {informer} off. They swore they wouldn't do it again.", "position": [840, 150] }
+  ],
+  "rewards": { "xp": 25 },
+  "track": true
+}

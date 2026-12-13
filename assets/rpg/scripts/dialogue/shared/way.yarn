@@ -1,0 +1,188 @@
+// On the road (road.rs, Round 55, research §60): the story's side of the RPG's travel (G12).
+// Asking the way (AskWay): anyone, of the first waystation in road order the player hasn't
+// found; who knows it is the places files' road.ways, and one who doesn't names one who does
+// (a stranger wants a coin). A carter's passage (CartPassage, CartLeaves): booked for the next
+// time the cart leaves, set out with at its hour and safe from what waits by chance, missed and
+// the fee kept. The Road's letter (RoadLetter, LetterClaim), the Geleitbrief: bought for days,
+// it pays a robbery done on a road it covers, once. The robbers' friend (WhereBound, asked by
+// the places' road.askers once a day): one who sells it sets the band on that road; waylaid
+// there, a robber of the band names who did (WhoToldYou), and the one named answers: to the
+// reeve or the watch (Informer), or face to face (SoldMeOut). STAND-IN LINES.
+#status:stand_in
+
+// -------------------------------------------------------------------------- the way
+
+title: AskWay
+topic: The way to {way_name()}?
+when: way_name() != "" and not band_sold() and not speaker_is_watch()
+---
+<<if not way_knows()>>
+    <<if way_who() != "">>
+        _: {way_name()}? Never been past the farm. Ask {way_who()}; they go that way. #line:4b0f3d82
+    <<else>>
+        _: {way_name()}? Couldn't tell you. I keep to the valley. #line:c639ecc8
+    <<endif>>
+    <<stop>>
+<<endif>>
+<<if way_coin() > 0>>
+    _: The way to {way_name()}? That's worth something to you, I'd say. {way_coin()} chits. #line:a4652b47
+    -> Here. ({way_coin()} chits) #line:3d1b9ec5
+        <<pay {way_coin()}>>
+        <<if not ok()>>
+            _: {why()} No chits, no road. #line:af7b0de0
+            <<stop>>
+        <<endif>>
+    -> I'll find it myself. #line:a935f26e
+        _: Suit yourself. The road's long and it doesn't care. #line:cb437188
+        <<stop>>
+<<endif>>
+_: {way_words()} #line:0a0d8179
+<<tell_way>>
+<<if ok()>>
+    _: You'll see the signpost when you're there. Can't miss it. #line:f68c69b4
+<<endif>>
+===
+
+// ------------------------------------------------------------------------ the cart
+
+title: CartPassage
+topic: Passage to {cart_to()}.
+when: cart_master() and not cart_booked() and not passage_booked()
+---
+_: Cart leaves {cart_from()} at {cart_leaves()} for {cart_to()}. {cart_fee()} chits a seat. #line:4582b372
+_: There's two of us with staves on the box. Nobody waits on the road for a cart by chance. #line:c62c6e33
+-> I'll take a seat. ({cart_fee()} chits) #line:303c5c6a
+    <<book_passage>>
+    <<if ok()>>
+        _: Be by the signpost at {cart_leaves()}. I don't wait past the half hour. #line:268fd47f
+    <<else>>
+        _: {why()} #line:36cd95f0
+    <<endif>>
+-> Not today. #line:6591a356
+    _: Cart goes every day. Same hour. #line:47776202
+===
+
+title: CartWait
+topic: I'll wait for the cart.
+when: cart_booked()
+---
+_: Sit on the bench, then. We go at {passage_leaves()}. #line:53cf0122
+<<wait_for_cart>>
+===
+
+title: CartLeaves
+---
+=> _: Up you get, then. Mind the wheel. #line:daf8649f
+=> _: All aboard that's coming. Hup! #line:886a9202
+===
+
+// ------------------------------------------------------------------- the Road's letter
+
+title: RoadLetter
+topic: About {letter_name()}.
+when: letter_sells() and not letter_held()
+---
+_: The Chartered Road's letter. Carry it, and if you're robbed on a road it covers, the Road pays what was taken. #line:fef4b068
+_: Once. {letter_fee()} chits, good {letter_days()} days on the Valley roads and the Bell Road. #line:1a7dbab7
+-> I'll buy one. ({letter_fee()} chits) #line:822259e9
+    <<buy_letter>>
+    <<if ok()>>
+        _: Sealed and dated. Don't lose it, and don't lend it. #line:515b64ec
+    <<else>>
+        _: {why()} #line:f9d0dfe5
+    <<endif>>
+-> And if I'm robbed anyway? #line:6f096bc2
+    _: Then you come to me, or any of the Road's people, and you're paid. That's what a letter is. #line:82e45447
+-> Not now. #line:a125be3d
+===
+
+title: LetterClaim
+topic: I was robbed under the Road's letter.
+when: letter_owed()
+---
+_: Show me. Dated, sealed, and the road's one we cover. #line:1d19bd89
+_: {letter_owed_chits()} chits, then. The Road will want words with whoever did it. #line:2310b762
+<<claim_letter>>
+<<if ok()>>
+    _: There. And the letter's spent; buy another if you mean to go on. #line:9850e645
+<<else>>
+    _: {why()} #line:1dd05808
+<<endif>>
+===
+
+// --------------------------------------------------------------- the robbers' friend
+
+title: WhereBound
+---
+<<if told_bound() != "">>
+    _: Off again? Where to this time? #line:605a6838
+<<else>>
+    _: Off somewhere? You've the look of the road about you. Where are you bound? #line:53cc4a17
+<<endif>>
+-> Halfbell. <<if road_knows("halfbell")>> #line:b909046c
+    <<bound halfbell>>
+    _: Halfbell! Long walk. Mind how you go. #line:201c214d
+-> The Burnt Mill. <<if road_knows("burnt_mill")>> #line:ab58355c
+    <<bound burnt_mill>>
+    _: The mill? Rather you than me. #line:75af58d0
+-> Why do you ask? #line:6347487a
+    _: No reason. A body likes to know who's about, is all. #line:0cb96ef7
+-> Nowhere you need to know. #line:ba6cc413
+    _: Suit yourself. #line:dd4df0a8
+===
+
+title: WhoToldYou
+topic: Who told you I'd be on the road to {band_road()}?
+when: band_sold()
+---
+_: Told me? Nobody told me nothing. #line:69763c52
+-> Somebody did. Give me the name, or the reeve hangs you for the lot. #check:intimidate:8 #line:d5c3cdb1
+    <<if passed()>>
+        _: All right! It was... we've a friend in the valley. Asks folk where they're going. #line:dbf554ee
+        <<name_informer>>
+        _: {sold_informer()}. Sold us your road for a share. Don't say it was me. #line:9ded6e56
+    <<else>>
+        _: Hang me, then. I'm no approver. #line:bf495ed6
+    <<endif>>
+-> A name, and five chits for it. #line:f3edcefc
+    <<pay 5>>
+    <<if ok()>>
+        <<name_informer>>
+        _: Five chits. {sold_informer()} told us. Said you'd be on that road. #line:feda8fdb
+    <<else>>
+        _: {why()} #line:ae90b52d
+    <<endif>>
+-> Never mind. #line:11c4ff03
+===
+
+title: Informer
+topic: {sold_informer()} sold my road to the robbers.
+when: sold_informer() != "" and sold_answered() == "" and (speaker_tag("reeve") or speaker_is_watch())
+---
+_: That's a hanging word. Who says so? #line:a7a9347d
+_: {sold_named_by()}, of the band that waylaid me on the road to {sold_road()}. They had it from {sold_informer()}. #line:b41ee6ac
+_: An approver's word, then. It's enough to hold them for the court. #line:948cfaac
+<<accuse_informer>>
+<<if ok()>>
+    _: {sold_informer()} will be in the lockup by noon. The court will hear it. #line:9211eac0
+<<else>>
+    _: {why()} #line:5f8162e1
+<<endif>>
+===
+
+title: SoldMeOut
+topic: You told them where I was bound.
+when: sold_me_out()
+---
+_: I... who says so? #line:ad5face7
+_: {informer_named_by()} says so. I was waylaid on the road to {band_road()}, and they were waiting for me. #line:280255d8
+_: They'd have cut me if I didn't. I owe them. I owe everybody. #line:0039012f
+-> Pay me what I lost, and the reeve won't hear it. ({informer_loss()} chits) #line:8b779f63
+    <<informer_pays>>
+    _: Here. It's all I had. Please. #line:2432ef7e
+-> Then you'll answer to the reeve. #line:0c9daa1f
+    _: Please. They'll put me in the stocks. #line:9fc26a53
+-> Go. Don't do it again. #line:174b94be
+    <<forgive_informer>>
+    _: I won't. I swear I won't. #line:2dc48bf9
+===

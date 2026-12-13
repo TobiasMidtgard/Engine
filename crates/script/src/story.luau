@@ -602,6 +602,63 @@ local Funcs: { [string]: (...any) -> any } = {
 	purge_penance_due = function(): string
 		return text_of(story_info("purge", nil, "penance_due"))
 	end,
+	-- On the road (road.rs, Round 55), of the player: road_knows("halfbell") whether they have
+	-- found the way there; letter_held() whether they hold a letter of conduct good now,
+	-- letter_held_name() which, letter_until() how long it is good ("six days");
+	-- passage_booked() whether they have passage on a cart, passage_to() where to,
+	-- passage_leaves() when it leaves ("three o'clock in the afternoon"). The road sold (the
+	-- last one sprung): sold_road() where to ("" none), sold_sprung() whether it is sprung and
+	-- nobody named yet, sold_suspects() everyone the player told they were bound there
+	-- ("Hild Saddler and Cobb Marsh"), sold_informer() who was named ("" nobody yet),
+	-- sold_named_by() by whom, sold_loss() what the robbery that followed took (chits),
+	-- sold_answered() how the one named answered for it: "held" for the court, "paid" the
+	-- loss, "forgiven" ("" not yet).
+	road_knows = function(id: string): boolean
+		return story_info("road", text_of(id), "knows") == true
+	end,
+	letter_held = function(): boolean
+		return story_info("road", nil, "letter_held") == true
+	end,
+	letter_held_name = function(): string
+		return text_of(story_info("road", nil, "letter_name_held"))
+	end,
+	letter_until = function(): string
+		return text_of(story_info("road", nil, "letter_until"))
+	end,
+	passage_booked = function(): boolean
+		return story_info("road", nil, "booked") == true
+	end,
+	passage_to = function(): string
+		return text_of(story_info("road", nil, "booked_to"))
+	end,
+	passage_leaves = function(): string
+		return text_of(story_info("road", nil, "booked_leaves"))
+	end,
+	sold_road = function(): string
+		return text_of(story_info("road", nil, "sold_to"))
+	end,
+	sold_sprung = function(): boolean
+		return story_info("road", nil, "sprung") == true
+	end,
+	sold_suspects = function(): string
+		return text_of(story_info("road", nil, "suspects"))
+	end,
+	sold_informer = function(): string
+		return text_of(story_info("road", nil, "informer"))
+	end,
+	sold_named_by = function(): string
+		return text_of(story_info("road", nil, "named_by"))
+	end,
+	sold_loss = function(): number
+		return tonumber(story_info("road", nil, "loss")) or 0
+	end,
+	sold_answered = function(): string
+		return text_of(story_info("road", nil, "answered"))
+	end,
+	-- Whether the RPG has a rule: rpg_has("buy_home") (`rpg.buy_home`).
+	rpg_has = function(name: string): boolean
+		return has_api("rpg." .. text_of(name))
+	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
 	event = function(field: string?): any
@@ -823,6 +880,47 @@ local COMPANION_ASKS: { [string]: string } = {
 local COMPANION_TEXT = { kind = true, cause = true, tier = true, deed = true, deed_words = true, why = true }
 local COMPANION_NUMBER = { wage = true, approval = true, days_paid = true, delta = true, wage_due = true }
 
+-- On the road (Round 55), of the speaker: what is a string, a number or true/false.
+local ROAD_ASKS: { [string]: string } = {
+	way_name = "way_name",
+	way_words = "way_words",
+	way_knows = "way_knows",
+	way_who = "way_who",
+	way_coin = "way_coin",
+	cart_to = "cart_to",
+	cart_from = "cart_from",
+	cart_fee = "cart_fee",
+	cart_leaves = "cart_leaves",
+	cart_master = "cart_master",
+	cart_booked = "cart_booked",
+	letter_sells = "letter_sells",
+	letter_name = "letter_name",
+	letter_fee = "letter_fee",
+	letter_days = "letter_days",
+	letter_owed = "letter_owed",
+	letter_owed_chits = "letter_owed_chits",
+	band_sold = "band_sold",
+	band_road = "sold_to",
+	sold_me_out = "is_informer",
+	informer_loss = "loss",
+	informer_named_by = "named_by",
+	asks_bound = "asker",
+	told_bound = "told_to",
+}
+local ROAD_TEXT = {
+	way_name = true,
+	way_words = true,
+	way_who = true,
+	cart_to = true,
+	cart_from = true,
+	cart_leaves = true,
+	letter_name = true,
+	sold_to = true,
+	named_by = true,
+	told_to = true,
+}
+local ROAD_NUMBER = { way_coin = true, cart_fee = true, letter_fee = true, letter_days = true, letter_owed_chits = true, loss = true }
+
 local DEAD_ASKS: { [string]: string } = {
 	slain = "slain",
 	wergild = "wergild",
@@ -919,6 +1017,30 @@ function Ops:call(name: string, ...: any): any
 		if COMPANION_TEXT[what] then
 			return text_of(v)
 		elseif COMPANION_NUMBER[what] then
+			return tonumber(v) or 0
+		end
+		return v == true
+	elseif ROAD_ASKS[name] ~= nil then
+		-- On the road (Round 55, road.rs: the RPG's travel), of the speaker. The way:
+		-- way_name() the waystation the player would ask them of (the first in road order not
+		-- found; "" none), way_knows() whether they know it, way_words() how they tell it,
+		-- way_who() who would know if they don't, way_coin() what they want for it (strangers).
+		-- Their cart: cart_master() whether they keep one, cart_to() / cart_from() / cart_fee()
+		-- / cart_leaves() its next departure, cart_booked() whether the player has passage on
+		-- it. Their letter of conduct: letter_sells(), letter_name(), letter_fee(),
+		-- letter_days(); letter_owed() whether a claim on the player's letter is theirs to pay,
+		-- letter_owed_chits() how much. The robbers' friend: asks_bound() whether they ask
+		-- where the player is bound, told_bound() where the player told them ("" nowhere);
+		-- band_sold() whether they are of a band that was waiting on a road sold (and can name
+		-- who sold it), band_road() that road; sold_me_out() whether they are the one named for
+		-- it (not answered yet), informer_loss() what the player lost, informer_named_by() who
+		-- named them.
+		local o = rawget(self, "owner")
+		local what = ROAD_ASKS[name]
+		local v = if o ~= nil then story_info("road", o, what) else nil
+		if ROAD_TEXT[what] then
+			return text_of(v)
+		elseif ROAD_NUMBER[what] then
 			return tonumber(v) or 0
 		end
 		return v == true
@@ -2291,6 +2413,50 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	party_deed = function(c, deed: any): any
 		return c:service("story.companion", { act = "deed", deed = text_of(deed) }, false)
+	end,
+	-- On the road (Round 55): `<<tell_way>>` the speaker tells the way they were asked (it
+	-- becomes known); `<<book_passage>>` passage on the speaker's cart (the fee paid; ok()
+	-- false and why() when not), `<<wait_for_cart>>` the hours pass to its leaving;
+	-- `<<buy_letter>>` the speaker's letter of conduct, `<<claim_letter>>` what is owed on it
+	-- paid by the speaker; `<<bound halfbell>>` the player tells the speaker where they are
+	-- bound; `<<name_informer>>` the speaker (a robber of the band) names who sold the road;
+	-- `<<accuse_informer>>` the one named held for the court (the speaker the reeve or the
+	-- watch); `<<informer_pays>>` / `<<forgive_informer>>` the speaker, named, pays the loss
+	-- or is let off.
+	tell_way = function(c): any
+		return c:service("story.road", { act = "way", who = c.owner and c.owner.name }, false)
+	end,
+	book_passage = function(c): any
+		return c:service("story.road", { act = "book", master = c.owner and c.owner.name }, false)
+	end,
+	wait_for_cart = function(c): any
+		return c:service("story.road", { act = "wait" }, false)
+	end,
+	buy_letter = function(c): any
+		return c:service("story.road", { act = "letter", seller = c.owner and c.owner.name }, false)
+	end,
+	claim_letter = function(c): any
+		return c:service("story.road", { act = "claim", who = c.owner and c.owner.name }, false)
+	end,
+	bound = function(c, to: any): any
+		return c:service("story.road", { act = "bound", who = c.owner and c.owner.name, to = text_of(to) }, false)
+	end,
+	name_informer = function(c): any
+		return c:service("story.road", { act = "named", who = c.owner and c.owner.name }, false)
+	end,
+	accuse_informer = function(c): any
+		return c:service("story.road", { act = "accuse", guard = c.owner and c.owner.name }, false)
+	end,
+	informer_pays = function(c): any
+		return c:service("story.road", { act = "settle", who = c.owner and c.owner.name }, false)
+	end,
+	forgive_informer = function(c): any
+		return c:service("story.road", { act = "forgive", who = c.owner and c.owner.name }, false)
+	end,
+	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
+	-- why() when not).
+	buy_home = function(c, home: any): any
+		return c:service("rpg.buy_home", { home = text_of(home) }, false)
 	end,
 	-- `<<pay_wergild>>`: the wergild of a murder, paid to the slain's household (the speaker,
 	-- if one of it; else the nearest of them, as at the watch's stop).

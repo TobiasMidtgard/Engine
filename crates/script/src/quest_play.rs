@@ -68,6 +68,10 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::purge::Purges>()
         .cloned()
         .unwrap_or_default();
+    let road = world
+        .get_resource::<crate::road::Road>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
@@ -78,6 +82,7 @@ pub fn save_state(world: &World) -> Json {
         "cases": cases,
         "rumours": rumours,
         "purges": purges,
+        "road": road,
     })
 }
 
@@ -171,6 +176,18 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     }
     crate::purge::after_load(world);
     crate::companion::after_load(world);
+    let road: crate::road::Road = serde_json::from_value(state["road"].clone()).unwrap_or_default();
+    {
+        let mut r = world.get_resource_or_insert_with(crate::road::Road::default);
+        r.ways = road.ways;
+        r.bookings = road.bookings;
+        r.letters = road.letters;
+        r.told = road.told;
+        r.sold = road.sold;
+        r.asked = road.asked;
+        r.notes = road.notes;
+    }
+    crate::road::after_load(world);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {
