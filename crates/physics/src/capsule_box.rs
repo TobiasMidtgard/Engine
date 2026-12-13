@@ -23,7 +23,167 @@ use rapier3d::parry::shape::{Capsule, Shape};
 /// Queries for characters: exact for capsules against boxes, Parry's own for the rest, and
 /// casts that slide along a surface they start touching are not stopped by it.
 pub(crate) fn dispatcher() -> impl QueryDispatcher {
-    SlideAlong(CapsuleBox.chain(DefaultQueryDispatcher))
+    Parts(SlideAlong(CapsuleBox.chain(DefaultQueryDispatcher)))
+}
+
+/// Compounds answered part by part through the same queries. Parry's own dispatcher walks a
+/// compound's parts with itself, so a character against a kit piece (one compound per
+/// surface) got Parry's capsule-box GJK and none of the fixes here: walking into a mast it
+/// sank through the thin floor round it.
+struct Parts<D>(D);
+
+impl<D: QueryDispatcher> Parts<D> {
+    /// The parts of `g2` when it is a compound: each part's pose in `g1`'s frame and in
+    /// `g2`'s own.
+    fn parts<'a>(pos12: &Pose, g2: &'a dyn Shape) -> Option<Vec<(Pose, Pose, &'a dyn Shape)>> {
+        let comp = g2.as_compound()?;
+        Some(
+            comp.shapes()
+                .iter()
+                .map(|(iso, sub)| (*pos12 * *iso, *iso, &**sub as &dyn Shape))
+                .collect(),
+        )
+    }
+
+    /// The parts of `g1` when it is a compound: the pose of `g2` in each part's frame, and
+    /// the part's pose in `g1`'s frame. (Rapier's queries put the collider first.)
+    fn parts1<'a>(pos12: &Pose, g1: &'a dyn Shape) -> Option<Vec<(Pose, Pose, &'a dyn Shape)>> {
+        let comp = g1.as_compound()?;
+        Some(
+            comp.shapes()
+                .iter()
+                .map(|(iso, sub)| (iso.inv_mul(pos12), *iso, &**sub as &dyn Shape))
+                .collect(),
+        )
+    }
+}
+
+impl<D: QueryDispatcher> QueryDispatcher for Parts<D> {
+    fn intersection_test(
+        &self,
+        pos12: &Pose,
+        g1: &dyn Shape,
+        g2: &dyn Shape,
+    ) -> Result<ShapeIntersection, Unsupported> {
+        self.0.intersection_test(pos12, g1, g2)
+    }
+
+    fn distance(
+        &self,
+        pos12: &Pose,
+        g1: &dyn Shape,
+        g2: &dyn Shape,
+    ) -> Result<ShapeDistance, Unsupported> {
+        self.0.distance(pos12, g1, g2)
+    }
+
+    fn contact(
+        &self,
+        pos12: &Pose,
+        g1: &dyn Shape,
+        g2: &dyn Shape,
+        prediction: Real,
+    ) -> Result<Option<Contact>, Unsupported> {
+        if let Some(parts) = Self::parts1(pos12, g1) {
+            let mut best: Option<Contact> = None;
+            for (p12, iso, sub) in parts {
+                if let Some(mut c) = self.contact(&p12, sub, g2, prediction)?
+                    && best.is_none_or(|b| c.dist < b.dist)
+                {
+                    c.point1 = iso.transform_point(c.point1);
+                    c.normal1 = iso.rotation * c.normal1;
+                    best = Some(c);
+                }
+            }
+            return Ok(best);
+        }
+        let Some(parts) = Self::parts(pos12, g2) else {
+            return self.0.contact(pos12, g1, g2, prediction);
+        };
+        let mut best: Option<Contact> = None;
+        for (p12, iso, sub) in parts {
+            if let Some(mut c) = self.contact(&p12, g1, sub, prediction)?
+                && best.is_none_or(|b| c.dist < b.dist)
+            {
+                // Back from the part's frame to the compound's.
+                c.point2 = iso.transform_point(c.point2);
+                c.normal2 = iso.rotation * c.normal2;
+                best = Some(c);
+            }
+        }
+        Ok(best)
+    }
+
+    fn closest_points(
+        &self,
+        pos12: &Pose,
+        g1: &dyn Shape,
+        g2: &dyn Shape,
+        max_dist: Real,
+    ) -> Result<ClosestPoints, Unsupported> {
+        self.0.closest_points(pos12, g1, g2, max_dist)
+    }
+
+    fn cast_shapes(
+        &self,
+        pos12: &Pose,
+        local_vel12: Vector,
+        g1: &dyn Shape,
+        g2: &dyn Shape,
+        options: ShapeCastOptions,
+    ) -> Result<Option<ShapeCastHit>, Unsupported> {
+        if let Some(parts) = Self::parts1(pos12, g1) {
+            let mut best: Option<ShapeCastHit> = None;
+            for (p12, iso, sub) in parts {
+                // The velocity into the part's frame.
+                let vel = iso.rotation.inverse() * local_vel12;
+                if let Some(mut h) = self.cast_shapes(&p12, vel, sub, g2, options)?
+                    && best.is_none_or(|b| h.time_of_impact < b.time_of_impact)
+                {
+                    h.witness1 = iso.transform_point(h.witness1);
+                    h.normal1 = iso.rotation * h.normal1;
+                    best = Some(h);
+                }
+            }
+            return Ok(best);
+        }
+        let Some(parts) = Self::parts(pos12, g2) else {
+            return self.0.cast_shapes(pos12, local_vel12, g1, g2, options);
+        };
+        let mut best: Option<ShapeCastHit> = None;
+        for (p12, iso, sub) in parts {
+            // The velocity is in g1's frame, the same for every part.
+            if let Some(mut h) = self.cast_shapes(&p12, local_vel12, g1, sub, options)?
+                && best.is_none_or(|b| h.time_of_impact < b.time_of_impact)
+            {
+                h.witness2 = iso.transform_point(h.witness2);
+                h.normal2 = iso.rotation * h.normal2;
+                best = Some(h);
+            }
+        }
+        Ok(best)
+    }
+
+    fn cast_shapes_nonlinear(
+        &self,
+        motion1: &NonlinearRigidMotion,
+        g1: &dyn Shape,
+        motion2: &NonlinearRigidMotion,
+        g2: &dyn Shape,
+        start_time: Real,
+        end_time: Real,
+        stop_at_penetration: bool,
+    ) -> Result<Option<ShapeCastHit>, Unsupported> {
+        self.0.cast_shapes_nonlinear(
+            motion1,
+            g1,
+            motion2,
+            g2,
+            start_time,
+            end_time,
+            stop_at_penetration,
+        )
+    }
 }
 
 /// A cast starting within reach whose direction closes on the surface by less than this (a

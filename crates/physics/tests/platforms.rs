@@ -572,3 +572,58 @@ fn a_deck_moved_by_its_transform_rides_through_a_re_anchoring() {
         "the crate left its place on the deck by {worst:.2} m"
     );
 }
+
+/// A crow's nest: a thin floor slab with the mast through it, one fixed body whose collider
+/// is a compound of the two (as the kit builds its pieces). Returns how far below the slab's
+/// top the feet of a character pushing against the mast end up, as compound and as two
+/// separate bodies.
+fn sink_pushing_at_a_mast(compound: bool) -> f64 {
+    let mut app = app();
+    let mast = (Vec3::new(0.0, 6.0, 0.0), Vec3::new(0.15, 6.0, 0.15));
+    let slab = (Vec3::new(0.0, 9.55, 0.0), Vec3::new(0.875, 0.05, 0.875));
+    let cuboid = |half_extents: Vec3| ColliderShape::Cuboid { half_extents };
+    if compound {
+        app.world.spawn((
+            Transform::default(),
+            RigidBody::fixed(),
+            Collider {
+                shape: ColliderShape::Compound(vec![
+                    (mast.0, Quat::IDENTITY, cuboid(mast.1)),
+                    (slab.0, Quat::IDENTITY, cuboid(slab.1)),
+                ]),
+                ..Collider::default()
+            },
+        ));
+    } else {
+        for (at, half) in [mast, slab] {
+            app.world.spawn((
+                Transform::from_translation(at.as_dvec3()),
+                RigidBody::fixed(),
+                Collider::cuboid(half),
+            ));
+        }
+    }
+    let top = 9.6;
+    // Pressed down (the movement module's gravity) and walking into the mast.
+    let ch = character(
+        &mut app,
+        DVec3::new(0.0, top + 0.92, 0.7),
+        Vec3::new(0.0, -3.0, -2.0),
+    );
+    let feet0 = pos(&app, ch).y;
+    for _ in 0..180 {
+        app.update();
+    }
+    feet0 - pos(&app, ch).y
+}
+
+#[test]
+fn a_character_pushing_at_a_mast_stays_on_the_compound_floor_round_it() {
+    let apart = sink_pushing_at_a_mast(false);
+    let compound = sink_pushing_at_a_mast(true);
+    assert!(apart.abs() < 0.03, "two bodies: sank {apart:.3} m");
+    assert!(
+        compound.abs() < 0.03,
+        "one compound body: sank {compound:.3} m into the floor (two bodies: {apart:.3})"
+    );
+}
