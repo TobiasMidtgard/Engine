@@ -3953,3 +3953,156 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/SpliceSound/sounds/218311/"
 author = "SpliceSound"
 # Body (relief): A woman breathing in and out and sighing.
+
+[[file]]
+path = "audio/foley/buskers/tomroryparsons_juggle_catch_425254.ogg"
+url = "https://cdn.freesound.org/previews/425/425254_4793892-hq.ogg"
+sha256 = "6869a68f122ebb7b514cb1904b210fe97ef9ded250c409d15e7aeb50c3d3ae43"
+license = "CC0-1.0"
+source = "https://freesound.org/people/TOMRORYPARSONS/sounds/425254/"
+author = "TOMRORYPARSONS"
+# Street players (juggle_catch): Ball caught in the hand, several variations.
+
+[[file]]
+path = "audio/foley/buskers/sgossner_slapstick_375710.ogg"
+url = "https://cdn.freesound.org/previews/375/375710_2475994-hq.ogg"
+sha256 = "8785d8f87fb1287514079fe35c337325e34efc6fffa52e3ae27a8eccf2ec42f4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sgossner/sounds/375710/"
+author = "sgossner"
+# Street players (slapstick): Orchestral slapstick, VSCO2.
+
+[[file]]
+path = "audio/foley/buskers/sgossner_slapstick_375711.ogg"
+url = "https://cdn.freesound.org/previews/375/375711_2475994-hq.ogg"
+sha256 = "ce6f16b57643980110dd76c2a57d1f77aeeb0ead912706bb029d9b77af8e5da4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sgossner/sounds/375711/"
+author = "sgossner"
+# Street players (slapstick): Orchestral slapstick, VSCO2.
+
+[[file]]
+path = "audio/foley/buskers/sgossner_slapstick_375712.ogg"
+url = "https://cdn.freesound.org/previews/375/375712_2475994-hq.ogg"
+sha256 = "62e69f32bad22c8b022deadb51bcf28d5ac031d853c602cd49483f6305779571"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sgossner/sounds/375712/"
+author = "sgossner"
+# Street players (slapstick): Orchestral slapstick, VSCO2.
+
+[[file]]
+path = "audio/foley/buskers/anthousai_coin_hat_336575.ogg"
+url = "https://cdn.freesound.org/previews/336/336575_5923045-hq.ogg"
+sha256 = "abda7e2508ed5152fcc88e693597a2e4ae3639e1b7dba66a1b55a23735252607"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/336575/"
+author = "Anthousai"
+# Street players (coin_hat): Coins dropped into a cloth-covered bowl.
+
+[[file]]
+path = "audio/foley/buskers/anthousai_coin_hat_336576.ogg"
+url = "https://cdn.freesound.org/previews/336/336576_5923045-hq.ogg"
+sha256 = "6e8ae9dada90a55d06e6cd0dbdb632e65b2c53c442b3f2ae83c9a0b7f353c157"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/336576/"
+author = "Anthousai"
+# Street players (coin_hat): Coins dropped into a cloth-covered bowl.
+
+[[file]]
+path = "audio/foley/buskers/anthousai_coin_hat_336573.ogg"
+url = "https://cdn.freesound.org/previews/336/336573_5923045-hq.ogg"
+sha256 = "6dcdab76d7f9f4d8ec8f68333998f8d7486f980ae9c2cd36cd074405da698088"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/336573/"
+author = "Anthousai"
+# Street players (coin_hat): Coins dropped into a cloth-covered bowl.
+
+[[file]]
+path = "audio/foley/buskers/anthousai_coin_hat_336572.ogg"
+url = "https://cdn.freesound.org/previews/336/336572_5923045-hq.ogg"
+sha256 = "46a6260b83b2391808a6ec26b7a9f1a419f5558cc8b0679c8ec1669c9ba3bdaf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/336572/"
+author = "Anthousai"
+# Street players (coin_hat): Coins dropped into a cloth-covered bowl.
+
+[[file]]
+path = "audio/foley/buskers/the_frisbee_of_peace_coin_hat_575577.ogg"
+url = "https://cdn.freesound.org/previews/575/575577_6614920-hq.ogg"
+sha256 = "1aec55cb82d1b2a3bb8ee0a1e6808bae792b68df2a20fca659f428cc69a6da27"
+license = "CC0-1.0"
+source = "https://freesound.org/people/The_Frisbee_of_Peace/sounds/575577/"
+author = "The_Frisbee_of_Peace"
+# Street players (coin_hat): A single coin dropped on a pile of others.
+
+[[file]]
+path = "audio/foley/buskers/klankbeeld_applause_189830.ogg"
+url = "https://cdn.freesound.org/previews/189/189830_1648170-hq.ogg"
+sha256 = "f31abe65b0751d18487ce224f2cbcad1ec661c768ae7bb4119385590fdb58b92"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/klankbeeld/sounds/189830/"
+author = "klankbeeld"
+# Street players (applause): Audience clapping and yelling on an outdoor square.
+
+[[file]]
+path = "audio/foley/buskers/klankbeeld_applause_189831.ogg"
+url = "https://cdn.freesound.org/previews/189/189831_1648170-hq.ogg"
+sha256 = "6774accace026a0f0b478d990c5e25b1db7257da8309a6100fe00e568fd23437"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/klankbeeld/sounds/189831/"
+author = "klankbeeld"
+# Street players (applause): Audience clapping on an outdoor square.
+
+[[file]]
+path = "audio/foley/buskers/soundmary_applause_196645.ogg"
+url = "https://cdn.freesound.org/previews/196/196645_1160789-hq.ogg"
+sha256 = "85be0ee5cf45d373901f34cb324d2a5d12482519fc6a7b5481328a6cf25e9d72"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/soundmary/sounds/196645/"
+author = "soundmary"
+# Street players (applause): Small crowd applause.
+
+[[file]]
+path = "audio/foley/buskers/benkeaton_kids_laugh_430815.ogg"
+url = "https://cdn.freesound.org/previews/430/430815_1875039-hq.ogg"
+sha256 = "5b548ef6e44fa803b81f7eaa72bae4227a4d56ad660f4340550e3b0a176d2dce"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ben%20Keaton/sounds/430815/"
+author = "Ben Keaton"
+# Street players (kids_laugh): Ten school children laughing together.
+
+[[file]]
+path = "audio/foley/buskers/o_ultimo_kids_laugh_807751.ogg"
+url = "https://cdn.freesound.org/previews/807/807751_4094595-hq.ogg"
+sha256 = "47ede8a77aff3974a5e86b9deefdd10e4929aace2ed3c093ee2ffc3ec4da4013"
+license = "CC0-1.0"
+source = "https://freesound.org/people/o_ultimo/sounds/807751/"
+author = "o_ultimo"
+# Street players (kids_laugh): Children bursting into laughter.
+
+[[file]]
+path = "audio/foley/buskers/funwithsound_kids_laugh_416703.ogg"
+url = "https://cdn.freesound.org/previews/416/416703_6456158-hq.ogg"
+sha256 = "bab66a24bfa0730c7652ce2a7c25c04f92298f48eb2ed66ece8deb4dec04f2df"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FunWithSound/sounds/416703/"
+author = "FunWithSound"
+# Street players (kids_laugh): A small group of children laughing and giggling.
+
+[[file]]
+path = "audio/foley/buskers/designdean_crowd_ooh_397317.ogg"
+url = "https://cdn.freesound.org/previews/397/397317_3366726-hq.ogg"
+sha256 = "9b58f47b79ee0a4ef5023251bccd9522f9a26fb4394cfe958a3a3a1dc3a0ab5a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/DesignDean/sounds/397317/"
+author = "DesignDean"
+# Street players (crowd_ooh): Children saying woah.
+
+[[file]]
+path = "audio/foley/buskers/noah0189_crowd_ooh_264499.ogg"
+url = "https://cdn.freesound.org/previews/264/264499_3890365-hq.ogg"
+sha256 = "e69f69c0f1c3b25309dfdba560fb6707f02fc2c1462ae268325a75d3ec675f2a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/noah0189/sounds/264499/"
+author = "noah0189"
+# Street players (crowd_ooh): A crowd's oohs and ahhs.

@@ -845,6 +845,98 @@ fn the_players_body_shivers_growls_and_retches_and_strangers_are_not_heard() {
 }
 
 #[test]
+fn street_players_are_heard_with_their_crowd_and_far_ones_are_not() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 5.0)));
+    app.world.spawn((
+        Name::new("puppet booth"),
+        Transform::from_xyz(0.0, 0.0, 0.0),
+    ));
+    app.world.spawn((
+        Name::new("busker's hat"),
+        Transform::from_xyz(0.0, 0.0, 1.4),
+    ));
+    let puppeteer = app
+        .world
+        .spawn((
+            Transform::from_xyz(0.0, 0.0, -0.1),
+            AnimationParams::default(),
+        ))
+        .id();
+    let juggler = app
+        .world
+        .spawn((
+            Transform::from_xyz(90.0, 0.0, 0.0),
+            AnimationParams::default(),
+        ))
+        .id();
+    let crowd: Vec<Entity> = (0..4)
+        .map(|k| {
+            app.world
+                .spawn((
+                    Transform::from_xyz(k as f64 - 1.5, 0.0, 4.0),
+                    AnimationParams::default(),
+                ))
+                .id()
+        })
+        .collect();
+    let set = |app: &mut App, e: Entity, name: &str, v: f32| {
+        app.world
+            .get_mut::<AnimationParams>(e)
+            .expect("params")
+            .set(name, v);
+    };
+    let mut cues = Vec::new();
+    let x = record(&mut app, "buskers", 240, |app, i| {
+        match i {
+            0 => {
+                set(app, puppeteer, "puppets", 1.0);
+                set(app, juggler, "juggle", 1.0);
+            }
+            60 => {
+                // Two in the ring laugh at once: one laugh is heard.
+                for &c in &crowd[..2] {
+                    app.world.write_message(AnimationTrigger {
+                        entity: c,
+                        name: "laugh".into(),
+                    });
+                }
+            }
+            180 => {
+                set(app, puppeteer, "puppets", 0.0);
+                for &c in &crowd {
+                    set(app, c, "clap", 1.0);
+                }
+            }
+            200 => {
+                app.world.write_message(StoryEvent {
+                    kind: "toss_coin".into(),
+                    actor: Some(crowd[0]),
+                    target: Some(puppeteer),
+                    amount: 1.0,
+                    ..Default::default()
+                });
+            }
+            _ => {}
+        }
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        cues.extend(msgs.iter_current_update_messages().map(|c| c.name.clone()));
+    });
+    let count = |name: &str| cues.iter().filter(|c| c.as_str() == name).count();
+    // Six seconds of show: two stretches laid out (to 5 s, then to 10 s).
+    assert_eq!(count("busk.puppets"), 2, "{cues:?}");
+    assert_eq!(count("busk.laugh"), 1, "{cues:?}");
+    assert_eq!(count("busk.applause"), 1, "{cues:?}");
+    assert_eq!(count("busk.coin"), 1, "{cues:?}");
+    // The juggler across the square, 90 m off, is out of earshot.
+    assert_eq!(count("busk.juggle"), 0, "{cues:?}");
+    assert!(rms(&x) > 1e-3, "{}", rms(&x));
+}
+
+#[test]
 fn sound_travels_at_the_speed_the_air_allows() {
     let mut app = app();
     app.world

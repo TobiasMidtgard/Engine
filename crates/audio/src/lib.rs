@@ -11,6 +11,7 @@ pub mod barge;
 pub mod bells;
 pub mod belongings;
 pub mod blaze;
+pub mod buskers;
 pub mod carried;
 #[cfg(test)]
 mod clips;
@@ -158,6 +159,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<sneaking::Sneaking>()
             .init_resource::<carried::CarriedLanterns>()
             .init_resource::<needs::Bodies>()
+            .init_resource::<buskers::Buskers>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -297,6 +299,7 @@ impl Plugin for AudioPlugin {
                                 carried::carried_sounds,
                                 shots::shot_sounds,
                                 needs::needs_sounds,
+                                buskers::busker_sounds,
                             ),
                         ),
                     ),
@@ -556,6 +559,10 @@ pub struct AudioSettings {
     /// breathing in the heat, yawns when weary, a growling stomach, relief when warmed or fed,
     /// a retch at bad food (`needs.rs`, from the RPG's survival needs).
     pub needs: bool,
+    /// Street players at the market: the puppet show's swazzle, slapstick and slide whistle,
+    /// the juggler's catches, the crowd's laughs, gasps and applause, coins in the hat
+    /// (`buskers.rs`, from NPC AI's `busker.rs`).
+    pub buskers: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -641,6 +648,7 @@ impl Default for AudioSettings {
             sneaking: true,
             carried_lantern: true,
             needs: true,
+            buskers: true,
             shots: true,
             combat: true,
             woods: true,
