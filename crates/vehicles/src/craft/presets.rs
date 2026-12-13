@@ -20,6 +20,7 @@ pub fn all() -> Vec<(&'static str, CraftDesign)> {
         ("speedboat", speedboat()),
         ("airship", airship()),
         ("prop_plane", prop_plane()),
+        ("floatplane", floatplane()),
         ("twin_jet", twin_jet()),
         ("jet_fighter", jet_fighter()),
         ("heavy_launcher", heavy_launcher()),
@@ -189,7 +190,7 @@ pub fn orbital_station() -> CraftDesign {
 }
 
 /// A crew capsule back from orbit, afloat on its uprighting bags: a PICA heat shield, its
-/// parachutes packed, airbags round its shoulder.
+/// parachutes packed, uprighting bags round its shoulder and on its nose.
 pub fn splashdown_capsule() -> CraftDesign {
     let mut d = CraftDesign::new("Splashdown capsule", CraftKind::Boat);
     d.livery = Livery {
@@ -227,13 +228,25 @@ pub fn splashdown_capsule() -> CraftDesign {
         ),
         Some(capsule),
     );
+    // Uprighting bags: four round the shoulder keep it off its side, three on the nose stop
+    // it floating upside down (Apollo's "stable 2"). Stowed (switched off) they do neither.
     d.add(
         sym(
             on(
-                part(PartKind::Float, &[("kind", 1.0), ("radius", 0.75)]),
-                Attach::surface(0.72, 45.0),
+                part(PartKind::Float, &[("kind", 1.0), ("radius", 1.0)]),
+                Attach::surface(0.6, 45.0),
             ),
             Symmetry::radial(4),
+        ),
+        Some(capsule),
+    );
+    d.add(
+        sym(
+            on(
+                part(PartKind::Float, &[("kind", 1.0), ("radius", 0.8)]),
+                Attach::surface(0.98, 0.0),
+            ),
+            Symmetry::radial(3),
         ),
         Some(capsule),
     );
@@ -1061,6 +1074,46 @@ pub fn prop_plane() -> CraftDesign {
         ),
         Some(cabin),
     );
+    d
+}
+
+/// The prop plane on floats: its wheels traded for two aluminium pontoons on struts under
+/// the wing roots, each holding up about 90% more than its half of the plane (the usual rule
+/// for seaplane floats), stepped so it can unstick from the water.
+pub fn floatplane() -> CraftDesign {
+    let mut d = prop_plane();
+    d.name = "Floatplane".into();
+    d.livery.primary = 0xf2efe6;
+    d.livery.secondary = 0xb8322a;
+    d.livery.accent = 0x1d3c63;
+    let gear: Vec<u32> = d
+        .parts
+        .iter()
+        .filter(|p| p.part == PartKind::Gear)
+        .map(|p| p.id)
+        .collect();
+    for id in gear {
+        d.remove(id);
+    }
+    let wing = d
+        .parts
+        .iter()
+        .find(|p| p.part == PartKind::Wing && p.symmetry == Symmetry::MIRROR)
+        .map(|p| p.id);
+    let float = d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Float,
+                    &[("kind", 0.0), ("length", 6.2), ("radius", 0.44)],
+                ),
+                Attach::surface(0.1, 270.0),
+            ),
+            Symmetry::NONE,
+        ),
+        wing,
+    );
+    aim(&mut d, float, Vec3::NEG_Z, Vec3::NEG_Z);
     d
 }
 

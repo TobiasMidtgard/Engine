@@ -22,8 +22,9 @@ use crate::editor::Editor;
 use crate::sections::{self, MissionUi};
 use crate::tunnel::{self, TunnelLab};
 
-const TABS: [&str; 10] = [
-    "Parts", "Part", "Craft", "Systems", "Life", "Orbit", "Comms", "Mission", "Entry", "Tunnel",
+const TABS: [&str; 11] = [
+    "Parts", "Part", "Craft", "Systems", "Life", "Float", "Orbit", "Comms", "Mission", "Entry",
+    "Tunnel",
 ];
 
 /// Race numbers offered in the Craft tab (0 = none).
@@ -58,6 +59,7 @@ pub struct CreatorUi {
     pub(crate) orbit: crate::orbit::OrbitUi,
     pub(crate) comms: crate::comms::CommsUi,
     pub(crate) life: crate::life::LifeUi,
+    pub(crate) float: crate::float::FloatUi,
     /// The Parts tab's search text, and whether keys type into it.
     pub search: String,
     pub typing: bool,
@@ -112,6 +114,7 @@ pub fn setup(world: &mut World) {
         orbit: crate::orbit::OrbitUi::from_args(),
         comms: crate::comms::CommsUi::from_args(),
         life: crate::life::LifeUi::from_args(),
+        float: crate::float::FloatUi::from_args(),
         search: arg("--search").unwrap_or_default(),
         typing: false,
         // The categories a new design most likely needs first.
@@ -300,6 +303,7 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
         "Orbit" => out.extend(crate::orbit::section(ed, &ui.orbit)),
         "Comms" => out.extend(crate::comms::section(ed, &ui.comms)),
         "Life" => out.extend(crate::life::section(ed, &ui.life)),
+        "Float" => out.extend(crate::float::section(ed, &ui.float)),
         "Parts" => {
             out.extend(crate::partui::selection_bar(ed));
             out.extend(crate::partui::palette(ui));
@@ -1023,6 +1027,25 @@ pub fn act(world: &mut World, action: &str) {
                 };
             }
             ui.refresh();
+            return;
+        }
+        if verb == "fheel" {
+            let mut ui = world.resource_mut::<CreatorUi>();
+            ui.float.heel = arg.parse().unwrap_or(30.0f32).clamp(0.0, 180.0);
+            ui.refresh();
+            return;
+        }
+        if verb == "fbags" {
+            // Inflate or stow every uprighting bag.
+            let on = arg == "1";
+            world.resource_mut::<Editor>().edit(|d| {
+                for p in d.parts.iter_mut() {
+                    if p.part == engine_vehicles::craft::PartKind::Float && p.param("kind") == 1.0 {
+                        p.enabled = on;
+                    }
+                }
+            });
+            world.resource_mut::<CreatorUi>().refresh();
             return;
         }
         if matches!(verb, "ccase" | "cnet") {

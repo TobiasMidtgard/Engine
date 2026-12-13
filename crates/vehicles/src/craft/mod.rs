@@ -32,6 +32,7 @@ pub mod comms_day;
 pub mod compile;
 pub mod engine;
 pub mod geometry;
+pub mod hydrostatics;
 pub mod life_support;
 pub mod loft;
 pub mod materials;

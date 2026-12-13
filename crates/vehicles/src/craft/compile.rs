@@ -536,6 +536,8 @@ pub fn part_collider(p: &Placed) -> Option<(Vec3, Quat, ColliderShape)> {
         | PartKind::Rcs
         | PartKind::Parachute
         | PartKind::Motor => return None,
+        // A stowed airbag is a flat pack.
+        PartKind::Float if p.params.choice("kind") == 1 && !p.params.enabled => return None,
         _ => {}
     }
     let form = p.form();
@@ -1596,7 +1598,12 @@ mod tests {
                     let a = aircraft(d.kind, &placed).expect(name);
                     assert!(a.wing_area() > 5.0, "{name}: {}", a.wing_area());
                     assert!(propulsion(&placed).is_some(), "{name}");
-                    assert!(wheels(d.kind, &placed, mp.mass, mp.com).is_some(), "{name}");
+                    // A floatplane stands on its floats instead of wheels.
+                    let floats = placed.iter().any(|p| p.kind == PartKind::Float);
+                    assert!(
+                        floats || wheels(d.kind, &placed, mp.mass, mp.com).is_some(),
+                        "{name}"
+                    );
                 }
                 // A boat without screws (a capsule afloat) only has to float.
                 CraftKind::Boat if !placed.iter().any(|p| p.kind == PartKind::Screw) => {

@@ -18,6 +18,7 @@ mod cutaway;
 mod editor;
 mod entry;
 mod flight;
+mod float;
 mod ground;
 mod hangar;
 mod land;
@@ -128,6 +129,12 @@ fn main() {
         app.world
             .resource_mut::<engine_ui::Painters>()
             .add("vc.life_flow", life::paint_flow);
+        app.world
+            .resource_mut::<engine_ui::Painters>()
+            .add("vc.float_section", float::paint_section);
+        app.world
+            .resource_mut::<engine_ui::Painters>()
+            .add("vc.float_gz", float::paint_gz);
     }
     app.run();
 }

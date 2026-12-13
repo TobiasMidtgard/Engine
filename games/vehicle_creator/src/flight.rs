@@ -129,7 +129,7 @@ pub fn start(world: &mut World) {
     let editor_at = DVec3::new(0.0, lift as f64 + 0.02, 0.0);
     // At its site with its lowest point on the ground (a boat's keel at the surface, from
     // where it settles to its draft).
-    let site = ground::start_for(design.kind).as_dvec3() + DVec3::Y * (lift as f64 + 0.02);
+    let site = ground::start_of(&design).as_dvec3() + DVec3::Y * (lift as f64 + 0.02);
     // An air start: up over the runway, level and already flying.
     let air = (design.kind == CraftKind::Plane)
         .then(|| AIR_STARTS.get(air_start).copied().unwrap_or(0.0))
@@ -276,7 +276,7 @@ pub fn start(world: &mut World) {
     };
     world.resource_mut::<Editor>().note = format!(
         "At {}{air_note}{road_note}: {what}{speed_note}.",
-        ground::site_name(design.kind)
+        ground::site_of(&design)
     );
 }
 
@@ -1161,7 +1161,7 @@ mod tests {
 
     fn spawn(app: &mut App, preset: &str) -> Entity {
         let ed = Editor::new(preset);
-        let at = ground::start_for(ed.design.kind).as_dvec3() + DVec3::Y * (ed.lift as f64 + 0.02);
+        let at = ground::start_of(&ed.design).as_dvec3() + DVec3::Y * (ed.lift as f64 + 0.02);
         let body = {
             let mut commands = app.world.commands();
             craft::compile::spawn(&mut commands, &ed.design, Transform::from_translation(at))
@@ -1374,6 +1374,44 @@ mod tests {
             "not floating: y {y:.2}, {v:.2} m/s"
         );
         assert!(up > 0.9, "capsized: up {up:.2}");
+    }
+
+    /// The floatplane starts on the basin and rides level on its pontoons, its propeller
+    /// clear of the water, and taxis on them.
+    #[test]
+    fn the_floatplane_rides_on_its_floats() {
+        let mut app = app();
+        let plane = spawn(&mut app, "floatplane");
+        step(&mut app, 8.0, |_| {});
+        let (tf, v) = pose(&app, plane);
+        let y = tf.translation.y as f32;
+        let up = (tf.rotation * Vec3::Y).y;
+        let pitch = (tf.rotation * Vec3::NEG_Z).y.asin().to_degrees();
+        println!(
+            "floatplane afloat at y {y:.2} (water {}), {v:.2} m/s, up {up:.3}, pitch {pitch:.1}°",
+            ground::WATER_Y
+        );
+        // Its body rides high: the pontoons hang under it on their struts.
+        let vy = app.world.get::<Velocity>(plane).map_or(0.0, |v| v.linear.y);
+        assert!(
+            (y - ground::WATER_Y) < 2.5 && y > ground::WATER_Y && vy.abs() < 0.3,
+            "not floating: y {y:.2}, {vy:.2} m/s up"
+        );
+        assert!(
+            up > 0.97 && pitch.abs() < 6.0,
+            "not level: up {up:.3}, pitch {pitch:.1}°"
+        );
+        let start = tf.translation;
+        step(&mut app, 12.0, |app| {
+            let mut c = app.world.get_mut::<VehicleControls>(plane).unwrap();
+            c.throttle = 0.35;
+        });
+        let (tf, v) = pose(&app, plane);
+        let moved = (tf.translation - start).length();
+        let up = (tf.rotation * Vec3::Y).y;
+        println!("floatplane taxied {moved:.0} m, {v:.1} m/s, up {up:.3}");
+        assert!(moved > 20.0, "only moved {moved:.1} m");
+        assert!(up > 0.9, "capsized taxiing: up {up:.2}");
     }
 
     /// The levium skiff hangs weightless on its field where it starts, rises when the field

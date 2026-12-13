@@ -935,6 +935,24 @@ pub fn float(d: &mut Drawn, p: &Params, paint: Paint) {
                 ),
             );
         }
+        // A stowed airbag: folded flat in a pack on its plate until it is blown up.
+        1 if !p.enabled => {
+            let s = (r * 0.38).max(0.08);
+            add(
+                d,
+                Mat::Fabric(0xe5782a),
+                rbox(
+                    Vec3::X * (0.06 + s * 0.22),
+                    Vec3::new(s * 0.22, s, s * 0.8),
+                    s * 0.12,
+                ),
+            );
+            add(
+                d,
+                Mat::Gunmetal,
+                rbox(Vec3::X * 0.03, Vec3::new(0.03, r * 0.4, r * 0.4), 0.01),
+            );
+        }
         // A splashdown airbag: an orange bladder on a stowage plate.
         1 => {
             let cx = strut + r;

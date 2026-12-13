@@ -11,7 +11,7 @@ use engine::prelude::*;
 use engine::render::{Mesh, Vertex};
 use engine::world::SurfaceMaterials;
 use engine::world::physics::{Collider, RigidBody};
-use engine_vehicles::craft::CraftKind;
+use engine_vehicles::craft::{CraftDesign, CraftKind, PartKind};
 
 /// The runway: centre line at x = 0, from the apron's edge toward −Z.
 pub const RUNWAY_HALF_WIDTH: f32 = 22.5;
@@ -119,6 +119,38 @@ pub fn start_for(kind: CraftKind) -> Vec3 {
         }
         // The airship lifts off where it is moored, over the apron.
         CraftKind::Airship => Vec3::ZERO,
+    }
+}
+
+/// A plane on floats with no wheels: it flies from the water.
+pub fn seaplane(design: &CraftDesign) -> bool {
+    design.kind == CraftKind::Plane
+        && design.parts.iter().any(|p| p.part == PartKind::Float)
+        && !design
+            .parts
+            .iter()
+            .any(|p| matches!(p.part, PartKind::Gear | PartKind::Wheel))
+}
+
+/// Where a craft starts its test flight: a seaplane on the basin's long reach, into the
+/// basin's length (facing −Z), else by its kind.
+pub fn start_of(design: &CraftDesign) -> Vec3 {
+    if seaplane(design) {
+        return Vec3::new(
+            BASIN_CENTER.x + BASIN_HALF.x * 0.55,
+            WATER_Y,
+            BASIN_CENTER.y + BASIN_HALF.y - 40.0,
+        );
+    }
+    start_for(design.kind)
+}
+
+/// The site a craft flies from, for the panel.
+pub fn site_of(design: &CraftDesign) -> &'static str {
+    if seaplane(design) {
+        "the harbour basin"
+    } else {
+        site_name(design.kind)
     }
 }
 
