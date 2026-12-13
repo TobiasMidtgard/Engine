@@ -40,6 +40,7 @@ pub mod haul;
 pub mod hunt;
 pub mod instinct;
 pub mod intent_body;
+pub mod lamp;
 pub mod laundry;
 pub mod law;
 pub mod learning;
@@ -182,6 +183,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<farming::Farming>()
             .init_resource::<fetch::Wells>()
             .init_resource::<haul::Haul>()
+            .init_resource::<lamp::Lamps>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()

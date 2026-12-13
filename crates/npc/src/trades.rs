@@ -407,6 +407,15 @@ pub fn day(role: &str, home: &str, work: &str) -> Schedule {
             ]);
         }
     }
+    // The lamplighter keeps the labourer's day, but home of an evening, not at the inn: the
+    // lamps are lit at nightfall ([`crate::lamp`]).
+    if role.to_lowercase().contains("lamplighter") {
+        for b in &mut blocks {
+            if b.activity == Inn {
+                *b = about(b.from, b.to);
+            }
+        }
+    }
     Schedule { blocks, week: 7 }
 }
 

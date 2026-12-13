@@ -46,6 +46,8 @@ pub const ROOM_INSET_M: f64 = 0.6;
 pub const ROOM_H: f64 = 2.8;
 /// Workers drawn from one house at most.
 pub const WORKERS_PER_HOUSE: usize = 2;
+/// A walk narrower than twice this is a bridge (m).
+pub const BRIDGE_HALF_M: f64 = 1.3;
 /// How far from a warehouse's door its landing may be (m).
 pub const LANDING_REACH_M: f64 = 40.0;
 /// A place to lean every this many meters along a yard's edge, at most this many a yard.
@@ -384,6 +386,21 @@ pub fn plan_people(plan: &TownPlan) -> Vec<Person> {
             });
         }
     }
+    // A lamplighter, if the town has lamps: an elder, else one who keeps house (no workplace
+    // loses a hand).
+    if !lamp_places(plan).is_empty() {
+        let pick = folk
+            .iter()
+            .position(|p| p.role == "elder")
+            .or_else(|| folk.iter().position(|p| p.role == "homemaker"));
+        if let Some(k) = pick {
+            let p = &mut folk[k];
+            p.role = "lamplighter".into();
+            p.work = String::new();
+            p.groups.retain(|g| !g.starts_with("faction."));
+            p.work_at = p.at;
+        }
+    }
     if plan.most > 0 && folk.len() > plan.most {
         // Keep those nearest the market.
         folk.sort_by(|a, b| flat(a.at, market).total_cmp(&flat(b.at, market)));
@@ -481,6 +498,58 @@ pub fn landing(plan: &TownPlan, h: &PlanHouse) -> Option<(DVec3, Vec3)> {
         }
     }
     best.map(|b| (DVec3::new(b.1.x, from.y, b.1.z), b.2))
+}
+
+/// Where the town's lamps stand: at each end of each bridge (beside it, on the deck), at the
+/// corners of each yard, and by the inn's door. Each with the way a lamplighter stands out from
+/// it.
+pub fn lamp_places(plan: &TownPlan) -> Vec<(DVec3, Vec3)> {
+    let mut out: Vec<(DVec3, Vec3)> = Vec::new();
+    let bridge = |w: &Walk| w.half.x.min(w.half.y) < BRIDGE_HALF_M;
+    for w in plan.walks.iter().filter(|w| bridge(w)) {
+        let r = Quat::from_rotation_y(w.yaw);
+        let (along, len, side, wide) = if w.half.x >= w.half.y {
+            (r * Vec3::X, w.half.x, r * Vec3::Z, w.half.y)
+        } else {
+            (r * Vec3::Z, w.half.y, r * Vec3::X, w.half.x)
+        };
+        let (a, s) = (along.as_dvec3(), side.as_dvec3());
+        let inside = |p: DVec3| {
+            let l = r.inverse().as_dquat() * (p - w.top);
+            l.x.abs() <= w.half.x && l.z.abs() <= w.half.y
+        };
+        for end in [-1.0, 1.0] {
+            let tip = w.top + a * (end * len);
+            let spot = [0.4, 0.9, 1.6]
+                .iter()
+                .flat_map(|o| [1.0, -1.0].map(|sd| tip + a * (end * *o) + s * (sd * (wide + 0.45))))
+                .find(|p| on_walk(plan, *p) && !inside(*p) && on_walk(plan, *p + a * end * 0.7));
+            if let Some(p) = spot {
+                out.push((p, (a * end).as_vec3()));
+            }
+        }
+    }
+    for y in &plan.yards {
+        let r = Quat::from_rotation_y(y.yaw).as_dquat();
+        for (sx, sz) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            let l = DVec3::new(sx * (y.half.x - 0.7), 0.0, sz * (y.half.y - 0.7));
+            let p = y.centre + r * l;
+            if plan.walks.is_empty() || on_walk(plan, p) {
+                out.push((p, (-(r * l).with_y(0.0)).normalize_or(DVec3::Z).as_vec3()));
+            }
+        }
+    }
+    for h in plan.houses.iter().filter(|h| h.use_ == Use::Tavern) {
+        out.push((local(h, 1.7, 0.0, h.half.y + 0.4), front(h)));
+    }
+    // Not two on top of each other.
+    let mut kept: Vec<(DVec3, Vec3)> = Vec::new();
+    for p in out {
+        if kept.iter().all(|k| flat(k.0, p.0) > 2.5) {
+            kept.push(p);
+        }
+    }
+    kept
 }
 
 /// People `plan`'s town: floors, rooms, places and people (see the module docs). Call once,
@@ -735,6 +804,19 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
             &room,
             &room,
             if out.spots % 2 == 0 { "sack" } else { "crate" },
+        );
+        out.spots += 1;
+    }
+    // Lamps, lit and put out by the lamplighter.
+    for (at, facing) in lamp_places(plan) {
+        spot_doing(
+            world,
+            at,
+            facing,
+            SpotKind::Other("lamp".into()),
+            "",
+            "",
+            "post",
         );
         out.spots += 1;
     }

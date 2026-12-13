@@ -297,3 +297,85 @@ fn the_barge_comes_in_and_its_cargo_is_carried_to_the_store_and_on_over_the_brid
         "nobody in the water: lowest {lowest:.2}"
     );
 }
+
+#[test]
+fn at_nightfall_the_lamplighter_lights_the_lamps_one_by_one_and_at_dawn_puts_them_out() {
+    let (mut app, folk) = lagoon(19.9, 1.0);
+    let lighter = folk
+        .iter()
+        .copied()
+        .find(|&e| {
+            app.world
+                .get::<Resident>(e)
+                .unwrap()
+                .groups
+                .iter()
+                .any(|g| g == "trade.lamplighter")
+        })
+        .expect("the town has a lamplighter");
+    let lamps: Vec<DVec3> = app
+        .world
+        .query::<(&Transform, &UseSpot)>()
+        .iter(&app.world)
+        .filter(|(_, s)| s.kind == engine_world::SpotKind::Other("lamp".into()))
+        .map(|(t, _)| t.translation)
+        .collect();
+    assert!(
+        lamps.len() >= 6,
+        "lamps at the bridges and the market: {}",
+        lamps.len()
+    );
+    let burning = |app: &App| app.world.resource::<engine_npc::lamp::Lamps>().burning();
+    let lights = |app: &mut App| {
+        app.world
+            .query::<&engine_render::PointLight>()
+            .iter(&app.world)
+            .count()
+    };
+    seconds(&mut app, 2.0);
+    assert_eq!(burning(&app), 0, "dark before nightfall");
+    // Nightfall: one by one, the lamplighter beside each as it catches.
+    app.world.resource_mut::<GameClock>().set_hour(20.02);
+    let mut lit = 0;
+    let mut times = Vec::new();
+    let mut lowest = f64::MAX;
+    for k in 0..(400 * 4) {
+        seconds(&mut app, 0.25);
+        lowest = lowest.min(pos(&app, lighter).y);
+        let now = burning(&app);
+        if now > lit {
+            assert_eq!(now, lit + 1, "one at a time");
+            let p = pos(&app, lighter);
+            assert!(
+                lamps.iter().any(|l| flat(*l, p) < 1.3),
+                "beside the lamp it lights: {p:?}"
+            );
+            times.push(k);
+            lit = now;
+        }
+        if lit == lamps.len() {
+            break;
+        }
+    }
+    assert_eq!(lit, lamps.len(), "every lamp lit");
+    assert!(lights(&mut app) >= lamps.len(), "each lamp a light");
+    assert!(
+        times.windows(2).all(|w| w[1] - w[0] >= 8),
+        "a walk between lamps: {times:?}"
+    );
+    assert!(lowest > DECK - 0.25, "not into the water: {lowest:.2}");
+    assert_eq!(told(&app, "light_lamp").len(), lamps.len());
+    // Lit through the night, out at dawn.
+    app.world.resource_mut::<GameClock>().set_hour(2.0);
+    seconds(&mut app, 3.0);
+    assert_eq!(burning(&app), lamps.len(), "through the night");
+    app.world.resource_mut::<GameClock>().set_hour(5.3);
+    for _ in 0..(400 * 4) {
+        seconds(&mut app, 0.25);
+        if burning(&app) == 0 {
+            break;
+        }
+    }
+    assert_eq!(burning(&app), 0, "out at dawn");
+    assert_eq!(told(&app, "snuff_lamp").len(), lamps.len());
+}
