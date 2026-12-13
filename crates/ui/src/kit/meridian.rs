@@ -720,18 +720,19 @@ pub fn install(theme: &mut Theme) {
                         .padding([10.0, 18.0])
                         .min_width(300.0)
                         .max_width(440.0)
+                        // A smoke band like the quest tracker's, fading out to the left,
+                        // between two gold rules with diamonds: news, not a box.
                         .background(Fill::Linear {
-                            from: Color::hexa(0x0c0a08f0),
-                            to: Color::hexa(0x17140fd8),
+                            from: Color::hexa(0x08060400),
+                            to: Color::hexa(0x080604d8),
                             angle_deg: 0.0,
                         })
                         .radius(Corners::all(0.0))
                         .border(1.0, Color::TRANSPARENT)
-                        .shadow(deep())
                         .color(Colors::text())
                         .transition(0.2),
                 )
-                .frame(gframe("gframe_panel", 40.0, 22.0, 6.0, 1.0)),
+                .frame(gframe("gframe_band", 44.0, 26.0, 2.0, 0.9)),
         ),
     );
     add(
