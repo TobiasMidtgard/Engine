@@ -86,6 +86,8 @@ const STONE_TINTS: [Vec3; 5] = [
     Vec3::new(0.5, 0.49, 0.47),
 ];
 const MORTAR: Vec3 = Vec3::new(0.5, 0.48, 0.45);
+/// The dark between a dry wall's stones (no mortar: the shade inside the wall).
+const DRY_GAP: Vec3 = Vec3::new(0.05, 0.045, 0.04);
 /// The joint between stones.
 const JOINT: f32 = 0.016;
 /// How deep a face stone reaches into the wall behind its face.
@@ -109,8 +111,10 @@ pub struct RubbleWall {
     /// Doors and windows: (x0, x1, y0, y1), x from the middle. A timber lintel spans each one
     /// that stops under the top, and a window (bottom above 0.3 m) gets a stone sill.
     pub holes: Vec<[f32; 4]>,
-    /// Coping slabs along a level top.
+    /// Coping slabs along a level top (on a dry wall, a row of stones set on edge).
     pub coping: bool,
+    /// Dry stone: thin, uneven stones laid without mortar, deep shadow between them.
+    pub dry: bool,
     pub seed: u64,
 }
 
@@ -129,6 +133,7 @@ impl RubbleWall {
             ends: [false, false],
             holes: Vec::new(),
             coping: false,
+            dry: false,
             seed,
         }
     }
@@ -168,7 +173,11 @@ fn rows(w: &RubbleWall, out: &[[f32; 4]], rng: &mut Rng) -> Vec<(f32, f32)> {
     let mut rows = Vec::new();
     let mut y = w.bottom;
     while y < ymax - 0.05 {
-        let mut h = rng.range(0.19, 0.33);
+        let mut h = if w.dry {
+            rng.range(0.1, 0.22)
+        } else {
+            rng.range(0.19, 0.33)
+        };
         if ymax - (y + h) < 0.14 {
             h = ymax - y;
         }
@@ -197,8 +206,22 @@ fn stone_tint(rng: &mut Rng, y: f32) -> Vec3 {
 /// One rough stone: its face toward `n` at `face` (the point on the face plane at the stone's
 /// middle), `along` the face, `w` wide and `h` high.
 #[allow(clippy::too_many_arguments)]
-fn stone(m: &mut Mb, face: Vec3, along: Vec3, n: Vec3, w: f32, h: f32, rng: &mut Rng, seed: u64) {
-    let out = rng.range(-0.006, 0.01);
+fn stone(
+    m: &mut Mb,
+    face: Vec3,
+    along: Vec3,
+    n: Vec3,
+    w: f32,
+    h: f32,
+    dry: bool,
+    rng: &mut Rng,
+    seed: u64,
+) {
+    let out = if dry {
+        rng.range(-0.02, 0.022)
+    } else {
+        rng.range(-0.006, 0.01)
+    };
     let d = STONE_D + out;
     let tilt = Quat::from_axis_angle(n, rng.range(-0.025, 0.025))
         * Quat::from_axis_angle(Vec3::Y, rng.range(-0.02, 0.02));
@@ -208,10 +231,14 @@ fn stone(m: &mut Mb, face: Vec3, along: Vec3, n: Vec3, w: f32, h: f32, rng: &mut
         face + n * (out - d * 0.5),
         ax,
         Vec3::new(w * 0.5 - JOINT * 0.5, h * 0.5 - JOINT * 0.5, d * 0.5),
-        rng.range(0.018, 0.04),
+        if dry {
+            rng.range(0.025, 0.06)
+        } else {
+            rng.range(0.018, 0.04)
+        },
         tint,
         1 << 4, // the back is inside the wall
-        0.01,
+        if dry { 0.016 } else { 0.01 },
         seed,
     );
 }
@@ -230,7 +257,8 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
         if !w.faces[fi] {
             continue;
         }
-        let z = s * (ht - MORTAR_IN);
+        let z = s * (ht - if w.dry { 0.06 } else { MORTAR_IN });
+        let mortar = if w.dry { DRY_GAP } else { MORTAR };
         let mut xs = vec![-hl, hl];
         for o in &out {
             xs.extend([o[0].clamp(-hl, hl), o[1].clamp(-hl, hl)]);
@@ -259,7 +287,7 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
                     Vec3::new(b, yb.max(y0), z),
                     Vec3::new(a, ya.max(y0), z),
                 ];
-                mm.face(&pts, Vec3::Z * s, Vec3::X, Vec3::Y, MORTAR);
+                mm.face(&pts, Vec3::Z * s, Vec3::X, Vec3::Y, mortar);
             };
             for (h0, h1) in spans {
                 if h0 > y0 + 1e-3 {
@@ -283,7 +311,11 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
             let row_out: Vec<&[f32; 4]> = out.iter().filter(|o| mid > o[2] && mid < o[3]).collect();
             let mut x = -hl;
             while x < hl - 0.04 {
-                let mut len = rng.range(0.28, 0.72);
+                let mut len = if w.dry {
+                    rng.range(0.18, 0.5)
+                } else {
+                    rng.range(0.28, 0.72)
+                };
                 if hl - (x + len) < 0.2 {
                     len = hl - x;
                 }
@@ -309,6 +341,7 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
                     n,
                     len,
                     hh,
+                    w.dry,
                     &mut rng,
                     seed,
                 );
@@ -332,7 +365,8 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
             Vec3::new(x - sx * MORTAR_IN, top, span),
             Vec3::new(x - sx * MORTAR_IN, top, -span),
         ];
-        mm.face(&pts, Vec3::X * sx, Vec3::Z, Vec3::Y, MORTAR);
+        let mortar = if w.dry { DRY_GAP } else { MORTAR };
+        mm.face(&pts, Vec3::X * sx, Vec3::Z, Vec3::Y, mortar);
         for (r, &(y0, h)) in rows.iter().enumerate() {
             let hh = h.min(top - y0);
             if hh < 0.07 {
@@ -354,6 +388,7 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
                     Vec3::X * sx,
                     p[1] - p[0],
                     hh,
+                    w.dry,
                     &mut rng,
                     seed,
                 );
@@ -388,8 +423,34 @@ pub fn rubble_wall(k: &mut Kit, w: &RubbleWall) {
             );
         }
     }
+    // A dry wall's cope: stones on edge across the top, leaning a little this way and that.
+    if w.coping && w.dry {
+        let y = w.top.0.max(w.top.1);
+        let mut x = -hl;
+        while x < hl - 0.03 {
+            let mut wd = rng.range(0.07, 0.15);
+            if hl - (x + wd) < 0.05 {
+                wd = hl - x;
+            }
+            let h = rng.range(0.16, 0.28);
+            let lean = Quat::from_axis_angle(Vec3::Z, rng.range(-0.12, 0.12));
+            let tint = stone_tint(&mut rng, 2.0);
+            seed += 1;
+            k.get(Part::Stone).cbox_rough(
+                Vec3::new(x + wd * 0.5, y + h * 0.45, rng.range(-0.02, 0.02)),
+                [lean * Vec3::X, lean * Vec3::Y, Vec3::Z],
+                Vec3::new(wd * 0.5 - 0.008, h * 0.5, ht + rng.range(0.0, 0.04)),
+                0.025,
+                tint,
+                0,
+                0.014,
+                seed,
+            );
+            x += wd;
+        }
+    }
     // Coping: slabs across the top, a little wider than the wall.
-    if w.coping {
+    if w.coping && !w.dry {
         let y = w.top.0.max(w.top.1);
         let (x0, x1) = (
             -hl - if w.ends[0] { 0.05 } else { 0.0 },
@@ -867,6 +928,197 @@ pub fn board_wall(k: &mut Kit, w: &BoardWall) {
     }
 }
 
+/// A round wall of coursed rubble about the Y axis (a well's head): stones outside and in,
+/// a ring of coping slabs on top.
+#[derive(Clone, Debug)]
+pub struct RoundWall {
+    /// Outer radius.
+    pub r: f32,
+    pub t: f32,
+    pub bottom: f32,
+    pub top: f32,
+    pub coping: bool,
+    pub seed: u64,
+}
+
+/// Lay a [`RoundWall`] into the kit.
+pub fn round_wall(k: &mut Kit, w: &RoundWall) {
+    let mut rng = Rng::new(w.seed ^ 0x2017_0d00);
+    let mut seed = w.seed.wrapping_mul(104_729);
+    let flat = RubbleWall::new(1.0, w.t, w.top, w.seed);
+    let mut flat = flat;
+    flat.bottom = w.bottom;
+    let rows = rows(&flat, &[], &mut rng);
+    // Mortar: a band inside each face.
+    let segs = 24;
+    for (r, sn) in [(w.r - MORTAR_IN, 1.0f32), (w.r - w.t + MORTAR_IN, -1.0)] {
+        let mm = k.get(Part::Plaster);
+        for i in 0..segs {
+            let (a0, a1) = (
+                i as f32 / segs as f32 * std::f32::consts::TAU,
+                (i + 1) as f32 / segs as f32 * std::f32::consts::TAU,
+            );
+            let p = |a: f32, y: f32| Vec3::new(a.cos() * r, y, a.sin() * r);
+            let mid = (a0 + a1) * 0.5;
+            let n = Vec3::new(mid.cos(), 0.0, mid.sin()) * sn;
+            let pts = [p(a0, w.bottom), p(a1, w.bottom), p(a1, w.top), p(a0, w.top)];
+            mm.face(&pts, n, n.cross(Vec3::Y), Vec3::Y, MORTAR);
+        }
+    }
+    for (r, sn) in [(w.r, 1.0f32), (w.r - w.t, -1.0)] {
+        let circ = std::f32::consts::TAU * r;
+        for &(y0, h) in &rows {
+            let n_st = (circ / rng.range(0.3, 0.42)).round().max(6.0) as usize;
+            let off = rng.f32();
+            for i in 0..n_st {
+                let a = (i as f32 + off) / n_st as f32 * std::f32::consts::TAU;
+                let dir = Vec3::new(a.cos(), 0.0, a.sin());
+                let along = Vec3::Y.cross(dir) * -1.0;
+                let wd = circ / n_st as f32 * (if sn > 0.0 { 1.0 } else { 0.98 });
+                seed += 1;
+                stone(
+                    k.get(Part::Stone),
+                    dir * r + Vec3::Y * (y0 + h * 0.5),
+                    along,
+                    dir * sn,
+                    wd,
+                    h,
+                    false,
+                    &mut rng,
+                    seed,
+                );
+            }
+        }
+    }
+    if w.coping {
+        let rm = w.r - w.t * 0.5;
+        let n_c = (std::f32::consts::TAU * rm / 0.45).round().max(6.0) as usize;
+        for i in 0..n_c {
+            let a = (i as f32 + 0.5) / n_c as f32 * std::f32::consts::TAU;
+            let dir = Vec3::new(a.cos(), 0.0, a.sin());
+            let along = Vec3::Y.cross(dir) * -1.0;
+            let len = std::f32::consts::TAU * (w.r + 0.05) / n_c as f32;
+            let tint = stone_tint(&mut rng, 2.0) * 1.05;
+            let h = rng.range(0.1, 0.13);
+            seed += 1;
+            k.get(Part::Stone).cbox_rough(
+                dir * rm + Vec3::Y * (w.top + h * 0.5),
+                [along, Vec3::Y, dir],
+                Vec3::new(len * 0.5 - 0.006, h * 0.5, w.t * 0.5 + 0.05),
+                0.025,
+                tint,
+                1 << 2,
+                0.008,
+                seed,
+            );
+        }
+    }
+}
+
+/// Grey, weathered outdoor wood: posts and rails left to the rain.
+fn weathered(rng: &mut Rng) -> Vec3 {
+    Vec3::new(0.86, 0.84, 0.8) * rng.range(0.55, 0.85)
+}
+
+/// A split-log post standing at `base`: an uneven many-sided log `r` round and `h` high,
+/// its top cut on a slant to shed the rain.
+pub fn log_post(k: &mut Kit, base: Vec3, h: f32, r: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x1095_7000);
+    let sides = 7;
+    let lean = Vec3::new(rng.range(-0.02, 0.02), 1.0, rng.range(-0.02, 0.02)).normalize();
+    let spin = rng.range(0.0, std::f32::consts::TAU);
+    let slant = rng.range(0.03, 0.07);
+    let rad: Vec<f32> = (0..sides).map(|_| r * rng.range(0.82, 1.12)).collect();
+    let ring = |i: usize, y: f32| {
+        let a = spin + i as f32 / sides as f32 * std::f32::consts::TAU;
+        let d = Vec3::new(a.cos(), 0.0, a.sin()) * rad[i % sides];
+        base + lean * y + d + Vec3::Y * (d.x / r) * slant * (y / h)
+    };
+    let col = weathered(&mut rng);
+    let tm = k.get(Part::Timber);
+    for i in 0..sides {
+        let j = (i + 1) % sides;
+        let pts = [ring(i, -0.1), ring(j, -0.1), ring(j, h), ring(i, h)];
+        let mid = (pts[0] + pts[1] + pts[2] + pts[3]) * 0.25 - base;
+        let n = Vec3::new(mid.x, 0.0, mid.z).normalize_or(Vec3::X);
+        tm.face(&pts, n, Vec3::Y, Vec3::X, col * rng.range(0.9, 1.08));
+    }
+    let top: Vec<Vec3> = (0..sides).map(|i| ring(i, h)).collect();
+    tm.face(&top, Vec3::Y, Vec3::X, Vec3::Z, col * 0.8);
+}
+
+/// A riven rail from `a` to `b`: a rough split timber `w` wide and `h` deep.
+pub fn rail(k: &mut Kit, a: Vec3, b: Vec3, w: f32, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x7a11_0000);
+    let d = (b - a).normalize_or(Vec3::X);
+    let side = d.cross(Vec3::Y).normalize_or(Vec3::Z);
+    let twist = Quat::from_axis_angle(d, rng.range(-0.25, 0.25));
+    let up = twist * side.cross(d);
+    let side = twist * side;
+    let col = weathered(&mut rng);
+    k.get(Part::Timber).cbox_rough(
+        (a + b) * 0.5,
+        [d, up, side],
+        Vec3::new(a.distance(b) * 0.5, h * 0.5 * rng.range(0.85, 1.1), w * 0.5),
+        0.012,
+        col,
+        0,
+        0.008,
+        seed,
+    );
+}
+
+/// A gate hurdle along X from its middle, standing on y = 0: two heads, five rails, a
+/// middle upright and two braces.
+pub fn hurdle(k: &mut Kit, len: f32, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x4e2d_1e00);
+    let hl = len * 0.5;
+    let tm = k.get(Part::Timber);
+    for x in [-hl + 0.04, hl - 0.04] {
+        let c = weathered(&mut rng);
+        tm.abox(
+            Vec3::new(x - 0.04, 0.0, -0.035),
+            Vec3::new(x + 0.04, h, 0.035),
+            0.01,
+            1,
+            c,
+        );
+    }
+    for i in 0..5 {
+        let y = 0.12 + (h - 0.22) * (i as f32 / 4.0).powf(1.15);
+        let c = weathered(&mut rng);
+        tm.abox(
+            Vec3::new(-hl + 0.02, y, -0.012 - 0.035),
+            Vec3::new(hl - 0.02, y + 0.075, 0.013 - 0.035),
+            0.006,
+            0,
+            c,
+        );
+    }
+    let c = weathered(&mut rng);
+    tm.abox(
+        Vec3::new(-0.035, 0.08, -0.06),
+        Vec3::new(0.035, h - 0.04, -0.035),
+        0.006,
+        1,
+        c,
+    );
+    for sx in [-1.0f32, 1.0] {
+        let a = Vec3::new(sx * 0.06, 0.15, -0.06);
+        let b = Vec3::new(sx * (hl - 0.1), h - 0.1, -0.06);
+        let d = (b - a).normalize();
+        let c = weathered(&mut rng);
+        tm.cbox(
+            (a + b) * 0.5,
+            [d, Vec3::Z.cross(d), Vec3::Z],
+            Vec3::new(a.distance(b) * 0.5, 0.035, 0.012),
+            0.005,
+            c,
+            0,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -964,5 +1216,39 @@ mod tests {
         let (lo, hi) = bounds(&parts);
         assert!(lo.x > -1.1 && lo.x < -0.9, "{lo}");
         assert!(hi.x > 11.0 && hi.x < 11.4, "{hi}");
+    }
+    #[test]
+    fn a_dry_wall_and_a_well_head_stay_in_their_bounds() {
+        let mut w = RubbleWall::new(3.0, 0.5, 1.1, 5);
+        w.dry = true;
+        w.coping = true;
+        let mut k = Kit::new();
+        rubble_wall(&mut k, &w);
+        round_wall(
+            &mut k,
+            &RoundWall {
+                r: 0.8,
+                t: 0.3,
+                bottom: -0.2,
+                top: 0.8,
+                coping: true,
+                seed: 6,
+            },
+        );
+        log_post(&mut k, Vec3::new(5.0, 0.0, 0.0), 1.2, 0.08, 7);
+        rail(
+            &mut k,
+            Vec3::new(5.0, 0.5, 0.0),
+            Vec3::new(7.0, 0.5, 0.0),
+            0.06,
+            0.09,
+            8,
+        );
+        hurdle(&mut k, 1.5, 1.0, 9);
+        let parts = k.finish();
+        let (lo, hi) = bounds(&parts);
+        assert!(lo.x > -1.6 && hi.x < 7.1, "{lo} {hi}");
+        assert!(hi.y < 1.1 + 0.33 && lo.y > -0.35, "{lo} {hi}");
+        assert!(lo.z > -0.95 && hi.z < 0.95, "{lo} {hi}");
     }
 }

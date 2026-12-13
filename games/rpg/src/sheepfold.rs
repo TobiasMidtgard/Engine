@@ -113,15 +113,20 @@ fn build_at(commands: &mut Commands, site: Site) {
             [WALL as f32, WALL_H, (hz * 2.0) as f32],
         ),
     ];
+    // The solids; the walls, posts and hurdles are drawn by `drystone` round them.
+    let hide = |commands: &mut Commands, e: Entity| {
+        commands.entity(e).remove::<MeshRenderer>();
+    };
     for (at, size) in walls {
-        block(commands, "sheepfold wall", c + at, size, 0.0, stone);
+        let e = block(commands, "sheepfold wall", c + at, size, 0.0, stone);
+        hide(commands, e);
     }
     // The field gate: a post either side, its two hurdles swung back flat against the wall
     // outside.
     let bark = mat(MaterialPreset::Bark, [0.6, 0.52, 0.42]);
     let hurdle = mat(MaterialPreset::WoodPlanks, [0.5, 0.4, 0.29]);
     for (s, x) in [(-1.0, f0), (1.0, f1)] {
-        block(
+        let e = block(
             commands,
             "sheepfold field gate post",
             c + DVec3::new(x - s * 0.15, 0.7, hz - WALL * 0.5),
@@ -129,8 +134,9 @@ fn build_at(commands: &mut Commands, site: Site) {
             0.0,
             bark,
         );
+        hide(commands, e);
         let leaf = FIELD_GATE * 0.5 - 0.1;
-        block(
+        let e = block(
             commands,
             "sheepfold field gate hurdle",
             c + DVec3::new(x + s * (leaf * 0.5 + 0.05), 0.55, hz + 0.06),
@@ -138,11 +144,12 @@ fn build_at(commands: &mut Commands, site: Site) {
             0.0,
             hurdle,
         );
+        hide(commands, e);
     }
     let side = hz - GATE * 0.5;
     for s in [-1.0, 1.0] {
         let z = s * (GATE * 0.5 + side * 0.5);
-        block(
+        let e = block(
             commands,
             "sheepfold wall",
             c + DVec3::new(-hx + WALL * 0.5, y, z),
@@ -150,8 +157,9 @@ fn build_at(commands: &mut Commands, site: Site) {
             0.0,
             stone,
         );
+        hide(commands, e);
         // A taller post either side of the gate.
-        block(
+        let e = block(
             commands,
             "sheepfold gate post",
             c + DVec3::new(-hx + WALL * 0.5, 0.75, s * (GATE * 0.5 + 0.15)),
@@ -159,7 +167,9 @@ fn build_at(commands: &mut Commands, site: Site) {
             0.0,
             mat(MaterialPreset::Bark, [0.6, 0.52, 0.42]),
         );
+        hide(commands, e);
     }
+    drystone(commands, c);
     // A hay rack against the east wall.
     block(
         commands,
@@ -238,6 +248,118 @@ fn build_at(commands: &mut Commands, site: Site) {
             out_hour: OUT_HOUR,
             in_hour: IN_HOUR,
             ..FoldDog::new(fold, Vec2::from_array(PASTURE))
+        },
+    ));
+}
+
+/// The fold drawn round its solids in the village's materials: dry stone walls with their
+/// cope stones on edge, split-log gate posts and the field gate's two hurdles.
+fn drystone(commands: &mut Commands, c: DVec3) {
+    use showcase::cottage::{Cottage, CottageLook};
+    use showcase::outbuilding::{self as ob, Kit, RubbleWall};
+    let mut k = Kit::new();
+    let [hx, hz] = FOLD_HALF.map(|v| v as f32);
+    let wall = WALL as f32;
+    let t = wall + 0.05;
+    let h = WALL_H - 0.16;
+    let dry = |len: f32, ends: [bool; 2], seed: u64| {
+        let mut w = RubbleWall::new(len, t, h, 0x0f01_d000 + seed);
+        w.dry = true;
+        w.coping = true;
+        w.bottom = -0.2;
+        w.ends = ends;
+        w
+    };
+    let along_x = |k: &mut Kit, x: f32, z: f32, w: &RubbleWall| {
+        k.place(ob::at(Vec3::new(x, 0.0, z), 0.0), |k| ob::rubble_wall(k, w));
+    };
+    let along_z = |k: &mut Kit, x: f32, z: f32, w: &RubbleWall| {
+        k.place(
+            ob::at(Vec3::new(x, 0.0, z), -std::f32::consts::FRAC_PI_2),
+            |k| {
+                ob::rubble_wall(k, w);
+            },
+        );
+    };
+    // North and south run through the corners; the south is split by the field gate.
+    along_x(
+        &mut k,
+        0.0,
+        -hz + wall * 0.5,
+        &dry(2.0 * hx + 0.05, [true, true], 1),
+    );
+    let (f0, f1) = (
+        (FIELD_GATE_X - FIELD_GATE * 0.5) as f32,
+        (FIELD_GATE_X + FIELD_GATE * 0.5) as f32,
+    );
+    let zs = hz - wall * 0.5;
+    along_x(
+        &mut k,
+        (-hx - 0.025 + f0) * 0.5,
+        zs,
+        &dry(f0 + hx + 0.025, [true, true], 2),
+    );
+    along_x(
+        &mut k,
+        (f1 + hx + 0.025) * 0.5,
+        zs,
+        &dry(hx + 0.025 - f1, [true, true], 3),
+    );
+    // East whole between them; west split by the gate.
+    let inner = hz - wall;
+    along_z(
+        &mut k,
+        hx - wall * 0.5,
+        0.0,
+        &dry(2.0 * inner, [false, false], 4),
+    );
+    let g = GATE as f32 * 0.5;
+    let xw = -hx + wall * 0.5;
+    along_z(
+        &mut k,
+        xw,
+        (g + inner) * 0.5,
+        &dry(inner - g, [true, false], 5),
+    );
+    along_z(
+        &mut k,
+        xw,
+        -(g + inner) * 0.5,
+        &dry(inner - g, [false, true], 6),
+    );
+    for (i, s) in [-1.0f32, 1.0].into_iter().enumerate() {
+        ob::log_post(
+            &mut k,
+            Vec3::new(xw, 0.0, s * (g + 0.15)),
+            1.55,
+            0.15,
+            0x0f01_d100 + i as u64,
+        );
+        let x = if s < 0.0 { f0 } else { f1 };
+        ob::log_post(
+            &mut k,
+            Vec3::new(x - s * 0.15, 0.0, zs),
+            1.42,
+            0.13,
+            0x0f01_d200 + i as u64,
+        );
+        let leaf = FIELD_GATE as f32 * 0.5 - 0.1;
+        k.place(
+            ob::at(Vec3::new(x + s * (leaf * 0.5 + 0.05), 0.1, hz + 0.1), 0.0),
+            |k| ob::hurdle(k, leaf, 0.9, 0x0f01_d300 + i as u64),
+        );
+    }
+    commands.spawn((
+        Name::new("sheepfold drystone"),
+        Transform::from_translation(c),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 4,
+                roof: 0,
+                slate: false,
+            },
         },
     ));
 }

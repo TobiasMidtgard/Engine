@@ -666,8 +666,9 @@ fn farmhouse(commands: &mut Commands) {
 fn shed(commands: &mut Commands) {
     let (cx, cz) = (9.0, -8.0);
     let at = |x: f64, y: f64, z: f64| DVec3::new(cx + x, y, cz + z);
+    // The solids; the shed is drawn by `shed_timber` round them.
     for (x, z) in [(-2.5, -2.0), (2.5, -2.0), (-2.5, 2.0), (2.5, 2.0)] {
-        block(
+        let post = block(
             commands,
             "shed post",
             at(x, 1.3, z),
@@ -675,8 +676,9 @@ fn shed(commands: &mut Commands) {
             0.0,
             dark_wood(),
         );
+        commands.entity(post).remove::<MeshRenderer>();
     }
-    block(
+    let back = block(
         commands,
         "shed back wall",
         at(0.0, 1.2, -2.05),
@@ -684,23 +686,8 @@ fn shed(commands: &mut Commands) {
         0.0,
         wood(),
     );
-    let side = std::f32::consts::SQRT_2;
-    prop(
-        commands,
-        "shed roof",
-        Transform {
-            // On the posts' tops (the cone is centered on its middle).
-            translation: at(0.0, 2.6 + 0.75, 0.0),
-            rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_4),
-            scale: Vec3::new(6.2 / side, 1.0, 5.2 / side),
-        },
-        Shape::Cone {
-            radius: 1.0,
-            height: 1.5,
-            segments: 4,
-        },
-        mat(MaterialPreset::WoodPlanks, [0.4, 0.3, 0.22]),
-    );
+    commands.entity(back).remove::<MeshRenderer>();
+    shed_timber(commands, Vec3::new(cx as f32, 0.0, cz as f32));
     let hay = StandardMaterial::hex(0xc8a75a).with_roughness(1.0);
     for (i, (x, z)) in [(-1.6, -1.2), (-0.4, -1.3), (-1.0, -1.25)]
         .iter()
@@ -807,7 +794,7 @@ fn yard_things(commands: &mut Commands) {
     );
     // The well.
     let (wx, wz) = (4.0, 0.5);
-    block(
+    let well = block(
         commands,
         "well",
         DVec3::new(wx, 0.4, wz),
@@ -815,43 +802,17 @@ fn yard_things(commands: &mut Commands) {
         0.0,
         stone(),
     );
+    commands.entity(well).remove::<MeshRenderer>();
     prop(
         commands,
         "well water",
-        Transform::from_xyz(wx, 0.81, wz),
+        Transform::from_xyz(wx, 0.45, wz),
         Shape::Cylinder {
-            radius: 0.6,
+            radius: 0.58,
             height: 0.01,
             segments: 0,
         },
         StandardMaterial::hex(0x10181c).with_roughness(0.05),
-    );
-    for x in [-0.75, 0.75] {
-        prop(
-            commands,
-            "well post",
-            Transform::from_xyz(wx + x, 1.4, wz),
-            Shape::Cuboid {
-                size: [0.14, 1.3, 0.14],
-            },
-            dark_wood(),
-        );
-    }
-    let side = std::f32::consts::SQRT_2;
-    prop(
-        commands,
-        "well roof",
-        Transform {
-            translation: DVec3::new(wx, 2.05 + 0.35, wz),
-            rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_4),
-            scale: Vec3::new(2.0 / side, 1.0, 1.6 / side),
-        },
-        Shape::Cone {
-            radius: 1.0,
-            height: 0.7,
-            segments: 4,
-        },
-        mat(MaterialPreset::WoodPlanks, [0.4, 0.28, 0.22]),
     );
     item(
         commands,
@@ -895,7 +856,7 @@ fn yard_things(commands: &mut Commands) {
         z += 2.0;
     }
     for p in &posts {
-        block(
+        let e = block(
             commands,
             "fence post",
             *p + DVec3::Y * 0.6,
@@ -903,6 +864,7 @@ fn yard_things(commands: &mut Commands) {
             0.0,
             post,
         );
+        commands.entity(e).remove::<MeshRenderer>();
     }
     // Rails: whole sides, the front in two halves either side of the gate.
     // The east gap: from the post before the fold's gate to the one after it.
@@ -923,7 +885,7 @@ fn yard_things(commands: &mut Commands) {
     ];
     for (c, len, yaw) in rails {
         for y in [0.5, 1.0] {
-            block(
+            let e = block(
                 commands,
                 "fence rail",
                 c + DVec3::Y * y,
@@ -931,8 +893,15 @@ fn yard_things(commands: &mut Commands) {
                 yaw,
                 rail,
             );
+            commands.entity(e).remove::<MeshRenderer>();
         }
     }
+    yard_timber(
+        commands,
+        &posts,
+        &rails,
+        Vec3::new(wx as f32, 0.0, wz as f32),
+    );
     // Firewood stacked against the house.
     for i in 0..3 {
         prop(
@@ -948,6 +917,161 @@ fn yard_things(commands: &mut Commands) {
             mat(MaterialPreset::Bark, [0.7, 0.6, 0.5]),
         );
     }
+}
+
+/// The farm's look in the village's materials: the outbuilding kit's pieces gathered into one
+/// [`Cottage`] in the farm's frame (moved to the site with the rest).
+fn spawn_kit(commands: &mut Commands, name: &str, k: showcase::outbuilding::Kit) {
+    commands.spawn((
+        Name::new(name.to_string()),
+        Transform::default(),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 4,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
+}
+
+/// The shed at `c`: braced posts on stone pads, a boarded back up to the roof, a tiled
+/// lean-to falling to the open front on its rafters.
+fn shed_timber(commands: &mut Commands, c: Vec3) {
+    use showcase::outbuilding::{self as ob, BoardWall, Kit, LeanRoof, PostRow, RoofTop};
+    let mut k = Kit::new();
+    let (eaves, top) = (Vec2::new(2.45, 2.45), Vec2::new(-2.4, 3.05));
+    let line = |z: f32| eaves.y + (z - eaves.x) * (top.y - eaves.y) / (top.x - eaves.x);
+    for (z, seed) in [(2.0f32, 1u64), (-2.0, 2)] {
+        k.place(ob::at(c + Vec3::Z * z, 0.0), |k| {
+            ob::post_row(
+                k,
+                &PostRow {
+                    xs: vec![-2.5, 2.5],
+                    y_top: line(z),
+                    post: 0.22,
+                    plate: Vec2::new(0.2, 0.24),
+                    braces: true,
+                    seed: 0x5ead_0000 + seed,
+                },
+            );
+        });
+    }
+    // Turned round so its battens face out behind.
+    k.place(ob::at(c - Vec3::Z * 2.05, std::f32::consts::PI), |k| {
+        ob::board_wall(
+            k,
+            &BoardWall {
+                len: 5.0,
+                t: 0.1,
+                bottom: 0.0,
+                top: (line(-2.1), line(-2.1)),
+                faces: [true, true],
+                seed: 0x5ead_0003,
+            },
+        );
+    });
+    k.place(ob::at(c, 0.0), |k| {
+        ob::lean_roof(
+            k,
+            &LeanRoof {
+                x: (-2.85, 2.85),
+                eaves,
+                top,
+                rafters: true,
+                top_edge: RoofTop::Board,
+                seed: 0x5ead_0004,
+            },
+        );
+    });
+    spawn_kit(commands, "shed timber", k);
+}
+
+/// The fence as split-log posts and riven rails from post to post, and the well as a round
+/// stone head under a little ridged roof on two posts, with its windlass.
+fn yard_timber(commands: &mut Commands, posts: &[DVec3], rails: &[(DVec3, f32, f32)], well: Vec3) {
+    use showcase::outbuilding::{self as ob, Kit, LeanRoof, RoofTop, RoundWall};
+    let mut k = Kit::new();
+    for (i, p) in posts.iter().enumerate() {
+        ob::log_post(&mut k, p.as_vec3(), 1.22, 0.075, 0xfe2c_0000 + i as u64);
+    }
+    let mut seed = 0xfe2c_8000u64;
+    for &(c, len, yaw) in rails {
+        let yaw = yaw.to_radians();
+        let d = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+        let n = (len / 2.0).round().max(1.0) as usize;
+        let step = len / n as f32;
+        for y in [0.5f32, 1.0] {
+            for i in 0..n {
+                seed += 1;
+                let jitter = |s: u64| (engine::core::math::hash01(s as i64, 0, 0, 7) - 0.5) * 0.06;
+                let a = c.as_vec3()
+                    + d * (-len * 0.5 + i as f32 * step - 0.08)
+                    + Vec3::Y * (y + jitter(seed));
+                let b = c.as_vec3()
+                    + d * (-len * 0.5 + (i + 1) as f32 * step + 0.08)
+                    + Vec3::Y * (y + jitter(seed + 7919));
+                ob::rail(&mut k, a, b, 0.07, 0.1, seed);
+            }
+        }
+    }
+    // The well head, its posts, beam, windlass and roof, built about the well's middle.
+    k.place(ob::at(well, 0.0), |k| {
+        ob::round_wall(
+            k,
+            &RoundWall {
+                r: 0.85,
+                t: 0.28,
+                bottom: -0.2,
+                top: 0.72,
+                coping: true,
+                seed: 0xfe2c_0100,
+            },
+        );
+        for x in [-0.72f32, 0.72] {
+            ob::log_post(
+                k,
+                Vec3::new(x, 0.0, 0.0),
+                2.12,
+                0.07,
+                0xfe2c_0200 + (x > 0.0) as u64,
+            );
+        }
+        ob::rail(
+            k,
+            Vec3::new(-0.8, 2.1, 0.0),
+            Vec3::new(0.8, 2.1, 0.0),
+            0.1,
+            0.12,
+            0xfe2c_0203,
+        );
+        ob::rail(
+            k,
+            Vec3::new(-0.68, 1.45, 0.0),
+            Vec3::new(0.68, 1.45, 0.0),
+            0.14,
+            0.14,
+            0xfe2c_0204,
+        );
+        for (yaw, top_edge) in [(0.0, RoofTop::Ridge), (std::f32::consts::PI, RoofTop::Open)] {
+            k.place(ob::at(Vec3::ZERO, yaw), |k| {
+                ob::lean_roof(
+                    k,
+                    &LeanRoof {
+                        x: (-1.0, 1.0),
+                        eaves: Vec2::new(0.8, 2.0),
+                        top: Vec2::new(0.0, 2.48),
+                        rafters: true,
+                        top_edge,
+                        seed: 0xfe2c_0300,
+                    },
+                );
+            });
+        }
+    });
+    spawn_kit(commands, "yard timber and stone", k);
 }
 
 /// Something lying in the world to pick up.
