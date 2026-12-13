@@ -1,0 +1,520 @@
+{
+ "_about": "Body takes (engine_audio::needs): shiver_m, chatter, yawn(_m), stomach, retch(_m), pant(_m), relief(_m/_f). Cut by scratchpad needs/cut_needs.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "shiver_m",
+   "calls": [
+    "shiver_m"
+   ],
+   "file": "audio/foley/needs/sparkleandfeyed_shiver_558684.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.5,
+     "rms": 0.13713
+    }
+   ]
+  },
+  {
+   "species": "shiver_m",
+   "calls": [
+    "shiver_m"
+   ],
+   "file": "audio/foley/needs/littlerobotsoundfactory_shiver_270497.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.12,
+     "rms": 0.08896
+    }
+   ]
+  },
+  {
+   "species": "chatter",
+   "calls": [
+    "chatter"
+   ],
+   "file": "audio/foley/needs/13f_panska_petruzelova_anna_chatter_379206.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.0,
+     "rms": 0.01131
+    },
+    {
+     "start": 1.7,
+     "end": 3.7,
+     "rms": 0.01281
+    },
+    {
+     "start": 3.3,
+     "end": 5.3,
+     "rms": 0.01135
+    },
+    {
+     "start": 5.5,
+     "end": 7.5,
+     "rms": 0.00411
+    }
+   ]
+  },
+  {
+   "species": "chatter",
+   "calls": [
+    "chatter"
+   ],
+   "file": "audio/foley/needs/escola_ort_chatter_767449.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 3.0,
+     "rms": 0.01805
+    },
+    {
+     "start": 2.4,
+     "end": 4.5,
+     "rms": 0.01759
+    }
+   ]
+  },
+  {
+   "species": "chatter",
+   "calls": [
+    "chatter"
+   ],
+   "file": "audio/foley/needs/mickdow_chatter_184177.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 2.4,
+     "rms": 0.01939
+    },
+    {
+     "start": 2.4,
+     "end": 4.4,
+     "rms": 0.02691
+    },
+    {
+     "start": 4.4,
+     "end": 6.4,
+     "rms": 0.03297
+    },
+    {
+     "start": 6.6,
+     "end": 8.6,
+     "rms": 0.01866
+    }
+   ]
+  },
+  {
+   "species": "chatter",
+   "calls": [
+    "chatter"
+   ],
+   "file": "audio/foley/needs/williethewolf_chatter_789220.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 2.2,
+     "end": 4.2,
+     "rms": 0.01821
+    }
+   ]
+  },
+  {
+   "species": "yawn_m",
+   "calls": [
+    "yawn_m"
+   ],
+   "file": "audio/foley/needs/husky70_yawn_157303.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.8,
+     "end": 5.45,
+     "rms": 0.03583
+    }
+   ]
+  },
+  {
+   "species": "yawn_m",
+   "calls": [
+    "yawn_m"
+   ],
+   "file": "audio/foley/needs/fer_t_yawn_94295.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 2.438,
+     "rms": 0.05774
+    }
+   ]
+  },
+  {
+   "species": "yawn",
+   "calls": [
+    "yawn"
+   ],
+   "file": "audio/foley/needs/itsamecasta_yawn_430533.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.3,
+     "end": 4.5,
+     "rms": 0.0204
+    },
+    {
+     "start": 4.5,
+     "end": 7.0,
+     "rms": 0.0238
+    }
+   ]
+  },
+  {
+   "species": "yawn",
+   "calls": [
+    "yawn"
+   ],
+   "file": "audio/foley/needs/lukaseg98_yawn_430195.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.03,
+     "rms": 0.06035
+    }
+   ]
+  },
+  {
+   "species": "yawn",
+   "calls": [
+    "yawn"
+   ],
+   "file": "audio/foley/needs/lukaseg98_yawn_430196.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.03,
+     "rms": 0.16315
+    }
+   ]
+  },
+  {
+   "species": "stomach",
+   "calls": [
+    "stomach"
+   ],
+   "file": "audio/foley/needs/14gpanskamuzatko_matej_stomach_419790.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.8,
+     "end": 3.4,
+     "rms": 0.01002
+    },
+    {
+     "start": 3.5,
+     "end": 6.3,
+     "rms": 0.01309
+    },
+    {
+     "start": 6.3,
+     "end": 9.0,
+     "rms": 0.01014
+    },
+    {
+     "start": 9.0,
+     "end": 11.4,
+     "rms": 0.01886
+    }
+   ]
+  },
+  {
+   "species": "stomach",
+   "calls": [
+    "stomach"
+   ],
+   "file": "audio/foley/needs/samanthacastleberry_stomach_696405.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 3.0,
+     "rms": 0.21396
+    },
+    {
+     "start": 3.0,
+     "end": 6.0,
+     "rms": 0.18596
+    },
+    {
+     "start": 6.0,
+     "end": 9.0,
+     "rms": 0.19943
+    },
+    {
+     "start": 9.0,
+     "end": 12.6,
+     "rms": 0.14148
+    }
+   ]
+  },
+  {
+   "species": "stomach",
+   "calls": [
+    "stomach"
+   ],
+   "file": "audio/foley/needs/underaspell_stomach_696025.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.0,
+     "rms": 0.05192
+    },
+    {
+     "start": 1.2,
+     "end": 3.3,
+     "rms": 0.18028
+    },
+    {
+     "start": 3.6,
+     "end": 5.0,
+     "rms": 0.06685
+    }
+   ]
+  },
+  {
+   "species": "stomach",
+   "calls": [
+    "stomach"
+   ],
+   "file": "audio/foley/needs/breviceps_stomach_447911.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.04,
+     "rms": 0.06409
+    }
+   ]
+  },
+  {
+   "species": "stomach",
+   "calls": [
+    "stomach"
+   ],
+   "file": "audio/foley/needs/oldrascal_stomach_615774.ogg",
+   "highpass_hz": 30.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 4.0,
+     "rms": 0.04898
+    }
+   ]
+  },
+  {
+   "species": "retch_m",
+   "calls": [
+    "retch_m"
+   ],
+   "file": "audio/foley/needs/mefrancis13_retch_117605.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 6.8,
+     "end": 7.9,
+     "rms": 0.00723
+    },
+    {
+     "start": 9.85,
+     "end": 10.9,
+     "rms": 0.01501
+    },
+    {
+     "start": 12.9,
+     "end": 13.95,
+     "rms": 0.00581
+    }
+   ]
+  },
+  {
+   "species": "retch",
+   "calls": [
+    "retch"
+   ],
+   "file": "audio/foley/needs/joao_de_deus_retch_330533.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.9,
+     "rms": 0.04089
+    },
+    {
+     "start": 2.9,
+     "end": 3.95,
+     "rms": 0.07999
+    },
+    {
+     "start": 5.0,
+     "end": 6.4,
+     "rms": 0.06622
+    }
+   ]
+  },
+  {
+   "species": "retch",
+   "calls": [
+    "retch"
+   ],
+   "file": "audio/foley/needs/turroe22_retch_135415.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.25,
+     "rms": 0.12537
+    }
+   ]
+  },
+  {
+   "species": "pant_m",
+   "calls": [
+    "pant_m"
+   ],
+   "file": "audio/foley/needs/darranambler_pant_321669.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.9,
+     "end": 3.9,
+     "rms": 0.00262
+    },
+    {
+     "start": 5.0,
+     "end": 8.0,
+     "rms": 0.00196
+    }
+   ]
+  },
+  {
+   "species": "pant_m",
+   "calls": [
+    "pant_m"
+   ],
+   "file": "audio/foley/needs/nicklas3799_pant_467369.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.0,
+     "rms": 0.00684
+    },
+    {
+     "start": 3.0,
+     "end": 6.45,
+     "rms": 0.00394
+    }
+   ]
+  },
+  {
+   "species": "pant",
+   "calls": [
+    "pant"
+   ],
+   "file": "audio/foley/needs/ceberation_pant_235519.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.5,
+     "rms": 0.00189
+    },
+    {
+     "start": 2.5,
+     "end": 5.0,
+     "rms": 0.00177
+    }
+   ]
+  },
+  {
+   "species": "relief_m",
+   "calls": [
+    "relief_m"
+   ],
+   "file": "audio/foley/needs/manchesterprod2_relief_245788.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.877,
+     "rms": 0.05581
+    }
+   ]
+  },
+  {
+   "species": "relief_m",
+   "calls": [
+    "relief_m"
+   ],
+   "file": "audio/foley/needs/esperar_relief_171943.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.3,
+     "end": 2.5,
+     "rms": 0.05414
+    },
+    {
+     "start": 4.8,
+     "end": 6.3,
+     "rms": 0.10269
+    },
+    {
+     "start": 8.6,
+     "end": 10.3,
+     "rms": 0.04669
+    }
+   ]
+  },
+  {
+   "species": "relief",
+   "calls": [
+    "relief"
+   ],
+   "file": "audio/foley/needs/agusivan_relief_724232.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 2.2,
+     "end": 5.6,
+     "rms": 0.00593
+    }
+   ]
+  },
+  {
+   "species": "relief_f",
+   "calls": [
+    "relief_f"
+   ],
+   "file": "audio/foley/needs/reitanna_relief_242909.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.71,
+     "rms": 0.13235
+    }
+   ]
+  }
+ ]
+}

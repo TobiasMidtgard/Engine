@@ -3712,3 +3712,244 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/qubodup/sounds/840511/"
 author = "qubodup"
 # Rockets (model_rocket): A fireworks rocket launch whoosh in a park.
+
+[[file]]
+path = "audio/foley/needs/sparkleandfeyed_shiver_558684.ogg"
+url = "https://cdn.freesound.org/previews/558/558684_11890949-hq.ogg"
+sha256 = "2fad3befa26a9fd56bf7fb7fc1f24be12af56d4a23dd6a9301b350c66608d522"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sparkle.and.feyed/sounds/558684/"
+author = "sparkle.and.feyed"
+# Body (shiver): A man's voiced brrr in the cold.
+[[file]]
+path = "audio/foley/needs/littlerobotsoundfactory_shiver_270497.ogg"
+url = "https://cdn.freesound.org/previews/270/270497_5123851-hq.ogg"
+sha256 = "671f2adacc1c41eecc5a624654d6754d1cfd612fdb14392472a0b6e0647978c5"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRobotSoundFactory/sounds/270497/"
+author = "LittleRobotSoundFactory"
+# Body (shiver): A shaky, trembling male breath.
+[[file]]
+path = "audio/foley/needs/13f_panska_petruzelova_anna_chatter_379206.ogg"
+url = "https://cdn.freesound.org/previews/379/379206_7027306-hq.ogg"
+sha256 = "a7e4d2a4fab19d57a1603a513561cc262e1ebacec8663912db5f5c269d1f7c59"
+license = "CC0-1.0"
+source = "https://freesound.org/people/13F_Panska_Petruzelova_Anna/sounds/379206/"
+author = "13F_Panska_Petruzelova_Anna"
+# Body (chatter): Real teeth chattering in a cold forest.
+[[file]]
+path = "audio/foley/needs/mickdow_chatter_184177.ogg"
+url = "https://cdn.freesound.org/previews/184/184177_2636846-hq.ogg"
+sha256 = "66cb7073a1cbd297377f650db6a25c7cf1519071164410e3e6c8fbf858b4a59e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mickdow/sounds/184177/"
+author = "mickdow"
+# Body (chatter): Shivering teeth chatter, several bursts.
+[[file]]
+path = "audio/foley/needs/vanalosswen_chatter_641217.ogg"
+url = "https://cdn.freesound.org/previews/641/641217_11954823-hq.ogg"
+sha256 = "856473189f443dd671ca8ae3bf4a1494dc522df250a8c351cd48a2aaee4b2ee6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vanalosswen/sounds/641217/"
+author = "Vanalosswen"
+# Body (chatter): Teeth clacking and chattering.
+[[file]]
+path = "audio/foley/needs/williethewolf_chatter_789220.ogg"
+url = "https://cdn.freesound.org/previews/789/789220_6355019-hq.ogg"
+sha256 = "0bdcf5b2b8bc1999f559d9b9aa84f0eafcf6fe0ab6b425b67f58802f04edd1fb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/williethewolf/sounds/789220/"
+author = "williethewolf"
+# Body (chatter): Studio teeth chattering, back and front of the mouth.
+[[file]]
+path = "audio/foley/needs/escola_ort_chatter_767449.ogg"
+url = "https://cdn.freesound.org/previews/767/767449_13928002-hq.ogg"
+sha256 = "34edafe9efd81b438192361796ab7679e3b525ed0fdeac46ef303e4fa1350902"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Escola_ORT/sounds/767449/"
+author = "Escola_ORT"
+# Body (chatter): Teeth chattering foley, shotgun mic.
+[[file]]
+path = "audio/foley/needs/husky70_yawn_157303.ogg"
+url = "https://cdn.freesound.org/previews/157/157303_2840087-hq.ogg"
+sha256 = "d437815869ad643172e767aa42c111f46f743ab748351e75d2f9de8f8641ea16"
+license = "CC0-1.0"
+source = "https://freesound.org/people/husky70/sounds/157303/"
+author = "husky70"
+# Body (yawn): A man yawning at home.
+[[file]]
+path = "audio/foley/needs/fer_t_yawn_94295.ogg"
+url = "https://cdn.freesound.org/previews/94/94295_1559080-hq.ogg"
+sha256 = "a5a2bf08c39d913902eacaa1acd9be8874ebdfc04ff91796fa61f4af3e3c7bea"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/fer_t/sounds/94295/"
+author = "fer_t"
+# Body (yawn): A man yawning.
+[[file]]
+path = "audio/foley/needs/itsamecasta_yawn_430533.ogg"
+url = "https://cdn.freesound.org/previews/430/430533_8337508-hq.ogg"
+sha256 = "6940f2c0943d9681b96d1c93594f44d0b36a8854a20043a34065a204a296c5bd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/itsamecasta/sounds/430533/"
+author = "itsamecasta"
+# Body (yawn): A long yawn.
+[[file]]
+path = "audio/foley/needs/lukaseg98_yawn_430196.ogg"
+url = "https://cdn.freesound.org/previews/430/430196_8351748-hq.ogg"
+sha256 = "1a2c4a958130d2cde1b79a9df19a8037deec936cc3c4d90604f4939988f664b6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/LukasEG98/sounds/430196/"
+author = "LukasEG98"
+# Body (yawn): A short yawn.
+[[file]]
+path = "audio/foley/needs/lukaseg98_yawn_430195.ogg"
+url = "https://cdn.freesound.org/previews/430/430195_8351748-hq.ogg"
+sha256 = "97d716a34ab8dbd23f639c9115e71d94f0dddda501d1098173b9078688394336"
+license = "CC0-1.0"
+source = "https://freesound.org/people/LukasEG98/sounds/430195/"
+author = "LukasEG98"
+# Body (yawn): A second short yawn.
+[[file]]
+path = "audio/foley/needs/samanthacastleberry_stomach_696405.ogg"
+url = "https://cdn.freesound.org/previews/696/696405_15109036-hq.ogg"
+sha256 = "704f1ebb2ff2886f15aa3fbc950ad44ccb7b68c5f899eeb645d0e2ae6a6d574f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SamanthaCastleberry/sounds/696405/"
+author = "SamanthaCastleberry"
+# Body (stomach): A long, intense hunger growl.
+[[file]]
+path = "audio/foley/needs/14gpanskamuzatko_matej_stomach_419790.ogg"
+url = "https://cdn.freesound.org/previews/419/419790_8371140-hq.ogg"
+sha256 = "654e3b0a50d5f0a20c603749a8c6decca0148e4bc800d4c49e3a6fd14aa16a59"
+license = "CC0-1.0"
+source = "https://freesound.org/people/14GPanskaMuzatko_Matej/sounds/419790/"
+author = "14GPanskaMuzatko_Matej"
+# Body (stomach): Hunger rumble with bubbly growls.
+[[file]]
+path = "audio/foley/needs/oldrascal_stomach_615774.ogg"
+url = "https://cdn.freesound.org/previews/615/615774_11699017-hq.ogg"
+sha256 = "1da0654cc20559eaf7f2a9ac093b6ec01c70250a0453fb4b152f5555cc906a5c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/oldrascal/sounds/615774/"
+author = "oldrascal"
+# Body (stomach): Stomach growls before dinner, many.
+[[file]]
+path = "audio/foley/needs/underaspell_stomach_696025.ogg"
+url = "https://cdn.freesound.org/previews/696/696025_12711963-hq.ogg"
+sha256 = "4cf13148d092bd763487caa44bd76ca8f8dee1fd4a9261ea2f935f42889a5d91"
+license = "CC0-1.0"
+source = "https://freesound.org/people/UnderASpell/sounds/696025/"
+author = "UnderASpell"
+# Body (stomach): An empty stomach's groan.
+[[file]]
+path = "audio/foley/needs/breviceps_stomach_447911.ogg"
+url = "https://cdn.freesound.org/previews/447/447911_9159316-hq.ogg"
+sha256 = "1cfa5f3ac20f1d3c47847419f4b9a80d639a22069098e74242fa32481e9bb71b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Breviceps/sounds/447911/"
+author = "Breviceps"
+# Body (stomach): A short hungry growl.
+[[file]]
+path = "audio/foley/needs/mefrancis13_retch_117605.ogg"
+url = "https://cdn.freesound.org/previews/117/117605_2056891-hq.ogg"
+sha256 = "4595eebb7591652ebeb553f4dd6b8662ad561935d749f144b0bde76b22c0bf06"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mefrancis13/sounds/117605/"
+author = "mefrancis13"
+# Body (retch): Male retching, several heaves, no splash.
+[[file]]
+path = "audio/foley/needs/joao_de_deus_retch_330533.ogg"
+url = "https://cdn.freesound.org/previews/330/330533_3171250-hq.ogg"
+sha256 = "54aae3d1dc0e46e853d4127f9534b912fb1c6d07eb083418a54d841de0a523ce"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Joao_de_Deus/sounds/330533/"
+author = "Joao_de_Deus"
+# Body (retch): Gags and dry heaves.
+[[file]]
+path = "audio/foley/needs/turroe22_retch_135415.ogg"
+url = "https://cdn.freesound.org/previews/135/135415_698367-hq.ogg"
+sha256 = "db306f2c36e5bbcf4e1a1de867cd672478ea8409b1619cf825f9d01831d114d0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Turroe22/sounds/135415/"
+author = "Turroe22"
+# Body (retch): One real gag.
+[[file]]
+path = "audio/foley/needs/darranambler_pant_321669.ogg"
+url = "https://cdn.freesound.org/previews/321/321669_4317299-hq.ogg"
+sha256 = "b3ba8744b80e6c275fde5b5f86d71513186a685bb50140a6e2106ee0a2e36bb7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/darranambler/sounds/321669/"
+author = "darranambler"
+# Body (pant): A young man breathing heavily.
+[[file]]
+path = "audio/foley/needs/nicklas3799_pant_467369.ogg"
+url = "https://cdn.freesound.org/previews/467/467369_8477872-hq.ogg"
+sha256 = "4cc12f52159d679b8a00d8c907ebabfa34a4e07bf71aabaaeb15fc509d067b5c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/nicklas3799/sounds/467369/"
+author = "nicklas3799"
+# Body (pant): A man panting heavily.
+[[file]]
+path = "audio/foley/needs/ceberation_pant_235519.ogg"
+url = "https://cdn.freesound.org/previews/235/235519_3770095-hq.ogg"
+sha256 = "b11953d123d5782ebce25f0f25e5087380bc744d1537b2c4921a34bf6aba1b6b"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/ceberation/sounds/235519/"
+author = "ceberation"
+# Body (pant): Heavy breathing and panting.
+[[file]]
+path = "audio/foley/needs/melvinjaepel_pant_435468.ogg"
+url = "https://cdn.freesound.org/previews/435/435468_6125359-hq.ogg"
+sha256 = "ee1aabccc8832eb49f8b0ff7dfe6e64814000a229f45270095bb9afa8142f41d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/MelvinJaepel/sounds/435468/"
+author = "MelvinJaepel"
+# Body (pant): A woman running and panting.
+[[file]]
+path = "audio/foley/needs/florianreichelt_pant_456037.ogg"
+url = "https://cdn.freesound.org/previews/456/456037_6253486-hq.ogg"
+sha256 = "135df505ba4893dcb236ff28ec707d6d4e927768b235afb3ba23ff7cf844d361"
+license = "CC0-1.0"
+source = "https://freesound.org/people/florianreichelt/sounds/456037/"
+author = "florianreichelt"
+# Body (pant): A man breathing heavily while running.
+[[file]]
+path = "audio/foley/needs/manchesterprod2_relief_245788.ogg"
+url = "https://cdn.freesound.org/previews/245/245788_3565893-hq.ogg"
+sha256 = "4d7e1076cf624380ca25365cd8c25cdecddf5d3714c5394be9c6661a8f247af1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/manchesterprod2/sounds/245788/"
+author = "manchesterprod2"
+# Body (relief): A man's relaxed ahhh of relief.
+[[file]]
+path = "audio/foley/needs/agusivan_relief_724232.ogg"
+url = "https://cdn.freesound.org/previews/724/724232_15402948-hq.ogg"
+sha256 = "08851829b40fb949a8ae86f8439d24a7d5af40002a869dc74e1f3fb1cb1325db"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AgusIvan/sounds/724232/"
+author = "AgusIvan"
+# Body (relief): A comfortable sigh of relief.
+[[file]]
+path = "audio/foley/needs/reitanna_relief_242909.ogg"
+url = "https://cdn.freesound.org/previews/242/242909_950925-hq.ogg"
+sha256 = "501d0e001414ab6f5b25bdbd97c4a8d5cf76a4f494f699883af2994f5e57235b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Reitanna/sounds/242909/"
+author = "Reitanna"
+# Body (relief): A woman's short relieved sigh.
+[[file]]
+path = "audio/foley/needs/esperar_relief_171943.ogg"
+url = "https://cdn.freesound.org/previews/171/171943_377731-hq.ogg"
+sha256 = "0818e22b606270af73f5b9fc3b7e97951cada759578aa18b9a6a31b22edaf854"
+license = "CC0-1.0"
+source = "https://freesound.org/people/esperar/sounds/171943/"
+author = "esperar"
+# Body (relief): A man exhaling a relieved phew, several.
+[[file]]
+path = "audio/foley/needs/splicesound_relief_218311.ogg"
+url = "https://cdn.freesound.org/previews/218/218311_1480854-hq.ogg"
+sha256 = "2c3f57b3997f03a69383bc2881f69e7731b4e3af8bef6be98531be4b017201ad"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SpliceSound/sounds/218311/"
+author = "SpliceSound"
+# Body (relief): A woman breathing in and out and sighing.

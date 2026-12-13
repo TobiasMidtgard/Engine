@@ -793,6 +793,58 @@ fn a_launch_is_heard_when_its_sound_arrives_and_its_cut_off_later_still() {
 }
 
 #[test]
+fn the_players_body_shivers_growls_and_retches_and_strangers_are_not_heard() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world.spawn((
+        AudioListener::default(),
+        Transform::from_xyz(-3.0, 1.7, 0.0),
+    ));
+    let you = app.world.spawn(Transform::from_xyz(0.0, 1.6, 0.0)).id();
+    let stranger = app.world.spawn(Transform::from_xyz(60.0, 1.6, 0.0)).id();
+    let need = |who: Entity, need: &str, level: u8| StoryEvent {
+        kind: "need".into(),
+        actor: Some(who),
+        item: format!("need.{need}"),
+        amount: f64::from(level),
+        ..Default::default()
+    };
+    let mut cues = Vec::new();
+    let x = record(&mut app, "needs", 150, |app, i| {
+        match i {
+            2 => {
+                app.world.write_message(need(you, "chill", 3));
+                app.world.write_message(need(stranger, "chill", 4));
+            }
+            40 => {
+                app.world.write_message(need(you, "hunger", 3));
+            }
+            70 => {
+                app.world.write_message(need(you, "chill", 1));
+            }
+            100 => {
+                app.world.write_message(StoryEvent {
+                    kind: "poisoned".into(),
+                    actor: Some(you),
+                    item: "item.raw_venison".into(),
+                    ..Default::default()
+                });
+            }
+            _ => {}
+        }
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        cues.extend(msgs.iter_current_update_messages().map(|c| c.name.clone()));
+    });
+    let count = |name: &str| cues.iter().filter(|c| c.as_str() == name).count();
+    // One shiver: the stranger's cold is not yours to hear.
+    assert_eq!(count("needs.shiver"), 1, "{cues:?}");
+    assert_eq!(count("needs.stomach"), 1, "{cues:?}");
+    assert_eq!(count("needs.relief"), 1, "{cues:?}");
+    assert_eq!(count("needs.retch"), 1, "{cues:?}");
+    assert!(rms(&x) > 1e-3, "{}", rms(&x));
+}
+
+#[test]
 fn sound_travels_at_the_speed_the_air_allows() {
     let mut app = app();
     app.world

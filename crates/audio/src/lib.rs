@@ -49,6 +49,7 @@ pub mod mixer;
 pub mod moorings;
 mod music;
 pub mod nature;
+pub mod needs;
 mod output;
 pub mod play;
 pub mod recordings;
@@ -156,6 +157,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<barge::Barges>()
             .init_resource::<sneaking::Sneaking>()
             .init_resource::<carried::CarriedLanterns>()
+            .init_resource::<needs::Bodies>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -294,6 +296,7 @@ impl Plugin for AudioPlugin {
                                 sneaking::sneak_sounds,
                                 carried::carried_sounds,
                                 shots::shot_sounds,
+                                needs::needs_sounds,
                             ),
                         ),
                     ),
@@ -549,6 +552,10 @@ pub struct AudioSettings {
     /// Bows and rifles: loosed and fired, going by, misses landing, draws and reloads
     /// (`shots.rs`, from `ProjectileTrace` and the shooter's `Loadout`).
     pub shots: bool,
+    /// The player's body in the weather: shivers and chattering teeth in the cold, heavy
+    /// breathing in the heat, yawns when weary, a growling stomach, relief when warmed or fed,
+    /// a retch at bad food (`needs.rs`, from the RPG's survival needs).
+    pub needs: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -633,6 +640,7 @@ impl Default for AudioSettings {
             barges: true,
             sneaking: true,
             carried_lantern: true,
+            needs: true,
             shots: true,
             combat: true,
             woods: true,
