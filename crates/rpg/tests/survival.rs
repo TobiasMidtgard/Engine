@@ -113,6 +113,10 @@ fn a_day_awake_tires_you_and_a_nights_sleep_clears_it() {
     assert_eq!(n.weary_stage(), 1, "{n:?}");
     assert!(said(&app, "Tired"));
     assert_eq!(api(&mut app, "rpg.facts", json!({}))["facts"]["tired"], 1);
+    // Waiting where you stand is not a sleep.
+    api(&mut app, "rpg.rest", json!({"hours": 2}));
+    app.update_n(4);
+    assert_eq!(needs(&app, h).weary_stage(), 1, "a wait is hours awake");
     api(&mut app, "rpg.rest", json!({"hours": 8, "bed": true}));
     app.update_n(4);
     let n = needs(&app, h);

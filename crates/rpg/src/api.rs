@@ -1038,7 +1038,9 @@ pub fn register(app: &mut App) {
     .register_api(
         "rpg.rest",
         "Rests for some hours (the game clock jumps): vitals come back; in a bed you own or \
-         rent (bed: true) you are rested for half a day after (skills learn 10% faster).",
+         rent (bed: true) you are rested for half a day after (skills learn 10% faster). A \
+         bed, or sleep: true (rough, on the ground), is a sleep and clears weariness; a plain \
+         wait does not.",
         r#"{"hours": 8, "bed": true}"#,
         |world, args| {
             let e = who(world, &args)?;
@@ -1059,8 +1061,10 @@ pub fn register(app: &mut App) {
                 // Half a day from waking (the wait's hours come off it as they pass).
                 p.rested_s = 12.0 * 3600.0 + hours * 3600.0;
             }
-            // A rest is a sleep: weariness goes as the clock passes it (now, with no clock).
-            if let Some(mut n) = world.get_mut::<crate::survival::Needs>(e) {
+            // A sleep clears weariness as the clock passes it (now, with no clock); a wait
+            // where you stand is hours awake like any others.
+            let sleep = bed || args.get("sleep").and_then(Value::as_bool).unwrap_or(false);
+            if sleep && let Some(mut n) = world.get_mut::<crate::survival::Needs>(e) {
                 if world_has_clock {
                     n.sleeping_h = f64::from(hours);
                 } else {
