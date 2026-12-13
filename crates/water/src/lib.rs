@@ -205,6 +205,7 @@ impl Plugin for WaterPlugin {
                 )
                     .chain(),
             )
+            .add_systems(Update, sim::census_system)
             .add_systems(
                 Update,
                 (
