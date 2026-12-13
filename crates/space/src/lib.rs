@@ -67,6 +67,13 @@ pub struct BodyAtmosphere {
     /// Share (0..1) of the haze's sharp forward peak passed on as unscattered light (dust on
     /// Mars 1, Earth 0): see `Atmosphere::mie_forward_peak`.
     pub mie_forward_peak: f32,
+    /// How far below the body's radius its lowest dry ground lies, meters (0 where seas fill
+    /// the lows). The renderer's air begins at its sphere: ground below it (Mars' northern
+    /// plains and basins, kilometers under the datum) drew under a gray veil from orbit, cut
+    /// sharp along the datum's contour. [`Self::place`] starts the air this far down instead,
+    /// its densities carried down along their scale heights, so the air over every height is
+    /// as before.
+    pub floor_m: f32,
 }
 
 impl Default for BodyAtmosphere {
@@ -84,7 +91,11 @@ impl BodyAtmosphere {
     /// Mars' thin CO₂ under a veil of dust: a butterscotch sky by day, a blue glow around the
     /// setting sun.
     pub fn mars() -> Self {
-        Self::from_render(&Atmosphere::mars())
+        Self {
+            // Hellas is 8 km under the datum, the northern plains 4 to 5.
+            floor_m: 12_000.0,
+            ..Self::from_render(&Atmosphere::mars())
+        }
     }
 
     /// The air of one of the renderer's atmosphere presets.
@@ -102,6 +113,7 @@ impl BodyAtmosphere {
             mie_g_offset: a.mie_g_offset,
             density_scale: a.density_scale,
             mie_forward_peak: a.mie_forward_peak,
+            floor_m: 0.0,
         }
     }
 
@@ -119,6 +131,26 @@ impl BodyAtmosphere {
         a.mie_g_offset = self.mie_g_offset;
         a.density_scale = self.density_scale;
         a.mie_forward_peak = self.mie_forward_peak;
+    }
+
+    /// [`Self::apply`] around a body at `center` of `radius` meters: the air begins
+    /// [`Self::floor_m`] below the radius, denser there by its scale heights, so it is the
+    /// same air over any height above the floor. (Ozone keeps its height over the air's start
+    /// and so sits lower: only the air of living worlds has it, and their seas fill the
+    /// lows.)
+    pub fn place(&self, a: &mut Atmosphere, center: DVec3, radius: f64) {
+        self.apply(a);
+        let floor = self.floor_m.clamp(0.0, (radius * 0.5) as f32);
+        a.planet_center = center;
+        a.planet_radius = radius - floor as f64;
+        if floor > 0.0 {
+            a.thickness += floor;
+            let gas = (floor / a.rayleigh_scale_height.max(1.0)).exp();
+            let haze = (floor / a.mie_scale_height.max(1.0)).exp();
+            a.rayleigh_scattering = a.rayleigh_scattering.map(|v| v * gas);
+            a.mie_scattering = a.mie_scattering.map(|v| v * haze);
+            a.mie_absorption = a.mie_absorption.map(|v| v * haze);
+        }
     }
 }
 
@@ -1396,9 +1428,7 @@ pub fn update_space(world: &mut World) {
         atmo.enabled = true;
         match best {
             Some((i, a)) => {
-                atmo.planet_center = states[i].world_position;
-                atmo.planet_radius = states[i].radius_m;
-                a.apply(&mut atmo);
+                a.place(&mut atmo, states[i].world_position, states[i].radius_m);
             }
             None => {
                 atmo.planet_center = f - DVec3::Y * NO_AIR_FLOOR_M;

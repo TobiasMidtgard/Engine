@@ -60,6 +60,9 @@ fn views() -> Vec<View> {
     };
     vec![
         v("earth_4r", "Earth", "Sun", 4.5, 50.0, 15.3),
+        v("earth_2r", "Earth", "Sun", 2.2, 40.0, 15.3),
+        v("mars_3r", "Mars", "Sun", 3.0, 40.0, 14.8),
+        v("moon_3r", "Moon", "Sun", 3.0, 40.0, 14.8),
         v(
             "proxima_b_3r",
             "Proxima Centauri b",
@@ -250,6 +253,11 @@ fn build(size: (u32, u32)) -> App {
     {
         r.virtual_geometry_cache = false;
         r.virtual_geometry = std::env::var_os("NO_VG").is_none();
+    }
+    // The showcase's faint valley haze (games/showcase build.rs), not the renderer's default
+    // ground haze, 13 times as thick.
+    if let Some(mut fog) = app.world.get_resource_mut::<engine_render::FogSettings>() {
+        fog.density = 0.000_03;
     }
     let mut commands = app.world.commands();
     demo::spawn_solar_system(&mut commands);
@@ -612,8 +620,11 @@ fn add_ground(app: &mut App, body: &str, ground: bool) {
     if ground {
         let mut e = app.world.entity_mut(entity);
         e.insert((terrain, GroundDrawn));
-        // (`NO_FAR_LOOK=1`: the ground alone, as before the far look.)
-        if b.surface.is_some() && std::env::var_os("NO_FAR_LOOK").is_none() {
+        // (`NO_FAR_LOOK=1`: the ground alone, as before the far look.) Not on an Earth the
+        // far view paints without its terrain's ground: its continents would be elsewhere.
+        if (sampler.is_some() || b.look != engine_space::BodyLook::Earthlike)
+            && std::env::var_os("NO_FAR_LOOK").is_none()
+        {
             e.insert(far_look(&b, sampler.as_ref()));
         }
     }

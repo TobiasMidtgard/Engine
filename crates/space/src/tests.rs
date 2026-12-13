@@ -241,9 +241,11 @@ fn every_planet_has_its_own_air() {
     let mars = sample_air(&app, DVec3::new(0.0, 2.0, 0.0));
     assert!((0.015..0.025).contains(&mars.density), "{}", mars.density);
     // Its sky is its own dusty air (butterscotch by day, blue around the setting sun), around
-    // the planet under the pad.
+    // the planet under the pad, starting under its basins.
     let sky = *app.world.resource::<Atmosphere>();
-    let dusty = Atmosphere::mars();
+    let mut dusty = Atmosphere::mars();
+    let air = BodyAtmosphere::mars();
+    air.place(&mut dusty, sky.planet_center, 3_389_500.0);
     assert!(sky.enabled);
     assert_eq!(
         (
@@ -264,7 +266,7 @@ fn every_planet_has_its_own_air() {
         )
     );
     assert!(
-        (sky.planet_radius - 3_389_500.0).abs() < 1.0,
+        (sky.planet_radius - (3_389_500.0 - air.floor_m as f64)).abs() < 1.0,
         "{}",
         sky.planet_radius
     );
@@ -1701,4 +1703,33 @@ fn following_the_clock_tells_the_weather_where_the_moon_is() {
         }
     }
     assert!(seen >= 8, "the Moon was in the sky data {seen} times of 16");
+}
+
+/// Mars' air starts under its lowest basins, and is the same air over every height above.
+#[test]
+fn mars_air_starts_below_its_basins_unchanged_above() {
+    let mars = BodyAtmosphere::mars();
+    assert!(mars.floor_m >= 8_000.0, "below Hellas");
+    let mut a = Atmosphere::default();
+    let center = DVec3::new(1.0e9, 2.0, 3.0);
+    mars.place(&mut a, center, 3_389_500.0);
+    assert_eq!(a.planet_center, center);
+    assert!((a.planet_radius - (3_389_500.0 - mars.floor_m as f64)).abs() < 1e-6);
+    assert!((a.thickness - (mars.thickness_m + mars.floor_m)).abs() < 1e-3);
+    // Density at the datum (floor_m over the air's start) as the body's air gives it there.
+    let at_datum = |v: f32, h: f32| v * (-mars.floor_m / h).exp();
+    for c in 0..3 {
+        let mie = at_datum(a.mie_scattering[c], a.mie_scale_height);
+        let gas = at_datum(a.rayleigh_scattering[c], a.rayleigh_scale_height);
+        assert!((mie / mars.mie_scattering[c] - 1.0).abs() < 1e-4);
+        assert!((gas / mars.rayleigh_scattering[c] - 1.0).abs() < 1e-4);
+    }
+    // Earth's seas fill its lows: its air starts at the radius.
+    let mut e = Atmosphere::default();
+    BodyAtmosphere::earth().place(&mut e, center, 6_371_000.0);
+    assert_eq!(e.planet_radius, 6_371_000.0);
+    assert_eq!(
+        e.rayleigh_scattering,
+        BodyAtmosphere::earth().rayleigh_scattering
+    );
 }

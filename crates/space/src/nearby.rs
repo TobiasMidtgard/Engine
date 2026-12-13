@@ -1038,6 +1038,15 @@ fn rock_look(body: &mut CelestialBody, r: &SurfaceRecipe, rng: &mut Rng) {
     }
     sky.rayleigh_scale_height_m = scale_height as f32;
     sky.thickness_m = (scale_height * 12.0) as f32;
+    // Dry worlds' basins lie kilometers under the datum, where the renderer's air would end.
+    sky.floor_m = if matches!(
+        r.class,
+        WorldClass::Terra | WorldClass::Ocean | WorldClass::Ice
+    ) {
+        0.0
+    } else {
+        12_000.0
+    };
     body.atmosphere = Some(sky);
     body.haze = Some(match r.class {
         WorldClass::Terra | WorldClass::Ocean | WorldClass::Ice => BodyHaze {
