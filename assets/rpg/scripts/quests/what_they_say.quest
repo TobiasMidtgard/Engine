@@ -5,11 +5,13 @@
   "giver": "Corwen",
   "giver_title": "Coppersmith and fiddler",
   "region": "the Valley",
-  "summary": "Gerda Lowe the laundress puts it about that Corwen sells tin washed with copper for good copper. It isn't true: she has had it in for him since he kept the fee for her Bee's naming. The word goes round the West End (rumour.rs: passed on each quarter hour, levelled and sharpened on the way), and once five people of good report say it, it is common fame and the reeve has Corwen held for the noon court (case.rs), to be pilloried with his pots burnt before him. The player can ask who told whom back to Gerda and show the reeve it came from spite (Lateran IV canon 8: report from the spiteful counts for nothing), set people right, or pass it on. STAND-IN: every line, the grudges and the word's tellings.",
+  "summary": "Gerda Lowe the laundress puts it about that Corwen sells tin washed with copper for good copper. It isn't true: she has had it in for him since he kept the fee for her Bee's naming. The word goes round the West End (rumour.rs: passed on each quarter hour, levelled and sharpened on the way), and once five people of good report say it, it is common fame and the reeve has Corwen held for the noon court (case.rs), to be pilloried with his pots burnt before him. The player can ask who told whom back to Gerda and show the reeve it came from spite (Lateran IV canon 8: report from the spiteful counts for nothing), set people right, or pass it on. Held, Corwen may purge himself (purge.rs, Round 54): his oath and four neighbours of good report who swear with him at the shrine at ten, before the court sits; not his own house, not Gerda or Rolf, not the reeve, and not anyone who still believes it. STAND-IN: every line, the grudges and the word's tellings.",
   "start_when": "quest_done(\"valley_dawn\") and hour() >= 13 and hour() < 17",
   "from_game": {
     "corwen_heard": "word.yarn: the player heard Corwen out",
-    "case_fame_corwen_tin": "the case common fame opens (case.rs): named, cleared, punished"
+    "case_fame_corwen_tin": "the case common fame opens (case.rs): named, cleared, punished",
+    "purge_fame_corwen_tin": "Corwen's purgation (purge.rs): open, gathering, swearing, purged, failed, withdrawn",
+    "purge_fame_corwen_tin_agreed": "how many have agreed to swear with Corwen"
   },
   "start": "word",
   "stages": [
@@ -36,16 +38,19 @@
       "objectives": [
         { "text": "Hear Corwen out", "at": "Corwen", "done_when": "$corwen_heard" },
         { "text": "Find out where the word started", "done_when": "rumour_source(\"corwen_tin\") != \"\" or rumour_exposable() != \"\"" },
-        { "text": "Tell the reeve where it came from", "at": "Aldous Penn", "done_when": "rumour_exposed(\"corwen_tin\")" }
+        { "text": "Tell the reeve where it came from", "at": "Aldous Penn", "done_when": "rumour_exposed(\"corwen_tin\")" },
+        { "text": "Or find four neighbours who'll swear with Corwen at the shrine", "optional": true, "done_when": "$purge_fame_corwen_tin_agreed >= 4" }
       ],
       "next": [
         { "to": "pilloried", "when": "$case_fame_corwen_tin == \"punished\"" },
+        { "to": "purged", "when": "$purge_fame_corwen_tin == \"purged\"" },
         { "to": "cleared", "when": "rumour_exposed(\"corwen_tin\") and $case_fame_corwen_tin != \"named\"" },
         { "to": "died_down", "when": "rumour_state(\"corwen_tin\") == \"dead\" and $case_fame_corwen_tin != \"named\"" }
       ],
       "position": [0, 0]
     },
-    { "id": "cleared", "complete": true, "log": "The reeve heard where the word came from. Spite is not report, and Corwen is back at his bench.", "position": [420, 0] },
+    { "id": "cleared", "complete": true, "log": "The reeve heard where the word came from. Spite is not report, and Corwen is back at his bench. Gerda Lowe could still be made to answer for it.", "position": [420, 0] },
+    { "id": "purged", "complete": true, "log": "Four neighbours of good report swore with Corwen at the shrine, and the reeve let him go: common fame isn't proof, and an oath is. Gerda Lowe could still be made to answer for it.", "position": [420, -150] },
     { "id": "died_down", "complete": true, "log": "Nobody cares to say it any more. Corwen's pots are selling again, slowly.", "position": [420, 150] },
     {
       "id": "pilloried",

@@ -792,6 +792,8 @@ pub fn skip_messages_before_load(world: &mut World) {
     crate::disguise::after_load(world);
     crate::case::after_load(world);
     crate::rumour::after_load(world);
+    crate::purge::after_load(world);
+    crate::companion::after_load(world);
 }
 
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage

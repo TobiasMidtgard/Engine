@@ -1,0 +1,207 @@
+// Companions' talk (companion.rs, Round 54): the story's side of the RPG's party (G10). The hire
+// talk for anyone the game marks Hireable, a member's greeting by how they think it goes, their
+// wage and parting; and what they say over their heads when the rules move their approval for
+// something they saw the player do (Baldur's Gate 3's and Dragon Age's reactions), when they
+// join, part, or their wage falls due. Their warnings and walking off at -50 are NPC AI's.
+// STAND-IN LINES.
+#status:stand_in
+
+// --------------------------------------------------------------------- said over heads
+
+title: Approves
+---
+<<if companion_deed() == "bandits">>
+    => _: That's the road a little safer. Good. #line:b4a31db8
+    => _: Bandits. Nobody will miss them. #line:7fa74954
+<<elseif companion_deed() == "paid">>
+    => _: Paid before it's owed. I don't see that often. #line:b315490f
+<<elseif companion_deed() == "job">>
+    => _: Done, and done properly. I like that. #line:8f9860ca
+    => _: That's work I'd put my name to. #line:fa25cc06
+<<elseif companion_deed() == "drink">>
+    => _: Now you're talking. Pour me one. #line:f1311229
+    => _: Ha! One more and I'll sing. #line:3a48c76c
+<<else>>
+    _: Well done. #line:c90a2f97
+<<endif>>
+===
+
+title: Disapproves
+---
+<<if companion_deed() == "theft">>
+    => _: Put it back. I don't travel with thieves. #line:f767c985
+    => _: That wasn't yours. #line:439f604b
+<<elseif companion_deed() == "murder">>
+    _: They'd done nothing to you. Nothing! #line:ff448f32
+<<elseif companion_deed() == "lockpicking">>
+    _: A picked lock's a crime, whoever's watching. #line:63b285c4
+<<elseif companion_deed() == "trespass">>
+    _: We've no business in here. #line:73dd57d1
+<<elseif companion_deed() == "deceit">>
+    => _: Lies come easy to you. I'll remember that. #line:9960cf36
+    => _: Is that how you talk to me, too? #line:dad2718b
+<<elseif companion_deed() == "violence">>
+    _: Enough. They weren't fighting you. #line:94468e78
+<<else>>
+    _: I don't like this. #line:7ffca37a
+<<endif>>
+===
+
+title: Joins
+---
+<<if hire_kind() == "companion">>
+    _: Where you go, I go. #line:ecc17d16
+<<else>>
+    => _: Paid and packed. Lead on. #line:c5ecd298
+    => _: Right. I'll walk behind; shout if you want me in front. #line:438d6bdc
+<<endif>>
+===
+
+title: Parts
+---
+<<if companion_why() == "unpaid">>
+    _: No pay, no sword. I'm going home. #line:308371be
+<<elseif companion_why() == "left">>
+    _: I've had my fill of you. Don't come after me. #line:0139743a
+<<else>>
+    => _: Fair enough. You know where to find me. #line:ae8b0e88
+    => _: Home, then. Mind the road. #line:927d134f
+<<endif>>
+===
+
+title: WageDue
+---
+_: That's my days paid out. {companion_wage_due()} chits for another, or I'm off home tomorrow. #line:6d3f2385
+===
+
+// ------------------------------------------------------------------- with the party
+
+title: Greeting
+when: in_my_party() and approval_tier() == "Devoted" and not mourning() and not robbed_me() and not fears_me()
+---
+=> _: Whatever you need. I mean that. #line:a8ad198b
+=> _: I'd follow you into the sea, you know. Don't test it. #line:5dc6faf4
+===
+
+title: Greeting
+when: in_my_party() and approval_tier() == "Loyal" and not mourning() and not robbed_me() and not fears_me()
+---
+=> _: Good to be on the road with you. #line:6b3fe6f9
+=> _: Where to? #line:8b913da3
+===
+
+title: Greeting
+when: in_my_party() and approval_tier() == "Friendly" and not mourning() and not robbed_me() and not fears_me()
+---
+=> _: What's the plan? #line:276ad2fb
+===
+
+title: Greeting
+when: in_my_party() and approval_tier() == "Neutral" and not mourning() and not robbed_me() and not fears_me()
+---
+=> _: Yes? #line:c79ffce7
+=> _: Orders? #line:25d4a75e
+===
+
+title: Greeting
+when: in_my_party() and approval_tier() == "Wary" and not mourning() and not robbed_me() and not fears_me()
+---
+=> _: What now. #line:371c13b5
+=> _: Say what you want and be quick. #line:e6971e36
+===
+
+// --------------------------------------------------------------------------- hiring
+
+title: Hire
+topic: Would you travel with me?
+when: hireable() and not in_my_party()
+---
+<<if hire_kind() == "companion">>
+    _: I'd been hoping you'd ask. #line:0c9e31c0
+<<else>>
+    _: {hire_wage()} chits a day, paid before we set out. I keep watch, I carry, and I fight. #line:4b28fc30
+<<endif>>
+<<if hire_cause() == "room">>
+    _: You've company enough already. Come back when there's room for one more. #line:69c36d7b
+<<elseif hire_cause() == "chits">>
+    _: Come back when your purse can stand it. #line:bb0bec5b
+<<elseif hire_kind() == "companion">>
+    -> Then come. #line:bffdb725
+        <<recruit 1>>
+        <<if ok()>>
+            _: I'll get my things. #line:f1c67f73
+        <<else>>
+            _: {why()} #line:759e6e1d
+        <<endif>>
+    -> Not yet. #line:7e9938d3
+        _: I'll be here. #line:1b184175
+<<else>>
+    -> Come along. Three days, paid now. #line:198279f6
+        <<recruit 3>>
+        <<if ok()>>
+            _: Then I'll get my things. Lead on. #line:023e2b4d
+        <<else>>
+            _: {why()} #line:aed3e812
+        <<endif>>
+    -> One day, to see how we get on. #line:c22c0b77
+        <<recruit 1>>
+        <<if ok()>>
+            _: One day. Let's see. #line:7f86bb2b
+        <<else>>
+            _: {why()} #line:5f931a7c
+        <<endif>>
+    -> Not today. #line:feadc5d5
+        _: You know where I am. #line:8c3063c1
+<<endif>>
+===
+
+title: HowAreWe
+topic: How are we, you and I?
+when: in_my_party()
+---
+<<if approval_tier() == "Devoted">>
+    _: I'd not want to be anywhere else. #line:6597390c
+<<elseif approval_tier() == "Loyal">>
+    _: Well. You've done right by me, mostly. #line:8e64416a
+<<elseif approval_tier() == "Friendly">>
+    _: Well enough. Ask me again in a week. #line:6e47f41d
+<<elseif approval_tier() == "Neutral">>
+    _: You pay, I walk. That's how we are. #line:d5600302
+<<else>>
+    _: Not well. I've seen things I didn't like, and I haven't forgotten them. #line:0f64b9d4
+<<endif>>
+===
+
+title: Wage
+topic: About your wage.
+when: in_my_party() and hire_kind() == "follower"
+---
+<<if wage_owed()>>
+    _: It's owed. {hire_wage()} chits a day, and I'm not walking another for nothing. #line:b748a4ce
+<<else>>
+    _: I'm paid ahead. {hire_wage()} chits a day after that. #line:66bc8997
+<<endif>>
+-> Here's three days more. #line:206cda66
+    <<pay_wage 3>>
+    <<if ok()>>
+        _: Paid ahead. That's how I like it. #line:6faedc49
+    <<else>>
+        _: {why()} #line:5834a84b
+    <<endif>>
+-> That's all. #line:dd47fae6
+===
+
+title: PartWays
+topic: It's time we parted.
+when: in_my_party()
+---
+<<if approval_tier() == "Devoted" or approval_tier() == "Loyal">>
+    _: Already? Well. If you need me, you know where I'll be. #line:1a9796fd
+<<else>>
+    _: Suits me. #line:f5af6e23
+<<endif>>
+-> Yes. Go home. #line:e68ea389
+    <<dismiss>>
+-> No, stay. #line:eec64dcd
+    _: Make up your mind, then. #line:2fdc9eef
+===

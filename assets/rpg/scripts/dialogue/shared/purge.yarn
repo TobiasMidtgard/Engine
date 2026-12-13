@@ -1,0 +1,150 @@
+// Clearing a name (purge.rs, Round 54). One held by common fame may purge themselves: their
+// oath, and oath-helpers of good report who swear they believe it, at the shrine before the
+// court sits (canonical purgation). Not their own household, not anyone with a grudge or who
+// put the word about, not the reeve who judges it, not those who believe the word (set them
+// right first: word.yarn), and only those who know them. Too few, and they have failed of
+// purgation: sentenced as if it were proved. Then the slanderer can be put to penance: they
+// unsay it at the shrine before everyone (Council of Oxford, 1222: defamation is the church's
+// to punish). Oath, Swears, Purged, Failed, Penance and Forgiven are said over heads.
+// STAND-IN LINES.
+#status:stand_in
+
+// --------------------------------------------------------------------- said over heads
+
+title: Oath
+---
+_: I did not do it: the {purge_charge()}. So help me God, and these holy things. #line:fb6458d6
+===
+
+title: Swears
+---
+=> _: I believe in my conscience that {purge_for()} swears true. #line:cbf0c585
+=> _: I know {purge_for()}. The oath is clean, and I swear to it. #line:5a185474
+===
+
+title: Purged
+---
+_: With {purge_for()}, {purge_sworn_words()} have sworn. That is purgation. Let nobody say it again. #line:bec7deb3
+===
+
+title: Failed
+---
+_: The law asks {purge_need_words()}, and {purge_sworn_words()} swore. {purge_for()} has failed of purgation, and answers at noon as if it were proved. #line:7beefd22
+===
+
+title: Penance
+---
+_: I said {purge_said()}. I said it falsely, and I ask pardon of {purge_for()} before you all. #line:4aaafffc
+===
+
+title: Forgiven
+---
+_: Then it's unsaid. I forgive it. #line:2829d4a1
+===
+
+// ------------------------------------------------------------------------- the reeve
+
+title: ReevePurge
+topic: About {purge_for()}'s purgation.
+when: speaker_tag("reeve") and purge_open() and not purge_me()
+---
+_: Common fame holds {purge_for()}, and common fame isn't proof. The canon lets the accused purge themselves. #line:1d24e17d
+_: Their own oath that they didn't, and {purge_need_words()} neighbours of good report who swear they believe it. At {purge_where()}, at {purge_when()}. #line:4331b5bc
+-> Who can swear? #line:3f57ac45
+    _: Those who know {purge_for()}. Not their own house, not anyone with a grudge, not whoever started it, and not me: I judge it. #line:b162331d
+    _: And nobody who believes what's said. Set them right first, if you can. #line:cfbe3ae2
+-> And if too few come? #line:71e4fb30
+    _: Then {purge_for()} has failed of purgation, and I sentence it as if it were proved. #line:2861bc88
+===
+
+title: ReeveMyPurge
+topic: I'd purge myself of what they say of me.
+when: speaker_tag("reeve") and purge_can_offer_me()
+---
+<<purge_offer_me>>
+<<if ok()>>
+    _: Then find {purge_need_words()} who know you and think well of you, to swear with you. At {purge_where()}, at {purge_when()}. #line:0b1be66a
+<<else>>
+    _: {why()} #line:bf02091b
+<<endif>>
+===
+
+title: ReeveSue
+topic: {purge_suable()} should answer for what was said.
+when: speaker_tag("reeve") and purge_suable() != ""
+---
+_: Defamation is the church's to punish, and I'll see it done. #line:2108208a
+<<purge_sue>>
+<<if ok()>>
+    _: {purge_penance_due()}: in a white sheet, barefoot, a candle in hand, before the whole parish, and every word unsaid. #line:2a58fcd5
+<<else>>
+    _: {why()} #line:fd44267b
+<<endif>>
+===
+
+// ---------------------------------------------------------------------- the accused
+
+title: PurgeAccused
+topic: How many will swear for you?
+when: purge_accused()
+---
+<<if purge_agreed_words() == "none">>
+    _: None yet. Who'd swear for someone the whole West End talks about? #line:d5382897
+<<else>>
+    _: So far {purge_agreed_words()} will swear, and the reeve wants {purge_need_words()}. #line:3ef16b2c
+<<endif>>
+_: At {purge_where()}, at {purge_when()}. #line:ca7830c1
+===
+
+// ---------------------------------------------------------------- neighbours asked
+
+title: PurgeAsk
+topic: Will you swear for {purge_for()}?
+when: purge_open() and not purge_me() and not purge_accused() and (not purge_asked() or purge_ask_again())
+---
+<<purge_ask>>
+<<if purge_why() == "known">>
+    => _: I will. I've known {purge_for()} since we were children. #line:71fea35f
+    => _: I'll swear. {purge_for()} never cheated anyone I know of. #line:355b2dac
+<<elseif purge_why() == "kin">>
+    _: I'm of {purge_for()}'s own house. The reeve won't take my oath, and right not to. #line:46e42aef
+<<elseif purge_why() == "spite">>
+    _: Swear for {purge_for()}, who {purge_grudge()}? Ask someone else. #line:8886f635
+<<elseif purge_why() == "accuser">>
+    _: Swear for {purge_for()}? I'm the one saying it. #line:88afbf6d
+<<elseif purge_why() == "judge">>
+    _: I sit in judgement of it. Find others. #line:51985413
+<<elseif purge_why() == "believes">>
+    _: I'll not swear to what I've heard said of {purge_for()}. #line:11b7ec8a
+<<elseif purge_why() == "ill_fame">>
+    _: Me? Who'd take my oath now? #line:3a2b0da4
+<<elseif purge_why() == "stranger">>
+    _: I don't know {purge_for()} well enough to swear. #line:c25df120
+<<else>>
+    _: No. #line:74bdced5
+<<endif>>
+===
+
+title: PurgeAskMe
+topic: Will you swear with me?
+when: purge_open() and purge_me() and (not purge_asked() or purge_ask_again())
+---
+<<purge_ask>>
+<<if purge_why() == "known">>
+    _: I will. You've done right by me, and I'll say so before the reeve. #line:377acb58
+<<elseif purge_why() == "spite">>
+    _: Swear for you, who {purge_grudge()}? No. #line:ce7356a4
+<<elseif purge_why() == "believes">>
+    _: I'll not swear to what I've heard said of you. #line:0ed01a35
+<<elseif purge_why() == "accuser">>
+    _: Swear with you? I'm the one who says it. #line:5d0c9e71
+<<elseif purge_why() == "ill_fame">>
+    _: Me? Who'd take my oath now? #line:e81b4f26
+<<elseif purge_why() == "judge">>
+    _: I sit in judgement of it. Find others. #line:ede52b3e
+<<elseif purge_why() == "stranger">>
+    _: I hardly know you. I'll not swear for a stranger. #line:a0ac93a6
+<<else>>
+    _: No. #line:000e7c29
+<<endif>>
+===

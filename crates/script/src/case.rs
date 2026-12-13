@@ -219,6 +219,9 @@ pub struct Case {
     pub fame: String,
     pub fame_holds: bool,
     pub no_crime: bool,
+    /// Put to purgation and failed of it (Round 54, [`crate::purge`]): held as if proved,
+    /// whatever the talk does now.
+    pub failed_purgation: bool,
 }
 
 impl Case {
@@ -250,7 +253,7 @@ impl Case {
                 .iter()
                 .any(|a| a.stands() && a.names == self.named)
         } else {
-            self.fame_holds
+            self.fame_holds || self.failed_purgation
         };
         !stands
             || self.clues.iter().any(|c| c.found && c.clears == self.named)
@@ -512,7 +515,7 @@ pub(crate) fn place_name(world: &World, id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 
-fn place_at(world: &mut World, id: &str) -> Option<DVec3> {
+pub(crate) fn place_at(world: &mut World, id: &str) -> Option<DVec3> {
     let p = world
         .get_resource::<crate::quest_world::StoryWorld>()?
         .place(id)
@@ -700,7 +703,12 @@ fn court(world: &mut World, i: usize) {
     let c = world.resource::<Cases>().cases[i].clone();
     let id = c.id.clone();
     // Named by common fame, and nobody of good report says it any more: the reeve has nothing.
-    if c.held && !c.fame.is_empty() && !c.fame_holds && c.state != CaseState::Settled {
+    if c.held
+        && !c.fame.is_empty()
+        && !c.fame_holds
+        && !c.failed_purgation
+        && c.state != CaseState::Settled
+    {
         release(world, i, "the reeve heard no good report of it");
         let mut cs = world.resource_mut::<Cases>();
         cs.cases[i].ended_h = now;
@@ -1595,6 +1603,92 @@ pub(crate) fn clear_by_fame(world: &mut World, word: &str) -> bool {
         cs.cases[i].outcome = format!("{named} let go: the word came from spite");
     }
     true
+}
+
+/// The one held for a case by common fame purged themselves by oath (Round 54): let go, the
+/// case cleared. Whether they were held.
+pub(crate) fn clear_by_oath(world: &mut World, id: &str) -> bool {
+    let Some(i) = world.get_resource::<Cases>().and_then(|cs| cs.by_id(id)) else {
+        return false;
+    };
+    let c = world.resource::<Cases>().cases[i].clone();
+    if !c.held {
+        return false;
+    }
+    let now = game_hours(world);
+    release(world, i, "purged by oath");
+    let mut cs = world.resource_mut::<Cases>();
+    cs.cases[i].fame_holds = false;
+    cs.cases[i].ended_h = now;
+    cs.cases[i].outcome = format!("{} let go: purged by oath", c.named);
+    true
+}
+
+/// The one held is brought out of the cell to swear (Round 54): out by the guard room, sent to
+/// `at` (NPC AI's errand), still held for the court.
+pub(crate) fn to_oath(world: &mut World, id: &str, at: DVec3) {
+    let Some(i) = world.get_resource::<Cases>().and_then(|cs| cs.by_id(id)) else {
+        return;
+    };
+    let c = world.resource::<Cases>().cases[i].clone();
+    if !c.held {
+        return;
+    }
+    let Some(e) = crate::story::named(world, &c.named) else {
+        return;
+    };
+    let_out(world, e);
+    if let Some(out) = crate::bounty::lockup(world, &c.region).and_then(|c| c.guard_room) {
+        crate::quest_world::put_feet(world, e, out + DVec3::new(0.8, 0.0, 0.8));
+    }
+    if has_api(world, "npc.errand") {
+        let _ = call_api(
+            world,
+            "npc.errand",
+            json!({"who": e.to_bits(), "task": "go_to", "name": "case.oath",
+                   "at": [at.x, at.y, at.z]}),
+        );
+    }
+}
+
+/// Back in the cell after the oath failed (Round 54).
+pub(crate) fn back_to_cell(world: &mut World, id: &str) {
+    let Some(i) = world.get_resource::<Cases>().and_then(|cs| cs.by_id(id)) else {
+        return;
+    };
+    let c = world.resource::<Cases>().cases[i].clone();
+    if !c.held {
+        return;
+    }
+    let Some(e) = crate::story::named(world, &c.named) else {
+        return;
+    };
+    let_out(world, e);
+    if let Some(cell) = crate::bounty::lockup(world, &c.region) {
+        crate::quest_world::put_feet(world, e, cell.feet);
+        if has_api(world, "npc.errand") {
+            let _ = call_api(
+                world,
+                "npc.errand",
+                json!({"who": e.to_bits(), "task": "go_to", "name": "case.held",
+                       "at": [cell.feet.x, cell.feet.y, cell.feet.z]}),
+            );
+        }
+    }
+}
+
+/// The one held failed of purgation (Round 54): the case holds them for the court whatever
+/// the talk does now.
+pub(crate) fn failed_purgation(world: &mut World, id: &str) {
+    let Some(mut cs) = world.get_resource_mut::<Cases>() else {
+        return;
+    };
+    let Some(i) = cs.by_id(id) else {
+        return;
+    };
+    let named = cs.cases[i].named.clone();
+    cs.cases[i].failed_purgation = true;
+    cs.note(format!("{named} failed of purgation: held as if proved"));
 }
 
 /// After a load (or a skip past old messages): read only what comes next; a crime waiting on

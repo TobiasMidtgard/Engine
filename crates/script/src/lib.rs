@@ -344,6 +344,7 @@ pub mod bounty;
 pub mod bout;
 pub mod camera_fit;
 pub mod case;
+pub mod companion;
 mod convert;
 pub mod curve;
 pub mod cutscene;
@@ -369,6 +370,7 @@ mod math;
 pub mod mods;
 mod profiler;
 pub mod props;
+pub mod purge;
 pub mod quest_do;
 pub mod quest_errands;
 pub mod quest_play;
@@ -726,6 +728,8 @@ impl Plugin for ScriptPlugin {
         disguise::register(app);
         case::register(app);
         rumour::register(app);
+        purge::register(app);
+        companion::register(app);
         standing::register(app);
     }
 }

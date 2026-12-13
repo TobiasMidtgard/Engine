@@ -542,6 +542,66 @@ local Funcs: { [string]: (...any) -> any } = {
 	has_rpg = function(): boolean
 		return has_api("rpg.give")
 	end,
+	-- Clearing a name (purge.rs, Round 54). Of a purgation by id (a fame case's id, or
+	-- "purge_player"): purge_state(id) "open", "gathering", "swearing", "purged", "failed",
+	-- "withdrawn" ("" none); purge_agreed(id) how many will swear; purge_need(id) how many it
+	-- needs. penance_state(word) "due", "saying", "done", "refused" ("" none). Of the one open
+	-- (or being sworn now): purge_open(), purge_for() who swears, purge_charge() to what,
+	-- purge_need_words() / purge_agreed_words() / purge_sworn_words() ("four"), purge_where(),
+	-- purge_when(), purge_me() whether it is the player's own; purge_said() what the penance
+	-- unsays; purge_suable() whom a word's source could be put to penance ("" nobody);
+	-- purge_penance_due() who does penance where and when ("" none).
+	purge_state = function(id: string): string
+		return text_of(story_info("purge", text_of(id), "state"))
+	end,
+	purge_agreed = function(id: string): number
+		return tonumber(story_info("purge", text_of(id), "agreed")) or 0
+	end,
+	purge_need = function(id: string): number
+		return tonumber(story_info("purge", text_of(id), "need")) or 0
+	end,
+	penance_state = function(word: string): string
+		return text_of(story_info("purge", text_of(word), "penance"))
+	end,
+	purge_open = function(): boolean
+		return story_info("purge", nil, "open") == true
+	end,
+	purge_for = function(): string
+		return text_of(story_info("purge", nil, "for"))
+	end,
+	purge_charge = function(): string
+		return text_of(story_info("purge", nil, "charge"))
+	end,
+	purge_need_words = function(): string
+		return text_of(story_info("purge", nil, "need_words"))
+	end,
+	purge_agreed_words = function(): string
+		return text_of(story_info("purge", nil, "agreed_words"))
+	end,
+	purge_sworn_words = function(): string
+		return text_of(story_info("purge", nil, "sworn_words"))
+	end,
+	purge_where = function(): string
+		return text_of(story_info("purge", nil, "where"))
+	end,
+	purge_when = function(): string
+		return text_of(story_info("purge", nil, "when"))
+	end,
+	purge_me = function(): boolean
+		return story_info("purge", nil, "me") == true
+	end,
+	purge_can_offer_me = function(): boolean
+		return story_info("purge", nil, "can_offer_me") == true
+	end,
+	purge_said = function(): string
+		return text_of(story_info("purge", nil, "said"))
+	end,
+	purge_suable = function(): string
+		return text_of(story_info("purge", nil, "suable"))
+	end,
+	purge_penance_due = function(): string
+		return text_of(story_info("purge", nil, "penance_due"))
+	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
 	event = function(field: string?): any
@@ -732,6 +792,37 @@ local RUMOUR_TEXT: { [string]: boolean } = {
 	news_for = true,
 }
 
+-- Clearing a name (Round 54), of the speaker: what is a string or true/false.
+local PURGE_ASKS: { [string]: string } = {
+	purge_accused = "accused",
+	purge_asked = "asked",
+	purge_will = "will",
+	purge_why = "why",
+	purge_grudge = "grudge",
+	purge_ask_again = "ask_again",
+}
+
+-- Companions' talk (Round 54), of the speaker: what is a string, a number or true/false.
+local COMPANION_ASKS: { [string]: string } = {
+	hireable = "hireable",
+	hire_kind = "kind",
+	hire_wage = "wage",
+	hire_can = "can",
+	hire_cause = "cause",
+	in_my_party = "in_party",
+	approval = "approval",
+	approval_tier = "tier",
+	wage_days_paid = "days_paid",
+	wage_owed = "due",
+	companion_deed = "deed",
+	companion_deed_words = "deed_words",
+	companion_delta = "delta",
+	companion_why = "why",
+	companion_wage_due = "wage_due",
+}
+local COMPANION_TEXT = { kind = true, cause = true, tier = true, deed = true, deed_words = true, why = true }
+local COMPANION_NUMBER = { wage = true, approval = true, days_paid = true, delta = true, wage_due = true }
+
 local DEAD_ASKS: { [string]: string } = {
 	slain = "slain",
 	wergild = "wergild",
@@ -809,6 +900,40 @@ function Ops:call(name: string, ...: any): any
 			return text_of(v)
 		elseif CASE_NUMBER[what] then
 			return tonumber(v) or 0
+		end
+		return v == true
+	elseif COMPANION_ASKS[name] ~= nil then
+		-- Companions' talk (Round 54, companion.rs: the RPG's party), of the speaker. Hiring:
+		-- hireable() whether they'd travel with the player at all, hire_kind() "follower" (for a
+		-- wage) or "companion", hire_wage() chits a day, hire_can() whether they can come now,
+		-- hire_cause() why not ("with_you", "room": the player leads as many as they can,
+		-- "chits": too little money). With the party: in_my_party(), approval() -100..100,
+		-- approval_tier() Wary, Neutral, Friendly, Loyal, Devoted; wage_days_paid() days left
+		-- paid, wage_owed() whether their wage is due. Said over their head: companion_deed()
+		-- the deed ("theft"), companion_deed_words() ("a lock picked"), companion_delta() how
+		-- much approval moved, companion_why() why they part (dismissed, unpaid, left),
+		-- companion_wage_due() the wage that fell due.
+		local o = rawget(self, "owner")
+		local what = COMPANION_ASKS[name]
+		local v = if o ~= nil then story_info("companion", o, what) else nil
+		if COMPANION_TEXT[what] then
+			return text_of(v)
+		elseif COMPANION_NUMBER[what] then
+			return tonumber(v) or 0
+		end
+		return v == true
+	elseif PURGE_ASKS[name] ~= nil then
+		-- Clearing a name (Round 54), of the speaker: purge_accused() whether they are the one
+		-- to swear, purge_asked() whether the player asked them to swear with them,
+		-- purge_will() whether they will, purge_why() why or why not (known, kin, spite,
+		-- accuser, judge, believes, ill_fame, stranger, dead), purge_grudge() their grudge in
+		-- their words, purge_ask_again() whether they refused for believing the word and have
+		-- since been set right.
+		local o = rawget(self, "owner")
+		local what = PURGE_ASKS[name]
+		local v = if o ~= nil then story_info("purge", o, what) else nil
+		if what == "why" or what == "grudge" then
+			return text_of(v)
 		end
 		return v == true
 	elseif RUMOUR_ASKS[name] ~= nil then
@@ -1714,6 +1839,10 @@ function Run:settle(spec: any, text: string, forced: boolean?, screen: boolean?,
 			warn_log(`rpg.use_skill: {err}`)
 		end
 	end
+	-- A lie is a deed the party sees (Round 54, companion.rs): each member weighs deceit.
+	if spec.skill == "lie" then
+		pcall(call_api, "story.companion", { act = "deed", deed = "deceit" })
+	end
 	story_event({
 		kind = "check",
 		target = if self.owner then self.owner.name else "",
@@ -2130,6 +2259,39 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	rumour_expose = function(c): any
 		return c:service("story.rumour", { act = "expose", guard = c.owner and c.owner.name }, false)
 	end,
+	-- Clearing a name (Round 54): `<<purge_ask>>` asks the speaker to swear with the one put
+	-- to purgation (ok() whether they will; purge_why() says why); `<<purge_offer_me>>` the
+	-- player asks to purge themselves of what common fame says of them; `<<purge_sue>>` puts
+	-- the source of a word shown to be spite (or of one purged) to penance.
+	purge_ask = function(c): any
+		return c:service("story.purge", { act = "ask", who = c.owner and c.owner.name }, false)
+	end,
+	purge_offer_me = function(c): any
+		return c:service("story.purge", { act = "offer", who = "player" }, false)
+	end,
+	purge_sue = function(c, word: any): any
+		return c:service("story.purge", { act = "sue", word = if word ~= nil then text_of(word) else nil }, false)
+	end,
+	-- Companions (Round 54, the RPG's party): `<<recruit 3>>` takes the speaker on, paid that
+	-- many days ahead (ok() whether they came; why() why not); `<<pay_wage 3>>` pays the
+	-- speaker more days; `<<dismiss>>` parts with them; `<<approve 5>>` moves the speaker's
+	-- approval for what the player chose in talk; `<<party_deed deceit>>` a deed every member
+	-- sees, weighed by their likes.
+	recruit = function(c, days: any): any
+		return c:service("rpg.recruit", { who = c.owner and c.owner.name, days = tonumber(days) or 1 }, false)
+	end,
+	pay_wage = function(c, days: any): any
+		return c:service("rpg.pay_wage", { who = c.owner and c.owner.name, days = tonumber(days) or 1 }, false)
+	end,
+	dismiss = function(c): any
+		return c:service("rpg.dismiss", { who = c.owner and c.owner.name }, false)
+	end,
+	approve = function(c, delta: any): any
+		return c:service("rpg.approve", { who = c.owner and c.owner.name, delta = tonumber(delta) or 0, deed = "story" }, false)
+	end,
+	party_deed = function(c, deed: any): any
+		return c:service("story.companion", { act = "deed", deed = text_of(deed) }, false)
+	end,
 	-- `<<pay_wergild>>`: the wergild of a murder, paid to the slain's household (the speaker,
 	-- if one of it; else the nearest of them, as at the watch's stop).
 	pay_wergild = function(c): any
@@ -2334,6 +2496,9 @@ function Run:service(api_name: string, args: any, screen: boolean): any
 	local ok, res = pcall(call_api, api_name, args)
 	if not ok then
 		warn_log(`{api_name}: {res}`)
+		-- What stopped it, in words (an API's error says why not).
+		self.service_why = string.gsub(tostring(res), "^.-:%d+: ", "")
+		self.dirty = true
 		return nil
 	end
 	self.service_ok = type(res) ~= "table" or res.ok ~= false

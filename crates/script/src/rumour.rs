@@ -1489,6 +1489,128 @@ pub fn step(world: &mut World) {
     world.resource_mut::<Rumours>().next_h = next + due as f64 * TICK_H;
 }
 
+// ------------------------------------------------------------- for clearing a name (purge.rs)
+
+/// Why `who` would speak ill of `against` ("" no grudge): the places files' and run time's.
+pub(crate) fn grudge_of(world: &World, who: &str, against: &str) -> String {
+    grudge(&all_grudges(world), who, against)
+}
+
+/// Whether `a` and `b` are of one household (NPC AI's residents', else the story's homes).
+pub(crate) fn same_home(world: &mut World, a: &str, b: &str) -> bool {
+    kin(&folk(world), a, b)
+}
+
+/// Whether `who` holds a word against `subject` and believes it (not set right).
+pub(crate) fn believes(world: &World, who: &str, subject: &str) -> bool {
+    world.get_resource::<Rumours>().is_some_and(|rs| {
+        rs.rumours.iter().any(|r| {
+            r.good < 0
+                && r.holder(who)
+                    .is_some_and(|h| h.subject == subject && !h.right)
+        })
+    })
+}
+
+/// Whether the reeve has been shown `who` spoke from spite, in any word.
+pub(crate) fn exposed_anywhere(world: &World, who: &str) -> bool {
+    world.get_resource::<Rumours>().is_some_and(|rs| {
+        rs.rumours
+            .iter()
+            .any(|r| r.exposed.iter().any(|x| x == who))
+    })
+}
+
+/// A word's source, as far as anyone knows: who put it about, else the spiteful the reeve
+/// was shown, else whom the player traced it to ("" nobody).
+pub(crate) fn source_of(world: &World, word: &str) -> String {
+    let Some(rs) = world.get_resource::<Rumours>() else {
+        return String::new();
+    };
+    let Some(r) = rs.by_id(word).map(|i| &rs.rumours[i]) else {
+        return String::new();
+    };
+    if !r.started.is_empty() {
+        r.started.clone()
+    } else if let Some(x) = r.exposed.first() {
+        x.clone()
+    } else {
+        r.source_found.clone()
+    }
+}
+
+/// Who started a word, as far as the player or the reeve knows (traced back to them, or shown
+/// to the reeve as spite): whom the word can be laid at.
+pub(crate) fn known_source(world: &World, word: &str) -> String {
+    let Some(rs) = world.get_resource::<Rumours>() else {
+        return String::new();
+    };
+    let Some(r) = rs.by_id(word).map(|i| &rs.rumours[i]) else {
+        return String::new();
+    };
+    r.exposed
+        .first()
+        .cloned()
+        .unwrap_or_else(|| r.source_found.clone())
+}
+
+/// Whom a word is said of: its common fame now, else the last it was, else whom it is about.
+pub(crate) fn subject_of(world: &World, word: &str) -> String {
+    let Some(rs) = world.get_resource::<Rumours>() else {
+        return String::new();
+    };
+    let Some(r) = rs.by_id(word).map(|i| &rs.rumours[i]) else {
+        return String::new();
+    };
+    if !r.fame.is_empty() {
+        r.fame.clone()
+    } else if let Some(x) = r.was_fame.last() {
+        x.clone()
+    } else {
+        r.about.clone()
+    }
+}
+
+/// What the word says, at its fullest, of whom it is said ("sold three pots of tin ...").
+pub(crate) fn full_phrase(world: &World, word: &str) -> String {
+    let now = game_hours(world);
+    let Some(rs) = world.get_resource::<Rumours>() else {
+        return String::new();
+    };
+    let Some(r) = rs.by_id(word).map(|i| &rs.rumours[i]) else {
+        return String::new();
+    };
+    // The fullest but its when (said again days later, "today" would be wrong).
+    let h = Heard {
+        subject: r.about.clone(),
+        amount: r.amount,
+        level: usize::from(r.levels.len() > 1),
+        ..Default::default()
+    };
+    phrase(r, &h, now)
+}
+
+/// Everyone who holds the word set right (`by`: an oath sworn, a penance done): nobody of
+/// good report says it now, and it is no longer common fame once the story reckons.
+pub(crate) fn unsay(world: &mut World, word: &str, by: &str) {
+    let Some(mut rs) = world.get_resource_mut::<Rumours>() else {
+        return;
+    };
+    let Some(i) = rs.by_id(word) else {
+        return;
+    };
+    let mut n = 0;
+    for h in rs.rumours[i].heard.iter_mut() {
+        if h.who != PLAYER && !h.right {
+            h.right = true;
+            h.right_by = by.to_string();
+            n += 1;
+        }
+    }
+    let title = rs.rumours[i].title.clone();
+    rs.note(format!("{title}: unsaid by {by} ({n} set right)"));
+}
+
 // ------------------------------------------------------------------------ the player's part
 
 /// The word a talk with `who` is about: the one asked of last (within two minutes), else the

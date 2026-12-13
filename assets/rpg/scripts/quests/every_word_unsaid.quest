@@ -1,0 +1,33 @@
+{
+  "id": "every_word_unsaid",
+  "title": "Every Word Unsaid",
+  "kind": "side",
+  "giver": "Corwen",
+  "giver_title": "Coppersmith and fiddler",
+  "region": "the Valley",
+  "summary": "Corwen is free of what they said of him, but the word is still about. Defamation is the church's to punish (Council of Oxford, 1222): once the reeve knows the word was spite, or Corwen has purged himself, whoever started it can be put to penance (purge.rs, Round 54). The next morning at the shrine, in a white sheet with a candle, they unsay it before everyone and ask pardon; Corwen forgives it, and nobody holds the word any more. STAND-IN: every line.",
+  "start_when": "quest_done(\"what_they_say\") and purge_suable() != \"\"",
+  "from_game": {
+    "penance_corwen_tin": "the penance for the word (purge.rs): due, saying, done, refused"
+  },
+  "start": "sue",
+  "stages": [
+    {
+      "id": "sue",
+      "log": "Gerda Lowe put it about that Corwen sold tin for copper, out of spite. The reeve can make whoever started a word unsay it in church.",
+      "objectives": [
+        { "text": "Ask the reeve to put Gerda Lowe to penance", "at": "Aldous Penn", "done_when": "$penance_corwen_tin != \"\"" },
+        { "text": "Be at the shrine when it's unsaid", "done_when": "$penance_corwen_tin == \"done\"" }
+      ],
+      "next": [
+        { "to": "unsaid", "when": "$penance_corwen_tin == \"done\"" },
+        { "to": "refused", "when": "$penance_corwen_tin == \"refused\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "unsaid", "complete": true, "log": "Gerda Lowe stood at the shrine in a white sheet and unsaid it before the West End. Corwen forgave it. Nobody says it now.", "position": [420, 0] },
+    { "id": "refused", "complete": true, "log": "Gerda Lowe would not come to the shrine, and the reeve has put her out of the church until she does. The West End knows why.", "position": [420, 150] }
+  ],
+  "rewards": { "xp": 30 },
+  "track": true
+}

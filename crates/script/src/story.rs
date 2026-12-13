@@ -3824,6 +3824,12 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "rumour" => {
                         crate::rumour::info(w, b.as_deref().unwrap_or_default(), ent, &text)
                     }
+                    // Clearing a name (purge.rs): story_info("purge", owner or id, what).
+                    "purge" => crate::purge::info(w, b.as_deref().unwrap_or_default(), ent, &text),
+                    // Companions' talk (companion.rs): story_info("companion", owner, what).
+                    "companion" => {
+                        crate::companion::info(w, b.as_deref().unwrap_or_default(), ent, &text)
+                    }
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3876,6 +3882,8 @@ pub(crate) fn run_story(world: &mut World) {
     crate::case::step(world);
     // And what people say of it all, passed on each quarter hour.
     crate::rumour::step(world);
+    crate::purge::step(world);
+    crate::companion::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

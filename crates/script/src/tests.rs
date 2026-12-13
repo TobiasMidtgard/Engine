@@ -17837,3 +17837,867 @@ fn the_world_starts_words_and_the_player_overhears_and_passes_them_on() {
     let w2 = word_of(&mut app, "corwen_tin");
     assert_eq!(w2["heard"], w["heard"]);
 }
+
+// ------------------------------------------------------------- clearing a name (purge.rs)
+
+/// The word town with purge.yarn, Every Word Unsaid and St Wenna's shrine by the green.
+fn purge_town() -> LawTown {
+    let mut t = word_town();
+    t._folder.write(
+        "dialogue/shared/purge.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/purge.yarn"),
+    );
+    t._folder.write(
+        "quests/every_word_unsaid.quest",
+        include_str!("../../../assets/rpg/scripts/quests/every_word_unsaid.quest"),
+    );
+    t._folder.write(
+        "places/shrine.places",
+        r#"{
+  "places": [
+    { "id": "westend.shrine", "name": "St Wenna's shrine", "kind": "shrine", "region": "Brookfield", "at": [-45, 0, 45], "radius": 4 }
+  ]
+}"#,
+    );
+    t.app.update_n(20);
+    t
+}
+
+fn purges(app: &mut App) -> Value {
+    call_api(&mut app.world, "story.purge", json!({})).unwrap()
+}
+
+/// Talks with `owner` from `node` of purge.yarn up to its options or its end: the lines said.
+fn purge_talk(app: &mut App, owner: &str, node: &str) -> Vec<String> {
+    let run = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/purge.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..200 {
+        app.update_n(1);
+        let now = story_now(app);
+        if now.is_null() || now["waiting"] == "options" {
+            break;
+        }
+    }
+    app.update_n(2);
+    // That conversation's lines (a bark said meanwhile is a run of its own).
+    let id = run["id"].as_u64().unwrap_or_else(|| panic!("{run}"));
+    let r = call_api(&mut app.world, "story.state", json!({"id": id})).unwrap();
+    r["lines"]
+        .as_array()
+        .map(|ls| {
+            ls.iter()
+                .map(|l| l["text"].as_str().unwrap_or_default().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `frames` frames, and every line said over a head meanwhile (speaker, text), in order.
+fn barks_for(app: &mut App, frames: usize) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for _ in 0..frames {
+        app.update_n(1);
+        let b = call_api(&mut app.world, "story.state", json!({})).unwrap()["barks"].clone();
+        for x in b.as_array().cloned().unwrap_or_default() {
+            let pair = (
+                x["speaker"].as_str().unwrap_or_default().to_string(),
+                x["text"].as_str().unwrap_or_default().to_string(),
+            );
+            if !pair.1.is_empty() && !out.contains(&pair) {
+                out.push(pair);
+            }
+        }
+    }
+    out
+}
+
+/// On to the next `hour` o'clock, the words going round as it passes.
+fn pass_to(app: &mut App, hour: f64) {
+    let h = crate::quest_world::game_hours(&app.world);
+    pass_hours(app, (hour - h).rem_euclid(24.0));
+}
+
+fn ask_to_swear(app: &mut App, who: &str) -> (String, Vec<String>) {
+    let lines = purge_talk(app, who, "PurgeAsk");
+    let p = purges(app)["purges"]
+        .as_array()
+        .unwrap()
+        .last()
+        .cloned()
+        .unwrap();
+    let why = p["helpers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["who"] == who)
+        .map(|h| h["why"].as_str().unwrap_or_default().to_string())
+        .unwrap_or_default();
+    (why, lines)
+}
+
+/// What They Say, the other way out: held on common fame, Corwen may purge himself. Not his
+/// own house, not Gerda who started it, not Rolf who bears him a grudge, not the reeve who
+/// judges it, and not those who believe it till they are set right. Four who will swear come
+/// to St Wenna's shrine at ten; the oaths are said over their heads, the reeve lets him go and
+/// the word is unsaid. Then Gerda, traced as its source, is put to penance and unsays it there.
+#[test]
+fn four_neighbours_swear_with_corwen_at_the_shrine_and_gerda_does_penance() {
+    let LawTown {
+        mut app,
+        _folder: _keep,
+        ..
+    } = purge_town();
+    night_at(&mut app, 14.0);
+    call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    crate::story::start_quest(&mut app.world, "what_they_say", None).unwrap();
+    app.update_n(4);
+    pass_hours(&mut app, 4.0);
+    assert_eq!(cases(&mut app)["cases"][0]["held"], true);
+
+    // Held on common fame: put to purgation, four oath-helpers at the shrine at ten.
+    let p = purges(&mut app)["purges"][0].clone();
+    assert_eq!(p["id"], "fame_corwen_tin", "{p}");
+    assert_eq!(p["who"], "Corwen", "{p}");
+    assert_eq!(p["need"], 4, "{p}");
+    assert_eq!(p["state"], "open", "{p}");
+    assert_eq!(p["place_name"], "St Wenna's shrine", "{p}");
+    assert_eq!(p["charge"], "false sale of tin as copper", "{p}");
+    let due = p["due_h"].as_f64().unwrap();
+    assert!((due.rem_euclid(24.0) - 10.0).abs() < 1e-6, "{due}");
+
+    // The reeve says how.
+    let (_, topics) = greeting(&mut app, "Aldous Penn");
+    assert!(
+        topics.iter().any(|t| t == "About Corwen's purgation."),
+        "{topics:?}"
+    );
+    let lines = purge_talk(&mut app, "Aldous Penn", "ReevePurge");
+    assert!(
+        lines.contains(
+            &"Their own oath that they didn't, and four neighbours of good report who swear they believe it. At St Wenna's shrine, at ten o'clock in the morning."
+                .to_string()
+        ),
+        "{lines:?}"
+    );
+    let lines = word_choose(&mut app, "Who can swear?", None);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Those who know Corwen.")),
+        "{lines:?}"
+    );
+
+    // Who won't, and why.
+    for (who, why, line) in [
+        (
+            "Edda Brand",
+            "kin",
+            "I'm of Corwen's own house. The reeve won't take my oath, and right not to.",
+        ),
+        (
+            "Gerda Lowe",
+            "accuser",
+            "Swear for Corwen? I'm the one saying it.",
+        ),
+        (
+            "Rolf Brisk",
+            "spite",
+            "Swear for Corwen, who fiddles under our window till midnight? Ask someone else.",
+        ),
+        (
+            "Aldous Penn",
+            "judge",
+            "I sit in judgement of it. Find others.",
+        ),
+    ] {
+        let (w, lines) = ask_to_swear(&mut app, who);
+        assert_eq!(w, why, "{who}: {lines:?}");
+        assert!(lines.contains(&line.to_string()), "{who}: {lines:?}");
+    }
+    // Hild heard it said and won't swear against it.
+    let (w, lines) = ask_to_swear(&mut app, "Hild Saddler");
+    assert_eq!(w, "believes", "{lines:?}");
+    assert!(
+        lines.contains(&"I'll not swear to what I've heard said of Corwen.".to_string()),
+        "{lines:?}"
+    );
+    // Set right (word.yarn), she can be asked again, and will.
+    word_talk(&mut app, "Hild Saddler", "WordTalk");
+    word_choose(&mut app, "That's not how it was.", Some(true));
+    let (_, topics) = greeting(&mut app, "Hild Saddler");
+    assert!(
+        topics.iter().any(|t| t == "Will you swear for Corwen?"),
+        "{topics:?}"
+    );
+    let (w, lines) = ask_to_swear(&mut app, "Hild Saddler");
+    assert_eq!(w, "known", "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("I will.") || l.starts_with("I'll swear.")),
+        "{lines:?}"
+    );
+    // Three more, set right first where they believe it.
+    for who in ["Merrit Penn", "Cobb Marsh", "Una Vell"] {
+        let (w, _) = ask_to_swear(&mut app, who);
+        if w == "believes" {
+            call_api(
+                &mut app.world,
+                "story.rumour",
+                json!({"act": "right", "who": who}),
+            )
+            .unwrap();
+            let (w, lines) = ask_to_swear(&mut app, who);
+            assert_eq!(w, "known", "{who}: {lines:?}");
+        } else {
+            assert_eq!(w, "known", "{who}");
+        }
+    }
+    let facts = call_api(&mut app.world, "story.facts", json!({})).unwrap()["facts"].clone();
+    assert_eq!(facts["purge_fame_corwen_tin_agreed"], 4, "{facts}");
+    let lines = purge_talk(&mut app, "Corwen", "PurgeAccused");
+    assert!(
+        lines.contains(&"So far four will swear, and the reeve wants four.".to_string()),
+        "{lines:?}"
+    );
+    // Gerda traced as the source (as word.yarn's asking would).
+    call_api(
+        &mut app.world,
+        "story.rumour",
+        json!({"act": "asked", "who": "Gerda Lowe"}),
+    )
+    .unwrap();
+
+    // Ten o'clock: the oaths, over each head.
+    pass_to(&mut app, 10.02);
+    let said = barks_for(&mut app, 700);
+    assert_eq!(
+        said[0],
+        (
+            "Corwen".to_string(),
+            "I did not do it: the false sale of tin as copper. So help me God, and these holy things."
+                .to_string()
+        ),
+        "{said:?}"
+    );
+    let swore: Vec<&str> = said
+        .iter()
+        .filter(|(_, t)| {
+            t == "I believe in my conscience that Corwen swears true."
+                || t == "I know Corwen. The oath is clean, and I swear to it."
+        })
+        .map(|(w, _)| w.as_str())
+        .collect();
+    assert_eq!(swore.len(), 4, "{said:?}");
+    for who in ["Hild Saddler", "Merrit Penn", "Cobb Marsh", "Una Vell"] {
+        assert!(swore.contains(&who), "{who}: {said:?}");
+    }
+    assert_eq!(
+        said.last().unwrap(),
+        &(
+            "Aldous Penn".to_string(),
+            "With Corwen, four have sworn. That is purgation. Let nobody say it again.".to_string()
+        ),
+        "{said:?}"
+    );
+    app.update_n(10);
+    let p = purges(&mut app)["purges"][0].clone();
+    assert_eq!(p["state"], "purged", "{p}");
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["held"], false, "{c}");
+    assert_eq!(c["outcome"], "Corwen let go: purged by oath", "{c}");
+    // Nobody of good report says it now.
+    let w = word_of(&mut app, "corwen_tin");
+    for h in w["heard"].as_array().unwrap() {
+        assert!(h["who"] == "player" || h["right"] == true, "{w}");
+    }
+    assert_eq!(happened(&app, "purged").last().unwrap().item, "false_wares");
+    let q = quest(&mut app, "what_they_say");
+    assert_eq!(q["state"], "completed", "{q}");
+    assert!(
+        app.world.resource::<crate::story::QuestBook>().runs["what_they_say"]
+            .passed
+            .contains(&"purged".to_string())
+    );
+
+    // Gerda answers for it.
+    app.update_n(10);
+    let q = quest(&mut app, "every_word_unsaid");
+    assert_eq!(q["state"], "active", "{q}");
+    let (_, topics) = greeting(&mut app, "Aldous Penn");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "Gerda Lowe should answer for what was said."),
+        "{topics:?}"
+    );
+    let lines = purge_talk(&mut app, "Aldous Penn", "ReeveSue");
+    assert!(
+        lines.contains(
+            &"Gerda Lowe does penance at St Wenna's shrine, at nine o'clock in the morning: in a white sheet, barefoot, a candle in hand, before the whole parish, and every word unsaid."
+                .to_string()
+        ),
+        "{lines:?}"
+    );
+    let facts = call_api(&mut app.world, "story.facts", json!({})).unwrap()["facts"].clone();
+    assert_eq!(facts["penance_corwen_tin"], "due", "{facts}");
+    pass_to(&mut app, 9.02);
+    let said = barks_for(&mut app, 300);
+    assert!(
+        said.contains(&(
+            "Gerda Lowe".to_string(),
+            "I said Corwen sold three pots of tin washed with copper for good copper, on the green. I said it falsely, and I ask pardon of Corwen before you all."
+                .to_string()
+        )),
+        "{said:?}"
+    );
+    assert!(
+        said.contains(&(
+            "Corwen".to_string(),
+            "Then it's unsaid. I forgive it.".to_string()
+        )),
+        "{said:?}"
+    );
+    app.update_n(10);
+    let facts = call_api(&mut app.world, "story.facts", json!({})).unwrap()["facts"].clone();
+    assert_eq!(facts["penance_corwen_tin"], "done", "{facts}");
+    let q = quest(&mut app, "every_word_unsaid");
+    assert_eq!(q["state"], "completed", "{q}");
+}
+
+/// Too few come: the reeve says so over his head, Corwen goes back to the cell having failed of
+/// purgation, the talk can't let him off now (spite shown after does nothing), and the noon
+/// court sentences him as if it were proved. A save between asking and swearing keeps who
+/// agreed.
+#[test]
+fn too_few_swear_and_corwen_answers_at_noon_as_if_it_were_proved() {
+    let LawTown {
+        mut app,
+        _folder: _keep,
+        ..
+    } = purge_town();
+    night_at(&mut app, 14.0);
+    call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    crate::story::start_quest(&mut app.world, "what_they_say", None).unwrap();
+    app.update_n(4);
+    pass_hours(&mut app, 4.0);
+    for who in ["Merrit Penn", "Cobb Marsh"] {
+        call_api(
+            &mut app.world,
+            "story.rumour",
+            json!({"act": "right", "who": who}),
+        )
+        .unwrap();
+        let (w, _) = ask_to_swear(&mut app, who);
+        assert_eq!(w, "known", "{who}");
+    }
+    // Kept over a save.
+    let saved = crate::quest_play::save_state(&app.world);
+    app.world.insert_resource(crate::purge::Purges::default());
+    crate::quest_play::load_state(&mut app.world, &saved).unwrap();
+    app.update_n(2);
+    let p = purges(&mut app)["purges"][0].clone();
+    assert_eq!(p["helpers"].as_array().unwrap().len(), 2, "{p}");
+
+    pass_to(&mut app, 10.02);
+    let said = barks_for(&mut app, 500);
+    assert_eq!(
+        said.last().unwrap(),
+        &(
+            "Aldous Penn".to_string(),
+            "The law asks four, and two swore. Corwen has failed of purgation, and answers at noon as if it were proved."
+                .to_string()
+        ),
+        "{said:?}"
+    );
+    app.update_n(6);
+    let p = purges(&mut app)["purges"][0].clone();
+    assert_eq!(p["state"], "failed", "{p}");
+    assert_eq!(p["outcome"], "two of four swore", "{p}");
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["held"], true, "{c}");
+    assert_eq!(c["failed_purgation"], true, "{c}");
+    assert_eq!(happened(&app, "purge_failed").len(), 1);
+    // The word set right everywhere now changes nothing: he answers at noon.
+    crate::rumour::unsay(&mut app.world, "corwen_tin", "test");
+    app.update_n(6);
+    assert_eq!(cases(&mut app)["cases"][0]["held"], true);
+    wait_until_court(&mut app);
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["state"], "punished", "{c}");
+}
+
+/// The player of ill fame (common fame says the outlander took Rolf's hens, and the watch
+/// has charged it) asks the reeve to purge themselves: those who think well of them and don't
+/// believe it will swear, a stranger won't, nor Rolf who bears a grudge. Sworn, the charge is
+/// struck off.
+#[test]
+fn the_player_purges_themselves_with_those_who_think_well_of_them() {
+    use engine_world::RegardTier;
+    let LawTown {
+        mut app,
+        _folder: _keep,
+        player,
+        ..
+    } = purge_town();
+    night_at(&mut app, 14.0);
+    call_api(
+        &mut app.world,
+        "story.rumour",
+        json!({"act": "start", "id": "outlander_hens", "title": "The outlander's hens",
+               "about": "player", "by": "Rolf Brisk", "lie": true, "crime": "theft",
+               "what": "hens", "place": "westend.green", "hour": 13, "amount": 2, "fame_n": 3,
+               "levels": ["took {amount} of Rolf's hens off the green {when}",
+                          "took {amount} of Rolf's hens", "{hard}"],
+               "hard": ["is a thief"],
+               "grudges": [{"who": "Rolf Brisk", "against": "player",
+                            "why": "looked at my hens"}]}),
+    )
+    .unwrap();
+    for _ in 0..12 {
+        if word_of(&mut app, "outlander_hens")["fame"] == "player" {
+            break;
+        }
+        pass_hours(&mut app, 1.0);
+    }
+    assert_eq!(word_of(&mut app, "outlander_hens")["fame"], "player");
+    let l = law(&mut app);
+    let charges = l["regions"]["Brookfield"]["charges"].clone();
+    assert!(
+        charges
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["crime"] == "theft"),
+        "{l}"
+    );
+    // Who thinks well of the player.
+    for who in ["Hild Saddler", "Merrit Penn", "Cobb Marsh", "Una Vell"] {
+        let e = crate::story::named(&mut app.world, who).unwrap();
+        think(&mut app, e, player, RegardTier::Respected, false);
+    }
+
+    let (_, topics) = greeting(&mut app, "Aldous Penn");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "I'd purge myself of what they say of me."),
+        "{topics:?}"
+    );
+    let lines = purge_talk(&mut app, "Aldous Penn", "ReeveMyPurge");
+    assert!(
+        lines.contains(
+            &"Then find four who know you and think well of you, to swear with you. At St Wenna's shrine, at ten o'clock in the morning."
+                .to_string()
+        ),
+        "{lines:?}"
+    );
+    let p = purges(&mut app)["purges"][0].clone();
+    assert_eq!(p["who"], "player", "{p}");
+    assert_eq!(p["crime"], "theft", "{p}");
+
+    let ask = |app: &mut App, who: &str| -> (String, Vec<String>) {
+        let lines = purge_talk(app, who, "PurgeAskMe");
+        let p = purges(app)["purges"][0].clone();
+        let why = p["helpers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|h| h["who"] == who)
+            .map(|h| h["why"].as_str().unwrap_or_default().to_string())
+            .unwrap_or_default();
+        (why, lines)
+    };
+    let (w, lines) = ask(&mut app, "Rolf Brisk");
+    assert_eq!(w, "accuser", "{lines:?}");
+    assert_eq!(lines, vec!["Swear with you? I'm the one who says it."]);
+    let (w, lines) = ask(&mut app, "Orm Saddler");
+    assert!(w == "stranger" || w == "believes", "{w}: {lines:?}");
+    for who in ["Hild Saddler", "Merrit Penn", "Cobb Marsh", "Una Vell"] {
+        let (mut w, mut lines) = ask(&mut app, who);
+        if w == "believes" {
+            call_api(
+                &mut app.world,
+                "story.rumour",
+                json!({"act": "right", "who": who}),
+            )
+            .unwrap();
+            (w, lines) = ask(&mut app, who);
+        }
+        assert_eq!(w, "known", "{who}: {lines:?}");
+        assert!(
+            lines.contains(
+                &"I will. You've done right by me, and I'll say so before the reeve.".to_string()
+            ),
+            "{lines:?}"
+        );
+    }
+    pass_to(&mut app, 10.02);
+    let said = barks_for(&mut app, 700);
+    assert!(
+        said.iter().any(|(_, t)| t
+            == "I did not do it: the theft. So help me God, and these holy things."),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|(_, t)| t
+            == "With the outlander, four have sworn. That is purgation. Let nobody say it again."),
+        "{said:?}"
+    );
+    app.update_n(6);
+    assert_eq!(purges(&mut app)["purges"][0]["state"], "purged");
+    let l = law(&mut app);
+    assert!(
+        !l["regions"]["Brookfield"]["charges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["crime"] == "theft"),
+        "{l}"
+    );
+}
+
+// ------------------------------------------------------------- companions' talk (companion.rs)
+
+/// The lines of the conversation `story.start` returned (a bark said meanwhile is its own run).
+fn run_lines(app: &mut App, run: &Value) -> Vec<String> {
+    let id = run["id"].as_u64().unwrap_or_else(|| panic!("{run}"));
+    let r = call_api(&mut app.world, "story.state", json!({"id": id})).unwrap();
+    r["lines"]
+        .as_array()
+        .map(|ls| {
+            ls.iter()
+                .map(|l| l["text"].as_str().unwrap_or_default().to_string())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The RPG's party as the story sees it (`rpg.hire_terms`, `rpg.recruit`, `rpg.party`,
+/// `rpg.approve`, `rpg.pay_wage`, `rpg.dismiss`), standing in for engine_rpg's: Hob Garrow
+/// asks 10 chits a day, likes drink and minds deceit; each change is told as the RPG tells it.
+fn stand_in_party(app: &mut App, player: Entity, chits: u64) -> Arc<std::sync::Mutex<Value>> {
+    use bevy_ecs::message::Messages;
+    let party = Arc::new(std::sync::Mutex::new(
+        json!({"members": [], "chits": chits, "paid": 0}),
+    ));
+    fn tier(a: i64) -> &'static str {
+        match a {
+            a if a < -20 => "Wary",
+            a if a < 25 => "Neutral",
+            a if a < 50 => "Friendly",
+            a if a < 80 => "Loyal",
+            _ => "Devoted",
+        }
+    }
+    fn told(world: &mut World, kind: &str, actor: Entity, target: Entity, item: &str, n: f64) {
+        world
+            .resource_mut::<Messages<engine_world::StoryEvent>>()
+            .write(engine_world::StoryEvent {
+                kind: kind.into(),
+                actor: Some(actor),
+                target: Some(target),
+                item: item.into(),
+                place: String::new(),
+                amount: n,
+            });
+    }
+    fn who(world: &mut World, args: &Value) -> Result<(Entity, String), String> {
+        let e = match &args["who"] {
+            Value::Number(n) => Entity::from_bits(n.as_u64().unwrap()),
+            Value::String(s) => crate::story::named(world, s).ok_or("nobody")?,
+            _ => return Err("who?".into()),
+        };
+        Ok((e, crate::case::name_of(world, e)))
+    }
+    {
+        let party = party.clone();
+        app.register_api("rpg.hire_terms", "test", "{}", move |world, args| {
+            let (_, name) = who(world, &args)?;
+            if name != "Hob Garrow" {
+                return Ok(json!({"can": false, "why": "They won't travel with you."}));
+            }
+            let p = party.lock().unwrap();
+            let in_party = p["members"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|m| m["name"] == name);
+            let room = 1 - p["members"].as_array().unwrap().len().min(1);
+            let can = !in_party && room > 0 && p["chits"].as_u64().unwrap() >= 10;
+            Ok(
+                json!({"kind": "follower", "wage": 10, "style": "tank", "in_party": in_party,
+                      "room_left": room, "can": can, "why": ""}),
+            )
+        });
+    }
+    {
+        let party = party.clone();
+        app.register_api("rpg.recruit", "test", "{}", move |world, args| {
+            let (e, name) = who(world, &args)?;
+            let days = args["days"].as_u64().unwrap_or(1);
+            {
+                let mut p = party.lock().unwrap();
+                let have = p["chits"].as_u64().unwrap();
+                if have < 10 * days {
+                    return Err(format!(
+                        "They ask {} chits, and you have {have}.",
+                        10 * days
+                    ));
+                }
+                p["chits"] = json!(have - 10 * days);
+                p["members"].as_array_mut().unwrap().push(json!({
+                    "name": name, "kind": "follower", "wage": 10, "approval": 0,
+                    "tier": "Neutral", "days_paid": days as f64, "due": false}));
+            }
+            told(world, "companion_joins", player, e, "", days as f64);
+            Ok(json!({"ok": true, "name": name}))
+        });
+    }
+    {
+        let party = party.clone();
+        app.register_api("rpg.party", "test", "{}", move |_, _| {
+            let p = party.lock().unwrap();
+            Ok(json!({"members": p["members"], "room": 1}))
+        });
+    }
+    {
+        let party = party.clone();
+        app.register_api("rpg.approve", "test", "{}", move |world, args| {
+            let (e, name) = who(world, &args)?;
+            let deed = args["deed"].as_str().unwrap_or("story").to_string();
+            let delta = args["delta"].as_i64().unwrap_or(match deed.as_str() {
+                "deceit" => -6,
+                "drink" => 4,
+                _ => 0,
+            });
+            {
+                let mut p = party.lock().unwrap();
+                let Some(m) = p["members"]
+                    .as_array_mut()
+                    .unwrap()
+                    .iter_mut()
+                    .find(|m| m["name"] == name)
+                else {
+                    return Err("They aren't with you.".into());
+                };
+                let a = (m["approval"].as_i64().unwrap() + delta).clamp(-100, 100);
+                m["approval"] = json!(a);
+                m["tier"] = json!(tier(a));
+            }
+            if delta != 0 {
+                told(world, "approval", player, e, &deed, delta as f64);
+            }
+            Ok(json!({"ok": true}))
+        });
+    }
+    {
+        let party = party.clone();
+        app.register_api("rpg.pay_wage", "test", "{}", move |_, args| {
+            let mut p = party.lock().unwrap();
+            let days = args["days"].as_u64().unwrap_or(1);
+            p["paid"] = json!(p["paid"].as_u64().unwrap() + days);
+            Ok(json!({"ok": true, "chits": 10 * days}))
+        });
+    }
+    {
+        let party = party.clone();
+        app.register_api("rpg.dismiss", "test", "{}", move |world, args| {
+            let (e, name) = who(world, &args)?;
+            party.lock().unwrap()["members"]
+                .as_array_mut()
+                .unwrap()
+                .retain(|m| m["name"] != name);
+            told(world, "companion_parts", player, e, "dismissed", 0.0);
+            Ok(json!({"ok": true}))
+        });
+    }
+    party
+}
+
+/// Hob Garrow is hired in talk for three days' wage and says so over his head; with the party
+/// he greets and answers by his approval. A lie told in front of him is deceit, which he minds,
+/// and he says so; drink he likes, but one reaction in twenty seconds is enough unless it is a
+/// big one. His wage falling due is said, and so is parting.
+#[test]
+fn hob_is_hired_in_talk_and_says_what_he_makes_of_a_lie() {
+    let (
+        LawTown {
+            mut app,
+            _folder: _keep,
+            player,
+            ..
+        },
+        _shepherd,
+    ) = regard_town();
+    _keep.write(
+        "dialogue/shared/companion.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/companion.yarn"),
+    );
+    _keep.write(
+        "dialogue/lie.yarn",
+        "title: Lie\n---\n_: Who are you?\n-> A pilgrim, nobody. #check:lie:5\n    _: Go on, then.\n===\n",
+    );
+    app.world.spawn((
+        Name::new("Hob Garrow"),
+        Transform::from_xyz(2.0, 0.0, 1.0),
+        crate::quest_world::Talk::default(),
+    ));
+    let party = stand_in_party(&mut app, player, 40);
+    app.update_n(20);
+
+    let (_, topics) = greeting(&mut app, "Hob Garrow");
+    assert!(
+        topics.iter().any(|t| t == "Would you travel with me?"),
+        "{topics:?}"
+    );
+    let (_, topics) = greeting(&mut app, "Shepherd");
+    assert!(
+        !topics.iter().any(|t| t == "Would you travel with me?"),
+        "{topics:?}"
+    );
+    let hire = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/companion.yarn", "node": "Hire", "owner": "Hob Garrow"}),
+    )
+    .unwrap();
+    options_shown(&mut app);
+    assert!(
+        said(&mut app).contains(
+            &"10 chits a day, paid before we set out. I keep watch, I carry, and I fight."
+                .to_string()
+        ),
+        "{:?}",
+        said(&mut app)
+    );
+    word_choose(&mut app, "Come along. Three days, paid now.", None);
+    let lines = run_lines(&mut app, &hire);
+    assert!(
+        lines.contains(&"Then I'll get my things. Lead on.".to_string()),
+        "{lines:?}"
+    );
+    assert_eq!(party.lock().unwrap()["chits"], 10);
+    let heard = barks_for(&mut app, 20);
+    assert!(
+        heard.iter().any(|(w, t)| w == "Hob Garrow"
+            && (t == "Paid and packed. Lead on."
+                || t == "Right. I'll walk behind; shout if you want me in front.")),
+        "{heard:?}"
+    );
+
+    // With the party: a member's greeting and topics.
+    let (first, topics) = greeting(&mut app, "Hob Garrow");
+    assert!(first == "Yes?" || first == "Orders?", "{first}");
+    for t in [
+        "How are we, you and I?",
+        "About your wage.",
+        "It's time we parted.",
+    ] {
+        assert!(topics.iter().any(|x| x == t), "{t}: {topics:?}");
+    }
+    assert!(!topics.iter().any(|t| t == "Would you travel with me?"));
+
+    // A lie in front of him: deceit, which he minds.
+    app.update_n(90);
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/lie.yarn", "node": "Lie", "owner": "Shepherd"}),
+    )
+    .unwrap();
+    options_shown(&mut app);
+    word_choose(&mut app, "A pilgrim, nobody.", Some(true));
+    assert_eq!(party.lock().unwrap()["members"][0]["approval"], -6);
+    let heard = barks_for(&mut app, 20);
+    assert!(
+        heard.iter().any(|(w, t)| w == "Hob Garrow"
+            && (t == "Lies come easy to you. I'll remember that."
+                || t == "Is that how you talk to me, too?")),
+        "{heard:?}"
+    );
+    // Drink he likes, but he's just spoken: nothing said. A big change is said at once.
+    call_api(
+        &mut app.world,
+        "rpg.approve",
+        json!({"who": "Hob Garrow", "deed": "drink"}),
+    )
+    .unwrap();
+    let heard = barks_for(&mut app, 20);
+    assert!(
+        !heard
+            .iter()
+            .any(|(_, t)| t.contains("Pour me one") || t.contains("I'll sing")),
+        "{heard:?}"
+    );
+    call_api(
+        &mut app.world,
+        "rpg.approve",
+        json!({"who": "Hob Garrow", "deed": "drink", "delta": 12}),
+    )
+    .unwrap();
+    let heard = barks_for(&mut app, 20);
+    assert!(
+        heard.iter().any(|(w, t)| w == "Hob Garrow"
+            && (t == "Now you're talking. Pour me one." || t == "Ha! One more and I'll sing.")),
+        "{heard:?}"
+    );
+    let (_, _) = greeting(&mut app, "Hob Garrow");
+    let how = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/companion.yarn", "node": "HowAreWe", "owner": "Hob Garrow"}),
+    )
+    .unwrap();
+    lines_until_done(&mut app, 200);
+    let lines = run_lines(&mut app, &how);
+    assert!(
+        lines.contains(&"You pay, I walk. That's how we are.".to_string()),
+        "{lines:?}"
+    );
+
+    // His wage falls due.
+    let hob = crate::story::named(&mut app.world, "Hob Garrow").unwrap();
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: "wage_due".into(),
+            actor: Some(player),
+            target: Some(hob),
+            item: String::new(),
+            place: String::new(),
+            amount: 10.0,
+        });
+    let heard = barks_for(&mut app, 20);
+    assert!(
+        heard.contains(&(
+            "Hob Garrow".to_string(),
+            "That's my days paid out. 10 chits for another, or I'm off home tomorrow.".to_string()
+        )),
+        "{heard:?}"
+    );
+
+    // Parting.
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/companion.yarn", "node": "PartWays", "owner": "Hob Garrow"}),
+    )
+    .unwrap();
+    options_shown(&mut app);
+    word_choose(&mut app, "Yes. Go home.", None);
+    assert_eq!(party.lock().unwrap()["members"], json!([]));
+    let heard = barks_for(&mut app, 20);
+    assert!(
+        heard.iter().any(|(w, t)| w == "Hob Garrow"
+            && (t == "Fair enough. You know where to find me."
+                || t == "Home, then. Mind the road.")),
+        "{heard:?}"
+    );
+    let st = call_api(&mut app.world, "story.companion", json!({})).unwrap();
+    assert_eq!(st["said"]["Hob Garrow"]["what"], "dismissed", "{st}");
+}

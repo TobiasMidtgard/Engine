@@ -1189,6 +1189,36 @@ fn abjure(world: &mut World, region: &str, owed: u64) -> Json {
 }
 
 /// A pardon (a lord's letter, a quest's reward): the region's bounty and any bar are gone.
+/// A charge struck off by oath (Round 54, [`crate::purge`]): the player purged of what common
+/// fame said of them. Only that charge: anything else owed stands. With nothing left owed,
+/// it is settled as "purged" (NPC AI is told, as for a pardon).
+pub(crate) fn purge_charge(world: &mut World, region: &str, crime: &str) {
+    world.get_resource_or_insert_with(Law::default);
+    let region = if region.is_empty() {
+        current_region(world)
+    } else {
+        region.to_string()
+    };
+    let left = {
+        let mut law = world.resource_mut::<Law>();
+        let Some(r) = law.regions.get_mut(&region) else {
+            return;
+        };
+        let Some(k) = r.charges.iter().position(|c| c.crime == crime) else {
+            return;
+        };
+        let c = r.charges.remove(k);
+        r.bounty = r.bounty.saturating_sub(c.chits);
+        r.open.retain(|o| o != crime);
+        let left = r.charges.len();
+        law.note(format!("{crime} in {region} struck off: purged by oath"));
+        left
+    };
+    if left == 0 {
+        settle(world, &region, "purged", 0, 0);
+    }
+}
+
 pub fn pardon(world: &mut World, region: &str) -> Json {
     world.get_resource_or_insert_with(Law::default);
     let owed = world.resource::<Law>().bounty(region);
