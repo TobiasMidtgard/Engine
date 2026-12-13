@@ -3219,3 +3219,73 @@ fn the_crier_rings_unrolls_the_paper_and_the_crowd_answers_the_news() {
     }
     assert!(app.world.resource::<Audio>().voice_count() < voices);
 }
+
+#[test]
+fn a_field_is_heard_reaped_bound_and_its_harvest_home_cheered() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut p = AnimationParams::default();
+    p.set("reap", 1.0);
+    let reaper = app
+        .world
+        .spawn((p, Transform::from_xyz(5.0, 0.0, 0.0)))
+        .id();
+    let mut p = AnimationParams::default();
+    p.set("sow", 1.0);
+    // A sower out of earshot is not heard.
+    app.world.spawn((p, Transform::from_xyz(200.0, 0.0, 0.0)));
+    let binder = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(4.0, 0.0, 3.0),
+        ))
+        .id();
+    app.world.write_message(AnimationTrigger {
+        entity: binder,
+        name: "bind".into(),
+    });
+    app.update();
+    let heard = |app: &App| -> Vec<String> {
+        let mut h: Vec<String> = app
+            .world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("field."))
+            .map(|c| c.name.clone())
+            .collect();
+        h.sort();
+        h.dedup();
+        h
+    };
+    assert_eq!(heard(&app), vec!["field.bind", "field.reap"]);
+    app.update();
+    assert!(heard(&app).is_empty(), "one voice a reaper");
+    // The step on: the reaper stops; the field done.
+    app.world
+        .get_mut::<AnimationParams>(reaper)
+        .unwrap()
+        .set("reap", 0.0);
+    app.world.write_message(StoryEvent {
+        kind: "stook".into(),
+        place: "town.field".into(),
+        amount: 1.0,
+        ..Default::default()
+    });
+    app.world.write_message(StoryEvent {
+        kind: "harvest_home".into(),
+        place: "town.field".into(),
+        amount: 1.0,
+        ..Default::default()
+    });
+    app.update();
+    assert_eq!(heard(&app), vec!["field.harvest_home", "field.stook"]);
+    let voices = app.world.resource::<Audio>().voice_count();
+    for _ in 0..400 {
+        app.update();
+    }
+    assert!(app.world.resource::<Audio>().voice_count() < voices);
+}

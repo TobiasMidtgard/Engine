@@ -22,6 +22,7 @@ pub mod demo;
 pub mod doors;
 pub mod dsp;
 pub mod effects;
+pub mod farming;
 pub mod ferry;
 mod fires;
 pub(crate) mod foley;
@@ -130,6 +131,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<hunt::Hunts>()
             .init_resource::<wolves::Wolves>()
             .init_resource::<crier::Criers>()
+            .init_resource::<farming::Fields>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -251,7 +253,7 @@ impl Plugin for AudioPlugin {
                             laundry::laundry_sounds,
                             hunt::hunt_sounds,
                             wolves::wolf_sounds,
-                            crier::crier_sounds,
+                            (crier::crier_sounds, farming::field_sounds),
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -462,6 +464,9 @@ pub struct AudioSettings {
     /// The town crier: the handbell, the paper unrolled and the crowd answering each piece
     /// of news (`crier.rs`, from NPC AI's crier).
     pub crier: bool,
+    /// The farming year: a field sown, reaped and bound, stooks set up and the harvest home
+    /// cheered (`farming.rs`, from NPC AI's farming).
+    pub farming: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -533,6 +538,7 @@ impl Default for AudioSettings {
             hunt: true,
             wolves: true,
             crier: true,
+            farming: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
