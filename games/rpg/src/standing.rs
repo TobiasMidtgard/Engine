@@ -103,27 +103,27 @@ fn tier_color(t: Tier) -> Color {
     }
 }
 
-fn display(text: impl Into<String>, size: f32, color: Color) -> El {
+pub(crate) fn display(text: impl Into<String>, size: f32, color: Color) -> El {
     El::text(text)
         .text_style(|t| t.bold().nowrap().shadow())
         .with_style(move |s| s.font_size(size).font_family(TITLE_FONT).color(color))
         .pick_ignore()
 }
 
-fn small(text: impl Into<String>, size: f32, color: Color) -> El {
+pub(crate) fn small(text: impl Into<String>, size: f32, color: Color) -> El {
     El::text(text)
         .with_style(move |s| s.font_size(size).color(color))
         .pick_ignore()
 }
 
-fn line(text: impl Into<String>, size: f32, color: Color) -> El {
+pub(crate) fn line(text: impl Into<String>, size: f32, color: Color) -> El {
     El::text(text)
         .text_style(|t| t.nowrap())
         .with_style(move |s| s.font_size(size).color(color))
         .pick_ignore()
 }
 
-fn heading(text: &str) -> El {
+pub(crate) fn heading(text: &str) -> El {
     El::text(text.to_uppercase())
         .class("m_label")
         .text_style(|t| t.nowrap().bold())
@@ -132,7 +132,7 @@ fn heading(text: &str) -> El {
 }
 
 /// A bar from -100 to 100 out of its middle: red to the left, the tier's colour to the right.
-fn bar(width: f32, points: f32, color: Color) -> El {
+pub(crate) fn bar(width: f32, points: f32, color: Color) -> El {
     let half = (width - 2.0) / 2.0;
     let f = (points / 100.0).clamp(-1.0, 1.0);
     let left = half * (-f).max(0.0);

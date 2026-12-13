@@ -49,12 +49,14 @@ mod map;
 mod mill;
 mod mirror;
 mod notices;
+mod party;
 mod people;
 mod roads;
 mod saves;
 mod screens;
 mod sheepfold;
 mod sneak;
+mod sounds;
 mod stage;
 mod standing;
 mod tavern;
@@ -310,6 +312,8 @@ fn main() {
     down::register(&mut app);
     footing::register(&mut app);
     craft::register(&mut app);
+    party::register(&mut app);
+    sounds::register(&mut app);
     app.add_systems(
         Startup,
         (

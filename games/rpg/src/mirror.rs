@@ -677,6 +677,17 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
                 let icon = records.items.get(item).map_or("cloak", icon_for);
                 (ToastKind::Info, icon, "Out of disguise", 3.0)
             }
+            RpgEvent::Joined { .. } => (ToastKind::Good, "gilt_character", "Companion", 4.5),
+            RpgEvent::Parted { why, .. } => {
+                let kind = if why == "dismissed" {
+                    ToastKind::Info
+                } else {
+                    ToastKind::Bad
+                };
+                (kind, "gilt_character", "Parted ways", 4.5)
+            }
+            RpgEvent::Approval { delta, .. } => (good_or_bad(*delta > 0), "heart", "", 4.0),
+            RpgEvent::WageDue { .. } => (ToastKind::Bad, "coins", "Wages due", 5.0),
             // The going-down screen says these, and toasts them as it clears (`down`).
             RpgEvent::Defeated { .. } | RpgEvent::Woke { .. } | RpgEvent::Robbed { .. } => {
                 continue;

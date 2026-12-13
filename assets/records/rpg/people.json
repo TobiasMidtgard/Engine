@@ -4889,7 +4889,21 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "companion": {
+    "kind": "follower",
+    "wage": 12,
+    "style": "tank",
+    "likes": [
+     "bandits",
+     "paid",
+     "job"
+    ],
+    "dislikes": [
+     "theft",
+     "murder"
+    ]
+   }
   },
   {
    "id": "hob",
@@ -4989,7 +5003,22 @@
      }
     ]
    },
-   "stand_in": true
+   "stand_in": true,
+   "companion": {
+    "kind": "follower",
+    "wage": 10,
+    "style": "tank",
+    "likes": [
+     "drink",
+     "bandits",
+     "paid"
+    ],
+    "dislikes": [
+     "trespass",
+     "lockpicking",
+     "deceit"
+    ]
+   }
   },
   {
    "id": "corran",

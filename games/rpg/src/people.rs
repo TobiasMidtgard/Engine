@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use crate::stage::{Site, stage_id};
 
 /// The record file built into the game, for runs without the asset folder (tests).
-const BASE: &str = include_str!("../../../assets/records/rpg/people.json");
+pub(crate) const BASE: &str = include_str!("../../../assets/records/rpg/people.json");
 
 /// One thing a person carries.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -80,6 +80,9 @@ pub struct PersonDef {
     pub params: BTreeMap<String, f32>,
     /// Props on their body from the animation module: `bolt` (a crossbow bolt in the side).
     pub props: Vec<String>,
+    /// Will travel with the player ([`engine_rpg::party`]): a follower's wage a day, how
+    /// they fight, the deeds they like and mind. Their facts key is the record id.
+    pub companion: Option<engine_rpg::Hireable>,
 }
 
 impl PersonDef {
@@ -323,6 +326,13 @@ pub fn spawn_as(
     }
     if let Some(t) = &def.trainer {
         e.insert(t.clone());
+    }
+    if let Some(c) = &def.companion {
+        let mut c = c.clone();
+        if c.key.is_empty() {
+            c.key = def.id.clone();
+        }
+        e.insert(c);
     }
     if !def.params.is_empty() {
         let mut p = AnimationParams::default();

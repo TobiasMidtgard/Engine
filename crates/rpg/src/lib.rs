@@ -24,6 +24,8 @@
 //!   character experience; sprinting, swimming, climbing, wall runs and falls teach the body
 //!   skills.
 //! * **Origins** ([`origins`]): the wiki's 13 origins and 6 keepsakes make a level 1 character.
+//! * **Party** ([`party`]): followers for a wage a day and the story's companions, as many as
+//!   Presence allows; approval of the deeds they see; their pack.
 //!
 //! Everything a game or a script needs is in the `rpg.*` API ([`api`]): describe, new
 //! character, use a skill, raise an attribute, choose a perk, train, give, take, equip, use an
@@ -44,6 +46,7 @@ pub mod hooks;
 pub mod items;
 pub mod loot;
 pub mod origins;
+pub mod party;
 pub mod records;
 pub mod reputation;
 pub mod skills;
@@ -61,6 +64,7 @@ pub use defeat::{Defeats, Foe};
 pub use disguise::Disguised;
 pub use items::{Belongings, CharacterStats, ItemDef, Slot, Stack};
 pub use origins::{Creation, NewCharacter};
+pub use party::{Hireable, Party};
 pub use records::RpgRecords;
 pub use reputation::{Opinion, Reputation};
 pub use skills::{Rank, SkillUse, Skills};
@@ -282,6 +286,8 @@ pub enum RpgEvent {
         quality: String,
         craft: String,
         wild: bool,
+        /// The station kind it was made at ("anvil", "bench", "fire", ...).
+        station: String,
     },
     /// Left too long on the heat: the inputs are lost.
     Spoiled {
@@ -314,6 +320,38 @@ pub enum RpgEvent {
         who: Entity,
         item: String,
         what: String,
+    },
+    /// `member` travels with the player now ([`party`]): a follower for `wage` chits a day,
+    /// paid `days` ahead.
+    Joined {
+        who: Entity,
+        member: Entity,
+        name: String,
+        wage: u32,
+        days: u32,
+    },
+    /// ... and doesn't any more (`why`: dismissed, unpaid, left).
+    Parted {
+        who: Entity,
+        member: Entity,
+        name: String,
+        why: String,
+    },
+    /// What `member` thinks of the player moved by `delta` over `deed` (now `tier`).
+    Approval {
+        who: Entity,
+        member: Entity,
+        name: String,
+        delta: i32,
+        deed: String,
+        tier: String,
+    },
+    /// A follower's paid days ran out: pay them within a day or they go home.
+    WageDue {
+        who: Entity,
+        member: Entity,
+        name: String,
+        wage: u32,
     },
 }
 
@@ -467,6 +505,32 @@ impl RpgEvent {
                 disguise::how_good(*quality)
             ),
             RpgEvent::Undisguised { .. } => "You look like yourself again".to_string(),
+            RpgEvent::Joined { name, wage: 0, .. } => format!("{name} travels with you"),
+            RpgEvent::Joined { name, wage, .. } => {
+                format!("{name} travels with you, {wage} chits a day")
+            }
+            RpgEvent::Parted { name, why, .. } => match why.as_str() {
+                "unpaid" => format!("{name} goes home unpaid"),
+                "left" => format!("{name} has had enough of you"),
+                _ => format!("{name} goes their own way"),
+            },
+            RpgEvent::Approval {
+                name, delta, deed, ..
+            } => {
+                let verb = if *delta > 0 {
+                    "approves"
+                } else {
+                    "disapproves"
+                };
+                if matches!(deed.as_str(), "" | "story") {
+                    format!("{name} {verb}")
+                } else {
+                    format!("{name} {verb}: {}", party::deed_words(deed))
+                }
+            }
+            RpgEvent::WageDue { name, wage, .. } => {
+                format!("{name} wants paying: {wage} chits a day")
+            }
         }
     }
 
@@ -503,7 +567,11 @@ impl RpgEvent {
             | RpgEvent::Gathered { who, .. }
             | RpgEvent::Tasted { who, .. }
             | RpgEvent::Disguised { who, .. }
-            | RpgEvent::Undisguised { who, .. } => *who,
+            | RpgEvent::Undisguised { who, .. }
+            | RpgEvent::Joined { who, .. }
+            | RpgEvent::Parted { who, .. }
+            | RpgEvent::Approval { who, .. }
+            | RpgEvent::WageDue { who, .. } => *who,
         }
     }
 }
@@ -679,6 +747,8 @@ impl Plugin for RpgPlugin {
                 hooks::vitals,
                 hooks::waited,
                 reputation::listen.pipe(engine_core::schedule::queue_when(reputation::hear)),
+                party::watch,
+                party::due_now.pipe(engine_core::schedule::queue_when(party::judge)),
                 has_events.pipe(engine_core::schedule::queue_when(flush)),
             )
                 .chain()
@@ -689,6 +759,7 @@ impl Plugin for RpgPlugin {
         reputation::register(app);
         defeat::register(app);
         craft::register(app);
+        party::register(app);
     }
 }
 
@@ -825,16 +896,19 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             amount: 1.0,
             ..Default::default()
         },
+        // `place`: the station kind, so the sound of the work is the right one (Audio).
         RpgEvent::Crafted {
             who,
             item: i,
             count,
+            station,
             ..
         } => StoryEvent {
             kind: "craft".into(),
             actor: Some(*who),
             item: item(i),
             amount: f64::from(*count),
+            place: station.clone(),
             ..Default::default()
         },
         RpgEvent::Gathered {
@@ -869,6 +943,48 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             kind: "undisguise".into(),
             actor: Some(*who),
             item: what.clone(),
+            ..Default::default()
+        },
+        // The party, for the story: who joined and left, what they made of what you did.
+        RpgEvent::Joined {
+            who, member, days, ..
+        } => StoryEvent {
+            kind: "companion_joins".into(),
+            actor: Some(*who),
+            target: Some(*member),
+            amount: f64::from(*days),
+            ..Default::default()
+        },
+        RpgEvent::Parted {
+            who, member, why, ..
+        } => StoryEvent {
+            kind: "companion_parts".into(),
+            actor: Some(*who),
+            target: Some(*member),
+            item: why.clone(),
+            ..Default::default()
+        },
+        RpgEvent::Approval {
+            who,
+            member,
+            delta,
+            deed,
+            ..
+        } => StoryEvent {
+            kind: "approval".into(),
+            actor: Some(*who),
+            target: Some(*member),
+            item: deed.clone(),
+            amount: f64::from(*delta),
+            ..Default::default()
+        },
+        RpgEvent::WageDue {
+            who, member, wage, ..
+        } => StoryEvent {
+            kind: "wage_due".into(),
+            actor: Some(*who),
+            target: Some(*member),
+            amount: f64::from(*wage),
             ..Default::default()
         },
         // Picking someone's lock is a crime when seen; any other opening is for the quests.

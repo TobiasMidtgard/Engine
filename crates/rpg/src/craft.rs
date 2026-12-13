@@ -1057,6 +1057,13 @@ fn finish(world: &mut World, who: Entity, p: Plan) -> Result<Made, String> {
             quality: q.name().into(),
             craft: p.craft.into(),
             wild: p.wild,
+            // The station kind it was made at, for the sound of the work (a brew without a
+            // recipe is the bench's).
+            station: p
+                .recipe
+                .as_ref()
+                .and_then(|r| records.recipes.get(r))
+                .map_or("bench".to_string(), |r| r.station.clone()),
         },
         None => RpgEvent::Spoiled {
             who,

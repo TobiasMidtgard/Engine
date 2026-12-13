@@ -1431,7 +1431,132 @@ fn steps() -> Vec<Step> {
             frames: 20,
             check: None,
         },
+        Step {
+            name: "93_hire",
+            // Halfbell's yard before dusk: Vessa Thorn, a caravan guard, hired for two days'
+            // wages. The toast says who travels with you and what she costs.
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.unequip", json!({"item": "watch_coat"}));
+                to_hour(w, 17.5);
+                in_the_yard(w);
+                call(w, "rpg.give", json!({"item": "chit", "count": 60}));
+                do_soon(w, 3, |w| {
+                    if let Some(v) = named(w, "Vessa Thorn") {
+                        call(w, "rpg.recruit", json!({"who": v.to_bits(), "days": 2}));
+                    }
+                    // Joining sends her to follow: keep her standing in the picture.
+                    do_soon(w, 3, vessa_waits);
+                });
+            },
+            frames: 22,
+            check: None,
+        },
+        Step {
+            name: "94_orders",
+            // G held: the orders wheel (follow, wait, attack, the party screen).
+            enter: |w| {
+                close_menus(w);
+                in_the_yard(w);
+                do_soon(w, 4, |w| {
+                    if let Some(h) = hero(w) {
+                        crate::party::open_wheel(w, h, false);
+                    }
+                });
+            },
+            frames: 16,
+            check: None,
+        },
+        Step {
+            name: "95_approval",
+            // Paid a day ahead she approves; a loaf lifted from Halfbell's table in front of
+            // her, she minds it. Both toasts.
+            enter: |w| {
+                close_menus(w);
+                in_the_yard(w);
+                do_soon(w, 3, |w| {
+                    if let Some(v) = named(w, "Vessa Thorn") {
+                        call(w, "rpg.pay_wage", json!({"who": v.to_bits(), "days": 1}));
+                    }
+                    do_soon(w, 8, lift_a_loaf);
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "96_party_screen",
+            // The party screen: her approval and tier, wages paid ahead, what she was seen to
+            // like and mind, orders; her pack beside yours.
+            enter: |w| {
+                close_menus(w);
+                screen_soon(w, 4, crate::party::PARTY_SCREEN);
+            },
+            frames: 14,
+            check: None,
+        },
     ]
+}
+
+/// Halfbell's yard: the player a few steps from the bunkhouse wall, Vessa Thorn ahead and to
+/// the left, facing them, waiting there (so she stays in the picture).
+fn in_the_yard(w: &mut World) {
+    let feet = [-4.0, 0.0, 3.6];
+    let f = Vec3::new(-0.85, 0.0, -0.53).normalize();
+    at_place_pitched(w, crate::halfbell::HALFBELL, feet, f.to_array(), 3.2, -0.14);
+    shoulder(w, 0.6, -0.12);
+    vessa_waits(w);
+}
+
+/// Vessa Thorn ahead of the player in the yard and to the left, facing them, told to wait.
+fn vessa_waits(w: &mut World) {
+    let feet = [-4.0, 0.0, 3.6];
+    let f = Vec3::new(-0.85, 0.0, -0.53).normalize();
+    if named(w, "Vessa Thorn").is_none() {
+        call(w, "game.people", json!({"spawn": "vessa"}));
+    }
+    let Some(v) = named(w, "Vessa Thorn") else {
+        tracing::warn!("tour: no Vessa Thorn");
+        return;
+    };
+    let left = DVec3::new(f64::from(f.z), 0.0, f64::from(-f.x));
+    let fd = DVec3::new(f64::from(f.x), 0.0, f64::from(f.z));
+    let site = *w.resource::<stage::Site>();
+    let local = DVec3::from_array(feet) + fd * 2.6 + left * 1.3;
+    let at = site.at(crate::halfbell::HALFBELL + local);
+    let back = (DVec3::from_array(feet) - local).normalize();
+    let t = Transform::from_translation(at)
+        .with_rotation(Quat::from_rotation_y((-back.x).atan2(-back.z) as f32));
+    w.entity_mut(v).insert((t, GlobalTransform::from(t)));
+    let h = hero(w).map(|h| h.to_bits());
+    call(
+        w,
+        "npc.companion",
+        json!({"who": v.to_bits(), "leader": h, "command": "wait", "at": [at.x, at.y, at.z]}),
+    );
+}
+
+/// A loaf of Halfbell's lying at the player's feet, taken: theft, in front of whoever sees.
+fn lift_a_loaf(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    let at = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+    let loaf = w
+        .spawn((
+            Name::new("Bread"),
+            Transform::from_translation(at + DVec3::new(0.0, 0.1, 0.0)),
+            engine_rpg::WorldItem {
+                item: "bread".into(),
+                count: 1,
+                owner: Some("Halfbell".into()),
+                ..Default::default()
+            },
+        ))
+        .id();
+    w.write_message(engine::world::Interact {
+        actor: h,
+        target: loaf,
+        from: at,
+    });
 }
 
 /// Halfbell's lockup door from the yard: the player a few steps out, facing the door, the
