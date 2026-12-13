@@ -281,13 +281,13 @@ impl Stir {
     /// The recorded crowd take, and how loud it is played (rms for a crowd of eight).
     fn crowd_take(self) -> (&'static str, f32) {
         match self {
-            Self::Hush => ("crowd_murmur", 0.012),
+            Self::Hush => ("crowd_murmur", 0.016),
             Self::Cheer => ("crowd_cheer", 0.07),
-            Self::Laugh => ("crowd_laugh", 0.05),
-            Self::Grumble => ("crowd_grumble", 0.035),
-            Self::Murmur => ("crowd_murmur", 0.03),
-            Self::Gasp => ("crowd_gasp", 0.05),
-            Self::Pleased => ("crowd_murmur", 0.03),
+            Self::Laugh => ("crowd_laugh", 0.08),
+            Self::Grumble => ("crowd_grumble", 0.055),
+            Self::Murmur => ("crowd_murmur", 0.045),
+            Self::Gasp => ("crowd_gasp", 0.07),
+            Self::Pleased => ("crowd_murmur", 0.045),
         }
     }
 
