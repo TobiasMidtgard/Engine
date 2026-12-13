@@ -13,7 +13,9 @@ use engine_core::prelude::*;
 use engine_world::animation::AnimationParams;
 
 use crate::animator::Animator;
-use crate::build::humanoid::{DANCING, HAND, LOWER_ARM, MERRY, UPPER_ARM};
+use crate::build::humanoid::{
+    DANCING, HAND, HOLDING_HANDS, LOWER_ARM, MERRY, RING_SECS, UPPER_ARM,
+};
 use crate::ik::{Limb, rest_hinge, to_model, two_bone_live};
 
 /// How quickly dancing, piping, clapping or counting comes on or goes, s (time constant).
@@ -139,6 +141,21 @@ fn lowest_shared(a: DVec3, ra: f64, b: DVec3, rb: f64) -> DVec3 {
     a + n * x + down.normalize_or_zero() * rho
 }
 
+/// Two holding hands face to face, no further apart than this (m).
+pub const FACE_TO_FACE_M: f64 = 1.6;
+/// The hands meet for the ring this far below the middle of the shoulders (m, a standard
+/// body).
+pub const RING_DROP: f64 = 0.2;
+
+/// The weight of the ring hands, `t` s into giving it: in, held, out.
+fn ring_weight(t: f64) -> f64 {
+    let s = |x: f64| {
+        let x = x.clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    s(t / 0.6) * (1.0 - s((t - (RING_SECS as f64 - 0.7)) / 0.6))
+}
+
 /// The weight of a pair's hold: full while their shoulders are well within reach.
 fn hold_weight(a: &DancerSpot, b: &DancerSpot) -> f32 {
     let r = (a.shoulders[0] - b.shoulders[1]).length() / (a.reach + b.reach);
@@ -146,13 +163,27 @@ fn hold_weight(a: &DancerSpot, b: &DancerSpot) -> f32 {
     (1.0 - t * t * (3.0 - 2.0 * t)) as f32
 }
 
-/// Dancers side by side in a ring take hands (after the clips, before the head looks).
+/// Dancers side by side in a ring take hands, and so does anyone holding hands with the one
+/// beside them; two holding hands face to face join right hands, or, while one gives the
+/// other a ring, the giver's right and the other's left, up at the chest (after the clips,
+/// before the head looks).
 pub(crate) fn join_hands(
     mut q: Query<(Entity, &mut Animator, &GlobalTransform, &AnimationParams)>,
+    rites: Option<Res<crate::rites::Rites>>,
 ) {
+    let ringing = |e: Entity| {
+        rites
+            .as_deref()
+            .and_then(|r| r.ring(e))
+            .map(|t| ring_weight(t as f64))
+    };
     let mut found: Vec<(Entity, f32, DancerSpot, DVec3, f64)> = Vec::new();
+    let mut holding: Vec<bool> = Vec::new();
     for (e, mut animator, gt, params) in &mut q {
-        let w = params.get(DANCING);
+        let hold = params
+            .get(HOLDING_HANDS)
+            .max(ringing(e).map_or(0.0, |_| 1.0));
+        let w = params.get(DANCING).max(hold);
         if w <= 0.01 || !animator.posed() {
             continue;
         }
@@ -175,6 +206,7 @@ pub(crate) fn join_hands(
         };
         let forward = (gt.rotation() * Vec3::NEG_Z).as_dvec3();
         found.push((e, w, spot, forward, hips * scale / 0.98));
+        holding.push(hold > 0.01);
     }
     if found.len() < 2 {
         return;
@@ -191,6 +223,56 @@ pub(crate) fn join_hands(
         let [wa, wb, _] = joined_wrists(&fa.2, &fb.2, fa.3 + fb.3, scale);
         goals.entry(fa.0).or_default()[0] = Some((wa, w));
         goals.entry(fb.0).or_default()[1] = Some((wb, w));
+    }
+    // Face to face.
+    for a in 0..found.len() {
+        for b in a + 1..found.len() {
+            if !(holding[a] && holding[b]) {
+                continue;
+            }
+            let (fa, fb) = (&found[a], &found[b]);
+            let d = flat(fb.2.at - fa.2.at);
+            let dist = d.length();
+            if !(0.3..FACE_TO_FACE_M).contains(&dist)
+                || flat(fa.3)
+                    .normalize_or_zero()
+                    .dot(flat(fb.3).normalize_or_zero())
+                    > -0.5
+                || flat(fa.3).normalize_or_zero().dot(d / dist) < 0.7
+            {
+                continue;
+            }
+            let scale = 0.5 * (fa.4 + fb.4);
+            let base = fa.1.min(fb.1);
+            let ring = ringing(fa.0)
+                .map(|w| (fa, fb, w))
+                .or_else(|| ringing(fb.0).map(|w| (fb, fa, w)));
+            // The right hands, low between them; while a ring is given the giver's right
+            // goes up to meet the other's left at the chest instead.
+            let (sa, sb) = (fa.2.shoulders[1], fb.2.shoulders[1]);
+            let (ra, rb) = (JOIN_REACH * fa.2.reach, JOIN_REACH * fb.2.reach);
+            let meet = lowest_shared(sa, ra, sb, rb);
+            let u = (sb - sa).normalize_or_zero() * JOIN_GAP * scale;
+            let mut held = [(fa.0, meet - u), (fb.0, meet + u)];
+            let r = ring.map_or(0.0, |r| r.2);
+            if let Some((giver, other, _)) = ring {
+                let (sg, so) = (giver.2.shoulders[1], other.2.shoulders[0]);
+                let up = (sg + so) * 0.5 - DVec3::Y * RING_DROP * scale;
+                let v = (so - sg).normalize_or_zero() * JOIN_GAP * scale * 0.6;
+                let held_by_giver = held.iter_mut().find(|h| h.0 == giver.0).unwrap();
+                held_by_giver.1 = held_by_giver.1.lerp(up - v, r);
+                goals.entry(other.0).or_default()[0] = Some((up + v, base * r as f32));
+            }
+            for (e, wrist) in held {
+                let giving = ring.is_some_and(|g| g.0.0 == e);
+                let w = if giving {
+                    base
+                } else {
+                    base * (1.0 - r) as f32
+                };
+                goals.entry(e).or_default()[1] = Some((wrist, w));
+            }
+        }
     }
     for (e, hands) in goals {
         let Ok((_, mut animator, gt, _)) = q.get_mut(e) else {

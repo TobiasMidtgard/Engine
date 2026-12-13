@@ -66,27 +66,27 @@ const STOCKS_CLIP: &str = "stocks";
 const JEER_CLIP: &str = "jeer";
 
 /// A wrist waypoint: (time, wrist, fingers, palm).
-type Waypoint = (f32, Vec3, Vec3, Vec3);
-type Path = [Waypoint];
+pub(super) type Waypoint = (f32, Vec3, Vec3, Vec3);
+pub(super) type Path = [Waypoint];
 
 /// Hands hanging at the sides (character frame, m): wrists, fingers, palms.
-const REST_R: (Vec3, Vec3, Vec3) = (
+pub(super) const REST_R: (Vec3, Vec3, Vec3) = (
     Vec3::new(0.21, 0.86, -0.02),
     Vec3::new(0.0, -1.0, -0.1),
     Vec3::NEG_X,
 );
-const REST_L: (Vec3, Vec3, Vec3) = (
+pub(super) const REST_L: (Vec3, Vec3, Vec3) = (
     Vec3::new(-0.21, 0.86, -0.02),
     Vec3::new(0.0, -1.0, -0.1),
     Vec3::X,
 );
 
-const fn at(t: f32, h: (Vec3, Vec3, Vec3)) -> (f32, Vec3, Vec3, Vec3) {
+pub(super) const fn at(t: f32, h: (Vec3, Vec3, Vec3)) -> (f32, Vec3, Vec3, Vec3) {
     (t, h.0, h.1, h.2)
 }
 
 /// The upper body's bones (an overlay over the legs), and the arms', and the head's.
-const UPPER: [&str; 12] = [
+pub(super) const UPPER: [&str; 12] = [
     "spine",
     "chest",
     "neck",
@@ -119,7 +119,7 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     ]
 }
 
-fn only(pose: Vec<(&'static str, Xf)>, bones: &[&str]) -> Vec<(&'static str, Xf)> {
+pub(super) fn only(pose: Vec<(&'static str, Xf)>, bones: &[&str]) -> Vec<(&'static str, Xf)> {
     pose.into_iter()
         .filter(|(b, _)| bones.contains(b))
         .collect()
@@ -127,7 +127,7 @@ fn only(pose: Vec<(&'static str, Xf)>, bones: &[&str]) -> Vec<(&'static str, Xf)
 
 /// A clip of `keys` (the trunk) with each hand along its path by IK, keying only `bones`.
 #[allow(clippy::too_many_arguments)]
-fn reach(
+pub(super) fn reach(
     s: &Skeleton,
     name: &str,
     secs: f32,
@@ -136,6 +136,24 @@ fn reach(
     paths: [Option<Vec<Waypoint>>; 2],
     elbows: [Vec3; 2],
     bones: &'static [&'static str],
+) -> AnimationClip {
+    reach_then(s, name, secs, looping, keys, paths, elbows, bones, |pose| {
+        pose
+    })
+}
+
+/// [`reach`], with each sampled pose passed through `then` (a head tilt, say) at the end.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn reach_then(
+    s: &Skeleton,
+    name: &str,
+    secs: f32,
+    looping: bool,
+    keys: Vec<Key>,
+    paths: [Option<Vec<Waypoint>>; 2],
+    elbows: [Vec3; 2],
+    bones: &'static [&'static str],
+    then: impl Fn(Vec<(&'static str, Xf)>) -> Vec<(&'static str, Xf)>,
 ) -> AnimationClip {
     let samples = (secs * 30.0) as usize + 1;
     AnimationClip::from_fn(name, secs, samples, looping, move |ph| {
@@ -155,14 +173,14 @@ fn reach(
                 })
             })
         });
-        only(posed, bones)
+        then(only(posed, bones))
     })
 }
 
 /// Elbows down, out and a little back: the usual pole for a hand held in front.
-const ELBOWS: [Vec3; 2] = [Vec3::new(-0.5, -1.0, 0.3), Vec3::new(0.5, -1.0, 0.3)];
+pub(super) const ELBOWS: [Vec3; 2] = [Vec3::new(-0.5, -1.0, 0.3), Vec3::new(0.5, -1.0, 0.3)];
 
-fn lean(at: f32, spine: [f32; 4]) -> Key {
+pub(super) fn lean(at: f32, spine: [f32; 4]) -> Key {
     Key {
         at,
         spine,

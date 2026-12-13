@@ -19,9 +19,9 @@ use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
     CARRYING_BASKET, CHOP, COOK, FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE,
-    HOLDING_CUP, HOLDING_PELT, HOLDING_STONE, HOLDING_WARE, MOUTH, OAR_OUTBOARD, OARLOCK, PIPE,
-    PIPE_DIR, PIPE_LENGTH, ROD_BUTT, ROD_LENGTH, ROWING, SERVE, SKIPPING, WATCH, WATER_BELOW_BANK,
-    WATER_BELOW_DECK,
+    HOLDING_CUP, HOLDING_PELT, HOLDING_RING, HOLDING_STONE, HOLDING_WARE, MOUTH, OAR_OUTBOARD,
+    OARLOCK, PIPE, PIPE_DIR, PIPE_LENGTH, RAISING_CUP, ROD_BUTT, ROD_LENGTH, ROWING, SERVE,
+    SKIPPING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::grip::{GripPresets, HeldItems};
@@ -56,6 +56,8 @@ pub enum Tool {
     Ware,
     /// Something rotten in the right hand to throw.
     Pelt,
+    /// A gold ring held up between the right thumb and finger to give.
+    Ring,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -286,6 +288,19 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
             GRIP - Vec3::X * 0.035,
             Quat::IDENTITY,
         )],
+        Tool::Ring => vec![(
+            "hand_r",
+            Shape::Torus {
+                radius: 0.016,
+                tube: 0.0045,
+                segments: 16,
+            },
+            StandardMaterial::hex(0xd4a640)
+                .with_metallic(1.0)
+                .with_roughness(0.25),
+            GRIP + HANDLE_AXIS.normalize() * 0.045,
+            Quat::from_rotation_arc(Vec3::Y, Vec3::X),
+        )],
         Tool::Stone => vec![(
             "hand_r",
             // Flat against the palm (the right palm faces the fist's -X).
@@ -321,8 +336,10 @@ pub(crate) fn take_up_tools(
         if body.kind != BodyKind::Human {
             continue;
         }
-        let want = if params.get(GIVING_WATER) > 0.5 {
+        let want = if params.get(GIVING_WATER) > 0.5 || params.get(RAISING_CUP) > 0.5 {
             Some(Tool::Cup)
+        } else if params.get(HOLDING_RING) > 0.5 {
+            Some(Tool::Ring)
         } else if params.get(HOLDING_WARE) > 0.5 {
             Some(Tool::Ware)
         } else if params.get(HOLDING_PELT) > 0.5 {
@@ -519,7 +536,8 @@ pub(crate) fn take_up_tools(
                 | Tool::Rod { .. }
                 | Tool::Stone
                 | Tool::Ware
-                | Tool::Pelt),
+                | Tool::Pelt
+                | Tool::Ring),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);

@@ -55,6 +55,13 @@
 //!   jeered and pelted by the crowd, and given water by kin. Stills at their own moments, or
 //!   with `MARKET_FILM=1` frames at 30 fps; `MARKET_OFF=1` sets no parameters and sends no
 //!   triggers (as before the module played them).
+//! * `rites`: a wedding at a church door and a funeral going by with the same people: the
+//!   couple hold hands, a ring is given, the guests cheer, the two walk out arm in arm through
+//!   grain thrown over them and the guests drink their health; four bearers lift a coffin off
+//!   its trestles, carry it past a boy who bows, set it down over the grave and lower it.
+//!   Stills at their own moments (`RITES_ONLY=a,b` for some), or with `RITES_FILM=1` frames at
+//!   30 fps; `RITES_OFF=1` sets no parameters and sends no triggers (as before the module
+//!   played them).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -424,6 +431,10 @@ fn main() {
     }
     if mode == "market" {
         market(&models, &out, width, height);
+        return;
+    }
+    if mode == "rites" {
+        rites(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -1713,6 +1724,424 @@ fn inn(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32)
                 }
             };
             // Framed for 16:9: back off for a narrower picture.
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A wedding at a church door and a funeral passing by (see the module docs, `rites`).
+fn rites(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        ARM_IN_ARM, BOW, CARRY_COFFIN, COFFIN_HIGH, COFFIN_SIZE, GRAIN_RELEASE, HOLD_HANDS,
+        LIFT_SECS, TRESTLE_HIGH, coffin_raised,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("RITES_OFF").is_ok();
+    let film = std::env::var("RITES_FILM").is_ok();
+    let only = std::env::var("RITES_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(100 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let yaw_to = |from: DVec3, to: DVec3| {
+        let d = to - from;
+        (-d.x).atan2(-d.z) as f32
+    };
+    let piece = |s: &mut Stage, size: [f32; 3], at: DVec3, colour: u32| {
+        let t = Transform::from_translation(at);
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(
+                    Shape::Cuboid { size },
+                    StandardMaterial::hex(colour).with_roughness(0.85),
+                ),
+            ))
+            .id()
+    };
+    // A churchyard: grass, the church's west wall with its door.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([30.0, 0.01, 22.0], DVec3::new(0.0, 0.005, -2.0), 0x62703f),
+            ([10.0, 4.6, 0.7], DVec3::new(-3.0, 2.3, -6.4), 0x8f877a),
+            ([1.4, 2.4, 0.06], DVec3::new(-3.0, 1.2, -6.03), 0x3b2a1c),
+            ([1.8, 0.25, 0.1], DVec3::new(-3.0, 2.5, -6.0), 0x7a7266),
+        ],
+    );
+    // The wedding before the door: the couple face to face, the priest in the doorway, the
+    // guests in two rows along the way out.
+    let mid = DVec3::new(-3.0, 0.0, -4.6);
+    let bride_at = mid + DVec3::new(0.45, 0.0, 0.0);
+    let groom_at = mid + DVec3::new(-0.45, 0.0, 0.0);
+    let bride = spawn(&mut s, 0, bride_at, yaw_to(bride_at, groom_at));
+    let groom = spawn(&mut s, 1, groom_at, yaw_to(groom_at, bride_at));
+    let priest_at = mid + DVec3::new(0.0, 0.0, -1.1);
+    let _priest = spawn(&mut s, 5, priest_at, std::f32::consts::PI);
+    let guests: Vec<(Entity, DVec3)> = [
+        (2, -1.4, 2.5),
+        (10, 1.4, 2.5),
+        (4, -1.4, 3.8),
+        (9, 1.4, 3.8),
+    ]
+    .into_iter()
+    .map(|(i, x, z)| {
+        let at = mid + DVec3::new(x, 0.0, z);
+        (spawn(&mut s, i, at, yaw_to(at, mid)), at)
+    })
+    .collect();
+    // The funeral: the coffin on its trestles, four bearers round it, the grave further on
+    // with its mound, a boy by the way.
+    let k = [3usize, 6, 7, 8]
+        .iter()
+        .map(|&i| people[i].1 as f64)
+        .sum::<f64>()
+        / 4.0
+        / 1.8;
+    let start = DVec3::new(4.0, 0.0, -5.6);
+    let walk = (3.4, 8.0, 0.5);
+    let grave = start + DVec3::new(0.0, 0.0, (walk.1 - walk.0) * walk.2);
+    let size = COFFIN_SIZE.to_array();
+    let trestle_top = TRESTLE_HIGH as f64 - size[1] as f64 * 0.5;
+    let trestles = |s: &mut Stage, at: DVec3| {
+        [-0.62, 0.62].map(|dz| {
+            piece(
+                s,
+                [0.75, trestle_top as f32, 0.12],
+                at + DVec3::new(0.0, trestle_top * 0.5, dz),
+                0x5c4430,
+            )
+        })
+    };
+    let _ = trestles(&mut s, start);
+    let grave_trestles = trestles(&mut s, grave);
+    piece(
+        &mut s,
+        [0.95, 0.012, 2.15],
+        grave + DVec3::new(0.0, 0.007, 0.0),
+        0x1e1712,
+    );
+    piece(
+        &mut s,
+        [0.8, 0.4, 2.0],
+        grave + DVec3::new(-1.5, 0.2, 0.0),
+        0x4f3b28,
+    );
+    let coffin = piece(
+        &mut s,
+        size,
+        start + DVec3::Y * TRESTLE_HIGH as f64,
+        0x4a3424,
+    );
+    let cross = [
+        piece(&mut s, [0.07, 0.012, 0.7], DVec3::ZERO, 0xcfc6b0),
+        piece(&mut s, [0.32, 0.012, 0.07], DVec3::ZERO, 0xcfc6b0),
+    ];
+    let corners = [
+        (3usize, -1.0, 1.0),
+        (6, 1.0, 1.0),
+        (7, -1.0, -1.0),
+        (8, 1.0, -1.0),
+    ];
+    let bearers: Vec<(Entity, DVec3)> = corners
+        .iter()
+        .map(|&(i, x, z)| {
+            let off = DVec3::new(0.42 * x * k, 0.0, 0.8 * z * k);
+            (spawn(&mut s, i, start + off, std::f32::consts::PI), off)
+        })
+        .collect();
+    let boy_at = DVec3::new(5.8, 0.0, -4.6);
+    let boy = spawn(&mut s, 11, boy_at, -std::f32::consts::FRAC_PI_2);
+    // Grain: a few grains a handful, made up front (so they are drawn the first time they
+    // fly) and kept out of sight below the ground until thrown.
+    let hidden = DVec3::new(0.0, -5.0, 0.0);
+    let grains: Vec<Entity> = (0..24)
+        .map(|_| {
+            let t = Transform::from_translation(hidden);
+            s.app
+                .world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(
+                        Shape::Sphere {
+                            radius: 0.03,
+                            segments: 6,
+                        },
+                        StandardMaterial::hex(0xf2e2b0).with_roughness(0.8),
+                    ),
+                ))
+                .id()
+        })
+        .collect();
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let hand = |s: &Stage, e: Entity| {
+        let w = &s.app.world;
+        let a = w.get::<engine_anim::Animator>(e).unwrap();
+        let gt = w.get::<GlobalTransform>(e).unwrap();
+        a.bone_world(gt, a.skeleton.index_of("hand_r").unwrap()).0
+    };
+    // The timeline (s).
+    let ring_at = 1.8;
+    let cheer_at = 5.0;
+    let out_at = (5.5, 5.9, 1.1);
+    let lift_at = 0.5;
+    let set_down_at = 8.3;
+    let lower_at = 11.4;
+    let toast_at = 10.6;
+    let secs = 15.0;
+    // Who throws grain, when: as the couple come up to each row.
+    let throws = [(7.25, 0), (7.4, 1), (8.4, 2), (8.55, 3)];
+    let flight = 0.7;
+    let mut flying: Vec<(usize, DVec3, DVec3, f64)> = Vec::new();
+    let stills = [
+        ("vows", 1.2),
+        ("lift", 1.4),
+        ("warm_ring", 2.6),
+        ("ring", 3.2),
+        ("lifted", 3.3),
+        ("cheer", 5.35),
+        ("bow", 5.6),
+        ("wide", 6.0),
+        ("bearers", 6.5),
+        ("arm", 7.0),
+        ("grain", 8.05),
+        ("set_down", 9.6),
+        ("warm", 11.0),
+        ("toast", 11.35),
+        ("lower", 14.5),
+    ];
+    let frames = (secs / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // The couple: face to face at the door, then turned and walking out side by side
+        // (her on his left, her right hand through his crooked left arm).
+        let (bp, gp, by, gy) = if t < out_at.0 {
+            (
+                bride_at,
+                groom_at,
+                yaw_to(bride_at, groom_at),
+                yaw_to(groom_at, bride_at),
+            )
+        } else {
+            let turn = ((t - out_at.0) / (out_at.1 - out_at.0)).clamp(0.0, 1.0);
+            let along = (t - out_at.1).max(0.0) * out_at.2;
+            let b = bride_at.lerp(mid + DVec3::new(0.25, 0.0, 0.0), turn);
+            let g = groom_at.lerp(mid + DVec3::new(-0.25, 0.0, 0.0), turn);
+            let pi = std::f32::consts::PI;
+            let ease = |a: f32, b: f32| a + (b - a) * turn as f32;
+            (
+                b + DVec3::Z * along,
+                g + DVec3::Z * along,
+                ease(yaw_to(bride_at, groom_at), pi),
+                ease(yaw_to(groom_at, bride_at), -pi),
+            )
+        };
+        for (e, p, y) in [(bride, bp, by), (groom, gp, gy)] {
+            let mut tf = s.app.world.get_mut::<Transform>(e).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(y);
+        }
+        // The coffin's middle: on the trestles, carried along, set down over the grave.
+        let along = ((t - walk.0).clamp(0.0, walk.1 - walk.0)) * walk.2;
+        let base = start + DVec3::Z * along;
+        let up = if t < set_down_at {
+            coffin_raised((t - lift_at) as f32)
+        } else {
+            coffin_raised((LIFT_SECS as f64 - (t - set_down_at)).max(0.0) as f32)
+        };
+        let up = if off { 0.0 } else { up as f64 };
+        let mut y = TRESTLE_HIGH as f64 + (COFFIN_HIGH as f64 * k - TRESTLE_HIGH as f64) * up;
+        if !off && t > lower_at + 0.6 {
+            y -= ((t - lower_at - 0.6) / 2.6).clamp(0.0, 1.0) * 1.2;
+        }
+        let side = if t > lower_at - 0.3 { 0.78 } else { 0.42 };
+        for &(e, off_xz) in &bearers {
+            let off_xz = DVec3::new(off_xz.x.signum() * side * k, 0.0, off_xz.z);
+            let p = base + off_xz;
+            let mut tf = s.app.world.get_mut::<Transform>(e).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(if t > lower_at - 0.3 {
+                yaw_to(p, base.with_z(p.z))
+            } else {
+                std::f32::consts::PI
+            });
+        }
+        let lid = base + DVec3::Y * (y + size[1] as f64 * 0.5 + 0.006);
+        let places = [
+            (coffin, base + DVec3::Y * y),
+            (cross[0], lid),
+            (cross[1], lid + DVec3::Z * 0.15),
+        ];
+        for (e, p) in places {
+            s.app.world.get_mut::<Transform>(e).unwrap().translation = p;
+        }
+        if now(lower_at - 0.3) {
+            for e in grave_trestles {
+                s.app.world.get_mut::<Transform>(e).unwrap().translation = hidden;
+            }
+        }
+        if !off {
+            set(
+                &mut s,
+                bride,
+                HOLD_HANDS,
+                if t < out_at.0 { 1.0 } else { 0.0 },
+            );
+            set(
+                &mut s,
+                groom,
+                HOLD_HANDS,
+                if t < out_at.0 { 1.0 } else { 0.0 },
+            );
+            let linked = if t > out_at.0 + 0.2 { 1.0 } else { 0.0 };
+            set(&mut s, bride, ARM_IN_ARM, linked);
+            set(&mut s, groom, ARM_IN_ARM, linked);
+            let carrying = t > lift_at + LIFT_SECS as f64 - 0.3 && t < set_down_at;
+            for &(e, _) in &bearers {
+                set(&mut s, e, CARRY_COFFIN, if carrying { 1.0 } else { 0.0 });
+                if now(lift_at) {
+                    trigger(&mut s, e, "lift");
+                }
+                if now(set_down_at) {
+                    trigger(&mut s, e, "set_down");
+                }
+                if now(lower_at) {
+                    trigger(&mut s, e, "lower");
+                }
+            }
+            let near = (s.at(boy) - base).length() < 3.2 && t > walk.0 - 0.5;
+            set(&mut s, boy, BOW, if near { 1.0 } else { 0.0 });
+            if now(ring_at) {
+                trigger(&mut s, groom, "give_ring");
+            }
+            for &(g, _) in &guests {
+                if now(cheer_at) {
+                    trigger(&mut s, g, "cheer");
+                }
+            }
+            for &(g, _) in &guests[..2] {
+                if now(toast_at) {
+                    trigger(&mut s, g, "toast");
+                }
+            }
+            for &(at, who) in &throws {
+                if now(at) {
+                    trigger(&mut s, guests[who].0, "throw");
+                }
+                if now(at + GRAIN_RELEASE as f64) {
+                    let from = hand(&s, guests[who].0);
+                    let to = (bp + gp) * 0.5 + DVec3::new(0.0, 1.7, 0.6);
+                    flying.push((who, from, to, t));
+                }
+            }
+        }
+        // Grain in the air: each handful spread, rising and falling over the couple.
+        for (n, &g) in grains.iter().enumerate() {
+            let handful = n / 6;
+            let fly = flying.iter().find(|h| h.0 == handful && t - h.3 < flight);
+            let p = match fly {
+                Some(&(_, from, to, at)) => {
+                    let u = (t - at) / flight;
+                    let j = n as f64 * 2.399;
+                    let spread = DVec3::new(j.cos(), 0.3 * (j * 1.7).sin(), j.sin()) * 0.45 * u;
+                    from.lerp(to, u) + DVec3::Y * (4.0 * u * (1.0 - u) * 0.5) + spread
+                }
+                None => hidden,
+            };
+            s.app.world.get_mut::<Transform>(g).unwrap().translation = p;
+        }
+        s.app.update();
+        // Most of the film watches both; the end of the day only the grave.
+        if film && f % 2 == 0 && t <= 9.6 {
+            s.shoot(
+                &out.join(format!("rites_{:03}.png", f / 2)),
+                DVec3::new(0.6, 3.4, 8.8),
+                DVec3::new(0.6, 1.0, -3.8),
+            );
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if f != (at / STEP).round() as usize {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let couple = (s.at(bride) + s.at(groom)) * 0.5;
+            let (eye, target) = match name {
+                "vows" => (
+                    mid + DVec3::new(0.0, 1.55, 3.3),
+                    mid + DVec3::new(0.0, 1.1, 0.0),
+                ),
+                "ring" => (
+                    mid + DVec3::new(0.15, 1.35, 1.0),
+                    mid + DVec3::new(0.0, 1.12, 0.15),
+                ),
+                "cheer" => (
+                    mid + DVec3::new(0.0, 2.0, 7.2),
+                    mid + DVec3::new(0.0, 1.2, 2.6),
+                ),
+                "arm" => (couple + DVec3::new(0.7, 1.4, 3.4), couple + DVec3::Y * 1.0),
+                "grain" => {
+                    let g = guests[0].1;
+                    (
+                        g + DVec3::new(3.6, 1.6, 2.8),
+                        (g + couple) * 0.5 + DVec3::Y * 1.3,
+                    )
+                }
+                "lift" | "set_down" => (base + DVec3::new(-2.7, 1.3, 2.6), base + DVec3::Y * 0.75),
+                "lifted" => (base + DVec3::new(3.0, 1.8, 3.6), base + DVec3::Y * 1.15),
+                "bearers" => (base + DVec3::new(0.9, 1.6, 4.0), base + DVec3::Y * 1.25),
+                "bow" => (
+                    boy_at + DVec3::new(1.7, 1.3, 2.7),
+                    boy_at + DVec3::new(-1.0, 1.0, -0.4),
+                ),
+                "toast" => {
+                    let m = (guests[0].1 + guests[1].1) * 0.5;
+                    (m + DVec3::new(0.0, 1.6, 3.2), m + DVec3::Y * 1.4)
+                }
+                "lower" => (grave + DVec3::new(2.8, 1.7, 2.6), grave + DVec3::Y * 0.5),
+                _ => (DVec3::new(0.6, 3.4, 8.8), DVec3::new(0.6, 1.0, -3.8)),
+            };
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
                 .max(1.0)
                 .powf(0.8);

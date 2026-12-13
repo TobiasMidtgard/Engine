@@ -41,6 +41,7 @@ pub mod procedural;
 pub mod props;
 pub mod ragdoll;
 pub mod retarget;
+pub mod rites;
 mod shift;
 pub mod shuttle;
 pub mod skeleton;
@@ -123,6 +124,7 @@ impl Plugin for AnimationPlugin {
             .init_resource::<ragdoll::RagdollDefs>()
             .init_resource::<water::Throws>()
             .init_resource::<market::InHand>()
+            .init_resource::<rites::Rites>()
             .init_asset::<SkinnedMesh>()
             // Written and read here; registering them again is a no-op with WorldPlugin.
             .add_message::<AnimationTrigger>()
@@ -213,7 +215,12 @@ impl Plugin for AnimationPlugin {
                 (water::play_water, water::ease_water)
                     .chain()
                     .in_set(AnimSet::Setup),
-                (market::play_market, market::ease_market)
+                (
+                    market::play_market,
+                    market::ease_market,
+                    rites::play_rites,
+                    rites::ease_rites,
+                )
                     .chain()
                     .in_set(AnimSet::Setup),
                 animator::evaluate_animators.in_set(AnimSet::Graph),
@@ -273,6 +280,7 @@ impl Plugin for AnimationPlugin {
                     combat::aim_strikes,
                     ik::reach_ik_system,
                     merry::join_hands,
+                    rites::link_arms,
                     market::stocks_hands,
                     talk::talk_body,
                     ik::look_at_system,

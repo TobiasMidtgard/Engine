@@ -11,7 +11,7 @@ use engine_world::animation::{AnimationParams, AnimationTrigger};
 use crate::animator::{AnimationLibrary, Animator};
 use crate::build::humanoid::{
     CARRY, GIVE_CLIP, GIVE_SECS, GIVING_WATER, HAND, HAND_OVER_CLIP, HOLDING_PELT, HOLDING_WARE,
-    IN_STOCKS, LOCK_CLIP, LOWER_ARM, MARKET, PAY_CLIP, PELT_CLIP, PELT_RELEASE, SKIP, STOCKS,
+    IN_STOCKS, JEER, LOCK_CLIP, LOWER_ARM, MARKET, PAY_CLIP, PELT_CLIP, PELT_RELEASE, SKIP, STOCKS,
     STOCKS_DRINK_CLIP, UNLOCK_CLIP, UPPER_ARM, WARE_HELD,
 };
 use crate::ik::{Limb, rest_hinge, two_bone_live};
@@ -40,10 +40,11 @@ impl Held {
 #[derive(Resource, Default)]
 pub(crate) struct InHand(HashMap<Entity, (Held, f32)>);
 
-/// Whether a `throw` is a pelt at the stocks: not a bucket thrown at a fire, nor a stone
-/// skipped.
+/// Whether a `throw` is a pelt at the stocks: from one jeering there, not a bucket thrown at
+/// a fire, nor a stone skipped (an empty-handed throw otherwise casts grain,
+/// [`crate::rites`]).
 pub fn throws_a_pelt(p: &AnimationParams) -> bool {
-    p.get(CARRY) < 0.05 && p.get(SKIP) < 0.5
+    p.get(JEER) > 0.5 && p.get(CARRY) < 0.05 && p.get(SKIP) < 0.5
 }
 
 /// Play the market's and the stocks' overlays on the game's triggers.
@@ -168,12 +169,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_an_empty_handed_throw_is_a_pelt() {
+    fn only_an_empty_handed_throw_from_the_crowd_is_a_pelt() {
         let mut p = AnimationParams::default();
+        assert!(!throws_a_pelt(&p), "not jeering");
+        p.set(JEER, 1.0);
         assert!(throws_a_pelt(&p));
         p.set(CARRY, 1.0);
         assert!(!throws_a_pelt(&p));
         let mut p = AnimationParams::default();
+        p.set(JEER, 1.0);
         p.set(SKIP, 1.0);
         assert!(!throws_a_pelt(&p));
     }

@@ -34,6 +34,7 @@ mod fright;
 mod inn;
 mod market;
 mod merry;
+mod rites;
 mod talk;
 mod trades;
 mod water;
@@ -60,6 +61,14 @@ pub use market::{
 pub use merry::{
     CLAP, CLAPPING, COUNT, COUNTING, DANCE, DANCING, EYES, MERRY, MOUTH, PIPE, PIPE_DIR,
     PIPE_LENGTH, PIPING,
+};
+pub use rites::{
+    ARM_IN_ARM, BEARING_LEFT, BEARING_RIGHT, BOW, BOWING, CARRY_COFFIN, CHEER_ONCE_CLIP,
+    CHEER_SECS, COFFIN_HIGH, COFFIN_SIDE, COFFIN_SIZE, GRAIN_CLIP, GRAIN_RELEASE, GRAIN_SECS,
+    HOLD_HANDS, HOLDING_HANDS, HOLDING_RING, LIFT_LEFT_CLIP, LIFT_RIGHT_CLIP, LIFT_SECS,
+    LINKED_LEFT, LINKED_RIGHT, LOWER_CLIP, LOWER_SECS, RAISING_CUP, RING_SECS, RITES,
+    SET_DOWN_LEFT_CLIP, SET_DOWN_RIGHT_CLIP, TOAST_ONCE_CLIP, TOAST_SECS, TRESTLE_HIGH,
+    coffin_raised,
 };
 pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND, WAVE};
 pub use trades::{
@@ -4440,6 +4449,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(inn::clips(s))
     .chain(water::clips(s))
     .chain(market::clips(s))
+    .chain(rites::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4793,6 +4803,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = water::layers(leaning);
     // Market day and the stocks: a basket on the arm, jeering, sitting in the stocks.
     let leaning = market::layers(leaning);
+    // Weddings and funerals: bowing, a coffin on the shoulder, arm in arm.
+    let leaning = rites::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

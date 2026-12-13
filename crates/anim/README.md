@@ -580,9 +580,21 @@ compresses and stretches.
   and `unlock` are the guard's two hands bringing the top board down or lifting it (events
   `boards_shut`, `boards_open`), `flinch` jerks the head aside with a wince, `drink` tips it
   up to the cup that kin `give` (`Tool::Cup`). `jeer` shakes a fist and points with the
-  other hand on the hip, and an empty-handed `throw` (no `carry`, no `skip`) is an overarm
-  pelt (`Tool::Pelt`, released at `pelt_release`). `generated_shots market <rocketbox dir>`
+  other hand on the hip, and a jeerer's empty-handed `throw` (no `carry`, no `skip`) is an
+  overarm pelt (`Tool::Pelt`, released at `pelt_release`). `generated_shots market <rocketbox dir>`
   films a square with two stalls and a culprit in the stocks (`MARKET_OFF`, `MARKET_FILM`).
+- **Weddings and funerals (`rites.rs`, `build/humanoid/rites.rs`).** A bearer with
+  `carry_coffin` takes the coffin on the outer shoulder, the inner hand steadying its side and
+  the head tipped away (the side comes from where the other bearers stand); `lift` is a squat
+  and rise together and `set_down` the same in reverse, and `build::humanoid::coffin_raised` gives the
+  game the coffin's height through the lift. `lower` pays out the straps hand under hand,
+  `bow` bows the head with hands clasped low. `hold_hands` joins right hands face to face,
+  and `give_ring` brings the giver's right hand and the bride's left together at the chest
+  with a ring (`Tool::Ring`) in it. `arm_in_arm` slips one arm through the partner's (a
+  runtime IK pass lays the hand on the partner's forearm); `cheer` throws both arms up once,
+  `toast` raises a cup, and a `throw` from a guest with no `jeer` scatters grain underarm
+  (event `grain_cast`). `generated_shots rites <rocketbox dir>` films a church door and a
+  funeral passing to the grave (`RITES_OFF`, `RITES_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
