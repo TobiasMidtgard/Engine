@@ -141,6 +141,22 @@ pub fn spawn(
     commands
         .entity(bodies["Mars"])
         .insert((Name::new("Mars"), mars));
+    // Their terrains draw them out to 40 radii: from high up they wear the far view's map
+    // (Mars' dark provinces, Valles Marineris and the Tharsis calderas), baked on a thread,
+    // instead of the ground's plain colors, so the planet doesn't change face on the way in.
+    for name in ["Moon", "Mars"] {
+        let entity = bodies[name];
+        commands.queue(move |world: &mut World| {
+            let Some(body) = world.get::<CelestialBody>(entity).cloned() else {
+                return;
+            };
+            let job = std::thread::Builder::new()
+                .name(format!("far look {}", body.name))
+                .spawn(move || far_look(&body, None))
+                .ok();
+            world.entity_mut(entity).insert(BakingGround(job));
+        });
+    }
 
     // The space module sets the sky from Earth's air; keep the valley's green ground under it.
     let earth = bodies["Earth"];
@@ -197,6 +213,17 @@ pub fn ground_near_planets(
     };
     for (entity, body, has, ground, baking) in &mut bodies {
         let Some(surface) = body.surface else {
+            // The solar system's Moon and Mars keep their terrains: they only take their far
+            // looks once baked.
+            if let Some(mut job) = baking
+                && job.0.as_ref().is_none_or(|j| j.is_finished())
+            {
+                let mut e = commands.entity(entity);
+                e.remove::<BakingGround>();
+                if let Some(look) = job.0.take().and_then(|j| j.join().ok()) {
+                    e.insert(look);
+                }
+            }
             continue;
         };
         let Some(position) = space
