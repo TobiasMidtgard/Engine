@@ -990,6 +990,9 @@ const GATHER_SHUT: f32 = 0.2;
 const GATHER_DOWN: f32 = 0.35;
 const GATHER_LANE: f32 = 0.42;
 const GATHER_MATS: f32 = 0.6;
+// How much harder a sparse weed (duckweed 0 rather than 0.55 and up) is drawn to where it
+// gathers.
+const GATHER_SPARSE: f32 = 2.6;
 
 // The windrows' field at `a` across the wind and `b` along it (m): its rows run where it is
 // one half.
@@ -1050,7 +1053,11 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         let mid = value_noise2(TURN_B * q * 0.3 + vec2<f32>(5.3, 2.2)) - 0.5;
         let rag = (value_noise2(TURN_C * q * 1.7 + vec2<f32>(1.1, 8.3)) - 0.5) * fine_seen;
         let tear = (value_noise2(q * 9.0) - 0.5) * finer_seen;
-        mat_field = big + 0.14 * mid + 0.07 * rag + 0.03 * tear + 0.1 * (1.0 - lee) + 0.08 * algae + GATHER_MATS * heap;
+        // (What there is gathers: a water with little weed still chokes its canals and lines
+        // its walls, only its open water is clear. Less weed in all, so the more it is drawn
+        // to where it gathers.)
+        let gathers = GATHER_MATS * (1.0 + GATHER_SPARSE * saturate((0.55 - sc.x) / 0.55));
+        mat_field = big + 0.14 * mid + 0.07 * rag + 0.03 * tear + 0.1 * (1.0 - lee) + 0.08 * algae + gathers * heap;
         mat_th = 0.75 - 0.28 * sc.x;
         // (Edge as sharp as the pixel lets it be: a mat's edge is a line of fronds.)
         let w = max(0.004, pixel * 0.6);
