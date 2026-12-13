@@ -49,7 +49,7 @@ pub const DARKEN_S: f64 = 1.3;
 pub const HOLD_S: f64 = 2.8;
 pub const CLEAR_S: f64 = 1.5;
 /// Waylaid: what waits stands this far ahead on the road (m).
-pub const FOES_AHEAD_M: f64 = 22.0;
+pub const FOES_AHEAD_M: f64 = 15.0;
 /// The party walks this far behind the one they follow (m).
 const BEHIND_M: f64 = 2.3;
 /// The strip: each stop's width (px).

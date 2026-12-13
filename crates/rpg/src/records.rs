@@ -17,6 +17,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::craft::RecipeDef;
+use crate::foes::{FoeDef, ZoneDef};
 use crate::homes::{HomeDef, UpgradeDef};
 use crate::items::ItemDef;
 use crate::loot::LootList;
@@ -25,7 +26,7 @@ use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 10] = [
+const BASE_FILES: [(&str, &str); 11] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -66,10 +67,14 @@ const BASE_FILES: [(&str, &str); 10] = [
         "records/rpg/homes.json",
         include_str!("../../../assets/records/rpg/homes.json"),
     ),
+    (
+        "records/rpg/foes.json",
+        include_str!("../../../assets/records/rpg/foes.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 11] = [
+pub const KINDS: [&str; 13] = [
     "item",
     "skill",
     "recipe",
@@ -81,6 +86,8 @@ pub const KINDS: [&str; 11] = [
     "market",
     "home",
     "home_upgrade",
+    "foe",
+    "zone",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -103,6 +110,10 @@ pub struct RpgRecords {
     pub homes: BTreeMap<String, HomeDef>,
     /// What a home can be furnished with.
     pub home_upgrades: BTreeMap<String, UpgradeDef>,
+    /// Creatures, enemies and bosses on the bestiary's numbers (G7).
+    pub foes: BTreeMap<String, FoeDef>,
+    /// Regions and dungeons and the levels of what lives there.
+    pub zones: BTreeMap<String, ZoneDef>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -139,6 +150,8 @@ impl RpgRecords {
         r.markets = typed(records, "market", &mut r.problems);
         r.homes = typed(records, "home", &mut r.problems);
         r.home_upgrades = typed(records, "home_upgrade", &mut r.problems);
+        r.foes = typed(records, "foe", &mut r.problems);
+        r.zones = typed(records, "zone", &mut r.problems);
         let mut order: Vec<(i64, String)> = records
             .of_kind("skill")
             .map(|rec| {
@@ -221,6 +234,19 @@ impl RpgRecords {
                 && !self.items.contains_key(i)
             {
                 out.push(format!("home upgrade '{}': no item '{i}'", u.id));
+            }
+        }
+        for f in self.foes.values() {
+            if f.level[0] > f.level[1] || f.level[0] == 0 {
+                out.push(format!("foe '{}': levels {:?}", f.id, f.level));
+            }
+            if f.health[0] <= 0.0 && !f.unharmable {
+                out.push(format!("foe '{}': no health", f.id));
+            }
+        }
+        for z in self.zones.values() {
+            if z.levels[0] > z.levels[1] || z.levels[0] == 0 {
+                out.push(format!("zone '{}': levels {:?}", z.id, z.levels));
             }
         }
         for r in self.recipes.values() {

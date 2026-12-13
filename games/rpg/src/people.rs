@@ -83,6 +83,9 @@ pub struct PersonDef {
     /// Will travel with the player ([`engine_rpg::party`]): a follower's wage a day, how
     /// they fight, the deeds they like and mind. Their facts key is the record id.
     pub companion: Option<engine_rpg::Hireable>,
+    /// What they are as a foe on the bestiary's numbers: a `foe` record id (old_sorrel,
+    /// seal_warden), their level and health from it ([`crate::foes`]).
+    pub foe: Option<String>,
 }
 
 impl PersonDef {
@@ -316,6 +319,9 @@ pub fn spawn_as(
     // (`engine_rpg::defeat`).
     if is_the_law(def) {
         e.insert(engine_rpg::Foe(engine_rpg::defeat::FoeKind::Watch));
+    }
+    if let Some(f) = &def.foe {
+        e.insert(crate::foes::FoeAs(f.clone()));
     }
     if let Some(m) = &def.merchant {
         let mut m = m.clone();
@@ -812,6 +818,12 @@ mod tests {
         }
         assert!(!people.0["kit_fenn"].at_start(), "the story brings Kit in");
         assert!(records.problems.is_empty(), "{:?}", records.problems);
+        let unknown = engine_rpg::foes::unknown_kinds(
+            &records,
+            people.0.values().filter_map(|p| p.foe.as_deref()),
+        );
+        assert!(unknown.is_empty(), "no such foes: {unknown:?}");
+        assert_eq!(people.0["old_sorrel"].foe.as_deref(), Some("old_sorrel"));
     }
 
     /// The innkeeper and the caravan master sell (their stock rolled from real lists), and the

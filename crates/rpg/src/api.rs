@@ -268,6 +268,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
     crate::party::facts(world, e, &mut f);
     crate::travel::facts(world, e, &mut f);
     crate::homes::facts(world, e, &mut f);
+    crate::foes::facts(world, e, &mut f);
     f
 }
 
@@ -1126,6 +1127,32 @@ pub fn register(app: &mut App) {
         },
     )
     .register_api(
+        "rpg.bar",
+        "Bars a merchant from trading for some game days (a market court's ban): {merchant, \
+         days, why} (why: what they say meanwhile, \"barred from the market till Thursday\"); \
+         {merchant, clear: true} lifts it. Trading with them meanwhile is refused with `why`, \
+         rpg.market says barred, and the story hears `barred` (or `unbarred`), the merchant \
+         as actor and the days as amount.",
+        r#"{"merchant": "Garr Holm", "days": 3, "why": "barred from the market till Thursday"}"#,
+        |world, args| {
+            let m = resolve_entity(world, args.get("merchant").ok_or("'merchant' is needed")?)?;
+            let days = if args["clear"].as_bool() == Some(true) {
+                0.0
+            } else {
+                args.get("days")
+                    .and_then(Value::as_f64)
+                    .filter(|d| *d > 0.0)
+                    .ok_or("'days' (more than 0) or 'clear': true is needed")?
+            };
+            let why = args.get("why").and_then(Value::as_str).unwrap_or("");
+            market::bar(world, m, days, why)?;
+            let now = crate::reputation::game_hours(world);
+            let mm = world.get::<Merchant>(m).cloned().unwrap_or_default();
+            Ok(json!({"ok": true, "barred": market::barred(&mm, now),
+                      "until_h": (mm.barred_until_h > now).then_some(mm.barred_until_h)}))
+        },
+    )
+    .register_api(
         "rpg.loot",
         "Rolls a leveled list without giving it (preview): {list, level, seed}.",
         r#"{"list": "valley_farm_chest", "level": 3, "seed": 42}"#,
@@ -1343,6 +1370,7 @@ pub(crate) fn trade_at(
             item: item.clone(),
             count,
             chits: total,
+            merchant: Some(m),
         }
     } else {
         RpgEvent::Sold {
@@ -1350,6 +1378,7 @@ pub(crate) fn trade_at(
             item: item.clone(),
             count,
             chits: total,
+            merchant: Some(m),
         }
     };
     push_events(world, vec![ev]);

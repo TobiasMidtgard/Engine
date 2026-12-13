@@ -47,17 +47,30 @@ pub fn take_damage(
     attackers: Query<&Belongings, With<Skills>>,
     learners: Query<(), With<Skills>>,
     names: Query<&Name>,
+    mut foes: Query<&mut crate::foes::FoeLevel>,
+    difficulty: Option<Res<engine_world::combat::CombatDifficulty>>,
     records: Res<RpgRecords>,
     mut events: ResMut<RpgEvents>,
 ) {
+    let tier = difficulty.map_or(Default::default(), |d| d.tier);
     for hit in hits.read() {
         if hit.amount <= 0.0 {
             continue;
         }
         let mut amount = hit.amount;
+        // A foe on the bestiary's numbers hits for its own damage, whatever its module swung,
+        // on a body whose health this module keeps (the player's).
+        if let Some(src) = hit.source
+            && src != hit.target
+            && hit.kind != DamageKind::Bleed
+            && bodies.get(hit.target).is_ok_and(|(v, _, _)| v.owns_health)
+            && let Ok(mut f) = foes.get_mut(src)
+        {
+            amount = f.rescale(amount, tier);
+        }
         // What the blow could teach: no more than a heavy blow's worth, and no more than the
         // health it took (a story's "killed outright" is a blow past all health).
-        let mut teaches = hit.amount.min(MOST_A_BLOW_TEACHES);
+        let mut teaches = amount.min(MOST_A_BLOW_TEACHES);
         if let Ok((mut v, stats, goes_down)) = bodies.get_mut(hit.target) {
             if let Some(s) = stats {
                 amount *= match hit.kind {
@@ -168,23 +181,44 @@ pub fn blocks(
 
 /// Killing teaches the killer: character experience for the victim's level (deeds count, not
 /// only skill points: wiki play/progression.md, "Experience").
+///
+/// A foe on the bestiary's numbers ([`crate::foes::FoeLevel`]) is worth its own experience instead,
+/// more for the first of its kind and less for each repeat at its level ([`crate::foes`]).
 pub fn kills(
     mut deaths: MessageReader<Died>,
-    mut killers: Query<&mut Progress>,
+    mut killers: Query<(&mut Progress, Option<&mut crate::foes::Bestiary>)>,
+    foes: Query<&crate::foes::FoeLevel>,
     settings: Res<RpgSettings>,
     mut events: ResMut<RpgEvents>,
+    mut commands: Commands,
 ) {
     for d in deaths.read() {
         let Some(k) = d.killer else { continue };
         if k == d.entity {
             continue;
         }
-        let level = killers.get(d.entity).map_or(1, |p| p.level).max(1);
-        if let Ok(mut p) = killers.get_mut(k) {
-            let mut out = Vec::new();
-            p.gain_xp(k, settings.kill_xp * level as f32, &mut out);
-            events.0.extend(out);
+        let foe = foes.get(d.entity).ok().cloned();
+        let level = killers.get(d.entity).map_or(1, |(p, _)| p.level).max(1);
+        let Ok((mut p, book)) = killers.get_mut(k) else {
+            continue;
+        };
+        let mut out = Vec::new();
+        match foe {
+            Some(f) => {
+                let mut fresh = crate::foes::Bestiary::default();
+                let had = book.is_some();
+                let b = match book {
+                    Some(b) => b.into_inner(),
+                    None => &mut fresh,
+                };
+                crate::foes::credit(k, &f, b, &mut p, &mut out);
+                if !had {
+                    commands.entity(k).insert(fresh);
+                }
+            }
+            None => p.gain_xp(k, settings.kill_xp * level as f32, &mut out),
         }
+        events.0.extend(out);
     }
 }
 

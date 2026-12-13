@@ -107,14 +107,33 @@ fn clock_hour(world: &World) -> f64 {
     world.get_resource::<GameClock>().map_or(12.0, |c| c.hour())
 }
 
-/// Why `merchant` won't trade now: shut, with when they open. Sends [`RpgEvent::Shut`].
+/// What a barred merchant says while the bar lasts (`now` in game hours), if barred.
+pub fn barred(m: &Merchant, now: f64) -> Option<String> {
+    (now < m.barred_until_h).then(|| {
+        if m.barred_why.is_empty() {
+            "barred from the market".to_string()
+        } else {
+            m.barred_why.clone()
+        }
+    })
+}
+
+/// Why `merchant` won't trade now: barred (a market court's ban), or shut, with when they
+/// open. Sends [`RpgEvent::Shut`].
 pub fn shut(world: &mut World, who: Entity, merchant: Entity) -> Option<String> {
+    let now = game_hours(world);
     let m = world.get::<Merchant>(merchant)?;
-    let opens = open_at(m, clock_hour(world)).err()?;
+    let bar = barred(m, now);
+    let (opens, line) = match &bar {
+        Some(why) => (m.hours.map_or(0.0, |h| h[0]), why.clone()),
+        None => {
+            let opens = open_at(m, clock_hour(world)).err()?;
+            (opens, format!("shut till {}", hour_words(opens)))
+        }
+    };
     let name = world
         .get::<Name>(merchant)
         .map_or("They".to_string(), |n| n.as_str().to_string());
-    let line = format!("shut till {}", hour_words(opens));
     push_events(
         world,
         vec![RpgEvent::Shut {
@@ -122,9 +141,49 @@ pub fn shut(world: &mut World, who: Entity, merchant: Entity) -> Option<String> 
             merchant,
             name,
             opens,
+            barred: bar,
         }],
     );
     Some(line)
+}
+
+/// Bars `merchant` from trading for `days` game days, saying `why` meanwhile (`days` 0 lifts
+/// the bar). Sends [`RpgEvent::Barred`].
+pub fn bar(world: &mut World, merchant: Entity, days: f64, why: &str) -> Result<(), String> {
+    let now = game_hours(world);
+    let name = world
+        .get::<Name>(merchant)
+        .map_or("They".to_string(), |n| n.as_str().to_string());
+    let mut m = world
+        .get_mut::<Merchant>(merchant)
+        .ok_or("they don't trade")?;
+    let lifted = days <= 0.0;
+    if lifted {
+        m.barred_until_h = 0.0;
+        m.barred_why.clear();
+    } else {
+        m.barred_until_h = now + days * 24.0;
+        m.barred_why = why.to_string();
+    }
+    let why = if lifted {
+        String::new()
+    } else if why.is_empty() {
+        "barred from the market".to_string()
+    } else {
+        why.to_string()
+    };
+    push_events(
+        world,
+        vec![RpgEvent::Barred {
+            merchant,
+            name,
+            days: days.max(0.0),
+            why,
+            lifted,
+        }],
+    );
+    crate::api::bump(world);
+    Ok(())
 }
 
 /// Fills the shelf from its list the first time, and again every [`RESTOCK_H`]: the list rolled
@@ -515,11 +574,14 @@ pub fn market_json(world: &mut World, e: Entity, m: Entity) -> Value {
         .map(|(_, d)| d.about.clone())
         .unwrap_or_default();
     let open = open_at(&mm, hour);
+    let bar = barred(&mm, now);
     json!({
         "region": region,
         "about": about,
-        "open": open.is_ok(),
-        "opens": open.err().map(hour_words),
+        "open": open.is_ok() && bar.is_none(),
+        "opens": bar.clone().or_else(|| open.err().map(hour_words)),
+        "barred": bar,
+        "barred_until_h": if mm.barred_until_h > now { Some(mm.barred_until_h) } else { None },
         "hours": mm.hours.map(|[a, b]| format!("{} till {}", hour_words(a), hour_words(b))),
         "restock_in_h": if mm.stocked { (RESTOCK_H - (now - mm.restocked_h)).max(0.0) } else { 0.0 },
         "patience": patience(&mm, now),

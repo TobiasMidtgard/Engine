@@ -41,6 +41,7 @@ mod down;
 mod farmer;
 mod film;
 mod flow;
+mod foes;
 mod footing;
 mod haggle;
 mod halfbell;
@@ -320,6 +321,7 @@ fn main() {
     travel::register(&mut app);
     haggle::register(&mut app);
     homes::register(&mut app);
+    foes::register(&mut app);
     app.add_systems(
         Startup,
         (

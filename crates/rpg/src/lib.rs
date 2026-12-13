@@ -44,6 +44,7 @@ pub mod api;
 pub mod craft;
 pub mod defeat;
 pub mod disguise;
+pub mod foes;
 pub mod homes;
 pub mod hooks;
 pub mod items;
@@ -172,12 +173,16 @@ pub enum RpgEvent {
         item: String,
         count: u32,
         chits: u64,
+        /// Who sold it.
+        merchant: Option<Entity>,
     },
     Sold {
         who: Entity,
         item: String,
         count: u32,
         chits: u64,
+        /// Who bought it.
+        merchant: Option<Entity>,
     },
     Trained {
         who: Entity,
@@ -384,6 +389,26 @@ pub enum RpgEvent {
         merchant: Entity,
         name: String,
         opens: f32,
+        /// Not the hour: barred (`rpg.bar`), and what they say.
+        barred: Option<String>,
+    },
+    /// A merchant barred from trading for `days` (a market court's ban), or the bar lifted.
+    Barred {
+        merchant: Entity,
+        name: String,
+        days: f64,
+        why: String,
+        lifted: bool,
+    },
+    /// A foe killed: what it was worth, whether the first of its kind, a boss.
+    Slain {
+        who: Entity,
+        foe: String,
+        name: String,
+        level: u32,
+        xp: f32,
+        first: bool,
+        boss: bool,
     },
     /// A haggled deal: `saved` chits off (or over) the asking price.
     Haggled {
@@ -606,8 +631,29 @@ impl RpgEvent {
             RpgEvent::Travelled { to_name, hours, .. } => {
                 format!("{} after {}", capital(to_name), travel::hours_words(*hours))
             }
+            RpgEvent::Shut {
+                name,
+                barred: Some(why),
+                ..
+            } => format!("{name}: {why}"),
             RpgEvent::Shut { name, opens, .. } => {
                 format!("{name} is shut. Open from {}", market::hour_words(*opens))
+            }
+            RpgEvent::Barred {
+                name, lifted: true, ..
+            } => format!("{name} may trade again"),
+            RpgEvent::Barred { name, why, .. } => format!("{name}: {why}"),
+            RpgEvent::Slain {
+                name, boss: true, ..
+            } => format!("{} defeated", capital(name)),
+            RpgEvent::Slain {
+                name,
+                first: true,
+                xp,
+                ..
+            } => format!("First {}: {xp:.0} experience", name.to_lowercase()),
+            RpgEvent::Slain { name, xp, .. } => {
+                format!("{}: {xp:.0} experience", capital(name))
             }
             RpgEvent::Haggled { name, saved, .. } => {
                 format!("Haggled with {name}: {} better", items::money_text(*saved))
@@ -662,6 +708,8 @@ impl RpgEvent {
             | RpgEvent::Discovered { who, .. }
             | RpgEvent::Travelled { who, .. }
             | RpgEvent::Shut { who, .. }
+            | RpgEvent::Barred { merchant: who, .. }
+            | RpgEvent::Slain { who, .. }
             | RpgEvent::Haggled { who, .. }
             | RpgEvent::HomeBought { who, .. }
             | RpgEvent::HomeBuilt { who, .. }
@@ -857,6 +905,7 @@ impl Plugin for RpgPlugin {
         party::register(app);
         travel::register(app);
         homes::register(app);
+        foes::register(app);
     }
 }
 
@@ -936,10 +985,12 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             who,
             item: i,
             count,
+            merchant,
             ..
         } => StoryEvent {
             kind: "buy".into(),
             actor: Some(*who),
+            target: *merchant,
             item: item(i),
             amount: f64::from(*count),
             ..Default::default()
@@ -948,10 +999,12 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             who,
             item: i,
             count,
+            merchant,
             ..
         } => StoryEvent {
             kind: "sell".into(),
             actor: Some(*who),
+            target: *merchant,
             item: item(i),
             amount: f64::from(*count),
             ..Default::default()
@@ -1157,6 +1210,34 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             actor: Some(*who),
             place: home.clone(),
             item: upgrade.clone(),
+            ..Default::default()
+        },
+        // A merchant barred by a market court (or the bar lifted): the actor is the merchant.
+        RpgEvent::Barred {
+            merchant,
+            days,
+            lifted,
+            ..
+        } => StoryEvent {
+            kind: if *lifted { "unbarred" } else { "barred" }.into(),
+            actor: Some(*merchant),
+            amount: *days,
+            ..Default::default()
+        },
+        // A foe killed on the bestiary's numbers: `item` "foe.<kind>", `amount` its level,
+        // `place` "boss" for a boss.
+        RpgEvent::Slain {
+            who,
+            foe,
+            level,
+            boss,
+            ..
+        } => StoryEvent {
+            kind: "slain".into(),
+            actor: Some(*who),
+            item: format!("foe.{foe}"),
+            place: if *boss { "boss".into() } else { String::new() },
+            amount: f64::from(*level),
             ..Default::default()
         },
         // Picking someone's lock is a crime when seen; any other opening is for the quests.

@@ -122,6 +122,10 @@ pub struct Merchant {
     pub sulk_until_h: f64,
     /// The market region whose prices they trade at (empty: their home place's).
     pub region: String,
+    /// Barred from trading (a market court's ban) until this game hour; 0: not barred.
+    pub barred_until_h: f64,
+    /// What they say while barred ("barred from the market till Thursday").
+    pub barred_why: String,
 }
 
 impl Default for Merchant {
@@ -143,6 +147,8 @@ impl Default for Merchant {
             patience_h: 0.0,
             sulk_until_h: 0.0,
             region: String::new(),
+            barred_until_h: 0.0,
+            barred_why: String::new(),
         }
     }
 }

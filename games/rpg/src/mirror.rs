@@ -697,6 +697,16 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
             }
             RpgEvent::HomeBuilt { .. } => (ToastKind::Good, "hammer", "Building", 4.0),
             RpgEvent::Furnished { .. } => (ToastKind::Good, "ui_check", "Furnished", 3.5),
+            RpgEvent::Barred { lifted: true, .. } => {
+                (ToastKind::Info, "coins", "Trading again", 3.5)
+            }
+            RpgEvent::Barred { .. } => (ToastKind::Info, "ui_lock", "Barred", 4.5),
+            RpgEvent::Slain { boss: true, .. } => {
+                (ToastKind::Good, "gilt_tick", "Boss defeated", 6.0)
+            }
+            RpgEvent::Slain { first: true, .. } => (ToastKind::Good, "sword", "New foe", 4.0),
+            // A kind you have killed before: its experience shows on the bar, not a toast.
+            RpgEvent::Slain { .. } => continue,
             // The trip's dark says where you are, and toasts it as it clears (`travel`).
             RpgEvent::Travelled { .. } => continue,
             // The going-down screen says these, and toasts them as it clears (`down`).

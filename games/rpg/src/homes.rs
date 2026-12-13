@@ -202,6 +202,91 @@ pub struct Raised {
     pub groups: BTreeMap<String, Vec<Entity>>,
 }
 
+/// Where the house sits on the ground: its floor at the highest ground under its footing
+/// (world y), and how far the ground falls below that at the footing's lowest corner (the
+/// stone the footing shows on that side).
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct PlotSeat {
+    pub y: f64,
+    pub sink: f64,
+}
+
+/// How many frames the plot waits for the Valley's ground before it builds on the site's own
+/// height.
+const SEAT_WAIT: u32 = 600;
+
+/// The ground's height at world (x, z), where there is ground to ask.
+fn ground_at(world: &World, x: f64, z: f64) -> Option<f64> {
+    world
+        .get_resource::<engine::world::Ground>()
+        .and_then(|g| g.0.height(DVec3::new(x, 1000.0, z)))
+}
+
+/// Seats the plot the first time the ground answers under it (the Valley's landscape is the
+/// ground from the start): none while it waits. Off the Valley, or with no answer there after
+/// [`SEAT_WAIT`] frames, on the site's own height.
+fn seat(world: &mut World, site: Site, frames: u32) -> Option<PlotSeat> {
+    if let Some(s) = world.get_resource::<PlotSeat>() {
+        return Some(*s);
+    }
+    let o = site.at(PLOT);
+    let hs: Vec<f64> = [
+        (0.0, 0.0),
+        (-1.0, -1.0),
+        (1.0, -1.0),
+        (-1.0, 1.0),
+        (1.0, 1.0),
+    ]
+    .into_iter()
+    .filter_map(|(sx, sz)| ground_at(world, o.x + sx * (HX + 0.2), o.z + sz * (HZ + 0.2)))
+    .collect();
+    let s = match (
+        hs.iter().copied().reduce(f64::max),
+        hs.iter().copied().reduce(f64::min),
+    ) {
+        (Some(hi), Some(lo)) => PlotSeat {
+            y: hi,
+            sink: hi - lo,
+        },
+        _ if site.valley && frames < SEAT_WAIT => return None,
+        _ => PlotSeat { y: o.y, sink: 0.0 },
+    };
+    world.insert_resource(s);
+    Some(s)
+}
+
+/// Lets what a group put up outside the house down onto the ground where it stands (the
+/// plot is seated at the house's highest ground; the sign, the ruin's stones, the stakes, the
+/// pile, the ladder's foot and the garden stand on the ground round it). The house and what
+/// is in it stay on its floor.
+fn settle(world: &mut World, made: &[Entity], o: DVec3, key: &str) {
+    let all = matches!(key, "sign" | "ruin" | "stakes" | "pile" | "ladder");
+    if !all && !key.starts_with("up:") {
+        return;
+    }
+    for &e in made {
+        if world.get::<ChildOf>(e).is_some() {
+            continue;
+        }
+        let Some(p) = world.get::<Transform>(e).map(|t| t.translation) else {
+            continue;
+        };
+        let l = p - o;
+        if !all && l.x.abs() < HX + 0.3 && l.z.abs() < HZ + 0.3 {
+            continue;
+        }
+        let Some(h) = ground_at(world, p.x, p.z) else {
+            continue;
+        };
+        let dy = h - o.y;
+        if dy.abs() > 1e-4
+            && let Some(mut t) = world.get_mut::<Transform>(e)
+        {
+            t.translation.y += dy;
+        }
+    }
+}
+
 /// What should stand for this much built (`owned` none: not bought), out of `total` stages.
 pub fn wanted(
     owned: Option<&engine_rpg::homes::Owned>,
@@ -257,6 +342,9 @@ pub fn raise(world: &mut World, mut every: Local<u32>) {
     else {
         return;
     };
+    let Some(at) = seat(world, site, *every) else {
+        return;
+    };
     let owned = hero(world)
         .and_then(|h| world.get::<Homes>(h))
         .and_then(|h| h.owned.get(HOME).cloned());
@@ -268,7 +356,7 @@ pub fn raise(world: &mut World, mut every: Local<u32>) {
         take_down(world, gone);
     }
     for key in want.difference(&have) {
-        put_up(world, site, key);
+        put_up(world, site, at, key);
     }
 }
 
@@ -323,11 +411,12 @@ fn strays(world: &mut World) -> BTreeMap<u64, Entity> {
         .collect()
 }
 
-fn put_up(world: &mut World, site: Site, key: &str) {
+fn put_up(world: &mut World, site: Site, at: PlotSeat, key: &str) {
     let strays = strays(world);
     let existing = things(world);
-    let p = prep(world, key);
-    let o = site.at(PLOT);
+    let p = prep(world, key, at.sink);
+    let mut o = site.at(PLOT);
+    o.y = at.y;
     let mut queue = bevy_ecs::world::CommandQueue::default();
     {
         let mut commands = Commands::new(&mut queue, world);
@@ -343,6 +432,7 @@ fn put_up(world: &mut World, site: Site, key: &str) {
         spawn_shell(world, o, n);
     }
     let made: Vec<Entity> = things(world).difference(&existing).copied().collect();
+    settle(world, &made, o, key);
     // What a load spawned for these (the chest's contents, the garden's last picking, the
     // door's lock) goes onto what now stands, and the stand-in goes.
     for &e in &made {
@@ -387,9 +477,11 @@ struct Prep {
     /// An upgrade's `adds`.
     adds: String,
     herbs: [(&'static str, f32); 2],
+    /// How far the ground falls below the floor at the footing's lowest corner.
+    sink: f64,
 }
 
-fn prep(world: &mut World, key: &str) -> Prep {
+fn prep(world: &mut World, key: &str, sink: f64) -> Prep {
     if !world.contains_resource::<Shell>() {
         world.insert_resource(Shell(cottage::house(&shell_spec(), false)));
     }
@@ -415,6 +507,7 @@ fn prep(world: &mut World, key: &str) -> Prep {
         flue,
         adds,
         herbs: herb_species(world),
+        sink,
     }
 }
 
@@ -466,7 +559,7 @@ fn build_group(b: &mut Builder, key: &str, p: &Prep) {
         "stakes" => stakes(b),
         "pile" => pile(b),
         "ladder" => ladder(b),
-        "stage1" => footings(b),
+        "stage1" => footings(b, p.sink),
         "stage2" => walls(b, &p.openings),
         "stage3" => roofed(b, &p.openings),
         "doorway" => {
@@ -693,17 +786,28 @@ fn ladder(b: &mut Builder) {
     }
 }
 
-/// Stage 1: a plank floor on the footing (the shell's plinth round it) and a step at the door.
-fn footings(b: &mut Builder) {
+/// Stage 1: a plank floor on the footing (the shell's plinth round it) and a step at the door;
+/// where the ground falls away under it (`sink` m at the lowest corner), the footing's stone
+/// down to the ground.
+fn footings(b: &mut Builder, sink: f64) {
     b.bx(
         "old paddock floor",
         [-HX - 0.2, -0.05, -HZ - 0.2],
         [HX + 0.2, 0.08, HZ + 0.2],
         boards(),
     );
+    let under = if sink > 0.02 { sink + 0.12 } else { 0.05 };
+    if sink > 0.02 {
+        b.bx(
+            "old paddock footing",
+            [-HX - 0.26, -under, -HZ - 0.26],
+            [HX + 0.26, -0.04, HZ + 0.26],
+            mossy(),
+        );
+    }
     b.bx(
         "old paddock door step",
-        [DOOR[0] - 0.15, -0.05, HZ + 0.2],
+        [DOOR[0] - 0.15, -under, HZ + 0.2],
         [DOOR[1] + 0.15, 0.06, HZ + 0.65],
         stone(),
     );
@@ -1853,5 +1957,60 @@ mod tests {
         let def: engine_rpg::homes::HomeDef =
             app.world.resource::<RpgRecords>().homes[HOME].clone();
         assert_eq!(def.stages.len(), 4);
+    }
+
+    /// Ground that rises 0.1 m a meter to +X through the plot, 0.5 m up at its middle.
+    struct Slope(DVec3);
+    impl engine::world::GroundQuery for Slope {
+        fn sample(&self, p: DVec3) -> Option<engine::world::GroundSample> {
+            Some(engine::world::GroundSample {
+                height: 0.5 + (p.x - self.0.x) * 0.1,
+                normal: Vec3::Y,
+                surface: engine::world::SurfaceId(3),
+            })
+        }
+    }
+
+    /// In the Valley the house sits on the highest ground under its footing with stone down
+    /// to the low side, and what stands round it (the sign, the old footing's stones) stands
+    /// on the ground where it is.
+    #[test]
+    fn the_plot_sits_on_the_valleys_ground() {
+        let (mut app, h) = app();
+        app.insert_resource(Site::VALLEY);
+        let o = Site::VALLEY.at(PLOT);
+        app.insert_resource(engine::world::Ground(std::sync::Arc::new(Slope(o))));
+        settle(&mut app);
+        let seat = *app.world.resource::<PlotSeat>();
+        let hi = 0.5 + (HX + 0.2) * 0.1;
+        assert!((seat.y - hi).abs() < 1e-6, "{seat:?}");
+        assert!(
+            (seat.sink - 2.0 * (HX + 0.2) * 0.1).abs() < 1e-6,
+            "{seat:?}"
+        );
+        let sign = named(&mut app, SIGN_NAME)[0];
+        let at = app.world.get::<Transform>(sign).unwrap().translation;
+        let ground = 0.5 + (at.x - o.x) * 0.1;
+        assert!(
+            (at.y - (ground + 1.35)).abs() < 0.01,
+            "the board 1.35 m over the ground: {at:?}, ground {ground}"
+        );
+        for e in named(&mut app, "old paddock footing stone") {
+            let t = app.world.get::<Transform>(e).unwrap().translation;
+            let ground = 0.5 + (t.x - o.x) * 0.1;
+            assert!(
+                t.y > ground - 0.1 && t.y < ground + 0.3,
+                "{t:?} on {ground}"
+            );
+        }
+        own(&mut app, h, 1, &[]);
+        settle(&mut app);
+        let floor = named(&mut app, "old paddock floor")[0];
+        let y = app.world.get::<Transform>(floor).unwrap().translation.y;
+        assert!(
+            (y - (seat.y + 0.015)).abs() < 1e-3,
+            "the floor on the seat: {y}"
+        );
+        assert_eq!(named(&mut app, "old paddock footing").len(), 1);
     }
 }

@@ -1590,6 +1590,9 @@ fn steps() -> Vec<Step> {
             enter: |w| {
                 to_hour(w, 10.0);
                 at_lane(w, [22.8, -7.2], [-1.0, -0.87], 1.8, -0.2);
+                // A tour without the villagers (--no-people, for the VM's memory) still
+                // brings the smith to his shop.
+                call(w, "rpg.spawn_person", json!({"person": "garr"}));
                 do_soon(w, 4, |w| {
                     purse_for_shots(w);
                     if let Some(h) = hero(w)
@@ -1640,6 +1643,7 @@ fn steps() -> Vec<Step> {
             enter: |w| {
                 to_hour(w, 21.0);
                 at_lane(w, [24.0, 1.2], [-1.0, -0.1], 5.0, -0.12);
+                call(w, "rpg.spawn_person", json!({"person": "garr"}));
                 do_soon(w, 6, |w| trade_with(w, "Garr Holm"));
             },
             frames: 36,

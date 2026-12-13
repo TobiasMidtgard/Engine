@@ -730,7 +730,8 @@
     },
     "headgear": "none"
    },
-   "stand_in": true
+   "stand_in": true,
+   "foe": "seal_warden"
   },
   {
    "id": "old_sorrel",
@@ -779,7 +780,8 @@
      ]
     },
     "headgear": "none"
-   }
+   },
+   "foe": "old_sorrel"
   },
   {
    "id": "garr",

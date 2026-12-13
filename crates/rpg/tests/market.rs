@@ -448,3 +448,101 @@ fn a_fair_price_is_shaken_on_a_stretch_met_half_way_and_an_insult_ends_it() {
     assert!(seen.story.iter().any(|s| s.kind == "haggled"));
     let _ = garr;
 }
+
+/// The market court's ban (the Scripting thread's market day): barred for three days, the
+/// merchant refuses trade with the court's words, rpg.market says so and the story hears it;
+/// the bar lifted, they trade again; and a purchase names who sold it.
+#[test]
+fn a_merchant_barred_by_the_court_refuses_trade_till_the_bar_is_lifted() {
+    let mut app = app();
+    let _me = hero(&mut app);
+    let garr = merchant(&mut app, "Garr Holm", "westend.holm", swords(3));
+    let r = api(
+        &mut app,
+        "rpg.buy",
+        json!({"merchant": "Garr Holm", "item": "ration"}),
+    );
+    assert_eq!(r["ok"], true, "{r}");
+    app.update();
+    {
+        let seen = app.world.resource::<Seen>();
+        let buy = seen.story.iter().find(|s| s.kind == "buy").expect("a buy");
+        assert_eq!(buy.target, Some(garr), "the story knows who sold it");
+    }
+    let why = "barred from the market till Thursday by the market court";
+    let r = api(
+        &mut app,
+        "rpg.bar",
+        json!({"merchant": "Garr Holm", "days": 3, "why": why}),
+    );
+    assert_eq!(r["barred"], why, "{r}");
+    let r = api(
+        &mut app,
+        "rpg.buy",
+        json!({"merchant": "Garr Holm", "item": "ration"}),
+    );
+    assert_eq!(r["ok"], false);
+    assert!(r["why"].as_str().unwrap().contains("market court"), "{r}");
+    let m = api(&mut app, "rpg.market", json!({"merchant": "Garr Holm"}));
+    assert_eq!(m["open"], false);
+    assert_eq!(m["barred"], why);
+    app.update();
+    {
+        let seen = app.world.resource::<Seen>();
+        let barred = seen
+            .story
+            .iter()
+            .find(|s| s.kind == "barred")
+            .expect("told");
+        assert_eq!((barred.actor, barred.amount), (Some(garr), 3.0));
+        assert!(
+            seen.events
+                .iter()
+                .any(|e| matches!(e, RpgEvent::Shut { barred: Some(w), .. } if w == why))
+        );
+    }
+    // Two days on, still barred; four days on, free (the bar runs out by itself).
+    at(&mut app, 3, 10.0);
+    let r = api(
+        &mut app,
+        "rpg.buy",
+        json!({"merchant": "Garr Holm", "item": "ration"}),
+    );
+    assert_eq!(r["ok"], false, "{r}");
+    at(&mut app, 5, 10.0);
+    let r = api(
+        &mut app,
+        "rpg.buy",
+        json!({"merchant": "Garr Holm", "item": "ration"}),
+    );
+    assert_eq!(r["ok"], true, "the bar ran out: {r}");
+    // Barred again, and lifted by the court.
+    api(
+        &mut app,
+        "rpg.bar",
+        json!({"merchant": "Garr Holm", "days": 7}),
+    );
+    let m = api(&mut app, "rpg.market", json!({"merchant": "Garr Holm"}));
+    assert_eq!(m["barred"], "barred from the market");
+    let r = api(
+        &mut app,
+        "rpg.bar",
+        json!({"merchant": "Garr Holm", "clear": true}),
+    );
+    assert_eq!(r["barred"], Value::Null);
+    let r = api(
+        &mut app,
+        "rpg.buy",
+        json!({"merchant": "Garr Holm", "item": "ration"}),
+    );
+    assert_eq!(r["ok"], true, "{r}");
+    app.update();
+    assert!(
+        app.world
+            .resource::<Seen>()
+            .story
+            .iter()
+            .any(|s| s.kind == "unbarred")
+    );
+    assert!(call_api(&mut app.world, "rpg.bar", json!({"merchant": "Garr Holm"})).is_err());
+}
