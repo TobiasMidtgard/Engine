@@ -1,0 +1,100 @@
+{
+ "_about": "Fog takes (engine_audio::fog): foghorn. Cut by scratchpad fog/cut_fog.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "foghorn",
+   "calls": [
+    "foghorn"
+   ],
+   "file": "audio/foley/fog/bansemer_foghorn_35675.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 2.3,
+     "end": 6.05,
+     "rms": 0.0167
+    },
+    {
+     "start": 12.55,
+     "end": 16.3,
+     "rms": 0.01594
+    },
+    {
+     "start": 22.75,
+     "end": 26.5,
+     "rms": 0.01242
+    },
+    {
+     "start": 33.0,
+     "end": 36.75,
+     "rms": 0.02219
+    },
+    {
+     "start": 43.2,
+     "end": 46.95,
+     "rms": 0.01717
+    },
+    {
+     "start": 53.45,
+     "end": 57.2,
+     "rms": 0.02074
+    },
+    {
+     "start": 65.15,
+     "end": 68.9,
+     "rms": 0.01498
+    },
+    {
+     "start": 75.4,
+     "end": 79.15,
+     "rms": 0.01941
+    },
+    {
+     "start": 85.6,
+     "end": 89.35,
+     "rms": 0.02048
+    },
+    {
+     "start": 95.0,
+     "end": 98.75,
+     "rms": 0.01366
+    }
+   ]
+  },
+  {
+   "species": "foghorn",
+   "calls": [
+    "foghorn"
+   ],
+   "file": "audio/foley/fog/odilonmarcenaro_foghorn_234681.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 4.5,
+     "rms": 0.18895
+    },
+    {
+     "start": 4.6,
+     "end": 9.3,
+     "rms": 0.16738
+    }
+   ]
+  },
+  {
+   "species": "foghorn",
+   "calls": [
+    "foghorn"
+   ],
+   "file": "audio/foley/fog/tec_studio_foghorn_99630.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 7.9,
+     "rms": 0.2183
+    }
+   ]
+  }
+ ]
+}

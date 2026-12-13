@@ -985,6 +985,34 @@ fn a_cutpurse_is_heard_close_and_its_catch_across_the_square() {
 }
 
 #[test]
+fn fog_by_the_sea_brings_the_foghorn_and_the_bell_buoy() {
+    let mut app = app();
+    app.insert_resource(engine_world::Water(std::sync::Arc::new(Lakeside)));
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut cues = Vec::new();
+    let mut before = 0;
+    let x = record(&mut app, "fog", 300, |app, i| {
+        if i == 60 {
+            before = cues.len();
+            app.world.resource_mut::<engine_world::WeatherState>().fog = 0.9;
+        }
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        cues.extend(
+            msgs.iter_current_update_messages()
+                .filter(|c| c.name.starts_with("fog."))
+                .map(|c| c.name.clone()),
+        );
+    });
+    // Clear air: no signals; thick fog by open water: the buoy and the horn.
+    assert_eq!(before, 0, "{cues:?}");
+    let count = |name: &str| cues.iter().filter(|c| c.as_str() == name).count();
+    assert_eq!(count("fog.buoy"), 1, "{cues:?}");
+    assert_eq!(count("fog.horn"), 1, "{cues:?}");
+    assert!(rms(&x) > 1e-4, "{}", rms(&x));
+}
+
+#[test]
 fn sound_travels_at_the_speed_the_air_allows() {
     let mut app = app();
     app.world

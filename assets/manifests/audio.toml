@@ -4187,3 +4187,30 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/joshuarlyon/sounds/558415/"
 author = "joshuarlyon"
 # Weather (sleet): A sleet storm from a front porch, long and steady.
+
+[[file]]
+path = "audio/foley/fog/bansemer_foghorn_35675.ogg"
+url = "https://cdn.freesound.org/previews/35/35675_341440-hq.ogg"
+sha256 = "a85788f8f6b6ed84ff91e6e8ed0f3e08db3d9d071830ddc6b7ad0308768e8169"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Bansemer/sounds/35675/"
+author = "Bansemer"
+# Fog (foghorn): The lighthouse foghorn at Brant Point, Nantucket harbour, early morning, gulls behind.
+
+[[file]]
+path = "audio/foley/fog/odilonmarcenaro_foghorn_234681.ogg"
+url = "https://cdn.freesound.org/previews/234/234681_1708550-hq.ogg"
+sha256 = "2bb48d49332dd73129fe4d5009b0ad73529ae98e4adab36678c32ce00d4f28f6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/odilonmarcenaro/sounds/234681/"
+author = "odilonmarcenaro"
+# Fog (foghorn): Nash Point Lighthouse foghorn, Bristol Channel, one blast.
+
+[[file]]
+path = "audio/foley/fog/tec_studio_foghorn_99630.ogg"
+url = "https://cdn.freesound.org/previews/99/99630_1431924-hq.ogg"
+sha256 = "d6f2eb6704b376dbc5a9ff852c3380f6a99258ee5175d9de85135a4ea5623c90"
+license = "CC0-1.0"
+source = "https://freesound.org/people/tec_studio/sounds/99630/"
+author = "tec_studio"
+# Fog (foghorn): A San Francisco foghorn heard on the coast.

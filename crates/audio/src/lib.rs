@@ -30,6 +30,7 @@ pub mod effects;
 pub mod farming;
 pub mod ferry;
 mod fires;
+pub mod fog;
 pub(crate) mod foley;
 pub mod footstep;
 pub mod frogs;
@@ -163,6 +164,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<needs::Bodies>()
             .init_resource::<buskers::Buskers>()
             .init_resource::<cutpurse::Cutpurses>()
+            .init_resource::<fog::FogSignals>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -304,6 +306,7 @@ impl Plugin for AudioPlugin {
                                 needs::needs_sounds,
                                 buskers::busker_sounds,
                                 cutpurse::cutpurse_sounds,
+                                fog::fog_signals,
                             ),
                         ),
                     ),
@@ -571,6 +574,9 @@ pub struct AudioSettings {
     /// thief runs, the struggle when it is caught, the robbed finding out (`cutpurse.rs`,
     /// from NPC AI's `cutpurse.rs`).
     pub cutpurse: bool,
+    /// Fog by the sea: the far foghorn and the fairway's bell buoy rung by the swell
+    /// (`fog.rs`, from the weather's fog and the water round the listener).
+    pub fog_signals: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -658,6 +664,7 @@ impl Default for AudioSettings {
             needs: true,
             buskers: true,
             cutpurse: true,
+            fog_signals: true,
             shots: true,
             combat: true,
             woods: true,

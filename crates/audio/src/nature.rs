@@ -834,7 +834,7 @@ pub(crate) fn nature_ambience(
     } else {
         habitat * (1.0 - smooth(30.0, 80.0, aloft))
     };
-    let chorus = Chorus::new(
+    let mut chorus = Chorus::new(
         sun,
         w.time_of_day_h,
         celsius,
@@ -843,6 +843,8 @@ pub(crate) fn nature_ambience(
         w.wind.length(),
         habitat,
     );
+    // In thick fog the birds keep quieter (and sing later in the morning).
+    chorus.birds *= 1.0 - 0.65 * smooth(0.35, 0.85, w.fog);
 
     // The flock: songbirds by day, an owl or two by night.
     let want_songbirds = (MAX_BIRDS as f32 * chorus.birds).round() as usize;

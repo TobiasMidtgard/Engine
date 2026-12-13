@@ -300,6 +300,14 @@ fn grassy(material: &str) -> f32 {
     }
 }
 
+/// How wet thick fog keeps the crowns (as [`CanopyRainSound`]'s `wet`, 0..1): fog beads on
+/// leaves and needles and drips through once thick, less as the wind dries and shakes them.
+pub fn fog_wet(fog: f32, wind: f32) -> f32 {
+    let thick = ((fog - 0.4) / 0.4).clamp(0.0, 1.0);
+    let still = (1.0 - (wind - 2.0) / 8.0).clamp(0.0, 1.0);
+    0.22 * thick * still
+}
+
 /// Rain on a canopy overhead and the drips falling from it. Stereo. Params: `intensity`
 /// (mm/h above the crowns), `broadleaf` and `conifer` (canopy overhead, 0..1), `wet` (how
 /// much water the crowns hold, 0..1: drips go on while it drains).
@@ -635,8 +643,10 @@ pub(crate) fn woods_wind(
     } else {
         0.0
     };
-    // The crowns fill in a minute of rain and drain over several after it stops.
-    let fill = (rain / 3.0).min(1.0);
+    // The crowns fill in a minute of rain and drain over several after it stops. Thick fog
+    // in still air beads on the leaves and needles too, and drips slowly through.
+    let fog_drip = fog_wet(w.fog, w.wind.length());
+    let fill = (rain / 3.0).min(1.0).max(fog_drip);
     let tau = if fill > state.wet { 60.0 } else { 300.0 };
     state.wet += (fill - state.wet) * (1.0 - (-dt / tau).exp());
     canopy.interception = interception(broadleaf, conifer);
