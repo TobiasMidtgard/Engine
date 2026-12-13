@@ -1,0 +1,47 @@
+{
+  "id": "short_weight",
+  "title": "Short Weight",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. What the player bought at the market weighed short on the king's beam at the market cross. Medieval markets kept their own law: the court of piepowder tried a market's pleas the same day, the steward presiding and merchants judging, by the standard weights and those who saw the sale, never by oaths (research §61). Plead it, and the court sits within the hour; a first and second fault are amerced, a third goes to the pillory, then the trader is barred from the market (the Judgement of the Pillory). Or the trader makes it good first, as most market pleas ended (fair.rs, Round 56).",
+  "repeat": { "after_hours": 0 },
+  "start_on": { "event": "fair_short" },
+  "roles": [
+    { "id": "seller", "event": "seller" },
+    { "id": "what", "event": "what" },
+    { "id": "weighs", "event": "weighs" }
+  ],
+  "start": "weighed",
+  "stages": [
+    {
+      "id": "weighed",
+      "log": "STAND-IN. The loaf I bought of {seller} weighed {weighs} on the king's beam at the market cross.",
+      "objectives": [
+        { "text": "Plead it before the market court (ask the steward), or have {seller} make it good", "at": "@seller", "done_when": "short_plea() != \"\"" }
+      ],
+      "next": [
+        { "to": "agreed", "when": "short_plea() == \"agreed\"" },
+        { "to": "pleaded", "when": "short_plea() != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "pleaded",
+      "log": "STAND-IN. The market court sits at the cross within the hour: the steward, two traders to judge, and {seller} summoned. Anyone who saw me buy it will be asked.",
+      "objectives": [
+        { "text": "Be at the market cross when the court sits", "at": "village.cross", "done_when": "short_plea() == \"heard\" or short_plea() == \"agreed\"" }
+      ],
+      "next": [
+        { "to": "agreed", "when": "short_plea() == \"agreed\"" },
+        { "to": "not_proved", "when": "short_plea() == \"heard\" and short_sentence() == \"plaintiff_amerced\"" },
+        { "to": "found", "when": "short_plea() == \"heard\"" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "agreed", "complete": true, "log": "STAND-IN. {seller} made it good before the court sat: the price back, and the steward's penny.", "position": [840, -150] },
+    { "id": "found", "complete": true, "log": "STAND-IN. The market court found {seller} at fault. Short is short.", "position": [840, 0] },
+    { "id": "not_proved", "complete": true, "log": "STAND-IN. The beam said short, but nobody had seen me buy it. The plea cost me three chits.", "position": [840, 150] }
+  ],
+  "rewards": { "xp": 15 },
+  "track": true
+}

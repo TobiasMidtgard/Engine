@@ -72,6 +72,10 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::road::Road>()
         .cloned()
         .unwrap_or_default();
+    let fair = world
+        .get_resource::<crate::fair::Fair>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
@@ -83,6 +87,7 @@ pub fn save_state(world: &World) -> Json {
         "rumours": rumours,
         "purges": purges,
         "road": road,
+        "fair": fair,
     })
 }
 
@@ -188,6 +193,8 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
         r.notes = road.notes;
     }
     crate::road::after_load(world);
+    let fair: crate::fair::Fair = serde_json::from_value(state["fair"].clone()).unwrap_or_default();
+    crate::fair::restore(world, fair);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {

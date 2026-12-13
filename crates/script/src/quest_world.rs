@@ -235,6 +235,10 @@ pub struct StoryWorld {
     /// bound (the places files' `road`, [`crate::road`]).
     #[serde(skip)]
     pub road: crate::road::RoadDefs,
+    /// The markets, the assize, who sells short and who forestalls (the places files' `fair`,
+    /// [`crate::fair`]).
+    #[serde(skip)]
+    pub fair: crate::fair::FairDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -289,6 +293,7 @@ impl StoryWorld {
         self.places.clear();
         self.grudges.clear();
         self.road = crate::road::RoadDefs::default();
+        self.fair = crate::fair::FairDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -304,6 +309,8 @@ impl StoryWorld {
                 })
                 .collect::<Vec<_>>()
                 .join("\n");
+            // Parsed once per file and dropped: its size doesn't matter.
+            #[allow(clippy::large_enum_variant)]
             #[derive(Deserialize)]
             #[serde(untagged)]
             enum File {
@@ -314,6 +321,8 @@ impl StoryWorld {
                     grudges: Vec<crate::case::Grudge>,
                     #[serde(default)]
                     road: crate::road::RoadDefs,
+                    #[serde(default)]
+                    fair: crate::fair::FairDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -324,9 +333,11 @@ impl StoryWorld {
                             places,
                             grudges,
                             road,
+                            fair,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
+                            self.fair.extend(fair);
                             places
                         }
                     };
@@ -807,6 +818,7 @@ pub fn skip_messages_before_load(world: &mut World) {
     crate::purge::after_load(world);
     crate::companion::after_load(world);
     crate::road::after_load(world);
+    crate::fair::after_load(world);
 }
 
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage

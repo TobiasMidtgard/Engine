@@ -655,6 +655,112 @@ local Funcs: { [string]: (...any) -> any } = {
 	sold_answered = function(): string
 		return text_of(story_info("road", nil, "answered"))
 	end,
+	-- Market day (fair.rs, Round 56), of the player and the market: can_weigh() whether they
+	-- have something bought at a market that the assize sets, not yet weighed, weigh_item()
+	-- what ("a loaf"); fair_weighed() the last weighing ("short", "full"), fair_weighs() how it
+	-- weighed ("three-quarters of the assize"), fair_assize() what it should ("two pounds"),
+	-- short_seller() who sold it; can_plead_short() / can_plead_forestall() whether there is a
+	-- plea to bring; forestaller(), forestalled_goods(), forestalled_at() the deal they saw on
+	-- the road. The plea before the market court now (else the last): plea_open(), plea_due()
+	-- ("ten o'clock in the morning"), plea_kind() ("short_weight", "forestalling"),
+	-- plea_defendant(), plea_plaintiff() ("you"), plea_what() ("a loaf"), plea_judges() and
+	-- plea_witnesses() ("Hild Saddler and Merrit Penn"), plea_proved(), plea_sentence()
+	-- ("amerced", "pillory", "barred", "forfeit", "plaintiff_amerced", "agreed"),
+	-- plea_sentence_words() ("a first fault: amerced 4 chits, paid to you"), plea_fine(),
+	-- plea_fault() (the defendant's nth). market_name(), market_bell() its hour in words.
+	can_weigh = function(): boolean
+		return story_info("fair", nil, "can_weigh") == true
+	end,
+	weigh_item = function(): string
+		return text_of(story_info("fair", nil, "weigh_item"))
+	end,
+	fair_weighed = function(): string
+		return text_of(story_info("fair", nil, "weighed"))
+	end,
+	fair_weighs = function(): string
+		return text_of(story_info("fair", nil, "weighs"))
+	end,
+	fair_assize = function(): string
+		return text_of(story_info("fair", nil, "assize"))
+	end,
+	short_seller = function(): string
+		return text_of(story_info("fair", nil, "short_seller"))
+	end,
+	can_plead_short = function(): boolean
+		return story_info("fair", nil, "can_plead_short") == true
+	end,
+	can_plead_forestall = function(): boolean
+		return story_info("fair", nil, "can_plead_forestall") == true
+	end,
+	forestaller = function(): string
+		return text_of(story_info("fair", nil, "forestaller"))
+	end,
+	forestalled_goods = function(): string
+		return text_of(story_info("fair", nil, "goods"))
+	end,
+	forestalled_at = function(): string
+		return text_of(story_info("fair", nil, "forestalled_at"))
+	end,
+	plea_open = function(): boolean
+		return story_info("fair", nil, "plea_open") == true
+	end,
+	plea_due = function(): string
+		return text_of(story_info("fair", nil, "plea_due"))
+	end,
+	plea_kind = function(): string
+		return text_of(story_info("fair", nil, "plea_kind"))
+	end,
+	plea_defendant = function(): string
+		return text_of(story_info("fair", nil, "defendant"))
+	end,
+	plea_plaintiff = function(): string
+		return text_of(story_info("fair", nil, "plaintiff"))
+	end,
+	plea_what = function(): string
+		return text_of(story_info("fair", nil, "what"))
+	end,
+	plea_judges = function(): string
+		return text_of(story_info("fair", nil, "judges"))
+	end,
+	plea_witnesses = function(): string
+		return text_of(story_info("fair", nil, "witnesses"))
+	end,
+	plea_sentence = function(): string
+		return text_of(story_info("fair", nil, "sentence"))
+	end,
+	plea_sentence_words = function(): string
+		return text_of(story_info("fair", nil, "sentence_words"))
+	end,
+	plea_fine = function(): number
+		return tonumber(story_info("fair", nil, "fine")) or 0
+	end,
+	plea_fault = function(): number
+		return tonumber(story_info("fair", nil, "fault")) or 0
+	end,
+	plea_proved = function(): boolean
+		return story_info("fair", nil, "proved") == true
+	end,
+	market_name = function(): string
+		return text_of(story_info("fair", nil, "market_name"))
+	end,
+	market_bell = function(): string
+		return text_of(story_info("fair", nil, "bell"))
+	end,
+	-- The plea about the last purchase weighed short (short_plea(): "" none, "summoned",
+	-- "sitting", "saying", "heard", "agreed"; short_sentence()), and about the last deal the
+	-- player saw on the road (forestall_plea(), forestall_sentence()).
+	short_plea = function(): string
+		return text_of(story_info("fair", nil, "short_plea"))
+	end,
+	short_sentence = function(): string
+		return text_of(story_info("fair", nil, "short_sentence"))
+	end,
+	forestall_plea = function(): string
+		return text_of(story_info("fair", nil, "forestall_plea"))
+	end,
+	forestall_sentence = function(): string
+		return text_of(story_info("fair", nil, "forestall_sentence"))
+	end,
 	-- Whether the RPG has a rule: rpg_has("buy_home") (`rpg.buy_home`).
 	rpg_has = function(name: string): boolean
 		return has_api("rpg." .. text_of(name))
@@ -921,6 +1027,24 @@ local ROAD_TEXT = {
 }
 local ROAD_NUMBER = { way_coin = true, cart_fee = true, letter_fee = true, letter_days = true, letter_owed_chits = true, loss = true }
 
+-- Market day (Round 56), of the speaker.
+local FAIR_ASKS: { [string]: string } = {
+	is_steward = "is_steward",
+	pleaded_against = "pleaded_against",
+	can_agree = "can_agree",
+	sold_short = "sold_short",
+	forestalled_seen = "forestalled",
+	bargain_saved = "saved",
+	bargains = "bargains",
+	shop_shut = "shut",
+	shop_opens = "opens",
+	market_barred = "barred",
+	in_pillory = "in_pillory",
+	market_faults = "faults",
+}
+local FAIR_TEXT = { opens = true }
+local FAIR_NUMBER = { saved = true, bargains = true, faults = true }
+
 local DEAD_ASKS: { [string]: string } = {
 	slain = "slain",
 	wergild = "wergild",
@@ -1041,6 +1165,24 @@ function Ops:call(name: string, ...: any): any
 		if ROAD_TEXT[what] then
 			return text_of(v)
 		elseif ROAD_NUMBER[what] then
+			return tonumber(v) or 0
+		end
+		return v == true
+	elseif FAIR_ASKS[name] ~= nil then
+		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
+		-- market (the court sits before them), pleaded_against() whether a plea against them
+		-- waits for the court, can_agree() whether they can still agree with the player (the
+		-- plea not sat, or a short purchase not pleaded), sold_short() whether what they sold
+		-- the player weighed short (not pleaded yet), forestalled_seen() whether the player saw
+		-- them forestall; bargain_saved() / bargains() what and how often the player beat them
+		-- down lately; shop_shut() whether their shop is shut now, shop_opens() when it opens
+		-- ("seven o'clock in the morning"); market_barred(), in_pillory(), market_faults().
+		local o = rawget(self, "owner")
+		local what = FAIR_ASKS[name]
+		local v = if o ~= nil then story_info("fair", o, what) else nil
+		if FAIR_TEXT[what] then
+			return text_of(v)
+		elseif FAIR_NUMBER[what] then
 			return tonumber(v) or 0
 		end
 		return v == true
@@ -2452,6 +2594,20 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	forgive_informer = function(c): any
 		return c:service("story.road", { act = "forgive", who = c.owner and c.owner.name }, false)
+	end,
+	-- Market day (Round 56): `<<weigh>>` the player's last purchase weighed against the
+	-- standard (the speaker the steward; ok() false and why() when nothing); `<<plead
+	-- short_weight>>` / `<<plead forestalling>>` a plea before the market court, sitting at
+	-- the cross an hour on; `<<agree_plea>>` the speaker, pleaded against (or not yet), agrees
+	-- with the player before the court sits (a licence to agree: the price given back).
+	weigh = function(c): any
+		return c:service("story.fair", { act = "weigh" }, false)
+	end,
+	plead = function(c, kind: any): any
+		return c:service("story.fair", { act = "plead", kind = text_of(kind) }, false)
+	end,
+	agree_plea = function(c): any
+		return c:service("story.fair", { act = "agree", who = c.owner and c.owner.name }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

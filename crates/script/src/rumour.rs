@@ -746,6 +746,46 @@ fn start_json(world: &mut World, args: &Json) -> Result<Json, String> {
 /// A word's tellings for a kind of deed (STAND-IN wording, most detail first).
 fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
     match kind {
+        // Market day (Round 56): a hard bargain, and what the market court found.
+        "haggled" => (
+            0,
+            vec![
+                "beat {victim} down {amount} chits for the {what}, {when}",
+                "beat {victim} down {amount} chits",
+                "{hard}",
+            ],
+            vec![
+                "drives a hard bargain",
+                "drives a hard bargain, and enjoys it",
+                "would haggle the crust off a loaf",
+            ],
+        ),
+        "short_weight" => (
+            -1,
+            vec![
+                "sold short weight, and the market court found it so, {when}",
+                "sold short weight",
+                "{hard}",
+            ],
+            vec![
+                "gives short weight",
+                "gives short weight, and always has",
+                "would sell you air and call it bread",
+            ],
+        ),
+        "forestalling" => (
+            -1,
+            vec![
+                "bought up {what} on the road before the bell, and the market court found it so, {when}",
+                "forestalled the market",
+                "{hard}",
+            ],
+            vec![
+                "buys up the road before the market",
+                "buys up the road and sells it back dear",
+                "would buy the rain before it fell",
+            ],
+        ),
         "theft" => (
             -1,
             vec![
@@ -874,6 +914,22 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
             vec!["is trouble", "is bad trouble", "is wanted"],
         ),
     }
+}
+
+/// A word the market court starts (Round 56, fair.rs): what it found, held by those there.
+/// It carries no crime of its own, so never reaches fame as one.
+pub(crate) fn court_word(
+    world: &mut World,
+    id: String,
+    kind: &str,
+    about: &str,
+    what: &str,
+    place: String,
+    holders: &[String],
+) {
+    world_word(
+        world, id, kind, about, "", what, place, holders, "", 0.0, "", false,
+    );
 }
 
 /// A word of the world's: its kind's tellings, started with `holders` (a word of that id
@@ -1067,6 +1123,27 @@ fn heard_event(world: &mut World, ev: &StoryEvent, me: Option<Entity>) {
                 "",
                 0.0,
                 &c.named_by,
+                false,
+            );
+        }
+        // A hard bargain (the RPG's haggle): the merchant beaten down tells it.
+        "haggled"
+            if actor == PLAYER && !target.is_empty() && ev.amount >= crate::fair::BARGAIN_WORD =>
+        {
+            let place = place_at(world, ev.target);
+            let what = ev.item.trim_start_matches("item.").replace('_', " ");
+            world_word(
+                world,
+                format!("haggled_{}_{day}", slug(&target)),
+                "haggled",
+                PLAYER,
+                &target,
+                &what,
+                place,
+                std::slice::from_ref(&target),
+                "",
+                ev.amount,
+                "",
                 false,
             );
         }

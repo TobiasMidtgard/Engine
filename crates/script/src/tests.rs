@@ -19402,3 +19402,789 @@ fn ostrow_sells_the_old_paddock_and_warms_the_house() {
     assert!(g.iter().any(|x| x["item"] == "sea_salt"), "{g:?}");
     assert_eq!(quest_now(app, "a_roof_of_your_own")["state"], "completed");
 }
+
+// ------------------------------------------------------------------------ market day (fair.rs)
+
+/// The word town with market.yarn, Short Weight and Before the Bell, the market square by the
+/// West End green (its cross and pillory), the farm gate up the road, and two more of the
+/// Valley's folk: Tobb Lowe, who buys on the road, and Joss Arn, who carries the farm's cheese
+/// and butter down to market.
+fn market_town() -> LawTown {
+    let mut t = word_town();
+    t._folder.write(
+        "dialogue/shared/market.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/market.yarn"),
+    );
+    t._folder.write(
+        "quests/short_weight.quest",
+        include_str!("../../../assets/rpg/scripts/quests/short_weight.quest"),
+    );
+    t._folder.write(
+        "quests/before_the_bell.quest",
+        include_str!("../../../assets/rpg/scripts/quests/before_the_bell.quest"),
+    );
+    t._folder.write(
+        "places/market.places",
+        r#"{
+  "places": [
+    { "id": "village", "name": "the market square", "kind": "town", "region": "Brookfield", "at": [-30, 0, 25], "radius": 10 },
+    { "id": "village.cross", "name": "the market cross", "kind": "cross", "region": "Brookfield", "at": [-33, 0, 20], "radius": 2 },
+    { "id": "village.pillory", "name": "the pillory", "kind": "pillory", "region": "Brookfield", "at": [-37, 0, 18], "radius": 1.5 },
+    { "id": "farm.gate", "name": "the farm gate", "kind": "gate", "region": "Brookfield", "at": [40, 0, -20], "radius": 3 }
+  ],
+  "fair": {
+    "markets": [
+      { "id": "valley", "name": "the market square", "place": "village", "cross": "village.cross", "pillory": "village.pillory", "steward": "Aldous Penn", "bell": 8, "close": 16, "traders": ["Hild Saddler", "Merrit Penn", "Una Vell", "Corwen", "Ama Brisk"] }
+    ],
+    "assize": [ { "item": "bread", "name": "a loaf", "weight": "two pounds" } ],
+    "short": [ { "who": "Ama Brisk", "item": "bread", "weighs": 0.75 } ],
+    "forestall": [
+      { "who": "Tobb Lowe", "seller": "Joss Arn", "goods": "cheese and butter", "at": "farm.gate", "hour": 6.5, "sells": "dear", "market": "valley" }
+    ]
+  }
+}"#,
+    );
+    for (name, at, home) in [
+        ("Tobb Lowe", [-45.0, 0.0, 10.0], "westend.lowe"),
+        ("Joss Arn", [70.0, 0.0, -50.0], "farm.arn"),
+    ] {
+        t.app.world.spawn((
+            Name::new(name),
+            Transform::from_xyz(at[0], at[1], at[2]),
+            crate::quest_world::Talk::default(),
+            Resident { home: home.into() },
+        ));
+    }
+    t.app.update_n(20);
+    t
+}
+
+/// The RPG's side of a market as the story asks it, standing in for engine_rpg's: `rpg.give`
+/// (chits counted), `rpg.bar` (asked, kept), `rpg.market` (a merchant in `shut` is shut until
+/// eight). With `walk`, NPC AI's errands too, done at once: whoever is sent is put there.
+fn stand_in_market(app: &mut App, walk: bool) -> Arc<std::sync::Mutex<Value>> {
+    let m = Arc::new(std::sync::Mutex::new(json!({
+        "given": 0, "bars": [], "shut": [], "errands": []
+    })));
+    {
+        let m = m.clone();
+        app.register_api("rpg.give", "test", "{}", move |_, args| {
+            let mut s = m.lock().unwrap();
+            if args["item"] == "chit" {
+                let n = s["given"].as_u64().unwrap() + args["count"].as_u64().unwrap_or(1);
+                s["given"] = json!(n);
+            }
+            Ok(json!({"ok": true}))
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.bar", "test", "{}", move |_, args| {
+            m.lock().unwrap()["bars"]
+                .as_array_mut()
+                .unwrap()
+                .push(args.clone());
+            Ok(json!({"ok": true}))
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.market", "test", "{}", move |_, args| {
+            let s = m.lock().unwrap();
+            let shut = s["shut"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|x| *x == args["merchant"]);
+            Ok(json!({"ok": true, "open": !shut, "opens": 8.0}))
+        });
+    }
+    if walk {
+        let m = m.clone();
+        app.register_api("npc.errand", "test", "{}", move |world, args| {
+            m.lock().unwrap()["errands"]
+                .as_array_mut()
+                .unwrap()
+                .push(args.clone());
+            if let (Some(bits), Some(at)) = (args["who"].as_u64(), args["at"].as_array()) {
+                let at: Vec<f64> = at.iter().filter_map(Value::as_f64).collect();
+                let e = Entity::from_bits(bits);
+                crate::quest_world::put_feet(world, e, DVec3::new(at[0], at[1], at[2]));
+            }
+            Ok(json!({"ok": true}))
+        });
+    }
+    m
+}
+
+fn fair(app: &mut App, args: Value) -> Value {
+    call_api(&mut app.world, "story.fair", args).unwrap()
+}
+
+/// Talks with `owner` from `node` of market.yarn up to its options or its end: its lines.
+fn market_talk(app: &mut App, owner: &str, node: &str) -> Vec<String> {
+    let run = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/market.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..200 {
+        app.update_n(1);
+        let now = story_now(app);
+        if now.is_null() || now["waiting"] == "options" {
+            break;
+        }
+    }
+    app.update_n(2);
+    run_lines(app, &run)
+}
+
+/// The player buys a loaf of whoever stands nearest (the RPG's `buy`, no merchant named).
+fn buy_bread(app: &mut App, player: Entity) {
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: "buy".into(),
+            actor: Some(player),
+            target: None,
+            item: "item.bread".into(),
+            place: String::new(),
+            amount: 1.0,
+        });
+    app.update_n(3);
+}
+
+/// The court called now, and what it says over heads till it rises.
+fn court_now(app: &mut App) -> Vec<(String, String)> {
+    let r = fair(app, json!({"act": "sit"}));
+    assert_eq!(r["ok"], true, "{r}");
+    court_said(app)
+}
+
+/// What is said over heads until the open plea is heard (and a moment after).
+fn court_said(app: &mut App) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut after = None;
+    for i in 0..4000 {
+        out.extend(
+            barks_for(app, 1)
+                .into_iter()
+                .filter(|x| !out.contains(x))
+                .collect::<Vec<_>>(),
+        );
+        if after.is_none() && last_plea(app)["state"] == "heard" {
+            after = Some(i);
+        }
+        if after.is_some_and(|a| i > a + 10) {
+            return out;
+        }
+    }
+    panic!("the court never rose: {} {out:?}", last_plea(app));
+}
+
+fn last_plea(app: &mut App) -> Value {
+    fair(app, json!({}))["pleas"]
+        .as_array()
+        .and_then(|p| p.last().cloned())
+        .unwrap_or(Value::Null)
+}
+
+fn quest_done_of(app: &App, id: &str) -> usize {
+    happened(app, "quest_done")
+        .iter()
+        .filter(|e| e.target == id)
+        .count()
+}
+
+/// A loaf of Ama Brisk's, bought by the green where three saw it sold, weighs three-quarters
+/// of the assize on the king's beam: the steward hears the plea, the court sits at the cross
+/// an hour on (two traders judging, the one pleaded against and those who saw it summoned),
+/// and finds it: amerced 4 chits to the buyer, the word going round from those there. The
+/// assize's ladder on each fault after: 8 chits, an hour in the pillory with the loaf hung on
+/// them (jeered at, then let out), then barred from the market (the RPG asked to bar them, and
+/// the shop shut to the player meanwhile).
+#[test]
+fn short_weight_is_weighed_pleaded_and_climbs_the_assizes_ladder() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = market_town();
+    let m = stand_in_market(&mut app, true);
+    night_at(&mut app, 9.0);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-26.0, 0.0, 27.0));
+    app.update_n(2);
+    buy_bread(&mut app, player);
+    let f = fair(&mut app, json!({}));
+    let p = &f["purchases"][0];
+    assert_eq!(p["merchant"], "Ama Brisk", "{f}");
+    assert_eq!(p["item"], "bread", "{f}");
+    assert_eq!(p["market"], "valley", "{f}");
+    let saw: Vec<&str> = p["saw"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    // Within 6 m, nearest first: Hild, then Gerda (Merrit 7.8 m off saw nothing).
+    assert_eq!(saw[..2], ["Hild Saddler", "Gerda Lowe"], "{saw:?}");
+    assert!(!saw.contains(&"Ama Brisk"), "{saw:?}");
+    assert!(!saw.contains(&"Merrit Penn"), "{saw:?}");
+
+    // To the steward with it: weighed, and pleaded.
+    let lines = market_talk(&mut app, "Aldous Penn", "WeighIt");
+    assert!(
+        lines.iter().any(|l| l
+            == "three-quarters of the assize. The assize says two pounds. That's short, and Ama Brisk sold it you."),
+        "{lines:?}"
+    );
+    app.update_n(4);
+    assert_eq!(
+        quest_now(&mut app, "short_weight")["active"],
+        json!(["weighed"])
+    );
+    assert_eq!(
+        quest_now(&mut app, "short_weight")["roles_text"]["weighs"],
+        "three-quarters of the assize"
+    );
+    let lines = word_choose(&mut app, "Then I've a plea against Ama Brisk", None);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("The market court sits at the cross at ")
+                && l.contains("Ama Brisk is summoned")),
+        "{lines:?}"
+    );
+    let plea = last_plea(&mut app);
+    assert_eq!(plea["state"], "summoned", "{plea}");
+    assert_eq!(plea["defendant"], "Ama Brisk", "{plea}");
+    assert_eq!(plea["what"], "a loaf", "{plea}");
+    assert_eq!(plea["judges"], json!(["Merrit Penn", "Una Vell"]), "{plea}");
+    assert_eq!(plea["witnesses"][0], "Hild Saddler", "{plea}");
+    assert!(plea["witnesses"].as_array().unwrap().len() <= 3, "{plea}");
+    assert!(
+        (plea["due_h"].as_f64().unwrap() - plea["opened_h"].as_f64().unwrap() - 1.0).abs() < 1e-6,
+        "{plea}"
+    );
+    app.update_n(4);
+    assert_eq!(
+        quest_now(&mut app, "short_weight")["active"],
+        json!(["pleaded"])
+    );
+    // Summoned: Ama, the steward, the judges and the witnesses sent to the cross.
+    let cross = DVec3::new(-33.0, 0.0, 20.0);
+    for who in [
+        "Ama Brisk",
+        "Aldous Penn",
+        "Merrit Penn",
+        "Una Vell",
+        "Hild Saddler",
+    ] {
+        assert!(
+            (feet_of(&mut app, who) - cross).length() < 3.0,
+            "{who} at {}",
+            feet_of(&mut app, who)
+        );
+    }
+    let lines = market_talk(&mut app, "Aldous Penn", "CourtWhen");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Merrit Penn and Una Vell will judge it")),
+        "{lines:?}"
+    );
+    lines_until_done(&mut app, 200);
+
+    // The hour comes: the court over heads.
+    crate::quest_world::put_feet(&mut app.world, player, cross + DVec3::new(3.0, 0.0, 0.0));
+    crate::quest_world::wait_hours(&mut app.world, 1.01);
+    let said = court_said(&mut app);
+    let line = |who: &str, text: &str| (who.to_string(), text.to_string());
+    let opens = said
+        .iter()
+        .position(|x| {
+            *x == line(
+                "Aldous Penn",
+                "The market court sits. Ama Brisk, it's said you sold a loaf short of the assize.",
+            )
+        })
+        .unwrap_or_else(|| panic!("{said:?}"));
+    assert!(
+        said.contains(&line(
+            "Ama Brisk",
+            "It's a lie. Full weight, every loaf I bake."
+        )),
+        "{said:?}"
+    );
+    assert!(
+        said.contains(&line(
+            "Aldous Penn",
+            "On the king's beam: three-quarters of the assize, where the assize says two pounds."
+        )),
+        "{said:?}"
+    );
+    let saw_it: Vec<&str> = said
+        .iter()
+        .filter(|(_, t)| t.starts_with("I saw it sold.") || t.starts_with("I was at the stall."))
+        .map(|(w, _)| w.as_str())
+        .collect();
+    assert!(saw_it.contains(&"Hild Saddler"), "{said:?}");
+    assert!(
+        said.contains(&line("Merrit Penn", "Short is short. We find it so.")),
+        "{said:?}"
+    );
+    let rises = said
+        .iter()
+        .position(|x| {
+            *x == line(
+                "Aldous Penn",
+                "Ama Brisk: a first fault, amerced 4 chits to the buyer. The court rises.",
+            )
+        })
+        .unwrap_or_else(|| panic!("{said:?}"));
+    assert!(opens < rises, "{said:?}");
+    app.update_n(6);
+    let plea = last_plea(&mut app);
+    assert_eq!(plea["state"], "heard", "{plea}");
+    assert_eq!(plea["sentence"], "amerced", "{plea}");
+    assert_eq!(plea["proved"], true, "{plea}");
+    assert_eq!(m.lock().unwrap()["given"], 4);
+    assert_eq!(fact(&app, "fair_faults_ama_brisk"), json!(1));
+    assert_eq!(quest_done_of(&app, "short_weight"), 1);
+    let word = word_of(&mut app, &format!("court_{}", plea["id"].as_str().unwrap()));
+    assert_eq!(word["about"], "Ama Brisk", "{word}");
+    assert!(
+        word["heard"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["who"] == "Una Vell"),
+        "{word}"
+    );
+
+    // A second fault: owned this time, 8 chits.
+    let ama = feet_of(&mut app, "Ama Brisk");
+    crate::quest_world::put_feet(&mut app.world, player, ama + DVec3::new(1.0, 0.0, 0.0));
+    buy_bread(&mut app, player);
+    assert_eq!(fair(&mut app, json!({"act": "weigh"}))["weighed"], "short");
+    assert_eq!(
+        fair(&mut app, json!({"act": "plead", "kind": "short_weight"}))["ok"],
+        true
+    );
+    let said = court_now(&mut app);
+    assert!(
+        said.contains(&line("Ama Brisk", "... It was short. The flour's dear.")),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|(w, t)| w == "Aldous Penn"
+            && t == "Ama Brisk: a second fault, amerced 8 chits to the buyer. The court rises."),
+        "{said:?}"
+    );
+    app.update_n(4);
+    assert_eq!(m.lock().unwrap()["given"], 12);
+
+    // A third: the pillory, an hour, the loaf hung on them, jeered.
+    let ama = feet_of(&mut app, "Ama Brisk");
+    crate::quest_world::put_feet(&mut app.world, player, ama + DVec3::new(1.0, 0.0, 0.0));
+    buy_bread(&mut app, player);
+    fair(&mut app, json!({"act": "weigh"}));
+    fair(&mut app, json!({"act": "plead", "kind": "short_weight"}));
+    let said = court_now(&mut app);
+    assert!(
+        said.iter().any(|(w, t)| w == "Aldous Penn"
+            && t == "Ama Brisk: a third fault, an hour in the pillory with a loaf hung on them. The court rises."),
+        "{said:?}"
+    );
+    // Bought at the cross with the whole court about it: everyone saw it sold, and still two
+    // judge (traders who saw it but aren't among the three heard).
+    let plea = last_plea(&mut app);
+    let judges = plea["judges"].as_array().unwrap().clone();
+    assert_eq!(judges.len(), 2, "{plea}");
+    assert!(
+        !judges
+            .iter()
+            .any(|j| plea["witnesses"].as_array().unwrap().contains(j)),
+        "{plea}"
+    );
+    let jeers = barks_for(&mut app, 240);
+    let jeered: Vec<&(String, String)> = jeers
+        .iter()
+        .filter(|(_, t)| {
+            [
+                "Short weight! There's your baker!",
+                "Fair weight next time!",
+                "Look at them. An hour's not long enough.",
+            ]
+            .contains(&t.as_str())
+        })
+        .collect();
+    assert!(!jeered.is_empty(), "{said:?} {jeers:?}");
+    let f = fair(&mut app, json!({}));
+    assert_eq!(f["pillory"][0]["who"], "Ama Brisk", "{f}");
+    assert_eq!(f["pillory"][0]["done"], false, "{f}");
+    assert!(
+        (feet_of(&mut app, "Ama Brisk") - DVec3::new(-37.0, 0.0, 18.0)).length() < 0.5,
+        "at the pillory"
+    );
+    assert!(crate::fair::in_pillory(&app.world, "Ama Brisk"));
+    crate::quest_world::wait_hours(&mut app.world, 1.01);
+    app.update_n(3);
+    assert!(!crate::fair::in_pillory(&app.world, "Ama Brisk"));
+    let ama_e = crate::story::named(&mut app.world, "Ama Brisk").unwrap();
+    assert!(
+        m.lock().unwrap()["errands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["who"] == json!(ama_e.to_bits()) && e["off"] == true),
+        "let go"
+    );
+
+    // A fourth: barred from the market a week.
+    let ama = feet_of(&mut app, "Ama Brisk");
+    crate::quest_world::put_feet(&mut app.world, player, ama + DVec3::new(1.0, 0.0, 0.0));
+    buy_bread(&mut app, player);
+    fair(&mut app, json!({"act": "weigh"}));
+    fair(&mut app, json!({"act": "plead", "kind": "short_weight"}));
+    let said = court_now(&mut app);
+    assert!(
+        said.iter().any(|(w, t)| w == "Aldous Penn"
+            && t == "Ama Brisk: fault upon fault, barred from the market 7 days. The court rises."),
+        "{said:?}"
+    );
+    app.update_n(4);
+    let bars = m.lock().unwrap()["bars"].clone();
+    assert_eq!(bars[0]["merchant"], "Ama Brisk", "{bars}");
+    assert_eq!(bars[0]["days"], 7.0, "{bars}");
+    assert!(crate::fair::barred(&app.world, "Ama Brisk"));
+    assert_eq!(
+        crate::fair::info(&mut app.world, "shut", Some(ama_e), ""),
+        json!(true)
+    );
+    let lines = market_talk(&mut app, "Ama Brisk", "ShutShop");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("The market court's barred me.")),
+        "{lines:?}"
+    );
+    lines_until_done(&mut app, 200);
+    assert_eq!(fact(&app, "fair_faults_ama_brisk"), json!(4));
+    assert_eq!(quest_done_of(&app, "short_weight"), 4);
+
+    // Saved and loaded: the faults and the bar kept.
+    let saved = call_api(&mut app.world, "story.save", json!({})).unwrap();
+    call_api(&mut app.world, "story.load", json!({"state": saved})).unwrap();
+    app.update_n(3);
+    let f = fair(&mut app, json!({}));
+    assert_eq!(f["faults"]["Ama Brisk"], 4, "{f}");
+    assert_eq!(f["pleas"].as_array().unwrap().len(), 4, "{f}");
+    assert!(crate::fair::barred(&app.world, "Ama Brisk"));
+}
+
+/// A loaf bought where nobody saw it sold: the beam says short, but the court can't find it,
+/// and the plea costs the one who brought it 3 chits (paid to the steward). The next short
+/// loaf Ama Brisk makes good herself before any plea (two chits back), and a plea brought
+/// after can still be agreed before the court sits: it never sits.
+#[test]
+fn a_plea_nobody_saw_costs_its_bringer_and_a_licence_to_agree_ends_one() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        calls,
+        ..
+    } = market_town();
+    let m = stand_in_market(&mut app, false);
+    night_at(&mut app, 9.0);
+    // A quiet corner of the square, 46 m from it, nobody else within 10 m.
+    let ama_e = crate::story::named(&mut app.world, "Ama Brisk").unwrap();
+    crate::quest_world::put_feet(&mut app.world, ama_e, DVec3::new(0.0, 0.0, 60.0));
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(1.0, 0.0, 61.0));
+    app.update_n(2);
+    buy_bread(&mut app, player);
+    let f = fair(&mut app, json!({"act": "weigh"}));
+    assert_eq!(f["purchases"][0]["merchant"], "Ama Brisk", "{f}");
+    assert_eq!(f["purchases"][0]["saw"], json!([]), "{f}");
+    assert_eq!(f["weighed"], "short", "{f}");
+    assert_eq!(f["weighs"], "three-quarters of the assize", "{f}");
+    let r = fair(&mut app, json!({"act": "plead", "kind": "short_weight"}));
+    assert_eq!(r["ok"], true, "{r}");
+    // One plea at a time.
+    let again = fair(&mut app, json!({"act": "plead", "kind": "short_weight"}));
+    assert_eq!(again["ok"], false, "{again}");
+    let said = court_now(&mut app);
+    assert!(
+        said.iter().any(|(w, t)| w == "Hild Saddler"
+            && t == "The beam says short, but nobody saw it sold. We can't find it."),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|(w, t)| w == "Aldous Penn"
+            && t == "nothing proved, and the plea costs its bringer 3 chits. The court rises."),
+        "{said:?}"
+    );
+    app.update_n(6);
+    let plea = last_plea(&mut app);
+    assert_eq!(plea["sentence"], "plaintiff_amerced", "{plea}");
+    assert_eq!(plea["proved"], false, "{plea}");
+    assert!(
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(k, a)| k == "pay" && a["amount"] == 3 && a["to"] == "Aldous Penn"),
+        "the plea paid for"
+    );
+    assert_eq!(m.lock().unwrap()["given"], 0);
+    assert_eq!(fair(&mut app, json!({}))["faults"], json!({}));
+    let done = happened(&app, "quest_done");
+    assert!(done.iter().any(|e| e.target == "short_weight"), "{done:?}");
+
+    // The next: made good before any plea.
+    buy_bread(&mut app, player);
+    fair(&mut app, json!({"act": "weigh"}));
+    let lines = market_talk(&mut app, "Ama Brisk", "ShortWord");
+    assert!(
+        lines.iter().any(|l| l.starts_with("Short? Flour's dear")),
+        "{lines:?}"
+    );
+    let lines = word_choose(&mut app, "Make it good", None);
+    assert!(
+        lines.iter().any(|l| l.starts_with("... Two chits back")),
+        "{lines:?}"
+    );
+    app.update_n(4);
+    assert_eq!(m.lock().unwrap()["given"], 2);
+    let plea = last_plea(&mut app);
+    assert_eq!(plea["state"], "agreed", "{plea}");
+    assert_eq!(
+        plea["sentence_words"], "agreed without a plea: 2 chits back",
+        "{plea}"
+    );
+    assert_eq!(quest_done_of(&app, "short_weight"), 2);
+    // Nothing left to agree on.
+    let r = fair(&mut app, json!({"act": "agree", "who": "Ama Brisk"}));
+    assert_eq!(r["ok"], false, "{r}");
+
+    // A plea brought, then agreed before the hour: the court never sits.
+    buy_bread(&mut app, player);
+    fair(&mut app, json!({"act": "weigh"}));
+    fair(&mut app, json!({"act": "plead", "kind": "short_weight"}));
+    let r = fair(&mut app, json!({"act": "agree", "who": "Ama Brisk"}));
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["back"], 2, "{r}");
+    crate::quest_world::wait_hours(&mut app.world, 1.5);
+    let said = barks_for(&mut app, 200);
+    assert!(
+        !said
+            .iter()
+            .any(|(_, t)| t.starts_with("The market court sits")),
+        "{said:?}"
+    );
+    let plea = last_plea(&mut app);
+    assert_eq!(plea["state"], "agreed", "{plea}");
+    assert_eq!(m.lock().unwrap()["given"], 4);
+}
+
+/// Before the bell at the farm gate, Tobb Lowe buys up all Joss Arn's cheese and butter, the
+/// player watching from the lane: Before the Bell starts. Told, the steward has the court sit;
+/// Joss says what they saw, and Tobb's goods are forfeit with 4 chits to the player. The bell
+/// rings the market open at eight. A merchant beaten down 12 chits says so when the player
+/// comes by, and tells it about; a shop shut says when it opens.
+#[test]
+fn a_forestaller_seen_before_the_bell_and_a_hard_bargain_remembered() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = market_town();
+    let m = stand_in_market(&mut app, true);
+    night_at(&mut app, 5.0);
+    let gate = DVec3::new(40.0, 0.0, -20.0);
+    crate::quest_world::put_feet(&mut app.world, player, gate + DVec3::new(12.0, 0.0, 6.0));
+    app.update_n(2);
+    // A quarter to: both sent to the gate.
+    crate::quest_world::wait_hours(&mut app.world, 0.8);
+    app.update_n(3);
+    for who in ["Tobb Lowe", "Joss Arn"] {
+        assert!((feet_of(&mut app, who) - gate).length() < 1.5, "{who}");
+    }
+    assert!(
+        fair(&mut app, json!({}))["forestalled"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    // Half past six: the deal, over heads.
+    crate::quest_world::wait_hours(&mut app.world, 0.75);
+    let said = barks_for(&mut app, 120);
+    assert!(
+        said.iter().any(|(w, t)| w == "Tobb Lowe"
+            && (t.starts_with("I'll take the lot") || t.starts_with("The whole basket"))),
+        "{said:?}"
+    );
+    assert!(said.iter().any(|(w, _)| w == "Joss Arn"), "{said:?}");
+    let f = fair(&mut app, json!({}));
+    let x = &f["forestalled"][0];
+    assert_eq!(x["who"], "Tobb Lowe", "{f}");
+    assert_eq!(x["seller"], "Joss Arn", "{f}");
+    assert_eq!(x["at_name"], "the farm gate", "{f}");
+    assert_eq!(x["saw"][0], "player", "{f}");
+    // Off to sell dear on the square.
+    let square = DVec3::new(-30.0, 0.0, 25.0);
+    assert!((feet_of(&mut app, "Tobb Lowe") - square).length() < 5.0);
+    app.update_n(4);
+    let q = quest_now(&mut app, "before_the_bell");
+    assert_eq!(q["active"], json!(["seen"]), "{q}");
+    assert_eq!(q["roles_text"]["where"], "the farm gate", "{q}");
+    // A second pass of the hour the same day: no second deal.
+    app.update_n(10);
+    assert_eq!(
+        fair(&mut app, json!({}))["forestalled"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Told to the steward.
+    let lines = market_talk(&mut app, "Aldous Penn", "ForestallPlea");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("The court sits at the cross at ")),
+        "{lines:?}"
+    );
+    lines_until_done(&mut app, 200);
+    let plea = last_plea(&mut app);
+    assert_eq!(plea["kind"], "forestalling", "{plea}");
+    assert_eq!(plea["witnesses"], json!(["Joss Arn"]), "{plea}");
+    assert_eq!(
+        plea["judges"],
+        json!(["Hild Saddler", "Merrit Penn"]),
+        "{plea}"
+    );
+    app.update_n(4);
+    assert_eq!(
+        quest_now(&mut app, "before_the_bell")["active"],
+        json!(["pleaded"])
+    );
+    let cross = DVec3::new(-33.0, 0.0, 20.0);
+    crate::quest_world::put_feet(&mut app.world, player, cross + DVec3::new(3.0, 0.0, 0.0));
+    crate::quest_world::wait_hours(&mut app.world, 1.01);
+    let said = court_said(&mut app);
+    let has = |who: &str, text: &str| said.iter().any(|(w, t)| w == who && t == text);
+    assert!(
+        has(
+            "Aldous Penn",
+            "The market court sits. Tobb Lowe, it's said you bought up cheese and butter on the road before the bell, to sell dear."
+        ),
+        "{said:?}"
+    );
+    assert!(
+        has(
+            "Tobb Lowe",
+            "I bought honest. Is nobody to buy on the road now?"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|(w, t)| w == "Joss Arn"
+            && (t.starts_with("I saw it done") || t.starts_with("Met at the farm gate"))),
+        "{said:?}"
+    );
+    assert!(
+        has(
+            "Hild Saddler",
+            "Bought on the road to sell dear. We find it so."
+        ),
+        "{said:?}"
+    );
+    assert!(
+        has(
+            "Aldous Penn",
+            "Tobb Lowe: a first fault, the cheese and butter forfeit and amerced 4 chits to the one who brought it. The court rises."
+        ),
+        "{said:?}"
+    );
+    app.update_n(6);
+    assert_eq!(m.lock().unwrap()["given"], 4);
+    assert_eq!(quest_done_of(&app, "before_the_bell"), 1);
+    assert!(!word_of(&mut app, &format!("court_{}", plea["id"].as_str().unwrap())).is_null());
+
+    // Eight o'clock: the bell.
+    let h = crate::quest_world::game_hours(&app.world);
+    crate::quest_world::wait_hours(&mut app.world, (8.05 - h).rem_euclid(24.0));
+    let said = barks_for(&mut app, 60);
+    assert!(
+        said.iter().any(|(w, t)| w == "Aldous Penn"
+            && (t.starts_with("The bell!") || t.starts_with("Market's open!"))),
+        "{said:?}"
+    );
+
+    // Beaten down 12 chits: the merchant remembers, and tells it.
+    let ama_e = crate::story::named(&mut app.world, "Ama Brisk").unwrap();
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: "haggled".into(),
+            actor: Some(player),
+            target: Some(ama_e),
+            item: "item.bread".into(),
+            place: String::new(),
+            amount: 12.0,
+        });
+    app.update_n(3);
+    let f = fair(&mut app, json!({}));
+    assert_eq!(f["bargains"][0]["merchant"], "Ama Brisk", "{f}");
+    assert_eq!(f["bargains"][0]["saved"], 12.0, "{f}");
+    let r = rumours(&mut app);
+    let word = r["rumours"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|w| w["id"].as_str().unwrap_or_default().starts_with("haggled_"))
+        .cloned()
+        .unwrap_or_else(|| panic!("{r}"));
+    assert!(
+        word["heard"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|h| h["who"] == "Ama Brisk"),
+        "{word}"
+    );
+    let ama = feet_of(&mut app, "Ama Brisk");
+    crate::quest_world::put_feet(&mut app.world, player, ama + DVec3::new(2.0, 0.0, 0.0));
+    let said = barks_for(&mut app, 160);
+    assert!(
+        said.iter().any(|(w, t)| w == "Ama Brisk"
+            && (t == "You again. Leave me a crust this time."
+                || t == "Oh, it's you. Mind my purse.")),
+        "{said:?}"
+    );
+    // Once a day.
+    let today = (crate::quest_world::game_hours(&app.world) / 24.0).floor();
+    assert_eq!(
+        fair(&mut app, json!({}))["bargains"][0]["said_day"],
+        json!(today as i64)
+    );
+
+    // A shop shut till eight.
+    m.lock().unwrap()["shut"] = json!(["Corwen"]);
+    let corwen = crate::story::named(&mut app.world, "Corwen").unwrap();
+    assert_eq!(
+        crate::fair::info(&mut app.world, "opens", Some(corwen), ""),
+        json!("eight o'clock in the morning")
+    );
+    let lines = market_talk(&mut app, "Corwen", "ShutShop");
+    assert!(
+        lines.contains(&"Shut. Come back at eight o'clock in the morning.".to_string()),
+        "{lines:?}"
+    );
+}

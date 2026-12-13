@@ -1,0 +1,190 @@
+// Market day (fair.rs, Round 56). The market's own law: a plea at the market is tried the
+// same day at the market cross (the court of piepowder, of the dusty-footed), the steward
+// presiding and two traders judging, the one pleaded against summoned an hour before. Proof
+// is the standard weights and those who saw it, not oaths; a plea not proved costs its
+// bringer. Short weight is weighed against the king's standard at the cross; the assize's
+// ladder: amerced, amerced, the pillory, then barred from the market. Forestalling is buying
+// on the road before the bell to sell dear. The court's lines, the bell, the forestaller's
+// deal and a merchant who remembers a hard bargain are said over heads.
+// STAND-IN LINES.
+#status:stand_in
+
+// --------------------------------------------------------------------- said over heads
+
+title: MarketBell
+---
+=> _: The bell! The market's open. Fair weight and fair dealing, by the king's standard. #line:3949b5e8
+=> _: Market's open! Nothing sold before the bell, and nothing short of the assize. #line:5853fdec
+===
+
+title: Forestall
+---
+=> _: I'll take the lot. Save you the walk down. #line:d399968f
+=> _: The whole basket. Here, and you can be home before the bell. #line:70fc37e2
+===
+
+title: ForestallSold
+---
+=> _: Saves my legs. Here, and mind the eggs. #line:50653724
+=> _: Done. Don't tell the steward where you had them. #line:9355fe0a
+===
+
+title: CourtOpens
+---
+<<if plea_kind() == "forestalling">>
+    _: The market court sits. {plea_defendant()}, it's said you bought up {plea_what()} on the road before the bell, to sell dear. #line:a984fd3c
+<<else>>
+    _: The market court sits. {plea_defendant()}, it's said you sold {plea_what()} short of the assize. #line:c5e8b6f4
+<<endif>>
+===
+
+title: CourtDenies
+---
+<<if plea_kind() == "forestalling">>
+    _: I bought honest. Is nobody to buy on the road now? #line:a6e69c48
+<<else>>
+    _: It's a lie. Full weight, every loaf I bake. #line:5f8d5398
+<<endif>>
+===
+
+title: CourtOwns
+---
+<<if plea_kind() == "forestalling">>
+    _: I bought it. Everybody does. #line:9c0f66e3
+<<else>>
+    _: ... It was short. The flour's dear. #line:08a5e510
+<<endif>>
+===
+
+title: CourtWeighed
+---
+_: On the king's beam: {fair_weighs()}, where the assize says {fair_assize()}. #line:220481d2
+===
+
+title: CourtSaw
+---
+<<if plea_kind() == "forestalling">>
+    => _: I saw it done, on the road, before the bell. #line:da377eaa
+    => _: Met at the farm gate and took the lot, before it ever reached the green. #line:7cb76a0d
+<<else>>
+    => _: I saw it sold. That loaf, to that one, this morning. #line:25fc7a95
+    => _: I was at the stall. I saw the loaf change hands. #line:67f39ef0
+<<endif>>
+===
+
+title: CourtFinds
+---
+<<if plea_kind() == "forestalling">>
+    _: Bought on the road to sell dear. We find it so. #line:9b3ac311
+<<else>>
+    _: Short is short. We find it so. #line:da319a2e
+<<endif>>
+===
+
+title: CourtNotProved
+---
+<<if plea_kind() == "forestalling">>
+    _: Nobody saw it but you. We can't find it. #line:4cb74dba
+<<else>>
+    _: The beam says short, but nobody saw it sold. We can't find it. #line:91f43893
+<<endif>>
+===
+
+title: CourtSentence
+---
+<<if plea_proved()>>
+    _: {plea_defendant()}: {plea_sentence_words()}. The court rises. #line:480904f8
+<<else>>
+    _: {plea_sentence_words()}. The court rises. #line:07bca587
+<<endif>>
+===
+
+title: PilloryJeer
+---
+=> _: Short weight! There's your baker! #line:adf696e1
+=> _: Fair weight next time! #line:b7103071
+=> _: Look at them. An hour's not long enough. #line:8efdd5c6
+===
+
+title: HardBargain
+---
+<<if bargain_saved() >= 15>>
+    _: Here's the one who robbed me blind at my own stall. #line:27ddf6c0
+<<else>>
+    => _: You again. Leave me a crust this time. #line:122754f9
+    => _: Oh, it's you. Mind my purse. #line:ce163461
+<<endif>>
+===
+
+// ------------------------------------------------------------------- the steward's topics
+
+title: WeighIt
+topic: Weigh {weigh_item()} against the standard.
+when: can_weigh() and is_steward()
+---
+_: Set it on the beam. The standard's the king's, and it doesn't lie. #line:59d1f386
+<<weigh>>
+<<if fair_weighed() == "short">>
+    _: {fair_weighs()}. The assize says {fair_assize()}. That's short, and {short_seller()} sold it you. #line:d8780d92
+    -> Then I've a plea against {short_seller()}. #line:38e7638e
+        <<plead short_weight>>
+        <<if ok()>>
+            _: The market court sits at the cross at {plea_due()}. {plea_defendant()} is summoned. If anyone saw you buy it, they'll be asked. #line:4fddf9b9
+        <<else>>
+            _: {why()} #line:b1b8d03f
+        <<endif>>
+    -> I'll take it up with {short_seller()} myself. #line:17cad139
+        _: Your right. Most do. A plea costs you if it isn't proved. #line:fab95fd9
+<<else>>
+    _: Full weight. Whatever you think of the bread. #line:289678a0
+<<endif>>
+===
+
+title: ForestallPlea
+topic: I saw {forestaller()} buy up {forestalled_goods()} on the road before the bell.
+when: can_plead_forestall() and is_steward()
+---
+_: Before the bell? That's forestalling. The market's the poorer for it, and the price is up by noon. #line:adfdc25a
+<<plead forestalling>>
+<<if ok()>>
+    _: The court sits at the cross at {plea_due()}. {plea_defendant()} answers for it, and whoever sold them the goods says what they saw. #line:3eb16071
+<<else>>
+    _: {why()} #line:d7908fbe
+<<endif>>
+===
+
+title: CourtWhen
+topic: When does the court sit?
+when: plea_open() and is_steward()
+---
+_: At the cross, at {plea_due()}. {plea_judges()} will judge it. #line:d08c65c8
+===
+
+// ------------------------------------------------------------------------ the traders
+
+title: ShortWord
+topic: What you sold me weighed short.
+when: can_agree()
+---
+<<if pleaded_against()>>
+    _: You've pleaded it already. The whole green knows. #line:b095bf1e
+<<else>>
+    _: Short? Flour's dear, and the oven eats its share. Take it or leave it. #line:7ea08a06
+<<endif>>
+-> Make it good, and there's no plea. #line:bf6deb85
+    _: ... Two chits back, and the steward's penny for it. Don't tell the green. #line:4417b59c
+    <<agree_plea>>
+-> Then the market court can say. #line:a690ab64
+    _: Let it say, then. #line:bce31d21
+===
+
+title: ShutShop
+topic: Are you open?
+when: shop_shut()
+---
+<<if market_barred()>>
+    _: The market court's barred me. A week, they said. Buy your bread off someone honest. #line:11fb018d
+<<else>>
+    _: Shut. Come back at {shop_opens()}. #line:26751fe0
+<<endif>>
+===

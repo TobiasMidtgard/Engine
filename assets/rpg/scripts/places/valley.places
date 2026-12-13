@@ -23,7 +23,13 @@
 // "home:<place>", "tag:<talk tag>", "*" everyone; anyone living there knows it too; `coin` what
 // a stranger wants for it), Ewan Dray's cart between the market square and Halfbell, the Road's
 // letter of conduct Kit Fenn sells, and who asks where you're bound (Cobb Marsh sells it to the
-// highwaymen; Hild Saddler only likes to know).
+// highwaymen; Hild Saddler only likes to know). `fair` (fair.rs Round 56, STAND-IN): the
+// market square's market (its cross, where the market court sits and the king's standard is
+// kept, and its pillory, STAND-IN POSITIONS by the square; the reeve its steward; the bell at
+// eight; the traders who judge at its court), what the assize says a loaf weighs, who sells
+// short (Ama Brisk's loaves, three-quarters of the assize), and who forestalls (Tobb Lowe buys
+// up Joss Arn's cheese and butter at the farm gate before the bell).
+// (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.)
 {
   "places": [
     { "id": "farm", "name": "the Ostrow farm", "kind": "farm", "region": "the Valley", "at": [125, 0, -35], "radius": 30 },
@@ -32,6 +38,9 @@
     { "id": "village", "name": "the village", "kind": "town", "region": "the Valley", "at": [0, 0, 0], "radius": 45 },
     { "id": "village_well", "name": "the village well", "kind": "well", "region": "the Valley", "at": [4, 0, -3], "radius": 3 },
     { "id": "village.cloth_stall", "name": "Ilse's cloth stall", "kind": "stall", "region": "the Valley", "at": [1, 0, 1], "radius": 2 },
+    { "id": "village.cross", "name": "the market cross", "kind": "cross", "region": "the Valley", "at": [-3, 0, -2], "radius": 2.5 },
+    { "id": "village.pillory", "name": "the pillory", "kind": "pillory", "region": "the Valley", "at": [-6.5, 0, 1.5], "radius": 1.5 },
+    { "id": "farm.gate", "name": "the farm gate", "kind": "gate", "region": "the Valley", "at": [100, 0, -30], "radius": 3 },
     { "id": "village.widows_step", "name": "the widow's step", "kind": "door", "region": "the Valley", "at": [-20, 0, 24], "radius": 1.5 },
     { "id": "westend", "name": "the West End", "kind": "lane", "region": "the Valley", "at": [-75, 0, 70], "radius": 38 },
     { "id": "westend.green", "name": "the West End green", "kind": "green", "region": "the Valley", "at": [-71.1, 0, 75.2], "radius": 6 },
@@ -110,6 +119,20 @@
     "askers": [
       { "who": "Cobb Marsh", "roads": ["halfbell", "burnt_mill"], "sells": true, "band": "Highwayman", "why": "owes the band for dice, and pays it off in roads" },
       { "who": "Hild Saddler", "roads": ["halfbell"], "sells": false }
+    ]
+  },
+  "fair": {
+    "markets": [
+      { "name": "the market square", "id": "valley", "place": "village", "cross": "village.cross", "pillory": "village.pillory", "steward": "Aldous Penn", "bell": 8, "close": 16, "traders": ["Hild Saddler", "Merrit Penn", "Una Vell", "Corwen", "Garr Holm", "Ama Brisk"] }
+    ],
+    "assize": [
+      { "item": "bread", "name": "a loaf", "weight": "two pounds" }
+    ],
+    "short": [
+      { "who": "Ama Brisk", "item": "bread", "weighs": 0.75 }
+    ],
+    "forestall": [
+      { "who": "Tobb Lowe", "seller": "Joss Arn", "goods": "cheese and butter", "at": "farm.gate", "hour": 6.5, "sells": "dear", "market": "valley" }
     ]
   }
 }

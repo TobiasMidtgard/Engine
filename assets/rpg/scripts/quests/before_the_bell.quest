@@ -1,0 +1,43 @@
+{
+  "id": "before_the_bell",
+  "title": "Before the Bell",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The player saw a forestaller buy up a carrier's goods on the road before the market bell, to sell them dear on the square. Forestalling was a market offence from the twelfth century until 1844: the goods forfeit and a fine, the pillory for repeated cases (research §61). Tell the market's steward and the market court tries it within the hour; the carrier who sold says what they saw (fair.rs, Round 56).",
+  "repeat": { "after_hours": 0 },
+  "start_on": { "event": "fair_forestalled" },
+  "roles": [
+    { "id": "forestaller", "event": "forestaller" },
+    { "id": "goods", "event": "goods" },
+    { "id": "seller", "event": "seller" },
+    { "id": "where", "event": "where" }
+  ],
+  "start": "seen",
+  "stages": [
+    {
+      "id": "seen",
+      "log": "STAND-IN. At {where}, before the market bell, {forestaller} bought up all of {seller}'s {goods}, to sell them dear on the square.",
+      "objectives": [
+        { "text": "Tell the market's steward (the reeve)", "done_when": "forestall_plea() != \"\"" }
+      ],
+      "next": [{ "to": "pleaded", "when": "forestall_plea() != \"\"" }],
+      "position": [0, 0]
+    },
+    {
+      "id": "pleaded",
+      "log": "STAND-IN. The market court sits at the cross within the hour. {forestaller} answers for it, and {seller} says what they saw.",
+      "objectives": [
+        { "text": "Be at the market cross when the court sits", "at": "village.cross", "done_when": "forestall_plea() == \"heard\"" }
+      ],
+      "next": [
+        { "to": "not_proved", "when": "forestall_plea() == \"heard\" and forestall_sentence() == \"plaintiff_amerced\"" },
+        { "to": "found", "when": "forestall_plea() == \"heard\"" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "found", "complete": true, "log": "STAND-IN. The market court found {forestaller} a forestaller. The market's poorer for one less.", "position": [840, -75] },
+    { "id": "not_proved", "complete": true, "log": "STAND-IN. Nobody but me had seen it, and the court couldn't find it. The plea cost me three chits.", "position": [840, 75] }
+  ],
+  "rewards": { "xp": 15 },
+  "track": true
+}

@@ -358,6 +358,7 @@ mod draw;
 pub mod ease;
 pub mod editing;
 mod entity;
+pub mod fair;
 pub mod film;
 pub mod graph;
 pub mod graph_board;
@@ -732,6 +733,7 @@ impl Plugin for ScriptPlugin {
         purge::register(app);
         companion::register(app);
         road::register(app);
+        fair::register(app);
         standing::register(app);
     }
 }
