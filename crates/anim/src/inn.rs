@@ -11,13 +11,18 @@ use engine_world::animation::{AnimationParams, AnimationTrigger};
 
 use crate::animator::{AnimationLibrary, Animator};
 use crate::build::humanoid::{
-    BRAWL, CHEER, DRUNK, FLINCH_CLIP, HOLDING_CUP, INN, KNOCKED_DOWN, PUNCHES, SING, TOAST,
+    BRAWL, CHEER, DRUNK, FLINCH_CLIP, HOLDING_CUP, INN, KNOCKED_DOWN, KNOCKED_OUT, PUNCHES, SING,
+    TOAST,
 };
 use crate::merry::EASE;
 
-/// The parameters a brawl's own ones raise while they are up: the guard (`guarding`) and the
-/// floor (`downed`).
-const MIRRORS: [(&str, &str); 2] = [(BRAWL, "guarding"), (KNOCKED_DOWN, "downed")];
+/// The parameters a brawl's own ones raise while they are up: the guard (`guarding`), and the
+/// floor (`downed`) gone down to by a knockout ([`KNOCKED_OUT`]) rather than the collapse.
+const MIRRORS: [(&str, &str); 3] = [
+    (BRAWL, "guarding"),
+    (KNOCKED_DOWN, "downed"),
+    (KNOCKED_DOWN, KNOCKED_OUT),
+];
 
 /// Whether someone at the inn has a cup in hand: drinking (drunk at all), toasting or
 /// singing, and not fighting, cheering a fight or down.
@@ -46,7 +51,7 @@ fn ease(params: &mut Mut<AnimationParams>, name: &str, want: f32, k: f32) {
 pub(crate) fn ease_inn(
     time: Res<Time>,
     mut q: Query<(Entity, &mut AnimationParams, Option<&LocalTimeScale>), With<Animator>>,
-    mut last: Local<HashMap<Entity, [bool; 2]>>,
+    mut last: Local<HashMap<Entity, [bool; 3]>>,
 ) {
     for (e, mut params, local) in &mut q {
         let dt = time.delta_for(local);
@@ -58,14 +63,14 @@ pub(crate) fn ease_inn(
         let cup = if holds_cup(&params) { 1.0 } else { 0.0 };
         ease(&mut params, HOLDING_CUP, cup, k);
         let on = MIRRORS.map(|(game, _)| params.get(game) > 0.5);
-        let was = last.get(&e).copied().unwrap_or([false; 2]);
+        let was = last.get(&e).copied().unwrap_or([false; 3]);
         if on != was {
             for (i, (_, mirror)) in MIRRORS.iter().enumerate() {
                 if on[i] != was[i] {
                     params.set(mirror, if on[i] { 1.0 } else { 0.0 });
                 }
             }
-            if on == [false; 2] {
+            if on == [false; 3] {
                 last.remove(&e);
             } else {
                 last.insert(e, on);

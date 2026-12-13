@@ -46,8 +46,8 @@ pub use fire::{
 };
 pub use fright::{AFRAID, COWER, COWERING, LOOKING_OUT, LOOKOUT};
 pub use inn::{
-    BRAWL, CHEER, CHEERING, DRUNK, FLINCH_CLIP, HOLDING_CUP, INN, KNOCKED_DOWN, PUNCHES, SING,
-    SINGING, SWAYING, TOAST, TOASTING,
+    BRAWL, CHEER, CHEERING, DRUNK, DRUNK_WALK, DRUNK_WALK_SPEED, FLINCH_CLIP, HOLDING_CUP, INN,
+    KNOCKED_DOWN, KNOCKED_OUT, KNOCKOUT, PUNCHES, SING, SINGING, SWAYING, TOAST, TOASTING,
 };
 pub use merry::{
     CLAP, CLAPPING, COUNT, COUNTING, DANCE, DANCING, EYES, MERRY, MOUTH, PIPE, PIPE_DIR,
@@ -4549,6 +4549,26 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
         sync: true,
         match_speed: false,
     };
+    // Drunk (by [`SWAYING`]): staggering instead of walking, in step with it.
+    let locomotion = NodeDef::Blend1d {
+        param: SWAYING.into(),
+        children: vec![
+            Blend1dChild {
+                at: 0.0,
+                node: locomotion,
+            },
+            Blend1dChild {
+                at: 1.0,
+                node: by_speed(&[
+                    (0.0, &motion.idle),
+                    (DRUNK_WALK_SPEED, DRUNK_WALK),
+                    (motion.run_speed, &motion.run),
+                ]),
+            },
+        ],
+        sync: true,
+        match_speed: false,
+    };
     // Captured moves carry their own leans into turns, starts and stops.
     let (locomotion, lean) = if motion.motion.is_empty() {
         (locomotion, Weight::default())
@@ -4817,6 +4837,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
                 state("fall_back_brace", NodeDef::one_shot("fall_back_brace")),
                 state("kneel_hurt", NodeDef::one_shot("kneel_hurt")),
                 state(COLLAPSE, NodeDef::one_shot(COLLAPSE)),
+                state(KNOCKOUT, NodeDef::one_shot(KNOCKOUT)),
                 state(DOWNED, NodeDef::clip(DOWNED)),
                 state(KNEEL_TEND, NodeDef::clip(KNEEL_TEND)),
                 // Paced by `draw_speed` (1: the anchor at 0.78 s), so an AI's aim time
@@ -5010,32 +5031,44 @@ fn down_and_kneel() -> Vec<TransitionDef> {
         "guard",
     ];
     let downed = || Condition::param("downed", Cmp::Gt, 0.5);
-    let mut all: Vec<TransitionDef> = up
-        .iter()
-        .chain(&[
-            KNEEL_TEND,
-            "kneel_hurt",
-            BOW_DRAW,
-            BOW_HOLD,
-            BOW_LOOSE,
-            BOW_LOWER,
-            RIFLE_AIM,
-            RIFLE_FIRE,
-            RIFLE_RELOAD,
-            COOKING,
-            CHOPPING,
-            SERVING,
-            SELLING,
-            WATCHING,
-            KNEEL_TO_PRAY,
-            PRAYING,
-            RISE_FROM_PRAYER,
-            KNEEL_TO_MOURN,
-            MOURNING,
-            RISE_FROM_MOURNING,
-        ])
-        .map(|from| TransitionDef::new(from, COLLAPSE, downed(), 0.2))
+    let knocked_out = || Condition::param(KNOCKED_OUT, Cmp::Gt, 0.5);
+    let from_up = up.iter().chain(&[
+        KNEEL_TEND,
+        "kneel_hurt",
+        BOW_DRAW,
+        BOW_HOLD,
+        BOW_LOOSE,
+        BOW_LOWER,
+        RIFLE_AIM,
+        RIFLE_FIRE,
+        RIFLE_RELOAD,
+        COOKING,
+        CHOPPING,
+        SERVING,
+        SELLING,
+        WATCHING,
+        KNEEL_TO_PRAY,
+        PRAYING,
+        RISE_FROM_PRAYER,
+        KNEEL_TO_MOURN,
+        MOURNING,
+        RISE_FROM_MOURNING,
+    ]);
+    // A punch's knockout first, so it wins over the slow collapse.
+    let mut all: Vec<TransitionDef> = from_up
+        .clone()
+        .map(|from| TransitionDef::new(from, KNOCKOUT, knocked_out(), 0.12))
         .collect();
+    all.extend([
+        TransitionDef::new(KNOCKOUT, DOWNED, Condition::Finished, 0.0),
+        TransitionDef::new(
+            KNOCKOUT,
+            "get_up_back",
+            Condition::param("downed", Cmp::Lt, 0.5),
+            0.3,
+        ),
+    ]);
+    all.extend(from_up.map(|from| TransitionDef::new(from, COLLAPSE, downed(), 0.2)));
     all.extend([
         TransitionDef::new(COLLAPSE, DOWNED, Condition::Finished, 0.0),
         TransitionDef::new(

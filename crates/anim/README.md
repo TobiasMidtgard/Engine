@@ -550,8 +550,12 @@ compresses and stretches.
   over whatever the legs do; onlookers cheer with both fists pumping over the shoulders.
   `brawl` raises the boxer's guard (`guarding`), each `punch` throws the next of jab,
   cross, hook and uppercut over it, a `flinch` (held back until the punch lands) snaps the
-  head and trunk back out of the guard and back in, and `knocked_down` drops to the floor
-  (`downed`). `generated_shots inn <rocketbox dir>` films a table, a drunk, a brawl and its
+  head and trunk back out of the guard and back in, and `knocked_down` knocks it out
+  (`knocked_out` with `downed`): the head snaps back, it reels a step on going legs, sits
+  down hard and falls flat on its back, the head bouncing once, and lies as `downed_back`
+  until it gets up. Drunk enough, the walk itself staggers (`drunk_walk`, blended in step by
+  the eased `swaying`): the right foot lurches long across the line, the left catches it out
+  wide, the hips swing and roll and the arms hang out for balance. `generated_shots inn <rocketbox dir>` films a table, a drunk, a brawl and its
   ring (`INN_OFF`, `INN_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles

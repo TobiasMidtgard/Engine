@@ -1528,12 +1528,12 @@ fn inn(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32)
     // A drunk weaving across the front.
     let drunk_path = |t: f64| {
         DVec3::new(
-            -3.2 + 0.55 * t,
+            2.2 - 0.55 * t,
             0.0,
             1.9 + 0.22 * (t * 1.7).sin() + 0.1 * (t * 0.6).sin(),
         )
     };
-    let drunk = spawn(&mut s, 3, drunk_path(0.0), -std::f32::consts::FRAC_PI_2);
+    let drunk = spawn(&mut s, 3, drunk_path(0.0), std::f32::consts::FRAC_PI_2);
     // A brawl, and a ring cheering it on.
     let ring = DVec3::new(1.7, 0.0, -0.6);
     let fighters = [0, 7].map(|i| spawn(&mut s, i, ring, 0.0));
@@ -1568,9 +1568,15 @@ fn inn(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32)
         ("drunk", 3.9),
         ("wide", 5.0),
         ("down", 8.9),
+        ("drunk_side", 2.6),
+        ("ko1", 7.32),
+        ("ko2", 7.62),
+        ("ko3", 7.98),
+        ("ko4", 8.4),
     ];
     let frames = (secs / STEP).round() as usize;
     let mut next_swing = 0.6;
+    let mut final_punch = false;
     let mut swings = 0usize;
     for f in 0..=frames {
         let t = f as f64 * STEP;
@@ -1585,7 +1591,9 @@ fn inn(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32)
             set(&mut s, drunk, DRUNK, 1.0);
             let down = t >= down_at;
             for (k, &e) in fighters.iter().enumerate() {
-                set(&mut s, e, BRAWL, if down { 0.0 } else { 1.0 });
+                // The winner keeps the guard up a moment over the one going down.
+                let up = if k == 0 { t < down_at + 0.9 } else { !down };
+                set(&mut s, e, BRAWL, if up { 1.0 } else { 0.0 });
                 if k == 1 {
                     set(&mut s, e, KNOCKED_DOWN, if down { 1.0 } else { 0.0 });
                 }
@@ -1593,7 +1601,15 @@ fn inn(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32)
             for &e in &cheering {
                 set(&mut s, e, CHEER, if t < down_at + 0.6 { 1.0 } else { 0.0 });
             }
-            if t >= next_swing && t < down_at - 0.4 {
+            // The last punch, an uppercut by the first fighter, lands as the other goes down.
+            if !final_punch && t >= down_at - 0.34 {
+                final_punch = true;
+                s.app.world.write_message(AnimationTrigger {
+                    entity: fighters[0],
+                    name: "punch".into(),
+                });
+            }
+            if t >= next_swing && t < down_at - 1.0 {
                 let k = swings % 2;
                 for (entity, name) in [(fighters[k], "punch"), (fighters[1 - k], "flinch")] {
                     if name == "flinch" && swings % 3 == 2 {
@@ -1658,11 +1674,25 @@ fn inn(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32)
                     ring + DVec3::new(0.5, 1.15, 0.0),
                 ),
                 "drunk" => (dp + DVec3::new(1.2, 1.4, 2.4), dp + DVec3::Y * 1.0),
+                "drunk_side" => (dp + DVec3::new(0.3, 1.25, 3.2), dp + DVec3::Y * 0.9),
+                // Centred where the loser falls (back, away from the winner).
+                n if n.starts_with("ko") || n == "down" => {
+                    let back = DVec3::new(1.2f64.cos(), 0.0, 1.2f64.sin());
+                    let fall = fb + (fb - fa).normalize() * 0.35;
+                    let low = if n == "down" { 0.4 } else { 0.8 };
+                    (fall + back * 3.3 + DVec3::Y * 1.5, fall + DVec3::Y * low)
+                }
                 "cup" => {
                     let d = s.at(drinkers[2]);
                     (d + DVec3::new(0.6, 1.9, 1.2), d + DVec3::new(0.1, 1.7, 0.0))
                 }
-                _ => (fb + gap * 2.4 + DVec3::Y * 1.7, fb + DVec3::Y * 0.3),
+                _ => {
+                    let back = DVec3::new(5.54f64.cos(), 0.0, 5.54f64.sin());
+                    (
+                        fb + back * 2.6 + DVec3::Y * 1.8,
+                        fb + back * -0.4 + DVec3::Y * 0.2,
+                    )
+                }
             };
             // Framed for 16:9: back off for a narrower picture.
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
