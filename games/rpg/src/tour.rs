@@ -1793,8 +1793,11 @@ fn steps() -> Vec<Step> {
                 close_menus(w);
                 to_hour(w, 8.0);
                 at_place_pitched(w, DVec3::ZERO, MEADOW, [0.6, 0.0, 0.8], 3.2, -0.45);
-                trail_ahead(w, "deer", [-9.0, 1.5], [8.0, 7.0], 14.0, false);
-                crate::hunt::reread(w);
+                // After the clock's jump, or the prints are hours old by the time they show.
+                do_soon(w, 2, |w| {
+                    trail_ahead(w, "deer", [-9.0, 1.5], [8.0, 7.0], 14.0, false);
+                    crate::hunt::reread(w);
+                });
                 crouch_soon(w);
             },
             frames: 40,
@@ -1807,8 +1810,10 @@ fn steps() -> Vec<Step> {
                 close_menus(w);
                 to_hour(w, 8.5);
                 at_place_pitched(w, DVec3::ZERO, MEADOW, [-0.6, 0.0, 0.8], 3.2, -0.45);
-                trail_ahead(w, "boar", [9.0, 1.0], [-7.0, 8.0], 3.0, true);
-                crate::hunt::reread(w);
+                do_soon(w, 2, |w| {
+                    trail_ahead(w, "boar", [9.0, 1.0], [-7.0, 8.0], 3.0, true);
+                    crate::hunt::reread(w);
+                });
                 crouch_soon(w);
             },
             frames: 40,

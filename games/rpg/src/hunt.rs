@@ -9,7 +9,9 @@
 //!   particles module's blood marks, which everyone sees).
 //! * **Reading tracks** ([`read_tracks`]): crouched, the hero reads the prints near them that
 //!   are young enough for their Perception (and the Hunter perk): they show pale on the ground,
-//!   older fainter, and a line says what made the freshest, how old it is and which way it went.
+//!   older fainter, the grass parted over the nearest of them and a glowing mote over each at
+//!   the grass tops (the reader's eye, as a hunter's sense in RDR2's Eagle Eye), and a line says
+//!   what made the freshest, how old it is and which way it went.
 //! * **Clean kills**: a body is skinned at the grade its death earned (see `craft`).
 //!
 //! The story can lay a trail to follow (`rpg.lay_trail`) and ask what the hero can read
@@ -36,6 +38,14 @@ pub const READ_M: f64 = 25.0;
 const SHOWN: usize = 90;
 /// A wounded animal bleeds a drop every this many meters.
 const BLOOD_EVERY_M: f64 = 2.6;
+/// The grass is parted over this many of the read prints nearest the hero (the renderer bends
+/// grass round the 16 benders nearest the camera; the hero and its wake take three), and this
+/// wide (m).
+const PARTED: usize = 9;
+const PARTED_R: f32 = 0.3;
+/// A read print's mote hangs this high over it, at the grass tops (m), this big (m).
+const MOTE_UP_M: f64 = 0.5;
+const MOTE_R: f32 = 0.028;
 
 /// One print: where, which way the animal went (x, z), what made it, when, and whether it was
 /// blood.
@@ -435,6 +445,11 @@ pub fn read_tracks(world: &mut World, mut every: Local<u32>) {
     )
     .max(0.01);
     let mut ents = Vec::new();
+    let me = world
+        .get::<Transform>(h)
+        .map_or(DVec3::ZERO, |t| t.translation);
+    let mut nearest: Vec<&Print> = shown.iter().collect();
+    nearest.sort_by(|a, b| a.pos.distance(me).total_cmp(&b.pos.distance(me)));
     for p in &shown {
         let fade = (1.0 - ((now - p.at_h) / limit) as f32).clamp(0.0, 1.0);
         for (at, rot, size, m) in print_meshes(p, fade) {
@@ -447,6 +462,43 @@ pub fn read_tracks(world: &mut World, mut every: Local<u32>) {
                 .id();
             ents.push(e);
         }
+        // Over the grass, where the eye finds it: gold for a print, red for blood, fainter
+        // as it ages.
+        let glow = 0.35 + 0.65 * fade;
+        let (hex, tint) = if p.blood {
+            (0x7a1410, [1.0, 0.16, 0.08])
+        } else {
+            (0xe8d29a, [1.0, 0.82, 0.45])
+        };
+        let mote = StandardMaterial::hex(hex)
+            .with_roughness(1.0)
+            .with_emissive(tint, 2.4 * glow);
+        let e = world
+            .spawn((
+                Name::new("track mote"),
+                Transform::from_translation(p.pos + DVec3::Y * MOTE_UP_M),
+                MeshRenderer::new(
+                    Shape::Sphere {
+                        radius: MOTE_R,
+                        segments: 8,
+                    },
+                    mote,
+                )
+                .without_shadows(),
+            ))
+            .id();
+        ents.push(e);
+    }
+    // The grass parted over the nearest, so the prints themselves show through it.
+    for p in nearest.into_iter().filter(|p| !p.blood).take(PARTED) {
+        let e = world
+            .spawn((
+                Name::new("track parting"),
+                Transform::from_translation(p.pos + DVec3::Y * f64::from(PARTED_R) * 0.6),
+                engine::render::GrassBender { radius: PARTED_R },
+            ))
+            .id();
+        ents.push(e);
     }
     let mut s = world.resource_mut::<Shown>();
     s.ents = ents;
