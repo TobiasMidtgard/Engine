@@ -1529,7 +1529,7 @@ fn steps() -> Vec<Step> {
             // its side the roads from here with their time and risk, each a Travel button.
             enter: |w| {
                 close_menus(w);
-                by_the_signpost(w);
+                by_the_farm_post(w);
                 do_soon(w, 3, crate::map::open);
             },
             frames: 16,
