@@ -1921,6 +1921,38 @@ mod tests {
         let edge = at(-9_500.0, 0.0);
         assert!(edge.paint.1 > 0.0 && edge.paint.1 < 1.0, "{}", edge.paint.1);
         assert_eq!(at(-12_000.0, 0.0).paint.1, 0.0);
+
+        // A dirt yard edited onto the tinted field is earth: it takes the field's tint away
+        // (by its weight), while sand edited onto painted sand keeps the overlay's look.
+        let local = |x: f64, z: f64| inv * (DVec3::new(x, 5.0, z) - tf.translation);
+        let mut edits = EditLayer::default();
+        for (x, z, layer) in [(30.0, -20.0, "dirt"), (-30.0, 20.0, "sand")] {
+            edits.add(LocalEdit {
+                center: local(x, z),
+                shape: EditShape::Sphere { radius: 6.0 },
+                op: EditOp::Paint,
+                paint: paint_index(layer),
+            });
+        }
+        let edited = ChunkSource {
+            edits: std::sync::Arc::new(edits),
+            ..src.clone()
+        };
+        let at = |x: f64, z: f64| {
+            let (dir, up, base) = edited.map.locate(local(x, z)).unwrap();
+            edited.sample(base, up, dir, 0.0)
+        };
+        let yard = at(30.0, -20.0);
+        assert_eq!(yard.paint, (paint_index("dirt"), 1.0));
+        assert!(yard.tint[3] < 1e-6, "yard tint {}", yard.tint[3]);
+        let rim = at(34.5, -20.0);
+        assert!(
+            rim.tint[3] > 0.0 && rim.tint[3] < 0.8,
+            "rim tint {}",
+            rim.tint[3]
+        );
+        assert!((at(30.0, -40.0).tint[3] - 0.8).abs() < 1e-6);
+        assert_eq!(at(-30.0, 20.0).paint, (paint_index("sand"), 1.0));
     }
 
     /// A hand-made ground's water fills its channel: drawn (the vertices carry its level and

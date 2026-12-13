@@ -2602,7 +2602,14 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     let paint_base = saturate(paint_w - pw[1] - pw[2]);
     for (var i = 0u; i < MAT_COUNT; i++) { w[i] *= 1.0 - paint_base; }
     for (var l = 3u; l < 11u; l++) {
-        let p = pw[l];
+        var p = pw[l];
+        // Painted earth (yards, verges, tracks) meets turf in a torn edge, clumps of grass
+        // holding on and bare earth biting in, not a smooth fade from green to brown.
+        if (l == 4u && p > 0.0 && p < 1.0) {
+            let tear = (mid_v - 0.5) * 0.6 * clump_fade + (detail_n - 0.5) * 0.5 * fine_fade + (patch_v - 0.5) * 0.25 * macro_fade;
+            let q = smoothstep(0.3, 0.7, p + tear * (1.0 - p) * p * 4.0);
+            p = q;
+        }
         if (p > 0.0) {
             let m = paint_material(l);
             // The layer's color for its share of the material. (Painted woods seen from past

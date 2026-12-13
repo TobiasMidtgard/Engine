@@ -147,11 +147,22 @@ impl ChunkSource {
             .as_ref()
             .and_then(|o| o.paint_at(dir, self.shape.radius_m, s.height))
         {
+            let edit = paint;
             if op.layer != 0 && op.weight > paint.1 * 2.0 {
                 paint = (op.layer, op.weight);
             }
+            // The tint is the hand-made ground's own color (a region's grass, a field's crop):
+            // an edit of another layer drawn over it (a dirt yard on a green meadow, gravel on
+            // a field) replaces that ground, so it takes the tint away where it covers it.
+            // Tinted, it drew as pale, flat green soil round every road and yard. (Its fringe,
+            // where turf and earth mix, keeps some, so the turf there stays the meadow's.)
+            let keep = if edit.0 != 0 && paint.0 == edit.0 && edit.0 != op.layer {
+                1.0 - smoothstep_f32(0.5, 0.95, edit.1)
+            } else {
+                1.0
+            };
             let [r, g, b] = op.tint;
-            tint = [r, g, b, op.tint_amount];
+            tint = [r, g, b, op.tint_amount * keep];
         }
         Sample {
             height,
@@ -823,6 +834,11 @@ pub fn chunk_indices_skipping(step_a: usize, step_b: usize) -> Vec<u16> {
         }
     }
     idx
+}
+
+fn smoothstep_f32(e0: f32, e1: f32, x: f32) -> f32 {
+    let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 #[cfg(test)]
