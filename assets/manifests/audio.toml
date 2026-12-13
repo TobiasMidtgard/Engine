@@ -3262,3 +3262,92 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/colorsCrimsonTears/sounds/531378/"
 author = "colorsCrimsonTears"
 # Lamplighter (pole_tap): A stick knocked on a swing set's metal pole.
+
+[[file]]
+path = "audio/foley/barge/magzlurban_hull_bump_506688.ogg"
+url = "https://cdn.freesound.org/previews/506/506688_10949426-hq.ogg"
+sha256 = "99b29b55848ff62b3ce1d15634d525a611293f65b6d2db25b7c20791da8f8442"
+license = "CC0-1.0"
+source = "https://freesound.org/people/magzlurban/sounds/506688/"
+author = "magzlurban"
+# Barge (hull_bump): A boat gently bumping against a small dock.
+[[file]]
+path = "audio/foley/barge/pfranzen_line_throw_326351.ogg"
+url = "https://cdn.freesound.org/previews/326/326351_3482490-hq.ogg"
+sha256 = "1ae13e57a539119a85462f8fe419092983d2a2b0736ca5ab3a50e47f78b4e7f4"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/pfranzen/sounds/326351/"
+author = "pfranzen"
+# Barge (line_throw): A rope bundle falling to the ground (foley).
+[[file]]
+path = "audio/foley/barge/jzazvurek_line_throw_153222.ogg"
+url = "https://cdn.freesound.org/previews/153/153222_199526-hq.ogg"
+sha256 = "2be3f8cc1bcb7f3b4e31766b4d57b993ef00eccc7d29ab25e853550820bc1b43"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/J.Zazvurek/sounds/153222/"
+author = "J.Zazvurek"
+# Barge (line_throw): A gym rope moved and dropped on a wooden floor.
+[[file]]
+path = "audio/foley/barge/rmutt_line_haul_145721.ogg"
+url = "https://cdn.freesound.org/previews/145/145721_981371-hq.ogg"
+sha256 = "86138d18990401987a6edc9cefbc61f9a03d67ed694893014789703cdf72df94"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rmutt/sounds/145721/"
+author = "Rmutt"
+# Barge (line_haul): A mooring rope on a cleat creaking as it holds a ferry at a dock.
+[[file]]
+path = "audio/foley/barge/6polnic_line_haul_231438.ogg"
+url = "https://cdn.freesound.org/previews/231/231438_2016452-hq.ogg"
+sha256 = "7c05b31887af10542e2cbdc3fe84a29bf3f60d610448bf3f1fbf52a7d670eeed"
+license = "CC0-1.0"
+source = "https://freesound.org/people/6polnic/sounds/231438/"
+author = "6polnic"
+# Barge (line_haul): A hemp rope creaking over a wooden beam.
+[[file]]
+path = "audio/foley/barge/benboncan_line_haul_68158.ogg"
+url = "https://cdn.freesound.org/previews/68/68158_634166-hq.ogg"
+sha256 = "a6e5661bae6ead03810d404d1b5b886a4e9351c8f00b8bbe7bb16a35eb285224"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/68158/"
+author = "Benboncan"
+# Barge (line_haul): A braided rope pulled through a gloved hand.
+[[file]]
+path = "audio/foley/barge/epicwizard_pole_push_316590.ogg"
+url = "https://cdn.freesound.org/previews/316/316590_2291325-hq.ogg"
+sha256 = "1f6007336bd7f843447b5029b3cf1513b9e8cc24c46715ea1b9978a6f02c5208"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EpicWizard/sounds/316590/"
+author = "EpicWizard"
+# Barge (pole_push): A paddle stroke in lake water.
+[[file]]
+path = "audio/foley/barge/epicwizard_pole_push_316585.ogg"
+url = "https://cdn.freesound.org/previews/316/316585_2291325-hq.ogg"
+sha256 = "6f6d7740c4f57250e271dec2540e8c73d6777a19750c7f731e81e81cac2384f2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EpicWizard/sounds/316585/"
+author = "EpicWizard"
+# Barge (pole_push): A paddle stroke in lake water, second take.
+[[file]]
+path = "audio/foley/barge/jc144940_pole_push_178730.ogg"
+url = "https://cdn.freesound.org/previews/178/178730_2596329-hq.ogg"
+sha256 = "f2b6d690db9979f9eb5c2f109cb5608f77cedf6e004da3aa3bf6ecc5e66508c2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jc144940/sounds/178730/"
+author = "jc144940"
+# Barge (pole_push): A wooden stick stirring and splashing in slow river water.
+[[file]]
+path = "audio/foley/barge/morosopher_hull_creak_191497.ogg"
+url = "https://cdn.freesound.org/previews/191/191497_3226149-hq.ogg"
+sha256 = "904b1784638105f154a2bd981bbf51afa6b6b21270b352d247c8bad486d1acc0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/morosopher/sounds/191497/"
+author = "morosopher"
+# Barge (hull_creak): A small wooden pier creaking over water.
+[[file]]
+path = "audio/foley/barge/glitterglass_hull_creak_420467.ogg"
+url = "https://cdn.freesound.org/previews/420/420467_8183357-hq.ogg"
+sha256 = "e5b527f74a4fb1953e26e7f1aed2bb789e82e74269dfa6ae4dfdfaea4b79973b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/glitterglass/sounds/420467/"
+author = "glitterglass"
+# Barge (hull_creak): A ship's timbers creaking (foley).

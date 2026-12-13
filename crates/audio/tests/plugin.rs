@@ -3963,3 +3963,48 @@ fn the_lamplighter_is_heard_lighting_and_putting_out_each_lamp_up_at_its_lantern
     });
     assert!(heard(&mut app).is_empty());
 }
+
+#[test]
+fn a_barge_is_heard_tying_up_lying_alongside_and_casting_off() {
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let heard = |app: &mut App, frames: usize| -> Vec<String> {
+        let mut h = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            h.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("barge."))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        h.sort();
+        h
+    };
+    // One lying at a landing when the town is first heard: no coming in, but heard alongside.
+    let early = app
+        .world
+        .spawn((Name::new("barge"), Transform::from_xyz(-6.0, -0.85, 3.0)))
+        .id();
+    assert_eq!(heard(&mut app, 30), vec!["barge.alongside"]);
+    // A barge comes in.
+    let barge = app
+        .world
+        .spawn((Name::new("barge"), Transform::from_xyz(4.0, -0.85, 3.0)))
+        .id();
+    assert_eq!(heard(&mut app, 30), vec!["barge.alongside", "barge.in"]);
+    // One at a quay across the town is not heard.
+    app.world
+        .spawn((Name::new("barge"), Transform::from_xyz(200.0, -0.85, 3.0)));
+    assert!(heard(&mut app, 10).is_empty());
+    // Emptied, it casts off.
+    app.world.despawn(barge);
+    assert_eq!(heard(&mut app, 5), vec!["barge.cast_off"]);
+    // Not with the barge sounds off.
+    app.world.resource_mut::<AudioSettings>().barges = false;
+    app.world.despawn(early);
+    assert!(heard(&mut app, 5).is_empty());
+}

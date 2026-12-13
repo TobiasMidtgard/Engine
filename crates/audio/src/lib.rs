@@ -7,6 +7,7 @@ pub mod animal;
 pub mod animal_takes;
 mod api;
 pub mod babble;
+pub mod barge;
 pub mod bells;
 pub mod belongings;
 pub mod blaze;
@@ -148,6 +149,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<worship::Worship>()
             .init_resource::<table::Tables>()
             .init_resource::<haul::Hauling>()
+            .init_resource::<barge::Barges>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -281,6 +283,7 @@ impl Plugin for AudioPlugin {
                                 table::table_sounds,
                                 haul::haul_sounds,
                                 lamps::lamp_sounds,
+                                barge::barge_sounds,
                             ),
                         ),
                     ),
@@ -522,6 +525,9 @@ pub struct AudioSettings {
     /// The lamplighter at its posts: lanterns lit at dusk and put out at dawn (`lamps.rs`,
     /// from NPC AI's `light_lamp` and `snuff_lamp`).
     pub lamps: bool,
+    /// Barges at the quay: worked in on poles and made fast, lying alongside, casting off
+    /// (`barge.rs`, from NPC AI's barge hulls).
+    pub barges: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -603,6 +609,7 @@ impl Default for AudioSettings {
             tables: true,
             hauling: true,
             lamps: true,
+            barges: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
