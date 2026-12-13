@@ -167,6 +167,8 @@ pub fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> 
             "{quest.step}",
             "{rpg.quest_dist}",
         ))
+        .child(blocks::foe_frame("rpg_foe", "rpg.foe"))
+        .child(blocks::boss_bar("rpg_boss", "rpg.boss"))
         .child(prompt())
         .child(sight());
     // Speech bubbles stay under the compass band.
@@ -260,10 +262,36 @@ pub fn update(world: &mut World) {
             d.set("rpg.quest_dist", text);
         }
     }
+    let (foe, boss) = foes_in_sight(world);
+    {
+        let mut d = world.resource_mut::<UiData>();
+        for (prefix, shown) in [("rpg.foe", &foe), ("rpg.boss", &boss)] {
+            if let Some(f) = shown {
+                for (k, v) in [
+                    ("level", Value::from(f.level)),
+                    ("health", Value::from(f.health.round())),
+                    ("max", Value::from(f.max.round())),
+                ] {
+                    let path = format!("{prefix}.{k}");
+                    if d.get(&path) != Some(&v) {
+                        d.set(&path, v);
+                    }
+                }
+                let path = format!("{prefix}.name");
+                if d.get_str(&path) != Some(f.name.as_str()) {
+                    d.set(&path, f.name.clone());
+                }
+            }
+        }
+    }
+    let foe_on = if foe.is_some() { 1.0 } else { 0.0 };
+    let boss_on = if boss.is_some() { 1.0 } else { 0.0 };
     for (id, want) in [
         ("rpg_prompt", on),
         ("rpg_quest", quest_on),
         ("rpg_quest_dist", dist_on),
+        ("rpg_foe", foe_on),
+        ("rpg_boss", boss_on),
     ] {
         if let Some(e) = screens::find_in(world, root, id)
             && let Some(mut n) = world.get_mut::<Node>(e)
@@ -320,6 +348,84 @@ pub fn update(world: &mut World) {
             i.icon = sky.into();
         }
     }
+}
+
+/// A foe as the HUD shows it.
+#[derive(Debug, Clone, PartialEq)]
+struct FoeShown {
+    name: String,
+    level: u32,
+    health: f32,
+    max: f32,
+}
+
+/// How near a foe you look at must be to name it, m, and how far off the view's middle,
+/// degrees; how near a hurt one stays named, m.
+const LOOK_M: f64 = 14.0;
+const LOOK_DEG: f32 = 12.0;
+const HURT_M: f64 = 30.0;
+/// A boss's bar shows while it is hurt within this, m, or this near untouched.
+const BOSS_FIGHT_M: f64 = 45.0;
+const BOSS_NEAR_M: f64 = 22.0;
+
+/// The foe in hand (one looked at close up, else the nearest hurt one) and a boss in a fight
+/// (hurt within reach, or near): read from the bestiary's level and NPC AI's health. A boss
+/// shows on its bar only, not also under the compass.
+fn foes_in_sight(world: &mut World) -> (Option<FoeShown>, Option<FoeShown>) {
+    let Some(at) = crate::flow::hero(world)
+        .and_then(|h| world.get::<GlobalTransform>(h))
+        .map(|t| t.translation())
+    else {
+        return (None, None);
+    };
+    let view = engine_ui::localmap::camera_heading(world);
+    let mut q = world.query::<(
+        &engine_rpg::foes::FoeLevel,
+        &engine_npc::NpcVitals,
+        &GlobalTransform,
+    )>();
+    // (score, shown): lower is better.
+    let mut looked: Option<(f32, FoeShown)> = None;
+    let mut hurt: Option<(f64, FoeShown)> = None;
+    let mut boss: Option<(f64, FoeShown)> = None;
+    for (f, v, t) in q.iter(world) {
+        if v.downed || v.health <= 0.0 || f.name.is_empty() {
+            continue;
+        }
+        let p = t.translation();
+        let d = ((p.x - at.x).powi(2) + (p.z - at.z).powi(2)).sqrt();
+        let shown = FoeShown {
+            name: f.name.clone(),
+            level: f.level,
+            health: v.health,
+            max: v.max_health.max(v.health),
+        };
+        let is_hurt = v.health < v.max_health - 0.5;
+        if f.boss {
+            if ((is_hurt && d < BOSS_FIGHT_M) || d < BOSS_NEAR_M)
+                && boss.as_ref().is_none_or(|(bd, _)| d < *bd)
+            {
+                boss = Some((d, shown));
+            }
+            continue;
+        }
+        if let Some((heading, eye)) = view
+            && d < LOOK_M
+        {
+            let off =
+                (engine_ui::localmap::bearing(eye, p) - heading + 540.0).rem_euclid(360.0) - 180.0;
+            if off.abs() < LOOK_DEG && looked.as_ref().is_none_or(|(o, _)| off.abs() < *o) {
+                looked = Some((off.abs(), shown.clone()));
+            }
+        }
+        if is_hurt && d < HURT_M && hurt.as_ref().is_none_or(|(hd, _)| d < *hd) {
+            hurt = Some((d, shown));
+        }
+    }
+    (
+        looked.map(|(_, s)| s).or(hurt.map(|(_, s)| s)),
+        boss.map(|(_, s)| s),
+    )
 }
 
 /// How far the followed quest's nearest marker is from the hero (m, along the ground).

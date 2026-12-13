@@ -22,6 +22,8 @@
 //!   double gold edge, its icon, the cooldown as a dark sweep, its key in a diamond on its
 //!   foot; dim and cold when there is not enough mana, lit in hand or at a cast.
 //! * [`GiltCast`] (`gilt_cast`): the name of the spell just cast, in gold over the bar.
+//! * [`GiltWide`] (`gilt_wide`): a long bar pointed at both ends in a gold edge: a foe's
+//!   health under its name, a boss's across the top.
 //!
 //! The metal is drawn once, as pictures (`assets/make_gilt.py`: one gradient for every
 //! piece); lines the painters add use [`gold`] and its two shades. The cities' accents
@@ -1339,6 +1341,175 @@ fn paint_row(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     );
 }
 
+// ---------------------------------------------------------------------------------- wide
+
+/// A long bar pointed at both ends in a fine gold edge (`paint: "gilt_wide"`): a foe's
+/// health under its name, a boss's across the top of the screen.
+#[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GiltWide {
+    /// Data paths of the value and its most.
+    pub bind: String,
+    pub max: String,
+    pub dark: Color,
+    pub lit: Color,
+    /// Show "now / most" in the middle.
+    pub numbers: bool,
+    #[serde(skip)]
+    pub shown: f32,
+    #[serde(skip)]
+    pub trail: f32,
+}
+
+impl Default for GiltWide {
+    fn default() -> Self {
+        Self {
+            bind: String::new(),
+            max: String::new(),
+            dark: Color::hex(0x4e100e),
+            lit: Color::hex(0x9a2c24),
+            numbers: false,
+            shown: -1.0,
+            trail: -1.0,
+        }
+    }
+}
+
+/// The long bar's shape over `r` up to `frac` of its length, `from` at its left to `to` at
+/// its right: a box and a point at each end, each one crisp piece.
+fn wide_shape(ctx: &mut DrawCtx, r: Rect, frac: f32, from: Color, to: Color) {
+    let tip = r.h * 0.5;
+    let (bx0, bx1) = (r.x + tip, r.x + r.w - tip);
+    if bx1 <= bx0 || frac <= 0.0 {
+        return;
+    }
+    let cy = r.y + r.h * 0.5;
+    ctx.with_clip(
+        Rect::new(r.x, r.y - 1.0, r.w * frac.min(1.0), r.h + 2.0),
+        |ctx| {
+            ctx.rect_fill(
+                Rect::new(bx0 - 0.5, r.y, bx1 - bx0 + 1.0, r.h),
+                crate::style::Fill::Linear {
+                    from,
+                    to,
+                    angle_deg: 0.0,
+                },
+                [0.0; 4],
+                0.0,
+                Color::TRANSPARENT,
+            );
+            ctx.with_clip(Rect::new(r.x, r.y - 1.0, tip, r.h + 2.0), |ctx| {
+                diamond_fill(ctx, Vec2::new(bx0, cy), tip, from);
+            });
+            ctx.with_clip(Rect::new(bx1, r.y - 1.0, tip, r.h + 2.0), |ctx| {
+                diamond_fill(ctx, Vec2::new(bx1, cy), tip, to);
+            });
+        },
+    );
+}
+
+fn paint_wide(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
+    let Some(b) = world.get::<GiltWide>(e).cloned() else {
+        return;
+    };
+    let value = crate::data::lookup_f64(world, &b.bind).unwrap_or(0.0) as f32;
+    let most = crate::data::lookup_f64(world, &b.max)
+        .unwrap_or(1.0)
+        .max(1e-3) as f32;
+    let frac = (value / most).clamp(0.0, 1.0);
+    let dt = world
+        .get_resource::<Time>()
+        .map_or(1.0 / 60.0, |t| t.real_delta_secs())
+        .min(0.1);
+    let shown = if b.shown < 0.0 {
+        frac
+    } else {
+        b.shown + (frac - b.shown) * (1.0 - (-dt * 12.0).exp())
+    };
+    let trail = if b.trail < 0.0 || b.trail < shown {
+        shown
+    } else {
+        (b.trail - dt * 0.3).max(shown)
+    };
+    if let Some(mut bb) = world.get_mut::<GiltWide>(e) {
+        bb.shown = shown;
+        bb.trail = trail;
+    }
+    let full = ctx.rect;
+    let px = ctx.px;
+    // The edge and its end jewels stand outside the bar: keep them in the painter's rect.
+    let r = Rect::new(
+        full.x + 14.0 * px,
+        full.y + 4.0 * px,
+        full.w - 28.0 * px,
+        full.h - 8.0 * px,
+    );
+    let tip = r.h * 0.5;
+    let cy = r.y + r.h * 0.5;
+    let bed = Color::hex(0x050403);
+    wide_shape(ctx, r.inflate(2.0 * px), 1.0, bed, bed);
+    wide_shape(ctx, r, 1.0, Color::hex(0x17120d), Color::hex(0x0c0a08));
+    if trail > shown + 0.002 {
+        let c = b.lit.lerp(Color::WHITE, 0.5).with_alpha(0.6);
+        wide_shape(ctx, r, trail, c, c);
+    }
+    if shown > 0.0 {
+        wide_shape(ctx, r, shown, b.dark, b.lit);
+        ctx.with_clip(Rect::new(r.x, r.y, r.w * shown, r.h), |ctx| {
+            let (xa, xb) = (r.x + tip * 0.6, r.x + r.w - tip * 0.6);
+            ctx.line(
+                Vec2::new(xa, r.y + 1.2 * px),
+                Vec2::new(xb, r.y + 1.2 * px),
+                1.6 * px,
+                Color::WHITE.with_alpha(0.16),
+                0.0,
+            );
+            ctx.line(
+                Vec2::new(xa, r.y + r.h - 1.4 * px),
+                Vec2::new(xb, r.y + r.h - 1.4 * px),
+                2.4 * px,
+                Color::BLACK.with_alpha(0.30),
+                0.0,
+            );
+        });
+    }
+    // The gold edge a little outside the bar, its points, a jewel past each point and one
+    // on the top edge's middle.
+    let g = 3.0 * px;
+    let (x0, x1) = (r.x - g, r.x + r.w + g);
+    let (y0, y1) = (r.y - g, r.y + r.h + g);
+    let (bx0, bx1) = (r.x + tip, r.x + r.w - tip);
+    let pts = [
+        Vec2::new(x0, cy),
+        Vec2::new(bx0, y0),
+        Vec2::new(bx1, y0),
+        Vec2::new(x1, cy),
+        Vec2::new(bx1, y1),
+        Vec2::new(bx0, y1),
+    ];
+    for i in 0..6 {
+        let (a, z) = (pts[i], pts[(i + 1) % 6]);
+        ctx.line(a, z, 3.2 * px, Color::hexa(0x00000090), 0.0);
+    }
+    for i in 0..6 {
+        let (a, z) = (pts[i], pts[(i + 1) % 6]);
+        ctx.line(a, z, 1.2 * px, gold(), 0.0);
+    }
+    jewel(ctx, Vec2::new(x0 - 6.0 * px, cy), 4.0 * px, false);
+    jewel(ctx, Vec2::new(x1 + 6.0 * px, cy), 4.0 * px, false);
+    jewel(ctx, Vec2::new((x0 + x1) * 0.5, y0), 3.4 * px, true);
+    if b.numbers {
+        let text = format!("{} / {}", value.round() as i64, most.round() as i64);
+        let spec = serif(&text, r.h * 0.72, 400, bright());
+        shaded(
+            ctx,
+            &spec,
+            Vec2::new((x0 + x1) * 0.5, cy + 0.5 * px),
+            Vec2::splat(0.5),
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------------- slot
 
 /// One slot of a spell or ability bar (`paint: "gilt_slot"`), read from the data under
@@ -1630,6 +1801,7 @@ pub fn add_painters(p: &mut Painters) {
     p.add("gilt_slot", paint_slot);
     p.add("gilt_cast", paint_cast);
     p.add("gilt_key", paint_key);
+    p.add("gilt_wide", paint_wide);
     p.add("gilt_portrait", paint_portrait);
     p.add("gilt_bar", paint_bar);
     p.add("gilt_diamond", paint_diamond);

@@ -268,6 +268,15 @@ fn main() {
             d.set(&format!("{k}.held"), *held);
         }
         d.set("spells.7.key", "8");
+        // A foe in hand and a boss in a fight.
+        d.set("foe.name", "Grey wolf");
+        d.set("foe.level", 6.0);
+        d.set("foe.health", 31.0);
+        d.set("foe.max", 52.0);
+        d.set("boss.name", "Old Sorrel");
+        d.set("boss.level", 12.0);
+        d.set("boss.health", 410.0);
+        d.set("boss.max", 640.0);
         d.set("spells.count", 8.0);
     }
     app.world.insert_resource(village());
@@ -336,7 +345,10 @@ fn main() {
             )
             .with_style(|s| s.opacity(1.0)),
         )
-        .child(blocks::hotbar("gilt_spells", "spells", 8));
+        .child(blocks::hotbar("gilt_spells", "spells", 8))
+        .child(blocks::boss_bar("gilt_boss", "boss"))
+        // The boss bar and the foe frame share the place under the compass: shown apart.
+        .child(blocks::foe_frame("gilt_foe", "foe"));
     let spawn = |app: &mut App, key: &str, layer: i32, el: &El| {
         if let Err(e) = engine_ui::screens::spawn_screen(&mut app.world, screen(key, layer), el) {
             eprintln!("{key}: {e}");
@@ -357,7 +369,23 @@ fn main() {
             Err(e) => eprintln!("{name}: {e}"),
         }
     };
+    // The boss bar, then the foe frame in its place (a game shows one at a time).
+    let show = |app: &mut App, id: &str, on: f32| {
+        if let Some(root) = engine_ui::screens::find_screen(&mut app.world, "gilt_hud")
+            && let Some(e) = engine_ui::screens::find_in(&app.world, root, id)
+            && let Some(mut n) = app.world.get_mut::<engine_ui::node::Node>(e)
+        {
+            n.style.opacity = Some(on);
+            n.style.transition = Some(0.0);
+        }
+    };
+    show(&mut app, "gilt_boss", 1.0);
+    app.update_n(20);
     shot(&mut app, "gilt_hud.png");
+    show(&mut app, "gilt_boss", 0.0);
+    show(&mut app, "gilt_foe", 1.0);
+    app.update_n(20);
+    shot(&mut app, "gilt_foe.png");
     let menu = El::new()
         .class("screen")
         .with_style(|s| s.pick(Pick::Ignore))

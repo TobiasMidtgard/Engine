@@ -1536,6 +1536,33 @@ fn steps() -> Vec<Step> {
             check: None,
         },
         Step {
+            name: "98c_foe_frame",
+            // A wolf on the Bell Road, hurt: its level and name over its health, under the
+            // compass.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 17.0);
+                on_the_road(w);
+                foe_ahead(w, 7.0, None);
+                do_soon(w, 4, |w| hurt_foes(w, 0.55));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "98d_boss_bar",
+            // The pack's matriarch on the road: a boss's bar across the top.
+            enter: |w| {
+                close_menus(w);
+                clear_foes(w);
+                on_the_road(w);
+                foe_ahead(w, 9.0, Some("boss_matriarch"));
+                do_soon(w, 4, |w| hurt_foes(w, 0.64));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
             name: "99_on_the_road",
             // Set out for the market square: the dark, and over it where you are and how
             // long it took.
@@ -2197,6 +2224,63 @@ fn wolf_facing_you(w: &mut World) -> Option<Entity> {
             tracing::warn!("tour: no wolf: {e}");
             None
         }
+    }
+}
+
+/// A wolf `m` metres ahead of the player, standing still; with `kind`, made that foe record
+/// (a boss) with its health given to its body.
+fn foe_ahead(w: &mut World, m: f64, kind: Option<&str>) {
+    let Some(h) = hero(w) else {
+        return;
+    };
+    let Some(t) = w.get::<Transform>(h).copied() else {
+        return;
+    };
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero();
+    let at = t.translation - DVec3::Y * 0.95 + fwd.as_dvec3() * m;
+    let Ok(v) = engine::core::registry::call_api(
+        w,
+        "npc.spawn_animal",
+        json!({"species": "wolf", "position": [at.x, at.y, at.z], "name": "a wolf"}),
+    ) else {
+        return;
+    };
+    let Some(e) = engine::core::registry::resolve_entity(w, &v["id"]).ok() else {
+        return;
+    };
+    if let Some(kind) = kind
+        && let Ok(stats) = engine::core::registry::call_api(
+            w,
+            "rpg.make_foe",
+            json!({"of": e.to_bits(), "kind": kind}),
+        )
+        && let Some(mut nv) = w.get_mut::<engine_npc::NpcVitals>(e)
+    {
+        let hp = stats["health"].as_f64().unwrap_or(100.0) as f32;
+        nv.max_health = hp;
+        nv.health = hp;
+    }
+}
+
+/// Every foe's health down to `frac` of its most (a fight under way).
+fn hurt_foes(w: &mut World, frac: f32) {
+    let mut q = w.query_filtered::<&mut engine_npc::NpcVitals, With<engine_rpg::foes::FoeLevel>>();
+    for mut v in q.iter_mut(w) {
+        v.health = v.max_health * frac;
+    }
+}
+
+/// Takes away the wolves the tour set on the road.
+fn clear_foes(w: &mut World) {
+    let wolves: Vec<Entity> = w
+        .query::<(Entity, &Name)>()
+        .iter(w)
+        .filter(|(_, n)| n.as_str() == "a wolf")
+        .map(|(e, _)| e)
+        .collect();
+    for e in wolves {
+        w.despawn(e);
     }
 }
 

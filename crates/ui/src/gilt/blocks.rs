@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{
     GiltBar, GiltCast, GiltCompass, GiltDiamond, GiltMinimap, GiltPortrait, GiltRow, GiltSlot,
-    GiltSmoke, bright, gold_light, ivory,
+    GiltSmoke, GiltWide, bright, gold_light, ivory, tan,
 };
 use crate::color::Color;
 use crate::el::El;
@@ -474,4 +474,112 @@ pub fn hotbar(id: &str, bind_prefix: &str, slots: usize) -> El {
                 )
                 .child(row),
         )
+}
+
+/// A long gilt bar of `width` x `height` px bound to `{prefix}.health` / `{prefix}.max`.
+fn wide(prefix: &str, width: f32, height: f32, numbers: bool) -> El {
+    painted(
+        "gilt_wide",
+        "GiltWide",
+        &GiltWide {
+            bind: format!("{prefix}.health"),
+            max: format!("{prefix}.max"),
+            numbers,
+            ..Default::default()
+        },
+    )
+    .with_style(move |s| s.size(width + 28.0, height + 8.0))
+}
+
+/// Under the compass: the foe in hand, its level in tan and its name in gold serif over a
+/// slim health bar, on smoke. Reads `{prefix}.name`, `.level`, `.health`, `.max`. Starts
+/// unseen; a game fades it in (`opacity`) while there is a foe to show.
+pub fn foe_frame(id: &str, prefix: &str) -> El {
+    El::new()
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(0.0)
+                .right(0.0)
+                .top(132.0)
+                .row()
+                .justify(Justify::Center)
+                .pick(Pick::Ignore)
+        })
+        .child(
+            El::new()
+                .id(id)
+                .class("col")
+                .with_style(|s| {
+                    s.gap(2.0)
+                        .align_items(Align::Center)
+                        .opacity(0.0)
+                        .transition(0.25)
+                        .pick(Pick::Ignore)
+                })
+                .child(smoke_at([-80.0, -6.0, 568.0, 82.0], 0, 0.62, 0))
+                .child(
+                    El::new()
+                        .class("row")
+                        .with_style(|s| s.gap(12.0).align_items(Align::End).pick(Pick::Ignore))
+                        .child(words(&format!("Lv. {{{prefix}.level}}"), 19.0, tan()))
+                        .child(words(&format!("{{{prefix}.name}}"), 25.0, gold_light())),
+                )
+                .child(wide(prefix, 380.0, 13.0, false)),
+        )
+}
+
+/// Across the top under the compass: a boss's name in the display serif's capitals between
+/// two gold rules, its level, and a long health bar with "now / most". Reads
+/// `{prefix}.name`, `.level`, `.health`, `.max`; starts unseen.
+pub fn boss_bar(id: &str, prefix: &str) -> El {
+    El::new()
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(0.0)
+                .right(0.0)
+                .top(128.0)
+                .row()
+                .justify(Justify::Center)
+                .pick(Pick::Ignore)
+        })
+        .child(
+            El::new()
+                .id(id)
+                .class("col")
+                .with_style(|s| {
+                    s.gap(4.0)
+                        .align_items(Align::Center)
+                        .opacity(0.0)
+                        .transition(0.4)
+                        .pick(Pick::Ignore)
+                })
+                .child(smoke_at([-140.0, -10.0, 1168.0, 122.0], 0, 0.70, 0))
+                .child(
+                    El::new()
+                        .class("row")
+                        .with_style(|s| s.gap(16.0).align_items(Align::Center).pick(Pick::Ignore))
+                        .child(rule_piece(-1))
+                        .child(
+                            El::text(format!("{{{prefix}.name}}"))
+                                .text_style(|t| t.nowrap().shadow())
+                                .with_style(|s| {
+                                    s.font_size(32.0)
+                                        .font_family(crate::text::TITLE_FONT)
+                                        .font_weight(700)
+                                        .color(gold_light())
+                                })
+                                .pick_ignore(),
+                        )
+                        .child(rule_piece(1)),
+                )
+                .child(wide(prefix, 860.0, 20.0, true))
+                .child(words(&format!("Lv. {{{prefix}.level}}"), 18.0, ivory())),
+        )
+}
+
+/// A short gold rule beside a title, fading away from it (`toward` -1: the title is on its
+/// right).
+fn rule_piece(toward: i8) -> El {
+    painted("gilt_smoke", "GiltSmoke", &GiltSmoke::new(toward, 0.0, 1))
+        .with_style(|s| s.size(180.0, 2.0))
 }
