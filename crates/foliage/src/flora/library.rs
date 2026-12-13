@@ -1199,7 +1199,8 @@ fn small() -> Vec<Species> {
                 count: 9,
                 whorl: 2,
                 twine: 0.0,
-                foliage: [0.045, 0.16, 0.04],
+                // Dark, leathery evergreen: much deeper than a spring leaf.
+                foliage: [0.03, 0.085, 0.024],
                 ..climber("ivy")
             },
             WOODS,

@@ -427,7 +427,9 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
         }
         let o = &sk.organs[i];
         let age = o.age_at(t).unwrap_or(0.0);
-        // Where it grows from and which way.
+        // Where it grows from and which way; on a standing support (a climber on its trunk),
+        // which way is out of it.
+        let mut facing = None;
         let (base, dir, side, surface) = match o.parent {
             None => (Vec3::ZERO, UP, Vec3::X, 0.0),
             Some(p) => {
@@ -445,6 +447,14 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
                         side -= outward * (2.0 * into);
                     }
                     side = (side + outward * 0.6).normalize_or(outward);
+                    // (A clinger's: a twiner holds its leaves out from its winding.)
+                    let clinging = matches!(
+                        node_of(&sk.organs[p as usize]),
+                        Some(Node::Axis(a)) if a.twine == 0.0
+                    );
+                    if clinging && outward.y.abs() < 0.5 {
+                        facing = Some(outward);
+                    }
                 }
                 // What carries straight on along its parent sits on its axis, not its skin.
                 let radius = if o.angle.abs() < 0.02 { 0.0 } else { radius };
@@ -495,7 +505,7 @@ pub fn grow_meshes(graph: &PlantGraph, sk: &Skeleton, t: f32, detail: f32) -> Gr
                     plain: is_tree && (detail < LIGHT_TREE || crowded),
                     spray,
                 };
-                leaf(l, o, age, base, dir, side, lod, &mut out)
+                leaf(l, o, age, base, dir, side, facing, lod, &mut out)
             }
             Some(Node::Flower(f)) => flower(
                 f,
@@ -1035,6 +1045,7 @@ fn leaf(
     base: Vec3,
     dir: Vec3,
     side: Vec3,
+    facing: Option<Vec3>,
     lod: LeafLod,
     out: &mut GrownMeshes,
 ) {
@@ -1073,7 +1084,28 @@ fn leaf(
     // Petiole: arches out from the stem, bending over by `droop` (and more as it ages).
     let flat = Vec3::new(dir.x, 0.0, dir.z).normalize_or(side);
     let droop = l.droop * (1.0 + 0.6 * old);
-    let end_dir = (flat + UP * (0.5 - droop)).normalize();
+    let mut end_dir = (flat + UP * (0.5 - droop)).normalize();
+    // On a trunk or a wall a climber holds its leaves out from the bark into the light and
+    // lays them over each other like shingles: each blade hangs nearly flat to the bark, its
+    // face looking out, its tip down and to one side (ivy). Not as shelves standing out.
+    let shingle = facing.map(|out| {
+        let lateral = out.cross(UP).normalize_or(side);
+        let lateral = if lateral.dot(side) < 0.0 {
+            -lateral
+        } else {
+            lateral
+        };
+        let across = rng.range(0.15, 0.75);
+        let lean = rng.range(0.12, 0.4);
+        let blade = (-UP * (1.0 - across * 0.5) + lateral * across + out * lean).normalize();
+        // The petiole's own way: out of the bark, a little down.
+        end_dir = (out * 0.85 - UP * 0.25 + lateral * 0.2).normalize();
+        let face = (out + UP * 0.25 - blade * (out + UP * 0.25).dot(blade)).normalize_or(out);
+        // Overlapping leaves of one mantle are each a shade apart (age, light, wear).
+        (blade, face, rng.range(0.78, 1.18))
+    });
+    let color = color.map(|c| c * shingle.map_or(1.0, |s| s.2));
+    let shingle = shingle.map(|(blade, face, _)| (blade, face));
     let mid_dir = (dir + end_dir).normalize();
     let mut path = vec![base];
     let mut radius = vec![l.petiole_radius_m * o.scale * (0.4 + 0.6 * g)];
@@ -1106,6 +1138,8 @@ fn leaf(
     }
     let tip = *path.last().unwrap();
     let up = (UP - end_dir * UP.dot(end_dir)).normalize_or(UP);
+    // A shingled leaf's blade runs its own way from the petiole's end, facing out.
+    let (end_dir, up) = shingle.unwrap_or((end_dir, up));
     let blades: Vec<(Vec3, f32, f32)> = match l.kind {
         LeafKind::Simple => vec![(end_dir, 1.0, 0.0)],
         LeafKind::Trifoliate => vec![
