@@ -67,6 +67,33 @@ type ShoreRockParts = (
     Option<&'static crate::swash::RockRelief>,
 );
 
+/// Frames since the last fixed step (see [`still`]).
+#[derive(Resource, Debug, Default)]
+pub struct FramesSinceFixed(pub u32);
+
+/// Frames without a fixed step after which the world is taken to stand still (an editor in
+/// Edit mode, a picture script holding the clock): a running game at 60 fixed steps a
+/// second has a step at least every few frames even at 400 frames a second.
+pub const STILL_FRAMES: u32 = 8;
+
+/// Marks that a fixed step ran this frame (first in `FixedUpdate`).
+pub fn fixed_ran_system(mut frames: ResMut<FramesSinceFixed>) {
+    frames.0 = 0;
+}
+
+/// Counts the frames since the last fixed step (in `Update`).
+pub fn count_frames_system(mut frames: ResMut<FramesSinceFixed>) {
+    frames.0 = frames.0.saturating_add(1);
+}
+
+/// Whether no fixed step has run for [`STILL_FRAMES`] frames: the bodies are then synced in
+/// `Update` instead ([`sync_bodies_system`], whose clock stands still with the world's), so
+/// what asks the water (`engine_world::Water::sample`: mist banks over open water, rain
+/// landing on it) is answered in an editor's stills too.
+pub fn still(frames: Res<FramesSinceFixed>) -> bool {
+    frames.0 > STILL_FRAMES
+}
+
 /// Mirror `WaterBody` components into the simulation and advance their waves.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_bodies_system(
