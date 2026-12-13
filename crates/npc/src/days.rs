@@ -3886,6 +3886,22 @@ pub(crate) fn live_days(
             &law.plays,
             &law.dances,
             &law.taverns,
+            // (Nobody stops for a word on the way to their pitch, the well, the lamps.)
+            &|e| {
+                law.stocks.busy(e)
+                    || law.funerals.busy(e)
+                    || law.weddings.busy(e)
+                    || law.laundry.busy(e)
+                    || law.criers.busy(e)
+                    || law.farming.busy(e)
+                    || law.fetching.busy(e)
+                    || law.haul.busy(e)
+                    || law.lamps.busy(e)
+                    || law.busking.busy(e)
+                    || law.cutpurses.busy(e)
+                    || law.ferries.busy(e)
+                    || law.boats.busy(e)
+            },
             &mut law.barks,
         );
         crate::word::tend_word(

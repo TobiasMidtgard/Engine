@@ -199,7 +199,7 @@ fn a_witness_names_the_killer_to_the_watch_and_the_hue_is_raised_for_murder() {
     put(&mut app, player, DVec3::new(-10.0, 0.05, 32.0));
     put(&mut app, wife, FELL);
     put(&mut app, baker, FELL + DVec3::new(6.0, 0.0, 2.0));
-    seconds(&mut app, 0.3);
+    // Struck down where she stands (no step for her to go back to her place at the market).
     app.world.write_message(Died {
         entity: wife,
         killer: Some(player),
@@ -253,7 +253,7 @@ fn killed_by_a_wolf_the_cry_is_for_help_and_nobody_is_hunted() {
         .resource_mut::<engine_npc::danger::Dangers>()
         .quiet = true;
     put(&mut app, wife, FELL);
-    seconds(&mut app, 0.3);
+    // Struck down where she stands (no step for her to go back to her place at the market).
     app.world.write_message(Died {
         entity: wife,
         killer: Some(wolf),

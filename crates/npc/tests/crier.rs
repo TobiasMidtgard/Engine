@@ -250,13 +250,18 @@ fn at_nine_the_crier_rings_the_bell_at_the_cross_and_cries_the_news_to_a_crowd()
 
 #[test]
 fn with_no_crier_the_watchman_cries_and_the_evening_cry_before_market_day_tells_of_it() {
-    // Day 2: tomorrow (3) is market day. No news but the market.
+    // The day before market day. No news but the market.
     let Square {
         mut app,
         guard,
         folk,
         ..
-    } = square(2, 17.0, false, &[]);
+    } = square(
+        u64::from(engine_npc::trades::MARKET_DAY) - 1,
+        17.0,
+        false,
+        &[],
+    );
     let seen = watch(&mut app, guard, &folk, 55.0);
     assert!(seen.crier_there, "the watchman went to the cross");
     assert!(seen.bell_up);
@@ -279,7 +284,7 @@ fn news_is_cried_twice_at_most_and_all_is_well_when_there_is_none() {
         crier,
         folk,
         ..
-    } = square(4, 9.0, true, &[wedding()]);
+    } = square(1, 9.0, true, &[wedding()]);
     watch(&mut app, crier, &folk, 60.0);
     for (hour, want) in [(12.0, "wedding:npc.ann npc.tom"), (17.0, "all_well")] {
         app.world.resource_mut::<GameClock>().set_hour(hour);

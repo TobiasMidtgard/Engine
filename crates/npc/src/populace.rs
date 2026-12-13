@@ -709,10 +709,25 @@ pub fn stocks_place(plan: &TownPlan) -> Option<(DVec3, Vec3)> {
     };
     let r = Quat::from_rotation_y(yaw).as_dquat();
     let walk = |p: DVec3| plan.walks.is_empty() || on_walk(plan, p);
+    // The stalls whole: the keeper, the counter and its ends, the awning's corners.
     let mut keep: Vec<DVec3> = plan
         .stalls
         .iter()
-        .flat_map(|s| [s.at, s.at - s.facing.as_dvec3() * 0.9])
+        .flat_map(|s| {
+            let f = s.facing.as_dvec3().with_y(0.0).normalize_or(DVec3::Z);
+            let side = DVec3::new(-f.z, 0.0, f.x);
+            let c = s.at - f * 0.9;
+            [
+                s.at,
+                c,
+                c + side * 1.2,
+                c - side * 1.2,
+                c + side * 1.3 + f * 0.9,
+                c - side * 1.3 + f * 0.9,
+                c + side * 1.3 - f * 0.9,
+                c - side * 1.3 - f * 0.9,
+            ]
+        })
         .collect();
     keep.extend(lamp_places(plan).into_iter().map(|l| l.0));
     let pitches: Vec<DVec3> = pitch_places(plan).into_iter().map(|p| p.0).collect();
@@ -726,7 +741,7 @@ pub fn stocks_place(plan: &TownPlan) -> Option<(DVec3, Vec3)> {
     let mut best: Option<(f64, DVec3, DVec3)> = None;
     let wide: &[f64] = &[0.0, -0.55, 0.55, -1.05, 1.05];
     let narrow: &[f64] = &[0.0, -0.55, 0.55];
-    for (apart, bearings, clear_m) in [(9.0, wide, 1.0), (6.0, wide, 0.8), (5.0, narrow, 0.6)] {
+    for (apart, bearings, clear_m) in [(9.0, wide, 1.2), (6.0, wide, 1.0), (5.0, narrow, 1.0)] {
         if best.is_some() {
             break;
         }
@@ -738,7 +753,7 @@ pub fn stocks_place(plan: &TownPlan) -> Option<(DVec3, Vec3)> {
         for i in -nx..=nx {
             for j in -nz..=nz {
                 let p = centre + r * DVec3::new(i as f64 * step, 0.0, j as f64 * step);
-                if !walk(p) || near(&keep, p) < 2.5 || near(&pitches, p) < apart {
+                if !walk(p) || near(&keep, p) < 2.0 || near(&pitches, p) < apart {
                     continue;
                 }
                 for k in 0..8 {

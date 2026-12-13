@@ -173,6 +173,7 @@ pub(crate) fn tend_chats(
     plays: &crate::play::Plays,
     dances: &crate::merry::Dances,
     taverns: &crate::tavern::Taverns,
+    engaged: &dyn Fn(Entity) -> bool,
     barks: &mut Barks,
 ) {
     // Who can talk: not fighting, not far, not on an errand, in a fire or a hue, nor keeping
@@ -194,6 +195,7 @@ pub(crate) fn tend_chats(
                 || plays.of($item.0).is_some()
                 || dances.of($item.0).is_some()
                 || taverns.busy($item.0)
+                || engaged($item.0)
         };
     }
     // Groups whose members have gone elsewhere, or whose time is up, break up.

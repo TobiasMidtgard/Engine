@@ -37,8 +37,9 @@ use crate::days::{Activity, Block, Schedule};
 pub const STAGGER_H: f32 = 0.35;
 /// The weekday kept from work (0 is the weekday of the game's first day).
 pub const REST_DAY: u8 = 6;
-/// The weekday of the market.
-pub const MARKET_DAY: u8 = 3;
+/// The weekday of the market: the merchants' calendar's Market day (0 is Clayday, the
+/// game's first day), when the shops restock.
+pub const MARKET_DAY: u8 = 5;
 /// The room the market is held in (a yard), by convention: the editor's town builder names
 /// its market yard so.
 pub const MARKET_ROOM: &str = "market";

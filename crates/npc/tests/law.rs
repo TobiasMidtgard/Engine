@@ -427,7 +427,8 @@ fn witnesses_of_theft(lux: Option<f32>, at: DVec3) -> (Vec<Entity>, Vec<f64>) {
 
 #[test]
 fn a_thief_in_the_dark_is_seen_only_close_by_and_one_under_a_lamp_from_afar() {
-    let at = DVec3::new(4.0, 0.05, 15.5);
+    // In among the market-day crowd before the cloth stall.
+    let at = DVec3::new(2.0, 0.05, 14.0);
     let (sky, _) = witnesses_of_theft(None, at);
     let (lamp, _) = witnesses_of_theft(Some(60.0), at);
     let (dark, near) = witnesses_of_theft(Some(0.02), at);

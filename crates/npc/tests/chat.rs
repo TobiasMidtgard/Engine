@@ -320,7 +320,6 @@ fn villagers_greet_you_once_a_day() {
     seconds(&mut app, 1.5);
     assert_eq!(greets(&app), 1, "the merchant didn't greet you");
     assert!(waving(&app, merchant), "no hand raised");
-    let said = app.world.resource::<chat::Chats>().greeted.len();
     // Away and back: once is enough today.
     put(&mut app, player, stall + DVec3::new(0.0, 0.0, -20.0));
     seconds(&mut app, 3.0);
@@ -331,5 +330,13 @@ fn villagers_greet_you_once_a_day() {
         stall + DVec3::new(0.3, 0.0, -(GREET_M - 1.5)),
     );
     seconds(&mut app, 2.0);
-    assert_eq!(app.world.resource::<chat::Chats>().greeted.len(), said);
+    assert_eq!(greets(&app), 1, "the merchant greeted you again");
+    // Nobody greets you twice in a day (others about may greet you once).
+    let g = &app.world.resource::<chat::Chats>().greeted;
+    for (k, a) in g.iter().enumerate() {
+        assert!(
+            g[k + 1..].iter().all(|b| b != a),
+            "greeted twice today: {a:?}"
+        );
+    }
 }
