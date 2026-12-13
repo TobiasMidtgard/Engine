@@ -1224,6 +1224,40 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
 // Oil tints the reflection with a thin film's colours and darkens what is under it; weed,
 // scum and leaves are matte stuff lying on the water, lit by the sun and the sky as the bank
 // is, with a wet sheen. Against posts and hulls (`contact`) the weed packs and the scum rims.
+// The lamps' light falling on what floats at camera-relative `rel` facing `n` (irradiance, as
+// the sun's `sun_lit * lambert`): every lamp that reaches it, with its shadow, as the ground
+// round it is lit (`crates/weather` ground.wgsl).
+fn lamps_on(rel: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    var out = vec3<f32>(0.0);
+    let count = frame.counts.x;
+    if (count == 0u) { return out; }
+    let lamps = lamp_mask(rel, count);
+    let here = sky_volume_at(rel + vec3<f32>(0.0, 0.05, 0.0));
+    let noise = frame_noise(pixel_of(rel));
+    for (var w = 0u; w * 32u < count; w++) {
+        var bits = lamp_word(lamps, w, count);
+        loop {
+            if (bits == 0u) { break; }
+            let i = w * 32u + firstTrailingBit(bits);
+            bits &= bits - 1u;
+            let light = point_lights[i];
+            let to_light = light.position_range.xyz - rel;
+            let dist2 = dot(to_light, to_light);
+            let range = light.position_range.w;
+            if (dist2 > range * range) { continue; }
+            let nl = dot(n, to_light) / max(sqrt(dist2), 1e-4);
+            if (nl <= 0.0) { continue; }
+            var reach = lamp_reach_sized(lamp_room(light), here, light.position_range.xyz, rel, lamp_radius(light));
+            if (reach <= 0.0) { continue; }
+            reach *= lamp_shadow(light, rel, vec3<f32>(0.0, 1.0, 0.0), noise);
+            if (reach <= 0.0) { continue; }
+            let falloff = reach * sq(saturate(1.0 - sq(dist2 / (range * range)))) / max(dist2, sq(lamp_radius(light)));
+            out += light.color_radius.rgb * falloff * nl;
+        }
+    }
+    return out;
+}
+
 fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>, refl: vec3<f32>,
                   water_col: vec3<f32>, fresnel: f32, sun_lit: vec3<f32>, sky_vis: f32, contact: f32) -> vec3<f32> {
     var color = color_in;
@@ -1261,7 +1295,9 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         let nf = normalize(mix(n, vec3<f32>(0.0, 1.0, 0.0), 0.8));
         let lambert = max(dot(nf, l), 0.0);
         let sky = sky_ambient(nf) * sky_vis * PI;
-        let light = sun_lit * lambert + sky;
+        // (and the lanterns along the quays: by night the weed and froth under them are lit
+        // warm, as the decks are, where the water round them only mirrors the lamps)
+        let light = sun_lit * lambert + sky + lamps_on(rel, nf);
         let hue = float_look.x;
         var weed_alb = mix(WEED_ALBEDO, WEED_YELLOW, saturate(hue));
         // (Silted over: a sump's weed carries its mud.)
