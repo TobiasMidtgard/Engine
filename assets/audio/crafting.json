@@ -1,0 +1,566 @@
+{
+ "files": [
+  {
+   "species": "mortar",
+   "calls": [
+    "mortar"
+   ],
+   "file": "audio/foley/crafting/alex_hears_things_mortar_316688.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.25,
+     "end": 3.05,
+     "rms": 0.12728,
+     "snr": 30.0
+    },
+    {
+     "start": 3.9,
+     "end": 4.7,
+     "rms": 0.13786,
+     "snr": 30.0
+    },
+    {
+     "start": 4.9,
+     "end": 5.7,
+     "rms": 0.11635,
+     "snr": 30.0
+    },
+    {
+     "start": 5.7,
+     "end": 6.5,
+     "rms": 0.11796,
+     "snr": 30.0
+    },
+    {
+     "start": 7.45,
+     "end": 8.25,
+     "rms": 0.11336,
+     "snr": 30.0
+    },
+    {
+     "start": 15.9,
+     "end": 16.7,
+     "rms": 0.13751,
+     "snr": 30.0
+    },
+    {
+     "start": 24.8,
+     "end": 25.6,
+     "rms": 0.11176,
+     "snr": 30.0
+    },
+    {
+     "start": 30.5,
+     "end": 31.3,
+     "rms": 0.10841,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "mortar",
+   "calls": [
+    "mortar"
+   ],
+   "file": "audio/foley/crafting/werapol_mortar_337619.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.85,
+     "end": 1.65,
+     "rms": 0.11317,
+     "snr": 30.0
+    },
+    {
+     "start": 2.25,
+     "end": 3.05,
+     "rms": 0.11305,
+     "snr": 30.0
+    },
+    {
+     "start": 3.2,
+     "end": 4.0,
+     "rms": 0.12937,
+     "snr": 30.0
+    },
+    {
+     "start": 4.45,
+     "end": 5.25,
+     "rms": 0.07034,
+     "snr": 30.0
+    },
+    {
+     "start": 5.3,
+     "end": 6.1,
+     "rms": 0.11471,
+     "snr": 30.0
+    },
+    {
+     "start": 7.15,
+     "end": 7.95,
+     "rms": 0.13474,
+     "snr": 30.0
+    },
+    {
+     "start": 8.5,
+     "end": 9.3,
+     "rms": 0.08794,
+     "snr": 30.0
+    },
+    {
+     "start": 9.4,
+     "end": 10.2,
+     "rms": 0.09522,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "sizzle",
+   "calls": [
+    "sizzle"
+   ],
+   "file": "audio/foley/crafting/benjaminnelan_sizzle_353124.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.2,
+     "end": 5.2,
+     "rms": 0.02045,
+     "snr": 30.0
+    },
+    {
+     "start": 5.85,
+     "end": 8.85,
+     "rms": 0.02002,
+     "snr": 30.0
+    },
+    {
+     "start": 8.9,
+     "end": 11.9,
+     "rms": 0.01785,
+     "snr": 30.0
+    },
+    {
+     "start": 12.9,
+     "end": 15.9,
+     "rms": 0.01943,
+     "snr": 30.0
+    },
+    {
+     "start": 16.75,
+     "end": 19.75,
+     "rms": 0.01995,
+     "snr": 30.0
+    },
+    {
+     "start": 19.8,
+     "end": 22.8,
+     "rms": 0.02086,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "cork",
+   "calls": [
+    "cork"
+   ],
+   "file": "audio/foley/crafting/mikes_multimedia_bottle_367545.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.045,
+     "end": 2.845,
+     "rms": 0.00693,
+     "snr": 42.4
+    },
+    {
+     "start": 3.765,
+     "end": 3.88,
+     "rms": 0.00123,
+     "snr": 27.4
+    },
+    {
+     "start": 5.935,
+     "end": 6.27,
+     "rms": 0.0019,
+     "snr": 31.2
+    },
+    {
+     "start": 6.755,
+     "end": 7.15,
+     "rms": 0.00213,
+     "snr": 32.2
+    },
+    {
+     "start": 7.605,
+     "end": 7.79,
+     "rms": 0.00396,
+     "snr": 37.6
+    },
+    {
+     "start": 9.255,
+     "end": 10.055,
+     "rms": 0.00732,
+     "snr": 42.9
+    },
+    {
+     "start": 12.715,
+     "end": 13.1,
+     "rms": 0.00192,
+     "snr": 31.3
+    },
+    {
+     "start": 14.185,
+     "end": 14.985,
+     "rms": 0.00626,
+     "snr": 41.5
+    },
+    {
+     "start": 17.805,
+     "end": 18.04,
+     "rms": 0.00295,
+     "snr": 35.0
+    },
+    {
+     "start": 19.255,
+     "end": 19.4,
+     "rms": 0.01434,
+     "snr": 48.7
+    },
+    {
+     "start": 20.765,
+     "end": 21.565,
+     "rms": 0.01006,
+     "snr": 45.7
+    },
+    {
+     "start": 22.425,
+     "end": 22.53,
+     "rms": 0.00075,
+     "snr": 23.1
+    },
+    {
+     "start": 22.665,
+     "end": 22.97,
+     "rms": 0.00109,
+     "snr": 26.4
+    },
+    {
+     "start": 23.595,
+     "end": 23.86,
+     "rms": 0.00515,
+     "snr": 39.8
+    }
+   ]
+  },
+  {
+   "species": "pour",
+   "calls": [
+    "pour"
+   ],
+   "file": "audio/foley/crafting/piotrkier_pour_700152.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.035,
+     "end": 1.63,
+     "rms": 0.04953,
+     "snr": 14.5
+    }
+   ]
+  },
+  {
+   "species": "pour",
+   "calls": [
+    "pour"
+   ],
+   "file": "audio/foley/crafting/piotrkier_pour_700153.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.025,
+     "end": 1.67,
+     "rms": 0.06166,
+     "snr": 18.4
+    }
+   ]
+  },
+  {
+   "species": "pour",
+   "calls": [
+    "pour"
+   ],
+   "file": "audio/foley/crafting/gloriaeffect_pour_108429.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.355,
+     "end": 2.355,
+     "rms": 0.08533,
+     "snr": 28.6
+    }
+   ]
+  },
+  {
+   "species": "quench",
+   "calls": [
+    "quench"
+   ],
+   "file": "audio/foley/crafting/ldezem_quench_386212.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.485,
+     "end": 3.485,
+     "rms": 0.03647,
+     "snr": 56.4
+    }
+   ]
+  },
+  {
+   "species": "scrape",
+   "calls": [
+    "scrape"
+   ],
+   "file": "audio/foley/crafting/ienba_leather_536187.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.275,
+     "end": 0.975,
+     "rms": 0.00292,
+     "snr": 28.8
+    },
+    {
+     "start": 4.345,
+     "end": 5.02,
+     "rms": 0.00126,
+     "snr": 21.6
+    },
+    {
+     "start": 5.305,
+     "end": 5.55,
+     "rms": 0.00059,
+     "snr": 15.0
+    },
+    {
+     "start": 6.015,
+     "end": 6.715,
+     "rms": 0.00472,
+     "snr": 33.0
+    }
+   ]
+  },
+  {
+   "species": "flesh",
+   "calls": [
+    "flesh"
+   ],
+   "file": "audio/foley/crafting/kyles_flesh_637470.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.175,
+     "end": 1.075,
+     "rms": 0.00249,
+     "snr": 21.6
+    },
+    {
+     "start": 4.205,
+     "end": 5.105,
+     "rms": 0.00398,
+     "snr": 25.7
+    }
+   ]
+  },
+  {
+   "species": "flesh",
+   "calls": [
+    "flesh"
+   ],
+   "file": "audio/foley/crafting/qubodup_flesh_211605.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.095,
+     "end": 0.995,
+     "rms": 0.02336,
+     "snr": 22.2
+    },
+    {
+     "start": 1.535,
+     "end": 2.435,
+     "rms": 0.02374,
+     "snr": 22.4
+    },
+    {
+     "start": 4.985,
+     "end": 5.885,
+     "rms": 0.02821,
+     "snr": 23.9
+    },
+    {
+     "start": 8.475,
+     "end": 9.375,
+     "rms": 0.02561,
+     "snr": 23.0
+    }
+   ]
+  },
+  {
+   "species": "pick",
+   "calls": [
+    "pick"
+   ],
+   "file": "audio/foley/crafting/jofae_pick_387083.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.35,
+     "rms": 0.00813,
+     "snr": 45.0
+    }
+   ]
+  },
+  {
+   "species": "pick",
+   "calls": [
+    "pick"
+   ],
+   "file": "audio/foley/crafting/royalrose_grass_560274.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.385,
+     "end": 1.085,
+     "rms": 0.10881,
+     "snr": 100.7
+    }
+   ]
+  },
+  {
+   "species": "bellows",
+   "calls": [
+    "bellows"
+   ],
+   "file": "audio/foley/crafting/benboncan_bellows_64380.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 14.6,
+     "end": 15.5,
+     "rms": 0.11835,
+     "snr": 30.0
+    },
+    {
+     "start": 15.9,
+     "end": 16.8,
+     "rms": 0.12265,
+     "snr": 30.0
+    },
+    {
+     "start": 17.1,
+     "end": 18.0,
+     "rms": 0.11413,
+     "snr": 30.0
+    },
+    {
+     "start": 18.0,
+     "end": 18.9,
+     "rms": 0.11281,
+     "snr": 30.0
+    },
+    {
+     "start": 19.3,
+     "end": 20.2,
+     "rms": 0.11454,
+     "snr": 30.0
+    },
+    {
+     "start": 20.65,
+     "end": 21.55,
+     "rms": 0.12187,
+     "snr": 30.0
+    },
+    {
+     "start": 22.45,
+     "end": 23.35,
+     "rms": 0.1102,
+     "snr": 30.0
+    },
+    {
+     "start": 42.85,
+     "end": 43.75,
+     "rms": 0.11559,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "sip",
+   "calls": [
+    "sip"
+   ],
+   "file": "audio/foley/crafting/seenms_drink_422263.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.385,
+     "end": 1.99,
+     "rms": 0.01469,
+     "snr": 18.1
+    },
+    {
+     "start": 2.505,
+     "end": 2.94,
+     "rms": 0.02783,
+     "snr": 23.7
+    },
+    {
+     "start": 3.725,
+     "end": 4.42,
+     "rms": 0.01403,
+     "snr": 17.7
+    },
+    {
+     "start": 4.935,
+     "end": 5.83,
+     "rms": 0.01891,
+     "snr": 20.3
+    },
+    {
+     "start": 6.205,
+     "end": 7.17,
+     "rms": 0.0143,
+     "snr": 17.9
+    },
+    {
+     "start": 7.655,
+     "end": 9.455,
+     "rms": 0.01665,
+     "snr": 19.2
+    }
+   ]
+  },
+  {
+   "species": "sip",
+   "calls": [
+    "sip"
+   ],
+   "file": "audio/foley/crafting/odditonic_sip_194808.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.845,
+     "end": 2.645,
+     "rms": 0.02624,
+     "snr": 25.8
+    }
+   ]
+  }
+ ]
+}

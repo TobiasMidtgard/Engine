@@ -1721,3 +1721,131 @@ sha256 = "7ec9cd8480d2f5bbccb92805d4edaf23ffc79fe03eac274b1582aad4b4c0e159"
 license = "CC0-1.0"
 source = "https://freesound.org/people/Garuda1982/sounds/580670/"
 author = "Garuda1982"
+# Crafting: a stone pestle in a stone mortar.
+[[file]]
+path = "audio/foley/crafting/alex_hears_things_mortar_316688.ogg"
+url = "https://cdn.freesound.org/previews/316/316688_2309965-hq.ogg"
+sha256 = "d9d883b0893c192973431e4e140c025dfe3976598733693cfa388122669e2164"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Alex_hears_things/sounds/316688/"
+author = "Alex_hears_things"
+# Crafting: crushing in a Thai mortar and pestle.
+[[file]]
+path = "audio/foley/crafting/werapol_mortar_337619.ogg"
+url = "https://cdn.freesound.org/previews/337/337619_5673132-hq.ogg"
+sha256 = "69df366a96af1a470cb3606314f3227dbde81dbc45ff164bcee8675c18b162f5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/werapol/sounds/337619/"
+author = "werapol"
+# Crafting: food sizzling in a frying pan.
+[[file]]
+path = "audio/foley/crafting/benjaminnelan_sizzle_353124.ogg"
+url = "https://cdn.freesound.org/previews/353/353124_1196020-hq.ogg"
+sha256 = "1ac0db3ffc8df395dd33d9e37b46364041a11aaf4b4dd7f3de5c1c98c39b3ffa"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BenjaminNelan/sounds/353124/"
+author = "BenjaminNelan"
+# Crafting: a bottle opened and closed several times.
+[[file]]
+path = "audio/foley/crafting/mikes_multimedia_bottle_367545.ogg"
+url = "https://cdn.freesound.org/previews/367/367545_5632532-hq.ogg"
+sha256 = "095c5297e8c413c58db1feae26483bc4fdc2e73b500e176df86360db291b0c24"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Mikes-MultiMedia/sounds/367545/"
+author = "Mikes-MultiMedia"
+# Crafting: liquid poured into a bottle.
+[[file]]
+path = "audio/foley/crafting/piotrkier_pour_700152.ogg"
+url = "https://cdn.freesound.org/previews/700/700152_8457339-hq.ogg"
+sha256 = "dc5782f0a8e2f31fdd52d53c3a55a6409f20b5d5899af8c7846326d0d130e514"
+license = "CC0-1.0"
+source = "https://freesound.org/people/piotrkier/sounds/700152/"
+author = "piotrkier"
+# Crafting: liquid poured into a bottle.
+[[file]]
+path = "audio/foley/crafting/piotrkier_pour_700153.ogg"
+url = "https://cdn.freesound.org/previews/700/700153_8457339-hq.ogg"
+sha256 = "bafdfdcb38c633ac1fd545ca575da34a57e2726c5b646a1684c89c3db5db9913"
+license = "CC0-1.0"
+source = "https://freesound.org/people/piotrkier/sounds/700153/"
+author = "piotrkier"
+# Crafting: liquid poured into a glass.
+[[file]]
+path = "audio/foley/crafting/gloriaeffect_pour_108429.ogg"
+url = "https://cdn.freesound.org/previews/108/108429_952348-hq.ogg"
+sha256 = "16bc9b1ad44d0b2629f6eb9ccad6a3de2304f6363d04aa1f027b84c5fb94952c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/gloriaeffect/sounds/108429/"
+author = "gloriaeffect"
+# Crafting: red-hot steel quenched in a water bucket.
+[[file]]
+path = "audio/foley/crafting/ldezem_quench_386212.ogg"
+url = "https://cdn.freesound.org/previews/386/386212_1655965-hq.ogg"
+sha256 = "8e7cfb1b77dca623ec46354e9b449feac9ae616a09a1d501e015122274e7d100"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ldezem/sounds/386212/"
+author = "ldezem"
+# Crafting: a leather belt twisted and stretched.
+[[file]]
+path = "audio/foley/crafting/ienba_leather_536187.ogg"
+url = "https://cdn.freesound.org/previews/536/536187_9616576-hq.ogg"
+sha256 = "e6204db60b2574245c07e7d5030003f7947e43bce3492ab684b42eb82440fb52"
+license = "CC0-1.0"
+source = "https://freesound.org/people/IENBA/sounds/536187/"
+author = "IENBA"
+# Gathering: cutting and slicing flesh with a knife.
+[[file]]
+path = "audio/foley/crafting/kyles_flesh_637470.ogg"
+url = "https://cdn.freesound.org/previews/637/637470_612689-hq.ogg"
+sha256 = "6e26c060730320c0cc2d1702ac1ab268a6322496ccec8774647e5b7af34c32eb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/637470/"
+author = "kyles"
+# Gathering: gutting a chicken (Chicken Meat Slime).
+[[file]]
+path = "audio/foley/crafting/qubodup_flesh_211605.ogg"
+url = "https://cdn.freesound.org/previews/211/211605_71257-hq.ogg"
+sha256 = "1a99c52d7e2dfe4a36a902b30600af03c888f7d0993a6feaef1d01ffed1cff63"
+license = "CC0-1.0"
+source = "https://freesound.org/people/qubodup/sounds/211605/"
+author = "qubodup"
+# Gathering: a plant pulled out, roots snapping.
+[[file]]
+path = "audio/foley/crafting/jofae_pick_387083.ogg"
+url = "https://cdn.freesound.org/previews/387/387083_6512973-hq.ogg"
+sha256 = "c2022e83527ca08ada708b230ce94a2a6d89716feacd4de35d5e47f668e387f6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Jofae/sounds/387083/"
+author = "Jofae"
+# Gathering: grass ripped out of the ground.
+[[file]]
+path = "audio/foley/crafting/royalrose_grass_560274.ogg"
+url = "https://cdn.freesound.org/previews/560/560274_12560866-hq.ogg"
+sha256 = "c7c8aa47ae611f0bc6364a5bc68c621159c010e5682c8f511728643d6ffa15d6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RoyalRose/sounds/560274/"
+author = "RoyalRose"
+# Crafting: bellows pumped. Credit: "Bellows.wav" by Benboncan of Freesound.org.
+[[file]]
+path = "audio/foley/crafting/benboncan_bellows_64380.ogg"
+url = "https://cdn.freesound.org/previews/64/64380_634166-hq.ogg"
+sha256 = "e6b588e8c29af909b2d52367510fdb2ed5e1faf551a7009d8bba708ca0314f42"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/64380/"
+author = "Benboncan"
+# Tasting: drinking water, slurps and swallows.
+[[file]]
+path = "audio/foley/crafting/seenms_drink_422263.ogg"
+url = "https://cdn.freesound.org/previews/422/422263_4109106-hq.ogg"
+sha256 = "1cdf07c8868f1388927843c2e49b3e1a04e60fe8c0b8777bce93381d062998bf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/seenms/sounds/422263/"
+author = "seenms"
+# Tasting: a deep sip and a throaty swallow.
+[[file]]
+path = "audio/foley/crafting/odditonic_sip_194808.ogg"
+url = "https://cdn.freesound.org/previews/194/194808_55755-hq.ogg"
+sha256 = "cc6991f02737e336ce16e961c9b60b2187c946bcf2cc6ec95f2779f91a4c61d2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/odditonic/sounds/194808/"
+author = "odditonic"

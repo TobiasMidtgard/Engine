@@ -2525,3 +2525,36 @@ fn a_fisher_is_heard_rowing_then_afloat_and_a_catch_is_heard_once() {
         ]
     );
 }
+
+#[test]
+fn a_sword_made_at_the_anvil_and_herbs_picked_are_heard_where_they_are_done() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let smith = app.world.spawn(Transform::from_xyz(1.0, 1.0, 1.0)).id();
+    for (kind, item) in [
+        ("craft", "arming_sword"),
+        ("gather", "woundwort"),
+        ("waterside", "fish"),
+    ] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(smith),
+            item: item.into(),
+            amount: 1.0,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let msgs = app.world.resource::<Messages<AudioCue>>();
+    let heard: Vec<_> = msgs
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("craft."))
+        .map(|c| c.name.clone())
+        .collect();
+    assert_eq!(
+        heard,
+        vec!["craft.blade".to_string(), "craft.herb".to_string()]
+    );
+}

@@ -10,6 +10,7 @@ pub mod bells;
 #[cfg(test)]
 mod clips;
 pub mod combat;
+pub mod crafting;
 pub mod crowd;
 pub mod demo;
 pub mod doors;
@@ -211,6 +212,7 @@ impl Plugin for AudioPlugin {
                             town::inspect_sounds,
                             troubles::trouble_sounds,
                             rowing::boat_sounds,
+                            crafting::craft_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -365,6 +367,10 @@ pub struct AudioSettings {
     /// boat lying afloat, bites reeled in and fish landed (`rowing.rs`, from the `row` and
     /// `fish` animation params, the `reel` trigger and the `catch` story event).
     pub boats: bool,
+    /// Making and gathering: the anvil, the smelter, the alchemist's mortar and vial, the pan,
+    /// the tanner's rack, herbs picked, kills skinned, ore broken, a taste (`crafting.rs`, from
+    /// the `craft`, `gather` and `taste` story events).
+    pub crafting: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -422,6 +428,7 @@ impl Default for AudioSettings {
             ferries: true,
             troubles: true,
             boats: true,
+            crafting: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
