@@ -280,3 +280,89 @@ fn a_far_lamp_shades_the_floor_under_the_block_too() {
         "beside {beside} of {beside_off}"
     );
 }
+
+/// The scene with a 1.2 m block (no lamp's housing) 0.2 m over the floor and the lamp `radius`
+/// meters round, or without lamp shadows: the floor's light along +x from under the block,
+/// linear luma.
+fn floor_row(lamp_shadows: u32, radius: f32) -> Option<Vec<f32>> {
+    let (mut app, block) = scene(lamp_shadows)?;
+    app.world.get_mut::<Transform>(block).unwrap().translation = DVec3::new(0.0, 0.8, 0.0);
+    app.world.entity_mut(block).insert(MeshRenderer::new(
+        Shape::Cuboid {
+            size: [1.2, 1.2, 1.2],
+        },
+        StandardMaterial::color(0.5, 0.5, 0.5).with_roughness(1.0),
+    ));
+    let lamp = app
+        .world
+        .query_filtered::<Entity, With<PointLight>>()
+        .iter(&app.world)
+        .next()
+        .unwrap();
+    {
+        let mut l = app.world.get_mut::<PointLight>(lamp).unwrap();
+        l.radius = radius;
+        l.intensity_lm = 3000.0;
+    }
+    app.update_n(6);
+    let img = shoot(&mut app, &format!("row_{lamp_shadows}_{radius}"));
+    Some(
+        (0..50)
+            .map(|i| {
+                luma_at(
+                    &app,
+                    &img,
+                    DVec3::new(0.06 * i as f64, 0.0, 0.06 * i as f64),
+                )
+            })
+            .collect(),
+    )
+}
+
+/// How wide the shadow's edge is along the row (meters along the floor): from where a tenth
+/// of the light gets past the block to where nine tenths do.
+fn edge_width(on: &[f32], off: &[f32]) -> f32 {
+    // From 0.6 m out: nearer, the block itself stands between the camera and the floor.
+    let ratio: Vec<f32> = on
+        .iter()
+        .zip(off)
+        .skip(10)
+        .map(|(a, b)| a / b.max(1e-6))
+        .collect();
+    let at = |level: f32| ratio.iter().position(|&r| r > level).unwrap_or(ratio.len());
+    let step = 0.06;
+    (at(0.9) as f32 - at(0.1) as f32) * step
+}
+
+/// A lamp as big as a fire's glowing heap or a ruin's embers (1 m round) gives the shadow of a
+/// crate beside it a wide soft edge, about as wide as the light's size times how far the floor
+/// is past the crate over how far the crate is from the light: here most of a meter. The edge
+/// was held to a dozen texels, a candle's hand's breadth, and a big light's shadows came out
+/// hard and blocky; a candle's stay crisp.
+#[test]
+fn a_big_lamp_casts_a_wide_soft_shadow_edge() {
+    let Some(off) = floor_row(0, 1.0) else {
+        return;
+    };
+    let big = floor_row(4, 1.0).expect("a GPU the first time");
+    let small = floor_row(4, 0.02).expect("a GPU the first time");
+    let (big_edge, small_edge) = (edge_width(&big, &off), edge_width(&small, &off));
+    eprintln!("edge: big lamp {big_edge:.2} m, small lamp {small_edge:.2} m");
+    eprintln!(
+        "big {:?}",
+        big.iter()
+            .zip(&off)
+            .map(|(a, b)| (a / b * 100.0).round())
+            .collect::<Vec<_>>()
+    );
+    eprintln!(
+        "small {:?}",
+        small
+            .iter()
+            .zip(&off)
+            .map(|(a, b)| (a / b * 100.0).round())
+            .collect::<Vec<_>>()
+    );
+    assert!(big_edge > 0.5, "the big lamp's edge is {big_edge} m");
+    assert!(small_edge < 0.3, "the small lamp's edge is {small_edge} m");
+}

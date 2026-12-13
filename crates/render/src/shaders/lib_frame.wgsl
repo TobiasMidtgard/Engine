@@ -701,11 +701,15 @@ fn lamp_shadow(light: PointLight, rel: vec3<f32>, n: vec3<f32>, noise: f32) -> f
     let angle = noise * TAU;
     let lamp_radius = max(light.color_radius.w, 0.005);
     // Blockers in reach of the lamp's disc: how far they are from the lamp sizes the penumbra.
-    let search = clamp(4.0 * lamp_radius / step, 2.0, 16.0);
+    // A big light (a bonfire, a ruin's embers, a hearth) searches and filters wider, with more
+    // taps: its penumbra runs to a meter where a candle's is a finger's width. Both were held
+    // to a dozen texels, and a big light's shadows came out as hard and blocky as a candle's.
+    let search = clamp(4.0 * lamp_radius / step, 2.0, LAMP_SEARCH_MAX);
+    let search_taps = select(6, 12, search > 16.0);
     var near_sum = 0.0;
     var blockers = 0.0;
-    for (var k = 0; k < 6; k++) {
-        let o = vogel_disk(k, 6, angle) * search;
+    for (var k = 0; k < search_taps; k++) {
+        let o = vogel_disk(k, search_taps, angle) * search;
         let q = lamp_shadow_place(d + right * o.x + up * o.y, slot);
         let z = lamp_shadow_depth(q.z - step * (1.0 + slope), far);
         let b = textureSampleLevel(lamp_shadow_map, sky_occlusion_sampler, q.xy, i32(q.w), 0);
@@ -716,17 +720,21 @@ fn lamp_shadow(light: PointLight, rel: vec3<f32>, n: vec3<f32>, noise: f32) -> f
     }
     if (blockers < 0.5) { return 1.0; }
     let t = max(near_sum / blockers, 0.02);
-    let radius = clamp(lamp_radius * (1.0 - t) / t / step, 1.0, 12.0);
-    let bias = step * (0.75 + 0.75 * slope + 0.5 * radius * slope);
+    let radius = clamp(lamp_radius * (1.0 - t) / t / step, 1.0, LAMP_SEARCH_MAX);
+    let bias = step * (0.75 + 0.75 * slope + 0.5 * min(radius, 12.0) * slope);
+    let taps = select(10, 20, radius > 12.0);
     var sum = 0.0;
-    for (var k = 0; k < 10; k++) {
-        let o = vogel_disk(k, 10, angle) * radius;
+    for (var k = 0; k < taps; k++) {
+        let o = vogel_disk(k, taps, angle) * radius;
         let q = lamp_shadow_place(d + right * o.x + up * o.y, slot);
         let z = lamp_shadow_depth(q.z - bias, far);
         sum += textureSampleCompareLevel(lamp_shadow_map, shadow_sampler, q.xy, i32(q.w), z);
     }
-    return sum * 0.1;
+    return sum / f32(taps);
 }
+
+// The widest a lamp's blocker search and penumbra filter reach, texels of its map.
+const LAMP_SEARCH_MAX: f32 = 96.0;
 
 // Sun visibility from the shadow cascades at camera distance `depth` (within their reach).
 //
