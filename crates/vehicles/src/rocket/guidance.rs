@@ -378,7 +378,27 @@ pub fn ascent_system(
         let alt_over_pad = (f.com - g.pad).dot(up);
         let north = north_at(up, body.spin);
         let n = g.plane_normal.as_dvec3();
-        let downrange_dir = n.cross(up).normalize();
+        // The heading the climb (kick and gravity turn) flies: along the speed still to gain,
+        // so the velocity the planet's turn lends across the plane is taken out on the way up
+        // (the dog-leg every launch to a tilted orbit flies). Toward 51.6° from Florida the
+        // ground under the pad carries the rocket 290 m/s across its plane; flown along the
+        // plane itself the booster handed the upper stage all of it, 41 km off the plane, and
+        // the upper stage, steering it out, put the crew ship in 2.6° off the station's plane.
+        let prograde_dir = n.cross(up).normalize();
+        let downrange_dir = {
+            // Across, also the drift already flown off the plane, taken back over the climb
+            // still to fly (its speed still to gain at the push it has now).
+            let along = target_state(g, &body).vt - v_i.dot(prograde_dir);
+            let push = (rocket.telemetry.thrust_n / rocket.telemetry.mass_kg.max(1.0)) as f64;
+            let rest_s = (along / push.max(5.0)).clamp(60.0, 600.0);
+            let to_gain = prograde_dir * along - n * (v_i.dot(n) + r.dot(n) / rest_s);
+            let h = to_gain - up * to_gain.dot(up);
+            if h.length_squared() > 1.0 && h.dot(prograde_dir) > 0.0 {
+                h.normalize()
+            } else {
+                prograde_dir
+            }
+        };
         let _ = north;
         match g.phase {
             AscentPhase::Vertical => {
@@ -467,28 +487,39 @@ pub fn ascent_system(
                 let fr = g.steering.a.clamp(-0.95, 0.95);
                 let ft = (1.0 - fr * fr).sqrt();
                 let prograde = n.cross(up).normalize();
-                // Steer the drift out of the plane away.
+                // Steer out of the plane back into it, both the distance off it and the drift
+                // (constant push over the time to go that brings both to zero at cut-off:
+                // a = -(6 z / t² + 4 ż / t)). Nulling the drift alone, a crew ship went in 74 km
+                // off the station's plane; now 0.2 km, turned 0.014° from it.
                 let out = v_i.dot(n);
+                let off = r.dot(n);
                 let accel = (rocket.telemetry.thrust_n / rocket.telemetry.mass_kg.max(1.0)) as f64;
-                let fn_ = (-out / (accel.max(0.5) * g.steering.t_go.max(20.0))).clamp(-0.2, 0.2);
+                let t = g.steering.t_go.max(20.0);
+                let want = -(6.0 * off / (t * t) + 4.0 * out / t);
+                let fn_ = (want / accel.max(0.5)).clamp(-0.35, 0.35);
                 let dir = (up * fr + prograde * ft + n * fn_).normalize();
                 rocket.steer = Steer::Point {
                     direction: dir.as_vec3(),
                     up: roll_ref(n, dir),
                 };
                 // Cut-off: the orbit's energy will reach the target's once the engines have
-                // wound down. Their thrust falls over their spool time after the cut, half
-                // of it on average: the J-2 class engine's 3 s added 11 m/s, 75 km of
-                // apoapsis, cut at the target itself (flight guidance leads the cut-off by
-                // the engines' tail-off impulse the same way).
+                // wound down. Their level falls at one full throttle per spool time after the
+                // cut, so from level L it takes L spools at half the thrust on average: the
+                // J-2 class engine's 3 s added 11 m/s, 75 km of apoapsis, cut at the target
+                // itself (flight guidance leads the cut-off by the engines' tail-off impulse
+                // the same way). Throttled back to the crew's 4 g, an engine at 43 % gave
+                // 12 m/s of the 29 m/s counted at full level, and the ship went in 30 m/s
+                // short, 184 × 201 km for 200 × 242.
                 let tail_dv: f64 = rocket
                     .parts
                     .iter()
                     .filter_map(|&i| {
                         let e = rocket.design.parts[i].engine.as_ref()?;
                         let run = &rocket.engines[i];
-                        run.running
-                            .then(|| (run.thrust_n * 0.5 * e.spool_s.max(0.0)) as f64)
+                        run.running.then(|| {
+                            (run.thrust_n * run.level.clamp(0.0, 1.0) * 0.5 * e.spool_s.max(0.0))
+                                as f64
+                        })
                     })
                     .sum::<f64>()
                     / rocket.telemetry.mass_kg.max(1.0) as f64;
@@ -751,9 +782,16 @@ fn remaining_stages(rocket: &Rocket, g: f32) -> Vec<BurnStage> {
     stages_from(&plan)
 }
 
+/// Below this thrust over mass a stage is a spacecraft's own engine (a crew ship's 3 kN on
+/// its 8 t, 0.4 m/s²), not one that flies to orbit: the ascent plans without it and those
+/// after it. Planned with it, the burn to orbit counted on a 40-minute last stage, never cut
+/// off and climbed to a 6 000 km apoapsis.
+const ASCENT_STAGE_MIN_ACCEL: f64 = 0.5;
+
 fn stages_from(plan: &[StageStats]) -> Vec<BurnStage> {
     plan.iter()
         .filter(|s| s.burn_time_s > 0.05 && s.thrust_n > 0.0)
+        .take_while(|s| (s.thrust_n / s.mass_start_kg.max(1.0)) as f64 >= ASCENT_STAGE_MIN_ACCEL)
         .map(|s| BurnStage {
             thrust_n: s.thrust_n as f64,
             flow_kg_s: ((s.mass_start_kg - s.mass_end_kg) / s.burn_time_s) as f64,

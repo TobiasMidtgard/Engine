@@ -18,6 +18,7 @@ use engine::render::RenderPaused;
 use engine_space::SpaceClock;
 use engine_vehicles::rocket::{AscentGuidance, AscentPhase, LandingGuidance, LandingPhase, Rocket};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase, TripBodies, moon_window};
+use rocket_range::rendezvous::{CrewMission, CrewPhase};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG};
 
 use crate::camera::{RangeCamera, ViewState};
@@ -39,6 +40,8 @@ pub struct Film {
     landing: bool,
     /// Seconds since the satellites were let go.
     sats_s: Option<f64>,
+    /// Filming the crew ship's flight to the station.
+    dock: bool,
 }
 
 /// One picture: when it is taken and where the camera stands.
@@ -151,12 +154,14 @@ impl Film {
         let args: Vec<String> = std::env::args().collect();
         let moon = args.iter().any(|a| a == "--film-moon");
         let landing = args.iter().any(|a| a == "--film-landing");
-        let i = args
-            .iter()
-            .position(|a| a == "--film" || a == "--film-moon" || a == "--film-landing")?;
+        let dock = args.iter().any(|a| a == "--film-dock");
+        let i = args.iter().position(|a| {
+            a == "--film" || a == "--film-moon" || a == "--film-landing" || a == "--film-dock"
+        })?;
         Some(Film {
             moon,
             landing,
+            dock,
             sats_s: None,
             windowed: false,
             dir: args
@@ -185,6 +190,11 @@ impl Film {
         if self.moon {
             app.insert_resource(self)
                 .add_systems(Update, run_moon.after(rocket_range::mission::warp));
+        } else if self.dock {
+            // The crew launcher is the fifth rocket on the range's list.
+            app.world.resource_mut::<crate::Range>().pick = 4;
+            app.insert_resource(self)
+                .add_systems(Update, run_dock.after(rocket_range::rendezvous::warp));
         } else if self.landing {
             // The reusable launcher is the second rocket on the range's list.
             app.world.resource_mut::<crate::Range>().pick = 1;
@@ -279,6 +289,7 @@ fn chase(c: &mut RangeCamera, v: &mut ViewState, distance: f64, yaw: f64, pitch:
     v.map = false;
     v.fixed_at = None;
     v.backdrop = None;
+    v.backdrop_ship = None;
     c.distance = distance;
     c.yaw = yaw;
     c.pitch = pitch;
@@ -831,6 +842,234 @@ fn run_landing(
         film.shot += 1;
         if failed {
             film.shot = list.len();
+        }
+    }
+}
+
+/// What a picture of the crew flight goes by.
+struct DockSeen<'a> {
+    m: Option<&'a CrewMission>,
+    ascent_s: f64,
+    /// Since liftoff, s.
+    since: f64,
+}
+
+impl DockSeen<'_> {
+    fn burning_for(&self, name: &str, s: f64) -> bool {
+        self.m.is_some_and(|m| {
+            m.burning() == Some(name)
+                && m.burns.last().is_some_and(|b| {
+                    b.name == name && self.since + m.launch_t.unwrap_or(0.0) - b.ignite >= s
+                })
+        })
+    }
+
+    fn range(&self) -> Option<f64> {
+        self.m
+            .filter(|m| m.phase == CrewPhase::Approach)
+            .and_then(|m| m.approach.last())
+            .map(|s| s.range_m)
+    }
+
+    fn event_since(&self, what: &str) -> Option<f64> {
+        let m = self.m?;
+        let e = m.approach_events.iter().find(|(w, _)| w == what)?;
+        let last = m.approach.last()?;
+        Some(last.t - e.1.t)
+    }
+}
+
+struct DockShot {
+    name: &'static str,
+    when: fn(&DockSeen) -> bool,
+    /// The camera; `true` in the last argument: behind the ship from the station.
+    view: fn(&mut RangeCamera, &mut ViewState),
+    from_station: bool,
+}
+
+fn dock_shots() -> Vec<DockShot> {
+    let shot = |name, when, view| DockShot {
+        name,
+        when,
+        view,
+        from_station: false,
+    };
+    let toward = |name, when, view| DockShot {
+        name,
+        when,
+        view,
+        from_station: true,
+    };
+    vec![
+        shot(
+            "71_crew_on_the_pad",
+            |_| true,
+            |c, v| chase(c, v, 150.0, 0.7, 0.12),
+        ),
+        shot(
+            "72_crew_liftoff",
+            |s| s.ascent_s >= 7.0,
+            |c, v| chase(c, v, 130.0, 0.9, 0.08),
+        ),
+        shot(
+            "73_crew_ascent",
+            |s| s.ascent_s >= 120.0,
+            |c, v| behind(c, v, "Earth", 110.0, 0.5, 0.25),
+        ),
+        shot(
+            "74_crew_ship_away",
+            |s| {
+                s.m.is_some_and(|m| m.insertion_s > 0.0 && s.since >= m.insertion_s + 7.0)
+            },
+            |c, v| behind(c, v, "Earth", 45.0, 0.9, 0.3),
+        ),
+        shot(
+            "75_sb1_burn",
+            |s| s.burning_for("SB1", 50.0),
+            |c, v| behind(c, v, "Earth", 28.0, 2.6, 0.25),
+        ),
+        shot(
+            "76_sb2_burn",
+            |s| s.burning_for("SB2", 30.0),
+            |c, v| behind(c, v, "Earth", 30.0, -0.6, 0.35),
+        ),
+        toward(
+            "77_approach_3_km",
+            |s| s.event_since("braking").is_some_and(|t| t >= 20.0),
+            |c, v| chase(c, v, 26.0, 0.12, 0.12),
+        ),
+        toward(
+            "78_holding_200_m",
+            |s| s.event_since("holding").is_some_and(|t| t >= 40.0),
+            |c, v| chase(c, v, 24.0, 0.15, 0.1),
+        ),
+        toward(
+            "79_final_approach_40_m",
+            |s| s.range().is_some_and(|r| r < 40.0),
+            |c, v| chase(c, v, 55.0, 1.25, 0.25),
+        ),
+        toward(
+            "80_contact",
+            |s| s.range().is_some_and(|r| r < 1.5),
+            |c, v| chase(c, v, 22.0, 1.35, 0.2),
+        ),
+        shot(
+            "81_docked",
+            |s| {
+                s.m.is_some_and(|m| m.phase == CrewPhase::Docked && s.since >= m.docked_s + 8.0)
+            },
+            |c, v| behind(c, v, "Earth", 150.0, 0.5, 0.35),
+        ),
+        shot(
+            "82_docked_close",
+            |s| {
+                s.m.is_some_and(|m| m.phase == CrewPhase::Docked && s.since >= m.docked_s + 12.0)
+            },
+            |c, v| behind(c, v, "Earth", 70.0, 2.3, 0.15),
+        ),
+    ]
+}
+
+/// The crew flight's film: a launch time that puts the Sun on the pad and on the docking,
+/// then the flight's pictures (only the frames round each are drawn).
+#[allow(clippy::too_many_arguments)]
+fn run_dock(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    missions: Query<&CrewMission>,
+    guidance: Query<&AscentGuidance>,
+    all: Query<Entity, With<engine_vehicles::rocket::Rocket>>,
+    space: Option<Res<engine_space::SpaceState>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+) {
+    film.frames += 1;
+    if film.frames > 2_000_000 {
+        exit.write(AppExit::Success);
+        return;
+    }
+    if !film.windowed {
+        let Some(at) = space.as_deref().and_then(|s| {
+            rocket_range::rendezvous::sunlit_launch(s, clock.seconds, clock.seconds + 60.0)
+        }) else {
+            return;
+        };
+        for e in &all {
+            commands.entity(e).despawn();
+        }
+        clock.seconds = at;
+        clock.warp = 1.0;
+        let stand = range.stand_m();
+        commands.queue(move |world: &mut World| {
+            engine_space::travel_home(world, stand);
+        });
+        let ship = crate::spawn_ship(&mut commands, &range);
+        range.ship = Some(ship);
+        film.windowed = true;
+        return;
+    }
+    let m = missions.iter().next();
+    if m.is_some_and(|m| m.phase == CrewPhase::Failed) {
+        engine::core::log::warn!("film: the crew flight failed: {:?}", m.map(|m| &m.notes));
+        exit.write(AppExit::Success);
+        return;
+    }
+    let ascent_s = range
+        .ship
+        .and_then(|s| guidance.get(s).ok())
+        .map_or(f64::INFINITY, |g| g.elapsed_s);
+    let seen = DockSeen {
+        m,
+        ascent_s,
+        since: m
+            .and_then(|m| m.launch_t)
+            .map_or(0.0, |l| clock.seconds - l),
+    };
+    let list = dock_shots();
+    let Some(shot) = list.get(film.shot) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    let due = (shot.when)(&seen) && (film.launched || film.shot == 0);
+    time.set_source(TimeSource::Manual {
+        step_secs: if due { SETTLE_S } else { 1.0 / 60.0 },
+    });
+    if !due {
+        commands.insert_resource(RenderPaused);
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    clock.warp = 1.0;
+    if film.waited == 0 {
+        for mut c in &mut cams {
+            (shot.view)(&mut c, &mut view);
+        }
+        view.backdrop_ship = if shot.from_station {
+            m.map(|m| m.station)
+        } else {
+            None
+        };
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, shot.name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        view.backdrop = None;
+        view.backdrop_ship = None;
+        // After the pad's picture, away.
+        if !film.launched
+            && let Some(ship) = range.ship
+        {
+            film.launched = true;
+            crate::start_crew_flight(&mut commands, ship);
         }
     }
 }

@@ -35,6 +35,8 @@ pub struct ViewState {
     /// Set by the film: the camera stands on the far side of the rocket from this body, so
     /// the body is behind it (yaw and pitch tilt the line a little).
     pub backdrop: Option<String>,
+    /// The same with another ship behind the rocket (the station a crew ship closes on).
+    pub backdrop_ship: Option<Entity>,
 }
 
 /// Earth's center in the world now.
@@ -142,9 +144,19 @@ pub fn follow(
             (eye, center, up)
         } else if let Some(at) = view.fixed_at {
             (at, target, up)
-        } else if let Some(body) = view.backdrop.as_deref().and_then(|n| space.body(n)) {
+        } else if let Some(behind) = view
+            .backdrop_ship
+            .and_then(|e| ships.get(e).ok())
+            .map(|(t, ..)| t.translation)
+            .or_else(|| {
+                view.backdrop
+                    .as_deref()
+                    .and_then(|n| space.body(n))
+                    .map(|b| b.world_position)
+            })
+        {
             // Behind the rocket from the body, raised and turned by the pitch and yaw.
-            let away = (target - body.world_position).normalize_or(up);
+            let away = (target - behind).normalize_or(up);
             let side = away.cross(up).normalize_or(east);
             let lift = side.cross(away).normalize_or(up);
             let d = (away * cam.yaw.cos() + side * cam.yaw.sin()) * cam.pitch.cos()

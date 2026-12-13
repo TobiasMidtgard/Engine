@@ -168,6 +168,10 @@ pub struct Rocket {
     /// of their nozzles that face aft): small trims a main engine can't fly, as Apollo's
     /// crews made their last corrections home on the service module's thrusters.
     pub translate: f32,
+    /// The attitude thrusters translating along the craft's own axes (X, Y = nose, Z), each
+    /// -1 to 1 of what a quarter of their nozzles push: how a ship closes on a docking port,
+    /// sideways and backwards as well as forwards, without turning. Adds to `translate`.
+    pub translate_axes: Vec3,
     /// Folding landing legs asked down; `legs` is how far they have swung, 0 to 1 (they carry
     /// weight once locked at 1).
     pub legs_down: bool,
@@ -701,6 +705,8 @@ pub fn staging_system(
                 sas: false,
                 stage_requests: 0,
                 hold: None,
+                translate: 0.0,
+                translate_axes: Vec3::ZERO,
                 part_entities: rocket.part_entities.clone(),
                 ..rocket.clone()
             };
@@ -808,7 +814,7 @@ pub const REBASE_M: f32 = 1.0;
 
 /// How far to move a piece's origin, in its own axes: to its centre of mass when that is
 /// past [`REBASE_M`].
-fn rebase_shift(com: Vec3) -> Vec3 {
+pub(super) fn rebase_shift(com: Vec3) -> Vec3 {
     if com.length() > REBASE_M {
         com
     } else {
@@ -817,7 +823,7 @@ fn rebase_shift(com: Vec3) -> Vec3 {
 }
 
 /// Move every part of a design by `-shift`, so that its frame's origin is where `shift` was.
-fn rebase(design: &mut RocketDesign, shift: Vec3) {
+pub(super) fn rebase(design: &mut RocketDesign, shift: Vec3) {
     if shift == Vec3::ZERO {
         return;
     }
@@ -827,7 +833,7 @@ fn rebase(design: &mut RocketDesign, shift: Vec3) {
 }
 
 /// A part's place on its body.
-fn part_transform(design: &RocketDesign, slot: usize) -> Transform {
+pub(super) fn part_transform(design: &RocketDesign, slot: usize) -> Transform {
     let p = &design.parts[slot];
     Transform {
         translation: p.position.as_dvec3(),
@@ -905,7 +911,7 @@ fn piece_name(design: &RocketDesign, piece: &[usize]) -> String {
 }
 
 /// Write a piece's mass properties to its body when they have moved.
-fn apply_mass(rocket: &Rocket, body: &mut Mut<RigidBody>) {
+pub(super) fn apply_mass(rocket: &Rocket, body: &mut Mut<RigidBody>) {
     let (m, com, inertia) = rocket.mass_properties();
     let old = body.mass_kg.unwrap_or(0.0);
     let old_com = body.center_of_mass.unwrap_or(Vec3::ZERO);
@@ -1239,15 +1245,20 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
             burn_monoprop(&mut rocket.fuel, &rocket.parts, design, mono, kg);
         }
     }
-    // Translation along the nose on the same thrusters.
-    if rocket.translate > 0.0 && rocket.controlled {
+    // Translation on the same thrusters: along the nose, and along any of the craft's axes.
+    let along = Vec3::Y * rocket.translate.clamp(0.0, 1.0)
+        + rocket
+            .translate_axes
+            .clamp(Vec3::splat(-1.0), Vec3::splat(1.0));
+    if along != Vec3::ZERO && rocket.controlled {
         let (push_max, isp) = rocket.rcs_push();
         let mono = rocket.propellant_kg(Propellant::Monoprop);
         if push_max > 0.0 && mono > 0.0 {
-            let push = push_max * rocket.translate.min(1.0);
-            force_b += Vec3::Y * push;
-            rocket.telemetry.rcs_push_n = push;
-            let kg = push / (isp.max(1.0) * G0) * dt;
+            let push = along.clamp(Vec3::splat(-1.0), Vec3::splat(1.0)) * push_max;
+            force_b += push;
+            rocket.telemetry.rcs_push_n = push.length();
+            // Each axis on its own nozzles.
+            let kg = (push.x.abs() + push.y.abs() + push.z.abs()) / (isp.max(1.0) * G0) * dt;
             burn_monoprop(&mut rocket.fuel, &rocket.parts, design, mono, kg);
         } else {
             rocket.telemetry.rcs_push_n = 0.0;

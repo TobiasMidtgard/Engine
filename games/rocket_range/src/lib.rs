@@ -8,6 +8,7 @@
 pub mod entry;
 pub mod mission;
 pub mod recovery;
+pub mod rendezvous;
 
 use engine::core::time::TimeSource;
 use engine::prelude::*;

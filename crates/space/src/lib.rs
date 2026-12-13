@@ -8,6 +8,7 @@ pub mod nbody;
 pub mod nearby;
 pub mod orbit;
 pub mod rails;
+pub mod relative;
 pub mod sun;
 pub mod system;
 pub mod trip;

@@ -9,6 +9,7 @@ use engine_ui::{El, UiData};
 use engine_vehicles::VehicleTelemetry;
 use engine_vehicles::rocket::{AscentGuidance, LandingGuidance, LandingPhase, Rocket};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase};
+use rocket_range::rendezvous::{CrewMission, CrewPhase, clock_text, ms27};
 
 const PANEL: &str = r##"{
   "id": "flight", "style": {"position": "absolute", "left": 28, "top": 28, "width": 430,
@@ -49,7 +50,7 @@ const KEYS: &str = r##"{
   "id": "keys", "style": {"position": "absolute", "left": 28, "bottom": 24,
     "padding": [10, 16, 10, 16], "background": "#0b0f16aa", "radius": 8},
   "children": [
-    {"text": "Space stage   G autopilot to orbit   J Moon window   L fly to the Moon   Z/X throttle   WASDQE steer   T hold   , . time   M map   B booster view   Tab next rocket   R reset", "style": {"font_size": 15, "color": "#b8c6d6"}}
+    {"text": "Space stage   G autopilot to orbit   K crew flight to the station   J Moon window   L fly to the Moon   Z/X throttle   WASDQE steer   T hold   , . time   M map   B booster view   Tab next rocket   R reset", "style": {"font_size": 15, "color": "#b8c6d6"}}
   ]
 }"##;
 
@@ -299,6 +300,75 @@ pub fn update_recovery(
                     e.sample.speed
                 )
             })
+            .unwrap_or_default();
+        set(&mut data, &format!("log{i}"), line);
+    }
+}
+
+/// The right-hand panel on the crew flight to the station: where the trip is against Soyuz
+/// MS-27's, the next burn, the close approach's numbers and the last log lines.
+pub fn update_crew(
+    clock: Res<SpaceClock>,
+    mut data: ResMut<UiData>,
+    missions: Query<&CrewMission>,
+) {
+    use serde_json::json;
+    let Some(m) = missions.iter().next() else {
+        return;
+    };
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    let since = m.launch_t.map_or(0.0, |l| clock.seconds - l);
+    set(&mut data, "title", "Crew flight to the station".into());
+    let phase = match m.phase {
+        CrewPhase::Ascent => "Up the station's plane to a 200 × 242 km orbit",
+        CrewPhase::Phasing => "Phasing: catching up from behind and below",
+        CrewPhase::Approach => "Close approach on the thrusters",
+        CrewPhase::Docked => "Docked",
+        CrewPhase::Failed => "Flight stopped",
+    };
+    set(
+        &mut data,
+        "phase",
+        format!("L+{}   {phase}", clock_text(since)),
+    );
+    let next = if let Some(b) = m.burning() {
+        format!("Burning: {b}")
+    } else if m.phase == CrewPhase::Approach {
+        match m.approach.last() {
+            Some(s) => format!(
+                "{:.0} m to the port, closing {:.2} m/s, {:.2} m off its axis",
+                s.range_m, s.closing_ms, s.offset_m
+            ),
+            None => String::new(),
+        }
+    } else if m.phase == CrewPhase::Docked {
+        format!(
+            "Docked at L+{} (Soyuz MS-27: L+{})",
+            clock_text(m.docked_s),
+            clock_text(ms27::DOCKED_S)
+        )
+    } else if let Some((what, at)) = m.next_burn() {
+        format!(
+            "Next: {what} at L+{} (in {})",
+            clock_text(at),
+            clock_text(at - since)
+        )
+    } else if m.phase == CrewPhase::Phasing {
+        format!(
+            "Next: close approach at L+{} (in {})",
+            clock_text(ms27::APPROACH_S),
+            clock_text(ms27::APPROACH_S - since)
+        )
+    } else {
+        String::new()
+    };
+    set(&mut data, "next", next);
+    let n = m.notes.len();
+    for i in 0..4 {
+        let line = n
+            .checked_sub(4 - i)
+            .and_then(|k| m.notes.get(k))
+            .cloned()
             .unwrap_or_default();
         set(&mut data, &format!("log{i}"), line);
     }

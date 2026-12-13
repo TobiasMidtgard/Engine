@@ -7,10 +7,12 @@
 
 pub mod deploy;
 pub mod design;
+pub mod docking;
 pub mod flight;
 pub mod guidance;
 pub mod landing;
 pub mod presets;
+pub mod rendezvous;
 pub mod shield;
 
 pub use deploy::{DeployPreview, DeployStrut, DeploySwing, Deployable};

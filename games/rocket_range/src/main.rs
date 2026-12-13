@@ -10,6 +10,11 @@
 //! rocket, R back to the pad. Drag with the right mouse button to look around the rocket and
 //! scroll to come closer or go farther.
 //!
+//! The fifth (Tab) is the crew launcher: K puts the orbital station in orbit over the pad and
+//! flies the crew ship up to it and docks, by itself, on Soyuz MS-27's three-hour profile
+//! (the ascent into the station's plane, two phasing burns half an orbit apart, the close
+//! approach on the thrusters and the capture).
+//!
 //! The second rocket (Tab) is the reusable launcher, built from the vehicle creator's parts:
 //! with G its booster lets go of the upper stage, turns round, flies back and lands on its
 //! legs on the pad to the west while the upper stage goes on to orbit, where Space lets its
@@ -18,7 +23,7 @@
 //! `--film <dir>` flies the heavy rocket to orbit by itself and saves pictures along the way
 //! (with `--headless`, no window), for the proof page; `--film-moon <dir>` flies it to the
 //! Moon and home; `--film-landing <dir>` flies the reusable launcher and follows its booster
-//! home.
+//! home; `--film-dock <dir>` flies the crew ship to the station and docks.
 
 mod camera;
 mod film;
@@ -34,6 +39,7 @@ use engine_vehicles::craft::CraftDesign;
 use engine_vehicles::rocket::{AscentGuidance, LandingGuidance, Rocket, RocketDesign, presets};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, TripBodies, moon_window};
 use rocket_range::recovery::{self, LANDING_PAD_OFFSET, LANDING_PAD_RADIUS_M, LANDING_PAD_TOP_M};
+use rocket_range::rendezvous::{CrewMission, CrewPhase};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG, SIM_HZ};
 
 /// The rocket the range flies now, and the list to pick from.
@@ -60,7 +66,9 @@ impl Range {
     /// The ascent the autopilot flies with this rocket: the reusable launcher's leaves its
     /// booster the propellant to come home.
     pub fn guidance(&self) -> AscentGuidance {
-        if self.crafts[self.pick].is_some() {
+        if self.crew() {
+            rocket_range::rendezvous::crew_ascent()
+        } else if self.crafts[self.pick].is_some() {
             recovery::reusable_ascent()
         } else {
             AscentGuidance::circular(self.target_m, self.azimuth_deg)
@@ -74,6 +82,13 @@ impl Range {
             Some(_) => recovery::standing_height(self.design()) + 0.05,
             None => 0.05,
         }
+    }
+
+    /// Is the rocket picked the crew launcher?
+    pub fn crew(&self) -> bool {
+        self.crafts[self.pick]
+            .as_ref()
+            .is_some_and(|c| c.name == "Crew launcher")
     }
 
     /// The rocket on show: the booster being watched, or the ship.
@@ -115,6 +130,7 @@ fn main() {
             rocket_range::entry::EntryPlugin,
             recovery::RecoveryPlugin,
         ))
+        .add_plugins(rocket_range::rendezvous::CrewMissionPlugin)
         .add_systems(
             First,
             (
@@ -144,7 +160,8 @@ fn main() {
                 visual::light_beacons,
                 visual::flash_beacons,
                 hud::update,
-                (hud::update_trip, hud::update_recovery).chain(),
+                (hud::update_trip, hud::update_recovery, hud::update_crew).chain(),
+                follow_crew,
                 map::draw,
             ),
         )
@@ -169,14 +186,20 @@ fn range() -> Range {
         &reusable,
         &engine_vehicles::craft::resolve(&reusable),
     );
+    let crew = engine_vehicles::craft::presets::crew_launcher();
+    let crew_built = engine_vehicles::craft::compile::rocket_design(
+        &crew,
+        &engine_vehicles::craft::resolve(&crew),
+    );
     Range {
         designs: vec![
             presets::heavy_reference(),
             built,
             presets::light_launcher(),
             presets::sounding_rocket(),
+            crew_built,
         ],
-        crafts: vec![None, Some(reusable), None, None],
+        crafts: vec![None, Some(reusable), None, None, Some(crew)],
         pick: 0,
         ship: None,
         watch: None,
@@ -347,6 +370,7 @@ fn controls(
     all: Query<Entity, With<Rocket>>,
     boosters: Query<Entity, With<LandingGuidance>>,
     trip: Option<Res<TripBodies>>,
+    crews: Query<(Entity, &CrewMission)>,
 ) {
     let Some(ship) = range.ship else {
         return;
@@ -392,6 +416,9 @@ fn controls(
         for e in &all {
             commands.entity(e).despawn();
         }
+        for (e, _) in &crews {
+            commands.entity(e).despawn();
+        }
         clock.warp = 1.0;
         // The focus (the new rocket) is set down where it stands.
         let stand = range.stand_m();
@@ -405,8 +432,16 @@ fn controls(
     let Ok((mut rocket, mut c, guided, to_moon)) = ships.get_mut(ship) else {
         return;
     };
-    if to_moon {
+    if to_moon
+        || crews
+            .iter()
+            .any(|(_, m)| m.ship == ship || m.station == ship)
+    {
         // The trip flies itself; R takes the rocket back to the pad.
+        return;
+    }
+    if keys.just_pressed(KeyCode::K) && range.crew() && rocket.clamped {
+        start_crew_flight(&mut commands, ship);
         return;
     }
     if keys.just_pressed(KeyCode::L) {
@@ -467,6 +502,63 @@ fn controls(
     c.steer = axis(KeyCode::E, KeyCode::Q);
     if keys.just_pressed(KeyCode::T) {
         rocket.sas = !rocket.sas;
+    }
+}
+
+/// Puts the orbital station in orbit for a launch now and sends the crew ship on the pad up to
+/// it (see `rocket_range::rendezvous`).
+pub fn start_crew_flight(commands: &mut Commands, ship: Entity) {
+    commands
+        .entity(ship)
+        .insert(rocket_range::rendezvous::crew_ascent());
+    commands.queue(move |world: &mut World| {
+        let craft = engine_vehicles::craft::presets::orbital_station();
+        let design = engine_vehicles::craft::compile::rocket_design(
+            &craft,
+            &engine_vehicles::craft::resolve(&craft),
+        );
+        let Some(space) = world.get_resource::<engine_space::SpaceState>().cloned() else {
+            return;
+        };
+        let gravity = world.resource::<engine::world::Gravity>().clone();
+        let mu = space.body("Earth").map_or(3.986_004_418e14, |b| b.mu);
+        let lead = rocket_range::rendezvous::station_lead_deg(mu);
+        let Some((tf, vel, hold, port)) =
+            rocket_range::rendezvous::station_pose(&space, &gravity, &design, DVec3::ZERO, lead)
+        else {
+            engine::core::log::warn!("crew flight: the station has no free port");
+            return;
+        };
+        let station = {
+            let mut commands = world.commands();
+            let station = engine_vehicles::craft::compile::spawn(&mut commands, &craft, tf);
+            commands.entity(station).insert((vel, hold));
+            station
+        };
+        world.flush();
+        rocket_range::rendezvous::put_on_conic(world, station);
+        world.spawn(CrewMission::new(ship, station, port));
+    });
+}
+
+/// Once the crew ship has docked it is part of the station: the view follows the station.
+fn follow_crew(
+    mut range: ResMut<Range>,
+    crews: Query<&CrewMission>,
+    rockets: Query<(), With<Rocket>>,
+) {
+    let Some(ship) = range.ship else {
+        return;
+    };
+    if rockets.contains(ship) {
+        return;
+    }
+    if let Some(m) = crews
+        .iter()
+        .find(|m| m.ship == ship && m.phase == CrewPhase::Docked)
+    {
+        range.ship = Some(m.station);
+        range.watch = None;
     }
 }
 

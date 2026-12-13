@@ -25,6 +25,7 @@ pub fn all() -> Vec<(&'static str, CraftDesign)> {
         ("jet_fighter", jet_fighter()),
         ("heavy_launcher", heavy_launcher()),
         ("reusable_launcher", reusable_launcher()),
+        ("crew_launcher", crew_launcher()),
         ("missile", missile()),
         ("orbital_station", orbital_station()),
         ("splashdown_capsule", splashdown_capsule()),
@@ -38,7 +39,8 @@ fn made_of(mut p: Part, material: &str) -> Part {
 }
 
 /// An orbital station: a lattice truss with four solar wings and radiators across it, a crew
-/// module with its life support rack and an inflatable on the side, a spinning gravity ring
+/// module with its life support rack, control moment gyros and an inflatable on the side
+/// with the visitors' docking port on its end, a spinning gravity ring
 /// on a docking port above it, and a cupola on the ring's hub.
 pub fn orbital_station() -> CraftDesign {
     let mut d = CraftDesign::new("Orbital station", CraftKind::Spaceship);
@@ -123,7 +125,7 @@ pub fn orbital_station() -> CraftDesign {
         ),
         Some(truss),
     );
-    d.add(
+    let inflatable = d.add(
         on(
             part(
                 PartKind::Habitat,
@@ -135,6 +137,26 @@ pub fn orbital_station() -> CraftDesign {
                 ],
             ),
             Attach::surface(0.55, 90.0).with_child_node("bottom"),
+        ),
+        Some(core),
+    );
+    // The visitors' port, on the inflatable's end: the station holds it facing back along its
+    // orbit, and crew ships come in to it from behind.
+    d.add(
+        on(
+            part(PartKind::DockingPort, &[("radius", 0.8)]),
+            Attach::node("top"),
+        ),
+        Some(inflatable),
+    );
+    // Control moment gyros to hold the station's attitude without propellant.
+    d.add(
+        on(
+            part(
+                PartKind::ReactionWheel,
+                &[("radius", 0.9), ("torque_knm", 40.0)],
+            ),
+            Attach::surface(0.7, 270.0),
         ),
         Some(core),
     );
@@ -1720,11 +1742,20 @@ pub fn reusable_launcher() -> CraftDesign {
         ),
         Some(deck),
     );
+    reusable_stages(&mut d, deck, r, 20.5);
+    d
+}
+
+/// The reusable launcher's two stages under `deck` (the upper stage's avionics ring, radius
+/// `r`): the upper stage's tank, thrusters and vacuum engine, the interstage that lets go at
+/// stage 2 with the booster's fins and thrusters, and the booster with its nine engines
+/// (stage 1) and legs. `upper_m`: the upper stage's tank length.
+fn reusable_stages(d: &mut CraftDesign, deck: u32, r: f32, upper_m: f32) {
     let upper = d.add(
         on(
             part(
                 PartKind::Tank,
-                &[("length", 20.5), ("radius", r), ("propellant", 1.0)],
+                &[("length", upper_m), ("radius", r), ("propellant", 1.0)],
             ),
             Attach::node("bottom"),
         ),
@@ -1876,7 +1907,181 @@ pub fn reusable_launcher() -> CraftDesign {
         ),
         Some(booster),
     );
+}
+
+/// A crew ship on the reusable launcher, to fly up to the orbital station and dock: a blunt
+/// capsule (the craft's root, so it is the ship that flies on) with a docking port on its nose
+/// and a heat shield under it, a service module with its storable-propellant tank, a small
+/// engine (3 kN, as the Soyuz's approach engine) and four thruster blocks, two solar wings,
+/// and an adapter down to the launcher's upper stage.
+///
+/// Stages: 1 the booster's engines; 2 the interstage lets go and the upper engine lights;
+/// 3 the crew ship lets go of the upper stage and its own engine lights.
+pub fn crew_launcher() -> CraftDesign {
+    let r = 3.5;
+    let mut d = CraftDesign::new("Crew launcher", CraftKind::Rocket);
+    d.livery = Livery {
+        primary: 0xf1f1ec,
+        secondary: 0x17191d,
+        accent: 0xc8452c,
+        trim: 0x8a8f96,
+        ..Livery::default()
+    };
+    let deck = crew_ship(&mut d, true);
+    // A shorter upper stage: the crew ship is a fortieth of the satellite stack's mass, and
+    // the full one (thrust to weight 0.75 at staging) sagged to 47 km before it gained speed.
+    reusable_stages(&mut d, deck, r, 11.0);
     d
+}
+
+/// The crew ship alone, without its adapter (to start in orbit).
+pub fn crew_ship_alone() -> CraftDesign {
+    let mut d = CraftDesign::new("Crew ship", CraftKind::Spaceship);
+    d.livery = Livery {
+        primary: 0xf1f1ec,
+        secondary: 0x17191d,
+        accent: 0xc8452c,
+        trim: 0x8a8f96,
+        ..Livery::default()
+    };
+    crew_ship(&mut d, false);
+    d
+}
+
+/// Adds the crew ship (see [`crew_launcher`]) as the craft's root, and with `launcher` its
+/// separation ring, the adapter and the launcher's deck under it; returns the deck (the upper
+/// stage hangs there), or the service module's tank.
+fn crew_ship(d: &mut CraftDesign, launcher: bool) -> u32 {
+    let (cr, sm) = (1.9, 1.35);
+    let capsule = d.add(
+        part(
+            PartKind::Capsule,
+            &[("radius", cr), ("height", 2.6), ("crew", 3.0)],
+        ),
+        None,
+    );
+    d.add(
+        on(
+            part(PartKind::DockingPort, &[("radius", 0.8)]),
+            Attach::node("top"),
+        ),
+        Some(capsule),
+    );
+    d.add(
+        made_of(
+            on(
+                part(
+                    PartKind::HeatShield,
+                    &[("radius", cr), ("thickness_cm", 5.0)],
+                ),
+                Attach::node("bottom"),
+            ),
+            "pica",
+        ),
+        Some(capsule),
+    );
+    // The service module under the shield (which has no node of its own below): storable
+    // propellants (hypergolic), 900 kg.
+    let tank = d.add(
+        on(
+            part(
+                PartKind::Tank,
+                &[
+                    ("length", 2.4),
+                    ("radius", sm),
+                    ("propellant", 3.0),
+                    ("fill", 0.08),
+                ],
+            ),
+            Attach::node("bottom").with_offset(Vec3::new(0.0, -0.36, 0.0)),
+        ),
+        Some(capsule),
+    );
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Rcs,
+                    &[("thrust_n", 140.0), ("propellant_kg", 60.0)],
+                ),
+                Attach::surface(0.75, 45.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(tank),
+    );
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::SolarPanel,
+                    &[("area", 5.0), ("aspect", 3.4), ("cells", 0.0)],
+                ),
+                Attach::surface(0.35, 90.0).with_rotation(Vec3::new(0.0, 0.0, 0.0)),
+            ),
+            Symmetry::radial(2),
+        ),
+        Some(tank),
+    );
+    let main = part(
+        PartKind::RocketEngine,
+        &[
+            ("thrust_kn", 3.0),
+            ("expansion", 60.0),
+            ("cycle", 3.0),
+            ("propellant", 3.0),
+            ("gimbal_deg", 3.0),
+        ],
+    );
+    let skirt_h = super::physics::rocket_engine(&main.all_params()).length + 0.3;
+    d.add(stage(on(main, Attach::node("bottom")), 3), Some(tank));
+    if !launcher {
+        return tank;
+    }
+    let sep = d.add(
+        paint(
+            stage(
+                on(
+                    part(
+                        PartKind::Decoupler,
+                        &[("radius", sm), ("height", skirt_h.clamp(0.3, 3.0))],
+                    ),
+                    Attach::node("bottom"),
+                ),
+                3,
+            ),
+            1,
+        ),
+        Some(tank),
+    );
+    let adapter = d.add(
+        on(
+            part(
+                PartKind::Tube,
+                &[
+                    ("length", 2.2),
+                    ("radius_top", sm),
+                    ("radius_bottom", 3.5),
+                    ("finish", 4.0),
+                ],
+            ),
+            Attach::node("bottom"),
+        ),
+        Some(sep),
+    );
+    d.add(
+        paint(
+            on(
+                part(
+                    PartKind::Probe,
+                    &[("radius", 3.5), ("height", 0.6), ("fit", 1.0)],
+                ),
+                Attach::node("bottom"),
+            ),
+            1,
+        ),
+        Some(adapter),
+    )
 }
 
 /// A guided air-to-air missile: seeker, warhead, guidance section, solid motor, canards and
