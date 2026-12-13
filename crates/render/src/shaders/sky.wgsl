@@ -179,6 +179,12 @@ fn fs_env(in: FullscreenOut) -> @location(0) vec4<f32> {
     var c = sky_radiance(dir, false);
     if (frame.planet.w <= 0.0) {
         c = mix(c, ground_radiance(), smoothstep(0.0, -0.05, dir.y));
+    } else if (frame.ground_seen.w > 0.0) {
+        // Below the horizon on a planet: the ground the view sees (`frame.ground_seen`) in
+        // place of the planet's albedo, so what lights walls from below is the street, the
+        // water or the sand round them.
+        let below = smoothstep(0.0, -0.05, dot(dir, normalize(-frame.planet.xyz)));
+        c = mix(c, frame.ground_seen.rgb * frame.ground.w, saturate(frame.ground_seen.w) * below);
     }
     return vec4<f32>(min(c, vec3(60000.0)), 1.0);
 }

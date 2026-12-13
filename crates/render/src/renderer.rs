@@ -1009,7 +1009,7 @@ impl ViewState {
         let effects = ScreenEffects::new(shared, &targets);
         laps.lap("screen effects");
         let mut meter = crate::exposure::ExposureMeter::new(shared);
-        meter.set_source(device, &targets.hdr.view);
+        meter.set_source(device, &targets.hdr.view, &targets.prepass_normal.view);
         laps.lap("exposure meter");
         let perf = crate::perf::PerfLog::new(device, &shared.queue);
         let view = Self {
@@ -1874,8 +1874,11 @@ impl Renderer {
         self.volumetrics.resize(&self.shared, &self.targets);
         self.rebuild_frame_groups();
         self.previous = None;
-        self.meter
-            .set_source(&self.shared.device, &self.targets.hdr.view);
+        self.meter.set_source(
+            &self.shared.device,
+            &self.targets.hdr.view,
+            &self.targets.prepass_normal.view,
+        );
         if !extra {
             for f in &mut self.features {
                 f.resize(&self.shared, width, height);
@@ -2456,6 +2459,7 @@ impl Renderer {
         self.lens.collect();
         self.exposure.measured_ev100 = self.meter.measured_ev100;
         self.exposure.measured_highlights_ev100 = self.meter.measured_highlights_ev100;
+        self.exposure.measured_ground = self.meter.measured_ground;
 
         // View & uniforms.
         cpu.step("view");

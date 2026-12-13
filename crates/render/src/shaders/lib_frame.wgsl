@@ -1380,12 +1380,14 @@ fn sample_env_rough(dir: vec3<f32>, roughness: f32) -> vec3<f32> {
     return textureSampleLevel(env_map, env_sampler, dir_to_equirect(dir), lod).rgb;
 }
 
-// Light bounced off the ground below (cd/m^2): sky irradiance from above plus sun, times the
-// ground albedo. Fades out high above the planet (frame.ground.w).
+// Light bounced off the ground below (cd/m^2): the ground the view sees facing up, as lit
+// (`frame.ground_seen`, weighed by how much of it the view shows), else sky irradiance from
+// above plus sun times the ground albedo. Fades out high above the planet (frame.ground.w).
 fn ground_radiance() -> vec3<f32> {
     let sky = textureSampleLevel(env_irradiance, env_sampler, vec2<f32>(0.5, 0.0), 0.0).rgb;
     let sun = frame.sun_camera.rgb * saturate(frame.sun_dir.y) * INV_PI;
-    return frame.ground.rgb * frame.ground.w * (sky + sun);
+    let albedo = frame.ground.rgb * (sky + sun);
+    return mix(albedo, frame.ground_seen.rgb, saturate(frame.ground_seen.w)) * frame.ground.w;
 }
 
 // Cosine-weighted sky radiance (cd/m^2) around normal `n`, plus ambient fill: diffuse sky light

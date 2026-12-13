@@ -81,6 +81,7 @@ struct Frame {
     lamp_shadows: vec4<f32>,       // lamp shadow maps (lamp_shadows.rs): x 1 while drawn and bound, y their size, z the far lamps' (texels)
     lamp_shadow_at: array<vec4<f32>, 4>, // each slot's maps: camera-relative place they were drawn from xyz, their range w (m)
     lamp_far_at: array<vec4<f32>, 123>, // the far lamps' alike (slot 4 + i)
+    ground_seen: vec4<f32>,         // the ground the view sees: rgb radiance (cd/m^2), w its weight over `ground` (frame.rs ExposureState::ground)
 };
 
 // An indoor space (`SkyLightVolume`): sky light comes in only through its open faces.

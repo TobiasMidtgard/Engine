@@ -58,6 +58,10 @@ struct Readback {
     state: Arc<AtomicU8>,
     /// [`ExposureMeter::restart`] count when this readback was recorded.
     generation: u64,
+    /// The pre-exposure of the image it measured.
+    pre_exposure: f32,
+    /// How many pixels it sampled.
+    samples: u32,
 }
 
 /// Owns the histogram pass and its readbacks.
@@ -75,8 +79,43 @@ pub struct ExposureMeter {
     /// The same reading's highlights: the EV100 of the brightest metered pixels
     /// (`highlights_ev100_from_histogram`).
     pub measured_highlights_ev100: Option<f32>,
+    /// The ground the view sees, from the same reading: the mean radiance (cd/m²) of the
+    /// pixels facing up, and their share of the picture (`GroundSeen`).
+    pub measured_ground: Option<GroundSeen>,
     /// Bumped by [`ExposureMeter::restart`]; readings recorded before it are dropped.
     generation: u64,
+}
+
+/// The ground as the view sees it (`ExposureMeter::measured_ground`): what lights the walls
+/// from below. The ground bounce came from `Atmosphere::ground_color`, a grass green by
+/// default that no game set, so every wall in a swamp town, a desert or a snowfield was lit
+/// green from below.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GroundSeen {
+    /// Mean radiance of the pixels facing up, cd/m² (linear RGB).
+    pub radiance: [f32; 3],
+    /// Their share of the sampled pixels, 0..1.
+    pub coverage: f32,
+}
+
+/// Entries after the histogram's bins: the ground's summed radiance (r, g, b) and its pixels
+/// (`local_ground` in exposure.wgsl).
+const GROUND_ENTRIES: usize = 4;
+/// Steps per unit of pre-exposed radiance in those sums (`GROUND_SCALE` in exposure.wgsl).
+const GROUND_SCALE: f32 = 256.0;
+
+/// The ground seen, from a readback's entries after its bins (`[r, g, b, pixels]` sums), the
+/// pixels it sampled and the image's pre-exposure.
+pub fn ground_from_sums(sums: &[u32], samples: u32, pre_exposure: f32) -> Option<GroundSeen> {
+    let [r, g, b, n] = <[u32; 4]>::try_from(sums).ok()?;
+    if n == 0 || samples == 0 {
+        return None;
+    }
+    let scale = 1.0 / (GROUND_SCALE * n as f32 * pre_exposure.max(1e-12));
+    Some(GroundSeen {
+        radiance: [r as f32 * scale, g as f32 * scale, b as f32 * scale],
+        coverage: (n as f32 / samples as f32).min(1.0),
+    })
 }
 
 impl ExposureMeter {
@@ -120,6 +159,16 @@ impl ExposureMeter {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let pipeline_layout = shared.pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -141,7 +190,7 @@ impl ExposureMeter {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let size = (BINS * 4) as u64;
+        let size = ((BINS + GROUND_ENTRIES) * 4) as u64;
         let histogram = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("exposure histogram"),
             size,
@@ -160,6 +209,8 @@ impl ExposureMeter {
                 }),
                 state: Arc::new(AtomicU8::new(FREE)),
                 generation: 0,
+                pre_exposure: 1.0,
+                samples: 0,
             })
             .collect();
         Self {
@@ -172,12 +223,18 @@ impl ExposureMeter {
             pending: None,
             measured_ev100: None,
             measured_highlights_ev100: None,
+            measured_ground: None,
             generation: 0,
         }
     }
 
-    /// Rebind after the HDR target changes size.
-    pub fn set_source(&mut self, device: &wgpu::Device, hdr: &wgpu::TextureView) {
+    /// Rebind after the HDR target (and the prepass normals beside it) change size.
+    pub fn set_source(
+        &mut self,
+        device: &wgpu::Device,
+        hdr: &wgpu::TextureView,
+        normals: &wgpu::TextureView,
+    ) {
         self.group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("exposure meter"),
             layout: &self.layout,
@@ -193,6 +250,10 @@ impl ExposureMeter {
                 wgpu::BindGroupEntry {
                     binding: 2,
                     resource: self.histogram.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(normals),
                 },
             ],
         }));
@@ -239,7 +300,15 @@ impl ExposureMeter {
         }
         let rb = &mut self.readbacks[slot];
         rb.generation = self.generation;
-        encoder.copy_buffer_to_buffer(&self.histogram, 0, &rb.buffer, 0, (BINS * 4) as u64);
+        rb.pre_exposure = pre_exposure;
+        rb.samples = width.div_ceil(STRIDE) * height.div_ceil(STRIDE);
+        encoder.copy_buffer_to_buffer(
+            &self.histogram,
+            0,
+            &rb.buffer,
+            0,
+            ((BINS + GROUND_ENTRIES) * 4) as u64,
+        );
         rb.state.store(IN_FLIGHT, Ordering::Release);
         self.pending = Some(slot);
     }
@@ -250,6 +319,7 @@ impl ExposureMeter {
         self.generation += 1;
         self.measured_ev100 = None;
         self.measured_highlights_ev100 = None;
+        self.measured_ground = None;
     }
 
     /// Start mapping this frame's readback (call right after `queue.submit`).
@@ -292,11 +362,14 @@ impl ExposureMeter {
                     };
                     rb.buffer.unmap();
                     rb.state.store(FREE, Ordering::Release);
-                    if rb.generation == self.generation
-                        && let Some(ev) = ev100_from_histogram(&bins)
-                    {
-                        self.measured_ev100 = Some(ev);
-                        self.measured_highlights_ev100 = highlights_ev100_from_histogram(&bins);
+                    if rb.generation == self.generation && bins.len() >= BINS + GROUND_ENTRIES {
+                        let (bins, ground) = bins.split_at(BINS);
+                        if let Some(ev) = ev100_from_histogram(bins) {
+                            self.measured_ev100 = Some(ev);
+                            self.measured_highlights_ev100 = highlights_ev100_from_histogram(bins);
+                        }
+                        self.measured_ground =
+                            ground_from_sums(ground, rb.samples, rb.pre_exposure);
                     }
                 }
                 FAILED => {
@@ -382,6 +455,16 @@ pub const HIGHLIGHT_HEADROOM_EV: f32 = 4.5;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The ground's sums read back as mean radiance by the pre-exposure, and its share of the
+    /// sampled pixels; nothing facing up reads as nothing.
+    #[test]
+    fn the_ground_seen_is_its_mean_radiance_unexposed() {
+        let g = ground_from_sums(&[512 * 10, 256 * 10, 128 * 10, 10], 40, 0.5).unwrap();
+        assert_eq!(g.radiance, [4.0, 2.0, 1.0]);
+        assert_eq!(g.coverage, 0.25);
+        assert_eq!(ground_from_sums(&[0, 0, 0, 0], 40, 0.5), None);
+    }
 
     #[test]
     fn highlights_read_the_brightest_pixels() {

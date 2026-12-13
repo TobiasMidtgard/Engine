@@ -162,6 +162,8 @@ pub struct FrameUniform {
     pub lamp_shadow_at: [[f32; 4]; crate::lamp_shadows::MAX_LAMP_SHADOWS],
     /// The far lamps' alike (slot `MAX_LAMP_SHADOWS + i`).
     pub lamp_far_at: [[f32; 4]; crate::lamp_shadows::FAR_LAMP_SHADOWS],
+    /// The ground the view sees ([`ViewData::ground_seen`]).
+    pub ground_seen: [f32; 4],
 }
 
 /// Most [`crate::GrassBender`]s that push grass and swaying plants aside (nearest the camera).
@@ -555,6 +557,10 @@ pub struct ViewData {
     /// How much of each of the first `point_lights` the eye sees past what obscures sight
     /// (`engine_world::Obscurance`, smoke above all), 0..1; lamps past its end are seen whole.
     pub lamp_seen: Vec<f32>,
+    /// The ground light (`ExposureState::ground`): what the view sees facing up, rgb radiance
+    /// (cd/m²), and w its weight over `Atmosphere::ground_color` (`ground_radiance` in
+    /// lib_frame.wgsl).
+    pub ground_seen: [f32; 4],
     /// The lamps with a cube shadow map this frame (`crate::lamp_shadows`): their slots are in
     /// their lights' radius bits (`lamp_radius_with_shadow`).
     pub lamp_shadows: Vec<crate::lamp_shadows::LampShadow>,
@@ -789,6 +795,12 @@ pub struct ExposureState {
     pub measured_ev100: Option<f32>,
     /// The same reading's highlights (`exposure::highlights_ev100_from_histogram`).
     pub measured_highlights_ev100: Option<f32>,
+    /// The same reading's ground: what faces up in the view, as lit
+    /// (`exposure::ExposureMeter::measured_ground`).
+    pub measured_ground: Option<crate::exposure::GroundSeen>,
+    /// The ground light the shading uses (`ViewData::ground_seen`): the measured ground eased
+    /// in over half a second, rgb radiance (cd/m²), w its weight over `Atmosphere::ground_color`.
+    pub ground: [f32; 4],
     /// Set on a camera cut: hold the exposure until the meter has measured the new view, then
     /// jump straight to it instead of adapting from the old view's exposure.
     pub snap: bool,
@@ -801,6 +813,8 @@ impl Default for ExposureState {
             initialized: false,
             measured_ev100: None,
             measured_highlights_ev100: None,
+            measured_ground: None,
+            ground: [0.0; 4],
             snap: false,
         }
     }
@@ -948,6 +962,43 @@ pub fn sky_night(sun_dir: Vec3, up: Vec3, sun_color: Vec3, sun_camera: Vec3) -> 
     let night = 1.0 - daylight;
     let stand_in_moon = night * smoothstep(MOON_LUX, SUN_LUX, luminance(sun_color));
     (night, stand_in_moon)
+}
+
+/// The ground light eased toward a new reading of the ground the view sees (`ExposureState::
+/// ground`). The radiance follows the reading by its share of the picture, over half a second;
+/// the weight rises as fast toward how much ground there is to go by (none below 2% of the
+/// picture, all from 20%) but falls slowly (8 s), so looking up at the sky a moment keeps the
+/// light from the ground just seen. `dt` < 0 turns it off (weight 0); `snap` jumps to the
+/// reading.
+pub fn ease_ground(
+    was: [f32; 4],
+    reading: Option<crate::exposure::GroundSeen>,
+    dt: f32,
+    snap: bool,
+) -> [f32; 4] {
+    if dt < 0.0 {
+        return [was[0], was[1], was[2], 0.0];
+    }
+    let Some(g) = reading.filter(|g| g.radiance.iter().all(|c| c.is_finite())) else {
+        return [was[0], was[1], was[2], was[3] * (-dt / 8.0).exp()];
+    };
+    let share = smoothstep(0.02, 0.2, g.coverage);
+    let quick = if snap || was[3] <= 0.0 {
+        1.0
+    } else {
+        1.0 - (-dt / 0.5).exp()
+    };
+    let follow = if was[3] <= 0.0 { 1.0 } else { quick * share };
+    let mut out = was;
+    for i in 0..3 {
+        out[i] += (g.radiance[i] - was[i]) * follow;
+    }
+    out[3] = if share >= was[3] {
+        was[3] + (share - was[3]) * quick
+    } else {
+        was[3] + (share - was[3]) * (1.0 - (-dt / 8.0).exp())
+    };
+    out
 }
 
 /// Main light illuminance (lux) up to which it is taken for a moon (a full moon gives 0.3) …
@@ -1185,8 +1236,19 @@ pub fn build_view(
     };
     // Never keep a NaN: the next frames ease from it and would stay blown out.
     let ev100 = if ev100.is_finite() { ev100 } else { 14.0 };
+    let snapped = !exposure_state.initialized;
     exposure_state.initialized = true;
     exposure_state.ev100 = ev100;
+    exposure_state.ground = ease_ground(
+        exposure_state.ground,
+        exposure_state.measured_ground,
+        if settings.ground_from_view {
+            real_dt
+        } else {
+            -1.0
+        },
+        snapped,
+    );
 
     let wind = world
         .get_resource::<WindField>()
@@ -1452,6 +1514,7 @@ pub fn build_view(
         frame_index,
         point_lights: lights.into_iter().map(|(_, l, _, _)| l).collect(),
         lamp_seen,
+        ground_seen: exposure_state.ground,
         lamp_shadows,
         lamp_shadow_size: settings.lamp_shadow_size,
         far_lamp_shadow_size: settings.far_lamp_shadow_size,
@@ -1744,6 +1807,7 @@ pub fn frame_uniform(world: &World, v: &ViewData) -> FrameUniform {
             }
             at
         },
+        ground_seen: v.ground_seen,
         lamp_far_at: {
             let mut at = [[0.0; 4]; crate::lamp_shadows::FAR_LAMP_SHADOWS];
             for l in v
@@ -1976,9 +2040,43 @@ mod tests {
                 + 16
                 + crate::lamp_shadows::MAX_LAMP_SHADOWS * 16
                 + crate::lamp_shadows::FAR_LAMP_SHADOWS * 16
+                + 16
         );
         assert_eq!(std::mem::size_of::<GpuSkyVolume>(), 80);
         assert_eq!(std::mem::size_of::<GpuPointLight>(), 32);
+    }
+
+    /// The ground light jumps to its first reading, then follows readings by how much ground
+    /// they saw; looking up at the sky a moment keeps it, and it is off when asked.
+    #[test]
+    fn the_ground_light_eases_toward_the_ground_seen() {
+        use crate::exposure::GroundSeen;
+        let red = GroundSeen {
+            radiance: [3.0, 0.5, 0.4],
+            coverage: 0.5,
+        };
+        let g = ease_ground([0.0; 4], Some(red), 1.0 / 60.0, true);
+        assert_eq!(g, [3.0, 0.5, 0.4, 1.0]);
+        // A green ground after it: a frame moves a little of the way.
+        let green = GroundSeen {
+            radiance: [0.5, 3.0, 0.4],
+            coverage: 0.5,
+        };
+        let g2 = ease_ground(g, Some(green), 1.0 / 60.0, false);
+        assert!(g2[0] < 3.0 && g2[0] > 2.8 && g2[1] > 0.5, "{g2:?}");
+        // The sky alone in view for a second: the light and most of its weight stay.
+        let sky = GroundSeen {
+            radiance: [9.0, 9.0, 9.0],
+            coverage: 0.0,
+        };
+        let mut g3 = g;
+        for _ in 0..60 {
+            g3 = ease_ground(g3, Some(sky), 1.0 / 60.0, false);
+        }
+        assert_eq!(&g3[..3], &g[..3]);
+        assert!(g3[3] > 0.85 && g3[3] < 1.0, "{g3:?}");
+        // Off.
+        assert_eq!(ease_ground(g, Some(red), -1.0, false)[3], 0.0);
     }
 
     #[test]

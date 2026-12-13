@@ -1055,6 +1055,12 @@ pub struct RenderSettings {
     pub far_lamp_shadows: u32,
     /// Texels across each face of a far lamp's cube shadow map.
     pub far_lamp_shadow_size: u32,
+    /// Light the ground bounces up onto walls and undersides comes from the ground the view
+    /// sees (`exposure::ExposureMeter::measured_ground`: what faces up on screen, as lit)
+    /// rather than from `Atmosphere::ground_color` alone: a swamp town's walls are lit by its
+    /// dark water and decks, a desert's by its sand. Off: `ground_color` alone.
+    /// `ENGINE_GROUND_FROM_VIEW=on|off` overrides it in any game.
+    pub ground_from_view: bool,
     /// Dust in the air of indoor rooms (`engine_world` rooms, and caves and interiors marked
     /// with a `SkyLightVolume`), extinction per meter: sunlight
     /// through a window and a lamp's light past the table show as shafts in the volumetric fog.
@@ -1295,6 +1301,7 @@ impl Default for RenderSettings {
             lamp_shadow_size: 512,
             far_lamp_shadows: crate::lamp_shadows::FAR_LAMP_SHADOWS as u32,
             far_lamp_shadow_size: 128,
+            ground_from_view: true,
             room_dust: 0.012,
             cloud_shadows: true,
             night_exposure_bias: 2.5,
@@ -1428,6 +1435,10 @@ pub(crate) fn effective(world: &World) -> RenderSettings {
         } else {
             0
         };
+    }
+    static GROUND_FROM_VIEW: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    if let Some(on) = switch_from_env("ENGINE_GROUND_FROM_VIEW", &GROUND_FROM_VIEW) {
+        s.ground_from_view = on;
     }
     static LOCAL_EXPOSURE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     if let Some(on) = switch_from_env("ENGINE_LOCAL_EXPOSURE", &LOCAL_EXPOSURE) {
