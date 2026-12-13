@@ -93,6 +93,15 @@ fn main() {
     }
     engine::apply_cli_args(&mut app);
     let film = film::Film::from_args();
+    // Engines heard: the audio plugin plays every rocket's `EngineState` (the vehicles
+    // module writes one per firing stage). Picture runs and other headless runs stay silent.
+    let headless = app.world.resource::<EngineConfig>().headless;
+    if film.is_some() || headless {
+        app.insert_resource(engine_audio::AudioSettings {
+            output: engine_audio::AudioOutput::Off,
+            ..Default::default()
+        });
+    }
     app.add_plugins(DefaultPlugins)
         .add_plugins((
             engine_physics::PhysicsPlugin,
@@ -101,6 +110,7 @@ fn main() {
             engine_vehicles::VehiclesPlugin,
             engine_vfx::VfxPlugin,
             engine_ui::UiPlugin,
+            engine_audio::AudioPlugin,
             rocket_range::mission::MoonMissionPlugin,
             rocket_range::entry::EntryPlugin,
             recovery::RecoveryPlugin,

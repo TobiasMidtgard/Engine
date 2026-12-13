@@ -4423,6 +4423,7 @@ version = "0.1.0"
 dependencies = [
  "bevy_ecs",
  "engine",
+ "engine_audio",
  "engine_physics",
  "engine_space",
  "engine_terrain",
