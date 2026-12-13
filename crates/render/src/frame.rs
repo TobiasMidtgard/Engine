@@ -776,8 +776,8 @@ const INTERIOR_START_EV: f32 = 2.0;
 const INTERIOR_FULL_EV: f32 = 4.5;
 
 /// How many EV darker (positive) or brighter (negative) than average gray auto exposure shows
-/// a scene, from its meter reading and the light's gray (`incident`, both EV100), the sun's
-/// height `sun_y`, how much the camera faces it (0..1) and the `engine_world` room it stands
+/// a scene, from its meter reading and the light's gray (`incident`, both EV100), how much it is
+/// day (`day`, 0..1: a sun above the horizon, [`sun_daylight`]), how much the camera faces it (0..1) and the `engine_world` room it stands
 /// in: the room's `exposure_ev` and how far in the camera is (0 at the door .. 1, see
 /// [`crate::interiors::camera_room`]). In a room its own grade takes over from the guess made
 /// from the meter: the eye settles `exposure_ev` brighter than average gray (darker when
@@ -786,14 +786,15 @@ fn exposure_grade(
     settings: &RenderSettings,
     metered: f32,
     incident: f32,
-    sun_y: f32,
+    day: f32,
     facing_sun: f32,
     room: Option<(f32, f32)>,
 ) -> f32 {
-    let outside = exposure_grade_outside(settings, metered, incident, sun_y, facing_sun);
+    let outside = exposure_grade_outside(settings, metered, incident, day, facing_sun);
     let Some((exposure_ev, inside)) = room else {
         return outside;
     };
+    // Indoors the room's own lamps are its light: how dark it looks follows the meter.
     let night = smoothstep(5.0, -2.0, metered) * settings.night_exposure_bias;
     let dark = -exposure_ev;
     let room = if dark >= 0.0 { dark.max(night) } else { dark };
@@ -805,12 +806,14 @@ fn exposure_grade_outside(
     settings: &RenderSettings,
     metered: f32,
     incident: f32,
-    sun_y: f32,
+    day: f32,
     facing_sun: f32,
 ) -> f32 {
-    let day = smoothstep(0.0, 0.1, sun_y);
-    // Dark scenes stay darker than average gray, like the eye sees them.
-    let night = smoothstep(5.0, -2.0, metered) * settings.night_exposure_bias;
+    // Dark scenes stay darker than average gray, like the eye sees them. Outdoors that goes by
+    // the sky's light as well as the meter: a burning meadow or a lamplit street at night lifts
+    // the meter by several EV, but the night round it is no lighter, so it still grades as
+    // night (fire and lamps bright, the ground they light a dim glow) instead of as day.
+    let night = smoothstep(5.0, -2.0, metered.min(incident)) * settings.night_exposure_bias;
     // Caves and interiors by day stay darker than the valley outside, the way games grade
     // them: by how far the meter reads below gray things in the daylight here.
     let interior = smoothstep(INTERIOR_START_EV, INTERIOR_FULL_EV, incident - metered)
@@ -832,11 +835,31 @@ fn exposure_grade_outside(
 /// vertical surfaces) and sky light. A GPU luminance histogram can replace it later without
 /// changing anything else.
 pub fn estimate_scene_luminance(sun_dir: Vec3, sun_camera: Vec3, ambient: f32) -> f32 {
+    scene_gray_luminance(sun_dir, sun_camera, 1.0, ambient)
+}
+
+/// How much the main light is a sun rather than a moon (0..1), from its illuminance before the
+/// air (`DirectionalLight` color times illuminance): a full moon gives 0.3 lux, a sun under a
+/// storm deck still 10 ([`MOON_LUX`], [`SUN_LUX`]).
+fn sun_likeness(sun_color: Vec3) -> f32 {
+    smoothstep(MOON_LUX, SUN_LUX, luminance(sun_color))
+}
+
+/// How much it is day for auto exposure (0..1): a sun, not a moon, at least a little above the
+/// horizon. A high full moon is night.
+fn sun_daylight(sun_dir: Vec3, sun_color: Vec3) -> f32 {
+    smoothstep(0.0, 0.1, sun_dir.y) * sun_likeness(sun_color)
+}
+
+/// [`estimate_scene_luminance`], with how much the main light is a sun (`sun`, 0..1,
+/// [`sun_likeness`]): the twilight sky's glow round a sun just under the horizon is no part
+/// of a moon's light.
+fn scene_gray_luminance(sun_dir: Vec3, sun_camera: Vec3, sun: f32, ambient: f32) -> f32 {
     let sun_lux = luminance(sun_camera);
     let elevation = sun_dir.y;
     let direct = sun_lux * (0.5 * elevation.max(0.0) + 0.15 * smoothstep(-0.05, 0.1, elevation));
     let sky = sun_lux.max(1.0) * 0.15 * smoothstep(-0.2, 0.3, elevation)
-        + 110_000.0 * 0.004 * smoothstep(-0.25, 0.0, elevation);
+        + 110_000.0 * 0.004 * smoothstep(-0.25, 0.0, elevation) * sun;
     0.18 * (direct + sky) / std::f32::consts::PI + ambient * 0.18
 }
 
@@ -1076,19 +1099,18 @@ pub fn build_view(
             speed,
             compensation,
         } => {
-            let metered = exposure_state.measured_ev100.unwrap_or_else(|| {
-                let lum = estimate_scene_luminance(sun_dir, sun_camera, ambient_lum).max(1e-4);
-                (lum * 100.0 / 12.5).log2()
-            });
-            let incident = (estimate_scene_luminance(sun_dir, sun_camera, ambient_lum).max(1e-4)
+            let sun = sun_likeness(sun_color);
+            let incident = (scene_gray_luminance(sun_dir, sun_camera, sun, ambient_lum).max(1e-4)
                 * 100.0
                 / 12.5)
                 .log2();
+            let metered = exposure_state.measured_ev100.unwrap_or(incident);
             let facing_sun = smoothstep(0.3, 0.8, (rotation * Vec3::NEG_Z).dot(sun_dir));
             let room = world
                 .get_resource::<engine_world::Indoors>()
                 .and_then(|indoors| crate::interiors::camera_room(indoors, origin));
-            let grade = exposure_grade(&settings, metered, incident, sun_dir.y, facing_sun, room);
+            let day = sun_daylight(sun_dir, sun_color);
+            let grade = exposure_grade(&settings, metered, incident, day, facing_sun, room);
             let target = metered + grade - compensation - crate::exposure::METER_BIAS_EV;
             // Highlights kept from blowing out: a bright part of the view (a lamplit white
             // wall in a dim courtyard) darkens the exposure until it shows at about twice
@@ -1725,8 +1747,11 @@ mod tests {
     fn caves_and_interiors_by_day_show_darker_than_the_valley() {
         let settings = RenderSettings::default();
         let noon = 15.2;
-        let grade =
-            |metered: f32, sun_y: f32| exposure_grade(&settings, metered, noon, sun_y, 0.0, None);
+        let sun = Vec3::splat(110_000.0);
+        let grade = |metered: f32, sun_y: f32| {
+            let day = sun_daylight(Vec3::new(0.0, sun_y, -1.0).normalize(), sun);
+            exposure_grade(&settings, metered, noon, day, 0.0, None)
+        };
         // The valley in the sun, and shade under trees: as metered.
         assert_eq!(grade(15.3, 0.9), 0.0);
         assert_eq!(grade(13.5, 0.9), 0.0);
@@ -1741,14 +1766,46 @@ mod tests {
             interior_exposure_bias: 0.0,
             ..RenderSettings::default()
         };
-        assert_eq!(exposure_grade(&off, 7.4, noon, 0.9, 0.0, None), 0.0);
+        assert_eq!(exposure_grade(&off, 7.4, noon, 1.0, 0.0, None), 0.0);
+    }
+
+    #[test]
+    fn a_fire_lit_night_still_grades_as_night() {
+        let settings = RenderSettings::default();
+        // The meadow fire at night: a full moon 54° up (0.3 lux) and the fire's light, which
+        // lifts the meter to EV100 4.4.
+        let moon_dir = Vec3::new(0.0, 0.81, -0.59).normalize();
+        let moon = Vec3::splat(0.3);
+        let gray = scene_gray_luminance(moon_dir, moon, sun_likeness(moon), 0.068);
+        let incident = (gray * 100.0 / 12.5).log2();
+        // The moon is no sun: its sky gives no twilight glow, and it is not day.
+        assert!(incident < -1.0, "moonlit gray at EV100 {incident}");
+        assert_eq!(sun_daylight(moon_dir, moon), 0.0);
+        // The old estimate took the moon for a sun just over the horizon: EV100 7.7.
+        let as_sun = (estimate_scene_luminance(moon_dir, moon, 0.068) * 8.0).log2();
+        assert!(as_sun > 7.0, "{as_sun}");
+        // So the fire-lit night gets the whole night bias, not the 0.3 EV the meter alone gave.
+        let fire_lit = exposure_grade(&settings, 4.4, incident, 0.0, 0.0, None);
+        assert_eq!(fire_lit, settings.night_exposure_bias);
+        let meter_alone = smoothstep(5.0, -2.0, 4.4) * settings.night_exposure_bias;
+        assert!(meter_alone < 0.3, "{meter_alone}");
+        // Indoors the lamps are the room's light: a well lit room at night is graded by the
+        // meter and its own exposure, as before.
+        let room = exposure_grade(&settings, 4.4, incident, 0.0, 0.0, Some((0.0, 1.0)));
+        assert!((room - meter_alone).abs() < 1e-6, "{room}");
+        // By day nothing changes: a sunlit view and a dark cave keep their grades.
+        assert_eq!(exposure_grade(&settings, 15.3, 15.2, 1.0, 0.0, None), 0.0);
+        assert_eq!(
+            exposure_grade(&settings, 7.4, 15.2, 1.0, 0.0, None),
+            settings.interior_exposure_bias
+        );
     }
 
     #[test]
     fn a_room_sets_its_own_exposure_as_you_walk_in() {
         let settings = RenderSettings::default();
         let noon = 15.2;
-        let grade = |metered: f32, room| exposure_grade(&settings, metered, noon, 0.9, 0.0, room);
+        let grade = |metered: f32, room| exposure_grade(&settings, metered, noon, 1.0, 0.0, room);
         // A dim room lit through its windows: the guess from the meter, then the room's own
         // -1 EV once well inside, half way at the door's depth of half the blend.
         assert_eq!(grade(10.0, Some((-1.0, 1.0))), 1.0);
