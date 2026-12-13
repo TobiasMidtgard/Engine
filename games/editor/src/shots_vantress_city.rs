@@ -227,6 +227,15 @@ fn centre(i: i32, j: i32) -> DVec3 {
     )
 }
 
+/// The raft a point lies on or over: `centre` the other way round.
+fn raft_at(p: DVec3) -> (i32, i32) {
+    let first = centre(0, 0);
+    (
+        ((p.x - first.x) / PITCH.0).round() as i32,
+        ((p.z - first.z) / PITCH.1).round() as i32,
+    )
+}
+
 /// A point of a raft's own frame (x along its row, z toward its front, the origin in the
 /// middle of the deck) in the world, for a raft at `c` turned `turns` quarters.
 fn local(c: DVec3, turns: u8, p: DVec3) -> DVec3 {
@@ -515,7 +524,8 @@ fn tint(world: &mut World, root: Entity, k: usize) {
 }
 
 /// A house that stands in the city: the middle of its foot, half its greatest width and
-/// its height.
+/// its height; the way its row runs, and half its width along the row and from back to
+/// front.
 struct House {
     name: &'static str,
     at: DVec3,
@@ -523,6 +533,8 @@ struct House {
     scale: f64,
     r: f64,
     h: f64,
+    along: DVec3,
+    half: (f64, f64),
 }
 
 /// Where each house model's chimney ends, in the model's own meters (x, y, z; +z its front):
@@ -549,6 +561,20 @@ impl House {
     fn chimney(&self) -> Option<DVec3> {
         let &(_, [x, y, z]) = CHIMNEYS.iter().find(|(name, _)| *name == self.name)?;
         Some(self.at + DQuat::from_rotation_y(self.yaw) * (DVec3::new(x, y, z) * self.scale))
+    }
+
+    /// How far from its middle its walls are, going level along the unit vector `dir`.
+    fn reach(&self, dir: DVec3) -> f64 {
+        let across = DVec3::new(-self.along.z, 0.0, self.along.x);
+        let (a, b) = (dir.dot(self.along).abs(), dir.dot(across).abs());
+        f64::min(self.half.0 / a.max(1e-6), self.half.1 / b.max(1e-6))
+    }
+
+    /// Whether a line along the level unit vector `dir` meets its walls within twenty
+    /// degrees of square.
+    fn square_to(&self, dir: DVec3) -> bool {
+        let a = dir.dot(self.along).abs();
+        !(0.34..=0.94).contains(&a)
     }
 }
 
@@ -843,6 +869,8 @@ fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>
             scale: s,
             r: w.max(d) * 0.5,
             h,
+            along: local(DVec3::ZERO, turns, v(1.0, 0.0, 0.0)),
+            half: (w * 0.5, d * 0.5),
         });
         let front = -depth * 0.5 + back + d;
         lane = f64::max(lane, front);
@@ -866,6 +894,7 @@ fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>
         let away = turns as f64 * FRAC_PI_2 + std::f64::consts::PI;
         let spot = |t: f64, off: f64| local(c, turns, v(x + w * t, 0.0, wall - off));
         let t = 0.3 + 0.4 * unit(i * 5 + k, j, 121);
+        let mut scaffold = None;
         match (seen, hb % 100) {
             (Some(true), 0..=29) | (Some(false), 0..=21) => {
                 let net = KitPiece::new("net", L)
@@ -894,6 +923,28 @@ fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>
                     hb >> 8,
                 );
             }
+            // A bamboo scaffold up the back of a tall house, a plank lift at every storey:
+            // the climb from the lane behind it to the catwalks and the roofs.
+            (Some(true), 70..=91) if h > 6.5 && w > 3.0 && high() => {
+                let long = (w * 0.62).clamp(2.6, 5.0);
+                let frame = KitPiece::new("scaffold", L)
+                    .sized([long as f32, (h * 0.6).clamp(4.5, 9.0) as f32, 0.9])
+                    .seed((hb >> 8) % 4 * 25);
+                kit(world, frame, spot(0.5, 0.02), away);
+                scaffold = Some(long);
+                if tell() {
+                    let (foot, out) = (spot(0.5, 0.02), spot(0.5, 1.02));
+                    engine::core::log::info!(
+                        "scaffold {long:.1} m long, {:.1} high at {:.1} {:.1}, outward {:.0} {:.0}, \
+                         behind {name}",
+                        (h * 0.6).clamp(4.5, 9.0),
+                        foot.x,
+                        foot.z,
+                        out.x - foot.x,
+                        out.z - foot.z
+                    );
+                }
+            }
             _ => {}
         }
         if seen == Some(true) && hb % 100 < 86 {
@@ -902,6 +953,10 @@ fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>
                 let tg = 0.1 + 0.8 * unit(i * 5 + k, j * 3 + g, 123);
                 // Clear of the net's or the ladder's foot.
                 if hb % 100 < 45 && (tg - t).abs() * w < 1.9 {
+                    continue;
+                }
+                // Nor among a scaffold's poles.
+                if scaffold.is_some_and(|long| (tg - 0.5).abs() * w < long * 0.5 + 0.5) {
                     continue;
                 }
                 let off = 0.5 + 0.35 * unit(i * 5 + k, j * 3 + g, 124);
@@ -1696,6 +1751,7 @@ fn stand(
     cells: &[(i32, i32)],
     landed: &HashSet<Side>,
     houses: &mut Vec<House>,
+    masts: &mut Vec<(DVec3, f64)>,
     cranes: &mut u32,
 ) {
     let v = DVec3::new;
@@ -1760,10 +1816,10 @@ fn stand(
                 let run = (((hs >> 20) % 1000) as f64 / 500.0 - 1.0) * (side - len * 0.5 - 0.2);
                 (wide, len, run)
             });
+            // (No two skirts that meet at a corner are of a height: their planks would
+            // flicker through each other.)
+            let drop = 0.18 + 0.04 * ((hs >> 28) % 3) as f64 + 0.02 * di.abs() as f64;
             if let Some((wide, len, run)) = skirt {
-                // (No two skirts that meet at a corner are of a height: their planks would
-                // flicker through each other.)
-                let drop = 0.18 + 0.04 * ((hs >> 28) % 3) as f64 + 0.02 * di.abs() as f64;
                 let at = c + out * (half + wide * 0.5 - 0.05) + along * run - v(0.0, drop, 0.0);
                 let walk = KitPiece::new("pile_walk", L)
                     .sized([len as f32, 0.4, wide as f32])
@@ -1824,9 +1880,209 @@ fn stand(
             } else if roll < 63 {
                 let at = c + out * (half - 0.55) + along * slide;
                 post(world, sizes, at, (h % 628) as f64 / 100.0);
+            } else if roll < 79 && high() {
+                // A mast off the deck's edge, on the skirt where there is one and on a stand
+                // of its own where not: rungs up to a crow's nest over the roofs, where the
+                // high lines start (`high_road`).
+                let at = match skirt {
+                    Some((wide, _, run)) => {
+                        c + out * (half + wide * 0.5 - 0.05) + along * run - v(0.0, drop, 0.0)
+                    }
+                    None => {
+                        let at = c + out * (half + 1.15) + along * slide - v(0.0, drop, 0.0);
+                        let foot = KitPiece::new("pile_walk", L)
+                            .sized([2.4, 0.4, 2.4])
+                            .seed((h >> 3) % 6 * 25)
+                            .flags(spans::NO_RAIL);
+                        kit(world, foot, at, (di as f64).atan2(dj as f64));
+                        at
+                    }
+                };
+                let tall = 10.5 + ((h >> 12) % 60) as f64 / 10.0;
+                let mast = KitPiece::new("mast", L)
+                    .sized([2.0, tall as f32, 2.0])
+                    .seed((h >> 5) % 4 * 25)
+                    .flags(layers::NO_STAYS);
+                // (Its rungs, on its +z, turned to the deck.)
+                kit(world, mast, at, (-di as f64).atan2(-dj as f64));
+                masts.push((at, tall));
             }
         }
     }
+}
+
+/// Whether `VANTRESS_HIGH=tell` asks for a log line for each catwalk, scaffold and mast line
+/// (for placing a camera).
+fn tell() -> bool {
+    std::env::var("VANTRESS_HIGH").as_deref() == Ok("tell")
+}
+
+/// Whether the high road is built: `VANTRESS_HIGH=off` leaves its catwalks, scaffolds, masts
+/// and lines out (for a picture of the city before it).
+fn high() -> bool {
+    std::env::var("VANTRESS_HIGH").as_deref() != Ok("off")
+}
+
+/// The high road: plank catwalks from house to house over the lanes and alleys a storey or
+/// two up, and lines from mast to mast over the roofs and the water. Vantress is built in
+/// layers, and who knows it crosses a ward without touching a deck. Returns how many
+/// catwalks and how many lines it laid.
+fn high_road(
+    world: &mut World,
+    sizes: &Sizes,
+    houses: &[House],
+    masts: &[(DVec3, f64)],
+) -> (u32, u32) {
+    let v = DVec3::new;
+    if !high() {
+        return (0, 0);
+    }
+    let tell = tell();
+    let mut walks = 0;
+    // (Two catwalks to a house at most: more and its walls are all planks.)
+    let mut landed = vec![0u8; houses.len()];
+    for ia in 0..houses.len() {
+        for ib in ia + 1..houses.len() {
+            let (a, b) = (&houses[ia], &houses[ib]);
+            if landed[ia] >= 2 || landed[ib] >= 2 || a.h.min(b.h) < 7.5 {
+                continue;
+            }
+            let d = v(b.at.x - a.at.x, 0.0, b.at.z - a.at.z);
+            let dist = d.length();
+            if !(1.0..=a.r + b.r + 7.0).contains(&dist) {
+                continue;
+            }
+            let dir = d / dist;
+            let (ea, eb) = (a.reach(dir), b.reach(dir));
+            let gap = dist - ea - eb;
+            if !(1.6..=6.5).contains(&gap) || !a.square_to(dir) || !b.square_to(dir) {
+                continue;
+            }
+            let h = hash(ia as i32, ib as i32, 150);
+            if h % 100 >= 62 {
+                continue;
+            }
+            // A storey or two up, under the lower one's eaves; its ends half a meter into
+            // the walls (the houses' sizes are their eaves', wider than their walls).
+            let share = 0.44 + 0.14 * ((h >> 20) % 100) as f64 / 100.0;
+            let up = v(0.0, (a.h.min(b.h) * share).clamp(3.4, 8.5), 0.0);
+            let sink = 0.55;
+            let from = a.at + dir * (ea - sink) + up;
+            let to = b.at - dir * (eb - sink) + up;
+            let (wide, flags) = match (h >> 8) % 10 {
+                // A bare beam to balance over.
+                0..=2 => (0.4, layers::NO_RAIL),
+                3..=7 => (0.9, 0),
+                _ => (1.1, layers::BOTH_RAILS),
+            };
+            let walk = KitPiece::new("catwalk", L)
+                .sized([(gap + 2.0 * sink) as f32, 0.2, wide])
+                .flags(flags)
+                .seed((h >> 12) % 6 * 25);
+            kit(world, walk, (from + to) * 0.5, (-dir.z).atan2(dir.x));
+            if tell {
+                engine::core::log::info!(
+                    "catwalk {:.1} m long, {wide} wide from {:.1} {:.1} {:.1} to {:.1} {:.1} {:.1}, \
+                     {} to {}",
+                    gap + 2.0 * sink,
+                    from.x,
+                    from.y,
+                    from.z,
+                    to.x,
+                    to.y,
+                    to.z,
+                    a.name,
+                    b.name
+                );
+            }
+            landed[ia] += 1;
+            landed[ib] += 1;
+            walks += 1;
+        }
+    }
+    // Each mast's nest to the nearest other mast's that a line reaches clear of the roofs:
+    // a zip line down from the taller, a tightrope where they are of a height. Three lines
+    // to a nest at most, and one between any two. A line crosses water and rows of houses
+    // only: yards have cranes and trees in them, and the landmarks are taller than any mast.
+    let clear = |from: DVec3, to: DVec3, but: Option<usize>| {
+        let d = to - from;
+        let level = d.x.hypot(d.z);
+        let over_rows = (0..=(level / 1.5) as u32).all(|n| {
+            let (i, j) = raft_at(from + d * (n as f64 * 1.5 / level).min(1.0));
+            !present(i, j) || matches!(use_of(sizes, i, j), Use::Row)
+        });
+        over_rows
+            && houses.iter().enumerate().all(|(k, house)| {
+                let t = (((house.at.x - from.x) * d.x + (house.at.z - from.z) * d.z)
+                    / (level * level))
+                    .clamp(0.0, 1.0);
+                let off = (from.x + d.x * t - house.at.x).hypot(from.z + d.z * t - house.at.z);
+                // (The line sags: a meter and a half over the ridge at least.)
+                let over = from.y + d.y * t - (house.at.y + house.h);
+                but == Some(k) || off > house.r || over > 1.5
+            })
+    };
+    let mut lines = 0;
+    let mut tied = vec![0u8; masts.len()];
+    let mut pairs = HashSet::new();
+    let top = |k: usize| masts[k].0 + v(0.0, masts[k].1 - 0.8, 0.0);
+    let level = |a: DVec3, b: DVec3| (b.x - a.x).hypot(b.z - a.z);
+    let mut hang = |world: &mut World, a: DVec3, b: DVec3, seed: u32, what: &str| {
+        let (high, low) = if a.y >= b.y { (a, b) } else { (b, a) };
+        if high.y - low.y >= 1.5 {
+            rope_line(world, high, low, 0.4, layers::ZIPLINE, seed);
+        } else {
+            rope_line(world, high, low, 0.25, layers::TIGHTROPE, seed);
+        }
+        if tell {
+            engine::core::log::info!(
+                "line from {:.1} {:.1} {:.1} to {what} at {:.1} {:.1} {:.1}",
+                high.x,
+                high.y,
+                high.z,
+                low.x,
+                low.y,
+                low.z
+            );
+        }
+        lines += 1;
+    };
+    for ia in 0..masts.len() {
+        let top_a = top(ia);
+        let mut near: Vec<usize> = (0..masts.len())
+            .filter(|&ib| (14.0..=55.0).contains(&level(top_a, top(ib))))
+            .collect();
+        near.sort_by(|&x, &y| level(top_a, top(x)).total_cmp(&level(top_a, top(y))));
+        let Some(&ib) = near.iter().find(|&&ib| {
+            tied[ia] < 3
+                && tied[ib] < 3
+                && !pairs.contains(&(ia.min(ib), ia.max(ib)))
+                && clear(top_a, top(ib), None)
+        }) else {
+            continue;
+        };
+        tied[ia] += 1;
+        tied[ib] += 1;
+        pairs.insert((ia.min(ib), ia.max(ib)));
+        hang(world, top_a, top(ib), hash(ia as i32, 11, 151), "a mast");
+    }
+    // A mast no other is in reach of: a zip line from its nest down to the nearest roof
+    // well under it, no steeper than one in two.
+    for ia in (0..masts.len()).filter(|&ia| tied[ia] == 0) {
+        let top_a = top(ia);
+        let roof = |k: usize| houses[k].at + v(0.0, houses[k].h * 0.85, 0.0);
+        let mut near: Vec<usize> = (0..houses.len())
+            .filter(|&k| {
+                let (far, drop) = (level(top_a, roof(k)), top_a.y - roof(k).y);
+                (9.0..=36.0).contains(&far) && (2.5..=far * 0.5).contains(&drop)
+            })
+            .collect();
+        near.sort_by(|&x, &y| level(top_a, roof(x)).total_cmp(&level(top_a, roof(y))));
+        if let Some(&k) = near.iter().find(|&&k| clear(top_a, roof(k), Some(k))) {
+            hang(world, top_a, roof(k), hash(ia as i32, 12, 151), "a roof");
+        }
+    }
+    (walks, lines)
 }
 
 /// Lantern strings and washing from house to house across the lanes and alleys.
@@ -1943,6 +2199,7 @@ pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) 
     WARD.with(|w| *w.borrow_mut() = Some(ward));
     decks(world, &cells);
     let mut houses = Vec::new();
+    let mut masts = Vec::new();
     let mut cranes = 0;
     stand(
         world,
@@ -1950,9 +2207,11 @@ pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) 
         &cells,
         &HashSet::new(),
         &mut houses,
+        &mut masts,
         &mut cranes,
     );
     strings(world, &houses);
+    high_road(world, &sizes, &houses, &masts);
     WARD.with(|w| *w.borrow_mut() = None);
     Some(houses.len())
 }
@@ -2002,8 +2261,17 @@ fn build(world: &mut World) {
         }
     }
     let mut houses = Vec::new();
+    let mut masts = Vec::new();
     let mut cranes = 0;
-    stand(world, &sizes, &cells, &landed, &mut houses, &mut cranes);
+    stand(
+        world,
+        &sizes,
+        &cells,
+        &landed,
+        &mut houses,
+        &mut masts,
+        &mut cranes,
+    );
     // A boat under way on one stretch of open channel in seven, clear of the crossings.
     for &(i, j) in cells
         .iter()
@@ -2049,6 +2317,7 @@ fn build(world: &mut World) {
     }
     sump(world, &sizes, &cells);
     strings(world, &houses);
+    let (walks, ropes) = high_road(world, &sizes, &houses, &masts);
     // High lines from island to island for those who do not care for bridges: a tightrope
     // where two roofs are of a height, a zip line down from the taller.
     let island = islands();
@@ -2184,10 +2453,12 @@ fn build(world: &mut World) {
     let lamps = world.query::<&PointLight>().iter(world).count();
     engine::core::log::info!(
         "vantress: {} houses, {lamps} lamps, {} models, {} crossings, {lines} high lines, \
-         {smokes} chimneys smoking, {} big fires, {banks} mist banks",
+         {walks} catwalks, {} masts with {ropes} lines between them, {smokes} chimneys \
+         smoking, {} big fires, {banks} mist banks",
         houses.len(),
         sizes.0.len(),
         ways.len(),
+        masts.len(),
         PLUMES.len()
     );
 }
@@ -2467,7 +2738,8 @@ fn light(world: &mut World, take: Take) {
 /// Vantress after its picture: the whole city from the south, then Knot Square, a channel
 /// from a boat, a lane in the Lantern Ward, the wards' landmarks, the square from a gallery
 /// and the city in its swamp, by day (380 to 389) and at dusk (390 to 399), then the ways
-/// over the water and the sump (480 to 484, 490 to 494).
+/// over the water and the sump (480 to 484, 490 to 494) and the high road over the lanes
+/// (485 to 489, 495 to 499).
 /// `VANTRESS_ONLY` ("380,390") picks shots, `VANTRESS_WAIT` the frames before each,
 /// `VANTRESS_DAY` the day's hour in hundredths (1400), `VANTRESS_DUSK` the evening's (1860;
 /// several with commas are each taken), `VANTRESS_AIR_DAY` and `VANTRESS_AIR_DUSK` the takes
@@ -2475,7 +2747,8 @@ fn light(world: &mut World, take: Take) {
 /// water the city had before,
 /// and `VANTRESS_DAY_EV` and `VANTRESS_EV` how far from the meter the views from above the
 /// roofs are taken by day and in the evening, in tenths of a stop (-13, -7; `VANTRESS_AIR_EV`,
-/// -4, for the whole city in the evening).
+/// -4, for the whole city in the evening). `VANTRESS_HIGH=off` leaves the high road out,
+/// `=tell` logs where its pieces lie; `VANTRESS_TRY` takes trial views.
 pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     let v = DVec3::new;
     let env = |name: &str, default: u32| -> u32 {
@@ -2562,7 +2835,7 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     };
     // The views: lens, eye, where it looks, frames to settle, and the name by day.
     let eye = DECK + 1.7;
-    let views: [(f32, DVec3, DVec3, u32, &str); 15] = [
+    let mut views: Vec<(f32, DVec3, DVec3, u32, &str)> = vec![
         // As the city's own picture has it: from high over the south shore, the wards
         // filling the frame.
         (
@@ -2680,18 +2953,80 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             wait,
             "reedwalks_drains_and_the_sump",
         ),
+        // The high road (485 on by day, 495 on at dusk): a catwalk with a rope rail from
+        // house to house over a lane of the Lantern Ward, looked up at from the lane.
+        (
+            58.0,
+            v(-99.0, 2.2, -6.9),
+            v(-93.7, 4.0, -6.4),
+            wait,
+            "a_catwalk_over_a_lane",
+        ),
+        // A bare beam to balance over, and another behind it, two lanes further north.
+        (
+            58.0,
+            v(-81.5, 2.3, -25.9),
+            v(-70.0, 4.6, -26.0),
+            wait,
+            "beams_over_a_lane",
+        ),
+        // A bamboo scaffold up a back wall, the climb from the lane to the catwalks.
+        (
+            58.0,
+            v(-106.5, 2.3, 1.2),
+            v(-112.6, 5.0, 4.4),
+            wait,
+            "a_scaffold_up_a_back_wall",
+        ),
+        // The tallest: up a town house of Argent Heights, from its garden.
+        (
+            58.0,
+            v(16.0, 2.4, -89.5),
+            v(9.8, 5.5, -82.8),
+            wait,
+            "a_scaffold_in_argent_heights",
+        ),
+        // Two masts with crow's nests and the tightrope between them, behind the pagoda and
+        // the Hanging Theatre, from a boat north of their island.
+        (
+            55.0,
+            v(-118.0, 1.8, -112.0),
+            v(-123.2, 10.0, -93.4),
+            wait,
+            "masts_and_a_tightrope_behind_the_pagoda",
+        ),
     ];
+    // `VANTRESS_TRY` ("x y z x y z lens; ...": an eye, where it looks, a lens in degrees) takes
+    // trial views, numbered from 500 by day and from 550 at dusk: for finding a camera
+    // without a build in between.
+    views.resize(20, (50.0, DVec3::ZERO, DVec3::ZERO, 0, ""));
+    for (n, text) in std::env::var("VANTRESS_TRY")
+        .unwrap_or_default()
+        .split(';')
+        .enumerate()
+    {
+        let f: Vec<f64> = text
+            .split_whitespace()
+            .filter_map(|s| s.parse().ok())
+            .collect();
+        if let [ex, ey, ez, tx, ty, tz, lens] = f[..] {
+            let name: &str = Box::leak(format!("trial_{n}").into_boxed_str());
+            views.push((lens as f32, v(ex, ey, ez), v(tx, ty, tz), wait, name));
+        }
+    }
     let several = dusks.len() > 1;
     let mut passes = vec![(0u32, day, by_day)];
     passes.extend(dusks.iter().map(|&hour| (1u32, hour, at_dusk)));
     for (pass, hour, compensation) in passes {
         for (k, &(fov_y_deg, from, to, frames, name)) in views.iter().enumerate() {
-            let number = if k < 10 {
-                380 + pass * 10 + k as u32
-            } else {
-                470 + pass * 10 + k as u32
+            let number = match k {
+                0..10 => 380 + pass * 10 + k as u32,
+                10..20 => 470 + pass * 10 + k as u32,
+                _ => 480 + pass * 50 + k as u32,
             };
-            if !only.is_empty() && !only.split(',').any(|n| n.parse() == Ok(number)) {
+            if name.is_empty()
+                || !only.is_empty() && !only.split(',').any(|n| n.parse() == Ok(number))
+            {
                 continue;
             }
             // From the decks the meter reads the houses; from the air it reads the water.
@@ -2809,6 +3144,41 @@ pub fn models(dir: impl Into<PathBuf>) -> ShotScript {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_point_knows_its_raft() {
+        for (i, j) in [(0, 0), (13, 11), (26, 22), (5, 17)] {
+            let on_it = centre(i, j) + DVec3::new(5.9, 3.0, -4.7);
+            assert_eq!(raft_at(on_it), (i, j));
+        }
+    }
+
+    #[test]
+    fn a_house_knows_where_its_walls_are() {
+        let house = House {
+            name: "tenement",
+            at: DVec3::ZERO,
+            yaw: 0.0,
+            scale: 1.0,
+            r: 3.0,
+            h: 10.0,
+            along: DVec3::X,
+            half: (3.0, 2.0),
+        };
+        assert!((house.reach(DVec3::X) - 3.0).abs() < 1e-9);
+        assert!((house.reach(DVec3::Z) - 2.0).abs() < 1e-9);
+        let diagonal = DVec3::new(1.0, 0.0, 1.0).normalize();
+        assert!((house.reach(diagonal) - 2.0 * 2f64.sqrt()).abs() < 1e-9);
+        assert!(house.square_to(DVec3::X) && house.square_to(-DVec3::Z));
+        assert!(!house.square_to(diagonal));
+        // In a row turned a quarter its width runs north and south.
+        let turned = House {
+            along: local(DVec3::ZERO, 1, DVec3::X),
+            ..house
+        };
+        assert!((turned.reach(DVec3::X) - 2.0).abs() < 1e-9);
+        assert!((turned.reach(DVec3::Z) - 3.0).abs() < 1e-9);
+    }
 
     #[test]
     fn a_stamped_ward_reads_its_own_map_and_leaves_the_citys_alone() {

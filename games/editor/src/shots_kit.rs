@@ -952,6 +952,18 @@ fn meter(world: &mut World, editor: &Editor, compensation: f32) {
     }
 }
 
+/// The sump for a town on open water seen from above: Vantress's water without its froth.
+/// (The froth lies in thin windrows, but where the rows' field runs flat one swells into a
+/// pad tens of meters wide, tan and full of square holes: lit by the sun on dark water it
+/// reads from the air as a sandbank. Between the city's islands there is no room for one.)
+fn open_sump(world: &mut World) {
+    crate::shots_vantress_city::sump_water(world);
+    let mut bodies = world.query::<&mut engine_water::WaterBody>();
+    for mut body in bodies.iter_mut(world) {
+        body.scum.scum = 0.0;
+    }
+}
+
 /// A town of Vantress stamped ward by ward in the Build tool (450 to 458): open sump water
 /// with a ward's decks under the cursor, the Lantern Ward built by a real click, three more
 /// wards by three more clicks, four bridges between them (two clicks each), a lane and a
@@ -994,13 +1006,7 @@ pub fn kit_wards(dir: impl Into<PathBuf>) -> ShotScript {
             editor.grid = false;
             editor.icons = false;
             lake(world, v(0.0, 0.0, 0.0), 0.0);
-            crate::shots_vantress_city::sump_water(world);
-            // (Open water far from any wall grows free weed mats, yellowed and full of holes:
-            // from above one reads as a sandbank. The city's channels have none: thin here.)
-            let mut bodies = world.query::<&mut engine_water::WaterBody>();
-            for mut body in bodies.iter_mut(world) {
-                body.scum.duckweed = 0.06;
-            }
+            open_sump(world);
             editor.build.building = None;
             // A clear afternoon: from above, the weather's haze would lie over the town
             // like milk.
@@ -1110,7 +1116,11 @@ pub fn kit_wards(dir: impl Into<PathBuf>) -> ShotScript {
         Step::Wait(wait),
         Step::Shot("453_four_bridges_two_clicks_each_a_town"),
         Step::Tool(Tool::Select),
-        Step::Do(Box::new(|world, editor| meter(world, editor, 0.0))),
+        Step::Do(Box::new(|world, editor| {
+            meter(world, editor, 0.0);
+            // (At eye height the froth belongs: it rims the weed against quays and hulls.)
+            crate::shots_vantress_city::sump_water(world);
+        })),
         // A lane of the Lantern Ward at eye height, from its east end toward the low sun. (The
         // houses stand along the back of each raft, their doors 2.4 m short of its south
         // edge: the lane's middle is 3.6 m south of the rafts' middles.)
@@ -1150,6 +1160,7 @@ pub fn kit_wards(dir: impl Into<PathBuf>) -> ShotScript {
                 lamp.range *= 0.6;
             }
             meter(world, editor, -0.4);
+            open_sump(world);
         })),
         Step::Camera(overview.0, overview.1),
         Step::Wait(wait * 2),
@@ -1213,7 +1224,7 @@ pub fn kit_models(dir: impl Into<PathBuf>) -> ShotScript {
             ] {
                 stamp_varied(world, editor, "raft", [3, 3, 0], l, None, at, 0, 0);
             }
-            crate::shots_vantress_city::sump_water(world);
+            open_sump(world);
             editor.build.building = None;
         })),
         Step::Wait(3),
@@ -1354,6 +1365,10 @@ pub fn kit_models(dir: impl Into<PathBuf>) -> ShotScript {
         Step::Wait(wait),
         Step::Shot("444_a_tavern_over_the_channel_a_bridge_and_lantern_strings"),
         Step::Tool(Tool::Select),
+        // (At eye height the froth belongs on the water again.)
+        Step::Do(Box::new(|world, _| {
+            crate::shots_vantress_city::sump_water(world);
+        })),
         // Along the quay at eye height, toward the west.
         Step::Camera(v(17.2, DECK + 1.7, -4.4), v(-8.0, DECK + 3.6, -1.6)),
         Step::Wait(wait),
