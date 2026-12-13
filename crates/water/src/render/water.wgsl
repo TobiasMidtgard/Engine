@@ -64,6 +64,11 @@ struct Globals {
     mouths: array<vec4<f32>, 4>, // where streams run into lakes: plume middle rel camera xyz, share of the radius
     plunge_dirs: array<vec4<f32>, 16>, // each plunge's way on (world xz, unit), landing speed (m/s)
     cheaper: vec4<f32>,  // lakes' sky share and fog from their vertices (1/0, `WaterSettings::vertex_sky_and_fog`); the tallest waves (m, summed) of a body that may reflect through the frame's rays (`use_rays`); the straight view under water (1/0, `WaterSettings::bent_view` off); unused
+    outfalls: array<vec4<f32>, 16>,     // drains pouring in (`crate::outfall`), nearest first: where each lands rel camera xyz (at the drain's height), its stain's length (m)
+    outfall_dirs: array<vec4<f32>, 16>, // the way each pours (world xz, unit), its waste (`Waste::index`), its boil's radius (m)
+    outfall_n: vec4<f32>,               // how many drains; unused
+    waste_absorb: array<vec4<f32>, 5>,  // each waste's water: absorption rgb, scattering
+    waste_scatter: array<vec4<f32>, 5>, // scatter colour rgb (times backscatter), roughness
 };
 
 struct WaterUniform {
@@ -230,6 +235,70 @@ fn flood_plume(look: WaterLook, rel: vec3<f32>) -> WaterLook {
     let scat = exp(log(max(look.scattering, 1e-4)) * (1.0 - p) + log(max(fa.w, 1e-4)) * p);
     return WaterLook(exp(ln_mix), scat, mix(look.scatter_color, fs.rgb, p), look.roughness,
                      look.foam, mix(look.caustics, 0.15, p), mix(look.refraction, 0.3, p));
+}
+
+// Drains pouring waste into the water (`crate::outfall`): how stained the water is here
+// (x, 0..1), how hard it boils where a drain pours in (y, 0..1), and the waste of the
+// strongest stain (z, `Waste::index`). Each stain is a turbulent wake: it runs out the way
+// the drain pours and bends off downwind, widens a sixth of a meter a meter (and thins as it
+// widens), wanders, and breaks into patches that drift on along it.
+fn outfalls_at(rel: vec3<f32>, wp: vec2<f32>, wind_dir: vec2<f32>, wind: f32) -> vec3<f32> {
+    var out = vec3<f32>(0.0);
+    let n = min(u32(water.g.outfall_n.x), 16u);
+    if (n == 0u) { return out; }
+    let t = time_s();
+    for (var i = 0u; i < n; i++) {
+        let o = water.g.outfalls[i];
+        let od = water.g.outfall_dirs[i];
+        // A drain is above its water (a meter or a few); not one on another level.
+        let up = o.y - rel.y;
+        if (up < -1.0 || up > 8.0) { continue; }
+        let d = rel.xz - o.xz;
+        let len = o.w;
+        let r0 = od.w;
+        if (dot(d, d) > (len * 1.2 + 4.0) * (len * 1.2 + 4.0)) { continue; }
+        let seed = f32(i) * 7.31 + o.x * 0.013;
+        // Its way: the way it pours, bent downwind as the wind drives the top of the water.
+        let axis = normalize(od.xy + wind_dir * clamp(wind * 0.3, 0.0, 1.6) + vec2<f32>(1e-4, 0.0));
+        let side = vec2<f32>(-axis.y, axis.x);
+        let x = dot(d, axis);
+        let xa = max(x, 0.0);
+        // It wanders, the more the further it has run.
+        let wander = (fbm2(vec2<f32>(x * 0.045 - t * 0.012, seed), 2) / 0.75 - 0.5) * (0.6 + 0.3 * xa);
+        let y = dot(d, side) + wander;
+        let sigma = r0 * 1.2 + 0.17 * xa;
+        // Thinner as it widens (what came in spreads over more water), gone by its length.
+        let core = exp(-y * y / (2.0 * sigma * sigma)) * sqrt(r0 * 1.2 / sigma) * exp(-xa / len)
+            * smoothstep(-r0 * 3.0, 0.0, x);
+        // A cloud round where it lands, pushed out against the water round it.
+        let pool = exp(-dot(d, d) / (r0 * r0 * 9.0));
+        var c = max(core, pool);
+        // Patches and swirls drifting on along it: turbulence doesn't mix it evenly.
+        let q = vec2<f32>(x - t * 0.06, y) * 0.35 + vec2<f32>(seed, seed * 0.7);
+        let blot = fbm2(q, 3) / 0.875;
+        c *= mix(0.35, 1.35, blot);
+        c = smoothstep(0.04, 0.75, c);
+        // Where it pours in, the water boils.
+        let r = length(d);
+        let flick = value_noise2(wp * 3.0 + vec2<f32>(t * 1.7, seed));
+        let boil = (1.0 - smoothstep(r0 * (0.5 + 0.4 * flick), r0 * 1.3, r)) * step(-0.5, up);
+        if (c > out.x) { out.x = c; out.z = od.z; }
+        out.y = max(out.y, boil);
+    }
+    return out;
+}
+
+// The water stained by a drain's waste (`outfalls_at`), mixed in log space as a flood's mud is.
+fn outfall_stain(look: WaterLook, fall: vec3<f32>) -> WaterLook {
+    let p = fall.x * 0.75;
+    if (p <= 0.001) { return look; }
+    let k = min(u32(fall.z + 0.5), 4u);
+    let wa = water.g.waste_absorb[k];
+    let ws = water.g.waste_scatter[k];
+    let ln_mix = log(max(look.absorb, vec3<f32>(1e-4))) * (1.0 - p) + log(max(wa.rgb, vec3<f32>(1e-4))) * p;
+    let scat = exp(log(max(look.scattering, 1e-4)) * (1.0 - p) + log(max(wa.w, 1e-4)) * p);
+    return WaterLook(exp(ln_mix), scat, mix(look.scatter_color, ws.rgb, p), look.roughness,
+                     look.foam, mix(look.caustics, 0.1, p), mix(look.refraction, 0.3, p));
 }
 
 // Foam on turbid water takes the color of what is in it: a flood's froth is beige, not
@@ -3508,7 +3577,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
         roller = roller_at(in.rest, toe, sw);
         surf = sw.w;
     }
-    let look = stirred(flood_plume(body_look(bi), in.rel), froth.z);
+    let look_in = stirred(flood_plume(body_look(bi), in.rel), froth.z);
     let dist = length(in.rel);
     // Size of a pixel here, meters: drop detail finer than that.
     let pixel = pixel_footprint(in.rel);
@@ -3517,6 +3586,9 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     let wind = water.bodies[bi].bed.z;
     let wp = tiling_pos(in.rel).xz;
     let wind_dir = normalize(water.bodies[bi].wind.xy + vec2<f32>(1e-4, 0.0));
+    // What the drains pour in stains the water (`crate::outfall`).
+    let fall = outfalls_at(in.rel, wp, wind_dir, wind);
+    let look = outfall_stain(look_in, fall);
     // How much wind reaches the water here: the lee of the banks and the crag lies calm, and
     // the breeze touches down there only in its strongest gusts (cat's paws). Where it stays
     // under about 4 m/s, slicks smooth the short waves in bands. Only the wind's own waves
@@ -3535,7 +3607,8 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     let calm = select(1.0, reach * (1.0 - 0.85 * film), sheltering) * filmed;
     let tilt = mix(0.2, 1.0, calm);
     var n = normalize(vec3<f32>(w.normal.x * tilt, w.normal.y, w.normal.z * tilt));
-    var foam = 0.0;
+    // Where a drain pours in it froths (and the froth parts the weed).
+    var foam = fall.y * (0.55 + 0.45 * value_noise2(wp * 5.0 + vec2<f32>(time_s() * 2.3, 0.0)));
     var vel = water.bodies[bi].wind.zw;
     var bubbles = 0.0;
     var press = 0.0;
@@ -3554,7 +3627,8 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // What floats on a sump: weed, scum, oil, litter, pushed aside where the water churns.
     var skin = 1.0;
     if (max(max(sc.x, sc.y), max(sc.z, sc.w)) > 0.0) {
-        floating_at(wp, sc, wind_dir, exposure, saturate(bubbles * 1.5 + foam), pixel, gather_at(bi, in.rel));
+        // (A drain's stream keeps a lane open through the weed a little way out, too.)
+        floating_at(wp, sc, wind_dir, exposure, saturate(bubbles * 1.5 + foam + 0.3 * fall.x), pixel, gather_at(bi, in.rel));
         // A mat or a film holds the short ripples down (oil most of all: the calm, glassy
         // patches of a harbour); the long waves lift it as they pass.
         skin = 1.0 - 0.9 * max(floating.x, floating.z) - 0.5 * floating.y;

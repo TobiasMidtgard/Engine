@@ -46,6 +46,9 @@ const MAX_SHOWERS: usize = 4;
 const MAX_PLUNGES: usize = 16;
 /// Most stream mouths a flood's plume spreads from.
 const MAX_MOUTHS: usize = 4;
+use crate::outfall::MAX_OUTFALLS;
+/// Kinds of waste a drain lets out (`crate::outfall::Waste::ALL`).
+const WASTES: usize = crate::outfall::Waste::ALL.len();
 /// A stream bringing this much in (m³/s) spreads a plume of the full radius.
 const MOUTH_FULL_M3_S: f32 = 1.0;
 /// Plunge pools further than this from the camera don't boil, meters.
@@ -662,6 +665,17 @@ struct Globals {
     /// `crate::mirror::MAX_WAVES_M`); z: the straight view under water (`WaterSettings::bent_view`
     /// off: 1/0); w unused.
     cheaper: [f32; 4],
+    /// Drains pouring into the water (`crate::outfall`), nearest first: where each lands rel
+    /// camera xyz (at the drain's height), its stain's length (m).
+    outfalls: [[f32; 4]; MAX_OUTFALLS],
+    /// The way each pours (world xz, unit), its waste (`Waste::index`), its boil's radius (m).
+    outfall_dirs: [[f32; 4]; MAX_OUTFALLS],
+    /// How many drains, unused x3.
+    outfall_n: [f32; 4],
+    /// Each waste's water (`Waste::optics`, in `Waste::ALL`'s order) as `optics_vectors` gives
+    /// it: absorption rgb and scattering; scatter colour rgb (times backscatter) and roughness.
+    waste_absorb: [[f32; 4]; WASTES],
+    waste_scatter: [[f32; 4]; WASTES],
 }
 
 #[repr(C)]
@@ -3153,6 +3167,30 @@ impl RenderFeature for WaterFeature {
             if straight { 1.0 } else { 0.0 },
             0.0,
         ];
+        // The drains pouring in round the camera, and what each kind of waste looks like.
+        if let Some(outfalls) = world.get_resource::<crate::outfall::Outfalls>() {
+            for ((dst, dir), n) in g
+                .outfalls
+                .iter_mut()
+                .zip(g.outfall_dirs.iter_mut())
+                .zip(&outfalls.near)
+            {
+                *dst = view.relative(n.at).extend(n.outfall.plume_m()).to_array();
+                *dir = [
+                    n.out.x,
+                    n.out.y,
+                    n.outfall.waste.index() as f32,
+                    n.outfall.boil_m(),
+                ];
+            }
+            let count = outfalls.near.len().min(MAX_OUTFALLS);
+            g.outfall_n = [count as f32, 0.0, 0.0, 0.0];
+            if count > 0 {
+                for (i, w) in crate::outfall::Waste::ALL.iter().enumerate() {
+                    (g.waste_absorb[i], g.waste_scatter[i]) = optics_vectors(&w.optics());
+                }
+            }
+        }
         if !view.extra_view {
             let calm = self.bodies.iter().filter(|d| d.calm).count();
             self.ray_water = calm > 0 && engine_render::ray_scene::water_wanted(settings, shared);
@@ -3623,11 +3661,27 @@ mod tests {
     fn uniform_layout_matches_the_shader() {
         // WGSL: Globals 10 vec4 + 4 showers + 16 plunges + the mirror's matrix and 2 vec4 +
         // the shelter mask's and the gather field's + the swash's 2 + the waterline's 2 + the trail's + the falls' +
-        // the plume's 3 + mouths + plunges' ways + `cheaper`; GpuBody 11 vec4
+        // the plume's 3 + mouths + plunges' ways + `cheaper` + the drains' 2 each, their count
+        // and each waste's 2; GpuBody 11 vec4
         // + 24 waves of 2 vec4.
         assert_eq!(
             std::mem::size_of::<Globals>(),
-            (10 + 4 + MAX_PLUNGES + 4 + 2 + 2 + 2 + 2 + 1 + 1 + 3 + MAX_MOUTHS + MAX_PLUNGES + 1)
+            (10 + 4
+                + MAX_PLUNGES
+                + 4
+                + 2
+                + 2
+                + 2
+                + 2
+                + 1
+                + 1
+                + 3
+                + MAX_MOUTHS
+                + MAX_PLUNGES
+                + 1
+                + 2 * MAX_OUTFALLS
+                + 1
+                + 2 * WASTES)
                 * 16
         );
         assert_eq!(std::mem::size_of::<GpuBody>(), (12 + MAX_WAVES * 2) * 16);

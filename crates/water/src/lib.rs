@@ -17,6 +17,7 @@ pub mod held;
 pub mod interact;
 pub mod mirror;
 pub mod mist;
+pub mod outfall;
 pub mod puddles;
 pub mod render;
 pub mod ripples;
@@ -41,6 +42,7 @@ pub use buoyancy::{Buoyancy, Floating, Tether};
 pub use flow::{FlowBed, FlowFill, FlowRegion, FlowRock, FlowSource, Lip};
 pub use held::{HeldMove, HeldPhase, HeldWater};
 pub use interact::WaterInteractor;
+pub use outfall::{Waste, WaterOutfall};
 pub use render::WaterFeature;
 pub use shore::ShoreCover;
 pub use sim::WaterLoading;
@@ -93,6 +95,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<WaterLoading>()
             .init_resource::<shelter::ShelterMask>()
             .init_resource::<gather::GatherField>()
+            .init_resource::<outfall::Outfalls>()
             .init_resource::<creeks::CreekRibbons>()
             .init_resource::<creek_sim::CreekSims>()
             .init_resource::<creek_stones::CreekStones>()
@@ -133,6 +136,11 @@ impl Plugin for WaterPlugin {
             .register_component::<shore::ShoreCover>(
                 "Keeps the ground under it dry of lake, stream and spray water (a jetty's deck, \
                  a boathouse): a rectangle in the entity's x/z, min and max (m).",
+            )
+            .register_component::<outfall::WaterOutfall>(
+                "A drain pouring into the water (pipe, culvert, gutter spout): what it lets out \
+                 (Sewage, Tannery, Indigo, Madder, Lime), liters a second, how far out along \
+                 the entity's +Z it lands (m). Stains the water downwind of it.",
             )
             .register_component::<RainShower>(
                 "Local rain over water and ground (shower, fountain spray, leak): radius (m), \
@@ -186,6 +194,7 @@ impl Plugin for WaterPlugin {
                     boat::boat_bodies_system,
                     mist::falls_mist_system,
                     gather::gather_system,
+                    outfall::outfall_system,
                     (
                         freshet::freshet_system,
                         freshet::freshet_regions_system,
