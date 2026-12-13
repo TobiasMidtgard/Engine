@@ -2,7 +2,8 @@
 //! docker brings the barge's cargo up past you, one load at a time: a crate at 0 s, a sack
 //! at 11 s, a keg at 22 s. Each is lifted off the pile (trigger `lift_load`, then params
 //! `carry_load` and `carry_crate` / `carry_sack` / `carry_barrel`), carried 7 m past you and
-//! set down on the warehouse pile (trigger `set_down_load`). `--before`: without the hauling
+//! set down on the warehouse pile (trigger `set_down_load`); the carry params are up from the
+//! lift to the end of the set-down, as NPC AI sets them. `--before`: without the hauling
 //! sounds.
 //!
 //! ```text
@@ -84,6 +85,8 @@ fn main() {
         let first = f % turn_f == 0;
         let set_f = ((LIFT_S + carry_s) * fps).ceil() as usize;
         if u < LIFT_S {
+            // Its carry params are up from the lift itself (NPC AI's hauling).
+            held = true;
             x = -3.5;
             if first {
                 trigger = Some("lift_load");

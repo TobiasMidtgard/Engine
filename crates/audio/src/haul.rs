@@ -37,6 +37,9 @@ pub const MOST_CARRIERS: usize = 4;
 const STRIDE_M: f64 = 1.5;
 /// A load coming up within this of its lift is heard coming up, s (NPC AI's `LIFT_S` 1.6).
 const LIFTING_S: f64 = 3.0;
+/// The load leaves the pile this long into the lift, as the hands close on it, s (NPC AI's
+/// `GRIPPED_S`; its carry params are up from the lift itself).
+const GRIPPED_S: f64 = 0.55;
 
 /// Recorded takes: `sack_drop`, `sack_lift`, `crate_down`, `crate_creak`, `barrel_down`,
 /// `barrel_roll`.
@@ -270,8 +273,9 @@ pub(crate) fn down_sound(
     wait: bool,
 ) -> Foley {
     let (mut f, mut rec, mut rng) = foley(fs, seed, recordings, wait);
-    // It goes down at the end of the bend (NPC AI's `SET_DOWN_S` 1.3).
-    let at = 0.7;
+    // It goes down as the hands let go, near the end of the bend (NPC AI's `RELEASED_S` 0.85
+    // of `SET_DOWN_S` 1.3).
+    let at = 0.85;
     match load {
         Load::Crate => {
             if !rec.take(&mut f, "crate_down", at, 0.05, 1.0)
@@ -349,23 +353,25 @@ pub(crate) fn haul_sounds(
     let ears = audio.listener_position();
     let fs = audio.sample_rate();
     let wait = audio.is_offline();
-    let mut play = |audio: &mut Audio, f: Foley, at: DVec3, who: Entity, name: &str, loud: f32| {
-        let id = audio.play_boxed(
-            Box::new(f),
-            PlayOptions::at(at)
-                .range(1.5, HAUL_M as f32)
-                .gain_db(4.0)
-                .follow(who),
-        );
-        if !id.is_none() {
-            cues.write(AudioCue {
-                voice: id,
-                position: Some(at),
-                name: name.into(),
-                loudness: loud,
-            });
-        }
-    };
+    let mut play =
+        |audio: &mut Audio, f: Foley, at: DVec3, who: Entity, name: &str, loud: f32, delay: f32| {
+            let id = audio.play_boxed(
+                Box::new(f),
+                PlayOptions::at(at)
+                    .range(1.5, HAUL_M as f32)
+                    .gain_db(4.0)
+                    .follow(who)
+                    .delay(delay),
+            );
+            if !id.is_none() {
+                cues.write(AudioCue {
+                    voice: id,
+                    position: Some(at),
+                    name: name.into(),
+                    loudness: loud,
+                });
+            }
+        };
     state.lifting.retain(|l| now - l.1 < LIFTING_S);
     for t in triggers.read() {
         let Ok((who, p, gt)) = folk.get(t.entity) else {
@@ -378,7 +384,15 @@ pub(crate) fn haul_sounds(
         match t.name.as_str() {
             "lift_load" => {
                 let f = grip_sound(fs, audio.next_seed(), &mut recordings, wait);
-                play(&mut audio, f, at + DVec3::Y * 0.6, who, "haul.lift", 0.1);
+                play(
+                    &mut audio,
+                    f,
+                    at + DVec3::Y * 0.6,
+                    who,
+                    "haul.lift",
+                    0.1,
+                    0.0,
+                );
                 state.lifting.retain(|l| l.0 != who);
                 state.lifting.push((who, now));
             }
@@ -387,7 +401,15 @@ pub(crate) fn haul_sounds(
                     .or_else(|| state.carrying.iter().find(|c| c.who == who).map(|c| c.load))
                     .unwrap_or(Load::Crate);
                 let f = down_sound(fs, audio.next_seed(), load, &mut recordings, wait);
-                play(&mut audio, f, at + DVec3::Y * 0.3, who, "haul.down", 0.2);
+                play(
+                    &mut audio,
+                    f,
+                    at + DVec3::Y * 0.3,
+                    who,
+                    "haul.down",
+                    0.2,
+                    0.0,
+                );
                 state.carrying.retain(|c| c.who != who);
             }
             _ => {}
@@ -410,14 +432,16 @@ pub(crate) fn haul_sounds(
             .iter()
             .any(|c| c.who == who && c.load == load);
         if !known && let Some(k) = state.lifting.iter().position(|l| l.0 == who) {
-            state.lifting.remove(k);
+            let (_, since) = state.lifting.remove(k);
+            // Off the pile as the hands close on it.
+            let wait_s = (GRIPPED_S - (now - since)).max(0.0) as f32;
             let f = up_sound(fs, audio.next_seed(), load, &mut recordings, wait);
             let name = match load {
                 Load::Crate => "haul.up.crate",
                 Load::Sack => "haul.up.sack",
                 Load::Barrel => "haul.up.barrel",
             };
-            play(&mut audio, f, at + DVec3::Y * 1.2, who, name, 0.12);
+            play(&mut audio, f, at + DVec3::Y * 1.2, who, name, 0.12, wait_s);
         }
         near.push((d, who, at, load));
     }
@@ -476,6 +500,7 @@ pub(crate) fn haul_sounds(
             who,
             "haul.step",
             0.05,
+            0.0,
         );
     }
 }
