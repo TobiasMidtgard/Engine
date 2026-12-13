@@ -104,6 +104,10 @@
    "merchant": {
     "restock": "farm_stock",
     "chits": 150,
+    "hours": [
+     6,
+     19
+    ],
     "buys": [
      "tool",
      "material",
@@ -512,6 +516,10 @@
    "merchant": {
     "restock": "arena_stock",
     "chits": 400,
+    "hours": [
+     10,
+     22
+    ],
     "buys": [
      "weapon",
      "armour",
@@ -900,6 +908,10 @@
    "merchant": {
     "restock": "smith_stock",
     "chits": 400,
+    "hours": [
+     7,
+     18
+    ],
     "buys": [
      "weapon",
      "armour",
@@ -2343,6 +2355,10 @@
    "merchant": {
     "restock": "baker_stock",
     "chits": 80,
+    "hours": [
+     5,
+     18
+    ],
     "buys": [
      "food",
      "ingredient"
@@ -2476,6 +2492,10 @@
    "merchant": {
     "restock": "greengrocer_stock",
     "chits": 60,
+    "hours": [
+     8,
+     18
+    ],
     "buys": [
      "food",
      "material",
@@ -2956,6 +2976,10 @@
    "merchant": {
     "restock": "cloth_stock",
     "chits": 250,
+    "hours": [
+     9,
+     16
+    ],
     "buys": [
      "clothing"
     ]
@@ -3677,6 +3701,10 @@
    "merchant": {
     "restock": "healer_stock",
     "chits": 200,
+    "hours": [
+     8,
+     18
+    ],
     "buys": [
      "potion",
      "material",
@@ -4106,6 +4134,10 @@
    "merchant": {
     "restock": "coppersmith_stock",
     "chits": 120,
+    "hours": [
+     9,
+     16
+    ],
     "buys": [
      "misc",
      "tool"
@@ -4218,6 +4250,10 @@
    "merchant": {
     "restock": "smith_stock",
     "chits": 250,
+    "hours": [
+     6,
+     18
+    ],
     "buys": [
      "weapon",
      "armour",

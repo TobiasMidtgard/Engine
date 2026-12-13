@@ -47,6 +47,7 @@ pub mod disguise;
 pub mod hooks;
 pub mod items;
 pub mod loot;
+pub mod market;
 pub mod origins;
 pub mod party;
 pub mod records;
@@ -376,6 +377,21 @@ pub enum RpgEvent {
         along: f64,
         waylaid: Option<String>,
     },
+    /// A merchant is shut at this hour ([`market`]); `opens` is the hour they open.
+    Shut {
+        who: Entity,
+        merchant: Entity,
+        name: String,
+        opens: f32,
+    },
+    /// A haggled deal: `saved` chits off (or over) the asking price.
+    Haggled {
+        who: Entity,
+        merchant: Entity,
+        name: String,
+        item: String,
+        saved: u64,
+    },
 }
 
 impl RpgEvent {
@@ -566,6 +582,12 @@ impl RpgEvent {
             RpgEvent::Travelled { to_name, hours, .. } => {
                 format!("{} after {}", capital(to_name), travel::hours_words(*hours))
             }
+            RpgEvent::Shut { name, opens, .. } => {
+                format!("{name} is shut. Open from {}", market::hour_words(*opens))
+            }
+            RpgEvent::Haggled { name, saved, .. } => {
+                format!("Haggled with {name}: {} better", items::money_text(*saved))
+            }
         }
     }
 
@@ -608,7 +630,9 @@ impl RpgEvent {
             | RpgEvent::Approval { who, .. }
             | RpgEvent::WageDue { who, .. }
             | RpgEvent::Discovered { who, .. }
-            | RpgEvent::Travelled { who, .. } => *who,
+            | RpgEvent::Travelled { who, .. }
+            | RpgEvent::Shut { who, .. }
+            | RpgEvent::Haggled { who, .. } => *who,
         }
     }
 }
@@ -1051,6 +1075,21 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             place: to.clone(),
             item: waylaid.clone().unwrap_or_default(),
             amount: *hours,
+            ..Default::default()
+        },
+        // A haggled deal, for the quests (a merchant who remembers a hard bargain).
+        RpgEvent::Haggled {
+            who,
+            merchant,
+            item,
+            saved,
+            ..
+        } => StoryEvent {
+            kind: "haggled".into(),
+            actor: Some(*who),
+            target: Some(*merchant),
+            item: item.clone(),
+            amount: *saved as f64,
             ..Default::default()
         },
         // Picking someone's lock is a crime when seen; any other opening is for the quests.

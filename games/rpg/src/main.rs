@@ -42,6 +42,7 @@ mod farmer;
 mod film;
 mod flow;
 mod footing;
+mod haggle;
 mod halfbell;
 mod hud;
 mod lamps;
@@ -316,6 +317,7 @@ fn main() {
     party::register(&mut app);
     sounds::register(&mut app);
     travel::register(&mut app);
+    haggle::register(&mut app);
     app.add_systems(
         Startup,
         (

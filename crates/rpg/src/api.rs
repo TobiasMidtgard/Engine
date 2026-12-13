@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::items::{Belongings, CharacterStats, Slot, money_text};
 use crate::loot::hash;
+use crate::market;
 use crate::origins::{Creation, create};
 use crate::reputation;
 use crate::skills::{self, Rank, SkillUse, Skills};
@@ -311,11 +312,16 @@ fn capital(s: &str) -> String {
 /// presence and trade skill, and the opinion of the trader they are dealing with
 /// ([`reputation::Dealing`]: up to 15% either way).
 pub fn prices(world: &World, e: Entity, value: u32) -> (u64, u64) {
+    let with = world.get::<reputation::Dealing>(e).map(|d| d.0);
+    prices_with(world, e, with, value)
+}
+
+/// [`prices`] with merchant `m` (their opinion of `e`), whoever `e` dealt with last.
+pub fn prices_with(world: &World, e: Entity, m: Option<Entity>, value: u32) -> (u64, u64) {
     let presence = world.get::<Attributes>(e).map_or(4, |a| a.presence) as f32;
     let trade = world.get::<Skills>(e).map_or(0, |s| s.level("trade")) as f32;
-    let (fb, fs) = world
-        .get::<reputation::Dealing>(e)
-        .and_then(|d| reputation::trade_terms(world, e, d.0))
+    let (fb, fs) = m
+        .and_then(|m| reputation::trade_terms(world, e, m))
         .unwrap_or((1.0, 1.0));
     let buy = (1.2 - 0.02 * (presence - 4.0) - 0.002 * trade).max(0.9) * fb;
     let sell = ((0.35 + 0.02 * (presence - 4.0) + 0.0025 * trade).min(0.85) * fs).min(0.95);
@@ -1049,7 +1055,10 @@ pub fn register(app: &mut App) {
             if reputation::trade_terms(world, e, m).is_none() {
                 return Ok(refused(world, e, m));
             }
-            restock(world, m, e)?;
+            if let Some(why) = market::shut(world, e, m) {
+                return Ok(fail(why));
+            }
+            market::restock(world, m, e)?;
             let merchant = world.get::<Merchant>(m).cloned().unwrap_or(merchant);
             let records = world.resource::<RpgRecords>().clone();
             let stock: Vec<Value> = merchant
@@ -1057,12 +1066,13 @@ pub fn register(app: &mut App) {
                 .iter()
                 .filter_map(|s| records.items.get(&s.item).map(|d| (s, d)))
                 .map(|(s, d)| {
-                    let (buy, _) = prices(world, e, d.value_chits);
+                    let buy = market::asking(world, e, m, d, false).buy;
                     json!({"item": s.item, "name": d.name, "count": s.count, "price": buy})
                 })
                 .collect();
             push_events(world, vec![RpgEvent::OpenTrade { who: e, merchant: m }]);
-            Ok(json!({"ok": true, "stock": stock, "chits": merchant.chits}))
+            let about = market::market_json(world, e, m);
+            Ok(json!({"ok": true, "stock": stock, "chits": merchant.chits, "market": about}))
         },
     )
     .register_api(
@@ -1076,6 +1086,43 @@ pub fn register(app: &mut App) {
         "Sells to a merchant: {merchant, item, count}; only fences buy stolen goods.",
         r#"{"merchant": "Miller Ost", "item": "apple", "count": 3}"#,
         |world, args| trade(world, &args, false),
+    )
+    .register_api(
+        "rpg.haggle",
+        "Names your price for {count} of an item, each: {merchant, item, count, offer, sell}. \
+         Within what they give they shake on it and the deal is done; past it they counter \
+         half way and lose patience; out of patience they won't haggle for six hours.",
+        r#"{"merchant": "Garr Holm", "item": "arming_sword", "count": 1, "offer": 60}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let m = resolve_entity(world, args.get("merchant").ok_or("'merchant' is needed")?)?;
+            let item = arg_str(&args, "item")?.to_string();
+            let count = arg_u32(&args, "count", 1).max(1);
+            let offer = args
+                .get("offer")
+                .and_then(Value::as_u64)
+                .ok_or("'offer' (chits each) is needed")?;
+            let selling = args.get("sell").and_then(Value::as_bool).unwrap_or(false);
+            match market::haggle(world, e, m, &item, count, offer, selling) {
+                Ok(h) => {
+                    let mut v = serde_json::to_value(&h).map_err(|e| e.to_string())?;
+                    v["ok"] = json!(true);
+                    Ok(v)
+                }
+                Err(why) => Ok(fail(why)),
+            }
+        },
+    )
+    .register_api(
+        "rpg.market",
+        "A merchant's market: region and why its prices are so, open or shut and their hours, \
+         hours to the next restock, their patience and how far they give in a haggle: {merchant}.",
+        r#"{"merchant": "Garr Holm"}"#,
+        |world, args| {
+            let e = who(world, &args)?;
+            let m = resolve_entity(world, args.get("merchant").ok_or("'merchant' is needed")?)?;
+            Ok(market::market_json(world, e, m))
+        },
     )
     .register_api(
         "rpg.loot",
@@ -1132,38 +1179,6 @@ pub fn register(app: &mut App) {
     );
 }
 
-/// Fills a merchant's stock from its list the first time.
-fn restock(world: &mut World, m: Entity, buyer: Entity) -> Result<(), String> {
-    let level = world.get::<Progress>(buyer).map_or(1, |p| p.level);
-    let records = world.resource::<RpgRecords>().clone();
-    let Some(mut merchant) = world.get_mut::<Merchant>(m) else {
-        return Err("they don't trade".into());
-    };
-    if merchant.stocked {
-        return Ok(());
-    }
-    merchant.stocked = true;
-    if let Some(list) = merchant.restock.clone() {
-        let seed = if merchant.seed == 0 {
-            hash(&list)
-        } else {
-            merchant.seed
-        };
-        for (item, n) in crate::loot::roll(&records, &list, level, seed) {
-            if records
-                .items
-                .get(&item)
-                .is_some_and(|d| d.category == "money")
-            {
-                merchant.chits += u64::from(n);
-            } else {
-                merchant.stock.push(crate::items::Stack::new(&item, n));
-            }
-        }
-    }
-    Ok(())
-}
-
 /// A trader won't deal with `e`: told as a toast, and why.
 fn refused(world: &mut World, e: Entity, m: Entity) -> Value {
     let name = world
@@ -1185,7 +1200,34 @@ fn trade(world: &mut World, args: &Value, buying: bool) -> Result<Value, String>
     let m = resolve_entity(world, args.get("merchant").ok_or("'merchant' is needed")?)?;
     let item = arg_str(args, "item")?.to_string();
     let count = arg_u32(args, "count", 1).max(1);
-    restock(world, m, e)?;
+    trade_at(world, e, m, &item, count, buying, None)
+}
+
+/// `e` buys (or sells) `count` of `item` from merchant `m`: at the merchant's asking price
+/// ([`market::asking`]: the region's worth, what they have too much of, a fence's cut), or at
+/// `each` chits apiece when a haggle settled it. Not while they are shut, nor when they won't
+/// deal with you.
+pub(crate) fn trade_at(
+    world: &mut World,
+    e: Entity,
+    m: Entity,
+    item: &str,
+    count: u32,
+    buying: bool,
+    each: Option<u64>,
+) -> Result<Value, String> {
+    let item = item.to_string();
+    if world.get::<Merchant>(m).is_none() {
+        return Err("they don't trade".into());
+    }
+    world.entity_mut(e).insert(reputation::Dealing(m));
+    if reputation::trade_terms(world, e, m).is_none() {
+        return Ok(refused(world, e, m));
+    }
+    if let Some(why) = market::shut(world, e, m) {
+        return Ok(fail(why));
+    }
+    market::restock(world, m, e)?;
     let records = world.resource::<RpgRecords>().clone();
     let def = records.item(&item)?.clone();
     let mut merchant = world
@@ -1193,11 +1235,6 @@ fn trade(world: &mut World, args: &Value, buying: bool) -> Result<Value, String>
         .cloned()
         .ok_or("they don't trade")?;
     let mut bag = world.get::<Belongings>(e).cloned().unwrap_or_default();
-    world.entity_mut(e).insert(reputation::Dealing(m));
-    if reputation::trade_terms(world, e, m).is_none() {
-        return Ok(refused(world, e, m));
-    }
-    let (buy, sell) = prices(world, e, def.value_chits);
     let merchant_name = world
         .get::<Name>(m)
         .map_or("a merchant".to_string(), |n| n.as_str().to_string());
@@ -1212,7 +1249,8 @@ fn trade(world: &mut World, args: &Value, buying: bool) -> Result<Value, String>
         if have < count {
             return Ok(fail(format!("they have {have} {}", def.name)));
         }
-        total = buy * u64::from(count);
+        let price = each.unwrap_or_else(|| market::asking(world, e, m, &def, false).buy);
+        total = price * u64::from(count);
         if let Err(why) = bag.pay(total) {
             return Ok(fail(why));
         }
@@ -1234,44 +1272,54 @@ fn trade(world: &mut World, args: &Value, buying: bool) -> Result<Value, String>
         if !merchant.buys.is_empty() && !merchant.buys.contains(&def.category) {
             return Ok(fail(format!("they don't buy {}", def.category)));
         }
-        let clean: u32 = bag
-            .stacks
-            .iter()
-            .filter(|s| {
-                s.item == item && s.worn.is_none() && (s.stolen_from.is_none() || merchant.fence)
-            })
-            .map(|s| s.count)
-            .sum();
-        if clean < count {
-            return Ok(fail(if merchant.fence {
-                format!("you have {clean} to sell")
+        let loose = |stolen: bool| -> u32 {
+            bag.stacks
+                .iter()
+                .filter(|s| s.item == item && s.worn.is_none() && s.stolen_from.is_some() == stolen)
+                .map(|s| s.count)
+                .sum()
+        };
+        let clean = loose(false);
+        let stolen = if merchant.fence { loose(true) } else { 0 };
+        if clean + stolen < count {
+            return Ok(fail(if merchant.fence || clean > 0 {
+                format!("you have {} to sell", clean + stolen)
             } else {
                 "they won't buy stolen goods".to_string()
             }));
         }
-        let each = if merchant.fence {
-            (sell as f32 * 0.6) as u64
-        } else {
-            sell
+        // Clean goods go first; a fence takes the rest at their cut.
+        let n_clean = count.min(clean);
+        let n_stolen = count - n_clean;
+        total = match each {
+            Some(p) => p * u64::from(count),
+            None => {
+                market::selling(world, e, m, &def, false, n_clean, 0)
+                    + market::selling(world, e, m, &def, true, n_stolen, n_clean)
+            }
         };
-        total = each * u64::from(count);
+        if total == 0 {
+            return Ok(fail("it's worth nothing to them"));
+        }
         if merchant.chits < total {
             return Ok(fail(format!(
                 "they have only {}",
                 money_text(merchant.chits)
             )));
         }
-        let mut left = count;
+        let (mut left_clean, mut left_stolen) = (n_clean, n_stolen);
         for s in bag.stacks.iter_mut().rev() {
-            if s.item == item
-                && s.worn.is_none()
-                && left > 0
-                && (s.stolen_from.is_none() || merchant.fence)
-            {
-                let n = left.min(s.count);
-                s.count -= n;
-                left -= n;
+            if s.item != item || s.worn.is_some() {
+                continue;
             }
+            let left = if s.stolen_from.is_some() {
+                &mut left_stolen
+            } else {
+                &mut left_clean
+            };
+            let n = (*left).min(s.count);
+            s.count -= n;
+            *left -= n;
         }
         bag.stacks.retain(|s| s.count > 0);
         bag.chits += total;
@@ -1281,6 +1329,13 @@ fn trade(world: &mut World, args: &Value, buying: bool) -> Result<Value, String>
     }
     world.entity_mut(e).insert(bag);
     world.entity_mut(m).insert(merchant);
+    // What they bought lately lowers what they pay for more; buying it back takes that away.
+    let delta = if buying {
+        -(count as f32)
+    } else {
+        count as f32
+    };
+    market::glut_add(world, m, &item, delta);
     let ev = if buying {
         RpgEvent::Bought {
             who: e,

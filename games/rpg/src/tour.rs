@@ -1497,13 +1497,13 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "97_signpost",
-            // Halfbell's signpost where the river road, the Bell Road and the lane meet, the
-            // gate behind it: walked up to, it is found (the toast), and E on it says Travel.
+            // The farm's signpost by the gate where its track meets the road, late afternoon:
+            // walked up to, it is found (the toast), and E on it says Travel. Vessa behind.
             enter: |w| {
                 close_menus(w);
                 to_hour(w, 16.4);
                 knows_the_valley(w);
-                by_the_signpost(w);
+                by_the_farm_post(w);
                 do_soon(w, 3, vessa_along);
             },
             frames: 24,
@@ -1511,13 +1511,13 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "98_road_map",
-            // The road from Halfbell: every stop in its order with the distance on the road
-            // between, the Burnt Mill not yet found; the farm chosen: how far, how long, when
+            // The road from the farm: every stop in its order with the distance on the road
+            // between, the Burnt Mill not yet found; Halfbell chosen: how far, how long, when
             // you'd be there, how often trouble is met, Set out.
             enter: |w| {
                 close_menus(w);
-                by_the_signpost(w);
-                w.resource_mut::<crate::travel::TravelScreen>().sel = "farm".into();
+                by_the_farm_post(w);
+                w.resource_mut::<crate::travel::TravelScreen>().sel = "halfbell".into();
                 screen_soon(w, 4, crate::travel::TRAVEL_SCREEN);
             },
             frames: 14,
@@ -1525,12 +1525,13 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "99_on_the_road",
-            // Set out for the farm: the dark, and over it where you are and how long it took.
+            // Set out for the market square: the dark, and over it where you are and how
+            // long it took.
             enter: |w| {
                 close_menus(w);
-                by_the_signpost(w);
+                by_the_farm_post(w);
                 do_soon(w, 2, |w| {
-                    if let Err(e) = crate::travel::set_out(w, "farm", None) {
+                    if let Err(e) = crate::travel::set_out(w, "village", None) {
                         tracing::warn!("tour: no trip: {e}");
                     }
                 });
@@ -1540,20 +1541,20 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "100_arrived",
-            // The dark clears at the farm's signpost at dusk, Vessa behind; the toast.
+            // The dark clears at the market square's signpost, Vessa behind; the toast.
             enter: |_| {},
             frames: 66,
             check: None,
         },
         Step {
             name: "101_waylaid",
-            // Back toward Halfbell after dark, waylaid half way down the river road: the
-            // robbers come at you as the dark clears.
+            // Back toward the farm, waylaid half way: robbers on the road ahead come at you
+            // as the dark clears.
             enter: |w| {
                 close_menus(w);
                 do_soon(w, 2, |w| {
-                    let ambush = Some((0.45, "bandits".to_string()));
-                    if let Err(e) = crate::travel::set_out(w, "halfbell", ambush) {
+                    let ambush = Some((0.5, "bandits".to_string()));
+                    if let Err(e) = crate::travel::set_out(w, "farm", ambush) {
                         tracing::warn!("tour: no trip: {e}");
                     }
                 });
@@ -1561,31 +1562,100 @@ fn steps() -> Vec<Step> {
             frames: 118,
             check: None,
         },
+        Step {
+            name: "102_haggle",
+            // Ten in the morning at the smithy: the dearest thing on Garr's shelf, the
+            // haggle panel over the trade, a stretch of an offer met half way, his patience
+            // down a notch.
+            enter: |w| {
+                to_hour(w, 10.0);
+                at_lane(w, [22.8, -7.2], [-1.0, -0.87], 1.8, -0.2);
+                do_soon(w, 4, |w| {
+                    purse_for_shots(w);
+                    if let Some(h) = hero(w)
+                        && let Some(mut bag) = w.get_mut::<engine_rpg::Belongings>(h)
+                    {
+                        bag.chits = bag.chits.max(900);
+                    }
+                    trade_with(w, "Garr Holm");
+                    let Some(item) = dearest_on_the_shelf(w) else {
+                        tracing::warn!("tour: nothing on Garr's shelf");
+                        return;
+                    };
+                    if let Some(mut ts) = w.get_resource_mut::<crate::hud::trade::TradeState>() {
+                        ts.selected = Some((crate::hud::trade::Side::Wares, item));
+                    }
+                    if let Err(e) = crate::haggle::open(w) {
+                        tracing::warn!("tour: no haggle: {e}");
+                        return;
+                    }
+                    let st = w.resource::<crate::haggle::HaggleState>().clone();
+                    let stretch = ((st.ask as f32) * (1.0 - st.give * 1.8)).floor() as u64;
+                    crate::haggle::offer(w, stretch);
+                    // Your next offer a step up from it, as the arrows would leave it.
+                    let mut st = w.resource_mut::<crate::haggle::HaggleState>();
+                    st.offer = stretch + (st.ask / 20).max(1);
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "103_bargain",
+            // His counter taken: the deal in the trade screen's list, "A bargain" toasted.
+            enter: |w| {
+                do_soon(w, 2, |w| {
+                    let st = w.resource::<crate::haggle::HaggleState>().clone();
+                    let price = st.last.and_then(|l| l.counter).unwrap_or(st.ask);
+                    crate::haggle::offer(w, price);
+                });
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "104_shut",
+            // Nine at night in the West End lane, the smithy dark: Garr is at the inn and his
+            // shop shut till seven.
+            enter: |w| {
+                to_hour(w, 21.0);
+                at_lane(w, [24.0, 1.2], [-1.0, -0.1], 5.0, -0.12);
+                do_soon(w, 6, |w| trade_with(w, "Garr Holm"));
+            },
+            frames: 36,
+            check: None,
+        },
     ]
 }
 
-/// The Valley's places known, Halfbell's not yet (found on walking up to its signpost).
+/// The dearest thing on the open trade's shelf.
+fn dearest_on_the_shelf(w: &mut World) -> Option<String> {
+    let m = w.get_resource::<crate::hud::trade::TradeState>()?.merchant;
+    let records = w.resource::<engine_rpg::RpgRecords>();
+    w.get::<engine_rpg::Merchant>(m)?
+        .stock
+        .iter()
+        .filter_map(|s| records.items.get(&s.item))
+        .max_by_key(|d| d.value_chits)
+        .map(|d| d.id.clone())
+}
+
+/// The Valley's places known but the farm's signpost (found on walking up to it), and
+/// Halfbell (to show the long road).
 fn knows_the_valley(w: &mut World) {
     let Some(h) = hero(w) else { return };
-    let known = ["farm", "village", "tavern", "westend"];
+    let known = ["village", "tavern", "westend", "halfbell"];
     w.entity_mut(h).insert(engine_rpg::Travels {
         known: known.iter().map(|k| k.to_string()).collect(),
         ..Default::default()
     });
 }
 
-/// Halfbell's signpost a step ahead and to the left, the crossroads and the gate past it.
-fn by_the_signpost(w: &mut World) {
-    let post = DVec3::new(18.8, 0.0, -244.6) - stage::Site::VALLEY.origin;
-    let feet = post + DVec3::new(-1.9, 0.0, -0.9);
-    at_place_pitched(
-        w,
-        DVec3::ZERO,
-        feet.to_array(),
-        [0.97, 0.0, 0.25],
-        3.4,
-        -0.1,
-    );
+/// The farm's signpost a step ahead and to the left, the road on past it.
+fn by_the_farm_post(w: &mut World) {
+    let post = DVec3::new(87.8, 0.0, -24.2) - stage::Site::VALLEY.origin;
+    let feet = post + DVec3::new(-1.4, 0.0, -4.6);
+    at_place_pitched(w, DVec3::ZERO, feet.to_array(), [0.3, 0.0, 0.95], 3.4, -0.1);
     shoulder(w, 0.75, -0.1);
 }
 
@@ -1611,6 +1681,7 @@ fn vessa_along(w: &mut World) {
         call(w, "rpg.give", json!({"item": "chit", "count": 40}));
         call(w, "rpg.recruit", json!({"who": v.to_bits(), "days": 2}));
     }
+    crate::party::arm(w, v);
     call(
         w,
         "npc.companion",
@@ -1626,6 +1697,21 @@ fn in_the_yard(w: &mut World) {
     at_place_pitched(w, crate::halfbell::HALFBELL, feet, f.to_array(), 3.2, -0.14);
     shoulder(w, 0.6, -0.12);
     vessa_waits(w);
+}
+
+/// Where Vessa Thorn is beside the player, and her companion state, for the shot's log.
+fn log_vessa(w: &mut World, step: &str) {
+    let h = hero(w).and_then(|h| w.get::<GlobalTransform>(h).map(|g| g.translation()));
+    let Some(v) = named(w, "Vessa Thorn") else {
+        tracing::info!("tour: {step}: no Vessa Thorn");
+        return;
+    };
+    let t = w.get::<Transform>(v).map(|t| t.translation);
+    let g = w.get::<GlobalTransform>(v).map(|g| g.translation());
+    let c = w
+        .get::<engine_npc::companion::Companion>(v)
+        .map(|c| format!("{c:?}"));
+    tracing::info!("tour: {step}: Vessa at {t:?} (global {g:?}), hero {h:?}, companion {c:?}");
 }
 
 /// Vessa Thorn ahead of the player in the yard and to the left, facing them, told to wait.
@@ -1648,12 +1734,14 @@ fn vessa_waits(w: &mut World) {
     let t = Transform::from_translation(at)
         .with_rotation(Quat::from_rotation_y((-back.x).atan2(-back.z) as f32));
     w.entity_mut(v).insert((t, GlobalTransform::from(t)));
+    crate::party::arm(w, v);
     let h = hero(w).map(|h| h.to_bits());
     call(
         w,
         "npc.companion",
         json!({"who": v.to_bits(), "leader": h, "command": "wait", "at": [at.x, at.y, at.z]}),
     );
+    log_vessa(w, "waits");
 }
 
 /// A loaf of Halfbell's lying at the player's feet, taken: theft, in front of whoever sees.
@@ -2773,6 +2861,16 @@ fn run(world: &mut World) {
         return;
     }
     if tour.waited >= step.frames {
+        // Where the companion stands as each party and road shot is taken.
+        if step
+            .name
+            .split('_')
+            .next()
+            .and_then(|n| n.parse::<u32>().ok())
+            .is_some_and(|n| (93..=101).contains(&n))
+        {
+            log_vessa(world, step.name);
+        }
         if let Some(check) = step.check {
             check(world);
         }

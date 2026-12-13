@@ -73,10 +73,12 @@ pub fn hand_across(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>
         match ev {
             RpgEvent::Joined { who, member, .. } => {
                 arm(world, member);
+                let essential = essential(world);
                 npc(
                     world,
                     "npc.companion",
-                    json!({"who": member.to_bits(), "leader": who.to_bits(), "command": "follow"}),
+                    json!({"who": member.to_bits(), "leader": who.to_bits(), "command": "follow",
+                           "essential": essential}),
                 );
             }
             // NPC AI let them go itself when they left.
@@ -143,11 +145,60 @@ pub fn keep_up(world: &mut World, mut next: Local<f64>) {
             continue;
         }
         arm(world, e);
+        let essential = essential(world);
         npc(
             world,
             "npc.companion",
-            json!({"who": e.to_bits(), "leader": h.to_bits(), "command": "follow"}),
+            json!({"who": e.to_bits(), "leader": h.to_bits(), "command": "follow",
+                   "essential": essential}),
         );
+    }
+}
+
+/// Below Hard, a companion can't die: at no health they go down, and get up once the fight
+/// has moved on (NPC AI's essential companions). On Hard and up they can be killed.
+fn essential(world: &World) -> bool {
+    world
+        .get_resource::<engine::world::CombatDifficulty>()
+        .is_none_or(|d| d.tier < engine::world::DifficultyTier::Hard)
+}
+
+/// A companion down, and up again, said as a toast (`Update`).
+pub fn downed(world: &mut World, mut cursor: Local<MessageCursor<engine::world::StoryEvent>>) {
+    let Some(msgs) = world.get_resource::<Messages<engine::world::StoryEvent>>() else {
+        return;
+    };
+    let evs: Vec<(String, Option<Entity>)> = cursor
+        .read(msgs)
+        .filter(|e| e.kind == "companion_down" || e.kind == "companion_up")
+        .map(|e| (e.kind.clone(), e.actor))
+        .collect();
+    for (kind, who) in evs {
+        let Some(name) = who
+            .and_then(|e| world.get::<Name>(e))
+            .map(|n| n.as_str().to_string())
+        else {
+            continue;
+        };
+        if kind == "companion_down" {
+            toast::notify(
+                world,
+                ToastKind::Bad,
+                "heart",
+                "Down",
+                &format!("{name} is down"),
+                4.0,
+            );
+        } else {
+            toast::notify(
+                world,
+                ToastKind::Good,
+                "heart",
+                "",
+                &format!("{name} gets up"),
+                3.5,
+            );
+        }
     }
 }
 
@@ -821,7 +872,14 @@ pub fn register(app: &mut App) {
     );
     app.add_systems(
         Update,
-        (hand_across, keep_up, keys.after(flow::keys), actions).chain(),
+        (
+            hand_across,
+            keep_up,
+            downed,
+            keys.after(flow::keys),
+            actions,
+        )
+            .chain(),
     );
 }
 

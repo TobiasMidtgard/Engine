@@ -106,6 +106,22 @@ pub struct Merchant {
     pub stocked: bool,
     /// Buys stolen goods (a fence).
     pub fence: bool,
+    /// Trading hours, from and till (game hours; till may pass midnight). None: any time.
+    pub hours: Option<[f32; 2]>,
+    /// What the purse is filled back to at each restock (0: what it held at the first).
+    pub purse: u64,
+    /// Game hour of the last restock ([`crate::market::RESTOCK_H`]).
+    pub restocked_h: f64,
+    /// How many of each item they bought lately (wearing off), and when that was last worn.
+    pub glut: std::collections::BTreeMap<String, f32>,
+    pub glut_h: f64,
+    /// Patience with haggling (0..1), as of `patience_h`; won't haggle again before
+    /// `sulk_until_h`.
+    pub patience: f32,
+    pub patience_h: f64,
+    pub sulk_until_h: f64,
+    /// The market region whose prices they trade at (empty: their home place's).
+    pub region: String,
 }
 
 impl Default for Merchant {
@@ -118,6 +134,15 @@ impl Default for Merchant {
             seed: 0,
             stocked: false,
             fence: false,
+            hours: None,
+            purse: 0,
+            restocked_h: 0.0,
+            glut: Default::default(),
+            glut_h: 0.0,
+            patience: 1.0,
+            patience_h: 0.0,
+            sulk_until_h: 0.0,
+            region: String::new(),
         }
     }
 }

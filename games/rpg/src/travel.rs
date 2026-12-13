@@ -1036,8 +1036,11 @@ pub fn loose(world: &mut World, h: Entity, foes: &Foes) {
             call(
                 world,
                 "npc.spawn_animal",
+                // NPC AI's hunting pack: it circles you, lunges by turns, and breaks off
+                // when two are hurt or help comes.
                 json!({"species": "wolf", "position": [at.x, at.y, at.z],
-                       "herd": 800 + trips % 100, "range": 30.0, "name": format!("Road wolf {}", i + 1)}),
+                       "herd": 800 + trips % 100, "range": 30.0, "hunting": h.to_bits(),
+                       "name": format!("Road wolf {}", i + 1)}),
             );
         }
         return;

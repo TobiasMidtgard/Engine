@@ -19,11 +19,12 @@ use serde_json::Value;
 use crate::craft::RecipeDef;
 use crate::items::ItemDef;
 use crate::loot::LootList;
+use crate::market::MarketDef;
 use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 8] = [
+const BASE_FILES: [(&str, &str); 9] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -56,11 +57,15 @@ const BASE_FILES: [(&str, &str); 8] = [
         "records/rpg/outlooks.json",
         include_str!("../../../assets/records/rpg/outlooks.json"),
     ),
+    (
+        "records/rpg/markets.json",
+        include_str!("../../../assets/records/rpg/markets.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 8] = [
-    "item", "skill", "recipe", "origin", "keepsake", "loot", "faction", "outlook",
+pub const KINDS: [&str; 9] = [
+    "item", "skill", "recipe", "origin", "keepsake", "loot", "faction", "outlook", "market",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -77,6 +82,8 @@ pub struct RpgRecords {
     pub factions: BTreeMap<String, FactionDef>,
     /// How kinds of people weigh deeds.
     pub outlooks: BTreeMap<String, OutlookDef>,
+    /// What goods are worth in each region (by the region's name).
+    pub markets: BTreeMap<String, MarketDef>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -110,6 +117,7 @@ impl RpgRecords {
         r.loot = typed(records, "loot", &mut r.problems);
         r.factions = typed(records, "faction", &mut r.problems);
         r.outlooks = typed(records, "outlook", &mut r.problems);
+        r.markets = typed(records, "market", &mut r.problems);
         let mut order: Vec<(i64, String)> = records
             .of_kind("skill")
             .map(|rec| {
