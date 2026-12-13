@@ -98,6 +98,8 @@ fn flat_to(a: DVec3, b: DVec3) -> f64 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Crime {
     Trespass,
+    /// Passing as one of the watch in its colours, and seen through (the story's word).
+    Impersonation,
     Theft,
     Assault,
     /// A villager killed ([`crate::dead`]).
@@ -108,19 +110,21 @@ impl Crime {
     pub fn name(self) -> &'static str {
         match self {
             Crime::Trespass => "trespass",
+            Crime::Impersonation => "impersonation",
             Crime::Theft => "theft",
             Crime::Assault => "assault",
             Crime::Murder => "murder",
         }
     }
 
-    /// The crime a story word names (`theft`, `assault`, `trespass`; anything else is a
-    /// theft).
+    /// The crime a story word names (`theft`, `assault`, `trespass`, `murder`,
+    /// `impersonation`; anything else is a theft).
     pub fn named(name: &str) -> Crime {
         match name {
             "assault" => Crime::Assault,
             "murder" => Crime::Murder,
             "trespass" => Crime::Trespass,
+            "impersonation" => Crime::Impersonation,
             _ => Crime::Theft,
         }
     }
@@ -129,9 +133,10 @@ impl Crime {
     pub(crate) fn rank(self) -> u8 {
         match self {
             Crime::Trespass => 0,
-            Crime::Theft => 1,
-            Crime::Assault => 2,
-            Crime::Murder => 3,
+            Crime::Impersonation => 1,
+            Crime::Theft => 2,
+            Crime::Assault => 3,
+            Crime::Murder => 4,
         }
     }
 }
@@ -355,9 +360,15 @@ pub(crate) fn hear_crimes(
             "crime" => {
                 if let Some(culprit) = ev.actor {
                     disguises.blow(culprit);
+                    // A crime the story names (an impostor in watch colours), else a theft of
+                    // the item.
+                    let crime = match Crime::named(&ev.item) {
+                        Crime::Impersonation => Crime::Impersonation,
+                        _ => Crime::Theft,
+                    };
                     crimes.told.push(Told {
                         culprit,
-                        crime: Crime::Theft,
+                        crime,
                         item: ev.item.clone(),
                         felt: ev.target.filter(|t| residents.contains(*t)),
                     });
@@ -1011,9 +1022,10 @@ pub(crate) fn hue_want(
     // Shouting what it sees, so the hue goes on.
     if sees && now >= hue.next_shout && hue.role != HueRole::Warn {
         hue.next_shout = now + SHOUT_EVERY_S;
-        // (A killer is cried as one: "Murder!", not "Stop, thief!")
+        // (A killer is cried as one: "Murder!", not "Stop, thief!"; an impostor as one.)
         let line = match line_for(hue.role, false) {
             BarkLine::HueAndCry if hue.crime == Crime::Murder => BarkLine::Murder,
+            BarkLine::HueAndCry if hue.crime == Crime::Impersonation => BarkLine::NoWatchman,
             line => line,
         };
         barks.say(now, a.me, line, a.pos, noise);

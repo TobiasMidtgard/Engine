@@ -189,7 +189,7 @@ fn hiding_places(
 pub(crate) fn tend_play(
     p: &mut Plays,
     residents: &Query<crate::days::ResidentItem, Without<crate::dead::Dead>>,
-    free: &dyn Fn(&Resident, &crate::days::ResidentState) -> bool,
+    free: &dyn Fn(Entity, &Resident, &crate::days::ResidentState) -> bool,
     hides: &[(DVec3, String)],
     sight: &Sight,
     sheltered: &dyn Fn(DVec3) -> bool,
@@ -209,7 +209,7 @@ pub(crate) fn tend_play(
                 && !i.8
                 && i.9.is_none_or(|n| !n.active)
                 && i.10.is_none()
-                && free(i.1, i.2)
+                && free(i.0, i.1, i.2)
                 && !sheltered(i.3.translation + DVec3::Y)
         })
         .map(|i| {

@@ -120,6 +120,8 @@ pub enum BarkLine {
     Ferry,
     /// The ferryman answering a call: "Coming!"
     Coming,
+    /// A witness crying an impostor in the watch's colours: "That's no watchman!"
+    NoWatchman,
 }
 
 impl BarkLine {
@@ -178,6 +180,7 @@ impl BarkLine {
             BarkLine::ThankYou => "thank_you",
             BarkLine::Ferry => "ferry",
             BarkLine::Coming => "coming",
+            BarkLine::NoWatchman => "thats_no_watchman",
         }
     }
 }
