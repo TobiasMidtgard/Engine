@@ -1,0 +1,366 @@
+{
+ "_about": "Well takes (engine_audio::well): well_windlass, well_splash, bucket_fill, water_pour, bucket_slosh, bucket_down. Cut by scratchpad well/cut_well.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "well_windlass",
+   "calls": [
+    "well_windlass"
+   ],
+   "file": "audio/foley/well/aurea_well_windlass_491705.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 9.9,
+     "rms": 0.05559
+    },
+    {
+     "start": 12.0,
+     "end": 18.8,
+     "rms": 0.04255
+    },
+    {
+     "start": 21.0,
+     "end": 29.9,
+     "rms": 0.03575
+    }
+   ]
+  },
+  {
+   "species": "well_splash",
+   "calls": [
+    "well_splash"
+   ],
+   "file": "audio/foley/well/indirect_well_splash_448115.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 11.05,
+     "end": 12.3,
+     "rms": 0.0255
+    },
+    {
+     "start": 33.2,
+     "end": 34.1,
+     "rms": 0.02148
+    },
+    {
+     "start": 34.15,
+     "end": 35.1,
+     "rms": 0.02316
+    },
+    {
+     "start": 39.6,
+     "end": 40.8,
+     "rms": 0.01839
+    }
+   ]
+  },
+  {
+   "species": "well_splash",
+   "calls": [
+    "well_splash"
+   ],
+   "file": "audio/foley/well/macferret_20_well_splash_146947.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 2.75,
+     "end": 5.0,
+     "rms": 0.09078
+    }
+   ]
+  },
+  {
+   "species": "bucket_fill",
+   "calls": [
+    "bucket_fill"
+   ],
+   "file": "audio/foley/well/qubodup_bucket_fill_210424.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 4.3,
+     "end": 6.6,
+     "rms": 0.02491
+    },
+    {
+     "start": 13.6,
+     "end": 15.9,
+     "rms": 0.01977
+    },
+    {
+     "start": 21.5,
+     "end": 23.8,
+     "rms": 0.03483
+    }
+   ]
+  },
+  {
+   "species": "water_pour",
+   "calls": [
+    "water_pour"
+   ],
+   "file": "audio/foley/well/rsn267_water_pour_275370.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 9.3,
+     "end": 10.6,
+     "rms": 0.00241
+    },
+    {
+     "start": 15.0,
+     "end": 16.3,
+     "rms": 0.00204
+    },
+    {
+     "start": 22.0,
+     "end": 23.3,
+     "rms": 0.00137
+    }
+   ]
+  },
+  {
+   "species": "water_pour",
+   "calls": [
+    "water_pour"
+   ],
+   "file": "audio/foley/well/14g_panska_sosnam_water_pour_419406.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 1.8,
+     "rms": 0.03319
+    },
+    {
+     "start": 5.0,
+     "end": 6.3,
+     "rms": 0.03685
+    },
+    {
+     "start": 10.0,
+     "end": 11.3,
+     "rms": 0.03909
+    }
+   ]
+  },
+  {
+   "species": "bucket_slosh",
+   "calls": [
+    "bucket_slosh"
+   ],
+   "file": "audio/foley/well/supersplat1_bucket_slosh_388014.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.755,
+     "end": 1.355,
+     "rms": 0.05315,
+     "snr": 20.5
+    },
+    {
+     "start": 2.905,
+     "end": 3.34,
+     "rms": 0.03909,
+     "snr": 17.1
+    },
+    {
+     "start": 3.585,
+     "end": 4.185,
+     "rms": 0.05061,
+     "snr": 19.6
+    },
+    {
+     "start": 7.185,
+     "end": 7.785,
+     "rms": 0.05436,
+     "snr": 20.5
+    },
+    {
+     "start": 12.915,
+     "end": 13.515,
+     "rms": 0.08041,
+     "snr": 23.4
+    },
+    {
+     "start": 15.305,
+     "end": 15.905,
+     "rms": 0.03364,
+     "snr": 15.8
+    },
+    {
+     "start": 16.065,
+     "end": 16.57,
+     "rms": 0.02188,
+     "snr": 12.0
+    },
+    {
+     "start": 16.785,
+     "end": 17.08,
+     "rms": 0.02307,
+     "snr": 12.5
+    },
+    {
+     "start": 18.745,
+     "end": 19.04,
+     "rms": 0.01901,
+     "snr": 10.9
+    },
+    {
+     "start": 19.335,
+     "end": 19.6,
+     "rms": 0.01665,
+     "snr": 9.8
+    }
+   ]
+  },
+  {
+   "species": "bucket_slosh",
+   "calls": [
+    "bucket_slosh"
+   ],
+   "file": "audio/foley/well/rincewind87_bucket_slosh_165197.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.255,
+     "end": 1.7,
+     "rms": 0.02115,
+     "snr": 40.5
+    },
+    {
+     "start": 3.625,
+     "end": 3.94,
+     "rms": 0.02301,
+     "snr": 41.3
+    },
+    {
+     "start": 11.335,
+     "end": 11.69,
+     "rms": 0.05886,
+     "snr": 49.4
+    },
+    {
+     "start": 11.785,
+     "end": 12.38,
+     "rms": 0.06505,
+     "snr": 50.3
+    },
+    {
+     "start": 12.555,
+     "end": 12.85,
+     "rms": 0.02253,
+     "snr": 41.1
+    },
+    {
+     "start": 14.945,
+     "end": 15.21,
+     "rms": 0.01847,
+     "snr": 39.4
+    },
+    {
+     "start": 20.355,
+     "end": 20.68,
+     "rms": 0.02598,
+     "snr": 42.3
+    },
+    {
+     "start": 25.645,
+     "end": 25.97,
+     "rms": 0.02186,
+     "snr": 40.8
+    },
+    {
+     "start": 26.665,
+     "end": 27.02,
+     "rms": 0.02798,
+     "snr": 43.0
+    }
+   ]
+  },
+  {
+   "species": "bucket_down",
+   "calls": [
+    "bucket_down"
+   ],
+   "file": "audio/foley/well/indirect_bucket_down_448117.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.505,
+     "end": 1.92,
+     "rms": 0.02682,
+     "snr": 46.0
+    },
+    {
+     "start": 4.045,
+     "end": 4.59,
+     "rms": 0.02056,
+     "snr": 43.8
+    },
+    {
+     "start": 5.405,
+     "end": 5.82,
+     "rms": 0.037,
+     "snr": 49.1
+    },
+    {
+     "start": 11.335,
+     "end": 11.66,
+     "rms": 0.02775,
+     "snr": 46.3
+    },
+    {
+     "start": 12.465,
+     "end": 12.81,
+     "rms": 0.02195,
+     "snr": 44.3
+    },
+    {
+     "start": 14.815,
+     "end": 15.15,
+     "rms": 0.02319,
+     "snr": 44.9
+    },
+    {
+     "start": 15.965,
+     "end": 16.25,
+     "rms": 0.02175,
+     "snr": 44.2
+    },
+    {
+     "start": 17.155,
+     "end": 17.54,
+     "rms": 0.02689,
+     "snr": 46.2
+    },
+    {
+     "start": 18.265,
+     "end": 18.63,
+     "rms": 0.04647,
+     "snr": 50.8
+    },
+    {
+     "start": 20.745,
+     "end": 21.18,
+     "rms": 0.03902,
+     "snr": 49.5
+    },
+    {
+     "start": 23.145,
+     "end": 23.69,
+     "rms": 0.04631,
+     "snr": 51.1
+    },
+    {
+     "start": 24.535,
+     "end": 25.135,
+     "rms": 0.02113,
+     "snr": 44.0
+    }
+   ]
+  }
+ ]
+}

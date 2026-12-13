@@ -66,6 +66,7 @@ pub mod vehicle;
 mod water;
 pub mod wav;
 pub mod wedding;
+pub mod well;
 pub mod wolves;
 pub mod woods;
 pub mod work;
@@ -134,6 +135,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<crier::Criers>()
             .init_resource::<farming::Fields>()
             .init_resource::<disguise::Disguises>()
+            .init_resource::<well::Wells>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -259,6 +261,7 @@ impl Plugin for AudioPlugin {
                                 crier::crier_sounds,
                                 farming::field_sounds,
                                 disguise::disguise_sounds,
+                                well::well_sounds,
                             ),
                         ),
                     ),
@@ -476,6 +479,9 @@ pub struct AudioSettings {
     /// In disguise: the player's heart and held breath while one looks them over, the breath
     /// let out when talked past, the gasp and sting when seen through (`disguise.rs`).
     pub disguise: bool,
+    /// Fetching water: the bucket let down the well and wound up, dipped at the water's edge,
+    /// the pails sloshing home and set down (`well.rs`, from NPC AI's fetching).
+    pub well: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -549,6 +555,7 @@ impl Default for AudioSettings {
             crier: true,
             farming: true,
             disguise: true,
+            well: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

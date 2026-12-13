@@ -3338,3 +3338,81 @@ fn in_disguise_the_player_holds_their_breath_under_a_look_and_gasps_when_seen_th
     }
     assert!(app.world.resource::<Audio>().voice_count() < voices);
 }
+
+#[test]
+fn water_is_drawn_at_the_well_carried_sloshing_home_and_set_down() {
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let heard = |app: &App| -> Vec<String> {
+        let mut h: Vec<String> = app
+            .world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("well."))
+            .map(|c| c.name.clone())
+            .collect();
+        h.sort();
+        h.dedup();
+        h
+    };
+    // One draws at the well; one dips at the water's edge.
+    let mut p = AnimationParams::default();
+    p.set("draw", 1.0);
+    let drawer = app
+        .world
+        .spawn((p, Transform::from_xyz(4.0, 0.0, 0.0)))
+        .id();
+    let mut p = AnimationParams::default();
+    p.set("dip", 1.0);
+    let dipper = app
+        .world
+        .spawn((p, Transform::from_xyz(-5.0, 0.0, 2.0)))
+        .id();
+    app.world.write_message(AnimationTrigger {
+        entity: drawer,
+        name: "wind".into(),
+    });
+    app.update();
+    assert_eq!(heard(&app), vec!["well.dip", "well.draw"]);
+    app.update();
+    assert!(heard(&app).is_empty(), "one dip a dip");
+    // Called away mid-draw: the draw is let go.
+    let voices = app.world.resource::<Audio>().voice_count();
+    app.world
+        .get_mut::<AnimationParams>(drawer)
+        .unwrap()
+        .set("draw", 0.0);
+    for _ in 0..60 {
+        app.update();
+    }
+    assert!(app.world.resource::<Audio>().voice_count() < voices);
+    // Carrying home: a slosh as they walk, none standing.
+    {
+        let mut p = app.world.get_mut::<AnimationParams>(dipper).unwrap();
+        p.set("dip", 0.0);
+        p.set("carry_water", 1.0);
+    }
+    let mut sloshes = 0;
+    for f in 0..120 {
+        if f >= 60 {
+            app.world
+                .get_mut::<Transform>(dipper)
+                .unwrap()
+                .translation
+                .x += 1.1 / 60.0;
+        }
+        app.update();
+        let n = heard(&app).iter().filter(|c| *c == "well.slosh").count();
+        assert!(f >= 60 || n == 0, "a slosh standing still");
+        sloshes += n;
+    }
+    assert!((1..=2).contains(&sloshes), "{sloshes} sloshes in 1.1 m");
+    app.world.write_message(AnimationTrigger {
+        entity: dipper,
+        name: "set_down_pails".into(),
+    });
+    app.update();
+    assert_eq!(heard(&app), vec!["well.set_down"]);
+}

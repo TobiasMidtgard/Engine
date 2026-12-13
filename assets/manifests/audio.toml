@@ -802,7 +802,6 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/betchkal/sounds/500646/"
 author = "betchkal"
 
-
 # One wolf's crying howl, close (Zoom H6).
 [[file]]
 path = "audio/animals/wolf/eminyildirim_541282.ogg"
@@ -2587,7 +2586,6 @@ source = "https://freesound.org/people/Processaurus/sounds/440087/"
 author = "Processaurus"
 # Town crier (grumble): A small theatre group disapproving.
 
-
 [[file]]
 path = "audio/foley/farming/silencyo_sickle_81721.ogg"
 url = "https://cdn.freesound.org/previews/81/81721_280284-hq.ogg"
@@ -2653,3 +2651,75 @@ source = "https://freesound.org/people/pfranzen/sounds/326351/"
 author = "pfranzen"
 # Farming (sheaf_drop): A bundle dropped on the ground.
 
+[[file]]
+path = "audio/foley/well/aurea_well_windlass_491705.ogg"
+url = "https://cdn.freesound.org/previews/491/491705_542096-hq.ogg"
+sha256 = "86b42b01318df3af0e9ddf446913cddc0ea44ccf4f0427b8040bc644587cc769"
+license = "CC0-1.0"
+source = "https://freesound.org/people/aUREa/sounds/491705/"
+author = "aUREa"
+# Well (well_windlass): A wooden crank with rope wound, like a well winch lifting a bucket.
+[[file]]
+path = "audio/foley/well/indirect_well_splash_448115.ogg"
+url = "https://cdn.freesound.org/previews/448/448115_6405049-hq.ogg"
+sha256 = "439bd50c4bfee670448d1b22a423f99a0f566a9ac5d1d77a1408765e8a827c44"
+license = "CC0-1.0"
+source = "https://freesound.org/people/indirect/sounds/448115/"
+author = "indirect"
+# Well (well_splash): A bucket dropped into a real well, heard from the top.
+[[file]]
+path = "audio/foley/well/macferret_20_well_splash_146947.ogg"
+url = "https://cdn.freesound.org/previews/146/146947_2587501-hq.ogg"
+sha256 = "55bfb5db54de3e5d4518827908bbbe169820aaed4adeb4a0b179ab2a0e8352bd"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/MacFerret_20/sounds/146947/"
+author = "MacFerret_20"
+# Well (well_splash): A stone dropped into the water at the bottom of a well (King's College, Aberdeen).
+[[file]]
+path = "audio/foley/well/qubodup_bucket_fill_210424.ogg"
+url = "https://cdn.freesound.org/previews/210/210424_71257-hq.ogg"
+sha256 = "dbf2adefcfa4c0b18dc9e89aa4b9c59e9c863a3fed3f8b1acdb3296b4f0ae5a3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/qubodup/sounds/210424/"
+author = "qubodup"
+# Well (bucket_fill): Rainwater scooped out of a water butt.
+[[file]]
+path = "audio/foley/well/rsn267_water_pour_275370.ogg"
+url = "https://cdn.freesound.org/previews/275/275370_2251150-hq.ogg"
+sha256 = "57d8be7aa2affb728176a1e08359adc70ffe4663700e3d6a60d202853a59f687"
+license = "CC0-1.0"
+source = "https://freesound.org/people/rsn267/sounds/275370/"
+author = "rsn267"
+# Well (water_pour): Water poured into a bucket.
+[[file]]
+path = "audio/foley/well/14g_panska_sosnam_water_pour_419406.ogg"
+url = "https://cdn.freesound.org/previews/419/419406_8364949-hq.ogg"
+sha256 = "1faa2d17cfc58b732e7bfa5f6c54799ec8c597f8cb565dcdc730c7def1ebf5cb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/14G_Panska_SosnaM/sounds/419406/"
+author = "14G_Panska_SosnaM"
+# Well (water_pour): Water poured into a bucket, dripping.
+[[file]]
+path = "audio/foley/well/supersplat1_bucket_slosh_388014.ogg"
+url = "https://cdn.freesound.org/previews/388/388014_3376993-hq.ogg"
+sha256 = "de4838969d07013d5ea101fced5c7926682ced3a8e6d2e0326705533a851485e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/supersplat1/sounds/388014/"
+author = "supersplat1"
+# Well (bucket_slosh): Water sloshed around in a bucket.
+[[file]]
+path = "audio/foley/well/rincewind87_bucket_slosh_165197.ogg"
+url = "https://cdn.freesound.org/previews/165/165197_2984779-hq.ogg"
+sha256 = "f48b6bd5d1acfab8e33a1dcc38600afc3abb615d362c988f989dfb8b67f21dcc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rincewind87/sounds/165197/"
+author = "Rincewind87"
+# Well (bucket_slosh): Water sloshing in a metal pot.
+[[file]]
+path = "audio/foley/well/indirect_bucket_down_448117.ogg"
+url = "https://cdn.freesound.org/previews/448/448117_6405049-hq.ogg"
+sha256 = "36f9924052e40beaf79ea30e12a4fa1f70b920ec108437dbb59936df9a6d5984"
+license = "CC0-1.0"
+source = "https://freesound.org/people/indirect/sounds/448117/"
+author = "indirect"
+# Well (bucket_down): A full bucket set down hard on a hard surface.
