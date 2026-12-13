@@ -2717,6 +2717,35 @@ fn a_companion_tuts_at_a_theft_once_and_one_far_off_is_not_heard() {
 }
 
 #[test]
+fn a_trip_is_heard_in_the_dark_and_robbers_break_cover_ahead() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    let hero = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)))
+        .id();
+    for (kind, item) in [("travel", ""), ("waylaid", "robbers"), ("discover", "")] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(hero),
+            place: "farm".into(),
+            item: item.into(),
+            amount: 3.0,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let msgs = app.world.resource::<Messages<AudioCue>>();
+    let mut heard: Vec<String> = msgs
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("road."))
+        .map(|c| c.name.clone())
+        .collect();
+    heard.sort();
+    assert_eq!(heard, vec!["road.ambush", "road.arrived", "road.robbers"]);
+}
+
+#[test]
 fn a_ferryman_hauling_is_heard_until_he_stops() {
     use engine_world::animation::AnimationParams;
     let mut app = app();
