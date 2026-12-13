@@ -51,6 +51,11 @@ pub struct FuelBehavior {
     pub smoke_darkness: f32,
     /// Embers thrown per second per burning square meter.
     pub embers: f32,
+    /// Smoke it gives per kg burned, as a share of `FireSettings::smoke_yield` (wood's).
+    /// Fine dry grass burns fast and clean in the open air (some 8 to 15 g of particles per
+    /// kg against wood's 20 to 30, by emission-factor surveys of savanna and grassland fires),
+    /// so its smoke is a thinner veil than a log pile's.
+    pub smoke_share: f32,
 }
 
 impl FuelKind {
@@ -63,6 +68,7 @@ impl FuelKind {
                 glow_secs: 0.0,
                 smoke_darkness: 0.3,
                 embers: 0.0,
+                smoke_share: 0.0,
             },
             FuelKind::Grass => FuelBehavior {
                 burn_secs: 7.0,
@@ -71,6 +77,7 @@ impl FuelKind {
                 glow_secs: 4.0,
                 smoke_darkness: 0.35,
                 embers: 0.4,
+                smoke_share: 0.4,
             },
             FuelKind::Litter => FuelBehavior {
                 burn_secs: 25.0,
@@ -79,6 +86,7 @@ impl FuelKind {
                 glow_secs: 30.0,
                 smoke_darkness: 0.45,
                 embers: 0.3,
+                smoke_share: 0.6,
             },
             FuelKind::Brush => FuelBehavior {
                 burn_secs: 35.0,
@@ -87,6 +95,7 @@ impl FuelKind {
                 glow_secs: 30.0,
                 smoke_darkness: 0.55,
                 embers: 1.5,
+                smoke_share: 0.8,
             },
             FuelKind::Wood => FuelBehavior {
                 burn_secs: 150.0,
@@ -95,6 +104,7 @@ impl FuelKind {
                 glow_secs: 240.0,
                 smoke_darkness: 0.6,
                 embers: 1.0,
+                smoke_share: 1.0,
             },
             // Burn time follows the puddle's depth (`Cell::burn_secs`); this is a typical
             // Molotov puddle's. Petrol floats on water, so a wet ground hardly damps it.
@@ -105,6 +115,7 @@ impl FuelKind {
                 glow_secs: 1.5,
                 smoke_darkness: 0.9,
                 embers: 0.0,
+                smoke_share: 1.0,
             },
         }
     }

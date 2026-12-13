@@ -209,7 +209,9 @@ humidity, temperature), `SurfaceLayers` (wetness, puddles, snow), `Ground`, `Wat
 Writes: `HeatField` (°C, decays when nothing keeps it hot), `SurfaceLayers::scorch` (so
 foliage can show burnt grass), `SmokeEmission` (per 2 × 2 m block of burning ground and per
 burning object, with mass, temperature and darkness: white steam from wet fuel, dark smoke
-from wood), `DamageEvent` (kind `Fire`) for anything with `FireVulnerable` or a
+from wood; burning ground gives `smoke_yield` times its fuel's `smoke_share`, 0.4 for fast,
+clean-burning grass, so a grass front's smoke is a veil the flames and hills show through),
+`DamageEvent` (kind `Fire`) for anything with `FireVulnerable` or a
 `CharacterController` standing in flames, `WindField` updrafts over big fires,
 `Combustible::state` (owners react: foliage swaps a burnt tree, destruction drops a beam),
 `Portal::open`/`glass` (windows that broke and doors that burnt through stand open).

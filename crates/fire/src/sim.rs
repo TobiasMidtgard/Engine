@@ -976,10 +976,12 @@ pub fn emit_outputs(
                         }
                         let b = c.kind.behavior();
                         hrr += c.hrr * area;
+                        // (Weighed by how smoky the fuel burns: the smoke it gives.)
                         consumed += c.hrr * area
                             / (crate::field::HEAT_OF_COMBUSTION
                                 * crate::field::COMBUSTION_EFFICIENCY)
-                            * dt;
+                            * dt
+                            * b.smoke_share;
                         glow += c.glow;
                         darkness += b.smoke_darkness;
                         moisture += c.effective_moisture();
