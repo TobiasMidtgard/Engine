@@ -295,6 +295,8 @@ fn main() {
             Some("purge") => scripts::purge_shots(dir, false),
             Some("purge_before") => scripts::purge_shots(dir, true),
             Some("purge_hob") => scripts::purge_hob_shots(dir),
+            Some("road") => scripts::road_shots(dir, false),
+            Some("road_before") => scripts::road_shots(dir, true),
             Some("case_before") => scripts::case_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),

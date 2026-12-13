@@ -21824,6 +21824,955 @@ fn purge_before_moments() -> Vec<LiveMoment> {
     ]
 }
 
+// ------------------------------------------------------------------ round 55: on the road
+
+/// The market square's signpost in the yard (SHOT-ONLY: the RPG puts its signposts in the
+/// Valley), Ewan Dray's cart against the back wall, Kit Fenn of the Chartered Road by the
+/// watch's post, Ostrow off the green, and the open ground past the courtyard's walls where the
+/// road to Halfbell is waylaid.
+const ROAD_POST: DVec3 = DVec3::new(9.2, 0.0, 0.4);
+const ROAD_CART: DVec3 = DVec3::new(7.6, 0.0, -2.6);
+const ROAD_EWAN: DVec3 = DVec3::new(6.0, 0.0, -1.0);
+const ROAD_KIT: DVec3 = DVec3::new(10.6, 0.0, 2.6);
+const ROAD_OSTROW: DVec3 = DVec3::new(-2.4, 0.0, 5.4);
+const ROAD_AMBUSH: DVec3 = DVec3::new(15.0, 0.6, 12.5);
+/// The RPG's waystations as the shots stand them in (id, name, region, road km).
+const ROAD_STATIONS: [(&str, &str, &str, f64); 6] = [
+    ("westend", "the West End", "the Valley", 0.0),
+    ("village", "the market square", "the Valley", 0.0),
+    ("tavern", "the tavern", "the Valley", 0.0),
+    ("farm", "the Ostrow farm", "the Valley", 1.8),
+    ("halfbell", "Halfbell", "the Bell Road", 8.8),
+    ("burnt_mill", "the Burnt Mill", "the Bell Foothills", 12.9),
+];
+
+/// The RPG's travel, homes and purse as the road's talk asks for them (rpg.waystations,
+/// discover, travel, ambush, pay, give, buy_home), SHOT-ONLY: the editor has no RPG. The player
+/// knows the Valley's four waystations; a trip whose road a story's ambush waits on (or one
+/// forced) is waylaid on the open ground past the walls, two highwaymen in the way.
+#[derive(Resource, Clone, Default)]
+struct RoadStandIn(Value);
+
+/// The road shots' state.
+#[derive(Resource, Default)]
+struct RoadShot {
+    /// When the cart's hour came (law clock seconds).
+    waylaid: Option<f64>,
+}
+
+fn road_here(world: &mut World) -> Option<&'static str> {
+    let at = live_player_at(world)?;
+    (DVec3::new(at.x - ROAD_POST.x, 0.0, at.z - ROAD_POST.z).length() <= 12.0).then_some("village")
+}
+
+/// Two highwaymen on the road, facing the player (stand-in bodies, SHOT-ONLY: the RPG's
+/// waylaying spawns NPC AI's).
+fn road_highwaymen(world: &mut World) {
+    if named_entity(world, "Highwayman 1").is_some() {
+        return;
+    }
+    for (i, off) in [DVec3::new(1.2, 0.0, 2.2), DVec3::new(-1.6, 0.0, 2.6)]
+        .into_iter()
+        .enumerate()
+    {
+        let feet = DVec3::new(ROAD_AMBUSH.x, 0.0, ROAD_AMBUSH.z) + off;
+        let face = DVec3::new(ROAD_AMBUSH.x - feet.x, 0.0, ROAD_AMBUSH.z - feet.z);
+        let e = world
+            .spawn((
+                Name::new(format!("Highwayman {}", i + 1)),
+                Transform::from_translation(feet)
+                    .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32)),
+                engine_script::quest_world::Talk::default(),
+            ))
+            .id();
+        world.spawn((
+            Name::new(format!("Highwayman {} (stand-in body)", i + 1)),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(if i == 0 { 0x5a2a2a } else { 0x4a3a2a }),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+fn road_stand_in_rpg(world: &mut World) {
+    world.insert_resource(RoadStandIn(json!({
+        "known": ["westend", "village", "tavern", "farm"], "ambush": null, "trips": [],
+        "paid": [], "given": 0
+    })));
+    fn tell(w: &mut World, kind: &str, item: &str, place: &str) {
+        let me = engine_script::quest_world::player(w);
+        w.write_message(engine::world::StoryEvent {
+            kind: kind.into(),
+            actor: me,
+            target: me,
+            item: item.into(),
+            place: place.into(),
+            amount: 1.0,
+        });
+    }
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.waystations", "SHOT-ONLY stand-in", "{}", |w, _| {
+        let here = road_here(w);
+        let s = w.resource::<RoadStandIn>().0.clone();
+        let list: Vec<Value> = ROAD_STATIONS
+            .iter()
+            .map(|(id, name, region, km)| {
+                json!({"id": id, "name": name, "region": region, "road_km": km,
+                       "known": s["known"].as_array().is_some_and(|k| k.iter().any(|x| x == id)),
+                       "here": here == Some(*id)})
+            })
+            .collect();
+        Ok(json!({"from": here, "waystations": list}))
+    });
+    apis.register("rpg.discover", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<RoadStandIn>();
+        let id = args["id"].clone();
+        let known = s.0["known"].as_array_mut().ok_or("known")?;
+        let new = !known.contains(&id);
+        if new {
+            known.push(id);
+        }
+        Ok(json!({"ok": true, "new": new}))
+    });
+    apis.register("rpg.travel", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let to = args["to"].as_str().unwrap_or_default().to_string();
+        let from = road_here(w).ok_or("Find a signpost to set out from.")?;
+        let force = {
+            let mut s = w.resource_mut::<RoadStandIn>();
+            s.0["trips"]
+                .as_array_mut()
+                .ok_or("trips")?
+                .push(args.clone());
+            if s.0["ambush"]["to"] == to {
+                let k = s.0["ambush"]["kind"].as_str().map(str::to_string);
+                s.0["ambush"] = Value::Null;
+                k
+            } else {
+                args["waylaid"].as_str().map(str::to_string)
+            }
+        };
+        tell(w, "travel", "", &to);
+        if let Some(k) = &force {
+            road_highwaymen(w);
+            fence_put_player(w, ROAD_AMBUSH, ROAD_AMBUSH + DVec3::new(0.0, 0.0, 2.4));
+            tell(w, "waylaid", k, &to);
+        }
+        Ok(json!({"from": from, "to": to, "waylaid": force}))
+    });
+    apis.register("rpg.ambush", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<RoadStandIn>();
+        if args["clear"] == true {
+            s.0["ambush"] = Value::Null;
+        } else if args["to"].is_string() {
+            s.0["ambush"] = json!({"to": args["to"], "kind": args["kind"]});
+        }
+        Ok(json!({"armed": !s.0["ambush"].is_null(), "to": s.0["ambush"]["to"]}))
+    });
+    apis.register("rpg.pay", "SHOT-ONLY stand-in", "{}", |w, args| {
+        if let Some(p) = w.resource_mut::<RoadStandIn>().0["paid"].as_array_mut() {
+            p.push(args.clone());
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.give", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<RoadStandIn>();
+        if args["item"] == "chit" {
+            let n = s.0["given"].as_u64().unwrap_or(0) + args["count"].as_u64().unwrap_or(1);
+            s.0["given"] = json!(n);
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.buy_home", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let home = args["home"].as_str().unwrap_or_default().to_string();
+        let _ = call_api(
+            w,
+            "story.facts",
+            json!({"set": {format!("home_{home}"): 1}}),
+        );
+        Ok(json!({"ok": true}))
+    });
+}
+
+/// The signpost, Ewan Dray's cart and the road's folk (stand-in bodies).
+fn road_props(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    film_block(
+        world,
+        editor,
+        "Signpost",
+        ROAD_POST + DVec3::new(0.0, 1.2, 0.0),
+        Vec3::new(0.14, 2.4, 0.14),
+        0.0,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    for (i, (yaw, y)) in [(0.5f32, 2.1), (-0.9, 1.75)].into_iter().enumerate() {
+        film_block(
+            world,
+            editor,
+            &format!("Signpost arm {}", i + 1),
+            ROAD_POST + DVec3::new(0.0, y, 0.0),
+            Vec3::new(1.1, 0.22, 0.05),
+            yaw,
+            StandardMaterial::hex(0xb89a64),
+        );
+    }
+    film_block(
+        world,
+        editor,
+        "Carter's cart",
+        ROAD_CART + DVec3::new(0.0, 0.8, 0.0),
+        Vec3::new(1.5, 0.45, 2.8),
+        0.25,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    film_block(
+        world,
+        editor,
+        "Carter's cart load",
+        ROAD_CART + DVec3::new(0.0, 1.3, 0.2),
+        Vec3::new(1.3, 0.55, 1.6),
+        0.25,
+        StandardMaterial::hex(0x8a7a5a),
+    );
+    for (i, side) in [-0.85f64, 0.85].into_iter().enumerate() {
+        let off = DVec3::new(side * 0.25f64.cos(), 0.0, -side * 0.25f64.sin());
+        film_block(
+            world,
+            editor,
+            &format!("Cart wheel {}", i + 1),
+            ROAD_CART + off + DVec3::new(0.0, 0.5, 0.0),
+            Vec3::new(0.12, 1.0, 1.0),
+            0.25,
+            StandardMaterial::hex(0x5a4430),
+        );
+    }
+    for (name, tag, hex, at) in [
+        ("Ewan Dray", "carter", 0x7a5a3a, ROAD_EWAN),
+        ("Kit Fenn", "courier", 0x3a6a8a, ROAD_KIT),
+        ("Ostrow", "farmer", 0x8a7a4a, ROAD_OSTROW),
+    ] {
+        let face = DVec3::new(3.0 - at.x, 0.0, 5.0 - at.z);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(at)
+                .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32)),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script road` (`road_before`): round 55,
+/// on the road, in the law shots' market yard by day, the RPG's travel stood in (SHOT-ONLY).
+/// Gerda Lowe doesn't know the way to Halfbell and names Kit Fenn, who tells it for two chits;
+/// Kit sells the Road's letter, Ewan Dray a seat on his three o'clock cart. Cobb Marsh asks
+/// where the player is bound (SHOT-ONLY: asked through the story's API when the shot wants him
+/// to; by himself he asks anyone passing who knows his roads), and so does Hild Saddler. At
+/// three the cart sets out, and the road Cobb sold is waylaid; robbed (SHOT-ONLY: the fight's
+/// outcome told as the RPG tells it), a highwayman frightened into it names Cobb, the reeve
+/// holds him for the court on the robber's word, and Kit pays what the letter covers. Ostrow
+/// offers the old paddock. Before this round the same people have none of it to say.
+pub fn road_shots(dir: String, before: bool) -> ShotScript {
+    let moments = if before {
+        road_before_moments()
+    } else {
+        road_moments()
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, true, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            road_props(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 9.5;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 80.0 - engine_npc::trades::MARKET_DAY as f64,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
+        });
+        standing_stand_in_rpg(world);
+        road_stand_in_rpg(world);
+        fence_put_player(world, WORD_PLAYER, LAW_STALL);
+        let _ = call_api(world, "story.quests", json!({}));
+        let _ = call_api(world, "story.road", json!({"act": "quiet"}));
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(RoadShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: Some(if before { "conversation" } else { "road" }),
+            ..Default::default()
+        });
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(
+            DVec3::new(4.5, 2.6, 10.0),
+            LAW_STALL + DVec3::new(1.0, 0.8, 3.0),
+        ),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..3600 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The shared talk with `who`, the Story tab on `file` (way.yarn, home.yarn) where their
+/// topics are; before this round, on talk.yarn.
+fn road_talk(world: &mut World, who: &str, file: &str) -> bool {
+    if !standing_talk(world, who) {
+        return false;
+    }
+    if !case_before(world) {
+        crate::story::open(world, file);
+    }
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The house on the old paddock built (SHOT-ONLY: the RPG's `home_<id>_standing` fact, as its
+/// building would set it). Always true.
+fn road_house_stands(world: &mut World) -> bool {
+    let _ = call_api(
+        world,
+        "story.facts",
+        json!({"set": {"home_old_paddock_standing": 1}}),
+    );
+    true
+}
+
+fn road_way_talk(world: &mut World, who: &str) -> bool {
+    road_talk(world, who, "dialogue/shared/way.yarn")
+}
+
+/// The asker puts their question (SHOT-ONLY: through the story's API; by themselves they ask
+/// whoever passes), the player before them, the Story tab on way.yarn.
+fn road_asked_by(world: &mut World, who: &str) -> bool {
+    let Some(at) =
+        named_entity(world, who).and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+    else {
+        return false;
+    };
+    let toward = DVec3::new(2.0 - at.x, 0.0, 4.0 - at.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    fence_put_player(world, DVec3::new(at.x, 0.6, at.z) + toward * 1.4, at);
+    let _ = call_api(world, "story.stop", json!({}));
+    let _ = call_api(world, "story.road", json!({"act": "ask", "who": who}));
+    crate::story::open(world, "dialogue/shared/way.yarn");
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The story's road (null before this round).
+fn road_state(world: &mut World) -> Value {
+    call_api(world, "story.road", json!({})).unwrap_or_default()
+}
+
+/// Waits for the cart by the signpost: the hours pass to just before three, then on to it.
+fn road_wait_for_cart(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    fence_put_player(world, ROAD_POST + DVec3::new(-1.4, 0.6, 1.2), ROAD_EWAN);
+    let leaves = road_state(world)["bookings"][0]["leaves_h"].as_f64();
+    if let Some(leaves) = leaves {
+        purge_pass_until(world, leaves + 0.02);
+    } else {
+        purge_pass_to(world, 15.02);
+    }
+    let now = law_now(world);
+    world.resource_mut::<RoadShot>().waylaid = Some(now);
+    case_show(world, Some("road"))
+}
+
+/// Before this round: the player sets out for Halfbell from the signpost at three, and is
+/// waylaid (the stood-in RPG's roll, forced).
+fn road_set_out_before(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    fence_put_player(world, ROAD_POST + DVec3::new(-1.4, 0.6, 1.2), ROAD_EWAN);
+    purge_pass_to(world, 15.02);
+    let _ = call_api(world, "rpg.discover", json!({"id": "halfbell"}));
+    let _ = call_api(
+        world,
+        "rpg.travel",
+        json!({"to": "halfbell", "waylaid": "bandits", "along": 0.6}),
+    );
+    case_show(world, Some("conversation"))
+}
+
+/// Robbed by the first highwayman (SHOT-ONLY: the fight's outcome, told as the RPG tells it).
+fn road_robbed(world: &mut World) -> bool {
+    let robber = named_entity(world, "Highwayman 1");
+    let me = engine_script::quest_world::player(world);
+    world.write_message(engine::world::StoryEvent {
+        kind: "robbed".into(),
+        actor: robber,
+        target: me,
+        item: String::new(),
+        place: "halfbell".into(),
+        amount: 20.0,
+    });
+    case_show(world, Some("road"))
+}
+
+/// The cart's hour has come and gone (the trip waylaid), a moment after.
+fn road_after_cart(world: &mut World) -> bool {
+    let now = law_now(world);
+    let at = world.resource::<RoadShot>().waylaid.unwrap_or(now);
+    now - at > 2.0 && named_entity(world, "Highwayman 1").is_some()
+}
+
+/// Ewan Dray and his cart, from the yard, the player gone.
+fn road_cart_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        ROAD_EWAN + DVec3::new(2.4, 2.0, 5.4),
+        ROAD_CART + DVec3::new(-0.8, 0.9, 0.6),
+    )
+}
+
+/// The road past the walls: the player and the two in their way.
+fn road_ambush_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        ROAD_AMBUSH + DVec3::new(4.6, 1.8, -3.6),
+        ROAD_AMBUSH + DVec3::new(-0.2, 0.2, 1.6),
+    )
+}
+
+/// The cell, Cobb Marsh in it.
+fn road_cell_view(world: &mut World) -> (DVec3, DVec3) {
+    law_cell_view(world)
+}
+
+fn road_moments() -> Vec<LiveMoment> {
+    vec![
+        // Gerda Lowe asked the way.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && road_way_talk(w, "Gerda Lowe"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_00_the_way_to_halfbell",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "The way to Halfbell?", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_01_ask_kit_fenn",
+            when: |w| {
+                (case_said(w, "Halfbell? Never been") && case_since(w) > 2.5)
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Kit Fenn knows it, for two chits.
+        LiveMoment {
+            name: "",
+            when: |w| road_way_talk(w, "Kit Fenn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "The way to Halfbell?", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_02_two_chits",
+            when: case_options,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Here.", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_03_the_way_told",
+            when: |w| {
+                (case_said(w, "You'll see the signpost") && case_since(w) > 1.5)
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // His letter.
+        LiveMoment {
+            name: "",
+            when: |w| road_way_talk(w, "Kit Fenn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "About the Road's letter.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_04_the_roads_letter",
+            when: case_options,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I'll buy one", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Ewan Dray's cart.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && road_way_talk(w, "Ewan Dray"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Passage to Halfbell.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_05_a_seat_on_the_cart",
+            when: case_options,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I'll take a seat", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_06_booked",
+            when: |w| {
+                (case_said(w, "Be by the signpost") && case_since(w) > 1.5) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Cobb Marsh asks where the player is bound.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && road_asked_by(w, "Cobb Marsh"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_07_where_are_you_bound",
+            when: case_options,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Halfbell.", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_08_halfbell",
+            when: |w| {
+                (case_said(w, "Halfbell! Long walk") && case_since(w) > 1.5) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Hild Saddler only likes to know.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && road_asked_by(w, "Hild Saddler"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_options(w) && case_choose(w, "Halfbell.", None)) || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_09_she_asks_too",
+            when: |w| {
+                (case_said(w, "Halfbell! Long walk") && case_since(w) > 2.5) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Three o'clock: the cart sets out, and the road Cobb sold is waylaid.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && road_wait_for_cart(w),
+            camera: road_cart_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_10_up_you_get",
+            when: |w| {
+                purge_barked(w, "Up you get")
+                    || purge_barked(w, "All aboard")
+                    || case_since(w) > 20.0
+            },
+            camera: road_cart_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: road_after_cart,
+            camera: road_ambush_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_11_they_were_waiting",
+            when: |w| case_since(w) > 3.0 && road_robbed(w),
+            camera: road_ambush_view,
+            layout: story_layout,
+        },
+        // A highwayman, frightened, names who sold the road.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && road_way_talk(w, "Highwayman 1"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Who told you", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_12_who_told_you",
+            when: case_options,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Somebody did", Some(true)) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_13_cobb_marsh",
+            when: |w| {
+                (case_said(w, "Cobb Marsh. Sold us") && case_since(w) > 2.0) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The reeve holds him on it.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && road_way_talk(w, "Aldous Penn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Cobb Marsh sold my road", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_14_an_approvers_word",
+            when: |w| {
+                (case_said(w, "Cobb Marsh will be in the lockup") && case_since(w) > 1.5)
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && case_show(w, Some("case")),
+            camera: road_cell_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_15_held",
+            when: |w| case_since(w) > 3.0,
+            camera: road_cell_view,
+            layout: story_layout,
+        },
+        // The letter pays.
+        LiveMoment {
+            name: "",
+            when: |w| road_way_talk(w, "Kit Fenn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I was robbed under", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_16_the_letter_pays",
+            when: |w| {
+                (case_said(w, "There. And the letter's spent") && case_since(w) > 1.5)
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Ostrow's old paddock.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && road_talk(w, "Ostrow", "dialogue/shared/home.yarn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "About the old paddock.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_17_the_old_paddock",
+            when: case_options,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I'll buy it.", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_18_yours_fence_and_all",
+            when: |w| {
+                (case_said(w, "It's yours, fence and all") && case_since(w) > 2.0)
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The house stands (SHOT-ONLY: the RPG's building is stood in by its fact), and Ostrow
+        // brings bread and salt.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_since(w) > 1.0
+                    && road_house_stands(w)
+                    && road_talk(w, "Ostrow", "dialogue/shared/home.yarn")
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w)
+                    && case_choose(w, "The house on the paddock is standing.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_19_bread_and_salt",
+            when: case_options,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The road, all of it.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && case_show(w, Some("road")),
+            camera: road_cart_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55_20_on_the_road",
+            when: |w| case_since(w) > 3.0,
+            camera: road_cart_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+fn road_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && road_talk(w, "Gerda Lowe", ""),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55b_00_gerda",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && road_talk(w, "Kit Fenn", ""),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55b_01_kit_fenn",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && road_talk(w, "Ewan Dray", ""),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55b_02_ewan_dray",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && road_talk(w, "Cobb Marsh", ""),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55b_03_cobb_marsh",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && road_set_out_before(w),
+            camera: road_ambush_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_since(w) > 2.0 && named_entity(w, "Highwayman 1").is_some() && road_robbed(w)
+            },
+            camera: road_ambush_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55b_04_waylaid",
+            when: |w| case_since(w) > 3.0,
+            camera: road_ambush_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && road_talk(w, "Highwayman 1", ""),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r55b_05_the_highwayman",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

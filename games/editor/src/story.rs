@@ -2790,6 +2790,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     rumour_panel(ui, world, tab);
     purge_panel(ui, world, tab);
     companion_panel(ui, world, tab);
+    road_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -3002,15 +3003,20 @@ fn conversation(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab, playin
     }
     heading(ui, "💬 Conversation");
     // This file's conversation, else one going on in another file (talking to someone while a
-    // quest is open), with a link to open its file.
-    let run = live(world, tab).run.or_else(|| {
-        let elsewhere = world
-            .get_resource::<StoryRuns>()?
+    // quest is open), with a link to open its file. One going on that began after this file's
+    // last one ended wins (a talk back at its topics after a node of this file).
+    let mine = live(world, tab).run;
+    let going = |w: &World| {
+        w.get_resource::<StoryRuns>()?
             .runs
             .iter()
             .rev()
             .find(|x| !x.bark && !x.done)
-            .cloned()?;
+            .cloned()
+    };
+    let mine = mine.filter(|m| !m.done || going(world).is_none_or(|g| g.id < m.id));
+    let run = mine.or_else(|| {
+        let elsewhere = going(world)?;
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.label(theme::dim("in"));
@@ -3729,6 +3735,9 @@ fn case_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
         });
         let from = if c.victim.is_empty() {
             String::new()
+        } else if c.crime == engine_script::case::ABETTING {
+            // A road sold: the traveller is the one waylaid, not robbed of the road.
+            format!(", {} waylaid", c.victim)
         } else {
             format!(" from {}", c.victim)
         };
@@ -4381,6 +4390,239 @@ fn purge_pips(ui: &mut egui::Ui, p: &engine_script::purge::Purgation) {
         } else {
             painter.circle_stroke(c, 5.5, egui::Stroke::new(1.4, theme::TEXT_DIM));
         }
+    }
+}
+
+/// On the road (engine_script::road, Round 55; the RPG's travel): the road as a strip, the
+/// waystations on it (found ones filled; a road sold marked), the ways told, a cart booked, the
+/// Road's letter, who asked where the player was bound and what came of a road sold.
+fn road_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::case::hour_words;
+    use engine_script::road::{Road, days_words, stations};
+    let Some(r) = world.get_resource::<Road>().cloned() else {
+        return;
+    };
+    if r.ways.is_empty()
+        && r.bookings.is_empty()
+        && r.letters.is_empty()
+        && r.told.is_empty()
+        && r.sold.is_empty()
+    {
+        return;
+    }
+    let st = stations(world);
+    let now = engine_script::quest_world::game_hours(world);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "On the road")).response;
+    if tab.scroll_to.as_deref() == Some("road") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1a, 0x1b, 0x17))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x8a, 0x74, 0x48)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if !st.is_empty() {
+            road_strip(ui, &st, &r);
+        }
+        for b in r.bookings.iter().rev().take(1) {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("{}'s cart", b.master))
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                // Set out, and waylaid all the same on a road sold.
+                let sold = r
+                    .sold
+                    .iter()
+                    .any(|s| s.to == b.to && s.sprung_h >= b.leaves_h - 0.1 && s.state != "armed");
+                let (s, c) = match b.state.as_str() {
+                    "booked" => ("booked".to_string(), WHEN),
+                    "gone" if sold => (
+                        "set out, and waylaid: the road was sold".to_string(),
+                        ODDS_BAD,
+                    ),
+                    "gone" => ("set out: nothing waits by chance".to_string(), ODDS_GOOD),
+                    "missed" => ("missed: the fee kept".to_string(), ODDS_BAD),
+                    _ => (format!("couldn't go: {}", b.why), ODDS_BAD),
+                };
+                ui.label(RichText::new(s).strong().color(c));
+            });
+            ui.label(
+                RichText::new(format!(
+                    "{} to {}, leaving {}, a seat {} chits.",
+                    b.from_name,
+                    b.to_name,
+                    hour_words(b.leaves_h),
+                    b.fee
+                ))
+                .color(theme::TEXT),
+            );
+        }
+        for l in r.letters.iter().rev().take(1) {
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(&l.name).strong().size(15.0).color(SPEAKER));
+                let (s, c) = match l.state.as_str() {
+                    "" => (format!("good {}", days_words(l.until_h - now)), ODDS_GOOD),
+                    "owed" => (format!("robbed under it: {} chits owed", l.owed), WHEN),
+                    "paid" => (format!("paid {} chits: spent", l.paid), ODDS_GOOD),
+                    _ => ("lapsed".to_string(), theme::TEXT_DIM),
+                };
+                ui.label(RichText::new(s).strong().color(c));
+            });
+            ui.label(
+                RichText::new(format!(
+                    "Of {}: pays one robbery on {}, at {}.",
+                    l.seller,
+                    l.covers.join(", "),
+                    l.pays_at.join(" or ")
+                ))
+                .color(theme::TEXT),
+            );
+        }
+        if !r.told.is_empty() {
+            ui.separator();
+            ui.label(RichText::new("Asked where you were bound").color(theme::TEXT_DIM));
+        }
+        for t in r.told.iter().rev().take(4) {
+            let sold = r
+                .sold
+                .iter()
+                .any(|s| s.informer == t.who && s.to == t.to && s.state != "armed");
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(10.0);
+                ui.label(RichText::new(&t.who).strong().color(if sold {
+                    ODDS_BAD
+                } else {
+                    theme::TEXT
+                }));
+                ui.label(RichText::new(format!("told: {}", t.to_name)).color(theme::TEXT));
+            });
+        }
+        for s in r.sold.iter().rev().take(2) {
+            if s.state == "armed" || s.state == "lapsed" {
+                continue;
+            }
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("The road to {} sold", s.to_name))
+                        .strong()
+                        .size(15.0)
+                        .color(ODDS_BAD),
+                );
+                let (w, c) = match s.state.as_str() {
+                    "sprung" => ("they were waiting: who knew?".to_string(), WHEN),
+                    "named" => (format!("{} named {}", s.named_by, s.informer), SPOT_COOL),
+                    "held" => (format!("{} held for the court", s.informer), ODDS_GOOD),
+                    "paid" => (format!("{} paid the loss", s.informer), ODDS_GOOD),
+                    _ => (format!("{} let off", s.informer), theme::TEXT_DIM),
+                };
+                ui.label(RichText::new(w).strong().color(c));
+            });
+            let mut line = format!("Suspects: everyone told ({})", s.suspects.join(", "));
+            if s.loss > 0 {
+                line += &format!("; robbed of {} chits by {}", s.loss, s.robbed_by);
+            }
+            ui.label(RichText::new(line).color(theme::TEXT));
+        }
+        for w in r.ways.iter().rev().take(2) {
+            ui.label(
+                RichText::new(format!(
+                    "{} told the way to {}{}",
+                    w.who,
+                    w.to_name,
+                    if w.coin > 0 {
+                        format!(" ({} chits)", w.coin)
+                    } else {
+                        String::new()
+                    }
+                ))
+                .color(theme::TEXT),
+            );
+        }
+        for note in r.notes.iter().rev().take(3) {
+            ui.label(RichText::new(note).small().color(theme::TEXT_DIM));
+        }
+    });
+}
+
+/// The road as a strip: the waystations in road order on a line, found ones filled, the one the
+/// player stands by ringed, a road sold to a band in red, the cart booked as an arrow.
+fn road_strip(
+    ui: &mut egui::Ui,
+    st: &[engine_script::road::Station],
+    r: &engine_script::road::Road,
+) {
+    let w = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(w, 64.0), Sense::hover());
+    let painter = ui.painter();
+    let n = st.len().max(2);
+    let x_of = |i: usize| rect.min.x + 14.0 + (w - 28.0) * i as f32 / (n - 1) as f32;
+    let y = rect.min.y + 26.0;
+    painter.line_segment(
+        [Pos2::new(x_of(0), y), Pos2::new(x_of(n - 1), y)],
+        egui::Stroke::new(2.0, Color32::from_rgb(0x6e, 0x5e, 0x40)),
+    );
+    let idx = |id: &str| st.iter().position(|s| s.id == id);
+    // A road sold: the road into its waystation red, a cross where the band waits on it.
+    for s in r.sold.iter().filter(|s| s.state != "lapsed") {
+        if let Some(j) = idx(&s.to).filter(|&j| j > 0) {
+            let a = Pos2::new(x_of(j - 1), y);
+            let b = Pos2::new(x_of(j), y);
+            painter.line_segment([a, b], egui::Stroke::new(4.0, ODDS_BAD));
+            let m = a + (b - a) * 0.6;
+            let k = 4.5;
+            let cross = egui::Stroke::new(2.0, theme::TEXT);
+            painter.line_segment([m + Vec2::new(-k, -k), m + Vec2::new(k, k)], cross);
+            painter.line_segment([m + Vec2::new(-k, k), m + Vec2::new(k, -k)], cross);
+        }
+    }
+    if let Some(b) = r.bookings.iter().rev().find(|b| b.state == "booked")
+        && let (Some(i), Some(j)) = (idx(&b.from), idx(&b.to))
+    {
+        let (a, c) = (Pos2::new(x_of(i), y - 9.0), Pos2::new(x_of(j), y - 9.0));
+        painter.arrow(a, c - a, egui::Stroke::new(2.0, WHEN));
+    }
+    for (i, s) in st.iter().enumerate() {
+        let c = Pos2::new(x_of(i), y);
+        if s.known {
+            painter.circle_filled(c, 6.0, SPEAKER);
+        } else {
+            painter.circle_filled(c, 6.0, Color32::from_rgb(0x1a, 0x1b, 0x17));
+            painter.circle_stroke(c, 5.5, egui::Stroke::new(1.4, theme::TEXT_DIM));
+        }
+        if s.here {
+            painter.circle_stroke(c, 10.0, egui::Stroke::new(1.6, ODDS_GOOD));
+        }
+        // Names below and above the road by turns, so neighbours don't run together.
+        let below = i % 2 == 0;
+        let align = match (i == 0, i + 1 == st.len(), below) {
+            (true, _, true) => egui::Align2::LEFT_TOP,
+            (true, _, false) => egui::Align2::LEFT_BOTTOM,
+            (_, true, true) => egui::Align2::RIGHT_TOP,
+            (_, true, false) => egui::Align2::RIGHT_BOTTOM,
+            (_, _, true) => egui::Align2::CENTER_TOP,
+            _ => egui::Align2::CENTER_BOTTOM,
+        };
+        let name = s.name.strip_prefix("the ").unwrap_or(&s.name);
+        painter.text(
+            Pos2::new(c.x, if below { y + 11.0 } else { y - 11.0 }),
+            align,
+            name,
+            egui::FontId::proportional(12.0),
+            if s.known {
+                theme::TEXT
+            } else {
+                theme::TEXT_DIM
+            },
+        );
     }
 }
 
