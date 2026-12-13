@@ -95,20 +95,20 @@ pub fn takes() -> &'static [TakeFile] {
 
 /// One step of a synthesised cry.
 #[derive(Debug, Clone, Copy)]
-enum Step {
+pub(crate) enum Step {
     Sing(f32, Syllable, f32),
     Bend(f32),
     Hush,
 }
 
 /// A child's voice, synthesised, a step at a time.
-struct Voice {
+pub(crate) struct Voice {
     singer: Singer,
-    steps: Vec<(f32, Step)>,
+    pub(crate) steps: Vec<(f32, Step)>,
     next: usize,
     t: f32,
     dt: f32,
-    gain: f32,
+    pub(crate) gain: f32,
 }
 
 impl Voice {
@@ -120,6 +120,11 @@ impl Voice {
             rough: r.range(0.05, 0.2),
             press,
         };
+        Self::with_throat(fs, throat, seed)
+    }
+
+    /// Anyone's voice: a grown-up's throat, a speaker's cast voice.
+    pub(crate) fn with_throat(fs: f32, throat: Throat, seed: u64) -> Self {
         Self {
             singer: Singer::new(fs, throat, seed),
             steps: Vec::new(),
@@ -133,7 +138,7 @@ impl Voice {
     /// Short syllables one after another: `count` of them from `at` s, `on` s each with `gap`
     /// s between, from `hz` falling by `fall` each, `loud` fading by `fade` each. When it ends.
     #[allow(clippy::too_many_arguments)]
-    fn pulses(
+    pub(crate) fn pulses(
         &mut self,
         at: f32,
         count: usize,
@@ -158,7 +163,7 @@ impl Voice {
         t
     }
 
-    fn sample(&mut self) -> f32 {
+    pub(crate) fn sample(&mut self) -> f32 {
         while let Some(&(at, step)) = self.steps.get(self.next) {
             if at > self.t {
                 break;

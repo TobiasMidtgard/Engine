@@ -13,6 +13,7 @@ pub mod blaze;
 #[cfg(test)]
 mod clips;
 pub mod combat;
+pub mod companions;
 pub mod crafting;
 pub mod crowd;
 pub mod daze;
@@ -118,6 +119,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<funeral::Funerals>()
             .init_resource::<daze::Daze>()
             .init_resource::<wedding::Weddings>()
+            .init_resource::<companions::Companions>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -234,6 +236,7 @@ impl Plugin for AudioPlugin {
                             alarm::alarm_sounds,
                             daze::daze_sounds,
                             wedding::wedding_sounds,
+                            companions::companion_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -421,6 +424,11 @@ pub struct AudioSettings {
     /// guests' cheer, grain pattering over the couple, the toast on the green (`wedding.rs`,
     /// from the `wedded` and `shower` story events and the guests' triggers).
     pub weddings: bool,
+    /// Companions: what a follower makes of what you do, in their own voice (a hum, a tut, a
+    /// sigh, a sharp breath at murder), their pack shouldered on joining and taken up on
+    /// leaving, an "a-hem" when the wage is due (`companions.rs`, from the RPG's party story
+    /// events).
+    pub companions: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -486,6 +494,7 @@ impl Default for AudioSettings {
             alarms: true,
             daze: true,
             weddings: true,
+            companions: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

@@ -2679,6 +2679,44 @@ fn a_wedding_rings_one_peal_and_eight_guests_cheer_as_one() {
 }
 
 #[test]
+fn a_companion_tuts_at_a_theft_once_and_one_far_off_is_not_heard() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    let player = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)))
+        .id();
+    let near = app
+        .world
+        .spawn((Name::new("Vessa Thorn"), Transform::from_xyz(1.0, 0.0, 0.5)))
+        .id();
+    let far = app.world.spawn(Transform::from_xyz(60.0, 0.0, 0.0)).id();
+    // A theft told twice (as a take and as a crime), and a far member's wage.
+    for (member, kind, deed, delta) in [
+        (near, "approval", "theft", -6.0),
+        (near, "approval", "theft", -6.0),
+        (far, "wage_due", "", 10.0),
+    ] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(player),
+            target: Some(member),
+            item: deed.into(),
+            amount: delta,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let msgs = app.world.resource::<Messages<AudioCue>>();
+    let heard: Vec<String> = msgs
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("companion."))
+        .map(|c| c.name.clone())
+        .collect();
+    assert_eq!(heard, vec!["companion.tuts"]);
+}
+
+#[test]
 fn a_ferryman_hauling_is_heard_until_he_stops() {
     use engine_world::animation::AnimationParams;
     let mut app = app();

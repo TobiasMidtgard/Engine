@@ -21,6 +21,8 @@ pub enum Vowel {
     U,
     /// The schwa of "uh".
     Uh,
+    /// The lips shut: a hum through the nose ("mm"), quiet above its low resonance.
+    M,
 }
 
 impl Vowel {
@@ -32,6 +34,7 @@ impl Vowel {
             Vowel::O => [570.0, 840.0, 2_410.0],
             Vowel::U => [440.0, 1_020.0, 2_240.0],
             Vowel::Uh => [640.0, 1_190.0, 2_390.0],
+            Vowel::M => [250.0, 1_350.0, 2_300.0],
         }
     }
 }
