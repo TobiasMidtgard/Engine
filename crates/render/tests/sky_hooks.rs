@@ -282,3 +282,37 @@ fn a_night_sky_exposed_for_lamps_shows_deep_blue_not_black() {
     eprintln!("day sky: {dr:.1} {dg:.1} {db:.1}");
     assert!(db > 60.0, "the day sky is dark ({db})");
 }
+
+#[test]
+fn an_overcast_night_sky_is_dark_grey_not_clear_blue() {
+    // The same night under a full overcast: the clouds hide the clear sky's blue, so a storm at
+    // night is no starry-blue vault but a dark grey one.
+    let mut clear = sky_app(30.0, 60.0, 130.0, 0.3, 4.0);
+    clear.world.insert_resource(engine_world::WeatherState {
+        cloud_cover: 0.0,
+        ..Default::default()
+    });
+    let mut overcast = sky_app(30.0, 60.0, 130.0, 0.3, 4.0);
+    overcast.world.insert_resource(engine_world::WeatherState {
+        cloud_cover: 0.97,
+        ..Default::default()
+    });
+    let (Some(clear), Some(overcast)) = (
+        render(&mut clear, "night_sky_clear"),
+        render(&mut overcast, "night_sky_overcast"),
+    ) else {
+        return;
+    };
+    let [r, g, b] = color_around(&clear, W / 2, H / 2);
+    let [or, og, ob] = color_around(&overcast, W / 2, H / 2);
+    eprintln!("night sky clear: {r:.1} {g:.1} {b:.1}, overcast: {or:.1} {og:.1} {ob:.1}");
+    assert!(b > 1.5 * r, "the clear night sky isn't blue: {r} {g} {b}");
+    assert!(
+        ob < 0.75 * b,
+        "the overcast night sky is as bright as a clear one: {ob} vs {b}"
+    );
+    assert!(
+        ob < 1.35 * or + 2.0,
+        "the overcast night sky is clear blue: {or} {og} {ob}"
+    );
+}

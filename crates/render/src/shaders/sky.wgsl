@@ -154,16 +154,27 @@ const NIGHT_SKY_SEEN: f32 = 0.02;
 // lamps or a fire, the sky's own light (a few thousandths of a candela a square meter) is ten
 // stops under and shows pure black, as a camera shows it; the eye looking up adapts to the sky
 // and sees a deep blue, brighter toward the horizon. A sky already brighter (moonlit with no
-// lamps about, dusk, day) is left as it is.
+// lamps about, dusk, day) is left as it is. Clouds hide the blue (`frame.weather.z`, the cloud
+// cover): an overcast night is a dark grey vault, OVERCAST_NIGHT_SHARE as bright, and a storm's
+// clouds lit by a flash are brighter than that and show as they are.
 @fragment
 fn fs_night_sky(in: FullscreenOut) -> @location(0) vec4<f32> {
     let night = frame.sky.y;
     if (night <= 0.0) { return vec4<f32>(0.0); }
     let up = saturate(dot(view_dir(in.uv), fog_up(vec3<f32>(0.0))));
     let seen = NIGHT_SKY_SEEN * (0.6 + 1.4 * pow(1.0 - up, 4.0)) * night;
-    // Deep blue, luminance 1.
-    return vec4<f32>(vec3<f32>(0.42, 0.55, 1.0) / 0.5554 * seen, 0.0);
+    let clear = 1.0 - smoothstep(0.4, 0.95, saturate(frame.weather.z));
+    // Deep blue under a clear sky, blue-grey under cloud; luminance 1 each.
+    let blue = vec3<f32>(0.42, 0.55, 1.0) / 0.5554;
+    let grey = vec3<f32>(0.78, 0.8, 0.88) / 0.8024;
+    let shade = mix(grey * OVERCAST_NIGHT_SHARE, blue, clear);
+    return vec4<f32>(shade * seen, 0.0);
 }
+
+// How bright the night sky shows under a full overcast, against a clear one: clouds hold back
+// the starlight and airglow but give back some of the lamps' light below them, so hills and
+// roofs still stand against a grey vault.
+const OVERCAST_NIGHT_SHARE: f32 = 0.6;
 
 @vertex
 fn vs_env(@builtin(vertex_index) i: u32) -> FullscreenOut {
