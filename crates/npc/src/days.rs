@@ -118,10 +118,12 @@ pub enum Activity {
     Proclaim,
     /// Standing round the town crier to hear the news ([`crate::crier`]).
     Hearken,
+    /// Fetching water from the well ([`crate::fetch`]).
+    Fetch,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 34] = [
+    pub const ALL: [Activity; 35] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -156,6 +158,7 @@ impl Activity {
         Activity::Laundry,
         Activity::Proclaim,
         Activity::Hearken,
+        Activity::Fetch,
     ];
 
     pub fn name(self) -> &'static str {
@@ -194,6 +197,7 @@ impl Activity {
             Activity::Laundry => "laundry",
             Activity::Proclaim => "proclaim",
             Activity::Hearken => "hearken",
+            Activity::Fetch => "fetch",
         }
     }
 
@@ -233,7 +237,8 @@ impl Activity {
             | Activity::Wedding
             | Activity::Laundry
             | Activity::Proclaim
-            | Activity::Hearken => Vec::new(),
+            | Activity::Hearken
+            | Activity::Fetch => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1910,6 +1915,7 @@ pub(crate) struct LawWorld<'w, 's> {
     laundry: ResMut<'w, crate::laundry::Laundry>,
     criers: ResMut<'w, crate::crier::Criers>,
     farming: ResMut<'w, crate::farming::Farming>,
+    fetching: ResMut<'w, crate::fetch::Wells>,
     rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
     boats: ResMut<'w, crate::boats::Boats>,
     boat_q: Query<'w, 's, (Entity, &'static crate::boats::FishingBoat)>,
@@ -2247,6 +2253,7 @@ pub(crate) fn live_days(
                                 && !law.funerals.busy(i.0)
                                 && !law.weddings.busy(i.0)
                                 && !law.laundry.busy(i.0)
+                                && !law.fetching.busy(i.0)
                                 && !law.criers.busy(i.0);
                             let mut households: Vec<String> =
                                 i.1.groups
@@ -2695,7 +2702,8 @@ pub(crate) fn live_days(
                             && !law.stocks.busy(i.0)
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
-                            && !law.laundry.busy(i.0);
+                            && !law.laundry.busy(i.0)
+                            && !law.fetching.busy(i.0);
                         let block = i.1.block_for(hour, day, wd);
                         let leisure = calm
                             && block.is_some_and(|b| {
@@ -2826,6 +2834,124 @@ pub(crate) fn live_days(
                 }
             }
         }
+        // Water from the well, morning and evening.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let part = crate::fetch::window(hour);
+            let folk: Vec<crate::fetch::Homebody> =
+                if part.is_none() && law.fetching.fetches.is_empty() {
+                    Vec::new()
+                } else {
+                    residents
+                        .iter()
+                        .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                        .map(|i| {
+                            let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                            let calm = !i.8
+                                && i.10.is_none()
+                                && i.2.alarm.is_none()
+                                && i.2.hue.is_none()
+                                && i.2.fright.is_none()
+                                && i.2.at_body.is_none()
+                                && i.2.mourning.is_none()
+                                && i.2.chat.is_none()
+                                && law.plays.of(i.0).is_none()
+                                && law.dances.of(i.0).is_none()
+                                && !law.taverns.busy(i.0)
+                                && !law.ferries.busy(i.0)
+                                && !law.boats.busy(i.0)
+                                && !law.stocks.busy(i.0)
+                                && !law.funerals.busy(i.0)
+                                && !law.weddings.busy(i.0)
+                                && !law.laundry.busy(i.0)
+                                && !law.criers.busy(i.0)
+                                && !law.farming.busy(i.0);
+                            let home = i.1.home.clone();
+                            let at_home = calm
+                                && !home.is_empty()
+                                && i.1.block_for(hour, day, wd).is_some_and(|b| {
+                                    let b = &i.1.schedule.blocks[b];
+                                    b.room == home && b.activity != Activity::Sleep
+                                });
+                            let house =
+                                i.1.groups
+                                    .iter()
+                                    .find(|g| g.starts_with("household."))
+                                    .cloned()
+                                    .or_else(|| (!home.is_empty()).then(|| format!("home:{home}")))
+                                    .unwrap_or_default();
+                            crate::fetch::Homebody {
+                                who: i.0,
+                                pos: i.3.translation,
+                                house,
+                                home,
+                                homemaker: i.1.groups.iter().any(|g| g == "trade.homemaker"),
+                                child: i.1.groups.iter().any(|g| g == "trade.child"),
+                                at_home,
+                                calm,
+                            }
+                        })
+                        .collect()
+                };
+            let due = law.fetching.due(&folk, day, hour, !raining);
+            if let Some(part) = part {
+                let ground = &w.ground;
+                for (house, who) in due {
+                    let Some(home) = folk.iter().find(|f| f.who == who).map(|f| f.home.clone())
+                    else {
+                        continue;
+                    };
+                    let door = indoors.and_then(|i| {
+                        i.portals_of(&home)
+                            .find(|p| p.portal.front.is_empty() || p.portal.back.is_empty())
+                            .map(|p| {
+                                let n = p.normal.as_dvec3();
+                                let out = if p.portal.back == home { n } else { -n };
+                                let out = out.with_y(0.0).normalize_or_zero();
+                                let c = DVec3::new(p.center.x, 0.0, p.center.z) + out * 1.0;
+                                (DVec3::new(c.x, ground.height(c).unwrap_or(0.0), c.z), out)
+                            })
+                    });
+                    let Some((door, out)) = door else {
+                        law.fetching.pass(&house, day, part);
+                        continue;
+                    };
+                    let well = wells
+                        .iter()
+                        .filter(|p| flat_dist(**p, door) < crate::fetch::WATER_M)
+                        .min_by(|a, b| flat_dist(**a, door).total_cmp(&flat_dist(**b, door)))
+                        .map(|p| crate::fetch::Source::Well(*p));
+                    let source = well.or_else(|| {
+                        law.waterside
+                            .edges()
+                            .filter(|e| flat_dist(e.at, door) < crate::fetch::WATER_M)
+                            .min_by(|a, b| flat_dist(a.at, door).total_cmp(&flat_dist(b.at, door)))
+                            .map(|e| crate::fetch::Source::Edge(e.at, e.out.as_dvec3()))
+                    });
+                    match source {
+                        Some(src) => law
+                            .fetching
+                            .begin(&house, who, src, door, out, day, part, now),
+                        None => law.fetching.pass(&house, day, part),
+                    }
+                }
+            }
+            law.fetching.tend(&folk, now, !raining, &mut events);
+            for (who, at, line) in std::mem::take(&mut law.fetching.said) {
+                law.barks.say(now, who, line, at, &mut law.noise);
+            }
+            for (who, name) in std::mem::take(&mut law.fetching.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.fetching.let_go() {
+                if let Ok(mut i) = residents.get_mut(e) {
+                    crate::fetch::calm(i.7.as_deref_mut());
+                }
+            }
+        }
         // The fields: sowing, weeding, the harvest, as the season wants.
         {
             let (hour, day) = (clock.hour(), clock.day());
@@ -2866,6 +2992,7 @@ pub(crate) fn live_days(
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
+                            && !law.fetching.busy(i.0)
                             && !law.criers.busy(i.0);
                         if !calm {
                             return None;
@@ -2943,6 +3070,7 @@ pub(crate) fn live_days(
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
+                            && !law.fetching.busy(i.0)
                             && !law.criers.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
@@ -3053,6 +3181,7 @@ pub(crate) fn live_days(
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
+                            && !law.fetching.busy(i.0)
                             && !law.criers.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
@@ -3097,6 +3226,7 @@ pub(crate) fn live_days(
             let funerals = &law.funerals;
             let weddings = &law.weddings;
             let laundry = &law.laundry;
+            let fetching = &law.fetching;
             let free = |e: Entity, who: &Resident, st: &ResidentState| {
                 !raining
                     && waterside.of(e).is_none()
@@ -3104,6 +3234,7 @@ pub(crate) fn live_days(
                     && !funerals.busy(e)
                     && !weddings.busy(e)
                     && !laundry.busy(e)
+                    && !fetching.busy(e)
                     && st.alarm.is_none()
                     && st.hue.is_none()
                     && st.fright.is_none()
@@ -3158,6 +3289,7 @@ pub(crate) fn live_days(
                             && !law.funerals.busy(i.0)
                             && !law.weddings.busy(i.0)
                             && !law.laundry.busy(i.0)
+                            && !law.fetching.busy(i.0)
                             && !law.criers.busy(i.0)
                             && crate::merry::dance_hours(i.1, hour, day, wd)
                     })
@@ -3653,7 +3785,8 @@ pub(crate) fn live_days(
             || law.stocks.busy(me)
             || law.funerals.busy(me)
             || law.weddings.busy(me)
-            || law.laundry.busy(me);
+            || law.laundry.busy(me)
+            || law.fetching.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -3827,6 +3960,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::laundry::laundry_want(&law.laundry, &around, anim.as_deref_mut())
+            });
+            // Fetching water: to the well, in the line, drawing, carrying it home.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::fetch::fetch_want(&law.fetching, &around, anim.as_deref_mut())
             });
             // The town crier: crying the news, or standing round to hear it.
             let by_word = by_word.or_else(|| {

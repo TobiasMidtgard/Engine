@@ -31,6 +31,7 @@ pub mod faction;
 pub mod farming;
 pub mod features;
 pub mod ferry;
+pub mod fetch;
 pub mod funeral;
 pub mod grenade;
 pub mod guard;
@@ -177,6 +178,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<laundry::Laundry>()
             .init_resource::<crier::Criers>()
             .init_resource::<farming::Farming>()
+            .init_resource::<fetch::Wells>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()
