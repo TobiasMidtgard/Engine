@@ -20872,6 +20872,958 @@ fn word_moments(before: bool) -> Vec<LiveMoment> {
     ]
 }
 
+/// Hob Garrow, the follower the companions' shots hire (by the yard's gate, off the green).
+const PURGE_HOB: DVec3 = DVec3::new(7.6, 0.0, 10.4);
+/// Where the purgation and the penance are held in the yard: before the sanctuary shrine
+/// (SHOT-ONLY: the Valley's shrine on the green stands where the RPG builds the West End).
+const PURGE_AT: DVec3 = DVec3::new(4.0, 0.0, -2.2);
+
+/// The purge shots' state: when the oath's morning came, and whether the four were asked.
+#[derive(Resource, Default)]
+struct PurgeShot {
+    morning: Option<f64>,
+    asked: bool,
+    passes: usize,
+}
+
+/// The RPG's party as the story asks for it (rpg.hire_terms, recruit, party, approve,
+/// pay_wage, dismiss), SHOT-ONLY: the editor has no RPG. Hob Garrow asks 10 chits a day, likes
+/// drink and minds deceit; each change is told as the RPG tells it (companion_joins, approval,
+/// companion_parts).
+#[derive(Resource, Clone, Default)]
+struct PartyStandIn(Value);
+
+fn purge_stand_in_party(world: &mut World) {
+    world.insert_resource(PartyStandIn(json!({"members": [], "chits": 60, "paid": 0})));
+    fn who(w: &mut World, args: &Value) -> Result<(Entity, String), String> {
+        let e = match &args["who"] {
+            Value::Number(n) => Entity::from_bits(n.as_u64().unwrap_or(0)),
+            Value::String(s) => named_entity(w, s).ok_or("nobody")?,
+            _ => return Err("who?".into()),
+        };
+        let name = w
+            .get::<Name>(e)
+            .map(|n| n.as_str().to_string())
+            .unwrap_or_default();
+        Ok((e, name))
+    }
+    fn told(w: &mut World, kind: &str, target: Entity, item: &str, n: f64) {
+        let me = engine_script::quest_world::player(w);
+        w.write_message(engine::world::StoryEvent {
+            kind: kind.into(),
+            actor: me,
+            target: Some(target),
+            item: item.into(),
+            place: String::new(),
+            amount: n,
+        });
+    }
+    fn tier(a: i64) -> &'static str {
+        match a {
+            a if a < -20 => "Wary",
+            a if a < 25 => "Neutral",
+            a if a < 50 => "Friendly",
+            a if a < 80 => "Loyal",
+            _ => "Devoted",
+        }
+    }
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.hire_terms", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let (_, name) = who(w, &args)?;
+        if name != "Hob Garrow" {
+            return Ok(json!({"can": false, "why": "They won't travel with you."}));
+        }
+        let p = w.resource::<PartyStandIn>().0.clone();
+        let members = p["members"].as_array().cloned().unwrap_or_default();
+        let in_party = members.iter().any(|m| m["name"] == name);
+        let room = if members.is_empty() { 1 } else { 0 };
+        let can = !in_party && room > 0 && p["chits"].as_u64().unwrap_or(0) >= 10;
+        Ok(
+            json!({"kind": "follower", "wage": 10, "style": "tank", "in_party": in_party,
+                  "room_left": room, "can": can, "why": ""}),
+        )
+    });
+    apis.register("rpg.recruit", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let (e, name) = who(w, &args)?;
+        let days = args["days"].as_u64().unwrap_or(1);
+        {
+            let p = &mut w.resource_mut::<PartyStandIn>().0;
+            let have = p["chits"].as_u64().unwrap_or(0);
+            if have < 10 * days {
+                return Err(format!(
+                    "They ask {} chits, and you have {have}.",
+                    10 * days
+                ));
+            }
+            p["chits"] = json!(have - 10 * days);
+            if let Some(m) = p["members"].as_array_mut() {
+                m.push(
+                    json!({"name": name, "kind": "follower", "wage": 10, "approval": 0,
+                              "tier": "Neutral", "days_paid": days as f64, "due": false}),
+                );
+            }
+        }
+        told(w, "companion_joins", e, "", days as f64);
+        Ok(json!({"ok": true, "name": name}))
+    });
+    apis.register("rpg.party", "SHOT-ONLY stand-in", "{}", |w, _| {
+        let p = w.resource::<PartyStandIn>().0.clone();
+        Ok(json!({"members": p["members"], "room": 1}))
+    });
+    apis.register("rpg.approve", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let (e, name) = who(w, &args)?;
+        let deed = args["deed"].as_str().unwrap_or("story").to_string();
+        let delta = args["delta"].as_i64().unwrap_or(match deed.as_str() {
+            "deceit" => -6,
+            "drink" => 4,
+            _ => 0,
+        });
+        {
+            let p = &mut w.resource_mut::<PartyStandIn>().0;
+            let Some(m) = p["members"]
+                .as_array_mut()
+                .and_then(|ms| ms.iter_mut().find(|m| m["name"] == name))
+            else {
+                return Err("They aren't with you.".into());
+            };
+            let a = (m["approval"].as_i64().unwrap_or(0) + delta).clamp(-100, 100);
+            m["approval"] = json!(a);
+            m["tier"] = json!(tier(a));
+        }
+        if delta != 0 {
+            told(w, "approval", e, &deed, delta as f64);
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.pay_wage", "SHOT-ONLY stand-in", "{}", |_, args| {
+        Ok(json!({"ok": true, "chits": 10 * args["days"].as_u64().unwrap_or(1)}))
+    });
+    apis.register("rpg.dismiss", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let (e, name) = who(w, &args)?;
+        if let Some(m) = w.resource_mut::<PartyStandIn>().0["members"].as_array_mut() {
+            m.retain(|m| m["name"] != name);
+        }
+        told(w, "companion_parts", e, "dismissed", 0.0);
+        Ok(json!({"ok": true}))
+    });
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script purge`: round 54, clearing a
+/// name, in the word shots' yard and folk. What They Say has gone round (four hours passed at
+/// once) and Corwen is held on common fame, put to purgation: his oath and four neighbours of
+/// good report who swear with him, before the shrine at ten the next morning, before the
+/// noon court. The reeve says how; Edda (his own house), Rolf (a grudge) and Hild (she
+/// believes it) won't; Hild set right (the check forced to pass, SHOT-ONLY) will. Three more
+/// are asked through the story's API (SHOT-ONLY, as the talk asks). Next morning the four are
+/// sent to the shrine (NPC AI's errands), the oaths are said over their heads, and the reeve
+/// lets Corwen go. Gerda, traced as the source (SHOT-ONLY: through the API, as the R53 shots
+/// walk it), is put to penance and unsays it there the morning after. Then Hob Garrow is hired
+/// for three days' wage (the RPG's party stood in, SHOT-ONLY), and minds a lie told in front
+/// of him. `purge_before`: the same yard with the story as it was: the reeve has nothing to
+/// offer, Hob nothing to ask, and the noon court pillories Corwen.
+pub fn purge_shots(dir: String, before: bool) -> ShotScript {
+    let moments = if before {
+        purge_before_moments()
+    } else {
+        purge_moments()
+    };
+    purge_shots_of(dir, before, moments)
+}
+
+/// Only Hob Garrow's part of the purgation shots (hired, minding a lie): a quick look at the
+/// companions' talk and panel.
+pub fn purge_hob_shots(dir: String) -> ShotScript {
+    let mut moments = purge_moments();
+    let at = moments
+        .iter()
+        .position(|m| m.name == "r54_15_hob")
+        .map_or(0, |i| i.saturating_sub(1));
+    let hob = moments.split_off(at);
+    purge_shots_of(dir, false, hob)
+}
+
+fn purge_shots_of(dir: String, before: bool, moments: Vec<LiveMoment>) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, true, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            // Hob Garrow, by the gate.
+            let face = LAW_STALL - PURGE_HOB;
+            let e = editor::spawn_with(
+                world,
+                editor,
+                "Hob Garrow".into(),
+                vec![("Talk", json!({"tags": ["watch_off_duty"]}))],
+                Transform::from_translation(PURGE_HOB)
+                    .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32)),
+            );
+            world.spawn((
+                Name::new("Hob Garrow (stand-in body)"),
+                Transform::from_xyz(0.0, 0.6, 0.0),
+                MeshRenderer::new(
+                    Shape::Capsule {
+                        radius: 0.3,
+                        height: 1.2,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0x4a5a7a),
+                ),
+                ChildOf(e),
+            ));
+            // A lie for the party to see (SHOT-ONLY talk).
+            let _ = std::fs::create_dir_all(root.join("dialogue"));
+            let _ = std::fs::write(
+                root.join("dialogue/shot_lie.yarn"),
+                "title: Lie\n---\n_: You weren't at the shrine this morning.\n\
+                 -> I was. At the back, praying. #check:lie:6\n    _: Were you, now.\n===\n",
+            );
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 6.5;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 80.0 - engine_npc::trades::MARKET_DAY as f64,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
+        });
+        standing_stand_in_rpg(world);
+        purge_stand_in_party(world);
+        fence_put_player(world, WORD_PLAYER, LAW_STALL);
+        let _ = call_api(world, "story.quests", json!({}));
+        for (name, _, home, _, _) in WORD_FOLK {
+            let _ = call_api(
+                world,
+                "story.rumour",
+                json!({"act": "home", "who": name, "home": home}),
+            );
+        }
+        let _ = call_api(world, "story.quests", json!({"start": "what_they_say"}));
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(PurgeShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: Some(if before { "rumour" } else { "purge" }),
+            ..Default::default()
+        });
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(
+            DVec3::new(4.5, 2.6, 10.0),
+            LAW_STALL + DVec3::new(1.0, 0.8, 3.0),
+        ),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..4200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// Passes `hours` of game time (the words going round as it passes), the sky following.
+fn purge_pass(world: &mut World, hours: f64) {
+    let _ = call_api(
+        world,
+        "story.rumour",
+        json!({"act": "pass", "hours": hours}),
+    );
+    let h = world
+        .get_resource::<engine::world::GameClock>()
+        .map_or(10.0, |c| c.hour());
+    word_sky(world, h + hours);
+}
+
+/// On to the next `hour` o'clock.
+fn purge_pass_to(world: &mut World, hour: f64) {
+    let h = world
+        .get_resource::<engine::world::GameClock>()
+        .map_or(10.0, |c| c.hour());
+    purge_pass(world, (hour - h).rem_euclid(24.0));
+}
+
+/// The game's clock in hours since its first day (the story's hours: dues are counted on it).
+fn purge_clock(world: &World) -> f64 {
+    world
+        .get_resource::<engine::world::GameClock>()
+        .map_or(0.0, |c| c.total_hours())
+}
+
+/// On to `due` on the game's clock, hours since its first day (nothing once it is there: a
+/// moment asked again the next frame, the clock having jumped, waits no more).
+fn purge_pass_until(world: &mut World, due: f64) {
+    let left = due - purge_clock(world);
+    if left > 0.01 {
+        purge_pass(world, left);
+    }
+}
+
+/// When the reeve's court sits for Corwen, hours since the clock's first day.
+fn purge_court(world: &mut World) -> Option<f64> {
+    call_api(world, "story.case", json!({}))
+        .ok()
+        .and_then(|s| s["cases"].as_array().cloned())
+        .and_then(|cs| {
+            cs.iter()
+                .rev()
+                .find(|c| c["named"] == "Corwen" && c["held"] == true)
+                .and_then(|c| c["due_h"].as_f64())
+        })
+}
+
+/// An hour at a time (a frame apart, the words going round) until common fame holds Corwen,
+/// at most fourteen.
+fn purge_until_fame(world: &mut World) -> bool {
+    let famous = word_tin(world)["fame"] == "Corwen";
+    let passes = world.resource::<PurgeShot>().passes;
+    if famous || passes >= 14 {
+        return true;
+    }
+    purge_pass(world, 1.0);
+    world.resource_mut::<PurgeShot>().passes += 1;
+    false
+}
+
+/// The story's purgations and penances (null before this round).
+fn purge_state(world: &mut World) -> Value {
+    call_api(world, "story.purge", json!({})).unwrap_or_default()
+}
+
+fn purge_first(world: &mut World) -> Value {
+    purge_state(world)["purges"][0].clone()
+}
+
+/// Whether a line starting `needle` is being said over someone's head now.
+fn purge_barked(world: &mut World, needle: &str) -> bool {
+    call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["barks"].as_array().cloned())
+        .is_some_and(|b| {
+            b.iter()
+                .any(|x| x["text"].as_str().is_some_and(|t| t.starts_with(needle)))
+        })
+}
+
+/// The shared talk with `who`, the Story tab on purge.yarn (or companion.yarn) where their
+/// topics are.
+fn purge_talk(world: &mut World, who: &str, file: &str) -> bool {
+    if !standing_talk(world, who) {
+        return false;
+    }
+    if !case_before(world) {
+        crate::story::open(world, file);
+    }
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The three more who will swear, asked through the story's API (SHOT-ONLY: as the talk asks
+/// each), set right first where they believe it.
+fn purge_ask_the_rest(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    for who in ["Merrit Penn", "Cobb Marsh", "Una Vell", "Orm Saddler"] {
+        let p = purge_first(world);
+        let agreed = p["helpers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|h| h["state"] == "agreed")
+            .count();
+        if agreed >= 4 {
+            break;
+        }
+        let _ = call_api(world, "story.rumour", json!({"act": "right", "who": who}));
+        let _ = call_api(world, "story.purge", json!({"act": "ask", "who": who}));
+    }
+    world.resource_mut::<PurgeShot>().asked = true;
+    case_show(world, Some("purge"))
+}
+
+/// The morning of the oath: the purgation and the penance before the yard's shrine
+/// (SHOT-ONLY), and on to half past nine (those who agreed are sent there).
+fn purge_morning(world: &mut World) -> bool {
+    let at = PURGE_AT;
+    let _ = call_api(
+        world,
+        "story.purge",
+        json!({"act": "at", "word": "corwen_tin", "at": [at.x, at.y, at.z]}),
+    );
+    let _ = call_api(world, "story.stop", json!({}));
+    // Gerda traced as the word's source while it is still said (SHOT-ONLY: as word.yarn's
+    // "Who told you that?" walks it back), so she can be made to answer for it after.
+    let _ = call_api(
+        world,
+        "story.rumour",
+        json!({"act": "asked", "who": "Gerda Lowe"}),
+    );
+    // Half past nine on the morning of the oath (two hours before the court sits).
+    let due = purge_first(world)["due_h"].as_f64();
+    let court = purge_court(world);
+    engine::core::log::info!(
+        "purge shot: clock {:.2} h, oath due {due:?} h, court {court:?} h",
+        purge_clock(world)
+    );
+    match due.or(court.map(|c| c - 2.0)) {
+        Some(due) => purge_pass_until(world, due - 0.4),
+        None => purge_pass_to(world, 9.6),
+    }
+    fence_put_player(world, PURGE_AT + DVec3::new(4.2, 0.6, 4.6), PURGE_AT);
+    let now = law_now(world);
+    world.resource_mut::<PurgeShot>().morning = Some(now);
+    case_show(world, Some("purge"))
+}
+
+fn purge_morning_since(world: &World) -> f64 {
+    let now = law_now(world);
+    now - world
+        .get_resource::<PurgeShot>()
+        .and_then(|s| s.morning)
+        .unwrap_or(now)
+}
+
+/// Before the shrine, from the yard: the shrine, those gathered, the one swearing.
+fn purge_shrine_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        PURGE_AT + DVec3::new(3.6, 2.4, 6.4),
+        PURGE_AT + DVec3::new(-0.2, 0.8, -0.6),
+    )
+}
+
+/// Close on whoever is speaking over their head now (else the shrine).
+fn purge_bark_view(world: &mut World) -> (DVec3, DVec3) {
+    let who = call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["barks"].as_array().and_then(|b| b.last().cloned()))
+        .and_then(|b| b["speaker"].as_str().map(str::to_string))
+        .unwrap_or_default();
+    let Some(p) =
+        named_entity(world, &who).and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+    else {
+        return purge_shrine_view(world);
+    };
+    let toward = (DVec3::new(6.0, 0.0, 8.0) - p)
+        .with_y(0.0)
+        .normalize_or_zero();
+    (
+        p + toward * 4.6 + DVec3::new(0.8, 2.0, 0.0),
+        p + DVec3::Y * 1.1,
+    )
+}
+
+/// Hob Garrow and the player.
+fn purge_hob_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = named_entity(world, "Hob Garrow")
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(PURGE_HOB);
+    (p + DVec3::new(-3.4, 2.0, 3.6), p + DVec3::Y * 1.0)
+}
+
+/// The round 54 moments.
+fn purge_moments() -> Vec<LiveMoment> {
+    vec![
+        // Held on common fame, put to purgation: the panel.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && purge_until_fame(w) && case_show(w, Some("purge")),
+            camera: case_lockup_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_00_put_to_purgation",
+            when: |w| case_since(w) > 3.0,
+            camera: case_lockup_view,
+            layout: story_layout,
+        },
+        // The reeve says how.
+        LiveMoment {
+            name: "",
+            when: |w| purge_talk(w, "Aldous Penn", "dialogue/shared/purge.yarn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_01_the_reeve",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "About Corwen's purgation.", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: case_options,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Who can swear?", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_02_who_can_swear",
+            when: |w| case_heard(w, "And nobody who believes"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // His own house won't.
+        LiveMoment {
+            name: "",
+            when: |w| purge_talk(w, "Edda Brand", "dialogue/shared/purge.yarn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 2.0 && case_choose(w, "Will you swear for Corwen?", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_03_his_own_house",
+            when: |w| case_heard(w, "I'm of Corwen's own house"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // A grudge won't.
+        LiveMoment {
+            name: "",
+            when: |w| purge_talk(w, "Rolf Brisk", "dialogue/shared/purge.yarn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 2.0 && case_choose(w, "Will you swear for Corwen?", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_04_a_grudge",
+            when: |w| case_heard(w, "Swear for Corwen, who"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Hild believes it; set right, she will.
+        LiveMoment {
+            name: "",
+            when: |w| purge_talk(w, "Hild Saddler", "dialogue/shared/purge.yarn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 2.0 && case_choose(w, "Will you swear for Corwen?", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_05_she_believes_it",
+            when: |w| case_heard(w, "I'll not swear to what I've heard"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Heard anything?", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 2.0 && case_choose(w, "That's not how it was.", Some(true)))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 3.0 && case_choose(w, "Will you swear for Corwen?", None))
+                    || case_since(w) > 24.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_06_set_right_she_will",
+            when: |w| case_heard(w, "I will.") || case_heard(w, "I'll swear."),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Three more; who will and why the rest won't.
+        LiveMoment {
+            name: "",
+            when: purge_ask_the_rest,
+            camera: word_green_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_07_four_will_swear",
+            when: |w| case_since(w) > 1.5,
+            camera: word_green_view,
+            layout: story_layout,
+        },
+        // Next morning, before the shrine.
+        LiveMoment {
+            name: "",
+            when: purge_morning,
+            camera: purge_shrine_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if purge_morning_since(w) > 14.0
+                    && purge_first(w)["state"] == "open"
+                    && let Some(due) = purge_first(w)["due_h"].as_f64()
+                {
+                    purge_pass_until(w, due + 0.05);
+                }
+                purge_morning_since(w) > 15.0
+            },
+            camera: purge_shrine_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_08_corwens_oath",
+            when: |w| purge_barked(w, "I did not do it") || purge_morning_since(w) > 80.0,
+            camera: purge_shrine_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_09_they_swear",
+            when: |w| {
+                purge_barked(w, "I believe in my conscience")
+                    || purge_barked(w, "I know Corwen")
+                    || purge_morning_since(w) > 90.0
+            },
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_10_that_is_purgation",
+            when: |w| purge_barked(w, "With Corwen") || purge_morning_since(w) > 110.0,
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (purge_first(w)["state"] == "purged" && case_show(w, Some("purge")))
+                    || purge_morning_since(w) > 120.0
+            },
+            camera: purge_shrine_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_11_purged",
+            when: |w| case_since(w) > 1.5,
+            camera: purge_shrine_view,
+            layout: story_layout,
+        },
+        // Gerda answers for it.
+        LiveMoment {
+            name: "",
+            when: |w| purge_talk(w, "Aldous Penn", "dialogue/shared/purge.yarn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 2.0
+                    && case_choose(w, "Gerda Lowe should answer for what was said.", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_12_penance",
+            when: |w| case_heard(w, "Gerda Lowe does penance"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let _ = call_api(w, "story.stop", json!({}));
+                // The penance before the yard's shrine too (SHOT-ONLY).
+                let at = PURGE_AT;
+                let _ = call_api(
+                    w,
+                    "story.purge",
+                    json!({"act": "at", "word": "corwen_tin", "at": [at.x, at.y, at.z]}),
+                );
+                match purge_state(w)["penances"][0]["due_h"].as_f64() {
+                    Some(due) => purge_pass_until(w, due - 0.4),
+                    None => purge_pass_to(w, 8.6),
+                }
+                let now = law_now(w);
+                w.resource_mut::<PurgeShot>().morning = Some(now);
+                case_show(w, Some("purge"))
+            },
+            camera: purge_shrine_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                if purge_morning_since(w) > 12.0
+                    && purge_state(w)["penances"][0]["state"] == "due"
+                    && let Some(due) = purge_state(w)["penances"][0]["due_h"].as_f64()
+                {
+                    purge_pass_until(w, due + 0.05);
+                }
+                purge_morning_since(w) > 13.0
+            },
+            camera: purge_shrine_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_13_unsaid",
+            when: |w| purge_barked(w, "I said Corwen") || purge_morning_since(w) > 70.0,
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_14_forgiven",
+            when: |w| purge_barked(w, "Then it's unsaid") || purge_morning_since(w) > 80.0,
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        // Hob Garrow, hired.
+        LiveMoment {
+            name: "",
+            when: |w| purge_talk(w, "Hob Garrow", "dialogue/shared/companion.yarn"),
+            camera: purge_hob_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_15_hob",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Would you travel with me?", None) || case_since(w) > 20.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_16_his_terms",
+            when: case_options,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_choose(w, "Come along. Three days, paid now.", None) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_said(w, "Then I'll get my things") && case_since(w) > 1.5)
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_17_hired",
+            when: |w| {
+                ((purge_barked(w, "Paid and packed") || purge_barked(w, "Right. I'll walk"))
+                    || case_since(w) > 12.0)
+                    && case_show(w, Some("companion"))
+            },
+            camera: purge_hob_view,
+            layout: story_layout,
+        },
+        // A lie in front of him.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let _ = call_api(w, "story.stop", json!({}));
+                if !standing_talk(w, "Merrit Penn") {
+                    return false;
+                }
+                let _ = call_api(w, "story.stop", json!({}));
+                let _ = call_api(
+                    w,
+                    "story.start",
+                    json!({"path": "dialogue/shot_lie.yarn", "node": "Lie",
+                           "owner": "Merrit Penn"}),
+                );
+                // Hob at the player's shoulder, as a follower walks.
+                if let (Some(hob), Some(me)) = (named_entity(w, "Hob Garrow"), live_player_at(w)) {
+                    let at = DVec3::new(me.x + 1.3, 0.0, me.z + 1.1);
+                    engine_script::quest_world::put_feet(w, hob, at);
+                }
+                crate::story::open(w, "dialogue/shot_lie.yarn");
+                case_mark(w)
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 2.0 && case_choose(w, "I was. At the back", Some(true)))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54_18_he_minds_a_lie",
+            when: |w| {
+                ((purge_barked(w, "Lies come easy") || purge_barked(w, "Is that how you talk"))
+                    || case_since(w) > 12.0)
+                    && case_show(w, Some("companion"))
+            },
+            camera: purge_hob_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// The round 54 moments as the story was before it.
+fn purge_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && purge_until_fame(w) && case_show(w, Some("rumour")),
+            camera: case_lockup_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54b_00_held",
+            when: |w| case_since(w) > 3.0,
+            camera: case_lockup_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| purge_talk(w, "Aldous Penn", "dialogue/shared/talk.yarn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54b_01_the_reeve",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| purge_talk(w, "Hob Garrow", "dialogue/shared/talk.yarn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54b_02_hob",
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                let _ = call_api(w, "story.stop", json!({}));
+                // Ten o'clock on the court's morning (the oath's hour after this round).
+                let court = purge_court(w);
+                engine::core::log::info!(
+                    "purge before shot: clock {:.2} h, court {court:?} h",
+                    purge_clock(w)
+                );
+                match court {
+                    Some(c) => purge_pass_until(w, c - 1.95),
+                    None => purge_pass_to(w, 10.05),
+                }
+                case_mark(w)
+            },
+            camera: purge_shrine_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54b_03_nobody_at_the_shrine",
+            when: |w| case_since(w) > 4.0,
+            camera: purge_shrine_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                match purge_court(w) {
+                    Some(c) => purge_pass_until(w, c + 0.1),
+                    None => purge_pass_to(w, 12.1),
+                }
+                case_show(w, Some("rumour"))
+            },
+            camera: case_lockup_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r54b_04_pilloried",
+            when: |w| case_since(w) > 4.0,
+            camera: case_lockup_view,
+            layout: story_layout,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -348,8 +348,11 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         .size_range(260.0..=560.0)
         .show(ui, |ui| {
             ui.set_min_height(ui.available_height());
+            // Asked to show a panel, the list jumps to it: an animated scroll keeps its first
+            // target's timing, and in a slow or paused frame never gets there.
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
+                .animated(false)
                 .show(ui, |ui| side(ui, world, editor, &mut tab));
         });
     egui::CentralPanel::default()
@@ -2785,6 +2788,8 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     disguise_panel(ui, world, tab);
     case_panel(ui, world, tab);
     rumour_panel(ui, world, tab);
+    purge_panel(ui, world, tab);
+    companion_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -4195,6 +4200,318 @@ fn rumour_branch(
     for c in children {
         rumour_branch(ui, r, c, depth + 1, now_h, shown);
     }
+}
+
+/// Why someone will or won't swear, in words.
+fn purge_why_words(h: &engine_script::purge::Helper) -> String {
+    use engine_script::purge::HelperState;
+    match h.state {
+        HelperState::Sworn => "swore".into(),
+        HelperState::Missing => "agreed, and didn't come".into(),
+        HelperState::Agreed => "will swear: knows them".into(),
+        HelperState::Refused => match h.why.as_str() {
+            "kin" => "won't: of their own house".into(),
+            "spite" => format!("won't: a grudge (\"{}\")", h.grudge),
+            "accuser" => "won't: put the word about".into(),
+            "judge" => "won't: judges it".into(),
+            "believes" => "won't: believes what's said (set them right)".into(),
+            "ill_fame" => "won't: of ill fame themselves".into(),
+            "stranger" => "won't: doesn't know them".into(),
+            "dead" => "dead".into(),
+            w => format!("won't: {w}"),
+        },
+    }
+}
+
+/// Clearing a name (engine_script::purge, Round 54): each purgation (who swears to what, where
+/// and when; the oath-helpers asked, who will and why the rest won't, against how many the law
+/// asks), how it went, and the penance of whoever started the word.
+fn purge_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::case::hour_words;
+    use engine_script::purge::{HelperState, PenanceState, PurgeState, Purges};
+    use engine_script::rumour::subject_words;
+    let Some(ps) = world.get_resource::<Purges>().cloned() else {
+        return;
+    };
+    if ps.purges.is_empty() && ps.penances.is_empty() {
+        return;
+    }
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "Clearing a name")).response;
+    if tab.scroll_to.as_deref() == Some("purge") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1c, 0x1b, 0x18))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x7a, 0x6a, 0x3e)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        for (n, p) in ps.purges.iter().rev().take(2).enumerate() {
+            if n > 0 {
+                ui.separator();
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("{}'s purgation", subject_words(&p.who)))
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                let (state, color) = match p.state {
+                    PurgeState::Open => ("to swear".to_string(), WHEN),
+                    PurgeState::Gathering => ("gathering at the shrine".to_string(), WHEN),
+                    PurgeState::Swearing => ("swearing".to_string(), SPOT_COOL),
+                    PurgeState::Purged => ("purged: let go".to_string(), ODDS_GOOD),
+                    PurgeState::Failed => ("failed: held as if proved".to_string(), ODDS_BAD),
+                    PurgeState::Withdrawn => ("withdrawn".to_string(), theme::TEXT_DIM),
+                };
+                ui.label(RichText::new(state).strong().color(color));
+            });
+            ui.label(
+                RichText::new(format!(
+                    "Their oath that they didn't do it ({}), and oath-helpers of good report \
+                     who swear they believe it: at {}, {}.",
+                    p.charge,
+                    p.place_name,
+                    hour_words(p.due_h)
+                ))
+                .color(theme::TEXT),
+            );
+            let agreed = p
+                .helpers
+                .iter()
+                .filter(|h| matches!(h.state, HelperState::Agreed | HelperState::Sworn))
+                .count();
+            ui.horizontal_wrapped(|ui| {
+                purge_pips(ui, p);
+                ui.label(
+                    RichText::new(format!(
+                        "{agreed} of {} {}",
+                        p.need,
+                        if p.state.ended() || p.state == PurgeState::Swearing {
+                            "swore"
+                        } else {
+                            "will swear"
+                        }
+                    ))
+                    .color(if agreed >= p.need {
+                        ODDS_GOOD
+                    } else {
+                        theme::TEXT
+                    }),
+                );
+            });
+            if !p.helpers.is_empty() {
+                ui.add_space(2.0);
+                ui.label(RichText::new("Asked to swear").color(theme::TEXT_DIM));
+            }
+            for h in &p.helpers {
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(10.0);
+                    let color = match h.state {
+                        HelperState::Sworn | HelperState::Agreed => ODDS_GOOD,
+                        HelperState::Missing => WHEN,
+                        HelperState::Refused if h.why == "believes" => WHEN,
+                        HelperState::Refused => MOD_BACK,
+                    };
+                    ui.label(RichText::new(&h.who).strong().color(color));
+                    ui.label(RichText::new(purge_why_words(h)).color(theme::TEXT));
+                });
+            }
+            if !p.outcome.is_empty() {
+                ui.label(RichText::new(&p.outcome).italics().color(theme::TEXT_DIM));
+            }
+        }
+        for pe in ps.penances.iter().rev().take(1) {
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("{}'s penance", pe.who))
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                let (state, color) = match pe.state {
+                    PenanceState::Due => ("due".to_string(), WHEN),
+                    PenanceState::Saying => ("unsaying it".to_string(), SPOT_COOL),
+                    PenanceState::Done => ("done: forgiven".to_string(), ODDS_GOOD),
+                    PenanceState::Refused => {
+                        ("didn't come: put out of the church".to_string(), ODDS_BAD)
+                    }
+                };
+                ui.label(RichText::new(state).strong().color(color));
+            });
+            ui.label(
+                RichText::new(format!(
+                    "To unsay before everyone at {}, {}: \"{}\", of {}.",
+                    pe.place_name,
+                    hour_words(pe.due_h),
+                    pe.said,
+                    subject_words(&pe.of)
+                ))
+                .color(theme::TEXT),
+            );
+        }
+        for note in ps.notes.iter().rev().take(3) {
+            ui.label(RichText::new(note).small().color(theme::TEXT_DIM));
+        }
+    });
+}
+
+/// The oath-helpers as pips: one for each the law asks, filled for each who will swear (or
+/// swore), green once enough.
+fn purge_pips(ui: &mut egui::Ui, p: &engine_script::purge::Purgation) {
+    use engine_script::purge::HelperState;
+    let will = p
+        .helpers
+        .iter()
+        .filter(|h| matches!(h.state, HelperState::Agreed | HelperState::Sworn))
+        .count();
+    let n = p.need.max(will).max(1);
+    let (r, _) = ui.allocate_exact_size(Vec2::new(16.0 * n as f32, 14.0), Sense::hover());
+    let painter = ui.painter();
+    for k in 0..n {
+        let c = Pos2::new(r.min.x + 8.0 + 16.0 * k as f32, r.center().y);
+        if k < will {
+            let color = if will >= p.need { ODDS_GOOD } else { WHEN };
+            painter.circle_filled(c, 6.0, color);
+        } else {
+            painter.circle_stroke(c, 5.5, egui::Stroke::new(1.4, theme::TEXT_DIM));
+        }
+    }
+}
+
+/// Companions (engine_script::companion, Round 54; the RPG's party): who travels with the
+/// player, how they think it goes (approval, its tier), and what each last said over their
+/// head.
+fn companion_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::companion::{Companions, deed_words, members};
+    let ms = members(world);
+    let Some(cs) = world.get_resource::<Companions>().cloned() else {
+        return;
+    };
+    if ms.is_empty() && cs.said.is_empty() {
+        return;
+    }
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "Companions")).response;
+    if tab.scroll_to.as_deref() == Some("companion") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x19, 0x1c, 0x1a))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x4e, 0x6a, 0x58)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if ms.is_empty() {
+            ui.label(RichText::new("Nobody travels with you.").color(theme::TEXT_DIM));
+        }
+        for m in &ms {
+            let name = m["name"].as_str().unwrap_or_default();
+            let approval = m["approval"].as_i64().unwrap_or(0);
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(name).strong().size(15.0).color(SPEAKER));
+                let kind = m["kind"].as_str().unwrap_or_default();
+                let wage = m["wage"].as_u64().unwrap_or(0);
+                let what = if kind == "companion" {
+                    "companion".to_string()
+                } else {
+                    format!("follower \u{b7} {wage} chits a day")
+                };
+                ui.label(RichText::new(what).color(theme::TEXT_DIM));
+                if m["due"] == true {
+                    ui.label(RichText::new("wage owed").strong().color(ODDS_BAD));
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                approval_bar(ui, approval);
+                ui.label(
+                    RichText::new(format!(
+                        "{} ({approval:+})",
+                        m["tier"].as_str().unwrap_or_default()
+                    ))
+                    .strong()
+                    .color(if approval < -20 {
+                        ODDS_BAD
+                    } else if approval >= 25 {
+                        ODDS_GOOD
+                    } else {
+                        theme::TEXT
+                    }),
+                );
+            });
+            if let Some(s) = cs.said.get(name) {
+                let what = match s.kind.as_str() {
+                    "approval" => format!(
+                        "{} {} ({:+})",
+                        if s.amount > 0.0 {
+                            "approved of"
+                        } else {
+                            "minded"
+                        },
+                        deed_words(&s.what),
+                        s.amount
+                    ),
+                    "companion_joins" => "joined".to_string(),
+                    "wage_due" => format!("asked for their wage ({} chits)", s.amount),
+                    _ => format!("parted: {}", s.what),
+                };
+                ui.label(RichText::new(format!("Last said: {what}")).color(theme::TEXT));
+            }
+        }
+        for (name, s) in cs
+            .said
+            .iter()
+            .filter(|(n, _)| !ms.iter().any(|m| m["name"] == n.as_str()))
+        {
+            if s.kind == "companion_parts" {
+                ui.label(
+                    RichText::new(format!("{name} parted: {}", s.what)).color(theme::TEXT_DIM),
+                );
+            }
+        }
+        for note in cs.notes.iter().rev().take(3) {
+            ui.label(RichText::new(note).small().color(theme::TEXT_DIM));
+        }
+    });
+}
+
+/// Approval -100..100 as a bar: the tiers marked, where they stand.
+fn approval_bar(ui: &mut egui::Ui, approval: i64) {
+    let (r, _) = ui.allocate_exact_size(Vec2::new(160.0, 10.0), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(r, 3.0, GRID);
+    let x = |a: f32| r.min.x + r.width() * ((a + 100.0) / 200.0).clamp(0.0, 1.0);
+    for t in [-20.0, 25.0, 50.0, 80.0] {
+        p.line_segment(
+            [Pos2::new(x(t), r.min.y), Pos2::new(x(t), r.max.y)],
+            egui::Stroke::new(1.0, theme::TEXT_DIM),
+        );
+    }
+    let zero = x(0.0);
+    let at = x(approval as f32);
+    let color = if approval < -20 {
+        ODDS_BAD
+    } else if approval >= 25 {
+        ODDS_GOOD
+    } else {
+        WHEN
+    };
+    p.rect_filled(
+        Rect::from_min_max(
+            Pos2::new(zero.min(at), r.min.y + 2.0),
+            Pos2::new(zero.max(at), r.max.y - 2.0),
+        ),
+        2.0,
+        color,
+    );
+    p.circle_filled(Pos2::new(at, r.center().y), 5.0, color);
 }
 
 /// Good report as pips: filled for each that says it, the ones common fame needs outlined.
