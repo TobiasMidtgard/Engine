@@ -96,6 +96,11 @@ fn plan() -> TownPlan {
 }
 
 fn lagoon(hour: f64, timescale: f64) -> (App, Vec<Entity>) {
+    lagoon_with(hour, timescale, 0)
+}
+
+/// The town with `strollers` strolling the market besides its people.
+fn lagoon_with(hour: f64, timescale: f64, strollers: u32) -> (App, Vec<Entity>) {
     let mut app = app();
     app.insert_resource(Ground(Arc::new(Lagoon)));
     app.insert_resource(Water(Arc::new(Lagoon)));
@@ -108,7 +113,9 @@ fn lagoon(hour: f64, timescale: f64) -> (App, Vec<Entity>) {
         Transform::from_translation(DVec3::new(0.0, 1.7, 40.0)),
         SimulationFocus::default(),
     ));
-    let made = people_town(&mut app.world, &plan());
+    let mut plan = plan();
+    plan.yards[0].crowd = strollers;
+    let made = people_town(&mut app.world, &plan);
     assert_eq!(made.floors, 5);
     (app, made.folk)
 }
@@ -124,6 +131,9 @@ fn the_planned_town_goes_to_work_over_its_bridges_and_nobody_walks_into_the_wate
     let (mut app, folk) = lagoon(5.1, 20.0);
     // The quay kept still: this is the walk to work (the barge's work is the next test).
     app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world
+        .resource_mut::<engine_npc::busker::Busking>()
+        .quiet = true;
     assert!(folk.len() >= 7, "a household in each home: {}", folk.len());
     let names: Vec<String> = folk
         .iter()
@@ -378,4 +388,92 @@ fn at_nightfall_the_lamplighter_lights_the_lamps_one_by_one_and_at_dawn_puts_the
     }
     assert_eq!(burning(&app), 0, "out at dawn");
     assert_eq!(told(&app, "snuff_lamp").len(), lamps.len());
+}
+
+#[test]
+fn on_a_working_morning_the_street_players_play_to_a_crowd_and_the_hat_goes_round() {
+    let (mut app, folk) = lagoon_with(10.02, 1.0, 8);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    let pitches: Vec<DVec3> = app
+        .world
+        .query::<(&Transform, &UseSpot)>()
+        .iter(&app.world)
+        .filter(|(_, s)| s.kind == engine_world::SpotKind::Other("pitch".into()))
+        .map(|(t, _)| t.translation)
+        .collect();
+    assert!(!pitches.is_empty(), "a pitch in the market");
+    let players: Vec<Entity> = folk
+        .iter()
+        .copied()
+        .filter(|&e| {
+            app.world
+                .get::<Resident>(e)
+                .unwrap()
+                .groups
+                .iter()
+                .any(|g| g == "trade.busker")
+        })
+        .collect();
+    assert!(
+        !players.is_empty() && players.len() <= pitches.len(),
+        "a player, a pitch each: {} for {}",
+        players.len(),
+        pitches.len()
+    );
+    let (mut most, mut booth, mut lowest) = (0usize, false, f64::MAX);
+    let mut watched_close = true;
+    let mut strollers_watching = 0usize;
+    for _ in 0..(420 * 4) {
+        seconds(&mut app, 0.25);
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+        let b = app.world.resource::<engine_npc::busker::Busking>().clone();
+        booth |= !b.booths.is_empty();
+        assert!(
+            b.booths.len() <= 1,
+            "one puppeteer, one booth: {:?}",
+            b.booths
+        );
+        for s in &b.shows {
+            if s.playing() {
+                most = most.max(s.crowd.len());
+                for w in &s.crowd {
+                    // Settled watchers stand before the pitch, facing it.
+                    let p = pos(&app, w.who);
+                    if flat(p, s.ring(w.slot)) < 0.5 && flat(p, s.ring_middle()) > 5.0 {
+                        watched_close = false;
+                    }
+                }
+            }
+        }
+        let watching = app
+            .world
+            .query::<&engine_npc::crowd::CrowdAgent>()
+            .iter(&app.world)
+            .filter(|a| matches!(a.errand, engine_npc::crowd::Errand::Watch { .. }))
+            .count();
+        strollers_watching = strollers_watching.max(watching);
+        if !told(&app, "busked").is_empty() {
+            break;
+        }
+    }
+    eprintln!("street players: crowd of {most} at most, {strollers_watching} strollers");
+    assert!(
+        strollers_watching >= 2,
+        "strollers stopped to watch: {strollers_watching}"
+    );
+    assert!(booth, "the puppet booth up");
+    assert!(!told(&app, "busk").is_empty(), "a set played");
+    assert!(most >= 2, "a crowd gathered: {most}");
+    assert!(watched_close, "the crowd round the pitch");
+    let busked = told(&app, "busked");
+    assert!(!busked.is_empty(), "the hat picked up");
+    let coins = told(&app, "toss_coin")
+        .iter()
+        .filter(|c| c.target == busked[0].actor)
+        .count();
+    assert!(coins >= 1, "someone gave");
+    assert_eq!(busked[0].amount as usize, coins);
+    assert!(lowest > DECK - 0.25, "not into the water: {lowest:.2}");
 }

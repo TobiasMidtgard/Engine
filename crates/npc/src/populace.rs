@@ -401,6 +401,18 @@ pub fn plan_people(plan: &TownPlan) -> Vec<Person> {
             p.work_at = p.at;
         }
     }
+    // Street players, if the town has a market with room for them: one who keeps house (else a
+    // labourer, an elder) plays the puppets, a second the juggling.
+    let pitches = pitch_places(plan).len();
+    for role in ["puppeteer", "juggler"].into_iter().take(pitches) {
+        let free = |r: &str| folk.iter().position(|p| p.role == r);
+        if let Some(k) = free("homemaker")
+            .or_else(|| free("labourer"))
+            .or_else(|| free("elder"))
+        {
+            folk[k].role = role.into();
+        }
+    }
     if plan.most > 0 && folk.len() > plan.most {
         // Keep those nearest the market.
         folk.sort_by(|a, b| flat(a.at, market).total_cmp(&flat(b.at, market)));
@@ -550,6 +562,108 @@ pub fn lamp_places(plan: &TownPlan) -> Vec<(DVec3, Vec3)> {
         }
     }
     kept
+}
+
+/// Where the market's street players pitch: up to two open places in the market square (else
+/// round the stalls) with room before them for a crowd, clear of the stalls and the lamps, the
+/// second well away from the first. Each with the way the player faces its crowd.
+pub fn pitch_places(plan: &TownPlan) -> Vec<(DVec3, Vec3)> {
+    if plan.stalls.is_empty() {
+        return Vec::new();
+    }
+    let n = plan.stalls.len() as f64;
+    let (centre, half, yaw) = match plan.yards.iter().find(|y| y.name == MARKET_ROOM) {
+        Some(y) => (y.centre, y.half, y.yaw),
+        None => {
+            let mid = plan.stalls.iter().map(|s| s.at).sum::<DVec3>() / n;
+            let reach = plan
+                .stalls
+                .iter()
+                .map(|s| DVec2::new((s.at.x - mid.x).abs(), (s.at.z - mid.z).abs()))
+                .fold(DVec2::ZERO, DVec2::max);
+            (mid, reach + DVec2::splat(6.0), 0.0)
+        }
+    };
+    let r = Quat::from_rotation_y(yaw).as_dquat();
+    let walk = |p: DVec3| plan.walks.is_empty() || on_walk(plan, p);
+    // The stalls: their keepers and their counters.
+    let stalls: Vec<DVec3> = plan
+        .stalls
+        .iter()
+        .flat_map(|s| [s.at, s.at - s.facing.as_dvec3() * 0.9])
+        .collect();
+    let lamps: Vec<DVec3> = lamp_places(plan).into_iter().map(|l| l.0).collect();
+    let near = |pts: &[DVec3], p: DVec3| {
+        pts.iter()
+            .map(|q| flat(*q, p))
+            .fold(f64::INFINITY, f64::min)
+    };
+    // Where a crowd stands before a pitch at `p` facing `f`.
+    let crowd = |p: DVec3, f: DVec3| -> Vec<DVec3> {
+        let turn = |a: f64, d: f64, from: DVec3| {
+            let (s, c) = a.sin_cos();
+            from + DVec3::new(f.x * c - f.z * s, 0.0, f.x * s + f.z * c) * d
+        };
+        let mut v = Vec::new();
+        for d in [2.2, 3.1] {
+            for a in [0.0, -0.4, 0.4, -0.8, 0.8] {
+                v.push(turn(a, d, p + f * 0.5));
+            }
+        }
+        for a in [-1.0, 1.0] {
+            v.push(turn(a, 2.4, p));
+        }
+        v
+    };
+    // (score, at, facing)
+    let mut found: Vec<(f64, DVec3, DVec3)> = Vec::new();
+    let step = 0.5;
+    let (nx, nz) = (
+        ((half.x - 1.0).max(0.0) / step) as i32,
+        ((half.y - 1.0).max(0.0) / step) as i32,
+    );
+    for i in -nx..=nx {
+        for j in -nz..=nz {
+            let p = centre + r * DVec3::new(i as f64 * step, 0.0, j as f64 * step);
+            if !walk(p) || near(&stalls, p) < 2.0 || near(&lamps, p) < 1.2 {
+                continue;
+            }
+            for k in 0..8 {
+                let a = k as f64 * std::f64::consts::FRAC_PI_4;
+                let f = DVec3::new(a.sin(), 0.0, a.cos());
+                if !walk(p - f * 0.7) {
+                    continue;
+                }
+                let ring = crowd(p, f);
+                if !ring.iter().all(|q| walk(*q)) {
+                    continue;
+                }
+                let clear = ring
+                    .iter()
+                    .map(|q| near(&stalls, *q).min(near(&lamps, *q) + 0.4))
+                    .fold(f64::INFINITY, f64::min);
+                if clear < 1.2 {
+                    continue;
+                }
+                let to_centre = (centre - p).with_y(0.0).normalize_or(f);
+                let score =
+                    clear.min(3.0) + 0.5 * near(&stalls, p).min(3.0) + 0.6 * f.dot(to_centre)
+                        - 0.04 * flat(p, centre);
+                found.push((score, p, f));
+            }
+        }
+    }
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut out: Vec<(DVec3, Vec3)> = Vec::new();
+    for (_, p, f) in found {
+        if out.len() >= 2 {
+            break;
+        }
+        if out.iter().all(|o| flat(o.0, p) >= 8.0) {
+            out.push((p, f.as_vec3()));
+        }
+    }
+    out
 }
 
 /// People `plan`'s town: floors, rooms, places and people (see the module docs). Call once,
@@ -817,6 +931,19 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
             "",
             "",
             "post",
+        );
+        out.spots += 1;
+    }
+    // The street players' pitches.
+    for (at, facing) in pitch_places(plan) {
+        spot_doing(
+            world,
+            at,
+            facing,
+            SpotKind::Other("pitch".into()),
+            "",
+            &stall_room(plan, at),
+            "",
         );
         out.spots += 1;
     }

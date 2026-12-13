@@ -157,6 +157,9 @@ pub enum Errand {
     Browse { at: DVec3, face: Vec3, until: f64 },
     /// Talking with someone, until then.
     Chat { with: Entity, until: f64 },
+    /// Stopped to watch a street player's show ([`crate::busker`]): where it stands, which way
+    /// it faces, which show.
+    Watch { at: DVec3, face: Vec3, show: u64 },
 }
 
 /// Someone in a crowd.
@@ -366,10 +369,12 @@ fn frights(
     noise: &mut MessageReader<NoiseEvent>,
     hurts: &mut MessageReader<DamageEvent>,
     died: &mut MessageReader<Died>,
+    crier: Option<Entity>,
 ) -> Vec<DVec3> {
+    // The town crier's handbell is loud, but nobody runs from it.
     let mut out: Vec<DVec3> = noise
         .read()
-        .filter(|n| n.radius >= PANIC_LOUD)
+        .filter(|n| n.radius >= PANIC_LOUD && (crier.is_none() || n.source != crier))
         .map(|n| n.position)
         .collect();
     out.extend(hurts.read().map(|h| h.point));
@@ -396,6 +401,8 @@ pub(crate) struct CrowdWorld<'w, 's> {
     died: MessageReader<'w, 's, Died>,
     barks: ResMut<'w, Barks>,
     triggers: MessageWriter<'w, AnimationTrigger>,
+    busking: Res<'w, crate::busker::Busking>,
+    criers: Res<'w, crate::crier::Criers>,
 }
 
 type AgentItem<'a> = (
@@ -431,7 +438,8 @@ pub(crate) fn move_crowds(
     mut scratch: Local<CrowdScratch>,
 ) {
     let now = w.time.elapsed_secs_f64();
-    let new_frights = frights(&mut w.noise, &mut w.hurts, &mut w.died);
+    let crier = w.criers.crying().map(|c| c.crier);
+    let new_frights = frights(&mut w.noise, &mut w.hurts, &mut w.died, crier);
     if agents.is_empty() {
         return;
     }
@@ -469,6 +477,7 @@ pub(crate) fn move_crowds(
             )
         })
         .collect();
+    let shows = w.busking.audiences();
     let mut plans = 0usize;
     for (me, t, mut a, mut intent, mut nav, mut anim, resting) in &mut agents {
         if resting {
@@ -625,8 +634,32 @@ pub(crate) fn move_crowds(
                 Some((at - pos).as_vec3().with_y(0.0).normalize_or_zero()),
             ),
             Mood::Calm | Mood::Annoyed { .. } => {
+                // A street player's show near: most stop and stand round it, a group together, each in
+                // its own place on the ring.
+                if !matches!(a.errand, Errand::Watch { .. } | Errand::Chat { .. })
+                    && let Some(show) = shows.iter().find(|sh| {
+                        sh.drawing
+                            && DVec2::new(sh.middle.x - pos.x, sh.middle.z - pos.z).length()
+                                < crate::busker::STROLLER_M
+                            && mix((a.group, sh.key)) % 100 < crate::busker::STROLLERS_IN_100
+                    })
+                {
+                    let u = (mix((me, show.key, "where")) >> 11) as f64 / (1u64 << 53) as f64;
+                    let b = ((u * 2.0 - 1.0) * show.spread as f64) as f32;
+                    let r = show.ring_m + 0.7 * ((mix((me, show.key, "far")) % 100) as f64 / 100.0);
+                    let f = show.facing;
+                    let (sn, cs) = (b.sin() as f64, b.cos() as f64);
+                    let d = DVec3::new(f.x * cs - f.z * sn, 0.0, f.x * sn + f.z * cs);
+                    let at = show.middle + d * r;
+                    a.errand = Errand::Watch {
+                        at: DVec3::new(at.x, pos.y, at.z),
+                        face: (-d).as_vec3(),
+                        show: show.key,
+                    };
+                    nav.clear();
+                }
                 // A group member walks abreast of its leader.
-                let lead = (a.slot > 0)
+                let lead = (a.slot > 0 && !matches!(a.errand, Errand::Watch { .. }))
                     .then(|| s.leaders.get(&a.group).copied())
                     .flatten();
                 if let Some((lp, lh, lpace)) = lead {
@@ -646,6 +679,15 @@ pub(crate) fn move_crowds(
                     (Some(spot), sp, Some(lh))
                 } else {
                     match a.errand {
+                        Errand::Watch { at, face, show }
+                            if shows.iter().any(|sh| sh.key == show) =>
+                        {
+                            if DVec2::new(at.x - pos.x, at.z - pos.z).length() < 0.6 {
+                                (None, 0.0, Some(face))
+                            } else {
+                                (Some(at), a.pace, Some(face))
+                            }
+                        }
                         Errand::Browse { at, face, until } if now < until => {
                             if DVec2::new(at.x - pos.x, at.z - pos.z).length() < 0.6 {
                                 (None, 0.0, Some(face))
@@ -829,12 +871,29 @@ pub(crate) fn move_crowds(
         }
         intent.direction = v / RUN;
         intent.sprint = false;
-        intent.look = face.filter(|f| *f != Vec3::ZERO && v.length() < 0.3);
+        // Standing round a show, it keeps facing the show even as the crowd jostles it.
+        let at_show = matches!(a.errand, Errand::Watch { at, .. }
+            if DVec2::new(at.x - pos.x, at.z - pos.z).length() < 1.2);
+        intent.look = face.filter(|f| *f != Vec3::ZERO && (v.length() < 0.3 || at_show));
         if v.length() > 0.2 {
             a.heading = v.normalize();
         }
         if let Some(an) = anim.as_deref_mut() {
-            for (name, value) in [("afraid", afraid), ("cower", cower), ("talk", talk)] {
+            let clap = match a.errand {
+                Errand::Watch { show, .. }
+                    if matches!(a.mood, Mood::Calm | Mood::Annoyed { .. })
+                        && shows.iter().any(|sh| sh.key == show && sh.bowing) =>
+                {
+                    1.0
+                }
+                _ => 0.0,
+            };
+            for (name, value) in [
+                ("afraid", afraid),
+                ("cower", cower),
+                ("talk", talk),
+                ("clap", clap),
+            ] {
                 if an.values.get(name).copied().unwrap_or(0.0) != value {
                     an.set(name, value);
                 }

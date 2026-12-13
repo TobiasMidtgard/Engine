@@ -124,10 +124,14 @@ pub enum Activity {
     Haul,
     /// The lamplighter's round, lighting or putting out the lamps ([`crate::lamp`]).
     Lamps,
+    /// A street player at its pitch: calling, playing, bowing, the hat ([`crate::busker`]).
+    Busk,
+    /// Watching a street player, or giving to its hat ([`crate::busker`]).
+    Onlook,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 37] = [
+    pub const ALL: [Activity; 39] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -165,6 +169,8 @@ impl Activity {
         Activity::Fetch,
         Activity::Haul,
         Activity::Lamps,
+        Activity::Busk,
+        Activity::Onlook,
     ];
 
     pub fn name(self) -> &'static str {
@@ -206,6 +212,8 @@ impl Activity {
             Activity::Fetch => "fetch",
             Activity::Haul => "haul",
             Activity::Lamps => "lamps",
+            Activity::Busk => "busk",
+            Activity::Onlook => "onlook",
         }
     }
 
@@ -248,7 +256,9 @@ impl Activity {
             | Activity::Hearken
             | Activity::Fetch
             | Activity::Haul
-            | Activity::Lamps => Vec::new(),
+            | Activity::Lamps
+            | Activity::Busk
+            | Activity::Onlook => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -463,8 +473,12 @@ impl Resident {
     /// For a person record that names a home and work but no day (a town built in the
     /// editor).
     pub fn living(id: impl Into<String>, role: &str, home: &str, work: &str) -> Self {
+        let id: String = id.into();
+        // A street player: what it plays as a group too ("busker.puppets").
+        let act = crate::busker::plays(role)
+            .then(|| format!("busker.{}", crate::busker::Act::of(role, &id).name()));
         Self {
-            id: id.into(),
+            id,
             home: home.to_string(),
             schedule: Schedule::for_trade(role, home, work),
             stagger_h: crate::trades::STAGGER_H,
@@ -482,6 +496,8 @@ impl Resident {
                         .contains("lamplighter")
                         .then(|| "trade.lamplighter".to_string()),
                 )
+                .chain(crate::busker::plays(role).then(|| "trade.busker".to_string()))
+                .chain(act)
                 .collect(),
         }
     }
@@ -1933,6 +1949,7 @@ pub(crate) struct LawWorld<'w, 's> {
     fetching: ResMut<'w, crate::fetch::Wells>,
     haul: ResMut<'w, crate::haul::Haul>,
     lamps: ResMut<'w, crate::lamp::Lamps>,
+    busking: ResMut<'w, crate::busker::Busking>,
     rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
     boats: ResMut<'w, crate::boats::Boats>,
     boat_q: Query<'w, 's, (Entity, &'static crate::boats::FishingBoat)>,
@@ -2273,6 +2290,7 @@ pub(crate) fn live_days(
                                 && !law.fetching.busy(i.0)
                                 && !law.haul.busy(i.0)
                                 && !law.lamps.busy(i.0)
+                                && !law.busking.busy(i.0)
                                 && !law.criers.busy(i.0);
                             let mut households: Vec<String> =
                                 i.1.groups
@@ -2724,7 +2742,8 @@ pub(crate) fn live_days(
                             && !law.laundry.busy(i.0)
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
-                            && !law.lamps.busy(i.0);
+                            && !law.lamps.busy(i.0)
+                            && !law.busking.busy(i.0);
                         let block = i.1.block_for(hour, day, wd);
                         let leisure = calm
                             && block.is_some_and(|b| {
@@ -2889,7 +2908,8 @@ pub(crate) fn live_days(
                                 && !law.weddings.busy(i.0)
                                 && !law.laundry.busy(i.0)
                                 && !law.criers.busy(i.0)
-                                && !law.farming.busy(i.0);
+                                && !law.farming.busy(i.0)
+                                && !law.busking.busy(i.0);
                             let home = i.1.home.clone();
                             let at_home = calm
                                 && !home.is_empty()
@@ -3029,7 +3049,8 @@ pub(crate) fn live_days(
                             && !law.laundry.busy(i.0)
                             && !law.criers.busy(i.0)
                             && !law.farming.busy(i.0)
-                            && !law.fetching.busy(i.0);
+                            && !law.fetching.busy(i.0)
+                            && !law.busking.busy(i.0);
                         let at_work = !raining
                             && i.1
                                 .block_for(hour, day, wd)
@@ -3106,7 +3127,8 @@ pub(crate) fn live_days(
                             && !law.criers.busy(i.0)
                             && !law.farming.busy(i.0)
                             && !law.fetching.busy(i.0)
-                            && !law.haul.busy(i.0),
+                            && !law.haul.busy(i.0)
+                            && !law.busking.busy(i.0),
                     })
                     .collect();
                 law.lamps.tend(&lighters, hour, now, &mut events);
@@ -3120,6 +3142,137 @@ pub(crate) fn live_days(
                 for e in law.lamps.let_go() {
                     if let Ok(mut i) = residents.get_mut(e) {
                         crate::lamp::calm(i.7.as_deref_mut());
+                    }
+                }
+            }
+        }
+        // Street players at the market: the puppets, the juggler, the crowd, the hat.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let pitches: Vec<crate::busker::Pitch> = infos
+                .iter()
+                .filter(|s| {
+                    matches!(&s.spot.kind, SpotKind::Other(k) if k == crate::busker::PITCH_KIND)
+                })
+                .map(|s| crate::busker::Pitch {
+                    spot: s.entity,
+                    at: s.at,
+                    facing: s.facing.as_dvec3().with_y(0.0).normalize_or(DVec3::Z),
+                })
+                .collect();
+            let idle = law.busking.shows.is_empty() && law.busking.booths.is_empty();
+            macro_rules! calm_of {
+                ($i:expr) => {{
+                    let i = &$i;
+                    !i.8 && i.10.is_none()
+                        && i.2.alarm.is_none()
+                        && i.2.hue.is_none()
+                        && i.2.fright.is_none()
+                        && i.2.at_body.is_none()
+                        && i.2.mourning.is_none()
+                        && i.2.chat.is_none()
+                        && law.plays.of(i.0).is_none()
+                        && law.dances.of(i.0).is_none()
+                        && !law.taverns.busy(i.0)
+                        && !law.ferries.busy(i.0)
+                        && !law.boats.busy(i.0)
+                        && !law.stocks.busy(i.0)
+                        && !law.funerals.busy(i.0)
+                        && !law.weddings.busy(i.0)
+                        && !law.laundry.busy(i.0)
+                        && !law.criers.busy(i.0)
+                        && !law.farming.busy(i.0)
+                        && !law.fetching.busy(i.0)
+                        && !law.haul.busy(i.0)
+                        && !law.lamps.busy(i.0)
+                }};
+            }
+            let players: Vec<crate::busker::Player> = if pitches.is_empty() && idle {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                    .filter(|i| i.1.groups.iter().any(|g| g == "trade.busker"))
+                    .map(|i| {
+                        let act = if i.1.groups.iter().any(|g| g == "busker.puppets") {
+                            crate::busker::Act::Puppets
+                        } else if i.1.groups.iter().any(|g| g == "busker.juggling") {
+                            crate::busker::Act::Juggling
+                        } else {
+                            crate::busker::Act::of("", &i.1.id)
+                        };
+                        let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                        let asleep = i
+                            .1
+                            .block_for(hour, day, wd)
+                            .is_some_and(|b| i.1.schedule.blocks[b].activity == Activity::Sleep);
+                        crate::busker::Player {
+                            who: i.0,
+                            pos: i.3.translation,
+                            id: i.1.id.clone(),
+                            act,
+                            calm: calm_of!(i) && !asleep,
+                        }
+                    })
+                    .collect()
+            };
+            if !players.is_empty() || !idle {
+                let folk: Vec<crate::busker::Onlooker> = if law.busking.shows.is_empty() {
+                    Vec::new()
+                } else {
+                    residents
+                        .iter()
+                        .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                        .map(|i| {
+                            let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                            let block = i.1.block_for(hour, day, wd);
+                            let calm = calm_of!(i)
+                                && block.is_none_or(|b| {
+                                    i.1.schedule.blocks[b].activity != Activity::Sleep
+                                });
+                            let leisure = calm
+                                && block.is_some_and(|b| {
+                                    i.1.schedule.blocks[b].activity == Activity::Wander
+                                });
+                            crate::busker::Onlooker {
+                                who: i.0,
+                                pos: i.3.translation,
+                                id: i.1.id.clone(),
+                                calm,
+                                at_leisure: leisure,
+                                passing: calm && !leisure && i.2.phase == Phase::Going,
+                                child: crate::play::child(i.1),
+                            }
+                        })
+                        .collect()
+                };
+                let fair = !raining && (7.0..20.0).contains(&hour);
+                let working_day = clock.weekday(7) != crate::trades::REST_DAY as u64;
+                law.busking.tend(
+                    &players,
+                    &folk,
+                    &pitches,
+                    day,
+                    hour,
+                    working_day,
+                    fair,
+                    now,
+                    &mut events,
+                );
+                law.busking.show(&mut commands, now);
+                for (who, at, line) in std::mem::take(&mut law.busking.said) {
+                    law.barks.say(now, who, line, at, &mut law.noise);
+                }
+                for (who, name) in std::mem::take(&mut law.busking.triggers) {
+                    triggers.push(AnimationTrigger {
+                        entity: who,
+                        name: name.into(),
+                    });
+                }
+                for e in law.busking.let_go() {
+                    if let Ok(mut i) = residents.get_mut(e) {
+                        crate::busker::calm(i.7.as_deref_mut());
                     }
                 }
             }
@@ -3167,6 +3320,7 @@ pub(crate) fn live_days(
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
+                            && !law.busking.busy(i.0)
                             && !law.criers.busy(i.0);
                         if !calm {
                             return None;
@@ -3247,6 +3401,7 @@ pub(crate) fn live_days(
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
+                            && !law.busking.busy(i.0)
                             && !law.criers.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
@@ -3360,6 +3515,7 @@ pub(crate) fn live_days(
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
+                            && !law.busking.busy(i.0)
                             && !law.criers.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
@@ -3410,6 +3566,7 @@ pub(crate) fn live_days(
             let fetching = &law.fetching;
             let hauling = &law.haul;
             let lighting = &law.lamps;
+            let busking = &law.busking;
             let free = |e: Entity, who: &Resident, st: &ResidentState| {
                 !raining
                     && waterside.of(e).is_none()
@@ -3420,6 +3577,7 @@ pub(crate) fn live_days(
                     && !fetching.busy(e)
                     && !hauling.busy(e)
                     && !lighting.busy(e)
+                    && !busking.busy(e)
                     && st.alarm.is_none()
                     && st.hue.is_none()
                     && st.fright.is_none()
@@ -3477,6 +3635,7 @@ pub(crate) fn live_days(
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
+                            && !law.busking.busy(i.0)
                             && !law.criers.busy(i.0)
                             && crate::merry::dance_hours(i.1, hour, day, wd)
                     })
@@ -3975,7 +4134,8 @@ pub(crate) fn live_days(
             || law.laundry.busy(me)
             || law.fetching.busy(me)
             || law.haul.busy(me)
-            || law.lamps.busy(me);
+            || law.lamps.busy(me)
+            || law.busking.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -4170,6 +4330,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::lamp::lamp_want(&law.lamps, &around, anim.as_deref_mut())
+            });
+            // Street players: playing at the pitch, watching, giving to the hat.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::busker::busker_want(&law.busking, &around, anim.as_deref_mut())
             });
             // The town crier: crying the news, or standing round to hear it.
             let by_word = by_word.or_else(|| {
