@@ -28,6 +28,7 @@ pub mod disguise;
 pub mod drove;
 pub mod errands;
 pub mod faction;
+pub mod farming;
 pub mod features;
 pub mod ferry;
 pub mod funeral;
@@ -175,6 +176,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<wedding::Weddings>()
             .init_resource::<laundry::Laundry>()
             .init_resource::<crier::Criers>()
+            .init_resource::<farming::Farming>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()

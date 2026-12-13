@@ -1909,6 +1909,7 @@ pub(crate) struct LawWorld<'w, 's> {
     weddings: ResMut<'w, crate::wedding::Weddings>,
     laundry: ResMut<'w, crate::laundry::Laundry>,
     criers: ResMut<'w, crate::crier::Criers>,
+    farming: ResMut<'w, crate::farming::Farming>,
     rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
     boats: ResMut<'w, crate::boats::Boats>,
     boat_q: Query<'w, 's, (Entity, &'static crate::boats::FishingBoat)>,
@@ -2822,6 +2823,96 @@ pub(crate) fn live_days(
             for e in law.criers.let_go() {
                 if let Ok(mut i) = residents.get_mut(e) {
                     crate::crier::calm(i.7.as_deref_mut());
+                }
+            }
+        }
+        // The fields: sowing, weeding, the harvest, as the season wants.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let task = crate::farming::task_on(clock.day_of_year());
+            let plots: Vec<crate::farming::Plot> =
+                if task.is_none() && law.farming.fields.is_empty() {
+                    Vec::new()
+                } else {
+                    indoors
+                        .map(|i| {
+                            i.rooms
+                                .iter()
+                                .filter_map(crate::farming::Plot::of)
+                                .collect()
+                        })
+                        .unwrap_or_default()
+                };
+            let hands: Vec<crate::farming::Farmhand> = if plots.is_empty() || task.is_none() {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                    .filter_map(|i| {
+                        let calm = !i.8
+                            && i.10.is_none()
+                            && i.2.alarm.is_none()
+                            && i.2.hue.is_none()
+                            && i.2.fright.is_none()
+                            && i.2.at_body.is_none()
+                            && i.2.chat.is_none()
+                            && law.plays.of(i.0).is_none()
+                            && law.dances.of(i.0).is_none()
+                            && !law.taverns.busy(i.0)
+                            && !law.ferries.busy(i.0)
+                            && !law.boats.busy(i.0)
+                            && !law.stocks.busy(i.0)
+                            && !law.funerals.busy(i.0)
+                            && !law.weddings.busy(i.0)
+                            && !law.laundry.busy(i.0)
+                            && !law.criers.busy(i.0);
+                        if !calm {
+                            return None;
+                        }
+                        let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                        let b = &i.1.schedule.blocks[i.1.block_for(hour, day, wd)?];
+                        if b.activity != Activity::Work || !b.kinds().contains(&SpotKind::Field) {
+                            return None;
+                        }
+                        let pos = i.3.translation;
+                        let room = plots
+                            .iter()
+                            .find(|p| p.room == b.room)
+                            .or_else(|| {
+                                let r = indoors.and_then(|ind| ind.room_at(pos))?;
+                                plots.iter().find(|p| p.room == r.name)
+                            })?
+                            .room
+                            .clone();
+                        Some(crate::farming::Farmhand {
+                            who: i.0,
+                            pos,
+                            room,
+                        })
+                    })
+                    .collect()
+            };
+            law.farming.tend(
+                &plots,
+                &hands,
+                task,
+                clock.year(),
+                day,
+                now,
+                !raining,
+                &mut events,
+            );
+            law.farming.show(&mut commands);
+            for (who, name) in std::mem::take(&mut law.farming.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.farming.let_go() {
+                if let Ok(mut i) = residents.get_mut(e) {
+                    crate::farming::calm(i.7.as_deref_mut());
                 }
             }
         }
@@ -3744,6 +3835,13 @@ pub(crate) fn live_days(
                 }
                 crate::crier::crier_want(&law.criers, &around, anim.as_deref_mut())
             });
+            // At work in the fields: the season's work along the field.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::farming::farming_want(&law.farming, &around, anim.as_deref_mut())
+            });
             // The stocks: walking a culprit there, standing round, bringing water.
             let by_word = by_word.or_else(|| {
                 if by_law.is_some() {
@@ -3855,7 +3953,10 @@ pub(crate) fn live_days(
         }
         let changed = st.phase == Phase::New
             || wanted.activity != st.activity
-            || ((emergency || on_round || wanted.activity == Activity::Shop)
+            || ((emergency
+                || on_round
+                || wanted.activity == Activity::Shop
+                || law.farming.busy(me))
                 && wanted
                     .at
                     .zip(st.target)
@@ -4152,6 +4253,19 @@ pub(crate) fn live_days(
                     yaw: yaw_of(Some(face)),
                     blend: 0.3,
                     walk: true,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
+            }
+            // At work in a field: along the land, or stepping on with the band.
+            if st.activity == Activity::Work
+                && let Some((at, face, walk)) = law.farming.held(me, t.translation)
+            {
+                hold = Some(Hold {
+                    at: DVec3::new(at.x, t.translation.y, at.z),
+                    yaw: yaw_of(Some(face)),
+                    blend: 0.3,
+                    walk,
                 });
                 *intent = MoveIntent::default();
                 break 'body;
