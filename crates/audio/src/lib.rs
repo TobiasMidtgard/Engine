@@ -15,6 +15,7 @@ mod clips;
 pub mod combat;
 pub mod crafting;
 pub mod crowd;
+pub mod daze;
 pub mod demo;
 pub mod doors;
 pub mod dsp;
@@ -114,6 +115,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<play::Playground>()
             .init_resource::<blaze::Blazes>()
             .init_resource::<funeral::Funerals>()
+            .init_resource::<daze::Daze>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -228,6 +230,7 @@ impl Plugin for AudioPlugin {
                             blaze::blaze_sounds,
                             funeral::funeral_sounds,
                             alarm::alarm_sounds,
+                            daze::daze_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -407,6 +410,10 @@ pub struct AudioSettings {
     /// taken up (`alarm.rs`, from the `raise`, `ambush`, `surrender`, `fight_on` and `hue`
     /// story events).
     pub alarms: bool,
+    /// Going down: the player beaten hears the world drain to a far-off murmur under ringing
+    /// ears and a slowing heart, and come back with a breath (`daze.rs`, from the RPG's
+    /// `defeated` story event).
+    pub daze: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -470,6 +477,7 @@ impl Default for AudioSettings {
             blaze: true,
             funerals: true,
             alarms: true,
+            daze: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
@@ -1011,6 +1019,12 @@ impl Audio {
     /// Fade every voice out.
     pub fn stop_all(&self, fade: f32) {
         let _ = self.tx.send(Command::StopAll { fade });
+    }
+
+    /// How dazed the listener is, 0..1: the world (not music, voices or the interface)
+    /// muffled to a murmur and 18 dB down at 1. `daze.rs` sets it while the player is down.
+    pub fn set_daze(&self, amount: f32) {
+        let _ = self.tx.send(Command::SetDaze { amount });
     }
 
     /// Change a live parameter of a playing sound (`"intensity"`, `"speed"`, …).

@@ -262,6 +262,10 @@ pub enum Command {
         rate: f32,
         slow_motion: f32,
     },
+    /// How dazed the listener is, 0..1: the world muffled and far off (a knock-out, a blast).
+    SetDaze {
+        amount: f32,
+    },
     /// Linear gain and low-pass cutoff (Hz) for a bus.
     SetBus {
         bus: Bus,
@@ -481,6 +485,7 @@ pub struct Mixer {
     listener: Listener,
     world_rate: f32,
     slow_motion: f32,
+    daze: f32,
     density: f32,
     /// Speed of sound relative to sea-level air.
     speed_scale: f32,
@@ -523,6 +528,7 @@ impl Mixer {
             },
             world_rate: 1.0,
             slow_motion: 0.0,
+            daze: 0.0,
             density: 1.0,
             speed_scale: 1.0,
             hush_db: 0.0,
@@ -674,6 +680,9 @@ impl Mixer {
             Command::SetWorldRate { rate, slow_motion } => {
                 self.world_rate = rate.max(0.0);
                 self.slow_motion = slow_motion.clamp(0.0, 1.0);
+            }
+            Command::SetDaze { amount } => {
+                self.daze = amount.clamp(0.0, 1.0);
             }
             Command::SetBus {
                 bus,
@@ -950,14 +959,21 @@ impl Mixer {
 
         // --- buses
         let slow = self.slow_motion;
+        let daze = self.daze;
         let hush = self.hush_db;
         for (bi, b) in self.buses.iter_mut().enumerate() {
             let bus = Bus::ALL[bi];
             let mut lp = b.lowpass_hz;
             let mut shelf_db = 0.0;
+            let mut dazed = 1.0;
             if bus.in_world() {
                 // Slow motion: the world goes dark and underwater-ish (22 kHz → ~1.2 kHz).
                 lp = lp.min(22_000.0 * (1.0 - slow) + 1_200.0 * slow);
+                // Dazed: muffled to a dull murmur (→ ~350 Hz) and 18 dB down.
+                if daze > 0.0 {
+                    lp = lp.min(22_000.0 * (1.0 - daze).powi(3) + 350.0);
+                    dazed = db(-18.0 * daze);
+                }
                 shelf_db = hush;
             }
             if (lp - b.filter_hz).abs() > b.filter_hz * 0.01 {
@@ -975,7 +991,7 @@ impl Mixer {
                 }
             }
             let duck = db(-duck_depth[bi].max(0.0) * duck_env);
-            let target = b.target_gain * duck;
+            let target = b.target_gain * duck * dazed;
             let dg = (target - b.gain) / n as f32;
             let filtered = b.filter_hz < 21_000.0;
             let shelved = b.shelf_db < -0.05;

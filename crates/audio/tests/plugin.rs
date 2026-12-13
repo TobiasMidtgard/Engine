@@ -2597,6 +2597,33 @@ fn a_gang_raised_and_its_leader_giving_up_are_heard_where_they_are() {
 }
 
 #[test]
+fn the_player_going_down_is_heard_and_someone_far_off_is_not() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let player = app.world.spawn(Transform::from_xyz(0.0, 1.0, -3.0)).id();
+    let other = app.world.spawn(Transform::from_xyz(40.0, 1.0, -3.0)).id();
+    for who in [other, player] {
+        app.world.write_message(StoryEvent {
+            kind: "defeated".into(),
+            target: Some(who),
+            item: "outcome.robbed".into(),
+            ..Default::default()
+        });
+    }
+    app.update();
+    let msgs = app.world.resource::<Messages<AudioCue>>();
+    let mut heard: Vec<String> = msgs
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("daze."))
+        .map(|c| c.name.clone())
+        .collect();
+    heard.sort();
+    assert_eq!(heard, vec!["daze.down", "daze.fall"]);
+}
+
+#[test]
 fn a_ferryman_hauling_is_heard_until_he_stops() {
     use engine_world::animation::AnimationParams;
     let mut app = app();
