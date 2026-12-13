@@ -27,6 +27,7 @@ pub mod hearths;
 pub mod hollow;
 pub mod interface;
 pub mod layers;
+pub mod market;
 pub mod merry;
 mod mill;
 pub mod mixer;
@@ -215,6 +216,7 @@ impl Plugin for AudioPlugin {
                             troubles::trouble_sounds,
                             rowing::boat_sounds,
                             crafting::craft_sounds,
+                            market::market_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -373,6 +375,10 @@ pub struct AudioSettings {
     /// the tanner's rack, herbs picked, kills skinned, ore broken, a taste (`crafting.rs`, from
     /// the `craft`, `gather` and `taste` story events).
     pub crafting: bool,
+    /// Market day and the stocks: pennies paid, the stocks clapped shut, eggs, cabbages and
+    /// mud thrown, water given, freed (`market.rs`, from the `bought`, `stocks`, `pelt`,
+    /// `water` and `freed` story events).
+    pub market: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -431,6 +437,7 @@ impl Default for AudioSettings {
             troubles: true,
             boats: true,
             crafting: true,
+            market: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

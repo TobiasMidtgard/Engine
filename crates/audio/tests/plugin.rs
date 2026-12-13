@@ -2380,6 +2380,43 @@ fn the_pack_a_level_and_a_lock_are_heard_and_a_handful_taken_is_one() {
 }
 
 #[test]
+fn a_sale_and_a_pelting_are_heard_where_they_happen() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let buyer = app.world.spawn(Transform::from_xyz(1.0, 1.3, -1.0)).id();
+    let stocks = app.world.spawn(Transform::from_xyz(-3.0, 1.0, -6.0)).id();
+    app.world.write_message(StoryEvent {
+        kind: "bought".into(),
+        actor: Some(buyer),
+        item: "bread".into(),
+        amount: 2.0,
+        ..Default::default()
+    });
+    app.world.write_message(StoryEvent {
+        kind: "pelt".into(),
+        actor: Some(buyer),
+        target: Some(stocks),
+        item: "rotten_egg".into(),
+        amount: 1.0,
+        ..Default::default()
+    });
+    app.update();
+    let msgs = app.world.resource::<Messages<AudioCue>>();
+    let heard: Vec<(String, DVec3)> = msgs
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("market") || c.name.starts_with("stocks"))
+        .map(|c| (c.name.clone(), c.position.unwrap()))
+        .collect();
+    assert_eq!(heard.len(), 2);
+    assert_eq!(heard[0].0, "market.paid");
+    assert!((heard[0].1 - DVec3::new(1.0, 1.3, -1.0)).length() < 1e-6);
+    assert_eq!(heard[1].0, "stocks.pelt.egg");
+    assert!((heard[1].1 - DVec3::new(-3.0, 1.0, -6.0)).length() < 1e-6);
+}
+
+#[test]
 fn a_ferryman_hauling_is_heard_until_he_stops() {
     use engine_world::animation::AnimationParams;
     let mut app = app();

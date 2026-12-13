@@ -313,7 +313,14 @@ pub(crate) struct Rec<'a> {
 impl Rec<'_> {
     /// A recorded `species` take at `at` s, `rms` loud, at most `max_s` long. Whether one
     /// played.
-    fn take(&mut self, f: &mut Foley, species: &str, at: f32, rms: f32, max_s: f32) -> bool {
+    pub(crate) fn take(
+        &mut self,
+        f: &mut Foley,
+        species: &str,
+        at: f32,
+        rms: f32,
+        max_s: f32,
+    ) -> bool {
         self.take_pitched(f, species, at, rms, max_s, 1.0)
     }
 
