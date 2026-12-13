@@ -93,3 +93,76 @@ impl RenderFeature for SkyFeature {
         }
     }
 }
+
+/// The night sky as the eye sees it (sky.wgsl `fs_night_sky`): drawn last in the sky phase, after
+/// the sky and any module that draws its own (the weather's clouds), over every sky pixel,
+/// keeping in each channel the larger of what is there and the deep blue the eye sees.
+#[derive(Default)]
+pub struct NightSkyFeature {
+    pipeline: Option<wgpu::RenderPipeline>,
+}
+
+impl RenderFeature for NightSkyFeature {
+    fn name(&self) -> &str {
+        "night sky"
+    }
+
+    fn order(&self) -> i32 {
+        i32::MAX
+    }
+
+    fn init(&mut self, gpu: &GpuShared) {
+        let device = &gpu.device;
+        let shader = gpu.shader("sky", include_str!("shaders/sky.wgsl"), true);
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("night sky"),
+            bind_group_layouts: &[Some(&gpu.frame_layout)],
+            immediate_size: 0,
+        });
+        let max = wgpu::BlendComponent {
+            src_factor: wgpu::BlendFactor::One,
+            dst_factor: wgpu::BlendFactor::One,
+            operation: wgpu::BlendOperation::Max,
+        };
+        self.pipeline = Some(
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("night sky"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_sky"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                // Sky pixels only: the far plane, where nothing else was drawn.
+                depth_stencil: Some(gpu.depth_state(false)),
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_night_sky"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: gpu.formats.hdr,
+                        blend: Some(wgpu::BlendState {
+                            color: max,
+                            alpha: max,
+                        }),
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                multiview_mask: None,
+                cache: None,
+            }),
+        );
+    }
+
+    fn draw(&self, phase: RenderPhase, pass: &mut wgpu::RenderPass<'_>, _ctx: &FrameContext) {
+        if phase == RenderPhase::Sky
+            && let Some(p) = &self.pipeline
+        {
+            pass.set_pipeline(p);
+            pass.draw(0..3, 0..1);
+        }
+    }
+}

@@ -235,3 +235,50 @@ fn the_stand_in_moon_shows_only_opposite_a_sun() {
         "when the moon is the light there is no second, stand-in moon ({with_moon})"
     );
 }
+
+/// Mean color of the 9x9 pixels around (`cx`, `cy`) (0..255).
+fn color_around(img: &RgbaImage, cx: u32, cy: u32) -> [f32; 3] {
+    let mut sum = [0.0; 3];
+    for y in cy - 4..=cy + 4 {
+        for x in cx - 4..=cx + 4 {
+            let p = img.get_pixel(x, y);
+            for (s, v) in sum.iter_mut().zip(p.0) {
+                *s += v as f32 / 81.0;
+            }
+        }
+    }
+    sum
+}
+
+#[test]
+fn a_night_sky_exposed_for_lamps_shows_deep_blue_not_black() {
+    // A moonlit sky exposed as a lamplit street is (EV 4): the sky's own light is about ten
+    // stops under and a camera would show it black; it shows a deep blue the eye sees, which
+    // roofs stand against.
+    let Some(lamplit) = render(
+        &mut sky_app(30.0, 60.0, 130.0, 0.3, 4.0),
+        "night_sky_lamplit",
+    ) else {
+        return;
+    };
+    let [r, g, b] = color_around(&lamplit, W / 2, H / 2);
+    eprintln!("night sky exposed for lamps: {r:.1} {g:.1} {b:.1}");
+    assert!(
+        b > 6.0 && b < 80.0,
+        "the night sky is black or bright ({b})"
+    );
+    assert!(
+        b > 1.5 * r && b > g,
+        "the night sky isn't blue: {r} {g} {b}"
+    );
+    // By day the sky is as the atmosphere makes it: the same light at a sun's illuminance,
+    // exposed for it, with and without night is the one sky (no blue added).
+    let day = render(
+        &mut sky_app(30.0, 60.0, 130.0, 110_000.0, 14.5),
+        "night_sky_day",
+    )
+    .unwrap();
+    let [dr, dg, db] = color_around(&day, W / 2, H / 2);
+    eprintln!("day sky: {dr:.1} {dg:.1} {db:.1}");
+    assert!(db > 60.0, "the day sky is dark ({db})");
+}

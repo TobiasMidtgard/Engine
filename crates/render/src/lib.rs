@@ -362,6 +362,7 @@ impl Plugin for RenderPlugin {
             .add_systems(Extract, virtual_texture::poll_virtual_textures)
             .add_systems(Render, renderer::render_system)
             .add_render_feature(sky_feature::SkyFeature::default())
+            .add_render_feature(sky_feature::NightSkyFeature::default())
             .add_render_feature(mesh_feature::MeshFeature::default())
             .add_render_feature(grass::GrassFeature::default())
             .add_render_feature(sprites::SpriteFeature::default())

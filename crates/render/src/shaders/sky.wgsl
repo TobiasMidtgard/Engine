@@ -145,6 +145,26 @@ fn fs_sky(in: FullscreenOut) -> @location(0) vec4<f32> {
     return vec4<f32>(min(c, vec3(60000.0)), 1.0);
 }
 
+// How bright the night sky is shown at least, pre-exposed, at the zenith (twice that at the
+// horizon): a deep blue that roofs, trees and hills stand black against.
+const NIGHT_SKY_SEEN: f32 = 0.02;
+
+// The night sky as the eye sees it (`NightSkyFeature`, drawn over every sky pixel after the
+// sky and the weather's clouds, with the larger of the two kept in each channel). Exposed for
+// lamps or a fire, the sky's own light (a few thousandths of a candela a square meter) is ten
+// stops under and shows pure black, as a camera shows it; the eye looking up adapts to the sky
+// and sees a deep blue, brighter toward the horizon. A sky already brighter (moonlit with no
+// lamps about, dusk, day) is left as it is.
+@fragment
+fn fs_night_sky(in: FullscreenOut) -> @location(0) vec4<f32> {
+    let night = frame.sky.y;
+    if (night <= 0.0) { return vec4<f32>(0.0); }
+    let up = saturate(dot(view_dir(in.uv), fog_up(vec3<f32>(0.0))));
+    let seen = NIGHT_SKY_SEEN * (0.6 + 1.4 * pow(1.0 - up, 4.0)) * night;
+    // Deep blue, luminance 1.
+    return vec4<f32>(vec3<f32>(0.42, 0.55, 1.0) / 0.5554 * seen, 0.0);
+}
+
 @vertex
 fn vs_env(@builtin(vertex_index) i: u32) -> FullscreenOut {
     return fullscreen_vertex(i, 0.5);
