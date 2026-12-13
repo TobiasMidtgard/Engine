@@ -30,6 +30,10 @@ fn name_of(names: &Query<&Name>, e: Entity) -> String {
         .unwrap_or_else(|_| "someone".into())
 }
 
+/// The most experience one blow teaches (about a heavy two-handed blow's damage), however
+/// much it did.
+pub const MOST_A_BLOW_TEACHES: f32 = 60.0;
+
 /// Damage takes health from bodies whose health this module keeps, and teaches: the
 /// attacker's weapon skill (a blow's base experience is the damage it did), the defender's
 /// armour skill (half the damage taken while wearing armour).
@@ -51,6 +55,9 @@ pub fn take_damage(
             continue;
         }
         let mut amount = hit.amount;
+        // What the blow could teach: no more than a heavy blow's worth, and no more than the
+        // health it took (a story's "killed outright" is a blow past all health).
+        let mut teaches = hit.amount.min(MOST_A_BLOW_TEACHES);
         if let Ok((mut v, stats, goes_down)) = bodies.get_mut(hit.target) {
             if let Some(s) = stats {
                 amount *= match hit.kind {
@@ -62,13 +69,15 @@ pub fn take_damage(
                     && let Some(skill) = s.armour_weight.skill()
                     && learners.contains(hit.target)
                 {
-                    uses.write(SkillUse::new(hit.target, skill, amount * 0.5).on(format!(
+                    let felt = amount.min(MOST_A_BLOW_TEACHES);
+                    uses.write(SkillUse::new(hit.target, skill, felt * 0.5).on(format!(
                             "foe:{}",
                             hit.source.map_or("the world".into(), |a| name_of(&names, a))
                         )));
                 }
             }
             if v.owns_health && !v.down {
+                teaches = teaches.min(v.health.max(0.0));
                 v.health -= amount;
                 if hit.kind != DamageKind::Bleed {
                     v.since_hurt_s = 0.0;
@@ -116,7 +125,7 @@ pub fn take_damage(
                 })
                 .unwrap_or_else(|| "unarmed".to_string());
             uses.write(
-                SkillUse::new(attacker, &skill, hit.amount)
+                SkillUse::new(attacker, &skill, teaches)
                     .on(format!("foe:{}", name_of(&names, hit.target))),
             );
         }

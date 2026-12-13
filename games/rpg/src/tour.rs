@@ -1389,15 +1389,20 @@ fn steps() -> Vec<Step> {
                 to_hour(w, 16.0);
                 on_the_road(w);
                 call(w, "rpg.give", json!({"item": "kitchen_knife", "count": 1}));
-                if let Some(wolf) = wolf_facing_you(w) {
-                    let h = hero(w).map(|h| h.to_bits());
-                    call(
-                        w,
-                        "npc.kill",
-                        json!({"id": wolf.to_bits(), "cause": "slash", "killer": h}),
-                    );
-                }
-                do_soon(w, 30, |w| pick_nearest(w, "Skin"));
+                wolf_facing_you(w);
+                // Killed once its mind is up (a blow the frame it is spawned finds no mind
+                // to fell), then skinned.
+                do_soon(w, 6, |w| {
+                    if let Some(wolf) = named(w, "a wolf") {
+                        let h = hero(w).map(|h| h.to_bits());
+                        call(
+                            w,
+                            "npc.kill",
+                            json!({"id": wolf.to_bits(), "cause": "slash", "killer": h}),
+                        );
+                    }
+                    do_soon(w, 24, |w| pick_nearest(w, "Skin"));
+                });
             },
             frames: 50,
             check: None,
@@ -1429,24 +1434,19 @@ fn steps() -> Vec<Step> {
     ]
 }
 
-/// Halfbell's lockup door from the yard: Corran Pike of the watch at the door looking at the
-/// player, who stands a few steps out facing the camera (the camera in front of them).
+/// Halfbell's lockup door from the yard: the player a few steps out, facing the door, the
+/// camera over their shoulder; Corran Pike of the watch beside the door, looking at them.
+/// (The pilot turns to face where the camera looks, so the camera stays behind.)
 fn before_the_lockup(w: &mut World) {
-    let dir = [0.25, 0.0, 1.0];
     at_place_pitched(
         w,
         crate::halfbell::HALFBELL,
-        [0.6, 0.0, -5.2],
-        dir,
-        3.0,
-        -0.08,
+        [-1.0, 0.0, -4.6],
+        [0.28, 0.0, -1.0],
+        2.6,
+        -0.1,
     );
-    let back = -Vec3::from_array(dir).normalize();
-    let mut q = w.query::<&mut engine_movement::camera::PilotCamera>();
-    for mut c in q.iter_mut(w) {
-        c.yaw = (-back.x).atan2(-back.z);
-        c.shoulder = 0.35;
-    }
+    shoulder(w, 0.55, -0.1);
     if named(w, "Corran Pike").is_none() {
         call(w, "game.people", json!({"spawn": "corran"}));
     }
@@ -1455,8 +1455,8 @@ fn before_the_lockup(w: &mut World) {
         return;
     };
     let site = *w.resource::<stage::Site>();
-    let at = site.at(crate::halfbell::HALFBELL + DVec3::new(-0.35, 0.0, -7.2));
-    let facing = Vec3::new(0.35, 0.0, 1.0).normalize();
+    let at = site.at(crate::halfbell::HALFBELL + DVec3::new(0.55, 0.0, -7.1));
+    let facing = Vec3::new(-0.6, 0.0, 1.0).normalize();
     call(
         w,
         "npc.errand",
@@ -1494,7 +1494,26 @@ fn pick_nearest(w: &mut World, verb: &str) {
         .map(|(e, _)| e);
     match near {
         Some(e) => crate::craft::pick(w, h, e),
-        None => tracing::warn!("tour: nothing to {verb} near the player"),
+        None => {
+            tracing::warn!("tour: nothing to {verb} near the player");
+            let mut q = w.query::<(
+                Entity,
+                &engine_npc::wildlife::Animal,
+                &Transform,
+                Option<&engine_npc::agent::NpcVitals>,
+            )>();
+            for (e, a, t, v) in q.iter(w) {
+                let d = t.translation.distance(at);
+                if d < 30.0 {
+                    tracing::warn!(
+                        "tour: {:?} {e:?} {d:.1} m off: health {:?}, downed {:?}",
+                        a.species,
+                        v.map(|v| v.health),
+                        v.map(|v| v.downed)
+                    );
+                }
+            }
+        }
     }
 }
 

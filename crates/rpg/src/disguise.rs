@@ -60,16 +60,16 @@ pub struct Disguised {
     pub seen_through: bool,
 }
 
-/// What the player looks like they are, in words for a toast.
+/// Who the player passes for, in words for a toast ("One of the watch at a glance").
 pub fn passes_for(what: &str) -> &'static str {
     match what {
-        "watch" => "you pass for one of the watch",
-        "guard" => "you pass for a guard",
-        "seal" => "you pass for a Warden of the Seal",
-        "priest" => "you pass for a priest",
-        "servant" => "you pass for a servant",
-        "hood" => "your face is in shadow",
-        _ => "you pass for someone else",
+        "watch" => "One of the watch",
+        "guard" => "A guard",
+        "seal" => "A Warden of the Seal",
+        "priest" => "A priest",
+        "servant" => "A servant",
+        "hood" => "A face in shadow",
+        _ => "Someone else",
     }
 }
 

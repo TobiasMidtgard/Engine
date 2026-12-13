@@ -147,6 +147,29 @@ fn blows_teach_and_wounds_kill_once() {
     );
 }
 
+/// A blow past all health (a story's "killed outright") teaches no more than a heavy blow.
+#[test]
+fn a_blow_past_all_health_teaches_like_a_heavy_one() {
+    let mut app = app();
+    let e = hero(&mut app);
+    let foe = app
+        .world
+        .spawn((Name::new("Wolf"), Attributes::default(), Vitals::default()))
+        .id();
+    app.world.write_message(DamageEvent {
+        target: foe,
+        amount: 1.0e5,
+        kind: DamageKind::Pierce,
+        point: DVec3::ZERO,
+        impulse: Vec3::ZERO,
+        source: Some(e),
+    });
+    app.update();
+    app.update();
+    let spears = app.world.get::<Skills>(e).unwrap().level("spears");
+    assert!(spears <= 6, "one blow, however hard: {spears}");
+}
+
 #[test]
 fn easy_repeats_teach_less_and_new_things_more() {
     let mut app = app();

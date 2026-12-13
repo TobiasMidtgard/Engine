@@ -131,6 +131,8 @@ pub fn place_stations(world: &mut World, mut tries: Local<u32>) {
 #[derive(Component, Debug, Clone)]
 pub struct HerbLook {
     pub species: &'static str,
+    /// On the clump's sizes.
+    pub scale: f32,
     pub plants: Vec<Entity>,
 }
 
@@ -169,9 +171,8 @@ pub const SNEEZEWORT: [[f64; 2]; 7] = [
     [-26.5, 1.0],
 ];
 
-/// The foliage plant a herb patch shows: the meadow's wildflowers, grown in a clump (the
-/// foliage module's own species for each herb can replace it). A species of its own each
-/// would build a whole new set of plant meshes for sixteen patches.
+/// The foliage plant a herb patch shows where the foliage library has no species of the
+/// herb's name: the meadow's wildflowers.
 const HERB_LOOK: &str = "wildflowers";
 
 /// Whether the foliage library is up with the herbs' look.
@@ -188,10 +189,17 @@ pub fn plant_herbs(world: &mut World, mut done: Local<bool>) {
     }
     *done = true;
     let site = *world.resource::<stage::Site>();
-    for (name, item, spots, days) in [
-        ("woundwort", "woundwort", &WOUNDWORT[..], 3.0),
-        ("sneezewort", "sneezewort", &SNEEZEWORT[..], 3.0),
+    // The foliage module's own species for each herb (on the meadow's atlas): woundwort's
+    // magenta spikes stand 65 cm, sneezewort's white buttons 55 cm and hide in tall grass,
+    // so a little bigger.
+    for (name, item, spots, days, scale) in [
+        ("woundwort", "woundwort", &WOUNDWORT[..], 3.0, 0.8),
+        ("sneezewort", "sneezewort", &SNEEZEWORT[..], 3.0, 0.92),
     ] {
+        let own = world
+            .get_resource::<engine_foliage::PlantLibrary>()
+            .is_some_and(|lib| lib.id(name).is_some());
+        let (species, scale) = if own { (name, scale) } else { (HERB_LOOK, 1.0) };
         for (i, [x, z]) in spots.iter().enumerate() {
             let at = site.at(DVec3::new(*x, 0.0, *z));
             let at = world
@@ -206,7 +214,8 @@ pub fn plant_herbs(world: &mut World, mut done: Local<bool>) {
                 Gatherable::herb(name, item, 2, 3, days),
                 Interactable::new(format!("Pick {name}")).reach(1.8),
                 HerbLook {
-                    species: HERB_LOOK,
+                    species,
+                    scale,
                     plants: Vec::new(),
                 },
                 stage::stage_id(&id),
@@ -247,7 +256,7 @@ pub fn herb_looks(world: &mut World, mut every: Local<u32>) {
                         world,
                         "foliage.plant",
                         serde_json::json!({"species": look.species, "at": [p.x, p.y, p.z],
-                                           "size": size}),
+                                           "size": size * look.scale}),
                     );
                     plants.extend(
                         out.ok()
@@ -1536,6 +1545,62 @@ mod tests {
         let (hearth, _) = station_for_name("westend lowe hearth").unwrap();
         assert_eq!(hearth.tier, Tier::Field);
         assert!(station_for_name("westend lowe hearth spot").is_none());
+    }
+
+    /// Played: a wolf killed outright lies there to be skinned.
+    #[test]
+    fn a_killed_wolf_lies_there_to_be_skinned() {
+        use engine::core::time::TimeSource;
+        let mut app = App::new();
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        app.world
+            .resource_mut::<Time>()
+            .set_source(TimeSource::Manual {
+                step_secs: 1.0 / 60.0,
+            });
+        app.add_plugins((
+            engine::world::WorldPlugin,
+            engine_npc::NpcPlugin,
+            engine_rpg::RpgPlugin {
+                records: Some(RpgRecords::base()),
+            },
+        ));
+        app.add_systems(Update, skin_the_dead);
+        let hero = app
+            .world
+            .spawn((
+                Name::new("Wren"),
+                engine::world::Interactor,
+                Transform::from_translation(DVec3::new(0.0, 0.0, 3.0)),
+            ))
+            .id();
+        engine::core::registry::call_api(
+            &mut app.world,
+            "rpg.new_character",
+            serde_json::json!({"name": "Wren", "origin": "valley_hand",
+                               "points": ["agility", "perception"], "keepsake": "nothing"}),
+        )
+        .unwrap();
+        app.update();
+        let out = engine::core::registry::call_api(
+            &mut app.world,
+            "npc.spawn_animal",
+            serde_json::json!({"species": "wolf", "position": [0.0, 0.0, 0.0], "name": "a wolf"}),
+        )
+        .unwrap();
+        let wolf = engine::core::registry::resolve_entity(&mut app.world, &out["id"]).unwrap();
+        engine::core::registry::call_api(
+            &mut app.world,
+            "npc.kill",
+            serde_json::json!({"id": wolf.to_bits(), "cause": "slash", "killer": hero.to_bits()}),
+        )
+        .unwrap();
+        for _ in 0..10 {
+            app.update();
+        }
+        let g = app.world.get::<Gatherable>(wolf).expect("a body to skin");
+        assert_eq!(g.verb, "Skin");
+        assert_eq!(g.tool.as_deref(), Some("knife"));
     }
 
     #[test]

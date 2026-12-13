@@ -460,20 +460,13 @@ impl RpgEvent {
             RpgEvent::Tasted { item, effect, .. } => {
                 format!("{}: {effect}", item_name(item))
             }
-            RpgEvent::Disguised {
-                item,
-                what,
-                quality,
-                ..
-            } => format!(
-                "{}: {} {}",
-                item_name(item),
+            // The item's own toast says what went on; this says who it passes you for.
+            RpgEvent::Disguised { what, quality, .. } => format!(
+                "{} {}",
                 disguise::passes_for(what),
                 disguise::how_good(*quality)
             ),
-            RpgEvent::Undisguised { item, .. } => {
-                format!("{} off: you look like yourself again", item_name(item))
-            }
+            RpgEvent::Undisguised { .. } => "You look like yourself again".to_string(),
         }
     }
 

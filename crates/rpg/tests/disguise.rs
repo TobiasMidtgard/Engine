@@ -169,7 +169,7 @@ fn a_hood_passes_for_nobody_and_skill_and_a_kit_make_the_coat_hold_up_closer() {
     let text = toast.map(|(_, ev)| ev.text(app.world.resource::<RpgRecords>()));
     assert!(
         text.as_deref()
-            .is_some_and(|t| t.contains("one of the watch")),
+            .is_some_and(|t| t.starts_with("One of the watch")),
         "{text:?}"
     );
 }
