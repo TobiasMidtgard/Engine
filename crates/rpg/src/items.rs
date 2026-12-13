@@ -280,6 +280,19 @@ pub struct ItemDef {
     pub effects: Vec<String>,
     /// What a recipe may take it as (`#meat`, `#root`, `#salt`...).
     pub tags: Vec<String>,
+    /// Clothes that pass the wearer off as someone else (wiki play/stealth.md, Disguises).
+    pub disguise: Option<DisguiseDef>,
+}
+
+/// What a piece of clothing passes its wearer off as, and how well on its own.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DisguiseDef {
+    /// Who it passes you as, in NPC AI's words: `watch`, `guard`, `seal`, `priest`, `servant`,
+    /// `hood` (no one in particular, only not you).
+    pub what: String,
+    /// How good it is on its own, 0 to 1: a whole uniform about half, a hood under a third.
+    pub base: f32,
 }
 
 impl Default for ItemDef {
@@ -326,6 +339,7 @@ impl Default for ItemDef {
             where_: String::new(),
             effects: Vec::new(),
             tags: Vec::new(),
+            disguise: None,
         }
     }
 }

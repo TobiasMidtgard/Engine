@@ -669,6 +669,14 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
                 (ToastKind::Info, icon, "", 2.4)
             }
             RpgEvent::Tasted { .. } => (ToastKind::Info, "herb", "Tasted", 3.5),
+            RpgEvent::Disguised { item, .. } => {
+                let icon = records.items.get(item).map_or("cloak", icon_for);
+                (ToastKind::Info, icon, "In disguise", 4.5)
+            }
+            RpgEvent::Undisguised { item, .. } => {
+                let icon = records.items.get(item).map_or("cloak", icon_for);
+                (ToastKind::Info, icon, "Out of disguise", 3.0)
+            }
             // The going-down screen says these, and toasts them as it clears (`down`).
             RpgEvent::Defeated { .. } | RpgEvent::Woke { .. } | RpgEvent::Robbed { .. } => {
                 continue;

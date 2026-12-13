@@ -4990,6 +4990,111 @@
     ]
    },
    "stand_in": true
+  },
+  {
+   "id": "corran",
+   "name": "Corran Pike",
+   "role": "Halfbell watch, keeper of the lockup",
+   "talk": "watch",
+   "household": "household.dunmore",
+   "home": "halfbell.lockup",
+   "work": "halfbell.lockup",
+   "at": "halfbell",
+   "spot": [
+    0.05,
+    0.0,
+    -9.4
+   ],
+   "groups": [
+    "faction.village_watch"
+   ],
+   "faction": "villager",
+   "items": [
+    {
+     "item": "short_spear",
+     "count": 1
+    },
+    {
+     "item": "chit",
+     "count": 12
+    }
+   ],
+   "look": {
+    "sex": 1.0,
+    "age": [
+     44,
+     50
+    ],
+    "outfit": {
+     "top": "gambeson",
+     "top_color": [
+      0.3,
+      0.26,
+      0.18
+     ],
+     "bottom": "trousers",
+     "bottom_color": [
+      0.1,
+      0.09,
+      0.08
+     ],
+     "accent": [
+      0.2,
+      0.36,
+      0.2
+     ],
+     "accent_on": "tabard"
+    },
+    "headgear": "none"
+   },
+   "day": {
+    "week": 7,
+    "blocks": [
+     {
+      "from": 22,
+      "to": 5,
+      "activity": "sleep",
+      "room": "halfbell.lockup"
+     },
+     {
+      "from": 5,
+      "to": 6,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 6,
+      "to": 12,
+      "activity": "guard",
+      "spots": [
+       "post"
+      ],
+      "room": "halfbell.lockup"
+     },
+     {
+      "from": 12,
+      "to": 13,
+      "activity": "eat",
+      "room": "halfbell.common"
+     },
+     {
+      "from": 13,
+      "to": 21,
+      "activity": "guard",
+      "spots": [
+       "post"
+      ],
+      "room": "halfbell.lockup"
+     },
+     {
+      "from": 21,
+      "to": 22,
+      "activity": "inn",
+      "room": "halfbell.common"
+     }
+    ]
+   },
+   "stand_in": true
   }
  ]
 }

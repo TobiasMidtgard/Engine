@@ -1402,7 +1402,70 @@ fn steps() -> Vec<Step> {
             frames: 50,
             check: None,
         },
+        Step {
+            name: "91_lockup_watch",
+            // Late afternoon in Halfbell's yard, before the lockup door: Corran Pike of the
+            // watch at the door, the player facing the camera in their own clothes.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 17.0);
+                before_the_lockup(w);
+            },
+            frames: 16,
+            check: None,
+        },
+        Step {
+            name: "92_disguised",
+            // The same, in the watch coat: the green tabard of the watch, and the toast says
+            // what it passes for and how well.
+            enter: |w| {
+                call(w, "rpg.give", json!({"item": "watch_coat", "count": 1}));
+                call(w, "rpg.equip", json!({"item": "watch_coat"}));
+                before_the_lockup(w);
+            },
+            frames: 20,
+            check: None,
+        },
     ]
+}
+
+/// Halfbell's lockup door from the yard: Corran Pike of the watch at the door looking at the
+/// player, who stands a few steps out facing the camera (the camera in front of them).
+fn before_the_lockup(w: &mut World) {
+    let dir = [0.25, 0.0, 1.0];
+    at_place_pitched(
+        w,
+        crate::halfbell::HALFBELL,
+        [0.6, 0.0, -5.2],
+        dir,
+        3.0,
+        -0.08,
+    );
+    let back = -Vec3::from_array(dir).normalize();
+    let mut q = w.query::<&mut engine_movement::camera::PilotCamera>();
+    for mut c in q.iter_mut(w) {
+        c.yaw = (-back.x).atan2(-back.z);
+        c.shoulder = 0.35;
+    }
+    if named(w, "Corran Pike").is_none() {
+        call(w, "game.people", json!({"spawn": "corran"}));
+    }
+    let Some(corran) = named(w, "Corran Pike") else {
+        tracing::warn!("tour: no Corran Pike");
+        return;
+    };
+    let site = *w.resource::<stage::Site>();
+    let at = site.at(crate::halfbell::HALFBELL + DVec3::new(-0.35, 0.0, -7.2));
+    let facing = Vec3::new(0.35, 0.0, 1.0).normalize();
+    call(
+        w,
+        "npc.errand",
+        json!({"who": corran.to_bits(), "task": "go_to", "at": [at.x, at.y, at.z],
+               "facing": [facing.x, facing.y, facing.z], "action": "watch"}),
+    );
+    let t = Transform::from_translation(at)
+        .with_rotation(Quat::from_rotation_y((-facing.x).atan2(-facing.z)));
+    w.entity_mut(corran).insert((t, GlobalTransform::from(t)));
 }
 
 /// Opens the craft screen at the station beside the prop called `name`.

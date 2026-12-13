@@ -1017,6 +1017,49 @@
    "stack": 1
   },
   {
+   "id": "guards_tabard",
+   "name": "Caravan guard's tabard",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "weight_kg": 2.0,
+   "value_chits": 50,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.22,
+     0.2,
+     0.16
+    ],
+    "bottom": "hose",
+    "bottom_color": [
+     0.1,
+     0.08,
+     0.06
+    ],
+    "accent": [
+     0.55,
+     0.42,
+     0.2
+    ],
+    "accent_on": "tabard"
+   },
+   "disguise": {
+    "what": "guard",
+    "base": 0.45
+   },
+   "effect": "Ochre over a quilted coat, as the guards who ride with the caravans wear",
+   "stack": 1
+  },
+  {
    "id": "hand_wraps",
    "name": "Hand wraps",
    "category": "clothing",
@@ -1135,7 +1178,11 @@
    "look": {
     "headgear": "hood"
    },
-   "stack": 1
+   "stack": 1,
+   "disguise": {
+    "what": "hood",
+    "base": 0.25
+   }
   },
   {
    "id": "plain_shoes",
@@ -1168,6 +1215,49 @@
    ],
    "carry_bonus_kg": 15.0,
    "effect": "Carry 15 kg more",
+   "stack": 1
+  },
+  {
+   "id": "priests_habit",
+   "name": "Priest's habit",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "weight_kg": 2.0,
+   "value_chits": 30,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.33,
+     0.3,
+     0.25
+    ],
+    "bottom": "hose",
+    "bottom_color": [
+     0.2,
+     0.18,
+     0.15
+    ],
+    "accent": [
+     0.12,
+     0.1,
+     0.08
+    ],
+    "accent_on": "collar"
+   },
+   "disguise": {
+    "what": "priest",
+    "base": 0.55
+   },
+   "effect": "Undyed wool and a dark collar: nobody asks a priest where he is going",
    "stack": 1
   },
   {
@@ -1257,6 +1347,96 @@
     ],
     "accent_on": "collar"
    },
+   "disguise": {
+    "what": "servant",
+    "base": 0.5
+   },
+   "stack": 1
+  },
+  {
+   "id": "wardens_surcoat",
+   "name": "Seal Warden's surcoat",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "weight_kg": 2.0,
+   "value_chits": 140,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.07,
+     0.09,
+     0.16
+    ],
+    "bottom": "hose",
+    "bottom_color": [
+     0.04,
+     0.04,
+     0.05
+    ],
+    "accent": [
+     0.62,
+     0.5,
+     0.22
+    ],
+    "accent_on": "tabard"
+   },
+   "disguise": {
+    "what": "seal",
+    "base": 0.4
+   },
+   "effect": "Night blue and brass: doors open for it, and Wardens look hard at the face above it",
+   "stack": 1
+  },
+  {
+   "id": "watch_coat",
+   "name": "Watch coat",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "clothes"
+   ],
+   "armour": {
+    "weight": "Clothing",
+    "rating": 2,
+    "poise": 0
+   },
+   "weight_kg": 2.0,
+   "value_chits": 45,
+   "rarity": "Common",
+   "look": {
+    "top": "gambeson",
+    "top_color": [
+     0.3,
+     0.26,
+     0.18
+    ],
+    "bottom": "trousers",
+    "bottom_color": [
+     0.1,
+     0.09,
+     0.08
+    ],
+    "accent": [
+     0.2,
+     0.36,
+     0.2
+    ],
+    "accent_on": "tabard"
+   },
+   "disguise": {
+    "what": "watch",
+    "base": 0.5
+   },
+   "effect": "The village watch's quilted coat and green tabard: at a distance you are one of them",
    "stack": 1
   },
   {

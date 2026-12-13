@@ -39,6 +39,7 @@
 pub mod api;
 pub mod craft;
 pub mod defeat;
+pub mod disguise;
 pub mod hooks;
 pub mod items;
 pub mod loot;
@@ -57,6 +58,7 @@ use thievery::lock_word;
 
 pub use craft::{Gatherable, KnownEffects, Quality, RecipeDef, Station};
 pub use defeat::{Defeats, Foe};
+pub use disguise::Disguised;
 pub use items::{Belongings, CharacterStats, ItemDef, Slot, Stack};
 pub use origins::{Creation, NewCharacter};
 pub use records::RpgRecords;
@@ -299,6 +301,20 @@ pub enum RpgEvent {
         item: String,
         effect: String,
     },
+    /// Clothes that pass the wearer off as someone went on (`what`: watch, guard, seal,
+    /// priest, servant, hood), as good as `quality` (0 to 1) ([`disguise`]).
+    Disguised {
+        who: Entity,
+        item: String,
+        what: String,
+        quality: f32,
+    },
+    /// ... and came off.
+    Undisguised {
+        who: Entity,
+        item: String,
+        what: String,
+    },
 }
 
 impl RpgEvent {
@@ -444,6 +460,20 @@ impl RpgEvent {
             RpgEvent::Tasted { item, effect, .. } => {
                 format!("{}: {effect}", item_name(item))
             }
+            RpgEvent::Disguised {
+                item,
+                what,
+                quality,
+                ..
+            } => format!(
+                "{}: {} {}",
+                item_name(item),
+                disguise::passes_for(what),
+                disguise::how_good(*quality)
+            ),
+            RpgEvent::Undisguised { item, .. } => {
+                format!("{} off: you look like yourself again", item_name(item))
+            }
         }
     }
 
@@ -478,7 +508,9 @@ impl RpgEvent {
             | RpgEvent::Crafted { who, .. }
             | RpgEvent::Spoiled { who, .. }
             | RpgEvent::Gathered { who, .. }
-            | RpgEvent::Tasted { who, .. } => *who,
+            | RpgEvent::Tasted { who, .. }
+            | RpgEvent::Disguised { who, .. }
+            | RpgEvent::Undisguised { who, .. } => *who,
         }
     }
 }
@@ -650,6 +682,7 @@ impl Plugin for RpgPlugin {
                 hooks::motion,
                 hooks::skill_uses,
                 hooks::equipment,
+                disguise::track,
                 hooks::vitals,
                 hooks::waited,
                 reputation::listen.pipe(engine_core::schedule::queue_when(reputation::hear)),
@@ -827,6 +860,22 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             actor: Some(*who),
             item: item(i),
             amount: 1.0,
+            ..Default::default()
+        },
+        // NPC AI and the story read the disguise by what it passes for, not the item.
+        RpgEvent::Disguised {
+            who, what, quality, ..
+        } => StoryEvent {
+            kind: "disguise".into(),
+            actor: Some(*who),
+            item: what.clone(),
+            amount: f64::from(*quality),
+            ..Default::default()
+        },
+        RpgEvent::Undisguised { who, what, .. } => StoryEvent {
+            kind: "undisguise".into(),
+            actor: Some(*who),
+            item: what.clone(),
             ..Default::default()
         },
         // Picking someone's lock is a crime when seen; any other opening is for the quests.

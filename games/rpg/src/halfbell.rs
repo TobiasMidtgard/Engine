@@ -48,6 +48,8 @@ pub const CELL_LOCK: u32 = 55;
 /// Its key (an item), and whose the lock and the key are.
 pub const CELL_KEY: &str = "halfbell_cell_key";
 pub const WATCH: &str = "the Halfbell watch";
+/// The lockup's keeper (a person record), who sleeps on the cot in the guard's room.
+pub const KEEPER: &str = "npc.corran";
 
 /// The yard wall: inside half sizes, height, thickness.
 const YX: f64 = 14.0;
@@ -1261,6 +1263,40 @@ fn lockup(b: &mut Builder) {
             kind: SpotKind::Post,
             owner: HOUSEHOLD.into(),
             action: "watch".into(),
+            room: LOCKUP.into(),
+            hours: [0.0, 0.0],
+        },
+    );
+    // The keeper's cot along the west wall, under the key peg: he lives at his post.
+    let (cx, cz) = (x0 + 0.42, z0 + 1.05);
+    b.furniture(
+        "halfbell keeper's cot",
+        [cx - 0.36, 0.0, cz - 0.95],
+        [cx + 0.36, 0.3, cz + 0.95],
+        14.0,
+        true,
+    );
+    b.deco(
+        "halfbell keeper's blanket",
+        [cx - 0.34, 0.3, cz - 0.6],
+        [cx + 0.34, MATTRESS, cz + 0.93],
+        StandardMaterial::hex(0x4a5a4a).with_roughness(0.95),
+    );
+    b.deco(
+        "halfbell keeper's bolster",
+        [cx - 0.3, 0.3, cz - 0.92],
+        [cx + 0.3, MATTRESS + 0.08, cz - 0.62],
+        StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
+    );
+    // On the cot, head to the south wall, as the bunks (low enough to step onto).
+    b.spot(
+        "halfbell keeper's cot",
+        [cx, 0.0, cz],
+        Vec3::Z,
+        UseSpot {
+            kind: SpotKind::Bed,
+            owner: KEEPER.into(),
+            action: "sleep".into(),
             room: LOCKUP.into(),
             hours: [0.0, 0.0],
         },

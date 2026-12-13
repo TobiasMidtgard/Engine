@@ -603,7 +603,8 @@ def items():
     clothes("good_coat", "One good coat", "gambeson", [0.03, 0.04, 0.09], "hose",
             [0.02, 0.02, 0.03], v=120)
     clothes("servants_livery", "Servant's livery", "shirt", [0.5, 0.47, 0.4], "trousers",
-            [0.03, 0.03, 0.04], v=60, accent=[0.35, 0.03, 0.05], accent_on="collar")
+            [0.03, 0.03, 0.04], v=60, accent=[0.35, 0.03, 0.05], accent_on="collar",
+            disguise={"what": "servant", "base": 0.5})
     clothes("sand_veil", "Sand veil", "shirt", [0.45, 0.38, 0.26], v=30,
             effect="Keeps glass dust and noon sun off the face")
     like("short_spear", id="pitchfork", name="Pitchfork", damage=14, value_chits=15,
@@ -675,6 +676,29 @@ def items():
     clothes("outrider_coat", "Outrider's coat", "gambeson", [0.24, 0.17, 0.1], "hose",
             [0.05, 0.04, 0.03], v=60, accent=[0.42, 0.08, 0.05], accent_on="collar",
             effect="A Chartered Road outrider's: a seat on any of its caravans")
+    # Disguises (play/stealth.md, items/armour.md): clothes that pass you off as someone, by
+    # what they pass for (NPC AI's words) and how well on their own (disguise.rs adds the
+    # wearer's skill). STAND-IN looks in the colours those people wear in the Valley.
+    clothes("watch_coat", "Watch coat", "gambeson", [0.3, 0.26, 0.18], "trousers",
+            [0.1, 0.09, 0.08], v=45, accent=[0.2, 0.36, 0.2], accent_on="tabard",
+            disguise={"what": "watch", "base": 0.5},
+            effect="The village watch's quilted coat and green tabard: at a distance you are "
+                   "one of them")
+    clothes("guards_tabard", "Caravan guard's tabard", "gambeson", [0.22, 0.2, 0.16], "hose",
+            [0.1, 0.08, 0.06], v=50, accent=[0.55, 0.42, 0.2], accent_on="tabard",
+            disguise={"what": "guard", "base": 0.45},
+            effect="Ochre over a quilted coat, as the guards who ride with the caravans wear")
+    clothes("wardens_surcoat", "Seal Warden's surcoat", "gambeson", [0.07, 0.09, 0.16],
+            "hose", [0.04, 0.04, 0.05], v=140, accent=[0.62, 0.5, 0.22], accent_on="tabard",
+            disguise={"what": "seal", "base": 0.4},
+            effect="Night blue and brass: doors open for it, and Wardens look hard at the "
+                   "face above it")
+    clothes("priests_habit", "Priest's habit", "gambeson", [0.33, 0.3, 0.25], "hose",
+            [0.2, 0.18, 0.15], v=30, accent=[0.12, 0.1, 0.08], accent_on="collar",
+            disguise={"what": "priest", "base": 0.55},
+            effect="Undyed wool and a dark collar: nobody asks a priest where he is going")
+    # A hood passes you off as nobody in particular, only not you.
+    add({**out["plain_hood"], "disguise": {"what": "hood", "base": 0.25}})
     like("gaff_spear", id="boathook", name="Boathook", damage=17, value_chits=20, rarity="Common",
          weight_kg=2.4, reach_m=2.3, where="Old Sorrel, at the Burnt Mill",
          effect="A boatman's pole with an iron hook: pulls a guard down, or a foe off a ledge")
