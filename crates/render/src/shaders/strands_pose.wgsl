@@ -27,6 +27,14 @@ const KEPT_OUT: f32 = 0.0018;
 // keeps for the rope's thickness.
 const WET_GATHERS: f32 = 0.9;
 const WET_ROPE: f32 = 0.12;
+// How much further out of the measured body a soaked hair lies, gathered to its lock's guide,
+// m. (Dry, a lock lying on clothes stands off them in its own fullness. Gathered in a rope,
+// every hair of it lay as close to the measured body as one hair, and the drawn clothes, a
+// few millimetres off that measure in places, hid it in pieces.)
+const WET_LIES_OFF: f32 = 0.004;
+// How far outside the measured body (m) the point a soaked hair would be at dry may lie for
+// the hair to keep at least that height off the body where it gathers (`gather`, below).
+const WET_KEEPS_HEIGHT: f32 = 0.04;
 
 // Meters to a unit of a measured body's distances (engine_world, `HairBody::UNIT`), and the
 // entries a box takes ahead of an instance's guide offsets (strand_feature.rs).
@@ -432,6 +440,9 @@ fn cs_pose(@builtin(global_invocation_id) id: vec3<u32>) {
         // Wet hair gathers into ropes: each hair to its lock's guide, the more the farther
         // from the root, and moves as that guide alone does. So does a piece cut off.
         let gather = select(wet * WET_GATHERS * smoothstep(0.0, 0.3, fj / f32(per - 1u)), 0.0, stated == 0u);
+        // (Where it would be dry, and its rest there.)
+        let dry_at = p.xyz + off;
+        let dry_rest = p.xyz;
         let own = select(gather, 1.0, off_cut);
         off = mix(off, lock_off, own);
         p = vec4<f32>(mix(p.xyz, lock_rest, gather * (1.0 - WET_ROPE * (0.4 + 1.2 * fract(f32(s) * 0.754877)))), p.w);
@@ -445,6 +456,26 @@ fn cs_pose(@builtin(global_invocation_id) id: vec3<u32>) {
         }
         p.w = width;
         var q = p.xyz + off;
+        // Soaked hair gathers to its lock's guide sideways, along the body it lies on, and never
+        // deeper into the body than it lay dry. (A guide is its lock's middle line, and where
+        // a lock comes forward over a shoulder and lies on the chest that line runs some
+        // centimetres inside the chest: gathered onto it the ropes were inside the sweater,
+        // and pushed back out from deep in it, where the way out turns from point to point,
+        // every hair came out its own way, a tangle of short straight pieces.)
+        if (gather > 0.0 && !off_cut && j > 0u) {
+            let shapes = u32(head.x);
+            let first = inst.out.y - 1u - 2u * shapes;
+            let boxes = u32(guide_offsets[first - 1u].x);
+            if (boxes > 0u) {
+                let first_box = first - 1u - BOX_ENTRIES * boxes;
+                let under = body(first_box, boxes, body_views(first_box, boxes, dry_at), dry_at);
+                let near = 1.0 - smoothstep(0.5 * WET_KEEPS_HEIGHT, WET_KEEPS_HEIGHT, under.w);
+                let sunk = dot(dry_at - q, under.xyz);
+                if (sunk > 0.0) {
+                    q += under.xyz * (sunk * near);
+                }
+            }
+        }
         // How much a hair cut off lies on the body.
         var laid = 0.0;
         if (off_cut && shed < 1.0) {
@@ -492,7 +523,7 @@ fn cs_pose(@builtin(global_invocation_id) id: vec3<u32>) {
                 let b = guide_offsets[first + 2u * c + 1u];
                 let now = capsule(q, a.xyz, a.w, b.xyz, b.w);
                 if (now.w < KEPT_OUT) {
-                    let keep = min(KEPT_OUT, capsule(p.xyz, a.xyz, a.w, b.xyz, b.w).w);
+                    let keep = min(KEPT_OUT, capsule(select(p.xyz, dry_rest, gather > 0.0), a.xyz, a.w, b.xyz, b.w).w);
                     if (now.w < keep) {
                         q += now.xyz * (keep - now.w);
                     }
@@ -505,7 +536,7 @@ fn cs_pose(@builtin(global_invocation_id) id: vec3<u32>) {
             let boxes = u32(guide_offsets[first - 1u].x);
             if (boxes > 0u) {
                 let layer = 0.6 + 1.4 * fract(f32(s) * 0.618034);
-                let keep = KEPT_OUT * layer * min(f32(j) * 0.5, 1.0);
+                let keep = (KEPT_OUT * layer + WET_LIES_OFF * gather) * min(f32(j) * 0.5, 1.0);
                 let first_box = first - 1u - BOX_ENTRIES * boxes;
                 // The lock as one first: where its guide lies on the body, its hairs are laid
                 // on the plane the body is there. (Each pushed out its own way from where the
