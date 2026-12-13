@@ -993,6 +993,8 @@ const GATHER_MATS: f32 = 0.6;
 // How much harder a sparse weed (duckweed 0 rather than 0.55 and up) is drawn to where it
 // gathers.
 const GATHER_SPARSE: f32 = 2.6;
+// How much of the wind a canal shut in between rafts and houses keeps off its water (fs_body).
+const CANAL_LEE: f32 = 0.8;
 
 // The windrows' field at `a` across the wind and `b` along it (m): its rows run where it is
 // one half.
@@ -3600,7 +3602,12 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // the breeze touches down there only in its strongest gusts (cat's paws). Where it stays
     // under about 4 m/s, slicks smooth the short waves in bands. Only the wind's own waves
     // calm down: wakes, rings and swell come through.
-    let exposure = shelter_at(bi, in.rel);
+    // (And a canal shut in between rafts and houses lies in their lee, near glassy, the
+    // houses mirrored in it: only the gusts touch down there. `gather_at` knows how shut in
+    // the water is, on a body with a sump's skin.)
+    let gat = gather_at(bi, in.rel);
+    let pent = smoothstep(0.28, 0.58, gat.y) * gat.w;
+    let exposure = shelter_at(bi, in.rel) * (1.0 - CANAL_LEE * pent);
     let g0 = gusts(wp, wind_dir, wind);
     let touch = smoothstep(1.15, 1.6, g0);
     let reach = max(exposure, touch * 0.7);
@@ -3635,7 +3642,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     var skin = 1.0;
     if (max(max(sc.x, sc.y), max(sc.z, sc.w)) > 0.0) {
         // (A drain's stream keeps a lane open through the weed a little way out, too.)
-        floating_at(wp, sc, wind_dir, exposure, saturate(bubbles * 1.5 + foam + 0.3 * fall.x), pixel, gather_at(bi, in.rel));
+        floating_at(wp, sc, wind_dir, exposure, saturate(bubbles * 1.5 + foam + 0.3 * fall.x), pixel, gat);
         // A mat or a film holds the short ripples down (oil most of all: the calm, glassy
         // patches of a harbour); the long waves lift it as they pass.
         skin = 1.0 - 0.9 * max(floating.x, floating.z) - 0.5 * floating.y;
