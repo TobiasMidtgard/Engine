@@ -3826,8 +3826,12 @@ impl Renderer {
             .encode(&mut encoder, &self.prepass_group);
         if settings.ambient_occlusion {
             self.perf.pass(&mut cpu, &mut encoder, "ambient occlusion");
-            self.effects
-                .encode_ao(&mut encoder, &self.targets, &self.prepass_group);
+            self.effects.encode_ao(
+                &mut encoder,
+                &self.targets,
+                &self.prepass_group,
+                &mut |e, row| self.perf.pass(&mut cpu, e, row),
+            );
         }
         // The sun, the sky's cover and the probes' light for every pixel the prepass drew,
         // once a pixel (shading loads them: lib_frame.wgsl `screen_light`).
@@ -3916,6 +3920,8 @@ impl Renderer {
                 &self.targets,
                 &self.prepass_group,
                 settings.trial_cuts & crate::settings::trial_cut::BOUNCE_HALF != 0,
+                settings.trial_cuts_more & crate::settings::trial_cut_more::SCREEN_BLUR_TILES != 0,
+                &mut |e, row| self.perf.pass(&mut cpu, e, row),
             );
         } else {
             self.effects.skip_gi();

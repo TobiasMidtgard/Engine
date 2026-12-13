@@ -22,6 +22,17 @@ use crate::targets::{Targets, Tex};
 pub const JITTER_SAMPLES: u64 = 8;
 /// Smallest weight of the current frame once the history has converged.
 const TAA_MIN_ALPHA: f32 = 0.1;
+
+/// Profiler rows (`crate::perf`) for bounce light's passes after the trace, in `encode_gi`'s
+/// order (trace, temporal, near blur, wide blur, and on half-size targets the spread): the
+/// trace stays under the "bounce light" row the renderer starts.
+const GI_ROWS: [Option<&str>; 5] = [
+    None,
+    Some("bounce light: temporal"),
+    Some("bounce light: blur near"),
+    Some("bounce light: blur"),
+    Some("bounce light: spread"),
+];
 /// Levels of the blurred previous-frame chain for glossy reflections (half resolution and down).
 const SSR_CHAIN_LEVELS: u32 = 6;
 
@@ -137,6 +148,10 @@ pub struct ScreenEffects {
     gi_temporal: wgpu::RenderPipeline,
     gi_blur_near: wgpu::RenderPipeline,
     gi_blur: wgpu::RenderPipeline,
+    /// The blurs' output (`GiGroups::out`), for …
+    gi_out_layout: wgpu::BindGroupLayout,
+    /// … the blurs over tiles (`trial_cut_more::SCREEN_BLUR_TILES`): near, wide.
+    gi_blur_tiles: [wgpu::ComputePipeline; 2],
     /// The half-size way's pipelines (`trial_cut::BOUNCE_HALF`): trace, temporal, near blur,
     /// wide blur, and the spread back to every pixel.
     gi_half_pipelines: [wgpu::RenderPipeline; 5],
@@ -237,16 +252,41 @@ impl ScreenEffects {
                 float_tex(6),
             ],
         });
+        // Fragment and compute: the blurs over tiles are compute passes.
+        let gi_entry = |binding, sample_type| {
+            layout_entry(
+                binding,
+                S::FRAGMENT | S::COMPUTE,
+                wgpu::BindingType::Texture {
+                    sample_type,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+            )
+        };
+        let float = wgpu::TextureSampleType::Float { filterable: true };
         let gi_layout = shared.bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("screen-space gi inputs"),
             entries: &[
-                float_tex(0),
-                depth_tex(1),
-                float_tex(2),
-                float_tex(3),
-                float_tex(4),
-                float_tex(5),
+                gi_entry(0, float),
+                gi_entry(1, wgpu::TextureSampleType::Depth),
+                gi_entry(2, float),
+                gi_entry(3, float),
+                gi_entry(4, float),
+                gi_entry(5, float),
             ],
+        });
+        let gi_out_layout = shared.bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("screen-space gi blur output"),
+            entries: &[layout_entry(
+                0,
+                S::COMPUTE,
+                wgpu::BindingType::StorageTexture {
+                    access: wgpu::StorageTextureAccess::WriteOnly,
+                    format: shared.formats.hdr,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                },
+            )],
         });
         let taa_layout = shared.bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("taa inputs"),
@@ -388,6 +428,29 @@ impl ScreenEffects {
         let gi_temporal = gi_pipeline("screen-space gi temporal", "fs_temporal");
         let gi_blur_near = gi_pipeline("screen-space gi blur near", "fs_blur_near");
         let gi_blur = gi_pipeline("screen-space gi blur", "fs_blur");
+        let gi_blur_tiles = ["cs_blur_near", "cs_blur"].map(|entry| {
+            let layout = shared.pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("screen-space gi blur tiles"),
+                bind_group_layouts: &[
+                    Some(&shared.frame_layout),
+                    Some(&gi_layout),
+                    Some(&gi_out_layout),
+                ],
+                immediate_size: 0,
+            });
+            shared.compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(entry),
+                layout: Some(&layout),
+                module: &gi_module,
+                entry_point: Some(entry),
+                // Every texel of the tile is written before any is read.
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    zero_initialize_workgroup_memory: false,
+                    ..Default::default()
+                },
+                cache: None,
+            })
+        });
         let gi_half_pipelines = [
             gi_pipeline("screen-space gi trace, half", "fs_trace_half"),
             gi_pipeline("screen-space gi temporal, half", "fs_temporal_half"),
@@ -430,7 +493,7 @@ impl ScreenEffects {
             Self::groups(shared, targets, &ao_layout, &taa_layout, &taa_params);
         let chain = ReflectionChain::new(shared, targets, &chain_layout);
         let ssr_groups = Self::ssr_groups(shared, targets, &ssr_layout, &chain.view);
-        let gi_groups = GiGroups::new(shared, targets, &gi_layout);
+        let gi_groups = GiGroups::new(shared, targets, &gi_layout, &gi_out_layout);
         let reactive_group = Self::reactive_group(shared, targets, &reactive_layout);
         Self {
             ao_layout,
@@ -460,6 +523,8 @@ impl ScreenEffects {
             gi_temporal,
             gi_blur_near,
             gi_blur,
+            gi_out_layout,
+            gi_blur_tiles,
             gi_half_pipelines,
             gi_half: None,
             gi_was_half: false,
@@ -629,7 +694,7 @@ impl ScreenEffects {
         self.chain = ReflectionChain::new(shared, targets, &self.chain_layout);
         self.key = None;
         self.ssr_groups = Self::ssr_groups(shared, targets, &self.ssr_layout, &self.chain.view);
-        self.gi_groups = GiGroups::new(shared, targets, &self.gi_layout);
+        self.gi_groups = GiGroups::new(shared, targets, &self.gi_layout, &self.gi_out_layout);
         self.gi_half = None;
         self.history_ready = false;
         self.gi_history_ready = false;
@@ -657,11 +722,13 @@ impl ScreenEffects {
 
     /// Record ambient occlusion: GTAO into `ao_raw`, blurred into `ao`. `prepass_group` is the
     /// frame group whose screen-space maps are stand-ins (the passes write the real ones).
+    /// `mark` starts a profiler row (`crate::perf`) before the blur.
     pub fn encode_ao(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         targets: &Targets,
         prepass_group: &wgpu::BindGroup,
+        mark: &mut dyn FnMut(&mut wgpu::CommandEncoder, &'static str),
     ) {
         {
             let mut pass = fullscreen_pass(encoder, "gtao", &targets.ao_raw.view, true);
@@ -670,6 +737,7 @@ impl ScreenEffects {
             pass.set_bind_group(1, &self.gtao_group, &[]);
             pass.draw(0..3, 0..1);
         }
+        mark(encoder, "ambient occlusion: blur");
         let mut pass = fullscreen_pass(encoder, "gtao blur", &targets.ao.view, true);
         pass.set_pipeline(&self.blur);
         pass.set_bind_group(0, prepass_group, &[]);
@@ -873,7 +941,9 @@ impl ScreenEffects {
     /// Record screen-space global illumination into `targets.gi`: trace from the prepass into
     /// the previous frame's image, blend with the GI history, blur. Same requirements as
     /// `encode_ssr`. `half`: on half-size targets, spread to every pixel at the end
-    /// (`trial_cut::BOUNCE_HALF`).
+    /// (`trial_cut::BOUNCE_HALF`). `mark` starts a profiler row (`crate::perf`) before each
+    /// pass after the trace.
+    #[allow(clippy::too_many_arguments)]
     pub fn encode_gi(
         &mut self,
         shared: &GpuShared,
@@ -881,13 +951,15 @@ impl ScreenEffects {
         targets: &Targets,
         prepass_group: &wgpu::BindGroup,
         half: bool,
+        tiles: bool,
+        mark: &mut dyn FnMut(&mut wgpu::CommandEncoder, &'static str),
     ) {
         if half != self.gi_was_half {
             self.gi_was_half = half;
             self.gi_history_ready = false;
         }
         if half {
-            self.encode_gi_half(shared, encoder, targets, prepass_group);
+            self.encode_gi_half(shared, encoder, targets, prepass_group, mark);
             return;
         }
         // (Its targets are for the frames it is on.)
@@ -932,7 +1004,30 @@ impl ScreenEffects {
                 &targets.gi.view,
             ),
         ];
-        for (label, pipeline, group, out) in passes {
+        for (i, (label, pipeline, group, out)) in passes.into_iter().enumerate() {
+            if let Some(row) = GI_ROWS.get(i).copied().flatten() {
+                mark(encoder, row);
+            }
+            // The blurs (passes 2 and 3) over tiles: workgroups of 16x16 pixels (near) and
+            // 8x8 (wide, its taps 3 apart), as in ssgi.wgsl.
+            if tiles && i >= 2 {
+                let blur = i - 2;
+                let side = [16, 8][blur];
+                let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
+                    label: Some(label),
+                    timestamp_writes: None,
+                });
+                pass.set_pipeline(&self.gi_blur_tiles[blur]);
+                pass.set_bind_group(0, prepass_group, &[]);
+                pass.set_bind_group(1, group, &[]);
+                pass.set_bind_group(2, &self.gi_groups.out[blur], &[]);
+                pass.dispatch_workgroups(
+                    targets.width.div_ceil(side),
+                    targets.height.div_ceil(side),
+                    1,
+                );
+                continue;
+            }
             let mut pass = fullscreen_pass(encoder, label, out, true);
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, prepass_group, &[]);
@@ -952,6 +1047,7 @@ impl ScreenEffects {
         encoder: &mut wgpu::CommandEncoder,
         targets: &Targets,
         prepass_group: &wgpu::BindGroup,
+        mark: &mut dyn FnMut(&mut wgpu::CommandEncoder, &'static str),
     ) {
         let g = self.gi_current;
         let half = self
@@ -1000,7 +1096,10 @@ impl ScreenEffects {
                 &targets.gi.view,
             ),
         ];
-        for (label, pipeline, group, out) in passes {
+        for (i, (label, pipeline, group, out)) in passes.into_iter().enumerate() {
+            if let Some(row) = GI_ROWS.get(i).copied().flatten() {
+                mark(encoder, row);
+            }
             let mut pass = fullscreen_pass(encoder, label, out, true);
             pass.set_pipeline(pipeline);
             pass.set_bind_group(0, prepass_group, &[]);
@@ -1263,6 +1362,8 @@ struct GiGroups {
     /// Indexed by the GI history written this frame.
     temporal: [wgpu::BindGroup; 2],
     blur: [wgpu::BindGroup; 2],
+    /// The blurs over tiles' outputs: the near blur's (`gi_raw`), the wide one's (`gi`).
+    out: [wgpu::BindGroup; 2],
 }
 
 /// A group of the bounce light's inputs: prepass normal, depth, motion, previous frame, GI
@@ -1361,11 +1462,27 @@ impl GiHalf {
 }
 
 impl GiGroups {
-    fn new(shared: &GpuShared, t: &Targets, layout: &wgpu::BindGroupLayout) -> Self {
+    fn new(
+        shared: &GpuShared,
+        t: &Targets,
+        layout: &wgpu::BindGroupLayout,
+        out_layout: &wgpu::BindGroupLayout,
+    ) -> Self {
         let group = |label, previous: &Tex, input: &Tex, history: &Tex| {
             gi_group(shared, t, layout, label, previous, input, history)
         };
+        let out = |tex: &Tex| {
+            shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("screen-space gi blur output"),
+                layout: out_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&tex.view),
+                }],
+            })
+        };
         Self {
+            out: [out(&t.gi_raw), out(&t.gi)],
             trace: [0, 1].map(|current| {
                 group(
                     "screen-space gi trace inputs",

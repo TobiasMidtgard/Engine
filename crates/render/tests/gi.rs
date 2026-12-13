@@ -241,3 +241,89 @@ fn bounce_light_does_not_linger_after_a_camera_cut() {
         "the panel's bounce light lingers after the cut: {a:?}, bare floor {b:?}"
     );
 }
+
+/// Bounce light's blurs over tiles (`trial_cut_more::SCREEN_BLUR_TILES`) make the picture the
+/// fragment blurs make: the same sums in the same order. Sizes that are no multiple of the
+/// tiles' 16 and 8 pixels check the image's edges, where a tile's taps run off it.
+#[test]
+fn the_blurs_over_tiles_make_the_same_picture() {
+    use engine_render::settings::trial_cut_more::SCREEN_BLUR_TILES;
+    type Scene = fn(&mut App);
+    let scenes: [(&str, Scene); 2] = [
+        ("wall", |app| {
+            let w = &mut app.world;
+            w.spawn((
+                Camera {
+                    exposure: Exposure::Manual { ev100: 15.0 },
+                    ..Camera::perspective(60.0)
+                },
+                Transform::from_xyz(0.0, 1.6, 4.5).looking_at(DVec3::new(0.0, 0.4, 0.0), Vec3::Y),
+            ));
+            w.spawn((
+                DirectionalLight::default(),
+                Transform::default().looking_at(DVec3::new(0.35, -0.55, -0.75), Vec3::Y),
+            ));
+            floor(w, 0.8);
+            w.spawn((
+                Transform::from_xyz(0.0, 1.25, -0.6),
+                MeshRenderer::new(
+                    Shape::Cuboid {
+                        size: [6.0, 2.5, 0.2],
+                    },
+                    StandardMaterial::color(0.85, 0.04, 0.03).with_roughness(0.8),
+                ),
+            ));
+        }),
+        ("panel", |app| {
+            let w = &mut app.world;
+            w.spawn((
+                Camera {
+                    exposure: Exposure::Manual { ev100: 6.0 },
+                    ..Camera::perspective(60.0)
+                },
+                Transform::from_xyz(0.0, 2.2, 4.0).looking_at(DVec3::new(0.0, 0.3, 0.0), Vec3::Y),
+            ));
+            floor(w, 0.5);
+            w.spawn((
+                Transform::from_xyz(0.0, 1.2, -0.5),
+                MeshRenderer::new(
+                    Shape::Cuboid {
+                        size: [3.0, 2.0, 0.1],
+                    },
+                    StandardMaterial::color(0.0, 0.0, 0.0).with_emissive([1.0, 0.6, 0.2], 400.0),
+                ),
+            ));
+        }),
+    ];
+    for (name, scene) in scenes {
+        let shot = |tiles: bool| {
+            let mut app = base_app(|s| {
+                if tiles {
+                    s.trial_cuts_more |= SCREEN_BLUR_TILES;
+                } else {
+                    s.trial_cuts_more &= !SCREEN_BLUR_TILES;
+                }
+            });
+            {
+                let mut w = app.world.resource_mut::<Window>();
+                w.width = 331;
+                w.height = 187;
+            }
+            scene(&mut app);
+            render(&mut app, &format!("gi_tiles_{name}_{tiles}"))
+        };
+        let (Some(tiles), Some(fragments)) = (shot(true), shot(false)) else {
+            return;
+        };
+        let (mut worst, mut off) = (0u8, 0usize);
+        for (a, b) in tiles.pixels().zip(fragments.pixels()) {
+            let d = (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap();
+            worst = worst.max(d);
+            off += usize::from(d > 1);
+        }
+        let share = off as f64 / (tiles.width() * tiles.height()) as f64;
+        eprintln!("{name}: largest difference {worst}, {off} pixels past one step ({share:.5})");
+        // Within one store step, but for the odd pixel where a rounding crosses a step.
+        assert!(worst <= 2 && share < 0.001, "{name}: {worst}, {off} pixels");
+    }
+}

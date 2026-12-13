@@ -651,6 +651,15 @@ pub mod trial_cut_more {
     /// one does. The same shadows. Cleared: every clustered caster is culled and drawn into
     /// every map every frame and the tiles under it put back first, as before 9 Dec 2026.
     pub const CLUSTERS_REST: u32 = 16384;
+    /// Bounce light's two blurs (ssgi.wgsl `cs_blur_near`, `cs_blur`) run as compute passes
+    /// over tiles: a workgroup reads the texels its pixels' 25 taps cover once into shared
+    /// memory, with each normal decoded once, instead of every pixel reading 25 of each and
+    /// decoding 25 normals. The same sums in the same order: the same picture (within the
+    /// stores' rounding). Cleared: the fragment passes. Not in [`DEFAULT`] until the PC has
+    /// measured it: on lavapipe the tiles are 2.4 times slower than the fragment passes (13 Dec,
+    /// llvmpipe runs a workgroup's barrier poorly), where a GPU usually gains from them
+    /// (`torch_crypt` variant `blur_tiles`).
+    pub const SCREEN_BLUR_TILES: u32 = 32768;
     /// Every bit of the ray-traced lighting round: [`RAY_WORLD`] and the parts that need it.
     /// A test about one part, or about the frame without the rays, clears these from the
     /// defaults and sets what it is about, so that it means the same when the round's bits

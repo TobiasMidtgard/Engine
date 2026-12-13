@@ -284,10 +284,21 @@ impl Targets {
             wgpu::TextureFormat::Rgba16Float,
             U::STORAGE_BINDING | U::TEXTURE_BINDING | U::RENDER_ATTACHMENT | U::COPY_SRC,
         );
-        let gi_raw = screen("screen-space gi trace", formats.hdr);
+        // Bounce light's blurs write these from compute passes (`trial_cut_more::SCREEN_BLUR_TILES`).
+        let screen_storage = |label: &str| {
+            Tex::new(
+                device,
+                label,
+                width,
+                height,
+                formats.hdr,
+                U::RENDER_ATTACHMENT | U::TEXTURE_BINDING | U::STORAGE_BINDING,
+            )
+        };
+        let gi_raw = screen_storage("screen-space gi trace");
         let gi_history =
             [0, 1].map(|i| screen(&format!("screen-space gi history {i}"), formats.hdr));
-        let gi = screen("screen-space gi", formats.hdr);
+        let gi = screen_storage("screen-space gi");
         let color_copy = Tex::new(
             device,
             "scene color copy",

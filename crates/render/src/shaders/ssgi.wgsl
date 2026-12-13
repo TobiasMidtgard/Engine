@@ -248,6 +248,95 @@ fn blur(px: vec2<i32>, stride: i32, fireflies: bool, scale: i32) -> vec4<f32> {
     return vec4<f32>(sum / max(weight, 1e-12), center.a);
 }
 
+// The blurs over tiles (`trial_cut_more::SCREEN_BLUR_TILES`): the same sums as `blur` at
+// scale 1, in compute passes. A workgroup first reads the texels its pixels' taps cover into
+// shared memory, each with its normal decoded once: 20x20 texels for 16x16 pixels whose taps
+// are 1 apart (the near blur), or 8x8 pixels whose taps are 3 apart (the wide one); then each
+// pixel sums its 25 taps from there. A texel at the edge of the image stands for the ones
+// past it, as `blur`'s clamped taps do.
+@group(2) @binding(0) var blur_output: texture_storage_2d<rgba16float, write>;
+
+const TILE_SPAN: i32 = 20;
+const TILE_TEXELS: u32 = 400u;
+var<workgroup> tile_gi: array<vec4<f32>, 400>;
+var<workgroup> tile_nx: array<f32, 400>;
+var<workgroup> tile_ny: array<f32, 400>;
+var<workgroup> tile_nz: array<f32, 400>;
+
+// Reads the tile whose first texel is `origin` (may lie off the image), `threads` at a time.
+fn load_tile(origin: vec2<i32>, index: u32, threads: u32) {
+    let last = vec2<i32>(textureDimensions(gi_input)) - 1;
+    for (var i = index; i < TILE_TEXELS; i += threads) {
+        let q = clamp(origin + vec2<i32>(i32(i) % TILE_SPAN, i32(i) / TILE_SPAN), vec2<i32>(0), last);
+        tile_gi[i] = textureLoad(gi_input, q, 0);
+        let n = oct_decode(textureLoad(normal_input, q, 0).xy);
+        tile_nx[i] = n.x;
+        tile_ny[i] = n.y;
+        tile_nz[i] = n.z;
+    }
+    workgroupBarrier();
+}
+
+fn tile_normal(i: i32) -> vec3<f32> {
+    return vec3<f32>(tile_nx[i], tile_ny[i], tile_nz[i]);
+}
+
+// `blur` for the pixel at `local` in the workgroup's tile, its taps `stride` apart.
+fn blur_tile(local: vec2<i32>, stride: i32, fireflies: bool) -> vec4<f32> {
+    let reach = 2 * stride;
+    let c = (local.y + reach) * TILE_SPAN + local.x + reach;
+    let center = tile_gi[c];
+    if (center.a <= 0.0) { return vec4<f32>(0.0); }
+    let n = tile_normal(c);
+    let depth_scale = -1.0 / (0.02 * center.a + 0.01);
+    var sum = vec3<f32>(0.0);
+    var weight = 0.0;
+    for (var y = -2; y <= 2; y++) {
+        for (var x = -2; x <= 2; x++) {
+            let t = c + (y * TILE_SPAN + x) * stride;
+            let s = tile_gi[t];
+            if (s.a <= 0.0) { continue; }
+            let wd = exp(abs(s.a - center.a) * depth_scale);
+            let c2 = square(saturate(dot(tile_normal(t), n)));
+            let c4 = c2 * c2;
+            var w = wd * c4 * c4 * BLUR_FALLOFF[(y + 2) * 5 + x + 2];
+            if (fireflies) {
+                w /= 1.0 + luminance(s.rgb) * frame.reflections.y * FIREFLY_SCALE;
+            }
+            sum += s.rgb * w;
+            weight += w;
+        }
+    }
+    return vec4<f32>(sum / max(weight, 1e-12), center.a);
+}
+
+@compute @workgroup_size(16, 16)
+fn cs_blur_near(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+    @builtin(local_invocation_index) index: u32,
+) {
+    let origin = vec2<i32>(group.xy) * 16;
+    load_tile(origin - 2, index, 256u);
+    let px = origin + vec2<i32>(local.xy);
+    if (any(px >= vec2<i32>(textureDimensions(blur_output)))) { return; }
+    textureStore(blur_output, px, blur_tile(vec2<i32>(local.xy), 1, true));
+}
+
+@compute @workgroup_size(8, 8)
+fn cs_blur(
+    @builtin(workgroup_id) group: vec3<u32>,
+    @builtin(local_invocation_id) local: vec3<u32>,
+    @builtin(local_invocation_index) index: u32,
+) {
+    let origin = vec2<i32>(group.xy) * 8;
+    load_tile(origin - 6, index, 64u);
+    let px = origin + vec2<i32>(local.xy);
+    if (any(px >= vec2<i32>(textureDimensions(blur_output)))) { return; }
+    let b = blur_tile(vec2<i32>(local.xy), 3, false);
+    textureStore(blur_output, px, vec4<f32>(b.rgb, select(0.0, 1.0, b.a > 0.0)));
+}
+
 @fragment
 fn fs_blur_near(in: FullscreenOut) -> @location(0) vec4<f32> {
     return blur(vec2<i32>(floor(in.position.xy)), 1, true, 1);

@@ -9,7 +9,9 @@
 //! ```
 //!
 //! Variants (default `base`): `base`; names holding `no_probes`, `no_dust`, `no_shadows` or
-//! `no_local` turn that part off.
+//! `no_local` turn that part off; `blur_tiles` runs bounce light's blurs over tiles
+//! (`trial_cut_more::SCREEN_BLUR_TILES`; with `ENGINE_PROFILE=1` the "bounce light: blur"
+//! rows say what it buys).
 
 use engine_core::prelude::*;
 use engine_render::prelude::*;
@@ -167,6 +169,9 @@ fn world(variant: &str, size: UVec2) -> App {
             s.local_exposure_highlights = 1.0;
             s.local_exposure_shadows = 1.0;
         }
+        if variant.contains("blur_tiles") {
+            s.trial_cuts_more |= engine_render::settings::trial_cut_more::SCREEN_BLUR_TILES;
+        }
     }
     let w = &mut app.world;
     w.spawn((
@@ -252,6 +257,17 @@ fn main() {
             d.get("render.gi.on"),
             d.get("render.gi.probes_updated"),
             d.get("render.ray.instances"),
+        );
+        let row = |name: &str| d.get(&format!("render.gpu.{name}")).unwrap_or(0.0);
+        println!(
+            "  bounce light: trace {:.3} ms, temporal {:.3}, blur near {:.3}, blur {:.3}; \
+             ambient occlusion {:.3}, its blur {:.3}",
+            row("bounce light"),
+            row("bounce light: temporal"),
+            row("bounce light: blur near"),
+            row("bounce light: blur"),
+            row("ambient occlusion"),
+            row("ambient occlusion: blur"),
         );
     }
 }
