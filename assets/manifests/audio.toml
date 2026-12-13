@@ -3655,3 +3655,60 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/Ali_6868/sounds/384914/"
 author = "Ali_6868"
 # Shots (arrow_hit): An arrow hitting a target.
+
+[[file]]
+path = "audio/foley/rockets/cocoabeachproductions_launch_near_248111.ogg"
+url = "https://cdn.freesound.org/previews/248/248111_4351168-hq.ogg"
+sha256 = "55860d4665b6feb7261deff78bede9a21dc64ec5ec5bc23bea8a174f2f593666"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/CocoaBeachProductions/sounds/248111/"
+author = "CocoaBeachProductions"
+# Rockets (launch_near): A Falcon 9 night liftoff from the Cape Canaveral media site about a mile from the pad.
+[[file]]
+path = "audio/foley/rockets/cocoabeachproductions_launch_near_258357.ogg"
+url = "https://cdn.freesound.org/previews/258/258357_4351168-hq.ogg"
+sha256 = "977681b35f6e0f5e0e0c57815bb3bc176d888c35cea5c6697a136034c9e5cb1d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/CocoaBeachProductions/sounds/258357/"
+author = "CocoaBeachProductions"
+# Rockets (launch_near): A Delta IV Heavy launch from the NASA Causeway, countdown then the roar.
+[[file]]
+path = "audio/foley/rockets/klangfabrik_launch_near_220127.ogg"
+url = "https://cdn.freesound.org/previews/220/220127_181941-hq.ogg"
+sha256 = "57974cf38895669dd87bac2eca118006ecef5065b51c1913f557fe53cce0f6a2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/klangfabrik/sounds/220127/"
+author = "klangfabrik"
+# Rockets (launch_near): A Space Shuttle liftoff from public domain NASA recordings, commentary removed.
+[[file]]
+path = "audio/foley/rockets/felixblume_launch_far_613855.ogg"
+url = "https://cdn.freesound.org/previews/613/613855_1661766-hq.ogg"
+sha256 = "62442fba21181ca343c9e7a29533bddb90e894a418c0db1d3e05db14220cca08"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/613855/"
+author = "felix.blume"
+# Rockets (launch_far): A night rocket launch from Cape Canaveral heard about 20 km away, mid-side.
+[[file]]
+path = "audio/foley/rockets/felixblume_launch_far_613759.ogg"
+url = "https://cdn.freesound.org/previews/613/613759_1661766-hq.ogg"
+sha256 = "c47a89b24bbea300c5a1d414b6688c17aec018dc3baf069d7bfd5756745e58e0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/613759/"
+author = "felix.blume"
+# Rockets (launch_far): The same launch about 20 km away, spaced omni pair.
+[[file]]
+path = "audio/foley/rockets/mensageirocs_model_rocket_232680.ogg"
+url = "https://cdn.freesound.org/previews/232/232680_3937317-hq.ogg"
+sha256 = "58d4779709b48142744a87a87a356c367804f5d6b5c07872952b12761066c112"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/mensageirocs/sounds/232680/"
+author = "mensageirocs"
+# Rockets (model_rocket): A homemade amateur rocket launched.
+[[file]]
+path = "audio/foley/rockets/qubodup_model_rocket_840511.ogg"
+url = "https://cdn.freesound.org/previews/840/840511_71257-hq.ogg"
+sha256 = "06fd04364c5cb2b5aeea75f466578d98028ad3aa29bc618353f149d9b4ac9ef5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/qubodup/sounds/840511/"
+author = "qubodup"
+# Rockets (model_rocket): A fireworks rocket launch whoosh in a park.

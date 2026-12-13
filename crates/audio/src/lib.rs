@@ -53,6 +53,7 @@ mod output;
 pub mod play;
 pub mod recordings;
 pub mod road;
+pub mod rocket;
 pub mod roof;
 mod rooms;
 pub mod rowing;

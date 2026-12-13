@@ -745,6 +745,54 @@ fn engines_rev_and_tyres_skid() {
 }
 
 #[test]
+fn a_launch_is_heard_when_its_sound_arrives_and_its_cut_off_later_still() {
+    use engine_world::{EngineKind, EngineState};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    // A sounding rocket on its pad 686 m off: two seconds of sound away.
+    let rocket = app
+        .world
+        .spawn((
+            Transform::from_xyz(686.0, 1.7, 0.0),
+            EngineState {
+                kind: EngineKind::Rocket,
+                ..Default::default()
+            },
+        ))
+        .id();
+    let mut cues = Vec::new();
+    // Lit from 0.5 s to 1.5 s (frames at 30 a second).
+    let x = record(&mut app, "launch", 140, |app, i| {
+        let burning = (15..45).contains(&i);
+        *app.world.get_mut::<EngineState>(rocket).unwrap() = EngineState {
+            kind: EngineKind::Rocket,
+            running: burning,
+            thrust_n: if burning { 2.0e5 } else { 0.0 },
+            throttle: burning as u8 as f32,
+            ..Default::default()
+        };
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        cues.extend(msgs.iter_current_update_messages().map(|c| c.name.clone()));
+    });
+    let fs = x.len() as f32 / (140.0 / 30.0);
+    let span = |a: f32, b: f32| rms(&x[(a * fs) as usize..(b * fs) as usize]);
+    let (before, during, after) = (span(0.2, 2.3), span(2.7, 3.4), span(4.3, 4.6));
+    assert!(during > 0.005 && during > 8.0 * before, "{before} {during}");
+    assert!(
+        after < 0.3 * during,
+        "the cut-off arrives a second after lift-off: {after} {during}"
+    );
+    assert_eq!(
+        cues.iter()
+            .filter(|c| c.as_str() == "engine.rocket")
+            .count(),
+        1,
+        "{cues:?}"
+    );
+}
+
+#[test]
 fn sound_travels_at_the_speed_the_air_allows() {
     let mut app = app();
     app.world

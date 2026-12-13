@@ -10,13 +10,14 @@
 //! * [`vehicle_sounds`] plays both for every vehicle the vehicles module reports through
 //!   `engine_world::EngineState` and `WheelContacts`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use engine_core::prelude::*;
 use engine_world::{EngineKind, EngineState, Env, GroundWear, WheelContacts};
 
 use crate::dsp::{Biquad, Bubble, Noise, OnePole, Resonator};
 use crate::footstep::{FootstepSurfaces, SurfaceSound};
+use crate::recordings::Recordings;
 use crate::systems::clock_for;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
 
@@ -657,6 +658,55 @@ impl TyreGround {
     }
 }
 
+/// A rocket's state when it was where it was, kept for [`rocket_heard`].
+#[derive(Clone, Copy)]
+struct RocketPast {
+    time: f64,
+    thrust: f32,
+    running: bool,
+    at: DVec3,
+}
+
+/// What a listener at `ears` hears from a rocket `now`, with sound at `c` m/s: its thrust,
+/// whether it was running, where it was and how fast it seemed to move, when the sound
+/// arriving now left it. `past` is pushed with now's state and trimmed to what has yet to
+/// arrive. A rocket first met mid-flight is heard at once (nothing older is known).
+fn rocket_heard(
+    past: &mut VecDeque<RocketPast>,
+    now: f64,
+    s: &EngineState,
+    at: DVec3,
+    ears: DVec3,
+    c: f64,
+) -> (f32, bool, DVec3, Vec3) {
+    if past.back().is_none_or(|b| b.time < now) {
+        past.push_back(RocketPast {
+            time: now,
+            thrust: s.thrust_n,
+            running: s.running,
+            at,
+        });
+    }
+    let arrives = |p: &RocketPast| p.time + p.at.distance(ears) / c;
+    // Past 90 s of sound (30 km) a launch is too faint to follow.
+    while past.len() > 2 && (arrives(&past[1]) <= now || past[0].time < now - 90.0) {
+        past.pop_front();
+    }
+    // Arrival is later for later states while the rocket outruns its sound no faster than
+    // sound comes back (always, flying away); coming at you faster than sound, the boom
+    // arrives first and this hears the newest state that has arrived.
+    let i = past.partition_point(|p| arrives(p) <= now).max(1) - 1;
+    let p = past[i];
+    let velocity = past.get(i + 1).map_or(Vec3::ZERO, |q| {
+        let dt = (arrives(q) - arrives(&p)).max(1e-3);
+        ((q.at - p.at) / dt).as_vec3()
+    });
+    (p.thrust, p.running, p.at, velocity)
+}
+
+/// The range rockets play at, m (the biggest launcher's), brought to their own by gain.
+const ROCKET_RANGE: (f32, f32) = (4_000.0, 100_000.0);
+
 /// How far tyres are heard, meters.
 const TYRE_RANGE_M: f32 = 150.0;
 
@@ -665,6 +715,12 @@ const TYRE_RANGE_M: f32 = 150.0;
 pub(crate) struct VehicleVoices {
     engine: VoiceId,
     voice: Option<EngineVoice>,
+    /// The most a rocket has pushed while heard, N: how far it carries (its cut-off does not
+    /// shrink that).
+    rocket_peak: f32,
+    /// A rocket's recent thrust (time s, N, running), so the listener hears what it did when
+    /// the sound left it: a launch 5 km off lifts and cuts off for you 15 s after it does.
+    rocket_past: VecDeque<RocketPast>,
     tyres: VoiceId,
     skidding: bool,
     seen: bool,
@@ -696,9 +752,12 @@ pub(crate) fn vehicle_sounds(
     settings: Res<AudioSettings>,
     scales: Query<&LocalTimeScale>,
     wear: Option<Res<GroundWear>>,
+    time: Res<Time>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
     mut playing: Local<HashMap<Entity, VehicleVoices>>,
 ) {
+    let now = time.elapsed_secs_f64();
     for v in playing.values_mut() {
         v.seen = false;
     }
@@ -716,15 +775,60 @@ pub(crate) fn vehicle_sounds(
 
             if let Some(s) = engine {
                 let voice = EngineVoice::from_kind(s.kind);
-                let (near, far) = voice.range();
+                // A rocket is heard as it was when its sound set out (the mixer only delays a
+                // voice's start; a launch's lift-off and cut-off must arrive late too).
+                let mut heard_state = *s;
+                let (mut p, mut d, mut seen_moving) = (p, d, Vec3::ZERO);
+                if voice == EngineVoice::Rocket {
+                    let c = audio.speed_of_sound().max(1.0) as f64;
+                    let (thrust, running, at, velocity) =
+                        rocket_heard(&mut v.rocket_past, now, s, p, listener, c);
+                    heard_state.thrust_n = thrust;
+                    heard_state.running = running;
+                    p = at;
+                    d = at.distance(listener) as f32;
+                    // Half the Doppler drop: a climbing launch outruns sound, and the full
+                    // shift takes its roar under hearing.
+                    seen_moving = velocity * 0.5;
+                }
+                let s = &heard_state;
+                if voice == EngineVoice::Rocket {
+                    v.rocket_peak = v.rocket_peak.max(s.thrust_n);
+                }
+                let (near, far) = if voice == EngineVoice::Rocket {
+                    crate::rocket::range_for(v.rocket_peak)
+                } else {
+                    voice.range()
+                };
                 let heard = d < far * 1.1 && (s.running || s.rpm > 1.0 || s.thrust_n > 1.0);
+                // A rocket's recordings load while it stands within earshot (on the pad), so a
+                // launch has them as it lights.
+                if voice == EngineVoice::Rocket && d < far * 1.1 {
+                    for path in crate::rocket::recordings_for(s.thrust_n) {
+                        let _ = recordings.get(path);
+                    }
+                }
                 if v.voice != Some(voice) || !heard {
                     if !v.engine.is_none() {
-                        audio.stop(v.engine, 0.6);
+                        // A rocket's roar dies by itself at cut-off; a model rocket's recorded
+                        // climb plays on a moment.
+                        let rocket = v.voice == Some(EngineVoice::Rocket);
+                        if rocket {
+                            audio.set_param(v.engine, "thrust", 0.0);
+                            audio.set_param(v.engine, "running", 0.0);
+                        }
+                        audio.stop(v.engine, if rocket { 3.0 } else { 0.6 });
                     }
                     v.engine = VoiceId::NONE;
                     v.voice = None;
+                    if !heard {
+                        v.rocket_peak = 0.0;
+                    }
                 }
+                // A rocket plays at the widest range and is brought to its own by gain, so a
+                // launch that lights from nothing carries as far as its full thrust does.
+                let rocket_gain_db = (voice == EngineVoice::Rocket)
+                    .then(|| crate::rocket::range_gain_db(near, far, d, ROCKET_RANGE));
                 if heard && audio.is_playing(v.engine) {
                     audio.set_param(v.engine, "rpm", s.rpm);
                     audio.set_param(v.engine, "throttle", s.throttle);
@@ -732,17 +836,52 @@ pub(crate) fn vehicle_sounds(
                     audio.set_param(v.engine, "boost", s.boost);
                     audio.set_param(v.engine, "thrust", s.thrust_n);
                     audio.set_param(v.engine, "running", if s.running { 1.0 } else { 0.0 });
+                    audio.set_param(v.engine, "distance", d);
+                    if let Some(db) = rocket_gain_db {
+                        audio.set_position(v.engine, p, seen_moving);
+                        audio.set_gain_db(v.engine, db);
+                    }
                 } else if heard {
                     let seed = audio.next_seed();
-                    v.engine = audio.play(
-                        EngineSound::from_state(fs, s, seed),
-                        PlayOptions::at(p)
-                            .range(near, far)
-                            .follow(e)
-                            .clock(clock_for(Some(e), &scales))
-                            .fade_in(0.3)
-                            .reverb(0.2),
-                    );
+                    let options = PlayOptions::at(p)
+                        .range(near, far)
+                        .clock(clock_for(Some(e), &scales))
+                        .fade_in(0.3)
+                        .reverb(0.2);
+                    // Rockets are placed where they were heard from and carry their own delay
+                    // (above), at the widest range brought to their own by gain.
+                    let options = match rocket_gain_db {
+                        Some(db) => options
+                            .range(ROCKET_RANGE.0, ROCKET_RANGE.1)
+                            .gain_db(db)
+                            .no_propagation_delay(),
+                        None => options.follow(e),
+                    };
+                    v.engine = if voice == EngineVoice::Rocket {
+                        let wait = audio.is_offline();
+                        let mut load = |path: &'static str| {
+                            let wanted = crate::rocket::recordings_for(s.thrust_n).contains(&path);
+                            wanted
+                                .then(|| {
+                                    if wait {
+                                        recordings.wait(path, 3.0)
+                                    } else {
+                                        recordings.loaded(path)
+                                    }
+                                })
+                                .flatten()
+                        };
+                        let (near_bed, far_bed, hobby) = crate::rocket::stretches(seed);
+                        let (n, f, h) = (load(near_bed.path), load(far_bed.path), load(hobby.path));
+                        let mut r = crate::rocket::RocketSound::new(fs, seed, s.thrust_n, false)
+                            .with_recordings(seed, n.as_ref(), f.as_ref(), h.as_ref());
+                        r.set_param("thrust", s.thrust_n);
+                        r.set_param("running", if s.running { 1.0 } else { 0.0 });
+                        r.set_param("distance", d);
+                        audio.play_boxed(Box::new(r), options.fade_in(0.0))
+                    } else {
+                        audio.play(EngineSound::from_state(fs, s, seed), options)
+                    };
                     v.voice = Some(voice);
                     if !v.engine.is_none() {
                         let name = match voice {
@@ -1091,5 +1230,52 @@ mod tests {
         // It squeaks only in the cold.
         assert_eq!(worn_ground("snow", 1.0, 3.0).squeak, 0.0);
         assert!(worn_ground("snow", 1.0, -8.0).squeak > 0.3);
+    }
+
+    #[test]
+    fn a_rocket_is_heard_as_it_was_when_its_sound_left_it() {
+        let mut past = VecDeque::new();
+        let ears = DVec3::ZERO;
+        let mut heard = |t: f64, running: bool, at: DVec3| {
+            let s = EngineState {
+                kind: EngineKind::Rocket,
+                running,
+                thrust_n: if running { 1.0e6 } else { 0.0 },
+                ..Default::default()
+            };
+            rocket_heard(&mut past, t, &s, at, ears, 343.0)
+        };
+        // Standing 343 m off, lit at 0.5 s and cut off at 1.5 s: heard from 1.5 s to 2.5 s.
+        let pad = DVec3::new(343.0, 0.0, 0.0);
+        let mut seen = Vec::new();
+        for f in 0..100 {
+            let t = f as f64 / 30.0;
+            seen.push((t, heard(t, (0.5..1.5).contains(&t), pad).1));
+        }
+        let at = |t: f64| seen.iter().rev().find(|s| s.0 <= t).unwrap().1;
+        assert!(!at(1.2));
+        assert!(at(2.0));
+        assert!(!at(2.8));
+        // Climbing away faster than sound, it is still heard climbing (where it was then).
+        let mut past = VecDeque::new();
+        let mut last = DVec3::ZERO;
+        for f in 0..300 {
+            let t = f as f64 / 30.0;
+            let at = DVec3::new(343.0, 500.0 * t, 0.0);
+            let s = EngineState {
+                kind: EngineKind::Rocket,
+                running: true,
+                thrust_n: 1.0e6,
+                ..Default::default()
+            };
+            let (_, running, from, _) = rocket_heard(&mut past, t, &s, at, ears, 343.0);
+            assert!(running);
+            assert!(
+                from.y >= last.y,
+                "heard from where it was, rising: {from} after {last}"
+            );
+            last = from;
+        }
+        assert!(last.y > 500.0 && last.y < 500.0 * 9.0, "{last}");
     }
 }
