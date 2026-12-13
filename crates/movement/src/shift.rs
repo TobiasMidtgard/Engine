@@ -295,6 +295,7 @@ mod tests {
                         speed: 12.0,
                         heading: Vec3::new(0.6, -0.8, 0.0),
                         secs: 1.0,
+                        landing: Default::default(),
                     }),
                     ..Default::default()
                 },

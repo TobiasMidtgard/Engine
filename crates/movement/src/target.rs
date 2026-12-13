@@ -317,6 +317,7 @@ pub(crate) fn pick(
     let vmax = speed.max(p.run_speed) * SPEED_SLACK + if want.sprung { SPRING } else { 0.0 };
     let vy_max = p.held_jump_speed(p.jump_height * 1.35, b.g);
     let mut best: Option<(f32, Leap)> = None;
+    let mut at_hand = false;
     // (Out to the reach across and the deepest drop below: the precise limits are below.)
     for e in probe.elements_near(b.pos, (reach + 1.5).hypot(BELOW)) {
         if Some(e.entity) == want.from || Some(e.entity) == m.elem_last {
@@ -338,6 +339,12 @@ pub(crate) fn pick(
         }
         // Too close to need a jump (and straight up is a climb, not a leap).
         if dist < 0.6 && dy.abs() < 0.6 {
+            // A pole in arm's reach the way the stick points is what the jump is for: a
+            // hop catches its shaft, and nothing beyond it is leapt at through it.
+            let ahead = dh
+                .try_normalize()
+                .is_none_or(|d| d.dot(dir) > want.cone.cos());
+            at_hand |= e.kind == ElementKind::PoleV && ahead;
             continue;
         }
         // Standing on it already: a wide top (a crow's nest, a tank's lid) is a floor.
@@ -383,6 +390,9 @@ pub(crate) fn pick(
                 },
             ));
         }
+    }
+    if at_hand {
+        return None;
     }
     best.map(|(_, l)| l)
 }

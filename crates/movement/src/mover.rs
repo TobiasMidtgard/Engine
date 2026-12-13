@@ -200,6 +200,23 @@ pub struct Zip {
     pub heading: Vec3,
     /// Own seconds on the line.
     pub secs: f32,
+    /// What is under the end ridden to (looked for on the first step).
+    #[serde(default)]
+    pub landing: ZipLanding,
+}
+
+/// What a zip line's rider arrives over.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub enum ZipLanding {
+    /// Not looked for yet.
+    #[default]
+    Unknown,
+    /// Nothing to stand on, or a floor that goes on past the end: the rider lets go and
+    /// flies on with its speed.
+    Open,
+    /// A small floor under the end (a crow's nest, a platform on a post): the ride brakes,
+    /// and the rider is set down here.
+    Small(DVec3),
 }
 
 /// A ladder being climbed (see [`crate::ladder`]).

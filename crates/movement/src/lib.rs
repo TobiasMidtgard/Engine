@@ -53,7 +53,7 @@ pub use lockon::LockOn;
 pub use look::effects::{EffectSettings, Effects};
 pub use mover::{
     Corner, Dash, DashRequest, Grapple, Hang, Ladder, Mantle, Mover, RopeHold, RunUp, Vault,
-    WallContact, Zip,
+    WallContact, Zip, ZipLanding,
 };
 pub use play::{Play, PlayToggle};
 pub use player::PlayerControlled;

@@ -339,6 +339,100 @@ fn a_hop_on_a_nest_catches_the_zip_line_and_rides_it_down() {
 }
 
 #[test]
+fn a_zip_line_to_another_masts_nest_brakes_and_sets_its_rider_down_on_it() {
+    let mut app = app();
+    deck(&mut app, DVec3::ZERO, [120.0, 30.0]);
+    let (a, b) = (DVec3::new(-10.0, 0.0, 0.0), DVec3::new(16.0, 0.0, 6.0));
+    mast(&mut app, a, 14.0);
+    mast(&mut app, b, 9.0);
+    // Nest to nest, each end at the mast's line height (0.8 m under its top).
+    rope_line(
+        &mut app,
+        DVec3::new(-10.0, 13.2, 0.0),
+        DVec3::new(16.0, 8.2, 6.0),
+        0.4,
+        layers::ZIPLINE,
+    );
+    run(&mut app, 0.2);
+    let c = pilot(&mut app, DVec3::new(-9.4, 11.6 + 0.9, 0.3));
+    run(&mut app, 0.5);
+    assert!(on_nest(&app.world, c, a, 14.0));
+    let along = Vec3::new(26.0, 0.0, 6.0).normalize();
+    intent(&mut app, c, |i| i.direction = along);
+    tap_jump(&mut app, c);
+    let secs = run_until(&mut app, 1.5, |w| w.get::<Mover>(c).unwrap().zip.is_some());
+    assert!(secs < 1.0, "caught after {secs:.2} s");
+    // No stick from here: the line does the rest.
+    intent(&mut app, c, |i| i.direction = Vec3::ZERO);
+    let mut fastest = 0f32;
+    run_until(&mut app, 8.0, |w| {
+        let m = w.get::<Mover>(c).unwrap();
+        fastest = fastest.max(m.velocity.length());
+        m.zip.is_none()
+    });
+    assert!(fastest > 10.0, "{fastest:.1} m/s");
+    let secs = run_until(&mut app, 2.0, |w| on_nest(w, c, b, 9.0));
+    assert!(
+        secs < 1.5,
+        "on the far nest after {secs:.1} s: {:?}",
+        feet(&app.world, c)
+    );
+    // And it stays there.
+    run(&mut app, 1.0);
+    assert!(on_nest(&app.world, c, b, 9.0), "{:?}", feet(&app.world, c));
+}
+
+#[test]
+fn a_jump_under_a_zip_line_goes_for_the_line_and_not_for_a_post_below() {
+    use engine_movement::markup::{Feature, Way, mark};
+    let mut app = app();
+    deck(&mut app, DVec3::ZERO, [120.0, 30.0]);
+    let a = DVec3::new(-10.0, 0.0, 0.0);
+    mast(&mut app, a, 14.0);
+    rope_line(
+        &mut app,
+        DVec3::new(-10.0, 13.2, 0.0),
+        DVec3::new(20.0, 5.0, 0.0),
+        0.4,
+        layers::ZIPLINE,
+    );
+    // A lantern post on the deck under the line, four meters out: a perch a leap from the
+    // nest reaches, right where the stick points.
+    let post = app
+        .world
+        .spawn(Transform::from_translation(DVec3::new(-5.5, 0.0, 0.4)))
+        .id();
+    let mut commands = app.world.commands();
+    mark(
+        &mut commands,
+        post,
+        [Feature::point(Way::Perch, Vec3::new(0.0, 2.4, 0.0), 0.3)],
+    );
+    app.world.flush();
+    run(&mut app, 0.2);
+    // Beside the line's start, a step along it; the stick along the line, and jump.
+    let c = pilot(&mut app, DVec3::new(-9.5, 11.6 + 0.9, 0.35));
+    run(&mut app, 0.5);
+    assert!(on_nest(&app.world, c, a, 14.0));
+    intent(&mut app, c, |i| i.direction = Vec3::X);
+    tap_jump(&mut app, c);
+    let secs = run_until(&mut app, 1.5, |w| {
+        let m = w.get::<Mover>(c).unwrap();
+        assert!(m.leap.is_none(), "a leap at the post below");
+        m.zip.is_some()
+    });
+    assert!(secs < 1.0, "caught after {secs:.2} s");
+    // Standing under the line on the nest with the stick idle, a jump goes up into it too
+    // (the way the camera looks).
+    let c = pilot(&mut app, DVec3::new(-9.5, 11.6 + 0.9, -0.35));
+    run(&mut app, 0.5);
+    intent(&mut app, c, |i| i.look = Some(Vec3::X));
+    tap_jump(&mut app, c);
+    let secs = run_until(&mut app, 1.5, |w| w.get::<Mover>(c).unwrap().zip.is_some());
+    assert!(secs < 1.0, "stick idle: caught after {secs:.2} s");
+}
+
+#[test]
 fn a_rope_bridge_is_run_across_and_its_hand_ropes_are_ropes_to_walk() {
     let mut app = app();
     deck(&mut app, DVec3::new(-16.0, 0.0, 0.0), [20.0, 12.0]);

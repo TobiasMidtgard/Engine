@@ -1389,6 +1389,12 @@ fn step_one(
         if m.recover.0 > 0.15 {
             m.jump_buffer = 0.0;
         }
+        // ---- a jump meant for a zip line in a hop's reach: up into it
+        if m.jump_buffer > 0.0
+            && let Some(v) = zipline::hop_to(m, p, b, probe, v, jump_way(m, wish, intent, up), out)
+        {
+            return v;
+        }
         // ---- a jump meant for an element in the stick's way: a leap onto it
         if m.jump_buffer > 0.0
             && wish.length() > 0.3
@@ -1481,6 +1487,12 @@ fn step_one(
     }
     m.wall = None;
 
+    if m.jump_buffer > 0.0
+        && m.coyote > 0.0
+        && let Some(v) = zipline::hop_to(m, p, b, probe, v, jump_way(m, wish, intent, up), out)
+    {
+        return v;
+    }
     if m.jump_buffer > 0.0
         && m.coyote > 0.0
         && wish.length() > 0.3
@@ -2822,6 +2834,18 @@ fn hang(
     }
     m.set_mode(LocomotionMode::Climb);
     hang_pull(b, probe, &h, top, dt) + along
+}
+
+/// The way a jump is meant: where the stick points, else where the camera (or the brain)
+/// looks, else the way the body faces.
+fn jump_way(m: &Mover, wish: Vec3, intent: &MoveIntent, up: Vec3) -> Vec3 {
+    if wish.length() > 0.3 {
+        return wish.normalize();
+    }
+    intent
+        .look
+        .and_then(|l| flat(l, up).try_normalize())
+        .unwrap_or(m.facing)
 }
 
 /// Walking (or crouch-walking) off an edge with crouch held, over a drop deeper than
