@@ -45,6 +45,7 @@ pub mod calendar;
 pub mod craft;
 pub mod defeat;
 pub mod disguise;
+pub mod dungeons;
 pub mod foes;
 pub mod homes;
 pub mod hooks;
@@ -525,6 +526,36 @@ pub enum RpgEvent {
         who: Entity,
         from: String,
     },
+    /// A dungeon found ([`dungeons`]): its id, name and the levels of what lives there.
+    DungeonFound {
+        who: Entity,
+        dungeon: String,
+        name: String,
+        levels: [u32; 2],
+    },
+    /// A dungeon cleared: its boss beaten (`how`: killed, talked, asleep).
+    Cleared {
+        who: Entity,
+        dungeon: String,
+        name: String,
+        how: String,
+    },
+    /// A trap seen.
+    TrapFound {
+        who: Entity,
+        what: String,
+    },
+    /// A trap made safe.
+    TrapDisarmed {
+        who: Entity,
+        what: String,
+    },
+    /// A trap set off on them.
+    TrapSprung {
+        who: Entity,
+        what: String,
+        damage: f32,
+    },
 }
 
 impl RpgEvent {
@@ -817,6 +848,26 @@ impl RpgEvent {
                     format!("You opened the letter at last. It came from {from}")
                 }
             }
+            RpgEvent::DungeonFound { name, levels, .. } => {
+                if levels[0] == levels[1] {
+                    format!("{name}: what lives here is level {}", levels[0])
+                } else {
+                    format!(
+                        "{name}: what lives here is level {} to {}",
+                        levels[0], levels[1]
+                    )
+                }
+            }
+            RpgEvent::Cleared { name, how, .. } => match how.as_str() {
+                "asleep" => format!("{name} cleared: its king sleeps again"),
+                "talked" => format!("{name} cleared: its master talked down"),
+                _ => format!("{name} cleared"),
+            },
+            RpgEvent::TrapFound { what, .. } => format!("You spot {what}"),
+            RpgEvent::TrapDisarmed { what, .. } => format!("{} disarmed", capital(what)),
+            RpgEvent::TrapSprung { what, damage, .. } => {
+                format!("{} went off: {damage:.0} damage", capital(what))
+            }
         }
     }
 
@@ -878,7 +929,12 @@ impl RpgEvent {
             | RpgEvent::Lucky { who, .. }
             | RpgEvent::Honed { who, .. }
             | RpgEvent::PassUsed { who, .. }
-            | RpgEvent::LetterOpened { who, .. } => *who,
+            | RpgEvent::LetterOpened { who, .. }
+            | RpgEvent::DungeonFound { who, .. }
+            | RpgEvent::Cleared { who, .. }
+            | RpgEvent::TrapFound { who, .. }
+            | RpgEvent::TrapDisarmed { who, .. }
+            | RpgEvent::TrapSprung { who, .. } => *who,
         }
     }
 }
@@ -1075,6 +1131,7 @@ impl Plugin for RpgPlugin {
         hunting::register(app);
         calendar::register(app);
         keepsakes::register(app);
+        dungeons::register(app);
     }
 }
 
@@ -1473,6 +1530,25 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             actor: Some(*who),
             item: crate::keepsakes::PASS.into(),
             place: at.clone(),
+            amount: 1.0,
+            ..Default::default()
+        },
+        // A dungeon found: `place` its id.
+        RpgEvent::DungeonFound { who, dungeon, .. } => StoryEvent {
+            kind: "dungeon_entered".into(),
+            actor: Some(*who),
+            place: dungeon.clone(),
+            amount: 1.0,
+            ..Default::default()
+        },
+        // A dungeon cleared: `place` its id, `item` how ("killed", "talked", "asleep").
+        RpgEvent::Cleared {
+            who, dungeon, how, ..
+        } => StoryEvent {
+            kind: "dungeon_cleared".into(),
+            actor: Some(*who),
+            item: how.clone(),
+            place: dungeon.clone(),
             amount: 1.0,
             ..Default::default()
         },

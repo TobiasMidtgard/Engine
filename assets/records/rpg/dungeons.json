@@ -1,0 +1,27 @@
+{
+ "kind": "dungeon",
+ "about": "Dungeons (engine-design/rpg-gap-plan/dungeons-rpg.md, the wiki's world/dungeons pages): each one's zone (the levels of what lives there, fixed on the first visit), its boss, the boss chest's loot list (one special item for sure), whose its goods are (taking them is theft), and how many game days away before it fills again (10 by default, 30 once cleared; Skyrim's rule). The Barrows of Ruthven stand on a STAND-IN site in the Valley until the Tollands are built. A boss's lines are STAND-IN text until the story is written.",
+ "records": [
+  {
+   "id": "barrows_of_ruthven",
+   "name": "The Barrows of Ruthven",
+   "zone": "barrows_of_ruthven",
+   "boss": "barrow_king",
+   "boss_chest": "barrow_king_chest",
+   "owner": "the families of Ruthven",
+   "reset_days": 10,
+   "cleared_reset_days": 30,
+   "page": "world/dungeons/barrows-of-ruthven.md",
+   "lines": {
+    "wake": "\"Who walks in Ruthven's hall unbidden? Kneel to your king.\"",
+    "kneel": "The king goes down on one knee. \"Ruthven stands while its king stands.\"",
+    "rise": "The king rises, and the cold light is in him again.",
+    "truth_yes": "\"Sold it? My own son... Then there is no king in Ruthven.\" The cold goes out of him.",
+    "truth_no": "\"Lies. Ruthven's crown was never sold.\"",
+    "summon": "\"To me, my shields!\"",
+    "crown": "The king takes the crown in both hands and sets it on his head. \"At last.\" He goes back to his seat, and the barrow is still.",
+    "slain": "The Barrow King falls, and the cold light goes out of the barrow."
+   }
+  }
+ ]
+}

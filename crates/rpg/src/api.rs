@@ -272,6 +272,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
     crate::survival::facts(world, e, &mut f);
     crate::calendar::facts(world, &mut f);
     crate::keepsakes::facts(world, e, &mut f);
+    crate::dungeons::facts(world, e, &mut f);
     f
 }
 

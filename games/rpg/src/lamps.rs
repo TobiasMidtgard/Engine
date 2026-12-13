@@ -273,9 +273,12 @@ pub struct Carried {
     pub by: Entity,
 }
 
-/// Is it dark where `hour` and `room` are: night, or down in a cellar or a coal store?
+/// Is it dark where `hour` and `room` are: night, or down in a cellar, a coal store or a barrow?
 pub fn dark(hour: f64, room: &str) -> bool {
-    !hour_in(hour, 7.0, 17.5) || room.ends_with("cellar") || room.ends_with("coal_store")
+    !hour_in(hour, 7.0, 17.5)
+        || room.ends_with("cellar")
+        || room.ends_with("coal_store")
+        || room.starts_with("barrow.")
 }
 
 /// The player carries a lantern they have, lit, when it is dark ([`dark`]); it goes back in

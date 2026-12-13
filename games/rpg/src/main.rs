@@ -33,6 +33,7 @@
 //!   `--origin` says otherwise.
 
 mod arena;
+mod barrow;
 mod beds;
 mod builder;
 mod craft;
@@ -310,6 +311,7 @@ fn main() {
     beds::register(&mut app);
     arena::register(&mut app);
     mill::register(&mut app);
+    barrow::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);
     notices::register(&mut app);

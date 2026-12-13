@@ -750,6 +750,11 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
             RpgEvent::Honed { .. } => (ToastKind::Good, "sword", "Honed", 4.0),
             RpgEvent::PassUsed { .. } => (ToastKind::Info, "scroll", "Forged pass", 4.5),
             RpgEvent::LetterOpened { .. } => (ToastKind::Info, "scroll", "The letter", 5.0),
+            RpgEvent::DungeonFound { .. } => (ToastKind::Good, "map_scroll", "Dungeon found", 6.0),
+            RpgEvent::Cleared { .. } => (ToastKind::Good, "gilt_tick", "Cleared", 6.5),
+            RpgEvent::TrapFound { .. } => (ToastKind::Info, "lockpick", "Trap", 3.5),
+            RpgEvent::TrapDisarmed { .. } => (ToastKind::Good, "lockpick", "Disarmed", 3.5),
+            RpgEvent::TrapSprung { .. } => (ToastKind::Bad, "gilt_status_hurt", "Trap", 4.0),
             // A kind you have killed before: its experience shows on the bar, not a toast.
             RpgEvent::Slain { .. } => continue,
             // The trip's dark says where you are, and toasts it as it clears (`travel`).

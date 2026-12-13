@@ -58,9 +58,9 @@ impl Default for Site {
 
 /// The ground the farm builds over, as rectangles in its own frame (center x z, half size x z,
 /// yaw as `Quat::from_rotation_y`): the farmhouse, the shed, the well, the two paths and the
-/// vegetable rows, the sheepfold, the tavern, Halfbell, the Burnt Mill and the old paddock's
-/// plot. No grass grows through them in the Valley.
-pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 11] = [
+/// vegetable rows, the sheepfold, the tavern, Halfbell, the Burnt Mill, the old paddock's
+/// plot and the Barrows of Ruthven. No grass grows through them in the Valley.
+pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 12] = [
     ([-8.0, -9.0], [4.5, 3.5], 0.0),
     ([9.0, -8.0], [3.2, 2.7], 0.0),
     ([4.0, 0.5], [1.2, 1.2], 0.0),
@@ -94,6 +94,12 @@ pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 11] = [
         crate::homes::PLOT_HALF,
         0.0,
     ),
+    // The long barrow and its forecourt (`barrow`).
+    (
+        [crate::barrow::BARROW.x, crate::barrow::BARROW.z],
+        crate::barrow::BARROW_HALF,
+        0.0,
+    ),
 ];
 
 /// Everything the game builds over (the farm's [`BUILT_OVER`] and the West End's), as the
@@ -111,7 +117,7 @@ pub fn built_over() -> Vec<([f64; 2], [f64; 2], f64)> {
 }
 
 /// What each of [`BUILT_OVER`] is, in order: an id, a name for maps, and its kind.
-pub const BUILT_NAMES: [(&str, &str, &str); 11] = [
+pub const BUILT_NAMES: [(&str, &str, &str); 12] = [
     ("farmhouse", "Farmhouse", "building"),
     ("shed", "Shed", "building"),
     ("well", "Well", "well"),
@@ -123,6 +129,7 @@ pub const BUILT_NAMES: [(&str, &str, &str); 11] = [
     ("halfbell", "Halfbell", "compound"),
     ("burnt_mill", "The Burnt Mill", "compound"),
     ("old_paddock", "The old paddock", "plot"),
+    ("barrows_of_ruthven", "The Barrows of Ruthven", "mound"),
 ];
 
 /// The footprints of what the game builds, in the world at `site`, for maps (the editor's
@@ -1133,6 +1140,7 @@ pub fn build(world: &mut World) {
     crate::tavern::build(world);
     crate::halfbell::build(world);
     crate::mill::build(world);
+    crate::barrow::build(world);
     crate::village::build(world);
 }
 

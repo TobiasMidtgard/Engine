@@ -157,6 +157,20 @@
     },
     {
       "center": [
+        128.0,
+        -162.0
+      ],
+      "half": [
+        10.5,
+        27.0
+      ],
+      "id": "barrows_of_ruthven",
+      "kind": "mound",
+      "name": "The Barrows of Ruthven",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
         -73.868,
         69.016
       ],

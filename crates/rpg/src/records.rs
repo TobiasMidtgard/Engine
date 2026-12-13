@@ -26,7 +26,7 @@ use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 15] = [
+const BASE_FILES: [(&str, &str); 16] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -87,10 +87,14 @@ const BASE_FILES: [(&str, &str); 15] = [
         "records/rpg/preserves.json",
         include_str!("../../../assets/records/rpg/preserves.json"),
     ),
+    (
+        "records/rpg/dungeons.json",
+        include_str!("../../../assets/records/rpg/dungeons.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 16] = [
+pub const KINDS: [&str; 17] = [
     "item",
     "skill",
     "recipe",
@@ -107,6 +111,7 @@ pub const KINDS: [&str; 16] = [
     "calendar",
     "festival",
     "preserve",
+    "dungeon",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -139,6 +144,8 @@ pub struct RpgRecords {
     pub festivals: BTreeMap<String, crate::calendar::FestivalDef>,
     /// Game preserves: hunting in them is poaching.
     pub preserves: BTreeMap<String, crate::hunting::PreserveDef>,
+    /// Dungeons: their zone, boss, boss chest and when they fill again.
+    pub dungeons: BTreeMap<String, crate::dungeons::DungeonDef>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -180,6 +187,7 @@ impl RpgRecords {
         r.calendars = typed(records, "calendar", &mut r.problems);
         r.festivals = typed(records, "festival", &mut r.problems);
         r.preserves = typed(records, "preserve", &mut r.problems);
+        r.dungeons = typed(records, "dungeon", &mut r.problems);
         let mut order: Vec<(i64, String)> = records
             .of_kind("skill")
             .map(|rec| {
@@ -255,6 +263,20 @@ impl RpgRecords {
                 if !self.home_upgrades.contains_key(u) {
                     out.push(format!("home '{}': no upgrade '{u}'", h.id));
                 }
+            }
+        }
+        for d in self.dungeons.values() {
+            if !self.zones.contains_key(&d.zone) {
+                out.push(format!("dungeon '{}': no zone '{}'", d.id, d.zone));
+            }
+            if !d.boss.is_empty() && !self.foes.contains_key(&d.boss) {
+                out.push(format!("dungeon '{}': no foe '{}'", d.id, d.boss));
+            }
+            if !d.boss_chest.is_empty() && !self.loot.contains_key(&d.boss_chest) {
+                out.push(format!(
+                    "dungeon '{}': no loot list '{}'",
+                    d.id, d.boss_chest
+                ));
             }
         }
         for u in self.home_upgrades.values() {

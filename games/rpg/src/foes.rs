@@ -6,7 +6,8 @@
 //!   robbers), else the animal's species (a stag or a hind by its antlers, a piglet is no
 //!   foe), else who it is: a robber's outlook, the watch.
 //! * **Where**: the zone it stands in, by the places the game built: the Burnt Mill (3 to 6),
-//!   Halfbell and the Bell Road's foothills (1 to 12), else the Valley (1 to 5). The rules fix a
+//!   Halfbell and the Bell Road's foothills (1 to 12), the Barrows of Ruthven (5 to 15), else
+//!   the Valley (1 to 5). The rules fix a
 //!   zone's level the first time the player is met there.
 //! * **Its body**: NPC AI's health becomes the record's at that level. What its own blow does
 //!   (a weapon's damage; a beast's first bite) the rules rescale to the record's.
@@ -83,6 +84,9 @@ pub fn zone_at(site: &Site, at: DVec3) -> &'static str {
         0.0,
     ) {
         return "bell_foothills";
+    }
+    if inside(crate::barrow::BARROW, crate::barrow::BARROW_ZONE_HALF, 0.0) {
+        return crate::barrow::ID;
     }
     "valley"
 }

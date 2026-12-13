@@ -6808,6 +6808,70 @@
    "reach_m": 0.9,
    "weight_kg": 1.2,
    "stack": 1
+  },
+  {
+   "id": "ruthven_silver",
+   "name": "Ruthven silver",
+   "category": "misc",
+   "type": "Misc",
+   "weight_kg": 0.3,
+   "value_chits": 12,
+   "rarity": "Fine",
+   "stack": 50,
+   "effect": "Old coins and cups of the kings of Ruthven; the Gilded Ascent's Mint pays a fifth more",
+   "where": "The Kings' Rest, the Barrows of Ruthven",
+   "tags": [
+    "grave_goods"
+   ]
+  },
+  {
+   "id": "iron_circlet",
+   "name": "The Iron Circlet",
+   "category": "clothing",
+   "type": "Relic",
+   "slots": [
+    "head"
+   ],
+   "weight_kg": 0.4,
+   "value_chits": 600,
+   "rarity": "Storied",
+   "stack": 1,
+   "unique": true,
+   "effect": "The Barrow King's: the dead of Ruthven don't attack you while you wear it",
+   "where": "The Barrow King, the Barrows of Ruthven",
+   "tags": [
+    "crown",
+    "relic"
+   ]
+  },
+  {
+   "id": "paper_crown",
+   "name": "Paper crown",
+   "category": "clothing",
+   "type": "Clothing",
+   "slots": [
+    "head"
+   ],
+   "weight_kg": 0.05,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 5,
+   "for_sale": true,
+   "effect": "Gilt paper, from a festival; any crown will do for a king who has none",
+   "tags": [
+    "crown"
+   ]
+  },
+  {
+   "id": "barrow_dart",
+   "name": "Barrow dart",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.02,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 99,
+   "effect": "A bronze dart from a trap in the Hall of Shields"
   }
  ]
 }

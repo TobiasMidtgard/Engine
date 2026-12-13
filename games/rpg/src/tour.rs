@@ -2191,7 +2191,145 @@ fn steps() -> Vec<Step> {
             frames: 60,
             check: None,
         },
+        Step {
+            name: "131_barrow_mound",
+            // Two in the afternoon on the lake flats south of the farm: the Barrows of
+            // Ruthven, the long mound behind its forecourt of standing stones, the door open.
+            enter: |w| {
+                begin_as(w, "valley_hand", "nothing");
+                to_hour(w, 14.0);
+                at_barrow(w, [7.5, 0.0, 36.0], [-0.22, 0.0, -1.0], 7.0, -0.04);
+                do_soon(w, 3, calm_needs);
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "132_barrow_door",
+            // At the door: the tallest stones and their lintel, the slab the robbers dragged
+            // out, their spoil and spade; the passage going in, dark.
+            enter: |w| {
+                at_barrow(w, [-1.2, 0.0, 25.5], [0.12, 0.0, -1.0], 3.2, -0.06);
+            },
+            frames: 36,
+            check: None,
+        },
+        Step {
+            name: "133_barrow_plate",
+            // Inside the Hall of Shields by the robbers' lanterns, crouched: Perception finds
+            // the pressure plate ahead ("Trap", and E offers to disarm it).
+            enter: |w| {
+                at_barrow(w, [0.0, 0.06, 12.4], [0.0, 0.0, -1.0], 2.2, -0.2);
+                if let Some(h) = hero(w)
+                    && let Some(mut a) = w.get_mut::<engine_rpg::stats::Attributes>(h)
+                {
+                    a.perception = a.perception.max(5);
+                }
+                crouch_soon(w);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "134_barrow_soldiers",
+            // Past the plate the hall's soldiers rise from their alcoves, looking back to the
+            // door.
+            enter: |w| {
+                crouch(w, false);
+                at_barrow(w, [0.0, 0.06, 7.2], [0.0, 0.0, 1.0], 2.6, -0.06);
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "135_kings_rest",
+            // The Kings' Rest: twelve stone beds, eleven shrouded kings and one empty, the
+            // families' silver and urns, a cold blue light.
+            enter: |w| {
+                barrow_quiet(w);
+                at_barrow(w, [-0.6, 0.06, 1.4], [0.15, 0.0, -1.0], 2.4, -0.16);
+            },
+            frames: 36,
+            check: None,
+        },
+        Step {
+            name: "136_crown_room",
+            // Through the passage from the Kings' Rest: the Crown Room, the Barrow King before
+            // his seat on the dais in the cold light, the crown stand empty.
+            enter: |w| {
+                barrow_quiet(w);
+                at_barrow(w, [0.3, 0.06, -6.4], [0.0, 0.0, -1.0], 1.4, -0.04);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "137_crown_given",
+            // A paper crown set on his stand: he takes it and sleeps, the barrow is cleared,
+            // and the Iron Circlet lies on the stand.
+            enter: |w| {
+                call(w, "rpg.give", json!({"item": "paper_crown", "count": 1}));
+                at_barrow(w, [2.4, 0.06, -15.2], [-0.45, 0.0, -1.0], 2.6, -0.14);
+                do_soon(w, 4, |w| {
+                    let (Some(h), Some(stand)) = (hero(w), named(w, crate::barrow::CROWN_STAND))
+                    else {
+                        return;
+                    };
+                    w.write_message(engine::world::Interact {
+                        actor: h,
+                        target: stand,
+                        from: DVec3::ZERO,
+                    });
+                });
+            },
+            frames: 48,
+            check: None,
+        },
+        Step {
+            name: "138_back_way",
+            // Half past six in the evening outside the mound's west side: the back way's
+            // stone-lined cutting and its lintel, a robbed barrow fallen in beside it.
+            enter: |w| {
+                to_hour(w, 18.5);
+                at_barrow(w, [-17.5, 0.0, -8.5], [0.75, 0.0, -0.45], 4.5, -0.08);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "139_grave_robbers",
+            // Eleven at night: the grave robbers at their camp by the robbed barrows, a lantern
+            // by the cold fire, the mound dark behind.
+            enter: |w| {
+                to_hour(w, 23.0);
+                at_barrow(w, [-9.0, 0.0, 19.0], [-0.65, 0.0, -0.76], 4.0, -0.1);
+            },
+            frames: 50,
+            check: None,
+        },
     ]
+}
+
+/// The player in the barrow's frame (`crate::barrow`, on its seated ground), facing `dir`, the
+/// camera `boom` behind at `pitch`.
+fn at_barrow(w: &mut World, local: [f64; 3], dir: [f32; 3], boom: f32, pitch: f32) {
+    close_menus(w);
+    let site = *w.resource::<stage::Site>();
+    let o = crate::barrow::origin(w) - site.origin;
+    at_place_pitched(w, o, local, dir, boom, pitch);
+}
+
+/// The barrow's soldiers put away (a shot after they rose), the king left on his seat.
+fn barrow_quiet(w: &mut World) {
+    let mut q = w.query_filtered::<Entity, (
+        With<crate::barrow::BarrowDead>,
+        Without<crate::barrow::BarrowKing>,
+    )>();
+    let gone: Vec<Entity> = q.iter(w).collect();
+    for e in gone {
+        w.despawn(e);
+    }
+    calm_needs(w);
 }
 
 /// Starts the game again as `origin` with `keepsake`: a new character on the hero, a day on
