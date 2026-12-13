@@ -70,7 +70,7 @@ fn foley(fs: f32, seed: u64, recordings: &mut Recordings, wait: bool) -> (Foley,
 }
 
 /// The lantern's tin frame knocked: a thin ring with the panes ticking in it.
-fn knock(f: &mut Foley, at: f32, force: f32, rng: &mut Noise) {
+pub(crate) fn knock(f: &mut Foley, at: f32, force: f32, rng: &mut Noise) {
     let fs = f.fs;
     f.strike(
         at,
@@ -103,7 +103,7 @@ fn knock(f: &mut Foley, at: f32, force: f32, rng: &mut Noise) {
 }
 
 /// The little door on its hinge: a dry iron squeak, short.
-fn hinge(f: &mut Foley, at: f32, len: f32, rng: &mut Noise) {
+pub(crate) fn hinge(f: &mut Foley, at: f32, len: f32, rng: &mut Noise) {
     let fs = f.fs;
     let hz = rng.range(1_500.0, 2_300.0);
     let rate = rng.range(90.0, 140.0);
@@ -121,7 +121,7 @@ fn hinge(f: &mut Foley, at: f32, len: f32, rng: &mut Noise) {
 }
 
 /// The door shut on its latch: a click and the frame answering.
-fn latch(f: &mut Foley, at: f32, rng: &mut Noise) {
+pub(crate) fn latch(f: &mut Foley, at: f32, rng: &mut Noise) {
     let fs = f.fs;
     f.strike(
         at,
@@ -168,14 +168,14 @@ fn ground(f: &mut Foley, at: f32, rng: &mut Noise) {
 }
 
 /// The wick taking the flame: a soft low flutter of air drawn in.
-fn fwup(f: &mut Foley, at: f32) {
+pub(crate) fn fwup(f: &mut Foley, at: f32) {
     let fs = f.fs;
     let b = f.burst(at, 0.22, Biquad::lowpass(fs, 320.0, 0.7), 0.22, 0.25);
     b.wobble = 0.5;
 }
 
 /// The flame climbing the wick: a flutter, a few spits, settling to a small burn.
-fn catch(f: &mut Foley, at: f32, rng: &mut Noise) {
+pub(crate) fn catch(f: &mut Foley, at: f32, rng: &mut Noise) {
     let fs = f.fs;
     let b = f.burst(at + 0.02, 0.9, Biquad::bandpass(fs, 900.0, 0.8), 0.05, 0.12);
     b.wobble = 0.8;
@@ -211,7 +211,7 @@ fn cap(f: &mut Foley, at: f32, rng: &mut Noise) {
 }
 
 /// The breath of air the cap pushes out, and the wick's tiny hiss as it dies.
-fn snuff(f: &mut Foley, at: f32) {
+pub(crate) fn snuff(f: &mut Foley, at: f32) {
     let fs = f.fs;
     f.burst(at + 0.01, 0.2, Biquad::lowpass(fs, 500.0, 0.7), 0.16, 0.1);
     let s = f.burst(

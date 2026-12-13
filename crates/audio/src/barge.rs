@@ -274,7 +274,8 @@ pub struct Barges {
 pub(crate) fn barge_sounds(
     mut audio: ResMut<Audio>,
     settings: Res<AudioSettings>,
-    hulls: Query<(Entity, &Name, &GlobalTransform)>,
+    named: Query<(Entity, &Name, Option<&Transform>), Added<Name>>,
+    places: Query<&GlobalTransform>,
     mut state: ResMut<Barges>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
@@ -283,11 +284,26 @@ pub(crate) fn barge_sounds(
     let ears = audio.listener_position();
     let fs = audio.sample_rate();
     let wait = audio.is_offline();
-    let here: Vec<(Entity, DVec3)> = hulls
-        .iter()
-        .filter(|(_, n, _)| n.as_str() == HULL)
-        .map(|(e, _, g)| (e, g.translation()))
+    // The hulls known and still there, and any newly named so (not every name every frame).
+    let mut here: Vec<(Entity, DVec3)> = state
+        .known
+        .keys()
+        .filter_map(|e| places.get(*e).ok().map(|g| (*e, g.translation())))
         .collect();
+    for (e, n, t) in &named {
+        if n.as_str() == HULL
+            && !state.known.contains_key(&e)
+            && let Ok(g) = places.get(e)
+        {
+            // Spawned this frame, its global place may not be worked out yet (a hull has no
+            // parent, so its own place is the same).
+            let at = match t {
+                Some(t) if g.translation() == DVec3::ZERO => t.translation,
+                _ => g.translation(),
+            };
+            here.push((e, at));
+        }
+    }
     let mut cue = |id: VoiceId, at: DVec3, name: &str, loud: f32| {
         if !id.is_none() {
             cues.write(AudioCue {

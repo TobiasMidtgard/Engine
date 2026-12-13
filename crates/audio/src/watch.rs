@@ -181,7 +181,7 @@ fn creak(f: &mut Foley, rec: &mut Rec, at: f32, rms: f32, rng: &mut Noise) {
 }
 
 /// Flint struck on steel: the click, the sparks, and a few more until the tinder catches.
-fn light(f: &mut Foley, at: f32, rng: &mut Noise) -> f32 {
+pub(crate) fn light(f: &mut Foley, at: f32, rng: &mut Noise) -> f32 {
     let fs = f.fs;
     let mut t = at;
     for _ in 0..rng.range(3.0, 5.0) as usize {

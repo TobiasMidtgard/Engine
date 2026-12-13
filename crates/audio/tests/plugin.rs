@@ -4057,3 +4057,56 @@ fn sneaking_past_a_villager_is_heard_in_the_players_heart_until_it_gives_up_or_s
     assert_eq!(heard(&mut app), vec!["sneak.seen"]);
     assert!(heard(&mut app).is_empty());
 }
+
+#[test]
+fn the_players_lantern_is_heard_brought_out_swinging_at_a_walk_and_put_away() {
+    let mut app = app();
+    app.world.spawn((
+        AudioListener::default(),
+        Transform::from_xyz(0.0, 1.7, -3.0),
+    ));
+    let heard = |app: &mut App, frames: usize, walk: Option<Entity>| -> Vec<String> {
+        let mut h = Vec::new();
+        for _ in 0..frames {
+            if let Some(e) = walk {
+                app.world.get_mut::<Transform>(e).unwrap().translation.x += 1.3 / 60.0;
+            }
+            app.update();
+            h.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("lantern."))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        h
+    };
+    // Dark: brought out of the pack and lit, in the player's hand.
+    let lantern = app
+        .world
+        .spawn((
+            Name::new("Carried lantern"),
+            Transform::from_xyz(-0.3, 0.75, 0.0),
+        ))
+        .id();
+    assert_eq!(heard(&mut app, 20, None), vec!["lantern.out"]);
+    // Standing still it hangs quiet; walking, it swings.
+    assert!(heard(&mut app, 30, None).is_empty());
+    assert_eq!(heard(&mut app, 90, Some(lantern)), vec!["lantern.swing"]);
+    // Daybreak: put away.
+    app.world.despawn(lantern);
+    assert_eq!(heard(&mut app, 5, None), vec!["lantern.away"]);
+    // Someone else's far off is not heard, nor with the sound off.
+    app.world.spawn((
+        Name::new("Carried lantern"),
+        Transform::from_xyz(80.0, 0.75, 0.0),
+    ));
+    assert!(heard(&mut app, 10, None).is_empty());
+    app.world.resource_mut::<AudioSettings>().carried_lantern = false;
+    app.world.spawn((
+        Name::new("Carried lantern"),
+        Transform::from_xyz(0.3, 0.75, 0.0),
+    ));
+    assert!(heard(&mut app, 10, None).is_empty());
+}

@@ -11,6 +11,7 @@ pub mod barge;
 pub mod bells;
 pub mod belongings;
 pub mod blaze;
+pub mod carried;
 #[cfg(test)]
 mod clips;
 pub mod combat;
@@ -152,6 +153,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<haul::Hauling>()
             .init_resource::<barge::Barges>()
             .init_resource::<sneaking::Sneaking>()
+            .init_resource::<carried::CarriedLanterns>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -287,6 +289,7 @@ impl Plugin for AudioPlugin {
                                 lamps::lamp_sounds,
                                 barge::barge_sounds,
                                 sneaking::sneak_sounds,
+                                carried::carried_sounds,
                             ),
                         ),
                     ),
@@ -535,6 +538,10 @@ pub struct AudioSettings {
     /// look, let out when it gives up, a gasp when made out (`sneaking.rs`, from NPC AI's
     /// noticing).
     pub sneaking: bool,
+    /// The player's own lantern: brought out of the pack and lit after dark, its bail
+    /// squeaking as it swings, blown out and put away at daybreak (`carried.rs`, from the RPG's
+    /// `Carried lantern`).
+    pub carried_lantern: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -618,6 +625,7 @@ impl Default for AudioSettings {
             lamps: true,
             barges: true,
             sneaking: true,
+            carried_lantern: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
