@@ -444,6 +444,7 @@ pub(crate) fn round_want(
     if there && dark(hour) && round.called != Some(h) && hour - hour.floor() < 0.25 {
         round.called = Some(h);
         barks.say_quietly(a.now, me, BarkLine::Hour, a.pos);
+        barks.detail(me, BarkLine::Hour, crate::bark::Words::Hour(h));
         events.push(told("hour", None, me, "", h as f32));
     }
     let (at, facing) = ring[round.post];

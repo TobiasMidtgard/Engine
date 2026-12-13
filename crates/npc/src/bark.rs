@@ -1,10 +1,21 @@
 //! Barks: what NPCs shout to each other in a fight, so the player hears a plan coming (one of
 //! the fairness floors every tier keeps, engine-design/npc-difficulty.md 4.4; F.E.A.R.'s
 //! callouts). Each bark is a [`NoiseEvent`] (enemies near enough hear it, as they hear a
-//! callout) and an entry in [`Barks`], which game code reads for voice lines and subtitles.
+//! callout) and an entry in [`Barks`].
+//!
+//! Every bark is also said aloud: [`voice_barks`] writes it as an [`engine_world::SpokenLine`]
+//! (the words from [`words_of`], a few ways of saying each line; the speaker's name; kind
+//! `Shout` for alarms and the crier, else `Bark`), which Audio voices and subtitles and
+//! Animation moves the mouth and head from. `line_id` is `bark:<line>:<variant>` (or
+//! `bark:<line>:<what>` for lines built from the moment: the hour, the ware, the news), the
+//! key of a recorded voice when one exists.
 
 use engine_core::prelude::*;
-use engine_world::NoiseEvent;
+use engine_world::{LineKind, NoiseEvent, SpokenLine};
+
+use crate::crier::News;
+use crate::days::Resident;
+use crate::errands::mix;
 
 /// Barks kept in [`Barks::said`] this long (s).
 const KEEP: f64 = 10.0;
@@ -262,10 +273,34 @@ pub struct Bark {
     pub at: DVec3,
 }
 
+/// Barks waiting to be said aloud at most; past this the oldest are dropped (nothing voices
+/// them when [`voice_barks`] doesn't run).
+const PENDING_MOST: usize = 64;
+
+/// What a bark says that its line alone doesn't.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Words {
+    /// The watch's hour, 0..24.
+    Hour(u32),
+    /// A stallholder's ware ("bread").
+    Ware(&'static str),
+    /// The crier's piece of news.
+    News(News),
+}
+
+/// Lines this step with what they say beyond the line: (speaker, line, words).
+pub(crate) type Detailed = Vec<(Entity, BarkLine, Words)>;
+
 /// The barks of the last few seconds, newest last.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Barks {
     pub said: Vec<Bark>,
+    /// Said since [`voice_barks`] last ran, to be said aloud.
+    pub(crate) pending: Vec<Bark>,
+    /// The words of pending barks that need more than their line.
+    pub(crate) details: Vec<(Entity, BarkLine, Words)>,
+    /// Lines said aloud so far (which way each is said turns on it).
+    pub(crate) told: u64,
 }
 
 impl Barks {
@@ -273,12 +308,28 @@ impl Barks {
     /// noise: a companion's word to its leader shouldn't give them away.
     pub(crate) fn say_quietly(&mut self, now: f64, speaker: Entity, line: BarkLine, at: DVec3) {
         self.said.retain(|b| now - b.time < KEEP);
-        self.said.push(Bark {
+        self.keep(Bark {
             time: now,
             speaker,
             line,
             at: at + DVec3::Y * 1.6,
         });
+    }
+
+    fn keep(&mut self, bark: Bark) {
+        self.said.push(bark);
+        if self.pending.len() >= PENDING_MOST {
+            self.pending.remove(0);
+        }
+        self.pending.push(bark);
+    }
+
+    /// What `speaker`'s `line`, said this step, says beyond its line (the hour, the ware, the
+    /// news).
+    pub(crate) fn detail(&mut self, speaker: Entity, line: BarkLine, words: Words) {
+        if self.details.len() < PENDING_MOST {
+            self.details.push((speaker, line, words));
+        }
     }
 
     /// Shout `line` from `speaker` at `at` (feet): kept here, and a noise for whoever is near.
@@ -292,7 +343,7 @@ impl Barks {
     ) {
         self.said.retain(|b| now - b.time < KEEP);
         let at = at + DVec3::Y * 1.6;
-        self.said.push(Bark {
+        self.keep(Bark {
             time: now,
             speaker,
             line,
@@ -310,5 +361,494 @@ impl Barks {
         self.said
             .iter()
             .filter(move |b| b.speaker == speaker && b.time >= since)
+    }
+}
+
+/// The ways a line is said; `{w}` is the ware, `{W}` the same capitalised.
+fn sayings(line: BarkLine) -> &'static [&'static str] {
+    use BarkLine::*;
+    match line {
+        Flush => &[
+            "Flush them out!",
+            "Drive them out of there!",
+            "Get them out of cover!",
+        ],
+        GoingRound => &["Going round!", "I'll go round!", "Round the side, then!"],
+        Volley => &[
+            "On my mark... loose!",
+            "Draw... and loose!",
+            "Together now... loose!",
+        ],
+        Lob => &["Arrow over!", "Over the top!", "Drop one on them!"],
+        FallBack => &["Fall back!", "Back! Get back!", "Pull back, regroup!"],
+        Flank => &[
+            "Get behind them!",
+            "Go round, I'll hold them!",
+            "Take them from behind!",
+        ],
+        WithYou => &["Right behind you.", "With you.", "Lead on."],
+        WaitHere => &["I'll wait here.", "I'll be here.", "Right, I'll stay."],
+        OnIt => &["On it.", "Leave it to me.", "Consider it done."],
+        Parting => &["Fare you well.", "Go well, friend.", "Until we meet again."],
+        WatchIt => &["Watch it!", "Mind where you're going!", "Oi! Careful!"],
+        GetOut => &[
+            "Get out of my house!",
+            "Out! Out of my house!",
+            "What are you doing in here? Out!",
+        ],
+        HueAndCry => &[
+            "Thief! Stop, thief!",
+            "Stop that one! Thief!",
+            "Thief! Help, a thief!",
+        ],
+        FetchGuard => &["Guard! Come quick!", "Watch! Over here!", "Guard! Guard!"],
+        Halt => &[
+            "Stop right there!",
+            "Halt, in the name of the law!",
+            "Stand where you are!",
+        ],
+        Greet => &["Good day.", "Morning to you.", "Fine day.", "Well met."],
+        Gossip => &[
+            "Did you hear...?",
+            "Have you heard the news?",
+            "You'll never guess what I heard.",
+        ],
+        Wary => &[
+            "That's the one...",
+            "That's them, I'm sure of it.",
+            "Keep an eye on that one.",
+        ],
+        Run => &[
+            "Run! Get inside!",
+            "Inside, everyone! Quick!",
+            "Run! Run for it!",
+        ],
+        Hour => &["The hour, and all's well!"],
+        Challenge => &["Who goes there?", "Halt! Who's that?", "Show yourself!"],
+        WhoThere => &["Who's there?", "Hello? Who's there?", "Is someone there?"],
+        Murder => &[
+            "Murder! Murder! Help, here!",
+            "Murder! Somebody help!",
+            "Help! Murder!",
+        ],
+        FoundDead => &[
+            "Help! Over here, quick!",
+            "Someone help! Over here!",
+            "Come quick! Help!",
+        ],
+        Keen => &["No... no...", "Oh, no... not you...", "Why... why..."],
+        StandBack => &[
+            "Stand back, all of you!",
+            "Back! Give them room!",
+            "Everyone back, now!",
+        ],
+        WhoDidThis => &[
+            "Who saw this?",
+            "Who did this? Speak up!",
+            "Did anyone see what happened?",
+        ],
+        SawIt => &[
+            "It was them! I saw it!",
+            "That one! I saw them do it!",
+            "I saw it all, it was them!",
+        ],
+        Hail => &[
+            "Well met! An honour!",
+            "Good to see you!",
+            "Well met, friend!",
+        ],
+        Welcome => &[
+            "Welcome back! For you, the best.",
+            "Welcome, welcome! Come in.",
+            "Ah, welcome back!",
+        ],
+        EyeOnYou => &[
+            "I've my eye on you.",
+            "Watch yourself.",
+            "I know your sort.",
+        ],
+        Huh => &[
+            "Hm? What was that?",
+            "Huh? Who's there?",
+            "What was that noise?",
+        ],
+        Nothing => &[
+            "Must have been the wind.",
+            "Nothing. Just the wind.",
+            "Hm. Nothing there.",
+        ],
+        DoIKnowYou => &[
+            "Do I know you?",
+            "You're new. Which watch?",
+            "Haven't seen you before.",
+        ],
+        NotOneOfUs => &[
+            "You're not one of us!",
+            "Impostor! You're no watchman!",
+            "That's not our coat you're wearing!",
+        ],
+        SpreadOut => &[
+            "Where'd they go? Spread out!",
+            "Lost them! Spread out!",
+            "Find them! Search everywhere!",
+        ],
+        NotHere => &["Not here.", "Nobody here.", "Nothing this way."],
+        YoureIt => &["You're it!", "Tag! You're it!", "Got you! You're it!"],
+        ReadyOrNot => &[
+            "Ready or not, here I come!",
+            "Ninety-eight, ninety-nine, a hundred! Coming!",
+            "Here I come!",
+        ],
+        FoundYou => &["Found you!", "I see you!", "Got you!"],
+        ComeOut => &[
+            "Come out, come out, wherever you are!",
+            "I give up! Come out!",
+            "Where is everyone?",
+        ],
+        StrikeUp => &["Strike up!", "Play us a tune!", "A dance! Strike up!"],
+        Whoop => &["Hey!", "Hoo!", "Hey-ho!"],
+        Carol => &[
+            "Round and round the green we go!",
+            "Hand in hand, and turn about!",
+            "Sing hey, the summer's here!",
+        ],
+        Cheers => &["Your health!", "Good health!", "Down the hatch!"],
+        Song => &[
+            "Oh, the ale was brown and the night was long!",
+            "Come fill the cup and fill it high!",
+            "Here's to the miller and his mill!",
+        ],
+        WhatDidYouSay => &["What did you say?", "Say that again!", "You looking at me?"],
+        AndStayDown => &["And stay down!", "Had enough?", "That'll teach you!"],
+        TakeItOutside => &[
+            "Take it outside!",
+            "Not in my house! Outside!",
+            "Enough! Out, the pair of you!",
+        ],
+        AfterYou => &["After you.", "Go on, after you.", "You first."],
+        ThankYou => &["Thank you kindly.", "Much obliged.", "Thank you."],
+        Ferry => &["Ferry! Ho, ferry!", "Ferry! Over here!", "Ho, ferryman!"],
+        Coming => &["Coming!", "Coming across!", "Hold on, coming!"],
+        NoWatchman => &[
+            "That's no watchman!",
+            "He's no watchman! Impostor!",
+            "That coat's stolen! Impostor!",
+        ],
+        Wares => &[
+            "Fresh {w}! Come and see!",
+            "{W} here! The best in town!",
+            "Who'll buy my {w}?",
+        ],
+        InYouGo => &[
+            "In you go.",
+            "Head and hands, in you go.",
+            "There. Think on what you did.",
+        ],
+        Jeer => &["Shame on you!", "Thief!", "Shame!", "Serves you right!"],
+        Mercy => &["Mercy!", "Have mercy!", "Please, no more!"],
+        Drink => &[
+            "Here, drink this.",
+            "Drink, slowly now.",
+            "Some water. Here.",
+        ],
+        Enough => &[
+            "Enough! Leave them be.",
+            "That's enough now.",
+            "Leave off! They've had enough.",
+        ],
+        Prayer => &[
+            "Earth to earth, ashes to ashes, dust to dust...",
+            "Rest eternal grant unto them...",
+            "We commit this body to the ground...",
+        ],
+        Vows => &[
+            "Wilt thou have this one to thy wedded spouse?",
+            "Wilt thou love, comfort and keep them, in sickness and in health?",
+        ],
+        IWill => &["I will.", "I will."],
+        Blessing => &[
+            "Those whom God hath joined together, let no one put asunder.",
+            "God bless you both, and keep you.",
+        ],
+        Hurrah => &["Joy to you both!", "Hurrah!", "Hurrah for the happy pair!"],
+        Toast => &[
+            "To the happy pair!",
+            "To the bride and groom!",
+            "Long life and joy to them!",
+        ],
+        TheWashing => &[
+            "The washing!",
+            "Rain! Get the washing in!",
+            "Oh no, the washing!",
+        ],
+        Oyez => &["Oyez! Oyez! Oyez!"],
+        Proclaim => &["Hear ye, hear ye!"],
+        GodSaveTheKing => &["God save the King!"],
+        HowMuch => &[
+            "How much?",
+            "What do you want for that?",
+            "How much for this?",
+        ],
+        Price => &[
+            "Three pence, and cheap at that.",
+            "Two pence to you.",
+            "Four pence. Finest in the market.",
+        ],
+        TooDear => &[
+            "Too dear!",
+            "Four pence? Robbery!",
+            "That's too much for me.",
+        ],
+        ForYou => &[
+            "For you, friend... two pence.",
+            "Go on then, a penny off.",
+            "Seeing it's you, two pence.",
+        ],
+        Done => &["Done!", "Done, then!", "A bargain!"],
+        NoThanks => &["No, thank you.", "Not today.", "I'll leave it, thanks."],
+    }
+}
+
+/// How a line carries: alarms, the watch's hour, the ferry call and the crier are shouted.
+pub fn kind_of(line: BarkLine) -> LineKind {
+    use BarkLine::*;
+    match line {
+        Flush | Volley | FallBack | HueAndCry | FetchGuard | Halt | Run | Hour | Murder
+        | FoundDead | StandBack | NotOneOfUs | SpreadOut | Ferry | Coming | NoWatchman
+        | TakeItOutside | Oyez | Proclaim | GodSaveTheKing | Wares => LineKind::Shout,
+        _ => LineKind::Bark,
+    }
+}
+
+/// The mood a line is said in (a Yarn mood tag; empty is neutral).
+pub fn mood_of(line: BarkLine) -> &'static str {
+    use BarkLine::*;
+    match line {
+        Run | Murder | FoundDead | Mercy | TheWashing => "afraid",
+        HueAndCry | FetchGuard | Halt | GetOut | WatchIt | NotOneOfUs | NoWatchman
+        | WhatDidYouSay | AndStayDown | TakeItOutside | Jeer | EyeOnYou => "angry",
+        Keen | Prayer => "sad",
+        Hurrah | Toast | Cheers | Whoop | YoureIt | FoundYou | Song | Carol | StrikeUp
+        | Welcome | Hail | Done => "happy",
+        Oyez | Proclaim | GodSaveTheKing | Hour | Ferry | Wares => "shout",
+        _ => "",
+    }
+}
+
+/// "npc.fenwick_marsh" → "Fenwick Marsh".
+pub fn name_from_id(id: &str) -> String {
+    let base = id.rsplit('.').next().unwrap_or(id);
+    base.split(['_', '-', ' '])
+        .filter(|w| !w.is_empty())
+        .map(capitalised)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn capitalised(w: &str) -> String {
+    let mut c = w.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().chain(c).collect(),
+        None => String::new(),
+    }
+}
+
+/// "Ten o'clock", "Midnight".
+fn hour_words(h: u32) -> String {
+    const N: [&str; 12] = [
+        "Twelve", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten",
+        "Eleven",
+    ];
+    match h % 24 {
+        0 => "Midnight".into(),
+        12 => "Noon".into(),
+        h => format!("{} o'clock", N[(h % 12) as usize]),
+    }
+}
+
+/// What the crier cries of `n`; `name` gives a resident's name from an entity or a record id.
+fn news_words(n: &News, name: &dyn Fn(Option<Entity>, &str) -> String) -> String {
+    let of = name(n.of, "");
+    let about = n.about.replace('_', " ");
+    let or = |who: &str, other: &str| {
+        if who.is_empty() {
+            other.to_string()
+        } else {
+            who.to_string()
+        }
+    };
+    match n.word.as_str() {
+        "burial" => format!(
+            "Laid to rest this day, {}. God rest their soul!",
+            or(&name(None, &n.about), "one of our own")
+        ),
+        "wedding" => {
+            let mut ids = n.about.split_whitespace();
+            let a = ids.next().map(|i| name(None, i)).unwrap_or_default();
+            let b = ids.next().map(|i| name(None, i)).unwrap_or_default();
+            if a.is_empty() || b.is_empty() {
+                "A wedding this day! Joy to the happy pair!".into()
+            } else {
+                format!("Married this day, {a} and {b}! Joy to them both!")
+            }
+        }
+        "stocks" => format!(
+            "{} sits in the stocks for {}! Let it be a lesson to all!",
+            or(&of, "One"),
+            or(&about, "wrongdoing")
+        ),
+        "theft" => format!(
+            "A theft in the town{}! Any who know of it, speak to the watch!",
+            if about.is_empty() || about == "theft" {
+                String::new()
+            } else {
+                format!(": {about} taken")
+            }
+        ),
+        "wanted" => format!(
+            "Wanted by the watch: {}, for {}! A reward for word of them!",
+            or(&of, "a stranger"),
+            or(&about, "crimes against the town")
+        ),
+        "wolves" => "The wolves are driven off the road! Travel safe, good people!".into(),
+        "market_tomorrow" => "Market day tomorrow! Bring your goods to the square!".into(),
+        "rest_day_tomorrow" => "Tomorrow is the day of rest! Shops shut, and all to church!".into(),
+        "all_well" => "All is well in the town! Go about your business!".into(),
+        w => format!("Hear the news: {}!", w.replace('_', " ")),
+    }
+}
+
+/// The words of `line` said the `n`th time (`n` picks among its sayings) and its `line_id`.
+pub fn words_of(
+    line: BarkLine,
+    n: u64,
+    words: Option<&Words>,
+    name: &dyn Fn(Option<Entity>, &str) -> String,
+) -> (String, String) {
+    let key = line.name();
+    match (line, words) {
+        (BarkLine::Hour, Some(Words::Hour(h))) => {
+            let text = if (6..20).contains(h) {
+                format!("{}, and all's well!", hour_words(*h))
+            } else {
+                format!("{}, a fine night, and all's well!", hour_words(*h))
+            };
+            (text, format!("bark:{key}:{h}"))
+        }
+        (BarkLine::Proclaim, Some(Words::News(news))) => {
+            (news_words(news, name), format!("bark:{key}:{}", news.word))
+        }
+        (_, w) => {
+            let all = sayings(line);
+            let k = (n % all.len() as u64) as usize;
+            let mut text = all[k].to_string();
+            let mut id = format!("bark:{key}:{k}");
+            let ware = match w {
+                Some(Words::Ware(ware)) => Some(*ware),
+                _ => None,
+            };
+            if text.contains("{w}") || text.contains("{W}") {
+                let ware = ware.unwrap_or("wares");
+                text = text.replace("{w}", ware).replace("{W}", &capitalised(ware));
+                id = format!("bark:{key}:{k}:{ware}");
+            }
+            (text, id)
+        }
+    }
+}
+
+/// Every bark said aloud: a [`SpokenLine`] for each bark since the last step, for Audio to
+/// voice and subtitle and Animation to move the mouth from.
+pub(crate) fn voice_barks(
+    mut barks: ResMut<Barks>,
+    who: Query<(Option<&Name>, Option<&Resident>)>,
+    residents: Query<(&Resident, Option<&Name>)>,
+    mut lines: MessageWriter<SpokenLine>,
+) {
+    if barks.pending.is_empty() {
+        if !barks.details.is_empty() {
+            barks.details.clear();
+        }
+        return;
+    }
+    let speaker_name = |e: Entity| match who.get(e) {
+        Ok((Some(n), _)) => n.as_str().to_string(),
+        Ok((None, Some(r))) => name_from_id(&r.id),
+        _ => String::new(),
+    };
+    let name = |e: Option<Entity>, id: &str| -> String {
+        if let Some(e) = e {
+            return speaker_name(e);
+        }
+        if id.is_empty() {
+            return String::new();
+        }
+        residents
+            .iter()
+            .find(|(r, _)| r.id == id)
+            .and_then(|(_, n)| n.map(|n| n.as_str().to_string()))
+            .unwrap_or_else(|| name_from_id(id))
+    };
+    let pending = std::mem::take(&mut barks.pending);
+    let mut details = std::mem::take(&mut barks.details);
+    for b in pending {
+        let words = details
+            .iter()
+            .position(|(s, l, _)| *s == b.speaker && *l == b.line)
+            .map(|i| details.swap_remove(i).2);
+        let who_id = who
+            .get(b.speaker)
+            .ok()
+            .and_then(|(_, r)| r.map(|r| r.id.as_str()))
+            .unwrap_or("");
+        let n = mix((who_id, b.line.name(), barks.told));
+        barks.told += 1;
+        let (text, line_id) = words_of(b.line, n, words.as_ref(), &name);
+        lines.write(SpokenLine {
+            speaker: Some(b.speaker),
+            speaker_name: speaker_name(b.speaker),
+            line_id,
+            text,
+            kind: kind_of(b.line),
+            to: None,
+            mood: mood_of(b.line).into(),
+            secs: 0.0,
+            run: 0,
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn no_names(_: Option<Entity>, id: &str) -> String {
+        name_from_id(id)
+    }
+
+    #[test]
+    fn every_line_has_words_and_the_moment_fills_them() {
+        assert_eq!(name_from_id("npc.fenwick_marsh"), "Fenwick Marsh");
+        assert_eq!(name_from_id("ann"), "Ann");
+        let (t, id) = words_of(BarkLine::Hour, 0, Some(&Words::Hour(22)), &no_names);
+        assert_eq!(t, "Ten o'clock, a fine night, and all's well!");
+        assert_eq!(id, "bark:hour:22");
+        let (t, id) = words_of(BarkLine::Wares, 1, Some(&Words::Ware("bread")), &no_names);
+        assert_eq!(t, "Bread here! The best in town!");
+        assert_eq!(id, "bark:wares:1:bread");
+        let news = News {
+            word: "wedding".into(),
+            about: "npc.ann_cole npc.tom_reeve".into(),
+            of: None,
+            at_h: 0.0,
+            told: 0,
+        };
+        let (t, _) = words_of(BarkLine::Proclaim, 0, Some(&Words::News(news)), &no_names);
+        assert_eq!(
+            t,
+            "Married this day, Ann Cole and Tom Reeve! Joy to them both!"
+        );
+        assert_eq!(kind_of(BarkLine::Oyez), LineKind::Shout);
+        assert_eq!(kind_of(BarkLine::Greet), LineKind::Bark);
     }
 }

@@ -2822,6 +2822,9 @@ pub(crate) fn live_days(
             for (who, at, line) in std::mem::take(&mut law.criers.said) {
                 law.barks.say(now, who, line, at, &mut law.noise);
             }
+            for (who, line, words) in std::mem::take(&mut law.criers.words) {
+                law.barks.detail(who, line, words);
+            }
             for (who, name) in std::mem::take(&mut law.criers.triggers) {
                 triggers.push(AnimationTrigger {
                     entity: who,
@@ -3201,6 +3204,9 @@ pub(crate) fn live_days(
             law.markets.tend(stalls, &shoppers, now, day, &mut events);
             for (who, at, line) in std::mem::take(&mut law.markets.said) {
                 law.barks.say(now, who, line, at, &mut law.noise);
+            }
+            for (who, line, words) in std::mem::take(&mut law.markets.words) {
+                law.barks.detail(who, line, words);
             }
             for (who, name) in std::mem::take(&mut law.markets.triggers) {
                 triggers.push(AnimationTrigger {

@@ -378,6 +378,9 @@ impl Plugin for NpcPlugin {
             // Crowds fill their districts off the fixed step (spawning there would add a sync
             // point to the simulation).
             .add_systems(Update, crowd::fill_districts)
+            // Barks said aloud (off the fixed step: lines are for ears, not the simulation).
+            .add_message::<engine_world::SpokenLine>()
+            .add_systems(Update, bark::voice_barks)
             .add_systems(Update, habitat::keep_ambient_life)
             // Farm dogs pen their flocks at dusk and let them out in the morning.
             .add_systems(Update, drove::pen_flocks)

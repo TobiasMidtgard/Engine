@@ -194,6 +194,8 @@ pub struct Criers {
     pub cried: Vec<(u64, usize)>,
     /// Lines to bark, triggers to fire, noises to make, story events, for days to send.
     pub said: Vec<(Entity, DVec3, BarkLine)>,
+    /// The news each proclamation this step cries.
+    pub(crate) words: Vec<(Entity, BarkLine, crate::bark::Words)>,
     pub triggers: Vec<(Entity, &'static str)>,
     pub bell: Option<(Entity, DVec3)>,
     /// A stroke of the bell loud enough to send as a noise this step (about once a second).
@@ -359,6 +361,7 @@ impl Criers {
         events: &mut Vec<StoryEvent>,
     ) {
         self.said.clear();
+        self.words.clear();
         self.triggers.clear();
         self.bell = None;
         self.rang = None;
@@ -400,7 +403,7 @@ impl Criers {
                 if now - since >= OYEZ_S {
                     cry.stage = Stage::Reading { k: 0, since: now };
                     self.triggers.push((cry.crier, "unroll"));
-                    Self::proclaim(cry, 0, mouth, &mut self.said, events);
+                    Self::proclaim(cry, 0, mouth, (&mut self.said, &mut self.words), events);
                 }
             }
             Stage::Reading { k, since } => {
@@ -410,7 +413,13 @@ impl Criers {
                             k: k + 1,
                             since: now,
                         };
-                        Self::proclaim(cry, k + 1, mouth, &mut self.said, events);
+                        Self::proclaim(
+                            cry,
+                            k + 1,
+                            mouth,
+                            (&mut self.said, &mut self.words),
+                            events,
+                        );
                     } else {
                         cry.stage = Stage::Closing { since: now };
                         self.said.push((cry.crier, mouth, BarkLine::GodSaveTheKing));
@@ -468,13 +477,21 @@ impl Criers {
         cry: &Cry,
         k: usize,
         mouth: DVec3,
-        said: &mut Vec<(Entity, DVec3, BarkLine)>,
+        (said, words): (
+            &mut Vec<(Entity, DVec3, BarkLine)>,
+            &mut crate::bark::Detailed,
+        ),
         events: &mut Vec<StoryEvent>,
     ) {
         let Some(n) = cry.items.get(k) else {
             return;
         };
         said.push((cry.crier, mouth, BarkLine::Proclaim));
+        words.push((
+            cry.crier,
+            BarkLine::Proclaim,
+            crate::bark::Words::News(n.clone()),
+        ));
         events.push(StoryEvent {
             kind: "proclaim".into(),
             actor: Some(cry.crier),

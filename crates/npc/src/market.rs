@@ -156,6 +156,8 @@ pub struct Markets {
     next_cry: HashMap<Entity, f64>,
     /// Lines this step: (speaker, at, line).
     pub(crate) said: Vec<(Entity, DVec3, BarkLine)>,
+    /// What those lines say beyond the line (the ware).
+    pub(crate) words: Vec<(Entity, BarkLine, crate::bark::Words)>,
     /// Animation triggers this step: (who, trigger).
     pub(crate) triggers: Vec<(Entity, &'static str)>,
     /// Whose basket to put down (no longer shopping).
@@ -347,7 +349,14 @@ impl Markets {
                     let mut end = false;
                     match said {
                         0 => self.said.push((v.who, pos, BarkLine::HowMuch)),
-                        1 => self.said.push((stall.holder, stall.at, BarkLine::Price)),
+                        1 => {
+                            self.said.push((stall.holder, stall.at, BarkLine::Price));
+                            self.words.push((
+                                stall.holder,
+                                BarkLine::Price,
+                                crate::bark::Words::Ware(stall.ware),
+                            ));
+                        }
                         2 if dear => self.said.push((v.who, pos, BarkLine::TooDear)),
                         2 if buys => {
                             self.sell(i, &stall, pos, day, events);
@@ -390,6 +399,8 @@ impl Markets {
                 .or_insert_with(|| now + between(h, [2.0, CRY_S[1]]));
             if now >= next {
                 self.said.push((t.holder, t.at, BarkLine::Wares));
+                self.words
+                    .push((t.holder, BarkLine::Wares, crate::bark::Words::Ware(t.ware)));
                 events.push(StoryEvent {
                     kind: "cry".into(),
                     actor: Some(t.holder),

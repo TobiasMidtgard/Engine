@@ -700,7 +700,10 @@ fn poses(anim: Option<&mut AnimationParams>, poses: &[(&str, bool)]) {
 
 /// Off with every wash-day pose.
 pub(crate) fn calm(anim: Option<&mut AnimationParams>) {
-    poses(anim, &[("wash", false), ("basket", false)]);
+    poses(
+        anim,
+        &[("wash", false), ("basket", false), ("laundry", false)],
+    );
 }
 
 /// At the washing: going to the site, washing, pegging out, taking in, home with it.
@@ -711,7 +714,14 @@ pub(crate) fn laundry_want(
 ) -> Option<Want> {
     let w = l.of(a.me)?;
     let (at, face, run) = w.goal()?;
-    poses(anim, &[("wash", w.washing()), ("basket", w.carrying())]);
+    poses(
+        anim,
+        &[
+            ("wash", w.washing()),
+            ("basket", w.carrying()),
+            ("laundry", w.carrying()),
+        ],
+    );
     Some(Want {
         activity: Activity::Laundry,
         at: Some(at),

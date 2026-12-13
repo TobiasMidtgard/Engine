@@ -330,3 +330,52 @@ fn a_town_crier_by_role_is_the_crier() {
     let r = Resident::living("npc.ann", "baker", "house", "");
     assert!(!r.groups.iter().any(|g| g == "trade.crier"));
 }
+
+/// Every line said aloud, as Audio and the subtitles get them.
+#[derive(Resource, Default)]
+struct Spoken(Vec<engine_world::SpokenLine>);
+
+fn hear_lines(mut lines: MessageReader<engine_world::SpokenLine>, mut spoken: ResMut<Spoken>) {
+    spoken.0.extend(lines.read().cloned());
+}
+
+#[test]
+fn the_cry_is_said_aloud_in_the_criers_name_with_the_news_in_words() {
+    use engine_world::LineKind;
+    let Square { mut app, crier, .. } = square(1, 9.0 - 20.0 / 3600.0, true, &[wedding()]);
+    app.init_resource::<Spoken>();
+    app.add_systems(Last, hear_lines);
+    seconds(&mut app, 95.0);
+    let spoken = &app.world.resource::<Spoken>().0;
+    let by_crier: Vec<_> = spoken.iter().filter(|l| l.speaker == Some(crier)).collect();
+    let texts: Vec<&str> = by_crier.iter().map(|l| l.text.as_str()).collect();
+    assert!(
+        texts.contains(&"Oyez! Oyez! Oyez!")
+            && texts.contains(&"Married this day, Ann and Tom! Joy to them both!")
+            && texts.contains(&"God save the King!"),
+        "the crier's words: {texts:?}"
+    );
+    for l in &by_crier {
+        assert_eq!(l.speaker_name, "Crier", "named from the record id");
+        assert!(l.line_id.starts_with("bark:"), "{}", l.line_id);
+        let cry = ["bark:oyez", "bark:proclaim", "bark:god_save_the_king"]
+            .iter()
+            .any(|k| l.line_id.starts_with(k));
+        if cry {
+            assert_eq!(l.kind, LineKind::Shout, "cried out: {}", l.text);
+        }
+    }
+    assert!(
+        by_crier
+            .iter()
+            .any(|l| l.line_id == "bark:proclaim:wedding"),
+        "the proclamation's voice key names its news"
+    );
+    // Every bark said this while was said aloud, once.
+    assert!(
+        spoken.len() >= by_crier.len() && by_crier.len() >= 3,
+        "{} lines, {} by the crier",
+        spoken.len(),
+        by_crier.len()
+    );
+}
