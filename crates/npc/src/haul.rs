@@ -421,8 +421,8 @@ impl Haul {
         let served = self.served();
         // Barges in.
         if !self.quiet && working_day {
-            for k in 0..ARRIVE_H.len() {
-                if !(ARRIVE_H[k]..ARRIVE_H[k] + ARRIVE_LATE_H).contains(&hour) || hour >= LEAVE_H {
+            for (k, &due) in ARRIVE_H.iter().enumerate() {
+                if !(due..due + ARRIVE_LATE_H).contains(&hour) || hour >= LEAVE_H {
                     continue;
                 }
                 let landings: Vec<Entity> = self
