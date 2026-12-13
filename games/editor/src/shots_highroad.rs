@@ -1,0 +1,874 @@
+//! `--script vantress_highroad`: a pilot on Vantress's high road and over its bridges (the
+//! Movement thread's films of the city the city script builds).
+//!
+//! ```text
+//! VANTRESS_ONLY=0 cargo run -p editor --release -- --headless --size 2560x1440 \
+//!     --shots out/ --script vantress_highroad
+//! ```
+//!
+//! The city script runs first (`VANTRESS_ONLY=0` takes none of its own pictures); then each
+//! clip finds its pieces in the built city (a mast with a zip line, two masts with a
+//! tightrope, a rope bridge, a scaffold), puts a pilot at its start and steers it the way a
+//! player would, on a 60 Hz manual clock, with a camera that follows.
+//!
+//! - `HIGHROAD_CLIPS` ("mast_zip,rope_bridge") picks clips; all by default.
+//! - `HIGHROAD_STILLS` ("2.0,mast_zip@5.5"): only frames at these seconds of each clip (or
+//!   of the clip named) are drawn (`<clip>_<hundredths>.png`); else every third step is
+//!   (`<clip>/0000.png` on, 20 a second, for a film).
+//! - `HIGHROAD_DRY=1`: nothing is drawn; where the pilot is and what it holds is logged four
+//!   times a second (to work a route out).
+//! - `HIGHROAD_BEFORE=1`: the pieces' markup is taken off first, as the city was before the
+//!   movement module knew its pieces.
+//! - `HIGHROAD_PICK` ("mast_zip=2,scaffold=1"): which of the pieces found a clip uses.
+//! - `HIGHROAD_HOUR` (1500): the hour, in hundredths.
+
+use std::path::PathBuf;
+
+use engine::prelude::*;
+use engine::render::{RenderPaused, Screenshots};
+use engine::world::locomotion::MoveIntent;
+use engine_kit::KitPiece;
+use engine_kit::pieces::layers;
+use engine_movement::markup::{Marked, Way};
+use engine_movement::{MovementProfile, Mover};
+
+use crate::editor::Editor;
+use crate::shots::{ShotScript, Step};
+
+const DT: f64 = 1.0 / 60.0;
+
+/// A kit piece found in the built city.
+#[derive(Debug, Clone)]
+struct Found {
+    piece: KitPiece,
+    at: GlobalTransform,
+}
+
+impl Found {
+    fn point(&self, x: f64, y: f64, z: f64) -> DVec3 {
+        self.at.transform_point(DVec3::new(x, y, z))
+    }
+
+    fn dir(&self, x: f32, z: f32) -> Vec3 {
+        flat(self.at.transform_vector(Vec3::new(x, 0.0, z))).normalize_or_zero()
+    }
+}
+
+fn flat(v: Vec3) -> Vec3 {
+    Vec3::new(v.x, 0.0, v.z)
+}
+
+fn level(a: DVec3, b: DVec3) -> f64 {
+    (a.x - b.x).hypot(a.z - b.z)
+}
+
+fn toward(from: DVec3, to: DVec3) -> Vec3 {
+    let d = to - from;
+    Vec3::new(d.x as f32, 0.0, d.z as f32).normalize_or_zero()
+}
+
+fn pieces(world: &mut World, key: &str) -> Vec<Found> {
+    let mut q = world.query::<(&KitPiece, &GlobalTransform)>();
+    let mut found: Vec<Found> = q
+        .iter(world)
+        .filter(|(p, _)| p.piece == key)
+        .map(|(p, g)| Found {
+            piece: p.clone(),
+            at: *g,
+        })
+        .collect();
+    // (In the same order every run.)
+    found.sort_by(|a, b| {
+        let (a, b) = (a.at.translation(), b.at.translation());
+        (a.x, a.z, a.y)
+            .partial_cmp(&(b.x, b.z, b.y))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    found
+}
+
+/// A line's two ends: the one its piece starts from (the higher, for a zip line) first.
+fn ends(line: &Found) -> (DVec3, DVec3) {
+    let [len, _, rise] = line.piece.size;
+    (
+        line.point(-len as f64 * 0.5, 0.0, 0.0),
+        line.point(len as f64 * 0.5, rise as f64, 0.0),
+    )
+}
+
+/// The mast whose nest a line's end hangs over.
+fn mast_at(masts: &[Found], end: DVec3) -> Option<&Found> {
+    masts.iter().find(|m| {
+        let foot = m.at.translation();
+        level(foot, end) < 0.6 && (foot.y + m.piece.size[1] as f64 - 0.8 - end.y).abs() < 0.6
+    })
+}
+
+/// What a clip plays on, and where the pilot starts.
+#[derive(Debug, Clone)]
+struct Route {
+    start: DVec3,
+    facing: Vec3,
+    /// The mast climbed, and the one at the far end of its line (a tightrope's).
+    mast: Option<Found>,
+    far: Option<Found>,
+    /// The line from the nest: its near end and its far end.
+    line: Option<(DVec3, DVec3)>,
+    /// A bridge's or a scaffold's piece.
+    piece: Option<Found>,
+    /// A scaffold's corner pole (its foot) and the lifts' heights above the scaffold's foot.
+    pole: Option<DVec3>,
+}
+
+impl Route {
+    fn new(start: DVec3, facing: Vec3) -> Self {
+        Self {
+            start,
+            facing,
+            mast: None,
+            far: None,
+            line: None,
+            piece: None,
+            pole: None,
+        }
+    }
+}
+
+/// The nest's floor of a mast, and whether feet at `p` stand on it.
+fn nest(mast: &Found) -> f64 {
+    mast.at.translation().y + mast.piece.size[1] as f64 - 2.4
+}
+
+fn on_nest(mast: &Found, feet: DVec3, grounded: bool) -> bool {
+    grounded && (feet.y - nest(mast)).abs() < 0.25 && level(feet, mast.at.translation()) < 1.2
+}
+
+/// A mast with a line of `kind` from its nest: the pilot starts on the deck before its rungs.
+fn mast_route(world: &mut World, kind: u32, pick: usize) -> Option<Route> {
+    let masts = pieces(world, "mast");
+    let lines: Vec<Found> = pieces(world, "line")
+        .into_iter()
+        .filter(|l| l.piece.flags & 3 == kind)
+        .collect();
+    let mut routes = Vec::new();
+    for line in &lines {
+        let (a, b) = ends(line);
+        // A tightrope is walked from either end; a zip line is ridden from its high one.
+        let from: &[(DVec3, DVec3)] = if kind == layers::ZIPLINE {
+            &[(a, b)]
+        } else {
+            &[(a, b), (b, a)]
+        };
+        for &(near, far) in from {
+            let Some(mast) = mast_at(&masts, near) else {
+                continue;
+            };
+            // Its rungs are on its +z, turned to the deck: start four meters out from them.
+            let out = mast.dir(0.0, 1.0);
+            let mut route = Route::new(
+                mast.at.translation() + (out * 4.0).as_dvec3() + DVec3::Y * 1.2,
+                -out,
+            );
+            route.mast = Some(mast.clone());
+            route.far = mast_at(&masts, far).cloned();
+            route.line = Some((near, far));
+            routes.push(route);
+        }
+    }
+    // A line to another mast's nest first: there is a floor at its far end (the houses a
+    // line may end on have no solids yet).
+    routes.sort_by_key(|r| r.far.is_none());
+    engine::core::log::info!(
+        "highroad: {} masts, {} lines of kind {kind}, {} routes",
+        masts.len(),
+        lines.len(),
+        routes.len()
+    );
+    (!routes.is_empty()).then(|| routes[pick % routes.len()].clone())
+}
+
+fn bridge_route(world: &mut World, pick: usize) -> Option<Route> {
+    let mut bridges = pieces(world, "rope_bridge");
+    // The longest first: the best run.
+    bridges.sort_by(|a, b| b.piece.size[0].total_cmp(&a.piece.size[0]));
+    engine::core::log::info!("highroad: {} rope bridges", bridges.len());
+    let bridge = bridges.get(pick % bridges.len().max(1))?.clone();
+    let half = bridge.piece.size[0] as f64 * 0.5;
+    let mut route = Route::new(bridge.point(-half - 5.0, 1.3, 0.0), bridge.dir(1.0, 0.0));
+    route.piece = Some(bridge);
+    Some(route)
+}
+
+fn scaffold_route(world: &mut World, pick: usize) -> Option<Route> {
+    let mut scaffolds = pieces(world, "scaffold");
+    scaffolds.sort_by(|a, b| b.piece.size[1].total_cmp(&a.piece.size[1]));
+    engine::core::log::info!("highroad: {} scaffolds", scaffolds.len());
+    let scaffold = scaffolds.get(pick % scaffolds.len().max(1))?.clone();
+    // It stands on its wall's +z: the run at it comes from out there.
+    let mut route = Route::new(scaffold.point(0.0, 1.3, 7.5), scaffold.dir(0.0, -1.0));
+    route.pole = kit_moves::features(&scaffold.piece)
+        .into_iter()
+        .filter(|f| f.way == Way::Pole)
+        .map(|f| scaffold.point(f.a.x as f64, f.a.y as f64, f.a.z as f64))
+        .next();
+    route.piece = Some(scaffold);
+    Some(route)
+}
+
+/// The controls for one step.
+#[derive(Debug, Clone, Copy, Default)]
+struct Pad {
+    stick: Vec3,
+    jump: bool,
+    sprint: bool,
+}
+
+fn walk(stick: Vec3) -> Pad {
+    Pad {
+        stick,
+        ..Default::default()
+    }
+}
+
+fn run(stick: Vec3) -> Pad {
+    Pad {
+        stick,
+        sprint: true,
+        jump: false,
+    }
+}
+
+/// Where a clip's pilot is in its route, kept between steps.
+#[derive(Debug, Clone, Copy, Default)]
+struct Progress {
+    stage: u32,
+    /// Seconds in this stage.
+    secs: f32,
+    /// A lift reached (the scaffold).
+    lift: u32,
+    /// The route is done: the clip ends a moment later.
+    done: bool,
+}
+
+impl Progress {
+    fn next(&mut self) {
+        self.stage += 1;
+        self.secs = 0.0;
+    }
+}
+
+/// On a nest, round the mast to the side a line leaves from. Returns the stick, and whether
+/// the pilot stands there.
+fn to_the_line(mast: &Found, line: (DVec3, DVec3), feet: DVec3) -> (Vec3, bool) {
+    let foot = mast.at.translation();
+    let along = toward(line.0, line.1);
+    let side = Vec3::Y.cross(along);
+    // Beside the line's start, a step along it.
+    let stand = foot + (along * 0.5 + side * 0.35).as_dvec3();
+    let off = level(feet, stand);
+    if off < 0.12 {
+        return (Vec3::ZERO, true);
+    }
+    let from = toward(foot, feet);
+    let to = toward(foot, stand);
+    let stick = if from.dot(to) > 0.5 {
+        toward(feet, stand)
+    } else {
+        // Round the mast the shorter way, keeping a step off it.
+        let way = from.cross(to).y.signum();
+        let tangent = Vec3::Y.cross(from) * way;
+        let r = level(feet, foot) as f32;
+        (tangent + from * (0.6 - r) * 2.0).normalize_or_zero()
+    };
+    (stick * 0.45, false)
+}
+
+type Script = fn(&Route, &mut Progress, &Mover, DVec3) -> Pad;
+
+/// Up the mast's rungs and round its rim onto the nest: forward held the whole way. Returns
+/// the stick until the pilot stands on the nest.
+fn up_the_mast(r: &Route, feet: DVec3, grounded: bool) -> Option<Pad> {
+    let mast = r.mast.as_ref()?;
+    if on_nest(mast, feet, grounded) {
+        return None;
+    }
+    let rungs = mast.point(0.0, 0.0, 0.3);
+    Some(walk(toward(feet, rungs)))
+}
+
+fn mast_zip(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
+    let (Some(mast), Some(line)) = (r.mast.as_ref(), r.line) else {
+        return Pad::default();
+    };
+    let along = toward(line.0, line.1);
+    match p.stage {
+        0 => match up_the_mast(r, feet, m.grounded) {
+            Some(pad) => pad,
+            None => {
+                p.next();
+                Pad::default()
+            }
+        },
+        // A breath on the nest, then round to the line.
+        1 => {
+            let (stick, there) = to_the_line(mast, line, feet);
+            if there && p.secs > 0.6 {
+                p.next();
+            }
+            walk(stick)
+        }
+        // A hop into the line.
+        2 => {
+            if m.zip.is_some() {
+                p.next();
+            }
+            Pad {
+                stick: along,
+                jump: p.secs < 0.05,
+                sprint: false,
+            }
+        }
+        // Down it, and on where it lets go.
+        3 => {
+            if m.zip.is_none() {
+                p.next();
+            }
+            walk(along)
+        }
+        // Off its end onto the far nest (or, where it ends on a roof, on along the roof).
+        _ => {
+            let landed = r
+                .far
+                .as_ref()
+                .is_some_and(|far| on_nest(far, feet, m.grounded));
+            p.done = landed || p.secs > 1.2;
+            if r.far.is_none() && p.secs < 1.2 {
+                run(along)
+            } else {
+                Pad::default()
+            }
+        }
+    }
+}
+
+fn mast_rope(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
+    let (Some(mast), Some(line)) = (r.mast.as_ref(), r.line) else {
+        return Pad::default();
+    };
+    let along = toward(line.0, line.1);
+    match p.stage {
+        0 => match up_the_mast(r, feet, m.grounded) {
+            Some(pad) => pad,
+            None => {
+                p.next();
+                Pad::default()
+            }
+        },
+        1 => {
+            let (stick, there) = to_the_line(mast, line, feet);
+            if there && p.secs > 0.6 {
+                p.next();
+            }
+            walk(stick)
+        }
+        // A held jump up onto the rope.
+        2 => {
+            if m.line.is_some() {
+                p.next();
+            }
+            Pad {
+                stick: along,
+                jump: true,
+                sprint: false,
+            }
+        }
+        // Along it to the far nest.
+        3 => {
+            let there = r
+                .far
+                .as_ref()
+                .is_some_and(|far| on_nest(far, feet, m.grounded));
+            if there || m.line.is_none() && m.grounded && p.secs > 1.0 {
+                p.next();
+            }
+            // (Off the rope's end the stick is let go: the nest is a step wide.)
+            if m.line.is_some() {
+                walk(along)
+            } else {
+                Pad::default()
+            }
+        }
+        _ => {
+            p.done = true;
+            Pad::default()
+        }
+    }
+}
+
+fn rope_bridge(r: &Route, p: &mut Progress, _: &Mover, feet: DVec3) -> Pad {
+    let Some(bridge) = r.piece.as_ref() else {
+        return Pad::default();
+    };
+    let half = bridge.piece.size[0] as f64 * 0.5;
+    let end = bridge.point(half + 4.0, 0.0, 0.0);
+    // Along its middle: steered back onto its axis.
+    let ahead = bridge.point(
+        (bridge.at.inverse().transform_point3(feet).x + 3.0).min(half + 4.0),
+        0.0,
+        0.0,
+    );
+    if level(feet, end) < 1.0 && p.stage == 0 {
+        p.next();
+    }
+    match p.stage {
+        0 => run(toward(feet, ahead)),
+        _ => {
+            p.done = true;
+            Pad::default()
+        }
+    }
+}
+
+fn scaffold(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
+    let (Some(scaffold), Some(pole)) = (r.piece.as_ref(), r.pole) else {
+        return Pad::default();
+    };
+    let foot = scaffold.at.translation();
+    let wall = scaffold.dir(0.0, -1.0);
+    let local = scaffold.at.inverse().transform_point3(feet);
+    let lifts = (scaffold.piece.size[1] / 3.0).floor() as u32;
+    let lift = |n: u32| foot.y + n as f64 * 3.0;
+    let on_lift = |n: u32| m.grounded && (feet.y - lift(n)).abs() < 0.15;
+    match p.stage {
+        // A running jump at the first lift, caught by its edge and climbed.
+        0 => {
+            if on_lift(1) {
+                p.lift = 1;
+                p.next();
+            }
+            // (The planks are a step deep: no stick once the hands have the edge.)
+            let caught = m.hang.is_some() || m.mantle.is_some() || feet.y > lift(1) - 0.3;
+            Pad {
+                stick: if caught { Vec3::ZERO } else { wall },
+                sprint: !caught,
+                jump: local.z < 4.6 && local.y < 0.6 && m.grounded,
+            }
+        }
+        // Along the planks to the corner pole; a hop at it.
+        1 => {
+            if m.pole.is_some() {
+                p.next();
+                return Pad::default();
+            }
+            if p.lift >= lifts {
+                p.stage = 4;
+                p.secs = 0.0;
+                return Pad::default();
+            }
+            let near = level(feet, pole) < 0.7;
+            Pad {
+                stick: toward(feet, pole) * if near { 1.0 } else { 0.6 },
+                jump: near && m.grounded && p.secs > 0.3,
+                sprint: false,
+            }
+        }
+        // Up the pole (round it to the open side, under the next lift) until that lift is
+        // at the hips.
+        2 => {
+            let Some(hold) = m.pole else {
+                p.stage = 1;
+                p.secs = 0.0;
+                return Pad::default();
+            };
+            if feet.y > lift(p.lift + 1) - 1.25 {
+                p.next();
+            }
+            Pad {
+                stick: if p.secs < 0.2 {
+                    -hold.out
+                } else {
+                    m_stick(m, -hold.out)
+                },
+                sprint: true,
+                jump: false,
+            }
+        }
+        // Step off onto the planks.
+        3 => {
+            if on_lift(p.lift + 1) {
+                p.lift += 1;
+                p.stage = 1;
+                p.secs = 0.0;
+                return Pad::default();
+            }
+            let onto = toward(feet, scaffold.point(local.x * 0.5, 0.0, 0.7));
+            Pad {
+                stick: onto,
+                jump: m.pole.is_some() && p.secs > 0.05 && p.secs < 0.1,
+                sprint: false,
+            }
+        }
+        // On the top lift: to its middle, and look out.
+        _ => {
+            let mid = scaffold.point(0.0, 0.0, 0.75);
+            if level(feet, mid) > 0.3 && p.secs < 3.0 {
+                walk(toward(feet, mid) * 0.6)
+            } else {
+                p.done = true;
+                Pad::default()
+            }
+        }
+    }
+}
+
+/// The stick that goes on meaning "climb" on a pole: the one that was held (the hold keeps
+/// it while the body goes round), else toward the pole.
+fn m_stick(m: &Mover, fallback: Vec3) -> Vec3 {
+    m.pole
+        .and_then(|h| h.held)
+        .map_or(fallback, |(stick, _)| stick)
+}
+
+struct Clip {
+    name: &'static str,
+    secs: f32,
+    route: fn(&mut World, usize) -> Option<Route>,
+    script: Script,
+    /// The camera: from the pilot, meters behind its route, to its right and up; and how far
+    /// over the pilot's middle it looks.
+    camera: fn(&Route, &Progress) -> (f32, f32, f32, f32),
+}
+
+const CLIPS: &[Clip] = &[
+    Clip {
+        name: "mast_zip",
+        secs: 24.0,
+        route: |world, pick| mast_route(world, layers::ZIPLINE, pick),
+        script: mast_zip,
+        camera: |_, p| match p.stage {
+            0 => (6.5, 2.5, 1.0, 0.6),
+            1 | 2 => (4.5, 1.5, 1.8, 0.2),
+            _ => (6.0, 2.2, 1.6, 0.0),
+        },
+    },
+    Clip {
+        name: "mast_rope",
+        secs: 34.0,
+        route: |world, pick| mast_route(world, layers::TIGHTROPE, pick),
+        script: mast_rope,
+        camera: |_, p| match p.stage {
+            0 => (6.5, 2.5, 1.0, 0.6),
+            1 | 2 => (4.5, 1.5, 1.8, 0.2),
+            _ => (5.0, 2.4, 1.4, 0.0),
+        },
+    },
+    Clip {
+        name: "rope_bridge",
+        secs: 9.0,
+        route: bridge_route,
+        script: rope_bridge,
+        camera: |_, _| (5.5, 1.6, 1.5, 0.3),
+    },
+    Clip {
+        name: "scaffold",
+        secs: 26.0,
+        route: scaffold_route,
+        script: scaffold,
+        camera: |_, _| (7.5, 3.0, 1.2, 0.4),
+    },
+];
+
+/// The clip being played.
+#[derive(Resource)]
+struct Playing {
+    clip: usize,
+    pilot: Entity,
+    route: Route,
+    progress: Progress,
+    step: u32,
+    frame: u32,
+    /// The camera's eye, eased.
+    eye: Option<DVec3>,
+    /// The way the camera looks along (the route's, eased).
+    heading: Vec3,
+    /// Seconds since the route was done.
+    over: f32,
+}
+
+fn env_list(name: &str) -> Vec<String> {
+    std::env::var(name)
+        .unwrap_or_default()
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn dry() -> bool {
+    std::env::var_os("HIGHROAD_DRY").is_some()
+}
+
+fn pick_of(name: &str) -> usize {
+    env_list("HIGHROAD_PICK")
+        .iter()
+        .find_map(|p| {
+            let (clip, n) = p.split_once('=')?;
+            (clip == name).then(|| n.parse().ok())?
+        })
+        .unwrap_or(0)
+}
+
+/// What the pilot holds, in a word (for the dry run's log).
+fn held(m: &Mover) -> &'static str {
+    if m.zip.is_some() {
+        "zip"
+    } else if m.ladder.is_some() {
+        "ladder"
+    } else if m.line.is_some() {
+        "line"
+    } else if m.bar.is_some() {
+        "bar"
+    } else if m.pole.is_some() {
+        "pole"
+    } else if m.hang.is_some() {
+        "hang"
+    } else if m.mantle.is_some() {
+        "mantle"
+    } else if m.leap.is_some() {
+        "leap"
+    } else if m.grounded {
+        "ground"
+    } else {
+        "air"
+    }
+}
+
+fn begin(world: &mut World, k: usize) {
+    let clip = &CLIPS[k];
+    if let Some(old) = world.remove_resource::<Playing>()
+        && let Ok(e) = world.get_entity_mut(old.pilot)
+    {
+        e.despawn();
+    }
+    if std::env::var_os("HIGHROAD_BEFORE").is_some() {
+        let mut q = world.query_filtered::<Entity, With<Marked>>();
+        let marks: Vec<Entity> = q.iter(world).collect();
+        for e in marks {
+            if let Ok(e) = world.get_entity_mut(e) {
+                e.despawn();
+            }
+        }
+    }
+    if dry() {
+        world.insert_resource(RenderPaused);
+    }
+    let Some(route) = (clip.route)(world, pick_of(clip.name)) else {
+        engine::core::log::warn!("highroad: nothing in the city for {}", clip.name);
+        return;
+    };
+    engine::core::log::info!(
+        "highroad: {} starts at {:.1} {:.1} {:.1}",
+        clip.name,
+        route.start.x,
+        route.start.y,
+        route.start.z
+    );
+    let mut queue = engine::core::ecs::world::CommandQueue::default();
+    let pilot = {
+        let mut commands = Commands::new(&mut queue, world);
+        engine_movement::demo::spawn_character(
+            &mut commands,
+            "Pilot",
+            route.start,
+            route.facing,
+            engine_movement::look::fighter::Style::Pilot,
+            MovementProfile::pilot(),
+            (),
+        )
+    };
+    queue.apply(world);
+    let heading = route.facing;
+    world.insert_resource(Playing {
+        clip: k,
+        pilot,
+        route,
+        progress: Progress::default(),
+        step: 0,
+        frame: 0,
+        eye: None,
+        heading,
+        over: 0.0,
+    });
+}
+
+/// One step of the clip: the pad from its script, the camera, and a picture when one is due.
+fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
+    let Some(mut playing) = world.remove_resource::<Playing>() else {
+        return;
+    };
+    let clip = &CLIPS[playing.clip];
+    let (Some(mover), Some(at)) = (
+        world.get::<Mover>(playing.pilot).cloned(),
+        world.get::<Transform>(playing.pilot).map(|t| t.translation),
+    ) else {
+        // (The mover is added on the pilot's first frame.)
+        world.insert_resource(playing);
+        return;
+    };
+    // The route done and looked at for a moment: the rest of the clip's steps pass undrawn.
+    if playing.progress.done {
+        playing.over += DT as f32;
+    }
+    if playing.over > 1.5 {
+        world.insert_resource(RenderPaused);
+        world.insert_resource(playing);
+        return;
+    }
+    let t = playing.step as f32 * DT as f32;
+    let feet = at - DVec3::Y * 0.9;
+    let pad = (clip.script)(&playing.route, &mut playing.progress, &mover, feet);
+    playing.progress.secs += DT as f32;
+    if let Some(mut m) = world.get_mut::<Mover>(playing.pilot) {
+        m.variable_jump = true;
+    }
+    if let Some(mut intent) = world.get_mut::<MoveIntent>(playing.pilot) {
+        intent.direction = pad.stick;
+        intent.jump = pad.jump;
+        intent.sprint = pad.sprint;
+    }
+    // The camera: behind the way the pilot goes (eased, so a turn swings it round slowly).
+    let going = flat(mover.velocity);
+    if going.length() > 1.5 {
+        let want = going.normalize();
+        playing.heading = (playing.heading + (want - playing.heading) * 0.02).normalize_or(want);
+    }
+    let (back, right, up, look_up) = (clip.camera)(&playing.route, &playing.progress);
+    let side = playing.heading.cross(Vec3::Y);
+    let want = at + (-playing.heading * back + side * right + Vec3::Y * up).as_dvec3();
+    let eye = match playing.eye {
+        Some(eye) => eye + (want - eye) * 0.08,
+        None => want,
+    };
+    playing.eye = Some(eye);
+    let target = at + DVec3::Y * look_up as f64;
+    if let Some(mut cam) = world.get_mut::<Transform>(editor.camera) {
+        *cam = Transform::from_translation(eye).looking_at(target, Vec3::Y);
+        let fwd = cam.forward();
+        if let Some(mut c) = world.get_mut::<crate::camera::EditorCamera>(editor.camera) {
+            *c = crate::camera::EditorCamera::looking(fwd);
+        }
+    }
+    if dry() {
+        if playing.step.is_multiple_of(15) {
+            let aim = mover.leap.map_or(String::new(), |l| {
+                format!(
+                    " to {:?} at {:.1} {:.1} {:.1}",
+                    l.aim, l.to.x, l.to.y, l.to.z
+                )
+            });
+            let pole = playing.route.pole.map_or(String::new(), |p| {
+                format!(" pole {:.1} {:.1} {:.1}", p.x, p.y, p.z)
+            });
+            engine::core::log::info!(
+                "  {} {t:5.2} stage {} {} {:.1} m/s at {:.2} {:.2} {:.2}{aim}{pole}",
+                clip.name,
+                playing.progress.stage,
+                held(&mover),
+                mover.velocity.length(),
+                feet.x,
+                feet.y,
+                feet.z
+            );
+        }
+    } else {
+        let listed = env_list("HIGHROAD_STILLS");
+        let stills: Vec<f32> = listed
+            .iter()
+            .filter_map(|s| match s.split_once('@') {
+                Some((name, at)) => (name == clip.name).then(|| at.parse().ok())?,
+                None => s.parse().ok(),
+            })
+            .collect();
+        let path = if listed.is_empty() {
+            playing.step.is_multiple_of(3).then(|| {
+                let d = dir.join(clip.name);
+                let _ = std::fs::create_dir_all(&d);
+                d.join(format!("{:04}.png", playing.frame))
+            })
+        } else {
+            stills
+                .iter()
+                .find(|&&at| (t - at).abs() < DT as f32 * 0.5)
+                .map(|at| dir.join(format!("{}_{:04.0}.png", clip.name, at * 100.0)))
+        };
+        match path {
+            Some(path) => {
+                world.remove_resource::<RenderPaused>();
+                world
+                    .resource_mut::<Screenshots>()
+                    .request(path.to_string_lossy().to_string());
+                playing.frame += 1;
+            }
+            None => world.insert_resource(RenderPaused),
+        }
+    }
+    playing.step += 1;
+    world.insert_resource(playing);
+}
+
+/// The city script's steps, then the clips.
+pub fn highroad(city: ShotScript, dir: impl Into<PathBuf>) -> ShotScript {
+    let dir: PathBuf = dir.into();
+    let only = env_list("HIGHROAD_CLIPS");
+    let hour = std::env::var("HIGHROAD_HOUR")
+        .ok()
+        .and_then(|s| s.parse::<f32>().ok())
+        .unwrap_or(1500.0)
+        / 100.0;
+    let mut steps = vec![
+        // The city's models load and its pieces build.
+        Step::Wait(40),
+        Step::Do(Box::new(move |world, editor| {
+            crate::shots_kit::hold_hour(world, hour);
+            editor.game_view = true;
+            if let Some(mut c) = world.get_mut::<Camera>(editor.camera) {
+                c.projection = Projection::Perspective {
+                    fov_y_deg: 62.0,
+                    near: 0.2,
+                };
+                c.exposure = Exposure::Auto {
+                    min_ev100: -3.0,
+                    max_ev100: 18.0,
+                    speed: 2.0,
+                    compensation: 0.0,
+                };
+            }
+            // The world runs: a fixed step a frame, whatever a frame costs to draw.
+            let mut time = world.resource_mut::<Time>();
+            time.set_source(engine::core::time::TimeSource::Manual { step_secs: DT });
+            time.resume();
+            world.resource_mut::<FixedTime>().set_hz(60.0);
+            if dry() {
+                world.insert_resource(RenderPaused);
+            }
+        })),
+    ];
+    for (k, clip) in CLIPS.iter().enumerate() {
+        if !only.is_empty() && !only.iter().any(|n| n == clip.name) {
+            continue;
+        }
+        steps.push(Step::Do(Box::new(move |world, _| begin(world, k))));
+        for _ in 0..(clip.secs as f64 / DT).round() as u32 {
+            let dir = dir.clone();
+            steps.push(Step::Do(Box::new(move |world, editor| {
+                step(world, editor, &dir)
+            })));
+        }
+        // The last picture is read back.
+        steps.push(Step::Do(Box::new(|world, _| {
+            world.remove_resource::<RenderPaused>();
+        })));
+        steps.push(Step::Wait(2));
+    }
+    city.then(steps)
+}

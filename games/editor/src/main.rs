@@ -79,6 +79,7 @@ mod sheet;
 mod sheet_ui;
 mod shops_ui;
 mod shots;
+mod shots_highroad;
 mod shots_kit;
 mod shots_vantress;
 mod shots_vantress_city;
@@ -155,6 +156,7 @@ fn main() {
             engine_audio::AudioPlugin,
             engine_softbody::SoftBodyPlugin,
             engine_kit::KitPlugin,
+            kit_moves::KitMovesPlugin,
         ))
         .add_plugins((
             engine_script::ScriptPlugin,
@@ -244,6 +246,10 @@ fn main() {
                 shots_vantress_city::city(dir)
             }
             Some("vantress_models") => shots_vantress_city::models(dir),
+            Some("vantress_highroad") => {
+                shots_vantress_city::startup(&mut app.world);
+                shots_highroad::highroad(shots_vantress_city::city(dir.clone()), dir)
+            }
             Some("town_names") => shots::town_names(dir),
             Some("town_crowd") => shots::town_crowd(dir),
             Some("play_stop") => shots::play_stop(dir),

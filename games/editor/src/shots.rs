@@ -47,6 +47,12 @@ impl ShotScript {
             wait: 0,
         }
     }
+
+    /// This script with `more` steps after its own.
+    pub fn then(mut self, more: Vec<Step>) -> Self {
+        self.steps.extend(more);
+        self
+    }
 }
 
 /// Advance the script by one step per frame (Update, exclusive, after the UI).

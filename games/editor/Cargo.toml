@@ -50,6 +50,7 @@ engine_continent.workspace = true
 # The building kit: KitPiece walls, roofs, castle pieces and Vantress rafts that build their own
 # meshes (the city builder places them).
 engine_kit.workspace = true
+kit_moves = { path = "../kit_moves" }
 # The Valley's ground (height, cover and colour) drawn as the places map in the Records tab.
 showcase = { path = "../showcase" }
 
