@@ -23,6 +23,7 @@ mod fires;
 pub(crate) mod foley;
 pub mod footstep;
 pub mod frogs;
+pub mod funeral;
 pub mod happenings;
 pub mod hearths;
 pub mod hollow;
@@ -111,6 +112,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<woods::Canopy>()
             .init_resource::<play::Playground>()
             .init_resource::<blaze::Blazes>()
+            .init_resource::<funeral::Funerals>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -223,6 +225,7 @@ impl Plugin for AudioPlugin {
                             market::market_sounds,
                             play::play_sounds,
                             blaze::blaze_sounds,
+                            funeral::funeral_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -392,6 +395,11 @@ pub struct AudioSettings {
     /// beam crashing down, windows bursting in the heat (`blaze.rs`, from the fire module's
     /// `room_on_fire`, `room_flashover` and `beam_falls` story events and its windows).
     pub blaze: bool,
+    /// Funerals: the passing bell tolled, the priest's psalm as the cortege walks, the coffin
+    /// lifted, creaking on the bearers' shoulders, set down and lowered, earth spaded in
+    /// (`funeral.rs`, from the `knell`, `funeral` and `buried` story events and the bearers'
+    /// triggers).
+    pub funerals: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -453,6 +461,7 @@ impl Default for AudioSettings {
             market: true,
             play: true,
             blaze: true,
+            funerals: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

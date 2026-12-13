@@ -2515,6 +2515,59 @@ fn a_room_flashing_over_and_its_window_bursting_are_heard() {
 }
 
 #[test]
+fn a_funeral_tolls_chants_and_the_coffin_is_lifted_once() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let priest = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(3.0, 1.6, -4.0),
+        ))
+        .id();
+    let bearers: Vec<Entity> = (0..4)
+        .map(|k| {
+            app.world
+                .spawn((
+                    AnimationParams::default(),
+                    Transform::from_xyz(-1.0 + 0.5 * k as f64, 1.6, -4.5),
+                ))
+                .id()
+        })
+        .collect();
+    app.update();
+    for kind in ["knell", "funeral"] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(priest),
+            item: "miller_aldous".into(),
+            ..Default::default()
+        });
+    }
+    for b in &bearers {
+        app.world.write_message(AnimationTrigger {
+            entity: *b,
+            name: "lift".into(),
+        });
+    }
+    let mut heard = Vec::new();
+    for _ in 0..2 {
+        app.update();
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        heard.extend(
+            msgs.iter_current_update_messages()
+                .filter(|c| c.name.starts_with("funeral") || c.name == "bell")
+                .map(|c| c.name.clone()),
+        );
+    }
+    heard.sort();
+    assert_eq!(heard, vec!["bell", "funeral.chant", "funeral.lift"]);
+}
+
+#[test]
 fn a_ferryman_hauling_is_heard_until_he_stops() {
     use engine_world::animation::AnimationParams;
     let mut app = app();
