@@ -70,6 +70,7 @@ pub use music::{MusicLibrary, MusicOverride, MusicState, MusicZone};
 pub use samples::{FootstepSamples, RecordedSteps};
 pub use speech::VoiceLibrary;
 pub use systems::MIN_STEP_GAP_S;
+pub use town::Inspect;
 pub use town::OverheadListener;
 pub use traffic::Traffic;
 
@@ -121,6 +122,7 @@ impl Plugin for AudioPlugin {
             .add_message::<happenings::Happening>()
             .shift_messages::<happenings::Happening>()
             .add_message::<interface::UiSound>()
+            .add_message::<town::Inspect>()
             .register_resource::<AudioSettings>(
                 "Audio settings: output (Auto/Device/Offline/Off), master_db, speed_of_sound (m/s), \
                  doppler (0..1), air_absorption (/m), slow_motion_pitch (0..1, how much time \
@@ -203,6 +205,7 @@ impl Plugin for AudioPlugin {
                             happenings::happening_sounds,
                             interface::interface_sounds,
                             ferry::ferry_sounds,
+                            town::inspect_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),

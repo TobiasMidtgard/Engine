@@ -7,8 +7,8 @@ use std::collections::{HashMap, HashSet};
 use engine::prelude::*;
 use engine::world::{Building as Place, BuildingUse};
 use engine_audio::{
-    AudioListener, AudioSettings, Happen, Happening, MusicOverride, OverheadListener, Tone,
-    Traffic, UiSound,
+    AudioListener, AudioSettings, Happen, Happening, Inspect, MusicOverride, OverheadListener,
+    Tone, Traffic, UiSound,
 };
 use engine_ui::input::UiEvent;
 use engine_ui::style::Fill;
@@ -448,6 +448,23 @@ pub fn music(
     }
 }
 
+/// Picking a building lets its trade be heard close up for a moment.
+pub fn picks(
+    hand: Option<Res<crate::tools::Hand>>,
+    sounding: Res<Sounding>,
+    mut out: MessageWriter<Inspect>,
+    mut was: Local<Option<Entity>>,
+) {
+    let now = hand.and_then(|h| h.selected);
+    if now == *was {
+        return;
+    }
+    *was = now;
+    if let Some(s) = now.and_then(|b| sounding.0.get(&b)) {
+        out.write(Inspect { building: *s });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -505,6 +522,34 @@ mod tests {
         assert_eq!(said(&app), vec![Happen::Paved]);
         app.update();
         assert!(said(&app).is_empty());
+    }
+
+    #[test]
+    fn picking_a_building_asks_to_hear_it_once() {
+        let mut app = App::new();
+        app.add_message::<Inspect>()
+            .init_resource::<Sounding>()
+            .init_resource::<crate::tools::Hand>()
+            .add_systems(Update, picks);
+        let sim = app.world.spawn_empty().id();
+        let ears = app.world.spawn_empty().id();
+        app.world.resource_mut::<Sounding>().0.insert(sim, ears);
+        let asked = |app: &mut App| {
+            app.update();
+            app.world
+                .resource::<Messages<Inspect>>()
+                .iter_current_update_messages()
+                .map(|i| i.building)
+                .collect::<Vec<_>>()
+        };
+        assert!(asked(&mut app).is_empty());
+        app.world.resource_mut::<crate::tools::Hand>().selected = Some(sim);
+        assert_eq!(asked(&mut app), vec![ears]);
+        assert!(asked(&mut app).is_empty());
+        app.world.resource_mut::<crate::tools::Hand>().selected = None;
+        assert!(asked(&mut app).is_empty());
+        app.world.resource_mut::<crate::tools::Hand>().selected = Some(sim);
+        assert_eq!(asked(&mut app), vec![ears]);
     }
 
     #[test]

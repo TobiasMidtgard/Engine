@@ -26,7 +26,7 @@ use engine_core::prelude::*;
 use engine_world::{AnimalCall, Building, BuildingUse, Env};
 
 use crate::ambience::FireSound;
-use crate::bells::{Bell, RingBell, Ringing};
+use crate::bells::{Bell, BellSound, RingBell, Ringing};
 use crate::crowd::Crowd;
 use crate::dsp::{Biquad, Noise, OnePole};
 use crate::foley::{Foley, modes};
@@ -1199,5 +1199,174 @@ mod tests {
             }
             assert!(heard, "{t:?} silent");
         }
+    }
+}
+
+/// The player picked a building: its trade is heard close up for a moment, unpositioned, as
+/// if leaning in at the door (Anno's selection sounds). `building` is the entity carrying the
+/// [`engine_world::Building`].
+#[derive(Message, Debug, Clone, Copy, PartialEq)]
+pub struct Inspect {
+    pub building: Entity,
+}
+
+impl Trade {
+    /// A close-up's level, dB: about as loud as a menu click at its busiest.
+    fn closeup_db(self) -> f32 {
+        match self {
+            Trade::Chapel => -8.0,
+            Trade::Bakery => 10.0,
+            Trade::Mill | Trade::Kiln | Trade::Glass => 6.0,
+            _ => 4.0,
+        }
+    }
+}
+
+/// How long a close-up lasts, s.
+const INSPECT_S: f64 = 3.2;
+
+/// The close-up playing now.
+pub(crate) struct Closeup {
+    building: Entity,
+    trade: Trade,
+    voice: WorkVoice,
+    rng: Noise,
+    until: f64,
+    next: f64,
+    k: u32,
+    bed: Option<VoiceId>,
+}
+
+#[derive(Default)]
+pub(crate) struct InspectState {
+    now: Option<Closeup>,
+}
+
+/// A picked building's trade, close up.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn inspect_sounds(
+    mut audio: ResMut<Audio>,
+    settings: Res<AudioSettings>,
+    time: Res<Time>,
+    mut picks: MessageReader<Inspect>,
+    buildings: Query<&Building>,
+    mut recordings: ResMut<Recordings>,
+    mut cues: MessageWriter<AudioCue>,
+    mut state: Local<InspectState>,
+) {
+    let now = time.real_elapsed_secs_f64();
+    let enabled = audio.is_running() && settings.town;
+    let fs = audio.sample_rate();
+    let close = |audio: &mut Audio, c: &mut Closeup| {
+        if let Some(id) = c.bed.take() {
+            audio.stop(id, 0.6);
+        }
+    };
+    for pick in picks.read() {
+        if !enabled {
+            continue;
+        }
+        let Ok(b) = buildings.get(pick.building) else {
+            continue;
+        };
+        // Picking the same building again while it plays changes nothing.
+        if state
+            .now
+            .as_ref()
+            .is_some_and(|c| c.building == pick.building)
+        {
+            continue;
+        }
+        if let Some(mut c) = state.now.take() {
+            close(&mut audio, &mut c);
+        }
+        let trade = Trade::of(b);
+        let seed = pick.building.to_bits() ^ 0x70_3A11;
+        let mut c = Closeup {
+            building: pick.building,
+            trade,
+            voice: WorkVoice::of(seed),
+            rng: Noise::new(seed ^ now.to_bits()),
+            until: now + INSPECT_S,
+            next: now + 0.05,
+            k: 0,
+            bed: None,
+        };
+        if let Some(make) = trade.bed() {
+            let bed_seed = audio.next_seed();
+            let id = audio.play_boxed(
+                make(fs, bed_seed),
+                PlayOptions::ui()
+                    .gain_db(trade.closeup_db() + 2.0)
+                    .fade_in(0.25),
+            );
+            c.bed = (!id.is_none()).then_some(id);
+        }
+        cues.write(AudioCue {
+            voice: c.bed.unwrap_or(VoiceId::NONE),
+            position: None,
+            name: format!("inspect.{trade:?}").to_ascii_lowercase(),
+            loudness: 0.0,
+        });
+        state.now = Some(c);
+    }
+    let Some(c) = state.now.as_mut() else {
+        return;
+    };
+    if !enabled || now >= c.until {
+        close(&mut audio, c);
+        state.now = None;
+        return;
+    }
+    if now < c.next {
+        return;
+    }
+    // Busy the whole while: its moments on the beat, no rests.
+    let beat = c.trade.rhythm().beat.clamp(0.35, 1.4);
+    c.next = now + (beat * c.rng.range(0.92, 1.08)) as f64;
+    let opts = PlayOptions::ui().gain_db(c.trade.closeup_db());
+    let seed = audio.next_seed();
+    let sound: Option<Box<dyn Sound>> = match c.trade {
+        Trade::Market => Some(Box::new(crate::interface::sound(
+            fs,
+            crate::UiSound::Coins { amount: 20.0 },
+            seed,
+        ))),
+        Trade::Tavern => Some(Box::new(
+            WorkSound::new(fs, Blow::Mug, &c.voice, seed).recorded(
+                &c.voice,
+                &mut recordings,
+                audio.is_offline(),
+            ),
+        )),
+        Trade::Chapel => {
+            // One stroke of its bell, once.
+            (c.k == 0).then(|| {
+                Box::new(BellSound::new(fs, Bell::CHAPEL, Ringing::Once, seed)) as Box<dyn Sound>
+            })
+        }
+        trade => {
+            let wait = audio.is_offline();
+            let work = trade.work(fs, &mut c.rng, &c.voice, c.k, &mut recordings, wait);
+            match work {
+                Some(w) => match w.call {
+                    // Its animals close by the ears, on the same bus as the rest.
+                    Some((species, call)) => Some(crate::animal::close_call(
+                        fs,
+                        species,
+                        call,
+                        seed,
+                        &mut recordings,
+                        wait,
+                    )),
+                    None => w.sound,
+                },
+                None => None,
+            }
+        }
+    };
+    c.k += 1;
+    if let Some(s) = sound {
+        audio.play_boxed(s, opts);
     }
 }

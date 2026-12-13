@@ -2382,3 +2382,46 @@ fn a_ferryman_hauling_is_heard_until_he_stops() {
     }
     assert!(app.world.resource::<Audio>().voice_count() < voices);
 }
+
+#[test]
+fn a_picked_building_is_heard_close_up_once_and_then_falls_quiet() {
+    use engine_audio::Inspect;
+    use engine_world::{Building, BuildingUse};
+    let mut app = app();
+    app.world.spawn((
+        AudioListener::default(),
+        Transform::from_xyz(0.0, 300.0, 0.0),
+    ));
+    let bakery = app
+        .world
+        .spawn((
+            Building {
+                place: "brisk".into(),
+                name: "Bakery".into(),
+                use_: BuildingUse::Workshop,
+                household: String::new(),
+            },
+            Transform::from_xyz(400.0, 0.0, 0.0),
+        ))
+        .id();
+    let mut cues = Vec::new();
+    let mut listen = |app: &mut App, frames: usize| {
+        for _ in 0..frames {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            cues.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("inspect."))
+                    .map(|c| (c.name.clone(), c.position)),
+            );
+        }
+    };
+    app.world.write_message(Inspect { building: bakery });
+    listen(&mut app, 2);
+    // Picked again while it plays: nothing new.
+    app.world.write_message(Inspect { building: bakery });
+    listen(&mut app, 2);
+    assert_eq!(cues, vec![("inspect.bakery".to_string(), None)]);
+    let busy = app.world.resource::<Audio>().voice_count();
+    assert!(busy > 0);
+}

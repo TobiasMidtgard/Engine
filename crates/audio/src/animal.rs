@@ -787,6 +787,42 @@ fn recorded_call(
     )
 }
 
+/// One of `species`' `call`, close up and unplaced (a picked building's animals): a
+/// recording when one is loaded (offline, waited for), else the synthesized call.
+pub(crate) fn close_call(
+    fs: f32,
+    species: &str,
+    call: &str,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Box<dyn Sound> {
+    let level = sounding_rms(fs, species, call);
+    let cuts = crate::animal_takes::cuts_for(species, call);
+    if !cuts.is_empty() {
+        let (file, cut) = cuts[(seed % cuts.len() as u64) as usize];
+        let rec = if wait {
+            recordings.wait(&file.path(), 5.0)
+        } else {
+            recordings.get(&file.path()).flatten()
+        };
+        let pitch = 1.0 + ((seed >> 8) % 100) as f32 * 0.0006;
+        if let Some(take) = rec.and_then(|rec| {
+            crate::animal_takes::TakeSound::filtered(
+                fs,
+                &rec,
+                cut,
+                pitch,
+                level / cut.rms.max(1e-5),
+                file.highpass_hz,
+            )
+        }) {
+            return Box::new(take);
+        }
+    }
+    Box::new(AnimalCallSound::new(fs, species, call, 0.1, 1.0, seed))
+}
+
 /// Voice every [`AnimalCall`] within its reach, placed on the animal (or where it called
 /// when the animal is gone). A new call from the same animal cuts its last one.
 pub(crate) fn animal_calls(
