@@ -151,8 +151,8 @@ struct Shout {
 }
 
 impl Shout {
-    fn new(fs: f32, seed: u64, rough: f32) -> Self {
-        let (mut throat, _) = Throat::of(seed);
+    fn new(fs: f32, seed: u64, rough: f32, look: Option<(f32, f32)>) -> Self {
+        let (mut throat, _) = Throat::of_look(seed, look);
         throat.press = 0.95;
         throat.rough = (throat.rough + rough).min(1.0);
         Self {
@@ -217,8 +217,8 @@ const HO: Syllable = Syllable(Onset::H, Vowel::O);
 const AH: Syllable = Syllable(Onset::None, Vowel::A);
 
 /// A man's or a woman's shouting pitch.
-fn shout_hz(seed: u64, rng: &mut Noise) -> f32 {
-    let (_, woman) = Throat::of(seed);
+fn shout_hz(seed: u64, rng: &mut Noise, look: Option<(f32, f32)>) -> f32 {
+    let (_, woman) = Throat::of_look(seed, look);
     (if woman { 420.0 } else { 230.0 }) * rng.range(0.9, 1.15)
 }
 
@@ -252,14 +252,20 @@ fn clatter(f: &mut Foley, at: f32, rng: &mut Noise) {
 
 /// One alarm's sound, `seed` choosing the voices.
 pub fn sound(a: Alarm, fs: f32, seed: u64) -> AlarmSound {
+    sound_from(a, fs, seed, None)
+}
+
+/// One alarm's sound with the one raising it (the lookout, the ambusher, the leader, the
+/// witness) in the voice `look` (sex, age) calls for; the others' voices from `seed`.
+pub fn sound_from(a: Alarm, fs: f32, seed: u64, look: Option<(f32, f32)>) -> AlarmSound {
     let mut rng = Noise::new(seed | 1);
     let mut f = Foley::new(fs, Noise::new(seed ^ 0x414C_524D));
     let mut horn = None;
     let mut shouts = Vec::new();
     match a {
         Alarm::Raised => {
-            let mut v = Shout::new(fs, seed, 0.3);
-            let hz = shout_hz(seed, &mut rng);
+            let mut v = Shout::new(fs, seed, 0.3, look);
+            let hz = shout_hz(seed, &mut rng, look);
             v.call(0.0, hz, HO, 0.7, 0.85);
             v.call(0.85, hz * 1.05, HEY, 0.6, 0.8);
             shouts.push((v, 0.6));
@@ -269,8 +275,8 @@ pub fn sound(a: Alarm, fs: f32, seed: u64) -> AlarmSound {
             // The gang answers.
             for k in 0..3 {
                 let s = seed.wrapping_add(31 * (k + 1));
-                let mut v = Shout::new(fs, s, 0.4);
-                let hz = shout_hz(s, &mut rng);
+                let mut v = Shout::new(fs, s, 0.4, None);
+                let hz = shout_hz(s, &mut rng, None);
                 let at = answer + k as f32 * rng.range(0.4, 0.8);
                 v.call(at, hz, if k % 2 == 0 { HEY } else { HO }, 0.55, 0.82);
                 shouts.push((v, rng.range(0.25, 0.4)));
@@ -296,8 +302,8 @@ pub fn sound(a: Alarm, fs: f32, seed: u64) -> AlarmSound {
                 0.6,
                 modes(fs, 80.0, &[(1.0, 0.08, 1.0), (2.3, 0.05, 0.4)]),
             );
-            let mut v = Shout::new(fs, seed, 0.5);
-            let hz = shout_hz(seed, &mut rng) * 0.9;
+            let mut v = Shout::new(fs, seed, 0.5, look);
+            let hz = shout_hz(seed, &mut rng, look) * 0.9;
             v.steps.push((0.3, Some((hz * 0.8, AH, 1.0)), None));
             v.steps.push((0.4, None, Some(hz * 1.15)));
             v.steps.push((1.1, None, Some(hz * 0.9)));
@@ -330,8 +336,8 @@ pub fn sound(a: Alarm, fs: f32, seed: u64) -> AlarmSound {
                 0.4,
                 modes(fs, 2_300.0, &[(1.0, 0.6, 1.0), (2.7, 0.4, 0.5)]),
             );
-            let mut v = Shout::new(fs, seed, 0.6);
-            let hz = shout_hz(seed, &mut rng) * 0.85;
+            let mut v = Shout::new(fs, seed, 0.6, look);
+            let hz = shout_hz(seed, &mut rng, look) * 0.85;
             v.steps.push((0.25, Some((hz, AH, 1.0)), None));
             v.steps.push((0.5, None, Some(hz * 1.1)));
             v.steps.push((1.1, None, None));
@@ -342,8 +348,8 @@ pub fn sound(a: Alarm, fs: f32, seed: u64) -> AlarmSound {
             // The hue taken up: folk about shout and call it on.
             for k in 0..4 {
                 let s = seed.wrapping_add(17 * (k + 1));
-                let mut v = Shout::new(fs, s, 0.3);
-                let hz = shout_hz(s, &mut rng);
+                let mut v = Shout::new(fs, s, 0.3, None);
+                let hz = shout_hz(s, &mut rng, None);
                 let at = 0.4 + k as f32 * rng.range(0.4, 0.8);
                 v.call(at, hz, if k % 2 == 0 { HO } else { HEY }, 0.5, 0.8);
                 shouts.push((v, rng.range(0.25, 0.45)));
@@ -363,6 +369,7 @@ pub(crate) fn alarm_sounds(
     settings: Res<AudioSettings>,
     mut stories: MessageReader<StoryEvent>,
     places: Query<&GlobalTransform>,
+    looks: crate::speech::Looks,
     mut cues: MessageWriter<AudioCue>,
 ) {
     if !audio.is_running() || !settings.alarms {
@@ -397,7 +404,8 @@ pub(crate) fn alarm_sounds(
         if let Some(e) = who {
             opts = opts.follow(e);
         }
-        let id = audio.play_boxed(Box::new(sound(a, fs, seed)), opts);
+        let look = who.and_then(|e| crate::speech::look_of(&looks, e));
+        let id = audio.play_boxed(Box::new(sound_from(a, fs, seed, look)), opts);
         if !id.is_none() {
             cues.write(AudioCue {
                 voice: id,

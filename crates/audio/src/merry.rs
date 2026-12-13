@@ -1432,7 +1432,12 @@ pub struct Grunt {
 
 impl Grunt {
     pub fn new(fs: f32, seed: u64) -> Self {
-        let (mut t, woman) = Throat::of(seed);
+        Self::with_look(fs, seed, None)
+    }
+
+    /// A grunt in the voice `look` (sex, age) calls for.
+    pub fn with_look(fs: f32, seed: u64, look: Option<(f32, f32)>) -> Self {
+        let (mut t, woman) = Throat::of_look(seed, look);
         t.press = 0.9;
         t.rough = (t.rough + 0.3).min(1.0);
         let hz = if woman { 260.0 } else { 120.0 } * Noise::new(seed | 1).range(0.9, 1.15);
@@ -1580,6 +1585,7 @@ pub(crate) fn merry_sounds(
     settings: Res<AudioSettings>,
     time: Res<Time>,
     bodies: Query<(Entity, &AnimationParams, &GlobalTransform)>,
+    looks: crate::speech::Looks,
     mut stories: MessageReader<StoryEvent>,
     mut triggers: MessageReader<AnimationTrigger>,
     mut cues: MessageWriter<AudioCue>,
@@ -1791,7 +1797,7 @@ pub(crate) fn merry_sounds(
             if *landed {
                 let seed = audio.next_seed();
                 audio.play(
-                    Grunt::new(fs, e.to_bits() ^ seed),
+                    Grunt::with_look(fs, e.to_bits() ^ seed, crate::speech::look_of(&looks, *e)),
                     PlayOptions::at(at + DVec3::Y * 0.3)
                         .range(1.0, NEAR_M)
                         .reverb(0.4),

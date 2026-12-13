@@ -149,6 +149,31 @@ impl Throat {
     }
 }
 
+impl Throat {
+    /// A voice for someone whose look is known, `look` (sex 0 female .. 1 male, age in years):
+    /// a woman's throat for a woman, a child's for a child; picked from the seed otherwise.
+    /// Whether it is a high voice (a woman's or a child's).
+    pub fn of_look(seed: u64, look: Option<(f32, f32)>) -> (Self, bool) {
+        let (mut t, woman) = Self::of(seed);
+        let Some((sex, age)) = look else {
+            return (t, woman);
+        };
+        let mut r = Noise::new(seed.wrapping_mul(0x2545_F491_4F6C_DD1D) | 1);
+        let woman = sex < 0.5;
+        t.tract = if age > 0.0 && age < 14.0 {
+            r.range(1.28, 1.38)
+        } else if woman {
+            r.range(1.12, 1.22)
+        } else {
+            r.range(0.94, 1.05)
+        };
+        if age > 60.0 {
+            t.rough = (t.rough + 0.25).min(0.9);
+        }
+        (t, woman || (age > 0.0 && age < 14.0))
+    }
+}
+
 /// One voice holding notes. Mono, about -18 dBFS RMS on an open vowel at `loud` 1.
 pub struct Singer {
     fs: f32,
@@ -418,6 +443,19 @@ mod tests {
             }
         }
         FS / at as f32
+    }
+
+    #[test]
+    fn a_look_picks_the_throat() {
+        for seed in 0..40u64 {
+            let (her, high) = Throat::of_look(seed, Some((0.0, 30.0)));
+            assert!(high && her.tract > 1.1);
+            let (him, high) = Throat::of_look(seed, Some((1.0, 30.0)));
+            assert!(!high && him.tract < 1.06);
+            let (child, high) = Throat::of_look(seed, Some((1.0, 9.0)));
+            assert!(high && child.tract > 1.25);
+            assert_eq!(Throat::of_look(seed, None), Throat::of(seed));
+        }
     }
 
     #[test]
