@@ -646,7 +646,7 @@ mod tests {
         );
         assert_eq!(days_text(&[0, 1, 2, 3, 4, 5]), " on working days");
         assert_eq!(
-            days_text(&[0, 1, 2, 4, 5]),
+            days_text(&[0, 1, 2, 3, 4]),
             " on working days but market day"
         );
         // Two sleepers, one household bed: the wait runs from 22 to 6.
