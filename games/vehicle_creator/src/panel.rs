@@ -22,9 +22,9 @@ use crate::editor::Editor;
 use crate::sections::{self, MissionUi};
 use crate::tunnel::{self, TunnelLab};
 
-const TABS: [&str; 11] = [
-    "Parts", "Part", "Craft", "Systems", "Life", "Float", "Orbit", "Comms", "Mission", "Entry",
-    "Tunnel",
+const TABS: [&str; 12] = [
+    "Parts", "Part", "Craft", "Systems", "Power", "Life", "Float", "Orbit", "Comms", "Mission",
+    "Entry", "Tunnel",
 ];
 
 /// Race numbers offered in the Craft tab (0 = none).
@@ -304,6 +304,7 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
         "Comms" => out.extend(crate::comms::section(ed, &ui.comms)),
         "Life" => out.extend(crate::life::section(ed, &ui.life)),
         "Float" => out.extend(crate::float::section(ed, &ui.float)),
+        "Power" => out.extend(crate::power::section(ed)),
         "Parts" => {
             out.extend(crate::partui::selection_bar(ed));
             out.extend(crate::partui::palette(ui));
@@ -1012,6 +1013,9 @@ pub fn act(world: &mut World, action: &str) {
             if TABS[tab] != "Orbit" {
                 world.resource_mut::<Editor>().set_thermal(None);
             }
+            if TABS[tab] != "Power" {
+                world.resource_mut::<Editor>().set_wiring(false);
+            }
             return;
         }
         if matches!(verb, "lmission" | "lfault") {
@@ -1027,6 +1031,22 @@ pub fn act(world: &mut World, action: &str) {
                 };
             }
             ui.refresh();
+            return;
+        }
+        if matches!(verb, "pbus" | "pwire" | "pview") {
+            let mut ed = world.resource_mut::<Editor>();
+            match verb {
+                "pview" => ed.set_wiring(arg == "1"),
+                "pbus" => {
+                    let v: f32 = arg.parse().unwrap_or(0.0);
+                    ed.edit(|d| d.power.bus_v = v);
+                }
+                _ => {
+                    let c: u8 = arg.parse().unwrap_or(0);
+                    ed.edit(|d| d.power.conductor = c);
+                }
+            }
+            world.resource_mut::<CreatorUi>().refresh();
             return;
         }
         if verb == "fheel" {

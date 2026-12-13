@@ -46,6 +46,7 @@ pub mod resolve;
 pub mod stats;
 pub mod systems;
 pub mod tunnel;
+pub mod wiring;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -583,6 +584,25 @@ pub struct CraftDesign {
     /// Named sets of parts the designer selects, moves and paints together.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<PartGroup>,
+    /// The electrical network's choices ([`wiring`]).
+    #[serde(skip_serializing_if = "PowerNet::is_usual")]
+    pub power: PowerNet,
+}
+
+/// A craft's electrical choices ([`CraftDesign::power`]).
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PowerNet {
+    /// Main bus voltage, V (0: the usual one for the craft).
+    pub bus_v: f32,
+    /// Conductor metal, an index into [`wiring::CONDUCTORS`].
+    pub conductor: u8,
+}
+
+impl PowerNet {
+    pub fn is_usual(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// A named set of parts ([`CraftDesign::groups`]).
@@ -603,6 +623,7 @@ impl Default for CraftDesign {
             parts: Vec::new(),
             aero: None,
             groups: Vec::new(),
+            power: PowerNet::default(),
         }
     }
 }

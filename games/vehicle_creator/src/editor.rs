@@ -56,6 +56,8 @@ pub struct Editor {
     pub thermal: Option<bool>,
     /// Habitats sliced open toward the camera ([`crate::cutaway`]).
     pub cutaway: bool,
+    /// The wiring view: the craft see-through, its cables drawn ([`crate::power`]).
+    pub wiring: bool,
 }
 
 impl Editor {
@@ -87,6 +89,7 @@ impl Editor {
             entry_view: false,
             thermal: None,
             cutaway: std::env::args().any(|a| a == "--cutaway"),
+            wiring: std::env::args().any(|a| a == "--wiring"),
         };
         e.focus_shape();
         e.refresh();
@@ -821,6 +824,14 @@ impl Editor {
         }
     }
 
+    /// Show the wiring through a see-through craft, or the craft again.
+    pub fn set_wiring(&mut self, on: bool) {
+        if self.wiring != on {
+            self.wiring = on;
+            self.version += 1;
+        }
+    }
+
     /// Turn the thermal camera on (noon or the end of the night) or off.
     pub fn set_thermal(&mut self, t: Option<bool>) {
         if self.thermal != t {
@@ -1029,7 +1040,7 @@ pub fn markers(
     if flying || editor.entry_view {
         return;
     }
-    if editor.show_nodes {
+    if editor.show_nodes && !editor.wiring {
         crate::shape::draw(&mut commands, &mut meshes, &editor, &unlit);
     }
     if editor.show_markers {
@@ -1067,7 +1078,7 @@ pub fn markers(
     }
     // The selection: a thin box around every copy of every selected part, brighter on the
     // main one.
-    if editor.show_nodes && editor.bench.is_none() {
+    if editor.show_nodes && editor.bench.is_none() && !editor.wiring {
         let sel = editor.selection();
         let edge = (size * 0.05).clamp(0.006, 0.05);
         let shown: Vec<&Placed> = editor
@@ -1112,6 +1123,7 @@ pub fn markers(
     }
     // The selected part's free attach nodes (green dots).
     if editor.show_nodes
+        && !editor.wiring
         && let Some(sel) = editor.selected
         && let Some(i) = editor
             .placed

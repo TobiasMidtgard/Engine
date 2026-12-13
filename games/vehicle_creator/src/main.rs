@@ -27,6 +27,7 @@ mod mission;
 mod orbit;
 mod panel;
 mod partui;
+mod power;
 mod sections;
 mod shape;
 mod shots;
@@ -75,6 +76,7 @@ fn main() {
                 entry::glow,
                 orbit::thermal_paint,
                 cutaway::cut,
+                power::wiring_view,
                 tunnel::poll,
                 tunnel::overlays,
                 editor::markers,
@@ -135,6 +137,12 @@ fn main() {
         app.world
             .resource_mut::<engine_ui::Painters>()
             .add("vc.float_gz", float::paint_gz);
+        app.world
+            .resource_mut::<engine_ui::Painters>()
+            .add("vc.power_bus", power::paint_bus);
+        app.world
+            .resource_mut::<engine_ui::Painters>()
+            .add("vc.power_sweep", power::paint_sweep);
     }
     app.run();
 }
