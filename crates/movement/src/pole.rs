@@ -74,6 +74,7 @@ pub fn body_at(e: &Element, s: f32, out: Vec3, up: Vec3, height: f32, spin: bool
 pub(crate) fn catch(
     m: &mut Mover,
     b: &Body,
+    probe: &Probe,
     e: &Element,
     s: f32,
     v: Vec3,
@@ -88,7 +89,7 @@ pub(crate) fn catch(
     // Across the pole, the run turns into a swing round it.
     let tangent = up.cross(away);
     let across = vh.dot(tangent);
-    let spin = if across.abs() > SPIN_MIN {
+    let spin = if across.abs() > SPIN_MIN && swing_room(b, probe, e, s) {
         across / SPIN_RADIUS
     } else {
         0.0
@@ -117,6 +118,24 @@ pub(crate) fn catch(
     );
     out.impact(b.entity, ImpactKind::Catch, axis, away, vh.length());
     vh * 0.2
+}
+
+/// Whether a body swinging round pole `e` at `s` has room all the way round: nothing solid
+/// at the swing's radius at the height of its knees or its chest (a scaffold's pole stands
+/// in the corner of its planks: no swing through them).
+fn swing_room(b: &Body, probe: &Probe, e: &Element, s: f32) -> bool {
+    let up = b.up;
+    let center = body_at(e, s, Vec3::ZERO, up, b.height, false);
+    let side = up.any_orthonormal_vector();
+    let from = e.width * 0.5 + 0.05;
+    let reach = SPIN_RADIUS + b.radius - from;
+    [-0.5, 0.25].into_iter().all(|h: f32| {
+        let at = center + (up * (b.height * h)).as_dvec3();
+        (0..8).all(|i| {
+            let to = Quat::from_axis_angle(up, i as f32 * std::f32::consts::FRAC_PI_4) * side;
+            probe.ray(at + (to * from).as_dvec3(), to, reach).is_none()
+        })
+    })
 }
 
 /// Whether a climber holding pole `e` at `s`, out along `out`, has nothing close over the
@@ -167,7 +186,7 @@ pub(crate) fn capture(
         let s = (t * e.length()).max((hand - e.a).dot(up.as_dvec3()) as f32 - 0.2);
         if gap < GRAB_REACH && s > 1.0 && s < e.length() - 0.1 {
             let s = s.min(e.length() - 0.2);
-            return Some(catch(m, b, &e, s, v, out));
+            return Some(catch(m, b, probe, &e, s, v, out));
         }
     }
     None

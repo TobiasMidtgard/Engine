@@ -41,6 +41,8 @@ use crate::vault;
 use crate::zipline::{self, Cable, Zipline};
 use crate::{balance, bar, face, perch, pole, target, traverse};
 
+/// After a climb up over an edge, nothing is caught in passing for this long, s.
+const CATCH_WAIT: f32 = 0.35;
 /// Walls are surfaces whose normal is within this of horizontal (|n·up| below it).
 const WALL_MAX_UP: f32 = 0.35;
 /// Ground velocity pushes into the ground this hard so contact never flickers, m/s.
@@ -915,6 +917,7 @@ fn step_one(
 
     m.trav_face = None;
     m.elem_cooldown = (m.elem_cooldown - dt).max(0.0);
+    m.catch_wait = (m.catch_wait - dt).max(0.0);
     if m.elem_cooldown <= 0.0 && (grounded || m.on_element()) {
         m.elem_last = None;
     }
@@ -1044,6 +1047,7 @@ fn step_one(
             };
         }
         m.mantle = None;
+        m.catch_wait = CATCH_WAIT;
         m.set_mode(LocomotionMode::Run);
         return mt.forward * mt.exit_speed - up * GROUND_STICK;
     }
@@ -1141,7 +1145,7 @@ fn step_one(
         && m.rope.is_none()
         && m.grapple.is_none();
     // ---- in the air: falling onto a perch or a line, hands passing a bar or a pole, a face
-    if free && !grounded && p.ledge_grab {
+    if free && !grounded && p.ledge_grab && (m.catch_wait <= 0.0 || m.jumping) {
         let caught = crate::soft::capture(m, b, probe, v, out)
             .or_else(|| perch::capture(m, b, probe, v, out))
             .or_else(|| balance::capture(m, b, probe, v, wish, false, out))

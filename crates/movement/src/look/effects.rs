@@ -1089,15 +1089,16 @@ impl Effects {
     /// A ring of dust around `feet` (a landing or a stomp). `strength` 0..1.
     pub fn dust_ring(&mut self, feet: DVec3, strength: f32, s: &EffectSettings) {
         let k = strength.clamp(0.0, 1.0);
-        let count = 8 + (12.0 * k) as u32;
+        // (A light landing raises a little: a few small, thin puffs. A hard one a cloud.)
+        let count = 5 + (15.0 * k) as u32;
         let phase = self.rand() * std::f32::consts::TAU;
         self.puffs(
             feet,
             count,
             0.12,
-            (0.16, 0.55 + 0.6 * k),
+            (0.14, 0.35 + 0.8 * k),
             (0.9, 1.7),
-            0.55 + 0.45 * k,
+            0.3 + 0.7 * k,
             s,
             |fx, i| {
                 let a =
@@ -1554,10 +1555,26 @@ pub(crate) fn combat_effects(
 /// Dust from ground contacts, kick-offs and slides of characters the movement module moves
 /// (PostUpdate).
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
+/// How much dust a surface gives up under a foot or a landing, 0..1, by its
+/// [`SurfaceMaterial`](engine_world::SurfaceMaterial)'s name: all of it from loose ground
+/// and from surfaces nothing is known of, some from stone, a breath from planks, none from
+/// what holds no dust.
+fn dustiness(surface: &str) -> f32 {
+    match surface {
+        "rock" | "concrete" => 0.6,
+        "wood" => 0.2,
+        "leaves" | "fabric" => 0.1,
+        "metal" | "glass" | "ice" | "water" | "flesh" => 0.0,
+        _ => 1.0,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn dust_effects(
     time: Res<Time>,
     settings: Res<EffectSettings>,
     mut fx: ResMut<Effects>,
+    surfaces: Option<Res<engine_world::SurfaceMaterials>>,
     mut contacts: MessageReader<GroundContact>,
     mut triggers: MessageReader<AnimationTrigger>,
     movers: Query<(
@@ -1633,6 +1650,19 @@ pub(crate) fn dust_effects(
         let mass = profile.map_or(80.0, |p| p.mass_kg).max(1.0);
         let forward = flat(m.velocity, m.up).normalize_or(m.facing);
         let wall = c.normal.dot(m.up).abs() < 0.5;
+        // What is stood on decides how much it raises: planks and iron next to nothing.
+        let dusty = match (&surfaces, c.surface) {
+            (Some(table), Some(id)) => dustiness(&table.get(id).name),
+            _ => 1.0,
+        };
+        if dusty <= 0.0 {
+            i = j;
+            continue;
+        }
+        let settings = EffectSettings {
+            dust_opacity: settings.dust_opacity * dusty,
+            ..*settings
+        };
         match c.kind {
             ContactKind::Body => {
                 fx.dust_burst(c.position, forward, 2, 0.6 + c.speed / 20.0, &settings);

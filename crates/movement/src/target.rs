@@ -540,7 +540,7 @@ pub(crate) fn arrive(
     let speed = v.length();
     match aim {
         Aim::Perch => perch::land(m, b, e, v, out),
-        Aim::Pole { s } => pole::catch(m, b, e, s, v, out),
+        Aim::Pole { s } => pole::catch(m, b, probe, e, s, v, out),
         Aim::Bar { s } => bar::catch(m, b, e, s, v, out),
         Aim::Line { s } => balance::land(m, b, e, s, v, out),
         Aim::Face => face::catch(m, p, b, probe, e, v, out),

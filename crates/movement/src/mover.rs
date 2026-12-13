@@ -466,6 +466,10 @@ pub struct Mover {
     pub(crate) elem_last: Option<Entity>,
     #[serde(skip)]
     pub(crate) elem_cooldown: f32,
+    /// Just up over an edge: nothing is caught in passing until this runs out, s (the feet
+    /// are coming down onto the floor; a pole beside it isn't swung round), but by a jump.
+    #[serde(skip)]
+    pub(crate) catch_wait: f32,
     /// The way an element held turns the body this step (a pole's side, a bar's front).
     #[serde(skip)]
     pub(crate) trav_face: Option<Vec3>,
@@ -589,6 +593,7 @@ impl Default for Mover {
             target_last: None,
             elem_last: None,
             elem_cooldown: 0.0,
+            catch_wait: 0.0,
             trav_face: None,
             roll: None,
             recover: (0.0, 0.0),
