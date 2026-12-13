@@ -184,6 +184,40 @@ fn a_theft_seen_at_market_has_the_town_shout_close_in_and_the_watch_stop_the_thi
 }
 
 #[test]
+fn an_impostor_in_the_watchs_colours_is_cried_as_one_and_stopped_for_it() {
+    let (mut app, people, player) = settled_town(MARKET_DAY as u64, 9.5, POST);
+    put(&mut app, player, DVec3::new(1.0, 0.05, 13.0));
+    seconds(&mut app, 1.0);
+    // The story charges it when someone sees through the watch coat.
+    app.world.write_message(StoryEvent {
+        kind: "crime".into(),
+        actor: Some(player),
+        item: "impersonation".into(),
+        ..Default::default()
+    });
+    let mut cried = false;
+    let mut thief = false;
+    for _ in 0..60 {
+        app.update();
+        for b in &app.world.resource::<bark::Barks>().said {
+            cried |= b.line == bark::BarkLine::NoWatchman;
+            thief |= b.line == bark::BarkLine::HueAndCry;
+        }
+    }
+    assert!(cried, "nobody cried the impostor");
+    assert!(!thief, "nobody cries an impostor a thief");
+    let hue = told(&app, "hue");
+    assert_eq!(hue.len(), 1);
+    assert_eq!(hue[0].item, "impersonation", "the hue is for what it is");
+    seconds(&mut app, 20.0);
+    let accost = told(&app, "accost");
+    assert_eq!(accost.len(), 1, "the watch never came");
+    assert_eq!(accost[0].item, "impersonation");
+    let watchman = who(&people, "watchman");
+    assert!(flat(pos(&app, watchman), pos(&app, player)) <= TALK_M + 0.8);
+}
+
+#[test]
 fn with_the_watch_out_of_earshot_a_witness_runs_to_fetch_him() {
     // The watchman's post far down the lane.
     let post = DVec3::new(-75.0, 0.0, 9.0);

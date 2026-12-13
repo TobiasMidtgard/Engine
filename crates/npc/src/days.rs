@@ -99,10 +99,13 @@ pub enum Activity {
     Dance,
     /// In a brawl at the inn: fighting, standing round it or parting it ([`crate::tavern`]).
     Brawl,
+    /// Down at the water's edge for a spell: fishing, sitting, skipping stones
+    /// ([`crate::waterside`]).
+    Waterside,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 25] = [
+    pub const ALL: [Activity; 26] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -128,6 +131,7 @@ impl Activity {
         Activity::Play,
         Activity::Dance,
         Activity::Brawl,
+        Activity::Waterside,
     ];
 
     pub fn name(self) -> &'static str {
@@ -157,6 +161,7 @@ impl Activity {
             Activity::Play => "play",
             Activity::Dance => "dance",
             Activity::Brawl => "brawl",
+            Activity::Waterside => "waterside",
         }
     }
 
@@ -187,7 +192,8 @@ impl Activity {
             | Activity::Search
             | Activity::Play
             | Activity::Dance
-            | Activity::Brawl => Vec::new(),
+            | Activity::Brawl
+            | Activity::Waterside => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1844,6 +1850,7 @@ pub(crate) struct LawWorld<'w, 's> {
     taverns: ResMut<'w, crate::tavern::Taverns>,
     passing: ResMut<'w, crate::passing::Passing>,
     ferries: ResMut<'w, crate::ferry::Ferries>,
+    waterside: ResMut<'w, crate::waterside::Waterside>,
     rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
     /// How the player moves (crouched, still), for how soon they are made out.
     focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
@@ -2137,12 +2144,89 @@ pub(crate) fn live_days(
             now,
             &mut events,
         );
+        // Free time at the water's edge: fishing, sitting, skipping stones.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let daylight = (7.0..19.5).contains(&hour);
+            let free: Vec<crate::waterside::Free> = if raining || !daylight {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| {
+                        let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                        !i.8 && i.9.is_none_or(|n| !n.active)
+                            && i.10.is_none()
+                            && i.2.alarm.is_none()
+                            && i.2.hue.is_none()
+                            && i.2.fright.is_none()
+                            && i.2.at_body.is_none()
+                            && i.2.mourning.is_none()
+                            && !i.2.dead
+                            && (crate::play::child(i.1) || law.plays.of(i.0).is_none())
+                            && law.dances.of(i.0).is_none()
+                            && !law.ferries.busy(i.0)
+                            && i.1.block_for(hour, day, wd).is_some_and(|b| {
+                                i.1.schedule.blocks[b].activity == Activity::Wander
+                            })
+                    })
+                    .map(|i| crate::waterside::Free {
+                        who: i.0,
+                        pos: i.3.translation,
+                        id: i.1.id.clone(),
+                        child: crate::play::child(i.1),
+                    })
+                    .collect()
+            };
+            let ground = &w.ground;
+            let water = &w.water;
+            let deep = |p: DVec3| {
+                let s = water.sample(p)?;
+                let bed = ground.height(p).unwrap_or(s.surface_height - 1.0);
+                Some((s.surface_height - bed, s.surface_height))
+            };
+            let mut ctx = w.nav.ctx(&w.world, ground, water);
+            let mut walkable = |p: DVec3| {
+                let y = deep(p).map_or_else(|| ground.height(p).unwrap_or(p.y), |(_, s)| s + 0.5);
+                let (h, ok) = ctx.sample(DVec3::new(p.x, y, p.z));
+                ok.then_some(h)
+            };
+            law.waterside.tend(
+                &free,
+                now,
+                clock.total_hours(),
+                day,
+                !raining,
+                &mut walkable,
+                &deep,
+                &mut events,
+            );
+            for (who, name) in std::mem::take(&mut law.waterside.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.waterside.let_go() {
+                if let Ok(mut i) = residents.get_mut(e)
+                    && let Some(an) = i.7.as_deref_mut()
+                {
+                    for n in ["fish", "sit_edge", "skip"] {
+                        if an.values.get(n).copied().unwrap_or(0.0) != 0.0 {
+                            an.set(n, 0.0);
+                        }
+                    }
+                }
+            }
+        }
         // The children find each other and play.
         {
             let (hour, day) = (clock.hour(), clock.day());
             let clock = &clock;
-            let free = |who: &Resident, st: &ResidentState| {
+            let waterside = &law.waterside;
+            let free = |e: Entity, who: &Resident, st: &ResidentState| {
                 !raining
+                    && waterside.of(e).is_none()
                     && st.alarm.is_none()
                     && st.hue.is_none()
                     && st.fright.is_none()
@@ -2193,6 +2277,7 @@ pub(crate) fn live_days(
                             && !i.2.dead
                             && !crate::play::child(i.1)
                             && law.plays.of(i.0).is_none()
+                            && law.waterside.of(i.0).is_none()
                             && crate::merry::dance_hours(i.1, hour, day, wd)
                     })
                     .map(|i| crate::merry::Free {
@@ -2774,6 +2859,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::merry::dance_want(&mut law.dances, &around, anim.as_deref_mut())
+            });
+            // Down at the water's edge.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::waterside::waterside_want(&mut law.waterside, &around, anim.as_deref_mut())
             });
             match by_law.or(by_word).or_else(|| {
                 st.chat
