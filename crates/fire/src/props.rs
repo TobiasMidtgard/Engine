@@ -616,26 +616,47 @@ pub fn textured(t: &TexHandles) -> StandardMaterial {
 /// made on a thread of their own the first time they are asked for: `None` until they are
 /// ready (a lining chars the plain way till then), so no frame waits for them.
 pub(crate) fn char_boards(images: &mut Assets<Image>) -> Option<TexHandles> {
-    const NAME: &str = "charboards";
     static MADE: OnceLock<Mutex<Option<TexSet>>> = OnceLock::new();
-    if has_set(images, NAME) {
-        return Some(register_set(images, NAME, || unreachable!("registered")));
+    made_aside(images, "charboards", &MADE, || {
+        textures::char_boards(1024, 0xC4A2)
+    })
+}
+
+/// The black, crack-glowing char of things burning in the open ([`textures::char_cracks`]),
+/// made aside as [`char_boards`] are.
+pub(crate) fn char_cracks(images: &mut Assets<Image>) -> Option<TexHandles> {
+    static MADE: OnceLock<Mutex<Option<TexSet>>> = OnceLock::new();
+    made_aside(images, "charcracks", &MADE, || {
+        textures::char_cracks(1024, 0x7C3B)
+    })
+}
+
+/// A texture set made on a thread of its own the first time it is asked for: `None` until it
+/// is ready.
+fn made_aside(
+    images: &mut Assets<Image>,
+    name: &str,
+    made: &'static OnceLock<Mutex<Option<TexSet>>>,
+    make: fn() -> TexSet,
+) -> Option<TexHandles> {
+    if has_set(images, name) {
+        return Some(register_set(images, name, || unreachable!("registered")));
     }
     let mut started = false;
-    let slot = MADE.get_or_init(|| {
+    let slot = made.get_or_init(|| {
         started = true;
         Mutex::new(None)
     });
     if started {
         std::thread::Builder::new()
-            .name("fire char texture".into())
-            .spawn(|| {
-                let set = textures::char_boards(1024, 0xC4A2);
-                if let Some(m) = MADE.get() {
+            .name(format!("fire {name} texture"))
+            .spawn(move || {
+                let set = make();
+                if let Some(m) = made.get() {
                     *m.lock().unwrap_or_else(|e| e.into_inner()) = Some(set);
                 }
             })
-            .expect("spawn the char texture thread");
+            .expect("spawn a fire texture thread");
         return None;
     }
     // (Kept, not taken: another world in this process may want them too.)
@@ -647,7 +668,7 @@ pub(crate) fn char_boards(images: &mut Assets<Image>) -> Option<TexHandles> {
         orm: set.orm.clone(),
         emissive: set.emissive.clone(),
     };
-    Some(register_set(images, NAME, || copy))
+    Some(register_set(images, name, || copy))
 }
 
 /// The demo props' materials (textures generated once per process, shared by key).
@@ -853,6 +874,9 @@ pub fn burn_foliage(
                 b.char,
             );
             next.base_color = [rgb[0], rgb[1], rgb[2], foliage_alpha(b.char)];
+            // Leaves shrivel and burn away in the flames: they don't glow as coals do (a
+            // glowing crown read as a white-hot tree at night).
+            next.emissive_strength = 0.0;
             if next != *m {
                 r.material = MaterialRef::Inline(next);
             }

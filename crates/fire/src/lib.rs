@@ -1369,6 +1369,7 @@ mod tests {
             range: 10.0,
             seed,
             merge_m: 10.0,
+            size_m: 0.0,
         };
         let lit = |app: &mut App| -> Vec<(DVec3, f32)> {
             let mut q = app

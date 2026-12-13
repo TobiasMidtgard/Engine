@@ -32,7 +32,12 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   from radiant heat of other fires and from flames touching them, ignite at their ignition
   temperature, burn through their fuel and smolder out. While burning they heat the ground
   (a burning tree lights the grass under it), throw embers, smoke and light. Their flames fill
-  a `FlameShape` (a trunk, a crown). `Charring` darkens and shrinks simple props as they burn.
+  a `FlameShape` (a trunk, a crown). `Charring` darkens and shrinks simple props as they burn:
+  once well charred a solid thing (a trunk, a log, a bale, a shed's boards) turns to black
+  alligator char (`char_cracks`, a 1 m triplanar tile) glowing orange only in its seams, in
+  patches, while leaves scorch, blacken and burn away without glowing. A fire's light is as
+  wide as the flames it stands for (`FireLightTarget::size_m`), so close by it lights as they
+  do, not as a point.
   `ContainedFire` is a campfire, brazier or torch that never spreads; `perpetual` keeps it lit.
 - **Kept fires of a house** (`hearth.rs`): `hearth(width_m, outlet)` is a fireplace's fire,
   already burning well, and `forge(outlet)` a smithy's coals whose `Bellows` make them flare

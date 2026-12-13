@@ -175,6 +175,11 @@ pub struct FireLightTarget {
     /// Lights closer than this fold into one (a room's fire and the flames out of its window
     /// stay apart, on either side of the wall).
     pub merge_m: f32,
+    /// How far across the flames it stands for spread, m: the light is at least half that in
+    /// radius, so close by it lights as the flames do and not as a point (a grass front's
+    /// light, a meter over the burnt ground, burnt a white spot into it and a bright ball into
+    /// the fog). 0 keeps it as small as a fire of its heat (a hearth's, inside its firebox).
+    pub size_m: f32,
 }
 
 /// Lights fires add to the scene (managed point-light entities).
@@ -195,6 +200,7 @@ pub struct LightSlot {
     pub lumens: f32,
     pub range: f32,
     pub seed: u32,
+    pub size_m: f32,
 }
 
 /// How fast a fire light's brightness follows its fire, s.
@@ -941,6 +947,7 @@ pub fn emit_outputs(
         const B: i32 = 4;
         let mut tile_hrr = 0.0f64;
         let mut tile_centroid = DVec3::ZERO;
+        let mut tile_sq = 0.0f64;
         for by in 0..TILE / B {
             for bx in 0..TILE / B {
                 let mut hrr = 0.0f32;
@@ -1008,6 +1015,7 @@ pub fn emit_outputs(
                 let pos = weight_pos / weight_sum;
                 tile_hrr += hrr as f64;
                 tile_centroid += pos * hrr as f64;
+                tile_sq += pos.length_squared() * hrr as f64;
                 // Smoke: flaming smoke rises hot; coals and wet fuel give whiter, cooler smoke.
                 // Grass coals only wisp: they glow for a minute after the flames, and more smoke
                 // than this lies over the burnt ground behind the front as a low brown bank.
@@ -1032,6 +1040,8 @@ pub fn emit_outputs(
         }
         if tile_hrr > 0.0 {
             let c = tile_centroid / tile_hrr;
+            // How far the burning ground spreads round its middle (the chunks' RMS distance).
+            let spread = (tile_sq / tile_hrr - c.length_squared()).max(0.0).sqrt() as f32;
             light_candidates.push(FireLightTarget {
                 position: c + DVec3::Y * 1.2,
                 lumens: (tile_hrr as f32 / 1000.0) * settings.light_lm_per_kw,
@@ -1039,6 +1049,7 @@ pub fn emit_outputs(
                 seed: (tile.key.x as u32).wrapping_mul(73856093)
                     ^ (tile.key.y as u32).wrapping_mul(19349663),
                 merge_m: 10.0,
+                size_m: (spread * 2.0).max(B as f32 * cell),
             });
             gusts.push((c, tile_hrr as f32));
         }
@@ -1128,6 +1139,11 @@ pub fn emit_outputs(
                 range: 0.0,
                 seed: gt.translation().x.to_bits() as u32,
                 merge_m: if indoors_here.is_some() { 2.5 } else { 10.0 },
+                size_m: if flue.is_some() {
+                    0.0
+                } else {
+                    shape.radius * 2.0
+                },
             });
             gusts.push((center, b.hrr_w));
             if settings.embers && new_embers.len() < ember_budget {
@@ -1171,6 +1187,7 @@ pub fn emit_outputs(
                 range: 0.0,
                 seed: 0x9e37_79b9u32.wrapping_mul(k as u32 + 1),
                 merge_m: 2.5,
+                size_m: ((r.max.x - r.min.x).min(r.max.z - r.min.z) as f32 * 0.5).min(r.height()),
             });
         }
     }
@@ -1217,6 +1234,7 @@ pub fn emit_outputs(
             range: 0.0,
             seed: 0x85eb_ca6bu32.wrapping_mul(k as u32 + 7),
             merge_m: 2.5,
+            size_m: (f.along.length() * 2.0).max(f.height_m * 0.5),
         });
         gusts.push((at, f.hrr_w));
     }
@@ -1594,6 +1612,7 @@ pub fn sync_lights(
             lumens: 0.0,
             range: t.range,
             seed: t.seed,
+            size_m: t.size_m,
         };
         taken[k] = true;
         assigned[i] = Some(k);
@@ -1607,6 +1626,7 @@ pub fn sync_lights(
         showing[k] = true;
         sl.lumens += (t.lumens - sl.lumens) * ease;
         sl.position += (t.position - sl.position) * follow;
+        sl.size_m += (t.size_m - sl.size_m) * ease;
         sl.range = sl.range.max(t.range) + (t.range - sl.range.max(t.range)) * ease;
     }
     for (sl, on) in lights.slots.iter_mut().zip(&showing) {
@@ -1655,7 +1675,7 @@ pub fn sync_lights(
                 point.range = sl.range;
                 // As big as the flames that give it (a light wider than a firebox's mouth
                 // would reach into its jambs and lintel).
-                point.radius = (across * 0.5).clamp(0.08, 3.0);
+                point.radius = (across * 0.5).max(sl.size_m * 0.5).clamp(0.08, 4.0);
             }
             _ => point.intensity_lm = 0.0,
         }
@@ -1683,6 +1703,7 @@ pub fn apply_charring(
             &mut engine_render::MeshRenderer,
             &mut Transform,
             Has<crate::rooms::RoomLining>,
+            Has<crate::props::Foliage>,
         ),
         Changed<Burning>,
     >,
@@ -1700,25 +1721,35 @@ pub fn apply_charring(
             });
         }
     }
-    for (b, charring, base, mut renderer, mut t, lining) in &mut q {
+    for (b, charring, base, mut renderer, mut t, lining, foliage) in &mut q {
         // Quantized so a burning forest shares a handful of materials.
         let level = (charring.surface(b) * 8.0).round() / 8.0;
         let glow = (b.glow.max(b.intensity) * 4.0).round() / 4.0;
         // A room's boards, once well charred: black alligator char whose cracks and board
         // joints glow, not a wall glowing evenly all over.
+        // Anything else solid, once well charred, turns to black alligator char glowing in
+        // its cracks (a glowing log is black with orange seams). Leaves don't: they shrivel
+        // and burn away ([`crate::props::burn_foliage`]).
         let boards = if lining && level >= 0.5 {
             images.as_deref_mut().and_then(crate::props::char_boards)
+        } else if !lining && !foliage && level >= 0.5 {
+            images.as_deref_mut().and_then(crate::props::char_cracks)
         } else {
             None
         };
+        if !lining && !foliage && level > 0.0 {
+            // Start making the char now, before anything is charred enough to need it.
+            let _ = images.as_deref_mut().and_then(crate::props::char_cracks);
+        }
         let mut m = base.material;
         if let Some(set) = boards {
             m = crate::props::textured(&set);
             m.mapping = engine_render::TextureMapping::TriplanarWorld;
-            m.texture_scale = 2.0;
+            m.texture_scale = if lining { 2.0 } else { 1.0 };
             if glow > 0.0 {
                 m.emissive = [1.0, 0.3, 0.06];
-                m.emissive_strength = 110.0 * glow;
+                // (Seams on a log or a bale are finer and fewer than a burnt-through wall's.)
+                m.emissive_strength = if lining { 110.0 } else { 45.0 } * glow;
             } else {
                 m.emissive_strength = 0.0;
             }
@@ -1727,9 +1758,11 @@ pub fn apply_charring(
                 m.base_color[i] += (charring.char_color[i] - m.base_color[i]) * level;
             }
             m.perceptual_roughness = m.perceptual_roughness.max(0.85 * level);
-            if glow > 0.0 && level > 0.2 {
+            // Before the char texture: an even, faint glow only (a whole surface glowing at
+            // coal brightness read as a lamp at night: white-hot trees and bales).
+            if glow > 0.0 && level > 0.2 && !foliage {
                 m.emissive = [1.0, 0.28, 0.05];
-                m.emissive_strength = 400.0 * glow * level;
+                m.emissive_strength = 12.0 * glow * level;
             } else {
                 m.emissive_strength = 0.0;
             }

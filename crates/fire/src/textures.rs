@@ -529,6 +529,48 @@ pub fn char_boards(size: u32, seed: u32) -> TexSet {
     bake(size, size, &texels, [mm, mm], 1.5)
 }
 
+/// Wood or straw burnt black on anything that burns in the open (a log, a trunk, a bale, a
+/// shed's boards): alligator char blocks 2 to 5 cm across with deep black cracks between
+/// them, the raised tops a dull grey-silver, here and there flaked off. One tile is 1 × 1 m
+/// (drawn triplanar). The emission mask glows in the cracks only, unevenly and in patches a
+/// hand or two across, as glowing char does: a burning log is black with orange seams, not
+/// orange all over.
+pub fn char_cracks(size: u32, seed: u32) -> TexSet {
+    let texels = par_texels(size, size, |x, y| {
+        let (px, py) = (x as f32 / size as f32, y as f32 / size as f32);
+        let b = cells(px * 32.0, py * 26.0, 32, 26, 0.85, seed);
+        let gap = b.f2 - b.f1;
+        let wide = 0.05 + 0.06 * hash01(b.id as i32, 1, seed);
+        let crack = 1.0 - smooth(wide * 0.4, wide, gap);
+        // Finer checks inside the bigger blocks.
+        let f = cells(px * 90.0, py * 75.0, 90, 75, 0.9, seed ^ 0x51);
+        let fine = (1.0 - smooth(0.02, 0.07, f.f2 - f.f1)) * 0.6;
+        let dome = smooth(0.0, 0.35, gap) * (1.0 - 0.6 * b.f1.min(1.0));
+        let flaked = (hash01(b.id as i32, 2, seed) > 0.82) as i32 as f32;
+        let grain = fbm(px * 12.0, py * 160.0, 12, 160, 3, 0.5, seed ^ 0x77) * 0.5 + 0.5;
+        let height =
+            0.003 * dome * (1.0 - 0.5 * flaked) - 0.004 * crack - 0.0012 * fine + 0.0004 * grain;
+        let sheen = dome * (1.0 - flaked) * (0.6 + 0.4 * grain);
+        let mut a = mix3(rgb(0x0b0a09), rgb(0x2b2927), sheen * 0.7);
+        a = mix3(a, rgb(0x050404), crack.max(fine * 0.7));
+        // Grey ash where blocks flaked, still holding the char's shape.
+        a = mix3(a, rgb(0x5a5752), flaked * 0.35 * (1.0 - crack));
+        let hot = 0.4 + 0.6 * hash01(b.id as i32, 3, seed);
+        let patch = fbm(px * 5.0, py * 5.0, 5, 5, 3, 0.5, seed ^ 0x2C1) * 0.5 + 0.5;
+        let patch = smooth(0.5, 0.8, patch);
+        Texel {
+            albedo: a,
+            height,
+            roughness: 0.95 - 0.35 * sheen,
+            ao: 1.0 - 0.6 * crack,
+            emissive: (crack * hot + fine * 0.25) * (0.04 + 0.96 * patch),
+            ..Default::default()
+        }
+    });
+    let mm = 1.0 / size as f32;
+    bake(size, size, &texels, [mm, mm], 1.5)
+}
+
 // ---------------------------------------------------------------------------------- metal
 
 /// Galvanized sheet steel gone patchy with rust: spangle, rust blooms and streaks that run
@@ -1452,6 +1494,18 @@ mod tests {
         assert_eq!(leaf.albedo.mips.len(), 6);
         let wood = firewood(64, 3);
         assert!(wood.emissive.is_some());
+        // Night playtest of the meadow fire: charred bales and trunks glowed all over like
+        // lamps. Their char is near black and glows only in some of its seams.
+        let char = char_cracks(128, 5);
+        let albedo =
+            char.albedo.data.chunks(4).map(|p| p[1] as f32).sum::<f32>() / (128.0 * 128.0 * 255.0);
+        assert!(albedo < 0.25, "char is dark, mean green {albedo}");
+        let glow = char.emissive.as_ref().expect("char glows");
+        let lit = glow.data.chunks(4).filter(|p| p[0] > 128).count() as f32 / (128.0 * 128.0);
+        assert!(
+            lit > 0.005 && lit < 0.15,
+            "a few seams glow brightly: {lit}"
+        );
         for kind in GroundKind::ALL {
             let (a, n) = kind.generate(16, 4);
             assert_eq!((a.width, n.width), (16, 16));
