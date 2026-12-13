@@ -242,7 +242,7 @@ pub struct Laid {
 }
 
 impl Laid {
-    fn new(f: Foley) -> Self {
+    pub(crate) fn new(f: Foley) -> Self {
         Self { f, fade: None }
     }
 }

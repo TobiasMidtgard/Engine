@@ -64,6 +64,7 @@ pub mod traffic;
 pub mod traversal;
 pub mod troubles;
 pub mod vehicle;
+pub mod watch;
 mod water;
 pub mod wav;
 pub mod wedding;
@@ -137,6 +138,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<farming::Fields>()
             .init_resource::<disguise::Disguises>()
             .init_resource::<well::Wells>()
+            .init_resource::<watch::NightWatch>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -264,6 +266,7 @@ impl Plugin for AudioPlugin {
                                 disguise::disguise_sounds,
                                 well::well_sounds,
                                 homes::home_sounds,
+                                watch::watch_sounds,
                             ),
                         ),
                     ),
@@ -487,6 +490,9 @@ pub struct AudioSettings {
     /// A home of your own: bought, built stage by stage and furnished (`homes.rs`, from the
     /// RPG's homes).
     pub homes: bool,
+    /// The night watch: lanterns swinging, the bellman's bell after the hour, the staff grounded
+    /// at a challenge, a sleeper roused unbolting its door (`watch.rs`, from NPC AI's watch).
+    pub night_watch: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -562,6 +568,7 @@ impl Default for AudioSettings {
             disguise: true,
             well: true,
             homes: true,
+            night_watch: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

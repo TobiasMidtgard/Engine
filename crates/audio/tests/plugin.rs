@@ -3530,3 +3530,65 @@ fn coming_round_robbed_is_heard_by_you_only() {
         .count();
     assert_eq!(n, 1);
 }
+
+#[test]
+fn the_night_watch_swings_its_lantern_rings_the_hour_and_a_sleeper_unbolts_its_door() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut lantern = AnimationParams::default();
+    lantern.set("lantern", 1.0);
+    let watchman = app
+        .world
+        .spawn((lantern, Transform::from_xyz(-6.0, 0.0, -3.0)))
+        .id();
+    let bed = DVec3::new(5.0, 0.0, 2.0);
+    let sleeper = app.world.spawn(Transform::from_translation(bed)).id();
+    let far = app.world.spawn(Transform::from_xyz(90.0, 0.0, 0.0)).id();
+    let mut heard: Vec<String> = Vec::new();
+    for f in 0..240 {
+        let t = f as f64 / 30.0;
+        // The watchman walks up at 1.2 m/s; the sleeper goes to its door from 2 s to 4 s.
+        app.world
+            .get_mut::<Transform>(watchman)
+            .unwrap()
+            .translation = DVec3::new(-6.0 + 1.2 * t.min(4.0), 0.0, -3.0);
+        let to_door = ((t - 2.0) / 2.0).clamp(0.0, 1.0);
+        app.world.get_mut::<Transform>(sleeper).unwrap().translation =
+            bed + DVec3::new(-2.0, 0.0, -1.0) * to_door;
+        if f == 15 {
+            for (kind, who) in [
+                ("hour", watchman),
+                ("challenge", watchman),
+                ("roused", sleeper),
+                ("roused", far),
+            ] {
+                app.world.write_message(StoryEvent {
+                    kind: kind.into(),
+                    target: Some(who),
+                    amount: 22.0,
+                    ..Default::default()
+                });
+            }
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("watch."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    let count = |n: &str| heard.iter().filter(|h| *h == n).count();
+    assert_eq!(count("watch.lantern"), 1, "{heard:?}");
+    assert_eq!(count("watch.bell"), 1, "{heard:?}");
+    assert_eq!(count("watch.staff"), 1, "{heard:?}");
+    // The near sleeper only, its door opened once it reached it.
+    assert_eq!(count("watch.woken"), 1, "{heard:?}");
+    assert_eq!(count("watch.unbolt"), 1, "{heard:?}");
+    assert_eq!(count("watch.door_open"), 1, "{heard:?}");
+    assert_eq!(count("watch.door_shut"), 0, "{heard:?}");
+}
