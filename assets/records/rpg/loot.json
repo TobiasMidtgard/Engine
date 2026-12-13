@@ -542,6 +542,14 @@
    "entries": [
     {
      "level": 1,
+     "item": "whetstone",
+     "count": [
+      1,
+      3
+     ]
+    },
+    {
+     "level": 1,
      "item": "hatchet"
     },
     {

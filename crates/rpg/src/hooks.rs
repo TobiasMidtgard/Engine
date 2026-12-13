@@ -485,15 +485,19 @@ pub fn equipment(
         Option<&mut CombatSkills>,
         Option<&mut Appearance>,
         Option<&mut CharacterStats>,
+        Option<&crate::keepsakes::Honed>,
     )>,
+    clock: Option<Res<engine_world::GameClock>>,
 ) {
     let no_skills = Skills::default();
     let no_attributes = Attributes::default();
-    for (e, mut bag, skills, attrs, progress, loadout, combat, look, stats) in &mut bodies {
+    let now = clock.as_ref().map(|c| c.total_hours());
+    for (e, mut bag, skills, attrs, progress, loadout, combat, look, stats, honed) in &mut bodies {
         let skills = skills.unwrap_or(&no_skills);
         let a = attrs.unwrap_or(&no_attributes);
         let being = progress.map_or(Default::default(), |p| p.being);
-        let new_stats = derive(&bag, skills, a, being, &records);
+        let edge = crate::keepsakes::honed_mult(honed, now);
+        let new_stats = derive_edged(&bag, skills, a, being, &records, edge);
         match stats {
             Some(mut s) => {
                 if *s != new_stats {
@@ -638,6 +642,19 @@ pub fn derive(
     being: stats::Being,
     records: &RpgRecords,
 ) -> CharacterStats {
+    derive_edged(bag, skills, a, being, records, 1.0)
+}
+
+/// [`derive`] with `edge` the honed edge's damage on a blade in hand
+/// ([`crate::keepsakes::honed_mult`], 1 for none).
+pub fn derive_edged(
+    bag: &Belongings,
+    skills: &Skills,
+    a: &Attributes,
+    being: stats::Being,
+    records: &RpgRecords,
+    edge: f32,
+) -> CharacterStats {
     let mut s = CharacterStats {
         carried_kg: bag.weight(records),
         carry_limit_kg: stats::carry_limit(a),
@@ -718,7 +735,12 @@ pub fn derive(
         .iter()
         .find(|st| st.worn == Some(Slot::MainHand))
         .map_or(1.0, |st| st.quality.gear());
-    let base = main.map_or(FIST_DAMAGE, |d| d.damage * made);
+    let edge = if crate::keepsakes::sharp(records, bag) {
+        edge
+    } else {
+        1.0
+    };
+    let base = main.map_or(FIST_DAMAGE, |d| d.damage * made * edge);
     let melee = main.is_none_or(|d| !matches!(d.class, ItemClass::Bow | ItemClass::Firearm));
     s.damage_mult = rank.damage_mult() * if melee { stats::strength_mult(a) } else { 1.0 };
     s.melee_damage = base * s.damage_mult;

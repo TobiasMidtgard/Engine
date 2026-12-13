@@ -27,7 +27,10 @@
    "story": "you worked other people's fields in the Valley for board and a bed, and the farm was sold over your head. You know animals, weather and hard work, and nothing else.",
    "quest": "valley_dawn",
    "start_at": "sheepfold",
-   "start_hour": 5.6
+   "start_hour": 5.6,
+   "why_here": "STAND-IN. You were born here and have worked other people's fields all your life; this morning the farm you sleep at is sold.",
+   "knows": "the hill paths round the Valley's fields",
+   "tie": "STAND-IN: Ostrow, who gave you a bed for nine years"
   },
   {
    "id": "raft_runner",
@@ -56,7 +59,13 @@
     }
    ],
    "marks": 4,
-   "story": "you ran messages across the bridges of Vantress, and lost a parcel that turned out to belong to the wrong person. You know the rafts move, and when."
+   "story": "you ran messages across the bridges of Vantress, and lost a parcel that turned out to belong to the wrong person. You know the rafts move, and when.",
+   "start_at": "jetty",
+   "start_hour": 19.5,
+   "arrive": "waylaid",
+   "why_here": "STAND-IN. You took the first boat out of Vantress and the boatman put you off at the Valley's jetty. The parcel's owner's men were meant to be a day behind you.",
+   "knows": "the Vantress rafts' tide table",
+   "tie": "STAND-IN: Sef Orlo, the bridge clerk who gave you your runs"
   },
   {
    "id": "lapsed_porter",
@@ -85,7 +94,13 @@
     }
    ],
    "marks": 5,
-   "story": "you carried sacks on the Commons of the Gilded Ascent until the season you couldn't pay the one chit your Clay Seal cost. The Registry struck your number. You are still there, carrying, but on paper you no longer exist."
+   "story": "you carried sacks on the Commons of the Gilded Ascent until the season you couldn't pay the one chit your Clay Seal cost. The Registry struck your number. You are still there, carrying, but on paper you no longer exist.",
+   "start_at": "ditch",
+   "start_hour": 10.0,
+   "arrive": "waylaid",
+   "why_here": "STAND-IN. You carried for a caravan north from the Gilded Ascent for a bed at the end of it. Robbers took the last wagon on the river road, and you ran on for Halfbell's walls.",
+   "knows": "the porters' back stairs of the Commons",
+   "tie": "STAND-IN: Brannoc Hale, the Registry clerk who struck your number"
   },
   {
    "id": "pit_sweeper",
@@ -114,7 +129,13 @@
     }
    ],
    "marks": 3,
-   "story": "you swept blood and sand off Arena City's floor after the night bouts, and watched the fighters closely enough to copy them in the dark."
+   "story": "you swept blood and sand off Arena City's floor after the night bouts, and watched the fighters closely enough to copy them in the dark.",
+   "start_at": "arena",
+   "start_hour": 21.0,
+   "quest": "first_blood",
+   "why_here": "STAND-IN. You came north on a travelling fight bill. Tonight one of the fighters didn't show, and the trainer put you in the ring.",
+   "knows": "the fighters' tunnels under Arena City's sand",
+   "tie": "STAND-IN: Mother Kell, who ran the sweepers"
   },
   {
    "id": "hostel_child",
@@ -143,7 +164,13 @@
     }
    ],
    "marks": 4,
-   "story": "you were born in the Returning Yards of Orath to pilgrims who moved on. All four faiths fed you, and none of them claimed you."
+   "story": "you were born in the Returning Yards of Orath to pilgrims who moved on. All four faiths fed you, and none of them claimed you.",
+   "start_at": "westend.shrine",
+   "start_bell": "first_bell",
+   "start_day": "rest",
+   "why_here": "STAND-IN. You walked the pilgrim road north with a band from Orath, and stayed when they moved on, as you always have.",
+   "knows": "the Returning Yards' kitchens that feed anyone",
+   "tie": "STAND-IN: Sister Aldis of the third hostel"
   },
   {
    "id": "washed_out_recruit",
@@ -176,7 +203,13 @@
     }
    ],
    "marks": 5,
-   "story": "you trained for the Crown Companies of Orravell and failed the canopy test. Your papers say \"unfit\", and Orravell does not waste food on the unfit."
+   "story": "you trained for the Crown Companies of Orravell and failed the canopy test. Your papers say \"unfit\", and Orravell does not waste food on the unfit.",
+   "start_at": "reeves_chase",
+   "start_hour": 6.5,
+   "arrive": "game",
+   "why_here": "STAND-IN. Three days on the road from Orravell with a training bow and nothing to eat. The deer in these woods are the reeve's; nobody told you.",
+   "knows": "the canopy test's ropes and where they fray",
+   "tie": "STAND-IN: Sergeant Ivo Brand, who failed you"
   },
   {
    "id": "warren_gleaner",
@@ -209,7 +242,12 @@
     }
    ],
    "marks": 4,
-   "story": "you gathered moss, caps and spores in Rillvault's garden warrens for the Root Ledger's stewards, until a bad harvest cut the gleaners first."
+   "story": "you gathered moss, caps and spores in Rillvault's garden warrens for the Root Ledger's stewards, until a bad harvest cut the gleaners first.",
+   "start_at": "tavern.kitchen",
+   "start_hour": 7.0,
+   "why_here": "STAND-IN. A bad harvest cut the gleaners first. The Valley tavern's cook took you on for the kitchen, and there is a rat in the cellar.",
+   "knows": "which of Rillvault's warrens the stewards never check",
+   "tie": "STAND-IN: Pell, the steward who let you go"
   },
   {
    "id": "rookery_groom",
@@ -238,7 +276,13 @@
     }
    ],
    "marks": 4,
-   "story": "you mucked out the Brinewing rookeries of Keth Veyra, then left the closed city, and the gate does not open twice for a groom."
+   "story": "you mucked out the Brinewing rookeries of Keth Veyra, then left the closed city, and the gate does not open twice for a groom.",
+   "start_at": "halfbell.stable",
+   "start_hour": 5.0,
+   "arrive": "wolves",
+   "why_here": "STAND-IN. Keth Veyra's gate shut behind you. Halfbell's stable took you on for a week's mucking out, and the wolves come down to the horses before light.",
+   "knows": "the rookery keepers' gate signs",
+   "tie": "STAND-IN: Wren Kasso, the rookery master"
   },
   {
    "id": "quarry_hauler",
@@ -267,7 +311,13 @@
     }
    ],
    "marks": 5,
-   "story": "you dragged hushstone up Veyrhold's terraces and felt every spell near you go quiet. The quarry's mages paid you to stand next to their accidents."
+   "story": "you dragged hushstone up Veyrhold's terraces and felt every spell near you go quiet. The quarry's mages paid you to stand next to their accidents.",
+   "start_at": "river_road",
+   "start_hour": 15.0,
+   "arrive": "waylaid",
+   "why_here": "STAND-IN. You hauled a cart of stone north for the Burnt Mill's rebuilding, and the robbers on the river road want your mule.",
+   "knows": "the hauling ways up Veyrhold's terraces",
+   "tie": "STAND-IN: Master Orrin of the hushstone quarry"
   },
   {
    "id": "pattern_tiler",
@@ -296,7 +346,13 @@
     }
    ],
    "marks": 6,
-   "story": "you laid and replaced Patternwork tiles in Tessara's walls, a job the Pattern Office gives to people it does not expect to promote."
+   "story": "you laid and replaced Patternwork tiles in Tessara's walls, a job the Pattern Office gives to people it does not expect to promote.",
+   "start_at": "halfbell.lockup.cell",
+   "start_hour": 23.0,
+   "arrive": "cell",
+   "why_here": "STAND-IN. You came north looking for wall work. Halfbell's watch took you for a vagrant and locked you up for the night. They didn't search your boots.",
+   "knows": "the Pattern Office's service passages behind the walls",
+   "tie": "STAND-IN: Ama Tesk, who tiled beside you"
   },
   {
    "id": "colony_keepers_hand",
@@ -325,7 +381,13 @@
     }
    ],
    "marks": 5,
-   "story": "you fed and counted latticebacks in a colony of the Sifting Basin, and the colony was repossessed with you still in it."
+   "story": "you fed and counted latticebacks in a colony of the Sifting Basin, and the colony was repossessed with you still in it.",
+   "start_at": "village",
+   "start_hour": 9.0,
+   "start_day": "market",
+   "why_here": "STAND-IN. You came to sell the last of the colony's nest-metal on the Valley's market day, before anyone asks whose it is.",
+   "knows": "the Basin's colony tracks between the dunes",
+   "tie": "STAND-IN: Keeper Ralo, whose colony it was"
   },
   {
    "id": "lamplighter",
@@ -354,7 +416,12 @@
     }
    ],
    "marks": 4,
-   "story": "you lit the lamps of the Boulevard at dusk, which is when the Eaves wake up, and you have seen things on the third floor you were paid not to see."
+   "story": "you lit the lamps of the Boulevard at dusk, which is when the Eaves wake up, and you have seen things on the third floor you were paid not to see.",
+   "start_at": "westend",
+   "start_bell": "dusk",
+   "why_here": "STAND-IN. The West End pays a coin a night to whoever lights its lane. You know the work, and what you see after dark is your own business.",
+   "knows": "the lamplighters' ladders up the Boulevard",
+   "tie": "STAND-IN: Old Tam, who taught you the pole"
   },
   {
    "id": "dismissed_servant",
@@ -379,7 +446,12 @@
     }
    ],
    "marks": 7,
-   "story": "you served in an estate of Sky City until a guest's ring went missing. It wasn't you, which made no difference."
+   "story": "you served in an estate of Sky City until a guest's ring went missing. It wasn't you, which made no difference.",
+   "start_at": "tavern.common",
+   "start_hour": 20.0,
+   "why_here": "STAND-IN. The tavern took you on to serve for your bed. Tonight a guest's purse is gone, and eyes are turning your way again.",
+   "knows": "the servants' stairs of the Sky City estates",
+   "tie": "STAND-IN: Lady Orvane's steward, who believed you"
   }
  ]
 }

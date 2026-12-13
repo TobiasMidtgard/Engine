@@ -50,6 +50,7 @@ pub mod homes;
 pub mod hooks;
 pub mod hunting;
 pub mod items;
+pub mod keepsakes;
 pub mod loot;
 pub mod market;
 pub mod origins;
@@ -503,6 +504,27 @@ pub enum RpgEvent {
         by: String,
         slept_h: f64,
     },
+    /// The lucky chit's one more try ([`keepsakes`]): at a haggle or a spell.
+    Lucky {
+        who: Entity,
+        what: String,
+    },
+    /// A blade honed on a whetstone, for these game hours.
+    Honed {
+        who: Entity,
+        blade: String,
+        hours: f64,
+    },
+    /// The forged pass got them through a checkpoint, and is gone.
+    PassUsed {
+        who: Entity,
+        at: String,
+    },
+    /// The letter they never opened, opened: from their home city.
+    LetterOpened {
+        who: Entity,
+        from: String,
+    },
 }
 
 impl RpgEvent {
@@ -775,6 +797,26 @@ impl RpgEvent {
                 travel::hours_words(*slept_h),
                 travel::waylaid_words(by).to_lowercase()
             ),
+            RpgEvent::Lucky { what, .. } => match what.as_str() {
+                "haggle" => "Your lucky chit: they let that offer pass, this once".to_string(),
+                "spell" => "Your lucky chit: the spell holds for one more try".to_string(),
+                w => format!("Your lucky chit: one more try at the {w}"),
+            },
+            RpgEvent::Honed { blade, hours, .. } => format!(
+                "{} honed: it hits harder until it dulls, in {}",
+                capital(blade),
+                travel::hours_words(*hours)
+            ),
+            RpgEvent::PassUsed { at, .. } => {
+                format!("The forged pass got you past {at}, and it is gone")
+            }
+            RpgEvent::LetterOpened { from, .. } => {
+                if from.is_empty() {
+                    "You opened the letter at last".to_string()
+                } else {
+                    format!("You opened the letter at last. It came from {from}")
+                }
+            }
         }
     }
 
@@ -832,7 +874,11 @@ impl RpgEvent {
             | RpgEvent::DayBegins { who, .. }
             | RpgEvent::Poached { who, .. }
             | RpgEvent::RestRefused { who, .. }
-            | RpgEvent::Woken { who, .. } => *who,
+            | RpgEvent::Woken { who, .. }
+            | RpgEvent::Lucky { who, .. }
+            | RpgEvent::Honed { who, .. }
+            | RpgEvent::PassUsed { who, .. }
+            | RpgEvent::LetterOpened { who, .. } => *who,
         }
     }
 }
@@ -1028,6 +1074,7 @@ impl Plugin for RpgPlugin {
         survival::register(app);
         hunting::register(app);
         calendar::register(app);
+        keepsakes::register(app);
     }
 }
 
@@ -1418,6 +1465,24 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             actor: Some(*who),
             item: by.clone(),
             amount: *slept_h,
+            ..Default::default()
+        },
+        // The forged pass spent: `place` what it got them through.
+        RpgEvent::PassUsed { who, at } => StoryEvent {
+            kind: "pass_used".into(),
+            actor: Some(*who),
+            item: crate::keepsakes::PASS.into(),
+            place: at.clone(),
+            amount: 1.0,
+            ..Default::default()
+        },
+        // The keepsake letter opened (its quest starts on this): `place` the home city.
+        RpgEvent::LetterOpened { who, from } => StoryEvent {
+            kind: "letter_opened".into(),
+            actor: Some(*who),
+            item: crate::keepsakes::READ_LETTER.into(),
+            place: from.clone(),
+            amount: 1.0,
             ..Default::default()
         },
         // A merchant barred by a market court (or the bar lifted): the actor is the merchant.

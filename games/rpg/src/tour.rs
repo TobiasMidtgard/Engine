@@ -2046,7 +2046,159 @@ fn steps() -> Vec<Step> {
             frames: 56,
             check: None,
         },
+        Step {
+            name: "124_recruit_chase",
+            // The washed-out recruit's first morning: half past six in the Reeve's Chase, a
+            // hind grazing ahead in the reeve's woods, and a Brinewing feather in the pack
+            // (she lets you nearer than she would anyone else).
+            enter: |w| begin_as(w, "washed_out_recruit", "brinewing_feather"),
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "125_hauler_waylaid",
+            // The quarry hauler on the river road at three in the afternoon, the cart's pay in
+            // the purse and three robbers coming on from ahead.
+            enter: |w| begin_as(w, "quarry_hauler", "forged_pass"),
+            frames: 56,
+            check: None,
+        },
+        Step {
+            name: "126_hostel_shrine",
+            // The hostel child at the shrine on the green just after first bell on the rest
+            // day, the day told; the letter they never opened in the pack.
+            enter: |w| begin_as(w, "hostel_child", "unopened_letter"),
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "127_letter",
+            // The letter opened at last, there by the shrine: who it came from, and the story
+            // told it ("letter_opened").
+            enter: |w| {
+                do_soon(w, 2, |w| {
+                    call(
+                        w,
+                        "rpg.use_item",
+                        json!({"item": engine_rpg::keepsakes::LETTER}),
+                    );
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "128_honed",
+            // The Valley hand outside the sheepfold gate before light, the arming sword honed
+            // on their mother's whetstone in a moment: it hits harder for twelve hours.
+            enter: |w| {
+                begin_as(w, "valley_hand", engine_rpg::keepsakes::MOTHERS_WHETSTONE);
+                call(w, "rpg.give", json!({"item": "arming_sword", "count": 1}));
+                call(w, "rpg.equip", json!({"item": "arming_sword"}));
+                do_soon(w, 6, |w| {
+                    call(
+                        w,
+                        "rpg.use_item",
+                        json!({"item": engine_rpg::keepsakes::MOTHERS_WHETSTONE}),
+                    );
+                });
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "129_lucky_haggle",
+            // Ten in the morning at Garr's: an offer so low he turns to go, and the lucky chit
+            // (once a day) has him think better of it and name a price.
+            enter: |w| {
+                to_hour(w, 10.0);
+                at_lane(w, [22.8, -7.2], [-1.0, -0.87], 1.8, -0.2);
+                call(w, "rpg.spawn_person", json!({"person": "garr"}));
+                call(
+                    w,
+                    "rpg.give",
+                    json!({"item": engine_rpg::keepsakes::LUCKY_CHIT, "count": 1}),
+                );
+                do_soon(w, 4, |w| {
+                    calm_needs(w);
+                    purse_for_shots(w);
+                    trade_with(w, "Garr Holm");
+                    let Some(item) = dearest_on_the_shelf(w) else {
+                        tracing::warn!("tour: nothing on Garr's shelf");
+                        return;
+                    };
+                    if let Some(mut ts) = w.get_resource_mut::<crate::hud::trade::TradeState>() {
+                        ts.selected = Some((crate::hud::trade::Side::Wares, item));
+                    }
+                    if let Err(e) = crate::haggle::open(w) {
+                        tracing::warn!("tour: no haggle: {e}");
+                        return;
+                    }
+                    let st = w.resource::<crate::haggle::HaggleState>().clone();
+                    // A third of his price: an insult that would have ended it.
+                    crate::haggle::offer(w, (st.ask / 3).max(1));
+                });
+            },
+            frames: 34,
+            check: None,
+        },
+        Step {
+            name: "130_tiler_cell",
+            // The pattern tiler at eleven at night, locked in Halfbell's cell with three picks
+            // the watch never found (last: Halfbell is far from the farm for the VM's memory).
+            enter: |w| {
+                begin_as(w, "pattern_tiler", "lucky_chit");
+                let mut q = w.query::<&mut engine_movement::camera::PilotCamera>();
+                for mut c in q.iter_mut(w) {
+                    c.distance = 1.5;
+                    c.pitch = -0.16;
+                    c.shoulder = 0.3;
+                }
+            },
+            frames: 60,
+            check: None,
+        },
     ]
+}
+
+/// Starts the game again as `origin` with `keepsake`: a new character on the hero, a day on
+/// (so the origin's hour is still to come), and the origin's own start (its place, hour, day
+/// and arrival, [`flow::origin_start`]), the camera behind them looking where they look.
+fn begin_as(w: &mut World, origin: &str, keepsake: &str) {
+    close_menus(w);
+    send_off_wolves(w);
+    let Some(h) = hero(w) else { return };
+    let name = match w.get_resource_mut::<flow::Draft>() {
+        Some(mut d) => {
+            d.origin = origin.into();
+            d.keepsake = keepsake.into();
+            d.name.clone()
+        }
+        None => "Wren".into(),
+    };
+    call(
+        w,
+        "rpg.new_character",
+        json!({"who": h.to_bits(), "name": name, "origin": origin, "points": [],
+               "keepsake": keepsake}),
+    );
+    if let Some(mut c) = w.get_resource_mut::<engine::world::GameClock>() {
+        c.seconds += engine::world::clock::DAY_S;
+    }
+    flow::origin_start(w, h);
+    calm_needs(w);
+    let Some(t) = w.get::<Transform>(h).copied() else {
+        return;
+    };
+    let f = t.rotation * Vec3::NEG_Z;
+    let yaw = (-f.x).atan2(-f.z);
+    let mut q = w.query::<&mut engine_movement::camera::PilotCamera>();
+    for mut c in q.iter_mut(w) {
+        c.distance = 4.2;
+        c.yaw = yaw;
+        c.pitch = -0.1;
+        c.shoulder = SHOULDER;
+    }
 }
 
 /// The meadow east of the farm gate (the farm's frame), for the hunting shots. Inside the

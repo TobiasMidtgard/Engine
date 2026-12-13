@@ -746,6 +746,10 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
             RpgEvent::Poached { .. } => (ToastKind::Bad, "ui_lock", "Poaching", 6.0),
             RpgEvent::Woken { .. } => (ToastKind::Bad, "gilt_status_hurt", "Woken", 5.0),
             RpgEvent::RestRefused { .. } => (ToastKind::Bad, "ui_lock", "Can't rest", 3.5),
+            RpgEvent::Lucky { .. } => (ToastKind::Good, "coins", "Lucky chit", 4.5),
+            RpgEvent::Honed { .. } => (ToastKind::Good, "sword", "Honed", 4.0),
+            RpgEvent::PassUsed { .. } => (ToastKind::Info, "scroll", "Forged pass", 4.5),
+            RpgEvent::LetterOpened { .. } => (ToastKind::Info, "scroll", "The letter", 5.0),
             // A kind you have killed before: its experience shows on the bar, not a toast.
             RpgEvent::Slain { .. } => continue,
             // The trip's dark says where you are, and toasts it as it clears (`travel`).

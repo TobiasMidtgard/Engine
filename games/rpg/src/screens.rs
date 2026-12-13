@@ -395,6 +395,19 @@ fn create(world: &mut World) -> El {
                 .with_style(|s| s.font_size(14.0))
                 .pick_ignore(),
         );
+    // How this origin came to the Valley, where its game begins (the data marks it STAND-IN).
+    let why = origin.why_here.trim_start_matches("STAND-IN.").trim();
+    let story = if why.is_empty() {
+        story
+    } else {
+        story.child(
+            El::text(why.to_string())
+                .class("ink")
+                .with_style(|s| s.font_size(13.0).margin([4.0, 0.0, 0.0, 0.0]))
+                .text_style(|t| t.italic())
+                .pick_ignore(),
+        )
+    };
     let right = meridian::plate()
         .class("col")
         .with_style(|s| {

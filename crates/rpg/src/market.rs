@@ -421,6 +421,8 @@ pub struct Haggled {
     pub line: String,
     /// The asking price you haggled from.
     pub ask: u64,
+    /// The lucky chit took back an offer that would have made them walk off.
+    pub lucky: bool,
 }
 
 /// Offers `offer` chits each for `count` of `item` (or asks it, `selling`). Within what the
@@ -494,6 +496,7 @@ pub fn haggle(
         walked: false,
         line: String::new(),
         ask,
+        lucky: false,
     };
     if push <= g + 1e-4 {
         out.deal = true;
@@ -519,13 +522,20 @@ pub fn haggle(
         } else {
             mid.max(ask_f * (1.0 - g)).ceil() as u64
         };
+        // The lucky chit, once a day: the offer that would have ended it is let pass.
+        if p <= 0.0 && crate::keepsakes::second_try(world, e, "haggle") {
+            p = patience(&merchant, now);
+            out.lucky = true;
+        }
         if p <= 0.0 {
             out.walked = true;
             out.line = format!("{name} has had enough of your haggling.");
             p = 0.0;
         } else {
             out.counter = Some(counter);
-            out.line = if insult {
+            out.line = if out.lucky {
+                format!("{name} turns to go, then thinks better of it. \"{counter}, then.\"")
+            } else if insult {
                 format!(
                     "\"You insult me. {counter}, and not a chit {}.\"",
                     if selling { "more" } else { "less" }

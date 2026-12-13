@@ -561,10 +561,60 @@ pub fn size_of(s: Species) -> engine_rpg::hunting::Size {
     }
 }
 
+/// An animal calmed by the hero's Brinewing feather: its own skittishness, to put back.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Calmed(pub f32);
+
+/// Animals near the hero are calmer while they carry the Brinewing feather (keepsakes): their
+/// flight distance times [`engine_rpg::keepsakes::FEATHER_CALM`] (`Update`, twice a second).
+pub fn calm_animals(world: &mut World, mut every: Local<u32>) {
+    *every += 1;
+    if !(*every).is_multiple_of(30) {
+        return;
+    }
+    let Some(h) = hero(world) else { return };
+    let k = engine_rpg::keepsakes::calm_factor(world, h);
+    let me = world
+        .get::<Transform>(h)
+        .map_or(DVec3::ZERO, |t| t.translation);
+    let mut q = world.query::<(Entity, &GlobalTransform, &Animal, Option<&Calmed>)>();
+    let (calm, settle): (Vec<_>, Vec<_>) = q
+        .iter(world)
+        .filter_map(|(e, t, a, c)| {
+            let near = t.translation().distance(me) < CALM_M;
+            match (k < 1.0 && near, c) {
+                (true, None) => Some((e, Some(a.skittishness))),
+                (false, Some(_)) => Some((e, None)),
+                _ => None,
+            }
+        })
+        .partition(|(_, own)| own.is_some());
+    for (e, own) in calm {
+        let own = own.unwrap_or(1.0);
+        if let Some(mut a) = world.get_mut::<Animal>(e) {
+            a.skittishness = own * k;
+        }
+        world.entity_mut(e).insert(Calmed(own));
+    }
+    for (e, _) in settle {
+        let own = world.get::<Calmed>(e).map_or(1.0, |c| c.0);
+        if let Some(mut a) = world.get_mut::<Animal>(e) {
+            a.skittishness = own;
+        }
+        world.entity_mut(e).remove::<Calmed>();
+    }
+}
+
+/// The feather calms animals this near the hero, m.
+const CALM_M: f64 = 90.0;
+
 pub fn register(app: &mut App) {
     app.init_resource::<Spoor>()
         .init_resource::<Shown>()
-        .add_systems(Update, (feel_the_air, lay_spoor, read_tracks).chain());
+        .add_systems(
+            Update,
+            ((feel_the_air, lay_spoor, read_tracks).chain(), calm_animals),
+        );
     app.register_api(
         "rpg.lay_trail",
         "Lays a trail for the hero to read: {species (deer, boar, wolf, fox, bear, rabbit), \

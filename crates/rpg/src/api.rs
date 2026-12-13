@@ -271,6 +271,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
     crate::foes::facts(world, e, &mut f);
     crate::survival::facts(world, e, &mut f);
     crate::calendar::facts(world, &mut f);
+    crate::keepsakes::facts(world, e, &mut f);
     f
 }
 
@@ -779,7 +780,8 @@ pub fn register(app: &mut App) {
         "rpg.use_item",
         "Eats, drinks or applies one of an item (food, potions, bandages): heals, restores \
          stamina or mana, or stops the body's wounds bleeding (`stopped_bleeding` says if any \
-         did).",
+         did). A whetstone hones the blade in hand ({honed, took_h}); the keepsake letter is \
+         opened ({opened}); a bedroll is slept in till first bell; a book is read.",
         r#"{"item": "healing_potion"}"#,
         |world, args| {
             let e = who(world, &args)?;
@@ -804,6 +806,25 @@ pub fn register(app: &mut App) {
                 .map(|mut v| {
                     v["slept"] = json!(true);
                     v
+                });
+            }
+            // A whetstone hones the blade in hand (the keepsake in a moment); the keepsake
+            // letter is opened.
+            if item == crate::keepsakes::WHETSTONE || item == crate::keepsakes::MOTHERS_WHETSTONE {
+                return Ok(match crate::keepsakes::hone(world, e, &item) {
+                    Ok(took_h) => {
+                        if took_h > 0.0 && world.contains_resource::<engine_world::GameClock>() {
+                            world.write_message(engine_world::WaitRequest { hours: took_h });
+                        }
+                        json!({"ok": true, "honed": true, "took_h": took_h})
+                    }
+                    Err(why) => fail(why),
+                });
+            }
+            if item == crate::keepsakes::LETTER {
+                return Ok(match crate::keepsakes::open_letter(world, e) {
+                    Ok(()) => json!({"ok": true, "opened": true}),
+                    Err(why) => fail(why),
                 });
             }
             let Some(u) = def.use_ else {

@@ -290,8 +290,10 @@ pub fn begin(world: &mut World) -> Result<(), String> {
     Ok(())
 }
 
-/// Where and when the draft's origin begins (its record's `start_at` and `start_hour`): the
-/// Valley hand outside the sheepfold gate before light.
+/// Where and when the draft's origin begins (its record's `start_at`, `start_hour` or
+/// `start_bell`, `start_day`) and how it arrives (`arrive`): the Valley hand outside the
+/// sheepfold gate before light, the pattern tiler locked in Halfbell's cell at night, the
+/// porter on the river road with robbers coming (engine-design/rpg-gap-plan/origins-rpg.md).
 pub fn origin_start(world: &mut World, hero: Entity) {
     let origin = world
         .get_resource::<Draft>()
@@ -304,7 +306,21 @@ pub fn origin_start(world: &mut World, hero: Entity) {
     else {
         return;
     };
-    if let Some(h) = def.start_hour
+    start_day(world, def.start_day.as_deref());
+    let hour = match def.start_bell.as_deref() {
+        Some(bell) => {
+            let doy = world
+                .get_resource::<engine::world::GameClock>()
+                .map_or(80.0, |c| c.day_of_year());
+            Some(if bell == "dusk" {
+                engine_rpg::calendar::dusk_bell(doy)
+            } else {
+                engine_rpg::calendar::first_bell(doy) + 0.1
+            })
+        }
+        None => def.start_hour,
+    };
+    if let Some(h) = hour
         && let Some(mut clock) = world.get_resource_mut::<engine::world::GameClock>()
     {
         clock.set_hour(h);
@@ -316,14 +332,107 @@ pub fn origin_start(world: &mut World, hero: Entity) {
         let site = world.get_resource::<Site>().copied().unwrap_or_default();
         let (feet, dir) = crate::sheepfold::outside_gate(site);
         Ok((on_ground(world, feet), dir))
+    } else if let Some((_, c, r)) = crate::rest::PRESERVES.iter().find(|(id, _, _)| *id == at) {
+        // A preserve: on its near side, looking in.
+        let site = world.get_resource::<Site>().copied().unwrap_or_default();
+        let centre = site.at(DVec3::from_array(*c));
+        let feet = site.at(DVec3::from_array(*c) + DVec3::new(-r * 0.4, 0.0, -r * 0.3));
+        let dir = (centre - feet)
+            .with_y(0.0)
+            .normalize_or(DVec3::NEG_Z)
+            .as_vec3();
+        Ok((on_ground(world, feet), dir))
     } else {
         story_place(world, &at).map(|feet| (feet, Vec3::NEG_Z))
     };
     match spot {
         Ok((feet, dir)) => place_hero(world, hero, feet, dir),
-        Err(e) => tracing::warn!("{origin} begins at {at}: {e}"),
+        Err(e) => {
+            tracing::warn!("{origin} begins at {at}: {e}");
+            return;
+        }
+    }
+    if let Some(how) = def.arrive.as_deref() {
+        arrive(world, hero, how);
     }
 }
+
+/// A new game's clock moved on to the next `kind` day ("market" or "rest"), the hour kept.
+fn start_day(world: &mut World, kind: Option<&str>) {
+    let Some(kind) = kind else { return };
+    let Some(clock) = world.get_resource::<engine::world::GameClock>().copied() else {
+        return;
+    };
+    let cal = engine_rpg::calendar::calendar(world.resource::<RpgRecords>());
+    let today = clock.day();
+    let Some(day) = (today..today + 14).find(|&d| {
+        cal.weekday(&cal.date_of(d, clock.first_day_of_year))
+            .is_some_and(|w| if kind == "rest" { w.rest } else { w.market })
+    }) else {
+        return;
+    };
+    if let Some(mut c) = world.get_resource_mut::<engine::world::GameClock>() {
+        c.seconds += (day - today) as f64 * engine::world::clock::DAY_S;
+    }
+}
+
+/// What an origin arrives into, built round the hero where they stand.
+pub fn arrive(world: &mut World, hero: Entity, how: &str) {
+    let Some(t) = world.get::<Transform>(hero).copied() else {
+        return;
+    };
+    let ahead = (t.rotation * Vec3::NEG_Z)
+        .with_y(0.0)
+        .normalize_or(Vec3::NEG_Z);
+    let call = |world: &mut World, name: &str, args: Value| {
+        if let Err(e) = engine::core::registry::call_api(world, name, args) {
+            tracing::warn!("arrival: {name}: {e}");
+        }
+    };
+    match how {
+        // Locked in for the night, with picks the watch didn't find.
+        "cell" => {
+            call(
+                world,
+                "game.door",
+                json!({"name": crate::halfbell::CELL_DOOR, "open": false, "locked": true}),
+            );
+            call(
+                world,
+                "rpg.give",
+                json!({"who": hero.to_bits(), "item": "lockpicks", "count": 3}),
+            );
+        }
+        // What the road holds, coming on from ahead.
+        "waylaid" | "wolves" => {
+            let kind = if how == "wolves" { "wolves" } else { "bandits" };
+            crate::travel::loose(
+                world,
+                hero,
+                &crate::travel::Foes {
+                    kind: kind.into(),
+                    at: t.translation + ahead.as_dvec3() * ARRIVAL_FOES_M,
+                    facing: -ahead,
+                },
+            );
+        }
+        // A hind grazing ahead, in someone's woods.
+        "game" => {
+            let at = t.translation - DVec3::Y * 0.95 + ahead.as_dvec3() * ARRIVAL_GAME_M;
+            call(
+                world,
+                "npc.spawn_animal",
+                json!({"species": "deer", "position": [at.x, at.y, at.z], "name": "a hind",
+                       "range": 25.0}),
+            );
+        }
+        other => tracing::warn!("arrival: no such arrival '{other}'"),
+    }
+}
+
+/// How far ahead an arrival's foes start, and its game, m.
+const ARRIVAL_FOES_M: f64 = 24.0;
+const ARRIVAL_GAME_M: f64 = 16.0;
 
 /// `feet` lifted onto the ground where that is higher (outdoors).
 fn on_ground(world: &World, mut feet: DVec3) -> DVec3 {
@@ -939,14 +1048,80 @@ mod tests {
         // The fold's gate is 3 m off its west wall, toward the yard.
         let fold = Site::VALLEY.at(crate::sheepfold::FOLD);
         assert!((fold.x - gate.x - 10.0).abs() < 1e-9 && (fold.z - gate.z).abs() < 1e-9);
-        // An origin with no start of its own leaves the hero and the hour be.
-        world.resource_mut::<Draft>().origin = "lamplighter".into();
-        world
-            .resource_mut::<engine::world::GameClock>()
-            .set_hour(8.5);
-        let before = *world.get::<Transform>(hero).unwrap();
+        // The hostel child begins at first bell on the rest day (the game's seventh).
+        world.insert_resource(engine::world::GameClock::at(0, 8.5));
+        world.resource_mut::<Draft>().origin = "hostel_child".into();
         origin_start(&mut world, hero);
-        assert_eq!(*world.get::<Transform>(hero).unwrap(), before);
-        assert_eq!(world.resource::<engine::world::GameClock>().hour(), 8.5);
+        let c = *world.resource::<engine::world::GameClock>();
+        assert_eq!(c.day(), 6);
+        let bell = engine_rpg::calendar::first_bell(c.day_of_year());
+        assert!((c.hour() - bell - 0.1).abs() < 0.01, "{} {bell}", c.hour());
+        // The pattern tiler at eleven at night.
+        world.resource_mut::<Draft>().origin = "pattern_tiler".into();
+        origin_start(&mut world, hero);
+        assert!((world.resource::<engine::world::GameClock>().hour() - 23.0).abs() < 1e-6);
+    }
+
+    /// Every origin begins somewhere the game knows (the fold, a preserve or a story place),
+    /// at an hour, and arrives in a way the game builds.
+    #[test]
+    fn every_origin_has_its_own_way_into_the_valley() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/rpg/scripts/places/valley.places"
+        );
+        let text: String = std::fs::read_to_string(path)
+            .unwrap()
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let places: Value = serde_json::from_str(&text).unwrap();
+        let known = |id: &str| {
+            places["places"]
+                .as_array()
+                .is_some_and(|ps| ps.iter().any(|p| p["id"] == id))
+        };
+        let records = RpgRecords::base();
+        let mut seen = std::collections::HashSet::new();
+        for (id, o) in &records.origins {
+            let at = o
+                .start_at
+                .as_deref()
+                .unwrap_or_else(|| panic!("{id}: no start"));
+            assert!(
+                at == crate::sheepfold::FOLD_NAME
+                    || crate::rest::PRESERVES.iter().any(|(p, _, _)| *p == at)
+                    || known(at),
+                "{id} begins at '{at}', which no places file names"
+            );
+            assert!(
+                o.start_hour.is_some()
+                    || matches!(o.start_bell.as_deref(), Some("first_bell" | "dusk")),
+                "{id}: no hour"
+            );
+            assert!(
+                o.arrive
+                    .as_deref()
+                    .is_none_or(|a| ["cell", "waylaid", "wolves", "game"].contains(&a)),
+                "{id}: arrives {:?}",
+                o.arrive
+            );
+            assert!(
+                o.start_day
+                    .as_deref()
+                    .is_none_or(|d| d == "market" || d == "rest"),
+                "{id}"
+            );
+            assert!(
+                !o.why_here.is_empty() && !o.knows.is_empty() && !o.tie.is_empty(),
+                "{id}"
+            );
+            seen.insert(at.to_string());
+        }
+        assert!(
+            seen.len() >= 12,
+            "most begin in places of their own: {seen:?}"
+        );
     }
 }

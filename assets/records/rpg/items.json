@@ -3461,6 +3461,30 @@
    "stack": 1
   },
   {
+   "id": "opened_letter",
+   "name": "The opened letter",
+   "category": "keepsake",
+   "type": "Keepsake",
+   "weight_kg": 0.02,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "effect": "STAND-IN. A few lines in a careful hand from someone in your home city who knows your name and wants to meet you. It says where",
+   "stack": 1
+  },
+  {
+   "id": "whetstone",
+   "name": "Whetstone",
+   "category": "tool",
+   "type": "Tool",
+   "weight_kg": 0.3,
+   "value_chits": 8,
+   "for_sale": true,
+   "rarity": "Common",
+   "effect": "Hones the blade in your hand: it hits 10% harder for six hours",
+   "stack": 5
+  },
+  {
    "id": "halfbell_cell_key",
    "name": "Halfbell cell key",
    "category": "key",

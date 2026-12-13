@@ -43,6 +43,22 @@ pub struct OriginDef {
     pub start_at: Option<String>,
     /// The hour its game begins (the Valley hand: 5.6, before light). None: the game's own.
     pub start_hour: Option<f64>,
+    /// Begins at the season's "first_bell" or "dusk" instead of `start_hour`.
+    pub start_bell: Option<String>,
+    /// Begins on the next "market" or "rest" day (the calendar's).
+    pub start_day: Option<String>,
+    /// How it arrives, which the game builds: "cell" (locked in Halfbell's cell with picks in
+    /// the boot), "waylaid" (robbers on the road ahead), "wolves" (wolves coming), "game" (a
+    /// hind ahead in a preserve). None: on foot.
+    pub arrive: Option<String>,
+    /// Why it came to the Valley, in a line (STAND-IN until the story is written).
+    pub why_here: String,
+    /// One thing of its home city it knows, marked on the map from the start (wiki: local
+    /// knowledge).
+    pub knows: String,
+    /// Someone at home who remembers you, for the origin quest the first time you go home
+    /// (wiki: old ties).
+    pub tie: String,
 }
 
 /// A keepsake record.
