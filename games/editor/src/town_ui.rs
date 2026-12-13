@@ -13,8 +13,109 @@ use crate::town_lines;
 use crate::view::ViewInfo;
 
 /// The palette, floating at the scene view's left while building.
+/// The palette's tabs: what the tab is called, what it holds, and the kit groups on it.
+pub const TABS: [(&str, &str, &[&str]); 7] = [
+    (
+        "Blueprints",
+        "Whole buildings in one click: houses, an inn, a keep, a market, Vantress's rafts",
+        &[],
+    ),
+    (
+        "Walls and roofs",
+        "Floors, walls, doors, windows, stairs and the roofs over them",
+        &[engine_kit::catalog::WALLS, engine_kit::catalog::ROOFS],
+    ),
+    (
+        "Castle",
+        "Curtain walls, towers, gatehouses and battlements",
+        &[engine_kit::catalog::CASTLE],
+    ),
+    (
+        "Furnish",
+        "Beds, tables and hearths for indoors; wells, lamp posts and stalls for a square",
+        &[engine_kit::catalog::FURNITURE, engine_kit::catalog::SQUARE],
+    ),
+    (
+        "Outdoors",
+        "Paving, fields and fences, and the roads, paths and streams between places",
+        &[engine_kit::catalog::YARD],
+    ),
+    (
+        "Water",
+        "Ponds, jetties and bridges, Vantress's rafts and its layers of walks and lines",
+        &[
+            engine_kit::catalog::WATER,
+            engine_kit::catalog::RAFTS,
+            engine_kit::catalog::LAYERS,
+        ],
+    ),
+    (
+        "Models",
+        "The generated models this machine has: whole houses, landmarks, boats, stalls, goods",
+        &[],
+    ),
+];
+const TAB_BLUEPRINTS: usize = 0;
+const TAB_OUTDOORS: usize = 4;
+const TAB_MODELS: usize = 6;
+
+/// The tab a kit piece is on.
+pub fn tab_of(piece: &str) -> usize {
+    let group = kit::PIECES
+        .iter()
+        .find(|p| p.key == piece)
+        .map_or("", |p| p.group);
+    TABS.iter()
+        .position(|(_, _, groups)| groups.contains(&group))
+        .unwrap_or(1)
+}
+
+/// The Build tool's palette. It is taller than a small window, so it scrolls inside what
+/// the window has.
 pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
+    let room = (ui.ctx().content_rect().bottom() - ui.cursor().top() - 40.0).max(160.0);
+    // (An area offers its first 400 px by default: the palette takes what the window has
+    // before it scrolls.)
+    egui::ScrollArea::vertical()
+        .id_salt("build palette scroll")
+        .max_height(room)
+        .min_scrolled_height(room)
+        .show(ui, |ui| palette_body(ui, world, editor));
+}
+
+fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     let tool = &mut editor.build;
+    // What is picked now. When that changed since the last frame, by a click here or from
+    // elsewhere, its tab comes to the front.
+    let pick = if let Some(l) = tool.lines.kind {
+        (TAB_OUTDOORS, format!("line:{l}"))
+    } else if let Some(m) = &tool.model {
+        (TAB_MODELS, format!("model:{m}"))
+    } else if let Some(b) = tool.blueprint {
+        (TAB_BLUEPRINTS, format!("blueprint:{b}"))
+    } else if tool.drawing_wall {
+        (2, "castle wall".to_string())
+    } else {
+        (tab_of(tool.piece), format!("piece:{}", tool.piece))
+    };
+    if tool.tab_pick != pick.1 {
+        // (A tool never used yet opens on the blueprints, where a first house is one click.)
+        if !tool.tab_pick.is_empty() || pick.1 != "piece:wall" {
+            tool.tab = pick.0;
+        }
+        tool.tab_pick = pick.1;
+    }
+    let root = world
+        .get_resource::<engine::assets::AssetServer>()
+        .map(|s| s.root())
+        .unwrap_or_default();
+    let models = tool
+        .models
+        .take()
+        .unwrap_or_else(|| town::city_models(&root));
+    if tool.tab == TAB_MODELS && models.is_empty() {
+        tool.tab = TAB_BLUEPRINTS;
+    }
     ui.horizontal(|ui| {
         ui.label(theme::dim("Style"));
         for s in Style::ALL {
@@ -53,7 +154,9 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             .checkbox(&mut vary, "Vary")
             .on_hover_text(
                 "Every stamp of a Vantress raft comes out different: where the house stands, \
-                 how its top steps back, its annex, its windows and the goods on its deck",
+                 how its top steps back, its annex, its windows and the goods on its deck. \
+                 A generated model is turned a few degrees and made a little bigger or \
+                 smaller each time",
             )
             .changed()
         {
@@ -75,29 +178,52 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                 }
             });
     });
-    ui.label(theme::dim("Blueprints: a whole building in one click"));
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-        for b in crate::town_blueprints::BLUEPRINTS {
-            let on = tool.blueprint == Some(b.key);
+        for (k, (label, tip, _)) in TABS.iter().enumerate() {
+            // (No models on this machine, no tab for them.)
+            if k == TAB_MODELS && models.is_empty() {
+                continue;
+            }
+            let text = egui::RichText::new(*label).strong();
             if ui
-                .selectable_label(on, format!("{} {}", b.icon, b.label))
-                .on_hover_text(b.tip)
+                .selectable_label(tool.tab == k, text)
+                .on_hover_text(*tip)
                 .clicked()
             {
-                tool.blueprint = if on { None } else { Some(b.key) };
-                if !on && b.sized {
-                    // Every sized blueprint starts at its own size.
-                    tool.bp_size = b.size;
-                }
-                tool.drawing_wall = false;
-                tool.lines.kind = None;
-                tool.lines.drawing.clear();
+                tool.tab = k;
             }
         }
     });
+    ui.separator();
+    let tab = tool.tab;
+    if tab == TAB_BLUEPRINTS {
+        ui.label(theme::dim("A whole building in one click"));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for b in crate::town_blueprints::BLUEPRINTS {
+                let on = tool.blueprint == Some(b.key);
+                if ui
+                    .selectable_label(on, format!("{} {}", b.icon, b.label))
+                    .on_hover_text(b.tip)
+                    .clicked()
+                {
+                    tool.blueprint = if on { None } else { Some(b.key) };
+                    tool.model = None;
+                    if !on && b.sized {
+                        // Every sized blueprint starts at its own size.
+                        tool.bp_size = b.size;
+                    }
+                    tool.drawing_wall = false;
+                    tool.lines.kind = None;
+                    tool.lines.drawing.clear();
+                }
+            }
+        });
+    }
     if let Some(b) = tool.blueprint.and_then(crate::town_blueprints::find)
         && b.sized
+        && tab == TAB_BLUEPRINTS
     {
         ui.horizontal(|ui| {
             ui.label(theme::dim("Size"));
@@ -121,6 +247,9 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
         .on_hover_text("In 4 m cells and 3 m storeys");
     }
     for group in kit::GROUPS {
+        if !TABS[tab].2.contains(&group) {
+            continue;
+        }
         ui.label(theme::dim(group));
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
@@ -137,6 +266,7 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     tool.drawing_wall = !on;
                     tool.wall_from = None;
                     tool.blueprint = None;
+                    tool.model = None;
                     tool.lines.kind = None;
                     tool.lines.drawing.clear();
                 }
@@ -144,6 +274,7 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             for p in kit::PIECES.iter().filter(|p| p.group == group) {
                 let on = tool.lines.kind.is_none()
                     && tool.blueprint.is_none()
+                    && tool.model.is_none()
                     && !tool.drawing_wall
                     && tool.piece == p.key;
                 if ui
@@ -157,6 +288,7 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     tool.piece = p.key;
                     tool.span_from = None;
                     tool.blueprint = None;
+                    tool.model = None;
                     tool.drawing_wall = false;
                     tool.lines.kind = None;
                     tool.lines.drawing.clear();
@@ -169,6 +301,7 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     let kinds = kit::kinds(tool.piece);
     if !kinds.is_empty()
         && tool.blueprint.is_none()
+        && tool.model.is_none()
         && !tool.drawing_wall
         && tool.lines.kind.is_none()
     {
@@ -182,23 +315,66 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             }
         });
     }
-    ui.label(theme::dim("Roads and streams"));
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
-        for l in town_lines::LINES {
-            let on = tool.lines.kind == Some(l.key);
-            if ui
-                .selectable_label(on, format!("{} {}", l.icon, l.label))
-                .on_hover_text(l.tip)
-                .clicked()
-            {
-                tool.lines.kind = Some(l.key);
-                tool.lines.drawing.clear();
-                tool.blueprint = None;
-                tool.drawing_wall = false;
-            }
+    // The generated models this machine has (they are kept out of git): whole buildings, and
+    // the boats, goods and works that stand round them. One click places one.
+    for (title, buildings) in [
+        ("Buildings and big things: a whole model in one click", true),
+        ("Boats, stalls and goods", false),
+    ] {
+        if tab != TAB_MODELS || !models.iter().any(|m| m.building() == buildings) {
+            continue;
         }
-    });
+        ui.label(theme::dim(title));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for m in models.iter().filter(|m| m.building() == buildings) {
+                let on = tool.model.as_deref() == Some(m.key.as_str());
+                let size = m.size.map_or(String::new(), |s| {
+                    format!(
+                        " · {:.1} m wide, {:.1} m tall, {:.1} m deep",
+                        s[0], s[1], s[2]
+                    )
+                });
+                if ui
+                    .selectable_label(on, &m.label)
+                    .on_hover_text(format!(
+                        "A generated model made for {}{size}. It stands where you click (boats \
+                         float on open water); \"Vary\" turns and sizes each one a little.",
+                        m.city
+                    ))
+                    .clicked()
+                {
+                    tool.model = if on { None } else { Some(m.key.clone()) };
+                    tool.blueprint = None;
+                    tool.drawing_wall = false;
+                    tool.span_from = None;
+                    tool.lines.kind = None;
+                    tool.lines.drawing.clear();
+                }
+            }
+        });
+    }
+    tool.models = Some(models);
+    if tab == TAB_OUTDOORS {
+        ui.label(theme::dim("Roads and streams"));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for l in town_lines::LINES {
+                let on = tool.lines.kind == Some(l.key);
+                if ui
+                    .selectable_label(on, format!("{} {}", l.icon, l.label))
+                    .on_hover_text(l.tip)
+                    .clicked()
+                {
+                    tool.lines.kind = Some(l.key);
+                    tool.lines.drawing.clear();
+                    tool.blueprint = None;
+                    tool.model = None;
+                    tool.drawing_wall = false;
+                }
+            }
+        });
+    }
     ui.horizontal(|ui| {
         ui.checkbox(&mut tool.cutaway, "Cut away")
             .on_hover_text("Hide roofs and the storeys above the one picked, to furnish inside");
@@ -237,6 +413,7 @@ pub fn palette(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             _ => "Click the far end: it is made as long as the gap".to_string(),
         };
         let hint = match &tool.hover {
+            _ if tool.model.is_some() => "Click places the model",
             _ if tool.blueprint.is_some() => "Click builds it",
             _ if tool.drawing_wall && tool.wall_from.is_some() => {
                 "Click: the next tower · right click or Esc ends the wall"
@@ -913,4 +1090,28 @@ fn person_color(id: &str) -> egui::Color32 {
     }
     let hue = (h % 360) as f32 / 360.0;
     egui::ecolor::Hsva::new(hue, 0.45, 0.85, 1.0).into()
+}
+
+#[cfg(test)]
+mod tab_tests {
+    use super::*;
+
+    #[test]
+    fn every_kit_group_is_on_one_tab_and_every_piece_has_a_tab() {
+        for group in kit::GROUPS {
+            let on = TABS
+                .iter()
+                .filter(|(_, _, groups)| groups.contains(&group))
+                .count();
+            assert_eq!(on, 1, "{group}");
+        }
+        for p in kit::PIECES {
+            assert!(TABS[tab_of(p.key)].2.contains(&p.group), "{}", p.key);
+        }
+        assert_eq!(TABS[tab_of("rope_bridge")].0, "Water");
+        assert_eq!(TABS[tab_of("wall")].0, "Walls and roofs");
+        assert_eq!(TABS[TAB_BLUEPRINTS].0, "Blueprints");
+        assert_eq!(TABS[TAB_OUTDOORS].0, "Outdoors");
+        assert_eq!(TABS[TAB_MODELS].0, "Models");
+    }
 }

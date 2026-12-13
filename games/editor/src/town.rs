@@ -60,6 +60,16 @@ pub struct BuildTool {
     /// The kind of the piece picked (`kit::kinds`: a rope line as a washing line, a walk
     /// with no rail): the flags new pieces of it get.
     pub kind: u32,
+    /// The generated model a click places (a whole house, a boat, a crate: `city_models`),
+    /// by asset key, instead of a piece; where the cursor would put it; and the models this
+    /// machine has, once looked for.
+    pub model: Option<String>,
+    pub model_hover: Option<Transform>,
+    pub models: Option<Vec<CityModel>>,
+    /// The palette's open tab (`town_ui::TABS`), and what was picked when it was last drawn:
+    /// a pick made elsewhere (a script, a hotkey) brings its own tab to the front.
+    pub tab: usize,
+    pub(crate) tab_pick: String,
     /// Quarter turns (R).
     pub turns: u8,
     /// The storey grid pieces go on; `None` picks it from the height under the cursor.
@@ -108,6 +118,11 @@ impl Default for BuildTool {
             span_from: None,
             span_hover: None,
             kind: 0,
+            model: None,
+            model_hover: None,
+            models: None,
+            tab: 0,
+            tab_pick: String::new(),
             turns: 0,
             level: None,
             building: None,
@@ -898,6 +913,158 @@ pub fn draw_wall(world: &mut World, editor: &mut Editor, a: Option<DVec3>, b: DV
 
 /// The tool's spanning piece (`kit::spans`) as it would run from `a` to `b`, and where:
 /// `None` when the two are too close.
+/// A generated model the palette offers: a whole building, a boat, a crate of goods.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CityModel {
+    /// Its asset key ("fetched/city/vantress/parts/tenement.glb").
+    pub key: String,
+    pub label: String,
+    /// The city it was made for (its folder).
+    pub city: String,
+    /// Width, height and depth in meters, where the folder's `sizes.txt` gives them.
+    pub size: Option<[f32; 3]>,
+}
+
+impl CityModel {
+    /// A building (taller than a tall man can reach), not a thing that stands on a deck.
+    pub fn building(&self) -> bool {
+        self.size.is_some_and(|s| s[1] >= 4.5)
+    }
+}
+
+/// The generated models this machine has: `fetched/city/<city>/parts/<name>.glb` under the
+/// asset `root`, sized by that folder's `sizes.txt` ("name width height depth" a line).
+/// They are kept out of git, so a machine without them gets an empty list and no palette
+/// rows. By city, then buildings before small things, then by name.
+pub fn city_models(root: &std::path::Path) -> Vec<CityModel> {
+    let mut out = Vec::new();
+    let Ok(cities) = std::fs::read_dir(root.join("fetched/city")) else {
+        return out;
+    };
+    for city in cities.flatten() {
+        let dir = city.path().join("parts");
+        let Ok(files) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let city = city.file_name().to_string_lossy().into_owned();
+        let sizes = std::fs::read_to_string(dir.join("sizes.txt")).unwrap_or_default();
+        let size_of = |name: &str| {
+            sizes.lines().find_map(|line| {
+                let mut words = line.split_whitespace();
+                if words.next() != Some(name) {
+                    return None;
+                }
+                let n: Vec<f32> = words.filter_map(|w| w.parse().ok()).collect();
+                (n.len() == 3).then(|| [n[0], n[1], n[2]])
+            })
+        };
+        for file in files.flatten() {
+            let path = file.path();
+            let (Some(stem), true) = (
+                path.file_stem().and_then(|s| s.to_str()),
+                path.extension().is_some_and(|e| e == "glb"),
+            ) else {
+                continue;
+            };
+            out.push(CityModel {
+                key: format!("fetched/city/{city}/parts/{stem}.glb"),
+                label: capitalized(&stem.replace('_', " ")),
+                city: city.clone(),
+                size: size_of(stem),
+            });
+        }
+    }
+    out.sort_by(|a, b| (&a.city, !a.building(), &a.label).cmp(&(&b.city, !b.building(), &b.label)));
+    out
+}
+
+/// Where a click would put the tool's model for a cursor on `hit`: standing on the point (a
+/// deck, the ground, the water), on the fine grid unless `exact`, turned by the tool's
+/// quarter turns. With "Vary" on, each one is also turned a few degrees and made a few
+/// percent bigger or smaller, so a row of the same house is not a row of copies.
+pub fn model_at(tool: &BuildTool, hit: DVec3, exact: bool) -> Transform {
+    let mut at = hit;
+    if !exact {
+        at.x = (at.x / kit::FINE).round() * kit::FINE;
+        at.z = (at.z / kit::FINE).round() * kit::FINE;
+    }
+    let mut yaw = tool.turns as f32 * std::f32::consts::FRAC_PI_2;
+    let mut scale = 1.0;
+    if tool.variant != 0 {
+        let unit = |shift: u32| ((tool.variant >> shift) % 1000) as f32 / 999.0 - 0.5;
+        yaw += unit(4) * 0.14;
+        scale += unit(14) * 0.12;
+    }
+    Transform::from_translation(at)
+        .with_rotation(Quat::from_rotation_y(yaw))
+        .with_scale(Vec3::splat(scale))
+}
+
+/// Place generated model `key` at `at`, as one undo step.
+pub fn place_model(
+    world: &mut World,
+    editor: &mut Editor,
+    key: &str,
+    at: Transform,
+) -> Option<Entity> {
+    let t = editor::now(world);
+    let e = match crate::models::spawn_copy(world, key, at, None) {
+        Ok(e) => e,
+        Err(err) => {
+            editor.error(t, format!("Could not place {key}: {err}"));
+            return None;
+        }
+    };
+    let saved = scene_ops::save_entity(world, e);
+    editor.history.record(
+        world,
+        Command::Spawned {
+            saved,
+            parent: None,
+        },
+        t,
+    );
+    let name = crate::models::display_name(key);
+    editor.info(
+        t,
+        format!("Placed a {name} · Ctrl+click takes it out, Ctrl+Z undoes"),
+    );
+    // The next one of a varied row is a different one.
+    let variant = &mut editor.build.variant;
+    if *variant != 0 {
+        *variant = variant.wrapping_mul(1_664_525).wrapping_add(1_013_904_223) | 1;
+    }
+    Some(e)
+}
+
+/// The model itself as the ghost under the cursor: in the world but not in the scene (never
+/// saved, never picked).
+fn model_ghost(world: &mut World, key: &str, at: Transform) -> Option<Entity> {
+    let root = crate::models::spawn_copy(world, key, at, None).ok()?;
+    let mut stack = vec![root];
+    while let Some(e) = stack.pop() {
+        if let Some(children) = world.get::<Children>(e) {
+            stack.extend(children.iter());
+        }
+        world.entity_mut(e).remove::<InScene>().insert(EditorOnly);
+    }
+    world
+        .entity_mut(root)
+        .remove::<(scene_ops::SceneOrder, crate::models::Model)>()
+        .insert(Name::new("Build ghost"));
+    Some(root)
+}
+
+/// The placed model `e` is part of (its root), for Ctrl+click.
+pub fn model_of(world: &World, mut e: Entity) -> Option<Entity> {
+    loop {
+        if world.get::<crate::models::Model>(e).is_some() && world.get::<InScene>(e).is_some() {
+            return Some(e);
+        }
+        e = world.get::<ChildOf>(e)?.parent();
+    }
+}
+
 fn span_piece(tool: &BuildTool, a: DVec3, b: DVec3) -> Option<(KitPiece, Transform)> {
     let info = kit::find(tool.piece)?;
     let cover = tool
@@ -1693,9 +1860,13 @@ pub fn checks(world: &mut World, b: Entity, people: &[Person]) -> Vec<Check> {
     let placed = pieces(world, Some(b));
     let fl = floors(&placed);
     let cells: usize = fl.values().map(Vec::len).sum();
+    // A bare raft is a deck to build on, not a house with something missing.
+    let bare = cells == 0 && placed.iter().any(|p| p.piece.key == "raft");
     out.push(check(
-        cells > 0,
-        if cells > 0 {
+        cells > 0 || bare,
+        if bare {
+            "A bare raft: build on it like on land (a floor or paving makes it a room)".into()
+        } else if cells > 0 {
             format!(
                 "Room {} : {} m² on {} storey{}",
                 room.name,
@@ -1707,7 +1878,7 @@ pub fn checks(world: &mut World, b: Entity, people: &[Person]) -> Vec<Check> {
             "No floor yet: floors make the room people live and work in".into()
         },
     ));
-    let yard = is_yard(&placed);
+    let yard = is_yard(&placed) || bare;
     if !yard {
         let mut outside = 0;
         let doors = placed.iter().filter(|p| p.piece.key == "door").count();
@@ -2411,6 +2582,10 @@ type Ghost = (Transform, Vec<(KitPiece, Transform)>, String);
 
 /// What the ghost shows: pieces in its frame.
 fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
+    if let Some(key) = &tool.model {
+        // (The model itself is the ghost: see `update_ghost`.)
+        return Some((tool.model_hover?, Vec::new(), format!("model:{key}")));
+    }
     if tool.blueprint.is_some() {
         let root = tool.bp_hover?;
         let plan = crate::town_blueprints::plan_varied(
@@ -2504,9 +2679,17 @@ fn update_ghost(world: &mut World, tool: &mut BuildTool) {
     };
     if tool.ghost.as_ref().is_none_or(|(_, k)| *k != key) {
         clear_ghost(world, tool);
-        let root = world
-            .spawn((EditorOnly, root_at, Name::new("Build ghost")))
-            .id();
+        let root = match key.strip_prefix("model:") {
+            Some(model) => model_ghost(world, model, root_at),
+            None => Some(
+                world
+                    .spawn((EditorOnly, root_at, Name::new("Build ghost")))
+                    .id(),
+            ),
+        };
+        let Some(root) = root else {
+            return;
+        };
         for (piece, at) in items {
             world.spawn((EditorOnly, KitGhost, piece, at, ChildOf(root)));
         }
@@ -2639,8 +2822,8 @@ pub fn brush(
     if ctrl {
         editor.build.hover = None;
         clear_ghost(world, &mut editor.build);
-        let picked =
-            crate::picking::pick_mesh(world, origin, dir).and_then(|(e, _)| piece_of(world, e));
+        let picked = crate::picking::pick_mesh(world, origin, dir)
+            .and_then(|(e, _)| piece_of(world, e).or_else(|| model_of(world, e)));
         editor.build.doomed = picked;
         if let Some(e) = picked {
             outline_piece(world, e);
@@ -2662,6 +2845,30 @@ pub fn brush(
         clear_ghost(world, &mut editor.build);
         return;
     };
+    if let Some(key) = editor.build.model.clone() {
+        editor.build.hover = None;
+        editor.build.span_from = None;
+        let mut at = model_at(&editor.build, hit, shift);
+        // On open water it floats: a quarter of its height under, 0.4 m at most (a skiff
+        // draws a hand's breadth, a cargo boat more).
+        if let Some(level) = water_level(world, hit)
+            && hit.y <= level + 0.02
+        {
+            let models = editor.build.models.as_deref().unwrap_or_default();
+            let tall = models
+                .iter()
+                .find(|m| m.key == key)
+                .and_then(|m| m.size)
+                .map_or(1.0, |s| s[1] as f64);
+            at.translation.y = level - (0.25 * tall).min(0.4);
+        }
+        editor.build.model_hover = Some(at);
+        update_ghost(world, &mut editor.build);
+        if response.clicked() {
+            place_model(world, editor, &key, at);
+        }
+        return;
+    }
     if editor.build.blueprint.is_some() {
         editor.build.hover = None;
         editor.build.bp_hover = blueprint_at(world, &editor.build, hit, shift);
@@ -2777,6 +2984,57 @@ fn outline_piece(world: &mut World, e: Entity) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_models_are_found_by_city_with_their_sizes() {
+        let root = std::env::temp_dir().join(format!("town_models_{}", std::process::id()));
+        let parts = root.join("fetched/city/vantress/parts");
+        std::fs::create_dir_all(&parts).unwrap();
+        // Another texture size of the same parts, and a folder with no parts: not offered.
+        std::fs::create_dir_all(root.join("fetched/city/vantress/parts1k")).unwrap();
+        std::fs::create_dir_all(root.join("fetched/city/compare")).unwrap();
+        for name in ["tenement.glb", "crate_empty.glb", "skiff.glb", "sizes.txt"] {
+            std::fs::write(parts.join(name), b"").unwrap();
+        }
+        std::fs::write(root.join("fetched/city/vantress/parts1k/tenement.glb"), b"").unwrap();
+        std::fs::write(
+            parts.join("sizes.txt"),
+            "tenement 9.1 12.5 8.0\nskiff 1.4 0.9 4.2\n",
+        )
+        .unwrap();
+        let found = city_models(&root);
+        std::fs::remove_dir_all(&root).ok();
+        let labels: Vec<&str> = found.iter().map(|m| m.label.as_str()).collect();
+        // The building first, then the small things by name.
+        assert_eq!(labels, ["Tenement", "Crate empty", "Skiff"]);
+        assert_eq!(found[0].key, "fetched/city/vantress/parts/tenement.glb");
+        assert_eq!(found[0].size, Some([9.1, 12.5, 8.0]));
+        assert!(found[0].building() && !found[2].building());
+        assert_eq!(found[1].size, None);
+        // A machine without the folder has none.
+        assert!(city_models(&root.join("nowhere")).is_empty());
+    }
+
+    #[test]
+    fn a_model_stands_on_the_grid_and_varies_only_when_asked() {
+        let mut tool = BuildTool::default();
+        let at = model_at(&tool, DVec3::new(3.1, 0.6, -2.9), false);
+        assert_eq!(at.translation, DVec3::new(3.0, 0.6, -3.0));
+        assert_eq!(at.scale, Vec3::ONE);
+        assert_eq!(at.rotation, Quat::IDENTITY);
+        // Shift keeps the point; R turns it a quarter.
+        tool.turns = 1;
+        let at = model_at(&tool, DVec3::new(3.1, 0.6, -2.9), true);
+        assert_eq!(at.translation, DVec3::new(3.1, 0.6, -2.9));
+        assert!((at.rotation.to_euler(EulerRot::YXZ).0 - std::f32::consts::FRAC_PI_2).abs() < 1e-5);
+        // Varied: a few degrees and a few percent, never more.
+        for v in [1u32, 77_777, 4_000_000_001] {
+            tool.variant = v;
+            let at = model_at(&tool, DVec3::ZERO, false);
+            let turn = at.rotation.to_euler(EulerRot::YXZ).0 - std::f32::consts::FRAC_PI_2;
+            assert!(turn.abs() <= 0.071 && (at.scale.x - 1.0).abs() <= 0.061);
+        }
+    }
 
     #[test]
     fn a_span_s_far_end_squares_up_when_nearly_square() {

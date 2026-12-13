@@ -855,6 +855,17 @@ pub(crate) fn prop(world: &mut World, name: &str, at: DVec3, yaw: f64) {
 /// `yaw` and scaled, if this machine has it. Parts are combined where they are placed: an
 /// empty crate and a heap of lotus roots, a basket and its fish.
 pub(crate) fn part(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f32) {
+    part_at(world, name, at, yaw, scale);
+}
+
+/// [`part`], handing back the model's root where this machine has it.
+pub(crate) fn part_at(
+    world: &mut World,
+    name: &str,
+    at: DVec3,
+    yaw: f64,
+    scale: f32,
+) -> Option<Entity> {
     let root = world
         .get_resource::<engine::assets::AssetServer>()
         .map(|s| s.root())
@@ -869,13 +880,17 @@ pub(crate) fn part(world: &mut World, name: &str, at: DVec3, yaw: f64, scale: f3
         }
     }
     if !root.join(&key).exists() {
-        return;
+        return None;
     }
     let t = Transform::from_translation(at)
         .with_rotation(Quat::from_rotation_y(yaw as f32))
         .with_scale(Vec3::splat(scale));
-    if let Err(e) = crate::models::spawn_copy(world, &key, t, None) {
-        engine::core::log::warn!("vantress: {key}: {e}");
+    match crate::models::spawn_copy(world, &key, t, None) {
+        Ok(e) => Some(e),
+        Err(e) => {
+            engine::core::log::warn!("vantress: {key}: {e}");
+            None
+        }
     }
 }
 
@@ -906,6 +921,231 @@ fn mouse(at: egui::Pos2, pressed: bool) -> Vec<egui::Event> {
             modifiers: egui::Modifiers::NONE,
         },
     ]
+}
+
+/// Place generated model `name` of Vantress's parts at `at`, turned `turns` quarters, the way
+/// a click in the Build tool does (`None` on a machine without the models).
+fn put(world: &mut World, editor: &mut Editor, name: &str, at: DVec3, turns: u8) -> Option<Entity> {
+    let key = format!("fetched/city/vantress/parts/{name}.glb");
+    let root = world
+        .get_resource::<engine::assets::AssetServer>()
+        .map(|s| s.root())
+        .unwrap_or_default();
+    if !root.join(&key).exists() {
+        return None;
+    }
+    editor.build.model = Some(key.clone());
+    editor.build.turns = turns;
+    let t = crate::town::model_at(&editor.build, at, false);
+    crate::town::place_model(world, editor, &key, t)
+}
+
+/// A corner of Vantress built by hand from the generated models (440 to 446): bare rafts, a
+/// tenement that follows the cursor and is placed with a real click, a row of houses, then
+/// stalls, lamps, goods and boats the same way, a tavern over the channel with a bridge and
+/// lantern strings to it, the quay walked along, and the corner at dusk.
+/// `VANTRESS_ONLY` picks shots, `VANTRESS_WAIT` the frames before each.
+pub fn kit_models(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::editor::Tool;
+    use crate::shots_vantress::DECK;
+    let v = DVec3::new;
+    let wait = std::env::var("VANTRESS_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let l = Style::Lacquer;
+    // Where the first house goes: on the quay's west raft, its back to the south edge.
+    let first = v(-6.75, DECK, 2.25);
+    // (The afternoon sun stands in the north-east: the houses look north and the views are
+    // taken from the north-east and the east, with the light.)
+    let overview = (v(33.0, 16.5, -27.5), v(-1.5, 2.5, -7.5));
+    let only = std::env::var("VANTRESS_ONLY").unwrap_or_default();
+    let steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            viewport_only(world);
+            crate::editor::new_scene(world, editor);
+            crate::scene_ops::clear_scene(world);
+            editor.history.clear();
+            editor.selection.clear();
+            editor.build.town = "vantress".into();
+            editor.grid = false;
+            editor.icons = false;
+            lake(world, v(0.0, 0.0, 0.0), 0.0);
+            // A quay of three rafts, and a fourth over a 12 m channel to the north.
+            for at in [
+                v(-12.0, DECK, 0.0),
+                v(0.0, DECK, 0.0),
+                v(12.0, DECK, 0.0),
+                v(0.0, DECK, -24.0),
+            ] {
+                stamp_varied(world, editor, "raft", [3, 3, 0], l, None, at, 0, 0);
+            }
+            crate::shots_vantress_city::sump_water(world);
+            editor.build.building = None;
+        })),
+        Step::Wait(3),
+        Step::Do(Box::new(|world, _| hold_hour(world, 15.5))),
+        Step::Tool(Tool::Build),
+        // "Vary" on, the tenement picked, turned to look north over the channel.
+        Step::Do(Box::new(move |_, editor| {
+            editor.build.variant = 1;
+            editor.build.turns = 2;
+            editor.build.blueprint = None;
+            editor.build.model = Some("fetched/city/vantress/parts/tenement.glb".into());
+        })),
+        Step::Camera(overview.0, overview.1),
+        Step::Wait(8),
+        Step::Do(Box::new(move |world, editor| {
+            let at = screen(editor, first);
+            inject(world, vec![egui::Event::PointerMoved(at)]);
+        })),
+        Step::Wait(wait),
+        Step::Shot("440_bare_rafts_and_a_tenement_under_the_cursor"),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, mouse(screen(editor, first), true));
+        })),
+        Step::Wait(2),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, mouse(screen(editor, first), false));
+        })),
+        Step::Wait(2),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, vec![egui::Event::PointerGone]);
+            // If the script's click missed (a window too small for the view), place it the
+            // way the click does.
+            let placed = {
+                let mut models = world.query_filtered::<(), (
+                    With<crate::models::Model>,
+                    With<crate::scene_ops::InScene>,
+                )>();
+                models.iter(world).count()
+            };
+            if placed == 0 {
+                engine::core::log::warn!("kit_models: the click placed no model");
+                put(world, editor, "tenement", first, 2);
+            }
+        })),
+        Step::Wait(wait),
+        Step::Shot("441_one_click_a_tenement"),
+        // Four more clicks: a row of houses along the quay, no two alike.
+        Step::Do(Box::new(move |world, editor| {
+            for (name, x) in [
+                ("house_crooked", -14.0),
+                ("shop_house", 1.5),
+                ("town_house", 9.0),
+                ("house_narrow", 15.0),
+            ] {
+                put(world, editor, name, v(x, DECK, 2.25), 2);
+            }
+        })),
+        Step::Wait(wait),
+        Step::Shot("442_four_more_clicks_a_row_of_houses"),
+        // The small things the same way: stalls and lamps on the quay, goods at the doors,
+        // boats on the water (they float where they are clicked).
+        Step::Do(Box::new(move |world, editor| {
+            editor.build.variant = 0;
+            let quay: [(&str, f64, f64, u8); 17] = [
+                ("market_stall", 1.25, -2.75, 2),
+                ("market_stall_blue", 5.0, -3.0, 2),
+                ("lantern_post", -16.5, -5.25, 2),
+                ("lantern_post", -3.5, -5.25, 2),
+                ("lantern_post", 8.25, -5.25, 2),
+                ("lantern_post", 17.0, -5.25, 2),
+                ("cask", -11.0, -1.75, 0),
+                ("cask", -10.25, -2.25, 1),
+                ("rice_sack", -9.75, -1.5, 0),
+                ("crate_empty", -2.75, -1.75, 1),
+                ("basket", -1.75, -4.75, 0),
+                ("fish", -1.75, -4.75, 0),
+                ("rain_jar", -17.0, -1.5, 0),
+                ("planter_box", 11.75, -1.5, 0),
+                ("handcart", 12.5, -3.75, 1),
+                ("greens", 12.5, -3.75, 1),
+                ("chain_winch", 16.75, -2.0, 3),
+            ];
+            for (name, x, z, turns) in quay {
+                let up = match name {
+                    "fish" => 0.25,
+                    "greens" => 0.69,
+                    _ => 0.0,
+                };
+                put(world, editor, name, v(x, DECK + up, z), turns);
+            }
+            put(world, editor, "skiff", v(-9.0, -0.22, -7.25), 0);
+            put(world, editor, "cargo_boat", v(11.0, -0.4, -7.75), 1);
+            put(world, editor, "skiff", v(-3.0, -0.22, -16.75), 0);
+        })),
+        Step::Wait(wait),
+        Step::Shot("443_stalls_lamps_goods_and_boats_the_same_way"),
+        // Over the channel: a tavern on its own raft, a pile bridge with lanterns to it (two
+        // clicks), a string of lanterns from the tenement to its gable and washing along
+        // the quay (two clicks each).
+        Step::Do(Box::new(move |world, editor| {
+            editor.build.variant = 1_013_904_223;
+            put(world, editor, "tavern", v(-1.25, DECK, -24.75), 0);
+            editor.build.variant = 0;
+            put(world, editor, "lantern_post", v(4.75, DECK, -18.75), 0);
+            put(world, editor, "cask", v(3.5, DECK, -20.5), 0);
+            put(world, editor, "cask", v(4.25, DECK, -21.25), 1);
+            put(world, editor, "rain_jar", v(5.0, DECK, -28.5), 0);
+            editor.build.model = None;
+            editor.build.style = Style::Lacquer;
+            editor.build.cover = None;
+            editor.build.span_from = None;
+            editor.build.piece = "pile_bridge";
+            editor.build.kind = 1;
+            crate::town::span(world, editor, v(4.5, DECK, -5.5), v(4.5, DECK, -18.5));
+            editor.build.piece = "line";
+            editor.build.kind = 2;
+            crate::town::span(
+                world,
+                editor,
+                v(-6.75, DECK + 8.2, -1.2),
+                v(-1.25, DECK + 7.4, -19.6),
+            );
+            editor.build.kind = 1;
+            crate::town::span(
+                world,
+                editor,
+                v(-10.6, DECK + 5.2, -1.3),
+                v(-2.9, DECK + 5.4, -1.9),
+            );
+            editor.build.kind = 2;
+            crate::town::span(
+                world,
+                editor,
+                v(5.6, DECK + 5.6, -1.9),
+                v(12.9, DECK + 6.2, -1.2),
+            );
+        })),
+        Step::Wait(wait),
+        Step::Shot("444_a_tavern_over_the_channel_a_bridge_and_lantern_strings"),
+        Step::Tool(Tool::Select),
+        // Along the quay at eye height, toward the west.
+        Step::Camera(v(17.2, DECK + 1.7, -4.4), v(-8.0, DECK + 3.6, -1.6)),
+        Step::Wait(wait),
+        Step::Shot("445_the_quay_walked_along"),
+        Step::Do(Box::new(|world, _| hold_hour(world, 18.6))),
+        Step::Camera(v(12.5, 2.0, -13.5), v(-4.5, 4.6, -1.0)),
+        Step::Wait(wait),
+        Step::Shot("446_the_corner_at_dusk_from_a_boat"),
+    ];
+    // `VANTRESS_ONLY` ("441,445") takes only those pictures: the others' waits go too.
+    let wanted =
+        |name: &str| only.is_empty() || only.split(',').any(|n| name.starts_with(n.trim()));
+    let mut kept: Vec<Step> = Vec::new();
+    for step in steps {
+        if let Step::Shot(name) = &step
+            && !wanted(name)
+        {
+            if matches!(kept.last(), Some(Step::Wait(n)) if *n == wait) {
+                kept.pop();
+            }
+            continue;
+        }
+        kept.push(step);
+    }
+    ShotScript::new(dir, kept)
 }
 
 /// The Build tool's two-click pieces (`--script kit_spans`, shots 430 on): five rafts with

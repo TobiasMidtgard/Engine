@@ -235,6 +235,7 @@ fn main() {
             Some("kit_compare") => shots_kit::kit_compare(dir),
             Some("kit_village") => shots_kit::kit_village(dir),
             Some("kit_spans") => shots_kit::kit_spans(dir),
+            Some("kit_models") => shots_kit::kit_models(dir),
             Some("vantress") => shots_vantress::vantress(dir),
             Some("vantress_rafts") => shots_vantress::rafts(dir),
             Some("vantress_city") => {
