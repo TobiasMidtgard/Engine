@@ -3099,7 +3099,7 @@ pub(crate) fn live_days(
             let mut ctx = w.nav.ctx(&w.world, ground, water);
             let mut walkable = |p: DVec3| {
                 let y = deep(p).map_or_else(|| ground.height(p).unwrap_or(p.y), |(_, s)| s + 0.5);
-                let (h, ok) = ctx.sample(DVec3::new(p.x, y, p.z));
+                let (h, ok) = ctx.sample_lip(DVec3::new(p.x, y, p.z));
                 ok.then_some(h)
             };
             law.waterside.tend(

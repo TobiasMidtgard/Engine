@@ -122,6 +122,9 @@ struct Chunk {
     /// Height above `base` per cell and surface (`LAYERS` per cell, lowest first).
     h: Vec<f32>,
     walk: Vec<bool>,
+    /// Left out only for being on the lip over deep water (see `build_chunk`): a place to
+    /// stand at the edge (to fish, to sit), not a way to walk along.
+    lip: Vec<bool>,
     /// Surfaces per cell (at least one: the ground or what stands on it).
     layers: Vec<u8>,
     /// The ground under the chunk and its margin, as `build_chunk` sampled it: kept so a
@@ -140,6 +143,7 @@ impl Chunk {
         for l in 0..c.n {
             c.h[l] = self.base + self.h[i * LAYERS + l] as f64;
             c.walk[l] = self.walk[i * LAYERS + l];
+            c.lip[l] = self.lip[i * LAYERS + l];
         }
         c
     }
@@ -155,6 +159,8 @@ pub struct Column {
     pub h: [f64; LAYERS],
     /// Whether a body fits there (the first `n`).
     pub walk: [bool; LAYERS],
+    /// Not walkable only for being on the lip over deep water (the first `n`).
+    pub lip: [bool; LAYERS],
 }
 
 impl Column {
@@ -820,6 +826,7 @@ impl<'a> NavCtx<'a> {
             base,
             h: vec![0.0; cells * LAYERS],
             walk: vec![false; cells * LAYERS],
+            lip: vec![false; cells * LAYERS],
             layers: vec![0; cells],
             ground: Vec::new(),
         };
@@ -835,6 +842,7 @@ impl<'a> NavCtx<'a> {
                 for l in 0..counts[i] as usize {
                     let h = cols[i][l];
                     let mut ok = !wet[i][l];
+                    let mut lip = false;
                     // Not on the lip over deep water: a cell beside one that drops more than
                     // a step into deep water (a deck's, a bridge's or a quay's edge) is left
                     // out, so ways keep a body's width from the edge, not along it.
@@ -846,6 +854,7 @@ impl<'a> NavCtx<'a> {
                                 .find(|&m| cols[j][m] <= h + step);
                             if floor.is_some_and(|m| cols[j][m] < h - step && wet[j][m]) {
                                 ok = false;
+                                lip = true;
                                 break;
                             }
                         }
@@ -879,6 +888,11 @@ impl<'a> NavCtx<'a> {
                     }
                     chunk.h[o * LAYERS + l] = (h - base) as f32;
                     chunk.walk[o * LAYERS + l] = ok;
+                    // A lip with room for a body is somewhere to stand.
+                    chunk.lip[o * LAYERS + l] = lip && {
+                        let (x, z) = self.cell_center(cx0 + sx, cz0 + sz);
+                        !self.crowded(DVec3::new(x, h, z), &mut near)
+                    };
                 }
             }
         }
@@ -985,6 +999,15 @@ impl<'a> NavCtx<'a> {
     pub fn sample(&mut self, p: DVec3) -> (f64, bool) {
         let (x, z) = self.cell_of(p);
         self.cell_at(x, z, p.y)
+    }
+
+    /// Like [`Self::sample`], but the lip over deep water counts as somewhere to stand (the
+    /// water's edge, where people fish and sit; ways keep off it).
+    pub fn sample_lip(&mut self, p: DVec3) -> (f64, bool) {
+        let (x, z) = self.cell_of(p);
+        let c = self.cell(x, z);
+        c.level(p.y)
+            .map_or((0.0, false), |l| (c.h[l], c.walk[l] || c.lip[l]))
     }
 
     /// Is `p` on a walkable surface (within a meter of `p.y`)?
