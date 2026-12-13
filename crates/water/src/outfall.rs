@@ -4,7 +4,9 @@
 //! Put a [`WaterOutfall`] on the entity of a drain pipe, culvert or gutter spout: it pours
 //! along the entity's +Z and lands [`WaterOutfall::reach_m`] out from it on the water below.
 //! [`outfall_system`] gathers the nearest ones round the camera into [`Outfalls`] each frame
-//! for the renderer, which colours the water toward what each lets out ([`Waste`]).
+//! for the renderer, which colours the water toward what each lets out ([`Waste`]). One
+//! with an [`OutfallMouth`] over the water is seen pouring: a rope of its waste water arcs
+//! out of the pipe and falls in, drawn with the falls ([`Outfalls::falls`]).
 //!
 //! The plume is a turbulent wake in still water: it widens about a sixth of a meter for
 //! every meter it runs (a jet's spread, Fischer et al. 1979, "Mixing in Inland and Coastal
@@ -15,7 +17,10 @@ use engine_core::math::{DVec3, Vec2, Vec3};
 use engine_core::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::body::WaterOptics;
+use std::sync::Arc;
+
+use crate::body::{WaterBody, WaterOptics};
+use crate::flow::{FALL_POINTS, FallPoint, Falls, Lip};
 
 /// Drains drawn at once (the nearest ones).
 pub const MAX_OUTFALLS: usize = 16;
@@ -121,6 +126,13 @@ pub struct WaterOutfall {
     pub reach_m: f32,
 }
 
+/// Where a [`WaterOutfall`]'s water leaves its pipe, in the entity's own frame (meters): the
+/// bottom of the bore at its open end. With one, the drain is seen pouring: a stream of its
+/// waste arcs out along +Z and falls to the water below ([`pour_of`]), boiling where it
+/// lands. Without one (a drain under the water) it only stains the water.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct OutfallMouth(pub Vec3);
+
 impl Default for WaterOutfall {
     fn default() -> Self {
         Self {
@@ -161,12 +173,95 @@ pub struct NearOutfall {
     /// The way it pours, flat, unit length.
     pub out: Vec2,
     pub outfall: WaterOutfall,
+    /// Its mouth (world, [`OutfallMouth`]), where it pours from.
+    pub mouth: Option<DVec3>,
 }
 
 /// The drains nearest the camera this frame, nearest first, at most [`MAX_OUTFALLS`].
 #[derive(Resource, Debug, Clone, Default)]
 pub struct Outfalls {
     pub near: Vec<NearOutfall>,
+    /// The streams pouring from those with a mouth over the water, as falls for the renderer
+    /// to draw with the rest ([`Falls::waste`]): a new `Arc` only when they change.
+    pub falls: Arc<Falls>,
+}
+
+/// Turbulence of the water leaving a drain's mouth (see [`Lip::turbulence`]): a rough,
+/// half-full pipe, not a smooth brink; it frays and whitens within a hand's fall.
+const POUR_TURBULENCE: f32 = 0.12;
+/// Angle below level a drain pours at, radians (its pipe runs down to the mouth).
+const POUR_LAUNCH: f32 = 0.12;
+/// Least water drawn over a stream's width, m²/s: a small house drain's few liters a second
+/// over its few centimeters fall as a rope of water, not a see-through thread.
+const POUR_LEAST_Q: f32 = 0.08;
+
+/// The stream pouring out of `o` from `mouth` (world) along `out` down to the water at
+/// height `level`: its lip and its path down ([`FALL_POINTS`] stretches). None when the
+/// mouth is under the water or only a few centimeters over it (it wells up, not pours).
+pub fn pour_of(
+    o: &WaterOutfall,
+    mouth: DVec3,
+    out: Vec2,
+    level: f64,
+) -> Option<(Lip, Vec<FallPoint>)> {
+    let drop = (mouth.y - level) as f32;
+    if drop < 0.04 || o.flow_l_s <= 0.0 {
+        return None;
+    }
+    let flow = o.flow_l_s * 1e-3;
+    // Out of a pipe running part full: about a meter a second, a little more for more water
+    // (Manning's velocity goes with the depth to the 2/3); as wide as the stream in its bore.
+    let speed = (0.7 * (o.flow_l_s / 2.0).powf(0.3)).clamp(0.5, 2.0);
+    let width = (0.05 + 0.025 * o.flow_l_s.sqrt()).clamp(0.06, 0.25);
+    let lip = Lip {
+        top: mouth,
+        dir: out,
+        speed,
+        q: (flow / width).max(POUR_LEAST_Q),
+        drop,
+        width,
+        launch: POUR_LAUNCH,
+        turbulence: POUR_TURBULENCE,
+    };
+    // Free fall from the mouth to the water.
+    const G: f32 = 9.81;
+    let v0 = lip.launch_velocity();
+    let t_end = (v0.y + (v0.y * v0.y + 2.0 * G * drop).sqrt()) / G;
+    let path = (0..=FALL_POINTS)
+        .map(|k| {
+            let t = t_end * k as f32 / FALL_POINTS as f32;
+            let p = Vec3::new(v0.x * t, v0.y * t - 0.5 * G * t * t, v0.z * t);
+            let mut pos = mouth + p.as_dvec3();
+            if k == FALL_POINTS {
+                pos.y = level;
+            }
+            FallPoint {
+                pos,
+                vel: Vec3::new(v0.x, v0.y - G * t, v0.z),
+                t,
+                rock: Vec3::ZERO,
+            }
+        })
+        .collect();
+    Some((lip, path))
+}
+
+/// The surface height of the water under `p` (world): the highest visible body whose extent
+/// holds it and whose surface is below `under`.
+fn water_under<'a>(
+    p: DVec3,
+    under: f64,
+    bodies: impl Iterator<Item = (&'a WaterBody, &'a GlobalTransform)>,
+) -> Option<f64> {
+    bodies
+        .filter(|(b, _)| b.visible)
+        .filter_map(|(b, g)| {
+            let c = g.translation();
+            let l = g.rotation().inverse() * (p - c).as_vec3();
+            let local = Vec2::new(l.x, l.z);
+            (b.extent.contains_local(local) && c.y < under).then_some(c.y)
+        })
+        .max_by(f64::total_cmp)
 }
 
 /// Gathers the nearest drains round the camera into [`Outfalls`].
@@ -178,28 +273,68 @@ pub fn outfall_system(
             Without<engine_render::ExtraView>,
         ),
     >,
-    drains: Query<(&WaterOutfall, &GlobalTransform)>,
+    drains: Query<(&WaterOutfall, &GlobalTransform, Option<&OutfallMouth>)>,
+    bodies: Query<(&WaterBody, &GlobalTransform)>,
     mut outfalls: ResMut<Outfalls>,
 ) {
     outfalls.near.clear();
-    // `ENGINE_WATER_NO_OUTFALLS=1`: no stains (for before-and-after pictures).
-    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *OFF.get_or_init(|| std::env::var("ENGINE_WATER_NO_OUTFALLS").is_ok_and(|v| v == "1")) {
-        return;
-    }
-    if let Some(eye) = cameras.iter().next().map(|g| g.translation()) {
+    // `ENGINE_WATER_NO_OUTFALLS=1`: no stains (for before-and-after pictures);
+    // `ENGINE_WATER_NO_POURS=1`: stains, but no streams pouring.
+    static OFF: std::sync::OnceLock<(bool, bool)> = std::sync::OnceLock::new();
+    let (off, no_pours) = *OFF.get_or_init(|| {
+        let on = |k: &str| std::env::var(k).is_ok_and(|v| v == "1");
+        (on("ENGINE_WATER_NO_OUTFALLS"), on("ENGINE_WATER_NO_POURS"))
+    });
+    if !off && let Some(eye) = cameras.iter().next().map(|g| g.translation()) {
         outfalls.near = nearest(eye, drains.iter());
+    }
+    let mut falls = Falls::default();
+    for n in outfalls.near.iter().filter(|_| !no_pours) {
+        let Some(mouth) = n.mouth else { continue };
+        let Some(level) = water_under(n.at, mouth.y, bodies.iter()) else {
+            continue;
+        };
+        let Some((lip, path)) = pour_of(&n.outfall, mouth, n.out, level) else {
+            continue;
+        };
+        let waste = 1.0 + n.outfall.waste.index() as f32;
+        falls.lips.push(lip);
+        falls.paths.push(path);
+        falls.sides.push([false, false]);
+        falls.waste.push(waste);
+    }
+    // The renderer builds its strips again whenever this changes (it keys on the `Arc`).
+    if falls.lips != outfalls.falls.lips || falls.waste != outfalls.falls.waste {
+        for (lip, waste) in falls.lips.iter().zip(&falls.waste) {
+            tracing::debug!(
+                "drain pouring at {:.1} {:.2} {:.1} toward {:.2} {:.2}: waste {waste}, \
+                 falls {:.2} m",
+                lip.top.x,
+                lip.top.y,
+                lip.top.z,
+                lip.dir.x,
+                lip.dir.y,
+                lip.drop
+            );
+        }
+        outfalls.falls = Arc::new(falls);
     }
 }
 
 /// The drains nearest `eye` (on the flat), nearest first, at most [`MAX_OUTFALLS`].
 pub fn nearest<'a>(
     eye: DVec3,
-    drains: impl Iterator<Item = (&'a WaterOutfall, &'a GlobalTransform)>,
+    drains: impl Iterator<
+        Item = (
+            &'a WaterOutfall,
+            &'a GlobalTransform,
+            Option<&'a OutfallMouth>,
+        ),
+    >,
 ) -> Vec<NearOutfall> {
     let mut near: Vec<(f64, NearOutfall)> = drains
-        .filter(|(o, _)| o.flow_l_s > 0.0)
-        .filter_map(|(o, g)| {
+        .filter(|(o, ..)| o.flow_l_s > 0.0)
+        .filter_map(|(o, g, mouth)| {
             let dir = g.rotation() * Vec3::Z;
             let out = Vec2::new(dir.x, dir.z).try_normalize().unwrap_or(Vec2::X);
             let at =
@@ -211,6 +346,7 @@ pub fn nearest<'a>(
                     at,
                     out,
                     outfall: *o,
+                    mouth: mouth.map(|m| g.translation() + (g.rotation() * m.0).as_dvec3()),
                 },
             ))
         })
@@ -226,6 +362,30 @@ pub fn nearest<'a>(
 mod tests {
     use super::*;
     use engine_core::math::Quat;
+
+    #[test]
+    fn a_drain_over_the_water_pours_down_to_it() {
+        let mouth = DVec3::new(10.0, 1.3, -4.0);
+        let small = WaterOutfall::new(Waste::Sewage, 2.0);
+        let big = WaterOutfall::new(Waste::Tannery, 14.0);
+        let (lip, path) = pour_of(&small, mouth, Vec2::X, 1.0).expect("pours");
+        assert_eq!(path.len(), FALL_POINTS + 1);
+        assert_eq!(path[0].pos, mouth);
+        let foot = path.last().unwrap();
+        // Down to the water, out the way it faces, a hand's breadth or so.
+        assert!((foot.pos.y - 1.0).abs() < 1e-9);
+        let out = foot.pos.x - mouth.x;
+        assert!(out > 0.05 && out < 0.5, "lands {out} m out");
+        assert!(foot.pos.z == mouth.z);
+        assert!(path.windows(2).all(|w| w[1].pos.y <= w[0].pos.y));
+        assert!((lip.drop - 0.3).abs() < 1e-4);
+        // More water: a wider, faster stream.
+        let (big_lip, _) = pour_of(&big, mouth, Vec2::X, 1.0).unwrap();
+        assert!(big_lip.width > lip.width && big_lip.speed > lip.speed);
+        // Under the water, or only just over it, it wells up: no stream.
+        assert!(pour_of(&small, mouth, Vec2::X, 1.29).is_none());
+        assert!(pour_of(&small, mouth, Vec2::X, 1.5).is_none());
+    }
 
     #[test]
     fn a_bigger_drain_stains_further() {
@@ -273,7 +433,7 @@ mod tests {
             .collect();
         let near = nearest(
             DVec3::new(0.0, 30.0, 0.0),
-            drains.iter().map(|(o, g)| (o, g)),
+            drains.iter().map(|(o, g)| (o, g, None)),
         );
         assert_eq!(near.len(), MAX_OUTFALLS);
         assert!(near[0].at.x < near[1].at.x, "nearest first");
@@ -291,6 +451,6 @@ mod tests {
             WaterOutfall::default(),
             GlobalTransform::from(Transform::from_translation(DVec3::new(5000.0, 0.0, 0.0))),
         );
-        assert!(nearest(DVec3::ZERO, std::iter::once((&far.0, &far.1))).is_empty());
+        assert!(nearest(DVec3::ZERO, std::iter::once((&far.0, &far.1, None))).is_empty());
     }
 }

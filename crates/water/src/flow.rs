@@ -460,6 +460,10 @@ pub struct Falls {
     pub sides: Vec<[bool; 2]>,
     /// Where the stream runs into still water ([`FlowSim::mouths`]).
     pub mouths: Vec<(DVec3, Vec2, f32)>,
+    /// Per lip, what the water carries: 0 (or no entry) clean, else 1 + the index of its
+    /// [`Waste`](crate::outfall::Waste) (a drain's pour, [`crate::outfall`]): it falls the
+    /// colour of that waste, its froth dull with it.
+    pub waste: Vec<f32>,
 }
 
 /// How often a flow checks whether its water still moves, seconds of flow.
@@ -569,6 +573,7 @@ impl FlowSim {
             plunges,
             sides,
             mouths,
+            waste: Vec::new(),
         });
         self.since_falls = 0.0;
     }

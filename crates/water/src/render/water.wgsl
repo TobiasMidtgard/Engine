@@ -995,6 +995,14 @@ const GATHER_MATS: f32 = 0.6;
 const GATHER_SPARSE: f32 = 2.6;
 // How much of the wind a canal shut in between rafts and houses keeps off its water (fs_body).
 const CANAL_LEE: f32 = 0.8;
+// How far a drain's pour takes the colour of its waste (`fall_dirt`): its froth mostly so,
+// its glassy water nearly wholly, at this share of its froth's brightness.
+const POUR_TINT: f32 = 0.75;
+const POUR_MURK: f32 = 0.5;
+// How much less of a drain's stream is froth than a clean stream's (`fs_falls`).
+const POUR_GLASSY: f32 = 0.45;
+// How far a drain's stream fades into what is behind it, meters (it pours off a hull).
+const POUR_SOFT_M: f32 = 0.02;
 
 // The windrows' field at `a` across the wind and `b` along it (m): its rows run where it is
 // one half.
@@ -4144,6 +4152,7 @@ struct FallOut {
     @location(5) kind: f32,              // 2 splash clump; 1 spray cloud; -1 spray round a curtain; -2 wet rock under it; under a half a curtain, 0.45 where it slides down rock
     @location(6) edge: f32,              // 1 toward a side where the fall ends
     @location(7) jet: vec3<f32>,         // break-up length L_b (m), drop here (m), lip turbulence
+    @location(8) waste: f32,             // what the water carries: 0 clean, else 1 + its waste (`fall_dirt`)
 };
 
 @vertex
@@ -4171,6 +4180,13 @@ fn vs_falls(v: FallIn, @builtin(instance_index) layer: u32) -> FallOut {
     out.clip = frame.view_proj * vec4<f32>(out.rel, 1.0);
     out.normal = v.normal_frac.xyz;
     out.across = v.across_side.xyz;
+    out.waste = 0.0;
+    if (v.uv_speed.w < 0.5) {
+        // A curtain's across is level: its y carries the waste the water carries
+        // (`fall_strip`).
+        out.across.y = 0.0;
+        out.waste = v.across_side.y;
+    }
     out.look = vec4<f32>(v.rel_q.w, v.normal_frac.w, v.across_side.w, v.uv_speed.z);
     out.kind = v.uv_speed.w;
     out.edge = v.edge.x;
@@ -4361,6 +4377,26 @@ fn fall_splash(in: FallOut) -> vec4<f32> {
     return vec4<f32>(color * alpha, alpha);
 }
 
+// What a drain's stream carries (`FallOut::waste`: 0 clean, else 1 + its waste): its froth
+// takes the colour of the waste water, the light it sends back per band (its scatter colour
+// times its single-scattering albedo, squared for the many bounces in froth), mostly: rust
+// tan off a tannery, grey-beige off a sewer, milky off lime. w is 1 for a dirty stream.
+fn fall_dirt(waste: f32) -> vec4<f32> {
+    if (waste < 0.5) { return vec4<f32>(1.0, 1.0, 1.0, 0.0); }
+    return vec4<f32>(mix(vec3<f32>(1.0), waste_colour(waste), POUR_TINT), 1.0);
+}
+
+// The colour of a waste's water (1 + its index, as `FallOut::waste`) relative to white
+// froth: its scatter colour's hue times its single-scattering albedo squared.
+fn waste_colour(waste: f32) -> vec3<f32> {
+    let k = min(u32(max(waste - 0.5, 0.0)), 4u);
+    let wa = water.g.waste_absorb[k];
+    let ws = water.g.waste_scatter[k].rgb;
+    let hue = ws / max(max(ws.r, max(ws.g, ws.b)), 1e-6);
+    let albedo = wa.w / (wa.rgb + wa.w);
+    return hue * albedo * albedo;
+}
+
 // A ball of clear water held in the air (`crate::held`), on a camera-facing card: shaded as
 // the lump it stands for. It is a lens: what is behind it shows through flipped and small,
 // tinted by the water the light crosses; its skin mirrors the sky, most at the rim, and
@@ -4547,6 +4583,8 @@ fn froth_light(rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>) -> vec3<f32> {
 // haze of fine spray between them that thickens toward the foot. Seen edge-on it is
 // thicker (the look passes through more of it).
 fn fall_shell(in: FallOut) -> vec4<f32> {
+    // A drain's stream falls a hand's height: no envelope of spray round it.
+    if (in.waste > 0.5) { discard; }
     let q = in.look.x;
     let frac = in.look.y;
     let tau = in.uv.y;
@@ -4575,12 +4613,12 @@ fn fall_shell(in: FallOut) -> vec4<f32> {
     let size = vec2<f32>(textureDimensions(scene_color));
     let pix = vec2<i32>(clamp(in.clip.xy, vec2<f32>(0.0), size - 1.0));
     let z_scene = linear_depth(textureLoad(scene_depth, pix, 0));
-    alpha *= saturate((z_scene - max(view_depth(in.rel), 1e-3)) / 0.6);
+    alpha *= saturate((z_scene - max(view_depth(in.rel), 1e-3)) / mix(0.6, POUR_SOFT_M, step(0.5, in.waste)));
     alpha = min(alpha, mix(0.92, 0.97, heavy));
     if (alpha < 0.004) { discard; }
     var n = in.normal;
     if (dot(n, v) < 0.0) { n = -n; }
-    let color = apply_fog(froth_light(in.rel, n, v) * (0.75 + 0.35 * clumps + 0.2 * heavy), in.rel);
+    let color = apply_fog(froth_light(in.rel, n, v) * (0.75 + 0.35 * clumps + 0.2 * heavy) * fall_dirt(in.waste).rgb, in.rel);
     return vec4<f32>(color * alpha, alpha);
 }
 
@@ -4684,8 +4722,11 @@ fn fs_falls(in: FallOut) -> @location(0) vec4<f32> {
     // (A sheet on the rock lies a few centimeters off it: soft over far less.)
     // (Free falling, over 15 cm: a curtain a hand's width off the cliff is still a full
     // curtain, not half see-through as with a fade over half a meter.)
-    keep *= saturate((z_scene - z_frag) / mix(0.15, 0.03, rock));
-    alpha *= saturate((z_scene - z_frag) / mix(0.15, 0.03, rock));
+    // (A drain's stream pours a hand's width off the hull: soft over a couple of
+    // centimeters, or the wall behind it fades it away.)
+    let soft = mix(mix(0.15, 0.03, rock), POUR_SOFT_M, step(0.5, in.waste));
+    keep *= saturate((z_scene - z_frag) / soft);
+    alpha *= saturate((z_scene - z_frag) / soft);
     let stray = in.edge * smoothstep(0.75, 1.0, edge_x) * (1.0 - smoothstep(0.88, 1.0, abs(side)));
     alpha = max(alpha, stray * body * 0.7 * smoothstep(0.62, 0.9, s) * saturate((z_scene - z_frag) / 0.03));
     // Where it plunges in, the curtain vanishes into its own splash and boil, raggedly: the
@@ -4694,6 +4735,9 @@ fn fs_falls(in: FallOut) -> @location(0) vec4<f32> {
     if (rock < 0.5) {
         alpha *= 1.0 - 0.75 * smoothstep(0.88, 1.0, frac + (s - 0.5) * 0.12 + (packets - 0.5) * 0.06);
     }
+    // A drain's short stream: into the water over its last third (it lands in its own boil,
+    // and the wavy surface would show a ruled foot).
+    alpha *= 1.0 - step(0.5, in.waste) * smoothstep(0.6, 1.0, frac + (s - 0.5) * 0.25);
     if (alpha < 0.004) { discard; }
 
     // Streak relief: each finger is rounded across, and the surges in it ripple the tongue.
@@ -4742,8 +4786,15 @@ fn fs_falls(in: FallOut) -> @location(0) vec4<f32> {
         * f_schlick(vec3<f32>(0.02), saturate(dot(l, h))) * n_dot_l;
     let glint = pre_expose(spec * sun * shadow) * (0.3 + 0.7 * s);
 
+    // A drain's stream is its waste: its froth that colour, and through the glassy water
+    // nothing behind shows (`fall_dirt`).
+    let dirt = fall_dirt(in.waste);
+    let murky = mix(glass, froth * waste_colour(in.waste) * POUR_MURK, 0.9 * dirt.w);
+    // (Waste water is less froth than a clean stream torn white: it runs as a rope of its
+    // own colour, frothing in streaks.)
+    aerated *= 1.0 - POUR_GLASSY * dirt.w;
     // Denser froth is whiter; thin threads let a little of the water's own color through.
-    var color = mix(glass, froth * (0.7 + 0.45 * s + 0.25 * heavy), aerated) + glint;
+    var color = mix(murky, froth * dirt.rgb * (0.7 + 0.45 * s + 0.25 * heavy), aerated) + glint;
     // Over the lip the tongue is unbroken: `glass` already lets what's behind show through.
     alpha = mix(max(alpha, body * keep), alpha, aerated);
     color = apply_fog(color, in.rel);
@@ -4778,6 +4829,7 @@ struct BodyClumpOut {
     @location(2) look: vec4<f32>,        // density, radius (m), seed, how stretched (length / width)
     @location(3) light: vec4<f32>,       // across axis xyz, self-shadow
     @location(4) foot: f32,              // the pool's height: no clump under it
+    @location(5) waste: f32,             // what the water carries (`fall_dirt`)
 };
 
 fn fall_hash(x: f32) -> f32 {
@@ -4826,7 +4878,9 @@ fn vs_fall_body(s: BodyIn, @builtin(vertex_index) vid: u32) -> BodyClumpOut {
     let half = mix(s.shape.x, s.shape.y, xc);
     let reach = mix(s.shape.z, s.shape.w, xc);
     let drop = mix(s.misc.x, s.misc.y, x);
-    let across = s.across.xyz;
+    // (Its y carries the waste, `body_segment`: across is level.)
+    let across = vec3<f32>(s.across.x, 0.0, s.across.z);
+    out.waste = s.across.y;
     let speed = max(length(vel), 0.1);
     let dir = vel / speed;
     let normal = normalize(cross(across, dir) + vec3<f32>(0.0, 1e-4, 0.0));
@@ -4924,7 +4978,7 @@ fn fs_fall_body(in: BodyClumpOut) -> @location(0) vec4<f32> {
     let through = pow(saturate(dot(-v, l)), 4.0) * 0.8;
     let lit = pre_expose(0.9 * (water_sun(in.rel) * shadow * (wrap + through) + up_light) * INV_PI) * in.light.w;
     let grey = vec3<f32>(dot(lit, vec3<f32>(0.2126, 0.7152, 0.0722)));
-    let color = apply_fog(mix(lit, grey, 0.25) * (1.0 + 0.3 * wisp) * flood_froth(), in.rel);
+    let color = apply_fog(mix(lit, grey, 0.25) * (1.0 + 0.3 * wisp) * flood_froth() * fall_dirt(in.waste).rgb, in.rel);
     return vec4<f32>(color * alpha, alpha);
 }
 

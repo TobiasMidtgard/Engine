@@ -209,10 +209,14 @@ fn spray_reach(lip: &crate::flow::Lip) -> f32 {
 /// spray that it spreads into as it falls ([`jet_spread`]), so it has depth from every side.
 /// `sides`: whether neighboring lips carry the sheet on past each end (see
 /// [`Falls::sides`](crate::flow::Falls::sides)); where none does, its edge frays.
+/// `waste`: what the water carries ([`Falls::waste`](crate::flow::Falls::waste)), passed
+/// in the across direction's y (always level, so free; `vs_falls` takes it out).
+#[allow(clippy::too_many_arguments)]
 fn fall_strip(
     lip: &crate::flow::Lip,
     path: &[crate::flow::FallPoint],
     sides: [bool; 2],
+    waste: f32,
     rel: impl Fn(DVec3) -> Vec3,
     out: &mut Vec<FallVertex>,
     wet: &mut Vec<FallVertex>,
@@ -261,7 +265,15 @@ fn fall_strip(
         if k > 0 || approach.is_none() {
             let here = (p, point.vel, point.t, half, core + jet, drop, on_rock);
             if let Some(top) = seg_top {
-                body.extend(body_segment(lip, top, here, sides, foot_y, u0 + k as f32));
+                body.extend(body_segment(
+                    lip,
+                    top,
+                    here,
+                    sides,
+                    foot_y,
+                    u0 + k as f32,
+                    waste,
+                ));
             }
             seg_top = Some(here);
         }
@@ -309,7 +321,7 @@ fn fall_strip(
                 FallVertex {
                     rel_q: (at + across * (w * side)).extend(lip.q).to_array(),
                     normal_frac: n.extend(frac).to_array(),
-                    across_side: across.extend(side).to_array(),
+                    across_side: [across.x, waste, across.z, side],
                     uv_speed: [u0 + du + w * side, point.t, lip.speed, kind],
                     edge: [open as u8 as f32, break_up, drop, lip.turbulence],
                 }
@@ -335,6 +347,7 @@ fn body_segment(
     sides: [bool; 2],
     foot_y: f32,
     seed: f32,
+    waste: f32,
 ) -> Option<FallSeg> {
     let (p0, v0, t0, half0, reach0, drop0, rock0) = top;
     let (p1, v1, t1, half1, reach1, drop1, rock1) = bottom;
@@ -366,7 +379,8 @@ fn body_segment(
         p1: p1.extend(t1).to_array(),
         v0: v0.extend(lip.q).to_array(),
         v1: v1.extend(break_up).to_array(),
-        across: across.extend(lip.turbulence).to_array(),
+        // (The waste in y, as `fall_strip` passes it: across is level.)
+        across: [across.x, waste, across.z, lip.turbulence],
         shape: [half0, half1, reach0, reach1],
         misc: [drop0, drop1, count, (want / count).sqrt().max(1.0)],
         foot: [foot_y, hash01(seed * 0.731 + 0.17) * 97.0, flags, 1.0],
@@ -1968,6 +1982,7 @@ impl WaterFeature {
                 &'a crate::flow::Lip,
                 &'a [crate::flow::FallPoint],
                 [bool; 2],
+                f32,
             );
             let mut lips: Vec<Drawn> = state
                 .flows
@@ -1976,11 +1991,17 @@ impl WaterFeature {
                 .map(|sim| sim.falls())
                 .chain(extra.iter().copied())
                 .flat_map(|falls| {
-                    falls.lips.iter().zip(&falls.paths).zip(&falls.sides).map(
-                        |((lip, path), sides)| {
-                            (lip.top.distance(view.origin), lip, path.as_slice(), *sides)
-                        },
-                    )
+                    falls
+                        .lips
+                        .iter()
+                        .zip(&falls.paths)
+                        .zip(&falls.sides)
+                        .enumerate()
+                        .map(|(i, ((lip, path), sides))| {
+                            let waste = falls.waste.get(i).copied().unwrap_or(0.0);
+                            let d = lip.top.distance(view.origin);
+                            (d, lip, path.as_slice(), *sides, waste)
+                        })
                 })
                 .filter(|(d, ..)| *d < FALLS_REACH)
                 .collect();
@@ -1990,11 +2011,12 @@ impl WaterFeature {
             vertices.clear();
             gpu.body_segs.clear();
             let mut curtains = Vec::with_capacity(lips.len() * crate::flow::FALL_POINTS * 18);
-            for (_, lip, path, sides) in &lips {
+            for (_, lip, path, sides, waste) in &lips {
                 fall_strip(
                     lip,
                     path,
                     *sides,
+                    *waste,
                     |p| view.relative(p),
                     &mut curtains,
                     vertices,
@@ -3288,11 +3310,19 @@ impl RenderFeature for WaterFeature {
         let storm_falls = world
             .get_resource::<crate::runoff::StormRunoff>()
             .map(|r| r.falls.clone());
-        let extra: Vec<&crate::flow::Falls> = [creek_falls.as_deref(), storm_falls.as_deref()]
-            .into_iter()
-            .flatten()
-            .filter(|f| !f.lips.is_empty())
-            .collect();
+        // Drains pouring into the water (`crate::outfall`).
+        let pour_falls = world
+            .get_resource::<crate::outfall::Outfalls>()
+            .map(|o| o.falls.clone());
+        let extra: Vec<&crate::flow::Falls> = [
+            creek_falls.as_deref(),
+            storm_falls.as_deref(),
+            pour_falls.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .filter(|f| !f.lips.is_empty())
+        .collect();
         let feet = storm_falls
             .as_deref()
             .map_or(&[][..], |f| f.plunges.as_slice());
@@ -3843,6 +3873,7 @@ mod tests {
             &lip,
             &path,
             [false, true],
+            0.0,
             |p| (p - camera).as_vec3(),
             &mut v,
             &mut wet,
@@ -3956,6 +3987,7 @@ mod tests {
             &lip,
             &path,
             [true, true],
+            0.0,
             |p| p.as_vec3(),
             &mut v,
             &mut wet,

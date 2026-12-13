@@ -42,7 +42,7 @@ pub use buoyancy::{Buoyancy, Floating, Tether};
 pub use flow::{FlowBed, FlowFill, FlowRegion, FlowRock, FlowSource, Lip};
 pub use held::{HeldMove, HeldPhase, HeldWater};
 pub use interact::WaterInteractor;
-pub use outfall::{Waste, WaterOutfall};
+pub use outfall::{OutfallMouth, Waste, WaterOutfall};
 pub use render::WaterFeature;
 pub use shore::ShoreCover;
 pub use sim::WaterLoading;
@@ -141,6 +141,11 @@ impl Plugin for WaterPlugin {
                 "A drain pouring into the water (pipe, culvert, gutter spout): what it lets out \
                  (Sewage, Tannery, Indigo, Madder, Lime), liters a second, how far out along \
                  the entity's +Z it lands (m). Stains the water downwind of it.",
+            )
+            .register_component::<outfall::OutfallMouth>(
+                "Where a drain's water leaves its pipe, in the entity's own frame (m): the \
+                 bottom of the bore at its open end. The drain is then seen pouring a stream \
+                 of its waste down to the water.",
             )
             .register_component::<RainShower>(
                 "Local rain over water and ground (shower, fountain spray, leak): radius (m), \
