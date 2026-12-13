@@ -131,6 +131,7 @@ pub mod virtual_geometry;
 pub mod virtual_texture;
 pub mod volumetrics;
 mod warmup;
+pub mod waterline;
 
 use engine_assets::{AssetAppExt, AssetPlugin, AssetServer, Assets, Handle};
 use engine_core::prelude::*;

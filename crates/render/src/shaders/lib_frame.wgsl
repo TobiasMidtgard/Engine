@@ -2183,6 +2183,21 @@ fn fog_sky_visibility(rel: vec3<f32>) -> f32 {
 const SURFACE_PUDDLE_SCALE_M: f32 = 0.04;
 const SURFACE_SNOW_SCALE_M: f32 = 0.3;
 
+// The water's height over camera-relative `rel` (camera-relative meters), from the waterline
+// stains' grid (`frame.water_line`, `frame.water_levels`; waterline.rs): the nearest cell's, or
+// WATER_NONE where no water stands or there is no grid.
+const WATER_NONE: f32 = -1.0e20;
+fn water_level_at(rel: vec3<f32>) -> f32 {
+    let cell = frame.water_line.z;
+    if (cell <= 0.0) { return WATER_NONE; }
+    let c = vec2<i32>(floor((rel.xz - frame.water_line.xy) / cell));
+    if (any(c < vec2<i32>(0)) || any(c >= vec2<i32>(32))) { return WATER_NONE; }
+    let i = u32(c.y * 32 + c.x);
+    let level = frame.water_levels[i >> 2u][i & 3u];
+    if (level < -1.0e29) { return WATER_NONE; }
+    return level - frame.water_line.w;
+}
+
 // The weather on the ground at camera-relative `rel`, from the `SurfaceLayers` grid the weather
 // keeps around the player (1 m cells, filtered), in the weather module's own encoding:
 // x wetness (0 dry .. 1 soaked), y standing water depth / SURFACE_PUDDLE_SCALE_M, z snow depth /

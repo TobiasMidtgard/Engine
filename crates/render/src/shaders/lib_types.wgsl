@@ -83,6 +83,8 @@ struct Frame {
     lamp_far_at: array<vec4<f32>, 123>, // the far lamps' alike (slot 4 + i)
     ground_seen: vec4<f32>,         // the ground the view sees: rgb radiance (cd/m^2), w its weight over `ground` (frame.rs ExposureState::ground)
     ao_reach: vec4<f32>,            // ambient occlusion (gtao.wgsl): view depths its fade starts and ends at (m), least radius far away (px, 0 = none), most radius (m) (frame.rs ao_reach)
+    water_line: vec4<f32>,          // waterline stains' grid (waterline.rs): camera-relative x, z of its lowest corner, cell size (m, 0 = none), the camera's absolute height (m)
+    water_levels: array<vec4<f32>, 256>, // each cell's water height (absolute m, -1e30 = no water), rows from the lowest corner, x along a row, four to a vec4
 };
 
 // An indoor space (`SkyLightVolume`): sky light comes in only through its open faces.

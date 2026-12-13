@@ -1066,6 +1066,12 @@ pub struct RenderSettings {
     /// dark water and decks, a desert's by its sand. Off: `ground_color` alone.
     /// `ENGINE_GROUND_FROM_VIEW=on|off` overrides it in any game.
     pub ground_from_view: bool,
+    /// What stands in water (posts, piles, hulls, quay walls, the feet of houses) shows a dark
+    /// band of wet wood or stone above the water and a film of green slime at the line, where
+    /// `engine_world::Water` says the water stands (`crate::waterline`). Only on materials that
+    /// take the weather (`StandardMaterial::receives_wetness`). `ENGINE_WATERLINE=on|off`
+    /// overrides it in any game.
+    pub waterline_stains: bool,
     /// Dust in the air of indoor rooms (`engine_world` rooms, and caves and interiors marked
     /// with a `SkyLightVolume`), extinction per meter: sunlight
     /// through a window and a lamp's light past the table show as shafts in the volumetric fog.
@@ -1307,6 +1313,7 @@ impl Default for RenderSettings {
             far_lamp_shadows: crate::lamp_shadows::FAR_LAMP_SHADOWS as u32,
             far_lamp_shadow_size: 128,
             ground_from_view: true,
+            waterline_stains: true,
             ao_from_above: true,
             room_dust: 0.012,
             cloud_shadows: true,
@@ -1441,6 +1448,10 @@ pub(crate) fn effective(world: &World) -> RenderSettings {
         } else {
             0
         };
+    }
+    static WATERLINE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    if let Some(on) = switch_from_env("ENGINE_WATERLINE", &WATERLINE) {
+        s.waterline_stains = on;
     }
     static AO_FROM_ABOVE: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
     if let Some(on) = switch_from_env("ENGINE_AO_FROM_ABOVE", &AO_FROM_ABOVE) {

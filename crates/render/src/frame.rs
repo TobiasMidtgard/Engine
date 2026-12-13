@@ -167,6 +167,10 @@ pub struct FrameUniform {
     /// Ambient occlusion's reach ([`ao_reach`]): view depths (m) its fade starts and ends at,
     /// the least radius in pixels it keeps far away, and the most radius (m) that may grow to.
     pub ao_reach: [f32; 4],
+    /// The waterline stains' grid (`crate::waterline::WaterLineFrame::params`) …
+    pub water_line: [f32; 4],
+    /// … and the water's height in each of its cells.
+    pub water_levels: [[f32; 4]; crate::waterline::CELL_VEC4S],
 }
 
 /// Most [`crate::GrassBender`]s that push grass and swaying plants aside (nearest the camera).
@@ -547,6 +551,9 @@ pub struct ViewData {
     pub far_shadow: FarShadowView,
     /// Top-down sky occlusion map around the camera.
     pub sky_occlusion: SkyOcclusionView,
+    /// Where the water stands over the sky occlusion map's square
+    /// (`crate::waterline::WaterLines`), for the waterline stains.
+    pub water_line: Box<crate::waterline::WaterLineFrame>,
     /// Multiply radiance by this before writing HDR (1 / max luminance).
     pub exposure: f32,
     pub ev100: f32,
@@ -1510,6 +1517,22 @@ pub fn build_view(
         .and_then(|e| world.get::<crate::planar_reflection::MirrorCamera>(e))
         .filter(|m| m.far && m.size.x > 0)
         .map_or(1.0, |m| (m.picture.x as f32 / m.size.x as f32).max(1.0));
+    let sky_occlusion = sky_occlusion_view(&settings, origin, rotation, ground, lift);
+    // Where the water stands over the same square, for the waterline stains.
+    let water_line = if settings.waterline_stains {
+        let water = world.get_resource::<engine_world::Water>().cloned();
+        world
+            .get_resource_or_insert_with(crate::waterline::WaterLines::default)
+            .frame(
+                water.as_ref(),
+                sky_occlusion.center,
+                sky_occlusion.extent,
+                origin,
+                real_dt,
+            )
+    } else {
+        crate::waterline::WaterLineFrame::default()
+    };
 
     ViewData {
         camera: camera_entity,
@@ -1541,7 +1564,8 @@ pub fn build_view(
         sun_shadows: sun_shadows && cascades.count > 0,
         cascades,
         far_shadow,
-        sky_occlusion: sky_occlusion_view(&settings, origin, rotation, ground, lift),
+        sky_occlusion,
+        water_line: Box::new(water_line),
         exposure: ev100_to_exposure(ev100),
         ev100,
         wind,
@@ -1847,6 +1871,8 @@ pub fn frame_uniform(world: &World, v: &ViewData) -> FrameUniform {
         },
         ground_seen: v.ground_seen,
         ao_reach: ao_reach(v.ao_lift),
+        water_line: v.water_line.params,
+        water_levels: v.water_line.levels,
         lamp_far_at: {
             let mut at = [[0.0; 4]; crate::lamp_shadows::FAR_LAMP_SHADOWS];
             for l in v
@@ -2081,6 +2107,8 @@ mod tests {
                 + crate::lamp_shadows::FAR_LAMP_SHADOWS * 16
                 + 16
                 + 16
+                + 16
+                + crate::waterline::CELL_VEC4S * 16
         );
         assert_eq!(std::mem::size_of::<GpuSkyVolume>(), 80);
         assert_eq!(std::mem::size_of::<GpuPointLight>(), 32);

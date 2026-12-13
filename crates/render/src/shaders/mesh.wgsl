@@ -943,6 +943,37 @@ fn wet_surface(s: ptr<function, MaterialSample>, rain: f32, hollow: f32, soak: f
     }
 }
 
+// Waterline stains on what stands in the water (`frame.water_levels`, waterline.rs): above the
+// water a band of wet wood or stone, as high as the water wicks up and splashes (35 to 60 cm,
+// ragged along the line), and at the line a film of green-brown slime, a hand high, that grows
+// where the water laps; under the water both. On sides and undersides (posts, piles, hulls, quay
+// walls, the feet of houses); faces turned to the sky dry in the sun, and the shore's ground is
+// the water module's own wet band (`SurfaceLayers::wetness`).
+fn waterline_stain(s: ptr<function, MaterialSample>, rel: vec3<f32>) {
+    let level = water_level_at(rel);
+    if (level <= WATER_NONE) { return; }
+    let h = rel.y - level;
+    if (h > 0.8) { return; }
+    let side = 1.0 - smoothstep(0.55, 0.85, (*s).smooth_normal.y);
+    if (side <= 0.0) { return; }
+    let p = tiling_pos(rel);
+    // Ragged along the line, the same up a post's height: noise across the ground only.
+    let along = value_noise2(p.xz * 1.9) * 0.6 + value_noise2(p.xz * 7.3) * 0.4;
+    let top = 0.35 + 0.25 * along;
+    let wet = (1.0 - smoothstep(top - 0.15, top, h)) * side;
+    wet_surface(s, wet, 0.0, 1.0, rel);
+    let reach = 0.06 + 0.1 * along;
+    let slime = (1.0 - smoothstep(reach - 0.05, reach + 0.02, h)) * side;
+    if (slime > 0.0) {
+        let patches = value_noise3(p * 4.1);
+        let tone = vec3<f32>(0.035, 0.05, 0.02) * (0.7 + 0.6 * patches);
+        let cover = slime * mix(0.8, 1.0, patches);
+        (*s).albedo = mix((*s).albedo, tone, cover);
+        (*s).roughness = mix((*s).roughness, 0.28, cover);
+        (*s).metallic *= 1.0 - cover;
+    }
+}
+
 fn evaluate_material(si: SurfaceIn, shadows: bool) -> MaterialSample {
     return evaluate_material_with(si, shadows, false);
 }
@@ -1153,6 +1184,7 @@ fn evaluate_material_with(si: SurfaceIn, shadows: bool, base_only: bool) -> Mate
         out.albedo = mix(out.albedo, vec3<f32>(0.9, 0.92, 0.95), snow);
         out.roughness = mix(out.roughness, 0.75, snow);
         out.subsurface = mix(out.subsurface, 0.3, snow);
+        waterline_stain(&out, si.rel);
     } else if (mr.a < 1.0) {
         // Without the weather, a material's hollows show as its maps were made for: soaked,
         // with water standing in them.
