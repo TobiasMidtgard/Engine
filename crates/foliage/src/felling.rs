@@ -785,11 +785,25 @@ pub fn place_logs(
         {
             let plates = plates.get_or_insert_with(|| RootPlates {
                 meshes: (0..ROOT_PLATE_SHAPES)
-                    .map(|k| meshes.add(crate::meshgen::root_plate::root_plate(k)))
+                    .map(|k| {
+                        let mut m = crate::meshgen::root_plate::root_plate(k);
+                        crate::meshgen::root_plate::over_soil(&mut m);
+                        meshes.add(m)
+                    })
                     .collect(),
-                material: materials.add(
-                    engine_render::StandardMaterial::color(1.0, 1.0, 1.0).with_roughness(0.95),
-                ),
+                // The renderer's forest soil (humus crumbs, pebbles, twigs, old leaves) laid
+                // over it in world space, tinted by the plate's colors.
+                // A face on edge holds no puddles: the soil's hollows stay dry.
+                material: materials.add({
+                    let mut m = engine_render::StandardMaterial::preset(
+                        engine_render::MaterialPreset::ForestSoil,
+                    )
+                    .with_triplanar_world();
+                    m.receives_wetness = false;
+                    // Dry crumbly earth: the sky does not sheen off it.
+                    m.reflectance = 0.25;
+                    m
+                }),
             });
             let shape = (pose.genes.hue.to_bits() as u64) % ROOT_PLATE_SHAPES;
             let local = root_plate_transform(ground.as_deref(), &rest, sp, log.size, &pose.genes);

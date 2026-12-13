@@ -10,7 +10,7 @@
 //! `shots` picks shots by name (`oak`, `birch`, `pine`, `spruce`, `hazel`, `beech`, `aspen`,
 //! `stump`, `log`,
 //! `old_logs` for logs that have lain for years, `log_ends` for their butts and broken tops,
-//! `fungi` for bracket fungi on snags, stumps and old logs, `stumps` for stumps fresh,
+//! `root_plates` for windthrown trees on their root plates, `fungi` for bracket fungi on snags, stumps and old logs, `stumps` for stumps fresh,
 //! silvered and rotting, `row`, `close` for arm's-length oak, birch and pine); `--dump` saves
 //! the painted bark textures instead.
 //!
@@ -289,6 +289,31 @@ fn main() {
             },
         ));
     }
+    // Trees the wind threw, roots and all: a beech and a spruce on edge on their root plates.
+    let thrown = DVec3::new(-30.0, 0.0, -30.0);
+    for (i, name) in ["beech", "spruce"].into_iter().enumerate() {
+        let species = app
+            .world
+            .resource::<PlantLibrary>()
+            .id(name)
+            .expect("species");
+        app.world.spawn((
+            Transform::from_translation(thrown + DVec3::new(0.0, 0.0, i as f64 * 9.0)),
+            FelledLog {
+                species,
+                years: 3.0,
+                rot_years: 16.0,
+                size: 0.9,
+                uprooted: true,
+            },
+            LogPose {
+                yaw: 0.0,
+                genes: genes(4 + i as u8),
+                charred: false,
+                open: false,
+            },
+        ));
+    }
     // Dead wood a few years on: snags (birch, oak, spruce) and stumps (oak, birch, pine), where
     // bracket fungi fruit.
     let deadwood = DVec3::new(0.0, 0.0, 30.0);
@@ -437,6 +462,37 @@ fn main() {
             old_logs + DVec3::new(5.5, 1.5, 9.5),
             old_logs + DVec3::new(1.5, 0.3, 4.8),
         );
+    }
+    if want("root_plates") {
+        // Each thrown tree from beside its trunk (the old forest floor on the plate's face) and
+        // from behind (the torn earth and roots).
+        let library = app.world.resource::<PlantLibrary>().clone();
+        let mut logs = app.world.query::<(&FelledLog, &Transform)>();
+        let thrown: Vec<(String, Transform)> = logs
+            .iter(&app.world)
+            .filter(|(l, _)| l.uprooted)
+            .map(|(l, t)| (library.get(l.species).name.clone(), *t))
+            .collect();
+        for (name, t) in thrown {
+            let axis = (t.rotation * Vec3::Y).as_dvec3();
+            let axis = DVec3::new(axis.x, 0.0, axis.z).normalize();
+            let side = DVec3::Y.cross(axis).normalize();
+            let butt = t.translation;
+            shot(
+                &mut app,
+                &out,
+                &format!("15_root_plate_{name}"),
+                butt + axis * 4.5 + side * 2.2 + DVec3::Y * 1.6,
+                butt + DVec3::Y * 0.6,
+            );
+            shot(
+                &mut app,
+                &out,
+                &format!("16_root_earth_{name}"),
+                butt - axis * 3.8 + side * 1.6 + DVec3::Y * 1.5,
+                butt + DVec3::Y * 0.5,
+            );
+        }
     }
     if want("log_ends") {
         // The oak at the head of the row, from beside its sawn butt and its broken-off top.
