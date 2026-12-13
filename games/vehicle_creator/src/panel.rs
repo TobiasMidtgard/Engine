@@ -22,8 +22,8 @@ use crate::editor::Editor;
 use crate::sections::{self, MissionUi};
 use crate::tunnel::{self, TunnelLab};
 
-const TABS: [&str; 8] = [
-    "Parts", "Part", "Craft", "Systems", "Orbit", "Mission", "Entry", "Tunnel",
+const TABS: [&str; 9] = [
+    "Parts", "Part", "Craft", "Systems", "Orbit", "Comms", "Mission", "Entry", "Tunnel",
 ];
 
 /// Race numbers offered in the Craft tab (0 = none).
@@ -56,6 +56,7 @@ pub struct CreatorUi {
     pub(crate) entry: crate::entry::EntryUi,
     /// The Orbit tab's choices.
     pub(crate) orbit: crate::orbit::OrbitUi,
+    pub(crate) comms: crate::comms::CommsUi,
     /// The Parts tab's search text, and whether keys type into it.
     pub search: String,
     pub typing: bool,
@@ -108,6 +109,7 @@ pub fn setup(world: &mut World) {
         mission: MissionUi::new(),
         entry: crate::entry::EntryUi::from_args(),
         orbit: crate::orbit::OrbitUi::from_args(),
+        comms: crate::comms::CommsUi::from_args(),
         search: arg("--search").unwrap_or_default(),
         typing: false,
         // The categories a new design most likely needs first.
@@ -294,6 +296,7 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
         "Mission" => out.extend(sections::mission_section(ed, &ui.mission)),
         "Entry" => out.extend(crate::entry::section(ed, &ui.entry)),
         "Orbit" => out.extend(crate::orbit::section(ed, &ui.orbit)),
+        "Comms" => out.extend(crate::comms::section(ed, &ui.comms)),
         "Parts" => {
             out.extend(crate::partui::selection_bar(ed));
             out.extend(crate::partui::palette(ui));
@@ -1002,6 +1005,17 @@ pub fn act(world: &mut World, action: &str) {
             if TABS[tab] != "Orbit" {
                 world.resource_mut::<Editor>().set_thermal(None);
             }
+            return;
+        }
+        if matches!(verb, "ccase" | "cnet") {
+            let mut ui = world.resource_mut::<CreatorUi>();
+            let i: usize = arg.parse().unwrap_or(0);
+            if verb == "ccase" {
+                ui.comms.case = i.min(engine_vehicles::craft::comms_day::CASES.len() - 1);
+            } else {
+                ui.comms.network = i.min(engine_vehicles::craft::comms_day::NETWORKS.len() - 1);
+            }
+            ui.refresh();
             return;
         }
         if matches!(verb, "ocase" | "obeta" | "opoint" | "othermal") {

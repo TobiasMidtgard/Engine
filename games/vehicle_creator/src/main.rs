@@ -13,12 +13,14 @@
 //! shoots each design `--fly-s <seconds>` into a test flight (`--air 2` starts aircraft
 //! 600 m up).
 
+mod comms;
 mod cutaway;
 mod editor;
 mod entry;
 mod flight;
 mod ground;
 mod hangar;
+mod land;
 mod mission;
 mod orbit;
 mod panel;
@@ -110,6 +112,9 @@ fn main() {
                     .before(editor::rebuild),
             );
         engine_ui::kit::glass::install(&mut app.world.resource_mut::<engine_ui::Theme>());
+        app.world
+            .resource_mut::<engine_ui::Painters>()
+            .add("vc.comms_map", comms::paint_map);
     }
     app.run();
 }

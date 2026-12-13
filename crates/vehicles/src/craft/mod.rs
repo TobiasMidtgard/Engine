@@ -28,6 +28,7 @@
 //! rockets and missiles are built standing up, nose +Y. Metres, kilograms, seconds.
 
 pub mod catalog;
+pub mod comms_day;
 pub mod compile;
 pub mod engine;
 pub mod geometry;

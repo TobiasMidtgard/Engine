@@ -289,7 +289,7 @@ pub fn section(ed: &Editor, ui: &OrbitUi) -> Vec<El> {
     ));
 
     // Over the orbits.
-    const N: usize = 90;
+    const N: usize = 108;
     let cols = |f: &dyn Fn(&orbit_day::Sample) -> (f32, u32)| -> Vec<(f32, u32)> {
         let n = o.samples.len().max(1);
         (0..N)
