@@ -13,6 +13,7 @@
 //! shoots each design `--fly-s <seconds>` into a test flight (`--air 2` starts aircraft
 //! 600 m up).
 
+mod cutaway;
 mod editor;
 mod entry;
 mod flight;
@@ -66,6 +67,7 @@ fn main() {
                 editor::rebuild,
                 entry::glow,
                 orbit::thermal_paint,
+                cutaway::cut,
                 tunnel::poll,
                 tunnel::overlays,
                 editor::markers,

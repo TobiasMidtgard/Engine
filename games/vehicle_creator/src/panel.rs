@@ -158,6 +158,7 @@ pub fn setup(world: &mut World) {
             ("Fly", "vc.fly"),
             ("{vc_pilot}", "vc.pilot"),
             ("Markers", "vc.markers"),
+            ("Cutaway", "vc.cutaway"),
         ]))
         .child(
             El::new()
@@ -1116,6 +1117,10 @@ pub fn act(world: &mut World, action: &str) {
             }
             "markers" => {
                 ed.show_markers = !ed.show_markers;
+            }
+            "cutaway" => {
+                let on = !ed.cutaway;
+                ed.set_cutaway(on);
             }
             "preset" => {
                 if let Some(d) = presets::by_name(arg) {

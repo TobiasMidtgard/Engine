@@ -83,6 +83,8 @@ pub enum Mat {
     Bronze,
     /// A design material's own surface (its place in `craft::materials`' list).
     Made(u16),
+    /// A lit panel in a colour (cabin lights, screens, grow lights).
+    Glow(u32),
 }
 
 impl Mat {
@@ -92,6 +94,7 @@ impl Mat {
             Mat::Gloss(c) => format!("{PREFIX}/mat/gloss/{c:06x}"),
             Mat::Satin(c) => format!("{PREFIX}/mat/satin/{c:06x}"),
             Mat::Fabric(c) => format!("{PREFIX}/mat/fabric/{c:06x}"),
+            Mat::Glow(c) => format!("{PREFIX}/mat/glow/{c:06x}"),
             Mat::Made(i) => {
                 let h = crate::craft::materials::at(i as usize).map_or(0, |m| m.hash());
                 format!("{PREFIX}/mat/made/{i}/{h:016x}")
@@ -228,6 +231,15 @@ impl Mat {
                 reflectance: 0.9,
                 receives_wetness: false,
                 ..base([0.035, 0.045, 0.05, 0.5], 0.0, 0.07)
+            },
+            // About as bright as an office light panel (3 000 cd/m²).
+            Mat::Glow(c) => StandardMaterial {
+                emissive: {
+                    let v = lin(c);
+                    [v[0], v[1], v[2]]
+                },
+                emissive_strength: 3_000.0,
+                ..base(lin(c), 0.0, 0.6)
             },
             Mat::Lamp => StandardMaterial {
                 emissive: [1.0, 0.97, 0.9],

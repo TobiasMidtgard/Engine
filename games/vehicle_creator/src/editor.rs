@@ -54,6 +54,8 @@ pub struct Editor {
     /// The thermal camera: every part painted with its temperature at orbit noon (`true`) or
     /// at the end of the night (the Orbit tab).
     pub thermal: Option<bool>,
+    /// Habitats sliced open toward the camera ([`crate::cutaway`]).
+    pub cutaway: bool,
 }
 
 impl Editor {
@@ -84,6 +86,7 @@ impl Editor {
             bench_placed: Vec::new(),
             entry_view: false,
             thermal: None,
+            cutaway: std::env::args().any(|a| a == "--cutaway"),
         };
         e.focus_shape();
         e.refresh();
@@ -808,6 +811,14 @@ impl Editor {
     /// The view shows one engine or the entry body, not the craft.
     pub fn solo(&self) -> bool {
         self.bench.is_some() || self.entry_view
+    }
+
+    /// Slice the habitats open, or close them again.
+    pub fn set_cutaway(&mut self, on: bool) {
+        if self.cutaway != on {
+            self.cutaway = on;
+            self.version += 1;
+        }
     }
 
     /// Turn the thermal camera on (noon or the end of the night) or off.

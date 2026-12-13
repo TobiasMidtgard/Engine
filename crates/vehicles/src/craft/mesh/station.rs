@@ -601,6 +601,7 @@ pub fn habitat(d: &mut Drawn, p: &Params, paint: Paint) {
             let _ = paint;
         }
     }
+    super::interior::habitat(d, p);
 }
 
 /// A raised plate on a cylinder.

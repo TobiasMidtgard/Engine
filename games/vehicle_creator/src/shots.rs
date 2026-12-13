@@ -1,11 +1,14 @@
 //! Headless picture sheets: every preset (or `--only` some, `--design` a saved one) from a
 //! three-quarter view, the side and from above, at the window size (`--size 2560x1440`).
 //! `--select <part id>` selects the first part of that kind, for shots of the panel.
+//! `--cutaway` slices the habitats open; views `cut`, `cutcore`, `cutpod` and `cutring` look
+//! into the whole craft, its first rigid module, its first inflatable and its spin ring.
 
 use std::path::PathBuf;
 
 use engine::prelude::*;
-use engine_vehicles::craft::{CraftDesign, CraftKind, engine as power, presets};
+use engine_vehicles::craft::catalog::PartKind;
+use engine_vehicles::craft::{self, CraftDesign, CraftKind, engine as power, presets};
 
 use crate::editor::Editor;
 use crate::hangar::Orbit;
@@ -124,6 +127,34 @@ fn view(name: &str, vertical: bool) -> Option<Orbit> {
             yaw: 0.35,
             pitch: -0.18,
             zoom: 1.05,
+            ..o
+        },
+        // The cutaway (`--cutaway`) from above: spin ring and modules open toward the camera.
+        "cut" => Orbit {
+            yaw: 0.6,
+            pitch: 0.55,
+            zoom: 0.8,
+            ..o
+        },
+        // Close into the first rigid or inflatable habitat, sliced open (`--cutaway`).
+        "cutcore" => Orbit {
+            yaw: 2.3,
+            pitch: 0.3,
+            reach: 14.0,
+            ..o
+        },
+        // Close into the first inflatable habitat, sliced open (`--cutaway`).
+        "cutpod" => Orbit {
+            yaw: 1.4,
+            pitch: 0.25,
+            reach: 14.0,
+            ..o
+        },
+        // Close into the spin ring's near side from above, sliced open (`--cutaway`).
+        "cutring" => Orbit {
+            yaw: 0.6,
+            pitch: 0.75,
+            reach: 11.0,
             ..o
         },
         "top" => Orbit {
@@ -377,6 +408,33 @@ pub fn run_shots(
             } else {
                 Vec3::new(0.0, 0.0, lo.z + (hi.z - lo.z) * 0.22 - c.z)
             };
+        }
+        // The close cutaway views aim at a habitat: a rigid module, an inflatable or a ring.
+        let aim_kind = [("_cutcore.png", 0), ("_cutpod.png", 1), ("_cutring.png", 3)]
+            .into_iter()
+            .find(|(end, _)| shot.file.ends_with(end))
+            .map(|(_, k)| k);
+        if let Some(kind) = aim_kind {
+            let (lo, hi) = editor.world_bounds();
+            let c = (lo + hi) * 0.5;
+            let hab = editor
+                .placed
+                .iter()
+                .find(|p| p.kind == PartKind::Habitat && p.params.choice("kind") == kind);
+            if let Some(p) = hab {
+                let (plo, phi) = craft::resolve::bounds(std::slice::from_ref(p));
+                let mut aim = (plo + phi) * 0.5 + Vec3::Y * editor.lift;
+                if kind == 3 {
+                    // The near side of the ring, toward the camera, in the ring's plane.
+                    let axis = p.rotation * Vec3::Y;
+                    let d = crate::hangar::orbit_dir(&want);
+                    let flat = (d - axis * axis.dot(d)).normalize_or(Vec3::X);
+                    aim = p.position
+                        + Vec3::Y * editor.lift
+                        + flat * craft::systems::ring_radius(&p.params);
+                }
+                want.pan = aim - c;
+            }
         }
         if *o != want {
             *o = want;

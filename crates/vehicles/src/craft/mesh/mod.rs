@@ -13,6 +13,7 @@ pub mod car_sculpt;
 pub mod decal;
 pub mod engines;
 pub mod fuselage;
+pub mod interior;
 pub mod launcher;
 pub mod links;
 pub mod materials;
