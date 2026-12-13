@@ -126,7 +126,7 @@ impl Goods {
     pub fn height(self) -> f64 {
         match self {
             Goods::Crate => 0.5,
-            Goods::Sack => 0.31,
+            Goods::Sack => 0.3,
             Goods::Barrel => 0.68,
         }
     }
@@ -908,13 +908,14 @@ fn spawn_piece(
             Vec3::ONE,
         ),
         Goods::Sack => (
-            Shape::Sphere {
-                radius: 0.25,
-                segments: 12,
+            Shape::Capsule {
+                radius: 0.2,
+                height: 0.62,
+                segments: 10,
             },
-            StandardMaterial::hex(0x9a7f55).with_roughness(0.95),
-            0.155,
-            Vec3::new(1.25, 0.62, 0.9),
+            StandardMaterial::hex(0x857049).with_roughness(0.95),
+            0.145,
+            Vec3::new(0.72, 1.0, 0.95),
         ),
         Goods::Barrel => (
             Shape::Cylinder {
@@ -928,6 +929,12 @@ fn spawn_piece(
         ),
     };
     let lift = if by.is_some() { 0.0 } else { lift };
+    // A sack lies on its side (the capsule's long axis along x), squashed flat.
+    let r = if g == Goods::Sack {
+        r * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
+    } else {
+        r
+    };
     let mut ec = commands.spawn((
         Name::new(g.name()),
         Transform {
