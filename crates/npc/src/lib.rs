@@ -72,6 +72,7 @@ pub mod visuals;
 pub mod warren;
 pub mod watch;
 pub mod waterside;
+pub mod wedding;
 pub mod wildlife;
 pub mod word;
 pub mod world_model;
@@ -168,6 +169,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<market::Markets>()
             .init_resource::<stocks::Stocks>()
             .init_resource::<funeral::Funerals>()
+            .init_resource::<wedding::Weddings>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()

@@ -124,7 +124,7 @@ pub struct Way {
 }
 
 impl Way {
-    fn len(&self) -> f64 {
+    pub(crate) fn len(&self) -> f64 {
         self.points.windows(2).map(|w| flat(w[0], w[1])).sum()
     }
 

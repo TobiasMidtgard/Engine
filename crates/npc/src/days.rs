@@ -110,10 +110,12 @@ pub enum Activity {
     Jeer,
     /// In a funeral, at a grave, or bowing as one passes ([`crate::funeral`]).
     Funeral,
+    /// Wed, a guest at a wedding, or waving to the wedding party ([`crate::wedding`]).
+    Wedding,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 30] = [
+    pub const ALL: [Activity; 31] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -144,6 +146,7 @@ impl Activity {
         Activity::Stocks,
         Activity::Jeer,
         Activity::Funeral,
+        Activity::Wedding,
     ];
 
     pub fn name(self) -> &'static str {
@@ -178,6 +181,7 @@ impl Activity {
             Activity::Stocks => "stocks",
             Activity::Jeer => "jeer",
             Activity::Funeral => "funeral",
+            Activity::Wedding => "wedding",
         }
     }
 
@@ -213,7 +217,8 @@ impl Activity {
             | Activity::Shop
             | Activity::Stocks
             | Activity::Jeer
-            | Activity::Funeral => Vec::new(),
+            | Activity::Funeral
+            | Activity::Wedding => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1874,6 +1879,7 @@ pub(crate) struct LawWorld<'w, 's> {
     markets: ResMut<'w, crate::market::Markets>,
     stocks: ResMut<'w, crate::stocks::Stocks>,
     funerals: ResMut<'w, crate::funeral::Funerals>,
+    weddings: ResMut<'w, crate::wedding::Weddings>,
     rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
     boats: ResMut<'w, crate::boats::Boats>,
     boat_q: Query<'w, 's, (Entity, &'static crate::boats::FishingBoat)>,
@@ -2175,8 +2181,21 @@ pub(crate) fn live_days(
             let due = law
                 .funerals
                 .due(|e| deaths.body(e).map(|b| (b.id.clone(), b.households.clone())));
+            let wedding_hour = (clock.day(), clock.weekday(7), clock.hour());
+            // (A town with no church weds nobody.)
+            let has_church =
+                indoors.is_some_and(|i| i.rooms.iter().any(|r| crate::law::sanctuary(&r.name)));
+            let weds = (has_church
+                && law.weddings.looking(
+                    wedding_hour.0,
+                    wedding_hour.1,
+                    wedding_hour.2,
+                    !raining,
+                    now,
+                ))
+                || !law.weddings.weddings().is_empty();
             let folk: Vec<crate::funeral::Mourner> =
-                if due.is_empty() && law.funerals.funerals().is_empty() {
+                if due.is_empty() && law.funerals.funerals().is_empty() && !weds {
                     Vec::new()
                 } else {
                     let (hour, day) = (clock.hour(), clock.day());
@@ -2194,7 +2213,9 @@ pub(crate) fn live_days(
                                 && !law.stocks.busy(i.0)
                                 && !law.ferries.busy(i.0)
                                 && !law.boats.busy(i.0)
-                                && !law.taverns.busy(i.0);
+                                && !law.taverns.busy(i.0)
+                                && !law.funerals.busy(i.0)
+                                && !law.weddings.busy(i.0);
                             let mut households: Vec<String> =
                                 i.1.groups
                                     .iter()
@@ -2223,27 +2244,51 @@ pub(crate) fn live_days(
                         })
                         .collect()
                 };
+            // Before a room's way out (meters out from it).
+            let outside = |room: &str| {
+                let i = indoors?;
+                i.portals_of(room)
+                    .find(|p| p.portal.front.is_empty() || p.portal.back.is_empty())
+                    .map(|p| {
+                        let n = p.normal.as_dvec3();
+                        let out = if p.portal.back == room { n } else { -n };
+                        DVec3::new(p.center.x, 0.0, p.center.z)
+                            + out.with_y(0.0).normalize_or_zero() * crate::funeral::DOOR_OUT_M
+                    })
+            };
+            let church = indoors.and_then(|i| {
+                i.rooms
+                    .iter()
+                    .find(|r| crate::law::sanctuary(&r.name))
+                    .map(|r| r.name.clone())
+            });
+            let church_door = church.as_deref().and_then(outside);
+            // A way between two points on the ground, from the grid.
+            let mut way_between = |from: DVec3, to: DVec3, place: String, grave: Option<Entity>| {
+                let ground = &w.ground;
+                let from = DVec3::new(from.x, ground.height(from).unwrap_or(from.y), from.z);
+                let mut points = vec![from];
+                let mut out = Vec::new();
+                let mut ctx = w.nav.ctx(&w.world, ground, &w.water);
+                let _ = ctx.find_path(from, to, &mut |_| 0.0, &mut out);
+                points.extend(out);
+                if points
+                    .last()
+                    .is_none_or(|p| p.with_y(0.0).distance(to.with_y(0.0)) > 0.5)
+                {
+                    points.push(to);
+                }
+                crate::funeral::Way {
+                    from,
+                    to,
+                    grave,
+                    place,
+                    points,
+                }
+            };
             for (id, households) in due {
                 // Before the door of the dead's home (else the church), to a grave (else
                 // before the church door).
-                let outside = |room: &str| {
-                    let i = indoors?;
-                    i.portals_of(room)
-                        .find(|p| p.portal.front.is_empty() || p.portal.back.is_empty())
-                        .map(|p| {
-                            let n = p.normal.as_dvec3();
-                            let out = if p.portal.back == room { n } else { -n };
-                            DVec3::new(p.center.x, 0.0, p.center.z)
-                                + out.with_y(0.0).normalize_or_zero() * crate::funeral::DOOR_OUT_M
-                        })
-                };
-                let church = indoors.and_then(|i| {
-                    i.rooms
-                        .iter()
-                        .find(|r| crate::law::sanctuary(&r.name))
-                        .map(|r| r.name.clone())
-                });
-                let church_door = church.as_deref().and_then(outside);
                 // Its home, else the home its household keeps.
                 let home = households
                     .iter()
@@ -2271,26 +2316,12 @@ pub(crate) fn live_days(
                 let Some(to) = grave.map(|g| g.1).or(church_door) else {
                     continue;
                 };
-                let ground = &w.ground;
-                let from = DVec3::new(from.x, ground.height(from).unwrap_or(from.y), from.z);
-                let mut points = vec![from];
-                let mut out = Vec::new();
-                let mut ctx = w.nav.ctx(&w.world, ground, &w.water);
-                let _ = ctx.find_path(from, to, &mut |_| 0.0, &mut out);
-                points.extend(out);
-                if points
-                    .last()
-                    .is_none_or(|p| p.with_y(0.0).distance(to.with_y(0.0)) > 0.5)
-                {
-                    points.push(to);
-                }
-                let way = crate::funeral::Way {
+                let way = way_between(
                     from,
                     to,
-                    grave: grave.map(|g| g.0),
-                    place: church.clone().unwrap_or_else(|| "grave".into()),
-                    points,
-                };
+                    church.clone().unwrap_or_else(|| "grave".into()),
+                    grave.map(|g| g.0),
+                );
                 law.funerals
                     .begin(&id, &households, way, &folk, now, &mut events);
             }
@@ -2309,6 +2340,59 @@ pub(crate) fn live_days(
             for e in law.funerals.let_go() {
                 if let Ok(mut i) = residents.get_mut(e) {
                     crate::funeral::calm(i.7.as_deref_mut());
+                }
+            }
+            // Weddings: wed at the church door, out under the grain, the party through the
+            // streets to the green (else the inn's door, else back at the church door).
+            let (day, wd, hour) = wedding_hour;
+            // (None until the town has a church door to be wed at.)
+            let couples = match church_door {
+                Some(_) => law.weddings.due(&folk, day, wd, hour, !raining, now),
+                None => Vec::new(),
+            };
+            if let (false, Some(door)) = (couples.is_empty(), church_door) {
+                let greens = crate::merry::greens(
+                    infos
+                        .iter()
+                        .filter(|s| s.spot.kind == crate::merry::dance_kind())
+                        .map(|s| s.at),
+                    indoors,
+                    &|p| w.ground.height(p),
+                );
+                let inn = indoors.and_then(|i| {
+                    let words = Activity::Inn.public_rooms().unwrap_or(&[]);
+                    i.rooms
+                        .iter()
+                        .filter(|r| {
+                            let n = r.name.to_lowercase();
+                            r.indoor && words.iter().any(|w| n.contains(w))
+                        })
+                        .filter_map(|r| outside(&r.name).map(|d| (d, r.name.clone())))
+                        .min_by(|a, b| a.0.distance(door).total_cmp(&b.0.distance(door)))
+                });
+                let feast = crate::merry::green_near(&greens, door)
+                    .cloned()
+                    .or(inn)
+                    .unwrap_or((door, church.clone().unwrap_or_default()));
+                for couple in couples {
+                    let way = way_between(door, feast.0, feast.1.clone(), None);
+                    law.weddings.begin(couple, way, &folk, now, &mut events);
+                }
+            }
+            law.weddings
+                .tend(&folk, now, w.time.delta_secs_f64(), &mut events);
+            for (who, at, line) in std::mem::take(&mut law.weddings.said) {
+                law.barks.say(now, who, line, at, &mut law.noise);
+            }
+            for (who, name) in std::mem::take(&mut law.weddings.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.weddings.let_go() {
+                if let Ok(mut i) = residents.get_mut(e) {
+                    crate::wedding::calm(i.7.as_deref_mut());
                 }
             }
         }
@@ -2416,6 +2500,7 @@ pub(crate) fn live_days(
                             && !law.boats.busy(i.0)
                             && !law.stocks.busy(i.0)
                             && !law.funerals.busy(i.0)
+                            && !law.weddings.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
                                 b.activity == Activity::Wander
@@ -2523,6 +2608,7 @@ pub(crate) fn live_days(
                             && !law.boats.busy(i.0)
                             && !law.stocks.busy(i.0)
                             && !law.funerals.busy(i.0)
+                            && !law.weddings.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
                                 let b = &i.1.schedule.blocks[b];
                                 b.activity == Activity::Wander && in_market(&b.room)
@@ -2564,11 +2650,13 @@ pub(crate) fn live_days(
             let waterside = &law.waterside;
             let stocks = &law.stocks;
             let funerals = &law.funerals;
+            let weddings = &law.weddings;
             let free = |e: Entity, who: &Resident, st: &ResidentState| {
                 !raining
                     && waterside.of(e).is_none()
                     && !stocks.busy(e)
                     && !funerals.busy(e)
+                    && !weddings.busy(e)
                     && st.alarm.is_none()
                     && st.hue.is_none()
                     && st.fright.is_none()
@@ -2620,6 +2708,8 @@ pub(crate) fn live_days(
                             && !crate::play::child(i.1)
                             && law.plays.of(i.0).is_none()
                             && law.waterside.of(i.0).is_none()
+                            && !law.funerals.busy(i.0)
+                            && !law.weddings.busy(i.0)
                             && crate::merry::dance_hours(i.1, hour, day, wd)
                     })
                     .map(|i| crate::merry::Free {
@@ -3112,7 +3202,8 @@ pub(crate) fn live_days(
             || law.ferries.busy(me)
             || law.boats.busy(me)
             || law.stocks.busy(me)
-            || law.funerals.busy(me);
+            || law.funerals.busy(me)
+            || law.weddings.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -3272,6 +3363,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::funeral::funeral_want(&law.funerals, &around, anim.as_deref_mut())
+            });
+            // A wedding: wed, a guest, or waving to the party as it passes.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::wedding::wedding_want(&law.weddings, &around, anim.as_deref_mut())
             });
             // The stocks: walking a culprit there, standing round, bringing water.
             let by_word = by_word.or_else(|| {
@@ -3664,6 +3762,19 @@ pub(crate) fn live_days(
             // On its place in a walking cortege: held there, at the funeral's pace.
             if st.activity == Activity::Funeral
                 && let Some((at, face)) = law.funerals.held(me, t.translation)
+            {
+                hold = Some(Hold {
+                    at: DVec3::new(at.x, t.translation.y, at.z),
+                    yaw: yaw_of(Some(face)),
+                    blend: 0.3,
+                    walk: true,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
+            }
+            // Walking with a wedding party: the couple, and the guests fallen in behind.
+            if st.activity == Activity::Wedding
+                && let Some((at, face)) = law.weddings.held(me, t.translation)
             {
                 hold = Some(Hold {
                     at: DVec3::new(at.x, t.translation.y, at.z),

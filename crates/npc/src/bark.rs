@@ -136,6 +136,16 @@ pub enum BarkLine {
     Enough,
     /// The priest at a grave: "Earth to earth, ashes to ashes...".
     Prayer,
+    /// The priest at the church door asking one of a couple: "Wilt thou have this one...?".
+    Vows,
+    /// The answer: "I will."
+    IWill,
+    /// The priest blessing a couple: "Those whom God hath joined...".
+    Blessing,
+    /// A cheer for a wedded couple: "Joy to you both!", "Hurrah!".
+    Hurrah,
+    /// Drinking a wedded couple's health: "To the happy pair!".
+    Toast,
     /// A shopper at a counter: "How much?"
     HowMuch,
     /// The stallholder's price.
@@ -214,6 +224,11 @@ impl BarkLine {
             BarkLine::Drink => "drink",
             BarkLine::Enough => "enough",
             BarkLine::Prayer => "prayer",
+            BarkLine::Vows => "vows",
+            BarkLine::IWill => "i_will",
+            BarkLine::Blessing => "blessing",
+            BarkLine::Hurrah => "hurrah",
+            BarkLine::Toast => "toast",
             BarkLine::HowMuch => "how_much",
             BarkLine::Price => "price",
             BarkLine::TooDear => "too_dear",

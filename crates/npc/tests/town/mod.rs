@@ -241,6 +241,10 @@ pub fn settled_town(day: u64, hour: f64, post: DVec3) -> (App, Vec<Entity>, Enti
     app.world
         .resource_mut::<engine_npc::market::Markets>()
         .quiet = true;
+    // Nor do the rest day's weddings take its folk (tests/wedding.rs).
+    app.world
+        .resource_mut::<engine_npc::wedding::Weddings>()
+        .quiet = true;
     app.insert_resource(GameClock {
         timescale: 0.0,
         ..GameClock::at(0, 1.0)

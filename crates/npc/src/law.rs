@@ -347,6 +347,7 @@ pub(crate) fn hear_crimes(
     mut taverns: ResMut<crate::tavern::Taverns>,
     mut stocks: ResMut<crate::stocks::Stocks>,
     mut funerals: ResMut<crate::funeral::Funerals>,
+    mut weddings: ResMut<crate::wedding::Weddings>,
 ) {
     // The night's noises and answers to the watch, for the villagers' step.
     night.noises.clear();
@@ -365,6 +366,12 @@ pub(crate) fn hear_crimes(
             "bury" => funerals
                 .heard
                 .push((ev.actor, ev.item.clone(), ev.place.clone())),
+            // The game weds two now (actor and target).
+            "wed" => {
+                if let (Some(a), Some(b)) = (ev.actor, ev.target) {
+                    weddings.heard.push((a, b));
+                }
+            }
             "crime" => {
                 if let Some(culprit) = ev.actor {
                     disguises.blow(culprit);
