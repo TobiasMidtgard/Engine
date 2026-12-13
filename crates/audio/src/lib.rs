@@ -63,6 +63,7 @@ pub mod vehicle;
 mod water;
 pub mod wav;
 pub mod wedding;
+pub mod wolves;
 pub mod woods;
 pub mod work;
 
@@ -126,6 +127,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<road::Roads>()
             .init_resource::<laundry::WashDay>()
             .init_resource::<hunt::Hunts>()
+            .init_resource::<wolves::Wolves>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -246,6 +248,7 @@ impl Plugin for AudioPlugin {
                             road::road_sounds,
                             laundry::laundry_sounds,
                             hunt::hunt_sounds,
+                            wolves::wolf_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -449,6 +452,10 @@ pub struct AudioSettings {
     /// The hunt: searchers heard rummaging, beating the bushes and jabbing the hay, and the
     /// hidden player's heart and held breath (`hunt.rs`, from NPC AI's hunt).
     pub hunt: bool,
+    /// Wolves: animals snarling while they bare their teeth, a wolf's paws drumming in as it
+    /// rushes, and a pack ringing the player heard in their heart (`wolves.rs`, from NPC AI's
+    /// stalking packs).
+    pub wolves: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -518,6 +525,7 @@ impl Default for AudioSettings {
             road: true,
             laundry: true,
             hunt: true,
+            wolves: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

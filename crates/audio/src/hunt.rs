@@ -277,6 +277,8 @@ pub struct Hunted {
     cycle: f32,
     breathing: f32,
     held: bool,
+    /// Fighting for one's life, not hiding: the breath is never held.
+    fighting: bool,
     held_since: f32,
     let_out: Option<f32>,
     breath: Biquad,
@@ -321,6 +323,7 @@ impl Hunted {
             cycle: 0.0,
             breathing: 0.0,
             held: false,
+            fighting: false,
             held_since: 0.0,
             let_out: None,
             breath: Biquad::bandpass(fs, 1_100.0, 0.9),
@@ -330,6 +333,12 @@ impl Hunted {
             end: None,
             rng: Noise::new(seed | 1),
         }
+    }
+
+    /// Not hiding but beset (wolves round you): the breath comes harder, never held.
+    pub(crate) fn fighting(mut self) -> Self {
+        self.fighting = true;
+        self
     }
 
     /// Seconds since it ended, and how.
@@ -382,7 +391,7 @@ impl Hunted {
         let ended = self.ended();
         // Held when one is near; let out shakily when they move off.
         if ended.is_none() {
-            if !self.held && self.calm > HOLD_AT {
+            if !self.held && !self.fighting && self.calm > HOLD_AT {
                 self.held = true;
                 self.held_since = t;
             } else if self.held && self.calm < BREATHE_AT {
@@ -403,7 +412,13 @@ impl Hunted {
         let mut s = 0.0;
         let n = self.rng.white();
         if let Some(r) = &mut self.recorded {
-            s += r.next() * self.breathing * 1.6;
+            s += r.next()
+                * self.breathing
+                * if self.fighting {
+                    1.6 + 1.2 * self.calm
+                } else {
+                    1.6
+                };
         } else {
             // Quick and shallow, quicker the nearer they are: in through the mouth, out.
             let period = 2.6 - 1.0 * self.calm;

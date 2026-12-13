@@ -3083,3 +3083,77 @@ fn a_hunt_is_heard_where_they_look_and_in_the_hidden_players_heart_until_they_gi
     }
     assert!(app.world.resource::<Audio>().voice_count() < voices);
 }
+
+#[test]
+fn wolves_snarl_while_they_bare_their_teeth_rush_in_and_yelp_as_they_break_off() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger, BodyRequest};
+    let mut app = app();
+    let you = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)))
+        .id();
+    let mut p = AnimationParams::default();
+    p.set("snarl", 1.0);
+    let wolf = app
+        .world
+        .spawn((
+            p,
+            BodyRequest::new("wolf"),
+            Transform::from_xyz(9.0, 0.0, 0.0),
+        ))
+        .id();
+    // One far off out of earshot is not heard.
+    let mut p = AnimationParams::default();
+    p.set("snarl", 1.0);
+    app.world.spawn((
+        p,
+        BodyRequest::new("wolf"),
+        Transform::from_xyz(300.0, 0.0, 0.0),
+    ));
+    app.world.write_message(StoryEvent {
+        kind: "wolves_circle".into(),
+        actor: Some(wolf),
+        target: Some(you),
+        amount: 1.0,
+        ..Default::default()
+    });
+    app.world.write_message(AnimationTrigger {
+        entity: wolf,
+        name: "rush".into(),
+    });
+    app.update();
+    let msgs = app.world.resource::<Messages<AudioCue>>();
+    let mut heard: Vec<String> = msgs
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("wolves."))
+        .map(|c| c.name.clone())
+        .collect();
+    heard.sort();
+    assert_eq!(heard, vec!["wolves.heart", "wolves.rush", "wolves.snarl"]);
+    app.world.write_message(StoryEvent {
+        kind: "wolves_gone".into(),
+        actor: Some(wolf),
+        target: Some(you),
+        item: "hurt".into(),
+        amount: 1.0,
+        ..Default::default()
+    });
+    app.world
+        .get_mut::<AnimationParams>(wolf)
+        .unwrap()
+        .set("snarl", 0.0);
+    app.update();
+    let msgs = app.world.resource::<Messages<AudioCue>>();
+    let heard: Vec<String> = msgs
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("wolves."))
+        .map(|c| c.name.clone())
+        .collect();
+    assert_eq!(heard, vec!["wolves.yelp"]);
+    let voices = app.world.resource::<Audio>().voice_count();
+    for _ in 0..300 {
+        app.update();
+    }
+    assert!(app.world.resource::<Audio>().voice_count() < voices);
+}
