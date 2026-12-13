@@ -150,6 +150,8 @@ pub struct TownPlan {
 #[derive(Debug, Clone, Default)]
 pub struct Peopled {
     pub folk: Vec<Entity>,
+    /// The town's dog ([`crate::town_dog`]).
+    pub dogs: Vec<Entity>,
     pub rooms: usize,
     pub spots: usize,
     pub floors: usize,
@@ -1154,6 +1156,47 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
             ))
             .id();
         out.folk.push(e);
+    }
+    // The town's dog: the inn's (else the first household's), lying beside the door.
+    let kennel = plan
+        .houses
+        .iter()
+        .find(|h| h.use_ == Use::Tavern)
+        .or_else(|| plan.houses.iter().find(|h| h.use_ == Use::Home));
+    if let Some(h) = kennel
+        && !folk.is_empty()
+    {
+        let out_dir = front(h);
+        let side = Vec3::new(-out_dir.z, 0.0, out_dir.x).as_dvec3();
+        let rest = door(h) + side * 1.3;
+        let home = room_of(t, h);
+        let owner = folk
+            .iter()
+            .zip(&out.folk)
+            .find(|(p, _)| p.work == home)
+            .or_else(|| {
+                folk.iter()
+                    .zip(&out.folk)
+                    .find(|(p, _)| p.home == home && p.role != "cutpurse")
+            })
+            .map(|(_, &e)| e);
+        let seed = mix((plan.seed, &h.id, "dog"));
+        let mut at = Transform::from_translation(rest);
+        at.look_to(out_dir, Vec3::Y);
+        let dog = world
+            .spawn((
+                Name::new(format!("{t} dog")),
+                at,
+                crate::wildlife::Animal {
+                    home: Some(rest),
+                    range: 20.0,
+                    ..crate::wildlife::Animal::new(crate::wildlife::Species::Dog)
+                },
+                Seed(seed | 1),
+                crate::town_dog::TownDog::new(rest, out_dir, owner, seed),
+            ))
+            .id();
+        out.dogs.push(dog);
     }
     out
 }

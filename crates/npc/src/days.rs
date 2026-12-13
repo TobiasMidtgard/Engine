@@ -513,6 +513,7 @@ impl Resident {
                 )
                 .chain(crate::busker::plays(role).then(|| "trade.busker".to_string()))
                 .chain(crate::cutpurse::is_cutpurse(role).then(|| "trade.cutpurse".to_string()))
+                .chain(crate::market::stall_ware(role).map(|w| format!("ware.{w}")))
                 .chain(act)
                 .collect(),
         }
@@ -1967,6 +1968,7 @@ pub(crate) struct LawWorld<'w, 's> {
     lamps: ResMut<'w, crate::lamp::Lamps>,
     busking: ResMut<'w, crate::busker::Busking>,
     cutpurses: ResMut<'w, crate::cutpurse::Cutpurses>,
+    town: ResMut<'w, crate::town_dog::TownCues>,
     /// The market's strollers, for a cutpurse working a show's crowd.
     strollers: Query<
         'w,
@@ -3511,6 +3513,73 @@ pub(crate) fn live_days(
                 if let Ok(mut i) = residents.get_mut(e) {
                     crate::farming::calm(i.7.as_deref_mut());
                 }
+            }
+        }
+        // What goes on in town for its dog ([`crate::town_dog`]): food stalls kept, children
+        // at play, grown-ups standing about, the hue and cry, and corners to amble to.
+        if !law.town.quiet {
+            let in_market = |room: &str| room.starts_with(crate::trades::MARKET_ROOM);
+            let town = &mut *law.town;
+            town.hour = clock.hour() as f32;
+            town.raining = raining;
+            town.food.clear();
+            town.kids.clear();
+            town.idle.clear();
+            town.hues.clear();
+            town.haunts.clear();
+            for s in &infos {
+                if s.spot.kind == SpotKind::Stall && in_market(&s.room) && !raining {
+                    let Some(i) = s.taken_by.and_then(|e| residents.get(e).ok()) else {
+                        continue;
+                    };
+                    if i.3.translation.distance(s.at) < 1.5 && i.2.alarm.is_none() && !i.2.dead {
+                        let ware = crate::market::ware(&i.1.groups, law.boats.owns(&i.1.id));
+                        town.food.push(crate::town_dog::FoodCue {
+                            holder: i.0,
+                            at: s.at,
+                            facing: s.facing,
+                            ware,
+                        });
+                    }
+                } else if s.room.is_empty() && town.haunts.len() < 48 {
+                    town.haunts.push(s.at);
+                }
+            }
+            for i in residents.iter() {
+                if i.2.dead || i.9.is_some_and(|n| n.active) || i.2.alarm.is_some() {
+                    continue;
+                }
+                let still = i.4.direction.length() < 0.05;
+                match i.2.activity {
+                    Activity::Play if crate::play::child(i.1) => {
+                        town.kids.push((i.0, i.3.translation));
+                    }
+                    Activity::Wander
+                    | Activity::Chat
+                    | Activity::Onlook
+                    | Activity::Hearken
+                    | Activity::Jeer
+                    | Activity::Gather
+                        if still && !crate::play::child(i.1) =>
+                    {
+                        let f = (i.3.rotation * Vec3::NEG_Z)
+                            .with_y(0.0)
+                            .normalize_or(Vec3::Z);
+                        town.idle.push((i.0, i.3.translation, f));
+                    }
+                    _ => {}
+                }
+            }
+            for h in &law.crimes.hues {
+                let taken = law.crimes.settled.contains(&h.culprit)
+                    || matches!(
+                        law.cutpurses.job(h.culprit),
+                        Some(crate::cutpurse::Job::Caught { .. })
+                    );
+                let at = bodies
+                    .get(h.culprit)
+                    .map_or(h.last_seen.0, |t| t.translation);
+                town.hues.push((h.culprit, at, taken));
             }
         }
         // Free time at the water's edge: fishing, sitting, skipping stones.

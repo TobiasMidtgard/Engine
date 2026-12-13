@@ -75,6 +75,7 @@ pub mod stalk;
 pub mod stocks;
 pub mod tactics;
 pub mod tavern;
+pub mod town_dog;
 pub mod trades;
 pub mod training;
 pub mod vigilance;
@@ -188,6 +189,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<lamp::Lamps>()
             .init_resource::<busker::Busking>()
             .init_resource::<cutpurse::Cutpurses>()
+            .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()

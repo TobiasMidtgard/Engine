@@ -574,6 +574,10 @@ fn a_cutpurse_works_the_show_crowd_and_the_market_runs_them_down_to_the_stocks()
     let by = seized[0].target.expect("by someone");
     assert!(folk.contains(&by) && by != nip);
     assert!(!told(&app, "taken").is_empty(), "given over");
+    // The inn's dog ran with the hue, barking at the cutpurse.
+    let bays = told(&app, "dog_bays");
+    assert_eq!(bays.len(), 1, "the dog bayed once at them");
+    assert_eq!(bays[0].actor, Some(nip));
     // Walked to the stocks and locked in.
     let mut locked = false;
     for _ in 0..(120 * 4) {
@@ -586,4 +590,96 @@ fn a_cutpurse_works_the_show_crowd_and_the_market_runs_them_down_to_the_stocks()
     assert!(locked, "in the stocks");
     assert!(flat(pos(&app, nip), stocks[0]) < 1.2, "at the stocks");
     assert!(lowest > DECK - 0.25, "not into the water: {lowest:.2}");
+}
+
+#[test]
+fn the_inns_dog_lies_by_the_door_and_goes_its_rounds_begging_at_the_stalls() {
+    let (mut app, folk) = lagoon(10.0, 1.0);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    let dogs: Vec<Entity> = app
+        .world
+        .query_filtered::<Entity, With<engine_npc::town_dog::TownDog>>()
+        .iter(&app.world)
+        .collect();
+    assert_eq!(dogs.len(), 1, "one dog in town");
+    let dog = dogs[0];
+    let d = app
+        .world
+        .get::<engine_npc::town_dog::TownDog>(dog)
+        .unwrap()
+        .clone();
+    let innkeeper = folk
+        .iter()
+        .copied()
+        .find(|&e| role_of(&app, e) == "trade.innkeeper");
+    assert_eq!(d.owner, innkeeper, "the innkeeper's dog");
+    let stalls: Vec<(DVec3, String)> = app
+        .world
+        .query::<(&Transform, &UseSpot)>()
+        .iter(&app.world)
+        .filter(|(_, s)| s.kind == engine_world::SpotKind::Stall)
+        .map(|(t, s)| (t.translation, s.owner.clone()))
+        .collect();
+    // This plan's stalls sell greens and candles: make one keeper a fishmonger.
+    let keeper = folk
+        .iter()
+        .copied()
+        .find(|&e| app.world.get::<Resident>(e).unwrap().id == stalls[0].1)
+        .unwrap();
+    app.world
+        .get_mut::<Resident>(keeper)
+        .unwrap()
+        .groups
+        .retain(|g| !g.starts_with("ware."));
+    app.world
+        .get_mut::<Resident>(keeper)
+        .unwrap()
+        .groups
+        .push("ware.fish".into());
+    let stalls: Vec<DVec3> = stalls.into_iter().map(|s| s.0).collect();
+    let mut tossed = 0;
+    let mut said = app
+        .world
+        .resource::<Messages<engine_world::StoryEvent>>()
+        .get_cursor();
+    let (mut lowest, mut lay, mut at_stall, mut jobs) = (f64::MAX, 0, false, Vec::new());
+    for _ in 0..(900 * 4) {
+        seconds(&mut app, 0.25);
+        let p = pos(&app, dog);
+        lowest = lowest.min(p.y);
+        let msgs = app.world.resource::<Messages<engine_world::StoryEvent>>();
+        tossed += said
+            .read(msgs)
+            .filter(|e| e.kind == "toss_scrap" && e.actor == Some(keeper) && e.item == "fish")
+            .count();
+        let d = app.world.get::<engine_npc::town_dog::TownDog>(dog).unwrap();
+        if d.job == engine_npc::town_dog::DogJob::Lie && flat(p, d.rest) < 1.0 {
+            lay += 1;
+        }
+        if matches!(
+            d.job,
+            engine_npc::town_dog::DogJob::Beg {
+                asking: Some(_),
+                ..
+            }
+        ) {
+            at_stall |= stalls.iter().any(|&s| flat(s, p) < 2.4);
+        }
+        let name = format!("{:?}", d.job);
+        let name = name.split([' ', '{']).next().unwrap_or("").to_string();
+        if jobs.last() != Some(&name) {
+            jobs.push(name);
+        }
+    }
+    let d = app.world.get::<engine_npc::town_dog::TownDog>(dog).unwrap();
+    assert!(lay > 4 * 120, "lay by its door a good while: {} s", lay / 4);
+    assert!(jobs.iter().any(|j| j == "Beg"), "begged: {jobs:?}");
+    assert!(at_stall, "sat at a stall to beg");
+    assert!(d.rounds >= 3, "rounds {}", d.rounds);
+    assert_eq!(tossed as u32, d.scraps, "every scrap told");
+    assert!(
+        jobs.iter().any(|j| j == "Follow" || j == "Greet"),
+        "went after the children or to someone standing about: {jobs:?}"
+    );
+    assert!(lowest > DECK - 0.3, "in the water: {lowest}");
 }

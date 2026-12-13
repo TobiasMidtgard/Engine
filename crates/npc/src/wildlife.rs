@@ -1695,8 +1695,10 @@ pub(crate) struct AnimalWorld<'w> {
     roads: Option<Res<'w, crate::roads::NavRoads>>,
     /// Howls, barks, bleats and growls for audio to voice.
     calls: MessageWriter<'w, AnimalCall>,
-    /// A pack closing on someone, and breaking off ([`crate::stalk`]).
+    /// A pack closing on someone, and breaking off ([`crate::stalk`]); the town dog's doings.
     story: MessageWriter<'w, engine_world::StoryEvent>,
+    /// What goes on in town, for its dog ([`crate::town_dog`]).
+    town: Option<Res<'w, crate::town_dog::TownCues>>,
 }
 
 type AnimalItem<'a> = (
@@ -1723,6 +1725,7 @@ type AnimalItem<'a> = (
         Option<&'a mut crate::drove::Droven>,
         Option<&'a mut crate::birds::Roost>,
         Option<&'a mut Stalker>,
+        Option<&'a mut crate::town_dog::TownDog>,
     ),
 );
 
@@ -1854,7 +1857,7 @@ pub(crate) fn animal_think(
     }
     // Packs hunting someone, by whom they hunt.
     let mut stalks: HashMap<Entity, Vec<stalk::Member>> = HashMap::default();
-    for (e, _, _, _, _, t, _, clock, _, vitals, _, _, _, (.., stalker)) in q.iter() {
+    for (e, _, _, _, _, t, _, clock, _, vitals, _, _, _, (.., stalker, _)) in q.iter() {
         if let Some(s) = stalker {
             stalks.entry(s.prey).or_default().push(stalk::Member {
                 entity: e,
@@ -2004,6 +2007,7 @@ pub(crate) fn animal_think(
             mut droven,
             mut roost,
             mut stalker,
+            mut town_dog,
         ),
     ) in &mut q
     {
@@ -2725,6 +2729,28 @@ pub(crate) fn animal_think(
                 .collect();
             let health = vitals.health / vitals.max_health.max(1e-3);
             order = Some(guard::step(g, pos, now, health, &about));
+        } else if let Some(d) = town_dog.as_deref_mut()
+            && let Some(cues) = w.town.as_deref().filter(|c| !c.quiet)
+        {
+            // The town's dog on its rounds ([`crate::town_dog`]).
+            let s = crate::town_dog::step(d, pos, now, cues);
+            if let Some((who, name)) = s.person {
+                triggers.write(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            if let Some((kind, actor, item)) = s.event {
+                w.story.write(engine_world::StoryEvent {
+                    kind: kind.into(),
+                    actor,
+                    target: Some(e),
+                    item: item.into(),
+                    place: String::new(),
+                    amount: 0.0,
+                });
+            }
+            order = Some(s.order);
         }
         let raided = order.is_some();
         let mut order_call: Option<(&'static str, f32)> = None;

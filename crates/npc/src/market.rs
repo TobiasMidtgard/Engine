@@ -71,6 +71,14 @@ pub fn ware(groups: &[String], fisher: bool) -> &'static str {
     if fisher {
         return "fish";
     }
+    // A stall's own trade (`ware.fish` for a fishmonger, [`stall_ware`]).
+    if let Some(w) = groups.iter().find_map(|g| g.strip_prefix("ware.")) {
+        return STALL_WARES
+            .iter()
+            .map(|&(_, w)| w)
+            .find(|&known| known == w)
+            .unwrap_or("wares");
+    }
     let trade = groups
         .iter()
         .find_map(|g| g.strip_prefix("trade."))
@@ -88,6 +96,28 @@ pub fn ware(groups: &[String], fisher: bool) -> &'static str {
         "labourer" => "firewood",
         _ => "wares",
     }
+}
+
+/// What a stallholder by trade sells, by words in its role: the fishmonger fish, the butcher
+/// meat, the grocer greens, the chandler candles, the mercer cloth, the cheesemonger cheese.
+const STALL_WARES: [(&str, &str); 7] = [
+    ("fishmonger", "fish"),
+    ("butcher", "meat"),
+    ("grocer", "greens"),
+    ("chandler", "candles"),
+    ("mercer", "cloth"),
+    ("draper", "cloth"),
+    ("cheesemonger", "cheese"),
+];
+
+/// What a stallholder whose role is `role` sells, if its role names a stall trade
+/// ([`ware`] reads it back from the group `ware.<it>`).
+pub fn stall_ware(role: &str) -> Option<&'static str> {
+    let role = role.to_lowercase();
+    STALL_WARES
+        .iter()
+        .find(|(word, _)| role.contains(word))
+        .map(|&(_, w)| w)
 }
 
 /// A stall with someone at it this step.
@@ -487,5 +517,11 @@ mod tests {
         assert_eq!(ware(&["trade.baker".into()], false), "bread");
         assert_eq!(ware(&["trade.homemaker".into()], true), "fish");
         assert_eq!(ware(&[], false), "wares");
+        // A stall trade sells its own ware, not the merchants' cloth.
+        assert_eq!(stall_ware("Fishmonger"), Some("fish"));
+        assert_eq!(stall_ware("butcher"), Some("meat"));
+        assert_eq!(stall_ware("smith"), None);
+        let butcher = ["trade.merchant".into(), "ware.meat".into()];
+        assert_eq!(ware(&butcher, false), "meat");
     }
 }
