@@ -1137,7 +1137,7 @@ fn content(world: &mut World, c: &Crafting) -> El {
             .child(widgets::key_hint("B", "", "Base"));
     }
     hints = hints
-        .child(widgets::key_hint("Space", "", "Heat / take it off"))
+        .child(widgets::key_hint("Space", "", "Heat, take off"))
         .child(widgets::key_hint("Esc", "", "Step back"));
     El::new()
         .with_style(|s| {
@@ -1238,7 +1238,17 @@ pub fn take_off(world: &mut World, t: f32) {
         Tab::Recipes(_) => {
             let list = recipes_of(world, h, &c);
             match list.get(c.sel) {
-                Some(r) => craft::craft(world, h, &r.id, Some(c.station), timing, 1),
+                Some(r) => {
+                    let made = craft::craft(world, h, &r.id, Some(c.station), timing, 1);
+                    // What can be made sorts first, so the list may have moved under the
+                    // marker: keep it on what was just made.
+                    let id = r.id.clone();
+                    let at = recipes_of(world, h, &c).iter().position(|r| r.id == id);
+                    if let Some(i) = at {
+                        c.sel = i;
+                    }
+                    made
+                }
                 None => Err("Choose something to make.".into()),
             }
         }
