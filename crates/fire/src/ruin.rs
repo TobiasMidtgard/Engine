@@ -42,6 +42,11 @@ pub const ALL_DOWN: f32 = 0.95;
 const STEPS: f32 = 12.0;
 /// A room whose boards are this far down has lost its ceiling.
 const ROOFLESS_FROM: f32 = 0.6;
+/// Something whose foot is this far above the floor under it hangs in the air (on a stair, a
+/// wall): it falls once its room comes down (`drop_contents`), m.
+const HANGING_M: f64 = 0.4;
+/// How far down a wall left standing on nothing is broken: past 2 no board keeps a stub.
+const UNSUPPORTED: f32 = 2.0;
 /// Width of a wall board, of a ceiling board, m.
 const WALL_BOARD_M: f32 = 0.16;
 const CEILING_BOARD_M: f32 = 0.15;
@@ -488,8 +493,22 @@ pub fn break_linings(
         let Some(r) = fires.room(&lining.room) else {
             continue;
         };
-        let down = (r.down() * STEPS).floor() / STEPS;
+        let mut down = (r.down() * STEPS).floor() / STEPS;
         let now = broken.as_ref().map_or(0.0, |b| b.down);
+        let size = match (&broken, &renderer.mesh) {
+            (Some(b), _) => b.size,
+            (None, MeshRef::Shape(Shape::Cuboid { size })) => Vec3::from_array(*size),
+            _ => continue,
+        };
+        let center = gt.translation();
+        // A wall whose floor has fallen out from under it keeps no stubs standing on nothing:
+        // all of it comes down (`broken_boards` burns a wall down to nothing past 2).
+        if down > 0.0 && thin_axis(size) != 1 {
+            let base = center - DVec3::Y * (size.y as f64 * 0.5);
+            if floor_under(&fires, base) < base.y - 0.3 {
+                down = UNSUPPORTED;
+            }
+        }
         let floor_fell = broken
             .as_ref()
             .is_some_and(|b| b.heap.is_some() && floor_under(&fires, b.fell_from) < b.floor - 0.3);
@@ -515,16 +534,10 @@ pub fn break_linings(
             }
             continue;
         }
-        let size = match (&broken, &renderer.mesh) {
-            (Some(b), _) => b.size,
-            (None, MeshRef::Shape(Shape::Cuboid { size })) => Vec3::from_array(*size),
-            _ => continue,
-        };
         // (A scaled box would need its boards drawn unscaled: such linings keep their look.)
         if !gt.scale().abs_diff_eq(Vec3::ONE, 1e-4) {
             continue;
         }
-        let center = gt.translation();
         let ceiling = center.y > 0.5 * (r.floor_y + r.ceiling_y);
         let seed = (e.index_u32() as u64).wrapping_mul(0x9E37_79B9) ^ 0xB0A2D;
         let Some((mesh, fell)) = broken_boards(size, down, ceiling, seed) else {
@@ -617,13 +630,19 @@ pub fn break_linings(
 }
 
 /// Things standing on a floor that has fallen through drop with it onto the floor below (a
-/// body with physics falls by itself).
+/// body with physics falls by itself). So do things held up in the air in a room that has
+/// come down (a stair's treads, a shelf on the wall): whatever held them burned with it.
 #[allow(clippy::type_complexity)]
 pub fn drop_contents(
     mut commands: Commands,
     fires: Res<RoomFires>,
     things: Query<
-        (Entity, &GlobalTransform, &Transform),
+        (
+            Entity,
+            &GlobalTransform,
+            &Transform,
+            Option<&crate::objects::FlameShape>,
+        ),
         (
             With<engine_world::Combustible>,
             Without<FallingTimber>,
@@ -636,23 +655,29 @@ pub fn drop_contents(
     if !fires.rooms.iter().any(|r| r.down() >= ROOFLESS_FROM) {
         return;
     }
-    for (e, gt, t) in &things {
+    for (e, gt, t, shape) in &things {
         let p = gt.translation();
         let Some(i) = fires.room_at(p) else {
             continue;
         };
         let floor = fires.rooms[i].floor_y;
         let under = floor_under(&fires, p);
-        if under >= floor - 0.3 {
+        // How far its foot is above its origin (a flame shape's base is its foot).
+        let foot = shape.map_or(0.05, |s| (-s.offset[1]).max(0.0) as f64);
+        let fall = if under < floor - 0.3 {
+            floor - under
+        } else if fires.rooms[i].down() >= ROOFLESS_FROM && p.y - foot - under > HANGING_M {
+            p.y - foot - under
+        } else {
             continue;
-        }
+        };
         commands.entity(e).insert(FallingTimber {
             pivot: p,
             axis: Vec3::X,
             length: 1.0,
             angle: 0.0,
             speed: 0.0,
-            stop: -((floor - under) as f32),
+            stop: -(fall as f32),
             start: *t,
             rested: 0.0,
         });
@@ -893,6 +918,10 @@ mod tests {
         );
         // Same seed, same wall.
         assert_eq!(broken_boards(size, 1.0, false, 7).unwrap().1, fell);
+        // With its floor gone from under it, nothing of it stands: it all lies in the heap.
+        let (none, all) = broken_boards(size, UNSUPPORTED, false, 7).unwrap();
+        assert!(none.vertices.is_empty(), "{} vertices", none.vertices.len());
+        assert!(all.len() > fell.len());
     }
 
     #[test]
