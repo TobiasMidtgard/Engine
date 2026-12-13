@@ -298,7 +298,35 @@ pub(crate) fn fallback_move(
             }
             // ---------------------------------------------------------------- collide and stand
             new_pos = world.resolve_overlap(new_pos, motor.radius, motor.height, motor.step_height);
-            let surface = world.surface_height(new_pos, pos.y, motor.step_height, &ground);
+            let mut surface = world.surface_height(new_pos, pos.y, motor.step_height, &ground);
+            // Not off the edge into deep water by walking: at a deck's, a bridge's or a quay's
+            // lip it slides along the edge (or stops), as a careful walker does. (A blow or a
+            // dash may still put it in; one already swimming swims.)
+            if surface < pos.y - motor.step_height as f64
+                && !dashing
+                && shove == Vec3::ZERO
+                && mover.vertical == 0.0
+            {
+                let deep = |p: DVec3, s: f64| {
+                    water
+                        .sample(DVec3::new(p.x, s, p.z))
+                        .is_some_and(|w| w.surface_height - s > motor.height as f64 * 0.5)
+                };
+                let swimming = water.submersion(pos + DVec3::Y * (motor.height as f64 * 0.6)) > 0.0;
+                if !swimming && deep(new_pos, surface) {
+                    let floor = |p: DVec3| {
+                        let s = world.surface_height(p, pos.y, motor.step_height, &ground);
+                        (s >= pos.y - motor.step_height as f64 || !deep(p, s)).then_some(s)
+                    };
+                    let along_x = DVec3::new(new_pos.x, pos.y, pos.z);
+                    let along_z = DVec3::new(pos.x, pos.y, new_pos.z);
+                    (new_pos, surface) = match (floor(along_x), floor(along_z)) {
+                        (Some(s), _) if (new_pos.x - pos.x).abs() > 1e-6 => (along_x, s),
+                        (_, Some(s)) if (new_pos.z - pos.z).abs() > 1e-6 => (along_z, s),
+                        _ => (pos, pos.y),
+                    };
+                }
+            }
             let mut grounded = true;
             // Down a stair or a ramp it stays on its feet: a drop no deeper than a step, taken
             // from the ground, snaps down (a character controller's step-down), not a fall.

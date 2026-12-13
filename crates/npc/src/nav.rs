@@ -835,6 +835,21 @@ impl<'a> NavCtx<'a> {
                 for l in 0..counts[i] as usize {
                     let h = cols[i][l];
                     let mut ok = !wet[i][l];
+                    // Not on the lip over deep water: a cell beside one that drops more than
+                    // a step into deep water (a deck's, a bridge's or a quay's edge) is left
+                    // out, so ways keep a body's width from the edge, not along it.
+                    if ok {
+                        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                            let j = ((sz + dz) * side + sx + dx) as usize;
+                            let floor = (0..counts[j] as usize)
+                                .rev()
+                                .find(|&m| cols[j][m] <= h + step);
+                            if floor.is_some_and(|m| cols[j][m] < h - step && wet[j][m]) {
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
                     if ok {
                         // A neighbor within the agent radius whose surface at this level (the
                         // highest under its head) rises more than a step: a wall, a box side.

@@ -54,6 +54,7 @@ pub mod pair;
 pub mod passing;
 pub mod perception;
 pub mod play;
+pub mod populace;
 pub mod raid;
 pub mod regard;
 pub mod rest;
