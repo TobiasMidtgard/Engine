@@ -193,6 +193,10 @@ pub enum BarkLine {
     Bravo,
     /// The player bowing and at the hat: "Thank you kindly!"
     ThankYeKindly,
+    /// One reaching for their purse at the hat and finding it cut: "My purse! It's gone!"
+    PurseGone,
+    /// A cutpurse caught: "All right, all right! I'll come quiet!"
+    ComeQuiet,
 }
 
 impl BarkLine {
@@ -282,6 +286,8 @@ impl BarkLine {
             BarkLine::Ooh => "ooh",
             BarkLine::Bravo => "bravo",
             BarkLine::ThankYeKindly => "thank_ye_kindly",
+            BarkLine::PurseGone => "purse_gone",
+            BarkLine::ComeQuiet => "come_quiet",
         }
     }
 }
@@ -666,6 +672,18 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "A penny for the players!",
             "You're too kind!",
         ],
+        PurseGone => &[
+            "My purse! It's gone!",
+            "I've been robbed!",
+            "Where's my purse? It was here!",
+            "Cut! My purse strings are cut!",
+        ],
+        ComeQuiet => &[
+            "All right, all right! I'll come quiet!",
+            "Get your hands off me!",
+            "It weren't me, I swear it!",
+            "Mercy! I've mouths to feed!",
+        ],
     }
 }
 
@@ -686,9 +704,9 @@ pub fn kind_of(line: BarkLine) -> LineKind {
 pub fn mood_of(line: BarkLine) -> &'static str {
     use BarkLine::*;
     match line {
-        Run | Murder | FoundDead | Mercy | TheWashing => "afraid",
+        Run | Murder | FoundDead | Mercy | TheWashing | ComeQuiet => "afraid",
         HueAndCry | FetchGuard | Halt | GetOut | WatchIt | NotOneOfUs | NoWatchman
-        | WhatDidYouSay | AndStayDown | TakeItOutside | Jeer | EyeOnYou => "angry",
+        | WhatDidYouSay | AndStayDown | TakeItOutside | Jeer | EyeOnYou | PurseGone => "angry",
         Keen | Prayer => "sad",
         Hurrah | Toast | Cheers | Whoop | YoureIt | FoundYou | Song | Carol | StrikeUp
         | Welcome | Hail | Done | BehindYou | Ooh | Bravo | ThankYeKindly => "happy",

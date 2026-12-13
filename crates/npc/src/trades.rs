@@ -217,10 +217,35 @@ impl Trade {
     }
 }
 
+/// A cutpurse lodging at the inn: up late, about the market all day where the crowds are,
+/// a bite at the inn at noon and the evening there ([`crate::cutpurse`]), rest day or not.
+fn cutpurse_day(home: &str) -> Schedule {
+    use Activity::*;
+    let market = |from: f32, to: f32| {
+        Block::new(from, to, Wander)
+            .in_room(MARKET_ROOM)
+            .at([SpotKind::Lean, SpotKind::Stall])
+    };
+    Schedule {
+        blocks: vec![
+            Block::new(23.0, 7.5, Sleep),
+            Block::new(7.5, 8.5, Eat).in_room(home),
+            market(8.5, 12.0),
+            Block::new(12.0, 13.0, Inn),
+            market(13.0, 18.0),
+            Block::new(18.0, 23.0, Inn),
+        ],
+        week: 7,
+    }
+}
+
 /// A day for someone of `role` who lives in `home` and works in `work` (room names or
 /// place ids; empty work: wherever their spots are). The rest day and the market day come
 /// first, so they win on their days.
 pub fn day(role: &str, home: &str, work: &str) -> Schedule {
+    if crate::cutpurse::is_cutpurse(role) {
+        return cutpurse_day(home);
+    }
     let trade = Trade::of(role);
     use Activity::*;
     let at_home = |from: f32, to: f32, a: Activity| Block::new(from, to, a).in_room(home);

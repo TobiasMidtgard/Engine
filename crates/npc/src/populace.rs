@@ -29,6 +29,7 @@
 //! `<town>.<house>.<use>` ([`room_of`]), households `household.<room>`.
 
 use engine_core::prelude::*;
+use engine_render::{MeshRenderer, Shape, StandardMaterial};
 use engine_world::physics::Collider;
 use engine_world::{Room, SpotKind, UseSpot};
 
@@ -413,6 +414,26 @@ pub fn plan_people(plan: &TownPlan) -> Vec<Person> {
             folk[k].role = role.into();
         }
     }
+    // Where the crowds gather, a light-fingered stranger lodges at the inn.
+    if pitches > 0
+        && let Some(inn) = plan.houses.iter().find(|h| h.use_ == Use::Tavern)
+    {
+        let hh = mix((plan.seed, &inn.id, "lodger"));
+        folk.push(Person {
+            id: format!("npc.{t}.{}.lodger", inn.id),
+            name: format!(
+                "{} {}",
+                FIRST[(hh % FIRST.len() as u64) as usize],
+                LAST[(hh / 1000 % LAST.len() as u64) as usize]
+            ),
+            role: "cutpurse".into(),
+            home: room_of(t, inn),
+            work: String::new(),
+            groups: Vec::new(),
+            at: door(inn),
+            work_at: door(inn),
+        });
+    }
     if plan.most > 0 && folk.len() > plan.most {
         // Keep those nearest the market.
         folk.sort_by(|a, b| flat(a.at, market).total_cmp(&flat(b.at, market)));
@@ -664,6 +685,140 @@ pub fn pitch_places(plan: &TownPlan) -> Vec<(DVec3, Vec3)> {
         }
     }
     out
+}
+
+/// Where the town's stocks stand on the market, and the way the one in them faces: in the
+/// open, clear of the stalls and the street players' pitches, with room before it for the
+/// crowd that comes to jeer ([`crate::stocks`]). `None` with no market.
+pub fn stocks_place(plan: &TownPlan) -> Option<(DVec3, Vec3)> {
+    if plan.stalls.is_empty() {
+        return None;
+    }
+    let n = plan.stalls.len() as f64;
+    let (centre, half, yaw) = match plan.yards.iter().find(|y| y.name == MARKET_ROOM) {
+        Some(y) => (y.centre, y.half, y.yaw),
+        None => {
+            let mid = plan.stalls.iter().map(|s| s.at).sum::<DVec3>() / n;
+            let reach = plan
+                .stalls
+                .iter()
+                .map(|s| DVec2::new((s.at.x - mid.x).abs(), (s.at.z - mid.z).abs()))
+                .fold(DVec2::ZERO, DVec2::max);
+            (mid, reach + DVec2::splat(6.0), 0.0)
+        }
+    };
+    let r = Quat::from_rotation_y(yaw).as_dquat();
+    let walk = |p: DVec3| plan.walks.is_empty() || on_walk(plan, p);
+    let mut keep: Vec<DVec3> = plan
+        .stalls
+        .iter()
+        .flat_map(|s| [s.at, s.at - s.facing.as_dvec3() * 0.9])
+        .collect();
+    keep.extend(lamp_places(plan).into_iter().map(|l| l.0));
+    let pitches: Vec<DVec3> = pitch_places(plan).into_iter().map(|p| p.0).collect();
+    let near = |pts: &[DVec3], p: DVec3| {
+        pts.iter()
+            .map(|q| flat(*q, p))
+            .fold(f64::INFINITY, f64::min)
+    };
+    // Well clear of the players and with a wide ring if there is room; else nearer them,
+    // with a narrower ring (a small market on a raft).
+    let mut best: Option<(f64, DVec3, DVec3)> = None;
+    let wide: &[f64] = &[0.0, -0.55, 0.55, -1.05, 1.05];
+    let narrow: &[f64] = &[0.0, -0.55, 0.55];
+    for (apart, bearings, clear_m) in [(9.0, wide, 1.0), (6.0, wide, 0.8), (5.0, narrow, 0.6)] {
+        if best.is_some() {
+            break;
+        }
+        let step = 0.5;
+        let (nx, nz) = (
+            ((half.x - 1.0).max(0.0) / step) as i32,
+            ((half.y - 1.0).max(0.0) / step) as i32,
+        );
+        for i in -nx..=nx {
+            for j in -nz..=nz {
+                let p = centre + r * DVec3::new(i as f64 * step, 0.0, j as f64 * step);
+                if !walk(p) || near(&keep, p) < 2.5 || near(&pitches, p) < apart {
+                    continue;
+                }
+                for k in 0..8 {
+                    let a = k as f64 * std::f64::consts::FRAC_PI_4;
+                    let f = DVec3::new(a.sin(), 0.0, a.cos());
+                    if !walk(p - f * 0.8) {
+                        continue;
+                    }
+                    // The jeering crowd's half ring.
+                    let turn = |b: f64, d: f64| {
+                        let (sn, c) = b.sin_cos();
+                        p + DVec3::new(f.x * c - f.z * sn, 0.0, f.x * sn + f.z * c) * d
+                    };
+                    let ring: Vec<DVec3> = bearings
+                        .iter()
+                        .flat_map(|b| [turn(*b, 3.4), turn(*b, 4.6)])
+                        .collect();
+                    if !ring.iter().all(|q| walk(*q)) {
+                        continue;
+                    }
+                    let clear = ring
+                        .iter()
+                        .map(|q| near(&keep, *q))
+                        .fold(f64::INFINITY, f64::min);
+                    if clear < clear_m {
+                        continue;
+                    }
+                    let to_centre = (centre - p).with_y(0.0).normalize_or(f);
+                    let score =
+                        clear.min(3.0) + 0.8 * f.dot(to_centre) + 0.1 * near(&pitches, p).min(15.0);
+                    if best.is_none_or(|b| score > b.0) {
+                        best = Some((score, p, f));
+                    }
+                }
+            }
+        }
+    }
+    best.map(|(_, p, f)| (p, f.as_vec3()))
+}
+
+/// The stocks' timber frame at `at`, the one in them facing `facing`: a bench to sit on, two
+/// posts and the hinged boards their head and hands go through.
+fn spawn_stocks(world: &mut World, at: DVec3, facing: Vec3) {
+    let f = facing.with_y(0.0).normalize_or(Vec3::Z);
+    let root = world
+        .spawn((
+            Name::new("stocks"),
+            Transform {
+                translation: at,
+                rotation: Quat::from_rotation_arc(Vec3::Z, f),
+                ..Default::default()
+            },
+        ))
+        .id();
+    let oak = StandardMaterial::hex(0x4e3522).with_roughness(0.85);
+    let worn = StandardMaterial::hex(0x6b4c31).with_roughness(0.75);
+    let iron = StandardMaterial::hex(0x2b2b2e)
+        .with_roughness(0.45)
+        .with_metallic(0.8);
+    let mut part = |at: Vec3, size: [f32; 3], m: StandardMaterial| {
+        world.spawn((
+            Transform::from_translation(at.as_dvec3()),
+            MeshRenderer::new(Shape::Cuboid { size }, m),
+            ChildOf(root),
+        ));
+    };
+    // The bench behind, on its legs.
+    part(Vec3::new(0.0, 0.46, -0.28), [1.1, 0.07, 0.32], worn);
+    for x in [-0.45f32, 0.45] {
+        part(Vec3::new(x, 0.21, -0.28), [0.08, 0.42, 0.26], oak);
+    }
+    // Two posts in a sill, the boards between them, a hasp.
+    part(Vec3::new(0.0, 0.05, 0.22), [1.7, 0.1, 0.22], oak);
+    for x in [-0.72f32, 0.72] {
+        part(Vec3::new(x, 0.68, 0.22), [0.13, 1.3, 0.13], oak);
+        part(Vec3::new(x, 1.36, 0.22), [0.17, 0.06, 0.17], oak);
+    }
+    part(Vec3::new(0.0, 0.9, 0.22), [1.32, 0.17, 0.09], worn);
+    part(Vec3::new(0.0, 1.08, 0.22), [1.32, 0.17, 0.09], worn);
+    part(Vec3::new(0.58, 0.99, 0.275), [0.05, 0.22, 0.02], iron);
 }
 
 /// People `plan`'s town: floors, rooms, places and people (see the module docs). Call once,
@@ -945,6 +1100,20 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
             &stall_room(plan, at),
             "",
         );
+        out.spots += 1;
+    }
+    // The stocks on the market.
+    if let Some((at, facing)) = stocks_place(plan) {
+        spot_doing(
+            world,
+            at,
+            facing,
+            SpotKind::Other(crate::stocks::STOCKS_KIND.into()),
+            "",
+            &stall_room(plan, at),
+            "stocks",
+        );
+        spawn_stocks(world, at, facing);
         out.spots += 1;
     }
     // People.

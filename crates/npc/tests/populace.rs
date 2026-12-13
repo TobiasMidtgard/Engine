@@ -394,6 +394,10 @@ fn at_nightfall_the_lamplighter_lights_the_lamps_one_by_one_and_at_dawn_puts_the
 fn on_a_working_morning_the_street_players_play_to_a_crowd_and_the_hat_goes_round() {
     let (mut app, folk) = lagoon_with(10.02, 1.0, 8);
     app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    // The lodger's fingers kept still: this is the show (the next test is the cutpurse's).
+    app.world
+        .resource_mut::<engine_npc::cutpurse::Cutpurses>()
+        .quiet = true;
     let pitches: Vec<DVec3> = app
         .world
         .query::<(&Transform, &UseSpot)>()
@@ -475,5 +479,111 @@ fn on_a_working_morning_the_street_players_play_to_a_crowd_and_the_hat_goes_roun
         .count();
     assert!(coins >= 1, "someone gave");
     assert_eq!(busked[0].amount as usize, coins);
+    assert!(lowest > DECK - 0.25, "not into the water: {lowest:.2}");
+}
+
+#[test]
+fn a_cutpurse_works_the_show_crowd_and_the_market_runs_them_down_to_the_stocks() {
+    let (mut app, folk) = lagoon_with(10.02, 1.0, 8);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    // Every lift felt: the chase, not the luck, is under test.
+    app.world
+        .resource_mut::<engine_npc::cutpurse::Cutpurses>()
+        .felt_in_100 = Some(100);
+    let stocks: Vec<DVec3> = app
+        .world
+        .query::<(&Transform, &UseSpot)>()
+        .iter(&app.world)
+        .filter(|(_, s)| s.kind == engine_world::SpotKind::Other("stocks".into()))
+        .map(|(t, _)| t.translation)
+        .collect();
+    assert_eq!(stocks.len(), 1, "stocks on the market");
+    let nip: Vec<Entity> = folk
+        .iter()
+        .copied()
+        .filter(|&e| {
+            app.world
+                .get::<Resident>(e)
+                .unwrap()
+                .groups
+                .iter()
+                .any(|g| g == engine_npc::cutpurse::GROUP)
+        })
+        .collect();
+    assert_eq!(nip.len(), 1, "a lodger at the inn with light fingers");
+    let nip = nip[0];
+    assert!(
+        app.world
+            .get::<Resident>(nip)
+            .unwrap()
+            .home
+            .contains("tavern"),
+        "lodging at the inn"
+    );
+    let (mut lowest, mut behind, mut ran_m, mut last) = (f64::MAX, false, 0.0f64, None);
+    for _ in 0..(480 * 4) {
+        seconds(&mut app, 0.25);
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+        let c = app.world.resource::<engine_npc::cutpurse::Cutpurses>();
+        let p = pos(&app, nip);
+        match c.job(nip) {
+            Some(engine_npc::cutpurse::Job::Lingering { stand, .. }) => {
+                behind |= flat(p, stand) < 0.8;
+            }
+            Some(engine_npc::cutpurse::Job::Fleeing { .. }) => {
+                if let Some(l) = last {
+                    ran_m += flat(p, l);
+                }
+                last = Some(p);
+            }
+            _ => {}
+        }
+        if !told(&app, "taken").is_empty() || !told(&app, "got_away").is_empty() {
+            break;
+        }
+    }
+    let cut = told(&app, "cut_purse");
+    assert!(behind, "it stood behind its mark in the crowd");
+    assert_eq!(cut.len(), 1, "a purse cut");
+    assert_eq!(cut[0].actor, Some(nip));
+    let mark = cut[0].target.expect("from someone");
+    // One of the town, or one of the market's strollers.
+    assert!(
+        mark != nip
+            && (folk.contains(&mark)
+                || app
+                    .world
+                    .get::<engine_npc::crowd::CrowdAgent>(mark)
+                    .is_some())
+    );
+    assert!(
+        told(&app, "hue").iter().any(|h| h.actor == Some(nip)),
+        "the hue and cry raised"
+    );
+    assert!(!told(&app, "fled").is_empty(), "it ran");
+    assert!(ran_m > 3.0, "it ran some way: {ran_m:.1} m");
+    let seized = told(&app, "seized");
+    eprintln!(
+        "cutpurse: ran {ran_m:.1} m, seized {}, got away {}",
+        seized.len(),
+        told(&app, "got_away").len()
+    );
+    assert_eq!(seized.len(), 1, "run down in the market");
+    let by = seized[0].target.expect("by someone");
+    assert!(folk.contains(&by) && by != nip);
+    assert!(!told(&app, "taken").is_empty(), "given over");
+    // Walked to the stocks and locked in.
+    let mut locked = false;
+    for _ in 0..(120 * 4) {
+        seconds(&mut app, 0.25);
+        locked = told(&app, "stocks").iter().any(|s| s.actor == Some(nip));
+        if locked {
+            break;
+        }
+    }
+    assert!(locked, "in the stocks");
+    assert!(flat(pos(&app, nip), stocks[0]) < 1.2, "at the stocks");
     assert!(lowest > DECK - 0.25, "not into the water: {lowest:.2}");
 }

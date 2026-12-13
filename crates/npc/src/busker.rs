@@ -230,6 +230,8 @@ pub struct Show {
     /// (day, set).
     pub set: (u64, usize),
     react_at: f64,
+    /// When the crowd last laughed, gasped or clapped (all eyes on the show).
+    stirred: f64,
     bowed: bool,
     /// Newcomers may still join.
     joining: bool,
@@ -383,8 +385,26 @@ pub struct Busking {
     /// Lines to bark, triggers to fire, for days to send.
     pub said: Vec<(Entity, DVec3, BarkLine)>,
     pub triggers: Vec<(Entity, &'static str)>,
+    /// Purses cut while they watched ([`crate::cutpurse`]): at the hat they find it gone.
+    pub robbed: Vec<Entity>,
     gone: Vec<Entity>,
     left: Vec<Entity>,
+}
+
+/// A crowd rapt in a show, as a cutpurse sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rapt {
+    /// Which show (the same through a set).
+    pub key: u64,
+    pub middle: DVec3,
+    /// The way the show faces (out over its crowd).
+    pub facing: DVec3,
+    /// Those standing round, and whether each is a child.
+    pub crowd: Vec<(Entity, bool)>,
+    /// How long it has played (s).
+    pub played_s: f64,
+    /// All eyes on it this moment: a laugh, a gasp, the clapping at the bow.
+    pub stirred: bool,
 }
 
 impl Busking {
@@ -395,6 +415,28 @@ impl Busking {
                 || s.crowd.iter().any(|w| w.who == who)
                 || s.givers.iter().any(|g| g.who == who)
         })
+    }
+
+    /// The crowds rapt in a show (playing, or clapping at the bow).
+    pub fn rapt(&self, now: f64) -> Vec<Rapt> {
+        self.shows
+            .iter()
+            .filter_map(|s| {
+                let played_s = match s.stage {
+                    Stage::Playing { since } => now - since,
+                    Stage::Bow { .. } => PLAY_S,
+                    _ => return None,
+                };
+                Some(Rapt {
+                    key: mix((s.player, s.set)),
+                    middle: s.ring_middle(),
+                    facing: s.pitch.facing,
+                    crowd: s.crowd.iter().map(|w| (w.who, w.child)).collect(),
+                    played_s,
+                    stirred: now - s.stirred < 1.6 || now < s.stirred,
+                })
+            })
+            .collect()
     }
 
     /// The shows strollers may stand round: from the call to the bow.
@@ -525,6 +567,7 @@ impl Busking {
                     coins: 0,
                     set: (day, k),
                     react_at: 0.0,
+                    stirred: f64::NEG_INFINITY,
                     bowed: false,
                     joining: false,
                     hat: Vec::new(),
@@ -618,11 +661,13 @@ impl Busking {
                     };
                     self.said.push((w.who, at, line));
                     self.triggers.push((w.who, trig));
+                    show.stirred = now;
                     let spread = 0.6 + 0.8 * (mix((show.set, n, "next")) % 100) as f64 / 100.0;
                     show.react_at = now + REACT_S * spread;
                 }
                 if now - since >= PLAY_S {
                     show.stage = Stage::Bow { since: now };
+                    show.stirred = now + BOW_S;
                     self.said.push((show.player, ppos, BarkLine::ThankYeKindly));
                     if let Some(w) = show.crowd.first() {
                         let at = show.ring(w.slot);
@@ -702,7 +747,24 @@ impl Busking {
                                 + DVec3::new(-show.pitch.facing.z, 0.0, show.pitch.facing.x)
                                     * ((g.k % 3) as f64 - 1.0)
                                     * 0.32;
-                            if flat(pos, stand) < 0.5 {
+                            if flat(pos, stand) < 0.5 && self.robbed.contains(&g.who) {
+                                // Reaching for the purse, and it is gone.
+                                self.robbed.retain(|r| *r != g.who);
+                                g.toss = Toss::Giving {
+                                    since: now,
+                                    coin: true,
+                                };
+                                self.triggers.push((g.who, "pat_purse"));
+                                self.said.push((g.who, pos, BarkLine::PurseGone));
+                                events.push(StoryEvent {
+                                    kind: "purse_gone".into(),
+                                    actor: Some(g.who),
+                                    target: Some(player),
+                                    item: show.act.name().into(),
+                                    place: String::new(),
+                                    amount: 0.0,
+                                });
+                            } else if flat(pos, stand) < 0.5 {
                                 g.toss = Toss::Giving {
                                     since: now,
                                     coin: false,

@@ -18,6 +18,7 @@ pub mod combat;
 pub mod companion;
 pub mod crier;
 pub mod crowd;
+pub mod cutpurse;
 pub mod danger;
 pub mod days;
 pub mod dead;
@@ -186,6 +187,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<haul::Haul>()
             .init_resource::<lamp::Lamps>()
             .init_resource::<busker::Busking>()
+            .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()
