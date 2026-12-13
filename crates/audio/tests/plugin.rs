@@ -1013,6 +1013,63 @@ fn fog_by_the_sea_brings_the_foghorn_and_the_bell_buoy() {
 }
 
 #[test]
+fn a_gale_rattles_the_windows_and_doors_of_the_lane_but_a_breeze_does_not() {
+    use engine_world::{Portal, PortalKind, Room, WeatherState};
+    let mut app = app();
+    app.world.spawn((
+        Room::new("lane.house", Vec3::new(4.0, 1.5, 3.5)),
+        Transform::from_xyz(0.0, 1.5, -3.5),
+    ));
+    for (kind, x, glass) in [
+        (PortalKind::Door, 0.0, 0.0),
+        (PortalKind::Window, -2.4, 0.8),
+        (PortalKind::Window, 2.4, 0.8),
+    ] {
+        app.world.spawn((
+            Portal {
+                kind,
+                half_size: Vec2::new(0.5, 0.8),
+                open: 0.0,
+                glass,
+                front: String::new(),
+                back: "lane.house".into(),
+            },
+            Transform::from_xyz(x, 1.3, 0.0),
+        ));
+    }
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(1.0, 1.7, 5.0)));
+    let blow = |app: &mut App, wind: f32| {
+        let mut w = app.world.resource_mut::<WeatherState>();
+        w.precipitation_mm_h = 0.0;
+        w.gustiness = 0.5;
+        w.wind = Vec3::new(0.0, 0.0, -wind);
+    };
+    blow(&mut app, 3.0);
+    let mut cues = Vec::new();
+    let mut breeze = 0;
+    let x = record(&mut app, "gale", 240, |app, i| {
+        if i == 90 {
+            breeze = cues.len();
+            blow(app, 20.0);
+        }
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        cues.extend(
+            msgs.iter_current_update_messages()
+                .filter(|c| c.name.starts_with("gale."))
+                .map(|c| c.name.clone()),
+        );
+    });
+    // A breeze stirs nothing; a gale sets the door and both windows going, and the eaves.
+    assert_eq!(breeze, 0, "{cues:?}");
+    let count = |name: &str| cues.iter().filter(|c| c.as_str() == name).count();
+    assert_eq!(count("gale.window"), 2, "{cues:?}");
+    assert_eq!(count("gale.door"), 1, "{cues:?}");
+    assert_eq!(count("gale.eaves"), 1, "{cues:?}");
+    assert!(rms(&x) > 1e-4, "{}", rms(&x));
+}
+
+#[test]
 fn sound_travels_at_the_speed_the_air_allows() {
     let mut app = app();
     app.world

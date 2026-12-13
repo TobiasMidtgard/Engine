@@ -604,7 +604,7 @@ pub(crate) struct AmbienceState {
 
 /// A recorded bed kept playing at `level` (started once its recording has loaded, stopped at
 /// level 0): the first of `beds`, or the one `seed` picks.
-fn keep_bed(
+pub(crate) fn keep_bed(
     audio: &mut Audio,
     recordings: &mut crate::recordings::Recordings,
     id: &mut VoiceId,

@@ -4214,3 +4214,39 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/tec_studio/sounds/99630/"
 author = "tec_studio"
 # Fog (foghorn): A San Francisco foghorn heard on the coast.
+
+[[file]]
+path = "audio/foley/gale/moxobna_window_rattle_65454.ogg"
+url = "https://cdn.freesound.org/previews/65/65454_43834-hq.ogg"
+sha256 = "19c879ca91f46dac186226cbc98984b3c4cd2e57c08b127619009fae22f50d97"
+license = "CC0-1.0"
+source = "https://freesound.org/people/moxobna/sounds/65454/"
+author = "moxobna"
+# Gale (window_rattle): Wind howling outside a rattling house window in winter.
+
+[[file]]
+path = "audio/foley/gale/benboncan_door_rattle_84111.ogg"
+url = "https://cdn.freesound.org/previews/84/84111_634166-hq.ogg"
+sha256 = "aab60baca6fb0812785a39c3a01bf7d1314266fc7d5fec5beb9ee72bc698b5f1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/84111/"
+author = "Benboncan"
+# Gale (door_rattle): Gusty wind and rain against a wooden panelled door.
+
+[[file]]
+path = "audio/foley/gale/tonmeister88_house_wind_557380.ogg"
+url = "https://cdn.freesound.org/previews/557/557380_8698364-hq.ogg"
+sha256 = "4d7dd813e67040bb7edaec323e18d58f1cdff8d56b5ee6b65d7bcf6b426d09ba"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Tonmeister88/sounds/557380/"
+author = "Tonmeister88"
+# Gale (house_wind): Wind howling at a window inside an empty church in winter.
+
+[[file]]
+path = "audio/foley/gale/klankbeeld_house_wind_627078.ogg"
+url = "https://cdn.freesound.org/previews/627/627078_1648170-hq.ogg"
+sha256 = "3c7271abb27613c60e809742cb0399806327ce33a861080d3623f37a0dc94d67"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/klankbeeld/sounds/627078/"
+author = "klankbeeld"
+# Gale (house_wind): Storm Eunice from a city balcony: gusts round the building.

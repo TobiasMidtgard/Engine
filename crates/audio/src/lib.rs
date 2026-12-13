@@ -35,6 +35,7 @@ pub(crate) mod foley;
 pub mod footstep;
 pub mod frogs;
 pub mod funeral;
+pub mod gale;
 pub mod hail;
 pub mod happenings;
 pub mod haul;
@@ -165,6 +166,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<buskers::Buskers>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<fog::FogSignals>()
+            .init_resource::<gale::Gale>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -307,6 +309,7 @@ impl Plugin for AudioPlugin {
                                 buskers::busker_sounds,
                                 cutpurse::cutpurse_sounds,
                                 fog::fog_signals,
+                                gale::gale_sounds,
                             ),
                         ),
                     ),
@@ -577,6 +580,9 @@ pub struct AudioSettings {
     /// Fog by the sea: the far foghorn and the fairway's bell buoy rung by the swell
     /// (`fog.rs`, from the weather's fog and the water round the listener).
     pub fog_signals: bool,
+    /// A gale among houses: windows rattling, shutters banging, doors knocking in their
+    /// frames, the eaves moaning (`gale.rs`, from the wind and the outside portals).
+    pub gale: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -665,6 +671,7 @@ impl Default for AudioSettings {
             buskers: true,
             cutpurse: true,
             fog_signals: true,
+            gale: true,
             shots: true,
             combat: true,
             woods: true,
