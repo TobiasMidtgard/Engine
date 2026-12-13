@@ -124,6 +124,7 @@ fn a_fisher_rows_out_at_dawn_fishes_over_deep_water_and_rows_home_with_the_catch
             rowed = true;
             let an = app.world.get::<AnimationParams>(fisher).unwrap();
             assert_eq!(an.get("row"), 1.0, "rowing");
+            assert_eq!(an.get("in_boat"), 1.0, "sitting in the boat");
             // Facing the stern: back to where the boat is going.
             let heading = app.world.get::<Transform>(boat).unwrap().rotation * Vec3::NEG_Z;
             let face = app.world.get::<Transform>(fisher).unwrap().rotation * Vec3::NEG_Z;
@@ -191,7 +192,10 @@ fn a_fisher_rows_out_at_dawn_fishes_over_deep_water_and_rows_home_with_the_catch
         pos(&app, fisher)
     );
     let an = app.world.get::<AnimationParams>(fisher).unwrap();
-    assert_eq!((an.get("row"), an.get("fish")), (0.0, 0.0));
+    assert_eq!(
+        (an.get("row"), an.get("fish"), an.get("in_boat")),
+        (0.0, 0.0, 0.0)
+    );
     // Once a day.
     seconds(&mut app, 30.0);
     assert_eq!(stage(&app, boat), Stage::Moored);

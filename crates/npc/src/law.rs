@@ -346,6 +346,7 @@ pub(crate) fn hear_crimes(
     mut disguises: ResMut<crate::disguise::Disguises>,
     mut taverns: ResMut<crate::tavern::Taverns>,
     mut stocks: ResMut<crate::stocks::Stocks>,
+    mut funerals: ResMut<crate::funeral::Funerals>,
 ) {
     // The night's noises and answers to the watch, for the villagers' step.
     night.noises.clear();
@@ -360,6 +361,10 @@ pub(crate) fn hear_crimes(
             "drink" | "round" => taverns.hear(ev),
             // The court's sentence: the petty ones sit in the stocks.
             "punished" => stocks.heard.extend(ev.actor.map(|a| (a, ev.item.clone()))),
+            // The game buries someone now (item their id; place their household).
+            "bury" => funerals
+                .heard
+                .push((ev.actor, ev.item.clone(), ev.place.clone())),
             "crime" => {
                 if let Some(culprit) = ev.actor {
                     disguises.blow(culprit);

@@ -134,6 +134,8 @@ pub enum BarkLine {
     Drink,
     /// An elder or a priest at the stocks: "Enough! Leave them be."
     Enough,
+    /// The priest at a grave: "Earth to earth, ashes to ashes...".
+    Prayer,
     /// A shopper at a counter: "How much?"
     HowMuch,
     /// The stallholder's price.
@@ -211,6 +213,7 @@ impl BarkLine {
             BarkLine::Mercy => "mercy",
             BarkLine::Drink => "drink",
             BarkLine::Enough => "enough",
+            BarkLine::Prayer => "prayer",
             BarkLine::HowMuch => "how_much",
             BarkLine::Price => "price",
             BarkLine::TooDear => "too_dear",

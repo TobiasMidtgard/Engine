@@ -29,6 +29,7 @@ pub mod errands;
 pub mod faction;
 pub mod features;
 pub mod ferry;
+pub mod funeral;
 pub mod grenade;
 pub mod guard;
 pub mod habitat;
@@ -166,6 +167,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<boats::Boats>()
             .init_resource::<market::Markets>()
             .init_resource::<stocks::Stocks>()
+            .init_resource::<funeral::Funerals>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()
