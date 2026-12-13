@@ -1015,6 +1015,20 @@ const WINDROW_STEP_M: f32 = 0.25;
 // How much of the water loose froth flecks cover, seen from afar (what their threshold
 // `smoothstep(0.67, 0.73, ..)` leaves of the noise).
 const FLECK_COVER: f32 = 0.12;
+// Rafts of weed adrift (`weed_rafts`): the grid's cell (m), the share of cells with one (at a
+// duckweed of 0.25 or more), and their radius (m).
+const RAFT_CELL_M: f32 = 3.0;
+const RAFT_SHARE: f32 = 0.7;
+const RAFT_MIN_M: f32 = 0.25;
+const RAFT_MAX_M: f32 = 1.2;
+// How much longer along the wind than across a raft is drawn out.
+const RAFT_STRETCH: f32 = 1.8;
+// How far a sump's oil spreads its slicks (`floating_at`: the threshold drops by this times
+// the oil).
+const OIL_SPREAD: f32 = 0.3;
+// How much of a thin film's colours are washed to grey (a sheen is a faint swirl, not a
+// rainbow: at 0.5 the wide slicks over open water went purple and green from a boat).
+const OIL_MUTE: f32 = 0.72;
 
 fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, churn: f32, pixel: f32, gat: vec4<f32>) {
     sump = sc;
@@ -1095,6 +1109,10 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
             clump = has * (1.0 - smoothstep(0.2, 0.32, c.d1));
         }
         weed = max(max(mat, streak * 0.95), mix(loose * 0.25, clump, clumps_seen));
+        // Rafts of weed broken off the mats, adrift over the open water (`weed_rafts`): from
+        // a boat the open sump is never clear water.
+        let rafts = weed_rafts(p, wind_dir, sc.x, pixel);
+        weed = max(weed, rafts * (1.0 - mat));
         // The fronds themselves: each its own green, with the water between them showing
         // through the thin parts.
         if (pixel < FROND_M * 1.5 && weed > 0.0) {
@@ -1108,6 +1126,8 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         let part = smoothstep(0.08, 0.4, churn);
         weed = weed * (1.0 - part) + mat * smoothstep(0.02, 0.1, churn) * (1.0 - part) * 0.3;
         weed = saturate(weed) * min(1.0, sc.x * 3.0);
+        // (A raft is whole however little weed the water carries: there are only fewer.)
+        weed = max(weed, rafts * (1.0 - part));
         algae *= 1.0 - 0.7 * part;
         // Its colour: fresh green, yellowed in the sun, brown and rotting where it piles up.
         let hue = value_noise2(q * 0.09 + vec2<f32>(2.7, 9.1)) * 0.7 + value_noise2(q * 0.8) * 0.3 * fine_seen;
@@ -1158,7 +1178,9 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
     var oil = 0.0;
     if (sc.z > 0.0) {
         let o = fbm2(q * 0.045 + vec2<f32>(21.0, 6.0) + warp * 3.0, 3);
-        let th = 0.62 - 0.22 * sc.z - 0.1 * heap;
+        // (Oil spreads widest over the open water, where nothing holds it: there it lies in
+        // marbled slicks over a third of the surface at a sump's 0.4.)
+        let th = 0.62 - OIL_SPREAD * sc.z - 0.1 * heap;
         oil = smoothstep(th, th + 0.07, o) * min(1.0, sc.z * 2.0);
         // How thick it lies (µm): marbled streaks, thinning to nothing at the edge.
         let swirl = value_noise2(q * 0.4 + warp * 8.0) * 0.65 + value_noise2(q * 1.3 + vec2<f32>(t * 0.01, 0.0)) * 0.35 * fine_seen;
@@ -1226,6 +1248,51 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         litter *= 1.0 - smoothstep(0.2, 0.6, churn);
     }
     floating = vec4<f32>(weed, scum, oil, litter);
+}
+
+// Rafts of duckweed broken off the mats and adrift (`floating_at`): a ragged round raft from
+// a hand to two strides across on some of the cells of a jittered grid over the whole water,
+// more of them the more weed it carries. From afar only the share of the water they cover.
+fn weed_rafts(p: vec2<f32>, wind_dir: vec2<f32>, duckweed: f32, pixel: f32) -> f32 {
+    let share = RAFT_SHARE * saturate(duckweed * 4.0);
+    if (share <= 0.0) { return 0.0; }
+    // (A raft of mean radius r, half of it lace, on a share of the cells covers about that
+    // share of pi r^2 / 2 per cell.)
+    let r_mean = 0.5 * (RAFT_MIN_M + RAFT_MAX_M);
+    let mean_cover = share * 3.14159 * r_mean * r_mean * 0.5 / (RAFT_CELL_M * RAFT_CELL_M);
+    // (Drawn one by one only near: from the air they read as a scatter of dots.)
+    let seen = 1.0 - smoothstep(0.02, 0.08, pixel);
+    if (seen <= 0.0) { return mean_cover; }
+    // Drawn out along the wind, which strings them out.
+    let across = vec2<f32>(-wind_dir.y, wind_dir.x);
+    let s = vec2<f32>(dot(p, wind_dir) / RAFT_STRETCH, dot(p, across));
+    let q = s / RAFT_CELL_M + vec2<f32>(4.1, 8.3);
+    let cell = floor(q);
+    let w = max(0.02, pixel * 0.7);
+    let rag = value_noise2(TURN_B * p * 1.6 + vec2<f32>(5.5, 1.1)) - 0.5;
+    var raft = 0.0;
+    var reach = 0.0;
+    // (Every neighbouring cell's raft: one reaching over the cell's edge is not cut off by
+    // the nearer point of an empty cell.)
+    for (var j = -1; j <= 1; j++) {
+        for (var i = -1; i <= 1; i++) {
+            let c = cell + vec2<f32>(f32(i), f32(j));
+            if (hash12(c + vec2<f32>(1.7, 3.9)) >= share) { continue; }
+            let o = vec2<f32>(hash12(c + vec2<f32>(0.3, 9.1)), hash12(c + vec2<f32>(7.7, 2.6))) * 0.6 + 0.2;
+            let r = mix(RAFT_MIN_M, RAFT_MAX_M, hash12(c + vec2<f32>(5.2, 0.8)));
+            let d = length(q - c - o) * RAFT_CELL_M + rag * 0.6 * r;
+            let here = 1.0 - smoothstep(r - w, r + w, d);
+            if (here > raft) {
+                raft = here;
+                reach = saturate(1.0 - d / r);
+            }
+        }
+    }
+    // Not a disc: a lace of clumps, packed toward its middle, torn into fronds at its edge.
+    let lace = value_noise2(TURN_C * p * 2.2 + vec2<f32>(2.2, 7.7)) * 0.7
+        + value_noise2(TURN_A * p * 7.5) * 0.3 * (1.0 - smoothstep(0.01, 0.04, pixel));
+    raft *= smoothstep(0.55, 0.63, lace + 0.45 * reach);
+    return mix(mean_cover, raft, seen);
 }
 
 // The skin of a sump over the water's own colour `color` (`floating_at` set what lies here).
@@ -1325,7 +1392,7 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         let film = oil_film(float_look.y, cos_t);
         let f_oil = min(fresnel * 1.6 + 0.012, 1.0);
         // (Muted: a real sheen is a faint swirl of magenta, green and gold, not a rainbow.)
-        let sheen = refl * f_oil * mix(film, vec3<f32>(0.5), 0.5) * 1.25;
+        let sheen = refl * f_oil * mix(film, vec3<f32>(0.5), OIL_MUTE) * 1.25;
         let under = water_col * (1.0 - f_oil) * 0.75;
         color = mix(color, under + sheen, oil);
     }
@@ -3738,7 +3805,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     var skin = 1.0;
     if (max(max(sc.x, sc.y), max(sc.z, sc.w)) > 0.0) {
         // (A drain's stream keeps a lane open through the weed a little way out, too.)
-        floating_at(wp, sc, wind_dir, exposure, saturate(bubbles * 1.5 + foam + 0.3 * fall.x), pixel, gat);
+        floating_at(wp, sc, wind_dir, exposure, saturate(bubbles * 1.5 + foam + 0.3 * fall.x * fall.x), pixel, gat);
         // A mat or a film holds the short ripples down (oil most of all: the calm, glassy
         // patches of a harbour); the long waves lift it as they pass.
         skin = 1.0 - 0.9 * max(floating.x, floating.z) - 0.5 * floating.y;
