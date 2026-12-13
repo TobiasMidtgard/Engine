@@ -10,7 +10,7 @@
 //! library under an orange dwarf), each also as `*_dusk` (low light, so what glows shows);
 //! `stars` (the same six kinds under four stars, a row to a star); `random` and
 //! `random_alien` (kinds no one wrote: [`Genome::random`], a row to a form); and close-ups
-//! `crozier`, `agaric`, `foxglove`, `lanterns`. 1280x720 unless `LOOKDEV_SIZE=WxH`.
+//! `crozier`, `agaric`, `foxglove`, `ivy`, `lanterns`. 1280x720 unless `LOOKDEV_SIZE=WxH`.
 
 use engine_core::prelude::*;
 use engine_core::time::TimeSource;
@@ -475,6 +475,7 @@ fn main() {
         close("crozier", of(&["male fern"]), 0.5),
         close("agaric", of(&["fly agaric", "bonnet"]), 0.75),
         close("foxglove", of(&["foxglove"]), 0.6),
+        close("ivy", of(&["ivy"]), 0.3),
         Group {
             dusk: true,
             ..close("lanterns", alien_of(&["lantern reed"]), 0.6)

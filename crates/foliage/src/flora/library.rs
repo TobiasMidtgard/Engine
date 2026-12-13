@@ -1191,16 +1191,20 @@ fn small() -> Vec<Species> {
             // Hedera helix: clings by rootlets, three- to five-lobed leaves.
             Genome {
                 height_m: 6.0,
-                leaf_m: 0.1,
+                // Juvenile leaves on a trunk: 4 to 10 cm, five-pointed, as wide as long.
+                leaf_m: 0.085,
                 leaf_width: 0.95,
                 lobes: 2,
                 lobe_depth: 0.4,
+                palmate_lobes: true,
                 // A mantle over the bark: many stems, leaves in pairs.
                 count: 9,
                 whorl: 2,
                 twine: 0.0,
-                // Dark, leathery evergreen: much deeper than a spring leaf.
-                foliage: [0.03, 0.085, 0.024],
+                // Dark, leathery evergreen, a little blue: much deeper than a spring leaf.
+                foliage: [0.026, 0.056, 0.022],
+                // Grey-brown stems, half hidden under the leaves.
+                stem: [0.1, 0.08, 0.06],
                 ..climber("ivy")
             },
             WOODS,

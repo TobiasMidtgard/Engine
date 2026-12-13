@@ -204,6 +204,8 @@ pub struct Genome {
     pub pinnae: u32,
     pub lobes: u32,
     pub lobe_depth: f32,
+    /// Lobed like a hand (ivy, maple) instead of along the midrib.
+    pub palmate_lobes: bool,
     pub teeth: u32,
     /// Fleshy leaves: thickness over width.
     pub fleshy: f32,
@@ -328,6 +330,7 @@ impl Default for Genome {
             pinnae: 22,
             lobes: 0,
             lobe_depth: 0.0,
+            palmate_lobes: false,
             teeth: 0,
             fleshy: 0.0,
             inflorescence: Inflorescence::None,
@@ -630,6 +633,7 @@ impl Genome {
             old_color: withered(self.foliage),
             lobes: self.lobes,
             lobe_depth: self.lobe_depth,
+            palmate_lobes: self.palmate_lobes,
             thickness: self.fleshy,
             glow: self.glows(Glow::Foliage),
             ..Default::default()

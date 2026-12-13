@@ -578,6 +578,9 @@ pub struct Leaf {
     /// the half width).
     pub lobes: u32,
     pub lobe_depth: f32,
+    /// Lobed like a hand instead (ivy, maple): five pointed lobes running out from where the
+    /// stalk meets the blade, `width` spreading the side ones; `lobes` is then unused.
+    pub palmate_lobes: bool,
     /// A fleshy leaf: thick as this share of its width (aloe, stonecrop); 0 a thin blade.
     pub thickness: f32,
     /// Shines ([`PlantGraph::glow_color`]).
@@ -604,6 +607,7 @@ impl Default for Leaf {
             old_color: [0.42, 0.30, 0.05],
             lobes: 0,
             lobe_depth: 0.0,
+            palmate_lobes: false,
             thickness: 0.0,
             glow: false,
         }

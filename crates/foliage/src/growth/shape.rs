@@ -900,6 +900,10 @@ fn blade(
     if length < 1e-4 {
         return;
     }
+    if l.palmate_lobes {
+        palmate_blade(b, l, base, dir, up, length, color, detail);
+        return;
+    }
     // Rows along the blade: fewer on small blades, teeth cut in only at full detail (a far or
     // busy plant has its teeth in the texture alone).
     let small = (length / 0.12).clamp(0.3, 1.0);
@@ -985,6 +989,139 @@ fn blade(
                 b.tri(a, a + row + 1, a + 1);
                 b.tri(a, a + row, a + row + 1);
             }
+        }
+    }
+}
+
+/// Lobes of a palmately lobed blade: angle from the midrib (radians), length (share of the
+/// blade's), half width (radians). Ivy, maple and plane leaves have three main lobes and two
+/// small ones at the base, all running out from where the stalk meets the blade.
+const PALMATE_LOBES: [(f32, f32, f32); 5] = [
+    (0.0, 0.8, 0.9),
+    (1.047, 0.62, 0.85),
+    (-1.047, 0.62, 0.85),
+    (2.094, 0.38, 0.7),
+    (-2.094, 0.38, 0.7),
+];
+
+/// How far the rim of a palmately lobed blade reaches from its vein centre toward `theta`
+/// (radians from the midrib), as a share of the blade's length: pointed lobes over a rounded
+/// body, notched where the stalk comes in.
+fn palmate_reach(theta: f32, width: f32) -> f32 {
+    let a = theta.abs();
+    let body = 0.26 - 0.16 * smoothstep(2.7, std::f32::consts::PI, a);
+    PALMATE_LOBES
+        .iter()
+        .enumerate()
+        .map(|(i, &(at, len, half))| {
+            let d = (theta - at).abs();
+            // The side lobes spread with the leaf's width; the middle one sets its length.
+            let len = if i == 0 { len } else { len * width };
+            len * (1.0 - d / half).max(0.0).powf(0.9)
+        })
+        .fold(body, f32::max)
+}
+
+/// A palmately lobed blade (ivy): a fan round the point where its veins meet, out to a rim of
+/// five pointed lobes, the veins pale streaks running out to each lobe's tip.
+#[allow(clippy::too_many_arguments)]
+fn palmate_blade(
+    b: &mut MeshBuilder,
+    l: &Leaf,
+    base: Vec3,
+    dir: Vec3,
+    up: Vec3,
+    length: f32,
+    color: [f32; 3],
+    detail: f32,
+) {
+    use std::f32::consts::TAU;
+    let side = dir.cross(up).normalize_or(perpendicular(dir));
+    let up = side.cross(dir).normalize();
+    // Rim points every 10, 15, 30 or 60 degrees: each lobe's tip (every 60) is one of them.
+    // From far off the lobes' tips alone (no sinuses between them) are enough.
+    let n: usize = if detail >= 0.75 {
+        36
+    } else if detail >= 0.4 {
+        24
+    } else if detail >= 0.1 {
+        12
+    } else {
+        6
+    };
+    let rings = if detail >= 0.4 { 2 } else { 1 };
+    // Width as a share of the plain ivy leaf's (0.95 its length).
+    let width = (l.width / 0.95).clamp(0.6, 1.3);
+    let centre = base + dir * (0.06 * length);
+    let tint = |k: f32| Vec4::new(color[0] * k, color[1] * k, color[2] * k, 1.0);
+    // Pale, a little grey, as the veins of a dark evergreen leaf are.
+    let vein = Vec4::new(
+        color[0] * 1.15 + 0.035,
+        color[1] * 1.1 + 0.04,
+        color[2] * 1.15 + 0.03,
+        1.0,
+    );
+    let point = |theta: f32, f: f32| -> (Vec3, Vec2) {
+        let r = palmate_reach(theta, width) * f * length;
+        let (s, c) = theta.sin_cos();
+        let radial = dir * c + side * s;
+        let ahead = (0.06 * length + r * c).max(0.0) / length;
+        // Cupped a little toward the rim, each lobe waved, the forward lobe drooping.
+        let lift = 0.09 * r * r / length + 0.02 * length * f * (theta * 2.5).sin();
+        let pos = centre + radial * r + up * lift - UP * (l.droop * 0.35 * length * ahead * ahead);
+        let (x, y) = (r * s, r * c + 0.06 * length);
+        let uv = Vec2::new(
+            (0.5 + 0.5 * x / (0.75 * length)).clamp(0.0, 1.0),
+            (1.0 - (y + 0.3 * length) / (1.15 * length)).clamp(0.0, 1.0),
+        );
+        (pos, uv)
+    };
+    let normal = |theta: f32, f: f32| {
+        let (s, c) = theta.sin_cos();
+        (up - (dir * c + side * s) * (0.18 * f)).normalize()
+    };
+    let first = b.vertices.len() as u32;
+    b.vertex(centre, up, point(0.0, 0.0).1, vein);
+    for ring in 1..=rings {
+        let f = ring as f32 / rings as f32;
+        for i in 0..n {
+            let theta = (i as f32 / n as f32) * TAU - std::f32::consts::PI;
+            let (pos, uv) = point(theta, f);
+            // On a lobe's axis the vein runs out to its tip; between them the blade.
+            let on_vein = {
+                let k = (theta + std::f32::consts::PI) / (TAU / 6.0);
+                (k - k.round()).abs() < 1e-3 && theta.abs() < 2.5
+            };
+            let c = if ring < rings {
+                if on_vein { vein } else { tint(0.9) }
+            } else if on_vein {
+                tint(0.97)
+            } else {
+                tint(1.06)
+            };
+            b.vertex(pos, normal(theta, f), uv, c);
+        }
+    }
+    // Wound so each triangle faces `up`, as the plain blade's do.
+    let tri = |b: &mut MeshBuilder, i: u32, j: u32, k: u32| {
+        let p = |v: u32| Vec3::from(b.vertices[v as usize].position);
+        let (a, bb, c) = (p(i), p(j), p(k));
+        if (bb - a).cross(c - a).dot(up) >= 0.0 {
+            b.tri(i, j, k);
+        } else {
+            b.tri(i, k, j);
+        }
+    };
+    let ring_at = |ring: u32, i: usize| first + 1 + (ring - 1) * n as u32 + (i % n) as u32;
+    for i in 0..n {
+        tri(b, first, ring_at(1, i), ring_at(1, i + 1));
+    }
+    for ring in 2..=rings as u32 {
+        for i in 0..n {
+            let (a, a1) = (ring_at(ring - 1, i), ring_at(ring - 1, i + 1));
+            let (o, o1) = (ring_at(ring, i), ring_at(ring, i + 1));
+            tri(b, a, o, o1);
+            tri(b, a, o1, a1);
         }
     }
 }
