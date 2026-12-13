@@ -452,7 +452,11 @@ fn cs_scatter(
                 var reach = lamp_reach_sized(lamp_room(pl), here, pl.position_range.xyz, rel, lamp_radius(pl));
                 if (reach <= 0.0) { continue; }
                 reach *= lamp_shadow_point(pl, rel);
-                let falloff = reach * sq(saturate(1.0 - sq(dist2 / range2))) / max(dist2, sq(pl.color_radius.w));
+                // The air round a light glows softly to its middle: 1/(d² + r²), the light spread
+                // over its size. A surface's 1/max(d², r²) holds the glow level across the light's
+                // whole sphere, and in haze that drew a fire's light (r up to 4 m, half its flames'
+                // width) as a ball with an edge.
+                let falloff = reach * sq(saturate(1.0 - sq(dist2 / range2))) / (dist2 + sq(pl.color_radius.w));
                 let cos_t = dot(view_dir, to_light) * inverseSqrt(max(dist2, 1e-12));
                 incoming += pl.color_radius.rgb * (falloff * henyey_greenstein(cos_t, g));
             }

@@ -27,6 +27,9 @@ const MAX_REACH_DEG: f32 = 30.0;
 /// Halos narrower than this (degrees) are left out.
 const MIN_REACH_DEG: f32 = 0.4;
 
+/// Widest source the halo spreads over, meters (a large fire's flames).
+const MAX_SOURCE_RADIUS_M: f32 = 8.0;
+
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable, Default, PartialEq)]
 pub struct GlareLamp {
@@ -125,7 +128,10 @@ pub fn glare_lamps(
             let slack = (0.12 + 0.02 * d).min(d * 0.5);
             let front = view_proj * (rel * (1.0 - slack / d)).extend(1.0);
             let limit = front.z / front.w;
-            let radius = (l.color_radius[3].abs().clamp(0.005, 0.5) / d)
+            // The halo is flat across the source: a lantern's glass, or a fire's flames (a fire's
+            // light carries half their width, up to 4 m). Capped at a lantern's size, a fire's
+            // halo was a lantern's: a bright ball over the flames.
+            let radius = (l.color_radius[3].abs().clamp(0.005, MAX_SOURCE_RADIUS_M) / d)
                 .atan()
                 .to_degrees();
             Some((
@@ -327,6 +333,28 @@ mod tests {
         // Noon: exposure about 1/20000 of that.
         assert!(glare_lamps(&lights, &[], view_proj(), 2.5e-4, 0.1, 0.04).is_empty());
         assert!(glare_lamps(&lights, &[], view_proj(), 5.0, 0.1, 0.0).is_empty());
+    }
+
+    /// A fire's halo spreads over its flames: with the same light at the eye, a light 2 m across
+    /// has a core about as wide as it looks and far dimmer than a lantern's, not a lantern's ball.
+    #[test]
+    fn a_fires_glare_spreads_over_its_flames() {
+        let mut fire = lamp(Vec3::new(1.0, 0.5, -30.0), 20_000.0);
+        let lantern = glare_lamps(&[fire], &[], view_proj(), 5.0, 0.1, 0.04);
+        fire.color_radius[3] = 2.0;
+        let flames = glare_lamps(&[fire], &[], view_proj(), 5.0, 0.1, 0.04);
+        assert_eq!((lantern.len(), flames.len()), (1, 1));
+        let core = flames[0].light[3];
+        let wide = (2.0f32 / 30.0).atan().to_degrees();
+        assert!(
+            (core - wide).abs() < 0.05,
+            "core {core} deg, flames {wide} deg"
+        );
+        let peak = |g: &GlareLamp| g.light[0] * glare_psf(g.light[3]);
+        assert!(
+            peak(&flames[0]) < peak(&lantern[0]) * 0.05,
+            "{flames:?} {lantern:?}"
+        );
     }
 
     /// A lamp behind thick smoke has no halo, one behind thin smoke a fainter one: the halo is
