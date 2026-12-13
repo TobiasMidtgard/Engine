@@ -46,6 +46,8 @@ pub const ROOM_INSET_M: f64 = 0.6;
 pub const ROOM_H: f64 = 2.8;
 /// Workers drawn from one house at most.
 pub const WORKERS_PER_HOUSE: usize = 2;
+/// How far from a warehouse's door its landing may be (m).
+pub const LANDING_REACH_M: f64 = 40.0;
 /// A place to lean every this many meters along a yard's edge, at most this many a yard.
 pub const LEAN_EVERY_M: f64 = 4.0;
 pub const LEANS_MOST: usize = 16;
@@ -404,9 +406,22 @@ fn stall_room(plan: &TownPlan, at: DVec3) -> String {
 }
 
 fn spot(world: &mut World, at: DVec3, facing: Vec3, kind: SpotKind, owner: &str, room: &str) {
+    spot_doing(world, at, facing, kind, owner, room, "");
+}
+
+/// A spot whose user faces `facing` (a spot's -Z is the way its user faces), with an action.
+fn spot_doing(
+    world: &mut World,
+    at: DVec3,
+    facing: Vec3,
+    kind: SpotKind,
+    owner: &str,
+    room: &str,
+    action: &str,
+) {
     let mut t = Transform::from_translation(at);
     if facing.length_squared() > 1e-6 {
-        t.rotation = Quat::from_rotation_arc(Vec3::Z, facing.with_y(0.0).normalize_or(Vec3::Z));
+        t.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, facing.with_y(0.0).normalize_or(Vec3::Z));
     }
     world.spawn((
         Name::new(format!("{kind:?} spot")),
@@ -415,9 +430,57 @@ fn spot(world: &mut World, at: DVec3, facing: Vec3, kind: SpotKind, owner: &str,
             kind,
             owner: owner.into(),
             room: room.into(),
+            action: action.into(),
             ..Default::default()
         },
     ));
+}
+
+/// Is `p` on one of the plan's walks (flat)?
+pub fn on_walk(plan: &TownPlan, p: DVec3) -> bool {
+    plan.walks.iter().any(|w| {
+        let r = Quat::from_rotation_y(-w.yaw).as_dquat();
+        let l = r * (p - w.top);
+        l.x.abs() <= w.half.x && l.z.abs() <= w.half.y
+    })
+}
+
+/// Where a warehouse's barge comes alongside: the nearest edge of the walks with open water
+/// beyond, out from its door ahead or to either side (within [`LANDING_REACH_M`]): where the
+/// docker stands on the deck, and the way out over the water.
+pub fn landing(plan: &TownPlan, h: &PlanHouse) -> Option<(DVec3, Vec3)> {
+    let f = front(h);
+    let right = Vec3::Y.cross(f);
+    let from = door(h);
+    let mut best: Option<(f64, DVec3, Vec3)> = None;
+    for d in [f, right, -right] {
+        let dd = d.as_dvec3();
+        let along = dd.cross(DVec3::Y);
+        let mut t = 0.0;
+        let mut edge = None;
+        while t < LANDING_REACH_M {
+            let next = from + dd * (t + 0.25);
+            if !on_walk(plan, next) {
+                edge = Some(from + dd * t);
+                break;
+            }
+            t += 0.25;
+        }
+        let Some(edge) = edge else {
+            continue;
+        };
+        // Clear water where the barge lies.
+        let clear = [0.5, 1.2, 2.3, 3.6].iter().all(|o| {
+            let c = edge + dd * *o;
+            [-3.9, 0.0, 3.9]
+                .iter()
+                .all(|a| !on_walk(plan, c + along * *a))
+        });
+        if clear && best.is_none_or(|b| t < b.0) {
+            best = Some((t, edge - dd * 0.9, d));
+        }
+    }
+    best.map(|b| (DVec3::new(b.1.x, from.y, b.1.z), b.2))
 }
 
 /// People `plan`'s town: floors, rooms, places and people (see the module docs). Call once,
@@ -465,6 +528,27 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
         let f = front(h);
         let back = -f;
         let household = format!("household.{room}");
+        // Goods left at the door of a shop, a workshop, the inn.
+        let takes = match h.use_ {
+            Use::Shop => Some("crate"),
+            Use::Workshop => Some("sack"),
+            Use::Tavern => Some("barrel"),
+            _ => None,
+        };
+        if let Some(goods) = takes {
+            let x = -(h.half.x - 0.8).clamp(0.0, 1.5);
+            let at = local(h, x, 0.0, h.half.y + 0.45);
+            spot_doing(
+                world,
+                at,
+                f,
+                SpotKind::Other("doorstep".into()),
+                &room,
+                &room,
+                goods,
+            );
+            out.spots += 1;
+        }
         let mut put = |x: f64, z: f64, facing: Vec3, kind: SpotKind, owner: &str| {
             let at = local(h, x.clamp(-hx, hx), 0.0, z.clamp(-hz, hz));
             spot(world, at, facing, kind, owner, &room);
@@ -532,6 +616,21 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
                 for x in [-1.6, 0.0, 1.6] {
                     let at = local(h, x, 0.0, h.half.y + 1.8);
                     spot(world, at, f, SpotKind::Workbench, &crew, &room);
+                    out.spots += 1;
+                }
+                // The store's pile beside the door, and the landing its barge comes to.
+                let at = local(h, (h.half.x - 1.0).max(0.0), 0.0, h.half.y + 0.95);
+                spot(world, at, f, SpotKind::Other("store".into()), &crew, &room);
+                out.spots += 1;
+                if let Some((at, out_over)) = landing(plan, h) {
+                    spot(
+                        world,
+                        at,
+                        out_over,
+                        SpotKind::Other("landing".into()),
+                        &crew,
+                        &room,
+                    );
                     out.spots += 1;
                 }
             }
@@ -624,6 +723,18 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
             SpotKind::Stall,
             keeper.as_deref().unwrap_or(""),
             &room,
+        );
+        out.spots += 1;
+        // Its goods stacked at its side, brought from the store.
+        let side = Vec3::Y.cross(s.facing.with_y(0.0).normalize_or(Vec3::Z));
+        spot_doing(
+            world,
+            s.at + side.as_dvec3() * 1.5,
+            side,
+            SpotKind::Other("doorstep".into()),
+            &room,
+            &room,
+            if out.spots % 2 == 0 { "sack" } else { "crate" },
         );
         out.spots += 1;
     }

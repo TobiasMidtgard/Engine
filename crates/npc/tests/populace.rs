@@ -14,7 +14,7 @@ use engine_world::{
     GameClock, Ground, GroundQuery, GroundSample, SimulationFocus, UseSpot, Water, WaterQuery,
     WaterSample,
 };
-use town::{app, flat, pos, seconds};
+use town::{app, flat, pos, seconds, told};
 
 /// Deck tops, meters over the water.
 const DECK: f64 = 0.6;
@@ -122,6 +122,8 @@ fn the_planned_town_goes_to_work_over_its_bridges_and_nobody_walks_into_the_wate
     // Before the labourers' day (each keeps it up to 21 minutes early or late), the clock
     // twenty times quick: the dockers of the west raft go to the warehouse.
     let (mut app, folk) = lagoon(5.1, 20.0);
+    // The quay kept still: this is the walk to work (the barge's work is the next test).
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
     assert!(folk.len() >= 7, "a household in each home: {}", folk.len());
     let names: Vec<String> = folk
         .iter()
@@ -225,4 +227,73 @@ fn at_mid_morning_the_stallholders_keep_their_stalls_and_the_shop_and_inn_are_ke
         "the shopkeeper at the counter"
     );
     assert_eq!(at_work("raft.inn.tavern"), 1, "the innkeeper");
+}
+
+#[test]
+fn the_barge_comes_in_and_its_cargo_is_carried_to_the_store_and_on_over_the_bridge() {
+    let (mut app, folk) = lagoon(6.3, 5.0);
+    let kinds = |app: &mut App, kind: &str| {
+        app.world
+            .query::<&UseSpot>()
+            .iter(&app.world)
+            .filter(|s| s.kind == engine_world::SpotKind::Other(kind.into()))
+            .count()
+    };
+    assert_eq!(
+        kinds(&mut app, "landing"),
+        1,
+        "the warehouse's landing at the raft's edge"
+    );
+    assert_eq!(kinds(&mut app, "store"), 1);
+    assert_eq!(
+        kinds(&mut app, "doorstep"),
+        4,
+        "the shop, the inn and both stalls"
+    );
+    let mut barge_seen = false;
+    let mut carried = false;
+    let mut lowest = f64::MAX;
+    let mut over_bridge = false;
+    for _ in 0..(300 * 4) {
+        seconds(&mut app, 0.25);
+        barge_seen |= app
+            .world
+            .query::<&Name>()
+            .iter(&app.world)
+            .any(|n| n.as_str() == "barge");
+        for &e in &folk {
+            let p = pos(&app, e);
+            lowest = lowest.min(p.y);
+            let held = app
+                .world
+                .get::<engine_world::animation::AnimationParams>(e)
+                .is_some_and(|a| a.get("carry_load") > 0.5);
+            carried |= held;
+            over_bridge |= held && (p.x - 15.0).abs() < 2.5 && (p.z - 2.0).abs() < 1.0;
+        }
+    }
+    let barged = told(&app, "barge_in");
+    assert_eq!(barged.len(), 1, "one barge in: {barged:?}");
+    assert!(barge_seen, "the barge lay alongside");
+    let unloaded = told(&app, "unload_goods").len();
+    let delivered = told(&app, "deliver_goods");
+    assert!(unloaded >= 4, "carried up to the store: {unloaded}");
+    assert!(
+        delivered.len() >= 2,
+        "and on to the doorsteps: {}",
+        delivered.len()
+    );
+    assert!(carried && over_bridge, "carried in arms over the bridge");
+    for d in &delivered {
+        let wants = match d.place.as_str() {
+            "raft.inn.tavern" => "barrel",
+            "raft.shop.shop" => "crate",
+            _ => continue,
+        };
+        assert_eq!(d.item, wants, "what each doorstep takes: {d:?}");
+    }
+    assert!(
+        lowest > DECK - 0.25,
+        "nobody in the water: lowest {lowest:.2}"
+    );
 }

@@ -177,6 +177,12 @@ pub enum BarkLine {
     Done,
     /// A shopper walking off: "No, thank you."
     NoThanks,
+    /// A docker shouting the barge in: "Barge in!"
+    BargeIn,
+    /// Lifting a load off the barge: "Heave!"
+    Heave,
+    /// A porter setting goods down at a doorstep: "Here you are, fresh off the barge!"
+    Delivered,
 }
 
 impl BarkLine {
@@ -258,6 +264,9 @@ impl BarkLine {
             BarkLine::ForYou => "for_you",
             BarkLine::Done => "done",
             BarkLine::NoThanks => "no_thanks",
+            BarkLine::BargeIn => "barge_in",
+            BarkLine::Heave => "heave",
+            BarkLine::Delivered => "delivered",
         }
     }
 }
@@ -606,6 +615,23 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
         ],
         Done => &["Done!", "Done, then!", "A bargain!"],
         NoThanks => &["No, thank you.", "Not today.", "I'll leave it, thanks."],
+        BargeIn => &[
+            "Barge in!",
+            "Barge alongside! All hands!",
+            "Here she comes! Look lively!",
+        ],
+        Heave => &[
+            "Heave!",
+            "Mind your backs!",
+            "Up she comes!",
+            "Easy with that one!",
+        ],
+        Delivered => &[
+            "Here you are, fresh off the barge!",
+            "Goods for you!",
+            "Where d'you want this?",
+            "That's yours, from the warehouse.",
+        ],
     }
 }
 
@@ -615,7 +641,7 @@ pub fn kind_of(line: BarkLine) -> LineKind {
     match line {
         Flush | Volley | FallBack | HueAndCry | FetchGuard | Halt | Run | Hour | Murder
         | FoundDead | StandBack | NotOneOfUs | SpreadOut | Ferry | Coming | NoWatchman
-        | TakeItOutside | Oyez | Proclaim | GodSaveTheKing | Wares => LineKind::Shout,
+        | TakeItOutside | Oyez | Proclaim | GodSaveTheKing | Wares | BargeIn => LineKind::Shout,
         _ => LineKind::Bark,
     }
 }

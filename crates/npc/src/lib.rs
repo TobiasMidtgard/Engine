@@ -36,6 +36,7 @@ pub mod funeral;
 pub mod grenade;
 pub mod guard;
 pub mod habitat;
+pub mod haul;
 pub mod hunt;
 pub mod instinct;
 pub mod intent_body;
@@ -180,6 +181,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<crier::Criers>()
             .init_resource::<farming::Farming>()
             .init_resource::<fetch::Wells>()
+            .init_resource::<haul::Haul>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()
