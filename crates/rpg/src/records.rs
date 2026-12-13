@@ -17,6 +17,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::craft::RecipeDef;
+use crate::homes::{HomeDef, UpgradeDef};
 use crate::items::ItemDef;
 use crate::loot::LootList;
 use crate::market::MarketDef;
@@ -24,7 +25,7 @@ use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 9] = [
+const BASE_FILES: [(&str, &str); 10] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -61,11 +62,25 @@ const BASE_FILES: [(&str, &str); 9] = [
         "records/rpg/markets.json",
         include_str!("../../../assets/records/rpg/markets.json"),
     ),
+    (
+        "records/rpg/homes.json",
+        include_str!("../../../assets/records/rpg/homes.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 9] = [
-    "item", "skill", "recipe", "origin", "keepsake", "loot", "faction", "outlook", "market",
+pub const KINDS: [&str; 11] = [
+    "item",
+    "skill",
+    "recipe",
+    "origin",
+    "keepsake",
+    "loot",
+    "faction",
+    "outlook",
+    "market",
+    "home",
+    "home_upgrade",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -84,6 +99,10 @@ pub struct RpgRecords {
     pub outlooks: BTreeMap<String, OutlookDef>,
     /// What goods are worth in each region (by the region's name).
     pub markets: BTreeMap<String, MarketDef>,
+    /// Homes to buy and build (G16).
+    pub homes: BTreeMap<String, HomeDef>,
+    /// What a home can be furnished with.
+    pub home_upgrades: BTreeMap<String, UpgradeDef>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -118,6 +137,8 @@ impl RpgRecords {
         r.factions = typed(records, "faction", &mut r.problems);
         r.outlooks = typed(records, "outlook", &mut r.problems);
         r.markets = typed(records, "market", &mut r.problems);
+        r.homes = typed(records, "home", &mut r.problems);
+        r.home_upgrades = typed(records, "home_upgrade", &mut r.problems);
         let mut order: Vec<(i64, String)> = records
             .of_kind("skill")
             .map(|rec| {
@@ -176,6 +197,30 @@ impl RpgRecords {
         for f in self.factions.values() {
             if !f.outlook.is_empty() && !self.outlooks.contains_key(&f.outlook) {
                 out.push(format!("faction '{}': no outlook '{}'", f.id, f.outlook));
+            }
+        }
+        for h in self.homes.values() {
+            if !h.deed.is_empty() && !self.items.contains_key(&h.deed) {
+                out.push(format!("home '{}': no item '{}'", h.id, h.deed));
+            }
+            for s in &h.stages {
+                for i in s.needs.keys() {
+                    if !self.items.contains_key(i) {
+                        out.push(format!("home '{}' stage '{}': no item '{i}'", h.id, s.id));
+                    }
+                }
+            }
+            for u in &h.upgrades {
+                if !self.home_upgrades.contains_key(u) {
+                    out.push(format!("home '{}': no upgrade '{u}'", h.id));
+                }
+            }
+        }
+        for u in self.home_upgrades.values() {
+            if let Some(i) = &u.gives
+                && !self.items.contains_key(i)
+            {
+                out.push(format!("home upgrade '{}': no item '{i}'", u.id));
             }
         }
         for r in self.recipes.values() {

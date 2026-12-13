@@ -1601,6 +1601,18 @@
    }
   },
   {
+   "id": "paddock_deed",
+   "name": "Deed to the old paddock",
+   "category": "document",
+   "type": "Document",
+   "weight_kg": 0.05,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "effect": "Ostrow's mark on it: the old paddock behind the farm is yours to build on",
+   "stack": 1
+  },
+  {
    "id": "the_book_of_the_unregistered",
    "name": "The Book of the Unregistered",
    "category": "document",
@@ -3472,6 +3484,18 @@
    "stack": 1
   },
   {
+   "id": "paddock_key",
+   "name": "Key to the paddock house",
+   "category": "key",
+   "type": "Key",
+   "weight_kg": 0.05,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "effect": "Opens the lock on your own door",
+   "stack": 1
+  },
+  {
    "id": "avarren_heartwood",
    "name": "Avarren heartwood",
    "category": "material",
@@ -3786,6 +3810,17 @@
    "effect": "Drinks a little of any spell near it"
   },
   {
+   "id": "iron_fittings",
+   "name": "Iron fittings",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 1.5,
+   "value_chits": 15,
+   "rarity": "Common",
+   "stack": 20,
+   "effect": "A pair of hinges, a latch and a lock plate"
+  },
+  {
    "id": "iron_ingot",
    "name": "Iron ingot",
    "category": "material",
@@ -3893,6 +3928,17 @@
    "stack": 99
   },
   {
+   "id": "nails",
+   "name": "Nails",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.02,
+   "value_chits": 1,
+   "rarity": "Common",
+   "stack": 200,
+   "effect": "Hand-forged, a fistful at a time"
+  },
+  {
    "id": "nest_metal",
    "name": "Pinch of nest-metal",
    "category": "material",
@@ -3929,6 +3975,17 @@
    "rarity": "Fine",
    "stack": 99,
    "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "quarried_stone",
+   "name": "Quarried stone",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 1.0,
+   "value_chits": 3,
+   "rarity": "Common",
+   "stack": 99,
+   "effect": "A dressed block for footings and a hearth"
   },
   {
    "id": "rabbit_pelt",
@@ -4009,6 +4066,17 @@
    "rarity": "Exotic",
    "stack": 99,
    "note": "weight and price filled in by from_wiki.py"
+  },
+  {
+   "id": "thatch_bundle",
+   "name": "Bundle of thatch",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 1.5,
+   "value_chits": 2,
+   "rarity": "Common",
+   "stack": 50,
+   "effect": "Reed from the lake shore, tied for a roof"
   },
   {
    "id": "timber",

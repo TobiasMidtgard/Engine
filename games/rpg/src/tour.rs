@@ -1560,13 +1560,21 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "101_waylaid",
-            // Back toward the farm, waylaid half way: robbers on the road ahead come at you
-            // as the dark clears.
+            // A story's ambush armed for the next trip (rpg.ambush): set out from the farm's
+            // signpost again, waylaid a little way along, robbers on the road ahead come at
+            // you as the dark clears. (From the farm, not back from the market, so a tour
+            // started here stays near the farm on the VM's memory.)
             enter: |w| {
                 close_menus(w);
-                do_soon(w, 2, |w| {
-                    let ambush = Some((0.5, "bandits".to_string()));
-                    if let Err(e) = crate::travel::set_out(w, "farm", ambush) {
+                knows_the_valley(w);
+                by_the_farm_post(w);
+                do_soon(w, 3, |w| {
+                    call(
+                        w,
+                        "rpg.ambush",
+                        json!({"to": "village", "kind": "bandits", "along": 0.4}),
+                    );
+                    if let Err(e) = crate::travel::set_out(w, "village", None) {
                         tracing::warn!("tour: no trip: {e}");
                     }
                 });
@@ -1637,7 +1645,158 @@ fn steps() -> Vec<Step> {
             frames: 36,
             check: None,
         },
+        Step {
+            name: "105_plot",
+            // Half past ten behind the farmhouse: the old paddock for sale, the stones of an
+            // old footing in the grass and Ostrow's sign by them.
+            enter: |w| {
+                to_hour(w, 10.5);
+                at_plot(w, [4.6, 8.4], [-0.42, -0.9], 4.4, -0.14);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "106_plans",
+            // Bought: the corners staked, the builder's pile by it; the plans open on the first
+            // stage, everything for it carried.
+            enter: |w| {
+                do_soon(w, 3, |w| {
+                    builders_purse(w);
+                    call(w, "rpg.buy_home", json!({"home": crate::homes::HOME}));
+                    crate::homes::open(w, crate::homes::HOME);
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "107_footings",
+            // Five hours' work: the stone plinth and the plank floor (the same view, the same
+            // hour of a later day).
+            enter: |w| build_a_stage(w),
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "108_frame",
+            // The oak frame and plastered walls, the door and windows in them, a ladder up.
+            enter: |w| build_a_stage(w),
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "109_roof",
+            // The thatch on.
+            enter: |w| build_a_stage(w),
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "110_standing",
+            // The door hung, the hearth lit, smoke from the chimney: it stands.
+            enter: |w| build_a_stage(w),
+            frames: 70,
+            check: None,
+        },
+        Step {
+            name: "111_furnish",
+            // The plans once it stands: a bed, a chest, the herb table, the cooking hearth and
+            // the weapon rack in; the lock and the garden to buy.
+            enter: |w| {
+                do_soon(w, 2, |w| {
+                    builders_purse(w);
+                    for up in ["bed", "chest", "herb_table", "cook_hearth", "weapon_rack"] {
+                        call(
+                            w,
+                            "rpg.furnish",
+                            json!({"home": crate::homes::HOME, "upgrade": up}),
+                        );
+                    }
+                    crate::homes::open(w, crate::homes::HOME);
+                    if let Some(mut p) = w.get_resource_mut::<crate::homes::Plans>() {
+                        p.sel = 5;
+                    }
+                    crate::homes::open(w, crate::homes::HOME);
+                });
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "112_inside",
+            // Half past seven in the evening inside: the bed, the chest at its foot, the
+            // table and its candle, the hearth with its pot, the herb table, the rack.
+            enter: |w| {
+                close_menus(w);
+                for up in ["lock_and_bar", "garden"] {
+                    call(
+                        w,
+                        "rpg.furnish",
+                        json!({"home": crate::homes::HOME, "upgrade": up}),
+                    );
+                }
+                to_hour(w, 19.5);
+                at_plot(w, [1.4, 1.2], [-0.8, -0.6], 1.3, -0.2);
+                shoulder(w, 0.3, -0.2);
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "113_garden",
+            // Late afternoon from the east: the garden bed of herbs by the house, the farm
+            // beyond.
+            enter: |w| {
+                to_hour(w, 16.5);
+                at_plot(w, [9.0, 4.6], [-0.8, -0.6], 4.0, -0.16);
+            },
+            frames: 50,
+            check: None,
+        },
     ]
+}
+
+/// [`at_place_pitched`] by the old paddock (its own frame, the house's door toward +Z).
+fn at_plot(w: &mut World, feet: [f64; 2], dir: [f32; 2], boom: f32, pitch: f32) {
+    at_place_pitched(
+        w,
+        crate::homes::PLOT,
+        [feet[0], 0.0, feet[1]],
+        [dir[0], 0.0, dir[1]],
+        boom,
+        pitch,
+    );
+}
+
+/// Money and every material the old paddock's house takes, for the homes shots.
+fn builders_purse(w: &mut World) {
+    let Some(h) = hero(w) else { return };
+    let records = w.resource::<engine_rpg::RpgRecords>().clone();
+    if let Some(mut bag) = w.get_mut::<engine_rpg::Belongings>(h) {
+        bag.chits = bag.chits.max(2500);
+        for (item, n) in [
+            ("quarried_stone", 20),
+            ("timber", 36),
+            ("nails", 60),
+            ("thatch_bundle", 8),
+            ("iron_fittings", 2),
+        ] {
+            let have = bag.count(item);
+            if have < n {
+                let _ = bag.add(&records, item, n - have, None);
+            }
+        }
+    }
+}
+
+/// The next stage of the old paddock's house built (the plans shut), then back to half past
+/// ten for the same light.
+fn build_a_stage(w: &mut World) {
+    crate::homes::close_plans(w);
+    builders_purse(w);
+    call(w, "rpg.build", json!({"home": crate::homes::HOME}));
+    do_soon(w, 3, |w| to_hour(w, 10.5));
 }
 
 /// The dearest thing on the open trade's shelf.

@@ -691,6 +691,12 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
             RpgEvent::Discovered { .. } => (ToastKind::Good, "map_scroll", "Place found", 5.0),
             RpgEvent::Shut { .. } => (ToastKind::Info, "ui_lock", "Shut", 4.0),
             RpgEvent::Haggled { .. } => (ToastKind::Good, "coins", "A bargain", 4.0),
+            RpgEvent::HomeBought { .. } => (ToastKind::Good, "scroll", "A place of your own", 5.0),
+            RpgEvent::HomeBuilt { done: true, .. } => {
+                (ToastKind::Good, "gilt_tick", "The house stands", 5.0)
+            }
+            RpgEvent::HomeBuilt { .. } => (ToastKind::Good, "hammer", "Building", 4.0),
+            RpgEvent::Furnished { .. } => (ToastKind::Good, "ui_check", "Furnished", 3.5),
             // The trip's dark says where you are, and toasts it as it clears (`travel`).
             RpgEvent::Travelled { .. } => continue,
             // The going-down screen says these, and toasts them as it clears (`down`).

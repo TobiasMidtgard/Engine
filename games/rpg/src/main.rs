@@ -44,6 +44,7 @@ mod flow;
 mod footing;
 mod haggle;
 mod halfbell;
+mod homes;
 mod hud;
 mod lamps;
 mod map;
@@ -318,6 +319,7 @@ fn main() {
     sounds::register(&mut app);
     travel::register(&mut app);
     haggle::register(&mut app);
+    homes::register(&mut app);
     app.add_systems(
         Startup,
         (

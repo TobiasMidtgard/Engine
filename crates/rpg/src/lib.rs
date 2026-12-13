@@ -44,6 +44,7 @@ pub mod api;
 pub mod craft;
 pub mod defeat;
 pub mod disguise;
+pub mod homes;
 pub mod hooks;
 pub mod items;
 pub mod loot;
@@ -392,6 +393,29 @@ pub enum RpgEvent {
         item: String,
         saved: u64,
     },
+    /// A home bought ([`homes`]).
+    HomeBought {
+        who: Entity,
+        home: String,
+        name: String,
+        price: u64,
+    },
+    /// A stage of a home built; `done` when it stands.
+    HomeBuilt {
+        who: Entity,
+        home: String,
+        name: String,
+        stage: usize,
+        stage_name: String,
+        done: bool,
+    },
+    /// A home furnished with an upgrade.
+    Furnished {
+        who: Entity,
+        home: String,
+        upgrade: String,
+        name: String,
+    },
 }
 
 impl RpgEvent {
@@ -588,6 +612,12 @@ impl RpgEvent {
             RpgEvent::Haggled { name, saved, .. } => {
                 format!("Haggled with {name}: {} better", items::money_text(*saved))
             }
+            RpgEvent::HomeBought { name, .. } => format!("{} is yours", capital(name)),
+            RpgEvent::HomeBuilt {
+                name, done: true, ..
+            } => format!("{} stands", capital(name)),
+            RpgEvent::HomeBuilt { stage_name, .. } => format!("Built: {stage_name}"),
+            RpgEvent::Furnished { name, .. } => format!("In the house: {name}"),
         }
     }
 
@@ -632,7 +662,10 @@ impl RpgEvent {
             | RpgEvent::Discovered { who, .. }
             | RpgEvent::Travelled { who, .. }
             | RpgEvent::Shut { who, .. }
-            | RpgEvent::Haggled { who, .. } => *who,
+            | RpgEvent::Haggled { who, .. }
+            | RpgEvent::HomeBought { who, .. }
+            | RpgEvent::HomeBuilt { who, .. }
+            | RpgEvent::Furnished { who, .. } => *who,
         }
     }
 }
@@ -823,6 +856,7 @@ impl Plugin for RpgPlugin {
         craft::register(app);
         party::register(app);
         travel::register(app);
+        homes::register(app);
     }
 }
 
@@ -1090,6 +1124,39 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             target: Some(*merchant),
             item: item.clone(),
             amount: *saved as f64,
+            ..Default::default()
+        },
+        // A home bought, a stage of it built, an upgrade in it: for the quests (a homestead
+        // quest's stages, a neighbour's visit).
+        RpgEvent::HomeBought {
+            who, home, price, ..
+        } => StoryEvent {
+            kind: "home_bought".into(),
+            actor: Some(*who),
+            place: home.clone(),
+            amount: *price as f64,
+            ..Default::default()
+        },
+        RpgEvent::HomeBuilt {
+            who,
+            home,
+            stage,
+            done,
+            ..
+        } => StoryEvent {
+            kind: if *done { "home_standing" } else { "home_built" }.into(),
+            actor: Some(*who),
+            place: home.clone(),
+            amount: *stage as f64,
+            ..Default::default()
+        },
+        RpgEvent::Furnished {
+            who, home, upgrade, ..
+        } => StoryEvent {
+            kind: "furnished".into(),
+            actor: Some(*who),
+            place: home.clone(),
+            item: upgrade.clone(),
             ..Default::default()
         },
         // Picking someone's lock is a crime when seen; any other opening is for the quests.

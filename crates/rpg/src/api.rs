@@ -267,6 +267,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
     crate::defeat::facts(world, e, &mut f);
     crate::party::facts(world, e, &mut f);
     crate::travel::facts(world, e, &mut f);
+    crate::homes::facts(world, e, &mut f);
     f
 }
 

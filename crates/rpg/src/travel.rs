@@ -72,11 +72,34 @@ pub struct Travels {
     pub known: Vec<String>,
     pub trips: u32,
     pub waylaid: u32,
+    /// A story's ambush waiting on the player's next trip (there, or anywhere).
+    pub ambush: Option<Ambush>,
 }
 
 impl Travels {
     pub fn knows(&self, id: &str) -> bool {
         self.known.iter().any(|k| k == id)
+    }
+}
+
+/// An ambush a story armed (`rpg.ambush`): it waylays the next trip to `to` (any trip without
+/// one) `along` the way, whatever the roll or an escort, and is spent.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Ambush {
+    /// A waystation id (or name); none: the next trip anywhere.
+    pub to: Option<String>,
+    /// What waits: bandits, wolves.
+    pub kind: String,
+    /// How far along, 0..1.
+    pub along: f64,
+}
+
+impl Ambush {
+    pub fn waits_on(&self, dest: &Waystation) -> bool {
+        self.to
+            .as_deref()
+            .is_none_or(|t| t == dest.id || dest.name.eq_ignore_ascii_case(t))
     }
 }
 
@@ -334,6 +357,18 @@ pub fn travel(
     to: &str,
     force: Option<(f64, String)>,
 ) -> Result<Trip, String> {
+    travel_with(world, player, to, force, false)
+}
+
+/// [`travel`], `safe` under a bought escort or a safe conduct: no roll waylays it (a story's
+/// `force` still does).
+pub fn travel_with(
+    world: &mut World,
+    player: Entity,
+    to: &str,
+    force: Option<(f64, String)>,
+    safe: bool,
+) -> Result<Trip, String> {
     if let Some(why) = why_not(world, player) {
         return Err(why);
     }
@@ -356,6 +391,15 @@ pub fn travel(
     let now = game_hours(world);
     let seed = seed_of(world, player, &from.id, &dest.id);
     let mut trip = plan(&from, &dest, &all, now, company(world, player), seed);
+    if safe {
+        trip.waylaid = None;
+    }
+    // A story's armed ambush is its force on this trip, once.
+    let armed = world
+        .get::<Travels>(player)
+        .and_then(|t| t.ambush.clone())
+        .filter(|a| a.waits_on(&dest));
+    let force = force.or_else(|| armed.as_ref().map(|a| (a.along, a.kind.clone())));
     if let Some((along, kind)) = force {
         trip.waylaid = Some((along.clamp(0.05, 0.95), kind));
     }
@@ -370,6 +414,9 @@ pub fn travel(
         let mut t = world.get::<Travels>(player).cloned().unwrap_or_default();
         t.trips += 1;
         t.waylaid += u32::from(trip.waylaid.is_some());
+        if armed.is_some() {
+            t.ambush = None;
+        }
         world.entity_mut(player).insert(t);
     }
     push_events(
@@ -486,7 +533,7 @@ pub fn waystations_json(world: &mut World, player: Entity) -> Value {
     json!({"from": from.map(|f| f.id), "waystations": list, "why_not": why_not(world, player)})
 }
 
-/// Facts: known_<id>, waystations_known, trips, waylaid.
+/// Facts: known_<id>, waystations_known, trips, waylaid, ambush_armed.
 pub fn facts(world: &mut World, player: Entity, f: &mut Map<String, Value>) {
     let t = world.get::<Travels>(player).cloned().unwrap_or_default();
     for k in &t.known {
@@ -495,6 +542,25 @@ pub fn facts(world: &mut World, player: Entity, f: &mut Map<String, Value>) {
     f.insert("waystations_known".into(), json!(t.known.len()));
     f.insert("trips".into(), json!(t.trips));
     f.insert("waylaid".into(), json!(t.waylaid));
+    f.insert("ambush_armed".into(), json!(u8::from(t.ambush.is_some())));
+}
+
+/// Arms (`Some`) or disarms (`None`) a story's ambush on the player's next trip.
+pub fn arm_ambush(world: &mut World, player: Entity, ambush: Option<Ambush>) {
+    let mut t = world.get::<Travels>(player).cloned().unwrap_or_default();
+    t.ambush = ambush.map(|a| Ambush {
+        along: a.along.clamp(0.05, 0.95),
+        ..a
+    });
+    world.entity_mut(player).insert(t);
+    bump(world);
+}
+
+fn ambush_json(world: &World, player: Entity) -> Value {
+    match world.get::<Travels>(player).and_then(|t| t.ambush.clone()) {
+        Some(a) => json!({"armed": true, "to": a.to, "kind": a.kind, "along": a.along}),
+        None => json!({"armed": false}),
+    }
 }
 
 pub fn register(app: &mut App) {
@@ -524,8 +590,9 @@ pub fn register(app: &mut App) {
         "Sets out from the signpost the player stands by for a known waystation: {to}. The \
          hours pass (to where they were waylaid, if they were); an RpgEvent Travelled says \
          where the game puts them. A story's ambush: waylaid (wolves, bandits) and along \
-         (0..1, default 0.5) stop it whatever the roll. Returns the trip {from, to, km, hours, \
-         arrive_hour, night_hours, risk, waylaid [along, kind]}, or why not.",
+         (0..1, default 0.5) stop it whatever the roll; safe: true (an escort, a safe conduct) \
+         and no roll waylays it. Returns the trip {from, to, km, hours, arrive_hour, \
+         night_hours, risk, waylaid [along, kind]}, or why not.",
         r#"{"to": "halfbell"}"#,
         |world, args| {
             let p = who(world, &json!({}))?;
@@ -533,8 +600,40 @@ pub fn register(app: &mut App) {
             let force = args["waylaid"]
                 .as_str()
                 .map(|k| (args["along"].as_f64().unwrap_or(0.5), k.to_string()));
-            let trip = travel(world, p, &to, force)?;
+            let safe = args["safe"].as_bool().unwrap_or(false);
+            let trip = travel_with(world, p, &to, force, safe)?;
             Ok(json!(trip))
+        },
+    )
+    .register_api(
+        "rpg.ambush",
+        "Arms a story's ambush on the player's NEXT trip, which their travel screen starts: \
+         {to (a waystation; left out: any trip), kind (bandits, wolves; default bandits), \
+         along (0..1, default 0.6)}. It waylays that trip whatever the roll or an escort, then \
+         is spent. {} says whether one is armed: {armed, to, kind, along}; {clear: true} \
+         disarms it. Fact ambush_armed.",
+        r#"{"to": "halfbell", "kind": "bandits", "along": 0.6}"#,
+        |world, args| {
+            let p = who(world, &json!({}))?;
+            if args["clear"].as_bool() == Some(true) {
+                arm_ambush(world, p, None);
+            } else if ["to", "kind", "along"].iter().any(|k| !args[*k].is_null()) {
+                let to = args["to"].as_str().map(str::to_string);
+                if let Some(to) = &to {
+                    let all = stations(world);
+                    if !all.is_empty()
+                        && !all
+                            .iter()
+                            .any(|(_, w)| w.id == *to || w.name.eq_ignore_ascii_case(to))
+                    {
+                        return Err(format!("No waystation '{to}'."));
+                    }
+                }
+                let kind = args["kind"].as_str().unwrap_or("bandits").to_string();
+                let along = args["along"].as_f64().unwrap_or(0.6);
+                arm_ambush(world, p, Some(Ambush { to, kind, along }));
+            }
+            Ok(ambush_json(world, p))
         },
     )
     .register_api(

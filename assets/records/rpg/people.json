@@ -2003,7 +2003,7 @@
   {
    "id": "fenwick",
    "name": "Fenwick Marsh",
-   "role": "Old field hand",
+   "role": "Old field hand and town crier",
    "talk": "elder",
    "household": "household.marsh",
    "home": "westend.marsh",

@@ -667,6 +667,20 @@ def items():
     thing("iron_key", "Iron key", "key", 0.05, 0, quest=True)
     thing("halfbell_cell_key", "Halfbell cell key", "key", 0.12, 0, quest=True,
           effect="Heavy iron, worn bright: the lockup's cell at Halfbell")
+    # What a homestead is built of (play/homes.md, engine_rpg::homes). Light enough to carry a
+    # load at a time. STAND-IN weights and prices.
+    thing("quarried_stone", "Quarried stone", "material", 1.0, 3, stack=99,
+          effect="A dressed block for footings and a hearth")
+    thing("nails", "Nails", "material", 0.02, 1, stack=200,
+          effect="Hand-forged, a fistful at a time")
+    thing("thatch_bundle", "Bundle of thatch", "material", 1.5, 2, stack=50,
+          effect="Reed from the lake shore, tied for a roof")
+    thing("iron_fittings", "Iron fittings", "material", 1.5, 15, stack=20,
+          effect="A pair of hinges, a latch and a lock plate")
+    thing("paddock_deed", "Deed to the old paddock", "document", 0.05, 0, quest=True,
+          effect="Ostrow's mark on it: the old paddock behind the farm is yours to build on")
+    thing("paddock_key", "Key to the paddock house", "key", 0.05, 0, quest=True,
+          effect="Opens the lock on your own door")
     # The Valley opening's things (wiki quests/main/a-rat-in-the-cellar.md; stand-ins until the
     # story is written).
     thing("bandage", "Bandage", "misc", 0.05, 2, stack=20,
@@ -1264,7 +1278,13 @@ def loot():
             {"level": 1, "item": "apple", "count": [3, 6]},
             {"level": 1, "item": "candle", "count": [2, 4]}]},
         {"id": "farm_stock", "use_all": True, "entries": [
-            {"level": 1, "list": "tools_farm"}, {"level": 1, "list": "food_farm"}]},
+            {"level": 1, "list": "tools_farm"}, {"level": 1, "list": "food_farm"},
+            {"level": 1, "list": "builders_yard"}]},
+        # What Ostrow keeps by for the paddock's builders (homes.rs).
+        {"id": "builders_yard", "use_all": True, "entries": [
+            {"level": 1, "item": "quarried_stone", "count": [16, 24]},
+            {"level": 1, "item": "timber", "count": [24, 40]},
+            {"level": 1, "item": "thatch_bundle", "count": [8, 12]}]},
         {"id": "arena_stock", "use_all": True, "entries": [
             {"level": 1, "item": "club"}, {"level": 1, "item": "short_spear"},
             {"level": 1, "item": "arming_sword", "chance": 0.5},
@@ -1293,6 +1313,9 @@ def loot():
             {"level": 1, "item": "charcoal", "count": [2, 5]},
             {"level": 1, "item": "leather_strip", "count": [2, 6]},
             {"level": 1, "item": "leather", "count": [1, 3]},
+            # A builder's ironmongery (homes.rs).
+            {"level": 1, "item": "nails", "count": [40, 80]},
+            {"level": 1, "item": "iron_fittings", "count": [2, 4]},
             {"level": 1, "list": "weapon_common"}, {"level": 1, "list": "weapon_common"},
             {"level": 1, "list": "armour_light"},
             {"level": 1, "item": "the_long_strike", "chance": 0.3}]},

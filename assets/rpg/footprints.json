@@ -143,6 +143,20 @@
     },
     {
       "center": [
+        121.0,
+        -59.0
+      ],
+      "half": [
+        7.5,
+        5.5
+      ],
+      "id": "old_paddock",
+      "kind": "plot",
+      "name": "The old paddock",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
         -73.868,
         69.016
       ],

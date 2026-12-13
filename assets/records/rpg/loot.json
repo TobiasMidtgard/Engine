@@ -386,6 +386,40 @@
     {
      "level": 1,
      "list": "food_farm"
+    },
+    {
+     "level": 1,
+     "list": "builders_yard"
+    }
+   ]
+  },
+  {
+   "id": "builders_yard",
+   "use_all": true,
+   "entries": [
+    {
+     "level": 1,
+     "item": "quarried_stone",
+     "count": [
+      16,
+      24
+     ]
+    },
+    {
+     "level": 1,
+     "item": "timber",
+     "count": [
+      24,
+      40
+     ]
+    },
+    {
+     "level": 1,
+     "item": "thatch_bundle",
+     "count": [
+      8,
+      12
+     ]
     }
    ]
   },
@@ -569,6 +603,22 @@
      "count": [
       1,
       3
+     ]
+    },
+    {
+     "level": 1,
+     "item": "nails",
+     "count": [
+      40,
+      80
+     ]
+    },
+    {
+     "level": 1,
+     "item": "iron_fittings",
+     "count": [
+      2,
+      4
      ]
     },
     {

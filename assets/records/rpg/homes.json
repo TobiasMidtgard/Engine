@@ -1,0 +1,105 @@
+{
+ "kind": "home",
+ "about": "Homes to buy, build and furnish (G16, wiki play/homes.md, engine-design/rpg-gap-plan/homes-rpg.md). A home has a seller (a person's record id), a price in chits, a deed item and, for a plot, building stages: each takes its materials from the pack and its hours on the clock. Upgrades are home_upgrade records at the wiki's prices. STAND-IN until the story places the slice's homes.",
+ "records": [
+  {
+   "id": "old_paddock",
+   "name": "the old paddock",
+   "region": "the Valley",
+   "place": "farm",
+   "seller": "ostrow",
+   "price": 800,
+   "deed": "paddock_deed",
+   "about": "Ostrow's old paddock behind the farmhouse: level ground, the stones of an old footing and a view down the Valley. He will sell it to someone who means to build.",
+   "supply": "Ostrow sells quarried stone, timber and thatch from his yard; Garr Holm the smith sells nails and iron fittings.",
+   "stages": [
+    {
+     "id": "footings",
+     "name": "Footings and floor",
+     "needs": {"quarried_stone": 12, "timber": 6},
+     "hours": 5,
+     "about": "Stone footings on the old foundation and a plank floor over them."
+    },
+    {
+     "id": "frame",
+     "name": "Frame and walls",
+     "needs": {"timber": 20, "nails": 30},
+     "hours": 8,
+     "about": "A timber frame, posts and beams, and plank walls nailed to it."
+    },
+    {
+     "id": "roof",
+     "name": "Roof",
+     "needs": {"timber": 10, "thatch_bundle": 8, "nails": 20},
+     "hours": 6,
+     "about": "Rafters and a thatched roof that keeps the rain off."
+    },
+    {
+     "id": "door_hearth",
+     "name": "Door and hearth",
+     "needs": {"quarried_stone": 8, "iron_fittings": 2, "nails": 10},
+     "hours": 4,
+     "about": "A stone hearth and chimney, and a door on iron hinges. The house stands."
+    }
+   ],
+   "upgrades": ["bed", "chest", "herb_table", "cook_hearth", "weapon_rack", "lock_and_bar", "garden"]
+  },
+  {
+   "kind": "home_upgrade",
+   "id": "bed",
+   "name": "a bed",
+   "cost": 40,
+   "adds": "bed",
+   "about": "A straw-stuffed bed of your own: sleep in it and wake rested."
+  },
+  {
+   "kind": "home_upgrade",
+   "id": "chest",
+   "name": "a chest",
+   "cost": 30,
+   "adds": "chest",
+   "about": "A chest nobody else opens: whatever you leave in it stays."
+  },
+  {
+   "kind": "home_upgrade",
+   "id": "herb_table",
+   "name": "an herb table",
+   "cost": 500,
+   "adds": "station:bench",
+   "about": "A workbench for mixing salves and tonics (an alchemy bench)."
+  },
+  {
+   "kind": "home_upgrade",
+   "id": "cook_hearth",
+   "name": "a cooking hearth",
+   "cost": 400,
+   "adds": "station:kitchen",
+   "about": "A pot hook and a griddle on the hearth: cook meals that last longer."
+  },
+  {
+   "kind": "home_upgrade",
+   "id": "weapon_rack",
+   "name": "a weapon rack",
+   "cost": 100,
+   "adds": "rack",
+   "about": "A rack on the wall for blades and staves, which visitors notice."
+  },
+  {
+   "kind": "home_upgrade",
+   "id": "lock_and_bar",
+   "name": "a lock and bar",
+   "cost": 200,
+   "adds": "lock",
+   "gives": "paddock_key",
+   "about": "A good lock on the door and a bar inside: burglars need skill to get in."
+  },
+  {
+   "kind": "home_upgrade",
+   "id": "garden",
+   "name": "a garden bed",
+   "cost": 600,
+   "adds": "garden",
+   "about": "A dug bed of herbs and greens by the door that grows back every few days."
+  }
+ ]
+}

@@ -58,9 +58,9 @@ impl Default for Site {
 
 /// The ground the farm builds over, as rectangles in its own frame (center x z, half size x z,
 /// yaw as `Quat::from_rotation_y`): the farmhouse, the shed, the well, the two paths and the
-/// vegetable rows. No
-/// grass grows through them in the Valley.
-pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 10] = [
+/// vegetable rows, the sheepfold, the tavern, Halfbell, the Burnt Mill and the old paddock's
+/// plot. No grass grows through them in the Valley.
+pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 11] = [
     ([-8.0, -9.0], [4.5, 3.5], 0.0),
     ([9.0, -8.0], [3.2, 2.7], 0.0),
     ([4.0, 0.5], [1.2, 1.2], 0.0),
@@ -88,6 +88,12 @@ pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 10] = [
         crate::mill::MILL_HALF,
         -0.13439,
     ),
+    // The plot behind the farmhouse, where the player can build (`homes`).
+    (
+        [crate::homes::PLOT.x, crate::homes::PLOT.z],
+        crate::homes::PLOT_HALF,
+        0.0,
+    ),
 ];
 
 /// Everything the game builds over (the farm's [`BUILT_OVER`] and the West End's), as the
@@ -105,7 +111,7 @@ pub fn built_over() -> Vec<([f64; 2], [f64; 2], f64)> {
 }
 
 /// What each of [`BUILT_OVER`] is, in order: an id, a name for maps, and its kind.
-pub const BUILT_NAMES: [(&str, &str, &str); 10] = [
+pub const BUILT_NAMES: [(&str, &str, &str); 11] = [
     ("farmhouse", "Farmhouse", "building"),
     ("shed", "Shed", "building"),
     ("well", "Well", "well"),
@@ -116,6 +122,7 @@ pub const BUILT_NAMES: [(&str, &str, &str); 10] = [
     ("tavern", "Tavern", "building"),
     ("halfbell", "Halfbell", "compound"),
     ("burnt_mill", "The Burnt Mill", "compound"),
+    ("old_paddock", "The old paddock", "plot"),
 ];
 
 /// The footprints of what the game builds, in the world at `site`, for maps (the editor's
@@ -864,8 +871,8 @@ fn yard_things(commands: &mut Commands) {
         [0.7, 0.9, 0.7],
         0.0,
     );
-    // The fence: posts every 2 m round 32 x 28 m, two rails, a gate gap in front and one on
-    // the east side facing the sheepfold's gate.
+    // The fence: posts every 2 m round 32 x 28 m, two rails, a gate gap in front, one on the
+    // east side facing the sheepfold's gate and one at the back toward the old paddock.
     let (x0, x1, z0, z1) = (-16.0_f64, 16.0_f64, -14.0_f64, 14.0_f64);
     let post = mat(MaterialPreset::Bark, [0.75, 0.65, 0.55]);
     let rail = dark_wood();
@@ -900,8 +907,14 @@ fn yard_things(commands: &mut Commands) {
     // Rails: whole sides, the front in two halves either side of the gate.
     // The east gap: from the post before the fold's gate to the one after it.
     let (g0, g1) = (fold_z - 2.0, fold_z + 2.0);
-    let rails: [(DVec3, f32, f32); 6] = [
-        (DVec3::new(0.0, 0.0, z0), 32.0, 0.0),
+    // The back gap: between the posts at x 0 and 2, behind the yard toward the paddock.
+    let rails: [(DVec3, f32, f32); 7] = [
+        (DVec3::new(x0 * 0.5, 0.0, z0), -x0 as f32, 0.0),
+        (
+            DVec3::new((2.0 + x1) * 0.5, 0.0, z0),
+            (x1 - 2.0) as f32,
+            0.0,
+        ),
         (DVec3::new(x0, 0.0, 0.0), 28.0, 90.0),
         (DVec3::new(x1, 0.0, (z0 + g0) * 0.5), (g0 - z0) as f32, 90.0),
         (DVec3::new(x1, 0.0, (g1 + z1) * 0.5), (z1 - g1) as f32, 90.0),
