@@ -659,7 +659,6 @@ pub fn install(theme: &mut Theme) {
             focused: selected_row(),
             selected: selected_row(),
             disabled: s().opacity(0.5),
-            ..Default::default()
         },
     );
     // A round button: a dark disc, a hairline ring that turns to the accent.
