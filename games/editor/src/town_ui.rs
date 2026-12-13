@@ -89,6 +89,8 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     // elsewhere, its tab comes to the front.
     let pick = if let Some(l) = tool.lines.kind {
         (TAB_OUTDOORS, format!("line:{l}"))
+    } else if let Some(k) = tool.ward {
+        (TAB_MODELS, format!("ward:{k}"))
     } else if let Some(m) = &tool.model {
         (TAB_MODELS, format!("model:{m}"))
     } else if let Some(b) = tool.blueprint {
@@ -210,6 +212,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                 {
                     tool.blueprint = if on { None } else { Some(b.key) };
                     tool.model = None;
+                    tool.ward = None;
                     if !on && b.sized {
                         // Every sized blueprint starts at its own size.
                         tool.bp_size = b.size;
@@ -267,6 +270,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     tool.wall_from = None;
                     tool.blueprint = None;
                     tool.model = None;
+                    tool.ward = None;
                     tool.lines.kind = None;
                     tool.lines.drawing.clear();
                 }
@@ -275,6 +279,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                 let on = tool.lines.kind.is_none()
                     && tool.blueprint.is_none()
                     && tool.model.is_none()
+                    && tool.ward.is_none()
                     && !tool.drawing_wall
                     && tool.piece == p.key;
                 if ui
@@ -289,6 +294,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     tool.span_from = None;
                     tool.blueprint = None;
                     tool.model = None;
+                    tool.ward = None;
                     tool.drawing_wall = false;
                     tool.lines.kind = None;
                     tool.lines.drawing.clear();
@@ -302,6 +308,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
     if !kinds.is_empty()
         && tool.blueprint.is_none()
         && tool.model.is_none()
+        && tool.ward.is_none()
         && !tool.drawing_wall
         && tool.lines.kind.is_none()
     {
@@ -311,6 +318,42 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             for &(label, flags) in kinds {
                 if ui.selectable_label(tool.kind == flags, label).clicked() {
                     tool.kind = flags;
+                }
+            }
+        });
+    }
+    // Whole wards of Vantress, built of the generated models as the city's own wards are:
+    // one click a block of rafts with its rows of houses, yards, quays, boats and lamps.
+    if tab == TAB_MODELS && models.iter().any(|m| m.city == "vantress") {
+        ui.label(theme::dim(
+            "Whole wards: rafts, houses, quays, boats and lamps in one click",
+        ));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(3.0, 3.0);
+            for (k, (_, label, rows)) in crate::shots_vantress_city::WARDS.iter().enumerate() {
+                let on = tool.ward == Some(k);
+                let rafts: usize = rows
+                    .iter()
+                    .map(|r| r.bytes().filter(|&b| b != b'.').count())
+                    .sum();
+                if ui
+                    .selectable_label(on, *label)
+                    .on_hover_text(format!(
+                        "{rafts} rafts of Vantress, built as the city's own wards are: rows of \
+                         houses and yards, plank quays, piers and boats along the water, \
+                         lantern posts, strings of lanterns and washing across the lanes. No \
+                         two come out alike: R rolls another. Join wards with a bridge from \
+                         the Water tab."
+                    ))
+                    .clicked()
+                {
+                    tool.ward = if on { None } else { Some(k) };
+                    tool.model = None;
+                    tool.blueprint = None;
+                    tool.drawing_wall = false;
+                    tool.span_from = None;
+                    tool.lines.kind = None;
+                    tool.lines.drawing.clear();
                 }
             }
         });
@@ -345,6 +388,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     .clicked()
                 {
                     tool.model = if on { None } else { Some(m.key.clone()) };
+                    tool.ward = None;
                     tool.blueprint = None;
                     tool.drawing_wall = false;
                     tool.span_from = None;
@@ -370,6 +414,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
                     tool.lines.drawing.clear();
                     tool.blueprint = None;
                     tool.model = None;
+                    tool.ward = None;
                     tool.drawing_wall = false;
                 }
             }
@@ -413,6 +458,7 @@ fn palette_body(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             _ => "Click the far end: it is made as long as the gap".to_string(),
         };
         let hint = match &tool.hover {
+            _ if tool.ward.is_some() => "Click builds the ward · R rolls another",
             _ if tool.model.is_some() => "Click places the model",
             _ if tool.blueprint.is_some() => "Click builds it",
             _ if tool.drawing_wall && tool.wall_from.is_some() => {
@@ -484,9 +530,15 @@ pub fn building_panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor)
         editor.build.building = None;
     }
     let Some(b) = editor.build.building.or(list.first().map(|(e, _)| *e)) else {
-        ui.label(theme::dim(
-            "No buildings yet. Pick a floor or a wall and click the ground: the first piece starts a building.",
-        ));
+        // A ward or a model is no building's piece: say what its click does instead.
+        let hint = if editor.build.ward.is_some() {
+            "A ward is built whole: click the water where its middle should lie. R rolls another, Shift goes off the grid."
+        } else if editor.build.model.is_some() {
+            "A model stands by itself: click where it should stand. R turns it, Ctrl+click takes one away."
+        } else {
+            "No buildings yet. Pick a floor or a wall and click the ground: the first piece starts a building."
+        };
+        ui.label(theme::dim(hint));
         return;
     };
     editor.build.building = Some(b);

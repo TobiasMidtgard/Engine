@@ -66,6 +66,12 @@ pub struct BuildTool {
     pub model: Option<String>,
     pub model_hover: Option<Transform>,
     pub models: Option<Vec<CityModel>>,
+    /// The ward a click stamps (`shots_vantress_city::WARDS`: a block of rafts with its
+    /// houses, quays, boats and lamps) instead of a piece; where its first raft would go;
+    /// and the dice the next one is rolled with.
+    pub ward: Option<usize>,
+    pub ward_hover: Option<DVec3>,
+    pub ward_roll: u32,
     /// The palette's open tab (`town_ui::TABS`), and what was picked when it was last drawn:
     /// a pick made elsewhere (a script, a hotkey) brings its own tab to the front.
     pub tab: usize,
@@ -121,6 +127,9 @@ impl Default for BuildTool {
             model: None,
             model_hover: None,
             models: None,
+            ward: None,
+            ward_hover: None,
+            ward_roll: 1,
             tab: 0,
             tab_pick: String::new(),
             turns: 0,
@@ -1035,6 +1044,81 @@ pub fn place_model(
         *variant = variant.wrapping_mul(1_664_525).wrapping_add(1_013_904_223) | 1;
     }
     Some(e)
+}
+
+/// Where a click would put ward `k`'s first raft for a cursor on `hit`: the ward's middle
+/// under the cursor, on the grid of rafts unless `exact` (so that wards stamped side by side
+/// line up, a hand's width of water between them), at the water's level there, or on the
+/// ground where there is no water.
+pub fn ward_at(world: &mut World, k: usize, hit: DVec3, exact: bool) -> DVec3 {
+    let (east, south) = crate::shots_vantress_city::WARD_PITCH;
+    let (cols, rows) = crate::shots_vantress_city::ward_span(k);
+    let mut x = hit.x - cols.saturating_sub(1) as f64 * east * 0.5;
+    let mut z = hit.z - rows.saturating_sub(1) as f64 * south * 0.5;
+    if !exact {
+        x = (x / east).round() * east;
+        z = (z / south).round() * south;
+    }
+    let y = water_level(world, hit).unwrap_or(hit.y);
+    DVec3::new(x, y, z)
+}
+
+/// Stamp ward `k` with its first raft at `at` (`ward_at`), as one undo step: everything it
+/// is made of goes under one root named after the ward, so it moves and is taken out as a
+/// whole. The next one is rolled differently.
+pub fn place_ward(world: &mut World, editor: &mut Editor, k: usize, at: DVec3) -> Option<Entity> {
+    let t = editor::now(world);
+    let &(_, name, _) = crate::shots_vantress_city::WARDS.get(k)?;
+    let before: HashSet<Entity> = scene_ops::scene_roots(world).into_iter().collect();
+    let seed = editor
+        .build
+        .ward_roll
+        .wrapping_add(editor.build.turns as u32 * 977);
+    let Some(houses) = crate::shots_vantress_city::stamp_ward(world, k, at, seed) else {
+        editor.error(
+            t,
+            "A ward is built of the generated models, and this machine has none of them",
+        );
+        return None;
+    };
+    let mut components = serde_json::Map::new();
+    components.insert(
+        "Transform".into(),
+        serde_json::to_value(Transform::from_translation(at)).unwrap_or_default(),
+    );
+    let doc = engine::core::scene::EntityDoc {
+        name: Some(name.to_string()),
+        components,
+        children: Vec::new(),
+    };
+    let root = scene_ops::spawn_doc_lenient(world, &doc, None);
+    let made: Vec<Entity> = scene_ops::scene_roots(world)
+        .into_iter()
+        .filter(|e| *e != root && !before.contains(e))
+        .collect();
+    for &e in &made {
+        if let Some(mut own) = world.get_mut::<Transform>(e) {
+            own.translation -= at;
+        }
+        world.entity_mut(e).insert(ChildOf(root));
+    }
+    let saved = scene_ops::save_entity(world, root);
+    editor.history.record(
+        world,
+        Command::Spawned {
+            saved,
+            parent: None,
+        },
+        t,
+    );
+    let rafts = crate::shots_vantress_city::ward_decks(k).len();
+    editor.info(
+        t,
+        format!("Built {name}: {houses} houses on {rafts} rafts · R rolls another · Ctrl+Z undoes"),
+    );
+    let roll = &mut editor.build.ward_roll;
+    *roll = roll.wrapping_mul(1_664_525).wrapping_add(1_013_904_223) | 1;
+    Some(root)
 }
 
 /// The model itself as the ghost under the cursor: in the world but not in the scene (never
@@ -2582,6 +2666,12 @@ type Ghost = (Transform, Vec<(KitPiece, Transform)>, String);
 
 /// What the ghost shows: pieces in its frame.
 fn ghost_items(world: &mut World, tool: &BuildTool) -> Option<Ghost> {
+    if let Some(k) = tool.ward {
+        // A ward's ghost is its decks: what stands on them is rolled when it is built.
+        let at = Transform::from_translation(tool.ward_hover?);
+        let decks = crate::shots_vantress_city::ward_decks(k);
+        return Some((at, decks, format!("ward:{k}")));
+    }
     if let Some(key) = &tool.model {
         // (The model itself is the ghost: see `update_ghost`.)
         return Some((tool.model_hover?, Vec::new(), format!("model:{key}")));
@@ -2845,6 +2935,17 @@ pub fn brush(
         clear_ghost(world, &mut editor.build);
         return;
     };
+    if let Some(k) = editor.build.ward {
+        editor.build.hover = None;
+        editor.build.span_from = None;
+        let at = ward_at(world, k, hit, shift);
+        editor.build.ward_hover = Some(at);
+        update_ghost(world, &mut editor.build);
+        if response.clicked() {
+            place_ward(world, editor, k, at);
+        }
+        return;
+    }
     if let Some(key) = editor.build.model.clone() {
         editor.build.hover = None;
         editor.build.span_from = None;

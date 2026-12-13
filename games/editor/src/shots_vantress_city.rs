@@ -20,7 +20,7 @@ use engine_kit::{KitPiece, Style};
 
 use crate::shots::{ShotScript, Step};
 use crate::shots_kit::{hold_hour, kit, lake, part, part_at, viewport_only};
-use crate::shots_vantress::{hash, rope_line};
+use crate::shots_vantress::{hash as roll_of, rope_line};
 
 const L: Style = Style::Lacquer;
 /// A raft's deck, east to west and north to south: wider than it is deep, so the rows of
@@ -61,6 +61,41 @@ const MAP: [&str; 23] = [
     "..WWW..............YYYY....",
     "...........................",
 ];
+/// A ward the Build tool stamps (`stamp_ward`): while one is set the builders read its map
+/// instead of the city's, measure from its first raft and roll their dice with its seed.
+#[derive(Clone)]
+struct Ward {
+    rows: Vec<Vec<u8>>,
+    /// The first raft's middle at the water's level.
+    origin: DVec3,
+    seed: i32,
+}
+
+thread_local! {
+    static WARD: std::cell::RefCell<Option<Ward>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Whether a ward is being stamped: then the city's landmarks, square and bridge routes are
+/// not on the map.
+fn stamping() -> bool {
+    WARD.with(|w| w.borrow().is_some())
+}
+
+/// The water's level under what is being built.
+fn water_y() -> f64 {
+    WARD.with(|w| w.borrow().as_ref().map_or(0.0, |w| w.origin.y))
+}
+
+/// A raft's own dice: the same for a raft of the city every time, and a ward's seed's own.
+fn hash(i: i32, j: i32, salt: u32) -> u32 {
+    let seed = WARD.with(|w| w.borrow().as_ref().map_or(0, |w| w.seed));
+    roll_of(
+        i.wrapping_add(seed),
+        j.wrapping_add(seed.wrapping_mul(7)),
+        salt,
+    )
+}
+
 /// The raft the world is measured from: the statue's.
 const MID: (i32, i32) = (13, 11);
 /// A block of rafts on the map: its first raft's column and row, then its last's.
@@ -91,7 +126,11 @@ struct Sizes(HashMap<String, [f64; 3]>);
 
 impl Sizes {
     fn load() -> Self {
-        let dir = std::path::Path::new(PARTS);
+        Self::at(std::path::Path::new(PARTS))
+    }
+
+    /// The sizes of the models in the folder `dir`.
+    fn at(dir: &std::path::Path) -> Self {
         let text = std::fs::read_to_string(dir.join("sizes.txt")).unwrap_or_default();
         let mut map = HashMap::new();
         for line in text.lines() {
@@ -116,6 +155,18 @@ fn cell(i: i32, j: i32) -> u8 {
     if i < 0 || j < 0 {
         return b'.';
     }
+    let stamped = WARD.with(|w| {
+        w.borrow().as_ref().map(|w| {
+            w.rows
+                .get(j as usize)
+                .and_then(|row| row.get(i as usize))
+                .copied()
+                .unwrap_or(b'.')
+        })
+    });
+    if let Some(letter) = stamped {
+        return letter;
+    }
     MAP.get(j as usize)
         .and_then(|row| row.as_bytes().get(i as usize))
         .copied()
@@ -123,7 +174,8 @@ fn cell(i: i32, j: i32) -> u8 {
 }
 
 fn within(r: Rafts, i: i32, j: i32) -> bool {
-    (r.0..=r.2).contains(&i) && (r.1..=r.3).contains(&j)
+    // (The named blocks are the city's: a stamped ward has none.)
+    !stamping() && (r.0..=r.2).contains(&i) && (r.1..=r.3).contains(&j)
 }
 
 fn landmark(i: i32, j: i32) -> Option<usize> {
@@ -132,7 +184,9 @@ fn landmark(i: i32, j: i32) -> Option<usize> {
 
 /// The rafts the picture names, and the bridge routes' rafts: always there.
 fn named(i: i32, j: i32) -> bool {
-    i == MID.0
+    // (A stamped ward is built as it is drawn: every raft of it is there.)
+    stamping()
+        || i == MID.0
         || j == MID.1
         || landmark(i, j).is_some()
         || within(SQUARE, i, j)
@@ -162,6 +216,10 @@ fn unit(i: i32, j: i32, salt: u32) -> f64 {
 
 /// The middle of a raft's deck.
 fn centre(i: i32, j: i32) -> DVec3 {
+    let origin = WARD.with(|w| w.borrow().as_ref().map(|w| w.origin));
+    if let Some(origin) = origin {
+        return origin + DVec3::new(i as f64 * PITCH.0, DECK, j as f64 * PITCH.1);
+    }
     DVec3::new(
         (i - MID.0) as f64 * PITCH.0,
         DECK,
@@ -247,7 +305,8 @@ const COMMON: &[&str] = &[
 fn yards_of(i: i32, j: i32) -> u32 {
     match cell(i, j) {
         // Reedwalk dries its hides on its east side, downwind of its houses.
-        b'Y' if i >= 22 => 74,
+        b'Y' if !stamping() && i >= 22 => 74,
+        b'Y' if stamping() => 45,
         b'Y' => 9,
         b'W' => 26,
         b'P' => 40,
@@ -359,7 +418,8 @@ fn facing(i: i32, j: i32) -> u8 {
     if cell(i, j) == b'A' {
         return 0;
     }
-    let (i0, j0, i1, j1) = SQUARE;
+    // (No raft of a stamped ward is at these: nothing stands off the map's edge.)
+    let (i0, j0, i1, j1) = if stamping() { (-9, -9, -9, -9) } else { SQUARE };
     if (i0..=i1).contains(&i) && j == j1 + 1 {
         return 2;
     }
@@ -395,7 +455,7 @@ fn facing(i: i32, j: i32) -> u8 {
 /// Weather and paint: the tints (times the albedo) that the houses of one model come in, so a
 /// ward built of a dozen models is not of a dozen colours. Soot, a warm wash, a cool one, tar,
 /// ochre, algae.
-const TINTS: [[f32; 3]; 7] = [
+const TINTS: [[f32; 3]; 11] = [
     [1.0, 1.0, 1.0],
     [0.8, 0.79, 0.78],
     [1.06, 0.98, 0.88],
@@ -403,13 +463,21 @@ const TINTS: [[f32; 3]; 7] = [
     [0.66, 0.65, 0.64],
     [0.96, 0.88, 0.76],
     [0.82, 0.9, 0.82],
+    // The cypresses' four: a leaf reflects far less than the generated colour map has it,
+    // and in sun from above the crowns came out pale as frost.
+    [0.62, 0.74, 0.56],
+    [0.54, 0.66, 0.5],
+    [0.7, 0.8, 0.62],
+    [0.58, 0.64, 0.56],
 ];
 
 /// Tints the model under `root` with `TINTS[k]`: a tinted copy of each of its materials,
 /// shared by every model of that kind and tint (the meshes stay shared as they are).
 fn tint(world: &mut World, root: Entity, k: usize) {
     let k = k % TINTS.len();
-    if k == 0 {
+    // (A tint is a copy of a material that a saved scene could not name: the models of a
+    // ward stamped in the Build tool keep their own.)
+    if k == 0 || stamping() {
         return;
     }
     let rgb = TINTS[k];
@@ -1101,7 +1169,13 @@ fn boat(world: &mut World, sizes: &Sizes, name: &str, at: DVec3, along: DVec3) {
         "skiff" => ((-along.z).atan2(along.x), 0.22),
         _ => (along.x.atan2(along.z), 0.4),
     };
-    part(world, name, DVec3::new(at.x, -draught, at.z), yaw, 1.0);
+    part(
+        world,
+        name,
+        DVec3::new(at.x, water_y() - draught, at.z),
+        yaw,
+        1.0,
+    );
 }
 
 /// A boat's width across.
@@ -1115,7 +1189,12 @@ fn boardwalk(world: &mut World, mid: DVec3, len: f64, width: f64, yaw: f64, seed
         .sized([len as f32, 0.5, width as f32])
         .seed(seed % 100)
         .flags(31);
-    kit(world, walk, DVec3::new(mid.x, DECK - 0.07, mid.z), yaw);
+    kit(
+        world,
+        walk,
+        DVec3::new(mid.x, water_y() + DECK - 0.07, mid.z),
+        yaw,
+    );
 }
 
 /// A way over the water from one raft to another.
@@ -1585,13 +1664,9 @@ fn sump(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)]) {
     }
 }
 
-fn build(world: &mut World) {
+/// The decks. A raft has its mooring posts only at corners that look on water.
+fn decks(world: &mut World, cells: &[(i32, i32)]) {
     let v = DVec3::new;
-    let sizes = Sizes::load();
-    let cells: Vec<(i32, i32)> = (0..MAP.len() as i32)
-        .flat_map(|j| (0..MAP[0].len() as i32).map(move |i| (i, j)))
-        .collect();
-    // The decks. A raft has its mooring posts only at corners that look on water.
     for &(i, j) in cells.iter().filter(|&&(i, j)| present(i, j)) {
         let mut flags = 1;
         for (k, (sx, sz)) in [(-1, -1), (1, -1), (-1, 1), (1, 1)].into_iter().enumerate() {
@@ -1607,50 +1682,28 @@ fn build(world: &mut World) {
         let yaw = (unit(i, j, 24) - 0.5) * 0.012;
         kit(world, raft, centre(i, j) + v(0.0, lift, 0.0), yaw);
     }
-    // The landmarks, each in the middle of its rafts, a lamp at either hand of its front.
-    for &(name, r, turns, scale) in LANDMARKS {
-        let Some([w, _, d]) = sizes.get(name) else {
-            continue;
-        };
-        let mid = (centre(r.0, r.1) + centre(r.2, r.3)) * 0.5;
-        part(world, name, mid, turns as f64 * FRAC_PI_2, scale);
-        for side in [-1.0, 1.0] {
-            let at = v(
-                side * (w * scale as f64 * 0.5 + 0.2),
-                0.0,
-                d * scale as f64 * 0.5 + 1.0,
-            );
-            post(
-                world,
-                &sizes,
-                local(mid, turns, at),
-                (turns as f64 + 1.0 - side) * FRAC_PI_2,
-            );
-        }
-    }
-    square(world, &sizes);
-    // The ways over the water, the sides of the rafts they land on and the water under them.
-    let ways = crossings(&sizes);
-    let mut landed = HashSet::new();
-    let mut spanned = HashSet::new();
-    for c in &ways {
-        cross(world, c);
-        let step = if c.east() { (1, 0) } else { (0, 1) };
-        landed.insert((c.from, step));
-        landed.insert((c.to, (-step.0, -step.1)));
-        let mut at = (c.from.0 + step.0, c.from.1 + step.1);
-        while at != c.to {
-            spanned.insert(at);
-            at = (at.0 + step.0, at.1 + step.1);
-        }
-    }
-    let mut houses = Vec::new();
-    let mut cranes = 0;
+}
+
+/// A raft's side: the raft on the map and the step off it (east, south).
+type Side = ((i32, i32), (i32, i32));
+
+/// What stands on the rafts and lies along them: the rows of houses, the yards, the
+/// cisterns, and on the sides that look on water the plank quays, piers, boats and lamps.
+/// `landed` are the sides a crossing lands on, left clear.
+fn stand(
+    world: &mut World,
+    sizes: &Sizes,
+    cells: &[(i32, i32)],
+    landed: &HashSet<Side>,
+    houses: &mut Vec<House>,
+    cranes: &mut u32,
+) {
+    let v = DVec3::new;
     for &(i, j) in cells.iter().filter(|&&(i, j)| present(i, j)) {
         let c = centre(i, j);
-        match use_of(&sizes, i, j) {
-            Use::Row => row(world, &sizes, i, j, &mut houses),
-            Use::Yard => yard(world, &sizes, i, j, &mut cranes),
+        match use_of(sizes, i, j) {
+            Use::Row => row(world, sizes, i, j, houses),
+            Use::Yard => yard(world, sizes, i, j, cranes),
             Use::Tanks => {
                 // Two cisterns to a raft, no two the same size, and jars at their feet.
                 for (k, (x, z)) in [(-2.9, -1.7), (2.9, 1.5)].into_iter().enumerate() {
@@ -1692,10 +1745,11 @@ fn build(world: &mut World) {
             let len = 7.0 + ((h >> 16) % 50) as f64 / 10.0;
             let pier = c + out * (half + len * 0.5 - 0.1) + along * slide;
             let clear = !present(i + 2 * di, j + 2 * dj)
-                && BOAT_EYES.iter().all(|&(a, b, x, z)| {
-                    let eye = centre(a, b) + v(x, 0.0, z);
-                    (eye.x - pier.x).hypot(eye.z - pier.z) > len * 0.5 + 9.0
-                });
+                && (stamping()
+                    || BOAT_EYES.iter().all(|&(a, b, x, z)| {
+                        let eye = centre(a, b) + v(x, 0.0, z);
+                        (eye.x - pier.x).hypot(eye.z - pier.z) > len * 0.5 + 9.0
+                    }));
             // A plank skirt on piles along more than half of the other open sides, a step
             // down from the deck, its mooring posts to the water: from the air a ward's edge
             // is a ragged quay, not the sawn sides of its rafts. Boats lie along it.
@@ -1736,17 +1790,17 @@ fn build(world: &mut World) {
                     .flags(spans::NO_RAIL);
                 kit(world, walk, pier, yaw);
                 let hand = if h & 1 == 0 { 1.0 } else { -1.0 };
-                let off = |name: &str| 1.15 + beam(&sizes, name) * 0.5;
+                let off = |name: &str| 1.15 + beam(sizes, name) * 0.5;
                 boat(
                     world,
-                    &sizes,
+                    sizes,
                     name,
                     pier + out * (len * 0.2) + along * hand * off(name),
                     out,
                 );
                 if (h >> 5) % 5 < 2 {
                     let at = pier - out * (len * 0.12) - along * hand * off("skiff");
-                    boat(world, &sizes, "skiff", at, out);
+                    boat(world, sizes, "skiff", at, out);
                 }
                 let head = pier + out * (len * 0.5 - 0.75);
                 good(world, cell(i, j), head + along * (0.4 * hand), h >> 9);
@@ -1764,15 +1818,192 @@ fn build(world: &mut World) {
                     }
                     None => (0.0, slide),
                 };
-                let at = c + out * (half + off + 0.3 + beam(&sizes, name) * 0.5) + along * slide;
+                let at = c + out * (half + off + 0.3 + beam(sizes, name) * 0.5) + along * slide;
                 let lie = along + out * (((h >> 12) % 100) as f64 / 100.0 - 0.5) * 0.12;
-                boat(world, &sizes, name, at, lie);
+                boat(world, sizes, name, at, lie);
             } else if roll < 63 {
                 let at = c + out * (half - 0.55) + along * slide;
-                post(world, &sizes, at, (h % 628) as f64 / 100.0);
+                post(world, sizes, at, (h % 628) as f64 / 100.0);
             }
         }
     }
+}
+
+/// Lantern strings and washing from house to house across the lanes and alleys.
+fn strings(world: &mut World, houses: &[House]) {
+    let v = DVec3::new;
+    for (ia, a) in houses.iter().enumerate() {
+        let near = houses
+            .iter()
+            .enumerate()
+            .skip(ia + 1)
+            .map(|(ib, b)| (ib, b, a.at.distance(b.at) - a.r - b.r))
+            .filter(|&(_, _, gap)| (1.2..=8.0).contains(&gap))
+            .min_by(|x, y| x.2.total_cmp(&y.2));
+        let Some((ib, b, _)) = near else {
+            continue;
+        };
+        let h = hash(ia as i32, ib as i32, 95);
+        if h % 100 >= 50 {
+            continue;
+        }
+        let kind = if (h >> 8) % 100 < 62 {
+            layers::LANTERNS
+        } else {
+            layers::CLOTHESLINE
+        };
+        let from = a.at + v(0.0, a.h * 0.56, 0.0);
+        let to = b.at + v(0.0, b.h * 0.56, 0.0);
+        rope_line(
+            world,
+            from,
+            to,
+            0.5 + ((h >> 16) % 50) as f32 / 100.0,
+            kind,
+            h,
+        );
+    }
+}
+
+/// The wards the Build tool stamps with one click: a key, a name, and a map drawn as the
+/// city's own is (a letter is a raft of that ward, a dot open water; north at the top).
+pub(crate) const WARDS: &[(&str, &str, &[&str])] = &[
+    ("lanes", "Lane block", &["LLL", "LLL"]),
+    (
+        "lantern",
+        "Lantern Ward",
+        &[".LLL.", "LLLLL", "LLLLL", ".LLL."],
+    ),
+    ("reach", "Fossil Reach quay", &["FFFF", "FFFF", ".FFF"]),
+    ("raftworks", "Raftworks yard", &[".WWW", "WWWW", "WWW."]),
+    ("reedwalk", "Reedwalk tannery", &["YYYY", "YYYY", "YYY."]),
+    ("heights", "Argent Heights", &["AAAA", "AAAA", "AAAA"]),
+    ("rainworks", "Rainworks row", &["RRR", "RRR"]),
+];
+
+/// From one raft's middle to the next, east and south: the grid wards are stamped on, so
+/// that two stamped side by side are a hand's width apart like the rafts within them.
+pub(crate) const WARD_PITCH: (f64, f64) = PITCH;
+
+/// The decks of ward `k` for the tool's ghost, each in the frame of the first raft's middle
+/// at the water's level.
+pub(crate) fn ward_decks(k: usize) -> Vec<(KitPiece, Transform)> {
+    let Some((_, _, rows)) = WARDS.get(k) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (j, row) in rows.iter().enumerate() {
+        for (i, letter) in row.bytes().enumerate() {
+            if letter == b'.' {
+                continue;
+            }
+            let raft = KitPiece::new("raft", L)
+                .sized([RAFT.0 as f32, DECK as f32, RAFT.1 as f32])
+                .flags(1);
+            let at = DVec3::new(i as f64 * PITCH.0, DECK, j as f64 * PITCH.1);
+            out.push((raft, Transform::from_translation(at)));
+        }
+    }
+    out
+}
+
+/// How many rafts ward `k` is across and deep.
+pub(crate) fn ward_span(k: usize) -> (usize, usize) {
+    WARDS.get(k).map_or((0, 0), |(_, _, rows)| {
+        (rows.iter().map(|r| r.len()).max().unwrap_or(0), rows.len())
+    })
+}
+
+/// Builds ward `k` with the middle of its first (north-west) raft over `origin`, a point at
+/// the water's level, rolled with `seed`: decks, rows of houses and yards as the city's own
+/// wards have them, plank quays, piers, boats and lamps along the water, lantern strings
+/// and washing across the lanes. Everything is spawned into the scene as it is in the city;
+/// returns how many houses were built, or `None` where this machine has no models.
+pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) -> Option<usize> {
+    let (_, _, rows) = WARDS.get(k)?;
+    let root = world
+        .get_resource::<engine::assets::AssetServer>()
+        .map(|s| s.root())
+        .unwrap_or_default();
+    let sizes = Sizes::at(&root.join("fetched/city/vantress/parts"));
+    if sizes.0.is_empty() {
+        return None;
+    }
+    let mut cells = Vec::new();
+    for (j, row) in rows.iter().enumerate() {
+        for i in 0..row.len() {
+            cells.push((i as i32, j as i32));
+        }
+    }
+    let ward = Ward {
+        rows: rows.iter().map(|r| r.bytes().collect()).collect(),
+        origin,
+        seed: 1 + (seed % 100_000) as i32,
+    };
+    WARD.with(|w| *w.borrow_mut() = Some(ward));
+    decks(world, &cells);
+    let mut houses = Vec::new();
+    let mut cranes = 0;
+    stand(
+        world,
+        &sizes,
+        &cells,
+        &HashSet::new(),
+        &mut houses,
+        &mut cranes,
+    );
+    strings(world, &houses);
+    WARD.with(|w| *w.borrow_mut() = None);
+    Some(houses.len())
+}
+
+fn build(world: &mut World) {
+    let v = DVec3::new;
+    let sizes = Sizes::load();
+    let cells: Vec<(i32, i32)> = (0..MAP.len() as i32)
+        .flat_map(|j| (0..MAP[0].len() as i32).map(move |i| (i, j)))
+        .collect();
+    decks(world, &cells);
+    // The landmarks, each in the middle of its rafts, a lamp at either hand of its front.
+    for &(name, r, turns, scale) in LANDMARKS {
+        let Some([w, _, d]) = sizes.get(name) else {
+            continue;
+        };
+        let mid = (centre(r.0, r.1) + centre(r.2, r.3)) * 0.5;
+        part(world, name, mid, turns as f64 * FRAC_PI_2, scale);
+        for side in [-1.0, 1.0] {
+            let at = v(
+                side * (w * scale as f64 * 0.5 + 0.2),
+                0.0,
+                d * scale as f64 * 0.5 + 1.0,
+            );
+            post(
+                world,
+                &sizes,
+                local(mid, turns, at),
+                (turns as f64 + 1.0 - side) * FRAC_PI_2,
+            );
+        }
+    }
+    square(world, &sizes);
+    // The ways over the water, the sides of the rafts they land on and the water under them.
+    let ways = crossings(&sizes);
+    let mut landed = HashSet::new();
+    let mut spanned = HashSet::new();
+    for c in &ways {
+        cross(world, c);
+        let step = if c.east() { (1, 0) } else { (0, 1) };
+        landed.insert((c.from, step));
+        landed.insert((c.to, (-step.0, -step.1)));
+        let mut at = (c.from.0 + step.0, c.from.1 + step.1);
+        while at != c.to {
+            spanned.insert(at);
+            at = (at.0 + step.0, at.1 + step.1);
+        }
+    }
+    let mut houses = Vec::new();
+    let mut cranes = 0;
+    stand(world, &sizes, &cells, &landed, &mut houses, &mut cranes);
     // A boat under way on one stretch of open channel in seven, clear of the crossings.
     for &(i, j) in cells
         .iter()
@@ -1817,38 +2048,7 @@ fn build(world: &mut World) {
         }
     }
     sump(world, &sizes, &cells);
-    // Lantern strings and washing from house to house across the lanes and alleys.
-    for (ia, a) in houses.iter().enumerate() {
-        let near = houses
-            .iter()
-            .enumerate()
-            .skip(ia + 1)
-            .map(|(ib, b)| (ib, b, a.at.distance(b.at) - a.r - b.r))
-            .filter(|&(_, _, gap)| (1.2..=8.0).contains(&gap))
-            .min_by(|x, y| x.2.total_cmp(&y.2));
-        let Some((ib, b, _)) = near else {
-            continue;
-        };
-        let h = hash(ia as i32, ib as i32, 95);
-        if h % 100 >= 50 {
-            continue;
-        }
-        let kind = if (h >> 8) % 100 < 62 {
-            layers::LANTERNS
-        } else {
-            layers::CLOTHESLINE
-        };
-        let from = a.at + v(0.0, a.h * 0.56, 0.0);
-        let to = b.at + v(0.0, b.h * 0.56, 0.0);
-        rope_line(
-            world,
-            from,
-            to,
-            0.5 + ((h >> 16) % 50) as f32 / 100.0,
-            kind,
-            h,
-        );
-    }
+    strings(world, &houses);
     // High lines from island to island for those who do not care for bridges: a tightrope
     // where two roofs are of a height, a zip line down from the taller.
     let island = islands();
@@ -1929,12 +2129,8 @@ fn build(world: &mut World) {
                 s as f32,
             );
             if let Some(e) = tree {
-                // Some darker, some bluer, some mossier.
-                tint(
-                    world,
-                    e,
-                    [0, 0, 1, 3, 6, 4][(hash(k, m, 101) >> 4) as usize % 6],
-                );
+                // Some darker, some greener, some greyer.
+                tint(world, e, 7 + (hash(k, m, 101) >> 4) as usize % 4);
             }
         }
     }
@@ -2016,7 +2212,7 @@ const BOAT_EYES: [(i32, i32, f64, f64); 3] =
 /// oil off the yards, leaves).
 const SKIN: engine_water::WaterScum = engine_water::WaterScum {
     duckweed: 0.18,
-    scum: 0.22,
+    scum: 0.1,
     oil: 0.4,
     litter: 0.35,
 };
@@ -2172,6 +2368,9 @@ struct Take {
     lamps: f32,
     /// Stops from the meter, where the take sets its own.
     stops: Option<f32>,
+    /// How many times their own reach the lanterns' light carries, where the take sets it
+    /// (else the square root of `lamps`: as far as the brighter light still shows).
+    reach: Option<f32>,
 }
 
 impl Take {
@@ -2182,12 +2381,14 @@ impl Take {
             clouds: engine::world::WeatherState::default().cloud_cover,
             lamps: 1.0,
             stops: None,
+            reach: None,
         }
     }
 
     /// The takes an environment variable asks for, else `usual`: "1660" or "1852:90:300" or
-    /// "1500:::-150", the hour, then the cloud cover, the lanterns' strength and the stops
-    /// from the meter, all in hundredths; several with commas between.
+    /// "1500:::-150" or "1848:100:600::60", the hour, then the cloud cover, the lanterns'
+    /// strength, the stops from the meter and the lanterns' reach, all in hundredths; several
+    /// with commas between.
     fn list(name: &str, usual: Take) -> Vec<Take> {
         let list: Vec<Take> = std::env::var(name)
             .unwrap_or_default()
@@ -2201,6 +2402,7 @@ impl Take {
                     clouds: parts.next().flatten().unwrap_or(usual.clouds),
                     lamps: parts.next().flatten().unwrap_or(usual.lamps),
                     stops: parts.next().flatten().or(usual.stops),
+                    reach: parts.next().flatten().or(usual.reach),
                 })
             })
             .collect();
@@ -2212,8 +2414,11 @@ impl Take {
         let stops = self
             .stops
             .map_or(String::new(), |s| format!("_ev{:.0}", s * 100.0));
+        let reach = self
+            .reach
+            .map_or(String::new(), |r| format!("_reach{:.0}", r * 100.0));
         format!(
-            "_at_{:.0}_{:.0}_{:.0}{stops}",
+            "_at_{:.0}_{:.0}_{:.0}{stops}{reach}",
             self.hour * 100.0,
             self.clouds * 100.0,
             self.lamps * 100.0
@@ -2221,9 +2426,10 @@ impl Take {
     }
 }
 
-/// How many times their own strength the lanterns burn at now.
+/// How many times their own strength the lanterns burn at now, and how many times their own
+/// reach their light carries.
 #[derive(Resource)]
-struct LampGain(f32);
+struct LampGain(f32, f32);
 
 /// Lights the scene for a take.
 fn light(world: &mut World, take: Take) {
@@ -2241,16 +2447,20 @@ fn light(world: &mut World, take: Take) {
     for (mist, mut bank) in banks.iter_mut(world) {
         bank.density = mist.0 * share;
     }
-    let was = world.get_resource::<LampGain>().map_or(1.0, |g| g.0);
-    if (take.lamps - was).abs() > 1e-3 {
-        let gain = take.lamps / was;
+    // Lamps cast no shadows from afar, so a long reach lights roofs through the houses and
+    // the whole city glows alike: a take from the air burns them brighter over a shorter
+    // reach, as pools on the decks.
+    let reach = take.reach.unwrap_or(take.lamps.sqrt());
+    let (was, was_reach) = world
+        .get_resource::<LampGain>()
+        .map_or((1.0, 1.0), |g| (g.0, g.1));
+    if (take.lamps - was).abs() > 1e-3 || (reach - was_reach).abs() > 1e-3 {
         let mut lamps = world.query::<&mut PointLight>();
         for mut lamp in lamps.iter_mut(world) {
-            lamp.intensity_lm *= gain;
-            // As far as the brighter light still shows.
-            lamp.range *= gain.sqrt();
+            lamp.intensity_lm *= take.lamps / was;
+            lamp.range *= reach / was_reach;
         }
-        world.insert_resource(LampGain(take.lamps));
+        world.insert_resource(LampGain(take.lamps, reach));
     }
 }
 
@@ -2294,16 +2504,20 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     // and lanes their depth, as a photograph from the air has them. (At 14 h and 15 h the sun
     // glares off the water on the right of the picture.)
     let air_days = Take::list("VANTRESS_AIR_DAY", Take::at(16.4));
-    // At dusk an overcast sky lights the roofs evenly from above, and the lanterns burn three
-    // and a half times as bright as on the streets: their pools of light are what shows the
-    // lanes. (Taken a stop darker with the lanterns at twice, the houses go olive and murky.)
+    // At dusk an overcast sky lights the roofs evenly from above, and the lanterns burn six
+    // times as bright as on the streets over six tenths of their reach: pools of light on
+    // the decks and the foot of the walls are what shows the lanes, and the roofs stay dark.
+    // (With the reach the streets have, lamps that cast no shadow from this far light the
+    // roofs through the houses and the whole city glows alike. Under a clear sky at 18.55 h
+    // the water goes black.)
     let air_dusks = Take::list(
         "VANTRESS_AIR_DUSK",
         Take {
             hour: 18.48,
             clouds: 1.0,
-            lamps: 3.5,
+            lamps: 6.0,
             stops: None,
+            reach: Some(0.6),
         },
     );
     let haze = env("VANTRESS_HAZE", 40) as f32 * 1e-6;
@@ -2595,6 +2809,73 @@ pub fn models(dir: impl Into<PathBuf>) -> ShotScript {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stamped_ward_reads_its_own_map_and_leaves_the_citys_alone() {
+        let city = (cell(2, 2), present(13, 11), centre(14, 11), hash(3, 4, 5));
+        assert!(!stamping());
+        assert_eq!(hash(3, 4, 5), roll_of(3, 4, 5));
+        let ward = Ward {
+            rows: vec![b".LL".to_vec(), b"LLL".to_vec()],
+            origin: DVec3::new(100.0, 2.0, -40.0),
+            seed: 7,
+        };
+        WARD.with(|w| *w.borrow_mut() = Some(ward));
+        assert!(stamping());
+        assert_eq!((cell(0, 0), cell(1, 0), cell(3, 0)), (b'.', b'L', b'.'));
+        // Every raft drawn is there, nothing else, and none of the city's named blocks.
+        assert!(present(1, 0) && present(2, 1) && !present(0, 0) && !present(5, 5));
+        assert!(landmark(12, 8).is_none() && !within(SQUARE, 13, 11));
+        assert_eq!(
+            centre(1, 1),
+            DVec3::new(100.0 + PITCH.0, 2.0 + DECK, -40.0 + PITCH.1)
+        );
+        assert_eq!(water_y(), 2.0);
+        assert_ne!(hash(3, 4, 5), city.3, "a ward rolls its own dice");
+        // A raft of a stamped ward faces one of the four ways, like any other.
+        assert!(facing(1, 0) < 4 && facing(2, 1) < 4);
+        WARD.with(|w| *w.borrow_mut() = None);
+        assert_eq!(
+            (cell(2, 2), present(13, 11), centre(14, 11), hash(3, 4, 5)),
+            city
+        );
+        assert_eq!(water_y(), 0.0);
+    }
+
+    #[test]
+    fn every_ward_is_one_island_with_a_deck_for_each_raft() {
+        for (k, (key, label, rows)) in WARDS.iter().enumerate() {
+            let rafts: Vec<(i32, i32)> = rows
+                .iter()
+                .enumerate()
+                .flat_map(|(j, row)| {
+                    row.bytes()
+                        .enumerate()
+                        .filter(|&(_, b)| b != b'.')
+                        .map(move |(i, _)| (i as i32, j as i32))
+                })
+                .collect();
+            assert!(rafts.len() >= 4, "{key}");
+            assert!(!label.is_empty());
+            assert_eq!(ward_decks(k).len(), rafts.len(), "{key}");
+            let (across, deep) = ward_span(k);
+            assert!(across >= 2 && deep >= 2, "{key}");
+            // Walking from raft to raft reaches them all.
+            let mut seen = HashSet::from([rafts[0]]);
+            let mut open = vec![rafts[0]];
+            while let Some((i, j)) = open.pop() {
+                for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let next = (i + a, j + b);
+                    if rafts.contains(&next) && seen.insert(next) {
+                        open.push(next);
+                    }
+                }
+            }
+            assert_eq!(seen.len(), rafts.len(), "{key} is in pieces");
+        }
+        assert!(ward_decks(WARDS.len()).is_empty());
+        assert_eq!(ward_span(WARDS.len()), (0, 0));
+    }
 
     /// The models a machine may or may not have: with none, the landmarks' rafts are built
     /// on like their neighbours; with all, they are landmarks.

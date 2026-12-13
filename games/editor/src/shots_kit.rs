@@ -940,6 +940,239 @@ fn put(world: &mut World, editor: &mut Editor, name: &str, at: DVec3, turns: u8)
     crate::town::place_model(world, editor, &key, t)
 }
 
+/// Sets how far from the meter the editor's camera takes its pictures, in stops.
+fn meter(world: &mut World, editor: &Editor, compensation: f32) {
+    if let Some(mut c) = world.get_mut::<Camera>(editor.camera) {
+        c.exposure = Exposure::Auto {
+            min_ev100: -3.0,
+            max_ev100: 18.0,
+            speed: 2.0,
+            compensation,
+        };
+    }
+}
+
+/// A town of Vantress stamped ward by ward in the Build tool (450 to 458): open sump water
+/// with a ward's decks under the cursor, the Lantern Ward built by a real click, three more
+/// wards by three more clicks, four bridges between them (two clicks each), a lane and a
+/// channel of the town at eye height, a quay at dusk, and the town at dusk from the air.
+/// `VANTRESS_ONLY` picks shots, `VANTRESS_WAIT` the frames before each.
+pub fn kit_wards(dir: impl Into<PathBuf>) -> ShotScript {
+    use crate::editor::Tool;
+    use crate::shots_vantress::DECK;
+    use crate::shots_vantress_city::{WARD_PITCH, WARDS};
+    let v = DVec3::new;
+    let wait = std::env::var("VANTRESS_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let (east, south) = WARD_PITCH;
+    let ward = |key: &str| WARDS.iter().position(|w| w.0 == key).unwrap_or(0);
+    // The wards and where each one's first raft goes, in rafts east and south of the first
+    // ward's: Argent Heights two rafts of water to its east, Reedwalk two to its south, the
+    // Raftworks in the corner between those two.
+    let town: [(usize, f64, f64); 4] = [
+        (ward("lantern"), 0.0, 0.0),
+        (ward("heights"), 7.0, 0.0),
+        (ward("reedwalk"), 0.0, 6.0),
+        (ward("raftworks"), 6.0, 5.0),
+    ];
+    // The cursor for the first click: over the middle of where the Lantern Ward will lie.
+    let cursor = v(2.0 * east, 0.0, 1.5 * south);
+    // (From the south and high, as the city's own picture is taken; the palette covers the
+    // left of the view, so the town sits right of the middle.)
+    let overview = (v(50.0, 60.0, 122.0), v(50.0, 0.0, 44.0));
+    let only = std::env::var("VANTRESS_ONLY").unwrap_or_default();
+    let steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            viewport_only(world);
+            crate::editor::new_scene(world, editor);
+            crate::scene_ops::clear_scene(world);
+            editor.history.clear();
+            editor.selection.clear();
+            editor.build.town = "vantress".into();
+            editor.grid = false;
+            editor.icons = false;
+            lake(world, v(0.0, 0.0, 0.0), 0.0);
+            crate::shots_vantress_city::sump_water(world);
+            // (Open water far from any wall grows free weed mats, yellowed and full of holes:
+            // from above one reads as a sandbank. The city's channels have none: thin here.)
+            let mut bodies = world.query::<&mut engine_water::WaterBody>();
+            for mut body in bodies.iter_mut(world) {
+                body.scum.duckweed = 0.06;
+            }
+            editor.build.building = None;
+            // A clear afternoon: from above, the weather's haze would lie over the town
+            // like milk.
+            world.resource_mut::<FogSettings>().density = 40e-6;
+            if let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>() {
+                weather.fog = 0.0;
+            }
+        })),
+        Step::Wait(3),
+        Step::Do(Box::new(|world, _| {
+            hold_hour(world, 16.4);
+            // No clouds: on open water seen from above, their shadows cut the sunlit silt
+            // into tan and dark fields.
+            if let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>() {
+                weather.fog = 0.0;
+                weather.cloud_cover = 0.0;
+            }
+        })),
+        Step::Tool(Tool::Build),
+        Step::Do(Box::new(move |world, editor| {
+            editor.build.blueprint = None;
+            editor.build.model = None;
+            editor.build.ward = Some(town[0].0);
+            // (From this high the meter reads mostly water and would wash the houses out.)
+            meter(world, editor, -1.4);
+        })),
+        Step::Camera(overview.0, overview.1),
+        Step::Wait(8),
+        Step::Do(Box::new(move |world, editor| {
+            let at = screen(editor, cursor);
+            inject(world, vec![egui::Event::PointerMoved(at)]);
+        })),
+        Step::Wait(wait),
+        Step::Shot("450_open_water_and_a_wards_decks_under_the_cursor"),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, mouse(screen(editor, cursor), true));
+        })),
+        Step::Wait(2),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, mouse(screen(editor, cursor), false));
+        })),
+        Step::Wait(2),
+        Step::Do(Box::new(move |world, editor| {
+            inject(world, vec![egui::Event::PointerGone]);
+            // If the script's click missed (a window too small for the view), build it the
+            // way the click does.
+            let placed = {
+                let mut models = world.query_filtered::<(), (
+                    With<crate::models::Model>,
+                    With<crate::scene_ops::InScene>,
+                )>();
+                models.iter(world).count()
+            };
+            if placed == 0 {
+                engine::core::log::warn!("kit_wards: the click built no ward");
+                crate::town::place_ward(world, editor, town[0].0, v(0.0, 0.0, 0.0));
+            }
+        })),
+        Step::Wait(wait),
+        Step::Shot("451_one_click_the_lantern_ward"),
+        // Three more clicks: three more wards, two rafts of water from the first.
+        Step::Do(Box::new(move |world, editor| {
+            for &(k, i, j) in &town[1..] {
+                editor.build.ward = Some(k);
+                crate::town::place_ward(world, editor, k, v(i * east, 0.0, j * south));
+            }
+        })),
+        Step::Wait(wait),
+        Step::Shot("452_three_more_clicks_argent_heights_reedwalk_and_the_raftworks"),
+        // Four bridges in a ring, two clicks each: pile bridges with lanterns from the
+        // Lantern Ward to Argent Heights and from Reedwalk to the Raftworks, rope bridges
+        // from the Lantern Ward to Reedwalk and from Argent Heights to the Raftworks.
+        Step::Do(Box::new(move |world, editor| {
+            editor.build.ward = None;
+            editor.build.style = Style::Lacquer;
+            editor.build.cover = None;
+            editor.build.span_from = None;
+            editor.build.piece = "pile_bridge";
+            editor.build.kind = 1;
+            crate::town::span(
+                world,
+                editor,
+                v(4.0 * east + 5.75, DECK, south),
+                v(7.0 * east - 5.75, DECK, south),
+            );
+            crate::town::span(
+                world,
+                editor,
+                v(3.0 * east + 5.75, DECK, 6.0 * south),
+                v(6.0 * east - 5.75, DECK, 6.0 * south),
+            );
+            editor.build.piece = "rope_bridge";
+            editor.build.kind = 0;
+            crate::town::span(
+                world,
+                editor,
+                v(2.0 * east, DECK, 3.0 * south + 4.55),
+                v(2.0 * east, DECK, 6.0 * south - 4.55),
+            );
+            crate::town::span(
+                world,
+                editor,
+                v(8.0 * east, DECK, 2.0 * south + 4.55),
+                v(8.0 * east, DECK, 5.0 * south - 4.55),
+            );
+        })),
+        Step::Wait(wait),
+        Step::Shot("453_four_bridges_two_clicks_each_a_town"),
+        Step::Tool(Tool::Select),
+        Step::Do(Box::new(|world, editor| meter(world, editor, 0.0))),
+        // A lane of the Lantern Ward at eye height, from its east end toward the low sun. (The
+        // houses stand along the back of each raft, their doors 2.4 m short of its south
+        // edge: the lane's middle is 3.6 m south of the rafts' middles.)
+        Step::Camera(
+            v(42.0, DECK + 1.65, south + 3.6),
+            v(0.0, DECK + 2.8, south + 3.4),
+        ),
+        Step::Wait(wait),
+        Step::Shot("454_a_lane_of_the_stamped_ward"),
+        // From a boat in the channel to Argent Heights, the sun behind: the bridge and the
+        // Lantern Ward's east quay.
+        Step::Camera(v(72.0, 1.4, -8.0), v(56.0, 4.0, 14.0)),
+        Step::Wait(wait),
+        Step::Shot("455_the_channel_and_the_bridge_from_a_boat"),
+        // The same lane from its west end, the sun behind.
+        Step::Camera(
+            v(6.5, DECK + 1.7, south + 3.85),
+            v(44.0, DECK + 2.8, south + 3.6),
+        ),
+        Step::Wait(wait),
+        Step::Shot("458_the_same_lane_looking_east"),
+        // Dusk: the Lantern Ward's south quay and the rope bridge from the water.
+        Step::Do(Box::new(|world, _| hold_hour(world, 18.6))),
+        Step::Camera(v(34.0, 1.5, 44.0), v(18.0, 5.0, 30.0)),
+        Step::Wait(wait),
+        Step::Shot("456_the_south_quay_at_dusk"),
+        // The town at dusk from the air, lit as the city is from there: an overcast sky, and
+        // the lanterns six times as bright over six tenths of their reach.
+        Step::Do(Box::new(|world, editor| {
+            hold_hour(world, 18.48);
+            if let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>() {
+                weather.cloud_cover = 1.0;
+            }
+            let mut lamps = world.query::<&mut PointLight>();
+            for mut lamp in lamps.iter_mut(world) {
+                lamp.intensity_lm *= 6.0;
+                lamp.range *= 0.6;
+            }
+            meter(world, editor, -0.4);
+        })),
+        Step::Camera(overview.0, overview.1),
+        Step::Wait(wait * 2),
+        Step::Shot("457_the_town_at_dusk_from_the_air"),
+    ];
+    // `VANTRESS_ONLY` ("451,455") takes only those pictures: the others' waits go too.
+    let wanted =
+        |name: &str| only.is_empty() || only.split(',').any(|n| name.starts_with(n.trim()));
+    let mut kept: Vec<Step> = Vec::new();
+    for step in steps {
+        if let Step::Shot(name) = &step
+            && !wanted(name)
+        {
+            if matches!(kept.last(), Some(Step::Wait(n)) if *n == wait) {
+                kept.pop();
+            }
+            continue;
+        }
+        kept.push(step);
+    }
+    ShotScript::new(dir, kept)
+}
+
 /// A corner of Vantress built by hand from the generated models (440 to 446): bare rafts, a
 /// tenement that follows the cursor and is placed with a real click, a row of houses, then
 /// stalls, lamps, goods and boats the same way, a tavern over the channel with a bridge and
