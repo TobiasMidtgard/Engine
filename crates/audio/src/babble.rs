@@ -76,6 +76,50 @@ impl VoiceProfile {
     }
 }
 
+impl VoiceProfile {
+    /// A voice picked from a name for someone whose look is known: `sex` 0 female .. 1 male
+    /// and `age` in years (an [`engine_world::Appearance`]'s), so a woman is never given a
+    /// man's register or a child a grown man's. Stable for the name; the name still varies
+    /// the voice within the register.
+    pub fn from_look(name: &str, sex: f32, age: f32) -> Self {
+        let mut rng = Rng::new(hash(name.as_bytes()) ^ 0x4C4F_4F4B | 1);
+        let man = sex.clamp(0.0, 1.0);
+        let lerp = |a: f32, b: f32| a + (b - a) * man;
+        let mut v = Self {
+            // Women about 165..230 Hz, men 90..135 Hz, someone in between in between.
+            pitch_hz: lerp(rng.range(170.0, 228.0), rng.range(92.0, 135.0)),
+            formant: lerp(rng.range(1.12, 1.22), rng.range(0.94, 1.06)),
+            breath: lerp(rng.range(0.08, 0.28), rng.range(0.06, 0.2)),
+            rate: rng.range(0.9, 1.1),
+            range: rng.range(0.8, 1.25),
+            rough: rng.range(0.02, 0.22),
+        };
+        let age = if age > 0.0 { age } else { 35.0 };
+        if age < 15.0 {
+            // A child: high and short-throated, more so the younger; a boy breaking at 13..15.
+            let young = ((15.0 - age) / 9.0).clamp(0.0, 1.0);
+            let breaking = if man > 0.5 {
+                ((age - 12.5) / 2.5).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let child_hz = 230.0 + 70.0 * young;
+            v.pitch_hz = child_hz + (v.pitch_hz - child_hz) * breaking;
+            v.formant = (1.24 + 0.1 * young).max(v.formant);
+            v.rate *= 1.05;
+            v.rough *= 0.4;
+        } else if age > 55.0 {
+            // Old: rougher and breathier; a woman's voice drops, a man's rises a little.
+            let old = ((age - 55.0) / 30.0).clamp(0.0, 1.0);
+            v.rough = (v.rough + 0.3 * old).min(0.7);
+            v.breath = (v.breath + 0.08 * old).min(0.45);
+            v.pitch_hz *= lerp(1.0 - 0.12 * old, 1.0 + 0.06 * old);
+            v.rate *= 1.0 - 0.1 * old;
+        }
+        v
+    }
+}
+
 /// FNV-1a.
 pub fn hash(bytes: &[u8]) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
@@ -906,6 +950,28 @@ mod tests {
             last = v;
         }
         n as f32 / 2.0 / (x.len() as f32 / FS)
+    }
+
+    #[test]
+    fn a_look_sets_the_register_whatever_the_name() {
+        for name in [
+            "Wenna Kell",
+            "Hesse Holm",
+            "Brannoc Tull",
+            "Kit Fenn",
+            "Ama Brisk",
+        ] {
+            let her = VoiceProfile::from_look(name, 0.0, 40.0);
+            let him = VoiceProfile::from_look(name, 1.0, 40.0);
+            let child = VoiceProfile::from_look(name, 0.0, 8.0);
+            assert!(her.pitch_hz > 165.0 && her.formant > 1.1, "{name}: {her:?}");
+            assert!(him.pitch_hz < 140.0 && him.formant < 1.1, "{name}: {him:?}");
+            assert!(
+                child.pitch_hz > 250.0 && child.formant > 1.25,
+                "{name}: {child:?}"
+            );
+            assert_eq!(her, VoiceProfile::from_look(name, 0.0, 40.0), "stable");
+        }
     }
 
     #[test]

@@ -58,6 +58,17 @@ impl VoiceLibrary {
             .unwrap_or_else(|| VoiceProfile::from_name(name))
     }
 
+    /// The voice for a speaker whose look is known: cast, or picked from the name in the
+    /// register their sex and age call for.
+    /// `look` is (sex 0 female .. 1 male, age in years), from [`look_of`].
+    pub fn profile_for(&self, name: &str, look: Option<(f32, f32)>) -> VoiceProfile {
+        match (self.voices.get(name), look) {
+            (Some(v), _) => *v,
+            (None, Some((sex, age))) => VoiceProfile::from_look(name, sex, age),
+            (None, None) => VoiceProfile::from_name(name),
+        }
+    }
+
     /// Where a line's recording would be.
     pub fn line_path(&self, line_id: &str) -> Option<PathBuf> {
         if line_id.is_empty() || self.folder.as_os_str().is_empty() {
@@ -76,6 +87,28 @@ impl VoiceLibrary {
             None => "ogg".into(),
         });
         Some(p)
+    }
+}
+
+/// Who looks how, for picking voices.
+pub(crate) type Looks<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Option<&'static engine_world::Appearance>,
+        Option<&'static engine_world::AppearanceRequest>,
+    ),
+>;
+
+/// Someone's sex (0 female .. 1 male) and age, years: from their look, or from what was asked
+/// of the character module while it has not dressed them yet.
+pub(crate) fn look_of(looks: &Looks, e: Entity) -> Option<(f32, f32)> {
+    match looks.get(e).ok()? {
+        (Some(a), _) => Some((a.sex, a.age)),
+        (None, Some(r)) => r
+            .sex
+            .map(|sex| (sex, r.age.map_or(35.0, |[lo, hi]| 0.5 * (lo + hi)))),
+        (None, None) => None,
     }
 }
 
@@ -144,6 +177,7 @@ pub(crate) fn speak_lines(
     time: Res<Time>,
     mut said: MessageReader<SpokenLine>,
     places: Query<&GlobalTransform>,
+    looks: Looks,
     mut speaking: Query<&mut Speaking>,
     mut subtitles: ResMut<Subtitles>,
     mut state: Local<SpeechState>,
@@ -217,7 +251,8 @@ pub(crate) fn speak_lines(
                     secs = len;
                 }
             } else if settings.stand_in_voices && !line.text.trim().is_empty() {
-                let profile = library.profile(&line.speaker_name);
+                let look = line.speaker.and_then(|e| look_of(&looks, e));
+                let profile = library.profile_for(&line.speaker_name, look);
                 let voice = Babble::new(fs, &line.text, profile, &line.mood, 0);
                 secs = voice.secs();
                 id = audio.play(voice, opts.gain_db(STAND_IN_DB));
@@ -330,6 +365,22 @@ mod tests {
         assert_eq!(
             lib.profile("Nobody Cast"),
             VoiceProfile::from_name("Nobody Cast")
+        );
+    }
+
+    #[test]
+    fn the_cast_wins_then_the_look_then_the_name() {
+        let mut lib = VoiceLibrary::default();
+        let cast = VoiceProfile {
+            pitch_hz: 99.0,
+            ..Default::default()
+        };
+        lib.voices.insert("Ostrow".into(), cast);
+        assert_eq!(lib.profile_for("Ostrow", Some((0.0, 30.0))), cast);
+        assert!(lib.profile_for("Wenna Kell", Some((0.0, 48.0))).pitch_hz > 160.0);
+        assert_eq!(
+            lib.profile_for("Wenna Kell", None),
+            VoiceProfile::from_name("Wenna Kell")
         );
     }
 }

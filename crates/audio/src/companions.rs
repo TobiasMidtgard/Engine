@@ -107,9 +107,10 @@ pub struct Speaker {
 }
 
 impl Speaker {
-    /// The stand-in voice cast for (or picked from) `name`.
-    pub fn named(library: &VoiceLibrary, name: &str) -> Self {
-        let p = library.profile(name);
+    /// The stand-in voice cast for (or picked from) `name`, in the register `look` (sex, age)
+    /// calls for.
+    pub fn named(library: &VoiceLibrary, name: &str, look: Option<(f32, f32)>) -> Self {
+        let p = library.profile_for(name, look);
         Self {
             pitch_hz: p.pitch_hz.clamp(70.0, 320.0),
             throat: Throat {
@@ -348,6 +349,7 @@ pub(crate) fn companion_sounds(
     mut stories: MessageReader<StoryEvent>,
     places: Query<&GlobalTransform>,
     names: Query<&Name>,
+    looks: crate::speech::Looks,
     library: Res<crate::speech::VoiceLibrary>,
     mut state: ResMut<Companions>,
     mut recordings: ResMut<Recordings>,
@@ -388,7 +390,7 @@ pub(crate) fn companion_sounds(
         state.last.push((member, now));
         let who = names.get(member).map_or_else(
             |_| Speaker::of(member.to_bits()),
-            |n| Speaker::named(&library, n.as_str()),
+            |n| Speaker::named(&library, n.as_str(), crate::speech::look_of(&looks, member)),
         );
         let sound = reaction(r, who, fs, seed, &mut recordings, wait);
         let id = audio.play_boxed(
