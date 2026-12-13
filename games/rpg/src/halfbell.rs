@@ -13,7 +13,9 @@ use engine::render::MaterialPreset;
 use engine::world::{SpotKind, UseSpot};
 use engine_fire::rooms::{FireRoom, Lining};
 
-use crate::builder::{Builder, MATTRESS, boards, flags, plaster, roof_tiles, stone, timber};
+use showcase::cottage::{self, Cottage, CottageLook, Face, FixedOpening, HouseSpec};
+
+use crate::builder::{Builder, MATTRESS, boards, flags, roof_tiles, stone, timber};
 use crate::lamps::{GATE_LANTERN_LM, HALL_LANTERN_LM, Hook, LitHours, ROOM_LANTERN_LM, lantern};
 use crate::stage::{Site, mat, prop};
 
@@ -60,12 +62,48 @@ const WALL_T: f64 = 0.6;
 const HOUSE_X: (f64, f64) = (5.0, YX - 0.25);
 const HOUSE_Z: (f64, f64) = (-7.0, 5.0);
 const HOUSE_H: f64 = 3.4;
-/// How high the common house's roof rises over its walls to the ridge, m.
-const ROOF_RISE: f64 = 2.6;
+/// The common house's walls' thickness.
+const HOUSE_T: f64 = 0.5;
+/// Its door and windows in the west wall, along z (and up): onto the yard.
+const HOUSE_DOOR: [f64; 4] = [-1.65, -0.35, 0.0, 2.15];
+const HOUSE_WINDOWS: [[f64; 4]; 2] = [[-4.9, -3.9, 1.0, 2.1], [2.3, 3.3, 1.0, 2.1]];
+/// Where its chimney stands (x, z), over the hearth in the back wall.
+const FLUE_XZ: [f64; 2] = [HOUSE_X.1 - 0.5, -1.0];
 
-/// The top of the common house's chimney, a meter over the ridge.
-fn chimney_top() -> f64 {
-    HOUSE_H + ROOF_RISE + 1.0
+/// The common house's middle (x, z).
+fn house_mid() -> DVec2 {
+    DVec2::new((HOUSE_X.0 + HOUSE_X.1) * 0.5, (HOUSE_Z.0 + HOUSE_Z.1) * 0.5)
+}
+
+/// The common house's outside: one of the village's houses fitted round its walls, its door
+/// and windows where the room has them, the chimney over the hearth. The shell's front (+Z)
+/// faces the yard (-x), so it stands turned a quarter round: its x is z here, its z is -x
+/// (from the house's middle).
+pub fn shell() -> HouseSpec {
+    let mid = house_mid();
+    let inner = Vec2::new(
+        (HOUSE_Z.1 - HOUSE_Z.0 - HOUSE_T) as f32,
+        (HOUSE_X.1 - HOUSE_X.0 - HOUSE_T) as f32,
+    );
+    let mut s = cottage::plan(0x4a1f_be11, inner, HOUSE_T as f32, HOUSE_H as f32, false);
+    s.door_leaf = false;
+    s.glass = false;
+    s.pitch_deg = 42.0;
+    s.shutters = true;
+    s.chimney_xz = Some(Vec2::new(
+        (FLUE_XZ[1] - mid.y) as f32,
+        -(FLUE_XZ[0] - mid.x) as f32,
+    ));
+    let o = |[a, b, y0, y1]: [f64; 4], door: bool| FixedOpening {
+        face: Face::Front,
+        along: ((a - mid.y) as f32, (b - mid.y) as f32),
+        y: (y0 as f32, y1 as f32),
+        door,
+        bare: false,
+    };
+    s.fixed = vec![o(HOUSE_DOOR, true)];
+    s.fixed.extend(HOUSE_WINDOWS.map(|w| o(w, false)));
+    s
 }
 /// The lockup inside: x from..to (between the wash copper and the bunkhouse door), its front
 /// wall's inner face (z), and the bars between the guard's room and the cell (x).
@@ -95,8 +133,8 @@ pub fn build(world: &mut World) {
         let mut b = Builder::at(&mut commands, site.at(HALFBELL));
         yard(&mut b);
         gate(&mut b);
-        house(&mut b);
-        common_room(&mut b);
+        let flue = house(&mut b);
+        common_room(&mut b, flue);
         stable(&mut b);
         bunkhouse(&mut b);
         lockup(&mut b);
@@ -483,11 +521,12 @@ fn notice_board(b: &mut Builder) {
     );
 }
 
-/// The common house's shell: stone walls with a door and windows, the roof.
-fn house(b: &mut Builder) {
+/// The common house: stone walls with a door and windows, the village shell round them; the
+/// flue's top.
+fn house(b: &mut Builder) -> DVec3 {
     let (x0, x1) = HOUSE_X;
     let (z0, z1) = HOUSE_Z;
-    let t = 0.5;
+    let t = HOUSE_T;
     b.room(
         COMMON,
         &[(
@@ -509,15 +548,11 @@ fn house(b: &mut Builder) {
         (z0 - t * 0.5, z1 + t * 0.5),
         (0.0, HOUSE_H),
         t,
-        &[
-            [-4.9, -3.9, 1.0, 2.1],
-            [-1.65, -0.35, 0.0, 2.15],
-            [2.3, 3.3, 1.0, 2.1],
-        ],
+        &[HOUSE_WINDOWS[0], HOUSE_DOOR, HOUSE_WINDOWS[1]],
         stone(),
         None,
     );
-    for (z, room) in [(-4.4, COMMON), (2.8, COMMON)] {
+    for (z, room) in HOUSE_WINDOWS.map(|w| ((w[0] + w[1]) * 0.5, COMMON)) {
         b.window(
             "halfbell window",
             [x0, 1.55, z],
@@ -528,7 +563,7 @@ fn house(b: &mut Builder) {
     }
     b.door(
         "halfbell door",
-        [x0, 1.075, -1.0],
+        [x0, 1.075, (HOUSE_DOOR[0] + HOUSE_DOOR[1]) * 0.5],
         -90.0,
         [0.65, 1.075],
         100.0,
@@ -581,49 +616,32 @@ fn house(b: &mut Builder) {
             timber(),
         );
     }
-    // The roof: two pitches with the ridge along z, gable ends of plaster and timber.
-    let cx = (x0 + x1) * 0.5;
-    let half = (x1 - x0) * 0.5 + 0.5;
-    let rise = ROOF_RISE;
-    let a = (rise / half).atan() as f32;
-    let len = (half * half + rise * rise).sqrt() as f32;
-    for s in [-1.0_f32, 1.0] {
-        prop(
-            b.c,
-            "halfbell roof",
-            Transform::from_translation(b.p(
-                cx + f64::from(s) * half * 0.5,
-                HOUSE_H + rise * 0.5,
-                (z0 + z1) * 0.5,
-            ))
-            .with_rotation(b.turn() * Quat::from_rotation_z(-s * a)),
-            Shape::Cuboid {
-                size: [len + 0.2, 0.14, (z1 - z0) as f32 + 1.0],
+    // The shell: plinth, frame, plaster, windows, the tiled roof and the chimney, in the
+    // village's materials; the chimney's stack a solid from the ceiling to the pots' tops.
+    let shell = cottage::house(&shell(), false);
+    let mid = house_mid();
+    let turn = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+    b.c.spawn((
+        Name::new("halfbell shell"),
+        Transform::from_translation(b.p(mid.x, 0.0, mid.y)).with_rotation(b.turn() * turn),
+        Cottage {
+            parts: shell.parts,
+            look: CottageLook {
+                plaster: 3,
+                timber: 1,
+                roof: 5,
+                slate: false,
             },
-            roof_tiles(),
-        );
-    }
-    for z in [z0, z1] {
-        // The gable: a stack of boxes narrowing to the ridge.
-        for k in 0..6 {
-            let f = f64::from(k) / 6.0;
-            let w = (half - 0.5) * (1.0 - f);
-            let y = HOUSE_H + rise * f;
-            b.deco(
-                "halfbell gable",
-                [cx - w, y, z - 0.2],
-                [cx + w, y + rise / 6.0, z + 0.2],
-                plaster(),
-            );
-        }
-    }
-    // A chimney up the back from the hearth.
-    b.bx(
+        },
+    ));
+    let flue = DVec3::new(mid.x, 0.0, mid.y) + (turn * shell.chimney_top).as_dvec3();
+    let stack = b.bx(
         "halfbell chimney",
-        [x1 - 0.9, HOUSE_H, -1.6],
-        [x1 - 0.1, chimney_top(), -0.4],
+        [flue.x - 0.27, HOUSE_H, flue.z - 0.33],
+        [flue.x + 0.27, flue.y, flue.z + 0.33],
         stone(),
     );
+    b.c.entity(stack).remove::<MeshRenderer>();
     // A sign over the door: the bell.
     b.deco(
         "halfbell sign",
@@ -631,11 +649,12 @@ fn house(b: &mut Builder) {
         [x0 - 0.86, 3.1, -1.1],
         timber(),
     );
+    flue
 }
 
 /// Inside the common house: the hearth, the long table and benches, the counter, beds by the
 /// north end to rent, a lamp or two.
-fn common_room(b: &mut Builder) {
+fn common_room(b: &mut Builder, flue: DVec3) {
     let (x0, x1) = HOUSE_X;
     let (_, z1) = HOUSE_Z;
     let back = x1 - 0.25;
@@ -648,7 +667,7 @@ fn common_room(b: &mut Builder) {
         [1.2, 0.95, 0.65],
         0.5,
         HOUSE_H,
-        [x1 - 0.5, chimney_top(), -1.0],
+        flue.to_array(),
     );
     b.spot(
         "halfbell hearth spot",

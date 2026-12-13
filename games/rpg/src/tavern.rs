@@ -19,7 +19,9 @@ use engine::world::{Saved, SpotKind, UseSpot};
 use engine_fire::rooms::{FireRoom, Flour, Lining, Timber};
 use engine_rpg::ItemContainer;
 
-use crate::builder::{Builder, boards, flags, plaster, roof_tiles, stone, timber};
+use showcase::cottage::{self, Cottage, CottageLook, Face, FixedOpening, HouseSpec};
+
+use crate::builder::{Builder, boards, flags, plaster, stone, timber};
 use crate::lamps::{
     CELLAR_LANTERN_LM, HALL_LANTERN_LM, Hook, LANTERN_RING_M, LampBody, LitHours, ROOM_LANTERN_LM,
     candle, lantern,
@@ -76,6 +78,111 @@ const PART_X: f64 = 2.0;
 const BACK_WINDOW_X: f64 = -1.0;
 const BACK_WINDOW_SILL: f64 = 0.55;
 
+/// The front door's sides, along x.
+const DOOR_X: (f64, f64) = (-4.1, -2.9);
+/// The middles of the hall's front windows (two in the common room, one in the kitchen), the
+/// kitchen's back window, and its east window (along z).
+const HALL_WINDOWS: [f64; 3] = [-5.7, -0.5, 4.5];
+const KITCHEN_BACK_WINDOW: f64 = 4.0;
+const KITCHEN_EAST_WINDOW: f64 = -2.0;
+/// The upstairs windows' middles: three on the front, one at the back.
+const UPPER_WINDOWS: [f64; 3] = [-4.0, 0.4, 4.6];
+const UPPER_BACK_WINDOW: f64 = 3.0;
+/// The undercroft's openings (along x, then height): its vents front and back, the coal
+/// store's door out the back.
+const FRONT_VENT: [f64; 4] = [2.5, 3.3, 1.7, 2.1];
+const BACK_VENT: [f64; 4] = [1.0, 1.8, 1.7, 2.1];
+const COAL_DOOR: [f64; 4] = [-5.6, -4.6, CELLAR_Y, 1.9];
+/// A hall window's span (along) and height, from its middle.
+fn hall_window(a: f64) -> [f64; 4] {
+    [a - 0.5, a + 0.5, HALL_Y + 0.95, HALL_Y + 2.0]
+}
+fn upper_window(a: f64) -> [f64; 4] {
+    [a - 0.45, a + 0.45, UPPER_Y + 0.9, UPPER_Y + 1.8]
+}
+fn back_window() -> [f64; 4] {
+    [
+        BACK_WINDOW_X - 0.5,
+        BACK_WINDOW_X + 0.5,
+        HALL_Y + BACK_WINDOW_SILL,
+        HALL_Y + BACK_WINDOW_SILL + 1.6,
+    ]
+}
+
+/// The tavern's outside: one of the village's houses fitted round its walls (a stone
+/// undercroft, two oak-framed storeys in plaster, a tiled roof with the chimney over the
+/// hearth), its doors, windows and vents exactly where the rooms have theirs. The shell's
+/// front (+Z) is the tavern's (-Z), so it stands turned half round: its x and z are the
+/// tavern's negated.
+pub fn shell() -> HouseSpec {
+    let wall = (HX - IX) as f32;
+    let mut s = cottage::plan(
+        0x007a_7e4e,
+        Vec2::new((IX * 2.0) as f32, (IZ * 2.0) as f32),
+        wall,
+        0.0,
+        false,
+    );
+    // The plinth is the undercroft, its top the hall's sill; the hall's walls rise to the
+    // upstairs floor, the upstairs' to the ceiling under the roof.
+    s.plinth = (CELLAR_TOP - 0.02) as f32;
+    s.floors = 2;
+    s.ground_h = Some((HALL_TOP - CELLAR_TOP + 0.02) as f32);
+    s.upper_h = Some((UPPER_TOP + 0.2 - UPPER_Y) as f32);
+    s.ground_door = false;
+    s.door_leaf = false;
+    s.glass = false;
+    s.pitch_deg = 47.0;
+    s.eaves = 0.45;
+    s.verge = 0.35;
+    s.crosses = true;
+    s.shutters = true;
+    s.flower_boxes = 0.5;
+    let f = flue_xz();
+    s.chimney_xz = Some(Vec2::new(-f.x as f32, -f.y as f32));
+    let o = |face: Face, [a, b, y0, y1]: [f64; 4], door: bool, bare: bool| FixedOpening {
+        face,
+        along: (-b as f32, -a as f32),
+        y: (y0 as f32, y1 as f32),
+        door,
+        bare,
+    };
+    // The tavern's front is the shell's front; its back the shell's; its east (+x) the
+    // shell's left.
+    s.fixed = vec![
+        o(Face::Front, FRONT_VENT, false, true),
+        o(Face::Back, BACK_VENT, false, true),
+        o(Face::Back, COAL_DOOR, true, true),
+        o(
+            Face::Front,
+            [DOOR_X.0, DOOR_X.1, HALL_Y, HALL_Y + 2.1],
+            true,
+            false,
+        ),
+        o(Face::Back, back_window(), false, true),
+        o(Face::Back, hall_window(KITCHEN_BACK_WINDOW), false, false),
+        o(Face::Back, upper_window(UPPER_BACK_WINDOW), false, false),
+    ];
+    for a in HALL_WINDOWS {
+        s.fixed.push(o(Face::Front, hall_window(a), false, false));
+    }
+    for a in UPPER_WINDOWS {
+        s.fixed.push(o(Face::Front, upper_window(a), false, false));
+    }
+    s.fixed.push(o(
+        Face::Left,
+        hall_window(KITCHEN_EAST_WINDOW),
+        false,
+        false,
+    ));
+    s
+}
+
+/// Where the chimney stands (x, z): over the common room's hearth on the west wall.
+fn flue_xz() -> DVec2 {
+    DVec2::new(-HX + 0.5, 0.0)
+}
+
 /// The tavern in the world (after the farm has moved to its [`Site`]).
 pub fn build(world: &mut World) {
     let site = world.get_resource::<Site>().copied().unwrap_or_default();
@@ -87,9 +194,9 @@ pub fn build(world: &mut World) {
         undercroft(&mut b);
         hall(&mut b);
         upstairs(&mut b);
-        roof(&mut b);
+        let flue = outside(&mut b);
         steps(&mut b);
-        common_room(&mut b);
+        common_room(&mut b, flue);
         kitchen(&mut b);
         cellar(&mut b);
         bedrooms(&mut b);
@@ -237,7 +344,6 @@ fn back_lean_to(b: &mut Builder) {
 fn undercroft(b: &mut Builder) {
     let t = HX - SX;
     // Front and back walls run the full width; the ends fit between them.
-    let vent_front = [2.5, 3.3, 1.7, 2.1];
     b.wall(
         "tavern cellar wall",
         2,
@@ -245,13 +351,11 @@ fn undercroft(b: &mut Builder) {
         (-HX, HX),
         (CELLAR_Y, CELLAR_TOP),
         t,
-        &[vent_front],
+        &[FRONT_VENT],
         stone(),
         None,
     );
     // The coal store's door out the back, and a vent.
-    let coal_door = [-5.6, -4.6, CELLAR_Y, 1.9];
-    let vent_back = [1.0, 1.8, 1.7, 2.1];
     b.wall(
         "tavern cellar wall",
         2,
@@ -259,7 +363,7 @@ fn undercroft(b: &mut Builder) {
         (-HX, HX),
         (CELLAR_Y, CELLAR_TOP),
         t,
-        &[coal_door, vent_back],
+        &[COAL_DOOR, BACK_VENT],
         stone(),
         None,
     );
@@ -378,8 +482,8 @@ fn hall(b: &mut Builder) {
     let t = HX - IX;
     let wy = (y0, HALL_TOP);
     // Front: the door, two windows in the common room, one in the kitchen.
-    let door = [-4.1, -2.9, HALL_Y, HALL_Y + 2.1];
-    let win = |a: f64| [a - 0.5, a + 0.5, HALL_Y + 0.95, HALL_Y + 2.0];
+    let door = [DOOR_X.0, DOOR_X.1, HALL_Y, HALL_Y + 2.1];
+    let win = hall_window;
     b.wall(
         "tavern front wall",
         2,
@@ -387,7 +491,7 @@ fn hall(b: &mut Builder) {
         (-HX, PART_X),
         wy,
         t,
-        &[door, win(-6.0 + 0.3), win(-0.5)],
+        &[door, win(HALL_WINDOWS[0]), win(HALL_WINDOWS[1])],
         plaster(),
         Some(COMMON),
     );
@@ -398,7 +502,7 @@ fn hall(b: &mut Builder) {
         (PART_X, HX),
         wy,
         t,
-        &[win(4.5)],
+        &[win(HALL_WINDOWS[2])],
         plaster(),
         Some(KITCHEN),
     );
@@ -409,12 +513,7 @@ fn hall(b: &mut Builder) {
         (-HX, PART_X),
         wy,
         t,
-        &[[
-            BACK_WINDOW_X - 0.5,
-            BACK_WINDOW_X + 0.5,
-            HALL_Y + BACK_WINDOW_SILL,
-            HALL_Y + BACK_WINDOW_SILL + 1.6,
-        ]],
+        &[back_window()],
         plaster(),
         Some(COMMON),
     );
@@ -425,7 +524,7 @@ fn hall(b: &mut Builder) {
         (PART_X, HX),
         wy,
         t,
-        &[win(4.0)],
+        &[win(KITCHEN_BACK_WINDOW)],
         plaster(),
         Some(KITCHEN),
     );
@@ -447,7 +546,7 @@ fn hall(b: &mut Builder) {
         (-IZ, IZ),
         wy,
         t,
-        &[[-2.5, -1.5, HALL_Y + 0.95, HALL_Y + 2.0]],
+        &[win(KITCHEN_EAST_WINDOW)],
         plaster(),
         Some(KITCHEN),
     );
@@ -464,7 +563,11 @@ fn hall(b: &mut Builder) {
         Some(KITCHEN),
     );
     // Windows (glazed) and doors.
-    for (x, room) in [(-5.7, COMMON), (-0.5, COMMON), (4.5, KITCHEN)] {
+    for (x, room) in [
+        (HALL_WINDOWS[0], COMMON),
+        (HALL_WINDOWS[1], COMMON),
+        (HALL_WINDOWS[2], KITCHEN),
+    ] {
         b.window(
             "tavern front window",
             [x, HALL_Y + 1.475, -HZ + t * 0.5],
@@ -475,7 +578,7 @@ fn hall(b: &mut Builder) {
     }
     b.window(
         "tavern kitchen back window",
-        [4.0, HALL_Y + 1.475, HZ - t * 0.5],
+        [KITCHEN_BACK_WINDOW, HALL_Y + 1.475, HZ - t * 0.5],
         0.0,
         [0.5, 0.525],
         ("", KITCHEN),
@@ -492,14 +595,14 @@ fn hall(b: &mut Builder) {
     back_lean_to(b);
     b.window(
         "tavern kitchen east window",
-        [HX - t * 0.5, HALL_Y + 1.475, -2.0],
+        [HX - t * 0.5, HALL_Y + 1.475, KITCHEN_EAST_WINDOW],
         90.0,
         [0.5, 0.525],
         ("", KITCHEN),
     );
     b.door(
         "tavern front door",
-        [-3.5, HALL_Y + 1.05, -HZ + t * 0.5],
+        [(DOOR_X.0 + DOOR_X.1) * 0.5, HALL_Y + 1.05, -HZ + t * 0.5],
         0.0,
         [0.6, 1.05],
         100.0,
@@ -515,44 +618,7 @@ fn hall(b: &mut Builder) {
         true,
         (KITCHEN, COMMON),
     );
-    // Half-timbering on the outside: posts, the sill, the floor line, the plate.
     let dark = timber();
-    for (x, z) in [(-HX, -HZ), (HX, -HZ), (-HX, HZ), (HX, HZ)] {
-        b.deco(
-            "tavern corner post",
-            [x - 0.16, CELLAR_TOP, z - 0.16],
-            [x + 0.16, UPPER_TOP + 0.2, z + 0.16],
-            dark,
-        );
-    }
-    for z in [-HZ - 0.03, HZ + 0.03] {
-        for (y, h) in [(CELLAR_TOP, 0.22), (HALL_TOP, 0.2), (UPPER_TOP, 0.2)] {
-            b.deco(
-                "tavern beam",
-                [-HX - 0.05, y, z - 0.06],
-                [HX + 0.05, y + h, z + 0.06],
-                dark,
-            );
-        }
-        for x in [-4.8, -2.3, PART_X, 5.4] {
-            b.deco(
-                "tavern stud",
-                [x - 0.09, CELLAR_TOP, z - 0.05],
-                [x + 0.09, UPPER_TOP, z + 0.05],
-                dark,
-            );
-        }
-    }
-    for x in [-HX - 0.03, HX + 0.03] {
-        for (y, h) in [(CELLAR_TOP, 0.22), (HALL_TOP, 0.2), (UPPER_TOP, 0.2)] {
-            b.deco(
-                "tavern beam",
-                [x - 0.06, y, -HZ - 0.05],
-                [x + 0.06, y + h, HZ + 0.05],
-                dark,
-            );
-        }
-    }
     // Ceiling joists in the common room: load-bearing timbers that char in a fire and fall
     // when too little of them is left (each a little different: where it gives first, which
     // end hangs on).
@@ -598,7 +664,7 @@ fn upstairs(b: &mut Builder) {
     );
     let t = HX - IX;
     let wy = (HALL_TOP, UPPER_TOP);
-    let win = |a: f64| [a - 0.45, a + 0.45, UPPER_Y + 0.9, UPPER_Y + 1.8];
+    let win = upper_window;
     b.wall(
         "tavern upstairs wall",
         2,
@@ -606,7 +672,7 @@ fn upstairs(b: &mut Builder) {
         (-HX, HX),
         wy,
         t,
-        &[win(-4.0), win(0.4), win(4.6)],
+        &UPPER_WINDOWS.map(win),
         plaster(),
         Some(UPSTAIRS),
     );
@@ -617,7 +683,7 @@ fn upstairs(b: &mut Builder) {
         (-HX, HX),
         wy,
         t,
-        &[win(3.0)],
+        &[win(UPPER_BACK_WINDOW)],
         plaster(),
         Some(UPSTAIRS),
     );
@@ -634,7 +700,7 @@ fn upstairs(b: &mut Builder) {
             Some(UPSTAIRS),
         );
     }
-    for x in [-4.0, 0.4, 4.6] {
+    for x in UPPER_WINDOWS {
         b.window(
             "tavern upstairs window",
             [x, UPPER_Y + 1.35, -HZ + t * 0.5],
@@ -645,7 +711,7 @@ fn upstairs(b: &mut Builder) {
     }
     b.window(
         "tavern upstairs back window",
-        [3.0, UPPER_Y + 1.35, HZ - t * 0.5],
+        [UPPER_BACK_WINDOW, UPPER_Y + 1.35, HZ - t * 0.5],
         0.0,
         [0.45, 0.45],
         ("", UPSTAIRS),
@@ -710,59 +776,34 @@ fn upstairs(b: &mut Builder) {
     );
 }
 
-/// A pitched roof with its ridge along X, gable ends, and the chimney.
-fn roof(b: &mut Builder) {
-    let eaves = UPPER_TOP + 0.2;
-    let pitch = 40f64.to_radians();
-    let run = HZ + 0.6;
-    let rise = run * pitch.tan();
-    let slope = run / pitch.cos();
-    for side in [-1.0f64, 1.0] {
-        let center = b.p(0.0, eaves + rise * 0.5, side * run * 0.5);
-        prop(
-            b.c,
-            "tavern roof",
-            Transform::from_translation(center)
-                .with_rotation(Quat::from_rotation_x((side * pitch) as f32)),
-            Shape::Cuboid {
-                size: [(HX * 2.0 + 1.0) as f32, 0.16, slope as f32],
+/// The shell: undercroft, frame, plaster, windows, the tiled roof and the chimney, in the
+/// village's materials; and the chimney's stack as a solid from the ceiling to the pots' tops
+/// (the shell draws it). The flue's top, the tavern's frame.
+fn outside(b: &mut Builder) -> DVec3 {
+    let shell = cottage::house(&shell(), false);
+    let turn = Quat::from_rotation_y(std::f32::consts::PI);
+    b.c.spawn((
+        Name::new("tavern shell"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn() * turn),
+        Cottage {
+            parts: shell.parts,
+            look: CottageLook {
+                plaster: 1,
+                timber: 2,
+                roof: 3,
+                slate: false,
             },
-            roof_tiles(),
-        );
-    }
-    b.deco(
-        "tavern ridge",
-        [-HX - 0.5, eaves + rise - 0.05, -0.12],
-        [HX + 0.5, eaves + rise + 0.12, 0.12],
-        timber(),
-    );
-    // Gable ends in plaster, stepped under the slopes.
-    let steps = 8;
-    for x in [-HX + 0.12, HX - 0.12] {
-        for k in 0..steps {
-            let y = eaves + rise * f64::from(k) / f64::from(steps);
-            let h = rise / f64::from(steps);
-            let half = HZ * (1.0 - (f64::from(k) + 0.5) / f64::from(steps));
-            b.deco(
-                "tavern gable",
-                [x - 0.12, y, -half],
-                [x + 0.12, y + h, half],
-                plaster(),
-            );
-        }
-    }
-    // The chimney up the west end, from the common room's hearth.
-    b.bx(
+        },
+    ));
+    let flue = (turn * shell.chimney_top).as_dvec3();
+    let stack = b.bx(
         "tavern chimney",
-        [-HX - 0.4, HALL_TOP, -0.6],
-        [-HX + 0.6, chimney_top(), 0.6],
+        [flue.x - 0.27, UPPER_TOP + 0.2, flue.z - 0.33],
+        [flue.x + 0.27, flue.y, flue.z + 0.33],
         stone(),
     );
-}
-
-/// The top of the chimney, a meter over the roof's ridge.
-fn chimney_top() -> f64 {
-    UPPER_TOP + 0.2 + (HZ + 0.6) * 40f64.to_radians().tan() + 1.0
+    b.c.entity(stack).remove::<MeshRenderer>();
+    flue
 }
 
 /// Stone steps up the front to a landing at the door.
@@ -823,7 +864,7 @@ fn steps(b: &mut Builder) {
 }
 
 /// Tables and benches, the hearth, the bar, the stair up.
-fn common_room(b: &mut Builder) {
+fn common_room(b: &mut Builder, flue: DVec3) {
     let y = HALL_Y;
     // The hearth on the west wall: an open fireplace with a kept fire, its smoke up the
     // chimney at the west end.
@@ -834,7 +875,7 @@ fn common_room(b: &mut Builder) {
         [1.2, 0.95, 0.65],
         0.4,
         HALL_TOP - y,
-        [-HX + 0.1, chimney_top(), 0.0],
+        flue.to_array(),
     );
     // Three tables with benches either side; a chair spot at each bench place. A lantern
     // hangs over each from the ceiling on its chain, a candle burns on it.

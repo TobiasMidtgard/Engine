@@ -873,6 +873,55 @@ pub struct HouseSpec {
     /// The door in the bay nearest this x along the front (finished frame), not the middle
     /// one. [`door_middle`] says where it ends up.
     pub door_at: Option<f32>,
+    /// The floors above the ground floor, sill bottom to plate top, when not the village's
+    /// (`None`: 2.55 m), for a game whose upper rooms are taller.
+    pub upper_h: Option<f32>,
+    /// Doors, windows and vents where a game's rooms have them. When any are given, the
+    /// shell's openings are exactly these (none of the village's own), its bays laid out round
+    /// them; those below the plinth's top are cut through its stones.
+    pub fixed: Vec<FixedOpening>,
+}
+
+/// A wall of the finished house (door toward +Z): front +Z, back -Z, left -X, right +X.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Face {
+    Front,
+    Back,
+    Left,
+    Right,
+}
+
+impl Face {
+    /// The wall's outward normal in the finished house's frame.
+    pub fn normal(self) -> Vec3 {
+        match self {
+            Face::Front => Vec3::Z,
+            Face::Back => Vec3::NEG_Z,
+            Face::Left => Vec3::NEG_X,
+            Face::Right => Vec3::X,
+        }
+    }
+}
+
+/// A door, window or vent a game has put in its wall, in the finished house's frame: on
+/// `face`, from `along.0` to `along.1` (x on the front and back, z on the sides) and from
+/// `y.0` to `y.1` above the ground.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FixedOpening {
+    pub face: Face,
+    pub along: (f32, f32),
+    pub y: (f32, f32),
+    pub door: bool,
+    /// A plain hole, unframed, for a game that frames it itself (a casement that swings out).
+    pub bare: bool,
+}
+
+/// A fixed opening on one wall, in the wall's own coordinates (along it, up).
+#[derive(Clone, Copy, Debug)]
+struct FixedRect {
+    r: Rect,
+    door: bool,
+    bare: bool,
 }
 
 /// A door or a window a house was built with, in the finished house's frame (door toward
@@ -923,6 +972,8 @@ pub fn archetypes() -> Vec<HouseSpec> {
         chimney_xz: None,
         no_window: Vec::new(),
         door_at: None,
+        upper_h: None,
+        fixed: Vec::new(),
     };
     vec![
         // A one-floor cottage, gable to the street, green shutters.
@@ -1224,7 +1275,7 @@ pub fn house(spec: &HouseSpec, far: bool) -> HouseMeshes {
             fl.z0 -= if spec.jetty_sides[2] { j } else { 0.0 };
             fl.x0 -= if spec.jetty_sides[3] { j } else { 0.0 };
             fl.y0 += fl.h + JOIST_H;
-            fl.h = FLOOR_H[1];
+            fl.h = spec.upper_h.unwrap_or(FLOOR_H[1]);
         }
         floors.push(fl);
     }
@@ -1252,14 +1303,55 @@ pub fn house(spec: &HouseSpec, far: bool) -> HouseMeshes {
         Mat4::IDENTITY
     };
     let to_build = turn.inverse();
-    let door_gap = if spec.ground_door {
+    // A game's fixed openings on a wall of a floor, in the wall's coordinates: those whose
+    // middle is in the floor's height (or under the plinth's top, for the plinth: `None`).
+    let fixed_on = |side: usize, fl: Option<&Floor>| -> Vec<FixedRect> {
+        let w = fl.unwrap_or(&floors[0]).wall(side);
+        let n = turn.transform_vector3(w.n);
+        let u_of = |face: Face, a: f32| {
+            let q = match face {
+                Face::Front | Face::Back => Vec3::new(a, 0.0, 0.0),
+                Face::Left | Face::Right => Vec3::new(0.0, 0.0, a),
+            };
+            (to_build.transform_point3(q) - w.o).dot(w.u)
+        };
+        let mut v: Vec<FixedRect> = spec
+            .fixed
+            .iter()
+            .filter(|o| o.face.normal().dot(n) > 0.9)
+            .filter(|o| {
+                let y = (o.y.0 + o.y.1) * 0.5;
+                match fl {
+                    Some(fl) => y >= fl.y0 && y < fl.top(),
+                    // A door on the ground cuts the plinth too.
+                    None => o.y.0 < spec.plinth - 0.05,
+                }
+            })
+            .map(|o| {
+                let (a, b) = (u_of(o.face, o.along.0), u_of(o.face, o.along.1));
+                FixedRect {
+                    r: Rect::new(a.min(b), o.y.0, a.max(b), o.y.1),
+                    door: o.door,
+                    bare: o.bare,
+                }
+            })
+            .collect();
+        v.sort_by(|a, b| a.r.min.x.total_cmp(&b.r.min.x));
+        v
+    };
+    // Gaps in the plinth (along, from, to): a ground door's, full height, or the fixed ones.
+    let mut plinth_gaps: [Vec<(f32, f32, f32, f32)>; 4] = Default::default();
+    if spec.ground_door && spec.fixed.is_empty() {
         let w = floors[0].wall(door_side);
         let (a, b) = door_bay_span(w.len, spec.door_at);
-        Some((door_side, a, b))
-    } else {
-        None
-    };
-    plinth(&mut p, &floors[0], spec, &mut rng, door_gap);
+        plinth_gaps[door_side].push((a, b, -10.0, 10.0));
+    }
+    for side in SIDES {
+        for f in fixed_on(side, None) {
+            plinth_gaps[side].push((f.r.min.x, f.r.max.x, f.r.min.y, f.r.max.y));
+        }
+    }
+    plinth(&mut p, &floors[0], spec, &mut rng, &plinth_gaps);
     let mut props = Vec::new();
     let mut openings = Vec::new();
     let keep_clear: Vec<(Vec2, f32)> = spec
@@ -1273,10 +1365,12 @@ pub fn house(spec: &HouseSpec, far: bool) -> HouseMeshes {
     for (fi, fl) in floors.iter().enumerate() {
         corner_posts(&mut p, fl, &mut rng, spec);
         for side in SIDES {
+            let fixed = (!spec.fixed.is_empty()).then(|| fixed_on(side, Some(fl)));
             let out = WallOut {
                 props: &mut props,
                 openings: &mut openings,
                 keep_clear: &keep_clear,
+                fixed: fixed.as_deref(),
             };
             floor_wall(&mut p, spec, fl, fi, side, door_side, &mut rng, out);
         }
@@ -1358,6 +1452,8 @@ struct WallOut<'a> {
     props: &'a mut Vec<PropSpot>,
     openings: &'a mut Vec<Opening>,
     keep_clear: &'a [(Vec2, f32)],
+    /// A game's openings on this wall, when it fixes them (`None`: the village's bays).
+    fixed: Option<&'a [FixedRect]>,
 }
 
 /// How a ground-floor wall of length `len` is divided: the first bay's start, the bays' width
@@ -1375,6 +1471,56 @@ fn bay_clear(len: f32, k: usize) -> (f32, f32) {
     let a = ui0 + k as f32 * bw + if k > 0 { POST_W * 0.5 } else { 0.0 };
     let b = ui0 + (k + 1) as f32 * bw - if k + 1 < n { POST_W * 0.5 } else { 0.0 };
     (a, b)
+}
+
+/// The bays of a wall of length `len` whose openings a game has fixed (`fixed`, sorted along
+/// the wall): each opening a bay of its own with posts at its jambs, plain bays about 1.25 m
+/// wide between them, braces in the corner bays. The bays' edges (one more than the bays),
+/// what fills each and the opening it holds.
+fn fixed_bays(len: f32, fixed: &[FixedRect]) -> (Vec<f32>, Vec<Bay>, Vec<Option<FixedRect>>) {
+    let (ui0, ui1) = (CORNER_W - F, len + F - CORNER_W);
+    let mut edges = vec![ui0];
+    let mut bays = Vec::new();
+    let mut held = Vec::new();
+    let fill = |edges: &mut Vec<f32>, bays: &mut Vec<Bay>, held: &mut Vec<_>, to: f32| {
+        let from = *edges.last().unwrap();
+        let n = (((to - from) / 1.25).round() as usize).max(1);
+        for k in 1..=n {
+            edges.push(from + (to - from) * k as f32 / n as f32);
+            bays.push(Bay::Plain);
+            held.push(None);
+        }
+    };
+    for f in fixed {
+        let a = (f.r.min.x - POST_W * 0.5).max(ui0);
+        let b = (f.r.max.x + POST_W * 0.5).min(ui1);
+        let at = *edges.last().unwrap();
+        if b <= at + 0.05 {
+            continue; // overlaps the one before
+        }
+        // (Closer than that, the opening's bay starts at the last post or the corner.)
+        if a - at >= 0.4 {
+            fill(&mut edges, &mut bays, &mut held, a);
+        }
+        edges.push(b);
+        bays.push(if f.door { Bay::Door } else { Bay::Window });
+        held.push(Some(*f));
+    }
+    let at = *edges.last().unwrap();
+    if ui1 - at >= 0.4 || bays.is_empty() {
+        fill(&mut edges, &mut bays, &mut held, ui1);
+    } else {
+        *edges.last_mut().unwrap() = ui1;
+    }
+    let n = bays.len();
+    if n >= 3 {
+        for (k, left) in [(0, true), (n - 1, false)] {
+            if bays[k] == Bay::Plain && edges[k + 1] - edges[k] > 0.7 {
+                bays[k] = Bay::Brace(left);
+            }
+        }
+    }
+    (edges, bays, held)
 }
 
 /// Which bay of a door wall of length `len` the door is in: the middle one, or the one whose
@@ -1418,24 +1564,9 @@ fn plinth(
     fl: &Floor,
     spec: &HouseSpec,
     rng: &mut Rng,
-    door_gap: Option<(usize, f32, f32)>,
+    gaps: &[Vec<(f32, f32, f32, f32)>; 4],
 ) {
     let top = spec.plinth;
-    // The span a ground-floor door cuts out of a wall's plinth.
-    let gap_of = |side: usize| match door_gap {
-        Some((s, a, b)) if s == side => Some((a, b)),
-        _ => None,
-    };
-    // A stretch of plinth from u0 to u1, minus the door's gap: one or two pieces.
-    let pieces = |side: usize, u0: f32, u1: f32| -> Vec<(f32, f32)> {
-        match gap_of(side) {
-            Some((a, b)) => [(u0, a.min(u1)), (b.max(u0), u1)]
-                .into_iter()
-                .filter(|(x, y)| y - x > 0.02)
-                .collect(),
-            None => vec![(u0, u1)],
-        }
-    };
     let bottom = -0.75;
     let depth = 0.24;
     let gap = 0.014;
@@ -1447,15 +1578,20 @@ fn plinth(
         let col = Vec3::new(0.5, 0.48, 0.45);
         if far {
             // Far away the plinth is one stone-textured band.
-            for (u0, u1) in pieces(side, -PLINTH_OUT, w.len + PLINTH_OUT) {
+            for (u0, u1, y0, y1) in
+                rect_minus((-PLINTH_OUT, w.len + PLINTH_OUT), (-1.1, top), &gaps[side])
+            {
                 let pts = [
-                    w.at(Vec2::new(u0, -1.1), PLINTH_OUT),
-                    w.at(Vec2::new(u1, -1.1), PLINTH_OUT),
-                    w.at(Vec2::new(u1, top), PLINTH_OUT),
-                    w.at(Vec2::new(u0, top), PLINTH_OUT),
+                    w.at(Vec2::new(u0, y0), PLINTH_OUT),
+                    w.at(Vec2::new(u1, y0), PLINTH_OUT),
+                    w.at(Vec2::new(u1, y1), PLINTH_OUT),
+                    w.at(Vec2::new(u0, y1), PLINTH_OUT),
                 ];
                 p.get(Part::Stone)
                     .face(&pts, w.n, w.u, Vec3::Y, Vec3::new(0.62, 0.6, 0.56));
+                if y1 < top - 0.01 {
+                    continue;
+                }
                 let lid = [
                     w.at(Vec2::new(u0, top), PLINTH_OUT),
                     w.at(Vec2::new(u1, top), PLINTH_OUT),
@@ -1467,12 +1603,12 @@ fn plinth(
             }
             continue;
         }
-        for (u0, u1) in pieces(side, -ext, w.len + ext) {
+        for (u0, u1, y0, y1) in rect_minus((-ext, w.len + ext), (-1.1, top), &gaps[side]) {
             let pts = [
-                w.at(Vec2::new(u0, -1.1), ext),
-                w.at(Vec2::new(u1, -1.1), ext),
-                w.at(Vec2::new(u1, top), ext),
-                w.at(Vec2::new(u0, top), ext),
+                w.at(Vec2::new(u0, y0), ext),
+                w.at(Vec2::new(u1, y0), ext),
+                w.at(Vec2::new(u1, y1), ext),
+                w.at(Vec2::new(u0, y1), ext),
             ];
             p.get(Part::Plaster).face(&pts, w.n, w.u, Vec3::Y, col);
         }
@@ -1487,13 +1623,29 @@ fn plinth(
         Vec3::new(0.66, 0.58, 0.5),
         Vec3::new(0.5, 0.49, 0.47),
     ];
-    // Row heights shared by all four walls so the corners bond.
+    // Row heights shared by all four walls so the corners bond; a joint at each opening's
+    // sill and head, so the stones stop square round it.
+    let cuts: Vec<f32> = gaps
+        .iter()
+        .flatten()
+        .flat_map(|g| [g.2, g.3])
+        .filter(|&c| c > bottom + 0.1 && c < top - 0.1)
+        .collect();
     let mut rows = Vec::new();
     let mut y = bottom;
     while y < top - 0.05 {
         let mut h = rng.range(0.19, 0.31);
         if top - (y + h) < 0.14 {
             h = top - y;
+        }
+        if let Some(c) = cuts
+            .iter()
+            .copied()
+            .filter(|&c| c > y + 0.1)
+            .min_by(f32::total_cmp)
+            && y + h > c - 0.1
+        {
+            h = c - y;
         }
         rows.push((y, h));
         y += h;
@@ -1515,15 +1667,19 @@ fn plinth(
                 if end - (u + len) < 0.22 {
                     len = end - u;
                 }
-                // The door's gap: stones stop at its jambs.
-                if let Some((a, b)) = gap_of(side) {
-                    if u >= a - 0.01 && u < b {
-                        u = b;
-                        continue;
-                    }
-                    if u < a && u + len > a {
-                        len = a - u;
-                    }
+                // Openings: stones stop at their jambs.
+                let mid = y0 + h * 0.5;
+                let row_gaps = gaps[side].iter().filter(|g| mid > g.2 && mid < g.3);
+                if let Some(g) = row_gaps.clone().find(|g| u >= g.0 - 0.01 && u < g.1) {
+                    u = g.1;
+                    continue;
+                }
+                if let Some(g) = row_gaps.clone().find(|g| u < g.0 && u + len > g.0) {
+                    len = g.0 - u;
+                }
+                if len < 0.06 {
+                    u += len;
+                    continue;
                 }
                 let out = rng.range(-0.008, 0.01);
                 let d = depth + out;
@@ -1551,6 +1707,43 @@ fn plinth(
             }
         }
     }
+}
+
+/// A rectangle (`u` along, `y` up) less some rectangular holes (u0, u1, y0, y1): strips
+/// between the holes' sides, each split round the holes crossing it.
+fn rect_minus(
+    u: (f32, f32),
+    y: (f32, f32),
+    holes: &[(f32, f32, f32, f32)],
+) -> Vec<(f32, f32, f32, f32)> {
+    let mut cuts = vec![u.0, u.1];
+    for h in holes {
+        cuts.extend([h.0.clamp(u.0, u.1), h.1.clamp(u.0, u.1)]);
+    }
+    cuts.sort_by(f32::total_cmp);
+    cuts.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    let mut out = Vec::new();
+    for s in cuts.windows(2) {
+        let (a, b) = (s[0], s[1]);
+        let mut over: Vec<(f32, f32)> = holes
+            .iter()
+            .filter(|h| h.0 <= a + 1e-4 && h.1 >= b - 1e-4)
+            .map(|h| (h.2.max(y.0), h.3.min(y.1)))
+            .filter(|r| r.1 > r.0)
+            .collect();
+        over.sort_by(|p, q| p.0.total_cmp(&q.0));
+        let mut y0 = y.0;
+        for (h0, h1) in over {
+            if h0 > y0 + 1e-3 {
+                out.push((a, b, y0, h0));
+            }
+            y0 = y0.max(h1);
+        }
+        if y.1 > y0 + 1e-3 {
+            out.push((a, b, y0, y.1));
+        }
+    }
+    out
 }
 
 /// The square posts at a floor's four corners.
@@ -1600,18 +1793,30 @@ fn floor_wall(
         props,
         openings,
         keep_clear,
+        fixed,
     } = out;
     let w = fl.wall(side);
     let far = p.far();
     let ext = if w.through { F + 0.09 } else { -DEEP };
     let (y_sill, y_plate) = (fl.sill_top(), fl.plate_bottom());
     let tcol = |rng: &mut Rng| timber_col(rng);
-    let is_door_wall = fi == 0 && side == door_side;
+    let is_door_wall = fi == 0 && side == door_side && fixed.is_none();
     // On the ground the door cuts the sill: the sill runs either side of it.
     let ground_door = spec.ground_door && is_door_wall;
     let sill_runs = if ground_door {
         let (a, b) = door_bay_span(w.len, spec.door_at);
         vec![(-ext, a), (b, w.len + ext)]
+    } else if let Some(f) = fixed {
+        // A game's doors from below the sill cut it.
+        let mut runs = vec![(-ext, w.len + ext)];
+        for o in f.iter().filter(|o| o.r.min.y < y_sill - 0.05) {
+            runs = runs
+                .into_iter()
+                .flat_map(|(u0, u1)| [(u0, u1.min(o.r.min.x)), (u0.max(o.r.max.x), u1)])
+                .filter(|(u0, u1)| u1 - u0 > 0.02)
+                .collect();
+        }
+        runs
     } else {
         vec![(-ext, w.len + ext)]
     };
@@ -1639,11 +1844,22 @@ fn floor_wall(
         c,
     );
 
-    // Bays between the corner posts.
+    // Bays between the corner posts: their edges, what fills each, and a game's opening in it.
     let (ui0, bw, n) = bay_layout(w.len);
     let door_bay = door_bay(w.len, spec.door_at);
-    let mut bays = vec![Bay::Plain; n];
+    let (edges, mut bays, held) = match fixed {
+        Some(f) => fixed_bays(w.len, f),
+        None => (
+            (0..=n).map(|k| ui0 + k as f32 * bw).collect(),
+            vec![Bay::Plain; n],
+            vec![None; n],
+        ),
+    };
+    let n = bays.len();
     for (k, bay) in bays.iter_mut().enumerate() {
+        if fixed.is_some() {
+            break;
+        }
         let corner = n >= 4 && (k == 0 || k == n - 1);
         *bay = if is_door_wall && k == door_bay {
             Bay::Door
@@ -1670,26 +1886,43 @@ fn floor_wall(
             Bay::Plain
         };
     }
-    // Windows right beside the door keep their shutters off it.
-    let beside_door = |a: f32, b: f32| {
-        is_door_wall && {
-            let (da, db) = (ui0 + door_bay as f32 * bw, ui0 + (door_bay + 1) as f32 * bw);
-            (a - db).abs() < bw * 0.6 || (b - da).abs() < bw * 0.6
+    // Windows right beside the door (or, on a game's wall, any other opening) keep their
+    // shutters off it.
+    let beside_door = |a: f32, b: f32| match fixed {
+        Some(f) => f.iter().any(|o| {
+            let gap = (o.r.min.x - b).max(a - o.r.max.x);
+            gap > -0.01 && gap < (b - a) * 0.6
+        }),
+        None => {
+            is_door_wall && {
+                let (da, db) = (ui0 + door_bay as f32 * bw, ui0 + (door_bay + 1) as f32 * bw);
+                (a - db).abs() < bw * 0.6 || (b - da).abs() < bw * 0.6
+            }
         }
     };
-    let clear = |k: usize| bay_clear(w.len, k);
+    let clear = |k: usize| {
+        let a = edges[k] + if k > 0 { POST_W * 0.5 } else { 0.0 };
+        let b = edges[k + 1] - if k + 1 < n { POST_W * 0.5 } else { 0.0 };
+        (a, b)
+    };
     // Window and rail heights (a low cottage's shrink to fit under its plate).
     let low = fi == 0 && spec.ground_h.is_some_and(|h| h < FLOOR_H[0]);
     let (win_y0, win_h) = if low {
         let y0 = y_sill + 0.62;
         (y0, (y_plate - RAIL_H - 0.04 - y0).clamp(0.5, 1.1))
+    } else if let Some(f) = fixed.and_then(|f| f.iter().find(|o| !o.door)) {
+        // A game's wall: the rails line up with its (first) window.
+        (f.r.min.y, f.r.h())
     } else if fi == 0 {
         (y_sill + 0.8, 1.2)
     } else {
         (y_sill + 0.72, 1.15)
     };
     let win_y1 = win_y0 + win_h;
-    let rails = [(win_y0 - RAIL_H, win_y0), (win_y1, win_y1 + RAIL_H)];
+    let rails_at = |y0: f32, y1: f32| {
+        [(y0 - RAIL_H, y0), (y1, y1 + RAIL_H)].map(|(a, b)| (a.max(y_sill), b.min(y_plate)))
+    };
+    let rails = rails_at(win_y0, win_y1);
     let door_top = if low {
         (y_sill + 2.1).min(y_plate - 0.2)
     } else {
@@ -1704,8 +1937,7 @@ fn floor_wall(
     };
 
     // Posts between bays.
-    for k in 1..n {
-        let u = ui0 + k as f32 * bw;
+    for &u in &edges[1..n] {
         let c = tcol(rng);
         p.get(Part::Timber).member(
             &w,
@@ -1724,10 +1956,16 @@ fn floor_wall(
         let panel = Rect::new(a, y_sill, b, y_plate);
         match *bay {
             Bay::Window => {
-                let r = Rect::new(a, win_y0, b, win_y1);
+                let (r, bare) = match held[k] {
+                    Some(f) => (f.r, f.bare),
+                    None => (Rect::new(a, win_y0, b, win_y1), false),
+                };
                 holes.push(r);
-                windows.push(r);
+                if !bare {
+                    windows.push(r);
+                }
                 openings.push(opening(r, false));
+                let rails = rails_at(r.min.y, r.max.y);
                 for (y0, y1) in rails {
                     let c = tcol(rng);
                     p.get(Part::Timber).member(
@@ -1769,13 +2007,13 @@ fn floor_wall(
                 }
             }
             Bay::Door => {
-                let r = Rect::new(a, door_bottom, b, door_top);
+                let r = held[k].map_or(Rect::new(a, door_bottom, b, door_top), |f| f.r);
                 holes.push(r);
                 openings.push(opening(r, true));
                 let c = tcol(rng);
                 p.get(Part::Timber).member(
                     &w,
-                    &Rect::new(a, door_top, b, door_top + 0.2).poly(),
+                    &Rect::new(a, r.max.y, b, r.max.y + 0.2).poly(),
                     -DEEP,
                     F + 0.01,
                     CHAMFER,
@@ -1783,9 +2021,9 @@ fn floor_wall(
                     c,
                 );
                 door(p, &w, r, spec, rng, fl);
-                // A bench beside the door.
+                // A bench beside the door (not at a game's door: its own steps are there).
                 let bench_u = if k + 1 < n { b + 1.35 } else { a - 1.35 };
-                if bench_u > 0.9 && bench_u < w.len - 0.9 {
+                if fixed.is_none() && bench_u > 0.9 && bench_u < w.len - 0.9 {
                     props.push(PropSpot {
                         kind: PropKind::Bench,
                         pos: w.at(Vec2::new(bench_u, 0.0), PLINTH_OUT + 0.3),
@@ -2520,7 +2758,7 @@ fn door(p: &mut Parts, w: &Wall, r: Rect, spec: &HouseSpec, rng: &mut Rng, fl: &
             .collect();
         im.sweep(&ring, &|_| 0.007, 6, Vec3::ONE, false);
     }
-    if spec.ground_door {
+    if spec.ground_door || r.min.y < 0.05 {
         // A worn threshold stone in the doorway, flush with the ground, a step's lip
         // proud of the wall.
         let c = Vec3::new(0.6, 0.58, 0.54) * rng.range(0.85, 1.0);
@@ -2534,6 +2772,10 @@ fn door(p: &mut Parts, w: &Wall, r: Rect, spec: &HouseSpec, rng: &mut Rng, fl: &
             0.006,
             spec.seed * 77,
         );
+        return;
+    }
+    if !spec.fixed.is_empty() {
+        // A game's door: the game builds the way up to it.
         return;
     }
     // Steps: rough stone blocks from the threshold down to the ground.

@@ -16,7 +16,9 @@ use std::thread::JoinHandle;
 use engine::prelude::*;
 
 pub use crate::texgen::VillageMats;
-pub use crate::village::{HouseMeshes, HouseSpec, Opening, Part, archetypes, door_middle, house};
+pub use crate::village::{
+    Face, FixedOpening, HouseMeshes, HouseSpec, Opening, Part, archetypes, door_middle, house,
+};
 
 /// The village's materials, once they exist.
 #[derive(Resource, Clone)]
@@ -264,5 +266,56 @@ mod tests {
         let far = house(&spec, true);
         let tris: usize = far.parts.iter().map(|(_, m)| m.indices.len() / 3).sum();
         assert!(tris < 4000, "{tris} far triangles");
+    }
+
+    /// A game's own openings: a raised door and windows on two storeys over a tall stone
+    /// undercroft with a vent and a cellar door. The shell has exactly those, where they were
+    /// asked for, on the walls they were asked for.
+    #[test]
+    fn a_house_round_a_games_rooms_has_its_openings_where_the_game_put_them() {
+        let mut s = plan(5, Vec2::new(12.0, 7.0), 0.25, 0.0, false);
+        s.plinth = 2.3;
+        s.floors = 2;
+        s.ground_h = Some(3.0);
+        s.upper_h = Some(2.6);
+        s.ground_door = false;
+        let o = |face, a: f32, b: f32, y0: f32, y1: f32, door| FixedOpening {
+            face,
+            along: (a, b),
+            y: (y0, y1),
+            door,
+            bare: false,
+        };
+        s.fixed = vec![
+            o(Face::Front, 2.9, 4.1, 2.5, 4.6, true),
+            o(Face::Front, -1.0, 0.0, 3.4, 4.5, false),
+            o(Face::Front, -4.5, -3.6, 6.4, 7.3, false),
+            o(Face::Front, -3.3, -2.5, 1.7, 2.1, false),
+            o(Face::Back, 4.6, 5.6, 0.0, 1.9, true),
+            o(Face::Left, 1.5, 2.5, 3.4, 4.5, false),
+        ];
+        let h = house(&s, false);
+        assert_eq!(h.openings.len(), s.fixed.len() - 2, "{:?}", h.openings);
+        for f in s.fixed.iter().filter(|f| f.y.0 > s.plinth) {
+            let n = f.face.normal();
+            let mid = (f.along.0 + f.along.1) * 0.5;
+            let found = h.openings.iter().find(|op| {
+                let along = if n.x == 0.0 { op.center.x } else { op.center.z };
+                op.door == f.door
+                    && op.normal.dot(n) > 0.99
+                    && (along - mid).abs() < 0.01
+                    && (op.center.y - (f.y.0 + f.y.1) * 0.5).abs() < 0.01
+                    && (op.half.x - (f.along.1 - f.along.0) * 0.5).abs() < 0.01
+            });
+            assert!(found.is_some(), "{f:?} not in {:?}", h.openings);
+        }
+        // Upstairs reaches the ceiling the game asked for.
+        let top = h
+            .parts
+            .iter()
+            .filter(|(p, _)| *p == Part::Plaster)
+            .flat_map(|(_, m)| m.vertices.iter().map(|v| v.position[1]))
+            .fold(f32::MIN, f32::max);
+        assert!(top > 2.3 + 3.0 + 0.2 + 2.6 - 0.05, "plaster up to {top}");
     }
 }
