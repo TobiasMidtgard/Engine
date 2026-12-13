@@ -11,7 +11,8 @@
 //! sets the pictures' size; `GALLERY_FRAMES=n` draws n frames at each view before its picture
 //! (the surf only runs while frames are drawn); `GALLERY_SERIES=n,step` takes n more pictures of
 //! each view, `step` frames apart; `GALLERY_WATER_QUALITY=ultra` sets how fine the shallows run;
-//! `GALLERY_SUMP=sump|swamp|harbour|bare` turns every body into a town sump's water (`WaterScum`).
+//! `GALLERY_SUMP=sump|swamp|harbour|bare|w,s,o,l` turns every body into a town sump's water
+//! (`WaterScum`; four covers in hundredths for the last).
 //! `GALLERY_BEND=ball|clash` starts the water caster's scene at a view (`bend`, `clash`) and
 //! `GALLERY_FILM=n` then saves the next n frames (30 a second), for a film
 //! (`GALLERY_BEND_LEAD=s`: the scene waits that long first, as a tour stop's does, the sea
@@ -321,6 +322,20 @@ fn main() {
             "harbour" => engine_water::WaterScum::harbour(),
             // (The sump's water with nothing on it, to compare.)
             "bare" => engine_water::WaterScum::CLEAN,
+            // Four covers in hundredths: "weed,scum,oil,litter" (Vantress: "18,22,40,35").
+            list if list.contains(',') => {
+                let v: Vec<f32> = list
+                    .split(',')
+                    .filter_map(|s| s.trim().parse::<f32>().ok())
+                    .map(|v| (v / 100.0).clamp(0.0, 1.0))
+                    .collect();
+                engine_water::WaterScum {
+                    duckweed: v.first().copied().unwrap_or(0.0),
+                    scum: v.get(1).copied().unwrap_or(0.0),
+                    oil: v.get(2).copied().unwrap_or(0.0),
+                    litter: v.get(3).copied().unwrap_or(0.0),
+                }
+            }
             _ => engine_water::WaterScum::sump(),
         };
         let mut bodies = app.world.query::<&mut engine_water::WaterBody>();

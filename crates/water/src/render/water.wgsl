@@ -884,7 +884,7 @@ fn slicks(p: vec2<f32>, wind_dir: vec2<f32>, wind: f32) -> f32 {
 // of the blue: a dull olive, not a lawn.)
 // (Sump weed is dulled further by the scum and silt on it.)
 const WEED_ALBEDO: vec3<f32> = vec3<f32>(0.05, 0.075, 0.026);
-const WEED_YELLOW: vec3<f32> = vec3<f32>(0.1, 0.1, 0.04);
+const WEED_YELLOW: vec3<f32> = vec3<f32>(0.075, 0.1, 0.03);
 const WEED_ROT: vec3<f32> = vec3<f32>(0.05, 0.045, 0.025);
 const WEED_SILT: vec3<f32> = vec3<f32>(0.05, 0.047, 0.03);
 // A bloom's film in the top of the water: its hue, how much brighter than the water it is,
@@ -904,6 +904,12 @@ const FROND_M: f32 = 0.006;
 const CLUMP_M: f32 = 0.05;
 // Leaves: one cell (m) a leaf at most.
 const LEAF_CELL_M: f32 = 0.35;
+// Holes in a mat: one cell (m) a hole at most.
+const HOLE_CELL_M: f32 = 2.4;
+// Turns for the mats' noise octaves (37°, 71°, 113°).
+const TURN_A: mat2x2<f32> = mat2x2<f32>(0.7986, 0.6018, -0.6018, 0.7986);
+const TURN_B: mat2x2<f32> = mat2x2<f32>(0.3256, 0.9455, -0.9455, 0.3256);
+const TURN_C: mat2x2<f32> = mat2x2<f32>(-0.3907, 0.9205, -0.9205, -0.3907);
 // Rubbish: one cell (m) a piece at most.
 const JUNK_CELL_M: f32 = 1.1;
 // How the gather field moves the mats (`floating_at`'s `heap`): a wall's pull and how far it
@@ -915,6 +921,18 @@ const GATHER_SHUT: f32 = 0.2;
 const GATHER_DOWN: f32 = 0.35;
 const GATHER_LANE: f32 = 0.42;
 const GATHER_MATS: f32 = 0.6;
+
+// The windrows' field at `a` across the wind and `b` along it (m): its rows run where it is
+// one half.
+fn windrow_field(a: f32, b: f32) -> f32 {
+    let wob = (value_noise2(vec2<f32>(b * 0.03, a * 0.04)) - 0.5) * 14.0;
+    return value_noise2(vec2<f32>(b * 0.025, (a + wob) * 0.12));
+}
+// The step (m) its slope is taken over.
+const WINDROW_STEP_M: f32 = 0.25;
+// How much of the water loose froth flecks cover, seen from afar (what their threshold
+// `smoothstep(0.67, 0.73, ..)` leaves of the noise).
+const FLECK_COVER: f32 = 0.12;
 
 fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, churn: f32, pixel: f32, gat: vec4<f32>) {
     sump = sc;
@@ -957,16 +975,24 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         // water, it doesn't hide it.
         algae = smoothstep(0.32 - 0.25 * heap, 0.62 - 0.2 * heap, fbm2(q2 * 0.018 + vec2<f32>(4.4, 2.0), 3)) * min(1.0, sc.x * 1.5);
         // Mats a few strides to tens of meters across, more in the lee of the banks.
-        let big = fbm2(q * 0.055, 3);
-        let mid = value_noise2(q * 0.3 + vec2<f32>(5.3, 2.2)) - 0.5;
-        let rag = (value_noise2(q * 1.7 + vec2<f32>(1.1, 8.3)) - 0.5) * fine_seen;
+        // (Each octave turned its own way: value noise is drawn on a square grid, and a mat's
+        // edge cut from it at one angle shows the squares from the air.)
+        let big = fbm2(TURN_A * q * 0.055, 3);
+        let mid = value_noise2(TURN_B * q * 0.3 + vec2<f32>(5.3, 2.2)) - 0.5;
+        let rag = (value_noise2(TURN_C * q * 1.7 + vec2<f32>(1.1, 8.3)) - 0.5) * fine_seen;
         let tear = (value_noise2(q * 9.0) - 0.5) * finer_seen;
         mat_field = big + 0.14 * mid + 0.07 * rag + 0.03 * tear + 0.1 * (1.0 - lee) + 0.08 * algae + GATHER_MATS * heap;
         mat_th = 0.75 - 0.28 * sc.x;
         // (Edge as sharp as the pixel lets it be: a mat's edge is a line of fronds.)
         let w = max(0.004, pixel * 0.6);
         // Holes of open water in it, where a fish rose or a coot went through.
-        let holes = smoothstep(0.7, 0.74, value_noise2(q * 0.6 + vec2<f32>(9.9, 3.3)) + 0.05 * rag) * (1.0 - smoothstep(0.0, 0.15, mat_field - mat_th - 0.05));
+        // (Round, each its own size, at jittered places: a threshold on the value noise cut
+        // them square, in a checkerboard seen from the air.)
+        let hc = stone_cell(q / HOLE_CELL_M + vec2<f32>(9.9, 3.3));
+        let hole_r = mix(0.1, 0.36, hash12(hc.id + vec2<f32>(2.9, 7.1))) * step(hash12(hc.id + vec2<f32>(6.3, 0.4)), 0.4);
+        let hole_w = max(0.03, pixel / HOLE_CELL_M * 0.7);
+        let holes = (1.0 - smoothstep(hole_r - hole_w, hole_r + hole_w, hc.d1 + 0.06 * rag)) * step(0.001, hole_r)
+            * (1.0 - smoothstep(0.0, 0.15, mat_field - mat_th - 0.05));
         let mat = smoothstep(mat_th - w, mat_th + w, mat_field) * (1.0 - holes);
         inside = smoothstep(mat_th, mat_th + 0.08, mat_field);
         // Streaks: the bloom's filaments, where the drift has gathered the fronds into lines.
@@ -1010,17 +1036,35 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
     if (sc.y > 0.0) {
         let a = dot(p, across);
         let b = dot(p, wind_dir);
-        let wob = (value_noise2(vec2<f32>(b * 0.03, a * 0.04)) - 0.5) * 14.0;
-        let rows = 1.0 - abs(2.0 * value_noise2(vec2<f32>(b * 0.025, (a + wob) * 0.12)) - 1.0);
-        // Lumpy, broken lines: clots of froth strung along them, gaps between.
-        let lump = value_noise2(p * 0.9 + vec2<f32>(t * 0.02, 0.0)) * 0.65 + value_noise2(p * 3.7) * 0.35 * fine_seen;
-        let wide = max(0.01, pixel * 0.15);
-        let row = smoothstep(0.93 - wide - 0.04 * sc.y, 0.96 + wide, rows) * smoothstep(0.35, 0.6, lump);
+        // A row is where the rows' field crosses its middle; how far off that line a place is
+        // (m) comes from the field's slope there, so a row stays a line of the same width
+        // where the field runs flat (cut from the field's value alone, it swelled into a pad
+        // tens of meters wide there).
+        let n0 = windrow_field(a, b);
+        let ga = (windrow_field(a + WINDROW_STEP_M, b) - n0) / WINDROW_STEP_M;
+        let gb = (windrow_field(a, b + WINDROW_STEP_M) - n0) / WINDROW_STEP_M;
+        let off_m = abs(n0 - 0.5) / max(length(vec2<f32>(ga, gb)), 0.004);
+        let half_w = (0.2 + 0.45 * sc.y) * (0.6 + 0.8 * value_noise2(TURN_B * p * 0.07 + vec2<f32>(3.7, 1.2)));
+        let edge = max(0.04, pixel * 0.8);
+        let line = 1.0 - smoothstep(half_w - edge, half_w + edge, off_m);
+        // Lumpy, broken lines: clots of froth strung along them, gaps between. (Its octaves
+        // turned, so the gaps are not cut square.)
+        let lump = value_noise2(TURN_A * p * 0.9 + vec2<f32>(t * 0.02, 0.0)) * 0.65 + value_noise2(TURN_C * p * 3.7) * 0.35 * fine_seen;
+        let row = line * smoothstep(0.3, 0.55, lump);
         // The froth catches on a mat's edge, a ragged tan rim.
-        let rim = 1.0 - smoothstep(0.0, 0.015 + pixel * 0.1, abs(mat_field - mat_th + 0.012));
+        // (Thin, and fainter from afar: a wide tan rim round every mat read from the air as
+        // the sand round a bank.)
+        let rim = (1.0 - smoothstep(0.0, 0.012 + pixel * 0.03, abs(mat_field - mat_th + 0.012))) * mix(0.35, 1.0, fine_seen);
         // The drift line: froth packed tight along the wall, broadest where the wind drives at it.
         let drift = (1.0 - smoothstep(0.15, 0.9 + 1.6 * gat.z, wall_d)) * (0.45 + 0.55 * gat.z) * gat.w;
-        scum = saturate(max(max(row, rim * smoothstep(0.35, 0.6, lump) * 0.5), drift * smoothstep(0.3, 0.5, lump)) * min(1.0, sc.y * 2.0));
+        // Where the rows' field runs flat the froth lies loose: flecks and clots strewn over
+        // a stretch of water, not a solid pad. Near, each fleck is drawn; from afar only how
+        // much of the water they cover (else they shimmer), a dirty tan cast on the water.
+        let loose = smoothstep(0.8, 0.97, 1.0 - abs(2.0 * n0 - 1.0)) * smoothstep(0.3, 0.65, fbm2(TURN_C * p * 0.035 + vec2<f32>(2.1, 6.6), 2) / 0.75);
+        let fleck_seen = 1.0 - smoothstep(0.06, 0.35, pixel);
+        let fleck_n = value_noise2(TURN_B * p * 2.3 + vec2<f32>(t * 0.03, 1.9)) * 0.7 + value_noise2(TURN_A * p * 6.1) * 0.3;
+        let fleck = mix(FLECK_COVER, smoothstep(0.67, 0.73, fleck_n), fleck_seen) * loose;
+        scum = saturate(max(max(max(row, fleck), rim * smoothstep(0.35, 0.6, lump) * 0.5), drift * smoothstep(0.3, 0.5, lump)) * min(1.0, sc.y * 2.0));
         scum *= 1.0 - smoothstep(0.1, 0.5, churn);
     }
 
@@ -1143,7 +1187,7 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         let hue = float_look.x;
         var weed_alb = mix(WEED_ALBEDO, WEED_YELLOW, saturate(hue));
         // (Silted over: a sump's weed carries its mud.)
-        weed_alb = mix(weed_alb, WEED_SILT, 0.3);
+        weed_alb = mix(weed_alb, WEED_SILT, 0.12);
         weed_alb = mix(weed_alb, WEED_ROT, saturate(-hue));
         // A mat's edge is a single layer of fronds over dark water; well inside they pile up.
         weed_alb *= mix(0.6, 1.0, float_look.w);
