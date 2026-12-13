@@ -2917,3 +2917,91 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/carroll27/sounds/151886/"
 author = "carroll27"
 # Sleepers (bed_turn): A wooden bed frame creaking.
+[[file]]
+path = "audio/foley/table/kidscasttechy_spoon_bowl_42812.ogg"
+url = "https://cdn.freesound.org/previews/42/42812_455898-hq.ogg"
+sha256 = "efded2cc12ccad7ca944d4a22e04bfa13e9604301cf63511c14278e5caa61523"
+license = "CC0-1.0"
+source = "https://freesound.org/people/KidsCastTechy/sounds/42812/"
+author = "KidsCastTechy"
+# Households at table (spoon_bowl): A wooden spoon stirring in a ceramic bowl.
+[[file]]
+path = "audio/foley/table/simosco_spoon_bowl_235573.ogg"
+url = "https://cdn.freesound.org/previews/235/235573_4258636-hq.ogg"
+sha256 = "79425651762b44540d9fb354e8017fb2a904e984682e26ba1e557c7e767f2f22"
+license = "CC0-1.0"
+source = "https://freesound.org/people/simosco/sounds/235573/"
+author = "simosco"
+# Households at table (spoon_bowl): A spoon clanking in a ceramic bowl.
+[[file]]
+path = "audio/foley/table/kessir_table_pots_264757.ogg"
+url = "https://cdn.freesound.org/previews/264/264757_4521595-hq.ogg"
+sha256 = "47148df6ddd873521985e8d024f06875f727d34b45fdf9305d55f333e24f60cc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kessir/sounds/264757/"
+author = "kessir"
+# Households at table (table_pots): Clay bowls and jugs set down and slid on a wooden table, a spoon scraping a bowl.
+[[file]]
+path = "audio/foley/table/kessir_table_pots_264760.ogg"
+url = "https://cdn.freesound.org/previews/264/264760_4521595-hq.ogg"
+sha256 = "9c0f33e2f1929f8832194cf8ca044b3d413b9df954c941e3401dcd73cc30fcab"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kessir/sounds/264760/"
+author = "kessir"
+# Households at table (table_pots): A ceramic bowl, bottle and jug handled on a table.
+[[file]]
+path = "audio/foley/table/davjanus_bowl_down_420440.ogg"
+url = "https://cdn.freesound.org/previews/420/420440_6893939-hq.ogg"
+sha256 = "9c8b310ef3dab5b64a7e58b44626eaa9cbe7616feaf68830084ae66334213365"
+license = "CC0-1.0"
+source = "https://freesound.org/people/davjanus/sounds/420440/"
+author = "davjanus"
+# Households at table (bowl_down): Plates set down on a wooden table.
+[[file]]
+path = "audio/foley/table/16gpanskazvonicek_jachym_ladle_pot_499097.ogg"
+url = "https://cdn.freesound.org/previews/499/499097_10822055-hq.ogg"
+sha256 = "b81b21c49c84966ad25b23b1d3e0ae0045dafada92d5c9b2e8745627a3cd3f9b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/16GPanskaZvonicek_Jachym/sounds/499097/"
+author = "16GPanskaZvonicek_Jachym"
+# Households at table (ladle_pot): Soup stirred and served.
+[[file]]
+path = "audio/foley/table/jamitch2_cup_down_344704.ogg"
+url = "https://cdn.freesound.org/previews/344/344704_5138426-hq.ogg"
+sha256 = "11c18376aa3a495a8544e63e24af6b911fe8c198834cb384daf55a06d4c02b2d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Jamitch2/sounds/344704/"
+author = "Jamitch2"
+# Households at table (cup_down): A mug set down on a table.
+[[file]]
+path = "audio/foley/table/splicesound_bench_scrape_188204.ogg"
+url = "https://cdn.freesound.org/previews/188/188204_1480854-hq.ogg"
+sha256 = "4c7cf1453c4760d2dbf0579c1984e2ca79c9ecb8e16d452d12fb62abeb4003df"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SpliceSound/sounds/188204/"
+author = "SpliceSound"
+# Households at table (bench_scrape): A wooden chair scraped on a wooden floor.
+[[file]]
+path = "audio/foley/table/speedygonzo_bench_scrape_257667.ogg"
+url = "https://cdn.freesound.org/previews/257/257667_3865966-hq.ogg"
+sha256 = "3abc225ca4cb6d83e2d4f15c1d960229437d14720f34639b750fb9bfa03d8df7"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/speedygonzo/sounds/257667/"
+author = "speedygonzo"
+# Households at table (bench_scrape): A squeaky chair on a wooden floor.
+[[file]]
+path = "audio/foley/table/robertwedderburn_bread_cut_487030.ogg"
+url = "https://cdn.freesound.org/previews/487/487030_4969501-hq.ogg"
+sha256 = "861c1a48a3a1c539d17957d4d0b8e935cc8f14665b7135ccccdf971cd1236349"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RobertWedderburn/sounds/487030/"
+author = "RobertWedderburn"
+# Households at table (bread_cut): A bread knife cutting a crusty loaf on a board.
+[[file]]
+path = "audio/foley/table/slave2thelight_slurp_157121.ogg"
+url = "https://cdn.freesound.org/previews/157/157121_2835342-hq.ogg"
+sha256 = "f5d3bc6e0124965c0f16f004f1debc0ebb7ca08b6fff52c4c8bce077a155a96c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Slave2theLight/sounds/157121/"
+author = "Slave2theLight"
+# Households at table (slurp): Slurping soup.

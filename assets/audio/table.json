@@ -1,0 +1,481 @@
+{
+ "_about": "Households at table takes (engine_audio::table): spoon_bowl, bowl_down, ladle_pot, cup_down, bench_scrape, bread_cut, slurp. Cut by scratchpad table/cut_table.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "spoon_bowl",
+   "calls": [
+    "spoon_bowl"
+   ],
+   "file": "audio/foley/table/kidscasttechy_spoon_bowl_42812.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 1.8,
+     "rms": 0.03801
+    },
+    {
+     "start": 1.8,
+     "end": 3.0,
+     "rms": 0.04525
+    },
+    {
+     "start": 3.0,
+     "end": 4.4,
+     "rms": 0.01825
+    }
+   ]
+  },
+  {
+   "species": "spoon_bowl",
+   "calls": [
+    "spoon_bowl"
+   ],
+   "file": "audio/foley/table/simosco_spoon_bowl_235573.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.485,
+     "end": 1.03,
+     "rms": 0.01787,
+     "snr": 43.2
+    },
+    {
+     "start": 3.585,
+     "end": 3.71,
+     "rms": 0.0125,
+     "snr": 40.1
+    },
+    {
+     "start": 4.075,
+     "end": 4.24,
+     "rms": 0.03537,
+     "snr": 49.1
+    },
+    {
+     "start": 7.655,
+     "end": 7.91,
+     "rms": 0.04526,
+     "snr": 51.3
+    },
+    {
+     "start": 8.105,
+     "end": 8.56,
+     "rms": 0.04653,
+     "snr": 51.5
+    }
+   ]
+  },
+  {
+   "species": "bowl_down",
+   "calls": [
+    "bowl_down"
+   ],
+   "file": "audio/foley/table/davjanus_bowl_down_420440.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.465,
+     "end": 0.69,
+     "rms": 0.02966,
+     "snr": 92.5
+    },
+    {
+     "start": 2.735,
+     "end": 2.95,
+     "rms": 0.0136,
+     "snr": 85.6
+    },
+    {
+     "start": 5.215,
+     "end": 5.49,
+     "rms": 0.04323,
+     "snr": 95.7
+    },
+    {
+     "start": 7.745,
+     "end": 8.0,
+     "rms": 0.02425,
+     "snr": 90.7
+    },
+    {
+     "start": 10.035,
+     "end": 10.32,
+     "rms": 0.03697,
+     "snr": 94.3
+    },
+    {
+     "start": 12.435,
+     "end": 12.74,
+     "rms": 0.05075,
+     "snr": 96.7
+    },
+    {
+     "start": 14.575,
+     "end": 14.89,
+     "rms": 0.01901,
+     "snr": 88.6
+    },
+    {
+     "start": 16.655,
+     "end": 16.94,
+     "rms": 0.02973,
+     "snr": 92.4
+    },
+    {
+     "start": 21.075,
+     "end": 21.48,
+     "rms": 0.02413,
+     "snr": 90.6
+    },
+    {
+     "start": 22.745,
+     "end": 23.0,
+     "rms": 0.02001,
+     "snr": 89.0
+    }
+   ]
+  },
+  {
+   "species": "bowl_down",
+   "calls": [
+    "bowl_down"
+   ],
+   "file": "audio/foley/table/kessir_table_pots_264757.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.725,
+     "end": 1.97,
+     "rms": 0.06094,
+     "snr": 47.0
+    },
+    {
+     "start": 17.195,
+     "end": 17.36,
+     "rms": 0.05384,
+     "snr": 44.0
+    },
+    {
+     "start": 17.945,
+     "end": 18.17,
+     "rms": 0.06993,
+     "snr": 46.5
+    },
+    {
+     "start": 18.265,
+     "end": 18.5,
+     "rms": 0.05306,
+     "snr": 43.8
+    },
+    {
+     "start": 20.995,
+     "end": 21.48,
+     "rms": 0.04659,
+     "snr": 43.8
+    },
+    {
+     "start": 32.285,
+     "end": 32.86,
+     "rms": 0.08031,
+     "snr": 47.9
+    },
+    {
+     "start": 34.205,
+     "end": 34.4,
+     "rms": 0.09331,
+     "snr": 49.1
+    },
+    {
+     "start": 37.635,
+     "end": 37.86,
+     "rms": 0.07814,
+     "snr": 47.2
+    },
+    {
+     "start": 37.965,
+     "end": 38.18,
+     "rms": 0.05728,
+     "snr": 44.5
+    },
+    {
+     "start": 40.075,
+     "end": 40.28,
+     "rms": 0.05921,
+     "snr": 45.5
+    },
+    {
+     "start": 41.515,
+     "end": 41.73,
+     "rms": 0.09687,
+     "snr": 49.4
+    },
+    {
+     "start": 43.385,
+     "end": 43.57,
+     "rms": 0.05515,
+     "snr": 44.7
+    }
+   ]
+  },
+  {
+   "species": "bowl_down",
+   "calls": [
+    "bowl_down"
+   ],
+   "file": "audio/foley/table/kessir_table_pots_264760.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 2.385,
+     "end": 2.9,
+     "rms": 0.03443,
+     "snr": 44.9
+    },
+    {
+     "start": 5.685,
+     "end": 6.385,
+     "rms": 0.02695,
+     "snr": 43.0
+    },
+    {
+     "start": 8.885,
+     "end": 9.12,
+     "rms": 0.01736,
+     "snr": 41.0
+    },
+    {
+     "start": 12.575,
+     "end": 13.02,
+     "rms": 0.03646,
+     "snr": 47.4
+    },
+    {
+     "start": 13.625,
+     "end": 14.27,
+     "rms": 0.04828,
+     "snr": 48.0
+    },
+    {
+     "start": 14.725,
+     "end": 15.425,
+     "rms": 0.04018,
+     "snr": 46.5
+    },
+    {
+     "start": 19.145,
+     "end": 19.59,
+     "rms": 0.03181,
+     "snr": 43.9
+    },
+    {
+     "start": 19.945,
+     "end": 20.15,
+     "rms": 0.03326,
+     "snr": 44.3
+    },
+    {
+     "start": 20.345,
+     "end": 20.63,
+     "rms": 0.03481,
+     "snr": 44.4
+    },
+    {
+     "start": 22.665,
+     "end": 23.23,
+     "rms": 0.0269,
+     "snr": 43.3
+    }
+   ]
+  },
+  {
+   "species": "ladle_pot",
+   "calls": [
+    "ladle_pot"
+   ],
+   "file": "audio/foley/table/16gpanskazvonicek_jachym_ladle_pot_499097.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.3,
+     "end": 4.6,
+     "rms": 0.00885
+    },
+    {
+     "start": 4.6,
+     "end": 7.5,
+     "rms": 0.00939
+    },
+    {
+     "start": 7.5,
+     "end": 10.6,
+     "rms": 0.00774
+    },
+    {
+     "start": 14.7,
+     "end": 18.0,
+     "rms": 0.00823
+    }
+   ]
+  },
+  {
+   "species": "cup_down",
+   "calls": [
+    "cup_down"
+   ],
+   "file": "audio/foley/table/jamitch2_cup_down_344704.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.285,
+     "end": 0.55,
+     "rms": 0.05232,
+     "snr": 94.3
+    },
+    {
+     "start": 2.935,
+     "end": 3.11,
+     "rms": 0.01896,
+     "snr": 85.5
+    },
+    {
+     "start": 9.675,
+     "end": 9.86,
+     "rms": 0.0244,
+     "snr": 87.7
+    },
+    {
+     "start": 12.535,
+     "end": 12.76,
+     "rms": 0.0205,
+     "snr": 86.2
+    }
+   ]
+  },
+  {
+   "species": "bench_scrape",
+   "calls": [
+    "bench_scrape"
+   ],
+   "file": "audio/foley/table/speedygonzo_bench_scrape_257667.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.75,
+     "end": 2.0,
+     "rms": 0.01355
+    },
+    {
+     "start": 2.95,
+     "end": 4.2,
+     "rms": 0.00633
+    },
+    {
+     "start": 4.85,
+     "end": 6.4,
+     "rms": 0.00948
+    },
+    {
+     "start": 6.9,
+     "end": 8.5,
+     "rms": 0.00489
+    },
+    {
+     "start": 8.8,
+     "end": 10.4,
+     "rms": 0.00448
+    }
+   ]
+  },
+  {
+   "species": "bench_scrape",
+   "calls": [
+    "bench_scrape"
+   ],
+   "file": "audio/foley/table/splicesound_bench_scrape_188204.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.5,
+     "rms": 0.02467
+    },
+    {
+     "start": 3.0,
+     "end": 4.2,
+     "rms": 0.032
+    },
+    {
+     "start": 6.0,
+     "end": 7.2,
+     "rms": 0.046
+    },
+    {
+     "start": 15.5,
+     "end": 16.7,
+     "rms": 0.03029
+    },
+    {
+     "start": 18.0,
+     "end": 19.2,
+     "rms": 0.03748
+    }
+   ]
+  },
+  {
+   "species": "bread_cut",
+   "calls": [
+    "bread_cut"
+   ],
+   "file": "audio/foley/table/robertwedderburn_bread_cut_487030.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.4,
+     "end": 2.9,
+     "rms": 0.06985
+    },
+    {
+     "start": 3.9,
+     "end": 5.4,
+     "rms": 0.07267
+    },
+    {
+     "start": 5.7,
+     "end": 7.2,
+     "rms": 0.05894
+    },
+    {
+     "start": 7.9,
+     "end": 9.4,
+     "rms": 0.06617
+    }
+   ]
+  },
+  {
+   "species": "slurp",
+   "calls": [
+    "slurp"
+   ],
+   "file": "audio/foley/table/slave2thelight_slurp_157121.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.4,
+     "rms": 0.00813
+    },
+    {
+     "start": 1.45,
+     "end": 2.8,
+     "rms": 0.00385
+    },
+    {
+     "start": 3.85,
+     "end": 5.2,
+     "rms": 0.00388
+    }
+   ]
+  }
+ ]
+}

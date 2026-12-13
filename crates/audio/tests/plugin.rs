@@ -3692,3 +3692,61 @@ fn the_priest_chants_mass_with_the_benches_full_and_only_in_a_church() {
         .set("pray", 0.0);
     assert!(heard(&mut app).is_empty());
 }
+
+#[test]
+fn a_household_at_table_is_heard_eating_and_saying_grace_but_not_in_church_or_far_off() {
+    use engine_world::Room;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 6.0)));
+    for (name, x) in [("village.cottage.hall", 0.0), ("village.church.nave", 14.0)] {
+        app.world.spawn((
+            Room::new(name, Vec3::new(3.0, 1.5, 2.5)),
+            Transform::from_xyz(x, 1.5, 0.0),
+        ));
+    }
+    let posed = |name: &str| {
+        let mut p = AnimationParams::default();
+        p.set(name, 1.0);
+        p
+    };
+    // Folk on the church's benches and someone sitting out in the field are no meal.
+    for x in [13.0, 15.0] {
+        app.world
+            .spawn((posed("sit"), Transform::from_xyz(x, 0.5, 0.0)));
+    }
+    app.world
+        .spawn((posed("sit"), Transform::from_xyz(-30.0, 0.5, 0.0)));
+    let heard = |app: &mut App| -> Vec<String> {
+        app.update();
+        let mut got: Vec<String> = app
+            .world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("table."))
+            .map(|c| c.name.clone())
+            .collect();
+        got.sort();
+        got
+    };
+    assert!(heard(&mut app).is_empty());
+    // The household sits down: the meal, and grace.
+    let diners: Vec<Entity> = (0..3)
+        .map(|k| {
+            app.world
+                .spawn((posed("sit"), Transform::from_xyz(-1.0 + k as f64, 0.5, 0.0)))
+                .id()
+        })
+        .collect();
+    assert_eq!(heard(&mut app), vec!["table.grace", "table.meal"]);
+    assert!(heard(&mut app).is_empty(), "one meal at a time");
+    // They get up: nothing more.
+    for d in diners {
+        app.world
+            .get_mut::<AnimationParams>(d)
+            .unwrap()
+            .set("sit", 0.0);
+    }
+    assert!(heard(&mut app).is_empty());
+}
