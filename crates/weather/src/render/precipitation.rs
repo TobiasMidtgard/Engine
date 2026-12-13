@@ -29,6 +29,66 @@ struct PrecipUniform {
     look: [f32; 4],
     splash: [f32; 4],
     bolt: [f32; 4],
+    sheet: [f32; 4],
+    sheet_fall: [f32; 4],
+    drip: [f32; 4],
+    flash: [f32; 4],
+    flash_to: [f32; 4],
+}
+
+/// Sides of a ring of rain sheets (`SHEET_PANELS` in the shader).
+const SHEET_PANELS: u32 = 16;
+/// The innermost ring's radius, m: where the box of drops thins out.
+const SHEET_FIRST_M: f32 = 13.0;
+/// How much a gust front thickens the rain it herds (1 = twice the rain at its crest).
+const GUST_CURTAINS: f32 = 0.8;
+/// Strings of run-off per spot of a roof's edge and drops in the air per string
+/// (`DRIP_STRINGS`, `DRIP_DROPS` in the shader).
+const DRIP_STRINGS: u32 = 2;
+const DRIP_DROPS: u32 = 4;
+/// Side of the cells a roof's edge is looked for in, m: about one dripping spot a meter of edge.
+const DRIP_CELL_M: f32 = 0.5;
+/// How far around the camera roofs' edges run, m.
+const DRIP_REACH_M: f32 = 18.0;
+/// A camera-relative water level that is under everything: no open water near.
+const NO_WATER: f32 = -1.0e6;
+
+/// How hard the roofs' edges run, 0..1, from the rain falling now (`rain`, 0..1) and how wet
+/// everything still is (`wetness`, 0..1): a roof goes on dripping a while after the rain.
+pub(crate) fn run_off(rain: f32, wetness: f32) -> f32 {
+    rain.max(0.3 * ((wetness - 0.35) / 0.65).clamp(0.0, 1.0))
+        .clamp(0.0, 1.0)
+}
+
+/// The level of open water around `origin` (the camera) relative to it, m, or [`NO_WATER`]:
+/// the highest surface found at the camera and a few points around it. Open water isn't in
+/// the renderer's top-down map of the highest surfaces, so without this splashes and run-off
+/// land on a canal's bed.
+fn water_level(world: &World, origin: DVec3) -> f32 {
+    let Some(water) = world.get_resource::<engine_world::Water>() else {
+        return NO_WATER;
+    };
+    let mut level = f64::NEG_INFINITY;
+    for (dx, dz) in [
+        (0.0, 0.0),
+        (9.0, 0.0),
+        (-9.0, 0.0),
+        (0.0, 9.0),
+        (0.0, -9.0),
+        (25.0, 25.0),
+        (-25.0, 25.0),
+        (25.0, -25.0),
+        (-25.0, -25.0),
+    ] {
+        if let Some(sample) = water.sample(origin + DVec3::new(dx, 0.0, dz)) {
+            level = level.max(sample.surface_height);
+        }
+    }
+    if level.is_finite() {
+        ((level - origin.y) as f32).max(NO_WATER)
+    } else {
+        NO_WATER
+    }
 }
 
 struct Gpu {
@@ -40,6 +100,9 @@ struct Gpu {
     snow: wgpu::RenderPipeline,
     splash: wgpu::RenderPipeline,
     bolt: wgpu::RenderPipeline,
+    sheet: wgpu::RenderPipeline,
+    drip: wgpu::RenderPipeline,
+    drip_splash: wgpu::RenderPipeline,
 }
 
 /// The rain/snow/lightning [`RenderFeature`].
@@ -51,6 +114,10 @@ pub struct PrecipitationFeature {
     flakes: u32,
     splashes: u32,
     segments: u32,
+    /// Rings of rain sheets drawn past the box of drops.
+    rings: u32,
+    /// Spots looked at for a roof's edge (a square of cells around the camera).
+    drip_sites: u32,
 }
 
 fn bind_group(
@@ -137,7 +204,10 @@ impl RenderFeature for PrecipitationFeature {
         let group = bind_group(device, &layout, &uniform, &segments.buffer);
         let shader = gpu.shader(
             "precipitation",
-            include_str!("../shaders/precipitation.wgsl"),
+            &super::shader_source(
+                "precipitation.wgsl",
+                include_str!("../shaders/precipitation.wgsl"),
+            ),
             true,
         );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -186,6 +256,9 @@ impl RenderFeature for PrecipitationFeature {
             snow: pipeline("snow", "vs_snow", "fs_snow", over),
             splash: pipeline("splashes", "vs_splash", "fs_splash", over),
             bolt: pipeline("lightning", "vs_bolt", "fs_bolt", additive),
+            sheet: pipeline("rain sheets", "vs_sheet", "fs_sheet", over),
+            drip: pipeline("roof run-off", "vs_drip", "fs_rain", over),
+            drip_splash: pipeline("run-off splashes", "vs_drip_splash", "fs_splash", over),
             uniform,
             segments,
             layout,
@@ -204,6 +277,8 @@ impl RenderFeature for PrecipitationFeature {
         self.flakes = 0;
         self.splashes = 0;
         self.segments = 0;
+        self.rings = 0;
+        self.drip_sites = 0;
         let settings = world
             .get_resource::<PrecipitationSettings>()
             .copied()
@@ -263,20 +338,84 @@ impl RenderFeature for PrecipitationFeature {
                 }
             }
         }
+        // The brightest flash's channel, for the rain it lights.
+        let (flash, flash_to) = world
+            .get_resource::<ActiveBolts>()
+            .and_then(|b| {
+                b.bolts
+                    .iter()
+                    .map(|bolt| (bolt.channel, bolt.brightness()))
+                    .max_by(|a, b| a.1.total_cmp(&b.1))
+            })
+            .filter(|(_, b)| *b > 0.01)
+            .map_or(([0.0; 4], [0.0; 4]), |(channel, b)| {
+                let from = (channel[0] - view.origin).as_vec3();
+                let to = (channel[1] - view.origin).as_vec3();
+                let candela = world
+                    .get_resource::<crate::lightning::Lightning>()
+                    .map_or(4.0e9, |l| l.flash_lumens)
+                    / (4.0 * std::f32::consts::PI);
+                (
+                    [from.x, from.y, from.z, candela * b],
+                    [to.x, to.y, to.z, 0.0],
+                )
+            });
         let cloud_base = state.cloud_base_m.max(150.0);
+        // Past the drops the rain is sheets, and the roofs' edges run while they are wet.
+        // `ENGINE_RAIN_SHEETS=off`: the rain as it was before the sheets, halos and run-off, for
+        // measuring what they cost.
+        static PLAIN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let plain = *PLAIN
+            .get_or_init(|| std::env::var_os("ENGINE_RAIN_SHEETS").is_some_and(|v| v == "off"));
+        let rings = if settings.sheets && !plain && !snowing && rain > 0.02 {
+            settings.sheet_rings.min(8)
+        } else {
+            0
+        };
+        let wetness = world
+            .get_resource::<engine_world::SurfaceLayers>()
+            .map_or(0.0, |s| s.sample(view.origin).wetness);
+        let run_off = if settings.run_off && !plain && snow_share == 0.0 {
+            run_off(rain, wetness)
+        } else {
+            0.0
+        };
+        let drip_side = (2.0 * DRIP_REACH_M / DRIP_CELL_M).round() as u32;
 
         let u = PrecipUniform {
             area: [size.x, size.y, size.z, settings.shutter_s.max(0.0)],
             wrap,
             velocity: [wind.x, -fall, wind.z, settings.drop_width_m.max(0.0002)],
             look: [0.32, 1.0, 0.3, (t % 3600.0) as f32],
-            splash: [9.0, 0.06, 0.02, 0.0],
+            splash: [
+                settings.splash_radius_m.clamp(2.0, 40.0),
+                0.06,
+                0.02,
+                water_level(world, view.origin),
+            ],
             bolt: [
                 BOLT_COLOR[0] * BOLT_LUMINANCE,
                 BOLT_COLOR[1] * BOLT_LUMINANCE,
                 BOLT_COLOR[2] * BOLT_LUMINANCE,
                 cloud_base,
             ],
+            sheet: [
+                0.5 * (0.35 + 0.65 * rain),
+                // Rain's own haze is about 0.25 R^0.63 per km (Atlas 1953), a view of a mile
+                // in a cloudburst; drawn stronger, as a downpour is remembered.
+                0.0004 * mm.powf(0.63) * rain_share * settings.spray.max(0.0),
+                SHEET_FIRST_M,
+                fall * settings.shutter_s.max(0.0) * 1.5,
+            ],
+            sheet_fall: [
+                ((fall as f64 * t) % 4096.0) as f32,
+                GUST_CURTAINS,
+                (rain * 1.5).min(1.0),
+                (state.cloud_base_m as f64 - view.origin.y).max(30.0) as f32,
+            ],
+            drip: [run_off, DRIP_REACH_M, DRIP_CELL_M, rings as f32],
+            flash,
+            flash_to,
         };
         let Some(g) = &mut self.gpu else { return };
         gpu.queue
@@ -291,6 +430,12 @@ impl RenderFeature for PrecipitationFeature {
         self.flakes = flakes;
         self.splashes = splashes;
         self.segments = (segs.len() / 3) as u32;
+        self.rings = rings;
+        self.drip_sites = if run_off > 0.02 {
+            drip_side * drip_side
+        } else {
+            0
+        };
     }
 
     fn draw(&self, phase: RenderPhase, pass: &mut wgpu::RenderPass<'_>, _ctx: &FrameContext) {
@@ -299,10 +444,21 @@ impl RenderFeature for PrecipitationFeature {
         }
         let Some(g) = &self.gpu else { return };
         pass.set_bind_group(1, &g.group, &[]);
+        // Far to near: the sheets from the outermost ring in, then what falls close by.
+        if self.rings > 0 {
+            pass.set_pipeline(&g.sheet);
+            for ring in (0..self.rings).rev() {
+                pass.draw(0..SHEET_PANELS * 6, ring..ring + 1);
+            }
+            // The lamps' halos in the rainy air, over all of it.
+            pass.draw(0..SHEET_PANELS * 6, self.rings..self.rings + 1);
+        }
         for (pipeline, count) in [
             (&g.bolt, self.segments),
             (&g.splash, self.splashes),
+            (&g.drip_splash, self.drip_sites * DRIP_STRINGS),
             (&g.snow, self.flakes),
+            (&g.drip, self.drip_sites * DRIP_STRINGS * DRIP_DROPS),
             (&g.rain, self.drops),
         ] {
             if count > 0 {
@@ -313,14 +469,17 @@ impl RenderFeature for PrecipitationFeature {
     }
 
     fn stats(&self) -> engine_render::FeatureStats {
-        let instances = self.drops + self.flakes + self.splashes + self.segments;
+        let drips = self.drip_sites * DRIP_STRINGS * (DRIP_DROPS + 1);
+        let instances = self.drops + self.flakes + self.splashes + self.segments + drips;
         engine_render::FeatureStats {
             draw_calls: [self.drops, self.flakes, self.splashes, self.segments]
                 .iter()
                 .filter(|c| **c > 0)
-                .count() as u32,
-            instances,
-            triangles: instances as u64 * 2,
+                .count() as u32
+                + self.rings
+                + if drips > 0 { 2 } else { 0 },
+            instances: instances + self.rings,
+            triangles: instances as u64 * 2 + (self.rings * SHEET_PANELS) as u64 * 2,
             culled: 0,
         }
     }
@@ -331,6 +490,49 @@ impl RenderFeature for PrecipitationFeature {
             "flakes": self.flakes,
             "splashes": self.splashes,
             "bolt_segments": self.segments,
+            "sheet_rings": self.rings,
+            "run_off_sites": self.drip_sites,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn roofs_run_in_the_rain_and_drip_on_while_they_are_wet() {
+        assert_eq!(run_off(0.0, 0.0), 0.0);
+        // A storm runs them hard, whatever the ground remembers.
+        assert!(run_off(0.97, 0.2) > 0.9);
+        // The rain is over and everything is still soaked: a slow drip.
+        let after = run_off(0.0, 1.0);
+        assert!(after > 0.2 && after < 0.4, "{after}");
+        // Nearly dry again: nothing.
+        assert_eq!(run_off(0.0, 0.3), 0.0);
+    }
+
+    #[test]
+    fn open_water_near_the_camera_gives_its_level() {
+        struct Lake;
+        impl engine_world::WaterQuery for Lake {
+            fn sample(&self, p: DVec3) -> Option<engine_world::WaterSample> {
+                // A canal east of x = 5, its surface at 2 m.
+                (p.x > 5.0).then_some(engine_world::WaterSample {
+                    surface_height: 2.0,
+                    depth: 3.0,
+                    velocity: Vec3::ZERO,
+                    normal: Vec3::Y,
+                })
+            }
+        }
+        let mut world = World::new();
+        assert_eq!(water_level(&world, DVec3::ZERO), NO_WATER);
+        world.insert_resource(engine_world::Water(std::sync::Arc::new(Lake)));
+        // Standing on a deck at 3.5 m beside it: the water lies 1.5 m below the eye.
+        let level = water_level(&world, DVec3::new(0.0, 3.5, 0.0));
+        assert!((level + 1.5).abs() < 1e-5, "{level}");
+        // Far from any water.
+        assert_eq!(water_level(&world, DVec3::new(-200.0, 3.5, 0.0)), NO_WATER);
     }
 }

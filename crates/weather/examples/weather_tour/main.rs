@@ -468,9 +468,15 @@ fn main() {
     let mut app = App::new();
     app.world.resource_mut::<EngineConfig>().headless = true;
     {
+        // `TOUR_SIZE=2560x1440` for pictures at a monitor's size (slow without a GPU).
+        let size = std::env::var("TOUR_SIZE").ok().and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?))
+        });
+        let (width, height) = size.unwrap_or((960, 540));
         let mut win = app.world.resource_mut::<Window>();
-        win.width = 960;
-        win.height = 540;
+        win.width = width;
+        win.height = height;
     }
     app.world
         .resource_mut::<Time>()

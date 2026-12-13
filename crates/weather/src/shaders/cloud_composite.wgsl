@@ -11,6 +11,7 @@ struct Celestial {
     pole: vec4<f32>,       // celestial north pole direction, sidereal angle (rad)
     params: vec4<f32>,     // star brightness (0 by day), rainbow sunlight (lux), march texel size (uv)
     veil: vec4<f32>,       // falling rain or snow veils from x (m), fully from y (m) (as the march)
+    flash: vec4<f32>,      // a lightning flash inside the cloud: camera-relative position (m), intensity (cd; 0 = none)
 };
 
 @group(1) @binding(0) var<uniform> sky: Celestial;
@@ -238,6 +239,38 @@ fn fog_in_front(dir: vec3<f32>, pixel: vec2<f32>, far: f32) -> vec4<f32> {
     return limit_fog_opacity(fog);
 }
 
+// How far the channel's light spreads inside the cloud before it leaves it, m: the glow's core.
+const FLASH_SPREAD_M: f32 = 250.0;
+// How much of the flash's light a cloud sends on toward the eye: nearly all of it, many
+// times scattered (a lit cloud is the brightest thing in a storm after the channel itself).
+const FLASH_ON_CLOUD: f32 = 6.0;
+// How fast the cloud swallows the flash's light with distance, per m.
+const FLASH_FADE: f32 = 0.00045;
+
+// How much of the lit cloud the rain before it hides.
+const FLASH_RAIN_HIDES: f32 = 0.6;
+
+// A lightning flash's light on cloud or rain at camera-relative `p` (pre-exposed, for a
+// fully opaque cloud): the light diffuses through kilometers of droplets, so the whole base
+// around the channel glows and the towers beside it stand out lit from within.
+fn flash_at(p: vec3<f32>) -> vec3<f32> {
+    let to_flash = sky.flash.xyz - p;
+    let d2 = dot(to_flash, to_flash);
+    return pre_expose(vec3<f32>(0.75, 0.82, 1.0) * sky.flash.w / (d2 + FLASH_SPREAD_M * FLASH_SPREAD_M)
+        * exp(-sqrt(d2) * FLASH_FADE) * (FLASH_ON_CLOUD / (4.0 * PI)));
+}
+
+// The flash on what the march found along `dir`: its cloud (from the cloud's front, a little
+// inside) and the rain falling in front of it. Added here each frame at full strength: the
+// march's own picture is gathered over many frames and a stroke lasts a few.
+fn flash_glow(dir: vec3<f32>, uv: vec2<f32>, through: f32, depth: vec4<f32>) -> vec3<f32> {
+    if (sky.flash.w <= 0.0 || through >= 0.999) { return vec3<f32>(0.0); }
+    let covered = 1.0 - through;
+    let rain = min(1.0 - exp(-depth.z), covered);
+    // (The channel's glow in the rain round it is the precipitation's: `flash_through_rain`.)
+    return flash_at(dir * (cloud_span(uv).x * 1000.0 + 150.0)) * (covered - rain * FLASH_RAIN_HIDES);
+}
+
 @vertex
 fn vs_sky(@builtin(vertex_index) i: u32) -> FullscreenOut {
     return fullscreen_vertex(i, 0.0);
@@ -257,6 +290,7 @@ fn fs_sky(in: FullscreenOut) -> @location(0) vec4<f32> {
         let rain = 1.0 - exp(-textureSampleLevel(cloud_depth, linear_clamp, in.uv, 0.0).z);
         c += pre_expose(rainbow(dir, sky.sun.xyz) * sky.params.y) * rain;
     }
+    c += flash_glow(dir, in.uv, cl.a, textureSampleLevel(cloud_depth, linear_clamp, in.uv, 0.0));
     // Rain or snow thick enough to hide the distance hides the fog beyond it too: in front of
     // the veil lies the fog out to where it is half opaque. Without it a snowfall's grey sky
     // took the far fog's color and the hills, veiled by the snow, stood out against it.
@@ -287,6 +321,7 @@ fn fs_sky_over(in: FullscreenOut) -> @location(0) vec4<f32> {
     if (sky.params.y > 0.0) {
         c += pre_expose(rainbow(dir, sky.sun.xyz) * sky.params.y) * (1.0 - exp(-depth.z));
     }
+    c += flash_glow(dir, in.uv, cl.a, depth);
     let w = veil_weight(1.0 - exp(-depth.z));
     if (w > 0.0) {
         let back_km = textureSampleLevel(clear_sky, linear_clamp, in.uv, 0.0).a;

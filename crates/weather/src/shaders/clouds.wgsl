@@ -202,6 +202,14 @@ fn near_share(p: vec3<f32>) -> f32 {
     return 1.0 - clouds.far.z * t * t * (3.0 - 2.0 * t);
 }
 
+// Whether the march itself lights the cloud with a lightning flash. Not on screen: the screen's
+// march fills one pixel in sixteen a frame and a stroke is over in three, so the flash showed
+// as a few specks, if at all, and then lingered. There the composite adds it each frame
+// (`flash_glow` in cloud_composite.wgsl); the environment map keeps it here.
+var<private> flash_in_march: bool = true;
+
+// How much of its blue the sky's light loses on its way down through a deep deck.
+const DEEP_GREY: f32 = 0.35;
 // How much more cloud than the light march samples shades a point (see march_clouds).
 const SELF_SHADOW: f32 = 2.0;
 
@@ -267,6 +275,10 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
     let ground_tint = mix(vec3(dot(albedo, vec3<f32>(0.2126, 0.7152, 0.0722))), albedo, 0.4);
     let ground_sun = ground_tint * key * saturate(ldir.y) * INV_PI;
     let ground_sky = ground_tint * sky * 0.4;
+    // The sky's light that has come down through a deep deck: scattered so often on the way
+    // that little of its blue is left. Taken at full blue, a thundercloud's base at dusk was
+    // navy and the rain under it fell from a blue sky.
+    let sky_through = mix(sky, vec3<f32>(dot(sky, vec3<f32>(0.2126, 0.7152, 0.0722))), DEEP_GREY);
     let fill = frame.ambient.rgb * clouds.shadow.z;
 
     // Big strides through empty air; on touching cloud, step back and walk it finely. Steps
@@ -371,7 +383,8 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
             // Rain clouds have dark bellies.
             let belly = 1.0 - 0.55 * saturate(w.b * 6.0) * (1.0 - h01);
             let cover = saturate(w.r * 1.2);
-            let ground_below = ground_sun * (1.0 - 0.85 * cover) + ground_sky * (1.0 - 0.5 * cover);
+            // Under the deck the ground gets what the deck lets through, of the sky as of the sun.
+            let ground_below = (ground_sun + ground_sky) * (1.0 - 0.85 * cover);
             // The ambient fill is light from all around: a cloud scattering nearly all it gets
             // shines with it as fog does (darkening it made night decks several times darker
             // than the fog under them).
@@ -388,10 +401,10 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
             let sky_seen = mix(0.3, 1.0, exp(-1.5 * above));
             var s = key * light * powder * mix(belly, 1.0, 0.4)
                 + mix(ground_below, sky * sky_seen, sqrt(h01)) * belly * (0.5 + 0.5 * h01) + fill
-                + sky * (1.0 - sqrt(h01)) * mix(belly, 1.0, 0.4) / (1.0 + 0.11 * od);
+                + sky_through * (1.0 - sqrt(h01)) * mix(belly, 1.0, 0.4) / (1.0 + 0.11 * od);
             // Lightning lights the cloud from inside: the light diffuses through kilometers of
             // droplets, so the whole cloud base around the channel glows.
-            if (clouds.flash.w > 0.0) {
+            if (clouds.flash.w > 0.0 && flash_in_march) {
                 let to_flash = clouds.flash.xyz - p;
                 let d2 = dot(to_flash, to_flash);
                 s += vec3<f32>(0.75, 0.82, 1.0) * clouds.flash.w / (d2 + 90000.0)
@@ -713,6 +726,7 @@ struct MarchSlot {
 fn fs_march(in: FullscreenOut) -> MarchOut {
     let px = floor(in.position.xy) * slot.offset.z + slot.offset.xy + 0.5;
     let dir = camera_dir(px / slot.size.xy);
+    flash_in_march = false;
     let r = clouds_and_rain(dir, i32(clouds.light.w), i32(clouds.light_dir.w), ign(px));
     var out: MarchOut;
     out.color = vec4<f32>(min(pre_expose(r.radiance), vec3(60000.0)), r.transmittance);

@@ -4,6 +4,7 @@ pub mod api;
 pub mod climate;
 pub mod cloudmap;
 pub mod demo;
+pub mod gusts;
 pub mod lightning;
 pub mod presets;
 pub mod render;
@@ -121,6 +122,7 @@ impl Plugin for WeatherPlugin {
                 (
                     sky::sky_system,
                     sim::weather_system,
+                    gusts::gust_system,
                     cloudmap::cloud_map_system,
                     surface::ground_system,
                     lightning::lightning_system,
@@ -245,6 +247,11 @@ mod tests {
         assert!(out["precipitation_mm_h"].as_f64().unwrap() > 1.0, "{out}");
         let surface = w.resource::<SurfaceLayers>();
         assert!(surface.sample(engine_core::math::DVec3::ZERO).wetness > 0.5);
+        // The clouds the renderer draws came along, with no frame run since.
+        let map = w.resource::<CloudMap>();
+        assert!((map.built_at_s - w.resource::<WeatherSim>().time_s).abs() < 1e-6);
+        let covered = map.texels.iter().filter(|t| t[0] > 100).count();
+        assert!(covered * 3 > map.texels.len(), "{covered} texels overcast");
 
         let t = call_api(w, "weather.time", json!({"hour": 18.5})).unwrap();
         assert_eq!(t["hour"], 18.5);
@@ -265,6 +272,29 @@ mod tests {
                 .len()
                 == 9
         );
+    }
+
+    #[test]
+    fn lightning_strikes_at_once_while_time_stands_still() {
+        let mut app = app();
+        app.update_n(2);
+        let w = &mut app.world;
+        let out = call_api(
+            w,
+            "weather.lightning",
+            json!({"at": [40, 0, -60], "now": true}),
+        )
+        .unwrap();
+        assert_eq!(out["struck"], true, "{out}");
+        // No frame has run since: the bolt stands, at its brightest, and its light is lit.
+        let bolts = w.resource::<crate::lightning::ActiveBolts>();
+        assert_eq!(bolts.bolts.len(), 1);
+        let bolt = &bolts.bolts[0];
+        assert!(bolt.ground && !bolt.segments.is_empty());
+        assert!(bolt.brightness() > 0.5, "{}", bolt.brightness());
+        let light = bolt.light.expect("a flash has a light");
+        let lit = w.get::<engine_render::PointLight>(light).expect("spawned");
+        assert!(lit.intensity_lm > 1.0e9, "{}", lit.intensity_lm);
     }
 
     #[test]

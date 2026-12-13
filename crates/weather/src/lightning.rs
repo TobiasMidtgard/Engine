@@ -59,6 +59,8 @@ pub struct Bolt {
     pub light_at: DVec3,
     /// Where the flash lights the cloud from inside (the channel spreads out there).
     pub cloud_at: DVec3,
+    /// The channel's two ends, from the cloud down: the line its light on the rain comes from.
+    pub channel: [DVec3; 2],
     pub age_s: f32,
     pub life_s: f32,
     pub intensity: f32,
@@ -343,7 +345,8 @@ pub(crate) fn lightning_system(
                 Transform::from_translation(light_at),
                 PointLight {
                     color: [0.75, 0.82, 1.0],
-                    intensity_lm: 0.0,
+                    // The first stroke is at its brightest as it strikes.
+                    intensity_lm: params.flash_lumens * intensity,
                     range: 9000.0,
                     radius: 30.0,
                 },
@@ -353,6 +356,7 @@ pub(crate) fn lightning_system(
             segments,
             light_at,
             cloud_at: inside,
+            channel: [top, if to_ground { hit } else { inside }],
             age_s: 0.0,
             life_s: 0.55,
             intensity,
@@ -441,6 +445,7 @@ mod tests {
             segments: Vec::new(),
             light_at: DVec3::ZERO,
             cloud_at: DVec3::ZERO,
+            channel: [DVec3::ZERO; 2],
             age_s: 0.0,
             life_s: 0.5,
             intensity: 1.0,

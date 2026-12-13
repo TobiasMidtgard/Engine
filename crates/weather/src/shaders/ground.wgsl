@@ -101,6 +101,50 @@ fn reflect_scene(start: vec3<f32>, dir: vec3<f32>, steps: i32) -> vec4<f32> {
     return vec4<f32>(0.0);
 }
 
+// What the screen shows far off along `dir` (the pixel the direction itself falls on), for a
+// reflection that met nothing close by: the sky between the houses at a lane's end as the
+// picture has it, rain and dusk and all, or the house front that closes the lane. Alpha 0
+// where that is off screen.
+fn reflect_far(dir: vec3<f32>) -> vec4<f32> {
+    let clip = frame.view_proj * vec4<f32>(dir, 0.0);
+    if (clip.w <= 1e-4) { return vec4<f32>(0.0); }
+    let ndc = clip.xy / clip.w;
+    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+    if (any(uv < vec2(0.0)) || any(uv > vec2(1.0))) { return vec4<f32>(0.0); }
+    let size = vec2<f32>(textureDimensions(scene_color));
+    let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+    return vec4<f32>(textureLoad(scene_color, vec2<i32>(uv * size), 0).rgb, smoothstep(0.0, 0.08, edge));
+}
+
+// How much of the sky a reflection leaving camera-relative `start` along `dir` reaches, from
+// the top-down height map: 0 where a house or a wall stands in its way within 40 m. A puddle
+// in a lane whose reflection missed the screen showed the open sky's horizon, far brighter
+// than the walls really round it: pale sheets like snow along every lane in the rain.
+fn reflection_reaches_sky(start: vec3<f32>, dir: vec3<f32>) -> f32 {
+    if (frame.sky_occlusion_params.x < 0.5) { return 1.0; }
+    let size = vec2<f32>(textureDimensions(sky_occlusion_map));
+    var open = 1.0;
+    var t = 1.2;
+    for (var i = 0; i < 6; i++) {
+        let q = start + dir * t;
+        let c = frame.sky_occlusion * vec4<f32>(q.x, 0.0, q.z, 1.0);
+        if (max(abs(c.x), abs(c.y)) >= 0.98) { break; }
+        let uv = c.xy * vec2<f32>(0.5, -0.5) + 0.5;
+        let top = textureLoad(sky_occlusion_map, vec2<i32>(uv * size), 0);
+        if (top < 1.0) {
+            // How far the highest surface there stands over the ray, m.
+            let over = (c.z - top) * frame.sky_occlusion_params.w - q.y;
+            open = min(open, 1.0 - smoothstep(0.0, 0.25 * t, over));
+        }
+        t *= 2.0;
+    }
+    return open;
+}
+
+// How thick the spray over a surface in a downpour is when looked at straight down (optical
+// depth): a hand's height of fine drops.
+const SPRAY_DEPTH: f32 = 0.05;
+
 // Water's own roughness (GGX alpha): calm standing water, a little blurred by ripples.
 const WATER_ALPHA: f32 = 0.03;
 
@@ -199,7 +243,20 @@ fn fs_ground(in: FullscreenOut) -> @location(0) vec4<f32> {
         let surface = snow_m * (0.7 + 0.6 * value_noise2(pos * 1.3));
         buried = 1.0 - smoothstep(surface * 0.8, surface, ground.x);
     }
-    if (n.y < 0.75 && buried < 0.01) { discard; }
+    // In a downpour the drops shatter on whatever they hit, and a low spray stands over roofs,
+    // decks and stone: pale against anything dark, thickest where the eye looks along the
+    // surface, and dancing. Up close the splashes themselves show instead.
+    var spray = 0.0;
+    let downpour = smoothstep(0.55, 1.0, fx.rain.x);
+    if (downpour > 0.0 && n.y > 0.45) {
+        let dist = length(rel);
+        let along = max(dot(-rel / max(dist, 1e-3), n), 0.06);
+        let dance = 0.55 + 0.9 * value_noise2(pos * 7.0 + vec2<f32>(fx.rain.y * 5.0, fx.rain.y * 3.1));
+        let layer = 1.0 - exp(-SPRAY_DEPTH * dance / along);
+        spray = downpour * layer * smoothstep(0.45, 0.7, n.y) * smoothstep(3.0, 10.0, dist)
+            * sky_map_visibility(rel, vec3<f32>(0.0, 1.0, 0.0));
+    }
+    if (n.y < 0.75 && buried < 0.01 && spray < 0.004) { discard; }
     let flat_ground = smoothstep(0.85, 0.97, n.y);
 
     // Standing water: the shore runs where the simulated water depth meets the ground's small
@@ -218,11 +275,11 @@ fn fs_ground(in: FullscreenOut) -> @location(0) vec4<f32> {
     // Wetness and snow the renderer didn't already give the surface: it shades materials that
     // take weather from the same ground state, per pixel (`surface_weather`).
     let applied = surface_weather(rel);
-    let extra_wet = saturate(max(cov.r, damp) - applied.x);
+    let extra_wet = saturate(max(cov.r, damp) - applied.x) * step(0.75, n.y);
     let applied_snow = saturate(applied.z * SURFACE_SNOW_SCALE_M * 10.0);
     let lying = saturate(saturate(snow_m * 10.0) - applied_snow) * smoothstep(0.75, 0.9, n.y);
     let extra_snow = max(lying, buried);
-    if (water < 0.003 && extra_wet < 0.01 && extra_snow < 0.01) { discard; }
+    if (water < 0.003 && extra_wet < 0.01 && extra_snow < 0.01 && spray < 0.004) { discard; }
 
     let base = textureLoad(scene_color, px, 0).rgb;
     var col = base * (1.0 - 0.4 * extra_wet);
@@ -242,9 +299,15 @@ fn fs_ground(in: FullscreenOut) -> @location(0) vec4<f32> {
         let fresnel = 0.02 + 0.98 * pow(1.0 - cos_v, 5.0);
         // The sky (from the environment map) where the reflection leaves the screen, dimmed
         // under cover.
-        var reflection = pre_expose(sample_env(refl)) * sky_map_visibility(rel, vec3<f32>(0.0, 1.0, 0.0));
+        // Where a wall stands in the reflection's way it shows that wall, not the sky: about
+        // as bright as the ground around the puddle is.
+        let open = reflection_reaches_sky(rel + wn * 0.05, refl);
+        var reflection = mix(base * 0.8, pre_expose(sample_env(refl)), open)
+            * sky_map_visibility(rel, vec3<f32>(0.0, 1.0, 0.0));
         let steps = i32(fx.params.x);
         if (steps > 0) {
+            let far = reflect_far(refl);
+            reflection = mix(reflection, far.rgb, far.a);
             let hit = reflect_scene(rel + wn * 0.02, refl, steps);
             reflection = mix(reflection, hit.rgb, hit.a);
         }
@@ -264,6 +327,11 @@ fn fs_ground(in: FullscreenOut) -> @location(0) vec4<f32> {
         let lit = (sky_ambient(sn) * sky_map_visibility(rel, sn) + sun) * 0.9;
         let grain = 0.85 + 0.15 * value_noise2(pos * 6.0);
         col = mix(col, pre_expose(lit) * grain, extra_snow);
+    }
+    if (spray > 0.0) {
+        // Lit by the sky like the falling rain.
+        let lit = sample_env(vec3<f32>(0.0, 1.0, 0.0)) * 0.6 + sky_ambient(vec3<f32>(0.0, 1.0, 0.0)) * INV_PI * 0.4;
+        col = mix(col, pre_expose(lit), spray);
     }
     return vec4<f32>(min(col, vec3(60000.0)), 1.0);
 }

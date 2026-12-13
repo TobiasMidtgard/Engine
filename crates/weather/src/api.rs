@@ -2,7 +2,7 @@
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
-use engine_world::{FocusPoints, HeatField, SurfaceLayers, WeatherState};
+use engine_world::{FocusPoints, HeatField, SurfaceLayers, WeatherState, WindField};
 use serde_json::{Value, json};
 
 use crate::climate::Climate;
@@ -174,6 +174,9 @@ pub fn advance(world: &mut World, seconds: f32, with_clock: bool) {
             sim::step(&mut sim, &mut weather, &climate, focus, hour, day, step_s);
             sim::write_state(&sim, &mut world.resource_mut::<WeatherState>());
         });
+        // The gust fronts come up (or die down) with the weather that was run in.
+        let state = world.resource::<WeatherState>().clone();
+        crate::gusts::drive(&mut world.resource_mut::<WindField>().waves, &state, step_s);
         *world.resource_mut::<Weather>() = weather;
         let params = *world.resource::<GroundWeather>();
         let state = world.resource::<WeatherState>().clone();
@@ -194,6 +197,12 @@ pub fn advance(world: &mut World, seconds: f32, with_clock: bool) {
             *world.resource_mut::<GroundCache>() = cache;
         });
     }
+    // The clouds the renderer draws, as the weather now is. Their own system rebuilds the map
+    // off the frame as time passes, and not at all while the world's time stands still (an
+    // editor's stills of a storm had a clear sky over the rain).
+    world.resource_scope(|world, mut map: Mut<crate::cloudmap::CloudMap>| {
+        crate::cloudmap::build(&mut map, world.resource::<WeatherSim>());
+    });
 }
 
 pub(crate) fn register(app: &mut App) {
@@ -422,8 +431,9 @@ pub(crate) fn register(app: &mut App) {
     .register_api(
         "weather.lightning",
         "Strike lightning at a world position (x, y, z); y is ignored, it hits the ground or \
-         the tallest thing there.",
-        r#"{"at": [120, 0, 140]}"#,
+         the tallest thing there. now: strike at once, also while the world's time stands \
+         still (the flash then stays at its brightest: a still picture of it).",
+        r#"{"at": [120, 0, 140], "now": false}"#,
         |world, args| {
             let at = args
                 .get("at")
@@ -435,6 +445,13 @@ pub(crate) fn register(app: &mut App) {
                 .resource_mut::<StrikeRequests>()
                 .0
                 .push(DVec3::new(v[0], v[1], v[2]));
+            if args.get("now").and_then(Value::as_bool).unwrap_or(false) {
+                world
+                    .run_system_cached(crate::lightning::lightning_system)
+                    .map_err(|e| format!("The strike could not be made: {e}"))?;
+                world.flush();
+                return Ok(json!({ "struck": true }));
+            }
             Ok(json!({ "queued": true }))
         },
     );

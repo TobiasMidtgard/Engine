@@ -109,6 +109,18 @@ pub struct PrecipitationSettings {
     pub shutter_s: f32,
     /// Draw lightning bolts.
     pub bolts: bool,
+    /// Splashes land within this distance of the camera, m.
+    pub splash_radius_m: f32,
+    /// Rain past the box of drops, as sheets of streaks and spray in rings around the camera.
+    pub sheets: bool,
+    /// Rings of sheets: the first at 13 m, each 1.8 times further than the last (6 reach 250 m,
+    /// where the clouds' veil of far rain takes over).
+    pub sheet_rings: u32,
+    /// How much the spray of a downpour greys the distance (1 = a street's far end fades in a
+    /// cloudburst, 0 = streaks only).
+    pub spray: f32,
+    /// Water runs off roof edges in strings of drops while it rains and for a while after.
+    pub run_off: bool,
 }
 
 impl Default for PrecipitationSettings {
@@ -117,11 +129,16 @@ impl Default for PrecipitationSettings {
             enabled: true,
             max_drops: 100_000,
             max_flakes: 120_000,
-            max_splashes: 3_000,
+            max_splashes: 9_000,
             area_m: 30.0,
             drop_width_m: 0.0025,
             shutter_s: 1.0 / 30.0,
             bolts: true,
+            splash_radius_m: 14.0,
+            sheets: true,
+            sheet_rings: 6,
+            spray: 1.0,
+            run_off: true,
         }
     }
 }
@@ -158,7 +175,9 @@ pub(crate) fn register(app: &mut App) {
         )
         .register_resource::<PrecipitationSettings>(
             "Falling rain and snow: enabled, max_drops, max_flakes, max_splashes, area_m, \
-             drop_width_m, shutter_s (streak length), bolts (draw lightning).",
+             drop_width_m, shutter_s (streak length), bolts (draw lightning), splash_radius_m, \
+             sheets (rain past the drops, in sheet_rings rings), spray (how much a downpour \
+             greys the distance), run_off (roof edges drip).",
         )
         .register_resource::<GroundEffectSettings>(
             "Puddles and wet/snowy ground: enabled, reflection_steps, ripples.",
@@ -190,6 +209,14 @@ fn sky_cloud_layer_system(
         settings.sky_cloud_layer = true;
         *turned_off = false;
     }
+}
+
+/// A weather shader's source: the one built in, or the file of that name in the folder
+/// `ENGINE_WEATHER_SHADERS` names when there is one (shader work without a rebuild).
+pub(crate) fn shader_source(file: &str, built_in: &'static str) -> std::borrow::Cow<'static, str> {
+    std::env::var_os("ENGINE_WEATHER_SHADERS")
+        .and_then(|dir| std::fs::read_to_string(std::path::Path::new(&dir).join(file)).ok())
+        .map_or(built_in.into(), Into::into)
 }
 
 /// Standard alpha blending for premultiplied color where alpha is how much of the background

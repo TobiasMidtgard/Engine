@@ -190,7 +190,11 @@ impl RenderFeature for GroundFeature {
                 tex(4, wgpu::TextureSampleType::Float { filterable: false }),
             ],
         });
-        let shader = gpu.shader("ground fx", include_str!("../shaders/ground.wgsl"), true);
+        let shader = gpu.shader(
+            "ground fx",
+            &super::shader_source("ground.wgsl", include_str!("../shaders/ground.wgsl")),
+            true,
+        );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("ground fx"),
             bind_group_layouts: &[Some(&gpu.frame_layout), Some(&layout)],

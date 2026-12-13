@@ -116,6 +116,7 @@ struct CelestialUniform {
     pole: [f32; 4],
     params: [f32; 4],
     veil: [f32; 4],
+    flash: [f32; 4],
 }
 
 struct Target {
@@ -859,7 +860,11 @@ impl RenderFeature for CloudFeature {
                 },
             ],
         });
-        let shader = gpu.shader("clouds", include_str!("../shaders/clouds.wgsl"), true);
+        let shader = gpu.shader(
+            "clouds",
+            &super::shader_source("clouds.wgsl", include_str!("../shaders/clouds.wgsl")),
+            true,
+        );
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("clouds"),
             bind_group_layouts: &[Some(&gpu.frame_layout), Some(&layout)],
@@ -995,7 +1000,10 @@ impl RenderFeature for CloudFeature {
         });
         let composite_shader = gpu.shader(
             "clouds composite",
-            include_str!("../shaders/cloud_composite.wgsl"),
+            &super::shader_source(
+                "cloud_composite.wgsl",
+                include_str!("../shaders/cloud_composite.wgsl"),
+            ),
             true,
         );
         let composite_pipeline_layout =
@@ -1409,6 +1417,7 @@ impl RenderFeature for CloudFeature {
                 1.0 / size.1 as f32,
             ],
             veil,
+            flash,
         };
         gpu.queue
             .write_buffer(&g.celestial, 0, bytemuck::bytes_of(&c));

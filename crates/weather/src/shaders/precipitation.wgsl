@@ -3,14 +3,26 @@
 // the world (they don't move with the camera) and wrap around a box centered on it. Drops
 // under a roof, a tree or an overhang are removed using the renderer's top-down sky
 // occlusion map. Requires lib_types + lib_frame.
+//
+// Past the box the rain is drawn as sheets: upright panels in rings around the camera, a ring
+// for each depth of rain, each showing the streaks and the spray of the rain around it. They
+// carry the rain from the last drops (about 13 m) to where the clouds' veil takes it over
+// (`cloud_composite.wgsl`), are cut by roofs like the drops, thicken where a gust front passes
+// (`engine_world::gusts`), and glow around lamps. Water gathered by roofs falls from their
+// edges as strings of drops.
 
 struct Precip {
     area: vec4<f32>,         // box size xyz (m), streak shutter time (s)
     wrap: array<vec4<f32>, 3>, // per speed class: (fall offset - camera) wrapped into the box xyz, speed factor
     velocity: vec4<f32>,     // fall velocity incl. wind xyz (m/s), drop width (m)
     look: vec4<f32>,         // rain alpha, snow alpha, splash life (s), time (s, wrapped)
-    splash: vec4<f32>,       // splash radius around the camera (m), splash size (m), snow flake size (m), unused
+    splash: vec4<f32>,       // splash radius around the camera (m), splash size (m), snow flake size (m), water level (camera-relative y, m; very low = none)
     bolt: vec4<f32>,         // bolt color × luminance (cd/m²) rgb, cloud base altitude (m)
+    sheet: vec4<f32>,        // far rain: streak opacity, spray opacity per meter (1/m), first ring's radius (m), streak length (m)
+    sheet_fall: vec4<f32>,   // how far the sheets' rain has fallen (m, wrapped), how much gust fronts thicken it, how wet the air is for the lamps' halos 0..1, the cloud base above the camera (m)
+    drip: vec4<f32>,         // roof run-off: how hard it runs 0..1, radius around the camera (m), cell size (m); the sheets' ring count
+    flash: vec4<f32>,        // a lightning flash: its channel's upper end, camera-relative (m), intensity (cd; 0 = none)
+    flash_to: vec4<f32>,     // the channel's lower end, camera-relative (m)
 };
 
 @group(1) @binding(0) var<uniform> precip: Precip;
@@ -47,6 +59,11 @@ fn covered(rel: vec3<f32>) -> bool {
     if (room != 0u && sky_volume_wall_of(room - 1u, rel, vec3<f32>(0.0, 1.0, 0.0), 1e4, SKY_VOLUME_NO_WALL) < 1e4) {
         return true;
     }
+    return roofed(rel);
+}
+
+// True when the sky occlusion map has something solid above `rel`.
+fn roofed(rel: vec3<f32>) -> bool {
     if (frame.sky_occlusion_params.x < 0.5) { return false; }
     let c = frame.sky_occlusion * vec4<f32>(rel, 1.0);
     if (max(abs(c.x), abs(c.y)) >= 1.0 || c.z <= 0.0 || c.z >= 1.0) { return false; }
@@ -67,7 +84,9 @@ fn surface_height(xz: vec2<f32>) -> vec2<f32> {
     let size = vec2<f32>(textureDimensions(sky_occlusion_map));
     let top = textureLoad(sky_occlusion_map, vec2<i32>(uv * size), 0);
     if (top >= 1.0) { return vec2<f32>(0.0, 0.0); }
-    return vec2<f32>((c.z - top) * frame.sky_occlusion_params.w, 1.0);
+    // Open water isn't in the map: over a canal the highest surface is its bed, and a drop
+    // lands on the water above it.
+    return vec2<f32>(max((c.z - top) * frame.sky_occlusion_params.w, precip.splash.w), 1.0);
 }
 
 // One pixel's angular size (radians) at the screen center.
@@ -114,45 +133,78 @@ fn box_fade(rel: vec3<f32>) -> f32 {
     return smoothstep(0.25, 0.6, length(rel)) * (1.0 - smoothstep(0.7, 1.0, max(edge, vertical)));
 }
 
-// Light a raindrop sees: mostly the sky and surroundings it refracts, glints of lamps.
-fn drop_light(rel: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
-    var c = sample_env(vec3<f32>(0.0, 1.0, 0.0)) * 0.5 + sample_env(normalize(vec3<f32>(view.x, 0.2, view.z))) * 0.5;
-    c += frame.sun_camera.rgb * INV_PI * 0.05 * pow(saturate(dot(view, frame.sun_dir.xyz)), 16.0);
-    for (var i = 0u; i < min(frame.counts.x, 16u); i++) {
-        let l = point_lights[i];
-        let d = l.position_range.xyz - rel;
-        let d2 = dot(d, d);
-        let range = l.position_range.w;
-        if (d2 < range * range) {
-            // Drops glow strongly when looking toward the lamp through them, and scatter it
-            // sideways too: rain shows as bright streaks in a lamp's cone or a flash.
-            let forward = 2.0 + 2.5 * pow(saturate(dot(view, d * inverseSqrt(d2))), 8.0);
+// The lamps (and a lightning flash) on rain or snow at camera-relative `rel` seen along `view`:
+// their light at the drop times `side` scattered every way plus `forward` more toward the eye
+// when the lamp stands behind the drop, in a lobe `tight` narrow. Lamps come from the screen
+// tile the drop is in, so each lantern of a street lights its own rain; a lamp indoors lights
+// none. Without tiles (too many lamps, or off screen) the first sixteen do.
+fn lamps_on_rain(rel: vec3<f32>, view: vec3<f32>, side: f32, forward: f32, tight: f32) -> vec3<f32> {
+    let count = frame.counts.x;
+    if (count == 0u) { return vec3<f32>(0.0); }
+    let lamps = lamp_mask(rel, count);
+    let n = select(min(count, 16u), count, lamps.tiled);
+    var c = vec3<f32>(0.0);
+    for (var w = 0u; w * 32u < n; w++) {
+        var bits = lamp_word(lamps, w, n);
+        loop {
+            if (bits == 0u) { break; }
+            let i = w * 32u + firstTrailingBit(bits);
+            bits &= bits - 1u;
+            let l = point_lights[i];
+            if (lamp_room(l) != 0u) { continue; }
+            let d = l.position_range.xyz - rel;
+            let d2 = dot(d, d);
+            let range = l.position_range.w;
+            if (d2 >= range * range) { continue; }
+            let phase = side + forward * pow(saturate(dot(view, d * inverseSqrt(d2))), tight);
             let falloff = sq(saturate(1.0 - sq(d2 / (range * range))));
-            c += l.color_radius.rgb * forward * falloff / max(d2, 0.25) * INV_PI * 0.15;
+            // A flash is thousands of times a lantern: at its full strength every drop near
+            // the eye turned into a white bar and the picture into a blizzard.
+            let gain = select(1.0, FLASH_ON_DROPS, range > 500.0);
+            c += l.color_radius.rgb * (phase * falloff * gain / max(d2, 0.25));
         }
     }
+    return c * INV_PI;
+}
+
+// The sky a raindrop shows: a drop is a lens that gathers most of the sky and the land around
+// it, so it is about as bright as a white card held up in the rain, and stands out against
+// anything darker. Taken from the sky's light blurred over half the world (its irradiance),
+// above and toward where the view looks: the sharp environment gave drops the dark cloud
+// base's color straight up, and sheets of them stood as dark pillars before a brighter sky.
+fn rain_air(view: vec3<f32>) -> vec3<f32> {
+    let flat_view = normalize(vec3<f32>(view.x, 0.0, view.z) + vec3<f32>(0.0, 1e-4, 0.0));
+    let c = sky_ambient(vec3<f32>(0.0, 1.0, 0.0)) * 0.4 + sky_ambient(flat_view) * 0.6;
+    // Rain is colorless water: it shows the light around it paler than the sky itself.
+    let grey = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    return mix(c, vec3<f32>(grey), RAIN_PALE) * INV_PI;
+}
+
+fn drop_sky(view: vec3<f32>) -> vec3<f32> {
+    var c = rain_air(view) * DROP_GAIN;
+    c += frame.sun_camera.rgb * INV_PI * 0.05 * pow(saturate(dot(view, frame.sun_dir.xyz)), 16.0);
     return c;
+}
+
+// Light a raindrop sees: mostly the sky and surroundings it refracts, glints of lamps. Drops
+// glow strongly when looking toward a lamp through them, and scatter it sideways too: rain
+// shows as bright streaks in a lamp's cone or a flash.
+fn drop_light(rel: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
+    return drop_sky(view) + lamps_on_rain(rel, view, 2.0, 2.5, 8.0) * 0.4;
 }
 
 // Light falling on a flake from lamps and lightning flashes: a thin white scrap lit from
 // either side, so it shows bright in a lamp's cone or a flash instead of a black speck
 // against the lit air behind it. Ice lace scatters forward too: a flake between the eye and
 // a flash glows instead of showing as a dark speck against the flash-lit air.
-fn flake_point_light(rel: vec3<f32>, n: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
-    var c = vec3<f32>(0.0);
-    for (var i = 0u; i < min(frame.counts.x, 16u); i++) {
-        let l = point_lights[i];
-        let d = l.position_range.xyz - rel;
-        let d2 = dot(d, d);
-        let range = l.position_range.w;
-        if (d2 < range * range) {
-            let l_dir = d * inverseSqrt(d2);
-            let wrap = saturate(dot(n, l_dir)) * 0.5 + 0.5 + 3.0 * pow(saturate(dot(view, l_dir)), 6.0);
-            let falloff = sq(saturate(1.0 - sq(d2 / (range * range))));
-            c += l.color_radius.rgb * wrap * falloff / max(d2, 0.25) * INV_PI;
-        }
-    }
-    return c;
+fn flake_point_light(rel: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
+    return lamps_on_rain(rel, view, 0.75, 3.0, 6.0);
+}
+
+// How much a gust front thickens the rain at camera-relative `rel` (1 between fronts): the
+// wind herds the drops, and a front shows as a curtain crossing the street.
+fn gust_rain(rel: vec3<f32>) -> f32 {
+    return 1.0 + precip.sheet_fall.y * gust_waves(frame.gusts, rel.xz + frame.gust_offset.xy);
 }
 
 @vertex
@@ -183,7 +235,7 @@ fn vs_rain(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Pr
     out.position = frame.view_proj * vec4<f32>(p, 1.0);
     out.uv = c;
     let light = drop_light(rel, -to_eye);
-    out.color = vec4<f32>(pre_expose(light), precip.look.x * fade * coverage * (0.6 + 0.8 * h.y));
+    out.color = vec4<f32>(pre_expose(light), precip.look.x * fade * coverage * (0.6 + 0.8 * h.y) * gust_rain(rel));
     return out;
 }
 
@@ -222,7 +274,7 @@ fn vs_snow(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> Pr
     // White, lit by sky, sun (with shadows), lamps and flashes like any rough surface.
     let n = normalize(to_eye + vec3<f32>(0.0, 0.6, 0.0));
     let sun = frame.sun_camera.rgb * saturate(dot(n, frame.sun_dir.xyz) * 0.5 + 0.5) * shadow_factor(rel, n) * INV_PI;
-    let light = (sky_ambient(n) + sun + flake_point_light(rel, n, -to_eye)) * 0.9 * 0.65;
+    let light = (sky_ambient(n) + sun + flake_point_light(rel, -to_eye)) * 0.9 * 0.65;
     out.color = vec4<f32>(pre_expose(light), precip.look.y * fade * coverage);
     return out;
 }
@@ -289,6 +341,406 @@ fn fs_splash(in: PrecipOut) -> @location(0) vec4<f32> {
     let ring = smoothstep(0.12, 0.0, abs(length(vec2<f32>(in.uv.x, y * 4.0)) - phase * 1.2)) * (1.0 - phase);
     a = saturate((a + ring) * in.color.a * (1.0 - phase));
     return vec4<f32>(min(in.color.rgb, vec3(60000.0)) * a, a);
+}
+
+// ---------------------------------------------------------------- rain sheets
+
+// How much of the sky's color rain loses (it is colorless water lit from all around).
+const RAIN_PALE: f32 = 0.45;
+// A near drop against the white card of `rain_air`: its lens shows the brighter half of the sky.
+const DROP_GAIN: f32 = 1.6;
+// How strongly the lamps light the rain in the air around them (halos), against what the
+// rain's true thinness gives: games and films show them far stronger, and so do wet lenses.
+const HALO_GAIN: f32 = 5.0;
+// The fine mist a street holds in rain whatever falls, as opacity per meter, for the halos.
+const HALO_MIST: f32 = 0.004;
+// How much of a lightning flash's light the drops near the eye show, the far streaks, and
+// the rain in the air round the channel (its glow).
+const FLASH_ON_DROPS: f32 = 0.12;
+const FLASH_ON_SHEETS: f32 = 0.5;
+const FLASH_IN_RAIN: f32 = 0.14;
+// How far the flash's glow in the rain is looked through, m, and how wide the glow's bright
+// core is round the channel, m: the drawn channel wanders tens of meters off the straight
+// line the glow is taken from, and a narrow core stood beside it as a tube of light.
+const FLASH_REACH: f32 = 2500.0;
+const FLASH_CORE_M: f32 = 40.0;
+// How much of the far rain's spray shows before the open sky: the sky's own picture already
+// has its rain in it from 400 m out, and the full spray on top hid the clouds behind one grey.
+const SPRAY_ON_SKY: f32 = 0.4;
+// How far the halos' rain is looked through, m.
+const HALO_REACH: f32 = 100.0;
+
+// Sides of a ring of sheets.
+const SHEET_PANELS: u32 = 16u;
+// Each ring's radius over the one inside it. A ring shows the rain from itself out to the next.
+const SHEET_STEP: f32 = 1.8;
+// A ring's half height over its radius: the view up to about 65 degrees.
+const SHEET_RISE: f32 = 2.2;
+// Width of the water a far streak stands for, m. A streak can't be drawn thinner than a pixel,
+// so far ones are drawn wider and fainter.
+const SHEET_DROP_M: f32 = 0.004;
+
+struct SheetOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) rel: vec3<f32>,
+    // Along the panel (m; anchored in the world and leaning with the wind, so a streak keeps
+    // one value down its length), world height (m), the ring's radius (m), the ring.
+    @location(1) coord: vec4<f32>,
+    @location(2) sky: vec3<f32>,
+};
+
+@vertex
+fn vs_sheet(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> SheetOut {
+    let panel = v / 6u;
+    let c = corner(v);
+    // The instance after the last ring is the halo layer: a small ring close round the eye,
+    // through which the lamps' light in the rainy air is seen all the way to the scene.
+    let halo = i >= u32(precip.drip.w);
+    let r = select(precip.sheet.z * pow(SHEET_STEP, f32(i)), 0.6, halo);
+    let step = TAU / f32(SHEET_PANELS);
+    // Each ring is turned a little from the last, so their corners don't line up.
+    let a0 = (f32(panel) + 0.37 * f32(i)) * step;
+    let rc = r / cos(0.5 * step);
+    let e0 = vec2<f32>(cos(a0), sin(a0)) * rc;
+    let e1 = vec2<f32>(cos(a0 + step), sin(a0 + step)) * rc;
+    let xz = mix(e0, e1, c.x * 0.5 + 0.5);
+    let y = (c.y * 2.0 - 1.0) * r * SHEET_RISE;
+    let rel = vec3<f32>(xz.x, y, xz.y);
+    let t = normalize(e1 - e0);
+    let fall = max(-precip.velocity.y, 1.0);
+    // The panel moves with the camera, its rain stays where it is in the world: walking
+    // sideways slides the streaks across it as it would the real ones.
+    let along = dot(xz + frame.camera_world_frac.xz, t) + f32(i) * 37.7 + f32(panel) * 11.3;
+    let height = y + frame.camera_world_frac.y;
+    var out: SheetOut;
+    out.position = frame.view_proj * vec4<f32>(rel, 1.0);
+    out.rel = rel;
+    out.coord = vec4<f32>(along + height * dot(precip.velocity.xz, t) / fall, height, r, select(f32(i), -1.0, halo));
+    out.sky = rain_air(normalize(rel));
+    return out;
+}
+
+// One family of streaks on a sheet: lines `half_width` m wide and about `len` m long, in
+// columns `spacing` m apart, `fill` of each column's height taken by them. 0..about 1.
+fn sheet_streaks(x: f32, y: f32, spacing: f32, half_width: f32, len: f32, fill: f32, seed: u32) -> f32 {
+    let u = x / spacing;
+    let col = floor(u);
+    let h = pcg3(vec3<u32>(bitcast<u32>(i32(col)), seed, 173u));
+    let center = 0.2 + 0.6 * h.x;
+    let across = 1.0 - smoothstep(0.4, 1.0, abs(u - col - center) * spacing / half_width);
+    if (across <= 0.0) { return 0.0; }
+    // Down a column the streaks follow each other, each column falling at its own speed.
+    let period = len / fill;
+    let v = (y + precip.sheet_fall.x * (0.8 + 0.45 * h.y)) / period + h.z * 16.0;
+    let row = floor(v);
+    let hr = pcg3(vec3<u32>(bitcast<u32>(i32(col)), bitcast<u32>(i32(row)), seed + 7u));
+    let l = fill * (0.5 + hr.x);
+    let fv = v - row;
+    let along = smoothstep(0.0, 0.2 * l, fv) * (1.0 - smoothstep(0.5 * l, l, fv));
+    return across * along * (0.4 + 1.2 * hr.y);
+}
+
+// The lamps' light scattered toward the eye by rain along the view ray `view` between `near`
+// and `far` meters, per unit of the rain's opacity per meter: for each lamp the integral of
+// its 1/d² light along that stretch of the ray (the airlight integral), so a lantern stands in
+// a halo of lit rain whichever ring's rain it is in, and the halo is the same from any side.
+fn lamps_through_rain(view: vec3<f32>, near: f32, far: f32) -> vec3<f32> {
+    let count = frame.counts.x;
+    if (count == 0u || far <= near) { return vec3<f32>(0.0); }
+    let lamps = lamp_mask(view * max(near, 1.0), count);
+    let n = select(min(count, 16u), count, lamps.tiled);
+    var c = vec3<f32>(0.0);
+    for (var w = 0u; w * 32u < n; w++) {
+        var bits = lamp_word(lamps, w, n);
+        loop {
+            if (bits == 0u) { break; }
+            let i = w * 32u + firstTrailingBit(bits);
+            bits &= bits - 1u;
+            let l = point_lights[i];
+            if (lamp_room(l) != 0u) { continue; }
+            let at = l.position_range.xyz;
+            let range = l.position_range.w;
+            // A lightning flash is no lantern: its light on the rain comes with the clouds'.
+            if (range > 500.0) { continue; }
+            // Closest approach of the ray to the lamp, and the stretch of it inside its reach.
+            let s0 = dot(at, view);
+            let h2 = max(dot(at, at) - s0 * s0, 0.0);
+            if (h2 >= range * range) { continue; }
+            let chord = sqrt(range * range - h2);
+            let lo = max(near, s0 - chord);
+            let hi = min(far, s0 + chord);
+            if (hi <= lo) { continue; }
+            let h = sqrt(max(h2, 0.01));
+            let j = (atan((hi - s0) / h) - atan((lo - s0) / h)) / h;
+            // The lamp's fade toward the end of its reach, taken where the stretch is nearest it.
+            let sc = clamp(s0, lo, hi);
+            let dc2 = h2 + sq(sc - s0);
+            let window = sq(saturate(1.0 - sq(dc2 / (range * range))));
+            // Drops throw nearly all their light on past them: the rain between the eye and a
+            // lamp glows, in a halo round the lamp as the eye sees it, and rain off to its side
+            // hardly at all (lit evenly every way, a lane of lanterns filled with one fog).
+            let to_lamp = normalize(at - view * lo);
+            let phase = 0.3 + 3.5 * pow(saturate(dot(view, to_lamp)), 16.0);
+            c += l.color_radius.rgb * (phase * window * j);
+        }
+    }
+    return c * INV_PI * 0.15;
+}
+
+// A lightning channel's light scattered toward the eye by the rain along the view ray `view`
+// out to `far` meters, per candela and per unit of the rain's opacity per meter (1/m²): the
+// airlight integral of 1/d² along the ray, taken from the point of the channel the ray passes
+// nearest.
+fn flash_through_rain(view: vec3<f32>, far: f32) -> f32 {
+    let a = precip.flash.xyz;
+    let ab = precip.flash_to.xyz - a;
+    // Closest points of the ray (from the eye along `view`) and the channel's segment.
+    let ab2 = max(dot(ab, ab), 1.0);
+    let b = dot(view, ab);
+    let denom = ab2 - b * b;
+    var t = 0.5;
+    if (denom > 1e-3 * ab2) { t = saturate((dot(a, view) * b - dot(a, ab)) / denom); }
+    let at = a + ab * t;
+    let s0 = dot(at, view);
+    let h = sqrt(max(dot(at, at) - s0 * s0, 0.0) + FLASH_CORE_M * FLASH_CORE_M);
+    return max(atan((far - s0) / h) - atan(-s0 / h), 0.0) / h * (1.0 / (4.0 * PI));
+}
+
+@fragment
+fn fs_sheet(in: SheetOut) -> @location(0) vec4<f32> {
+    let rel = in.rel;
+    let dist = length(rel);
+    let view = rel / dist;
+    let r = in.coord.z;
+    let near_plane = frame.exposure.z;
+    let scene = textureLoad(prepass_depth, vec2<i32>(in.position.xy), 0);
+    let view_depth = near_plane / max(in.position.z, 1e-7);
+    if (in.coord.w < -0.5) {
+        // The halo layer: every lamp's light scattered by the rain and mist between the eye
+        // and the scene behind, added to the picture.
+        let reach = min(near_plane / max(scene, 1e-7) * dist / max(view_depth, 1e-3), HALO_REACH);
+        let thick = precip.sheet.y + HALO_MIST * precip.sheet_fall.z;
+        var halo = lamps_through_rain(view, 0.0, reach) * thick * HALO_GAIN;
+        // A lightning channel stands in its own glow: the rain round it scatters its light,
+        // brightest where the eye looks close past it and fading out to the sides.
+        if (precip.flash.w > 0.0) {
+            let far = min(near_plane / max(scene, 1e-7) * dist / max(view_depth, 1e-3), FLASH_REACH);
+            halo += vec3<f32>(0.75, 0.82, 1.0)
+                * (precip.flash.w * flash_through_rain(view, far) * precip.sheet.y * FLASH_IN_RAIN);
+        }
+        return vec4<f32>(min(pre_expose(halo), vec3<f32>(60000.0)), 0.0);
+    }
+    let ring = u32(in.coord.w + 0.5);
+    // The sheet shows the rain from itself to the next ring out, or to the wall behind it if
+    // that is nearer: a sheet against a house front shows only the rain before the house.
+    let room = (near_plane / max(scene, 1e-7) - view_depth) * dist / max(view_depth, 1e-3);
+    let depth = clamp(room, 0.0, dist * (SHEET_STEP - 1.0));
+    var fade = 1.0 - smoothstep(0.55, 1.0, abs(rel.y) / (r * SHEET_RISE));
+    // Rain falls from the cloud base, not from above it.
+    fade *= 1.0 - smoothstep(0.7, 1.0, rel.y / max(precip.sheet_fall.w, 1.0));
+    // No rain under a roof, and under crowns only what gets through the leaves.
+    fade *= select(1.0, 0.0, roofed(rel)) * canopy_rain_through(rel);
+    // Rain is uneven: gust fronts herd it into curtains, and it thins and thickens in drifts
+    // the wind carries along.
+    // Both are looked up where this rain will land, so a curtain leans with the wind as its
+    // streaks do (looked up straight below, curtains stood as upright pillars in the sky).
+    let lean = precip.velocity.xz * (rel.y / max(-precip.velocity.y, 1.0));
+    let lands = rel + vec3<f32>(lean.x, 0.0, lean.y);
+    let world = lands.xz + frame.camera_world_frac.xz - precip.velocity.xz * precip.look.w * 0.6;
+    let drift = value_noise2(world * 0.035) * 0.65 + value_noise2(world * 0.011 + 7.3) * 0.35;
+    let curtain = (1.0 + precip.sheet_fall.y * gust_waves(frame.gusts, lands.xz + frame.gust_offset.xy))
+        * (0.6 + 0.8 * drift);
+
+    // Thin lines on the inner rings, fine dashes further out.
+    let px = dist * pixel_angle();
+    let hw = max(0.5 * SHEET_DROP_M, 0.7 * px);
+    let thin = sqrt(0.5 * SHEET_DROP_M / hw);
+    let len = max(precip.sheet.w, 8.0 * px);
+    let spacing = max(0.11 * sqrt(r / precip.sheet.z), 6.0 * hw);
+    let lines = sheet_streaks(in.coord.x, in.coord.y, spacing, hw, len, 0.22, ring * 2u + 1u)
+        + 0.7 * sheet_streaks(in.coord.x + 3.3, in.coord.y, spacing * 1.6, hw, len * 1.5, 0.2, ring * 2u + 2u);
+    let part = depth / (dist * (SHEET_STEP - 1.0));
+    let streaks = saturate(precip.sheet.x * thin * lines * curtain * fade * part);
+    // The spray of the drops too fine and too many to see one by one, which greys the far
+    // side of a street in a downpour.
+    // (Fading over the distance where that rain comes in, so the far shore and the sky over
+    // it are veiled alike.)
+    let scene_dist = near_plane / max(scene, 1e-7) * dist / max(view_depth, 1e-3);
+    let before_sky = mix(1.0, SPRAY_ON_SKY, smoothstep(300.0, 1500.0, scene_dist));
+    let spray = (1.0 - exp(-precip.sheet.y * curtain * depth * before_sky)) * fade;
+
+    let seen = streaks + spray;
+    // Streaks near a lamp catch its light (the nearer rings only: further out it is too faint
+    // to pay for).
+    var glow = vec3<f32>(0.0);
+    if (ring < 3u && streaks > 0.002) {
+        glow = lamps_through_rain(view, dist, dist + max(depth, 0.5)) * precip.sheet_fall.z
+            * streaks / max(depth, 0.5) * HALO_GAIN;
+    }
+    // A lightning flash lights the streaks round its channel.
+    if (precip.flash.w > 0.0 && streaks > 0.002) {
+        let ab = precip.flash_to.xyz - precip.flash.xyz;
+        let t = saturate(dot(rel - precip.flash.xyz, ab) / max(dot(ab, ab), 1.0));
+        let to_flash = precip.flash.xyz + ab * t - rel;
+        glow += vec3<f32>(0.75, 0.82, 1.0)
+            * (precip.flash.w / max(dot(to_flash, to_flash), 2500.0) * INV_PI * FLASH_ON_SHEETS * streaks);
+    }
+    let color = pre_expose(in.sky * seen + glow);
+    return vec4<f32>(min(color, vec3<f32>(60000.0)), saturate(streaks * DROP_COVER + spray));
+}
+
+// ---------------------------------------------------------------- roof run-off
+
+// How far from a spot on a roof its edge is looked for, m.
+const DRIP_REACH: f32 = 0.6;
+// Strings of drops from one spot of an edge, and the drops in the air in each.
+const DRIP_STRINGS: u32 = 2u;
+const DRIP_DROPS: u32 = 4u;
+// The least a roof stands over what lies beside it for its edge to drip, m.
+const DRIP_MIN_FALL: f32 = 1.2;
+const DRIP_GRAVITY: f32 = 9.81;
+
+struct DripSite {
+    top: vec3<f32>,     // where the water leaves the edge, camera-relative
+    fall: f32,          // how far it falls, m
+    along: vec2<f32>,   // along the edge (unit, x/z)
+    rate: f32,          // how hard it runs here, 0..1 (0: no edge here)
+    seed: vec3<f32>,
+};
+
+// The spot of a roof's edge in cell `site` of the square of cells around the camera, if an
+// edge runs through it. The cells are the world's, so an edge drips at the same places
+// whichever way the camera turns or walks. Read from the sky occlusion map: a spot whose
+// neighbor a short way off lies much lower is a roof beside its drop.
+fn drip_site(site: u32) -> DripSite {
+    var out: DripSite;
+    out.rate = 0.0;
+    let cell = precip.drip.z;
+    let n = u32(round(2.0 * precip.drip.y / cell));
+    let grid = vec2<i32>(i32(site % n), i32(site / n)) - vec2<i32>(i32(n / 2u));
+    let world = vec2<i32>(floor(frame.camera_world_frac.xz / cell)) + grid;
+    let h = pcg3(vec3<u32>(bitcast<u32>(world.x), bitcast<u32>(world.y), 77u));
+    out.seed = h;
+    let p = (vec2<f32>(world) + h.xy) * cell - frame.camera_world_frac.xz;
+    let far = length(p) / precip.drip.y;
+    if (far >= 1.0) { return out; }
+    let here = surface_height(p);
+    if (here.y < 0.5) { return out; }
+    // The lowest of four neighbors, the four turned differently at each spot.
+    let turn = h.z * TAU;
+    let d0 = vec2<f32>(cos(turn), sin(turn));
+    var low = here.x;
+    var dir = vec2<f32>(0.0);
+    for (var k = 0; k < 4; k++) {
+        let d = select(select(d0, vec2<f32>(-d0.y, d0.x), k == 1), select(-d0, vec2<f32>(d0.y, -d0.x), k == 3), k >= 2);
+        let s = surface_height(p + d * DRIP_REACH);
+        if (s.y > 0.5 && s.x < low) {
+            low = s.x;
+            dir = d;
+        }
+    }
+    let fall = here.x - low;
+    if (fall < DRIP_MIN_FALL) { return out; }
+    // Close in on the edge between the spot and that neighbor.
+    var a = 0.0;
+    var b = DRIP_REACH;
+    var lip = here.x;
+    for (var k = 0; k < 3; k++) {
+        let m = 0.5 * (a + b);
+        let s = surface_height(p + dir * m);
+        if (s.x > here.x - 0.5 * fall) {
+            a = m;
+            lip = s.x;
+        } else {
+            b = m;
+        }
+    }
+    // A roof that slopes down to this edge sheds its water here; a gable end or a flat top
+    // only what falls on its rim.
+    let back = surface_height(p - dir * DRIP_REACH);
+    let slope = select(0.0, (back.x - here.x) / DRIP_REACH, back.y > 0.5);
+    let shed = saturate(0.35 + 1.6 * slope);
+    let edge = p + dir * (b + 0.03);
+    out.top = vec3<f32>(edge.x, lip, edge.y);
+    out.fall = lip - low;
+    out.along = vec2<f32>(-dir.y, dir.x);
+    out.rate = precip.drip.x * shed * (1.0 - smoothstep(0.7, 1.0, far));
+    return out;
+}
+
+// Where string `string` of a site hangs along the edge, m from the site, and its own clock
+// offset 0..1.
+fn drip_string(site: DripSite, string: u32) -> vec2<f32> {
+    let h = pcg3(vec3<u32>(u32(site.seed.x * 65536.0), string, 311u));
+    return vec2<f32>((f32(string) + h.x - 0.5 * f32(DRIP_STRINGS)) * precip.drip.z / f32(DRIP_STRINGS), h.y);
+}
+
+// Water running off roof edges: strings of drops, each falling faster the further it has
+// fallen, from the edge to whatever lies under it.
+@vertex
+fn vs_drip(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> PrecipOut {
+    let per_site = DRIP_STRINGS * DRIP_DROPS;
+    let site = drip_site(i / per_site);
+    let k = i % per_site;
+    let string = k / DRIP_DROPS;
+    let place = drip_string(site, string);
+    // In lighter rain fewer strings run, and fewer drops follow each other down them.
+    let pick = pcg3(vec3<u32>(u32(site.seed.y * 65536.0), k, 419u));
+    if (site.rate <= 0.0 || pick.x > site.rate * 1.5) { return culled(); }
+    let time = sqrt(2.0 * site.fall / DRIP_GRAVITY);
+    let age = fract(precip.look.w / time + f32(k % DRIP_DROPS) / f32(DRIP_DROPS) + place.y) * time;
+    let speed = 0.3 + DRIP_GRAVITY * age;
+    let fallen = 0.3 * age + 0.5 * DRIP_GRAVITY * age * age;
+    // The wind carries a falling drop a little way with it.
+    let blown = precip.velocity.xz * 0.12 * age;
+    let rel = site.top + vec3<f32>(site.along.x * place.x + blown.x, -fallen, site.along.y * place.x + blown.y);
+    let dist = length(rel);
+    let to_eye = -rel / max(dist, 1e-3);
+    let axis = normalize(vec3<f32>(precip.velocity.x * 0.12, -speed, precip.velocity.z * 0.12));
+    var side = cross(axis, to_eye);
+    let side_len = length(side);
+    if (side_len < 1e-3 || dist < 0.4) { return culled(); }
+    side /= side_len;
+    // A gathered drop is a good deal bigger than a raindrop.
+    let size = precip.velocity.w * 2.2;
+    let len = speed * precip.area.w + size;
+    let width = max(size, dist * pixel_angle() * 1.3);
+    let coverage = sqrt(size / width);
+    let c = corner(v);
+    let p = rel - axis * len * c.y + side * width * 0.5 * c.x;
+    var out: PrecipOut;
+    out.misc = vec4(0.0);
+    out.position = frame.view_proj * vec4<f32>(p, 1.0);
+    out.uv = c;
+    let light = drop_light(rel, -to_eye);
+    out.color = vec4<f32>(pre_expose(light) * 1.2, 2.4 * precip.look.x * coverage * (0.6 + 0.4 * pick.y));
+    return out;
+}
+
+// The splash where each string of run-off lands, thrown up as its drops arrive.
+@vertex
+fn vs_drip_splash(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> PrecipOut {
+    let site = drip_site(i / DRIP_STRINGS);
+    let string = i % DRIP_STRINGS;
+    if (site.rate <= 0.0) { return culled(); }
+    let place = drip_string(site, string);
+    let time = sqrt(2.0 * site.fall / DRIP_GRAVITY);
+    let phase = fract((precip.look.w / time + place.y) * f32(DRIP_DROPS));
+    let blown = precip.velocity.xz * 0.12 * time;
+    let rel = site.top + vec3<f32>(site.along.x * place.x + blown.x, 0.01 - site.fall, site.along.y * place.x + blown.y);
+    let dist = length(rel);
+    if (dist < 0.4) { return culled(); }
+    let to_eye = -rel / dist;
+    let right = normalize(cross(vec3<f32>(0.0, 1.0, 0.0), to_eye) + vec3(1e-4, 0.0, 0.0));
+    let size = precip.splash.y * 1.5;
+    let c = corner(v);
+    let p = rel + right * c.x * size + vec3<f32>(0.0, c.y * size, 0.0);
+    var out: PrecipOut;
+    out.position = frame.view_proj * vec4<f32>(p, 1.0);
+    out.uv = vec2<f32>(c.x, c.y);
+    out.color = vec4<f32>(pre_expose(drop_light(rel, -to_eye)), 2.0 * precip.look.x * saturate(site.rate * 1.5));
+    out.misc = vec4<f32>(phase, 0.0, 0.0, 0.0);
+    return out;
 }
 
 // Lightning: blinding channel with a soft halo, fading inside the cloud.
