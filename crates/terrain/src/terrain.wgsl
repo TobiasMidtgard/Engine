@@ -1439,6 +1439,14 @@ fn fs_prepass(in: PrepassOut) -> PrepassOutput {
 
 // Bump the normal by a scalar height field `h` using screen-space derivatives
 // (Mikkelsen, "Bump Mapping Unparametrized Surfaces on the GPU", 2010).
+// Rills and spurs on a hillside, meters: ribs a few dozen meters apart running down the slope
+// (the noise squashed along `down`, the slope's horizontal fall line), on broader swells.
+fn rill_height(p: vec3<f32>, down: vec3<f32>) -> f32 {
+    let q = p - down * dot(p, down) * 0.8;
+    let rib = 1.0 - abs(2.0 * tile_fbm(q + 211.0, 1.0 / 34.0, 3) - 1.0);
+    return rib * 9.0 + (tile_fbm(q + 37.0, 1.0 / 110.0, 2) - 0.5) * 16.0;
+}
+
 fn bump(n: vec3<f32>, dp1: vec3<f32>, dp2: vec3<f32>, dh1: f32, dh2: f32) -> vec3<f32> {
     let r1 = cross(dp2, n);
     let r2 = cross(n, dp1);
@@ -3023,6 +3031,18 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
         roughness = mix(roughness, 0.62, g0.y * grit_k);
         // The earth hugs each stone's foot.
         occlusion *= 1.0 - 0.25 * grit_k * smoothstep(0.0, 0.006, g0.x) * (1.0 - g0.y);
+    }
+    // Hand-made hills (Brightsund's islands, the Valley's painted slopes) are smooth between
+    // their vertices, where real hillsides seen from a few hundred meters are ribbed with rills
+    // and spurs running down them. A bump of the shading only: the ground stays where its maker
+    // put it, so nothing standing on it moves.
+    let rill_k = smoothstep(0.1, 0.3, slope) * saturate(paint_base * 2.0) * smoothstep(0.15, 1.0, pixel)
+        * (1.0 - smoothstep(25.0, 80.0, pixel)) * (1.0 - ocean);
+    if (rill_k > 0.0) {
+        let fall = n_geo - up * dot(n_geo, up);
+        let down = fall / max(length(fall), 1e-4);
+        let h0 = rill_height(tp, down);
+        n = bump(n, dp1, dp2, (rill_height(tp + dp1, down) - h0) * rill_k, (rill_height(tp + dp2, down) - h0) * rill_k);
     }
     // Trodden earth (the painted dirt of a road, a lane or a yard) is never one flat tone:
     // mottled by damp and dust a meter or a few across, darker and richer where it meets the
