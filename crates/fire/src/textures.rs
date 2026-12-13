@@ -571,6 +571,54 @@ pub fn char_cracks(size: u32, seed: u32) -> TexSet {
     bake(size, size, &texels, [mm, mm], 1.5)
 }
 
+/// What a burnt-out building's heaps are a while after it falls in: drifts of pale grey ash
+/// over black char, the char cracked into blocks, and embers glowing in the cracks only in
+/// sparse hot pockets (a soft dull glow through the ash over them). One tile is 1 × 1 m.
+pub fn ash_embers(size: u32, seed: u32) -> TexSet {
+    let texels = par_texels(size, size, |x, y| {
+        let (px, py) = (x as f32 / size as f32, y as f32 / size as f32);
+        // Ash drifts, with a ragged edge where the char shows through.
+        let drift = fbm(px * 3.0, py * 3.0, 3, 3, 4, 0.55, seed ^ 0xA5) * 0.5 + 0.5;
+        let speck = fbm(px * 64.0, py * 64.0, 64, 64, 2, 0.5, seed ^ 0x5E) * 0.5 + 0.5;
+        let ash = smooth(0.42, 0.6, drift + 0.12 * (speck - 0.5));
+        // Char blocks and their cracks.
+        let b = cells(px * 20.0, py * 16.0, 20, 16, 0.85, seed);
+        let gap = b.f2 - b.f1;
+        let wide = 0.05 + 0.07 * hash01(b.id as i32, 1, seed);
+        let crack = 1.0 - smooth(wide * 0.4, wide, gap);
+        let f = cells(px * 70.0, py * 60.0, 70, 60, 0.9, seed ^ 0x51);
+        let fine = (1.0 - smooth(0.02, 0.07, f.f2 - f.f1)) * 0.6;
+        let dome = smooth(0.0, 0.35, gap) * (1.0 - 0.6 * b.f1.min(1.0));
+        let grain = fbm(px * 12.0, py * 120.0, 12, 120, 3, 0.5, seed ^ 0x77) * 0.5 + 0.5;
+        let mut char_c = mix3(
+            rgb(0x0a0908),
+            rgb(0x262422),
+            dome * (0.5 + 0.5 * grain) * 0.6,
+        );
+        char_c = mix3(char_c, rgb(0x040303), crack.max(fine * 0.7));
+        let ash_c = mix3(rgb(0x45423e), rgb(0x76726c), speck) * (0.85 + 0.15 * grain);
+        let a = mix3(char_c, ash_c, ash);
+        let height = 0.004 * ash * speck + (1.0 - ash) * (0.003 * dome - 0.004 * crack)
+            - 0.001 * fine * (1.0 - ash);
+        // Hot pockets: a few, not everywhere.
+        let pocket = fbm(px * 4.0, py * 4.0, 4, 4, 3, 0.5, seed ^ 0x2C1) * 0.5 + 0.5;
+        let pocket = smooth(0.55, 0.78, pocket);
+        let hot = 0.35 + 0.65 * hash01(b.id as i32, 3, seed);
+        let cracks_glow = (crack * hot + fine * 0.2) * (1.0 - ash);
+        let under_ash = 0.025 * ash * (1.0 - speck * 0.6);
+        Texel {
+            albedo: a,
+            height,
+            roughness: 0.97 - 0.3 * dome * (1.0 - ash),
+            ao: 1.0 - 0.6 * crack * (1.0 - ash),
+            emissive: (cracks_glow + under_ash) * pocket + 0.02 * crack * (1.0 - ash),
+            ..Default::default()
+        }
+    });
+    let mm = 1.0 / size as f32;
+    bake(size, size, &texels, [mm, mm], 1.5)
+}
+
 // ---------------------------------------------------------------------------------- metal
 
 /// Galvanized sheet steel gone patchy with rust: spangle, rust blooms and streaks that run

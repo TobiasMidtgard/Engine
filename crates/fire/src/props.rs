@@ -631,6 +631,15 @@ pub(crate) fn char_cracks(images: &mut Assets<Image>) -> Option<TexHandles> {
     })
 }
 
+/// Ash over cracked char with sparse glowing pockets ([`textures::ash_embers`]), for the heaps
+/// of a burnt-out building; made aside as [`char_boards`] are.
+pub(crate) fn ash_embers(images: &mut Assets<Image>) -> Option<TexHandles> {
+    static MADE: OnceLock<Mutex<Option<TexSet>>> = OnceLock::new();
+    made_aside(images, "ashembers", &MADE, || {
+        textures::ash_embers(1024, 0x45E1)
+    })
+}
+
 /// A texture set made on a thread of its own the first time it is asked for: `None` until it
 /// is ready.
 fn made_aside(

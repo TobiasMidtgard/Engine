@@ -774,19 +774,22 @@ pub fn smoulder(
         if (glow - heap.glow).abs() > 0.03 && t - heap.written_at > 0.2 {
             heap.glow = glow;
             heap.written_at = t;
-            let set = images.as_deref_mut().and_then(crate::props::char_boards);
+            // Ash over cracked char, not boards: the boards' joints glow along every edge of a
+            // small piece, and a heap of them read as lit box outlines. A heap is mostly grey
+            // and black and glows in a few hot pockets.
+            let set = images.as_deref_mut().and_then(crate::props::ash_embers);
             let mut m = match set {
                 Some(set) => {
                     let mut m = crate::props::textured(&set);
                     m.mapping = engine_render::TextureMapping::TriplanarWorld;
-                    m.texture_scale = 0.9;
+                    m.texture_scale = 1.4;
                     m
                 }
                 None => StandardMaterial::hex(0x141210).with_roughness(0.95),
             };
             if glow > 0.01 {
                 m.emissive = [1.0, 0.28, 0.06];
-                m.emissive_strength = 60.0 * glow;
+                m.emissive_strength = 70.0 * glow;
             }
             renderer.material = MaterialRef::Inline(m);
         }

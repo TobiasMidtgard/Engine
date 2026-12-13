@@ -159,7 +159,8 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   and what fell lies in heaps on the floor below (lower still where that floor fell too, as
   do the room's furniture and anything else standing on it). A quarter of the burnt wood is
   embers (`RoomFire::embers_kg`, burning away over about an hour at the room's pace): the
-  heaps glow, breathing with the wind, give off thin grey wisps and a small flame when a
+  heaps (`textures::ash_embers`: drifts of grey ash over black cracked char, glowing in the
+  cracks only in sparse hot pockets) glow, breathing with the wind, give off thin grey wisps and a small flame when a
   gust fans them, and light the ruin dull red. A room with no roof left over it becomes a
   roofless ruin: fire sets its `Room` to not indoor (`Unroofed`), so its smoke goes straight
   out and rain and sky reach it; `fire.reset` and loads put the roof back. Stone walls and
