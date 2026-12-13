@@ -9,6 +9,9 @@
 //! * The grain (event `shower`, the target the one showered): a patter of grain on hair and
 //!   shoulders and the ground about.
 //! * The toast on the green (trigger `toast`, all together): cups knocked and a "hey!".
+//! * The feast (event `feast`, the couple, amount the party): for NPC AI's 45 s on the green,
+//!   a pipe and tabor playing at the ring's edge, the party's chatter and laughter, cups
+//!   knocked down on the boards and knives on trenchers, and a few calling out to the couple.
 //!
 //! The vows, the blessing and the hurrahs are the townsfolk's barks (`speech.rs`).
 
@@ -17,11 +20,14 @@ use engine_core::prelude::*;
 use engine_world::StoryEvent;
 use engine_world::animation::AnimationTrigger;
 
+use crate::babble::{Babble, VoiceProfile};
 use crate::bells::{Bell, BellKind, BellSound, Ringing};
+use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
 use crate::funeral::{Bells, Named, church_bell};
-use crate::merry::{CheerCrowd, Toast};
+use crate::merry::{Band, CheerCrowd, GreenMusic, Toast, branle};
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
 
 /// The peal rings this long, seconds.
@@ -34,6 +40,21 @@ const STROKE_S: f32 = 0.27;
 const TENOR_KG: f32 = 650.0;
 /// The cheer lasts this long before it dies down, seconds.
 const CHEER_S: f64 = 3.0;
+/// The feast lasts this long (NPC AI's `FEAST_S`), seconds.
+pub const FEAST_S: f32 = 45.0;
+/// The feast heard within this, meters.
+pub const FEAST_M: f32 = 60.0;
+/// What the feasters call out to the couple and to each other.
+const FEAST_CALLS: [&str; 8] = [
+    "Long life to them!",
+    "More ale here!",
+    "Pass the bread down.",
+    "A kiss! A kiss!",
+    "To the bride!",
+    "Who baked this? Lovely.",
+    "Another cup for the groom!",
+    "Health and many children!",
+];
 
 /// A ring of bells rung in rounds and changes.
 pub struct Peal {
@@ -205,12 +226,99 @@ fn grain(fs: f32, seed: u64) -> Foley {
 /// What the weddings have going.
 #[derive(Resource, Default)]
 pub(crate) struct Weddings {
+    /// The feasts' music, and when it ends.
+    feasts: Vec<(VoiceId, f64)>,
     /// Cheers dying down when.
     cheers: Vec<(VoiceId, f64)>,
     /// Moments lately heard (the guests are sent each together): what, where, when.
     lately: Vec<(&'static str, DVec3, f64)>,
     /// The last patter of grain on each of the couple.
     showered: Vec<(Entity, f64)>,
+}
+
+/// The feast at the table on the green for `secs`: the party talking all at once, laughing
+/// now and then, cups knocked down on the boards, knives on trenchers. `guests` sets how
+/// busy it is.
+pub(crate) fn feast_bed(
+    fs: f32,
+    seed: u64,
+    secs: f32,
+    guests: usize,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x4645_4153));
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x5441_424c),
+    };
+    let busy = (guests.max(4) as f32 / 12.0).sqrt().clamp(0.6, 1.6);
+    // The talk: murmur after murmur, overlapping, for the whole feast.
+    let mut at = 0.0;
+    while at < secs - 1.0 {
+        if !rec.take(&mut f, "crowd_murmur", at, 0.03 * busy, 3.2) {
+            let s = f.burst(at, 3.2, Biquad::bandpass(fs, 480.0, 1.6), 0.05 * busy, 0.3);
+            s.wobble = 6.0;
+            s.grains = 0.1;
+        }
+        at += rng.range(2.1, 2.5);
+    }
+    // Laughter at a joke now and then.
+    let mut at = rng.range(3.0, 6.0);
+    while at < secs - 3.0 {
+        rec.take(&mut f, "crowd_laugh", at, 0.035 * busy, 3.0);
+        at += rng.range(7.0, 12.0);
+    }
+    // Cups set down: turned wood on the boards, now and then pewter.
+    let mut at = rng.range(0.2, 1.0);
+    while at < secs - 0.5 {
+        if rng.chance(0.3) {
+            let hz = rng.range(2_000.0, 2_900.0);
+            f.strike(
+                at,
+                0.0004,
+                rng.range(0.05, 0.1),
+                modes(
+                    fs,
+                    hz,
+                    &[(1.0, 0.18, 1.0), (2.32, 0.1, 0.5), (4.25, 0.05, 0.3)],
+                ),
+            );
+        } else {
+            let hz = rng.range(420.0, 650.0);
+            f.strike(
+                at,
+                0.001,
+                rng.range(0.12, 0.25),
+                modes(
+                    fs,
+                    hz,
+                    &[(1.0, 0.04, 1.0), (2.6, 0.025, 0.5), (4.3, 0.015, 0.3)],
+                ),
+            );
+        }
+        at += rng.exp_interval(1.1 * busy).max(0.15);
+    }
+    // Knives on wooden trenchers.
+    let mut at = rng.range(0.5, 2.0);
+    while at < secs - 0.5 {
+        let n = rng.range(1.0, 4.0) as usize;
+        for k in 0..n {
+            let s = f.burst(
+                at + 0.18 * k as f32,
+                rng.range(0.08, 0.14),
+                Biquad::bandpass(fs, rng.range(2_800.0, 4_200.0), 1.2),
+                0.025,
+                0.2,
+            );
+            s.grains = 0.6;
+        }
+        at += rng.range(2.0, 5.0);
+    }
+    f.last(secs);
+    f
 }
 
 /// A sound to play: what, where, the sound, its near and far, whether it is a cheer.
@@ -227,6 +335,7 @@ pub(crate) fn wedding_sounds(
     bells: Bells,
     named: Named,
     mut state: ResMut<Weddings>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
     let now = time.elapsed_secs_f64();
@@ -238,6 +347,7 @@ pub(crate) fn wedding_sounds(
     let state = &mut *state;
     let listener = audio.listener_position();
     let fs = audio.sample_rate();
+    let wait = audio.is_offline();
     let pos = |e: Option<Entity>| e.and_then(|e| places.get(e).ok()).map(|t| t.translation());
     let mut heard: Vec<Heard> = Vec::new();
     for s in stories.read() {
@@ -254,6 +364,70 @@ pub(crate) fn wedding_sounds(
                     900.0,
                     false,
                 ));
+            }
+            "feast" => {
+                let Some(at) = pos(s.actor) else { continue };
+                if at.distance(listener) > FEAST_M as f64 {
+                    continue;
+                }
+                let guests = (s.amount.max(0.0) as usize).max(4);
+                let seed = audio.next_seed();
+                let mut rng = Noise::new(seed | 1);
+                // The table round the couple.
+                heard.push((
+                    "wedding.feast",
+                    at,
+                    Box::new(feast_bed(fs, seed, FEAST_S, guests, &mut recordings, wait)),
+                    3.0,
+                    FEAST_M,
+                    false,
+                ));
+                // The music at the ring's edge, a branle on pipe and tabor.
+                let side = rng.range(0.0, std::f32::consts::TAU);
+                let off = DVec3::new(side.cos() as f64, 0.0, side.sin() as f64) * 4.0;
+                let tune = (seed % 3) as usize;
+                let mut m =
+                    GreenMusic::new(fs, Band::PipeAndTabor, branle(tune), 0.0, seed ^ 0xFEA5);
+                m.set_param("clappers", (guests / 4).min(4) as f32);
+                let id = audio.play_boxed(
+                    Box::new(m),
+                    PlayOptions::at(at + off)
+                        .range(3.0, Band::PipeAndTabor.reach_m().min(120.0))
+                        .gain_db(-9.0)
+                        .reverb(0.2),
+                );
+                if !id.is_none() {
+                    state.feasts.push((id, now + FEAST_S as f64 - 1.5));
+                    cues.write(AudioCue {
+                        voice: id,
+                        position: Some(at + off),
+                        name: "wedding.feast_music".into(),
+                        loudness: 0.4,
+                    });
+                }
+                // A few calling out.
+                for k in 0..4u64 {
+                    let v = seed.wrapping_add(k * 0x9E37_79B9);
+                    let a = rng.range(0.0, std::f32::consts::TAU);
+                    let p = at + DVec3::new(a.cos() as f64, 1.6, a.sin() as f64) * 2.8;
+                    let text = FEAST_CALLS[(v as usize >> 7) % FEAST_CALLS.len()];
+                    let profile = VoiceProfile::from_name(&format!("guest {v}"));
+                    let id = audio.play_boxed(
+                        Box::new(Babble::new(fs, text, profile, "happy", v)),
+                        PlayOptions::at(p)
+                            .range(2.0, 40.0)
+                            .gain_db(-4.0)
+                            .delay(10.0 + k as f32 * 8.0 + rng.range(0.0, 4.0)),
+                    );
+                    if !id.is_none() {
+                        cues.write(AudioCue {
+                            voice: id,
+                            position: Some(p),
+                            name: "wedding.feast_call".into(),
+                            loudness: 0.3,
+                        });
+                    }
+                }
             }
             "shower" => {
                 let Some(e) = s.target else { continue };
@@ -332,6 +506,14 @@ pub(crate) fn wedding_sounds(
         }
     }
     state.lately.retain(|(_, _, w)| now - w < 3.0);
+    // The feast's music stops at the end of the feast.
+    state.feasts.retain(|(id, until)| {
+        let going = now < *until;
+        if !going {
+            audio.set_param(*id, "end", 1.0);
+        }
+        going
+    });
     // Cheers die down.
     state.cheers.retain(|(id, until)| {
         let going = now < *until;
@@ -363,6 +545,21 @@ pub(crate) fn wedding_sounds(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_feast_is_talk_cups_and_laughter_all_through() {
+        let fs = 48_000.0;
+        let mut rec = Recordings::default();
+        let mut f = feast_bed(fs, 5, 20.0, 16, &mut rec, false);
+        let mut out = vec![0.0; (fs * 22.0) as usize];
+        let n = f.fill(&mut out);
+        assert!((n as f32 / fs - 20.0).abs() < 0.5, "{}", n as f32 / fs);
+        // Never a quiet second, never clipping.
+        for (k, s) in out[..n].chunks(fs as usize).enumerate() {
+            let r = (s.iter().map(|v| v * v).sum::<f32>() / s.len() as f32).sqrt();
+            assert!(r > 0.004 && r < 0.3, "second {k}: {r}");
+        }
+    }
 
     #[test]
     fn the_peal_rings_rounds_then_changes_and_rings_out() {

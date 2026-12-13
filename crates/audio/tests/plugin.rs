@@ -3416,3 +3416,43 @@ fn water_is_drawn_at_the_well_carried_sloshing_home_and_set_down() {
     app.update();
     assert_eq!(heard(&app), vec!["well.set_down"]);
 }
+
+#[test]
+fn a_wedding_feast_has_its_music_talk_and_calls_and_one_far_off_is_not_heard() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(3.0, 0.0, 0.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(300.0, 0.0, 0.0)).id();
+    for who in [near, far] {
+        app.world.write_message(StoryEvent {
+            kind: "feast".into(),
+            actor: Some(who),
+            place: "town.green".into(),
+            amount: 14.0,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let mut heard: Vec<String> = app
+        .world
+        .resource::<Messages<AudioCue>>()
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("wedding."))
+        .map(|c| c.name.clone())
+        .collect();
+    heard.sort();
+    heard.dedup();
+    assert_eq!(
+        heard,
+        vec!["wedding.feast", "wedding.feast_call", "wedding.feast_music"]
+    );
+    let calls = app
+        .world
+        .resource::<Messages<AudioCue>>()
+        .iter_current_update_messages()
+        .filter(|c| c.name == "wedding.feast_call")
+        .count();
+    assert_eq!(calls, 4);
+}
