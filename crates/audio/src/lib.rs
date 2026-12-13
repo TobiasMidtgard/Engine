@@ -19,6 +19,7 @@ pub mod crier;
 pub mod crowd;
 pub mod daze;
 pub mod demo;
+pub mod disguise;
 pub mod doors;
 pub mod dsp;
 pub mod effects;
@@ -132,6 +133,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<wolves::Wolves>()
             .init_resource::<crier::Criers>()
             .init_resource::<farming::Fields>()
+            .init_resource::<disguise::Disguises>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -253,7 +255,11 @@ impl Plugin for AudioPlugin {
                             laundry::laundry_sounds,
                             hunt::hunt_sounds,
                             wolves::wolf_sounds,
-                            (crier::crier_sounds, farming::field_sounds),
+                            (
+                                crier::crier_sounds,
+                                farming::field_sounds,
+                                disguise::disguise_sounds,
+                            ),
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -467,6 +473,9 @@ pub struct AudioSettings {
     /// The farming year: a field sown, reaped and bound, stooks set up and the harvest home
     /// cheered (`farming.rs`, from NPC AI's farming).
     pub farming: bool,
+    /// In disguise: the player's heart and held breath while one looks them over, the breath
+    /// let out when talked past, the gasp and sting when seen through (`disguise.rs`).
+    pub disguise: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -539,6 +548,7 @@ impl Default for AudioSettings {
             wolves: true,
             crier: true,
             farming: true,
+            disguise: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

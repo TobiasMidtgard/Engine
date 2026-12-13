@@ -3289,3 +3289,52 @@ fn a_field_is_heard_reaped_bound_and_its_harvest_home_cheered() {
     }
     assert!(app.world.resource::<Audio>().voice_count() < voices);
 }
+
+#[test]
+fn in_disguise_the_player_holds_their_breath_under_a_look_and_gasps_when_seen_through() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    let you = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)))
+        .id();
+    let watchman = app.world.spawn(Transform::from_xyz(4.0, 0.0, 0.0)).id();
+    let heard = |app: &App| -> Vec<String> {
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("disguise."))
+            .map(|c| c.name.clone())
+            .collect()
+    };
+    let say = |app: &mut App, kind: &str, actor: Entity| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(actor),
+            target: Some(watchman),
+            item: "guard".into(),
+            ..Default::default()
+        });
+    };
+    // Someone else under a look far off is not the player.
+    let other = app.world.spawn(Transform::from_xyz(60.0, 0.0, 0.0)).id();
+    say(&mut app, "suspicious", other);
+    say(&mut app, "suspicious", you);
+    app.update();
+    assert_eq!(heard(&app), vec!["disguise.suspicious"]);
+    say(&mut app, "suspicious", you);
+    app.update();
+    assert!(heard(&app).is_empty(), "one heart for a look");
+    say(&mut app, "talked_past", you);
+    app.update();
+    assert_eq!(heard(&app), vec!["disguise.talked_past"]);
+    say(&mut app, "unmasked", you);
+    say(&mut app, "disguise_blown", you);
+    app.update();
+    assert_eq!(heard(&app), vec!["disguise.seen_through"]);
+    let voices = app.world.resource::<Audio>().voice_count();
+    for _ in 0..600 {
+        app.update();
+    }
+    assert!(app.world.resource::<Audio>().voice_count() < voices);
+}
