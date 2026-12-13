@@ -22,6 +22,7 @@ pub mod frogs;
 pub mod happenings;
 pub mod hearths;
 pub mod hollow;
+pub mod interface;
 pub mod layers;
 pub mod merry;
 mod mill;
@@ -61,6 +62,7 @@ use engine_world::{FollowsWorldShift, WorldShift, WorldShiftAppExt};
 pub use crowd::Crowd;
 pub use footstep::{FootstepSound, FootstepSurfaces, Step, SurfaceSound};
 pub use happenings::{Happen, Happening};
+pub use interface::{Tone, UiSound};
 pub use mill::Waterwheel;
 pub use mixer::{Bus, Clock, Meters, Sound, Spatial, VoiceId};
 pub use music::{MusicLibrary, MusicOverride, MusicState, MusicZone};
@@ -117,6 +119,7 @@ impl Plugin for AudioPlugin {
             .shift_messages::<bells::RingBell>()
             .add_message::<happenings::Happening>()
             .shift_messages::<happenings::Happening>()
+            .add_message::<interface::UiSound>()
             .register_resource::<AudioSettings>(
                 "Audio settings: output (Auto/Device/Offline/Off), master_db, speed_of_sound (m/s), \
                  doppler (0..1), air_absorption (/m), slow_motion_pitch (0..1, how much time \
@@ -195,7 +198,7 @@ impl Plugin for AudioPlugin {
                         town::town_sounds,
                         merry::merry_sounds,
                         traffic::traffic_sounds,
-                        happenings::happening_sounds,
+                        (happenings::happening_sounds, interface::interface_sounds),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -337,6 +340,8 @@ pub struct AudioSettings {
     /// A city builder's moments, sent as [`Happening`]: building, paving, demolishing, ships
     /// mooring, casting off and launched (`happenings.rs`).
     pub happenings: bool,
+    /// The menus' clicks, page turns, chimes and coins, sent as [`UiSound`] (`interface.rs`).
+    pub interface: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -390,6 +395,7 @@ impl Default for AudioSettings {
             merry: true,
             traffic: true,
             happenings: true,
+            interface: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

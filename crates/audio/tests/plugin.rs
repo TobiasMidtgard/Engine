@@ -2321,3 +2321,30 @@ fn a_towns_moments_are_heard_where_they_happen_and_not_too_far() {
     });
     assert!(heard(&mut app).is_empty());
 }
+
+#[test]
+fn menu_sounds_play_unpositioned_and_a_burst_of_hovers_is_one() {
+    use engine_audio::{Tone, UiSound};
+    let mut app = app();
+    let heard = |app: &mut App| {
+        app.update();
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        msgs.iter_current_update_messages()
+            .filter(|c| c.name.starts_with("ui."))
+            .map(|c| (c.name.clone(), c.position.is_none(), c.loudness))
+            .collect::<Vec<_>>()
+    };
+    app.world.write_message(UiSound::Click { alt: false });
+    app.world.write_message(UiSound::Notify(Tone::Good));
+    assert_eq!(
+        heard(&mut app),
+        vec![
+            ("ui.click".to_string(), true, 0.0),
+            ("ui.notify.good".to_string(), true, 0.0)
+        ]
+    );
+    for _ in 0..5 {
+        app.world.write_message(UiSound::Hover);
+    }
+    assert_eq!(heard(&mut app).len(), 1);
+}

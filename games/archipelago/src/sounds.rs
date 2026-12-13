@@ -6,7 +6,11 @@ use std::collections::{HashMap, HashSet};
 
 use engine::prelude::*;
 use engine::world::{Building as Place, BuildingUse};
-use engine_audio::{AudioListener, Happen, Happening, OverheadListener, Traffic};
+use engine_audio::{AudioListener, Happen, Happening, OverheadListener, Tone, Traffic, UiSound};
+use engine_ui::input::UiEvent;
+use engine_ui::style::Fill;
+use engine_ui::theme::Theme;
+use engine_ui::toast::Toast;
 
 use crate::camera::StrategyCam;
 use crate::defs::{CELL_M, Category, Kind};
@@ -15,7 +19,7 @@ use crate::globe::Frame;
 use crate::grid::{self, Grid};
 use crate::logistics::Cart;
 use crate::shipyard::Yard;
-use crate::sim::Building;
+use crate::sim::{Acting, Building, Economy};
 use crate::vessels::Craft;
 
 /// The sound entity standing for each building.
@@ -177,6 +181,8 @@ pub struct Seen {
     vessels: HashMap<Entity, bool>,
     /// Each yard's launches so far and the craft on its slip.
     yards: HashMap<Entity, (u32, Option<Craft>)>,
+    /// Each yard's order list length.
+    queues: HashMap<Entity, usize>,
 }
 
 fn is_steam(craft: Craft) -> bool {
@@ -193,9 +199,13 @@ fn is_steam(craft: Craft) -> bool {
 
 /// Building, paving, pulling down, ships mooring, casting off and launched are told to the
 /// audio module as they happen (what was there at the start, or comes in a load, is not).
+#[allow(clippy::too_many_arguments)]
 pub fn moments(
     frame: Res<Frame>,
     grid: Res<Grid>,
+    econ: Res<Economy>,
+    acting: Option<Res<Acting>>,
+    mut paid: MessageWriter<UiSound>,
     buildings: Query<(Entity, &Building)>,
     yards: Query<(Entity, &Building, &Yard)>,
     vessels: Query<(Entity, &Vessel, &GlobalTransform)>,
@@ -203,6 +213,10 @@ pub fn moments(
     mut seen: Local<Seen>,
 ) {
     let ready = seen.ready;
+    let me = acting.map_or(crate::sim::PLAYER, |a| a.0);
+    let mine = |isle: Option<usize>| isle.is_some_and(|i| econ.owner(i) == Some(me));
+    // Coins the player paid for what went up this frame.
+    let mut spent = 0.0;
     let mut said = Vec::new();
     let mut say = |at, what| said.push(Happening { at, what });
     let point = |c: DVec2, y: f64| frame.at(DVec3::new(c.x, y, c.y));
@@ -219,7 +233,11 @@ pub fn moments(
         let (w, d) = b.kind.footprint(b.rot);
         let size = (w.max(d) as f64 * CELL_M) as f32;
         seen.buildings.insert(e, (at, size));
-        new.push((at, size));
+        new.push((
+            at,
+            size,
+            mine(Some(b.island)).then(|| b.kind.def().coins as f32),
+        ));
     }
     let mut gone = Vec::new();
     seen.buildings.retain(|e, (at, size)| {
@@ -230,8 +248,9 @@ pub fn moments(
         alive
     });
     if ready && new.len() <= BULK {
-        for (at, size_m) in new {
+        for (at, size_m, cost) in new {
             say(at, Happen::Built { size_m });
+            spent += cost.unwrap_or(0.0);
         }
     }
     if ready && gone.len() <= BULK {
@@ -255,6 +274,17 @@ pub fn moments(
                 / laid.len() as f64;
             let y = crate::island::height(mid.x, mid.y).max(0.0) + 0.5;
             say(point(mid, y), Happen::Paved);
+            for c in &laid {
+                let p = grid::cell_center(*c);
+                if mine(crate::island::island_at(p.x, p.y)) {
+                    let k = if grid.paved.contains(c) {
+                        Kind::PavedRoad
+                    } else {
+                        Kind::Road
+                    };
+                    spent += k.def().coins as f32;
+                }
+            }
         }
         seen.roads.clone_from(&grid.roads);
         seen.paved.clone_from(&grid.paved);
@@ -262,6 +292,16 @@ pub fn moments(
     // Ships launched from a yard (not aircraft from a mast).
     for (e, b, y) in &yards {
         let before = seen.yards.insert(e, (y.launched, y.queue.first().copied()));
+        // An order taken at one of the player's yards is paid for.
+        if ready
+            && mine(Some(b.island))
+            && let Some(&n) = seen.queues.get(&e)
+            && y.queue.len() > n
+            && let Some(p) = y.queue.last().and_then(|c| crate::shipyard::plan(*c))
+        {
+            spent += p.coins as f32;
+        }
+        seen.queues.insert(e, y.queue.len());
         if let Some((n, Some(craft))) = before
             && ready
             && y.launched > n
@@ -280,6 +320,7 @@ pub fn moments(
         }
     }
     seen.yards.retain(|e, _| yards.contains(*e));
+    seen.queues.retain(|e, _| yards.contains(*e));
     // Ships mooring and casting off.
     for (e, v, gt) in &vessels {
         let moored = matches!(v.doing, Doing::Moored(_));
@@ -299,6 +340,84 @@ pub fn moments(
     seen.vessels.retain(|e, _| vessels.contains(*e));
     seen.ready = true;
     out.write_batch(said);
+    if spent >= 1.0 {
+        paid.write(UiSound::Coins { amount: spent });
+    }
+}
+
+/// Screens that come and go without the player opening them: no paper sound.
+fn quiet_screen(key: &str) -> bool {
+    key == "toasts" || key.contains("tip") || key == "isle_top" || key == "isle_bar"
+}
+
+/// What a toast is about, from its accent bar's colour.
+fn tone_of(theme: &Theme, bar: Option<&Fill>) -> Tone {
+    let p = &theme.palette;
+    match bar {
+        Some(Fill::Solid(c)) if *c == p.good => Tone::Good,
+        Some(Fill::Solid(c)) if *c == p.bad => Tone::Bad,
+        Some(Fill::Solid(c)) if *c == p.warn => Tone::Warn,
+        Some(Fill::Solid(c)) if *c == p.accent => Tone::Loot,
+        _ => Tone::Info,
+    }
+}
+
+/// Frames the game runs before the menus sound (the HUD building itself is silent).
+const SETTLE_FRAMES: u32 = 20;
+
+/// The menus answer with sound: what the player presses, opens, turns and drags, and the
+/// notices the game gives.
+pub fn menus(
+    mut events: MessageReader<UiEvent>,
+    theme: Option<Res<Theme>>,
+    toasts: Query<&Children, Added<Toast>>,
+    nodes: Query<&engine_ui::node::Node>,
+    mut out: MessageWriter<UiSound>,
+    mut frames: Local<u32>,
+) {
+    let ready = *frames >= SETTLE_FRAMES;
+    *frames = frames.saturating_add(1);
+    let mut said: Vec<UiSound> = Vec::new();
+    let mut opened = Vec::new();
+    let mut closed = Vec::new();
+    for ev in events.read() {
+        match ev {
+            UiEvent::Action { alt, .. } => said.push(UiSound::Click { alt: *alt }),
+            UiEvent::Highlighted { id: Some(_), .. } => said.push(UiSound::Hover),
+            UiEvent::Tab { .. } => said.push(UiSound::Tab),
+            UiEvent::Adjust { .. } => said.push(UiSound::Adjust),
+            UiEvent::DragStarted { .. } => said.push(UiSound::Pick),
+            UiEvent::Dropped { .. } => said.push(UiSound::Drop),
+            UiEvent::DragCancelled { .. } => said.push(UiSound::Cancel),
+            UiEvent::ScreenOpened { screen } if !quiet_screen(screen) => opened.push(screen),
+            UiEvent::ScreenClosed { screen } if !quiet_screen(screen) => closed.push(screen),
+            _ => {}
+        }
+    }
+    // A screen closed and opened again in one frame is redrawn, not opened.
+    let opens = opened.iter().filter(|k| !closed.contains(k)).count();
+    let closes = closed.iter().filter(|k| !opened.contains(k)).count();
+    if opens > 0 {
+        said.push(UiSound::Open);
+    } else if closes > 0 {
+        said.push(UiSound::Close);
+    }
+    // A click that opens something: the paper is enough.
+    if opens + closes > 0 {
+        said.retain(|s| !matches!(s, UiSound::Click { .. } | UiSound::Hover));
+    }
+    if let Some(theme) = theme {
+        for kids in &toasts {
+            let bar = kids
+                .first()
+                .and_then(|b| nodes.get(*b).ok())
+                .and_then(|n| n.style.background.as_ref());
+            said.push(UiSound::Notify(tone_of(&theme, bar)));
+        }
+    }
+    if ready {
+        out.write_batch(said);
+    }
 }
 
 #[cfg(test)]
@@ -332,7 +451,9 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(Frame::default())
             .init_resource::<Grid>()
+            .init_resource::<Economy>()
             .add_message::<Happening>()
+            .add_message::<UiSound>()
             .add_systems(Update, moments);
         house(&mut app, 0);
         app.update();
@@ -356,5 +477,51 @@ mod tests {
         assert_eq!(said(&app), vec![Happen::Paved]);
         app.update();
         assert!(said(&app).is_empty());
+    }
+
+    #[test]
+    fn the_menus_click_open_and_chime_but_a_redraw_is_silent() {
+        let mut app = App::new();
+        app.add_message::<UiEvent>()
+            .add_message::<UiSound>()
+            .add_systems(Update, menus);
+        let heard = |app: &mut App, evs: Vec<UiEvent>| {
+            for e in evs {
+                app.world.write_message(e);
+            }
+            app.update();
+            app.world
+                .resource::<Messages<UiSound>>()
+                .iter_current_update_messages()
+                .copied()
+                .collect::<Vec<_>>()
+        };
+        let open = |k: &str| UiEvent::ScreenOpened { screen: k.into() };
+        let shut = |k: &str| UiEvent::ScreenClosed { screen: k.into() };
+        // The HUD building itself is silent.
+        assert!(heard(&mut app, vec![open("isle_ledger")]).is_empty());
+        for _ in 0..SETTLE_FRAMES {
+            app.update();
+        }
+        let click = UiEvent::Action {
+            action: "isle.ledger".into(),
+            id: None,
+            alt: false,
+            entity: None,
+        };
+        assert_eq!(
+            heard(&mut app, vec![click.clone()]),
+            vec![UiSound::Click { alt: false }]
+        );
+        assert_eq!(
+            heard(&mut app, vec![click, open("isle_ledger")]),
+            vec![UiSound::Open]
+        );
+        assert!(heard(&mut app, vec![shut("isle_info"), open("isle_info")]).is_empty());
+        assert!(heard(&mut app, vec![open("toasts")]).is_empty());
+        assert_eq!(
+            heard(&mut app, vec![shut("isle_ledger")]),
+            vec![UiSound::Close]
+        );
     }
 }
