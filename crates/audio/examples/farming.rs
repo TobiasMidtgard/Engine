@@ -98,10 +98,10 @@ fn main() {
                     t > 2.0 * k as f64 && z < 14.0,
                 )
             } else {
-                // The band from 26 m off, 0.4 m a cycle: cut 5.2 s, step 0.8 s.
+                // The band from 9 m off, 0.4 m a cycle: cut 5.2 s, step 0.8 s.
                 let cycle = (t / 6.0).floor();
                 let stepping = t % 6.0 > 5.2;
-                let z = -26.0
+                let z = -9.0
                     + 0.4 * cycle
                     + if stepping {
                         0.4 * (t % 6.0 - 5.2) / 0.8

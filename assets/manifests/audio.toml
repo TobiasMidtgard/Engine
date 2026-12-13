@@ -2587,3 +2587,69 @@ source = "https://freesound.org/people/Processaurus/sounds/440087/"
 author = "Processaurus"
 # Town crier (grumble): A small theatre group disapproving.
 
+
+[[file]]
+path = "audio/foley/farming/silencyo_sickle_81721.ogg"
+url = "https://cdn.freesound.org/previews/81/81721_280284-hq.ogg"
+sha256 = "9c0ea66b094a87aa6822e814c7cf3fc355d5a6cd7868f4d59c19bcfea01be6e9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/silencyo/sounds/81721/"
+author = "silencyo"
+# Farming (sickle): A sickle cutting wheat in a field (Gers, France).
+[[file]]
+path = "audio/foley/farming/martinsadoux_sickle_415382.ogg"
+url = "https://cdn.freesound.org/previews/415/415382_8177280-hq.ogg"
+sha256 = "f947029b5d120c34c056a9cc848d3f77aa1353bc7d08aa55972103dcc86f4a8a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Martin.Sadoux/sounds/415382/"
+author = "Martin.Sadoux"
+# Farming (sickle): Millet reaped by hand in Burkina Faso.
+[[file]]
+path = "audio/foley/farming/wyronroberth_seed_cast_516249.ogg"
+url = "https://cdn.freesound.org/previews/516/516249_11265548-hq.ogg"
+sha256 = "1ab7e35a7f66f20ad7ffac81d82326e8e01476043bdf728ecd077c11f911ae84"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wyronroberth/sounds/516249/"
+author = "wyronroberth"
+# Farming (seed_cast): Seeds planted.
+[[file]]
+path = "audio/foley/farming/inspectorj_seed_cast_345561.ogg"
+url = "https://cdn.freesound.org/previews/345/345561_5121236-hq.ogg"
+sha256 = "c7e3282152729e79dafc407b58638b4c85f5e3b772cc5f137e5c0b6c333d8381"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/345561/"
+author = "InspectorJ"
+# Farming (seed_cast): Dust scattered on the ground (salt on paper).
+[[file]]
+path = "audio/foley/farming/celestevidal_seed_handful_501063.ogg"
+url = "https://cdn.freesound.org/previews/501/501063_6931014-hq.ogg"
+sha256 = "23a8ec2f9f7a2fce988e6030a5d942629517b6dc8d9651d1cd6f123c4dc74a19"
+license = "CC0-1.0"
+source = "https://freesound.org/people/CelesteVidal/sounds/501063/"
+author = "CelesteVidal"
+# Farming (seed_handful): Seeds moved in containers.
+[[file]]
+path = "audio/foley/farming/celestevidal_seed_handful_501064.ogg"
+url = "https://cdn.freesound.org/previews/501/501064_6931014-hq.ogg"
+sha256 = "057bd9bfc0887de022e0e6131d9f96b369009d87231088cc08a84f3a3e8f446e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/CelesteVidal/sounds/501064/"
+author = "CelesteVidal"
+# Farming (seed_handful): Seeds moved in containers.
+[[file]]
+path = "audio/foley/farming/worthahep88_straw_319215.ogg"
+url = "https://cdn.freesound.org/previews/319/319215_3443504-hq.ogg"
+sha256 = "3f98c2a48deb5f8eaf161086d10a5e255ef6cd42329848986efd281e8a524465"
+license = "CC0-1.0"
+source = "https://freesound.org/people/worthahep88/sounds/319215/"
+author = "worthahep88"
+# Farming (straw): Tall grass hit with a stick.
+[[file]]
+path = "audio/foley/farming/pfranzen_sheaf_drop_326351.ogg"
+url = "https://cdn.freesound.org/previews/326/326351_3482490-hq.ogg"
+sha256 = "1ae13e57a539119a85462f8fe419092983d2a2b0736ca5ab3a50e47f78b4e7f4"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/pfranzen/sounds/326351/"
+author = "pfranzen"
+# Farming (sheaf_drop): A bundle dropped on the ground.
+

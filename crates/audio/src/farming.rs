@@ -478,6 +478,7 @@ pub(crate) fn field_sounds(
                         sound,
                         PlayOptions::at(at + off)
                             .range(3.0, 150.0)
+                            .gain_db(-5.0)
                             .reverb(0.2)
                             .delay(if k < 2 {
                                 k as f32 * 0.5
