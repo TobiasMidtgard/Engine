@@ -19355,7 +19355,7 @@ fn disguise_moments(before: bool) -> Vec<LiveMoment> {
             name: "",
             when: |w| {
                 disguise_before(w)
-                    || disguise_choose(w, "(Put on the borrowed watch coat.)", None)
+                    || disguise_choose(w, "(Take the borrowed watch coat.)", None)
                     || disguise_since(w) > 20.0
             },
             camera: fence_view,
@@ -20081,6 +20081,792 @@ fn case_moments(before: bool) -> Vec<LiveMoment> {
             name: only_after("r52_12_the_case"),
             when: |w| case_before(w) || case_since(w) > 1.5,
             camera: law_cell_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+// ------------------------------------------------------------- round 53: word gets round
+
+/// The West End's folk for the word shots, in the law shots' yard: name, talk tag, household
+/// (the story's stand-in for NPC AI's residents' homes), colour and feet (x, z). Round the
+/// stall (the green), out by the watch post (the lane: more than talking distance from the
+/// green, so the word has to be carried there; Ama Brisk stands between), the Brand house in
+/// the yard's far corner, the reeve by the guard room.
+const WORD_FOLK: [(&str, &str, &str, u32, [f64; 2]); 12] = [
+    (
+        "Gerda Lowe",
+        "laundress",
+        "westend.lowe",
+        0xc9b28a,
+        [-0.5, 2.6],
+    ),
+    (
+        "Hild Saddler",
+        "greengrocer",
+        "westend.saddler",
+        0x7aa05a,
+        [1.5, 3.4],
+    ),
+    (
+        "Merrit Penn",
+        "cloth_merchant",
+        "westend.penn",
+        0x8a5a9a,
+        [2.9, 2.0],
+    ),
+    (
+        "Ama Brisk",
+        "baker_stall",
+        "westend.brisk",
+        0xd09a5a,
+        [6.2, 4.6],
+    ),
+    (
+        "Rolf Brisk",
+        "baker",
+        "westend.brisk",
+        0xb07a4a,
+        [10.0, 7.6],
+    ),
+    (
+        "Cobb Marsh",
+        "field_hand",
+        "westend.marsh",
+        0x6a7a4a,
+        [11.2, 9.2],
+    ),
+    (
+        "Orm Saddler",
+        "gardener",
+        "westend.saddler",
+        0x5a8a6a,
+        [11.6, 4.4],
+    ),
+    ("Una Vell", "healer", "westend.vell", 0x9ab0c0, [9.2, 9.9]),
+    (
+        "Aldous Penn",
+        "reeve",
+        "westend.penn",
+        0x3a4a7a,
+        [-1.4, -0.9],
+    ),
+    (
+        "Harl Brand",
+        "watch",
+        "westend.brand",
+        0x5a5a6a,
+        [-4.4, 8.6],
+    ),
+    (
+        "Edda Brand",
+        "night_watch",
+        "westend.brand",
+        0x7a6a8a,
+        [-3.3, 9.1],
+    ),
+    ("Corwen", "fiddler", "westend.brand", 0xc87a3a, [-4.8, 7.5]),
+];
+/// Where the player stands at the start: out of the way, within earshot of the green, the
+/// lane and the Brand house.
+const WORD_PLAYER: DVec3 = DVec3::new(4.6, 0.6, 11.0);
+
+/// The word shots' state: when the story last passed a quarter hour (law clock seconds), how
+/// many it has passed, and the chain the player walks back ("Who told you that?").
+#[derive(Resource, Default)]
+struct WordShot {
+    passed: Option<f64>,
+    passes: usize,
+    chain: Vec<String>,
+    /// The telling the last moment waited for (the camera frames its teller and hearer).
+    focus: Value,
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script word`: round 53, word gets
+/// round, in the law shots' yard on market day, the West End's folk standing about it (the
+/// green by the stall, the lane by the watch post, the Brand house in the far corner; their
+/// households given to the story as NPC AI's residents would give them). What They Say starts
+/// (outright: the shot has no Valley opening): Gerda Lowe puts it about that Corwen sells tin
+/// for copper. A quarter hour at a time the word goes round, said aloud over each teller
+/// within the player's earshot, and changes as it goes (the when dropped, three pots grown to
+/// five, the core "is a cheat"); once five of good report say it, it is common fame and Corwen
+/// is held in the lockup. The player asks who told whom back to Gerda, sets one hearer right
+/// (the check forced to pass, SHOT-ONLY: the editor has no RPG skills), and shows the reeve it
+/// came from spite: Corwen goes home. Then the What they say panel. `word_before`: the same
+/// yard and folk with the story as it was before this round: nobody says anything.
+pub fn word_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 14.0;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 80.0 - engine_npc::trades::MARKET_DAY as f64,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, hour)
+        });
+        standing_stand_in_rpg(world);
+        fence_put_player(world, WORD_PLAYER, LAW_STALL);
+        let _ = call_api(world, "story.quests", json!({}));
+        for (name, _, home, _, _) in WORD_FOLK {
+            let _ = call_api(
+                world,
+                "story.rumour",
+                json!({"act": "home", "who": name, "home": home}),
+            );
+        }
+        let _ = call_api(world, "story.quests", json!({"start": "what_they_say"}));
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(WordShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: (!before).then_some("rumour"),
+            ..Default::default()
+        });
+    };
+    let director = std::sync::Arc::new(live_director_at(
+        dir.clone(),
+        word_moments(before),
+        "conversation",
+    ));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(
+            DVec3::new(4.5, 2.6, 10.0),
+            LAW_STALL + DVec3::new(1.0, 0.8, 3.0),
+        ),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..3600 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The law shots' villagers go (the watchman stays); the West End's folk stand about the yard.
+fn word_folk(world: &mut World, editor: &mut Editor) {
+    let gone: Vec<Entity> = world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .filter(|(_, n)| {
+            LAW_FOLK
+                .iter()
+                .any(|f| f.0 != "Watchman Aldo" && n.as_str().starts_with(f.0))
+        })
+        .map(|(e, _)| e)
+        .collect();
+    for e in gone {
+        if let Ok(ent) = world.get_entity_mut(e) {
+            ent.despawn();
+        }
+    }
+    for (name, tag, _, hex, at) in WORD_FOLK {
+        let feet = DVec3::new(at[0], 0.0, at[1]);
+        // Each faces the middle of their own knot: the green, the lane, the Brand house.
+        let mid = if at[0] > 6.0 {
+            [10.4, 7.6]
+        } else if at[0] < -2.5 {
+            [-4.2, 8.4]
+        } else {
+            [1.6, 2.4]
+        };
+        let face = DVec3::new(mid[0] - at[0], 0.0, mid[1] - at[1]);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet)
+                .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32)),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+fn word_sky(world: &mut World, hour: f64) {
+    let sky = world
+        .resource::<TypeRegistry>()
+        .resource("Sky")
+        .map(|r| r.patch);
+    if let Some(patch) = sky {
+        let _ = patch(
+            world,
+            json!({"hour": hour, "day_of_year": 80.0, "hours_per_second": 0.0}),
+        );
+    }
+}
+
+/// The story's words going round (story.rumour's state; null before this round).
+fn word_state(world: &mut World) -> Value {
+    call_api(world, "story.rumour", json!({})).unwrap_or_default()
+}
+
+/// What They Say's word.
+fn word_tin(world: &mut World) -> Value {
+    word_state(world)["rumours"]
+        .as_array()
+        .and_then(|a| a.iter().rev().find(|r| r["id"] == "corwen_tin").cloned())
+        .unwrap_or_default()
+}
+
+/// Waits a quarter hour of game time at a time (every 1.4 s, the sky following) until `cond`
+/// holds of the words' state and one of the tellings in the last quarter hour (or of the
+/// state alone: the telling Null), then gives the telling's words over the teller a moment.
+/// At most 40 quarter hours in all (ten hours: the noon court is a day off).
+fn word_until(world: &mut World, cond: fn(&Value, &Value) -> bool) -> bool {
+    if case_before(world) {
+        return true;
+    }
+    let now = law_now(world);
+    let (passed, passes) = {
+        let s = world.resource::<WordShot>();
+        (s.passed, s.passes)
+    };
+    let since = passed.map_or(f64::MAX, |p| now - p);
+    if (0.6..1.4).contains(&since) {
+        let st = word_state(world);
+        let last = word_newest(&st)["at_h"].as_f64();
+        let mut tellings: Vec<Value> = st["told"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|t| last.is_some() && t["at_h"].as_f64() == last && t["right"] != true)
+            .cloned()
+            .collect();
+        tellings.push(Value::Null);
+        if let Some(t) = tellings.into_iter().find(|t| cond(&st, t)) {
+            world.resource_mut::<WordShot>().focus = t;
+            return true;
+        }
+    }
+    if passes >= 40 {
+        return true;
+    }
+    if since >= 1.4 {
+        let _ = call_api(world, "story.rumour", json!({"act": "pass", "hours": 0.25}));
+        let h = world
+            .get_resource::<engine::world::GameClock>()
+            .map_or(14.0, |c| c.hour());
+        word_sky(world, h + 0.25);
+        let mut s = world.resource_mut::<WordShot>();
+        s.passed = Some(now);
+        s.passes += 1;
+    }
+    false
+}
+
+/// The newest telling (in the last quarter hour passed).
+fn word_newest(st: &Value) -> Value {
+    st["told"]
+        .as_array()
+        .and_then(|t| t.first().cloned())
+        .unwrap_or_default()
+}
+
+/// A telling of the word to one who hadn't heard it (not a setting right).
+fn word_telling(t: &Value) -> bool {
+    !t["text"].as_str().unwrap_or_default().is_empty() && t["right"] != true
+}
+
+/// The teller and the hearer of the newest telling, side on, its words over the teller.
+fn word_told_view(world: &mut World) -> (DVec3, DVec3) {
+    let focus = world.resource::<WordShot>().focus.clone();
+    let t = if focus.is_null() {
+        word_newest(&word_state(world))
+    } else {
+        focus
+    };
+    let at = |world: &mut World, n: &Value| {
+        named_entity(world, n.as_str().unwrap_or_default())
+            .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+    };
+    let (Some(p), Some(q)) = (at(world, &t["teller"]), at(world, &t["hearer"])) else {
+        return word_green_view(world);
+    };
+    let (from, look) = side_on(p, q, LAW_SHRINE);
+    let back = (from - look).normalize_or_zero();
+    (from + back * 2.6 + DVec3::Y * 0.6, look + DVec3::Y * 0.5)
+}
+
+/// The yard from its open side: the green, the lane and the Brand house.
+fn word_green_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(6.5, 4.6, 15.0), DVec3::new(2.5, 0.6, 4.5))
+}
+
+/// The shared talk with `who` (the player before them), the Story tab on word.yarn.
+fn word_talk(world: &mut World, who: &str) -> bool {
+    if !standing_talk(world, who) {
+        return false;
+    }
+    if !case_before(world) {
+        crate::story::open(world, "dialogue/shared/word.yarn");
+    }
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Corwen through the cell's bars (before this round: wherever he stands).
+fn word_talk_to_corwen(world: &mut World) -> bool {
+    let Some(e) = named_entity(world, "Corwen") else {
+        return false;
+    };
+    let at = world
+        .get::<Transform>(e)
+        .map(|t| t.translation)
+        .unwrap_or(LAW_CELL);
+    if case_before(world) || at.distance(LAW_CELL) > 2.5 {
+        return word_talk(world, "Corwen");
+    }
+    fence_put_player(world, CASE_AT_BARS, at);
+    fence_talk(world, "Corwen", "dialogue/shared/word.yarn");
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+fn word_corwen_view(world: &mut World) -> (DVec3, DVec3) {
+    let at = named_entity(world, "Corwen")
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(LAW_CELL);
+    if at.distance(LAW_CELL) > 2.5 {
+        standing_view(world)
+    } else {
+        law_cell_view(world)
+    }
+}
+
+/// The chain the player walks back: one who heard it two tellings from the source (else the
+/// furthest), the one who told them, and the one who told that one.
+fn word_pick_chain(world: &mut World) -> bool {
+    let w = word_tin(world);
+    let heard: Vec<Value> = w["heard"].as_array().cloned().unwrap_or_default();
+    let via_of = |who: &str| -> String {
+        heard
+            .iter()
+            .find(|h| h["who"] == who)
+            .and_then(|h| h["via"].as_str())
+            .unwrap_or_default()
+            .to_string()
+    };
+    let hops = |who: &str| {
+        let mut n = 0;
+        let mut at = who.to_string();
+        while n < 12 {
+            let v = via_of(&at);
+            if v.is_empty() || v == "talk" || v == "player" {
+                break;
+            }
+            at = v;
+            n += 1;
+        }
+        n
+    };
+    let ok = |h: &Value| {
+        let who = h["who"].as_str().unwrap_or_default();
+        who != "player"
+            && h["right"] != true
+            && h["spite"].as_str().unwrap_or_default().is_empty()
+            && who != "Watchman Aldo"
+    };
+    let start = heard
+        .iter()
+        .filter(|h| ok(h))
+        .map(|h| h["who"].as_str().unwrap_or_default().to_string())
+        .find(|w| hops(w) == 2)
+        .or_else(|| {
+            heard
+                .iter()
+                .filter(|h| ok(h))
+                .map(|h| h["who"].as_str().unwrap_or_default().to_string())
+                .max_by_key(|w| hops(w))
+        })
+        .unwrap_or_else(|| "Ama Brisk".to_string());
+    let mut chain = vec![start.clone()];
+    let mut at = start;
+    while chain.len() < 3 {
+        let v = via_of(&at);
+        if v.is_empty() || v == "talk" || v == "player" {
+            break;
+        }
+        chain.push(v.clone());
+        at = v;
+    }
+    world.resource_mut::<WordShot>().chain = chain;
+    true
+}
+
+fn word_chain(world: &World, k: usize) -> String {
+    world
+        .get_resource::<WordShot>()
+        .and_then(|s| s.chain.get(k).cloned())
+        .unwrap_or_default()
+}
+
+/// One who heard it far from the source, not on the chain walked, to set right.
+fn word_far_one(world: &mut World) -> String {
+    let chain = world.resource::<WordShot>().chain.clone();
+    let w = word_tin(world);
+    w["heard"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|h| {
+            let who = h["who"].as_str().unwrap_or_default();
+            who != "player"
+                && who != "Watchman Aldo"
+                && who != "Aldous Penn"
+                && !chain.iter().any(|c| c == who)
+                && h["right"] != true
+                && h["spite"].as_str().unwrap_or_default().is_empty()
+                && !["", "talk", "player", "Gerda Lowe"].contains(&h["via"].as_str().unwrap_or(""))
+        })
+        .map(|h| h["who"].as_str().unwrap_or_default().to_string())
+        .next()
+        .unwrap_or_else(|| "Una Vell".to_string())
+}
+
+/// Talks with the `k`th of the chain (if there is one), and asks what they've heard.
+fn word_ask(world: &mut World, k: usize) -> bool {
+    let who = word_chain(world, k);
+    if who.is_empty() {
+        return true;
+    }
+    word_talk(world, &who)
+}
+
+/// The word shots' moments (round 53).
+fn word_moments(before: bool) -> Vec<LiveMoment> {
+    let shot = |after: &'static str, b: &'static str| if before { b } else { after };
+    let only_after = |after: &'static str| if before { "" } else { after };
+    vec![
+        // Gerda puts it about on the green, said aloud.
+        LiveMoment {
+            name: shot("r53_00_gerda_puts_it_about", "r53b_00_the_yard"),
+            when: |w| {
+                law_clock(w) > 3.0
+                    && word_until(w, |_, t| word_telling(t) && t["teller"] == "Gerda Lowe")
+            },
+            camera: |w| {
+                if case_before(w) {
+                    word_green_view(w)
+                } else {
+                    word_told_view(w)
+                }
+            },
+            layout: story_layout,
+        },
+        // Passed on, and grown.
+        LiveMoment {
+            name: only_after("r53_01_grown_in_the_telling"),
+            when: |w| {
+                word_until(w, |_, t| {
+                    word_telling(t) && t["sharpened"] == true && t["teller"] != "Gerda Lowe"
+                })
+            },
+            camera: word_told_view,
+            layout: story_layout,
+        },
+        // Down to its core, along the lane.
+        LiveMoment {
+            name: only_after("r53_02_down_to_the_core"),
+            when: |w| {
+                word_until(w, |_, t| {
+                    word_telling(t)
+                        && t["levelled"] == true
+                        && !t["text"].as_str().unwrap_or_default().contains("pots")
+                })
+            },
+            camera: word_told_view,
+            layout: story_layout,
+        },
+        // Common fame: Corwen held for the noon court.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                word_until(w, |st, _| {
+                    st["rumours"]
+                        .as_array()
+                        .is_some_and(|a| a.iter().any(|r| r["fame"] == "Corwen"))
+                }) && case_show(w, Some("rumour"))
+            },
+            camera: word_corwen_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r53_03_common_fame"),
+            when: |w| case_since(w) > 1.5,
+            camera: word_corwen_view,
+            layout: story_layout,
+        },
+        // Corwen, through the bars.
+        LiveMoment {
+            name: "",
+            when: word_talk_to_corwen,
+            camera: word_corwen_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("r53_04_corwen", "r53b_04_corwen"),
+            when: standing_greeted,
+            camera: word_corwen_view,
+            layout: story_layout,
+        },
+        // Who told whom: the chain walked back.
+        LiveMoment {
+            name: "",
+            when: |w| word_pick_chain(w) && word_ask(w, 0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("", "r53b_05_nothing_heard"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || case_choose(w, "Heard anything?", None) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r53_05_heard_anything"),
+            when: |w| case_before(w) || case_options(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || case_choose(w, "Who told you that?", None) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r53_06_who_told_you"),
+            when: |w| case_before(w) || case_heard(w, ""),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The one who told them.
+        LiveMoment {
+            name: "",
+            when: |w| case_before(w) || word_ask(w, 1),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || (case_since(w) > 2.0 && case_choose(w, "Heard anything?", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || (case_since(w) > 1.0 && case_choose(w, "Who told you that?", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r53_07_and_who_told_them"),
+            when: |w| case_before(w) || case_heard(w, ""),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Gerda: nobody told her.
+        LiveMoment {
+            name: "",
+            when: |w| case_before(w) || word_ask(w, 2),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || (case_since(w) > 2.0 && case_choose(w, "Heard anything?", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || (case_since(w) > 1.0 && case_choose(w, "Who told you that?", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r53_08_nobody_told_me"),
+            when: |w| case_before(w) || case_heard(w, "And I'll say it"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // One far down the chain set right: the check counts how far, and the spite behind.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || {
+                    let who = word_far_one(w);
+                    word_talk(w, &who)
+                }
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || (case_since(w) > 2.0 && case_choose(w, "Heard anything?", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r53_09_thats_not_how_it_was"),
+            when: |w| case_before(w) || case_options(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || case_choose(w, "That's not how it was.", Some(true))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r53_10_set_right"),
+            when: |w| case_before(w) || case_heard(w, "Isn't it?"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The reeve: it came from spite.
+        LiveMoment {
+            name: "",
+            when: |w| word_talk(w, "Aldous Penn"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: shot("", "r53b_11_the_reeve"),
+            when: standing_greeted,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w)
+                    || (case_since(w) > 2.0 && case_choose(w, "About what they're saying", None))
+                    || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r53_11_the_reeve"),
+            when: |w| case_before(w) || case_options(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || case_choose(w, "It started with", None) || case_since(w) > 20.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r53_12_spite_is_it"),
+            when: |w| case_before(w) || case_heard(w, "Spite, is it"),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Corwen out, and what the story keeps.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_before(w) || {
+                    let _ = call_api(w, "story.stop", json!({}));
+                    case_show(w, Some("rumour"))
+                }
+            },
+            camera: case_lockup_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: only_after("r53_13_let_go"),
+            when: |w| case_before(w) || case_since(w) > 1.5,
+            camera: case_lockup_view,
             layout: story_layout,
         },
     ]

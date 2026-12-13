@@ -289,6 +289,8 @@ fn main() {
             Some("disguise") => scripts::disguise_shots(dir, false),
             Some("disguise_before") => scripts::disguise_shots(dir, true),
             Some("case") => scripts::case_shots(dir, false),
+            Some("word") => scripts::word_shots(dir, false),
+            Some("word_before") => scripts::word_shots(dir, true),
             Some("case_before") => scripts::case_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),

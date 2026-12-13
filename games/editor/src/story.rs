@@ -2784,6 +2784,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     bouts_panel(ui, world, tab);
     disguise_panel(ui, world, tab);
     case_panel(ui, world, tab);
+    rumour_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -3729,7 +3730,7 @@ fn case_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
         ui.label(
             RichText::new(format!(
                 "The {} of {}{from}, at {}, {}",
-                c.crime,
+                engine_script::case::crime_words(&c.crime),
                 if c.what.is_empty() {
                     "something"
                 } else {
@@ -3748,12 +3749,14 @@ fn case_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             let left = (c.due_h - now_h).max(0.0);
             ui.label(
                 RichText::new(format!(
-                    "{} held in the lockup on {}: the reeve sits at noon, in {left:.1} h",
+                    "{} held in the lockup {}: the reeve sits at noon, in {left:.1} h",
                     c.named,
                     if c.named_by == c.named {
-                        "their own word".to_string()
+                        "on their own word".to_string()
+                    } else if c.named_by == engine_script::case::FAME {
+                        "by common fame".to_string()
                     } else {
-                        format!("{}'s word", c.named_by)
+                        format!("on {}'s word", c.named_by)
                     }
                 ))
                 .strong()
@@ -3761,13 +3764,35 @@ fn case_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             );
         }
         ui.add_space(4.0);
-        ui.label(
-            RichText::new(format!(
-                "Witnesses (the Rule of 15: a face is known within {FACE_M:.0} m and in \
-                 {FACE_LUX:.0} lux; past that, a figure)"
-            ))
-            .color(theme::TEXT_DIM),
-        );
+        if !c.fame.is_empty() {
+            let (words, color) = if c.fame_holds {
+                ("enough of good report still say it", WHEN)
+            } else {
+                ("no longer enough of good report say it", ODDS_GOOD)
+            };
+            ui.label(
+                RichText::new(format!(
+                    "No witness: named by common fame (the word \"{}\"), {words}",
+                    c.fame
+                ))
+                .color(color),
+            );
+            if c.no_crime {
+                ui.label(
+                    RichText::new("Nothing of it was ever done: whoever is punished, it's wrong")
+                        .small()
+                        .color(ODDS_BAD),
+                );
+            }
+        } else {
+            ui.label(
+                RichText::new(format!(
+                    "Witnesses (the Rule of 15: a face is known within {FACE_M:.0} m and in \
+                     {FACE_LUX:.0} lux; past that, a figure)"
+                ))
+                .color(theme::TEXT_DIM),
+            );
+        }
         for a in &c.accounts {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(&a.who).strong().color(SPEAKER));
@@ -3901,6 +3926,291 @@ fn case_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             ui.label(RichText::new(note).small().color(theme::TEXT_DIM));
         }
     });
+}
+
+/// 🗣 What they say (engine_script::rumour, Round 53): each word going round, who says it of
+/// whom, the good report against what common fame needs, and every version as a tree of who
+/// told whom, each as they tell it now (the detail dropped, the count grown, the grudge, the
+/// set right). Shown once a word goes round.
+fn rumour_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::rumour::{Rumours, TALK, phrase, subject_words};
+    let Some(rs) = world.get_resource::<Rumours>().cloned() else {
+        return;
+    };
+    if rs.rumours.is_empty() {
+        return;
+    }
+    let now_h = engine_script::quest_world::game_hours(world);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "What they say")).response;
+    if tab.scroll_to.as_deref() == Some("rumour") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1a, 0x1c, 0x1d))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x4e, 0x62, 0x6a)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    // The newest words first: the live ones, then one that died.
+    let mut order: Vec<usize> = (0..rs.rumours.len()).rev().collect();
+    order.sort_by_key(|&i| rs.rumours[i].dead);
+    order.truncate(2);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        for (n, &i) in order.iter().enumerate() {
+            let r = &rs.rumours[i];
+            if n > 0 {
+                ui.separator();
+            }
+            ui.horizontal_wrapped(|ui| {
+                let title = if r.title.is_empty() { &r.id } else { &r.title };
+                ui.label(RichText::new(title).strong().size(15.0).color(SPEAKER));
+                let (state, color) = if r.dead {
+                    ("dead: nobody cares to tell it".to_string(), theme::TEXT_DIM)
+                } else if !r.fame.is_empty() {
+                    (
+                        format!("common fame of {}", subject_words(&r.fame)),
+                        ODDS_BAD,
+                    )
+                } else {
+                    ("going round".to_string(), WHEN)
+                };
+                ui.label(RichText::new(state).strong().color(color));
+                if r.lie {
+                    ui.label(RichText::new("\u{b7} a lie").color(MOD_BACK));
+                }
+            });
+            let truth = if r.lie {
+                let by = if r.started.is_empty() {
+                    "someone".to_string()
+                } else {
+                    r.started.clone()
+                };
+                format!("The truth: {by} put it about. Nothing of it happened.")
+            } else {
+                let first = engine_script::rumour::Heard {
+                    subject: r.about.clone(),
+                    amount: r.amount,
+                    ..Default::default()
+                };
+                format!(
+                    "The truth: {} {}.",
+                    subject_words(&r.about),
+                    phrase(r, &first, now_h)
+                )
+            };
+            ui.label(RichText::new(truth).color(theme::TEXT));
+            // Good report against what common fame needs.
+            let (who, reports) = r.most_said();
+            let needed = r.needed();
+            let spite = r.heard.iter().filter(|h| !h.spite.is_empty()).count();
+            let right = r.heard.iter().filter(|h| h.right).count();
+            ui.horizontal_wrapped(|ui| {
+                fame_gauge(ui, reports, needed);
+                ui.label(
+                    RichText::new(format!(
+                        "{reports} of good report say it of {} (common fame at {needed})",
+                        if who.is_empty() {
+                            "anyone".to_string()
+                        } else {
+                            subject_words(&who)
+                        }
+                    ))
+                    .color(if reports >= needed {
+                        ODDS_BAD
+                    } else {
+                        theme::TEXT
+                    }),
+                );
+            });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(format!("{} hold it", r.holders())).color(theme::TEXT_DIM));
+                if spite > 0 {
+                    ui.label(
+                        RichText::new(format!("\u{b7} {spite} from spite (not counted)"))
+                            .color(MOD_BACK),
+                    );
+                }
+                if right > 0 {
+                    ui.label(
+                        RichText::new(format!("\u{b7} {right} know it isn't so")).color(ODDS_GOOD),
+                    );
+                }
+                if !r.exposed.is_empty() {
+                    ui.label(
+                        RichText::new(format!(
+                            "\u{b7} shown the reeve as spite: {}",
+                            r.exposed.join(", ")
+                        ))
+                        .color(SPOT_COOL),
+                    );
+                }
+                if !r.source_found.is_empty() {
+                    ui.label(
+                        RichText::new(format!("\u{b7} traced to {}", r.source_found))
+                            .color(SPOT_COOL),
+                    );
+                }
+            });
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new("Who told whom, and how each tells it now").color(theme::TEXT_DIM),
+            );
+            // The tree: those who had it from nobody (or from the talk) at the root.
+            let roots: Vec<&engine_script::rumour::Heard> = r
+                .heard
+                .iter()
+                .filter(|h| h.via.is_empty() || h.via == TALK || r.holder(&h.via).is_none())
+                .collect();
+            let mut shown = 0usize;
+            for h in roots {
+                rumour_branch(ui, r, h, 0, now_h, &mut shown);
+            }
+        }
+        if !rs.told.is_empty() {
+            ui.add_space(4.0);
+            ui.label(RichText::new("Just told").color(theme::TEXT_DIM));
+            for t in rs.told.iter().take(3) {
+                let mut how = Vec::new();
+                if t.levelled {
+                    how.push("levelled");
+                }
+                if t.sharpened {
+                    how.push("sharpened");
+                }
+                if t.assimilated {
+                    how.push("put on someone");
+                }
+                let how = if how.is_empty() {
+                    String::new()
+                } else {
+                    format!(" \u{b7} {}", how.join(", "))
+                };
+                let text = if t.right {
+                    format!("{} {}", t.teller, t.text)
+                } else {
+                    format!("{} to {}: \"{}\"{how}", t.teller, t.hearer, t.text)
+                };
+                ui.label(RichText::new(text).small().color(theme::TEXT));
+            }
+        }
+        for note in rs.notes.iter().take(3) {
+            ui.label(RichText::new(note).small().color(theme::TEXT_DIM));
+        }
+    });
+}
+
+/// One version and those who had it from them, indented by how many tellings from the source.
+fn rumour_branch(
+    ui: &mut egui::Ui,
+    r: &engine_script::rumour::Rumour,
+    h: &engine_script::rumour::Heard,
+    depth: usize,
+    now_h: f64,
+    shown: &mut usize,
+) {
+    use engine_script::rumour::{PLAYER, TALK, telling};
+    *shown += 1;
+    if *shown > 16 || depth > 8 {
+        return;
+    }
+    let exposed = r.chain(&h.who).iter().any(|c| r.exposed.contains(c));
+    let name = if h.who == PLAYER {
+        "you".to_string()
+    } else {
+        h.who.clone()
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(14.0 * depth as f32);
+        let color = if h.right {
+            ODDS_GOOD
+        } else if !h.spite.is_empty() {
+            MOD_BACK
+        } else if exposed {
+            theme::TEXT_DIM
+        } else {
+            SPEAKER
+        };
+        ui.label(RichText::new(name).strong().color(color));
+        let from = if h.via.is_empty() {
+            if r.lie && h.who == r.started {
+                "started it".to_string()
+            } else {
+                "saw it".to_string()
+            }
+        } else if h.via == TALK {
+            "from the talk going round".to_string()
+        } else {
+            String::new()
+        };
+        if !from.is_empty() {
+            ui.label(RichText::new(from).small().color(theme::TEXT_DIM));
+        }
+        let detail = r.levels.len().saturating_sub(1).max(1);
+        let kept = 1.0 - (h.level.min(detail) as f32 / detail as f32);
+        ui.label(
+            RichText::new(format!("detail {:.0}%", kept * 100.0))
+                .small()
+                .color(if h.level > 0 { WHEN } else { theme::TEXT_DIM }),
+        );
+        if h.sharp > 0 {
+            ui.label(
+                RichText::new(format!("grown {}x", h.sharp))
+                    .small()
+                    .color(ODDS_BAD),
+            );
+        }
+        if !h.spite.is_empty() {
+            ui.label(RichText::new("spite").small().color(MOD_BACK));
+        }
+        if h.asked {
+            ui.label(RichText::new("asked").small().color(SPOT_COOL));
+        }
+    });
+    let text = if h.right {
+        let by = if h.right_by == h.who {
+            "won't have it said of their own".to_string()
+        } else if h.right_by == PLAYER {
+            "set right by you".to_string()
+        } else {
+            format!("set right by {}", h.right_by)
+        };
+        format!("knows it isn't so ({by})")
+    } else {
+        format!("\"{}\"", telling(r, h, now_h))
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(14.0 * depth as f32 + 10.0);
+        ui.label(RichText::new(text).italics().color(if h.right {
+            ODDS_GOOD
+        } else if exposed {
+            theme::TEXT_DIM
+        } else {
+            theme::TEXT
+        }));
+    });
+    let children: Vec<&engine_script::rumour::Heard> =
+        r.heard.iter().filter(|x| x.via == h.who).collect();
+    for c in children {
+        rumour_branch(ui, r, c, depth + 1, now_h, shown);
+    }
+}
+
+/// Good report as pips: filled for each that says it, the ones common fame needs outlined.
+fn fame_gauge(ui: &mut egui::Ui, reports: usize, needed: usize) {
+    let n = needed.max(reports).max(1);
+    let (r, _) = ui.allocate_exact_size(Vec2::new(14.0 * n as f32, 12.0), Sense::hover());
+    let p = ui.painter();
+    for k in 0..n {
+        let c = Pos2::new(r.min.x + 7.0 + 14.0 * k as f32, r.center().y);
+        if k < reports {
+            let color = if reports >= needed { ODDS_BAD } else { WHEN };
+            p.circle_filled(c, 5.0, color);
+        } else {
+            p.circle_stroke(c, 4.5, egui::Stroke::new(1.2, theme::TEXT_DIM));
+        }
+    }
 }
 
 /// A small bar for one half of the Rule of 15: the part where a face is known tinted (left of
