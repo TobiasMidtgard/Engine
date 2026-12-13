@@ -126,7 +126,7 @@ impl Goods {
     pub fn height(self) -> f64 {
         match self {
             Goods::Crate => 0.5,
-            Goods::Sack => 0.38,
+            Goods::Sack => 0.31,
             Goods::Barrel => 0.68,
         }
     }
@@ -912,9 +912,9 @@ fn spawn_piece(
                 radius: 0.25,
                 segments: 12,
             },
-            StandardMaterial::hex(0xbca47a).with_roughness(0.95),
-            0.19,
-            Vec3::new(1.2, 0.76, 0.86),
+            StandardMaterial::hex(0x9a7f55).with_roughness(0.95),
+            0.155,
+            Vec3::new(1.25, 0.62, 0.9),
         ),
         Goods::Barrel => (
             Shape::Cylinder {
