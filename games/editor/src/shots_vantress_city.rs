@@ -1759,6 +1759,203 @@ fn decks(world: &mut World, cells: &[(i32, i32)]) {
 /// A raft's side: the raft on the map and the step off it (east, south).
 type Side = ((i32, i32), (i32, i32));
 
+/// A mast with a crow's nest: where its foot is, how tall it stands, the side of the raft
+/// it stands off, and whether it is one of a channel's twins.
+#[derive(Debug, Clone, Copy)]
+struct Mast {
+    at: DVec3,
+    tall: f64,
+    side: Side,
+    twin: bool,
+}
+
+impl Mast {
+    /// Where its lines are made fast: over the nest's rail.
+    fn top(&self) -> DVec3 {
+        self.at + DVec3::Y * (self.tall - 0.8)
+    }
+}
+
+/// A rope walk over a channel: twin masts of a height on the quays of two islands that
+/// face each other, a tightrope from nest to nest. The sides they stand off, the west one
+/// first (or the north one), how far along those sides from their middles (south or east),
+/// and how tall they are.
+#[derive(Debug, Clone, Copy)]
+struct Twin {
+    from: Side,
+    to: Side,
+    slide: f64,
+    tall: f64,
+}
+
+impl Twin {
+    /// Where the mast off `side` stands, at the water's level.
+    fn foot(side: Side, slide: f64) -> DVec3 {
+        let ((i, j), (di, dj)) = side;
+        let out = DVec3::new(di as f64, 0.0, dj as f64);
+        let along = DVec3::new(dj.abs() as f64, 0.0, di.abs() as f64);
+        let half = if di != 0 { RAFT.0 } else { RAFT.1 } * 0.5;
+        centre(i, j) + out * (half + 1.15) + along * slide - DVec3::Y * 0.2
+    }
+
+    fn feet(&self) -> (DVec3, DVec3) {
+        (
+            Self::foot(self.from, self.slide),
+            Self::foot(self.to, self.slide),
+        )
+    }
+}
+
+/// What the ways over the water take of the quays: the sides the crossings land on, the
+/// open water they span, and the channels' twin masts.
+#[derive(Default)]
+struct Quays {
+    landed: HashSet<Side>,
+    spanned: HashSet<(i32, i32)>,
+    twins: Vec<Twin>,
+}
+
+impl Quays {
+    fn of(sizes: &Sizes, ways: &[Crossing]) -> Self {
+        let mut q = Self::default();
+        for c in ways {
+            let step = if c.east() { (1, 0) } else { (0, 1) };
+            q.landed.insert((c.from, step));
+            q.landed.insert((c.to, (-step.0, -step.1)));
+            let mut at = (c.from.0 + step.0, c.from.1 + step.1);
+            while at != c.to {
+                q.spanned.insert(at);
+                at = (at.0 + step.0, at.1 + step.1);
+            }
+        }
+        // (`VANTRESS_TWINS=off`: the city before its rope walks, for a picture.)
+        if high() && std::env::var("VANTRESS_TWINS").as_deref() != Ok("off") {
+            q.twins = twins(sizes, ways);
+            for t in &q.twins {
+                let step = t.from.1;
+                let mut at = (t.from.0.0 + step.0, t.from.0.1 + step.1);
+                while at != t.to.0 {
+                    q.spanned.insert(at);
+                    at = (at.0 + step.0, at.1 + step.1);
+                }
+            }
+        }
+        q
+    }
+
+    /// The twin mast that stands off `side`: how far along it, and how tall.
+    fn twin(&self, side: Side) -> Option<(f64, f64)> {
+        self.twins
+            .iter()
+            .find(|t| t.from == side || t.to == side)
+            .map(|t| (t.slide, t.tall))
+    }
+}
+
+/// The channels' rope walks: between each two islands a crossing joins, twin masts where
+/// their quays face each other over up to three rafts of water, a tightrope from nest to
+/// nest. They stand
+/// on quays no crossing lands on where the islands have such, over the narrowest water
+/// there, before a lane or a yard rather than behind a row of houses, and as far along the
+/// water from the crossings as the islands allow; where every quay is taken, at the end of
+/// one a crossing leaves room on. With them every island is reached from its neighbours
+/// over the roofs, and left the same way.
+fn twins(sizes: &Sizes, ways: &[Crossing]) -> Vec<Twin> {
+    let island = islands();
+    // Where along its side each crossing lands.
+    let landed: HashMap<Side, f64> = ways
+        .iter()
+        .flat_map(|c| {
+            let step = if c.east() { (1, 0) } else { (0, 1) };
+            [
+                ((c.from, step), c.slide),
+                ((c.to, (-step.0, -step.1)), c.slide),
+            ]
+        })
+        .collect();
+    // Each place two islands face each other: what speaks against it (crossings on its
+    // quays, backs of houses, the water's width, a crossing close by along the water, and
+    // a roll of its own), then its quays and where along them the masts stand. The place
+    // with the least against it is taken.
+    type Place = ((usize, usize, i32, i32, u32), Side, Side, f64);
+    let mut places: BTreeMap<(usize, usize), Vec<Place>> = BTreeMap::new();
+    for j in 0..MAP.len() as i32 {
+        for i in 0..MAP[0].len() as i32 {
+            if !present(i, j) {
+                continue;
+            }
+            for (di, dj) in [(1, 0), (0, 1)] {
+                let water = |n: i32| !present(i + di * n, j + dj * n);
+                let Some(gap) = (1..=3).find(|&n| (1..=n).all(water) && !water(n + 1)) else {
+                    continue;
+                };
+                let to = (i + di * (gap + 1), j + dj * (gap + 1));
+                let (a, b) = (island[&(i, j)], island[&to]);
+                // (Islands a crossing joins: neighbours, as those on foot know them.)
+                let joined = |c: &Crossing| {
+                    let (x, y) = (island[&c.from], island[&c.to]);
+                    (x, y) == (a, b) || (x, y) == (b, a)
+                };
+                if a == b || !ways.iter().any(joined) {
+                    continue;
+                }
+                let (near, far): (Side, Side) = (((i, j), (di, dj)), (to, (-di, -dj)));
+                let h = hash(i * 2 + di, j, 152);
+                let half = if di != 0 { RAFT.1 } else { RAFT.0 } * 0.5;
+                let taken: Vec<f64> = [near, far]
+                    .iter()
+                    .filter_map(|side| landed.get(side).copied())
+                    .collect();
+                let away = |slide: f64| {
+                    taken
+                        .iter()
+                        .map(|t| (t - slide).abs())
+                        .fold(f64::MAX, f64::min)
+                };
+                let slide = if taken.is_empty() {
+                    (((h >> 10) % 1000) as f64 / 500.0 - 1.0) * (half - 2.4)
+                } else if away(half - 1.3) >= away(1.3 - half) {
+                    half - 1.3
+                } else {
+                    1.3 - half
+                };
+                // (A mast's stand and a bridge's head want three meters between them.)
+                if away(slide) < 3.0 {
+                    continue;
+                }
+                let shut = [near, far]
+                    .into_iter()
+                    .filter(|&((x, y), step)| landing(sizes, x, y, step) == Landing::Shut)
+                    .count();
+                let pos = |from: (i32, i32)| if di != 0 { from.1 } else { from.0 };
+                let apart = ways
+                    .iter()
+                    .filter(|c| c.east() == (di != 0) && joined(c))
+                    .map(|c| (pos(c.from) - pos((i, j))).abs())
+                    .min()
+                    .unwrap_or(9)
+                    .min(4);
+                places.entry((a.min(b), a.max(b))).or_default().push((
+                    (taken.len(), shut, gap, -apart, h % 1000),
+                    near,
+                    far,
+                    slide,
+                ));
+            }
+        }
+    }
+    places
+        .into_values()
+        .filter_map(|list| list.into_iter().min_by_key(|p| p.0))
+        .map(|(_, from, to, slide)| Twin {
+            from,
+            to,
+            slide,
+            tall: 12.5 + (hash(from.0.0 * 2 + from.1.0, from.0.1, 153) % 3) as f64 * 1.5,
+        })
+        .collect()
+}
+
 /// What stands on the rafts and lies along them: the rows of houses, the yards, the
 /// cisterns, and on the sides that look on water the plank quays, piers, boats and lamps.
 /// `landed` are the sides a crossing lands on, left clear.
@@ -1766,9 +1963,9 @@ fn stand(
     world: &mut World,
     sizes: &Sizes,
     cells: &[(i32, i32)],
-    landed: &HashSet<Side>,
+    quays: &Quays,
     houses: &mut Vec<House>,
-    masts: &mut Vec<(DVec3, f64)>,
+    masts: &mut Vec<Mast>,
     cranes: &mut u32,
 ) {
     let v = DVec3::new;
@@ -1793,10 +1990,37 @@ fn stand(
         // Along the water: a boat made fast on about every other open side, a lamp on some
         // of the rest, and now and then a plank pier with a boat at its end.
         for (k, (di, dj)) in [(0, 1), (1, 0), (0, -1), (-1, 0)].into_iter().enumerate() {
-            if present(i + di, j + dj) || landed.contains(&((i, j), (di, dj))) {
+            let here: Side = ((i, j), (di, dj));
+            if present(i + di, j + dj) {
                 continue;
             }
             let h = hash(i * 4 + k as i32, j, 70);
+            // One of a channel's twin masts, on a stand of its own before the deck's edge:
+            // the quay is kept clear for it.
+            if let Some((slide, tall)) = quays.twin(here) {
+                let at = Twin::foot(here, slide);
+                let yaw = (di as f64).atan2(dj as f64);
+                let foot = KitPiece::new("pile_walk", L)
+                    .sized([2.4, 0.4, 2.4])
+                    .seed((h >> 3) % 2 * 25)
+                    .flags(spans::NO_RAIL);
+                kit(world, foot, at, yaw);
+                let mast = KitPiece::new("mast", L)
+                    .sized([2.0, tall as f32, 2.0])
+                    .seed((h >> 5) % 2 * 25)
+                    .flags(layers::NO_STAYS);
+                kit(world, mast, at, yaw + std::f64::consts::PI);
+                masts.push(Mast {
+                    at,
+                    tall,
+                    side: here,
+                    twin: true,
+                });
+                continue;
+            }
+            if quays.landed.contains(&here) {
+                continue;
+            }
             let roll = h % 100;
             let out = v(di as f64, 0.0, dj as f64);
             let along = v(-dj as f64, 0.0, di as f64);
@@ -1922,7 +2146,12 @@ fn stand(
                     .flags(layers::NO_STAYS);
                 // (Its rungs, on its +z, turned to the deck.)
                 kit(world, mast, at, (-di as f64).atan2(-dj as f64));
-                masts.push((at, tall));
+                masts.push(Mast {
+                    at,
+                    tall,
+                    side: here,
+                    twin: false,
+                });
             }
         }
     }
@@ -1940,22 +2169,76 @@ fn high() -> bool {
     std::env::var("VANTRESS_HIGH").as_deref() != Ok("off")
 }
 
+/// What a line of the high road is made fast to: a house's roof or a mast's nest, by its
+/// place among the houses or the masts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+enum Hold {
+    Roof(usize),
+    Nest(usize),
+}
+
+/// A line of the high road from hold to hold, its higher end first: a zip line carries one
+/// down it and never back, a tightrope is walked either way.
+#[derive(Debug, Clone, Copy)]
+struct Rope {
+    ends: (Hold, Hold),
+    from: DVec3,
+    to: DVec3,
+    zip: bool,
+    sag: f32,
+    seed: u32,
+}
+
+impl Rope {
+    /// From `a` to `b`, the higher of the two first: a zip line where one end is `drop`
+    /// meters over the other, else a tightrope.
+    fn hung(a: (Hold, DVec3), b: (Hold, DVec3), drop: f64, sag: (f32, f32), seed: u32) -> Self {
+        let (high, low) = if a.1.y >= b.1.y { (a, b) } else { (b, a) };
+        let zip = high.1.y - low.1.y >= drop;
+        Self {
+            ends: (high.0, low.0),
+            from: high.1,
+            to: low.1,
+            zip,
+            sag: if zip { sag.0 } else { sag.1 },
+            seed,
+        }
+    }
+
+    fn hang(&self, world: &mut World) {
+        let kind = if self.zip {
+            layers::ZIPLINE
+        } else {
+            layers::TIGHTROPE
+        };
+        rope_line(world, self.from, self.to, self.sag, kind, self.seed);
+    }
+}
+
+/// A plank catwalk between the walls of two houses.
+#[derive(Debug, Clone, Copy)]
+struct Walk {
+    houses: (usize, usize),
+    from: DVec3,
+    to: DVec3,
+    wide: f32,
+    flags: u32,
+    seed: u32,
+}
+
+/// The high road as it is planned: its catwalks, and the lines from its masts.
+#[derive(Default)]
+struct High {
+    walks: Vec<Walk>,
+    ropes: Vec<Rope>,
+}
+
 /// The high road: plank catwalks from house to house over the lanes and alleys a storey or
 /// two up, and lines from mast to mast over the roofs and the water. Vantress is built in
-/// layers, and who knows it crosses a ward without touching a deck. Returns how many
-/// catwalks and how many lines it laid.
-fn high_road(
-    world: &mut World,
-    sizes: &Sizes,
-    houses: &[House],
-    masts: &[(DVec3, f64)],
-) -> (u32, u32) {
+/// layers, and who knows it crosses a ward without touching a deck.
+fn high_plan(sizes: &Sizes, houses: &[House], masts: &[Mast], twins: &[Twin]) -> High {
     let v = DVec3::new;
-    if !high() {
-        return (0, 0);
-    }
-    let tell = tell();
-    let mut walks = 0;
+    let mut plan = High::default();
     // (Two catwalks to a house at most: more and its walls are all planks.)
     let mut landed = vec![0u8; houses.len()];
     for ia in 0..houses.len() {
@@ -2000,37 +2283,22 @@ fn high_road(
             let share = 0.44 + 0.14 * ((h >> 20) % 100) as f64 / 100.0;
             let up = v(0.0, (a.h.min(b.h) * share).clamp(3.4, 8.5), 0.0);
             let sink = 0.55;
-            let from = a.at + dir * (ea - sink) + up;
-            let to = b.at - dir * (eb - sink) + up;
             let (wide, flags) = match (h >> 8) % 10 {
                 // A bare beam to balance over.
                 0..=2 => (0.4, layers::NO_RAIL),
                 3..=7 => (0.9, 0),
                 _ => (1.1, layers::BOTH_RAILS),
             };
-            let walk = KitPiece::new("catwalk", L)
-                .sized([(gap + 2.0 * sink) as f32, 0.2, wide])
-                .flags(flags)
-                .seed((h >> 12) % 6 * 25);
-            kit(world, walk, (from + to) * 0.5, (-dir.z).atan2(dir.x));
-            if tell {
-                engine::core::log::info!(
-                    "catwalk {:.1} m long, {wide} wide from {:.1} {:.1} {:.1} to {:.1} {:.1} {:.1}, \
-                     {} to {}",
-                    gap + 2.0 * sink,
-                    from.x,
-                    from.y,
-                    from.z,
-                    to.x,
-                    to.y,
-                    to.z,
-                    a.name,
-                    b.name
-                );
-            }
+            plan.walks.push(Walk {
+                houses: (ia, ib),
+                from: a.at + dir * (ea - sink) + up,
+                to: b.at - dir * (eb - sink) + up,
+                wide,
+                flags,
+                seed: (h >> 12) % 6 * 25,
+            });
             landed[ia] += 1;
             landed[ib] += 1;
-            walks += 1;
         }
     }
     // Each mast's nest to the nearest other mast's that a line reaches clear of the roofs:
@@ -2055,35 +2323,34 @@ fn high_road(
                 but == Some(k) || off > house.r || over > 1.5
             })
     };
-    let mut lines = 0;
     let mut tied = vec![0u8; masts.len()];
     let mut pairs = HashSet::new();
-    let top = |k: usize| masts[k].0 + v(0.0, masts[k].1 - 0.8, 0.0);
+    let top = |k: usize| masts[k].top();
     let level = |a: DVec3, b: DVec3| (b.x - a.x).hypot(b.z - a.z);
-    let mut hang = |world: &mut World, a: DVec3, b: DVec3, seed: u32, what: &str| {
-        let (high, low) = if a.y >= b.y { (a, b) } else { (b, a) };
-        if high.y - low.y >= 1.5 {
-            rope_line(world, high, low, 0.4, layers::ZIPLINE, seed);
-        } else {
-            rope_line(world, high, low, 0.25, layers::TIGHTROPE, seed);
+    // The channels' rope walks first: a tightrope between each two twin masts.
+    for t in twins {
+        let off = |side: Side| masts.iter().position(|m| m.twin && m.side == side);
+        if let (Some(ia), Some(ib)) = (off(t.from), off(t.to)) {
+            tied[ia] += 1;
+            tied[ib] += 1;
+            pairs.insert((ia.min(ib), ia.max(ib)));
+            plan.ropes.push(Rope::hung(
+                (Hold::Nest(ia), top(ia)),
+                (Hold::Nest(ib), top(ib)),
+                1.5,
+                (0.4, 0.25),
+                hash(ia as i32, 10, 151),
+            ));
         }
-        if tell {
-            engine::core::log::info!(
-                "line from {:.1} {:.1} {:.1} to {what} at {:.1} {:.1} {:.1}",
-                high.x,
-                high.y,
-                high.z,
-                low.x,
-                low.y,
-                low.z
-            );
-        }
-        lines += 1;
-    };
+    }
     for ia in 0..masts.len() {
         let top_a = top(ia);
+        // (A tightrope no longer than a runner keeps her balance on: thirty-six meters.)
         let mut near: Vec<usize> = (0..masts.len())
-            .filter(|&ib| (14.0..=55.0).contains(&level(top_a, top(ib))))
+            .filter(|&ib| {
+                let rope = (top_a.y - top(ib).y).abs() < 1.5;
+                (14.0..=if rope { 36.0 } else { 55.0 }).contains(&level(top_a, top(ib)))
+            })
             .collect();
         near.sort_by(|&x, &y| level(top_a, top(x)).total_cmp(&level(top_a, top(y))));
         let Some(&ib) = near.iter().find(|&&ib| {
@@ -2097,11 +2364,18 @@ fn high_road(
         tied[ia] += 1;
         tied[ib] += 1;
         pairs.insert((ia.min(ib), ia.max(ib)));
-        hang(world, top_a, top(ib), hash(ia as i32, 11, 151), "a mast");
+        plan.ropes.push(Rope::hung(
+            (Hold::Nest(ia), top_a),
+            (Hold::Nest(ib), top(ib)),
+            1.5,
+            (0.4, 0.25),
+            hash(ia as i32, 11, 151),
+        ));
     }
-    // A mast no other is in reach of: a zip line from its nest down to the nearest roof
-    // well under it, no steeper than one in two.
-    for ia in (0..masts.len()).filter(|&ia| tied[ia] == 0) {
+    // A mast with one line or none: a zip line from its nest down to the nearest roof well
+    // under it, no steeper than one in two. Who comes over a channel's rope rides on into
+    // the ward.
+    for ia in (0..masts.len()).filter(|&ia| tied[ia] < 2) {
         let top_a = top(ia);
         let roof = |k: usize| houses[k].at + v(0.0, houses[k].h * 0.85, 0.0);
         let mut near: Vec<usize> = (0..houses.len())
@@ -2112,10 +2386,145 @@ fn high_road(
             .collect();
         near.sort_by(|&x, &y| level(top_a, roof(x)).total_cmp(&level(top_a, roof(y))));
         if let Some(&k) = near.iter().find(|&&k| clear(top_a, roof(k), Some(k))) {
-            hang(world, top_a, roof(k), hash(ia as i32, 12, 151), "a roof");
+            plan.ropes.push(Rope::hung(
+                (Hold::Nest(ia), top_a),
+                (Hold::Roof(k), roof(k)),
+                1.5,
+                (0.4, 0.25),
+                hash(ia as i32, 12, 151),
+            ));
         }
     }
-    (walks, lines)
+    plan
+}
+
+/// Builds the high road `high_plan` lays out, and returns how many catwalks and how many
+/// lines it has.
+fn high_road(
+    world: &mut World,
+    sizes: &Sizes,
+    houses: &[House],
+    masts: &[Mast],
+    twins: &[Twin],
+) -> (u32, u32) {
+    if !high() {
+        return (0, 0);
+    }
+    let tell = tell();
+    let plan = high_plan(sizes, houses, masts, twins);
+    if tell {
+        for t in twins {
+            let (a, b) = t.feet();
+            engine::core::log::info!(
+                "rope walk {:.1} m up from {:.1} {:.1} to {:.1} {:.1}",
+                t.tall - 0.8,
+                a.x,
+                a.z,
+                b.x,
+                b.z
+            );
+        }
+    }
+    for w in &plan.walks {
+        let d = w.to - w.from;
+        let walk = KitPiece::new("catwalk", L)
+            .sized([d.length() as f32, 0.2, w.wide])
+            .flags(w.flags)
+            .seed(w.seed);
+        kit(world, walk, (w.from + w.to) * 0.5, (-d.z).atan2(d.x));
+        if tell {
+            engine::core::log::info!(
+                "catwalk {:.1} m long, {} wide from {:.1} {:.1} {:.1} to {:.1} {:.1} {:.1}, \
+                 {} to {}",
+                d.length(),
+                w.wide,
+                w.from.x,
+                w.from.y,
+                w.from.z,
+                w.to.x,
+                w.to.y,
+                w.to.z,
+                houses[w.houses.0].name,
+                houses[w.houses.1].name
+            );
+        }
+    }
+    for r in &plan.ropes {
+        r.hang(world);
+        if tell {
+            engine::core::log::info!(
+                "{} from {:.1} {:.1} {:.1} to {:?} at {:.1} {:.1} {:.1}",
+                if r.zip { "zip line" } else { "tightrope" },
+                r.from.x,
+                r.from.y,
+                r.from.z,
+                r.ends.1,
+                r.to.x,
+                r.to.y,
+                r.to.z
+            );
+        }
+    }
+    (plan.walks.len() as u32, plan.ropes.len() as u32)
+}
+
+/// High lines from island to island for those who do not care for bridges: from a house
+/// in three to the nearest house of another island, a tightrope where the two roofs are of
+/// a height, a zip line down from the taller.
+fn over_water(houses: &[House]) -> Vec<Rope> {
+    let v = DVec3::new;
+    let island = islands();
+    let home = |h: &House| island.get(&raft_at(h.at)).copied();
+    let mut out = Vec::new();
+    // (Three between any two islands: every ward has its share, north and south.)
+    let mut shared: HashMap<(usize, usize), u32> = HashMap::new();
+    for (ia, a) in houses.iter().enumerate() {
+        let h = hash(ia as i32, 7, 97);
+        if h % 100 >= 34 {
+            continue;
+        }
+        let Some(here) = home(a) else {
+            continue;
+        };
+        let over = houses
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| home(b).is_some_and(|i| i != here))
+            .map(|(ib, b)| (ib, b, a.at.distance(b.at) - a.r - b.r))
+            .filter(|&(_, _, gap)| (8.0..=24.0).contains(&gap))
+            .min_by(|x, y| x.2.total_cmp(&y.2));
+        let Some((ib, b, _)) = over else {
+            continue;
+        };
+        let there = home(b).unwrap_or(here);
+        let count = shared
+            .entry((here.min(there), here.max(there)))
+            .or_default();
+        if *count >= 3 {
+            continue;
+        }
+        *count += 1;
+        let ((ih, high), (il, low)) = if a.h >= b.h {
+            ((ia, a), (ib, b))
+        } else {
+            ((ib, b), (ia, a))
+        };
+        let zip = high.h - low.h >= 2.5;
+        let (up, down, sag) = if zip {
+            (0.9, 0.62, 0.45)
+        } else {
+            (0.8, 0.8, 0.25)
+        };
+        out.push(Rope {
+            ends: (Hold::Roof(ih), Hold::Roof(il)),
+            from: high.at + v(0.0, high.h * up, 0.0),
+            to: low.at + v(0.0, low.h * down, 0.0),
+            zip,
+            sag,
+            seed: h,
+        });
+    }
+    out
 }
 
 /// Lantern strings and washing from house to house across the lanes and alleys.
@@ -2238,13 +2647,13 @@ pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) 
         world,
         &sizes,
         &cells,
-        &HashSet::new(),
+        &Quays::default(),
         &mut houses,
         &mut masts,
         &mut cranes,
     );
     strings(world, &houses);
-    high_road(world, &sizes, &houses, &masts);
+    high_road(world, &sizes, &houses, &masts, &[]);
     WARD.with(|w| *w.borrow_mut() = None);
     Some(houses.len())
 }
@@ -2280,19 +2689,10 @@ fn build(world: &mut World) {
     square(world, &sizes);
     // The ways over the water, the sides of the rafts they land on and the water under them.
     let ways = crossings(&sizes);
-    let mut landed = HashSet::new();
-    let mut spanned = HashSet::new();
     for c in &ways {
         cross(world, c);
-        let step = if c.east() { (1, 0) } else { (0, 1) };
-        landed.insert((c.from, step));
-        landed.insert((c.to, (-step.0, -step.1)));
-        let mut at = (c.from.0 + step.0, c.from.1 + step.1);
-        while at != c.to {
-            spanned.insert(at);
-            at = (at.0 + step.0, at.1 + step.1);
-        }
     }
+    let quays = Quays::of(&sizes, &ways);
     let mut houses = Vec::new();
     let mut masts = Vec::new();
     let mut cranes = 0;
@@ -2300,7 +2700,7 @@ fn build(world: &mut World) {
         world,
         &sizes,
         &cells,
-        &landed,
+        &quays,
         &mut houses,
         &mut masts,
         &mut cranes,
@@ -2308,7 +2708,7 @@ fn build(world: &mut World) {
     // A boat under way on one stretch of open channel in seven, clear of the crossings.
     for &(i, j) in cells
         .iter()
-        .filter(|&&(i, j)| cell(i, j) == b'.' && !spanned.contains(&(i, j)))
+        .filter(|&&(i, j)| cell(i, j) == b'.' && !quays.spanned.contains(&(i, j)))
     {
         let h = hash(i, j, 90);
         if !(h >> 4).is_multiple_of(7) {
@@ -2350,46 +2750,12 @@ fn build(world: &mut World) {
     }
     sump(world, &sizes, &cells);
     strings(world, &houses);
-    let (walks, ropes) = high_road(world, &sizes, &houses, &masts);
-    // High lines from island to island for those who do not care for bridges: a tightrope
-    // where two roofs are of a height, a zip line down from the taller.
-    let island = islands();
-    let raft_of = |at: DVec3| {
-        (
-            (at.x / PITCH.0).round() as i32 + MID.0,
-            (at.z / PITCH.1).round() as i32 + MID.1,
-        )
-    };
-    let mut lines = 0;
-    for (ia, a) in houses.iter().enumerate() {
-        let h = hash(ia as i32, 7, 97);
-        if h % 100 >= 34 || lines >= 28 {
-            continue;
-        }
-        let Some(home) = island.get(&raft_of(a.at)) else {
-            continue;
-        };
-        let over = houses
-            .iter()
-            .filter(|b| island.get(&raft_of(b.at)).is_some_and(|i| i != home))
-            .map(|b| (b, a.at.distance(b.at) - a.r - b.r))
-            .filter(|&(_, gap)| (8.0..=24.0).contains(&gap))
-            .min_by(|x, y| x.1.total_cmp(&y.1));
-        let Some((b, _)) = over else {
-            continue;
-        };
-        lines += 1;
-        let (high, low) = if a.h >= b.h { (a, b) } else { (b, a) };
-        if high.h - low.h >= 2.5 {
-            let from = high.at + v(0.0, high.h * 0.9, 0.0);
-            let to = low.at + v(0.0, low.h * 0.62, 0.0);
-            rope_line(world, from, to, 0.45, layers::ZIPLINE, h);
-        } else {
-            let from = high.at + v(0.0, high.h * 0.8, 0.0);
-            let to = low.at + v(0.0, low.h * 0.8, 0.0);
-            rope_line(world, from, to, 0.25, layers::TIGHTROPE, h);
-        }
+    let (walks, ropes) = high_road(world, &sizes, &houses, &masts, &quays.twins);
+    let over = over_water(&houses);
+    for r in &over {
+        r.hang(world);
     }
+    let lines = over.len();
     // Swamp cypresses in clumps on the shallows round the city, clear of every deck.
     let half = v(
         MAP[0].len() as f64 * PITCH.0 * 0.5,
@@ -2587,6 +2953,18 @@ pub(crate) fn sump_water(world: &mut World) {
         body.optics = optics;
         body.scum = skin;
     }
+    swamp_ground(world);
+}
+
+/// The light from below in a town on the sump: off its dark water and wet decks, as the
+/// view shows them, and not off the meadow the renderer takes the ground for where it is
+/// told nothing (its grass green would light the undersides of the galleries and the
+/// eaves). The renderer measures the ground from the view only where a game asks for it,
+/// because a mirror or a portal sees another ground: Vantress has neither.
+fn swamp_ground(world: &mut World) {
+    if let Some(mut settings) = world.get_resource_mut::<RenderSettings>() {
+        settings.ground_from_view = true;
+    }
 }
 
 /// Whether this script lays the far views' shadows and sky map out itself, as it did before
@@ -2773,8 +3151,9 @@ fn light(world: &mut World, take: Take) {
 /// Vantress after its picture: the whole city from the south, then Knot Square, a channel
 /// from a boat, a lane in the Lantern Ward, the wards' landmarks, the square from a gallery
 /// and the city in its swamp, by day (380 to 389) and at dusk (390 to 399), then the ways
-/// over the water and the sump (480 to 484, 490 to 494) and the high road over the lanes
-/// (485 to 489, 495 to 499).
+/// over the water and the sump (480 to 484, 490 to 494), the high road over the lanes
+/// (485 to 489, 495 to 499) and the rope walks over the channels (500 and 501, 550 and
+/// 551).
 /// `VANTRESS_ONLY` ("380,390") picks shots, `VANTRESS_WAIT` the frames before each,
 /// `VANTRESS_DAY` the day's hour in hundredths (1400), `VANTRESS_DUSK` the evening's (1860;
 /// several with commas are each taken), `VANTRESS_AIR_DAY` and `VANTRESS_AIR_DUSK` the takes
@@ -2783,7 +3162,8 @@ fn light(world: &mut World, take: Take) {
 /// and `VANTRESS_DAY_EV` and `VANTRESS_EV` how far from the meter the views from above the
 /// roofs are taken by day and in the evening, in tenths of a stop (-13, -7; `VANTRESS_AIR_EV`,
 /// -4, for the whole city in the evening). `VANTRESS_HIGH=off` leaves the high road out,
-/// `=tell` logs where its pieces lie; `VANTRESS_TRY` takes trial views.
+/// `=tell` logs where its pieces lie, `VANTRESS_TWINS=off` leaves the channels' twin masts
+/// out; `VANTRESS_TRY` takes trial views (510 on, 560 on).
 pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     let v = DVec3::new;
     let env = |name: &str, default: u32| -> u32 {
@@ -3058,11 +3438,29 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             wait,
             "masts_and_a_tightrope_behind_the_pagoda",
         ),
+        // The channels' rope walks (500 on by day, 550 on at dusk): the twin masts between
+        // Knot Square and the prison's island, from a boat east of them.
+        (
+            62.0,
+            v(31.0, 1.8, 47.0),
+            v(14.2, 7.5, 43.7),
+            wait,
+            "the_rope_walk_to_the_prison_island",
+        ),
+        // The longest: three rafts of water from the Raftworks to the prison's island, over
+        // the pile walk and the ferry, from a boat south of them.
+        (
+            52.0,
+            v(-60.0, 3.0, 88.0),
+            v(-60.6, 8.5, 58.8),
+            wait,
+            "the_long_rope_from_the_raftworks",
+        ),
     ];
     // `VANTRESS_TRY` ("x y z x y z lens; ...": an eye, where it looks, a lens in degrees) takes
-    // trial views, numbered from 500 by day and from 550 at dusk: for finding a camera
+    // trial views, numbered from 510 by day and from 560 at dusk: for finding a camera
     // without a build in between.
-    views.resize(20, (50.0, DVec3::ZERO, DVec3::ZERO, 0, ""));
+    views.resize(30, (50.0, DVec3::ZERO, DVec3::ZERO, 0, ""));
     for (n, text) in std::env::var("VANTRESS_TRY")
         .unwrap_or_default()
         .split(';')
@@ -3460,6 +3858,282 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// `sizes.txt` of the generated models as the city's pictures were taken with (12-13):
+    /// the tests walk the city this machine would build with every model at hand.
+    const SIZES: &str = "
+        bell_crane 10.987 9.989 6.703
+        cargo_boat 2.294 2.297 7.993
+        cypress 14.606 15.978 10.637
+        dock_crane 11.066 11.992 4.41
+        fisher_hut 5.338 5.542 5.992
+        gilded_ledger 15.626 16.946 15.987
+        hall_of_seals 13.99 14.956 9.442
+        house_crooked 6.925 8.498 6.227
+        house_narrow 4.521 9.995 6.222
+        lantern_post 1.177 3.499 0.541
+        lodging_house 10.17 13.996 6.474
+        mansion 11.325 15.432 11.984
+        market_stall 2.973 2.695 1.622
+        market_stall_blue 2.973 2.695 1.622
+        market_stall_green 2.973 2.695 1.622
+        market_stall_ochre 2.973 2.695 1.622
+        pagoda 10.945 23.865 9.124
+        prison 23.807 18.187 23.993
+        rain_tank 6.201 7.994 5.807
+        row_houses 10.994 11.091 6.999
+        shop_house 8.044 9.995 7.452
+        skiff 4.499 1.663 1.782
+        tannery_frame 4.998 3.994 2.552
+        tavern 7.853 10.908 9.994
+        tenement 6.696 12.99 6.071
+        theatre_tent 13.994 9.362 13.303
+        town_house 6.014 12.99 6.305
+        villa 10.558 11.842 10.977
+        warehouse 6.011 7.335 11.494
+        winch_drum 5.993 4.856 3.547
+        workshop 5.678 6.497 7.738
+    ";
+
+    fn real() -> Sizes {
+        let mut map = HashMap::new();
+        for line in SIZES.lines() {
+            let mut words = line.split_whitespace();
+            if let Some(name) = words.next() {
+                let size: Vec<f64> = words.filter_map(|w| w.parse().ok()).collect();
+                map.insert(name.to_string(), [size[0], size[1], size[2]]);
+            }
+        }
+        Sizes(map)
+    }
+
+    /// The city's houses, masts and high road as `build` lays them out.
+    fn planned() -> (Sizes, Vec<House>, Vec<Mast>, High, Vec<Rope>) {
+        let sizes = real();
+        let mut world = World::new();
+        world.insert_resource(TypeRegistry::default());
+        let cells: Vec<(i32, i32)> = (0..MAP.len() as i32)
+            .flat_map(|j| (0..MAP[0].len() as i32).map(move |i| (i, j)))
+            .collect();
+        let quays = Quays::of(&sizes, &crossings(&sizes));
+        let (mut houses, mut masts, mut cranes) = (Vec::new(), Vec::new(), 0);
+        stand(
+            &mut world,
+            &sizes,
+            &cells,
+            &quays,
+            &mut houses,
+            &mut masts,
+            &mut cranes,
+        );
+        let high = high_plan(&sizes, &houses, &masts, &quays.twins);
+        let over = over_water(&houses);
+        (sizes, houses, masts, high, over)
+    }
+
+    #[test]
+    fn every_island_is_reached_overhead_from_its_neighbours_and_left_the_same_way() {
+        let (sizes, houses, masts, high, over) = planned();
+        let island = islands();
+        let home = |h: Hold| match h {
+            Hold::Roof(k) => island[&raft_at(houses[k].at)],
+            Hold::Nest(k) => island[&masts[k].side.0],
+        };
+        // Who rides or walks from which island to which: down a zip line one way, along a
+        // tightrope both.
+        let mut have = HashSet::new();
+        for r in high.ropes.iter().chain(&over) {
+            let (a, b) = (home(r.ends.0), home(r.ends.1));
+            have.insert((a, b));
+            if !r.zip {
+                have.insert((b, a));
+            }
+            assert!(r.from.y >= r.to.y, "{r:?} runs uphill");
+        }
+        let ways = crossings(&sizes);
+        let mut joined = 0;
+        for c in ways.iter().filter(|c| island[&c.from] != island[&c.to]) {
+            let (a, b) = (island[&c.from], island[&c.to]);
+            assert!(have.contains(&(a, b)), "no line from island {a} to {b}");
+            assert!(have.contains(&(b, a)), "no line from island {b} to {a}");
+            joined += 1;
+        }
+        assert!(joined >= 20, "{joined} crossings between islands");
+        // The channels' twins: of a height, clear of the crossings' heads, open water and
+        // nothing else between them, a rope a runner walks in half a minute.
+        let quays = Quays::of(&sizes, &ways);
+        assert!(quays.twins.len() >= 12, "{} rope walks", quays.twins.len());
+        for t in &quays.twins {
+            let (a, b) = t.feet();
+            assert!((7.0..36.0).contains(&a.distance(b)), "{t:?}");
+            assert!((a.y - b.y).abs() < 1e-9);
+            let step = t.from.1;
+            let mut at = (t.from.0.0 + step.0, t.from.0.1 + step.1);
+            while at != t.to.0 {
+                assert!(!present(at.0, at.1), "{t:?} runs over a deck");
+                at = (at.0 + step.0, at.1 + step.1);
+            }
+            for c in ways.iter().filter(|c| c.way != Way::Planks) {
+                let side = if c.east() { (1, 0) } else { (0, 1) };
+                if (c.from, side) == t.from || (c.to, (-side.0, -side.1)) == t.to {
+                    assert!((c.slide - t.slide).abs() >= 3.0, "{t:?} stands in {c:?}");
+                }
+            }
+            let twins = masts
+                .iter()
+                .filter(|m| m.twin && (m.side == t.from || m.side == t.to))
+                .count();
+            assert_eq!(twins, 2, "{t:?}");
+        }
+        // Three lines to a nest and no more, and every mast has one at least.
+        for (k, mast) in masts.iter().enumerate() {
+            let lines = high
+                .ropes
+                .iter()
+                .filter(|r| r.ends.0 == Hold::Nest(k) || r.ends.1 == Hold::Nest(k))
+                .count();
+            assert!(lines <= 3, "mast {k}: {lines} lines");
+            assert!(lines >= 1 || !mast.twin, "twin mast {k} has no line");
+        }
+    }
+
+    /// `cargo test -p editor print_high_road -- --ignored --nocapture`: who gets where.
+    #[test]
+    #[ignore]
+    fn print_high_road() {
+        let (sizes, houses, masts, high, over) = planned();
+        let island = islands();
+        let count = island.values().max().map_or(0, |n| n + 1);
+        println!(
+            "{} houses, {} masts, {} catwalks, {} mast lines, {} island lines, {count} islands",
+            houses.len(),
+            masts.len(),
+            high.walks.len(),
+            high.ropes.len(),
+            over.len()
+        );
+        let at = |h: Hold| match h {
+            Hold::Roof(k) => houses[k].at,
+            Hold::Nest(k) => masts[k].at,
+        };
+        let home = |h: Hold| match h {
+            Hold::Roof(_) => island.get(&raft_at(at(h))).copied(),
+            Hold::Nest(k) => island.get(&masts[k].side.0).copied(),
+        };
+        let letter = |k: usize| {
+            island
+                .iter()
+                .find(|(_, v)| **v == k)
+                .map_or('?', |(r, _)| cell(r.0, r.1) as char)
+        };
+        for r in high.ropes.iter().chain(&over) {
+            let (a, b) = (home(r.ends.0), home(r.ends.1));
+            println!(
+                "{} {:?} {} to {:?} {}, {:.1} m, drop {:.1}",
+                if r.zip { "zip" } else { "rope" },
+                r.ends.0,
+                a.map_or('?', letter),
+                r.ends.1,
+                b.map_or('?', letter),
+                (r.to.x - r.from.x).hypot(r.to.z - r.from.z),
+                r.from.y - r.to.y
+            );
+        }
+        // The plan, for drawing it: decks, houses, catwalks, lines and crossings.
+        for (&(i, j), k) in &island {
+            let c = centre(i, j);
+            println!("plan raft {:.2} {:.2} {} {k}", c.x, c.z, cell(i, j) as char);
+        }
+        for h in &houses {
+            println!(
+                "plan house {:.2} {:.2} {:.2} {:.2} {:.3} {:.3} {:.1}",
+                h.at.x, h.at.z, h.half.0, h.half.1, h.along.x, h.along.z, h.h
+            );
+        }
+        for &(name, r, turns, scale) in LANDMARKS {
+            let [w, _, d] = sizes.get(name).unwrap_or([8.0; 3]);
+            let mid = (centre(r.0, r.1) + centre(r.2, r.3)) * 0.5;
+            let (w, d) = if turns.is_multiple_of(2) {
+                (w, d)
+            } else {
+                (d, w)
+            };
+            println!(
+                "plan mark {:.2} {:.2} {:.2} {:.2} {name}",
+                mid.x,
+                mid.z,
+                w * scale as f64 * 0.5,
+                d * scale as f64 * 0.5
+            );
+        }
+        for w in &high.walks {
+            println!(
+                "plan walk {:.2} {:.2} {:.2} {:.2}",
+                w.from.x, w.from.z, w.to.x, w.to.z
+            );
+        }
+        for (r, what) in high
+            .ropes
+            .iter()
+            .map(|r| (r, "mast"))
+            .chain(over.iter().map(|r| (r, "roof")))
+        {
+            println!(
+                "plan {} {:.2} {:.2} {:.2} {:.2} {what}",
+                if r.zip { "zip" } else { "rope" },
+                r.from.x,
+                r.from.z,
+                r.to.x,
+                r.to.z
+            );
+        }
+        for m in &masts {
+            println!("plan mast {:.2} {:.2} {}", m.at.x, m.at.z, m.twin as u8);
+        }
+        let ways = crossings(&sizes);
+        for c in ways.iter().filter(|c| c.way != Way::Planks) {
+            let (a, b) = c.ends();
+            println!(
+                "plan cross {:.2} {:.2} {:.2} {:.2} {:?}",
+                a.x, a.z, b.x, b.z, c.way
+            );
+        }
+        let mut by_pair: BTreeMap<(usize, usize), Vec<String>> = BTreeMap::new();
+        for c in ways.iter().filter(|c| island[&c.from] != island[&c.to]) {
+            let (a, b) = (island[&c.from], island[&c.to]);
+            by_pair
+                .entry((a.min(b), a.max(b)))
+                .or_default()
+                .push(format!(
+                    "{:?} ({},{}) to ({},{})",
+                    c.way, c.from.0, c.from.1, c.to.0, c.to.1
+                ));
+        }
+        let quays = Quays::of(&sizes, &ways);
+        for (pair, list) in &by_pair {
+            let twin = quays.twins.iter().find(|t| {
+                let (a, b) = (island[&t.from.0], island[&t.to.0]);
+                (a.min(b), a.max(b)) == *pair
+            });
+            println!(
+                "islands {} {} {}{}: {list:?}, twin {twin:?}",
+                pair.0,
+                pair.1,
+                letter(pair.0),
+                letter(pair.1)
+            );
+        }
+        for (k, m) in masts.iter().enumerate() {
+            println!(
+                "mast {k} {} at {:.1} {:.1}, {:.1} tall{}",
+                home(Hold::Nest(k)).map_or('?', letter),
+                m.at.x,
+                m.at.z,
+                m.tall,
+                if m.twin { ", twin" } else { "" }
+            );
         }
     }
 
