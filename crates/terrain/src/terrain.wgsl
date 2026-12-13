@@ -2398,8 +2398,14 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     let convex = in.lod.z * smoothstep(2.0, 8.0, in.lod.x);
     let crest = smoothstep(0.2, 0.7, convex);
     let gully = smoothstep(0.15, 0.6, -convex);
+    // Seen from orbit a pixel spans many woods and fields: the land's colors follow its
+    // climate region by region there. The patch noises at the scale of a few pixels drew it
+    // as camouflage, sharp-edged blotches of sand, dry grass and woods tens of kilometers across.
+    let orbit = smoothstep(500.0, 4000.0, pixel);
+    let local_mix = 1.0 - 0.85 * orbit;
     let wet_bias = (macro_v - 0.5) * 0.35 * macro_fade + (meadow_v - 0.5) * 0.45 * meadow_fade
-        + (variety - 0.5) * 0.5 + (patches - 0.5) * 0.5 + gully * 0.25 - crest * 0.2 + (far_n.y - 0.5) * 0.6 * far;
+        + ((variety - 0.5) * 0.5 + (patches - 0.5) * 0.5 + (far_n.y - 0.5) * 0.6 * far) * local_mix
+        + gully * 0.25 - crest * 0.2;
     var col: array<vec3<f32>, 9>;
     var w: array<f32, 9>;
     for (var i = 0u; i < MAT_COUNT; i++) {
@@ -2425,11 +2431,10 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     // Woods: the forest floor up close, dark canopy from afar (the foliage module draws the
     // trees themselves).
     let forest_edge = (mid_v - 0.5) * 0.08 * clump_fade + (patch_v - 0.5) * 0.06 + (macro_v - 0.5) * 0.12 * macro_fade;
-    // Seen from orbit a pixel spans many woods and fields: the woods' share of it grows
-    // gradually with the wetness (a sharp threshold traced the triangles of the vertices).
-    let orbit = smoothstep(1500.0, 15000.0, pixel);
+    // From orbit the woods' share of a pixel grows gradually with the wetness (a sharp
+    // threshold traced the triangles of the vertices).
     let woodland = vegetation
-        * smoothstep(0.40 - 0.1 * far - 0.12 * orbit, 0.52 + 0.1 * far + 0.15 * orbit, moisture * 0.6 + (0.5 - patches) * 0.9 + (variety - 0.5) * 0.4 + forest_edge + gully * 0.12 - crest * 0.12 + (far_n.x - 0.5) * 0.9 * far * (1.0 - 0.4 * orbit))
+        * smoothstep(0.40 - 0.1 * far - 0.12 * orbit, 0.52 + 0.1 * far + 0.15 * orbit, moisture * 0.6 + ((0.5 - patches) * 0.9 + (variety - 0.5) * 0.4 + (far_n.x - 0.5) * 0.9 * far) * local_mix + forest_edge + gully * 0.12 - crest * 0.12)
         * smoothstep(-6.0, 4.0, temp_c)
         * (1.0 - smoothstep(1800.0, 2600.0, altitude + (variety - 0.5) * 600.0));
     // Gallery woods: trees line the banks of rivers, in a ragged strip (on into dry country,
@@ -2487,7 +2492,9 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     let beach = vegetation * (1.0 - smoothstep(beach_top * 0.55, beach_top * 1.15, beach_h)) * step(-1.0, coast_alt) * (1.0 - 0.85 * smoothstep(30.0, 300.0, pixel));
     // Behind it, grass that salt and wind keep pale and thin.
     let dune = vegetation * planet.params.w * (1.0 - smoothstep(beach_top * 1.5, beach_top * 3.0, beach_h)) * step(0.0, coast_alt);
-    let desert = vegetation * (1.0 - smoothstep(0.08, 0.22, moisture + (variety - 0.5) * 0.1 + (far_n.y - 0.5) * 0.15 * far)) * smoothstep(12.0, 22.0, temp_c);
+    // (From orbit the steppe thins into desert over a wide band of dryness: a narrow one cut
+    // pale sand blotches out of the grass all over the dry country.)
+    let desert = vegetation * (1.0 - smoothstep(0.08 - 0.06 * orbit, 0.22 + 0.16 * orbit, moisture + ((variety - 0.5) * 0.1 + (far_n.y - 0.5) * 0.15 * far) * local_mix)) * smoothstep(12.0, 22.0, temp_c);
     let sandy = saturate(beach + desert);
     col[M_SAND] = planet.colors[C_SAND].rgb;
     // Deserts are mostly stony plains and plateaus, browner and darker than the pale sand

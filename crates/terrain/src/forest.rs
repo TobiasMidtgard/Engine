@@ -223,12 +223,15 @@ mod tests {
         let (wgsl, lib) = (squash(wgsl), squash(lib));
         for line in [
             "let forest_edge = (mid_v - 0.5) * 0.08 * clump_fade + (patch_v - 0.5) * 0.06 + (macro_v - 0.5) * 0.12 * macro_fade;",
-            "smoothstep(0.40 - 0.1 * far - 0.12 * orbit, 0.52 + 0.1 * far + 0.15 * orbit, moisture * 0.6 + (0.5 - patches) * 0.9 + (variety - 0.5) * 0.4 + forest_edge + gully * 0.12 - crest * 0.12",
+            // (`far` and `orbit` are 0 and `local_mix` 1 where pixels are under 40 m, as near
+            // the camera where woods are ported.)
+            "smoothstep(0.40 - 0.1 * far - 0.12 * orbit, 0.52 + 0.1 * far + 0.15 * orbit, moisture * 0.6 + ((0.5 - patches) * 0.9 + (variety - 0.5) * 0.4 + (far_n.x - 0.5) * 0.9 * far) * local_mix + forest_edge + gully * 0.12 - crest * 0.12",
+            "let local_mix = 1.0 - 0.85 * orbit;",
             "* smoothstep(-6.0, 4.0, temp_c) * (1.0 - smoothstep(1800.0, 2600.0, altitude + (variety - 0.5) * 600.0));",
             "* smoothstep(0.3, 0.65, in.water.z + (patch_v - 0.5) * 0.25 + (mid_v - 0.5) * 0.15 * clump_fade)",
             "let veg = vegetation * smoothstep(-8.0, 6.0, temp_c);",
             "let beach_top = clamp(shore_tan * beach_w, 0.8, 5.0);",
-            "let desert = vegetation * (1.0 - smoothstep(0.08, 0.22, moisture + (variety - 0.5) * 0.1",
+            "let desert = vegetation * (1.0 - smoothstep(0.08 - 0.06 * orbit, 0.22 + 0.16 * orbit, moisture + ((variety - 0.5) * 0.1",
             "let alpine = smoothstep(2100.0, 3000.0, altitude + (variety - 0.5) * 800.0) * vegetation;",
             "w[M_FOREST] = min(woods, veg);",
             "for (var i = 0u; i < MAT_COUNT; i++) { w[i] *= 1.0 - paint_base; }",
