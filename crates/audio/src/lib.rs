@@ -20,6 +20,7 @@ pub mod companions;
 pub mod crafting;
 pub mod crier;
 pub mod crowd;
+pub mod cutpurse;
 pub mod daze;
 pub mod demo;
 pub mod disguise;
@@ -161,6 +162,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<carried::CarriedLanterns>()
             .init_resource::<needs::Bodies>()
             .init_resource::<buskers::Buskers>()
+            .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -301,6 +303,7 @@ impl Plugin for AudioPlugin {
                                 shots::shot_sounds,
                                 needs::needs_sounds,
                                 buskers::busker_sounds,
+                                cutpurse::cutpurse_sounds,
                             ),
                         ),
                     ),
@@ -564,6 +567,10 @@ pub struct AudioSettings {
     /// the juggler's catches, the crowd's laughs, gasps and applause, coins in the hat
     /// (`buskers.rs`, from NPC AI's `busker.rs`).
     pub buskers: bool,
+    /// A cutpurse in the street players' crowd: the lift's snips, the ring stirring as the
+    /// thief runs, the struggle when it is caught, the robbed finding out (`cutpurse.rs`,
+    /// from NPC AI's `cutpurse.rs`).
+    pub cutpurse: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -650,6 +657,7 @@ impl Default for AudioSettings {
             carried_lantern: true,
             needs: true,
             buskers: true,
+            cutpurse: true,
             shots: true,
             combat: true,
             woods: true,

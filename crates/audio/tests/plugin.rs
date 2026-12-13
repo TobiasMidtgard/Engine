@@ -937,6 +937,54 @@ fn street_players_are_heard_with_their_crowd_and_far_ones_are_not() {
 }
 
 #[test]
+fn a_cutpurse_is_heard_close_and_its_catch_across_the_square() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.6, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(1.0, 0.0, 0.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(20.0, 0.0, 0.0)).id();
+    let nip = app.world.spawn(Transform::from_xyz(25.0, 0.0, 5.0)).id();
+    let ev = |kind: &str, actor: Entity, target: Option<Entity>| StoryEvent {
+        kind: kind.into(),
+        actor: Some(actor),
+        target,
+        amount: 3.0,
+        ..Default::default()
+    };
+    let mut cues = Vec::new();
+    let x = record(&mut app, "cutpurse", 300, |app, i| {
+        match i {
+            // A lift at your elbow is heard; one across the square is not.
+            10 => {
+                app.world.write_message(ev("cut_purse", nip, Some(near)));
+            }
+            12 => {
+                app.world.write_message(ev("cut_purse", nip, Some(far)));
+            }
+            60 => {
+                app.world.write_message(ev("fled", nip, None));
+            }
+            90 => {
+                app.world.write_message(ev("seized", nip, Some(far)));
+            }
+            200 => {
+                app.world.write_message(ev("purse_gone", near, None));
+            }
+            _ => {}
+        }
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        cues.extend(msgs.iter_current_update_messages().map(|c| c.name.clone()));
+    });
+    let count = |name: &str| cues.iter().filter(|c| c.as_str() == name).count();
+    assert_eq!(count("cutpurse.lift"), 1, "{cues:?}");
+    assert_eq!(count("cutpurse.stir"), 1, "{cues:?}");
+    assert_eq!(count("cutpurse.seized"), 1, "{cues:?}");
+    assert_eq!(count("cutpurse.gone"), 1, "{cues:?}");
+    assert!(rms(&x) > 1e-3, "{}", rms(&x));
+}
+
+#[test]
 fn sound_travels_at_the_speed_the_air_allows() {
     let mut app = app();
     app.world
