@@ -1,0 +1,167 @@
+// Witnesses who see wrong (case.rs, Round 52). A crime the watch didn't see done is kept as a
+// case: each witness's account says what they saw, from how far off and in what light, and
+// whom they name. A face is known only within 15 m and in 15 lux (the Rule of 15); past that it
+// was a figure, and a figure gets the name of whoever the witness has a grudge against. The
+// named is held in the lockup until the reeve sits at noon, and punished then, rightly or not.
+// case_kin_held(): one of the speaker's household is held; case_witness(), case_saw(),
+// case_names(), case_from(), case_at_hour(), case_grudge(), case_face_seen(): the speaker's
+// account; case_caught_out(): a clue found points at the speaker; case_held(),
+// case_can_clear(), case_confessed(), case_mine(): the case. `CaseAsk` and `CaseDoubt` ask a
+// witness and shake an account (`#doubt`: easier the more of the rule it breaks); `CaseCaught`
+// puts a clue to the one it points at; `CaseWatch*` tell the watch. STAND-IN LINES.
+#status:stand_in
+
+// --------------------------------------------------------------------------- greetings
+
+title: Greeting
+when: case_kin_held() and not mourning() and not robbed_me() and not fears_me() and not killed_their_kin()
+---
+=> _: They've taken {case_held()}. {case_named_by()} swears to it. My child was home by the fire all evening. #line:4a7c9389
+=> _: {case_held()} is in the lockup for something they never touched. The reeve sits at noon. #line:93c0642f
+===
+
+title: Greeting
+when: case_is_held() and not mourning() and not robbed_me() and not fears_me() and not killed_their_kin()
+---
+=> _: I never touched it! Tell them! I was home, ask my mother! #line:fa8f1ed0
+=> _: Have you come to get me out? Please. I didn't take anything. #line:9c5b3d00
+===
+
+title: Greeting
+when: case_witness() and not case_withdrawn() and case_names() != "" and not mourning() and not robbed_me() and not fears_me()
+---
+=> _: You'll have heard. I saw {case_names()} run off with {case_what()}, plain as day. #line:e82d9eab
+=> _: That {case_names()}. I always said it'd come to this. #line:1a71932d
+===
+
+// ------------------------------------------------------------------------- the kin
+
+title: CaseKin
+topic: What happened?
+when: case_kin_held()
+---
+<<set $case_kin_heard to true>>
+_: {case_victim()}'s cloth went off her stall at dusk. {case_named_by()} says they saw my child run with it. #line:71cecf4d
+_: {case_named_by()}'s had it in for my child for years. That's all this is. #line:95976302
+_: The watch took them this morning. The reeve sits at noon, and then it's the stocks. #line:2c3e46d0
+-> I'll find out who really took it. #line:23080928
+    _: Would you? Gods keep you. Ask {case_named_by()} what she really saw. And look at the stall. #line:eb85be2f
+-> I'm sorry. #line:5c255969
+    _: Sorry won't get her out. #line:b21127e0
+===
+
+// --------------------------------------------------------------------------- witnesses
+
+title: CaseAsk
+topic: About {case_what()}. What did you see?
+when: case_witness() and not case_was_asked()
+---
+<<if case_afraid()>>
+    _: I'll tell you. Not the watch. Not with them still about. #line:f423f97e
+<<endif>>
+<<if case_names() != "">>
+    _: {case_saw()}. It was {case_names()}, plain as day. #line:ad635677
+<<else>>
+    _: {case_saw()}. I couldn't say who. #line:96a32a5f
+<<endif>>
+-> Where were you standing? #line:79b93569
+    <<case_asked>>
+    <<if case_from() != "">>
+        _: At {case_from()}, where I always sit of an evening. #line:fa14c718
+    <<else>>
+        _: Where I was. Across the way. #line:d83ef134
+    <<endif>>
+    _: About {case_at_hour()}. The bell had gone for vespers. #line:dd9b445b
+    <<if case_grudge() != "">>
+        _: And it's like them. {case_names()} {case_grudge()}. #line:56ab5abb
+    <<endif>>
+-> Thank you. #line:d4aaefcd
+    _: You'll see. #line:c7a4d996
+===
+
+title: CaseDoubt
+topic: You couldn't have known a face from there.
+when: case_witness() and case_was_asked() and not case_withdrawn() and case_names() != ""
+---
+<<if case_face_seen()>>
+    _: I saw the face as near as I see yours. Don't tell me what I saw. #line:c3b6abc9
+<<else>>
+    _: I know what I saw. #line:7a5780a9
+    -> From that far off, in that light? You saw a shape, and you put {case_names()}'s name to it. #check:persuade:10 #doubt #each #line:ea3b6a6c
+        <<if passed()>>
+            <<case_doubt>>
+            _: ... It was getting dark. I couldn't swear to the face. Who else runs like that, though? #line:fed7b80c
+            _: Tell the watch what you like. I'll not swear to it. #line:e9c9e100
+        <<else>>
+            _: I know what I saw. Get away from my step. #line:547f5a05
+        <<endif>>
+    -> Never mind. #line:6e89ed47
+        _: Hmph. #line:99fa2ba9
+<<endif>>
+===
+
+// ------------------------------------------------------------------- the one it points at
+
+title: CaseCaught
+topic: There was flour on {case_victim()}'s board last night.
+when: case_caught_out()
+---
+_: Flour? There's flour on half the Valley. My husband's the miller. #line:3932ca30
+-> And a woman's shoe in the mud behind the stall. Not a girl's. #line:64e7cde4
+    _: ... #line:8e26330f
+    _: We'd no bread. The mill's not turned since the frost, and she had a whole stall of cloth. #line:3cff8e30
+    _: I meant to sell it on the road and pay her back when the wheel turned. I never meant anyone to take the blame. #line:9f69bcd2
+    <<case_confess>>
+    -> Tell the watch yourself, and I'll speak for you. #line:1e08cc7a
+        _: ... All right. I'll not have another in the stocks for me. #line:2a3f01fd
+        <<case_accuse>>
+    -> Keep it. Nobody needs to know. #line:52d986ad
+        <<case_keep>>
+        _: ... Thank you. I won't forget it. #line:4f084a09
+        <<if case_held() != "">>
+            _: But {case_held()}. You'll have to get them out without me. #line:697ebdc8
+        <<endif>>
+-> Never mind. #line:e858ec77
+    _: Then don't stand in my door. #line:fa66524b
+===
+
+// ------------------------------------------------------------------------------ the watch
+
+title: CaseWatchHeld
+topic: {case_held()} didn't do it.
+when: speaker_is_watch() and case_held() != "" and not case_mine()
+---
+<<if case_can_clear()>>
+    <<if case_doubted()>>
+        _: {case_named_by()} won't swear to it now? Hm. That's all I had. #line:01d9c56a
+    <<else>>
+        _: Hm. Show me. ... That's no child's shoe. #line:c57ed765
+    <<endif>>
+    <<case_clear>>
+    _: Then they go home. I'll not keep anyone on nothing. #line:f6d8d3bc
+<<else>>
+    _: {case_named_by()} swears it was {case_held()}. Bring me better than your word, and I'll listen. #line:13999eb1
+<<endif>>
+===
+
+title: CaseWatchAccuse
+topic: {case_confessed()} took {case_what()}. They've owned up to me.
+when: speaker_is_watch() and case_confessed() != "" and case_open() != ""
+---
+_: Have they, now. Then they can say it to me. #line:e6c24676
+<<case_accuse>>
+<<if ok()>>
+    _: Right. That's who answers for it, and the other goes home. #line:37fcf074
+<<else>>
+    _: {why()} #line:ef9caa1b
+<<endif>>
+===
+
+title: CaseOwnUp
+topic: It was me took it. Let them go.
+when: speaker_is_watch() and case_mine() and case_held() != ""
+---
+_: You? ... Well. That's honest, at least. More than most. #line:014e97b9
+<<case_own_up>>
+_: They go home, and you answer for it. #line:ce19be46
+===

@@ -1,0 +1,66 @@
+{
+  "id": "named_at_dusk",
+  "title": "Named at Dusk",
+  "kind": "side",
+  "giver": "Maud",
+  "giver_title": "The smith's wife",
+  "region": "the Valley",
+  "summary": "A bolt of red cloth went off Ilse's stall at dusk, and old Agnes swears she saw Pip run with it from her step across the square. Pip is held for the reeve's court at noon (case.rs: the case, its accounts and clues). Agnes stood 31 m off in the last of the light, too far and too dark to know a face (the Rule of 15), and she has a grudge. The flour and the shoe print at the stall say Edda, the miller's wife. STAND-IN: the stall and Agnes's step are stand-in positions; every line is a stand-in.",
+  "start_when": "quest_done(\"valley_dawn\") and hour() >= 7 and hour() < 11",
+  "from_game": {
+    "case_ilse_cloth": "the case (story.case): open, named, cleared, settled, punished, unsolved",
+    "case_ilse_cloth_asked": "the case: a witness asked where they stood (<<case_asked>>)",
+    "case_ilse_cloth_kept": "the case: the player keeps Edda's secret (<<case_keep>>)"
+  },
+  "start": "held",
+  "stages": [
+    {
+      "id": "held",
+      "log": "Ilse's cloth went off her stall at dusk, and Agnes swears she saw Pip run with it. The watch holds Pip for the reeve's court at noon. Maud says her child was home all evening.",
+      "do": [
+        { "api": "story.case", "args": {
+          "act": "open", "id": "ilse_cloth", "title": "The red cloth", "crime": "theft",
+          "what": "a bolt of red cloth", "victim": "Ilse", "place": "village.cloth_stall", "hour": 18.4,
+          "culprit": "Edda",
+          "accounts": [
+            { "who": "Agnes", "saw": "A slight thing in a pale shawl, running with something red", "names": "Pip",
+              "from": "village.widows_step", "grudge": "put a stone through my shutter, and laughed about it" }
+          ],
+          "clues": [
+            { "id": "flour", "text": "flour on the board, by the cut cord", "at": "village.cloth_stall", "points": "Edda" },
+            { "id": "print", "text": "a woman's shoe print in the mud behind the stall, too long for a child's", "at": "village.cloth_stall", "near_m": 3.5, "clears": "Pip" }
+          ]
+        } }
+      ],
+      "objectives": [
+        { "text": "Hear Maud out", "at": "Maud", "done_when": "$case_kin_heard" },
+        { "text": "Look round Ilse's stall", "at": "Ilse", "done_when": "case_clues() > 0" },
+        { "text": "Ask Agnes what she saw", "at": "Agnes", "done_when": "$case_ilse_cloth_asked" }
+      ],
+      "next": [
+        { "to": "court", "when": "$case_ilse_cloth == \"punished\"" },
+        { "to": "done", "when": "$case_ilse_cloth == \"settled\"" },
+        { "to": "freed", "when": "$case_ilse_cloth == \"cleared\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "freed",
+      "log": "Pip is home. Somebody still took Ilse's cloth, and what was on the board says who.",
+      "objectives": [{ "text": "Decide what to do about Edda", "at": "Edda", "done_when": "$case_ilse_cloth == \"settled\" or $case_ilse_cloth_kept" }],
+      "next": [
+        { "to": "done", "when": "$case_ilse_cloth == \"settled\" or $case_ilse_cloth_kept or $case_ilse_cloth == \"unsolved\"" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "done", "complete": true, "log": "Pip is home, and nobody is in the stocks for what she didn't do.", "position": [840, 0] },
+    {
+      "id": "court",
+      "log": "The reeve sat at noon, and Pip was put in the stocks for Ilse's cloth.",
+      "fail": true,
+      "position": [420, 300]
+    }
+  ],
+  "rewards": { "xp": 50 },
+  "track": true
+}

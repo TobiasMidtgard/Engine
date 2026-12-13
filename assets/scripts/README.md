@@ -531,7 +531,9 @@ and `passed()` in the reply says how it went.
   each check failed in a row.
 - A failed check (white) is shut until the skill is higher; a **red** check (`#red`) rolls
   once, ever. Both are remembered with the facts. `#each` keeps them for each person whose
-  conversation it is (a lie told to one villager can still be told to the next).
+  conversation it is (a lie told to one villager can still be told to the next). `#doubt`
+  (case.rs) shakes a witness's account: +2 if they stood more than 15 m off, +2 if the light
+  was under 15 lux (the Rule of 15), shown as "31 m off" and "9 lux".
 - `dialogue.settings({ dice = "d20", difficulty = "easy", luck = false })` (or the Story tab's
   Checks row, or the `story.settings` API): a d20 with natural 20 and 1 instead, easy or hard
   (−2 or +2 on every difficulty), no luck.

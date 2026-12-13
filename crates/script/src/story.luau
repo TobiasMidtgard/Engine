@@ -453,6 +453,53 @@ local Funcs: { [string]: (...any) -> any } = {
 	disguise_seen_by = function(): string
 		return text_of(story_info("disguise", nil, "seen_by"))
 	end,
+	-- Cases (case.rs, Round 52): crimes the watch didn't see done. case_open() the open case's
+	-- id ("" none), case_held() who is held for it ("" nobody) and case_named_by() on whose
+	-- word, case_what() / case_victim() / case_place() / case_hour() what was taken, from
+	-- whom, where and when, case_due() hours until the court, case_clues() clues found,
+	-- case_can_clear() whether the watch would let the held one go now (nobody stands by the
+	-- naming, a clue clears them, another owned up), case_confessed() who owned up to the
+	-- player, case_doubted() whether any witness took their account back, case_mine() whether
+	-- it was the player's own crime.
+	case_open = function(): string
+		return text_of(story_info("case", nil, "open"))
+	end,
+	case_held = function(): string
+		return text_of(story_info("case", nil, "held"))
+	end,
+	case_named_by = function(): string
+		return text_of(story_info("case", nil, "named_by"))
+	end,
+	case_what = function(): string
+		return text_of(story_info("case", nil, "what"))
+	end,
+	case_victim = function(): string
+		return text_of(story_info("case", nil, "victim"))
+	end,
+	case_place = function(): string
+		return text_of(story_info("case", nil, "place"))
+	end,
+	case_hour = function(): string
+		return text_of(story_info("case", nil, "hour"))
+	end,
+	case_due = function(): number
+		return tonumber(story_info("case", nil, "due")) or 0
+	end,
+	case_clues = function(): number
+		return tonumber(story_info("case", nil, "clues")) or 0
+	end,
+	case_can_clear = function(): boolean
+		return story_info("case", nil, "can_clear") == true
+	end,
+	case_confessed = function(): string
+		return text_of(story_info("case", nil, "confessed"))
+	end,
+	case_doubted = function(): boolean
+		return story_info("case", nil, "doubted") == true
+	end,
+	case_mine = function(): boolean
+		return story_info("case", nil, "mine") == true
+	end,
 	-- The story event being handled (in start_on and on conditions): event("target"),
 	-- event() for its kind.
 	event = function(field: string?): any
@@ -578,6 +625,35 @@ local DISGUISE_ASKS: { [string]: string } = {
 	suspects_me = "suspects",
 }
 
+-- Cases (Round 52), of the speaker: what is a string, a number or true/false.
+local CASE_ASKS: { [string]: string } = {
+	case_witness = "witness",
+	case_names = "names",
+	case_saw = "saw",
+	case_from = "from",
+	case_from_m = "from_m",
+	case_lux = "lux",
+	case_at_hour = "at_hour",
+	case_broken = "broken",
+	case_face_seen = "face_seen",
+	case_grudge = "grudge",
+	case_was_asked = "asked",
+	case_withdrawn = "withdrawn",
+	case_afraid = "afraid",
+	case_kin_held = "kin_held",
+	case_is_held = "is_held",
+	case_caught_out = "caught_out",
+	case_owned_up = "owned_up",
+}
+local CASE_TEXT: { [string]: boolean } = {
+	names = true,
+	saw = true,
+	from = true,
+	at_hour = true,
+	grudge = true,
+}
+local CASE_NUMBER: { [string]: boolean } = { from_m = true, lux = true, broken = true }
+
 local DEAD_ASKS: { [string]: string } = {
 	slain = "slain",
 	wergild = "wergild",
@@ -637,6 +713,26 @@ function Ops:call(name: string, ...: any): any
 		-- them past it, suspects_me() whether they asked "Do I know you?" and weren't answered.
 		local o = rawget(self, "owner")
 		return o ~= nil and story_info("disguise", o, DISGUISE_ASKS[name]) == true
+	elseif CASE_ASKS[name] ~= nil then
+		-- Cases (Round 52), of the speaker: case_witness() whether they saw something of the
+		-- open case, case_names() whom they name, case_saw() what they say they saw,
+		-- case_from() / case_from_m() where they stood and how far off, case_lux() the light,
+		-- case_at_hour() when, case_broken() how much of the Rule of 15 their account breaks
+		-- (too far, too dark: 0 to 2), case_face_seen() whether they could have known a face,
+		-- case_grudge() why they'd name whom they name, case_was_asked() whether the player
+		-- asked them, case_withdrawn() whether they took it back, case_afraid() whether fear
+		-- keeps them from the watch; case_kin_held() whether one of their household is held,
+		-- case_is_held() whether they are; case_caught_out() whether a clue found points at
+		-- them (and they haven't owned up), case_owned_up() whether they have.
+		local o = rawget(self, "owner")
+		local what = CASE_ASKS[name]
+		local v = if o ~= nil then story_info("case", o, what) else nil
+		if CASE_TEXT[what] then
+			return text_of(v)
+		elseif CASE_NUMBER[what] then
+			return tonumber(v) or 0
+		end
+		return v == true
 	elseif FENCE_ASKS[name] ~= nil then
 		-- The fence (Round 46), of the speaker: fence_known() whether she knows them as one of
 		-- the trade, fence_trusted() whether she takes hot goods too, fence_wary() whether a
@@ -1357,6 +1453,22 @@ function Run:check_of(it: any): any
 			end
 		end
 	end
+	-- `#doubt`: shaking a witness's account (Round 52, case.rs) is easier the more of the Rule
+	-- of 15 it breaks: +2 if they stood too far off to know a face, +2 if it was too dark.
+	if tag_value(it.tags, "doubt") ~= nil then
+		local o = rawget(self, "owner")
+		if o ~= nil then
+			local m = tonumber(story_info("case", o, "from_m")) or 0
+			local lux = tonumber(story_info("case", o, "lux")) or 0
+			if m > 15 then
+				table.insert(bonuses, { n = 2 * scale, why = `{math.floor(m + 0.5)} m off` })
+			end
+			if lux < 15 then
+				local l = if lux < 1 then string.format("%.2f", lux) else tostring(math.floor(lux + 0.5))
+				table.insert(bonuses, { n = 2 * scale, why = `{l} lux` })
+			end
+		end
+	end
 	if st.luck then
 		local l = luck_op("get")
 		if l > 0 then
@@ -1847,6 +1959,37 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	disguise_seen = function(c): any
 		return c:service("story.disguise", { act = "seen", who = c.owner and c.owner.name }, false)
 	end,
+	-- Cases (Round 52): `<<case_asked>>` the player asked the speaker where they stood and
+	-- when; `<<case_doubt>>` the speaker takes their account back (after a `#doubt` check);
+	-- `<<case_find flour>>` the player finds a clue; `<<case_confess>>` the speaker owns up to
+	-- the player; `<<case_keep>>` the player keeps it to themselves; to the watch:
+	-- `<<case_clear>>` the held one let go (ok() false, why() says, while someone still swears
+	-- to it), `<<case_accuse Edda>>` another taken for it (on a clue or their confession),
+	-- `<<case_own_up>>` the player owns up to their own crime.
+	case_asked = function(c): any
+		return c:service("story.case", { act = "asked", who = c.owner and c.owner.name }, false)
+	end,
+	case_doubt = function(c): any
+		return c:service("story.case", { act = "doubt", who = c.owner and c.owner.name }, false)
+	end,
+	case_find = function(c, clue: any): any
+		return c:service("story.case", { act = "find", clue = text_of(clue) }, false)
+	end,
+	case_confess = function(c): any
+		return c:service("story.case", { act = "confess", who = c.owner and c.owner.name }, false)
+	end,
+	case_keep = function(c): any
+		return c:service("story.case", { act = "keep" }, false)
+	end,
+	case_clear = function(c): any
+		return c:service("story.case", { act = "clear", guard = c.owner and c.owner.name }, false)
+	end,
+	case_accuse = function(c, who: any): any
+		return c:service("story.case", { act = "accuse", who = text_of(who), guard = c.owner and c.owner.name }, false)
+	end,
+	case_own_up = function(c): any
+		return c:service("story.case", { act = "own_up", guard = c.owner and c.owner.name }, false)
+	end,
 	-- `<<pay_wergild>>`: the wergild of a murder, paid to the slain's household (the speaker,
 	-- if one of it; else the nearest of them, as at the watch's stop).
 	pay_wergild = function(c): any
@@ -2216,7 +2359,13 @@ function Run:topics_menu()
 			if not seen_text[t.node.topic] then
 				seen_text[t.node.topic] = true
 				table.insert(texts, t.node.topic)
-				local shown = tr(`{t.path}:{t.node.title}:topic`, t.node.topic, nil)
+				-- `topic: About {case_what()}`: its values filled in for the one talked to.
+				local vals = nil
+				if t.node.topic_vals ~= nil then
+					local ok, v = pcall(t.node.topic_vals, self)
+					vals = if ok then v else nil
+				end
+				local shown = tr(`{t.path}:{t.node.title}:topic`, t.node.topic, vals)
 				opts:add(shown, true, nil, nil, t.node.line, function()
 					return self:in_file(t.path, function()
 						return self:run_exact(t.node)

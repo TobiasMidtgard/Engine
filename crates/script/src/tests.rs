@@ -16741,3 +16741,526 @@ fn a_borrowed_coat_fetches_the_ledger_unless_the_coat_is_seen_through() {
         assert_eq!(law(app)["regions"], json!({}), "nothing charged");
     }
 }
+
+// ------------------------------------------------------------- witnesses who see wrong (case.rs)
+
+/// NPC AI's resident, as far as a case asks: the household they belong to.
+#[derive(Component, serde::Serialize, serde::Deserialize, Default, Clone)]
+#[serde(default)]
+struct Resident {
+    home: String,
+}
+
+/// The regard town with case.yarn, Named at Dusk, Ilse's stall and the widow's step 31 m apart
+/// in Brookfield, the grudges, and the Valley's folk: Agnes on her step, Maud and her child Pip
+/// of the smithy, Edda of the mill. The player stands off, clear of the stall.
+fn case_town() -> LawTown {
+    let (mut t, _shepherd) = regard_town();
+    t._folder.write(
+        "dialogue/shared/case.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/case.yarn"),
+    );
+    t._folder.write(
+        "quests/named_at_dusk.quest",
+        include_str!("../../../assets/rpg/scripts/quests/named_at_dusk.quest"),
+    );
+    t._folder.write(
+        "places/case.places",
+        r#"{
+  "places": [
+    { "id": "village.cloth_stall", "name": "Ilse's cloth stall", "kind": "stall", "region": "Brookfield", "at": [1, 0, 1], "radius": 2 },
+    { "id": "village.widows_step", "name": "the widow's step", "kind": "door", "region": "Brookfield", "at": [-20, 0, 24], "radius": 1.5 }
+  ],
+  "grudges": [
+    { "who": "Agnes", "against": "Pip", "why": "put a stone through my shutter, and laughed about it" },
+    { "who": "Maud", "against": "Edda", "why": "never paid for the hinges" }
+  ]
+}"#,
+    );
+    t.app
+        .register_component::<Resident>("NPC AI's resident (test)");
+    let folk = [
+        ("Agnes", [-20.0, 0.0, 24.0], ""),
+        ("Maud", [4.0, 0.0, 4.0], "market.smithy"),
+        ("Pip", [5.0, 0.0, 5.0], "market.smithy"),
+        ("Edda", [-3.0, 0.0, -3.0], "market.mill"),
+    ];
+    for (name, at, home) in folk {
+        t.app.world.spawn((
+            Name::new(name),
+            Transform::from_xyz(at[0], at[1], at[2]),
+            crate::quest_world::Talk::default(),
+            Resident { home: home.into() },
+        ));
+    }
+    let player = t.player;
+    crate::quest_world::put_feet(&mut t.app.world, player, DVec3::new(10.0, 0.0, -10.0));
+    t.app.update_n(8);
+    t
+}
+
+fn cases(app: &mut App) -> Value {
+    call_api(&mut app.world, "story.case", json!({})).unwrap()
+}
+
+fn feet_of(app: &mut App, name: &str) -> DVec3 {
+    let e = crate::story::named(&mut app.world, name).unwrap();
+    app.world.get::<Transform>(e).unwrap().translation
+}
+
+/// The light and the clock a case is told by: the sun at 35 degrees north, a face known only
+/// within 15 m and in 15 lux (the Rule of 15), and the reeve's court at noon at least six
+/// hours after a naming.
+#[test]
+fn the_rule_of_15_and_the_noon_court() {
+    use crate::case::{Account, court_after, hour_words, lux_at};
+    assert!(lux_at(12.0, 172.0) > 50_000.0, "midsummer noon");
+    let dusk = lux_at(18.4, 80.0);
+    assert!((3.0..15.0).contains(&dusk), "dusk at the equinox: {dusk}");
+    assert!(lux_at(23.0, 80.0) < 0.01, "a moonless night");
+    assert_eq!(hour_words(18.4), "half past six in the evening");
+    assert_eq!(hour_words(23.9), "twelve o'clock at night");
+    assert_eq!(hour_words(9.8), "a quarter to ten in the morning");
+    assert_eq!(court_after(5.0), 12.0);
+    assert_eq!(court_after(10.0), 36.0);
+    assert_eq!(court_after(30.0), 36.0);
+    let near = Account {
+        from_m: 8.0,
+        lux: 200.0,
+        facing: true,
+        ..Default::default()
+    };
+    assert!(near.face_seen());
+    assert_eq!(near.broken(), 0);
+    let far = Account {
+        from_m: 31.1,
+        lux: 6.2,
+        facing: true,
+        ..Default::default()
+    };
+    assert!(!far.face_seen());
+    assert_eq!(far.broken(), 2);
+    let behind = Account {
+        facing: false,
+        ..near
+    };
+    assert!(!behind.face_seen());
+}
+
+/// Named at Dusk as shipped: the case opens with Pip held on Agnes's word (31 m off, about 6
+/// lux at half past six: a figure, named for a grudge). Maud and Pip say so; Agnes, asked,
+/// tells where she stood; shaken (the check counts how much of the rule her account breaks),
+/// she won't swear to it, and the watchman lets Pip go. The stall's flour and print put it to
+/// Edda, who owns up and goes to the watch; the court sentences her, rightly.
+#[test]
+fn a_witness_who_saw_a_figure_at_dusk_names_the_wrong_one_until_shaken() {
+    let LawTown {
+        mut app,
+        player,
+        _folder: _keep,
+        ..
+    } = case_town();
+    // NPC AI's errands, as asked: the held kept in the cell, and let out.
+    let errands: Arc<std::sync::Mutex<Vec<Value>>> = Default::default();
+    {
+        let errands = errands.clone();
+        app.register_api("npc.errand", "test", "{}", move |_, args| {
+            errands.lock().unwrap().push(args.clone());
+            Ok(json!({"ok": true}))
+        });
+    }
+    night_at(&mut app, 10.0);
+    call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    crate::story::start_quest(&mut app.world, "named_at_dusk", None).unwrap();
+    app.update_n(4);
+    assert_eq!(stages(&app, "named_at_dusk"), vec!["held"]);
+    let pip_e = crate::story::named(&mut app.world, "Pip").unwrap();
+    {
+        let asked = errands.lock().unwrap().clone();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(asked[0]["who"], json!(pip_e.to_bits()), "{asked:?}");
+        assert_eq!(asked[0]["task"], "go_to", "{asked:?}");
+        assert_eq!(asked[0]["at"], json!([20.0, 0.0, 0.0]), "{asked:?}");
+    }
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["id"], "ilse_cloth", "{c}");
+    assert_eq!(c["state"], "named", "{c}");
+    assert_eq!(c["named"], "Pip", "{c}");
+    assert_eq!(c["named_by"], "Agnes", "{c}");
+    assert_eq!(c["held"], true, "{c}");
+    assert_eq!(c["region"], "Brookfield", "{c}");
+    let a = &c["accounts"][0];
+    assert!((a["from_m"].as_f64().unwrap() - 31.1).abs() < 0.11, "{a}");
+    let lux = a["lux"].as_f64().unwrap();
+    assert!((3.0..15.0).contains(&lux), "{a}");
+    assert_eq!(a["from_name"], "the widow's step", "{a}");
+    let due = crate::case::info(&mut app.world, "due", None, "Maud");
+    assert!(
+        (due.as_f64().unwrap() - 26.0).abs() < 0.2,
+        "noon tomorrow: {due}"
+    );
+    assert_eq!(
+        crate::case::info(&mut app.world, "broken", None, "Agnes"),
+        json!(2)
+    );
+    // Held in Brookfield's lockup, and NPC AI told who named them.
+    let pip = feet_of(&mut app, "Pip");
+    assert!(pip.distance(DVec3::new(20.0, 0.0, 0.0)) < 0.1, "{pip}");
+    let accused = happened(&app, "accused");
+    assert_eq!(accused.last().unwrap().actor, "Pip");
+    assert_eq!(accused.last().unwrap().item, "theft");
+
+    // The household, the held, the witness.
+    let (first, topics) = greeting(&mut app, "Maud");
+    assert!(
+        [
+            "They've taken Pip. Agnes swears to it. My child was home by the fire all evening.",
+            "Pip is in the lockup for something they never touched. The reeve sits at noon."
+        ]
+        .contains(&first.as_str()),
+        "{first}"
+    );
+    assert!(topics.iter().any(|t| t == "What happened?"), "{topics:?}");
+    let (first, _) = greeting(&mut app, "Pip");
+    assert!(
+        first.starts_with("I never touched it!") || first.starts_with("Have you come"),
+        "{first}"
+    );
+    let (first, topics) = greeting(&mut app, "Agnes");
+    assert!(
+        first == "You'll have heard. I saw Pip run off with a bolt of red cloth, plain as day."
+            || first == "That Pip. I always said it'd come to this.",
+        "{first}"
+    );
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "About a bolt of red cloth. What did you see?"),
+        "{topics:?}"
+    );
+
+    // Asked where she stood.
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/case.yarn", "node": "CaseAsk", "owner": "Agnes"}),
+    )
+    .unwrap();
+    options_shown(&mut app);
+    assert_eq!(
+        story_now(&mut app)["text"],
+        "A slight thing in a pale shawl, running with something red. It was Pip, plain as day."
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    for want in [
+        "At the widow's step, where I always sit of an evening.",
+        "About half past six in the evening. The bell had gone for vespers.",
+        "And it's like them. Pip put a stone through my shutter, and laughed about it.",
+    ] {
+        assert!(lines.iter().any(|l| l == want), "{want}: {lines:?}");
+    }
+    app.update_n(4);
+    let facts = call_api(&mut app.world, "story.facts", json!({})).unwrap()["facts"].clone();
+    assert_eq!(facts["case_ilse_cloth_asked"], true, "{facts}");
+
+    // Shaken: easier for every part of the rule her account breaks.
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/case.yarn", "node": "CaseDoubt", "owner": "Agnes"}),
+    )
+    .unwrap();
+    options_shown(&mut app);
+    let bonuses = story_now(&mut app)["checks"][0]["bonuses"].clone();
+    let whys: Vec<String> = bonuses
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b[1].as_str().unwrap().to_string())
+        .collect();
+    assert!(whys.contains(&"31 m off".to_string()), "{bonuses}");
+    assert!(
+        whys.iter().any(|w| w.ends_with(" lux") && w != "15 lux"),
+        "{bonuses}"
+    );
+    call_api(
+        &mut app.world,
+        "story.choose",
+        json!({"index": 1, "pass": true}),
+    )
+    .unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "Tell the watch what you like. I'll not swear to it."),
+        "{lines:?}"
+    );
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["accounts"][0]["withdrawn"], true, "{c}");
+
+    // The watchman lets Pip go: nobody swears to it now.
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/case.yarn", "node": "CaseWatchHeld", "owner": "Watchman Aldo"}),
+    )
+    .unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(
+        lines,
+        vec![
+            "Agnes won't swear to it now? Hm. That's all I had.",
+            "Then they go home. I'll not keep anyone on nothing."
+        ]
+    );
+    app.update_n(4);
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["state"], "cleared", "{c}");
+    assert_eq!(c["held"], false, "{c}");
+    assert_eq!(c["let_go"], json!(["Pip"]), "{c}");
+    let pip = feet_of(&mut app, "Pip");
+    assert!(
+        pip.distance(DVec3::new(17.8, 0.0, 2.8)) < 0.1,
+        "out by the post: {pip}"
+    );
+    assert_eq!(happened(&app, "released").last().unwrap().actor, "Pip");
+    {
+        let asked = errands.lock().unwrap().clone();
+        let last = asked.last().unwrap();
+        assert_eq!(last["who"], json!(pip_e.to_bits()), "{asked:?}");
+        assert_eq!(last["off"], true, "let out: {asked:?}");
+    }
+    assert_eq!(stages(&app, "named_at_dusk"), vec!["freed"]);
+
+    // At the stall: the flour and the print.
+    assert_eq!(c["clues"][0]["found"], false, "{c}");
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(2.0, 0.0, 2.0));
+    app.update_n(12);
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["clues"][0]["found"], true, "{c}");
+    assert_eq!(c["clues"][1]["found"], true, "{c}");
+    assert_eq!(
+        crate::case::info(&mut app.world, "caught_out", None, "Edda"),
+        json!(true)
+    );
+    let (_, topics) = greeting(&mut app, "Edda");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "There was flour on Ilse's board last night."),
+        "{topics:?}"
+    );
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/case.yarn", "node": "CaseCaught", "owner": "Edda"}),
+    )
+    .unwrap();
+    options_shown(&mut app);
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    options_shown(&mut app);
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(
+        lines.last().unwrap(),
+        "... All right. I'll not have another in the stocks for me."
+    );
+    app.update_n(6);
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["state"], "settled", "{c}");
+    assert_eq!(c["confessed"], "Edda", "{c}");
+    assert_eq!(c["named"], "Edda", "{c}");
+    assert_eq!(c["held"], true, "held for the court's sentence: {c}");
+    let q = call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    let nd = q
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["id"] == "named_at_dusk")
+        .cloned()
+        .unwrap();
+    assert_eq!(nd["state"], "completed", "{nd}");
+
+    // The court passes sentence on the one who did it.
+    wait_until_court(&mut app);
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["state"], "settled", "{c}");
+    assert_eq!(c["wrong"], false, "{c}");
+    assert_eq!(c["held"], false, "{c}");
+    assert_eq!(
+        c["outcome"], "Edda put in the stocks and fined the worth for the theft",
+        "{c}"
+    );
+    assert_eq!(happened(&app, "punished").last().unwrap().actor, "Edda");
+}
+
+/// The clock moved on past the next noon court.
+fn wait_until_court(app: &mut App) {
+    let due = app
+        .world
+        .resource::<crate::case::Cases>()
+        .cases
+        .iter()
+        .filter(|c| c.held)
+        .map(|c| c.due_h)
+        .fold(f64::INFINITY, f64::min);
+    let now = crate::quest_world::game_hours(&app.world);
+    assert!(due.is_finite() && due > now, "due {due}, now {now}");
+    crate::quest_world::wait_hours(&mut app.world, due - now + 0.1);
+    app.update_n(12);
+}
+
+/// Left alone, the court at noon puts the wrong child in the stocks: the quest fails, NPC AI
+/// hears it, and the case keeps that the one punished didn't do it. Kept over a save.
+#[test]
+fn left_alone_the_noon_court_punishes_whoever_was_named() {
+    let LawTown {
+        mut app,
+        _folder: _keep,
+        ..
+    } = case_town();
+    night_at(&mut app, 10.0);
+    call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    crate::story::start_quest(&mut app.world, "named_at_dusk", None).unwrap();
+    app.update_n(4);
+    let due = crate::case::info(&mut app.world, "due", None, "Maud");
+    assert!((due.as_f64().unwrap() - 26.0).abs() < 0.2, "{due}");
+    // Saved and loaded before the court.
+    let saved = call_api(&mut app.world, "story.save", json!({})).unwrap();
+    assert_eq!(
+        saved["cases"]["cases"][0]["named"], "Pip",
+        "{}",
+        saved["cases"]
+    );
+    app.world.insert_resource(crate::case::Cases::default());
+    call_api(&mut app.world, "story.load", json!({"state": saved})).unwrap();
+    app.update_n(3);
+    assert_eq!(cases(&mut app)["cases"][0]["held"], true);
+    // Not before noon.
+    crate::quest_world::wait_hours(&mut app.world, 20.0);
+    app.update_n(12);
+    assert_eq!(cases(&mut app)["cases"][0]["state"], "named");
+    wait_until_court(&mut app);
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["state"], "punished", "{c}");
+    assert_eq!(c["wrong"], true, "{c}");
+    assert_eq!(
+        c["outcome"], "Pip put in the stocks and fined the worth for the theft",
+        "{c}"
+    );
+    assert_eq!(happened(&app, "punished").last().unwrap().actor, "Pip");
+    let facts = call_api(&mut app.world, "story.facts", json!({})).unwrap()["facts"].clone();
+    assert_eq!(facts["case_ilse_cloth"], "punished", "{facts}");
+    assert_eq!(facts["case_ilse_cloth_wrong"], true, "{facts}");
+    app.update_n(4);
+    let q = call_api(&mut app.world, "story.quests", json!({})).unwrap();
+    let nd = q
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|q| q["id"] == "named_at_dusk")
+        .cloned()
+        .unwrap();
+    assert_eq!(nd["state"], "failed", "{nd}");
+}
+
+/// The player's own theft at night that none of NPC AI's witnesses saw: whoever glimpsed a
+/// shape in the dark names the one they bear a grudge against, and that one is held. Owning up
+/// to the watchman lets them go and charges the player. A theft the watch saw makes no case.
+#[test]
+fn a_theft_in_the_dark_is_put_on_someone_else_until_the_player_owns_up() {
+    let LawTown {
+        mut app,
+        player,
+        merchant,
+        guard,
+        _folder: _keep,
+        ..
+    } = case_town();
+    night_at(&mut app, 23.0);
+    // Maud is home; Agnes on her step, 32 m off, facing the stall; the watchman looking away.
+    let maud = crate::story::named(&mut app.world, "Maud").unwrap();
+    crate::quest_world::put_feet(&mut app.world, maud, DVec3::new(80.0, 0.0, 80.0));
+    crate::quest_world::put_feet(&mut app.world, guard, DVec3::new(12.0, 0.0, -12.0));
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(2.0, 0.0, 1.0));
+    app.update_n(2);
+    tell(
+        &mut app,
+        "crime",
+        player,
+        Some(merchant),
+        "item.bolt_of_cloth",
+        "",
+    );
+    app.update_n(30);
+    assert_eq!(
+        cases(&mut app)["cases"],
+        json!([]),
+        "NPC AI's witnesses get their seconds"
+    );
+    app.update_n(70);
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["id"], "unseen_1", "{c}");
+    assert_eq!(c["culprit"], "player", "{c}");
+    assert_eq!(c["live"], true, "{c}");
+    assert_eq!(c["victim"], "Merchant Ilse", "{c}");
+    assert_eq!(c["place_name"], "Ilse's cloth stall", "{c}");
+    assert_eq!(c["what"], "bolt of cloth", "{c}");
+    let agnes = c["accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["who"] == "Agnes")
+        .cloned()
+        .unwrap_or_else(|| panic!("{c}"));
+    assert_eq!(agnes["saw"], "a shape in the dark", "{agnes}");
+    assert_eq!(agnes["names"], "Pip", "{agnes}");
+    assert!(agnes["lux"].as_f64().unwrap() < 1.0, "{agnes}");
+    assert!(
+        c["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| a["who"] != "Watchman Aldo" && a["who"] != "Maud"),
+        "turned away, or not there: {c}"
+    );
+    assert_eq!(c["named"], "Pip", "{c}");
+    assert_eq!(c["held"], true, "{c}");
+    assert_eq!(
+        crate::case::info(&mut app.world, "mine", None, "Watchman Aldo"),
+        json!(true)
+    );
+
+    // Owning up.
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/case.yarn", "node": "CaseOwnUp", "owner": "Watchman Aldo"}),
+    )
+    .unwrap();
+    let lines = lines_until_done(&mut app, 120);
+    assert_eq!(
+        lines.last().unwrap(),
+        "They go home, and you answer for it."
+    );
+    app.update_n(4);
+    let c = cases(&mut app)["cases"][0].clone();
+    assert_eq!(c["state"], "settled", "{c}");
+    assert_eq!(c["held"], false, "{c}");
+    assert_eq!(c["outcome"], "you owned up to the theft", "{c}");
+    let l = law(&mut app);
+    assert_eq!(
+        l["regions"]["Brookfield"]["charges"][0]["crime"], "theft",
+        "{l}"
+    );
+    assert_eq!(happened(&app, "released").last().unwrap().actor, "Pip");
+
+    // Seen by NPC AI's witness: the law's, not a case.
+    tell(&mut app, "crime", player, Some(merchant), "item.bread", "");
+    app.update_n(2);
+    tell(&mut app, "witnessed", player, Some(guard), "theft", "");
+    app.update_n(100);
+    assert_eq!(cases(&mut app)["cases"].as_array().unwrap().len(), 1);
+}

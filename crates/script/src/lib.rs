@@ -343,6 +343,7 @@ pub mod board;
 pub mod bounty;
 pub mod bout;
 pub mod camera_fit;
+pub mod case;
 mod convert;
 pub mod curve;
 pub mod cutscene;
@@ -722,6 +723,7 @@ impl Plugin for ScriptPlugin {
         bounty::register(app);
         bout::register(app);
         disguise::register(app);
+        case::register(app);
         standing::register(app);
     }
 }

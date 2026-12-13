@@ -227,6 +227,10 @@ pub struct StoryWorld {
     pub next_standing: f64,
     #[serde(skip)]
     pub places: Vec<PlaceDef>,
+    /// Who would name whom for a figure seen in the dark (the places files' `grudges`,
+    /// [`crate::case`]).
+    #[serde(skip)]
+    pub grudges: Vec<crate::case::Grudge>,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -279,6 +283,7 @@ impl StoryWorld {
         self.loaded = true;
         self.stamps = stamps;
         self.places.clear();
+        self.grudges.clear();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -298,10 +303,21 @@ impl StoryWorld {
             #[serde(untagged)]
             enum File {
                 List(Vec<PlaceDef>),
-                Doc { places: Vec<PlaceDef> },
+                Doc {
+                    places: Vec<PlaceDef>,
+                    #[serde(default)]
+                    grudges: Vec<crate::case::Grudge>,
+                },
             }
             match serde_json::from_str::<File>(&text) {
-                Ok(File::List(l) | File::Doc { places: l }) => {
+                Ok(doc @ (File::List(_) | File::Doc { .. })) => {
+                    let l = match doc {
+                        File::List(l) => l,
+                        File::Doc { places, grudges } => {
+                            self.grudges.extend(grudges);
+                            places
+                        }
+                    };
                     for p in l {
                         if p.id.is_empty() {
                             self.problems.push((
@@ -774,6 +790,7 @@ pub fn skip_messages_before_load(world: &mut World) {
     crate::bounty::after_load(world);
     crate::bout::after_load(world);
     crate::disguise::after_load(world);
+    crate::case::after_load(world);
 }
 
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage
