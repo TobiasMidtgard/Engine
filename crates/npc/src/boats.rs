@@ -273,6 +273,11 @@ impl Boats {
             .map_or(0, |r| r.catch)
     }
 
+    /// Whether the resident `id` has a boat.
+    pub fn owns(&self, id: &str) -> bool {
+        self.runs.iter().any(|r| r.cfg.owner == id)
+    }
+
     /// Aboard a boat (or stepping on or off).
     pub fn busy(&self, who: Entity) -> bool {
         self.runs

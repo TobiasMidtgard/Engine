@@ -298,8 +298,14 @@ fn a_town_of_homes_and_workplaces_lives_its_days_from_its_peoples_trades() {
     ok &= check(&app, "19:45", "smith", &[Chair], "town.inn");
     ok &= check(&app, "19:45", "innkeeper", &[Counter], "town.inn");
     at(&mut app, MARKET_DAY as u64, 9.5);
-    ok &= check(&app, "market 9:30", "wife", &[Lean, Stall], "market");
-    ok &= check(&app, "market 9:30", "girl", &[Lean, Stall], "market");
+    // The housewife and the girl go round the stalls (tests/market.rs), or stand about.
+    for id in ["wife", "girl"] {
+        let shopping = app
+            .world
+            .resource::<engine_npc::market::Markets>()
+            .shopping(who(id));
+        ok &= shopping || check(&app, "market 9:30", id, &[Lean, Stall], "market");
+    }
     ok &= check(&app, "market 9:30", "merchant", &[Stall], "market");
     at(&mut app, REST_DAY as u64, 10.0);
     for id in ["smith", "wife", "farmer", "girl", "merchant"] {

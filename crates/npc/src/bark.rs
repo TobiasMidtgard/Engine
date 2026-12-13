@@ -122,6 +122,20 @@ pub enum BarkLine {
     Coming,
     /// A witness crying an impostor in the watch's colours: "That's no watchman!"
     NoWatchman,
+    /// A stallholder crying its wares: "Fresh bread!" (the story event "cry" names the ware).
+    Wares,
+    /// A shopper at a counter: "How much?"
+    HowMuch,
+    /// The stallholder's price.
+    Price,
+    /// The shopper haggling: "Too dear!"
+    TooDear,
+    /// The stallholder coming down: "For you, friend..."
+    ForYou,
+    /// A sale struck: "Done!"
+    Done,
+    /// A shopper walking off: "No, thank you."
+    NoThanks,
 }
 
 impl BarkLine {
@@ -181,6 +195,13 @@ impl BarkLine {
             BarkLine::Ferry => "ferry",
             BarkLine::Coming => "coming",
             BarkLine::NoWatchman => "thats_no_watchman",
+            BarkLine::Wares => "wares",
+            BarkLine::HowMuch => "how_much",
+            BarkLine::Price => "price",
+            BarkLine::TooDear => "too_dear",
+            BarkLine::ForYou => "for_you",
+            BarkLine::Done => "done",
+            BarkLine::NoThanks => "no_thanks",
         }
     }
 }

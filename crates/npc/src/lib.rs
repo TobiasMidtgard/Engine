@@ -39,6 +39,7 @@ pub mod law;
 pub mod learning;
 pub mod lob;
 pub mod locomotion;
+pub mod market;
 pub mod merry;
 pub mod minds;
 pub mod nav;
@@ -162,6 +163,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<passing::Passing>()
             .init_resource::<ferry::Ferries>()
             .init_resource::<boats::Boats>()
+            .init_resource::<market::Markets>()
             .init_resource::<waterside::Waterside>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()

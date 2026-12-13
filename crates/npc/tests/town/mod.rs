@@ -236,6 +236,11 @@ pub const FOLK: [(&str, &str, &str, &str, &str); 9] = [
 pub fn settled_town(day: u64, hour: f64, post: DVec3) -> (App, Vec<Entity>, Entity) {
     let mut app = app();
     town(&mut app, post);
+    // The tests on this town stage their scenes among the market-day crowd standing about
+    // the market; the shopping round has its own (tests/market.rs).
+    app.world
+        .resource_mut::<engine_npc::market::Markets>()
+        .quiet = true;
     app.insert_resource(GameClock {
         timescale: 0.0,
         ..GameClock::at(0, 1.0)

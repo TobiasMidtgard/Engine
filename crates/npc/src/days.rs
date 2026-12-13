@@ -102,10 +102,12 @@ pub enum Activity {
     /// Down at the water's edge for a spell: fishing, sitting, skipping stones
     /// ([`crate::waterside`]).
     Waterside,
+    /// Going round the stalls on market day, haggling at the counters ([`crate::market`]).
+    Shop,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 26] = [
+    pub const ALL: [Activity; 27] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -132,6 +134,7 @@ impl Activity {
         Activity::Dance,
         Activity::Brawl,
         Activity::Waterside,
+        Activity::Shop,
     ];
 
     pub fn name(self) -> &'static str {
@@ -162,6 +165,7 @@ impl Activity {
             Activity::Dance => "dance",
             Activity::Brawl => "brawl",
             Activity::Waterside => "waterside",
+            Activity::Shop => "shop",
         }
     }
 
@@ -193,7 +197,8 @@ impl Activity {
             | Activity::Play
             | Activity::Dance
             | Activity::Brawl
-            | Activity::Waterside => Vec::new(),
+            | Activity::Waterside
+            | Activity::Shop => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -1851,6 +1856,7 @@ pub(crate) struct LawWorld<'w, 's> {
     passing: ResMut<'w, crate::passing::Passing>,
     ferries: ResMut<'w, crate::ferry::Ferries>,
     waterside: ResMut<'w, crate::waterside::Waterside>,
+    markets: ResMut<'w, crate::market::Markets>,
     rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
     boats: ResMut<'w, crate::boats::Boats>,
     boat_q: Query<'w, 's, (Entity, &'static crate::boats::FishingBoat)>,
@@ -2170,7 +2176,9 @@ pub(crate) fn live_days(
                             && !law.ferries.busy(i.0)
                             && !law.boats.busy(i.0)
                             && i.1.block_for(hour, day, wd).is_some_and(|b| {
-                                i.1.schedule.blocks[b].activity == Activity::Wander
+                                let b = &i.1.schedule.blocks[b];
+                                b.activity == Activity::Wander
+                                    && !b.room.starts_with(crate::trades::MARKET_ROOM)
                             })
                     })
                     .map(|i| crate::waterside::Free {
@@ -2219,6 +2227,90 @@ pub(crate) fn live_days(
                             an.set(n, 0.0);
                         }
                     }
+                }
+            }
+        }
+        // Market day: stallholders cry their wares, shoppers go round the stalls and haggle.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let in_market = |room: &str| room.starts_with(crate::trades::MARKET_ROOM);
+            let stalls: Vec<crate::market::Stall> = if raining {
+                Vec::new()
+            } else {
+                infos
+                    .iter()
+                    .filter(|s| s.spot.kind == SpotKind::Stall && in_market(&s.room))
+                    .filter_map(|s| {
+                        let holder = residents.get(s.taken_by?).ok()?;
+                        let fit = holder.2.alarm.is_none()
+                            && holder.2.hue.is_none()
+                            && holder.2.fright.is_none()
+                            && !holder.2.dead
+                            && holder.3.translation.distance(s.at) < 1.5;
+                        fit.then(|| crate::market::Stall {
+                            spot: s.entity,
+                            at: s.at,
+                            facing: s.facing,
+                            holder: holder.0,
+                            ware: crate::market::ware(
+                                &holder.1.groups,
+                                law.boats.owns(&holder.1.id),
+                            ),
+                        })
+                    })
+                    .collect()
+            };
+            let shoppers: Vec<crate::market::Shopper> = if stalls.is_empty() {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| {
+                        let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                        !i.8 && i.9.is_none_or(|n| !n.active)
+                            && i.10.is_none()
+                            && i.2.alarm.is_none()
+                            && i.2.hue.is_none()
+                            && i.2.fright.is_none()
+                            && i.2.at_body.is_none()
+                            && i.2.mourning.is_none()
+                            && !i.2.dead
+                            && !stalls.iter().any(|t| t.holder == i.0)
+                            && law.plays.of(i.0).is_none()
+                            && law.dances.of(i.0).is_none()
+                            && !law.ferries.busy(i.0)
+                            && !law.boats.busy(i.0)
+                            && i.1.block_for(hour, day, wd).is_some_and(|b| {
+                                let b = &i.1.schedule.blocks[b];
+                                b.activity == Activity::Wander && in_market(&b.room)
+                            })
+                            && stalls.iter().any(|t| {
+                                t.at.with_y(0.0).distance(i.3.translation.with_y(0.0)) < 30.0
+                            })
+                    })
+                    .map(|i| crate::market::Shopper {
+                        who: i.0,
+                        pos: i.3.translation,
+                        id: i.1.id.clone(),
+                    })
+                    .collect()
+            };
+            law.markets.tend(stalls, &shoppers, now, day, &mut events);
+            for (who, at, line) in std::mem::take(&mut law.markets.said) {
+                law.barks.say(now, who, line, at, &mut law.noise);
+            }
+            for (who, name) in std::mem::take(&mut law.markets.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.markets.let_go() {
+                if let Ok(mut i) = residents.get_mut(e)
+                    && let Some(an) = i.7.as_deref_mut()
+                    && an.values.get("basket").copied().unwrap_or(0.0) != 0.0
+                {
+                    an.set("basket", 0.0);
                 }
             }
         }
@@ -2929,6 +3021,13 @@ pub(crate) fn live_days(
                 }
                 crate::waterside::waterside_want(&mut law.waterside, &around, anim.as_deref_mut())
             });
+            // Round the stalls on market day.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::market::market_want(&mut law.markets, &around, anim.as_deref_mut())
+            });
             match by_law.or(by_word).or_else(|| {
                 st.chat
                     .and_then(|k| crate::chat::chat_want(k, &law.chats, &around, &bodies))
@@ -3008,7 +3107,7 @@ pub(crate) fn live_days(
         }
         let changed = st.phase == Phase::New
             || wanted.activity != st.activity
-            || ((emergency || on_round)
+            || ((emergency || on_round || wanted.activity == Activity::Shop)
                 && wanted
                     .at
                     .zip(st.target)
