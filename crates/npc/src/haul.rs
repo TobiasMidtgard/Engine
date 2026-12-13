@@ -14,10 +14,12 @@
 //!   empty ([`CAST_OFF_S`] after) or the evening ([`LEAVE_H`]). A docker shouts it in.
 //! * **The hands.** Any of a crew in its working hours and free takes the next load: first a
 //!   doorstep with nothing left, then the barge, then any doorstep short of [`DOORSTEP_MOST`].
-//!   It walks to the pick-up, lifts (trigger `lift_load`, [`LIFT_S`]), carries it (params
-//!   `carry_load` and `carry_crate` / `carry_sack` / `carry_barrel`; the piece is shown held
-//!   before it, the sack on the shoulder) to the store or the doorstep, sets it down (trigger
-//!   `set_down_load`, [`SET_DOWN_S`]) and pauses a moment before the next. Hauls cross the town
+//!   It walks to the pick-up, lifts (trigger `lift_load`, [`LIFT_S`]; the piece leaves the pile
+//!   as the hands close on it, [`GRIPPED_S`]), carries it to the store or the doorstep, sets it
+//!   down (trigger `set_down_load`, [`SET_DOWN_S`]; on the pile as the hands let go,
+//!   [`RELEASED_S`]) and pauses a moment before the next. From the lift to the end of the
+//!   set-down the params `carry_load` and `carry_crate` / `carry_sack` / `carry_barrel` are up;
+//!   the animation module draws the piece in the hands. Hauls cross the town
 //!   on foot, over the bridges.
 //! * **The doorsteps.** Each loses a piece every [`USE_H`] of the trading day (its own time
 //!   in the hour), so the porters keep going all day. Every pile is shown as stacked pieces.
@@ -60,6 +62,11 @@ pub const USE_H: f64 = 1.4;
 /// Lifting and setting down (s).
 pub const LIFT_S: f64 = 1.6;
 pub const SET_DOWN_S: f64 = 1.3;
+/// When the hands close on the piece after the lift begins, and let go of it after the set-down
+/// begins (s): the animation module's `LOAD_GRIPPED` and `LOAD_RELEASED`, which draw the piece
+/// in the hands between.
+pub const GRIPPED_S: f64 = 0.55;
+pub const RELEASED_S: f64 = 0.85;
 /// Between loads (s): this, and up to [`PAUSE_SPREAD_S`] more of the hand's own.
 pub const PAUSE_S: f64 = 3.0;
 pub const PAUSE_SPREAD_S: f64 = 6.0;
@@ -67,6 +74,9 @@ pub const PAUSE_SPREAD_S: f64 = 6.0;
 pub const THERE_M: f64 = 0.7;
 /// A load not done in this long is given up (s).
 pub const MOST_S: f64 = 300.0;
+/// A hand lifts from a pile or sets down on it this far from its front pieces' middles (m):
+/// the lift reaches 0.5 m ahead of the feet.
+pub const STAND_M: f64 = 0.76;
 /// Where a barge lies off its landing: its middle this far out (m), its deck this far down.
 pub const BARGE_OUT_M: f64 = 2.3;
 pub const BARGE_DOWN_M: f64 = 0.55;
@@ -213,8 +223,8 @@ impl Pile {
     pub fn stand(&self) -> (DVec3, DVec3) {
         match self.kind {
             SiteKind::Landing => (self.at, self.facing),
-            SiteKind::Store => (self.at + self.facing * 1.15, -self.facing),
-            SiteKind::Doorstep => (self.at + self.facing * 0.9, -self.facing),
+            SiteKind::Store => (self.at + self.facing * STAND_M, -self.facing),
+            SiteKind::Doorstep => (self.at + self.facing * STAND_M, -self.facing),
         }
     }
 
@@ -246,12 +256,19 @@ pub struct Job {
     pub place: DVec3,
     pub face: DVec3,
     pub look: DVec3,
-    carried: Option<Entity>,
+    /// The piece is in its hands (off the pile, not yet set down).
+    has: bool,
 }
 
 impl Job {
+    /// It has the piece (taken off one pile, not yet on the other).
     pub fn carrying(&self) -> bool {
-        matches!(self.stage, Stage::Carrying | Stage::Setting { .. })
+        self.has
+    }
+
+    /// Lifting, carrying or setting down: its arms are on the load.
+    pub fn holding(&self) -> bool {
+        !matches!(self.stage, Stage::Going)
     }
 }
 
@@ -540,7 +557,6 @@ impl Haul {
             {
                 p.items.push(j.goods);
             }
-            self.gone.extend(j.carried);
             self.left.push(j.who);
         }
         // Stages.
@@ -561,22 +577,22 @@ impl Haul {
                         self.said.push((j.who, p, BarkLine::Heave));
                     }
                 }
-                Stage::Lifting { since } if now - since >= LIFT_S => {
+                Stage::Lifting { since } if !j.has && now - since >= GRIPPED_S => {
+                    // The hands close on it: off the pile.
                     let Some(from) = self.piles.iter_mut().find(|f| f.spot == j.from) else {
                         continue;
                     };
                     match from.items.iter().rposition(|g| *g == j.goods) {
                         Some(i) => {
                             from.items.remove(i);
+                            self.jobs[k].has = true;
                         }
-                        None => {
-                            // Gone from under it: give up.
-                            self.jobs[k].since = f64::NEG_INFINITY;
-                            continue;
-                        }
+                        // Gone from under it: give up.
+                        None => self.jobs[k].since = f64::NEG_INFINITY,
                     }
-                    let to = self.pile(j.to).map(|t| t.stand());
-                    let Some((at, face)) = to else {
+                }
+                Stage::Lifting { since } if j.has && now - since >= LIFT_S => {
+                    let Some((at, face)) = self.pile(j.to).map(|t| t.stand()) else {
                         continue;
                     };
                     let jk = &mut self.jobs[k];
@@ -589,55 +605,55 @@ impl Haul {
                     self.jobs[k].stage = Stage::Setting { since: now };
                     self.triggers.push((j.who, "set_down_load"));
                 }
+                Stage::Setting { since } if j.has && now - since >= RELEASED_S => {
+                    // The hands let go: on the pile.
+                    self.jobs[k].has = false;
+                    let n = self.rested.iter().find(|r| r.0 == j.who).map_or(0, |r| r.2) + 1;
+                    let Some(to) = self.piles.iter_mut().find(|p| p.spot == j.to) else {
+                        continue;
+                    };
+                    to.items.push(j.goods);
+                    let doorstep = to.kind == SiteKind::Doorstep;
+                    events.push(StoryEvent {
+                        kind: if doorstep {
+                            "deliver_goods"
+                        } else {
+                            "unload_goods"
+                        }
+                        .into(),
+                        actor: Some(j.who),
+                        item: j.goods.name().into(),
+                        place: to.owner.clone(),
+                        amount: 1.0,
+                        ..Default::default()
+                    });
+                    if doorstep && mix((j.who.index_u32(), n, "delivered")) % 2 == 0 {
+                        self.said
+                            .push((j.who, j.place + DVec3::Y * 1.6, BarkLine::Delivered));
+                    }
+                }
                 _ => {}
             }
         }
-        // Set down: onto the pile, and a pause before the next.
+        // Set down and straightened: a pause before the next.
         let done: Vec<usize> = self
             .jobs
             .iter()
             .enumerate()
-            .filter(
-                |(_, j)| matches!(j.stage, Stage::Setting { since } if now - since >= SET_DOWN_S),
-            )
+            .filter(|(_, j)| {
+                !j.has && matches!(j.stage, Stage::Setting { since } if now - since >= SET_DOWN_S)
+            })
             .map(|(k, _)| k)
             .collect();
         for k in done.into_iter().rev() {
             let j = self.jobs.remove(k);
-            let n = match self.rested.iter_mut().find(|r| r.0 == j.who) {
+            match self.rested.iter_mut().find(|r| r.0 == j.who) {
                 Some(r) => {
                     r.1 = now;
                     r.2 += 1;
-                    r.2
                 }
-                None => {
-                    self.rested.push((j.who, now, 1));
-                    1
-                }
-            };
-            let Some(to) = self.piles.iter_mut().find(|p| p.spot == j.to) else {
-                continue;
-            };
-            to.items.push(j.goods);
-            let doorstep = to.kind == SiteKind::Doorstep;
-            events.push(StoryEvent {
-                kind: if doorstep {
-                    "deliver_goods"
-                } else {
-                    "unload_goods"
-                }
-                .into(),
-                actor: Some(j.who),
-                item: j.goods.name().into(),
-                place: to.owner.clone(),
-                amount: 1.0,
-                ..Default::default()
-            });
-            if doorstep && mix((j.who.index_u32(), n, "delivered")) % 2 == 0 {
-                self.said
-                    .push((j.who, j.place + DVec3::Y * 1.6, BarkLine::Delivered));
+                None => self.rested.push((j.who, now, 1)),
             }
-            self.gone.extend(j.carried);
             self.left.push(j.who);
         }
         self.rested.retain(|r| hands.iter().any(|h| h.who == r.0));
@@ -677,7 +693,7 @@ impl Haul {
                     place: at,
                     face,
                     look,
-                    carried: None,
+                    has: false,
                 });
             }
         }
@@ -816,29 +832,9 @@ impl Haul {
                 let jitter =
                     (unit(mix((p.spot.index_u32(), at.x.to_bits(), at.z.to_bits()))) - 0.5) * 0.3;
                 let r = Quat::from_rotation_y(yaw + jitter as f32);
-                p.shown.push(spawn_piece(commands, *g, at, r, None));
+                p.shown.push(spawn_piece(commands, *g, at, r));
             }
             p.shown_items = Some(p.items.clone());
-        }
-        // Loads in arms (a sack on the shoulder).
-        for j in &mut self.jobs {
-            match (j.carrying(), j.carried) {
-                (true, None) => {
-                    let (at, r) = match j.goods {
-                        Goods::Crate => (DVec3::new(0.0, 1.02, -0.34), Quat::IDENTITY),
-                        Goods::Barrel => (DVec3::new(0.0, 0.95, -0.36), Quat::IDENTITY),
-                        Goods::Sack => (DVec3::new(0.17, 1.6, 0.02), Quat::from_rotation_z(0.25)),
-                    };
-                    j.carried = Some(spawn_piece(commands, j.goods, at, r, Some(j.who)));
-                }
-                (false, Some(e)) => {
-                    if let Ok(mut ec) = commands.get_entity(e) {
-                        ec.despawn();
-                    }
-                    j.carried = None;
-                }
-                _ => {}
-            }
         }
     }
 }
@@ -890,14 +886,8 @@ fn slots(p: &Pile) -> Vec<DVec3> {
     out
 }
 
-/// One piece: on the ground at `at` (its base), or held by `by` (`at` then in its frame).
-fn spawn_piece(
-    commands: &mut Commands,
-    g: Goods,
-    at: DVec3,
-    r: Quat,
-    by: Option<Entity>,
-) -> Entity {
+/// One piece on a pile, its base at `at`.
+fn spawn_piece(commands: &mut Commands, g: Goods, at: DVec3, r: Quat) -> Entity {
     let (shape, mat, lift, scale) = match g {
         Goods::Crate => (
             Shape::Cuboid {
@@ -928,26 +918,23 @@ fn spawn_piece(
             Vec3::ONE,
         ),
     };
-    let lift = if by.is_some() { 0.0 } else { lift };
     // A sack lies on its side (the capsule's long axis along x), squashed flat.
     let r = if g == Goods::Sack {
         r * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)
     } else {
         r
     };
-    let mut ec = commands.spawn((
-        Name::new(g.name()),
-        Transform {
-            translation: at + DVec3::Y * lift,
-            rotation: r,
-            scale,
-        },
-        MeshRenderer::new(shape, mat),
-    ));
-    if let Some(b) = by {
-        ec.insert(ChildOf(b));
-    }
-    let e = ec.id();
+    let e = commands
+        .spawn((
+            Name::new(g.name()),
+            Transform {
+                translation: at + DVec3::Y * lift,
+                rotation: r,
+                scale,
+            },
+            MeshRenderer::new(shape, mat),
+        ))
+        .id();
     if g == Goods::Barrel {
         for y in [-0.22, 0.22] {
             commands.spawn((
@@ -994,7 +981,7 @@ pub(crate) fn calm(anim: Option<&mut AnimationParams>) {
 /// One hauling: to the pick-up, lifting, carrying, setting down.
 pub(crate) fn haul_want(h: &Haul, a: &Around, anim: Option<&mut AnimationParams>) -> Option<Want> {
     let j = h.of(a.me)?;
-    let held = j.carrying();
+    let held = j.holding();
     poses(
         anim,
         &[
