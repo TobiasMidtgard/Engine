@@ -889,8 +889,8 @@ const WEED_ROT: vec3<f32> = vec3<f32>(0.05, 0.045, 0.025);
 const WEED_SILT: vec3<f32> = vec3<f32>(0.05, 0.047, 0.03);
 // A bloom's film in the top of the water: its hue, how much brighter than the water it is,
 // and how much of the water's own light it stands in for where thickest.
-const ALGAE_TINT: vec3<f32> = vec3<f32>(0.7, 1.0, 0.32);
-const ALGAE_GAIN: f32 = 1.1;
+const ALGAE_TINT: vec3<f32> = vec3<f32>(0.78, 1.0, 0.46);
+const ALGAE_GAIN: f32 = 0.9;
 const ALGAE_HIDES: f32 = 0.6;
 const SCUM_ALBEDO: vec3<f32> = vec3<f32>(0.24, 0.21, 0.14);
 const LEAF_ALBEDO: vec3<f32> = vec3<f32>(0.2, 0.11, 0.04);
@@ -913,7 +913,7 @@ const GATHER_WALL: f32 = 0.6;
 const GATHER_WALL_M: f32 = 1.8;
 const GATHER_SHUT: f32 = 0.2;
 const GATHER_DOWN: f32 = 0.35;
-const GATHER_LANE: f32 = 0.3;
+const GATHER_LANE: f32 = 0.42;
 const GATHER_MATS: f32 = 0.6;
 
 fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, churn: f32, pixel: f32, gat: vec4<f32>) {
@@ -942,7 +942,7 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
     let at_wall = exp(-wall_d / GATHER_WALL_M);
     // (Away from the walls a canal's middle is a lane kept open by the boats and the drift
     // that carries the mats to the sides: dark water, not a lawn.)
-    let lane = smoothstep(1.5, 4.5, wall_d) * gat.w;
+    let lane = smoothstep(1.2, 3.5, wall_d) * gat.w;
     let heap = GATHER_WALL * at_wall + GATHER_SHUT * (gat.y - 0.3) + GATHER_DOWN * gat.z * exp(-wall_d / 8.0)
         - GATHER_LANE * lane;
 
@@ -988,7 +988,7 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         if (pixel < FROND_M * 1.5 && weed > 0.0) {
             let f = stone_cell(p / FROND_M);
             let seen = 1.0 - smoothstep(FROND_M * 0.4, FROND_M * 1.5, pixel);
-            let gap = smoothstep(0.42, 0.5, f.d1) * (1.0 - inside * 0.6);
+            let gap = smoothstep(0.44, 0.5, f.d1) * (0.5 - inside * 0.3);
             weed *= 1.0 - gap * seen;
             frond = (hash12(f.id) - 0.5) * seen;
         }
