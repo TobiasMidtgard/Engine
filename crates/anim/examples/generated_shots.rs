@@ -50,6 +50,11 @@
 //!   ferry across. Stills at their own moments, or with `WATER_FILM=1` frames at 30 fps;
 //!   `WATER_OFF=1` sets no parameters and sends no triggers (as before the module played
 //!   them).
+//! * `market`: market day and the stocks with the same people: two stalls with shoppers who
+//!   pay and stallholders who hand their wares over, one in the stocks locked in by a guard,
+//!   jeered and pelted by the crowd, and given water by kin. Stills at their own moments, or
+//!   with `MARKET_FILM=1` frames at 30 fps; `MARKET_OFF=1` sets no parameters and sends no
+//!   triggers (as before the module played them).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -415,6 +420,10 @@ fn main() {
     }
     if mode == "water" {
         water(&models, &out, width, height);
+        return;
+    }
+    if mode == "market" {
+        market(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -2022,6 +2031,398 @@ fn water(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                     near(&s, boat_fisher, DVec3::new(3.2, 0.0, 2.6), 1.3, 1.0)
                 }
                 _ => near(&s, hauler, DVec3::new(0.6, 0.0, 3.8), 0.6, 1.1),
+            };
+            // Framed for 16:9: back off for a narrower picture.
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+fn market(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BASKET, JEER, PELT_RELEASE, SELL, STOCKS, STOCKS_NECK, STOCKS_SEAT,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("MARKET_OFF").is_ok();
+    let film = std::env::var("MARKET_FILM").is_ok();
+    // `MARKET_ONLY=give,pay` takes just those stills.
+    let only = std::env::var("MARKET_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(100 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let yaw_to = |from: DVec3, to: DVec3| {
+        let d = to - from;
+        (-d.x).atan2(-d.z) as f32
+    };
+    // A cobbled square.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[([30.0, 0.01, 20.0], DVec3::new(0.0, 0.005, -2.0), 0x7d7468)],
+    );
+    // Two stalls facing the square (+z): a counter, an awning on posts, wares on the counter.
+    let stalls = [DVec3::new(-5.2, 0.0, -1.6), DVec3::new(-2.2, 0.0, -2.2)];
+    for (n, &at) in stalls.iter().enumerate() {
+        let cloth = [0xa8433a, 0x3f6a8a][n];
+        boxes(
+            &mut s,
+            at,
+            0.0,
+            false,
+            &[
+                ([1.9, 0.9, 0.6], DVec3::new(0.0, 0.45, 0.42), 0x6e5034),
+                ([2.1, 0.05, 1.5], DVec3::new(0.0, 2.25, 0.25), cloth),
+                ([0.08, 2.25, 0.08], DVec3::new(-0.98, 1.12, 0.95), 0x4a3320),
+                ([0.08, 2.25, 0.08], DVec3::new(0.98, 1.12, 0.95), 0x4a3320),
+                ([0.08, 2.25, 0.08], DVec3::new(-0.98, 1.12, -0.4), 0x4a3320),
+                ([0.08, 2.25, 0.08], DVec3::new(0.98, 1.12, -0.4), 0x4a3320),
+                ([0.4, 0.12, 0.3], DVec3::new(-0.5, 0.96, 0.45), 0xc9a066),
+                ([0.3, 0.1, 0.25], DVec3::new(0.55, 0.95, 0.4), 0x8aa04a),
+            ],
+        );
+    }
+    let holders = [(9, stalls[0]), (0, stalls[1])].map(|(i, at)| {
+        spawn(
+            &mut s,
+            i,
+            at + DVec3::new(0.0, 0.0, -0.1),
+            std::f32::consts::PI,
+        )
+    });
+    // A shopper at each counter (1.35 m out, facing in), one with a basket already; a girl
+    // waiting a step back at the first.
+    let shoppers = [(2, stalls[0]), (1, stalls[1])]
+        .map(|(i, at)| spawn(&mut s, i, at + DVec3::new(0.0, 0.0, 1.35), 0.0));
+    let waiting = spawn(&mut s, 4, stalls[0] + DVec3::new(1.2, 0.0, 2.35), -0.4);
+    // The stocks, facing +x across the square: a low seat, two posts, the board at the neck.
+    let stocks_at = DVec3::new(2.4, 0.0, -1.0);
+    let stocks_yaw = -std::f32::consts::FRAC_PI_2;
+    let facing = DVec3::X;
+    let (culprit_i, culprit_h) = (3usize, people[3].1 as f64);
+    // The boards where this body's neck sits in the stocks (measured; a standard body's is
+    // `STOCKS_NECK`).
+    let k = culprit_h / 1.8;
+    let neck = DVec3::new(0.0, 0.955, -0.29) * (k / 1.0167);
+    let _ = STOCKS_NECK;
+    boxes(
+        &mut s,
+        stocks_at,
+        stocks_yaw,
+        false,
+        &[
+            (
+                [1.3, 0.06, 0.34],
+                DVec3::new(0.0, STOCKS_SEAT as f64 * k - 0.03, 0.08),
+                0x6e5034,
+            ),
+            ([0.1, 1.15, 0.1], DVec3::new(-0.62, 0.575, neck.z), 0x4a3320),
+            ([0.1, 1.15, 0.1], DVec3::new(0.62, 0.575, neck.z), 0x4a3320),
+            (
+                [1.34, 0.19, 0.08],
+                DVec3::new(0.0, neck.y + 0.1, neck.z),
+                0x7a5a3a,
+            ),
+            (
+                [1.34, 0.19, 0.08],
+                DVec3::new(0.0, neck.y - 0.1, neck.z),
+                0x7a5a3a,
+            ),
+            // The seam and the three dark holes on the front face, round neck and wrists.
+            (
+                [1.35, 0.012, 0.082],
+                DVec3::new(0.0, neck.y, neck.z),
+                0x2a1d12,
+            ),
+            (
+                [0.17, 0.15, 0.01],
+                DVec3::new(0.0, neck.y, neck.z - 0.04),
+                0x1a120b,
+            ),
+            (
+                [0.11, 0.1, 0.01],
+                DVec3::new(-0.27 * k, neck.y - 0.02, neck.z - 0.04),
+                0x1a120b,
+            ),
+            (
+                [0.11, 0.1, 0.01],
+                DVec3::new(0.27 * k, neck.y - 0.02, neck.z - 0.04),
+                0x1a120b,
+            ),
+        ],
+    );
+    let culprit = spawn(&mut s, culprit_i, stocks_at, stocks_yaw);
+    let head = stocks_at + DVec3::new(-neck.z, neck.y + 0.12, 0.0);
+    // The guard who locks them in, at the end of the boards; the crowd in a ragged half ring
+    // out in front; kin with water.
+    let guard_at = stocks_at + DVec3::new(0.62, 0.0, -0.95);
+    let guard = spawn(&mut s, 7, guard_at, yaw_to(guard_at, head));
+    let crowd: Vec<(Entity, DVec3)> = [
+        (6, 0.0f32, 3.4),
+        (10, -0.55, 3.9),
+        (11, 0.55, 3.4),
+        (8, -1.05, 3.4),
+    ]
+    .iter()
+    .map(|&(i, a, r)| {
+        let p = stocks_at + (Quat::from_rotation_y(a) * facing.as_vec3()).as_dvec3() * r;
+        (spawn(&mut s, i, p, yaw_to(p, head)), p)
+    })
+    .collect();
+    let kin_at = stocks_at + facing * 0.8 + DVec3::new(0.0, 0.0, 0.0);
+    let kin_home = stocks_at + DVec3::new(1.0, 0.0, 1.7);
+    let kin = spawn(&mut s, 5, kin_home, yaw_to(kin_home, head));
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let secs = 9.0;
+    let stills = [
+        ("wide", 3.3),
+        ("square", 2.3),
+        ("lock", 1.0),
+        ("stocks", 2.4),
+        ("throw", 2.12),
+        ("flinch", 2.85),
+        ("jeer", 3.5),
+        // A throwaway shot first: the renderer streams new meshes (the cup, taken up at 5.4)
+        // in over a few frames, and none run between shots.
+        ("warm", 6.3),
+        ("give", 6.6),
+        ("hand_over", 3.0),
+        ("pay", 3.62),
+        ("basket", 1.4),
+    ];
+    // The crowd's throws: (seconds, who, hit).
+    let throws = [
+        (1.5, 0, true),
+        (2.9, 2, true),
+        (3.9, 1, false),
+        (4.6, 3, true),
+        (7.2, 0, true),
+        (8.0, 2, false),
+    ];
+    let flight = 0.5;
+    let sales = [(1.9, 0), (4.6, 1)];
+    let give_at = 5.4;
+    let mut pelts: Vec<(Entity, DVec3, DVec3, f64)> = Vec::new();
+    let frames = (secs / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if !off {
+            set(&mut s, culprit, STOCKS, 1.0);
+            for &(e, _) in &crowd {
+                set(&mut s, e, JEER, 1.0);
+            }
+            for &h in &holders {
+                set(&mut s, h, SELL, 1.0);
+            }
+            set(&mut s, shoppers[0], BASKET, 1.0);
+            set(&mut s, waiting, BASKET, 1.0);
+            // The second shopper carries a basket from the first buy.
+            let bought = t > sales[1].0 + 2.0;
+            set(&mut s, shoppers[1], BASKET, if bought { 1.0 } else { 0.0 });
+            if now(0.25) {
+                trigger(&mut s, guard, "lock");
+            }
+            for (at, n) in sales {
+                if now(at) {
+                    trigger(&mut s, shoppers[n], "pay");
+                    trigger(&mut s, holders[n], "hand_over");
+                }
+            }
+            for &(at, who, hit) in &throws {
+                let (e, p) = crowd[who];
+                if now(at) {
+                    trigger(&mut s, e, "throw");
+                }
+                if now(at + PELT_RELEASE as f64) {
+                    // From the hand up over the shoulder, to the head or wide of it.
+                    let k = people[[6, 10, 11, 8][who]].1 as f64 / 1.8;
+                    let ahead = (head - p).with_y(0.0).normalize();
+                    let right = DVec3::new(-ahead.z, 0.0, ahead.x);
+                    let from = p + ahead * 0.42 * k + right * 0.22 * k + DVec3::Y * 1.6 * k;
+                    let to = if hit {
+                        head
+                    } else {
+                        head + DVec3::new(0.0, -0.5, 0.0) - ahead * 0.6 + right * 0.5
+                    };
+                    let tt = Transform::from_translation(from);
+                    let ball = s
+                        .app
+                        .world
+                        .spawn((
+                            tt,
+                            GlobalTransform::from(tt),
+                            MeshRenderer::new(
+                                Shape::Sphere {
+                                    radius: 0.05,
+                                    segments: 10,
+                                },
+                                StandardMaterial::hex(0x6b7a3a).with_roughness(0.9),
+                            ),
+                        ))
+                        .id();
+                    pelts.push((ball, from, to, t));
+                }
+                if hit && now(at + PELT_RELEASE as f64 + flight - 0.18) {
+                    trigger(&mut s, culprit, "flinch");
+                }
+            }
+            // Kin come up with water, give it, and step back.
+            let kin_p = if (give_at - 1.0..give_at + 4.0).contains(&t) {
+                kin_at
+            } else {
+                kin_home
+            };
+            {
+                let mut tf = s.app.world.get_mut::<Transform>(kin).unwrap();
+                tf.translation = kin_p;
+                tf.rotation = Quat::from_rotation_y(yaw_to(kin_p, head));
+            }
+            if now(give_at) {
+                trigger(&mut s, kin, "give");
+            }
+            if now(give_at + 0.7) {
+                trigger(&mut s, culprit, "drink");
+            }
+        }
+        // Pelts in the air: a low arc, then gone.
+        pelts.retain(|&(ball, from, to, at)| {
+            let u = ((t - at) / flight).clamp(0.0, 1.0);
+            let up = 4.0 * u * (1.0 - u) * (0.25 + 0.08 * from.distance(to));
+            let p = from.lerp(to, u) + DVec3::Y * up;
+            let keep = t - at < flight + 0.05;
+            if let Ok(mut e) = s.app.world.get_entity_mut(ball) {
+                if keep {
+                    let tt = Transform::from_translation(p);
+                    e.insert((tt, GlobalTransform::from(tt)));
+                } else {
+                    e.despawn();
+                }
+            }
+            keep
+        });
+        s.app.update();
+        if std::env::var("MARKET_DEBUG").is_ok() && (now(1.0) || now(3.0) || now(6.6)) {
+            let w = &s.app.world;
+            let a = w.get::<engine_anim::Animator>(culprit).unwrap();
+            let gt = w.get::<GlobalTransform>(culprit).unwrap();
+            let i = a.skeleton.index_of("neck").unwrap();
+            eprintln!("t {t} neck {:?}", a.bone_world(gt, i).0);
+            let i = a.skeleton.index_of("head").unwrap();
+            let (hp, hr) = a.bone_world(gt, i);
+            eprintln!(
+                "head {hp:?} up {:?} fwd {:?}",
+                hr * Vec3::Y,
+                hr * Vec3::NEG_Z
+            );
+            let a = w.get::<engine_anim::Animator>(kin).unwrap();
+            let gt = w.get::<GlobalTransform>(kin).unwrap();
+            for b in ["hips", "hand_r", "hand_l"] {
+                let i = a.skeleton.index_of(b).unwrap();
+                eprintln!("kin {b} {:?}", a.bone_world(gt, i).0);
+            }
+            let p = w.get::<AnimationParams>(kin).unwrap();
+            eprintln!("kin giving {}", p.get("giving_water"));
+            let p = w.get::<AnimationParams>(holders[0]).unwrap();
+            eprintln!(
+                "holder ware {} sell {}",
+                p.get("holding_ware"),
+                p.get("selling")
+            );
+        }
+        // The film opens on the stocks (locked in, the first pelt), drifts over to the stalls
+        // for the second sale, and back for the water and the last pelts.
+        let (stocks_view, stalls_view) = (DVec3::new(3.6, 0.9, -0.8), DVec3::new(-3.4, 0.9, -1.8));
+        let pan = |a: f64, b: f64| {
+            let u = ((t - a) / (b - a)).clamp(0.0, 1.0);
+            u * u * (3.0 - 2.0 * u)
+        };
+        let film_target = stocks_view.lerp(stalls_view, pan(1.7, 3.2) - pan(4.9, 6.0));
+        let film_eye = film_target + DVec3::new(0.6, 1.9, 6.0);
+        if film && f % 2 == 0 {
+            s.shoot(
+                &out.join(format!("market_{:03}.png", f / 2)),
+                film_eye,
+                film_target,
+            );
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            if f != (at / STEP).round() as usize {
+                continue;
+            }
+            let see = |e: Entity, side: DVec3, up: f64, look: f64| {
+                let p = s.at(e);
+                (p + side + DVec3::Y * up, p + DVec3::Y * look)
+            };
+            let (eye, target) = match name {
+                "wide" => (DVec3::new(-0.6, 3.0, 9.4), DVec3::new(-0.6, 0.9, -1.0)),
+                // Over the crowd's shoulders to the one in the stocks.
+                "square" => (
+                    stocks_at + DVec3::new(4.4, 1.9, 4.4),
+                    stocks_at + DVec3::new(1.1, 0.9, 0.0),
+                ),
+                // Three-quarters on to the face in the boards.
+                // From the kin's left, the side the cup sits (inside the right fist).
+                "give" => (
+                    head + DVec3::new(0.35, 0.35, 1.5),
+                    head + DVec3::new(0.2, -0.08, 0.0),
+                ),
+                "stocks" | "flinch" => (
+                    head + DVec3::new(2.0, 0.1, 0.9),
+                    head + DVec3::new(0.1, -0.25, 0.0),
+                ),
+                "lock" => (
+                    head + DVec3::new(1.4, 0.4, 1.9),
+                    head + DVec3::new(0.0, 0.0, -0.4),
+                ),
+                "throw" => see(crowd[0].0, DVec3::new(-1.6, 0.0, 2.8), 1.4, 1.3),
+                "jeer" => (
+                    stocks_at + DVec3::new(2.4, 1.5, 4.6),
+                    stocks_at + DVec3::new(3.3, 1.1, -0.2),
+                ),
+                "hand_over" | "pay" => {
+                    let mid = (s.at(shoppers[0]) + s.at(holders[0])) * 0.5;
+                    (mid + DVec3::new(1.0, 1.4, 2.7), mid + DVec3::Y * 1.05)
+                }
+                _ => see(shoppers[0], DVec3::new(-2.0, 0.0, 1.4), 1.3, 1.0),
             };
             // Framed for 16:9: back off for a narrower picture.
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)

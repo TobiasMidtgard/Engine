@@ -98,7 +98,7 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
 }
 
 /// The pose of `pose` (a [`Key`]'s bones) with the arms of `goals` put where they say by IK.
-fn with_hands(
+pub(super) fn with_hands(
     s: &Skeleton,
     pose: Vec<(&'static str, Xf)>,
     goals: impl Fn(&[Xf]) -> [Option<HandGoal>; 2],
@@ -463,12 +463,17 @@ fn throwing_hand(t: f32) -> (Vec3, Vec3, Vec3) {
         (2.1, HELD_WRIST, HELD_FINGERS, HELD_PALM),
         (SKIP_THROW_SECS, HELD_WRIST, HELD_FINGERS, HELD_PALM),
     ];
-    let i = PATH
+    hand_along(&PATH, t)
+}
+
+/// A hand `t` s along `path` (times, wrists, fingers, palms), eased from key to key.
+pub(super) fn hand_along(path: &[(f32, Vec3, Vec3, Vec3)], t: f32) -> (Vec3, Vec3, Vec3) {
+    let i = path
         .iter()
         .rposition(|p| p.0 <= t)
         .unwrap_or(0)
-        .min(PATH.len() - 2);
-    let (a, b) = (PATH[i], PATH[i + 1]);
+        .min(path.len() - 2);
+    let (a, b) = (path[i], path[i + 1]);
     let w = smooth01(((t - a.0) / (b.0 - a.0)).clamp(0.0, 1.0));
     (
         a.1.lerp(b.1, w),
@@ -478,9 +483,9 @@ fn throwing_hand(t: f32) -> (Vec3, Vec3, Vec3) {
 }
 
 /// A stone held by the hip, ready (character frame, m): the wrist, fingers and palm.
-const HELD_WRIST: Vec3 = Vec3::new(0.2, 0.86, -0.2);
-const HELD_FINGERS: Vec3 = Vec3::new(0.1, -0.6, -0.8);
-const HELD_PALM: Vec3 = Vec3::new(-1.0, 0.3, 0.0);
+pub(super) const HELD_WRIST: Vec3 = Vec3::new(0.2, 0.86, -0.2);
+pub(super) const HELD_FINGERS: Vec3 = Vec3::new(0.1, -0.6, -0.8);
+pub(super) const HELD_PALM: Vec3 = Vec3::new(-1.0, 0.3, 0.0);
 
 /// Skipping a stone: crouch and turn back with the arm drawn out low behind, whip it round
 /// flat and sidearm at hip height to let go ahead, follow through across, watch it go, then
@@ -729,7 +734,7 @@ fn reel(s: &Skeleton) -> AnimationClip {
     .with_curve("effort", samples, move |ph| keyed(ph, &up) / 27.0)
 }
 
-fn layer(base: NodeDef, clip: &str, bones: &[&str], weight: &str) -> NodeDef {
+pub(super) fn layer(base: NodeDef, clip: &str, bones: &[&str], weight: &str) -> NodeDef {
     NodeDef::Layer {
         base: Box::new(base),
         overlay: Box::new(NodeDef::clip(clip)),

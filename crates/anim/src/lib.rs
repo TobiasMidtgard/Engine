@@ -29,6 +29,7 @@ pub mod ik;
 pub mod import;
 pub mod inn;
 pub mod knockdown;
+pub mod market;
 pub mod merry;
 pub mod mocap;
 pub mod model;
@@ -121,6 +122,7 @@ impl Plugin for AnimationPlugin {
             .init_resource::<ik::IkSurfaces>()
             .init_resource::<ragdoll::RagdollDefs>()
             .init_resource::<water::Throws>()
+            .init_resource::<market::InHand>()
             .init_asset::<SkinnedMesh>()
             // Written and read here; registering them again is a no-op with WorldPlugin.
             .add_message::<AnimationTrigger>()
@@ -211,6 +213,9 @@ impl Plugin for AnimationPlugin {
                 (water::play_water, water::ease_water)
                     .chain()
                     .in_set(AnimSet::Setup),
+                (market::play_market, market::ease_market)
+                    .chain()
+                    .in_set(AnimSet::Setup),
                 animator::evaluate_animators.in_set(AnimSet::Graph),
                 fur_coat::export_fur_coats.after(AnimSet::Graph),
                 // After the graph so the events it fires aren't cleared before they are
@@ -268,6 +273,7 @@ impl Plugin for AnimationPlugin {
                     combat::aim_strikes,
                     ik::reach_ik_system,
                     merry::join_hands,
+                    market::stocks_hands,
                     talk::talk_body,
                     ik::look_at_system,
                     first_person::first_person_body,

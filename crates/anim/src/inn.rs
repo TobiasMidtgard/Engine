@@ -12,7 +12,7 @@ use engine_world::animation::{AnimationParams, AnimationTrigger};
 use crate::animator::{AnimationLibrary, Animator};
 use crate::build::humanoid::{
     BRAWL, CHEER, DRUNK, FLINCH_CLIP, HOLDING_CUP, INN, KNOCKED_DOWN, KNOCKED_OUT, PUNCHES, SING,
-    TOAST,
+    STOCKS, STOCKS_FLINCH_CLIP, TOAST,
 };
 use crate::merry::EASE;
 
@@ -89,7 +89,7 @@ pub(crate) fn play_brawls(
     time: Res<Time>,
     mut triggers: MessageReader<AnimationTrigger>,
     library: Res<AnimationLibrary>,
-    mut q: Query<&mut Animator>,
+    mut q: Query<(&mut Animator, Option<&AnimationParams>)>,
     mut thrown: Local<HashMap<Entity, usize>>,
     mut landing: Local<Vec<(Entity, f32)>>,
 ) {
@@ -114,8 +114,14 @@ pub(crate) fn play_brawls(
         }
     }
     for (e, clip, fade_in, fade_out) in play {
-        let Ok(mut animator) = q.get_mut(e) else {
+        let Ok((mut animator, params)) = q.get_mut(e) else {
             continue;
+        };
+        // In the stocks only the face can turn from it.
+        let clip = if clip == FLINCH_CLIP && params.is_some_and(|p| p.get(STOCKS) > 0.5) {
+            STOCKS_FLINCH_CLIP
+        } else {
+            clip
         };
         if animator.skeleton.index_of("upper_arm_r").is_none() {
             continue;

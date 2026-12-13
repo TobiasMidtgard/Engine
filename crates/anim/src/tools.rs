@@ -5,7 +5,9 @@
 //! and a cloth to `serve`, a staff to `watch` with, a pipe at the lips to `pipe` for a dance,
 //! a cup in the hand of anyone drinking at the inn, a rod and line to fish with (the line
 //! down from the tip to a float on the water), a boat's oars from the fists through their
-//! locks to the blades, a flat stone to skip ([`crate::build::humanoid::COOK`] and the rest).
+//! locks to the blades, a flat stone to skip, a basket on a shopper's arm, the ware a
+//! stallholder hands over, a cup of water held up to one in the stocks, a rotten egg or a
+//! cabbage to pelt them with ([`crate::build::humanoid::COOK`] and the rest).
 //! Taken up when the parameter rises, gone when it drops.
 
 use engine_core::prelude::*;
@@ -16,9 +18,10 @@ use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
-    CHOP, COOK, FISHING_SEATED, FISHING_STANDING, HAMMER, HOE, HOLDING_CUP, HOLDING_STONE, MOUTH,
-    OAR_OUTBOARD, OARLOCK, PIPE, PIPE_DIR, PIPE_LENGTH, ROD_BUTT, ROD_LENGTH, ROWING, SERVE,
-    SKIPPING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK,
+    CARRYING_BASKET, CHOP, COOK, FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE,
+    HOLDING_CUP, HOLDING_PELT, HOLDING_STONE, HOLDING_WARE, MOUTH, OAR_OUTBOARD, OARLOCK, PIPE,
+    PIPE_DIR, PIPE_LENGTH, ROD_BUTT, ROD_LENGTH, ROWING, SERVE, SKIPPING, WATCH, WATER_BELOW_BANK,
+    WATER_BELOW_DECK,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::grip::{GripPresets, HeldItems};
@@ -47,6 +50,12 @@ pub enum Tool {
     Oars,
     /// A flat stone in the right hand to skip.
     Stone,
+    /// A wicker basket on the left forearm.
+    Basket,
+    /// A wrapped ware in the right hand, handed over a stall's counter.
+    Ware,
+    /// Something rotten in the right hand to throw.
+    Pelt,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -82,7 +91,15 @@ enum PartKind {
     /// An oar's shaft and blade, left (0) or right (1).
     OarShaft(usize),
     OarBlade(usize),
+    /// A basket's handle over the left forearm, its body hanging under, a cloth over it.
+    BasketHandle,
+    BasketBody,
+    BasketCloth,
 }
+
+/// A basket's handle (radius) and body (across, high, along the arm), m.
+const BASKET_HANDLE: f32 = 0.13;
+const BASKET_BODY: [f32; 3] = [0.22, 0.14, 0.3];
 
 /// How far out ahead of the rod's tip the float lies, m, and the oar blade's length and
 /// width.
@@ -247,6 +264,28 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ("hand_r", cyl(0.0042, tip_len), blank(), tip_at, along(a)),
             ]
         }
+        Tool::Ware => vec![(
+            "hand_r",
+            // A parcel in cloth, the fist under its near end.
+            Shape::RoundedCuboid {
+                size: [0.13, 0.1, 0.22],
+                radius: 0.025,
+                segments: 0,
+            },
+            StandardMaterial::hex(0xe4dccb).with_roughness(0.95),
+            GRIP - Vec3::X * 0.07 + Vec3::Z * 0.0,
+            Quat::IDENTITY,
+        )],
+        Tool::Pelt => vec![(
+            "hand_r",
+            Shape::Sphere {
+                radius: 0.045,
+                segments: 10,
+            },
+            StandardMaterial::hex(0x6b7a3a).with_roughness(0.9),
+            GRIP - Vec3::X * 0.035,
+            Quat::IDENTITY,
+        )],
         Tool::Stone => vec![(
             "hand_r",
             // Flat against the palm (the right palm faces the fist's -X).
@@ -282,7 +321,13 @@ pub(crate) fn take_up_tools(
         if body.kind != BodyKind::Human {
             continue;
         }
-        let want = if params.get(HAMMER) > 0.5 {
+        let want = if params.get(GIVING_WATER) > 0.5 {
+            Some(Tool::Cup)
+        } else if params.get(HOLDING_WARE) > 0.5 {
+            Some(Tool::Ware)
+        } else if params.get(HOLDING_PELT) > 0.5 {
+            Some(Tool::Pelt)
+        } else if params.get(HAMMER) > 0.5 {
             Some(Tool::Hammer)
         } else if params.get(HOE) > 0.5 {
             Some(Tool::Hoe)
@@ -306,6 +351,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Oars)
         } else if params.get(SKIPPING) > 0.5 && params.get(HOLDING_STONE) > 0.5 {
             Some(Tool::Stone)
+        } else if params.get(CARRYING_BASKET) > 0.5 {
+            Some(Tool::Basket)
         } else {
             None
         };
@@ -466,7 +513,14 @@ pub(crate) fn take_up_tools(
                     gripped = true;
                 }
             }
-            Some(tool @ (Tool::Pipe | Tool::Cup | Tool::Rod { .. } | Tool::Stone)) => {
+            Some(
+                tool @ (Tool::Pipe
+                | Tool::Cup
+                | Tool::Rod { .. }
+                | Tool::Stone
+                | Tool::Ware
+                | Tool::Pelt),
+            ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
                     let attach = if bone.starts_with("hand") {
@@ -518,6 +572,49 @@ pub(crate) fn take_up_tools(
                                 .id(),
                         );
                     }
+                }
+            }
+            Some(Tool::Basket) => {
+                let wicker = || StandardMaterial::hex(0x6e5230).with_roughness(0.9);
+                for (shape, material, kind) in [
+                    (
+                        Shape::Torus {
+                            radius: BASKET_HANDLE,
+                            tube: 0.011,
+                            segments: 16,
+                        },
+                        wicker(),
+                        PartKind::BasketHandle,
+                    ),
+                    (
+                        Shape::RoundedCuboid {
+                            size: BASKET_BODY,
+                            radius: 0.04,
+                            segments: 0,
+                        },
+                        wicker(),
+                        PartKind::BasketBody,
+                    ),
+                    (
+                        Shape::RoundedCuboid {
+                            size: [BASKET_BODY[0] - 0.03, 0.03, BASKET_BODY[2] - 0.03],
+                            radius: 0.012,
+                            segments: 0,
+                        },
+                        StandardMaterial::hex(0xd9d2c0).with_roughness(0.95),
+                        PartKind::BasketCloth,
+                    ),
+                ] {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
                 }
             }
             None => {}
@@ -606,6 +703,34 @@ pub(crate) fn hoe_pose(
                 (float + DVec3::Y * 0.006, Quat::IDENTITY, Vec3::ONE)
             } else {
                 span(tip, float)
+            });
+        }
+        PartKind::BasketHandle | PartKind::BasketBody | PartKind::BasketCloth => {
+            let elbow = *animator.model.get(s.index_of("lower_arm_l")?)?;
+            let wrist = *animator.model.get(s.index_of("hand_l")?)?;
+            let (elbow, _) = animator_world(owner, elbow);
+            let (wrist, _) = animator_world(owner, wrist);
+            // Hung from the forearm near the elbow, along it, plumb.
+            let hang = elbow.lerp(wrist, 0.42);
+            let along = DVec3::new(wrist.x - elbow.x, 0.0, wrist.z - elbow.z).normalize_or_zero();
+            let along = if along == DVec3::ZERO {
+                (owner.rotation() * Vec3::NEG_Z).as_dvec3()
+            } else {
+                along
+            };
+            let yaw = Quat::from_rotation_arc(Vec3::NEG_Z, along.as_vec3());
+            let [_, high, _] = BASKET_BODY.map(|x| x as f64);
+            let ring = BASKET_HANDLE as f64;
+            let top = hang + DVec3::Y * 0.04;
+            let body_top = top - DVec3::Y * (2.0 * ring - 0.04);
+            return Some(match part.kind {
+                PartKind::BasketHandle => (
+                    top - DVec3::Y * ring,
+                    Quat::from_rotation_arc(Vec3::Y, along.as_vec3()),
+                    Vec3::ONE,
+                ),
+                PartKind::BasketBody => (body_top - DVec3::Y * high * 0.5, yaw, Vec3::ONE),
+                _ => (body_top + DVec3::Y * 0.005, yaw, Vec3::ONE),
             });
         }
         PartKind::OarShaft(side) | PartKind::OarBlade(side) => {

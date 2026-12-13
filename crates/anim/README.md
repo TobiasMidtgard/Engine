@@ -572,6 +572,17 @@ compresses and stretches.
   low, whips it round flat at hip height, lets go ahead (`stone_release`), follows through,
   and stoops for the next, empty-handed until it picks it up. `generated_shots water <rocketbox dir>`
   films all six (`WATER_OFF`, `WATER_FILM`).
+- **Market day and the stocks (`market.rs`, `build/humanoid/market.rs`).** A shopper carrying
+  a `basket` holds a wicker basket (`tools::Tool::Basket`) on the left forearm; `pay` reaches
+  a coin across the stall and `hand_over` passes a parcel (`Tool::Ware`) over the counter. In
+  the `stocks` the whole body sits low behind the boards, bent forward with the neck and both
+  wrists through them (a runtime IK pass puts each wrist beside this body's own neck); `lock`
+  and `unlock` are the guard's two hands bringing the top board down or lifting it (events
+  `boards_shut`, `boards_open`), `flinch` jerks the head aside with a wince, `drink` tips it
+  up to the cup that kin `give` (`Tool::Cup`). `jeer` shakes a fist and points with the
+  other hand on the hip, and an empty-handed `throw` (no `carry`, no `skip`) is an overarm
+  pelt (`Tool::Pelt`, released at `pelt_release`). `generated_shots market <rocketbox dir>`
+  films a square with two stalls and a culprit in the stocks (`MARKET_OFF`, `MARKET_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

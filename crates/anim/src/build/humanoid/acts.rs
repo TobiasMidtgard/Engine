@@ -799,9 +799,11 @@ pub(super) fn transitions() -> Vec<TransitionDef> {
         TransitionDef::new(
             "move",
             BUCKET_THROW,
-            // A child skipping stones throws on the same trigger: that is its own clip.
+            // Only with a bucket: a child skipping stones and the crowd at the stocks throw
+            // on the same trigger, each its own clip.
             Condition::All(vec![
                 Condition::trigger(THROW),
+                Condition::param(CARRY, Cmp::Gt, 0.05),
                 Condition::param(super::water::SKIP, Cmp::Lt, 0.5),
             ]),
             0.12,
