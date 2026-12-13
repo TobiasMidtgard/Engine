@@ -1,0 +1,370 @@
+// The lodge (guild.rs, Round 57). The Valley's smiths are a lodge of the Makers' Compact: Garr
+// Holm and Corwen are its wardens and its searchers. The player starts a foreign. Joined, an
+// apprentice; the lodge's test (three questions of the craft and a piece made at its quality,
+// one better for a missed question) makes a journeyman; two members vouching, the fee and the
+// oath make a member, free of the lodge and its mark; the masterpiece makes a master. Work
+// sold to a member before the freedom is blank work, and fined. On the lodge's day the
+// searchers walk the members' shops; false work found is burnt at the cross with its maker
+// standing by. Members take contracts, pay quarterage and have relief from the box when down
+// by misfortune, three times but not a fourth.
+// STAND-IN LINES.
+#status:stand_in
+
+// --------------------------------------------------------------------- said over heads
+
+title: BlankSold
+---
+=> _: No mark on it. You're not of the lodge. The searchers will want a word. #line:432cdb4c
+=> _: Blank work. I'll take it, but the lodge will want its fine off you. #line:1d519c91
+===
+
+title: ExamOpens
+---
+<<if exam_kind() == "piece">>
+    _: A masterpiece, for the lodge. Lay it on the anvil. Let's see it in the light. #line:9d7b6214
+<<else>>
+    _: The lodge's test: {exam_item()} of your own make. Give it here. #line:a76c6564
+<<endif>>
+===
+
+title: ExamLooks
+---
+<<if exam_quality() == "Masterwork">>
+    _: Not a hammer mark on it. Look at that grain. #line:6f350fdc
+<<elseif exam_quality() == "Fine">>
+    _: True from the tang to the point. Clean welds. #line:88e652c9
+<<else>>
+    _: It's sound. Rough in the finish, but sound. #line:ce75ab94
+<<endif>>
+===
+
+title: ExamLooks2
+---
+<<if exam_quality() == "Masterwork">>
+    _: The file skates off the edge. Whoever taught you, I'd shake their hand. #line:ca0bf2a7
+<<elseif exam_quality() == "Fine">>
+    _: Hard at the edge, soft at the back, as it should be. #line:9a7ba7fa
+<<else>>
+    _: The file bites the edge. Drawn too soft. #line:6529e12c
+<<endif>>
+===
+
+title: ExamMissed
+---
+_: And you missed a question. The piece has to say what your mouth didn't. {exam_need()} or better. #line:bf68a542
+===
+
+title: ExamPassed
+---
+<<if exam_kind() == "piece">>
+    _: The lodge accepts it. It hangs in the hall now, with your name on it. Master. #line:408a82a4
+<<else>>
+    _: That'll do. You're a journeyman of the lodge. Work for wages wherever the Compact is. #line:ac819b0e
+<<endif>>
+===
+
+title: ExamFailed
+---
+_: Not this time. {exam_need()} or better, and this is {exam_quality()}. Come back when it is, with {lodge_retry()} chits for the lodge. #line:759503f4
+===
+
+title: OathAsk
+---
+_: Swear it, then: to keep the lodge's rules, to make no false work and sell none, to pay your quarterage and keep its secrets. #line:01ede287
+===
+
+title: OathSworn
+---
+_: I swear it. #line:14e652af
+===
+
+title: OathWelcome
+---
+_: Then you're free of the lodge, and its mark is yours. Strike it beside your own. #line:b4e690de
+===
+
+title: SearchAside
+---
+_: This is my house. I'll stand aside. Corwen searches it. #line:9cfdab4b
+===
+
+title: SearchAsk
+---
+=> _: The lodge's search. Lay out your work, {search_who()}. Everything for sale. #line:250702e5
+=> _: Searchers. Show us your work, {search_who()}, all of it. #line:8746e703
+===
+
+title: SearchShown
+---
+=> _: There. Every piece. Look all you like. #line:bc593bd0
+=> _: Search away. You'll find nothing. #line:4f089a0d
+===
+
+title: SearchFound
+---
+_: And under the sacking? A bundle of {false_what()}, and Garr's mark struck on every one. That's false work. #line:d912e101
+===
+
+title: SearchClean
+---
+=> _: Good work, all of it. The lodge has no quarrel here. #line:29b1d25a
+=> _: Sound and honest. On to the next. #line:03d7a2aa
+===
+
+title: BurnFalse
+---
+_: By the lodge's ordinance: false work, made to deceive. Into the fire with it, here at the cross where all can see. #line:66f27659
+===
+
+title: BurnMaker
+---
+_: ... I only wanted my own money. #line:272fb780
+===
+
+title: BurnDone
+---
+_: {false_maker()} is amerced. Let the valley know whose work is good. #line:7d75a2cb
+===
+
+// ------------------------------------------------------------------- the wardens' topics
+
+title: LodgeJoin
+topic: I'd join the smiths' lodge.
+when: is_warden() and lodge_rank() == ""
+---
+_: The Makers' Compact takes anyone who'll learn. You start an apprentice, like everybody. #line:6f7ad4cc
+-> Then I'm an apprentice. #line:21c57709
+    <<lodge_join>>
+    <<if ok()>>
+        <<if lodge_rank() == "journeyman">>
+            _: Your father was of the lodge? Then you're a journeyman by right. Welcome. #line:8b2a2c4a
+        <<else>>
+            _: An apprentice of the lodge. Pass the lodge's test and you're a journeyman. #line:fbe5dde4
+        <<endif>>
+    <<else>>
+        _: {why()} #line:0297f0b6
+    <<endif>>
+-> Not yet. #line:e82d00ec
+===
+
+title: LodgeQuestions
+topic: I'd sit the lodge's test.
+when: is_warden() and lodge_rank() == "apprentice" and not test_asked() and not exam_on()
+---
+_: Three questions, and then a piece of your own make: {test_item()}, {test_quality()} or better. Miss a question and the piece must be better. #line:796df2c8
+_: What colour do you strike steel at? #line:b4d0c4d1
+-> Straw going to orange. #line:4731e2a1
+    <<lodge_answer right>>
+-> White, so it moves easy. #line:7634aff1
+    <<lodge_answer wrong>>
+-> Cherry red, going dark. #line:89ca25b2
+    <<lodge_answer wrong>>
+_: And how do you know the edge took the quench? #line:60b04c7a
+-> A file skates off it. #line:891dee3c
+    <<lodge_answer right>>
+-> It rings when you strike it. #line:9cd6125a
+    <<lodge_answer wrong>>
+-> It's gone black. #line:f9bc00eb
+    <<lodge_answer wrong>>
+_: Last. Why does the lodge's mark go beside your own? #line:1833ec72
+-> So a buyer knows the lodge stands behind the work. #line:b5058bfa
+    <<lodge_answer right>>
+-> So it sells dearer. #line:f5180f84
+    <<lodge_answer wrong>>
+-> So the wardens get their fee. #line:1ea92c61
+    <<lodge_answer wrong>>
+<<if test_missed() > 0>>
+    _: You missed {test_missed()}. Then the piece must be {piece_need()} or better. Bring it when you've made it. #line:fe1f5e7f
+<<else>>
+    _: Good answers. Now make me {test_item()}, {piece_need()} or better, and bring it here. #line:f436c0e3
+<<endif>>
+===
+
+title: LodgeShowTest
+topic: I've made {test_item()} for the lodge's test.
+when: is_warden() and lodge_rank() == "apprentice" and test_asked() and has_test_piece() and not exam_on()
+---
+<<lodge_show test>>
+<<if ok()>>
+    _: We'll look at it together, the two wardens. Wait by the anvil. #line:ab31da2f
+<<else>>
+    _: {why()} #line:0ed67f06
+<<endif>>
+===
+
+title: LodgeFreedom
+topic: What does the freedom of the lodge take?
+when: is_warden() and lodge_rank() == "journeyman"
+---
+<<if freedom_lost() == "dues">>
+    _: You had it, and let your quarterage lapse. Two weeks' dues and the oath again, and two of us to vouch. #line:831ce2c9
+<<else>>
+    _: {lodge_vouch_need()} of the lodge to vouch for you, {lodge_fee()} chits, and the oath. Then the mark is yours, and you can sell your work in the valley. #line:92e1bb26
+<<endif>>
+<<if lodge_vouched() >= lodge_vouch_need()>>
+    -> I've my vouchers. I'll pay and swear. #line:57e19009
+        <<lodge_free>>
+        <<if not ok()>>
+            _: {why()} #line:53c101ef
+        <<endif>>
+    -> Later. #line:5e17bd5f
+<<else>>
+    _: {lodge_vouched()} have vouched so far. Ask the members who know you. #line:9bfa1742
+<<endif>>
+===
+
+title: LodgeMasterpiece
+topic: I'd make my masterpiece.
+when: is_warden() and lodge_rank() == "member" and not exam_on()
+---
+_: Your masterpiece: {piece_item()}, {piece_quality()} or better, of your own make. The two wardens judge it, and if it passes, it stays in the hall. #line:61be7079
+<<if has_masterpiece()>>
+    -> Here it is. #line:12c6ee7a
+        <<lodge_show piece>>
+        <<if ok()>>
+            _: Wait by the anvil while we look. #line:cacaa893
+        <<else>>
+            _: {why()} #line:5efc240b
+        <<endif>>
+    -> Not yet. #line:9165cc2e
+<<endif>>
+===
+
+title: LodgeOrders
+topic: Is anything posted at the hall?
+when: is_warden() and (lodge_rank() == "journeyman" or lodge_rank() == "member" or lodge_rank() == "master") and order_open() and not order_taken()
+---
+_: {order_who()} wants {order_words()}, {order_quality()} or better. {order_pays()} chits, within {order_due()}. #line:426c5d0a
+-> I'll take it. #line:2864303e
+    <<lodge_order>>
+    <<if ok()>>
+        _: It's yours. Late, and it's half. #line:f125fbd8
+    <<else>>
+        _: {why()} #line:b0008413
+    <<endif>>
+-> Not now. #line:38301b8b
+===
+
+title: LodgeDues
+topic: My quarterage.
+when: is_warden() and dues_owed() > 0
+---
+_: {dues_owed()} chits. Two weeks behind and the freedom goes. #line:03f7dc9c
+-> Here. #line:78de5975
+    <<lodge_dues>>
+    <<if ok()>>
+        _: Paid. #line:d819a80d
+    <<else>>
+        _: {why()} #line:4d4ff746
+    <<endif>>
+-> Next week. #line:e54c9ba7
+===
+
+title: LodgeRelief
+topic: I was laid low. Is there help from the box?
+when: is_warden() and (relief_owed() > 0 or relief_no() != "")
+---
+<<if relief_owed() > 0>>
+    _: We heard. The box pays {relief_owed()} chits to a brother down by bad luck. {relief_left()} times, it says, and not after. #line:ac00efbd
+    <<lodge_relief>>
+<<elseif relief_no() == "folly">>
+    _: Down by your own doing, the way I heard it. The box isn't for that. #line:095270ed
+<<else>>
+    _: Three times the box has paid you. The rule says not a fourth. #line:042178d9
+<<endif>>
+===
+
+title: BlankFine
+topic: About the work I sold {blank_merchant()}.
+when: is_warden() and blank_owed()
+---
+_: Blank work, sold in the valley before you were free of the lodge. {blank_fine()} chits, or the lodge's shops are shut to you. #line:6e6273bf
+-> I'll pay it. #line:4b7c75ee
+    <<lodge_fine pay>>
+    <<if ok()>>
+        _: Paid. Get your freedom before you sell again. #line:39cd4220
+    <<else>>
+        _: {why()} #line:8f7b75c9
+    <<endif>>
+-> I'll not pay for selling my own work. #line:0f32eba4
+    <<lodge_fine refuse>>
+    _: Then buy your nails somewhere else. #line:36706398
+===
+
+title: SearchTip
+topic: I know who's making false work.
+when: is_warden() and false_state() == "named"
+---
+<<if kin_of_maker()>>
+    _: {false_maker()}? My own... You're sure. #line:0e66ed6c
+    _: I'll not search my own house. Corwen will. But it's told, and I'll not hide it. #line:1cf07f4b
+<<else>>
+    _: {false_maker()}, making {false_what()}? The searchers will look there first. #line:6e7a53fa
+<<endif>>
+<<lodge_tip>>
+_: We go round {search_day()}. #line:7b7b5f76
+===
+
+title: SearchWhen
+topic: When do the searchers go round?
+when: is_warden()
+---
+<<if searching()>>
+    _: We're out now. {search_who()}'s next. #line:d7703b3c
+<<else>>
+    _: {search_day()}. Every shop of the lodge, and anywhere we've been told of. #line:d4f09390
+<<endif>>
+===
+
+// -------------------------------------------------------------------- the members' topics
+
+title: LodgeVouch
+topic: Will you vouch for me at the lodge?
+when: is_member() and (lodge_rank() == "journeyman" or lodge_rank() == "apprentice") and not vouched_for()
+---
+<<if vouch_why() == "stranger">>
+    _: Vouch for you? I hardly know you. Come back when I do. #line:61ce848a
+<<elseif vouch_why() == "blank">>
+    _: You sold me blank work and left me to answer for it. No. #line:deaa8bd0
+<<else>>
+    _: I've seen your work. I'll vouch for you. #line:7f826b8f
+    <<lodge_vouch>>
+<<endif>>
+===
+
+// ------------------------------------------------------------- who sold it, who wants it
+
+title: BlankWho
+topic: What you sold me bends like lead. Whose work is it?
+when: sold_false()
+---
+_: Bends? It's got Garr Holm's mark on it, look. Good work. #line:e4a39c9b
+-> The mark's struck over bog iron. Whose? Tell me, or the searchers ask you. #check:intimidate:8 #line:79b59d8c
+    <<if passed()>>
+        _: ... Not Garr's. The boy's. Edric makes them nights when the old man's asleep, and I carry them out. #line:026beab1
+        <<lodge_named>>
+    <<else>>
+        _: Ask all you like. #line:6f8d302d
+    <<endif>>
+-> I'll give you three chits for the name. #line:1efae761
+    <<pay 3>>
+    <<if ok()>>
+        <<lodge_named>>
+        _: {false_maker()}. Nights, at the forge. Don't say it was me. #line:d95053a2
+    <<else>>
+        _: {why()} #line:797c66ac
+    <<endif>>
+-> Never mind. #line:eb2da381
+===
+
+title: DeliverOrder
+topic: Your {order_words()}, from the lodge.
+when: order_mine() and can_deliver()
+---
+<<lodge_deliver>>
+<<if ok()>>
+    _: That's good work. Here, as agreed. #line:32f50ae8
+<<else>>
+    _: {why()} #line:c12aa584
+<<endif>>
+===

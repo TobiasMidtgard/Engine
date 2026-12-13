@@ -773,6 +773,33 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "would sell you air and call it bread",
             ],
         ),
+        // The lodge (Round 57): false work found and burnt, and a shop searched clean.
+        "false_work" => (
+            -1,
+            vec![
+                "had {what} found false by the searchers and burnt at the cross, {when}",
+                "makes false work",
+                "{hard}",
+            ],
+            vec![
+                "makes false work",
+                "makes false work and sells it for good",
+                "would sell you a blade of butter",
+            ],
+        ),
+        "searched_clean" => (
+            1,
+            vec![
+                "was searched by the lodge and every piece was good, {when}",
+                "was searched and found honest",
+                "{hard}",
+            ],
+            vec![
+                "makes honest work",
+                "makes honest work, whatever was said",
+                "makes the best work in the valley",
+            ],
+        ),
         "forestalling" => (
             -1,
             vec![
@@ -1592,6 +1619,15 @@ pub(crate) fn believes(world: &World, who: &str, subject: &str) -> bool {
                 && r.holder(who)
                     .is_some_and(|h| h.subject == subject && !h.right)
         })
+    })
+}
+
+/// Whether a bad word is going about `who` that someone still believes.
+pub(crate) fn bad_word_about(world: &World, who: &str) -> bool {
+    world.get_resource::<Rumours>().is_some_and(|rs| {
+        rs.rumours
+            .iter()
+            .any(|r| !r.dead && r.good < 0 && r.heard.iter().any(|h| h.subject == who && !h.right))
     })
 }
 

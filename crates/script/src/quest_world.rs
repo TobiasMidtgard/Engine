@@ -239,6 +239,10 @@ pub struct StoryWorld {
     /// [`crate::fair`]).
     #[serde(skip)]
     pub fair: crate::fair::FairDefs,
+    /// The lodges, their false work and contracts (the places files' `guild`,
+    /// [`crate::guild`]).
+    #[serde(skip)]
+    pub guild: crate::guild::GuildDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -294,6 +298,7 @@ impl StoryWorld {
         self.grudges.clear();
         self.road = crate::road::RoadDefs::default();
         self.fair = crate::fair::FairDefs::default();
+        self.guild = crate::guild::GuildDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -323,6 +328,8 @@ impl StoryWorld {
                     road: crate::road::RoadDefs,
                     #[serde(default)]
                     fair: crate::fair::FairDefs,
+                    #[serde(default)]
+                    guild: crate::guild::GuildDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -334,10 +341,12 @@ impl StoryWorld {
                             grudges,
                             road,
                             fair,
+                            guild,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
                             self.fair.extend(fair);
+                            self.guild.extend(guild);
                             places
                         }
                     };
@@ -819,6 +828,7 @@ pub fn skip_messages_before_load(world: &mut World) {
     crate::companion::after_load(world);
     crate::road::after_load(world);
     crate::fair::after_load(world);
+    crate::guild::after_load(world);
 }
 
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage

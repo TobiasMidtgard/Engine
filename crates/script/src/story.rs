@@ -3833,6 +3833,7 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     // On the road (road.rs): story_info("road", owner or id, what).
                     "road" => crate::road::info(w, b.as_deref().unwrap_or_default(), ent, &text),
                     "fair" => crate::fair::info(w, b.as_deref().unwrap_or_default(), ent, &text),
+                    "guild" => crate::guild::info(w, b.as_deref().unwrap_or_default(), ent, &text),
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3890,6 +3891,7 @@ pub(crate) fn run_story(world: &mut World) {
     // The road: after the robbery is heard, so a letter or a road sold finds it.
     crate::road::step(world);
     crate::fair::step(world);
+    crate::guild::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

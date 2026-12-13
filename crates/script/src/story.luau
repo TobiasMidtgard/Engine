@@ -1055,6 +1055,97 @@ local DEAD_ASKS: { [string]: string } = {
 	buried = "buried",
 }
 
+-- The lodge (Round 57, guild.rs), of the player and the first lodge: lodge_rank() ("",
+-- "apprentice", "journeyman", "member", "master"), lodge_name(), lodge_fee() (the freedom by
+-- redemption), lodge_vouch_need(), lodge_vouched(); test_item() / test_quality() the
+-- journeyman's piece, piece_item() / piece_quality() the masterpiece, has_test_piece() /
+-- has_masterpiece() whether the player holds one of their own make, test_asked(),
+-- test_missed() (questions missed), piece_need() (the quality wanted now), lodge_retry() /
+-- lodge_tries(); the piece before the wardens (else the last): exam_on(), exam_kind(),
+-- exam_item(), exam_quality(), exam_need(), exam_passed(); blank_owed() / blank_fine() /
+-- blank_merchant() for blank work; dues_owed(), lodge_quarterage(), relief_owed(), relief_no()
+-- ("folly", "fourth"), relief_left(), freedom_lost() ("dues"); the contract taken (else the
+-- next posted): order_open(), order_taken(), order_words(), order_who(), order_due(),
+-- order_quality(), order_pays(); search_day() ("tomorrow at ten o'clock in the morning"),
+-- searching(), search_who() (whose shop now); the false work searched now (else the one the
+-- player knows of): false_maker(), false_what(), false_state() ("bought", "named", "told",
+-- "found", "burnt"), false_flaw(), false_seller(), false_faults().
+local GUILD_GLOBAL: { [string]: { string } } = {
+	lodge_rank = { "rank", "t" },
+	lodge_name = { "lodge_name", "t" },
+	lodge_fee = { "fee", "n" },
+	lodge_vouch_need = { "vouch_need", "n" },
+	lodge_vouched = { "vouched", "n" },
+	test_item = { "test_item", "t" },
+	test_quality = { "test_quality", "t" },
+	piece_item = { "piece_item", "t" },
+	piece_quality = { "piece_quality", "t" },
+	has_test_piece = { "has_test", "b" },
+	has_masterpiece = { "has_piece", "b" },
+	test_asked = { "asked", "b" },
+	test_missed = { "missed", "n" },
+	piece_need = { "need", "t" },
+	lodge_retry = { "retry", "n" },
+	lodge_tries = { "tries", "n" },
+	exam_kind = { "exam_kind", "t" },
+	exam_item = { "exam_item", "t" },
+	exam_quality = { "exam_quality", "t" },
+	exam_need = { "exam_need", "t" },
+	exam_passed = { "exam_passed", "b" },
+	exam_on = { "exam_on", "b" },
+	blank_owed = { "blank_owed", "b" },
+	blank_fine = { "blank_fine", "n" },
+	blank_merchant = { "blank_merchant", "t" },
+	dues_owed = { "dues_owed", "n" },
+	lodge_quarterage = { "dues", "n" },
+	relief_owed = { "relief_owed", "n" },
+	relief_no = { "relief_no", "t" },
+	relief_left = { "relief_left", "n" },
+	freedom_lost = { "lost", "t" },
+	order_open = { "order_open", "b" },
+	order_taken = { "order_taken", "b" },
+	order_words = { "order_words", "t" },
+	order_who = { "order_who", "t" },
+	order_due = { "order_due", "t" },
+	order_quality = { "order_quality", "t" },
+	order_pays = { "order_pays", "n" },
+	search_day = { "search_day", "t" },
+	searching = { "searching", "b" },
+	search_who = { "search_who", "t" },
+	false_maker = { "false_maker", "t" },
+	false_what = { "false_what", "t" },
+	false_state = { "false_state", "t" },
+	false_flaw = { "false_flaw", "t" },
+	false_seller = { "false_seller", "t" },
+	false_faults = { "false_faults", "n" },
+}
+
+-- Of the speaker: is_warden(), is_member(), vouch_why() ("" they will; stranger, blank,
+-- foreign, vouched), vouched_for(), sold_false() (sold the player the false work),
+-- kin_of_maker(), order_mine() (they wait for the contract the player took), can_deliver(),
+-- bought_blank() (bought the player's blank work, unpaid), searched_clean().
+local GUILD_ASKS: { [string]: { string } } = {
+	is_warden = { "is_warden", "b" },
+	is_member = { "is_member", "b" },
+	vouch_why = { "vouch_why", "t" },
+	vouched_for = { "vouched_for", "b" },
+	sold_false = { "sold_false", "b" },
+	kin_of_maker = { "kin_of_maker", "b" },
+	order_mine = { "order_mine", "b" },
+	can_deliver = { "can_deliver", "b" },
+	bought_blank = { "bought_blank", "b" },
+	searched_clean = { "clean", "b" },
+}
+
+local function guild_value(v: any, kind: string): any
+	if kind == "t" then
+		return text_of(v)
+	elseif kind == "n" then
+		return tonumber(v) or 0
+	end
+	return v == true
+end
+
 function Ops:call(name: string, ...: any): any
 	if name == "standing_at" then
 		-- Where the conversation's chooser (the player) stands: `<<if standing_at("ear")>>`.
@@ -1168,6 +1259,14 @@ function Ops:call(name: string, ...: any): any
 			return tonumber(v) or 0
 		end
 		return v == true
+	elseif GUILD_GLOBAL[name] ~= nil then
+		local row = GUILD_GLOBAL[name]
+		return guild_value(story_info("guild", nil, row[1]), row[2])
+	elseif GUILD_ASKS[name] ~= nil then
+		local row = GUILD_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("guild", o, row[1]) else nil
+		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
 		-- market (the court sits before them), pleaded_against() whether a plea against them
@@ -2608,6 +2707,51 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	agree_plea = function(c): any
 		return c:service("story.fair", { act = "agree", who = c.owner and c.owner.name }, false)
+	end,
+	-- The lodge (Round 57): `<<lodge_join>>`, `<<lodge_answer right>>` / `<<lodge_answer
+	-- wrong>>` (one of the test's questions), `<<lodge_show test>>` / `<<lodge_show piece>>`
+	-- (a piece of the player's make before the wardens), `<<lodge_vouch>>` (the speaker
+	-- vouches), `<<lodge_free>>` (the fee and the oath), `<<lodge_dues>>`, `<<lodge_relief>>`,
+	-- `<<lodge_order>>` (takes the next contract), `<<lodge_deliver>>` (to the speaker),
+	-- `<<lodge_fine pay>>` / `<<lodge_fine refuse>>` (blank work), `<<lodge_named>>` (the
+	-- speaker names the false work's maker), `<<lodge_tip>>` (tells the speaker, a warden).
+	-- ok() false and why() when not.
+	lodge_join = function(c): any
+		return c:service("story.guild", { act = "join" }, false)
+	end,
+	lodge_answer = function(c, right: any): any
+		local r = right == true or text_of(right) == "right"
+		return c:service("story.guild", { act = "answer", right = r }, false)
+	end,
+	lodge_show = function(c, kind: any): any
+		return c:service("story.guild", { act = "show", kind = text_of(kind) }, false)
+	end,
+	lodge_vouch = function(c): any
+		return c:service("story.guild", { act = "vouch", who = c.owner and c.owner.name }, false)
+	end,
+	lodge_free = function(c): any
+		return c:service("story.guild", { act = "free" }, false)
+	end,
+	lodge_dues = function(c): any
+		return c:service("story.guild", { act = "dues" }, false)
+	end,
+	lodge_relief = function(c): any
+		return c:service("story.guild", { act = "relief" }, false)
+	end,
+	lodge_order = function(c): any
+		return c:service("story.guild", { act = "order" }, false)
+	end,
+	lodge_deliver = function(c): any
+		return c:service("story.guild", { act = "deliver", who = c.owner and c.owner.name }, false)
+	end,
+	lodge_fine = function(c, how: any): any
+		return c:service("story.guild", { act = "fine", pay = text_of(how) ~= "refuse" }, false)
+	end,
+	lodge_named = function(c): any
+		return c:service("story.guild", { act = "named", who = c.owner and c.owner.name }, false)
+	end,
+	lodge_tip = function(c): any
+		return c:service("story.guild", { act = "tip", who = c.owner and c.owner.name }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

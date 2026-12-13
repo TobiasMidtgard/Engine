@@ -1,0 +1,52 @@
+{
+  "id": "bog_iron",
+  "title": "Bog Iron",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. A dirk bought of Tobb Lowe bends in the hand: bog iron, with Garr Holm's mark struck on it. Medieval crafts kept searchers who went round the members' shops; false work they found was seized and burnt in the market place (London's hatters had 55 false hats burnt in Cheap in 1311), its maker amerced (research §62). Find out whose work it is, tell the lodge's searchers, and be there when they come round (guild.rs, Round 57).",
+  "start_on": { "event": "lodge_false_bought" },
+  "roles": [
+    { "id": "seller", "event": "seller" },
+    { "id": "maker", "event": "maker" },
+    { "id": "flaw", "event": "flaw" }
+  ],
+  "start": "bought",
+  "stages": [
+    {
+      "id": "bought",
+      "log": "STAND-IN. The dirk I had of {seller}: {flaw}.",
+      "objectives": [
+        { "text": "Find out from {seller} whose work it is", "at": "@seller", "done_when": "false_state() == \"named\" or false_state() == \"told\"" }
+      ],
+      "next": [
+        { "to": "named", "when": "false_state() == \"named\" or false_state() == \"told\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "named",
+      "log": "STAND-IN. {seller} says it's {maker}'s work, made at night at the forge and carried out to sell. The smiths' lodge has searchers.",
+      "objectives": [
+        { "text": "Tell one of the lodge's wardens (Corwen, or Garr Holm)", "at": "westend.smithy", "done_when": "false_state() == \"told\"" }
+      ],
+      "next": [
+        { "to": "told", "when": "false_state() == \"told\"" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "told",
+      "log": "STAND-IN. The searchers know. They go round the lodge's shops on its day, and they'll look at the Holm house first.",
+      "objectives": [
+        { "text": "Be there when the searchers come round", "at": "westend.holm", "done_when": "false_state() == \"burnt\"" }
+      ],
+      "next": [
+        { "to": "burnt", "when": "false_state() == \"burnt\"" }
+      ],
+      "position": [840, 0]
+    },
+    { "id": "burnt", "complete": true, "log": "STAND-IN. The searchers found {maker}'s dirks under the sacking and burnt them at the market cross, with {maker} made to stand by. Amerced, and the whole valley talking.", "position": [1260, 0] }
+  ],
+  "rewards": { "xp": 20 },
+  "track": true
+}

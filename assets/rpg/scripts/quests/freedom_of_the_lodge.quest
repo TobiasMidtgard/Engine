@@ -1,0 +1,47 @@
+{
+  "id": "freedom_of_the_lodge",
+  "title": "The Freedom of the Lodge",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The Valley's smiths are a lodge of the Makers' Compact. A foreign may not sell their work in the valley; a member, free of the lodge, strikes its mark beside their own. Medieval towns made a man free by patrimony, apprenticeship or redemption (six honest men of his craft vouching, from 1312 in London), and a master by the piece the craft's officers judged (research §62). Join, pass the lodge's test, have two members vouch and swear, then make the masterpiece (guild.rs, Round 57).",
+  "start_on": { "event": "lodge_rank" },
+  "start": "apprentice",
+  "stages": [
+    {
+      "id": "apprentice",
+      "log": "STAND-IN. An apprentice of the smiths' lodge. The wardens ask three questions of the craft, then want a hatchet of my own make: one better if I miss a question.",
+      "objectives": [
+        { "text": "Sit the lodge's test with Garr Holm or Corwen, and bring a hatchet of your own make", "at": "westend.smithy", "done_when": "lodge_rank() == \"journeyman\" or lodge_rank() == \"member\" or lodge_rank() == \"master\"" }
+      ],
+      "next": [
+        { "to": "journeyman", "when": "lodge_rank() == \"journeyman\" or lodge_rank() == \"member\" or lodge_rank() == \"master\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "journeyman",
+      "log": "STAND-IN. A journeyman of the lodge. For the freedom: two of the lodge to vouch for me, twenty chits and the oath. Until then my work sold in the valley is blank work.",
+      "objectives": [
+        { "text": "Two members of the lodge to vouch for you, then pay and swear at the smithy", "at": "westend.smithy", "done_when": "lodge_rank() == \"member\" or lodge_rank() == \"master\"" }
+      ],
+      "next": [
+        { "to": "member", "when": "lodge_rank() == \"member\" or lodge_rank() == \"master\"" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "member",
+      "log": "STAND-IN. Free of the lodge, and its mark is mine. A master's is the masterpiece: an arming sword, Fine or better, judged by both wardens and kept in the hall.",
+      "objectives": [
+        { "text": "Make an arming sword, Fine or better, and present it at the smithy", "at": "westend.smithy", "done_when": "lodge_rank() == \"master\"" }
+      ],
+      "next": [
+        { "to": "master", "when": "lodge_rank() == \"master\"" }
+      ],
+      "position": [840, 0]
+    },
+    { "id": "master", "complete": true, "log": "STAND-IN. The lodge accepted my masterpiece. It hangs in the smithy with my name on it. Master of the smiths' lodge.", "position": [1260, 0] }
+  ],
+  "rewards": { "xp": 40 },
+  "track": true
+}

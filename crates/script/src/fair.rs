@@ -335,29 +335,29 @@ fn keep<T>(v: &mut Vec<T>) {
 
 // ----------------------------------------------------------------------------- the helpers
 
-fn slug(s: &str) -> String {
+pub(crate) fn slug(s: &str) -> String {
     s.to_lowercase()
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
         .collect()
 }
 
-fn day_of(h: f64) -> i64 {
+pub(crate) fn day_of(h: f64) -> i64 {
     (h / 24.0).floor() as i64
 }
 
-fn hour_of(h: f64) -> f64 {
+pub(crate) fn hour_of(h: f64) -> f64 {
     h.rem_euclid(24.0)
 }
 
-fn entity_of(world: &mut World, who: &str) -> Option<Entity> {
+pub(crate) fn entity_of(world: &mut World, who: &str) -> Option<Entity> {
     if who == PLAYER {
         return player(world);
     }
     crate::story::named(world, who)
 }
 
-fn alive(world: &mut World, who: &str) -> bool {
+pub(crate) fn alive(world: &mut World, who: &str) -> bool {
     if who == PLAYER {
         return true;
     }
@@ -367,12 +367,12 @@ fn alive(world: &mut World, who: &str) -> bool {
     !dead && entity_of(world, who).is_some()
 }
 
-fn where_is(world: &mut World, who: &str) -> Option<DVec3> {
+pub(crate) fn where_is(world: &mut World, who: &str) -> Option<DVec3> {
     entity_of(world, who).and_then(|e| pos_of(world, e))
 }
 
 /// The folk within `m` of `at` (named, with a talk or a day; not `but`), nearest first.
-fn near(world: &mut World, at: DVec3, m: f64, but: &[&str]) -> Vec<String> {
+pub(crate) fn near(world: &mut World, at: DVec3, m: f64, but: &[&str]) -> Vec<String> {
     let folk = crate::case::people(world);
     let mut out: Vec<(f64, String)> = Vec::new();
     for (e, n) in folk {
@@ -463,7 +463,7 @@ fn steward_of(world: &mut World, m: &MarketDef) -> String {
     String::new()
 }
 
-fn errand(world: &mut World, who: &str, at: DVec3, name: &str, spread: f64) {
+pub(crate) fn errand(world: &mut World, who: &str, at: DVec3, name: &str, spread: f64) {
     if who == PLAYER || !has_api(world, "npc.errand") {
         return;
     }
@@ -480,7 +480,7 @@ fn errand(world: &mut World, who: &str, at: DVec3, name: &str, spread: f64) {
     );
 }
 
-fn dismiss(world: &mut World, who: &str) {
+pub(crate) fn dismiss(world: &mut World, who: &str) {
     if who == PLAYER || !has_api(world, "npc.errand") {
         return;
     }
@@ -494,7 +494,7 @@ fn dismiss(world: &mut World, who: &str) {
 }
 
 /// Come to `at` (anyone alive, where nobody runs errands or there is no `at`).
-fn come(world: &mut World, who: &str, at: Option<DVec3>, m: f64) -> bool {
+pub(crate) fn come(world: &mut World, who: &str, at: Option<DVec3>, m: f64) -> bool {
     if !alive(world, who) {
         return false;
     }
@@ -507,13 +507,13 @@ fn come(world: &mut World, who: &str, at: Option<DVec3>, m: f64) -> bool {
     where_is(world, who).is_some_and(|p| flat(p, at) <= m)
 }
 
-fn give(world: &mut World, chits: u64) {
+pub(crate) fn give(world: &mut World, chits: u64) {
     if chits > 0 && has_api(world, "rpg.give") {
         let _ = call_api(world, "rpg.give", json!({"item": "chit", "count": chits}));
     }
 }
 
-fn pay(world: &mut World, chits: u64, to: &str) -> Result<(), String> {
+pub(crate) fn pay(world: &mut World, chits: u64, to: &str) -> Result<(), String> {
     if chits == 0 || !has_api(world, "rpg.pay") {
         return Ok(());
     }

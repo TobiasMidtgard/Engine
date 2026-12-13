@@ -362,6 +362,7 @@ pub mod fair;
 pub mod film;
 pub mod graph;
 pub mod graph_board;
+pub mod guild;
 #[cfg(feature = "hotpatch")]
 pub mod hotpatch;
 pub mod lines;
@@ -734,6 +735,7 @@ impl Plugin for ScriptPlugin {
         companion::register(app);
         road::register(app);
         fair::register(app);
+        guild::register(app);
         standing::register(app);
     }
 }

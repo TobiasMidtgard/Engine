@@ -20188,3 +20188,726 @@ fn a_forestaller_seen_before_the_bell_and_a_hard_bargain_remembered() {
         "{lines:?}"
     );
 }
+
+// -------------------------------------------------------------------------- the lodge (guild.rs)
+
+/// The market town with lodge.yarn, Bog Iron and The Freedom of the Lodge, the smithy (the
+/// lodge's hall), the Holm house beside it and the Brand house, and the smiths: Garr Holm and
+/// Corwen its wardens, Garr's apprentice Edric (whose dirks of bog iron are kept hidden at the
+/// Holm house and carried out by Tobb Lowe), and Bertil Dunmore, the farrier.
+fn lodge_town() -> LawTown {
+    let mut t = market_town();
+    t._folder.write(
+        "dialogue/shared/lodge.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/lodge.yarn"),
+    );
+    for q in ["bog_iron", "freedom_of_the_lodge"] {
+        t._folder.write(
+            &format!("quests/{q}.quest"),
+            &std::fs::read_to_string(format!(
+                "{}/../../assets/rpg/scripts/quests/{q}.quest",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap(),
+        );
+    }
+    t._folder.write(
+        "places/lodge.places",
+        r#"{
+  "places": [
+    { "id": "westend.smithy", "name": "the smithy", "kind": "smithy", "region": "Brookfield", "at": [-55, 0, 45], "radius": 4 },
+    { "id": "westend.holm", "name": "the Holm house", "kind": "house", "region": "Brookfield", "at": [-58, 0, 36], "radius": 3 },
+    { "id": "westend.brand", "name": "the Brand house", "kind": "house", "region": "Brookfield", "at": [-64, 0, 52], "radius": 3 }
+  ],
+  "guild": {
+    "lodges": [
+      { "id": "valley_smiths", "name": "the smiths' lodge", "faction": "makers_compact", "crafts": ["smithing"], "hall": "westend.smithy", "cross": "village.cross", "wardens": ["Garr Holm", "Corwen"], "members": ["Garr Holm", "Corwen", "Bertil Dunmore"], "shops": [{ "who": "Garr Holm", "at": "westend.smithy" }, { "who": "Corwen", "at": "westend.brand" }], "test": { "item": "hatchet", "quality": "Common", "words": "a hatchet" }, "piece": { "item": "arming_sword", "quality": "Fine", "words": "an arming sword" }, "fee": 20, "vouch": 2, "retry": 5, "blank_fine": 6, "dues": 2, "dues_days": 7, "relief": 10, "relief_times": 3, "search_every": 7, "search_hour": 10 }
+    ],
+    "false_work": [
+      { "id": "edrics_dirks", "lodge": "valley_smiths", "who": "Edric Holm", "what": "dirks of bog iron", "item": "dirk", "at": "westend.holm", "hidden": true, "sold_by": ["Tobb Lowe"], "flaw": "it bends in your hand: bog iron, not steel, and Garr Holm's mark struck on it" }
+    ],
+    "orders": [
+      { "id": "fold_hatchet", "lodge": "valley_smiths", "who": "Joss Arn", "item": "hatchet", "quality": "Common", "count": 1, "pays": 14, "days": 3, "words": "a hatchet for the fold gate" }
+    ]
+  }
+}"#,
+    );
+    for (name, at, home) in [
+        ("Garr Holm", [-55.0, 0.0, 44.0], "westend.holm"),
+        ("Edric Holm", [-58.0, 0.0, 37.0], "westend.holm"),
+        ("Bertil Dunmore", [-52.0, 0.0, 47.0], "halfbell.bunks"),
+    ] {
+        t.app.world.spawn((
+            Name::new(name),
+            Transform::from_xyz(at[0], at[1], at[2]),
+            crate::quest_world::Talk::default(),
+            Resident { home: home.into() },
+        ));
+    }
+    t.app.update_n(20);
+    t
+}
+
+/// The RPG as the lodge asks it, on top of the market's stand-ins (and NPC AI's errands done at
+/// once): `rpg.pay` (counted), `rpg.join` / `rpg.standing` / `rpg.promote` (kept), `rpg.take`
+/// (kept), `rpg.events` (the last `crafted`, as the RPG's log has it) and `fire.ignite`.
+fn stand_in_lodge(app: &mut App) -> Arc<std::sync::Mutex<Value>> {
+    let m = stand_in_market(app, true);
+    {
+        let mut s = m.lock().unwrap();
+        for k in ["pays", "joins", "standing", "promotes", "taken", "fires"] {
+            s[k] = json!([]);
+        }
+        s["crafted"] = json!(null);
+    }
+    for (api, key) in [
+        ("rpg.pay", "pays"),
+        ("rpg.join", "joins"),
+        ("rpg.standing", "standing"),
+        ("rpg.promote", "promotes"),
+        ("rpg.take", "taken"),
+        ("fire.ignite", "fires"),
+    ] {
+        let m = m.clone();
+        app.register_api(api, "test", "{}", move |_, args| {
+            m.lock().unwrap()[key]
+                .as_array_mut()
+                .unwrap()
+                .push(args.clone());
+            Ok(json!({"ok": true}))
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.events", "test", "{}", move |_, _| {
+            let c = m.lock().unwrap()["crafted"].clone();
+            Ok(json!({"total": 1, "last": [{"t": 0, "text": "", "event": {"Crafted": c}}]}))
+        });
+    }
+    let _ = call_api(&mut app.world, "story.fair", json!({"act": "quiet"}));
+    let _ = call_api(&mut app.world, "story.guild", json!({"act": "quiet"}));
+    m
+}
+
+fn guild(app: &mut App, args: Value) -> Value {
+    call_api(&mut app.world, "story.guild", args).unwrap()
+}
+
+/// The player makes something at the anvil (the RPG's `craft`, its quality in the RPG's log).
+fn forge(app: &mut App, m: &Arc<std::sync::Mutex<Value>>, player: Entity, item: &str, q: &str) {
+    m.lock().unwrap()["crafted"] =
+        json!({"item": item, "quality": q, "craft": "smithing", "wild": false, "count": 1});
+    trade(app, "craft", player, None, item);
+}
+
+fn trade(app: &mut App, kind: &str, player: Entity, with: Option<&str>, item: &str) {
+    let target = with.and_then(|w| crate::story::named(&mut app.world, w));
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: kind.into(),
+            actor: Some(player),
+            target,
+            item: format!("item.{item}"),
+            place: if kind == "craft" {
+                "anvil".into()
+            } else {
+                String::new()
+            },
+            amount: 1.0,
+        });
+    app.update_n(3);
+}
+
+/// Talks with `owner` from `node` of lodge.yarn up to its options or its end: its lines.
+fn lodge_talk(app: &mut App, owner: &str, node: &str) -> Vec<String> {
+    let run = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/lodge.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..200 {
+        app.update_n(1);
+        let now = story_now(app);
+        if now.is_null() || now["waiting"] == "options" {
+            break;
+        }
+    }
+    app.update_n(2);
+    run_lines(app, &run)
+}
+
+fn rank(app: &mut App) -> Value {
+    guild(app, json!({}))["members"][0]["rank"].clone()
+}
+
+/// What is said over heads until the wardens have judged the piece (and a moment after).
+fn exam_said(app: &mut App) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut after = None;
+    for i in 0..4000 {
+        out.extend(
+            barks_for(app, 1)
+                .into_iter()
+                .filter(|x| !out.contains(x))
+                .collect::<Vec<_>>(),
+        );
+        let g = guild(app, json!({}));
+        if after.is_none() && g["exam"].is_null() && g["last_exam"]["state"] == "done" {
+            after = Some(i);
+        }
+        if after.is_some_and(|a| i > a + 10) {
+            return out;
+        }
+    }
+    panic!("the wardens never judged: {out:?}");
+}
+
+/// What is said over heads until the searchers are done (and a moment after).
+fn search_said(app: &mut App) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut after = None;
+    for i in 0..8000 {
+        out.extend(
+            barks_for(app, 1)
+                .into_iter()
+                .filter(|x| !out.contains(x))
+                .collect::<Vec<_>>(),
+        );
+        let g = guild(app, json!({}));
+        let done = g["searches"]
+            .as_array()
+            .and_then(|s| s.last())
+            .is_some_and(|s| s["state"] == "done");
+        if after.is_none() && done {
+            after = Some(i);
+        }
+        if after.is_some_and(|a| i > a + 10) {
+            return out;
+        }
+    }
+    panic!("the search never ended: {out:?}");
+}
+
+fn said_by(said: &[(String, String)], who: &str, start: &str) -> bool {
+    said.iter().any(|(w, t)| w == who && t.starts_with(start))
+}
+
+/// The ranks of the smiths' lodge, as the Makers' Compact has them: joined an apprentice; the
+/// lodge's test (three questions, a missed one asking a better piece, and a failed piece a fee
+/// to try again) makes a journeyman; two members who know the player vouching, the fee and the
+/// oath make a member, free of the lodge; the masterpiece the two wardens judge, and keep,
+/// makes a master. The RPG's faction follows (join, standing, promote).
+#[test]
+fn the_lodge_tests_vouches_swears_and_keeps_a_masterpiece() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = lodge_town();
+    let m = stand_in_lodge(&mut app);
+    let lines = lodge_talk(&mut app, "Garr Holm", "LodgeJoin");
+    assert!(
+        lines[0].starts_with("The Makers' Compact takes anyone"),
+        "{lines:?}"
+    );
+    let lines = word_choose(&mut app, "Then I'm an apprentice", None);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("An apprentice of the lodge.")),
+        "{lines:?}"
+    );
+    assert_eq!(rank(&mut app), "apprentice");
+    assert_eq!(
+        m.lock().unwrap()["joins"],
+        json!([{"faction": "makers_compact"}])
+    );
+    app.update_n(4);
+    assert_eq!(
+        quest_now(&mut app, "freedom_of_the_lodge")["active"],
+        json!(["apprentice"])
+    );
+
+    // A piece before the questions: no.
+    let r = guild(&mut app, json!({"act": "show", "kind": "test"}));
+    assert_eq!(r["why"], "The wardens' questions first.", "{r}");
+    // The three questions, one missed: the hatchet must be Fine now.
+    let lines = lodge_talk(&mut app, "Garr Holm", "LodgeQuestions");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l == "What colour do you strike steel at?"),
+        "{lines:?}"
+    );
+    word_choose(&mut app, "Straw going to orange", None);
+    word_choose(&mut app, "It rings when you strike it", None);
+    let lines = word_choose(&mut app, "So a buyer knows the lodge stands behind", None);
+    assert!(
+        lines.contains(
+            &"You missed 1. Then the piece must be Fine or better. Bring it when you've made it."
+                .to_string()
+        ),
+        "{lines:?}"
+    );
+    // A Common hatchet, shown: the wardens gather at the smithy and fail it.
+    forge(&mut app, &m, player, "hatchet", "Common");
+    let lines = lodge_talk(&mut app, "Garr Holm", "LodgeShowTest");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("We'll look at it together")),
+        "{lines:?}"
+    );
+    let smithy = DVec3::new(-55.0, 0.0, 45.0);
+    let said = exam_said(&mut app);
+    for who in ["Garr Holm", "Corwen"] {
+        assert!((feet_of(&mut app, who) - smithy).length() < 3.0, "{who}");
+    }
+    assert!(
+        said_by(
+            &said,
+            "Garr Holm",
+            "The lodge's test: a hatchet of your own make"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        said_by(&said, "Garr Holm", "It's sound. Rough in the finish"),
+        "{said:?}"
+    );
+    assert!(
+        said_by(&said, "Corwen", "The file bites the edge"),
+        "{said:?}"
+    );
+    assert!(
+        said_by(&said, "Corwen", "And you missed a question"),
+        "{said:?}"
+    );
+    assert!(
+        said_by(
+            &said,
+            "Garr Holm",
+            "Not this time. Fine or better, and this is Common. Come back when it is, with 5 chits"
+        ),
+        "{said:?}"
+    );
+    assert_eq!(rank(&mut app), "apprentice");
+    assert_eq!(fact(&app, "guild_exam"), "failed");
+    // Asked again, all right: Common will do, but a try costs the lodge's fee.
+    lodge_talk(&mut app, "Corwen", "LodgeQuestions");
+    word_choose(&mut app, "Straw going to orange", None);
+    word_choose(&mut app, "A file skates off it", None);
+    let lines = word_choose(&mut app, "So a buyer knows the lodge stands behind", None);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Good answers. Now make me a hatchet, Common or better")),
+        "{lines:?}"
+    );
+    forge(&mut app, &m, player, "hatchet", "Fine");
+    let r = guild(&mut app, json!({"act": "show", "kind": "test"}));
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["quality"], "Fine", "{r}");
+    assert_eq!(m.lock().unwrap()["pays"][0]["amount"], 5);
+    let said = exam_said(&mut app);
+    assert!(
+        said_by(&said, "Garr Holm", "True from the tang to the point"),
+        "{said:?}"
+    );
+    assert!(
+        said_by(
+            &said,
+            "Garr Holm",
+            "That'll do. You're a journeyman of the lodge"
+        ),
+        "{said:?}"
+    );
+    assert_eq!(rank(&mut app), "journeyman");
+    assert_eq!(
+        m.lock().unwrap()["standing"][0],
+        json!({"key": "makers_compact", "add": 22.0})
+    );
+    assert_eq!(m.lock().unwrap()["promotes"].as_array().unwrap().len(), 1);
+
+    // Vouching: Corwen hardly knows the player, then does; Bertil too.
+    let lines = lodge_talk(&mut app, "Corwen", "LodgeVouch");
+    assert_eq!(
+        lines,
+        vec!["Vouch for you? I hardly know you. Come back when I do."]
+    );
+    for who in ["Corwen", "Bertil Dunmore"] {
+        let e = crate::story::named(&mut app.world, who).unwrap();
+        think(&mut app, e, player, engine_world::RegardTier::Known, false);
+        let lines = lodge_talk(&mut app, who, "LodgeVouch");
+        assert_eq!(
+            lines,
+            vec!["I've seen your work. I'll vouch for you."],
+            "{who}"
+        );
+        lines_until_done(&mut app, 50);
+    }
+    assert_eq!(fact(&app, "guild_valley_smiths_vouched"), 2);
+    // The fee and the oath.
+    let lines = lodge_talk(&mut app, "Garr Holm", "LodgeFreedom");
+    assert!(
+        lines[0].starts_with("2 of the lodge to vouch for you, 20 chits, and the oath"),
+        "{lines:?}"
+    );
+    word_choose(&mut app, "I've my vouchers. I'll pay and swear", None);
+    let said = barks_for(&mut app, 600);
+    assert!(said_by(&said, "Garr Holm", "Swear it, then"), "{said:?}");
+    assert!(said.iter().any(|(_, t)| t == "I swear it."), "{said:?}");
+    assert!(
+        said_by(&said, "Corwen", "Then you're free of the lodge"),
+        "{said:?}"
+    );
+    assert_eq!(rank(&mut app), "member");
+    assert_eq!(m.lock().unwrap()["pays"][1]["amount"], 20);
+
+    // The masterpiece: a Common sword fails; a Masterwork one is kept by the lodge.
+    forge(&mut app, &m, player, "arming_sword", "Common");
+    let lines = lodge_talk(&mut app, "Corwen", "LodgeMasterpiece");
+    assert!(
+        lines[0].starts_with("Your masterpiece: an arming sword, Fine or better"),
+        "{lines:?}"
+    );
+    word_choose(&mut app, "Here it is", None);
+    let said = exam_said(&mut app);
+    assert!(
+        said_by(&said, "Garr Holm", "A masterpiece, for the lodge"),
+        "{said:?}"
+    );
+    assert!(
+        said_by(&said, "Garr Holm", "Not this time. Fine or better"),
+        "{said:?}"
+    );
+    forge(&mut app, &m, player, "arming_sword", "Masterwork");
+    assert_eq!(
+        guild(&mut app, json!({"act": "show", "kind": "piece"}))["ok"],
+        true
+    );
+    let said = exam_said(&mut app);
+    assert!(
+        said_by(&said, "Garr Holm", "Not a hammer mark on it"),
+        "{said:?}"
+    );
+    assert!(
+        said_by(&said, "Corwen", "The file skates off the edge"),
+        "{said:?}"
+    );
+    assert!(
+        said_by(&said, "Garr Holm", "The lodge accepts it"),
+        "{said:?}"
+    );
+    assert_eq!(rank(&mut app), "master");
+    assert_eq!(
+        m.lock().unwrap()["taken"],
+        json!([{"item": "arming_sword", "count": 1}])
+    );
+    assert_eq!(fact(&app, "guild_valley_smiths_rank"), "master");
+    app.update_n(6);
+    assert_eq!(quest_done_of(&app, "freedom_of_the_lodge"), 1);
+
+    // Saved and loaded: the rank kept, and the sword the lodge kept stays gone.
+    let saved = call_api(&mut app.world, "story.save", json!({})).unwrap();
+    call_api(&mut app.world, "story.load", json!({"state": saved})).unwrap();
+    app.update_n(3);
+    assert_eq!(rank(&mut app), "master");
+    let g = guild(&mut app, json!({}));
+    assert!(
+        g["made"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|x| x["item"] == "arming_sword"
+                && x["quality"] == "Masterwork"
+                && x["gone"] == true),
+        "{g}"
+    );
+}
+
+/// Work of the player's own make sold to a member before they are free is blank work: the
+/// member says so, won't vouch while it's owed, and the lodge's fine refused bars its shops.
+/// A member's quarterage is owed weekly; two weeks behind and the freedom is lost. The box
+/// pays a member down by bad luck three times but not a fourth, and never one down by their
+/// own doing. A journeyman takes a contract at the hall and is paid on delivery.
+#[test]
+fn blank_work_is_fined_quarterage_lapses_and_the_box_pays_three_times() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = lodge_town();
+    let m = stand_in_lodge(&mut app);
+    forge(&mut app, &m, player, "dirk", "Common");
+    trade(&mut app, "sell", player, Some("Garr Holm"), "dirk");
+    let said = barks_for(&mut app, 60);
+    assert!(
+        said.iter().any(|(w, t)| w == "Garr Holm"
+            && (t.starts_with("No mark on it") || t.starts_with("Blank work."))),
+        "{said:?}"
+    );
+    let g = guild(&mut app, json!({}));
+    assert_eq!(g["blanks"][0]["merchant"], "Garr Holm", "{g}");
+    assert_eq!(g["blanks"][0]["state"], "sold", "{g}");
+    assert_eq!(fact(&app, "guild_blank"), 1);
+    // Garr won't vouch for one who left him to answer for blank work.
+    guild(&mut app, json!({"act": "rank", "rank": "journeyman"}));
+    let garr = crate::story::named(&mut app.world, "Garr Holm").unwrap();
+    think(
+        &mut app,
+        garr,
+        player,
+        engine_world::RegardTier::Known,
+        false,
+    );
+    let lines = lodge_talk(&mut app, "Garr Holm", "LodgeVouch");
+    assert_eq!(
+        lines,
+        vec!["You sold me blank work and left me to answer for it. No."]
+    );
+    lines_until_done(&mut app, 50);
+    // Refused: the lodge's shops barred.
+    let lines = lodge_talk(&mut app, "Corwen", "BlankFine");
+    assert!(
+        lines[0].starts_with(
+            "Blank work, sold in the valley before you were free of the lodge. 6 chits"
+        ),
+        "{lines:?}"
+    );
+    let lines = word_choose(&mut app, "I'll not pay for selling my own work", None);
+    assert!(
+        lines.contains(&"Then buy your nails somewhere else.".to_string()),
+        "{lines:?}"
+    );
+    {
+        let s = m.lock().unwrap();
+        let bars: Vec<&str> = s["bars"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b["merchant"].as_str().unwrap())
+            .collect();
+        assert_eq!(bars, vec!["Garr Holm", "Corwen", "Bertil Dunmore"]);
+        assert!(s["bars"][0]["why"].as_str().unwrap().contains("blank work"));
+    }
+    // A second, paid.
+    forge(&mut app, &m, player, "dirk", "Fine");
+    trade(&mut app, "sell", player, Some("Corwen"), "dirk");
+    lodge_talk(&mut app, "Garr Holm", "BlankFine");
+    let lines = word_choose(&mut app, "I'll pay it", None);
+    assert!(
+        lines.contains(&"Paid. Get your freedom before you sell again.".to_string()),
+        "{lines:?}"
+    );
+    assert_eq!(m.lock().unwrap()["pays"][0]["amount"], 6);
+    assert_eq!(fact(&app, "guild_blank"), 0);
+
+    // A contract, taken and delivered.
+    let lines = lodge_talk(&mut app, "Garr Holm", "LodgeOrders");
+    assert_eq!(
+        lines[0],
+        "Joss Arn wants a hatchet for the fold gate, Common or better. 14 chits, within 3 days."
+    );
+    word_choose(&mut app, "I'll take it", None);
+    forge(&mut app, &m, player, "hatchet", "Common");
+    let joss = crate::story::named(&mut app.world, "Joss Arn").unwrap();
+    crate::quest_world::put_feet(&mut app.world, joss, DVec3::new(-50.0, 0.0, 44.0));
+    let lines = lodge_talk(&mut app, "Joss Arn", "DeliverOrder");
+    assert_eq!(lines, vec!["That's good work. Here, as agreed."]);
+    lines_until_done(&mut app, 50);
+    assert_eq!(m.lock().unwrap()["given"], 14);
+    assert_eq!(fact(&app, "guild_order_fold_hatchet"), "done");
+
+    // Free; a week on, quarterage owed; paid; two weeks more unpaid and the freedom is lost.
+    guild(&mut app, json!({"act": "rank", "rank": "member"}));
+    pass_hours(&mut app, 8.0 * 24.0);
+    let lines = lodge_talk(&mut app, "Garr Holm", "LodgeDues");
+    assert_eq!(lines[0], "2 chits. Two weeks behind and the freedom goes.");
+    word_choose(&mut app, "Here.", None);
+    assert_eq!(m.lock().unwrap()["pays"][1]["amount"], 2);
+    pass_hours(&mut app, 15.0 * 24.0);
+    assert_eq!(rank(&mut app), "journeyman");
+    assert_eq!(guild(&mut app, json!({}))["members"][0]["lost"], "dues");
+    let lines = lodge_talk(&mut app, "Garr Holm", "LodgeFreedom");
+    assert!(
+        lines[0].starts_with("You had it, and let your quarterage lapse"),
+        "{lines:?}"
+    );
+    lines_until_done(&mut app, 50);
+
+    // The box: three times, not a fourth; never for one's own folly.
+    guild(&mut app, json!({"act": "rank", "rank": "member"}));
+    for n in 0..4 {
+        trade(&mut app, "defeated", player, None, "outcome.beaten");
+        let lines = lodge_talk(&mut app, "Corwen", "LodgeRelief");
+        if n < 3 {
+            assert_eq!(
+                lines[0],
+                format!(
+                    "We heard. The box pays 10 chits to a brother down by bad luck. {} times, it says, and not after.",
+                    3 - n
+                )
+            );
+        } else {
+            assert_eq!(
+                lines[0],
+                "Three times the box has paid you. The rule says not a fourth."
+            );
+        }
+        lines_until_done(&mut app, 50);
+    }
+    assert_eq!(m.lock().unwrap()["given"], 14 + 30);
+    let mut g = guild(&mut app, json!({}));
+    assert_eq!(g["members"][0]["relief_n"], 3, "{g}");
+    trade(&mut app, "crime", player, None, "");
+    {
+        let mut world_g = app.world.resource_mut::<crate::guild::Guild>();
+        world_g.members[0].relief_n = 0;
+        world_g.members[0].relief_no.clear();
+    }
+    trade(&mut app, "defeated", player, None, "outcome.beaten");
+    let lines = lodge_talk(&mut app, "Corwen", "LodgeRelief");
+    assert_eq!(
+        lines[0],
+        "Down by your own doing, the way I heard it. The box isn't for that."
+    );
+    g = guild(&mut app, json!({}));
+    assert_eq!(g["members"][0]["relief_owed"], 0, "{g}");
+}
+
+/// A dirk bought of Tobb Lowe bends: bog iron, Garr Holm's mark struck on it. The searchers go
+/// round and miss it, hidden at the Holm house; Tobb, pressed, names Edric; told, the searchers
+/// look there first. Garr stands aside at his own house and Corwen searches it, finds the
+/// bundle, and the false work is burnt at the market cross with Edric made to stand by: amerced,
+/// and the word goes round.
+#[test]
+fn the_searchers_find_false_work_when_told_and_burn_it_at_the_cross() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = lodge_town();
+    let m = stand_in_lodge(&mut app);
+    trade(&mut app, "buy", player, Some("Tobb Lowe"), "dirk");
+    assert_eq!(fact(&app, "guild_false_edrics_dirks"), "bought");
+    app.update_n(4);
+    assert_eq!(quest_now(&mut app, "bog_iron")["active"], json!(["bought"]));
+
+    // The search, untold: every stop clean, the bundle missed.
+    let r = guild(&mut app, json!({"act": "search"}));
+    assert_eq!(r["ok"], true, "{r}");
+    let said = search_said(&mut app);
+    let g = guild(&mut app, json!({}));
+    let s = &g["searches"][0];
+    let stops: Vec<(&str, &str, &str, &str)> = s["stops"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| {
+            (
+                x["who"].as_str().unwrap(),
+                x["searcher"].as_str().unwrap(),
+                x["aside"].as_str().unwrap(),
+                x["state"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        stops,
+        vec![
+            ("Garr Holm", "Corwen", "Garr Holm", "clean"),
+            ("Corwen", "Garr Holm", "Corwen", "clean"),
+            ("Edric Holm", "Corwen", "Garr Holm", "hidden"),
+        ]
+    );
+    assert!(
+        said_by(&said, "Garr Holm", "This is my house. I'll stand aside."),
+        "{said:?}"
+    );
+    assert!(
+        said.iter().any(|(w, t)| w == "Corwen"
+            && (t.starts_with("The lodge's search. Lay out your work, Edric Holm")
+                || t.starts_with("Searchers. Show us your work, Edric Holm"))),
+        "{said:?}"
+    );
+    assert!(said.iter().any(|(w, _)| w == "Edric Holm"), "{said:?}");
+    assert!(
+        !said.iter().any(|(_, t)| t.contains("under the sacking")),
+        "{said:?}"
+    );
+    assert_eq!(s["found"], json!([]));
+    assert!(g["clean"].as_array().unwrap().contains(&json!("Corwen")));
+
+    // Tobb, pressed, names Edric; Garr, told, won't search his own house.
+    let lines = lodge_talk(&mut app, "Tobb Lowe", "BlankWho");
+    assert_eq!(
+        lines[0],
+        "Bends? It's got Garr Holm's mark on it, look. Good work."
+    );
+    let lines = word_choose(&mut app, "The mark's struck over bog iron", Some(true));
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("... Not Garr's. The boy's.")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "guild_false_edrics_dirks"), "named");
+    app.update_n(4);
+    assert_eq!(quest_now(&mut app, "bog_iron")["active"], json!(["named"]));
+    let lines = lodge_talk(&mut app, "Garr Holm", "SearchTip");
+    assert_eq!(lines[0], "Edric Holm? My own... You're sure.");
+    assert!(
+        lines[1].starts_with("I'll not search my own house. Corwen will."),
+        "{lines:?}"
+    );
+    lines_until_done(&mut app, 50);
+    assert_eq!(fact(&app, "guild_false_edrics_dirks"), "told");
+
+    // The next search finds it; to the cross, and burnt with Edric standing by.
+    guild(&mut app, json!({"act": "search"}));
+    let said = search_said(&mut app);
+    assert!(
+        said_by(
+            &said,
+            "Corwen",
+            "And under the sacking? A bundle of dirks of bog iron"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        said_by(&said, "Corwen", "By the lodge's ordinance: false work"),
+        "{said:?}"
+    );
+    assert!(
+        said_by(&said, "Edric Holm", "... I only wanted my own money."),
+        "{said:?}"
+    );
+    assert!(
+        said_by(&said, "Garr Holm", "Edric Holm is amerced."),
+        "{said:?}"
+    );
+    let cross = DVec3::new(-33.0, 0.0, 20.0);
+    assert!((feet_of(&mut app, "Edric Holm") - cross).length() < 3.0);
+    assert_eq!(m.lock().unwrap()["fires"].as_array().unwrap().len(), 1);
+    let g = guild(&mut app, json!({}));
+    assert_eq!(g["searches"][1]["found"], json!(["edrics_dirks"]), "{g}");
+    assert_eq!(g["faults"]["Edric Holm"], 1, "{g}");
+    assert_eq!(fact(&app, "guild_false_edrics_dirks"), "burnt");
+    let w = call_api(&mut app.world, "story.rumour", json!({})).unwrap();
+    assert!(
+        w["rumours"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["kind"] == "false_work" && r["about"] == "Edric Holm"),
+        "{w}"
+    );
+    app.update_n(6);
+    assert_eq!(quest_done_of(&app, "bog_iron"), 1);
+}

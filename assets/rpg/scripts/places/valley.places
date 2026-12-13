@@ -28,7 +28,11 @@
 // kept, and its pillory, STAND-IN POSITIONS by the square; the reeve its steward; the bell at
 // eight; the traders who judge at its court), what the assize says a loaf weighs, who sells
 // short (Ama Brisk's loaves, three-quarters of the assize), and who forestalls (Tobb Lowe buys
-// up Joss Arn's cheese and butter at the farm gate before the bell).
+// up Joss Arn's cheese and butter at the farm gate before the bell). `guild` (guild.rs Round
+// 57, STAND-IN): the smiths' lodge of the Makers' Compact (Garr Holm and Corwen its wardens
+// and searchers, its hall Garr's smithy, its test a hatchet, its masterpiece an arming sword,
+// searched every seventh day at ten), Edric Holm's dirks of bog iron struck with Garr's mark
+// (kept hidden at the Holm house, carried out by Tobb Lowe), and the contracts at the hall.
 // (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.)
 {
   "places": [
@@ -133,6 +137,18 @@
     ],
     "forestall": [
       { "who": "Tobb Lowe", "seller": "Joss Arn", "goods": "cheese and butter", "at": "farm.gate", "hour": 6.5, "sells": "dear", "market": "valley" }
+    ]
+  },
+  "guild": {
+    "lodges": [
+      { "name": "the smiths' lodge", "id": "valley_smiths", "faction": "makers_compact", "crafts": ["smithing"], "hall": "westend.smithy", "cross": "village.cross", "wardens": ["Garr Holm", "Corwen"], "members": ["Garr Holm", "Corwen", "Bertil Dunmore"], "shops": [{ "who": "Garr Holm", "at": "westend.smithy" }, { "who": "Corwen", "at": "westend.brand" }], "test": { "item": "hatchet", "quality": "Common", "words": "a hatchet" }, "piece": { "item": "arming_sword", "quality": "Fine", "words": "an arming sword" }, "fee": 20, "vouch": 2, "retry": 5, "blank_fine": 6, "dues": 2, "dues_days": 7, "relief": 10, "relief_times": 3, "search_every": 7, "search_hour": 10 }
+    ],
+    "false_work": [
+      { "lodge": "valley_smiths", "id": "edrics_dirks", "who": "Edric Holm", "what": "dirks of bog iron", "item": "dirk", "at": "westend.holm", "hidden": true, "sold_by": ["Tobb Lowe"], "flaw": "it bends in your hand: bog iron, not steel, and Garr Holm's mark struck on it" }
+    ],
+    "orders": [
+      { "lodge": "valley_smiths", "id": "fold_hatchet", "who": "Joss Arn", "item": "hatchet", "quality": "Common", "count": 1, "pays": 14, "days": 3, "words": "a hatchet for the fold gate" },
+      { "lodge": "valley_smiths", "id": "watch_helm", "who": "Aldous Penn", "item": "helm", "quality": "Common", "count": 1, "pays": 30, "days": 5, "words": "a helm for the watch" }
     ]
   }
 }
