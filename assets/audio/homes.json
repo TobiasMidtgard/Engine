@@ -1,0 +1,614 @@
+{
+ "_about": "Homes takes (engine_audio::homes): hammer_nail, hand_saw, key_jingle, stone_set, wood_plank, mallet. Cut by scratchpad homes/cut_homes.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "hammer_nail",
+   "calls": [
+    "hammer_nail"
+   ],
+   "file": "audio/foley/homes/capslok_hammer_nail_204946.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.325,
+     "end": 1.48,
+     "rms": 0.0553,
+     "snr": 67.8
+    },
+    {
+     "start": 1.665,
+     "end": 1.83,
+     "rms": 0.0853,
+     "snr": 71.5
+    },
+    {
+     "start": 2.035,
+     "end": 2.21,
+     "rms": 0.09581,
+     "snr": 72.5
+    },
+    {
+     "start": 5.065,
+     "end": 5.19,
+     "rms": 0.04205,
+     "snr": 65.4
+    },
+    {
+     "start": 5.355,
+     "end": 5.51,
+     "rms": 0.07895,
+     "snr": 70.8
+    },
+    {
+     "start": 7.065,
+     "end": 7.22,
+     "rms": 0.06181,
+     "snr": 68.7
+    },
+    {
+     "start": 7.395,
+     "end": 7.57,
+     "rms": 0.08183,
+     "snr": 71.1
+    },
+    {
+     "start": 8.245,
+     "end": 8.4,
+     "rms": 0.07548,
+     "snr": 70.4
+    },
+    {
+     "start": 8.555,
+     "end": 8.73,
+     "rms": 0.08115,
+     "snr": 71.0
+    },
+    {
+     "start": 8.955,
+     "end": 9.13,
+     "rms": 0.08514,
+     "snr": 71.5
+    },
+    {
+     "start": 9.335,
+     "end": 9.53,
+     "rms": 0.07573,
+     "snr": 70.4
+    },
+    {
+     "start": 10.545,
+     "end": 10.71,
+     "rms": 0.08271,
+     "snr": 71.2
+    },
+    {
+     "start": 10.985,
+     "end": 11.17,
+     "rms": 0.07967,
+     "snr": 70.9
+    },
+    {
+     "start": 11.955,
+     "end": 12.1,
+     "rms": 0.05331,
+     "snr": 67.4
+    },
+    {
+     "start": 12.275,
+     "end": 12.45,
+     "rms": 0.0627,
+     "snr": 68.8
+    },
+    {
+     "start": 12.575,
+     "end": 12.75,
+     "rms": 0.06151,
+     "snr": 68.6
+    }
+   ]
+  },
+  {
+   "species": "hammer_nail",
+   "calls": [
+    "hammer_nail"
+   ],
+   "file": "audio/foley/homes/blukotek_hammer_nail_337815.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.845,
+     "end": 1.09,
+     "rms": 0.06051,
+     "snr": 96.2
+    },
+    {
+     "start": 1.605,
+     "end": 1.85,
+     "rms": 0.04382,
+     "snr": 93.7
+    },
+    {
+     "start": 2.375,
+     "end": 2.64,
+     "rms": 0.04428,
+     "snr": 93.7
+    },
+    {
+     "start": 3.095,
+     "end": 3.395,
+     "rms": 0.06212,
+     "snr": 96.4
+    },
+    {
+     "start": 3.825,
+     "end": 4.11,
+     "rms": 0.07276,
+     "snr": 98.3
+    },
+    {
+     "start": 4.555,
+     "end": 4.855,
+     "rms": 0.08865,
+     "snr": 100.1
+    }
+   ]
+  },
+  {
+   "species": "hammer_nail",
+   "calls": [
+    "hammer_nail"
+   ],
+   "file": "audio/foley/homes/liezeldippenaar_hammer_nail_707525.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.175,
+     "end": 1.475,
+     "rms": 0.03112,
+     "snr": 90.0
+    },
+    {
+     "start": 1.745,
+     "end": 2.045,
+     "rms": 0.03054,
+     "snr": 89.8
+    }
+   ]
+  },
+  {
+   "species": "hand_saw",
+   "calls": [
+    "hand_saw"
+   ],
+   "file": "audio/foley/homes/ruben_uitenweerde_hand_saw_486230.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 3.3,
+     "rms": 0.01627
+    },
+    {
+     "start": 4.0,
+     "end": 7.0,
+     "rms": 0.01413
+    },
+    {
+     "start": 8.0,
+     "end": 11.0,
+     "rms": 0.01768
+    },
+    {
+     "start": 12.0,
+     "end": 15.0,
+     "rms": 0.01392
+    }
+   ]
+  },
+  {
+   "species": "hand_saw",
+   "calls": [
+    "hand_saw"
+   ],
+   "file": "audio/foley/homes/cgeffex_hand_saw_102583.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 4.0,
+     "rms": 0.01562
+    },
+    {
+     "start": 10.0,
+     "end": 13.0,
+     "rms": 0.02116
+    },
+    {
+     "start": 20.0,
+     "end": 23.0,
+     "rms": 0.01644
+    },
+    {
+     "start": 30.0,
+     "end": 33.0,
+     "rms": 0.01596
+    }
+   ]
+  },
+  {
+   "species": "key_jingle",
+   "calls": [
+    "key_jingle"
+   ],
+   "file": "audio/foley/homes/throndronis_key_jingle_799527.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 2.0,
+     "end": 3.0,
+     "rms": 0.00493
+    },
+    {
+     "start": 3.0,
+     "end": 4.0,
+     "rms": 0.0034
+    }
+   ]
+  },
+  {
+   "species": "key_jingle",
+   "calls": [
+    "key_jingle"
+   ],
+   "file": "audio/foley/homes/qubodup_key_jingle_159694.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 3.0,
+     "end": 4.0,
+     "rms": 0.00252
+    },
+    {
+     "start": 3.85,
+     "end": 4.85,
+     "rms": 0.00298
+    },
+    {
+     "start": 5.3,
+     "end": 6.3,
+     "rms": 0.00368
+    }
+   ]
+  },
+  {
+   "species": "stone_set",
+   "calls": [
+    "stone_set"
+   ],
+   "file": "audio/foley/homes/jobel0092_stone_set_268055.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.235,
+     "end": 0.42,
+     "rms": 0.04531,
+     "snr": 61.5
+    },
+    {
+     "start": 1.615,
+     "end": 1.79,
+     "rms": 0.04212,
+     "snr": 61.3
+    },
+    {
+     "start": 2.965,
+     "end": 3.15,
+     "rms": 0.05899,
+     "snr": 62.9
+    },
+    {
+     "start": 4.205,
+     "end": 4.41,
+     "rms": 0.0707,
+     "snr": 65.0
+    },
+    {
+     "start": 5.405,
+     "end": 5.62,
+     "rms": 0.05735,
+     "snr": 63.1
+    },
+    {
+     "start": 6.875,
+     "end": 7.09,
+     "rms": 0.05652,
+     "snr": 63.9
+    },
+    {
+     "start": 8.385,
+     "end": 8.58,
+     "rms": 0.04099,
+     "snr": 61.1
+    },
+    {
+     "start": 10.145,
+     "end": 10.5,
+     "rms": 0.04661,
+     "snr": 61.8
+    }
+   ]
+  },
+  {
+   "species": "stone_set",
+   "calls": [
+    "stone_set"
+   ],
+   "file": "audio/foley/homes/brucefenn_190335_stone_set_541327.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 3.105,
+     "end": 3.42,
+     "rms": 0.03761,
+     "snr": 91.1
+    },
+    {
+     "start": 9.015,
+     "end": 9.45,
+     "rms": 0.0253,
+     "snr": 87.3
+    },
+    {
+     "start": 12.115,
+     "end": 12.72,
+     "rms": 0.0231,
+     "snr": 87.2
+    },
+    {
+     "start": 15.085,
+     "end": 15.49,
+     "rms": 0.02667,
+     "snr": 87.8
+    },
+    {
+     "start": 20.525,
+     "end": 20.83,
+     "rms": 0.03169,
+     "snr": 89.5
+    },
+    {
+     "start": 25.995,
+     "end": 26.62,
+     "rms": 0.01638,
+     "snr": 83.7
+    },
+    {
+     "start": 30.015,
+     "end": 30.51,
+     "rms": 0.03153,
+     "snr": 89.1
+    },
+    {
+     "start": 33.365,
+     "end": 33.71,
+     "rms": 0.03268,
+     "snr": 89.4
+    }
+   ]
+  },
+  {
+   "species": "wood_plank",
+   "calls": [
+    "wood_plank"
+   ],
+   "file": "audio/foley/homes/inspectorj_wood_plank_352119.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.6,
+     "rms": 0.02245
+    }
+   ]
+  },
+  {
+   "species": "wood_plank",
+   "calls": [
+    "wood_plank"
+   ],
+   "file": "audio/foley/homes/sheyvan_wood_plank_569722.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.08,
+     "rms": 0.06088
+    }
+   ]
+  },
+  {
+   "species": "wood_plank",
+   "calls": [
+    "wood_plank"
+   ],
+   "file": "audio/foley/homes/ericssoundschmiede_wood_plank_669461.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.0,
+     "rms": 0.03447
+    },
+    {
+     "start": 2.0,
+     "end": 3.0,
+     "rms": 0.02545
+    }
+   ]
+  },
+  {
+   "species": "mallet",
+   "calls": [
+    "mallet"
+   ],
+   "file": "audio/foley/homes/dheming_mallet_177780.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.375,
+     "end": 0.83,
+     "rms": 0.0762,
+     "snr": 66.4
+    },
+    {
+     "start": 2.895,
+     "end": 3.395,
+     "rms": 0.09723,
+     "snr": 68.7
+    },
+    {
+     "start": 5.865,
+     "end": 6.365,
+     "rms": 0.09855,
+     "snr": 68.9
+    },
+    {
+     "start": 8.235,
+     "end": 8.735,
+     "rms": 0.09207,
+     "snr": 68.4
+    },
+    {
+     "start": 10.455,
+     "end": 10.955,
+     "rms": 0.09033,
+     "snr": 68.2
+    },
+    {
+     "start": 13.345,
+     "end": 13.8,
+     "rms": 0.08334,
+     "snr": 67.5
+    },
+    {
+     "start": 18.715,
+     "end": 19.1,
+     "rms": 0.07137,
+     "snr": 66.1
+    },
+    {
+     "start": 19.575,
+     "end": 19.98,
+     "rms": 0.07114,
+     "snr": 66.2
+    },
+    {
+     "start": 20.435,
+     "end": 20.84,
+     "rms": 0.07444,
+     "snr": 66.4
+    },
+    {
+     "start": 22.285,
+     "end": 22.77,
+     "rms": 0.0889,
+     "snr": 68.1
+    },
+    {
+     "start": 24.695,
+     "end": 25.16,
+     "rms": 0.08367,
+     "snr": 67.6
+    },
+    {
+     "start": 27.345,
+     "end": 27.8,
+     "rms": 0.09364,
+     "snr": 68.3
+    }
+   ]
+  },
+  {
+   "species": "mallet",
+   "calls": [
+    "mallet"
+   ],
+   "file": "audio/foley/homes/altfuture_mallet_174633.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.385,
+     "end": 0.57,
+     "rms": 0.10458,
+     "snr": 60.7
+    },
+    {
+     "start": 1.485,
+     "end": 1.71,
+     "rms": 0.13891,
+     "snr": 63.3
+    },
+    {
+     "start": 2.335,
+     "end": 2.57,
+     "rms": 0.13009,
+     "snr": 62.6
+    },
+    {
+     "start": 2.965,
+     "end": 3.18,
+     "rms": 0.11928,
+     "snr": 61.9
+    },
+    {
+     "start": 4.035,
+     "end": 4.25,
+     "rms": 0.07792,
+     "snr": 58.3
+    },
+    {
+     "start": 4.675,
+     "end": 4.86,
+     "rms": 0.07562,
+     "snr": 58.0
+    },
+    {
+     "start": 5.265,
+     "end": 5.45,
+     "rms": 0.06083,
+     "snr": 56.1
+    },
+    {
+     "start": 5.815,
+     "end": 5.97,
+     "rms": 0.03984,
+     "snr": 52.4
+    },
+    {
+     "start": 6.335,
+     "end": 6.56,
+     "rms": 0.11086,
+     "snr": 61.1
+    },
+    {
+     "start": 6.885,
+     "end": 7.11,
+     "rms": 0.12695,
+     "snr": 62.4
+    },
+    {
+     "start": 7.525,
+     "end": 7.73,
+     "rms": 0.13177,
+     "snr": 62.7
+    },
+    {
+     "start": 8.135,
+     "end": 8.31,
+     "rms": 0.0836,
+     "snr": 58.7
+    }
+   ]
+  }
+ ]
+}

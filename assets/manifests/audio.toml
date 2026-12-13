@@ -2723,3 +2723,116 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/indirect/sounds/448117/"
 author = "indirect"
 # Well (bucket_down): A full bucket set down hard on a hard surface.
+
+[[file]]
+path = "audio/foley/homes/capslok_hammer_nail_204946.ogg"
+url = "https://cdn.freesound.org/previews/204/204946_850742-hq.ogg"
+sha256 = "40f228b8440c50baa028d0d0a2632c20efdbc91ccb4a00ebcd0dac6e13ca055f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/CapsLok/sounds/204946/"
+author = "CapsLok"
+# Homes (hammer_nail): A nail hammered into a board.
+[[file]]
+path = "audio/foley/homes/blukotek_hammer_nail_337815.ogg"
+url = "https://cdn.freesound.org/previews/337/337815_4451798-hq.ogg"
+sha256 = "bb986dff6c0ecbdcc80977b5450992a9f49761c80bff2d409ec027cee941d162"
+license = "CC0-1.0"
+source = "https://freesound.org/people/blukotek/sounds/337815/"
+author = "blukotek"
+# Homes (hammer_nail): Nails driven into a board.
+[[file]]
+path = "audio/foley/homes/liezeldippenaar_hammer_nail_707525.ogg"
+url = "https://cdn.freesound.org/previews/707/707525_14747739-hq.ogg"
+sha256 = "6bfb2673790e21a580233fe49f16dfdef361147dc7f53b3ebd26855cf108327c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/LiezelDippenaar/sounds/707525/"
+author = "LiezelDippenaar"
+# Homes (hammer_nail): A hammer driving a nail into a plank.
+[[file]]
+path = "audio/foley/homes/ruben_uitenweerde_hand_saw_486230.ogg"
+url = "https://cdn.freesound.org/previews/486/486230_10438319-hq.ogg"
+sha256 = "ca8b511f851d25f9f8ca62aca37aa0e7e7b90534a8d3c54eb63f6be5a74ccf1e"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Ruben_Uitenweerde/sounds/486230/"
+author = "Ruben_Uitenweerde"
+# Homes (hand_saw): A hand saw cutting wood.
+[[file]]
+path = "audio/foley/homes/cgeffex_hand_saw_102583.ogg"
+url = "https://cdn.freesound.org/previews/102/102583_1386366-hq.ogg"
+sha256 = "f61b80baa08f431205ab12889b1eb45de45a718d16d9a9f2ab08a0c1d66fe363"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/CGEffex/sounds/102583/"
+author = "CGEffex"
+# Homes (hand_saw): Sawing through a timber by hand.
+[[file]]
+path = "audio/foley/homes/throndronis_key_jingle_799527.ogg"
+url = "https://cdn.freesound.org/previews/799/799527_14610131-hq.ogg"
+sha256 = "06b9b4d5d172bb44a19120cc24fb1886c8a29b57a867f6aef6f65a65e93c1b4c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Throndronis/sounds/799527/"
+author = "Throndronis"
+# Homes (key_jingle): Keys shaken and dropped.
+[[file]]
+path = "audio/foley/homes/qubodup_key_jingle_159694.ogg"
+url = "https://cdn.freesound.org/previews/159/159694_71257-hq.ogg"
+sha256 = "4332d7160c2af016459e52bf5b9f28e3b4a77c4a91ca801eda6f799380d951ef"
+license = "CC0-1.0"
+source = "https://freesound.org/people/qubodup/sounds/159694/"
+author = "qubodup"
+# Homes (key_jingle): A bunch of keys on a ring.
+[[file]]
+path = "audio/foley/homes/jobel0092_stone_set_268055.ogg"
+url = "https://cdn.freesound.org/previews/268/268055_2795042-hq.ogg"
+sha256 = "15b4c1c02114f6b80caf7e9328489d0fabf4c01498d52331b49deb2d3cc3c599"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jobel0092/sounds/268055/"
+author = "jobel0092"
+# Homes (stone_set): A heavy cobblestone block struck on another.
+[[file]]
+path = "audio/foley/homes/brucefenn_190335_stone_set_541327.ogg"
+url = "https://cdn.freesound.org/previews/541/541327_10965984-hq.ogg"
+sha256 = "8830b11f1fd4440dce2a010f31d2eb89f670b9fdec64517468a834fb143ea5d2"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/BruceFenn_190335/sounds/541327/"
+author = "BruceFenn_190335"
+# Homes (stone_set): Big stones dropped onto stones.
+[[file]]
+path = "audio/foley/homes/inspectorj_wood_plank_352119.ogg"
+url = "https://cdn.freesound.org/previews/352/352119_5121236-hq.ogg"
+sha256 = "cfab1e2e93fa9afdaab0f0e5853e35c258841e4118ba4e44e8ec472789575777"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/352119/"
+author = "InspectorJ"
+# Homes (wood_plank): Wooden panels dropped onto a pile of wood.
+[[file]]
+path = "audio/foley/homes/sheyvan_wood_plank_569722.ogg"
+url = "https://cdn.freesound.org/previews/569/569722_3248005-hq.ogg"
+sha256 = "7116fdafe6477856445019556fcb7c8a2530c76bcb31619f8d86bdfa3c3365c1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sheyvan/sounds/569722/"
+author = "Sheyvan"
+# Homes (wood_plank): Several planks hitting at once.
+[[file]]
+path = "audio/foley/homes/ericssoundschmiede_wood_plank_669461.ogg"
+url = "https://cdn.freesound.org/previews/669/669461_1106446-hq.ogg"
+sha256 = "9c2398764a7ccb9e6f0c5337f39878ed1235a4905fe193d045a0d252360b6bfd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EricsSoundschmiede/sounds/669461/"
+author = "EricsSoundschmiede"
+# Homes (wood_plank): A bunch of wood falling onto a stone floor.
+[[file]]
+path = "audio/foley/homes/dheming_mallet_177780.ogg"
+url = "https://cdn.freesound.org/previews/177/177780_2035780-hq.ogg"
+sha256 = "d5439b55aca4e12e01122686aeb5b75216c84749446c8d7b161a40aaebbdb555"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dheming/sounds/177780/"
+author = "dheming"
+# Homes (mallet): Solid percussive hits on wood in a large shop.
+[[file]]
+path = "audio/foley/homes/altfuture_mallet_174633.ogg"
+url = "https://cdn.freesound.org/previews/174/174633_3015949-hq.ogg"
+sha256 = "6b0182d644e2a16720f70411ce734819a01cb4d4a2788d32d4a3e6fadf366f1a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/altfuture/sounds/174633/"
+author = "altfuture"
+# Homes (mallet): Wood hit with a hard object.

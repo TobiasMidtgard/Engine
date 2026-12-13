@@ -3467,3 +3467,39 @@ fn a_wedding_feast_has_its_music_talk_and_calls_and_one_far_off_is_not_heard() {
         .count();
     assert_eq!(calls, 4);
 }
+
+#[test]
+fn your_home_is_heard_bought_built_and_furnished_but_not_a_strangers() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    let you = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)))
+        .id();
+    let stranger = app.world.spawn(Transform::from_xyz(90.0, 0.0, 0.0)).id();
+    for (who, kind, amount, item) in [
+        (you, "home_bought", 800.0, ""),
+        (you, "home_built", 2.0, ""),
+        (you, "furnished", 0.0, "chest"),
+        (stranger, "home_built", 1.0, ""),
+    ] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(who),
+            place: "old_paddock".into(),
+            item: item.into(),
+            amount,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let mut heard: Vec<String> = app
+        .world
+        .resource::<Messages<AudioCue>>()
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("home."))
+        .map(|c| c.name.clone())
+        .collect();
+    heard.sort();
+    assert_eq!(heard, vec!["home.bought", "home.built", "home.furnished"]);
+}

@@ -33,6 +33,7 @@ pub mod funeral;
 pub mod happenings;
 pub mod hearths;
 pub mod hollow;
+pub mod homes;
 pub mod hunt;
 pub mod interface;
 pub mod laundry;
@@ -262,6 +263,7 @@ impl Plugin for AudioPlugin {
                                 farming::field_sounds,
                                 disguise::disguise_sounds,
                                 well::well_sounds,
+                                homes::home_sounds,
                             ),
                         ),
                     ),
@@ -482,6 +484,9 @@ pub struct AudioSettings {
     /// Fetching water: the bucket let down the well and wound up, dipped at the water's edge,
     /// the pails sloshing home and set down (`well.rs`, from NPC AI's fetching).
     pub well: bool,
+    /// A home of your own: bought, built stage by stage and furnished (`homes.rs`, from the
+    /// RPG's homes).
+    pub homes: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -556,6 +561,7 @@ impl Default for AudioSettings {
             farming: true,
             disguise: true,
             well: true,
+            homes: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
