@@ -959,6 +959,9 @@ fn draw_icons(
 
 /// Tool bar (top left), stats (top right) and the play-mode frame.
 fn overlays(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, pane: egui::Rect) {
+    if editor.bare {
+        return;
+    }
     let ctx = ui.ctx().clone();
     pane_label(ui, editor, pane);
     axis_widget(&ctx, world, editor, pane);

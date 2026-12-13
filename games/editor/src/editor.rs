@@ -159,6 +159,9 @@ pub struct Editor {
     pub snap_scale: f32,
     /// Hide every editor helper to see the scene as a player will (the Show menu).
     pub game_view: bool,
+    /// Nothing but the scene fills the window: no bars, no tab strip, no viewport tools or
+    /// stats (a shot script's films of the game).
+    pub bare: bool,
     /// Draw the selection's outline and its colliders (the Show menu).
     pub show_outline: bool,
     pub show_colliders: bool,
@@ -281,6 +284,7 @@ impl Editor {
             view_request: None,
             measure: Default::default(),
             game_view: false,
+            bare: false,
             show_outline: true,
             show_colliders: true,
             view_button: None,

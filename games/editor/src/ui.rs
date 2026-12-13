@@ -81,6 +81,12 @@ pub fn editor_ui(world: &mut World) {
 
 fn draw(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, dock: &mut DockState<Tab>) {
     editor.viewport_hovered = false;
+    if editor.bare {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| crate::viewport::panes(ui, world, editor));
+        return;
+    }
     egui::Panel::top("menu bar")
         .frame(
             egui::Frame::new()

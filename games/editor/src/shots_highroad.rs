@@ -201,8 +201,30 @@ fn bridge_route(world: &mut World, pick: usize) -> Option<Route> {
 
 fn scaffold_route(world: &mut World, pick: usize) -> Option<Route> {
     let mut scaffolds = pieces(world, "scaffold");
-    scaffolds.sort_by(|a, b| b.piece.size[1].total_cmp(&a.piece.size[1]));
-    engine::core::log::info!("highroad: {} scaffolds", scaffolds.len());
+    // The one with the most open ground before it (fewest models placed there: a quay, not
+    // a lane), then the tallest: there is room to run at it and to film it from.
+    let mut q = world.query::<(&crate::models::Model, &GlobalTransform)>();
+    let models: Vec<DVec3> = q.iter(world).map(|(_, g)| g.translation()).collect();
+    let crowd = |s: &Found| {
+        let inv = s.at.inverse();
+        models
+            .iter()
+            .filter(|&&m| {
+                let l = inv.transform_point3(m);
+                l.x.abs() < 10.0 && l.z > 1.5 && l.z < 18.0
+            })
+            .count()
+    };
+    scaffolds.sort_by(|a, b| {
+        crowd(a)
+            .cmp(&crowd(b))
+            .then(b.piece.size[1].total_cmp(&a.piece.size[1]))
+    });
+    engine::core::log::info!(
+        "highroad: {} scaffolds, {:?} models before the first five",
+        scaffolds.len(),
+        scaffolds.iter().take(5).map(crowd).collect::<Vec<_>>()
+    );
     let scaffold = scaffolds.get(pick % scaffolds.len().max(1))?.clone();
     // It stands on its wall's +z: the run at it comes from out there.
     let mut route = Route::new(scaffold.point(0.0, 1.3, 7.5), scaffold.dir(0.0, -1.0));
@@ -534,10 +556,37 @@ struct Clip {
     secs: f32,
     route: fn(&mut World, usize) -> Option<Route>,
     script: Script,
-    /// The camera: from the pilot, meters behind its route, to its right and up; and how far
-    /// over the pilot's middle it looks.
-    camera: fn(&Route, &Progress) -> (f32, f32, f32, f32),
+    camera: fn(&Route, &Progress) -> Cam,
 }
+
+/// The camera, from the pilot: meters behind the way it goes, to its right and up; how far
+/// over the pilot's middle it looks; and the way it looks along, where that is not the way
+/// the pilot goes (a street too narrow to stand behind it in).
+struct Cam {
+    back: f32,
+    right: f32,
+    up: f32,
+    look_up: f32,
+    along: Option<Vec3>,
+    /// Where it stands instead, when it doesn't follow (over the roofs across a street).
+    eye: Option<DVec3>,
+}
+
+fn cam(back: f32, right: f32, up: f32, look_up: f32) -> Cam {
+    Cam {
+        back,
+        right,
+        up,
+        look_up,
+        along: None,
+        eye: None,
+    }
+}
+
+/// Frames drawn before a clip starts (the pilot stands; the exposure settles on the view).
+const WARM_UP: u32 = 20;
+/// Frames drawn before a still, for the same.
+const BEFORE_A_STILL: f32 = 6.0;
 
 const CLIPS: &[Clip] = &[
     Clip {
@@ -546,9 +595,9 @@ const CLIPS: &[Clip] = &[
         route: |world, pick| mast_route(world, layers::ZIPLINE, pick),
         script: mast_zip,
         camera: |_, p| match p.stage {
-            0 => (6.5, 2.5, 1.0, 0.6),
-            1 | 2 => (4.5, 1.5, 1.8, 0.2),
-            _ => (6.0, 2.2, 1.6, 0.0),
+            0 => cam(5.0, 1.8, 1.2, 0.6),
+            1 | 2 => cam(3.6, 1.2, 1.6, 0.3),
+            _ => cam(4.6, 1.8, 1.4, 0.1),
         },
     },
     Clip {
@@ -557,9 +606,9 @@ const CLIPS: &[Clip] = &[
         route: |world, pick| mast_route(world, layers::TIGHTROPE, pick),
         script: mast_rope,
         camera: |_, p| match p.stage {
-            0 => (6.5, 2.5, 1.0, 0.6),
-            1 | 2 => (4.5, 1.5, 1.8, 0.2),
-            _ => (5.0, 2.4, 1.4, 0.0),
+            0 => cam(5.0, 1.8, 1.2, 0.6),
+            1 | 2 => cam(3.6, 1.2, 1.6, 0.3),
+            _ => cam(3.8, 1.5, 1.2, 0.2),
         },
     },
     Clip {
@@ -567,14 +616,25 @@ const CLIPS: &[Clip] = &[
         secs: 9.0,
         route: bridge_route,
         script: rope_bridge,
-        camera: |_, _| (5.5, 1.6, 1.5, 0.3),
+        camera: |_, _| cam(4.2, 1.2, 1.4, 0.4),
     },
     Clip {
         name: "scaffold",
         secs: 26.0,
         route: scaffold_route,
         script: scaffold,
-        camera: |_, _| (7.5, 3.0, 1.2, 0.4),
+        // Along the wall toward the corner pole, from out before the scaffold and above:
+        // down between its lifts.
+        camera: |r, _| {
+            let side = r.piece.as_ref().zip(r.pole).map(|(scaffold, pole)| {
+                let x = scaffold.at.inverse().transform_point3(pole).x.signum() as f32;
+                (scaffold.dir(x, 0.0), x)
+            });
+            Cam {
+                along: side.map(|(along, _)| along),
+                ..cam(5.5, 4.0 * side.map_or(1.0, |(_, x)| x), 2.8, 0.4)
+            }
+        },
     },
 ];
 
@@ -593,6 +653,8 @@ struct Playing {
     heading: Vec3,
     /// Seconds since the route was done.
     over: f32,
+    /// Frames still to draw before the clip starts.
+    warm: u32,
 }
 
 fn env_list(name: &str) -> Vec<String> {
@@ -698,6 +760,7 @@ fn begin(world: &mut World, k: usize) {
         eye: None,
         heading,
         over: 0.0,
+        warm: if dry() { 0 } else { WARM_UP },
     });
 }
 
@@ -726,8 +789,14 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
     }
     let t = playing.step as f32 * DT as f32;
     let feet = at - DVec3::Y * 0.9;
-    let pad = (clip.script)(&playing.route, &mut playing.progress, &mover, feet);
-    playing.progress.secs += DT as f32;
+    let warming = playing.warm > 0;
+    let pad = if warming {
+        Pad::default()
+    } else {
+        let pad = (clip.script)(&playing.route, &mut playing.progress, &mover, feet);
+        playing.progress.secs += DT as f32;
+        pad
+    };
     if let Some(mut m) = world.get_mut::<Mover>(playing.pilot) {
         m.variable_jump = true;
     }
@@ -742,21 +811,31 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
         let want = going.normalize();
         playing.heading = (playing.heading + (want - playing.heading) * 0.02).normalize_or(want);
     }
-    let (back, right, up, look_up) = (clip.camera)(&playing.route, &playing.progress);
-    let side = playing.heading.cross(Vec3::Y);
-    let want = at + (-playing.heading * back + side * right + Vec3::Y * up).as_dvec3();
+    let view = (clip.camera)(&playing.route, &playing.progress);
+    let along = view.along.unwrap_or(playing.heading);
+    let side = along.cross(Vec3::Y);
+    let want = view
+        .eye
+        .unwrap_or(at + (-along * view.back + side * view.right + Vec3::Y * view.up).as_dvec3());
     let eye = match playing.eye {
         Some(eye) => eye + (want - eye) * 0.08,
         None => want,
     };
     playing.eye = Some(eye);
-    let target = at + DVec3::Y * look_up as f64;
+    let target = at + DVec3::Y * view.look_up as f64;
     if let Some(mut cam) = world.get_mut::<Transform>(editor.camera) {
         *cam = Transform::from_translation(eye).looking_at(target, Vec3::Y);
         let fwd = cam.forward();
         if let Some(mut c) = world.get_mut::<crate::camera::EditorCamera>(editor.camera) {
             *c = crate::camera::EditorCamera::looking(fwd);
         }
+    }
+    if warming {
+        // The pilot stands where it starts, drawn and not kept.
+        world.remove_resource::<RenderPaused>();
+        playing.warm -= 1;
+        world.insert_resource(playing);
+        return;
     }
     if dry() {
         if playing.step.is_multiple_of(15) {
@@ -801,6 +880,10 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
                 .find(|&&at| (t - at).abs() < DT as f32 * 0.5)
                 .map(|at| dir.join(format!("{}_{:04.0}.png", clip.name, at * 100.0)))
         };
+        // (The frames just before a still are drawn too: the exposure follows the view.)
+        let soon = stills
+            .iter()
+            .any(|&at| at > t && at - t < BEFORE_A_STILL * DT as f32);
         match path {
             Some(path) => {
                 world.remove_resource::<RenderPaused>();
@@ -808,6 +891,9 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
                     .resource_mut::<Screenshots>()
                     .request(path.to_string_lossy().to_string());
                 playing.frame += 1;
+            }
+            None if soon => {
+                world.remove_resource::<RenderPaused>();
             }
             None => world.insert_resource(RenderPaused),
         }
@@ -831,6 +917,7 @@ pub fn highroad(city: ShotScript, dir: impl Into<PathBuf>) -> ShotScript {
         Step::Do(Box::new(move |world, editor| {
             crate::shots_kit::hold_hour(world, hour);
             editor.game_view = true;
+            editor.bare = true;
             if let Some(mut c) = world.get_mut::<Camera>(editor.camera) {
                 c.projection = Projection::Perspective {
                     fov_y_deg: 62.0,
@@ -839,7 +926,7 @@ pub fn highroad(city: ShotScript, dir: impl Into<PathBuf>) -> ShotScript {
                 c.exposure = Exposure::Auto {
                     min_ev100: -3.0,
                     max_ev100: 18.0,
-                    speed: 2.0,
+                    speed: 4.0,
                     compensation: 0.0,
                 };
             }
@@ -858,7 +945,7 @@ pub fn highroad(city: ShotScript, dir: impl Into<PathBuf>) -> ShotScript {
             continue;
         }
         steps.push(Step::Do(Box::new(move |world, _| begin(world, k))));
-        for _ in 0..(clip.secs as f64 / DT).round() as u32 {
+        for _ in 0..(clip.secs as f64 / DT).round() as u32 + WARM_UP {
             let dir = dir.clone();
             steps.push(Step::Do(Box::new(move |world, editor| {
                 step(world, editor, &dir)
