@@ -58,6 +58,7 @@ pub mod rowing;
 pub mod samples;
 mod singing;
 pub mod sleepers;
+pub mod sneaking;
 pub mod speech;
 pub mod spells;
 pub mod stream;
@@ -150,6 +151,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<table::Tables>()
             .init_resource::<haul::Hauling>()
             .init_resource::<barge::Barges>()
+            .init_resource::<sneaking::Sneaking>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -284,6 +286,7 @@ impl Plugin for AudioPlugin {
                                 haul::haul_sounds,
                                 lamps::lamp_sounds,
                                 barge::barge_sounds,
+                                sneaking::sneak_sounds,
                             ),
                         ),
                     ),
@@ -528,6 +531,10 @@ pub struct AudioSettings {
     /// Barges at the quay: worked in on poles and made fast, lying alongside, casting off
     /// (`barge.rs`, from NPC AI's barge hulls).
     pub barges: bool,
+    /// Sneaking past: the player's heart and held breath while a villager stares or comes to
+    /// look, let out when it gives up, a gasp when made out (`sneaking.rs`, from NPC AI's
+    /// noticing).
+    pub sneaking: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -610,6 +617,7 @@ impl Default for AudioSettings {
             hauling: true,
             lamps: true,
             barges: true,
+            sneaking: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

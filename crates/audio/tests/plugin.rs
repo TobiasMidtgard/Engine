@@ -4008,3 +4008,52 @@ fn a_barge_is_heard_tying_up_lying_alongside_and_casting_off() {
     app.world.despawn(early);
     assert!(heard(&mut app, 5).is_empty());
 }
+
+#[test]
+fn sneaking_past_a_villager_is_heard_in_the_players_heart_until_it_gives_up_or_sees_them() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.0, 0.0)));
+    let heard = |app: &mut App| -> Vec<String> {
+        app.update();
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("sneak."))
+            .map(|c| c.name.clone())
+            .collect()
+    };
+    let player = app.world.spawn(Transform::from_xyz(0.0, 0.0, 0.0)).id();
+    let someone_else = app.world.spawn(Transform::from_xyz(60.0, 0.0, 0.0)).id();
+    let villager = app.world.spawn(Transform::from_xyz(-6.0, 0.0, 6.0)).id();
+    let say = |app: &mut App, kind: &str, actor: Entity| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(actor),
+            target: Some(villager),
+            item: "sight".into(),
+            ..Default::default()
+        });
+    };
+    // Curious about someone across town: not the player's.
+    say(&mut app, "curious", someone_else);
+    assert!(heard(&mut app).is_empty());
+    // About the player: the heart.
+    say(&mut app, "curious", player);
+    assert_eq!(heard(&mut app), vec!["sneak.watched"]);
+    say(&mut app, "search", player);
+    assert!(heard(&mut app).is_empty(), "the same heart, tighter");
+    // It gives up: the breath let out.
+    say(&mut app, "gave_up", player);
+    assert_eq!(heard(&mut app), vec!["sneak.slipped_by"]);
+    // Known at a glance, never stared at: no scare.
+    say(&mut app, "noticed", player);
+    assert!(heard(&mut app).is_empty());
+    // Stared at, then made out: the gasp.
+    say(&mut app, "curious", player);
+    assert_eq!(heard(&mut app), vec!["sneak.watched"]);
+    say(&mut app, "noticed", player);
+    assert_eq!(heard(&mut app), vec!["sneak.seen"]);
+    assert!(heard(&mut app).is_empty());
+}
