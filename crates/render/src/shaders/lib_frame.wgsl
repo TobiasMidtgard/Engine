@@ -83,6 +83,9 @@
 // 90° perspective from the lamp to its range, standard depth. A small stand-in until a frame has
 // shadowed lamps (`frame.lamp_shadows.x`).
 @group(0) @binding(34) var lamp_shadow_map: texture_depth_2d_array;
+// The far lamps' small cube maps alike (lamp_shadows.rs `FAR_LAMP_SHADOWS`): slot 4 + i at
+// layers i * 6 ...
+@group(0) @binding(35) var lamp_far_shadow_map: texture_depth_2d_array;
 
 // Multiply final radiance by this before writing to the HDR target.
 fn pre_expose(c: vec3<f32>) -> vec3<f32> { return c * frame.exposure.x; }
@@ -554,8 +557,11 @@ const LAMP_SHADOW_NEAR: f32 = 0.05;
 
 // A lamp's shadow map slot plus one, 0 for none (frame.rs `lamp_radius_with_shadow`).
 fn lamp_shadow_slot(light: PointLight) -> u32 {
-    return (bitcast<u32>(light.color_radius.w) >> 5u) & 7u;
+    return (bitcast<u32>(light.color_radius.w) >> 5u) & 0x7fu;
 }
+
+// The near slots (lamp_shadows.rs `MAX_LAMP_SHADOWS`); far ones follow.
+const NEAR_LAMP_SHADOWS: u32 = 4u;
 
 // The face of a lamp's cube that sees direction `d` from the lamp: the major axis (+x 0, -x 1,
 // +y 2, -y 3, +z 4, -z 5).
@@ -606,6 +612,15 @@ fn lamp_shadow_place(d: vec3<f32>, slot: u32) -> vec4<f32> {
 fn lamp_shadow_point(light: PointLight, rel: vec3<f32>) -> f32 {
     let slot1 = lamp_shadow_slot(light);
     if (slot1 == 0u || frame.lamp_shadows.x < 0.5) { return 1.0; }
+    if (slot1 > NEAR_LAMP_SHADOWS) {
+        let far_slot = min(slot1 - 1u - NEAR_LAMP_SHADOWS, 122u);
+        let drawn = frame.lamp_far_at[far_slot];
+        let far = max(drawn.w, 2.0 * LAMP_SHADOW_NEAR);
+        let q = lamp_shadow_place(rel - drawn.xyz, far_slot);
+        let step = 2.0 * q.z / max(frame.lamp_shadows.z, 1.0);
+        let z = lamp_shadow_depth(q.z - 2.0 * step, far);
+        return textureSampleCompareLevel(lamp_far_shadow_map, shadow_sampler, q.xy, i32(q.w), z);
+    }
     // From where its maps were drawn (within its slack of the lamp, `LAMP_SHADOW_SLACK`).
     let drawn = frame.lamp_shadow_at[min(slot1 - 1u, 3u)];
     let far = max(drawn.w, 2.0 * LAMP_SHADOW_NEAR);
@@ -613,6 +628,41 @@ fn lamp_shadow_point(light: PointLight, rel: vec3<f32>) -> f32 {
     let step = 2.0 * q.z / max(frame.lamp_shadows.y, 1.0);
     let z = lamp_shadow_depth(q.z - 2.0 * step, far);
     return textureSampleCompareLevel(lamp_shadow_map, shadow_sampler, q.xy, i32(q.w), z);
+}
+
+// A far lamp's shadow (`lamp_shadow` for slots past the near ones): its small map filtered
+// with a fixed disc of taps a little wider than a texel or the lamp's own size makes its
+// penumbra, with no blocker search. Seen from the far side of a street, a lantern's shadows
+// need to keep its light off the walls it can't see, not draw a candle's crisp edges.
+fn far_lamp_shadow(light: PointLight, rel: vec3<f32>, n: vec3<f32>, noise: f32, slot: u32) -> f32 {
+    let size = max(frame.lamp_shadows.z, 1.0);
+    let drawn = frame.lamp_far_at[slot];
+    let at = drawn.xyz;
+    let far = max(drawn.w, 2.0 * LAMP_SHADOW_NEAR);
+    let to_light = at - rel;
+    let dist = max(length(to_light), 1e-3);
+    let n_dot_l = dot(n, to_light / dist);
+    let slope = min(sqrt(max(1.0 - n_dot_l * n_dot_l, 0.0)) / max(abs(n_dot_l), 0.2), 5.0);
+    let texel_world = 2.0 * dist / size;
+    let d = rel + n * (1.5 * texel_world * (1.0 - 0.5 * saturate(n_dot_l))) - at;
+    let face = lamp_face(d);
+    let axes = lamp_face_axes(face);
+    let ma = max(dot(d, axes[2]), 1e-4);
+    let step = 2.0 * ma / size;
+    let right = axes[0] * step;
+    let up = axes[1] * step;
+    let angle = noise * TAU;
+    let lamp_radius = max(light.color_radius.w, 0.005);
+    let radius = clamp(lamp_radius / step, 1.0, 3.0);
+    let bias = step * (1.0 + slope) * (1.0 + 0.5 * radius);
+    var sum = 0.0;
+    for (var k = 0; k < 5; k++) {
+        let o = vogel_disk(k, 5, angle) * radius;
+        let q = lamp_shadow_place(d + right * o.x + up * o.y, slot);
+        let z = lamp_shadow_depth(q.z - bias, far);
+        sum += textureSampleCompareLevel(lamp_far_shadow_map, shadow_sampler, q.xy, i32(q.w), z);
+    }
+    return sum * 0.2;
 }
 
 // How much of a shadowed lamp (`lamp_shadow_slot`) reaches camera-relative `rel` with
@@ -623,6 +673,9 @@ fn lamp_shadow_point(light: PointLight, rel: vec3<f32>) -> f32 {
 fn lamp_shadow(light: PointLight, rel: vec3<f32>, n: vec3<f32>, noise: f32) -> f32 {
     let slot1 = lamp_shadow_slot(light);
     if (slot1 == 0u || frame.lamp_shadows.x < 0.5) { return 1.0; }
+    if (slot1 > NEAR_LAMP_SHADOWS) {
+        return far_lamp_shadow(light, rel, n, noise, min(slot1 - 1u - NEAR_LAMP_SHADOWS, 122u));
+    }
     let slot = slot1 - 1u;
     let size = max(frame.lamp_shadows.y, 1.0);
     // The maps are looked up from where they were drawn: a lamp that strayed less than its

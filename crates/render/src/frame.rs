@@ -154,12 +154,14 @@ pub struct FrameUniform {
     /// The indoor volumes' openings ([`ViewData::sky_openings`]).
     pub sky_openings: [[f32; 4]; MAX_SKY_OPENINGS],
     /// Lamp shadows (`crate::lamp_shadows`): x 1 while their maps are bound and drawn, y the
-    /// texels across a face; zw unused.
+    /// texels across a face, z the texels across a far lamp's face; w unused.
     pub lamp_shadows: [f32; 4],
     /// Each lamp shadow slot's maps: the camera-relative place they were drawn from and their
     /// range (a lamp that strayed within its slack is shaded from where it is, its shadows
     /// looked up from there).
     pub lamp_shadow_at: [[f32; 4]; crate::lamp_shadows::MAX_LAMP_SHADOWS],
+    /// The far lamps' alike (slot `MAX_LAMP_SHADOWS + i`).
+    pub lamp_far_at: [[f32; 4]; crate::lamp_shadows::FAR_LAMP_SHADOWS],
 }
 
 /// Most [`crate::GrassBender`]s that push grass and swaying plants aside (nearest the camera).
@@ -270,10 +272,11 @@ pub fn lamp_radius_with_room(radius: f32, room: u32) -> f32 {
 /// Bits of a lamp's radius that hold its room (see [`lamp_radius_with_room`]).
 const LAMP_ROOM_BITS: u32 = 0x1f;
 
-/// A lamp's shadow map slot plus one (0: none) in bits 5-7 of its radius
-/// (`GpuPointLight::color_radius.w`, beside its room: `lamp_shadow_slot` in lib_frame.wgsl).
+/// A lamp's shadow map slot plus one (0: none) in bits 5-11 of its radius
+/// (`GpuPointLight::color_radius.w`, beside its room: `lamp_shadow_slot` in lib_frame.wgsl);
+/// near slots first, then the far ones (`crate::lamp_shadows::is_far`).
 pub fn lamp_radius_with_shadow(radius: f32, slot: Option<usize>) -> f32 {
-    let bits = slot.map_or(0, |s| (s as u32 + 1) & 7) << 5;
+    let bits = slot.map_or(0, |s| (s as u32 + 1) & 0x7f) << 5;
     f32::from_bits((radius.to_bits() & !LAMP_SHADOW_BITS) | bits)
 }
 
@@ -328,7 +331,7 @@ fn sky_occlusion_view(
 const LAMP_SEEN_COUNT: usize = 64;
 
 /// Bits of a lamp's radius that hold its shadow slot (see [`lamp_radius_with_shadow`]).
-const LAMP_SHADOW_BITS: u32 = 0xe0;
+const LAMP_SHADOW_BITS: u32 = 0xfe0;
 
 /// The lamps that get shadow maps this frame, most light on the view first, at most
 /// `RenderSettings::lamp_shadows`: their slots set in `lights`' radius bits. None in extra views.
@@ -340,7 +343,8 @@ fn pick_lamp_shadows(
     extra_view: bool,
 ) -> Vec<crate::lamp_shadows::LampShadow> {
     use crate::lamp_shadows::{
-        LAMP_SHADOW_REACH_M, LAMP_SHADOW_SLACK, LampShadow, LampShadowSlots,
+        FAR_LAMP_SHADOW_REACH_M, FAR_LAMP_SHADOWS, LAMP_SHADOW_REACH_M, LAMP_SHADOW_SLACK,
+        LampShadow, LampShadowSlots,
     };
     if extra_view {
         return Vec::new();
@@ -374,14 +378,50 @@ fn pick_lamp_shadows(
             (lights[i].2, lights[i].3, l.position_range[3], slack)
         })
         .collect();
+    // The far lamps: the next brightest lighting the view, out to their own reach, each with
+    // a small map (`crate::lamp_shadows::FAR_LAMP_SHADOWS`).
+    let far_count = if count > 0 {
+        (settings.far_lamp_shadows as usize).min(FAR_LAMP_SHADOWS)
+    } else {
+        0
+    };
+    let mut far: Vec<(f32, usize)> = lights
+        .iter()
+        .enumerate()
+        .filter(|(i, (d2, l, _, _))| {
+            let range = l.position_range[3];
+            far_count > 0
+                && range > 0.1
+                && d2.sqrt() - range < FAR_LAMP_SHADOW_REACH_M
+                && !candidates.iter().any(|&(_, c)| c == *i)
+        })
+        .map(|(i, (d2, l, _, _))| {
+            let c = l.color_radius;
+            let bright = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+            (bright / d2.max(1.0), i)
+        })
+        .filter(|(score, _)| *score > 0.0)
+        .collect();
+    far.sort_by(|a, b| b.0.total_cmp(&a.0));
+    far.truncate(far_count);
+    let far_picked: Vec<(Entity, DVec3, f32, f32)> = far
+        .iter()
+        .map(|&(_, i)| {
+            let l = &lights[i].1;
+            let slack = (l.color_radius[3].abs() * LAMP_SHADOW_SLACK).min(0.5);
+            (lights[i].2, lights[i].3, l.position_range[3], slack)
+        })
+        .collect();
     let mut slots_res = world.get_resource_or_insert_with(LampShadowSlots::default);
-    let slots = slots_res.assign(&picked, count);
+    let mut slots = slots_res.assign(&picked, count);
+    slots.extend(slots_res.assign_far(&far_picked, far_count));
     let drawn: Vec<Option<(DVec3, f32)>> = slots
         .iter()
         .map(|&(slot, _)| slots_res.drawn_from(slot))
         .collect();
     candidates
         .iter()
+        .chain(&far)
         .zip(&slots)
         .zip(&drawn)
         .map(|((&(_, i), &(slot, still)), drawn)| {
@@ -518,8 +558,10 @@ pub struct ViewData {
     /// The lamps with a cube shadow map this frame (`crate::lamp_shadows`): their slots are in
     /// their lights' radius bits (`lamp_radius_with_shadow`).
     pub lamp_shadows: Vec<crate::lamp_shadows::LampShadow>,
-    /// Texels across each face of their maps.
+    /// Texels across each face of their maps …
     pub lamp_shadow_size: u32,
+    /// … and of the far lamps' (`crate::lamp_shadows::is_far`).
+    pub far_lamp_shadow_size: u32,
     /// People's capsules (capsules.rs), in the lights' buffer after `point_lights`: how many
     /// people, then their headers and capsules.
     pub capsule_people: u32,
@@ -1288,7 +1330,12 @@ pub fn build_view(
                     color.x,
                     color.y,
                     color.z,
-                    lamp_radius_with_room(light.radius.max(0.01), room),
+                    // No shadow map until `pick_lamp_shadows` gives it one: the radius's own
+                    // bits there read as a slot (a 0.3 m flame's as the fourth lamp's maps).
+                    lamp_radius_with_shadow(
+                        lamp_radius_with_room(light.radius.max(0.01), room),
+                        None,
+                    ),
                 ],
             },
             entity,
@@ -1407,6 +1454,7 @@ pub fn build_view(
         lamp_seen,
         lamp_shadows,
         lamp_shadow_size: settings.lamp_shadow_size,
+        far_lamp_shadow_size: settings.far_lamp_shadow_size,
         capsule_people: people.count,
         capsules: people.entries,
         shadow_insets,
@@ -1684,13 +1732,26 @@ pub fn frame_uniform(world: &World, v: &ViewData) -> FrameUniform {
         lamp_shadows: [
             if v.lamp_shadows.is_empty() { 0.0 } else { 1.0 },
             v.lamp_shadow_size as f32,
-            0.0,
+            v.far_lamp_shadow_size as f32,
             0.0,
         ],
         lamp_shadow_at: {
             let mut at = [[0.0; 4]; crate::lamp_shadows::MAX_LAMP_SHADOWS];
             for l in &v.lamp_shadows {
                 if let Some(a) = at.get_mut(l.slot) {
+                    *a = l.center.extend(l.range).to_array();
+                }
+            }
+            at
+        },
+        lamp_far_at: {
+            let mut at = [[0.0; 4]; crate::lamp_shadows::FAR_LAMP_SHADOWS];
+            for l in v
+                .lamp_shadows
+                .iter()
+                .filter(|l| crate::lamp_shadows::is_far(l.slot))
+            {
+                if let Some(a) = at.get_mut(l.slot - crate::lamp_shadows::MAX_LAMP_SHADOWS) {
                     *a = l.center.extend(l.range).to_array();
                 }
             }
@@ -1914,6 +1975,7 @@ mod tests {
                 + MAX_SKY_OPENINGS * 16
                 + 16
                 + crate::lamp_shadows::MAX_LAMP_SHADOWS * 16
+                + crate::lamp_shadows::FAR_LAMP_SHADOWS * 16
         );
         assert_eq!(std::mem::size_of::<GpuSkyVolume>(), 80);
         assert_eq!(std::mem::size_of::<GpuPointLight>(), 32);

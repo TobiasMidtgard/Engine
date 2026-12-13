@@ -17,6 +17,12 @@
 //! (`frame::lamp_radius_with_room`), picks the face by the major axis from the lamp, and
 //! filters the map with a penumbra as wide as the lamp's radius makes it (a hearth's soft
 //! shadows, a candle's sharp ones).
+//!
+//! Past those few, the next brightest lamps lighting the view (`RenderSettings::far_lamp_shadows`,
+//! up to [`FAR_LAMP_SHADOWS`]) get small maps of their own in a second array, cached and drawn
+//! the same way, a few lamps a frame ([`FAR_LAMP_DRAWS_PER_FRAME`]), and shaded with a short
+//! fixed filter (`far_lamp_shadow`): the lanterns down a street and across a town at night keep
+//! their light on their own side of the houses.
 
 use engine_core::math::Frustum;
 use engine_core::prelude::*;
@@ -27,6 +33,31 @@ pub const MAX_LAMP_SHADOWS: usize = 4;
 pub const LAMP_SHADOW_FACES: usize = 6;
 /// Layers of the lamp shadow array.
 pub const LAMP_SHADOW_LAYERS: usize = MAX_LAMP_SHADOWS * LAMP_SHADOW_FACES;
+/// Most far lamps with a small shadow map at once (`RenderSettings::far_lamp_shadows`): slots
+/// [`MAX_LAMP_SHADOWS`] on, in an array of their own (`RenderSettings::far_lamp_shadow_size`
+/// texels a face). A town at night has hundreds of lanterns; with only the nearest few
+/// shadowed, the rest lit the houses round them through their walls, and the whole town
+/// glowed evenly like a model. 123 fill the seven bits a lamp's radius keeps its slot in
+/// (`frame::lamp_radius_with_shadow`); at 128 texels a face they take 48 MB.
+pub const FAR_LAMP_SHADOWS: usize = 123;
+/// Layers of the far lamps' array.
+pub const FAR_LAMP_SHADOW_LAYERS: usize = FAR_LAMP_SHADOWS * LAMP_SHADOW_FACES;
+/// Slots of both kinds: near `0..MAX_LAMP_SHADOWS`, far after them.
+pub const ALL_LAMP_SHADOWS: usize = MAX_LAMP_SHADOWS + FAR_LAMP_SHADOWS;
+/// Faces of both kinds, by `slot * LAMP_SHADOW_FACES + face`.
+pub const ALL_LAMP_SHADOW_LAYERS: usize = ALL_LAMP_SHADOWS * LAMP_SHADOW_FACES;
+/// Far lamps farther from the camera than this get no shadow map (meters past their range).
+pub const FAR_LAMP_SHADOW_REACH_M: f32 = 400.0;
+/// Most far lamps whose faces are drawn in one frame: a town coming into view fills its maps
+/// over a few frames instead of in one long one. A far lamp waiting its turn lights as if it
+/// had no map.
+pub const FAR_LAMP_DRAWS_PER_FRAME: usize = 8;
+
+/// Whether `slot` is a far lamp's (its maps in the far array, at layer
+/// `(slot - MAX_LAMP_SHADOWS) * 6 + face`).
+pub fn is_far(slot: usize) -> bool {
+    slot >= MAX_LAMP_SHADOWS
+}
 /// The faces' near plane, meters (`LAMP_SHADOW_NEAR` in lib_frame.wgsl).
 pub const LAMP_SHADOW_NEAR_M: f32 = 0.05;
 /// Lamps farther from the camera than this get no shadow map (meters past their range).
@@ -143,6 +174,8 @@ pub const LAMP_SHADOW_SLACK: f32 = 0.5;
 pub struct LampShadowSlots {
     /// Each slot's lamp: its entity, where its faces were drawn from and its range then.
     pub slots: [Option<(Entity, DVec3, f32)>; MAX_LAMP_SHADOWS],
+    /// The far lamps' slots alike (slot `MAX_LAMP_SHADOWS + i`).
+    pub far: Vec<Option<(Entity, DVec3, f32)>>,
 }
 
 impl LampShadowSlots {
@@ -157,48 +190,75 @@ impl LampShadowSlots {
         picked: &[(Entity, DVec3, f32, f32)],
         count: usize,
     ) -> Vec<(usize, bool)> {
-        let picked = &picked[..picked.len().min(count.min(MAX_LAMP_SHADOWS))];
-        let mut out = vec![(usize::MAX, false); picked.len()];
-        let mut taken = [false; MAX_LAMP_SHADOWS];
-        for (k, (e, p, r, slack)) in picked.iter().enumerate() {
-            if let Some(s) = self
-                .slots
-                .iter()
-                .position(|s| s.is_some_and(|(se, _, _)| se == *e))
-            {
-                let (_, was, range) = self.slots[s].unwrap();
-                let still = (was - *p).length() < f64::from(slack.max(1e-4))
-                    && (range - *r).abs() <= 1e-3 * range;
-                out[k] = (s, still);
-                taken[s] = true;
-            }
-        }
-        for o in out.iter_mut().filter(|o| o.0 == usize::MAX) {
-            let s = (0..MAX_LAMP_SHADOWS).find(|&s| !taken[s]).unwrap_or(0);
-            taken[s] = true;
-            *o = (s, false);
-        }
-        let last = self.slots;
-        self.slots = [None; MAX_LAMP_SHADOWS];
-        for (k, &(e, p, r, _)) in picked.iter().enumerate() {
-            let (slot, still) = out[k];
-            // A still lamp keeps where its faces were drawn from; the others are drawn anew.
-            self.slots[slot] = match (still, last[slot]) {
-                (true, Some(kept)) => Some(kept),
-                _ => Some((e, p, r)),
-            };
-        }
+        let mut slots = self.slots.to_vec();
+        let out = assign_slots(&mut slots, picked, count);
+        self.slots.copy_from_slice(&slots);
         out
+    }
+
+    /// Far slots for this frame's `picked` far lamps, as [`Self::assign`] (the slots it returns
+    /// count from [`MAX_LAMP_SHADOWS`]).
+    pub fn assign_far(
+        &mut self,
+        picked: &[(Entity, DVec3, f32, f32)],
+        count: usize,
+    ) -> Vec<(usize, bool)> {
+        self.far.resize(FAR_LAMP_SHADOWS, None);
+        assign_slots(&mut self.far, picked, count)
+            .into_iter()
+            .map(|(s, still)| (s + MAX_LAMP_SHADOWS, still))
+            .collect()
     }
 
     /// Where slot `slot`'s faces were drawn from (world) and their range.
     pub fn drawn_from(&self, slot: usize) -> Option<(DVec3, f32)> {
-        self.slots
-            .get(slot)
-            .copied()
-            .flatten()
-            .map(|(_, p, r)| (p, r))
+        let kept = if is_far(slot) {
+            self.far.get(slot - MAX_LAMP_SHADOWS)
+        } else {
+            self.slots.get(slot)
+        };
+        kept.copied().flatten().map(|(_, p, r)| (p, r))
     }
+}
+
+/// [`LampShadowSlots::assign`] over `slots` (as many as there are).
+fn assign_slots(
+    slots: &mut [Option<(Entity, DVec3, f32)>],
+    picked: &[(Entity, DVec3, f32, f32)],
+    count: usize,
+) -> Vec<(usize, bool)> {
+    let n = slots.len();
+    let picked = &picked[..picked.len().min(count.min(n))];
+    let mut out = vec![(usize::MAX, false); picked.len()];
+    let mut taken = vec![false; n];
+    for (k, (e, p, r, slack)) in picked.iter().enumerate() {
+        if let Some(s) = slots
+            .iter()
+            .position(|s| s.is_some_and(|(se, _, _)| se == *e))
+        {
+            let (_, was, range) = slots[s].unwrap();
+            let still = (was - *p).length() < f64::from(slack.max(1e-4))
+                && (range - *r).abs() <= 1e-3 * range;
+            out[k] = (s, still);
+            taken[s] = true;
+        }
+    }
+    for o in out.iter_mut().filter(|o| o.0 == usize::MAX) {
+        let s = (0..n).find(|&s| !taken[s]).unwrap_or(0);
+        taken[s] = true;
+        *o = (s, false);
+    }
+    let last = slots.to_vec();
+    slots.fill(None);
+    for (k, &(e, p, r, _)) in picked.iter().enumerate() {
+        let (slot, still) = out[k];
+        // A still lamp keeps where its faces were drawn from; the others are drawn anew.
+        slots[slot] = match (still, last[slot]) {
+            (true, Some(kept)) => Some(kept),
+            _ => Some((e, p, r)),
+        };
+    }
+    out
 }
 
 #[cfg(test)]
@@ -317,6 +377,33 @@ mod tests {
             slots.assign(&[(a, q, 5.0, 0.0), (b, p, 5.0, 0.0), (c, p, 5.0, 0.0)], 2),
             vec![(0, true), (1, true)]
         );
+    }
+
+    /// Far lamps take slots after the near ones, keep them while they stay picked, and fill at
+    /// most as many as allowed.
+    #[test]
+    fn far_lamps_keep_their_slots_after_the_near_ones() {
+        let mut slots = LampShadowSlots::default();
+        let mut world = World::new();
+        let lamps: Vec<Entity> = (0..130).map(|_| world.spawn_empty().id()).collect();
+        let at = |i: usize| DVec3::new(i as f64 * 3.0, 2.0, 0.0);
+        let pick = |range: std::ops::Range<usize>| -> Vec<(Entity, DVec3, f32, f32)> {
+            range.map(|i| (lamps[i], at(i), 6.0, 0.05)).collect()
+        };
+        let first = slots.assign_far(&pick(0..130), FAR_LAMP_SHADOWS);
+        assert_eq!(first.len(), FAR_LAMP_SHADOWS);
+        assert!(first.iter().all(|&(s, still)| is_far(s) && !still));
+        assert!(first.iter().all(|&(s, _)| s < ALL_LAMP_SHADOWS));
+        // The same lamps a frame later, in another order: same slots, still.
+        let again = slots.assign_far(&pick(10..30), FAR_LAMP_SHADOWS);
+        for (k, &(s, still)) in again.iter().enumerate() {
+            assert_eq!(s, first[10 + k].0);
+            assert!(still);
+        }
+        assert_eq!(slots.drawn_from(first[12].0), Some((at(12), 6.0)));
+        // The near slots are their own.
+        assert_eq!(slots.assign(&pick(0..2), 4), vec![(0, false), (1, false)]);
+        assert_eq!(slots.drawn_from(again[0].0), Some((at(10), 6.0)));
     }
 
     /// A fire's light dancing a little about its flames keeps its faces; one that strays past

@@ -1047,6 +1047,14 @@ pub struct RenderSettings {
     pub lamp_shadows: u32,
     /// Texels across each face of a lamp's cube shadow map.
     pub lamp_shadow_size: u32,
+    /// Far lamps with small shadow maps (`crate::lamp_shadows::FAR_LAMP_SHADOWS` at most),
+    /// beyond the `lamp_shadows` nearest: the next brightest lamps lighting what the camera
+    /// sees, out to `FAR_LAMP_SHADOW_REACH_M`, so a town's lanterns light its streets and not
+    /// the rooms behind their walls. Only while `lamp_shadows` is on; 0 = none.
+    /// `ENGINE_FAR_LAMP_SHADOWS=on|off` overrides it in any game.
+    pub far_lamp_shadows: u32,
+    /// Texels across each face of a far lamp's cube shadow map.
+    pub far_lamp_shadow_size: u32,
     /// Dust in the air of indoor rooms (`engine_world` rooms, and caves and interiors marked
     /// with a `SkyLightVolume`), extinction per meter: sunlight
     /// through a window and a lamp's light past the table show as shafts in the volumetric fog.
@@ -1285,6 +1293,8 @@ impl Default for RenderSettings {
             shadow_inset_size: 2048,
             lamp_shadows: crate::lamp_shadows::MAX_LAMP_SHADOWS as u32,
             lamp_shadow_size: 512,
+            far_lamp_shadows: crate::lamp_shadows::FAR_LAMP_SHADOWS as u32,
+            far_lamp_shadow_size: 128,
             room_dust: 0.012,
             cloud_shadows: true,
             night_exposure_bias: 2.5,
@@ -1406,6 +1416,15 @@ pub(crate) fn effective(world: &World) -> RenderSettings {
         s.lamp_shadows = if on {
             s.lamp_shadows
                 .max(crate::lamp_shadows::MAX_LAMP_SHADOWS as u32)
+        } else {
+            0
+        };
+    }
+    static FAR_LAMP_SHADOWS: std::sync::OnceLock<Option<bool>> = std::sync::OnceLock::new();
+    if let Some(on) = switch_from_env("ENGINE_FAR_LAMP_SHADOWS", &FAR_LAMP_SHADOWS) {
+        s.far_lamp_shadows = if on {
+            s.far_lamp_shadows
+                .max(crate::lamp_shadows::FAR_LAMP_SHADOWS as u32)
         } else {
             0
         };
@@ -1614,11 +1633,15 @@ impl RenderSettings {
         }
         if !quality.allows(0.5) {
             s.lamp_shadows = s.lamp_shadows.min(1);
+            s.far_lamp_shadows = 0;
         } else if !quality.allows(0.75) {
             s.lamp_shadows = s.lamp_shadows.min(2);
+            s.far_lamp_shadows = s.far_lamp_shadows.min(16);
         }
         let lamp = self.lamp_shadow_size.max(1) as f32 * shadows.min(1.0);
         s.lamp_shadow_size = (2f32.powf(lamp.log2().round()) as u32).clamp(128, 2048);
+        let far_lamp = self.far_lamp_shadow_size.max(1) as f32 * shadows.min(1.0);
+        s.far_lamp_shadow_size = (2f32.powf(far_lamp.log2().round()) as u32).clamp(64, 512);
         let inset = self.shadow_inset_size.max(1) as f32 * shadows.min(1.0);
         s.shadow_inset_size = (2f32.powf(inset.log2().round()) as u32).clamp(256, 4096);
         s.max_point_lights =

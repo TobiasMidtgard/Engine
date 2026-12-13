@@ -1812,9 +1812,9 @@ pub struct MeshFeature {
     /// Per lamp shadow slot: what stood in its reach last frame (an order-free hash of the
     /// casters), the frame its faces last took casters in, and whether they must be drawn
     /// again this frame (`lamp_shadow_changed`).
-    lamp_casters: [u64; crate::lamp_shadows::MAX_LAMP_SHADOWS],
-    lamp_image: [u64; crate::lamp_shadows::MAX_LAMP_SHADOWS],
-    lamp_changed: [bool; crate::lamp_shadows::MAX_LAMP_SHADOWS],
+    lamp_casters: Vec<u64>,
+    lamp_image: Vec<u64>,
+    lamp_changed: Vec<bool>,
     /// Per map: the frame its static image last took casters in, drawn again or joined (it
     /// holds the casters still by then: `Item::since`), the frame it was last drawn again, and
     /// whether a caster in it changed so it must be drawn again.
@@ -3305,18 +3305,23 @@ impl MeshFeature {
     /// slot's faces are to be drawn again when what stands in its reach changed: a caster came,
     /// went, or moved since they were last drawn (`Item::since`).
     fn lamp_shadow_lists(&mut self, view: &ViewData, settings: &RenderSettings) {
-        use crate::lamp_shadows::{LAMP_SHADOW_FACES, LAMP_SHADOW_LAYERS, MAX_LAMP_SHADOWS};
-        self.lamp_lists.resize_with(LAMP_SHADOW_LAYERS, Vec::new);
+        use crate::lamp_shadows::{
+            ALL_LAMP_SHADOW_LAYERS, ALL_LAMP_SHADOWS, LAMP_SHADOW_FACES, is_far,
+        };
+        self.lamp_lists
+            .resize_with(ALL_LAMP_SHADOW_LAYERS, Vec::new);
         for list in &mut self.lamp_lists {
             list.clear();
         }
-        self.lamp_changed = [false; MAX_LAMP_SHADOWS];
+        self.lamp_casters.resize(ALL_LAMP_SHADOWS, 0);
+        self.lamp_image.resize(ALL_LAMP_SHADOWS, 0);
+        self.lamp_changed.clear();
+        self.lamp_changed.resize(ALL_LAMP_SHADOWS, false);
         if view.lamp_shadows.is_empty() {
-            self.lamp_casters = [0; MAX_LAMP_SHADOWS];
+            self.lamp_casters.fill(0);
             return;
         }
         let lod_pixels = settings.mesh_lod_pixels.max(0.0);
-        let size = view.lamp_shadow_size.max(1) as f32;
         let frame = self.frame;
         // Casters in some lamp's reach, by pipeline, texture set and mesh (as the sun's lists).
         let mut order: Vec<(u64, u32)> = self
@@ -3342,15 +3347,26 @@ impl MeshFeature {
         order.sort_unstable_by_key(|&(key, _)| key);
         let mut picked: Vec<u32> = Vec::new();
         let mut keys: Vec<BatchKey> = Vec::new();
+        // Each lamp's own casters (in batch order), so its six faces look through those alone:
+        // a town has dozens of shadowed lamps.
+        let mut own: Vec<u32> = Vec::new();
         for lamp in &view.lamp_shadows {
             let slot = lamp.slot;
+            let size = if is_far(slot) {
+                view.far_lamp_shadow_size
+            } else {
+                view.lamp_shadow_size
+            }
+            .max(1) as f32;
+            own.clear();
+            own.extend(order.iter().map(|&(_, n)| n).filter(|&n| {
+                let item = &self.items[n as usize];
+                lamp.casts(item.center, item.radius)
+            }));
             let mut casters = 0u64;
             let mut moved = false;
-            for &(_, n) in &order {
+            for &n in &own {
                 let item = &self.items[n as usize];
-                if !lamp.casts(item.center, item.radius) {
-                    continue;
-                }
                 casters = casters
                     .wrapping_add(mix_bits(u64::from(item.slot) << 32 | u64::from(item.row)));
                 moved |= item.since > self.lamp_image[slot];
@@ -3364,7 +3380,7 @@ impl MeshFeature {
             for face in 0..LAMP_SHADOW_FACES {
                 picked.clear();
                 keys.clear();
-                for &(_, n) in &order {
+                for &n in &own {
                     let item = &self.items[n as usize];
                     if !lamp.face_holds(face, item.center, item.radius) {
                         continue;

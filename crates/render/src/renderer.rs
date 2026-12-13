@@ -180,6 +180,8 @@ struct ShadowResources {
     insets: InsetShadows,
     /// The lamps' cube shadow maps (`ViewData::lamp_shadows`, frame binding 34).
     lamps: LampShadowMaps,
+    /// The far lamps' small ones (`crate::lamp_shadows::is_far`, frame binding 35).
+    far_lamps: LampShadowMaps,
 }
 
 /// The inset shadow maps (`RenderSettings::shadow_insets`): one layer per person, each with
@@ -262,13 +264,17 @@ struct LampShadowMaps {
     view_bind_groups: Vec<wgpu::BindGroup>,
     size: u32,
     /// Each slot's faces hold its lamp's shadows (none yet in a new texture).
-    drawn: [bool; crate::lamp_shadows::MAX_LAMP_SHADOWS],
+    drawn: Vec<bool>,
+    /// Each slot's faces are due to be drawn again but waited their turn
+    /// (`crate::lamp_shadows::FAR_LAMP_DRAWS_PER_FRAME`).
+    pending: Vec<bool>,
 }
 
 impl LampShadowMaps {
-    fn new(shared: &GpuShared, size: u32) -> Self {
+    /// `slots` lamps' maps of `size` texels a face.
+    fn new(shared: &GpuShared, size: u32, slots: usize) -> Self {
         let device = &shared.device;
-        let layers = crate::lamp_shadows::LAMP_SHADOW_LAYERS;
+        let layers = slots * crate::lamp_shadows::LAMP_SHADOW_FACES;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("lamp shadows"),
             size: wgpu::Extent3d {
@@ -318,7 +324,8 @@ impl LampShadowMaps {
             view_buffers,
             view_bind_groups,
             size,
-            drawn: [false; crate::lamp_shadows::MAX_LAMP_SHADOWS],
+            drawn: vec![false; slots],
+            pending: vec![false; slots],
         }
     }
 }
@@ -1568,6 +1575,16 @@ impl Renderer {
                         multisampled: false,
                     },
                 ),
+                // The far lamps' small cube shadow maps. The 26th.
+                layout_entry(
+                    35,
+                    all,
+                    wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                ),
                 // The screen light maps (effects.rs `encode_light`). The 21st to 23rd.
                 layout_entry(28, all, float_texture),
                 layout_entry(29, all, float_texture),
@@ -2509,10 +2526,32 @@ impl Renderer {
             view.lamp_shadows.clear();
         }
         let lamp_size = view.lamp_shadow_size.clamp(64, 4096);
-        let lamps_resized = !view.lamp_shadows.is_empty() && self.shadow.lamps.size != lamp_size;
-        if lamps_resized {
-            self.shadow.lamps = LampShadowMaps::new(&self.shared, lamp_size);
+        let far_lamp_size = view.far_lamp_shadow_size.clamp(16, 1024);
+        let near_resized = view
+            .lamp_shadows
+            .iter()
+            .any(|l| !crate::lamp_shadows::is_far(l.slot))
+            && self.shadow.lamps.size != lamp_size;
+        if near_resized {
+            self.shadow.lamps = LampShadowMaps::new(
+                &self.shared,
+                lamp_size,
+                crate::lamp_shadows::MAX_LAMP_SHADOWS,
+            );
         }
+        let far_resized = view
+            .lamp_shadows
+            .iter()
+            .any(|l| crate::lamp_shadows::is_far(l.slot))
+            && self.shadow.far_lamps.size != far_lamp_size;
+        if far_resized {
+            self.shadow.far_lamps = LampShadowMaps::new(
+                &self.shared,
+                far_lamp_size,
+                crate::lamp_shadows::FAR_LAMP_SHADOWS,
+            );
+        }
+        let lamps_resized = near_resized || far_resized;
         // Extra views draw every shadow caster straight into their maps each frame.
         let requests = if is_extra {
             [false; SHADOW_MAPS]
@@ -2771,8 +2810,16 @@ impl Renderer {
             );
         }
         for lamp in &view.lamp_shadows {
+            let (maps, slot) = if crate::lamp_shadows::is_far(lamp.slot) {
+                (
+                    &self.shadow.far_lamps,
+                    lamp.slot - crate::lamp_shadows::MAX_LAMP_SHADOWS,
+                )
+            } else {
+                (&self.shadow.lamps, lamp.slot)
+            };
             // Leaves sway in the faces as near the lamp, at a texel two meters out.
-            let texel = 4.0 / self.shadow.lamps.size.max(1) as f32;
+            let texel = 4.0 / maps.size.max(1) as f32;
             for (f, m) in lamp.faces.iter().enumerate() {
                 let u = ShadowViewUniform {
                     view_proj: m.to_cols_array_2d(),
@@ -2782,8 +2829,7 @@ impl Renderer {
                     ..shadow_plants(&uniform, texel)
                 };
                 queue.write_buffer(
-                    &self.shadow.lamps.view_buffers
-                        [lamp.slot * crate::lamp_shadows::LAMP_SHADOW_FACES + f],
+                    &maps.view_buffers[slot * crate::lamp_shadows::LAMP_SHADOW_FACES + f],
                     0,
                     bytemuck::bytes_of(&u),
                 );
@@ -3341,12 +3387,24 @@ impl Renderer {
         // new to the slot, or a feature's casters in its reach changed (DOOM 2016's cached
         // shadow atlas); else they keep what they hold.
         if !view.lamp_shadows.is_empty() {
+            use crate::lamp_shadows::{
+                FAR_LAMP_DRAWS_PER_FRAME, LAMP_SHADOW_FACES, MAX_LAMP_SHADOWS, is_far,
+            };
             self.perf.pass(&mut cpu, &mut encoder, "lamp shadows");
-            let lamps = &self.shadow.lamps;
-            let mut drawn = lamps.drawn;
+            let mut far_draws = 0;
             for lamp in &view.lamp_shadows {
-                let due = !lamp.still
-                    || !lamps.drawn[lamp.slot]
+                let far = is_far(lamp.slot);
+                let (maps, slot) = if far {
+                    (&mut self.shadow.far_lamps, lamp.slot - MAX_LAMP_SHADOWS)
+                } else {
+                    (&mut self.shadow.lamps, lamp.slot)
+                };
+                if !lamp.still {
+                    // A lamp new to the slot or moved: what the faces hold is another's.
+                    maps.drawn[slot] = false;
+                }
+                let due = !maps.drawn[slot]
+                    || maps.pending[slot]
                     || self
                         .features
                         .iter()
@@ -3354,18 +3412,32 @@ impl Renderer {
                 if !due {
                     continue;
                 }
-                for face in 0..crate::lamp_shadows::LAMP_SHADOW_FACES {
-                    let layer = lamp.slot * crate::lamp_shadows::LAMP_SHADOW_FACES + face;
+                // The far lamps take turns; one waiting with nothing of its own drawn yet is
+                // cleared, so it lights as if it had no map.
+                let wait = far && far_draws >= FAR_LAMP_DRAWS_PER_FRAME;
+                for face in 0..LAMP_SHADOW_FACES {
+                    let layer = slot * LAMP_SHADOW_FACES + face;
+                    if wait {
+                        if !maps.drawn[slot] && !lamp.still {
+                            depth_pass(&mut encoder, "lamp shadow", &maps.layer_views[layer], true);
+                        }
+                        continue;
+                    }
                     let mut pass =
-                        depth_pass(&mut encoder, "lamp shadow", &lamps.layer_views[layer], true);
-                    pass.set_bind_group(0, &lamps.view_bind_groups[layer], &[]);
+                        depth_pass(&mut encoder, "lamp shadow", &maps.layer_views[layer], true);
+                    pass.set_bind_group(0, &maps.view_bind_groups[layer], &[]);
                     for f in &self.features {
                         f.draw_lamp_shadow(&mut pass, lamp.slot, face, &ctx);
                     }
                 }
-                drawn[lamp.slot] = true;
+                if wait {
+                    maps.pending[slot] = true;
+                } else {
+                    far_draws += usize::from(far);
+                    maps.drawn[slot] = true;
+                    maps.pending[slot] = false;
+                }
             }
-            self.shadow.lamps.drawn = drawn;
         }
 
         // Sky occlusion: the highest surface around the camera, seen from above. Cleared to
@@ -4960,7 +5032,8 @@ fn create_shadow_resources(shared: &GpuShared, size: u32, occlusion_size: u32) -
     let occlusion = create_occlusion_target(shared, occlusion_size, wgpu::TextureUsages::COPY_DST);
     ShadowResources {
         insets: InsetShadows::new(shared, 16),
-        lamps: LampShadowMaps::new(shared, 16),
+        lamps: LampShadowMaps::new(shared, 16, crate::lamp_shadows::MAX_LAMP_SHADOWS),
+        far_lamps: LampShadowMaps::new(shared, 16, crate::lamp_shadows::FAR_LAMP_SHADOWS),
         texture,
         array_view,
         layer_views,
@@ -5236,6 +5309,10 @@ fn create_frame_group(
             wgpu::BindGroupEntry {
                 binding: 34,
                 resource: view(&shadow.lamps.array_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 35,
+                resource: view(&shadow.far_lamps.array_view),
             },
         ],
     })

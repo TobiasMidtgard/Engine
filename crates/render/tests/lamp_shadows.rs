@@ -223,3 +223,60 @@ fn a_lamp_straying_within_its_slack_leaves_the_lit_floor_lit() {
         "the block's shadow went: under {under_after}, beside {beside_after}"
     );
 }
+
+/// The scene with a brighter lamp nearer the camera that takes the one near shadow slot, so
+/// the lamp over the block is a far lamp (`lamp_shadows::is_far`), with `far` far lamps
+/// allowed.
+fn far_scene(far: u32) -> Option<App> {
+    let (mut app, _) = scene(1)?;
+    app.world.resource_mut::<RenderSettings>().far_lamp_shadows = far;
+    app.world.spawn((
+        Transform::from_xyz(0.5, 0.3, 4.0),
+        PointLight {
+            intensity_lm: 20_000.0,
+            range: 2.5,
+            radius: 0.02,
+            ..Default::default()
+        },
+    ));
+    app.update_n(4);
+    Some(app)
+}
+
+/// A town has hundreds of lanterns and only the nearest few get full shadow maps; the next
+/// ones get small maps of their own, so their light stays off what stands behind a wall or
+/// under a table: the block shades the floor under a far lamp too.
+#[test]
+fn a_far_lamp_shades_the_floor_under_the_block_too() {
+    let Some(mut without) = far_scene(0) else {
+        return;
+    };
+    let img = shoot(&mut without, "far_off");
+    let (under_off, beside_off) = (
+        luma_at(&without, &img, UNDER),
+        luma_at(&without, &img, BESIDE),
+    );
+    drop(without);
+    let mut with = far_scene(60).expect("a GPU the first time");
+    let shadowed = with
+        .world
+        .resource::<Renderer>()
+        .last_view()
+        .unwrap()
+        .lamp_shadows
+        .iter()
+        .filter(|l| engine_render::lamp_shadows::is_far(l.slot))
+        .count();
+    assert_eq!(shadowed, 1, "the lamp over the block has a far map");
+    let img = shoot(&mut with, "far_on");
+    let (under, beside) = (luma_at(&with, &img, UNDER), luma_at(&with, &img, BESIDE));
+    eprintln!(
+        "far lamp without its map: under {under_off:.4} beside {beside_off:.4}; with: under {under:.4} beside {beside:.4}"
+    );
+    assert!(under_off > beside_off, "{under_off} {beside_off}");
+    assert!(under < 0.15 * under_off, "under {under} of {under_off}");
+    assert!(
+        (beside - beside_off).abs() < 0.15 * beside_off,
+        "beside {beside} of {beside_off}"
+    );
+}
