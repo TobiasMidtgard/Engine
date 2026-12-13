@@ -472,7 +472,7 @@ pub fn landing(plan: &TownPlan, h: &PlanHouse) -> Option<(DVec3, Vec3)> {
         // Clear water where the barge lies.
         let clear = [0.5, 1.2, 2.3, 3.6].iter().all(|o| {
             let c = edge + dd * *o;
-            [-3.9, 0.0, 3.9]
+            [-3.9, -2.6, -1.3, 0.0, 1.3, 2.6, 3.9]
                 .iter()
                 .all(|a| !on_walk(plan, c + along * *a))
         });
