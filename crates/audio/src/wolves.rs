@@ -43,7 +43,8 @@ const PACK_S: f64 = 120.0;
 /// Growls laid out in one snarling voice (another follows while it goes on).
 const GROWLS: usize = 12;
 
-/// Recorded takes: `paws` (running), `pant`.
+/// Recorded takes: `paws` (running). Growls, snarls and yelps are among the animal calls
+/// (`animals.json`).
 pub fn takes() -> &'static [TakeFile] {
     static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
     ALL.get_or_init(|| {

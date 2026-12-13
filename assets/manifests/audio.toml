@@ -2361,3 +2361,91 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/EverydayEldritch/sounds/615047/"
 author = "EverydayEldritch"
 # The hunt (exhale): A deep breath in and out.
+[[file]]
+path = "audio/animals/wolf/mystikuum_growl_401820.ogg"
+url = "https://cdn.freesound.org/previews/401/401820_1643758-hq.ogg"
+sha256 = "8aa0f50b4d16bc69eb39e6ede104ce15d57bbeb8d9437e91b7ebc85182c5ba5b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Mystikuum/sounds/401820/"
+author = "Mystikuum"
+# Wolves (growl): A dog growling and grumbling at its mirror image.
+[[file]]
+path = "audio/animals/wolf/newagesoup_growl_338674.ogg"
+url = "https://cdn.freesound.org/previews/338/338674_4067257-hq.ogg"
+sha256 = "3479e99916f88d193cfb1981775418fd4c8b263b99b39a00da6be58cf44369ea"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/newagesoup/sounds/338674/"
+author = "newagesoup"
+# Wolves (growl): A wolf's growl.
+[[file]]
+path = "audio/animals/wolf/tobiaskosmos_growl_163279.ogg"
+url = "https://cdn.freesound.org/previews/163/163279_2183018-hq.ogg"
+sha256 = "d44406da4610ba6ce6dd72d7a14d946747b2aad0e1976dbbe8d86571e429aa76"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TobiasKosmos/sounds/163279/"
+author = "TobiasKosmos"
+# Wolves (growl): A Labrador growling.
+[[file]]
+path = "audio/animals/wolf/tobiaskosmos_growl_163278.ogg"
+url = "https://cdn.freesound.org/previews/163/163278_2183018-hq.ogg"
+sha256 = "37fca7fbf68cb786b9b4310ca970ae516246351b772d61d8111e28be4eb63039"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TobiasKosmos/sounds/163278/"
+author = "TobiasKosmos"
+# Wolves (growl): A Labrador growling.
+[[file]]
+path = "audio/animals/wolf/sirdethan_growl_718990.ogg"
+url = "https://cdn.freesound.org/previews/718/718990_15544831-hq.ogg"
+sha256 = "3bb45c94fb760673f131fc6468ca83f72913301fd0aac93a3130f81d05b98977"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/sirdethan/sounds/718990/"
+author = "sirdethan"
+# Wolves (growl): A Newfoundland's deep growl.
+[[file]]
+path = "audio/animals/wolf/eminyildirim_snarl_547369.ogg"
+url = "https://cdn.freesound.org/previews/547/547369_10912485-hq.ogg"
+sha256 = "e80a3236f170c06a2f7a3ea9e77451865f3f0e571c88188ab8a642a7331bdc1c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/EminYILDIRIM/sounds/547369/"
+author = "EminYILDIRIM"
+# Wolves (snarl): One angry bark with a snarl.
+[[file]]
+path = "audio/animals/wolf/tomlija_snarl_102547.ogg"
+url = "https://cdn.freesound.org/previews/102/102547_1163166-hq.ogg"
+sha256 = "f71c5273146265ecd1073d1a8c575609dec3aaab616206129e600801fee04b85"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tomlija/sounds/102547/"
+author = "Tomlija"
+# Wolves (snarl): A Rottweiler barking and growling at the recordist.
+[[file]]
+path = "audio/animals/wolf/scousemousejb_snarl_276267.ogg"
+url = "https://cdn.freesound.org/previews/276/276267_5284496-hq.ogg"
+sha256 = "6461efe5744759c1d350824f858ff40024c454a1a5c10cd270f641b0296e0856"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ScouseMouseJB/sounds/276267/"
+author = "ScouseMouseJB"
+# Wolves (snarl): An Alaskan malamute barking, angry.
+[[file]]
+path = "audio/animals/wolf/tobiaskosmos_yelp_163280.ogg"
+url = "https://cdn.freesound.org/previews/163/163280_2183018-hq.ogg"
+sha256 = "4fedcac177227bbd03814d48b77dde7421c0c39f58c0ab95a885df9a58fc66be"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TobiasKosmos/sounds/163280/"
+author = "TobiasKosmos"
+# Wolves (yelp): A Labrador's yelp.
+[[file]]
+path = "audio/animals/wolf/unfa_yelp_160477.ogg"
+url = "https://cdn.freesound.org/previews/160/160477_1038806-hq.ogg"
+sha256 = "3eb84573231b540f84e8f33ce7a2dfd9d998311c34b654920c1adf53225c23dc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/unfa/sounds/160477/"
+author = "unfa"
+# Wolves (yelp): A dog yelping.
+[[file]]
+path = "audio/foley/wolves/sabotovat_paws_414350.ogg"
+url = "https://cdn.freesound.org/previews/414/414350_7133102-hq.ogg"
+sha256 = "222e7b2ab9a53ddae5f16200d4e3cb78d99b656285a96da3cf18121e1af849c6"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/sabotovat/sounds/414350/"
+author = "sabotovat"
+# Wolves (paws): A dog running past, slowed to sound like a wolf.
