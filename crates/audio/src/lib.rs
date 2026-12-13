@@ -35,6 +35,7 @@ pub mod moorings;
 mod music;
 pub mod nature;
 mod output;
+pub mod play;
 pub mod recordings;
 pub mod roof;
 mod rooms;
@@ -107,6 +108,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<VoiceLibrary>()
             .init_resource::<recordings::Recordings>()
             .init_resource::<woods::Canopy>()
+            .init_resource::<play::Playground>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -217,6 +219,7 @@ impl Plugin for AudioPlugin {
                             rowing::boat_sounds,
                             crafting::craft_sounds,
                             market::market_sounds,
+                            play::play_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -379,6 +382,9 @@ pub struct AudioSettings {
     /// mud thrown, water given, freed (`market.rs`, from the `bought`, `stocks`, `pelt`,
     /// `water` and `freed` story events).
     pub market: bool,
+    /// Children at play: tag's laughter and shrieks, hide and seek's held-in giggles, a squeal
+    /// when found (`play.rs`, from the `play`, `tagged` and `found_you` story events).
+    pub play: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -438,6 +444,7 @@ impl Default for AudioSettings {
             boats: true,
             crafting: true,
             market: true,
+            play: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

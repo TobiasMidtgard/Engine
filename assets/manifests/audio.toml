@@ -2057,3 +2057,51 @@ sha256 = "80b5e9ce002607f272b0cfdeff71d42f9dd4c24fbbc030a0798c897c4a519d92"
 license = "CC0-1.0"
 source = "https://freesound.org/people/deleted_user_2104797/sounds/325270/"
 author = "deleted_user_2104797"
+# Children at play (laugh): Small group of children laughing and giggling.
+[[file]]
+path = "audio/foley/play/funwithsound_laugh_416703.ogg"
+url = "https://cdn.freesound.org/previews/416/416703_6456158-hq.ogg"
+sha256 = "bab66a24bfa0730c7652ce2a7c25c04f92298f48eb2ed66ece8deb4dec04f2df"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FunWithSound/sounds/416703/"
+author = "FunWithSound"
+# Children at play (giggle): Three girls laughing and giggling.
+[[file]]
+path = "audio/foley/play/tuhinpaul_giggle_342838.ogg"
+url = "https://cdn.freesound.org/previews/342/342838_1313542-hq.ogg"
+sha256 = "65244c059f53a227b738dd158a5c09f6bfd42c0d5173f80b8b8c9dcc9530fac8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/tuhinpaul/sounds/342838/"
+author = "tuhinpaul"
+# Children at play (giggle): A small girl giggling and laughing.
+[[file]]
+path = "audio/foley/play/mrbriandesign_giggle_86991.ogg"
+url = "https://cdn.freesound.org/previews/86/86991_1326056-hq.ogg"
+sha256 = "6e4a70cbd796fee942a44d2a6868adf0ff7a84420a3f2ed2cedbe28f09fd5a5d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mrbriandesign/sounds/86991/"
+author = "mrbriandesign"
+# Children at play (shriek): Individual children screaming and shrieking.
+[[file]]
+path = "audio/foley/play/splicesound_screams_188213.ogg"
+url = "https://cdn.freesound.org/previews/188/188213_1480854-hq.ogg"
+sha256 = "05efc3eb5d0c63555abc6b539ce7403365b8d5e659ac19b4dd634831d6762150"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SpliceSound/sounds/188213/"
+author = "SpliceSound"
+# Children at play (romp): Children having fun, laughing and screaming.
+[[file]]
+path = "audio/foley/play/amosnews_gym_681741.ogg"
+url = "https://cdn.freesound.org/previews/681/681741_11646433-hq.ogg"
+sha256 = "ad02e40f5efcbc9edf6347c1aaadf6be3227bc5de13a95591416c57fce47cdbb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/amosnews/sounds/681741/"
+author = "amosnews"
+# Children at play (giggle): A little girl giggling softly.
+[[file]]
+path = "audio/foley/play/alucardsbride_giggle_179671.ogg"
+url = "https://cdn.freesound.org/previews/179/179671_3223507-hq.ogg"
+sha256 = "7d826aefb9dd8d0567cd534f587fbe32bf3b1821ca3ba5a70dc85539dfabed4d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AlucardsBride/sounds/179671/"
+author = "AlucardsBride"
