@@ -85,8 +85,11 @@ pub fn cuts_for(species: &str, call: &str) -> Vec<(&'static TakeFile, Cut)> {
         .collect()
 }
 
-/// Fade in and out at a cut's ends, seconds.
+/// Fade out at a cut's end, seconds ...
 const EDGE_S: f32 = 0.04;
+/// ... and in at its start: short, so the attack of a hit (cuts start a few milliseconds
+/// before it) is kept, long enough not to click.
+const EDGE_IN_S: f32 = 0.002;
 
 /// One cut of a recording, mono (a stereo recording is folded down), played `pitch` times
 /// faster than recorded, at `gain`, with short fades at its ends.
@@ -100,6 +103,7 @@ pub struct TakeSound {
     at: u64,
     len: u64,
     edge: u64,
+    edge_in: u64,
 }
 
 impl TakeSound {
@@ -135,6 +139,7 @@ impl TakeSound {
             at: 0,
             len,
             edge: ((EDGE_S * fs) as u64).min(len / 2).max(1),
+            edge_in: ((EDGE_IN_S * fs) as u64).min(len / 2).max(1),
         })
     }
 
@@ -159,7 +164,9 @@ impl Sound for TakeSound {
                 s = h.process(s);
             }
             let k = self.at + i as u64;
-            let ramp = (k.min(self.len - 1 - k) as f32 / self.edge as f32).min(1.0);
+            let ramp = (k as f32 / self.edge_in as f32)
+                .min((self.len - 1 - k) as f32 / self.edge as f32)
+                .min(1.0);
             *o = s * self.gain * ramp;
         }
         self.at += got as u64;
