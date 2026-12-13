@@ -3503,3 +3503,30 @@ fn your_home_is_heard_bought_built_and_furnished_but_not_a_strangers() {
     heard.sort();
     assert_eq!(heard, vec!["home.bought", "home.built", "home.furnished"]);
 }
+
+#[test]
+fn coming_round_robbed_is_heard_by_you_only() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    let you = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)))
+        .id();
+    let other = app.world.spawn(Transform::from_xyz(80.0, 0.0, 0.0)).id();
+    for who in [you, other] {
+        app.world.write_message(StoryEvent {
+            kind: "robbed".into(),
+            target: Some(who),
+            amount: 12.0,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let n = app
+        .world
+        .resource::<Messages<AudioCue>>()
+        .iter_current_update_messages()
+        .filter(|c| c.name == "daze.robbed")
+        .count();
+    assert_eq!(n, 1);
+}

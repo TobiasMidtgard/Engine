@@ -1,5 +1,5 @@
 //! Going down (sound only): by a campfire in the open country, birds about, the player is
-//! beaten at 3 s (robbed: they come to by the road). The world drains away under ringing ears
+//! beaten at 3 s (robbed: they come to by the road, feeling for the purse that is gone). The world drains away under ringing ears
 //! and a slowing heart, and comes back with a breath. `--death`: they die instead. `--before`:
 //! without the daze (only the fall).
 //!
@@ -75,6 +75,15 @@ fn main() {
                     "outcome.robbed"
                 }
                 .into(),
+                ..Default::default()
+            });
+        }
+        // Robbed while down: told as they wake, still in the dark.
+        if !death && (t - 7.8).abs() < 0.5 / fps {
+            app.world.write_message(StoryEvent {
+                kind: "robbed".into(),
+                target: Some(player),
+                amount: 40.0,
                 ..Default::default()
             });
         }

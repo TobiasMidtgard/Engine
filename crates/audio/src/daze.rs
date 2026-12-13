@@ -15,7 +15,9 @@ use engine_core::prelude::*;
 use engine_world::StoryEvent;
 
 use crate::aftermath::Aftermath;
+use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
+use crate::foley::Foley;
 use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound};
 
@@ -167,6 +169,42 @@ pub(crate) struct Daze {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Coming round robbed: a hand to the belt where the purse hung, once and again, the empty
+/// pouch, and a breath let out.
+pub(crate) fn robbed_sound(fs: f32, seed: u64, recordings: &mut Recordings, wait: bool) -> Foley {
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x524f_4242));
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x5055_5253),
+    };
+    // Pats on the belt: cloth and leather over the hip.
+    for at in [0.0f32, 0.32] {
+        f.burst(at, 0.05, Biquad::lowpass(fs, 380.0, 0.8), 0.35, 0.05);
+        let s = f.burst(at, 0.09, Biquad::bandpass(fs, 1_700.0, 0.9), 0.06, 0.1);
+        s.grains = 0.5;
+    }
+    // The cut strings, the pouch gone; the empty bag of a belt felt round.
+    if !rec.take(&mut f, "bag", 0.75, 0.03, 0.6) {
+        let s = f.burst(0.75, 0.4, Biquad::bandpass(fs, 2_400.0, 0.8), 0.05, 0.3);
+        s.grains = 0.7;
+    }
+    if !rec.take(&mut f, "exhale", 1.5, 0.03, 1.4) {
+        let s = f.burst(
+            1.5,
+            rng.range(0.9, 1.2),
+            Biquad::bandpass(fs, 900.0, 0.7),
+            0.04,
+            0.15,
+        );
+        s.glide = Some((1_100.0, 700.0, 0.7));
+    }
+    f.last(2.8);
+    f
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn daze_sounds(
     mut audio: ResMut<Audio>,
     settings: Res<AudioSettings>,
@@ -183,6 +221,29 @@ pub(crate) fn daze_sounds(
     state.ears = Some(ears);
     let running = audio.is_running() && settings.daze;
     for s in stories.read() {
+        if s.kind == "robbed" {
+            // You, robbed while down: heard as you come round (the game wakes you in the dark).
+            let you = s
+                .target
+                .and_then(|e| places.get(e).ok())
+                .is_some_and(|t| t.translation().distance(ears) < PLAYER_M);
+            if you && running {
+                let (fs, seed, wait) = (audio.sample_rate(), audio.next_seed(), audio.is_offline());
+                let id = audio.play_boxed(
+                    Box::new(robbed_sound(fs, seed, &mut recordings, wait)),
+                    PlayOptions::ui().gain_db(-3.0).delay(0.6),
+                );
+                if !id.is_none() {
+                    cues.write(AudioCue {
+                        voice: id,
+                        position: None,
+                        name: "daze.robbed".into(),
+                        loudness: 0.2,
+                    });
+                }
+            }
+            continue;
+        }
         if s.kind != "defeated" {
             continue;
         }
@@ -256,6 +317,18 @@ pub(crate) fn daze_sounds(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coming_round_robbed_is_a_hand_to_an_empty_belt_and_a_sigh() {
+        let fs = 48_000.0;
+        let mut rec = Recordings::default();
+        let mut f = robbed_sound(fs, 3, &mut rec, false);
+        let mut out = vec![0.0; (fs * 4.0) as usize];
+        let n = f.fill(&mut out);
+        assert!((n as f32 / fs - 2.8).abs() < 0.2, "{}", n as f32 / fs);
+        let peak = out[..n].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!(peak > 0.05 && peak < 1.0, "{peak}");
+    }
 
     #[test]
     fn the_daze_follows_the_screen_in_held_and_out() {
