@@ -796,7 +796,16 @@ pub(super) fn transitions() -> Vec<TransitionDef> {
         TransitionDef::new(SURRENDER_DOWN, SURRENDER_UP, down(), 0.5),
         TransitionDef::new(SURRENDERED, SURRENDER_UP, down(), 0.4),
         TransitionDef::new(SURRENDER_UP, "move", Condition::Finished, 0.35).inertialize(),
-        TransitionDef::new("move", BUCKET_THROW, Condition::trigger(THROW), 0.12),
+        TransitionDef::new(
+            "move",
+            BUCKET_THROW,
+            // A child skipping stones throws on the same trigger: that is its own clip.
+            Condition::All(vec![
+                Condition::trigger(THROW),
+                Condition::param(super::water::SKIP, Cmp::Lt, 0.5),
+            ]),
+            0.12,
+        ),
         TransitionDef::new(BUCKET_THROW, "move", Condition::Finished, 0.3).inertialize(),
         TransitionDef::new(SHOUTING, "move", Condition::Finished, 0.35).inertialize(),
         TransitionDef::new(SPRINGING, "move", Condition::Finished, 0.3).inertialize(),

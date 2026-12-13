@@ -3,9 +3,10 @@
 //! is up, a long-handled hoe while `hoe` is, its blade on the ground ahead of the fists
 //! (wherever the hoeing takes them); a ladle to `cook`, a kitchen knife to `chop`, a tankard
 //! and a cloth to `serve`, a staff to `watch` with, a pipe at the lips to `pipe` for a dance,
-//! a cup in the hand of anyone drinking at the inn
-//! ([`crate::build::humanoid::COOK`] and the rest). Taken up when the parameter rises,
-//! gone when it drops.
+//! a cup in the hand of anyone drinking at the inn, a rod and line to fish with (the line
+//! down from the tip to a float on the water), a boat's oars from the fists through their
+//! locks to the blades, a flat stone to skip ([`crate::build::humanoid::COOK`] and the rest).
+//! Taken up when the parameter rises, gone when it drops.
 
 use engine_core::prelude::*;
 use engine_render::{MeshRenderer, Shape, StandardMaterial};
@@ -15,7 +16,9 @@ use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
-    CHOP, COOK, HAMMER, HOE, HOLDING_CUP, MOUTH, PIPE, PIPE_DIR, PIPE_LENGTH, SERVE, WATCH,
+    CHOP, COOK, FISHING_SEATED, FISHING_STANDING, HAMMER, HOE, HOLDING_CUP, HOLDING_STONE, MOUTH,
+    OAR_OUTBOARD, OARLOCK, PIPE, PIPE_DIR, PIPE_LENGTH, ROD_BUTT, ROD_LENGTH, ROWING, SERVE,
+    SKIPPING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::grip::{GripPresets, HeldItems};
@@ -35,6 +38,15 @@ pub enum Tool {
     Pipe,
     /// A pewter cup in the right hand, drinking at the inn.
     Cup,
+    /// A fishing rod in the right fist, its line down to a float on the water (the water
+    /// lower under a boat's deck when `afloat`, than under a bank).
+    Rod {
+        afloat: bool,
+    },
+    /// A boat's two oars, from the fists through the locks.
+    Oars,
+    /// A flat stone in the right hand to skip.
+    Stone,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -46,14 +58,36 @@ pub struct WorkTool {
     gripped: bool,
 }
 
-/// A hoe's part, placed each frame from `person`'s right fist to the ground ahead; or a
-/// watchman's staff, stood upright from the ground under the fist.
+/// A long prop's part, placed each frame from `person`'s fists: a hoe's shaft and blade from
+/// the right fist to the ground ahead, a watchman's staff stood upright from the ground
+/// under the fist, a fishing line and its float, an oar's shaft and blade.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct HoePart {
     pub(crate) person: Entity,
-    blade: bool,
-    staff: bool,
+    kind: PartKind,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum PartKind {
+    HoeShaft,
+    HoeBlade,
+    Staff,
+    /// From the rod's tip to the float, which sits this far below the person's feet.
+    Line {
+        drop: f32,
+    },
+    Float {
+        drop: f32,
+    },
+    /// An oar's shaft and blade, left (0) or right (1).
+    OarShaft(usize),
+    OarBlade(usize),
+}
+
+/// How far out ahead of the rod's tip the float lies, m, and the oar blade's length and
+/// width.
+const FLOAT_AHEAD: f32 = 0.7;
+const OAR_BLADE: [f32; 2] = [0.48, 0.15];
 
 /// The hand hammer in the right hand's frame: the handle leaves the fist across it, tipped a
 /// little down (as [`crate::demo`]'s sledgehammer), the head square to it in the swing.
@@ -192,6 +226,39 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 along(-up),
             )]
         }
+        Tool::Rod { .. } => {
+            // Along the thumb out of the fist: a cork grip either side of it, the blank
+            // thinning toward the tip.
+            let a = HANDLE_AXIS.normalize();
+            let piece = |from: f32, to: f32| (GRIP + a * (from + to) * 0.5, to - from);
+            let (grip_at, grip_len) = piece(-ROD_BUTT, 0.22);
+            let (low_at, low_len) = piece(0.22, 1.3);
+            let (tip_at, tip_len) = piece(1.3, ROD_LENGTH);
+            let blank = || StandardMaterial::hex(0x3b2a1e).with_roughness(0.45);
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.0135, grip_len),
+                    StandardMaterial::hex(0xb08a5c).with_roughness(0.9),
+                    grip_at,
+                    along(a),
+                ),
+                ("hand_r", cyl(0.0075, low_len), blank(), low_at, along(a)),
+                ("hand_r", cyl(0.0042, tip_len), blank(), tip_at, along(a)),
+            ]
+        }
+        Tool::Stone => vec![(
+            "hand_r",
+            // Flat against the palm (the right palm faces the fist's -X).
+            Shape::RoundedCuboid {
+                size: [0.022, 0.06, 0.055],
+                radius: 0.009,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x85827a).with_roughness(0.85),
+            GRIP - Vec3::X * 0.03,
+            Quat::IDENTITY,
+        )],
         // The staff stands on the ground (a [`HoePart`]), not in the fist's frame.
         _ => Vec::new(),
     }
@@ -231,6 +298,14 @@ pub(crate) fn take_up_tools(
             Some(Tool::Pipe)
         } else if params.get(HOLDING_CUP) > 0.5 {
             Some(Tool::Cup)
+        } else if params.get(FISHING_STANDING) > 0.5 || params.get(FISHING_SEATED) > 0.5 {
+            Some(Tool::Rod {
+                afloat: params.get(FISHING_SEATED) > params.get(FISHING_STANDING),
+            })
+        } else if params.get(ROWING) > 0.5 {
+            Some(Tool::Oars)
+        } else if params.get(SKIPPING) > 0.5 && params.get(HOLDING_STONE) > 0.5 {
+            Some(Tool::Stone)
         } else {
             None
         };
@@ -302,7 +377,7 @@ pub(crate) fn take_up_tools(
                 }
             }
             Some(Tool::Hoe) => {
-                for (shape, material, blade) in [
+                for (shape, material, kind) in [
                     (
                         Shape::Cylinder {
                             radius: 0.016,
@@ -310,14 +385,14 @@ pub(crate) fn take_up_tools(
                             segments: 10,
                         },
                         wood(),
-                        false,
+                        PartKind::HoeShaft,
                     ),
                     (
                         Shape::Cuboid {
                             size: [0.17, 0.13, 0.008],
                         },
                         iron(),
-                        true,
+                        PartKind::HoeBlade,
                     ),
                 ] {
                     parts.push(
@@ -326,11 +401,7 @@ pub(crate) fn take_up_tools(
                                 at,
                                 GlobalTransform::from(at),
                                 MeshRenderer::new(shape, material),
-                                HoePart {
-                                    person,
-                                    blade,
-                                    staff: false,
-                                },
+                                HoePart { person, kind },
                             ))
                             .id(),
                     );
@@ -353,8 +424,7 @@ pub(crate) fn take_up_tools(
                                 ),
                                 HoePart {
                                     person,
-                                    blade: false,
-                                    staff: true,
+                                    kind: PartKind::Staff,
                                 },
                             ))
                             .id(),
@@ -396,7 +466,7 @@ pub(crate) fn take_up_tools(
                     gripped = true;
                 }
             }
-            Some(tool @ (Tool::Pipe | Tool::Cup)) => {
+            Some(tool @ (Tool::Pipe | Tool::Cup | Tool::Rod { .. } | Tool::Stone)) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
                     let attach = if bone.starts_with("hand") {
@@ -416,7 +486,78 @@ pub(crate) fn take_up_tools(
                     );
                 }
             }
+            Some(Tool::Oars) => {
+                for side in 0..2 {
+                    let [length, width] = OAR_BLADE;
+                    for (shape, kind) in [
+                        (
+                            Shape::Cylinder {
+                                radius: 0.019,
+                                height: 1.0,
+                                segments: 10,
+                            },
+                            PartKind::OarShaft(side),
+                        ),
+                        (
+                            Shape::RoundedCuboid {
+                                size: [0.014, length, width],
+                                radius: 0.006,
+                                segments: 0,
+                            },
+                            PartKind::OarBlade(side),
+                        ),
+                    ] {
+                        parts.push(
+                            commands
+                                .spawn((
+                                    at,
+                                    GlobalTransform::from(at),
+                                    MeshRenderer::new(shape, wood()),
+                                    HoePart { person, kind },
+                                ))
+                                .id(),
+                        );
+                    }
+                }
+            }
             None => {}
+        }
+        if let Some(Tool::Rod { afloat }) = want {
+            let drop = if afloat {
+                WATER_BELOW_DECK
+            } else {
+                WATER_BELOW_BANK
+            };
+            for (shape, material, kind) in [
+                (
+                    Shape::Cylinder {
+                        radius: 0.0024,
+                        height: 1.0,
+                        segments: 6,
+                    },
+                    StandardMaterial::hex(0xe6e2d6).with_roughness(0.6),
+                    PartKind::Line { drop },
+                ),
+                (
+                    Shape::Sphere {
+                        radius: 0.02,
+                        segments: 12,
+                    },
+                    StandardMaterial::hex(0xc8362a).with_roughness(0.5),
+                    PartKind::Float { drop },
+                ),
+            ] {
+                parts.push(
+                    commands
+                        .spawn((
+                            at,
+                            GlobalTransform::from(at),
+                            MeshRenderer::new(shape, material),
+                            HoePart { person, kind },
+                        ))
+                        .id(),
+                );
+            }
         }
         commands.entity(person).insert(WorkTool {
             tool: want,
@@ -426,26 +567,85 @@ pub(crate) fn take_up_tools(
     }
 }
 
-/// Where a hoe's part goes this frame: laid from its person's right fist down to the ground
-/// ahead, the blade flat there. Placed by [`crate::attach::attachment_system`] with the
-/// other held props, so no extra pass writes transforms.
+/// Where a long prop's part goes this frame (and its scale): a hoe laid from its person's
+/// right fist down to the ground ahead, the blade flat there; a staff upright through the
+/// fist; a fishing line from the rod's tip to its float on the water; an oar from the fist
+/// through its lock, the blade square in the water at the end. Placed by
+/// [`crate::attach::attachment_system`] with the other held props, so no extra pass writes
+/// transforms.
 pub(crate) fn hoe_pose(
     part: &HoePart,
     animator: &Animator,
     owner: &GlobalTransform,
-) -> Option<(DVec3, Quat)> {
+) -> Option<(DVec3, Quat, Vec3)> {
     let s = &animator.skeleton;
-    let (hand, hips) = (s.index_of("hand_r")?, s.index_of("hips")?);
-    let hand = *animator.model.get(hand)?;
-    let fist = hand.t + hand.r * GRIP;
-    let (fist, _) = animator_world(owner, Xf::from_tr(fist, Quat::IDENTITY));
+    let fist_of = |bone: &str| -> Option<DVec3> {
+        let hand = *animator.model.get(s.index_of(bone)?)?;
+        Some(animator_world(owner, Xf::from_tr(hand.t + hand.r * GRIP, Quat::IDENTITY)).0)
+    };
+    // A stretch from `a` to `b` for a unit-high cylinder.
+    let span = |a: DVec3, b: DVec3| {
+        let d = b - a;
+        let len = d.length().max(0.01);
+        (
+            (a + b) * 0.5,
+            Quat::from_rotation_arc(Vec3::Y, (d / len).as_vec3()),
+            Vec3::new(1.0, len as f32, 1.0),
+        )
+    };
+    match part.kind {
+        PartKind::Line { drop } | PartKind::Float { drop } => {
+            let hand = *animator.model.get(s.index_of("hand_r")?)?;
+            let tip = hand.t + hand.r * (GRIP + HANDLE_AXIS.normalize() * ROD_LENGTH);
+            let (tip, _) = animator_world(owner, Xf::from_tr(tip, Quat::IDENTITY));
+            let water = owner.translation().y - drop as f64;
+            let ahead = (owner.rotation() * Vec3::NEG_Z).as_dvec3();
+            let ahead = DVec3::new(ahead.x, 0.0, ahead.z).normalize_or_zero();
+            let float = DVec3::new(tip.x, water, tip.z) + ahead * FLOAT_AHEAD as f64;
+            return Some(if matches!(part.kind, PartKind::Float { .. }) {
+                (float + DVec3::Y * 0.006, Quat::IDENTITY, Vec3::ONE)
+            } else {
+                span(tip, float)
+            });
+        }
+        PartKind::OarShaft(side) | PartKind::OarBlade(side) => {
+            let fist = fist_of(if side == 0 { "hand_l" } else { "hand_r" })?;
+            let lock = OARLOCK * Vec3::new(if side == 0 { -1.0 } else { 1.0 }, 1.0, 1.0);
+            let (lock, _) =
+                animator_world(owner, Xf::from_tr(lock / owner.scale(), Quat::IDENTITY));
+            let axis = (lock - fist).normalize_or_zero();
+            let handle = fist - axis * 0.1;
+            let end = lock + axis * OAR_OUTBOARD as f64;
+            let blade = OAR_BLADE[0] as f64;
+            return Some(if matches!(part.kind, PartKind::OarShaft(_)) {
+                span(handle, end - axis * blade * 0.8)
+            } else {
+                // Square to the stroke: flat across the oar, upright.
+                let y = axis.as_vec3();
+                let x = y.cross(Vec3::Y).normalize_or_zero();
+                let z = x.cross(y);
+                (
+                    end - axis * blade * 0.5,
+                    Quat::from_mat3(&Mat3::from_cols(x, y, z)).normalize(),
+                    Vec3::ONE,
+                )
+            });
+        }
+        _ => {}
+    }
+    let hips = s.index_of("hips")?;
+    let fist = fist_of("hand_r")?;
     let (hips, _) = animator_world(owner, *animator.model.get(hips)?);
     let ground = owner.translation().y + 0.01;
-    if part.staff {
+    if part.kind == PartKind::Staff {
         // Upright through the fist, its foot by the ground under it (the watchman's fist is
         // about 1.12 m up).
         let top = fist + DVec3::Y * STAFF_UP as f64;
-        return Some((top - DVec3::Y * STAFF_LENGTH as f64 * 0.5, Quat::IDENTITY));
+        return Some((
+            top - DVec3::Y * STAFF_LENGTH as f64 * 0.5,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        ));
     }
     // Ahead, swung a little toward where the fists are.
     let ahead = (owner.rotation() * Vec3::NEG_Z).as_dvec3();
@@ -458,7 +658,7 @@ pub(crate) fn hoe_pose(
     let d = (reach * reach - h * h).max(0.04).sqrt();
     let edge = DVec3::new(fist.x, ground, fist.z) + out * d;
     let axis = (edge - fist).normalize_or_zero();
-    Some(if part.blade {
+    Some(if part.kind == PartKind::HoeBlade {
         let side = out.cross(DVec3::Y).normalize_or_zero();
         let back = -out;
         let up = side.cross(back);
@@ -466,12 +666,14 @@ pub(crate) fn hoe_pose(
         (
             edge + back * 0.065 + DVec3::Y * 0.006,
             Quat::from_mat3(&m.as_mat3()).normalize(),
+            Vec3::ONE,
         )
     } else {
         let top = fist - axis * HOE_TOP as f64;
         (
             (top + edge) * 0.5,
             Quat::from_rotation_arc(Vec3::Y, axis.as_vec3()),
+            Vec3::ONE,
         )
     })
 }

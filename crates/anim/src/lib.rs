@@ -49,6 +49,7 @@ pub mod talk;
 pub mod tools;
 pub mod validate;
 pub mod warp;
+pub mod water;
 pub mod wounds;
 pub mod xform;
 
@@ -119,6 +120,7 @@ impl Plugin for AnimationPlugin {
             .init_resource::<grip::GripPresets>()
             .init_resource::<ik::IkSurfaces>()
             .init_resource::<ragdoll::RagdollDefs>()
+            .init_resource::<water::Throws>()
             .init_asset::<SkinnedMesh>()
             // Written and read here; registering them again is a no-op with WorldPlugin.
             .add_message::<AnimationTrigger>()
@@ -205,6 +207,10 @@ impl Plugin for AnimationPlugin {
                 // After the game's logic set the merrymaking, before the graph plays it.
                 merry::ease_merry.in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),
+                // By the water: a throw empties the skipper's hand before the easing reads it.
+                (water::play_water, water::ease_water)
+                    .chain()
+                    .in_set(AnimSet::Setup),
                 animator::evaluate_animators.in_set(AnimSet::Graph),
                 fur_coat::export_fur_coats.after(AnimSet::Graph),
                 // After the graph so the events it fires aren't cleared before they are

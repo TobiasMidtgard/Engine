@@ -59,7 +59,7 @@ pub(super) struct HandGoal {
 /// The `side` hand bone's model rotation for fingers along `fingers` and the palm facing
 /// `palm` (the bone runs down its −Y to the fingers; the left palm faces its +X, the right
 /// its −X, as a fist holds a tankard).
-fn hand_frame(side: usize, fingers: Vec3, palm: Vec3) -> Quat {
+pub(super) fn hand_frame(side: usize, fingers: Vec3, palm: Vec3) -> Quat {
     let f = fingers.normalize();
     let p = (palm - f * f.dot(palm)).normalize();
     let x = -p * S[side];
@@ -83,12 +83,29 @@ pub(super) fn solved(
             local[i].t = x.t;
         }
     }
+    ik_arms(s, &mut local, goals);
+    BONES
+        .iter()
+        .map(|&name| {
+            let mut x = local[s.bone(name)];
+            x.t = Vec3::ZERO;
+            (name, x)
+        })
+        .collect()
+}
+
+/// Put each arm of `goals` (given the model frames of `local`) where it says by IK, in place.
+pub(super) fn ik_arms(
+    s: &Skeleton,
+    local: &mut [Xf],
+    goals: impl Fn(&[Xf]) -> [Option<HandGoal>; 2],
+) {
     let mut model = s.rest_model.clone();
-    s.to_model(&local, &mut model);
+    s.to_model(local, &mut model);
     let goals = goals(&model);
     let mut edit = PoseEdit {
         skeleton: s,
-        local: &mut local,
+        local,
         model: &mut model,
     };
     for (side, goal) in goals.into_iter().enumerate() {
@@ -109,14 +126,6 @@ pub(super) fn solved(
         );
         edit.set_model_rotation(hand, hand_frame(side, g.fingers, g.palm));
     }
-    BONES
-        .iter()
-        .map(|&name| {
-            let mut x = local[s.bone(name)];
-            x.t = Vec3::ZERO;
-            (name, x)
-        })
-        .collect()
 }
 
 /// The bones the clips key.

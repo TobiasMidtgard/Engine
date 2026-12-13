@@ -35,6 +35,7 @@ mod inn;
 mod merry;
 mod talk;
 mod trades;
+mod water;
 mod wounded;
 pub use acts::{
     BUCKET_THROW, CARRY, HANDS_UP, SHOUT, SHOUTING, SPRING, SPRINGING, SURRENDER, SURRENDER_DOWN,
@@ -58,6 +59,12 @@ pub use trades::{
     BENCH_AHEAD, BENCH_HEIGHT, CHOP, CHOPPING, COOK, COOKING, COUNTER_HEIGHT, KNEEL_TO_MOURN,
     KNEEL_TO_PRAY, MOURN, MOURN_HAND, MOURNING, POT, PRAY, PRAYING, RISE_FROM_MOURNING,
     RISE_FROM_PRAYER, SELL, SELLING, SERVE, SERVING, STALL_EDGE, WATCH, WATCHING,
+};
+pub use water::{
+    FISH, FISHING_SEATED, FISHING_STANDING, HAUL, HAULING, HOLDING_STONE, IN_BOAT, OAR_INBOARD,
+    OAR_OUTBOARD, OARLOCK, REEL_CLIP, ROD_BUTT, ROD_LENGTH, ROPE_HEIGHT, ROPE_X, ROW, ROWING,
+    SIT_EDGE, SITTING, SITTING_EDGE, SKIP, SKIP_PICKED, SKIP_RELEASE, SKIP_THROW_CLIP, SKIPPING,
+    WATER, WATER_BELOW_BANK, WATER_BELOW_DECK,
 };
 pub use wounded::{
     BANDAGE, BANDAGE_SECS, BANDAGE_TIED, BANDAGING, CLUTCH, DEAD_SLUMPED, DYING, DYING_SECS,
@@ -4424,6 +4431,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(fright::clips(s))
     .chain(merry::clips(s))
     .chain(inn::clips(s))
+    .chain(water::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4772,6 +4780,9 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = merry::layer(leaning);
     // At the inn: a drunk's sway, a cup in hand, singing, cheering, a toast.
     let leaning = inn::layers(leaning);
+    // By the water: fishing, sitting on the bank or in a boat, rowing, hauling a ferry,
+    // skipping stones.
+    let leaning = water::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

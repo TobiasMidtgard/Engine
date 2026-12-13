@@ -179,7 +179,7 @@ pub(crate) fn attachment_system(
     mut hoes: Query<(&HoePart, &mut Transform, &mut GlobalTransform), Without<BoneAttachment>>,
 ) {
     for (part, mut t, mut gt) in &mut hoes {
-        let Some((pos, rot)) = characters
+        let Some((pos, rot, scale)) = characters
             .get(part.person)
             .ok()
             .and_then(|(animator, owner, ..)| hoe_pose(part, animator, &owner))
@@ -188,6 +188,7 @@ pub(crate) fn attachment_system(
         };
         t.translation = pos;
         t.rotation = rot;
+        t.scale = scale;
         *gt = GlobalTransform::from(*t);
     }
     for (attach, mut t, mut gt) in &mut q {

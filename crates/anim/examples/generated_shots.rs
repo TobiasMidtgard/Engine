@@ -45,6 +45,11 @@
 //!   Stills (`wide`, `table`, `drunk`, `brawl`, `cheer`, `down`) at their own moments, or with
 //!   `INN_FILM=1` frames at 30 fps; `INN_OFF=1` sets no parameters and sends no punches (as
 //!   before the module played them).
+//! * `water`: by the water with the same people: one fishes from the bank, one sits on its
+//!   edge, a child skips stones, one rows a boat, one fishes from another, one hauls a rope
+//!   ferry across. Stills at their own moments, or with `WATER_FILM=1` frames at 30 fps;
+//!   `WATER_OFF=1` sets no parameters and sends no triggers (as before the module played
+//!   them).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -406,6 +411,10 @@ fn main() {
     }
     if mode == "inn" {
         inn(&models, &out, width, height);
+        return;
+    }
+    if mode == "water" {
+        water(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -1693,6 +1702,326 @@ fn inn(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32)
                         fb + back * -0.4 + DVec3::Y * 0.2,
                     )
                 }
+            };
+            // Framed for 16:9: back off for a narrower picture.
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Boxes (size, centre, colour) laid out in a frame at `at` turned `yaw` about up; floors
+/// (`walk`) are surfaces for the feet to stand on.
+fn boxes(s: &mut Stage, at: DVec3, yaw: f32, walk: bool, parts: &[([f32; 3], DVec3, u32)]) {
+    let r = Quat::from_rotation_y(yaw);
+    for &(size, c, colour) in parts {
+        let t = Transform::from_translation(at + (r * c.as_vec3()).as_dvec3()).with_rotation(r);
+        let e = s
+            .app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(
+                    Shape::Cuboid { size },
+                    StandardMaterial::hex(colour).with_roughness(0.85),
+                ),
+            ))
+            .id();
+        if walk {
+            s.app
+                .world
+                .entity_mut(e)
+                .insert(engine_anim::ik::IkSurface {
+                    shape: engine_anim::ik::IkShape::Box,
+                    half_extents: size.map(|x| x * 0.5),
+                    surface: 0,
+                });
+        }
+    }
+}
+
+/// An open rowing boat along its frame's z: boards at `deck`, sides and ends up to the
+/// gunwale, a thwart to sit on amidships.
+fn rowboat(s: &mut Stage, at: DVec3, yaw: f32, deck: f64) {
+    let (len, wid, wall) = (3.4f32, 1.4f32, 0.3f32);
+    let side = 0x5a3d26;
+    let gun = deck + wall as f64;
+    boxes(
+        s,
+        at,
+        yaw,
+        true,
+        &[([wid, 0.1, len], DVec3::new(0.0, deck - 0.05, 0.0), 0x6e5034)],
+    );
+    boxes(
+        s,
+        at,
+        yaw,
+        false,
+        &[
+            (
+                [0.05, gun as f32, len],
+                DVec3::new(wid as f64 * 0.5, gun * 0.5, 0.0),
+                side,
+            ),
+            (
+                [0.05, gun as f32, len],
+                DVec3::new(-wid as f64 * 0.5, gun * 0.5, 0.0),
+                side,
+            ),
+            (
+                [wid, gun as f32, 0.05],
+                DVec3::new(0.0, gun * 0.5, len as f64 * 0.5),
+                side,
+            ),
+            (
+                [wid, gun as f32, 0.05],
+                DVec3::new(0.0, gun * 0.5, -len as f64 * 0.5),
+                side,
+            ),
+            (
+                [wid, 0.05, 0.26],
+                DVec3::new(0.0, deck + 0.42, 0.06),
+                0x7a5a3a,
+            ),
+        ],
+    );
+}
+
+fn water(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        FISH, HAUL, IN_BOAT, ROPE_HEIGHT, ROPE_X, ROW, SIT_EDGE, SKIP, WATER_BELOW_BANK,
+        WATER_BELOW_DECK,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("WATER_OFF").is_ok();
+    let film = std::env::var("WATER_FILM").is_ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(80 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    // The water at the stage's ground (just over it), the bank a slab behind z = 0 standing
+    // out of it.
+    let bank = WATER_BELOW_BANK as f64;
+    let deck = WATER_BELOW_DECK as f64;
+    let wt = Transform::from_xyz(0.0, 0.004, 20.0);
+    s.app.world.spawn((
+        wt,
+        GlobalTransform::from(wt),
+        MeshRenderer::new(
+            Shape::Plane {
+                size: [80.0, 40.0],
+                subdivisions: 1,
+            },
+            StandardMaterial::hex(0x2c4a50).with_roughness(0.12),
+        ),
+    ));
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            (
+                [40.0, bank as f32, 12.0],
+                DVec3::new(0.0, bank * 0.5, -6.0),
+                0x6b6250,
+            ),
+            // A grassy top.
+            (
+                [40.0, 0.02, 11.9],
+                DVec3::new(0.0, bank + 0.01, -6.05),
+                0x4f5a34,
+            ),
+        ],
+    );
+    let toward_water = std::f32::consts::PI;
+    let fisher = spawn(&mut s, 3, DVec3::new(-2.6, bank, -0.3), toward_water + 0.25);
+    let sitter = spawn(&mut s, 2, DVec3::new(-1.1, bank, 0.0), toward_water);
+    let skipper = spawn(&mut s, 11, DVec3::new(0.4, bank, -0.2), toward_water - 0.5);
+    // A rowing boat along x, its rower facing the stern (-x).
+    let row_at = DVec3::new(2.4, 0.0, 2.6);
+    rowboat(&mut s, row_at, std::f32::consts::FRAC_PI_2, deck);
+    let rower = spawn(
+        &mut s,
+        1,
+        row_at + DVec3::new(0.0, deck, 0.0),
+        std::f32::consts::FRAC_PI_2,
+    );
+    // Another out on the left along z, its fisher sitting side-on over the gunwale.
+    let boat_at = DVec3::new(-3.2, 0.0, 3.4);
+    rowboat(&mut s, boat_at, 0.2, deck);
+    let boat_fisher = spawn(
+        &mut s,
+        5,
+        boat_at + DVec3::new(0.0, deck, 0.0),
+        -std::f32::consts::FRAC_PI_2 + 0.2,
+    );
+    // A rope ferry: a punt crossing out from the bank along z under a rope from a post on
+    // the bank, its hauler facing out across (toward the camera) with the rope at its right.
+    let ferry_at = DVec3::new(7.0, 0.0, 3.0);
+    boxes(
+        &mut s,
+        ferry_at,
+        0.0,
+        true,
+        &[(
+            [1.8, 0.12, 2.8],
+            DVec3::new(0.0, deck - 0.06, 0.0),
+            0x6e5034,
+        )],
+    );
+    boxes(
+        &mut s,
+        ferry_at,
+        0.0,
+        false,
+        &[
+            (
+                [0.06, 0.22, 2.8],
+                DVec3::new(0.9, deck + 0.05, 0.0),
+                0x5a3d26,
+            ),
+            (
+                [0.06, 0.22, 2.8],
+                DVec3::new(-0.9, deck + 0.05, 0.0),
+                0x5a3d26,
+            ),
+        ],
+    );
+    let rope_y = deck + ROPE_HEIGHT as f64;
+    let rope_x = ferry_at.x - ROPE_X as f64;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            (
+                [0.024, 0.024, 30.0],
+                DVec3::new(rope_x, rope_y, 14.4),
+                0xb59a6a,
+            ),
+            (
+                [0.16, 1.4, 0.16],
+                DVec3::new(rope_x, bank + 0.7, -0.7),
+                0x4a3320,
+            ),
+        ],
+    );
+    let hauler = spawn(
+        &mut s,
+        6,
+        ferry_at + DVec3::new(0.0, deck, 0.0),
+        std::f32::consts::PI,
+    );
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let secs = 9.0;
+    let stills = [
+        ("wide", 3.0),
+        ("bank", 4.9),
+        ("fish", 2.5),
+        ("strike", 4.25),
+        ("reel", 5.9),
+        ("edge", 3.2),
+        ("skip", 1.8),
+        ("stoop", 2.65),
+        ("skip_set", 1.35),
+        ("skip_follow", 2.1),
+        ("row1", 4.0),
+        ("row2", 4.9),
+        ("boat_fish", 3.6),
+        ("boat_strike", 6.6),
+        ("haul", 3.0),
+        ("haul2", 3.4),
+    ];
+    let frames = (secs / STEP).round() as usize;
+    let throws = [1.0, 4.6, 8.0];
+    let reels = [(4.0, fisher), (6.4, boat_fisher)];
+    for f in 0..=frames {
+        if !off {
+            set(&mut s, fisher, FISH, 1.0);
+            set(&mut s, sitter, SIT_EDGE, 1.0);
+            set(&mut s, skipper, SKIP, 1.0);
+            set(&mut s, rower, ROW, 1.0);
+            set(&mut s, rower, IN_BOAT, 1.0);
+            set(&mut s, boat_fisher, FISH, 1.0);
+            set(&mut s, boat_fisher, IN_BOAT, 1.0);
+            set(&mut s, hauler, HAUL, 1.0);
+            let now = |at: f64| f == (at / STEP).round() as usize;
+            for at in throws {
+                if now(at) {
+                    s.app.world.write_message(AnimationTrigger {
+                        entity: skipper,
+                        name: "throw".into(),
+                    });
+                }
+            }
+            for (at, e) in reels {
+                if now(at) {
+                    s.app.world.write_message(AnimationTrigger {
+                        entity: e,
+                        name: "reel".into(),
+                    });
+                }
+            }
+        }
+        s.app.update();
+        if film && f % 2 == 0 {
+            s.shoot(
+                &out.join(format!("water_{:03}.png", f / 2)),
+                DVec3::new(0.6, 2.6, 10.5),
+                DVec3::new(0.6, 0.7, 0.8),
+            );
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if f != (at / STEP).round() as usize {
+                continue;
+            }
+            let near = |s: &Stage, e: Entity, side: DVec3, up: f64, look: f64| {
+                let p = s.at(e);
+                (p + side + DVec3::Y * up, p + DVec3::Y * look)
+            };
+            let (eye, target) = match name {
+                "wide" => (DVec3::new(0.6, 2.6, 10.5), DVec3::new(0.6, 0.7, 0.8)),
+                // Along the bank from the water off its left end, the boats beyond.
+                "bank" => (DVec3::new(-7.4, 1.7, 5.2), DVec3::new(-0.4, 0.8, 0.6)),
+                // From down the bank, the rod out over the water.
+                "fish" | "strike" | "reel" => near(&s, fisher, DVec3::new(2.6, 0.0, 2.6), 1.2, 1.5),
+                "edge" => near(&s, sitter, DVec3::new(1.4, 0.0, 2.6), 0.5, 0.35),
+                "skip" | "stoop" | "skip_set" | "skip_follow" => {
+                    near(&s, skipper, DVec3::new(0.6, 0.0, 3.2), 0.6, 0.7)
+                }
+                // From off the beam, the oars swept.
+                "row1" | "row2" => near(&s, rower, DVec3::new(-2.6, 0.0, 3.4), 2.0, 0.5),
+                "boat_fish" | "boat_strike" => {
+                    near(&s, boat_fisher, DVec3::new(3.2, 0.0, 2.6), 1.3, 1.0)
+                }
+                _ => near(&s, hauler, DVec3::new(0.6, 0.0, 3.8), 0.6, 1.1),
             };
             // Framed for 16:9: back off for a narrower picture.
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)

@@ -557,6 +557,21 @@ compresses and stretches.
   the eased `swaying`): the right foot lurches long across the line, the left catches it out
   wide, the hips swing and roll and the arms hang out for balance. `generated_shots inn <rocketbox dir>` films a table, a drunk, a brawl and its
   ring (`INN_OFF`, `INN_FILM`).
+- **By the water (`water.rs`, `build/humanoid/water.rs`).** The NPC module's waterside, boats
+  and ferries set `fish`, `sit_edge`, `skip`, `row`, `haul` and `in_boat` (0 or 1) and send
+  `reel` and `throw`; the module eases its own copies, fishing standing at the bank or seated
+  in a boat (`in_boat`). A fisher holds a rod (`tools::Tool::Rod`) out over the water in
+  both fists by IK, the left up the rod from the right, jigging it now and then; the line
+  runs from the tip to a red float on the water (0.4 m under a bank, 0.25 m under a deck).
+  `reel` strikes the rod up near upright, pumps it twice against the fish and lowers it
+  again. On the bank's edge the legs hang over and swing in turn, leaning back on the hands.
+  A rower sits facing the stern and pulls the oars (`Tool::Oars`, each from the fist through
+  its lock at `OARLOCK`) from the catch in to the ribs, the blades in the water on the drive
+  and lifted clear on the recovery. A ferry hauler pulls the rope at its right hand over
+  hand. A child skipping holds a flat stone (`Tool::Stone`); `throw` crouches, draws it back
+  low, whips it round flat at hip height, lets go ahead (`stone_release`), follows through,
+  and stoops for the next, empty-handed until it picks it up. `generated_shots water <rocketbox dir>`
+  films all six (`WATER_OFF`, `WATER_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
