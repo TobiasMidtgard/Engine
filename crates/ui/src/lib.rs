@@ -356,6 +356,7 @@ fn register_types(app: &mut App) {
     .register_component::<gilt::GiltSmoke>("A dark band behind gilt words (paint: gilt_smoke): fade (-1 left, 1 right, 0 all round), alpha, rule (1 top, 2 foot).")
     .register_component::<gilt::GiltCompass>("The heading as a fine gold line (paint: gilt_compass): fov_deg, tracked (data path of the followed quest's title).")
     .register_component::<gilt::GiltSlot>("A spell or ability bar slot (paint: gilt_slot): bind (data path of the slot: icon, key, cooldown, total, flash, short, held; prefix.count hides later slots).")
+    .register_component::<gilt::GiltKey>("A key in a gilt diamond (paint: gilt_key): key (its words).")
     .register_component::<gilt::GiltCast>("The name of the spell just cast over a bar (paint: gilt_cast): bind (the bar's data prefix), slots.")
     .register_component::<gilt::GiltMinimap>("The local map round the player in a gold ring (paint: gilt_minimap): span_m across, tracked.")
     .register_component::<hud::GrappleSight>("Grapple sight (paint: grapple_sight): bind ($GrappleAim) to Movement's grapple aim; turn $GrappleReticle.enabled off when you draw it.")

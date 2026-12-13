@@ -1547,23 +1547,40 @@ fn paint_slot(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     // The key on the foot: a diamond holding its numeral.
     if !s.key.is_empty() {
         let at = Vec2::new(c.x, r.y + r.h + 1.0 * px);
-        let d = 12.5 * px;
-        diamond_fill(ctx, at, d + 1.5 * px, Color::hexa(0x000000a0));
-        diamond_fill(ctx, at, d, umber());
-        diamond_line(ctx, at, d, 1.2 * px, edge);
-        let spec = serif(
-            &s.key,
-            15.0 * px,
-            700,
-            if empty {
-                tan().with_alpha(0.6)
-            } else {
-                bright()
-            },
-        );
-        let size = ctx.measure(&spec);
-        ctx.label(&spec, at - size * 0.5 + Vec2::new(0.0, 0.5 * px));
+        let words = if empty {
+            tan().with_alpha(0.6)
+        } else {
+            bright()
+        };
+        key_diamond(ctx, at, 12.5 * px, &s.key, edge, words);
     }
+}
+
+/// A key's words in a small dark diamond with a gold edge, of half-diagonal `d` at `at`.
+pub fn key_diamond(ctx: &mut DrawCtx, at: Vec2, d: f32, key: &str, edge: Color, words: Color) {
+    let px = ctx.px;
+    diamond_fill(ctx, at, d + 1.5 * px, Color::hexa(0x000000a0));
+    diamond_fill(ctx, at, d, umber());
+    diamond_line(ctx, at, d, 1.2 * px, edge);
+    let spec = serif(key, d * 1.2, 700, words);
+    let size = ctx.measure(&spec);
+    ctx.label(&spec, at - size * 0.5 + Vec2::new(0.0, 0.5 * px));
+}
+
+/// A key in a gilt diamond (`paint: "gilt_key"`): an answer's number, a shortcut.
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GiltKey {
+    pub key: String,
+}
+
+fn paint_key(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
+    let Some(k) = world.get::<GiltKey>(e).cloned() else {
+        return;
+    };
+    let r = ctx.rect;
+    let d = r.w.min(r.h) * 0.5 - 2.0 * ctx.px;
+    key_diamond(ctx, r.center(), d, &k.key, gold(), bright());
 }
 
 /// The name of the spell just cast over a bar (`paint: "gilt_cast"`): the slot under `bind`
@@ -1612,6 +1629,7 @@ fn paint_cast(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
 pub fn add_painters(p: &mut Painters) {
     p.add("gilt_slot", paint_slot);
     p.add("gilt_cast", paint_cast);
+    p.add("gilt_key", paint_key);
     p.add("gilt_portrait", paint_portrait);
     p.add("gilt_bar", paint_bar);
     p.add("gilt_diamond", paint_diamond);

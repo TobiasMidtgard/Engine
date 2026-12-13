@@ -349,6 +349,32 @@ pub fn restyled() -> Theme {
             ),
         )
     });
+    // A conversation's answers (used without `list_item` in gilt): no rule under each one,
+    // only the chosen one boxed like the menu's chosen row.
+    patch("choice", &|c| {
+        c.base.merge(
+            &s().row()
+                .align_items(Align::Center)
+                .gap(14.0)
+                .padding([8.0, 18.0, 8.0, 14.0])
+                .radius(Corners::all(0.0))
+                .border(1.0, Color::TRANSPARENT)
+                .background(Color::TRANSPARENT)
+                .color(Colors::text_dim())
+                .transition(0.12),
+        );
+        c.hover.merge(
+            &s().background(Fill::Linear {
+                from: Color::hexa(0x2c200ee6),
+                to: Color::hexa(0x00000000),
+                angle_deg: 0.0,
+            })
+            .frame(row_frame().tint(Color::WHITE.with_alpha(0.6)))
+            .color(Colors::text()),
+        );
+        c.focused.merge(&selected_row());
+        c.selected.merge(&selected_row());
+    });
     patch("hud_panel", &|c| {
         c.base.merge(
             &plain().merged(

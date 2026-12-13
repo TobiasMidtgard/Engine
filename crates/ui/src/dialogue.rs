@@ -615,6 +615,23 @@ fn build(world: &World, st: &DialogueScreen) -> El {
             })
             .pick(Pick::Block)
     }));
+    if crate::kit::active(world) == crate::kit::Preset::Meridian {
+        // Gilt: a second, shorter shade, so the words read on a bright day (the UI blends
+        // in linear light, where one veil reads pale).
+        root = root.child(El::new().with_style(|s| {
+            s.position(Position::Absolute)
+                .left(0.0)
+                .right(0.0)
+                .bottom(0.0)
+                .height(440.0)
+                .background(Fill::Linear {
+                    from: Color::hexa(0x05040300),
+                    to: Color::hexa(0x050403d0),
+                    angle_deg: 90.0,
+                })
+                .pick(Pick::Ignore)
+        }));
+    }
 
     // The text box.
     let accent = speaker.color;
@@ -623,20 +640,40 @@ fn build(world: &World, st: &DialogueScreen) -> El {
         .class("row")
         .with_style(|s| s.gap(12.0).align_items(Align::End))
         .child_opt(gilt_name.then(|| {
-            El::icon("gilt_bullet_diamond")
-                .with_style(|s| s.size(20.0, 20.0).margin([0.0, -4.0, 5.0, 0.0]))
+            // The gilt look: the speaker's diamond and star, as the quest tracker's.
+            El::icon("gilt_quest")
+                .with_style(|s| s.size(34.0, 34.0).margin([0.0, -2.0, 0.0, 0.0]))
                 .pick_ignore()
         }))
-        .child(
+        .child(if gilt_name {
+            El::text(speaker.name.clone())
+                .text_style(|t| t.nowrap().shadow())
+                .with_style(|s| {
+                    s.font_size(31.0)
+                        .font_family(crate::text::BOOK_FONT)
+                        .font_weight(700)
+                        .color(crate::gilt::gold_light())
+                })
+        } else {
             El::text(speaker.name.clone())
                 .text_style(|t| t.bold().color(accent.lerp(Color::WHITE, 0.2)).nowrap())
-                .with_style(|s| s.font_size(24.0)),
-        )
+                .with_style(|s| s.font_size(24.0))
+        })
         .child_opt((!speaker.title.is_empty()).then(|| {
-            El::text(speaker.title.clone())
+            let title = El::text(speaker.title.clone())
                 .class("caption")
                 .text_style(|t| t.nowrap())
-                .with_style(|s| s.margin([0.0, 0.0, 3.0, 0.0]))
+                .with_style(|s| s.margin([0.0, 0.0, 3.0, 0.0]));
+            if gilt_name {
+                title.text_style(|t| t.italic()).with_style(|s| {
+                    s.font_size(18.0)
+                        .font_family(crate::text::BOOK_FONT)
+                        .color(crate::gilt::tan())
+                        .margin([0.0, 0.0, 4.0, 0.0])
+                })
+            } else {
+                title
+            }
         }))
         .child(El::new().class("spacer"))
         .child_opt((!st.log_open).then(|| {
@@ -672,7 +709,11 @@ fn build(world: &World, st: &DialogueScreen) -> El {
         for (n, (i, c)) in choices.iter().enumerate() {
             let seen = st.seen.contains(&(st.node.clone(), *i));
             let mut row = El::new()
-                .class("list_item choice")
+                .class(if gilt_name {
+                    "choice"
+                } else {
+                    "list_item choice"
+                })
                 .id(format!("choice:{n}"))
                 .on_click(format!("dialogue.choose:{i}"))
                 .with_style(|s| {
@@ -680,13 +721,55 @@ fn build(world: &World, st: &DialogueScreen) -> El {
                         .translate([0.0, 8.0])
                         .transition(0.18 + n as f32 * 0.06)
                 })
-                .child(
+                .child(if gilt_name {
+                    // The answer's number in a gilt diamond.
+                    El::new()
+                        .paint("gilt_key")
+                        .attach(
+                            "GiltKey",
+                            &crate::gilt::GiltKey {
+                                key: (n + 1).to_string(),
+                            },
+                        )
+                        .with_style(|s| s.size(32.0, 32.0))
+                        .pick_ignore()
+                } else {
                     El::text((n + 1).to_string())
                         .class("kbd")
                         .text_style(|t| t.nowrap())
-                        .pick_ignore(),
-                );
+                        .pick_ignore()
+                });
             match (&c.tag, c.chance) {
+                (Some(tag), Some(chance)) if gilt_name => {
+                    // A gilt check: the skill in gold small capitals and the odds in their
+                    // colour, on umber inside a gold hairline.
+                    let col = odds_color(chance, p);
+                    row = row.child(
+                        El::new()
+                            .class("row")
+                            .id(format!("choice_odds:{n}"))
+                            .with_style(|s| {
+                                s.gap(8.0)
+                                    .padding([3.0, 10.0])
+                                    .align_items(Align::Center)
+                                    .background(Color::hexa(0x1a1309e8))
+                                    .border(1.0, crate::gilt::gold().with_alpha(0.55))
+                            })
+                            .child(
+                                El::text(tag.to_uppercase())
+                                    .text_style(|t| t.bold().nowrap())
+                                    .with_style(|s| {
+                                        s.font_size(13.0).color(crate::gilt::gold_light())
+                                    }),
+                            )
+                            .child(
+                                El::text(format!("{:.0}%", chance * 100.0))
+                                    .text_style(|t| t.bold().nowrap().tabular())
+                                    .with_style(move |s| s.font_size(14.0).color(col)),
+                            )
+                            .pick_ignore(),
+                    );
+                }
                 (Some(tag), Some(chance)) => {
                     let col = odds_color(chance, p);
                     row = row.child(
@@ -725,7 +808,7 @@ fn build(world: &World, st: &DialogueScreen) -> El {
             let ends = c.next.is_none() && (!c.is_check() || c.fail.is_none());
             let words = El::text(c.text.clone())
                 .text_style(|t| if seen { t.color(p.text_faint) } else { t })
-                .with_style(|s| s.font_size(19.0))
+                .with_style(move |s| s.font_size(if gilt_name { 21.0 } else { 19.0 }))
                 .pick_ignore();
             row = if c.parts.is_empty() {
                 row.child(words.with_style(|s| s.grow(1.0).shrink(1.0)))
@@ -753,7 +836,15 @@ fn build(world: &World, st: &DialogueScreen) -> El {
                         .pick_ignore(),
                 );
             }
-            if ends {
+            if ends && gilt_name {
+                // Ends the conversation: the gilt door, small and quiet.
+                row = row.child(
+                    El::icon("gilt_exit")
+                        .icon_tint(crate::gilt::tan().with_alpha(0.7))
+                        .with_style(|s| s.size(18.0, 18.0))
+                        .pick_ignore(),
+                );
+            } else if ends {
                 row = row.child(El::text("End").class("caption").pick_ignore());
             }
             list = list.child(row);
