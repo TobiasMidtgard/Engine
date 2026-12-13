@@ -19,7 +19,7 @@ use engine_kit::pieces::{crossings as spans, layers, sump as mats, water as raft
 use engine_kit::{KitPiece, Style};
 
 use crate::shots::{ShotScript, Step};
-use crate::shots_kit::{hold_hour, kit, lake, part, viewport_only};
+use crate::shots_kit::{hold_hour, kit, lake, part, part_at, viewport_only};
 use crate::shots_vantress::{hash, rope_line};
 
 const L: Style = Style::Lacquer;
@@ -392,6 +392,60 @@ fn facing(i: i32, j: i32) -> u8 {
     }
 }
 
+/// Weather and paint: the tints (times the albedo) that the houses of one model come in, so a
+/// ward built of a dozen models is not of a dozen colours. Soot, a warm wash, a cool one, tar,
+/// ochre, algae.
+const TINTS: [[f32; 3]; 7] = [
+    [1.0, 1.0, 1.0],
+    [0.8, 0.79, 0.78],
+    [1.06, 0.98, 0.88],
+    [0.88, 0.94, 1.0],
+    [0.66, 0.65, 0.64],
+    [0.96, 0.88, 0.76],
+    [0.82, 0.9, 0.82],
+];
+
+/// Tints the model under `root` with `TINTS[k]`: a tinted copy of each of its materials,
+/// shared by every model of that kind and tint (the meshes stay shared as they are).
+fn tint(world: &mut World, root: Entity, k: usize) {
+    let k = k % TINTS.len();
+    if k == 0 {
+        return;
+    }
+    let rgb = TINTS[k];
+    let mut stack = vec![root];
+    let mut drawn = Vec::new();
+    while let Some(e) = stack.pop() {
+        if let Some(children) = world.get::<Children>(e) {
+            stack.extend(children.iter());
+        }
+        if let Some(r) = world.get::<MeshRenderer>(e) {
+            drawn.push((e, r.material.clone()));
+        }
+    }
+    for (e, material) in drawn {
+        let mut all = world.resource_mut::<Assets<StandardMaterial>>();
+        let (key, base) = match &material {
+            MaterialRef::Asset(key) => (format!("{key}@tint{k}"), all.by_key(key)),
+            MaterialRef::Handle(h) => (format!("vantress/tint/{}/{k}", h.index()), Some(*h)),
+            MaterialRef::Inline(_) => continue,
+        };
+        let Some(mut made) = base.and_then(|h| all.get(h).cloned()) else {
+            engine::core::log::warn!("vantress: no material to tint for {key}");
+            continue;
+        };
+        let tinted = all.get_or_insert_keyed(&key, || {
+            for (c, by) in made.base_color.iter_mut().zip(rgb) {
+                *c *= by;
+            }
+            made
+        });
+        if let Some(mut r) = world.get_mut::<MeshRenderer>(e) {
+            r.material = MaterialRef::Handle(tinted);
+        }
+    }
+}
+
 /// A house that stands in the city: the middle of its foot, half its greatest width and
 /// its height.
 struct House {
@@ -705,7 +759,15 @@ fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>
         };
         let yaw = turns as f64 * FRAC_PI_2 + quarter + (unit(i * 5 + k, j, 37) - 0.5) * 0.07;
         let at = local(c, turns, v(x + w * 0.5, 0.0, -depth * 0.5 + back + d * 0.5));
-        part(world, name, at, yaw, s as f32);
+        if let Some(e) = part_at(world, name, at, yaw, s as f32) {
+            // Three houses in ten keep the model's own colours.
+            const WEAR: [usize; 10] = [0, 0, 0, 1, 1, 2, 3, 4, 5, 6];
+            tint(
+                world,
+                e,
+                WEAR[(hash(i * 5 + k, j, 131) >> 4) as usize % WEAR.len()],
+            );
+        }
         houses.push(House {
             name,
             at,
@@ -1634,6 +1696,37 @@ fn build(world: &mut World) {
                     let eye = centre(a, b) + v(x, 0.0, z);
                     (eye.x - pier.x).hypot(eye.z - pier.z) > len * 0.5 + 9.0
                 });
+            // A plank skirt on piles along more than half of the other open sides, a step
+            // down from the deck, its mooring posts to the water: from the air a ward's edge
+            // is a ragged quay, not the sawn sides of its rafts. Boats lie along it.
+            let hs = hash(i * 4 + k as i32, j, 71);
+            let skirt = (!(roll < 22 && clear) && hs % 100 < 58).then(|| {
+                let wide = 1.1 + ((hs >> 8) % 8) as f64 * 0.1;
+                let len = (4.5 + ((hs >> 12) % 70) as f64 / 10.0).min(side * 2.0 - 0.6);
+                let run = (((hs >> 20) % 1000) as f64 / 500.0 - 1.0) * (side - len * 0.5 - 0.2);
+                (wide, len, run)
+            });
+            if let Some((wide, len, run)) = skirt {
+                // (No two skirts that meet at a corner are of a height: their planks would
+                // flicker through each other.)
+                let drop = 0.18 + 0.04 * ((hs >> 28) % 3) as f64 + 0.02 * di.abs() as f64;
+                let at = c + out * (half + wide * 0.5 - 0.05) + along * run - v(0.0, drop, 0.0);
+                let walk = KitPiece::new("pile_walk", L)
+                    .sized([len as f32, 0.4, wide as f32])
+                    .seed((hs >> 3) % 6 * 25)
+                    .flags(spans::NO_RAIL);
+                // (The walk's +z, where its posts stand, turned to the water.)
+                kit(world, walk, at, (di as f64).atan2(dj as f64));
+                if (hs >> 5).is_multiple_of(3) {
+                    let end = if hs & 2 == 0 { 1.0 } else { -1.0 };
+                    good(
+                        world,
+                        cell(i, j),
+                        at + along * (end * (len * 0.5 - 0.8)),
+                        hs >> 9,
+                    );
+                }
+            }
             if roll < 22 && clear {
                 // A piece's length runs along its x: turned to run out from the deck.
                 let yaw = (-out.z).atan2(out.x);
@@ -1663,7 +1756,15 @@ fn build(world: &mut World) {
                     kit(world, pole, head - along * (0.7 * hand), yaw);
                 }
             } else if roll < 52 {
-                let at = c + out * (half + 0.3 + beam(&sizes, name) * 0.5) + along * slide;
+                // (Alongside the skirt where there is one, else alongside the deck.)
+                let (off, slide) = match skirt {
+                    Some((wide, len, run)) => {
+                        let share = ((h >> 8) % 1000) as f64 / 500.0 - 1.0;
+                        (wide, run + share * (len * 0.5 - 1.0))
+                    }
+                    None => (0.0, slide),
+                };
+                let at = c + out * (half + off + 0.3 + beam(&sizes, name) * 0.5) + along * slide;
                 let lie = along + out * (((h >> 12) % 100) as f64 / 100.0 - 0.5) * 0.12;
                 boat(world, &sizes, name, at, lie);
             } else if roll < 63 {
@@ -1820,13 +1921,21 @@ fn build(world: &mut World) {
                 continue;
             }
             let s = 0.42 + 0.46 * unit(k, m, 99);
-            part(
+            let tree = part_at(
                 world,
                 "cypress",
                 v(at.x, -0.5 * s, at.z),
                 unit(k, m, 100) * TAU,
                 s as f32,
             );
+            if let Some(e) = tree {
+                // Some darker, some bluer, some mossier.
+                tint(
+                    world,
+                    e,
+                    [0, 0, 1, 3, 6, 4][(hash(k, m, 101) >> 4) as usize % 6],
+                );
+            }
         }
     }
     // Hearths: smoke from the chimney of about two houses in five. The renderer draws the
@@ -2020,6 +2129,18 @@ fn far_view(world: &mut World, reach: Option<f32>) {
             smoke.density
         };
     }
+    // From the air a bank of mist shows the grid the renderer marches its fog on: the far
+    // views go without (`VANTRESS_AIR_MIST`, hundredths of its density, brings some back).
+    if far {
+        let share = std::env::var("VANTRESS_AIR_MIST")
+            .ok()
+            .and_then(|s| s.parse::<f32>().ok())
+            .map_or(0.0, |n| n / 100.0);
+        let mut banks = world.query_filtered::<&mut FogVolume, With<Mist>>();
+        for mut bank in banks.iter_mut(world) {
+            bank.density *= share;
+        }
+    }
     let mut settings = world.resource_mut::<RenderSettings>();
     match reach {
         Some(reach) => {
@@ -2049,6 +2170,8 @@ struct Take {
     hour: f32,
     clouds: f32,
     lamps: f32,
+    /// Stops from the meter, where the take sets its own.
+    stops: Option<f32>,
 }
 
 impl Take {
@@ -2058,12 +2181,13 @@ impl Take {
             hour,
             clouds: engine::world::WeatherState::default().cloud_cover,
             lamps: 1.0,
+            stops: None,
         }
     }
 
-    /// The takes an environment variable asks for, else `usual`: "1660" or "1852:90:300",
-    /// the hour, then the cloud cover and the lanterns' strength, all in hundredths; several
-    /// with commas between.
+    /// The takes an environment variable asks for, else `usual`: "1660" or "1852:90:300" or
+    /// "1500:::-150", the hour, then the cloud cover, the lanterns' strength and the stops
+    /// from the meter, all in hundredths; several with commas between.
     fn list(name: &str, usual: Take) -> Vec<Take> {
         let list: Vec<Take> = std::env::var(name)
             .unwrap_or_default()
@@ -2076,6 +2200,7 @@ impl Take {
                     hour: parts.next()??,
                     clouds: parts.next().flatten().unwrap_or(usual.clouds),
                     lamps: parts.next().flatten().unwrap_or(usual.lamps),
+                    stops: parts.next().flatten().or(usual.stops),
                 })
             })
             .collect();
@@ -2084,8 +2209,11 @@ impl Take {
 
     /// Its name on a shot when a view is taken more than once.
     fn label(&self) -> String {
+        let stops = self
+            .stops
+            .map_or(String::new(), |s| format!("_ev{:.0}", s * 100.0));
         format!(
-            "_at_{:.0}_{:.0}_{:.0}",
+            "_at_{:.0}_{:.0}_{:.0}{stops}",
             self.hour * 100.0,
             self.clouds * 100.0,
             self.lamps * 100.0
@@ -2136,7 +2264,7 @@ fn light(world: &mut World, take: Take) {
 /// of the two views of the whole city (see `Take::list`), `VANTRESS_WATER=slate` the cleaner
 /// water the city had before,
 /// and `VANTRESS_DAY_EV` and `VANTRESS_EV` how far from the meter the views from above the
-/// roofs are taken by day and in the evening, in tenths of a stop (-5, -7; `VANTRESS_AIR_EV`,
+/// roofs are taken by day and in the evening, in tenths of a stop (-13, -7; `VANTRESS_AIR_EV`,
 /// -4, for the whole city in the evening).
 pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     let v = DVec3::new;
@@ -2163,23 +2291,27 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     let dusks = if dusks.is_empty() { vec![18.6] } else { dusks };
     let day = env("VANTRESS_DAY", 1400) as f32 / 100.0;
     // From far off the sun stands lower than for the streets: long shadows give the roofs
-    // and lanes their depth, as a photograph from the air has them.
-    let air_days = Take::list("VANTRESS_AIR_DAY", Take::at(16.6));
-    // At dusk an overcast sky lights the roofs evenly from above, and the lanterns burn four
-    // times as bright as on the streets: their pools of light are what shows the lanes.
+    // and lanes their depth, as a photograph from the air has them. (At 14 h and 15 h the sun
+    // glares off the water on the right of the picture.)
+    let air_days = Take::list("VANTRESS_AIR_DAY", Take::at(16.4));
+    // At dusk an overcast sky lights the roofs evenly from above, and the lanterns burn three
+    // and a half times as bright as on the streets: their pools of light are what shows the
+    // lanes. (Taken a stop darker with the lanterns at twice, the houses go olive and murky.)
     let air_dusks = Take::list(
         "VANTRESS_AIR_DUSK",
         Take {
-            hour: 18.52,
+            hour: 18.48,
             clouds: 1.0,
-            lamps: 4.0,
+            lamps: 3.5,
+            stops: None,
         },
     );
     let haze = env("VANTRESS_HAZE", 40) as f32 * 1e-6;
     let air_haze = env("VANTRESS_AIR_HAZE", 40) as f32 * 1e-6;
     // From the air the meter reads mostly water, darker than the roofs, and would wash the
-    // city out: both are taken a little under it.
-    let by_day = stops("VANTRESS_DAY_EV", -5);
+    // city out: both are taken under it, by day well under (at half a stop the houses and
+    // trees came out pale as frost).
+    let by_day = stops("VANTRESS_DAY_EV", -13);
     let at_dusk = stops("VANTRESS_EV", -7);
     // Under the overcast evening sky the whole city is lit by its lanterns: nearer the meter.
     let air_dusk = stops("VANTRESS_AIR_EV", -4);
@@ -2355,7 +2487,7 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
                 (true, _) => air_dusk,
                 // The pagoda's view by day is half bright sky and open water, and the meter
                 // would leave the quarter itself in the dark.
-                (_, true) if pass == 0 && k == 4 => compensation + 1.1,
+                (_, true) if pass == 0 && k == 4 => compensation + 1.5,
                 (_, true) => compensation,
                 _ => 0.0,
             };
@@ -2366,6 +2498,7 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             };
             for &take in &takes {
                 let reach = from.distance(to) as f32;
+                let compensation = take.stops.unwrap_or(compensation);
                 steps.push(Step::Do(Box::new(move |world, editor| {
                     light(world, take);
                     far_view(world, far.then_some(reach));
