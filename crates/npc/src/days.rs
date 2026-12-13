@@ -1843,6 +1843,8 @@ pub(crate) struct LawWorld<'w, 's> {
     dances: ResMut<'w, crate::merry::Dances>,
     taverns: ResMut<'w, crate::tavern::Taverns>,
     passing: ResMut<'w, crate::passing::Passing>,
+    ferries: ResMut<'w, crate::ferry::Ferries>,
+    rafts: Query<'w, 's, (Entity, &'static crate::ferry::Ferry)>,
     /// How the player moves (crouched, still), for how soon they are made out.
     focus_moves: Query<'w, 's, &'static LocomotionState, With<engine_world::SimulationFocus>>,
 }
@@ -2417,6 +2419,31 @@ pub(crate) fn live_days(
             }
         }
     }
+    // The rope ferries: who steps aboard and ashore, when each punt sets off, where it is.
+    if !law.rafts.is_empty() {
+        let LawWorld { ferries, rafts, .. } = &mut law;
+        ferries.sync(rafts.iter());
+        ferries.tend(now, w.time.delta_secs_f64(), |fm| {
+            let (_, _, st, t, ..) = residents.get(fm).ok()?;
+            let spot = st
+                .spot
+                .and_then(|s| bodies.get(s).ok())
+                .map(|t| t.translation);
+            Some((spot, t.translation))
+        });
+        for (who, at, line) in std::mem::take(&mut law.ferries.said) {
+            law.barks.say(now, who, line, at, &mut law.noise);
+        }
+        for (ferry, riders, to) in std::mem::take(&mut law.ferries.crossed) {
+            events.push(StoryEvent {
+                kind: "ferry".into(),
+                target: Some(ferry),
+                place: if to == 1 { "over" } else { "back" }.into(),
+                amount: riders as f64,
+                ..Default::default()
+            });
+        }
+    }
     // The street this step: who is walking where, for stepping round and giving way.
     if !law.passing.quiet {
         let players: Vec<(Entity, DVec3, Vec3)> = law
@@ -2596,7 +2623,8 @@ pub(crate) fn live_days(
             || law.disguises.closing_in(me)
             || law.plays.of(me).is_some()
             || law.dances.of(me).is_some()
-            || law.taverns.busy(me);
+            || law.taverns.busy(me)
+            || law.ferries.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
         let culprit_at = st
             .hue
@@ -3020,6 +3048,62 @@ pub(crate) fn live_days(
                 }
                 st.rise = None;
             }
+            // At a ferry: queueing along the bank, stepping aboard or ashore, riding, hauling.
+            if let Some(act) =
+                law.ferries
+                    .act(me, t.translation, nav.goal, st.phase == Phase::Going, now)
+            {
+                let haul = match act {
+                    crate::ferry::FerryAct::Held {
+                        at,
+                        yaw,
+                        walk,
+                        haul,
+                    } => {
+                        hold = Some(Hold {
+                            at,
+                            yaw: Some(yaw),
+                            blend: 1.0,
+                            walk,
+                        });
+                        *intent = MoveIntent::default();
+                        haul
+                    }
+                    crate::ferry::FerryAct::Walk { to, face } => {
+                        let d = DVec3::new(to.x - t.translation.x, 0.0, to.z - t.translation.z);
+                        *intent = if d.length() > 0.25 {
+                            let dir = d.as_vec3().normalize_or_zero();
+                            MoveIntent {
+                                direction: dir * (d.length() as f32 / 0.6).clamp(0.3, 1.0),
+                                look: Some(dir),
+                                ..Default::default()
+                            }
+                        } else {
+                            MoveIntent {
+                                look: Some(face),
+                                ..Default::default()
+                            }
+                        };
+                        false
+                    }
+                };
+                if let Some(an) = anim.as_deref_mut() {
+                    let v = if haul { 1.0 } else { 0.0 };
+                    if an.get("haul") != v {
+                        an.set("haul", v);
+                    }
+                }
+                break 'body;
+            }
+            if let Some(an) = anim.as_deref_mut()
+                && an.get("haul") != 0.0
+            {
+                an.set("haul", 0.0);
+            }
+            if law.ferries.landed(me) {
+                // Ashore from the punt: on from the landing.
+                nav.goal = None;
+            }
             // On its place in the ring: held there, stepping round with the dance.
             if st.activity == Activity::Dance
                 && let Some((at, face, steps)) = law.dances.on_ring(me, t.translation, now)
@@ -3216,9 +3300,25 @@ pub(crate) fn live_days(
                         match link.kind {
                             NavLinkKind::Ladder => Some((a, b, true)),
                             NavLinkKind::Door => Some((a, b, false)),
-                            NavLinkKind::Jump => None,
+                            NavLinkKind::Jump | NavLinkKind::Ferry => None,
                         }
                     });
+                    // At a ferry's landing: into its queue.
+                    if let Some((a, b)) = w.links.as_deref().and_then(|l| {
+                        let (link, back) = l.at(pos, next)?;
+                        (link.kind == NavLinkKind::Ferry).then_some(if back {
+                            (link.b, link.a)
+                        } else {
+                            (link.a, link.b)
+                        })
+                    }) {
+                        if !law.ferries.join(me, a, b, nav.goal, now) {
+                            // Not running any more: find another way.
+                            nav.goal = None;
+                        }
+                        *intent = MoveIntent::default();
+                        break 'body;
+                    }
                     // A shut door between here and the next waypoint: stop at it and open it.
                     if let Some(ind) = indoors
                         && let Some((door, d)) = door_ahead(ind, pos, next)

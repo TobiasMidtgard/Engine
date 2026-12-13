@@ -27,6 +27,7 @@ pub mod drove;
 pub mod errands;
 pub mod faction;
 pub mod features;
+pub mod ferry;
 pub mod grenade;
 pub mod guard;
 pub mod habitat;
@@ -157,6 +158,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<merry::Dances>()
             .init_resource::<tavern::Taverns>()
             .init_resource::<passing::Passing>()
+            .init_resource::<ferry::Ferries>()
             .init_resource::<minds::Beaten>()
             .init_resource::<besiege::Volleys>()
             .init_resource::<pair::Beats>()

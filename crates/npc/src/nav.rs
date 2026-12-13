@@ -223,6 +223,8 @@ pub enum NavLinkKind {
     Jump,
     /// Walked through a doorway, single file (made from `engine_world`'s portals).
     Door,
+    /// Ridden over water on a rope ferry, waited for at its landing ([`crate::ferry`]).
+    Ferry,
 }
 
 /// The navigation links of the world (see [`NavLink`]). Games and cells add them where they
@@ -233,6 +235,10 @@ pub struct NavLinks {
     /// Links through the doors and openings of [`Indoors`], kept by [`door_links`].
     #[serde(skip)]
     pub doors: Vec<NavLink>,
+    /// Links over the rope ferries that run, kept by [`door_links`] from
+    /// [`crate::ferry::Ferries`].
+    #[serde(skip)]
+    pub ferries: Vec<NavLink>,
     #[serde(skip)]
     pub generation: u64,
 }
@@ -255,9 +261,9 @@ impl NavLinks {
         }
     }
 
-    /// Every link: the placed ones, then the doors'.
+    /// Every link: the placed ones, then the doors', then the ferries'.
     pub fn all(&self) -> impl Iterator<Item = &NavLink> {
-        self.links.iter().chain(&self.doors)
+        self.links.iter().chain(&self.doors).chain(&self.ferries)
     }
 
     /// The link a path crosses from waypoint `from` to waypoint `to` (its ends within 0.35 m
@@ -301,7 +307,19 @@ pub fn door_link(p: &PortalEntry) -> Option<NavLink> {
 
 /// Keep [`NavLinks::doors`] to the doors and openings of [`Indoors`] (`FixedUpdate`, while
 /// the NPCs prepare). Paths are planned again only when the doorways themselves change.
-pub(crate) fn door_links(indoors: Option<Res<Indoors>>, mut links: ResMut<NavLinks>) {
+pub(crate) fn door_links(
+    indoors: Option<Res<Indoors>>,
+    ferries: Option<Res<crate::ferry::Ferries>>,
+    mut links: ResMut<NavLinks>,
+) {
+    // And the ferries that run (a ferry stops out of its ferryman's hours).
+    if let Some(f) = ferries {
+        let running = f.links();
+        if running != links.ferries {
+            links.ferries = running;
+            links.generation += 1;
+        }
+    }
     let Some(indoors) = indoors else {
         return;
     };

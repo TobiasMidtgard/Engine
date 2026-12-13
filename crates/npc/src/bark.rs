@@ -116,6 +116,10 @@ pub enum BarkLine {
     AfterYou,
     /// Passing someone who stood aside: "Thank you kindly."
     ThankYou,
+    /// Calling the ferry over from the far bank: "Ferry! Ho, ferry!"
+    Ferry,
+    /// The ferryman answering a call: "Coming!"
+    Coming,
 }
 
 impl BarkLine {
@@ -172,6 +176,8 @@ impl BarkLine {
             BarkLine::TakeItOutside => "take_it_outside",
             BarkLine::AfterYou => "after_you",
             BarkLine::ThankYou => "thank_you",
+            BarkLine::Ferry => "ferry",
+            BarkLine::Coming => "coming",
         }
     }
 }

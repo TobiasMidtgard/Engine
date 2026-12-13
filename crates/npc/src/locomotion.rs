@@ -156,7 +156,11 @@ pub(crate) fn fallback_move(
     mut q: Query<MoverItem, MoverFilter>,
     mut contacts: MessageWriter<GroundContact>,
     mut events: MessageWriter<AnimationEvent>,
+    ferries: Res<crate::ferry::Ferries>,
+    mut rafts: crate::ferry::Rafts,
 ) {
+    // The ferries' punts, with their riders held on them below.
+    crate::ferry::place_rafts(&ferries, &mut rafts);
     if !settings.builtin_locomotion {
         return;
     }
