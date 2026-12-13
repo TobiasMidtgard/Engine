@@ -273,3 +273,100 @@ fn pushed_too_far_it_warns_then_leaves_and_goes_back_to_its_own_side() {
         CompanionCommand::Gone
     );
 }
+
+#[test]
+fn an_essential_companion_is_knocked_out_not_killed_and_gets_up_after_the_fight() {
+    let mut app = app();
+    let _p = player(&mut app, DVec3::ZERO);
+    let c = companion(&mut app, [2.0, 0.0, 2.0]);
+    let r = call(
+        &mut app,
+        "npc.companion",
+        json!({"who": "Brannoc", "essential": true}),
+    );
+    assert_eq!(r["essential"], true);
+    app.update_n(30);
+    let foe = id(&call(
+        &mut app,
+        "npc.spawn",
+        json!({"position": [0, 0, -12], "faction": "enemy", "weapon": "sword", "face": [0, 0, 0]}),
+    ));
+    app.update_n(60 * 2);
+    // Struck down: down, but no death for the story, only `companion_down`.
+    call(&mut app, "npc.kill", json!({"id": c.to_bits()}));
+    app.update();
+    let died: Vec<Entity> = app
+        .world
+        .resource_mut::<Messages<engine_world::Died>>()
+        .drain()
+        .map(|d| d.entity)
+        .collect();
+    assert!(!died.contains(&c), "it did not die");
+    let kinds = |app: &mut App| -> Vec<String> {
+        app.world
+            .resource_mut::<Messages<StoryEvent>>()
+            .drain()
+            .filter(|e| e.actor == Some(c))
+            .map(|e| e.kind)
+            .collect()
+    };
+    let mut said = Vec::new();
+    for _ in 0..5 {
+        app.update();
+        said.extend(kinds(&mut app));
+    }
+    assert!(app.world.get::<NpcVitals>(c).unwrap().downed, "it is down");
+    assert!(said.iter().any(|k| k == "companion_down"), "{said:?}");
+    // While the foe near it still fights, it stays down.
+    app.update_n(60 * 12);
+    if app.world.get::<NpcBrain>(foe).unwrap().target.is_some() {
+        assert!(
+            app.world.get::<NpcVitals>(c).unwrap().downed,
+            "not up in the middle of the fight"
+        );
+    }
+    // The fight over, it gets up with a third of its health and comes on again.
+    call(&mut app, "npc.kill", json!({"id": foe.to_bits()}));
+    let mut up = false;
+    said.clear();
+    for _ in 0..(60 * 15) {
+        app.update();
+        said.extend(kinds(&mut app));
+        if !app.world.get::<NpcVitals>(c).unwrap().downed {
+            up = true;
+            break;
+        }
+    }
+    assert!(up, "it got up after the fight");
+    for _ in 0..3 {
+        app.update();
+        said.extend(kinds(&mut app));
+    }
+    assert!(said.iter().any(|k| k == "companion_up"), "{said:?}");
+    let v = app.world.get::<NpcVitals>(c).unwrap();
+    let share = v.health / v.max_health;
+    assert!(
+        (0.3..0.4).contains(&share),
+        "a third of its health: {share}"
+    );
+    assert_eq!(
+        app.world.get::<Companion>(c).unwrap().command,
+        CompanionCommand::Follow
+    );
+    // Not essential: it dies like anyone.
+    call(
+        &mut app,
+        "npc.companion",
+        json!({"who": "Brannoc", "essential": false}),
+    );
+    app.update_n(60);
+    call(&mut app, "npc.kill", json!({"id": c.to_bits()}));
+    app.update();
+    let died: Vec<Entity> = app
+        .world
+        .resource_mut::<Messages<engine_world::Died>>()
+        .drain()
+        .map(|d| d.entity)
+        .collect();
+    assert!(died.contains(&c), "a companion that isn't essential dies");
+}

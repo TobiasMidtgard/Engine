@@ -86,7 +86,10 @@ pub(crate) fn register(app: &mut App) {
          (default), wait (at [x,y,z], default where it stands; it fights from there and goes \
          home after 72 game hours), attack (target: an id or name; then it follows again) or \
          dismiss. It walks behind and to one side, keeps up, fights the leader's foes, crouches \
-         and goes unseen while the leader sneaks. Returns {who, command, approval}.",
+         and goes unseen while the leader sneaks. essential: true makes it go down at 0 \
+         health and get up after the fight instead of dying (story events companion_down, \
+         companion_up); false undoes it; left out keeps it. Returns {who, command, approval, \
+         essential}.",
         r#"{"who": "Brannoc", "command": "wait"}"#,
         companion,
     )
@@ -563,7 +566,7 @@ fn companion_json(who: Entity, c: &crate::companion::Companion) -> Value {
         C::Attack { target } => json!({ "attack": target.entity.map(|e| e.to_bits()) }),
         C::Gone => json!("gone"),
     };
-    json!({ "who": who.to_bits(), "command": command, "approval": c.approval })
+    json!({ "who": who.to_bits(), "command": command, "approval": c.approval, "essential": c.essential })
 }
 
 fn companion(world: &mut World, args: Value) -> Result<Value, String> {
@@ -625,6 +628,9 @@ fn companion(world: &mut World, args: Value) -> Result<Value, String> {
         c.leader = l;
     }
     c.command = command;
+    if let Some(on) = args.get("essential").and_then(|v| v.as_bool()) {
+        c.essential = on;
+    }
     let out = companion_json(who, &c);
     e.insert(c);
     if let Some(mut npc) = world.get_mut::<Npc>(who) {

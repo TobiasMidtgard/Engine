@@ -927,7 +927,13 @@ type VictimItem<'a> = (
     &'a mut NpcCombat,
     &'a mut NpcBrain,
     &'a mut MoveIntent,
+    Option<&'a crate::companion::Companion>,
 );
+
+/// An essential companion still with someone (it goes down but does not die).
+fn essential(c: Option<&crate::companion::Companion>) -> bool {
+    c.is_some_and(|c| c.essential && c.command != crate::companion::CompanionCommand::Gone)
+}
 
 /// Apply `DamageEvent`s to NPC health and balance; down NPCs at 0 health, with a [`Died`]
 /// for the story (a revive gets them up again: a game that wants its dead to stay dead turns
@@ -943,7 +949,8 @@ pub(crate) fn apply_damage(
     mut triggers: MessageWriter<AnimationTrigger>,
 ) {
     for h in hurts.read() {
-        let Ok((e, clock, t, mut vitals, mut combat, mut brain, mut intent)) = q.get_mut(h.target)
+        let Ok((e, clock, t, mut vitals, mut combat, mut brain, mut intent, companion)) =
+            q.get_mut(h.target)
         else {
             continue;
         };
@@ -959,7 +966,10 @@ pub(crate) fn apply_damage(
         if vitals.health <= 0.0 {
             vitals.health = 0.0;
             vitals.downed = true;
-            died.write(crate::wildlife::death(h, t.translation));
+            // (An essential companion is only knocked out.)
+            if !essential(companion) {
+                died.write(crate::wildlife::death(h, t.translation));
+            }
             brain.switch(NpcAction::Down, now);
             brain.destination = None;
             brain.revive = None;
@@ -1033,6 +1043,8 @@ pub(crate) struct ReviveScratch {
     tended: Vec<Entity>,
     /// Standing squad members: squad, faction, where.
     standing: Vec<(Squad, Faction, DVec3)>,
+    /// Standing NPCs at a fight (with a target): faction, where.
+    fighting: Vec<(Faction, DVec3)>,
 }
 
 /// Get a downed NPC up where it lies with `health` (a share of its maximum): it keeps what it
@@ -1068,6 +1080,7 @@ fn get_up(
 pub(crate) fn revive(
     mut commands: Commands,
     settings: Res<NpcSettings>,
+    factions: Option<Res<engine_world::faction::Factions>>,
     mut revives: ResMut<ReviveClaims>,
     mut q: Query<ReviveItem>,
     mut scratch: Local<ReviveScratch>,
@@ -1135,6 +1148,48 @@ pub(crate) fn revive(
         }
         revives.release(reviver);
     }
+    // An essential companion gets up once nobody near it is fighting its side.
+    s.fighting.clear();
+    for (_, npc, _, _, (faction, ..), vitals, brain, _, _, t, ..) in q.iter() {
+        if !vitals.downed && npc.active && brain.target.is_some() {
+            s.fighting.push((*faction, t.translation));
+        }
+    }
+    let hostile = |a: Faction, b: Faction| match factions.as_deref() {
+        Some(f) => f.hostile(a, b),
+        None => a != b,
+    };
+    for (e, _, clock, _, (faction, _, downed), mut vitals, mut brain, mut combat, _, t, _, c) in
+        &mut q
+    {
+        let Some(downed) = downed else {
+            continue;
+        };
+        if !essential(c.as_deref())
+            || !vitals.downed
+            || clock.now - downed.since < crate::companion::ESSENTIAL_DOWN_S
+            || s.tended.contains(&e)
+        {
+            continue;
+        }
+        let fight = s.fighting.iter().any(|&(f, p)| {
+            hostile(f, *faction) && p.distance(t.translation) < crate::companion::ESSENTIAL_FIGHT_M
+        });
+        if fight {
+            continue;
+        }
+        get_up(
+            clock.now,
+            crate::companion::ESSENTIAL_UP_HEALTH,
+            &mut vitals,
+            &mut brain,
+            &mut combat,
+        );
+        commands
+            .entity(e)
+            .remove::<Downed>()
+            .insert(Ragdoll { weight: 0.0 });
+    }
     if settings.revive_secs <= 0.0 {
         return;
     }
@@ -1150,12 +1205,16 @@ pub(crate) fn revive(
         mut memory,
         mut t,
         body,
-        _,
+        companion,
     ) in &mut q
     {
         let Some(downed) = downed else {
             continue;
         };
+        // (An essential companion gets up after its fight, above.)
+        if essential(companion.as_deref()) {
+            continue;
+        }
         // A revive under way holds the timer off (a mate that stops getting closer gives up,
         // so this doesn't last).
         if !vitals.downed

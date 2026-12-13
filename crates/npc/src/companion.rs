@@ -24,6 +24,11 @@
 //! - **Told what to do** ([`CompanionCommand`], `npc.companion`): follow, wait here (it fights
 //!   from there; after [`WAIT_HOURS`] game hours it gives up and goes home), attack that one,
 //!   dismiss. Each answers with a quiet bark ([`crate::bark::BarkLine`]), no noise.
+//! - **Essential** (`npc.companion` `essential: true`; an RPG sets it below Hard, as
+//!   Skyrim's followers): at 0 health it goes down but does not die (no `Died`; story event
+//!   `companion_down`), and once no foe near it is fighting ([`ESSENTIAL_FIGHT_M`]) and it has
+//!   lain [`ESSENTIAL_DOWN_S`], it gets up with [`ESSENTIAL_UP_HEALTH`] of its health
+//!   (`companion_up`) and comes on again.
 //! - **Approval** (`npc.approve`, −100..100): at [`WARN_AT`] and [`WARN_AT_2`] it warns
 //!   (`StoryEvent` `companion_warns`), at [`LEAVE_AT`] it leaves (`companion_leaves`).
 
@@ -37,6 +42,12 @@ use crate::faction::Faction;
 use crate::nav::{NavAgent, PathStatus};
 use crate::perception::NpcMemory;
 
+/// An essential companion lies down at least this long (s, its own clock) ...
+pub const ESSENTIAL_DOWN_S: f64 = 8.0;
+/// ... and until no foe this near it is still fighting (m) ...
+pub const ESSENTIAL_FIGHT_M: f64 = 30.0;
+/// ... then gets up with this share of its health.
+pub const ESSENTIAL_UP_HEALTH: f32 = 0.35;
 /// The follow slot: this far behind the leader (m) ...
 pub const FOLLOW_BACK: f64 = 2.2;
 /// ... and this far to its side (m).
@@ -92,6 +103,8 @@ pub struct Companion {
     pub former: Option<Faction>,
     /// Which side of the leader it walks (+1 right, −1 left).
     pub side: f32,
+    /// Goes down at 0 health and gets up after the fight instead of dying.
+    pub essential: bool,
     #[serde(skip)]
     pub state: CompanionState,
 }
@@ -104,6 +117,7 @@ impl Default for Companion {
             approval: 0,
             former: None,
             side: -1.0,
+            essential: false,
             state: CompanionState::default(),
         }
     }
@@ -167,6 +181,8 @@ pub struct CompanionState {
     pub stuck_since: Option<f64>,
     /// The command it last answered with a bark.
     pub answered: Option<CompanionCommand>,
+    /// Down (an essential one, knocked out): told as it went down, to tell when it is up.
+    pub down: bool,
 }
 
 /// The slot behind a leader at `leader` going `heading` (flat, unit), on `side`.
@@ -252,6 +268,21 @@ pub(crate) fn lead_companions(mut w: CompanionWorld, mut q: Query<CompanionItem>
     {
         let comp = &mut *comp;
         let pos = t.translation;
+        // Knocked out and up again (an essential one: the story hears it).
+        let downed = w.vitals.get(me).is_ok_and(|v| v.downed);
+        if downed != comp.state.down && (comp.essential || !downed) {
+            comp.state.down = downed;
+            w.story.write(StoryEvent {
+                kind: if downed {
+                    "companion_down"
+                } else {
+                    "companion_up"
+                }
+                .into(),
+                actor: Some(me),
+                ..Default::default()
+            });
+        }
         // Answer a new command with a word (quietly: no noise).
         if comp.state.answered.as_ref() != Some(&comp.command) {
             let line = match comp.command {
