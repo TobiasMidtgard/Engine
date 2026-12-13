@@ -31,6 +31,7 @@ pub mod happenings;
 pub mod hearths;
 pub mod hollow;
 pub mod interface;
+pub mod laundry;
 pub mod layers;
 pub mod market;
 pub mod merry;
@@ -122,6 +123,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<wedding::Weddings>()
             .init_resource::<companions::Companions>()
             .init_resource::<road::Roads>()
+            .init_resource::<laundry::WashDay>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -240,6 +242,7 @@ impl Plugin for AudioPlugin {
                             wedding::wedding_sounds,
                             companions::companion_sounds,
                             road::road_sounds,
+                            laundry::laundry_sounds,
                         ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
@@ -436,6 +439,10 @@ pub struct AudioSettings {
     /// hours pass and coming back as you arrive, and robbers or wolves when waylaid (`road.rs`,
     /// from the RPG's `travel` and `waylaid` story events).
     pub road: bool,
+    /// Wash day: linen scrubbed and sloshed at the river, the well or a tub, the battledore's
+    /// smack carrying across the village, pieces shaken out and pegged, and the lines of
+    /// washing flapping in the wind (`laundry.rs`, from NPC AI's wash day).
+    pub laundry: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -503,6 +510,7 @@ impl Default for AudioSettings {
             weddings: true,
             companions: true,
             road: true,
+            laundry: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

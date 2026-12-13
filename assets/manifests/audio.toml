@@ -2105,3 +2105,131 @@ sha256 = "7d826aefb9dd8d0567cd534f587fbe32bf3b1821ca3ba5a70dc85539dfabed4d"
 license = "CC0-1.0"
 source = "https://freesound.org/people/AlucardsBride/sounds/179671/"
 author = "AlucardsBride"
+[[file]]
+path = "audio/foley/laundry/jjsgrupo2000_scrub_568031.ogg"
+url = "https://cdn.freesound.org/previews/568/568031_12768863-hq.ogg"
+sha256 = "6e5fbea9857b46674a87381fa1423ea79685fae76d72da632cdb2e5155efa11e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JJSGrupo2000/sounds/568031/"
+author = "JJSGrupo2000"
+# Wash day (scrub): Washing on a ribbed concrete laundry basin (lavadero).
+[[file]]
+path = "audio/foley/laundry/rzshi_scrub_345016.ogg"
+url = "https://cdn.freesound.org/previews/345/345016_4134488-hq.ogg"
+sha256 = "43372c7a81fe6751a5082b5503eb055856269d301dfd8483d48b8298dffb021b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/rzSHI/sounds/345016/"
+author = "rzSHI"
+# Wash day (scrub): Washing cloths by hand, film foley.
+[[file]]
+path = "audio/foley/laundry/nani_slosh_128620.ogg"
+url = "https://cdn.freesound.org/previews/128/128620_1063112-hq.ogg"
+sha256 = "2163cb96d198d1064a296d612a6c0aca839dcee41e1097883e8d362b59359422"
+license = "CC0-1.0"
+source = "https://freesound.org/people/N.A.N.I./sounds/128620/"
+author = "N.A.N.I."
+# Wash day (slosh): Water stirred in a bucket, a cloth rinsed.
+[[file]]
+path = "audio/foley/laundry/marlonnnnnn_slosh_833473.ogg"
+url = "https://cdn.freesound.org/previews/833/833473_195590-hq.ogg"
+sha256 = "f29aed3b70342d9fefba7c596e687d5f77d2c86b5e9eb475cbb6dee3e80a9ccf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/marlonnnnnn/sounds/833473/"
+author = "marlonnnnnn"
+# Wash day (slosh): A wet rag slopped around a bowl.
+[[file]]
+path = "audio/foley/laundry/taure_slap_387069.ogg"
+url = "https://cdn.freesound.org/previews/387/387069_2940947-hq.ogg"
+sha256 = "990d10fec4369d68610cc45e58e6d924cd206dd5975fa34e904721385fb0ed36"
+license = "CC0-1.0"
+source = "https://freesound.org/people/taure/sounds/387069/"
+author = "taure"
+# Wash day (slap): Wet rag slaps and smacks.
+[[file]]
+path = "audio/foley/laundry/moxobna_slap_98155.ogg"
+url = "https://cdn.freesound.org/previews/98/98155_43834-hq.ogg"
+sha256 = "a0321a44204531a0363ca50e753feb7b68ca656712678f981a646af9903fe581"
+license = "CC0-1.0"
+source = "https://freesound.org/people/moxobna/sounds/98155/"
+author = "moxobna"
+# Wash day (slap): A wet washcloth hitting a wooden surface.
+[[file]]
+path = "audio/foley/laundry/phonoflora_wring_518475.ogg"
+url = "https://cdn.freesound.org/previews/518/518475_401348-hq.ogg"
+sha256 = "5bf399321314370e524d05cd40229d5fa231d822a0557f457229e0986746da43"
+license = "CC0-1.0"
+source = "https://freesound.org/people/phonoflora/sounds/518475/"
+author = "phonoflora"
+# Wash day (wring): A soaked towel wrung out into a river.
+[[file]]
+path = "audio/foley/laundry/phonoflora_wring_518474.ogg"
+url = "https://cdn.freesound.org/previews/518/518474_401348-hq.ogg"
+sha256 = "9ab5d7563a18a4d8420f2bd6881fa5f4431e9ce6654097578fefc5f17d94614b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/phonoflora/sounds/518474/"
+author = "phonoflora"
+# Wash day (wring): A soaked towel wrung out onto paving.
+[[file]]
+path = "audio/foley/laundry/leonelmail_flap_330638.ogg"
+url = "https://cdn.freesound.org/previews/330/330638_4437257-hq.ogg"
+sha256 = "d3fec546aa517faa64a0a1f59f1443d89ec83b959ceb848e09b13302d4c08e55"
+license = "CC0-1.0"
+source = "https://freesound.org/people/leonelmail/sounds/330638/"
+author = "leonelmail"
+# Wash day (flap): Cloth flapping on a clothesline, thickly.
+[[file]]
+path = "audio/foley/laundry/leonelmail_flap_330639.ogg"
+url = "https://cdn.freesound.org/previews/330/330639_4437257-hq.ogg"
+sha256 = "454fcdd6b907c5dd5e2b4a246b1c19001c9a3107164d4b7df181bdeca4f9554a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/leonelmail/sounds/330639/"
+author = "leonelmail"
+# Wash day (flap): Cloth flapping on a clothesline, gently.
+[[file]]
+path = "audio/foley/laundry/benboncan_flap_80079.ogg"
+url = "https://cdn.freesound.org/previews/80/80079_634166-hq.ogg"
+sha256 = "e6e16208ccf05c25d14e335900372228e2ca1aac4d8aa09af9425b72602c5615"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/80079/"
+author = "Benboncan"
+# Wash day (flap): Cotton sheets on a clothesline flapping in a breeze.
+[[file]]
+path = "audio/foley/laundry/kyles_shake_637534.ogg"
+url = "https://cdn.freesound.org/previews/637/637534_612689-hq.ogg"
+sha256 = "446703a5e3c7ea401c9525abd376e4819f4aa69050f207258fd08ca94e4d3816"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/637534/"
+author = "kyles"
+# Wash day (shake): A sheet or blanket thrown out and unfurled.
+[[file]]
+path = "audio/foley/laundry/lelkova_shake_497164.ogg"
+url = "https://cdn.freesound.org/previews/497/497164_10801705-hq.ogg"
+sha256 = "9d6a0c486d4ceeb14930f00c448cf5e6899f3009c335ce1ef187829677890127"
+license = "CC0-1.0"
+source = "https://freesound.org/people/16FPanskaLelkova_Veronika/sounds/497164/"
+author = "16FPanskaLelkova_Veronika"
+# Wash day (shake): Laundry flicked straight after washing.
+[[file]]
+path = "audio/foley/laundry/soundims_shake_131222.ogg"
+url = "https://cdn.freesound.org/previews/131/131222_2385000-hq.ogg"
+sha256 = "c91a8ca9e0b7b9d11543195f7d538a309d1df9bbf5a54d4e0bee9521bd4f19c2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/sound_ims/sounds/131222/"
+author = "sound_ims"
+# Wash day (shake): Clothes shaken out, a hard snap.
+[[file]]
+path = "audio/foley/laundry/valentinpetiteau_peg_624484.ogg"
+url = "https://cdn.freesound.org/previews/624/624484_10443988-hq.ogg"
+sha256 = "157633d8ed4f12445df2514fe35d59f0726ec464eb07c7c383b92fc63a00e5c9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ValentinPetiteau/sounds/624484/"
+author = "ValentinPetiteau"
+# Wash day (peg): A wooden clothespin snapping, close.
+[[file]]
+path = "audio/foley/laundry/aunrea_peg_495654.ogg"
+url = "https://cdn.freesound.org/previews/495/495654_7932944-hq.ogg"
+sha256 = "ffde43e3332292d3114d2fd4b29a53a2fbb114e406168f583d2a44ffa5341df0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/aunrea/sounds/495654/"
+author = "aunrea"
+# Wash day (peg): A clothespin opening and closing, close.

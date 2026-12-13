@@ -1,0 +1,635 @@
+{
+ "_about": "Wash-day takes (engine_audio::laundry): species scrub, slosh, slap, wring, flap, flap_hard, shake, peg. Cut by scratchpad laundry/cut_laundry.py.",
+ "files": [
+  {
+   "species": "slap",
+   "calls": [
+    "slap"
+   ],
+   "file": "audio/foley/laundry/moxobna_slap_98155.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.145,
+     "end": 1.38,
+     "rms": 0.01721
+    },
+    {
+     "start": 2.765,
+     "end": 2.99,
+     "rms": 0.01475
+    },
+    {
+     "start": 4.695,
+     "end": 5.03,
+     "rms": 0.04317
+    },
+    {
+     "start": 6.085,
+     "end": 6.32,
+     "rms": 0.01414
+    },
+    {
+     "start": 7.455,
+     "end": 7.69,
+     "rms": 0.01723
+    },
+    {
+     "start": 8.535,
+     "end": 8.78,
+     "rms": 0.0143
+    },
+    {
+     "start": 9.945,
+     "end": 10.24,
+     "rms": 0.01355
+    },
+    {
+     "start": 11.695,
+     "end": 11.95,
+     "rms": 0.0119
+    },
+    {
+     "start": 13.215,
+     "end": 13.51,
+     "rms": 0.0154
+    },
+    {
+     "start": 14.275,
+     "end": 14.52,
+     "rms": 0.01626
+    },
+    {
+     "start": 15.545,
+     "end": 15.82,
+     "rms": 0.01573
+    },
+    {
+     "start": 16.885,
+     "end": 17.11,
+     "rms": 0.01142
+    },
+    {
+     "start": 18.075,
+     "end": 18.31,
+     "rms": 0.01671
+    }
+   ]
+  },
+  {
+   "species": "slap",
+   "calls": [
+    "slap"
+   ],
+   "file": "audio/foley/laundry/taure_slap_387069.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.245,
+     "end": 3.4,
+     "rms": 0.0096
+    },
+    {
+     "start": 7.985,
+     "end": 8.12,
+     "rms": 0.0119
+    },
+    {
+     "start": 16.675,
+     "end": 16.83,
+     "rms": 0.01176
+    },
+    {
+     "start": 18.365,
+     "end": 18.53,
+     "rms": 0.0097
+    },
+    {
+     "start": 19.785,
+     "end": 19.97,
+     "rms": 0.01127
+    },
+    {
+     "start": 33.645,
+     "end": 33.81,
+     "rms": 0.01153
+    },
+    {
+     "start": 34.785,
+     "end": 34.93,
+     "rms": 0.00801
+    },
+    {
+     "start": 52.755,
+     "end": 52.93,
+     "rms": 0.01382
+    },
+    {
+     "start": 55.905,
+     "end": 56.04,
+     "rms": 0.00958
+    },
+    {
+     "start": 57.335,
+     "end": 57.5,
+     "rms": 0.01575
+    },
+    {
+     "start": 59.075,
+     "end": 59.25,
+     "rms": 0.0129
+    },
+    {
+     "start": 60.715,
+     "end": 60.83,
+     "rms": 0.01789
+    },
+    {
+     "start": 68.315,
+     "end": 68.48,
+     "rms": 0.00864
+    },
+    {
+     "start": 70.095,
+     "end": 70.24,
+     "rms": 0.00924
+    },
+    {
+     "start": 80.115,
+     "end": 80.32,
+     "rms": 0.01023
+    },
+    {
+     "start": 82.255,
+     "end": 82.4,
+     "rms": 0.00945
+    }
+   ]
+  },
+  {
+   "species": "peg",
+   "calls": [
+    "peg"
+   ],
+   "file": "audio/foley/laundry/valentinpetiteau_peg_624484.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.755,
+     "end": 0.88,
+     "rms": 0.05825
+    },
+    {
+     "start": 1.425,
+     "end": 1.55,
+     "rms": 0.05273
+    },
+    {
+     "start": 2.135,
+     "end": 2.27,
+     "rms": 0.0342
+    },
+    {
+     "start": 2.685,
+     "end": 2.79,
+     "rms": 0.02872
+    }
+   ]
+  },
+  {
+   "species": "peg",
+   "calls": [
+    "peg"
+   ],
+   "file": "audio/foley/laundry/aunrea_peg_495654.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.025,
+     "end": 3.13,
+     "rms": 0.00285
+    },
+    {
+     "start": 5.975,
+     "end": 6.09,
+     "rms": 0.01571
+    },
+    {
+     "start": 8.675,
+     "end": 8.79,
+     "rms": 0.00478
+    },
+    {
+     "start": 11.455,
+     "end": 11.59,
+     "rms": 0.00579
+    }
+   ]
+  },
+  {
+   "species": "shake",
+   "calls": [
+    "shake"
+   ],
+   "file": "audio/foley/laundry/soundims_shake_131222.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.615,
+     "end": 0.89,
+     "rms": 0.05883
+    },
+    {
+     "start": 1.575,
+     "end": 1.89,
+     "rms": 0.16877
+    }
+   ]
+  },
+  {
+   "species": "shake",
+   "calls": [
+    "shake"
+   ],
+   "file": "audio/foley/laundry/kyles_shake_637534.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.085,
+     "end": 2.585,
+     "rms": 0.03079
+    }
+   ]
+  },
+  {
+   "species": "shake",
+   "calls": [
+    "shake"
+   ],
+   "file": "audio/foley/laundry/lelkova_shake_497164.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.775,
+     "end": 3.23,
+     "rms": 0.0404
+    }
+   ]
+  },
+  {
+   "species": "slosh",
+   "calls": [
+    "slosh"
+   ],
+   "file": "audio/foley/laundry/marlonnnnnn_slosh_833473.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.185,
+     "end": 3.69,
+     "rms": 0.00665
+    },
+    {
+     "start": 4.995,
+     "end": 5.68,
+     "rms": 0.00933
+    },
+    {
+     "start": 7.465,
+     "end": 7.98,
+     "rms": 0.00984
+    },
+    {
+     "start": 10.145,
+     "end": 11.5,
+     "rms": 0.00646
+    },
+    {
+     "start": 12.665,
+     "end": 13.22,
+     "rms": 0.00577
+    },
+    {
+     "start": 15.125,
+     "end": 15.71,
+     "rms": 0.0054
+    },
+    {
+     "start": 38.335,
+     "end": 38.74,
+     "rms": 0.01261
+    },
+    {
+     "start": 39.375,
+     "end": 40.22,
+     "rms": 0.00836
+    },
+    {
+     "start": 56.405,
+     "end": 56.84,
+     "rms": 0.01428
+    },
+    {
+     "start": 64.185,
+     "end": 64.68,
+     "rms": 0.008
+    },
+    {
+     "start": 67.805,
+     "end": 68.47,
+     "rms": 0.00519
+    },
+    {
+     "start": 70.045,
+     "end": 70.37,
+     "rms": 0.02623
+    },
+    {
+     "start": 73.425,
+     "end": 73.73,
+     "rms": 0.01753
+    },
+    {
+     "start": 79.355,
+     "end": 80.19,
+     "rms": 0.01809
+    },
+    {
+     "start": 118.485,
+     "end": 118.98,
+     "rms": 0.0244
+    },
+    {
+     "start": 129.085,
+     "end": 129.7,
+     "rms": 0.01315
+    }
+   ]
+  },
+  {
+   "species": "scrub",
+   "calls": [
+    "scrub"
+   ],
+   "file": "audio/foley/laundry/rzshi_scrub_345016.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 5.0,
+     "rms": 0.01558
+    },
+    {
+     "start": 5.0,
+     "end": 9.5,
+     "rms": 0.01192
+    },
+    {
+     "start": 9.5,
+     "end": 14.0,
+     "rms": 0.01577
+    },
+    {
+     "start": 14.0,
+     "end": 18.5,
+     "rms": 0.00941
+    },
+    {
+     "start": 23.5,
+     "end": 28.0,
+     "rms": 0.00765
+    },
+    {
+     "start": 31.0,
+     "end": 35.5,
+     "rms": 0.01261
+    },
+    {
+     "start": 44.5,
+     "end": 49.0,
+     "rms": 0.00447
+    },
+    {
+     "start": 49.0,
+     "end": 53.0,
+     "rms": 0.0077
+    }
+   ]
+  },
+  {
+   "species": "scrub",
+   "calls": [
+    "scrub"
+   ],
+   "file": "audio/foley/laundry/jjsgrupo2000_scrub_568031.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 4.0,
+     "end": 8.0,
+     "rms": 0.00112
+    },
+    {
+     "start": 8.0,
+     "end": 12.0,
+     "rms": 0.0015
+    },
+    {
+     "start": 13.0,
+     "end": 17.0,
+     "rms": 0.00172
+    },
+    {
+     "start": 17.0,
+     "end": 21.0,
+     "rms": 0.00139
+    },
+    {
+     "start": 25.0,
+     "end": 29.0,
+     "rms": 0.00153
+    },
+    {
+     "start": 31.0,
+     "end": 35.0,
+     "rms": 0.00084
+    },
+    {
+     "start": 44.0,
+     "end": 48.0,
+     "rms": 0.00192
+    },
+    {
+     "start": 48.0,
+     "end": 52.0,
+     "rms": 0.00088
+    }
+   ]
+  },
+  {
+   "species": "slosh",
+   "calls": [
+    "slosh"
+   ],
+   "file": "audio/foley/laundry/nani_slosh_128620.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 4.5,
+     "end": 7.5,
+     "rms": 0.00495
+    },
+    {
+     "start": 7.5,
+     "end": 10.5,
+     "rms": 0.0095
+    },
+    {
+     "start": 9.5,
+     "end": 12.5,
+     "rms": 0.01051
+    },
+    {
+     "start": 19.0,
+     "end": 22.0,
+     "rms": 0.00708
+    },
+    {
+     "start": 22.0,
+     "end": 25.0,
+     "rms": 0.008
+    }
+   ]
+  },
+  {
+   "species": "wring",
+   "calls": [
+    "wring"
+   ],
+   "file": "audio/foley/laundry/phonoflora_wring_518475.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.8,
+     "end": 5.5,
+     "rms": 0.10506
+    },
+    {
+     "start": 5.0,
+     "end": 9.5,
+     "rms": 0.11824
+    }
+   ]
+  },
+  {
+   "species": "wring",
+   "calls": [
+    "wring"
+   ],
+   "file": "audio/foley/laundry/phonoflora_wring_518474.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 4.5,
+     "rms": 0.13179
+    }
+   ]
+  },
+  {
+   "species": "flap_hard",
+   "calls": [
+    "flap_hard"
+   ],
+   "file": "audio/foley/laundry/leonelmail_flap_330638.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 8.0,
+     "rms": 0.03418
+    },
+    {
+     "start": 8.0,
+     "end": 16.0,
+     "rms": 0.04319
+    },
+    {
+     "start": 16.0,
+     "end": 24.0,
+     "rms": 0.02781
+    },
+    {
+     "start": 24.0,
+     "end": 31.5,
+     "rms": 0.02461
+    }
+   ]
+  },
+  {
+   "species": "flap",
+   "calls": [
+    "flap"
+   ],
+   "file": "audio/foley/laundry/leonelmail_flap_330639.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 8.5,
+     "rms": 0.00641
+    },
+    {
+     "start": 8.5,
+     "end": 17.0,
+     "rms": 0.00605
+    },
+    {
+     "start": 17.0,
+     "end": 25.5,
+     "rms": 0.0056
+    },
+    {
+     "start": 25.5,
+     "end": 33.5,
+     "rms": 0.00696
+    }
+   ]
+  },
+  {
+   "species": "flap",
+   "calls": [
+    "flap"
+   ],
+   "file": "audio/foley/laundry/benboncan_flap_80079.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.5,
+     "end": 8.5,
+     "rms": 0.00321
+    },
+    {
+     "start": 8.5,
+     "end": 16.5,
+     "rms": 0.01031
+    },
+    {
+     "start": 16.5,
+     "end": 24.5,
+     "rms": 0.01026
+    },
+    {
+     "start": 24.5,
+     "end": 32.5,
+     "rms": 0.01414
+    },
+    {
+     "start": 32.5,
+     "end": 40.5,
+     "rms": 0.01043
+    }
+   ]
+  }
+ ]
+}

@@ -2746,6 +2746,67 @@ fn a_trip_is_heard_in_the_dark_and_robbers_break_cover_ahead() {
 }
 
 #[test]
+fn wash_day_is_heard_at_the_tub_and_on_the_line_until_it_comes_in() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut p = AnimationParams::default();
+    p.set("wash", 1.0);
+    let washer = app
+        .world
+        .spawn((p, Transform::from_xyz(2.0, 0.0, -3.0)))
+        .id();
+    app.world.write_message(StoryEvent {
+        kind: "wash".into(),
+        actor: Some(washer),
+        place: "tub".into(),
+        amount: 1.0,
+        ..Default::default()
+    });
+    app.world.write_message(AnimationTrigger {
+        entity: washer,
+        name: "beat".into(),
+    });
+    app.world.write_message(StoryEvent {
+        kind: "washing_out".into(),
+        actor: Some(washer),
+        place: "cottage".into(),
+        amount: 3.0,
+        ..Default::default()
+    });
+    app.update();
+    let msgs = app.world.resource::<Messages<AudioCue>>();
+    let mut heard: Vec<String> = msgs
+        .iter_current_update_messages()
+        .filter(|c| c.name.starts_with("laundry."))
+        .map(|c| c.name.clone())
+        .collect();
+    heard.sort();
+    assert_eq!(
+        heard,
+        vec!["laundry.beat", "laundry.line", "laundry.washing"]
+    );
+    let voices = app.world.resource::<Audio>().voice_count();
+    app.world.write_message(StoryEvent {
+        kind: "washing_in".into(),
+        actor: Some(washer),
+        place: "cottage".into(),
+        amount: 3.0,
+        ..Default::default()
+    });
+    app.world
+        .get_mut::<AnimationParams>(washer)
+        .unwrap()
+        .set("wash", 0.0);
+    for _ in 0..180 {
+        app.update();
+    }
+    assert!(app.world.resource::<Audio>().voice_count() < voices);
+}
+
+#[test]
 fn a_ferryman_hauling_is_heard_until_he_stops() {
     use engine_world::animation::AnimationParams;
     let mut app = app();
