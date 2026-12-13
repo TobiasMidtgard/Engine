@@ -3287,8 +3287,18 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
     let hand_edge = ((patch_v - 0.5) * 0.6 * macro_fade + (macro_v - 0.5) * 0.5 * macro_fade
         + (mid_v - 0.5) * 0.3 * clump_fade + gully * 0.3 - crest * 0.2 + (far_n.x - 0.5) * 0.8 * far)
         * (0.25 + 3.0 * hand_snow * (1.0 - hand_snow));
+    // A patch of lying snow thins out toward its rim (the paint's weight falls toward a half
+    // there): grass and stones poke through it in clumps, and the thin snow over dark ground
+    // reads gray. Beyond the rim lies a ring of matted, sodden ground the melt has just let go.
+    let hand_own = 1.0 - saturate(max(climate_snow, weather_snow) * 2.0);
+    let hand_thin = (1.0 - smoothstep(0.55, 0.95, hand_snow + (patch_v - 0.5) * 0.3 * macro_fade + (mid_v - 0.5) * 0.2 * clump_fade))
+        * hand_own * smoothstep(0.0, 0.05, hand_snow);
+    let hand_poke = mix(0.5, smoothstep(0.35, 0.7, mid_v * 0.5 + detail_n * 0.5), clump_fade);
     let painted_snow = smoothstep(0.3, 0.7, hand_snow + hand_edge)
-        * (1.0 - smoothstep(rock_slope + 0.12, rock_slope + 0.32, snow_slope - gully * 0.12 + (detail_n - 0.5) * 0.1 * fine_fade));
+        * (1.0 - smoothstep(rock_slope + 0.12, rock_slope + 0.32, snow_slope - gully * 0.12 + (detail_n - 0.5) * 0.1 * fine_fade))
+        * (1.0 - hand_thin * hand_poke * 0.85);
+    let melt_ring = smoothstep(0.01, 0.22, hand_snow + (mid_v - 0.5) * 0.12 * clump_fade + (patch_v - 0.5) * 0.1 * macro_fade)
+        * hand_own * (1.0 - ocean);
     let snow_amount = saturate(max(max(climate_snow, weather_snow), painted_snow)) * (1.0 - ocean);
     var snow = 0.0;
     var glint = 0.0;
@@ -3325,6 +3335,10 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
         // Drift crests a touch whiter, the hollows between them a touch grayer.
         var snow_col = col[M_SNOW] * sm.detail * mix(1.0, 0.82, packed) * mix(vec3(1.0), vec3(0.93, 0.96, 1.0), packed)
             * mix(1.0, 0.86 + 0.18 * far_n.x, far) * (1.0 + drift * 0.6 * drift_fade);
+        // Old snow lying out is never paper white: thin at the rim it takes the gray of the
+        // ground through it, and across the patch it is soiled and sun-cupped in soft blotches.
+        snow_col *= mix(vec3(1.0), vec3(0.66, 0.7, 0.74), hand_thin * 0.8)
+            * mix(1.0, 0.9 + ((macro_v - 0.5) * 0.3 + (patch_v - 0.5) * 0.3) * macro_fade + (mid_v - 0.5) * 0.3 * clump_fade, hand_own);
         // On barren worlds the ice holds the planet's dust: thin frost near the cap's edge and
         // on trough walls takes on the ground's tint, in streaks.
         if (barren > 0.0) {
@@ -3355,6 +3369,14 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
         ground_h = mix(ground_h, 1.0, snow);
     }
     porosity *= 1.0 - snow;
+    // The ground round a melting patch: grass laid flat and browned, soil dark with meltwater.
+    // Mostly pale, flattened straw; dark and sodden in the dips (half and half from afar, so
+    // the ring never draws as an outline).
+    let ring = melt_ring * (1.0 - snow);
+    let sodden = mix(0.45, smoothstep(0.4, 0.65, detail_n * 0.5 + mid_v * 0.5 - gully * 0.2), clump_fade);
+    let ring_col = mix(vec3<f32>(0.2, 0.17, 0.11), albedo * vec3<f32>(0.55, 0.5, 0.42), sodden);
+    albedo = mix(albedo, ring_col, ring * 0.8);
+    roughness = mix(roughness, roughness * 0.7, ring * sodden);
 
     // ---- Rain: wet ground darkens and gets glossy, soil turns to mud, water pools.
     let rain_wet = layers.x;
