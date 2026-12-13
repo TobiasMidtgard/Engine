@@ -765,6 +765,24 @@ fn grow_lashes(a: &Appearance, margins: &[[Vec<Vec3>; 2]; 2], lm: &Landmarks) ->
     set
 }
 
+/// Where the chin turns under (rest space, m): goatees stop there.
+const BEARD_CHIN: f32 = 0.624;
+/// Half the width of the chin over which the beard's two halves turn from one side to the
+/// other, m.
+const BEARD_FANS_FROM: f32 = 0.02;
+/// Below this height (rest space, m) is the throat, under the jaw.
+const BEARD_THROAT: f32 = 0.613;
+/// A beard's tufts, m across (rest space).
+const BEARD_TUFT: f32 = 0.006;
+/// How much of a hair's curl is its tuft's.
+const BEARD_TOGETHER: f32 = 0.8;
+/// How much of a long beard's tufting a trimmed beard has.
+const BEARD_TRIMMED_TUFTS: f32 = 0.5;
+/// How much of the way to its tuft's middle line a hair's end is drawn.
+const BEARD_GATHERS: f32 = 0.8;
+/// How high off the face a trimmed beard's hair lies at its end, per metre of its length.
+const BEARD_LIES: f32 = 0.3;
+
 fn grow_beard(a: &Appearance, skin: &SkinMesh, collider: &SkinCollider) -> Option<StrandSet> {
     let (len, per_cm2, n) = match a.beard_style() {
         BeardStyle::None => return None,
@@ -780,6 +798,7 @@ fn grow_beard(a: &Appearance, skin: &SkinMesh, collider: &SkinCollider) -> Optio
     };
     let goatee = a.beard_style() == BeardStyle::Goatee;
     let stubble = a.beard_style() == BeardStyle::Stubble;
+    let full = a.beard_style() == BeardStyle::Full;
     let sampler = Sampler::new(skin, Mask::Beard, |rest, m| {
         if goatee && rest.x.abs() > 0.024 {
             0.0
@@ -809,28 +828,83 @@ fn grow_beard(a: &Appearance, skin: &SkinMesh, collider: &SkinCollider) -> Optio
         // Moustache hairs fan down and out from the middle; the rest grow down the face and
         // under the jaw lie toward the throat.
         let above_lips = sp.rest.y > 0.668 && sp.rest.x.abs() < 0.03;
-        // (Moustache hairs are trimmed short of the lips: grown as long as the beard and
-        // fanned out, one crossed the cheek.)
+        // A goatee is the chin and the moustache: nothing under the chin. (Grown there too,
+        // it hung down the throat in a strip.)
+        if goatee && sp.rest.y < BEARD_CHIN {
+            continue;
+        }
+        // A trimmed beard stops under the jaw: the throat below it is shaved. (Grown down to
+        // the neckline it was a fringe of hair hanging over the throat.)
+        if !full && !stubble && sp.rest.y < BEARD_THROAT {
+            continue;
+        }
+        // (Fanned by the side of the face the hair is on, the two halves parted down the
+        // middle of the chin in a seam: they fan out smoothly from it.)
+        let side = (sp.rest.x / BEARD_FANS_FROM).clamp(-1.0, 1.0);
         let down = if above_lips {
-            Vec3::new(sp.rest.x.signum() * 0.35, -1.0, 0.1)
+            Vec3::new(side * 0.35, -1.0, 0.1)
         } else {
-            Vec3::new(sp.rest.x.signum() * 0.12, -1.0, 0.25)
+            Vec3::new(side * 0.12, -1.0, 0.25)
         };
         let d = tangent(down, sp.n);
         let l = f32::min(len, if above_lips { 0.014 } else { f32::MAX }) * r.range(0.6, 1.2);
-        let lift = r.range(0.25, 0.55);
+        // A trimmed beard lies on the face; a full one stands off it in its own fullness.
+        let lift = if full {
+            r.range(0.25, 0.55)
+        } else {
+            r.range(0.1, 0.3)
+        };
         let mut dir = (d + sp.n * lift).normalize();
         let seg = l / (n - 1) as f32;
+        // Beard hair grows in tufts: the hairs of one turn and curl together and their ends
+        // gather, so a beard reads as locks rather than an even fur.
+        let cell = (sp.rest / BEARD_TUFT).floor();
+        let mut tuft = Rng::new(
+            a.seed
+                ^ 0x7F7F
+                ^ ((cell.x as i64 as u64).wrapping_mul(73_856_093))
+                ^ ((cell.y as i64 as u64).wrapping_mul(19_349_663))
+                ^ ((cell.z as i64 as u64).wrapping_mul(83_492_791)),
+        );
+        let from_middle = sp.rest - (cell + Vec3::splat(0.5)) * BEARD_TUFT;
+        // (Trimmed short, a tuft is a few millimetres of hair: drawn together as hard as a long
+        // beard's, the ends stood in rows of points like scales.)
+        let together = if stubble {
+            0.0
+        } else if full {
+            BEARD_TOGETHER
+        } else {
+            BEARD_TOGETHER * BEARD_TRIMMED_TUFTS
+        };
         pts[0] = sp.p;
         for k in 1..n as usize {
             let t = k as f32 / (n - 1) as f32;
-            // Curl a little and droop as it grows.
-            dir = (dir
-                + Vec3::new(r.normal(), r.normal(), r.normal()) * 0.18
-                + Vec3::NEG_Y * (0.25 * t))
+            let shared = Vec3::new(tuft.normal(), tuft.normal(), tuft.normal());
+            let own = Vec3::new(r.normal(), r.normal(), r.normal());
+            // Curl a little and, long, droop as it grows. (Trimmed hair too short to hang
+            // drooped off the underside of the jaw in a haze.)
+            let droop = if full { 0.25 * t } else { 0.0 };
+            dir = (dir + (shared * together + own * (1.0 - together)) * 0.18 + Vec3::NEG_Y * droop)
                 .normalize();
-            let p = pts[k - 1] + dir * seg;
-            pts[k] = collider.push_out(p, 0.0006 + l * 0.15 * t);
+            let mut p = pts[k - 1] + dir * seg;
+            // (The tuft's ends drawn in toward its middle line.)
+            let across = from_middle - sp.n * from_middle.dot(sp.n);
+            p -= across
+                * (BEARD_GATHERS * together * together / BEARD_TOGETHER
+                    * (t - (k - 1) as f32 / (n - 1) as f32));
+            pts[k] = if full || stubble {
+                collider.push_out(p, 0.0006 + l * 0.15 * t)
+            } else {
+                // Trimmed: never higher off the face than a lying hair reaches.
+                let (on, n_at) = collider.lay(p, 0.0);
+                let height = (p - on)
+                    .dot(n_at)
+                    .clamp(0.0006, 0.0008 + l * BEARD_LIES * t);
+                on + n_at * height
+            };
+            if !full && !stubble {
+                dir = (pts[k] - pts[k - 1]).try_normalize().unwrap_or(dir);
+            }
         }
         let root = if stubble { 0.00005 } else { 0.000065 };
         set.push(&pts, root * HAIR_WIDTH, 0.00004 * HAIR_WIDTH, r.f32());
