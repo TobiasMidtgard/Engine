@@ -2348,3 +2348,37 @@ fn menu_sounds_play_unpositioned_and_a_burst_of_hovers_is_one() {
     }
     assert_eq!(heard(&mut app).len(), 1);
 }
+
+#[test]
+fn a_ferryman_hauling_is_heard_until_he_stops() {
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut p = AnimationParams::default();
+    p.set("haul", 1.0);
+    let man = app
+        .world
+        .spawn((p, Transform::from_xyz(3.0, 0.5, 4.0)))
+        .id();
+    let mut cues = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        cues.extend(
+            msgs.iter_current_update_messages()
+                .filter(|c| c.name.starts_with("ferry"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(cues, vec!["ferry.haul".to_string()]);
+    let voices = app.world.resource::<Audio>().voice_count();
+    app.world
+        .get_mut::<AnimationParams>(man)
+        .unwrap()
+        .set("haul", 0.0);
+    for _ in 0..90 {
+        app.update();
+    }
+    assert!(app.world.resource::<Audio>().voice_count() < voices);
+}

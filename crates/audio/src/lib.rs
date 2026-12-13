@@ -15,6 +15,7 @@ pub mod demo;
 pub mod doors;
 pub mod dsp;
 pub mod effects;
+pub mod ferry;
 mod fires;
 pub(crate) mod foley;
 pub mod footstep;
@@ -198,7 +199,11 @@ impl Plugin for AudioPlugin {
                         town::town_sounds,
                         merry::merry_sounds,
                         traffic::traffic_sounds,
-                        (happenings::happening_sounds, interface::interface_sounds),
+                        (
+                            happenings::happening_sounds,
+                            interface::interface_sounds,
+                            ferry::ferry_sounds,
+                        ),
                     ),
                     (water::water_ambience, moorings::mooring_sounds),
                     (nature::nature_ambience, frogs::frog_sounds),
@@ -342,6 +347,9 @@ pub struct AudioSettings {
     pub happenings: bool,
     /// The menus' clicks, page turns, chimes and coins, sent as [`UiSound`] (`interface.rs`).
     pub interface: bool,
+    /// A rope ferry hauled across: the wet rope over the gunwale, water along the punt
+    /// (`ferry.rs`, from the `haul` animation param).
+    pub ferries: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -396,6 +404,7 @@ impl Default for AudioSettings {
             traffic: true,
             happenings: true,
             interface: true,
+            ferries: true,
             combat: true,
             woods: true,
             stand_in_voices: true,
