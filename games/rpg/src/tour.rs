@@ -1758,7 +1758,119 @@ fn steps() -> Vec<Step> {
             frames: 50,
             check: None,
         },
+        Step {
+            name: "114_tracks",
+            // Eight in the morning in the meadow east of the farm gate: crouched, the player
+            // reads a hind's trail across the grass, a quarter hour old.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 8.0);
+                at_place_pitched(w, DVec3::ZERO, MEADOW, [0.6, 0.0, 0.8], 3.2, -0.45);
+                trail_ahead(w, "deer", [-9.0, 1.5], [8.0, 7.0], 14.0, false);
+                crate::hunt::reread(w);
+                crouch_soon(w);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "115_blood",
+            // A boar's trail the other way a few minutes old, with blood: it is wounded.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 8.5);
+                at_place_pitched(w, DVec3::ZERO, MEADOW, [-0.6, 0.0, 0.8], 3.2, -0.45);
+                trail_ahead(w, "boar", [9.0, 1.0], [-7.0, 8.0], 3.0, true);
+                crate::hunt::reread(w);
+                crouch_soon(w);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "116_pelt",
+            // A wolf in the meadow killed with one arrow to the chest, then skinned: a perfect
+            // pelt for a clean kill.
+            enter: |w| {
+                close_menus(w);
+                crouch(w, false);
+                to_hour(w, 9.0);
+                at_place_pitched(w, DVec3::ZERO, MEADOW, [0.6, 0.0, 0.8], 2.6, -0.2);
+                call(w, "rpg.give", json!({"item": "kitchen_knife", "count": 1}));
+                wolf_facing_you(w);
+                do_soon(w, 6, |w| {
+                    if let (Some(wolf), Some(h)) = (named(w, "a wolf"), hero(w)) {
+                        let at = w
+                            .get::<Transform>(wolf)
+                            .map_or(DVec3::ZERO, |t| t.translation);
+                        w.write_message(engine::world::DamageEvent {
+                            target: wolf,
+                            amount: 400.0,
+                            kind: engine::world::DamageKind::Pierce,
+                            point: at + DVec3::Y * 0.5,
+                            impulse: Vec3::ZERO,
+                            source: Some(h),
+                        });
+                    }
+                    do_soon(w, 24, |w| pick_nearest(w, "Skin"));
+                });
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "117_cold",
+            // Ten at night at the farm gate in steady rain, soaked through: very cold, and the
+            // stamina bar is shorter for it.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 22.0);
+                call(
+                    w,
+                    "weather.set",
+                    json!({"preset": "rain", "transition_s": 0}),
+                );
+                at_place_pitched(
+                    w,
+                    DVec3::ZERO,
+                    [4.2, 0.0, 16.3],
+                    [0.1, 0.0, -1.0],
+                    2.6,
+                    -0.12,
+                );
+                // After the clock's jump, which lives the hours it skips.
+                do_soon(w, 4, |w| {
+                    call(w, "rpg.needs", json!({"set": {"wet": 1.0, "chill": 330.0}}));
+                });
+            },
+            frames: 50,
+            check: None,
+        },
     ]
+}
+
+/// The meadow east of the farm gate (the farm's frame), for the hunting shots.
+const MEADOW: [f64; 3] = [12.0, 0.0, 24.0];
+
+/// A trail of `species` prints across the ground ahead of the player: from `a` to `b` in the
+/// player's frame (x right, z ahead), `age_min` old at `b`.
+fn trail_ahead(w: &mut World, species: &str, a: [f64; 2], b: [f64; 2], age_min: f64, blood: bool) {
+    let Some(h) = hero(w) else { return };
+    let Some(t) = w.get::<Transform>(h).copied() else {
+        return;
+    };
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = DVec2::new(f64::from(f.x), f64::from(f.z)).normalize_or_zero();
+    let right = DVec2::new(-fwd.y, fwd.x);
+    let o = DVec2::new(t.translation.x, t.translation.z);
+    let at = |p: [f64; 2]| o + right * p[0] + fwd * p[1];
+    let (from, to) = (at(a), at(b));
+    call(
+        w,
+        "rpg.lay_trail",
+        json!({"species": species, "from": [from.x, from.y], "to": [to.x, to.y],
+               "age_min": age_min, "blood": blood}),
+    );
 }
 
 /// [`at_place_pitched`] by the old paddock (its own frame, the house's door toward +Z).
@@ -2363,6 +2475,13 @@ fn to_hour(w: &mut World, hour: f64) {
     let hours = (hour - now).rem_euclid(24.0);
     if hours > 0.01 {
         w.write_message(engine::world::WaitRequest { hours });
+        // The tour's jumps between places and days are slept through, so its shots don't
+        // fill with "Tired" toasts (survival's weariness counts every hour awake).
+        if let Some(h) = hero(w)
+            && let Some(mut n) = w.get_mut::<engine_rpg::survival::Needs>(h)
+        {
+            n.sleeping_h = hours;
+        }
     }
 }
 

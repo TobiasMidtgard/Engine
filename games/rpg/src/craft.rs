@@ -330,6 +330,12 @@ pub fn skin_the_dead(world: &mut World, mut cursor: Local<MessageCursor<engine::
             continue;
         }
         let name = format!("the {}", a.species.name());
+        // Graded by how it died (one clean blow keeps a perfect pelt), and it rots from now.
+        let (quality, keep, why) = engine_rpg::hunting::grade(
+            world.get::<engine_rpg::hunting::Wounds>(e),
+            crate::hunt::size_of(a.species),
+        );
+        let now = engine_rpg::reputation::game_hours(world);
         world.entity_mut(e).insert((
             Gatherable {
                 verb: "Skin".into(),
@@ -338,6 +344,10 @@ pub fn skin_the_dead(world: &mut World, mut cursor: Local<MessageCursor<engine::
                 skill: None,
                 regrow_days: 0.0,
                 tool: Some("knife".into()),
+                quality: Some(quality),
+                keep,
+                why: why.into(),
+                died_h: Some(now),
                 ..Default::default()
             },
             Interactable::new(format!("Skin {name}")).reach(2.4),

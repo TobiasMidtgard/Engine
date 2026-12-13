@@ -822,6 +822,15 @@ pub struct Gatherable {
     pub owner: Option<String>,
     /// An item needed to take from it (a knife to skin, a pick to mine).
     pub tool: Option<String>,
+    /// A body's pelt grade from how it died ([`crate::hunting::grade`]): its pelts and hides
+    /// come out at this quality (none: Common, as anything gathered).
+    pub quality: Option<Quality>,
+    /// The share of the meat a body still gives (hacked about, less).
+    pub keep: f32,
+    /// Why the grade ("one clean blow", "hacked about").
+    pub why: String,
+    /// When the body died, game hours: it rots ([`crate::hunting::rot`]).
+    pub died_h: Option<f64>,
 }
 
 impl Default for Gatherable {
@@ -836,6 +845,10 @@ impl Default for Gatherable {
             times: 0,
             owner: None,
             tool: None,
+            quality: None,
+            keep: 1.0,
+            why: String::new(),
+            died_h: None,
         }
     }
 }
@@ -925,6 +938,22 @@ pub fn gather(
             ^ u64::from(g.times).wrapping_mul(0x9e37_79b9)
             ^ (now.floor() as u64).wrapping_mul(0x2545_f491),
     );
+    // A body: graded by how it died, and by how long it has lain.
+    let mut quality = g.quality.unwrap_or(Quality::Common);
+    let mut keep = g.keep.clamp(0.0, 1.0);
+    let mut why = g.why.clone();
+    if let Some(died) = g.died_h {
+        match crate::hunting::rot(now - died) {
+            None => return Err("It has rotted; nothing worth taking.".into()),
+            Some((cap, share)) => {
+                if cap < quality {
+                    quality = cap;
+                    why = "it has begun to rot".into();
+                }
+                keep *= share;
+            }
+        }
+    }
     let mut got = Vec::new();
     for y in &g.yields {
         let (lo, hi) = (y.min.min(y.max), y.min.max(y.max));
@@ -933,10 +962,20 @@ pub fn gather(
         if level >= 50 && hi > 0 {
             n += 1;
         }
+        let food = records.item(&y.item).is_ok_and(|d| d.category == "food");
+        if food && keep < 1.0 {
+            n = (n as f32 * keep).round() as u32;
+        }
         if n == 0 {
             continue;
         }
-        bag.add(&records, &y.item, n, g.owner.as_deref())?;
+        // Pelts, hides, antlers and fangs carry the grade; meat is meat.
+        let q = if food || g.quality.is_none() {
+            Quality::Common
+        } else {
+            quality
+        };
+        bag.add_quality(&records, &y.item, n, q, g.owner.as_deref())?;
         got.push((y.item.clone(), n));
     }
     world.entity_mut(who).insert(bag);
@@ -951,6 +990,14 @@ pub fn gather(
             count: *count,
         })
         .collect();
+    if g.quality.is_some() {
+        events.push(RpgEvent::Graded {
+            who,
+            name: g.name.clone(),
+            quality,
+            why,
+        });
+    }
     if let Some(owner) = &g.owner {
         events.extend(got.iter().map(|(item, count)| RpgEvent::Stole {
             who,

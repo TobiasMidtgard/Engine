@@ -390,6 +390,7 @@ pub fn vitals(
         Option<&mut Skills>,
         Option<&CharacterStats>,
         Option<&LocomotionState>,
+        Option<&crate::survival::Needs>,
     )>,
 ) {
     // The maxima follow the level and attributes even while the game is paused (a level
@@ -400,13 +401,17 @@ pub fn vitals(
         Some(c) => c.game_seconds(f64::from(dt)) as f32,
         None => dt * settings.timescale,
     };
-    for (mut v, a, progress, skills, stats, loc) in &mut bodies {
+    for (mut v, a, progress, skills, stats, loc, needs) in &mut bodies {
         let (level, being) = progress
             .as_ref()
             .map_or((1, Default::default()), |p| (p.level, p.being));
         let best_magic = skills.as_ref().map_or(0, |s| s.best_magic(&records));
         let poise = stats.map_or(0.0, |s| s.armour_poise);
-        let max = stats::maxima(a, level, being, best_magic, poise);
+        let mut max = stats::maxima(a, level, being, best_magic, poise);
+        // Cold, heat, hunger and weariness take the stamina ceiling down (Skyrim's survival).
+        if let Some(n) = needs {
+            max[1] *= n.stamina_factor();
+        }
         let v = &mut *v;
         for (cur, top, new) in [
             (&mut v.health, &mut v.max_health, max[0]),
@@ -428,7 +433,8 @@ pub fn vitals(
             match loc {
                 Some(l) => v.stamina = l.stamina.clamp(0.0, 1.0) * v.max_stamina,
                 None => {
-                    let k = 1.0 + stats.map_or(0.0, |s| s.costs.stamina_regen);
+                    let k = (1.0 + stats.map_or(0.0, |s| s.costs.stamina_regen))
+                        * needs.map_or(1.0, |n| n.stamina_regen());
                     v.stamina = (v.stamina + 0.25 * v.max_stamina * k * dt).min(v.max_stamina);
                 }
             }

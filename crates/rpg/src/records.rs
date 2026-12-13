@@ -26,7 +26,7 @@ use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 11] = [
+const BASE_FILES: [(&str, &str); 12] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -34,6 +34,10 @@ const BASE_FILES: [(&str, &str); 11] = [
     (
         "records/rpg/items.json",
         include_str!("../../../assets/records/rpg/items.json"),
+    ),
+    (
+        "records/rpg/survival.json",
+        include_str!("../../../assets/records/rpg/survival.json"),
     ),
     (
         "records/rpg/recipes.json",

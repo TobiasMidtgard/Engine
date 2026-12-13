@@ -1,0 +1,7 @@
+{
+  "kind": "item",
+  "about": "Things survival needs that the wiki's item tables don't list (G15, engine-design/rpg-gap-plan/hunting-rpg.md). Hand-written; STAND-IN names.",
+  "records": [
+    {"id": "spoiled_food", "name": "Spoiled food", "category": "food", "type": "Food", "tags": ["spoiled"], "weight_kg": 0.3, "value_chits": 0, "rarity": "Common", "stack": 50, "for_sale": false, "use": {"heal": 0, "over_s": 0}}
+  ]
+}

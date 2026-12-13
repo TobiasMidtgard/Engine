@@ -211,7 +211,7 @@ pub fn tier_damage(tier: DifficultyTier) -> f32 {
     }
 }
 
-fn unit(parts: &[&str]) -> f32 {
+pub(crate) fn unit(parts: &[&str]) -> f32 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for p in parts {
         for b in p.bytes().chain([0xff]) {

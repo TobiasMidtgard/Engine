@@ -282,6 +282,9 @@ pub struct ItemDef {
     pub tags: Vec<String>,
     /// Clothes that pass the wearer off as someone else (wiki play/stealth.md, Disguises).
     pub disguise: Option<DisguiseDef>,
+    /// How warm it is worn (0: from where it is worn and what it is made of,
+    /// [`crate::survival::warmth_of`]).
+    pub warmth: f32,
 }
 
 /// What a piece of clothing passes its wearer off as, and how well on its own.
@@ -340,6 +343,7 @@ impl Default for ItemDef {
             effects: Vec::new(),
             tags: Vec::new(),
             disguise: None,
+            warmth: 0.0,
         }
     }
 }
@@ -503,6 +507,25 @@ impl Belongings {
     }
 
     /// Takes one unworn `item` of the best quality carried away: its quality, `None` if none.
+    /// Takes one of `item` from the stack that would go off first (food is eaten oldest
+    /// first): its quality and freshness (`condition`).
+    pub fn take_oldest(&mut self, item: &str) -> Option<(Quality, f32)> {
+        let i = self
+            .stacks
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.item == item && s.worn.is_none() && s.count > 0)
+            .min_by(|(_, a), (_, b)| a.condition.total_cmp(&b.condition))
+            .map(|(i, _)| i)?;
+        let got = (self.stacks[i].quality, self.stacks[i].condition);
+        self.stacks[i].count -= 1;
+        if self.stacks[i].count == 0 {
+            self.stacks.remove(i);
+        }
+        self.dirty = true;
+        Some(got)
+    }
+
     pub fn take_best(&mut self, item: &str) -> Option<Quality> {
         let i = self
             .stacks

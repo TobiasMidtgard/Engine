@@ -705,6 +705,26 @@ pub fn events(world: &mut World, mut cursor: Local<MessageCursor<RpgEvent>>) {
                 (ToastKind::Good, "gilt_tick", "Boss defeated", 6.0)
             }
             RpgEvent::Slain { first: true, .. } => (ToastKind::Good, "sword", "New foe", 4.0),
+            RpgEvent::Need {
+                need, worse: true, ..
+            } => match need.as_str() {
+                "chill" => (ToastKind::Bad, "gilt_spell_frost", "Cold", 4.5),
+                "heat" => (ToastKind::Bad, "gilt_sun", "Heat", 4.5),
+                "hunger" => (ToastKind::Bad, "bread", "Hunger", 4.5),
+                _ => (ToastKind::Bad, "gilt_moon", "Weary", 4.5),
+            },
+            RpgEvent::Need { need, .. } => match need.as_str() {
+                "chill" => (ToastKind::Good, "torch", "", 3.0),
+                "hunger" => (ToastKind::Good, "bread", "", 3.0),
+                _ => (ToastKind::Good, "gilt_moon", "", 3.0),
+            },
+            RpgEvent::WentOff { .. } => (ToastKind::Info, "meat", "Gone off", 4.0),
+            RpgEvent::Poisoned { .. } => (ToastKind::Bad, "gilt_status_hurt", "Poisoned", 5.0),
+            RpgEvent::Graded {
+                quality: engine_rpg::Quality::Masterwork,
+                ..
+            } => (ToastKind::Good, "gilt_tick", "A clean kill", 5.0),
+            RpgEvent::Graded { .. } => (ToastKind::Info, "bow", "Skinned", 4.0),
             // A kind you have killed before: its experience shows on the bar, not a toast.
             RpgEvent::Slain { .. } => continue,
             // The trip's dark says where you are, and toasts it as it clears (`travel`).

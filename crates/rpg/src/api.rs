@@ -269,6 +269,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
     crate::travel::facts(world, e, &mut f);
     crate::homes::facts(world, e, &mut f);
     crate::foes::facts(world, e, &mut f);
+    crate::survival::facts(world, e, &mut f);
     f
 }
 
@@ -419,6 +420,10 @@ pub fn register(app: &mut App) {
                 made.vitals,
                 reputation::Reputation::default(),
                 crate::defeat::Defeats::default(),
+                crate::survival::Needs {
+                    survival: args.get("survival").and_then(Value::as_bool).unwrap_or(false),
+                    ..Default::default()
+                },
             ));
             bump(world);
             Ok(describe(world, e))
@@ -721,6 +726,10 @@ pub fn register(app: &mut App) {
                 world.write_message(engine_world::WaitRequest {
                     hours: f64::from(days) * 24.0,
                 });
+                // Days in a cell are slept through (no "Exhausted" on the way out).
+                if let Some(mut n) = world.get_mut::<crate::survival::Needs>(e) {
+                    n.sleeping_h = f64::from(days) * 24.0;
+                }
             }
             bump(world);
             Ok(json!({"ok": true, "days": days, "lost": lost}))
@@ -779,12 +788,39 @@ pub fn register(app: &mut App) {
                 return Ok(fail(format!("{} can't be used like that", def.name)));
             };
             let mut bag = world.get::<Belongings>(e).cloned().ok_or("carries nothing")?;
-            // The best made of them first: a Fine draught works a quarter again as strongly.
-            let Some(quality) = bag.take_best(&item) else {
+            // Food oldest first; anything else the best made first (a Fine draught works a
+            // quarter again as strongly).
+            let food = def.category == "food";
+            let taken = if food {
+                bag.take_oldest(&item)
+            } else {
+                bag.take_best(&item).map(|q| (q, 1.0))
+            };
+            let Some((quality, fresh)) = taken else {
                 return Ok(fail(format!("no {} carried", def.name)));
             };
             world.entity_mut(e).insert(bag);
-            let k = quality.potency();
+            let mut k = quality.potency();
+            let mut sick = false;
+            if food {
+                let now = reputation::game_hours(world);
+                if let Some(mut n) = world.get_mut::<crate::survival::Needs>(e) {
+                    let was = n.poisoned(now);
+                    sick = crate::survival::eat(&mut n, def, fresh, now).0;
+                    // Poisoned, food gives no health back.
+                    if was || sick {
+                        k = 0.0;
+                    }
+                }
+                if sick {
+                    world
+                        .resource_mut::<RpgEvents>()
+                        .push(RpgEvent::Poisoned {
+                            who: e,
+                            item: item.clone(),
+                        });
+                }
+            }
             if let Some(mut v) = world.get_mut::<Vitals>(e) {
                 if u.over_s > 0.0 {
                     v.healing += u.heal * k;
@@ -812,7 +848,7 @@ pub fn register(app: &mut App) {
                 stopped_bleeding: stopped,
             });
             bump(world);
-            Ok(json!({"ok": true, "stopped_bleeding": stopped}))
+            Ok(json!({"ok": true, "stopped_bleeding": stopped, "poisoned": sick}))
         },
     )
     .register_api(
@@ -1008,7 +1044,8 @@ pub fn register(app: &mut App) {
             let e = who(world, &args)?;
             let hours = args.get("hours").and_then(Value::as_f64).unwrap_or(1.0) as f32;
             let bed = args.get("bed").and_then(Value::as_bool).unwrap_or(false);
-            if world.contains_resource::<engine_world::GameClock>() {
+            let world_has_clock = world.contains_resource::<engine_world::GameClock>();
+            if world_has_clock {
                 // The clock jumps; the hours heal when it says so (TimeSkipped).
                 world.write_message(engine_world::WaitRequest { hours: f64::from(hours) });
             } else if let Some(mut v) = world.get_mut::<Vitals>(e) {
@@ -1021,6 +1058,14 @@ pub fn register(app: &mut App) {
             if bed && hours >= 6.0 && let Some(mut p) = world.get_mut::<Progress>(e) {
                 // Half a day from waking (the wait's hours come off it as they pass).
                 p.rested_s = 12.0 * 3600.0 + hours * 3600.0;
+            }
+            // A rest is a sleep: weariness goes as the clock passes it (now, with no clock).
+            if let Some(mut n) = world.get_mut::<crate::survival::Needs>(e) {
+                if world_has_clock {
+                    n.sleeping_h = f64::from(hours);
+                } else {
+                    crate::survival::sleep_off(&mut n, f64::from(hours));
+                }
             }
             bump(world);
             Ok(json!({"ok": true}))

@@ -47,6 +47,7 @@ mod haggle;
 mod halfbell;
 mod homes;
 mod hud;
+mod hunt;
 mod lamps;
 mod map;
 mod mill;
@@ -322,6 +323,7 @@ fn main() {
     haggle::register(&mut app);
     homes::register(&mut app);
     foes::register(&mut app);
+    hunt::register(&mut app);
     app.add_systems(
         Startup,
         (

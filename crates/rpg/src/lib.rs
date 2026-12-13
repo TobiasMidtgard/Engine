@@ -47,6 +47,7 @@ pub mod disguise;
 pub mod foes;
 pub mod homes;
 pub mod hooks;
+pub mod hunting;
 pub mod items;
 pub mod loot;
 pub mod market;
@@ -56,6 +57,7 @@ pub mod records;
 pub mod reputation;
 pub mod skills;
 pub mod stats;
+pub mod survival;
 pub mod thievery;
 pub mod travel;
 pub mod world;
@@ -441,6 +443,33 @@ pub enum RpgEvent {
         upgrade: String,
         name: String,
     },
+    /// A need changed stage (`need` weary, chill, heat or hunger; `level` 0.. as its stages;
+    /// `worse` when it went up).
+    Need {
+        who: Entity,
+        need: String,
+        stage: String,
+        level: u8,
+        worse: bool,
+    },
+    /// Food in the bag went off.
+    WentOff {
+        who: Entity,
+        item: String,
+        count: u32,
+    },
+    /// Food eaten poisoned the eater (no health from food for a while).
+    Poisoned {
+        who: Entity,
+        item: String,
+    },
+    /// A body skinned: the pelt's grade and why ("one clean blow", "hacked about", "rotting").
+    Graded {
+        who: Entity,
+        name: String,
+        quality: craft::Quality,
+        why: String,
+    },
 }
 
 impl RpgEvent {
@@ -664,6 +693,33 @@ impl RpgEvent {
             } => format!("{} stands", capital(name)),
             RpgEvent::HomeBuilt { stage_name, .. } => format!("Built: {stage_name}"),
             RpgEvent::Furnished { name, .. } => format!("In the house: {name}"),
+            RpgEvent::Need { need, stage, .. } => match need.as_str() {
+                "weary" if stage == "Rested" => "Rested: no longer tired".into(),
+                "chill" if stage == "Comfortable" || stage == "Warm" => "Warm again".into(),
+                "heat" if stage == "Comfortable" => "Cooler again".into(),
+                _ => stage.clone(),
+            },
+            RpgEvent::WentOff { item, count, .. } => {
+                let name = records
+                    .item(item)
+                    .map(|d| d.name.clone())
+                    .unwrap_or_else(|_| item.clone());
+                if *count > 1 {
+                    format!("{name} ({count}) went off")
+                } else {
+                    format!("{name} went off")
+                }
+            }
+            RpgEvent::Poisoned { item, .. } => {
+                let name = records
+                    .item(item)
+                    .map(|d| d.name.to_lowercase())
+                    .unwrap_or_else(|_| item.clone());
+                format!("Food poisoning from the {name}")
+            }
+            RpgEvent::Graded {
+                name, quality, why, ..
+            } => format!("{} pelt from {name}: {why}", hunting::pelt_word(*quality)),
         }
     }
 
@@ -713,7 +769,11 @@ impl RpgEvent {
             | RpgEvent::Haggled { who, .. }
             | RpgEvent::HomeBought { who, .. }
             | RpgEvent::HomeBuilt { who, .. }
-            | RpgEvent::Furnished { who, .. } => *who,
+            | RpgEvent::Furnished { who, .. }
+            | RpgEvent::Need { who, .. }
+            | RpgEvent::WentOff { who, .. }
+            | RpgEvent::Poisoned { who, .. }
+            | RpgEvent::Graded { who, .. } => *who,
         }
     }
 }
@@ -906,6 +966,8 @@ impl Plugin for RpgPlugin {
         travel::register(app);
         homes::register(app);
         foes::register(app);
+        survival::register(app);
+        hunting::register(app);
     }
 }
 
@@ -1210,6 +1272,47 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             actor: Some(*who),
             place: home.clone(),
             item: upgrade.clone(),
+            ..Default::default()
+        },
+        // A need's stage: `item` "need.<need>", `place` the stage, `amount` its level.
+        RpgEvent::Need {
+            who,
+            need,
+            stage,
+            level,
+            ..
+        } => StoryEvent {
+            kind: "need".into(),
+            actor: Some(*who),
+            item: format!("need.{need}"),
+            place: stage.clone(),
+            amount: f64::from(*level),
+            ..Default::default()
+        },
+        RpgEvent::WentOff {
+            who,
+            item: it,
+            count,
+        } => StoryEvent {
+            kind: "spoiled".into(),
+            actor: Some(*who),
+            item: item(it),
+            amount: f64::from(*count),
+            ..Default::default()
+        },
+        RpgEvent::Poisoned { who, item: it } => StoryEvent {
+            kind: "poisoned".into(),
+            actor: Some(*who),
+            item: item(it),
+            amount: 1.0,
+            ..Default::default()
+        },
+        // A skinned body's pelt: `place` its grade (common, fine, masterwork).
+        RpgEvent::Graded { who, quality, .. } => StoryEvent {
+            kind: "graded".into(),
+            actor: Some(*who),
+            place: quality.name().to_lowercase(),
+            amount: 1.0,
             ..Default::default()
         },
         // A merchant barred by a market court (or the bar lifted): the actor is the merchant.
