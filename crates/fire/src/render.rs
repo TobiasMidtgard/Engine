@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use bytemuck::{Pod, Zeroable};
-use engine_core::math::{DVec2, DVec3, IVec2, Vec3};
+use engine_core::math::{DVec2, DVec3, IVec2, Vec3, smoothstep};
 use engine_core::prelude::*;
 use engine_render::wgpu;
 use engine_render::{
@@ -267,7 +267,35 @@ impl FireFeature {
             [l.x, l.z]
         };
         let origin = view.origin;
+        let unburnt = |g: IVec2| {
+            let (key, local) = FireField::split(g);
+            field.tile(key).is_some_and(|t| t.cell(local).is_intact())
+        };
         for tile in &field.tiles {
+            // How near a burning cell is to fuel that can still catch: 1 on the fire's leading
+            // edge, 2 a cell behind it, 3 or more deeper in the burning band.
+            let from_edge = |at: IVec2| {
+                let inside = |l: IVec2| l.x >= 0 && l.y >= 0 && l.x < TILE && l.y < TILE;
+                let mut best = 3;
+                for dy in -2..=2i32 {
+                    for dx in -2..=2i32 {
+                        let ring = dx.abs().max(dy.abs());
+                        if ring == 0 || ring >= best {
+                            continue;
+                        }
+                        let l = at + IVec2::new(dx, dy);
+                        let intact = if inside(l) {
+                            tile.cell(l).is_intact()
+                        } else {
+                            unburnt(tile.key * TILE + l)
+                        };
+                        if intact {
+                            best = ring;
+                        }
+                    }
+                }
+                best
+            };
             if tile.burning == 0 {
                 continue;
             }
@@ -297,14 +325,21 @@ impl FireFeature {
                     let mut burn = 0.0f32;
                     let mut flame = 0.0f32;
                     let mut gy = 0.0f32;
+                    let mut fresh = 0.0f32;
+                    let mut edge = 3;
                     let mut n = 0;
                     for y in by..by + block {
                         for x in bx..bx + block {
-                            let c = tile.cell(IVec2::new(x, y));
+                            let at = IVec2::new(x, y);
+                            let c = tile.cell(at);
                             if c.is_burning() {
                                 burn = burn.max(c.burn);
                                 flame = flame.max(c.flame_length());
                                 gy += c.ground_y;
+                                fresh = fresh.max(c.fuel / c.load.max(1e-3));
+                                if block == 1 {
+                                    edge = edge.min(from_edge(at));
+                                }
                                 n += 1;
                             }
                         }
@@ -323,16 +358,48 @@ impl FireFeature {
                         tile.base_y + (gy / n as f32) as f64 - 0.05,
                         o.y + by as f64 * cell as f64 + size * (0.25 + 0.5 * r2 as f64),
                     );
-                    let h = flame * (0.4 + 1.2 * r3 * r3) * (1.0 + 0.15 * (block as f32 - 1.0));
+                    // A grass fire's flames stand along its leading edge, tallest and brightest
+                    // where they bite into fresh fuel and lean out over it; behind them the
+                    // band still burning has only scattered, lower flames over blackened
+                    // stubble, gaps between them (as in photographs of grass fires). Drawn as
+                    // a sprite per burning cell, every one alike, the band read as a flat
+                    // orange carpet.
+                    let young = smoothstep(0.35, 0.9, fresh);
+                    let lead = match edge {
+                        1 => 1.0,
+                        2 => 0.75,
+                        // Its fuel nearly gone, the flame is dying down.
+                        _ if fresh < 0.08 => 0.0,
+                        _ => young * young * 0.45,
+                    };
+                    // Far off, each sprite stands for a block of cells and the gaps between
+                    // flames are smaller than a pixel: keep them all.
+                    let keep = if block > 1 {
+                        1.0
+                    } else if fresh < 0.08 {
+                        0.12
+                    } else {
+                        0.25 + 0.75 * lead
+                    };
+                    let r4 = engine_core::math::hash01(gx, gz, 4, 0xF1);
+                    if r4 > keep {
+                        continue;
+                    }
+                    let h = flame
+                        * (0.4 + 1.2 * r3 * r3)
+                        * (1.0 + 0.15 * (block as f32 - 1.0))
+                        * (0.7 + 0.5 * lead);
                     if h < 0.12 {
                         continue;
                     }
                     // The flipbook's flame fills about 70% of the sprite's width at its base. A
                     // short flame stays about as wide as it is tall: stretched across its whole
-                    // cell it would lie on the burnt ground as a flat red smear.
+                    // cell it would lie on the burnt ground as a flat red smear. Behind the
+                    // edge, narrower still, so the black ground shows between them.
                     let w = (size as f32 * 0.8 + h * 0.3)
                         .min(h * 0.6 + size as f32 * 0.1 * block as f32)
-                        .max(0.08);
+                        .max(0.08)
+                        * (0.7 + 0.3 * lead);
                     let rel = (p - origin).as_vec3();
                     let lean = lean_of(p, h);
                     // A flame volume shows this fire: the sprite gives way to it, and only
@@ -345,7 +412,9 @@ impl FireFeature {
                         // Ground flames overlap a lot along a front: each one is dimmer.
                         shape: [
                             w,
-                            burn.min(1.0) * 0.55 * if kind > 1.0 { 1.0 } else { left },
+                            burn.min(1.0)
+                                * (0.45 + 0.4 * lead)
+                                * if kind > 1.0 { 1.0 } else { left },
                             r1 * 97.0 + r2 * 13.0,
                             kind,
                         ],
@@ -896,7 +965,10 @@ impl FireFeature {
                     let (glow, base) = if c.kind == FuelKind::Accelerant {
                         (0.0, if c.fuel > 0.0 { c.burn * 0.12 } else { 0.0 })
                     } else {
-                        (c.glow.max(c.burn * 0.6), c.burn)
+                        // The fuel bed glows under its flames while it still has fuel to burn:
+                        // bright along the edge, gone where only the flames' tail is left.
+                        let fresh = smoothstep(0.06, 0.45, c.fuel / c.load.max(1e-3));
+                        (c.glow.max(c.burn * 0.6), c.burn * fresh)
                     };
                     self.map_data[(ty as u32 * w + tx as u32) as usize] =
                         [f16(c.scorch), f16(glow), f16(base), f16(ground)];

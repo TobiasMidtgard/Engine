@@ -117,14 +117,26 @@ fn fs_scorch(in: FullscreenOut) -> @location(0) vec4<f32> {
     let ground_m = view_depth(rel) / (frame.proj[1].y * 0.5 * frame.viewport.y)
         / max(abs(normalize(rel).y), 0.03);
     let detail = 1.0 - smoothstep(0.012, 0.05, ground_m);
-    let pattern = mix(0.1, max(glowing, specks * 0.6), detail);
+    // Seen at a low angle the bed is hidden behind the stalks and flames standing in it, and a
+    // glow drawn on the ground there only smears into long streaks.
+    let low = smoothstep(0.04, 0.35, abs(normalize(rel).y));
+    // The pattern scales the glow after its cap: a coal is as bright wherever it lies, and
+    // where the specks blur together the ground shows their average, a dim red, not a
+    // smooth sheet at the coals' own brightness (which read as lava from far off).
+    let pattern = mix(0.035, pow(max(glowing, specks * 0.6), 1.5), detail);
     let breathe = 0.7 + 0.3 * sin(t * 1.7 + st.y * 20.0);
-    let coal = glow * pattern * breathe * (1.0 - smoothstep(0.1, 0.3, h));
-    emission += ember_color(900.0 + 300.0 * coal) * glow_exposed(3500.0 * coal * coal, 0.5);
-    // Flame base: the burning litter glows under the flames, patchy.
-    let patchy = smoothstep(0.3, 0.7, fbm2(tp.xz * 1.7 + vec2<f32>(0.0, -t * 0.4), 3));
-    let base = flame * (1.0 - smoothstep(0.0, 0.5, h)) * (0.35 + 0.65 * patchy);
-    emission += ember_color(1250.0) * glow_exposed(6000.0 * base, 0.35);
+    let hot = glow * breathe * (1.0 - smoothstep(0.1, 0.3, h));
+    emission += ember_color(900.0 + 300.0 * hot * pattern) * glow_exposed(3500.0 * hot * hot, 0.5)
+        * pattern * (0.35 + 0.65 * low);
+    // Flame base: the burning litter glows under the flames, in patches and along the
+    // stalks burning in it (a smooth glow over everything near the ground read as lava).
+    let patchy = smoothstep(0.35, 0.75, fbm2(tp.xz * 1.7 + vec2<f32>(0.0, -t * 0.4), 3));
+    let burning = mix(0.3, max(st.x, lumps * 0.8), detail);
+    // The pattern and the angle scale the glow after its cap, so they still show where the cap
+    // holds every patch at the same brightness.
+    let base = flame * (1.0 - smoothstep(0.0, 0.35, h));
+    emission += ember_color(1350.0) * glow_exposed(6000.0 * base, 0.3)
+        * (0.1 + 0.9 * patchy) * (0.25 + 0.75 * burning) * (0.15 + 0.85 * low);
     // Ash shows as lighter flecks on fully burnt ground.
     let ash_light = ash * scorch * (1.0 - glow) * 0.12;
     alpha = saturate(alpha - ash_light);

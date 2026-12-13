@@ -122,9 +122,16 @@ objects, embers and spot fires, flames, scorch, light, heat, smoke emission and 
   flicker slower, as √height), some mirrored. Color is blackbody (deep red tips to a yellow
   core) with soot at the tips; brightness follows the camera's exposure within limits, so
   flames show by day and stay orange at night instead of burning out to white. Heat haze bends
-  the scene above them. Embers are motion-blurred streaks; a screen-space decal chars the
+  the scene above them. A grass fire's flames stand along its leading edge: cells within two
+  of unburnt fuel draw tall, bright flames, the band still burning behind them only a
+  scattered few, lower and narrower, with black stubble showing between, and flames whose
+  fuel is gone mostly none (one sprite per cell, every one alike, read as an orange carpet).
+  Embers are motion-blurred streaks; a screen-space decal chars the
   ground (and the grass on it), with ragged edges, glowing coal cracks and the burning litter
-  under the flames. Point lights waver with the fire: each stays with one fire, eases in and
+  under the flames (only while it has fuel). The coals' and litter's patterns scale their glow
+  after its cap, so where they blur together (far off, or seen low) the ground shows their
+  dim average rather than a smooth red sheet, and seen low they fade further, hidden by the
+  stubble. Burning grass glows at the cut ends of some blades, softly capped. Point lights waver with the fire: each stays with one fire, eases in and
   out, and wavers about ±12 % at the rate its flames puff (about 1.5/√D Hz, some 2 Hz for a
   hearth, under 1 Hz for a burning house), while the light itself stays put
   (a point light that moves redraws its shadows with dark blotches for a frame or two).

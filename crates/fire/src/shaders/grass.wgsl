@@ -90,8 +90,12 @@ fn fs_grass(in: GrassOut) -> @location(0) vec4<f32> {
     var color = shade_surface(s, in.rel);
     // Lower blades are shaded by the ones around them in direct light too.
     color *= mix(0.55, 1.0, smoothstep(0.0, canopy, in.ts.z));
-    // Burning and smoldering: the cut ends glow.
-    let e = glow * smoothstep(0.45, 1.0, t) * (0.6 + 0.4 * sin(frame.time.x * 9.0 + in.ts.w * 50.0));
-    color += pre_expose(ember(1050.0 + 250.0 * glow) * 2200.0 * e * e);
+    // Burning and smoldering: the cut ends of some blades glow, softly capped so a band of
+    // burning stubble seen low across the field stays a scatter of sparks rather than adding
+    // up to long red streaks.
+    let lit = smoothstep(0.55, 0.75, fract(in.ts.w * 13.7));
+    let e = glow * lit * smoothstep(0.6, 1.0, t) * (0.6 + 0.4 * sin(frame.time.x * 9.0 + in.ts.w * 50.0));
+    let lum = 2200.0 * e * e * frame.exposure.x;
+    color += ember(1050.0 + 250.0 * glow) * 0.6 * (1.0 - exp(-lum / 0.6));
     return vec4<f32>(apply_fog(color, in.rel), 1.0);
 }
