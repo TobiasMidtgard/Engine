@@ -63,6 +63,7 @@ pub mod smoke;
 pub mod social;
 pub mod sounder;
 pub mod squad;
+pub mod stalk;
 pub mod stocks;
 pub mod tactics;
 pub mod tavern;

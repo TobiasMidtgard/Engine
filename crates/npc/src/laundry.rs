@@ -117,8 +117,13 @@ impl Site {
             }
             Site::Water(at, out) => (at, out.as_dvec3()),
             Site::Well(at) => {
+                // Round the well on the side toward home, in one of eight places, so washers
+                // from neighbouring houses stand apart rather than in one another.
                 let to = DVec3::new(door.x - at.x, 0.0, door.z - at.z).normalize_or(DVec3::Z);
-                (at + to * 0.9, -to)
+                let step = std::f64::consts::TAU / 8.0;
+                let a = (to.z.atan2(to.x) / step).round() * step;
+                let to = DVec3::new(a.cos(), 0.0, a.sin());
+                (at + to * 1.05, -to)
             }
         }
     }

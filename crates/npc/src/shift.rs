@@ -183,6 +183,7 @@ pub(crate) fn shift_rpg(
     mut residents: Query<&mut crate::days::ResidentState>,
     mut errands: Query<&mut crate::errands::Errand>,
     mut raiders: Query<&mut crate::raid::Raider>,
+    mut stalkers: Query<&mut crate::stalk::Stalker>,
     mut dens: Query<&mut crate::den::Denned>,
     mut dogs: Query<&mut crate::guard::GuardDog>,
     mut bandits: Query<&mut crate::camp::Bandit>,
@@ -200,6 +201,9 @@ pub(crate) fn shift_rpg(
     }
     for mut r in &mut raiders {
         r.shift(&s);
+    }
+    for mut k in &mut stalkers {
+        k.shift(&s);
     }
     for mut d in &mut dens {
         d.shift(&s);

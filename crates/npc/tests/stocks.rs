@@ -244,6 +244,9 @@ fn the_culprit_is_walked_to_the_stocks_and_the_town_jeers_and_pelts_them() {
                     app.world.get::<ResidentState>(f).unwrap().activity,
                     Activity::Jeer
                 );
+                // The body shakes its fist (tests/stocks.rs is the animation's cue).
+                let an = app.world.get::<AnimationParams>(f).unwrap();
+                assert_eq!(an.values.get("jeer").copied(), Some(1.0));
             }
         }
         child_threw |= st.pelts().iter().any(|p| p.by == child);

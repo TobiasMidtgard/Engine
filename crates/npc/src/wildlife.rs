@@ -50,6 +50,7 @@ use crate::locomotion::{FootKind, Footfall, MoverState, SelfPropelled};
 use crate::nav::{NavAgent, NavGrid, PathStatus};
 use crate::perception::{BodyHeight, Perceivables};
 use crate::raid::{self, Fold, FoldInfo, Folded, Raider};
+use crate::stalk::{self, StalkPhase, Stalker};
 use crate::world_model::TacticalWorld;
 
 /// Kinds of animal.
@@ -1694,6 +1695,8 @@ pub(crate) struct AnimalWorld<'w> {
     roads: Option<Res<'w, crate::roads::NavRoads>>,
     /// Howls, barks, bleats and growls for audio to voice.
     calls: MessageWriter<'w, AnimalCall>,
+    /// A pack closing on someone, and breaking off ([`crate::stalk`]).
+    story: MessageWriter<'w, engine_world::StoryEvent>,
 }
 
 type AnimalItem<'a> = (
@@ -1719,6 +1722,7 @@ type AnimalItem<'a> = (
         Option<&'a crate::drove::Drove>,
         Option<&'a mut crate::drove::Droven>,
         Option<&'a mut crate::birds::Roost>,
+        Option<&'a mut Stalker>,
     ),
 );
 
@@ -1848,6 +1852,26 @@ pub(crate) fn animal_think(
     for list in packs.values_mut() {
         list.sort_by_key(|m| m.entity);
     }
+    // Packs hunting someone, by whom they hunt.
+    let mut stalks: HashMap<Entity, Vec<stalk::Member>> = HashMap::default();
+    for (e, _, _, _, _, t, _, clock, _, vitals, _, _, _, (.., stalker)) in q.iter() {
+        if let Some(s) = stalker {
+            stalks.entry(s.prey).or_default().push(stalk::Member {
+                entity: e,
+                pos: t.translation,
+                phase: s.phase,
+                hurt: (1.0 - vitals.health / vitals.max_health.max(1e-3)).clamp(0.0, 1.0),
+                dead: vitals.downed,
+                rushed_ago: s.rushed_at.map(|at| (clock.now - at).max(0.0)),
+                broke_off: s.broke_off.is_some(),
+            });
+        }
+    }
+    for list in stalks.values_mut() {
+        list.sort_by_key(|m| m.entity);
+    }
+    // What a pack has been told of this tick (by whom it hunts): closing, breaking off.
+    let mut told: Vec<(Entity, bool)> = Vec::new();
     let mut drags: Vec<(Entity, DVec3, Quat)> = Vec::new();
     let doy = w.weather.as_ref().map_or(172.0, |w| w.day_of_year);
     for (e, animal, herd, mind, _, t, loco, clock, _, vitals, _, bird, _, (_, _, _, folded, ..)) in
@@ -1970,7 +1994,17 @@ pub(crate) fn animal_think(
         mut nav,
         bird,
         mut anim,
-        (mut raider, mut denned, mut guard_dog, folded, ambient, drove, mut droven, mut roost),
+        (
+            mut raider,
+            mut denned,
+            mut guard_dog,
+            folded,
+            ambient,
+            drove,
+            mut droven,
+            mut roost,
+            mut stalker,
+        ),
     ) in &mut q
     {
         let dt = clock.dt;
@@ -2603,6 +2637,59 @@ pub(crate) fn animal_think(
                 &flock,
                 &guards,
             );
+        } else if let Some(s) = stalker.as_deref_mut() {
+            // A pack sent after someone ([`crate::stalk`]).
+            let quarry = w.seen.get(s.prey).map(|p| stalk::Quarry {
+                pos: p.position,
+                forward: p.forward,
+                attacking: p.attacking,
+            });
+            let others = quarry.map_or(0, |q| {
+                w.seen.near(q.pos, stalk::CROWD_M, near);
+                near.iter()
+                    .map(|&i| &w.seen.list[i as usize])
+                    .filter(|p| {
+                        p.entity != s.prey
+                            && p.faction != Faction::PREY
+                            && p.faction != Faction::PREDATOR
+                            && !snaps.contains_key(&p.entity)
+                            && flat(p.position - q.pos).length() <= stalk::CROWD_M as f32
+                    })
+                    .count()
+            });
+            let pack = stalks.get(&s.prey).map_or(&[][..], |v| v.as_slice());
+            let before = s.phase;
+            order = stalk::step(s, e, pos, now, struck_by.is_some(), quarry, others, pack);
+            let closing = before == StalkPhase::Shadow
+                && s.phase == StalkPhase::Circle
+                && !pack
+                    .iter()
+                    .any(|m| m.entity != e && m.phase != StalkPhase::Shadow);
+            let gone = before != StalkPhase::Flee
+                && s.phase == StalkPhase::Flee
+                && !pack.iter().any(|m| m.broke_off);
+            for (now_told, which) in [(closing, false), (gone, true)] {
+                if now_told && !told.contains(&(s.prey, which)) {
+                    told.push((s.prey, which));
+                    w.story.write(engine_world::StoryEvent {
+                        kind: if which {
+                            "wolves_gone"
+                        } else {
+                            "wolves_circle"
+                        }
+                        .into(),
+                        actor: Some(e),
+                        target: Some(s.prey),
+                        item: if which {
+                            s.broke_off.unwrap_or_default().into()
+                        } else {
+                            String::new()
+                        },
+                        place: String::new(),
+                        amount: pack.iter().filter(|m| !m.dead).count() as f64,
+                    });
+                }
+            }
         } else if let Some(d) = denned.as_deref_mut() {
             w.seen.near(pos, den::CALM_M + 10.0, near);
             let people: Vec<den::Intruder> = near
@@ -2654,6 +2741,11 @@ pub(crate) fn animal_think(
             }
             if let Some(r) = raider.as_deref() {
                 mind.prey = r.prey;
+            }
+            if let Some(s) = stalker.as_deref()
+                && s.phase != StalkPhase::Done
+            {
+                mind.prey = Some(s.prey);
             }
             if let Some((target, amount)) = o.bite
                 && (o.bite_gap <= 0.0 || now >= mind.bite_ready)

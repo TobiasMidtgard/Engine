@@ -34,7 +34,9 @@ pub(crate) fn register(app: &mut App) {
         "npc.spawn_animal",
         "Spawn an animal: species deer, rabbit, wolf, boar or bird; herd groups them; range (m) \
          they roam from home; male (a stag's antlers, a boar's tusks); young (a boar's striped \
-         piglet); name. Returns {id}.",
+         piglet); name; hunting: an id or name it and its herd hunt (a wolf pack shadows them, \
+         rings them, goes in by turns, breaks off hurt or when help comes), with woods [x,y,z] \
+         it makes for after. Returns {id}.",
         r#"{"species": "deer", "position": [10, 0, 5], "herd": 1, "male": false}"#,
         spawn_animal,
     )
@@ -57,7 +59,8 @@ pub(crate) fn register(app: &mut App) {
     .register_api(
         "npc.order",
         "Give NPCs a direct order until done: {\"hold\": [x,y,z]}, {\"move\": [x,y,z]}, \
-         {\"attack\": id or name} or \"clear\". ids: one id or name, or a list.",
+         {\"attack\": id or name} or \"clear\". ids: one id or name, or a list. An animal \
+         told to attack hunts them with its pack; any other order calls it off.",
         r#"{"ids": [4294967301], "order": {"move": [5, 0, 10]}}"#,
         order,
     )
@@ -345,6 +348,14 @@ fn spawn_animal(world: &mut World, args: Value) -> Result<Value, String> {
         e.insert(Herd(h as u32));
     }
     let id = e.id();
+    if let Some(h) = args.get("hunting") {
+        let prey = resolve_entity(world, h)?;
+        let mut s = crate::stalk::Stalker::new(prey);
+        if let Some(p) = args.get("woods") {
+            s = s.toward(vec3(p, "woods")?);
+        }
+        world.entity_mut(id).insert(s);
+    }
     name_arg(world, id, &args);
     Ok(json!({ "id": id.to_bits() }))
 }
@@ -390,6 +401,10 @@ fn inspect(world: &mut World, args: Value) -> Result<Value, String> {
         out.insert("water".into(), json!(m.water.flatten().map(arr)));
         out.insert("drink_at".into(), json!(m.drink_at.map(|d| arr(d.0))));
         out.insert("day".into(), json!(m.day.map(|d| d.name())));
+        if let Some(s) = world.get::<crate::stalk::Stalker>(e) {
+            out.insert("stalk".into(), json!(s.phase.name()));
+            out.insert("hunting".into(), json!(s.prey.to_bits()));
+        }
         return Ok(Value::Object(out));
     }
     let Some(brain) = world.get::<NpcBrain>(e) else {
@@ -514,6 +529,21 @@ fn order(world: &mut World, args: Value) -> Result<Value, String> {
         if let Some(mut b) = world.get_mut::<NpcBrain>(*e) {
             b.order = order;
             b.next_think = 0.0;
+            given += 1;
+        } else if world.get::<Animal>(*e).is_some() {
+            // An animal set on someone hunts them with its pack ([`crate::stalk`]); told
+            // anything else, it is left to itself.
+            match order {
+                Some(NpcOrder::Attack { target }) => {
+                    let prey = Entity::try_from_bits(target).ok_or("bad attack target")?;
+                    world
+                        .entity_mut(*e)
+                        .insert(crate::stalk::Stalker::new(prey));
+                }
+                _ => {
+                    world.entity_mut(*e).remove::<crate::stalk::Stalker>();
+                }
+            }
             given += 1;
         }
     }

@@ -3630,6 +3630,17 @@ pub(crate) fn live_days(
                 }
             }
         }
+        // The crowd at the stocks: a fist shaken, the other hand on the hip.
+        if let Some(an) = anim.as_deref_mut() {
+            let j = if wanted.activity == Activity::Jeer {
+                1.0
+            } else {
+                0.0
+            };
+            if an.values.get("jeer").copied().unwrap_or(0.0) != j {
+                an.set("jeer", j);
+            }
+        }
         let on_round = law.night.round_of(me).is_some() && wanted.activity == Activity::Guard;
         // After dark a lantern, out of doors on the move or on watch, at the door or asking.
         {
