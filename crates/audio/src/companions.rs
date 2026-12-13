@@ -365,7 +365,13 @@ pub(crate) fn companion_sounds(
     let wait = audio.is_offline();
     state.last.retain(|(_, t)| now - t < AGAIN_S);
     for s in stories.read() {
-        let Some(member) = s.target else { continue };
+        // NPC AI's own leaving names the companion as the actor (the leader the target).
+        let member = if s.kind == "companion_leaves" {
+            s.actor
+        } else {
+            s.target
+        };
+        let Some(member) = member else { continue };
         let seed = audio.next_seed();
         let r = match s.kind.as_str() {
             "approval" => Reaction::of_approval(&s.item, s.amount),
@@ -373,6 +379,8 @@ pub(crate) fn companion_sounds(
             "companion_parts" => Some(Reaction::Parts {
                 disgust: s.item == "left",
             }),
+            // Left waiting too long: gone in a huff.
+            "companion_leaves" => Some(Reaction::Parts { disgust: true }),
             "wage_due" => Some(Reaction::Ahem),
             _ => None,
         };

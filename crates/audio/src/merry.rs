@@ -1546,6 +1546,38 @@ pub(crate) struct MerryState {
     /// Story words not yet matched to a group: (kind, time).
     starts: Vec<(Kind, f64)>,
     toasts: Vec<(DVec3, f64)>,
+    /// Dances told over (`dance_ends`), not yet clapped: when.
+    ends: Vec<f64>,
+    /// Dances lately gone quiet: where, how many danced, when.
+    gone_greens: Vec<(DVec3, usize, f64)>,
+    /// The applause's cheers, and when they die down.
+    applause: Vec<(VoiceId, f64)>,
+}
+
+/// A dance's end: the dancers and the ring clapping, quick and ragged, dying away.
+pub(crate) fn applause(fs: f32, people: usize, seed: u64) -> Foley {
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x434c_4150));
+    for _ in 0..people.clamp(3, 16) {
+        // Each pair of hands its own pitch and pace, starting together, stopping in turn.
+        let hz = rng.range(1_100.0, 2_600.0);
+        let rate = rng.range(3.5, 5.5);
+        let until = rng.range(1.4, 2.8);
+        let mut at = rng.range(0.0, 0.15);
+        while at < until {
+            let fade = 1.0 - 0.6 * at / until;
+            f.burst(
+                at,
+                rng.range(0.008, 0.014),
+                Biquad::bandpass(fs, hz * rng.range(0.9, 1.1), 1.1),
+                1.4 * fade,
+                0.05,
+            );
+            at += rng.range(0.85, 1.15) / rate;
+        }
+    }
+    f.last(3.0);
+    f
 }
 
 /// Groups of nearby points (single linkage within `r`).
@@ -1602,6 +1634,7 @@ pub(crate) fn merry_sounds(
             "dance" => state.starts.push((Kind::Green, now)),
             "song" => state.starts.push((Kind::Song, now)),
             "brawl" => state.starts.push((Kind::Ring, now)),
+            "dance_ends" => state.ends.push(now),
             _ => {}
         }
     }
@@ -1967,12 +2000,86 @@ pub(crate) fn merry_sounds(
             }
         }
     }
+    let mut gone_greens = Vec::new();
     state.groups.retain(|g| {
         let gone = now - g.seen > 1.2;
         if gone && let Some(id) = g.voice {
             audio.set_param(id, "end", 1.0);
         }
+        if gone && g.kind == Kind::Green {
+            gone_greens.push((g.at, g.count % 1000, now));
+        }
         !gone
+    });
+    state.gone_greens.extend(gone_greens);
+    state.gone_greens.retain(|g| now - g.2 < 4.0);
+    // A dance over: the green that went quiet about then, else the nearest still dancing (the
+    // ring's last few still about it), else (after a while) none.
+    let mut clap: Vec<(DVec3, usize)> = Vec::new();
+    let ends = std::mem::take(&mut state.ends);
+    for end in ends {
+        let near = |p: &DVec3| p.distance(listener);
+        let gone = state
+            .gone_greens
+            .iter()
+            .enumerate()
+            .filter(|(_, g)| (g.2 - end).abs() < 3.0)
+            .min_by(|a, b| near(&a.1.0).total_cmp(&near(&b.1.0)))
+            .map(|(k, g)| (k, g.0, g.1));
+        if let Some((k, at, n)) = gone {
+            state.gone_greens.remove(k);
+            clap.push((at, n));
+        } else if now - end > 3.0 {
+            if let Some(g) = state
+                .groups
+                .iter()
+                .filter(|g| g.kind == Kind::Green)
+                .min_by(|a, b| near(&a.at).total_cmp(&near(&b.at)))
+            {
+                clap.push((g.at, g.count % 1000));
+            }
+        } else {
+            state.ends.push(end);
+        }
+    }
+    for (at, n) in clap {
+        if !enabled || at.distance(listener) > CLAP_M {
+            continue;
+        }
+        let seed = audio.next_seed();
+        let people = n.max(6);
+        let id = audio.play_boxed(
+            Box::new(applause(fs, people, seed)),
+            PlayOptions::at(at)
+                .range(3.0, CLAP_M as f32)
+                .gain_db(4.0)
+                .reverb(0.2),
+        );
+        if !id.is_none() {
+            cues.write(AudioCue {
+                voice: id,
+                position: Some(at),
+                name: "merry.applause".into(),
+                loudness: 0.4,
+            });
+        }
+        let mut c = CheerCrowd::new(fs, seed ^ 0xC1A9);
+        c.set_param("people", people as f32);
+        c.set_param("excite", 0.6);
+        let id = audio.play_boxed(
+            Box::new(c),
+            PlayOptions::at(at).range(3.0, CLAP_M as f32).gain_db(-4.0),
+        );
+        if !id.is_none() {
+            state.applause.push((id, now + 1.6));
+        }
+    }
+    state.applause.retain(|(id, until)| {
+        let going = now < *until;
+        if !going {
+            audio.set_param(*id, "end", 1.0);
+        }
+        going
     });
     // Music played here and heard: the score makes way for it.
     if state.groups.iter().any(|g| {
@@ -1983,6 +2090,9 @@ pub(crate) fn merry_sounds(
         live.heard = time.real_elapsed_secs_f64();
     }
 }
+
+/// A dance's applause heard within this, meters.
+const CLAP_M: f64 = 60.0;
 
 /// Within this of a dance's band or a singing room the score falls silent, meters.
 const LIVE_MUSIC_M: f64 = 50.0;

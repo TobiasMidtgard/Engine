@@ -2,11 +2,12 @@
 //!
 //! ```text
 //! cargo run -p engine_audio --release --example merry -- [out.wav] [--scene green|carole|inn]
-//!     [--band bagpipe|tabor] [--before] [--secs N]
+//!     [--band bagpipe|tabor] [--before] [--secs N] [--end N]
 //! ```
 //!
 //! * `green`: the rest day's dance. A piper in the middle of a ring of ten dancers, six
 //!   onlookers clapping round them; the listener walks up from 60 m off and stands by the ring.
+//!   `--end N`: the dance ends N s in (the ring breaks up and claps it off).
 //! * `carole`: the same dance with no piper: the leader sings, the ring answers.
 //! * `inn`: an evening at the inn, sat at a table: a toast, the room's song, another toast,
 //!   then two come to blows, the room rings round and cheers, and one goes down.
@@ -62,12 +63,14 @@ fn main() {
     let secs: f32 = arg(&args, "--secs")
         .and_then(|s| s.parse().ok())
         .unwrap_or(if scene == "inn" { 56.0 } else { 44.0 });
+    let end_at: Option<f64> = arg(&args, "--end").and_then(|s| s.parse().ok());
     let out = args
         .iter()
         .enumerate()
         .find(|(i, a)| {
             !a.starts_with("--")
-                && (*i == 0 || !["--secs", "--scene", "--band"].contains(&args[i - 1].as_str()))
+                && (*i == 0
+                    || !["--secs", "--scene", "--band", "--end"].contains(&args[i - 1].as_str()))
         })
         .map(|(_, a)| PathBuf::from(a))
         .unwrap_or_else(|| PathBuf::from("merry.wav"));
@@ -278,6 +281,21 @@ fn main() {
                 if t >= t0 && t - 1.0 / fps < t0 {
                     set(&mut app, *e, "clap", 1.0);
                 }
+            }
+            if end_at.is_some_and(|e| t >= e && t - 1.0 / fps < e) {
+                if let Some(p) = piper {
+                    set(&mut app, p, "pipe", 0.0);
+                }
+                for e in dancers.iter().chain(&onlookers) {
+                    set(&mut app, *e, "dance", 0.0);
+                    set(&mut app, *e, "clap", 0.0);
+                }
+                app.world.write_message(StoryEvent {
+                    kind: "dance_ends".into(),
+                    item: "green".into(),
+                    place: "green".into(),
+                    ..Default::default()
+                });
             }
             // The listener walks up from 60 m and stands by the ring.
             let x = (-60.0 + 1.5 * t).min(-8.0);

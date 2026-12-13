@@ -2272,8 +2272,19 @@ fn the_dance_has_its_music_and_the_inn_its_song_and_brawl() {
             .unwrap()
             .set("dance", 0.0);
     }
+    app.world.write_message(StoryEvent {
+        kind: "dance_ends".into(),
+        place: "town.green".into(),
+        ..Default::default()
+    });
     let got = cues(&mut app, 120);
     assert!(!got.iter().any(|c| c == "merry.dance"), "{got:?}");
+    // And they clap the dance off, once.
+    assert_eq!(
+        got.iter().filter(|c| *c == "merry.applause").count(),
+        1,
+        "{got:?}"
+    );
 }
 
 #[test]
