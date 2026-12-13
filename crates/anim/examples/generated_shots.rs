@@ -3543,8 +3543,12 @@ fn haul(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
         let mid = s.at(porters[1]);
         if film && f % 2 == 0 {
             // Alongside the three as they lift, cross the yard and set down.
-            let eye = DVec3::new(5.4, 3.0, mid.z + 3.4);
-            let target = DVec3::new(0.0, 0.8, mid.z - 0.9);
+            // Ahead of them on the right as they lift (they face it), drawing back alongside
+            // as they come on, then behind and beside them at the doorsteps.
+            let u = ((start_z - mid.z) / walk).clamp(0.0, 1.0);
+            let u = u * u * (3.0 - 2.0 * u);
+            let eye = DVec3::new(5.2, 2.8, mid.z - 2.4 + 4.4 * u);
+            let target = DVec3::new(0.0, 0.8, mid.z - 0.3);
             s.shoot(&out.join(format!("haul_{:03}.png", f / 2)), eye, target);
             continue;
         }
@@ -3577,6 +3581,8 @@ fn haul(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                 let side = match k {
                     0 => DVec3::new(-1.3, 0.0, -0.9),
                     2 => DVec3::new(1.3, 0.0, -0.9),
+                    // Walking, the sack's porter nears the shop: from behind on the right.
+                    _ if name.starts_with("carry") => DVec3::new(0.9, 0.0, 1.3),
                     _ => DVec3::new(0.5, 0.0, -1.5),
                 };
                 if name.starts_with("carry") || name.starts_with("up") {
