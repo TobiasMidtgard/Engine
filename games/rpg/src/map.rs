@@ -352,6 +352,7 @@ pub fn pages(world: &mut World, mut seen: Local<bevy_ecs::message::MessageCursor
         return;
     }
     let mut to = None;
+    let mut travel = None;
     for ev in events {
         match ev {
             UiEvent::Tab { screen, .. } if screen == "rpg_map" => {
@@ -359,8 +360,27 @@ pub fn pages(world: &mut World, mut seen: Local<bevy_ecs::message::MessageCursor
             }
             UiEvent::Action { action, .. } if action == "rpg.map.farm" => to = Some(false),
             UiEvent::Action { action, .. } if action == "rpg.map.world" => to = Some(true),
+            UiEvent::Action { action, .. } if action.starts_with("rpg.map.travel:") => {
+                travel = Some(action["rpg.map.travel:".len()..].to_string());
+            }
             _ => {}
         }
+    }
+    if let Some(id) = travel {
+        if let Some(e) = screens::find_screen(world, "rpg_map") {
+            screens::close_screen(world, e, false);
+        }
+        if let Err(why) = crate::travel::set_out(world, &id, None) {
+            engine_ui::toast::notify(
+                world,
+                engine_ui::toast::ToastKind::Warn,
+                "",
+                "Can't travel",
+                &why,
+                4.0,
+            );
+        }
+        return;
     }
     if let Some(w) = to
         && w != world.resource::<MapState>().world
@@ -413,9 +433,12 @@ fn refresh(world: &mut World) {
             .find(|(n, _)| n.as_str() == crate::farmer::FARMER)
             .map(|(_, t)| t.translation())
     };
+    let posts = waystation_places(world);
     let mut map = world.resource_mut::<LocalMap>();
     map.features = features;
-    map.places.retain(|p| p.name != crate::farmer::FARMER);
+    map.places
+        .retain(|p| p.name != crate::farmer::FARMER && !posts.iter().any(|q| q.name == p.name));
+    map.places.extend(posts);
     if let Some(p) = farmer {
         map.places.push(MapPlace {
             name: crate::farmer::FARMER.into(),
@@ -424,6 +447,125 @@ fn refresh(world: &mut World) {
             discovered: true,
         });
     }
+}
+
+/// A mark for each signpost the player has found, with its record's icon (the local map and
+/// the minimap both draw them).
+fn waystation_places(world: &mut World) -> Vec<MapPlace> {
+    let Some(h) = crate::flow::hero(world) else {
+        return Vec::new();
+    };
+    let known = world
+        .get::<engine_rpg::Travels>(h)
+        .cloned()
+        .unwrap_or_default();
+    let icons: std::collections::HashMap<String, String> = crate::travel::defs()
+        .into_iter()
+        .map(|d| (d.id, d.icon))
+        .collect();
+    let mut q = world.query::<(&engine_rpg::Waystation, &GlobalTransform)>();
+    let mut out: Vec<MapPlace> = Vec::new();
+    for (w, t) in q.iter(world) {
+        if out.iter().any(|p| p.name == upper_first(&w.name)) {
+            continue;
+        }
+        let p = t.translation();
+        let icon = icons
+            .get(&w.id)
+            .filter(|i| !i.is_empty())
+            .cloned()
+            .unwrap_or_else(|| "marker_outpost".into());
+        out.push(MapPlace {
+            name: upper_first(&w.name),
+            icon,
+            at: [p.x, p.z],
+            discovered: known.knows(&w.id),
+        });
+    }
+    out
+}
+
+/// "the tavern" as a heading: "The tavern".
+fn upper_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// The roads from the signpost the player stands by: a row for each other waystation found,
+/// with its time and risk and a Travel button (nothing when no signpost is near).
+fn roads(world: &mut World) -> Option<El> {
+    let h = crate::flow::hero(world)?;
+    let from = engine_rpg::travel::here(world, h)?;
+    let v = engine::core::registry::call_api(world, "rpg.waystations", json!({})).ok()?;
+    let why_not = v.get("why_not").and_then(Value::as_str).map(str::to_string);
+    let mut col = El::new()
+        .class("col")
+        .with_style(|s| s.gap(4.0))
+        .child(caps(&format!("ROADS FROM {}", from.name.to_uppercase())));
+    let mut any = false;
+    for w in v
+        .get("waystations")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let text = |k: &str| w.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        let known = w.get("known").and_then(Value::as_bool).unwrap_or(false);
+        let here = w.get("here").and_then(Value::as_bool).unwrap_or(false);
+        if !known || here {
+            continue;
+        }
+        any = true;
+        let id = text("id");
+        col = col.child(
+            El::new()
+                .class("row list_item")
+                .on_click(format!("rpg.map.travel:{id}"))
+                .focusable(true)
+                .disabled(why_not.is_some())
+                .with_style(|s| s.gap(10.0).padding([8.0, 10.0]).align_items(Align::Center))
+                .child(
+                    El::new()
+                        .class("col")
+                        .with_style(|s| s.gap(1.0).grow(1.0))
+                        .child(
+                            El::text(upper_first(&text("name")))
+                                .text_style(|t| t.bold().nowrap())
+                                .with_style(|s| s.font_size(16.0).color(Colors::ink()))
+                                .pick_ignore(),
+                        )
+                        .child(
+                            El::text(format!("{} · {}", text("hours_words"), text("risk_words")))
+                                .with_style(|s| s.font_size(13.0).color(Colors::ink_dim()))
+                                .pick_ignore(),
+                        ),
+                )
+                .child(
+                    El::text("Travel")
+                        .class("m_label")
+                        .text_style(|t| t.bold().nowrap())
+                        .with_style(|s| s.font_size(13.0))
+                        .pick_ignore(),
+                ),
+        );
+    }
+    if !any {
+        col = col.child(
+            El::text("No other signpost found yet.")
+                .with_style(|s| s.font_size(15.0).color(Colors::ink_dim()))
+                .pick_ignore(),
+        );
+    }
+    if let Some(why) = why_not {
+        col = col.child(
+            El::text(why)
+                .with_style(|s| s.font_size(14.0).color(Colors::ink_dim()).max_width(290.0))
+                .pick_ignore(),
+        );
+    }
+    Some(col)
 }
 
 fn display(text: impl Into<String>, size: f32, color: engine_ui::color::Color) -> El {
@@ -615,12 +757,15 @@ fn content(world: &mut World) -> El {
             .child(icon_row("marker_quest", "Quest target"))
             .child(icon_row("map_arrow", "You"))
     };
-    let side = meridian::folio()
+    let mut side = meridian::folio()
         .class("col")
         .with_style(|s| s.width(340.0).padding([22.0, 24.0]).gap(18.0))
         .child(quest)
-        .child(meridian::divider(290.0))
-        .child(legend);
+        .child(meridian::divider(290.0));
+    if let Some(r) = roads(world) {
+        side = side.child(r).child(meridian::divider(290.0));
+    }
+    let side = side.child(legend);
 
     El::new()
         .with_style(|s| s.fill_parent().column().center().pick(Pick::Ignore))

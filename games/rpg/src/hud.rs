@@ -169,6 +169,10 @@ pub fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> 
         ))
         .child(prompt())
         .child(sight());
+    // Speech bubbles stay under the compass band.
+    if let Some(mut b) = world.get_resource_mut::<engine_ui::bubbles::SpeechBubbles>() {
+        b.top_px = 150.0;
+    }
     // The HUD draws the grapple's sight itself, in the game's look.
     let _ = engine_ui::data::write(world, "$GrappleReticle.enabled", Value::Bool(false));
     let sp = screens::spawn_screen(

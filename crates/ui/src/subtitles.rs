@@ -13,7 +13,7 @@ use crate::color::Color;
 use crate::el::{self, El};
 use crate::node::*;
 use crate::screens;
-use crate::style::{Align, Corners, Justify, Pick, Position};
+use crate::style::{Align, Corners, Justify, Pick, Position, Val};
 use crate::theme::Theme;
 
 /// Lines heard more quietly than this are not shown.
@@ -187,6 +187,23 @@ pub fn subtitles_system(world: &mut World) {
     let Some(list) = screens::find_in(world, root, "subtitle_lines") else {
         return;
     };
+    // While a conversation is open its box holds the bottom of the screen: the other voices
+    // go under the top edge instead of over its choices.
+    let talking = {
+        let mut q = world.query::<&crate::dialogue::DialogueScreen>();
+        q.iter(world).next().is_some()
+    };
+    if let Some(mut n) = world.get_mut::<Node>(list) {
+        let (top, bottom) = if talking {
+            (Some(Val::Px(84.0)), Some(Val::Auto))
+        } else {
+            (Some(Val::Auto), Some(Val::Px(118.0)))
+        };
+        if n.style.top != top || n.style.bottom != bottom {
+            n.style.top = top;
+            n.style.bottom = bottom;
+        }
+    }
     world.init_resource::<SubtitleState>();
     if world.resource::<SubtitleState>().shown != want {
         let theme = world.resource::<Theme>().clone();

@@ -1524,6 +1524,18 @@ fn steps() -> Vec<Step> {
             check: None,
         },
         Step {
+            name: "98b_map_roads",
+            // The map by the signpost: the found waystations' marks on the sheet, and down
+            // its side the roads from here with their time and risk, each a Travel button.
+            enter: |w| {
+                close_menus(w);
+                by_the_signpost(w);
+                do_soon(w, 3, crate::map::open);
+            },
+            frames: 16,
+            check: None,
+        },
+        Step {
             name: "99_on_the_road",
             // Set out for the market square: the dark, and over it where you are and how
             // long it took.

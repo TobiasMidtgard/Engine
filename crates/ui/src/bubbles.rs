@@ -60,6 +60,8 @@ pub struct SpeechBubbles {
     pub text_px: f32,
     /// At most this many at once (the nearest win).
     pub max: usize,
+    /// No bubble rises above this many logical px from the top (a HUD's compass band).
+    pub top_px: f32,
 }
 
 impl Default for SpeechBubbles {
@@ -73,6 +75,7 @@ impl Default for SpeechBubbles {
             width_px: 300.0,
             text_px: 19.0,
             max: 6,
+            top_px: 0.0,
         }
     }
 }
@@ -386,7 +389,7 @@ fn bubble(
     let w = ts.x.max(ns.x) + pad.x * 2.0;
     let h = ts.y + ns.y + gap + pad.y * 2.0;
     let x = (b.at.x - w * 0.5).clamp(8.0, (ctx.rect.w - w - 8.0).max(8.0));
-    let y = b.at.y - tail - h - lift;
+    let y = (b.at.y - tail - h - lift).max(s.top_px * ctx.px);
     let r = Rect::new(x, y, w, h);
     if !draw {
         return r;
@@ -504,7 +507,7 @@ pub fn register(app: &mut engine_core::prelude::App) {
         .resource_mut::<crate::draw::Painters>()
         .add(PAINT, paint_bubbles);
     app.register_resource::<SpeechBubbles>(
-        "Speech bubbles over people saying barks, shouts and overheard lines: enabled, head_m, near_m/far_m, overheard, width_px, text_px, max.",
+        "Speech bubbles over people saying barks, shouts and overheard lines: enabled, head_m, near_m/far_m, overheard, width_px, text_px, max, top_px.",
     );
     app.register_api(
         "hud.bubbles",
