@@ -49,6 +49,7 @@ pub mod skin;
 pub mod stunt;
 pub mod talk;
 pub mod tools;
+pub mod town;
 pub mod validate;
 pub mod warp;
 pub mod water;
@@ -125,6 +126,7 @@ impl Plugin for AnimationPlugin {
             .init_resource::<water::Throws>()
             .init_resource::<market::InHand>()
             .init_resource::<rites::Rites>()
+            .init_resource::<town::Town>()
             .init_asset::<SkinnedMesh>()
             // Written and read here; registering them again is a no-op with WorldPlugin.
             .add_message::<AnimationTrigger>()
@@ -220,6 +222,8 @@ impl Plugin for AnimationPlugin {
                     market::ease_market,
                     rites::play_rites,
                     rites::ease_rites,
+                    town::play_town,
+                    town::ease_town,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

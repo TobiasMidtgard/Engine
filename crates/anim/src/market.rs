@@ -10,9 +10,9 @@ use engine_world::animation::{AnimationParams, AnimationTrigger};
 
 use crate::animator::{AnimationLibrary, Animator};
 use crate::build::humanoid::{
-    CARRY, GIVE_CLIP, GIVE_SECS, GIVING_WATER, HAND, HAND_OVER_CLIP, HOLDING_PELT, HOLDING_WARE,
-    IN_STOCKS, JEER, LOCK_CLIP, LOWER_ARM, MARKET, PAY_CLIP, PELT_CLIP, PELT_RELEASE, SKIP, STOCKS,
-    STOCKS_DRINK_CLIP, UNLOCK_CLIP, UPPER_ARM, WARE_HELD,
+    CARRY, CARRYING_BASKET, GIVE_CLIP, GIVE_SECS, GIVING_WATER, HAND, HAND_OVER_CLIP, HOLDING_PELT,
+    HOLDING_WARE, IN_STOCKS, JEER, LOCK_CLIP, LOWER_ARM, MARKET, PAY_CLIP, PELT_CLIP, PELT_RELEASE,
+    SKIP, STOCKS, STOCKS_DRINK_CLIP, UNLOCK_CLIP, UPPER_ARM, WARE_HELD,
 };
 use crate::ik::{Limb, rest_hinge, two_bone_live};
 use crate::merry::EASE;
@@ -109,7 +109,12 @@ pub(crate) fn ease_market(
         let dt = time.delta_for(local);
         let k = 1.0 - (-dt / EASE).exp();
         for (game, eased) in MARKET {
-            let want = params.get(game).clamp(0.0, 1.0);
+            // The washing goes on the hip ([`crate::town`]), not over the forearm.
+            let want = if eased == CARRYING_BASKET && crate::town::laundry_basket(&params) {
+                0.0
+            } else {
+                params.get(game).clamp(0.0, 1.0)
+            };
             ease(&mut params, eased, want, k);
         }
         let now = in_hand.0.get(&e).copied();

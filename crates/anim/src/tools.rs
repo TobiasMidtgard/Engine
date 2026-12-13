@@ -7,7 +7,9 @@
 //! down from the tip to a float on the water), a boat's oars from the fists through their
 //! locks to the blades, a flat stone to skip, a basket on a shopper's arm, the ware a
 //! stallholder hands over, a cup of water held up to one in the stocks, a rotten egg or a
-//! cabbage to pelt them with ([`crate::build::humanoid::COOK`] and the rest).
+//! cabbage to pelt them with, a battledore to beat the washing, a piece of linen between the
+//! hands to peg out or take in, the washing in a basket on the hip, a crier's handbell and
+//! proclamation, rolled or open ([`crate::build::humanoid::COOK`] and the rest).
 //! Taken up when the parameter rises, gone when it drops.
 
 use engine_core::prelude::*;
@@ -18,10 +20,11 @@ use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
-    CARRYING_BASKET, CHOP, COOK, FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE,
-    HOLDING_CUP, HOLDING_PELT, HOLDING_RING, HOLDING_STONE, HOLDING_WARE, MOUTH, OAR_OUTBOARD,
-    OARLOCK, PIPE, PIPE_DIR, PIPE_LENGTH, RAISING_CUP, ROD_BUTT, ROD_LENGTH, ROWING, SERVE,
-    SKIPPING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK,
+    CARRYING_BASKET, CARRYING_LAUNDRY, CHOP, COOK, FISHING_SEATED, FISHING_STANDING, GIVING_WATER,
+    HAMMER, HOE, HOLDING_CUP, HOLDING_LINEN, HOLDING_PELT, HOLDING_RING, HOLDING_SCROLL,
+    HOLDING_STONE, HOLDING_WARE, LAUNDRY_BASKET, LAUNDRY_ON_HIP, MOUTH, OAR_OUTBOARD, OARLOCK,
+    PIPE, PIPE_DIR, PIPE_LENGTH, RAISING_CUP, RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SCROLL_OPEN,
+    SERVE, SKIPPING, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::grip::{GripPresets, HeldItems};
@@ -58,6 +61,18 @@ pub enum Tool {
     Pelt,
     /// A gold ring held up between the right thumb and finger to give.
     Ring,
+    /// A wooden battledore in the right fist, to beat the washing.
+    Battledore,
+    /// A piece of linen hanging from both hands.
+    Linen,
+    /// The washing in a basket on the left hip.
+    LaundryBasket,
+    /// A crier's brass handbell in the right fist and the proclamation rolled in the left.
+    Bell,
+    /// The proclamation rolled in the left fist.
+    Scroll,
+    /// The proclamation open between the hands, a roller along its top and bottom.
+    Proclamation,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -97,7 +112,25 @@ enum PartKind {
     BasketHandle,
     BasketBody,
     BasketCloth,
+    /// A sheet hanging this far down from between the fists (the linen, or the
+    /// proclamation), and the proclamation's rollers along its top and bottom.
+    Sheet {
+        hang: f32,
+    },
+    Roller {
+        top: bool,
+    },
+    /// The washing basket on the left hip, and the linen heaped in it.
+    LaundryBody,
+    LaundryLinen,
 }
+
+/// How far the linen hangs from the hands, and the proclamation (m).
+const LINEN_HANG: f32 = 0.72;
+const PROCLAMATION_HANG: f32 = 0.44;
+/// The battledore out of the right fist's thumb side, a little down; its blade's length.
+const BAT_DIR: Vec3 = Vec3::new(0.0, -0.15, -0.99);
+const BAT_BLADE: f32 = 0.3;
 
 /// A basket's handle (radius) and body (across, high, along the arm), m.
 const BASKET_HANDLE: f32 = 0.13;
@@ -118,6 +151,14 @@ const HOE_TOP: f32 = 0.12;
 
 fn wood() -> StandardMaterial {
     StandardMaterial::hex(0x8a6a45).with_roughness(0.75)
+}
+
+fn paper() -> StandardMaterial {
+    StandardMaterial::hex(0xe8dcbc).with_roughness(0.9)
+}
+
+fn linen() -> StandardMaterial {
+    StandardMaterial::hex(0xeeeae0).with_roughness(0.95)
 }
 
 fn iron() -> StandardMaterial {
@@ -313,6 +354,54 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
             GRIP - Vec3::X * 0.03,
             Quat::IDENTITY,
         )],
+        Tool::Battledore => {
+            let d = BAT_DIR.normalize();
+            let head = Vec3::X.cross(d).normalize();
+            let blade = Quat::from_mat3(&Mat3::from_cols(d.cross(head), d, head)).normalize();
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.016, 0.17),
+                    wood(),
+                    GRIP + d * 0.03,
+                    along(d),
+                ),
+                (
+                    "hand_r",
+                    Shape::RoundedCuboid {
+                        size: [0.1, BAT_BLADE, 0.018],
+                        radius: 0.007,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0xa88a62).with_roughness(0.8),
+                    GRIP + d * (0.1 + BAT_BLADE * 0.5),
+                    blade,
+                ),
+            ]
+        }
+        Tool::Bell | Tool::Scroll => {
+            let a = HANDLE_AXIS.normalize();
+            let mut parts = vec![("hand_l", cyl(0.022, 0.32), paper(), GRIP, along(a))];
+            if tool == Tool::Bell {
+                // The handle up out of the thumb side, the bell's mouth down past the little
+                // finger (a cone's tip is its +Y).
+                parts.push(("hand_r", cyl(0.013, 0.1), wood(), GRIP + a * 0.02, along(a)));
+                parts.push((
+                    "hand_r",
+                    Shape::Cone {
+                        radius: 0.052,
+                        height: 0.1,
+                        segments: 16,
+                    },
+                    StandardMaterial::hex(0xb5893a)
+                        .with_metallic(1.0)
+                        .with_roughness(0.3),
+                    GRIP - a * 0.09,
+                    along(a),
+                ));
+            }
+            parts
+        }
         // The staff stands on the ground (a [`HoePart`]), not in the fist's frame.
         _ => Vec::new(),
     }
@@ -340,6 +429,18 @@ pub(crate) fn take_up_tools(
             Some(Tool::Cup)
         } else if params.get(HOLDING_RING) > 0.5 {
             Some(Tool::Ring)
+        } else if params.get(SCROLL_OPEN) > 0.5 {
+            Some(Tool::Proclamation)
+        } else if params.get(HOLDING_LINEN) > 0.5 {
+            Some(Tool::Linen)
+        } else if params.get(RINGING) > 0.5 {
+            Some(Tool::Bell)
+        } else if params.get(HOLDING_SCROLL) > 0.5 {
+            Some(Tool::Scroll)
+        } else if params.get(WASHING) > 0.5 {
+            Some(Tool::Battledore)
+        } else if params.get(CARRYING_LAUNDRY) > 0.5 {
+            Some(Tool::LaundryBasket)
         } else if params.get(HOLDING_WARE) > 0.5 {
             Some(Tool::Ware)
         } else if params.get(HOLDING_PELT) > 0.5 {
@@ -537,7 +638,10 @@ pub(crate) fn take_up_tools(
                 | Tool::Stone
                 | Tool::Ware
                 | Tool::Pelt
-                | Tool::Ring),
+                | Tool::Ring
+                | Tool::Battledore
+                | Tool::Bell
+                | Tool::Scroll),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
@@ -623,6 +727,63 @@ pub(crate) fn take_up_tools(
                         PartKind::BasketCloth,
                     ),
                 ] {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
+                }
+            }
+            Some(tool @ (Tool::Linen | Tool::Proclamation | Tool::LaundryBasket)) => {
+                let wicker = || StandardMaterial::hex(0x7a5c36).with_roughness(0.9);
+                let roller = || Shape::Cylinder {
+                    radius: 0.013,
+                    height: 1.0,
+                    segments: 10,
+                };
+                let sheet = Shape::Cuboid {
+                    size: [1.0, 1.0, 0.004],
+                };
+                let set: Vec<(Shape, StandardMaterial, PartKind)> = match tool {
+                    Tool::Linen => vec![(sheet, linen(), PartKind::Sheet { hang: LINEN_HANG })],
+                    Tool::Proclamation => vec![
+                        (
+                            sheet,
+                            paper(),
+                            PartKind::Sheet {
+                                hang: PROCLAMATION_HANG,
+                            },
+                        ),
+                        (roller(), wood(), PartKind::Roller { top: true }),
+                        (roller(), wood(), PartKind::Roller { top: false }),
+                    ],
+                    _ => vec![
+                        (
+                            Shape::RoundedCuboid {
+                                size: LAUNDRY_BASKET.to_array(),
+                                radius: 0.05,
+                                segments: 0,
+                            },
+                            wicker(),
+                            PartKind::LaundryBody,
+                        ),
+                        (
+                            Shape::RoundedCuboid {
+                                size: [LAUNDRY_BASKET.x - 0.06, 0.1, LAUNDRY_BASKET.z - 0.07],
+                                radius: 0.045,
+                                segments: 0,
+                            },
+                            linen(),
+                            PartKind::LaundryLinen,
+                        ),
+                    ],
+                };
+                for (shape, material, kind) in set {
                     parts.push(
                         commands
                             .spawn((
@@ -750,6 +911,51 @@ pub(crate) fn hoe_pose(
                 PartKind::BasketBody => (body_top - DVec3::Y * high * 0.5, yaw, Vec3::ONE),
                 _ => (body_top + DVec3::Y * 0.005, yaw, Vec3::ONE),
             });
+        }
+        PartKind::Sheet { .. } | PartKind::Roller { .. } => {
+            let (l, r) = (fist_of("hand_l")?, fist_of("hand_r")?);
+            let across = r - l;
+            let width = across.length().max(0.05);
+            let x = across / width;
+            // Hanging plumb from the fists (square to the line between them).
+            let down = (DVec3::NEG_Y + x * x.y).normalize_or(DVec3::NEG_Y);
+            let up = -down;
+            let normal = x.cross(up);
+            let rot = Quat::from_mat3(&DMat3::from_cols(x, up, normal).as_mat3()).normalize();
+            let mid = (l + r) * 0.5;
+            return Some(match part.kind {
+                // Below the fists on the rollers, a little out from the hands.
+                PartKind::Sheet { hang } => (
+                    mid + down * (hang as f64 * 0.5 + 0.015) - normal * 0.05,
+                    rot,
+                    Vec3::new(width as f32 + 0.06, hang, 1.0),
+                ),
+                PartKind::Roller { top } => {
+                    let at = if top {
+                        mid
+                    } else {
+                        mid + down * PROCLAMATION_HANG as f64
+                    };
+                    (
+                        at,
+                        Quat::from_rotation_arc(Vec3::Y, x.as_vec3()),
+                        Vec3::new(1.0, width as f32 + 0.1, 1.0),
+                    )
+                }
+                _ => unreachable!(),
+            });
+        }
+        PartKind::LaundryBody | PartKind::LaundryLinen => {
+            // On the left hip, turning and swaying with the hips.
+            let i = s.index_of("hips")?;
+            let hips = *animator.model.get(i)?;
+            let turn = hips.r * s.rest_model.get(i)?.r.inverse();
+            let mut at = hips.t + turn * LAUNDRY_ON_HIP;
+            if part.kind == PartKind::LaundryLinen {
+                at += turn * Vec3::Y * (LAUNDRY_BASKET.y * 0.5);
+            }
+            let (at, rot) = animator_world(owner, Xf::from_tr(at, turn));
+            return Some((at, rot, Vec3::ONE));
         }
         PartKind::OarShaft(side) | PartKind::OarBlade(side) => {
             let fist = fist_of(if side == 0 { "hand_l" } else { "hand_r" })?;

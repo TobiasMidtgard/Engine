@@ -62,6 +62,12 @@
 //!   Stills at their own moments (`RITES_ONLY=a,b` for some), or with `RITES_FILM=1` frames at
 //!   30 fps; `RITES_OFF=1` sets no parameters and sends no triggers (as before the module
 //!   played them).
+//! * `town`: wash day at a cottage and the crier in the square with the same people: the
+//!   washer carries the washing out on the hip, kneels at the tub to wash and beat it, pegs
+//!   two pieces out on the line and takes one in; the crier rings the bell, unrolls the
+//!   proclamation, reads it out and rolls it up. Stills at their own moments (`TOWN_ONLY=a,b`
+//!   for some), or with `TOWN_FILM=1` frames at 30 fps; `TOWN_OFF=1` sets only the game's
+//!   `basket` (as before the module played the rest).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -435,6 +441,10 @@ fn main() {
     }
     if mode == "rites" {
         rites(&models, &out, width, height);
+        return;
+    }
+    if mode == "town" {
+        town(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -2141,6 +2151,388 @@ fn rites(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 }
                 "lower" => (grave + DVec3::new(2.8, 1.7, 2.6), grave + DVec3::Y * 0.5),
                 _ => (DVec3::new(0.6, 3.4, 8.8), DVec3::new(0.6, 1.0, -3.8)),
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Wash day at a house and the crier in the square (see the module docs, `town`).
+fn town(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BASKET, BASKET_AT_FEET, BELL, HANG_LINEN, LAUNDRY, LINE_AHEAD, LINE_HIGH, READ,
+        TAKE_IN_LINEN, WASH,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("TOWN_OFF").is_ok();
+    let film = std::env::var("TOWN_FILM").is_ok();
+    let only = std::env::var("TOWN_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(100 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let yaw_to = |from: DVec3, to: DVec3| {
+        let d = to - from;
+        (-d.x).atan2(-d.z) as f32
+    };
+    let piece = |s: &mut Stage, shape: Shape, at: DVec3, colour: u32| {
+        let t = Transform::from_translation(at);
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.85)),
+            ))
+            .id()
+    };
+    let cuboid = |size: [f32; 3]| Shape::Cuboid { size };
+    let pi = std::f32::consts::PI;
+    let hidden = DVec3::new(0.0, -5.0, 0.0);
+    // A cottage's front with its door, the washing line out from it on two posts, a tub
+    // before the door on the other side; the square to the west, the crier's spot.
+    let wall_z = -6.4;
+    let door = DVec3::new(3.0, 0.0, wall_z + 0.4);
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([30.0, 0.01, 22.0], DVec3::new(0.0, 0.005, -2.0), 0x62703f),
+            ([9.0, 3.4, 0.7], DVec3::new(5.0, 1.7, wall_z), 0xb8ab92),
+            (
+                [1.1, 2.1, 0.06],
+                DVec3::new(3.0, 1.05, wall_z + 0.37),
+                0x4a3424,
+            ),
+            ([6.0, 0.02, 4.0], DVec3::new(-4.0, 0.01, -2.8), 0x8a8172),
+        ],
+    );
+    let line_z = wall_z + 0.35 + 2.6;
+    let line = (4.8, 9.0);
+    for x in [line.0, line.1] {
+        piece(
+            &mut s,
+            cuboid([0.08, 1.9, 0.08]),
+            DVec3::new(x, 0.95, line_z),
+            0x6b5038,
+        );
+    }
+    piece(
+        &mut s,
+        cuboid([line.1 as f32 - line.0 as f32, 0.008, 0.008]),
+        DVec3::new((line.0 + line.1) * 0.5, LINE_HIGH as f64, line_z),
+        0xd8d2c0,
+    );
+    let tub = DVec3::new(1.5, 0.0, wall_z + 0.35 + 1.7);
+    piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.36,
+            height: 0.24,
+            segments: 24,
+        },
+        tub + DVec3::Y * 0.12,
+        0x7a5c3c,
+    );
+    piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.32,
+            height: 0.01,
+            segments: 24,
+        },
+        tub + DVec3::Y * 0.235,
+        0x5d7f8f,
+    );
+    piece(
+        &mut s,
+        cuboid([0.34, 0.02, 0.28]),
+        tub + DVec3::new(0.0, 0.25, 0.12),
+        0xeeeae0,
+    );
+    // The washer: out of the door with the washing on the hip.
+    let washer = spawn(&mut s, 0, door, 0.0);
+    let kneel_at = tub + DVec3::new(0.0, 0.0, 0.6);
+    let peg_at = [
+        DVec3::new(5.4, 0.0, line_z - LINE_AHEAD as f64),
+        DVec3::new(6.2, 0.0, line_z - LINE_AHEAD as f64),
+    ];
+    // The basket set down on the ground (a wicker box, the washing heaped in it).
+    let basket = [
+        piece(&mut s, cuboid([0.36, 0.24, 0.54]), hidden, 0x7a5c36),
+        piece(&mut s, cuboid([0.3, 0.08, 0.47]), hidden, 0xeeeae0),
+    ];
+    let put_basket = |s: &mut Stage, at: Option<DVec3>| {
+        for (n, &e) in basket.iter().enumerate() {
+            let y = if n == 0 { 0.12 } else { 0.26 };
+            s.app.world.get_mut::<Transform>(e).unwrap().translation = match at {
+                Some(at) => at + DVec3::Y * y,
+                None => hidden,
+            };
+        }
+    };
+    // The washing on the line, made up front and kept out of sight until pegged.
+    let sheets: Vec<Entity> = (0..2)
+        .map(|_| piece(&mut s, cuboid([0.62, 0.72, 0.006]), hidden, 0xeeeae0))
+        .collect();
+    // The crier and the listeners round him.
+    let crier_at = DVec3::new(-4.0, 0.0, -3.9);
+    let crier = spawn(&mut s, 5, crier_at, pi);
+    let _listeners: Vec<Entity> = [
+        (2, -5.3, -1.9),
+        (9, -4.2, -1.5),
+        (10, -3.0, -2.0),
+        (11, -4.8, -1.0),
+    ]
+    .into_iter()
+    .map(|(i, x, z)| {
+        let at = DVec3::new(x, 0.0, z);
+        spawn(&mut s, i, at, yaw_to(at, crier_at))
+    })
+    .collect();
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    // The timeline (s): the washer's walk out, washing, beats, walk to the line, two pieces
+    // pegged out and one taken in again; the crier's bell, unrolling, reading, rolling up.
+    let out_walk = (0.2, 2.8);
+    let wash = (3.4, 9.0);
+    let beats = [4.4, 6.2, 7.8];
+    let to_line = (9.9, 13.1);
+    let hangs = [13.8, 17.6];
+    let step = (16.5, 17.3);
+    let take_in = 20.5;
+    let bell = (0.5, 5.5);
+    let unroll = 5.6;
+    let read = (6.6, 13.0);
+    let roll_up = 13.1;
+    let secs = 22.6;
+    let stills = [
+        ("warm_bell", 1.75),
+        ("bell", 2.0),
+        ("carry", 1.6),
+        ("warm_bat", 3.9),
+        ("wash", 5.3),
+        ("beat", 6.5),
+        ("warm_scroll", 6.3),
+        ("unroll", 6.45),
+        ("wide", 8.0),
+        ("read", 9.4),
+        ("crowd", 10.4),
+        ("carry_line", 11.6),
+        ("roll_up", 13.75),
+        ("pick", 14.35),
+        ("warm_linen", 14.6),
+        ("hang", 15.25),
+        ("line", 19.1),
+        ("warm_take", 21.05),
+        ("take_in", 21.25),
+    ];
+    let frames = (secs / STEP).round() as usize;
+    let face = |s: &mut Stage, e: Entity, p: DVec3, yaw: f32| {
+        let mut tf = s.app.world.get_mut::<Transform>(e).unwrap();
+        tf.translation = p;
+        tf.rotation = Quat::from_rotation_y(yaw);
+    };
+    let lerp_yaw = |a: f32, b: f32, u: f64| {
+        let mut d = b - a;
+        while d > pi {
+            d -= 2.0 * pi;
+        }
+        while d < -pi {
+            d += 2.0 * pi;
+        }
+        a + d * (u.clamp(0.0, 1.0) as f32)
+    };
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        let span = |(a, b): (f64, f64)| ((t - a) / (b - a)).clamp(0.0, 1.0);
+        // Where the washer is and which way it faces.
+        let (p, yaw) = if t < out_walk.1 {
+            let u = span(out_walk);
+            (door.lerp(kneel_at, u), yaw_to(door, kneel_at))
+        } else if t < to_line.0 {
+            let u = span((out_walk.1, out_walk.1 + 0.4));
+            (kneel_at, lerp_yaw(yaw_to(door, kneel_at), 0.0, u))
+        } else if t < to_line.1 {
+            let u = span(to_line);
+            let turn = span((to_line.0, to_line.0 + 0.3));
+            (
+                kneel_at.lerp(peg_at[0], u),
+                lerp_yaw(0.0, yaw_to(kneel_at, peg_at[0]), turn),
+            )
+        } else {
+            let u = span(step);
+            let turn = span((to_line.1, to_line.1 + 0.4));
+            (
+                peg_at[0].lerp(peg_at[1], u),
+                lerp_yaw(yaw_to(kneel_at, peg_at[0]), pi, turn),
+            )
+        };
+        face(&mut s, washer, p, yaw);
+        // The basket: on the hip walking, down beside the tub, down at the feet by the line.
+        let carrying = t < out_walk.1 + 0.2 || (t > to_line.0 - 0.1 && t < to_line.1 + 0.4);
+        let down_at = if t < to_line.0 {
+            kneel_at + DVec3::new(-0.55, 0.0, 0.15)
+        } else {
+            // At the left foot facing the line (+z): the body's left is +x.
+            p + DVec3::new(-BASKET_AT_FEET.x as f64, 0.0, -BASKET_AT_FEET.z as f64)
+        };
+        put_basket(&mut s, (!carrying).then_some(down_at));
+        // The washing on the line: up once pegged, the second down again once taken in.
+        for (n, &e) in sheets.iter().enumerate() {
+            let up = t > hangs[n] + HANG_LINEN.1 as f64
+                && !(n == 1 && t > take_in + TAKE_IN_LINEN.0 as f64);
+            let x = peg_at[n].x;
+            s.app.world.get_mut::<Transform>(e).unwrap().translation = if up {
+                DVec3::new(x, LINE_HIGH as f64 - 0.36, line_z)
+            } else {
+                hidden
+            };
+        }
+        if !off {
+            set(&mut s, washer, BASKET, if carrying { 1.0 } else { 0.0 });
+            set(&mut s, washer, LAUNDRY, if carrying { 1.0 } else { 0.0 });
+            let washing = t > wash.0 && t < wash.1;
+            set(&mut s, washer, WASH, if washing { 1.0 } else { 0.0 });
+            for &b in &beats {
+                if now(b) {
+                    trigger(&mut s, washer, "beat");
+                }
+            }
+            for &h in &hangs {
+                if now(h) {
+                    trigger(&mut s, washer, "hang");
+                }
+            }
+            if now(take_in) {
+                trigger(&mut s, washer, "take_in");
+            }
+            let ringing = t > bell.0 && t < bell.1;
+            set(&mut s, crier, BELL, if ringing { 1.0 } else { 0.0 });
+            let reading = t > read.0 && t < read.1;
+            set(&mut s, crier, READ, if reading { 1.0 } else { 0.0 });
+            if now(unroll) {
+                trigger(&mut s, crier, "unroll");
+            }
+            if now(roll_up) {
+                trigger(&mut s, crier, "roll_up");
+            }
+        } else {
+            // As before: the game's basket (a shopper's, on the arm, the old way).
+            set(&mut s, washer, BASKET, if carrying { 1.0 } else { 0.0 });
+        }
+        s.app.update();
+        if film && f % 2 == 0 && (3.0..=15.6).contains(&t) {
+            // The crier's bell and unrolling, the washer beating at the tub, the crier
+            // reading over the listeners' heads, the washer pegging out on the line: each
+            // held, the camera gliding between them.
+            let crier_view = (DVec3::new(-3.5, 2.6, -0.3), DVec3::new(-4.0, 1.25, -3.9));
+            let tub_view = (DVec3::new(3.2, 1.6, -1.9), DVec3::new(1.5, 0.6, -4.0));
+            let line_view = (DVec3::new(6.4, 1.8, -0.6), DVec3::new(5.8, 1.2, -3.8));
+            let keys = [
+                (3.0, crier_view),
+                (6.9, crier_view),
+                (7.6, tub_view),
+                (9.3, tub_view),
+                (10.0, crier_view),
+                (11.6, crier_view),
+                (13.0, line_view),
+            ];
+            let (mut eye, mut target) = keys[keys.len() - 1].1;
+            for w in keys.windows(2) {
+                if t >= w[0].0 && t < w[1].0 {
+                    let u = span((w[0].0, w[1].0));
+                    let u = u * u * (3.0 - 2.0 * u);
+                    eye = w[0].1.0.lerp(w[1].1.0, u);
+                    target = w[0].1.1.lerp(w[1].1.1, u);
+                }
+            }
+            s.shoot(
+                &out.join(format!("town_{:03}.png", (f - (3.0 / STEP) as usize) / 2)),
+                eye,
+                target,
+            );
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if f != (at / STEP).round() as usize {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let w = s.at(washer);
+            if std::env::var("TOWN_DEBUG").is_ok() {
+                let a = s.app.world.get::<engine_anim::Animator>(washer).unwrap();
+                let p = s.app.world.get::<AnimationParams>(washer).unwrap();
+                eprintln!(
+                    "{name}: overlay {:?} wash {} washing {}",
+                    a.overlay().map(|o| (o.clip.name.clone(), o.time)),
+                    p.get(WASH),
+                    p.get("washing")
+                );
+            }
+            let (eye, target) = match name {
+                "carry" | "carry_line" => (w + DVec3::new(-2.2, 1.4, 2.0), w + DVec3::Y * 0.95),
+                "wash" | "beat" | "warm_bat" => (
+                    w + DVec3::new(1.5, 1.05, -0.35),
+                    w + DVec3::new(0.0, 0.5, -0.4),
+                ),
+                "bell" | "warm_bell" => (
+                    crier_at + DVec3::new(-0.4, 1.75, 1.7),
+                    crier_at + DVec3::Y * 1.35,
+                ),
+                "unroll" | "read" | "roll_up" | "warm_scroll" => (
+                    crier_at + DVec3::new(-0.2, 1.65, 1.5),
+                    crier_at + DVec3::Y * 1.25,
+                ),
+                "crowd" => (
+                    crier_at + DVec3::new(2.6, 2.0, 5.2),
+                    crier_at + DVec3::new(-0.4, 1.1, 1.6),
+                ),
+                "pick" | "hang" | "warm_linen" | "take_in" | "warm_take" => (
+                    w + DVec3::new(1.8, 1.5, 2.1),
+                    w + DVec3::new(0.0, 1.15, 0.3),
+                ),
+                "line" => (
+                    w + DVec3::new(1.4, 1.6, 3.4),
+                    w + DVec3::new(0.4, 1.2, -0.2),
+                ),
+                _ => (DVec3::new(0.6, 3.2, 7.6), DVec3::new(0.6, 1.0, -4.0)),
             };
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
                 .max(1.0)

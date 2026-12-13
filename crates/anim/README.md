@@ -595,6 +595,19 @@ compresses and stretches.
   `toast` raises a cup, and a `throw` from a guest with no `jeer` scatters grain underarm
   (event `grain_cast`). `generated_shots rites <rocketbox dir>` films a church door and a
   funeral passing to the grave (`RITES_OFF`, `RITES_FILM`).
+- **Wash day and the town crier (`town.rs`, `build/humanoid/town.rs`).** A washer at the
+  water or the tub (`wash`) kneels up over the board rubbing the linen with one hand, a
+  battledore (`tools::Tool::Battledore`) resting in the other, and `beat` swings it up and
+  down flat on the linen twice (event `battledore_hit`). The washing rides on the left hip
+  with the arm over the basket (`Tool::LaundryBasket`) while `laundry` is up, or `basket` on
+  one who has been at the washing in the last `town::WASHER_SECS` (a shopper's basket stays
+  on the forearm). `hang` stoops to the basket at the feet and pegs a piece of linen out on
+  the line, held between the hands (`Tool::Linen`, event `washing_pegged`); `take_in`
+  unpegs one and drops it in the basket. The crier rings a handbell held up by the head
+  (`bell`, `Tool::Bell`, event `bell_ring` at each swing) with the proclamation rolled in
+  the left fist, `unroll` opens it between the hands, `read` holds it at the chest and reads
+  out, `roll_up` rolls it again. `generated_shots town <rocketbox dir>` films a cottage on
+  wash day and a crier in the square (`TOWN_OFF`, `TOWN_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
