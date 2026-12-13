@@ -31,6 +31,7 @@ mod cast;
 mod chores;
 mod fire;
 mod fright;
+mod inn;
 mod merry;
 mod talk;
 mod trades;
@@ -44,6 +45,10 @@ pub use fire::{
     AGHAST, AGHAST_WATCHING, COUGH, COUGHING, COUGHS, DRAW_WATER, DRAWING_WATER, SMOKE,
 };
 pub use fright::{AFRAID, COWER, COWERING, LOOKING_OUT, LOOKOUT};
+pub use inn::{
+    BRAWL, CHEER, CHEERING, DRUNK, FLINCH_CLIP, HOLDING_CUP, INN, KNOCKED_DOWN, PUNCHES, SING,
+    SINGING, SWAYING, TOAST, TOASTING,
+};
 pub use merry::{
     CLAP, CLAPPING, COUNT, COUNTING, DANCE, DANCING, EYES, MERRY, MOUTH, PIPE, PIPE_DIR,
     PIPE_LENGTH, PIPING,
@@ -4418,6 +4423,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(fire::clips(s))
     .chain(fright::clips(s))
     .chain(merry::clips(s))
+    .chain(inn::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4744,6 +4750,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = talk::wave_layer(leaning);
     // Dancing, piping, clapping along or counting at hide and seek, above the hips.
     let leaning = merry::layer(leaning);
+    // At the inn: a drunk's sway, a cup in hand, singing, cheering, a toast.
+    let leaning = inn::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

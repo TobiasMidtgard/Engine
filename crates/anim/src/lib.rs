@@ -27,6 +27,7 @@ pub mod horse_model;
 pub mod hurt;
 pub mod ik;
 pub mod import;
+pub mod inn;
 pub mod knockdown;
 pub mod merry;
 pub mod mocap;
@@ -203,6 +204,7 @@ impl Plugin for AnimationPlugin {
                     .in_set(AnimSet::Setup),
                 // After the game's logic set the merrymaking, before the graph plays it.
                 merry::ease_merry.in_set(AnimSet::Setup),
+                (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),
                 animator::evaluate_animators.in_set(AnimSet::Graph),
                 fur_coat::export_fur_coats.after(AnimSet::Graph),
                 // After the graph so the events it fires aren't cleared before they are

@@ -49,11 +49,11 @@ const PIPE_HANDS: [f32; 2] = [0.11, 0.21];
 /// A hand to put somewhere: its wrist (model space), the way its fingers point and its palm
 /// faces (model space, unit, square to each other), and the way its elbow points.
 #[derive(Clone, Copy)]
-struct HandGoal {
-    wrist: Vec3,
-    fingers: Vec3,
-    palm: Vec3,
-    elbow: Vec3,
+pub(super) struct HandGoal {
+    pub(super) wrist: Vec3,
+    pub(super) fingers: Vec3,
+    pub(super) palm: Vec3,
+    pub(super) elbow: Vec3,
 }
 
 /// The `side` hand bone's model rotation for fingers along `fingers` and the palm facing
@@ -69,7 +69,7 @@ fn hand_frame(side: usize, fingers: Vec3, palm: Vec3) -> Quat {
 /// The pose from `p` (rotations of the trunk, head and arms), with each arm of `goals` put
 /// where it says by IK (given the posed bones' model frames): the local transforms of the
 /// bones from the spine up.
-fn solved(
+pub(super) fn solved(
     s: &Skeleton,
     p: &mut PoseBuilder,
     goals: impl Fn(&[Xf]) -> [Option<HandGoal>; 2],
@@ -136,12 +136,12 @@ const BONES: [&str; 12] = [
 ];
 
 /// A point and a direction in the head bone's frame, to model space.
-fn from_head(s: &Skeleton, model: &[Xf], p: Vec3) -> Vec3 {
+pub(super) fn from_head(s: &Skeleton, model: &[Xf], p: Vec3) -> Vec3 {
     let k = body_scale(s);
     model[s.bone("head")].transform_point(p * k)
 }
 
-fn head_dir(s: &Skeleton, model: &[Xf], d: Vec3) -> Vec3 {
+pub(super) fn head_dir(s: &Skeleton, model: &[Xf], d: Vec3) -> Vec3 {
     model[s.bone("head")].r * d
 }
 

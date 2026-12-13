@@ -2,7 +2,7 @@
 //! offscreen, beside a person on its own hand-made rig.
 //!
 //! ```text
-//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|greet|jobs|merry|probe|animals|animal_probe|animal_dump|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
+//! cargo run -p engine_anim --example generated_shots --release -- <lineup|film|greet|jobs|merry|inn|probe|animals|animal_probe|animal_dump|animal_film|robe|hands|finger_probe|animal_gaits> <models_dir> [out_dir] [width] [height]
 //! ```
 //!
 //! `models_dir` holds generator-style files (any of them may be missing):
@@ -40,6 +40,11 @@
 //!   [`merry_people`]). Stills at `MERRY_AT` seconds (`wide`, `hands`, `piper`, `clap`,
 //!   `count`), or with `MERRY_FILM=1` frames at 30 fps circling the ring; `MERRY_OFF=1` leaves
 //!   the merrymaking parameters down (as before the module played them).
+//! * `inn`: an evening at the inn with the same people: two sing at a table and toast, a
+//!   drunk weaves past, two brawl in a ring of three cheering until one is knocked down.
+//!   Stills (`wide`, `table`, `drunk`, `brawl`, `cheer`, `down`) at their own moments, or with
+//!   `INN_FILM=1` frames at 30 fps; `INN_OFF=1` sets no parameters and sends no punches (as
+//!   before the module played them).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -397,6 +402,10 @@ fn main() {
     }
     if mode == "merry" {
         merry(&models, &out, width, height);
+        return;
+    }
+    if mode == "inn" {
+        inn(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -1456,6 +1465,211 @@ fn merry(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 s.shoot(&out.join(format!("{name}.png")), eye, target);
             }
             break;
+        }
+    }
+}
+
+fn inn(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{BRAWL, CHEER, DRUNK, KNOCKED_DOWN, SING, TOAST};
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("INN_OFF").is_ok();
+    let film = std::env::var("INN_FILM").is_ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let facing = |from: DVec3, to: DVec3| {
+        let d = to - from;
+        (-d.x).atan2(-d.z) as f32
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(60 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    // A table with two singers and a third who toasts.
+    let table = DVec3::new(-1.7, 0.0, -0.2);
+    for (shape, at, colour) in [
+        (
+            Shape::Cuboid {
+                size: [1.5, 0.07, 0.8],
+            },
+            table + DVec3::Y * 0.74,
+            0x6a4a2e,
+        ),
+        (
+            Shape::Cuboid {
+                size: [1.2, 0.7, 0.5],
+            },
+            table + DVec3::Y * 0.35,
+            0x4f3722,
+        ),
+    ] {
+        let t = Transform::from_translation(at);
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.8)),
+        ));
+    }
+    let drinkers: Vec<Entity> = [
+        (DVec3::new(-2.25, 0.0, 0.45), 1),
+        (DVec3::new(-1.15, 0.0, 0.45), 5),
+        (DVec3::new(-1.7, 0.0, -0.85), 2),
+    ]
+    .iter()
+    .map(|&(p, i)| spawn(&mut s, i, p, facing(p, table)))
+    .collect();
+    // A drunk weaving across the front.
+    let drunk_path = |t: f64| {
+        DVec3::new(
+            -3.2 + 0.55 * t,
+            0.0,
+            1.9 + 0.22 * (t * 1.7).sin() + 0.1 * (t * 0.6).sin(),
+        )
+    };
+    let drunk = spawn(&mut s, 3, drunk_path(0.0), -std::f32::consts::FRAC_PI_2);
+    // A brawl, and a ring cheering it on.
+    let ring = DVec3::new(1.7, 0.0, -0.6);
+    let fighters = [0, 7].map(|i| spawn(&mut s, i, ring, 0.0));
+    let cheering: Vec<Entity> = [(6, 0.6), (9, 2.3), (10, 4.2)]
+        .iter()
+        .map(|&(i, a): &(usize, f64)| {
+            let p = ring + DVec3::new(a.cos() * 1.55, 0.0, a.sin() * 1.55);
+            spawn(&mut s, i, p, facing(p, ring))
+        })
+        .collect();
+    s.ready();
+    s.once = true;
+    let fighter_at = |k: usize, t: f64| {
+        // Side-on to the brawl camera when a cross lands at 4.45 s.
+        let a = 0.3 * t - 1.45 + std::f64::consts::PI * k as f64;
+        ring + DVec3::new(a.cos() * 0.62, 0.0, a.sin() * 0.62)
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let down_at = 7.2;
+    let secs = 9.2;
+    // Stills: (name, seconds).
+    let stills = [
+        ("table", 1.7),
+        ("cup", 1.75),
+        ("brawl", 4.45),
+        ("cheer", 3.4),
+        ("drunk", 3.9),
+        ("wide", 5.0),
+        ("down", 8.9),
+    ];
+    let frames = (secs / STEP).round() as usize;
+    let mut next_swing = 0.6;
+    let mut swings = 0usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        if !off {
+            set(&mut s, drinkers[0], SING, 1.0);
+            set(&mut s, drinkers[1], SING, 1.0);
+            set(&mut s, drinkers[0], DRUNK, 0.5);
+            set(&mut s, drinkers[1], DRUNK, 0.3);
+            set(&mut s, drinkers[2], DRUNK, 0.2);
+            let toast = (1.0..2.6).contains(&t) || (5.6..7.2).contains(&t);
+            set(&mut s, drinkers[2], TOAST, if toast { 1.0 } else { 0.0 });
+            set(&mut s, drunk, DRUNK, 1.0);
+            let down = t >= down_at;
+            for (k, &e) in fighters.iter().enumerate() {
+                set(&mut s, e, BRAWL, if down { 0.0 } else { 1.0 });
+                if k == 1 {
+                    set(&mut s, e, KNOCKED_DOWN, if down { 1.0 } else { 0.0 });
+                }
+            }
+            for &e in &cheering {
+                set(&mut s, e, CHEER, if t < down_at + 0.6 { 1.0 } else { 0.0 });
+            }
+            if t >= next_swing && t < down_at - 0.4 {
+                let k = swings % 2;
+                for (entity, name) in [(fighters[k], "punch"), (fighters[1 - k], "flinch")] {
+                    if name == "flinch" && swings % 3 == 2 {
+                        continue;
+                    }
+                    s.app.world.write_message(AnimationTrigger {
+                        entity,
+                        name: name.into(),
+                    });
+                }
+                swings += 1;
+                next_swing += 0.95 + 0.25 * ((swings * 7) % 3) as f64;
+            }
+        }
+        let p = drunk_path(t);
+        let ahead = drunk_path(t + 0.2) - p;
+        {
+            let mut tf = s.app.world.get_mut::<Transform>(drunk).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y((-ahead.x).atan2(-ahead.z) as f32);
+        }
+        for (k, &fighter) in fighters.iter().enumerate() {
+            // The one knocked down stays where it fell.
+            if t >= down_at {
+                continue;
+            }
+            let (me, them) = (fighter_at(k, t), fighter_at(1 - k, t));
+            let mut tf = s.app.world.get_mut::<Transform>(fighter).unwrap();
+            tf.translation = me;
+            tf.rotation = Quat::from_rotation_y(facing(me, them));
+        }
+        s.app.update();
+        if film && f % 2 == 0 {
+            s.shoot(
+                &out.join(format!("inn_{:03}.png", f / 2)),
+                DVec3::new(0.3, 2.2, 6.4),
+                DVec3::new(0.0, 0.9, 0.0),
+            );
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if f != (at / STEP).round() as usize {
+                continue;
+            }
+            let fa = s.at(fighters[0]);
+            let fb = s.at(fighters[1]);
+            let mid = (fa + fb) * 0.5;
+            let gap = DVec3::new(1.45f64.cos(), 0.0, 1.45f64.sin());
+            let dp = s.at(drunk);
+            let (eye, target) = match name {
+                "wide" => (DVec3::new(0.3, 2.3, 6.6), DVec3::new(0.0, 0.85, 0.0)),
+                "table" => (
+                    table + DVec3::new(0.2, 1.55, 2.5),
+                    table + DVec3::new(0.0, 1.25, 0.0),
+                ),
+                // From the gap between the cheering onlookers.
+                "brawl" => (mid + gap * 2.3 + DVec3::Y * 1.45, mid + DVec3::Y * 1.25),
+                "cheer" => (
+                    ring + DVec3::new(0.9, 1.6, 3.6),
+                    ring + DVec3::new(0.5, 1.15, 0.0),
+                ),
+                "drunk" => (dp + DVec3::new(1.2, 1.4, 2.4), dp + DVec3::Y * 1.0),
+                "cup" => {
+                    let d = s.at(drinkers[2]);
+                    (d + DVec3::new(0.6, 1.9, 1.2), d + DVec3::new(0.1, 1.7, 0.0))
+                }
+                _ => (fb + gap * 2.4 + DVec3::Y * 1.7, fb + DVec3::Y * 0.3),
+            };
+            // Framed for 16:9: back off for a narrower picture.
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
         }
     }
 }

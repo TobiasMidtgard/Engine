@@ -2,7 +2,8 @@
 //! [`crate::build::humanoid::HOE`]): a smith's hand hammer in the right fist while `hammer`
 //! is up, a long-handled hoe while `hoe` is, its blade on the ground ahead of the fists
 //! (wherever the hoeing takes them); a ladle to `cook`, a kitchen knife to `chop`, a tankard
-//! and a cloth to `serve`, a staff to `watch` with, a pipe at the lips to `pipe` for a dance
+//! and a cloth to `serve`, a staff to `watch` with, a pipe at the lips to `pipe` for a dance,
+//! a cup in the hand of anyone drinking at the inn
 //! ([`crate::build::humanoid::COOK`] and the rest). Taken up when the parameter rises,
 //! gone when it drops.
 
@@ -14,7 +15,7 @@ use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
-    CHOP, COOK, HAMMER, HOE, MOUTH, PIPE, PIPE_DIR, PIPE_LENGTH, SERVE, WATCH,
+    CHOP, COOK, HAMMER, HOE, HOLDING_CUP, MOUTH, PIPE, PIPE_DIR, PIPE_LENGTH, SERVE, WATCH,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::grip::{GripPresets, HeldItems};
@@ -32,6 +33,8 @@ pub enum Tool {
     Staff,
     /// A wooden pipe at the lips, played for a dance.
     Pipe,
+    /// A pewter cup in the right hand, drinking at the inn.
+    Cup,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -176,6 +179,19 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
+        Tool::Cup => {
+            // Upright by its handle in the right fist, its body toward the palm.
+            let up = HANDLE_AXIS.normalize();
+            vec![(
+                "hand_r",
+                cyl(0.042, 0.13),
+                StandardMaterial::hex(0x9a9a94)
+                    .with_metallic(0.9)
+                    .with_roughness(0.35),
+                GRIP - Vec3::X * 0.062 + up * 0.01,
+                along(-up),
+            )]
+        }
         // The staff stands on the ground (a [`HoePart`]), not in the fist's frame.
         _ => Vec::new(),
     }
@@ -213,6 +229,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Staff)
         } else if params.get(PIPE) > 0.5 {
             Some(Tool::Pipe)
+        } else if params.get(HOLDING_CUP) > 0.5 {
+            Some(Tool::Cup)
         } else {
             None
         };
@@ -378,15 +396,21 @@ pub(crate) fn take_up_tools(
                     gripped = true;
                 }
             }
-            Some(Tool::Pipe) => {
-                for (bone, shape, material, offset, rotation) in held_parts(Tool::Pipe) {
+            Some(tool @ (Tool::Pipe | Tool::Cup)) => {
+                for (bone, shape, material, offset, rotation) in held_parts(tool) {
+                    let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
+                    let attach = if bone.starts_with("hand") {
+                        attach.in_fist()
+                    } else {
+                        attach
+                    };
                     parts.push(
                         commands
                             .spawn((
                                 at,
                                 GlobalTransform::from(at),
                                 MeshRenderer::new(shape, material),
-                                BoneAttachment::new(person, bone).with_offset(offset, rotation),
+                                attach,
                             ))
                             .id(),
                     );

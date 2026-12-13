@@ -540,6 +540,19 @@ compresses and stretches.
   second; a child counting bows its head with a hand flat over each eye.
   `generated_shots merry <rocketbox dir>` films a ring of eight round a piper with onlookers
   and a counting child (`MERRY_OFF`, `MERRY_FILM`, `MERRY_AT`).
+- **An evening at the inn (`inn.rs`, `build/humanoid/inn.rs`).** The NPC module's tavern
+  sets `toast`, `sing`, `cheer` (0 or 1), `drunk` (0..1), `brawl` and `knocked_down`, and
+  sends `punch` and `flinch`. Anyone drinking (drunk at all, toasting or singing, and not
+  fighting or cheering) has a pewter cup in the right fist (`tools::Tool::Cup`, while the
+  eased `holding_cup` is up), held upright before the belly by IK. A toast lifts it high
+  ahead with the trunk leaning back and the mouth open; singers sway with the chin up and
+  sweep the free hand out palm up; the drunk's trunk and head loll round in a slow loop
+  over whatever the legs do; onlookers cheer with both fists pumping over the shoulders.
+  `brawl` raises the boxer's guard (`guarding`), each `punch` throws the next of jab,
+  cross, hook and uppercut over it, a `flinch` (held back until the punch lands) snaps the
+  head and trunk back out of the guard and back in, and `knocked_down` drops to the floor
+  (`downed`). `generated_shots inn <rocketbox dir>` films a table, a drunk, a brawl and its
+  ring (`INN_OFF`, `INN_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
