@@ -3005,3 +3005,75 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/Slave2theLight/sounds/157121/"
 author = "Slave2theLight"
 # Households at table (slurp): Slurping soup.
+[[file]]
+path = "audio/foley/haul/freqman_sack_drop_43607.ogg"
+url = "https://cdn.freesound.org/previews/43/43607_92661-hq.ogg"
+sha256 = "13c12538ffa4c3327ef3b19a8808f30b397f38369f41751e57363bfbd14fddfa"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/FreqMan/sounds/43607/"
+author = "FreqMan"
+# Hauling (sack_drop): A sandbag dropped onto a floor.
+[[file]]
+path = "audio/foley/haul/richerlandtv_sack_drop_232358.ogg"
+url = "https://cdn.freesound.org/previews/232/232358_3450800-hq.ogg"
+sha256 = "773b0789f237df8741211931b5fbcc41d210db6a9f93939bd48664a93515d0cf"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/RICHERlandTV/sounds/232358/"
+author = "RICHERlandTV"
+# Hauling (sack_drop): A heavy sack of potatoes dropped on the floor.
+[[file]]
+path = "audio/foley/haul/ienba_sack_drop_545476.ogg"
+url = "https://cdn.freesound.org/previews/545/545476_9616576-hq.ogg"
+sha256 = "390cfc44f0fca8bd2e89637d9d2d2345e895923f3702be24a40ca26c5e213e42"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/IENBA/sounds/545476/"
+author = "IENBA"
+# Hauling (sack_drop): A heavy sack falling on concrete.
+[[file]]
+path = "audio/foley/haul/freqman_sack_lift_43606.ogg"
+url = "https://cdn.freesound.org/previews/43/43606_92661-hq.ogg"
+sha256 = "81cd4f6286623f319f672194ef900d83e761725a913134e4e62bb9ce3679713a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/FreqMan/sounds/43606/"
+author = "FreqMan"
+# Hauling (sack_lift): A sandbag tossed.
+[[file]]
+path = "audio/foley/haul/vibe_crc_crate_down_59319.ogg"
+url = "https://cdn.freesound.org/previews/59/59319_333536-hq.ogg"
+sha256 = "8a3ebac874f191db092e1a3be65ba0e56f86b4137c2e9f4e675a1ee4da10dea9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/vibe_crc/sounds/59319/"
+author = "vibe_crc"
+# Hauling (crate_down): Pieces of wood set down on a wooden floor.
+[[file]]
+path = "audio/foley/haul/breviceps_crate_down_449955.ogg"
+url = "https://cdn.freesound.org/previews/449/449955_9159316-hq.ogg"
+sha256 = "3425507cad6632b557f8f63bc630dbda29b0a6c1933e9da408f875ca9903b76c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Breviceps/sounds/449955/"
+author = "Breviceps"
+# Hauling (crate_down): A dry wooden thud on a floor.
+[[file]]
+path = "audio/foley/haul/wilhellboy_crate_down_351374.ogg"
+url = "https://cdn.freesound.org/previews/351/351374_4603244-hq.ogg"
+sha256 = "170a5a0e427d3b43a3ec41056502b26864eafff838fb472fd18afd877ce204c8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/wilhellboy/sounds/351374/"
+author = "wilhellboy"
+# Hauling (crate_down): A pile of heavy books dropped on a wooden desk.
+[[file]]
+path = "audio/foley/haul/timpryor_crate_creak_188606.ogg"
+url = "https://cdn.freesound.org/previews/188/188606_3508811-hq.ogg"
+sha256 = "5160c1ee65b3d24abdabbdcc8999bd2405e1d03f85b365806dd902bc7f47df14"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TimPryor/sounds/188606/"
+author = "TimPryor"
+# Hauling (crate_creak): A short wood creak.
+[[file]]
+path = "audio/foley/haul/laft2k_crate_creak_397620.ogg"
+url = "https://cdn.freesound.org/previews/397/397620_2063984-hq.ogg"
+sha256 = "2df721c02727572e984a18287a32e166b388afef33000d491385e69582ffb58a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/laft2k/sounds/397620/"
+author = "laft2k"
+# Hauling (crate_creak): Timbers creaking.

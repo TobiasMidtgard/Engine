@@ -31,6 +31,7 @@ pub mod footstep;
 pub mod frogs;
 pub mod funeral;
 pub mod happenings;
+pub mod haul;
 pub mod hearths;
 pub mod hollow;
 pub mod homes;
@@ -145,6 +146,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<sleepers::Sleepers>()
             .init_resource::<worship::Worship>()
             .init_resource::<table::Tables>()
+            .init_resource::<haul::Hauling>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
                  read from audio/voices.json, and the folder of recorded lines.",
@@ -276,6 +278,7 @@ impl Plugin for AudioPlugin {
                                 sleepers::sleeper_sounds,
                                 worship::worship_sounds,
                                 table::table_sounds,
+                                haul::haul_sounds,
                             ),
                         ),
                     ),
@@ -511,6 +514,9 @@ pub struct AudioSettings {
     /// Households at table: benches, bowls, spoons, cups, bread, grace (`table.rs`, from NPC
     /// AI's meals: param `sit` in a home).
     pub tables: bool,
+    /// Goods carried by hand: crates, sacks and kegs lifted, carried and set down (`haul.rs`,
+    /// from NPC AI's hauling at the quay).
+    pub hauling: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -590,6 +596,7 @@ impl Default for AudioSettings {
             sleepers: true,
             worship: true,
             tables: true,
+            hauling: true,
             combat: true,
             woods: true,
             stand_in_voices: true,

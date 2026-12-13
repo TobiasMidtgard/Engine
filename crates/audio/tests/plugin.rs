@@ -3750,3 +3750,70 @@ fn a_household_at_table_is_heard_eating_and_saying_grace_but_not_in_church_or_fa
     }
     assert!(heard(&mut app).is_empty());
 }
+
+#[test]
+fn a_docker_is_heard_lifting_carrying_and_setting_down_each_load() {
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let heard = |app: &mut App| -> Vec<String> {
+        app.update();
+        let mut h: Vec<String> = app
+            .world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("haul."))
+            .map(|c| c.name.clone())
+            .collect();
+        h.sort();
+        h
+    };
+    let docker = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(-3.0, 0.0, 2.0),
+        ))
+        .id();
+    // One far down the quay is not heard.
+    let far = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(60.0, 0.0, 0.0),
+        ))
+        .id();
+    for who in [docker, far] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: "lift_load".into(),
+        });
+    }
+    assert_eq!(heard(&mut app), vec!["haul.lift"]);
+    // The sack comes up onto the shoulder.
+    {
+        let mut p = app.world.get_mut::<AnimationParams>(docker).unwrap();
+        p.set("carry_load", 1.0);
+        p.set("carry_sack", 1.0);
+    }
+    assert_eq!(heard(&mut app), vec!["haul.up.sack"]);
+    assert!(heard(&mut app).is_empty(), "standing still, no steps");
+    // Carried: a step heard every other stride.
+    let mut steps = 0;
+    for _ in 0..180 {
+        app.world
+            .get_mut::<Transform>(docker)
+            .unwrap()
+            .translation
+            .x += 1.2 / 60.0;
+        steps += heard(&mut app).iter().filter(|c| *c == "haul.step").count();
+    }
+    assert!((2..=3).contains(&steps), "steps {steps}");
+    // Set down.
+    app.world.write_message(AnimationTrigger {
+        entity: docker,
+        name: "set_down_load".into(),
+    });
+    assert_eq!(heard(&mut app), vec!["haul.down"]);
+}
