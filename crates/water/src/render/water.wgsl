@@ -1258,6 +1258,53 @@ fn lamps_on(rel: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     return out;
 }
 
+// The lamps mirrored in the water (radiance toward the eye): each lamp a sphere, its glint
+// the lobe of the point on it nearest the mirrored ray, widened by the angle it fills (Karis
+// 2013, as lib_frame's surfaces), so a calm canal shows a lamp as a spot of its own size and
+// the ripples draw it out into a column of broken light toward the eye. `rough` as the sun's.
+fn lamp_glints(rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>, n_dot_v: f32, rough: f32) -> vec3<f32> {
+    var out = vec3<f32>(0.0);
+    let count = frame.counts.x;
+    if (count == 0u) { return out; }
+    let lamps = lamp_mask(rel, count);
+    let here = sky_volume_at(rel + vec3<f32>(0.0, 0.05, 0.0));
+    let noise = frame_noise(pixel_of(rel));
+    let r_dir = reflect(-v, n);
+    let a = max(rough * rough, 0.002);
+    for (var w = 0u; w * 32u < count; w++) {
+        var bits = lamp_word(lamps, w, count);
+        loop {
+            if (bits == 0u) { break; }
+            let i = w * 32u + firstTrailingBit(bits);
+            bits &= bits - 1u;
+            let light = point_lights[i];
+            let to_light = light.position_range.xyz - rel;
+            let dist2 = dot(to_light, to_light);
+            let range = light.position_range.w;
+            if (dist2 > range * range || to_light.y <= 0.0) { continue; }
+            let dist = sqrt(dist2);
+            let bulb = lamp_radius(light);
+            let to_ray = dot(to_light, r_dir) * r_dir - to_light;
+            let sl = normalize(to_light + to_ray * saturate(bulb / max(length(to_ray), 1e-6)));
+            let nl = saturate(dot(n, sl));
+            if (nl <= 0.0) { continue; }
+            let a_wide = saturate(a + bulb / (2.0 * max(dist, 1e-3)));
+            let h = normalize(sl + v);
+            let lobe = d_ggx(saturate(dot(n, h)), a_wide) * sq(a / a_wide);
+            // (Most of the water sends back nothing of a lamp: skip the reach and shadow tests.)
+            if (lobe * nl < 1e-3) { continue; }
+            var reach = lamp_reach_sized(lamp_room(light), here, light.position_range.xyz, rel, bulb);
+            if (reach <= 0.0) { continue; }
+            reach *= lamp_shadow(light, rel, vec3<f32>(0.0, 1.0, 0.0), noise);
+            if (reach <= 0.0) { continue; }
+            let falloff = reach * sq(saturate(1.0 - sq(dist2 / (range * range)))) / max(dist2, sq(bulb));
+            let spec = lobe * v_smith_ggx_correlated(n_dot_v, nl, a) * f_schlick(vec3<f32>(0.02), saturate(dot(sl, h))) * nl;
+            out += spec * light.color_radius.rgb * falloff;
+        }
+    }
+    return out;
+}
+
 fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>, refl: vec3<f32>,
                   water_col: vec3<f32>, fresnel: f32, sun_lit: vec3<f32>, sky_vis: f32, contact: f32) -> vec3<f32> {
     var color = color_in;
@@ -2837,7 +2884,12 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         || dot(floating, vec4<f32>(1.0)) + algae > 0.0;
     var shadow = 1.0;
     if (lit_by_sun) { shadow = shadow_factor(rel, n); }
-    let glitter = pre_expose(spec * sun * shadow);
+    // The lamps' glints, where no reflection already shows the lamp itself (the screen's
+    // march, the mirror or the rays find its globe there): from the air, or past the screen's
+    // edge, a quay's lanterns still lay their streaks of light on the water.
+    let found = max(max(ssr_a, mirrored.a), ray_w);
+    let lamp_glint = lamp_glints(rel, n, v, n_dot_v, rough) * (1.0 - found);
+    let glitter = pre_expose(spec * sun * shadow + lamp_glint);
     let sss = pre_expose(tint * 0.6 * sun * shadow * behind_sun * crest * 0.012);
 
     var color = water_col * (1.0 - fresnel) + refl * fresnel + glitter + sss;
