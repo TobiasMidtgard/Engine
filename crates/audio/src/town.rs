@@ -1331,6 +1331,8 @@ pub(crate) fn inspect_sounds(
             fs,
             crate::UiSound::Coins { amount: 20.0 },
             seed,
+            &mut recordings,
+            audio.is_offline(),
         ))),
         Trade::Tavern => Some(Box::new(
             WorkSound::new(fs, Blow::Mug, &c.voice, seed).recorded(

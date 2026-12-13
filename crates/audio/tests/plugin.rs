@@ -2350,6 +2350,36 @@ fn menu_sounds_play_unpositioned_and_a_burst_of_hovers_is_one() {
 }
 
 #[test]
+fn the_pack_a_level_and_a_lock_are_heard_and_a_handful_taken_is_one() {
+    use engine_audio::{Handled, Rise, Tumbler, UiSound};
+    let mut app = app();
+    let heard = |app: &mut App| {
+        app.update();
+        let msgs = app.world.resource::<Messages<AudioCue>>();
+        msgs.iter_current_update_messages()
+            .filter(|c| c.name.starts_with("ui."))
+            .map(|c| c.name.clone())
+            .collect::<Vec<_>>()
+    };
+    app.world.write_message(UiSound::Equip(Handled::of(
+        "weapon",
+        "One-handed blades",
+        "arming_sword",
+    )));
+    app.world.write_message(UiSound::Rise(Rise::Level));
+    app.world.write_message(UiSound::Lock(Tumbler::Set));
+    assert_eq!(
+        heard(&mut app),
+        vec!["ui.equip.blade", "ui.rise.level", "ui.lock.set"]
+    );
+    // Everything taken from a chest at once: one handful.
+    for _ in 0..6 {
+        app.world.write_message(UiSound::Take(Handled::Herb));
+    }
+    assert_eq!(heard(&mut app), vec!["ui.take.herb"]);
+}
+
+#[test]
 fn a_ferryman_hauling_is_heard_until_he_stops() {
     use engine_world::animation::AnimationParams;
     let mut app = app();

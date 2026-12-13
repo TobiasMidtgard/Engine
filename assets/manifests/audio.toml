@@ -1849,3 +1849,107 @@ sha256 = "cc6991f02737e336ce16e961c9b60b2187c946bcf2cc6ec95f2779f91a4c61d2"
 license = "CC0-1.0"
 source = "https://freesound.org/people/odditonic/sounds/194808/"
 author = "odditonic"
+# RPG pack (draw): A sword drawn from its sheath and put back, several takes.
+[[file]]
+path = "audio/foley/pack/joedoe22_sword_462579.ogg"
+url = "https://cdn.freesound.org/previews/462/462579_8775109-hq.ogg"
+sha256 = "87bb571a7a315332d083255e6cd7692ecf3b394dee30970c9a46aa483b5b4242"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JoeDoe22/sounds/462579/"
+author = "JoeDoe22"
+# RPG pack (mail): Old studio foley of chains and saddle leather: mail shaken.
+[[file]]
+path = "audio/foley/pack/craigsmith_chains_481925.ogg"
+url = "https://cdn.freesound.org/previews/481/481925_2524442-hq.ogg"
+sha256 = "48500b00d0097a1382a490e54d238ff10005fbb5a5b5509a41b4a1ba81049102"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481925/"
+author = "craigsmith"
+# RPG pack (mail): A piece of chain mail rustled.
+[[file]]
+path = "audio/foley/pack/beezlefm_chainmail_512134.ogg"
+url = "https://cdn.freesound.org/previews/512/512134_11214653-hq.ogg"
+sha256 = "1eb7735b02909b3cdc192432be5ee7ab17aea5450213f4ad85a03f19862c5e15"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/BeezleFM/sounds/512134/"
+author = "BeezleFM"
+# RPG pack (cloth): A jacket thrown, crumpled and picked up.
+[[file]]
+path = "audio/foley/pack/nox_sound_jacket_555307.ogg"
+url = "https://cdn.freesound.org/previews/555/555307_9250976-hq.ogg"
+sha256 = "f24dc2a6f1666a1a599f47f1ac96feb02b01125c3fb8c843df3c86aa45c260b2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nox_Sound/sounds/555307/"
+author = "Nox_Sound"
+# RPG pack (book): An old book's pages turned, opened and closed.
+[[file]]
+path = "audio/foley/pack/exterminat_book_164806.ogg"
+url = "https://cdn.freesound.org/previews/164/164806_1460963-hq.ogg"
+sha256 = "6a6aaaff410e59425395442846bf568370b39b36254119c7914fc533b80bf03c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/exterminat/sounds/164806/"
+author = "exterminat"
+# RPG pack (lock): A padlock picked: small clicks.
+[[file]]
+path = "audio/foley/pack/spacejoe_picking_342677.ogg"
+url = "https://cdn.freesound.org/previews/342/342677_6150892-hq.ogg"
+sha256 = "12755f84daa073317e3560a2e08edb26e0e60fc794c0c4459047b02ff669ef54"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SpaceJoe/sounds/342677/"
+author = "SpaceJoe"
+# RPG pack (unlock): A lock clicking open.
+[[file]]
+path = "audio/foley/pack/spacejoe_open_342626.ogg"
+url = "https://cdn.freesound.org/previews/342/342626_6150892-hq.ogg"
+sha256 = "c20cd02ab54893029c357ba220222d124835b6ef845760886bc7f7b6abcc7a6a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SpaceJoe/sounds/342626/"
+author = "SpaceJoe"
+# RPG pack (snap): A can's metal tab cracked and snapped off.
+[[file]]
+path = "audio/foley/pack/ashley12275_tab_518731.ogg"
+url = "https://cdn.freesound.org/previews/518/518731_11141750-hq.ogg"
+sha256 = "bca8d38916705d86d876499b23f3f51fe5fdae2483f4f44a9cc6a068c624ede8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ashley12275/sounds/518731/"
+author = "Ashley12275"
+# RPG pack (bite): A firm apple bitten and chewed.
+[[file]]
+path = "audio/foley/pack/thedapperdan_apple_199923.ogg"
+url = "https://cdn.freesound.org/previews/199/199923_11337-hq.ogg"
+sha256 = "305645b7ce2f2d83afe4bbcc5bd9e35e11c7fd30a0aa21e6a305fd2853ad6cd3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/thedapperdan/sounds/199923/"
+author = "thedapperdan"
+# RPG pack (bite): Baked bread crunched.
+[[file]]
+path = "audio/foley/pack/mealwyrm_bread_495813.ogg"
+url = "https://cdn.freesound.org/previews/495/495813_9224723-hq.ogg"
+sha256 = "62b724b584163eac756dd506bbc8524746d04d55c07474aec09b5f975b786375"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mealwyrm/sounds/495813/"
+author = "mealwyrm"
+# RPG pack (tear): Cloth ripped, several tears.
+[[file]]
+path = "audio/foley/pack/mwsfx_cloth_573701.ogg"
+url = "https://cdn.freesound.org/previews/573/573701_12956274-hq.ogg"
+sha256 = "c5044cc25192f1067c67be3b051731e715b916262bf3d4f65c587ea2bea64caf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/MWsfx/sounds/573701/"
+author = "MWsfx"
+# RPG pack (gulp): Gulps and swallows.
+[[file]]
+path = "audio/foley/pack/devern_gulps_341651.ogg"
+url = "https://cdn.freesound.org/previews/341/341651_2866779-hq.ogg"
+sha256 = "45cfd9689787c1e48c670ef08103240f7a0cd7d29f766292b15584704a6ed63f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/DeVern/sounds/341651/"
+author = "DeVern"
+# RPG pack (bag): A messenger bag dropped, picked up and rummaged.
+[[file]]
+path = "audio/foley/pack/splicesound_bag_188205.ogg"
+url = "https://cdn.freesound.org/previews/188/188205_1480854-hq.ogg"
+sha256 = "c9c0a59be61a145e1029a317e47391e24f8aeaaae60e763335710b152a1d54ae"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SpliceSound/sounds/188205/"
+author = "SpliceSound"

@@ -7,6 +7,7 @@ pub mod animal_takes;
 mod api;
 pub mod babble;
 pub mod bells;
+pub mod belongings;
 #[cfg(test)]
 mod clips;
 pub mod combat;
@@ -63,6 +64,7 @@ use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::{FollowsWorldShift, WorldShift, WorldShiftAppExt};
 
+pub use belongings::{Handled, Rise, Tumbler};
 pub use crowd::Crowd;
 pub use footstep::{FootstepSound, FootstepSurfaces, Step, SurfaceSound};
 pub use happenings::{Happen, Happening};

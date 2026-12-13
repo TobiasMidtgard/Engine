@@ -11,11 +11,17 @@
 //! * **Notices**: good news two bright chimes rising, bad news a dull double knock, a warning
 //!   a lower bell twice, news one soft chime, a rare find a rising run of bells.
 //! * **Coins**: a few coins or a heap of them, by how much was spent.
+//!
+//! A role-playing game's pack, hands, locks and getting better are heard the same way
+//! ([`crate::belongings`]): things taken, put on and used by what they are made of, a level's
+//! drum and bells, a pick in a lock.
 
 use engine_core::prelude::*;
 
+use crate::belongings::{self, Handled, Rec, Rise, Tumbler};
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
+use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 
 /// What kind of notice it was.
@@ -54,10 +60,38 @@ pub enum UiSound {
     Notify(Tone),
     /// Coins paid out, this many.
     Coins { amount: f32 },
+    /// Something taken into the pack (picked up, bought, given, looted).
+    Take(Handled),
+    /// Something put on, or taken in hand.
+    Equip(Handled),
+    /// Something taken off, or put away.
+    Unequip(Handled),
+    /// Something used up: eaten (food, herbs), drunk (glass), bound on (cloth), read (paper,
+    /// a book).
+    Use(Handled),
+    /// Getting better at something (or standing lost).
+    Rise(Rise),
+    /// A pick in a lock, or a locked latch tried.
+    Lock(Tumbler),
+    /// A crime: done (something taken that wasn't yours) or seen.
+    Crime { seen: bool },
 }
 
 impl UiSound {
-    fn name(self) -> &'static str {
+    /// The cue's name ("ui.click", "ui.take.blade", "ui.rise.level"...).
+    pub fn name(self) -> String {
+        let kind = |what: &str, h: &str| format!("ui.{what}.{h}");
+        match self {
+            UiSound::Take(h) => return kind("take", h.name()),
+            UiSound::Equip(h) => return kind("equip", h.name()),
+            UiSound::Unequip(h) => return kind("unequip", h.name()),
+            UiSound::Use(h) => return kind("use", h.name()),
+            UiSound::Rise(r) => return kind("rise", r.name()),
+            UiSound::Lock(t) => return kind("lock", t.name()),
+            UiSound::Crime { seen: true } => return "ui.crime.seen".into(),
+            UiSound::Crime { seen: false } => return "ui.crime.done".into(),
+            _ => {}
+        }
         match self {
             UiSound::Click { .. } => "ui.click",
             UiSound::Hover => "ui.hover",
@@ -74,7 +108,9 @@ impl UiSound {
             UiSound::Notify(Tone::Warn) => "ui.notify.warn",
             UiSound::Notify(Tone::Loot) => "ui.notify.loot",
             UiSound::Coins { .. } => "ui.coins",
+            _ => "ui",
         }
+        .into()
     }
 
     /// Level on the UI bus, dB: the small, frequent ones sit low.
@@ -87,6 +123,29 @@ impl UiSound {
             UiSound::Open | UiSound::Close | UiSound::Pick | UiSound::Cancel => -1.0,
             UiSound::Notify(_) => -6.0,
             UiSound::Coins { .. } => 0.0,
+            UiSound::Take(_) => -3.0,
+            UiSound::Equip(_) | UiSound::Unequip(_) => -2.0,
+            UiSound::Use(_) => -2.0,
+            UiSound::Rise(Rise::Level) => -3.0,
+            UiSound::Rise(_) => -6.0,
+            UiSound::Lock(Tumbler::Slide) => -7.0,
+            UiSound::Lock(Tumbler::Spring | Tumbler::Give) => -3.0,
+            UiSound::Lock(Tumbler::Bind) => 2.0,
+            UiSound::Lock(_) => -2.0,
+            UiSound::Crime { seen: true } => -9.0,
+            UiSound::Crime { seen: false } => -4.0,
+        }
+    }
+
+    /// How soon the same sound again is still the same one, s.
+    fn gap(self) -> f64 {
+        match self {
+            UiSound::Hover => 0.05,
+            UiSound::Adjust => 0.03,
+            // Taking everything from a chest is one handful, not a clatter.
+            UiSound::Take(_) => 0.12,
+            UiSound::Rise(_) => 0.5,
+            _ => 0.02,
         }
     }
 }
@@ -139,10 +198,22 @@ fn chime(f: &mut Foley, at: f32, hz: f32, force: f32, ring: f32) {
     );
 }
 
-/// The sound of `ui`.
-pub(crate) fn sound(fs: f32, ui: UiSound, seed: u64) -> Foley {
+/// The sound of `ui` (recorded takes for the pack and the lock from `recordings`, waited for
+/// when `wait`).
+pub(crate) fn sound(
+    fs: f32,
+    ui: UiSound,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
     let mut rng = Noise::new(seed | 1);
     let mut f = Foley::new(fs, Noise::new(seed ^ 0x0071));
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x0B31_0261),
+    };
     // A little variety so a run of clicks doesn't sound like a machine gun.
     let v = rng.range(0.96, 1.04);
     match ui {
@@ -282,6 +353,13 @@ pub(crate) fn sound(fs: f32, ui: UiSound, seed: u64) -> Foley {
             f.burst(0.0, 0.12, Biquad::lowpass(fs, 900.0, 0.7), 0.12, 0.3);
             f.last(t + 0.5);
         }
+        UiSound::Take(h) => belongings::taken(&mut f, h, &mut rec, &mut rng),
+        UiSound::Equip(h) => belongings::equipped(&mut f, h, &mut rec, &mut rng),
+        UiSound::Unequip(h) => belongings::unequipped(&mut f, h, &mut rec, &mut rng),
+        UiSound::Use(h) => belongings::used(&mut f, h, &mut rec, &mut rng),
+        UiSound::Rise(r) => belongings::rise(&mut f, r, &mut rng),
+        UiSound::Lock(t) => belongings::tumbler(&mut f, t, &mut rec, &mut rng),
+        UiSound::Crime { seen } => belongings::crime(&mut f, seen, &mut rng),
     }
     f
 }
@@ -289,7 +367,8 @@ pub(crate) fn sound(fs: f32, ui: UiSound, seed: u64) -> Foley {
 /// When each kind last played (real seconds), so a burst of the same one plays once.
 #[derive(Default)]
 pub(crate) struct Recent {
-    last: Vec<(&'static str, f64)>,
+    last: Vec<(String, f64)>,
+    preloaded: bool,
 }
 
 /// Plays what the player did in the menus.
@@ -299,11 +378,18 @@ pub(crate) fn interface_sounds(
     time: Res<Time>,
     mut events: MessageReader<UiSound>,
     mut cues: MessageWriter<AudioCue>,
+    mut recordings: ResMut<Recordings>,
     mut recent: Local<Recent>,
 ) {
     let enabled = audio.is_running() && settings.interface;
+    if enabled && !recent.preloaded {
+        // The pack's recordings are small; have them in memory before the first is wanted.
+        belongings::preload(&mut recordings);
+        recent.preloaded = true;
+    }
     let now = time.real_elapsed_secs_f64();
     let fs = audio.sample_rate();
+    let wait = audio.is_offline();
     let mut played = 0;
     for ui in events.read() {
         if !enabled || played >= 4 {
@@ -311,11 +397,7 @@ pub(crate) fn interface_sounds(
         }
         let name = ui.name();
         // The same sound again this soon is one sound (hover: at most every 50 ms).
-        let gap = match ui {
-            UiSound::Hover => 0.05,
-            UiSound::Adjust => 0.03,
-            _ => 0.02,
-        };
+        let gap = ui.gap();
         if recent
             .last
             .iter()
@@ -324,10 +406,10 @@ pub(crate) fn interface_sounds(
             continue;
         }
         recent.last.retain(|(n, t)| *n != name && now - *t < 1.0);
-        recent.last.push((name, now));
+        recent.last.push((name.clone(), now));
         let seed = audio.next_seed();
         let id = audio.play_boxed(
-            Box::new(sound(fs, *ui, seed)),
+            Box::new(sound(fs, *ui, seed, &mut recordings, wait)),
             PlayOptions::ui().gain_db(ui.gain_db()),
         );
         if !id.is_none() {
@@ -335,7 +417,7 @@ pub(crate) fn interface_sounds(
             cues.write(AudioCue {
                 voice: id,
                 position: None,
-                name: name.into(),
+                name,
                 // Nobody in the world hears the menus.
                 loudness: 0.0,
             });
@@ -368,15 +450,73 @@ mod tests {
             UiSound::Notify(Tone::Loot),
             UiSound::Coins { amount: 5.0 },
             UiSound::Coins { amount: 5_000.0 },
-        ];
+            UiSound::Rise(Rise::Skill),
+            UiSound::Rise(Rise::Level),
+            UiSound::Rise(Rise::Perk),
+            UiSound::Rise(Rise::Rank),
+            UiSound::Rise(Rise::Fall),
+            UiSound::Crime { seen: false },
+            UiSound::Crime { seen: true },
+        ]
+        .into_iter()
+        .chain(
+            [
+                Handled::Coins,
+                Handled::Blade,
+                Handled::Blunt,
+                Handled::Bow,
+                Handled::Shield,
+                Handled::Mail,
+                Handled::Plate,
+                Handled::Leather,
+                Handled::Cloth,
+                Handled::Glass,
+                Handled::Herb,
+                Handled::Food,
+                Handled::Paper,
+                Handled::Book,
+                Handled::Metal,
+                Handled::Stone,
+                Handled::Wood,
+            ]
+            .into_iter()
+            .flat_map(|h| {
+                [
+                    UiSound::Take(h),
+                    UiSound::Equip(h),
+                    UiSound::Unequip(h),
+                    UiSound::Use(h),
+                ]
+            }),
+        )
+        .chain(
+            [
+                Tumbler::Slide,
+                Tumbler::Spring,
+                Tumbler::Bind,
+                Tumbler::Give,
+                Tumbler::Set,
+                Tumbler::Drop,
+                Tumbler::Snap,
+                Tumbler::Turn,
+                Tumbler::Rattle,
+            ]
+            .map(UiSound::Lock),
+        );
         let fs = 48_000.0;
+        let mut recordings = Recordings::default();
         for ui in all {
-            let mut s = sound(fs, ui, 7);
-            let mut buf = vec![0.0; (fs * 3.0) as usize];
+            let mut s = sound(fs, ui, 7, &mut recordings, false);
+            let mut buf = vec![0.0; (fs * 4.0) as usize];
             let n = s.fill(&mut buf);
             let secs = n as f32 / fs;
             let peak = buf[..n].iter().fold(0.0f32, |a, x| a.max(x.abs()));
-            assert!(secs < 2.6, "{ui:?} lasts {secs} s");
+            let most = if ui == UiSound::Rise(Rise::Level) {
+                3.6
+            } else {
+                2.9
+            };
+            assert!(secs < most, "{ui:?} lasts {secs} s");
             assert!(peak > 0.02 && peak < 0.99, "{ui:?} peak {peak}");
         }
     }

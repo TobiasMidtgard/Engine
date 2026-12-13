@@ -1,0 +1,776 @@
+{
+ "files": [
+  {
+   "species": "draw",
+   "calls": [
+    "draw"
+   ],
+   "file": "audio/foley/pack/joedoe22_sword_462579.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 1.5,
+     "rms": 0.01867,
+     "snr": 30.0
+    },
+    {
+     "start": 6.3,
+     "end": 7.3,
+     "rms": 0.01593,
+     "snr": 30.0
+    },
+    {
+     "start": 15.95,
+     "end": 16.95,
+     "rms": 0.04143,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "sheath",
+   "calls": [
+    "sheath"
+   ],
+   "file": "audio/foley/pack/joedoe22_sword_462579.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 3.3,
+     "end": 4.75,
+     "rms": 0.01281,
+     "snr": 30.0
+    },
+    {
+     "start": 9.85,
+     "end": 10.95,
+     "rms": 0.00701,
+     "snr": 30.0
+    },
+    {
+     "start": 12.3,
+     "end": 13.3,
+     "rms": 0.00196,
+     "snr": 30.0
+    },
+    {
+     "start": 13.6,
+     "end": 14.55,
+     "rms": 0.00166,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "mail",
+   "calls": [
+    "mail"
+   ],
+   "file": "audio/foley/pack/craigsmith_chains_481925.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.6,
+     "end": 3.2,
+     "rms": 0.01569,
+     "snr": 30.0
+    },
+    {
+     "start": 3.4,
+     "end": 4.0,
+     "rms": 0.00592,
+     "snr": 30.0
+    },
+    {
+     "start": 4.2,
+     "end": 4.8,
+     "rms": 0.013,
+     "snr": 30.0
+    },
+    {
+     "start": 6.6,
+     "end": 7.2,
+     "rms": 0.0161,
+     "snr": 30.0
+    },
+    {
+     "start": 7.4,
+     "end": 8.0,
+     "rms": 0.011,
+     "snr": 30.0
+    },
+    {
+     "start": 8.2,
+     "end": 8.8,
+     "rms": 0.0084,
+     "snr": 30.0
+    },
+    {
+     "start": 9.0,
+     "end": 9.6,
+     "rms": 0.01634,
+     "snr": 30.0
+    },
+    {
+     "start": 9.8,
+     "end": 10.4,
+     "rms": 0.00459,
+     "snr": 30.0
+    },
+    {
+     "start": 15.6,
+     "end": 16.2,
+     "rms": 0.00882,
+     "snr": 30.0
+    },
+    {
+     "start": 16.4,
+     "end": 17.0,
+     "rms": 0.00964,
+     "snr": 30.0
+    },
+    {
+     "start": 17.2,
+     "end": 17.8,
+     "rms": 0.01812,
+     "snr": 30.0
+    },
+    {
+     "start": 19.6,
+     "end": 20.2,
+     "rms": 0.01026,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "mail",
+   "calls": [
+    "mail"
+   ],
+   "file": "audio/foley/pack/beezlefm_chainmail_512134.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.45,
+     "rms": 0.03735,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "cloth",
+   "calls": [
+    "cloth"
+   ],
+   "file": "audio/foley/pack/nox_sound_jacket_555307.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.255,
+     "end": 0.98,
+     "rms": 0.00932,
+     "snr": 79.4
+    },
+    {
+     "start": 1.915,
+     "end": 2.65,
+     "rms": 0.01664,
+     "snr": 84.4
+    },
+    {
+     "start": 3.555,
+     "end": 3.88,
+     "rms": 0.00683,
+     "snr": 76.7
+    },
+    {
+     "start": 4.655,
+     "end": 5.05,
+     "rms": 0.02195,
+     "snr": 86.8
+    },
+    {
+     "start": 5.795,
+     "end": 6.695,
+     "rms": 0.0044,
+     "snr": 72.9
+    },
+    {
+     "start": 8.415,
+     "end": 9.315,
+     "rms": 0.00294,
+     "snr": 69.4
+    },
+    {
+     "start": 12.905,
+     "end": 13.71,
+     "rms": 0.01068,
+     "snr": 80.6
+    },
+    {
+     "start": 14.275,
+     "end": 15.175,
+     "rms": 0.00784,
+     "snr": 77.9
+    },
+    {
+     "start": 17.535,
+     "end": 18.05,
+     "rms": 0.01999,
+     "snr": 86.0
+    }
+   ]
+  },
+  {
+   "species": "page",
+   "calls": [
+    "page"
+   ],
+   "file": "audio/foley/pack/exterminat_book_164806.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.915,
+     "end": 1.25,
+     "rms": 0.00455,
+     "snr": 28.4
+    },
+    {
+     "start": 2.405,
+     "end": 2.77,
+     "rms": 0.00622,
+     "snr": 31.2
+    },
+    {
+     "start": 4.135,
+     "end": 4.48,
+     "rms": 0.00841,
+     "snr": 33.8
+    },
+    {
+     "start": 5.785,
+     "end": 6.14,
+     "rms": 0.00531,
+     "snr": 29.8
+    },
+    {
+     "start": 7.535,
+     "end": 7.91,
+     "rms": 0.01265,
+     "snr": 37.3
+    },
+    {
+     "start": 12.565,
+     "end": 12.94,
+     "rms": 0.00967,
+     "snr": 35.0
+    },
+    {
+     "start": 15.035,
+     "end": 15.59,
+     "rms": 0.0062,
+     "snr": 31.1
+    },
+    {
+     "start": 15.945,
+     "end": 16.42,
+     "rms": 0.01779,
+     "snr": 40.3
+    },
+    {
+     "start": 16.835,
+     "end": 17.35,
+     "rms": 0.00533,
+     "snr": 29.8
+    },
+    {
+     "start": 17.865,
+     "end": 18.33,
+     "rms": 0.00436,
+     "snr": 28.1
+    },
+    {
+     "start": 18.785,
+     "end": 19.1,
+     "rms": 0.00368,
+     "snr": 26.6
+    },
+    {
+     "start": 19.755,
+     "end": 20.18,
+     "rms": 0.00448,
+     "snr": 28.3
+    },
+    {
+     "start": 20.685,
+     "end": 20.97,
+     "rms": 0.00357,
+     "snr": 26.3
+    }
+   ]
+  },
+  {
+   "species": "book",
+   "calls": [
+    "book"
+   ],
+   "file": "audio/foley/pack/exterminat_book_164806.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 9.38,
+     "end": 9.8,
+     "rms": 0.00656,
+     "snr": 30.0
+    },
+    {
+     "start": 21.52,
+     "end": 21.95,
+     "rms": 0.01583,
+     "snr": 30.0
+    },
+    {
+     "start": 25.52,
+     "end": 25.9,
+     "rms": 0.00567,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "lock",
+   "calls": [
+    "lock"
+   ],
+   "file": "audio/foley/pack/spacejoe_picking_342677.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.365,
+     "end": 0.48,
+     "rms": 0.03827,
+     "snr": 55.6
+    },
+    {
+     "start": 11.235,
+     "end": 11.36,
+     "rms": 0.01999,
+     "snr": 49.9
+    },
+    {
+     "start": 19.595,
+     "end": 19.76,
+     "rms": 0.02433,
+     "snr": 51.6
+    },
+    {
+     "start": 21.435,
+     "end": 21.54,
+     "rms": 0.01839,
+     "snr": 49.2
+    },
+    {
+     "start": 22.945,
+     "end": 23.04,
+     "rms": 0.01852,
+     "snr": 49.3
+    },
+    {
+     "start": 25.245,
+     "end": 25.36,
+     "rms": 0.03024,
+     "snr": 53.5
+    },
+    {
+     "start": 28.905,
+     "end": 29.08,
+     "rms": 0.02188,
+     "snr": 50.7
+    },
+    {
+     "start": 30.085,
+     "end": 30.21,
+     "rms": 0.02153,
+     "snr": 50.6
+    },
+    {
+     "start": 32.985,
+     "end": 33.12,
+     "rms": 0.0223,
+     "snr": 50.9
+    },
+    {
+     "start": 35.405,
+     "end": 35.51,
+     "rms": 0.02456,
+     "snr": 51.7
+    },
+    {
+     "start": 35.475,
+     "end": 35.58,
+     "rms": 0.0196,
+     "snr": 49.7
+    },
+    {
+     "start": 39.235,
+     "end": 39.435,
+     "rms": 0.01952,
+     "snr": 49.7
+    },
+    {
+     "start": 46.525,
+     "end": 46.63,
+     "rms": 0.0229,
+     "snr": 51.1
+    },
+    {
+     "start": 50.225,
+     "end": 50.37,
+     "rms": 0.01941,
+     "snr": 49.7
+    },
+    {
+     "start": 52.485,
+     "end": 52.68,
+     "rms": 0.01806,
+     "snr": 49.0
+    },
+    {
+     "start": 62.625,
+     "end": 62.79,
+     "rms": 0.01955,
+     "snr": 49.7
+    }
+   ]
+  },
+  {
+   "species": "unlock",
+   "calls": [
+    "unlock"
+   ],
+   "file": "audio/foley/pack/spacejoe_open_342626.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 1.7,
+     "rms": 0.03206,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "snap",
+   "calls": [
+    "snap"
+   ],
+   "file": "audio/foley/pack/ashley12275_tab_518731.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.155,
+     "end": 0.29,
+     "rms": 0.1499,
+     "snr": 47.8
+    },
+    {
+     "start": 0.735,
+     "end": 0.95,
+     "rms": 0.16518,
+     "snr": 48.7
+    },
+    {
+     "start": 2.835,
+     "end": 3.235,
+     "rms": 0.22648,
+     "snr": 51.4
+    }
+   ]
+  },
+  {
+   "species": "bite",
+   "calls": [
+    "bite"
+   ],
+   "file": "audio/foley/pack/thedapperdan_apple_199923.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 0.8,
+     "rms": 0.1061,
+     "snr": 30.0
+    },
+    {
+     "start": 3.33,
+     "end": 3.75,
+     "rms": 0.03778,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "chew",
+   "calls": [
+    "chew"
+   ],
+   "file": "audio/foley/pack/thedapperdan_apple_199923.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 5.105,
+     "end": 5.49,
+     "rms": 0.0164,
+     "snr": 34.3
+    },
+    {
+     "start": 6.925,
+     "end": 7.29,
+     "rms": 0.01278,
+     "snr": 32.1
+    },
+    {
+     "start": 7.995,
+     "end": 8.29,
+     "rms": 0.00895,
+     "snr": 29.0
+    },
+    {
+     "start": 8.475,
+     "end": 8.64,
+     "rms": 0.01556,
+     "snr": 33.8
+    },
+    {
+     "start": 11.925,
+     "end": 12.375,
+     "rms": 0.00789,
+     "snr": 27.9
+    },
+    {
+     "start": 12.695,
+     "end": 12.99,
+     "rms": 0.00865,
+     "snr": 28.7
+    },
+    {
+     "start": 14.585,
+     "end": 14.829,
+     "rms": 0.01963,
+     "snr": 35.8
+    }
+   ]
+  },
+  {
+   "species": "bite",
+   "calls": [
+    "bite"
+   ],
+   "file": "audio/foley/pack/mealwyrm_bread_495813.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.135,
+     "end": 0.735,
+     "rms": 0.00882,
+     "snr": 78.9
+    },
+    {
+     "start": 3.165,
+     "end": 3.72,
+     "rms": 0.00384,
+     "snr": 71.7
+    },
+    {
+     "start": 4.225,
+     "end": 4.825,
+     "rms": 0.00556,
+     "snr": 74.9
+    },
+    {
+     "start": 6.765,
+     "end": 7.19,
+     "rms": 0.00886,
+     "snr": 79.0
+    },
+    {
+     "start": 8.015,
+     "end": 8.615,
+     "rms": 0.0102,
+     "snr": 80.2
+    },
+    {
+     "start": 9.665,
+     "end": 10.15,
+     "rms": 0.00253,
+     "snr": 68.1
+    }
+   ]
+  },
+  {
+   "species": "tear",
+   "calls": [
+    "tear"
+   ],
+   "file": "audio/foley/pack/mwsfx_cloth_573701.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.515,
+     "end": 0.85,
+     "rms": 0.02388,
+     "snr": 51.9
+    },
+    {
+     "start": 1.875,
+     "end": 2.11,
+     "rms": 0.03165,
+     "snr": 54.4
+    },
+    {
+     "start": 2.995,
+     "end": 3.32,
+     "rms": 0.0319,
+     "snr": 54.4
+    },
+    {
+     "start": 9.185,
+     "end": 9.39,
+     "rms": 0.03173,
+     "snr": 54.4
+    },
+    {
+     "start": 9.785,
+     "end": 10.05,
+     "rms": 0.00797,
+     "snr": 42.4
+    },
+    {
+     "start": 12.305,
+     "end": 12.6,
+     "rms": 0.00997,
+     "snr": 44.3
+    },
+    {
+     "start": 15.485,
+     "end": 15.76,
+     "rms": 0.01914,
+     "snr": 50.0
+    },
+    {
+     "start": 17.235,
+     "end": 17.5,
+     "rms": 0.01312,
+     "snr": 46.7
+    },
+    {
+     "start": 18.075,
+     "end": 18.32,
+     "rms": 0.01802,
+     "snr": 49.5
+    },
+    {
+     "start": 18.465,
+     "end": 18.67,
+     "rms": 0.01696,
+     "snr": 49.0
+    }
+   ]
+  },
+  {
+   "species": "gulp",
+   "calls": [
+    "gulp"
+   ],
+   "file": "audio/foley/pack/devern_gulps_341651.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.55,
+     "rms": 0.13407,
+     "snr": 30.0
+    },
+    {
+     "start": 1.45,
+     "end": 1.72,
+     "rms": 0.04281,
+     "snr": 30.0
+    },
+    {
+     "start": 1.74,
+     "end": 2.1,
+     "rms": 0.03646,
+     "snr": 30.0
+    },
+    {
+     "start": 2.72,
+     "end": 3.05,
+     "rms": 0.02785,
+     "snr": 30.0
+    },
+    {
+     "start": 6.53,
+     "end": 6.9,
+     "rms": 0.04849,
+     "snr": 30.0
+    }
+   ]
+  },
+  {
+   "species": "bag",
+   "calls": [
+    "bag"
+   ],
+   "file": "audio/foley/pack/splicesound_bag_188205.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 16.945,
+     "end": 17.16,
+     "rms": 0.05523,
+     "snr": 58.1
+    },
+    {
+     "start": 18.825,
+     "end": 19.16,
+     "rms": 0.03499,
+     "snr": 54.1
+    },
+    {
+     "start": 21.475,
+     "end": 21.69,
+     "rms": 0.04464,
+     "snr": 56.2
+    },
+    {
+     "start": 23.975,
+     "end": 24.2,
+     "rms": 0.02742,
+     "snr": 52.0
+    },
+    {
+     "start": 31.625,
+     "end": 32.125,
+     "rms": 0.03625,
+     "snr": 54.4
+    },
+    {
+     "start": 32.805,
+     "end": 32.99,
+     "rms": 0.02677,
+     "snr": 51.8
+    },
+    {
+     "start": 72.505,
+     "end": 72.72,
+     "rms": 0.04377,
+     "snr": 56.0
+    }
+   ]
+  }
+ ]
+}
