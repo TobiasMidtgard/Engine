@@ -248,6 +248,21 @@ impl Probe<'_> {
             .filter(|h| !self.movers.contains(h.entity))
     }
 
+    /// Whether a body `height` tall hanging with its center at `center` has room under it:
+    /// nothing solid from its middle down to a hand's width above its soles. (A bar a floor
+    /// is right under is no bar to hang from: a mast's yard over its crow's nest.)
+    pub(crate) fn hang_room(&self, center: DVec3, up: Vec3, height: f32) -> bool {
+        // Under the middle and a foot's length off it each way (the edge of a floor counts).
+        let side = up.any_orthonormal_vector() * 0.3;
+        let fore = up.cross(side);
+        [Vec3::ZERO, side, -side, fore, -fore]
+            .into_iter()
+            .all(|off| {
+                self.ray(center + off.as_dvec3(), -up, height * 0.5 - 0.1)
+                    .is_none()
+            })
+    }
+
     /// A runnable wall along `dir` within `max` meters.
     fn wall(&self, origin: DVec3, dir: Vec3, max: f32, up: Vec3) -> Option<WallContact> {
         let hit = self.ray(origin, dir, max)?;
@@ -2041,8 +2056,26 @@ fn find_wall_to_run(
     Some(wall)
 }
 
+/// A ledge's top must go on this far to one side of the hands or the other, m.
+const NARROW_TOP: f32 = 0.4;
+/// A floor's edge is looked for up to this far above a hanging reach, m (a jump's hands
+/// still rising to it).
+const SLAB_ABOVE: f32 = 0.45;
+/// And this far under its top, m (thinner planks than twice this have no edge to find).
+const SLAB_UNDER: f32 = 0.03;
+/// A jump toward a floor's edge reaches for it this many seconds of its speed ahead, up to
+/// this far, m.
+const SLAB_LEAD_SECS: f32 = 0.05;
+const SLAB_LEAD_MAX: f32 = 0.45;
+
 /// A ledge in front of the character that it can climb onto.
-fn find_ledge(p: &MovementProfile, b: &Body, probe: &Probe, v: Vec3, wish: Vec3) -> Option<Mantle> {
+pub(crate) fn find_ledge(
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    v: Vec3,
+    wish: Vec3,
+) -> Option<Mantle> {
     let up = b.up;
     let vh = flat(v, up);
     let dir = wish
@@ -2055,7 +2088,31 @@ fn find_ledge(p: &MovementProfile, b: &Body, probe: &Probe, v: Vec3, wish: Vec3)
     let upd = up.as_dvec3();
     let feet = b.feet();
     let low = feet + upd * (p.mantle_min_height as f64 + 0.05);
-    let hit = probe.ray(low, dir, b.radius + 0.5)?;
+    // A wall in front of the shins, else the edge of a floor over nothing (planks, a lift
+    // of a scaffold), reached for a little ahead of a fast jump.
+    let (face, normal) = match probe.ray(low, dir, b.radius + 0.5) {
+        Some(hit) => (hit.point, hit.normal),
+        None => {
+            let lead = (vh.dot(dir).max(0.0) * SLAB_LEAD_SECS).min(SLAB_LEAD_MAX);
+            let (at, n, _) = slab_edge_between(
+                b,
+                probe,
+                dir,
+                b.radius + 0.5 + lead,
+                p.mantle_min_height,
+                p.mantle_max_height + 0.1,
+            )?;
+            (at, n)
+        }
+    };
+    struct Face {
+        point: DVec3,
+        normal: Vec3,
+    }
+    let hit = Face {
+        point: face,
+        normal,
+    };
     if hit.normal.dot(up).abs() >= WALL_MAX_UP || hit.normal.dot(dir) > -0.5 {
         return None;
     }
@@ -2071,7 +2128,8 @@ fn find_ledge(p: &MovementProfile, b: &Body, probe: &Probe, v: Vec3, wish: Vec3)
     if ledge < p.mantle_min_height || ledge > p.mantle_max_height {
         return None;
     }
-    if !room_to_climb(b, probe, ledge, inward) {
+    let edge = (hit.point - feet).as_vec3().dot(inward);
+    if !room_to_climb(b, probe, ledge, inward, edge) {
         return None;
     }
     let edge = hit.point + upd * (down.point - hit.point).dot(upd);
@@ -2084,8 +2142,10 @@ fn find_ledge(p: &MovementProfile, b: &Body, probe: &Probe, v: Vec3, wish: Vec3)
     })
 }
 
-/// Room to rise `ledge` meters (head) and then to stand on the ledge, going `inward`.
-fn room_to_climb(b: &Body, probe: &Probe, ledge: f32, inward: Vec3) -> bool {
+/// Room to rise `ledge` meters (head) and then to stand on the ledge, going `inward`: its
+/// edge is `edge` meters from the body's axis, and a body's width past it must be clear (a
+/// crow's nest has just that between its rim and its mast).
+fn room_to_climb(b: &Body, probe: &Probe, ledge: f32, inward: Vec3, edge: f32) -> bool {
     let up = b.up;
     if probe
         .ray(b.pos, up, b.height * 0.5 + ledge + 0.05)
@@ -2094,7 +2154,8 @@ fn room_to_climb(b: &Body, probe: &Probe, ledge: f32, inward: Vec3) -> bool {
         return false;
     }
     let stand = b.feet() + (up * (ledge + b.radius + 0.3)).as_dvec3();
-    probe.ray(stand, inward, b.radius + 0.9).is_none()
+    let reach = (edge.max(b.radius) + 2.0 * b.radius + 0.02).min(b.radius + 0.9);
+    probe.ray(stand, inward, reach).is_none()
 }
 
 /// The top of a wall whose face is at `face` (normal `normal`, out of the wall): where the
@@ -2160,6 +2221,69 @@ fn chest_wall_within(
     ))
 }
 
+/// The edge of a floor with nothing under it, in front of the hands along `dir` within
+/// `reach` meters of the body's axis: a catwalk's planks, a scaffold's lift, a crow's nest, a
+/// bridge's deck, a balcony seen from below. Where its edge is, its horizontal normal and its
+/// body, like a wall's ([`chest_wall_within`]), so it is hung from and climbed like one.
+///
+/// It is looked for from above: down onto the floor's top between the chest and the highest
+/// the hands reach, then along `dir` just under that top for the edge itself.
+fn slab_edge_within(
+    b: &Body,
+    probe: &Probe,
+    dir: Vec3,
+    reach: f32,
+) -> Option<(DVec3, Vec3, Entity)> {
+    let (low, high) = (b.height * 0.75, b.height + HANG_REACH + SLAB_ABOVE);
+    slab_edge_between(b, probe, dir, reach, low, high)
+}
+
+/// [`slab_edge_within`] for a floor whose top is `low` to `high` meters above the feet.
+fn slab_edge_between(
+    b: &Body,
+    probe: &Probe,
+    dir: Vec3,
+    reach: f32,
+    low: f32,
+    high: f32,
+) -> Option<(DVec3, Vec3, Entity)> {
+    let up = b.up;
+    let upd = up.as_dvec3();
+    let feet = b.feet();
+    for ahead in [reach, reach * 0.6] {
+        let from = feet + (dir * ahead).as_dvec3() + upd * high as f64;
+        let Some(down) = probe.ray(from, -up, high - low) else {
+            continue;
+        };
+        if down.normal.dot(up) < 0.7 || down.distance < 0.01 {
+            continue;
+        }
+        let top = (down.point - feet).dot(upd);
+        let under = feet + upd * (top - SLAB_UNDER as f64);
+        let Some(edge) = probe.ray(under, dir, ahead + 0.05) else {
+            continue;
+        };
+        if edge.distance <= 0.0
+            || edge.normal.dot(up).abs() >= WALL_MAX_UP
+            || edge.normal.dot(dir) > -0.5
+        {
+            continue;
+        }
+        return Some((
+            edge.point,
+            flat(edge.normal, up).normalize_or_zero(),
+            edge.entity,
+        ));
+    }
+    None
+}
+
+/// What the hands can hold in front of the body along `dir`: a wall in front of the chest
+/// ([`chest_wall_within`]), else the edge of a floor over nothing ([`slab_edge_within`]).
+fn hold_within(b: &Body, probe: &Probe, dir: Vec3, reach: f32) -> Option<(DVec3, Vec3, Entity)> {
+    chest_wall_within(b, probe, dir, reach).or_else(|| slab_edge_within(b, probe, dir, reach))
+}
+
 /// How far a hanging body reaches for the wall behind the ledge it holds: past the deepest
 /// band it may hang from, m.
 fn hang_reach(b: &Body) -> f32 {
@@ -2199,11 +2323,37 @@ fn ledge_from(
         pos: b.pos + offset.as_dvec3(),
         ..*b
     };
-    let (face, n, wall) = chest_wall_within(&moved, probe, -normal, hang_reach(b))
+    let (face, n, wall) = hold_within(&moved, probe, -normal, hang_reach(b))
         .filter(|(_, n, _)| n.dot(normal) > 0.7)?;
     let held = b.height + HANG_REACH;
     let top = ledge_top(&moved, probe, face, n, held - tol, held + tol)?;
     Some((top, n, wall))
+}
+
+/// From under an overhang, climbing something that faces `facing` (rungs up a mast under its
+/// crow's nest, a ladder under a balcony): the overhang's edge behind the climber, to reach
+/// back for and hang from, as sailors go out round the top by the futtock shrouds.
+pub(crate) fn reach_around(b: &Body, probe: &Probe, facing: Vec3) -> Option<Hang> {
+    let up = b.up;
+    for back in [0.6, 0.8, 1.0, 1.25] {
+        for rise in [0.0, 0.3, 0.6] {
+            let offset = -facing * back + up * rise;
+            // (The way out to there is clear.)
+            if probe
+                .ray(b.pos, offset.normalize(), offset.length())
+                .is_some()
+            {
+                continue;
+            }
+            if let Some((top, n, wall)) = ledge_from(b, probe, -facing, offset, 0.3) {
+                return Some(Hang {
+                    transit: true,
+                    ..Hang::new(top, n, probe.pin(wall, top, n))
+                });
+            }
+        }
+    }
+    None
 }
 
 /// Which way a hop from a hang goes.
@@ -2283,7 +2433,7 @@ fn find_hop(b: &Body, probe: &Probe, top: DVec3, normal: Vec3, hop: Hop) -> Opti
             pos: hold_at(b, probe, next, n),
             ..*b
         };
-        if !clear || chest_wall_within(&hanging, probe, -n, hang_reach(b)).is_none() {
+        if !clear || hold_within(&hanging, probe, -n, hang_reach(b)).is_none() {
             continue;
         }
         return Some(Hang {
@@ -2318,7 +2468,11 @@ fn find_hang_within(
         .try_normalize()
         .filter(|_| wish.length() > 0.3)
         .or_else(|| vh.try_normalize().filter(|_| vh.length() > 0.5))?;
-    let (face, normal, wall) = chest_wall_within(b, probe, dir, reach)?;
+    // (A wall stops the body in front of it; the edge of a floor over nothing is flown
+    // under, so the hands reach for it a little ahead of a fast jump.)
+    let lead = (vh.dot(dir).max(0.0) * SLAB_LEAD_SECS).min(SLAB_LEAD_MAX);
+    let (face, normal, wall) = chest_wall_within(b, probe, dir, reach)
+        .or_else(|| slab_edge_within(b, probe, dir, reach + lead))?;
     let low = p.mantle_max_height.min(p.ledge_grab_max_height);
     // Falling, a ledge passing the hands is caught too (the ledge magnet: Assassin's Creed
     // catches what the hands go by).
@@ -2328,7 +2482,24 @@ fn find_hang_within(
         low
     };
     let top = ledge_top(b, probe, face, normal, low, p.ledge_grab_max_height)?;
+    if !wide_enough(b, probe, top, normal) {
+        return None;
+    }
     Some(Hang::new(top, normal, probe.pin(wall, top, normal)))
+}
+
+/// Whether the ledge at `top` (its face's normal `normal`) goes on to one side or the other:
+/// the top of a post no wider than a hand (a mast's cap) is not a ledge to hang from or
+/// climb onto. (Such a top is a perch, where its piece says so.)
+fn wide_enough(b: &Body, probe: &Probe, top: DVec3, normal: Vec3) -> bool {
+    let up = b.up;
+    let right = up.cross(normal);
+    [right, -right].into_iter().any(|side| {
+        let from = top + (side * NARROW_TOP - normal * 0.08 + up * 0.2).as_dvec3();
+        probe
+            .ray(from, -up, 0.4)
+            .is_some_and(|h| h.distance > 0.0 && h.normal.dot(up) > 0.7)
+    })
 }
 
 /// Falling past a ledge on any side catches it (Assassin's Creed's catch on a long fall):
@@ -2539,8 +2710,8 @@ fn hang(
     let wish = carry.map_or(wish, |(_, along)| along * wish.length());
     // Still there? (Shimmied off its end, or it broke.)
     let held = (h.top - feet).dot(up.as_dvec3()) as f32;
-    let Some((face, normal, wall)) = chest_wall_within(b, probe, -h.normal, hang_reach(b))
-        .filter(|(_, n, _)| n.dot(h.normal) > 0.8)
+    let Some((face, normal, wall)) =
+        hold_within(b, probe, -h.normal, hang_reach(b)).filter(|(_, n, _)| n.dot(h.normal) > 0.8)
     else {
         let_go(m, 0.3);
         return flat(v, up);
@@ -2596,7 +2767,8 @@ fn hang(
     let going_up =
         (jump_pressed && side.abs() <= 0.5) || (toward > 0.5 && m.mode_secs >= HANG_CLIMB_HOLD);
     if going_up {
-        if room_to_climb(b, probe, ledge, -normal) {
+        let edge = (top - feet).as_vec3().dot(-normal);
+        if room_to_climb(b, probe, ledge, -normal, edge) {
             m.hang = None;
             m.jump_buffer = 0.0;
             m.mantle = Some(Mantle {
@@ -2623,7 +2795,7 @@ fn hang(
             pos: b.pos + (dir * (b.radius + 0.15)).as_dvec3(),
             ..*b
         };
-        let continues = chest_wall_within(&ahead, probe, -normal, hang_reach(b))
+        let continues = hold_within(&ahead, probe, -normal, hang_reach(b))
             .filter(|(_, n, _)| n.dot(normal) > 0.8)
             .and_then(|(f, n, _)| ledge_top(&ahead, probe, f, n, ledge - 0.3, ledge + 0.3))
             .is_some();
@@ -2684,7 +2856,7 @@ fn drop_to_hang(p: &MovementProfile, b: &Body, probe: &Probe, v: Vec3, wish: Vec
         pos: hold_at(b, probe, top, normal),
         ..*b
     };
-    let (face, n, wall) = chest_wall_within(&hanging, probe, -normal, hang_reach(b))
+    let (face, n, wall) = hold_within(&hanging, probe, -normal, hang_reach(b))
         .filter(|(_, n, _)| n.dot(normal) > 0.8)?;
     let held = b.height + HANG_REACH;
     let top = ledge_top(&hanging, probe, face, n, held - 0.35, held + 0.35)?;

@@ -5,7 +5,9 @@
 //!   swing): the run carries on as a turn about the pole ([`SPIN_RADIUS`]), and jump lets go
 //!   along the swing with all its speed.
 //! - **Climbing**: the stick toward the pole climbs ([`CLIMB_UP`]), away climbs down, crouch
-//!   slides ([`SLIDE`]); sideways turns round it. At the top, climbing on steps up onto a
+//!   slides ([`SLIDE`]), sprint climbs faster ([`HASTE`]); sideways turns round it. Under
+//!   something overhead (a scaffold's lift over its standard) the climber **goes round** the
+//!   pole to a side that is open and carries on up. At the top, climbing on steps up onto a
 //!   perch there (a lamp-post head).
 //! - **Jump** leaps to what the stick or camera points at, else kicks off away from it.
 
@@ -25,6 +27,10 @@ pub const GRAB_REACH: f32 = 0.45;
 pub const CLIMB_UP: f32 = 1.5;
 pub const CLIMB_DOWN: f32 = 2.0;
 pub const SLIDE: f32 = 4.0;
+/// Climbing with sprint held is this much faster.
+pub const HASTE: f32 = 1.6;
+/// Something this close over the head stops the climb (and sends the climber round), m.
+const OVERHEAD: f32 = 0.45;
 /// Turning round the pole with the stick sideways, rad/s.
 const TURN: f32 = 2.4;
 /// The body's center swings round the pole this far from its axis, m.
@@ -50,6 +56,9 @@ pub struct PoleHold {
     /// The pole's axis at the hands, and its radius (for the look), m.
     pub axis: DVec3,
     pub radius: f32,
+    /// The stick's direction that was taken as "climb" and which way (+1 up, -1 down): going
+    /// round the pole doesn't turn a climb into a descent while the stick is held.
+    pub held: Option<(Vec3, f32)>,
 }
 
 /// Where the body's center is holding pole `e` at hands height `s`, out along `out`.
@@ -94,6 +103,7 @@ pub(crate) fn catch(
         secs: 0.0,
         axis,
         radius: e.width * 0.5,
+        held: None,
     });
     m.air_jumps_left = 0;
     m.set_mode(LocomotionMode::Climb);
@@ -107,6 +117,34 @@ pub(crate) fn catch(
     );
     out.impact(b.entity, ImpactKind::Catch, axis, away, vh.length());
     vh * 0.2
+}
+
+/// Whether a climber holding pole `e` at `s`, out along `out`, has nothing close over the
+/// head.
+fn open_above(b: &Body, probe: &Probe, e: &Element, s: f32, out: Vec3) -> bool {
+    let at = body_at(e, s, out, b.up, b.height, false);
+    let head = at + (b.up * (b.height * 0.5 - 0.1)).as_dvec3();
+    probe.ray(head, b.up, OVERHEAD + 0.1).is_none()
+}
+
+/// Which way to turn round pole `e` (+1 counterclockwise seen from above, -1 clockwise) to
+/// the nearest side with nothing over the head and room for the body; `None` when the pole
+/// is closed in all round.
+fn way_round(b: &Body, probe: &Probe, e: &Element, s: f32, out: Vec3) -> Option<f32> {
+    let up = b.up;
+    let axis = e.a + (e.dir(up) * s).as_dvec3() - (up * 0.3).as_dvec3();
+    let reach = e.width * 0.5 + 0.37 + b.radius;
+    for step in 1..=4 {
+        let angle = step as f32 * std::f32::consts::FRAC_PI_4;
+        for way in [1.0, -1.0] {
+            let to = Quat::from_axis_angle(up, way * angle) * out;
+            let start = axis + (to * (e.width * 0.5 + 0.05)).as_dvec3();
+            if open_above(b, probe, e, s, to) && probe.ray(start, to, reach).is_none() {
+                return Some(way);
+            }
+        }
+    }
+    None
 }
 
 /// A hand in the air near a pole's shaft catches it.
@@ -164,6 +202,34 @@ pub(crate) fn step(
     }
     let spinning = h.spin.abs() > 0.5;
     let tangent = up.cross(h.out);
+    if input.jump_pressed && !spinning && p.mantle {
+        // A floor in reach the way the stick points (else past the pole, or between the
+        // two): step onto it (a scaffold's lift beside its standard, a roof's edge beside a
+        // drainpipe).
+        let stick = input
+            .wish
+            .try_normalize()
+            .filter(|_| input.wish.length() > 0.3);
+        let ways = [
+            stick,
+            stick.and_then(|d| (d - h.out).try_normalize()),
+            Some(-h.out),
+        ];
+        let ledge = ways
+            .into_iter()
+            .flatten()
+            .find_map(|d| crate::locomotion::find_ledge(p, b, probe, Vec3::ZERO, d));
+        if let Some(mt) = ledge {
+            crate::traverse::let_go(m, Some(h.element), 0.6);
+            m.mantle = Some(crate::mover::Mantle {
+                exit_speed: p.run_speed * 0.5,
+                ..mt
+            });
+            m.set_mode(LocomotionMode::Mantle);
+            out.trigger(b.entity, "mantle");
+            return up * p.mantle_speed;
+        }
+    }
     if input.jump_pressed {
         // Off along the swing with its speed, or away from the pole.
         let fallback = if spinning {
@@ -202,21 +268,41 @@ pub(crate) fn step(
             h.spin = 0.0;
         }
     } else {
-        let toward = input.wish.dot(-h.out);
-        let side = input.wish.dot(tangent);
-        let want = if input.crouch {
+        // The stick toward the pole climbs; once it does, that direction of the stick goes on
+        // meaning "climb" until the stick is let go or turned away, however the body turns.
+        let stick = input
+            .wish
+            .try_normalize()
+            .filter(|_| input.wish.length() > 0.3);
+        h.held = match (stick, h.held) {
+            (Some(d), Some((was, way))) if d.dot(was) > 0.5 => Some((was, way)),
+            (Some(d), _) if d.dot(-h.out).abs() > 0.3 => Some((d, d.dot(-h.out).signum())),
+            _ => None,
+        };
+        let (toward, side) = match h.held {
+            Some((_, way)) => (way * input.wish.length().min(1.0), 0.0),
+            None => (0.0, input.wish.dot(tangent)),
+        };
+        let haste = if input.sprint { HASTE } else { 1.0 };
+        let mut want = if input.crouch {
             -SLIDE
         } else if toward > 0.3 {
-            CLIMB_UP * toward.min(1.0)
+            CLIMB_UP * haste * toward.min(1.0)
         } else if toward < -0.3 {
-            CLIMB_DOWN * toward.max(-1.0)
+            CLIMB_DOWN * haste * toward.max(-1.0)
         } else {
             0.0
         };
+        let mut turn = side;
+        if want > 0.0 && !open_above(b, probe, &e, h.s, h.out) {
+            // Under a floor: round the pole to the nearest side that is open above, then up.
+            want = 0.0;
+            turn = way_round(b, probe, &e, h.s, h.out).unwrap_or(0.0);
+        }
         h.speed += (want - h.speed).clamp(-10.0 * dt, 10.0 * dt);
         h.s += h.speed * dt;
-        if side.abs() > 0.3 {
-            h.out = (Quat::from_axis_angle(up, side * TURN * dt) * h.out).normalize();
+        if turn.abs() > 0.3 {
+            h.out = (Quat::from_axis_angle(up, turn * TURN * dt) * h.out).normalize();
         }
     }
     let len = e.length();

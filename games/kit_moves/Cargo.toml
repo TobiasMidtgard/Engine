@@ -1,0 +1,19 @@
+[package]
+name = "kit_moves"
+description = "Glue between the building kit and the movement module: every kit piece's perches, beams, ropes, zip lines, poles and rungs become markup the movement step reads, so a city built from the kit is climbed and crossed as built."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+engine_core.workspace = true
+engine_world.workspace = true
+engine_kit.workspace = true
+engine_movement.workspace = true
+bevy_ecs.workspace = true
+
+[dev-dependencies]
+engine_physics.workspace = true
+engine_render.workspace = true
+engine_assets.workspace = true

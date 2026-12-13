@@ -37,6 +37,9 @@ pub const RELEASE_BOOST: f32 = 1.0;
 const DAMPING: f32 = 0.18;
 /// Widest swing, rad.
 const MAX_SWING: f32 = 1.6;
+/// Kept this far from where the body should hang, m, for this long, s: let go.
+const HELD_OFF: f32 = 0.6;
+const HELD_OFF_SECS: f32 = 0.35;
 
 /// Hanging from a bar or a line.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -74,6 +77,11 @@ pub fn body_at(grip: DVec3, forward: Vec3, angle: f32, up: Vec3, height: f32) ->
     grip + (down * r).as_dvec3()
 }
 
+/// Where the hands hold `e` for a catch `s` m along it: clear of its ends.
+fn hold_s(e: &Element, s: f32) -> f32 {
+    s.clamp(0.45, (e.length() - 0.45).max(0.45))
+}
+
 /// Catches the bar (or line) `e` with the hands `s` m along it.
 pub(crate) fn catch(
     m: &mut Mover,
@@ -100,7 +108,7 @@ pub(crate) fn catch(
     m.leave_elements();
     m.bar = Some(BarHold {
         element: e.entity,
-        s: s.clamp(0.45, (e.length() - 0.45).max(0.45)),
+        s: hold_s(e, s),
         forward,
         angle: 0.0,
         rate,
@@ -141,7 +149,12 @@ pub(crate) fn capture(
         let s = t * e.length();
         let on = on - (up * e.rest_sag(s)).as_dvec3();
         if (on - hand).length() < GRAB_REACH as f64 {
-            return Some(catch(m, b, &e, s, v, out));
+            // Where the hands end up (clear of the bar's ends): with room to hang there.
+            let held = hold_s(&e, s);
+            let grip = e.at(held) - (up * e.rest_sag(held)).as_dvec3();
+            if probe.hang_room(body_at(grip, m.facing, 0.0, up, b.height), up, b.height) {
+                return Some(catch(m, b, &e, s, v, out));
+            }
         }
     }
     None
@@ -243,10 +256,18 @@ pub(crate) fn step(
     }
     let grip = h.grip(&e, up);
     h.at = grip;
+    let want = body_at(grip, h.forward, h.angle, up, b.height);
+    // Held off where it should hang (a floor under the bar, a wall in the swing): let go
+    // rather than stand there holding on.
+    let standing = m.grounded && h.angle.abs() < 0.3;
+    if h.secs > HELD_OFF_SECS && (standing || (want - b.pos).length() > HELD_OFF as f64) {
+        crate::traverse::let_go(m, Some(h.element), 0.5);
+        out.trigger(b.entity, "bar_release");
+        return Vec3::ZERO;
+    }
     m.bar = Some(h);
     m.trav_face = Some(h.forward);
     m.set_mode(LocomotionMode::Climb);
-    let want = body_at(grip, h.forward, h.angle, up, b.height);
     let tangent = up * h.angle.sin() + h.forward * h.angle.cos();
     let moving = tangent * h.rate * r + along_dir * h.along;
     follow(b.pos, want, moving, 8.0, dt)

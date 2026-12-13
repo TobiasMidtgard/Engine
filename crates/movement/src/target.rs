@@ -332,8 +332,16 @@ pub(crate) fn pick(
         if dist > reach || dy > ABOVE || dy < -BELOW {
             continue;
         }
+        // A bar with a floor right under it is not one to hang from.
+        if matches!(aim, Aim::Bar { .. }) && !probe.hang_room(to, up, b.height) {
+            continue;
+        }
         // Too close to need a jump (and straight up is a climb, not a leap).
         if dist < 0.6 && dy.abs() < 0.6 {
+            continue;
+        }
+        // Standing on it already: a wide top (a crow's nest, a tank's lid) is a floor.
+        if e.kind == ElementKind::Perch && dist < e.width * 0.5 && dy.abs() < 0.4 {
             continue;
         }
         let to_dir = dh.try_normalize().unwrap_or(dir);

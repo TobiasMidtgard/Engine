@@ -28,6 +28,8 @@ use crate::traverse::{Element, ElementKind, Input, follow, nearest_on_segment};
 pub const CAPTURE: f32 = 0.4;
 /// How quickly the walking speed changes, m/s².
 const ACCEL: f32 = 9.0;
+/// Walking off the end of a line steps down onto a floor up to this far below it, m.
+const STEP_DOWN: f32 = 2.4;
 
 /// Fastest along a line of this kind and width (sprint held: `sprint`), m/s.
 pub fn speed_cap(kind: ElementKind, width: f32, sprint: bool) -> f32 {
@@ -269,6 +271,25 @@ pub(crate) fn step(
             crate::traverse::let_go(m, Some(w.element), 0.6);
             m.set_mode(LocomotionMode::Walk);
             return moving;
+        }
+        // A floor a step down from the end (a rope made fast over a crow's nest, a beam
+        // let into a wall over a gallery): step off down onto it, still asked to go on.
+        let floor_under = |at: DVec3| {
+            probe
+                .ray(at + (up * 0.3).as_dvec3(), -up, STEP_DOWN + 0.3)
+                .is_some_and(|h| h.normal.dot(up) > 0.7)
+        };
+        let ahead = floor_under(beyond);
+        if push * w.speed.signum() > 0.5 && (ahead || floor_under(b.feet())) {
+            crate::traverse::let_go(m, Some(w.element), 0.8);
+            // (Down onto the floor, not onto whatever the line is made fast to.)
+            m.grab_cooldown = m.grab_cooldown.max(0.5);
+            out.trigger(b.entity, "step_down");
+            return if ahead {
+                dir * w.speed.signum() * 1.5
+            } else {
+                Vec3::ZERO
+            };
         }
         w.s = w.s.clamp(0.0, len);
         w.speed = 0.0;

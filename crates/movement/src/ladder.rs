@@ -63,6 +63,9 @@ const SNAP_SPEED: f32 = 5.0;
 /// No climbing while the body is further than this from the line across it (still being
 /// pulled onto it, from the floor at the top, say), m.
 const BOARDING: f32 = 0.15;
+/// The ladder's own post or wall may hold the body this far short of the line, m (rungs
+/// stapled to a mast: the line is at the rungs, the capsule stops at the mast).
+const HELD_OFF: f32 = 0.4;
 /// Held this far off the line (something is in the way): let go, m.
 const TORN_OFF: f32 = 1.0;
 /// Climbing up gets no further ahead of the body than this, m: with something in the way (a
@@ -186,8 +189,12 @@ fn grab(
         } else {
             t < 1.0 || rise <= 0.1
         };
+        // (Standing at its top there is nothing left of it to climb: rungs that end at a
+        // floor are not grabbed again from that floor by walking at them.)
+        let climbed_out = grounded && (line.top - feet).as_vec3().dot(up) < RUNG;
         let on_line = toward
             && height
+            && !climbed_out
             && side <= reach_side
             && depth >= -(b.radius + GRAB_FRONT)
             && depth <= GRAB_BEHIND;
@@ -286,9 +293,13 @@ fn climb(
     // Forward climbs, back climbs down; crouch slides. Not before the body is on the line.
     let ask = wish.dot(f.facing).clamp(-1.0, 1.0);
     let ask = if ask.abs() < 0.2 { 0.0 } else { ask };
-    let across = flat((f.feet(l.climbed) - b.feet()).as_vec3(), up).length();
+    // (Rungs up a post: the post itself may hold the body a little off the line, on the
+    // climber's side of it. That is on the ladder.)
+    let off = flat((f.feet(l.climbed) - b.feet()).as_vec3(), up);
+    let boarding =
+        off.dot(f.right).abs() > BOARDING || !(-BOARDING..=HELD_OFF).contains(&off.dot(f.facing));
     l.sliding = held.crouch && l.climbed > 0.0;
-    let (target, accel) = if across > BOARDING {
+    let (target, accel) = if boarding {
         (0.0, ACCEL * 2.0)
     } else if l.sliding {
         (-SLIDE_SPEED, SLIDE_ACCEL)
@@ -304,6 +315,20 @@ fn climb(
     {
         l.speed = 0.0;
         next = l.climbed;
+    }
+    // Under an overhang whose edge is in reach behind (a mast's crow's nest over its rungs):
+    // still asked to climb, reach back for the edge and go up round it.
+    if ask > 0.5
+        && l.secs > 0.3
+        && p.ledge_grab
+        && no_headroom(probe, b, e)
+        && let Some(h) = crate::locomotion::reach_around(b, probe, f.facing)
+    {
+        let_go(m, b, out, "ledge_hop", true);
+        m.hang = Some(h);
+        m.set_mode(LocomotionMode::Climb);
+        m.mode_secs = 0.0;
+        return Vec3::ZERO;
     }
     l.secs += dt;
     m.air_secs = 0.0;
