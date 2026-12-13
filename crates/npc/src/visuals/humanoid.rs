@@ -227,6 +227,8 @@ enum Kind {
 impl Kind {
     fn of(w: &NpcWeapon) -> Self {
         match w.style {
+            // A caster's hands are empty.
+            WeaponStyle::Ranged if w.spell => Kind::Fists,
             // Arrows fly slowly; bullets do not.
             WeaponStyle::Ranged if w.projectile_speed < 200.0 => Kind::Bow,
             WeaponStyle::Ranged => Kind::Rifle,

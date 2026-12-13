@@ -101,12 +101,14 @@ const AIMED_SECS: f64 = 1.5;
 
 /// Whether a weapon is a bow (arrows fly slowly; bullets do not).
 pub(crate) fn is_bow(w: &NpcWeapon) -> bool {
-    w.style == WeaponStyle::Ranged && w.projectile_speed < 200.0
+    w.style == WeaponStyle::Ranged && !w.spell && w.projectile_speed < 200.0
 }
 
 /// What a fighter holds, for the animation module's move sets.
 pub fn loadout_of(w: &NpcWeapon) -> Option<Loadout> {
     match w.style {
+        // A caster's hands are empty.
+        WeaponStyle::Ranged if w.spell => Some(Loadout::default()),
         WeaponStyle::Ranged if is_bow(w) => Some(Loadout {
             main: ItemClass::Bow,
             off: ItemClass::None,
@@ -378,7 +380,7 @@ pub(crate) fn drive_bodies(mut q: Query<Driving>, mut triggers: MessageWriter<An
         // A rifleman shoulders its gun as its brain winds a shot up (and for a moment after),
         // fires as the shot goes, and changes the magazine after every few: a real pause,
         // which its foes see (`reloading`).
-        if weapon.style == WeaponStyle::Ranged && !is_bow(weapon) && plays {
+        if weapon.style == WeaponStyle::Ranged && !weapon.spell && !is_bow(weapon) && plays {
             let winding = matches!(combat.phase, AttackPhase::Windup { .. });
             if body.drawing && !winding && matches!(combat.phase, AttackPhase::Recovery { .. }) {
                 triggers.write(AnimationTrigger {
@@ -414,7 +416,8 @@ pub(crate) fn drive_bodies(mut q: Query<Driving>, mut triggers: MessageWriter<An
         // Its own sword and shield are drawn in the hands the animation module poses
         // (`visuals`), so the animation module's props are hidden (their grips stay); an
         // archer shoots the animation module's bow, which bends and strings as it draws.
-        let ranged = weapon.style == WeaponStyle::Ranged;
+        // (A caster holds nothing.)
+        let ranged = weapon.style == WeaponStyle::Ranged && !weapon.spell;
         let hide = if ranged { 0.0 } else { 1.0 };
         if params.values.get("hide_props") != Some(&hide) {
             params.set("hide_props", hide);

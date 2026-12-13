@@ -83,7 +83,7 @@ pub enum WeaponStyle {
 
 /// The NPC's weapon. Presets: [`NpcWeapon::sword`], [`sword_and_shield`](NpcWeapon::sword_and_shield),
 /// [`rifle`](NpcWeapon::rifle), [`carbine`](NpcWeapon::carbine), [`bow`](NpcWeapon::bow),
-/// [`claws`](NpcWeapon::claws), [`fists`](NpcWeapon::fists).
+/// [`claws`](NpcWeapon::claws), [`fists`](NpcWeapon::fists), [`spells`](NpcWeapon::spells).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NpcWeapon {
@@ -108,6 +108,13 @@ pub struct NpcWeapon {
     pub shield: bool,
     /// Can block melee at all.
     pub can_block: bool,
+    /// Ranged by spells, not shot ([`NpcWeapon::spells`]): its attacks are telegraphed as
+    /// [`engine_world::AttackKind::Spell`] with the trigger `cast`, and nothing flies from
+    /// this crate when the wind-up ends. The magic module casts the spell (from the hand, at
+    /// [`AttackPhase::Windup`]'s aim) as the phase leaves the wind-up on time, and fizzles it
+    /// when it leaves early. Its hands are empty; its block is a ward that also stops shots
+    /// and spells; it backs off from a foe that comes close rather than brawl.
+    pub spell: bool,
 }
 
 impl Default for NpcWeapon {
@@ -130,6 +137,7 @@ impl NpcWeapon {
             projectile_speed: 0.0,
             shield: false,
             can_block: true,
+            spell: false,
         }
     }
 
@@ -155,6 +163,7 @@ impl NpcWeapon {
             projectile_speed: 600.0,
             shield: false,
             can_block: false,
+            spell: false,
         }
     }
 
@@ -208,7 +217,28 @@ impl NpcWeapon {
         }
     }
 
-    /// Named preset: `sword`, `sword_and_shield`, `rifle`, `carbine`, `bow`, `claws`, `fists`.
+    /// A caster's spells (see [`NpcWeapon::spell`]): a slow, telegraphed cast at middle range,
+    /// with a ward for a guard. The damage is the magic module's to deal; the number here is
+    /// what the brain weighs.
+    pub fn spells() -> Self {
+        Self {
+            style: WeaponStyle::Ranged,
+            damage: 20.0,
+            reach: 1.1,
+            range: 16.0,
+            windup: 0.9,
+            recovery: 0.5,
+            cooldown: 2.2,
+            spread_deg: 0.0,
+            projectile_speed: 30.0,
+            shield: false,
+            can_block: true,
+            spell: true,
+        }
+    }
+
+    /// Named preset: `sword`, `sword_and_shield`, `rifle`, `carbine`, `bow`, `claws`, `fists`,
+    /// `spells`.
     pub fn preset(name: &str) -> Option<Self> {
         Some(match name {
             "sword" => Self::sword(),
@@ -218,6 +248,7 @@ impl NpcWeapon {
             "bow" => Self::bow(),
             "claws" => Self::claws(),
             "fists" => Self::fists(),
+            "spells" => Self::spells(),
             _ => return None,
         })
     }
@@ -226,6 +257,8 @@ impl NpcWeapon {
     pub fn ideal_range(&self) -> f32 {
         match self.style {
             WeaponStyle::Melee => self.reach * 0.85,
+            // (A caster stands off a little farther: its cast is slow to land.)
+            WeaponStyle::Ranged if self.spell => (self.range * 0.55).clamp(6.0, 22.0),
             WeaponStyle::Ranged => (self.range * 0.4).clamp(6.0, 22.0),
         }
     }

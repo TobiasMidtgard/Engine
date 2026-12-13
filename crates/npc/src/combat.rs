@@ -78,7 +78,9 @@ pub(crate) fn begin_attack(
         target,
         windup_secs: windup / rate,
         reach: if ranged { weapon.range } else { weapon.reach },
-        kind: if ranged {
+        kind: if weapon.spell {
+            AttackKind::Spell
+        } else if ranged {
             AttackKind::Ranged
         } else if dash {
             AttackKind::Dash
@@ -86,6 +88,14 @@ pub(crate) fn begin_attack(
             AttackKind::Melee
         },
     });
+    // A caster's hands shape the spell whoever poses the body (the magic module draws it).
+    if weapon.spell {
+        triggers.write(AnimationTrigger {
+            entity: me,
+            name: "cast".into(),
+        });
+        return;
+    }
     // An intent body's strike is pressed through its `MoveIntent` (`intent_body.rs`).
     if combat.anim_strikes {
         return;
@@ -261,7 +271,8 @@ pub(crate) fn defend(
                 continue; // read it, but not well enough to do anything
             }
             let d = if a.ranged {
-                if weapon.shield {
+                // A shield, or a caster's ward, stops shots and spells from the front.
+                if weapon.shield || (weapon.spell && weapon.can_block) {
                     Defense::Block {
                         until: a.lands_at + 0.3,
                     }
@@ -449,6 +460,13 @@ pub(crate) fn resolve_attacks(
         };
         combat.ready_at = now + weapon.cooldown as f64;
         tokens.release(me);
+        // A spell: the magic module casts it now (it reads the phase leaving the wind-up on
+        // time); nothing flies, sounds or hits from here.
+        if weapon.spell {
+            combat.stats.shots += 1;
+            combat.lob = None;
+            continue;
+        }
         // Lobbed over cover (`besiege`): it flies its arc in `lob.rs`.
         if let Some(velocity) = combat.lob.take()
             && weapon.style == WeaponStyle::Ranged

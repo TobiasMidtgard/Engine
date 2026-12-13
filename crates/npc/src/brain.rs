@@ -616,7 +616,8 @@ fn think(
 
     // Explosive next to the enemy, none of ours near it, and we can see it.
     brain.explosive = None;
-    if ranged && confirmed && skills.logic >= 0.4 {
+    // (A caster's spell is the magic module's: it sets off nothing from here.)
+    if ranged && !weapon.spell && confirmed && skills.logic >= 0.4 {
         let sight = Sight {
             world: &w.world,
             physics: physics_backend(&w.backend, &w.physics),
@@ -1030,6 +1031,7 @@ fn flush(
         .still
         .insert(still.unwrap_or((target, k.last_position, now)));
     if weapon.style != WeaponStyle::Ranged
+        || weapon.spell
         || skills.logic < FLUSH_LOGIC
         || brain.role != "suppress"
         || world_now < brain.grenade_ready
@@ -2165,7 +2167,9 @@ fn drive(
         // (An archer or rifleman the animation module poses shoots on its own cues:
         // `intent_body.rs`.)
         let cued = combat.anim_strikes && weapon.style == WeaponStyle::Ranged;
-        out.attack = (!cued).then_some(if weapon.style == WeaponStyle::Ranged {
+        out.attack = (!cued).then_some(if weapon.spell {
+            engine_world::AttackKind::Spell
+        } else if weapon.style == WeaponStyle::Ranged {
             engine_world::AttackKind::Ranged
         } else if heavy && combat.anim_strikes {
             // The animation module presses a heavy strike for it.
@@ -2592,6 +2596,27 @@ fn drive(
                         ready, brain, combat, &mut out, w,
                     );
                 }
+            } else if let (true, Some((dir, dist))) = (
+                weapon.spell && known.is_some_and(|k| k.visible),
+                to_target.filter(|&(_, d)| d < BACK_OFF_M),
+            ) {
+                // A caster doesn't brawl: a foe this close, it backs away from (to its range,
+                // on its own side of the foe, not round past it), facing it, and casts only
+                // once it has room.
+                if brain.destination_reason != "back off" || now >= brain.next_position {
+                    let back = (-dir * (weapon.ideal_range() - dist).max(2.0)).as_dvec3();
+                    let mut ctx = w.nav.ctx(&w.world, &w.ground, &w.water);
+                    let spot = pos + back;
+                    brain.destination = Some(ctx.nearest_walkable(spot, 2.0).unwrap_or(spot));
+                    brain.destination_reason = "back off";
+                    brain.next_position = now + 1.0;
+                }
+                if let Some(dest) = brain.destination {
+                    follow(pos, dest, 1.0, nav, now, w, s, &mut out);
+                }
+                out.sprint = false;
+                out.look = Some(dir);
+                out.crouch = false;
             } else if let Some(k) = known {
                 // Flankers keep quiet until they're in position (if they're smart).
                 let quiet = brain.action == NpcAction::Flank && !arrived && skills.logic > 0.6;
@@ -3051,6 +3076,9 @@ fn melee(
     out.direction = move_dir.clamp_length_max(1.0) * 0.6;
     let _ = fwd;
 }
+
+/// A caster steps back from a foe closer than this rather than cast at it, meters.
+pub const BACK_OFF_M: f32 = 4.0;
 
 /// How close to its line of fire a fighter lets a mate reviving someone be (m).
 const REVIVER_CLEARANCE: f64 = 1.2;
