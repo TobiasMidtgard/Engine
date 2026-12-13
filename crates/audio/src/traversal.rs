@@ -16,12 +16,12 @@ use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
-use engine_world::animation::AnimationTrigger;
+use engine_world::animation::{AnimationParams, AnimationTrigger};
 use engine_world::physics::{PhysicsQueries, QueryFilter};
 use engine_world::{LocomotionState, SurfaceMaterials};
 
 use crate::animal_takes::{Cut, TakeFile, TakeSound};
-use crate::dsp::{Biquad, Noise, OnePole};
+use crate::dsp::{Biquad, Noise, OnePole, Resonator};
 use crate::foley::{Foley, modes};
 use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound, VoiceId};
@@ -122,6 +122,10 @@ pub enum Move {
     LineStep(Line),
     /// A swing or a perch released at just the right moment: thrown farther.
     Perfect,
+    /// Swung round a pole: the pole creaking under the hands, cloth rushing.
+    PoleSwing,
+    /// A hand or a foot onto a ladder's next rung.
+    Rung,
 }
 
 impl Move {
@@ -159,6 +163,11 @@ impl Move {
             "line_step" => Move::LineStep(Line::Rope),
             "step_down" => Move::Land,
             "perfect" => Move::Perfect,
+            "ledge_hop" | "ledge_leap" | "ledge_drop" => Move::Grab(Hold::Ledge),
+            "pole_grab" => Move::Grab(Hold::Bar),
+            "pole_swing" => Move::PoleSwing,
+            "ladder_exit" => Move::Mantle,
+            "rope_release" | "zip_release" => Move::LetGo,
             _ => return None,
         })
     }
@@ -184,6 +193,8 @@ impl Move {
             Move::IcePick | Move::Crampon => "move.ice",
             Move::LineStep(_) => "move.line",
             Move::Perfect => "move.perfect",
+            Move::PoleSwing => "move.swing",
+            Move::Rung => "move.rung",
         }
     }
 
@@ -192,6 +203,7 @@ impl Move {
         match self {
             Move::Grab(_) | Move::Zip | Move::GrappleFire | Move::GrappleRelease => 1.9,
             Move::RockHand | Move::IcePick => 2.0,
+            Move::PoleSwing | Move::Rung => 1.4,
             Move::Land | Move::HardLand | Move::Roll | Move::Slide | Move::Hay => 0.3,
             Move::RockFoot | Move::Crampon => 0.2,
             Move::LineStep(_) => 0.0,
@@ -375,7 +387,7 @@ impl MoveSound {
             Move::Grab(hold) => {
                 let fs = f.fs;
                 // The palms' slap.
-                f.burst(0.0, 0.01, Biquad::lowpass(fs, 3_000.0, 0.7), 0.35, 0.1);
+                f.burst(0.0, 0.01, Biquad::lowpass(fs, 3_000.0, 0.7), 0.22, 0.1);
                 f.burst(0.0, 0.05, Biquad::bandpass(fs, 2_000.0, 0.8), 0.06, 0.1)
                     .grains = 0.15;
                 match hold {
@@ -690,6 +702,50 @@ impl MoveSound {
                 f.whoosh(0.0, 0.4, 450.0 * cloth, 2_200.0 * cloth, 0.2);
                 0.6
             }
+            Move::PoleSwing => {
+                let fs = f.fs;
+                // The pole creaking round in the hands, the body swung through the air.
+                let n = r(&mut f, 12.0, 24.0) as u32;
+                let rate = r(&mut f, 70.0, 120.0);
+                let hz = r(&mut f, 420.0, 700.0);
+                f.squeal(
+                    0.0,
+                    n,
+                    rate,
+                    0.06,
+                    modes(fs, hz, &[(1.0, 0.05, 1.0), (2.4, 0.03, 0.5)]),
+                );
+                f.whoosh(0.05, 0.45, 300.0 * cloth, 1_100.0 * cloth, 0.12);
+                0.7
+            }
+            Move::Rung => {
+                let fs = f.fs;
+                // A knock on the wooden rung, the stiles creaking now and then.
+                let f0 = r(&mut f, 320.0, 480.0);
+                f.strike(
+                    0.0,
+                    0.002,
+                    0.18,
+                    modes(
+                        fs,
+                        f0,
+                        &[(1.0, 0.05, 1.0), (2.4, 0.03, 0.5), (4.1, 0.02, 0.25)],
+                    ),
+                );
+                if f.rng.chance(0.3) {
+                    let n = r(&mut f, 5.0, 12.0) as u32;
+                    let rate = r(&mut f, 50.0, 90.0);
+                    let hz = r(&mut f, 200.0, 320.0);
+                    f.squeal(
+                        0.03,
+                        n,
+                        rate,
+                        0.04,
+                        modes(fs, hz, &[(1.0, 0.04, 1.0), (2.6, 0.03, 0.4)]),
+                    );
+                }
+                0.4
+            }
         };
         f.last(end);
         Self { f, mv, seed }
@@ -705,8 +761,8 @@ impl MoveSound {
                 want.push(("whoosh", 0.0, 0.03))
             }
             Move::Dash => want.push(("whoosh", 0.0, 0.06)),
-            Move::Grab(Hold::Ledge) | Move::Mantle | Move::Vault => want.push(("grab", 0.0, 0.07)),
-            Move::Grab(_) => want.push(("grab", 0.0, 0.06)),
+            Move::Grab(Hold::Ledge) | Move::Mantle | Move::Vault => want.push(("grab", 0.0, 0.045)),
+            Move::Grab(_) => want.push(("grab", 0.0, 0.04)),
             Move::HardLand | Move::Takedown => want.push(("land", 0.0, 0.12)),
             Move::Roll => want.push(("roll", 0.0, 0.06)),
             Move::WallRun => want.push(("squeak", 0.0, 0.03)),
@@ -852,6 +908,128 @@ impl Sound for WindRush {
     }
 }
 
+/// A zip line ridden: the pulley's wheels rolling and whining along the cable, rising with
+/// the speed, the cable humming. Mono; param `"speed"` (m/s). Plays until stopped.
+pub struct ZipRide {
+    fs: f32,
+    rng: Noise,
+    speed: f32,
+    level: f32,
+    roll: Biquad,
+    hum: Biquad,
+    phase: f32,
+    wobble: f32,
+    n: u32,
+}
+
+impl ZipRide {
+    pub fn new(fs: f32, seed: u64) -> Self {
+        Self {
+            fs,
+            rng: Noise::new(seed ^ 0x2190_11DE),
+            speed: 0.0,
+            level: 0.0,
+            roll: Biquad::bandpass(fs, 500.0, 3.0),
+            hum: Biquad::lowpass(fs, 140.0, 0.8),
+            phase: 0.0,
+            wobble: 1.0,
+            n: 0,
+        }
+    }
+
+    /// Its level at `speed` m/s.
+    pub fn level_at(speed: f32) -> f32 {
+        (0.05 + 0.012 * speed).min(0.3) * (speed / 1.5).min(1.0)
+    }
+}
+
+impl Sound for ZipRide {
+    fn set_param(&mut self, name: &str, value: f32) {
+        if name == "speed" {
+            self.speed = value.max(0.0);
+        }
+    }
+
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let fs = self.fs;
+        let k = 1.0 - (-1.0 / (0.08 * fs)).exp();
+        for o in out.iter_mut() {
+            if self.n == 0 {
+                self.n = (0.01 * fs) as u32;
+                let f = 300.0 + 45.0 * self.speed;
+                self.roll.retune(Biquad::bandpass(fs, f.min(3_000.0), 3.0));
+                // The wheels bumping over the cable's strands.
+                self.wobble = 0.8 + 0.4 * self.rng.range(0.0, 1.0);
+            }
+            self.n -= 1;
+            self.level += (Self::level_at(self.speed) - self.level) * k;
+            let w = self.rng.white();
+            // The whine: the wheels' axle singing, an octave over the roll.
+            let hz = 2.0 * (300.0 + 45.0 * self.speed).min(3_000.0);
+            self.phase = (self.phase + hz / fs).fract();
+            let whine = (self.phase * std::f32::consts::TAU).sin() * 0.25;
+            let y = self.roll.process(w) * 1.6 + whine + self.hum.process(w) * 1.2;
+            *o = y * self.level * self.wobble;
+        }
+        out.len()
+    }
+}
+
+/// The grapple's winch reeling its owner in: a ratchet clicking faster with the speed over a
+/// motor's whirr. Mono; param `"speed"` (m/s). Plays until stopped.
+pub struct GrappleReel {
+    fs: f32,
+    rng: Noise,
+    speed: f32,
+    level: f32,
+    click: Resonator,
+    whirr: Biquad,
+    until: f32,
+}
+
+impl GrappleReel {
+    pub fn new(fs: f32, seed: u64) -> Self {
+        Self {
+            fs,
+            rng: Noise::new(seed ^ 0x6EE1_0001),
+            speed: 0.0,
+            level: 0.0,
+            click: Resonator::new(fs, 2_600.0, 0.004),
+            whirr: Biquad::bandpass(fs, 900.0, 2.0),
+            until: 0.0,
+        }
+    }
+}
+
+impl Sound for GrappleReel {
+    fn set_param(&mut self, name: &str, value: f32) {
+        if name == "speed" {
+            self.speed = value.max(0.0);
+        }
+    }
+
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let fs = self.fs;
+        let k = 1.0 - (-1.0 / (0.05 * fs)).exp();
+        let want = (0.06 + 0.01 * self.speed).min(0.2);
+        let rate = 18.0 + 5.0 * self.speed;
+        for o in out.iter_mut() {
+            self.level += (want - self.level) * k;
+            self.until -= 1.0;
+            let tick = if self.until <= 0.0 {
+                self.until = fs / rate * self.rng.range(0.9, 1.1);
+                1.0
+            } else {
+                0.0
+            };
+            let w = self.rng.white();
+            let y = self.click.process(tick * 1.2) + self.whirr.process(w) * 0.6;
+            *o = y * self.level;
+        }
+        out.len()
+    }
+}
+
 /// Recorded traversal foley (`assets/audio/traversal.json`), by species.
 pub fn takes() -> &'static [TakeFile] {
     static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
@@ -900,7 +1078,18 @@ fn cuts(kind: &str) -> Vec<(&'static TakeFile, Cut)> {
 pub(crate) struct TraversalState {
     /// The wind on the body nearest the listener: which body, its voice.
     wind: Option<(Entity, VoiceId)>,
+    /// The nearest zip line ridden: who, the voice.
+    zip: Option<(Entity, VoiceId)>,
+    /// The nearest grapple reeling in: who, the voice.
+    reel: Option<(Entity, VoiceId)>,
+    /// Those on ladders: who, where they were (height), how far climbed since the last rung.
+    ladders: Vec<(Entity, f64, f64)>,
 }
+
+/// A rung every this far climbed, m.
+const RUNG_M: f64 = 0.3;
+/// At most this many climbers' rungs heard.
+const MOST_LADDERS: usize = 3;
 
 /// Every move near the listener heard, and the wind past the nearest body.
 #[allow(clippy::too_many_arguments)]
@@ -915,6 +1104,12 @@ pub(crate) fn traversal_sounds(
     mut state: Local<TraversalState>,
     physics: Option<Res<PhysicsQueries>>,
     surfaces: Option<Res<SurfaceMaterials>>,
+    riders: Query<(
+        Entity,
+        &AnimationParams,
+        &GlobalTransform,
+        Option<&LocomotionState>,
+    )>,
 ) {
     let enabled = audio.is_running() && settings.traversal;
     let listener = audio.listener_position();
@@ -1005,6 +1200,118 @@ pub(crate) fn traversal_sounds(
             state.wind = Some((e, id));
         }
     }
+    // Zip lines ridden, grapples reeling in, ladders climbed.
+    let nearest = |param: &str| {
+        riders
+            .iter()
+            .filter(|(_, p, ..)| p.get(param) > 0.5)
+            .map(|(e, _, t, l)| {
+                let at = t.translation();
+                (
+                    e,
+                    at,
+                    at.distance(listener),
+                    l.map_or(0.0, |l| l.velocity.length()),
+                )
+            })
+            .filter(|r| r.2 < REACH_M as f64)
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+    };
+    let st = &mut *state;
+    for (param, slot) in [("zipline", &mut st.zip), ("grapple", &mut st.reel)] {
+        let on = if enabled { nearest(param) } else { None };
+        match (*slot, on) {
+            (Some((e, id)), Some((o, _, _, v))) if e == o && audio.is_playing(id) => {
+                audio.set_param(id, "speed", v);
+            }
+            (Some((_, id)), _) => {
+                audio.stop(id, 0.25);
+                *slot = None;
+            }
+            _ => {}
+        }
+        if slot.is_none()
+            && let Some((e, at, d, v)) = on
+        {
+            let sound: Box<dyn Sound> = if param == "zipline" {
+                let mut z = ZipRide::new(fs, audio.next_seed());
+                z.set_param("speed", v);
+                Box::new(z)
+            } else {
+                let mut r = GrappleReel::new(fs, audio.next_seed());
+                r.set_param("speed", v);
+                Box::new(r)
+            };
+            let near = if d < OWN_BODY_M {
+                (d as f32).max(1.0)
+            } else {
+                1.0
+            };
+            let id = audio.play_boxed(
+                sound,
+                PlayOptions::at(at + DVec3::Y * 1.9)
+                    .range(near, REACH_M)
+                    .follow(e)
+                    .fade_in(0.1),
+            );
+            if !id.is_none() {
+                cues.write(AudioCue {
+                    voice: id,
+                    position: Some(at),
+                    name: if param == "zipline" {
+                        "move.zip_ride"
+                    } else {
+                        "move.reel"
+                    }
+                    .into(),
+                    loudness: 0.2,
+                });
+                *slot = Some((e, id));
+            }
+        }
+    }
+    let mut climbing: Vec<(f64, Entity, DVec3)> = riders
+        .iter()
+        .filter(|(_, p, ..)| enabled && p.get("ladder") > 0.5)
+        .map(|(e, _, t, _)| (t.translation().distance(listener), e, t.translation()))
+        .filter(|c| c.0 < REACH_M as f64)
+        .collect();
+    climbing.sort_by(|a, b| a.0.total_cmp(&b.0));
+    climbing.truncate(MOST_LADDERS);
+    let mut ladders = Vec::new();
+    for (d, e, at) in climbing {
+        let (last, mut climbed) = state
+            .ladders
+            .iter()
+            .find(|l| l.0 == e)
+            .map_or((at.y, 0.0), |l| (l.1, l.2));
+        climbed += (at.y - last).abs();
+        if climbed >= RUNG_M {
+            climbed = 0.0;
+            let sound = MoveSound::new(fs, Move::Rung, 75.0, e.to_bits(), audio.next_seed());
+            let near = if d < OWN_BODY_M {
+                (d as f32).max(1.0)
+            } else {
+                1.0
+            };
+            let id = audio.play(
+                sound,
+                PlayOptions::at(at + DVec3::Y * Move::Rung.height() as f64)
+                    .range(near, REACH_M)
+                    .reverb(0.3),
+            );
+            if !id.is_none() {
+                cues.write(AudioCue {
+                    voice: id,
+                    position: Some(at),
+                    name: Move::Rung.cue().into(),
+                    loudness: 0.1,
+                });
+            }
+        }
+        ladders.push((e, at.y, climbed));
+    }
+    state.ladders = ladders;
 }
 
 #[cfg(test)]
@@ -1067,6 +1374,11 @@ mod tests {
             "line_step",
             "step_down",
             "perfect",
+            "ledge_hop",
+            "pole_grab",
+            "pole_swing",
+            "ladder_exit",
+            "zip_release",
         ] {
             let mv = Move::of(name).unwrap();
             let x = render(&mut MoveSound::new(FS, mv, 75.0, 3, 9), 3.0);
@@ -1119,6 +1431,20 @@ mod tests {
             1.0,
         ));
         assert!(hard > soft * 2.0, "{hard} vs {soft}");
+    }
+
+    #[test]
+    fn a_zip_line_whines_higher_and_louder_as_it_speeds_up() {
+        let mut z = ZipRide::new(FS, 1);
+        z.set_param("speed", 4.0);
+        let slow = rms(&render(&mut z, 1.0)[24_000..]);
+        z.set_param("speed", 16.0);
+        let fast = rms(&render(&mut z, 1.0)[24_000..]);
+        assert!(fast > slow * 1.5 && slow > 0.005, "{fast} vs {slow}");
+        let mut r = GrappleReel::new(FS, 2);
+        r.set_param("speed", 10.0);
+        let x = render(&mut r, 1.0);
+        assert!(rms(&x) > 0.005 && x.iter().all(|v| v.abs() < 1.0));
     }
 
     #[test]

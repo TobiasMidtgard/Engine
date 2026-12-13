@@ -3850,3 +3850,59 @@ fn climbing_faces_and_walking_lines_are_heard() {
         assert_eq!(heard(&mut app, name), vec![cue.to_string()], "{name}");
     }
 }
+
+#[test]
+fn a_zip_line_ride_whines_until_let_go_and_a_ladder_knocks_rung_by_rung() {
+    use engine_world::LocomotionState;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 3.0)));
+    let runner = app
+        .world
+        .spawn((
+            LocomotionState::default(),
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, 0.0),
+        ))
+        .id();
+    let heard = |app: &mut App| -> Vec<String> {
+        app.update();
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("move."))
+            .map(|c| c.name.clone())
+            .collect()
+    };
+    app.world
+        .get_mut::<AnimationParams>(runner)
+        .unwrap()
+        .set("zipline", 1.0);
+    assert_eq!(heard(&mut app), vec!["move.zip_ride"]);
+    assert!(heard(&mut app).is_empty(), "one ride");
+    let voices = app.world.resource::<Audio>().voice_count();
+    app.world
+        .get_mut::<AnimationParams>(runner)
+        .unwrap()
+        .set("zipline", 0.0);
+    for _ in 0..30 {
+        app.update();
+    }
+    assert!(app.world.resource::<Audio>().voice_count() < voices);
+    // Up a ladder, 1.5 m: five rungs.
+    app.world
+        .get_mut::<AnimationParams>(runner)
+        .unwrap()
+        .set("ladder", 1.0);
+    let mut rungs = 0;
+    for _ in 0..120 {
+        app.world
+            .get_mut::<Transform>(runner)
+            .unwrap()
+            .translation
+            .y += 1.5 / 120.0;
+        rungs += heard(&mut app).iter().filter(|c| *c == "move.rung").count();
+    }
+    assert!((4..=5).contains(&rungs), "rungs {rungs}");
+}
