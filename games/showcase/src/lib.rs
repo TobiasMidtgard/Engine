@@ -52,6 +52,7 @@ pub mod landscape;
 mod loops;
 mod meshgen;
 mod npc_roads;
+pub mod outbuilding;
 mod pack;
 mod paddock;
 mod paint_cache;

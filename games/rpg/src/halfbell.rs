@@ -139,6 +139,7 @@ pub fn build(world: &mut World) {
         bunkhouse(&mut b);
         lockup(&mut b);
         work(&mut b);
+        walls_and_roofs(&mut b);
         b.c.spawn((
             Name::new(HALFBELL_NAME),
             Transform::from_translation(site.at(HALFBELL)),
@@ -185,20 +186,6 @@ fn yard(b: &mut Builder) {
         stone(),
         None,
     );
-    // Coping stones along the wall tops.
-    for (lo, hi) in [
-        (
-            [-YX - t - 0.05, WALL_H, -YZ - t - 0.05],
-            [YX + t + 0.05, WALL_H + 0.12, -YZ + 0.05],
-        ),
-        (
-            [-YX - t - 0.05, WALL_H, YZ - 0.05],
-            [YX + t + 0.05, WALL_H + 0.12, YZ + t + 0.05],
-        ),
-        ([YX - 0.05, WALL_H, -YZ], [YX + t + 0.05, WALL_H + 0.12, YZ]),
-    ] {
-        b.deco("halfbell coping", lo, hi, flags());
-    }
     // The yard's floor: packed earth with setts down the middle from the gate.
     b.deco(
         "halfbell setts",
@@ -374,19 +361,6 @@ fn gate(b: &mut Builder) {
         [x + 0.4, 4.0, 3.1],
         timber(),
     );
-    // A small tiled roof over the beam, both pitches.
-    for s in [-1.0_f32, 1.0] {
-        prop(
-            b.c,
-            "halfbell gate roof",
-            Transform::from_translation(b.p(x + f64::from(s) * 0.45, 4.35, 0.0))
-                .with_rotation(b.turn() * Quat::from_rotation_z(-s * 0.6)),
-            Shape::Cuboid {
-                size: [1.2, 0.08, 7.0],
-            },
-            roof_tiles(),
-        );
-    }
     // The half bell: a bronze bell on a bracket over the road side of the gate, its other half
     // long gone (a dark, broken face), and its rope.
     let bell = b.p(x - 0.9, 3.0, -1.4);
@@ -823,12 +797,14 @@ fn stable(b: &mut Builder) {
     let n = 6;
     for k in 0..=n {
         let x = x0 + (x1 - x0) * f64::from(k) / f64::from(n);
-        b.bx(
+        // Drawn by the yard's timber (`walls_and_roofs`); the box stays as the solid.
+        let post = b.bx(
             "halfbell stable post",
             [x - 0.1, 0.0, front - 0.1],
             [x + 0.1, 3.0, front + 0.1],
             timber(),
         );
+        b.c.entity(post).remove::<MeshRenderer>();
     }
     for x in [x0, x1] {
         b.wall(
@@ -843,36 +819,6 @@ fn stable(b: &mut Builder) {
             Some(STABLE),
         );
     }
-    b.deco(
-        "halfbell stable plate",
-        [x0, 2.9, front - 0.12],
-        [x1, 3.1, front + 0.12],
-        timber(),
-    );
-    // The lean-to roof from the wall top down over the posts.
-    let (h_back, h_front) = (WALL_H + 1.3, 3.1);
-    let run = back + WALL_T - front + 0.8;
-    let a = ((h_back - h_front) / run).atan() as f32;
-    prop(
-        b.c,
-        "halfbell stable roof",
-        Transform::from_translation(b.p(
-            (x0 + x1) * 0.5,
-            (h_back + h_front) * 0.5 + 0.1,
-            front - 0.8 + run * 0.5,
-        ))
-        .with_rotation(b.turn() * Quat::from_rotation_x(a)),
-        Shape::Cuboid {
-            size: [(x1 - x0) as f32 + 0.6, 0.12, run as f32 / a.cos() + 0.2],
-        },
-        roof_tiles(),
-    );
-    b.deco(
-        "halfbell stable back",
-        [x0, WALL_H, back],
-        [x1, h_back, back + WALL_T],
-        boards(),
-    );
     // Stalls: low board partitions, a manger at the back of each, straw on the floor.
     for k in 1..n {
         let x = x0 + (x1 - x0) * f64::from(k) / f64::from(n);
@@ -993,24 +939,6 @@ fn bunkhouse(b: &mut Builder) {
         [x0 + t * 0.5, h - 0.04, z0],
         [x1, h, z1],
         boards(),
-    );
-    // A lean-to roof from the common house's end wall down over the yard wall.
-    let (y_hi, y_lo) = (3.25, 2.8);
-    let run = z1 + t - (z0 - WALL_T);
-    let a = ((y_hi - y_lo) / run).atan() as f32;
-    prop(
-        b.c,
-        "halfbell bunkhouse roof",
-        Transform::from_translation(b.p(
-            (x0 + x1) * 0.5 + 0.2,
-            (y_hi + y_lo) * 0.5 + 0.07,
-            (z1 + t + z0 - WALL_T) * 0.5,
-        ))
-        .with_rotation(b.turn() * Quat::from_rotation_x(-a)),
-        Shape::Cuboid {
-            size: [(x1 - x0) as f32 + 1.4, 0.14, run as f32 + 0.3],
-        },
-        roof_tiles(),
     );
     // The bunks, heads to the south wall; a peg rail over them.
     for k in 0..BUNK_COUNT {
@@ -1147,24 +1075,6 @@ fn lockup(b: &mut Builder) {
         [x0, h - 0.04, z0],
         [x1, h, z1],
         boards(),
-    );
-    // A lean-to roof from over the yard wall down to the front.
-    let (y_hi, y_lo) = (3.05, 2.8);
-    let run = z1 + t - (z0 - WALL_T);
-    let a = ((y_hi - y_lo) / run).atan() as f32;
-    prop(
-        b.c,
-        "halfbell lockup roof",
-        Transform::from_translation(b.p(
-            (x0 + x1) * 0.5,
-            (y_hi + y_lo) * 0.5 + 0.07,
-            (z1 + t + z0 - WALL_T) * 0.5,
-        ))
-        .with_rotation(b.turn() * Quat::from_rotation_x(-a)),
-        Shape::Cuboid {
-            size: [(x1 - x0 + 2.0 * t) as f32 + 0.3, 0.14, run as f32 + 0.3],
-        },
-        roof_tiles(),
     );
     // The bars from wall to wall, with the cell's barred door among them.
     let iron = || {
@@ -1505,6 +1415,249 @@ fn work(b: &mut Builder) {
             YARD,
         );
     }
+}
+
+/// The yard's stonework and roofs, drawn in the village's materials round the solids the
+/// builders above put down: coursed rubble faces and coping on the yard walls, the gate's
+/// piers, the bunkhouse and the lockup; tiled lean-to roofs on the stable (open beneath, on
+/// its rafters), the bunkhouse and the lockup, a little ridged roof over the gate; the
+/// stable's posts, braces and plate, its boarded ends and the boards over the wall behind it.
+fn walls_and_roofs(b: &mut Builder) {
+    use showcase::outbuilding::{
+        self as ob, BoardWall, Kit, LeanRoof, PostRow, RoofTop, RubbleWall,
+    };
+    use std::f32::consts::FRAC_PI_2;
+    let mut k = Kit::new();
+    // Each shell stands 2.5 cm outside the solid wall it dresses.
+    let shell = |t: f64| t as f32 + 0.05;
+    let (yx, yz, wt, wh) = (YX as f32, YZ as f32, WALL_T as f32, WALL_H as f32);
+    let along_x = |k: &mut Kit, x: f32, z: f32, w: &RubbleWall| {
+        k.place(ob::at(Vec3::new(x, 0.0, z), 0.0), |k| ob::rubble_wall(k, w));
+    };
+    // Turned so the wall runs toward +Z: its +Z face looks toward -X.
+    let along_z = |k: &mut Kit, x: f32, z: f32, w: &RubbleWall| {
+        k.place(ob::at(Vec3::new(x, 0.0, z), -FRAC_PI_2), |k| {
+            ob::rubble_wall(k, w);
+        });
+    };
+    // Where the lean-to roofs' rafters run: (eaves z, y) to (top z, y), and their height at z.
+    let line =
+        |e: (f32, f32), t: (f32, f32)| move |z: f32| e.1 + (z - e.0) * (t.1 - e.1) / (t.0 - e.0);
+    let stable_roof = ((6.0, 3.15), (11.72, 4.27));
+    let bunk_roof = ((-yz - wt - 0.35, 2.72), (HOUSE_Z.0 as f32 - 0.27, 3.3));
+    let lockup_roof = ((-yz - wt - 0.35, 2.72), (-7.6, 3.15));
+    let sline = line(stable_roof.0, stable_roof.1);
+    let bline = line(bunk_roof.0, bunk_roof.1);
+    let lline = line(lockup_roof.0, lockup_roof.1);
+    let house_z = (
+        HOUSE_Z.0 as f32 - HOUSE_T as f32 * 0.5,
+        HOUSE_Z.1 as f32 + HOUSE_T as f32 * 0.5,
+    );
+
+    // The yard walls: the long south and north walls run through the corners, their ends
+    // dressed; the east and west walls stand between them.
+    let t = shell(WALL_T);
+    for (z, seed) in [(-yz - wt * 0.5, 1), (yz + wt * 0.5, 2)] {
+        let mut w = RubbleWall::new(2.0 * (yx + wt) + 0.05, t, wh, 0x4a1f_0000 + seed);
+        w.ends = [true, true];
+        w.coping = true;
+        along_x(&mut k, 0.0, z, &w);
+    }
+    let xw = -yx - wt * 0.5;
+    for (z0, z1, seed) in [(-yz, -3.1, 3), (3.1, yz, 4)] {
+        let mut w = RubbleWall::new(z1 - z0, t, wh, 0x4a1f_0000 + seed);
+        w.coping = true;
+        along_z(&mut k, xw, (z0 + z1) * 0.5, &w);
+    }
+    let xe = yx + wt * 0.5;
+    // East: under the bunkhouse's roof it rises with it; along the common house only its
+    // outer face shows.
+    let (b0, b1) = (-yz, house_z.0);
+    let mut w = RubbleWall::new(b1 - b0, t, wh, 0x4a1f_0005);
+    w.top = (bline(b0), bline(b1));
+    along_z(&mut k, xe, (b0 + b1) * 0.5, &w);
+    let mut w = RubbleWall::new(house_z.1 - house_z.0, t, wh, 0x4a1f_0006);
+    w.faces = [false, true];
+    w.coping = true;
+    along_z(&mut k, xe, (house_z.0 + house_z.1) * 0.5, &w);
+    let mut w = RubbleWall::new(yz - house_z.1, t, wh, 0x4a1f_0007);
+    w.coping = true;
+    along_z(&mut k, xe, (house_z.1 + yz) * 0.5, &w);
+
+    // The gate: its piers, and a ridged roof over the beam.
+    for (z, seed) in [(-2.65, 8), (2.65, 9)] {
+        let mut w = RubbleWall::new(0.95, 1.15, 4.0, 0x4a1f_0000 + seed);
+        w.ends = [true, true];
+        w.coping = true;
+        along_z(&mut k, xw, z, &w);
+    }
+    for (yaw, top_edge) in [(-FRAC_PI_2, RoofTop::Ridge), (FRAC_PI_2, RoofTop::Open)] {
+        k.place(ob::at(Vec3::new(xw, 0.0, 0.0), yaw), |k| {
+            ob::lean_roof(
+                k,
+                &LeanRoof {
+                    x: (-3.45, 3.45),
+                    eaves: Vec2::new(0.85, 4.14),
+                    top: Vec2::new(0.0, 4.62),
+                    rafters: true,
+                    top_edge,
+                    seed: 0x4a1f_0010,
+                },
+            );
+        });
+    }
+
+    // The stable: posts on pads under a braced plate, boarded ends up to the roof, boards
+    // over the wall behind, the roof open on its rafters beneath.
+    let (sx0, sx1) = (STABLE_X.0 as f32, STABLE_X.1 as f32);
+    let front = STABLE_FRONT as f32;
+    k.place(ob::at(Vec3::new(0.0, 0.0, front), 0.0), |k| {
+        ob::post_row(
+            k,
+            &PostRow {
+                xs: (0..=6)
+                    .map(|i| sx0 + (sx1 - sx0) * i as f32 / 6.0)
+                    .collect(),
+                y_top: sline(front),
+                post: 0.22,
+                plate: Vec2::new(0.22, 0.26),
+                braces: true,
+                seed: 0x4a1f_0011,
+            },
+        );
+    });
+    ob::lean_roof(
+        &mut k,
+        &LeanRoof {
+            x: (sx0 - 0.3, sx1 + 0.3),
+            eaves: Vec2::from(stable_roof.0),
+            top: Vec2::from(stable_roof.1),
+            rafters: true,
+            top_edge: RoofTop::Board,
+            seed: 0x4a1f_0012,
+        },
+    );
+    let back = yz;
+    for (x, yaw, seed) in [(sx0, -FRAC_PI_2, 13), (sx1, FRAC_PI_2, 14)] {
+        // Turned a quarter either way, so each end's battens face out; the slope follows.
+        let flip = yaw > 0.0;
+        for (z0, z1, bottom) in [(front, back, 0.0), (back, back + wt, wh + 0.12)] {
+            let (ta, tb) = (sline(z0), sline(z1));
+            k.place(ob::at(Vec3::new(x, 0.0, (z0 + z1) * 0.5), yaw), |k| {
+                ob::board_wall(
+                    k,
+                    &BoardWall {
+                        len: z1 - z0,
+                        t: 0.13,
+                        bottom,
+                        top: if flip { (tb, ta) } else { (ta, tb) },
+                        faces: [true, true],
+                        seed: 0x4a1f_0000 + seed,
+                    },
+                );
+            });
+        }
+    }
+    for (faces, z_face) in [
+        ([false, true], back - 0.04),
+        ([true, false], back + wt + 0.04),
+    ] {
+        let top = sline(z_face);
+        k.place(
+            ob::at(Vec3::new((sx0 + sx1) * 0.5, 0.0, back + wt * 0.5), 0.0),
+            |k| {
+                ob::board_wall(
+                    k,
+                    &BoardWall {
+                        len: sx1 - sx0,
+                        t,
+                        bottom: wh + 0.1,
+                        top: (top, top),
+                        faces,
+                        seed: 0x4a1f_0015,
+                    },
+                );
+            },
+        );
+    }
+
+    // The bunkhouse: its front onto the yard with the door and the window, its roof from
+    // the common house's end down over the yard wall.
+    let x0 = HOUSE_X.0 as f32;
+    let (z0, z1) = (-yz, house_z.0);
+    let mid = (z0 + z1) * 0.5;
+    let mut w = RubbleWall::new(z1 - z0, 0.55, 2.75, 0x4a1f_0016);
+    w.faces = [true, false];
+    w.top = (bline(z0), bline(z1));
+    w.holes = vec![
+        [-10.4 - mid, -9.4 - mid, 1.0, 1.9],
+        [-8.6 - mid, -7.5 - mid, 0.0, 2.1],
+    ];
+    along_z(&mut k, x0, mid, &w);
+    ob::lean_roof(
+        &mut k,
+        &LeanRoof {
+            x: (x0 - 0.45, yx + wt + 0.3),
+            eaves: Vec2::from(bunk_roof.0),
+            top: Vec2::from(bunk_roof.1),
+            rafters: false,
+            top_edge: RoofTop::Wall,
+            seed: 0x4a1f_0017,
+        },
+    );
+
+    // The lockup: three walls (the yard wall its back), the door in the front, its roof
+    // falling over the yard wall to the road.
+    let (lx0, lx1) = (LOCKUP_X.0 as f32, LOCKUP_X.1 as f32);
+    let lt = 0.45;
+    let zf = LOCKUP_FRONT as f32 + lt * 0.5;
+    let door_x = (lx0 + BARS_X as f32) * 0.5;
+    let cx = (lx0 + lx1) * 0.5;
+    let mut w = RubbleWall::new(
+        lx1 - lx0 + 2.0 * lt + 0.05,
+        lt + 0.05,
+        lline(zf + lt * 0.5) - 0.01,
+        0x4a1f_0018,
+    );
+    w.faces = [true, false];
+    w.ends = [true, true];
+    w.holes = vec![[door_x - 0.5 - cx, door_x + 0.5 - cx, 0.0, 2.0]];
+    along_x(&mut k, cx, zf, &w);
+    let (s0, s1) = (-yz, LOCKUP_FRONT as f32 + lt);
+    for (x, faces, seed) in [
+        (lx0 - lt * 0.5, [true, false], 0x4a1f_0019),
+        (lx1 + lt * 0.5, [false, true], 0x4a1f_001a),
+    ] {
+        let mut w = RubbleWall::new(s1 - s0, lt + 0.05, 2.75, seed);
+        w.faces = faces;
+        w.top = (lline(s0), lline(s1));
+        along_z(&mut k, x, (s0 + s1) * 0.5, &w);
+    }
+    ob::lean_roof(
+        &mut k,
+        &LeanRoof {
+            x: (lx0 - lt - 0.3, lx1 + lt + 0.3),
+            eaves: Vec2::from(lockup_roof.0),
+            top: Vec2::from(lockup_roof.1),
+            rafters: false,
+            top_edge: RoofTop::Board,
+            seed: 0x4a1f_001b,
+        },
+    );
+
+    b.c.spawn((
+        Name::new("halfbell stonework"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 1,
+                roof: 5,
+                slate: false,
+            },
+        },
+    ));
 }
 
 #[cfg(test)]

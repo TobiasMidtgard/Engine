@@ -209,7 +209,7 @@ impl Mb {
     }
 
     /// Polygon (convex, or fan-able from its first point), flat shaded, front toward `facing`.
-    fn poly(&mut self, pts: &[Vec3], uvs: &[Vec2], cols: &[Vec3], facing: Vec3) {
+    pub(crate) fn poly(&mut self, pts: &[Vec3], uvs: &[Vec2], cols: &[Vec3], facing: Vec3) {
         if pts.len() < 3 {
             return;
         }
