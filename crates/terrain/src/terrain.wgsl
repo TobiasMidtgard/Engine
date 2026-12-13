@@ -3051,6 +3051,48 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
         let h0 = rill_height(tp, down);
         n = bump(n, dp1, dp2, (rill_height(tp + dp1, down) - h0) * rill_k, (rill_height(tp + dp2, down) - h0) * rill_k);
     }
+    // Dry grassland (savanna, steppe, sun-bleached downs) is dotted with shrubs and tussocks a
+    // meter or a few across, dark against the straw: from a town builder's camera that dotting
+    // is what makes it read as dry country and not a smooth yellow cloth. One bush at most per
+    // 7 m cell, lumpy edged; past a pixel of half a meter the dots blend to their average.
+    let grass_rg = col[M_GRASS].r / max(col[M_GRASS].g, 1e-3);
+    let scrub_dry = max(smoothstep(0.8, 1.2, grass_rg), smoothstep(0.32, 0.12, moisture) * smoothstep(0.6, 0.9, grass_rg));
+    let scrub_k = scrub_dry * saturate(w[M_GRASS] * 1.5) * vegetation * (1.0 - ocean) * (1.0 - saturate(pw[4] * 2.0))
+        * (1.0 - smoothstep(2.0, 8.0, pixel));
+    if (scrub_k > 0.0 && !map) {
+        let q = tp.xz / 6.0;
+        let g = floor(q);
+        let f = q - g;
+        // Thickets along the draws and on damp ground, open stretches between.
+        let dense = 0.08 + 0.62 * smoothstep(0.4, 0.7, patch_v + (macro_v - 0.5) * 0.4 + gully * 0.35 - crest * 0.2);
+        let here = step(1.0 - dense, hash13(vec3<f32>(g.x, 913.0, g.y)));
+        let c = vec2<f32>(hash13(vec3<f32>(g.x, 17.0, g.y)), hash13(vec3<f32>(g.x, 29.0, g.y))) * 0.36 + 0.32;
+        let rr = hash13(vec3<f32>(g.x, 41.0, g.y));
+        let r = 0.05 + 0.15 * rr * rr;
+        // Two lobes and a ragged outline, never a disc.
+        let c2 = c + (vec2<f32>(hash13(vec3<f32>(g.x, 53.0, g.y)), hash13(vec3<f32>(g.x, 67.0, g.y))) - 0.5) * r * 1.3;
+        let wob = ((tile_fbm(tp + 71.0, 1.0 / 0.9, 2) - 0.5) * 0.8 + (detail_n - 0.5) * 0.3) * fine_fade;
+        let v1 = (f - c) / r;
+        let v2 = (f - c2) / (r * 0.8);
+        let v = select(v2, v1, dot(v1, v1) < dot(v2, v2));
+        let d = length(v) + wob;
+        let bush = here * (1.0 - smoothstep(0.7, 1.0, d));
+        // Its shadow on the ground, away from the sun.
+        let sun_g = frame.sun_dir.xz / max(frame.sun_dir.y, 0.3);
+        let fs = f + sun_g * r * 0.8;
+        let ds = min(length((fs - c) / r), length((fs - c2) / (r * 0.8))) + wob;
+        let shadow = here * (1.0 - smoothstep(0.6, 1.0, ds)) * (1.0 - bush);
+        let vis = 1.0 - smoothstep(0.3, 0.9, pixel);
+        let cover = mix(dense * 0.07, bush, vis);
+        let tone = hash13(vec3<f32>(g.x, 83.0, g.y));
+        let shrub = mix(vec3<f32>(0.03, 0.05, 0.012), vec3<f32>(0.06, 0.07, 0.022), tone);
+        albedo = mix(albedo, albedo * 0.5, shadow * vis * scrub_k * 0.85);
+        albedo = mix(albedo, shrub, cover * scrub_k * 0.9);
+        // A rounded crown: lit on its sunny side, dark on the other.
+        let dome = normalize(up + (vec3<f32>(v.x, 0.0, v.y)) * 0.6);
+        n = normalize(mix(n, dome, bush * vis * scrub_k * 0.85));
+        roughness = mix(roughness, 0.8, cover * scrub_k);
+    }
     // Trodden earth (the painted dirt of a road, a lane or a yard) is never one flat tone:
     // mottled by damp and dust a meter or a few across, darker and richer where it meets the
     // turf (humus, bruised grass), scuffed into shallow heel marks and hollows up close.
