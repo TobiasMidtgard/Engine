@@ -1,0 +1,250 @@
+{
+ "_about": "Rooftop takes (engine_audio::roofs): roof_step, tile_slide, tile_break, pigeon_flush. Cut by scratchpad roofs/cut_roofs.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "roof_step",
+   "calls": [
+    "roof_step"
+   ],
+   "file": "audio/foley/roofs/rightpurdy_tile_clack_243516.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 3.27,
+     "end": 3.75,
+     "rms": 0.0173
+    },
+    {
+     "start": 4.77,
+     "end": 5.15,
+     "rms": 0.03321
+    },
+    {
+     "start": 11.07,
+     "end": 11.6,
+     "rms": 0.0732
+    },
+    {
+     "start": 13.27,
+     "end": 13.65,
+     "rms": 0.04345
+    },
+    {
+     "start": 16.72,
+     "end": 17.2,
+     "rms": 0.02971
+    },
+    {
+     "start": 17.97,
+     "end": 18.35,
+     "rms": 0.03661
+    },
+    {
+     "start": 18.77,
+     "end": 19.2,
+     "rms": 0.04973
+    }
+   ]
+  },
+  {
+   "species": "tile_slide",
+   "calls": [
+    "tile_slide"
+   ],
+   "file": "audio/foley/roofs/kinoton_tile_scrape_352829.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 1.8,
+     "rms": 0.12394
+    },
+    {
+     "start": 2.0,
+     "end": 3.6,
+     "rms": 0.11364
+    },
+    {
+     "start": 4.0,
+     "end": 5.6,
+     "rms": 0.16006
+    },
+    {
+     "start": 5.6,
+     "end": 7.2,
+     "rms": 0.17689
+    }
+   ]
+  },
+  {
+   "species": "tile_slide",
+   "calls": [
+    "tile_slide"
+   ],
+   "file": "audio/foley/roofs/rightpurdy_tile_clack_243516.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 7.27,
+     "end": 7.95,
+     "rms": 0.02675
+    }
+   ]
+  },
+  {
+   "species": "tile_break",
+   "calls": [
+    "tile_break"
+   ],
+   "file": "audio/foley/roofs/clearwavsound_tile_break_540336.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.4,
+     "rms": 0.07161
+    }
+   ]
+  },
+  {
+   "species": "tile_break",
+   "calls": [
+    "tile_break"
+   ],
+   "file": "audio/foley/roofs/clearwavsound_tile_break_540337.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.7,
+     "rms": 0.04183
+    }
+   ]
+  },
+  {
+   "species": "tile_break",
+   "calls": [
+    "tile_break"
+   ],
+   "file": "audio/foley/roofs/clearwavsound_tile_break_540339.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 2.0,
+     "rms": 0.0421
+    }
+   ]
+  },
+  {
+   "species": "tile_break",
+   "calls": [
+    "tile_break"
+   ],
+   "file": "audio/foley/roofs/kinoton_tile_break_399080.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 2.0,
+     "rms": 0.02475
+    },
+    {
+     "start": 2.85,
+     "end": 5.0,
+     "rms": 0.03482
+    },
+    {
+     "start": 5.75,
+     "end": 8.0,
+     "rms": 0.03101
+    },
+    {
+     "start": 8.75,
+     "end": 10.8,
+     "rms": 0.02338
+    }
+   ]
+  },
+  {
+   "species": "tile_break",
+   "calls": [
+    "tile_break"
+   ],
+   "file": "audio/foley/roofs/wim_tile_break_25065.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 2.9,
+     "rms": 0.01613
+    }
+   ]
+  },
+  {
+   "species": "pigeon_flush",
+   "calls": [
+    "pigeon_flush"
+   ],
+   "file": "audio/foley/roofs/glaneurdesons_pigeons_104954.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.75,
+     "rms": 0.02413
+    }
+   ]
+  },
+  {
+   "species": "pigeon_flush",
+   "calls": [
+    "pigeon_flush"
+   ],
+   "file": "audio/foley/roofs/hopesounds_pigeons_499570.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 2.4,
+     "rms": 0.01351
+    },
+    {
+     "start": 3.05,
+     "end": 4.1,
+     "rms": 0.02028
+    }
+   ]
+  },
+  {
+   "species": "pigeon_flush",
+   "calls": [
+    "pigeon_flush"
+   ],
+   "file": "audio/foley/roofs/hopesounds_pigeons_499679.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.3,
+     "rms": 0.04015
+    }
+   ]
+  },
+  {
+   "species": "pigeon_flush",
+   "calls": [
+    "pigeon_flush"
+   ],
+   "file": "audio/foley/roofs/zabuhailo_pigeons_242405.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 2.5,
+     "rms": 0.02849
+    }
+   ]
+  }
+ ]
+}

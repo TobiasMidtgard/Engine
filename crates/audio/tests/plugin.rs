@@ -4858,3 +4858,130 @@ fn a_sprint_leaves_you_breathing_hard_until_you_get_your_wind_back() {
     assert_eq!(resting.last().map(String::as_str), Some("winded.recover"));
     assert!(heard(&mut app, 10.0).is_empty(), "and then quiet");
 }
+
+/// A gabled roof over x < 0 (ridge 9 m along x, eaves 6 m at z = ±4) and a street at y = 0.
+struct Gable(engine_world::SurfaceId);
+
+impl Gable {
+    fn roof_y(x: f64, z: f64) -> Option<f64> {
+        (x < 0.0 && z.abs() <= 4.0).then(|| 9.0 - 0.75 * z.abs())
+    }
+}
+
+impl engine_world::physics::PhysicsQuery for Gable {
+    fn raycast(
+        &self,
+        origin: DVec3,
+        dir: Vec3,
+        max_distance: f32,
+        filter: &engine_world::physics::QueryFilter,
+    ) -> Option<engine_world::physics::Hit> {
+        if dir.y > -0.9 {
+            return None;
+        }
+        let roof = Entity::from_raw_u32(7).unwrap();
+        let street = Entity::from_raw_u32(8).unwrap();
+        let (entity, y, normal) = match Self::roof_y(origin.x, origin.z) {
+            Some(y) if origin.y >= y && !filter.exclude.contains(&roof) => (
+                roof,
+                y,
+                Vec3::new(0.0, 1.0, 0.75 * origin.z.signum() as f32).normalize(),
+            ),
+            _ if origin.y >= 0.0 && !filter.exclude.contains(&street) => (street, 0.0, Vec3::Y),
+            _ => return None,
+        };
+        let distance = (origin.y - y) as f32;
+        (distance <= max_distance).then(|| engine_world::physics::Hit {
+            entity,
+            point: DVec3::new(origin.x, y, origin.z),
+            normal,
+            distance,
+            surface: self.0,
+        })
+    }
+    fn shapecast(
+        &self,
+        _: &engine_world::physics::ColliderShape,
+        _: DVec3,
+        _: Quat,
+        _: Vec3,
+        _: f32,
+        _: &engine_world::physics::QueryFilter,
+    ) -> Option<engine_world::physics::Hit> {
+        None
+    }
+    fn overlap(
+        &self,
+        _: &engine_world::physics::ColliderShape,
+        _: DVec3,
+        _: Quat,
+        _: &engine_world::physics::QueryFilter,
+        _: &mut Vec<Entity>,
+    ) {
+    }
+    fn closest_point(
+        &self,
+        _: DVec3,
+        _: f32,
+        _: &engine_world::physics::QueryFilter,
+    ) -> Option<engine_world::physics::Hit> {
+        None
+    }
+}
+
+#[test]
+fn tiles_clack_on_a_roof_and_a_hard_landing_sends_one_down_to_the_street() {
+    let mut app = app();
+    let rock = app
+        .world
+        .resource::<SurfaceMaterials>()
+        .id_or_default("rock");
+    app.insert_resource(engine_world::physics::PhysicsQueries(std::sync::Arc::new(
+        Gable(rock),
+    )));
+    app.world.spawn((
+        AudioListener::default(),
+        Transform::from_xyz(-2.0, 10.0, 0.0),
+    ));
+    let runner = app.world.spawn(Transform::from_xyz(-1.0, 8.25, 1.0)).id();
+    let land = |app: &mut App, at: DVec3, load: f32| {
+        app.world.write_message(GroundContact {
+            position: at,
+            normal: Vec3::Y,
+            size: [0.11, 0.28],
+            yaw: 0.0,
+            load_kg: load,
+            speed: 1.0,
+            kind: ContactKind::Foot,
+            surface: Some(rock),
+            entity: Some(runner),
+        });
+    };
+    let heard = |app: &mut App, frames: usize| -> Vec<String> {
+        let mut all = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            all.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("roofs."))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        all
+    };
+    app.update();
+    land(&mut app, DVec3::new(-1.0, 8.25, 1.0), 75.0);
+    assert!(heard(&mut app, 2).contains(&"roofs.tile".to_string()));
+    // The same stone underfoot in the street is no roof.
+    land(&mut app, DVec3::new(3.0, 0.0, 1.0), 75.0);
+    assert!(heard(&mut app, 2).is_empty());
+    let mut all = Vec::new();
+    for _ in 0..8 {
+        land(&mut app, DVec3::new(-1.0, 8.25, 1.0), 165.0);
+        all.extend(heard(&mut app, 125));
+    }
+    assert!(all.iter().any(|c| c == "roofs.loose"), "{all:?}");
+    assert!(all.iter().any(|c| c == "roofs.smash"), "{all:?}");
+}

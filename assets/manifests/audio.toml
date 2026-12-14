@@ -4774,3 +4774,102 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/OwlStorm/sounds/151215/"
 author = "OwlStorm"
 # Winded (winded_f): The same woman out of breath, a second take.
+
+[[file]]
+path = "audio/foley/roofs/rightpurdy_tile_clack_243516.ogg"
+url = "https://cdn.freesound.org/previews/243/243516_2426942-hq.ogg"
+sha256 = "7e31c6513407616cd780ed10932960e102d3fdd1dfb4db5bb8a3b0f8878f9317"
+license = "CC0-1.0"
+source = "https://freesound.org/people/rightpurdy/sounds/243516/"
+author = "rightpurdy"
+# Roofs (tile_clack): Sorting through a pile of clay tiles: tile clacking and rattling on tile.
+
+[[file]]
+path = "audio/foley/roofs/kinoton_tile_scrape_352829.ogg"
+url = "https://cdn.freesound.org/previews/352/352829_2247456-hq.ogg"
+sha256 = "6184f4b63f5c1673159801db048bbdcfb6783c782f9275519997a696592ec83b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/352829/"
+author = "Kinoton"
+# Roofs (tile_scrape): Two terracotta pots scraped against each other.
+
+[[file]]
+path = "audio/foley/roofs/kinoton_tile_break_399080.ogg"
+url = "https://cdn.freesound.org/previews/399/399080_2247456-hq.ogg"
+sha256 = "b93f0513c178fc0db195427ae4b3de338db73f17b869b218a71161299599fd23"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/399080/"
+author = "Kinoton"
+# Roofs (tile_break): Clay pottery dropped and breaking on a concrete floor.
+
+[[file]]
+path = "audio/foley/roofs/clearwavsound_tile_break_540339.ogg"
+url = "https://cdn.freesound.org/previews/540/540339_11502151-hq.ogg"
+sha256 = "a017c5cc61c3f4463196dbfe8d13086aca6f8f6a5129edb2d74cccd3f94dbd76"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Clearwavsound/sounds/540339/"
+author = "Clearwavsound"
+# Roofs (tile_break): A clay pot dropped and smashing.
+
+[[file]]
+path = "audio/foley/roofs/clearwavsound_tile_break_540337.ogg"
+url = "https://cdn.freesound.org/previews/540/540337_11502151-hq.ogg"
+sha256 = "b88e099ed845edde201bbccacb12f2afc593598bd0cee59698c9cf4a3d593dbf"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Clearwavsound/sounds/540337/"
+author = "Clearwavsound"
+# Roofs (tile_break): A clay jar falling and breaking.
+
+[[file]]
+path = "audio/foley/roofs/clearwavsound_tile_break_540336.ogg"
+url = "https://cdn.freesound.org/previews/540/540336_11502151-hq.ogg"
+sha256 = "9e43cf98156a6941df1743de4b1eae639908f26a8e28113222174209c6a45787"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Clearwavsound/sounds/540336/"
+author = "Clearwavsound"
+# Roofs (tile_break): A clay jar falling and breaking, a second take.
+
+[[file]]
+path = "audio/foley/roofs/wim_tile_break_25065.ogg"
+url = "https://cdn.freesound.org/previews/25/25065_22241-hq.ogg"
+sha256 = "68cf55c092ccc91782cc8bd053d6a41a5bf6f7d66592c8dcaef96a621b76e5dc"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/WIM/sounds/25065/"
+author = "WIM"
+# Roofs (tile_break): Old roof tiles thrown into a skip in the street during a roof replacement.
+
+[[file]]
+path = "audio/foley/roofs/glaneurdesons_pigeons_104954.ogg"
+url = "https://cdn.freesound.org/previews/104/104954_161750-hq.ogg"
+sha256 = "e6e54afcca45ebd6b927d3f3773a5bdec776bad12ff22c66a09344abea58bd56"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Glaneur%20de%20sons/sounds/104954/"
+author = "Glaneur de sons"
+# Roofs (pigeons): Pigeons taking off in a park, wing claps and flapping.
+
+[[file]]
+path = "audio/foley/roofs/zabuhailo_pigeons_242405.ogg"
+url = "https://cdn.freesound.org/previews/242/242405_2580450-hq.ogg"
+sha256 = "dce6ac60e81e6d93a3b663b0fb953ab14e2fd00965c55ac27e2eb6a12e5683b6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Zabuhailo/sounds/242405/"
+author = "Zabuhailo"
+# Roofs (pigeons): Pigeons fluttering their wings.
+
+[[file]]
+path = "audio/foley/roofs/hopesounds_pigeons_499570.ogg"
+url = "https://cdn.freesound.org/previews/499/499570_10779689-hq.ogg"
+sha256 = "b653339181eaaad2752822b5b5d40093a8c545bb8d5253a73fb8876736c6e6a7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Hope-Sounds/sounds/499570/"
+author = "Hope-Sounds"
+# Roofs (pigeons): Doves taking off, wing flapping.
+
+[[file]]
+path = "audio/foley/roofs/hopesounds_pigeons_499679.ogg"
+url = "https://cdn.freesound.org/previews/499/499679_10779689-hq.ogg"
+sha256 = "2244c8f791cae449702c86e174c366c71d21aca4b1b928becc18649e7974083f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Hope-Sounds/sounds/499679/"
+author = "Hope-Sounds"
+# Roofs (pigeons): Doves taking off, flying and landing.

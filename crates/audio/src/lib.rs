@@ -63,6 +63,7 @@ pub mod recordings;
 pub mod road;
 pub mod rocket;
 pub mod roof;
+pub mod roofs;
 mod rooms;
 pub mod rowing;
 pub mod samples;
@@ -176,6 +177,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<town_dog::TownDogSounds>()
             .init_resource::<underground::Underground>()
             .init_resource::<winded::Winded>()
+            .init_resource::<roofs::RoofSounds>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -325,6 +327,7 @@ impl Plugin for AudioPlugin {
                                     underground::underground_sounds,
                                     hawkers::hawker_sounds,
                                     winded::winded_sounds,
+                                    roofs::roof_sounds,
                                 ),
                             ),
                         ),
@@ -613,6 +616,8 @@ pub struct AudioSettings {
     pub hawkers: bool,
     /// The player out of breath after a sprint, a climb or a swim (`winded.rs`).
     pub winded: bool,
+    /// Roof tiles and thatch underfoot, loose tiles, pigeons flushed (`roofs.rs`).
+    pub roofs: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -707,6 +712,7 @@ impl Default for AudioSettings {
             underground: true,
             hawkers: true,
             winded: true,
+            roofs: true,
             shots: true,
             combat: true,
             woods: true,
