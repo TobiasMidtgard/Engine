@@ -3249,7 +3249,17 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
     // The last centimeters at the waterline are a film over the sand: no water color to speak
     // of, but it darkens the grains a little more and mirrors the sky and the sun like the
     // water does (a swash film's sheen), before the mesh's edge gives way to the ground.
-    let film = mix(ground, ground * 0.85 + refl * fresnel + glitter, smoothstep(0.0, 0.35, shoreline));
+    // (The ground behind is fogged already: darken only its own light, and fog the sheen the
+    // film adds, or in a mist the waterline shows as a bright unfogged thread.)
+    var fog_in = given_fog_in;
+    var fog_t = given_fog_t;
+    if (given_sky < 0.0) {
+        let fog = surface_fog(rel);
+        fog_in = fog.inscatter;
+        fog_t = fog.transmittance;
+    }
+    let damp = ground - 0.15 * max(ground - fog_in, vec3<f32>(0.0));
+    let film = mix(ground, damp + (refl * fresnel + glitter) * fog_t, smoothstep(0.0, 0.35, shoreline));
     return mix(film, fogged, shoreline);
 }
 
