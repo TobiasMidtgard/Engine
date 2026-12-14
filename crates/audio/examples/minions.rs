@@ -1,6 +1,6 @@
 //! A summoner's fight (sound only): a stone golem climbs out of the floor ahead of you at
-//! 0.5 s and lumbers forward; two skeletons claw their way up at 2.5 s and run in; hellhounds
-//! bound out of a gate at 6 s and circle at the trot, growling; an imp flits round you from
+//! 0.5 s and lumbers forward, a torch crackling on its pillar beside you; two skeletons claw their way up at 2.5 s and run in; hellhounds
+//! bound out of a hellgate torn open at 4.6 s (it shuts again at 19.5 s) and circle at the trot, growling; an imp flits round you from
 //! 7 s; a wisp hangs humming over your shoulder from 10 s; the bone dragon beats over from 12 s.
 //! Then they fall: the skeletons at 13 and 14 s, the hounds at 18 s, the imp at 20 s, the golem
 //! at 21 s, the wisp at 24 s, the dragon at 25 s.
@@ -84,6 +84,14 @@ fn wisp(t: f64) -> DVec3 {
     DVec3::new(0.8, 1.9 + 0.1 * (t * 1.3).sin(), 0.6)
 }
 
+fn gate(_: f64) -> DVec3 {
+    DVec3::new(6.0, 0.0, -12.0)
+}
+
+fn torch(_: f64) -> DVec3 {
+    DVec3::new(-2.5, 1.3, -2.0)
+}
+
 fn dragon(t: f64) -> DVec3 {
     // Up from far off, round overhead, down to land.
     let a = (t - 12.0) * 0.55;
@@ -132,6 +140,18 @@ fn main() {
     app.world
         .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
     let cast = [
+        Script {
+            name: "Torch bowl",
+            from: 0.0,
+            until: 99.0,
+            path: torch,
+        },
+        Script {
+            name: "Hellgate",
+            from: 4.6,
+            until: 19.5,
+            path: gate,
+        },
         Script {
             name: "Summoned golem",
             from: 0.5,
@@ -213,7 +233,9 @@ fn main() {
         app.update();
         let msgs = app.world.resource::<Messages<AudioCue>>();
         for c in msgs.iter_current_update_messages() {
-            if c.name.starts_with("minion") && !c.name.ends_with(".step") {
+            if c.name.starts_with("minion")
+                && (std::env::var("ALL").is_ok() || !c.name.ends_with(".step"))
+            {
                 println!("{t:5.1} s  {}", c.name);
             }
         }

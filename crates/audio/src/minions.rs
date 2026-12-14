@@ -6,6 +6,9 @@
 //! * **Walking**: a golem's stone feet thud down heavily, a bone golem's rattle, a treant's
 //!   are a log's knock and a trunk's creak, the dead click and clatter over the floor, a
 //!   hellhound's paws drum at the trot with its stone claws ticking.
+//! * **A hellgate** heaves up out of the ground, its rim catching fire; the fire roars over the
+//!   membrane's slow deep churning while it stands, and it sucks shut with a whump as the stones
+//!   fall in. A torch's bowl crackles on its pillar.
 //! * **Being there**: an imp's bat wings beat (magic's `IMP_FLAP_HZ`); a hellhound's mane of
 //!   flame roars softly round it and it growls now and then; a wisp hums in a soft chord, an
 //!   elemental's shards in a low drone; the bone dragon's great wings beat slow while it flies.
@@ -74,6 +77,10 @@ pub enum Kind {
     Imp,
     Hellhound,
     BoneDragon,
+    /// A pact's gate of horned stone with its churning membrane and rim of fire.
+    Hellgate,
+    /// A torch's bowl of fire on its pillar.
+    Torch,
 }
 
 impl Kind {
@@ -89,6 +96,8 @@ impl Kind {
             "Imp" => Kind::Imp,
             "Hellhound" => Kind::Hellhound,
             "Bone dragon" => Kind::BoneDragon,
+            "Hellgate" => Kind::Hellgate,
+            "Torch bowl" => Kind::Torch,
             _ => return None,
         })
     }
@@ -115,7 +124,7 @@ impl Kind {
     fn big(self) -> bool {
         matches!(
             self,
-            Kind::Golem | Kind::BoneGolem | Kind::Treant | Kind::BoneDragon
+            Kind::Golem | Kind::BoneGolem | Kind::Treant | Kind::BoneDragon | Kind::Hellgate
         )
     }
 
@@ -130,6 +139,8 @@ impl Kind {
             Kind::Imp => "imp",
             Kind::Hellhound => "hellhound",
             Kind::BoneDragon => "bone_dragon",
+            Kind::Hellgate => "hellgate",
+            Kind::Torch => "torch",
         }
     }
 }
@@ -256,6 +267,17 @@ pub(crate) fn moment_sound(
             thud(&mut f, secs, if kind.big() { 55.0 } else { 110.0 }, 0.8);
             secs + 0.6
         }
+        (Kind::Hellgate, Moment::Rise) => {
+            // The horned stones heave up out of the ground and the fire catches round the rim.
+            if !rec.take(&mut f, "stone_grind", 0.0, 0.06, 1.6) {
+                let s = f.burst(0.0, 1.4, Biquad::bandpass(fs, 200.0, 1.2), 0.12, 0.3);
+                s.grains = 0.5;
+            }
+            thud(&mut f, 0.0, 40.0, 1.0);
+            rec.take(&mut f, "rock_crumble", 0.2, 0.03, 1.5);
+            f.whoosh(0.9, 0.9, 150.0, 900.0, 0.15);
+            2.2
+        }
         (_, Moment::Rise) => 0.1,
         // ---- footfalls
         (Kind::Golem, Moment::Step) => {
@@ -289,7 +311,7 @@ pub(crate) fn moment_sound(
             f.strike(
                 0.0,
                 0.001,
-                0.5,
+                0.3,
                 modes(
                     fs,
                     rng.range(1_100.0, 1_600.0),
@@ -329,7 +351,7 @@ pub(crate) fn moment_sound(
         }
         // ---- going
         (Kind::Golem, Moment::Death) => {
-            if !rec.take(&mut f, "rock_crumble", 0.0, 0.06, 2.5) {
+            if !rec.take(&mut f, "rock_crumble", 0.0, 0.045, 2.5) {
                 let s = f.burst(0.0, 1.6, Biquad::lowpass(fs, 900.0, 0.7), 0.2, 0.02);
                 s.grains = 0.4;
             }
@@ -378,6 +400,27 @@ pub(crate) fn moment_sound(
                 }
             }
             1.7
+        }
+        (Kind::Hellgate, Moment::Death) => {
+            // The membrane sucked shut with a deep whump, the stones falling in.
+            f.whoosh(0.0, 0.7, 900.0, 90.0, 0.2);
+            thud(&mut f, 0.6, 38.0, 1.0);
+            if !rec.take(&mut f, "rock_crumble", 0.65, 0.06, 2.0) {
+                for _ in 0..8 {
+                    rock(
+                        &mut f,
+                        rng.range(0.65, 2.0),
+                        rng.range(150.0, 400.0),
+                        rng.range(0.3, 0.6),
+                    );
+                }
+            }
+            2.8
+        }
+        (Kind::Torch, Moment::Death) => {
+            // Put out: a soft breath of flame.
+            f.whoosh(0.0, 0.35, 900.0, 300.0, 0.04);
+            0.5
         }
         (Kind::Wisp, Moment::Death) => {
             // Its chord falling and fading.
@@ -541,6 +584,51 @@ impl Sound for Hum {
     }
 }
 
+/// A hellgate: a big fire's roar round the rim over the membrane's slow deep churning.
+pub struct Churn {
+    fire: FireSound,
+    rng: Noise,
+    low: Biquad,
+    gurgle: Biquad,
+    t: f32,
+    fs: f32,
+    buf: Vec<f32>,
+}
+
+impl Churn {
+    pub fn new(fs: f32, seed: u64) -> Self {
+        let mut fire = FireSound::new(fs, seed);
+        fire.set_param("size", 12.0);
+        Self {
+            fire,
+            rng: Noise::new(seed ^ 0x4348_5552),
+            low: Biquad::lowpass(fs, 110.0, 0.8),
+            gurgle: Biquad::bandpass(fs, 320.0, 2.0),
+            t: 0.0,
+            fs,
+            buf: Vec::new(),
+        }
+    }
+}
+
+impl Sound for Churn {
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        self.buf.resize(out.len(), 0.0);
+        self.fire.fill(&mut self.buf);
+        let dt = 1.0 / self.fs;
+        for (o, fire) in out.iter_mut().zip(&self.buf) {
+            self.t += dt;
+            let n = self.rng.white();
+            // Swelling and sinking, never quite still.
+            let swell = 0.6 + 0.4 * (TAU * 0.13 * self.t).sin() * (TAU * 0.31 * self.t).cos();
+            let gurgle = self.gurgle.process(n) * (0.5 + 0.5 * (TAU * 2.7 * self.t).sin()).powi(3);
+            *o = fire * 0.6 + self.low.process(n) * 1.6 * swell + gurgle * 0.08;
+        }
+        self.t %= 1_000.0;
+        out.len()
+    }
+}
+
 struct Tracked {
     kind: Kind,
     last: Option<DVec3>,
@@ -633,7 +721,7 @@ pub(crate) fn minion_sounds(
             t.last = Some(p);
             let floor = p.y + t.kind.rises().unwrap_or(0.0);
             t.ground_y = Some(floor);
-            if t.kind.rises().is_some() {
+            if t.kind.rises().is_some() || t.kind == Kind::Hellgate {
                 moments.push((e, t.kind, Moment::Rise, DVec3::new(p.x, floor, p.z)));
             }
             continue;
@@ -663,10 +751,19 @@ pub(crate) fn minion_sounds(
         // What it sounds like while it is there.
         let loops = matches!(
             t.kind,
-            Kind::Imp | Kind::Hellhound | Kind::Wisp | Kind::Elemental
+            Kind::Imp
+                | Kind::Hellhound
+                | Kind::Wisp
+                | Kind::Elemental
+                | Kind::Hellgate
+                | Kind::Torch
         );
         if loops {
-            let reach = NEAR_M * 0.6;
+            let reach = match t.kind {
+                Kind::Hellgate => NEAR_M,
+                Kind::Torch => NEAR_M * 0.3,
+                _ => NEAR_M * 0.6,
+            };
             if t.loop_voice.is_none() && d < reach as f64 {
                 st.played += 1;
                 let seed = 0x4c4f_4f50 ^ st.played.wrapping_mul(0x9e37_79b9);
@@ -678,6 +775,12 @@ pub(crate) fn minion_sounds(
                         (Box::new(fire), -4.0)
                     }
                     Kind::Wisp => (Box::new(Hum::wisp(fs, seed)), -8.0),
+                    Kind::Hellgate => (Box::new(Churn::new(fs, seed)), 0.0),
+                    Kind::Torch => {
+                        let mut fire = FireSound::new(fs, seed);
+                        fire.set_param("size", 0.6);
+                        (Box::new(fire), -2.0)
+                    }
                     _ => (Box::new(Hum::elemental(fs, seed)), -4.0),
                 };
                 t.loop_voice = audio.play_boxed(
@@ -721,7 +824,7 @@ pub(crate) fn minion_sounds(
             Box::new(AnimalCallSound::new(fs, "dog", "growl", 0.6, 1.35, seed)),
             PlayOptions::at(p + DVec3::Y * 0.6)
                 .range(1.0, NEAR_M * 0.6)
-                .gain_db(-2.0)
+                .gain_db(-9.0)
                 .reverb(0.25)
                 .follow(e),
         );
@@ -746,10 +849,11 @@ pub(crate) fn minion_sounds(
         let seed = st.seed();
         let f = moment_sound(fs, kind, moment, seed, &mut recordings, wait);
         let gain = match (moment, kind.big()) {
-            (Moment::Step, true) => 4.0,
+            (Moment::Step, true) => -2.0,
             (Moment::Step, false) => 0.0,
             (Moment::Flap, _) => 3.0,
-            _ => -1.0,
+            (_, true) => -1.0,
+            (_, false) => -4.0,
         };
         let mut opts = PlayOptions::at(at + DVec3::Y * 0.1)
             .range(1.5, reach)
@@ -806,13 +910,15 @@ mod tests {
             Kind::Imp,
             Kind::Hellhound,
             Kind::BoneDragon,
+            Kind::Hellgate,
+            Kind::Torch,
         ];
         for k in kinds {
             let mut ms = vec![Moment::Death];
             if k == Kind::BoneDragon {
                 ms.push(Moment::Flap);
             }
-            if k.rises().is_some() {
+            if k.rises().is_some() || k == Kind::Hellgate {
                 ms.push(Moment::Rise);
             }
             if k.stride().is_some() {
