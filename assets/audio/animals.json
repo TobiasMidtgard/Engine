@@ -1212,6 +1212,131 @@
      "snr": 48.6
     }
    ]
+  },
+  {
+   "species": "dog",
+   "calls": [
+    "bark"
+   ],
+   "file": "audio/animals/dog/dobroide_7913.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.2,
+     "rms": 0.09711
+    },
+    {
+     "start": 2.5,
+     "end": 2.85,
+     "rms": 0.10056
+    },
+    {
+     "start": 5.65,
+     "end": 6.05,
+     "rms": 0.12643
+    },
+    {
+     "start": 7.15,
+     "end": 7.5,
+     "rms": 0.11075
+    }
+   ]
+  },
+  {
+   "species": "dog",
+   "calls": [
+    "bark"
+   ],
+   "file": "audio/animals/dog/noctaro_242402.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.55,
+     "rms": 0.32759
+    }
+   ]
+  },
+  {
+   "species": "dog",
+   "calls": [
+    "bark"
+   ],
+   "file": "audio/animals/dog/noctaro_242403.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.85,
+     "rms": 0.33724
+    }
+   ]
+  },
+  {
+   "species": "dog",
+   "calls": [
+    "bark"
+   ],
+   "file": "audio/animals/dog/kwahmah02_277058.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.3,
+     "rms": 0.21679
+    }
+   ]
+  },
+  {
+   "species": "dog",
+   "calls": [
+    "bark"
+   ],
+   "file": "audio/animals/dog/underlineddesigns_191687.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 0.55,
+     "rms": 0.29524
+    },
+    {
+     "start": 1.25,
+     "end": 1.5,
+     "rms": 0.18272
+    },
+    {
+     "start": 2.75,
+     "end": 3.0,
+     "rms": 0.22017
+    },
+    {
+     "start": 5.85,
+     "end": 6.1,
+     "rms": 0.22774
+    },
+    {
+     "start": 8.9,
+     "end": 9.15,
+     "rms": 0.15644
+    },
+    {
+     "start": 9.8,
+     "end": 10.05,
+     "rms": 0.19456
+    },
+    {
+     "start": 14.0,
+     "end": 14.25,
+     "rms": 0.16248
+    },
+    {
+     "start": 16.1,
+     "end": 16.35,
+     "rms": 0.1694
+    }
+   ]
   }
  ]
 }

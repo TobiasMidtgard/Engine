@@ -4394,3 +4394,211 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/bruno.auzet/sounds/718402/"
 author = "bruno.auzet"
 # Farmyard (hen_cackle): A small French farmyard where one hen cackles and another answers.
+
+[[file]]
+path = "audio/foley/dog/esperri_whine_118967.ogg"
+url = "https://cdn.freesound.org/previews/118/118967_1990695-hq.ogg"
+sha256 = "c9fe20c562e353fe75ee6989de9222de28afe696ffea5931025d3ea60a99831a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/esperri/sounds/118967/"
+author = "esperri"
+# Town dog (whine): A dog whining, a short clean take.
+
+[[file]]
+path = "audio/foley/dog/jedg_whine_505827.ogg"
+url = "https://cdn.freesound.org/previews/505/505827_4024739-hq.ogg"
+sha256 = "a73b202389c89bc0b1a217b85da735cd1ca2208eeb6cad85b4f255740a9f3e9e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jedg/sounds/505827/"
+author = "jedg"
+# Town dog (whine): A dog whining and whimpering in a suburban backyard.
+
+[[file]]
+path = "audio/foley/dog/grigore_whine_127111.ogg"
+url = "https://cdn.freesound.org/previews/127/127111_1664878-hq.ogg"
+sha256 = "05bbf470e283d5dc2b036450c8c1b851df7b3090aa05d953cf8996e70788bc43"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Grigore/sounds/127111/"
+author = "Grigore"
+# Town dog (whine): A pet dog whining to be hugged.
+
+[[file]]
+path = "audio/foley/dog/qubodup_whine_752093.ogg"
+url = "https://cdn.freesound.org/previews/752/752093_71257-hq.ogg"
+sha256 = "9ec5e2e2816af3e9baf2f8632201b57719cc0f4f2abf68e67855d685be8989fb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/qubodup/sounds/752093/"
+author = "qubodup"
+# Town dog (whine): A young Malinois whining outside a supermarket.
+
+[[file]]
+path = "audio/foley/dog/binxa_sniff_595826.ogg"
+url = "https://cdn.freesound.org/previews/595/595826_9109192-hq.ogg"
+sha256 = "384adfc9309fb8bc3aadf1b961e07d4229fd9cee6a70967463f2a4b04244fa32"
+license = "CC0-1.0"
+source = "https://freesound.org/people/binxa/sounds/595826/"
+author = "binxa"
+# Town dog (sniff): A dog sniffing right up against the microphone.
+
+[[file]]
+path = "audio/foley/dog/josenetosound_sniff_607893.ogg"
+url = "https://cdn.freesound.org/previews/607/607893_7405868-hq.ogg"
+sha256 = "ee6ce1e7523f5559c0d23dc2d7cf2ed621e1189c5dde14ecc18437664e47bdb0"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/joseneto.sound/sounds/607893/"
+author = "joseneto.sound"
+# Town dog (sniff): A dog sniffing at the microphone.
+
+[[file]]
+path = "audio/foley/dog/inchadney_sniff_72511.ogg"
+url = "https://cdn.freesound.org/previews/72/72511_28867-hq.ogg"
+sha256 = "960675d4195d8c18240f01b7d3cd2c0803c3294f1236b90c5706dc6e3a537338"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/inchadney/sounds/72511/"
+author = "inchadney"
+# Town dog (sniff): A golden Labrador sniffing close up.
+
+[[file]]
+path = "audio/foley/dog/tomlija_sniff_102548.ogg"
+url = "https://cdn.freesound.org/previews/102/102548_1163166-hq.ogg"
+sha256 = "2ce0ef1f5ddb90893d8b18024514726e0f75d58ec6427ff62bb5b693fdc587f6"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Tomlija/sounds/102548/"
+author = "Tomlija"
+# Town dog (sniff): A Rottweiler sniffing and snuffling close up, asking for attention.
+
+[[file]]
+path = "audio/foley/dog/dobroide_pant_39980.ogg"
+url = "https://cdn.freesound.org/previews/39/39980_8043-hq.ogg"
+sha256 = "fa23747a92d4492a2019d264240bcc39ea69ca3fb992666e0c6039841fb76379"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/39980/"
+author = "dobroide"
+# Town dog (pant): A dog panting outdoors after a climb.
+
+[[file]]
+path = "audio/foley/dog/gb01_pant_142642.ogg"
+url = "https://cdn.freesound.org/previews/142/142642_2579656-hq.ogg"
+sha256 = "64b02fa750ee608b684d8a313dae108960c1c7ee5ff5351c352b53695b2c5740"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/GB01/sounds/142642/"
+author = "GB01"
+# Town dog (pant): A bulldog panting, a field recording.
+
+[[file]]
+path = "audio/foley/dog/jace_yip_155309.ogg"
+url = "https://cdn.freesound.org/previews/155/155309_60285-hq.ogg"
+sha256 = "51ff730c0d712b83176309aa0550267627a25392070b58b15a9d42a0c533dcc2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Jace/sounds/155309/"
+author = "Jace"
+# Town dog (yip): A beagle's quick double yip.
+
+[[file]]
+path = "audio/foley/dog/anton_yip_157322.ogg"
+url = "https://cdn.freesound.org/previews/157/157322_58-hq.ogg"
+sha256 = "fe2ddca1894c7f72794cdd1dc083a3b7cd9d1224b0e28d22432e59972a9451d7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Anton/sounds/157322/"
+author = "Anton"
+# Town dog (yip): A Staffordshire Bull Terrier barking excitedly.
+
+[[file]]
+path = "audio/foley/dog/mistertood_yip_9031.ogg"
+url = "https://cdn.freesound.org/previews/9/9031_22734-hq.ogg"
+sha256 = "4b40f6b64eae0105f38442e39f89bf7fb77b052b9657b9c07e54e8eafa305cd0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/MisterTood/sounds/9031/"
+author = "MisterTood"
+# Town dog (yip): A terrier barking happily, its tags jingling.
+
+[[file]]
+path = "audio/foley/dog/obxjohn_snap_535616.ogg"
+url = "https://cdn.freesound.org/previews/535/535616_3719168-hq.ogg"
+sha256 = "371fbec0b6db424a6fa443e17aed321d3dc5133f713e5de679d8bbe27e303aac"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/OBXJohn/sounds/535616/"
+author = "OBXJohn"
+# Town dog (snap): A dog catching a treat in the air with a chomp, then chewing it.
+
+[[file]]
+path = "audio/foley/dog/bonvivantpictures_snap_456376.ogg"
+url = "https://cdn.freesound.org/previews/456/456376_8812224-hq.ogg"
+sha256 = "11fb4896f21d24649a0745058c1d8e22b5779307140a13ed09430c5edc4e802f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Bon_Vivant_Pictures/sounds/456376/"
+author = "Bon_Vivant_Pictures"
+# Town dog (snap): A dog crunching and chewing crackers.
+
+[[file]]
+path = "audio/foley/dog/aunrea_snap_495657.ogg"
+url = "https://cdn.freesound.org/previews/495/495657_7932944-hq.ogg"
+sha256 = "108dc59e854a966ce471700d771cb57e0ef9a4ce61c965122f3c6dc98ec32832"
+license = "CC0-1.0"
+source = "https://freesound.org/people/aunrea/sounds/495657/"
+author = "aunrea"
+# Town dog (snap): A medium-size dog crunching a biscuit.
+
+[[file]]
+path = "audio/foley/dog/randomwizkid_pat_706114.ogg"
+url = "https://cdn.freesound.org/previews/706/706114_14591892-hq.ogg"
+sha256 = "fdabab7c74ad82757d1cebe72fc6bac6cc47ec2ce7eb7920395dc6d298954884"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RandomWizKid/sounds/706114/"
+author = "RandomWizKid"
+# Town dog (pat): A hand patting a dog on the head.
+
+[[file]]
+path = "audio/foley/dog/kawgrim_pat_584865.ogg"
+url = "https://cdn.freesound.org/previews/584/584865_9735996-hq.ogg"
+sha256 = "03f6dc38ccf7aecf32b9eb68e000aa934feead14620f5ab86312f2468248fc36"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kawgrim/sounds/584865/"
+author = "Kawgrim"
+# Town dog (pat): A hand petting and scratching long coarse fur.
+
+[[file]]
+path = "audio/animals/dog/dobroide_7913.ogg"
+url = "https://cdn.freesound.org/previews/7/7913_8043-hq.ogg"
+sha256 = "a08c6931cd6735428c5877e98352a282e006a2c8b5872e4877ca34619a2a1802"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/7913/"
+author = "dobroide"
+# Dog (bark): Barks of a medium-size dog.
+
+[[file]]
+path = "audio/animals/dog/noctaro_242402.ogg"
+url = "https://cdn.freesound.org/previews/242/242402_4165591-hq.ogg"
+sha256 = "7667a3122e6e86bda8d2f8540144d84d5df1327b168194acf97939abbfd136b4"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/noctaro/sounds/242402/"
+author = "noctaro"
+# Dog (bark): A mid-sized Labrador mix giving a single bark.
+
+[[file]]
+path = "audio/animals/dog/noctaro_242403.ogg"
+url = "https://cdn.freesound.org/previews/242/242403_4165591-hq.ogg"
+sha256 = "dc35411849c842c12ecb7357e7c6badebd89f214005e349ed13055e31588cd74"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/noctaro/sounds/242403/"
+author = "noctaro"
+# Dog (bark): A mid-sized Labrador mix giving a short single woof.
+
+[[file]]
+path = "audio/animals/dog/kwahmah02_277058.ogg"
+url = "https://cdn.freesound.org/previews/277/277058_4486188-hq.ogg"
+sha256 = "2a0133223536a821f013cc66ccde5523987ca80d340529d65b01de4d3fca6c45"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kwahmah_02/sounds/277058/"
+author = "kwahmah_02"
+# Dog (bark): A clean single bark.
+
+[[file]]
+path = "audio/animals/dog/underlineddesigns_191687.ogg"
+url = "https://cdn.freesound.org/previews/191/191687_2213158-hq.ogg"
+sha256 = "60bf2455b6d45af20694bf040fabd8d704cb47ce044942fc174dfd94078ab5fe"
+license = "CC0-1.0"
+source = "https://freesound.org/people/UnderlinedDesigns/sounds/191687/"
+author = "UnderlinedDesigns"
+# Dog (bark): A collie barking at things in a garden.
+

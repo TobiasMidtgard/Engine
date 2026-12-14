@@ -4653,3 +4653,49 @@ fn shots_are_heard_loosed_going_by_and_landing_and_the_hands_drawing_and_reloadi
     );
     assert!(heard(&mut app, 20).is_empty());
 }
+
+#[test]
+fn the_town_dog_whines_snuffles_and_snaps_up_its_scrap_near_you_only() {
+    use engine_world::animation::{AnimationTrigger, BodyRequest};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let dog = app.world.spawn(Transform::from_xyz(1.0, 0.0, -3.0)).id();
+    let fishmonger = app.world.spawn(Transform::from_xyz(2.0, 0.0, -2.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(90.0, 0.0, 0.0)).id();
+    let wolf = app
+        .world
+        .spawn((
+            BodyRequest {
+                kind: "wolf".into(),
+                ..Default::default()
+            },
+            Transform::from_xyz(-2.0, 0.0, -2.0),
+        ))
+        .id();
+    app.update();
+    for (who, name) in [
+        (dog, "beg"),
+        (dog, "sniff"),
+        (fishmonger, "toss_scrap"),
+        (dog, "catch"),
+        (far, "beg"),
+        (wolf, "sniff"),
+        (dog, "howl"),
+    ] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+    }
+    app.update();
+    let mut heard: Vec<String> = app
+        .world
+        .resource::<Messages<AudioCue>>()
+        .iter_current_update_messages()
+        .map(|c| c.name.clone())
+        .filter(|n| n.starts_with("dog."))
+        .collect();
+    heard.sort();
+    assert_eq!(heard, ["dog.catch", "dog.sniff", "dog.toss", "dog.whine"]);
+}

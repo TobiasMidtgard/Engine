@@ -1,0 +1,430 @@
+{
+ "_about": "The town dog's takes (engine_audio::town_dog): dog_whine, dog_sniff, dog_pant, dog_yip, dog_snap, dog_pat. Cut by scratchpad dog/cut_dog.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "dog_whine",
+   "calls": [
+    "dog_whine"
+   ],
+   "file": "audio/foley/dog/esperri_whine_118967.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 2.15,
+     "end": 3.3,
+     "rms": 0.10857
+    },
+    {
+     "start": 6.8,
+     "end": 8.0,
+     "rms": 0.19973
+    }
+   ]
+  },
+  {
+   "species": "dog_whine",
+   "calls": [
+    "dog_whine"
+   ],
+   "file": "audio/foley/dog/grigore_whine_127111.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 2.35,
+     "end": 3.55,
+     "rms": 0.1531
+    },
+    {
+     "start": 4.25,
+     "end": 5.25,
+     "rms": 0.09317
+    },
+    {
+     "start": 5.55,
+     "end": 6.4,
+     "rms": 0.08406
+    }
+   ]
+  },
+  {
+   "species": "dog_whine",
+   "calls": [
+    "dog_whine"
+   ],
+   "file": "audio/foley/dog/jedg_whine_505827.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.5,
+     "rms": 0.01602
+    },
+    {
+     "start": 2.95,
+     "end": 3.5,
+     "rms": 0.01826
+    },
+    {
+     "start": 6.65,
+     "end": 7.5,
+     "rms": 0.01577
+    },
+    {
+     "start": 10.15,
+     "end": 11.05,
+     "rms": 0.01488
+    }
+   ]
+  },
+  {
+   "species": "dog_whine",
+   "calls": [
+    "dog_whine"
+   ],
+   "file": "audio/foley/dog/qubodup_whine_752093.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 2.05,
+     "end": 3.2,
+     "rms": 0.1895
+    },
+    {
+     "start": 3.4,
+     "end": 3.85,
+     "rms": 0.0728
+    }
+   ]
+  },
+  {
+   "species": "dog_sniff",
+   "calls": [
+    "dog_sniff"
+   ],
+   "file": "audio/foley/dog/binxa_sniff_595826.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 1.3,
+     "rms": 0.03818
+    },
+    {
+     "start": 3.5,
+     "end": 4.85,
+     "rms": 0.01012
+    }
+   ]
+  },
+  {
+   "species": "dog_sniff",
+   "calls": [
+    "dog_sniff"
+   ],
+   "file": "audio/foley/dog/inchadney_sniff_72511.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 1.9,
+     "end": 3.7,
+     "rms": 0.00645
+    }
+   ]
+  },
+  {
+   "species": "dog_sniff",
+   "calls": [
+    "dog_sniff"
+   ],
+   "file": "audio/foley/dog/tomlija_sniff_102548.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 2.3,
+     "rms": 0.02314
+    },
+    {
+     "start": 4.7,
+     "end": 5.65,
+     "rms": 0.01857
+    },
+    {
+     "start": 7.4,
+     "end": 9.2,
+     "rms": 0.02104
+    },
+    {
+     "start": 13.0,
+     "end": 14.8,
+     "rms": 0.04837
+    }
+   ]
+  },
+  {
+   "species": "dog_sniff",
+   "calls": [
+    "dog_sniff"
+   ],
+   "file": "audio/foley/dog/josenetosound_sniff_607893.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.85,
+     "end": 2.6,
+     "rms": 0.00452
+    },
+    {
+     "start": 6.3,
+     "end": 7.1,
+     "rms": 0.00455
+    }
+   ]
+  },
+  {
+   "species": "dog_pant",
+   "calls": [
+    "dog_pant"
+   ],
+   "file": "audio/foley/dog/dobroide_pant_39980.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 2.6,
+     "rms": 0.01078
+    },
+    {
+     "start": 2.8,
+     "end": 4.8,
+     "rms": 0.00923
+    },
+    {
+     "start": 4.6,
+     "end": 6.5,
+     "rms": 0.01116
+    }
+   ]
+  },
+  {
+   "species": "dog_pant",
+   "calls": [
+    "dog_pant"
+   ],
+   "file": "audio/foley/dog/gb01_pant_142642.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 2.2,
+     "rms": 0.08967
+    },
+    {
+     "start": 2.6,
+     "end": 4.6,
+     "rms": 0.10177
+    }
+   ]
+  },
+  {
+   "species": "dog_yip",
+   "calls": [
+    "dog_yip"
+   ],
+   "file": "audio/foley/dog/jace_yip_155309.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.75,
+     "rms": 0.25715
+    }
+   ]
+  },
+  {
+   "species": "dog_yip",
+   "calls": [
+    "dog_yip"
+   ],
+   "file": "audio/foley/dog/anton_yip_157322.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.65,
+     "rms": 0.19195
+    },
+    {
+     "start": 2.05,
+     "end": 2.85,
+     "rms": 0.20936
+    },
+    {
+     "start": 4.15,
+     "end": 4.5,
+     "rms": 0.23637
+    },
+    {
+     "start": 7.1,
+     "end": 7.95,
+     "rms": 0.22761
+    },
+    {
+     "start": 9.5,
+     "end": 10.15,
+     "rms": 0.20979
+    },
+    {
+     "start": 12.0,
+     "end": 13.0,
+     "rms": 0.21199
+    }
+   ]
+  },
+  {
+   "species": "dog_yip",
+   "calls": [
+    "dog_yip"
+   ],
+   "file": "audio/foley/dog/mistertood_yip_9031.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.3,
+     "rms": 0.11598
+    },
+    {
+     "start": 3.0,
+     "end": 4.3,
+     "rms": 0.07879
+    },
+    {
+     "start": 6.0,
+     "end": 7.3,
+     "rms": 0.03628
+    },
+    {
+     "start": 9.0,
+     "end": 10.3,
+     "rms": 0.04136
+    }
+   ]
+  },
+  {
+   "species": "dog_snap",
+   "calls": [
+    "dog_snap"
+   ],
+   "file": "audio/foley/dog/obxjohn_snap_535616.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 36.0,
+     "end": 38.6,
+     "rms": 0.09793
+    },
+    {
+     "start": 1.1,
+     "end": 3.7,
+     "rms": 0.02967
+    },
+    {
+     "start": 27.55,
+     "end": 30.1,
+     "rms": 0.04698
+    },
+    {
+     "start": 31.0,
+     "end": 33.6,
+     "rms": 0.04236
+    }
+   ]
+  },
+  {
+   "species": "dog_snap",
+   "calls": [
+    "dog_snap"
+   ],
+   "file": "audio/foley/dog/bonvivantpictures_snap_456376.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 8.0,
+     "end": 10.6,
+     "rms": 0.05183
+    },
+    {
+     "start": 21.8,
+     "end": 24.3,
+     "rms": 0.0192
+    }
+   ]
+  },
+  {
+   "species": "dog_snap",
+   "calls": [
+    "dog_snap"
+   ],
+   "file": "audio/foley/dog/aunrea_snap_495657.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 12.1,
+     "end": 14.7,
+     "rms": 0.01229
+    },
+    {
+     "start": 19.2,
+     "end": 21.8,
+     "rms": 0.01376
+    },
+    {
+     "start": 1.7,
+     "end": 4.3,
+     "rms": 0.01398
+    }
+   ]
+  },
+  {
+   "species": "dog_pat",
+   "calls": [
+    "dog_pat"
+   ],
+   "file": "audio/foley/dog/randomwizkid_pat_706114.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 1.85,
+     "rms": 0.04977
+    }
+   ]
+  },
+  {
+   "species": "dog_pat",
+   "calls": [
+    "dog_pat"
+   ],
+   "file": "audio/foley/dog/kawgrim_pat_584865.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.8,
+     "rms": 0.00228
+    },
+    {
+     "start": 4.0,
+     "end": 5.8,
+     "rms": 0.00215
+    },
+    {
+     "start": 8.0,
+     "end": 9.8,
+     "rms": 0.00241
+    }
+   ]
+  }
+ ]
+}

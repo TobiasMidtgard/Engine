@@ -76,6 +76,7 @@ mod systems;
 pub mod table;
 pub mod thunder;
 pub mod town;
+pub mod town_dog;
 pub mod traffic;
 pub mod traversal;
 pub mod troubles;
@@ -169,6 +170,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<fog::FogSignals>()
             .init_resource::<gale::Gale>()
             .init_resource::<farmyard::Farmyard>()
+            .init_resource::<town_dog::TownDogSounds>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -311,7 +313,11 @@ impl Plugin for AudioPlugin {
                                 buskers::busker_sounds,
                                 cutpurse::cutpurse_sounds,
                                 fog::fog_signals,
-                                (gale::gale_sounds, farmyard::farmyard_sounds),
+                                (
+                                    gale::gale_sounds,
+                                    farmyard::farmyard_sounds,
+                                    town_dog::town_dog_sounds,
+                                ),
                             ),
                         ),
                     ),
@@ -588,6 +594,9 @@ pub struct AudioSettings {
     /// Hens about the farmyards by day and the cockerel crowing at dawn (`farmyard.rs`, at
     /// rooms named for a farm; with `nature`).
     pub farmyard: bool,
+    /// The town dog on its rounds: whining at a stall, snapping up a scrap, snuffling,
+    /// panting up to be patted, yipping at play (`town_dog.rs`, from its triggers).
+    pub dogs: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -678,6 +687,7 @@ impl Default for AudioSettings {
             fog_signals: true,
             gale: true,
             farmyard: true,
+            dogs: true,
             shots: true,
             combat: true,
             woods: true,
