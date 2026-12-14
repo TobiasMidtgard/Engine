@@ -5072,3 +5072,57 @@ fn the_step_is_swept_the_cloth_shaken_and_the_logs_split_near_you() {
     // Two seconds of sweeping is a few strokes.
     assert!((2..=4).contains(&count("chores.sweep")), "{heard:?}");
 }
+
+#[test]
+fn a_rabbit_thumps_near_you_and_a_boar_wallows_until_it_gets_up() {
+    use engine_world::AnimalCall;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let rabbit = app.world.spawn(Transform::from_xyz(3.0, 0.0, -4.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(60.0, 0.0, 0.0)).id();
+    let boar = app.world.spawn(Transform::from_xyz(-6.0, 0.0, -8.0)).id();
+    app.update();
+    for (who, species, call) in [
+        (rabbit, "rabbit", "thump"),
+        (far, "rabbit", "thump"),
+        (boar, "boar", "wallow"),
+    ] {
+        let p = app.world.get::<Transform>(who).unwrap().translation;
+        app.world.write_message(AnimalCall {
+            entity: who,
+            position: p + DVec3::Y * 0.3,
+            species: species.into(),
+            call: call.into(),
+            urgency: 0.5,
+        });
+    }
+    let mut heard = Vec::new();
+    let listen = |app: &mut App, frames: usize, heard: &mut Vec<String>| {
+        for _ in 0..frames {
+            app.update();
+            heard.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("doings.") || c.name.starts_with("animal."))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    listen(&mut app, 120, &mut heard);
+    let count = |h: &[String], n: &str| h.iter().filter(|c| *c == n).count();
+    // The near rabbit only, and as a thump, not barked as a voice.
+    assert_eq!(count(&heard, "doings.thump"), 1, "{heard:?}");
+    assert!(!heard.iter().any(|c| c.starts_with("animal.")), "{heard:?}");
+    // Four seconds in the mud is a few squelches.
+    assert!(
+        (2..=5).contains(&count(&heard, "doings.wallow")),
+        "{heard:?}"
+    );
+    // Up and off: the wallow is over.
+    app.world.get_mut::<Transform>(boar).unwrap().translation = DVec3::new(-2.0, 0.0, -14.0);
+    let mut after = Vec::new();
+    listen(&mut app, 120, &mut after);
+    assert_eq!(count(&after, "doings.wallow"), 0, "{after:?}");
+}

@@ -4999,3 +4999,114 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/_earthbound_/sounds/57279/"
 author = "_earthbound_"
 # Chores (cloth): A shirt flapped, snapped and whipped.
+
+[[file]]
+path = "audio/foley/doings/ahill86_mud_207142.ogg"
+url = "https://cdn.freesound.org/previews/207/207142_2568776-hq.ogg"
+sha256 = "a4238f72ad728cb4789c25bec3d31b0788e7b83651f52d5bbd8139e408be929f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ahill86/sounds/207142/"
+author = "ahill86"
+# Animal doings (mud): Squelching steps through a muddy path.
+
+[[file]]
+path = "audio/foley/doings/yoyodaman234_mud_349082.ogg"
+url = "https://cdn.freesound.org/previews/349/349082_2792951-hq.ogg"
+sha256 = "5588ad788d4addb76d94c6ddeb95e8ac12b315d58dc5aa4793182461655019ac"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Yoyodaman234/sounds/349082/"
+author = "Yoyodaman234"
+# Animal doings (mud): Heavy steps in soft ground and mud, slipping at the end.
+
+[[file]]
+path = "audio/foley/doings/noxsound_mud_548384.ogg"
+url = "https://cdn.freesound.org/previews/548/548384_9250976-hq.ogg"
+sha256 = "2b177b3fe187a10fda617138cf7528ad3f4a4b969c894cf71786afa431ccafb1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nox_Sound/sounds/548384/"
+author = "Nox_Sound"
+# Animal doings (mud): Mountain boots in mud: walking, running, landing.
+
+
+
+[[file]]
+path = "audio/foley/doings/pooleside_bark_82028.ogg"
+url = "https://cdn.freesound.org/previews/82/82028_99904-hq.ogg"
+sha256 = "23e7f7b8f9e4f2c66a59f566c17eb8b2da2e20e1303a405e6cf903e4d1c8897a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Pooleside/sounds/82028/"
+author = "Pooleside"
+# Animal doings (bark): Contact mic on tree branches rubbing and creaking (Bob Ulrich).
+
+
+[[file]]
+path = "audio/foley/doings/daawesomeprieto_bark_662073.ogg"
+url = "https://cdn.freesound.org/previews/662/662073_14479048-hq.ogg"
+sha256 = "172638edbe30841bf4b5afb77be237fa7feaae3b40923d07d8ef4c54cce763fd"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Daawesomeprieto/sounds/662073/"
+author = "Daawesomeprieto"
+# Animal doings (bark): Rough scratching and friction on wood.
+
+[[file]]
+path = "audio/foley/doings/joaojanz_bark_504443.ogg"
+url = "https://cdn.freesound.org/previews/504/504443_9961300-hq.ogg"
+sha256 = "403ef91d210074181f5a59c3b35f1572377001800b333ff34d44dd68b0e85b01"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Joao_Janz/sounds/504443/"
+author = "Joao_Janz"
+# Animal doings (bark): A boot hitting and scraping a tree log.
+
+[[file]]
+path = "audio/foley/doings/juskiddink_thump_108617.ogg"
+url = "https://cdn.freesound.org/previews/108/108617_649468-hq.ogg"
+sha256 = "776fa4df4b0f4e488490f3a3c8690201466f7d1109757123f6e66ba44142148b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/juskiddink/sounds/108617/"
+author = "juskiddink"
+# Animal doings (thump): An old telegraph pole dropped flat on a lawn: a dull thud.
+
+[[file]]
+path = "audio/foley/doings/alegemaate_thump_364690.ogg"
+url = "https://cdn.freesound.org/previews/364/364690_2531187-hq.ogg"
+sha256 = "81fbefa220f56f4782efc7356ba3cb0e917447ce909ed78f96ba8f4046f84935"
+license = "CC0-1.0"
+source = "https://freesound.org/people/alegemaate/sounds/364690/"
+author = "alegemaate"
+# Animal doings (thump): A body landing on the ground after a jump.
+
+[[file]]
+path = "audio/foley/doings/owlstorm_thump_151235.ogg"
+url = "https://cdn.freesound.org/previews/151/151235_140737-hq.ogg"
+sha256 = "c5ba50c6aca0c0ba0cf2e94d1d8313a11db952563c3bc26c083c2c127882dbcb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/OwlStorm/sounds/151235/"
+author = "OwlStorm"
+# Animal doings (thump): A single soft footstep in grass.
+
+[[file]]
+path = "audio/foley/doings/burbujafilms_thump_392008.ogg"
+url = "https://cdn.freesound.org/previews/392/392008_917043-hq.ogg"
+sha256 = "8b339cbe003f0d23a825ac5ce5ddf2aafed11df4b0a5070842c153937d5a8b9d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/burbujafilms/sounds/392008/"
+author = "burbujafilms"
+# Animal doings (thump): Heavy bags dropped on dirt and dry leaves.
+
+[[file]]
+path = "audio/foley/doings/fairhavencollection_scurry_874461.ogg"
+url = "https://cdn.freesound.org/previews/874/874461_4357738-hq.ogg"
+sha256 = "0951a96799ae3108e4da86b770fd8f9c3ddb078d595e320985ed3f2b21f6ce2b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FairhavenCollection/sounds/874461/"
+author = "FairhavenCollection"
+# Animal doings (scurry): Something scuttling through foliage.
+
+[[file]]
+path = "audio/foley/doings/wigglesworth_scurry_767220.ogg"
+url = "https://cdn.freesound.org/previews/767/767220_6775466-hq.ogg"
+sha256 = "b79c4003cf83ce3b3182f343842329f1460f008f6c7e5cea0d1d838e1f30e793"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Wigglesworth/sounds/767220/"
+author = "Wigglesworth"
+# Animal doings (scurry): Grass rustled as something passes through.

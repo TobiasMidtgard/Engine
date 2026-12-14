@@ -25,6 +25,7 @@ pub mod cutpurse;
 pub mod daze;
 pub mod demo;
 pub mod disguise;
+pub mod doings;
 pub mod doors;
 pub mod dsp;
 pub mod effects;
@@ -181,6 +182,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<winded::Winded>()
             .init_resource::<roofs::RoofSounds>()
             .init_resource::<chores::ChoreSounds>()
+            .init_resource::<doings::Doings>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -333,6 +335,7 @@ impl Plugin for AudioPlugin {
                                     roofs::roof_sounds,
                                     traps::trap_sounds,
                                     chores::chore_sounds,
+                                    doings::doing_sounds,
                                 ),
                             ),
                         ),
@@ -627,6 +630,9 @@ pub struct AudioSettings {
     pub traps: bool,
     /// Sweeping, shaking the cloth and splitting firewood out of doors (`chores.rs`).
     pub chores: bool,
+    /// What the wild animals do: a rabbit's thump and bolt, a boar wallowing and rubbing on
+    /// its tree (`doings.rs`).
+    pub doings: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -724,6 +730,7 @@ impl Default for AudioSettings {
             roofs: true,
             traps: true,
             chores: true,
+            doings: true,
             shots: true,
             combat: true,
             woods: true,

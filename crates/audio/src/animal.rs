@@ -951,6 +951,10 @@ pub(crate) fn animal_calls(
     let listener = audio.listener_position();
     let fs = audio.sample_rate();
     for c in calls.read() {
+        // A rabbit's thump, a boar's wallow: not voices (`doings.rs`).
+        if crate::doings::Doing::of(&c.species, &c.call).is_some() {
+            continue;
+        }
         let (shape, _) = shape(&c.species, &c.call);
         let d = c.position.distance(listener) as f32;
         if d > shape.range_m {
