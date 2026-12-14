@@ -69,6 +69,7 @@ pub mod roads;
 pub mod seed;
 pub mod shelter;
 mod shift;
+pub mod showers;
 pub mod skills;
 pub mod smoke;
 pub mod social;
@@ -194,6 +195,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<hawker::Hawkers>()
             .init_resource::<chores::Chores>()
             .init_resource::<evening::Evenings>()
+            .init_resource::<showers::Showers>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()

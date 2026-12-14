@@ -137,6 +137,9 @@ pub enum Activity {
     /// Out of doors of an evening: sat by the door, over at a neighbour's, out to play,
     /// called in ([`crate::evening`]).
     Evening,
+    /// Caught in a shower: running for a doorway, waiting it out under the lintel, stepping
+    /// out after ([`crate::showers`]).
+    Shower,
     /// A cutpurse working a crowd: sidling up, the lift, slipping away ([`crate::cutpurse`]).
     Prowl,
     /// A culprit running from the hue and cry ([`crate::cutpurse`]).
@@ -146,7 +149,7 @@ pub enum Activity {
 }
 
 impl Activity {
-    pub const ALL: [Activity; 45] = [
+    pub const ALL: [Activity; 46] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -189,6 +192,7 @@ impl Activity {
         Activity::Hawk,
         Activity::Chore,
         Activity::Evening,
+        Activity::Shower,
         Activity::Prowl,
         Activity::Flee,
         Activity::Caught,
@@ -237,6 +241,7 @@ impl Activity {
             Activity::Hawk => "hawk",
             Activity::Chore => "chore",
             Activity::Evening => "evening",
+            Activity::Shower => "shower",
             Activity::Prowl => "prowl",
             Activity::Flee => "flee",
             Activity::Caught => "caught",
@@ -289,6 +294,7 @@ impl Activity {
             | Activity::Hawk
             | Activity::Chore
             | Activity::Evening
+            | Activity::Shower
             | Activity::Prowl
             | Activity::Flee
             | Activity::Caught => Vec::new(),
@@ -2043,6 +2049,7 @@ pub(crate) struct LawWorld<'w, 's> {
     hawkers: ResMut<'w, crate::hawker::Hawkers>,
     chores: ResMut<'w, crate::chores::Chores>,
     evenings: ResMut<'w, crate::evening::Evenings>,
+    showers: ResMut<'w, crate::showers::Showers>,
     /// The market's strollers, for a cutpurse working a show's crowd.
     strollers: Query<
         'w,
@@ -2396,6 +2403,7 @@ pub(crate) fn live_days(
                                 && !law.hawkers.busy(i.0)
                                 && !law.chores.busy(i.0)
                                 && !law.evenings.busy(i.0)
+                                && !law.showers.busy(i.0)
                                 && !law.busking.busy(i.0)
                                 && !law.cutpurses.busy(i.0)
                                 && !law.criers.busy(i.0);
@@ -2853,6 +2861,7 @@ pub(crate) fn live_days(
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
+                            && !law.showers.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0);
                         let block = i.1.block_for(hour, day, wd);
@@ -3307,6 +3316,7 @@ pub(crate) fn live_days(
                             && !law.cutpurses.busy(i.0)
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
+                            && !law.showers.busy(i.0)
                     }};
                 }
                 let hawkers: Vec<crate::hawker::Hawker> = residents
@@ -3548,7 +3558,8 @@ pub(crate) fn live_days(
                         && !law.lamps.busy(i.0)
                         && !law.busking.busy(i.0)
                         && !law.hawkers.busy(i.0)
-                        && !law.chores.busy(i.0);
+                        && !law.chores.busy(i.0)
+                        && !law.showers.busy(i.0);
                     crate::evening::Homefolk {
                         who: i.0,
                         pos: i.3.translation,
@@ -3584,6 +3595,124 @@ pub(crate) fn live_days(
             for e in law.evenings.let_go() {
                 if let Ok(mut i) = residents.get_mut(e) {
                     crate::evening::calm(i.7.as_deref_mut());
+                }
+            }
+        }
+        // Caught in a shower: those out in the street run for a doorway, wait it out under the
+        // lintel, and step out when it has passed.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let folk: Vec<crate::showers::Walker> = residents
+                .iter()
+                .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                .filter(|i| !i.1.groups.iter().any(|g| g == crate::cutpurse::GROUP))
+                .map(|i| {
+                    let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                    let calm = !i.8
+                        && i.10.is_none()
+                        && i.2.alarm.is_none()
+                        && i.2.hue.is_none()
+                        && i.2.fright.is_none()
+                        && i.2.at_body.is_none()
+                        && i.2.mourning.is_none()
+                        && !law.stocks.busy(i.0)
+                        && !law.funerals.busy(i.0)
+                        && !law.weddings.busy(i.0);
+                    // Its block keeps it out in the wet (the watch): it stays out.
+                    let stays_out =
+                        i.1.block_for(hour, day, wd)
+                            .is_some_and(|b| !i.1.schedule.blocks[b].shelter_in_rain);
+                    let free = calm
+                        && !stays_out
+                        && i.2.chat.is_none()
+                        && law.plays.of(i.0).is_none()
+                        && law.dances.of(i.0).is_none()
+                        && !law.night.busy(i.0)
+                        && !law.taverns.busy(i.0)
+                        && !law.ferries.busy(i.0)
+                        && !law.boats.busy(i.0)
+                        && !law.laundry.busy(i.0)
+                        && !law.criers.busy(i.0)
+                        && !law.farming.busy(i.0)
+                        && !law.fetching.busy(i.0)
+                        && !law.haul.busy(i.0)
+                        && !law.lamps.busy(i.0)
+                        && !law.busking.busy(i.0)
+                        && !law.hawkers.busy(i.0)
+                        && !law.chores.busy(i.0)
+                        && !law.evenings.busy(i.0)
+                        && !law.cutpurses.busy(i.0);
+                    let pos = i.3.translation;
+                    crate::showers::Walker {
+                        who: i.0,
+                        id: i.1.id.clone(),
+                        pos,
+                        home: i.1.home.clone(),
+                        out: indoors.is_none_or(|ind| !ind.sheltered(pos)),
+                        free,
+                        calm,
+                    }
+                })
+                .collect();
+            // The town's doorways: each household's, and every door out of a building.
+            let seen = (
+                indoors.map_or(0, |i| i.portals.len()),
+                law.chores.yards.len(),
+            );
+            if law.showers.seen != seen {
+                law.showers.seen = seen;
+                let ground = &w.ground;
+                let mut keys: Vec<String> = Vec::new();
+                let doors: Vec<(String, DVec3, DVec3)> = indoors
+                    .into_iter()
+                    .flat_map(|i| i.portals.iter())
+                    .filter(|p| p.portal.kind != engine_world::PortalKind::Window)
+                    .filter(|p| p.portal.front.is_empty() != p.portal.back.is_empty())
+                    .map(|p| {
+                        let room = if p.portal.front.is_empty() {
+                            &p.portal.back
+                        } else {
+                            &p.portal.front
+                        };
+                        let n = p.normal.as_dvec3();
+                        let out = if p.portal.back == *room { n } else { -n };
+                        let out = out.with_y(0.0).normalize_or_zero();
+                        let sill = p.center.y - f64::from(p.axis_y.length());
+                        let c = DVec3::new(p.center.x, sill, p.center.z)
+                            + out * crate::chores::DOOR_OUT_M;
+                        let y = ground
+                            .height(c)
+                            .filter(|h| (h - sill).abs() < 0.8)
+                            .unwrap_or(sill);
+                        let k = keys.iter().filter(|r| *r == room).count();
+                        keys.push(room.clone());
+                        let key = if k == 0 {
+                            room.clone()
+                        } else {
+                            format!("{room}#{k}")
+                        };
+                        (key, DVec3::new(c.x, y, c.z), out)
+                    })
+                    .collect();
+                law.showers.covers = crate::showers::Cover::gather(&law.chores.yards, doors);
+            }
+            let covers = std::mem::take(&mut law.showers.covers);
+            law.showers
+                .tend(&folk, &covers, &law.chores.yards, raining, now, &mut events);
+            law.showers.covers = covers;
+            // (Remarks passed under a doorway send nobody to see what it was.)
+            for (who, at, line) in std::mem::take(&mut law.showers.said) {
+                law.barks.say_quietly(now, who, line, at);
+            }
+            for (who, name) in std::mem::take(&mut law.showers.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.showers.let_go() {
+                if let Ok(mut i) = residents.get_mut(e) {
+                    crate::showers::calm(i.7.as_deref_mut());
                 }
             }
         }
@@ -3629,6 +3758,7 @@ pub(crate) fn live_days(
                         && !law.hawkers.busy(i.0)
                         && !law.chores.busy(i.0)
                         && !law.evenings.busy(i.0)
+                        && !law.showers.busy(i.0)
                 }};
             }
             let players: Vec<crate::busker::Player> = if pitches.is_empty() && idle {
@@ -3877,6 +4007,7 @@ pub(crate) fn live_days(
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
+                            && !law.showers.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0);
@@ -4040,6 +4171,7 @@ pub(crate) fn live_days(
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
+                            && !law.showers.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -4158,6 +4290,7 @@ pub(crate) fn live_days(
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
+                            && !law.showers.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -4213,6 +4346,7 @@ pub(crate) fn live_days(
             let hawking = &law.hawkers;
             let choring = &law.chores;
             let evenings = &law.evenings;
+            let showers = &law.showers;
             let busking = &law.busking;
             let cutpurses = &law.cutpurses;
             let free = |e: Entity, who: &Resident, st: &ResidentState| {
@@ -4228,6 +4362,7 @@ pub(crate) fn live_days(
                     && !hawking.busy(e)
                     && !choring.busy(e)
                     && !evenings.holds(e)
+                    && !showers.busy(e)
                     && !busking.busy(e)
                     && !cutpurses.busy(e)
                     && st.alarm.is_none()
@@ -4290,6 +4425,7 @@ pub(crate) fn live_days(
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
+                            && !law.showers.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -4409,6 +4545,7 @@ pub(crate) fn live_days(
                     || law.hawkers.busy(e)
                     || law.chores.busy(e)
                     || law.evenings.busy(e)
+                    || law.showers.busy(e)
                     || law.busking.busy(e)
                     || law.cutpurses.busy(e)
                     || law.ferries.busy(e)
@@ -4813,6 +4950,7 @@ pub(crate) fn live_days(
             || law.hawkers.busy(me)
             || law.chores.busy(me)
             || law.evenings.busy(me)
+            || law.showers.busy(me)
             || law.busking.busy(me)
             || law.cutpurses.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
@@ -4983,6 +5121,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::wedding::wedding_want(&law.weddings, &around, anim.as_deref_mut())
+            });
+            // Caught in a shower: running for a doorway, under the lintel, stepping out.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::showers::shower_want(&law.showers, &around, anim.as_deref_mut())
             });
             // Wash day: at the washing.
             let by_word = by_word.or_else(|| {

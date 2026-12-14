@@ -947,3 +947,93 @@ fn of_a_fine_evening_the_street_sits_out_and_calls_its_children_in() {
     );
     assert!(lowest > DECK - 0.3, "in the water: {lowest}");
 }
+
+#[test]
+fn caught_in_a_shower_the_street_runs_for_the_doorways_and_steps_out_after() {
+    use engine_npc::showers::{Showers, Stage};
+    // Market morning, a crowd strolling the yard besides the town's own.
+    let (mut app, folk) = lagoon_with(9.9, 1.0, 8);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world
+        .resource_mut::<engine_npc::chores::Chores>()
+        .in_100 = Some(0);
+    let rain = |app: &mut App, mm: f32| {
+        let mut w = app.world.resource_mut::<engine_world::WeatherState>();
+        w.precipitation_mm_h = mm;
+        w.precipitation_kind = engine_world::PrecipitationKind::Rain;
+    };
+    seconds(&mut app, 30.0);
+    // Three of the west raft out in the street before the third raft's house, and three of
+    // the third raft before the west raft's, far from their own doors.
+    let by_id = |app: &App, id: &str| {
+        *folk
+            .iter()
+            .find(|&&e| app.world.get::<Resident>(e).unwrap().id == id)
+            .unwrap()
+    };
+    for (k, (id, x)) in [
+        ("npc.raft.w1.0", -21.0),
+        ("npc.raft.w1.1", -23.0),
+        ("npc.raft.w1.2", -24.5),
+        ("npc.raft.w3.0", -37.0),
+        ("npc.raft.w3.1", -39.0),
+        ("npc.raft.w3.2", -36.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let e = by_id(&app, id);
+        town::put(&mut app, e, DVec3::new(x, 0.6, 2.5 + (k % 2) as f64 * 1.5));
+    }
+    // It comes on: those out run for the doorways (or home, the near ones).
+    rain(&mut app, 7.0);
+    let (mut most_under, mut doors, mut lowest, mut ran) = (0, 0, f64::MAX, false);
+    for _ in 0..(4 * 70) {
+        seconds(&mut app, 0.25);
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+        let sh = app.world.resource::<Showers>();
+        let under: Vec<_> = sh
+            .caught
+            .iter()
+            .filter(|c| matches!(c.stage, Stage::Under(_)))
+            .collect();
+        most_under = most_under.max(under.len());
+        let mut d: Vec<&str> = under.iter().map(|c| c.door.as_str()).collect();
+        d.sort();
+        d.dedup();
+        doors = doors.max(d.len());
+        ran |= sh.caught.iter().any(|c| {
+            c.stage == Stage::Running
+                && app
+                    .world
+                    .get::<ResidentState>(c.who)
+                    .is_some_and(|s| s.activity == Activity::Shower)
+        });
+    }
+    let caught = told(&app, "rained_on").len();
+    eprintln!(
+        "rained on: {:?}",
+        told(&app, "rained_on")
+            .iter()
+            .map(|e| e.item.clone())
+            .collect::<Vec<_>>()
+    );
+    assert!(caught >= 4, "caught in it: {caught}");
+    assert!(ran, "running for it");
+    assert!(
+        most_under >= 3 && doors >= 2,
+        "under the doorways: {most_under} at {doors} doors"
+    );
+    // It passes: they wait to be sure, step out and go on.
+    rain(&mut app, 0.0);
+    seconds(&mut app, 40.0);
+    let over = told(&app, "shower_over").len();
+    assert!(over >= 3, "stepped out after: {over}");
+    assert!(
+        app.world.resource::<Showers>().caught.is_empty(),
+        "all back to their day"
+    );
+    assert!(lowest > -0.5, "nobody in the water: {lowest:.2}");
+}

@@ -207,6 +207,10 @@ pub enum BarkLine {
     ThereYouAre,
     /// Calling the children in from the door at dusk: "In you come, now!"
     CallIn,
+    /// Under a doorway in a shower: "Where did that come from?"
+    Downpour,
+    /// Stepping out after it: "That's passed over."
+    Clearing,
 }
 
 impl BarkLine {
@@ -303,6 +307,8 @@ impl BarkLine {
             BarkLine::OverHere => "over_here",
             BarkLine::ThereYouAre => "there_you_are",
             BarkLine::CallIn => "call_in",
+            BarkLine::Downpour => "downpour",
+            BarkLine::Clearing => "clearing",
         }
     }
 }
@@ -720,6 +726,20 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "Bedtime! Inside, the lot of you!",
             "Don't make me call you twice!",
             "Supper's long done. In, now!",
+        ],
+        Downpour => &[
+            "Where did that come from?",
+            "Look at it come down!",
+            "It'll pass. It always does.",
+            "Soaked through, and I'd only stepped out!",
+            "Mind if I share your doorway?",
+            "Coming down like stair-rods.",
+        ],
+        Clearing => &[
+            "That's passed over.",
+            "Clearing now. Off we go.",
+            "There's the sun again.",
+            "Well, that laid the dust.",
         ],
     }
 }
