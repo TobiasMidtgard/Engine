@@ -2120,9 +2120,13 @@ mod tests {
 pub fn census_system(world: &mut bevy_ecs::world::World) {
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    if n % 120 != 0 {
+    static LAST: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let total: usize = world.archetypes().iter().map(|a| a.len() as usize).sum();
+    let last = LAST.load(std::sync::atomic::Ordering::Relaxed);
+    if total.abs_diff(last) < 300 {
         return;
     }
+    LAST.store(total, std::sync::atomic::Ordering::Relaxed);
     let mut rows: Vec<(usize, String)> = world
         .archetypes()
         .iter()
@@ -2138,9 +2142,8 @@ pub fn census_system(world: &mut bevy_ecs::world::World) {
         })
         .collect();
     rows.sort_by(|a, b| b.0.cmp(&a.0));
-    let total: usize = world.archetypes().iter().map(|a| a.len() as usize).sum();
     let mut s = format!("CENSUS frame {n} total {total}\n");
-    for (k, names) in rows.iter().take(25) {
+    for (k, names) in rows.iter().take(40) {
         s += &format!("  {k}: {names}\n");
     }
     tracing::info!("{s}");
