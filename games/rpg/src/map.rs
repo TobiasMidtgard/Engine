@@ -21,7 +21,7 @@ use engine_ui::localmap::{
 };
 use engine_ui::node::Screen;
 use engine_ui::screens::{self, ScreenRegistry};
-use engine_ui::style::{Align, Pick};
+use engine_ui::style::{Align, Justify, Pick};
 use engine_ui::text::TITLE_FONT;
 use engine_ui::widgets;
 use engine_ui::worldmap::WorldMap;
@@ -734,13 +734,31 @@ fn display(text: impl Into<String>, size: f32, color: engine_ui::color::Color) -
 fn legend_row(kind: &str, swatch: El) -> El {
     El::new()
         .class("row")
-        .with_style(|s| s.gap(10.0).align_items(Align::Center).height(26.0))
-        .child(swatch)
+        .with_style(|s| s.gap(8.0).align_items(Align::Center).height(28.0))
+        .child(
+            El::new()
+                .class("row")
+                .with_style(|s| {
+                    s.width(28.0)
+                        .align_items(Align::Center)
+                        .justify(Justify::Center)
+                })
+                .child(swatch)
+                .pick_ignore(),
+        )
         .child(
             El::text(kind)
                 .with_style(|s| s.font_size(15.0).color(Colors::ink()))
                 .pick_ignore(),
         )
+}
+
+/// One of the map's own marks (walled town, inn, peak, woods) drawn as a legend swatch.
+fn mark(kind: &str) -> El {
+    El::new()
+        .with_style(|s| s.size(28.0, 28.0))
+        .paint(format!("map_mark_{kind}"))
+        .pick_ignore()
 }
 
 fn swatch(color: u32, round: bool, border: u32) -> El {
@@ -779,10 +797,10 @@ fn tab(label: &str, action: &str, on: bool) -> El {
 fn icon_row(icon: &str, kind: &str) -> El {
     El::new()
         .class("row")
-        .with_style(|s| s.gap(10.0).align_items(Align::Center).height(30.0))
+        .with_style(|s| s.gap(8.0).align_items(Align::Center).height(30.0))
         .child(
             El::icon(icon)
-                .with_style(|s| s.size(22.0, 22.0))
+                .with_style(|s| s.size(22.0, 22.0).margin([0.0, 3.0, 0.0, 3.0]))
                 .pick_ignore(),
         )
         .child(
@@ -876,8 +894,10 @@ fn content(world: &mut World) -> El {
             .class("col")
             .with_style(|s| s.gap(2.0))
             .child(caps("LEGEND"))
-            .child(legend_row("City", swatch(0x9b2a1e, true, 0x3b2814)))
-            .child(legend_row("Waystation", swatch(0xf3e6c4, true, 0x3b2814)))
+            .child(legend_row("City", mark("town")))
+            .child(legend_row("Inn and waystation", mark("inn")))
+            .child(legend_row("Mountains", mark("peak")))
+            .child(legend_row("Woods", mark("wood")))
             .child(legend_row(
                 "Road",
                 swatch(0x8a3a22, false, 0x8a3a22).with_style(|s| s.height(4.0)),

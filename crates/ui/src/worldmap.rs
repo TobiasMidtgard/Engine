@@ -190,6 +190,10 @@ pub struct WorldMapBake {
 
 pub fn add_painters(p: &mut Painters) {
     p.add("world_map", paint_world_map);
+    p.add("map_mark_town", |_, _, ctx| paint_mark(ctx, "town"));
+    p.add("map_mark_inn", |_, _, ctx| paint_mark(ctx, "inn"));
+    p.add("map_mark_peak", |_, _, ctx| paint_mark(ctx, "peak"));
+    p.add("map_mark_wood", |_, _, ctx| paint_mark(ctx, "wood"));
 }
 
 // ------------------------------------------------------------------------------- the bake
@@ -465,7 +469,6 @@ fn terrain_glyphs(ctx: &mut DrawCtx, fr: &Frame, map: &WorldMap, r: Rect) {
         [a[0].max(b[0]) + step, a[1].max(b[1]) + step],
     );
     let [blo, bhi] = map.bounds;
-    let ink_c = ink::line().with_alpha(0.8);
     let mut peaks: Vec<(Vec2, f32)> = Vec::new();
     let mut crowns: Vec<(Vec2, f32)> = Vec::new();
     let mut z = (lo[1] / step).floor() * step;
@@ -510,54 +513,91 @@ fn terrain_glyphs(ctx: &mut DrawCtx, fr: &Frame, map: &WorldMap, r: Rect) {
     peaks.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
     crowns.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
     for (c, s) in crowns {
-        ctx.line(c, c + Vec2::new(0.0, s * 1.5), 1.0 * px, ink_c, 0.0);
-        ctx.rect(
-            Rect::new(c.x - s, c.y - s, s * 2.0, s * 2.0),
-            Color::hex(0x6f7d45),
-            s,
-            1.0 * px,
-            Color::hex(0x34401e),
-        );
+        crown(ctx, c, s);
     }
     for (c, s) in peaks {
-        let half = s * 0.55;
-        let top = c - Vec2::new(0.0, s * 0.75);
-        let (l, rr) = (c - Vec2::new(half, 0.0), c + Vec2::new(half, 0.0));
-        // A paper face under the strokes, so the peak stands over the shading behind it.
-        for i in 0..6 {
-            let t = i as f32 / 6.0;
-            ctx.line(
-                l.lerp(top, t),
-                rr.lerp(top, t),
-                s * 0.13,
-                Color::hex(0xe6d6b0).with_alpha(0.8),
-                0.0,
-            );
-            // The eastern face in shadow.
-            ctx.line(
-                c.lerp(top, t),
-                rr.lerp(top, t),
-                s * 0.13,
-                Color::hex(0x9c7c50).with_alpha(0.5),
-                0.0,
-            );
-        }
-        // Hatching down the eastern face.
-        for i in 1..5 {
-            let t = i as f32 / 5.0;
-            let a = top.lerp(rr, t);
-            ctx.line(a, a.lerp(c, 0.55), 1.0 * px, ink_c.with_alpha(0.7), 0.0);
-        }
-        ctx.line(l, top, 1.6 * px, ink_c, 0.0);
-        ctx.line(top, rr, 1.6 * px, ink_c, 0.0);
-        // A spur down from the summit.
+        peak(ctx, c, s);
+    }
+}
+
+/// A tree mark: a small round crown on a stroke of trunk, `s` its radius.
+fn crown(ctx: &mut DrawCtx, c: Vec2, s: f32) {
+    let px = ctx.px;
+    ctx.line(
+        c,
+        c + Vec2::new(0.0, s * 1.5),
+        1.0 * px,
+        ink::line().with_alpha(0.8),
+        0.0,
+    );
+    ctx.rect(
+        Rect::new(c.x - s, c.y - s, s * 2.0, s * 2.0),
+        Color::hex(0x6f7d45),
+        s,
+        1.0 * px,
+        Color::hex(0x34401e),
+    );
+}
+
+/// A peak mark standing on `c`, `s` tall: a paper face, the eastern face shaded and hatched,
+/// inked slopes and a spur down from the summit.
+fn peak(ctx: &mut DrawCtx, c: Vec2, s: f32) {
+    let px = ctx.px;
+    let ink_c = ink::line().with_alpha(0.8);
+    let half = s * 0.55;
+    let top = c - Vec2::new(0.0, s * 0.75);
+    let (l, rr) = (c - Vec2::new(half, 0.0), c + Vec2::new(half, 0.0));
+    for i in 0..6 {
+        let t = i as f32 / 6.0;
         ctx.line(
-            top,
-            top.lerp(c, 0.6) + Vec2::new(half * 0.15, 0.0),
-            1.0 * px,
-            ink_c,
+            l.lerp(top, t),
+            rr.lerp(top, t),
+            s * 0.13,
+            Color::hex(0xe6d6b0).with_alpha(0.8),
             0.0,
         );
+        ctx.line(
+            c.lerp(top, t),
+            rr.lerp(top, t),
+            s * 0.13,
+            Color::hex(0x9c7c50).with_alpha(0.5),
+            0.0,
+        );
+    }
+    for i in 1..5 {
+        let t = i as f32 / 5.0;
+        let a = top.lerp(rr, t);
+        ctx.line(a, a.lerp(c, 0.55), 1.0 * px, ink_c.with_alpha(0.7), 0.0);
+    }
+    ctx.line(l, top, 1.6 * px, ink_c, 0.0);
+    ctx.line(top, rr, 1.6 * px, ink_c, 0.0);
+    ctx.line(
+        top,
+        top.lerp(c, 0.6) + Vec2::new(half * 0.15, 0.0),
+        1.0 * px,
+        ink_c,
+        0.0,
+    );
+}
+
+/// The map's marks as legend swatches (`map_mark_town`, `_inn`, `_peak`, `_wood`): each
+/// drawn to fit its node.
+fn paint_mark(ctx: &mut DrawCtx, kind: &str) {
+    {
+        let r = ctx.rect;
+        let s = r.w.min(r.h);
+        let foot = Vec2::new(r.x + r.w * 0.5, r.y + r.h * 0.5 + s * 0.38);
+        match kind {
+            "town" => town(ctx, foot - Vec2::new(0.0, s * 0.05), s * 0.95),
+            "inn" => house(ctx, foot - Vec2::new(0.0, s * 0.12), s * 0.8),
+            "peak" => peak(ctx, foot, s * 1.05),
+            _ => {
+                let k = s * 0.2;
+                crown(ctx, foot - Vec2::new(s * 0.22, s * 0.45), k);
+                crown(ctx, foot - Vec2::new(-s * 0.2, s * 0.5), k * 0.9);
+                crown(ctx, foot - Vec2::new(0.0, s * 0.2), k);
+            }
+        }
     }
 }
 
