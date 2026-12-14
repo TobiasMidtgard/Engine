@@ -17,7 +17,7 @@
 
 use engine_core::prelude::*;
 use engine_world::physics::CharacterController;
-use engine_world::{AttackEvent, DamageEvent, DamageKind};
+use engine_world::{AttackEvent, AttackKind, DamageEvent, DamageKind};
 
 use crate::combat::CombatState;
 use crate::player::PlayerControlled;
@@ -28,6 +28,16 @@ pub const FOCUS_KEY: &str = "perception";
 pub const CINEMATIC_KEY: &str = "cinematic";
 /// An untargeted attack threatens the perceiver only from within its reach plus this, m.
 const UNTARGETED_SLACK: f32 = 2.5;
+/// A shot or a spell is gathered long before it is loosed (an archer's aim, a caster's
+/// second and a half): focus waits for the last moment before the release (world seconds),
+/// and stays through the flight, so the slow motion is on the thing to dodge and not on the
+/// telegraph.
+const RELEASE_LEAD_SECS: f32 = 0.25;
+/// How fast what is loosed flies, m/s (the event does not say): an arrow, a spell's bolt.
+const ARROW_SPEED: f32 = 45.0;
+const BOLT_SPEED: f32 = 26.0;
+/// The longest flight focus waits out, world seconds.
+const FLIGHT_MAX_SECS: f32 = 1.5;
 
 /// Damage that comes from a blow (a strike, a shot, a blast), not from the surroundings.
 fn is_blow(kind: DamageKind) -> bool {
@@ -188,9 +198,21 @@ pub struct PerceptionStatus {
     pub last_cinematic: String,
     #[serde(skip)]
     linger: f32,
-    /// (attacker, world time its hit lands)
     #[serde(skip)]
-    pending: Vec<(Entity, f64)>,
+    pending: Vec<Threat>,
+}
+
+/// An attack on the perceiver that is under way.
+#[derive(Debug, Clone, Copy)]
+struct Threat {
+    attacker: Entity,
+    /// World time focus is due from (a shot's last moment before its release; a blow's
+    /// start).
+    from: f64,
+    /// World time its hit lands (a shot's: has had time to arrive).
+    hit_at: f64,
+    /// Loosed from afar (the attacker's recovery is no threat).
+    loosed: bool,
 }
 
 /// Write each character's clock from its [`Tempo`]. The perceiver ignores world slow motion
@@ -273,9 +295,31 @@ pub(crate) fn perceive(
             continue;
         }
         if can_focus {
-            status
-                .pending
-                .push((ev.attacker, now + ev.windup_secs as f64));
+            let speed = match ev.kind {
+                AttackKind::Ranged => Some(ARROW_SPEED),
+                AttackKind::Spell => Some(BOLT_SPEED),
+                AttackKind::Melee | AttackKind::Dash => None,
+            };
+            let threat = match speed {
+                Some(speed) => {
+                    let far = attacker.map_or(0.0, |(t, _, _)| {
+                        t.translation.distance(my_t.translation) as f32
+                    });
+                    Threat {
+                        attacker: ev.attacker,
+                        from: now + (ev.windup_secs - RELEASE_LEAD_SECS).max(0.0) as f64,
+                        hit_at: now + (ev.windup_secs + (far / speed).min(FLIGHT_MAX_SECS)) as f64,
+                        loosed: true,
+                    }
+                }
+                None => Threat {
+                    attacker: ev.attacker,
+                    from: now,
+                    hit_at: now + ev.windup_secs as f64,
+                    loosed: false,
+                },
+            };
+            status.pending.push(threat);
         } else {
             let speed = attacker
                 .and_then(|(_, t, _)| t.copied())
@@ -289,17 +333,19 @@ pub(crate) fn perceive(
 
     // A threat lasts until its hit lands, and while its attacker is still mid-attack on the
     // perceiver (including the recovery, so counters play out in slow motion too).
-    status.pending.retain(|(attacker, hit_at)| {
-        let fighting = others.get(*attacker).ok().and_then(|(_, _, cs)| cs);
+    // (What was loosed from afar is over when it has arrived.)
+    status.pending.retain(|t| {
+        let fighting = others.get(t.attacker).ok().and_then(|(_, _, cs)| cs);
         if fighting.is_some_and(|cs| cs.defeated) {
             return false;
         }
-        now < *hit_at + 0.05
-            || fighting.is_some_and(|cs| cs.attack.is_some_and(|a| a.target == Some(me)))
+        now < t.hit_at + 0.05
+            || (!t.loosed
+                && fighting.is_some_and(|cs| cs.attack.is_some_and(|a| a.target == Some(me))))
     });
-    status.pending.sort_by_key(|(e, _)| *e);
-    status.pending.dedup_by_key(|(e, _)| *e);
-    status.threats = status.pending.len() as u32;
+    status.pending.sort_by_key(|t| t.attacker);
+    status.pending.dedup_by_key(|t| t.attacker);
+    status.threats = status.pending.iter().filter(|t| now >= t.from).count() as u32;
 
     if status.threats > 0 && can_focus {
         if !status.focused {

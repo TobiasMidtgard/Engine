@@ -534,6 +534,52 @@ fn attack_at(distance: f64) -> u32 {
     app.world.resource::<PerceptionStatus>().threats
 }
 
+/// A caster 13 m off gathers a spell at the perceiver for 1.6 s: whether focus is on at
+/// each of `at` (world seconds after the gathering starts; focus slows the world, so the
+/// clock is the world's).
+fn focus_through_a_spell(at: &[f64]) -> Vec<bool> {
+    let mut app = app();
+    floor(&mut app);
+    let me = character(&mut app, DVec3::new(0.0, 0.9, 0.0));
+    app.world
+        .entity_mut(me)
+        .insert((Perceiver, Tempo::level(10)));
+    let caster = app
+        .world
+        .spawn(Transform::from_translation(DVec3::new(13.0, 0.9, 0.0)))
+        .id();
+    app.update();
+    let start = app.world.resource::<Time>().elapsed_secs_f64();
+    app.world.write_message(engine_world::AttackEvent {
+        attacker: caster,
+        target: Some(me),
+        windup_secs: 1.6,
+        reach: 30.0,
+        kind: engine_world::AttackKind::Spell,
+    });
+    at.iter()
+        .map(|&t| {
+            for _ in 0..4000 {
+                if app.world.resource::<Time>().elapsed_secs_f64() - start >= t {
+                    break;
+                }
+                app.update();
+            }
+            app.world.resource::<PerceptionStatus>().focused
+        })
+        .collect()
+}
+
+/// The magic thread's films (2026-12-14): focus held through a caster's whole gathering
+/// made a 1.6 s spell take 8.4 s, and ended as the bolt left, so the bolt itself flew at
+/// full speed. Focus waits for the last quarter second before the release and stays while
+/// the bolt flies (13 m at 26 m/s: half a second).
+#[test]
+fn a_spell_gathered_from_afar_slows_the_world_for_its_release_and_flight_only() {
+    let focused = focus_through_a_spell(&[0.1, 0.8, 1.3, 1.5, 1.9, 2.9]);
+    assert_eq!(focused, [false, false, false, true, true, false]);
+}
+
 #[test]
 fn a_swing_at_someone_else_8_m_away_does_not_slow_the_world() {
     assert_eq!(attack_at(8.0), 0);
