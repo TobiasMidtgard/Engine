@@ -62,7 +62,10 @@ const PUPPETS_CLIP: &str = "puppets_worked";
 /// The puppets' loop (s), and where the hands work them (character frame): up over the head,
 /// the arms near straight, so the puppets show whole over a playboard a little higher than
 /// the head; the hands this far out and forward.
-const PUPPETS_SECS: f32 = 10.0;
+pub const PUPPETS_SECS: f32 = 10.0;
+/// The event the puppets' loop fires this far in (s), its clock set right by.
+pub const PUPPETS_EVENT: &str = "puppets_loop";
+pub const PUPPETS_EVENT_AT: f32 = 0.1;
 pub const PUPPET_HANDS: Vec3 = Vec3::new(0.25, 2.0, -0.3);
 
 /// A hand placed by where its fist closes (the wrist back up the fingers).
@@ -216,6 +219,7 @@ fn puppets(s: &Skeleton) -> AnimationClip {
         &UPPER,
     )
     .with_curve("grip", 2, |_| 0.5)
+    .with_event(PUPPETS_EVENT_AT / secs, PUPPETS_EVENT, None)
 }
 
 /// Squatting to the ground ahead, the back over the knees.

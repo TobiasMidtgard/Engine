@@ -655,6 +655,17 @@ compresses and stretches.
   deep bow, `toss_coin` lets the coin go at `COIN_LET_GO`, `laugh` (head back, shoulders
   shaking, the face's `laugh` curve) and `gasp` (hands to the mouth, the `fear` curve).
   `generated_shots busker <rocketbox dir>` films a market square (`BUSK_OFF`, `BUSK_FILM`).
+  The puppet show's loop time is written to `puppets_clock` (s, 0..`PUPPETS_SECS`) for the
+  sound to keep time with.
+- **The cutpurse (`nip.rs`, `build/humanoid/nip.rs`).** `cut_purse` leans in behind the
+  mark, eyes still on the show, the knife hand at the purse and the other cupped under it,
+  cuts the strings at `PURSE_CUT` (event `purse_cut`) and tucks the purse at its own belt
+  (`BELT_PURSE`) by `PURSE_TUCKED`; `pick_side` (-1 or +1) says which side ahead the purse
+  is on (`PURSE_AT`, the cutpurse's height's). The knife and the cut purse in hand are this
+  crate's (`Tool::Nip`); the purse on the mark and at the belt after are the game's.
+  `give_up` throws the hands up, open, beside the head, and `hands_up` (0 or 1) holds them
+  there; `pat_purse` pats the belt for a purse that is gone, head down. `generated_shots
+  cutpurse <rocketbox dir>` films a crowd round a juggler (`NIP_OFF`, `NIP_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

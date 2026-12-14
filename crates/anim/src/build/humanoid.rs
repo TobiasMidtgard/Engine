@@ -38,6 +38,7 @@ mod inn;
 mod lamp;
 mod market;
 mod merry;
+mod nip;
 mod rites;
 mod talk;
 mod town;
@@ -51,8 +52,8 @@ pub use acts::{
 pub use busk::{
     BUSK_TRIGGERS, COIN_LET_GO, GASP_CLIP, HAT_UP, JUGGLE, JUGGLE_BEAT, JUGGLE_HANDS,
     JUGGLE_INSIDE, JUGGLE_OUTSIDE, JUGGLE_PEAK, JUGGLE_THROWS, JUGGLING, LAUGH_CLIP, LAY_HAT_CLIP,
-    LIFT_HAT_CLIP, PUPPET_HANDS, PUPPETEERING, PUPPETS, TAKE_A_BOW_CLIP, THROW_EVENT_BEAT,
-    TOSS_COIN_CLIP, juggling_fist, puppet_hand,
+    LIFT_HAT_CLIP, PUPPET_HANDS, PUPPETEERING, PUPPETS, PUPPETS_EVENT, PUPPETS_EVENT_AT,
+    PUPPETS_SECS, TAKE_A_BOW_CLIP, THROW_EVENT_BEAT, TOSS_COIN_CLIP, juggling_fist, puppet_hand,
 };
 pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, CHANNELING_PARAM};
 pub use fields::{
@@ -89,6 +90,10 @@ pub use market::{
 pub use merry::{
     CLAP, CLAPPING, COUNT, COUNTING, DANCE, DANCING, EYES, MERRY, MOUTH, PIPE, PIPE_DIR,
     PIPE_LENGTH, PIPING,
+};
+pub use nip::{
+    BELT_PURSE, CAUGHT_HANDS_UP, CUT_CLIPS, CUT_SECS, HANDS_RAISED, KNIFE_OUT, PAT_PURSE_CLIP,
+    PAT_SECS, PICK_SIDE, PURSE_AT, PURSE_CUT, PURSE_TUCKED,
 };
 pub use rites::{
     ARM_IN_ARM, BEARING_LEFT, BEARING_RIGHT, BOW, BOWING, CARRY_COFFIN, CHEER_ONCE_CLIP,
@@ -4490,6 +4495,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(haul::clips(s))
     .chain(lamp::clips(s))
     .chain(busk::clips(s))
+    .chain(nip::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4854,6 +4860,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = lamp::layers(leaning);
     // Street players: juggling, and the glove puppets worked over the head.
     let leaning = busk::layers(leaning);
+    // Caught: the hands held up.
+    let leaning = nip::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

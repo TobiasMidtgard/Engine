@@ -92,6 +92,11 @@
 //!   hat picked up. Stills at their own moments (`BUSK_ONLY=a,b` for some), or with
 //!   `BUSK_FILM=1` frames at 30 fps; `BUSK_OFF=1` sets no parameters and sends no triggers, and
 //!   draws the balls and the puppets on their own as the game did.
+//! * `cutpurse`: a crowd round a juggler, a cutpurse slipping in behind one of them and
+//!   cutting the purse from its belt, away with it till the watchman steps out and its hands
+//!   go up, and the one robbed patting for the purse that is gone. Stills at their own moments
+//!   (`NIP_ONLY=a,b` for some), or with `NIP_FILM=1` frames at 30 fps; `NIP_OFF=1` sets no
+//!   parameters and sends no triggers (the purse just gone at the cut, as the game had it).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -485,6 +490,10 @@ fn main() {
     }
     if mode == "busker" {
         busker(&models, &out, width, height);
+        return;
+    }
+    if mode == "cutpurse" {
+        cutpurse(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -4625,6 +4634,330 @@ fn busker(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                     toss_spot(0) + DVec3::new(-1.6, 1.2, 0.2),
                     toss_spot(0) + DVec3::new(0.0, 0.55, -0.25),
                 ),
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+fn cutpurse(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BELT_PURSE, CAUGHT_HANDS_UP, JUGGLE, PICK_SIDE, PURSE_AT, PURSE_CUT, PURSE_TUCKED,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("NIP_OFF").is_ok();
+    let film = std::env::var("NIP_FILM").is_ok();
+    let only = std::env::var("NIP_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let pi = std::f32::consts::PI;
+    let facing = |from: DVec3, to: DVec3| -> f32 {
+        let d = to - from;
+        (-d.x as f32).atan2(-d.z as f32)
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(600 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let hidden = DVec3::new(0.0, -50.0, 0.0);
+    let mesh = |s: &mut Stage, shape: Shape, m: StandardMaterial| -> Entity {
+        let t = Transform::from_translation(hidden);
+        s.app
+            .world
+            .spawn((t, GlobalTransform::from(t), MeshRenderer::new(shape, m)))
+            .id()
+    };
+    // The square, as the street players had it.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([18.0, 0.01, 18.0], DVec3::new(0.0, 0.005, -1.0), 0x6a645a),
+            ([18.0, 5.0, 0.6], DVec3::new(0.0, 2.5, -8.0), 0x9a8a70),
+            ([0.6, 5.0, 18.0], DVec3::new(-6.5, 2.5, -1.0), 0x86765e),
+            ([0.06, 2.2, 1.1], DVec3::new(-6.18, 1.1, -3.5), 0x3e2c1e),
+            ([1.1, 2.2, 0.06], DVec3::new(-2.5, 1.1, -7.68), 0x3e2c1e),
+            ([1.1, 2.2, 0.06], DVec3::new(3.6, 1.1, -7.68), 0x3e2c1e),
+            ([2.0, 0.9, 0.8], DVec3::new(-4.2, 0.45, -6.4), 0x7a5a3a),
+            ([2.2, 0.05, 1.2], DVec3::new(-4.2, 2.2, -6.3), 0xc8a060),
+            ([0.06, 2.2, 0.06], DVec3::new(-5.2, 1.1, -5.8), 0x5a4128),
+            ([0.06, 2.2, 0.06], DVec3::new(-3.2, 1.1, -5.8), 0x5a4128),
+            ([2.0, 0.9, 0.8], DVec3::new(5.2, 0.45, -6.2), 0x7a5a3a),
+            ([2.2, 0.05, 1.2], DVec3::new(5.2, 2.2, -6.1), 0x5f8a6a),
+            ([0.06, 2.2, 0.06], DVec3::new(4.2, 1.1, -5.6), 0x5a4128),
+            ([0.06, 2.2, 0.06], DVec3::new(6.2, 1.1, -5.6), 0x5a4128),
+            ([0.5, 0.7, 0.5], DVec3::new(-2.6, 0.35, -6.8), 0x6e5030),
+            ([0.6, 0.45, 0.6], DVec3::new(3.6, 0.225, -6.6), 0x8a6a45),
+        ],
+    );
+    // The juggler, the ring watching it; the mark on the ring's right, nobody close by on its
+    // right or behind.
+    let jug = DVec3::new(-1.0, 0.0, -3.0);
+    let juggler = spawn(&mut s, 1, jug, pi);
+    let place = |a: f64, r: f64| jug + DVec3::new(a.sin() * r, 0.0, a.cos() * r);
+    let ring: Vec<(usize, f64, f64)> = vec![
+        (2, -0.95, 2.4),
+        (9, -0.5, 2.7),
+        (4, -0.15, 2.0),
+        (10, 0.2, 2.9),
+        (0, 0.55, 2.6),
+    ];
+    for &(i, a, r) in &ring {
+        let p = place(a, r);
+        spawn(&mut s, i, p, facing(p, jug));
+    }
+    let mark_at = place(1.0, 2.6);
+    let mark_yaw = facing(mark_at, jug);
+    let mark_rot = Quat::from_rotation_y(mark_yaw);
+    let mark = spawn(&mut s, 3, mark_at, mark_yaw);
+    let in_mark = |v: Vec3| mark_at + (mark_rot * v).as_dvec3();
+    // The purse on the mark's belt behind the right hip, clear of the arm; the cutpurse stands
+    // where it is [`PURSE_AT`] ahead of it (its own height's), facing the same way.
+    let nip_h = people[7].1 / 1.8;
+    let purse_at = in_mark(Vec3::new(0.13, PURSE_AT.y * nip_h, 0.13));
+    let spot = purse_at - (mark_rot * Vec3::new(PURSE_AT.x, 0.0, PURSE_AT.z) * nip_h).as_dvec3();
+    let spot = DVec3::new(spot.x, 0.0, spot.z);
+    let from = in_mark(Vec3::new(2.6, 0.0, 3.6));
+    let nip = spawn(&mut s, 7, from, facing(from, spot));
+    // Off toward the left houses, where the watchman steps out in its way.
+    let away = DVec3::new(-1.6, 0.0, 1.9);
+    let watch_from = DVec3::new(-4.4, 0.0, 3.9);
+    let watch = spawn(&mut s, 5, watch_from, facing(watch_from, away));
+    let leather = || StandardMaterial::hex(0x6b4a2e).with_roughness(0.85);
+    let purse_parts = |s: &mut Stage| -> Vec<(Entity, Vec3)> {
+        vec![
+            (
+                mesh(
+                    s,
+                    Shape::RoundedCuboid {
+                        size: [0.055, 0.08, 0.07],
+                        radius: 0.025,
+                        segments: 0,
+                    },
+                    leather(),
+                ),
+                Vec3::ZERO,
+            ),
+            (
+                mesh(
+                    s,
+                    Shape::Cylinder {
+                        radius: 0.012,
+                        height: 0.05,
+                        segments: 10,
+                    },
+                    leather(),
+                ),
+                Vec3::Y * 0.06,
+            ),
+        ]
+    };
+    let on_mark = purse_parts(&mut s);
+    let on_nip = purse_parts(&mut s);
+
+    s.ready();
+    s.once = true;
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let walk_in = (0.4, 0.4 + from.distance(spot) / 1.0);
+    let cut = walk_in.1 + 0.9;
+    let cut_at = cut + PURSE_CUT as f64;
+    let tucked = cut + PURSE_TUCKED as f64;
+    let leave = cut + 1.7;
+    let leave_secs = spot.distance(away) / 1.2;
+    let watch_to = away + (watch_from - away).normalize() * 0.95;
+    let watch_secs = watch_from.distance(watch_to) / 1.6;
+    let caught = leave + leave_secs;
+    let watch_go = caught - watch_secs - 0.3;
+    let pat = cut + 3.2;
+    let last = caught + 3.4;
+    let stills: Vec<(&str, f64)> = vec![
+        ("approach", walk_in.1 - 0.4),
+        ("reach", cut + 0.55),
+        ("cut", cut_at + 0.1),
+        ("square", tucked + 0.2),
+        ("tucked", leave + 1.1),
+        ("pat", pat + 0.75),
+        ("caught", caught + 1.2),
+    ];
+    let frames = (last / STEP).round() as usize;
+    let mut nip_p = from;
+    let mut nip_yaw = facing(from, spot);
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        set(&mut s, juggler, JUGGLE, if off { 0.0 } else { 1.0 });
+        // The cutpurse: in behind the mark, the lift, away toward the houses till stopped.
+        if t < walk_in.0 {
+        } else if t < walk_in.1 {
+            let u = (t - walk_in.0) / (walk_in.1 - walk_in.0);
+            nip_p = from.lerp(spot, u);
+            nip_yaw = facing(from, spot);
+        } else if t < leave {
+            nip_p = spot;
+            let u = ((t - walk_in.1) / 0.5).min(1.0);
+            nip_yaw = lerp_angle(facing(from, spot), mark_yaw, u);
+        } else if t < caught {
+            let u = ((t - leave) / leave_secs).min(1.0);
+            nip_p = spot.lerp(away, u);
+            nip_yaw = lerp_angle(mark_yaw, facing(spot, away), ((t - leave) / 0.4).min(1.0));
+        } else {
+            let u = ((t - caught) / 0.4).min(1.0);
+            nip_yaw = lerp_angle(facing(spot, away), facing(nip_p, watch_to), u);
+        }
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(nip).unwrap();
+            tf.translation = nip_p;
+            tf.rotation = Quat::from_rotation_y(nip_yaw);
+        }
+        // The watchman steps out in its way.
+        {
+            let u = ((t - watch_go) / watch_secs).clamp(0.0, 1.0);
+            let p = watch_from.lerp(watch_to, u);
+            let yaw = if u < 1.0 {
+                facing(watch_from, watch_to)
+            } else {
+                facing(p, nip_p)
+            };
+            let tf = &mut *s.app.world.get_mut::<Transform>(watch).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        if !off {
+            set(&mut s, nip, PICK_SIDE, 1.0);
+            if now(cut) {
+                trigger(&mut s, nip, "cut_purse");
+            }
+            if now(pat) {
+                trigger(&mut s, mark, "pat_purse");
+            }
+            set(
+                &mut s,
+                nip,
+                CAUGHT_HANDS_UP,
+                if t >= caught + 0.15 { 1.0 } else { 0.0 },
+            );
+            if now(caught + 0.15) {
+                trigger(&mut s, nip, "give_up");
+            }
+            if now(caught + 0.4) {
+                trigger(&mut s, mark, "gasp");
+            }
+        }
+        // The purse on the mark's belt till the strings are cut; at the cutpurse's own belt
+        // once tucked away (the game's: gone at the cut).
+        let on_belt = t < cut_at;
+        let r = Quat::from_rotation_y(nip_yaw);
+        let nip_h = nip_h as f64;
+        let belt = nip_p + (r * BELT_PURSE).as_dvec3() * nip_h;
+        for &(e, o) in &on_mark {
+            let tf = &mut *s.app.world.get_mut::<Transform>(e).unwrap();
+            tf.translation = if on_belt {
+                purse_at + o.as_dvec3()
+            } else {
+                hidden
+            };
+            tf.rotation = mark_rot;
+        }
+        for &(e, o) in &on_nip {
+            let tf = &mut *s.app.world.get_mut::<Transform>(e).unwrap();
+            tf.translation = if !off && t >= tucked {
+                belt + o.as_dvec3()
+            } else {
+                hidden
+            };
+            tf.rotation = r;
+        }
+        s.app.update();
+        // Over the cutpurse's right shoulder, from outside the ring.
+        let side = |k: f64| {
+            let r = mark_rot.as_dquat();
+            (
+                spot + r * DVec3::new(2.5 * k, 1.55, -0.45),
+                purse_at + DVec3::new(0.0, 0.3, 0.0),
+            )
+        };
+        let wide = (in_mark(Vec3::new(3.4, 2.4, 1.8)), mark_at + DVec3::Y * 1.0);
+        let at_caught = {
+            let mid = nip_p.lerp(s.at(watch), 0.5);
+            // From the side that looks in toward the houses.
+            let mut across = (s.at(watch) - nip_p).normalize().cross(DVec3::Y);
+            if across.z < 0.0 {
+                across = -across;
+            }
+            (mid + across * 3.0 + DVec3::Y * 1.5, mid + DVec3::Y * 1.2)
+        };
+        let at_pat = {
+            let to = (jug - mark_at).normalize();
+            (
+                mark_at + to * 2.4 + DVec3::Y * 1.5 + (mark_rot * Vec3::X).as_dvec3() * 0.5,
+                mark_at + DVec3::Y * 1.0,
+            )
+        };
+        if film && f % 2 == 0 {
+            let (eye, target) = if t < walk_in.1 - 0.5 {
+                wide
+            } else if t < leave + 0.3 {
+                side(1.0)
+            } else if t < pat - 0.2 {
+                wide
+            } else if t < caught - 0.6 {
+                at_pat
+            } else {
+                at_caught
+            };
+            s.shoot(&out.join(format!("nip_{:03}.png", f / 2)), eye, target);
+            continue;
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "approach" | "square" => wide,
+                "reach" | "cut" => side(1.0),
+                "tucked" => {
+                    let ahead = (away - spot).normalize();
+                    (
+                        nip_p + ahead * 2.6 + DVec3::Y * 1.45 - ahead.cross(DVec3::Y) * 0.9,
+                        nip_p + DVec3::Y * 1.05,
+                    )
+                }
+                "pat" => at_pat,
+                _ => at_caught,
             };
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
                 .max(1.0)

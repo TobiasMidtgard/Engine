@@ -36,6 +36,7 @@ use crate::build::humanoid::{
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::grip::{GripPresets, HeldItems};
+use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
 use crate::xform::Xf;
 
 /// A tool for working a spot.
@@ -106,6 +107,10 @@ pub enum Tool {
     /// A glove puppet on each hand, worked over the head: a king in red and gold on the left,
     /// a fool in blue on the right.
     Puppets,
+    /// A cutpurse's little knife in the right fist, and the purse it cut in the left hand.
+    Nip {
+        purse: bool,
+    },
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -672,6 +677,51 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
             }
             parts
         }
+        Tool::Nip { purse } => {
+            // The knife's short handle in the fist along the thumb, its blade on past it.
+            let a = HANDLE_AXIS.normalize();
+            let mut parts = vec![
+                (
+                    "hand_r",
+                    cyl(0.008, 0.07),
+                    StandardMaterial::hex(0x4a3524).with_roughness(0.8),
+                    GRIP + a * 0.01,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.003, 0.055, 0.013],
+                    },
+                    iron(),
+                    GRIP + a * 0.07,
+                    along(a),
+                ),
+            ];
+            if purse {
+                // A leather purse on the left palm (the palm is the hand's +X), its strings cut.
+                let leather = || StandardMaterial::hex(0x6b4a2e).with_roughness(0.85);
+                parts.push((
+                    "hand_l",
+                    Shape::RoundedCuboid {
+                        size: [0.055, 0.08, 0.07],
+                        radius: 0.025,
+                        segments: 0,
+                    },
+                    leather(),
+                    GRIP + Vec3::X * 0.045,
+                    Quat::IDENTITY,
+                ));
+                parts.push((
+                    "hand_l",
+                    cyl(0.012, 0.03),
+                    leather(),
+                    GRIP + Vec3::X * 0.045 + Vec3::NEG_Y * 0.05,
+                    Quat::IDENTITY,
+                ));
+            }
+            parts
+        }
         // The staff stands on the ground (a [`HoePart`]), not in the fist's frame.
         _ => Vec::new(),
     }
@@ -695,7 +745,11 @@ pub(crate) fn take_up_tools(
         if body.kind != BodyKind::Human {
             continue;
         }
-        let want = if params.get(GIVING_WATER) > 0.5 || params.get(RAISING_CUP) > 0.5 {
+        let want = if params.get(HOLDING_NIP_KNIFE) > 0.5 {
+            Some(Tool::Nip {
+                purse: params.get(HOLDING_CUT_PURSE) > 0.5,
+            })
+        } else if params.get(GIVING_WATER) > 0.5 || params.get(RAISING_CUP) > 0.5 {
             Some(Tool::Cup)
         } else if params.get(HOLDING_RING) > 0.5 {
             Some(Tool::Ring)
@@ -938,7 +992,8 @@ pub(crate) fn take_up_tools(
                 | Tool::Scroll
                 | Tool::Sickle
                 | Tool::Pails { .. }
-                | Tool::Puppets),
+                | Tool::Puppets
+                | Tool::Nip { .. }),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);

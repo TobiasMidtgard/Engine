@@ -17,12 +17,16 @@ use engine_world::animation::{AnimationParams, AnimationTrigger};
 use crate::animator::{AnimationLibrary, Animator};
 use crate::build::humanoid::{
     BUSK_TRIGGERS, JUGGLE, JUGGLE_BEAT, JUGGLE_HANDS, JUGGLE_INSIDE, JUGGLE_OUTSIDE, JUGGLE_PEAK,
-    JUGGLE_THROWS, JUGGLING, PUPPETEERING, PUPPETS, THROW_EVENT_BEAT, juggling_fist,
+    JUGGLE_THROWS, JUGGLING, PUPPETEERING, PUPPETS, PUPPETS_EVENT, PUPPETS_EVENT_AT, PUPPETS_SECS,
+    THROW_EVENT_BEAT, juggling_fist,
 };
 use crate::merry::EASE;
 
 /// The cascade's clock (beats, 0..[`CYCLE`]): the right hand throws on the even beats.
 pub const JUGGLE_CLOCK: &str = "juggle_clock";
+/// Where the puppet show's loop is (s, 0..[`PUPPETS_SECS`]): the sound's slapstick keeps time
+/// with it.
+pub const PUPPETS_CLOCK: &str = "puppets_clock";
 /// The balls juggled, and how many beats each takes round both hands.
 pub const BALLS: usize = 3;
 pub const CYCLE: f32 = 6.0;
@@ -117,9 +121,26 @@ pub fn beat_on(clock: f32, dt: f32, fired: [bool; 2]) -> f32 {
     c.rem_euclid(CYCLE)
 }
 
-/// Run each juggler's clock with its animation (after the graph, which fires the throws).
+/// The puppet show's clock after a frame `dt` animation seconds long, set right when the
+/// loop's event `came` (somewhere in the frame, so half of it back).
+pub fn puppets_on(clock: f32, dt: f32, came: bool) -> f32 {
+    let c = if came {
+        PUPPETS_EVENT_AT + 0.5 * dt
+    } else {
+        clock + dt
+    };
+    c.rem_euclid(PUPPETS_SECS)
+}
+
+/// Run each juggler's clock with its animation (after the graph, which fires the throws), and
+/// each puppeteer's.
 pub(crate) fn keep_the_beat(mut q: Query<(&Animator, &mut AnimationParams)>) {
     for (animator, mut params) in &mut q {
+        if params.get(PUPPETEERING) > 0.0 || params.values.contains_key(PUPPETS_CLOCK) {
+            let came = animator.events.iter().any(|e| e.name == PUPPETS_EVENT);
+            let c = puppets_on(params.get(PUPPETS_CLOCK), animator.dt, came);
+            params.set(PUPPETS_CLOCK, c);
+        }
         if params.get(JUGGLING) <= 0.0 && !params.values.contains_key(JUGGLE_CLOCK) {
             continue;
         }
@@ -179,6 +200,12 @@ mod tests {
         // Otherwise it runs with the animation, round the cycle.
         let c = beat_on(5.9, JUGGLE_BEAT * 0.5, [false; 2]);
         assert!((c - 0.4).abs() < 1e-4, "{c}");
+    }
+
+    #[test]
+    fn the_puppets_clock_runs_and_is_set_right() {
+        assert!((puppets_on(9.99, 0.02, false) - 0.01).abs() < 1e-4);
+        assert!((puppets_on(4.0, 0.02, true) - (PUPPETS_EVENT_AT + 0.01)).abs() < 1e-4);
     }
 
     #[test]

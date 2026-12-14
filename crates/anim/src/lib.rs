@@ -39,6 +39,7 @@ pub mod mocap;
 pub mod model;
 pub mod motion;
 pub mod muscle;
+pub mod nip;
 pub mod paired;
 pub mod parkour;
 pub mod procedural;
@@ -135,6 +136,7 @@ impl Plugin for AnimationPlugin {
             .init_resource::<haul::Hauling>()
             .init_resource::<lamp::Lamplighting>()
             .init_resource::<busk::Busking>()
+            .init_resource::<nip::Nipping>()
             .init_asset::<SkinnedMesh>()
             // Written and read here; registering them again is a no-op with WorldPlugin.
             .add_message::<AnimationTrigger>()
@@ -240,6 +242,8 @@ impl Plugin for AnimationPlugin {
                     lamp::ease_lamp,
                     busk::play_busk,
                     busk::ease_busk,
+                    nip::play_nip,
+                    nip::ease_nip,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),
