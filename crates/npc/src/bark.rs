@@ -205,6 +205,8 @@ pub enum BarkLine {
     OverHere,
     /// A hawker handing the ware over: "There you are, my dear."
     ThereYouAre,
+    /// Calling the children in from the door at dusk: "In you come, now!"
+    CallIn,
 }
 
 impl BarkLine {
@@ -300,6 +302,7 @@ impl BarkLine {
             BarkLine::HotPies => "hot_pies",
             BarkLine::OverHere => "over_here",
             BarkLine::ThereYouAre => "there_you_are",
+            BarkLine::CallIn => "call_in",
         }
     }
 }
@@ -712,6 +715,12 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "There you go. Mind, it's hot!",
             "Thank you kindly. Same again tomorrow?",
         ],
+        CallIn => &[
+            "In you come, now!",
+            "Bedtime! Inside, the lot of you!",
+            "Don't make me call you twice!",
+            "Supper's long done. In, now!",
+        ],
     }
 }
 
@@ -722,7 +731,7 @@ pub fn kind_of(line: BarkLine) -> LineKind {
         Flush | Volley | FallBack | HueAndCry | FetchGuard | Halt | Run | Hour | Murder
         | FoundDead | StandBack | NotOneOfUs | SpreadOut | Ferry | Coming | NoWatchman
         | TakeItOutside | Oyez | Proclaim | GodSaveTheKing | Wares | BargeIn | RollUp
-        | MilkBelow | HotPies | OverHere => LineKind::Shout,
+        | MilkBelow | HotPies | OverHere | CallIn => LineKind::Shout,
         _ => LineKind::Bark,
     }
 }
@@ -737,9 +746,8 @@ pub fn mood_of(line: BarkLine) -> &'static str {
         Keen | Prayer => "sad",
         Hurrah | Toast | Cheers | Whoop | YoureIt | FoundYou | Song | Carol | StrikeUp
         | Welcome | Hail | Done | BehindYou | Ooh | Bravo | ThankYeKindly | ThereYouAre => "happy",
-        Oyez | Proclaim | GodSaveTheKing | Hour | Ferry | Wares | RollUp | MilkBelow | HotPies => {
-            "shout"
-        }
+        Oyez | Proclaim | GodSaveTheKing | Hour | Ferry | Wares | RollUp | MilkBelow | HotPies
+        | CallIn => "shout",
         _ => "",
     }
 }

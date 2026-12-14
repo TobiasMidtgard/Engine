@@ -847,3 +847,103 @@ fn the_street_sweeps_its_steps_in_the_morning_and_splits_its_firewood_after() {
     );
     assert!(lowest > DECK - 0.3, "in the water: {lowest}");
 }
+
+#[test]
+fn of_a_fine_evening_the_street_sits_out_and_calls_its_children_in() {
+    use engine_npc::evening::Evenings;
+    let (mut app, folk) = lagoon(18.4, 1.0);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world
+        .resource_mut::<engine_npc::chores::Chores>()
+        .in_100 = Some(0);
+    {
+        let mut ev = app.world.resource_mut::<Evenings>();
+        ev.in_100 = Some(100);
+        ev.visits_in_100 = Some(100);
+        ev.stay_in_100 = Some(100);
+    }
+    let day = app.world.resource::<GameClock>().day();
+    let at = |app: &mut App, hour: f64| {
+        app.insert_resource(GameClock {
+            timescale: 1.0,
+            ..GameClock::at(day, hour)
+        });
+    };
+    // Out after supper: sat by the doors, a neighbour over, the children out to play.
+    let first_out = {
+        let ev = app.world.resource::<Evenings>();
+        let mut homes: Vec<String> = folk
+            .iter()
+            .map(|&e| app.world.get::<Resident>(e).unwrap().home.clone())
+            .filter(|h| !h.is_empty())
+            .collect();
+        homes.sort();
+        homes.dedup();
+        homes
+            .iter()
+            .filter_map(|h| ev.out_hour(h, day))
+            .fold(f64::MAX, f64::min)
+    };
+    at(&mut app, first_out - 0.01);
+    let (mut lowest, mut most_sat, mut stools, mut close) = (f64::MAX, 0, 0, true);
+    for _ in 0..(4 * 420) {
+        seconds(&mut app, 0.25);
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+        let ev = app.world.resource::<Evenings>();
+        let sat: Vec<_> = ev.sitters.iter().filter(|s| s.sat.is_some()).collect();
+        most_sat = most_sat.max(sat.len());
+        for s in &sat {
+            close &= flat(pos(&app, s.who), s.seat) < 0.7;
+        }
+        stools = stools.max(
+            app.world
+                .query::<&Name>()
+                .iter(&app.world)
+                .filter(|n| n.as_str() == "stool")
+                .count(),
+        );
+    }
+    let households = |kind: &str| {
+        let mut v: Vec<String> = told(&app, kind).iter().map(|e| e.item.clone()).collect();
+        v.sort();
+        v.dedup();
+        v.len()
+    };
+    assert!(
+        households("sit_out") >= 3,
+        "households out: {}",
+        households("sit_out")
+    );
+    assert!(most_sat >= 3 && close, "sat by their doors: {most_sat}");
+    assert!(stools >= 3, "on stools: {stools}");
+    assert!(!told(&app, "visit").is_empty(), "a neighbour over");
+    assert!(households("out_to_play") >= 2, "children out");
+    // Called in before bed.
+    let call = {
+        let ev = app.world.resource::<Evenings>();
+        ev.players
+            .iter()
+            .map(|p| Evenings::call_hour(&p.home, day))
+            .fold(f64::MAX, f64::min)
+    };
+    assert!(call < 20.0, "children still out to call: {call}");
+    at(&mut app, call - 0.005);
+    for _ in 0..(4 * 240) {
+        seconds(&mut app, 0.25);
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+    }
+    assert!(!told(&app, "call_in").is_empty(), "called from the door");
+    assert!(
+        !told(&app, "came_in").is_empty(),
+        "the children home to the door"
+    );
+    assert!(
+        app.world.resource::<Evenings>().callers.is_empty(),
+        "the caller back to its stool once they are in"
+    );
+    assert!(lowest > DECK - 0.3, "in the water: {lowest}");
+}
