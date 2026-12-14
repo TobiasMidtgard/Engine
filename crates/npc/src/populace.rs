@@ -416,6 +416,41 @@ pub fn plan_people(plan: &TownPlan) -> Vec<Person> {
             folk[k].role = role.into();
         }
     }
+    // Street hawkers, if the town has streets of houses to cry them in: a milkmaid and a
+    // pieman, from those who keep house (else a labourer, an elder), else one more in the
+    // emptiest home.
+    if hawk_places(plan).len() >= 2 {
+        for role in ["milkmaid", "pieman"] {
+            let free = |r: &str| folk.iter().position(|p| p.role == r);
+            if let Some(k) = free("homemaker")
+                .or_else(|| free("labourer"))
+                .or_else(|| free("elder"))
+            {
+                folk[k].role = role.into();
+            } else if let Some(h) = homes.iter().min_by_key(|h| {
+                let room = room_of(t, h);
+                (folk.iter().filter(|p| p.home == room).count(), h.id.clone())
+            }) {
+                let home = room_of(t, h);
+                let hh = mix((plan.seed, &h.id, role));
+                let surname = folk
+                    .iter()
+                    .find(|p| p.home == home)
+                    .and_then(|p| p.name.split(' ').nth(1).map(str::to_string))
+                    .unwrap_or_else(|| LAST[(hh / 1000 % LAST.len() as u64) as usize].into());
+                folk.push(Person {
+                    id: format!("npc.{t}.{}.{role}", h.id),
+                    name: format!("{} {surname}", FIRST[(hh % FIRST.len() as u64) as usize]),
+                    role: role.into(),
+                    home: home.clone(),
+                    work: String::new(),
+                    groups: vec![format!("household.{home}")],
+                    at: door(h),
+                    work_at: door(h),
+                });
+            }
+        }
+    }
     // Where the crowds gather, a light-fingered stranger lodges at the inn.
     if pitches > 0
         && let Some(inn) = plan.houses.iter().find(|h| h.use_ == Use::Tavern)
@@ -586,6 +621,32 @@ pub fn lamp_places(plan: &TownPlan) -> Vec<(DVec3, Vec3)> {
     }
     kept
 }
+
+/// Where the street hawkers stop to cry their wares ([`crate::hawker`]): out in the street
+/// before the houses, one for each few doors (none nearer another than [`HAWK_APART_M`]), clear
+/// of the lamps. Each facing the doors.
+pub fn hawk_places(plan: &TownPlan) -> Vec<(DVec3, Vec3)> {
+    let lamps: Vec<DVec3> = lamp_places(plan).into_iter().map(|l| l.0).collect();
+    let mut kept: Vec<(DVec3, Vec3)> = Vec::new();
+    for h in plan.houses.iter().filter(|h| h.use_ == Use::Home) {
+        let spot = [(0.0, 2.4), (1.4, 2.4), (-1.4, 2.4), (0.0, 1.7), (0.0, 3.2)]
+            .iter()
+            .map(|&(x, z)| local(h, x, 0.0, h.half.y + z))
+            .find(|p| {
+                (plan.walks.is_empty() || on_walk(plan, *p))
+                    && lamps.iter().all(|l| flat(*l, *p) > 1.5)
+            });
+        if let Some(p) = spot
+            && kept.iter().all(|k| flat(k.0, p) > HAWK_APART_M)
+        {
+            kept.push((p, -front(h)));
+        }
+    }
+    kept
+}
+
+/// The hawkers' stops are at least this far apart (m).
+pub const HAWK_APART_M: f64 = 11.0;
 
 /// Where the market's street players pitch: up to two open places in the market square (else
 /// round the stalls) with room before them for a crowd, clear of the stalls and the lamps, the
@@ -1103,6 +1164,19 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
             "",
             "",
             "post",
+        );
+        out.spots += 1;
+    }
+    // The hawkers' stops.
+    for (at, facing) in hawk_places(plan) {
+        spot_doing(
+            world,
+            at,
+            facing,
+            SpotKind::Other(crate::hawker::STOP_KIND.into()),
+            "",
+            "",
+            "",
         );
         out.spots += 1;
     }

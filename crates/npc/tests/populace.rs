@@ -683,3 +683,79 @@ fn the_inns_dog_lies_by_the_door_and_goes_its_rounds_begging_at_the_stalls() {
     );
     assert!(lowest > DECK - 0.3, "in the water: {lowest}");
 }
+
+#[test]
+fn the_milkmaid_cries_her_milk_round_the_houses_and_they_come_out_to_buy() {
+    let (mut app, folk) = lagoon(6.6, 1.0);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world
+        .resource_mut::<engine_npc::hawker::Hawkers>()
+        .buy_in_100 = Some(100);
+    let hawker = |app: &App, ware: &str| {
+        folk.iter().copied().find(|&e| {
+            let r = app.world.get::<Resident>(e).unwrap();
+            r.groups.iter().any(|g| g == engine_npc::hawker::GROUP)
+                && r.groups.iter().any(|g| *g == format!("hawker.{ware}"))
+        })
+    };
+    let milk = hawker(&app, "milk").expect("a milkmaid");
+    let pies = hawker(&app, "pies").expect("a pieman");
+    let stops: Vec<DVec3> = app
+        .world
+        .query::<(&Transform, &UseSpot)>()
+        .iter(&app.world)
+        .filter(|(_, s)| s.kind == engine_world::SpotKind::Other("hawk".into()))
+        .map(|(t, _)| t.translation)
+        .collect();
+    assert!(stops.len() >= 3, "stops before the houses: {}", stops.len());
+    let (mut served_close, mut lowest, mut at_stops) = (false, f64::MAX, 0);
+    let (mut was_crying, mut faced) = (false, false);
+    for _ in 0..(900 * 4) {
+        seconds(&mut app, 0.25);
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+        let h = app.world.resource::<engine_npc::hawker::Hawkers>();
+        assert!(h.of(pies).is_none(), "no pies at breakfast");
+        let crying = h.of(milk).is_some_and(|r| r.crying());
+        if crying && !was_crying {
+            at_stops += stops.iter().any(|s| flat(*s, pos(&app, milk)) < 1.2) as u32;
+        }
+        was_crying = crying;
+        for b in &h.buyers {
+            if matches!(b.stage, engine_npc::hawker::BuyStage::Served { .. }) {
+                // Face to face over the pails.
+                let ht = app.world.get::<Transform>(milk).unwrap();
+                let bt = app.world.get::<Transform>(b.who).unwrap();
+                let to = (bt.translation - ht.translation)
+                    .with_y(0.0)
+                    .normalize_or_zero();
+                faced |=
+                    ht.forward().as_dvec3().dot(to) > 0.7 && bt.forward().as_dvec3().dot(-to) > 0.7;
+            }
+            if matches!(b.stage, engine_npc::hawker::BuyStage::Served { .. }) {
+                served_close |= flat(pos(&app, b.who), pos(&app, milk)) < 1.8;
+            }
+        }
+    }
+    let h = app.world.resource::<engine_npc::hawker::Hawkers>();
+    let cried = told(&app, "hawk")
+        .iter()
+        .filter(|e| e.actor == Some(milk))
+        .count() as u32;
+    assert!(cried >= 3, "cried at {cried} stops");
+    assert_eq!(at_stops, cried, "cried where the stops are");
+    let mut bought: Vec<Entity> = told(&app, "buy")
+        .iter()
+        .filter(|e| e.target == Some(milk) && e.item == "milk")
+        .filter_map(|e| e.actor)
+        .collect();
+    bought.sort_by_key(|e| e.index_u32());
+    bought.dedup();
+    assert!(bought.len() >= 2, "households bought: {}", bought.len());
+    assert!(served_close, "served up close");
+    assert!(faced, "the milkmaid and her buyer face each other");
+    assert!(h.of(milk).is_none(), "the round done: {:?}", h.of(milk));
+    assert!(h.buyers.is_empty(), "everyone back in");
+    assert!(lowest > DECK - 0.3, "in the water: {lowest}");
+}

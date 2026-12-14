@@ -231,6 +231,7 @@ pub fn smell(ware: &str) -> f64 {
         "fish" | "meat" => 3.0,
         "cheese" | "eggs" => 2.0,
         "bread" => 1.5,
+        "pies" => 2.5,
         _ => 0.0,
     }
 }

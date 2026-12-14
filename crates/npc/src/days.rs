@@ -128,6 +128,9 @@ pub enum Activity {
     Busk,
     /// Watching a street player, or giving to its hat ([`crate::busker`]).
     Onlook,
+    /// A street hawker crying its wares round the town, or one come out to buy
+    /// ([`crate::hawker`]).
+    Hawk,
     /// A cutpurse working a crowd: sidling up, the lift, slipping away ([`crate::cutpurse`]).
     Prowl,
     /// A culprit running from the hue and cry ([`crate::cutpurse`]).
@@ -137,7 +140,7 @@ pub enum Activity {
 }
 
 impl Activity {
-    pub const ALL: [Activity; 42] = [
+    pub const ALL: [Activity; 43] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -177,6 +180,7 @@ impl Activity {
         Activity::Lamps,
         Activity::Busk,
         Activity::Onlook,
+        Activity::Hawk,
         Activity::Prowl,
         Activity::Flee,
         Activity::Caught,
@@ -222,6 +226,7 @@ impl Activity {
             Activity::Haul => "haul",
             Activity::Lamps => "lamps",
             Activity::Busk => "busk",
+            Activity::Hawk => "hawk",
             Activity::Prowl => "prowl",
             Activity::Flee => "flee",
             Activity::Caught => "caught",
@@ -271,6 +276,7 @@ impl Activity {
             | Activity::Lamps
             | Activity::Busk
             | Activity::Onlook
+            | Activity::Hawk
             | Activity::Prowl
             | Activity::Flee
             | Activity::Caught => Vec::new(),
@@ -492,6 +498,16 @@ impl Resident {
         // A street player: what it plays as a group too ("busker.puppets").
         let act = crate::busker::plays(role)
             .then(|| format!("busker.{}", crate::busker::Act::of(role, &id).name()));
+        // A street hawker: what it sells as a group too ("hawker.milk").
+        let hawks: Vec<String> = crate::hawker::Ware::of(role, &id)
+            .into_iter()
+            .flat_map(|w| {
+                [
+                    crate::hawker::GROUP.to_string(),
+                    format!("hawker.{}", w.name()),
+                ]
+            })
+            .collect();
         Self {
             id,
             home: home.to_string(),
@@ -513,6 +529,7 @@ impl Resident {
                 )
                 .chain(crate::busker::plays(role).then(|| "trade.busker".to_string()))
                 .chain(crate::cutpurse::is_cutpurse(role).then(|| "trade.cutpurse".to_string()))
+                .chain(hawks)
                 .chain(crate::market::stall_ware(role).map(|w| format!("ware.{w}")))
                 .chain(act)
                 .collect(),
@@ -1969,6 +1986,7 @@ pub(crate) struct LawWorld<'w, 's> {
     busking: ResMut<'w, crate::busker::Busking>,
     cutpurses: ResMut<'w, crate::cutpurse::Cutpurses>,
     town: ResMut<'w, crate::town_dog::TownCues>,
+    hawkers: ResMut<'w, crate::hawker::Hawkers>,
     /// The market's strollers, for a cutpurse working a show's crowd.
     strollers: Query<
         'w,
@@ -2319,6 +2337,7 @@ pub(crate) fn live_days(
                                 && !law.fetching.busy(i.0)
                                 && !law.haul.busy(i.0)
                                 && !law.lamps.busy(i.0)
+                                && !law.hawkers.busy(i.0)
                                 && !law.busking.busy(i.0)
                                 && !law.cutpurses.busy(i.0)
                                 && !law.criers.busy(i.0);
@@ -2773,6 +2792,7 @@ pub(crate) fn live_days(
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
+                            && !law.hawkers.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0);
                         let block = i.1.block_for(hour, day, wd);
@@ -3162,7 +3182,8 @@ pub(crate) fn live_days(
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
                             && !law.busking.busy(i.0)
-                            && !law.cutpurses.busy(i.0),
+                            && !law.cutpurses.busy(i.0)
+                            && !law.hawkers.busy(i.0),
                     })
                     .collect();
                 law.lamps.tend(&lighters, hour, now, &mut events);
@@ -3176,6 +3197,133 @@ pub(crate) fn live_days(
                 for e in law.lamps.let_go() {
                     if let Ok(mut i) = residents.get_mut(e) {
                         crate::lamp::calm(i.7.as_deref_mut());
+                    }
+                }
+            }
+        }
+        // Street hawkers: the milk in the morning, hot pies at dinner and supper, cried at
+        // the stops round the town; those at home come out to buy.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let stops: Vec<crate::hawker::Stop> = infos
+                .iter()
+                .filter(
+                    |s| matches!(&s.spot.kind, SpotKind::Other(k) if k == crate::hawker::STOP_KIND),
+                )
+                .map(|s| crate::hawker::Stop {
+                    spot: s.entity,
+                    at: s.at,
+                    facing: s.facing.as_dvec3().with_y(0.0).normalize_or(DVec3::Z),
+                })
+                .collect();
+            let idle = law.hawkers.rounds.is_empty() && law.hawkers.buyers.is_empty();
+            if !stops.is_empty() || !idle {
+                macro_rules! free_of {
+                    ($i:expr) => {{
+                        let i = &$i;
+                        !i.8 && i.10.is_none()
+                            && i.2.alarm.is_none()
+                            && i.2.hue.is_none()
+                            && i.2.fright.is_none()
+                            && i.2.at_body.is_none()
+                            && i.2.mourning.is_none()
+                            && i.2.chat.is_none()
+                            && law.plays.of(i.0).is_none()
+                            && law.dances.of(i.0).is_none()
+                            && !law.taverns.busy(i.0)
+                            && !law.ferries.busy(i.0)
+                            && !law.boats.busy(i.0)
+                            && !law.stocks.busy(i.0)
+                            && !law.funerals.busy(i.0)
+                            && !law.weddings.busy(i.0)
+                            && !law.laundry.busy(i.0)
+                            && !law.criers.busy(i.0)
+                            && !law.farming.busy(i.0)
+                            && !law.fetching.busy(i.0)
+                            && !law.haul.busy(i.0)
+                            && !law.lamps.busy(i.0)
+                            && !law.busking.busy(i.0)
+                            && !law.cutpurses.busy(i.0)
+                    }};
+                }
+                let hawkers: Vec<crate::hawker::Hawker> = residents
+                    .iter()
+                    .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                    .filter(|i| i.1.groups.iter().any(|g| g == crate::hawker::GROUP))
+                    .filter_map(|i| {
+                        let ware = i.1.groups.iter().find_map(|g| {
+                            g.strip_prefix("hawker.")
+                                .and_then(crate::hawker::Ware::from_name)
+                        })?;
+                        let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                        let asleep = i
+                            .1
+                            .block_for(hour, day, wd)
+                            .is_some_and(|b| i.1.schedule.blocks[b].activity == Activity::Sleep);
+                        Some(crate::hawker::Hawker {
+                            who: i.0,
+                            pos: i.3.translation,
+                            id: i.1.id.clone(),
+                            ware,
+                            calm: free_of!(i) && !asleep,
+                        })
+                    })
+                    .collect();
+                let customers: Vec<crate::hawker::Customer> = if hawkers.is_empty() && idle {
+                    Vec::new()
+                } else {
+                    residents
+                        .iter()
+                        .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                        .filter(|i| !i.1.groups.iter().any(|g| g == crate::cutpurse::GROUP))
+                        .map(|i| {
+                            let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                            let block =
+                                i.1.block_for(hour, day, wd)
+                                    .map(|b| &i.1.schedule.blocks[b]);
+                            let at_home = block.is_some_and(|b| {
+                                b.activity != Activity::Sleep
+                                    && (b.room == i.1.home
+                                        || matches!(
+                                            b.activity,
+                                            Activity::Eat | Activity::Wander | Activity::Play
+                                        ))
+                            });
+                            crate::hawker::Customer {
+                                who: i.0,
+                                pos: i.3.translation,
+                                house: i.1.home.clone(),
+                                free: at_home && free_of!(i),
+                                child: crate::play::child(i.1),
+                            }
+                        })
+                        .collect()
+                };
+                let fair = !raining;
+                let working_day = clock.weekday(7) != crate::trades::REST_DAY as u64;
+                law.hawkers.tend(
+                    &hawkers,
+                    &customers,
+                    &stops,
+                    day,
+                    hour,
+                    working_day,
+                    fair,
+                    now,
+                    &mut events,
+                );
+                for (who, at, line) in std::mem::take(&mut law.hawkers.said) {
+                    law.barks.say(now, who, line, at, &mut law.noise);
+                }
+                for (who, name) in std::mem::take(&mut law.hawkers.triggers) {
+                    triggers.push(AnimationTrigger {
+                        entity: who,
+                        name: name.into(),
+                    });
+                }
+                for e in law.hawkers.let_go() {
+                    if let Ok(mut i) = residents.get_mut(e) {
+                        crate::hawker::calm(i.7.as_deref_mut());
                     }
                 }
             }
@@ -3219,6 +3367,7 @@ pub(crate) fn live_days(
                         && !law.fetching.busy(i.0)
                         && !law.haul.busy(i.0)
                         && !law.lamps.busy(i.0)
+                        && !law.hawkers.busy(i.0)
                 }};
             }
             let players: Vec<crate::busker::Player> = if pitches.is_empty() && idle {
@@ -3463,6 +3612,7 @@ pub(crate) fn live_days(
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
+                            && !law.hawkers.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0);
@@ -3545,6 +3695,17 @@ pub(crate) fn live_days(
                     town.haunts.push(s.at);
                 }
             }
+            // Hot pies carried round, stopped at a corner.
+            if !raining {
+                for (holder, at, facing, ware) in law.hawkers.food() {
+                    town.food.push(crate::town_dog::FoodCue {
+                        holder,
+                        at,
+                        facing: facing.as_vec3(),
+                        ware,
+                    });
+                }
+            }
             for i in residents.iter() {
                 if i.2.dead || i.9.is_some_and(|n| n.active) || i.2.alarm.is_some() {
                     continue;
@@ -3612,6 +3773,7 @@ pub(crate) fn live_days(
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
+                            && !law.hawkers.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -3727,6 +3889,7 @@ pub(crate) fn live_days(
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
+                            && !law.hawkers.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -3779,6 +3942,7 @@ pub(crate) fn live_days(
             let fetching = &law.fetching;
             let hauling = &law.haul;
             let lighting = &law.lamps;
+            let hawking = &law.hawkers;
             let busking = &law.busking;
             let cutpurses = &law.cutpurses;
             let free = |e: Entity, who: &Resident, st: &ResidentState| {
@@ -3791,6 +3955,7 @@ pub(crate) fn live_days(
                     && !fetching.busy(e)
                     && !hauling.busy(e)
                     && !lighting.busy(e)
+                    && !hawking.busy(e)
                     && !busking.busy(e)
                     && !cutpurses.busy(e)
                     && st.alarm.is_none()
@@ -3850,6 +4015,7 @@ pub(crate) fn live_days(
                             && !law.fetching.busy(i.0)
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
+                            && !law.hawkers.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -3966,6 +4132,7 @@ pub(crate) fn live_days(
                     || law.fetching.busy(e)
                     || law.haul.busy(e)
                     || law.lamps.busy(e)
+                    || law.hawkers.busy(e)
                     || law.busking.busy(e)
                     || law.cutpurses.busy(e)
                     || law.ferries.busy(e)
@@ -4367,6 +4534,7 @@ pub(crate) fn live_days(
             || law.fetching.busy(me)
             || law.haul.busy(me)
             || law.lamps.busy(me)
+            || law.hawkers.busy(me)
             || law.busking.busy(me)
             || law.cutpurses.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
@@ -4572,6 +4740,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::busker::busker_want(&law.busking, &around, anim.as_deref_mut())
+            });
+            // Street hawkers on their rounds, and those come out to buy.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::hawker::hawker_want(&law.hawkers, &around, anim.as_deref_mut())
             });
             // The town crier: crying the news, or standing round to hear it.
             let by_word = by_word.or_else(|| {

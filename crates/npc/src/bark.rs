@@ -197,6 +197,14 @@ pub enum BarkLine {
     PurseGone,
     /// A cutpurse caught: "All right, all right! I'll come quiet!"
     ComeQuiet,
+    /// The milk-woman's cry at a corner: "Milk below, maids!"
+    MilkBelow,
+    /// The pie-man's cry: "Hot pies, hot!"
+    HotPies,
+    /// One calling a hawker to its door: "Over here!"
+    OverHere,
+    /// A hawker handing the ware over: "There you are, my dear."
+    ThereYouAre,
 }
 
 impl BarkLine {
@@ -288,6 +296,10 @@ impl BarkLine {
             BarkLine::ThankYeKindly => "thank_ye_kindly",
             BarkLine::PurseGone => "purse_gone",
             BarkLine::ComeQuiet => "come_quiet",
+            BarkLine::MilkBelow => "milk_below",
+            BarkLine::HotPies => "hot_pies",
+            BarkLine::OverHere => "over_here",
+            BarkLine::ThereYouAre => "there_you_are",
         }
     }
 }
@@ -684,6 +696,22 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "It weren't me, I swear it!",
             "Mercy! I've mouths to feed!",
         ],
+        MilkBelow => &[
+            "Milk below, maids! Milk below!",
+            "Any milk here? Fresh milk!",
+            "Milk, sweet milk! New from the cow!",
+        ],
+        HotPies => &[
+            "Hot pies, hot! Hot pies!",
+            "Pies, hot pies! Mutton and eel!",
+            "Come buy my hot pies! A penny a pie!",
+        ],
+        OverHere => &["Over here!", "Here! This door!", "Hold on, I'll have some!"],
+        ThereYouAre => &[
+            "There you are, my dear.",
+            "There you go. Mind, it's hot!",
+            "Thank you kindly. Same again tomorrow?",
+        ],
     }
 }
 
@@ -693,9 +721,8 @@ pub fn kind_of(line: BarkLine) -> LineKind {
     match line {
         Flush | Volley | FallBack | HueAndCry | FetchGuard | Halt | Run | Hour | Murder
         | FoundDead | StandBack | NotOneOfUs | SpreadOut | Ferry | Coming | NoWatchman
-        | TakeItOutside | Oyez | Proclaim | GodSaveTheKing | Wares | BargeIn | RollUp => {
-            LineKind::Shout
-        }
+        | TakeItOutside | Oyez | Proclaim | GodSaveTheKing | Wares | BargeIn | RollUp
+        | MilkBelow | HotPies | OverHere => LineKind::Shout,
         _ => LineKind::Bark,
     }
 }
@@ -709,8 +736,10 @@ pub fn mood_of(line: BarkLine) -> &'static str {
         | WhatDidYouSay | AndStayDown | TakeItOutside | Jeer | EyeOnYou | PurseGone => "angry",
         Keen | Prayer => "sad",
         Hurrah | Toast | Cheers | Whoop | YoureIt | FoundYou | Song | Carol | StrikeUp
-        | Welcome | Hail | Done | BehindYou | Ooh | Bravo | ThankYeKindly => "happy",
-        Oyez | Proclaim | GodSaveTheKing | Hour | Ferry | Wares | RollUp => "shout",
+        | Welcome | Hail | Done | BehindYou | Ooh | Bravo | ThankYeKindly | ThereYouAre => "happy",
+        Oyez | Proclaim | GodSaveTheKing | Hour | Ferry | Wares | RollUp | MilkBelow | HotPies => {
+            "shout"
+        }
         _ => "",
     }
 }

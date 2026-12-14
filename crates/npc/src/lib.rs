@@ -39,6 +39,7 @@ pub mod grenade;
 pub mod guard;
 pub mod habitat;
 pub mod haul;
+pub mod hawker;
 pub mod hunt;
 pub mod instinct;
 pub mod intent_body;
@@ -188,6 +189,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<haul::Haul>()
             .init_resource::<lamp::Lamps>()
             .init_resource::<busker::Busking>()
+            .init_resource::<hawker::Hawkers>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()
