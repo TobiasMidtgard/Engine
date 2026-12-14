@@ -20930,3 +20930,495 @@ fn a_rat_in_the_cellar_starts_for_every_origin() {
     app.update_n(6);
     assert_eq!(quest(&mut app, "a_rat_in_the_cellar")["state"], "active");
 }
+
+// ------------------------------------------------------------------- the reeve's chase (chase.rs)
+
+/// The market town with chase.yarn and The Bloody Hand: the reeve's chase east of the farm (its
+/// old stand by the brook and the woodmote oak), the townships round it (the farm, the tavern,
+/// the West End and Halfbell, far off), Edda Brand its keeper, Aldous Penn its lord, and more of
+/// the Valley: Wat Saddler (who poaches at dusk), Ostrow, Wenna Kell and Fenwick Marsh.
+fn chase_town() -> LawTown {
+    let mut t = market_town();
+    t._folder.write(
+        "dialogue/shared/chase.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/chase.yarn"),
+    );
+    t._folder.write(
+        "quests/the_bloody_hand.quest",
+        include_str!("../../../assets/rpg/scripts/quests/the_bloody_hand.quest"),
+    );
+    t._folder.write(
+        "places/chase.places",
+        r#"{
+  "places": [
+    { "id": "reeves_chase", "name": "the Reeve's Chase", "kind": "woods", "region": "Brookfield", "at": [80, 0, -70], "radius": 25 },
+    { "id": "reeves_chase.stand", "name": "the old stand by the brook", "kind": "stand", "region": "Brookfield", "at": [95, 0, -85], "radius": 3 },
+    { "id": "reeves_chase.oak", "name": "the woodmote oak", "kind": "court", "region": "Brookfield", "at": [45, 0, -50], "radius": 6 },
+    { "id": "farm", "name": "the farm", "kind": "farm", "region": "Brookfield", "at": [55, 0, -30], "radius": 10 },
+    { "id": "tavern", "name": "the tavern", "kind": "inn", "region": "Brookfield", "at": [10, 0, -40], "radius": 8 },
+    { "id": "westend.saddler", "name": "the saddler's house", "kind": "house", "region": "Brookfield", "at": [-26, 0, 34], "radius": 3 },
+    { "id": "halfbell", "name": "Halfbell", "kind": "town", "region": "Brookfield", "at": [400, 0, 400], "radius": 20 }
+  ],
+  "chase": {
+    "chases": [
+      { "name": "the Reeve's Chase", "id": "reeves_chase", "preserve": "the Reeve's Chase", "place": "reeves_chase", "radius": 25, "lord": "Aldous Penn", "keeper": "Edda Brand", "verderers": ["Ostrow"], "court": "reeves_chase.oak", "poor": "Una Vell", "beasts": [{ "kind": "deer", "words": "a deer", "fine": 12 }, { "kind": "boar", "words": "a boar", "fine": 8 }], "townships": [{ "name": "the farm", "place": "farm", "sends": ["Ostrow", "Joss Arn"] }, { "name": "the tavern", "place": "tavern", "sends": ["Wenna Kell"] }, { "name": "the West End", "place": "westend.saddler", "sends": ["Fenwick Marsh", "Orm Saddler"] }, { "name": "Halfbell", "place": "halfbell", "sends": ["Bertil Dunmore"] }], "inquest_n": 4, "absent_fine": 2, "fence": [[3, 9], [4, 8]], "poachers": [{ "who": "Wat Saddler", "stand": "reeves_chase.stand", "hangs": "westend.saddler", "hour": 19.5, "beast": "deer", "every": 2, "sells": 4 }] }
+    ]
+  }
+}"#,
+    );
+    for (name, at, home) in [
+        ("Wat Saddler", [-25.0, 0.0, 33.0], "westend.saddler"),
+        ("Ostrow", [56.0, 0.0, -31.0], "farm.house"),
+        ("Wenna Kell", [10.0, 0.0, -40.0], "tavern.rooms"),
+        ("Fenwick Marsh", [-38.0, 0.0, 26.0], "westend.marsh"),
+    ] {
+        t.app.world.spawn((
+            Name::new(name),
+            Transform::from_xyz(at[0], at[1], at[2]),
+            crate::quest_world::Talk::default(),
+            Resident { home: home.into() },
+        ));
+    }
+    t.app.update_n(20);
+    t
+}
+
+/// The RPG as the chase asks it, on top of the market's stand-ins (NPC AI's errands done at
+/// once): `rpg.pay`, `rpg.take`, `rpg.lay_trail`, `rpg.jail` (kept).
+fn stand_in_chase(app: &mut App) -> Arc<std::sync::Mutex<Value>> {
+    let m = stand_in_market(app, true);
+    for k in ["pays", "taken", "trails", "jails"] {
+        m.lock().unwrap()[k] = json!([]);
+    }
+    for (api, key) in [
+        ("rpg.pay", "pays"),
+        ("rpg.take", "taken"),
+        ("rpg.lay_trail", "trails"),
+        ("rpg.jail", "jails"),
+    ] {
+        let m = m.clone();
+        app.register_api(api, "test", "{}", move |_, args| {
+            m.lock().unwrap()[key]
+                .as_array_mut()
+                .unwrap()
+                .push(args.clone());
+            Ok(json!({"ok": true}))
+        });
+    }
+    let _ = call_api(&mut app.world, "story.fair", json!({"act": "quiet"}));
+    let _ = call_api(&mut app.world, "story.chase", json!({"act": "quiet"}));
+    m
+}
+
+fn chase(app: &mut App, args: Value) -> Value {
+    call_api(&mut app.world, "story.chase", args).unwrap()
+}
+
+fn put(app: &mut App, who: &str, at: [f64; 3]) {
+    let e = crate::story::named(&mut app.world, who).unwrap();
+    crate::quest_world::put_feet(&mut app.world, e, DVec3::new(at[0], at[1], at[2]));
+}
+
+fn rpg_event(app: &mut App, kind: &str, actor: Entity, item: &str, place: &str) {
+    write_event(app, kind, actor, item, place);
+    app.update_n(3);
+}
+
+/// An RPG StoryEvent written for the next frame, read with whatever else is written before it.
+fn write_event(app: &mut App, kind: &str, actor: Entity, item: &str, place: &str) {
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: kind.into(),
+            actor: Some(actor),
+            item: item.into(),
+            place: place.into(),
+            amount: 1.0,
+            ..Default::default()
+        });
+}
+
+/// What is said over heads for `frames` frames, each line once.
+fn said_for(app: &mut App, frames: usize) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for _ in 0..frames {
+        out.extend(
+            barks_for(app, 1)
+                .into_iter()
+                .filter(|x| !out.contains(x))
+                .collect::<Vec<_>>(),
+        );
+    }
+    out
+}
+
+/// Taken with the manner: the keeper meets the player in the chase with a deer just killed and
+/// its meat on their back (back-bear), takes the head and skin for the woodmote and asks two
+/// pledges; a witness won't stand pledge, two who know the player will. The woodmote at the
+/// oak amerces the player by the beast (the Charter: never life or limb for venison), paid to
+/// the reeve.
+#[test]
+fn the_keeper_takes_a_poacher_with_the_manner_and_the_woodmote_amerces() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = chase_town();
+    let m = stand_in_chase(&mut app);
+    put(&mut app, "Edda Brand", [76.0, 0.0, -66.0]);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(80.0, 0.0, -70.0));
+    put(&mut app, "Joss Arn", [88.0, 0.0, -62.0]);
+    for who in ["Hild Saddler", "Merrit Penn", "Joss Arn"] {
+        let e = crate::story::named(&mut app.world, who).unwrap();
+        think(&mut app, e, player, engine_world::RegardTier::Known, false);
+    }
+    // Shot and carried off in one breath, the keeper close by: taken back-bear.
+    write_event(
+        &mut app,
+        "poached",
+        player,
+        "species.deer",
+        "the Reeve's Chase",
+    );
+    rpg_event(&mut app, "take", player, "item.venison", "");
+    app.update_n(5);
+    let c = chase(&mut app, json!({}));
+    assert_eq!(c["kills"][0]["state"], "taken", "{c}");
+    assert_eq!(c["kills"][0]["manner"], "back_bear", "{c}");
+    assert!(
+        c["kills"][0]["saw"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s == "Joss Arn"),
+        "{c}"
+    );
+    let a = &c["attachments"][0];
+    assert_eq!(a["how"], "back_bear", "{c}");
+    assert_eq!(a["need"], 2, "{c}");
+    assert_eq!(a["state"], "pledges", "{c}");
+    assert!(
+        m.lock().unwrap()["taken"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["item"] == "venison"),
+        "the meat taken for the woodmote"
+    );
+    // The keeper's talk.
+    for _ in 0..60 {
+        app.update_n(1);
+        if story_now(&mut app)["waiting"] == "options" {
+            break;
+        }
+    }
+    let lines = said(&mut app);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("That's a deer of the reeve's, and its meat on your back.")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Find 2 who'll stand pledge")),
+        "{lines:?}"
+    );
+    let _ = call_api(&mut app.world, "story.stop", json!({}));
+    // Pledges: the keeper won't, a witness won't, two who know the player will.
+    let r = chase(&mut app, json!({"act": "pledge", "who": "Edda Brand"}));
+    assert_eq!(r["why"], "officer", "{r}");
+    let r = chase(&mut app, json!({"act": "pledge", "who": "Joss Arn"}));
+    assert_eq!(r["why"], "witness", "{r}");
+    let r = chase(&mut app, json!({"act": "pledge", "who": "Gerda Lowe"}));
+    assert_eq!(r["why"], "stranger", "{r}");
+    for who in ["Hild Saddler", "Merrit Penn"] {
+        let r = chase(&mut app, json!({"act": "pledge", "who": who}));
+        assert_eq!(r["ok"], true, "{r}");
+    }
+    let c = chase(&mut app, json!({}));
+    assert_eq!(c["attachments"][0]["state"], "on_pledges", "{c}");
+    // The woodmote, the player at the oak.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(47.0, 0.0, -48.0));
+    chase(&mut app, json!({"act": "court"}));
+    let said = said_for(&mut app, 600);
+    let by = |who: &str, start: &str| said.iter().any(|(w, t)| w == who && t.starts_with(start));
+    assert!(
+        by("Aldous Penn", "The woodmote of the reeve's chase sits."),
+        "{said:?}"
+    );
+    assert!(
+        by(
+            "Edda Brand",
+            "Attached: you, taken with the manner, a deer carried off on the back."
+        ),
+        "{said:?}"
+    );
+    assert!(
+        by(
+            "Aldous Penn",
+            "No one loses life or limb for venison. 12 chits to the reeve."
+        ),
+        "{said:?}"
+    );
+    assert!(by("Aldous Penn", "Paid. The woodmote rises."), "{said:?}");
+    let c = chase(&mut app, json!({}));
+    assert_eq!(c["attachments"][0]["verdict"], "amerced", "{c}");
+    assert_eq!(c["attachments"][0]["fine"], 12, "{c}");
+    assert_eq!(c["offences"]["player"], 1, "{c}");
+    let pays = m.lock().unwrap()["pays"].clone();
+    assert!(
+        pays.as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["amount"] == 12 && p["to"] == "Aldous Penn"),
+        "{pays}"
+    );
+    assert_eq!(fact(&app, "chase_judged_player"), json!("amerced"));
+}
+
+/// The poacher at dusk: Wat Saddler goes to the old stand and takes a deer, a blood trail laid
+/// to the Saddlers' door; the player follows it there and tells the keeper, who finds the
+/// gralloch. At the inquest the townships come (Halfbell, far off, sends nobody and is
+/// amerced), the keeper says what the player told, and Wat is named and attached, his
+/// household standing pledge. The woodmote amerces him; The Bloody Hand ends.
+#[test]
+fn a_poacher_at_dusk_is_followed_by_the_blood_trail_and_named_at_the_inquest() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = chase_town();
+    let m = stand_in_chase(&mut app);
+    // The keeper asks.
+    let run = call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/chase.yarn", "node": "ChaseTrouble", "owner": "Edda Brand"}),
+    )
+    .unwrap();
+    app.update_n(30);
+    let lines = run_lines(&mut app, &run);
+    assert!(
+        lines[0].starts_with("Somebody's taking the reeve's deer at dusk."),
+        "{lines:?}"
+    );
+    app.update_n(10);
+    assert_eq!(quest_now(&mut app, "the_bloody_hand")["state"], "active");
+    // Dusk: Wat goes out.
+    pass_hours(&mut app, 19.6);
+    chase(&mut app, json!({"act": "poach", "who": "Wat Saddler"}));
+    app.update_n(10);
+    let c = chase(&mut app, json!({}));
+    let kill = c["kills"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|k| k["who"] == "Wat Saddler")
+        .cloned()
+        .unwrap_or_else(|| panic!("no kill: {c}"));
+    assert_eq!(kill["beast"], "deer", "{c}");
+    let trails = m.lock().unwrap()["trails"].clone();
+    assert_eq!(trails[0]["species"], "deer", "{trails}");
+    assert_eq!(trails[0]["blood"], true, "{trails}");
+    // The player follows the blood to the Saddlers' door.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-26.5, 0.0, 35.5));
+    let said = said_for(&mut app, 60);
+    assert!(
+        said.iter()
+            .any(|(_, t)| t.starts_with("The blood stops at this door.")),
+        "{said:?}"
+    );
+    assert_eq!(fact(&app, "chase_trail_wat_saddler"), json!(true));
+    // Told: the keeper goes and finds it.
+    let r = chase(&mut app, json!({"act": "tell", "who": "Wat Saddler"}));
+    assert_eq!(r["how"], "trail", "{r}");
+    let said = said_for(&mut app, 120);
+    assert!(
+        said.iter().any(|(w, t)| w == "Edda Brand"
+            && t.starts_with("Here's a deer, shot and gutted where it fell.")),
+        "{said:?}"
+    );
+    // The inquest, where it lay.
+    chase(&mut app, json!({"act": "inquest"}));
+    let said = said_for(&mut app, 900);
+    let by = |who: &str, start: &str| said.iter().any(|(w, t)| w == who && t.starts_with(start));
+    assert!(
+        by("Edda Brand", "There was a deer of the reeve's found"),
+        "{said:?}"
+    );
+    assert!(
+        by("Ostrow", "We know nothing of it.") || by("Ostrow", "Nothing seen"),
+        "{said:?}"
+    );
+    assert!(
+        by(
+            "Edda Brand",
+            "And it's told me the blood runs from the stand to Wat Saddler's door."
+        ),
+        "{said:?}"
+    );
+    assert!(
+        by("Edda Brand", "Halfbell sent nobody. Amerced 2 chits"),
+        "{said:?}"
+    );
+    assert!(
+        by(
+            "Aldous Penn",
+            "Then it's Wat Saddler attached for the woodmote."
+        ),
+        "{said:?}"
+    );
+    assert!(
+        by("Edda Brand", "The flesh to the sick at Una Vell's."),
+        "{said:?}"
+    );
+    assert_eq!(fact(&app, "chase_amerced_halfbell"), json!(2));
+    let c = chase(&mut app, json!({}));
+    let a = c["attachments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["who"] == "Wat Saddler")
+        .cloned()
+        .unwrap_or_else(|| panic!("{c}"));
+    assert_eq!(a["state"], "on_pledges", "{c}");
+    let pledges = a["pledges"].as_array().unwrap();
+    assert!(
+        pledges.iter().any(|p| p == "Orm Saddler") && pledges.iter().any(|p| p == "Hild Saddler"),
+        "{c}"
+    );
+    // The woodmote.
+    chase(&mut app, json!({"act": "court"}));
+    let said = said_for(&mut app, 900);
+    let by = |who: &str, start: &str| said.iter().any(|(w, t)| w == who && t.starts_with(start));
+    assert!(
+        by(
+            "Edda Brand",
+            "Attached: Wat Saddler, named at the inquest for a deer out of the chase."
+        ),
+        "{said:?}"
+    );
+    assert!(
+        by("Aldous Penn", "No one loses life or limb for venison."),
+        "{said:?}"
+    );
+    assert_eq!(fact(&app, "chase_judged_wat_saddler"), json!("amerced"));
+    app.update_n(20);
+    assert_eq!(quest_now(&mut app, "the_bloody_hand")["state"], "completed");
+}
+
+/// The lord's leave: told to the keeper first, a deer taken is the reeve's own (no attachment);
+/// untold, the keeper takes the player with the manner and the woodmote clears it.
+#[test]
+fn the_lords_leave_told_first_makes_a_kill_lawful() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = chase_town();
+    let _m = stand_in_chase(&mut app);
+    chase(
+        &mut app,
+        json!({"act": "leave", "beast": "deer", "count": 1}),
+    );
+    chase(&mut app, json!({"act": "tell_leave"}));
+    put(&mut app, "Edda Brand", [76.0, 0.0, -66.0]);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(80.0, 0.0, -70.0));
+    rpg_event(
+        &mut app,
+        "poached",
+        player,
+        "species.deer",
+        "the Reeve's Chase",
+    );
+    app.update_n(5);
+    let c = chase(&mut app, json!({}));
+    assert_eq!(c["kills"][0]["state"], "leave", "{c}");
+    assert!(c["attachments"].as_array().unwrap().is_empty(), "{c}");
+    // Leave again, untold this time.
+    chase(
+        &mut app,
+        json!({"act": "leave", "beast": "deer", "count": 1}),
+    );
+    rpg_event(
+        &mut app,
+        "poached",
+        player,
+        "species.deer",
+        "the Reeve's Chase",
+    );
+    app.update_n(5);
+    let c = chase(&mut app, json!({}));
+    assert_eq!(c["kills"][1]["state"], "taken", "{c}");
+    let _ = call_api(&mut app.world, "story.stop", json!({}));
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(47.0, 0.0, -48.0));
+    chase(&mut app, json!({"act": "court"}));
+    let said = said_for(&mut app, 600);
+    assert!(
+        said.iter().any(|(w, t)| w == "Aldous Penn"
+            && t.starts_with("That one had my leave. Next time, tell the keeper")),
+        "{said:?}"
+    );
+    let c = chase(&mut app, json!({}));
+    assert_eq!(c["attachments"][0]["verdict"], "cleared", "{c}");
+    assert!(c["offences"].get("player").is_none(), "{c}");
+}
+
+/// The forged pass (the RPG's keepsake, c52c06f) answers the night watch once: offered while
+/// the fact forged_pass is 1, spent through `rpg.spend_pass`, and the watchman lets them pass.
+#[test]
+fn the_forged_pass_answers_the_night_watch() {
+    let LawTown {
+        mut app,
+        player,
+        guard,
+        calls,
+        _folder: _keep,
+        ..
+    } = law_town(100);
+    {
+        let calls = calls.clone();
+        app.register_api("rpg.spend_pass", "test", "{}", move |_, args| {
+            calls
+                .lock()
+                .unwrap()
+                .push(("spend_pass".into(), args.clone()));
+            Ok(json!({"ok": true, "spent": true}))
+        });
+    }
+    night_at(&mut app, 22.0);
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"forged_pass": 1}}),
+    )
+    .unwrap();
+    tell(&mut app, "challenge", player, Some(guard), "", "");
+    let options = options_shown(&mut app);
+    let i = options
+        .iter()
+        .position(|o| o == "I have a pass.")
+        .unwrap_or_else(|| panic!("{options:?}"));
+    call_api(&mut app.world, "story.choose", json!({"index": i + 1})).unwrap();
+    let lines = lines_until_done(&mut app, 300);
+    assert!(
+        lines.iter().any(|l| l.starts_with("Sealed and all")),
+        "{lines:?}"
+    );
+    let spent: Vec<Value> = calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.0 == "spend_pass")
+        .map(|c| c.1.clone())
+        .collect();
+    assert_eq!(spent.len(), 1, "{spent:?}");
+    assert_eq!(spent[0]["at"], "the night watch");
+    app.update_n(3);
+    assert_eq!(happened(&app, "answered").len(), 1);
+}

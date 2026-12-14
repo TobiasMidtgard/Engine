@@ -1,0 +1,62 @@
+{
+  "id": "the_bloody_hand",
+  "title": "The Bloody Hand",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Somebody takes the reeve's deer out of the reeve's chase at dusk. A medieval forester could seize a poacher only in the act (bloody hand, back-bear); otherwise the men of the four nearest townships held an inquest where the beast was found, and the chase's court amerced whoever was named: never life or limb for venison, the Charter of the Forest said in 1217 (research §63). Watch the old stand, follow the blood or buy the venison, and tell the keeper (chase.rs, Round 58).",
+  "start_when": "$chase_trouble_asked == true",
+  "from_game": {
+    "chase_attached_wat_saddler": "chase.rs: Wat Saddler attached for the woodmote, found at the inquest or taken",
+    "chase_judged_wat_saddler": "chase.rs: the woodmote's word on Wat Saddler: amerced, held, not_proved"
+  },
+  "start": "asked",
+  "stages": [
+    {
+      "id": "asked",
+      "log": "STAND-IN. Edda Brand keeps the reeve's chase east of the Ostrow farm. Somebody takes a deer at dusk and leaves only the gralloch. There's an old stand by the brook.",
+      "objectives": [
+        { "text": "Watch the old stand at dusk", "at": "reeves_chase.stand", "done_when": "poach_proof() != \"\"" }
+      ],
+      "next": [
+        { "to": "known", "when": "poach_proof() != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "known",
+      "log": "STAND-IN. It's Wat Saddler. I saw it at the stand, or the blood led me to the Saddlers' door, or I had the venison from the back of the house myself.",
+      "objectives": [
+        { "text": "Tell Edda Brand who it is", "done_when": "told_poacher()" }
+      ],
+      "next": [
+        { "to": "told", "when": "told_poacher()" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "told",
+      "log": "STAND-IN. The keeper will find what was taken, and the townships will hold an inquest where it lay, the morning after.",
+      "objectives": [
+        { "text": "Be at the inquest", "at": "reeves_chase", "done_when": "$chase_attached_wat_saddler == true" }
+      ],
+      "next": [
+        { "to": "attached", "when": "$chase_attached_wat_saddler == true" }
+      ],
+      "position": [840, 0]
+    },
+    {
+      "id": "attached",
+      "log": "STAND-IN. Wat Saddler is attached for the woodmote. Wat's own household stands pledge.",
+      "objectives": [
+        { "text": "Be at the woodmote by the oak", "at": "reeves_chase.oak", "done_when": "$chase_judged_wat_saddler == \"amerced\" or $chase_judged_wat_saddler == \"held\" or $chase_judged_wat_saddler == \"not_proved\"" }
+      ],
+      "next": [
+        { "to": "judged", "when": "$chase_judged_wat_saddler == \"amerced\" or $chase_judged_wat_saddler == \"held\" or $chase_judged_wat_saddler == \"not_proved\"" }
+      ],
+      "position": [1260, 0]
+    },
+    { "id": "judged", "complete": true, "log": "STAND-IN. The woodmote has judged Wat Saddler. No one loses life or limb for venison, the reeve said, and the Saddlers paid.", "position": [1680, 0] }
+  ],
+  "rewards": { "xp": 20 },
+  "track": true
+}

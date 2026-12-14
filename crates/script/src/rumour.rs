@@ -800,6 +800,34 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "makes the best work in the valley",
             ],
         ),
+        // The reeve's chase (Round 58): amerced at the woodmote, and a township that sent
+        // nobody to the inquest.
+        "poached" => (
+            -1,
+            vec![
+                "was amerced at the woodmote for {what} out of the reeve's chase, {when}",
+                "poached in the reeve's chase",
+                "{hard}",
+            ],
+            vec![
+                "poaches the reeve's deer",
+                "poaches the reeve's deer and sells the venison",
+                "would snare the reeve's own hounds",
+            ],
+        ),
+        "chase_absent" => (
+            -1,
+            vec![
+                "sent nobody to the inquest on {what} in the reeve's chase, and was amerced, {when}",
+                "sent nobody to the reeve's inquest",
+                "{hard}",
+            ],
+            vec![
+                "doesn't come when the reeve calls",
+                "doesn't come when the reeve calls, and pays for it",
+                "would sleep through the last trump",
+            ],
+        ),
         "forestalling" => (
             -1,
             vec![

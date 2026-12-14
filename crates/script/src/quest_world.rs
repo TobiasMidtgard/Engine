@@ -243,6 +243,10 @@ pub struct StoryWorld {
     /// [`crate::guild`]).
     #[serde(skip)]
     pub guild: crate::guild::GuildDefs,
+    /// The reeve's chase: its keeper, beasts, townships and poachers (the places files'
+    /// `chase`, [`crate::chase`]).
+    #[serde(skip)]
+    pub chase: crate::chase::ChaseDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -299,6 +303,7 @@ impl StoryWorld {
         self.road = crate::road::RoadDefs::default();
         self.fair = crate::fair::FairDefs::default();
         self.guild = crate::guild::GuildDefs::default();
+        self.chase = crate::chase::ChaseDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -330,6 +335,8 @@ impl StoryWorld {
                     fair: crate::fair::FairDefs,
                     #[serde(default)]
                     guild: crate::guild::GuildDefs,
+                    #[serde(default)]
+                    chase: crate::chase::ChaseDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -342,11 +349,13 @@ impl StoryWorld {
                             road,
                             fair,
                             guild,
+                            chase,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
                             self.fair.extend(fair);
                             self.guild.extend(guild);
+                            self.chase.extend(chase);
                             places
                         }
                     };
@@ -829,6 +838,7 @@ pub fn skip_messages_before_load(world: &mut World) {
     crate::road::after_load(world);
     crate::fair::after_load(world);
     crate::guild::after_load(world);
+    crate::chase::after_load(world);
 }
 
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage

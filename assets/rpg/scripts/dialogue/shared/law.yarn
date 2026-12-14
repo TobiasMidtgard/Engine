@@ -30,8 +30,11 @@
 // else the hue is raised and, under the Statute of Winchester, the region answers for the
 // robbery if the robber isn't taken in answer_days() days (`Answers`, <<region_answers>>,
 // region_owes() chits). `Collect`: what the watch took off a robber it took, goods_held().
+// A pass (Round 58): carrying the RPG's forged pass ($forged_pass 1 while unspent), "I have a
+// pass." spends it at the night watch (<<spend_pass>>, rpg.spend_pass) and they go on.
 // STAND-IN LINES.
 #status:stand_in
+#from_game:forged_pass
 
 title: Halt
 ---
@@ -189,6 +192,15 @@ title: WhoGoesThere
     <<jump OutLate>>
 -> Only me, out late. I mean no harm. <<if in_the_dark() or walked_off() > 0>> #check:persuade:10 #line:f51aa308
     <<jump OutLate>>
+-> I have a pass. <<if ($forged_pass or 0) == 1>> #line:bda4c039
+    <<spend_pass>>
+    <<if ok()>>
+        _: Sealed and all. Someone thinks well of you. Go on, then, and keep to the road. #line:3ed6bb76
+        <<answer_watch>>
+    <<else>>
+        _: That's no pass. You'll stay with the watch till morning. #line:2f823a30
+        <<hold_till_morning>>
+    <<endif>>
 -> Here, for your trouble. ({watch_bribe()} chits) <<if can_bribe_watch()>> #line:f555b95c
     <<bribe_watch>>
     _: I didn't see you, and you didn't see me. Go on, then. #line:46379aa8

@@ -344,6 +344,7 @@ pub mod bounty;
 pub mod bout;
 pub mod camera_fit;
 pub mod case;
+pub mod chase;
 pub mod companion;
 mod convert;
 pub mod curve;
@@ -736,6 +737,7 @@ impl Plugin for ScriptPlugin {
         road::register(app);
         fair::register(app);
         guild::register(app);
+        chase::register(app);
         standing::register(app);
     }
 }

@@ -3834,6 +3834,8 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "road" => crate::road::info(w, b.as_deref().unwrap_or_default(), ent, &text),
                     "fair" => crate::fair::info(w, b.as_deref().unwrap_or_default(), ent, &text),
                     "guild" => crate::guild::info(w, b.as_deref().unwrap_or_default(), ent, &text),
+                    // The reeve's chase (chase.rs): story_info("chase", owner, what).
+                    "chase" => crate::chase::info(w, b.as_deref().unwrap_or_default(), ent, &text),
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3892,6 +3894,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::road::step(world);
     crate::fair::step(world);
     crate::guild::step(world);
+    crate::chase::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

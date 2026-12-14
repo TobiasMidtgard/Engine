@@ -1137,6 +1137,74 @@ local GUILD_ASKS: { [string]: { string } } = {
 	searched_clean = { "clean", "b" },
 }
 
+-- The reeve's chase (Round 58, chase.rs), of the player and the first chase: chase_name(),
+-- chase_lord(), chase_keeper(), in_chase(), fence_month() (the fortnight either side of
+-- Midsummer); the player's attachment (else the last talked of): chase_attached(),
+-- chase_how() ("bloody hand", "back-bear", "named at the inquest", "owned up"),
+-- pledges_need(), pledges_have(), pledges_short(), chase_court_hour() ("at noon"),
+-- chase_offence(), chase_verdict() ("", "amerced", "cleared", "not_proved", "held"),
+-- chase_fine(), chase_owed() (amerced in their absence), chase_accused() ("you" or a name),
+-- chase_witness(); the lord's leave: leave_left(), leave_told(); the inquest going (else the
+-- last): inquest_on(), inquest_hour(), inquest_named(), inquest_named_by(), inquest_told()
+-- ("saw", "trail", "bought"), inquest_absent() (townships that sent nobody), absent_fine();
+-- the kill talked of: chase_beast() ("a deer"), kill_hour(), kill_who(); the poacher:
+-- poacher(), saw_poacher(), trail_followed(), bought_venison(), told_poacher(), can_tell(),
+-- poach_proof() ("saw", "trail", "bought", ""), venison_price(); chase_poor() (who the flesh
+-- of a found kill goes to).
+local CHASE_GLOBAL: { [string]: { string } } = {
+	chase_name = { "chase_name", "t" },
+	chase_lord = { "lord", "t" },
+	chase_keeper = { "keeper", "t" },
+	in_chase = { "in_chase", "b" },
+	fence_month = { "fence", "b" },
+	chase_attached = { "attached", "b" },
+	chase_how = { "how", "t" },
+	pledges_need = { "pledges_need", "n" },
+	pledges_have = { "pledges_have", "n" },
+	pledges_short = { "pledges_short", "n" },
+	chase_court_hour = { "court_hour", "t" },
+	chase_offence = { "offence", "n" },
+	chase_verdict = { "verdict", "t" },
+	chase_fine = { "fine", "n" },
+	chase_owed = { "owed", "n" },
+	chase_accused = { "accused", "t" },
+	chase_witness = { "witness", "t" },
+	leave_left = { "leave_left", "n" },
+	leave_told = { "leave_told", "b" },
+	inquest_on = { "inquest_on", "b" },
+	inquest_hour = { "inquest_hour", "t" },
+	inquest_named = { "named", "t" },
+	inquest_named_by = { "named_by", "t" },
+	inquest_told = { "told", "t" },
+	inquest_absent = { "absent", "t" },
+	absent_fine = { "absent_fine", "n" },
+	chase_beast = { "beast", "t" },
+	kill_hour = { "kill_hour", "t" },
+	kill_who = { "kill_who", "t" },
+	poacher = { "poacher", "t" },
+	saw_poacher = { "saw_poacher", "b" },
+	trail_followed = { "trail_followed", "b" },
+	bought_venison = { "bought_venison", "b" },
+	told_poacher = { "told_poacher", "b" },
+	can_tell = { "can_tell", "b" },
+	poach_proof = { "proof", "t" },
+	venison_price = { "venison_price", "n" },
+	chase_poor = { "poor", "t" },
+}
+
+-- Of the speaker: is_keeper(), is_lord(), pledge_why() ("" they will; none, pledged,
+-- officer, dead, witness, stranger), pledged_for(), is_poacher(), sells_venison(),
+-- saw_kill() (near enough to see the last kill).
+local CHASE_ASKS: { [string]: { string } } = {
+	is_keeper = { "is_keeper", "b" },
+	is_lord = { "is_lord", "b" },
+	pledge_why = { "pledge_why", "t" },
+	pledged_for = { "pledged", "b" },
+	is_poacher = { "is_poacher", "b" },
+	sells_venison = { "sells_venison", "b" },
+	saw_kill = { "saw_kill", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -1266,6 +1334,14 @@ function Ops:call(name: string, ...: any): any
 		local row = GUILD_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("guild", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif CHASE_GLOBAL[name] ~= nil then
+		local row = CHASE_GLOBAL[name]
+		return guild_value(story_info("chase", nil, row[1]), row[2])
+	elseif CHASE_ASKS[name] ~= nil then
+		local row = CHASE_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("chase", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -2504,6 +2580,11 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	hold_till_morning = function(c): any
 		return c:service("story.law", { act = "hold" }, false)
 	end,
+	-- `<<spend_pass>>`: the forged pass shown to the watch (the RPG's keepsake, once: ok()
+	-- false when it is spent or not carried; the fact forged_pass is 1 while it is).
+	spend_pass = function(c): any
+		return c:service("rpg.spend_pass", { at = "the night watch" }, false)
+	end,
 	-- The fence (Round 46): `<<fence_known>>` she knows them now, `<<fence_wary>>` she won't
 	-- hear of it for a day, `<<fence_open>>` she is the RPG's fence for the `<<trade>>` that
 	-- follows (ok() false with hot goods on them she won't touch yet) and `<<fence_close>>`
@@ -2752,6 +2833,33 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	lodge_tip = function(c): any
 		return c:service("story.guild", { act = "tip", who = c.owner and c.owner.name }, false)
+	end,
+	-- The reeve's chase (Round 58): `<<chase_pledge>>` (the speaker stands pledge for the
+	-- player), `<<chase_own_up>>`, `<<chase_pay>>` (what the woodmote amerced in the player's
+	-- absence), `<<chase_leave deer>>` (the speaker, the lord, gives leave to take one),
+	-- `<<chase_tell_leave>>` (to the keeper), `<<chase_buy>>` (venison at the speaker's back
+	-- door), `<<chase_tell>>` (tells the keeper who poaches). ok() false and why() when not.
+	chase_pledge = function(c): any
+		return c:service("story.chase", { act = "pledge", who = c.owner and c.owner.name }, false)
+	end,
+	chase_own_up = function(c): any
+		return c:service("story.chase", { act = "own_up" }, false)
+	end,
+	chase_pay = function(c): any
+		return c:service("story.chase", { act = "pay" }, false)
+	end,
+	chase_leave = function(c, beast: any): any
+		return c:service("story.chase", { act = "leave", beast = text_of(beast), count = 1 }, false)
+	end,
+	chase_tell_leave = function(c): any
+		return c:service("story.chase", { act = "tell_leave" }, false)
+	end,
+	chase_buy = function(c): any
+		return c:service("story.chase", { act = "buy", who = c.owner and c.owner.name }, false)
+	end,
+	chase_tell = function(c): any
+		local who = story_info("chase", nil, "poacher")
+		return c:service("story.chase", { act = "tell", who = text_of(who) }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

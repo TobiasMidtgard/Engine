@@ -33,7 +33,9 @@
 // and searchers, its hall Garr's smithy, its test a hatchet, its masterpiece an arming sword,
 // searched every seventh day at ten), Edric Holm's dirks of bog iron struck with Garr's mark
 // (kept hidden at the Holm house, carried out by Tobb Lowe), and the contracts at the hall.
-// (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.)
+// (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.
+// A one-line object elsewhere that carries a place's id is read as that place's line: the
+// chase, whose id is its wood's, is two lines.)
 {
   "places": [
     { "id": "farm", "name": "the Ostrow farm", "kind": "farm", "region": "the Valley", "at": [125, 0, -35], "radius": 30 },
@@ -95,7 +97,10 @@
     { "id": "mill.wheelhouse", "name": "the wheelhouse", "kind": "room", "region": "the Bell Foothills", "at": [231.8, 3.2, -287.3], "radius": 5, "height": 1.5 },
     { "id": "mill.floor", "name": "the grinding floor", "kind": "room", "region": "the Bell Foothills", "at": [225.1, 6.1, -287.8], "radius": 6, "height": 1.5 },
     { "id": "mill.cellar", "name": "the mill cellar", "kind": "cellar", "region": "the Bell Foothills", "at": [224.7, 3.2, -288.4], "radius": 6, "height": 1.5 },
-    { "id": "bell_road_south", "name": "the Bell Road south of the mill", "kind": "road", "region": "the Bell Foothills", "at": [360, 0, -760], "radius": 30 }
+    { "id": "bell_road_south", "name": "the Bell Road south of the mill", "kind": "road", "region": "the Bell Foothills", "at": [360, 0, -760], "radius": 30 },
+    { "id": "reeves_chase", "name": "the Reeve's Chase", "kind": "woods", "keywords": ["deer", "boar", "poaching"], "region": "the Valley", "at": [165, 0, 5], "radius": 40 },
+    { "id": "reeves_chase.stand", "name": "the old stand by the brook", "kind": "stand", "region": "the Valley", "at": [182, 0, 22], "radius": 3 },
+    { "id": "reeves_chase.oak", "name": "the woodmote oak", "kind": "court", "region": "the Valley", "at": [132, 0, 12], "radius": 6 }
   ],
   "grudges": [
     { "who": "Agnes", "against": "Pip", "why": "put a stone through my shutter, and laughed about it" },
@@ -149,6 +154,12 @@
     "orders": [
       { "lodge": "valley_smiths", "id": "fold_hatchet", "who": "Joss Arn", "item": "hatchet", "quality": "Common", "count": 1, "pays": 14, "days": 3, "words": "a hatchet for the fold gate" },
       { "lodge": "valley_smiths", "id": "watch_helm", "who": "Aldous Penn", "item": "helm", "quality": "Common", "count": 1, "pays": 30, "days": 5, "words": "a helm for the watch" }
+    ]
+  },
+  "chase": {
+    "chases": [
+      { "name": "the Reeve's Chase", "id": "reeves_chase", "preserve": "the Reeve's Chase", "place": "reeves_chase", "radius": 40, "lord": "Aldous Penn", "keeper": "Edda Brand", "verderers": ["Ostrow"], "court": "reeves_chase.oak", "poor": "Una Vell", "beasts": [{ "kind": "deer", "words": "a deer", "fine": 12 }, { "kind": "boar", "words": "a boar", "fine": 8 }, { "kind": "rabbit", "words": "a rabbit", "fine": 1 }], "townships": [{ "name": "the farm", "place": "farm", "sends": ["Ostrow", "Joss Arn"] }, { "name": "the tavern", "place": "tavern", "sends": ["Wenna Kell", "Tam Kell"] }, { "name": "the West End", "place": "westend", "sends": ["Fenwick Marsh", "Orm Saddler"] }, { "name": "Halfbell", "place": "halfbell", "sends": ["Bertil Dunmore", "Ewan Dray"] }],
+        "inquest_n": 4, "absent_fine": 2, "fence": [[3, 9], [4, 8]], "poachers": [{ "who": "Wat Saddler", "stand": "reeves_chase.stand", "hangs": "westend.saddler", "hour": 19.5, "beast": "deer", "every": 2, "sells": 4 }] }
     ]
   }
 }

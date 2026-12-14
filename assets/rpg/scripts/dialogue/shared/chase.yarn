@@ -1,0 +1,281 @@
+// The reeve's chase (chase.rs, Round 58). The woods east of the Ostrow farm are the reeve's
+// chase: the deer and the boar in it are the reeve's, and Edda Brand keeps it. Game taken in
+// it is poached. The keeper who comes on the player soon after a kill (blood on the hands,
+// the meat on the back) attaches them on the spot and asks pledges for the woodmote; a kill
+// nobody saw is found on the keeper's round and the men of the four nearest townships hold an
+// inquest where it lay. The woodmote, the reeve's court for the chase, sits at noon: no one
+// loses life or limb for venison, they are amerced by the beast. Wat Saddler goes out to the
+// old stand at dusk, and the blood runs from it to the Saddlers' shed.
+// STAND-IN LINES.
+#status:stand_in
+
+// --------------------------------------------------------------------- said over heads
+
+title: KeeperHold
+---
+=> _: Hold there! That's the reeve's game you've had down. #line:d2a1c4ba
+=> _: You! Stand where you are. That was the reeve's. #line:c4433a08
+===
+
+title: KeeperFound
+---
+_: Here's {chase_beast()}, shot and gutted where it fell. In the reeve's chase. #line:dc06fc04
+===
+
+title: KeeperInquest
+---
+_: The townships at {inquest_hour()}, here where it lies. Somebody knows. #line:6da3140b
+===
+
+title: InquestOpens
+---
+_: There was {chase_beast()} of the reeve's found on my round. You're called to say how it died. Who knows? #line:96066586
+===
+
+title: InquestTownship
+---
+=> _: We know nothing of it. Nobody of ours was in the chase. #line:188af1b2
+=> _: Nothing seen from ours. We were at our own work. #line:9940adbd
+===
+
+title: InquestSaw
+---
+_: I saw {kill_who()} at the old stand at dusk, a bow in hand, and something heavy carried off after. #line:4b64c3f6
+===
+
+title: InquestTold
+---
+<<if inquest_told() == "trail">>
+    _: And it's told me the blood runs from the stand to {inquest_named()}'s door. I walked it. #line:63e0530e
+<<elseif inquest_told() == "bought">>
+    _: And venison's been sold at {inquest_named()}'s back door, where none was ever bought. #line:ea49b57e
+<<else>>
+    _: And it's told me {inquest_named()} was seen at the stand at dusk. #line:fbe5f2da
+<<endif>>
+===
+
+title: InquestAbsent
+---
+_: {inquest_absent()} sent nobody. Amerced {absent_fine()} chits, for staying away. #line:4ef161a8
+===
+
+title: InquestNamed
+---
+_: Then it's {inquest_named()} attached for the woodmote. Pledges, or the lockup. #line:c4a3f8f1
+===
+
+title: InquestUnknown
+---
+_: Nobody knows. By persons unknown, then, and the chase is watched closer. #line:a24894ca
+===
+
+title: InquestFlesh
+---
+_: The flesh to the sick at {chase_poor()}'s. The head and the skin to the woodmote. #line:c150a321
+===
+
+title: WoodmoteOpens
+---
+_: The woodmote of the reeve's chase sits. Who's attached? #line:3f380ed8
+===
+
+title: WoodmotePresents
+---
+<<if chase_how() == "bloody hand">>
+    _: Attached: {chase_accused()}, taken with the manner, blood on the hands by {chase_beast()} not an hour dead. #line:d267ee73
+<<elseif chase_how() == "back-bear">>
+    _: Attached: {chase_accused()}, taken with the manner, {chase_beast()} carried off on the back. #line:9ebe41d4
+<<elseif chase_how() == "owned up">>
+    _: Attached: {chase_accused()}, who came and owned to {chase_beast()}. #line:7c972593
+<<else>>
+    _: Attached: {chase_accused()}, named at the inquest for {chase_beast()} out of the chase. #line:b1b0ebb3
+<<endif>>
+===
+
+title: WoodmoteWitness
+---
+_: I saw it, and I'll say it here as I said it there. #line:c95dccad
+===
+
+title: WoodmoteAnswers
+---
+=> _: There's been no meat in our house since the frost. You feed your own. #line:9f759024
+=> _: It was on our side of the brook. Near enough. #line:da279577
+===
+
+title: WoodmoteAbsent
+---
+_: Called, and not come: {chase_accused()}. The fine's doubled, and the pledges are amerced for it. #line:5a34dc4a
+===
+
+title: WoodmoteLeave
+---
+_: That one had my leave. Next time, tell the keeper before you loose. #line:cdfe3e81
+===
+
+title: WoodmoteNotProved
+---
+_: Nobody here saw it. Go home, and your pledges with you. #line:e2afb587
+===
+
+title: WoodmoteCharter
+---
+_: No one loses life or limb for venison. {chase_fine()} chits to the reeve. #line:aaa76ef5
+===
+
+title: WoodmoteFence
+---
+_: In the fence month, with the hinds dropping their fawns. That's why it's doubled. #line:a7849aee
+===
+
+title: WoodmotePaid
+---
+_: Paid. The woodmote rises. #line:1f7659b1
+===
+
+title: WoodmoteOwed
+---
+_: Owed, then, and the keeper will have it when next you meet. #line:aaf1f57d
+===
+
+title: WoodmoteHeld
+---
+_: Nothing to pay it with? Then the lockup, till pledges are found for it. #line:8956f6ea
+===
+
+title: PoachQuiet
+---
+_: ...quiet now. Quiet, you beauty. #line:0a480fd3
+===
+
+title: TrailEnds
+---
+_: The blood stops at this door. Something hangs in there, still dripping. #line:e0d8243b
+===
+
+// --------------------------------------------------------------------- the keeper takes you
+
+title: KeeperTakes
+---
+<<if chase_how() == "back-bear">>
+    _: That's {chase_beast()} of the reeve's, and its meat on your back. You're taken with the manner. #line:16903b19
+<<else>>
+    _: Blood to the wrists, and {chase_beast()} of the reeve's not an hour dead. You're taken with the manner. #line:f93f95c4
+<<endif>>
+_: The head and the skin go to the woodmote. It sits {chase_court_hour()}. #line:107ee5cb
+<<if pledges_need() > 0>>
+    _: Find {pledges_need()} who'll stand pledge you'll come, or it's the lockup till then. #line:45ca594f
+<<else>>
+    _: You've been before it too often. No pledges this time: you're held. #line:c3362f33
+<<endif>>
+-> I'll find my pledges. #line:68323c47
+    _: Before the woodmote sits. I'll know if you don't. #line:47ec1b04
+-> It was the reeve's leave. <<if leave_left() == 0 and chase_verdict() == "">> #line:372eec2b
+    _: Then say so to the woodmote. You should have told me first. #line:678cad34
+===
+
+// --------------------------------------------------------------------- the keeper's topics
+
+title: ChaseTrouble
+topic: Any trouble in the chase?
+when: is_keeper() and not $chase_trouble_asked
+---
+_: Somebody's taking the reeve's deer at dusk. I find the gralloch in the morning and nothing else. #line:d2764c67
+_: There's an old stand by the brook. If you're out that way at dusk, keep your eyes open. #line:8f1dce50
+<<set $chase_trouble_asked to true>>
+===
+
+title: ChaseTell
+topic: It's {poacher()} taking the reeve's deer.
+when: is_keeper() and can_tell()
+---
+<<chase_tell>>
+<<if poach_proof() == "trail">>
+    _: The blood runs to the Saddlers'? I'll walk it myself. And the inquest will hear it. #line:bf412d62
+<<elseif poach_proof() == "bought">>
+    _: Sold you venison at the back door, did they. That'll be heard. #line:f3959bd8
+<<else>>
+    _: At the stand, at dusk. You're sure. Then I'll find what was taken, and the townships will hear it. #line:44cac080
+<<endif>>
+===
+
+title: ChaseOwnUp
+topic: I took a beast in the chase. I'll own it.
+when: is_keeper() and not chase_attached() and kill_who() == "you" and chase_verdict() == ""
+---
+<<chase_own_up>>
+<<if ok()>>
+    _: Owning it's worth something. Pledges, and the woodmote {chase_court_hour()}. #line:429ebf40
+<<else>>
+    _: {why()} #line:c768d835
+<<endif>>
+===
+
+title: ChaseLeaveTold
+topic: I've the reeve's leave to take a beast.
+when: is_keeper() and leave_left() > 0 and not leave_told()
+---
+<<chase_tell_leave>>
+_: Then it's the reeve's beast you take, not yours. Bring the meat to the reeve's kitchen. #line:be2ac4be
+===
+
+title: ChaseOwed
+topic: About what the woodmote said I owe.
+when: is_keeper() and chase_owed() > 0
+---
+_: {chase_owed()} chits to the reeve. #line:32306116
+-> Here. #line:18aaf7ff
+    <<chase_pay>>
+    <<if ok()>>
+        _: Paid. That's the end of it. #line:ad2d0bac
+    <<else>>
+        _: {why()} #line:15a156c2
+    <<endif>>
+-> Not now. #line:3163b2f3
+===
+
+// --------------------------------------------------------------------- pledges, leave, venison
+
+title: ChasePledge
+topic: Will you stand pledge for me at the woodmote?
+when: chase_attached() and pledges_short() > 0 and not is_keeper() and not is_lord()
+---
+<<if pledge_why() == "">>
+    _: I'll stand for you. Don't make me pay for it. #line:d659cc7c
+    <<chase_pledge>>
+<<elseif pledge_why() == "witness">>
+    _: I saw it. I'll not swear you'll come to answer what I saw. #line:553a0da8
+<<elseif pledge_why() == "stranger">>
+    _: I don't know you well enough to put my own money on you. #line:584d10d7
+<<elseif pledge_why() == "officer">>
+    _: I'm verderer of this chase. I sit at the woodmote; I can't stand for you at it. #line:e96d7e2f
+<<elseif pledge_why() == "pledged">>
+    _: I've said I would already. #line:6f54a7d9
+<<else>>
+    _: Not me. #line:ce7e53e4
+<<endif>>
+===
+
+title: ChaseLeave
+topic: May I hunt in your chase?
+when: is_lord() and leave_left() == 0
+---
+_: One hind, for the Long Table, and you take it the way honest folk do. #line:a22e46dd
+_: Tell my keeper first. A beast taken with nobody told is a beast stolen, leave or none. #line:d4044313
+<<chase_leave deer>>
+===
+
+title: ChaseVenison
+topic: You said something about venison?
+when: sells_venison() and chase_verdict() != "amerced"
+---
+_: Round the back. {venison_price()} chits, and you never had it from me. #line:fe0e6c9e
+-> I'll take some. #line:9f996142
+    <<chase_buy>>
+    <<if ok()>>
+        _: Wrapped in a cloth. Eat it soon. #line:eac4420a
+    <<else>>
+        _: {why()} #line:2af7af30
+    <<endif>>
+-> Not today. #line:a10a3b8b
+===
