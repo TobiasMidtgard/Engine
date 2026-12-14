@@ -83,7 +83,7 @@
       "id": "catch_up",
       "log": "The two Seal Wardens from the tavern caught up with me at the trough. Polite, patient, and very good at asking questions.",
       "do": [
-        { "spawn": "Grey coat", "count": 2, "at": "mill.trough", "person": "seal_warden", "tags": ["warden"], "api": "npc.spawn", "args": { "skills": "veteran", "weapon": "sword", "faction": "rival", "squad": 7 } },
+        { "spawn": "Grey coat", "count": 2, "at": "mill.trough", "person": "seal_warden", "tags": ["warden"], "api": "npc.spawn", "args": { "skills": "veteran", "weapon": "sword", "squad": 7 }, "stand_in": "on no side while they talk: struck, they fight back (the RPG's game.side)" },
         { "scene": "dialogue/valley/mill", "node": "CatchUp", "owner": "Grey coat 1", "actors": ["Grey coat 1", "Grey coat 2"] },
         { "errand": "follow", "who": "Grey coat*", "gap": 5, "name": "wardens.follow" }
       ],
@@ -100,7 +100,8 @@
       "id": "ambush",
       "log": "I led the wardens into the yard, and the gang came out of the mill for them.",
       "do": [
-        { "api": "npc.order", "args": { "ids": ["Bandit 1", "Bandit 2", "Bandit 3"], "order": { "attack": "Grey coat 1" } }, "stand_in": "the bandits go for the wardens" }
+        { "api": "npc.order", "args": { "ids": ["Bandit 1", "Bandit 2", "Bandit 3"], "order": { "attack": "Grey coat 1" } }, "stand_in": "the bandits go for the wardens" },
+        { "api": "game.side", "args": { "who": "Grey coat*", "side": "rival" }, "stand_in": "the wardens know who led them in" }
       ],
       "next": [{ "to": "bandits" }],
       "position": [2520, 0]
@@ -136,6 +137,7 @@
       "id": "surrender",
       "log": "With half her gang down, Old Sorrel threw down her boathook and offered everything she has heard on the road for her life.",
       "do": [
+        { "api": "game.side", "args": { "who": "Old Sorrel", "side": "none" }, "stand_in": "Sorrel on no side: nobody's foe" },
         { "api": "npc.order", "args": { "ids": "Old Sorrel", "order": "clear" }, "stand_in": "Sorrel stops fighting" },
         { "scene": "dialogue/valley/mill", "node": "Surrender", "owner": "Old Sorrel" }
       ],
