@@ -467,9 +467,24 @@ pub struct GatherBuilds {
 type ChangedColliders<'w, 's> =
     Query<'w, 's, (), (With<Collider>, Or<(Added<Collider>, Changed<Collider>)>)>;
 
-/// Keep the field round the camera's look over the nearest skinned water body up to date with
-/// the camera, the wind and the scene's colliders. Built on the async pool; the old field stays
-/// up until the new one is in.
+/// The same field over the whole of a town from the air: [`GATHER_N`]² cells of this size
+/// (m), round the camera's look as the near [`GatherField`] is. The water shader reads it where
+/// the near one doesn't reach, so the far wards' canals choke with weed and froth lines their
+/// walls as the near ones' do, not a noise-placed skin (from high over a town the near field
+/// covers its nearer half).
+pub const FAR_CELL_M: f32 = 4.0;
+/// Over the water from this high (m) up the far field is built (below it the near field
+/// covers about what is seen).
+pub const FAR_FROM_M: f64 = 25.0;
+
+/// The far field (see [`FAR_CELL_M`]): a [`GatherField`] with coarse cells.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct GatherFar(pub GatherField);
+
+/// Keep the fields round the camera's look over the nearest skinned water body up to date with
+/// the camera, the wind and the scene's colliders: the near [`GatherField`], and from high up
+/// the far [`GatherFar`]. Built on the async pool; the old field stays up until the new one is
+/// in.
 #[allow(clippy::too_many_arguments)]
 pub fn gather_system(
     shared: Option<Res<SharedWater>>,
@@ -480,7 +495,9 @@ pub fn gather_system(
     changed: ChangedColliders,
     mut removed: RemovedComponents<Collider>,
     mut field: ResMut<GatherField>,
+    mut far: ResMut<GatherFar>,
     mut builds: Local<GatherBuilds>,
+    mut far_builds: Local<GatherBuilds>,
 ) {
     let now = std::time::Instant::now();
     let now_s = {
@@ -489,20 +506,10 @@ pub fn gather_system(
     };
     if !changed.is_empty() || removed.read().next().is_some() {
         builds.dirty = true;
+        far_builds.dirty = true;
     }
-    if let Some(rx) = &builds.running {
-        use std::sync::mpsc::TryRecvError;
-        match rx.try_recv() {
-            Ok(mut built) => {
-                built.body = builds.for_body;
-                built.version = field.version + 1;
-                *field = built;
-                builds.running = None;
-            }
-            Err(TryRecvError::Disconnected) => builds.running = None,
-            Err(TryRecvError::Empty) => return,
-        }
-    }
+    let near_busy = take_built(&mut field, &mut builds);
+    let far_busy = take_built(&mut far.0, &mut far_builds);
     let Some((eye, forward)) = cameras
         .iter()
         .filter(|(c, _)| c.active)
@@ -526,11 +533,13 @@ pub fn gather_system(
         })
         .min_by(|a, b| a.0.total_cmp(&b.0));
     let Some((_, body, level, on_ground)) = nearest else {
-        if field.body.is_some() {
-            *field = GatherField {
-                version: field.version + 1,
-                ..Default::default()
-            };
+        for f in [&mut *field, &mut far.0] {
+            if f.body.is_some() {
+                *f = GatherField {
+                    version: f.version + 1,
+                    ..Default::default()
+                };
+            }
         }
         return;
     };
@@ -545,8 +554,107 @@ pub fn gather_system(
                 .and_then(|b| Vec2::new(b.wind.x, b.wind.z).try_normalize())
         })
         .unwrap_or(Vec2::X);
-    let cell = cell_for(eye.y - level);
-    let corner = place(eye, forward, level, cell);
+    // The ground is the bed only of a body that says so: under a flat or depth-mapped bed it
+    // may lie anywhere (the editor's ground plane at the water's level).
+    let ground = ground.filter(|_| on_ground).map(|g| g.clone());
+    let want = Want {
+        body,
+        level,
+        wind_dir,
+        now_s,
+    };
+    if !near_busy {
+        let cell = cell_for(eye.y - level);
+        let corner = place(eye, forward, level, cell);
+        keep(
+            &field,
+            &mut builds,
+            &want,
+            cell,
+            corner,
+            &colliders,
+            &ground,
+        );
+    }
+    if far_busy {
+        return;
+    }
+    if eye.y - level < FAR_FROM_M || no_far() {
+        // Low down it would only cost: drop it (the shader then reads the near one alone).
+        if far.0.body.is_some() {
+            far.0 = GatherField {
+                version: far.0.version + 1,
+                ..Default::default()
+            };
+        }
+        return;
+    }
+    let corner = place(eye, forward, level, FAR_CELL_M);
+    keep(
+        &far.0,
+        &mut far_builds,
+        &want,
+        FAR_CELL_M,
+        corner,
+        &colliders,
+        &ground,
+    );
+}
+
+/// `ENGINE_WATER_NO_FAR_GATHER=1`: no far field (the near one alone, as before it).
+fn no_far() -> bool {
+    static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var("ENGINE_WATER_NO_FAR_GATHER").is_ok_and(|v| v == "1"))
+}
+
+/// What a field is wanted for this frame.
+struct Want {
+    body: Entity,
+    level: f64,
+    wind_dir: Vec2,
+    now_s: f64,
+}
+
+/// Put a finished build in `field`. Whether one is still running.
+fn take_built(field: &mut GatherField, builds: &mut GatherBuilds) -> bool {
+    let Some(rx) = &builds.running else {
+        return false;
+    };
+    use std::sync::mpsc::TryRecvError;
+    match rx.try_recv() {
+        Ok(mut built) => {
+            built.body = builds.for_body;
+            built.version = field.version + 1;
+            *field = built;
+            builds.running = None;
+            false
+        }
+        Err(TryRecvError::Disconnected) => {
+            builds.running = None;
+            false
+        }
+        Err(TryRecvError::Empty) => true,
+    }
+}
+
+/// Start building `field` again at `cell` and `corner` if it no longer fits what is wanted
+/// (or the scene changed under it). Without a task pool it is built here and now, into
+/// `builds` (taken next frame).
+fn keep(
+    field: &GatherField,
+    builds: &mut GatherBuilds,
+    want: &Want,
+    cell: f32,
+    corner: DVec2,
+    colliders: &Query<(&Collider, &GlobalTransform)>,
+    ground: &Option<Ground>,
+) {
+    let Want {
+        body,
+        level,
+        wind_dir,
+        now_s,
+    } = *want;
     let span = cell as f64 * GATHER_N as f64;
     let fits = field.body == Some(body)
         && field.cell == cell
@@ -561,7 +669,7 @@ pub fn gather_system(
     let (lo, hi) = (corner, corner + DVec2::splat(span));
     let mut solids = Vec::new();
     let mut parts = Vec::new();
-    for (c, g) in &colliders {
+    for (c, g) in colliders {
         if c.sensor {
             continue;
         }
@@ -574,9 +682,7 @@ pub fn gather_system(
             !slab && b.x >= lo.x && a.x <= hi.x && b.z >= lo.y && a.z <= hi.y
         }));
     }
-    // The ground is the bed only of a body that says so: under a flat or depth-mapped bed it
-    // may lie anywhere (the editor's ground plane at the water's level).
-    let ground = ground.filter(|_| on_ground).map(|g| g.clone());
+    let ground = ground.clone();
     let pieces = solids.len();
     builds.dirty = false;
     builds.last = now_s;
@@ -599,22 +705,19 @@ pub fn gather_system(
         );
         built
     };
+    let (tx, rx) = std::sync::mpsc::channel();
     match engine_core::tasks::AsyncComputeTaskPool::try_get() {
         Some(pool) => {
-            let (tx, rx) = std::sync::mpsc::channel();
             pool.spawn(async move {
                 let _ = tx.send(job());
             })
             .detach();
-            builds.running = Some(rx);
         }
         None => {
-            let mut built = job();
-            built.body = Some(body);
-            built.version = field.version + 1;
-            *field = built;
+            let _ = tx.send(job());
         }
     }
+    builds.running = Some(rx);
 }
 
 #[cfg(test)]

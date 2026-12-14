@@ -52,6 +52,7 @@ struct Globals {
     mirror2: vec4<f32>,  // the mirrored eye rel camera xyz, the plane's y rel camera
     shelter: vec4<f32>,  // wind exposure mask (crate::shelter): corner rel camera x, z, size (m), body slot (-1 none)
     gather: vec4<f32>,   // where a sump's skin gathers (crate::gather): corner rel camera x, z, size (m), body slot (-1 none)
+    gather_far: vec4<f32>, // the far field over the same body (crate::gather::GatherFar): corner rel camera x, z, size (m), on (1/0)
     swash: vec4<f32>,    // the swash (render/swash.rs): corner rel camera x, z, size (m), on (1/0)
     swash2: vec4<f32>,   // its datum rel camera y, cell (m), swash debug, reflection debug
     waterline: vec4<f32>,  // the camera at the waterline: split per pixel (1/0), lens dome radius (m), lens wetness 0..1, seconds since it surfaced
@@ -911,7 +912,7 @@ fn shelter_at(bi: u32, rel: vec3<f32>) -> f32 {
 // left corner, the field's GATHER_N² under them (render/mod.rs `ATLAS_W`, `ATLAS_H`).
 const SHELTER_N: f32 = 64.0;
 const GATHER_N: f32 = 192.0;
-const ATLAS: vec2<f32> = vec2<f32>(192.0, 256.0);
+const ATLAS: vec2<f32> = vec2<f32>(192.0, 448.0);
 // crate::gather::DIST_MAX_M: the field's distances to a wall are kept to this (m).
 const GATHER_DIST_M: f32 = 16.0;
 
@@ -942,16 +943,32 @@ fn sample_smooth(t: vec2<f32>) -> vec4<f32> {
 
 fn gather_at(bi: u32, rel: vec3<f32>) -> vec4<f32> {
     let g = water.g.gather;
-    if (i32(bi) != i32(g.w)) { return vec4<f32>(GATHER_DIST_M, 0.3, 0.0, 0.0); }
-    let uv = (rel.xz - g.xy) / g.z;
+    let open = vec3<f32>(GATHER_DIST_M, 0.3, 0.0);
+    if (i32(bi) != i32(g.w)) { return vec4<f32>(open, 0.0); }
+    // The far field (coarse, over the whole town from the air) where the near one doesn't
+    // reach; the near one over it.
+    let near = gather_field(rel, g.xyz, SHELTER_N);
+    var here = vec4<f32>(open, 0.0);
+    let gf = water.g.gather_far;
+    if (gf.w > 0.5 && near.w < 1.0) {
+        let far = gather_field(rel, gf.xyz, SHELTER_N + GATHER_N);
+        here = vec4<f32>(mix(open, far.xyz, far.w), far.w);
+    }
+    return vec4<f32>(mix(here.xyz, near.xyz, near.w), max(near.w, here.w));
+}
+
+// One gather field's texel at `rel` (`place`: its corner rel camera x, z and size, m; `row`:
+// its first row in the atlas): distance to a wall (m), shut in, downwind (`gather_at`), and how
+// far inside the field (0 outside, fading in over its rim).
+fn gather_field(rel: vec3<f32>, place: vec3<f32>, row: f32) -> vec4<f32> {
+    let uv = (rel.xz - place.xy) / place.z;
     let inside = smoothstep(0.0, 0.06, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
-    if (inside <= 0.0) { return vec4<f32>(GATHER_DIST_M, 0.3, 0.0, 0.0); }
+    if (inside <= 0.0) { return vec4<f32>(0.0); }
     // Cubic B-spline, not bilinear: a bilinear field's contours (the edge of a mat, of the
     // canal lane) break at every texel into a staircase a boat's eye sees close up.
-    let t = clamp(uv * GATHER_N, vec2<f32>(1.5), vec2<f32>(GATHER_N - 1.5)) + vec2<f32>(0.0, SHELTER_N);
+    let t = clamp(uv * GATHER_N, vec2<f32>(1.5), vec2<f32>(GATHER_N - 1.5)) + vec2<f32>(0.0, row);
     let f = sample_smooth(t);
-    let here = vec3<f32>(f.x * GATHER_DIST_M, f.y, f.z);
-    return vec4<f32>(mix(vec3<f32>(GATHER_DIST_M, 0.3, 0.0), here, inside), inside);
+    return vec4<f32>(f.x * GATHER_DIST_M, f.y, f.z, inside);
 }
 
 // Natural slicks (0..1): below about 4 m/s, films of surfactant (algae, pollen) damp the short

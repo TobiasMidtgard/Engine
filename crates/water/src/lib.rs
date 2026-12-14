@@ -97,6 +97,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<WaterLoading>()
             .init_resource::<shelter::ShelterMask>()
             .init_resource::<gather::GatherField>()
+            .init_resource::<gather::GatherFar>()
             .init_resource::<flotsam::Flotsam>()
             .init_resource::<outfall::Outfalls>()
             .init_resource::<creeks::CreekRibbons>()
