@@ -203,6 +203,9 @@ pub struct Zip {
     /// What is under the end ridden to (looked for on the first step).
     #[serde(default)]
     pub landing: ZipLanding,
+    /// How long the feet have dragged over something under the line, s.
+    #[serde(default)]
+    pub dragged: f32,
 }
 
 /// What a zip line's rider arrives over.

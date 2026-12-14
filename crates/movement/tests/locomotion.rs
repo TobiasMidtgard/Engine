@@ -1167,6 +1167,121 @@ fn zip_lines_are_faster_downhill_than_uphill() {
     assert!(up > 7.0, "still climbs at {up:.1} m/s");
 }
 
+/// A house with a flat roof at 6 m (its eaves at x = 3) and a line made fast to the roof at
+/// the feet, that runs out over the eaves and down.
+fn roof_with_a_line_at_the_feet(app: &mut App) -> Entity {
+    block(app, DVec3::new(0.0, 3.0, 0.0), Vec3::new(6.0, 6.0, 6.0));
+    app.world
+        .spawn((
+            Transform::from_translation(DVec3::new(0.0, 6.6, 0.0)),
+            Zipline {
+                to: Vec3::new(30.0, -3.0, 0.0),
+                sag: 0.3,
+                end_clear: 1.5,
+                exit_hop: 2.0,
+            },
+        ))
+        .id()
+}
+
+#[test]
+fn a_line_made_fast_to_the_roof_at_the_feet_is_leapt_to_past_the_eaves() {
+    let mut app = app();
+    roof_with_a_line_at_the_feet(&mut app);
+    let c = character(
+        &mut app,
+        DVec3::new(0.6, 6.9, 0.2),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    // The cable is at the ankles here: no hanging from it over the roof. A jump along it
+    // leaps out, and the hands come down onto it where the roof has ended under it.
+    intent(&mut app, c, |i| i.direction = Vec3::X);
+    tap_jump(&mut app, c);
+    assert!(mover(&app, c).zip.is_none(), "not caught over the roof");
+    run_until(&mut app, 1.5, |w| w.get::<Mover>(c).unwrap().zip.is_some());
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(m.zip.is_some(), "caught in the leap: at {at:.2?}");
+    assert!(at.x > 3.5, "past the eaves: {at:.2?}");
+    assert_eq!(triggered(&app, c, "zip_grab"), 1);
+    // And rides on down it.
+    run(&mut app, 0.8);
+    let (m, on) = (mover(&app, c), pos(&app, c));
+    assert!(m.zip.is_some() && on.x > at.x + 5.0, "rides on: {on:.2?}");
+}
+
+#[test]
+fn a_line_is_not_ridden_up_its_slope_from_a_stand() {
+    // The deck's line, rising away from it: a jump under it with the stick up the line.
+    let mut app = app_with_line(-5.0);
+    let c = character(
+        &mut app,
+        DVec3::new(-1.6, 2.9, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, c, |i| i.direction = Vec3::X);
+    tap_jump(&mut app, c);
+    // (It may be caught a hop up it, and slid back down: never ridden up.)
+    let mut up_it = false;
+    run_until(&mut app, 2.5, |w| {
+        up_it |= w.get::<Mover>(c).unwrap().zip.is_some_and(|z| z.dir > 0.0);
+        false
+    });
+    assert!(!up_it, "no ride up a line from a stand");
+}
+
+/// A tower with a line from over its deck (at 10 m) down to a house's flat roof at 5 m: the
+/// line is made fast `over` m above that roof, a meter in from its edge at x = 20.
+fn tower_line_to_a_roof(app: &mut App, over: f32) -> Entity {
+    block(app, DVec3::new(-6.0, 5.0, 0.0), Vec3::new(4.0, 10.0, 4.0));
+    block(app, DVec3::new(24.0, 2.5, 0.0), Vec3::new(8.0, 5.0, 8.0));
+    app.world.spawn((
+        Transform::from_translation(DVec3::new(-5.5, 12.1, 0.0)),
+        Zipline {
+            to: Vec3::new(26.5, over - 7.1, 0.0),
+            sag: 0.3,
+            end_clear: 1.5,
+            exit_hop: 2.0,
+        },
+    ));
+    let c = character(app, DVec3::new(-4.6, 10.9, 0.0), MovementProfile::pilot());
+    run(app, 0.3);
+    intent(app, c, |i| i.direction = Vec3::X);
+    tap_jump(app, c);
+    run_until(app, 1.0, |w| w.get::<Mover>(c).unwrap().zip.is_some());
+    assert!(mover(app, c).zip.is_some(), "on the line");
+    c
+}
+
+#[test]
+fn a_line_that_ends_low_on_a_roof_sets_its_rider_down_on_the_roof() {
+    // Made fast a hand over the roof: the rider's legs would strike the wall under its edge
+    // at speed. The ride brakes for the wall and the rider gets onto the roof.
+    for over in [0.3, 1.0, 1.6] {
+        let mut app = app();
+        let c = tower_line_to_a_roof(&mut app, over);
+        let mut fastest_near = 0.0f32;
+        run_until(&mut app, 6.0, |w| {
+            let (m, t) = (w.get::<Mover>(c).unwrap(), w.get::<Transform>(c).unwrap());
+            if m.zip.is_some() && t.translation.x > 18.5 {
+                fastest_near = fastest_near.max(m.velocity.length());
+            }
+            m.zip.is_none() && m.grounded
+        });
+        let (m, at) = (mover(&app, c), pos(&app, c));
+        assert!(
+            m.grounded && at.y > 5.7 && at.x > 19.8,
+            "{over} over the roof: on the roof, not under it: {at:.2?} {:?}",
+            m.mode
+        );
+        assert!(
+            fastest_near < 9.0,
+            "{over} over the roof: braked for the wall: {fastest_near:.1} m/s"
+        );
+    }
+}
+
 #[test]
 fn a_zip_line_rider_s_camera_widens_like_a_sprinter_s() {
     let mut app = app();

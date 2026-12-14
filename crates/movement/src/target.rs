@@ -125,7 +125,14 @@ fn arc_at(from: DVec3, v0: Vec3, up: Vec3, g_up: f32, g_down: f32, t: f32) -> DV
 
 /// Whether the feet of an arc pass over everything on the way down (the takeoff roof's
 /// edge, a cornice, a parapet), up to the last stretch where it meets its target.
-fn clears(probe: &Probe, from: DVec3, arc: Arc, up: Vec3, g_up: f32, g_down: f32) -> bool {
+pub(crate) fn clears(
+    probe: &Probe,
+    from: DVec3,
+    arc: Arc,
+    up: Vec3,
+    g_up: f32,
+    g_down: f32,
+) -> bool {
     const STEPS: usize = 10;
     // The bottom of the capsule (body center is 0.9 m above the soles, the capsule 0.35 m
     // round) at its leading edge, middle and trailing edge, a little low for margin.

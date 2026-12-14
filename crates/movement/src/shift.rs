@@ -296,6 +296,7 @@ mod tests {
                         heading: Vec3::new(0.6, -0.8, 0.0),
                         secs: 1.0,
                         landing: Default::default(),
+                        dragged: 0.0,
                     }),
                     ..Default::default()
                 },

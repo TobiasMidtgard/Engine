@@ -8,20 +8,29 @@
 //!   more under a rider ([`Cable::dip`]). [`crate::look::zipline`] draws it.
 //! * **Catching it.** An airborne character with
 //!   [`zipline`](MovementProfile::zipline) whose hand (just above its head, see [`GRIP_ABOVE`])
-//!   comes within [`GRAB_RADIUS`] of a cable catches it, away from the anchors. It rides the way
-//!   it was going along the line (or, barely moving, the way it faces), and gets its air jump
-//!   back.
+//!   comes within [`GRAB_RADIUS`] of a cable catches it, away from the anchors and where a
+//!   body has room to hang under it. It rides the way it was going along the line (or, barely
+//!   moving, the way it faces), down the line unless it brings a run's speed up it, and gets
+//!   its air jump back.
+//! * **Jumping at it** ([`hop_to`]). A cable over the head (on a crow's nest) is caught with
+//!   the jump from where the body stands; one a hop off is hopped to; one that leaves low
+//!   over what the body stands on (made fast to the roof at its feet) is leapt out to, the
+//!   hands coming down onto it past the eaves, where a body can hang under it.
 //! * **Riding.** The speed eases toward [`zip_speed`](MovementProfile::zip_speed), plus what
 //!   the slope gives downhill (minus uphill); holding forward rides up to a quarter faster,
 //!   holding back as much slower. The rider faces along the line.
 //! * **Letting go.** Jump lets go with a jump, crouch drops off, and [`Zipline::end_clear`]
 //!   before an anchor the rider lets go with a small hop ([`Zipline::exit_hop`]) and flies
-//!   on. A rider held back by something on the way (it falls behind the cable) or touching the
-//!   ground lets go too. A line let go of isn't caught again before the feet touch the ground.
+//!   on. A rider held back by something on the way (it falls behind the cable) or standing
+//!   on the ground lets go too; feet that only brush a ridge at speed are lifted over it. A
+//!   line let go of isn't caught again before the feet touch the ground.
 //! * **Arriving.** A line that ends over a small floor (a crow's nest, a platform on a post:
 //!   a floor under the end that doesn't go on past it) brakes its rider on the last meters
 //!   and sets it down on that floor with a hop off the line; over open ground, or a roof to
-//!   run on along, the rider keeps its speed.
+//!   run on along, the rider keeps its speed. A line that runs into something (the roof it
+//!   is made fast to, the wall under that roof's eaves, a house in its way) brakes for that:
+//!   onto a roof the legs meet the rider rides on down, a roof's edge at the shins is hopped
+//!   onto, a higher one pulled up onto, and a bare wall taken hold of.
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
@@ -67,6 +76,26 @@ const JUMP_GRAB: f32 = 1.0;
 /// (of the cosine) as well as the line does.
 const ALIGN_SLACK: f32 = 0.005;
 const JUMP_GRAB_SECS: f32 = 0.25;
+/// Of cables in reach of a jump, one that lies along the stick is taken over one this much
+/// nearer the hand that lies square to it, m.
+const ALIGN_WEIGHT: f32 = 2.0;
+/// A cable caught from where the body stands has room to hang under it within this far on
+/// (the edge of a crow's nest's floor), m: over a roof that goes on under it, it is leapt to.
+const JUMP_GRAB_DRAG: f32 = 1.6;
+/// A cable that leaves low over what the body stands on (made fast to the roof at its
+/// feet) is leapt out to and caught where a body can hang under it: this far off (level)
+/// and this far under the raised hands at most, m.
+const LEAP_REACH: f32 = 7.5;
+const LEAP_DROP: f32 = 4.5;
+/// A line is ridden down: one that rises this much per meter the other way is not taken
+/// that way.
+const UPHILL: f32 = 0.02;
+/// ... unless the body moves that way along it at this much, m/s.
+const UPHILL_PACE: f32 = 6.5;
+/// Feet that brush what the line passes low over (a ridge, a nest's rail) let go only after
+/// this long, s, or slower than this, m/s: a rider at speed lifts them over it.
+const DRAG_SECS: f32 = 0.2;
+const DRAG_SPEED: f32 = 6.0;
 /// A floor under a line's end is looked for this far before its anchor, m (and a little
 /// farther back and at the anchor, where a post or a rail is in the way).
 const ARRIVE_BACK: [f32; 3] = [0.5, 0.9, 0.0];
@@ -82,6 +111,9 @@ const ARRIVE_ROOM: f32 = 3.0;
 const ARRIVE_BRAKE: f32 = 14.0;
 const ARRIVE_SPEED: f32 = 3.5;
 const ARRIVE_HOP: f32 = 1.5;
+/// The top of what the feet would strike is hopped onto when it is no higher over them
+/// than this, m.
+const ARRIVE_STEP: f32 = 1.1;
 
 /// A zip line from this entity's translation (the near anchor) to `to` (the far anchor).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -313,9 +345,21 @@ fn grab(
         if d > radius || from_a < ANCHOR_CLEAR || from_b < ANCHOR_CLEAR {
             continue;
         }
-        let dir = way(cable.tangent(s));
+        let dir = downhill(&cable, s, way(cable.tangent(s)), v);
         let left = if dir > 0.0 { from_b } else { from_a };
         if left < clear + 0.5 {
+            continue;
+        }
+        // Room to hang under it: where it is caught out of the air, or soon after where it
+        // is caught off a floor (a crow's nest's edge).
+        let room = |s: f32| probe.hang_room(hanging(cable.grip(s), b.up, b.height), b.up, b.height);
+        let on = if toward.is_some() {
+            let step = 0.4 / span * dir;
+            (0..=(JUMP_GRAB_DRAG / 0.4) as usize).any(|i| room(s + step * i as f32))
+        } else {
+            room(s)
+        };
+        if !on {
             continue;
         }
         if let Some(toward) = toward
@@ -328,13 +372,19 @@ fn grab(
         {
             continue;
         }
+        // The nearest; of lines jumped at from one place (two from a mast's top), the one
+        // that lies along the stick.
+        let d = d + toward.map_or(0.0, |t| {
+            let along = flat(cable.tangent(s) * dir, b.up).normalize_or_zero();
+            (1.0 - along.dot(t)) * ALIGN_WEIGHT
+        });
         if best.is_none_or(|(_, _, _, bd)| d < bd) {
             best = Some((line, cable, s, d));
         }
     }
     let (line, cable, s, _) = best?;
     let along = cable.tangent(s).normalize_or_zero();
-    let dir = way(along);
+    let dir = downhill(&cable, s, way(along), v);
     m.zip = Some(Zip {
         line: Some(line),
         s,
@@ -343,6 +393,7 @@ fn grab(
         heading: along * dir,
         secs: 0.0,
         landing: ZipLanding::Unknown,
+        dragged: 0.0,
     });
     m.air_jumps_left = p.air_jumps;
     m.set_mode(engine_world::LocomotionMode::Air);
@@ -418,6 +469,10 @@ pub(crate) fn hop_to(
             } else {
                 ride_dir(m, v, along)
             };
+            // (No hop at a line to go up it from a stand.)
+            if downhill(&cable, s, way, v) != way {
+                continue;
+            }
             let (behind, ahead) = if way > 0.0 {
                 (from_a, from_b)
             } else {
@@ -430,6 +485,9 @@ pub(crate) fn hop_to(
                 continue;
             }
             let to = b.pos + rel.as_dvec3();
+            if !probe.hang_room(to, up, b.height) {
+                continue;
+            }
             let arc = crate::target::solve(b.pos, to, up, g_up, g_down, 0.12);
             let pace = flat(arc.v0, up).length();
             if pace > fastest || arc.v0.dot(up) > highest {
@@ -443,6 +501,69 @@ pub(crate) fn hop_to(
             }
         }
     }
+    // A line that leaves low over what the body stands on (made fast to the roof at its
+    // feet, its first meters on or in the roof): a leap out along it, the hands coming
+    // down onto it where a body can hang under it and ride on.
+    if best.is_none() {
+        for (line, cable) in probe.cables(up) {
+            let span = cable.span();
+            if m.zip_last == Some(line) || span < 2.0 * ANCHOR_CLEAR + 1.0 {
+                continue;
+            }
+            let clear = ANCHOR_CLEAR.max(cable.end_clear) + 0.6;
+            let n = ((span / 0.4).ceil() as usize).clamp(8, 400);
+            for i in 0..=n {
+                let s = i as f32 / n as f32;
+                let on = cable.grip(s);
+                let rel = (on - at).as_vec3();
+                let dy = rel.dot(up);
+                let dh = rel - up * dy;
+                let dist = dh.length();
+                if !(0.8..=LEAP_REACH).contains(&dist) || dy > -HOP_UNDER || dy < -LEAP_DROP {
+                    continue;
+                }
+                let toward = dh / dist;
+                let along = cable.tangent(s).normalize_or_zero();
+                let way = downhill(&cable, s, dir.dot(along).signum(), v);
+                // Out along the line, the way it is ridden.
+                if toward.dot(dir) < HOP_CONE.cos()
+                    || flat(along * way, up).normalize_or_zero().dot(toward) < 0.7
+                {
+                    continue;
+                }
+                let (from_a, from_b) = (s * span, (1.0 - s) * span);
+                let (behind, ahead) = if way > 0.0 {
+                    (from_a, from_b)
+                } else {
+                    (from_b, from_a)
+                };
+                if behind < ANCHOR_CLEAR + 0.3 || ahead < clear + 1.0 {
+                    continue;
+                }
+                // Room to hang there, and a meter on.
+                let to = b.pos + rel.as_dvec3();
+                let on_1 = hanging(cable.grip(s + way / span), up, b.height);
+                if !probe.hang_room(to, up, b.height) || !probe.hang_room(on_1, up, b.height) {
+                    continue;
+                }
+                let extra = crate::target::extra_for(dist, dy);
+                let arc = [0.0, 0.3, 0.6, 1.0].into_iter().find_map(|raise| {
+                    let arc = crate::target::solve(b.pos, to, up, g_up, g_down, extra + raise);
+                    let ok = flat(arc.v0, up).length() <= fastest
+                        && arc.v0.dot(up) <= highest
+                        && crate::target::clears(probe, b.pos, arc, up, g_up, g_down);
+                    ok.then_some(arc)
+                });
+                let Some(arc) = arc else {
+                    continue;
+                };
+                // The nearest place it can be caught.
+                if best.is_none_or(|(c, _)| dist < c) {
+                    best = Some((dist, arc.v0));
+                }
+            }
+        }
+    }
     let (_, v0) = best?;
     m.jump_buffer = 0.0;
     m.coyote = 0.0;
@@ -451,6 +572,21 @@ pub(crate) fn hop_to(
     m.set_mode(engine_world::LocomotionMode::Air);
     out.trigger(b.entity, "jump");
     Some(v0)
+}
+
+/// The way a ride goes at `s` of `cable` when `dir` is asked for by a body moving at `v`:
+/// that way, unless the line rises that way and the body brings no speed up it (a line is
+/// ridden down; a run's jump into one carries up it).
+fn downhill(cable: &Cable, s: f32, dir: f32, v: Vec3) -> f32 {
+    // (To the anchor it would go to: the sag alone makes no way up of the last meters.)
+    let to = if dir > 0.0 { cable.b } else { cable.a } - cable.at(s);
+    let rise = to.as_vec3().dot(cable.up) / (to.length() as f32).max(0.5);
+    let pace = v.dot(cable.tangent(s).normalize_or_zero()) * dir;
+    if rise > UPHILL && pace < UPHILL_PACE {
+        -dir
+    } else {
+        dir
+    }
 }
 
 /// Which way a catch rides along `along`: the way the character moves, or barely moving, the
@@ -506,9 +642,12 @@ fn ride(
         let_go(m, b, out, "zip_release");
         return moving;
     }
-    // Held back by something (or standing on the ground): the hand slips off.
+    // Held back by something, or the feet on the ground: the hand slips off. (Feet that
+    // only brush what the line passes low over are lifted over it.)
     let hang = hanging(cable.grip(z.s), up, b.height);
-    if z.secs > 0.25 && ((b.pos - hang).length() as f32 > TORN_OFF || grounded) {
+    z.dragged = if grounded { z.dragged + dt } else { 0.0 };
+    let stands = grounded && (z.speed < DRAG_SPEED || z.dragged > DRAG_SECS);
+    if z.secs > 0.25 && ((b.pos - hang).length() as f32 > TORN_OFF || stands) {
         let_go(m, b, out, "zip_release");
         return v;
     }
@@ -545,10 +684,85 @@ fn ride(
             return arc.v0;
         }
     }
+    // The cable runs into something (the roof it is made fast to, the wall under that
+    // roof's eaves, a chimney, a house it was strung through): the ride brakes for that
+    // too, and there the rider pulls up onto what is over it, takes hold of it, or is set
+    // down on it.
+    let left = if z.dir > 0.0 { 1.0 - z.s } else { z.s } * span;
+    if !matches!(z.landing, ZipLanding::Small(_)) && z.secs > 0.25 {
+        let stop = b.radius + 0.3;
+        let slowing =
+            (z.speed * z.speed - ARRIVE_SPEED * ARRIVE_SPEED).max(0.0) / (2.0 * ARRIVE_BRAKE);
+        let look = slowing + stop + z.speed * dt + 0.5;
+        // (From the shins up to the hands on the cable.)
+        let met = [
+            0.0,
+            0.25 - b.height * 0.5,
+            b.height * 0.5 - 0.2,
+            b.height * GRIP_ABOVE - 0.08,
+        ]
+        .into_iter()
+        .filter_map(|h| Some((h, probe.ray(b.pos + (up * h).as_dvec3(), heading, look)?)))
+        .filter(|(_, h)| h.distance > 0.0 && h.normal.dot(heading) < -0.2)
+        .min_by(|a, c| a.1.distance.total_cmp(&c.1.distance));
+        if let Some((height, hit)) = met {
+            // A roof the body walks, met with the legs: it rides on down onto it, slowly,
+            // and the feet take it.
+            let floor = if probe.built(&hit) {
+                p.max_slope_deg.to_radians().cos() + 0.007
+            } else {
+                b.stands()
+            };
+            let roof = hit.normal.dot(up) >= floor && height <= 0.0;
+            let stop = if roof { 0.0 } else { stop };
+            let brake = (ARRIVE_SPEED * ARRIVE_SPEED
+                + 2.0 * ARRIVE_BRAKE * (hit.distance - stop).max(0.0))
+            .sqrt();
+            z.speed = z.speed.min(brake);
+            if hit.distance <= stop {
+                let slow = heading * z.speed;
+                let_go(m, b, out, "zip_release");
+                m.jumping = false;
+                m.air_cap = flat(slow, up).length();
+                let toward = flat(heading, up).normalize_or_zero();
+                // Its top at the shins (the edge of the roof the line ends on): the feet
+                // are lifted over it, and the rider is set down on it.
+                let inward = (-flat(hit.normal, up)).try_normalize().unwrap_or(toward);
+                let feet = b.pos - (up * (b.height * 0.5)).as_dvec3();
+                let over = hit.point + (inward * 0.35).as_dvec3();
+                let over =
+                    over + (up * (ARRIVE_STEP - (hit.point - feet).as_vec3().dot(up))).as_dvec3();
+                let top = probe
+                    .ray(over, -up, ARRIVE_STEP + 0.4)
+                    .filter(|h| h.distance > 0.0 && h.normal.dot(up) >= floor)
+                    .filter(|h| {
+                        probe
+                            .ray(h.point + (up * 0.1).as_dvec3(), up, b.height - 0.1)
+                            .is_none()
+                    });
+                if let Some(top) = top {
+                    let (g_up, g_down) = (b.g * p.rise_gravity, b.g * p.fall_gravity);
+                    let arc = crate::target::solve(feet, top.point, up, g_up, g_down, 0.25);
+                    m.air_cap = flat(arc.v0, up).length();
+                    return arc.v0;
+                }
+                if let Some(v) = crate::locomotion::step_onto(m, p, b, probe, &[toward], out) {
+                    return v;
+                }
+                if p.wall_climb
+                    && let Some(v) = crate::wallclimb::catch(
+                        m, b, probe, hit.point, hit.normal, hit.entity, slow, out,
+                    )
+                {
+                    return v;
+                }
+                return slow;
+            }
+        }
+    }
     let moving = heading * z.speed;
 
     // Near the far end: let go with a hop and fly on.
-    let left = if z.dir > 0.0 { 1.0 - z.s } else { z.s } * span;
     if left <= cable.end_clear.max(ANCHOR_CLEAR * 0.5) {
         let_go(m, b, out, "zip_release");
         return moving + up * cable.exit_hop;

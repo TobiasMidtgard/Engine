@@ -361,6 +361,22 @@ fn a_look_round_the_town() {
             }
         }
     }
+    // `ROOF_ZIPS=1`: every zip line of the town ridden from its high end, a line each
+    // (`ROOF_ZIP` "k": that one alone, with what happened).
+    if std::env::var_os("ROOF_ZIPS").is_some() {
+        let only: Option<usize> = std::env::var("ROOF_ZIP").ok().and_then(|v| v.parse().ok());
+        for k in 0..slice.ziplines.len() {
+            if only.is_some_and(|o| o != k) {
+                continue;
+            }
+            let r = ride(k);
+            println!("zip {k:2}: {}", r.line);
+            if only.is_some() {
+                println!("{}", r.log);
+            }
+        }
+        return;
+    }
     let mut app = town(at, 70.0).unwrap();
     if n.len() == 2 {
         at.y = top(&app, at.x, at.z) + 0.95;
@@ -569,6 +585,181 @@ fn a_look_round_the_town() {
     println!("{}", play(&mut app, e, &legs, every));
 }
 
+/// What is under a place within `reach`, from `from` down: the hit.
+fn under(app: &App, from: DVec3, reach: f32) -> Option<engine_world::physics::Hit> {
+    let q = app
+        .world
+        .resource::<engine_world::physics::PhysicsQueries>()
+        .0
+        .clone();
+    q.raycast(
+        from,
+        Vec3::NEG_Y,
+        reach,
+        &engine_world::physics::QueryFilter::default(),
+    )
+}
+
+/// How a ride down a zip line went.
+#[derive(Default)]
+struct Ride {
+    /// The cable was caught, and it was the one meant.
+    caught: bool,
+    meant: bool,
+    /// How far (level) before the low end it was let go of, m.
+    short: f64,
+    /// What the pilot holds two seconds later, and how high its feet are, m.
+    held: &'static str,
+    up: f64,
+    /// In a line, and step by step.
+    line: String,
+    log: String,
+}
+
+/// Zip line `k` of the town ridden from its high end by a pilot who stands by it there,
+/// holds the stick along it and jumps.
+fn ride(k: usize) -> Ride {
+    let z = &slice().unwrap().ziplines[k];
+    let near = z.frame.at();
+    let far = near + (Quat::from_array(z.frame.rot) * z.mark.to).as_dvec3();
+    let (high, low) = if near.y >= far.y {
+        (near, far)
+    } else {
+        (far, near)
+    };
+    let way = Vec3::new((low.x - high.x) as f32, 0.0, (low.z - high.z) as f32).normalize();
+    let span = level(high, low);
+    let Some(mut app) = town((high + low) * 0.5, span * 0.5 + 30.0) else {
+        return Ride::default();
+    };
+    if std::env::var("ROOF_ZIP_UNDER").is_ok() {
+        println!(
+            "  zip {k} from {high:.2?} to {low:.2?} sag {} clear {} hop {}",
+            z.mark.sag, z.mark.end_clear, z.mark.exit_hop
+        );
+        // What is under the cable's first metres (and behind its high end).
+        for i in -4..=16 {
+            let d = i as f32 * 0.5;
+            let at = high + (way * d).as_dvec3();
+            let cable = high.y + (low.y - high.y) * (d as f64 / span).clamp(0.0, 1.0);
+            match under(&app, at + DVec3::Y * 3.0, 30.0) {
+                Some(h) => println!(
+                    "  zip {k} {d:5.1} m: cable {cable:5.1}, top {:5.1} (normal up {:.2}), {}",
+                    h.point.y,
+                    h.normal.y,
+                    under(&app, at - DVec3::Y * 0.4, 30.0)
+                        .map_or("-".into(), |h| format!("under the cable {:.1}", h.point.y)),
+                ),
+                None => println!("  zip {k} {d:5.1} m: cable {cable:5.1}, nothing"),
+            }
+        }
+    }
+    // Somewhere to stand by its high end: under the cable (a nest's floor), else on what
+    // the cable leaves (a roof it is made fast to, the cable at the feet or in the roof).
+    let stand = [0.5, 0.8, 1.2, 1.6, 2.2, 3.0, 0.2]
+        .into_iter()
+        .find_map(|d| {
+            let from = high + (way * d).as_dvec3() - DVec3::Y * 0.4;
+            under(&app, from, 4.5).filter(|h| h.distance > 1.0 && h.normal.y > 0.5)
+        })
+        .or_else(|| {
+            [0.5, 1.0, 1.5, 2.0, 2.5, -0.5, -1.0, -1.5, -2.0]
+                .into_iter()
+                .find_map(|d| {
+                    let from = high + (way * d).as_dvec3() + DVec3::Y * 3.0;
+                    under(&app, from, 6.0).filter(|h| h.normal.y > 0.52)
+                })
+        });
+    let Some(stand) = stand else {
+        return Ride {
+            line: format!("span {span:.0} m: nowhere to stand by its high end at {high:.1?}"),
+            ..Ride::default()
+        };
+    };
+    let e = pilot(&mut app, stand.point + DVec3::Y * 0.905);
+    let jump = Leg {
+        stick: way,
+        secs: 0.2,
+        jump: true,
+        ..Leg::default()
+    };
+    let mut log = play(&mut app, e, &[jump], 6);
+    // On the cable (or not), then to its end and two seconds more.
+    // (The stick is let go of with the cable: where the ride puts the pilot down.)
+    let (mut on, mut rode, mut after, mut t) = (false, 0.0, 0.0, 0.2);
+    let mut off = pos(&app, e);
+    while t < 40.0 && after < 2.0 {
+        let hold = Leg {
+            stick: if after > 0.0 && on { Vec3::ZERO } else { way },
+            secs: DT,
+            ..Leg::default()
+        };
+        log.push_str(&play(&mut app, e, &[hold], 1).replace('\n', &format!("\n{t:5.2}+")));
+        t += DT;
+        let m = mover(&app, e);
+        if m.zip.is_some() {
+            on = true;
+            rode += DT;
+            off = pos(&app, e);
+        } else if on || t > 1.5 {
+            after += DT;
+        }
+    }
+    let (end, m) = (pos(&app, e), mover(&app, e));
+    // What is under the cable 1.5 m before its low end, under that end, and 1.5 m past it.
+    let floors: Vec<String> = [-1.5, 0.0, 1.5]
+        .into_iter()
+        .map(|d| {
+            let at = low + (way * d).as_dvec3();
+            under(&app, at + DVec3::Y * 0.3, 30.0)
+                .map_or("-".to_string(), |h| format!("{:.1}", h.point.y))
+        })
+        .collect();
+    // (Off the cable's line: it rode another line from the same nest.)
+    let along = (off - high).dot(way.as_dvec3());
+    let aside = level(off, high + way.as_dvec3() * along);
+    let line = if on {
+        format!(
+            "span {span:3.0} drop {:4.1}: rode {rode:4.1} s, off {:4.1} m short at {:5.1} up{}, then {} at {:5.1} up, {:4.1} m on; low end {:4.1} over {} [{:.1} {:.1} {:.1} / {:.1} {:.1} {:.1} / {:.1} {:.1}]",
+            high.y - low.y,
+            level(off, low),
+            off.y - 0.95,
+            if aside > 2.0 { " ON ANOTHER LINE" } else { "" },
+            held(&m),
+            end.y - 0.95,
+            level(end, off),
+            low.y,
+            floors.join(" "),
+            high.x,
+            high.y,
+            high.z,
+            low.x,
+            low.y,
+            low.z,
+            off.x,
+            off.z,
+        )
+    } else {
+        format!(
+            "span {span:3.0} m, drop {:4.1}: NOT CAUGHT from {:.1?} (cable {:.1} over the floor), ends {} at {:.1?}",
+            high.y - low.y,
+            stand.point,
+            high.y - stand.point.y,
+            held(&m),
+            end
+        )
+    };
+    Ride {
+        caught: on,
+        meant: aside <= 2.0,
+        short: level(off, low),
+        held: held(&m),
+        up: end.y - 0.95,
+        line,
+        log,
+    }
+}
+
 /// A pilot on whatever is highest at a place, sprinting one way for `secs`, jumping at
 /// edges and wherever stopped: where it ended, the highest its feet were, how often it was
 /// stopped, and what happened.
@@ -592,6 +783,30 @@ fn sprint(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64) -> (DVec3, f64, u
     app.world.despawn(e);
     app.update();
     (end, highest, log.matches("JUMP").count(), log)
+}
+
+/// Lines the town has strung through something on their way (a house, another mast's
+/// nest, low over a roof): the ride ends there, short of the line's end.
+const STRUNG_THROUGH: [usize; 8] = [0, 5, 7, 12, 13, 17, 34, 42];
+
+#[test]
+fn every_zip_line_of_the_town_is_taken_at_its_high_end_and_sets_its_rider_down() {
+    let Some(slice) = slice() else {
+        return;
+    };
+    // From the roof or the nest it leaves (the cable over the head on a nest, at the feet
+    // or in the roof where it is made fast to one): caught with a jump along it, ridden,
+    // and at its end the pilot stands on a roof or a nest, or holds the wall under the
+    // eaves. None is left in the street or the water.
+    let mut bad = Vec::new();
+    for k in 0..slice.ziplines.len() {
+        let r = ride(k);
+        let reached = STRUNG_THROUGH.contains(&k) || r.short < 6.0;
+        if !(r.caught && r.meant && reached && r.up > 2.3 && r.held != "air") {
+            bad.push(format!("zip {k}: {}", r.line));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 /// The row of houses along the harbour street (cracks of half a meter to a meter between
