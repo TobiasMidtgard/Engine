@@ -35,6 +35,7 @@ pub mod target;
 pub mod tempo;
 pub mod traverse;
 pub mod vault;
+pub mod wallclimb;
 pub mod wounds;
 pub mod zipline;
 

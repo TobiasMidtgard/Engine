@@ -175,6 +175,9 @@ pub struct MovementProfile {
     pub ladder: bool,
     /// Climbing speed, m/s (half as fast again sprinting).
     pub ladder_speed: f32,
+    /// Climbs any upright wall hand over hand ([`crate::wallclimb`]): taken hold of by
+    /// jumping at it with the stick held into it.
+    pub wall_climb: bool,
 
     // ------------------------------------------------------------ water
     /// Swim in deep water (and wade, slowed, in shallow water). Off, water is just ground.
@@ -273,6 +276,7 @@ impl MovementProfile {
             zip_speed: 12.0,
             ladder: true,
             ladder_speed: 2.6,
+            wall_climb: true,
             swim: true,
             swim_depth: 1.2,
             swim_speed: 1.8,
@@ -301,6 +305,7 @@ impl MovementProfile {
             dash_exit_speed: 5.0,
             grapple: false,
             ladder_speed: 1.8,
+            wall_climb: false,
             ..Self::pilot()
         }
     }

@@ -402,6 +402,9 @@ pub struct Mover {
     /// Rising from a jump the player can cut short by letting go (see
     /// `MovementProfile::jump_cut_gravity`).
     pub(crate) jumping: bool,
+    /// This flight began with a jump (till the next landing): what a wall is taken hold of
+    /// out of.
+    pub(crate) jumped: bool,
     /// Jumps follow how long jump is held (players). Brains tap jump for one step and get
     /// the full jump.
     pub variable_jump: bool,
@@ -559,6 +562,7 @@ impl Default for Mover {
             coyote: 0.0,
             jump_buffer: 0.0,
             jumping: false,
+            jumped: false,
             variable_jump: false,
             air_cap: 0.0,
             slide_cooldown: 0.0,

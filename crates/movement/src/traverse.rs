@@ -317,13 +317,18 @@ pub(crate) fn anim(
         let goal = f
             .moving
             .map_or((hands[0] + hands[1]) * 0.5, |mv| match mv.limb {
-                0..=3 => mv.to[0],
-                _ => (mv.to[0] + mv.to[1]) * 0.5,
+                4 => (mv.to[0] + mv.to[1]) * 0.5,
+                _ => mv.to[0],
             });
         return Some(TravAnim::Face {
             hands: hands.map(local),
             feet: feet_at.map(local),
-            moving: f.moving.map(|mv| (mv.limb.min(3), mv.t)),
+            // (A hand and a foot together: the hand is the one seen reaching.)
+            moving: f.moving.map(|mv| match mv.limb {
+                0..=3 => (mv.limb, mv.t),
+                4 => (3, mv.t),
+                l => (crate::wallclimb::pair(l).0 as u8, mv.t),
+            }),
             ice: f.ice,
             goal: local(goal),
         });

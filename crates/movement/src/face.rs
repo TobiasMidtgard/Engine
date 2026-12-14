@@ -42,7 +42,9 @@ const FEET_BELOW: f32 = 1.05;
 /// A limb on the move.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LimbMove {
-    /// 0 left hand, 1 right hand, 2 left foot, 3 right foot, 4 both hands (a dyno).
+    /// 0 left hand, 1 right hand, 2 left foot, 3 right foot, 4 both hands (a dyno); 5 and
+    /// up a hand (`from[0]` to `to[0]`) and a foot (`from[1]` to `to[1]`) together
+    /// ([`crate::wallclimb::pair`]).
     pub limb: u8,
     pub from: [DVec3; 2],
     pub to: [DVec3; 2],
@@ -65,6 +67,8 @@ pub struct FaceClimb {
     pub secs: f32,
     /// The body's center, eased toward where the holds put it.
     pub center: DVec3,
+    /// Climbing a wall free ([`crate::wallclimb`]): the wall, and `element` is its body.
+    pub wall: Option<crate::wallclimb::Wall>,
 }
 
 impl FaceClimb {
@@ -101,9 +105,15 @@ impl FaceClimb {
             match mv.limb {
                 0 | 1 => hands[mv.limb as usize] = mv.from[0].lerp(mv.to[0], k),
                 2 | 3 => feet[mv.limb as usize - 2] = mv.from[0].lerp(mv.to[0], k),
-                _ => {
+                4 => {
                     hands[0] = mv.from[0].lerp(mv.to[0], k);
                     hands[1] = mv.from[1].lerp(mv.to[1], k);
+                }
+                // A hand and a foot together (a wall climbed free).
+                l => {
+                    let (hand, foot) = crate::wallclimb::pair(l);
+                    hands[hand] = mv.from[0].lerp(mv.to[0], k);
+                    feet[foot] = mv.from[1].lerp(mv.to[1], k);
                 }
             }
         }
@@ -223,6 +233,7 @@ pub(crate) fn catch(
         hand_moves: 0,
         secs: 0.0,
         center: b.pos,
+        wall: None,
     };
     f.center = b.pos;
     m.leave_elements();
@@ -295,6 +306,9 @@ pub(crate) fn step(
     let Some(mut f) = m.face else {
         return v;
     };
+    if f.wall.is_some() {
+        return crate::wallclimb::step(m, p, b, probe, input, v, grounded, dt, out);
+    }
     let Some(e) = probe.element(f.element) else {
         crate::traverse::let_go(m, None, 0.0);
         return v;

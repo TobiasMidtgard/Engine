@@ -18,8 +18,8 @@ use engine_world::animation::{AnimationParams, AnimationTrigger, SkeletonPose};
 use engine_world::combat::BodyInjuries;
 use engine_world::locomotion::{ClimbLine, Climbable, LocomotionMode, LocomotionState, MoveIntent};
 use engine_world::physics::{
-    CharacterController, CharacterMove, CharacterState, Collider, Hit, PhysicsQueries, QueryFilter,
-    Velocity,
+    BodyKind, CharacterController, CharacterMove, CharacterState, Collider, Hit, PhysicsQueries,
+    QueryFilter, RigidBody, Velocity,
 };
 use engine_world::{
     ContactKind, Gravity, Ground, GroundContact, NoiseEvent, SurfaceId, SurfaceMaterials, Water,
@@ -228,6 +228,10 @@ pub(crate) struct Probe<'a> {
     elements: &'a Elements<'a, 'a>,
     /// The surface rungs ring as when a ladder has no collider to say.
     metal: Option<SurfaceId>,
+    /// Surfaces hands and feet get no hold on (metal, glass, ice, water).
+    slick: [Option<SurfaceId>; 4],
+    /// What kind of body each body is.
+    kinds: &'a Query<'a, 'a, &'static RigidBody, Without<Mover>>,
     /// The character's seconds per world second (bodies move in world time).
     rate: f32,
 }
@@ -248,6 +252,19 @@ impl Probe<'_> {
         self.queries
             .raycast(origin, dir, max, self.filter)
             .filter(|h| !self.movers.contains(h.entity))
+    }
+
+    /// Whether what `hit` struck takes hands and feet anywhere: a body that never moves, of
+    /// a surface that is not slick ([`crate::wallclimb`]).
+    pub(crate) fn climbable(&self, hit: &Hit) -> bool {
+        !self.slick.contains(&Some(hit.surface))
+            && self
+                .kinds
+                .get(hit.entity)
+                .map_or(true, |b| b.kind == BodyKind::Static)
+            && self
+                .velocity_at(hit.entity, hit.point)
+                .is_none_or(|v| v.length_squared() < 1e-4)
     }
 
     /// Whether a body `height` tall hanging with its center at `center` has room under it:
@@ -446,6 +463,7 @@ pub(crate) fn step_movers(
     ladders: Ladders,
     elements: Elements,
     materials: Res<SurfaceMaterials>,
+    kinds: Query<&'static RigidBody, Without<Mover>>,
     mut q: Query<(
         Entity,
         &mut Transform,
@@ -465,6 +483,7 @@ pub(crate) fn step_movers(
 ) {
     let world_dt = time.delta_secs();
     let metal = materials.id("metal");
+    let slick = ["metal", "glass", "ice", "water"].map(|name| materials.id(name));
     for (
         entity,
         mut transform,
@@ -531,6 +550,8 @@ pub(crate) fn step_movers(
             ladders: &ladders,
             elements: &elements,
             metal,
+            slick,
+            kinds: &kinds,
             rate,
         };
 
@@ -890,6 +911,7 @@ fn step_one(
         m.air_secs = 0.0;
         m.fall_speed = 0.0;
         m.jumping = false;
+        m.jumped = false;
         m.air_jumps_left = p.air_jumps;
         m.last_wall = None;
     } else {
@@ -1412,6 +1434,7 @@ fn step_one(
             m.coyote = 0.0;
             m.set_mode(LocomotionMode::Air);
             m.jumping = true;
+            m.jumped = true;
             out.trigger(b.entity, "jump");
             let launch = p.held_jump_speed(p.jump_height, b.g);
             return flat(v, up) + up * launch;
@@ -1510,6 +1533,7 @@ fn step_one(
         m.coyote = 0.0;
         m.set_mode(LocomotionMode::Air);
         m.jumping = true;
+        m.jumped = true;
         out.trigger(b.entity, "jump");
         return flat(v, up) + up * p.held_jump_speed(p.jump_height, b.g);
     }
@@ -1525,6 +1549,7 @@ fn step_one(
         let launch = p.held_jump_speed(p.air_jump_height, b.g);
         m.set_mode(LocomotionMode::Air);
         m.jumping = true;
+        m.jumped = true;
         m.air_cap = m.air_cap.max(vh.length());
         out.trigger(b.entity, "double_jump");
         out.noise(b.entity, b.pos, 5.0);
@@ -1586,6 +1611,11 @@ fn step_one(
         out.trigger(b.entity, "ledge_grab");
         out.noise(b.entity, b.pos, 3.0);
         return hang_pull(b, probe, &h, h.top, dt);
+    }
+
+    // Head-on at a wall with the stick held into it: up it hand over hand.
+    if !vault_ahead && let Some(v) = crate::wallclimb::capture(m, p, b, probe, v, wish, out) {
+        return v;
     }
 
     let vh = air_steer(m, p, flat(v, up), wish, dt);
@@ -2137,7 +2167,7 @@ pub(crate) fn find_ledge(
     let top_y = feet + upd * (p.mantle_max_height as f64 + 0.15);
     let start = over + upd * (top_y - over).dot(upd);
     let down = probe.ray(start, -up, p.mantle_max_height - p.mantle_min_height + 0.15)?;
-    if down.normal.dot(up) < 0.7 || down.distance < 0.01 {
+    if down.normal.dot(up) < STANDABLE || down.distance < 0.01 {
         return None;
     }
     let ledge = (down.point - feet).dot(upd) as f32;
@@ -2726,14 +2756,17 @@ fn hang(
     let wish = carry.map_or(wish, |(_, along)| along * wish.length());
     // Still there? (Shimmied off its end, or it broke.)
     let held = (h.top - feet).dot(up.as_dvec3()) as f32;
+    // (Lost: the hands drag down the face, and one who climbs walls takes hold of it.)
     let Some((face, normal, wall)) =
         hold_within(b, probe, -h.normal, hang_reach(b)).filter(|(_, n, _)| n.dot(h.normal) > 0.8)
     else {
         let_go(m, 0.3);
+        m.wall_slide = WALL_SLIDE_SECS;
         return flat(v, up);
     };
     let Some(top) = ledge_top(b, probe, face, normal, held - 0.35, held + 0.35) else {
         let_go(m, 0.3);
+        m.wall_slide = WALL_SLIDE_SECS;
         return flat(v, up);
     };
     let h = Hang {
@@ -2929,6 +2962,9 @@ fn start_run_up(b: &Body, probe: &Probe, v: Vec3, wish: Vec3) -> Option<RunUp> {
 
 /// Crawling: the capsule's height (a ball), m, and the speed on hands and knees, m/s.
 pub const CRAWL_HEIGHT: f32 = 0.7;
+/// A top to climb onto is one the character can stand on: the up part of its normal is at
+/// least this (a slope of 49°, just inside the controller's 50°).
+pub const STANDABLE: f32 = 0.65;
 pub const CRAWL_SPEED: f32 = 1.3;
 
 /// The stick into a gap too low to crouch through but high enough to crawl: something at a

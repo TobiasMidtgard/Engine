@@ -29,6 +29,12 @@ pub const PERFECT_SECS: f32 = 0.12;
 pub const PERFECT_BONUS: f32 = 0.15;
 /// Holding the stick this long steps off, s.
 const STEP_OFF_SECS: f32 = 0.3;
+/// Along a ridge the climber goes at this speed, m/s; the ridge goes on where it is within
+/// [`RIDGE_STEP`] of level a step ahead.
+pub const RIDGE_SPEED: f32 = 2.4;
+const RIDGE_STEP: f32 = 0.22;
+/// Up onto a top climbed to, m/s.
+const TOP_OUT_SPEED: f32 = 5.0;
 
 /// Crouched on a perch.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -42,6 +48,9 @@ pub struct Perch {
     pub landed: f32,
     /// How long the stick has been held, s.
     held: f32,
+    /// A top that is no marked perch (a roof's ridge, the top of a wall climbed free):
+    /// `element` is its body, and the stick along the top moves along it.
+    pub free: bool,
 }
 
 impl Perch {
@@ -65,6 +74,7 @@ pub(crate) fn land(m: &mut Mover, b: &Body, e: &Element, v: Vec3, out: &mut Outp
         secs: 0.0,
         landed: speed,
         held: 0.0,
+        free: false,
     });
     m.air_secs = 0.0;
     m.fall_speed = 0.0;
@@ -76,6 +86,42 @@ pub(crate) fn land(m: &mut Mover, b: &Body, e: &Element, v: Vec3, out: &mut Outp
     out.noise(b.entity, e.a, 3.0);
     let want = e.a + (b.up * b.height * 0.5).as_dvec3();
     follow(b.pos, want, Vec3::ZERO, 12.0, 1.0 / 60.0)
+}
+
+/// Up onto the top at `top` of the body `on`, climbed to and too narrow or too steep to
+/// stand on (a ridge): crouched on it as on a perch.
+pub(crate) fn top_out(m: &mut Mover, b: &Body, on: Entity, top: DVec3, out: &mut Outputs) -> Vec3 {
+    m.leave_elements();
+    m.perch = Some(Perch {
+        element: on,
+        top,
+        secs: SQUAT_SECS,
+        landed: 0.0,
+        held: 0.0,
+        free: true,
+    });
+    m.air_secs = 0.0;
+    m.fall_speed = 0.0;
+    m.grounded = true;
+    m.air_jumps_left = 0;
+    m.set_mode(LocomotionMode::Crouch);
+    out.trigger(b.entity, "mantle");
+    out.noise(b.entity, top, 3.0);
+    let want = top + (b.up * b.height * 0.5).as_dvec3();
+    follow(b.pos, want, Vec3::ZERO, TOP_OUT_SPEED, 1.0 / 60.0)
+}
+
+/// The highest point of what is under `at`, looked for `reach` meters each way along `side`.
+pub(crate) fn crest(b: &Body, probe: &Probe, at: DVec3, side: Vec3, reach: f32) -> Option<DVec3> {
+    let upd = b.up.as_dvec3();
+    (-3..=3)
+        .filter_map(|k| {
+            let over = at + (side * (k as f32 / 3.0 * reach)).as_dvec3();
+            probe.ray(over + upd * 0.6, -b.up, 1.0)
+        })
+        .filter(|h| h.distance > 0.05)
+        .map(|h| h.point)
+        .max_by(|p, q| p.dot(upd).total_cmp(&q.dot(upd)))
 }
 
 /// Falling onto a perch under the feet catches it.
@@ -119,11 +165,13 @@ pub(crate) fn step(
     let Some(mut h) = m.perch else {
         return v;
     };
-    let Some(e) = probe.element(h.element) else {
-        crate::traverse::let_go(m, None, 0.0);
-        return v;
-    };
-    h.top = e.a;
+    if !h.free {
+        let Some(e) = probe.element(h.element) else {
+            crate::traverse::let_go(m, None, 0.0);
+            return v;
+        };
+        h.top = e.a;
+    }
     h.secs += dt;
     if input.knocked {
         crate::traverse::let_go(m, Some(h.element), 0.6);
@@ -183,6 +231,52 @@ pub(crate) fn step(
             return crate::balance::land(m, b, &l, s, way * 1.5, out);
         }
     }
+    // On a ridge the stick along it goes along it, on its crest.
+    let mut speed = TOP_OUT_SPEED.max(8.0);
+    if h.free {
+        speed = TOP_OUT_SPEED;
+        let wish = flat(input.wish, up);
+        if let Some(dir) = wish.try_normalize().filter(|_| wish.length() > 0.6) {
+            let side = up.cross(dir);
+            let ahead = crest(b, probe, h.top + (dir * 0.3).as_dvec3(), side, 0.3)
+                .filter(|c| ((*c - h.top).dot(up.as_dvec3()) as f32).abs() < RIDGE_STEP)
+                .filter(|_| probe.ray(b.pos, dir, b.radius + 0.4).is_none());
+            if let Some(ahead) = ahead {
+                let step = (ahead - h.top).as_vec3().clamp_length_max(RIDGE_SPEED * dt);
+                h.top += step.as_dvec3();
+                h.held = 0.0;
+                m.perch = Some(h);
+                m.grounded = true;
+                m.air_secs = 0.0;
+                m.trav_face = Some(dir);
+                m.set_mode(LocomotionMode::Crouch);
+                let want = h.top + (up * b.height * 0.5).as_dvec3();
+                return follow(b.pos, want, step / dt.max(1e-4), 8.0, dt);
+            }
+            // It ends that way. Down a face too steep to stand on: climbing down it.
+            if h.held + dt > STEP_OFF_SECS
+                && p.wall_climb
+                && let Some(hit) = probe
+                    .ray(h.top + (dir * 0.6 + up * 0.4).as_dvec3(), -up, 1.8)
+                    .filter(|hit| hit.distance > 0.0 && hit.normal.dot(dir) > 0.2)
+            {
+                let on = Body {
+                    pos: hit.point + (hit.normal * 0.5).as_dvec3(),
+                    ..*b
+                };
+                let last = h.element;
+                if let Some(v) = crate::wallclimb::catch(
+                    m, &on, probe, hit.point, hit.normal, hit.entity, v, out,
+                ) {
+                    if let Some(f) = &mut m.face {
+                        f.center = b.pos;
+                    }
+                    m.elem_last = Some(last);
+                    return v;
+                }
+            }
+        }
+    }
     // The stick held a moment walks off the edge.
     if input.wish.length() > 0.6 {
         h.held += dt;
@@ -198,5 +292,5 @@ pub(crate) fn step(
     m.air_secs = 0.0;
     m.set_mode(LocomotionMode::Crouch);
     let want = h.top + (up * b.height * 0.5).as_dvec3();
-    follow(b.pos, want, Vec3::ZERO, 8.0, dt)
+    follow(b.pos, want, Vec3::ZERO, speed, dt)
 }

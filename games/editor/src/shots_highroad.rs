@@ -9,7 +9,8 @@
 //! The city script runs first (`VANTRESS_ONLY=0` takes none of its own pictures); then each
 //! clip finds its pieces in the built city (a mast with a zip line, two masts with a
 //! tightrope, a rope bridge, a scaffold), puts a pilot at its start and steers it the way a
-//! player would, on a 60 Hz manual clock, with a camera that follows.
+//! player would, on a 60 Hz manual clock, with a camera that follows. The last clip climbs
+//! a house free, from the street to its roof (the town run's bodies, see `town_run`).
 //!
 //! - `HIGHROAD_CLIPS` ("mast_zip,rope_bridge") picks clips; all by default.
 //! - `HIGHROAD_STILLS` ("2.0,mast_zip@5.5"): only frames at these seconds of each clip (or
@@ -18,9 +19,13 @@
 //! - `HIGHROAD_DRY=1`: nothing is drawn; where the pilot is and what it holds is logged four
 //!   times a second (to work a route out).
 //! - `HIGHROAD_BEFORE=1`: the pieces' markup is taken off first, as the city was before the
-//!   movement module knew its pieces.
+//!   movement module knew its pieces, and the pilot cannot climb a wall free.
 //! - `HIGHROAD_PICK` ("mast_zip=2,scaffold=1"): which of the pieces found a clip uses.
+//! - `HIGHROAD_TRY` ("9,3,4"): each clip is played on each of these picks in turn (its
+//!   pictures are named `<clip>_<pick>`).
+//! - `HIGHROAD_HOUSE` ("mansion side 1"): the house climbed is one whose name and side say so.
 //! - `HIGHROAD_HOUR` (1500): the hour, in hundredths.
+//! - `HIGHROAD_HULLS` ("tavern,tenement"): writes those models' fitted bodies to files.
 
 use std::path::PathBuf;
 
@@ -118,6 +123,8 @@ struct Route {
     piece: Option<Found>,
     /// A scaffold's corner pole (its foot) and the lifts' heights above the scaffold's foot.
     pole: Option<DVec3>,
+    /// A house climbed: where its wall is met, and its height.
+    house: Option<(DVec3, f64)>,
 }
 
 impl Route {
@@ -130,6 +137,7 @@ impl Route {
             line: None,
             piece: None,
             pole: None,
+            house: None,
         }
     }
 }
@@ -270,6 +278,8 @@ struct Progress {
     lift: u32,
     /// The route is done: the clip ends a moment later.
     done: bool,
+    /// How high over the route's start the pilot is (the camera looks up at a climber).
+    high: f32,
 }
 
 impl Progress {
@@ -545,6 +555,178 @@ fn scaffold(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
 
 /// The stick that goes on meaning "climb" on a pole: the one that was held (the hold keeps
 /// it while the body goes round), else toward the pole.
+/// A house with open, level ground before one of its walls: the pilot starts seven meters
+/// out, facing it. The tallest first.
+fn house_route(world: &mut World, pick: usize) -> Option<Route> {
+    use engine::world::physics::{Collider, ColliderShape, PhysicsQueries, QueryFilter};
+    let mut q = world.query::<(Entity, &crate::models::Model, &GlobalTransform)>();
+    let models: Vec<(Entity, String, GlobalTransform)> = q
+        .iter(world)
+        .filter(|(_, m, _)| m.path.contains("city/vantress/"))
+        .map(|(e, m, g)| (e, m.path.clone(), *g))
+        .collect();
+    let mut parts = world.query::<(Entity, &crate::town_run::RunPart, &Collider, &ChildOf)>();
+    let bodies: Vec<(Entity, Entity, ColliderShape)> = parts
+        .iter(world)
+        .map(|(e, _, c, parent)| (parent.parent(), e, c.shape.clone()))
+        .collect();
+    let queries = world.resource::<PhysicsQueries>().0.clone();
+    let filter = QueryFilter::default();
+    const OUT: f64 = 7.0;
+    let mut found: Vec<(f64, String, Route)> = Vec::new();
+    for (root, path, at) in &models {
+        let Some((_, part, shape)) = bodies.iter().find(|(r, _, _)| r == root) else {
+            continue;
+        };
+        // Its body's box, in the model's own frame.
+        let mut points: Vec<Vec3> = Vec::new();
+        match shape {
+            ColliderShape::ConvexHull { points: p } => points.extend(p.iter().copied()),
+            ColliderShape::Compound(pieces) => {
+                for (off, _, piece) in pieces {
+                    if let ColliderShape::ConvexHull { points: p } = piece {
+                        points.extend(p.iter().map(|p| *p + *off));
+                    }
+                }
+            }
+            _ => {}
+        }
+        let (Some(low), Some(high)) = (
+            points.iter().copied().reduce(Vec3::min),
+            points.iter().copied().reduce(Vec3::max),
+        ) else {
+            continue;
+        };
+        let scale = at.to_transform().scale;
+        let height = ((high.y - low.y) * scale.y) as f64;
+        if height < 6.0 {
+            continue;
+        }
+        let mid = (low + high) * 0.5;
+        let foot = at.transform_point(DVec3::new(mid.x as f64, low.y as f64, mid.z as f64));
+        let name = path
+            .rsplit('/')
+            .next()
+            .and_then(|f| f.split('.').next())
+            .unwrap_or("")
+            .to_string();
+        for (side, local) in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z]
+            .into_iter()
+            .enumerate()
+        {
+            let way = flat(at.transform_vector(local)).normalize_or_zero();
+            let half = ((high - low) * 0.5 * scale).dot(local.abs()) as f64;
+            let from = foot - (way * (half + OUT) as f32).as_dvec3();
+            // Level ground to start on, and nothing between it and this house's wall.
+            let Some(ground) = queries
+                .raycast(from + DVec3::Y * 4.0, Vec3::NEG_Y, 6.0, &filter)
+                .filter(|g| g.normal.y > 0.95 && (g.point.y - foot.y).abs() < 0.8)
+            else {
+                continue;
+            };
+            let clear = |h: f64| {
+                queries
+                    .raycast(
+                        ground.point + DVec3::Y * h,
+                        way,
+                        (OUT + 2.0) as f32,
+                        &filter,
+                    )
+                    .filter(|w| w.entity == *part && w.distance as f64 > OUT - 2.0)
+            };
+            let (Some(wall), Some(_)) = (clear(0.6), clear(1.7)) else {
+                continue;
+            };
+            let mut route = Route::new(ground.point + DVec3::Y * 1.1, way);
+            route.house = Some((wall.point, height));
+            found.push((height, format!("{name} side {side}"), route));
+        }
+    }
+    found.sort_by(|a, b| {
+        let (p, q) = (a.2.start, b.2.start);
+        b.0.total_cmp(&a.0).then(
+            (p.x, p.z)
+                .partial_cmp(&(q.x, q.z))
+                .unwrap_or(std::cmp::Ordering::Equal),
+        )
+    });
+    engine::core::log::info!(
+        "highroad: {} house walls with room before them; the first: {:?}",
+        found.len(),
+        found
+            .iter()
+            .take(12)
+            .map(|f| (&f.1, f.0 as f32))
+            .collect::<Vec<_>>()
+    );
+    // (`HIGHROAD_HOUSE`: of those whose name and side say so, as "mansion side 1".)
+    if let Ok(only) = std::env::var("HIGHROAD_HOUSE") {
+        found.retain(|f| f.1.contains(&only));
+    }
+    let (_, name, route) = found.get(pick % found.len().max(1))?;
+    engine::core::log::info!("highroad: climbing {name}");
+    Some(route.clone())
+}
+
+/// At a house's wall and up it: a run and a jump at it with the stick held into it, the
+/// stick held on up the wall, round its eaves and onto its roof (a jump where it stops).
+fn house_climb(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
+    let Some((wall, height)) = r.house else {
+        p.done = true;
+        return Pad::default();
+    };
+    let stick = r.facing;
+    let up = feet.y - (r.start.y - 1.1);
+    p.high = up as f32;
+    match p.stage {
+        0 => {
+            // (Or stopped short of it by something on the street: over that.)
+            if level(feet, wall) < 2.2 || (p.secs > 0.6 && m.velocity.length() < 1.2) {
+                p.next();
+            }
+            walk(stick)
+        }
+        1 => {
+            // (Held, for a full jump.)
+            if p.secs > 0.25 {
+                p.next();
+            }
+            Pad {
+                jump: true,
+                ..walk(stick)
+            }
+        }
+        2 => {
+            if (m.perch.is_some() || (m.grounded && m.face.is_none() && m.mantle.is_none()))
+                && up > height * 0.45
+            {
+                p.next();
+            }
+            // Where it has stopped a while, jump: up the wall, or at it again.
+            p.lift = if m.velocity.length() < 0.05 {
+                p.lift + 1
+            } else {
+                0
+            };
+            let jump = p.lift > 45;
+            if p.lift > 57 {
+                p.lift = 0;
+            }
+            Pad {
+                jump,
+                ..walk(stick)
+            }
+        }
+        _ => {
+            // Up: stands there and looks.
+            if p.secs > 1.2 {
+                p.done = true;
+            }
+            Pad::default()
+        }
+    }
+}
+
 fn m_stick(m: &Mover, fallback: Vec3) -> Vec3 {
     m.pole
         .and_then(|h| h.held)
@@ -648,6 +830,17 @@ const CLIPS: &[Clip] = &[
             }
         },
     },
+    Clip {
+        name: "house_climb",
+        secs: 40.0,
+        route: house_route,
+        script: house_climb,
+        // From the street behind, off to a side; under the climber as it goes up.
+        camera: |r, p| Cam {
+            along: Some(r.facing),
+            ..cam(6.5, 3.2, (1.3 - p.high * 0.3).max(-2.2), 0.7)
+        },
+    },
 ];
 
 /// The clip being played.
@@ -667,6 +860,10 @@ struct Playing {
     over: f32,
     /// Frames still to draw before the clip starts.
     warm: u32,
+    /// How much of the way from the pilot out to the eye is clear (1: all of it).
+    reach: f32,
+    /// What its pictures are named after: the clip, and the pick of a try.
+    tag: String,
 }
 
 fn env_list(name: &str) -> Vec<String> {
@@ -704,10 +901,14 @@ fn held(m: &Mover) -> &'static str {
         "bar"
     } else if m.pole.is_some() {
         "pole"
+    } else if m.face.is_some() {
+        "wall"
     } else if m.hang.is_some() {
         "hang"
     } else if m.mantle.is_some() {
         "mantle"
+    } else if m.perch.is_some() {
+        "perch"
     } else if m.leap.is_some() {
         "leap"
     } else if m.grounded {
@@ -717,7 +918,7 @@ fn held(m: &Mover) -> &'static str {
     }
 }
 
-fn begin(world: &mut World, k: usize) {
+fn begin(world: &mut World, k: usize, pick: Option<usize>) {
     let clip = &CLIPS[k];
     if let Some(old) = world.remove_resource::<Playing>()
         && let Ok(e) = world.get_entity_mut(old.pilot)
@@ -736,7 +937,7 @@ fn begin(world: &mut World, k: usize) {
     if dry() {
         world.insert_resource(RenderPaused);
     }
-    let Some(route) = (clip.route)(world, pick_of(clip.name)) else {
+    let Some(route) = (clip.route)(world, pick.unwrap_or_else(|| pick_of(clip.name))) else {
         engine::core::log::warn!("highroad: nothing in the city for {}", clip.name);
         return;
     };
@@ -748,6 +949,10 @@ fn begin(world: &mut World, k: usize) {
         route.start.z
     );
     let mut queue = engine::core::ecs::world::CommandQueue::default();
+    let profile = MovementProfile {
+        wall_climb: std::env::var_os("HIGHROAD_BEFORE").is_none(),
+        ..MovementProfile::pilot()
+    };
     let pilot = {
         let mut commands = Commands::new(&mut queue, world);
         engine_movement::demo::spawn_character(
@@ -756,7 +961,7 @@ fn begin(world: &mut World, k: usize) {
             route.start,
             route.facing,
             engine_movement::look::fighter::Style::Pilot,
-            MovementProfile::pilot(),
+            profile,
             (),
         )
     };
@@ -773,6 +978,8 @@ fn begin(world: &mut World, k: usize) {
         heading,
         over: 0.0,
         warm: warm_up(),
+        reach: 1.0,
+        tag: pick.map_or(clip.name.to_string(), |n| format!("{}_{n}", clip.name)),
     });
 }
 
@@ -835,6 +1042,28 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
     };
     playing.eye = Some(eye);
     let target = at + DVec3::Y * view.look_up as f64;
+    // Nothing between the pilot and the eye: the eye comes in to before a house in the way
+    // (at once), and goes back out slowly when the way is clear again.
+    let head = at + DVec3::Y * 0.6;
+    let way = (eye - head).as_vec3();
+    let clear = world
+        .resource::<engine::world::physics::PhysicsQueries>()
+        .0
+        .raycast(
+            head,
+            way.normalize_or_zero(),
+            way.length(),
+            &engine::world::physics::QueryFilter::excluding(playing.pilot),
+        )
+        .map_or(1.0, |h| {
+            ((h.distance - 0.4) / way.length().max(0.01)).clamp(0.12, 1.0)
+        });
+    playing.reach = if clear < playing.reach {
+        clear
+    } else {
+        playing.reach + (clear - playing.reach) * 0.03
+    };
+    let eye = head + (way * playing.reach).as_dvec3();
     if let Some(mut cam) = world.get_mut::<Transform>(editor.camera) {
         *cam = Transform::from_translation(eye).looking_at(target, Vec3::Y);
         let fwd = cam.forward();
@@ -882,7 +1111,7 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
             .collect();
         let path = if listed.is_empty() {
             playing.step.is_multiple_of(3).then(|| {
-                let d = dir.join(clip.name);
+                let d = dir.join(&playing.tag);
                 let _ = std::fs::create_dir_all(&d);
                 d.join(format!("{:04}.png", playing.frame))
             })
@@ -890,7 +1119,7 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
             stills
                 .iter()
                 .find(|&&at| (t - at).abs() < DT as f32 * 0.5)
-                .map(|at| dir.join(format!("{}_{:04.0}.png", clip.name, at * 100.0)))
+                .map(|at| dir.join(format!("{}_{:04.0}.png", playing.tag, at * 100.0)))
         };
         // (The frames just before a still are drawn too: the exposure follows the view.)
         let soon = stills
@@ -912,6 +1141,68 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
     }
     playing.step += 1;
     world.insert_resource(playing);
+}
+
+/// `HIGHROAD_HULLS` ("house_narrow,tavern"): the body of the first model of each name, as
+/// the town run fitted it, into `<name>.hulls` under the pictures' folder: a line a convex
+/// piece, its corners as "x y z" in meters in the model's own frame. (The movement tests
+/// climb the same shapes without the city: `games/kit_moves/tests/houses`.)
+fn dump_hulls(world: &mut World, dir: &std::path::Path) {
+    use engine::world::physics::{Collider, ColliderShape};
+    let names = env_list("HIGHROAD_HULLS");
+    if names.is_empty() {
+        return;
+    }
+    let mut q = world.query::<(Entity, &crate::models::Model, &GlobalTransform)>();
+    let models: Vec<(Entity, String, GlobalTransform)> = q
+        .iter(world)
+        .map(|(e, m, g)| (e, m.path.clone(), *g))
+        .collect();
+    let mut parts = world.query::<(&crate::town_run::RunPart, &Collider, &ChildOf)>();
+    for name in names {
+        let Some((root, _, at)) = models.iter().find(|(_, p, _)| {
+            p.rsplit('/').next().and_then(|f| f.split('.').next()) == Some(name.as_str())
+        }) else {
+            engine::core::log::warn!("hulls: no {name} in the city");
+            continue;
+        };
+        let Some(shape) = parts
+            .iter(world)
+            .find(|(_, _, parent)| parent.parent() == *root)
+            .map(|(_, c, _)| c.shape.clone())
+        else {
+            engine::core::log::warn!("hulls: {name} has no body");
+            continue;
+        };
+        let scale = at.to_transform().scale;
+        let mut text = String::new();
+        let mut line = |points: &[Vec3], off: Vec3| {
+            for p in points {
+                let p = (*p + off) * scale;
+                text.push_str(&format!("{:.3} {:.3} {:.3} ", p.x, p.y, p.z));
+            }
+            text.push('\n');
+        };
+        match &shape {
+            ColliderShape::ConvexHull { points } => line(points, Vec3::ZERO),
+            ColliderShape::Compound(pieces) => {
+                for (off, _, piece) in pieces {
+                    if let ColliderShape::ConvexHull { points } = piece {
+                        line(points, *off);
+                    }
+                }
+            }
+            _ => {}
+        }
+        let file = dir.join(format!("{name}.hulls"));
+        match std::fs::write(&file, &text) {
+            Ok(()) => engine::core::log::info!(
+                "hulls: {name}, {} pieces, scale {scale:?}",
+                text.lines().count()
+            ),
+            Err(e) => engine::core::log::warn!("hulls: {}: {e}", file.display()),
+        }
+    }
 }
 
 /// The city script's steps, then the clips.
@@ -949,24 +1240,39 @@ pub fn highroad(city: ShotScript, dir: impl Into<PathBuf>) -> ShotScript {
             time.set_source(engine::core::time::TimeSource::Manual { step_secs: DT });
             time.resume();
             world.resource_mut::<FixedTime>().set_hz(60.0);
+            // The houses get their bodies now, not one model file a frame.
+            crate::town_run::sync_now(world);
+        })),
+        // (The physics takes the bodies in on its next steps.)
+        Step::Wait(40),
+        Step::Do(Box::new({
+            let dir = dir.clone();
+            move |world, _| dump_hulls(world, &dir)
         })),
     ];
     for (k, clip) in CLIPS.iter().enumerate() {
         if !only.is_empty() && !only.iter().any(|n| n == clip.name) {
             continue;
         }
-        steps.push(Step::Do(Box::new(move |world, _| begin(world, k))));
-        for _ in 0..(clip.secs as f64 / DT).round() as u32 + WARM_UP {
-            let dir = dir.clone();
-            steps.push(Step::Do(Box::new(move |world, editor| {
-                step(world, editor, &dir)
+        // (On each of the pieces `HIGHROAD_TRY` lists.)
+        let tries: Vec<Option<usize>> = env_list("HIGHROAD_TRY")
+            .iter()
+            .map(|n| n.parse().ok())
+            .collect();
+        for pick in if tries.is_empty() { vec![None] } else { tries } {
+            steps.push(Step::Do(Box::new(move |world, _| begin(world, k, pick))));
+            for _ in 0..(clip.secs as f64 / DT).round() as u32 + WARM_UP {
+                let dir = dir.clone();
+                steps.push(Step::Do(Box::new(move |world, editor| {
+                    step(world, editor, &dir)
+                })));
+            }
+            // The last picture is read back.
+            steps.push(Step::Do(Box::new(|world, _| {
+                world.remove_resource::<RenderPaused>();
             })));
+            steps.push(Step::Wait(2));
         }
-        // The last picture is read back.
-        steps.push(Step::Do(Box::new(|world, _| {
-            world.remove_resource::<RenderPaused>();
-        })));
-        steps.push(Step::Wait(2));
     }
     city.then(steps)
 }

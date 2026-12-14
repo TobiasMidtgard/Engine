@@ -408,6 +408,7 @@ pub(crate) fn launch(m: &mut Mover, b: &Body, l: Leap, out: &mut Outputs) -> Vec
     m.jump_buffer = 0.0;
     m.coyote = 0.0;
     m.jumping = false;
+    m.jumped = true;
     m.set_mode(LocomotionMode::Air);
     m.air_cap = flat(arc.v0, b.up).length();
     out.trigger(b.entity, "leap");
