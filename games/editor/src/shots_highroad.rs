@@ -24,6 +24,7 @@
 //! - `HIGHROAD_TRY` ("9,3,4"): each clip is played on each of these picks in turn (its
 //!   pictures are named `<clip>_<pick>`).
 //! - `HIGHROAD_HOUSE` ("mansion side 1"): the house climbed is one whose name and side say so.
+//! - `HIGHROAD_ROOF` ("x z dx dz"): the roof the roof run starts on, and its way.
 //! - `HIGHROAD_HOUR` (1500): the hour, in hundredths.
 //! - `HIGHROAD_HULLS` ("tavern,tenement"): writes those models' fitted bodies to files.
 //! - `HIGHROAD_SLICE=1`: writes everything solid that stands still, every traversal mark
@@ -284,6 +285,14 @@ struct Progress {
     done: bool,
     /// How high over the route's start the pilot is (the camera looks up at a climber).
     high: f32,
+    /// Where the feet were a step ago, and at the last look (a roof run: stopped or not).
+    was: DVec3,
+    mark: DVec3,
+    /// Seconds it has stood still, and seconds of jump still held.
+    still: f32,
+    hold: f32,
+    /// What is under the feet ends over a drop a step ahead.
+    edge: bool,
 }
 
 impl Progress {
@@ -731,6 +740,72 @@ fn house_climb(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
     }
 }
 
+/// A roof to run from: the west end of the harbour street's row (`pick` starts a quarter
+/// of a meter further across it), eastward. `HIGHROAD_ROOF` ("x z dx dz") is another roof
+/// and way.
+fn roof_route(world: &mut World, pick: usize) -> Option<Route> {
+    use engine::world::physics::{PhysicsQueries, QueryFilter};
+    let n: Vec<f64> = std::env::var("HIGHROAD_ROOF")
+        .unwrap_or_default()
+        .split_whitespace()
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    let (x, z, dx, dz) = if n.len() == 4 {
+        (n[0], n[1], n[2], n[3])
+    } else {
+        (-112.7, -11.3 + 0.25 * pick as f64, 1.0, 0.0)
+    };
+    let top = world.resource::<PhysicsQueries>().0.raycast(
+        DVec3::new(x, 60.0, z),
+        Vec3::NEG_Y,
+        80.0,
+        &QueryFilter::default(),
+    )?;
+    let way = Vec3::new(dx as f32, 0.0, dz as f32).normalize_or_zero();
+    Some(Route::new(top.point + DVec3::Y * 0.95, way))
+}
+
+/// How far a roof run goes, m, and for how long at most, s.
+const ROOF_RUN: f64 = 62.0;
+const ROOF_SECS: f32 = 13.0;
+
+/// Over the roofs as a player runs them: the stick held one way at a sprint, a jump at
+/// each edge over a drop and wherever stopped.
+fn roof_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
+    p.high = (feet.y - (r.start.y - 0.95)) as f32;
+    if p.lift == 0 {
+        (p.was, p.mark) = (feet, feet);
+    }
+    p.lift += 1;
+    // (Where it is, not how fast it means to go: a body pushing at a wall reads a walk's
+    // speed. Or going nowhere for over half a second: swinging on a rope.)
+    let stopped = feet.distance(p.was) < 0.6 * DT;
+    p.was = feet;
+    if p.lift.is_multiple_of(36) {
+        if feet.distance(p.mark) < 0.5 {
+            p.still = 1.0;
+        }
+        p.mark = feet;
+    }
+    p.still = if stopped || p.still >= 1.0 {
+        p.still + DT as f32
+    } else {
+        0.0
+    };
+    p.hold -= DT as f32;
+    if p.hold < -0.3 && (p.still > 0.33 || (p.edge && m.grounded)) {
+        p.hold = 0.2;
+        p.still = 0.0;
+    }
+    if level(feet, r.start) > ROOF_RUN || p.secs > ROOF_SECS {
+        p.done = true;
+    }
+    Pad {
+        jump: p.hold > 0.0,
+        ..run(r.facing)
+    }
+}
+
 fn m_stick(m: &Mover, fallback: Vec3) -> Vec3 {
     m.pole
         .and_then(|h| h.held)
@@ -843,6 +918,17 @@ const CLIPS: &[Clip] = &[
         camera: |r, p| Cam {
             along: Some(r.facing),
             ..cam(6.5, 3.2, (1.3 - p.high * 0.3).max(-2.2), 0.7)
+        },
+    },
+    Clip {
+        name: "roof_run",
+        secs: ROOF_SECS + 1.5,
+        route: roof_route,
+        script: roof_run,
+        // From behind and over the street's side of the row, above the roofs.
+        camera: |r, _| Cam {
+            along: Some(r.facing),
+            ..cam(7.5, 3.6, 2.8, 0.5)
         },
     },
 ];
@@ -1016,6 +1102,19 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
     let pad = if warming {
         Pad::default()
     } else {
+        // (A step ahead the way the route goes, whatever is highest stands well under the
+        // feet: an edge over a drop.)
+        let ahead = feet + (playing.route.facing * 0.9).as_dvec3();
+        playing.progress.edge = world
+            .resource::<engine::world::physics::PhysicsQueries>()
+            .0
+            .raycast(
+                DVec3::new(ahead.x, 60.0, ahead.z),
+                Vec3::NEG_Y,
+                80.0,
+                &engine::world::physics::QueryFilter::excluding(playing.pilot),
+            )
+            .is_none_or(|h| h.point.y < feet.y - 1.2);
         let pad = (clip.script)(&playing.route, &mut playing.progress, &mover, feet);
         playing.progress.secs += DT as f32;
         pad
