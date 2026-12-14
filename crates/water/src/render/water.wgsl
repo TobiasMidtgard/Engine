@@ -1023,10 +1023,10 @@ const CANAL_LEE: f32 = 0.8;
 const POUR_TINT: f32 = 0.75;
 const POUR_MURK: f32 = 0.5;
 // How much darker a dark waste's froth is than white, and how much of its colour goes grey.
-const POUR_SHADE: f32 = 0.4;
+const POUR_SHADE: f32 = 0.3;
 const POUR_GREY: f32 = 0.25;
 // How much less of a drain's stream is froth than a clean stream's (`fs_falls`).
-const POUR_GLASSY: f32 = 0.45;
+const POUR_GLASSY: f32 = 0.8;
 // How far a drain's stream fades into what is behind it, meters (it pours off a hull).
 const POUR_SOFT_M: f32 = 0.02;
 
@@ -4900,7 +4900,9 @@ fn fs_falls(in: FallOut) -> @location(0) vec4<f32> {
     let murky = mix(glass, froth * waste_colour(in.waste) * POUR_MURK, 0.9 * dirt.w);
     // (Waste water is less froth than a clean stream torn white: it runs as a rope of its
     // own colour, frothing in streaks.)
-    aerated *= 1.0 - POUR_GLASSY * dirt.w;
+    // (A dark liquor more so: it runs glassy brown; lime wash stays a milky froth.)
+    let dark = saturate(1.5 * (1.0 - dot(dirt.rgb, vec3<f32>(0.2126, 0.7152, 0.0722))));
+    aerated *= 1.0 - POUR_GLASSY * dirt.w * dark;
     // Denser froth is whiter; thin threads let a little of the water's own color through.
     var color = mix(murky, froth * dirt.rgb * (0.7 + 0.45 * s + 0.25 * heavy), aerated) + glint;
     // Over the lip the tongue is unbroken: `glass` already lets what's behind show through.
