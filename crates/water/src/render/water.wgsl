@@ -1022,6 +1022,9 @@ const CANAL_LEE: f32 = 0.8;
 // its glassy water nearly wholly, at this share of its froth's brightness.
 const POUR_TINT: f32 = 0.75;
 const POUR_MURK: f32 = 0.5;
+// How much darker a dark waste's froth is than white, and how much of its colour goes grey.
+const POUR_SHADE: f32 = 0.4;
+const POUR_GREY: f32 = 0.25;
 // How much less of a drain's stream is froth than a clean stream's (`fs_falls`).
 const POUR_GLASSY: f32 = 0.45;
 // How far a drain's stream fades into what is behind it, meters (it pours off a hull).
@@ -4483,7 +4486,12 @@ fn fall_splash(in: FallOut) -> vec4<f32> {
 // tan off a tannery, grey-beige off a sewer, milky off lime. w is 1 for a dirty stream.
 fn fall_dirt(waste: f32) -> vec4<f32> {
     if (waste < 0.5) { return vec4<f32>(1.0, 1.0, 1.0, 0.0); }
-    return vec4<f32>(mix(vec3<f32>(1.0), waste_colour(waste), POUR_TINT), 1.0);
+    // A dark waste's stream is dark: the tannery's liquor runs brown, not a sunlit pink froth
+    // a shade off white. (A pale one, lime wash, stays pale.)
+    let tint = mix(vec3<f32>(1.0), waste_colour(waste), POUR_TINT);
+    let lum = dot(tint, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let shade = mix(POUR_SHADE, 1.0, lum * lum);
+    return vec4<f32>(mix(vec3<f32>(lum), tint, 1.0 - POUR_GREY) * shade, 1.0);
 }
 
 // The colour of a waste's water (1 + its index, as `FallOut::waste`) relative to white
