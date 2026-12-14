@@ -66,12 +66,18 @@ pub struct MistSettings {
     pub cell_m: f32,
     /// Multiplies the banks' density (1 = as the weather has it).
     pub strength: f32,
-    /// Extinction (1/m) of a bank at full strength: 0.03 leaves about a hundred metres of
-    /// sight along a canal, 0.1 a few dozen. Drifting holes thin it by half on average.
+    /// Extinction (1/m) of a bank at full strength, for an eye looking down into it: 0.05 is
+    /// a veil on the water, 0.15 hides it. Drifting holes thin it by half on average.
     pub density: f32,
     /// Depth of a bank, metres (each bank's own is 0.7 to 1.3 of it): low enough to look
-    /// over from a quay.
+    /// over from a quay or a boat. A layer the eye stands in (2 m and more) washes the whole
+    /// view out and hides the water.
     pub depth_m: f32,
+    /// Size of the wisps and holes in a bank, metres (each bank's own is 0.75 to 1.25 of it).
+    /// Small wisps tear the top of the layer; big ones leave whole reaches clear.
+    pub wisp_m: f32,
+    /// What the mist scatters of the light on it (red, green, blue).
+    pub albedo: [f32; 3],
 }
 
 impl Default for MistSettings {
@@ -82,8 +88,11 @@ impl Default for MistSettings {
             reach_m: 170.0,
             cell_m: 26.0,
             strength: 1.0,
-            density: 0.055,
-            depth_m: 2.2,
+            density: 0.09,
+            depth_m: 1.3,
+            wisp_m: 9.0,
+            // A little warm: lit by a blue dawn sky alone, white mist reads as blue smoke.
+            albedo: [0.95, 0.92, 0.87],
         }
     }
 }
@@ -252,12 +261,15 @@ pub fn bank_fog(settings: &MistSettings, site: &MistSite, strength: f32, cell: I
     let depth = bank_depth(settings, cell);
     FogVolume::new([site.half.x, depth * 0.5, site.half.y])
         .with_density(settings.density.max(0.0) * s * (0.6 + 0.8 * cell_noise(cell, 5)))
-        .with_albedo([0.93, 0.94, 0.95])
+        .with_albedo(settings.albedo)
         // Soft sides and top: a bank has no edge to see. Thin mist fades in over more of the
         // box, so it lies shallower.
         .with_edge_falloff(depth * (0.5 - 0.2 * s))
         // Patches and holes a few strides across, drifting with the air.
-        .with_noise(1.0, 8.0 + 6.0 * cell_noise(cell, 4))
+        .with_noise(
+            1.0,
+            settings.wisp_m.max(0.5) * (0.75 + 0.5 * cell_noise(cell, 4)),
+        )
         .with_anisotropy(0.55)
 }
 
@@ -613,7 +625,7 @@ mod tests {
         assert!(!risen.is_empty(), "no banks at dawn");
         assert!(risen.len() <= MistSettings::default().max_banks);
         for (_, fog, transform) in &risen {
-            assert!(fog.density > 0.02 && fog.density < 0.09, "{fog:?}");
+            assert!(fog.density > 0.02 && fog.density < 0.13, "{fog:?}");
             // On the water (surface 2 m), not in the sky or under the bed.
             assert!(
                 transform.translation.y > 2.0 && transform.translation.y < 4.5,

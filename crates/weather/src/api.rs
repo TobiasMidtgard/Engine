@@ -446,9 +446,10 @@ pub(crate) fn register(app: &mut App) {
         "Mist banks on open water (canals, ponds, shores): they rise in still, damp air at night \
          and dawn and after rain. enabled switches them; strength multiplies their thickness \
          (1 = as the weather has it); density is a full bank's extinction (1/m) and depth_m its \
-         depth; max_banks and reach_m bound them. Returns the settings, \
+         depth; wisp_m is the size of its wisps and holes and albedo [r, g, b] what it scatters; \
+         max_banks and reach_m bound them. Returns the settings, \
          how much mist the weather asks for now (0..1) and how many banks lie near the focus.",
-        r#"{"enabled": true, "strength": 1.0, "density": 0.055, "depth_m": 2.2, "max_banks": 28, "reach_m": 170}"#,
+        r#"{"enabled": true, "strength": 1.0, "density": 0.09, "depth_m": 1.3, "wisp_m": 9, "albedo": [0.95, 0.92, 0.87], "max_banks": 28, "reach_m": 170}"#,
         |world, args| {
             let mut settings = *world.resource::<crate::mist::MistSettings>();
             if let Some(v) = args.get("enabled").and_then(Value::as_bool) {
@@ -468,6 +469,16 @@ pub(crate) fn register(app: &mut App) {
             }
             if let Some(v) = args.get("depth_m").and_then(Value::as_f64) {
                 settings.depth_m = (v as f32).clamp(0.2, 12.0);
+            }
+            if let Some(v) = args.get("wisp_m").and_then(Value::as_f64) {
+                settings.wisp_m = (v as f32).clamp(0.5, 60.0);
+            }
+            if let Some(v) = args.get("albedo").and_then(Value::as_array)
+                && v.len() == 3
+            {
+                for (to, from) in settings.albedo.iter_mut().zip(v) {
+                    *to = (from.as_f64().unwrap_or(0.9) as f32).clamp(0.0, 1.0);
+                }
             }
             *world.resource_mut::<crate::mist::MistSettings>() = settings;
             // Seen at once, also while the world's time stands still, and fitted to the water
@@ -492,6 +503,8 @@ pub(crate) fn register(app: &mut App) {
                 "reach_m": settings.reach_m,
                 "density": settings.density,
                 "depth_m": settings.depth_m,
+                "wisp_m": settings.wisp_m,
+                "albedo": settings.albedo,
                 "asked": world.resource::<crate::mist::MistField>().strength,
             }))
         },
