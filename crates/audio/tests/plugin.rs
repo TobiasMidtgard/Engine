@@ -4770,3 +4770,40 @@ fn a_cave_drips_and_a_barrow_is_still_but_the_hillside_is_neither() {
         "{barrow:?}"
     );
 }
+
+#[test]
+fn the_pie_man_rings_and_a_sale_is_served_and_paid_near_you() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let pieman = app.world.spawn(Transform::from_xyz(-2.0, 0.0, -3.0)).id();
+    let buyer = app.world.spawn(Transform::from_xyz(-1.0, 0.0, -2.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(300.0, 0.0, 0.0)).id();
+    app.update();
+    for (kind, actor, target, item) in [
+        ("hawk", pieman, None, "pies"),
+        ("buy", buyer, Some(pieman), "pies"),
+        ("hawk", far, None, "pies"),
+        ("buy", buyer, Some(pieman), "cloth"),
+    ] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(actor),
+            target,
+            item: item.into(),
+            amount: 1.0,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let mut heard: Vec<String> = app
+        .world
+        .resource::<Messages<AudioCue>>()
+        .iter_current_update_messages()
+        .map(|c| c.name.clone())
+        .filter(|n| n.starts_with("hawker"))
+        .collect();
+    heard.sort();
+    assert_eq!(heard, ["hawker.bell", "hawker.paid", "hawker.serve.pies"]);
+}

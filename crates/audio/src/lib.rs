@@ -40,6 +40,7 @@ pub mod gale;
 pub mod hail;
 pub mod happenings;
 pub mod haul;
+pub mod hawkers;
 pub mod hearths;
 pub mod hollow;
 pub mod homes;
@@ -320,6 +321,7 @@ impl Plugin for AudioPlugin {
                                     farmyard::farmyard_sounds,
                                     town_dog::town_dog_sounds,
                                     underground::underground_sounds,
+                                    hawkers::hawker_sounds,
                                 ),
                             ),
                         ),
@@ -603,6 +605,9 @@ pub struct AudioSettings {
     /// Caves and barrows: their air, water dripping from the roof, grit settling
     /// (`underground.rs`, in rooms named for them).
     pub underground: bool,
+    /// Street hawkers: the pie-man's bell, milk dipped and poured, a pie lifted from the tray,
+    /// the pennies paid (`hawkers.rs`, from the NPC AI's `hawk` and `buy` story events).
+    pub hawkers: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -695,6 +700,7 @@ impl Default for AudioSettings {
             farmyard: true,
             dogs: true,
             underground: true,
+            hawkers: true,
             shots: true,
             combat: true,
             woods: true,
