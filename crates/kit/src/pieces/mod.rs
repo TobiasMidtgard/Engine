@@ -49,6 +49,8 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "ferry" => crossings::ferry(p, b),
         "scum" => sump::scum(p, b),
         "outfall" => sump::outfall(p, b),
+        "tan_pits" => sump::tan_pits(p, b),
+        "flume" => sump::flume(p, b),
         "catwalk" => layers::catwalk(p, b),
         "gallery" => layers::gallery(p, b),
         "scaffold" => layers::scaffold(p, b),

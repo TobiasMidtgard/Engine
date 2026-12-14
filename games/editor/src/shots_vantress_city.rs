@@ -17,7 +17,11 @@ use std::path::PathBuf;
 use engine::prelude::*;
 use engine_kit::pieces::{crossings as spans, layers, sump as mats, water as rafts};
 use engine_kit::{KitPiece, Style};
-use engine_water::{Waste, WaterOutfall};
+use engine_npc::populace::{
+    PlanHouse, PlanStall, PlanYard, TownPlan, Use as Kind, Walk as Floor, door, on_walk,
+};
+use engine_npc::trades::MARKET_ROOM;
+use engine_water::{OutfallMouth, Waste, WaterOutfall};
 
 use crate::shots::{ShotScript, Step};
 use crate::shots_kit::{hold_hour, kit, lake, part, part_at, viewport_only};
@@ -992,6 +996,58 @@ fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>
     }
 }
 
+/// What a yard of Reedwalk is given over to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tannery {
+    /// Hides drying on frames.
+    Hides,
+    /// The great vats.
+    Vats,
+    /// The pits, and a flume to the sump.
+    Pits,
+}
+
+/// What Reedwalk's yard (`i`, `j`) is: the pits lie along the south quay, where the water
+/// takes their waste away from the city; the vats stand among the houses of the ward's west
+/// half (a stamped ward: on one yard in three), while they have a model; hides dry on the
+/// rest.
+fn tannery(sizes: &Sizes, i: i32, j: i32) -> Tannery {
+    if !works() {
+        return Tannery::Hides;
+    }
+    if !present(i, j + 1) && !present(i, j + 2) {
+        return Tannery::Pits;
+    }
+    let west = if stamping() {
+        hash(i, j, 49).is_multiple_of(3)
+    } else {
+        i <= 20
+    };
+    if west && sizes.get("tan_vat").is_some() {
+        Tannery::Vats
+    } else {
+        Tannery::Hides
+    }
+}
+
+/// Whether Fossil Reach's yard (`i`, `j`) has a glass shed: the two by the bell crane, as the
+/// city's picture has them (a stamped ward: one yard in two), while there is a model of one.
+fn glass(sizes: &Sizes, i: i32, j: i32) -> bool {
+    let here = if stamping() {
+        hash(i, j, 49).is_multiple_of(2)
+    } else {
+        i == 23 && (10..=11).contains(&j)
+    };
+    here && works() && sizes.get("glass_shed").is_some()
+}
+
+/// Whether the city has its works: Reedwalk's pits, flumes and vats, Fossil Reach's glass
+/// sheds, and drains whose streams the water pours (`VANTRESS_WORKS=off`: none of them, the
+/// city as it was before, for a picture).
+fn works() -> bool {
+    std::env::var("VANTRESS_WORKS").as_deref() != Ok("off")
+}
+
 /// An open raft: hides on frames in Reedwalk, a crane or a boat on the slip in the
 /// Raftworks and round the prison, a garden in Argent Heights, a few stalls elsewhere.
 fn yard(world: &mut World, sizes: &Sizes, i: i32, j: i32, cranes: &mut u32) {
@@ -1003,17 +1059,113 @@ fn yard(world: &mut World, sizes: &Sizes, i: i32, j: i32, cranes: &mut u32) {
     let u = |salt: u32| unit(i, j, salt);
     let quarter = turns as f64 * FRAC_PI_2;
     match letter {
+        b'Y' if tannery(sizes, i, j) == Tannery::Pits => {
+            // The pits, on the quay the sump takes their waste from: a stage of them along
+            // the deck's north side, and a flume from it out over the south edge that pours
+            // what is baled out of them into the water (the water's own drain, and the
+            // biggest in the city).
+            let pits = KitPiece::new("tan_pits", L)
+                .sized([9.2, 0.9, 4.6])
+                .seed(hash(i, j, 50) % 100);
+            kit(world, pits, c + v(-0.7, 0.0, -1.5), (u(51) - 0.5) * 0.03);
+            // (West of the deck's middle: the boat view of the drains lies off its east.)
+            let x = -3.6 + 1.8 * u(52);
+            let reach = RAFT.1 * 0.5 - 0.8 + 2.2;
+            let flume = KitPiece::new("flume", L)
+                .sized([reach as f32, 1.25, 0.44])
+                .seed(hash(i, j, 53) % 100)
+                .flags(mats::POURS | (22 << 8));
+            let mouth = mats::flume_mouth(&flume);
+            let trough = kit(world, flume, c + v(x, 0.0, 0.8), 0.0);
+            world.entity_mut(trough).insert((
+                WaterOutfall {
+                    waste: Waste::Tannery,
+                    flow_l_s: 16.0,
+                    reach_m: reach as f32 + 0.6,
+                },
+                OutfallMouth(mouth),
+            ));
+            // Bark for the liquor and hides waiting their turn, between the pits and the edge.
+            for g in 0..3 + hash(i, j, 64) % 3 {
+                let at = v(-5.0 + 5.2 * u(65 + g), 0.0, 2.6 + 1.4 * u(70 + g));
+                good(world, letter, c + at, hash(i, j, 75 + g));
+            }
+            part(
+                world,
+                "tannery_frame",
+                c + v(4.4, 0.0, -2.6),
+                FRAC_PI_2 + (u(60) - 0.5) * 0.2,
+                1.0,
+            );
+            post(world, sizes, c + v(-5.2, 0.0, 3.9), u(63) * TAU);
+        }
+        b'Y' if tannery(sizes, i, j) == Tannery::Vats => {
+            // Two of the great vats the hides finish in, copper lids green with the years,
+            // a frame of hides between them and the bark and baskets that feed them.
+            for (k, (at, s)) in [(v(-2.9, 0.0, -1.3), 1.0), (v(3.1, 0.0, 1.2), 0.8)]
+                .into_iter()
+                .enumerate()
+            {
+                let at = at
+                    + v(
+                        (u(52 + k as u32) - 0.5) * 0.6,
+                        0.0,
+                        (u(54 + k as u32) - 0.5) * 0.5,
+                    );
+                part(
+                    world,
+                    "tan_vat",
+                    local(c, turns, at),
+                    u(56 + k as u32) * TAU,
+                    s * (0.94 + 0.12 * u(58 + k as u32) as f32),
+                );
+            }
+            part(
+                world,
+                "tannery_frame",
+                local(c, turns, v(3.3, 0.0, -3.1)),
+                quarter + (u(60) - 0.5) * 0.16,
+                1.0,
+            );
+            for g in 0..2 + hash(i, j, 64) % 3 {
+                let at = v(-5.2 + 4.0 * u(65 + g), 0.0, 3.2 + (u(70 + g) - 0.5) * 1.2);
+                good(world, letter, local(c, turns, at), hash(i, j, 75 + g));
+            }
+            post(world, sizes, local(c, turns, v(0.4, 0.0, 3.9)), u(63) * TAU);
+        }
+        b'F' if glass(sizes, i, j) => {
+            // A glass shed: the Reach's curing house, its blue roof seen from across the
+            // city, along the deck's long side with a lane before its door.
+            let [w, _, _] = sizes.get("glass_shed").unwrap_or([11.0, 5.0, 6.0]);
+            let s = (11.2 / w).min(1.0);
+            part(
+                world,
+                "glass_shed",
+                local(c, turns, v(0.0, 0.0, -1.2)),
+                quarter + (u(51) - 0.5) * 0.04,
+                s as f32,
+            );
+            for g in 0..2 + hash(i, j, 64) % 3 {
+                let at = v(-5.0 + 10.0 * u(65 + g), 0.0, 3.5 + (u(70 + g) - 0.5) * 0.8);
+                good(world, letter, local(c, turns, at), hash(i, j, 75 + g));
+            }
+            post(world, sizes, local(c, turns, v(5.2, 0.0, 3.9)), u(63) * TAU);
+        }
         b'Y' => {
             // Hides drying on frames in rows, baskets beside them and a vat on one in three.
             for k in 0..2 {
                 for m in 0..2 {
                     if k == 1 && m == 1 && u(50) < 0.34 {
+                        let (vat, s) = match sizes.get("tan_vat") {
+                            Some(_) if works() => ("tan_vat", 0.62),
+                            _ => ("rain_tank", 0.42),
+                        };
                         part(
                             world,
-                            "rain_tank",
+                            vat,
                             local(c, turns, v(3.0, 0.0, 1.6)),
                             u(51) * TAU,
-                            0.42,
+                            s,
                         );
                         continue;
                     }
@@ -1156,24 +1308,26 @@ fn stall(sizes: &Sizes, h: u32) -> &'static str {
     "market_stall"
 }
 
-/// Knot Square: the statue on its plinth in the middle of the plaza, and the market round it
-/// in three rings of stalls with walks between, open on the four ways in.
-fn square(world: &mut World, sizes: &Sizes) {
-    let v = DVec3::new;
+/// Knot Square's plaza: its middle on the deck, and half its width and depth.
+fn plaza() -> (DVec3, DVec3) {
     let a = centre(SQUARE.0, SQUARE.1);
     let b = centre(SQUARE.2, SQUARE.3);
-    let mid = (a + b) * 0.5;
+    let reach = DVec3::new((b.x - a.x + RAFT.0) * 0.5, 0.0, (b.z - a.z + RAFT.1) * 0.5);
+    ((a + b) * 0.5, reach)
+}
+
+/// The market's stalls, in three rings round the statue with walks between, open on the four
+/// ways in: where each stands, the way its counter looks, and its own dice (its place in its
+/// ring, its ring, and their roll).
+fn stalls() -> Vec<(DVec3, f64, (i32, i32, u32))> {
+    let (mid, reach) = plaza();
     // Half the plaza, less the room the stalls need at its edge.
-    let reach = v((b.x - a.x + RAFT.0) * 0.5, 0.0, (b.z - a.z + RAFT.1) * 0.5);
-    let plinth = KitPiece::new("plinth", Style::Stone).sized([2.6, 2.4, 2.6]);
-    let top = plinth.size().y as f64;
-    kit(world, plinth, mid, 0.0);
-    part(world, "statue", mid + v(0.0, top, 0.0), 0.0, 2.0);
     let rings = [
         (reach.x - 4.4, reach.z - 4.0, 18),
         ((reach.x - 4.4) * 0.73, (reach.z - 4.0) * 0.7, 13),
         ((reach.x - 4.4) * 0.45, (reach.z - 4.0) * 0.4, 8),
     ];
+    let mut out = Vec::new();
     for (ring, (rx, rz, n)) in rings.into_iter().enumerate() {
         for k in 0..n {
             let t = (k as f64 + 0.5) / n as f64 * TAU;
@@ -1184,7 +1338,7 @@ fn square(world: &mut World, sizes: &Sizes) {
             }
             let h = hash(k, ring as i32, 80);
             let jitter = |s: u32| ((h >> s) % 100) as f64 / 100.0 - 0.5;
-            let p = v(
+            let p = DVec3::new(
                 t.sin() * rx + jitter(0) * 0.7,
                 0.0,
                 t.cos() * rz + jitter(7) * 0.7,
@@ -1193,14 +1347,29 @@ fn square(world: &mut World, sizes: &Sizes) {
             // and the inner ring in at the statue.
             let toward = if ring == 1 { p } else { -p };
             let yaw = toward.x.atan2(toward.z) + jitter(14) * 0.3;
-            let s = 0.95 + 0.12 * (jitter(21) + 0.5);
-            let cloth = stall(sizes, hash(k, ring as i32, 81));
-            part(world, cloth, mid + p, yaw, s as f32);
-            let side = DQuat::from_rotation_y(yaw) * v(2.1, 0.0, 0.3 + jitter(3));
-            good(world, b'K', mid + p + side, h);
-            if h & 1 == 0 {
-                good(world, b'K', mid + p - side, h >> 3);
-            }
+            out.push((mid + p, yaw, (k, ring as i32, h)));
+        }
+    }
+    out
+}
+
+/// Knot Square: the statue on its plinth in the middle of the plaza, and the market round it.
+fn square(world: &mut World, sizes: &Sizes) {
+    let v = DVec3::new;
+    let (mid, reach) = plaza();
+    let plinth = KitPiece::new("plinth", Style::Stone).sized([2.6, 2.4, 2.6]);
+    let top = plinth.size().y as f64;
+    kit(world, plinth, mid, 0.0);
+    part(world, "statue", mid + v(0.0, top, 0.0), 0.0, 2.0);
+    for (at, yaw, (k, ring, h)) in stalls() {
+        let jitter = |s: u32| ((h >> s) % 100) as f64 / 100.0 - 0.5;
+        let s = 0.95 + 0.12 * (jitter(21) + 0.5);
+        let cloth = stall(sizes, hash(k, ring, 81));
+        part(world, cloth, at, yaw, s as f32);
+        let side = DQuat::from_rotation_y(yaw) * v(2.1, 0.0, 0.3 + jitter(3));
+        good(world, b'K', at + side, h);
+        if h & 1 == 0 {
+            good(world, b'K', at - side, h >> 3);
         }
     }
     // Lamps at the plaza's corners and on the walk between the rings.
@@ -1646,7 +1815,8 @@ fn sump(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)]) {
                 let at = c + out * (half - 0.02) + along * slide;
                 let mut drain = KitPiece::new("outfall", L)
                     .sized([0.4, DECK as f32, 1.6])
-                    .seed(h % 5 * 25);
+                    .seed(h % 5 * 25)
+                    .flags(if works() { mats::POURS } else { 0 });
                 if !mats_too {
                     // No fan of kit scum under it: the water's skin gathers there.
                     drain.size[2] = -1.0;
@@ -1668,6 +1838,12 @@ fn sump(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)]) {
                     flow_l_s,
                     reach_m: 0.7,
                 });
+                // (With its mouth told, the water draws the stream that pours from it.)
+                if works() {
+                    world
+                        .entity_mut(pipe)
+                        .insert(OutfallMouth(mats::OUTFALL_MOUTH));
+                }
             }
         }
     }
@@ -2658,6 +2834,213 @@ pub(crate) fn stamp_ward(world: &mut World, k: usize, origin: DVec3, seed: u32) 
     Some(houses.len())
 }
 
+/// How many homes in a hundred have people in them (`VANTRESS_PEOPLE`; without it, or at 0,
+/// the city stands empty, as it is built in the Build tool).
+fn peopled() -> u32 {
+    std::env::var("VANTRESS_PEOPLE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0)
+}
+
+/// What a model is to the people of the city: a home, a place of work, or nothing they go
+/// into (the theatre's tent, the cranes).
+fn kind(name: &str) -> Option<Kind> {
+    Some(match name {
+        "tavern" => Kind::Tavern,
+        "warehouse" => Kind::Warehouse,
+        "workshop" => Kind::Workshop,
+        "shop_house" | "gilded_ledger" => Kind::Shop,
+        "hall_of_seals" | "prison" => Kind::Hall,
+        "pagoda" => Kind::Temple,
+        "theatre_tent" | "winch_drum" | "bell_crane" => return None,
+        _ => Kind::Home,
+    })
+}
+
+/// The city as its people need it told (`engine_npc::populace`): every deck and crossing as
+/// a floor, every house with its door and what it is for, Knot Square as the market and its
+/// stalls. `share` homes in a hundred are lived in, spread over all the wards (the workplaces
+/// take their hands from the homes nearest them).
+///
+/// The floors lie a finger under the planks the kit built, so feet stand on the planks: a
+/// rope bridge's under its sag, a pile bridge's under its hump.
+fn town_plan(sizes: &Sizes, houses: &[House], ways: &[Crossing], share: u32) -> TownPlan {
+    let v = DVec3::new;
+    let under = v(0.0, 0.04, 0.0);
+    let mut plan = TownPlan {
+        town: "vantress".into(),
+        seed: 0x7a17,
+        ..Default::default()
+    };
+    for j in 0..MAP.len() as i32 {
+        for i in 0..MAP[0].len() as i32 {
+            if present(i, j) {
+                let lift = v(0.0, (unit(i, j, 23) - 0.5) * 0.05, 0.0);
+                // (A floor reaches to the middle of the hand's width of water between two
+                // rafts, so the floors of an island lie edge to edge: a stall's keeper or a
+                // door over a seam stands on a floor.)
+                plan.walks.push(Floor::new(
+                    centre(i, j) + lift - under,
+                    DVec2::new(PITCH.0 * 0.5, PITCH.1 * 0.5),
+                    0.0,
+                ));
+            }
+        }
+    }
+    for c in ways {
+        let (a, b) = c.ends();
+        let (mid, len) = ((a + b) * 0.5, a.distance(b));
+        let yaw = if c.east() { 0.0 } else { -FRAC_PI_2 };
+        let mut span = |mid: DVec3, len: f64, wide: f64, drop: f64| {
+            plan.walks.push(Floor::new(
+                mid - under - v(0.0, drop, 0.0),
+                DVec2::new(len * 0.5, wide * 0.5),
+                yaw as f32,
+            ));
+        };
+        let sag = |len: f64| 0.2 + len * 0.03;
+        match c.way {
+            Way::PileBridge => span(mid, len + 0.3, 2.8, 0.08),
+            Way::RopeBridge => span(mid, len, 1.5, sag(len) + 0.08),
+            Way::Staged => {
+                let side = if c.east() { 4.4 } else { 3.2 };
+                let along = (b - a) / len;
+                span(mid, side, side, 0.0);
+                for (from, to) in [
+                    (a, mid - along * (side * 0.5)),
+                    (mid + along * (side * 0.5), b),
+                ] {
+                    let len = from.distance(to);
+                    span((from + to) * 0.5, len, 1.5, sag(len) + 0.08);
+                }
+            }
+            Way::PileWalk => span(mid, len + 0.3, 2.0, 0.0),
+            Way::Planks => span(mid, len + 0.5, 2.6, 0.07),
+            // (A punt on its rope is no floor.)
+            Way::Ferry => {}
+        }
+    }
+    let mut house = |id: String, name: &str, at: DVec3, yaw: f64, scale: f64, trade: &str| {
+        let (Some(use_), Some([w, _, d])) = (kind(name), sizes.get(name)) else {
+            return;
+        };
+        plan.houses.push(PlanHouse {
+            id,
+            use_,
+            floor: at,
+            half: DVec2::new(w * scale * 0.5, d * scale * 0.5),
+            yaw: yaw as f32,
+            trade: trade.into(),
+        });
+    };
+    for &(name, r, turns, scale) in LANDMARKS {
+        let mid = (centre(r.0, r.1) + centre(r.2, r.3)) * 0.5;
+        house(
+            name.to_string(),
+            name,
+            mid,
+            turns as f64 * FRAC_PI_2,
+            scale as f64,
+            "",
+        );
+    }
+    for (k, h) in houses.iter().enumerate() {
+        let (i, j) = raft_at(h.at);
+        let home = kind(h.name) == Some(Kind::Home);
+        if home && hash(k as i32, 3, 170) % 100 >= share {
+            continue;
+        }
+        // The yards' own trades: Reedwalk tans, the Raftworks builds boats.
+        let trade = match cell(i, j) {
+            b'Y' => "tanner",
+            b'W' => "boatwright",
+            _ => "",
+        };
+        house(format!("h{k}"), h.name, h.at, h.yaw, h.scale, trade);
+    }
+    // (A house whose door opens over the water, at a raft's edge, is left to itself: its
+    // people would start their day in the sump.)
+    let all = std::mem::take(&mut plan.houses);
+    plan.houses = all
+        .into_iter()
+        .filter(|h| on_walk(&plan, door(h)))
+        .collect();
+    let (mid, reach) = plaza();
+    // (No strollers besides the townsfolk: the crowd's bodies are soldiers' until the
+    // generated people are here.)
+    plan.yards.push(PlanYard {
+        name: MARKET_ROOM.into(),
+        centre: mid,
+        half: DVec2::new(reach.x, reach.z),
+        yaw: 0.0,
+        crowd: 0,
+    });
+    // A stall's keeper stands behind its counter, looking out over it at the buyers.
+    let deep = sizes.get("market_stall").map_or(1.6, |s| s[2]);
+    for (at, yaw, _) in stalls() {
+        let facing = DQuat::from_rotation_y(yaw) * DVec3::Z;
+        plan.stalls.push(PlanStall {
+            at: at - facing * (deep * 0.5 + 0.45),
+            facing: facing.as_vec3(),
+        });
+    }
+    plan
+}
+
+/// People the city: households in a share of its homes, shopkeepers, stallholders, craftsmen
+/// and dockers, who live their days once the world plays. The city keeps its own lanterns, so
+/// the lamp posts the townsfolk system would stand at the bridge heads are taken away again.
+fn people(world: &mut World, sizes: &Sizes, houses: &[House], ways: &[Crossing], share: u32) {
+    let plan = town_plan(sizes, houses, ways, share);
+    let made = engine_npc::populace::people_town(world, &plan);
+    // The houses are whole models with no rooms inside: a room that keeps the sky's light out
+    // would black out the foot of a portico or an arcade its model's box takes in.
+    let mut rooms = world.query::<&mut engine::world::Room>();
+    for mut room in rooms.iter_mut(world) {
+        if room.name.starts_with("vantress.") {
+            room.indoor = false;
+        }
+    }
+    // Their bodies are the townsfolk system's stand-ins (fighters in their side's colour)
+    // until generated people are here: in undyed and earth-dyed cloth at least, each their own.
+    const CLOTH: [u32; 8] = [
+        0x6b5a45, 0x7a6a52, 0x54483a, 0x5c4a3c, 0x4a5560, 0x6e4f3a, 0x59604a, 0x8a7a62,
+    ];
+    for (k, &e) in made.folk.iter().enumerate() {
+        let color = CLOTH[(hash(k as i32, 5, 171) >> 4) as usize % CLOTH.len()];
+        world.entity_mut(e).insert(engine_npc::StandIn {
+            color: Some(color),
+            plain: true,
+        });
+    }
+    // No puppet booth, no barges and no piles of the townsfolk system's own making among the
+    // city's models.
+    if let Some(mut busking) = world.get_resource_mut::<engine_npc::busker::Busking>() {
+        busking.quiet = true;
+    }
+    if let Some(mut haul) = world.get_resource_mut::<engine_npc::haul::Haul>() {
+        haul.quiet = true;
+    }
+    let mut spots = world.query::<(Entity, &engine::world::UseSpot)>();
+    let lamps: Vec<Entity> = spots
+        .iter(world)
+        .filter(|(_, s)| s.kind == engine::world::SpotKind::Other("lamp".into()))
+        .map(|(e, _)| e)
+        .collect();
+    for &e in &lamps {
+        world.despawn(e);
+    }
+    engine::core::log::info!(
+        "vantress: {} people in {} houses ({} of them homes), {} floors, {} places",
+        made.folk.len(),
+        plan.houses.len(),
+        plan.houses.iter().filter(|h| h.use_ == Kind::Home).count(),
+        made.floors,
+        made.spots - lamps.len()
+    );
+}
+
 fn build(world: &mut World) {
     let v = DVec3::new;
     let sizes = Sizes::load();
@@ -2756,6 +3139,10 @@ fn build(world: &mut World) {
         r.hang(world);
     }
     let lines = over.len();
+    let share = peopled();
+    if share > 0 {
+        people(world, &sizes, &houses, &ways, share);
+    }
     // Swamp cypresses in clumps on the shallows round the city, clear of every deck.
     let half = v(
         MAP[0].len() as f64 * PITCH.0 * 0.5,
@@ -3148,12 +3535,69 @@ fn light(world: &mut World, take: Take) {
     }
 }
 
+/// Steps that let the city's people be about their day at `hour` of a market day: the clock
+/// is set `seconds` before it and the world runs that long, two seconds a frame with the
+/// view turned out over the open swamp (a frame of the whole city would take as long as the
+/// people do), then time stands still, as it does while a scene is edited.
+fn settle(steps: &mut Vec<Step>, hour: f32, seconds: u32) {
+    use engine::core::time::TimeSource;
+    const FRAME_S: f64 = 2.0;
+    let from = hour as f64 - seconds as f64 / 3600.0;
+    steps.push(Step::Camera(
+        DVec3::new(0.0, 3.0, -420.0),
+        DVec3::new(0.0, 3.0, -900.0),
+    ));
+    steps.push(Step::Do(Box::new(move |world, _| {
+        world.insert_resource(engine::world::GameClock {
+            timescale: 1.0,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64, from)
+        });
+        let mut time = world.resource_mut::<Time>();
+        time.resume();
+        time.set_source(TimeSource::Manual { step_secs: FRAME_S });
+        time.set_max_delta(FRAME_S);
+        let mut fixed = world.resource_mut::<FixedTime>();
+        let hz = fixed.hz();
+        fixed.set_max_steps((FRAME_S * hz) as u32);
+    })));
+    steps.push(Step::Wait((seconds as f64 / FRAME_S).ceil() as u32));
+    steps.push(Step::Do(Box::new(|world, _| {
+        let mut time = world.resource_mut::<Time>();
+        time.set_source(TimeSource::Realtime);
+        time.set_max_delta(0.25);
+        time.pause();
+        world.resource_mut::<FixedTime>().set_max_steps(8);
+        tell_people(world);
+    })));
+}
+
+/// Says in the log where the city's people are: how many, how many of them on the decks of
+/// each ward, and the lowest of them (nobody should be in the water).
+fn tell_people(world: &mut World) {
+    let mut q = world.query::<(&Transform, &engine_npc::days::Resident)>();
+    let mut wards: BTreeMap<char, u32> = BTreeMap::new();
+    let (mut low, mut count) = (f64::MAX, 0);
+    for (t, _) in q.iter(world) {
+        let (i, j) = raft_at(t.translation);
+        *wards.entry(cell(i, j) as char).or_default() += 1;
+        low = low.min(t.translation.y);
+        count += 1;
+    }
+    let hour = world
+        .get_resource::<engine::world::GameClock>()
+        .map_or(0.0, |c| c.hour());
+    engine::core::log::info!(
+        "vantress: at {hour:.2} h {count} people, by ward {wards:?} ('.' is off the decks), \
+         the lowest at {low:.2} m"
+    );
+}
+
 /// Vantress after its picture: the whole city from the south, then Knot Square, a channel
 /// from a boat, a lane in the Lantern Ward, the wards' landmarks, the square from a gallery
 /// and the city in its swamp, by day (380 to 389) and at dusk (390 to 399), then the ways
 /// over the water and the sump (480 to 484, 490 to 494), the high road over the lanes
-/// (485 to 489, 495 to 499) and the rope walks over the channels (500 and 501, 550 and
-/// 551).
+/// (485 to 489, 495 to 499), the rope walks over the channels (500 and 501, 550 and 551)
+/// and the works of Reedwalk and Fossil Reach (502 to 505, 552 to 555).
 /// `VANTRESS_ONLY` ("380,390") picks shots, `VANTRESS_WAIT` the frames before each,
 /// `VANTRESS_DAY` the day's hour in hundredths (1400), `VANTRESS_DUSK` the evening's (1860;
 /// several with commas are each taken), `VANTRESS_AIR_DAY` and `VANTRESS_AIR_DUSK` the takes
@@ -3164,6 +3608,11 @@ fn light(world: &mut World, take: Take) {
 /// -4, for the whole city in the evening). `VANTRESS_HIGH=off` leaves the high road out,
 /// `=tell` logs where its pieces lie, `VANTRESS_TWINS=off` leaves the channels' twin masts
 /// out; `VANTRESS_TRY` takes trial views (510 on, 560 on).
+/// `VANTRESS_WORKS=off` builds the city without Reedwalk's pits, flumes and vats, Fossil
+/// Reach's glass sheds and the drains' pouring streams. `VANTRESS_PEOPLE` (homes in a hundred
+/// that are lived in; unset: none) gives the city its townsfolk, and the script then plays
+/// the scene and lets them be about their day for `VANTRESS_SETTLE` seconds (240) before
+/// each pass of pictures.
 pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     let v = DVec3::new;
     let env = |name: &str, default: u32| -> u32 {
@@ -3245,6 +3694,18 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     // off along (dx, dy, dz), or stands still for zeros. The views after it are of a city
     // with a runner in it. "here x y z x y z" (an eye and where it looks) presses the Build
     // tool's "Run from here" from that view instead.
+    // `VANTRESS_PEOPLE` (homes in a hundred that are lived in): the world plays, and before
+    // the first view by day and the first at dusk the people get `VANTRESS_SETTLE` seconds
+    // (240) to be about what they do at that hour; then time stands still for the pictures.
+    let lived_in = peopled() > 0;
+    let settle_s = env("VANTRESS_SETTLE", 240);
+    if lived_in {
+        steps.push(Step::Do(Box::new(|world, editor| {
+            crate::town_run::sync_now(world);
+            crate::editor::play(world, editor);
+        })));
+        steps.push(Step::Wait(4));
+    }
     let pilot = std::env::var("VANTRESS_PILOT").unwrap_or_default();
     let spot: Vec<f64> = pilot
         .split_whitespace()
@@ -3456,6 +3917,40 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             wait,
             "the_long_rope_from_the_raftworks",
         ),
+        // The works (502 on by day, 552 on at dusk): Reedwalk's tanning pits on its south
+        // quay, from over the deck beside them.
+        (
+            45.0,
+            at(23, 20) + v(5.2, 4.2, 3.6),
+            at(23, 20) + v(-1.5, 1.1, -1.5),
+            wait,
+            "the_tanning_pits_of_reedwalk",
+        ),
+        // Their flume pouring spent liquor into the sump, from a boat off the quay.
+        (
+            50.0,
+            at(23, 20) + v(5.8, 1.8, 11.5),
+            at(23, 20) + v(-1.7, 1.4, 2.5),
+            wait,
+            "a_flume_pours_into_the_sump",
+        ),
+        // Two of the great vats among the houses of Reedwalk's west half, from their yard.
+        (
+            42.0,
+            at(19, 19) + v(-5.5, 2.35, 4.5),
+            at(19, 19) + v(1.0, 3.0, 0.0),
+            wait,
+            "the_vats_of_reedwalk",
+        ),
+        // Fossil Reach's two glass sheds by the bell crane, from a mast's height off the
+        // quay (at dusk their roofs glow).
+        (
+            40.0,
+            at(23, 11) + v(14.8, 7.5, 9.0),
+            at(23, 11) + v(0.0, 3.5, -4.0),
+            wait,
+            "the_glass_sheds_of_fossil_reach",
+        ),
     ];
     // `VANTRESS_TRY` ("x y z x y z lens; ...": an eye, where it looks, a lens in degrees) takes
     // trial views, numbered from 510 by day and from 560 at dusk: for finding a camera
@@ -3478,6 +3973,7 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     let several = dusks.len() > 1;
     let mut passes = vec![(0u32, day, by_day)];
     passes.extend(dusks.iter().map(|&hour| (1u32, hour, at_dusk)));
+    let mut settled = None;
     for (pass, hour, compensation) in passes {
         for (k, &(fov_y_deg, from, to, frames, name)) in views.iter().enumerate() {
             let number = match k {
@@ -3489,6 +3985,10 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
                 || !only.is_empty() && !only.split(',').any(|n| n.parse() == Ok(number))
             {
                 continue;
+            }
+            if lived_in && settled != Some(pass) {
+                settled = Some(pass);
+                settle(&mut steps, hour, settle_s);
             }
             // From the decks the meter reads the houses; from the air it reads the water.
             // The whole city from far off is its own kind of view: see `far_view`.
@@ -3831,8 +4331,23 @@ mod tests {
                 .collect();
             println!("map {row}");
         }
-        // Where the drains are, for aiming a view at one.
+        // What stands on each raft: a row of houses, an open yard (the small letter), the
+        // square, the cisterns, a landmark.
         let sizes = models(true);
+        for j in 0..MAP.len() as i32 {
+            let row: String = (0..MAP[0].len() as i32)
+                .map(|i| match (present(i, j), use_of(&sizes, i, j)) {
+                    (false, _) => '.',
+                    (_, Use::Row) => cell(i, j) as char,
+                    (_, Use::Yard) => (cell(i, j) as char).to_ascii_lowercase(),
+                    (_, Use::Square) => '+',
+                    (_, Use::Tanks) => 'o',
+                    (_, Use::Landmark) => '#',
+                })
+                .collect();
+            println!("use {row}");
+        }
+        // Where the drains are, for aiming a view at one.
         for j in 0..MAP.len() as i32 {
             for i in 0..MAP[0].len() as i32 {
                 if !present(i, j) {
@@ -3870,6 +4385,7 @@ mod tests {
         dock_crane 11.066 11.992 4.41
         fisher_hut 5.338 5.542 5.992
         gilded_ledger 15.626 16.946 15.987
+        glass_shed 11.192 5.089 6.083
         hall_of_seals 13.99 14.956 9.442
         house_crooked 6.925 8.498 6.227
         house_narrow 4.521 9.995 6.222
@@ -3886,6 +4402,7 @@ mod tests {
         row_houses 10.994 11.091 6.999
         shop_house 8.044 9.995 7.452
         skiff 4.499 1.663 1.782
+        tan_vat 4.596 4.134 4.327
         tannery_frame 4.998 3.994 2.552
         tavern 7.853 10.908 9.994
         tenement 6.696 12.99 6.071
@@ -3931,6 +4448,71 @@ mod tests {
         let high = high_plan(&sizes, &houses, &masts, &quays.twins);
         let over = over_water(&houses);
         (sizes, houses, masts, high, over)
+    }
+
+    /// What the townsfolk are told of the city holds together: a floor under every raft and
+    /// every bridge, every house they are given with its door on a floor, and every stall's
+    /// keeper too. Nobody starts a day in the sump.
+    #[test]
+    fn the_townsfolk_are_told_of_floors_under_every_door_bridge_and_stall() {
+        let (sizes, houses, ..) = planned();
+        let ways = crossings(&sizes);
+        let plan = town_plan(&sizes, &houses, &ways, 100);
+        let rafts = (0..MAP.len() as i32)
+            .flat_map(|j| (0..MAP[0].len() as i32).map(move |i| (i, j)))
+            .filter(|&(i, j)| present(i, j))
+            .count();
+        let dry: Vec<&Crossing> = ways.iter().filter(|c| c.way != Way::Ferry).collect();
+        assert!(plan.walks.len() >= rafts + dry.len());
+        // (Every house of the city and its landmarks: none is left out for a door over a seam.)
+        assert!(plan.houses.len() > 330, "{} houses", plan.houses.len());
+        for h in &plan.houses {
+            assert!(on_walk(&plan, door(h)), "{}'s door is off the decks", h.id);
+        }
+        assert!(!plan.stalls.is_empty());
+        for s in &plan.stalls {
+            assert!(
+                on_walk(&plan, s.at),
+                "a keeper stands off the decks at {}",
+                s.at
+            );
+        }
+        for c in dry {
+            let (a, b) = c.ends();
+            assert!(on_walk(&plan, (a + b) * 0.5), "no floor under {c:?}");
+        }
+        // With nobody at home the places of work are still there.
+        let empty = town_plan(&sizes, &houses, &ways, 0);
+        assert!(!empty.houses.is_empty());
+        assert!(empty.houses.iter().all(|h| h.use_ != Kind::Home));
+    }
+
+    /// Reedwalk's works are where the city's picture has them: pits on the yards of its
+    /// south quay, vats on the yards of its west half, and two glass sheds in Fossil Reach.
+    #[test]
+    fn the_works_stand_where_the_citys_picture_has_them() {
+        let sizes = real();
+        let mut found = (0, 0, 0);
+        for j in 0..MAP.len() as i32 {
+            for i in 0..MAP[0].len() as i32 {
+                if !present(i, j) || use_of(&sizes, i, j) != Use::Yard {
+                    continue;
+                }
+                match cell(i, j) {
+                    b'Y' => match tannery(&sizes, i, j) {
+                        Tannery::Pits => {
+                            assert!(!present(i, j + 1), "pits at {i} {j} have no open quay");
+                            found.0 += 1;
+                        }
+                        Tannery::Vats => found.1 += 1,
+                        Tannery::Hides => {}
+                    },
+                    b'F' if glass(&sizes, i, j) => found.2 += 1,
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(found, (3, 4, 2), "yards of pits, of vats, of glass sheds");
     }
 
     #[test]

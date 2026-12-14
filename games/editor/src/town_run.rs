@@ -60,7 +60,9 @@ pub fn wrap(name: &str) -> Wrap {
         }
         "basket" | "cask" | "casks" | "crate_empty" | "lotus_crate" | "planter_box"
         | "garden_planter" | "rice_sack" | "rice_sack_open" | "rain_jar" | "fish_baskets"
-        | "cargo_boat" | "skiff" | "statue" | "laurel_statue" | "handcart" => Wrap::Hull,
+        | "cargo_boat" | "skiff" | "statue" | "laurel_statue" | "handcart" | "tan_vat" => {
+            Wrap::Hull
+        }
         _ => Wrap::Pieces,
     }
 }

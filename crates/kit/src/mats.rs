@@ -69,6 +69,9 @@ pub enum Mat {
     Duckweed,
     Scum,
     Slick,
+    // Added with the tannery: what stands in its pits and runs in its flumes.
+    Liquor,
+    LimeMilk,
 }
 
 impl Mat {
@@ -83,6 +86,8 @@ impl Mat {
                 | Mat::Duckweed
                 | Mat::Scum
                 | Mat::Slick
+                | Mat::Liquor
+                | Mat::LimeMilk
         )
     }
 
@@ -103,7 +108,7 @@ impl Mat {
             Soil | Gravel => "dirt",
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
             | Duckweed => "leaves",
-            Water | DarkWater | Scum | Slick => "water",
+            Water | DarkWater | Scum | Slick | Liquor | LimeMilk => "water",
             Ember | Flame | Apple => "default",
         }
     }
@@ -275,5 +280,9 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::Scum => hex(0x4e4c3a).with_roughness(0.75),
         // Oil on the water: nearly black, and a mirror to the sky.
         Mat::Slick => hex(0x1b1a1e).with_roughness(0.07).with_metallic(0.55),
+        // Oak-bark tan liquor: strong tea in a pit, still enough to mirror the sky.
+        Mat::Liquor => hex(0x2b1a0d).with_roughness(0.08),
+        // Milk of lime, where the hides lose their hair: grey-white and dull.
+        Mat::LimeMilk => hex(0x8f8c7c).with_roughness(0.35),
     }
 }
