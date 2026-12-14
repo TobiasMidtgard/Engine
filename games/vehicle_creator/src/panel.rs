@@ -303,7 +303,12 @@ pub(crate) fn slider(label: &str, bind: String, min: f32, max: f32, step: f32, u
 }
 
 /// `fl`: the flight's air-start height and speed choices.
-fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab) -> Vec<El> {
+fn left_content(
+    ui: &CreatorUi,
+    ed: &Editor,
+    fl: (usize, usize, usize, bool, bool),
+    lab: &TunnelLab,
+) -> Vec<El> {
     let mut out = Vec::new();
     if ui.examples {
         out.push(heading("Example craft"));
@@ -365,6 +370,8 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
                         (
                             if *h == 0.0 {
                                 "Runway".to_string()
+                            } else if *h >= 5000.0 {
+                                format!("{:.1} km up", h / 1000.0)
                             } else {
                                 format!("{h:.0} m up")
                             },
@@ -382,6 +389,31 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
                         )
                     },
                 )));
+                out.push(heading("The air"));
+                out.extend(chips(crate::vapour::HUMIDITY_ORDER.iter().map(|&i| {
+                    let (name, rh) = crate::vapour::HUMIDITY[i];
+                    (
+                        format!("{name} ({:.0}%)", rh * 100.0),
+                        format!("vc.humid:{i}"),
+                        fl.2 == i,
+                    )
+                })));
+                out.extend(chips(
+                    [
+                        ("Airshow smoke".to_string(), "vc.smoke".to_string(), fl.3),
+                        (
+                            "Lift and drag arrows".to_string(),
+                            "vc.arrows".to_string(),
+                            !fl.4,
+                        ),
+                    ]
+                    .into_iter(),
+                ));
+                out.push(crate::sections::caption(
+                    "In humid air a hard pull draws white threads from the wingtips (the \
+                     vortex cores cool below the dew point) and a sheet of cloud over the \
+                     wings. Above about 8 km the jets leave contrails.",
+                ));
             }
             out.push(heading("New design"));
             out.extend(chips(
@@ -982,6 +1014,23 @@ pub fn act(world: &mut World, action: &str) {
             let mut f = world.resource_mut::<crate::flight::Flight>();
             f.jump = !f.jump;
             f.crash &= !f.jump;
+            return;
+        }
+        if verb == "humid" || verb == "smoke" || verb == "arrows" {
+            {
+                let mut f = world.resource_mut::<crate::flight::Flight>();
+                if verb == "humid" {
+                    f.humidity = arg
+                        .parse::<usize>()
+                        .unwrap_or(0)
+                        .min(crate::vapour::HUMIDITY.len() - 1);
+                } else if verb == "smoke" {
+                    f.smoke = !f.smoke;
+                } else {
+                    f.hide_arrows = !f.hide_arrows;
+                }
+            }
+            world.resource_mut::<CreatorUi>().shown.0 = 0;
             return;
         }
         if verb == "airstart" || verb == "airspeed" {
@@ -1669,7 +1718,17 @@ pub fn sync(world: &mut World) {
         let (flight, fdata) = {
             let f = world.resource::<crate::flight::Flight>();
             if f.active() {
-                (f.readout.clone(), f.data.clone())
+                let air = world
+                    .get_resource::<crate::vapour::AirNow>()
+                    .map_or(String::new(), |a| a.line.clone());
+                let data = if air.is_empty() {
+                    f.data.clone()
+                } else if f.data.is_empty() {
+                    air
+                } else {
+                    format!("{} · {air}", f.data)
+                };
+                (f.readout.clone(), data)
             } else {
                 (String::new(), String::new())
             }
@@ -1767,7 +1826,7 @@ pub fn sync(world: &mut World) {
         }
         let fl = {
             let f = world.resource::<crate::flight::Flight>();
-            (f.air_start, f.air_speed)
+            (f.air_start, f.air_speed, f.humidity, f.smoke, f.hide_arrows)
         };
         world.resource_mut::<CreatorUi>().mission.plan();
         let lc = left_content(

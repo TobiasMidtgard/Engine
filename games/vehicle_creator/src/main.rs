@@ -34,6 +34,7 @@ mod shape;
 mod shots;
 mod structure;
 mod tunnel;
+mod vapour;
 
 use engine::prelude::*;
 
@@ -66,6 +67,7 @@ fn main() {
         ))
         .insert_resource(editor::Editor::new(&start))
         .init_resource::<flight::Flight>()
+        .init_resource::<vapour::AirNow>()
         .init_resource::<tunnel::TunnelLab>()
         .add_systems(Startup, (hangar::setup, ground::setup))
         .add_systems(
@@ -73,6 +75,7 @@ fn main() {
             (
                 flight::pilot,
                 breakup::breakup,
+                vapour::vapour,
                 flight::road_system,
                 flight::force_arrows,
                 editor::rebuild,

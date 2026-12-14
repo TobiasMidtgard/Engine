@@ -73,6 +73,12 @@ pub struct Flight {
     pub pull: bool,
     /// The load factor the airframe broke at, if it has.
     pub broke: Option<f32>,
+    /// The air's humidity: an index into [`crate::vapour::HUMIDITY`] (0 = fair).
+    pub humidity: usize,
+    /// Airshow smoke from the wingtips.
+    pub smoke: bool,
+    /// The lift and drag arrows are hidden.
+    pub hide_arrows: bool,
 }
 
 /// Test roads: name, wetness, standing water (m), snow (m), air temperature (°C).
@@ -97,7 +103,7 @@ const KICKER_LEN: f32 = 10.8;
 const KICKER_DEG: f32 = 13.0;
 
 /// Air-start heights above the runway, m (0 = take off from the runway).
-pub const AIR_STARTS: [f32; 4] = [0.0, 150.0, 600.0, 2000.0];
+pub const AIR_STARTS: [f32; 5] = [0.0, 150.0, 600.0, 2000.0, 10_500.0];
 
 /// Air-start speeds as multiples of the clean stall speed, with their names.
 pub const AIR_SPEEDS: [(f32, &str); 3] = [(1.3, "Slow"), (1.8, "Cruise"), (2.6, "Fast")];
@@ -123,6 +129,10 @@ pub fn toggle(world: &mut World) {
 }
 
 pub fn start(world: &mut World) {
+    let (humidity, smoke, hide_arrows) = {
+        let f = world.resource::<Flight>();
+        (f.humidity, f.smoke, f.hide_arrows)
+    };
     let (manual, air_start, air_speed, road, crash, jump, pull) = {
         let f = world.resource::<Flight>();
         (
@@ -246,6 +256,9 @@ pub fn start(world: &mut World) {
         report: Vec::new(),
         pull: pull && design.kind == CraftKind::Plane,
         broke: None,
+        humidity,
+        smoke,
+        hide_arrows,
     };
     let what = if pull && design.kind == CraftKind::Plane {
         "pull-up test: the stick hauled back until something gives"
@@ -481,6 +494,10 @@ pub fn stop(world: &mut World) {
             f.report.clone(),
         )
     };
+    let (humidity, smoke, hide_arrows) = {
+        let f = world.resource::<Flight>();
+        (f.humidity, f.smoke, f.hide_arrows)
+    };
     let mut report = report;
     if report.is_empty() {
         // An aircraft's report: what broke in the air.
@@ -495,6 +512,9 @@ pub fn stop(world: &mut World) {
         jump,
         pull,
         report,
+        humidity,
+        smoke,
+        hide_arrows,
         ..Flight::default()
     };
     let mut ed = world.resource_mut::<Editor>();
@@ -1072,7 +1092,10 @@ pub fn force_arrows(
     mut arrows: Query<(Entity, &mut Transform), With<ForceArrows>>,
     mut meshes: ResMut<Assets<Mesh>>,
 ) {
-    let found = flight.body.and_then(|b| bodies.get(b).ok());
+    let found = flight
+        .body
+        .filter(|_| !flight.hide_arrows)
+        .and_then(|b| bodies.get(b).ok());
     let Some((tf, aircraft)) = found else {
         for (e, _) in &arrows {
             commands.entity(e).despawn();

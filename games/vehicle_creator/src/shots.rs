@@ -537,6 +537,20 @@ pub fn fly_shots(world: &mut World) {
             if let Some(i) = arg("--air-speed").and_then(|a| a.parse().ok()) {
                 world.resource_mut::<crate::flight::Flight>().air_speed = i;
             }
+            // `--humid <name>`: the air's humidity; `--smoke`: airshow smoke from the tips.
+            if let Some(h) = arg("--humid").and_then(|n| {
+                crate::vapour::HUMIDITY
+                    .iter()
+                    .position(|(name, _)| name.eq_ignore_ascii_case(&n))
+            }) {
+                world.resource_mut::<crate::flight::Flight>().humidity = h;
+            }
+            if std::env::args().any(|a| a == "--smoke") {
+                world.resource_mut::<crate::flight::Flight>().smoke = true;
+            }
+            if std::env::args().any(|a| a == "--no-arrows") {
+                world.resource_mut::<crate::flight::Flight>().hide_arrows = true;
+            }
             if std::env::args().any(|a| a == "--pull") {
                 let mut f = world.resource_mut::<crate::flight::Flight>();
                 f.pull = true;
