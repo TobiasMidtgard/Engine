@@ -1678,9 +1678,11 @@ fn step_one(
         out.noise(b.entity, b.pos, 5.0);
         return vh + up * launch.max(v.dot(up));
     }
-    // (An obstacle about to be vaulted isn't climbed onto or caught.)
+    // (An obstacle about to be vaulted isn't climbed onto or caught; nor is the post a
+    // rope is made fast to, by one who has just stepped down off the rope's end.)
     if p.mantle
         && !vault_ahead
+        && m.grab_cooldown <= 0.0
         && let Some(mt) = find_ledge(p, b, probe, v, wish)
     {
         m.mantle = Some(mt);
@@ -3294,6 +3296,59 @@ pub(crate) fn step_off_rope(
     let toward = flat(toward, up).normalize_or(m.facing);
     let right = toward.cross(up);
     step_onto(m, p, b, probe, &[toward, right, -right, -toward], out)
+}
+
+/// A top at the shins is stepped up onto from a line this far over the feet, m.
+const MET_STEP: f32 = 1.1;
+
+/// Brought by a line (a zip line ridden, a rope walked) up against `hit`, going `toward`:
+/// set down on its top where that is a step over the feet, else pulled up onto a ledge in
+/// reach of the hands, else holding on to its face. Returns the velocity, or `None` when it
+/// offers none of these.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn onto_met(
+    m: &mut Mover,
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    hit: &Hit,
+    toward: Vec3,
+    v: Vec3,
+    out: &mut Outputs,
+) -> Option<Vec3> {
+    let up = b.up;
+    let floor = if probe.built(hit) {
+        p.max_slope_deg.to_radians().cos() + 0.007
+    } else {
+        b.stands()
+    };
+    // Its top at the shins (the edge of the roof the line ends on): the feet are lifted
+    // over it.
+    let inward = (-flat(hit.normal, up)).try_normalize().unwrap_or(toward);
+    let feet = b.feet();
+    let over = hit.point + (inward * 0.35).as_dvec3();
+    let over = over + (up * (MET_STEP - (hit.point - feet).as_vec3().dot(up))).as_dvec3();
+    let top = probe
+        .ray(over, -up, MET_STEP + 0.4)
+        .filter(|h| h.distance > 0.0 && h.normal.dot(up) >= floor)
+        .filter(|h| {
+            probe
+                .ray(h.point + (up * 0.1).as_dvec3(), up, b.height - 0.1)
+                .is_none()
+        });
+    if let Some(top) = top {
+        let (g_up, g_down) = (b.g * p.rise_gravity, b.g * p.fall_gravity);
+        let arc = crate::target::solve(feet, top.point, up, g_up, g_down, 0.25);
+        m.air_cap = flat(arc.v0, up).length();
+        return Some(arc.v0);
+    }
+    if let Some(v) = step_onto(m, p, b, probe, &[toward], out) {
+        return Some(v);
+    }
+    if p.wall_climb {
+        return crate::wallclimb::catch(m, b, probe, hit.point, hit.normal, hit.entity, v, out);
+    }
+    None
 }
 
 /// A ledge in reach of the hands one of `ways` (the first that has one): the mantle onto it.

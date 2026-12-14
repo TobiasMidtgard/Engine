@@ -1,8 +1,10 @@
 //! Lines to walk with balance: beams, railings, tightropes, branches (Tomb Raider's rope walks,
 //! Assassin's Creed's beams).
 //!
-//! - **Getting on**: a targeted leap, falling onto the line within [`CAPTURE`] of it, or
-//!   walking onto it from its end.
+//! - **Getting on**: a targeted leap (a rope at the head over a crow's nest), falling onto
+//!   the line within [`CAPTURE`] of it, or walking onto it where it leaves the floor: from
+//!   its end at a roof's edge (a step beside it will do), or where a rope made fast in a
+//!   roof comes up out of the slope.
 //! - **Walking**: the stick along the line walks it; across does nothing. The speed is
 //!   capped by how narrow it is ([`speed_cap`]): a beam is run, a railing walked briskly, a
 //!   rope stepped carefully (sprint held a little faster).
@@ -12,7 +14,10 @@
 //! - **The line moves**: a cable or a branch gives under the walker and bounces on landing
 //!   ([`LineWalk::load`]), the cable sagging where the walker stands.
 //! - **Exits**: jump leaps (to a target, or on along the line), crouch drops to hang from it
-//!   (a bar: see [`crate::bar`]), walking off an end onto ground steps off.
+//!   (a bar: see [`crate::bar`]), walking off an end onto ground steps off, off an end over a
+//!   floor (a crow's nest under the mast the rope is made fast to) steps down onto it, and
+//!   on into a house the rope is made fast in steps up onto its roof, pulls up onto it or
+//!   takes hold of its wall.
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
@@ -28,6 +33,16 @@ use crate::traverse::{Element, ElementKind, Input, follow, nearest_on_segment};
 pub const CAPTURE: f32 = 0.4;
 /// How quickly the walking speed changes, m/s².
 const ACCEL: f32 = 9.0;
+/// A line is stepped onto from the floor its end is made fast to from this far beside the
+/// end, m.
+const STEP_ON: f32 = 0.6;
+/// A line that leaves the floor is walked onto from this far beside it, m.
+const BESIDE: f32 = 0.3;
+/// Walking a line into a wall or a roof's edge, the walker deals with it from this far
+/// before the body touches it, m.
+const MET: f32 = 0.25;
+/// ... when the line goes on this far into it, m.
+const MET_DEEP: f32 = 0.4;
 /// Walking off the end of a line steps down onto a floor up to this far below it, m.
 const STEP_DOWN: f32 = 2.4;
 
@@ -178,14 +193,31 @@ pub(crate) fn capture(
         let side = flat(d, up).length();
         let _ = on;
         if grounded {
-            // Walking onto it from an end: in line with it, stepping along it.
+            // Walking onto it where it leaves the floor walked (from its end at a roof's
+            // edge, or where a rope made fast in a roof comes up out of the slope): in line
+            // with it or a step beside its end, going out along it, the floor falling away
+            // under it a step on.
             let dir = e.dir(Vec3::X);
-            let near_end = s < 0.6 || s > len - 0.6;
-            let along = flat(wish, up).dot(dir).abs();
-            if near_end && side < 0.25 && above.abs() < 0.35 && along > 0.7 {
+            let along = flat(wish, up).dot(dir);
+            let at_end = (s < 0.6 && along > 0.0) || (s > len - 0.6 && along < 0.0);
+            let leaves = || {
+                let ahead = s + along.signum() * 1.0f32.min(len * 0.5);
+                let at = e.top_at(ahead, e.rest_sag(ahead), up);
+                probe.ray(at + (up * 0.3).as_dvec3(), -up, 0.9).is_none()
+            };
+            if above.abs() < 0.35
+                && along.abs() > 0.7
+                && (side < BESIDE || (at_end && side < STEP_ON))
+                && leaves()
+            {
                 return Some(land(m, b, &e, s, flat(v, up), out));
             }
         } else if side < CAPTURE && (-0.25..0.5).contains(&above) {
+            // (One who has just stepped down off a line's end is not put on the next line
+            // made fast to the same post.)
+            if m.grab_cooldown > 0.0 && (s < 0.6 || s > len - 0.6) {
+                continue;
+            }
             return Some(land(m, b, &e, s, v, out));
         }
     }
@@ -260,6 +292,44 @@ pub(crate) fn step(
     w.speed += (want - w.speed).clamp(-ACCEL * dt, ACCEL * dt);
     if w.speed.abs() > 0.3 {
         w.heading = w.speed.signum();
+    }
+    // The line runs into something (the house it is made fast in, a wall under the eaves):
+    // one who walks on into it steps onto what is over it, pulls up onto it or takes hold
+    // of it; a roof met with the feet is walked.
+    if push * w.speed.signum() > 0.5 && w.speed.abs() > 0.3 && w.secs > 0.3 {
+        let toward = flat(dir * w.speed.signum(), up).normalize_or_zero();
+        let look = b.radius + MET;
+        let left = if w.speed > 0.0 { len - w.s } else { w.s };
+        let met = [0.25 - b.height * 0.5, 0.0, b.height * 0.5 - 0.2]
+            .into_iter()
+            .filter_map(|h| Some((h, probe.ray(b.pos + (up * h).as_dvec3(), toward, look)?)))
+            .filter(|(_, h)| h.distance > 0.0 && h.normal.dot(toward) < -0.2)
+            // (Not the post the line is made fast to at its end: there it is stepped off.)
+            .filter(|(_, h)| h.distance + MET_DEEP < left)
+            .min_by(|a, c| a.1.distance.total_cmp(&c.1.distance));
+        if let Some((height, hit)) = met {
+            let floor = if probe.built(&hit) {
+                p.max_slope_deg.to_radians().cos() + 0.007
+            } else {
+                b.stands()
+            };
+            let (line, last, cooldown) = (m.line, m.elem_last, m.elem_cooldown);
+            crate::traverse::let_go(m, Some(w.element), 0.6);
+            if hit.normal.dot(up) >= floor && height < 0.0 {
+                m.set_mode(LocomotionMode::Walk);
+                return moving;
+            }
+            m.grab_cooldown = 0.0;
+            if let Some(v) = crate::locomotion::onto_met(m, p, b, probe, &hit, toward, moving, out)
+            {
+                out.trigger(b.entity, "step_off");
+                return v;
+            }
+            // Nothing to be had of it: stopped before it, still on the line.
+            (m.line, m.elem_last, m.elem_cooldown) = (line, last, cooldown);
+            m.set_mode(LocomotionMode::Walk);
+            w.speed = 0.0;
+        }
     }
     w.s += w.speed * dt;
     if w.s < 0.0 || w.s > len {

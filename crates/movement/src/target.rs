@@ -37,6 +37,8 @@ pub const GROUND_CONE: f32 = 0.45;
 /// Lowest and highest target below and above the feet, m.
 pub const BELOW: f32 = 12.0;
 pub const ABOVE: f32 = 3.0;
+/// The lowest an arc up to something peaks over it, m (see [`extra_for`] for the usual).
+const LOW_EXTRA: f32 = 0.12;
 /// Fastest the stick may build a launch above what the body has, as a multiple.
 const SPEED_SLACK: f32 = 1.15;
 /// Launch speed a perch, bar, pole or line adds to a standstill, m/s.
@@ -363,7 +365,16 @@ pub(crate) fn pick(
         if dist > 0.8 && stick < want.cone.cos() {
             continue;
         }
-        let (extra, arc) = clear_arc(probe, b.pos, to, up, g_up, g_down, extra_for(dist, dy));
+        let (mut extra, mut arc) =
+            clear_arc(probe, b.pos, to, up, g_up, g_down, extra_for(dist, dy));
+        // Something a full jump only just reaches (a rope at the head over a crow's nest's
+        // floor): a flatter arc that only just tops it.
+        if dy > 0.0 && arc.v0.dot(up) > vy_max {
+            let low = solve(b.pos, to, up, g_up, g_down, LOW_EXTRA);
+            if low.v0.dot(up) <= vy_max {
+                (extra, arc) = (LOW_EXTRA, low);
+            }
+        }
         let vy = arc.v0.dot(up);
         let need = flat(arc.v0, up).length();
         if need > vmax || vy > vy_max {

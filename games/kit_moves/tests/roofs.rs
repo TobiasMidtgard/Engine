@@ -377,6 +377,29 @@ fn a_look_round_the_town() {
         }
         return;
     }
+    // `ROOF_ROPES` "Tightrope" (or "Beam", "Rail", "Clothesline"): every such line of the
+    // town walked from each end, a line each (`ROOF_ROPE` "k": that one alone, with what
+    // happened).
+    if let Ok(kind) = std::env::var("ROOF_ROPES") {
+        let only: Option<usize> = std::env::var("ROOF_ROPE").ok().and_then(|v| v.parse().ok());
+        for (k, e) in slice.elements.iter().enumerate() {
+            if format!("{:?}", e.mark.kind) != kind || only.is_some_and(|o| o != k) {
+                continue;
+            }
+            for back in [false, true] {
+                let w = walk(k, back);
+                println!(
+                    "rope {k:4} {}: {}",
+                    if back { "back" } else { "out " },
+                    w.line
+                );
+                if only.is_some() {
+                    println!("{}", w.log);
+                }
+            }
+        }
+        return;
+    }
     let mut app = town(at, 70.0).unwrap();
     if n.len() == 2 {
         at.y = top(&app, at.x, at.z) + 0.95;
@@ -760,6 +783,157 @@ fn ride(k: usize) -> Ride {
     }
 }
 
+/// How a walk over a rope went.
+#[derive(Default)]
+struct Walk {
+    /// The pilot got onto the rope, and off it at the far end onto something to stand on.
+    across: bool,
+    line: String,
+    log: String,
+}
+
+/// Rope `k` of the town (the `k`th element of a kind that is walked) walked from one end
+/// (`back`: from its far end) by a pilot who stands by that end, holds the stick along it
+/// and jumps where it has stopped, as a player does.
+fn walk(k: usize, back: bool) -> Walk {
+    let e = &slice().unwrap().elements[k];
+    let rot = Quat::from_array(e.frame.rot);
+    let at = |p: Vec3| e.frame.at() + (rot * (p * Vec3::from_array(e.frame.scale))).as_dvec3();
+    let (a, b) = (at(e.mark.a), at(e.mark.b));
+    let (from, to) = if back { (b, a) } else { (a, b) };
+    let way = Vec3::new((to.x - from.x) as f32, 0.0, (to.z - from.z) as f32).normalize();
+    let span = level(from, to);
+    let Some(mut app) = town((from + to) * 0.5, span * 0.5 + 30.0) else {
+        return Walk::default();
+    };
+    // Somewhere to stand by its end: beside it a little along (a nest's floor round its
+    // mast), behind it, or under it.
+    let side = Vec3::new(-way.z, 0.0, way.x);
+    let stand = [
+        (0.5, 0.5),
+        (0.5, -0.5),
+        (-0.6, 0.0),
+        (-1.0, 0.0),
+        (-0.3, 0.0),
+        (-1.5, 0.0),
+        (0.3, 0.0),
+        (0.8, 0.0),
+    ]
+    .into_iter()
+    .find_map(|(d, s)| {
+        let p = from + (way * d + side * s).as_dvec3() + DVec3::Y * 0.6;
+        under(&app, p, 4.0).filter(|h| h.distance > 0.3 && h.normal.y > 0.52)
+    });
+    // A rope made fast in a house (its end in the roof's body or under the eaves): how far
+    // along it comes out into the open, and the roof over it a step before that.
+    let open = |app: &App, from: DVec3, to: DVec3| {
+        (0..(span / 0.25) as usize)
+            .map(|i| i as f64 * 0.25)
+            .find(|s| {
+                let p = from.lerp(to, s / span);
+                top(app, p.x, p.z) < p.y + 0.2
+            })
+            .unwrap_or(0.0)
+    };
+    let (out, into) = (open(&app, from, to), open(&app, to, from));
+    let stand = if out > 0.3 {
+        [0.8, 0.5, 1.2, 1.6, 0.3].into_iter().find_map(|d| {
+            let p = from.lerp(to, (out - d) / span);
+            under(&app, DVec3::new(p.x, p.y + 4.0, p.z), 6.0).filter(|h| h.normal.y > 0.52)
+        })
+    } else {
+        stand
+    };
+    let Some(stand) = stand else {
+        return Walk {
+            line: format!("span {span:.0} m: nowhere to stand by its end at {from:.1?}"),
+            ..Walk::default()
+        };
+    };
+    // (A rope at the head over the floor is got onto with a held jump toward it.)
+    let high = from.lerp(to, out / span).y - stand.point.y > 0.6;
+    let pilot = pilot(&mut app, stand.point + DVec3::Y * 0.905);
+    let leg = Leg {
+        stick: way,
+        secs: DT,
+        ..Leg::default()
+    };
+    let secs = span / 1.5 + 6.0;
+    let (mut t, mut on, mut on_secs, mut still, mut jump) = (0.0, false, 0.0, 0.0, 0.0);
+    let mut was = pos(&app, pilot);
+    let mut log = format!(
+        "stood at {:.2} {:.2} {:.2}, {} after 0.3 s at {:.2} {:.2} {:.2}",
+        stand.point.x,
+        stand.point.y,
+        stand.point.z,
+        held(&mover(&app, pilot)),
+        was.x,
+        was.y - 0.95,
+        was.z
+    );
+    let mut step = 0;
+    let across = loop {
+        let hold = Leg {
+            jump: jump > 0.0 || (high && !on && t < 1.2),
+            ..leg
+        };
+        // (play() holds a leg's jump for its first 0.2 s: one step at a time here.)
+        let l = play(&mut app, pilot, &[hold], 1);
+        if step % 6 == 0 {
+            log.push_str(&l.replace('\n', &format!("\n{t:5.2}+")));
+        }
+        step += 1;
+        t += DT;
+        jump -= DT;
+        let (now, m) = (pos(&app, pilot), mover(&app, pilot));
+        if m.line.is_some() {
+            on = true;
+            on_secs += DT;
+        }
+        still = if now.distance(was) < 0.6 * DT {
+            still + DT
+        } else {
+            0.0
+        };
+        was = now;
+        // Stopped on the way (under the rope at its start): a jump. (Not at its far end:
+        // there the pilot steps down by itself.)
+        if still > 0.33 && jump < -0.3 && (level(now, to) > 1.5 || into > 0.3) {
+            jump = 0.2;
+            log.push_str(" JUMP");
+        }
+        let near = level(now, to) < 2.0 || (now - from).dot(way.as_dvec3()) > span - into - 0.5;
+        if on && m.line.is_none() && m.grounded && near {
+            break true;
+        }
+        if now.y < from.y.min(to.y) - 4.0 || t > secs {
+            break false;
+        }
+    };
+    let (end, m) = (pos(&app, pilot), mover(&app, pilot));
+    let line = format!(
+        "span {span:3.0} (in the open from {out:.1} to {:.1}) rise {:4.1} from {:4.1} over the floor: {} {:4.1} s on it, {} after {t:4.1} s: {} at {:5.1} up, {:4.1} m from its end [{:.1} {:.1} {:.1} / {:.1} {:.1} {:.1} / {:.1} {:.1}]",
+        span - into,
+        to.y - from.y,
+        from.y - stand.point.y,
+        if on { "walked" } else { "NEVER ON IT," },
+        on_secs,
+        if across { "across" } else { "NOT ACROSS" },
+        held(&m),
+        end.y - 0.95,
+        level(end, to),
+        from.x,
+        from.y,
+        from.z,
+        to.x,
+        to.y,
+        to.z,
+        end.x,
+        end.z,
+    );
+    Walk { across, line, log }
+}
+
 /// A pilot on whatever is highest at a place, sprinting one way for `secs`, jumping at
 /// edges and wherever stopped: where it ended, the highest its feet were, how often it was
 /// stopped, and what happened.
@@ -804,6 +978,39 @@ fn every_zip_line_of_the_town_is_taken_at_its_high_end_and_sets_its_rider_down()
         let reached = STRUNG_THROUGH.contains(&k) || r.short < 6.0;
         if !(r.caught && r.meant && reached && r.up > 2.3 && r.held != "air") {
             bad.push(format!("zip {k}: {}", r.line));
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Ropes the town has strung through a house on their way: the walk ends on that house.
+const ROPES_STRUNG_THROUGH: [usize; 1] = [2394];
+
+#[test]
+fn every_rope_of_the_town_is_walked_from_end_to_end_both_ways() {
+    let Some(slice) = slice() else {
+        return;
+    };
+    // From mast to mast (the rope at the head of one who stands in the nest: leapt onto,
+    // and at its end stepped down off into the far nest), from roof to roof (made fast in
+    // the roofs: walked onto where it leaves one, and off it onto the other's eaves), and
+    // the low ropes over the decks.
+    let mut bad = Vec::new();
+    for (k, e) in slice.elements.iter().enumerate() {
+        if e.mark.kind != engine_movement::ElementKind::Tightrope
+            || ROPES_STRUNG_THROUGH.contains(&k)
+        {
+            continue;
+        }
+        for back in [false, true] {
+            let w = walk(k, back);
+            if !w.across {
+                bad.push(format!(
+                    "rope {k} {}: {}",
+                    if back { "back" } else { "out" },
+                    w.line
+                ));
+            }
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));

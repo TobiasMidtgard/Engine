@@ -74,8 +74,10 @@ const HOP_UNDER: f32 = 0.3;
 const JUMP_GRAB: f32 = 1.0;
 /// A cable is jumped at beside a line to walk when it lies along the stick within this
 /// (of the cosine) as well as the line does.
-const ALIGN_SLACK: f32 = 0.005;
+const ALIGN_SLACK: f32 = 0.0005;
 const JUMP_GRAB_SECS: f32 = 0.25;
+/// A line is caught out of the air by a body this long off the ground, s.
+const AIR_BEFORE_CATCH: f32 = 0.05;
 /// Of cables in reach of a jump, one that lies along the stick is taken over one this much
 /// nearer the hand that lies square to it, m.
 const ALIGN_WEIGHT: f32 = 2.0;
@@ -111,9 +113,6 @@ const ARRIVE_ROOM: f32 = 3.0;
 const ARRIVE_BRAKE: f32 = 14.0;
 const ARRIVE_SPEED: f32 = 3.5;
 const ARRIVE_HOP: f32 = 1.5;
-/// The top of what the feet would strike is hopped onto when it is no higher over them
-/// than this, m.
-const ARRIVE_STEP: f32 = 1.1;
 
 /// A zip line from this entity's translation (the near anchor) to `to` (the far anchor).
 #[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -251,6 +250,11 @@ pub(crate) fn step(
     }
     if m.zip.is_none() {
         if !p.zipline || grounded || m.zip_cooldown > 0.0 || m.grapple.is_some_and(|g| g.attached) {
+            return None;
+        }
+        // (Out of the air: not in the moment a body put down on a floor takes to stand on
+        // it, under a line at the height of its hands.)
+        if m.air_secs < AIR_BEFORE_CATCH {
             return None;
         }
         catch(m, p, b, probe, v, out)?;
@@ -525,9 +529,11 @@ pub(crate) fn hop_to(
                 let toward = dh / dist;
                 let along = cable.tangent(s).normalize_or_zero();
                 let way = downhill(&cable, s, dir.dot(along).signum(), v);
-                // Out along the line, the way it is ridden.
+                // Out along the line, the way it is ridden (and not beside a line to walk
+                // that lies along the stick better).
                 if toward.dot(dir) < HOP_CONE.cos()
                     || flat(along * way, up).normalize_or_zero().dot(toward) < 0.7
+                    || flat(along, up).normalize_or_zero().dot(dir).abs() + ALIGN_SLACK < rival
                 {
                     continue;
                 }
@@ -725,38 +731,9 @@ fn ride(
                 m.jumping = false;
                 m.air_cap = flat(slow, up).length();
                 let toward = flat(heading, up).normalize_or_zero();
-                // Its top at the shins (the edge of the roof the line ends on): the feet
-                // are lifted over it, and the rider is set down on it.
-                let inward = (-flat(hit.normal, up)).try_normalize().unwrap_or(toward);
-                let feet = b.pos - (up * (b.height * 0.5)).as_dvec3();
-                let over = hit.point + (inward * 0.35).as_dvec3();
-                let over =
-                    over + (up * (ARRIVE_STEP - (hit.point - feet).as_vec3().dot(up))).as_dvec3();
-                let top = probe
-                    .ray(over, -up, ARRIVE_STEP + 0.4)
-                    .filter(|h| h.distance > 0.0 && h.normal.dot(up) >= floor)
-                    .filter(|h| {
-                        probe
-                            .ray(h.point + (up * 0.1).as_dvec3(), up, b.height - 0.1)
-                            .is_none()
-                    });
-                if let Some(top) = top {
-                    let (g_up, g_down) = (b.g * p.rise_gravity, b.g * p.fall_gravity);
-                    let arc = crate::target::solve(feet, top.point, up, g_up, g_down, 0.25);
-                    m.air_cap = flat(arc.v0, up).length();
-                    return arc.v0;
-                }
-                if let Some(v) = crate::locomotion::step_onto(m, p, b, probe, &[toward], out) {
-                    return v;
-                }
-                if p.wall_climb
-                    && let Some(v) = crate::wallclimb::catch(
-                        m, b, probe, hit.point, hit.normal, hit.entity, slow, out,
-                    )
-                {
-                    return v;
-                }
-                return slow;
+                // Set down on its top, pulled up onto it, or holding on to it.
+                return crate::locomotion::onto_met(m, p, b, probe, &hit, toward, slow, out)
+                    .unwrap_or(slow);
             }
         }
     }

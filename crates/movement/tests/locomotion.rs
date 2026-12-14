@@ -8,6 +8,7 @@ mod support;
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_movement::prelude::*;
+use engine_movement::traverse::{ElementKind, TraversalElement};
 use engine_movement::zipline::Zipline;
 use engine_world::locomotion::{Climbable, LocomotionState, MoveIntent};
 use engine_world::physics::{CharacterController, Velocity};
@@ -1279,6 +1280,252 @@ fn a_line_that_ends_low_on_a_roof_sets_its_rider_down_on_the_roof() {
             fastest_near < 9.0,
             "{over} over the roof: braked for the wall: {fastest_near:.1} m/s"
         );
+    }
+}
+
+/// A mast `top` m tall at (x, z) with a crow's nest 2.4 m under its top: ropes and lines are
+/// made fast 0.8 m under the top, at the head of one who stands in the nest.
+fn mast(app: &mut App, x: f64, z: f64, top: f64) {
+    block(
+        app,
+        DVec3::new(x, top * 0.5, z),
+        Vec3::new(0.3, top as f32, 0.3),
+    );
+    block(
+        app,
+        DVec3::new(x, top - 2.45, z),
+        Vec3::new(1.75, 0.1, 1.75),
+    );
+}
+
+fn rope_between(app: &mut App, a: Vec3, b: Vec3) -> Entity {
+    app.world
+        .spawn((
+            Transform::default(),
+            TraversalElement::line(ElementKind::Tightrope, a, b, 0.06).with_sag(0.1),
+        ))
+        .id()
+}
+
+fn on_a_line(w: &World, c: Entity) -> Option<Entity> {
+    w.get::<Mover>(c).unwrap().line.map(|l| l.element)
+}
+
+#[test]
+fn a_rope_at_the_head_over_a_crow_s_nest_is_leapt_onto_and_walked_to_the_next_nest() {
+    let mut app = app();
+    mast(&mut app, 0.0, 0.0, 12.0);
+    mast(&mut app, 12.0, 0.0, 12.0);
+    let rope = rope_between(
+        &mut app,
+        Vec3::new(0.0, 11.2, 0.0),
+        Vec3::new(12.0, 11.2, 0.0),
+    );
+    // In the nest beside the mast, the rope at the head: a jump along it.
+    let c = character(
+        &mut app,
+        DVec3::new(0.5, 10.51, 0.5),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, c, |i| i.direction = Vec3::X);
+    tap_jump(&mut app, c);
+    run_until(&mut app, 1.5, |w| on_a_line(w, c).is_some());
+    let at = pos(&app, c);
+    assert_eq!(
+        on_a_line(&app.world, c),
+        Some(rope),
+        "on the rope: {at:.2?}"
+    );
+    // Walked to its end, and stepped down off it into the far nest: not up the mast's top.
+    let mut highest = 0.0f64;
+    run_until(&mut app, 9.0, |w| {
+        highest = highest.max(w.get::<Transform>(c).unwrap().translation.y);
+        let m = w.get::<Mover>(c).unwrap();
+        m.line.is_none() && m.grounded
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(
+        m.grounded && (at.y - 10.5).abs() < 0.1 && (at.x - 12.0).abs() < 0.9,
+        "in the far nest: {at:.2?} {:?}",
+        m.mode
+    );
+    assert!(highest < 12.4, "not over the mast's top: {highest:.2}");
+    assert_eq!(triggered(&app, c, "step_down"), 1);
+}
+
+#[test]
+fn stepping_down_where_two_ropes_meet_does_not_put_the_walker_on_the_other() {
+    let mut app = app();
+    mast(&mut app, 0.0, 0.0, 12.0);
+    mast(&mut app, 12.0, 0.0, 12.0);
+    mast(&mut app, 0.0, -12.0, 12.0);
+    let first = rope_between(
+        &mut app,
+        Vec3::new(0.0, 11.2, 0.0),
+        Vec3::new(12.0, 11.2, 0.0),
+    );
+    rope_between(
+        &mut app,
+        Vec3::new(12.0, 11.2, 0.0),
+        Vec3::new(0.0, 11.2, -12.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(0.5, 10.51, 0.5),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, c, |i| i.direction = Vec3::X);
+    tap_jump(&mut app, c);
+    run_until(&mut app, 1.5, |w| on_a_line(w, c).is_some());
+    assert_eq!(on_a_line(&app.world, c), Some(first));
+    let mut other = false;
+    run_until(&mut app, 9.0, |w| {
+        other |= on_a_line(w, c).is_some_and(|l| l != first);
+        let m = w.get::<Mover>(c).unwrap();
+        m.line.is_none() && m.grounded
+    });
+    // (And stays there with the stick still held.)
+    run_until(&mut app, 1.0, |w| {
+        other |= on_a_line(w, c).is_some();
+        false
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(!other, "never on the second rope");
+    assert!(
+        m.grounded && (at.y - 10.5).abs() < 0.1,
+        "in the nest the ropes meet over: {at:.2?} {:?}",
+        m.mode
+    );
+}
+
+#[test]
+fn of_a_rope_and_a_zip_line_from_one_mast_the_jump_takes_the_one_along_the_stick() {
+    // Both leave the mast's top 13 degrees apart, the zip line down, the rope level.
+    let along_zip = Vec3::new(23.0, 0.0, 5.4).normalize();
+    for (stick, rope_meant) in [(Vec3::X, true), (along_zip, false)] {
+        let mut app = app();
+        mast(&mut app, 0.0, 0.0, 12.0);
+        mast(&mut app, 17.0, 0.0, 12.0);
+        let rope = rope_between(
+            &mut app,
+            Vec3::new(0.0, 11.2, 0.0),
+            Vec3::new(17.0, 11.2, 0.0),
+        );
+        app.world.spawn((
+            Transform::from_translation(DVec3::new(0.0, 11.2, 0.0)),
+            Zipline {
+                to: Vec3::new(23.0, -3.0, 5.4),
+                sag: 0.3,
+                end_clear: 1.5,
+                exit_hop: 2.0,
+            },
+        ));
+        let c = character(
+            &mut app,
+            DVec3::new(0.5, 10.51, -0.5),
+            MovementProfile::pilot(),
+        );
+        run(&mut app, 0.3);
+        assert!(
+            mover(&app, c).zip.is_none(),
+            "nothing caught standing there"
+        );
+        intent(&mut app, c, |i| i.direction = stick);
+        tap_jump(&mut app, c);
+        run_until(&mut app, 1.5, |w| {
+            let m = w.get::<Mover>(c).unwrap();
+            m.line.is_some() || m.zip.is_some_and(|z| z.secs > 0.3)
+        });
+        let (m, at) = (mover(&app, c), pos(&app, c));
+        if rope_meant {
+            assert_eq!(
+                m.line.map(|l| l.element),
+                Some(rope),
+                "on the rope: {at:.2?}"
+            );
+            assert_eq!(triggered(&app, c, "zip_grab"), 0);
+        } else {
+            assert!(
+                m.zip.is_some() && m.line.is_none(),
+                "on the zip line: {at:.2?}"
+            );
+        }
+    }
+}
+
+/// Two flat roofs at 6 m, 12 m apart, and a rope between them made fast in both houses: a
+/// meter in from each wall, a hand under the near roof and half a meter under the far one.
+fn rope_from_roof_to_roof(app: &mut App) -> Entity {
+    block(app, DVec3::new(0.0, 3.0, 0.0), Vec3::new(6.0, 6.0, 6.0));
+    block(app, DVec3::new(18.0, 3.0, 0.0), Vec3::new(6.0, 6.0, 6.0));
+    rope_between(app, Vec3::new(2.0, 5.9, 0.0), Vec3::new(16.0, 5.5, 0.0))
+}
+
+#[test]
+fn a_rope_made_fast_in_two_houses_is_walked_from_one_roof_onto_the_other() {
+    let mut app = app();
+    let rope = rope_from_roof_to_roof(&mut app);
+    // Walking the roof out along the rope under it: onto it where the roof ends.
+    let c = character(
+        &mut app,
+        DVec3::new(0.5, 6.91, 0.2),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, c, |i| i.direction = Vec3::X);
+    run_until(&mut app, 2.0, |w| on_a_line(w, c).is_some());
+    let at = pos(&app, c);
+    assert_eq!(
+        on_a_line(&app.world, c),
+        Some(rope),
+        "on the rope: {at:.2?}"
+    );
+    assert!(at.x > 1.9 && at.x < 3.4, "at the roof's edge: {at:.2?}");
+    // And on into the far house's wall under its eaves: up onto its roof.
+    run_until(&mut app, 9.0, |w| {
+        let m = w.get::<Mover>(c).unwrap();
+        m.line.is_none() && m.grounded
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(
+        m.grounded && at.y > 6.8 && at.x > 14.9,
+        "on the far roof: {at:.2?} {:?}",
+        m.mode
+    );
+    assert_eq!(triggered(&app, c, "step_off"), 1);
+}
+
+#[test]
+fn a_rope_is_stepped_onto_from_a_step_beside_its_end_by_one_going_out_along_it() {
+    for (stick, on) in [(Vec3::X, true), (Vec3::NEG_X, false), (Vec3::Z, false)] {
+        let mut app = app();
+        block(
+            &mut app,
+            DVec3::new(0.0, 3.0, 0.0),
+            Vec3::new(6.0, 6.0, 6.0),
+        );
+        block(
+            &mut app,
+            DVec3::new(18.0, 3.0, 0.0),
+            Vec3::new(6.0, 6.0, 6.0),
+        );
+        rope_between(
+            &mut app,
+            Vec3::new(2.9, 6.0, 0.0),
+            Vec3::new(15.1, 6.0, 0.0),
+        );
+        let c = character(
+            &mut app,
+            DVec3::new(2.5, 6.91, 0.45),
+            MovementProfile::pilot(),
+        );
+        run(&mut app, 0.3);
+        assert!(mover(&app, c).line.is_none(), "not by standing near it");
+        intent(&mut app, c, |i| i.direction = stick);
+        run(&mut app, 0.1);
+        assert_eq!(mover(&app, c).line.is_some(), on, "stick {stick:?}");
     }
 }
 
