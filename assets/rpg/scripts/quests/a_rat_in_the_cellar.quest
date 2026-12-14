@@ -6,7 +6,7 @@
   "giver_title": "Innkeeper",
   "region": "the Valley",
   "summary": "The first job: clear a rat out of a tavern cellar in the Valley. It goes about as well as you would expect, and then a dying courier walks in.",
-  "start_when": "quest_done(\"valley_dawn\")",
+  "start_when": "quest_done(\"valley_dawn\") or $origin == \"raft_runner\" or $origin == \"lapsed_porter\" or $origin == \"pit_sweeper\" or $origin == \"hostel_child\" or $origin == \"washed_out_recruit\" or $origin == \"warren_gleaner\" or $origin == \"rookery_groom\" or $origin == \"quarry_hauler\" or $origin == \"pattern_tiler\" or $origin == \"colony_keepers_hand\" or $origin == \"lamplighter\" or $origin == \"dismissed_servant\"",
   "roles": [
     { "id": "innkeeper", "tag": "innkeeper", "optional": true }
   ],

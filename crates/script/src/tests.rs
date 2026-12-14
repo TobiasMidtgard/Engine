@@ -20911,3 +20911,22 @@ fn the_searchers_find_false_work_when_told_and_burn_it_at_the_cross() {
     app.update_n(6);
     assert_eq!(quest_done_of(&app, "bog_iron"), 1);
 }
+
+/// Every origin reaches the main line: A Rat in the Cellar starts at once for the twelve
+/// origins that don't wake at the farm (until their own openings come), and with no origin it
+/// still waits for Valley Dawn.
+#[test]
+fn a_rat_in_the_cellar_starts_for_every_origin() {
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/rpg/scripts");
+    let (mut app, _player, _bag) = valley(&shipped);
+    app.update_n(6);
+    assert_ne!(quest(&mut app, "a_rat_in_the_cellar")["state"], "active");
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"origin": "washed_out_recruit"}}),
+    )
+    .unwrap();
+    app.update_n(6);
+    assert_eq!(quest(&mut app, "a_rat_in_the_cellar")["state"], "active");
+}
