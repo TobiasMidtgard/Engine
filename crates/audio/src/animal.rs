@@ -295,6 +295,27 @@ const WHINNY: CallShape = CallShape {
     fall: 0.0,
 };
 
+/// A horse's nicker: a soft low throaty rumble through closed lips, pulsing (the greeting at
+/// the grazing or the feed; ~100 Hz with 10–20 Hz pulses, under a second).
+const NICKER: CallShape = CallShape {
+    secs: (0.5, 0.9),
+    pitch: &[(0.0, 115.0), (0.3, 125.0), (1.0, 90.0)],
+    jitter: 0.05,
+    vibrato: (0.0, 0.0),
+    tremolo: (15.0, 0.75),
+    formants: [(320.0, 2.5, 1.0), (750.0, 3.0, 0.45), (1_700.0, 4.0, 0.15)],
+    voiced: 0.75,
+    noise: 0.5,
+    sub: 0.3,
+    attack: 0.04,
+    release: 0.12,
+    repeats: (1, 2),
+    gap: (0.2, 0.4),
+    level: 0.06,
+    range_m: 50.0,
+    fall: 0.2,
+};
+
 const HUFF: CallShape = CallShape {
     secs: (0.15, 0.3),
     pitch: &[(0.0, 80.0), (1.0, 80.0)],
@@ -575,6 +596,10 @@ pub fn shape(species: &str, call: &str) -> (CallShape, f32) {
         ("wolf", "bark") => (BARK, 0.75),
         ("dog", "howl") => (HOWL, 1.15),
         ("rabbit" | "hare", "squeal" | "scream") => (SQUEAL, 1.3),
+        (_, "nicker") => (NICKER, 1.0),
+        // A fox's bark is a hoarse high yap; its scream a long raw shriek.
+        ("fox", "bark") => (BARK, 1.5),
+        ("fox", "scream" | "squeal") => (SQUEAL, 1.15),
         (_, "howl") => (HOWL, 1.0),
         (_, "growl" | "snarl") => (GROWL, 1.0),
         (_, "bark") => (BARK, 1.0),
@@ -1067,6 +1092,42 @@ mod tests {
         // And a snort is breath, with no pitch to it.
         let snort = render(&mut AnimalCallSound::new(FS, "deer", "snort", 0.0, 1.0, 5));
         assert!(rms(&snort) > 1e-3);
+    }
+
+    /// The NPC AI's horses, foxes, rabbits and the farmyard's birds each get their own call,
+    /// not the bark unknown calls fall back on (a fox's bark is a high one); all are sane, and
+    /// a horse's nicker is a low rumble.
+    #[test]
+    fn horses_foxes_and_the_farmyard_call_as_themselves() {
+        let calls = [
+            ("horse", "nicker"),
+            ("horse", "snort"),
+            ("horse", "whinny"),
+            ("horse", "squeal"),
+            ("fox", "scream"),
+            ("rabbit", "scream"),
+            ("rooster", "crow"),
+            ("hen", "cluck"),
+            ("hen", "cackle"),
+        ];
+        for (species, call) in calls {
+            let (shape, _) = shape(species, call);
+            let bark = shape.pitch == BARK.pitch && shape.formants == BARK.formants;
+            assert!(!bark, "{species} {call} is a bark");
+            let x = render(&mut AnimalCallSound::new(FS, species, call, 0.5, 1.0, 13));
+            let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            assert!(x.iter().all(|v| v.is_finite()));
+            assert!(peak > 0.005 && peak < 0.95, "{species} {call}: peak {peak}");
+        }
+        let (_, fox) = shape("fox", "bark");
+        assert!(fox > 1.3, "a fox barks high: {fox}");
+        let nicker = render(&mut AnimalCallSound::new(
+            FS, "horse", "nicker", 0.0, 1.0, 14,
+        ));
+        let whinny = render(&mut AnimalCallSound::new(
+            FS, "horse", "whinny", 0.0, 1.0, 14,
+        ));
+        assert!(pitch(&nicker, 300.0) < pitch(&whinny, 2_000.0) * 0.3);
     }
 
     /// Every bird's alarm is its own call, not the bark unknown calls fall back on; a duck's

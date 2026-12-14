@@ -40,17 +40,25 @@ use crate::{Audio, AudioCue, AudioSettings, PlayOptions, VoiceId};
 pub const BUSK_M: f64 = 45.0;
 /// At most this many shows heard at once (the nearest).
 const MOST_SHOWS: usize = 2;
-/// Punch lunges at the other puppet every this long, s (NPC AI's `puppet_place`).
+/// Punch lunges at the other puppet every this long, s: Animation's 10 s puppet loop
+/// (`puppet_hand`) thwacks at 3.35 s and 8.35 s; the show's time here runs 3 s behind it.
 pub const THWACK_EVERY_S: f64 = 5.0;
 /// The lunge's height, when the stick lands, s into each [`THWACK_EVERY_S`].
 const THWACK_AT_S: f64 = 0.35;
-/// The other puppet ducks out of sight every this long, s (NPC AI's `puppet_place`).
-pub const DUCK_EVERY_S: f64 = 9.0;
+/// The other puppet ducks out of sight once a loop (Animation's: down at 5.4 s, up by 7.2 s).
+pub const DUCK_EVERY_S: f64 = 10.0;
 /// It goes down at this, s into each [`DUCK_EVERY_S`], and is back up [`DUCK_S`] later.
-const DUCK_AT_S: f64 = 6.0;
-const DUCK_S: f64 = 1.6;
-/// One catch every this long, s (NPC AI's juggling `BEAT_S`).
+const DUCK_AT_S: f64 = 2.4;
+const DUCK_S: f64 = 1.8;
+/// One catch every this long, s (Animation's `JUGGLE_BEAT`).
 pub const BEAT_S: f64 = 0.23;
+/// The juggler's cascade clock (Animation's, in beats; it wraps every [`CASCADE_BEATS`]).
+pub const JUGGLE_CLOCK: &str = "juggle_clock";
+const CASCADE_BEATS: u32 = 6;
+/// The puppets' loop clock (Animation's, s into its 10 s loop), and how far behind it the
+/// show's time here runs.
+pub const PUPPETS_CLOCK: &str = "puppets_clock";
+const PUPPETS_LAG_S: f64 = 3.0;
 /// The juggling is laid out this many catches at a time.
 const CATCHES: f64 = 20.0;
 /// Each stretch of a show is laid out this long before it is heard, s.
@@ -867,14 +875,24 @@ pub(crate) fn busker_sounds(
     };
 
     // The shows playing, the nearest few.
-    let mut shows: Vec<(f64, Entity, Act, DVec3)> = Vec::new();
+    let mut shows: Vec<(f64, Entity, Act, DVec3, Option<f64>)> = Vec::new();
     for (who, p, gt) in &folk {
         let Some(act) = Act::of(p) else { continue };
         let at = gt.translation();
         know(&mut state.players, who, None);
         let d = at.distance(ears);
+        // The show's own time where Animation keeps a clock for it: the cascade's beats, the
+        // puppets' loop (the show's time here runs 3 s behind that loop).
+        let clock = match act {
+            Act::Juggling => (JUGGLE_CLOCK, BEAT_S, 0.0),
+            Act::Puppets => (PUPPETS_CLOCK, 1.0, PUPPETS_LAG_S),
+        };
+        let clock = p
+            .values
+            .contains_key(clock.0)
+            .then(|| f64::from(p.get(clock.0)) * clock.1 - clock.2);
         if running && d < BUSK_M {
-            shows.push((d, who, act, at));
+            shows.push((d, who, act, at, clock));
         }
     }
     shows.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -890,7 +908,7 @@ pub(crate) fn busker_sounds(
         }
         on
     });
-    for &(_, who, act, at) in &shows {
+    for &(_, who, act, at, clock) in &shows {
         let k = match state.playing.iter().position(|p| p.who == who) {
             Some(k) => k,
             None => {
@@ -922,7 +940,8 @@ pub(crate) fn busker_sounds(
                 let place = booth.map_or(at + DVec3::Y * PLAYBOARD_H, |(_, b)| {
                     b + DVec3::Y * PLAYBOARD_H
                 });
-                let s = puppet_stretch(fs, seed, t0, t1, &mut recordings, wait);
+                let off = clock.map_or(0.0, |c| (c - now).rem_euclid(DUCK_EVERY_S));
+                let s = puppet_stretch(fs, seed, t0 + off, t1 + off, &mut recordings, wait);
                 play(
                     &mut audio,
                     Box::new(s),
@@ -935,7 +954,12 @@ pub(crate) fn busker_sounds(
                 )
             }
             Act::Juggling => {
-                let s = juggle_stretch(fs, seed, t0, t1, &mut recordings, wait);
+                // On the cascade's clock where there is one: a catch as each beat comes round
+                // (the clock is in beats, and wraps every whole number of them).
+                let off = clock.map_or(0.0, |c| {
+                    (c - now).rem_euclid(BEAT_S * f64::from(CASCADE_BEATS))
+                });
+                let s = juggle_stretch(fs, seed, t0 + off, t1 + off, &mut recordings, wait);
                 play(
                     &mut audio,
                     Box::new(s),
