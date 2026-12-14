@@ -5577,7 +5577,10 @@ fn yardwork(models: &std::path::Path, out: &std::path::Path, width: u32, height:
                 gather_view
             } else {
                 let c = s.at(chopper);
-                (DVec3::new(-0.4, 1.6, -2.9), c + DVec3::new(0.0, 0.9, 0.0))
+                (
+                    c + DVec3::new(-3.2, 1.4, 2.6),
+                    c + DVec3::new(0.0, 1.0, 0.0),
+                )
             }
         } else {
             (DVec3::ZERO, DVec3::ZERO)
@@ -5611,7 +5614,10 @@ fn yardwork(models: &std::path::Path, out: &std::path::Path, width: u32, height:
                 ),
                 "carry" => {
                     let c = s.at(chopper);
-                    (DVec3::new(-0.4, 1.6, -2.9), c + DVec3::new(0.0, 0.9, 0.0))
+                    (
+                        c + DVec3::new(-3.2, 1.4, 2.6),
+                        c + DVec3::new(0.0, 1.0, 0.0),
+                    )
                 }
                 _ => wide,
             };
