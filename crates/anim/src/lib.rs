@@ -60,6 +60,7 @@ pub mod warp;
 pub mod water;
 pub mod wounds;
 pub mod xform;
+pub mod yardwork;
 
 pub use animator::{AnimationLibrary, Animator, AnimatorSettings, PoseEdit, SETTLE};
 pub use attach::{BoneAttachment, Hang};
@@ -244,6 +245,8 @@ impl Plugin for AnimationPlugin {
                     busk::ease_busk,
                     nip::play_nip,
                     nip::ease_nip,
+                    yardwork::play_yardwork,
+                    yardwork::ease_yardwork,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

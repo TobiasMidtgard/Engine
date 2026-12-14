@@ -635,13 +635,24 @@ pub(super) fn transitions() -> Vec<TransitionDef> {
         TransitionDef::new("move", LADDER, up(CLIMB), 0.25),
         TransitionDef::new(LADDER, "move", down(CLIMB), 0.3).inertialize(),
     ];
-    for (param, state, fade) in [
-        (HAMMER, HAMMERING, 0.4),
-        (HOE, HOEING, 0.4),
-        (LEAN, LEANING, 0.6),
-    ] {
+    for (param, state, fade) in [(HAMMER, HAMMERING, 0.4), (HOE, HOEING, 0.4)] {
         all.push(TransitionDef::new("move", state, up(param), fade));
         all.push(TransitionDef::new(state, "move", down(param), fade));
     }
+    // A lean with the besom in hand is on the besom (a layer, [`super::yardwork`]), not
+    // against a wall.
+    let broom = super::yardwork::BROOM;
+    all.push(TransitionDef::new(
+        "move",
+        LEANING,
+        Condition::All(vec![up(LEAN), down(broom)]),
+        0.6,
+    ));
+    all.push(TransitionDef::new(
+        LEANING,
+        "move",
+        Condition::Any(vec![down(LEAN), up(broom)]),
+        0.6,
+    ));
     all
 }

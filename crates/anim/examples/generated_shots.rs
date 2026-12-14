@@ -102,6 +102,12 @@
 //!   and a bark. Stills at their own moments (`DOG_ONLY=a,b` for some), or with `DOG_FILM=1`
 //!   frames at 30 fps; `DOG_OFF=1` sends no triggers (the scrap thrown to the ground, as the
 //!   game had it).
+//! * `yardwork`: chores at a house front: sweeping before the door with a besom, a neighbour
+//!   coming by to wave and talk while the sweeper leans on the besom, a cloth shaken out at the
+//!   window, and firewood split at a block, the pieces gathered up and carried in. Stills at
+//!   their own moments (`YARD_ONLY=a,b` for some), or with `YARD_FILM=1` frames at 30 fps;
+//!   `YARD_OFF=1` sets only the `lean` the game already had (a lean against no wall) and
+//!   sends no triggers.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -503,6 +509,10 @@ fn main() {
     }
     if mode == "inn_dog" {
         inn_dog(&models, &out, width, height);
+        return;
+    }
+    if mode == "yardwork" {
+        yardwork(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -5260,6 +5270,350 @@ fn inn_dog(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
                 "beg" | "bow" | "bark" | "wag" => at_dog(1.5, 0.55),
                 "toss" | "catch" | "chew" => side_of(cook_at, at_cook, -3.0, 1.0, 0.85),
                 _ => side_of(guest_at, at_guest, 2.3, 0.9, 0.6),
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+fn yardwork(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        AXE, BLOCK_AHEAD, BLOCK_TOP, BROOM, CARRY_LOGS, CHOP_HIT, CLOTH, GATHER_FROM, GATHERED,
+        SWEEP,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("YARD_OFF").is_ok();
+    let film = std::env::var("YARD_FILM").is_ok();
+    let only = std::env::var("YARD_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let pi = std::f32::consts::PI;
+    let facing = |from: DVec3, to: DVec3| -> f32 {
+        let d = to - from;
+        (-d.x as f32).atan2(-d.z as f32)
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(800 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let hidden = DVec3::new(0.0, -50.0, 0.0);
+    // The house front: its door with a step, two windows (the cloth shaker's open), a bench,
+    // and the woodpile against the wall by the chopping block.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([20.0, 0.01, 16.0], DVec3::new(0.0, 0.005, 0.0), 0x6c6452),
+            ([20.0, 4.8, 0.6], DVec3::new(0.0, 2.4, -5.2), 0x9a8a6c),
+            ([1.2, 2.3, 0.06], DVec3::new(-1.0, 1.15, -4.88), 0x3e2c1c),
+            ([1.6, 0.12, 0.7], DVec3::new(-1.0, 0.06, -4.55), 0x8a8274),
+            ([1.1, 1.0, 0.06], DVec3::new(-4.2, 1.6, -4.88), 0x2a2826),
+            ([1.3, 0.08, 0.24], DVec3::new(-4.2, 1.06, -4.78), 0x6a4a2c),
+            ([1.1, 1.0, 0.06], DVec3::new(1.4, 1.6, -4.88), 0x2a2826),
+            ([0.6, 4.8, 16.0], DVec3::new(-7.6, 2.4, 0.0), 0x86765c),
+        ],
+    );
+    let mesh = |s: &mut Stage, at: DVec3, rot: Quat, shape: Shape, colour: u32| -> Entity {
+        let t = Transform::from_translation(at).with_rotation(rot);
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.9)),
+            ))
+            .id()
+    };
+    let log = |radius: f32, length: f32| Shape::Cylinder {
+        radius,
+        height: length,
+        segments: 8,
+    };
+    // The woodpile: rounds end-on against the wall.
+    for row in 0..4 {
+        for k in 0..(6 - row) {
+            let x = 3.6 + 0.16 * k as f64 + 0.08 * row as f64;
+            let y = 0.08 + 0.14 * row as f64;
+            mesh(
+                &mut s,
+                DVec3::new(x, y, -4.65),
+                Quat::from_rotation_x(pi / 2.0),
+                log(0.075, 0.42),
+                [0x8e6c46, 0x9c7a50, 0x82623e][(row + k) % 3],
+            );
+        }
+    }
+    // The sweeper before the door, facing out; the neighbour comes by and stands before it.
+    let sweeper_at = DVec3::new(-1.0, 0.0, -3.9);
+    let neighbour_at = DVec3::new(-1.0, 0.0, -2.45);
+    let neighbour_from = DVec3::new(-4.0, 0.0, 7.5);
+    let sweeper = spawn(&mut s, 2, sweeper_at, pi);
+    let neighbour = spawn(
+        &mut s,
+        5,
+        neighbour_from,
+        facing(neighbour_from, neighbour_at),
+    );
+    // The cloth shaken out at the window.
+    let shaker_at = DVec3::new(-4.2, 0.0, -4.1);
+    let shaker = spawn(&mut s, 0, shaker_at, pi);
+    // The woodcutter at the block, facing along +X; the block [`BLOCK_AHEAD`] ahead.
+    let chopper_at = DVec3::new(2.3, 0.0, -2.6);
+    let chop_yaw = facing(chopper_at, chopper_at + DVec3::X);
+    let chopper = spawn(&mut s, 3, chopper_at, chop_yaw);
+    let chop_h = (people[3].1 / 1.8) as f64;
+    let rot = Quat::from_rotation_y(chop_yaw);
+    let world = |c: Vec3| chopper_at + (rot * c).as_dvec3() * chop_h;
+    let block_at = world(Vec3::new(0.0, 0.0, -BLOCK_AHEAD));
+    mesh(
+        &mut s,
+        DVec3::new(block_at.x, BLOCK_TOP as f64 * chop_h * 0.5, block_at.z),
+        Quat::IDENTITY,
+        Shape::Cylinder {
+            radius: 0.25,
+            height: BLOCK_TOP * chop_h as f32,
+            segments: 18,
+        },
+        0x7a5a38,
+    );
+    // The split pieces either side of the block, where the hands pick them up.
+    let pieces: Vec<(Entity, DVec3)> = GATHER_FROM
+        .iter()
+        .enumerate()
+        .map(|(k, &c)| {
+            let at = world(c) + DVec3::Y * 0.05;
+            let turn = Quat::from_rotation_y(0.7 * k as f32) * Quat::from_rotation_z(pi / 2.0);
+            let e = mesh(
+                &mut s,
+                at,
+                turn,
+                log(0.05, 0.36),
+                [0xb08e60, 0xa4865d, 0xbb9a6a][k % 3],
+            );
+            (e, at)
+        })
+        .collect();
+    let carry_to = DVec3::new(0.6, 0.0, -4.0);
+
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let chops = [1.0, 2.9, 4.8, 6.7, 8.6, 10.5, 12.4, 14.3];
+    let axe_down = 15.8;
+    let gather = 16.2;
+    let carry = 18.8;
+    let carry_walk = (19.2, 21.4);
+    let shakes = [7.4, 10.6];
+    let arrive = (6.0, 11.2);
+    let hello = 11.4;
+    let lean = (12.0, 15.6);
+    let bye = 15.0;
+    let leave = (15.8, 17.8);
+    let last = 22.4;
+    let chop = chops[2];
+    let stills: Vec<(&str, f64)> = vec![
+        ("sweep", 2.2),
+        ("chop_up", chop + 0.45),
+        ("chop_hit", chop + CHOP_HIT as f64 + 0.04),
+        ("yard", 6.0),
+        ("shake_up", shakes[0] + 0.4),
+        ("shake", shakes[0] + 0.58),
+        ("wave", hello + 0.55),
+        ("lean", 13.6),
+        ("gather", gather + 0.9),
+        ("gathered", gather + 1.75),
+        ("carry", 20.4),
+    ];
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        let within = |(a, b): (f64, f64)| t >= a && t < b;
+        // The neighbour: up to the sweeper, and away again.
+        let (p, yaw) = if t < arrive.0 {
+            (neighbour_from, facing(neighbour_from, neighbour_at))
+        } else if within(arrive) {
+            let u = (t - arrive.0) / (arrive.1 - arrive.0);
+            let u = u * u * (3.0 - 2.0 * u);
+            (
+                neighbour_from.lerp(neighbour_at, u),
+                facing(neighbour_from, neighbour_at),
+            )
+        } else if t < leave.0 {
+            let u = ((t - arrive.1) / 0.5).min(1.0);
+            (
+                neighbour_at,
+                lerp_angle(facing(neighbour_from, neighbour_at), 0.0, u),
+            )
+        } else {
+            let away = neighbour_from;
+            let u = ((t - leave.0) / (leave.1 - leave.0)).min(1.0);
+            let q = neighbour_at.lerp(away, u);
+            let turn = ((t - leave.0) / 0.5).min(1.0);
+            (q, lerp_angle(0.0, facing(neighbour_at, away), turn))
+        };
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(neighbour).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        // The woodcutter carrying the armful over to the house.
+        if t >= carry_walk.0 {
+            let u = ((t - carry_walk.0) / (carry_walk.1 - carry_walk.0)).min(1.0);
+            let u = u * u * (3.0 - 2.0 * u);
+            let turn = ((t - carry_walk.0) / 0.6).min(1.0);
+            let tf = &mut *s.app.world.get_mut::<Transform>(chopper).unwrap();
+            tf.translation = chopper_at.lerp(carry_to, u);
+            tf.rotation =
+                Quat::from_rotation_y(lerp_angle(chop_yaw, facing(chopper_at, carry_to), turn));
+        }
+        // The game's parameters: the lean it already had; the rest are new.
+        let leaning = within(lean);
+        set(&mut s, sweeper, "lean", if leaning { 1.0 } else { 0.0 });
+        if !off {
+            set(&mut s, sweeper, BROOM, 1.0);
+            set(
+                &mut s,
+                sweeper,
+                SWEEP,
+                if t > 0.3 && !(hello - 0.2..lean.1).contains(&t) {
+                    1.0
+                } else {
+                    0.0
+                },
+            );
+            set(&mut s, shaker, CLOTH, 1.0);
+            set(&mut s, chopper, AXE, if t < axe_down { 1.0 } else { 0.0 });
+            set(
+                &mut s,
+                chopper,
+                CARRY_LOGS,
+                if t >= carry { 1.0 } else { 0.0 },
+            );
+            let mut cues: Vec<(f64, Entity, &str)> =
+                chops.iter().map(|&c| (c, chopper, "chop")).collect();
+            cues.extend(shakes.iter().map(|&c| (c, shaker, "shake_cloth")));
+            cues.extend([
+                (gather, chopper, "gather_logs"),
+                (hello, sweeper, "wave"),
+                (hello + 0.15, neighbour, "wave"),
+                (bye, neighbour, "wave"),
+                (bye + 0.2, sweeper, "wave"),
+            ]);
+            for (at, who, name) in cues {
+                if now(at) {
+                    trigger(&mut s, who, name);
+                }
+            }
+        }
+        // The pieces go up into the arms as they are gathered.
+        let gone = !off && t >= gather + GATHERED as f64;
+        for &(e, at) in &pieces {
+            s.app.world.get_mut::<Transform>(e).unwrap().translation =
+                if gone { hidden } else { at };
+        }
+        s.app.update();
+        let sweeper_view = (
+            sweeper_at + DVec3::new(2.3, 1.15, 2.3),
+            sweeper_at + DVec3::new(0.0, 0.7, 0.45),
+        );
+        let talk_view = {
+            let mid = sweeper_at.lerp(neighbour_at, 0.5);
+            (
+                mid + DVec3::new(3.0, 1.0, 0.5),
+                mid + DVec3::new(0.0, 0.95, 0.0),
+            )
+        };
+        let shaker_view = (
+            shaker_at + DVec3::new(1.5, 1.3, 2.7),
+            shaker_at + DVec3::new(0.0, 1.05, 0.35),
+        );
+        let chop_view = (
+            chopper_at + DVec3::new(0.45, 1.55, 4.4),
+            chopper_at + DVec3::new(0.45, 1.3, 0.0),
+        );
+        let gather_view = (
+            chopper_at + DVec3::new(0.2, 1.2, 2.6),
+            chopper_at + DVec3::new(0.45, 0.6, 0.0),
+        );
+        let wide = (DVec3::new(1.4, 3.0, 6.4), DVec3::new(-0.6, 0.8, -3.0));
+        let (eye, target) = if film {
+            if t < 1.2 {
+                wide
+            } else if t < 3.4 {
+                sweeper_view
+            } else if t < 7.2 {
+                chop_view
+            } else if t < 10.6 {
+                shaker_view
+            } else if t < 15.8 {
+                talk_view
+            } else if t < 19.2 {
+                gather_view
+            } else {
+                let c = s.at(chopper);
+                (DVec3::new(-0.4, 1.6, -2.9), c + DVec3::new(0.0, 0.9, 0.0))
+            }
+        } else {
+            (DVec3::ZERO, DVec3::ZERO)
+        };
+        if film && f % 2 == 0 {
+            s.shoot(&out.join(format!("yard_{:03}.png", f / 2)), eye, target);
+            continue;
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "sweep" => sweeper_view,
+                "chop_up" | "chop_hit" => chop_view,
+                "shake_up" | "shake" => shaker_view,
+                "wave" | "lean" => talk_view,
+                "gather" => gather_view,
+                "gathered" => (
+                    chopper_at + DVec3::new(1.5, 1.0, 1.4),
+                    chopper_at + DVec3::new(0.2, 0.55, 0.0),
+                ),
+                "carry" => {
+                    let c = s.at(chopper);
+                    (DVec3::new(-0.4, 1.6, -2.9), c + DVec3::new(0.0, 0.9, 0.0))
+                }
+                _ => wide,
             };
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
                 .max(1.0)

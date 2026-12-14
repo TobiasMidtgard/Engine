@@ -46,6 +46,7 @@ mod town;
 mod trades;
 mod water;
 mod wounded;
+mod yardwork;
 pub use acts::{
     BUCKET_THROW, CARRY, HANDS_UP, SHOUT, SHOUTING, SPRING, SPRINGING, SURRENDER, SURRENDER_DOWN,
     SURRENDER_UP, SURRENDERED, THROW, THROW_RELEASE, WEAPON_DROP,
@@ -131,6 +132,12 @@ pub use wounded::{
     BANDAGE, BANDAGE_SECS, BANDAGE_TIED, BANDAGING, CLUTCH, DEAD_SLUMPED, DYING, DYING_SECS,
     DYING_SLUMPED, LAME, LAST_BREATH, SLING, SLUMP_BACK, SLUMP_DOWN, SLUMP_UP, SLUMPED,
     SLUMPED_SITTING,
+};
+pub use yardwork::{
+    AXE, AXE_BUTT, AXE_REACH, BLOCK_AHEAD, BLOCK_TOP, BROOM, BROOM_BELOW, BROOM_LENGTH, CARRY_LOGS,
+    CARRYING_LOGS, CHOP_CLIP, CHOP_HIT, CHOP_SECS, CLOTH, GATHER_CLIP, GATHER_FROM, GATHER_SECS,
+    GATHERED, HOLDING_AXE, HOLDING_BROOM, HOLDING_CLOTH, LEANING_ON_BROOM, SHAKE_CLOTH_CLIP,
+    SHAKE_SECS, SWEEP, SWEEPING, WAVE_HELLO_CLIPS, WAVE_HELLO_SECS,
 };
 /// Poses a scene or a script can put a person in by name (`anim.pose`, Yarn's `<<pose>>`),
 /// with the parameter each raises. One pose at a time: setting one drops the others, and
@@ -4502,6 +4509,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(busk::clips(s))
     .chain(nip::clips(s))
     .chain(hound::clips(s))
+    .chain(yardwork::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4868,6 +4876,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = busk::layers(leaning);
     // Caught: the hands held up.
     let leaning = nip::layers(leaning);
+    // Chores at the door: the besom, a cloth shaken out, the axe at the block, the armful.
+    let leaning = yardwork::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

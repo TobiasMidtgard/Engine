@@ -12,7 +12,8 @@
 //! proclamation, rolled or open, a sower's seed-lip, a reaper's sickle, a sheaf being bound, a
 //! pail in each hand, the well's windlass handle, a crate, a barrel or a sack being hauled, a
 //! lamplighter's pole, a juggler's three balls and a glove puppet on each of a puppeteer's
-//! hands ([`crate::build::humanoid::COOK`] and the rest).
+//! hands, a besom swept through both fists, a cloth shaken out, a woodcutter's axe and the
+//! armful of split logs ([`crate::build::humanoid::COOK`] and the rest).
 //! Taken up when the parameter rises, gone when it drops.
 
 use engine_core::prelude::*;
@@ -23,21 +24,22 @@ use crate::animator::Animator;
 use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
-    BARREL, CARRYING_BASKET, CARRYING_LAUNDRY, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING,
-    FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP,
-    HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT, HOLDING_POLE, HOLDING_RING,
-    HOLDING_SCRAP, HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, JUGGLING,
-    LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST,
-    PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, POLE_BUTT, POLE_LIT,
-    POLE_UP, PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING,
-    SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, WASHING, WATCH,
-    WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
+    AXE_BUTT, AXE_REACH, BARREL, BROOM_BELOW, BROOM_LENGTH, CARRYING_BASKET, CARRYING_LAUNDRY,
+    CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING, FISHING_SEATED, FISHING_STANDING,
+    GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP, HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS,
+    HOLDING_PELT, HOLDING_POLE, HOLDING_RING, HOLDING_SCRAP, HOLDING_SCROLL, HOLDING_SHEAF,
+    HOLDING_STONE, HOLDING_WARE, JUGGLING, LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH,
+    OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR,
+    PIPE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP, PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING,
+    RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE,
+    SKIPPING, SOWING, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::grip::{GripPresets, HeldItems};
 use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
 use crate::xform::Xf;
+use crate::yardwork::{AXE_IN_HAND, BROOM_IN_HAND, CLOTH_IN_HAND, LOGS_IN_HAND};
 
 /// A tool for working a spot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,6 +115,15 @@ pub enum Tool {
     },
     /// A scrap for a dog, a bit of meat on a bone, in the right fist till it is tossed.
     Scrap,
+    /// A besom: the shaft along the right fist's thumb (or through both fists), the bundle
+    /// of twigs bound on at its foot.
+    Broom,
+    /// A cloth hanging from both hands, to shake out.
+    Cloth,
+    /// A woodcutter's axe in the right fist, its head on past the thumb.
+    Axe,
+    /// An armful of split logs across the forearms.
+    Logs,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -187,7 +198,27 @@ enum PartKind {
     PoleFlame,
     /// A juggled ball (which of the three).
     Ball(usize),
+    /// The besom's shaft, its twigs, and the band binding them on.
+    BroomShaft,
+    BroomTwigs,
+    BroomBand,
+    /// A split log in the armful (which of them).
+    Log(usize),
 }
+
+/// How far the cloth hangs from the hands (m).
+const CLOTH_HANG: f32 = 0.5;
+/// The besom's bundle of twigs: its length and its spread at the foot (radius), m.
+const TWIGS: [f32; 2] = [0.42, 0.11];
+/// The split logs in an armful: (across from the middle, up, back from the fists, radius,
+/// length), m, in the arms' frame (right, up, ahead).
+const LOGS: [[f32; 5]; 5] = [
+    [0.0, 0.05, 0.04, 0.05, 0.42],
+    [0.01, 0.05, 0.13, 0.055, 0.4],
+    [-0.02, 0.06, -0.05, 0.045, 0.44],
+    [0.02, 0.14, 0.0, 0.05, 0.38],
+    [-0.01, 0.14, 0.09, 0.048, 0.41],
+];
 
 /// How far the linen hangs from the hands, and the proclamation (m).
 const LINEN_HANG: f32 = 0.72;
@@ -748,6 +779,42 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
             }
             parts
         }
+        Tool::Axe => {
+            // The ash handle along the thumb, a little proud of the fist's heel; the iron head
+            // at its far end, the edge out on the palm's side (the hand's -X), its poll behind.
+            let a = HANDLE_AXIS.normalize();
+            let length = AXE_REACH + AXE_BUTT + 0.05;
+            let head = GRIP + a * AXE_REACH;
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.017, length),
+                    StandardMaterial::hex(0x9c7a4e).with_roughness(0.7),
+                    GRIP + a * (length * 0.5 - AXE_BUTT),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.13, 0.065, 0.03],
+                    },
+                    iron(),
+                    head - Vec3::X * 0.035,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.025, 0.12, 0.012],
+                    },
+                    StandardMaterial::hex(0x8d9096)
+                        .with_metallic(1.0)
+                        .with_roughness(0.3),
+                    head - Vec3::X * 0.105,
+                    along(a),
+                ),
+            ]
+        }
         // The staff stands on the ground (a [`HoePart`]), not in the fist's frame.
         _ => Vec::new(),
     }
@@ -777,6 +844,14 @@ pub(crate) fn take_up_tools(
             })
         } else if params.get(HOLDING_SCRAP) > 0.5 {
             Some(Tool::Scrap)
+        } else if params.get(LOGS_IN_HAND) > 0.5 {
+            Some(Tool::Logs)
+        } else if params.get(AXE_IN_HAND) > 0.5 {
+            Some(Tool::Axe)
+        } else if params.get(BROOM_IN_HAND) > 0.5 {
+            Some(Tool::Broom)
+        } else if params.get(CLOTH_IN_HAND) > 0.5 {
+            Some(Tool::Cloth)
         } else if params.get(GIVING_WATER) > 0.5 || params.get(RAISING_CUP) > 0.5 {
             Some(Tool::Cup)
         } else if params.get(HOLDING_RING) > 0.5 {
@@ -1022,7 +1097,8 @@ pub(crate) fn take_up_tools(
                 | Tool::Pails { .. }
                 | Tool::Puppets
                 | Tool::Nip { .. }
-                | Tool::Scrap),
+                | Tool::Scrap
+                | Tool::Axe),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
@@ -1120,7 +1196,69 @@ pub(crate) fn take_up_tools(
                     );
                 }
             }
-            Some(tool @ (Tool::Linen | Tool::Proclamation | Tool::LaundryBasket)) => {
+            Some(tool @ (Tool::Broom | Tool::Logs)) => {
+                let set: Vec<(Shape, StandardMaterial, PartKind)> = if tool == Tool::Broom {
+                    let [length, spread] = TWIGS;
+                    vec![
+                        (
+                            Shape::Cylinder {
+                                radius: 0.015,
+                                height: BROOM_LENGTH - length * 0.6,
+                                segments: 8,
+                            },
+                            StandardMaterial::hex(0x7d5f3c).with_roughness(0.8),
+                            PartKind::BroomShaft,
+                        ),
+                        (
+                            Shape::Cone {
+                                radius: spread,
+                                height: length,
+                                segments: 14,
+                            },
+                            StandardMaterial::hex(0x8a6f45).with_roughness(1.0),
+                            PartKind::BroomTwigs,
+                        ),
+                        (
+                            Shape::Torus {
+                                radius: spread * 0.4,
+                                tube: 0.008,
+                                segments: 12,
+                            },
+                            StandardMaterial::hex(0x4a3a28).with_roughness(0.9),
+                            PartKind::BroomBand,
+                        ),
+                    ]
+                } else {
+                    LOGS.iter()
+                        .enumerate()
+                        .map(|(k, &[_, _, _, radius, length])| {
+                            (
+                                Shape::Cylinder {
+                                    radius,
+                                    height: length,
+                                    segments: 7,
+                                },
+                                StandardMaterial::hex([0x9b7b55, 0xa4865d, 0x8e6f4a][k % 3])
+                                    .with_roughness(0.95),
+                                PartKind::Log(k),
+                            )
+                        })
+                        .collect()
+                };
+                for (shape, material, kind) in set {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
+                }
+            }
+            Some(tool @ (Tool::Linen | Tool::Proclamation | Tool::LaundryBasket | Tool::Cloth)) => {
                 let wicker = || StandardMaterial::hex(0x7a5c36).with_roughness(0.9);
                 let roller = || Shape::Cylinder {
                     radius: 0.013,
@@ -1132,6 +1270,11 @@ pub(crate) fn take_up_tools(
                 };
                 let set: Vec<(Shape, StandardMaterial, PartKind)> = match tool {
                     Tool::Linen => vec![(sheet, linen(), PartKind::Sheet { hang: LINEN_HANG })],
+                    Tool::Cloth => vec![(
+                        sheet,
+                        StandardMaterial::hex(0x9a4a3a).with_roughness(0.95),
+                        PartKind::Sheet { hang: CLOTH_HANG },
+                    )],
                     Tool::Proclamation => vec![
                         (
                             sheet,
@@ -1567,6 +1710,28 @@ pub(crate) fn hoe_pose(
         PartKind::PoleShaft | PartKind::PoleCap | PartKind::PoleWick | PartKind::PoleFlame => {
             return pole_pose(part.kind, animator, owner);
         }
+        PartKind::BroomShaft | PartKind::BroomTwigs | PartKind::BroomBand => {
+            return broom_pose(part.kind, animator, owner);
+        }
+        PartKind::Log(k) => {
+            // Across the forearms, the stack on them a little back from the fists.
+            let fist = |bone: &str| -> Option<Vec3> {
+                let hand = *animator.model.get(s.index_of(bone)?)?;
+                Some(hand.t + hand.r * GRIP)
+            };
+            let (l, r) = (fist("hand_l")?, fist("hand_r")?);
+            let i = s.index_of("hips")?;
+            let turn = animator.model.get(i)?.r * s.rest_model.get(i)?.r.inverse();
+            let right = turn * Vec3::X;
+            let right = Vec3::new(right.x, 0.0, right.z).normalize_or(Vec3::X);
+            let ahead = Vec3::Y.cross(right);
+            let [x, y, back, ..] = LOGS[k];
+            let at = (l + r) * 0.5 + right * x + Vec3::Y * y - ahead * back;
+            let tilt = Quat::from_axis_angle(ahead, 0.06 * (k as f32 - 2.0));
+            let rot = tilt * Quat::from_rotation_arc(Vec3::Y, right);
+            let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
+            return Some((at, rot, Vec3::ONE));
+        }
         PartKind::Ball(k) => {
             // In the animator's model space, where the hands' path is.
             let fist = |bone: &str| -> Option<Vec3> {
@@ -1755,6 +1920,49 @@ fn pole_pose(
                 Quat::IDENTITY,
             )
         }
+    };
+    let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
+    Some((at, rot, Vec3::ONE))
+}
+
+/// Where the besom is this frame: down along the right fist's thumb line from the fist, or
+/// along the line from the left fist to the right while both hold it, the twigs at its foot
+/// [`BROOM_BELOW`] down from the right fist.
+fn broom_pose(
+    kind: PartKind,
+    animator: &Animator,
+    owner: &GlobalTransform,
+) -> Option<(DVec3, Quat, Vec3)> {
+    let s = &animator.skeleton;
+    let hand_r = *animator.model.get(s.index_of("hand_r")?)?;
+    let hand_l = *animator.model.get(s.index_of("hand_l")?)?;
+    let r = hand_r.t + hand_r.r * GRIP;
+    let l = hand_l.t + hand_l.r * GRIP;
+    // The thumb runs up the shaft; down is the other way.
+    let down = -(hand_r.r * HANDLE_AXIS).normalize();
+    // Held by both hands, it stands on the ground under them, the shaft sliding through the
+    // fists (swept, leant on); carried in one, its twigs are where the fist has them.
+    let off = (l - r) + down * (l - r).dot(down);
+    let both = ((0.14 - off.length()) / 0.08).clamp(0.0, 1.0)
+        * if (r - l).dot(down) > 0.03 { 1.0 } else { 0.0 };
+    let reach = if down.y < -0.3 {
+        (r.y / -down.y).clamp(0.5, BROOM_LENGTH - 0.12)
+    } else {
+        BROOM_BELOW
+    };
+    let below = BROOM_BELOW + (reach - BROOM_BELOW) * both;
+    let [length, _] = TWIGS;
+    let foot = r + down * below;
+    let top = foot - down * BROOM_LENGTH;
+    let along = |a: Vec3| Quat::from_rotation_arc(Vec3::Y, a);
+    let (at, rot) = match kind {
+        PartKind::BroomShaft => {
+            let end = foot - down * (length * 0.6);
+            ((top + end) * 0.5, along(down))
+        }
+        // The cone's point (its +Y) up the shaft, the twigs spread on the ground.
+        PartKind::BroomTwigs => (foot - down * (length * 0.5), along(-down)),
+        _ => (foot - down * (length * 0.78), along(down)),
     };
     let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
     Some((at, rot, Vec3::ONE))

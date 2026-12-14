@@ -674,6 +674,22 @@ compresses and stretches.
   (`Tool::Scrap`) leaving the fingers at `SCRAP_LET_GO` from `SCRAP_FROM`; `pat_dog`
   squats and pats the head of a dog standing 1.3 m ahead (`PAT_DOG_AT`). `generated_shots
   inn_dog <rocketbox dir>` films the inn's yard (`DOG_OFF`, `DOG_FILM`).
+- **Chores at the door (`yardwork.rs`, `build/humanoid/yardwork.rs`).** `broom` (0 or 1)
+  carries a besom in the right hand; with `sweep` up too it is swept in strokes across the
+  ground ahead, the left hand on the shaft's top before the chest; with `lean` up too it
+  stands upright and both hands rest on its top (a `lean` with no besom is still against a
+  wall). The besom stands on the ground under two hands, its shaft sliding through the fists
+  (`BROOM_LENGTH`), and carried in one its twigs are `BROOM_BELOW` from the fist. `cloth`
+  holds a cloth up by two corners and `shake_cloth` shakes it out twice (`SHAKE_SECS`).
+  `axe` rests the axe's head on a chopping block `BLOCK_AHEAD` ahead with its top
+  `BLOCK_TOP` high; each `chop` swings it up over the head and down into the block at
+  `CHOP_HIT` (event `axe_hit`, knees giving). `gather_logs` squats by the block and picks
+  up the split pieces either side of it (`GATHER_FROM`), in the arms by `GATHERED`;
+  `carry_logs` carries the armful. `wave` waves hello, with the left hand while the right
+  holds the besom or the axe. The besom, cloth, axe and armful are this crate's
+  (`Tool::Broom`, `Cloth`, `Axe`, `Logs`); the block, woodpile and pieces on the ground
+  the game's. `generated_shots yardwork <rocketbox dir>` films a house front (`YARD_OFF`,
+  `YARD_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
