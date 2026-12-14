@@ -14,7 +14,7 @@
 //! by the safety factor (1.4, NASA's for crewed spaceflight; 1.5 for aircraft and cars, the
 //! FAA's ultimate factor). A joint over 100% would fail.
 
-use engine_core::math::{Mat3, Vec3};
+use engine_core::math::{Mat3, Quat, Vec3};
 
 use super::catalog::PartKind;
 use super::geometry::{Form, lathe_radius};
@@ -217,6 +217,10 @@ pub struct Joint {
     pub allow_mpa: f32,
     /// Stress over allowable (1 = at the limit).
     pub used: f32,
+    /// The bending moment as a vector (craft frame, on the child's side), N·m.
+    pub moment: Vec3,
+    /// The child's bending stiffness at the joint, E·I (N·m²); infinite for hardware.
+    pub ei: f32,
 }
 
 /// One load case worked through the whole craft.
@@ -236,24 +240,42 @@ impl Loads {
     }
 }
 
-/// A part's wall at a joint: (area m², section modulus m³, strength Pa, material name).
-fn section(p: &Placed, joint: Vec3) -> (f32, f32, f32, String) {
+/// A part's wall at a joint.
+struct Wall {
+    /// m².
+    area: f32,
+    /// Section modulus, m³.
+    z: f32,
+    /// Second moment of area, m⁴.
+    i: f32,
+    /// Young's modulus and strength, Pa.
+    e: f32,
+    sigma: f32,
+    name: String,
+}
+
+fn section(p: &Placed, joint: Vec3) -> Wall {
     let form = p.form();
     let mat = p
         .params
         .material
         .clone()
         .or_else(|| materials::get("al2219"));
-    let (rho, sigma, name) = mat
-        .as_ref()
-        .map_or((2_840.0, 395.0e6, "Aluminium".into()), |m| {
-            if m.class == materials::MaterialClass::Ablator {
-                // An ablator rides on a structural carrier; the carrier takes the load.
-                (2_840.0, 395.0e6, format!("{} on aluminium", m.name))
-            } else {
-                (m.density, m.strength_mpa * 1.0e6, m.name.clone())
-            }
-        });
+    let (rho, sigma, e, name) =
+        mat.as_ref()
+            .map_or((2_840.0, 395.0e6, 73.0e9, "Aluminium".into()), |m| {
+                if m.class == materials::MaterialClass::Ablator {
+                    // An ablator rides on a structural carrier; the carrier takes the load.
+                    (2_840.0, 395.0e6, 73.0e9, format!("{} on aluminium", m.name))
+                } else {
+                    (
+                        m.density,
+                        m.strength_mpa * 1.0e6,
+                        m.modulus_gpa * 1.0e9,
+                        m.name.clone(),
+                    )
+                }
+            });
     let mi = physics::mass(p.kind, &p.params);
     let structure = mi.dry_kg * structural_share(p.kind).max(0.15);
     let skin = form.area().max(1e-3);
@@ -263,9 +285,10 @@ fn section(p: &Placed, joint: Vec3) -> (f32, f32, f32, String) {
         (
             std::f32::consts::TAU * r * t,
             std::f32::consts::PI * r * r * t,
+            std::f32::consts::PI * r * r * r * t,
         )
     };
-    let (area, z) = match &form {
+    let (area, z, i) = match &form {
         Form::Lathe { stations, .. } => {
             let rmax = stations.iter().map(|s| s.1).fold(0.0, f32::max);
             let y = p.to_local(joint).y;
@@ -279,7 +302,8 @@ fn section(p: &Placed, joint: Vec3) -> (f32, f32, f32, String) {
             // its mean gauge.
             let t = t * 2.0;
             let (w, h) = (root * 0.5, (root * thickness).max(0.01));
-            (2.0 * t * (w + h), t * h * (w + h / 3.0))
+            let z = t * h * (w + h / 3.0);
+            (2.0 * t * (w + h), z, z * h * 0.5)
         }
         _ => {
             let (lo, hi) = form.bounds();
@@ -288,7 +312,14 @@ fn section(p: &Placed, joint: Vec3) -> (f32, f32, f32, String) {
             ring(0.25 * (e[0] + e[1]))
         }
     };
-    (area.max(1e-6), z.max(1e-7), sigma, name)
+    Wall {
+        area: area.max(1e-6),
+        z: z.max(1e-7),
+        i: i.max(1e-9),
+        e,
+        sigma,
+        name,
+    }
 }
 
 /// The axis a joint's section runs along, craft frame.
@@ -298,6 +329,41 @@ fn axis(p: &Placed) -> Vec3 {
         _ => p.dir_to_craft(Vec3::Y),
     }
     .normalize_or(Vec3::Y)
+}
+
+/// Where a part hangs on its parent: the end of the part nearest the parent (a tank under
+/// another tank by its top, a wing by its root), the axis running away from it, and the
+/// part's length along it. A part mounted by its side (a booster on a radial decoupler)
+/// hangs at the point beside its parent, and is `side`.
+fn hang_point(placed: &[Placed], i: usize) -> (Vec3, Vec3, f32, bool) {
+    let p = &placed[i];
+    let ax = axis(p);
+    let (lo, hi) = p.craft_bounds();
+    let (mut s0, mut s1) = (f32::MAX, f32::MIN);
+    for c in 0..8 {
+        let corner = Vec3::new(
+            if c & 1 == 0 { lo.x } else { hi.x },
+            if c & 2 == 0 { lo.y } else { hi.y },
+            if c & 4 == 0 { lo.z } else { hi.z },
+        );
+        let s = (corner - p.position).dot(ax);
+        s0 = s0.min(s);
+        s1 = s1.max(s);
+    }
+    let len = (s1 - s0).max(0.1);
+    let Some(q) = p.parent else {
+        return (p.position + ax * s0, ax, len, false);
+    };
+    let (plo, phi) = placed[q].craft_bounds();
+    let at = ((plo + phi) * 0.5 - p.position).dot(ax);
+    if at > s0 + 0.2 * len && at < s1 - 0.2 * len {
+        return (p.position + ax * at, ax, len, true);
+    }
+    if (at - s0).abs() <= (at - s1).abs() {
+        (p.position + ax * s0, ax, len, false)
+    } else {
+        (p.position + ax * s1, -ax, len, false)
+    }
 }
 
 /// Work a load case through the craft.
@@ -424,7 +490,7 @@ pub fn analyse(design: &CraftDesign, placed: &[Placed], case: &Case) -> Loads {
             below.extend(kids[below[k]].iter().copied());
             k += 1;
         }
-        let joint = p.position;
+        let joint = hang_point(placed, i).0;
         let mut f = Vec3::ZERO;
         let mut m = Vec3::ZERO;
         for &j in &below {
@@ -459,7 +525,13 @@ pub fn analyse(design: &CraftDesign, placed: &[Placed], case: &Case) -> Loads {
             walls
         };
         for &q in &walls {
-            let (area, z, sigma, name) = section(&placed[q], joint);
+            let Wall {
+                area,
+                z,
+                sigma,
+                name,
+                ..
+            } = section(&placed[q], joint);
             let s = axial / area + bending / z;
             let tau = 2.0 * shear / area + torsion / (2.0 * z.max(1e-7));
             let vm = (s * s + 3.0 * tau * tau).sqrt();
@@ -478,6 +550,12 @@ pub fn analyse(design: &CraftDesign, placed: &[Placed], case: &Case) -> Loads {
             }
         }
         let name = |q: usize| placed[q].kind.def().name.to_string();
+        let ei = if hardware(i) {
+            f32::INFINITY
+        } else {
+            let w = section(p, joint);
+            w.e * w.i
+        };
         out.joints.push(Joint {
             child: i,
             parent,
@@ -488,9 +566,216 @@ pub fn analyse(design: &CraftDesign, placed: &[Placed], case: &Case) -> Loads {
             stress_mpa: vm / 1.0e6,
             allow_mpa: allow / 1.0e6,
             used,
+            moment: m - ax * m.dot(ax),
+            ei,
         });
     }
     out
+}
+
+/// How one part moves when the craft bends under a load case: it turns and shifts with
+/// whatever it hangs on, and bends along its own length as a cantilever loaded at its root
+/// by the joint's moment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Bend {
+    /// Where it hangs on its parent (craft frame, unloaded).
+    pub joint: Vec3,
+    /// Along the part, away from its joint.
+    pub axis: Vec3,
+    /// The bending moment's direction: the part curls about it.
+    pub about: Vec3,
+    /// Curvature at the root, 1/m (already scaled up for drawing).
+    pub kappa: f32,
+    /// Length along `axis`, m.
+    pub length: f32,
+    /// Deflection and slope at even steps along the length (from `kappa`).
+    pub table: [(f32, f32); STEPS + 1],
+    /// The rigid move it inherits: x ↦ turn·x + shift.
+    pub turn: Quat,
+    pub shift: Vec3,
+    /// Over its limit: drawn snapped at the joint.
+    pub broken: bool,
+}
+
+impl Bend {
+    fn still() -> Self {
+        Self {
+            joint: Vec3::ZERO,
+            axis: Vec3::Y,
+            about: Vec3::X,
+            kappa: 0.0,
+            length: 1.0,
+            table: [(0.0, 0.0); STEPS + 1],
+            turn: Quat::IDENTITY,
+            shift: Vec3::ZERO,
+            broken: false,
+        }
+    }
+
+    fn along(&self, x: Vec3) -> f32 {
+        (x - self.joint).dot(self.axis).clamp(0.0, self.length)
+    }
+
+    /// The part's own bending: how far a point at `s` along it moves, and the slope there.
+    fn own(&self, s: f32) -> (f32, f32) {
+        let x = (s / self.length).clamp(0.0, 1.0) * STEPS as f32;
+        let k = (x as usize).min(STEPS - 1);
+        let t = x - k as f32;
+        let (a, b) = (self.table[k], self.table[k + 1]);
+        (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+    }
+
+    /// Integrate the curvature along the part: the moment falls from the root to nothing at
+    /// the tip (linearly under an end load; as the square for a wing's spread lift), and a
+    /// tapered wing's box gets shallower and narrower toward the tip (E·I as the chord³).
+    fn integrate(&mut self, spread: bool, taper: f32) {
+        let ds = self.length / STEPS as f32;
+        let kappa = |s: f32| {
+            let u = (s / self.length).clamp(0.0, 1.0);
+            let m = if spread {
+                (1.0 - u) * (1.0 - u)
+            } else {
+                1.0 - u
+            };
+            let c = 1.0 - (1.0 - taper) * u;
+            self.kappa * m / (c * c * c).max(0.02)
+        };
+        let (mut w, mut slope) = (0.0f32, 0.0f32);
+        self.table[0] = (0.0, 0.0);
+        for k in 0..STEPS {
+            let s = k as f32 * ds;
+            let k0 = kappa(s);
+            let k1 = kappa(s + ds);
+            let next = slope + 0.5 * (k0 + k1) * ds;
+            w += 0.5 * (slope + next) * ds;
+            slope = next;
+            self.table[k + 1] = (w, slope);
+        }
+    }
+
+    /// The point bent by the part itself (before the rigid move).
+    pub fn flex(&self, x: Vec3) -> Vec3 {
+        x + self.about.cross(self.axis) * self.own(self.along(x)).0
+    }
+
+    /// A point of the part, moved: its own bending, then the move it inherits.
+    pub fn apply(&self, x: Vec3) -> Vec3 {
+        self.turn * self.flex(x) + self.shift
+    }
+}
+
+/// Steps along a part for its bending table.
+pub const STEPS: usize = 16;
+
+/// The craft bent under a load case.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Bent {
+    pub parts: Vec<Bend>,
+    /// How much the bending is drawn larger than life.
+    pub scale: f32,
+    /// The farthest any part's tip moves at true scale, m, and which part.
+    pub max_m: f32,
+    pub max_part: Option<usize>,
+}
+
+/// Bend the craft under its loads, drawn `scale` times larger than life.
+fn bend_at(placed: &[Placed], loads: &Loads, scale: f32, snap: bool) -> Vec<Bend> {
+    let mut out = vec![Bend::still(); placed.len()];
+    let mut joint_of = vec![None; placed.len()];
+    for (k, j) in loads.joints.iter().enumerate() {
+        joint_of[j.child] = Some(k);
+    }
+    // Parents before children.
+    let mut order: Vec<usize> = (0..placed.len())
+        .filter(|&i| placed[i].parent.is_none())
+        .collect();
+    let mut k = 0;
+    while k < order.len() {
+        let q = order[k];
+        order.extend((0..placed.len()).filter(|&i| placed[i].parent == Some(q)));
+        k += 1;
+        if order.len() > placed.len() {
+            break;
+        }
+    }
+    for &i in &order {
+        let p = &placed[i];
+        let mut b = Bend::still();
+        let (joint, ax, length, side) = hang_point(placed, i);
+        b.joint = joint;
+        b.axis = ax;
+        b.length = length;
+        if let (Some(q), Some(k)) = (p.parent, joint_of[i]) {
+            let j = &loads.joints[k];
+            let m = j.moment.length();
+            if m > 1e-6 {
+                b.about = j.moment / m;
+                if j.ei.is_finite() && !side {
+                    b.kappa = scale * m / j.ei.max(1.0);
+                }
+            }
+            match p.form() {
+                Form::Panel { root, tip, .. } => {
+                    b.integrate(true, (tip / root.max(1e-3)).clamp(0.05, 1.0));
+                }
+                _ => b.integrate(false, 1.0),
+            }
+            b.broken = snap && j.used > 1.0;
+            // The parent's bending where this part hangs on it, then its own move.
+            let pb = out[q];
+            let slope = pb.own(pb.along(joint)).1;
+            let mut turn = pb.turn * Quat::from_axis_angle(pb.about, slope);
+            let at = pb.apply(joint);
+            if b.broken {
+                // Snapped: swung away about the joint, opened up a little.
+                turn *= Quat::from_axis_angle(b.about, 0.35);
+            }
+            b.turn = turn;
+            b.shift = at - turn * joint
+                + if b.broken {
+                    pb.turn * b.axis * (0.04 * b.length)
+                } else {
+                    Vec3::ZERO
+                };
+        }
+        out[i] = b;
+    }
+    out
+}
+
+/// Bend the craft under its loads. The bending is drawn larger than life (up to 1000 times)
+/// when its real size would not show: the farthest tip then moves `show` of the craft's size.
+pub fn bend(placed: &[Placed], loads: &Loads, show: f32) -> Bent {
+    // The readout ignores snapping: how far the parts bend, not how far they fall.
+    let real = bend_at(placed, loads, 1.0, false);
+    let tip = |b: &Bend| b.apply(b.joint + b.axis * b.length) - (b.joint + b.axis * b.length);
+    let mut max_m = 0.0f32;
+    let mut max_part = None;
+    for (i, b) in real.iter().enumerate() {
+        let d = tip(b).length();
+        if d > max_m {
+            max_m = d;
+            max_part = Some(i);
+        }
+    }
+    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
+    for p in placed {
+        let (a, b) = p.craft_bounds();
+        lo = lo.min(a);
+        hi = hi.max(b);
+    }
+    let size = (hi - lo).max_element().max(0.1);
+    let scale = if max_m > 1e-9 {
+        (show * size / max_m).clamp(1.0, 1000.0)
+    } else {
+        1.0
+    };
+    Bent {
+        parts: bend_at(placed, loads, scale, true),
+        scale,
+        max_m,
+        max_part,
+    }
 }
 
 /// Materials worth trying the whole structure in.
@@ -612,5 +897,23 @@ mod tests {
         let cf = s.iter().find(|s| s.id == "cfrp").unwrap();
         assert!(cf.mass_kg < al.mass_kg, "{} vs {}", cf.mass_kg, al.mass_kg);
         assert!(cf.used < al.used * 1.5, "{} vs {}", cf.used, al.used);
+    }
+
+    #[test]
+    fn an_airliner_wing_flexes_up_and_its_tip_moves_metres() {
+        let d = presets::twin_jet();
+        let placed = resolve(&d);
+        let case = cases(&d, &placed)[0].clone();
+        let l = analyse(&d, &placed, &case);
+        let b = bend(&placed, &l, 0.05);
+        let i = b.max_part.unwrap();
+        assert_eq!(placed[i].kind, PartKind::Wing);
+        // A real airliner's tips rise a few metres at its limit load.
+        assert!(b.max_m > 0.3 && b.max_m < 8.0, "{}", b.max_m);
+        let w = &b.parts[i];
+        let tip = w.joint + w.axis * w.length;
+        assert!(w.apply(tip).y > tip.y, "the tip rises");
+        // The root stays put.
+        assert!((w.apply(w.joint) - w.joint).length() < 0.05 * w.length);
     }
 }

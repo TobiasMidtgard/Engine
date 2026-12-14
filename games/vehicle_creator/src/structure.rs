@@ -8,13 +8,14 @@
 use std::sync::{Arc, Mutex};
 
 use engine::prelude::*;
+use engine::render::Vertex;
 use engine::render::{MeshRenderer, StandardMaterial};
 use engine_ui::draw::DrawCtx;
 use engine_ui::node::Rect;
 use engine_ui::style::Val;
 use engine_ui::{Color, El};
 use engine_vehicles::craft::mesh::CraftVisual;
-use engine_vehicles::craft::structure::{self, Case, Loads, Swap};
+use engine_vehicles::craft::structure::{self, Bent, Case, Loads, Swap};
 
 use crate::editor::Editor;
 use crate::entry::{axis, strip};
@@ -27,6 +28,8 @@ const BAD: u32 = 0xc8452c;
 const W: f32 = 380.0;
 const H: f32 = 236.0;
 const SH: f32 = 200.0;
+/// The bending view draws the farthest tip this share of the craft's size from where it was.
+const SHOW: f32 = 0.06;
 
 /// The Structure tab's choices.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -52,6 +55,9 @@ pub struct Worked {
     pub loads: Loads,
     pub swaps: Vec<Swap>,
     pub mass_kg: f32,
+    /// The craft bent under the case, and the part that moves most.
+    pub bent: Bent,
+    pub bent_name: String,
 }
 
 static LAST: Mutex<Option<(u64, Arc<Worked>)>> = Mutex::new(None);
@@ -80,7 +86,12 @@ pub fn worked(ed: &Editor, case: usize) -> Option<Arc<Worked>> {
         .get(case)
         .map(|c| structure::analyse(&ed.design, &placed, c))
         .unwrap_or_default();
+    let bent = structure::bend(&placed, &loads, SHOW);
     let w = Arc::new(Worked {
+        bent_name: bent
+            .max_part
+            .map_or(String::new(), |i| placed[i].kind.name().to_string()),
+        bent,
         swaps: structure::swaps(&ed.design, case),
         mass_kg: engine_vehicles::craft::stats::mass_props(&placed).mass,
         cases,
@@ -224,6 +235,42 @@ pub fn section(ed: &Editor, ui: &StructUi) -> Vec<El> {
         10.0,
     ));
     out.push(axis("idle".into(), "at its limit · broken".into()));
+    out.push(heading("Bending"));
+    out.extend(chips(
+        [
+            ("Straight".to_string(), "vc.sbend:0".to_string(), !ed.bend),
+            (
+                "Bent under load".to_string(),
+                "vc.sbend:1".to_string(),
+                ed.bend,
+            ),
+        ]
+        .into_iter(),
+    ));
+    if w.bent.max_m > 1e-4 {
+        let m = w.bent.max_m;
+        let far = if m >= 1.0 {
+            format!("{m:.2} m")
+        } else if m >= 0.01 {
+            format!("{:.0} cm", m * 100.0)
+        } else {
+            format!("{:.1} mm", m * 1000.0)
+        };
+        out.push(row(
+            &format!("{} tip moves", w.bent_name),
+            if w.bent.scale > 1.05 {
+                format!("{far} (drawn ×{:.0})", w.bent.scale)
+            } else {
+                format!("{far} (true scale)")
+            },
+        ));
+    }
+    out.push(caption(
+        "Each part bends along its length as its joint's moment and its own stiffness (the \
+         material's modulus times its wall's second moment) say, and carries what hangs on \
+         it round with it. Small bending is drawn larger so it shows, over a ghost of the \
+         unloaded craft. A joint past its limit is drawn snapped.",
+    ));
     out.push(heading("Built in another material"));
     out.push(El::new().paint("vc.struct_swaps").with_style(|st| {
         st.size(engine_ui::pct(97.0), Val::Auto)
@@ -547,6 +594,115 @@ pub fn stress_paint(
         w.cases.get(w.case).map_or("", |c| c.name.as_str()),
         n,
         w.loads.weakest().map_or(0.0, |j| j.used * 100.0)
+    );
+}
+
+/// A ghost of the unloaded craft, drawn under the bent one.
+#[derive(Component)]
+pub struct Ghost;
+
+/// Bends the craft under the Structure tab's load case while the bending view is on: each
+/// piece moves with its part, and a part's own pieces are bent along it (after each
+/// rebuild; the next rebuild draws it straight again).
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn bend_view(
+    mut commands: Commands,
+    editor: Res<Editor>,
+    ui: Option<Res<CreatorUi>>,
+    flight: Res<crate::flight::Flight>,
+    ghosts: Query<Entity, With<Ghost>>,
+    mut parts: Query<(&CraftVisual, &ChildOf, &mut Transform, &mut MeshRenderer)>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut last: Local<Option<(u64, usize, bool)>>,
+) {
+    let case = ui.map_or_else(|| StructUi::from_args().case, |u| u.structure.case);
+    let on = editor.bend && !flight.active() && !editor.solo();
+    let key = (editor.built, case, on);
+    if last.as_ref() == Some(&key) {
+        return;
+    }
+    if on && (parts.is_empty() || editor.built != editor.version) {
+        return;
+    }
+    *last = Some(key);
+    for e in &ghosts {
+        commands.entity(e).despawn();
+    }
+    if !on {
+        return;
+    }
+    let (Some(body), Some(w)) = (editor.body, worked(&editor, case)) else {
+        return;
+    };
+    let mut ghost = StandardMaterial::hex(0xe6eefc).with_roughness(0.5);
+    ghost.metallic = 0.0;
+    let ghost = ghost.with_alpha(0.3);
+    let size = editor.stats.size.max_element().max(0.1);
+    let mut bent = 0;
+    for (tag, parent, mut tf, mut r) in &mut parts {
+        if parent.parent() != body {
+            continue;
+        }
+        let Some(b) = w.bent.parts.get(tag.placed).copied() else {
+            continue;
+        };
+        // The unloaded shape, faint, where the part has moved off it.
+        let tip = b.joint + b.axis * b.length;
+        let moved = (b.apply(tip) - tip)
+            .length()
+            .max((b.apply(b.joint) - b.joint).length());
+        let mut g = MeshRenderer {
+            mesh: r.mesh.clone(),
+            material: ghost.into(),
+            ..r.clone()
+        };
+        g.cast_shadows = false;
+        if moved > 0.004 * size {
+            commands.spawn((Ghost, *tf, g, ChildOf(body)));
+        }
+        let t0 = tf.translation.as_vec3();
+        let r0 = tf.rotation;
+        // The part's own bending, in its pieces' vertices.
+        if b.kappa > 0.0 {
+            let (h, mkey) = match &r.mesh {
+                MeshRef::Handle(h) => (*h, format!("{h:?}")),
+                MeshRef::Asset(k) => match meshes.by_key(k) {
+                    Some(h) => (h, k.clone()),
+                    None => continue,
+                },
+                MeshRef::Shape(_) => continue,
+            };
+            let Some(mesh) = meshes.get(h) else {
+                continue;
+            };
+            let inv = r0.inverse();
+            let vertices: Vec<Vertex> = mesh
+                .vertices
+                .iter()
+                .map(|v| {
+                    let x = t0 + r0 * Vec3::from(v.position);
+                    let y = inv * (b.flex(x) - t0);
+                    Vertex {
+                        position: y.to_array(),
+                        ..*v
+                    }
+                })
+                .collect();
+            let bent_mesh = Mesh::new(vertices, mesh.indices.clone());
+            let k = format!(
+                "vc/bend/{mkey}/{}/{:.5}/{:.3}",
+                tag.placed, b.kappa, b.length
+            );
+            r.mesh = MeshRef::Handle(meshes.insert_keyed(&k, bent_mesh));
+        }
+        tf.translation = (b.turn * t0 + b.shift).as_dvec3();
+        tf.rotation = b.turn * r0;
+        bent += 1;
+    }
+    tracing::info!(
+        "bending view: {bent} pieces, farthest tip {:.3} m, drawn x{:.1}",
+        w.bent.max_m,
+        w.bent.scale
     );
 }
 

@@ -77,6 +77,7 @@ fn main() {
                 entry::glow,
                 orbit::thermal_paint,
                 structure::stress_paint,
+                structure::bend_view,
                 cutaway::cut,
                 power::wiring_view,
                 tunnel::poll,

@@ -1032,6 +1032,7 @@ pub fn act(world: &mut World, action: &str) {
             }
             if TABS[tab] != "Structure" {
                 world.resource_mut::<Editor>().set_stress(false);
+                world.resource_mut::<Editor>().set_bend(false);
             }
             return;
         }
@@ -1066,12 +1067,13 @@ pub fn act(world: &mut World, action: &str) {
             world.resource_mut::<CreatorUi>().refresh();
             return;
         }
-        if matches!(verb, "sload" | "sview" | "sbuild") {
+        if matches!(verb, "sload" | "sview" | "sbuild" | "sbend") {
             match verb {
                 "sload" => {
                     world.resource_mut::<CreatorUi>().structure.case = arg.parse().unwrap_or(0);
                 }
                 "sview" => world.resource_mut::<Editor>().set_stress(arg == "1"),
+                "sbend" => world.resource_mut::<Editor>().set_bend(arg == "1"),
                 _ => {
                     let id = arg.to_string();
                     world

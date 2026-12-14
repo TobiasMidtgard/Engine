@@ -75,6 +75,13 @@ fn view(name: &str, vertical: bool) -> Option<Orbit> {
             zoom: 0.92,
             ..o
         },
+        // Head on, low: a wing's bending shows best from here.
+        "front" => Orbit {
+            yaw: std::f32::consts::PI,
+            pitch: 0.06,
+            zoom: 0.8,
+            ..o
+        },
         "side" => Orbit {
             yaw: std::f32::consts::FRAC_PI_2,
             pitch: 0.05,

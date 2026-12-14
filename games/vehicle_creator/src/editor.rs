@@ -61,6 +61,9 @@ pub struct Editor {
     /// The stress camera: every part painted by how hard its joints work under the
     /// Structure tab's load case ([`crate::structure`]).
     pub stress: bool,
+    /// The bending view: the craft drawn bent under the Structure tab's load case, over a
+    /// ghost of its unloaded shape.
+    pub bend: bool,
 }
 
 impl Editor {
@@ -94,6 +97,7 @@ impl Editor {
             cutaway: std::env::args().any(|a| a == "--cutaway"),
             wiring: std::env::args().any(|a| a == "--wiring"),
             stress: std::env::args().any(|a| a == "--stress"),
+            bend: std::env::args().any(|a| a == "--bend"),
         };
         e.focus_shape();
         e.refresh();
@@ -828,6 +832,14 @@ impl Editor {
         }
     }
 
+    /// Show the craft bent under its load, or straight again.
+    pub fn set_bend(&mut self, on: bool) {
+        if self.bend != on {
+            self.bend = on;
+            self.version += 1;
+        }
+    }
+
     /// Turn the stress camera on or off.
     pub fn set_stress(&mut self, on: bool) {
         if self.stress != on {
@@ -1052,7 +1064,7 @@ pub fn markers(
     if flying || editor.entry_view {
         return;
     }
-    if editor.show_nodes && !editor.wiring && !editor.stress {
+    if editor.show_nodes && !editor.wiring && !editor.stress && !editor.bend {
         crate::shape::draw(&mut commands, &mut meshes, &editor, &unlit);
     }
     if editor.show_markers {
@@ -1090,7 +1102,12 @@ pub fn markers(
     }
     // The selection: a thin box around every copy of every selected part, brighter on the
     // main one.
-    if editor.show_nodes && editor.bench.is_none() && !editor.wiring && !editor.stress {
+    if editor.show_nodes
+        && editor.bench.is_none()
+        && !editor.wiring
+        && !editor.stress
+        && !editor.bend
+    {
         let sel = editor.selection();
         let edge = (size * 0.05).clamp(0.006, 0.05);
         let shown: Vec<&Placed> = editor
