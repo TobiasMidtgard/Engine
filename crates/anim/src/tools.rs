@@ -26,11 +26,11 @@ use crate::build::humanoid::{
     BARREL, CARRYING_BASKET, CARRYING_LAUNDRY, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING,
     FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP,
     HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT, HOLDING_POLE, HOLDING_RING,
-    HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, JUGGLING, LAUNDRY_BASKET,
-    LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT,
-    PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP,
-    PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK,
-    SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, WASHING, WATCH,
+    HOLDING_SCRAP, HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, JUGGLING,
+    LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST,
+    PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, POLE_BUTT, POLE_LIT,
+    POLE_UP, PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING,
+    SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, WASHING, WATCH,
     WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
@@ -111,6 +111,8 @@ pub enum Tool {
     Nip {
         purse: bool,
     },
+    /// A scrap for a dog, a bit of meat on a bone, in the right fist till it is tossed.
+    Scrap,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -414,6 +416,30 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
             GRIP + HANDLE_AXIS.normalize() * 0.045,
             Quat::from_rotation_arc(Vec3::Y, Vec3::X),
         )],
+        Tool::Scrap => {
+            // A knuckle of bone along the thumb, the meat on it against the palm.
+            let a = HANDLE_AXIS.normalize();
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.009, 0.1),
+                    StandardMaterial::hex(0xe2d6bc).with_roughness(0.6),
+                    GRIP + a * 0.01,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::RoundedCuboid {
+                        size: [0.034, 0.05, 0.045],
+                        radius: 0.014,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0x7c3b2a).with_roughness(0.7),
+                    GRIP - Vec3::X * 0.022 + a * 0.012,
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
         Tool::Stone => vec![(
             "hand_r",
             // Flat against the palm (the right palm faces the fist's -X).
@@ -749,6 +775,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Nip {
                 purse: params.get(HOLDING_CUT_PURSE) > 0.5,
             })
+        } else if params.get(HOLDING_SCRAP) > 0.5 {
+            Some(Tool::Scrap)
         } else if params.get(GIVING_WATER) > 0.5 || params.get(RAISING_CUP) > 0.5 {
             Some(Tool::Cup)
         } else if params.get(HOLDING_RING) > 0.5 {
@@ -993,7 +1021,8 @@ pub(crate) fn take_up_tools(
                 | Tool::Sickle
                 | Tool::Pails { .. }
                 | Tool::Puppets
-                | Tool::Nip { .. }),
+                | Tool::Nip { .. }
+                | Tool::Scrap),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);

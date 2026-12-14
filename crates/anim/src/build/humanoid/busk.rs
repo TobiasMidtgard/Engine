@@ -223,7 +223,7 @@ fn puppets(s: &Skeleton) -> AnimationClip {
 }
 
 /// Squatting to the ground ahead, the back over the knees.
-fn crouch(at: f32) -> Key {
+pub(super) fn crouch(at: f32) -> Key {
     Key {
         at,
         hips: Vec3::new(0.0, 0.52, 0.06),
@@ -263,7 +263,7 @@ fn fist_at(t: f32, (p, f, palm): (Vec3, Vec3, Vec3)) -> Waypoint {
 }
 
 /// The left hand on its knee while squatting.
-const ON_KNEE: (Vec3, Vec3, Vec3) = (
+pub(super) const ON_KNEE: (Vec3, Vec3, Vec3) = (
     Vec3::new(-0.2, 0.52, -0.36),
     Vec3::new(0.1, -0.6, -0.8),
     Vec3::new(0.0, -0.8, 0.6),

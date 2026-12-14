@@ -1,7 +1,8 @@
 //! Market day and the stocks ([`crate::build::humanoid`]'s `basket`, `stocks` and `jeer`, and
-//! the `pay`, `hand_over`, `lock`, `unlock`, `give`, `drink` and `throw` triggers): the layers
-//! ease in and out, and each trigger plays its overlay, with what it holds in hand while it
-//! does (the ware handed over, the pelt until it is thrown, the cup of water).
+//! the `pay`, `hand_over`, `lock`, `unlock`, `give`, `drink` and `throw` triggers, and a dog's
+//! people's `toss_scrap` and `pat_dog`): the layers ease in and out, and each trigger plays its
+//! overlay, with what it holds in hand while it does (the ware handed over, the pelt until it
+//! is thrown, the cup of water, the scrap until it is tossed).
 
 use std::collections::HashMap;
 
@@ -11,8 +12,9 @@ use engine_world::animation::{AnimationParams, AnimationTrigger};
 use crate::animator::{AnimationLibrary, Animator};
 use crate::build::humanoid::{
     CARRY, CARRYING_BASKET, GIVE_CLIP, GIVE_SECS, GIVING_WATER, HAND, HAND_OVER_CLIP, HOLDING_PELT,
-    HOLDING_WARE, IN_STOCKS, JEER, LOCK_CLIP, LOWER_ARM, MARKET, PAY_CLIP, PELT_CLIP, PELT_RELEASE,
-    SKIP, STOCKS, STOCKS_DRINK_CLIP, UNLOCK_CLIP, UPPER_ARM, WARE_HELD,
+    HOLDING_SCRAP, HOLDING_WARE, IN_STOCKS, JEER, LOCK_CLIP, LOWER_ARM, MARKET, PAT_DOG_CLIP,
+    PAY_CLIP, PELT_CLIP, PELT_RELEASE, SCRAP_HELD, SKIP, STOCKS, STOCKS_DRINK_CLIP,
+    TOSS_SCRAP_CLIP, UNLOCK_CLIP, UPPER_ARM, WARE_HELD,
 };
 use crate::ik::{Limb, rest_hinge, two_bone_live};
 use crate::merry::EASE;
@@ -23,6 +25,7 @@ enum Held {
     Ware,
     Pelt,
     Water,
+    Scrap,
 }
 
 impl Held {
@@ -32,6 +35,7 @@ impl Held {
             Held::Ware => (WARE_HELD.0, WARE_HELD.1, HOLDING_WARE),
             Held::Pelt => (0.0, PELT_RELEASE, HOLDING_PELT),
             Held::Water => (0.0, GIVE_SECS - 0.2, GIVING_WATER),
+            Held::Scrap => (SCRAP_HELD.0, SCRAP_HELD.1, HOLDING_SCRAP),
         }
     }
 }
@@ -75,6 +79,8 @@ pub(crate) fn play_market(
             "give" => (GIVE_CLIP, Some(Held::Water)),
             "drink" if params.get(STOCKS) > 0.5 => (STOCKS_DRINK_CLIP, None),
             "throw" if throws_a_pelt(params) => (PELT_CLIP, Some(Held::Pelt)),
+            "toss_scrap" => (TOSS_SCRAP_CLIP, Some(Held::Scrap)),
+            "pat_dog" => (PAT_DOG_CLIP, None),
             _ => continue,
         };
         if let Some(h) = held {
@@ -118,7 +124,7 @@ pub(crate) fn ease_market(
             ease(&mut params, eased, want, k);
         }
         let now = in_hand.0.get(&e).copied();
-        for held in [Held::Ware, Held::Pelt, Held::Water] {
+        for held in [Held::Ware, Held::Pelt, Held::Water, Held::Scrap] {
             let (from, to, name) = held.span();
             let on = now.is_some_and(|(h, t)| h == held && (from..to).contains(&t));
             let want = if on { 1.0 } else { 0.0 };

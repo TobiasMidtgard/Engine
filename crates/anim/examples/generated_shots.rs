@@ -97,6 +97,11 @@
 //!   go up, and the one robbed patting for the purse that is gone. Stills at their own moments
 //!   (`NIP_ONLY=a,b` for some), or with `NIP_FILM=1` frames at 30 fps; `NIP_OFF=1` sets no
 //!   parameters and sends no triggers (the purse just gone at the cut, as the game had it).
+//! * `inn_dog`: the inn's yard, its dog trotting up to the cook to beg, the scrap tossed and
+//!   snapped out of the air, wagging; then over to a guest who crouches to pat it, a play bow
+//!   and a bark. Stills at their own moments (`DOG_ONLY=a,b` for some), or with `DOG_FILM=1`
+//!   frames at 30 fps; `DOG_OFF=1` sends no triggers (the scrap thrown to the ground, as the
+//!   game had it).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -494,6 +499,10 @@ fn main() {
     }
     if mode == "cutpurse" {
         cutpurse(&models, &out, width, height);
+        return;
+    }
+    if mode == "inn_dog" {
+        inn_dog(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -4958,6 +4967,299 @@ fn cutpurse(models: &std::path::Path, out: &std::path::Path, width: u32, height:
                 }
                 "pat" => at_pat,
                 _ => at_caught,
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+fn inn_dog(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::dog::{CATCH_MOUTH, CATCH_SNAP};
+    use engine_anim::build::humanoid::{SCRAP_FROM, SCRAP_LET_GO};
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("DOG_OFF").is_ok();
+    let film = std::env::var("DOG_FILM").is_ok();
+    let only = std::env::var("DOG_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let pi = std::f32::consts::PI;
+    let facing = |from: DVec3, to: DVec3| -> f32 {
+        let d = to - from;
+        (-d.x as f32).atan2(-d.z as f32)
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(700 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let hidden = DVec3::new(0.0, -50.0, 0.0);
+    // The inn's yard: the front with its door and windows, a bench, barrels, the yard wall.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([18.0, 0.01, 16.0], DVec3::new(0.0, 0.005, 0.0), 0x6e6656),
+            ([18.0, 4.6, 0.6], DVec3::new(0.0, 2.3, -5.2), 0x8c7a62),
+            ([1.2, 2.3, 0.06], DVec3::new(-1.2, 1.15, -4.88), 0x3a2a1c),
+            ([1.0, 0.9, 0.06], DVec3::new(1.6, 1.6, -4.88), 0x2c2a26),
+            ([1.0, 0.9, 0.06], DVec3::new(-3.8, 1.6, -4.88), 0x2c2a26),
+            ([0.6, 4.6, 16.0], DVec3::new(-6.4, 2.3, 0.0), 0x7e705c),
+            // The bench by the door, and the barrels.
+            ([1.8, 0.08, 0.4], DVec3::new(-3.6, 0.46, -4.5), 0x6a4a2c),
+            ([0.08, 0.44, 0.36], DVec3::new(-4.4, 0.22, -4.5), 0x5a3e24),
+            ([0.08, 0.44, 0.36], DVec3::new(-2.8, 0.22, -4.5), 0x5a3e24),
+            ([0.55, 0.8, 0.55], DVec3::new(3.2, 0.4, -4.4), 0x6e5030),
+            ([0.55, 0.8, 0.55], DVec3::new(3.9, 0.4, -4.3), 0x6e5030),
+            // A hanging sign.
+            ([0.9, 0.55, 0.04], DVec3::new(0.4, 3.0, -4.6), 0xb08a4a),
+        ],
+    );
+    // The cook at the door and a guest out in the yard, both facing out (+Z).
+    let cook_at = DVec3::new(-0.6, 0.0, -3.0);
+    let guest_at = DVec3::new(2.4, 0.0, -1.6);
+    let out_yaw = pi;
+    let cook = spawn(&mut s, 9, cook_at, out_yaw);
+    let guest = spawn(&mut s, 2, guest_at, out_yaw);
+    let cook_h = (people[9].1 / 1.8) as f64;
+    // The dog.
+    let dog_from = DVec3::new(-3.4, 0.0, 2.6);
+    let dog = s.person(dog_from, BodyRequest::new("dog").with_seed(3));
+    // Where it stands: its mouth at the scrap's end 1.6 m before the cook, and 1.0 m before
+    // the guest, facing each (its forward is -Z, so it faces them at yaw 0).
+    let at_cook = cook_at + DVec3::new(0.0, 0.0, 1.6 * cook_h - CATCH_MOUTH.z as f64);
+    let at_guest = guest_at + DVec3::new(0.0, 0.0, 1.3);
+    let scrap = {
+        let t = Transform::from_translation(hidden);
+        let bone = s
+            .app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(
+                    Shape::Cylinder {
+                        radius: 0.009,
+                        height: 0.1,
+                        segments: 8,
+                    },
+                    StandardMaterial::hex(0xe2d6bc).with_roughness(0.6),
+                ),
+            ))
+            .id();
+        let meat = s
+            .app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(
+                    Shape::RoundedCuboid {
+                        size: [0.034, 0.05, 0.045],
+                        radius: 0.014,
+                        segments: 0,
+                    },
+                    StandardMaterial::hex(0x7c3b2a).with_roughness(0.7),
+                ),
+            ))
+            .id();
+        [bone, meat]
+    };
+    // A point in the cook's right fist, where the scrap is.
+    let fist = {
+        let t = Transform::from_translation(hidden);
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                engine_anim::BoneAttachment::new(cook, "hand_r")
+                    .with_offset(Vec3::new(0.0, -0.1, 0.0), Quat::IDENTITY)
+                    .in_fist(),
+            ))
+            .id()
+    };
+
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let trot = (0.6, 2.8);
+    let beg = 3.2;
+    let toss = 7.6;
+    let let_go = toss + SCRAP_LET_GO as f64;
+    let catch = toss + 0.6;
+    let snap = catch + CATCH_SNAP as f64;
+    let wag_1 = 9.8;
+    let walk = (10.6, 12.6);
+    let pat = 12.9;
+    let wag_2 = 13.6;
+    let bow = 16.6;
+    let bark = 19.2;
+    let last = 20.4;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 5.4),
+        ("beg", 5.6),
+        ("toss", let_go + 0.06),
+        ("catch", snap),
+        ("chew", snap + 0.45),
+        ("wag", wag_1 + 0.6),
+        ("pat", pat + 1.15),
+        ("pat_wag", wag_2 + 0.9),
+        ("bow", bow + 1.0),
+        ("bark", bark + 0.12),
+    ];
+    let frames = (last / STEP).round() as usize;
+    let mut from_hand = None;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // The dog: over to the cook, then to the guest.
+        let (p, yaw) = if t < trot.0 {
+            (dog_from, facing(dog_from, at_cook))
+        } else if t < trot.1 {
+            let u = (t - trot.0) / (trot.1 - trot.0);
+            (dog_from.lerp(at_cook, u), facing(dog_from, at_cook))
+        } else if t < walk.0 {
+            let u = ((t - trot.1) / 0.5).min(1.0);
+            (at_cook, lerp_angle(facing(dog_from, at_cook), 0.0, u))
+        } else if t < walk.1 {
+            let u = (t - walk.0) / (walk.1 - walk.0);
+            // Out and round, to come at the guest from ahead.
+            let bend = DVec3::new(0.0, 0.0, 1.2 * (u * std::f64::consts::PI).sin());
+            let q = at_cook.lerp(at_guest, u) + bend;
+            let ahead = (at_guest - at_cook).normalize();
+            (q, facing(q, q + ahead + DVec3::Z * (1.0 - 2.0 * u) * 0.8))
+        } else {
+            let u = ((t - walk.1) / 0.5).min(1.0);
+            (at_guest, lerp_angle(facing(at_cook, at_guest), 0.0, u))
+        };
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(dog).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        if !off {
+            for (at, who, name) in [
+                (beg, dog, "beg"),
+                (toss, cook, "toss_scrap"),
+                (catch, dog, "catch"),
+                (wag_1, dog, "wag"),
+                (pat, guest, "pat_dog"),
+                (wag_2, dog, "wag"),
+                (wag_2 + 2.0, dog, "wag"),
+                (bow, dog, "play_bow"),
+                (bark, dog, "bark"),
+            ] {
+                if now(at) {
+                    trigger(&mut s, who, name);
+                }
+            }
+        }
+        // The scrap: from the hand at the let-go into the open mouth at the snap (the game's
+        // as it drew it: from before the cook's chest to the ground ahead).
+        let rot = Quat::from_rotation_y(out_yaw);
+        let hand = cook_at + (rot * SCRAP_FROM).as_dvec3() * cook_h;
+        let mouth = at_cook + CATCH_MOUTH.as_dvec3();
+        let (a, b, until) = if off {
+            (hand, at_cook + DVec3::new(0.0, 0.02, -0.7), let_go + 0.5)
+        } else {
+            (from_hand.unwrap_or(hand), mouth, snap)
+        };
+        let c = if t >= let_go && t < until {
+            let u = (t - let_go) / (until - let_go);
+            a.lerp(b, u) + DVec3::Y * (0.3 * 4.0 * u * (1.0 - u))
+        } else if off && t >= until && t < walk.0 {
+            b
+        } else if !off && t >= until && t < until + 0.25 {
+            // In the jaws a moment, then gone down.
+            b
+        } else {
+            hidden
+        };
+        for &e in &scrap {
+            s.app.world.get_mut::<Transform>(e).unwrap().translation = c;
+        }
+        s.app.update();
+        if !off && t < let_go && t > toss {
+            // Where the hand has the scrap as it lets go.
+            from_hand = Some(
+                s.app
+                    .world
+                    .get::<GlobalTransform>(fist)
+                    .unwrap()
+                    .translation(),
+            );
+        }
+        let side_of = |a: DVec3, b: DVec3, out: f64, up: f64, aim: f64| {
+            let mid = a.lerp(b, 0.5);
+            (
+                mid + DVec3::X * out + DVec3::Y * up + DVec3::Z * 0.4,
+                mid + DVec3::Y * aim,
+            )
+        };
+        let dog_now = s.at(dog);
+        let at_dog = |out: f64, up: f64| {
+            (
+                dog_now + DVec3::new(out, up, 0.9),
+                dog_now + DVec3::new(0.0, 0.5, -0.15),
+            )
+        };
+        let (eye, target) = if film {
+            if t < trot.1 + 0.3 {
+                (DVec3::new(3.6, 2.2, 4.8), DVec3::new(-1.0, 0.7, -0.6))
+            } else if t < toss - 0.4 {
+                at_dog(1.7, 0.6)
+            } else if t < wag_1 + 0.6 {
+                side_of(cook_at, at_cook, -3.4, 1.0, 0.85)
+            } else if t < walk.1 + 0.2 {
+                (DVec3::new(4.0, 2.4, 4.2), DVec3::new(0.8, 0.6, -0.8))
+            } else if t < bow - 0.3 {
+                side_of(guest_at, at_guest, 2.6, 0.9, 0.6)
+            } else {
+                at_dog(1.6, 0.5)
+            }
+        } else {
+            (DVec3::ZERO, DVec3::ZERO)
+        };
+        if film && f % 2 == 0 {
+            s.shoot(&out.join(format!("dog_{:03}.png", f / 2)), eye, target);
+            continue;
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "yard" => (DVec3::new(3.6, 2.6, 4.6), DVec3::new(-0.4, 0.7, -1.2)),
+                "beg" | "bow" | "bark" | "wag" => at_dog(1.5, 0.55),
+                "toss" | "catch" | "chew" => side_of(cook_at, at_cook, -3.0, 1.0, 0.85),
+                _ => side_of(guest_at, at_guest, 2.3, 0.9, 0.6),
             };
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
                 .max(1.0)

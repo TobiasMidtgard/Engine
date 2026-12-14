@@ -666,6 +666,14 @@ compresses and stretches.
   `give_up` throws the hands up, open, beside the head, and `hands_up` (0 or 1) holds them
   there; `pat_purse` pats the belt for a purse that is gone, head down. `generated_shots
   cutpurse <rocketbox dir>` films a crowd round a juggler (`NIP_OFF`, `NIP_FILM`).
+- **The inn dog (`build/dog.rs`, `actions.rs`, `build/humanoid/hound.rs`).** A dog's triggers
+  `beg` (down on the haunches and up, forepaws raised, tail sweeping, `BEG_SECS`), `catch`
+  (head up, mouth wide, the jaws snapping shut at `CATCH_SNAP` on whatever is at
+  `CATCH_MOUTH`, then chewing; event `catch_snap`), `wag`, and now `sniff` and `play_bow`
+  too, cut in at once like `bark`. A person's `toss_scrap` throws underhand, the scrap
+  (`Tool::Scrap`) leaving the fingers at `SCRAP_LET_GO` from `SCRAP_FROM`; `pat_dog`
+  squats and pats the head of a dog standing 1.3 m ahead (`PAT_DOG_AT`). `generated_shots
+  inn_dog <rocketbox dir>` films the inn's yard (`DOG_OFF`, `DOG_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

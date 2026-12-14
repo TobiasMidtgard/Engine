@@ -798,8 +798,10 @@ const RIG: Rig = Rig {
 
 /// The dog's actions ([`crate::actions`]): `dog_sit`, `dog_lie` (and `dog_lie_from_sit`, the
 /// same down begun from a sit), `dog_play_bow`, `dog_shake_off`, `dog_sniff`, `dog_bark` (two
-/// snaps of the jaw) and `dog_snarl` (head low, lips back, held).
-pub const ACTIONS: [&str; 7] = [
+/// snaps of the jaw), `dog_snarl` (head low, lips back, held), and at the inn `dog_beg` (sat up
+/// on its haunches, forepaws raised), `dog_catch` (a scrap snapped out of the air,
+/// [`CATCH_SNAP`], and chewed) and `dog_wag` (the tail going hard, the hindquarters with it).
+pub const ACTIONS: [&str; 10] = [
     "sit",
     "lie",
     "play_bow",
@@ -807,7 +809,18 @@ pub const ACTIONS: [&str; 7] = [
     "sniff",
     "bark",
     "snarl",
+    "beg",
+    "catch",
+    "wag",
 ];
+/// When the jaws close on a tossed scrap, s into `dog_catch` (the `catch_snap` event); the
+/// open mouth is then [`CATCH_MOUTH`] (model space, scale 1).
+pub const CATCH_SNAP: f32 = 0.3;
+pub const CATCH_MOUTH: Vec3 = Vec3::new(0.0, 0.82, -0.52);
+/// How long the beg and the wag go on, s.
+pub const BEG_SECS: f32 = 4.2;
+pub const CATCH_SECS: f32 = 1.7;
+pub const WAG_SECS: f32 = 2.0;
 
 /// Where the nose is in the head bone's frame, m (scale 1).
 pub const MUZZLE: Vec3 = Vec3::new(0.0, -0.05, -0.17);
@@ -1043,7 +1056,82 @@ pub fn action_clips(s: &Skeleton, scale: f32) -> Vec<AnimationClip> {
         snarling(super::wild::SNARL_HOLD, 0.8),
         rest.at(super::wild::SNARL_HOLD + 0.6),
     ];
+    // Begging: down onto the haunches, then up, the chest raised and the forepaws lifted and
+    // folded before it, the head up at whoever has the food, the tail sweeping the ground.
+    let [pl, pr] = pair(Leg::Free {
+        joint: Vec3::new(0.075, 0.4, -0.2),
+        cannon: Vec3::new(0.0, -0.55, -0.83),
+        end: 55.0,
+        pole: Vec3::new(0.2, -1.0, 0.6),
+    });
+    let up = |at: f32, sweep: f32, bob: f32| Stance {
+        body: Vec3::new(0.0, -0.06 + bob, 0.15),
+        pitch: 62.0,
+        loin: 18.0,
+        neck: [-22.0, -16.0, 0.0, -10.0],
+        jaw: 10.0,
+        tail: -20.0,
+        tail_swing: 26.0 * sweep,
+        legs: [pl, pr, sit.legs[2], sit.legs[3]],
+        ..sit.at(at)
+    };
+    let mut beg_keys = vec![rest.at(0.0), sit.at(0.6)];
+    beg_keys.extend((0..9).map(|k| {
+        let side = if k % 2 == 0 { 1.0 } else { -1.0 };
+        up(1.1 + 0.28 * k as f32, side, 0.008 * side)
+    }));
+    beg_keys.extend([sit.at(3.6), rest.at(BEG_SECS)]);
+    // The catch: the head up and the mouth wide for the scrap, the jaws snapping shut on it at
+    // [`CATCH_SNAP`], three chews and a swallow.
+    let jaws = |at: f32, open: f32, lift: f32| Stance {
+        at,
+        body: Vec3::new(0.0, 0.01 * lift, 0.0),
+        pitch: 4.0 * lift,
+        neck: [8.0 * lift, 8.0 * lift, 0.0, 18.0 * lift],
+        jaw: 2.0 + 30.0 * open,
+        tail: 14.0,
+        ..rest
+    };
+    let catch_keys = [
+        rest.at(0.0),
+        jaws(0.18, 1.0, 1.0),
+        jaws(CATCH_SNAP, 0.0, 1.1),
+        jaws(0.5, 0.25, 0.4),
+        jaws(0.62, 0.0, 0.3),
+        jaws(0.76, 0.25, 0.2),
+        jaws(0.88, 0.0, 0.2),
+        jaws(1.02, 0.2, 0.1),
+        jaws(1.14, 0.0, 0.1),
+        // The swallow: the head down a touch and up.
+        Stance {
+            neck: [-6.0, -4.0, 0.0, -8.0],
+            ..jaws(1.35, 0.0, 0.0)
+        },
+        rest.at(CATCH_SECS),
+    ];
+    // The wag: the tail high and swinging fast, the loin swaying with it, the mouth open.
+    let wag = |at: f32, side: f32| Stance {
+        at,
+        loin_yaw: -5.0 * side,
+        roll: 1.5 * side,
+        tail: 20.0,
+        tail_swing: 34.0 * side,
+        jaw: 12.0,
+        neck: [4.0, 2.0, 0.0, 6.0],
+        ..rest
+    };
+    let mut wag_keys = vec![rest.at(0.0)];
+    wag_keys
+        .extend((0..14).map(|k| wag(0.12 + 0.125 * k as f32, if k % 2 == 0 { 1.0 } else { -1.0 })));
+    wag_keys.push(rest.at(WAG_SECS));
     vec![
+        clip("dog_beg", &beg_keys, &[(0.0, 0.0)]),
+        clip("dog_catch", &catch_keys, &[(0.0, 0.0)]).with_event(
+            CATCH_SNAP / CATCH_SECS,
+            "catch_snap",
+            Some("jaw"),
+        ),
+        clip("dog_wag", &wag_keys, &[(0.0, 0.0)]),
         clip("dog_bark", &bark_keys, &[(0.0, 0.0)]),
         clip("dog_snarl", &snarl_keys, &[(0.0, 0.0)]),
         clip("dog_sit", &sit_keys, &[(0.0, 0.0)]),
@@ -1114,6 +1202,36 @@ mod tests {
                 assert!(body < BODY.y - 0.05, "{name}: body at {body}");
             }
         }
+    }
+
+    #[test]
+    fn the_catch_meets_the_scrap_and_the_beg_sits_up() {
+        let s = skeleton(1.0);
+        let clips = action_clips(&s, 1.0);
+        let pose = |name: &str, t: f32| {
+            let clip = clips.iter().find(|c| c.name == name).unwrap();
+            let binding = crate::clip::ClipBinding::new(clip, &s);
+            let mut local = s.rest.clone();
+            clip.sample(t, &binding, &mut local);
+            let mut model = s.rest_model.clone();
+            s.to_model(&local, &mut model);
+            model
+        };
+        // The mouth: a little ahead of the jaw's root, between the jaws.
+        let p = pose("dog_catch", CATCH_SNAP);
+        let head = p[s.bone("head")];
+        let mouth = head.t + head.r * MUZZLE;
+        assert!(mouth.distance(CATCH_MOUTH) < 0.04, "mouth at {mouth}");
+        // Begging: the forepaws up off the ground, the head well above standing.
+        let p = pose("dog_beg", 2.0);
+        for side in 0..2 {
+            let paw = p[s.bone(&name("front", "paw", side))].t;
+            assert!(paw.y > 0.2, "forepaw at {paw}");
+        }
+        let head = p[s.bone("head")].t;
+        assert!(head.y > NECK[2].y + 0.08, "head at {head}");
+        let hind = p[s.bone(&name("hind", "paw", 0))].t;
+        assert!(hind.y < 0.08, "hind paw at {hind}");
     }
 
     #[test]

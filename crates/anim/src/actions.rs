@@ -146,6 +146,10 @@ const HORSE_ACTIONS: &[ActionDef] = &[
 
 const DOG_ACTIONS: &[ActionDef] = &[
     jolt("bark", &["dog_bark"]),
+    // Snapping a scrap out of the air and wagging go on the move; begging sits.
+    jolt("catch", &["dog_catch"]),
+    jolt("wag", &["dog_wag"]),
+    ActionDef::new("beg", &["dog_beg"], false),
     held("snarl", &["dog_snarl"], wild::SNARL_HOLD),
     ActionDef {
         name: "sit",
@@ -318,8 +322,13 @@ const HELD_BY: [(&str, &str); 9] = [
     ("graze", "graze"),
 ];
 
-/// Triggers that play a wild animal's action at once.
-const TRIGGERED: [&str; 10] = [
+/// Triggers that play an animal's action at once (those it has).
+const TRIGGERED: [&str; 15] = [
+    "beg",
+    "catch",
+    "wag",
+    "sniff",
+    "play_bow",
     "flinch",
     "groom",
     "pounce",
