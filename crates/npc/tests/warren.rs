@@ -149,6 +149,7 @@ fn one_thumps_the_warren_goes_down_and_comes_up_again() {
         .id();
     let mut cursor = a.world.resource::<Messages<AnimalCall>>().get_cursor();
     let (mut thumps, mut first, mut all_down, was_up) = (0, None, None, below_share(&a, &rs));
+    let mut bolts = 0;
     for k in 0..60 * 40 {
         let p = pos(&a, man);
         if flat(p, WARREN) > 12.0 {
@@ -161,6 +162,9 @@ fn one_thumps_the_warren_goes_down_and_comes_up_again() {
             if c.call == "thump" && rs.contains(&c.entity) {
                 thumps += 1;
                 first.get_or_insert(k as f64 / 60.0);
+            }
+            if c.call == "bolt" && rs.contains(&c.entity) {
+                bolts += 1;
             }
         }
         if all_down.is_none() && below_share(&a, &rs) > 0.99 {
@@ -178,11 +182,12 @@ fn one_thumps_the_warren_goes_down_and_comes_up_again() {
         }
     }
     eprintln!(
-        "{:.0}% up before; {thumps} thumps, the first at {first:?} s; all below at {all_down:?} s; \
+        "{:.0}% up before; {thumps} thumps, the first at {first:?} s, {bolts} bolted at it; all below at {all_down:?} s; \
          half up again at {up_again:?} s",
         (1.0 - was_up) * 100.0
     );
     assert!(thumps >= 1, "one thumps");
+    assert!(bolts >= 2, "and the others bolt at it, each heard: {bolts}");
     let (first, down) = (first.unwrap(), all_down.expect("the warren goes down"));
     assert!(
         down - first < 8.0,

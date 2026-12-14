@@ -6644,6 +6644,8 @@ fn sounder_life(
             if flat(wl.at - pos).length() < 1.0 {
                 wl.stage = WallowStage::In;
                 wl.until = now + span(so::WALLOW_S, 100);
+                // Down in the mud (audio holds the sound while it lies there).
+                mind.say = Some(("wallow", 0.2));
                 mind.set(AnimalState::Rest, now);
                 mind.destination = None;
             } else {
@@ -6686,6 +6688,8 @@ fn sounder_life(
             if flat(stand - pos).length() < 1.0 {
                 wl.stage = WallowStage::Rub;
                 wl.until = now + span(so::RUB_S, 101);
+                // Rubbing the mud off on the bark (audio holds it while it rubs).
+                mind.say = Some(("rub", 0.2));
             } else {
                 go(mind, now, stand, 0.0);
             }
@@ -6771,6 +6775,9 @@ fn warren_life(
             if mind.danger >= 0.55 || mind.state == AnimalState::Flee {
                 mind.say = Some(("thump", 0.7));
                 mind.called = now;
+            } else {
+                // Down at another's thump: the scurry for the hole (audio's `bolt`).
+                mind.say = Some(("bolt", 0.5));
             }
         }
         if d_hole < crate::warren::AT_HOLE_M {

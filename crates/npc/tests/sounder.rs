@@ -10,8 +10,8 @@ use engine_npc::wildlife::{Animal, AnimalMind, AnimalState, Herd, Species};
 use engine_npc::*;
 use engine_world::physics::Collider;
 use engine_world::{
-    Ground, GroundQuery, GroundSample, SurfaceId, Water, WaterQuery, WaterSample, WeatherState,
-    WorldPlugin,
+    AnimalCall, Ground, GroundQuery, GroundSample, SurfaceId, Water, WaterQuery, WaterSample,
+    WeatherState, WorldPlugin,
 };
 
 fn app(hour: f32, sun_y: f32, temperature_c: f32) -> App {
@@ -195,8 +195,17 @@ fn night_by_the_pond(temperature_c: f32) -> (usize, usize, f64) {
     let mut wallowed = vec![false; s.len()];
     let mut rubbed = vec![false; s.len()];
     let mut stroke = vec![(f64::MAX, f64::MIN); s.len()];
+    let mut cursor = a.world.resource::<Messages<AnimalCall>>().get_cursor();
+    let (mut wallow_calls, mut rub_calls) = (0, 0);
     for _ in 0..60 * 900 {
         a.update();
+        let msgs = a.world.resource::<Messages<AnimalCall>>();
+        for c in cursor.read(msgs) {
+            if s.contains(&c.entity) {
+                wallow_calls += (c.call == "wallow") as usize;
+                rub_calls += (c.call == "rub") as usize;
+            }
+        }
         for (k, &b) in s.iter().enumerate() {
             let m = mind(&a, b);
             let p = pos(&a, b);
@@ -221,8 +230,15 @@ fn night_by_the_pond(temperature_c: f32) -> (usize, usize, f64) {
         .fold(0.0, f64::max);
     eprintln!(
         "at {temperature_c} °C: {w} of 16 wallowed at the water's edge, {r} rubbed on a tree \
-         after, strokes along the bark up to {along:.2} m"
+         after, strokes along the bark up to {along:.2} m; {wallow_calls} wallow and \
+         {rub_calls} rub calls"
     );
+    // Audio hears each wallow and each rub begin, once.
+    assert!(
+        wallow_calls >= w,
+        "a call as each wallows: {wallow_calls} for {w}"
+    );
+    assert!(rub_calls >= r, "a call as each rubs: {rub_calls} for {r}");
     (w, r, along)
 }
 
