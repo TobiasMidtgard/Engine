@@ -1133,7 +1133,20 @@ mod tests {
             a["facts"]["values"]["level"].as_u64().unwrap_or(0) >= 2,
             "{a}"
         );
-        assert!(same_value(a, b), "the story as saved: {a} then, {b} now");
+        // The half second of play after the load may add what happened in it (people
+        // arriving on their errands): all that had happened still has, and the rest is as
+        // saved.
+        let mut b = b.clone();
+        let was = &a["world"]["happened"];
+        let is = b["world"]["happened"].take();
+        for h in was.as_array().into_iter().flatten() {
+            assert!(
+                is.as_array().is_some_and(|l| l.contains(h)),
+                "{h} happened before the save"
+            );
+        }
+        b["world"]["happened"] = was.clone();
+        assert!(same_value(a, &b), "the story as saved: {a} then, {b} now");
         let _ = std::fs::remove_dir_all(dir);
     }
 
