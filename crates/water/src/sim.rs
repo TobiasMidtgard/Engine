@@ -67,6 +67,37 @@ type ShoreRockParts = (
     Option<&'static crate::swash::RockRelief>,
 );
 
+/// Frames since the last fixed step (see [`still`]).
+#[derive(Resource, Debug, Default)]
+pub struct FramesSinceFixed(pub u32);
+
+/// Frames without a fixed step after which the world is taken to stand still (an editor in
+/// Edit mode, a picture script holding the clock): a running game at 60 fixed steps a
+/// second has a step at least every few frames even at 400 frames a second.
+pub const STILL_FRAMES: u32 = 8;
+
+/// Marks that a fixed step ran this frame (first in `FixedUpdate`).
+pub fn fixed_ran_system(mut frames: ResMut<FramesSinceFixed>) {
+    frames.0 = 0;
+}
+
+/// Counts the frames since the last fixed step (in `Update`).
+pub fn count_frames_system(mut frames: ResMut<FramesSinceFixed>) {
+    frames.0 = frames.0.saturating_add(1);
+}
+
+/// Whether no fixed step has run for [`STILL_FRAMES`] frames: the bodies are then synced in
+/// `Update` instead ([`sync_bodies_system`], whose clock stands still with the world's), so
+/// what asks the water (`engine_world::Water::sample`: mist banks over open water, rain
+/// landing on it) is answered in an editor's stills too.
+pub fn still(frames: Res<FramesSinceFixed>) -> bool {
+    frames.0 > STILL_FRAMES && !*NO_STILL_SYNC
+}
+
+/// `ENGINE_WATER_NO_STILL_SYNC=1` keeps the bodies synced in fixed steps only (as before).
+static NO_STILL_SYNC: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("ENGINE_WATER_NO_STILL_SYNC").is_some());
+
 /// Mirror `WaterBody` components into the simulation and advance their waves.
 #[allow(clippy::too_many_arguments)]
 pub fn sync_bodies_system(
@@ -1944,6 +1975,32 @@ pub fn flow_bed_system(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bodies_sync_in_update_only_once_fixed_steps_stop() {
+        let mut world = bevy_ecs::world::World::new();
+        world.init_resource::<FramesSinceFixed>();
+        let count = |w: &mut bevy_ecs::world::World, n: u32| {
+            for _ in 0..n {
+                w.run_system_cached(count_frames_system).unwrap();
+            }
+        };
+        count(&mut world, STILL_FRAMES);
+        assert!(
+            !world.run_system_cached(still).unwrap(),
+            "a few frames between steps"
+        );
+        count(&mut world, 1);
+        assert!(
+            world.run_system_cached(still).unwrap(),
+            "no step for a while: still"
+        );
+        world.run_system_cached(fixed_ran_system).unwrap();
+        assert!(
+            !world.run_system_cached(still).unwrap(),
+            "a step ran: not still"
+        );
+    }
 
     fn lake(x: f64, radius: f32, depth: f32) -> BodyState {
         BodyState {

@@ -86,6 +86,7 @@ impl Plugin for WaterPlugin {
         app.insert_resource(Water(Arc::new(state::WaterProvider(shared.0.clone()))))
             .insert_resource(shared)
             .init_resource::<sim::SimBook>()
+            .init_resource::<sim::FramesSinceFixed>()
             .init_resource::<mirror::LakeMirror>()
             .init_resource::<sim::RipplesInFlight>()
             .init_resource::<drops::SplashDrops>()
@@ -165,6 +166,7 @@ impl Plugin for WaterPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    sim::fixed_ran_system,
                     sim::sync_bodies_system,
                     sim::publish_ripples_system,
                     surface::cpu_surface_system,
@@ -192,6 +194,16 @@ impl Plugin for WaterPlugin {
                 )
                     .chain()
                     .in_set(SimSet::Gameplay),
+            )
+            // With the world standing still (no fixed step for a while: an editor's stills),
+            // the bodies are still mirrored, so what asks the water gets an answer.
+            .add_systems(
+                Update,
+                (
+                    sim::count_frames_system,
+                    sim::sync_bodies_system.run_if(sim::still),
+                )
+                    .chain(),
             )
             .add_systems(
                 Update,
