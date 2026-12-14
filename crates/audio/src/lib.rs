@@ -80,6 +80,7 @@ pub mod thunder;
 pub mod town;
 pub mod town_dog;
 pub mod traffic;
+pub mod traps;
 pub mod traversal;
 pub mod troubles;
 pub mod underground;
@@ -328,6 +329,7 @@ impl Plugin for AudioPlugin {
                                     hawkers::hawker_sounds,
                                     winded::winded_sounds,
                                     roofs::roof_sounds,
+                                    traps::trap_sounds,
                                 ),
                             ),
                         ),
@@ -618,6 +620,8 @@ pub struct AudioSettings {
     pub winded: bool,
     /// Roof tiles and thatch underfoot, loose tiles, pigeons flushed (`roofs.rs`).
     pub roofs: bool,
+    /// The RPG's dungeon traps found, disarmed and sprung (`traps.rs`).
+    pub traps: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -713,6 +717,7 @@ impl Default for AudioSettings {
             hawkers: true,
             winded: true,
             roofs: true,
+            traps: true,
             shots: true,
             combat: true,
             woods: true,

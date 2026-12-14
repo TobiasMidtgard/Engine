@@ -4985,3 +4985,41 @@ fn tiles_clack_on_a_roof_and_a_hard_landing_sends_one_down_to_the_street() {
     assert!(all.iter().any(|c| c == "roofs.loose"), "{all:?}");
     assert!(all.iter().any(|c| c == "roofs.smash"), "{all:?}");
 }
+
+#[test]
+fn a_dart_trap_is_heard_found_disarmed_and_sprung_near_you_only() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let you = app.world.spawn(Transform::from_xyz(0.0, 0.0, 0.0)).id();
+    let plate = app.world.spawn(Transform::from_xyz(0.0, 0.0, -2.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -200.0)).id();
+    app.update();
+    for (kind, target, amount) in [
+        ("trap_found", Some(plate), 1.0),
+        ("trap_disarmed", Some(plate), 1.0),
+        ("trap_sprung", None, 8.0),
+        ("trap_sprung", Some(far), 0.0),
+        ("dungeon_cleared", Some(plate), 1.0),
+    ] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(you),
+            target,
+            item: "darts".into(),
+            amount,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let mut heard: Vec<String> = app
+        .world
+        .resource::<Messages<AudioCue>>()
+        .iter_current_update_messages()
+        .map(|c| c.name.clone())
+        .filter(|n| n.starts_with("trap"))
+        .collect();
+    heard.sort();
+    assert_eq!(heard, ["trap.disarmed", "trap.found", "trap.sprung.hit"]);
+}
