@@ -6193,6 +6193,276 @@ pub fn block(size: f32) -> Mesh {
     m
 }
 
+// ---------------------------------------------------------------------------------------------
+// Flotsam: what drifts on a town's sump (`crate::flotsam`)
+// ---------------------------------------------------------------------------------------------
+//
+// Each piece is drawn in its own frame with the waterline at y = 0, so it is placed with its
+// origin on the water surface; +x is its long axis.
+
+/// Tint `m` as something that has floated a while: sodden and dark under the waterline with
+/// a slime line at it, the rest of `base` bleached and mottled.
+fn soak(m: &mut Mesh, base: Vec3, seed: u64) {
+    for v in &mut m.vertices {
+        let p = Vec3::from(v.position);
+        let n = fbm3(p * 6.0, seed, 3);
+        let wl = 0.006 * fbm3(p * 20.0, seed ^ 5, 2);
+        let below = 1.0 - smooth(wl - 0.025, wl + 0.004, p.y);
+        let slime = 1.0 - smooth(0.0, 0.01, (p.y - wl - 0.004).abs());
+        let mut c = base * (0.82 + 0.36 * n);
+        c = c.lerp(c * Vec3::new(0.42, 0.46, 0.3), below * 0.85);
+        c = c.lerp(Vec3::new(0.16, 0.22, 0.07), slime * 0.55);
+        v.color = rgba(c).into();
+    }
+}
+
+/// Weathered timber, a little different every `seed`.
+fn timber(seed: u64) -> Vec3 {
+    let mut rng = Rng::new(hash_u64(seed ^ 0xf107));
+    let grey = rng.range(0.0, 1.0);
+    // Sodden and grimed: darker than any board on a deck, toward grey-olive.
+    Vec3::new(0.62, 0.55, 0.44).lerp(Vec3::new(0.5, 0.52, 0.45), grey) * rng.range(0.7, 1.1)
+}
+
+/// A loose board or a broken plank, one end snapped off ragged, riding a third out.
+pub fn plank(seed: u64) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0xb0a4d));
+    let len = rng.range(0.8, 1.7);
+    let wide = rng.range(0.12, 0.24);
+    let th = rng.range(0.022, 0.04);
+    // Waterlogged: only its top few millimeters clear of the water.
+    let y = th * 0.5 - th * 0.88;
+    let mut m = Mesh::default();
+    // Split along its width into strips of a little different length: a splintered end.
+    let strips = 3;
+    for i in 0..strips {
+        let w = wide / strips as f32;
+        let z = -wide * 0.5 + w * (i as f32 + 0.5);
+        let l = len * (1.0 - rng.range(0.0, 0.12));
+        let x = -len * 0.5 + l * 0.5;
+        chamfer_box(
+            &mut m,
+            Vec3::new(l * 0.5, th * 0.5, w * 0.5 + 0.0005),
+            0.004,
+            Mat4::from_translation(Vec3::new(x, y, z)),
+            Vec4::ONE,
+        );
+    }
+    soak(&mut m, timber(seed), seed);
+    vec![Part::new(m, Surface::Planks)]
+}
+
+/// A barrel stave or a bent lath, bowed along its length.
+pub fn stave(seed: u64) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0x57a7e));
+    let len = rng.range(0.55, 0.85);
+    let wide = rng.range(0.06, 0.1);
+    let th = 0.018;
+    let bow = rng.range(0.03, 0.07);
+    let n = 6;
+    let mut m = Mesh::default();
+    for i in 0..n {
+        let t = (i as f32 + 0.5) / n as f32 * 2.0 - 1.0;
+        let x = t * len * 0.5;
+        // Bowed up in the middle (the ends dip).
+        let y = bow * (1.0 - t * t) - bow * 0.6 - th * 0.2;
+        let slope = -2.0 * bow * t / (len * 0.5);
+        chamfer_box(
+            &mut m,
+            Vec3::new(len / n as f32 * 0.52, th * 0.5, wide * 0.5),
+            0.003,
+            Mat4::from_translation(Vec3::new(x, y, 0.0)) * Mat4::from_rotation_z(slope.atan()),
+            Vec4::ONE,
+        );
+    }
+    soak(&mut m, timber(seed ^ 1) * 0.8, seed);
+    vec![Part::new(m, Surface::Planks)]
+}
+
+/// A fallen branch or a length of pole, low in the water.
+pub fn branch(seed: u64) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0xb7a4c));
+    let len = rng.range(0.9, 2.2);
+    let r = rng.range(0.03, 0.075);
+    log(len, r, seed)
+        .into_iter()
+        .map(|mut p| {
+            p.mesh
+                .transform(&Mat4::from_translation(Vec3::new(0.0, -r * 0.35, 0.0)));
+            let base = if p.surface == Surface::Bark {
+                Vec3::splat(1.0)
+            } else {
+                Vec3::new(0.8, 0.75, 0.7)
+            };
+            soak(&mut p.mesh, base, seed);
+            p
+        })
+        .collect()
+}
+
+/// A small cask on its side, hoops rusted, riding low.
+pub fn barrel(seed: u64) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0xca5c));
+    let r = rng.range(0.17, 0.25);
+    let h = r * rng.range(2.3, 2.8);
+    let bulge = r * 0.12;
+    let prof: Vec<Vec2> = (0..=12)
+        .map(|i| {
+            let t = i as f32 / 12.0;
+            let y = (t - 0.5) * h;
+            Vec2::new(r - bulge + bulge * (1.0 - (2.0 * t - 1.0).powi(2)), y)
+        })
+        .collect();
+    let mut wood = Mesh::default();
+    let mut cap = vec![Vec2::new(0.0, -h * 0.5)];
+    cap.extend(&prof);
+    cap.push(Vec2::new(0.0, h * 0.5));
+    lathe(&mut wood, &cap, 20, 1.0, 0.0, &|_| Vec4::ONE);
+    let mut iron = Mesh::default();
+    for f in [0.1f32, 0.3, 0.7, 0.9] {
+        let y = (f - 0.5) * h;
+        let rr = r - bulge + bulge * (1.0 - (2.0 * f - 1.0).powi(2)) + 0.004;
+        let ring = [
+            Vec2::new(rr - 0.003, y - 0.018),
+            Vec2::new(rr, y - 0.018),
+            Vec2::new(rr, y + 0.018),
+            Vec2::new(rr - 0.003, y + 0.018),
+        ];
+        lathe(&mut iron, &ring, 20, 1.0, 0.0, &|_| Vec4::ONE);
+    }
+    // On its side along x, a quarter of it out of the water.
+    let xf = Mat4::from_translation(Vec3::new(0.0, r * 0.45 - r, 0.0))
+        * Mat4::from_rotation_z(FRAC_PI_2)
+        * Mat4::from_rotation_y(rng.range(0.0, TAU));
+    wood.transform(&xf);
+    iron.transform(&xf);
+    soak(&mut wood, timber(seed) * 0.75, seed);
+    soak(&mut iron, Vec3::new(0.35, 0.18, 0.09), seed ^ 2);
+    vec![
+        Part::new(wood, Surface::Planks),
+        Part::new(iron, Surface::PaintedMetal),
+    ]
+}
+
+/// A stoppered bottle, green or brown glass, floating on its side.
+pub fn bottle(seed: u64) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0xb077));
+    let s = rng.range(0.85, 1.15);
+    let prof: Vec<Vec2> = [
+        (0.0, 0.0),
+        (0.036, 0.0),
+        (0.038, 0.01),
+        (0.038, 0.17),
+        (0.03, 0.2),
+        (0.014, 0.23),
+        (0.013, 0.28),
+        (0.0, 0.28),
+    ]
+    .iter()
+    .map(|&(r, y)| Vec2::new(r * s, (y - 0.14) * s))
+    .collect();
+    let mut glass = Mesh::default();
+    let tint = if rng.range(0.0, 1.0) < 0.5 {
+        Vec3::new(0.25, 0.5, 0.2)
+    } else {
+        Vec3::new(0.45, 0.25, 0.08)
+    };
+    lathe(&mut glass, &prof, 14, 1.0, 0.0, &|_| rgba(tint).with_w(1.0));
+    glass.transform(
+        &(Mat4::from_translation(Vec3::new(0.0, 0.006, 0.0))
+            * Mat4::from_rotation_z(FRAC_PI_2 + rng.range(-0.15, 0.15))),
+    );
+    vec![Part::new(glass, Surface::Glass)]
+}
+
+/// A sodden sack or a rag of sailcloth, swollen and nearly under.
+pub fn sack(seed: u64) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0x5ac4));
+    let (sx, sz) = (rng.range(0.25, 0.4), rng.range(0.18, 0.28));
+    let prof: Vec<Vec2> = (0..=10)
+        .map(|i| {
+            let a = -FRAC_PI_2 + PI * i as f32 / 10.0;
+            Vec2::new(a.cos(), a.sin())
+        })
+        .collect();
+    let mut m = Mesh::default();
+    lathe(&mut m, &prof, 16, 1.0, 0.0, &|_| Vec4::ONE);
+    let lump = hash_u64(seed ^ 0x1f);
+    for v in &mut m.vertices {
+        let p = Vec3::from(v.position);
+        let k = 1.0 + 0.18 * fbm3(p * 2.5, lump, 2);
+        let q = Vec3::new(p.x * sx, p.y * 0.07 - 0.04, p.z * sz) * k;
+        let n = Vec3::from(v.normal) / Vec3::new(sx, 0.07, sz);
+        v.position = q.into();
+        v.normal = n.normalize_or(Vec3::Y).into();
+    }
+    let base = [
+        Vec3::new(0.62, 0.52, 0.38),
+        Vec3::new(0.5, 0.48, 0.44),
+        Vec3::new(0.42, 0.33, 0.25),
+    ];
+    soak(&mut m, base[(seed % 3) as usize], seed);
+    vec![Part::new(m, Surface::Fabric)]
+}
+
+/// An empty slatted crate, sunk to half its height.
+pub fn floating_crate(seed: u64) -> Vec<Part> {
+    let mut rng = Rng::new(hash_u64(seed ^ 0xc7a7e));
+    let half = Vec3::new(
+        rng.range(0.22, 0.32),
+        rng.range(0.14, 0.2),
+        rng.range(0.17, 0.24),
+    );
+    let y0 = -half.y * rng.range(0.15, 0.4);
+    let th = 0.012;
+    let mut m = Mesh::default();
+    let slat = |m: &mut Mesh, c: Vec3, h: Vec3| {
+        chamfer_box(
+            m,
+            h,
+            0.002,
+            Mat4::from_translation(c + Vec3::new(0.0, y0, 0.0)),
+            Vec4::ONE,
+        );
+    };
+    // Bottom, then three slats a side and two at each end, corner posts.
+    slat(
+        &mut m,
+        Vec3::new(0.0, -half.y + th, 0.0),
+        Vec3::new(half.x, th, half.z),
+    );
+    for i in 0..3 {
+        let y = -half.y + half.y * 2.0 * (i as f32 + 0.5) / 3.0;
+        let hh = half.y / 3.0 * 0.6;
+        for s in [-1.0f32, 1.0] {
+            slat(
+                &mut m,
+                Vec3::new(0.0, y, s * (half.z - th)),
+                Vec3::new(half.x, hh, th),
+            );
+            if i < 2 {
+                let y = -half.y + half.y * 2.0 * (i as f32 * 1.5 + 0.6) / 3.0;
+                slat(
+                    &mut m,
+                    Vec3::new(s * (half.x - th), y, 0.0),
+                    Vec3::new(th, hh, half.z),
+                );
+            }
+        }
+    }
+    for sx in [-1.0f32, 1.0] {
+        for sz in [-1.0f32, 1.0] {
+            slat(
+                &mut m,
+                Vec3::new(sx * (half.x - 0.02), 0.0, sz * (half.z - 0.02)),
+                Vec3::new(0.02, half.y, 0.02),
+            );
+        }
+    }
+    soak(&mut m, timber(seed ^ 3) * 1.05, seed);
+    vec![Part::new(m, Surface::Pine)]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
