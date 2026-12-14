@@ -4699,3 +4699,74 @@ fn the_town_dog_whines_snuffles_and_snaps_up_its_scrap_near_you_only() {
     heard.sort();
     assert_eq!(heard, ["dog.catch", "dog.sniff", "dog.toss", "dog.whine"]);
 }
+
+#[test]
+fn a_cave_drips_and_a_barrow_is_still_but_the_hillside_is_neither() {
+    use engine_world::{Room, RoomBox};
+    let mut app = app();
+    app.world.spawn((
+        Room {
+            name: "hill.cave.chamber".into(),
+            boxes: vec![RoomBox {
+                center: Vec3::ZERO,
+                half_extents: Vec3::new(8.0, 3.0, 10.0),
+            }],
+            indoor: true,
+            reverb_s: 3.0,
+            ..Default::default()
+        },
+        Transform::from_xyz(0.0, 2.0, 0.0),
+    ));
+    app.world.spawn((
+        Room {
+            name: "ruthven.barrow.hall".into(),
+            boxes: vec![RoomBox {
+                center: Vec3::ZERO,
+                half_extents: Vec3::new(3.0, 1.5, 8.0),
+            }],
+            indoor: true,
+            reverb_s: 2.2,
+            ..Default::default()
+        },
+        Transform::from_xyz(100.0, 1.5, 0.0),
+    ));
+    let you = app
+        .world
+        .spawn((
+            AudioListener::default(),
+            Transform::from_xyz(0.0, 1.7, 40.0),
+        ))
+        .id();
+    let heard = |app: &mut App, at: DVec3, secs: usize| {
+        app.world.get_mut::<Transform>(you).unwrap().translation = at;
+        let mut names = Vec::new();
+        for _ in 0..secs * 30 {
+            app.update();
+            names.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .map(|c| c.name.clone())
+                    .filter(|n| n.starts_with("underground")),
+            );
+        }
+        names
+    };
+    assert!(heard(&mut app, DVec3::new(0.0, 1.7, 40.0), 5).is_empty());
+    let cave = heard(&mut app, DVec3::new(0.0, 1.7, 0.0), 12);
+    assert!(cave.iter().any(|n| n == "underground.cave"), "{cave:?}");
+    assert!(
+        cave.iter().filter(|n| *n == "underground.drip").count() >= 3,
+        "{cave:?}"
+    );
+    let barrow = heard(&mut app, DVec3::new(100.0, 1.7, 0.0), 30);
+    assert!(
+        barrow.iter().any(|n| n == "underground.barrow"),
+        "{barrow:?}"
+    );
+    assert!(barrow.iter().any(|n| n == "underground.grit"), "{barrow:?}");
+    assert!(
+        barrow.iter().filter(|n| *n == "underground.drip").count() <= 4,
+        "{barrow:?}"
+    );
+}

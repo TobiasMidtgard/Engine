@@ -80,6 +80,7 @@ pub mod town_dog;
 pub mod traffic;
 pub mod traversal;
 pub mod troubles;
+pub mod underground;
 pub mod vehicle;
 pub mod watch;
 mod water;
@@ -171,6 +172,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<gale::Gale>()
             .init_resource::<farmyard::Farmyard>()
             .init_resource::<town_dog::TownDogSounds>()
+            .init_resource::<underground::Underground>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -317,6 +319,7 @@ impl Plugin for AudioPlugin {
                                     gale::gale_sounds,
                                     farmyard::farmyard_sounds,
                                     town_dog::town_dog_sounds,
+                                    underground::underground_sounds,
                                 ),
                             ),
                         ),
@@ -597,6 +600,9 @@ pub struct AudioSettings {
     /// The town dog on its rounds: whining at a stall, snapping up a scrap, snuffling,
     /// panting up to be patted, yipping at play (`town_dog.rs`, from its triggers).
     pub dogs: bool,
+    /// Caves and barrows: their air, water dripping from the roof, grit settling
+    /// (`underground.rs`, in rooms named for them).
+    pub underground: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -688,6 +694,7 @@ impl Default for AudioSettings {
             gale: true,
             farmyard: true,
             dogs: true,
+            underground: true,
             shots: true,
             combat: true,
             woods: true,

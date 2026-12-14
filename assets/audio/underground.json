@@ -1,0 +1,140 @@
+{
+ "_about": "Underground takes (engine_audio::underground): cave_drip, grit. Cut by scratchpad cave/cut_ug.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "cave_drip",
+   "calls": [
+    "cave_drip"
+   ],
+   "file": "audio/foley/underground/tosha73_drip_546359.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.95,
+     "rms": 0.00762
+    },
+    {
+     "start": 2.0,
+     "end": 2.95,
+     "rms": 0.0103
+    },
+    {
+     "start": 4.0,
+     "end": 4.95,
+     "rms": 0.00649
+    },
+    {
+     "start": 6.0,
+     "end": 6.95,
+     "rms": 0.00563
+    },
+    {
+     "start": 8.0,
+     "end": 8.95,
+     "rms": 0.00879
+    },
+    {
+     "start": 10.0,
+     "end": 10.95,
+     "rms": 0.01198
+    }
+   ]
+  },
+  {
+   "species": "grit",
+   "calls": [
+    "grit"
+   ],
+   "file": "audio/foley/underground/abstraktgeneriert_grit_348945.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.3,
+     "rms": 0.01973
+    }
+   ]
+  },
+  {
+   "species": "grit",
+   "calls": [
+    "grit"
+   ],
+   "file": "audio/foley/underground/abstraktgeneriert_grit_348947.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.3,
+     "rms": 0.03278
+    }
+   ]
+  },
+  {
+   "species": "grit",
+   "calls": [
+    "grit"
+   ],
+   "file": "audio/foley/underground/kastenfrosch_grit_521955.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 2.0,
+     "rms": 0.0095
+    },
+    {
+     "start": 2.3,
+     "end": 3.0,
+     "rms": 0.01059
+    }
+   ]
+  },
+  {
+   "species": "grit",
+   "calls": [
+    "grit"
+   ],
+   "file": "audio/foley/underground/martinimeniscus_grit_199326.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 7.2,
+     "end": 7.9,
+     "rms": 0.00427
+    },
+    {
+     "start": 0.0,
+     "end": 1.6,
+     "rms": 0.01038
+    }
+   ]
+  },
+  {
+   "species": "grit",
+   "calls": [
+    "grit"
+   ],
+   "file": "audio/foley/underground/benboncan_grit_60085.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 6.0,
+     "end": 6.6,
+     "rms": 0.01104
+    },
+    {
+     "start": 8.0,
+     "end": 9.0,
+     "rms": 0.00761
+    },
+    {
+     "start": 10.1,
+     "end": 12.1,
+     "rms": 0.05464
+    }
+   ]
+  }
+ ]
+}
