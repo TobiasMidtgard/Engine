@@ -10,6 +10,7 @@ pub mod creeks;
 pub mod demo;
 pub mod detail;
 pub mod drops;
+pub mod flotsam;
 pub mod flow;
 pub mod freshet;
 pub mod gather;
@@ -96,6 +97,7 @@ impl Plugin for WaterPlugin {
             .init_resource::<WaterLoading>()
             .init_resource::<shelter::ShelterMask>()
             .init_resource::<gather::GatherField>()
+            .init_resource::<flotsam::Flotsam>()
             .init_resource::<outfall::Outfalls>()
             .init_resource::<creeks::CreekRibbons>()
             .init_resource::<creek_sim::CreekSims>()
@@ -210,7 +212,7 @@ impl Plugin for WaterPlugin {
                 (
                     boat::boat_bodies_system,
                     mist::falls_mist_system,
-                    gather::gather_system,
+                    (gather::gather_system, flotsam::flotsam_system).chain(),
                     outfall::outfall_system,
                     (
                         freshet::freshet_system,

@@ -915,14 +915,37 @@ const GATHER_DIST_M: f32 = 16.0;
 // to the nearest wall, pile or hull (m), how shut in the water is (0 open .. 1 walled round),
 // how near the next obstacle downwind is (0 none .. 1 right there), and how much of the field
 // is there (1 inside, fading to 0 at its edge; 0 with none: a neutral, open-ish water).
+// The atlas at `t` (texels, centers at .5) through a cubic B-spline, in four bilinear taps.
+fn sample_smooth(t: vec2<f32>) -> vec4<f32> {
+    let tc = t - 0.5;
+    let i = floor(tc);
+    let f = tc - i;
+    let f2 = f * f;
+    let f3 = f2 * f;
+    let w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+    let w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+    let w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+    let w3 = f3 / 6.0;
+    let g0 = w0 + w1;
+    let g1 = w2 + w3;
+    let h0 = (i - 0.5 + w1 / g0) / ATLAS;
+    let h1 = (i + 1.5 + w3 / g1) / ATLAS;
+    return g0.y * (g0.x * textureSampleLevel(shelter_tex, linear_clamp, h0, 0.0)
+            + g1.x * textureSampleLevel(shelter_tex, linear_clamp, vec2<f32>(h1.x, h0.y), 0.0))
+        + g1.y * (g0.x * textureSampleLevel(shelter_tex, linear_clamp, vec2<f32>(h0.x, h1.y), 0.0)
+            + g1.x * textureSampleLevel(shelter_tex, linear_clamp, h1, 0.0));
+}
+
 fn gather_at(bi: u32, rel: vec3<f32>) -> vec4<f32> {
     let g = water.g.gather;
     if (i32(bi) != i32(g.w)) { return vec4<f32>(GATHER_DIST_M, 0.3, 0.0, 0.0); }
     let uv = (rel.xz - g.xy) / g.z;
     let inside = smoothstep(0.0, 0.06, min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)));
     if (inside <= 0.0) { return vec4<f32>(GATHER_DIST_M, 0.3, 0.0, 0.0); }
-    let t = clamp(uv * GATHER_N, vec2<f32>(0.5), vec2<f32>(GATHER_N - 0.5)) + vec2<f32>(0.0, SHELTER_N);
-    let f = textureSampleLevel(shelter_tex, linear_clamp, t / ATLAS, 0.0);
+    // Cubic B-spline, not bilinear: a bilinear field's contours (the edge of a mat, of the
+    // canal lane) break at every texel into a staircase a boat's eye sees close up.
+    let t = clamp(uv * GATHER_N, vec2<f32>(1.5), vec2<f32>(GATHER_N - 1.5)) + vec2<f32>(0.0, SHELTER_N);
+    let f = sample_smooth(t);
     let here = vec3<f32>(f.x * GATHER_DIST_M, f.y, f.z);
     return vec4<f32>(mix(vec3<f32>(GATHER_DIST_M, 0.3, 0.0), here, inside), inside);
 }

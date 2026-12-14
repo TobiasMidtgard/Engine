@@ -253,6 +253,16 @@ pub(crate) fn synthesize_all(size: u32, spare: usize) -> Vec<Built> {
     done.into_inner().unwrap_or_else(|e| e.into_inner())
 }
 
+/// Textures for just `surfaces` (their sources), one after another on the calling thread: for
+/// a few props in an app that never shows the demos (`crate::flotsam`).
+pub(crate) fn synthesize_some(surfaces: &[Surface], size: u32) -> Vec<Built> {
+    let size = size.clamp(8, 4096);
+    let mut order: Vec<Surface> = surfaces.iter().map(|s| s.source()).collect();
+    order.sort_by_key(|s| *s as usize);
+    order.dedup();
+    order.into_iter().map(|s| synthesize(s, size)).collect()
+}
+
 /// Size in meters (u, v) of one texture tile of `surface`. Textured materials use
 /// `uv_scale = 1 / tile_size`, so mesh UVs are plain meters.
 pub fn tile_size(surface: Surface) -> [f32; 2] {
