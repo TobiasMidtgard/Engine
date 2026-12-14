@@ -59,6 +59,7 @@ pub mod design;
 pub mod dials;
 pub mod dragon;
 pub mod effects;
+pub mod foe;
 pub mod growth;
 pub mod hits;
 pub mod kinesis;
@@ -88,8 +89,8 @@ use engine_core::prelude::*;
 use engine_world::WorldShiftSet;
 
 pub use caster::{
-    Aim, CastOutcome, CastRequest, Casting, KnownSpell, MagicCaster, MasteryGained, SpellCast,
-    SpellChoice, Vitality,
+    Aim, BreakCast, CastOutcome, CastRequest, Casting, KnownSpell, MagicCaster, MasteryGained,
+    SpellCast, SpellChoice, Vitality,
 };
 pub use combine::{Recipe, Weave, weave};
 pub use compile::{CastContext, Spell, compile};
@@ -120,6 +121,7 @@ pub struct MagicPlugin;
 impl Plugin for MagicPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<CastRequest>()
+            .add_message::<BreakCast>()
             .add_message::<SpellCast>()
             .add_message::<MasteryGained>()
             .add_message::<SpellHit>()
@@ -163,6 +165,8 @@ impl Plugin for MagicPlugin {
                     player::drive_spell_bars,
                     runtime::begin_casts,
                     runtime::advance_casts,
+                    runtime::grow_charges,
+                    runtime::glow_charges,
                     player::flash_refused,
                     space::travel,
                     space::pass_gates,
@@ -262,6 +266,7 @@ impl Plugin for MagicPlugin {
                     minds::take_minds,
                     minds::tend_minds,
                     hits::take_damage,
+                    runtime::break_casts,
                     hits::recover,
                     status::tick_afflictions,
                     wards::tend_wards,

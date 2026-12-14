@@ -97,7 +97,29 @@ pub struct MagicCaster {
     pub fizzle_add: f32,
     /// Seeds the fizzle and backfire rolls.
     pub seed: u64,
+    /// The harm of one hit that breaks a cast it is gathering (round-21-plan.md, "Breaking a
+    /// cast"). 0: [`BREAK_SHARE`] of its `Vitality`, and a body with neither is never broken
+    /// by harm alone (a game with its own health says what a heavy hit is).
+    pub poise: f32,
+    /// Seconds before it can gather again: a cast just broke in its hands.
+    pub shaken: f32,
+    /// A fizzle's chance to go off at the caster's own feet (a frightened hedge caster's
+    /// spill). 0 for a steady hand.
+    pub spill: f32,
+    /// A show's caster (the hall's mages on their plinths, casting a program): no hit and no
+    /// status breaks or refuses its casts. It still fizzles as its rank does.
+    pub staged: bool,
 }
+
+/// A hit of this share of a caster's health breaks the cast it is gathering.
+pub const BREAK_SHARE: f32 = 0.12;
+/// How long a caster is shaken after a cast breaks, seconds.
+pub const SHAKEN_SECS: f32 = 0.6;
+/// A lighter hit makes the release this much later, seconds ...
+pub const GUTTER_LATE_SECS: f32 = 0.15;
+/// ... up to this much in all, and shrinks the light at the hand to this share.
+pub const GUTTER_LATE_MAX: f32 = 0.45;
+pub const GUTTER_SHRINK: f32 = 0.67;
 
 impl Default for MagicCaster {
     fn default() -> Self {
@@ -119,6 +141,10 @@ impl Default for MagicCaster {
             steady: false,
             fizzle_add: 0.0,
             seed: 1,
+            poise: 0.0,
+            shaken: 0.0,
+            spill: 0.0,
+            staged: false,
         }
     }
 }
@@ -336,6 +362,18 @@ pub struct CastRequest {
     pub off_hand: bool,
 }
 
+/// A caster's own body says the cast it is gathering ends here
+/// ([`crate::runtime::break_casts`]). Nothing happens if it gathers nothing.
+#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BreakCast {
+    pub caster: Entity,
+    /// False: its hands were knocked aside (its AI staggered it, it fell), and the cast breaks
+    /// as a heavy hit would break it. True: it lets the spell go itself (it turned to guard,
+    /// it only feinted, its target is gone): the light goes out, nothing is paid and its
+    /// hands are free at once.
+    pub let_go: bool,
+}
+
 /// A subclass reached a new mastery tier.
 #[derive(Message, Debug, Clone, Copy)]
 pub struct MasteryGained {
@@ -361,6 +399,9 @@ pub enum CastOutcome {
     Backfired,
     /// Not enough mana (or health for a blood price).
     Spent,
+    /// Broken while it gathered: a heavy hit, a stagger, a freeze, a stun or a binding. Half
+    /// the mana is gone, as for a fizzle, and the gathered light bursts at the hand.
+    Interrupted,
 }
 
 /// The cast in progress on a caster.
@@ -379,7 +420,61 @@ pub struct Casting {
     /// Where the aimed body was last seen while it gathered (it goes there if the body is gone
     /// when it releases).
     pub seen_at: Option<DVec3>,
+    /// The size of the light at the hand when it is fully gathered: it grows to this over the
+    /// cast, so the tell is honest about when the spell leaves.
+    pub charge_scale: f32,
+    /// Seconds light hits have made the release late so far.
+    pub late: f32,
+    /// The light's share of its size after light hits (1: steady).
+    pub gutter: f32,
+    /// Gathered before the cast began (a held key): the light is at its full size already.
+    pub gathered: bool,
 }
+
+impl Casting {
+    /// How big the light at the hand is now, against its full size: a third when the
+    /// gathering starts, full at the release, with a flare over the last [`FLARE_SECS`] of a
+    /// cast long enough to have one (the flash before the spell leaves).
+    pub fn charge_size(&self) -> f32 {
+        let total = self.release_at.max(1e-3);
+        let k = if self.gathered {
+            1.0
+        } else {
+            (self.t / total).clamp(0.0, 1.0)
+        };
+        let flare = if total >= 3.0 * FLARE_SECS && total - self.t <= FLARE_SECS {
+            FLARE
+        } else {
+            1.0
+        };
+        (0.35 + 0.65 * k * k) * flare * self.gutter
+    }
+
+    /// The light's full size: [`Self::charge_scale`], and bigger the longer the spell is
+    /// gathered ([`gather_gain`]). A slow caster's tell is one that can be read across a
+    /// yard.
+    pub fn full_size(&self) -> f32 {
+        self.charge_scale * gather_gain(self.release_at)
+    }
+
+    /// The size the light is drawn at now.
+    pub fn light_size(&self) -> f32 {
+        self.full_size() * self.charge_size()
+    }
+}
+
+/// How much bigger a light gathered for `secs` grows than a quick cast's: nothing under
+/// 0.6 s, twice at 1.35 s, never more than three times. What is gathered longer has more
+/// light in it, and a foe who takes a second and a half over a spell holds a ball of it the
+/// size of its head, not a candle flame.
+pub fn gather_gain(secs: f32) -> f32 {
+    (0.2 + 1.35 * secs).clamp(1.0, 3.0)
+}
+
+/// The last moments of a gathering flare this much brighter ...
+pub const FLARE: f32 = 1.4;
+/// ... for this long, seconds.
+pub const FLARE_SECS: f32 = 0.15;
 
 #[cfg(test)]
 mod tests {

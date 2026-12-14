@@ -25,10 +25,11 @@ use engine_world::physics::{PhysicsQueries, QueryFilter};
 use super::art::{FLOOR, HallMage, LANES, MAGE_Z, PLINTH_TOP, ProgramProp, mage_look, spawn_mage};
 use super::{Hall, Program};
 use crate::caster::{Aim, CastRequest, Casting, MagicCaster, SpellChoice, Vitality};
-use crate::design::{CastType, Modifier, SpellDesign};
+use crate::design::{CastType, SpellDesign};
+pub use crate::foe::{TargetState, pick_attack};
 use crate::hits::SpellHit;
 use crate::runtime::{Field, FieldKind, Missile, SpellPos};
-use crate::schools::{Element, Mastery, Status};
+use crate::schools::Mastery;
 use crate::status::Afflictions;
 
 /// Where the masters stand (x, z from the hall's center): in front of the far dummies.
@@ -113,89 +114,6 @@ pub enum Choice {
     Ward,
     Mend(Entity),
     Attack(Entity, SpellDesign),
-}
-
-/// What the attacker sees of a target.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-pub struct TargetState {
-    pub frozen: bool,
-    pub chill: f32,
-    pub frost_aura: bool,
-    pub fire: bool,
-    pub storm: bool,
-}
-
-impl TargetState {
-    pub fn of(a: Option<&Afflictions>) -> Self {
-        let Some(a) = a else {
-            return Self::default();
-        };
-        Self {
-            frozen: a.has(Status::Frozen),
-            chill: a.chill,
-            frost_aura: a.has_aura(Element::Frost),
-            fire: a.has(Status::Burning) || a.has_aura(Element::Fire),
-            storm: a.has(Status::Shocked) || a.has_aura(Element::Storm),
-        }
-    }
-}
-
-fn d(fx: &[&str], cast: CastType) -> SpellDesign {
-    SpellDesign::new(fx, cast)
-}
-
-/// The spell to throw at a target in `state`: the one that reacts with what it carries.
-/// `roll` (0..1) breaks ties so a duel doesn't repeat itself.
-pub fn pick_attack(state: TargetState, master: bool, roll: f32) -> SpellDesign {
-    let frost = || {
-        if master {
-            d(&["frost"], CastType::Bolt)
-                .with(Modifier::Split { count: 3 })
-                .with(Modifier::Seek)
-        } else {
-            d(&["frost"], CastType::Bolt)
-        }
-    };
-    let fire = || {
-        if master {
-            d(&["fire"], CastType::Bolt).with(Modifier::Blast { radius_m: 2.5 })
-        } else {
-            d(&["fire"], CastType::Bolt)
-        }
-    };
-    let storm = || {
-        if master {
-            d(&["storm"], CastType::Chain)
-        } else {
-            d(&["storm"], CastType::Bolt)
-        }
-    };
-    if state.frozen {
-        // A heavy blow shatters ice: force in the bolt makes it heavy.
-        return d(&["push", "storm"], CastType::Bolt);
-    }
-    if state.chill >= 2.0 {
-        // Two more and it freezes.
-        return frost();
-    }
-    if state.frost_aura {
-        // Fire on frost: steam.
-        return if roll < 0.7 { fire() } else { frost() };
-    }
-    if state.fire {
-        // Frost on fire is steam too (the weaker order); storm on fire is plasma.
-        return if roll < 0.5 { storm() } else { frost() };
-    }
-    if state.storm {
-        return fire();
-    }
-    if roll < 0.45 {
-        frost()
-    } else if roll < 0.8 {
-        fire()
-    } else {
-        storm()
-    }
 }
 
 /// One duelist's choice, from what it can see.

@@ -644,6 +644,8 @@ pub fn spawn_mage(commands: &mut Commands, at: DVec3, lane: usize, mastery: Mast
                 learns: false,
                 side: 1,
                 seed: 1000 + lane as u64,
+                // A program's caster: a stray bolt never drops a cast from the show.
+                staged: true,
                 ..MagicCaster::new(60.0, mastery)
             },
             Vitality::new(300.0),

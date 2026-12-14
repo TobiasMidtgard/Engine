@@ -20,19 +20,21 @@ use std::sync::Arc;
 
 use engine_core::math::{DVec3, Quat, Vec3};
 use engine_core::prelude::*;
-use engine_render::MeshRenderer;
+use engine_render::{MaterialRef, MeshRef, MeshRenderer, PointLight, Shape, StandardMaterial};
 use engine_world::animation::{AnimationTrigger, SkeletonPose};
 use engine_world::combat::{ItemClass, Loadout};
+use engine_world::magic::{SpellLook, SpellRole};
 use engine_world::physics::{
     BodyKind, CharacterController, ColliderShape, PhysicsQueries, QueryFilter, RigidBody,
 };
 use engine_world::{
-    AttackEvent, AttackKind, Faction, Factions, FreezeRequest, Gravity, GrowthPulse, NoiseEvent,
-    ProjectileTrace, WorldShift,
+    AttackEvent, AttackKind, DamageEvent, DamageKind, Faction, Factions, FreezeRequest, Gravity,
+    GrowthPulse, NoiseEvent, ProjectileTrace, WorldShift,
 };
 
 use crate::caster::{
-    Aim, CastOutcome, CastRequest, Casting, MagicCaster, SpellCast, SpellChoice, Vitality,
+    Aim, BREAK_SHARE, BreakCast, CastOutcome, CastRequest, Casting, GUTTER_LATE_MAX,
+    GUTTER_LATE_SECS, GUTTER_SHRINK, MagicCaster, SHAKEN_SECS, SpellCast, SpellChoice, Vitality,
 };
 use crate::compile::Spell;
 use crate::design::CastType;
@@ -433,14 +435,23 @@ pub fn regen_mana(time: Res<Time>, mut q: Query<(&mut MagicCaster, Option<&Local
         if c.mana < c.max_mana {
             c.mana = (c.mana + c.mana_regen * dt).min(c.max_mana);
         }
+        if c.shaken > 0.0 {
+            c.shaken = (c.shaken - dt).max(0.0);
+        }
     }
 }
 
 /// Start the casts asked for: compile, telegraph, and begin gathering.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn begin_casts(
     mut requests: MessageReader<CastRequest>,
-    casters: Query<(&MagicCaster, &GlobalTransform, Has<Casting>)>,
+    casters: Query<(
+        &MagicCaster,
+        &GlobalTransform,
+        Has<Casting>,
+        Option<&Afflictions>,
+        Has<crate::foe::FoeCaster>,
+    )>,
     mut queue: ResMut<MagicQueue>,
     mut attacks: MessageWriter<AttackEvent>,
     mut casts: MessageWriter<SpellCast>,
@@ -449,10 +460,12 @@ pub fn begin_casts(
     mut anim: MessageWriter<AnimationTrigger>,
 ) {
     for r in requests.read() {
-        let Ok((caster, t, busy)) = casters.get(r.caster) else {
+        let Ok((caster, t, busy, afflictions, body_led)) = casters.get(r.caster) else {
             continue;
         };
-        if busy {
+        // (Shaken: a cast just broke in its hands. Held: it would break at once.)
+        let firm = caster.steady || caster.staged;
+        if busy || caster.shaken > 0.0 || (!firm && hands_held(afflictions)) {
             continue;
         }
         let design = match &r.spell {
@@ -483,21 +496,41 @@ pub fn begin_casts(
         } else {
             spell.cast_secs * (1.0 + spell.charge_secs * r.charge.clamp(0.0, 1.0))
         };
-        attacks.write(AttackEvent {
-            attacker: r.caster,
-            target: match r.aim {
-                Aim::Entity(e) => Some(e),
-                _ => None,
-            },
-            windup_secs: release_at,
-            reach: spell.carrier.range,
-            kind: AttackKind::Spell,
-        });
+        // (A foe whose body's own AI leads its casts has announced this attack itself, with
+        // the windup it really takes.)
+        if !body_led {
+            attacks.write(AttackEvent {
+                attacker: r.caster,
+                target: match r.aim {
+                    Aim::Entity(e) => Some(e),
+                    _ => None,
+                },
+                windup_secs: release_at,
+                reach: spell.carrier.range,
+                kind: AttackKind::Spell,
+            });
+        }
+        // The light at the hand starts small and grows to this as the spell gathers
+        // ([`grow_charges`]): how big it is says how soon the spell leaves.
+        let charge_scale = (0.4 + 0.25 * spell.power.size()).min(2.0);
+        let casting = Casting {
+            spell: spell.clone(),
+            aim: r.aim,
+            t: 0.0,
+            release_at,
+            echo_in: None,
+            off_hand: r.off_hand,
+            seen_at: None,
+            charge_scale,
+            late: 0.0,
+            gutter: 1.0,
+            gathered: r.gathered,
+        };
         queue.looks.push(LookCmd::Charge {
             caster: r.caster,
             look: spell.weave.key.clone(),
             secs: release_at,
-            scale: (0.4 + 0.25 * spell.power.size()).min(2.0),
+            scale: casting.light_size(),
         });
         // The body's part: a throw, a two-handed heave, or a held channel (the animation
         // module plays them once it has them; until then they do nothing).
@@ -505,20 +538,243 @@ pub fn begin_casts(
             entity: r.caster,
             name: cast_gesture(spell.cast).into(),
         });
-        let casting = Casting {
-            spell,
-            aim: r.aim,
-            t: 0.0,
-            release_at,
-            echo_in: None,
-            off_hand: r.off_hand,
-            seen_at: None,
-        };
         if let Ok(mut c) = started.get_mut(r.caster) {
             *c = casting;
         } else {
             commands_out.0.push((r.caster, casting));
         }
+    }
+}
+
+/// A spilled spell is this strong against the one cast on purpose.
+pub const SPILL_SCALE: f32 = 0.5;
+
+/// The light at a caster's hand grows as its spell gathers and flares before it leaves
+/// ([`Casting::charge_size`]): an honest tell of when to step aside or raise a ward. (The
+/// drawing module follows the look's scale.)
+pub fn grow_charges(mut casters: Query<(&Casting, &mut SpellLook)>) {
+    for (c, mut look) in &mut casters {
+        if look.role != SpellRole::Charge || c.echo_in.is_some() {
+            continue;
+        }
+        let size = c.light_size();
+        // (In steps of a twentieth, so the look is not rewritten every tick.)
+        if (look.scale - size).abs() >= 0.05 * c.full_size().max(0.1) {
+            look.scale = size;
+        }
+    }
+}
+
+/// The light a gathering spell is: a caster's [`ChargeGlow`] names it.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChargeGlow(pub Entity);
+
+/// What a gathered light of size 1 shines with, lumens. It goes with the square of the
+/// light's size, so a spark in the palm is a lantern and a hexer's fireball lights the grass
+/// around it.
+pub const CHARGE_GLOW_LM: f32 = 9000.0;
+/// How far a gathered light of size 1 reaches, m.
+const CHARGE_GLOW_RANGE_M: f32 = 6.0;
+/// The radius of the ball a gathered light of size 1 is, m: a quick spark's is a plum in the
+/// palm, a hedge caster's slow fireball is the size of its head as it leaves.
+pub const CHARGE_ORB_M: f32 = 0.14;
+/// How bright the ball is (the renderer's emissive strength): enough to glow in daylight,
+/// not so much that at dusk it burns out to white and loses the spell's colour.
+const CHARGE_ORB_NITS: f32 = 8_000.0;
+
+/// The gathering light itself (`FixedUpdate`, after [`grow_charges`]): a ball of the spell's
+/// colour at the hand that is a light, as big and as bright as the tell is far along
+/// ([`Casting::light_size`]), so it swells in the hand, lights its caster and the ground,
+/// and flashes before the release. The drawing module's motes and flames play round it; in
+/// daylight they alone are a pale wisp, and a tell has to be read across a yard. It goes out
+/// with the cast.
+pub fn glow_charges(
+    mut commands: Commands,
+    casters: Query<(Entity, &Casting, &MagicCaster, Option<&ChargeGlow>)>,
+    done: Query<(Entity, &ChargeGlow), Without<Casting>>,
+    mut lights: Query<(&mut PointLight, &mut Transform)>,
+) {
+    for (e, glow) in &done {
+        if let Ok(mut l) = commands.get_entity(glow.0) {
+            l.try_despawn();
+        }
+        commands.entity(e).try_remove::<ChargeGlow>();
+    }
+    for (e, c, caster, glow) in &casters {
+        // (An echo waiting to recast holds no light.)
+        let size = if c.echo_in.is_some() {
+            0.0
+        } else {
+            c.light_size()
+        };
+        let color = c.spell.weave.color;
+        let light = PointLight {
+            color,
+            intensity_lm: CHARGE_GLOW_LM * size * size,
+            range: CHARGE_GLOW_RANGE_M * size.max(0.1).sqrt(),
+            radius: 0.1 * size.max(0.1),
+        };
+        let at = caster.hand.as_dvec3();
+        let radius = Vec3::splat(CHARGE_ORB_M * size);
+        match glow.and_then(|g| lights.get_mut(g.0).ok()) {
+            Some((mut l, mut t)) => {
+                // (In steps, as the look is: not a new light every tick.)
+                if (l.intensity_lm - light.intensity_lm).abs() >= 0.05 * l.intensity_lm.max(50.0) {
+                    *l = light;
+                    t.scale = radius;
+                }
+                if t.translation.distance_squared(at) > 1e-6 {
+                    t.translation = at;
+                }
+            }
+            None => {
+                let orb = MeshRenderer::new(
+                    MeshRef::Shape(Shape::Sphere {
+                        radius: 1.0,
+                        segments: 16,
+                    }),
+                    MaterialRef::Inline(
+                        StandardMaterial::default()
+                            .with_tint(color[0], color[1], color[2])
+                            .with_emissive(color, CHARGE_ORB_NITS),
+                    ),
+                )
+                .without_shadows();
+                let id = commands
+                    .spawn((
+                        Name::new("Spell charge light"),
+                        Transform::from_translation(at).with_scale(radius),
+                        orb,
+                        light,
+                        ChildOf(e),
+                    ))
+                    .id();
+                commands.entity(e).try_insert(ChargeGlow(id));
+            }
+        }
+    }
+}
+
+/// A cast breaks in its caster's hands (round-21-plan.md, "Breaking a cast"): one hit of
+/// [`BREAK_SHARE`] of its health (or of its own [`MagicCaster::poise`]), or a body frozen,
+/// stunned by lightning, bound or staggered ([`hands_held`]: so a small spark breaks what a
+/// small flame cannot). The gathered light bursts at the hand, half the mana is gone as for a
+/// fizzle, and the caster is shaken for [`SHAKEN_SECS`]. So does a [`BreakCast`] from the
+/// body's own module, unless the body only lets the spell go ([`BreakCast::let_go`]: the
+/// light goes out, nothing more). A lighter hit makes the light gutter and the release late.
+/// A steady caster (a crafter's crystal) or a staged one (the hall's mages on their plinths)
+/// is broken by no hit and no status, and what a caster does to itself (a blood price, its
+/// own backfire) is not a blow.
+#[allow(clippy::type_complexity)]
+pub fn break_casts(
+    mut events: MessageReader<DamageEvent>,
+    mut said: MessageReader<BreakCast>,
+    mut casters: Query<(
+        Entity,
+        &mut MagicCaster,
+        &mut Casting,
+        &GlobalTransform,
+        Option<&Vitality>,
+        Option<&Afflictions>,
+        (Option<&SkeletonPose>, Option<&Loadout>),
+    )>,
+    mut queue: ResMut<MagicQueue>,
+    mut casts: MessageWriter<SpellCast>,
+    mut blows: Local<std::collections::HashMap<Entity, f32>>,
+) {
+    blows.clear();
+    for d in events.read() {
+        // (A wound that only bleeds is no blow: nothing flinches on it.)
+        if d.amount > 0.0 && d.source != Some(d.target) && d.kind != DamageKind::Bleed {
+            let worst = blows.entry(d.target).or_default();
+            *worst = worst.max(d.amount);
+        }
+    }
+    let asked: Vec<BreakCast> = said.read().copied().collect();
+    for (e, mut caster, mut casting, t, vitality, afflictions, (pose, loadout)) in &mut casters {
+        if casting.echo_in.is_some() {
+            continue;
+        }
+        // (Knocked wins where a body says both in one step.)
+        let said = asked
+            .iter()
+            .filter(|b| b.caster == e)
+            .map(|b| b.let_go)
+            .reduce(|a, b| a && b);
+        // (A steady caster, or a show's, is broken by nothing but its own body's say.)
+        let firm = caster.steady || caster.staged;
+        let held = said == Some(false) || (!firm && hands_held(afflictions));
+        let blow = if firm {
+            0.0
+        } else {
+            blows.get(&e).copied().unwrap_or(0.0)
+        };
+        if !held && blow < break_limit(&caster, vitality) {
+            if said == Some(true) {
+                // It lets the spell go itself: the light goes out.
+                queue.looks.push(LookCmd::Burst {
+                    at: cast_hand(t, &caster, pose, loadout, casting.off_hand),
+                    up: Vec3::Y,
+                    look: casting.spell.weave.key.clone(),
+                    role: Role::Fizzle,
+                    scale: 0.4,
+                    color: casting.spell.weave.color,
+                });
+                queue.despawn_casting(e);
+                continue;
+            }
+            if blow > 0.0 && casting.late < GUTTER_LATE_MAX {
+                casting.late += GUTTER_LATE_SECS;
+                casting.release_at += GUTTER_LATE_SECS;
+                casting.gutter = GUTTER_SHRINK;
+            }
+            continue;
+        }
+        let hand = cast_hand(t, &caster, pose, loadout, casting.off_hand);
+        let spell = casting.spell.clone();
+        caster.mana = (caster.mana - spell.cost.mana * 0.5).max(0.0);
+        caster.shaken = SHAKEN_SECS;
+        // The pop: what was gathered so far goes off at the hand, harmless.
+        queue.looks.push(LookCmd::Burst {
+            at: hand,
+            up: Vec3::Y,
+            look: spell.weave.key.clone(),
+            role: Role::Impact,
+            scale: (0.5 * casting.light_size()).max(0.2),
+            color: spell.weave.color,
+        });
+        queue.looks.push(LookCmd::Burst {
+            at: hand,
+            up: Vec3::Y,
+            look: spell.weave.key.clone(),
+            role: Role::Fizzle,
+            scale: 0.8,
+            color: spell.weave.color,
+        });
+        casts.write(SpellCast {
+            caster: e,
+            spell,
+            outcome: CastOutcome::Interrupted,
+            at: hand,
+        });
+        queue.despawn_casting(e);
+    }
+}
+
+/// Its hands cannot gather: frozen, stunned by lightning, staggered (its shield broke in its
+/// hands) or bound in chains.
+pub fn hands_held(afflictions: Option<&Afflictions>) -> bool {
+    afflictions.is_some_and(|a| {
+        a.has(Status::Frozen) || a.has(Status::Shocked) || a.staggered > 0.0 || a.bound > 0.0
+    })
+}
+
+/// The harm of one hit that breaks this caster's cast.
+pub fn break_limit(caster: &MagicCaster, vitality: Option<&Vitality>) -> f32 {
+    if caster.poise > 0.0 {
+        caster.poise
+    } else {
+        vitality.map_or(f32::INFINITY, |v| v.max * BREAK_SHARE)
     }
 }
 
@@ -660,10 +916,40 @@ pub fn advance_casts(
                     scale: 0.6,
                     color: spell.weave.color,
                 });
+                // A frightened hand drops what it gathered: it goes off at its own feet, at
+                // half strength, and whoever stands there takes it (round-21-plan.md, "Nerve").
+                let spilled = caster.spill > 0.0 && roll(seed, 5) < caster.spill;
+                if spilled {
+                    let feet = t.translation() + DVec3::Y * 0.1;
+                    hits.0.push(PendingHit {
+                        cast: CastInfo {
+                            spell: spell.clone(),
+                            caster: None,
+                            side: u32::MAX,
+                            faction: None,
+                            depth: 0,
+                            scale: SPILL_SCALE,
+                            seed: seed as u32,
+                            reaction: false,
+                        },
+                        target: Some(e),
+                        point: feet,
+                        normal: Vec3::Y,
+                        dir: Vec3::NEG_Y,
+                        multi: false,
+                        impact: true,
+                        reacts: true,
+                        expire: false,
+                    });
+                }
                 casts.write(SpellCast {
                     caster: e,
                     spell,
-                    outcome: CastOutcome::Fizzled,
+                    outcome: if spilled {
+                        CastOutcome::Backfired
+                    } else {
+                        CastOutcome::Fizzled
+                    },
                     at: hand,
                 });
                 queue.despawn_casting(e);
@@ -1289,7 +1575,7 @@ pub fn fly_missiles(
     mut queue: ResMut<MagicQueue>,
     mut traces: MessageWriter<ProjectileTrace>,
     factions: Option<Res<Factions>>,
-    (mut barriers, mut struck, gates): (
+    (mut barriers, mut struck, gates, foes): (
         Query<(
             Entity,
             &mut crate::wards::Barrier,
@@ -1297,6 +1583,7 @@ pub fn fly_missiles(
         )>,
         MessageWriter<crate::wards::WardStruck>,
         Query<(Entity, &crate::space::Gate, &Transform)>,
+        Query<&crate::foe::FoeCaster>,
     ),
 ) {
     let factions = factions.as_deref();
@@ -1506,9 +1793,11 @@ pub fn fly_missiles(
             let first_at = first
                 .and_then(|c| anchors.get(c).ok())
                 .map(|g| g.translation() + DVec3::Y * 1.1);
-            // A shield just raised sends it back as its holder's: a perfect block.
+            // A shield just raised sends it back as its holder's: a perfect block. (A foe
+            // too raw for that only stops it: `Rank::throws_back`.)
             if let Some(h) = held
                 && crate::wards::HeldShield::perfect(&b)
+                && foes.get(h.holder).ok().is_none_or(|f| f.rank.throws_back())
             {
                 let face = b.kind.frame().1 * Vec3::Z;
                 let aim_at = match h.aim {

@@ -128,6 +128,7 @@ struct Seen {
     blasts: Vec<engine_world::WorldImpulse>,
     minds: Vec<engine_world::MindEffect>,
     mended: Vec<Mended>,
+    casts: Vec<SpellCast>,
 }
 
 fn snapshot(scene: Res<SceneRes>, q: Query<(Entity, &GlobalTransform, &Body)>) {
@@ -156,7 +157,9 @@ fn collect(
     mut blasts: MessageReader<engine_world::WorldImpulse>,
     mut minds: MessageReader<engine_world::MindEffect>,
     mut mended: MessageReader<Mended>,
+    mut casts: MessageReader<SpellCast>,
 ) {
+    seen.casts.extend(casts.read().cloned());
     seen.mended.extend(mended.read().copied());
     seen.minds.extend(minds.read().copied());
     seen.blasts.extend(blasts.read().copied());
@@ -2978,6 +2981,73 @@ fn a_perfect_block_sends_the_bolt_back_at_whoever_cast_it() {
     assert!(seen.iter().any(|w| w.perfect && w.taken == 0.0));
     let (_, b) = barriers(&mut app)[0].clone();
     assert_eq!(b.pool, b.full, "a perfect block costs nothing");
+}
+
+/// A foe of `rank` raises its ward just before a bolt arrives: who the bolt then hit, and
+/// how long the ward stood.
+fn a_foe_guards_late(rank: engine_magic::foe::Rank) -> (bool, bool, f32) {
+    use engine_magic::foe::{self, FoeCaster};
+    let mut app = app();
+    let (warden, foe) = shield_duel(&mut app);
+    app.world.entity_mut(warden).insert(FoeCaster::new(rank, 3));
+    let ward = foe::ward(rank);
+    let up = app
+        .world
+        .get::<MagicCaster>(warden)
+        .unwrap()
+        .compile(&ward, 0.0)
+        .unwrap()
+        .cast_secs;
+    cast(&mut app, foe, bolt(), Aim::Entity(warden));
+    let mut raised = false;
+    for _ in 0..120 {
+        app.update();
+        let mut q = app.world.query::<(&runtime::Missile, &runtime::SpellPos)>();
+        let near = q.iter(&app.world).any(|(m, p)| {
+            m.spent.is_none() && p.pos.z - 1.1 < m.vel.length() as f64 * (up + 0.1) as f64
+        });
+        if near {
+            cast(&mut app, warden, ward.clone(), Aim::Entity(foe));
+            raised = true;
+            break;
+        }
+    }
+    assert!(raised);
+    // How long it stands, from the step it is first seen.
+    let mut stood = 0.0;
+    let mut seen_up = false;
+    for _ in 0..360 {
+        app.update();
+        let n = barriers(&mut app).len();
+        if n > 0 {
+            seen_up = true;
+            stood += 1.0 / 60.0;
+        } else if seen_up {
+            break;
+        }
+    }
+    assert!(seen_up, "the ward went up");
+    (
+        !hits_on(&app, warden).is_empty(),
+        !hits_on(&app, foe).is_empty(),
+        stood,
+    )
+}
+
+#[test]
+fn a_hedge_foes_late_ward_only_stops_the_bolt_and_a_journeymans_throws_it_back() {
+    use engine_magic::foe::Rank;
+    let (hurt, back, stood) = a_foe_guards_late(Rank::Hedge);
+    assert!(!hurt, "its ward stopped the bolt");
+    assert!(!back, "and did not throw it back");
+    assert!(
+        (stood - Rank::Hedge.ward_secs()).abs() < 0.3,
+        "a hedge caster's ward stands a moment: {stood} s"
+    );
+    let (hurt, back, stood) = a_foe_guards_late(Rank::Journeyman);
+    assert!(!hurt);
+    assert!(back, "a journeyman's perfect block flies back");
+    assert!(stood > Rank::Hedge.ward_secs() + 0.5, "{stood} s");
 }
 
 #[test]
@@ -6954,4 +7024,287 @@ fn a_heal_says_what_it_gave_or_offers_it_to_whoever_keeps_the_health() {
             .all(|m| m.given == 0.0 && m.caster == Some(other))
     );
     assert!(offers.iter().map(|m| m.offered).sum::<f32>() > 5.0);
+}
+
+// ------------------------------------------------------------------ breaking a cast (round 21)
+
+fn outcomes(app: &App, caster: Entity) -> Vec<CastOutcome> {
+    app.world
+        .resource::<Seen>()
+        .casts
+        .iter()
+        .filter(|c| c.caster == caster)
+        .map(|c| c.outcome)
+        .collect()
+}
+
+/// A Novice's slow hands (0.9 s to gather) without a Novice's one fizzle in three.
+fn slow_and_sure(app: &mut App, at: DVec3) -> Entity {
+    let me = mage(app, at, Mastery::Novice);
+    app.world.get_mut::<MagicCaster>(me).unwrap().fizzle_add = -1.0;
+    me
+}
+
+fn blow(app: &mut App, target: Entity, amount: f32, source: Option<Entity>) {
+    app.world.write_message(DamageEvent {
+        target,
+        amount,
+        kind: engine_world::DamageKind::Slash,
+        point: DVec3::Y,
+        impulse: Vec3::ZERO,
+        source,
+    });
+}
+
+#[test]
+fn a_heavy_hit_breaks_a_cast_and_shakes_the_caster() {
+    let mut app = app();
+    // 100 health: one hit of 12 or more breaks what it gathers.
+    let me = slow_and_sure(&mut app, DVec3::ZERO);
+    let target = dummy(&mut app, DVec3::new(0.0, 0.0, -10.0));
+    run(&mut app, 0.1);
+    let fire = SpellDesign::new(&["fire"], CastType::Bolt);
+    let before = app.world.get::<MagicCaster>(me).unwrap().clone();
+    let cost = before.compile(&fire, 0.0).unwrap().cost.mana;
+    cast(&mut app, me, fire.clone(), Aim::Entity(target));
+    run(&mut app, 0.3);
+    assert!(app.world.get::<Casting>(me).is_some(), "still gathering");
+    blow(&mut app, me, 15.0, Some(target));
+    run(&mut app, 0.1);
+    assert!(app.world.get::<Casting>(me).is_none(), "the cast is gone");
+    assert_eq!(outcomes(&app, me), vec![CastOutcome::Interrupted]);
+    let after = app.world.get::<MagicCaster>(me).unwrap().clone();
+    assert!(
+        (before.mana - after.mana - cost * 0.5).abs() < 0.01,
+        "half the mana is gone: {} of {cost}",
+        before.mana - after.mana
+    );
+    assert!(after.shaken > 0.0);
+    // Shaken: a cast asked for at once is refused; after a moment it gathers again.
+    cast(&mut app, me, fire.clone(), Aim::Entity(target));
+    run(&mut app, 0.1);
+    assert!(
+        app.world.get::<Casting>(me).is_none(),
+        "shaken hands gather nothing"
+    );
+    run(&mut app, 0.6);
+    cast(&mut app, me, fire, Aim::Entity(target));
+    run(&mut app, 0.1);
+    assert!(app.world.get::<Casting>(me).is_some());
+    run(&mut app, 2.5);
+    assert_eq!(hits_on(&app, target).len(), 1, "only the second cast flew");
+}
+
+#[test]
+fn a_light_hit_only_makes_the_light_gutter_and_the_release_late() {
+    use engine_magic::caster::{GUTTER_LATE_SECS, GUTTER_SHRINK};
+    let mut app = app();
+    let me = slow_and_sure(&mut app, DVec3::ZERO);
+    let target = dummy(&mut app, DVec3::new(0.0, 0.0, -10.0));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["fire"], CastType::Bolt),
+        Aim::Entity(target),
+    );
+    run(&mut app, 0.3);
+    let planned = app.world.get::<Casting>(me).unwrap().release_at;
+    blow(&mut app, me, 5.0, Some(target));
+    // What it does to itself is no blow at all, however big.
+    blow(&mut app, me, 60.0, Some(me));
+    run(&mut app, 0.1);
+    let c = app
+        .world
+        .get::<Casting>(me)
+        .expect("a light hit breaks nothing");
+    assert!((c.release_at - planned - GUTTER_LATE_SECS).abs() < 1e-4);
+    assert_eq!(c.gutter, GUTTER_SHRINK);
+    run(&mut app, 2.5);
+    assert_eq!(outcomes(&app, me), vec![CastOutcome::Released]);
+    assert_eq!(hits_on(&app, target).len(), 1);
+}
+
+#[test]
+fn a_staggered_caster_drops_its_cast_and_a_steady_one_never_does() {
+    let mut app = app();
+    let me = slow_and_sure(&mut app, DVec3::ZERO);
+    let steady = mage(&mut app, DVec3::new(4.0, 0.0, 0.0), Mastery::Novice);
+    app.world.get_mut::<MagicCaster>(steady).unwrap().steady = true;
+    let target = dummy(&mut app, DVec3::new(0.0, 0.0, -10.0));
+    run(&mut app, 0.1);
+    for m in [me, steady] {
+        cast(
+            &mut app,
+            m,
+            SpellDesign::new(&["frost"], CastType::Bolt),
+            Aim::Entity(target),
+        );
+    }
+    run(&mut app, 0.3);
+    let mut reeling = status::Afflictions::default();
+    reeling.staggered = 0.4;
+    app.world.entity_mut(me).insert(reeling);
+    blow(&mut app, steady, 50.0, Some(target));
+    run(&mut app, 0.1);
+    assert_eq!(outcomes(&app, me), vec![CastOutcome::Interrupted]);
+    run(&mut app, 2.5);
+    assert_eq!(outcomes(&app, steady), vec![CastOutcome::Released]);
+}
+
+#[test]
+fn the_light_at_the_hand_grows_as_the_spell_gathers() {
+    let mut app = app();
+    let me = slow_and_sure(&mut app, DVec3::ZERO);
+    let target = dummy(&mut app, DVec3::new(0.0, 0.0, -10.0));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["fire"], CastType::Bolt),
+        Aim::Entity(target),
+    );
+    let size = |app: &mut App| -> f32 {
+        looks_with(app, SpellRole::Charge)
+            .into_iter()
+            .find(|(e, _)| *e == me)
+            .map(|(_, l)| l.scale)
+            .expect("a charge at the hand")
+    };
+    run(&mut app, 0.1);
+    let small = size(&mut app);
+    let full = app.world.get::<Casting>(me).unwrap().full_size();
+    assert!(small < 0.5 * full, "{small} of {full} at the start");
+    run(&mut app, 0.5);
+    let grown = size(&mut app);
+    assert!(grown > 1.5 * small, "{small} then {grown}");
+    // The flare: brighter than full just before it leaves (a Novice gathers for 0.9 s).
+    run(&mut app, 0.22);
+    let flare = size(&mut app);
+    assert!(flare > full, "{flare} against {full}");
+    run(&mut app, 0.5);
+    assert!(
+        looks_with(&mut app, SpellRole::Charge)
+            .iter()
+            .all(|(e, _)| *e != me),
+        "the light goes with the spell"
+    );
+}
+
+/// The gathering light is a light: it shines on its caster and the ground, brighter as the
+/// light swells, and goes out when the spell has left. A spell gathered longer holds more.
+#[test]
+fn the_gathering_light_shines_brighter_as_it_swells_and_goes_out_with_the_cast() {
+    use engine_magic::caster::gather_gain;
+    use engine_magic::runtime::ChargeGlow;
+    use engine_render::PointLight;
+    let mut app = app();
+    let me = slow_and_sure(&mut app, DVec3::ZERO);
+    let target = dummy(&mut app, DVec3::new(0.0, 0.0, -10.0));
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["fire"], CastType::Bolt),
+        Aim::Entity(target),
+    );
+    let lumens = |app: &mut App| -> Option<f32> {
+        let glow = app.world.get::<ChargeGlow>(me)?;
+        app.world.get::<PointLight>(glow.0).map(|l| l.intensity_lm)
+    };
+    run(&mut app, 0.15);
+    let dim = lumens(&mut app).expect("a light at the hand");
+    run(&mut app, 0.6);
+    let bright = lumens(&mut app).expect("still gathering");
+    assert!(bright > 3.0 * dim, "{dim} lm then {bright} lm");
+    let light = app.world.get::<ChargeGlow>(me).unwrap().0;
+    run(&mut app, 0.6);
+    assert!(
+        app.world.get::<ChargeGlow>(me).is_none(),
+        "the cast is over"
+    );
+    assert!(app.world.get_entity(light).is_err(), "its light is gone");
+    // A quick cast is a quick cast's light; a slow one is up to three times the size.
+    assert_eq!(gather_gain(0.4), 1.0);
+    assert!((gather_gain(1.35) - 2.0).abs() < 0.03);
+    assert_eq!(gather_gain(9.0), 3.0);
+}
+
+#[test]
+fn a_frightened_hand_spills_its_spell_at_its_own_feet() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Novice);
+    {
+        let mut c = app.world.get_mut::<MagicCaster>(me).unwrap();
+        c.fizzle_add = 0.95;
+        c.spill = 1.0;
+    }
+    let target = dummy(&mut app, DVec3::new(0.0, 0.0, -10.0));
+    run(&mut app, 0.1);
+    // (Nineteen casts in twenty fizzle at this chance: three tries are enough.)
+    for _ in 0..3 {
+        cast(
+            &mut app,
+            me,
+            SpellDesign::new(&["fire"], CastType::Bolt),
+            Aim::Entity(target),
+        );
+        run(&mut app, 1.6);
+    }
+    let all = outcomes(&app, me);
+    assert!(all.contains(&CastOutcome::Backfired), "{all:?}");
+    let on_me = hits_on(&app, me);
+    assert!(!on_me.is_empty(), "the spill lands on its own caster");
+    assert!(hits_on(&app, target).len() < 3);
+}
+
+#[test]
+fn a_spark_stuns_and_breaks_what_a_small_flame_only_makes_gutter() {
+    for (element, breaks) in [("storm", true), ("fire", false)] {
+        let mut app = app();
+        let slow = slow_and_sure(&mut app, DVec3::ZERO);
+        // So much health that no small bolt is a heavy hit.
+        app.world
+            .entity_mut(slow)
+            .insert((Vitality::new(2000.0), Body(0.5)));
+        let quick = mage(&mut app, DVec3::new(0.0, 0.0, -4.0), Mastery::Master);
+        {
+            let mut c = app.world.get_mut::<MagicCaster>(quick).unwrap();
+            c.side = 2;
+            c.steady = true;
+        }
+        let target = dummy(&mut app, DVec3::new(8.0, 0.0, 0.0));
+        run(&mut app, 0.1);
+        cast(
+            &mut app,
+            slow,
+            SpellDesign::new(&["frost"], CastType::Bolt),
+            Aim::Entity(target),
+        );
+        cast(
+            &mut app,
+            quick,
+            SpellDesign::new(&[element], CastType::Bolt),
+            Aim::Entity(slow),
+        );
+        run(&mut app, 0.8);
+        assert_eq!(
+            hits_on(&app, slow).len(),
+            1,
+            "{element}: the quick bolt landed"
+        );
+        let broke = outcomes(&app, slow) == vec![CastOutcome::Interrupted];
+        assert_eq!(broke, breaks, "{element}: {:?}", outcomes(&app, slow));
+        // Stunned hands gather nothing new either.
+        if breaks {
+            cast(
+                &mut app,
+                slow,
+                SpellDesign::new(&["frost"], CastType::Bolt),
+                Aim::Entity(target),
+            );
+            run(&mut app, 0.05);
+            assert!(app.world.get::<Casting>(slow).is_none());
+        }
+    }
 }

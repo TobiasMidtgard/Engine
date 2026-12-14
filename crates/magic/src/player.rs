@@ -639,13 +639,15 @@ fn start_cooldown(
     }
 }
 
-/// A slot that was refused (out of mana at release) flashes.
+/// A slot that was refused (out of mana at release) flashes, and so does one whose cast
+/// broke in the hand (a heavy hit, a stun): it is free again once the hands have stopped
+/// shaking.
 pub fn flash_refused(
     mut casts: MessageReader<SpellCast>,
     mut bars: Query<(&mut SpellBar, &MagicCaster)>,
 ) {
     for c in casts.read() {
-        if c.outcome != CastOutcome::Spent {
+        if !matches!(c.outcome, CastOutcome::Spent | CastOutcome::Interrupted) {
             continue;
         }
         let Ok((mut bar, caster)) = bars.get_mut(c.caster) else {

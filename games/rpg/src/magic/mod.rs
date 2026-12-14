@@ -12,6 +12,7 @@
 //! | power | 1 + `CharacterStats.spell_power` (a focus in the hand, a ring) |
 //! | fizzles | the rank's chance + `CharacterStats.fizzle` (armour up, foci down) |
 //! | which hand | the right, raised along the aim ([`gesture`]) |
+//! | what breaks a cast | one hit of 12% of `Vitals.max_health` |
 //!
 //! and back: a cast, a hit and a heal teach the school's skill (`SkillUse`, [`teach`]: half
 //! the mana a cast cost, the damage a hit did as a weapon's blow would, the health a heal
@@ -24,12 +25,18 @@
 //! known and skills rise (`engine_magic::spellbook`), onto the bar's keys 1-8 ([`bar`]).
 //! Spells, the bar and what is known are kept in saves.
 //!
+//! The lucky chit, a keepsake, gives a fizzled spell one more try a day ([`lucky_chit`]).
+//!
+//! Those who cast back ([`foes`], round 21): a robber hexer is NPC AI's body with a caster
+//! weapon; its windup gathers a spell of magic's, its guard raises a ward.
+//!
 //! `game.spells {}` says what the hero knows; `game.learn {effects}` teaches (quests);
 //! `game.cast {slot | spell, at}` casts for a script or a film. `--spells <dir>` films an
 //! evening in the farm yard with the pack at the fold ([`film`]).
 
 pub mod bar;
 pub mod film;
+pub mod foes;
 pub mod gesture;
 
 use bevy_ecs::message::{MessageCursor, Messages};
@@ -93,6 +100,9 @@ pub struct Standing {
     pub power_scale: f64,
     pub fizzle_add: f32,
     pub off_hand: bool,
+    /// The harm of one hit that breaks a cast: a share of the rules' health (magic keeps no
+    /// health for the hero).
+    pub poise: f32,
 }
 
 impl Standing {
@@ -120,6 +130,7 @@ impl Standing {
             // may carry the lantern). With a weapon shown in it, magic's own rule sends a
             // spell from the free hand (`engine_magic::runtime::casts_off_hand`).
             off_hand: false,
+            poise: vitals.max_health.max(1.0) * engine_magic::caster::BREAK_SHARE,
         }
     }
 
@@ -130,6 +141,7 @@ impl Standing {
             && c.power_scale == self.power_scale
             && c.fizzle_add == self.fizzle_add
             && c.off_hand == self.off_hand
+            && c.poise == self.poise
             && !c.learns
             && c.mana_regen == 0.0
             && !c.god
@@ -150,6 +162,7 @@ impl Standing {
         caster.power_scale = self.power_scale;
         caster.fizzle_add = self.fizzle_add;
         caster.off_hand = self.off_hand;
+        caster.poise = self.poise;
         // The rules teach and fill the pool; magic only spends.
         caster.learns = false;
         caster.mana_regen = 0.0;
@@ -180,7 +193,11 @@ pub fn keep_caster(world: &mut World) {
         ) else {
             return;
         };
-        let standing = Standing::of(vitals, progress, skills, world.get::<CharacterStats>(h));
+        let mut standing = Standing::of(vitals, progress, skills, world.get::<CharacterStats>(h));
+        // (The lucky chit's second try: sure hands until it has left them.)
+        if world.get::<Lucky>(h).is_some() {
+            standing.fizzle_add = -1.0;
+        }
         // The schools the character has any skill in give their first effects.
         let effects: Vec<&'static str> = Subclass::ALL
             .into_iter()
@@ -262,7 +279,8 @@ pub fn teach(
             let share = match c.outcome {
                 CastOutcome::Released => 1.0,
                 CastOutcome::Fizzled | CastOutcome::Backfired => FIZZLE_XP,
-                CastOutcome::Spent => continue,
+                // (A broken cast teaches nothing: the lesson is the bruise.)
+                CastOutcome::Spent | CastOutcome::Interrupted => continue,
             };
             let school = MagicCaster::subclass_of(&c.spell.design);
             let xp = (c.spell.cost.mana * CAST_XP_PER_MANA * share).min(MOST_A_SPELL_TEACHES);
@@ -310,6 +328,62 @@ pub fn teach(
     }
     for u in uses {
         world.write_message(u);
+    }
+}
+
+/// The hero's fizzled spell is getting its one more try (the lucky chit): until it has left
+/// the hand it cannot fizzle. Not saved.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lucky;
+
+/// The lucky chit (`engine_rpg::keepsakes::second_try`, `Update`): once a game day a spell of
+/// the hero's that fizzles goes again at once, from hands that are already full, at where the
+/// crosshair is now. The half the fizzle cost is given back, so the spell is paid for once,
+/// and the second try cannot fizzle ([`Lucky`], which [`keep_caster`] reads).
+pub fn lucky_chit(world: &mut World, mut cursor: Local<MessageCursor<SpellCast>>) {
+    let Some(h) = hero(world) else { return };
+    let ended: Vec<(CastOutcome, engine_magic::SpellDesign, f32)> = world
+        .get_resource::<Messages<SpellCast>>()
+        .map(|m| {
+            cursor
+                .read(m)
+                .filter(|c| c.caster == h)
+                .map(|c| (c.outcome, c.spell.design.clone(), c.spell.cost.mana))
+                .collect()
+        })
+        .unwrap_or_default();
+    for (outcome, design, cost) in ended {
+        if outcome != CastOutcome::Fizzled {
+            // The second try has ended, however it went.
+            world.entity_mut(h).remove::<Lucky>();
+            continue;
+        }
+        if world.get::<Lucky>(h).is_some() || !engine_rpg::keepsakes::second_try(world, h, "spell")
+        {
+            continue;
+        }
+        if let Some(mut v) = world.get_mut::<Vitals>(h) {
+            v.mana = (v.mana + cost * 0.5).min(v.max_mana);
+        }
+        let aim = world
+            .get::<SpellBar>(h)
+            .and_then(|b| b.aim_point)
+            .map(engine_magic::Aim::Point)
+            .unwrap_or_else(|| {
+                let ahead = world
+                    .get::<Transform>(h)
+                    .map_or(Vec3::NEG_Z, |t| t.rotation * Vec3::NEG_Z);
+                engine_magic::Aim::Direction(ahead)
+            });
+        world.entity_mut(h).insert(Lucky);
+        world.write_message(engine_magic::CastRequest {
+            caster: h,
+            spell: engine_magic::SpellChoice::Design(design),
+            aim,
+            charge: 0.0,
+            gathered: true,
+            off_hand: false,
+        });
     }
 }
 
@@ -462,7 +536,7 @@ pub fn register(app: &mut App) {
         .save_component::<SpellsKnown>();
     app.add_systems(
         Update,
-        (keep_caster, lessons, mend, teach, learnt_toasts)
+        (lucky_chit, keep_caster, lessons, mend, teach, learnt_toasts)
             .chain()
             .after(crate::mirror::sync_inventory)
             .before(crate::mirror::hud_data),
@@ -472,6 +546,7 @@ pub fn register(app: &mut App) {
         quiet_in_menus.after(engine_magic::player::read_spell_keys),
     );
     bar::register(app);
+    foes::register(app);
     gesture::register(app);
     app.register_api(
         "game.spells",
@@ -704,6 +779,56 @@ mod tests {
         });
     }
 
+    /// The lucky chit: a fizzle goes again once a day, paid for once, and the second try is
+    /// sure.
+    #[test]
+    fn the_lucky_chit_gives_a_fizzled_spell_one_more_try_a_day() {
+        let (mut app, h) = game("hostel_child");
+        app.add_systems(Update, lucky_chit.before(keep_caster));
+        call_api(&mut app.world, "rpg.give", json!({"item": "lucky_chit"})).unwrap();
+        run(&mut app, 0.1);
+        let spell = {
+            let c = app.world.get::<MagicCaster>(h).unwrap();
+            c.compile(&c.grown(0).unwrap(), 0.0).unwrap()
+        };
+        let fizzle = |app: &mut App| {
+            app.world.write_message(SpellCast {
+                caster: h,
+                spell: spell.clone(),
+                outcome: CastOutcome::Fizzled,
+                at: DVec3::Y,
+            });
+        };
+        let mana = app.world.get::<Vitals>(h).unwrap().mana;
+        // (As the fizzle left it: half the cost gone.)
+        app.world.get_mut::<Vitals>(h).unwrap().mana = mana - spell.cost.mana * 0.5;
+        fizzle(&mut app);
+        app.update();
+        assert!(
+            app.world.get::<Lucky>(h).is_some(),
+            "the chit is spent on it"
+        );
+        assert_eq!(
+            app.world.get::<MagicCaster>(h).unwrap().fizzle_add,
+            -1.0,
+            "the second try is sure"
+        );
+        run(&mut app, 1.0);
+        assert!(app.world.get::<Lucky>(h).is_none(), "it has left the hand");
+        let after = app.world.get::<Vitals>(h).unwrap().mana;
+        assert!(
+            (mana - after - spell.cost.mana).abs() < 1.5,
+            "paid for once: {} of {}",
+            mana - after,
+            spell.cost.mana
+        );
+        assert!(app.world.get::<MagicCaster>(h).unwrap().fizzle_add > -1.0);
+        // The same day: the chit is spent.
+        fizzle(&mut app);
+        run(&mut app, 0.2);
+        assert!(app.world.get::<Lucky>(h).is_none());
+    }
+
     /// Played: a hostel child (Vitalism from the origin) knows Mend from the first morning,
     /// pays for it from the rules' pool, is mended in the rules' health and learns from it.
     #[test]
@@ -887,5 +1012,85 @@ mod tests {
         assert!(spent > 4.0, "the spark cost {spent}");
         let now = skill(&app, h, "evocation");
         assert!(now > before, "{before:?} -> {now:?}");
+    }
+
+    /// Played: a robber hexer led by NPC AI's own brain sees the hero, gathers a spell for as
+    /// long as its body winds up, and the bolt lands on the rules' health for about the
+    /// bestiary's damage. Nothing else of its flies (no arrow from NPC AI's crate).
+    #[test]
+    fn a_hexer_gathers_and_its_bolt_hurts_the_hero_by_the_bestiarys_numbers() {
+        use engine::world::animation::{BonePose, SkeletonPose};
+        let (mut app, h) = game("quarry_hauler");
+        app.add_systems(Update, (foes::cast_for_foes, crate::foes::fit_new));
+        app.init_resource::<Heard>().add_systems(Last, hear);
+        let bone = |y: f32| BonePose {
+            translation: Vec3::new(0.0, y, 0.0),
+            ..Default::default()
+        };
+        // Seen by NPC AI (a side), and a body spells land on: this small world has no physics
+        // for a bolt to find the hero's capsule in, so without its controller the hero is hit
+        // along its bones, as the animals are.
+        app.world
+            .entity_mut(h)
+            .remove::<engine::world::physics::CharacterController>();
+        app.world.entity_mut(h).insert((
+            engine::world::Faction::PLAYER,
+            SkeletonPose {
+                names: vec!["hips".to_string(), "chest".to_string(), "head".to_string()].into(),
+                parents: vec![None, Some(0), Some(1)].into(),
+                bones: vec![bone(0.95), bone(0.4), bone(0.3)],
+            },
+        ));
+        run(&mut app, 0.1);
+        let foe = foes::spawn_hexer(
+            &mut app.world,
+            DVec3::new(0.0, 0.0, -9.0),
+            DVec3::ZERO,
+            Some(4),
+            "Bandit hexer",
+            None,
+        )
+        .unwrap();
+        call_api(
+            &mut app.world,
+            "npc.order",
+            json!({"ids": [foe.to_bits()], "order": {"attack": h.to_bits()}}),
+        )
+        .unwrap();
+        // Sure hands, so the first bolt is the one counted.
+        app.world.get_mut::<MagicCaster>(foe).unwrap().steady = true;
+        let health = app.world.get::<Vitals>(h).unwrap().health;
+        let mut gathered = 0.0f32;
+        for _ in 0..(9.0 * 60.0) as usize {
+            app.update();
+            if let Some(c) = app.world.get::<engine_magic::Casting>(foe) {
+                gathered = gathered.max(c.t);
+            }
+            if app.world.get::<Vitals>(h).unwrap().health < health {
+                break;
+            }
+        }
+        assert!(
+            gathered > 1.2,
+            "a hedge caster gathers for 1.6 s: saw {gathered}"
+        );
+        let lost = health - app.world.get::<Vitals>(h).unwrap().health;
+        // The bestiary's robber archer does 10 to 18 a hit over its levels.
+        assert!((6.0..=30.0).contains(&lost), "the bolt took {lost}");
+        let heard = app.world.resource::<Heard>();
+        let kinds: Vec<_> = heard
+            .hurts
+            .iter()
+            .filter(|d| d.target == h && d.source == Some(foe))
+            .map(|d| d.kind)
+            .collect();
+        assert!(!kinds.is_empty(), "nothing of the hexer's landed");
+        assert!(
+            kinds.iter().all(|k| {
+                use engine::world::DamageKind::{Cold, Fire, Magic};
+                matches!(k, Fire | Cold | Magic)
+            }),
+            "only its spells: {kinds:?}"
+        );
     }
 }
