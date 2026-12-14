@@ -91,8 +91,12 @@ pub fn count_frames_system(mut frames: ResMut<FramesSinceFixed>) {
 /// what asks the water (`engine_world::Water::sample`: mist banks over open water, rain
 /// landing on it) is answered in an editor's stills too.
 pub fn still(frames: Res<FramesSinceFixed>) -> bool {
-    frames.0 > STILL_FRAMES
+    frames.0 > STILL_FRAMES && !*NO_STILL_SYNC
 }
+
+/// `ENGINE_WATER_NO_STILL_SYNC=1` keeps the bodies synced in fixed steps only (as before).
+static NO_STILL_SYNC: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("ENGINE_WATER_NO_STILL_SYNC").is_some());
 
 /// Mirror `WaterBody` components into the simulation and advance their waves.
 #[allow(clippy::too_many_arguments)]
