@@ -418,4 +418,47 @@ fn main() {
     spawn(&mut app, "gilt_map", 2, &sheet);
     app.update_n(40);
     shot(&mut app, "gilt_map.png");
+    // A world map from a JSON file (GILT_WORLDMAP), whole.
+    if let Some(m) = std::env::var("GILT_WORLDMAP")
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<engine_ui::worldmap::WorldMap>(&t).ok())
+    {
+        let [lo, hi] = m.bounds;
+        let center = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5];
+        let span = std::env::var("GILT_SPAN")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(150_000.0);
+        let at = std::env::var("GILT_AT").ok().and_then(|s| {
+            let (x, z) = s.split_once(',')?;
+            Some([x.parse().ok()?, z.parse().ok()?])
+        });
+        engine_ui::worldmap::WorldMap::set(&mut app.world, m);
+        let sheet = El::new()
+            .class("screen")
+            .with_style(|s| s.center().bg(engine_ui::color::Color::hexa(0x050403f0)))
+            .child(
+                engine_ui::kit::meridian::plate()
+                    .class("col")
+                    .with_style(|s| s.padding(14.0))
+                    .child(
+                        El::new()
+                            .with_style(|s| s.size(1240.0, 820.0))
+                            .paint("world_map")
+                            .attach(
+                                "LocalMapView",
+                                &engine_ui::localmap::LocalMapView {
+                                    span_m: span,
+                                    span_range: [1_500.0, 260_000.0],
+                                    center: Some(at.unwrap_or(center)),
+                                    ..Default::default()
+                                },
+                            ),
+                    ),
+            );
+        spawn(&mut app, "gilt_world", 3, &sheet);
+        app.update_n(60);
+        shot(&mut app, "gilt_world.png");
+    }
 }

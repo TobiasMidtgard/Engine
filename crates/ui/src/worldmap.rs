@@ -13,7 +13,7 @@
 //! it and Home brings it back to the player, as on the local map.
 
 use bevy_ecs::prelude::*;
-use engine_core::math::Vec2;
+use engine_core::math::{DVec3, Vec2};
 use serde::{Deserialize, Serialize};
 
 use crate::color::Color;
@@ -84,6 +84,8 @@ pub struct WorldMap {
     pub rivers: Vec<WorldLine>,
     pub roads: Vec<WorldLine>,
     pub places: Vec<WorldPlace>,
+    /// The lie of the land (empty: plain paper), for relief shading, woods and peaks.
+    pub terrain: Terrain,
     /// Bumped by every change (the bake follows it).
     #[serde(skip)]
     pub revision: u64,
@@ -113,6 +115,70 @@ impl WorldMap {
         let [lo, hi] = self.bounds;
         let (dx, dz) = ((hi[0] - lo[0]) * MARGIN, (hi[1] - lo[1]) * MARGIN);
         [[lo[0] - dx, lo[1] - dz], [hi[0] + dx, hi[1] + dz]]
+    }
+}
+
+/// The land on a coarse grid over the map's `bounds`: cell (i, j) at x = min x + (i + ½) of a
+/// column's width, z = min z + (j + ½) of a row's height. A game fills it from its terrain.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Terrain {
+    pub cols: u32,
+    pub rows: u32,
+    /// Metres above the sea.
+    pub height_m: Vec<f32>,
+    /// 0 open .. 1 deep wood.
+    pub forest: Vec<f32>,
+    /// 0 rolling .. 1 mountains.
+    pub mountain: Vec<f32>,
+}
+
+impl Terrain {
+    pub fn is_empty(&self) -> bool {
+        self.cols < 2 || self.rows < 2 || self.height_m.len() < (self.cols * self.rows) as usize
+    }
+
+    /// A field at (x, z), blended between the four nearest cells (0 off the grid's data).
+    pub fn at(&self, field: &[f32], bounds: [[f64; 2]; 2], x: f64, z: f64) -> f32 {
+        if self.is_empty() || field.len() < (self.cols * self.rows) as usize {
+            return 0.0;
+        }
+        let [lo, hi] = bounds;
+        let u = ((x - lo[0]) / (hi[0] - lo[0]).max(1.0) * self.cols as f64 - 0.5)
+            .clamp(0.0, self.cols as f64 - 1.001);
+        let v = ((z - lo[1]) / (hi[1] - lo[1]).max(1.0) * self.rows as f64 - 0.5)
+            .clamp(0.0, self.rows as f64 - 1.001);
+        let (i, j) = (u.floor() as usize, v.floor() as usize);
+        let (fu, fv) = ((u - i as f64) as f32, (v - j as f64) as f32);
+        let w = self.cols as usize;
+        let g = |i: usize, j: usize| field[j * w + i];
+        let a = g(i, j) + (g(i + 1, j) - g(i, j)) * fu;
+        let b = g(i, j + 1) + (g(i + 1, j + 1) - g(i, j + 1)) * fu;
+        a + (b - a) * fv
+    }
+
+    /// Metres from a cell's middle to the next.
+    fn cell_m(&self, bounds: [[f64; 2]; 2]) -> f64 {
+        let [lo, hi] = bounds;
+        ((hi[0] - lo[0]) / self.cols.max(1) as f64).max((hi[1] - lo[1]) / self.rows.max(1) as f64)
+    }
+
+    /// How lit the ground is from the north-west, -1..1 round flat ground's 0.
+    fn shade(&self, bounds: [[f64; 2]; 2], x: f64, z: f64) -> f32 {
+        // Over two cells, so the broad lie of the land shows, not every hummock.
+        let d = self.cell_m(bounds) * 2.0;
+        let hx = (self.at(&self.height_m, bounds, x + d, z)
+            - self.at(&self.height_m, bounds, x - d, z)) as f64
+            / (2.0 * d);
+        let hz = (self.at(&self.height_m, bounds, x, z + d)
+            - self.at(&self.height_m, bounds, x, z - d)) as f64
+            / (2.0 * d);
+        // Heights drawn steeper than they are, so hills read at a continent's scale.
+        let k = 3.5;
+        let n = DVec3::new(-hx * k, 1.0, -hz * k).normalize();
+        // Toward the light: west is +X, north +Z.
+        let l = DVec3::new(0.7, 0.9, 0.7).normalize();
+        (n.dot(l) - l.y) as f32 / (1.0 - l.y as f32)
     }
 }
 
@@ -300,6 +366,12 @@ pub fn bake(map: &WorldMap) -> (u32, u32, Vec<u8>) {
     let sea_deep = Color::hex(0x7f9ea0);
     let shore = Color::hex(0xc6d4c4);
     let line = Color::hex(0x5d7f80);
+    let stone = Color::hex(0xd6ccb4);
+    let wood_green = Color::hex(0x8e9a62);
+    let wood_dark = Color::hex(0x55623a);
+    let sepia = Color::hex(0x6b4a2a);
+    let lit = Color::hex(0xf6ead0);
+    let relief = !map.terrain.is_empty();
     let mut px = Vec::with_capacity((w * h * 4) as usize);
     for j in 0..h {
         for i in 0..w {
@@ -310,10 +382,43 @@ pub fn bake(map: &WorldMap) -> (u32, u32, Vec<u8>) {
                 let dd = d[k];
                 // Mottled paper, greener in broad patches, darker by the shore.
                 let mut c = paper.lerp(paper_dark, grain * 0.55);
-                c = c.lerp(
-                    green,
-                    (noise(x, y, 160.0, 3.1) - 0.45).clamp(0.0, 0.5) * 0.9,
-                );
+                if relief {
+                    let (wx, wz) = (x_of(i), z_of(j));
+                    let t = &map.terrain;
+                    let forest = t.at(&t.forest, map.bounds, wx, wz);
+                    let height = t.at(&t.height_m, map.bounds, wx, wz);
+                    // Low ground a little greener, high ground paler and greyer.
+                    c = c.lerp(green, (0.55 - height / 900.0).clamp(0.0, 0.5));
+                    c = c.lerp(stone, ((height - 500.0) / 1400.0).clamp(0.0, 0.55));
+                    // Woods: a green wash with a stipple of crowns.
+                    let wood = ((forest - 0.35) / 0.4).clamp(0.0, 1.0);
+                    if wood > 0.0 {
+                        c = c.lerp(wood_green, wood * 0.45);
+                        let dot = noise(x, y, 2.2, 11.7);
+                        if dot > 0.78 - wood * 0.12 {
+                            c = c.lerp(wood_dark, 0.55 * wood);
+                        }
+                    }
+                    // Relief: lit to the north-west, shaded away from it, in sepia.
+                    let sh = t.shade(map.bounds, wx, wz);
+                    c = if sh < 0.0 {
+                        c.lerp(sepia, (-sh * 0.9).min(0.42))
+                    } else {
+                        c.lerp(lit, (sh * 0.7).min(0.3))
+                    };
+                    // Contours every 200 m, faint.
+                    let step = 200.0;
+                    let off = (height / step - (height / step).round()).abs() * step;
+                    let m_per_px = (span_x / w as f64) as f32;
+                    if height > 60.0 && off < 0.8 * m_per_px * slope_at(t, map.bounds, wx, wz) {
+                        c = c.lerp(sepia, 0.22);
+                    }
+                } else {
+                    c = c.lerp(
+                        green,
+                        (noise(x, y, 160.0, 3.1) - 0.45).clamp(0.0, 0.5) * 0.9,
+                    );
+                }
                 c = c.lerp(paper_dark, (1.0 - dd / 10.0).clamp(0.0, 1.0) * 0.45);
                 c
             } else {
@@ -335,6 +440,133 @@ pub fn bake(map: &WorldMap) -> (u32, u32, Vec<u8>) {
         }
     }
     (w, h, px)
+}
+
+/// The old mapmaker's marks over the shaded land: inked peaks where the land is mountains
+/// (hatched on their eastern faces), little round crowns where it is wooded. Set on a world
+/// grid that doubles as the sheet zooms out, so they stay put when panning.
+fn terrain_glyphs(ctx: &mut DrawCtx, fr: &Frame, map: &WorldMap, r: Rect) {
+    let px = ctx.px;
+    let t = &map.terrain;
+    let want = (40.0 * px / fr.scale) as f64;
+    let step = 2f64.powf(want.max(1.0).log2().ceil());
+    let size = (step as f32 * fr.scale).max(18.0 * px);
+    // The sheet's corners in the world (east is -X).
+    let world = |p: Vec2| {
+        let d = (p - fr.mid) / fr.scale;
+        [fr.center[0] - d.x as f64, fr.center[1] - d.y as f64]
+    };
+    let (a, b) = (
+        world(Vec2::new(r.x, r.y)),
+        world(Vec2::new(r.x + r.w, r.y + r.h)),
+    );
+    let (lo, hi) = (
+        [a[0].min(b[0]) - step, a[1].min(b[1]) - step],
+        [a[0].max(b[0]) + step, a[1].max(b[1]) + step],
+    );
+    let [blo, bhi] = map.bounds;
+    let ink_c = ink::line().with_alpha(0.8);
+    let mut peaks: Vec<(Vec2, f32)> = Vec::new();
+    let mut crowns: Vec<(Vec2, f32)> = Vec::new();
+    let mut z = (lo[1] / step).floor() * step;
+    while z <= hi[1] {
+        let mut x = (lo[0] / step).floor() * step;
+        while x <= hi[0] {
+            let j = crate::localmap::hash2(x, z);
+            let k = crate::localmap::hash2(z + 1.7, x - 4.3);
+            let (wx, wz) = (
+                x + (j as f64 - 0.5) * step * 0.7,
+                z + (k as f64 - 0.5) * step * 0.7,
+            );
+            x += step;
+            if wx < blo[0] || wx > bhi[0] || wz < blo[1] || wz > bhi[1] {
+                continue;
+            }
+            let h = t.at(&t.height_m, map.bounds, wx, wz);
+            if h < 15.0 {
+                continue;
+            }
+            let m = t.at(&t.mountain, map.bounds, wx, wz);
+            let f = t.at(&t.forest, map.bounds, wx, wz);
+            let c = fr.at(wx, wz);
+            if m > 0.55 && h > 350.0 {
+                peaks.push((c, size * (0.45 + 0.35 * m.min(1.0)) * (0.85 + 0.3 * j)));
+            } else if f > 0.5 {
+                // A cluster of small crowns, more of them in deeper wood.
+                let n = 2 + ((f - 0.5) * 8.0) as usize;
+                for q in 0..n.min(5) {
+                    let a = (j * 7.0 + q as f32 * 2.4) * std::f32::consts::TAU;
+                    let rr = size * 0.28 * ((q as f32 + 0.5) / n as f32).sqrt();
+                    crowns.push((
+                        c + Vec2::new(a.cos(), a.sin() * 0.7) * rr,
+                        size * 0.085 * (0.85 + 0.3 * k),
+                    ));
+                }
+            }
+        }
+        z += step;
+    }
+    // Northern ones first, so the nearer (southern) marks overlap them.
+    peaks.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+    crowns.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+    for (c, s) in crowns {
+        ctx.line(c, c + Vec2::new(0.0, s * 1.5), 1.0 * px, ink_c, 0.0);
+        ctx.rect(
+            Rect::new(c.x - s, c.y - s, s * 2.0, s * 2.0),
+            Color::hex(0x6f7d45),
+            s,
+            1.0 * px,
+            Color::hex(0x34401e),
+        );
+    }
+    for (c, s) in peaks {
+        let half = s * 0.55;
+        let top = c - Vec2::new(0.0, s * 0.75);
+        let (l, rr) = (c - Vec2::new(half, 0.0), c + Vec2::new(half, 0.0));
+        // A paper face under the strokes, so the peak stands over the shading behind it.
+        for i in 0..6 {
+            let t = i as f32 / 6.0;
+            ctx.line(
+                l.lerp(top, t),
+                rr.lerp(top, t),
+                s * 0.13,
+                Color::hex(0xe6d6b0).with_alpha(0.8),
+                0.0,
+            );
+            // The eastern face in shadow.
+            ctx.line(
+                c.lerp(top, t),
+                rr.lerp(top, t),
+                s * 0.13,
+                Color::hex(0x9c7c50).with_alpha(0.5),
+                0.0,
+            );
+        }
+        // Hatching down the eastern face.
+        for i in 1..5 {
+            let t = i as f32 / 5.0;
+            let a = top.lerp(rr, t);
+            ctx.line(a, a.lerp(c, 0.55), 1.0 * px, ink_c.with_alpha(0.7), 0.0);
+        }
+        ctx.line(l, top, 1.6 * px, ink_c, 0.0);
+        ctx.line(top, rr, 1.6 * px, ink_c, 0.0);
+        // A spur down from the summit.
+        ctx.line(
+            top,
+            top.lerp(c, 0.6) + Vec2::new(half * 0.15, 0.0),
+            1.0 * px,
+            ink_c,
+            0.0,
+        );
+    }
+}
+
+/// How steep the ground is at (x, z): metres of rise a metre across.
+fn slope_at(t: &Terrain, bounds: [[f64; 2]; 2], x: f64, z: f64) -> f32 {
+    let d = t.cell_m(bounds) * 0.75;
+    let hx = t.at(&t.height_m, bounds, x + d, z) - t.at(&t.height_m, bounds, x - d, z);
+    let hz = t.at(&t.height_m, bounds, x, z + d) - t.at(&t.height_m, bounds, x, z - d);
+    (hx.hypot(hz) as f64 / (2.0 * d)) as f32
 }
 
 // ------------------------------------------------------------------------------ the painter
@@ -491,6 +723,9 @@ fn paint_world_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                 coast_w * 0.8,
                 ink::line().with_alpha(0.7),
             );
+        }
+        if !map.terrain.is_empty() {
+            terrain_glyphs(ctx, &fr, &map, r);
         }
         for river in &map.rivers {
             let w = (river.width_m * fr.scale).max(1.6 * px);

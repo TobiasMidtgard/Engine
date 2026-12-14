@@ -412,19 +412,77 @@ fn load_world(world: &mut World) {
         return;
     }
     world.resource_mut::<MapState>().looked = true;
-    let args = json!({"tolerance_m": 60.0});
-    let outline = match engine::core::registry::call_api(world, "continent.outline", args) {
-        Ok(v) => Ok(v),
-        Err(_) => engine_continent::Continent::load(std::path::Path::new(&format!(
-            "assets/{}",
-            engine_continent::DEFAULT_DIR
-        )))
-        .and_then(|c| serde_json::to_value(c.outline(60.0)).map_err(|e| e.to_string())),
-    };
+    // The loaded continent, or (in --yard, where the Valley isn't) the one on disk.
+    let continent = engine_continent::ContinentPlugin::wait(world).map_or_else(
+        || {
+            engine_continent::Continent::load(std::path::Path::new(&format!(
+                "assets/{}",
+                engine_continent::DEFAULT_DIR
+            )))
+            .map(std::sync::Arc::new)
+        },
+        Ok,
+    );
+    let outline = continent
+        .as_ref()
+        .map_err(Clone::clone)
+        .and_then(|c| serde_json::to_value(c.outline(60.0)).map_err(|e| e.to_string()));
     match outline.and_then(|v| WorldMap::from_outline(WORLD_TITLE, &v)) {
-        Ok(m) => WorldMap::set(world, m),
+        Ok(mut m) => {
+            if let Ok(c) = &continent {
+                m.terrain = terrain(c, m.bounds);
+            }
+            WorldMap::set(world, m);
+        }
         Err(e) => tracing::warn!("world map: no continent ({e})"),
     }
+}
+
+/// Cells along the world map's terrain grid's longer side.
+const TERRAIN_CELLS: u32 = 256;
+
+/// The continent's heights, woods and mountains on a grid over `bounds`, for the world map's
+/// relief and marks.
+fn terrain(c: &engine_continent::Continent, bounds: [[f64; 2]; 2]) -> engine_ui::worldmap::Terrain {
+    let started = std::time::Instant::now();
+    let [lo, hi] = bounds;
+    let (sx, sz) = ((hi[0] - lo[0]).max(1.0), (hi[1] - lo[1]).max(1.0));
+    let (cols, rows) = if sx >= sz {
+        (
+            TERRAIN_CELLS,
+            ((TERRAIN_CELLS as f64 * sz / sx).round() as u32).max(2),
+        )
+    } else {
+        (
+            ((TERRAIN_CELLS as f64 * sx / sz).round() as u32).max(2),
+            TERRAIN_CELLS,
+        )
+    };
+    let n = (cols * rows) as usize;
+    let mut t = engine_ui::worldmap::Terrain {
+        cols,
+        rows,
+        height_m: Vec::with_capacity(n),
+        forest: Vec::with_capacity(n),
+        mountain: Vec::with_capacity(n),
+    };
+    for j in 0..rows {
+        for i in 0..cols {
+            let x = lo[0] + (i as f64 + 0.5) / cols as f64 * sx;
+            let z = lo[1] + (j as f64 + 0.5) / rows as f64 * sz;
+            let s = c.sample(x, z);
+            let sea = s.water == engine_continent::Water::Sea;
+            t.height_m
+                .push(if sea { 0.0 } else { s.height_m.max(0.0) as f32 });
+            t.forest.push(if sea { 0.0 } else { s.forest });
+            t.mountain.push(if sea { 0.0 } else { s.mountain });
+        }
+    }
+    tracing::info!(
+        "world map: terrain {cols}x{rows} in {:.0} ms",
+        started.elapsed().as_secs_f64() * 1000.0
+    );
+    t
 }
 
 /// The world map's title (a stand-in until the continent has its name).
