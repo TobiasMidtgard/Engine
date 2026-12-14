@@ -23706,6 +23706,1482 @@ fn market_before_moments() -> Vec<LiveMoment> {
     ]
 }
 
+/// The lodge shots' yard (round 57), SHOT-ONLY positions in the law shots' courtyard: Garr
+/// Holm's smithy out past the pillory, the lodge's hall (its anvil, the forge under its hood,
+/// the quench tub and the tool rack); the Holm house's lean-to on the yard's left, where Edric's
+/// bundle lies under sacking; Corwen's bench by the Brand house; where the false work is burnt,
+/// beside the market cross (the story lights it a step off the cross: `guild.rs` burn()).
+const LODGE_ANVIL: DVec3 = DVec3::new(9.6, 0.0, -2.0);
+const LODGE_FORGE: DVec3 = DVec3::new(10.9, 0.0, -3.4);
+const LODGE_HOLM: DVec3 = DVec3::new(-3.0, 0.0, 2.8);
+const LODGE_BENCH: DVec3 = DVec3::new(-5.6, 0.0, 6.6);
+const LODGE_FIRE: DVec3 = DVec3::new(FAIR_CROSS.x + 1.2, 0.0, FAIR_CROSS.z + 0.6);
+/// Where the smiths of the lodge stand: name, talk tag, home, colour, feet, what they face.
+const LODGE_FOLK: [(&str, &str, &str, u32, DVec3, DVec3); 3] = [
+    (
+        "Garr Holm",
+        "smith",
+        "westend.holm",
+        0x5a4a40,
+        DVec3::new(10.2, 0.0, -1.1),
+        LODGE_ANVIL,
+    ),
+    (
+        "Edric Holm",
+        "smith",
+        "westend.holm",
+        0x9a6a4a,
+        DVec3::new(-2.3, 0.0, 2.3),
+        DVec3::new(1.0, 0.0, 2.0),
+    ),
+    (
+        "Bertil Dunmore",
+        "smith",
+        "halfbell.bunks",
+        0x6a6a7a,
+        DVec3::new(5.4, 0.0, -3.5),
+        FAIR_CROSS,
+    ),
+];
+
+/// What the RPG was asked for the lodge (SHOT-ONLY: the editor has no RPG): the last thing the
+/// player made as its log has it (`rpg.events`), what the lodge kept (`rpg.take`) and its
+/// promotions (`rpg.promote`).
+#[derive(Resource, Clone, Default)]
+struct LodgeStandIn(Value);
+
+fn lodge_stand_in_rpg(world: &mut World) {
+    world.insert_resource(LodgeStandIn(
+        json!({"crafted": null, "taken": [], "promotes": []}),
+    ));
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    for (api, key) in [("rpg.take", "taken"), ("rpg.promote", "promotes")] {
+        apis.register(api, "SHOT-ONLY stand-in", "{}", move |w, args| {
+            if let Some(p) = w.resource_mut::<LodgeStandIn>().0[key].as_array_mut() {
+                p.push(args.clone());
+            }
+            Ok(json!({"ok": true}))
+        });
+    }
+    apis.register("rpg.events", "SHOT-ONLY stand-in", "{}", |w, _| {
+        let c = w.resource::<LodgeStandIn>().0["crafted"].clone();
+        Ok(json!({"total": 1, "last": [{"t": 0, "text": "", "event": {"Crafted": c}}]}))
+    });
+}
+
+/// The smithy (anvil on its stump, the forge's brick hearth under a hood and chimney, the
+/// quench tub, the tool rack and the lodge's board of pieces), the Holm house's lean-to with
+/// the bundle under sacking, Corwen's bench of copper pots, and the lodge's smiths.
+fn lodge_props(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    let up = |at: DVec3, x: f64, y: f64, z: f64| at + DVec3::new(x, y, z);
+    let iron = StandardMaterial::preset(MaterialPreset::RustySteel);
+    let blocks: Vec<(&str, DVec3, Vec3, f32, StandardMaterial)> = vec![
+        // The anvil on its stump.
+        (
+            "Anvil stump",
+            up(LODGE_ANVIL, 0.0, 0.25, 0.0),
+            Vec3::new(0.5, 0.5, 0.5),
+            0.2,
+            preset(MaterialPreset::Bark),
+        ),
+        (
+            "Anvil",
+            up(LODGE_ANVIL, 0.0, 0.62, 0.0),
+            Vec3::new(0.62, 0.24, 0.24),
+            0.2,
+            StandardMaterial::hex(0x2f2d2b),
+        ),
+        (
+            "Anvil horn",
+            up(LODGE_ANVIL, 0.38, 0.66, -0.08),
+            Vec3::new(0.2, 0.12, 0.12),
+            0.2,
+            StandardMaterial::hex(0x2f2d2b),
+        ),
+        // The forge: its brick hearth, the hood on two posts and the chimney.
+        (
+            "Forge hearth",
+            up(LODGE_FORGE, 0.0, 0.4, 0.0),
+            Vec3::new(1.5, 0.8, 1.2),
+            0.0,
+            preset(MaterialPreset::Brick),
+        ),
+        (
+            "Forge hood",
+            up(LODGE_FORGE, 0.0, 2.05, 0.0),
+            Vec3::new(1.6, 0.14, 1.3),
+            0.0,
+            preset(MaterialPreset::Brick),
+        ),
+        (
+            "Forge chimney",
+            up(LODGE_FORGE, 0.0, 2.9, -0.2),
+            Vec3::new(0.5, 1.6, 0.5),
+            0.0,
+            preset(MaterialPreset::Brick),
+        ),
+        (
+            "Forge hood post 1",
+            up(LODGE_FORGE, -0.72, 1.4, 0.56),
+            Vec3::new(0.12, 1.2, 0.12),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+        (
+            "Forge hood post 2",
+            up(LODGE_FORGE, 0.72, 1.4, 0.56),
+            Vec3::new(0.12, 1.2, 0.12),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+        (
+            "Bellows",
+            up(LODGE_FORGE, -1.0, 0.55, 0.1),
+            Vec3::new(0.5, 0.22, 0.7),
+            0.0,
+            StandardMaterial::hex(0x5a3a26),
+        ),
+        // The quench tub.
+        (
+            "Quench tub",
+            up(LODGE_ANVIL, -1.0, 0.25, -0.9),
+            Vec3::new(0.6, 0.5, 0.6),
+            0.3,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+        (
+            "Quench water",
+            up(LODGE_ANVIL, -1.0, 0.47, -0.9),
+            Vec3::new(0.5, 0.04, 0.5),
+            0.3,
+            StandardMaterial::hex(0x1e2a30),
+        ),
+        // The tool rack: a board on two legs, tongs and hammers hung on it.
+        (
+            "Tool rack",
+            up(LODGE_FORGE, 1.55, 1.0, 0.7),
+            Vec3::new(0.08, 1.1, 1.3),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+        (
+            "Tongs",
+            up(LODGE_FORGE, 1.5, 1.05, 0.35),
+            Vec3::new(0.03, 0.7, 0.05),
+            0.0,
+            iron,
+        ),
+        (
+            "Hammer",
+            up(LODGE_FORGE, 1.5, 1.2, 0.7),
+            Vec3::new(0.03, 0.42, 0.05),
+            0.0,
+            iron,
+        ),
+        (
+            "Hammer head",
+            up(LODGE_FORGE, 1.48, 1.42, 0.7),
+            Vec3::new(0.07, 0.07, 0.16),
+            0.0,
+            iron,
+        ),
+        (
+            "Fuller",
+            up(LODGE_FORGE, 1.5, 1.15, 1.05),
+            Vec3::new(0.03, 0.55, 0.05),
+            0.0,
+            iron,
+        ),
+        // The lodge's board: the pieces its masters made, hung by the hall's door.
+        (
+            "The lodge's board",
+            up(LODGE_ANVIL, 2.4, 1.3, 0.9),
+            Vec3::new(0.08, 1.0, 1.4),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+        (
+            "A master's sword",
+            up(LODGE_ANVIL, 2.34, 1.32, 0.9),
+            Vec3::new(0.03, 0.06, 1.0),
+            0.0,
+            StandardMaterial::hex(0xa8acb0),
+        ),
+        (
+            "A master's hatchet",
+            up(LODGE_ANVIL, 2.34, 1.05, 0.65),
+            Vec3::new(0.03, 0.14, 0.32),
+            0.0,
+            iron,
+        ),
+        // The Holm house's lean-to: its back wall, two posts, the roof, the sacking on its
+        // bundle by the wall.
+        (
+            "Holm house wall",
+            up(LODGE_HOLM, -1.0, 1.1, 0.0),
+            Vec3::new(0.2, 2.2, 2.6),
+            0.0,
+            preset(MaterialPreset::Plaster),
+        ),
+        (
+            "Holm lean-to post 1",
+            up(LODGE_HOLM, 0.5, 0.95, -1.15),
+            Vec3::new(0.12, 1.9, 0.12),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+        (
+            "Holm lean-to post 2",
+            up(LODGE_HOLM, 0.5, 0.95, 1.15),
+            Vec3::new(0.12, 1.9, 0.12),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+        (
+            "Holm lean-to roof",
+            up(LODGE_HOLM, -0.25, 2.05, 0.0),
+            Vec3::new(1.8, 0.08, 2.7),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+        (
+            "Sacking over a bundle",
+            up(LODGE_HOLM, -0.5, 0.14, 0.6),
+            Vec3::new(0.5, 0.28, 0.9),
+            0.15,
+            StandardMaterial::hex(0x8a7a58),
+        ),
+        (
+            "Holm house bench",
+            up(LODGE_HOLM, -0.6, 0.24, -0.6),
+            Vec3::new(0.4, 0.48, 1.0),
+            0.0,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+        // Corwen's bench of copper pots.
+        (
+            "Corwen's bench",
+            up(LODGE_BENCH, 0.0, 0.74, 0.0),
+            Vec3::new(1.2, 0.06, 0.6),
+            0.4,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+        (
+            "Corwen's bench legs",
+            up(LODGE_BENCH, 0.0, 0.36, 0.0),
+            Vec3::new(1.0, 0.72, 0.5),
+            0.4,
+            preset(MaterialPreset::WoodPlanks),
+        ),
+    ];
+    for (name, at, size, yaw, mat) in blocks {
+        film_block(world, editor, name, at, size, yaw, mat);
+    }
+    for (i, (x, z, h)) in [
+        (-0.35f64, -0.1f64, 0.22f32),
+        (0.0, 0.12, 0.3),
+        (0.38, -0.05, 0.18),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        world.spawn((
+            Name::new(format!("Copper pot {}", i + 1)),
+            Transform::from_translation(up(LODGE_BENCH, x, 0.77 + h as f64 * 0.5, z)),
+            MeshRenderer::new(
+                Shape::Cylinder {
+                    radius: 0.13,
+                    height: h,
+                    segments: 0,
+                },
+                StandardMaterial::hex(0xb8733a),
+            ),
+        ));
+    }
+    for (name, tag, _, hex, feet, toward) in LODGE_FOLK {
+        let face = toward - feet;
+        let e = editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet)
+                .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32)),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+    // Corwen keeps by his bench.
+    if let Some(e) = named_entity(world, "Corwen")
+        && let Some(mut t) = world.get_mut::<Transform>(e)
+    {
+        let at = LODGE_BENCH + DVec3::new(0.3, 0.0, 0.9);
+        let face = LODGE_BENCH - at;
+        *t = Transform::from_translation(at)
+            .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32));
+    }
+}
+
+/// The forge lit (the fire module's forge: coals, short flames and the bellows), once playing.
+fn lodge_light_forge(world: &mut World) {
+    world.spawn((
+        engine_fire::forge(Vec3::new(0.0, 2.75, -0.2)),
+        Transform::from_translation(LODGE_FORGE + DVec3::new(0.0, 0.84, 0.0)),
+    ));
+}
+
+/// The faggots laid by the cross for the burning (SHOT-ONLY: laid by the shot; the story
+/// lights whatever burns there through the fire module's `fire.ignite`): a cone of sticks over
+/// two logs, and the fire's own fuel, unlit, among them.
+fn lodge_lay_faggots(world: &mut World) {
+    use engine::render::MaterialPreset;
+    if named_entity(world, "Faggots by the cross").is_some() {
+        return;
+    }
+    let bark = StandardMaterial::preset(MaterialPreset::Bark).with_triplanar_world();
+    for i in 0..9 {
+        let yaw = i as f32 * std::f32::consts::TAU / 9.0;
+        let tilt = 0.5f32;
+        let out = DVec3::new(yaw.sin() as f64, 0.0, yaw.cos() as f64) * 0.24;
+        world.spawn((
+            Name::new(if i == 0 {
+                "Faggots by the cross".to_string()
+            } else {
+                format!("Faggot {}", i + 1)
+            }),
+            Transform::from_translation(LODGE_FIRE + out + DVec3::Y * 0.44)
+                .with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(-tilt)),
+            MeshRenderer::new(
+                Shape::Cylinder {
+                    radius: 0.035,
+                    height: 1.0,
+                    segments: 0,
+                },
+                bark,
+            ),
+        ));
+    }
+    for (i, yaw) in [0.3f32, 1.9].into_iter().enumerate() {
+        world.spawn((
+            Name::new(format!("Log by the cross {}", i + 1)),
+            Transform::from_translation(LODGE_FIRE + DVec3::Y * (0.07 + 0.1 * i as f64))
+                .with_rotation(
+                    Quat::from_rotation_y(yaw) * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                ),
+            MeshRenderer::new(
+                Shape::Cylinder {
+                    radius: 0.07,
+                    height: 0.9,
+                    segments: 0,
+                },
+                bark,
+            ),
+        ));
+    }
+    world.spawn((
+        Name::new("The lodge's fire by the cross"),
+        Transform::from_translation(LODGE_FIRE + DVec3::Y * 0.05),
+        engine::world::Combustible {
+            fuel_kg: 2.0,
+            moisture: 0.05,
+            ignition_c: 250.0,
+            ..Default::default()
+        },
+        engine_fire::FlameShape {
+            radius: 0.38,
+            height: 1.3,
+            offset: [0.0; 3],
+        },
+        engine_fire::FlameLines(engine_fire::props::campfire_flame_lines(0x10D6E)),
+        engine_fire::ContainedFire { perpetual: true },
+    ));
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script lodge` (`lodge_before`): round
+/// 57, the lodge, in the word shots' yard with a smithy, the Holm house's lean-to and Corwen's
+/// bench set up in it (SHOT-ONLY positions) and the RPG's purse, faction and crafting log stood
+/// in (SHOT-ONLY). The player joins the smiths' lodge at Garr Holm's anvil, sits its three
+/// questions and misses one, and brings a Common hatchet to the two wardens, who fail it; a
+/// second try (SHOT-ONLY: answered and shown through the story's API) passes a Fine one. A dirk
+/// of their own make sold to Garr is blank work, fined; Corwen vouches (SHOT-ONLY: the RPG's
+/// regard stood in; Bertil vouches through the API), and the fee and the oath make them free of
+/// the lodge. A dirk bought of Tobb Lowe bends: pressed, he names Edric Holm; told, Garr will
+/// not search his own house. The searchers go round (SHOT-ONLY: sent through the API, not on
+/// their day), find the bundle under the sacking and burn it at the cross, the fire module's
+/// fire lit by the story, Edric standing by. A Masterwork arming sword is the masterpiece the
+/// lodge keeps. Before this round the same yard has none of it.
+pub fn lodge_shots(dir: String, before: bool) -> ShotScript {
+    let moments = if before {
+        lodge_before_moments()
+    } else {
+        lodge_moments()
+    };
+    lodge_film(dir, before, moments)
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script lodge_master`: the masterpiece
+/// alone, the player made free of the lodge through the story's API (SHOT-ONLY, the film's
+/// first hour skipped): a Masterwork arming sword shown at Garr Holm's anvil and judged.
+pub fn lodge_master_shots(dir: String) -> ShotScript {
+    lodge_film(dir, false, lodge_master_moments())
+}
+
+fn lodge_film(dir: String, before: bool, moments: Vec<LiveMoment>) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, true, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            lodge_props(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 9.5;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 80.0 - engine_npc::trades::MARKET_DAY as f64,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64 + 1, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        lodge_stand_in_rpg(world);
+        lodge_light_forge(world);
+        fence_put_player(world, LODGE_ANVIL + DVec3::new(-5.0, 0.6, 4.0), LODGE_ANVIL);
+        let _ = call_api(world, "story.quests", json!({}));
+        for (name, _, home, _, _) in WORD_FOLK {
+            let _ = call_api(
+                world,
+                "story.rumour",
+                json!({"act": "home", "who": name, "home": home}),
+            );
+        }
+        for (name, _, home, _, _, _) in LODGE_FOLK {
+            let _ = call_api(
+                world,
+                "story.rumour",
+                json!({"act": "home", "who": name, "home": home}),
+            );
+        }
+        let _ = call_api(world, "story.fair", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        let p = |v: DVec3| json!([v.x, v.y, v.z]);
+        let corwen = LODGE_BENCH + DVec3::new(0.3, 0.0, 0.9);
+        let edric = LODGE_FOLK[1].4;
+        for args in [
+            json!({"act": "at", "hall": p(LODGE_ANVIL + DVec3::new(1.0, 0.0, 0.4)),
+                   "cross": p(FAIR_CROSS), "shop": p(LODGE_ANVIL), "who": "Garr Holm"}),
+            json!({"act": "at", "shop": p(corwen), "who": "Corwen"}),
+            json!({"act": "at", "shop": p(edric), "who": "Edric Holm"}),
+        ] {
+            let _ = call_api(world, "story.guild", args);
+        }
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: Some(if before { "conversation" } else { "lodge" }),
+            ..Default::default()
+        });
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(
+            LODGE_ANVIL + DVec3::new(-2.2, 2.3, 4.4),
+            LODGE_ANVIL + DVec3::new(0.6, 0.9, -0.4),
+        ),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..6000 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The story's lodge (null before this round).
+fn lodge_state(world: &mut World) -> Value {
+    call_api(world, "story.guild", json!({})).unwrap_or_default()
+}
+
+/// The shared talk with `who` begun afresh (its topics as they stand now), the Story tab on
+/// lodge.yarn (before this round, talk.yarn).
+fn lodge_talk(world: &mut World, who: &str) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    if !lodge_put(world, who) {
+        return false;
+    }
+    fence_talk(world, who, "dialogue/shared/talk.yarn");
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    if !case_before(world) {
+        crate::story::open(world, "dialogue/shared/lodge.yarn");
+    }
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The player put before `who`, a step and a half off, facing them, on the side with room: the
+/// yard's side first, else the nearest turn of it with nobody (and none of the yard's things)
+/// within 1.3 m. (Put down against someone, the player's body shoves them: a blow, and the hue
+/// and cry.)
+fn lodge_put(world: &mut World, who: &str) -> bool {
+    let Some(at) =
+        named_entity(world, who).and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+    else {
+        return false;
+    };
+    let me = engine_script::quest_world::player(world);
+    let mut clear: Vec<DVec3> = world
+        .query::<(Entity, &Transform, &engine_script::quest_world::Talk)>()
+        .iter(world)
+        .filter(|(e, _, _)| Some(*e) != me)
+        .map(|(_, t, _)| t.translation)
+        .filter(|p| (*p - at).length() > 0.2)
+        .collect();
+    clear.extend([
+        LODGE_ANVIL,
+        LODGE_ANVIL + DVec3::new(-1.0, 0.0, -0.9),
+        LODGE_FORGE,
+        LODGE_ANVIL + DVec3::new(2.4, 0.0, 0.9),
+        LODGE_BENCH,
+        LODGE_HOLM + DVec3::new(-1.0, 0.0, 0.0),
+        FAIR_CROSS,
+        FAIR_BEAM,
+        FAIR_BREAD,
+        FAIR_GATE + DVec3::new(0.0, 0.0, -1.2),
+        FAIR_GATE + DVec3::new(0.0, 0.0, 1.2),
+    ]);
+    let yard = DVec3::new(2.0 - at.x, 0.0, 4.0 - at.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    let base = yard.z.atan2(yard.x);
+    let mut spot = at + yard * 1.4;
+    for k in [0i32, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6] {
+        let a = base + k as f64 * std::f64::consts::PI / 6.0;
+        let p = at + DVec3::new(a.cos(), 0.0, a.sin()) * 1.4;
+        let room = clear
+            .iter()
+            .map(|c| DVec3::new(c.x - p.x, 0.0, c.z - p.z).length())
+            .fold(f64::MAX, f64::min);
+        if room >= 1.3 {
+            spot = p;
+            break;
+        }
+    }
+    fence_put_player(world, DVec3::new(spot.x, 0.6, spot.z), at);
+    true
+}
+
+/// The player made `item` at the anvil (the RPG's `craft`, told as it tells it, its quality
+/// in the RPG's log: SHOT-ONLY), standing at the anvil.
+fn lodge_forge(world: &mut World, item: &str, quality: &str) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    if let Some(mut s) = world.get_resource_mut::<LodgeStandIn>() {
+        s.0["crafted"] = json!({"item": item, "quality": quality, "craft": "smithing",
+                                "wild": false, "count": 1});
+    }
+    let me = engine_script::quest_world::player(world);
+    world.write_message(engine::world::StoryEvent {
+        kind: "craft".into(),
+        actor: me,
+        target: None,
+        item: format!("item.{item}"),
+        place: "anvil".into(),
+        amount: 1.0,
+    });
+    lodge_at_anvil(world)
+}
+
+/// The player waits by the anvil, the lodge's panel shown.
+fn lodge_at_anvil(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    fence_put_player(
+        world,
+        LODGE_ANVIL + DVec3::new(-1.3, 0.6, 0.8),
+        LODGE_ANVIL + DVec3::new(0.3, 0.0, 0.0),
+    );
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "lodge"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The wardens have judged a piece and nothing more is said over heads.
+fn lodge_judged(world: &mut World) -> bool {
+    let g = lodge_state(world);
+    g["exam"].is_null() && g["last_exam"]["state"] == "done" && g["saying"] != true
+}
+
+/// The searchers are done and nothing more is said over heads.
+fn lodge_searched(world: &mut World) -> bool {
+    let g = lodge_state(world);
+    g["searches"]
+        .as_array()
+        .and_then(|s| s.last())
+        .is_some_and(|s| s["state"] == "done")
+        && g["saying"] != true
+}
+
+/// Whether a line starting `needle` is said over a head now, or `secs` have gone since the step.
+fn lodge_said(world: &mut World, needle: &str, secs: f64) -> bool {
+    purge_barked(world, needle) || case_since(world) > secs
+}
+
+/// The lodge's test tried again (SHOT-ONLY, as the talk does: asked again, the three answers
+/// right), and a Fine hatchet made.
+fn lodge_try_again(world: &mut World) -> bool {
+    let _ = call_api(world, "story.guild", json!({"act": "ask_again"}));
+    for _ in 0..3 {
+        let _ = call_api(
+            world,
+            "story.guild",
+            json!({"act": "answer", "right": true}),
+        );
+    }
+    lodge_forge(world, "hatchet", "Fine")
+}
+
+/// The Fine hatchet shown to the wardens (SHOT-ONLY: through the story's API, as the talk
+/// does), the lodge's fee for a second try paid.
+fn lodge_show_test(world: &mut World) -> bool {
+    let _ = call_api(world, "story.guild", json!({"act": "show", "kind": "test"}));
+    lodge_at_anvil(world)
+}
+
+/// A dirk of the player's own make sold to Garr Holm (the RPG's `craft` and `sell`, told as it
+/// tells them, SHOT-ONLY), the player before him.
+fn lodge_sell_blank(world: &mut World) -> bool {
+    lodge_forge(world, "dirk", "Common");
+    let me = engine_script::quest_world::player(world);
+    let garr = named_entity(world, "Garr Holm");
+    world.write_message(engine::world::StoryEvent {
+        kind: "sell".into(),
+        actor: me,
+        target: garr,
+        item: "item.dirk".into(),
+        place: String::new(),
+        amount: 1.0,
+    });
+    lodge_put(world, "Garr Holm");
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "lodge"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The smiths know the player (SHOT-ONLY: the RPG's regard, as working beside them would earn).
+fn lodge_known(world: &mut World) -> bool {
+    use engine::world::{Regard, RegardTier};
+    let Some(me) = engine_script::quest_world::player(world) else {
+        return true;
+    };
+    for name in ["Corwen", "Bertil Dunmore", "Garr Holm"] {
+        if let Some(e) = named_entity(world, name) {
+            world.entity_mut(e).insert(Regard {
+                of: me,
+                value: 30,
+                tier: RegardTier::Known,
+                fears: false,
+            });
+        }
+    }
+    true
+}
+
+/// Bertil Dunmore vouches too (SHOT-ONLY: through the story's API, as his talk does).
+fn lodge_bertil_vouches(world: &mut World) -> bool {
+    let _ = call_api(
+        world,
+        "story.guild",
+        json!({"act": "vouch", "who": "Bertil Dunmore"}),
+    );
+    true
+}
+
+/// A dirk bought of Tobb Lowe at the farm gate (the RPG's `buy`, told as it tells it,
+/// SHOT-ONLY), the player before him.
+fn lodge_buy_dirk(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let me = engine_script::quest_world::player(world);
+    let tobb = named_entity(world, "Tobb Lowe");
+    world.write_message(engine::world::StoryEvent {
+        kind: "buy".into(),
+        actor: me,
+        target: tobb,
+        item: "item.dirk".into(),
+        place: String::new(),
+        amount: 1.0,
+    });
+    lodge_put(world, "Tobb Lowe");
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "lodge"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The searchers set out now (SHOT-ONLY: through the story's API; by themselves they go on the
+/// lodge's day, every seventh at ten), the faggots laid by the cross, the player by the smithy.
+fn lodge_search(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    lodge_lay_faggots(world);
+    let _ = call_api(world, "story.guild", json!({"act": "search"}));
+    fence_put_player(world, LODGE_ANVIL + DVec3::new(-2.6, 0.6, 2.4), LODGE_ANVIL);
+    case_show(world, Some("lodge"))
+}
+
+/// The wardens back at the smithy from the cross and kept there through the masterpiece
+/// (SHOT-ONLY: the walk across the yard is skipped; sent home from the burning, they would
+/// walk off out of the yard), Garr Holm at his anvil and Corwen by the hall's side of it.
+fn lodge_wardens_back(world: &mut World) -> bool {
+    for (who, at) in [
+        ("Garr Holm", LODGE_ANVIL + DVec3::new(0.6, 0.0, 0.9)),
+        ("Corwen", LODGE_ANVIL + DVec3::new(1.4, 0.0, 0.2)),
+    ] {
+        let Some(e) = named_entity(world, who) else {
+            continue;
+        };
+        let face = LODGE_ANVIL - at;
+        if let Some(mut t) = world.get_mut::<Transform>(e)
+            && DVec3::new(t.translation.x - at.x, 0.0, t.translation.z - at.z).length() > 0.5
+        {
+            *t = Transform::from_translation(at)
+                .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32));
+        }
+    }
+    true
+}
+
+/// The player follows the searchers to the cross (a few meters off, on the yard's side).
+fn lodge_to_cross(world: &mut World) -> bool {
+    fence_put_player(world, LODGE_FIRE + DVec3::new(2.2, 0.6, 1.6), LODGE_FIRE);
+    true
+}
+
+/// The smithy from the open yard: the anvil, the forge under its hood behind it, the wardens by
+/// the hall's side of the anvil (the player waiting off to the left).
+fn lodge_smithy_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        LODGE_ANVIL + DVec3::new(-2.2, 2.3, 4.4),
+        LODGE_ANVIL + DVec3::new(0.6, 0.9, -0.4),
+    )
+}
+
+/// The Holm house's lean-to, the sacking by its wall and whoever stands before it.
+fn lodge_holm_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        LODGE_HOLM + DVec3::new(4.4, 2.1, 3.0),
+        LODGE_HOLM + DVec3::new(-0.2, 0.8, 0.0),
+    )
+}
+
+/// The fire by the cross, the cross behind it, the smiths about it.
+fn lodge_fire_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        LODGE_FIRE + DVec3::new(3.4, 2.0, 4.6),
+        LODGE_FIRE + DVec3::new(-0.9, 0.8, -0.7),
+    )
+}
+
+fn lodge_garr_view(world: &mut World) -> (DVec3, DVec3) {
+    lodge_pair(world, "Garr Holm")
+}
+
+/// The player and both wardens together, from the open yard (the forge behind them), as far
+/// back as their spread needs.
+fn lodge_judge_view(world: &mut World) -> (DVec3, DVec3) {
+    let mut at = vec![fence_player_at(world).with_y(0.0)];
+    for who in ["Garr Holm", "Corwen"] {
+        if let Some(p) =
+            named_entity(world, who).and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        {
+            at.push(p.with_y(0.0));
+        }
+    }
+    let mid = at.iter().copied().sum::<DVec3>() / at.len() as f64;
+    let spread = at.iter().map(|p| p.distance(mid)).fold(0.0, f64::max);
+    let back = DVec3::new(-0.45, 0.0, 0.89).normalize();
+    let far = (spread * 1.9 + 3.2).max(4.2);
+    (
+        mid + back * far + DVec3::Y * (1.6 + spread * 0.35),
+        mid + DVec3::Y * 0.9,
+    )
+}
+
+/// The player and whoever they talk to, side on, from the yard's west side (the gate's folk
+/// behind them, not in front); with Tobb Lowe at the gate, from the smithy's side (Joss Arn
+/// and the lane behind him).
+fn lodge_talk_view(world: &mut World) -> (DVec3, DVec3) {
+    let who = call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["current"]["owner"].as_str().map(str::to_string))
+        .unwrap_or_default();
+    lodge_pair(world, &who)
+}
+
+fn lodge_pair(world: &mut World, who: &str) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = named_entity(world, who)
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(LODGE_ANVIL);
+    let away = if who == "Tobb Lowe" {
+        DVec3::new(11.0, 0.0, 9.0)
+    } else {
+        DVec3::new(16.0, 0.0, 0.0)
+    };
+    let (from, at) = side_on(p, q, away);
+    (from + DVec3::Y * 0.3, at)
+}
+
+fn lodge_moments() -> Vec<LiveMoment> {
+    vec![
+        // Joining, at Garr Holm's anvil.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && lodge_talk(w, "Garr Holm"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I'd join the smiths' lodge", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_00_the_compact_takes_anyone",
+            when: |w| case_heard(w, "The Makers' Compact takes anyone"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Then I'm an apprentice", None) || case_since(w) > 20.0,
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_01_an_apprentice",
+            when: |w| case_heard(w, "An apprentice of the lodge"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        // The three questions, one missed.
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I'd sit the lodge's test", None) || case_since(w) > 20.0,
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_02_what_colour",
+            when: |w| case_heard(w, "What colour do you strike steel at?"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Straw going to orange", None) || case_since(w) > 20.0,
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 1.5 && case_choose(w, "It rings when you strike it", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 1.5 && case_choose(w, "So a buyer knows", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_03_you_missed_one",
+            when: |w| case_heard(w, "You missed 1"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        // A Common hatchet made and shown: the two wardens fail it.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && lodge_forge(w, "hatchet", "Common"),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && lodge_talk(w, "Garr Holm"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I've made a hatchet", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                ((case_said(w, "We'll look at it together") && case_since(w) > 2.5)
+                    || case_since(w) > 20.0)
+                    && lodge_at_anvil(w)
+            },
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_04_the_lodges_test",
+            when: |w| lodge_said(w, "The lodge's test:", 60.0),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_05_drawn_too_soft",
+            when: |w| lodge_said(w, "The file bites the edge", 70.0),
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_06_not_this_time",
+            when: |w| lodge_said(w, "Not this time", 90.0),
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        // Tried again: a Fine hatchet passes.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && lodge_judged(w) && lodge_try_again(w),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && lodge_show_test(w),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_07_true_from_the_tang",
+            when: |w| lodge_said(w, "True from the tang", 60.0),
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_08_a_journeyman",
+            when: |w| lodge_said(w, "That'll do. You're a journeyman", 80.0),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        // A dirk of their own make sold to Garr: blank work, fined.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && lodge_judged(w) && lodge_sell_blank(w),
+            camera: lodge_garr_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_09_no_mark_on_it",
+            when: |w| {
+                purge_barked(w, "No mark on it")
+                    || purge_barked(w, "Blank work. I'll take it")
+                    || case_since(w) > 20.0
+            },
+            camera: lodge_garr_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && lodge_talk(w, "Garr Holm"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "About the work I sold", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_10_blank_work",
+            when: |w| case_heard(w, "Blank work, sold in the valley"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I'll pay it", None) || case_since(w) > 20.0,
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        // Vouched for, the fee paid and the oath sworn: free of the lodge.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && lodge_known(w) && lodge_talk(w, "Corwen"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Will you vouch for me", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_11_ill_vouch_for_you",
+            when: |w| {
+                (case_said(w, "I've seen your work") && case_since(w) > 2.0) || case_since(w) > 20.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && lodge_bertil_vouches(w) && lodge_talk(w, "Garr Holm"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "What does the freedom", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_12_the_fee_and_the_oath",
+            when: |w| case_heard(w, "2 of the lodge to vouch for you"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I've my vouchers", None) || case_since(w) > 20.0,
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_13_swear_it",
+            when: |w| lodge_said(w, "Swear it, then", 20.0),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_14_free_of_the_lodge",
+            when: |w| lodge_said(w, "Then you're free of the lodge", 30.0),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        // A dirk of Tobb Lowe's that bends: who made it.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && lodge_buy_dirk(w),
+            camera: fair_gate_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && lodge_talk(w, "Tobb Lowe"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "What you sold me bends", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_15_bends",
+            when: |w| case_heard(w, "Bends? It's got Garr Holm's mark"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_choose(w, "The mark's struck over bog iron", Some(true))
+                    || case_since(w) > 20.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_16_the_boys",
+            when: |w| {
+                (case_said(w, "... Not Garr's. The boy's.") && case_since(w) > 2.0)
+                    || case_since(w) > 20.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && lodge_talk(w, "Garr Holm"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I know who's making false work", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_17_my_own",
+            when: |w| {
+                (case_said(w, "I'll not search my own house") && case_since(w) > 2.0)
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        // The searchers go round, and burn what they find at the cross.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && lodge_search(w),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_18_ill_stand_aside",
+            when: |w| lodge_said(w, "This is my house. I'll stand aside", 90.0),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_19_lay_out_your_work",
+            when: |w| {
+                purge_barked(w, "The lodge's search. Lay out your work, Corwen")
+                    || purge_barked(w, "Searchers. Show us your work, Corwen")
+                    || case_since(w) > 160.0
+            },
+            camera: purge_bark_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_20_under_the_sacking",
+            when: |w| lodge_said(w, "And under the sacking?", 230.0),
+            camera: lodge_holm_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && lodge_to_cross(w),
+            camera: lodge_fire_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_21_into_the_fire",
+            when: |w| lodge_said(w, "By the lodge's ordinance", 300.0),
+            camera: lodge_fire_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_22_my_own_money",
+            when: |w| lodge_said(w, "... I only wanted my own money", 310.0),
+            camera: lodge_fire_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_23_amerced",
+            when: |w| lodge_said(w, "Edric Holm is amerced", 320.0),
+            camera: lodge_fire_view,
+            layout: story_layout,
+        },
+        // The masterpiece.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_since(w) > 3.0
+                    && lodge_searched(w)
+                    && lodge_wardens_back(w)
+                    && lodge_forge(w, "arming_sword", "Masterwork")
+                    && lodge_talk(w, "Garr Holm")
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I'd make my masterpiece", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 1.5 && case_choose(w, "Here it is", None)) || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                ((case_said(w, "Wait by the anvil") && case_since(w) > 2.0) || case_since(w) > 20.0)
+                    && lodge_at_anvil(w)
+            },
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_24_a_masterpiece",
+            when: |w| lodge_wardens_back(w) && lodge_said(w, "A masterpiece, for the lodge", 60.0),
+            camera: lodge_judge_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_25_not_a_hammer_mark",
+            when: |w| lodge_wardens_back(w) && lodge_said(w, "Not a hammer mark", 70.0),
+            camera: lodge_garr_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_26_the_lodge_accepts_it",
+            when: |w| lodge_wardens_back(w) && lodge_said(w, "The lodge accepts it", 90.0),
+            camera: lodge_judge_view,
+            layout: story_layout,
+        },
+        // The lodge, all of it.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && case_show(w, Some("lodge")),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_27_the_lodge",
+            when: |w| case_since(w) > 3.0,
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// The player free of the lodge (SHOT-ONLY: set through the story's API, the film's joining,
+/// test, vouching and oath skipped).
+fn lodge_made_free(world: &mut World) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static MADE: AtomicBool = AtomicBool::new(false);
+    if !MADE.swap(true, Ordering::Relaxed) {
+        let _ = call_api(
+            world,
+            "story.guild",
+            json!({"act": "rank", "rank": "member"}),
+        );
+    }
+    true
+}
+
+/// Corwen at the far side of the yard once (the full film's wardens are at the cross then), so the
+/// exam's gather waits for shot 24 to bring both wardens to the anvil.
+fn lodge_corwen_off(world: &mut World) -> bool {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static SENT: AtomicBool = AtomicBool::new(false);
+    if !SENT.swap(true, Ordering::Relaxed)
+        && let Some(e) = named_entity(world, "Corwen")
+        && let Some(mut t) = world.get_mut::<Transform>(e)
+    {
+        *t = Transform::from_translation(LODGE_ANVIL + DVec3::new(11.0, 0.0, 7.0));
+    }
+    true
+}
+
+fn lodge_master_moments() -> Vec<LiveMoment> {
+    vec![
+        // The masterpiece.
+        LiveMoment {
+            name: "",
+            when: |w| {
+                law_clock(w) > 3.0
+                    && lodge_made_free(w)
+                    && lodge_corwen_off(w)
+                    && lodge_forge(w, "arming_sword", "Masterwork")
+                    && lodge_talk(w, "Garr Holm")
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I'd make my masterpiece", None))
+                    || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 1.5 && case_choose(w, "Here it is", None)) || case_since(w) > 25.0
+            },
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                ((case_said(w, "Wait by the anvil") && case_since(w) > 2.0) || case_since(w) > 20.0)
+                    && lodge_at_anvil(w)
+            },
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_24_a_masterpiece",
+            when: |w| lodge_wardens_back(w) && lodge_said(w, "A masterpiece, for the lodge", 60.0),
+            camera: lodge_judge_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_25_not_a_hammer_mark",
+            when: |w| lodge_wardens_back(w) && lodge_said(w, "Not a hammer mark", 70.0),
+            camera: lodge_garr_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57_26_the_lodge_accepts_it",
+            when: |w| lodge_wardens_back(w) && lodge_said(w, "The lodge accepts it", 90.0),
+            camera: lodge_judge_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && case_show(w, Some("lodge")),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+fn lodge_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && lodge_talk(w, "Garr Holm"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57b_00_the_smith",
+            when: standing_greeted,
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && lodge_buy_dirk(w),
+            camera: fair_gate_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && lodge_talk(w, "Tobb Lowe"),
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57b_01_tobb",
+            when: standing_greeted,
+            camera: lodge_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && lodge_at_anvil(w),
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r57b_02_the_smithy",
+            when: |w| case_since(w) > 4.0,
+            camera: lodge_smithy_view,
+            layout: story_layout,
+        },
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

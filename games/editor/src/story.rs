@@ -2792,6 +2792,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     companion_panel(ui, world, tab);
     road_panel(ui, world, tab);
     fair_panel(ui, world, tab);
+    lodge_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -4898,6 +4899,331 @@ fn fair_ladder(ui: &mut egui::Ui, faults: u32) {
             } else {
                 theme::TEXT_DIM
             },
+        );
+    }
+}
+
+/// The lodge (engine_script::guild, Round 57): the player's rank in the smiths' lodge (its
+/// ladder), who vouched, the piece before the wardens, the searchers' round shop by shop, the
+/// false work the player knows of, blank work, contracts, quarterage and relief.
+fn lodge_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::guild::{Guild, rank_n};
+    let Some(g) = world.get_resource::<Guild>().cloned() else {
+        return;
+    };
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|w| w.guild.clone())
+        .unwrap_or_default();
+    let Some(l) = defs.lodges.first().cloned() else {
+        return;
+    };
+    let me = g.member(&l.id).cloned().unwrap_or_default();
+    if g.made.is_empty()
+        && g.searches.is_empty()
+        && g.notes.is_empty()
+        && g.falses.is_empty()
+        && me.rank.is_empty()
+    {
+        return;
+    }
+    let now = engine_script::quest_world::game_hours(world);
+    let saying = !g.queue.is_empty();
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "The lodge")).response;
+    if tab.scroll_to.as_deref() == Some("lodge") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1b, 0x1a, 0x16))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x8e, 0x76, 0x3c)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(l.name.clone())
+                    .strong()
+                    .size(15.0)
+                    .color(SPEAKER),
+            );
+            ui.label(RichText::new("of the Makers' Compact").color(theme::TEXT_DIM));
+        });
+        lodge_ladder(ui, rank_n(&me.rank));
+        let mut who = format!(
+            "Wardens and searchers: {}. Members: {}.",
+            l.wardens.join(" and "),
+            l.members.join(", ")
+        );
+        if !me.lost.is_empty() {
+            who += " The freedom lost: quarterage unpaid.";
+        }
+        ui.label(RichText::new(who).color(theme::TEXT_DIM));
+        if rank_n(&me.rank) == 2 || !me.vouched.is_empty() {
+            ui.label(
+                RichText::new(format!(
+                    "Vouched for by {} ({} of {})",
+                    if me.vouched.is_empty() {
+                        "nobody yet".to_string()
+                    } else {
+                        me.vouched.join(", ")
+                    },
+                    me.vouched.len(),
+                    l.vouch
+                ))
+                .color(if me.vouched.len() >= l.vouch {
+                    ODDS_GOOD
+                } else {
+                    theme::TEXT
+                }),
+            );
+        }
+        if let Some(x) = g.exam.clone().or_else(|| g.last_exam.clone()) {
+            ui.separator();
+            let kind = if x.kind == "piece" {
+                "The masterpiece"
+            } else {
+                "The lodge's test"
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(kind).strong().size(15.0).color(SPEAKER));
+                let (s, c) = match x.state.as_str() {
+                    "gathering" => ("the wardens gather at the smithy", WHEN),
+                    "saying" => ("before the wardens", SPOT_COOL),
+                    _ if x.passed => ("passed", ODDS_GOOD),
+                    _ => ("failed", ODDS_BAD),
+                };
+                ui.label(RichText::new(s).strong().color(c));
+                if g.exam.is_some() && saying {
+                    ui.label(RichText::new("(said over heads now)").color(theme::TEXT_DIM));
+                }
+            });
+            ui.label(
+                RichText::new(format!(
+                    "{} {} of the player's make shown; {} or better wanted",
+                    x.quality,
+                    x.item.replace('_', " "),
+                    x.need
+                ))
+                .color(theme::TEXT),
+            );
+            if me.missed > 0 && x.kind == "test" {
+                ui.label(
+                    RichText::new(format!(
+                        "{} of the three questions missed: one better wanted",
+                        me.missed
+                    ))
+                    .color(theme::TEXT_DIM),
+                );
+            }
+        }
+        if let Some(s) = g.searches.last() {
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("The searchers' round")
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                let (t, c) = match s.state.as_str() {
+                    "going" | "saying" => ("going round", WHEN),
+                    "burning" => ("to the cross with the false work", ODDS_BAD),
+                    "burnt" => ("burning it at the cross", ODDS_BAD),
+                    _ if s.found.is_empty() => ("done: nothing false found", theme::TEXT_DIM),
+                    _ => ("done: false work burnt", ODDS_GOOD),
+                };
+                ui.label(RichText::new(t).strong().color(c));
+            });
+            for (k, st) in s.stops.iter().enumerate() {
+                let here = k == s.i && matches!(s.state.as_str(), "going" | "saying");
+                let (t, c) = match st.state.as_str() {
+                    "clean" => ("clean".to_string(), ODDS_GOOD),
+                    "found" => ("false work found".to_string(), ODDS_BAD),
+                    "hidden" => ("nothing found (it was hidden)".to_string(), theme::TEXT_DIM),
+                    _ if here => ("searching now".to_string(), WHEN),
+                    _ => ("not yet".to_string(), theme::TEXT_DIM),
+                };
+                ui.horizontal_wrapped(|ui| {
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new(format!("{}'s", st.who))
+                            .strong()
+                            .color(if here { WHEN } else { theme::TEXT }),
+                    );
+                    ui.label(RichText::new(t).color(c));
+                    let mut by = format!("searched by {}", st.searcher);
+                    if !st.aside.is_empty() {
+                        by += &format!("; {} stands aside", st.aside);
+                    }
+                    ui.label(RichText::new(by).color(theme::TEXT_DIM));
+                });
+            }
+        } else if l.search_every > 0 {
+            ui.label(
+                RichText::new(format!(
+                    "The searchers go round every {} days at {}.",
+                    l.search_every,
+                    engine_script::case::hour_words(l.search_hour)
+                ))
+                .color(theme::TEXT_DIM),
+            );
+        }
+        for f in defs.false_work.iter() {
+            let Some(st) = g.falses.get(&f.id) else {
+                continue;
+            };
+            if st.state.is_empty() {
+                continue;
+            }
+            ui.separator();
+            let (t, c) = match st.state.as_str() {
+                "bought" => (format!("bought of {}: whose?", st.bought_from), WHEN),
+                "named" => (format!("{} named as its maker", f.who), WHEN),
+                "told" => (format!("told to {}", st.told_to), SPOT_COOL),
+                "found" => ("found by the searchers".to_string(), ODDS_GOOD),
+                _ => ("burnt at the cross".to_string(), ODDS_GOOD),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("False work")
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                ui.label(RichText::new(t).strong().color(c));
+            });
+            let maker = if matches!(st.state.as_str(), "bought") {
+                "someone's".to_string()
+            } else {
+                format!("{}'s", f.who)
+            };
+            ui.label(RichText::new(format!("{maker} {}: {}", f.what, f.flaw)).color(theme::TEXT));
+            if let Some(n) = g.faults.get(&f.who).filter(|n| **n > 0) {
+                ui.label(
+                    RichText::new(format!(
+                        "{}: fault {n}, {}",
+                        f.who,
+                        match n {
+                            1 => "amerced 6 chits",
+                            2 => "amerced 12 chits",
+                            _ => "put out of the lodge",
+                        }
+                    ))
+                    .color(ODDS_BAD),
+                );
+            }
+        }
+        if !g.blanks.is_empty() || !g.orders.is_empty() || rank_n(&me.rank) >= 3 {
+            ui.separator();
+        }
+        for b in g.blanks.iter().rev().take(2) {
+            let (t, c) = match b.state.as_str() {
+                "sold" => (format!("the lodge wants {} chits", l.blank_fine), WHEN),
+                "paid" => ("fined, paid".to_string(), theme::TEXT_DIM),
+                _ => ("unpaid: the lodge's shops barred".to_string(), ODDS_BAD),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "Blank work: {} sold to {}",
+                        b.item.replace('_', " "),
+                        b.merchant
+                    ))
+                    .strong()
+                    .color(theme::TEXT),
+                );
+                ui.label(RichText::new(t).color(c));
+            });
+        }
+        for o in g.orders.iter().rev().take(2) {
+            let d = defs.orders.iter().find(|d| d.id == o.id);
+            let Some(d) = d else {
+                continue;
+            };
+            let (t, c) = match o.state.as_str() {
+                "taken" if now > o.due_h => ("late: half pay".to_string(), ODDS_BAD),
+                "taken" => (
+                    format!("due {}", engine_script::rumour::when_words(o.due_h, now)),
+                    WHEN,
+                ),
+                _ if o.late => ("delivered late".to_string(), theme::TEXT_DIM),
+                _ => ("delivered".to_string(), ODDS_GOOD),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("Contract: {} for {}", d.words, d.who))
+                        .strong()
+                        .color(theme::TEXT),
+                );
+                ui.label(RichText::new(t).color(c));
+            });
+        }
+        if rank_n(&me.rank) >= 3 {
+            let paid = me.paid_to_h > now;
+            ui.label(
+                RichText::new(format!(
+                    "Quarterage {} chits a week: {}. Relief from the box: {} of {} times.",
+                    l.dues,
+                    if paid { "paid" } else { "owed" },
+                    me.relief_n,
+                    l.relief_times
+                ))
+                .color(if paid { theme::TEXT_DIM } else { WHEN }),
+            );
+        }
+        let made: Vec<String> = g
+            .made
+            .iter()
+            .rev()
+            .take(4)
+            .map(|m| {
+                let mut s = format!("{} {}", m.quality, m.item.replace('_', " "));
+                if !m.sold_to.is_empty() {
+                    s += &format!(" (sold to {})", m.sold_to);
+                } else if m.gone {
+                    s += " (given up)";
+                }
+                s
+            })
+            .collect();
+        if !made.is_empty() {
+            ui.label(
+                RichText::new(format!("Made lately: {}", made.join(", "))).color(theme::TEXT_DIM),
+            );
+        }
+        for note in g.notes.iter().rev().take(3) {
+            ui.label(RichText::new(note).small().color(theme::TEXT_DIM));
+        }
+    });
+}
+
+/// The Compact's ranks as a row of steps, the player's filled.
+fn lodge_ladder(ui: &mut egui::Ui, rank: usize) {
+    const STEPS: [&str; 5] = ["foreign", "apprentice", "journeyman", "free", "master"];
+    let w = 86.0;
+    let (r, _) = ui.allocate_exact_size(Vec2::new(w * 5.0, 24.0), Sense::hover());
+    let painter = ui.painter();
+    for (k, label) in STEPS.iter().enumerate() {
+        let x0 = r.min.x + w * k as f32;
+        let rect =
+            egui::Rect::from_min_size(Pos2::new(x0 + 2.0, r.min.y + 2.0), Vec2::new(w - 6.0, 20.0));
+        let (fill, text) = if k == rank {
+            (SPEAKER, Color32::from_rgb(0x1b, 0x1a, 0x16))
+        } else if k < rank {
+            (Color32::from_rgb(0x3e, 0x5a, 0x3a), theme::TEXT)
+        } else {
+            (Color32::from_rgb(0x26, 0x25, 0x20), theme::TEXT_DIM)
+        };
+        painter.rect_filled(rect, 3.0, fill);
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            *label,
+            egui::FontId::proportional(12.0),
+            text,
         );
     }
 }
