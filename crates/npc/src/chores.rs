@@ -261,7 +261,8 @@ pub struct Job {
 /// The households' chores.
 #[derive(Resource, Debug, Default, Clone)]
 pub struct Chores {
-    /// No chores (a test or a scene that needs the streets left alone).
+    /// No chores and no woodpiles out (a test or a scene that needs the streets left alone, a
+    /// town that keeps its own yards).
     pub quiet: bool,
     /// Every chore every day (`Some(100)`), none (`Some(0)`); `None`: by each chore's odds.
     pub in_100: Option<u64>,
@@ -698,6 +699,20 @@ impl Chores {
         let iron = StandardMaterial::hex(0x3a3a3e)
             .with_roughness(0.4)
             .with_metallic(0.85);
+        // A quiet town keeps no woodpiles out (a scene, or a town with its own yards).
+        if self.quiet {
+            for (_, e) in self.piles.drain(..).chain(self.axes.drain(..)) {
+                if let Ok(mut ec) = commands.get_entity(e) {
+                    ec.despawn();
+                }
+            }
+            for (_, _, e) in self.pieces.drain(..) {
+                if let Ok(mut ec) = commands.get_entity(e) {
+                    ec.despawn();
+                }
+            }
+            return;
+        }
         // The piles and blocks: once, as each yard is known.
         for (home, yard) in &self.yards {
             let Some(yard) = yard else {
@@ -724,18 +739,18 @@ impl Chores {
                     },
                 ))
                 .id();
-            // Logs lying end-out from the wall, in rows: 6, 5, 4, 3 (local Z out of the wall,
-            // X along it).
+            // Logs lying end-out from the wall, in rows of 4, 3 and 2 (local Z out of the wall,
+            // X along it): a dozen meshes a house, with the block and the axe.
             let lie = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
-            for (row, n) in [6u32, 5, 4, 3].into_iter().enumerate() {
+            for (row, n) in [4u32, 3, 2].into_iter().enumerate() {
                 for i in 0..n {
-                    let x = (i as f32 - (n as f32 - 1.0) * 0.5) * 0.235;
+                    let x = (i as f32 - (n as f32 - 1.0) * 0.5) * 0.3;
                     let jit = (mix((home, row, i)) % 100) as f32 / 100.0;
                     commands.spawn((
                         Transform {
                             translation: DVec3::new(
                                 x as f64,
-                                0.11 + row as f64 * 0.2,
+                                0.14 + row as f64 * 0.25,
                                 (jit as f64 - 0.5) * 0.06,
                             ),
                             rotation: lie,
@@ -743,7 +758,7 @@ impl Chores {
                         },
                         MeshRenderer::new(
                             Shape::Cylinder {
-                                radius: 0.1 + jit * 0.02,
+                                radius: 0.13 + jit * 0.02,
                                 height: PILE_DEEP_M as f32,
                                 segments: 9,
                             },
