@@ -142,7 +142,7 @@ impl LandmarkField {
             cap: [0.27, 0.15, 0.09],
             bed_m: 6.0,
             scale: 2.2,
-            dust: [0.44, 0.21, 0.095],
+            dust: [0.42, 0.18, 0.075],
             dusty: 0.85,
             ..Self::default()
         }
@@ -530,7 +530,8 @@ fn sites_in(source: &ChunkSource, field: &LandmarkField, key: NodeKey, seed: u64
                 up: up2,
                 height_m: h,
                 width_m: w,
-                yaw: rand(i, salt + 3) * TAU,
+                // Lined up with it, along the ridge they were cut from.
+                yaw: rand(i, 7) * TAU + (rand(i, salt + 3) - 0.5) * 0.6,
                 seed: (rand(i, salt + 4) * 4_294_967_296.0) as u64,
                 ground_asl: s2.height,
             });
@@ -591,16 +592,20 @@ enum Shape {
         curve: Vec<(DVec3, f64)>,
         r: f64,
     },
+    /// Its plan an ellipse `elong` times as long as it is wide, `r` along its length.
     Butte {
         h: f64,
         r: f64,
+        elong: f64,
     },
-    /// The apron round a butte: `h` tall at radius `r`, fading into the ground by `reach`,
-    /// draped over the ground (heights on a grid spanning ±`reach`).
+    /// The apron round a butte whose cliff has radius `r` (see [`apron`]), draped over the
+    /// ground (heights on a grid spanning ±(`r` + `out`)).
     Apron {
         h: f64,
         r: f64,
-        reach: f64,
+        inner: f64,
+        out: f64,
+        elong: f64,
         ground: Vec<f64>,
     },
     /// Joint blocks of granite, each rounded by weathering; `grain` sizes the lumps.
@@ -690,13 +695,15 @@ impl Part {
                 hole_h,
             } => window(p, *h, *len, *thick, *span, *hole_h, c),
             Shape::Span { curve, r } => span_arch(p, curve, *r, c),
-            Shape::Butte { h, r } => butte(p, *h, *r, c),
+            Shape::Butte { h, r, elong } => butte(p, *h, *r, *elong, c),
             Shape::Apron {
                 h,
                 r,
-                reach,
+                inner,
+                out,
+                elong,
                 ground,
-            } => apron(p, *h, *r, *reach, ground, c),
+            } => apron(p, *h, *r, *inner, *out, *elong, ground, c),
             Shape::Tor { blocks, grain } => tor(p, blocks, *grain, c),
             Shape::Spire { h, r, lean } => spire(p, *h, *r, *lean, c),
             Shape::Mound { h, r, ground } => mound(p, *h, *r, ground, c),
@@ -842,26 +849,52 @@ fn span_arch(p: DVec3, curve: &[(DVec3, f64)], r: f64, c: &Ctx) -> (f64, Stone) 
 }
 
 /// A butte's apron: rubble and dust spread out from the foot of its talus, high against it
-/// and thinning out over the plain, cut by shallow gullies and fans.
-fn apron(p: DVec3, h: f64, r: f64, reach: f64, ground: &[f64], c: &Ctx) -> (f64, Stone) {
+/// and thinning out over the plain, cut by shallow gullies and fans. `inner` and `out` are
+/// how far beyond the cliff of radius `r` (its plan an ellipse `elong` long) it starts and
+/// where it has faded into the ground.
+#[allow(clippy::too_many_arguments)]
+fn apron(
+    p: DVec3,
+    h: f64,
+    r: f64,
+    inner: f64,
+    out: f64,
+    elong: f64,
+    ground: &[f64],
+    c: &Ctx,
+) -> (f64, Stone) {
     let flat = DVec3::new(p.x, 0.0, p.z);
-    let rq0 = flat.length();
-    let rq = rq0 * (1.0 + 0.12 * c.noise(flat / (r * 0.7), 0xA1));
-    let t = ((rq - r) / (reach - r)).clamp(0.0, 1.0);
-    let t0 = ((rq0 - r) / (reach - r)).clamp(0.0, 1.0);
-    let around = flat.normalize_or(DVec3::X) * (reach / 10.0);
-    let gully = (1.0 - c.noise(around + flat / (reach * 0.8), 0xA2).abs()).powi(3);
+    let (e, g) = ellipse_radius(p, elong);
+    // Distance beyond the cliff's line, and that line wavering.
+    let d0 = (e - r) / g;
+    let d = d0 + 0.12 * r * c.noise(flat / (r * 0.7), 0xA1);
+    let t = ((d - inner) / (out - inner)).clamp(0.0, 1.0);
+    let t0 = ((d0 - inner) / (out - inner)).clamp(0.0, 1.0);
+    let around = flat.normalize_or(DVec3::X) * ((r + out) / 10.0);
+    let gully = (1.0 - c.noise(around + flat / ((r + out) * 0.8), 0xA2).abs()).powi(3);
+    let reach = r + out;
     let height = ground_grid(ground, reach, p.x, p.z)
         + h * (-3.2 * t).exp() * (1.0 - 0.45 * gully)
         + 0.3 * c.noise(p / 4.0, 0xA3)
         // Its rim sinks under the ground rather than ending in a lip.
         - (h * 0.04 + 4.0) * t0.powi(6)
-        - (rq0 - reach).max(0.0);
+        - (d0 - out).max(0.0);
     ((p.y - height) * 0.6, Stone::Apron)
 }
 
-fn butte(p: DVec3, h: f64, r: f64, c: &Ctx) -> (f64, Stone) {
-    let rq = DVec2::new(p.x, p.z).length();
+/// Radius on an ellipse `elong` times as long along X as across (`e`, the radius along X),
+/// and how fast it grows with distance (`g`: so `(e - r) / g` is about the distance to the
+/// ellipse of radius `r`).
+fn ellipse_radius(p: DVec3, elong: f64) -> (f64, f64) {
+    let e = DVec2::new(p.x, p.z * elong).length();
+    let g = DVec2::new(p.x, p.z * elong * elong).length() / e.max(1e-6);
+    (e, g.max(1.0))
+}
+
+fn butte(p: DVec3, h: f64, r: f64, elong: f64, c: &Ctx) -> (f64, Stone) {
+    // Mesas are seldom round: most are what is left of a ridge, longer one way. `base` is
+    // about the distance out from the line of the cliffs.
+    let (e, g) = ellipse_radius(p, elong);
     let hard = c.hardness(p);
     // Lobes, spurs and bays around it (the same at every height: the cliffs stand straight),
     // and vertical joints fluting the walls.
@@ -869,16 +902,15 @@ fn butte(p: DVec3, h: f64, r: f64, c: &Ctx) -> (f64, Stone) {
     let lobes = 0.2 * c.noise(flat / (r * 0.9), 0xB1)
         + 0.08 * c.noise(flat / (r * 0.3), 0xB2)
         + 0.03 * c.noise(flat / (r * 0.1), 0xB6);
+    let base = (e - r * (1.0 + lobes)) / g;
     let flutes = 0.9 * c.noise(DVec3::new(p.x / 6.0, p.y / 40.0, p.z / 6.0), 0xB3);
     let recess = (r * 0.045).clamp(1.0, 3.5) * (1.0 - hard);
-    let r_y = r * (1.0 + lobes) - recess + flutes;
     let top = h + 0.8 * c.noise(flat / 30.0, 0xB4);
-    let cliff = ((rq - r_y) * 0.8).max(p.y - top);
+    let cliff = ((base + recess - flutes) * 0.8).max(p.y - top);
     // The caprock juts out a little over the cliff.
     let cap_t = (c.field.bed_m * 1.3).min(h * 0.2);
-    let cap =
-        (rq - (r * (1.0 + lobes) + 0.8)).max((p.y - (top - cap_t * 0.5)).abs() - cap_t * 0.5) * 0.8;
-    // Talus apron up to about a third of its height at the angle of repose, cut by chutes
+    let cap = (base - 0.8).max((p.y - (top - cap_t * 0.5)).abs() - cap_t * 0.5) * 0.8;
+    // Talus apron up to about two fifths of its height at the angle of repose, cut by chutes
     // where rockfall runs down from notches in the cliff, and rubbly.
     let talus_h = 0.42 * h;
     let around = flat.normalize_or(DVec3::X) * (r / 9.0);
@@ -886,9 +918,9 @@ fn butte(p: DVec3, h: f64, r: f64, c: &Ctx) -> (f64, Stone) {
         - c.noise(around + DVec3::new(0.0, p.y / 60.0, 0.0), 0xB7)
             .abs())
     .powi(4);
-    let r_t = r * (1.0 + lobes) * 0.97 + (talus_h - p.y) * 1.45 - chute * h * 0.07;
+    let out = (talus_h - p.y) * 1.45 - chute * h * 0.07 - r * 0.03;
     let rubble = 0.8 * c.noise(p / 9.0, 0xB5) + 0.35 * c.noise(p / 2.5, 0xB8);
-    let talus = ((rq - r_t) * 0.55 + rubble).max(p.y - talus_h * (1.0 - 0.3 * chute));
+    let talus = ((base - out) * 0.55 + rubble).max(p.y - talus_h * (1.0 - 0.3 * chute));
     let body = cliff.min(cap);
     let d = smin(body, talus, 3.0);
     let stone = if talus < body - 0.4 {
@@ -1099,11 +1131,12 @@ fn parts_of(site: &Landmark, ground: &dyn Fn(f64, f64) -> f64, apron: bool) -> V
         }
         LandmarkKind::Butte => {
             let r = w * 0.5;
+            let elong = 1.0 + 1.3 * rand(1).powi(2);
             let half = r * 1.35 + 0.42 * h * 1.45 + 4.0;
             let bottom = low_under(0.0, 0.0, half) - 2.0;
             let mut parts = vec![part(
                 DVec3::ZERO,
-                Shape::Butte { h, r },
+                Shape::Butte { h, r, elong },
                 half + (-bottom) * 1.45,
                 h + 2.0,
                 bottom,
@@ -1112,8 +1145,9 @@ fn parts_of(site: &Landmark, ground: &dyn Fn(f64, f64) -> f64, apron: bool) -> V
             if apron {
                 let ah = 0.12 * h;
                 // Starting under the talus, where it is about as high as the apron.
-                let r_in = r * 0.7 + (0.42 * h - ah) * 1.45;
-                let reach = r_in + 1.3 * h;
+                let inner = (0.42 * h - ah) * 1.45 - r * 0.3;
+                let out = inner + 1.3 * h;
+                let reach = r + out;
                 let n = MOUND_GRID - 1;
                 let at = |k: usize| (k as f64 / n as f64 * 2.0 - 1.0) * reach;
                 let grid: Vec<f64> = (0..MOUND_GRID * MOUND_GRID)
@@ -1125,8 +1159,10 @@ fn parts_of(site: &Landmark, ground: &dyn Fn(f64, f64) -> f64, apron: bool) -> V
                     DVec3::ZERO,
                     Shape::Apron {
                         h: ah,
-                        r: r_in,
-                        reach,
+                        r,
+                        inner,
+                        out,
+                        elong,
                         ground: grid,
                     },
                     reach,
@@ -1868,6 +1904,15 @@ impl LandmarkCells {
 fn rock_material(field: &LandmarkField) -> StandardMaterial {
     match field.texture {
         // The preset's albedo is about mid grey: the vertex colors carry the rock's own.
+        // Dusty rock mirrors no sky: the scan's smoother spots drew pale skirts round Mars's
+        // mesas.
+        Some(texture) if field.dusty > 0.0 => StandardMaterial {
+            base_color: [2.2, 2.2, 2.2, 1.0],
+            perceptual_roughness: 0.97,
+            reflectance: 0.3,
+            metallic_roughness_texture: None,
+            ..StandardMaterial::preset(texture).with_triplanar()
+        },
         Some(texture) => StandardMaterial {
             base_color: [2.2, 2.2, 2.2, 1.0],
             perceptual_roughness: 0.9,
