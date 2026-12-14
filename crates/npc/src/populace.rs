@@ -1180,6 +1180,19 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
         );
         out.spots += 1;
     }
+    // Each house's way out (for its chores out of doors), where there is no door portal.
+    for h in &plan.houses {
+        let room = room_of(t, h);
+        spot(
+            world,
+            local(h, 0.0, 0.0, h.half.y + crate::chores::DOOR_OUT_M),
+            -front(h),
+            SpotKind::Other(crate::chores::DOOR_KIND.into()),
+            &room,
+            "",
+        );
+        out.spots += 1;
+    }
     // The street players' pitches.
     for (at, facing) in pitch_places(plan) {
         spot_doing(

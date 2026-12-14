@@ -84,7 +84,7 @@ pub const SIDE_M: f64 = PURSE_SIDE_M - REACH_SIDE_M;
 pub const TUCKED_AT_S: f64 = 1.2;
 pub const BELT_PURSE: [f64; 3] = [-0.1, 0.88, -0.14];
 /// The purse drawn: a leather bag about this round (meters).
-pub const PURSE_R: f32 = 0.05;
+pub const PURSE_R: f32 = 0.06;
 /// Gives up getting there after this (s).
 pub const GOING_MOST_S: f64 = 45.0;
 /// At its place behind them within this (meters; others in the crowd may be in the way).
@@ -783,7 +783,7 @@ impl Cutpurses {
             }
             keep
         });
-        let leather = StandardMaterial::hex(0x5c3a21).with_roughness(0.8);
+        let leather = StandardMaterial::hex(0x8b5a2b).with_roughness(0.8);
         for &(who, side) in &wanted {
             if self.purses.iter().any(|p| (p.0, p.2) == (who, side)) {
                 continue;

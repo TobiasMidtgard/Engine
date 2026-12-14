@@ -14,6 +14,7 @@ pub mod brain;
 pub mod busker;
 pub mod camp;
 pub mod chat;
+pub mod chores;
 pub mod combat;
 pub mod companion;
 pub mod crier;
@@ -190,6 +191,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<lamp::Lamps>()
             .init_resource::<busker::Busking>()
             .init_resource::<hawker::Hawkers>()
+            .init_resource::<chores::Chores>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()

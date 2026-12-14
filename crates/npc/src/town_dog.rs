@@ -191,19 +191,22 @@ pub const LET_BE_S: f64 = 420.0;
 /// many hundred is tossed a scrap.
 pub const ASK_S: [f64; 2] = [6.0, 13.0];
 pub const GIVE_IN_100: f64 = 50.0;
-/// It sits this far out from the stallholder (m), over the counter, a little to the side.
-pub const BEG_OUT_M: f64 = 1.6;
-pub const BEG_SIDE_M: f64 = 0.7;
+/// It sits this far out from the stallholder (m), facing them across the counter: the
+/// animation's toss lands a scrap 1.6 m ahead of the tosser, in the jaws of a dog sat here.
+pub const BEG_OUT_M: f64 = 2.1;
+pub const BEG_SIDE_M: f64 = 0.0;
 /// The scrap lands in its jaws this long after the toss (s); it eats it this long.
 pub const CATCH_S: f64 = 0.6;
 pub const EAT_S: f64 = 5.0;
 /// It follows a child this long (s), this far behind (m).
 pub const FOLLOW_S: [f64; 2] = [35.0, 75.0];
 pub const FOLLOW_M: f64 = 2.2;
-/// It stands this far before someone it greets (m), is patted after this long there (s), and
+/// It stands this far before someone it greets (m; the animation's squatting pat reaches its
+/// head there), is patted after this long there (s), wags this long into the pat (s), and
 /// stays this long (s).
-pub const GREET_M: f64 = 0.75;
+pub const GREET_M: f64 = 1.3;
 pub const PAT_AFTER_S: f64 = 1.2;
+pub const WAG_AT_PAT_S: f64 = 0.7;
 pub const GREET_S: f64 = 6.0;
 /// It hears the hue and cry this far (m), stands off the culprit this far (m), barks this
 /// often (s) and its barking carries this far (m); after the culprit is taken it keeps on this
@@ -455,6 +458,7 @@ pub fn step(d: &mut TownDog, pos: DVec3, now: f64, cues: &TownCues) -> DogStep {
                             there: Some(now),
                         };
                         d.until = now + GREET_S;
+                        d.next_cue = now + PAT_AFTER_S;
                         s.order.trigger = Some("wag");
                         s.order.state = Some(AnimalState::Alert);
                     } else if now - d.since > GOING_MOST_S {
@@ -466,12 +470,16 @@ pub fn step(d: &mut TownDog, pos: DVec3, now: f64, cues: &TownCues) -> DogStep {
                 }
                 Some(t) => {
                     s.order.state = Some(AnimalState::Alert);
-                    if now >= t + PAT_AFTER_S && d.next_cue <= t + PAT_AFTER_S {
-                        d.next_cue = f64::INFINITY;
+                    if now >= d.next_cue && d.next_cue <= t + PAT_AFTER_S {
+                        // The pat, and a wag as the hand comes down on its head.
+                        d.next_cue = now + WAG_AT_PAT_S;
                         d.pats += 1;
                         d.lately.push((who, now));
                         s.person = Some((who, "pat_dog"));
                         s.event = Some(("pat_dog", Some(who), ""));
+                    } else if now >= d.next_cue {
+                        d.next_cue = f64::INFINITY;
+                        s.order.trigger = Some("wag");
                     }
                     if now >= d.until {
                         d.set(DogJob::Home, now, GOING_MOST_S);
@@ -635,9 +643,10 @@ mod tests {
                     }
                 ) && k % 30 == 0
                 {
-                    // Sits out over the counter, beside where the stallholder stands.
+                    // Sits out over the counter, facing where the stallholder stands, where a
+                    // tossed scrap comes down.
                     let gap = flat(pos, DVec3::new(6.0, 0.0, 0.0));
-                    assert!((1.3..2.25).contains(&gap), "sat {gap} m off");
+                    assert!((gap - BEG_OUT_M).abs() < 0.45, "sat {gap} m off");
                 }
             }
             asked += usize::from(d.lately.iter().any(|l| l.0 == e(9)));

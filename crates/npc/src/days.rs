@@ -131,6 +131,9 @@ pub enum Activity {
     /// A street hawker crying its wares round the town, or one come out to buy
     /// ([`crate::hawker`]).
     Hawk,
+    /// A chore out of doors: sweeping the step, shaking the cloth, splitting firewood
+    /// ([`crate::chores`]).
+    Chore,
     /// A cutpurse working a crowd: sidling up, the lift, slipping away ([`crate::cutpurse`]).
     Prowl,
     /// A culprit running from the hue and cry ([`crate::cutpurse`]).
@@ -140,7 +143,7 @@ pub enum Activity {
 }
 
 impl Activity {
-    pub const ALL: [Activity; 43] = [
+    pub const ALL: [Activity; 44] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -181,6 +184,7 @@ impl Activity {
         Activity::Busk,
         Activity::Onlook,
         Activity::Hawk,
+        Activity::Chore,
         Activity::Prowl,
         Activity::Flee,
         Activity::Caught,
@@ -227,6 +231,7 @@ impl Activity {
             Activity::Lamps => "lamps",
             Activity::Busk => "busk",
             Activity::Hawk => "hawk",
+            Activity::Chore => "chore",
             Activity::Prowl => "prowl",
             Activity::Flee => "flee",
             Activity::Caught => "caught",
@@ -277,6 +282,7 @@ impl Activity {
             | Activity::Busk
             | Activity::Onlook
             | Activity::Hawk
+            | Activity::Chore
             | Activity::Prowl
             | Activity::Flee
             | Activity::Caught => Vec::new(),
@@ -908,6 +914,48 @@ fn mix(parts: impl Hash) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     parts.hash(&mut h);
     h.finish()
+}
+
+/// A home's way out: on the ground just outside its door ([`crate::chores::DOOR_OUT_M`] out
+/// from the wall), and the way out of it. By its door portal, else by the house's marked way
+/// out (a town laid without door portals: [`crate::chores::DOOR_KIND`]).
+fn way_out(
+    indoors: Option<&Indoors>,
+    infos: &[SpotInfo],
+    ground: &Ground,
+    home: &str,
+) -> Option<(DVec3, DVec3)> {
+    indoors
+        .and_then(|i| {
+            i.portals_of(home)
+                .find(|p| p.portal.front.is_empty() || p.portal.back.is_empty())
+                .map(|p| {
+                    let n = p.normal.as_dvec3();
+                    let out = if p.portal.back == home { n } else { -n };
+                    let out = out.with_y(0.0).normalize_or_zero();
+                    // The sill: the opening's foot.
+                    let sill = p.center.y - f64::from(p.axis_y.length());
+                    let c = DVec3::new(p.center.x, sill, p.center.z)
+                        + out * crate::chores::DOOR_OUT_M;
+                    let y = ground
+                        .height(c)
+                        .filter(|h| (h - sill).abs() < 0.8)
+                        .unwrap_or(sill);
+                    (DVec3::new(c.x, y, c.z), out)
+                })
+        })
+        .or_else(|| {
+            infos
+                .iter()
+                .find(|s| {
+                    s.spot.owner == home
+                        && matches!(&s.spot.kind, SpotKind::Other(k) if k == crate::chores::DOOR_KIND)
+                })
+                .map(|s| {
+                    let out = (-s.facing.as_dvec3()).with_y(0.0).normalize_or(DVec3::Z);
+                    (s.at, out)
+                })
+        })
 }
 
 /// Flat distance between two points (meters).
@@ -1987,6 +2035,7 @@ pub(crate) struct LawWorld<'w, 's> {
     cutpurses: ResMut<'w, crate::cutpurse::Cutpurses>,
     town: ResMut<'w, crate::town_dog::TownCues>,
     hawkers: ResMut<'w, crate::hawker::Hawkers>,
+    chores: ResMut<'w, crate::chores::Chores>,
     /// The market's strollers, for a cutpurse working a show's crowd.
     strollers: Query<
         'w,
@@ -2338,6 +2387,7 @@ pub(crate) fn live_days(
                                 && !law.haul.busy(i.0)
                                 && !law.lamps.busy(i.0)
                                 && !law.hawkers.busy(i.0)
+                                && !law.chores.busy(i.0)
                                 && !law.busking.busy(i.0)
                                 && !law.cutpurses.busy(i.0)
                                 && !law.criers.busy(i.0);
@@ -2655,10 +2705,11 @@ pub(crate) fn live_days(
                 let ground = &w.ground;
                 let water = &w.water;
                 let mut ctx = w.nav.ctx(&w.world, ground, water);
+                // Somewhere to stand at about its height (the ground, a deck), out of the water
+                // and out of doors.
                 let mut open = |p: DVec3| {
-                    let y = ground.height(p).unwrap_or(p.y);
-                    let (_, ok) = ctx.sample(DVec3::new(p.x, y, p.z));
-                    ok && water.sample(p).is_none()
+                    ctx.walkable(p)
+                        && water.sample(p).is_none_or(|w| w.surface_height < p.y - 0.2)
                         && indoors.is_none_or(|i| i.room_at(p).is_none_or(|r| !r.indoor))
                 };
                 for (house, washer) in due {
@@ -2670,17 +2721,7 @@ pub(crate) fn live_days(
                         continue;
                     };
                     // Before the house's way out, and the way out of it.
-                    let Some((door, out)) = indoors.and_then(|i| {
-                        i.portals_of(&home)
-                            .find(|p| p.portal.front.is_empty() || p.portal.back.is_empty())
-                            .map(|p| {
-                                let n = p.normal.as_dvec3();
-                                let out = if p.portal.back == home { n } else { -n };
-                                let out = out.with_y(0.0).normalize_or_zero();
-                                let c = DVec3::new(p.center.x, 0.0, p.center.z) + out * 1.2;
-                                (DVec3::new(c.x, ground.height(c).unwrap_or(0.0), c.z), out)
-                            })
-                    }) else {
+                    let Some((door, out)) = way_out(indoors, &infos, ground, &home) else {
                         continue;
                     };
                     let side = DVec3::new(-out.z, 0.0, out.x);
@@ -2691,8 +2732,14 @@ pub(crate) fn live_days(
                             .into_iter()
                             .all(&mut open);
                         ok.then(|| {
-                            let g =
-                                |p: DVec3| DVec3::new(p.x, ground.height(p).unwrap_or(p.y), p.z);
+                            // On the ground there, or level with the door (a deck).
+                            let g = |p: DVec3| {
+                                let y = ground
+                                    .height(p)
+                                    .filter(|h| (h - door.y).abs() < 0.8)
+                                    .unwrap_or(door.y);
+                                DVec3::new(p.x, y, p.z)
+                            };
                             (s, [g(a), g(b)])
                         })
                     });
@@ -2727,7 +2774,10 @@ pub(crate) fn live_days(
                         };
                         crate::laundry::Site::Tub(DVec3::new(
                             t.x,
-                            ground.height(t).unwrap_or(door.y),
+                            ground
+                                .height(t)
+                                .filter(|h| (h - door.y).abs() < 0.8)
+                                .unwrap_or(door.y),
                             t.z,
                         ))
                     });
@@ -2793,6 +2843,7 @@ pub(crate) fn live_days(
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
                             && !law.hawkers.busy(i.0)
+                            && !law.chores.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0);
                         let block = i.1.block_for(hour, day, wd);
@@ -3183,7 +3234,8 @@ pub(crate) fn live_days(
                             && !law.haul.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
-                            && !law.hawkers.busy(i.0),
+                            && !law.hawkers.busy(i.0)
+                            && !law.chores.busy(i.0),
                     })
                     .collect();
                 law.lamps.tend(&lighters, hour, now, &mut events);
@@ -3244,6 +3296,7 @@ pub(crate) fn live_days(
                             && !law.lamps.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
+                            && !law.chores.busy(i.0)
                     }};
                 }
                 let hawkers: Vec<crate::hawker::Hawker> = residents
@@ -3328,6 +3381,121 @@ pub(crate) fn live_days(
                 }
             }
         }
+        // Chores out of doors: the step swept, the cloth shaken, the firewood split and
+        // carried in; neighbours calling across.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let folk: Vec<crate::chores::Homebody> = residents
+                .iter()
+                .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active) && !i.1.home.is_empty())
+                .filter(|i| !i.1.groups.iter().any(|g| g == crate::cutpurse::GROUP))
+                .map(|i| {
+                    let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                    let calm = !i.8
+                        && i.10.is_none()
+                        && i.2.alarm.is_none()
+                        && i.2.hue.is_none()
+                        && i.2.fright.is_none()
+                        && i.2.at_body.is_none()
+                        && i.2.mourning.is_none()
+                        && !law.stocks.busy(i.0)
+                        && !law.funerals.busy(i.0)
+                        && !law.weddings.busy(i.0);
+                    let at_home = i.1.block_for(hour, day, wd).is_some_and(|b| {
+                        let b = &i.1.schedule.blocks[b];
+                        b.room == i.1.home && b.activity != Activity::Sleep
+                    });
+                    let free = calm
+                        && at_home
+                        && i.2.chat.is_none()
+                        && law.plays.of(i.0).is_none()
+                        && law.dances.of(i.0).is_none()
+                        && !law.taverns.busy(i.0)
+                        && !law.ferries.busy(i.0)
+                        && !law.boats.busy(i.0)
+                        && !law.laundry.busy(i.0)
+                        && !law.criers.busy(i.0)
+                        && !law.farming.busy(i.0)
+                        && !law.fetching.busy(i.0)
+                        && !law.haul.busy(i.0)
+                        && !law.lamps.busy(i.0)
+                        && !law.busking.busy(i.0)
+                        && !law.hawkers.busy(i.0);
+                    crate::chores::Homebody {
+                        who: i.0,
+                        pos: i.3.translation,
+                        home: i.1.home.clone(),
+                        homemaker: i.1.groups.iter().any(|g| g == "trade.homemaker"),
+                        child: crate::play::child(i.1),
+                        free,
+                        calm,
+                    }
+                })
+                .collect();
+            // The yards not known yet, a few a step: the way out of each home, and room for a
+            // woodpile beside the door.
+            let unknown: Vec<String> = law
+                .chores
+                .unknown(&folk)
+                .take(4)
+                .map(str::to_string)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            if !unknown.is_empty() {
+                let ground = &w.ground;
+                let water = &w.water;
+                let mut ctx = w.nav.ctx(&w.world, ground, water);
+                // Somewhere to stand at about its height (the ground, a deck), out of the water
+                // and out of doors.
+                let mut open = |p: DVec3| {
+                    ctx.walkable(p)
+                        && water.sample(p).is_none_or(|w| w.surface_height < p.y - 0.2)
+                        && indoors.is_none_or(|i| i.room_at(p).is_none_or(|r| !r.indoor))
+                };
+                for home in unknown {
+                    let yard = way_out(indoors, &infos, ground, &home)
+                        .filter(|(door, _)| open(*door))
+                        .map(|(door, out)| {
+                            // The woodpile on the side wash day leaves free first.
+                            let pile = [-1.0, 1.0].into_iter().find(|&s| {
+                                let [pile, block, stand] = crate::chores::Yard::wood(door, out, s);
+                                let along = DVec3::new(-out.z, 0.0, out.x);
+                                let half = crate::chores::PILE_LEN_M * 0.5;
+                                [
+                                    pile + along * half + out * 0.3,
+                                    pile - along * half + out * 0.3,
+                                    block,
+                                    stand,
+                                    stand + out * 0.5,
+                                ]
+                                .into_iter()
+                                .all(&mut open)
+                            });
+                            crate::chores::Yard { door, out, pile }
+                        });
+                    law.chores.yards.insert(home, yard);
+                }
+            }
+            let working = clock.weekday(7) != crate::trades::REST_DAY as u64;
+            law.chores
+                .tend(&folk, day, hour, working, !raining, now, &mut events);
+            law.chores.show(&mut commands);
+            for (who, at, line) in std::mem::take(&mut law.chores.said) {
+                law.barks.say(now, who, line, at, &mut law.noise);
+            }
+            for (who, name) in std::mem::take(&mut law.chores.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.chores.let_go() {
+                if let Ok(mut i) = residents.get_mut(e) {
+                    crate::chores::calm(i.7.as_deref_mut());
+                }
+            }
+        }
         // Street players at the market: the puppets, the juggler, the crowd, the hat.
         {
             let (hour, day) = (clock.hour(), clock.day());
@@ -3368,6 +3536,7 @@ pub(crate) fn live_days(
                         && !law.haul.busy(i.0)
                         && !law.lamps.busy(i.0)
                         && !law.hawkers.busy(i.0)
+                        && !law.chores.busy(i.0)
                 }};
             }
             let players: Vec<crate::busker::Player> = if pitches.is_empty() && idle {
@@ -3614,6 +3783,7 @@ pub(crate) fn live_days(
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
                             && !law.hawkers.busy(i.0)
+                            && !law.chores.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0);
@@ -3775,6 +3945,7 @@ pub(crate) fn live_days(
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
                             && !law.hawkers.busy(i.0)
+                            && !law.chores.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -3891,6 +4062,7 @@ pub(crate) fn live_days(
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
                             && !law.hawkers.busy(i.0)
+                            && !law.chores.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -3944,6 +4116,7 @@ pub(crate) fn live_days(
             let hauling = &law.haul;
             let lighting = &law.lamps;
             let hawking = &law.hawkers;
+            let choring = &law.chores;
             let busking = &law.busking;
             let cutpurses = &law.cutpurses;
             let free = |e: Entity, who: &Resident, st: &ResidentState| {
@@ -3957,6 +4130,7 @@ pub(crate) fn live_days(
                     && !hauling.busy(e)
                     && !lighting.busy(e)
                     && !hawking.busy(e)
+                    && !choring.busy(e)
                     && !busking.busy(e)
                     && !cutpurses.busy(e)
                     && st.alarm.is_none()
@@ -4017,6 +4191,7 @@ pub(crate) fn live_days(
                             && !law.haul.busy(i.0)
                             && !law.lamps.busy(i.0)
                             && !law.hawkers.busy(i.0)
+                            && !law.chores.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -4134,6 +4309,7 @@ pub(crate) fn live_days(
                     || law.haul.busy(e)
                     || law.lamps.busy(e)
                     || law.hawkers.busy(e)
+                    || law.chores.busy(e)
                     || law.busking.busy(e)
                     || law.cutpurses.busy(e)
                     || law.ferries.busy(e)
@@ -4536,6 +4712,7 @@ pub(crate) fn live_days(
             || law.haul.busy(me)
             || law.lamps.busy(me)
             || law.hawkers.busy(me)
+            || law.chores.busy(me)
             || law.busking.busy(me)
             || law.cutpurses.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
@@ -4748,6 +4925,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::hawker::hawker_want(&law.hawkers, &around, anim.as_deref_mut())
+            });
+            // Chores out of doors.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::chores::chores_want(&law.chores, &around, anim.as_deref_mut())
             });
             // The town crier: crying the news, or standing round to hear it.
             let by_word = by_word.or_else(|| {

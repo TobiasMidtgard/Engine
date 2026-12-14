@@ -759,3 +759,91 @@ fn the_milkmaid_cries_her_milk_round_the_houses_and_they_come_out_to_buy() {
     assert!(h.buyers.is_empty(), "everyone back in");
     assert!(lowest > DECK - 0.3, "in the water: {lowest}");
 }
+
+#[test]
+fn the_street_sweeps_its_steps_in_the_morning_and_splits_its_firewood_after() {
+    use engine_npc::chores::{Chore, Chores, Step};
+    let (mut app, folk) = lagoon(6.6, 1.0);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world.resource_mut::<Chores>().in_100 = Some(100);
+    let homes: Vec<String> = {
+        let mut v: Vec<String> = folk
+            .iter()
+            .map(|&e| app.world.get::<Resident>(e).unwrap().home.clone())
+            .filter(|h| !h.is_empty())
+            .collect();
+        v.sort();
+        v.dedup();
+        v
+    };
+    let day = app.world.resource::<GameClock>().day();
+    let first = |app: &App, chore: Chore| {
+        let c = app.world.resource::<Chores>();
+        homes
+            .iter()
+            .filter_map(|h| c.hour_of(h, chore, day))
+            .fold(f64::MAX, f64::min)
+    };
+    let at = |app: &mut App, hour: f64| {
+        app.insert_resource(GameClock {
+            timescale: 1.0,
+            ..GameClock::at(day, hour)
+        });
+    };
+    // A while before the street sweeps: the yards found, the woodpiles laid.
+    let sweep = first(&app, Chore::Sweep);
+    at(&mut app, sweep - 0.02);
+    let (mut lowest, mut swept_close, mut sweeping) = (f64::MAX, true, 0);
+    for _ in 0..(4 * 640) {
+        seconds(&mut app, 0.25);
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+        let c = app.world.resource::<Chores>();
+        for j in &c.jobs {
+            if let Step::Sweeping { .. } = j.step
+                && j.talk.is_none()
+            {
+                sweeping += 1;
+                let door = c.yards[&j.home].unwrap().door;
+                // On the step or just before it, out of doors.
+                swept_close &= flat(j.place, door) < 2.0;
+            }
+        }
+    }
+    let piles = app
+        .world
+        .query::<&Name>()
+        .iter(&app.world)
+        .filter(|n| n.as_str() == "woodpile")
+        .count();
+    assert!(piles >= 2, "woodpiles beside the houses: {piles}");
+    let mut swept: Vec<Entity> = told(&app, "sweep").iter().filter_map(|e| e.actor).collect();
+    swept.sort_by_key(|e| e.index_u32());
+    swept.dedup();
+    assert!(swept.len() >= 3, "households swept: {}", swept.len());
+    assert!(sweeping > 200 && swept_close, "swept before their doors");
+    assert!(
+        !told(&app, "greet").is_empty(),
+        "neighbours out at once call across"
+    );
+    assert!(
+        app.world.resource::<Chores>().jobs.is_empty(),
+        "all back in"
+    );
+    // Home from work: the first household's firewood.
+    let wood = first(&app, Chore::Wood);
+    at(&mut app, wood - 0.005);
+    for _ in 0..(4 * 150) {
+        seconds(&mut app, 0.25);
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+    }
+    let fw = told(&app, "firewood");
+    assert!(
+        fw.iter().any(|e| e.amount >= 8.0),
+        "split and carried in: {fw:?}"
+    );
+    assert!(lowest > DECK - 0.3, "in the water: {lowest}");
+}
