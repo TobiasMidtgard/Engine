@@ -25508,3 +25508,1493 @@ mod tests {
         assert_eq!(char_to_byte(text, 6), 7);
     }
 }
+
+// ------------------------------------------------------------------ round 58: the reeve's chase
+
+/// The chase shots' wood (round 58), SHOT-ONLY positions on the editor's courtyard floor (its
+/// walls, crates and lamp taken away, a forest floor laid over the stones, and oaks, beeches,
+/// birches, hazel, fern and bluebells planted by the foliage module): where the player takes a
+/// deer, the woodmote oak the court sits under, the old stand where the poacher waits at dusk,
+/// and the Saddlers' back door at the wood's edge, where the meat hangs.
+const CHASE_KILL: DVec3 = DVec3::new(12.0, 0.0, -12.0);
+const CHASE_OAK: DVec3 = DVec3::new(-12.0, 0.0, 11.0);
+const CHASE_OAK_TREE: DVec3 = DVec3::new(-14.6, 0.0, 13.6);
+const CHASE_STAND: DVec3 = DVec3::new(13.0, 0.0, 13.0);
+const CHASE_DOOR: DVec3 = DVec3::new(-14.0, 0.0, -12.0);
+/// Where the player watches the stand from at dusk, among the trees (15 m off).
+const CHASE_WATCH: DVec3 = DVec3::new(0.0, 0.0, 6.0);
+/// Where the keeper starts the day: 13 m from the kill, in sight of it.
+const CHASE_KEEPER: DVec3 = DVec3::new(15.5, 0.0, 0.5);
+/// Who is in the wood by day: name, talk tag, colour, feet, what they face. Everyone but the
+/// keeper stands more than 30 m from the kill (who is within 30 m of a kill saw it, and a
+/// witness won't stand pledge).
+const CHASE_FOLK: [(&str, &str, u32, DVec3, DVec3); 10] = [
+    ("Edda Brand", "forester", 0x4f5b38, CHASE_KEEPER, CHASE_KILL),
+    (
+        "Aldous Penn",
+        "reeve",
+        0x6a4a6a,
+        DVec3::new(-12.8, 0.0, 12.2),
+        DVec3::new(-8.0, 0.0, 7.0),
+    ),
+    (
+        "Ostrow",
+        "farmer",
+        0x8a7a4a,
+        DVec3::new(-10.4, 0.0, 12.8),
+        DVec3::new(-8.0, 0.0, 7.0),
+    ),
+    (
+        "Joss Arn",
+        "farmhand",
+        0x7a6a3a,
+        DVec3::new(-7.6, 0.0, 15.6),
+        DVec3::new(-2.0, 0.0, 10.0),
+    ),
+    (
+        "Wenna Kell",
+        "villager",
+        0xa05a5a,
+        DVec3::new(-5.4, 0.0, 14.8),
+        DVec3::new(-2.0, 0.0, 10.0),
+    ),
+    (
+        "Tam Kell",
+        "villager",
+        0x5a6aa0,
+        DVec3::new(-4.2, 0.0, 16.6),
+        DVec3::new(-2.0, 0.0, 10.0),
+    ),
+    (
+        "Fenwick Marsh",
+        "villager",
+        0x6a8a6a,
+        DVec3::new(-8.8, 0.0, 17.6),
+        DVec3::new(-2.0, 0.0, 10.0),
+    ),
+    (
+        "Una Vell",
+        "healer",
+        0x9ab0c0,
+        DVec3::new(-6.4, 0.0, 18.4),
+        DVec3::new(-2.0, 0.0, 10.0),
+    ),
+    (
+        "Orm Saddler",
+        "gardener",
+        0x8a8a5a,
+        DVec3::new(-18.6, 0.0, 17.0),
+        DVec3::new(0.0, 0.0, 0.0),
+    ),
+    (
+        "Wat Saddler",
+        "villager",
+        0x5a4632,
+        DVec3::new(-19.0, 0.0, 18.6),
+        DVec3::new(0.0, 0.0, 0.0),
+    ),
+];
+
+/// Trees in the wood's middle, at spots clear of the kill and the keeper's way to it, the
+/// court, the stand, the door, the folk and the blood trail's line (species, where, size).
+const CHASE_TREES: [(&str, DVec3, f32); 10] = [
+    ("oak", DVec3::new(4.0, 0.0, -6.0), 0.85),
+    ("beech", DVec3::new(8.0, 0.0, 3.0), 0.8),
+    ("birch", DVec3::new(-6.0, 0.0, 4.0), 0.75),
+    ("oak", DVec3::new(-3.0, 0.0, -9.0), 0.9),
+    ("beech", DVec3::new(5.0, 0.0, 15.0), 0.85),
+    ("alder", DVec3::new(18.5, 0.0, -6.0), 0.85),
+    ("beech", DVec3::new(-15.0, 0.0, 6.5), 0.9),
+    ("birch", DVec3::new(2.0, 0.0, -15.0), 0.8),
+    ("oak", DVec3::new(-9.0, 0.0, -3.0), 0.8),
+    ("beech", DVec3::new(11.0, 0.0, -1.5), 0.85),
+];
+
+/// Where folk are sent home at dusk, along the wood's west edge (more than 30 m from the
+/// stand), and the Saddlers at their back door.
+fn chase_dusk_spots() -> Vec<(&'static str, DVec3)> {
+    vec![
+        ("Edda Brand", DVec3::new(-19.0, 0.0, -6.0)),
+        ("Aldous Penn", DVec3::new(-19.0, 0.0, -4.0)),
+        ("Ostrow", DVec3::new(-19.0, 0.0, -2.0)),
+        ("Joss Arn", DVec3::new(-19.0, 0.0, 0.0)),
+        ("Wenna Kell", DVec3::new(-19.0, 0.0, 2.0)),
+        ("Tam Kell", DVec3::new(-19.0, 0.0, 4.0)),
+        ("Fenwick Marsh", DVec3::new(-19.0, 0.0, 6.0)),
+        ("Una Vell", DVec3::new(-19.5, 0.0, 7.5)),
+        ("Orm Saddler", DVec3::new(-12.4, 0.0, -10.6)),
+        ("Wat Saddler", DVec3::new(-15.4, 0.0, -10.8)),
+    ]
+}
+
+/// Where everyone stands the next morning: the village by the oak, the Saddlers with them (Wat
+/// at home), the keeper by the player.
+fn chase_morning_spots() -> Vec<(&'static str, DVec3)> {
+    let mut v: Vec<(&'static str, DVec3)> = CHASE_FOLK
+        .iter()
+        .map(|(n, _, _, feet, _)| (*n, *feet))
+        .collect();
+    for (n, at) in v.iter_mut() {
+        match *n {
+            "Edda Brand" => *at = DVec3::new(2.5, 0.0, 3.0),
+            "Orm Saddler" => *at = DVec3::new(-3.0, 0.0, 14.6),
+            "Wat Saddler" => *at = DVec3::new(-15.4, 0.0, -10.8),
+            _ => {}
+        }
+    }
+    v
+}
+
+/// Folk put where they stand (SHOT-ONLY: their walks skipped), facing the wood's middle.
+fn chase_put_folk(world: &mut World, spots: &[(&str, DVec3)]) {
+    for (who, at) in spots {
+        let Some(e) = named_entity(world, who) else {
+            continue;
+        };
+        let face = DVec3::new(-at.x, 0.0, -at.z);
+        if let Some(mut t) = world.get_mut::<Transform>(e) {
+            *t = Transform::from_translation(*at)
+                .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32));
+        }
+    }
+}
+
+/// What the RPG was asked for the chase (SHOT-ONLY: the editor has no RPG): the remains the
+/// keeper took (`rpg.take`), the blood trail laid (`rpg.lay_trail`, drawn here as drops on the
+/// forest floor), the day (`rpg.date`) and a stay in the lockup (`rpg.jail`).
+#[derive(Resource, Clone, Default)]
+struct ChaseStandIn(Value);
+
+/// A blood trail asked for, drawn on the next frame (the API has no `Editor`).
+#[derive(Resource, Clone, Default)]
+struct ChaseTrails(Vec<(DVec3, DVec3)>);
+
+fn chase_stand_in_rpg(world: &mut World) {
+    world.insert_resource(ChaseStandIn(
+        json!({"taken": [], "trails": [], "jailed": []}),
+    ));
+    world.insert_resource(ChaseTrails::default());
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.take", "SHOT-ONLY stand-in", "{}", |w, args| {
+        if let Some(p) = w.resource_mut::<ChaseStandIn>().0["taken"].as_array_mut() {
+            p.push(args.clone());
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.jail", "SHOT-ONLY stand-in", "{}", |w, args| {
+        if let Some(p) = w.resource_mut::<ChaseStandIn>().0["jailed"].as_array_mut() {
+            p.push(args.clone());
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.date", "SHOT-ONLY stand-in", "{}", |_, _| {
+        // The 14th of Bloom: the fence month comes a month later.
+        Ok(json!({"month": 2, "day_of_month": 14, "weekday": 3}))
+    });
+    apis.register("rpg.lay_trail", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let xz = |k: &str| {
+            let a = &args[k];
+            DVec3::new(
+                a[0].as_f64().unwrap_or(0.0),
+                0.0,
+                a[1].as_f64().unwrap_or(0.0),
+            )
+        };
+        let (from, to) = (xz("from"), xz("to"));
+        w.resource_mut::<ChaseTrails>().0.push((from, to));
+        if let Some(p) = w.resource_mut::<ChaseStandIn>().0["trails"].as_array_mut() {
+            p.push(args.clone());
+        }
+        Ok(json!({"ok": true}))
+    });
+}
+
+/// Draws the blood trails asked for: the gralloch and a pool where the beast was opened, then
+/// drops and smears every metre or so to where it was carried (a step to either side of the
+/// line, the way a dripping carcass on someone's back leaves them).
+fn chase_draw_trails(world: &mut World) -> bool {
+    let trails = std::mem::take(&mut world.resource_mut::<ChaseTrails>().0);
+    let blood = StandardMaterial::hex(0x4a0707).with_roughness(0.25);
+    let dark = StandardMaterial::hex(0x3a1010).with_roughness(0.35);
+    for (from, to) in trails {
+        let disc = |w: &mut World, name: String, at: DVec3, r: f32, m: StandardMaterial| {
+            w.spawn((
+                Name::new(name),
+                Transform::from_translation(at),
+                MeshRenderer::new(
+                    Shape::Cylinder {
+                        radius: r,
+                        height: 0.006,
+                        segments: 0,
+                    },
+                    m,
+                ),
+            ));
+        };
+        disc(
+            world,
+            "Blood pool".into(),
+            from + DVec3::new(0.3, 0.012, 0.2),
+            0.5,
+            blood,
+        );
+        world.spawn((
+            Name::new("Gralloch"),
+            Transform::from_translation(from + DVec3::new(0.5, 0.1, 0.35))
+                .with_scale(Vec3::new(1.3, 0.55, 0.9)),
+            MeshRenderer::new(
+                Shape::Sphere {
+                    radius: 0.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(0x5a2a2e).with_roughness(0.3),
+            ),
+        ));
+        let along = to - from;
+        let len = along.length();
+        let dir = along / len.max(0.01);
+        let side = DVec3::new(-dir.z, 0.0, dir.x);
+        let mut d = 1.4;
+        let mut n = 0;
+        while d < len - 0.8 {
+            n += 1;
+            let wob = ((n as f64) * 2.39).sin() * 0.28;
+            let at = from + dir * d + side * wob + DVec3::Y * 0.012;
+            let r = 0.05 + 0.04 * (((n as f64) * 1.7).cos().abs() as f32);
+            disc(world, format!("Blood drop {n}"), at, r, blood);
+            if n % 3 == 0 {
+                world.spawn((
+                    Name::new(format!("Blood smear {n}")),
+                    Transform::from_translation(at + side * 0.12 + DVec3::Y * 0.002)
+                        .with_rotation(Quat::from_rotation_y(f64::atan2(dir.x, dir.z) as f32)),
+                    MeshRenderer::new(
+                        Shape::Cuboid {
+                            size: [0.07, 0.004, 0.32],
+                        },
+                        dark,
+                    ),
+                ));
+            }
+            d += 0.9 + 0.35 * ((n as f64) * 0.77).sin().abs();
+        }
+    }
+    true
+}
+
+/// The wood: the courtyard's walls, crates, barrel, lamp and stones taken away (and the
+/// innkeeper), a forest floor over the cobbles, the trees, hazel, fern and bluebells, the
+/// woodmote oak and its log, the old stand, the Saddlers' back wall and lean-to with the meat
+/// hanging under it, and the chase's folk.
+fn chase_woods(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let gone = [
+        "Back wall",
+        "Side wall",
+        "Crate stack",
+        "Barrel",
+        "Boulder",
+        "Lamp post",
+        "Lamp",
+        "Marble ball",
+        "Stone",
+        "Innkeeper",
+    ];
+    let doomed: Vec<Entity> = world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .filter(|(_, n)| gone.contains(&n.as_str()))
+        .map(|(e, _)| e)
+        .collect();
+    for e in doomed {
+        if let Ok(em) = world.get_entity_mut(e) {
+            em.despawn();
+        }
+    }
+    world.spawn((
+        Name::new("Forest floor"),
+        Transform::from_xyz(0.0, 0.004, 0.0),
+        MeshRenderer::new(
+            Shape::Plane {
+                size: [72.0, 72.0],
+                subdivisions: 1,
+            },
+            StandardMaterial::preset(MaterialPreset::ForestSoil).with_triplanar_world(),
+        ),
+    ));
+    let plant = |w: &mut World, sp: &str, at: DVec3, size: f32| {
+        let _ = engine_foliage::api::spawn_plant(w, sp, at, size, None);
+    };
+    // The woodmote oak, the oldest tree in the chase.
+    plant(world, "oak", CHASE_OAK_TREE, 1.0);
+    for (sp, at, size) in CHASE_TREES {
+        plant(world, sp, at, size);
+    }
+    // The wood all round, thicker towards the edge (a ring 16 to 28 m out).
+    let mut seed = 0x5eed_c4a5u64;
+    let mut rnd = || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((seed >> 33) as f64) / ((1u64 << 31) as f64)
+    };
+    let species = [
+        "oak", "beech", "beech", "oak", "birch", "alder", "beech", "oak",
+    ];
+    for i in 0..34 {
+        let a = i as f64 / 34.0 * std::f64::consts::TAU + rnd() * 0.15;
+        let r = 16.5 + rnd() * 11.0;
+        let at = DVec3::new(a.cos() * r, 0.0, a.sin() * r);
+        plant(
+            world,
+            species[i % species.len()],
+            at,
+            0.75 + rnd() as f32 * 0.25,
+        );
+    }
+    // Hazel, fern and bluebells under them, clear of where people stand and the trail's line.
+    let keep_clear = |p: DVec3| {
+        let spots = [
+            CHASE_KILL,
+            CHASE_OAK,
+            CHASE_STAND,
+            CHASE_DOOR,
+            CHASE_WATCH,
+            CHASE_KEEPER,
+            DVec3::new(13.8, 0.0, -6.0),
+            DVec3::new(-6.0, 0.0, 16.0),
+            DVec3::new(2.5, 0.0, 3.0),
+        ];
+        // The woodmote's camera looks in from the open side: nothing tall on its line.
+        let open = (CHASE_OAK - CHASE_OAK_TREE + DVec3::new(0.8, 0.0, 0.0)).normalize();
+        let court_line = (1..=5).any(|k| {
+            let c = CHASE_OAK + open * (k as f64 * 2.0);
+            DVec3::new(p.x - c.x, 0.0, p.z - c.z).length() < 3.0
+        });
+        let near = court_line
+            || spots
+                .iter()
+                .any(|s| DVec3::new(p.x - s.x, 0.0, p.z - s.z).length() < 3.2);
+        let d = (CHASE_DOOR - CHASE_STAND).normalize();
+        let n = DVec3::new(-d.z, 0.0, d.x);
+        let off = (p - CHASE_STAND).dot(n).abs();
+        let t = (p - CHASE_STAND).dot(d);
+        let on_trail = off < 1.4 && t > -1.0 && t < (CHASE_DOOR - CHASE_STAND).length() + 1.0;
+        near || on_trail
+    };
+    let mut put = 0;
+    let mut tries = 0;
+    while put < 46 && tries < 400 {
+        tries += 1;
+        let p = DVec3::new(rnd() * 34.0 - 17.0, 0.0, rnd() * 34.0 - 17.0);
+        if keep_clear(p) {
+            continue;
+        }
+        let sp = match put % 5 {
+            0 => "hazel",
+            1 | 3 => "fern",
+            _ => "bluebell",
+        };
+        plant(world, sp, p, 0.6 + rnd() as f32 * 0.4);
+        put += 1;
+    }
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    let up = |at: DVec3, x: f64, y: f64, z: f64| at + DVec3::new(x, y, z);
+    // The woodmote's log, where the verderers sit, under the oak.
+    film_block(
+        world,
+        editor,
+        "Woodmote log",
+        up(CHASE_OAK_TREE, 2.0, 0.22, -0.4),
+        Vec3::new(2.8, 0.44, 0.48),
+        0.5,
+        preset(MaterialPreset::Bark),
+    );
+    // The old stand: two posts, a platform and a ladder.
+    for (i, (x, z)) in [(-0.6, -0.6), (0.6, -0.6), (-0.6, 0.6), (0.6, 0.6)]
+        .into_iter()
+        .enumerate()
+    {
+        film_block(
+            world,
+            editor,
+            &format!("Stand post {}", i + 1),
+            up(CHASE_STAND, x + 1.4, 1.2, z + 1.2),
+            Vec3::new(0.14, 2.4, 0.14),
+            0.2,
+            preset(MaterialPreset::Bark),
+        );
+    }
+    film_block(
+        world,
+        editor,
+        "Stand platform",
+        up(CHASE_STAND, 1.4, 2.3, 1.2),
+        Vec3::new(1.6, 0.12, 1.6),
+        0.2,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    for k in 0..5 {
+        film_block(
+            world,
+            editor,
+            &format!("Stand rung {}", k + 1),
+            up(CHASE_STAND, 0.55, 0.3 + k as f64 * 0.42, 0.45),
+            Vec3::new(0.06, 0.06, 0.6),
+            0.2,
+            StandardMaterial::hex(0x6a5236),
+        );
+    }
+    // The Saddlers' back wall, their door, the lean-to and the meat hanging under it.
+    film_block(
+        world,
+        editor,
+        "Saddlers' back wall",
+        up(CHASE_DOOR, 0.0, 1.6, -1.4),
+        Vec3::new(7.5, 3.2, 0.5),
+        0.0,
+        preset(MaterialPreset::Plaster),
+    );
+    film_block(
+        world,
+        editor,
+        "Saddlers' back door",
+        up(CHASE_DOOR, -1.2, 1.0, -1.12),
+        Vec3::new(1.0, 2.0, 0.08),
+        0.0,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    film_block(
+        world,
+        editor,
+        "Saddlers' lean-to roof",
+        up(CHASE_DOOR, 1.6, 2.45, -0.4),
+        Vec3::new(3.0, 0.14, 2.2),
+        0.0,
+        preset(MaterialPreset::WoodPlanks),
+    );
+    for (i, x) in [0.25, 2.95].into_iter().enumerate() {
+        film_block(
+            world,
+            editor,
+            &format!("Lean-to post {}", i + 1),
+            up(CHASE_DOOR, x, 1.2, 0.55),
+            Vec3::new(0.12, 2.4, 0.12),
+            0.0,
+            preset(MaterialPreset::Bark),
+        );
+    }
+    film_block(
+        world,
+        editor,
+        "Meat rack bar",
+        up(CHASE_DOOR, 1.6, 2.05, -0.5),
+        Vec3::new(2.4, 0.07, 0.07),
+        0.0,
+        StandardMaterial::hex(0x5a4430),
+    );
+    world.spawn((
+        Name::new("Venison hanging"),
+        Transform::from_translation(up(CHASE_DOOR, 1.3, 1.45, -0.5)),
+        MeshRenderer::new(
+            Shape::Capsule {
+                radius: 0.2,
+                height: 0.75,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x6a2222).with_roughness(0.35),
+        ),
+    ));
+    world.spawn((
+        Name::new("Hide over the rack"),
+        Transform::from_translation(up(CHASE_DOOR, 2.2, 1.7, -0.5)),
+        MeshRenderer::new(
+            Shape::Cuboid {
+                size: [0.9, 0.7, 0.04],
+            },
+            StandardMaterial::hex(0x8a5a36),
+        ),
+    ));
+    for (name, tag, hex, feet, toward) in CHASE_FOLK {
+        let face = toward - feet;
+        let e = editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet)
+                .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32)),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// What the player's neighbours think of them (SHOT-ONLY): Wenna Kell and Joss Arn know them
+/// (they will stand pledge), Tam Kell doesn't.
+fn chase_regard(world: &mut World) {
+    use engine::world::{Regard, RegardTier};
+    let Some(me) = engine_script::quest_world::player(world) else {
+        return;
+    };
+    for (name, tier, value) in [
+        ("Wenna Kell", RegardTier::Respected, 34),
+        ("Joss Arn", RegardTier::Known, 12),
+        ("Ostrow", RegardTier::Known, 10),
+    ] {
+        if let Some(e) = named_entity(world, name) {
+            world.entity_mut(e).insert(Regard {
+                of: me,
+                value,
+                tier,
+                fears: false,
+            });
+        }
+    }
+}
+
+/// The midsummer sky at `hour` (the chase's long evenings).
+fn chase_sky(world: &mut World, hour: f64) {
+    let sky = world
+        .resource::<TypeRegistry>()
+        .resource("Sky")
+        .map(|r| r.patch);
+    if let Some(patch) = sky {
+        let _ = patch(
+            world,
+            json!({"hour": hour, "day_of_year": 172.0, "hours_per_second": 0.0}),
+        );
+    }
+}
+
+/// On to `due` on the game's clock (hours since its first day), the sky following.
+fn chase_pass_until(world: &mut World, due: f64) -> bool {
+    let left = due - purge_clock(world);
+    if left > 0.01 {
+        let _ = call_api(world, "story.rumour", json!({"act": "pass", "hours": left}));
+    }
+    let h = world
+        .get_resource::<engine::world::GameClock>()
+        .map_or(10.0, |c| c.hour());
+    chase_sky(world, h);
+    true
+}
+
+/// The next `hour` o'clock on the game's clock, hours since its first day.
+fn chase_next(world: &World, hour: f64) -> f64 {
+    let now = purge_clock(world);
+    let day = (now / 24.0).floor() * 24.0;
+    let t = day + hour;
+    if t > now + 0.01 { t } else { t + 24.0 }
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script chase`: round 58, the reeve's
+/// chase, in a wood planted on the editor's courtyard. A deer downed in front of the keeper:
+/// taken with the bloody hand, pledges asked, the woodmote under its oak. The keeper's trouble:
+/// a poacher at the old stand at dusk, the blood trail to the Saddlers' back door, venison
+/// bought there, the keeper told; the gralloch found on the round, the four townships' inquest
+/// on it (one sends nobody), the poacher named and amerced at the woodmote; the reeve's leave.
+/// `chase_before`: the same wood before this round, where nothing comes of it.
+pub fn chase_shots(dir: String, before: bool) -> ShotScript {
+    let moments = if before {
+        chase_before_moments()
+    } else {
+        chase_moments()
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            chase_woods(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 7.25;
+        chase_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            ..engine::world::GameClock::at(4, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        chase_stand_in_rpg(world);
+        chase_regard(world);
+        fence_put_player(world, CHASE_KILL + DVec3::new(-1.4, 0.6, 1.0), CHASE_KILL);
+        let _ = call_api(world, "story.quests", json!({}));
+        for (name, home) in [
+            ("Wenna Kell", "tavern"),
+            ("Tam Kell", "tavern"),
+            ("Joss Arn", "farm"),
+            ("Ostrow", "farm"),
+            ("Orm Saddler", "westend.saddler"),
+            ("Wat Saddler", "westend.saddler"),
+        ] {
+            let _ = call_api(
+                world,
+                "story.rumour",
+                json!({"act": "home", "who": name, "home": home}),
+            );
+        }
+        let p = |v: DVec3| json!([v.x, v.y, v.z]);
+        for args in [
+            json!({"act": "at", "ring": p(DVec3::ZERO), "radius": 30.0, "court": p(CHASE_OAK)}),
+            json!({"act": "at", "id": "reeves_chase.stand", "spot": p(CHASE_STAND)}),
+            json!({"act": "at", "id": "westend.saddler", "spot": p(CHASE_DOOR)}),
+            json!({"act": "quiet", "quiet": true}),
+        ] {
+            let _ = call_api(world, "story.chase", args);
+        }
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: Some(if before { "conversation" } else { "chase" }),
+            ..Default::default()
+        });
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(
+            CHASE_KILL + DVec3::new(-5.5, 2.4, -3.5),
+            CHASE_KEEPER + DVec3::new(0.0, 1.0, 0.0),
+        ),
+        Step::Wait(30),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..7000 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            if w.get_resource::<ChaseTrails>()
+                .is_some_and(|t| !t.0.is_empty())
+            {
+                chase_draw_trails(w);
+            }
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The story's chase (null before this round).
+fn chase_state(world: &mut World) -> Value {
+    call_api(world, "story.chase", json!({})).unwrap_or_default()
+}
+
+/// Where someone in the wood stands (their feet).
+fn chase_at(world: &mut World, who: &str) -> Option<DVec3> {
+    if who == "player" {
+        return Some(fence_player_at(world).with_y(0.0));
+    }
+    named_entity(world, who)
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation.with_y(0.0)))
+}
+
+/// The player's deer: one of NPC AI's deer, spawned at the kill and killed by the player's
+/// arrow (it drops and lies), and the chase told of it as the RPG's `poached` tells it
+/// (SHOT-ONLY: the editor has no RPG to send it).
+fn chase_take_deer(world: &mut World) -> bool {
+    let me = engine_script::quest_world::player(world).map(|e| e.to_bits());
+    let deer = call_api(
+        world,
+        "npc.spawn_animal",
+        json!({"species": "deer", "position": [CHASE_KILL.x, 0.0, CHASE_KILL.z],
+               "male": false, "name": "Hind", "range": 0.5}),
+    )
+    .ok()
+    .and_then(|v| v["id"].as_u64());
+    if let Some(id) = deer {
+        let _ = call_api(
+            world,
+            "npc.kill",
+            json!({"id": id, "cause": "pierce", "killer": me}),
+        );
+    }
+    if !case_before(world) {
+        let _ = call_api(
+            world,
+            "story.chase",
+            json!({"act": "kill", "beast": "deer",
+                   "at": [CHASE_KILL.x, 0.0, CHASE_KILL.z]}),
+        );
+    }
+    case_mark(world)
+}
+
+/// The keeper's talk with the player begun by the story (taken with the manner), or long
+/// enough waited.
+fn chase_keeper_talks(world: &mut World) -> bool {
+    let talking = call_api(world, "story.state", json!({}))
+        .ok()
+        .is_some_and(|s| s["current"]["owner"] == "Edda Brand");
+    if talking || case_since(world) > 40.0 {
+        // The keeper's last steps up to the player skipped (SHOT-ONLY): face to face.
+        let me = chase_at(world, "player").unwrap_or(CHASE_KILL);
+        if let Some(k) = chase_at(world, "Edda Brand") {
+            let toward = DVec3::new(k.x - me.x, 0.0, k.z - me.z)
+                .try_normalize()
+                .unwrap_or(DVec3::X);
+            let spot = me + toward * 1.6;
+            if let Some(e) = named_entity(world, "Edda Brand") {
+                let d = me - spot;
+                if let Some(mut t) = world.get_mut::<Transform>(e) {
+                    *t = Transform::from_translation(DVec3::new(spot.x, 0.0, spot.z))
+                        .with_rotation(Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32));
+                }
+            }
+        }
+        if !case_before(world) {
+            crate::story::open(world, "dialogue/shared/chase.yarn");
+        }
+        world.resource_mut::<CaseShot>().panel = None;
+        return case_mark(world);
+    }
+    false
+}
+
+/// The shared talk with `who` begun afresh, the player put before them (the Story tab on
+/// chase.yarn; before this round, talk.yarn).
+fn chase_talk(world: &mut World, who: &str) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let Some(at) = chase_at(world, who) else {
+        return false;
+    };
+    let me = chase_at(world, "player").unwrap_or(DVec3::ZERO);
+    let toward = DVec3::new(me.x - at.x, 0.0, me.z - at.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    let spot = at + toward * 1.4;
+    fence_put_player(world, DVec3::new(spot.x, 0.6, spot.z), at);
+    fence_talk(world, who, "dialogue/shared/talk.yarn");
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    if !case_before(world) {
+        crate::story::open(world, "dialogue/shared/chase.yarn");
+    }
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Those the woodmote calls already under the oak (SHOT-ONLY: their walks across the wood
+/// skipped), in an arc on its open side, the lord nearest the trunk.
+fn chase_to_court(world: &mut World, who: &[&str]) {
+    let open = (CHASE_OAK - CHASE_OAK_TREE).normalize();
+    let side = DVec3::new(-open.z, 0.0, open.x);
+    let spots: Vec<(&str, DVec3)> = who
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let k = i as f64 - (who.len() as f64 - 1.0) * 0.5;
+            (*w, CHASE_OAK + side * (k * 1.5) - open * (0.4 * k.abs()))
+        })
+        .collect();
+    chase_put_folk(world, &spots);
+    for (w, at) in spots {
+        if let Some(e) = named_entity(world, w) {
+            let face = CHASE_OAK + open * 3.0 - at;
+            if let Some(mut t) = world.get_mut::<Transform>(e) {
+                t.rotation = Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32);
+            }
+        }
+    }
+}
+
+/// The woodmote sits now (SHOT-ONLY: its noon brought forward), the player before the oak.
+fn chase_court(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    chase_to_court(world, &["Ostrow", "Aldous Penn", "Edda Brand"]);
+    let _ = call_api(world, "story.chase", json!({"act": "court"}));
+    let open = (CHASE_OAK - CHASE_OAK_TREE).normalize();
+    fence_put_player(world, CHASE_OAK + open * 3.0 + DVec3::Y * 0.6, CHASE_OAK);
+    case_show(world, Some("chase"))
+}
+
+/// Wat Saddler's woodmote: the court, Wat, the kin who stands pledge, the player as witness.
+fn chase_wat_court(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    chase_to_court(
+        world,
+        &[
+            "Ostrow",
+            "Aldous Penn",
+            "Edda Brand",
+            "Wat Saddler",
+            "Orm Saddler",
+        ],
+    );
+    let _ = call_api(world, "story.chase", json!({"act": "court"}));
+    let open = (CHASE_OAK - CHASE_OAK_TREE).normalize();
+    let side = DVec3::new(-open.z, 0.0, open.x);
+    fence_put_player(
+        world,
+        CHASE_OAK + open * 3.2 + side * 1.6 + DVec3::Y * 0.6,
+        CHASE_OAK,
+    );
+    case_show(world, Some("chase"))
+}
+
+/// The inquest sits now (SHOT-ONLY: its nine o'clock brought forward), the player by the
+/// stand.
+fn chase_inquest(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let _ = call_api(world, "story.chase", json!({"act": "inquest"}));
+    fence_put_player(
+        world,
+        CHASE_STAND + DVec3::new(-3.2, 0.6, -1.6),
+        CHASE_STAND,
+    );
+    case_show(world, Some("chase"))
+}
+
+/// Dusk: the clock on to 18:55, Wat Saddler sets out for the stand (the chase's own hour, the
+/// day's turn of it: `story.chase {act: poach}`), the player among the trees 14 m off.
+fn chase_dusk(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let due = chase_next(world, 18.9);
+    chase_pass_until(world, due);
+    chase_put_folk(world, &chase_dusk_spots());
+    fence_put_player(world, CHASE_WATCH + DVec3::Y * 0.6, CHASE_STAND);
+    if !case_before(world) {
+        let _ = call_api(
+            world,
+            "story.chase",
+            json!({"act": "poach", "who": "Wat Saddler"}),
+        );
+    } else if let Some(e) = named_entity(world, "Wat Saddler") {
+        let _ = call_api(
+            world,
+            "npc.errand",
+            json!({"who": e.to_bits(), "task": "go_to", "name": "to the stand",
+                   "at": [CHASE_STAND.x, 0.0, CHASE_STAND.z - 0.8]}),
+        );
+    }
+    world.resource_mut::<CaseShot>().panel = Some("chase");
+    case_mark(world)
+}
+
+/// Wat Saddler at the stand, and the clock on to the poacher's hour (19:30).
+fn chase_at_stand(world: &mut World) -> bool {
+    let there = chase_at(world, "Wat Saddler")
+        .is_some_and(|p| DVec3::new(p.x - CHASE_STAND.x, 0.0, p.z - CHASE_STAND.z).length() < 4.0);
+    if !there && case_since(world) < 45.0 {
+        return false;
+    }
+    let due = chase_next(world, 19.5);
+    chase_pass_until(world, due);
+    case_mark(world)
+}
+
+/// The player follows the blood to the Saddlers' door (SHOT-ONLY: the walk skipped), a step
+/// short of it.
+fn chase_follow(world: &mut World) -> bool {
+    fence_put_player(world, CHASE_DOOR + DVec3::new(0.4, 0.6, 2.4), CHASE_DOOR);
+    case_mark(world)
+}
+
+/// The next morning at seven, the player before the keeper.
+fn chase_morning(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let due = chase_next(world, 7.0);
+    chase_pass_until(world, due);
+    chase_put_folk(world, &chase_morning_spots());
+    case_mark(world)
+}
+
+/// Whether the keeper has found the poacher's kill (the chase's word for it).
+fn chase_found(world: &mut World) -> bool {
+    let st = chase_state(world);
+    st["kills"].as_array().is_some_and(|ks| {
+        ks.iter()
+            .any(|k| k["who"] == "Wat Saddler" && k["state"] != "fresh" && k["state"] != "seeking")
+    }) || case_since(world) > 60.0
+}
+
+fn chase_said(world: &mut World, needle: &str, secs: f64) -> bool {
+    purge_barked(world, needle) || case_since(world) > secs
+}
+
+// The cameras.
+
+/// The player and the deer close, the keeper coming through the trees behind them.
+fn chase_kill_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = chase_at(world, "player").unwrap_or(CHASE_KILL);
+    let k = chase_at(world, "Edda Brand").unwrap_or(CHASE_KEEPER);
+    let dir = DVec3::new(p.x - k.x, 0.0, p.z - k.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    let side = DVec3::new(-dir.z, 0.0, dir.x);
+    let mid = (p + CHASE_KILL) * 0.5;
+    (
+        mid + dir * 4.2 + side * 2.2 + DVec3::Y * 1.9,
+        (mid * 0.65 + k * 0.35) + DVec3::Y * 0.8,
+    )
+}
+
+/// The player and whoever they talk to, side on, the wood's middle behind them.
+fn chase_talk_view(world: &mut World) -> (DVec3, DVec3) {
+    let who = call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["current"]["owner"].as_str().map(str::to_string))
+        .unwrap_or_else(|| "Edda Brand".into());
+    chase_pair(world, &who)
+}
+
+fn chase_pair(world: &mut World, who: &str) -> (DVec3, DVec3) {
+    let p = chase_at(world, "player").unwrap_or(DVec3::ZERO);
+    let q = chase_at(world, who).unwrap_or(DVec3::ZERO);
+    let (from, at) = side_on(p, q, DVec3::new(30.0, 0.0, 30.0));
+    // Further back the further apart they stand, so both are in the frame.
+    let gap = DVec3::new(q.x - p.x, 0.0, q.z - p.z).length();
+    let back = DVec3::new(from.x - at.x, 0.0, from.z - at.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    let extra = (gap * 0.9 - 3.4).max(0.0);
+    (from + back * extra + DVec3::Y * (0.3 + extra * 0.25), at)
+}
+
+/// Everyone named, from `back` of their middle, as far off as their spread needs.
+fn chase_group(world: &mut World, who: &[&str], back: DVec3) -> (DVec3, DVec3) {
+    let at: Vec<DVec3> = who.iter().filter_map(|w| chase_at(world, w)).collect();
+    if at.is_empty() {
+        return (DVec3::new(0.0, 3.0, 10.0), DVec3::ZERO);
+    }
+    let mid = at.iter().copied().sum::<DVec3>() / at.len() as f64;
+    let spread = at.iter().map(|p| p.distance(mid)).fold(0.0, f64::max);
+    let far = (spread * 1.8 + 3.4).max(4.6);
+    (
+        mid + back.normalize() * far + DVec3::Y * (1.6 + spread * 0.3),
+        mid + DVec3::Y * 0.9,
+    )
+}
+
+/// The woodmote under the oak, from the open side (the trunk behind them).
+fn chase_court_view(world: &mut World) -> (DVec3, DVec3) {
+    let back = CHASE_OAK - CHASE_OAK_TREE + DVec3::new(0.8, 0.0, 0.0);
+    chase_group(
+        world,
+        &["player", "Aldous Penn", "Ostrow", "Edda Brand"],
+        back,
+    )
+}
+
+/// Wat Saddler before the woodmote: the court, Wat and the witness.
+fn chase_wat_court_view(world: &mut World) -> (DVec3, DVec3) {
+    let back = CHASE_OAK - CHASE_OAK_TREE + DVec3::new(0.8, 0.0, 0.0);
+    chase_group(
+        world,
+        &["player", "Aldous Penn", "Wat Saddler", "Edda Brand"],
+        back,
+    )
+}
+
+/// From behind the player among the trees at dusk, to the stand and whoever waits at it.
+fn chase_stand_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = chase_at(world, "player").unwrap_or(CHASE_WATCH);
+    let dir = DVec3::new(CHASE_STAND.x - p.x, 0.0, CHASE_STAND.z - p.z).normalize();
+    let side = DVec3::new(-dir.z, 0.0, dir.x);
+    (
+        p - dir * 2.6 + side * 0.9 + DVec3::Y * 1.75,
+        CHASE_STAND + DVec3::new(0.0, 1.1, 0.0),
+    )
+}
+
+/// Low over the blood trail, along it to the wood's edge.
+fn chase_trail_view(_: &mut World) -> (DVec3, DVec3) {
+    let d = (CHASE_DOOR - CHASE_STAND).normalize();
+    let side = DVec3::new(-d.z, 0.0, d.x);
+    let start = CHASE_STAND + d * 9.0;
+    (
+        start - d * 2.5 + side * 1.1 + DVec3::Y * 1.2,
+        start + d * 6.0 + DVec3::Y * 0.1,
+    )
+}
+
+/// The Saddlers' back door, the meat under the lean-to, the player at the trail's end.
+fn chase_door_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = chase_at(world, "player").unwrap_or(CHASE_DOOR);
+    (
+        CHASE_DOOR + DVec3::new(4.6, 2.2, 5.0),
+        (p + CHASE_DOOR) * 0.5 + DVec3::new(0.6, 1.1, -0.4),
+    )
+}
+
+/// The keeper at the gralloch by the stand.
+fn chase_found_view(world: &mut World) -> (DVec3, DVec3) {
+    let k = chase_at(world, "Edda Brand").unwrap_or(CHASE_STAND);
+    let g = CHASE_STAND + DVec3::new(0.5, 0.0, 0.35);
+    let (from, _) = side_on(k, g, DVec3::new(20.0, 0.0, 20.0));
+    (from + DVec3::Y * 0.2, (k + g) * 0.5 + DVec3::Y * 0.6)
+}
+
+/// The inquest round the gralloch: the keeper, the reeve and the townships' men.
+fn chase_inquest_view(world: &mut World) -> (DVec3, DVec3) {
+    chase_group(
+        world,
+        &[
+            "player",
+            "Edda Brand",
+            "Aldous Penn",
+            "Ostrow",
+            "Joss Arn",
+            "Wenna Kell",
+            "Tam Kell",
+            "Fenwick Marsh",
+            "Orm Saddler",
+        ],
+        DVec3::new(-0.8, 0.0, -1.0),
+    )
+}
+
+/// The whole wood from above its middle, the court's oak to the stand.
+fn chase_wide_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(17.0, 10.5, -19.0), DVec3::new(-3.0, 0.5, 5.0))
+}
+
+fn chase_moments() -> Vec<LiveMoment> {
+    vec![
+        // A deer downed in the chase, the keeper in sight.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && chase_take_deer(w),
+            camera: chase_kill_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_00_hold_there",
+            when: |w| {
+                (purge_barked(w, "Hold there") || chase_said(w, "You! Stand", 12.0))
+                    && case_since(w) > 1.5
+            },
+            camera: chase_kill_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: chase_keeper_talks,
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_01_blood_to_the_wrists",
+            when: |w| {
+                (case_said(w, "Blood to the wrists") && case_since(w) > 1.0) || case_since(w) > 12.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_02_find_two_pledges",
+            when: |w| (case_said(w, "Find 2") && case_since(w) > 1.0) || case_since(w) > 16.0,
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 1.0 && case_choose(w, "I'll find my pledges", None))
+                    || case_since(w) > 25.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        // Pledges: the verderer can't, the tavern can.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && chase_talk(w, "Ostrow"),
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Will you stand pledge", None))
+                    || case_since(w) > 25.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_03_the_verderer_cant",
+            when: |w| (case_said(w, "I'm verderer") && case_since(w) > 1.0) || case_since(w) > 12.0,
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && chase_talk(w, "Wenna Kell"),
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Will you stand pledge", None))
+                    || case_since(w) > 25.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_04_ill_stand_for_you",
+            when: |w| {
+                (case_said(w, "I'll stand for you") && case_since(w) > 1.0) || case_since(w) > 12.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && chase_talk(w, "Joss Arn"),
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Will you stand pledge", None))
+                    || case_since(w) > 25.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        // The woodmote under the oak.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && chase_court(w),
+            camera: chase_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_05_the_woodmote_sits",
+            when: |w| chase_said(w, "The woodmote of the reeve's chase sits", 60.0),
+            camera: chase_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_06_attached",
+            when: |w| chase_said(w, "Attached:", 70.0),
+            camera: chase_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_07_life_or_limb",
+            when: |w| chase_said(w, "No one loses life or limb", 80.0),
+            camera: chase_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_08_paid",
+            when: |w| {
+                chase_said(w, "Paid. The woodmote rises", 90.0) && case_show(w, Some("chase"))
+            },
+            camera: chase_court_view,
+            layout: story_layout,
+        },
+        // The keeper's trouble.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && chase_talk(w, "Edda Brand"),
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Any trouble in the chase", None))
+                    || case_since(w) > 25.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_09_trouble_at_dusk",
+            when: |w| {
+                (case_said(w, "There's an old stand") && case_since(w) > 1.0)
+                    || case_since(w) > 14.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        // Dusk at the old stand.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && chase_dusk(w),
+            camera: chase_stand_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: chase_at_stand,
+            camera: chase_stand_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_10_quiet_you_beauty",
+            when: |w| chase_said(w, "...quiet now", 14.0) && case_since(w) > 1.0,
+            camera: chase_stand_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_11_the_blood_trail",
+            when: |w| case_since(w) > 6.0,
+            camera: chase_trail_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && chase_follow(w),
+            camera: chase_door_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_12_the_blood_stops_here",
+            when: |w| chase_said(w, "The blood stops at this door", 12.0) && case_since(w) > 1.0,
+            camera: chase_door_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && chase_talk(w, "Wat Saddler"),
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "You said something about venison", None))
+                    || case_since(w) > 25.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_13_round_the_back",
+            when: |w| {
+                (case_said(w, "Round the back") && case_since(w) > 1.0) || case_since(w) > 12.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (case_since(w) > 1.0 && case_choose(w, "I'll take some", None))
+                    || case_since(w) > 20.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        // The next morning: the keeper told, the round, the inquest.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && chase_morning(w),
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && chase_talk(w, "Edda Brand"),
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "It's Wat Saddler", None))
+                    || case_since(w) > 25.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_14_the_keeper_told",
+            when: |w| {
+                (case_said(w, "At the stand, at dusk") && case_since(w) > 1.0)
+                    || case_since(w) > 12.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_since(w) > 2.0 && {
+                    let _ = call_api(w, "story.stop", json!({}));
+                    case_mark(w)
+                }
+            },
+            camera: chase_found_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: chase_found,
+            camera: chase_found_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_15_shot_and_gutted",
+            when: |w| chase_said(w, "Here's a deer", 14.0) && case_since(w) > 0.5,
+            camera: chase_found_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 4.0 && chase_inquest(w),
+            camera: chase_inquest_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_16_the_inquest",
+            when: |w| chase_said(w, "There was a deer of the reeve's found", 70.0),
+            camera: chase_inquest_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_17_sent_nobody",
+            when: |w| chase_said(w, "Halfbell sent nobody", 90.0),
+            camera: chase_inquest_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_18_attached_for_the_woodmote",
+            when: |w| chase_said(w, "Then it's Wat Saddler attached", 100.0),
+            camera: chase_inquest_view,
+            layout: story_layout,
+        },
+        // Wat Saddler before the woodmote.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 8.0 && chase_wat_court(w),
+            camera: chase_wat_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_19_wat_before_the_woodmote",
+            when: |w| chase_said(w, "Attached: Wat Saddler", 80.0),
+            camera: chase_wat_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_20_amerced",
+            when: |w| chase_said(w, "No one loses life or limb", 90.0),
+            camera: chase_wat_court_view,
+            layout: story_layout,
+        },
+        // The reeve's leave.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 6.0 && chase_talk(w, "Aldous Penn"),
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "May I hunt in your chase", None))
+                    || case_since(w) > 25.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_21_tell_my_keeper_first",
+            when: |w| {
+                (case_said(w, "Tell my keeper first") && case_since(w) > 1.0)
+                    || case_since(w) > 14.0
+            },
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        // The chase, all of it.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && case_show(w, Some("chase")),
+            camera: chase_wide_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58_22_the_chase",
+            when: |w| case_since(w) > 4.0,
+            camera: chase_wide_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+fn chase_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && chase_take_deer(w),
+            camera: chase_kill_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58b_00_nothing_comes_of_it",
+            when: |w| case_since(w) > 12.0,
+            camera: chase_kill_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && chase_talk(w, "Edda Brand"),
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58b_01_the_keeper_has_nothing_to_say",
+            when: |w| standing_greeted(w) && case_since(w) > 2.0,
+            camera: chase_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && chase_dusk(w),
+            camera: chase_stand_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r58b_02_dusk_at_the_stand",
+            when: |w| {
+                chase_at(w, "Wat Saddler").is_some_and(|p| {
+                    DVec3::new(p.x - CHASE_STAND.x, 0.0, p.z - CHASE_STAND.z).length() < 4.0
+                }) || case_since(w) > 40.0
+            },
+            camera: chase_stand_view,
+            layout: story_layout,
+        },
+    ]
+}

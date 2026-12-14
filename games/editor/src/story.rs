@@ -2793,6 +2793,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     road_panel(ui, world, tab);
     fair_panel(ui, world, tab);
     lodge_panel(ui, world, tab);
+    chase_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -9550,4 +9551,387 @@ pub fn reset(world: &mut World) {
         tab.fact_edit = None;
         tab.plan_drag = None;
     }
+}
+
+/// The reeve's chase (Round 58, chase.rs): the beasts taken in it and how each stands, the
+/// keeper's inquest on a found kill, those attached for the woodmote with their pledges and
+/// what the woodmote did, the lord's leave, and what the player knows of the poacher.
+fn chase_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::case::hour_words;
+    use engine_script::chase::{Chase, fence_now, manner_words};
+    let Some(ch) = world.get_resource::<Chase>().cloned() else {
+        return;
+    };
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|w| w.chase.clone())
+        .unwrap_or_default();
+    let Some(c) = defs.chases.first().cloned() else {
+        return;
+    };
+    if ch.kills.is_empty()
+        && ch.attachments.is_empty()
+        && ch.leaves.is_empty()
+        && ch.poaches.is_empty()
+        && ch.notes.is_empty()
+    {
+        return;
+    }
+    let fence = fence_now(world, &c);
+    let saying = !ch.queue.is_empty();
+    let who_words = |w: &str| {
+        if w == "player" {
+            "you".to_string()
+        } else {
+            w.to_string()
+        }
+    };
+    let beast_words = |kind: &str| {
+        c.beasts
+            .iter()
+            .find(|b| b.kind.eq_ignore_ascii_case(kind))
+            .map(|b| b.words.clone())
+            .unwrap_or_else(|| format!("a {kind}"))
+    };
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "The reeve's chase")).response;
+    if tab.scroll_to.as_deref() == Some("chase") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x16, 0x1a, 0x14))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x6a, 0x7c, 0x3e)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(c.name.clone())
+                    .strong()
+                    .size(15.0)
+                    .color(SPEAKER),
+            );
+            ui.label(
+                RichText::new(format!("{}'s, kept by {}", c.lord, c.keeper)).color(theme::TEXT_DIM),
+            );
+            if fence {
+                ui.label(
+                    RichText::new("the fence month: fines doubled")
+                        .strong()
+                        .color(ODDS_BAD),
+                );
+            }
+            if saying {
+                ui.label(RichText::new("(said over heads now)").color(theme::TEXT_DIM));
+            }
+        });
+        let fines = c
+            .beasts
+            .iter()
+            .map(|b| format!("{} {}", b.words, b.fine))
+            .collect::<Vec<_>>()
+            .join(", ");
+        ui.label(
+            RichText::new(format!(
+                "The woodmote's fines: {fines} chits, doubled for each offence. No one loses \
+                 life or limb for venison."
+            ))
+            .color(theme::TEXT_DIM),
+        );
+        // The beasts taken, the last few.
+        let shown: Vec<_> = ch.kills.iter().rev().take(3).rev().cloned().collect();
+        if !shown.is_empty() {
+            ui.separator();
+            ui.label(
+                RichText::new("Taken in the chase")
+                    .strong()
+                    .size(15.0)
+                    .color(SPEAKER),
+            );
+        }
+        for k in shown {
+            let (t, col) = match k.state.as_str() {
+                "leave" => ("by the lord's leave".to_string(), ODDS_GOOD),
+                "fresh" => ("lying where it fell".to_string(), WHEN),
+                "seeking" => ("the keeper walking to it".to_string(), WHEN),
+                "found" => ("found on the keeper's round".to_string(), SPOT_COOL),
+                "taken" => (
+                    format!("taken with the manner: {}", manner_words(&k.manner)),
+                    ODDS_BAD,
+                ),
+                "named" => ("named at the inquest".to_string(), ODDS_BAD),
+                "unknown" => ("by persons unknown".to_string(), theme::TEXT_DIM),
+                s => (s.to_string(), theme::TEXT_DIM),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.add_space(10.0);
+                ui.label(
+                    RichText::new(format!(
+                        "{} by {}",
+                        beast_words(&k.beast),
+                        who_words(&k.who)
+                    ))
+                    .strong()
+                    .color(theme::TEXT),
+                );
+                ui.label(RichText::new(t).color(col));
+                let mut more = format!("at {}", hour_words(k.h.rem_euclid(24.0)));
+                if k.fence {
+                    more += ", in the fence month";
+                }
+                if k.carried {
+                    more += ", carried off";
+                }
+                if !k.saw.is_empty() {
+                    let saw: Vec<String> = k.saw.iter().map(|s| who_words(s)).collect();
+                    more += &format!("; seen by {}", saw.join(", "));
+                }
+                ui.label(RichText::new(more).color(theme::TEXT_DIM));
+            });
+        }
+        // The inquest on a found kill, the last one.
+        if let Some(q) = ch.inquests.last() {
+            ui.separator();
+            let (t, col) = match q.state.as_str() {
+                "set" => (
+                    format!("called for {}", hour_words(q.due_h.rem_euclid(24.0))),
+                    WHEN,
+                ),
+                "summoned" | "gathering" => {
+                    ("the townships gathering at the kill".to_string(), WHEN)
+                }
+                "saying" => ("sitting over the kill".to_string(), SPOT_COOL),
+                _ if !q.named.is_empty() => (format!("{} named", who_words(&q.named)), ODDS_BAD),
+                _ => ("by persons unknown".to_string(), theme::TEXT_DIM),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("The inquest")
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                ui.label(RichText::new(t).strong().color(col));
+            });
+            if !q.townships.is_empty() {
+                let came: Vec<&String> = q
+                    .townships
+                    .iter()
+                    .filter(|t| !q.absent.contains(t))
+                    .collect();
+                let came: Vec<String> = came.into_iter().cloned().collect();
+                ui.label(
+                    RichText::new(format!(
+                        "The townships called: {}{}",
+                        came.join(", "),
+                        if came.is_empty() { "none came" } else { "" }
+                    ))
+                    .color(theme::TEXT),
+                );
+            }
+            if !q.absent.is_empty() {
+                ui.label(
+                    RichText::new(format!(
+                        "Sent nobody: {} (amerced {} chits each)",
+                        q.absent.join(", "),
+                        c.absent_fine
+                    ))
+                    .color(ODDS_BAD),
+                );
+            }
+            if !q.told.is_empty() {
+                let how = match q.told.as_str() {
+                    "trail" => "followed the blood trail to their door",
+                    "bought" => "bought the venison at their back door",
+                    "saw" => "saw it done",
+                    s => s,
+                };
+                ui.label(RichText::new(format!("The player told it: {how}")).color(SPOT_COOL));
+            }
+            if !q.witnesses.is_empty() {
+                let w: Vec<String> = q.witnesses.iter().map(|s| who_words(s)).collect();
+                ui.label(
+                    RichText::new(format!("Who saw it: {}", w.join(", "))).color(theme::TEXT_DIM),
+                );
+            }
+            if q.state == "done" {
+                ui.label(
+                    RichText::new(format!("The flesh to {}, the poor of the chase", c.poor))
+                        .color(theme::TEXT_DIM),
+                );
+            }
+        }
+        // Those attached for the woodmote, the last two.
+        let atts: Vec<_> = ch.attachments.iter().rev().take(2).rev().cloned().collect();
+        for a in atts {
+            ui.separator();
+            let (t, col) = match (a.state.as_str(), a.verdict.as_str()) {
+                ("pledges", _) => (
+                    format!("{} of {} pledges found", a.pledges.len(), a.need),
+                    WHEN,
+                ),
+                ("on_pledges", _) => ("free on pledges till the woodmote".to_string(), SPOT_COOL),
+                ("held", _) => ("held in the lockup till the woodmote".to_string(), ODDS_BAD),
+                ("summoned" | "gathering", _) => {
+                    ("the woodmote gathering under the oak".to_string(), WHEN)
+                }
+                ("saying", _) => ("before the woodmote".to_string(), SPOT_COOL),
+                (_, "amerced") => (
+                    format!(
+                        "amerced {} chits{}",
+                        a.fine,
+                        if a.paid {
+                            ", paid"
+                        } else if a.came {
+                            ""
+                        } else {
+                            ", owed (not come)"
+                        }
+                    ),
+                    ODDS_BAD,
+                ),
+                (_, "cleared") => ("cleared: the lord's leave".to_string(), ODDS_GOOD),
+                (_, "not_proved") => ("not proved".to_string(), ODDS_GOOD),
+                (_, "held") => ("could not pay: held".to_string(), ODDS_BAD),
+                (s, _) => (s.to_string(), theme::TEXT_DIM),
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("Attached: {}", who_words(&a.who)))
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                ui.label(RichText::new(t).strong().color(col));
+            });
+            let nth = match a.offence {
+                1 => "first",
+                2 => "second",
+                3 => "third",
+                _ => "fourth or more",
+            };
+            ui.label(
+                RichText::new(format!(
+                    "{}, {nth} offence, by {}; the woodmote at {}",
+                    manner_words(&a.how),
+                    a.by,
+                    hour_words(a.court_h.rem_euclid(24.0))
+                ))
+                .color(theme::TEXT),
+            );
+            if a.need > 0 || !a.pledges.is_empty() {
+                ui.label(
+                    RichText::new(format!(
+                        "Pledges ({} wanted): {}",
+                        a.need,
+                        if a.pledges.is_empty() {
+                            "nobody yet".to_string()
+                        } else {
+                            a.pledges.join(", ")
+                        }
+                    ))
+                    .color(if a.pledges.len() >= a.need {
+                        ODDS_GOOD
+                    } else {
+                        theme::TEXT_DIM
+                    }),
+                );
+            }
+        }
+        // The lord's leave.
+        for l in ch.leaves.iter().filter(|l| l.left > 0 || l.used > 0) {
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("The lord's leave")
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                ui.label(
+                    RichText::new(if l.told {
+                        "told to the keeper"
+                    } else {
+                        "not told to the keeper"
+                    })
+                    .strong()
+                    .color(if l.told { ODDS_GOOD } else { WHEN }),
+                );
+            });
+            ui.label(
+                RichText::new(format!(
+                    "{} of {} left to take, {} taken",
+                    l.left,
+                    beast_words(&l.beast),
+                    l.used
+                ))
+                .color(theme::TEXT),
+            );
+        }
+        // The poachers, and what the player knows of them.
+        for d in c.poachers.iter() {
+            let k = ch.known.get(&d.who).cloned().unwrap_or_default();
+            let going = ch
+                .poaches
+                .iter()
+                .rev()
+                .find(|p| p.who == d.who)
+                .map(|p| p.state.clone())
+                .unwrap_or_default();
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("{} poaches", d.who))
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                let (t, col) = match going.as_str() {
+                    "going" => ("out to the stand now", WHEN),
+                    "taken" => ("a beast taken, the trail laid", ODDS_BAD),
+                    "home" => ("home with the venison", theme::TEXT_DIM),
+                    _ => ("", theme::TEXT_DIM),
+                };
+                if !t.is_empty() {
+                    ui.label(RichText::new(t).strong().color(col));
+                }
+            });
+            ui.label(
+                RichText::new(format!(
+                    "Every {} days at {}, {} from the stand; sells at {} chits",
+                    d.every,
+                    hour_words(d.hour),
+                    beast_words(&d.beast),
+                    d.sells
+                ))
+                .color(theme::TEXT_DIM),
+            );
+            let mut knows = Vec::new();
+            if k.saw {
+                knows.push("saw them at it".to_string());
+            }
+            if k.trail {
+                knows.push("followed the blood trail to their door".to_string());
+            }
+            if k.bought > 0 {
+                knows.push(format!("bought their venison {} times", k.bought));
+            }
+            if !k.told.is_empty() {
+                knows.push(format!("told {}", k.told));
+            }
+            if !knows.is_empty() {
+                ui.label(
+                    RichText::new(format!("The player {}", knows.join(", "))).color(SPOT_COOL),
+                );
+            }
+        }
+        if !ch.notes.is_empty() {
+            ui.separator();
+            for n in ch.notes.iter().rev().take(4).rev() {
+                ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+            }
+        }
+    });
 }
