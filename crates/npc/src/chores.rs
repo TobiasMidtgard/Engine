@@ -74,6 +74,9 @@ pub const WOOD_IN_100: u64 = 60;
 pub const CHOPS: [u64; 2] = [8, 14];
 pub const CHOP_S: [f64; 2] = [1.7, 2.4];
 pub const GATHER_S: f64 = 2.8;
+/// ... the split pieces in its arms this far into it (s; the animation's `GATHERED`): they go
+/// from round the block then.
+pub const GATHERED_S: f64 = 1.15;
 /// A chore not begun this long after its hour (nobody free) is let go for the day (hours).
 pub const LATE_H: f64 = 0.6;
 /// Getting there: at its place within this (meters), or gives up after this (s).
@@ -274,6 +277,8 @@ pub struct Chores {
     day: u64,
     /// Split pieces lying round each block (home, pieces).
     pub split: HashMap<String, u32>,
+    /// Gathered up off the ground, in the arms (home, pieces).
+    armful: HashMap<String, u32>,
     pub said: Vec<(Entity, DVec3, BarkLine)>,
     pub triggers: Vec<(Entity, &'static str)>,
     left: Vec<Entity>,
@@ -472,8 +477,17 @@ impl Chores {
                     }
                 }
                 Step::Gathering { since } => {
+                    if now - since >= GATHERED_S
+                        && let Some(n) = self.split.remove(&j.home)
+                    {
+                        self.armful.insert(j.home.clone(), n);
+                    }
                     if now - since >= GATHER_S {
-                        let pieces = self.split.remove(&j.home).unwrap_or(0);
+                        let pieces = self
+                            .armful
+                            .remove(&j.home)
+                            .or_else(|| self.split.remove(&j.home))
+                            .unwrap_or(0);
                         events.push(said("firewood", j.who, &j.home, f64::from(pieces)));
                         j.place = yard.door - yard.out * 0.4;
                         j.face = -yard.out;
@@ -489,6 +503,7 @@ impl Chores {
         }
         for &k in gone.iter().rev() {
             let j = self.jobs.remove(k);
+            self.armful.remove(&j.home);
             self.left.push(j.who);
             // One talking with it goes back to its own.
             for o in &mut self.jobs {
