@@ -62,6 +62,7 @@ mod planet;
 mod plaza;
 mod rock_textures;
 mod rocks;
+pub mod roomkit;
 mod route;
 mod scenery;
 mod solids;

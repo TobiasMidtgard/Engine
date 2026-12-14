@@ -15,9 +15,10 @@ use engine_fire::rooms::{FireRoom, Lining};
 
 use showcase::cottage::{self, Cottage, CottageLook, Face, FixedOpening, HouseSpec};
 
-use crate::builder::{Builder, MATTRESS, boards, flags, roof_tiles, stone, timber};
+use crate::builder::{Builder, FurnitureLook, MATTRESS, boards, flags, roof_tiles, stone, timber};
 use crate::lamps::{GATE_LANTERN_LM, HALL_LANTERN_LM, Hook, LitHours, ROOM_LANTERN_LM, lantern};
 use crate::stage::{Site, mat, prop};
+use showcase::furniture::Kind;
 
 /// The yard's middle on the ground, in the farm's frame (world 48, 0, -250).
 pub const HALFBELL: DVec3 = DVec3::new(-77.0, 0.0, -215.0);
@@ -951,18 +952,6 @@ fn bunkhouse(b: &mut Builder) {
             true,
         );
         let _ = bed;
-        b.deco(
-            "halfbell bunk blanket",
-            [x - 0.43, 0.3, z0 + 0.35],
-            [x + 0.43, MATTRESS, z0 + 1.98],
-            StandardMaterial::hex([0x6a4a2a, 0x4a5a4a, 0x5a3a3a][k % 3]).with_roughness(0.95),
-        );
-        b.deco(
-            "halfbell bunk bolster",
-            [x - 0.4, 0.3, z0 + 0.05],
-            [x + 0.4, MATTRESS + 0.08, z0 + 0.35],
-            StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
-        );
         b.spot(
             &format!("halfbell bunk {}", k + 1),
             [x, 0.0, z0 + 1.0],
@@ -989,6 +978,11 @@ fn bunkhouse(b: &mut Builder) {
         timber(),
     );
     b.c.entity(chest).insert((
+        FurnitureLook {
+            kind: Kind::Chest,
+            size: Vec3::new(0.9, 0.5, 0.55),
+            seed: 1,
+        },
         engine_rpg::ItemContainer::with_loot("Chest", "valley_farm_chest"),
         crate::stage::stage_id("halfbell bunkhouse chest"),
         engine::world::Saved,
@@ -1001,6 +995,121 @@ fn bunkhouse(b: &mut Builder) {
         1.0,
         LitHours::household(),
     );
+    bunkhouse_dressing(
+        b,
+        [(x0 + t * 0.5) as f32, x1 as f32],
+        [z0 as f32, z1 as f32],
+        h as f32,
+    );
+}
+
+/// The bunk room's lining and the hands' things: limewash over the walls, board wainscot
+/// behind the bunks, hewn joists under the ceiling, a straw tick, bolster and wool blanket
+/// on each bunk (one folded at the foot), cloaks and hats on the peg rail, boots kicked off
+/// at the bunks' feet, a bucket by the door. `xs`/`zs` the room's inside faces.
+fn bunkhouse_dressing(b: &mut Builder, xs: [f32; 2], zs: [f32; 2], h: f32) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit::{self as rk, WOOLS};
+    use std::f32::consts::FRAC_PI_2;
+    let ([x0, x1], [z0, z1]) = (xs, zs);
+    let (len, span) = (x1 - x0, z1 - z0);
+    // In front of the yard walls' stones, which stand proud of the solid walls.
+    let inset = 0.06;
+    let mut k = Kit::new();
+    // The west wall, from the house end toward the yard wall: its door and window open.
+    let along = |z: f32| z1 - z;
+    k.place(ob::at(Vec3::new(x0 + inset, 0.0, z1), FRAC_PI_2), |k| {
+        rk::limewash(
+            k,
+            span,
+            h,
+            &[
+                [along(-8.6), along(-7.5), 0.0, 2.1],
+                [along(-9.4), along(-10.4), 1.0, 1.9],
+            ]
+            .map(|[a, b2, c, d]| [a.min(b2), a.max(b2), c, d]),
+            0xb0a7_0001,
+        );
+    });
+    // The yard wall behind the bunks, boarded to shoulder height.
+    k.place(ob::at(Vec3::new(x0, 0.0, z0 + inset), 0.0), |k| {
+        rk::limewash(k, len, h, &[], 0xb0a7_0002);
+    });
+    k.place(ob::at(Vec3::new(x0, 0.0, z0 + inset + 0.005), 0.0), |k| {
+        rk::wainscot(k, len, 1.2, 0xb0a7_0003);
+    });
+    k.place(ob::at(Vec3::new(x1 - inset, 0.0, z0), -FRAC_PI_2), |k| {
+        rk::limewash(k, span, h, &[], 0xb0a7_0004);
+    });
+    k.place(ob::at(Vec3::new(x0, h - 0.04, z0), 0.0), |k| {
+        rk::joists(k, len, span, 0.62, 0.15, 0xb0a7_0005);
+    });
+    // Bunk by bunk.
+    let mut pegs = Vec::new();
+    for i in 0..BUNK_COUNT {
+        let x = (HOUSE_X.0 + 0.85 + 1.05 * i as f64) as f32;
+        let seed = 0xb0a7_0100 + i as u64 * 16;
+        let wool = WOOLS[(i * 5 + 1) % WOOLS.len()];
+        let top = MATTRESS as f32;
+        k.place(ob::at(Vec3::new(x, 0.3, z0 + 0.04), 0.0), |k| {
+            rk::straw_tick(k, 0.84, 1.92, top - 0.3, seed);
+        });
+        k.place(ob::at(Vec3::new(x, top - 0.03, z0 + 0.22), 0.0), |k| {
+            rk::bolster(k, 0.74, 0.07);
+        });
+        if i == 2 {
+            // Made up and empty: the blanket folded at the foot.
+            k.place(ob::at(Vec3::new(x, top - 0.01, z0 + 1.62), 0.04), |k| {
+                rk::blanket(k, 0.62, 0.3, 0.05, wool, seed);
+            });
+        } else {
+            k.place(ob::at(Vec3::new(x, top + 0.03, z0 + 0.42), 0.0), |k| {
+                rk::blanket(k, 0.88, 1.56, 0.24, wool, seed);
+            });
+        }
+        if i != 2 && i != 4 {
+            k.place(
+                ob::at(
+                    Vec3::new(x + 0.05 * (i as f32 - 3.5), 0.0, z0 + 2.2),
+                    0.3 * ((i * 7 % 5) as f32 - 2.0),
+                ),
+                |k| rk::boots(k, i % 3 == 1, seed),
+            );
+        }
+        pegs.extend([x - x0 - 0.27, x - x0 + 0.27]);
+        let rail = Vec3::new(x0, 1.64, z0 + 0.1);
+        let peg = |dx: f32| rail + Vec3::new(dx, 0.0, 0.05);
+        if i != 2 {
+            let cloak = WOOLS[(i * 3 + 2) % WOOLS.len()] * 0.9;
+            k.place(ob::at(peg(x - x0 - 0.27), 0.0), |k| {
+                rk::cloak(k, 0.78 + 0.05 * (i % 3) as f32, 0.42, cloak, seed ^ 3);
+            });
+        }
+        if i % 3 == 0 {
+            k.place(ob::at(peg(x - x0 + 0.27), 0.0), |k| {
+                rk::hat(k, 0.17, WOOLS[(i + 1) % WOOLS.len()] * 0.7);
+            });
+        }
+    }
+    k.place(ob::at(Vec3::new(x0, 1.64, z0 + 0.1), 0.0), |k| {
+        rk::pegs(k, &pegs, 0.0);
+    });
+    k.place(ob::at(Vec3::new(x0 + 0.32, 0.06, -8.82), 0.4), |k| {
+        rk::bucket(k, 0.15, 0.3, 0xb0a7_0006);
+    });
+    b.c.spawn((
+        Name::new("halfbell bunkhouse dressing"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// The lockup against the yard's south wall, a stone lean-to like the bunkhouse: a plank door
