@@ -7,7 +7,10 @@ use engine_core::math::Vec3;
 use super::catalog::PartKind;
 use super::engine;
 use super::loft::{Loft, Skin, Station};
-use super::{Attach, CraftDesign, CraftKind, Livery, Part, Symmetry, resolve};
+use super::{
+    Attach, CraftDesign, CraftKind, DECAL_ACCENT, DECAL_PRIMARY, DECAL_SECONDARY, Decal, Livery,
+    Part, Symmetry, resolve,
+};
 
 /// Every preset by name.
 pub fn all() -> Vec<(&'static str, CraftDesign)> {
@@ -279,6 +282,7 @@ pub fn splashdown_capsule() -> CraftDesign {
         ),
         Some(capsule),
     );
+    capsule_marks(&mut d);
     d
 }
 
@@ -1096,6 +1100,7 @@ pub fn prop_plane() -> CraftDesign {
         ),
         Some(cabin),
     );
+    prop_plane_marks(&mut d);
     d
 }
 
@@ -1301,6 +1306,7 @@ pub fn jet_fighter() -> CraftDesign {
         ),
         Some(body),
     );
+    jet_fighter_marks(&mut d);
     d
 }
 
@@ -1492,6 +1498,7 @@ pub fn twin_jet() -> CraftDesign {
         ),
         Some(body),
     );
+    twin_jet_marks(&mut d);
     d
 }
 
@@ -1743,6 +1750,7 @@ pub fn reusable_launcher() -> CraftDesign {
         Some(deck),
     );
     reusable_stages(&mut d, deck, r, 20.5);
+    launcher_marks(&mut d);
     d
 }
 
@@ -2186,6 +2194,182 @@ pub fn missile() -> CraftDesign {
         Some(motor),
     );
     d
+}
+
+// ---------------------------------------------------------------------------------------
+// Markings on the example craft (made-up names and registrations).
+
+/// The `n`th part of a kind (0 first).
+fn nth(d: &CraftDesign, kind: PartKind, n: usize) -> Option<u32> {
+    d.parts
+        .iter()
+        .filter(|p| p.part == kind)
+        .nth(n)
+        .map(|p| p.id)
+}
+
+/// Stick `draft` on part `id` at `off` from its middle (craft frame), shot from the side
+/// `from` (a unit craft direction away from the part), upright along `up`.
+fn mark(d: &mut CraftDesign, id: Option<u32>, off: Vec3, from: Vec3, up: Vec3, draft: &Decal) {
+    let Some(id) = id else {
+        return;
+    };
+    if let Some(c) = d.middle(id) {
+        let landed = d.stick(id, c + off + from * 40.0, -from, up, draft);
+        debug_assert!(landed, "{} missed part {id}", draft.name());
+    }
+}
+
+/// On both sides of the craft (±X).
+fn mark_sides(d: &mut CraftDesign, id: Option<u32>, off: Vec3, draft: &Decal) {
+    for s in [1.0, -1.0] {
+        mark(
+            d,
+            id,
+            Vec3::new(0.0, off.y, off.z),
+            Vec3::X * s,
+            Vec3::Y,
+            draft,
+        );
+    }
+}
+
+const WHITE: u32 = 0xf2f1ec;
+/// The made-up Nordlys colours (flags and roundels of no real country).
+const TEAL: u32 = 0x1f6f78;
+const GOLD: u32 = 0xd8a62a;
+
+fn twin_jet_marks(d: &mut CraftDesign) {
+    let body = nth(d, PartKind::Tube, 0);
+    let tail = nth(d, PartKind::Tube, 1);
+    let fin = d
+        .parts
+        .iter()
+        .find(|p| p.part == PartKind::Wing && p.symmetry == Symmetry::NONE)
+        .map(|p| p.id);
+    mark_sides(
+        d,
+        body,
+        Vec3::new(0.0, 1.12, -2.6),
+        &Decal::text("NORDSKY", 0.7, DECAL_SECONDARY),
+    );
+    mark_sides(
+        d,
+        tail,
+        Vec3::new(0.0, 0.42, -2.4),
+        &Decal::text("LN-NSK", 0.36, DECAL_SECONDARY),
+    );
+    mark_sides(
+        d,
+        fin,
+        Vec3::new(0.0, 0.2, 0.3),
+        &Decal::new(3, 2.3, DECAL_ACCENT, WHITE),
+    );
+}
+
+fn prop_plane_marks(d: &mut CraftDesign) {
+    let cabin = nth(d, PartKind::Fuselage, 0);
+    mark_sides(
+        d,
+        cabin,
+        Vec3::new(0.0, -0.05, -0.2),
+        &Decal::new(5, 0.3, DECAL_ACCENT, DECAL_SECONDARY).stretched(1.9),
+    );
+    mark_sides(
+        d,
+        cabin,
+        Vec3::new(0.0, 0.28, 2.3),
+        &Decal::text("LN-KTA", 0.3, DECAL_SECONDARY),
+    );
+    // The registration under the left wing, read from below, and a bolt on the cowl.
+    let wing = nth(d, PartKind::Wing, 0);
+    mark(
+        d,
+        wing,
+        Vec3::ZERO,
+        Vec3::NEG_Y,
+        Vec3::NEG_Z,
+        &Decal::text("LN-KTA", 0.62, DECAL_SECONDARY),
+    );
+}
+
+fn jet_fighter_marks(d: &mut CraftDesign) {
+    let body = nth(d, PartKind::Fuselage, 0);
+    let wing = nth(d, PartKind::Wing, 0);
+    let fin = d
+        .parts
+        .iter()
+        .find(|p| p.part == PartKind::Wing && p.symmetry == Symmetry::NONE)
+        .map(|p| p.id);
+    let roundel = Decal::new(1, 1.25, TEAL, GOLD);
+    mark(d, wing, Vec3::ZERO, Vec3::Y, Vec3::NEG_Z, &roundel);
+    mark_sides(
+        d,
+        body,
+        Vec3::new(0.0, 0.1, 1.6),
+        &Decal {
+            size: 0.8,
+            ..roundel.clone()
+        },
+    );
+    mark_sides(
+        d,
+        body,
+        Vec3::new(0.0, 0.0, -3.4),
+        &Decal::text("217", 0.42, 0x2a2e33),
+    );
+    mark_sides(
+        d,
+        fin,
+        Vec3::new(0.0, 0.1, 0.2),
+        &Decal::new(8, 1.1, DECAL_ACCENT, DECAL_ACCENT),
+    );
+}
+
+fn launcher_marks(d: &mut CraftDesign) {
+    // Down the side of the booster's tank, and a flag on the upper stage.
+    let tanks: Vec<(u32, f32)> = d
+        .parts
+        .iter()
+        .filter(|p| p.part == PartKind::Tank)
+        .map(|p| (p.id, p.param("length")))
+        .collect();
+    let Some(&(big, _)) = tanks.iter().max_by(|a, b| a.1.total_cmp(&b.1)) else {
+        return;
+    };
+    let name = Decal::text("NORDLYS", 2.4, DECAL_SECONDARY).turned(-90.0);
+    let flag = Decal::new(7, 2.2, TEAL, GOLD);
+    for side in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+        mark(d, Some(big), Vec3::Y * 6.0, side, Vec3::Y, &name);
+    }
+    let upper = tanks
+        .iter()
+        .filter(|t| t.0 != big)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|t| t.0);
+    for side in [Vec3::X, Vec3::NEG_X, Vec3::Z, Vec3::NEG_Z] {
+        mark(d, upper, Vec3::ZERO, side, Vec3::Y, &flag);
+    }
+}
+
+fn capsule_marks(d: &mut CraftDesign) {
+    let pod = nth(d, PartKind::Capsule, 0);
+    mark(
+        d,
+        pod,
+        Vec3::new(0.0, -0.1, 0.0),
+        Vec3::X,
+        Vec3::Y,
+        &Decal::new(7, 0.42, TEAL, GOLD),
+    );
+    mark(
+        d,
+        pod,
+        Vec3::new(0.0, -0.1, 0.0),
+        Vec3::NEG_X,
+        Vec3::Y,
+        &Decal::text("NORDLYS", 0.3, DECAL_PRIMARY),
+    );
 }
 
 #[cfg(test)]

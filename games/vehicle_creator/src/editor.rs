@@ -64,6 +64,12 @@ pub struct Editor {
     /// The bending view: the craft drawn bent under the Structure tab's load case, over a
     /// ghost of its unloaded shape.
     pub bend: bool,
+    /// The marking the next click sticks on the craft (the Part tab's Markings section).
+    pub mark: craft::Decal,
+    /// The next click on the craft sticks `mark` where it lands.
+    pub sticking: bool,
+    /// The marking being edited: its part and index on it.
+    pub mark_sel: Option<(u32, usize)>,
 }
 
 impl Editor {
@@ -98,6 +104,9 @@ impl Editor {
             wiring: std::env::args().any(|a| a == "--wiring"),
             stress: std::env::args().any(|a| a == "--stress"),
             bend: std::env::args().any(|a| a == "--bend"),
+            mark: craft::Decal::text("NORTH", 0.8, craft::DECAL_ACCENT),
+            sticking: false,
+            mark_sel: None,
         };
         e.focus_shape();
         e.refresh();
@@ -351,6 +360,9 @@ impl Editor {
     pub fn select(&mut self, id: u32, add: bool) {
         if self.design.part(id).is_none() {
             return;
+        }
+        if !add && self.mark_sel.is_some_and(|(m, _)| m != id) {
+            self.mark_sel = None;
         }
         if !add {
             self.selected = Some(id);
@@ -662,6 +674,74 @@ impl Editor {
                 }
             }
         });
+    }
+
+    /// Stick the marking where a craft-frame ray first meets a part, upright along `up`;
+    /// it becomes the marking being edited. Whether it landed.
+    pub fn stick_mark(&mut self, origin: Vec3, dir: Vec3, up: Vec3) -> bool {
+        let mut hits: Vec<(f32, usize)> = self
+            .placed
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| hit_part(p, origin, dir).map(|d| (d, i)))
+            .collect();
+        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // The nearest box may be empty space (a wing's): try the next.
+        for (_, i) in hits {
+            let p = self.placed[i].clone();
+            let mut design = self.design.clone();
+            if design.stick_on(&p, origin, dir, up, &self.mark) {
+                let n = design.part(p.source).map_or(0, |q| q.decals.len());
+                self.edit(|d| *d = design);
+                self.select(p.source, false);
+                self.mark_sel = Some((p.source, n.saturating_sub(1)));
+                self.sticking = false;
+                self.note = format!(
+                    "Stuck {} on the {}.",
+                    self.mark.name(),
+                    p.kind.def().name.to_lowercase()
+                );
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Change the marking draft, and the marking being edited with it.
+    pub fn set_mark(&mut self, f: impl Fn(&mut craft::Decal)) {
+        f(&mut self.mark);
+        if let Some((id, i)) = self.mark_sel {
+            self.edit(|d| {
+                if let Some(dc) = d.part_mut(id).and_then(|p| p.decals.get_mut(i)) {
+                    f(dc);
+                }
+            });
+        }
+    }
+
+    /// Edit marking `i` of the selected part (its look becomes the draft's).
+    pub fn pick_mark(&mut self, i: usize) {
+        let Some(p) = self.selected_part() else {
+            return;
+        };
+        if let Some(dc) = p.decals.get(i).cloned() {
+            let id = p.id;
+            self.mark = dc;
+            self.mark_sel = Some((id, i));
+        }
+    }
+
+    /// Take the marking being edited off.
+    pub fn drop_mark(&mut self) {
+        if let Some((id, i)) = self.mark_sel.take() {
+            self.edit(|d| {
+                if let Some(p) = d.part_mut(id)
+                    && i < p.decals.len()
+                {
+                    p.decals.remove(i);
+                }
+            });
+        }
     }
 
     /// Change every selected part.
@@ -1231,6 +1311,13 @@ pub fn pick(
         return;
     };
     let (origin, dir, _) = crate::shape::cursor_ray(px, &window, t, cam, editor.lift);
+    if editor.sticking {
+        let up = t.rotation * Vec3::Y;
+        if !editor.stick_mark(origin, dir, up) {
+            editor.note = "That missed the craft: click on a part.".into();
+        }
+        return;
+    }
     let best = editor
         .placed
         .iter()

@@ -400,6 +400,140 @@ pub struct Part {
     /// A colour of its own (sRGB hex) instead of its livery slot's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<u32>,
+    /// Markings stuck on it: lettering, roundels, stripes ([`Decal`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub decals: Vec<Decal>,
+}
+
+/// Decal shapes, by [`Decal::shape`].
+pub const DECALS: [&str; 10] = [
+    "Lettering",
+    "Roundel",
+    "Star",
+    "Badge",
+    "Chevron",
+    "Cheatline",
+    "Checkers",
+    "Flag",
+    "Bolt",
+    "Arrow",
+];
+
+/// Colour codes a decal can take instead of a hex colour: the part's own paint and the
+/// livery's slots, so markings follow a repaint.
+pub const DECAL_OWN: u32 = 0x000001;
+pub const DECAL_PRIMARY: u32 = 0x000002;
+pub const DECAL_SECONDARY: u32 = 0x000003;
+pub const DECAL_ACCENT: u32 = 0x000004;
+pub const DECAL_TRIM: u32 = 0x000005;
+
+/// A marking stuck on a part: a shape ([`DECALS`]) projected onto the part's surface,
+/// all in the part's own frame (unmirrored), so it moves, turns and mirrors with the part.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Decal {
+    pub shape: u8,
+    /// The words of a lettering decal (A–Z, 0–9, space, - . /).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// The point on the surface it is centred on.
+    pub at: [f32; 3],
+    /// The surface's outward normal there (it is projected along the opposite way).
+    pub normal: [f32; 3],
+    /// Which way is up on the decal (projected flat onto the surface).
+    pub up: [f32; 3],
+    /// Height, m.
+    pub size: f32,
+    /// Width over the shape's usual width.
+    pub stretch: f32,
+    /// Turned about the normal, degrees (anticlockwise seen from outside).
+    pub turn: f32,
+    /// Main and second colour: sRGB hex, or a livery code (`DECAL_PRIMARY`…).
+    pub color: u32,
+    pub color2: u32,
+}
+
+impl Default for Decal {
+    fn default() -> Self {
+        Self {
+            shape: 0,
+            text: String::new(),
+            at: [0.0; 3],
+            normal: [0.0, 0.0, 1.0],
+            up: [0.0, 1.0, 0.0],
+            size: 1.0,
+            stretch: 1.0,
+            turn: 0.0,
+            color: DECAL_ACCENT,
+            color2: DECAL_SECONDARY,
+        }
+    }
+}
+
+impl Decal {
+    /// A shape of `size` metres in `color`, not yet placed.
+    pub fn new(shape: u8, size: f32, color: u32, color2: u32) -> Self {
+        Self {
+            shape,
+            size,
+            color,
+            color2,
+            ..Default::default()
+        }
+    }
+
+    /// Lettering of `size` metres in `color`.
+    pub fn text(text: &str, size: f32, color: u32) -> Self {
+        Self {
+            text: text.to_uppercase(),
+            ..Self::new(0, size, color, color)
+        }
+    }
+
+    pub fn stretched(mut self, k: f32) -> Self {
+        self.stretch = k;
+        self
+    }
+
+    pub fn turned(mut self, deg: f32) -> Self {
+        self.turn = deg;
+        self
+    }
+
+    /// The shape's name, or its words.
+    pub fn name(&self) -> String {
+        if self.shape == 0 && !self.text.is_empty() {
+            format!("\"{}\"", self.text)
+        } else {
+            DECALS
+                .get(self.shape as usize)
+                .copied()
+                .unwrap_or("Marking")
+                .to_string()
+        }
+    }
+
+    /// A stable hash (mesh caches key on it).
+    pub fn hash(&self) -> u64 {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ self.shape as u64;
+        let mut mix = |v: u64| {
+            h ^= v;
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        };
+        for b in self.text.bytes() {
+            mix(b as u64);
+        }
+        for v in self.at.iter().chain(&self.normal).chain(&self.up).chain([
+            &self.size,
+            &self.stretch,
+            &self.turn,
+        ]) {
+            mix(v.to_bits() as u64);
+        }
+        mix(self.color as u64);
+        mix((self.color2 as u64) << 24);
+        h
+    }
 }
 
 fn is_true(b: &bool) -> bool {
@@ -422,6 +556,7 @@ impl Default for Part {
             material: String::new(),
             enabled: true,
             color: None,
+            decals: Vec::new(),
         }
     }
 }
@@ -463,6 +598,9 @@ impl Part {
             _ => None,
         });
         p.enabled = self.enabled;
+        if !self.decals.is_empty() {
+            p.decals = Some(Arc::new(self.decals.clone()));
+        }
         p
     }
 
@@ -483,6 +621,8 @@ pub struct Params {
     pub material: Option<Arc<materials::Material>>,
     /// The part is switched on (see [`Part::enabled`]).
     pub enabled: bool,
+    /// Markings stuck on it ([`Part::decals`]).
+    pub decals: Option<Arc<Vec<Decal>>>,
 }
 
 impl Params {
@@ -498,6 +638,7 @@ impl Params {
             shape: None,
             material: None,
             enabled: true,
+            decals: None,
         }
     }
 
@@ -630,6 +771,49 @@ impl Default for CraftDesign {
 }
 
 impl CraftDesign {
+    /// Stick `draft` on part `id` (its first copy) where a ray in the craft's frame, from
+    /// `origin` along `dir`, meets it, upright along the craft-frame `up`. Copies of the part
+    /// carry it too (mirrored copies read the right way round). Whether it landed.
+    pub fn stick(&mut self, id: u32, origin: Vec3, dir: Vec3, up: Vec3, draft: &Decal) -> bool {
+        let placed = resolve(self);
+        match placed.iter().find(|p| p.source == id && p.copy == 0) {
+            Some(p) => self.stick_on(p, origin, dir, up, draft),
+            None => false,
+        }
+    }
+
+    /// [`Self::stick`] on a resolved part (any copy).
+    pub fn stick_on(
+        &mut self,
+        p: &Placed,
+        origin: Vec3,
+        dir: Vec3,
+        up: Vec3,
+        draft: &Decal,
+    ) -> bool {
+        let o = p.to_local(origin);
+        let dl = p.to_local(origin + dir) - o;
+        let ul = p.to_local(p.position + up) - p.to_local(p.position);
+        let Some(dc) = mesh::decal::place(p.kind, &p.params, o, dl, ul, draft) else {
+            return false;
+        };
+        match self.parts.iter_mut().find(|q| q.id == p.source) {
+            Some(part) => {
+                part.decals.push(dc);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The middle of part `id`'s first copy, craft frame.
+    pub fn middle(&self, id: u32) -> Option<Vec3> {
+        let placed = resolve(self);
+        let p = placed.iter().find(|p| p.source == id && p.copy == 0)?;
+        let (lo, hi) = p.form().bounds();
+        Some(p.to_craft((lo + hi) * 0.5))
+    }
+
     pub fn new(name: &str, kind: CraftKind) -> Self {
         Self {
             name: name.into(),

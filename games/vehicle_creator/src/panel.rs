@@ -15,7 +15,7 @@ use engine_ui::widgets::{self, Slider};
 use engine_ui::{Color, El, Screen, UiData, UiEvent, el, screens};
 use engine_vehicles::craft::catalog::{Category, PartKind};
 use engine_vehicles::craft::loft::{Skin, Station};
-use engine_vehicles::craft::{CraftKind, Livery, Params, Symmetry, engine as power, presets};
+use engine_vehicles::craft::{self, CraftKind, Livery, Params, Symmetry, engine as power, presets};
 use serde_json::{Map, Value};
 
 use crate::editor::Editor;
@@ -75,6 +75,8 @@ pub struct CreatorUi {
     /// The Parts tab's search text, and whether keys type into it.
     pub search: String,
     pub typing: bool,
+    /// Keys type the words of the marking (the Part tab's Markings section).
+    pub typing_mark: bool,
     /// Open part categories (bit per [`Category::ALL`] entry).
     pub(crate) open_cats: u32,
     /// Branches of the craft's part tree folded shut.
@@ -130,6 +132,7 @@ pub fn setup(world: &mut World) {
         structure: crate::structure::StructUi::from_args(),
         search: arg("--search").unwrap_or_default(),
         typing: false,
+        typing_mark: false,
         // The categories a new design most likely needs first.
         open_cats: arg("--open")
             .map(|list| {
@@ -1176,13 +1179,17 @@ pub fn act(world: &mut World, action: &str) {
         }
         if matches!(
             verb,
-            "examples" | "search" | "cat" | "fold" | "sec" | "mstep" | "tstep"
+            "examples" | "search" | "cat" | "fold" | "sec" | "mstep" | "tstep" | "mtype"
         ) {
             let Some(mut ui) = world.get_resource_mut::<CreatorUi>() else {
                 return;
             };
             match verb {
                 "examples" => ui.examples = !ui.examples,
+                "mtype" => {
+                    ui.typing_mark = !ui.typing_mark;
+                    ui.typing = false;
+                }
                 "search" => match arg {
                     "focus" => ui.typing = true,
                     "clear" => {
@@ -1308,6 +1315,65 @@ pub fn act(world: &mut World, action: &str) {
                     ed.edit_sel(|p| p.color = Some(c));
                 }
             }
+            // Markings: the draft (and the marking being edited).
+            "mshape" => {
+                let k: u8 = arg.parse().unwrap_or(0);
+                ed.set_mark(|d| d.shape = k.min(craft::DECALS.len() as u8 - 1));
+            }
+            "mtext" => {
+                let t: String = arg
+                    .to_uppercase()
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric() || " -./".contains(*c))
+                    .take(24)
+                    .collect();
+                ed.set_mark(|d| {
+                    d.shape = 0;
+                    d.text = t.clone();
+                });
+            }
+            "mcol" | "mcol2" => {
+                if let Ok(c) = u32::from_str_radix(arg, 16) {
+                    let second = verb == "mcol2";
+                    ed.set_mark(|d| {
+                        if second {
+                            d.color2 = c;
+                        } else {
+                            d.color = c;
+                        }
+                    });
+                }
+            }
+            "msize" | "mwide" | "mturn" => {
+                let k: f32 = arg.parse().unwrap_or(1.0);
+                match verb {
+                    "msize" => ed.set_mark(|d| d.size = (d.size * k).clamp(0.05, 20.0)),
+                    "mwide" => ed.set_mark(|d| d.stretch = (d.stretch * k).clamp(0.2, 8.0)),
+                    _ => ed.set_mark(|d| d.turn = (d.turn + k + 180.0).rem_euclid(360.0) - 180.0),
+                }
+            }
+            "stick" => {
+                // `stick:ox,oy,oz,dx,dy,dz[,ux,uy,uz]`: a craft-frame ray (scripted shots);
+                // bare: the next click on the craft sticks it.
+                let v: Vec<f32> = arg.split(',').filter_map(|x| x.parse().ok()).collect();
+                if v.len() >= 6 {
+                    let up = if v.len() >= 9 {
+                        Vec3::new(v[6], v[7], v[8])
+                    } else {
+                        Vec3::Y
+                    };
+                    ed.stick_mark(Vec3::new(v[0], v[1], v[2]), Vec3::new(v[3], v[4], v[5]), up);
+                } else {
+                    ed.sticking = !ed.sticking;
+                }
+            }
+            "msel" => {
+                if let Ok(i) = arg.parse() {
+                    ed.pick_mark(i);
+                }
+            }
+            "mnew" => ed.mark_sel = None,
+            "mdrop" => ed.drop_mark(),
             "pattern" => {
                 let size = ed.selected_part().map_or(1.0, |p| {
                     let (lo, hi) =
@@ -1562,6 +1628,24 @@ pub fn act(world: &mut World, action: &str) {
                 }
             }
             _ => {}
+        }
+        // Marking choices the design may not hold yet: the panel shows them.
+        if matches!(
+            verb,
+            "mshape"
+                | "mtext"
+                | "mcol"
+                | "mcol2"
+                | "msize"
+                | "mwide"
+                | "mturn"
+                | "stick"
+                | "msel"
+                | "mnew"
+                | "mdrop"
+        ) && let Some(mut ui) = world.get_resource_mut::<CreatorUi>()
+        {
+            ui.bump();
         }
     }
 }
@@ -1826,6 +1910,45 @@ pub fn keys(world: &mut World) {
         return;
     }
     let ctrl = k.pressed(KeyCode::ControlLeft) || k.pressed(KeyCode::ControlRight);
+    if world
+        .get_resource::<CreatorUi>()
+        .is_some_and(|u| u.typing_mark)
+    {
+        let mut text = world.resource::<Editor>().mark.text.clone();
+        let mut done = false;
+        for key in pressed {
+            match key {
+                KeyCode::Escape | KeyCode::Enter | KeyCode::NumpadEnter => done = true,
+                KeyCode::Backspace => {
+                    text.pop();
+                }
+                KeyCode::Space => text.push(' '),
+                KeyCode::Minus => text.push('-'),
+                KeyCode::Period => text.push('.'),
+                KeyCode::Slash => text.push('/'),
+                other => {
+                    if let Some(c) = key_char(other)
+                        && text.chars().count() < 24
+                    {
+                        text.push(c.to_ascii_uppercase());
+                    }
+                }
+            }
+        }
+        let mut ed = world.resource_mut::<Editor>();
+        if ed.mark.text != text {
+            ed.set_mark(|d| {
+                d.shape = 0;
+                d.text = text.clone();
+            });
+        }
+        let mut ui = world.resource_mut::<CreatorUi>();
+        if done {
+            ui.typing_mark = false;
+        }
+        ui.bump();
+        return;
+    }
     let typing = world.get_resource::<CreatorUi>().is_some_and(|u| u.typing);
     if typing {
         let mut ui = world.resource_mut::<CreatorUi>();

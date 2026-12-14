@@ -1,4 +1,5 @@
-//! Livery decals: stripes and race numbers projected onto a painted body.
+//! Livery decals: stripes and race numbers projected onto a painted body, and markings
+//! (lettering, roundels, stripes, flags) stuck anywhere on any part.
 //!
 //! A decal is a 2D shape given as a signed distance (negative inside) over a rectangle in
 //! a projection plane. Rays cast from the plane along `dir` find the body's surface; each
@@ -490,6 +491,492 @@ pub fn car_livery(
     }
 }
 
+// ---------------------------------------------------------------------------------------
+// Markings stuck on any part ([`crate::craft::Decal`]).
+
+/// Stroke paths of a letter or sign in a box 0.6 wide and 1 tall (origin bottom left);
+/// unknown characters draw nothing.
+fn glyph(c: char) -> Vec<Vec<(f32, f32)>> {
+    let o = vec![
+        (0.15, 0.0),
+        (0.0, 0.2),
+        (0.0, 0.8),
+        (0.15, 1.0),
+        (0.45, 1.0),
+        (0.6, 0.8),
+        (0.6, 0.2),
+        (0.45, 0.0),
+        (0.15, 0.0),
+    ];
+    let p = vec![
+        (0.0, 0.0),
+        (0.0, 1.0),
+        (0.45, 1.0),
+        (0.6, 0.86),
+        (0.6, 0.6),
+        (0.45, 0.46),
+        (0.0, 0.46),
+    ];
+    let c_arc = vec![
+        (0.6, 0.85),
+        (0.45, 1.0),
+        (0.15, 1.0),
+        (0.0, 0.8),
+        (0.0, 0.2),
+        (0.15, 0.0),
+        (0.45, 0.0),
+        (0.6, 0.15),
+    ];
+    match c {
+        '0'..='9' => digit_paths(c as u8 - b'0'),
+        'A' => vec![
+            vec![(0.0, 0.0), (0.3, 1.0), (0.6, 0.0)],
+            vec![(0.1, 0.33), (0.5, 0.33)],
+        ],
+        'B' => vec![vec![
+            (0.0, 0.52),
+            (0.42, 0.52),
+            (0.55, 0.64),
+            (0.55, 0.88),
+            (0.42, 1.0),
+            (0.0, 1.0),
+            (0.0, 0.0),
+            (0.45, 0.0),
+            (0.6, 0.13),
+            (0.6, 0.39),
+            (0.45, 0.52),
+        ]],
+        'C' => vec![c_arc],
+        'D' => vec![vec![
+            (0.0, 0.0),
+            (0.0, 1.0),
+            (0.35, 1.0),
+            (0.6, 0.75),
+            (0.6, 0.25),
+            (0.35, 0.0),
+            (0.0, 0.0),
+        ]],
+        'E' => vec![
+            vec![(0.6, 1.0), (0.0, 1.0), (0.0, 0.0), (0.6, 0.0)],
+            vec![(0.0, 0.52), (0.45, 0.52)],
+        ],
+        'F' => vec![
+            vec![(0.6, 1.0), (0.0, 1.0), (0.0, 0.0)],
+            vec![(0.0, 0.52), (0.45, 0.52)],
+        ],
+        'G' => {
+            let mut g = c_arc;
+            g.extend([(0.6, 0.45), (0.33, 0.45)]);
+            vec![g]
+        }
+        'H' => vec![
+            vec![(0.0, 0.0), (0.0, 1.0)],
+            vec![(0.6, 0.0), (0.6, 1.0)],
+            vec![(0.0, 0.52), (0.6, 0.52)],
+        ],
+        'I' => vec![
+            vec![(0.3, 0.0), (0.3, 1.0)],
+            vec![(0.12, 1.0), (0.48, 1.0)],
+            vec![(0.12, 0.0), (0.48, 0.0)],
+        ],
+        'J' => vec![vec![
+            (0.6, 1.0),
+            (0.6, 0.2),
+            (0.45, 0.0),
+            (0.15, 0.0),
+            (0.0, 0.2),
+        ]],
+        'K' => vec![
+            vec![(0.0, 0.0), (0.0, 1.0)],
+            vec![(0.6, 1.0), (0.0, 0.38)],
+            vec![(0.2, 0.58), (0.6, 0.0)],
+        ],
+        'L' => vec![vec![(0.0, 1.0), (0.0, 0.0), (0.6, 0.0)]],
+        'M' => vec![vec![
+            (0.0, 0.0),
+            (0.0, 1.0),
+            (0.3, 0.42),
+            (0.6, 1.0),
+            (0.6, 0.0),
+        ]],
+        'N' => vec![vec![(0.0, 0.0), (0.0, 1.0), (0.6, 0.0), (0.6, 1.0)]],
+        'O' => vec![o],
+        'P' => vec![p],
+        'Q' => vec![o, vec![(0.36, 0.24), (0.64, -0.06)]],
+        'R' => vec![p, vec![(0.3, 0.46), (0.6, 0.0)]],
+        'S' => vec![vec![
+            (0.6, 0.85),
+            (0.45, 1.0),
+            (0.15, 1.0),
+            (0.0, 0.86),
+            (0.0, 0.66),
+            (0.15, 0.53),
+            (0.45, 0.47),
+            (0.6, 0.34),
+            (0.6, 0.14),
+            (0.45, 0.0),
+            (0.15, 0.0),
+            (0.0, 0.15),
+        ]],
+        'T' => vec![vec![(0.0, 1.0), (0.6, 1.0)], vec![(0.3, 1.0), (0.3, 0.0)]],
+        'U' => vec![vec![
+            (0.0, 1.0),
+            (0.0, 0.2),
+            (0.15, 0.0),
+            (0.45, 0.0),
+            (0.6, 0.2),
+            (0.6, 1.0),
+        ]],
+        'V' => vec![vec![(0.0, 1.0), (0.3, 0.0), (0.6, 1.0)]],
+        'W' => vec![vec![
+            (0.0, 1.0),
+            (0.13, 0.0),
+            (0.3, 0.62),
+            (0.47, 0.0),
+            (0.6, 1.0),
+        ]],
+        'X' => vec![vec![(0.0, 0.0), (0.6, 1.0)], vec![(0.0, 1.0), (0.6, 0.0)]],
+        'Y' => vec![
+            vec![(0.0, 1.0), (0.3, 0.5), (0.6, 1.0)],
+            vec![(0.3, 0.5), (0.3, 0.0)],
+        ],
+        'Z' => vec![vec![(0.0, 1.0), (0.6, 1.0), (0.0, 0.0), (0.6, 0.0)]],
+        '-' => vec![vec![(0.1, 0.5), (0.5, 0.5)]],
+        '.' => vec![vec![(0.28, 0.03), (0.32, 0.03)]],
+        '/' => vec![vec![(0.05, 0.0), (0.55, 1.0)]],
+        _ => Vec::new(),
+    }
+}
+
+/// Lettering `text` one unit tall (capital height) as a signed distance, centred on the
+/// origin; with its width.
+pub fn text_sdf(text: &str) -> (impl Fn(Vec2) -> f32 + use<>, f32) {
+    let chars: Vec<char> = text.to_uppercase().chars().collect();
+    let (w, gap) = (0.6, 0.24);
+    let n = chars.len().max(1) as f32;
+    let total = n * w + (n - 1.0) * gap;
+    let mut segs: Vec<(Vec2, Vec2)> = Vec::new();
+    for (k, ch) in chars.iter().enumerate() {
+        let x0 = -total * 0.5 + k as f32 * (w + gap);
+        for path in glyph(*ch) {
+            for pair in path.windows(2) {
+                let p = |(x, y): (f32, f32)| Vec2::new(x0 + x, y - 0.5);
+                segs.push((p(pair[0]), p(pair[1])));
+            }
+        }
+    }
+    let stroke = 0.09;
+    (
+        move |q: Vec2| {
+            segs.iter()
+                .map(|(a, b)| seg(q, *a, *b))
+                .fold(f32::MAX, f32::min)
+                - stroke
+        },
+        total + 2.0 * stroke,
+    )
+}
+
+/// A five-pointed star of outer radius `r` (inner `r·rf`), point up.
+fn star5(p: Vec2, r: f32, rf: f32) -> f32 {
+    let k1 = Vec2::new(0.809_017, -0.587_785);
+    let k2 = Vec2::new(-k1.x, k1.y);
+    let mut p = Vec2::new(p.x.abs(), p.y);
+    p -= 2.0 * k1.dot(p).max(0.0) * k1;
+    p -= 2.0 * k2.dot(p).max(0.0) * k2;
+    p.x = p.x.abs();
+    p.y -= r;
+    let ba = rf * Vec2::new(-k1.y, k1.x) - Vec2::new(0.0, 1.0);
+    let h = (p.dot(ba) / ba.dot(ba)).clamp(0.0, r);
+    (p - ba * h).length() * (p.y * ba.x - p.x * ba.y).signum()
+}
+
+/// A closed polygon's signed distance (either winding).
+fn polygon(p: Vec2, v: &[Vec2]) -> f32 {
+    let mut d = (p - v[0]).length_squared();
+    let mut s = 1.0;
+    let n = v.len();
+    let mut j = n - 1;
+    for i in 0..n {
+        let e = v[j] - v[i];
+        let w = p - v[i];
+        let b = w - e * (w.dot(e) / e.dot(e)).clamp(0.0, 1.0);
+        d = d.min(b.length_squared());
+        let c = [p.y >= v[i].y, p.y < v[j].y, e.x * w.y > e.y * w.x];
+        if c.iter().all(|x| *x) || c.iter().all(|x| !*x) {
+            s = -s;
+        }
+        j = i;
+    }
+    s * d.sqrt()
+}
+
+fn rect(p: Vec2, lo: Vec2, hi: Vec2) -> f32 {
+    let c = (lo + hi) * 0.5;
+    let h = (hi - lo) * 0.5;
+    let q = (p - c).abs() - h;
+    q.max(Vec2::ZERO).length() + q.x.max(q.y).min(0.0)
+}
+
+type Sdf = Box<dyn Fn(Vec2) -> f32>;
+
+/// White, for the middles of roundels and flags.
+const WHITE: u32 = 0xf2f1ec;
+
+/// A decal shape one unit tall: its width and its colour layers, bottom first.
+pub fn layers(d: &crate::craft::Decal) -> (f32, Vec<(u32, Sdf)>) {
+    let (c1, c2) = (d.color, d.color2);
+    let pts = |v: &[(f32, f32)]| v.iter().map(|&(x, y)| Vec2::new(x, y)).collect::<Vec<_>>();
+    match d.shape {
+        1 => (
+            1.0,
+            vec![
+                (c1, Box::new(|q: Vec2| q.length() - 0.5)),
+                (WHITE, Box::new(|q: Vec2| q.length() - 0.34)),
+                (c2, Box::new(|q: Vec2| q.length() - 0.17)),
+            ],
+        ),
+        2 => (1.0, vec![(c1, Box::new(|q| star5(q, 0.5, 0.42)))]),
+        3 => (
+            1.0,
+            vec![
+                (c1, Box::new(|q: Vec2| q.length() - 0.5)),
+                (c2, Box::new(|q| star5(q, 0.4, 0.42))),
+            ],
+        ),
+        4 => {
+            let segs = [
+                (Vec2::new(-0.48, 0.28), Vec2::new(0.0, -0.22)),
+                (Vec2::new(0.0, -0.22), Vec2::new(0.48, 0.28)),
+            ];
+            (
+                1.1,
+                vec![(
+                    c1,
+                    Box::new(move |q| {
+                        seg(q, segs[0].0, segs[0].1).min(seg(q, segs[1].0, segs[1].1)) - 0.11
+                    }),
+                )],
+            )
+        }
+        5 => {
+            let w = 12.0;
+            (
+                w,
+                vec![
+                    (
+                        c1,
+                        Box::new(move |q| {
+                            rect(q, Vec2::new(-w * 0.5, -0.1), Vec2::new(w * 0.5, 0.5))
+                        }),
+                    ),
+                    (
+                        c2,
+                        Box::new(move |q| {
+                            rect(q, Vec2::new(-w * 0.5, -0.42), Vec2::new(w * 0.5, -0.26))
+                        }),
+                    ),
+                ],
+            )
+        }
+        6 => {
+            let w = 4.0;
+            let outer = move |q: Vec2| rect(q, Vec2::new(-w * 0.5, -0.5), Vec2::new(w * 0.5, 0.5));
+            (
+                w,
+                vec![
+                    (c2, Box::new(outer)),
+                    (
+                        c1,
+                        Box::new(move |q: Vec2| {
+                            let c = (q + Vec2::new(w * 0.5, 0.5)) / 0.5;
+                            let f = c - c.floor() - Vec2::splat(0.5);
+                            let on = (c.x.floor() + c.y.floor()).rem_euclid(2.0) < 0.5;
+                            let edge = (0.5 - f.x.abs()).min(0.5 - f.y.abs()) * 0.5;
+                            (if on { -edge } else { edge }).max(outer(q))
+                        }),
+                    ),
+                ],
+            )
+        }
+        7 => {
+            let (w, t) = (1.5, 0.5);
+            (
+                w,
+                vec![
+                    (
+                        WHITE,
+                        Box::new(move |q| rect(q, Vec2::new(-w * 0.5, -t), Vec2::new(w * 0.5, t))),
+                    ),
+                    (
+                        c1,
+                        Box::new(move |q| rect(q, Vec2::new(-w * 0.5, -t), Vec2::new(-w / 6.0, t))),
+                    ),
+                    (
+                        c2,
+                        Box::new(move |q| rect(q, Vec2::new(w / 6.0, -t), Vec2::new(w * 0.5, t))),
+                    ),
+                ],
+            )
+        }
+        8 => {
+            let v = pts(&[
+                (-0.04, 0.5),
+                (0.22, 0.5),
+                (0.05, 0.1),
+                (0.24, 0.1),
+                (-0.17, -0.5),
+                (-0.02, -0.04),
+                (-0.22, -0.04),
+            ]);
+            (0.6, vec![(c1, Box::new(move |q| polygon(q, &v)))])
+        }
+        9 => {
+            let v = pts(&[
+                (-0.8, 0.17),
+                (0.22, 0.17),
+                (0.22, 0.45),
+                (0.8, 0.0),
+                (0.22, -0.45),
+                (0.22, -0.17),
+                (-0.8, -0.17),
+            ]);
+            (1.6, vec![(c1, Box::new(move |q| polygon(q, &v)))])
+        }
+        _ => {
+            let (f, w) = text_sdf(if d.text.is_empty() { "TEXT" } else { &d.text });
+            (w, vec![(c1, Box::new(f))])
+        }
+    }
+}
+
+/// What markings are stuck on: everything a part draws except glass, lamps, cells and
+/// spinning discs.
+pub fn paint_target(pieces: &[super::parts::Piece]) -> Mesh {
+    use super::materials::Mat;
+    let mut m = Mesh::default();
+    for pc in pieces {
+        if !matches!(
+            pc.mat,
+            Mat::Glass
+                | Mat::CarGlass
+                | Mat::Blur
+                | Mat::Lamp
+                | Mat::TailLamp
+                | Mat::LampLens
+                | Mat::TailLens
+                | Mat::Solar
+        ) {
+            m.merge(&pc.mesh);
+        }
+    }
+    m
+}
+
+/// Project `d` onto `target` (both in the part's frame, mirrored in X when `mirrored`):
+/// one mesh per colour layer, each a little prouder than the one below.
+pub fn stick(target: &Mesh, d: &crate::craft::Decal, mirrored: bool) -> Vec<(u32, Mesh)> {
+    let m = |a: [f32; 3]| {
+        let v = Vec3::from(a);
+        if mirrored {
+            Vec3::new(-v.x, v.y, v.z)
+        } else {
+            v
+        }
+    };
+    let n = m(d.normal).normalize_or(Vec3::Z);
+    let up = m(d.up);
+    let mut v = up - n * up.dot(n);
+    if v.length_squared() < 1e-6 {
+        v = n.any_orthonormal_vector();
+    }
+    let v = v.normalize();
+    let dir = -n;
+    let u = dir.cross(v);
+    let turn = engine_core::math::Quat::from_axis_angle(n, d.turn.to_radians());
+    let (u, v) = (turn * u, turn * v);
+    let size = d.size.max(0.01);
+    let stretch = d.stretch.clamp(0.1, 20.0);
+    let (w, layers) = layers(d);
+    let margin = 0.08 * size;
+    let half = Vec2::new(w * stretch * 0.5 * size + margin, 0.5 * size + margin);
+    let back = size + half.x * 0.3;
+    // Fine enough for a letter's stroke, at most about 200k cells.
+    let mut cell = size / if d.shape == 0 { 40.0 } else { 30.0 };
+    let cells = 4.0 * half.x * half.y / (cell * cell);
+    if cells > 200_000.0 {
+        cell *= (cells / 200_000.0).sqrt();
+    }
+    let lift = (0.002 + 0.004 * size).min(0.02);
+    let at = m(d.at);
+    layers
+        .into_iter()
+        .enumerate()
+        .filter_map(|(k, (color, sdf))| {
+            let pr = Projector {
+                origin: at + n * back,
+                u,
+                v,
+                dir,
+                half,
+                cell,
+                lift: lift * (1.0 + k as f32 * 0.8),
+                min_facing: 0.2,
+            };
+            let mesh = project(target, &pr, |q| {
+                let q = Vec2::new(q.x / (size * stretch), q.y / size);
+                sdf(q) * size
+            });
+            (!mesh.indices.is_empty()).then_some((color, mesh))
+        })
+        .collect()
+}
+
+/// Where a ray from `origin` along `dir` first meets `target`: the point and its normal.
+pub fn aim(target: &Mesh, origin: Vec3, dir: Vec3) -> Option<(Vec3, Vec3)> {
+    let dir = dir.normalize_or(Vec3::NEG_Z);
+    let u = dir.any_orthonormal_vector();
+    let pr = Projector {
+        origin,
+        u,
+        v: dir.cross(u),
+        dir,
+        half: Vec2::splat(0.01),
+        cell: 0.01,
+        lift: 0.0,
+        min_facing: 0.0,
+    };
+    Bins::new(target, &pr).hit(&pr, Vec2::ZERO)
+}
+
+/// A marking `draft` stuck where a ray (in the part's own frame) meets the part, upright
+/// along `up`. `None` when the ray misses it.
+pub fn place(
+    kind: crate::craft::PartKind,
+    params: &crate::craft::Params,
+    origin: Vec3,
+    dir: Vec3,
+    up: Vec3,
+    draft: &crate::craft::Decal,
+) -> Option<crate::craft::Decal> {
+    let paint = super::parts::Paint {
+        own: 1,
+        primary: 2,
+        secondary: 3,
+        accent: 4,
+        trim: 5,
+    };
+    let drawn = super::parts::draw(kind, params, paint, Default::default());
+    let target = paint_target(&drawn.fixed);
+    let (at, n) = aim(&target, origin, dir)?;
+    Some(crate::craft::Decal {
+        at: at.to_array(),
+        normal: n.normalize_or(-dir).to_array(),
+        up: up.to_array(),
+        ..draft.clone()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -539,6 +1026,87 @@ mod tests {
                 })
                 .count();
             assert!(inside > 400, "{n}: {inside}");
+        }
+    }
+
+    #[test]
+    fn every_letter_and_sign_draws() {
+        for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-./".chars() {
+            let (f, w) = text_sdf(&c.to_string());
+            let inside = (0..60)
+                .flat_map(|j| (0..60).map(move |i| (i, j)))
+                .filter(|(i, j)| {
+                    f(Vec2::new(
+                        (*i as f32 / 59.0 - 0.5) * w,
+                        *j as f32 / 59.0 - 0.5,
+                    )) < 0.0
+                })
+                .count();
+            assert!(inside > 30, "{c}: {inside}");
+        }
+    }
+
+    #[test]
+    fn markings_land_on_a_part_and_read_the_right_way_on_its_mirror() {
+        use crate::craft::{Decal, Part, PartKind};
+        let part = Part::new(PartKind::Tube)
+            .with("length", 6.0)
+            .with("radius_top", 1.0)
+            .with("radius_bottom", 1.0);
+        let params = part.all_params();
+        let draft = Decal::text("LN-ABC", 0.5, 0x112233);
+        // From +X toward the axis: it lands on the side, its normal +X.
+        let d = place(
+            PartKind::Tube,
+            &params,
+            Vec3::new(5.0, 0.5, 0.0),
+            Vec3::NEG_X,
+            Vec3::Z,
+            &draft,
+        )
+        .unwrap();
+        assert!((d.at[0] - 1.0).abs() < 0.05, "{:?}", d.at);
+        assert!(d.normal[0] > 0.9);
+        let drawn = super::super::parts::draw(
+            PartKind::Tube,
+            &params,
+            super::super::parts::Paint {
+                own: 1,
+                primary: 2,
+                secondary: 3,
+                accent: 4,
+                trim: 5,
+            },
+            Default::default(),
+        );
+        let target = paint_target(&drawn.fixed);
+        for mirrored in [false, true] {
+            let t = if mirrored {
+                crate::models::aircraft::toolkit::mirrored_x(&target)
+            } else {
+                target.clone()
+            };
+            let out = stick(&t, &d, mirrored);
+            assert_eq!(out.len(), 1);
+            let m = &out[0].1;
+            assert!(m.indices.len() > 300, "{}", m.indices.len());
+            // On the +X side, or the −X side for the mirror.
+            let x: f32 =
+                m.vertices.iter().map(|v| v.position[0]).sum::<f32>() / m.vertices.len() as f32;
+            assert!(if mirrored { x < -0.9 } else { x > 0.9 }, "{x}");
+            // It runs along the tube (Z is up), the words' width long.
+            let (lo, hi) = m.vertices.iter().fold((f32::MAX, f32::MIN), |(lo, hi), v| {
+                (lo.min(v.position[1]), hi.max(v.position[1]))
+            });
+            assert!(hi - lo > 2.0 && hi - lo < 2.8, "{}", hi - lo);
+        }
+        // Every shape lands.
+        for k in 0..crate::craft::DECALS.len() as u8 {
+            let s = Decal {
+                shape: k,
+                ..d.clone()
+            };
+            assert!(!stick(&target, &s, false).is_empty(), "{}", s.name());
         }
     }
 }

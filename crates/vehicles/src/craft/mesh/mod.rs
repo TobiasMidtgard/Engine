@@ -225,8 +225,12 @@ fn mirror_mesh(m: &Mesh) -> Mesh {
 /// Draw (or fetch) a part's pieces, registering their meshes.
 fn cached(world: &mut World, p: &Placed, ctx: Context) -> CachedDrawn {
     let wl = ctx.waterline.map_or(-1, |w| (w * 100.0).round() as i32);
+    let marks = p.params.decals.as_ref().map_or(0, |ds| {
+        ds.iter()
+            .fold(0x9e37_79b9_u64, |h, d| h.rotate_left(13) ^ d.hash())
+    });
     let key = format!(
-        "{}/{}/{:016x}/{}/{}{}/{}-{}",
+        "{}/{}/{:016x}/{}/{}{}/{}-{}/{marks:x}",
         materials::PREFIX,
         p.kind.id(),
         p.params.hash(),
@@ -252,7 +256,22 @@ fn cached(world: &mut World, p: &Placed, ctx: Context) -> CachedDrawn {
     };
     let flip = |m: Mesh| if p.mirrored { mirror_mesh(&m) } else { m };
     let mut out = CachedDrawn::default();
-    for (k, pc) in merge_by_mat(drawn.fixed).into_iter().enumerate() {
+    let mut fixed = drawn.fixed;
+    // Markings, stuck on the drawn (and mirrored) surface so lettering reads on both sides.
+    if let Some(ds) = &p.params.decals {
+        let target = flip(decal::paint_target(&fixed));
+        let mut marks = Vec::new();
+        for d in ds.iter() {
+            for (c, m) in decal::stick(&target, d, p.mirrored) {
+                marks.push(Piece {
+                    mat: Mat::Gloss(c),
+                    mesh: if p.mirrored { mirror_mesh(&m) } else { m },
+                });
+            }
+        }
+        fixed.extend(marks);
+    }
+    for (k, pc) in merge_by_mat(fixed).into_iter().enumerate() {
         out.fixed.push(Cached {
             mat: pc.mat,
             mesh: store(format!("{key}/f{k}"), flip(pc.mesh)),

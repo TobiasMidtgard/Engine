@@ -7,7 +7,7 @@ use engine_ui::style::Align;
 use engine_ui::{Color, El};
 use engine_vehicles::craft::catalog::{CATALOG, Category, PartDef, PartKind};
 use engine_vehicles::craft::geometry::{self, Form};
-use engine_vehicles::craft::{engine as power, mounts, resolve};
+use engine_vehicles::craft::{self, engine as power, mounts, resolve};
 
 use crate::editor::Editor;
 use crate::panel::{
@@ -543,6 +543,19 @@ pub fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
         })));
     }
 
+    // Markings: lettering, roundels, stripes and flags stuck anywhere.
+    if section(
+        ui,
+        &mut out,
+        "Markings",
+        &match p.decals.len() {
+            0 => "none".to_string(),
+            n => format!("{n} on it"),
+        },
+    ) {
+        out.extend(markings(ui, ed, p));
+    }
+
     if let Some(par) = parent {
         let on_ring =
             par.part == PartKind::EngineMount && mounts::ring_index(&p.attach.node).is_some();
@@ -816,6 +829,148 @@ pub fn part_tab(ui: &CreatorUi, ed: &Editor) -> Vec<El> {
             El::button("Later", "vc.stage:1").class("ghost"),
             El::button("Always on", "vc.stage:none").class("ghost"),
         ]));
+    }
+    out
+}
+
+/// The Markings section: pick a shape, its words, colours and size, then click the craft
+/// where it goes; the part's markings below, to change or take off.
+fn markings(ui: &CreatorUi, ed: &Editor, p: &craft::Part) -> Vec<El> {
+    let mut out = Vec::new();
+    let m = &ed.mark;
+    out.push(caption(
+        "Stick lettering, roundels, stripes and flags anywhere on the craft: choose one, \
+         then click where it goes. It is painted onto the surface, follows the part's \
+         curves and is mirrored onto its copies.",
+    ));
+    out.extend(chips(craft::DECALS.iter().enumerate().map(|(i, n)| {
+        (
+            n.to_string(),
+            format!("vc.mshape:{i}"),
+            m.shape as usize == i,
+        )
+    })));
+    if m.shape == 0 {
+        let words = if ui.typing_mark {
+            format!("{}|", m.text)
+        } else if m.text.is_empty() {
+            "Click to type".to_string()
+        } else {
+            m.text.clone()
+        };
+        out.push(
+            El::new()
+                .class("card")
+                .on_click("vc.mtype")
+                .selected(ui.typing_mark)
+                .with_style(|s| {
+                    s.row()
+                        .align_items(Align::Center)
+                        .gap(10.0)
+                        .padding([8.0, 10.0, 8.0, 10.0])
+                })
+                .child(El::text("Words").class("caption").pick_ignore())
+                .child(El::text(words).pick_ignore().with_style(|s| s.grow(1.0))),
+        );
+    }
+    out.push(flow([El::button(
+        if ed.sticking {
+            "Now click the craft where it goes…"
+        } else if ed.mark_sel.is_some() {
+            "Stick another like it"
+        } else {
+            "Stick it on: click the craft"
+        },
+        "vc.stick",
+    )
+    .class("chip")
+    .selected(ed.sticking)]));
+    if !p.decals.is_empty() {
+        out.push(caption("On this part (pick one to change it)"));
+        out.extend(chips(p.decals.iter().enumerate().map(|(i, d)| {
+            (
+                d.name(),
+                format!("vc.msel:{i}"),
+                ed.mark_sel == Some((p.id, i)),
+            )
+        })));
+        if ed.mark_sel.is_some_and(|(id, _)| id == p.id) {
+            out.push(flow([
+                El::button("Take it off", "vc.mdrop").class("ghost"),
+                El::button("Done with it", "vc.mnew").class("ghost"),
+            ]));
+        }
+    }
+    let liv = ed.design.livery;
+    let slots = [
+        craft::DECAL_PRIMARY,
+        craft::DECAL_SECONDARY,
+        craft::DECAL_ACCENT,
+        craft::DECAL_TRIM,
+    ];
+    let shown = |c: u32| match c {
+        craft::DECAL_OWN => liv.slot(p.paint),
+        2..=5 => liv.slot((c - 2) as u8),
+        c => c,
+    };
+    let palette = |verb: &str, now: u32| {
+        flow(
+            slots
+                .iter()
+                .copied()
+                .chain(SWATCHES.iter().copied())
+                .map(|c| {
+                    swatch(shown(c), 24.0, now == c)
+                        .on_click(format!("vc.{verb}:{c:06x}"))
+                        .tooltip(
+                            match c {
+                                craft::DECAL_PRIMARY => "Livery primary".to_string(),
+                                craft::DECAL_SECONDARY => "Livery secondary".to_string(),
+                                craft::DECAL_ACCENT => "Livery accent".to_string(),
+                                craft::DECAL_TRIM => "Livery trim".to_string(),
+                                c => format!("#{c:06x}"),
+                            },
+                            "The marking's colour (livery ones follow a repaint)",
+                        )
+                }),
+        )
+    };
+    out.push(row(
+        "Size",
+        format!(
+            "{:.2} m tall{}{}",
+            m.size,
+            if (m.stretch - 1.0).abs() > 0.01 {
+                format!(", ×{:.2} wide", m.stretch)
+            } else {
+                String::new()
+            },
+            if m.turn.abs() > 0.5 {
+                format!(", turned {:.0}°", m.turn)
+            } else {
+                String::new()
+            }
+        ),
+    ));
+    out.push(flow([
+        El::button("Smaller", "vc.msize:0.8").class("ghost"),
+        El::button("Larger", "vc.msize:1.25").class("ghost"),
+        El::button("Narrower", "vc.mwide:0.8").class("ghost"),
+        El::button("Wider", "vc.mwide:1.25").class("ghost"),
+        El::button("Turn left", "vc.mturn:15").class("ghost"),
+        El::button("Turn right", "vc.mturn:-15").class("ghost"),
+    ]));
+    out.push(caption("Colour"));
+    out.push(palette("mcol", m.color));
+    if matches!(m.shape, 1 | 3 | 5 | 6 | 7) {
+        out.push(caption(match m.shape {
+            1 => "Centre colour",
+            3 => "Star colour",
+            5 => "Pinstripe colour",
+            6 => "Second square colour",
+            _ => "Right-hand colour",
+        }));
+        out.push(palette("mcol2", m.color2));
     }
     out
 }
