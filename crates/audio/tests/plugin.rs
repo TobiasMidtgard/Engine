@@ -5023,3 +5023,52 @@ fn a_dart_trap_is_heard_found_disarmed_and_sprung_near_you_only() {
     heard.sort();
     assert_eq!(heard, ["trap.disarmed", "trap.found", "trap.sprung.hit"]);
 }
+
+#[test]
+fn the_step_is_swept_the_cloth_shaken_and_the_logs_split_near_you() {
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut sweeping = AnimationParams::default();
+    sweeping.set("sweep", 1.0);
+    app.world
+        .spawn((sweeping, Transform::from_xyz(2.0, 0.0, -1.0)));
+    let mut axe = AnimationParams::default();
+    axe.set("axe", 1.0);
+    let chopper = app
+        .world
+        .spawn((axe, Transform::from_xyz(8.0, 0.0, -10.0)))
+        .id();
+    let cook = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(-3.0, 0.0, -2.0),
+        ))
+        .id();
+    app.update();
+    for (who, name) in [(chopper, "chop"), (cook, "chop"), (cook, "shake_cloth")] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+    }
+    let mut heard = Vec::new();
+    for _ in 0..60 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("chores."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    let count = |n: &str| heard.iter().filter(|c| *c == n).count();
+    // A chop without the axe in hand (a cook's) is not the woodpile's.
+    assert_eq!(count("chores.chop"), 1, "{heard:?}");
+    assert_eq!(count("chores.shake"), 1);
+    // Two seconds of sweeping is a few strokes.
+    assert!((2..=4).contains(&count("chores.sweep")), "{heard:?}");
+}

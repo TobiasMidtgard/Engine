@@ -1,0 +1,500 @@
+{
+ "_about": "Chores takes (engine_audio::chores): broom_sweep, cloth_shake, wood_split, log_clunk. Cut by scratchpad chores/cut_chores.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "broom_sweep",
+   "calls": [
+    "broom_sweep"
+   ],
+   "file": "audio/foley/chores/hopesounds_broom_500023.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.35,
+     "end": 0.85,
+     "rms": 0.08586
+    },
+    {
+     "start": 1.25,
+     "end": 1.8,
+     "rms": 0.09871
+    },
+    {
+     "start": 2.2,
+     "end": 2.75,
+     "rms": 0.09687
+    },
+    {
+     "start": 3.15,
+     "end": 3.7,
+     "rms": 0.08607
+    }
+   ]
+  },
+  {
+   "species": "broom_sweep",
+   "calls": [
+    "broom_sweep"
+   ],
+   "file": "audio/foley/chores/klakmart_broom_108276.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 1.85,
+     "end": 2.65,
+     "rms": 0.01089
+    },
+    {
+     "start": 2.7,
+     "end": 3.45,
+     "rms": 0.01043
+    },
+    {
+     "start": 3.9,
+     "end": 4.6,
+     "rms": 0.01152
+    },
+    {
+     "start": 10.9,
+     "end": 11.7,
+     "rms": 0.0137
+    },
+    {
+     "start": 11.9,
+     "end": 12.45,
+     "rms": 0.01385
+    },
+    {
+     "start": 12.8,
+     "end": 13.4,
+     "rms": 0.01213
+    },
+    {
+     "start": 13.7,
+     "end": 14.35,
+     "rms": 0.01284
+    },
+    {
+     "start": 14.7,
+     "end": 15.35,
+     "rms": 0.01369
+    },
+    {
+     "start": 15.6,
+     "end": 16.35,
+     "rms": 0.01252
+    }
+   ]
+  },
+  {
+   "species": "broom_sweep",
+   "calls": [
+    "broom_sweep"
+   ],
+   "file": "audio/foley/chores/freqman_broom_20286.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 10.75,
+     "end": 11.3,
+     "rms": 0.04557
+    },
+    {
+     "start": 11.45,
+     "end": 12.1,
+     "rms": 0.04048
+    }
+   ]
+  },
+  {
+   "species": "broom_sweep",
+   "calls": [
+    "broom_sweep"
+   ],
+   "file": "audio/foley/chores/klankbeeld_broom_335190.ogg",
+   "highpass_hz": 250.0,
+   "cuts": [
+    {
+     "start": 1.6,
+     "end": 2.1,
+     "rms": 0.00961
+    },
+    {
+     "start": 8.35,
+     "end": 8.9,
+     "rms": 0.00723
+    },
+    {
+     "start": 10.7,
+     "end": 11.2,
+     "rms": 0.00618
+    }
+   ]
+  },
+  {
+   "species": "wood_split",
+   "calls": [
+    "wood_split"
+   ],
+   "file": "audio/foley/chores/benboncan_split_64397.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.75,
+     "end": 2.9,
+     "rms": 0.04245
+    },
+    {
+     "start": 4.0,
+     "end": 5.15,
+     "rms": 0.04516
+    },
+    {
+     "start": 11.8,
+     "end": 12.95,
+     "rms": 0.04704
+    },
+    {
+     "start": 14.45,
+     "end": 15.6,
+     "rms": 0.04907
+    },
+    {
+     "start": 16.65,
+     "end": 17.8,
+     "rms": 0.03834
+    },
+    {
+     "start": 20.1,
+     "end": 21.25,
+     "rms": 0.03932
+    },
+    {
+     "start": 23.95,
+     "end": 25.1,
+     "rms": 0.04912
+    },
+    {
+     "start": 28.5,
+     "end": 29.65,
+     "rms": 0.03779
+    },
+    {
+     "start": 42.85,
+     "end": 44.0,
+     "rms": 0.05567
+    },
+    {
+     "start": 50.5,
+     "end": 51.65,
+     "rms": 0.05742
+    }
+   ]
+  },
+  {
+   "species": "wood_split",
+   "calls": [
+    "wood_split"
+   ],
+   "file": "audio/foley/chores/cgeffex_split_158972.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 1.6,
+     "rms": 0.04861
+    },
+    {
+     "start": 2.8,
+     "end": 3.9,
+     "rms": 0.02882
+    }
+   ]
+  },
+  {
+   "species": "wood_split",
+   "calls": [
+    "wood_split"
+   ],
+   "file": "audio/foley/chores/felixblume_split_378879.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 4.65,
+     "end": 5.8,
+     "rms": 0.02251
+    },
+    {
+     "start": 12.2,
+     "end": 13.35,
+     "rms": 0.02185
+    },
+    {
+     "start": 18.65,
+     "end": 19.8,
+     "rms": 0.02794
+    },
+    {
+     "start": 26.5,
+     "end": 27.65,
+     "rms": 0.02578
+    },
+    {
+     "start": 31.3,
+     "end": 32.45,
+     "rms": 0.02292
+    },
+    {
+     "start": 36.3,
+     "end": 37.45,
+     "rms": 0.01841
+    },
+    {
+     "start": 38.75,
+     "end": 39.9,
+     "rms": 0.02329
+    }
+   ]
+  },
+  {
+   "species": "log_clunk",
+   "calls": [
+    "log_clunk"
+   ],
+   "file": "audio/foley/chores/benboncan_logs_64100.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 3.0,
+     "end": 3.55,
+     "rms": 0.03428
+    },
+    {
+     "start": 6.2,
+     "end": 6.75,
+     "rms": 0.02362
+    },
+    {
+     "start": 9.25,
+     "end": 9.8,
+     "rms": 0.04874
+    },
+    {
+     "start": 12.65,
+     "end": 13.2,
+     "rms": 0.06884
+    },
+    {
+     "start": 15.5,
+     "end": 16.05,
+     "rms": 0.04373
+    },
+    {
+     "start": 19.15,
+     "end": 19.7,
+     "rms": 0.04449
+    },
+    {
+     "start": 25.1,
+     "end": 25.65,
+     "rms": 0.02151
+    },
+    {
+     "start": 28.7,
+     "end": 29.25,
+     "rms": 0.04257
+    },
+    {
+     "start": 32.0,
+     "end": 32.55,
+     "rms": 0.04803
+    },
+    {
+     "start": 35.45,
+     "end": 36.0,
+     "rms": 0.04458
+    },
+    {
+     "start": 38.4,
+     "end": 38.95,
+     "rms": 0.0397
+    }
+   ]
+  },
+  {
+   "species": "log_clunk",
+   "calls": [
+    "log_clunk"
+   ],
+   "file": "audio/foley/chores/herbertboland_logs_33209.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 1.1,
+     "rms": 0.13829
+    },
+    {
+     "start": 2.35,
+     "end": 2.95,
+     "rms": 0.22946
+    },
+    {
+     "start": 4.15,
+     "end": 4.75,
+     "rms": 0.25843
+    },
+    {
+     "start": 5.7,
+     "end": 6.3,
+     "rms": 0.22927
+    },
+    {
+     "start": 8.5,
+     "end": 9.1,
+     "rms": 0.16514
+    },
+    {
+     "start": 11.4,
+     "end": 12.0,
+     "rms": 0.20929
+    }
+   ]
+  },
+  {
+   "species": "log_clunk",
+   "calls": [
+    "log_clunk"
+   ],
+   "file": "audio/foley/chores/zetenyzpx_logs_575904.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.1,
+     "end": 1.6,
+     "rms": 0.01793
+    },
+    {
+     "start": 1.7,
+     "end": 2.2,
+     "rms": 0.02522
+    },
+    {
+     "start": 2.35,
+     "end": 2.85,
+     "rms": 0.03324
+    }
+   ]
+  },
+  {
+   "species": "log_clunk",
+   "calls": [
+    "log_clunk"
+   ],
+   "file": "audio/foley/chores/michorvath_logs_269717.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 0.95,
+     "rms": 0.01371
+    }
+   ]
+  },
+  {
+   "species": "cloth_shake",
+   "calls": [
+    "cloth_shake"
+   ],
+   "file": "audio/foley/chores/sauron974_cloth_188733.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 0.8,
+     "rms": 0.01995
+    },
+    {
+     "start": 2.05,
+     "end": 2.6,
+     "rms": 0.02582
+    },
+    {
+     "start": 3.95,
+     "end": 4.65,
+     "rms": 0.02771
+    },
+    {
+     "start": 11.3,
+     "end": 11.85,
+     "rms": 0.02055
+    },
+    {
+     "start": 14.6,
+     "end": 15.2,
+     "rms": 0.02637
+    },
+    {
+     "start": 16.75,
+     "end": 17.35,
+     "rms": 0.02595
+    },
+    {
+     "start": 25.15,
+     "end": 25.75,
+     "rms": 0.03134
+    }
+   ]
+  },
+  {
+   "species": "cloth_shake",
+   "calls": [
+    "cloth_shake"
+   ],
+   "file": "audio/foley/chores/kyles_cloth_637534.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.15,
+     "end": 1.75,
+     "rms": 0.04634
+    }
+   ]
+  },
+  {
+   "species": "cloth_shake",
+   "calls": [
+    "cloth_shake"
+   ],
+   "file": "audio/foley/chores/earthbound_cloth_57279.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.6,
+     "end": 1.95,
+     "rms": 0.02213
+    },
+    {
+     "start": 2.45,
+     "end": 2.8,
+     "rms": 0.02376
+    },
+    {
+     "start": 9.0,
+     "end": 9.55,
+     "rms": 0.0412
+    },
+    {
+     "start": 19.4,
+     "end": 19.8,
+     "rms": 0.04072
+    },
+    {
+     "start": 21.45,
+     "end": 21.9,
+     "rms": 0.04684
+    }
+   ]
+  }
+ ]
+}

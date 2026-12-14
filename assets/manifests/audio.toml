@@ -4873,3 +4873,129 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/Hope-Sounds/sounds/499679/"
 author = "Hope-Sounds"
 # Roofs (pigeons): Doves taking off, flying and landing.
+
+[[file]]
+path = "audio/foley/chores/klakmart_broom_108276.ogg"
+url = "https://cdn.freesound.org/previews/108/108276_179679-hq.ogg"
+sha256 = "f60fa937e829a535372a94f067b0dbd0fe58743a6150e777efc3b645c0863275"
+license = "CC0-1.0"
+source = "https://freesound.org/people/klakmart/sounds/108276/"
+author = "klakmart"
+# Chores (broom): A wide broom sweeping a concrete floor.
+
+[[file]]
+path = "audio/foley/chores/freqman_broom_20286.ogg"
+url = "https://cdn.freesound.org/previews/20/20286_92661-hq.ogg"
+sha256 = "cadb99af6cae9ae2719f5b03f53b012d68dfc6c6e0fc7b3bb4296aab4ecb8576"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/FreqMan/sounds/20286/"
+author = "FreqMan"
+# Chores (broom): A push broom sweeping across concrete.
+
+[[file]]
+path = "audio/foley/chores/hopesounds_broom_500023.ogg"
+url = "https://cdn.freesound.org/previews/500/500023_10779689-hq.ogg"
+sha256 = "9ae33b812dc243a9c6ea61e23743524fc0613b170727340554b0defd416edfbb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Hope-Sounds/sounds/500023/"
+author = "Hope-Sounds"
+# Chores (broom): A few broom strokes on a floor.
+
+[[file]]
+path = "audio/foley/chores/klankbeeld_broom_335190.ogg"
+url = "https://cdn.freesound.org/previews/335/335190_1648170-hq.ogg"
+sha256 = "591a13c4e12a2e0b67607c32747110b964d277f325cf402b48e5d56b29863ed6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/klankbeeld/sounds/335190/"
+author = "klankbeeld"
+# Chores (broom): A neighbour sweeping the doorstep in a village garden in Rossum.
+
+[[file]]
+path = "audio/foley/chores/benboncan_split_64397.ogg"
+url = "https://cdn.freesound.org/previews/64/64397_634166-hq.ogg"
+sha256 = "798a84641bab6ec793954d0454beda6f37e432daccb80bd7e450a8248900cd06"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/64397/"
+author = "Benboncan"
+# Chores (split): Two people splitting hardwood firewood with axe and maul.
+
+[[file]]
+path = "audio/foley/chores/cgeffex_split_158972.ogg"
+url = "https://cdn.freesound.org/previews/158/158972_1386366-hq.ogg"
+sha256 = "464c6667bfd5e7ba9232cd6182eba2e4a003773cbe7a8901125195b33f41a0d3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/CGEffex/sounds/158972/"
+author = "CGEffex"
+# Chores (split): A hardwood log split with a heavy axe.
+
+[[file]]
+path = "audio/foley/chores/felixblume_split_378879.ogg"
+url = "https://cdn.freesound.org/previews/378/378879_1661766-hq.ogg"
+sha256 = "a6e6da8db60d6a6e60c3bf1155e3333e3bdfb812b88878a330b4e53e1eef86cf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/felix.blume/sounds/378879/"
+author = "felix.blume"
+# Chores (split): Cutting a log with an axe outdoors in Patagonia, wood falling.
+
+[[file]]
+path = "audio/foley/chores/benboncan_logs_64100.ogg"
+url = "https://cdn.freesound.org/previews/64/64100_634166-hq.ogg"
+sha256 = "89ce823179dfd3fa50912bd7c49d80bb6740c83df8c69bba3d835ac6c63a1f1d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/64100/"
+author = "Benboncan"
+# Chores (logs): Dry spruce firewood being stacked.
+
+[[file]]
+path = "audio/foley/chores/herbertboland_logs_33209.ogg"
+url = "https://cdn.freesound.org/previews/33/33209_129090-hq.ogg"
+sha256 = "7af6af0d7b92b0c80f259f24a18764307d49c73d68a7ec5934659724c7ca7b61"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/HerbertBoland/sounds/33209/"
+author = "HerbertBoland"
+# Chores (logs): Logs thrown onto a small pile.
+
+[[file]]
+path = "audio/foley/chores/zetenyzpx_logs_575904.ogg"
+url = "https://cdn.freesound.org/previews/575/575904_3036029-hq.ogg"
+sha256 = "7147ffd25179658a27897c76ffacdd7d6b21423af05e284f9bf2b4a4ac19b5d9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/zeteny_zpx/sounds/575904/"
+author = "zeteny_zpx"
+# Chores (logs): Logs thrown onto other logs.
+
+[[file]]
+path = "audio/foley/chores/michorvath_logs_269717.ogg"
+url = "https://cdn.freesound.org/previews/269/269717_3094998-hq.ogg"
+sha256 = "8a8eacba68fd3336ec8b2d212f6d3e96d7e9cb7d5de41806460aa5f6d50836b5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/michorvath/sounds/269717/"
+author = "michorvath"
+# Chores (logs): A small armful of logs set down.
+
+[[file]]
+path = "audio/foley/chores/sauron974_cloth_188733.ogg"
+url = "https://cdn.freesound.org/previews/188/188733_152878-hq.ogg"
+sha256 = "5e8ffe388283652cea52d144787face966433efa3ca8fbc6c368188d2a1c6afc"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Sauron974/sounds/188733/"
+author = "Sauron974"
+# Chores (cloth): A cotton bedsheet flapped quickly into the air.
+
+[[file]]
+path = "audio/foley/chores/kyles_cloth_637534.ogg"
+url = "https://cdn.freesound.org/previews/637/637534_612689-hq.ogg"
+sha256 = "446703a5e3c7ea401c9525abd376e4819f4aa69050f207258fd08ca94e4d3816"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/637534/"
+author = "kyles"
+# Chores (cloth): A sheet or blanket thrown out and unfurled with a flap.
+
+[[file]]
+path = "audio/foley/chores/earthbound_cloth_57279.ogg"
+url = "https://cdn.freesound.org/previews/57/57279_271153-hq.ogg"
+sha256 = "edc4bff1d7805c98057dde3a25ffe168564fa02f4aefe9a50279bdfdb5b69577"
+license = "CC0-1.0"
+source = "https://freesound.org/people/_earthbound_/sounds/57279/"
+author = "_earthbound_"
+# Chores (cloth): A shirt flapped, snapped and whipped.

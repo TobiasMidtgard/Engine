@@ -13,6 +13,7 @@ pub mod belongings;
 pub mod blaze;
 pub mod buskers;
 pub mod carried;
+pub mod chores;
 #[cfg(test)]
 mod clips;
 pub mod combat;
@@ -179,6 +180,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<underground::Underground>()
             .init_resource::<winded::Winded>()
             .init_resource::<roofs::RoofSounds>()
+            .init_resource::<chores::ChoreSounds>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -330,6 +332,7 @@ impl Plugin for AudioPlugin {
                                     winded::winded_sounds,
                                     roofs::roof_sounds,
                                     traps::trap_sounds,
+                                    chores::chore_sounds,
                                 ),
                             ),
                         ),
@@ -622,6 +625,8 @@ pub struct AudioSettings {
     pub roofs: bool,
     /// The RPG's dungeon traps found, disarmed and sprung (`traps.rs`).
     pub traps: bool,
+    /// Sweeping, shaking the cloth and splitting firewood out of doors (`chores.rs`).
+    pub chores: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -718,6 +723,7 @@ impl Default for AudioSettings {
             winded: true,
             roofs: true,
             traps: true,
+            chores: true,
             shots: true,
             combat: true,
             woods: true,
