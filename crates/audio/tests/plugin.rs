@@ -4807,3 +4807,54 @@ fn the_pie_man_rings_and_a_sale_is_served_and_paid_near_you() {
     heard.sort();
     assert_eq!(heard, ["hawker.bell", "hawker.paid", "hawker.serve.pies"]);
 }
+
+#[test]
+fn a_sprint_leaves_you_breathing_hard_until_you_get_your_wind_back() {
+    use engine_world::{LocomotionMode, LocomotionState};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 3.0)));
+    let runner = app
+        .world
+        .spawn((
+            LocomotionState {
+                mode: LocomotionMode::Sprint,
+                ..Default::default()
+            },
+            Transform::from_xyz(0.0, 0.0, 0.0),
+        ))
+        .id();
+    // Someone sprinting across the square is not you.
+    app.world.spawn((
+        LocomotionState {
+            mode: LocomotionMode::Sprint,
+            ..Default::default()
+        },
+        Transform::from_xyz(40.0, 0.0, 0.0),
+    ));
+    let heard = |app: &mut App, secs: f32| -> Vec<String> {
+        let mut all = Vec::new();
+        for _ in 0..(secs * 30.0) as usize {
+            app.update();
+            all.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("winded."))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        all
+    };
+    // The first seconds of a sprint are easy.
+    assert!(heard(&mut app, 3.0).is_empty());
+    let running = heard(&mut app, 9.0);
+    assert!(running.len() >= 3, "{running:?}");
+    assert!(running.iter().all(|c| c == "winded.breath"));
+    app.world.get_mut::<LocomotionState>(runner).unwrap().mode = LocomotionMode::Idle;
+    let resting = heard(&mut app, 25.0);
+    let breaths = resting.iter().filter(|c| *c == "winded.breath").count();
+    assert!(breaths >= 3, "still blowing a while: {resting:?}");
+    assert_eq!(resting.last().map(String::as_str), Some("winded.recover"));
+    assert!(heard(&mut app, 10.0).is_empty(), "and then quiet");
+}

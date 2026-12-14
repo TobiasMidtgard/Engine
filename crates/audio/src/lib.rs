@@ -88,6 +88,7 @@ mod water;
 pub mod wav;
 pub mod wedding;
 pub mod well;
+pub mod winded;
 pub mod wolves;
 pub mod woods;
 pub mod work;
@@ -174,6 +175,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<farmyard::Farmyard>()
             .init_resource::<town_dog::TownDogSounds>()
             .init_resource::<underground::Underground>()
+            .init_resource::<winded::Winded>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -322,6 +324,7 @@ impl Plugin for AudioPlugin {
                                     town_dog::town_dog_sounds,
                                     underground::underground_sounds,
                                     hawkers::hawker_sounds,
+                                    winded::winded_sounds,
                                 ),
                             ),
                         ),
@@ -608,6 +611,8 @@ pub struct AudioSettings {
     /// Street hawkers: the pie-man's bell, milk dipped and poured, a pie lifted from the tray,
     /// the pennies paid (`hawkers.rs`, from the NPC AI's `hawk` and `buy` story events).
     pub hawkers: bool,
+    /// The player out of breath after a sprint, a climb or a swim (`winded.rs`).
+    pub winded: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -701,6 +706,7 @@ impl Default for AudioSettings {
             dogs: true,
             underground: true,
             hawkers: true,
+            winded: true,
             shots: true,
             combat: true,
             woods: true,

@@ -4729,3 +4729,48 @@ source = "https://freesound.org/people/Benboncan/sounds/60085/"
 author = "Benboncan"
 # Underground (grit): Rock knocked loose in an abandoned lead mine, a short slide of rubble.
 
+
+[[file]]
+path = "audio/foley/winded/movethemoon_winded_m_205526.ogg"
+url = "https://cdn.freesound.org/previews/205/205526_1789045-hq.ogg"
+sha256 = "3362c0c99b4ad6dbb29874590560153a7c3dbfb417f700e7f79f49729276d470"
+license = "CC0-1.0"
+source = "https://freesound.org/people/movethemoon/sounds/205526/"
+author = "movethemoon"
+# Winded (winded_m): A man breathing heavily after climbing stairs.
+
+[[file]]
+path = "audio/foley/winded/darranambler_winded_m_321669.ogg"
+url = "https://cdn.freesound.org/previews/321/321669_4317299-hq.ogg"
+sha256 = "b3ba8744b80e6c275fde5b5f86d71513186a685bb50140a6e2106ee0a2e36bb7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/darranambler/sounds/321669/"
+author = "darranambler"
+# Winded (winded_m): A young man breathing heavily after running, close mic.
+
+[[file]]
+path = "audio/foley/winded/nicklas3799_winded_m_467369.ogg"
+url = "https://cdn.freesound.org/previews/467/467369_8477872-hq.ogg"
+sha256 = "4cc12f52159d679b8a00d8c907ebabfa34a4e07bf71aabaaeb15fc509d067b5c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/nicklas3799/sounds/467369/"
+author = "nicklas3799"
+# Winded (winded_m): A man panting heavily as if after running.
+
+[[file]]
+path = "audio/foley/winded/owlstorm_winded_f_151206.ogg"
+url = "https://cdn.freesound.org/previews/151/151206_140737-hq.ogg"
+sha256 = "7a88483423a5a8bdbc97fbc8fbadc1d5abbc4545c87b9af363ba62df71435129"
+license = "CC0-1.0"
+source = "https://freesound.org/people/OwlStorm/sounds/151206/"
+author = "OwlStorm"
+# Winded (winded_f): A woman huffing and puffing after exercise.
+
+[[file]]
+path = "audio/foley/winded/owlstorm_winded_f_151215.ogg"
+url = "https://cdn.freesound.org/previews/151/151215_140737-hq.ogg"
+sha256 = "297f52f887c4def021df43a00119cbf3f44415f4d0190bced68c3b82071a84c0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/OwlStorm/sounds/151215/"
+author = "OwlStorm"
+# Winded (winded_f): The same woman out of breath, a second take.
