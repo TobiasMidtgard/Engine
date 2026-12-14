@@ -391,6 +391,7 @@ pub mod standing;
 pub mod state_board;
 pub mod states;
 pub mod story;
+pub mod stranger;
 pub mod sweep;
 pub mod testing;
 pub mod translate;
@@ -738,6 +739,7 @@ impl Plugin for ScriptPlugin {
         fair::register(app);
         guild::register(app);
         chase::register(app);
+        stranger::register(app);
         standing::register(app);
     }
 }

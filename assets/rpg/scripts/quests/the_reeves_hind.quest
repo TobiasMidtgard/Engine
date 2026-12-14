@@ -1,0 +1,52 @@
+{
+  "id": "the_reeves_hind",
+  "title": "The Reeve's Hind",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The washed-out recruit's arrival (the RPG's origins, ask A): three days on the road from Orravell with a training bow and nothing to eat, at dawn in the Reeve's Chase with a hind grazing ahead. The deer are the reeve's, and nobody here knows the recruit: a stranger finds nobody to stand pledge at the woodmote (chase.rs, Round 58; stranger.rs, Round 59). Spare the hind and tell the keeper you're starving, and the keeper may take you in instead.",
+  "start_when": "$origin == \"washed_out_recruit\"",
+  "from_game": {
+    "chase_judged_player": "chase.rs: the woodmote's word on the player: amerced, held, cleared, not_proved"
+  },
+  "start": "hungry",
+  "stages": [
+    {
+      "id": "hungry",
+      "log": "STAND-IN. Three days on the road from Orravell and nothing to eat. There's a hind ahead in the trees. These are someone's woods.",
+      "objectives": [
+        { "text": "Eat, somehow", "done_when": "$chase_attached_player == true or ($stranger_host or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "attached", "when": "$chase_attached_player == true" },
+        { "to": "taken_in", "when": "($stranger_host or \"\") != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "attached",
+      "log": "STAND-IN. The keeper caught me with the reeve's hind. The woodmote sits at noon under the oak, and I need people to stand pledge for me. Nobody here knows me.",
+      "objectives": [
+        { "text": "Find pledges, or answer at the woodmote", "at": "reeves_chase.oak", "done_when": "($chase_judged_player or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "judged", "when": "($chase_judged_player or \"\") != \"\"" }
+      ],
+      "position": [420, -120]
+    },
+    {
+      "id": "taken_in",
+      "log": "STAND-IN. I left the hind be and told the keeper I was starving. The keeper fed me, says I can sleep at the keeper's lodge, and will answer for me to the reeve.",
+      "objectives": [
+        { "text": "Be received at the cross at noon", "at": "village.cross", "done_when": "$stranger_received == 1" }
+      ],
+      "next": [
+        { "to": "received", "when": "$stranger_received == 1" }
+      ],
+      "position": [420, 120]
+    },
+    { "id": "judged", "complete": true, "log": "STAND-IN. The woodmote has judged me. No one loses life or limb for venison here, it seems, but the Valley knows my face now.", "position": [840, -120] },
+    { "id": "received", "complete": true, "log": "STAND-IN. The reeve received me at the cross with the keeper standing by. I'm of the Valley now.", "position": [840, 120] }
+  ],
+  "rewards": { "xp": 25 },
+  "track": true
+}

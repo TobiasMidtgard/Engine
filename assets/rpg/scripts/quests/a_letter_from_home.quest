@@ -1,0 +1,28 @@
+{
+  "id": "a_letter_from_home",
+  "title": "A Letter from Home",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The RPG's keepsake letter (its ask D): carried unopened since the hero left home, opened at last. What it says depends on the origin; Imke Dunmore's caravan carries an answer south to the Chartered Road for two chits (stranger.rs, Round 59).",
+  "start_on": { "event": "letter_home" },
+  "from_game": {
+    "letter_sent": "stranger.rs: the answer sent home with the caravan (story.stranger letter_send)"
+  },
+  "start": "read",
+  "stages": [
+    {
+      "id": "read",
+      "log": "STAND-IN. The letter came from {home}, in the hand of {writer}: \"{says}\"",
+      "objectives": [
+        { "text": "Send an answer home with the Halfbell caravan", "done_when": "($letter_sent or false) == true" }
+      ],
+      "next": [
+        { "to": "answered", "when": "($letter_sent or false) == true" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "answered", "complete": true, "log": "STAND-IN. Imke Dunmore's caravan took my answer south, for two chits. Whoever wrote will know I'm alive.", "position": [420, 0] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

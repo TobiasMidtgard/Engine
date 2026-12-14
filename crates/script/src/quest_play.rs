@@ -84,6 +84,10 @@ pub fn save_state(world: &World) -> Json {
         .get_resource::<crate::chase::Chase>()
         .cloned()
         .unwrap_or_default();
+    let strangers = world
+        .get_resource::<crate::stranger::Strangers>()
+        .cloned()
+        .unwrap_or_default();
     json!({
         "facts": facts,
         "quests": { "runs": runs, "hours": hours, "ahead": ahead },
@@ -98,6 +102,7 @@ pub fn save_state(world: &World) -> Json {
         "fair": fair,
         "guild": guild,
         "chase": chase,
+        "strangers": strangers,
     })
 }
 
@@ -211,6 +216,9 @@ pub fn load_state(world: &mut World, state: &Json) -> Result<(), String> {
     let chase: crate::chase::Chase =
         serde_json::from_value(state["chase"].clone()).unwrap_or_default();
     crate::chase::restore(world, chase);
+    let strangers: crate::stranger::Strangers =
+        serde_json::from_value(state["strangers"].clone()).unwrap_or_default();
+    crate::stranger::restore(world, strangers);
     let version = world.get_resource::<StoryFacts>().map_or(0, |f| f.version) + 1;
     world.insert_resource(StoryFacts { version, ..facts });
     {

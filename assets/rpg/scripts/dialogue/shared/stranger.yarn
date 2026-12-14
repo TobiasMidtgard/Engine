@@ -1,0 +1,167 @@
+// Strangers (stranger.rs, Round 59). "Two nights a guest, the third night one of the
+// household": a stranger who sleeps a third night under one roof is answered for by that
+// house, if it will have them; or they ask a host who knows them. The next noon the reeve
+// receives them at the cross, the host standing by, and they are of the Valley. A crime seen
+// while a house answers for them shames it; twice, and the host turns them out.
+// keeps_roof() whether the one talked to keeps a house that takes guests (an inn, a stable,
+// the shrine, a lodge), roof_kind() which; host_why() why they won't answer for the player
+// ("" they will; stranger: they don't know them yet; grudge; distrust; refused; turned_out);
+// stranger() still a stranger nobody received, stranger_host() who answers for them,
+// nights_here() nights the player slept under this roof in a row.
+// STAND-IN LINES.
+#status:stand_in
+#from_game:chase_attached_player
+
+// --------------------------------------------------------------------- said over heads
+
+title: HostAnswers
+---
+=> _: Three nights under my roof. Whatever you do in the Valley now, I answer for it, so mind it. #line:922c2bd6
+=> _: That's your third night with us. You're of my house now, as the law has it. Don't shame it. #line:fc3e1055
+===
+
+title: HostRefuses
+---
+=> _: Two nights is a guest's welcome, and you've had it. I'll not answer for you. Find another roof. #line:066104a3
+=> _: Three nights, and I don't know you better than the first. I won't stand for you. #line:766359f8
+===
+
+title: ReceiveOpens
+---
+_: Who's this, then, brought before the court? #line:0ab5cf55
+===
+
+title: ReceiveHost
+---
+<<if stranger_how() == "third_night">>
+    _: A stranger come to us. They've slept three nights under my roof, and I answer for them. #line:3d1434f4
+<<else>>
+    _: A stranger come to us. I've seen what they're made of, and I answer for them. #line:5879dc6c
+<<endif>>
+===
+
+title: Received
+---
+_: Then you're of the Valley, and in {stranger_host()}'s keeping. Keep the peace, the both of you. #line:ea99cdf4
+===
+
+title: TurnedOut
+---
+_: I answered for you, and you shamed my house. I'll not answer for you again. Out. #line:1a272f46
+===
+
+// ------------------------------------------------------------------- the hosts' topics
+
+title: StrangerAsk
+topic: Will you answer for me? I'm a stranger here.
+when: keeps_roof() and stranger() and stranger_host() == ""
+---
+<<if host_why() == "">>
+    _: You've been no trouble that I've seen. Aye. I'll answer for you, and you'll be at the cross at noon to be received. #line:353ef922
+    <<stranger_ask>>
+<<elseif host_why() == "stranger">>
+    _: I don't know you. Sleep under my roof a while, or let me see what you're made of. #line:a5095dc2
+<<elseif host_why() == "grudge">>
+    _: Answer for you? After what's between us? No. #line:7000a9d9
+<<elseif host_why() == "distrust">>
+    _: I've heard enough of you to know better. No. #line:17a23cfb
+<<elseif host_why() == "turned_out">>
+    _: I did once, and you shamed my house. Never again. #line:4d283ca2
+<<else>>
+    _: I told you once. No. #line:c92fce7b
+<<endif>>
+===
+
+title: StrangerHow
+topic: How does a stranger get on in the Valley?
+when: stranger() and stranger_host() == ""
+---
+_: Same as anywhere. Sleep three nights under one roof and that house answers for you, if it'll have you. #line:67f630e4
+_: Then the reeve has you before the court at noon, and you're one of us. Till then, the watch'll ask who answers for you, after dark. #line:37a6f8c5
+<<if nights_here() > 0>>
+    _: You've had {nights_here()} under mine. #line:67c97319
+<<endif>>
+===
+
+// -------------------------------------------------- the arrivals (the RPG's origins, ask A)
+
+// The washed-out recruit (The Reeve's Hind): the keeper, met before the hind is down.
+title: KeeperStarving
+topic: I've not eaten in three days.
+when: is_keeper() and stranger() and stranger_host() == "" and ($chase_attached_player or false) == false
+---
+_: Three days? And the reeve's hind walking by you all the while, and you with a bow. #line:bcd1a181
+_: Here. Bread, and a heel of cheese. You can sleep at mine, and I'll answer for you to the reeve, if you keep your bow off the reeve's deer. #line:01b72046
+<<stranger_offer>>
+<<stranger_feed>>
+===
+
+// The pattern tiler (Taken for a Vagrant): the lockup's keeper at first light.
+title: VagrantMorning
+---
+_: On your feet. The watch says you were sleeping in our gateway. Who answers for you in Halfbell? #line:806b7ddf
+-> Nobody yet. I came north for wall work. #line:55661365
+    _: No master, no letter, nobody to stand surety. The law says the stocks till somebody does, or the road back where you came from. #line:ffa8c313
+    -> I tile walls. Your gate's pattern has cracked by the hinge. Let me mend it. #check:persuade:6 #line:a1443abd
+        <<if passed()>>
+            _: You've a good eye. Mend it true and I'll answer for you myself. #line:c8437fb1
+            <<stranger_work>>
+        <<else>>
+            _: Every vagrant's a mason when the stocks are near. The road, then. #line:d4d72860
+            <<stranger_sent_on>>
+        <<endif>>
+    -> Then I'll take the road. #line:b79d5567
+        _: Go on, then. And if the watch finds you sleeping in a gateway again, it's the stocks. #line:07cedcbb
+        <<stranger_sent_on>>
+-> Who answers for anyone, at this hour? #line:94f480e1
+    _: Clever. You'll be clever in the stocks. Out you come, and on the road with you. #line:a3377b96
+    <<stranger_sent_on>>
+===
+
+title: VagrantMended
+topic: Your gate's mended.
+when: roof_kind() == "lockup" and work_done()
+---
+_: Let's see. Straight, and the pattern runs true again. I said I would. I'll answer for you. Get yourself to the Valley's cross by noon and the reeve will hear it. #line:21347b0e
+<<stranger_offer>>
+===
+
+// The dismissed servant (The Guest's Purse): the innkeeper, the night the purse goes.
+title: PurseCry
+---
+_: Corwen's purse is gone off the end table, and you were the one clearing it. Turn out your apron. #line:a4a19f1e
+-> Search me, then. I've nothing of anybody's. #line:ff332d4a
+    _: Nothing. That proves nothing; you've had all evening to put it somewhere. #line:5cadc14e
+-> I never touched it. #check:persuade:8 #line:edd10038
+    <<if passed()>>
+        _: Maybe you didn't. Then find it, before Corwen tells the whole Valley you did. #line:90b7ed86
+    <<else>>
+        _: That's what the last one said. Find it, or the reeve hears of it. #line:1b4cd4ed
+    <<endif>>
+_: Two nights in my house, and this. #line:4651f6a0
+===
+
+title: PurseFound
+topic: It was behind the settle by the hearth. Here.
+when: quest_stage("the_guests_purse") == "found" and (speaker_is("Wenna Kell") or speaker_is("Corwen"))
+---
+_: Behind the... Corwen sat there half the evening with a fourth ale. It fell down the back. #line:a78a0144
+_: I'm sorry. I said it in front of the whole room, and I'll unsay it in front of the whole room. #line:c9491ba8
+<<purse_cleared>>
+===
+
+// The letter (the RPG's keepsake, ask D): Halfbell's caravan master carries an answer home.
+title: LetterAnswer
+topic: Can you carry a letter to {letter_from()}?
+when: speaker_is("Imke Dunmore") and quest_stage("a_letter_from_home") == "read"
+---
+_: {letter_from()}? The caravan goes south to the Chartered Road, and it changes hands there. Two chits, and it's in a hand there within the month. #line:9d309403
+-> Here. Two chits. #line:b266db55
+    <<letter_send>>
+    <<if ok()>>
+        _: It goes south with tomorrow's wagons. Whoever wrote you will know you're alive. #line:9e116171
+    <<else>>
+        _: {why()} #line:588dcfd8
+    <<endif>>
+-> Not yet. #line:ca952cdb
+===

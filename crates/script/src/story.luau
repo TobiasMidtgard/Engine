@@ -1205,6 +1205,38 @@ local CHASE_ASKS: { [string]: { string } } = {
 	saw_kill = { "saw_kill", "b" },
 }
 
+-- Strangers (Round 59, stranger.rs): stranger() whether the player is a stranger nobody
+-- received yet, stranger_host() who answers for them (""), stranger_how() how they came
+-- to (third_night, asked, offered), stranger_received(),
+-- stranger_nights() nights in a row under the roof they slept under last, unanswered() a
+-- stranger nobody answers for, arrived_hours() game hours since they came, working() /
+-- work_done() their work for their keep begun / an hour of it done, letter_from() where the
+-- letter they carried came from.
+local STRANGER_GLOBAL: { [string]: { string } } = {
+	stranger = { "stranger", "b" },
+	stranger_host = { "stranger_host", "t" },
+	stranger_how = { "stranger_how", "t" },
+	stranger_received = { "stranger_received", "b" },
+	stranger_nights = { "stranger_nights", "n" },
+	unanswered = { "unanswered", "b" },
+	arrived_hours = { "arrived_hours", "n" },
+	working = { "working", "b" },
+	work_done = { "work_done", "b" },
+	letter_from = { "letter_from", "t" },
+}
+
+-- Of the speaker: keeps_roof() whether they keep a house that takes guests, roof_kind()
+-- (inn, stable, shrine, home, farm, lockup), host_why() why they won't answer for the player
+-- ("" they will; stranger, grudge, distrust, refused, turned_out, hosted, hosting,
+-- not_stranger), is_host() whether they answer for the player, nights_here().
+local STRANGER_ASKS: { [string]: { string } } = {
+	keeps_roof = { "keeps_roof", "b" },
+	roof_kind = { "roof_kind", "t" },
+	host_why = { "host_why", "t" },
+	is_host = { "is_host", "b" },
+	nights_here = { "nights_here", "n" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -1342,6 +1374,14 @@ function Ops:call(name: string, ...: any): any
 		local row = CHASE_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("chase", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif STRANGER_GLOBAL[name] ~= nil then
+		local row = STRANGER_GLOBAL[name]
+		return guild_value(story_info("stranger", nil, row[1]), row[2])
+	elseif STRANGER_ASKS[name] ~= nil then
+		local row = STRANGER_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("stranger", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -2860,6 +2900,37 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	chase_tell = function(c): any
 		local who = story_info("chase", nil, "poacher")
 		return c:service("story.chase", { act = "tell", who = text_of(who) }, false)
+	end,
+	-- Strangers (Round 59, stranger.rs): `<<stranger_ask>>` asks the speaker to answer for the
+	-- player (ok() false and why() when they won't), `<<stranger_offer>>` the speaker offers
+	-- to, `<<stranger_feed>>` bread and cheese, `<<stranger_work>>` work for their keep for
+	-- the speaker begun (out of the cell), `<<stranger_sent_on>>` put out on the road,
+	-- `<<purse_cleared>>` the word about the purse unsaid by the speaker, `<<letter_send>>`
+	-- an answer home with the courier (2 chits).
+	stranger_ask = function(c): any
+		return c:service("story.stranger", { act = "ask", who = c.owner and c.owner.name }, false)
+	end,
+	stranger_offer = function(c): any
+		return c:service("story.stranger", { act = "offer", who = c.owner and c.owner.name }, false)
+	end,
+	stranger_feed = function(c): any
+		return c:service("story.stranger", { act = "feed" }, false)
+	end,
+	stranger_work = function(c): any
+		return c:service("story.stranger", { act = "work", who = c.owner and c.owner.name }, false)
+	end,
+	stranger_sent_on = function(c): any
+		return c:service("story.stranger", { act = "sent_on", who = c.owner and c.owner.name }, false)
+	end,
+	purse_cleared = function(c): any
+		return c:service(
+			"story.stranger",
+			{ act = "unsay", word = "the_guests_purse", by = c.owner and c.owner.name, fact = "purse_returned" },
+			false
+		)
+	end,
+	letter_send = function(c): any
+		return c:service("story.stranger", { act = "letter_send" }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

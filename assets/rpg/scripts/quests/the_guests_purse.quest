@@ -1,0 +1,51 @@
+{
+  "id": "the_guests_purse",
+  "title": "The Guest's Purse",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The dismissed servant's arrival (the RPG's origins, ask A): taken on at the tavern to serve for a bed, and the first night a purse goes missing off a table and every eye turns to the new hand, again. The word goes round the Valley as words do (rumour.rs, Round 53), and a stranger has nobody to swear for them (purge.rs, Round 54): find the purse before the word becomes common fame (stranger.rs, Round 59).",
+  "start_when": "$origin == \"dismissed_servant\"",
+  "from_game": {
+    "rumour_the_guests_purse_fame": "rumour.rs: the word about the purse grown to common fame",
+    "purse_returned": "stranger.rs: the purse given back before the room (<<purse_cleared>>, the word unsaid)"
+  },
+  "start": "the_cry",
+  "stages": [
+    {
+      "id": "the_cry",
+      "log": "STAND-IN. The tavern took me on to serve for my bed. Tonight Corwen's purse is gone off the end table, and Wenna Kell looks at me, the new hand, like everyone always does.",
+      "do": [
+        { "api": "story.rumour", "args": {
+          "act": "start", "id": "the_guests_purse", "kind": "theft", "crime": "theft", "good": -1,
+          "about": "player", "what": "a purse", "victim": "Corwen", "place": "tavern.common", "by": "Wenna Kell",
+          "levels": ["took Corwen's purse off the end table at the tavern, {when}", "took a purse at the tavern", "{hard}"],
+          "hard": ["is a thief", "is a thief, and the tavern took them in", "would have the rings off your fingers"],
+          "holders": ["Wenna Kell", "Tam Kell"] } },
+        { "api": "story.start", "args": { "path": "dialogue/shared/stranger", "node": "PurseCry", "owner": "Wenna Kell" } }
+      ],
+      "objectives": [
+        { "text": "Find the purse before the word gets round", "at": "tavern.hearth", "done_when": "inside(\"tavern.hearth\")" }
+      ],
+      "next": [
+        { "to": "found", "when": "inside(\"tavern.hearth\")" },
+        { "to": "fame", "when": "($rumour_the_guests_purse_fame or false) == true" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "found",
+      "log": "STAND-IN. Behind the settle by the hearth, where Corwen sat half the evening: the purse, fallen down the back.",
+      "objectives": [
+        { "text": "Give it back in front of the room", "done_when": "($purse_returned or false) == true" }
+      ],
+      "next": [
+        { "to": "cleared", "when": "($purse_returned or false) == true" }
+      ],
+      "position": [420, -80]
+    },
+    { "id": "cleared", "complete": true, "log": "STAND-IN. Wenna Kell unsaid it in front of the whole room. The word dies where it started, mostly.", "position": [840, -80] },
+    { "id": "fame", "complete": true, "log": "STAND-IN. Too late: the whole Valley says the new hand at the tavern is a thief. It's common fame now, and the reeve's men act on common fame.", "position": [420, 120] }
+  ],
+  "rewards": { "xp": 25 },
+  "track": true
+}

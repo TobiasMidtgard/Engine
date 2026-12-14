@@ -800,6 +800,34 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "makes the best work in the valley",
             ],
         ),
+        // Strangers (Round 59): received at the reeve's court with a host answering for them,
+        // or turned out by the house that did.
+        "received" => (
+            1,
+            vec![
+                "was received at the reeve's court, {what} answering for them, {when}",
+                "is one of the Valley's now",
+                "{hard}",
+            ],
+            vec![
+                "came from away and stayed",
+                "came from away, and {what}'s house answers for them",
+                "is as good as born here",
+            ],
+        ),
+        "turned_out" => (
+            -1,
+            vec![
+                "was turned out by {what}, whose house answered for them, {when}",
+                "was turned out of the house that took them in",
+                "{hard}",
+            ],
+            vec![
+                "is a stranger nobody answers for",
+                "shamed the house that took them in",
+                "would rob the roof off a shrine",
+            ],
+        ),
         // The reeve's chase (Round 58): amerced at the woodmote, and a township that sent
         // nobody to the inquest.
         "poached" => (

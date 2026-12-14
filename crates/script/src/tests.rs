@@ -21422,3 +21422,406 @@ fn the_forged_pass_answers_the_night_watch() {
     app.update_n(3);
     assert_eq!(happened(&app, "answered").len(), 1);
 }
+
+// ------------------------------------------------------------------- strangers (stranger.rs)
+
+/// The chase town with stranger.yarn, the arrivals' quests, Halfbell's lockup and the hosts:
+/// Wenna Kell's inn, Ostrow's farm, Imke Dunmore's Halfbell and Corran Pike's lockup (a night
+/// in the cell is under nobody's roof).
+fn stranger_town() -> LawTown {
+    let mut t = chase_town();
+    t._folder.write(
+        "dialogue/shared/stranger.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/stranger.yarn"),
+    );
+    for (path, text) in [
+        (
+            "quests/the_reeves_hind.quest",
+            include_str!("../../../assets/rpg/scripts/quests/the_reeves_hind.quest"),
+        ),
+        (
+            "quests/taken_for_a_vagrant.quest",
+            include_str!("../../../assets/rpg/scripts/quests/taken_for_a_vagrant.quest"),
+        ),
+        (
+            "quests/the_guests_purse.quest",
+            include_str!("../../../assets/rpg/scripts/quests/the_guests_purse.quest"),
+        ),
+        (
+            "quests/a_letter_from_home.quest",
+            include_str!("../../../assets/rpg/scripts/quests/a_letter_from_home.quest"),
+        ),
+    ] {
+        t._folder.write(path, text);
+    }
+    t._folder.write(
+        "places/stranger.places",
+        r#"{
+  "places": [
+    { "id": "halfbell.lockup", "name": "Halfbell's lockup", "kind": "cell", "region": "Brookfield", "at": [410, 0, 410], "radius": 2, "door": "halfbell cell door" }
+  ],
+  "strangers": {
+    "locals": ["valley_hand"],
+    "court": "village.cross",
+    "reeve": "Aldous Penn",
+    "hosts": [
+      { "who": "Wenna Kell", "place": "tavern", "kind": "inn" },
+      { "who": "Ostrow", "place": "farm", "kind": "farm" },
+      { "who": "Imke Dunmore", "place": "halfbell", "kind": "inn" },
+      { "who": "Corran Pike", "place": "halfbell.lockup", "kind": "lockup" }
+    ]
+  }
+}"#,
+    );
+    for (name, at, home) in [
+        ("Corran Pike", [408.0, 0.0, 408.0], "halfbell.lockup"),
+        ("Imke Dunmore", [398.0, 0.0, 398.0], "halfbell.bunks"),
+    ] {
+        t.app.world.spawn((
+            Name::new(name),
+            Transform::from_xyz(at[0], at[1], at[2]),
+            crate::quest_world::Talk::default(),
+            Resident { home: home.into() },
+        ));
+    }
+    t.app.update_n(20);
+    t
+}
+
+fn stranger(app: &mut App, args: Value) -> Value {
+    call_api(&mut app.world, "story.stranger", args).unwrap()
+}
+
+/// The quest's active stage, else its state.
+fn stage(app: &mut App, id: &str) -> String {
+    let q = quest(app, id);
+    q["active"]
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .unwrap_or_else(|| q["state"].as_str().unwrap_or("").to_string())
+}
+
+/// A night slept where the player stands: noon first (a day on), then half past two.
+fn sleep_here(app: &mut App, player: Entity, at: DVec3) {
+    night_at(app, 12.0);
+    crate::quest_world::put_feet(&mut app.world, player, at);
+    night_at(app, 2.5);
+    app.update_n(3);
+}
+
+/// "Twa night gest, thrid night agenhine": a raft runner sleeps three nights at the inn and the
+/// innkeeper answers for them, says so when they meet that morning, and the next noon the reeve
+/// receives them at the cross with the host standing by. Born in the Valley is no stranger.
+#[test]
+fn a_stranger_is_answered_for_on_the_third_night_and_received_at_noon() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = stranger_town();
+    let _m = stand_in_chase(&mut app);
+    let local = stranger(&mut app, json!({"act": "arrive", "origin": "valley_hand"}));
+    assert_eq!(local["stranger"], false, "{local}");
+    let s = stranger(&mut app, json!({"act": "arrive", "origin": "raft_runner"}));
+    assert_eq!(s["stranger"], true, "{s}");
+    assert_eq!(fact(&app, "stranger"), json!(1));
+    let inn = DVec3::new(12.0, 0.0, -40.0);
+    for n in 1..=2 {
+        sleep_here(&mut app, player, inn);
+        let s = stranger(&mut app, json!({}));
+        assert_eq!(s["nights"]["n"], n, "{s}");
+        assert_eq!(s["host"], "", "two nights a guest: {s}");
+    }
+    sleep_here(&mut app, player, inn);
+    let s = stranger(&mut app, json!({}));
+    assert_eq!(s["nights"]["n"], 3, "{s}");
+    assert_eq!(s["host"], "Wenna Kell", "{s}");
+    assert_eq!(s["how"], "third_night", "{s}");
+    assert_eq!(fact(&app, "stranger_host"), json!("Wenna Kell"));
+    assert_eq!(happened(&app, "stranger_hosted").len(), 1);
+    // Told in the morning, when they meet.
+    night_at(&mut app, 7.0);
+    put(&mut app, "Wenna Kell", [10.0, 0.0, -40.0]);
+    let heard = said_for(&mut app, 30);
+    assert!(
+        heard
+            .iter()
+            .any(|(who, l)| who == "Wenna Kell" && l.contains("third night")
+                || who == "Wenna Kell" && l.contains("Three nights under my roof")),
+        "{heard:?}"
+    );
+    // The noon court: the host is sent for, the reeve receives them at the cross.
+    night_at(&mut app, 12.1);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-33.0, 0.0, 22.0));
+    let heard = said_for(&mut app, 900);
+    let s = stranger(&mut app, json!({}));
+    assert_eq!(s["received"], true, "{s}");
+    assert_eq!(fact(&app, "stranger"), json!(0));
+    assert_eq!(fact(&app, "stranger_received"), json!(1));
+    assert!(
+        heard
+            .iter()
+            .any(|(who, l)| who == "Aldous Penn" && l.starts_with("Who's this, then")),
+        "{heard:?}"
+    );
+    assert!(
+        heard
+            .iter()
+            .any(|(who, l)| who == "Wenna Kell" && l.starts_with("A stranger come to us")),
+        "{heard:?}"
+    );
+    assert!(
+        heard
+            .iter()
+            .any(|(_, l)| l.contains("in Wenna Kell's keeping")),
+        "{heard:?}"
+    );
+    assert_eq!(happened(&app, "stranger_received").len(), 1);
+}
+
+/// Asked outright, a host who doesn't know the player yet says so; one who does answers for
+/// them. A crime seen while a house answers for them shames it (the RPG's deed): twice, and the
+/// host turns them out and won't again; the word goes round.
+#[test]
+fn a_host_asked_answers_for_a_stranger_and_turns_them_out_for_shaming_the_house() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        calls,
+        ..
+    } = stranger_town();
+    let _m = stand_in_chase(&mut app);
+    {
+        let calls = calls.clone();
+        app.register_api("rpg.deed", "test", "{}", move |_, args| {
+            calls.lock().unwrap().push(("deed".into(), args.clone()));
+            Ok(json!({"ok": true}))
+        });
+    }
+    stranger(
+        &mut app,
+        json!({"act": "arrive", "origin": "lapsed_porter"}),
+    );
+    let no = stranger(&mut app, json!({"act": "ask", "who": "Wenna Kell"}));
+    assert_eq!(no["ok"], false, "{no}");
+    assert_eq!(no["why"], "stranger", "{no}");
+    let wenna = crate::story::named(&mut app.world, "Wenna Kell").unwrap();
+    think(
+        &mut app,
+        wenna,
+        player,
+        engine_world::RegardTier::Known,
+        false,
+    );
+    let yes = stranger(&mut app, json!({"act": "ask", "who": "Wenna Kell"}));
+    assert_eq!(yes["ok"], true, "{yes}");
+    assert_eq!(yes["host"], "Wenna Kell", "{yes}");
+    assert_eq!(yes["how"], "asked", "{yes}");
+    let other = stranger(&mut app, json!({"act": "ask", "who": "Ostrow"}));
+    assert_eq!(other["why"], "hosted", "{other}");
+    // Seen stealing, twice.
+    tell(&mut app, "witnessed", player, None, "theft", "");
+    app.update_n(3);
+    let s = stranger(&mut app, json!({}));
+    assert_eq!(s["faults"], 1, "{s}");
+    assert_eq!(s["host"], "Wenna Kell", "{s}");
+    tell(&mut app, "witnessed", player, None, "theft", "");
+    app.update_n(3);
+    let s = stranger(&mut app, json!({}));
+    assert_eq!(s["host"], "", "{s}");
+    assert_eq!(s["turned_out"][0], "Wenna Kell", "{s}");
+    assert_eq!(fact(&app, "stranger_host"), json!(""));
+    let deeds: Vec<Value> = calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.0 == "deed")
+        .map(|c| c.1.clone())
+        .collect();
+    assert_eq!(deeds.len(), 2, "{deeds:?}");
+    assert_eq!(deeds[0]["kind"], "shamed_house");
+    assert_eq!(deeds[0]["to"], "Wenna Kell");
+    let again = stranger(&mut app, json!({"act": "ask", "who": "Wenna Kell"}));
+    assert_eq!(again["why"], "turned_out", "{again}");
+    assert_eq!(happened(&app, "stranger_turned_out").len(), 1);
+}
+
+/// The night watch asks a stranger out after dark who answers for them: the host's name lets
+/// them pass. A stranger's host stands pledge in the chase though they barely know them.
+#[test]
+fn a_strangers_host_answers_the_watch_and_stands_pledge() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        guard,
+        ..
+    } = stranger_town();
+    let _m = stand_in_chase(&mut app);
+    stranger(
+        &mut app,
+        json!({"act": "arrive", "origin": "lapsed_porter"}),
+    );
+    let ok = stranger(&mut app, json!({"act": "offer", "who": "Wenna Kell"}));
+    assert_eq!(ok["host"], "Wenna Kell", "{ok}");
+    night_at(&mut app, 22.0);
+    tell(&mut app, "challenge", player, Some(guard), "", "");
+    let options = options_shown(&mut app);
+    let i = options
+        .iter()
+        .position(|o| o == "Wenna Kell answers for me.")
+        .unwrap_or_else(|| panic!("{options:?}"));
+    call_api(&mut app.world, "story.choose", json!({"index": i + 1})).unwrap();
+    let lines = lines_until_done(&mut app, 300);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Wenna Kell's guest, is it.")),
+        "{lines:?}"
+    );
+    app.update_n(3);
+    assert_eq!(happened(&app, "answered").len(), 1);
+    // Taken with the manner in the chase: the host will stand pledge, unknown as they are.
+    put(&mut app, "Edda Brand", [76.0, 0.0, -66.0]);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(80.0, 0.0, -70.0));
+    rpg_event(
+        &mut app,
+        "poached",
+        player,
+        "species.deer",
+        "the Reeve's Chase",
+    );
+    app.update_n(5);
+    let _ = call_api(&mut app.world, "story.stop", json!({}));
+    let c = chase(&mut app, json!({}));
+    assert_eq!(c["attachments"][0]["state"], "pledges", "{c}");
+    let p = chase(&mut app, json!({"act": "pledge", "who": "Wenna Kell"}));
+    assert_eq!(p["ok"], true, "{p}");
+    let q = chase(&mut app, json!({"act": "pledge", "who": "Fenwick Marsh"}));
+    assert_eq!(q["why"], "stranger", "{q}");
+}
+
+/// The pattern tiler wakes in Halfbell's lockup, taken for a vagrant: at first light its keeper
+/// wants to know who answers for them. Talked into mending the gate, they're let out to work;
+/// an hour on the keeper answers for them, and the quest goes on to the reeve's court.
+#[test]
+fn taken_for_a_vagrant_the_tiler_talks_the_lockups_keeper_into_answering() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        calls,
+        ..
+    } = stranger_town();
+    let _m = stand_in_chase(&mut app);
+    {
+        let calls = calls.clone();
+        app.register_api("game.door", "test", "{}", move |_, args| {
+            calls.lock().unwrap().push(("door".into(), args.clone()));
+            Ok(json!({"ok": true}))
+        });
+    }
+    night_at(&mut app, 1.0);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(410.0, 0.0, 410.0));
+    call_api(
+        &mut app.world,
+        "story.facts",
+        json!({"set": {"origin": "pattern_tiler"}}),
+    )
+    .unwrap();
+    app.update_n(10);
+    assert_eq!(stage(&mut app, "taken_for_a_vagrant"), "the_cell");
+    assert_eq!(stranger(&mut app, json!({}))["stranger"], true);
+    // The night in the cell is under nobody's roof.
+    night_at(&mut app, 2.5);
+    app.update_n(3);
+    let s = stranger(&mut app, json!({}));
+    assert_eq!(s["nights"]["host"], "", "{s}");
+    night_at(&mut app, 6.5);
+    app.update_n(10);
+    assert_eq!(stage(&mut app, "taken_for_a_vagrant"), "morning");
+    let options = options_shown(&mut app);
+    assert_eq!(
+        options[0], "Nobody yet. I came north for wall work.",
+        "{options:?}"
+    );
+    call_api(&mut app.world, "story.choose", json!({"index": 1})).unwrap();
+    options_shown(&mut app);
+    let lines = word_choose(&mut app, "I tile walls.", Some(true));
+    assert!(
+        lines.iter().any(|l| l.starts_with("You've a good eye.")),
+        "{lines:?}"
+    );
+    let doors: Vec<Value> = calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| c.0 == "door")
+        .map(|c| c.1.clone())
+        .collect();
+    assert_eq!(doors[0]["name"], "halfbell cell door", "{doors:?}");
+    assert_eq!(stranger(&mut app, json!({}))["host"], "");
+    // An hour's work on the gate, then the keeper's word.
+    crate::quest_world::wait_hours(&mut app.world, 1.2);
+    app.update_n(3);
+    let (_, topics) = greeting(&mut app, "Corran Pike");
+    assert!(
+        topics.iter().any(|t| t == "Your gate's mended."),
+        "{topics:?}"
+    );
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/stranger.yarn", "node": "VagrantMended", "owner": "Corran Pike"}),
+    )
+    .unwrap();
+    lines_until_done(&mut app, 200);
+    app.update_n(5);
+    assert_eq!(stranger(&mut app, json!({}))["host"], "Corran Pike");
+    assert_eq!(stage(&mut app, "taken_for_a_vagrant"), "answered");
+}
+
+/// The RPG's letter opened starts A Letter from Home with what it says for the player's origin;
+/// Halfbell's caravan master carries an answer south for two chits.
+#[test]
+fn a_letter_from_home_is_read_and_answered_with_the_caravan() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = stranger_town();
+    let m = stand_in_chase(&mut app);
+    stranger(&mut app, json!({"act": "arrive", "origin": "raft_runner"}));
+    rpg_event(&mut app, "letter_opened", player, "", "Vantress");
+    app.update_n(5);
+    assert_eq!(stage(&mut app, "a_letter_from_home"), "read");
+    assert_eq!(fact(&app, "letter_from"), json!("Vantress"));
+    let ev = happened(&app, "letter_home");
+    assert_eq!(ev.len(), 1);
+    assert_eq!(ev[0].data["origin"], "raft_runner", "{:?}", ev[0].data);
+    assert!(!ev[0].data["says"].as_str().unwrap_or_default().is_empty());
+    let (_, topics) = greeting(&mut app, "Imke Dunmore");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "Can you carry a letter to Vantress?"),
+        "{topics:?}"
+    );
+    let sent = stranger(&mut app, json!({"act": "letter_send"}));
+    assert_eq!(sent["ok"], true, "{sent}");
+    app.update_n(5);
+    let pays = m.lock().unwrap()["pays"].clone();
+    assert!(
+        pays.as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["to"] == "Imke Dunmore"),
+        "{pays}"
+    );
+    assert_eq!(quest(&mut app, "a_letter_from_home")["state"], "completed");
+}

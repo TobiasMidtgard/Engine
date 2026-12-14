@@ -1288,7 +1288,8 @@ pub fn pledge_why(world: &mut World, who: &str) -> String {
     let knows = crate::story::named(world, who)
         .and_then(|e| crate::standing::regard_of(world, e))
         .is_some_and(|r| r.tier >= RegardTier::Known);
-    if !knows {
+    // A stranger's host answers for them (stranger.rs): they'll stand pledge too.
+    if !knows && crate::stranger::host_of_player(world) != who {
         return "stranger".into();
     }
     String::new()

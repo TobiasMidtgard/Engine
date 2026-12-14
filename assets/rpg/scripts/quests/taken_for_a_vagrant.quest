@@ -1,0 +1,59 @@
+{
+  "id": "taken_for_a_vagrant",
+  "title": "Taken for a Vagrant",
+  "kind": "side",
+  "region": "the Bell Road",
+  "summary": "STAND-IN. The pattern tiler's arrival (the RPG's origins, ask A): north looking for wall work, taken for a vagrant by Halfbell's watch and locked up for the night, three picks in a boot. After the Black Death a labourer found on the road without a letter or anyone to stand surety went in the stocks till somebody did, or back where they came from (the Statute of Cambridge, 1388; research §64). Pick the lock before morning, or face the lockup's keeper at first light and talk your way into work (stranger.rs, Round 59).",
+  "start_when": "$origin == \"pattern_tiler\"",
+  "from_game": {
+    "stranger_host": "stranger.rs: who answers for the stranger (\"\" nobody)",
+    "stranger_sent_on": "stranger.rs: the lockup's keeper sent the tiler on to the reeve",
+    "stranger_received": "stranger.rs: 1 once the reeve receives them at the noon court"
+  },
+  "start": "the_cell",
+  "stages": [
+    {
+      "id": "the_cell",
+      "log": "STAND-IN. Halfbell's watch took me for a vagrant and locked me in for the night. They didn't search my boots: three picks.",
+      "objectives": [
+        { "text": "Wait for first light, or pick the lock", "done_when": "arrived_hours() > 0.2 and ((hour() >= 6 and hour() < 11) or not inside(\"halfbell.lockup\"))" }
+      ],
+      "next": [
+        { "to": "walked", "when": "arrived_hours() > 0.2 and not inside(\"halfbell.lockup\")" },
+        { "to": "morning", "when": "arrived_hours() > 1 and hour() >= 6 and hour() < 11" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "morning",
+      "log": "STAND-IN. Corran Pike, who keeps the lockup, wants to know who answers for me in Halfbell. Nobody does.",
+      "do": [
+        { "api": "story.start", "args": { "path": "dialogue/shared/stranger", "node": "VagrantMorning", "owner": "Corran Pike" } }
+      ],
+      "objectives": [
+        { "text": "Find somebody to answer for you", "done_when": "($stranger_host or \"\") != \"\" or ($stranger_sent_on or false) == true" }
+      ],
+      "next": [
+        { "to": "answered", "when": "($stranger_host or \"\") != \"\"" },
+        { "to": "sent_on", "when": "($stranger_sent_on or false) == true" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "answered",
+      "log": "STAND-IN. I mended the pattern at Halfbell's gate, and Corran Pike answers for me now. The reeve hears it at the Valley's cross at noon.",
+      "objectives": [
+        { "text": "Be received at the cross at noon", "at": "village.cross", "done_when": "$stranger_received == 1" }
+      ],
+      "next": [
+        { "to": "received", "when": "$stranger_received == 1" }
+      ],
+      "position": [840, 0]
+    },
+    { "id": "walked", "complete": true, "log": "STAND-IN. Three picks, one lock. I'm out before the watch woke, and nobody answers for me still. Halfbell's watch will know the face.", "position": [420, -160] },
+    { "id": "sent_on", "complete": true, "log": "STAND-IN. Corran Pike put me out on the road. I'm a stranger here still, and nobody answers for me.", "position": [840, 160] },
+    { "id": "received", "complete": true, "log": "STAND-IN. Received at the cross, Corran Pike standing for me. A vagrant at midnight, of the Valley by noon.", "position": [1260, 0] }
+  ],
+  "rewards": { "xp": 25 },
+  "track": true
+}

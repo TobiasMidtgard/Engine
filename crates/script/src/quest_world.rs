@@ -247,6 +247,10 @@ pub struct StoryWorld {
     /// `chase`, [`crate::chase`]).
     #[serde(skip)]
     pub chase: crate::chase::ChaseDefs,
+    /// Strangers: the hosts who take guests, the origins born here, where the reeve receives
+    /// one (the places files' `strangers`, [`crate::stranger`]).
+    #[serde(skip)]
+    pub strangers: crate::stranger::StrangerDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -304,6 +308,7 @@ impl StoryWorld {
         self.fair = crate::fair::FairDefs::default();
         self.guild = crate::guild::GuildDefs::default();
         self.chase = crate::chase::ChaseDefs::default();
+        self.strangers = crate::stranger::StrangerDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -337,6 +342,8 @@ impl StoryWorld {
                     guild: crate::guild::GuildDefs,
                     #[serde(default)]
                     chase: crate::chase::ChaseDefs,
+                    #[serde(default)]
+                    strangers: crate::stranger::StrangerDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -350,12 +357,14 @@ impl StoryWorld {
                             fair,
                             guild,
                             chase,
+                            strangers,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
                             self.fair.extend(fair);
                             self.guild.extend(guild);
                             self.chase.extend(chase);
+                            self.strangers.extend(strangers);
                             places
                         }
                     };
@@ -839,6 +848,7 @@ pub fn skip_messages_before_load(world: &mut World) {
     crate::fair::after_load(world);
     crate::guild::after_load(world);
     crate::chase::after_load(world);
+    crate::stranger::after_load(world);
 }
 
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage

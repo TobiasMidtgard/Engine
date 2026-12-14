@@ -161,5 +161,19 @@
       { "name": "the Reeve's Chase", "id": "reeves_chase", "preserve": "the Reeve's Chase", "place": "reeves_chase", "radius": 40, "lord": "Aldous Penn", "keeper": "Edda Brand", "verderers": ["Ostrow"], "court": "reeves_chase.oak", "poor": "Una Vell", "beasts": [{ "kind": "deer", "words": "a deer", "fine": 12 }, { "kind": "boar", "words": "a boar", "fine": 8 }, { "kind": "rabbit", "words": "a rabbit", "fine": 1 }], "townships": [{ "name": "the farm", "place": "farm", "sends": ["Ostrow", "Joss Arn"] }, { "name": "the tavern", "place": "tavern", "sends": ["Wenna Kell", "Tam Kell"] }, { "name": "the West End", "place": "westend", "sends": ["Fenwick Marsh", "Orm Saddler"] }, { "name": "Halfbell", "place": "halfbell", "sends": ["Bertil Dunmore", "Ewan Dray"] }],
         "inquest_n": 4, "absent_fine": 2, "fence": [[3, 9], [4, 8]], "poachers": [{ "who": "Wat Saddler", "stand": "reeves_chase.stand", "hangs": "westend.saddler", "hour": 19.5, "beast": "deer", "every": 2, "sells": 4 }] }
     ]
+  },
+  "strangers": {
+    "locals": ["valley_hand"],
+    "court": "village.cross",
+    "reeve": "Aldous Penn",
+    "hosts": [
+      { "who": "Wenna Kell", "place": "tavern", "kind": "inn" },
+      { "who": "Imke Dunmore", "place": "halfbell", "kind": "inn" },
+      { "who": "Pim Hale", "place": "halfbell.stable", "kind": "stable" },
+      { "who": "Mother Agnet", "place": "westend.shrine", "kind": "shrine" },
+      { "who": "Edda Brand", "place": "westend.brand", "kind": "home" },
+      { "who": "Ostrow", "place": "farm", "kind": "farm" },
+      { "who": "Corran Pike", "place": "halfbell.lockup", "kind": "lockup" }
+    ]
   }
 }

@@ -32,6 +32,7 @@
 // region_owes() chits). `Collect`: what the watch took off a robber it took, goods_held().
 // A pass (Round 58): carrying the RPG's forged pass ($forged_pass 1 while unspent), "I have a
 // pass." spends it at the night watch (<<spend_pass>>, rpg.spend_pass) and they go on.
+// A stranger (Round 59, stranger.yarn) whose host answers for them names the host and passes.
 // STAND-IN LINES.
 #status:stand_in
 #from_game:forged_pass
@@ -187,6 +188,9 @@ title: WhoGoesThere
 <<endif>>
 -> A friend. I lodge at {lodging()}. <<if lodging() != "">> #line:b4ac1f40
     _: {lodging()}, is it. Then get along there, and keep to the road. #line:bad5d60c
+    <<answer_watch>>
+-> {stranger_host()} answers for me. <<if stranger_host() != "" and lodging() == "">> #line:21b565e7
+    _: {stranger_host()}'s guest, is it. Then you're answered for. Get along there, and keep to the road. #line:de4b5798
     <<answer_watch>>
 -> Only me, out late. I mean no harm. <<if not in_the_dark() and walked_off() == 0>> #check:persuade:6 #line:19cb02ac
     <<jump OutLate>>
