@@ -3687,6 +3687,13 @@ fn ground_color(in: VertexOut, st: GroundSteps) -> vec4<f32> {
         albedo = mix(albedo, vec3<f32>(0.03, 0.02, 0.018), melt);
         melt += far_glow;
     }
+    // Barren worlds' ground is dust and dust-coated rock: a powder's grains scatter the light
+    // every way and mirror no sky. (The material scans' roughness maps keep their smoother
+    // patches, which caught the bright sky round the sun as pale, frost-like blotches all over
+    // Mars's plains and canyon walls.)
+    let powder = barren * (1.0 - snow) * (1.0 - ocean) * (1.0 - saturate(melt));
+    roughness = mix(roughness, max(roughness, 0.95), powder);
+    reflectance = mix(reflectance, min(reflectance, 0.3), powder);
     var s = default_surface();
     s.albedo = saturate3(albedo);
     if (map) {

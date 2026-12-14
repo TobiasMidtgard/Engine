@@ -76,6 +76,16 @@ pub struct LandmarkField {
     pub far_m: f64,
     /// The stone's surface texture, tinted by the colors (none: plain).
     pub texture: Option<MaterialPreset>,
+    /// Size of the formations against Earth's: buttes and mesas grow by it, the others by
+    /// part of it. Under a third of Earth's gravity Mars's mesas stand hundreds of meters tall
+    /// and wide (Aeolis Mensae, the chaos of Aurorae), not tens.
+    pub scale: f64,
+    /// Dust the wind lays on everything that faces up (ledges, caprock, talus), its linear
+    /// color, and how thickly (0 = bare rock). Where it is thick (Mars) a mesa wears the
+    /// plain's color down to a broad apron that fades into the plain, and only its cliffs
+    /// show the beds; without it a formation stands on the ground like a dark stump.
+    pub dust: [f32; 3],
+    pub dusty: f32,
 }
 
 impl Default for LandmarkField {
@@ -100,6 +110,9 @@ impl Default for LandmarkField {
             bed_m: 4.0,
             far_m: 30_000.0,
             texture: Some(MaterialPreset::Rock),
+            scale: 1.0,
+            dust: [0.42, 0.22, 0.1],
+            dusty: 0.0,
         }
     }
 }
@@ -120,14 +133,17 @@ impl LandmarkField {
     /// beds under darker caprock.
     pub fn mars() -> Self {
         Self {
-            per_km2: 0.3,
+            per_km2: 0.16,
             arches: 0.35,
             hoodoos: 0.8,
             buttes: 1.4,
-            soft: [0.27, 0.11, 0.05],
-            hard: [0.33, 0.17, 0.09],
-            cap: [0.2, 0.11, 0.07],
-            bed_m: 5.0,
+            soft: [0.34, 0.15, 0.07],
+            hard: [0.41, 0.22, 0.11],
+            cap: [0.27, 0.15, 0.09],
+            bed_m: 6.0,
+            scale: 2.2,
+            dust: [0.44, 0.21, 0.095],
+            dusty: 0.85,
             ..Self::default()
         }
     }
@@ -160,7 +176,12 @@ impl LandmarkField {
     pub fn tinted(mut self, color: [f32; 3], amount: f32) -> Self {
         let luma = |c: [f32; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
         let target = luma(color).max(1e-3);
-        for c in [&mut self.soft, &mut self.hard, &mut self.cap] {
+        for c in [
+            &mut self.soft,
+            &mut self.hard,
+            &mut self.cap,
+            &mut self.dust,
+        ] {
             let l = luma(*c);
             for i in 0..3 {
                 c[i] += (color[i] / target * l - c[i]) * amount;
@@ -363,23 +384,29 @@ fn choose(field: &LandmarkField, s: &Sample, roll: f64) -> Option<LandmarkKind> 
     None
 }
 
-/// Height and width of a formation of `kind` (`u`, `v` in 0..1), meters.
-fn size_of(kind: LandmarkKind, u: f64, v: f64) -> (f64, f64) {
+/// Height and width of a formation of `kind` (`u`, `v` in 0..1) on a world whose formations
+/// are `scale` times Earth's ([`LandmarkField::scale`]), meters.
+fn size_of(kind: LandmarkKind, u: f64, v: f64, scale: f64) -> (f64, f64) {
+    let k = 1.0 + (scale - 1.0) * 0.4;
     match kind {
         LandmarkKind::Arch => {
-            let h = 16.0 + 26.0 * u;
+            let h = (16.0 + 26.0 * u) * k;
             (h, h * (1.5 + 0.4 * v))
         }
-        LandmarkKind::Hoodoos => (12.0 + 22.0 * u, 60.0 + 80.0 * v),
+        LandmarkKind::Hoodoos => ((12.0 + 22.0 * u) * k, (60.0 + 80.0 * v) * k),
         LandmarkKind::Butte => {
-            let r = 30.0 + 50.0 * v;
-            ((r * (0.55 + 0.6 * u)).clamp(22.0, 85.0), r * 2.0)
+            // Many small ones and now and then a broad mesa, as erosion leaves them.
+            let r = (26.0 + 70.0 * v.powi(3)) * scale;
+            (
+                (r * (0.5 + 0.6 * u)).clamp(20.0 * scale, 85.0 * scale),
+                r * 2.0,
+            )
         }
         LandmarkKind::Tor => {
-            let h = 5.0 + 9.0 * u;
+            let h = (5.0 + 9.0 * u) * k;
             (h, h * (1.2 + 0.6 * v))
         }
-        LandmarkKind::IceSpires => (7.0 + 16.0 * u, 25.0 + 45.0 * v),
+        LandmarkKind::IceSpires => ((7.0 + 16.0 * u) * k, (25.0 + 45.0 * v) * k),
     }
 }
 
@@ -410,6 +437,24 @@ fn sites_in(source: &ChunkSource, field: &LandmarkField, key: NodeKey, seed: u64
         let s = source.sample(base, up, dir, 0.0);
         Some((base + up * s.height, up, s))
     };
+    // Level enough ground under a footprint `width_m` across, and not on top of another.
+    let fits = |out: &[Landmark], local: DVec3, point: DVec3, up: DVec3, at: f64, width_m: f64| {
+        let t1 = up.any_orthonormal_vector();
+        let t2 = up.cross(t1);
+        let (mut low, mut high) = (0.0f64, 0.0f64);
+        for k in 0..8 {
+            let a = k as f64 / 8.0 * TAU;
+            let q = local + (t1 * a.cos() + t2 * a.sin()) * width_m * 0.5;
+            if let Some((_, _, s)) = ground(q) {
+                low = low.min(s.height - at);
+                high = high.max(s.height - at);
+            }
+        }
+        high - low <= 0.3 * width_m + 4.0
+            && !out
+                .iter()
+                .any(|o| (o.position - point).length() < (o.width_m + width_m) * 0.55)
+    };
     let mut out: Vec<Landmark> = Vec::new();
     for i in 1..=count {
         let local = map.position(key.face, lo.x + s * rand(i, 2), lo.y + s * rand(i, 3), 0.0);
@@ -434,27 +479,8 @@ fn sites_in(source: &ChunkSource, field: &LandmarkField, key: NodeKey, seed: u64
         let Some(kind) = kind else {
             continue;
         };
-        let (height_m, width_m) = size_of(kind, rand(i, 5), rand(i, 6));
-        // Level enough ground under the footprint.
-        let t1 = up.any_orthonormal_vector();
-        let t2 = up.cross(t1);
-        let (mut low, mut high) = (0.0f64, 0.0f64);
-        for k in 0..8 {
-            let a = k as f64 / 8.0 * TAU;
-            let q = local + (t1 * a.cos() + t2 * a.sin()) * width_m * 0.5;
-            if let Some((_, _, s)) = ground(q) {
-                low = low.min(s.height - sample.height);
-                high = high.max(s.height - sample.height);
-            }
-        }
-        if high - low > 0.3 * width_m + 4.0 {
-            continue;
-        }
-        // Not on top of another.
-        if out
-            .iter()
-            .any(|o| (o.position - point).length() < (o.width_m + width_m) * 0.55)
-        {
+        let (height_m, width_m) = size_of(kind, rand(i, 5), rand(i, 6), field.scale);
+        if !fits(&out, local, point, up, sample.height, width_m) {
             continue;
         }
         out.push(Landmark {
@@ -467,6 +493,48 @@ fn sites_in(source: &ChunkSource, field: &LandmarkField, key: NodeKey, seed: u64
             seed: (rand(i, 8) * 4_294_967_296.0) as u64,
             ground_asl: sample.height,
         });
+        if kind != LandmarkKind::Butte || shape.near_hand_made(up, field.clearance_m) {
+            continue;
+        }
+        // A butte is what is left of a plateau, and seldom all that is left: smaller buttes
+        // and towers stand around it, under the same bed of caprock, so their tops line up
+        // (Monument Valley's Mittens and Merrick Butte; the mesas of Aeolis on Mars).
+        let top = sample.height + height_m;
+        let t1 = up.any_orthonormal_vector();
+        let t2 = up.cross(t1);
+        for j in 0..(rand(i, 10) * 4.6) as u64 {
+            let salt = 16 + j * 8;
+            let a = rand(i, salt) * TAU;
+            let w = width_m * (0.18 + 0.4 * rand(i, salt + 1));
+            let dist = (width_m + w) * 0.5 * (1.15 + 1.4 * rand(i, salt + 2));
+            let q = local + (t1 * a.cos() + t2 * a.sin()) * dist;
+            let Some((p2, up2, s2)) = ground(q) else {
+                continue;
+            };
+            if (shape.ocean && s2.height < 3.0) || s2.water > 0.05 || s2.lake > 0.0 {
+                continue;
+            }
+            let h = top - s2.height;
+            if h < (height_m * 0.45).max(12.0) || h > height_m * 1.4 {
+                continue;
+            }
+            // Never so thin that it stands like a post.
+            let w = w.max(h * 0.6);
+            if shape.near_hand_made(up2, field.clearance_m) || !fits(&out, q, p2, up2, s2.height, w)
+            {
+                continue;
+            }
+            out.push(Landmark {
+                kind,
+                position: p2,
+                up: up2,
+                height_m: h,
+                width_m: w,
+                yaw: rand(i, salt + 3) * TAU,
+                seed: (rand(i, salt + 4) * 4_294_967_296.0) as u64,
+                ground_asl: s2.height,
+            });
+        }
     }
     out
 }
@@ -480,6 +548,8 @@ enum Stone {
     Beds,
     Cap,
     Talus,
+    /// The broad apron of rubble and dust round a mesa's talus.
+    Apron,
     Granite,
     Ice,
 }
@@ -524,6 +594,14 @@ enum Shape {
     Butte {
         h: f64,
         r: f64,
+    },
+    /// The apron round a butte: `h` tall at radius `r`, fading into the ground by `reach`,
+    /// draped over the ground (heights on a grid spanning ±`reach`).
+    Apron {
+        h: f64,
+        r: f64,
+        reach: f64,
+        ground: Vec<f64>,
     },
     /// Joint blocks of granite, each rounded by weathering; `grain` sizes the lumps.
     Tor {
@@ -613,6 +691,12 @@ impl Part {
             } => window(p, *h, *len, *thick, *span, *hole_h, c),
             Shape::Span { curve, r } => span_arch(p, curve, *r, c),
             Shape::Butte { h, r } => butte(p, *h, *r, c),
+            Shape::Apron {
+                h,
+                r,
+                reach,
+                ground,
+            } => apron(p, *h, *r, *reach, ground, c),
             Shape::Tor { blocks, grain } => tor(p, blocks, *grain, c),
             Shape::Spire { h, r, lean } => spire(p, *h, *r, *lean, c),
             Shape::Mound { h, r, ground } => mound(p, *h, *r, ground, c),
@@ -757,6 +841,25 @@ fn span_arch(p: DVec3, curve: &[(DVec3, f64)], r: f64, c: &Ctx) -> (f64, Stone) 
     (d, Stone::Beds)
 }
 
+/// A butte's apron: rubble and dust spread out from the foot of its talus, high against it
+/// and thinning out over the plain, cut by shallow gullies and fans.
+fn apron(p: DVec3, h: f64, r: f64, reach: f64, ground: &[f64], c: &Ctx) -> (f64, Stone) {
+    let flat = DVec3::new(p.x, 0.0, p.z);
+    let rq0 = flat.length();
+    let rq = rq0 * (1.0 + 0.12 * c.noise(flat / (r * 0.7), 0xA1));
+    let t = ((rq - r) / (reach - r)).clamp(0.0, 1.0);
+    let t0 = ((rq0 - r) / (reach - r)).clamp(0.0, 1.0);
+    let around = flat.normalize_or(DVec3::X) * (reach / 10.0);
+    let gully = (1.0 - c.noise(around + flat / (reach * 0.8), 0xA2).abs()).powi(3);
+    let height = ground_grid(ground, reach, p.x, p.z)
+        + h * (-3.2 * t).exp() * (1.0 - 0.45 * gully)
+        + 0.3 * c.noise(p / 4.0, 0xA3)
+        // Its rim sinks under the ground rather than ending in a lip.
+        - (h * 0.04 + 4.0) * t0.powi(6)
+        - (rq0 - reach).max(0.0);
+    ((p.y - height) * 0.6, Stone::Apron)
+}
+
 fn butte(p: DVec3, h: f64, r: f64, c: &Ctx) -> (f64, Stone) {
     let rq = DVec2::new(p.x, p.z).length();
     let hard = c.hardness(p);
@@ -777,7 +880,7 @@ fn butte(p: DVec3, h: f64, r: f64, c: &Ctx) -> (f64, Stone) {
         (rq - (r * (1.0 + lobes) + 0.8)).max((p.y - (top - cap_t * 0.5)).abs() - cap_t * 0.5) * 0.8;
     // Talus apron up to about a third of its height at the angle of repose, cut by chutes
     // where rockfall runs down from notches in the cliff, and rubbly.
-    let talus_h = 0.36 * h;
+    let talus_h = 0.42 * h;
     let around = flat.normalize_or(DVec3::X) * (r / 9.0);
     let chute = (1.0
         - c.noise(around + DVec3::new(0.0, p.y / 60.0, 0.0), 0xB7)
@@ -841,7 +944,8 @@ fn spire(p: DVec3, h: f64, r: f64, lean: DVec2, c: &Ctx) -> (f64, Stone) {
 
 /// The parts of a formation, in its frame. `ground(x, z)` is the ground's height under a point
 /// of its frame, relative to its center.
-fn parts_of(site: &Landmark, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Part> {
+/// The parts of a formation; `apron`: a butte spreads a dusty apron round it.
+fn parts_of(site: &Landmark, ground: &dyn Fn(f64, f64) -> f64, apron: bool) -> Vec<Part> {
     let rand = |j: u64| cell_random(site.seed as i64, 0, 0, 0x1A4D, j);
     let (h, w) = (site.height_m, site.width_m);
     // The lowest ground under a footprint of radius `r` around (x, z), relative to (x, z).
@@ -995,16 +1099,43 @@ fn parts_of(site: &Landmark, ground: &dyn Fn(f64, f64) -> f64) -> Vec<Part> {
         }
         LandmarkKind::Butte => {
             let r = w * 0.5;
-            let half = r * 1.35 + 0.36 * h * 1.45 + 4.0;
+            let half = r * 1.35 + 0.42 * h * 1.45 + 4.0;
             let bottom = low_under(0.0, 0.0, half) - 2.0;
-            vec![part(
+            let mut parts = vec![part(
                 DVec3::ZERO,
                 Shape::Butte { h, r },
                 half + (-bottom) * 1.45,
                 h + 2.0,
                 bottom,
                 120.0,
-            )]
+            )];
+            if apron {
+                let ah = 0.12 * h;
+                // Starting under the talus, where it is about as high as the apron.
+                let r_in = r * 0.7 + (0.42 * h - ah) * 1.45;
+                let reach = r_in + 1.3 * h;
+                let n = MOUND_GRID - 1;
+                let at = |k: usize| (k as f64 / n as f64 * 2.0 - 1.0) * reach;
+                let grid: Vec<f64> = (0..MOUND_GRID * MOUND_GRID)
+                    .map(|k| ground(at(k % MOUND_GRID), at(k / MOUND_GRID)))
+                    .collect();
+                let high = grid.iter().copied().fold(0.0f64, f64::max);
+                let low = grid.iter().copied().fold(0.0f64, f64::min);
+                parts.push(part(
+                    DVec3::ZERO,
+                    Shape::Apron {
+                        h: ah,
+                        r: r_in,
+                        reach,
+                        ground: grid,
+                    },
+                    reach,
+                    high + ah + 2.0,
+                    low - 3.0,
+                    64.0,
+                ));
+            }
+            parts
         }
         LandmarkKind::Tor => {
             // Granite cut by two sets of upright joints and by sheeting joints parallel to
@@ -1411,7 +1542,7 @@ fn paint(stone: Stone, hard: f64, up: f64, w: DVec3, field: &LandmarkField, seed
     };
     let scale = |c: [f32; 3], k: f32| [c[0] * k, c[1] * k, c[2] * k];
     let speck = 1.0 + 0.12 * noise3(w / 2.5, seed ^ 0x5EC) as f32;
-    match stone {
+    let rock = match stone {
         Stone::Beds | Stone::Cap => {
             let base = if stone == Stone::Cap {
                 field.cap
@@ -1424,7 +1555,7 @@ fn paint(stone: Stone, hard: f64, up: f64, w: DVec3, field: &LandmarkField, seed
             let varnish = 1.0 - 0.45 * steep * ((streak - 0.15) / 0.4).clamp(0.0, 1.0);
             scale(base, speck * varnish)
         }
-        Stone::Talus => scale(mix(field.soft, field.hard, 0.3), 0.9 * speck),
+        Stone::Talus | Stone::Apron => scale(mix(field.soft, field.hard, 0.3), 0.9 * speck),
         Stone::Granite => {
             // Coarse crystals, grey-green lichen on the tops, dark weathering streaks down
             // the sides.
@@ -1442,7 +1573,22 @@ fn paint(stone: Stone, hard: f64, up: f64, w: DVec3, field: &LandmarkField, seed
             let frost = (0.5 + 0.5 * up as f32).clamp(0.0, 1.0);
             mix(scale(field.ice, 0.8), [0.85, 0.88, 0.92], frost * 0.6)
         }
+    };
+    // Dust on all that faces up: thick on the talus and its apron, in the ledges and on the
+    // caprock, a film of it on the cliffs.
+    let up = up as f32;
+    let lie = match stone {
+        Stone::Beds | Stone::Cap => 0.35 + 0.6 * smooth(0.45, 0.85, up as f64) as f32,
+        Stone::Talus => 0.55 + 0.45 * smooth(0.2, 0.7, up as f64) as f32,
+        Stone::Apron => 1.0,
+        Stone::Granite | Stone::Ice => 0.0,
+    };
+    let amount = field.dusty * lie;
+    if amount <= 0.0 {
+        return rock;
     }
+    let drift = 0.9 + 0.2 * noise3(w / 7.0, seed ^ 0xD57) as f32;
+    mix(rock, scale(field.dust, drift), amount.min(1.0))
 }
 
 /// A built cell: its formations, in the cell's tangent frame.
@@ -1498,7 +1644,7 @@ fn mesh_sites(
                 .map(|(g, _)| (g - site.position).dot(site.up))
                 .unwrap_or(0.0)
         };
-        for mut part in parts_of(site, &ground) {
+        for mut part in parts_of(site, &ground, field.dusty > 0.0) {
             if coarse > 1.0 {
                 part.voxel *= coarse;
                 part.min -= DVec3::splat(part.voxel * 2.0);
@@ -2158,7 +2304,7 @@ mod tests {
         .enumerate()
         {
             for seed in 0..3u64 {
-                let (height_m, width_m) = size_of(kind, 0.5, 0.5);
+                let (height_m, width_m) = size_of(kind, 0.5, 0.5, 1.0);
                 let site = Landmark {
                     kind,
                     position: DVec3::new(0.0, 3.4e6, 0.0),
@@ -2169,7 +2315,7 @@ mod tests {
                     seed: seed * 7 + i as u64,
                     ground_asl: 1_000.0,
                 };
-                let parts = parts_of(&site, &|_, _| 0.0);
+                let parts = parts_of(&site, &|_, _| 0.0, true);
                 assert!(!parts.is_empty(), "{kind:?}");
                 let mut top = f64::MIN;
                 let mut verts = 0;
@@ -2317,7 +2463,7 @@ mod tests {
     #[test]
     fn a_tor_is_sheets_of_jointed_blocks_with_clitter_around() {
         for seed in 0..4u64 {
-            let (height_m, width_m) = size_of(LandmarkKind::Tor, 0.6, 0.5);
+            let (height_m, width_m) = size_of(LandmarkKind::Tor, 0.6, 0.5, 1.0);
             let site = Landmark {
                 kind: LandmarkKind::Tor,
                 position: DVec3::new(0.0, 3.4e6, 0.0),
@@ -2328,7 +2474,7 @@ mod tests {
                 seed,
                 ground_asl: 400.0,
             };
-            let parts = parts_of(&site, &|_, _| 0.0);
+            let parts = parts_of(&site, &|_, _| 0.0, false);
             let Shape::Tor { blocks, .. } = &parts[0].shape else {
                 panic!("a tor");
             };
