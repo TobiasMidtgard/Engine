@@ -736,7 +736,7 @@ pub(crate) mod ink {
         Color::hex(0xc8a978)
     }
     pub fn road() -> Color {
-        Color::hex(0xbf9e6c)
+        Color::hex(0xd8bd8a)
     }
     pub fn field() -> Color {
         Color::hex(0x9c8a4c)
@@ -746,6 +746,9 @@ pub(crate) mod ink {
     }
     pub fn water() -> Color {
         Color::hex(0x7fa5b4)
+    }
+    pub fn water_light() -> Color {
+        Color::hex(0xb3cfd6)
     }
     pub fn water_dark() -> Color {
         Color::hex(0x41708a)
@@ -783,6 +786,87 @@ impl Frame {
     fn world(&self, p: Vec2) -> [f64; 2] {
         let d = (p - self.mid) / self.scale;
         [self.center[0] - d.x as f64, self.center[1] - d.y as f64]
+    }
+}
+
+/// A line through `pts`, its joins rounded (a dashed one keeps its corners).
+fn stroke(ctx: &mut DrawCtx, pts: &[Vec2], w: f32, color: Color, dash: f32) {
+    for pair in pts.windows(2) {
+        ctx.line(pair[0], pair[1], w, color, dash);
+    }
+    if dash == 0.0 && pts.len() > 2 {
+        for p in &pts[1..pts.len() - 1] {
+            disc(ctx, *p, w * 0.5, color, 0.0, Color::TRANSPARENT);
+        }
+    }
+}
+
+/// The trees as one inked canopy: each drawn as clumps, every tree's shadow first, then
+/// every outline, then every crown over them, so trees that touch merge into a wood with one
+/// edge; a lit top to the north-west and hatching to the south-east.
+fn draw_trees(ctx: &mut DrawCtx, trees: &[&MapFeature], fr: &Frame) {
+    let px = ctx.px;
+    let mut lobes: Vec<(Vec2, f32, f32)> = Vec::new();
+    for f in trees {
+        let Shape::Dot { at, radius } = &f.shape else {
+            continue;
+        };
+        let c = fr.at(at[0], at[1]);
+        let r = (radius * fr.scale).max(2.0 * px);
+        let h = hash2(at[0], at[1]);
+        let a = h * std::f32::consts::TAU;
+        lobes.push((c, r, h));
+        lobes.push((c + Vec2::new(a.cos(), a.sin()) * r * 0.45, r * 0.72, h));
+        lobes.push((
+            c + Vec2::new((a + 2.3).cos(), (a + 2.3).sin()) * r * 0.42,
+            r * 0.66,
+            h,
+        ));
+    }
+    for (c, r, _) in &lobes {
+        disc(
+            ctx,
+            *c + Vec2::new(r * 0.32, r * 0.38),
+            *r,
+            Color::BLACK.with_alpha(0.1),
+            0.0,
+            Color::TRANSPARENT,
+        );
+    }
+    let edge = (1.3 * px).max(0.0);
+    for (c, r, _) in &lobes {
+        disc(ctx, *c, r + edge, ink::tree_dark(), 0.0, Color::TRANSPARENT);
+    }
+    for (c, r, _) in &lobes {
+        disc(ctx, *c, *r, ink::tree(), 0.0, Color::TRANSPARENT);
+    }
+    for (c, r, h) in &lobes {
+        // Hatching in the south-east of each clump.
+        if *r > 6.0 * px {
+            let n = 3 + (r / (9.0 * px)) as i32;
+            for i in 0..n {
+                let t = (i as f32 + 0.5) / n as f32;
+                let mid = *c
+                    + Vec2::new(0.62, 0.62) * r * (0.25 + 0.5 * t)
+                    + Vec2::new(-0.62, 0.62) * r * (t - 0.5) * 0.6;
+                let d = Vec2::new(1.0, -1.0).normalize() * r * (0.16 + 0.06 * h);
+                ctx.line(
+                    mid - d,
+                    mid + d,
+                    1.0 * px,
+                    ink::tree_dark().with_alpha(0.45),
+                    0.0,
+                );
+            }
+        }
+        disc(
+            ctx,
+            *c - Vec2::splat(r * 0.25),
+            r * 0.5,
+            ink::tree_light().with_alpha(0.5),
+            0.0,
+            Color::TRANSPARENT,
+        );
     }
 }
 
@@ -890,7 +974,15 @@ fn draw_feature(ctx: &mut DrawCtx, f: &MapFeature, fr: &Frame) {
                     );
                 }
                 FeatureKind::Path | FeatureKind::Road => {
-                    slab(ctx, c, axis, h, ink::path().with_alpha(0.9));
+                    // Inked edges along its sides, as the drawn roads have.
+                    let edge = Colors::paper_top().lerp(ink::line(), 0.5);
+                    let (long, hl, hs) = if h.x >= h.y {
+                        (axis, h.x, h.y)
+                    } else {
+                        (normal, h.y, h.x)
+                    };
+                    slab(ctx, c, long, Vec2::new(hl, hs + 0.9 * px), edge);
+                    slab(ctx, c, long, Vec2::new(hl, hs), ink::path());
                 }
                 FeatureKind::Water => {
                     slab(ctx, c, axis, h, ink::water_dark());
@@ -910,29 +1002,45 @@ fn draw_feature(ctx: &mut DrawCtx, f: &MapFeature, fr: &Frame) {
         Shape::Line { points, width } => {
             let pts: Vec<Vec2> = points.iter().map(|p| fr.at(p[0], p[1])).collect();
             let w = width * s;
+            // Inked edges under an opaque fill (so the joins, rounded, leave no darker knots).
+            let edge = |k: f32| Colors::paper_top().lerp(ink::line(), k);
             let (under, over, dash) = match f.kind {
                 FeatureKind::Road => (
-                    Some((w + 2.0 * px, ink::line().with_alpha(0.55))),
+                    Some((w.max(2.0 * px) + 3.4 * px, edge(0.85))),
                     (w.max(2.0 * px), ink::road()),
                     0.0,
                 ),
-                FeatureKind::Path => (None, (w.max(1.5 * px), ink::path()), 0.0),
+                FeatureKind::Path => (
+                    Some((w.max(1.5 * px) + 1.8 * px, edge(0.5))),
+                    (w.max(1.5 * px), ink::path()),
+                    0.0,
+                ),
                 FeatureKind::Water => (
-                    Some((w + 2.0 * px, ink::water_dark())),
+                    Some((w.max(2.0 * px) + 2.6 * px, ink::water_dark())),
                     (w.max(2.0 * px), ink::water()),
                     0.0,
                 ),
                 FeatureKind::Fence => (None, ((2.2 * px).max(w), ink::line()), 7.0 * px),
-                FeatureKind::Wall => (None, ((2.4 * px).max(w), ink::stone()), 0.0),
+                FeatureKind::Wall => (
+                    Some(((2.4 * px).max(w) + 2.0 * px, ink::line())),
+                    ((2.4 * px).max(w), ink::stone()),
+                    0.0,
+                ),
                 _ => (None, (w.max(1.0 * px), ink::line()), 0.0),
             };
-            for pair in pts.windows(2) {
-                if let Some((uw, uc)) = under {
-                    ctx.line(pair[0], pair[1], uw, uc, 0.0);
-                }
+            if let Some((uw, uc)) = under {
+                stroke(ctx, &pts, uw, uc, 0.0);
             }
-            for pair in pts.windows(2) {
-                ctx.line(pair[0], pair[1], over.0, over.1, dash);
+            stroke(ctx, &pts, over.0, over.1, dash);
+            match f.kind {
+                // Wheel ruts down a road, a current's line down a stream.
+                FeatureKind::Road if w > 5.0 * px => {
+                    stroke(ctx, &pts, 1.0 * px, ink::line().with_alpha(0.22), 5.0 * px);
+                }
+                FeatureKind::Water if w > 4.0 * px => {
+                    stroke(ctx, &pts, (w * 0.18).max(1.0 * px), ink::water_light(), 0.0);
+                }
+                _ => {}
             }
             if f.kind == FeatureKind::Fence {
                 // Posts at the corners.
@@ -1298,6 +1406,28 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             0.8,
         );
     }
+    // The paper's grain: short fibres laid every way, and a few foxing spots.
+    for i in 0..700u32 {
+        let fi = f64::from(i);
+        let (u, v) = (hash2(fi, 1.7), hash2(2.3, fi));
+        let a = hash2(fi, fi * 0.37 + 9.1) * std::f32::consts::PI;
+        let len = (3.0 + 7.0 * hash2(fi * 1.3, 4.4)) * px;
+        let p = Vec2::new(r.x + r.w * u, r.y + r.h * v);
+        let d = Vec2::new(a.cos(), a.sin()) * len * 0.5;
+        let dark = i % 3 != 0;
+        let col = if dark {
+            Color::hex(0x7a5a30).with_alpha(0.12 + 0.08 * hash2(fi, 0.5))
+        } else {
+            Color::hex(0xfff8e4).with_alpha(0.28)
+        };
+        ctx.line(p - d, p + d, 0.9 * px, col, 0.0);
+    }
+    for i in 0..14u32 {
+        let fi = f64::from(i) + 50.0;
+        let p = Vec2::new(r.x + r.w * hash2(fi, 3.3), r.y + r.h * hash2(7.1, fi));
+        let rad = (2.0 + 5.0 * hash2(fi, fi)) * px;
+        ctx.glow(p, rad * 2.2, Color::hex(0x8a5a2a).with_alpha(0.12), 1.0);
+    }
 
     ctx.rect_fill(
         r,
@@ -1312,8 +1442,13 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     ctx.with_clip(r, |ctx| {
         // A survey grid every 10 m (50 m stronger), thinned when zoomed out.
         let step = if span > 400.0 { 50.0 } else { 10.0 };
-        let lo = fr.world(Vec2::new(r.x, r.y));
-        let hi = fr.world(Vec2::new(r.x + r.w, r.y + r.h));
+        // The sheet's corners in the world (east is -X, so take each axis's least and most).
+        let (a, b) = (
+            fr.world(Vec2::new(r.x, r.y)),
+            fr.world(Vec2::new(r.x + r.w, r.y + r.h)),
+        );
+        let lo = [a[0].min(b[0]), a[1].min(b[1])];
+        let hi = [a[0].max(b[0]), a[1].max(b[1])];
         let mut gx = (lo[0] / step).floor() * step;
         while gx <= hi[0] {
             let strong = (gx / (step * 5.0)).round() * step * 5.0 == gx;
@@ -1362,6 +1497,22 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             FeatureKind::Tree,
         ];
         for kind in order {
+            if kind == FeatureKind::Tree {
+                let trees: Vec<&MapFeature> = map
+                    .features
+                    .iter()
+                    .filter(|f| f.kind == kind && matches!(f.shape, Shape::Dot { .. }))
+                    .collect();
+                draw_trees(ctx, &trees, &fr);
+                for f in map
+                    .features
+                    .iter()
+                    .filter(|f| f.kind == kind && !matches!(f.shape, Shape::Dot { .. }))
+                {
+                    draw_feature(ctx, f, &fr);
+                }
+                continue;
+            }
             for f in map.features.iter().filter(|f| f.kind == kind) {
                 draw_feature(ctx, f, &fr);
             }
@@ -1588,17 +1739,54 @@ fn paint_local_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             );
         }
     }
-    // A thin ink border inside the sheet's edge.
-    let b = r.inflate(-12.0 * px);
-    outline(
-        ctx,
-        b.center(),
-        Vec2::X,
-        Vec2::Y,
-        Vec2::new(b.w * 0.5, b.h * 0.5),
-        1.2 * px,
-        ink::line().with_alpha(0.6),
-    );
+    // A cartographer's border inside the sheet's edge: a strong rule, a hairline inside it,
+    // and at each corner a knot of ink between them.
+    for (inset, w, a) in [(11.0, 1.8, 0.75), (17.0, 0.8, 0.55)] {
+        let b = r.inflate(-inset * px);
+        outline(
+            ctx,
+            b.center(),
+            Vec2::X,
+            Vec2::Y,
+            Vec2::new(b.w * 0.5, b.h * 0.5),
+            w * px,
+            ink::line().with_alpha(a),
+        );
+    }
+    for (sx, sy) in [(0.0f32, 0.0f32), (1.0, 0.0), (0.0, 1.0), (1.0, 1.0)] {
+        let corner = Vec2::new(r.x + r.w * sx, r.y + r.h * sy);
+        let inward = Vec2::new(1.0 - 2.0 * sx, 1.0 - 2.0 * sy);
+        let c = corner + inward * 14.0 * px;
+        let ink_c = ink::line().with_alpha(0.75);
+        // A small diamond and two strokes running along the rules.
+        let d = 4.5 * px;
+        for (a, b) in [
+            (Vec2::new(0.0, -d), Vec2::new(d, 0.0)),
+            (Vec2::new(d, 0.0), Vec2::new(0.0, d)),
+            (Vec2::new(0.0, d), Vec2::new(-d, 0.0)),
+            (Vec2::new(-d, 0.0), Vec2::new(0.0, -d)),
+        ] {
+            ctx.line(c + a, c + b, 1.4 * px, ink_c, 0.0);
+        }
+        disc(ctx, c, 1.6 * px, ink_c, 0.0, Color::TRANSPARENT);
+        for along in [Vec2::new(inward.x, 0.0), Vec2::new(0.0, inward.y)] {
+            ctx.line(
+                c + along * (d + 2.0 * px),
+                c + along * (d + 26.0 * px),
+                1.0 * px,
+                ink_c,
+                0.0,
+            );
+            disc(
+                ctx,
+                c + along * (d + 30.0 * px),
+                1.4 * px,
+                ink_c,
+                0.0,
+                Color::TRANSPARENT,
+            );
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------- system

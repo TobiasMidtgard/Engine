@@ -394,4 +394,28 @@ fn main() {
     spawn(&mut app, "gilt_menu", 1, &menu);
     app.update_n(40);
     shot(&mut app, "gilt_menu.png");
+    // The map sheet (as the RPG's map screen frames it), over the menu.
+    let sheet = El::new()
+        .class("screen")
+        .with_style(|s| s.center().bg(engine_ui::color::Color::hexa(0x050403e0)))
+        .child(
+            engine_ui::kit::meridian::plate()
+                .class("col")
+                .with_style(|s| s.padding(14.0))
+                .child(
+                    El::new()
+                        .with_style(|s| s.size(1240.0, 820.0))
+                        .paint("local_map")
+                        .attach(
+                            "LocalMapView",
+                            &engine_ui::localmap::LocalMapView {
+                                span_m: 120.0,
+                                ..Default::default()
+                            },
+                        ),
+                ),
+        );
+    spawn(&mut app, "gilt_map", 2, &sheet);
+    app.update_n(40);
+    shot(&mut app, "gilt_map.png");
 }
