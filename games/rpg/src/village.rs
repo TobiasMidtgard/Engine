@@ -1542,45 +1542,16 @@ fn smithy(b: &mut Builder) {
             None,
         );
     }
+    // The posts keep their colliders; they, the plate, the roof and the gables are drawn by
+    // [`smithy_dressing`], as is everything else here in stone, brick, timber and iron.
     for x in [-hx + 0.1, 0.0, hx - 0.1] {
-        b.bx(
+        let post = b.bx(
             "westend smithy post",
             [x - 0.12, 0.0, hz - 0.32],
             [x + 0.12, h, hz - 0.08],
             timber(),
         );
-    }
-    b.deco(
-        "westend smithy plate",
-        [-hx - 0.1, h - 0.2, hz - 0.35],
-        [hx + 0.1, h + 0.05, hz - 0.05],
-        timber(),
-    );
-    // A tiled roof, both pitches, the ridge along the front.
-    let ox = hx + 0.4;
-    let a = (rise / oz).atan() as f32;
-    let len = ((oz * oz + rise * rise).sqrt() + 0.15) as f32;
-    for s in [-1.0_f64, 1.0] {
-        prop(
-            b.c,
-            "westend smithy roof",
-            Transform::from_translation(b.p(0.0, h + rise * 0.5, s * oz * 0.5))
-                .with_rotation(b.turn() * Quat::from_rotation_x(s as f32 * a)),
-            Shape::Cuboid {
-                size: [(ox * 2.0) as f32, 0.14, len],
-            },
-            roof_tiles(),
-        );
-        for k in 0..4 {
-            let f = (k as f64 + 0.5) / 4.0;
-            let w = hz * (1.0 - f) + 0.1;
-            let y = h + rise * k as f64 / 4.0;
-            let (lo, hi) = corners(
-                [s * (hx - 0.18), y, -w],
-                [s * (hx - 0.02), y + rise / 4.0, w],
-            );
-            b.deco("westend smithy gable", lo, hi, boards());
-        }
+        b.c.entity(post).remove::<MeshRenderer>();
     }
     // The forge in the back left corner: stone hearth, glowing coals, hood, chimney, bellows.
     b.bx(
@@ -1595,55 +1566,21 @@ fn smithy(b: &mut Builder) {
         Vec3::Z,
         [-hx + 1.05, h + rise + 1.4, -hz + 0.8],
     );
-    b.deco(
-        "westend forge hood",
-        [-hx + 0.25, 1.85, -hz + 0.5],
-        [-hx + 1.85, 2.15, -hz + 1.7],
-        stone(),
-    );
     b.bx(
         "westend forge chimney",
         [-hx + 0.7, 2.15, -hz + 0.5],
         [-hx + 1.4, h + rise + 1.4, -hz + 1.1],
         stone(),
     );
-    b.deco(
-        "westend bellows",
-        [-hx + 1.9, 0.5, -hz + 0.55],
-        [-hx + 2.6, 0.82, -hz + 1.05],
-        StandardMaterial::hex(0x3a2418).with_roughness(0.8),
-    );
     // The anvil on its stump, the smith's place before it.
     let (ax, az) = (-1.0, 0.1);
-    prop(
-        b.c,
-        "westend anvil stump",
-        Transform::from_translation(b.p(ax, 0.25, az)),
-        Shape::Cylinder {
-            radius: 0.3,
-            height: 0.5,
-            segments: 0,
-        },
-        mat(MaterialPreset::Bark, [0.7, 0.6, 0.5]),
-    );
-    b.bx(
+    let anvil = b.bx(
         "westend anvil",
         [ax - 0.32, 0.5, az - 0.14],
         [ax + 0.22, 0.82, az + 0.14],
         iron(),
     );
-    prop(
-        b.c,
-        "westend anvil horn",
-        Transform::from_translation(b.p(ax + 0.34, 0.74, az))
-            .with_rotation(b.turn() * Quat::from_rotation_z(-std::f32::consts::FRAC_PI_2)),
-        Shape::Cone {
-            radius: 0.08,
-            height: 0.26,
-            segments: 0,
-        },
-        iron(),
-    );
+    b.c.entity(anvil).remove::<MeshRenderer>();
     spot(
         b,
         "westend anvil spot",
@@ -1668,24 +1605,13 @@ fn smithy(b: &mut Builder) {
         [0.9, 0.57, -hz + 0.98],
         StandardMaterial::hex(0x101a1c).with_roughness(0.05),
     );
-    prop(
-        b.c,
-        "westend grindstone",
-        Transform::from_translation(b.p(1.7, 0.75, -1.2))
-            .with_rotation(b.turn() * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
-        Shape::Cylinder {
-            radius: 0.4,
-            height: 0.12,
-            segments: 0,
-        },
-        stone(),
-    );
-    b.bx(
+    let frame = b.bx(
         "westend grindstone frame",
         [1.5, 0.0, -1.45],
         [1.9, 0.4, -0.95],
         boards(),
     );
+    b.c.entity(frame).remove::<MeshRenderer>();
     // The bench along the right wall, tools on it; the apprentice's place.
     b.furniture(
         "westend smithy bench",
@@ -1702,14 +1628,6 @@ fn smithy(b: &mut Builder) {
         [hx - 0.45, 0.88, 0.72],
         95.0,
     );
-    for (k, z) in [-1.2, -0.7, -0.1, 0.5].into_iter().enumerate() {
-        b.deco(
-            "westend smithy tool",
-            [hx - 0.6, 0.85, z],
-            [hx - 0.25, 0.88 + 0.02 * k as f64, z + 0.08],
-            iron(),
-        );
-    }
     spot(
         b,
         "westend smithy bench spot",
@@ -1721,16 +1639,182 @@ fn smithy(b: &mut Builder) {
         SMITHY,
         [0.0, 0.0],
     );
-    // Horseshoes and a blade or two hung on the back wall.
-    for k in 0..6 {
-        let x = 0.2 + 0.4 * k as f64;
-        b.deco(
-            "westend smithy ware",
-            [x - 0.1, 1.5 + 0.1 * (k % 2) as f64, -hz + 0.5],
-            [x + 0.1, 1.7 + 0.1 * (k % 2) as f64, -hz + 0.55],
-            iron(),
-        );
+    smithy_dressing(b, hx as f32, hz as f32, h as f32, oz as f32, rise as f32);
+}
+
+/// The smithy as it is drawn, in its frame: the back wall in coursed stone up under the roof,
+/// boarded sides and gables, the tiled roof on its rafters over a braced front of posts, the
+/// forge hearth under a brick hood narrowing into the chimney, the bellows on their trestle,
+/// the anvil on its stump, the grindstone, the stone quench trough, tools on the bench and
+/// horseshoes and tongs hung on the back wall.
+fn smithy_dressing(b: &mut Builder, hx: f32, hz: f32, h: f32, oz: f32, rise: f32) {
+    use showcase::outbuilding::{
+        self as ob, BoardWall, Kit, LeanRoof, PostRow, RoofTop, RubbleWall,
+    };
+    use showcase::workshop as ws;
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let roof_y = |z: f32| h + rise * (1.0 - z.abs() / oz);
+    let mut k = Kit::new();
+    // The back wall, its shell 2.5 cm outside the solid one, up under the roof.
+    let mut w = RubbleWall::new(2.0 * hx + 0.05, 0.55, roof_y(hz) - 0.04, 0x5317_0001);
+    w.ends = [true, true];
+    w.bottom = -0.2;
+    k.place(ob::at(Vec3::new(0.0, 0.0, -hz + 0.25), 0.0), |k| {
+        ob::rubble_wall(k, &w);
+    });
+    // The sides: boards up to the roof on the left, a half wall and the gable on the right.
+    // Each in two halves either side of the ridge, the battens outside.
+    let (z0, z1) = (-hz + 0.5, hz - 0.2);
+    for (x, yaw, full) in [(-hx + 0.1, -FRAC_PI_2, true), (hx - 0.1, FRAC_PI_2, false)] {
+        for (za, zb, seed) in [(z0, 0.0f32, 2u64), (0.0, z1, 3)] {
+            // Along the wall's own X, which runs toward +Z (left) or -Z (right).
+            let (ya, yb) = (roof_y(za) - 0.03, roof_y(zb) - 0.03);
+            let top = if yaw < 0.0 { (ya, yb) } else { (yb, ya) };
+            let at = ob::at(Vec3::new(x, 0.0, (za + zb) * 0.5), yaw);
+            let mut walls = vec![BoardWall {
+                len: zb - za,
+                t: 0.2,
+                bottom: if full { 0.0 } else { h - 0.25 },
+                top,
+                faces: [true, true],
+                seed: 0x5317_0010 + seed + if full { 0 } else { 8 },
+            }];
+            if !full {
+                walls.push(BoardWall {
+                    len: zb - za,
+                    t: 0.2,
+                    bottom: 0.0,
+                    top: (1.2, 1.2),
+                    faces: [true, true],
+                    seed: 0x5317_0020 + seed,
+                });
+            }
+            k.place(at, |k| {
+                for w in &walls {
+                    ob::board_wall(k, w);
+                }
+            });
+        }
     }
+    // The roof: both pitches on their rafters, the ridge along the front.
+    let ox = hx + 0.4;
+    k.place(ob::at(Vec3::ZERO, 0.0), |k| {
+        for (eaves, edge, seed) in [(oz, RoofTop::Ridge, 0u64), (-oz, RoofTop::Open, 1)] {
+            ob::lean_roof(
+                k,
+                &LeanRoof {
+                    x: (-ox, ox),
+                    eaves: Vec2::new(eaves, h),
+                    top: Vec2::new(0.0, h + rise),
+                    rafters: true,
+                    top_edge: edge,
+                    seed: 0x5317_0030 + seed,
+                },
+            );
+        }
+    });
+    k.place(ob::at(Vec3::new(0.0, 0.0, hz - 0.2), 0.0), |k| {
+        ob::post_row(
+            k,
+            &PostRow {
+                xs: vec![-hx + 0.1, 0.0, hx - 0.1],
+                y_top: roof_y(hz - 0.2) - 0.24,
+                post: 0.22,
+                plate: Vec2::new(0.2, 0.26),
+                braces: true,
+                seed: 0x5317_0040,
+            },
+        );
+    });
+    // The forge: the hearth, the hood over it narrowing into the chimney up through the back
+    // pitch, the bellows blowing in from the right.
+    let (fx, fz) = (-hx + 1.05, -hz + 1.05);
+    k.place(ob::at(Vec3::new(fx, 0.0, fz), 0.0), |k| {
+        ws::hearth(k, Vec2::new(0.825, 0.575), 0.85, 0x5317_0050);
+    });
+    let (cz, chz) = (-hz + 0.8, 0.325);
+    k.place(ob::at(Vec3::new(fx, 0.0, -hz + 1.1), 0.0), |k| {
+        ws::hood(
+            k,
+            1.85,
+            Vec2::new(0.82, 0.6),
+            2.4,
+            Vec2::new(0.375, chz),
+            Vec2::new(0.0, cz - (-hz + 1.1)),
+        );
+    });
+    ws::chimney(
+        &mut k,
+        Vec2::new(fx, cz),
+        Vec2::new(0.375, chz),
+        2.4,
+        h + rise + 1.4,
+        0x5317_0051,
+    );
+    k.place(ob::at(Vec3::new(-hx + 2.7, 0.0, fz), PI), |k| {
+        ws::bellows(k, 1.0, 0.62, 0.55, 0.28, 0x5317_0052);
+    });
+    k.place(ob::at(Vec3::new(-1.0, 0.0, 0.1), 0.0), |k| {
+        ws::anvil(k, 0.5, 0x5317_0053);
+    });
+    k.place(ob::at(Vec3::new(0.4, 0.0, -hz + 0.8), 0.0), |k| {
+        ws::stone_trough(k, 1.25, 0.55, 0.6, 0x5317_0054);
+    });
+    k.place(ob::at(Vec3::new(1.7, 0.0, -1.2), 0.0), |k| {
+        ws::grindstone(k, 0.4, 0.75, 0x5317_0055);
+    });
+    // Tools on the bench, ware hung on the back wall.
+    let top = 0.86;
+    ws::hammer(
+        &mut k,
+        Vec3::new(hx - 0.45, top, -1.3),
+        Vec3::new(-0.3, 0.0, 1.0),
+        Vec3::Y,
+        0.38,
+        1,
+    );
+    ws::tongs(
+        &mut k,
+        Vec3::new(hx - 0.5, top, -0.75),
+        Vec3::new(0.2, 0.0, 1.0),
+        Vec3::Y,
+        0.5,
+    );
+    ws::hammer(
+        &mut k,
+        Vec3::new(hx - 0.35, top, -0.1),
+        Vec3::new(0.25, 0.0, 1.0),
+        Vec3::Y,
+        0.3,
+        2,
+    );
+    let wall = -hz + 0.5 + 0.04;
+    for i in 0..7 {
+        let x = 0.1 + 0.38 * i as f32;
+        if i % 3 == 1 {
+            ws::tongs(&mut k, Vec3::new(x, 1.35, wall), Vec3::Y, Vec3::Z, 0.5);
+        } else {
+            ws::horseshoe(
+                &mut k,
+                Vec3::new(x, 1.62 + 0.08 * (i % 2) as f32, wall),
+                Vec3::Z,
+                0.065,
+            );
+        }
+    }
+    b.c.spawn((
+        Name::new("westend smithy dressing"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 5,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// The shrine on the green (its own frame, front toward +Z, toward the lane): a stone altar on

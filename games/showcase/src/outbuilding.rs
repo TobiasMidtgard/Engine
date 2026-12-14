@@ -26,7 +26,7 @@ impl Kit {
         Self::default()
     }
 
-    fn get(&mut self, part: Part) -> &mut Mb {
+    pub(crate) fn get(&mut self, part: Part) -> &mut Mb {
         let i = match self.m.iter().position(|(p, _)| *p == part) {
             Some(i) => i,
             None => {

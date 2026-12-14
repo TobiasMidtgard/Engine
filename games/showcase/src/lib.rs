@@ -73,6 +73,7 @@ mod village;
 mod walk;
 mod walls;
 mod weather_panel;
+pub mod workshop;
 mod zones;
 
 use engine::prelude::*;
