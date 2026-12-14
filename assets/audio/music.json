@@ -1,5 +1,5 @@
 {
-  "_about": "The RPG's music (engine_audio::music). Tracks are fetched files (assets/manifests/audio.toml); missing ones are skipped. Moods: dawn, village, night, road, fight, fire (falls back to fight), sorrow; the tavern's band plays in the room.",
+  "_about": "The RPG's music (engine_audio::music). Tracks are fetched files (assets/manifests/audio.toml); missing ones are skipped. Moods: dawn, village, night, road, fight, fire (falls back to fight), sorrow, dungeon (barrows and caves); the tavern's band plays in the room. Stings: a dungeon found and a dungeon cleared.",
   "fight": "fight",
   "fire": "danger",
   "fallback": { "danger": "fight", "caravanserai": "road" },
@@ -15,9 +15,16 @@
     "road": [30, 90],
     "sorrow": [600, 900],
     "fight": [0, 0],
-    "tavern": [4, 10]
+    "tavern": [4, 10],
+    "dungeon": [40, 100]
+  },
+  "stings": {
+    "dungeon_entered": { "mood": "found" },
+    "dungeon_cleared": { "mood": "cleared", "ends_fight": true }
   },
   "rooms": [
+    { "match": "barrow.", "mood": "dungeon" },
+    { "match": "cave.", "mood": "dungeon" },
     { "match": "cellar", "mood": "" },
     { "match": "tavern", "mood": "", "band": "tavern" },
     { "match": "inn", "mood": "", "band": "tavern" }
@@ -48,6 +55,18 @@
     { "file": "fetched/audio/music/tavern/kyster_douce_dame_197360.ogg", "moods": ["tavern"], "gain_db": 0,
       "credit": "Douce Dame Jolie, played by Pøbel, recorded by Kyster (freesound.org/s/197360), CC BY 4.0" },
     { "file": "fetched/audio/music/tavern/bobjt_crowded_pub_2025.ogg", "moods": ["tavern"], "gain_db": -3, "loop": [0, 0],
-      "credit": "Crowded Pub by Bobjt (opengameart.org/node/148174), CC0" }
+      "credit": "Crowded Pub by Bobjt (opengameart.org/node/148174), CC0" },
+    {"file": "fetched/audio/music/dungeon/hitctrl_graveyard.ogg", "moods": ["dungeon"], "gain_db": 1, "loop": [0, 0], "credit": "RPG - The Graveyard by HitCtrl (opengameart.org/content/rpg-the-graveyard), CC BY 3.0"},
+    {"file": "fetched/audio/music/dungeon/toam_198625.ogg", "moods": ["dungeon"], "gain_db": -4, "credit": "Mystical Ambience #01b - Slowdown Brass/Horn by toam (freesound.org/s/198625), CC BY 3.0"},
+    {"file": "fetched/audio/music/dungeon/toam_198626.ogg", "moods": ["dungeon"], "gain_db": -7, "credit": "Mystical Ambience #01c - Slowdown Strings/Celli by toam (freesound.org/s/198626), CC BY 3.0"},
+    {"file": "fetched/audio/music/dungeon/migfus20_560444.ogg", "moods": ["dungeon"], "gain_db": -5.5, "credit": "Mysterious Background Music Orchestra by Migfus20 (freesound.org/s/560444), CC BY 4.0"},
+    {"file": "fetched/audio/music/dungeon/wortmann_dark_cavern.ogg", "moods": ["dungeon"], "gain_db": -6, "loop": [0, 0], "credit": "Dark Cavern Ambient by Paul Wortmann (opengameart.org/node/131394), CC0"},
+    {"file": "fetched/audio/music/stings/djlprojects_419594.ogg", "moods": ["found"], "gain_db": -2, "credit": "Mystical Wind Chimes Transition FX by djlprojects (freesound.org/s/419594), CC0"},
+    {"file": "fetched/audio/music/stings/littlerobotsoundfactory_270403.ogg", "moods": ["found"], "gain_db": -5, "credit": "Jingle_Lose_00 (fantasy) by LittleRobotSoundFactory (freesound.org/s/270403), CC BY 4.0"},
+    {"file": "fetched/audio/music/stings/littlerobotsoundfactory_270467.ogg", "moods": ["found"], "gain_db": -6.5, "credit": "Jingle_Lose_00 (horror) by LittleRobotSoundFactory (freesound.org/s/270467), CC BY 4.0"},
+    {"file": "fetched/audio/music/stings/sheyvan_470083.ogg", "moods": ["cleared"], "gain_db": -5.5, "credit": "Orchestral Victory Fanfare by Sheyvan (freesound.org/s/470083), CC BY 4.0"},
+    {"file": "fetched/audio/music/stings/littlerobotsoundfactory_270466.ogg", "moods": ["cleared"], "gain_db": -7, "credit": "Jingle_Win_00 (horror) by LittleRobotSoundFactory (freesound.org/s/270466), CC BY 4.0"},
+    {"file": "fetched/audio/music/stings/littlerobotsoundfactory_270468.ogg", "moods": ["cleared"], "gain_db": -4, "credit": "Jingle_Achievement_00 (horror) by LittleRobotSoundFactory (freesound.org/s/270468), CC BY 4.0"},
+    {"file": "fetched/audio/music/stings/littlerobotsoundfactory_270404.ogg", "moods": ["cleared"], "gain_db": -4, "credit": "Jingle_Achievement_00 (fantasy) by LittleRobotSoundFactory (freesound.org/s/270404), CC BY 4.0"}
   ]
 }

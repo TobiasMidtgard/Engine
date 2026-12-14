@@ -5300,3 +5300,111 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/dheming/sounds/240977/"
 author = "dheming"
 # Summoned creatures (earth): Light dirt and debris rolling down a slope.
+
+# Music, dungeon: a slowed orchestral horn line, a dark drone.
+[[file]]
+path = "audio/music/dungeon/toam_198625.ogg"
+url = "https://cdn.freesound.org/previews/198/198625_2214556-hq.ogg"
+sha256 = "e9b624d7238b7fbbc4aed58fff79ef46775a1279959b3313e5bd59fcd2b8813f"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/toam/sounds/198625/"
+author = "toam"
+
+# Music, dungeon: a slowed cello melody, dark and sparse.
+[[file]]
+path = "audio/music/dungeon/toam_198626.ogg"
+url = "https://cdn.freesound.org/previews/198/198626_2214556-hq.ogg"
+sha256 = "80a91c5a07ae2a827c8ef7537c317f5954be95d435c702851312626d7bc51df6"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/toam/sounds/198626/"
+author = "toam"
+
+# Music, dungeon: an uneasy, mysterious orchestral piece.
+[[file]]
+path = "audio/music/dungeon/migfus20_560444.ogg"
+url = "https://cdn.freesound.org/previews/560/560444_12295155-hq.ogg"
+sha256 = "85cb8efd2949a43424b668a0e2903afe6523292220f4d79d91974073d4074a5b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Migfus20/sounds/560444/"
+author = "Migfus20"
+
+# Sting, a dungeon found: slowed orchestral chimes.
+[[file]]
+path = "audio/music/stings/djlprojects_419594.ogg"
+url = "https://cdn.freesound.org/previews/419/419594_7062176-hq.ogg"
+sha256 = "b10c2cb351eeada04f024adfda91888e4b17a50a6812aac1bc37b9af4b761464"
+license = "CC0-1.0"
+source = "https://freesound.org/people/djlprojects/sounds/419594/"
+author = "djlprojects"
+
+# Sting, a dungeon found: a dark, serious orchestral chord.
+[[file]]
+path = "audio/music/stings/littlerobotsoundfactory_270403.ogg"
+url = "https://cdn.freesound.org/previews/270/270403_5123851-hq.ogg"
+sha256 = "ae88a0b343abc6d0a511cb4d44444b2288109fdf6f661b99f7f6d4aa86f4a2b3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRobotSoundFactory/sounds/270403/"
+author = "LittleRobotSoundFactory"
+
+# Sting, a dungeon found: a grim orchestral swell.
+[[file]]
+path = "audio/music/stings/littlerobotsoundfactory_270467.ogg"
+url = "https://cdn.freesound.org/previews/270/270467_5123851-hq.ogg"
+sha256 = "6b9d88a2f62451fa29937dacb3cb9364fa4adb0e30df7dc7b28cf799d764367a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRobotSoundFactory/sounds/270467/"
+author = "LittleRobotSoundFactory"
+
+# Sting, a dungeon cleared: a short orchestral victory fanfare.
+[[file]]
+path = "audio/music/stings/sheyvan_470083.ogg"
+url = "https://cdn.freesound.org/previews/470/470083_3248005-hq.ogg"
+sha256 = "14b090cc830940648eaf8e44709d6e2aa45cc4fac3a37efb017e250c6895617a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Sheyvan/sounds/470083/"
+author = "Sheyvan"
+
+# Sting, a dungeon cleared: a solemn, triumphant orchestral win.
+[[file]]
+path = "audio/music/stings/littlerobotsoundfactory_270466.ogg"
+url = "https://cdn.freesound.org/previews/270/270466_5123851-hq.ogg"
+sha256 = "2e55f163e9b8f6f61bbc963911eccdab4ecf416aa8d9e9a3b00398c631ba0bd2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRobotSoundFactory/sounds/270466/"
+author = "LittleRobotSoundFactory"
+
+# Sting, a dungeon cleared: a dramatic orchestral objective-complete.
+[[file]]
+path = "audio/music/stings/littlerobotsoundfactory_270468.ogg"
+url = "https://cdn.freesound.org/previews/270/270468_5123851-hq.ogg"
+sha256 = "bb3b34a9834b84529e135e04060f34f49dc2a26ea79869c316d15472f1aa9230"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRobotSoundFactory/sounds/270468/"
+author = "LittleRobotSoundFactory"
+
+# Sting, a dungeon cleared: an uplifting orchestral jingle.
+[[file]]
+path = "audio/music/stings/littlerobotsoundfactory_270404.ogg"
+url = "https://cdn.freesound.org/previews/270/270404_5123851-hq.ogg"
+sha256 = "e78d5a1de52996f7169d5860c24f2e5b32e80666a651bcfbe561a158c90d56f7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/LittleRobotSoundFactory/sounds/270404/"
+author = "LittleRobotSoundFactory"
+
+# Music, dungeon: creepy strings, cellos and a small choir, loopable.
+[[file]]
+path = "audio/music/dungeon/hitctrl_graveyard.ogg"
+url = "https://opengameart.org/sites/default/files/RPG_-_The_Graveyard.ogg"
+sha256 = "9b44f279fc468ab87bfb9b7bf7819b9a1c332083a8d003fb1ebe0dfe1957bc6e"
+license = "CC-BY-3.0"
+source = "https://opengameart.org/content/rpg-the-graveyard"
+author = "HitCtrl"
+
+# Music, dungeon: a dark cavern ambient loop.
+[[file]]
+path = "audio/music/dungeon/wortmann_dark_cavern.ogg"
+url = "https://opengameart.org/sites/default/files/dark_cavern_ambient_002.ogg"
+sha256 = "d010bb0c3f9e9f855e0ce36486f30673db414739c02d62344398197927fdc24a"
+license = "CC0-1.0"
+source = "https://opengameart.org/node/131394"
+author = "Paul Wortmann"

@@ -24,6 +24,11 @@
 //! the room, muffles behind the door, and fades as you walk off; while the listener is in such
 //! a room the score is silent.
 //!
+//! A story moment can have a sting (`stings`, by [`StoryEvent`] kind): a short piece played
+//! over everything on the music bus, the score making way for it, as when a barrow is found
+//! (`dungeon_entered`) or its lord is beaten (`dungeon_cleared`, which also ends the fight's
+//! music). The silence after it is the mood's own, so the moment is let ring.
+//!
 //! Tracks are fetched files (`fetched/...`, assets/manifests/audio.toml); missing ones are
 //! skipped, so without them there is simply no music.
 
@@ -35,7 +40,8 @@ use crossbeam_channel::{Receiver, Sender, unbounded};
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
 use engine_world::{
-    AttackEvent, BurnState, Combustible, DamageEvent, DamageKind, GameClock, Indoors, hour_in,
+    AttackEvent, BurnState, Combustible, DamageEvent, DamageKind, GameClock, Indoors, StoryEvent,
+    hour_in,
 };
 use serde_json::json;
 
@@ -80,6 +86,18 @@ pub struct RoomMusic {
     pub band: String,
 }
 
+/// The sting for a story moment: one of the tracks of `mood` played over everything.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Sting {
+    pub mood: String,
+    /// The moment ends a fight (a boss beaten): its music stops for the sting.
+    pub ends_fight: bool,
+}
+
+/// A sting not played this long after its moment is dropped (its track did not load), seconds.
+const STING_WAIT_S: f64 = 3.0;
+
 /// A stretch of the day and its mood (wraps past midnight when `to` < `from`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -105,6 +123,8 @@ pub struct MusicLibrary {
     pub fire: String,
     /// The mood when nothing else picks one (a game with no clock, like a city builder's).
     pub default: String,
+    /// Stings by story event kind (`"dungeon_cleared": {"mood": "cleared"}`).
+    pub stings: HashMap<String, Sting>,
 }
 
 impl MusicLibrary {
@@ -181,6 +201,8 @@ pub struct MusicState {
     pub band: String,
     /// Seconds of silence left before the next track (0 while one plays).
     pub resting_s: f32,
+    /// The sting playing (its file), if any.
+    pub sting: String,
 }
 
 struct Loaded {
@@ -216,6 +238,11 @@ pub(crate) struct Director {
     last_fight: f64,
     band: Option<Band>,
     next_look: f64,
+    /// A sting asked for (its mood, when) and the one playing (its voice, track).
+    pending_sting: Option<(String, f64)>,
+    sting: Option<(VoiceId, usize)>,
+    /// A sting ended the fight: its music cuts rather than fades.
+    cut_fight: bool,
 }
 
 impl Default for Director {
@@ -236,6 +263,9 @@ impl Default for Director {
             last_fight: f64::NEG_INFINITY,
             band: None,
             next_look: 0.0,
+            pending_sting: None,
+            sting: None,
+            cut_fight: false,
         }
     }
 }
@@ -331,8 +361,11 @@ pub(crate) fn direct_music(
     zones: Query<(&GlobalTransform, &MusicZone)>,
     places: Query<&GlobalTransform>,
     fires: Query<(&GlobalTransform, &Combustible)>,
-    mut attacks: MessageReader<AttackEvent>,
-    mut blows: MessageReader<DamageEvent>,
+    (mut attacks, mut blows, mut stories): (
+        MessageReader<AttackEvent>,
+        MessageReader<DamageEvent>,
+        MessageReader<StoryEvent>,
+    ),
     assets: Option<Res<engine_assets::AssetServer>>,
     mut d: Local<Director>,
 ) {
@@ -353,6 +386,16 @@ pub(crate) fn direct_music(
         );
         if combat && b.amount > 0.0 && near(b.point) {
             d.last_fight = now;
+        }
+    }
+    // Story moments with a sting (after the blows: the boss's last blow lands with it).
+    for e in stories.read() {
+        if let Some(s) = library.stings.get(&e.kind) {
+            d.pending_sting = Some((s.mood.clone(), now));
+            if s.ends_fight && d.last_fight > f64::NEG_INFINITY {
+                d.last_fight = f64::NEG_INFINITY;
+                d.cut_fight = true;
+            }
         }
     }
     if settings.music_library != d.loaded_path {
@@ -419,7 +462,7 @@ pub(crate) fn direct_music(
         let was_fight = d.mood == library.fight && !library.fight.is_empty();
         let to_fight = why == "fight";
         if let Some(p) = d.playing.take() {
-            let fade = if to_fight {
+            let fade = if to_fight || (was_fight && d.cut_fight) {
                 1.0
             } else if was_fight {
                 4.0
@@ -436,6 +479,7 @@ pub(crate) fn direct_music(
             now + 1.0
         };
         d.mood = mood.clone();
+        d.cut_fight = false;
     }
     if let Some(p) = &d.playing
         && !audio.is_playing(p.id)
@@ -444,8 +488,59 @@ pub(crate) fn direct_music(
         d.rest_until = now + d.rng.range(a, b.max(a)) as f64;
         d.playing = None;
     }
+    // --- stings: kept loaded (they must come on the moment), played over the score
+    let sting_tracks: Vec<usize> = library
+        .stings
+        .values()
+        .flat_map(|s| library.tracks_for(&s.mood))
+        .collect();
+    for &i in &sting_tracks {
+        let _ = d.bytes(&library, i);
+    }
+    if let Some((_, at)) = &d.pending_sting
+        && now - *at > STING_WAIT_S
+    {
+        d.pending_sting = None;
+    }
+    if let Some((sting_mood, _)) = d.pending_sting.clone()
+        && let Some(i) = d.pick(&library, &sting_mood)
+        && let Some(Some(bytes)) = d.bytes(&library, i)
+        && let Some(sound) = open(&library, i, bytes)
+    {
+        d.pending_sting = None;
+        let pitch = sound.sample_rate() as f32 / audio.sample_rate().max(1.0);
+        let len = sound.duration_s() as f64;
+        if let Some((old, _)) = d.sting.take() {
+            audio.stop(old, 0.5);
+        }
+        let id = audio.play(
+            sound,
+            PlayOptions::ui()
+                .bus(Bus::Music)
+                .clock(Clock::Real(1.0))
+                .pitch(pitch)
+                .gain_db(library.tracks[i].gain_db),
+        );
+        if !id.is_none() {
+            d.last.insert(sting_mood, i);
+            d.sting = Some((id, i));
+            // The score makes way, and after the sting comes the mood's silence.
+            if let Some(p) = d.playing.take() {
+                audio.stop(p.id, 1.2);
+            }
+            let [a, b] = library.silence(&d.mood);
+            d.rest_until = now + len + d.rng.range(a, b.max(a)) as f64;
+        }
+    }
+    if let Some((id, _)) = d.sting
+        && !audio.is_playing(id)
+    {
+        d.sting = None;
+    }
+
     // A track loading or not fetched waits (a missing one is skipped next time).
     if d.playing.is_none()
+        && (d.sting.is_none() || why == "fight")
         && !mood.is_empty()
         && (now >= d.rest_until || why == "fight")
         && let Some(i) = d.pick(&library, &mood)
@@ -533,6 +628,10 @@ pub(crate) fn direct_music(
         .as_ref()
         .map(|b| format!("{} in {}", library.tracks[b.track].file, b.room))
         .unwrap_or_default();
+    state.sting = d
+        .sting
+        .map(|(_, i)| library.tracks[i].file.clone())
+        .unwrap_or_default();
     state.resting_s = if d.playing.is_some() {
         0.0
     } else {
@@ -565,7 +664,7 @@ pub(crate) fn register(app: &mut App) {
                 let lib = world.resource::<MusicLibrary>();
                 Ok(json!({
                     "mood": s.mood, "why": s.why, "track": s.track, "band": s.band,
-                    "resting_s": s.resting_s, "tracks": lib.tracks.len(),
+                    "resting_s": s.resting_s, "sting": s.sting, "tracks": lib.tracks.len(),
                 }))
             },
         );
@@ -612,6 +711,28 @@ mod tests {
             assert_ne!(d.last.get("village"), Some(&i));
             d.last.insert("village".into(), i);
         }
+    }
+
+    #[test]
+    fn barrows_and_caves_have_their_own_music_and_stings_for_finding_and_clearing_them() {
+        let l = lib();
+        for room in ["barrow.entry", "barrow.hall", "cave.wolfden.chamber_2"] {
+            assert_eq!(l.room_rule(room).map(|r| r.mood.as_str()), Some("dungeon"));
+        }
+        assert!(l.tracks_for("dungeon").len() >= 2);
+        let found = &l.stings["dungeon_entered"];
+        let cleared = &l.stings["dungeon_cleared"];
+        assert!(!found.ends_fight && cleared.ends_fight);
+        for s in [found, cleared] {
+            assert!(l.tracks_for(&s.mood).len() >= 2, "{}", s.mood);
+            assert!(l.hours.iter().all(|h| h.mood != s.mood));
+        }
+        // The village's cellars and inns keep theirs.
+        assert_eq!(l.room_rule("inn.cellar").map(|r| r.mood.as_str()), Some(""));
+        assert_eq!(
+            l.room_rule("inn.taproom").map(|r| r.band.as_str()),
+            Some("tavern")
+        );
     }
 
     #[test]
