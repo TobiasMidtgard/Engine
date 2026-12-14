@@ -118,6 +118,7 @@ impl Plugin for VehiclesPlugin {
                             exhaust::exhausts_system,
                             rocket::flight::staging_system,
                             rocket::docking::docking_system,
+                            rocket::docking::undock_system,
                         ),
                         ship::propellant_mass_system,
                         rocket::flight::rocket_mass_system,

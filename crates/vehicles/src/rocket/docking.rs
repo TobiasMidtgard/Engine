@@ -520,6 +520,135 @@ pub fn docking_system(
     }
 }
 
+/// Put on a docked body to let go of what is fastened to its port at part slot `port`: the
+/// hooks open and the springs push the two apart at `push_ms` (Soyuz leaves the station at
+/// about 0.1 m/s). The ship leaves as a body of its own, its own staging with it, named as it
+/// docked; it gets [`Undocked`]. Taken off again once done.
+#[derive(Component, Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Undock {
+    pub port: usize,
+    /// Speed the two part at, m/s.
+    pub push_ms: f32,
+}
+
+impl Default for Undock {
+    fn default() -> Self {
+        Self {
+            port: 0,
+            push_ms: 0.1,
+        }
+    }
+}
+
+/// On a ship that has undocked: the body it left and that body's port.
+#[derive(Component, Debug, Clone, PartialEq)]
+pub struct Undocked {
+    pub from: Entity,
+    pub port: usize,
+    /// The ship's name (as it docked).
+    pub name: String,
+}
+
+/// Lets go of what each [`Undock`] body holds at its port (with staging, which flies the
+/// pieces the same way).
+#[allow(clippy::type_complexity)]
+pub fn undock_system(
+    mut commands: Commands,
+    mut impulses: MessageWriter<engine_world::physics::ApplyImpulse>,
+    mut q: Query<(
+        Entity,
+        &mut Rocket,
+        &Transform,
+        Option<&Velocity>,
+        &crate::chassis::VehicleForces,
+        &mut RigidBody,
+        &Undock,
+        Option<&Docked>,
+    )>,
+) {
+    for (entity, mut rocket, tf, vel, forces, mut body, undock, docked) in &mut q {
+        commands.entity(entity).remove::<Undock>();
+        let port = undock.port;
+        if !rocket.parts.contains(&port) || !is_port(&rocket.design, port) {
+            continue;
+        }
+        // What hangs from the port's face.
+        let p = rocket.design.parts[port].clone();
+        let axis = (p.rotation * Vec3::Y).normalize_or(Vec3::Y);
+        let held: Vec<usize> = rocket
+            .parts
+            .iter()
+            .copied()
+            .filter(|&i| {
+                rocket.assembly.link[i] == Some(port)
+                    && (rocket.design.parts[i].position - p.position).dot(axis) > 0.05
+            })
+            .collect();
+        if held.is_empty() {
+            continue;
+        }
+        for &i in &held {
+            rocket.assembly.link[i] = None;
+        }
+        // Pushed apart at `push_ms`: the springs' impulse on the two masses.
+        let root = rocket.design.root();
+        let mask = rocket.mask();
+        let pieces: Vec<Vec<usize>> = rocket
+            .assembly
+            .pieces(root)
+            .into_iter()
+            .map(|g| g.into_iter().filter(|&i| mask[i]).collect::<Vec<_>>())
+            .filter(|g: &Vec<usize>| !g.is_empty())
+            .collect();
+        let mass = |g: &[usize]| super::flight::piece_mass(&rocket.design, g, &rocket.fuel).0;
+        let total = mass(&rocket.parts);
+        let ship = pieces
+            .iter()
+            .find(|g| g.contains(&held[0]))
+            .map_or(0.0, |g| mass(g));
+        let reduced = ship * (total - ship) / total.max(1.0);
+        let separations = vec![(held[0], undock.push_ms * reduced)];
+        let name = docked
+            .and_then(|d| d.contacts.last())
+            .map(|c| c.chaser.clone())
+            .unwrap_or_else(|| "Ship".into());
+        let spawned = super::flight::split_pieces(
+            &mut commands,
+            &mut impulses,
+            entity,
+            &mut rocket,
+            tf,
+            vel,
+            forces,
+            &mut body,
+            &separations,
+            true,
+        );
+        for (e, _) in spawned {
+            engine_core::log::info!("docking: {name} undocked");
+            let name = name.clone();
+            commands.entity(e).insert((
+                Undocked {
+                    from: entity,
+                    port,
+                    name: name.clone(),
+                },
+                Name::new(name.clone()),
+            ));
+            commands.queue(move |world: &mut World| {
+                let mut e = world.entity_mut(e);
+                if let Some(mut r) = e.get_mut::<Rocket>() {
+                    r.design.name = name.clone();
+                }
+                if let Some(mut v) = e.get_mut::<crate::chassis::Vehicle>() {
+                    v.name = name;
+                }
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -666,5 +795,43 @@ mod tests {
         // A merged port is no longer free.
         let after = ports(&joined.design, &joined.parts);
         assert!(!after.iter().find(|p| p.slot == 1).unwrap().free);
+    }
+
+    /// A ship that docked leaves with its own staging, where it left off: its engine (lit on
+    /// the way up) spent, its decoupler next.
+    #[test]
+    fn a_ship_leaving_takes_its_own_staging() {
+        use crate::rocket::design::{DecouplerSpec, EngineSpec};
+        let s = station();
+        let mut c = ship();
+        let mut engine = body(2, Some(0), Vec3::new(0.0, -3.5, 0.0), 300.0);
+        engine.engine = Some(EngineSpec::default());
+        engine.stage = 3;
+        let mut ring = body(3, Some(0), Vec3::new(0.0, -3.2, 0.0), 50.0);
+        ring.decoupler = Some(DecouplerSpec::default());
+        ring.stage = 4;
+        c = rocket(RocketDesign {
+            parts: [c.design.parts.clone(), vec![engine, ring]].concat(),
+            ..c.design
+        });
+        c.engines[2].ignitions_used = 1;
+        let tport = ports(&s.design, &[1])[0];
+        let cport = ports(&c.design, &[1])[0];
+        let rot = Quat::from_rotation_arc(Vec3::Y, -Vec3::Z);
+        let ch_tf = Transform {
+            translation: (tport.at - rot * cport.at).as_dvec3(),
+            rotation: rot,
+            ..Default::default()
+        };
+        let (joined, map) = merge(&s, &Transform::default(), 1, &c, &ch_tf, 1);
+        // The ship's parts alone, as undocking leaves them.
+        let mut left = joined.clone();
+        left.parts = map.iter().map(|(_, n)| *n).collect();
+        super::super::flight::own_sequence(&mut left);
+        let seq = left.design.sequence();
+        assert_eq!(seq.len(), 2, "{seq:?}");
+        assert_eq!(left.next_stage, 1, "the engine's press is spent");
+        let next = left.design.slot(seq[1].activate[0]).unwrap();
+        assert!(left.design.parts[next].decoupler.is_some());
     }
 }

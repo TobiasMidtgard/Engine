@@ -308,15 +308,33 @@ pub fn update_recovery(
 /// The right-hand panel on the crew flight to the station: where the trip is against Soyuz
 /// MS-27's, the next burn, the close approach's numbers and the last log lines.
 pub fn update_crew(
+    range: Res<crate::Range>,
     clock: Res<SpaceClock>,
     mut data: ResMut<UiData>,
     missions: Query<&CrewMission>,
 ) {
     use serde_json::json;
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
     let Some(m) = missions.iter().next() else {
+        // On the pad: the crew launcher's flight is to the station, not a booster's recovery.
+        if range.crafts[range.pick]
+            .as_ref()
+            .is_some_and(|c| c.name.starts_with("Crew"))
+        {
+            set(&mut data, "title", "Crew flight to the station".into());
+            set(
+                &mut data,
+                "phase",
+                "G: fly to the station. The flight flies itself.".into(),
+            );
+            set(
+                &mut data,
+                "next",
+                "Up the station's plane, two phasing burns, the approach and docking".into(),
+            );
+        }
         return;
     };
-    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
     let since = m.launch_t.map_or(0.0, |l| clock.seconds - l);
     set(&mut data, "title", "Crew flight to the station".into());
     let phase = match m.phase {
@@ -361,6 +379,78 @@ pub fn update_crew(
         )
     } else {
         String::new()
+    };
+    set(&mut data, "next", next);
+    let n = m.notes.len();
+    for i in 0..4 {
+        let line = n
+            .checked_sub(4 - i)
+            .and_then(|k| m.notes.get(k))
+            .cloned()
+            .unwrap_or_default();
+        set(&mut data, &format!("log{i}"), line);
+    }
+}
+
+/// The right-hand panel on the crew ship's return: where it is against Soyuz MS-26's, what
+/// comes next and the last log lines.
+pub fn update_return(
+    clock: Res<SpaceClock>,
+    mut data: ResMut<UiData>,
+    returns: Query<&rocket_range::crew_return::CrewReturn>,
+) {
+    use rocket_range::crew_return::{ReturnPhase, ms26};
+    use serde_json::json;
+    let Some(m) = returns.iter().next() else {
+        return;
+    };
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    set(&mut data, "title", "Crew ship coming home".into());
+    let since = m.since(clock.seconds);
+    let phase = match m.phase {
+        ReturnPhase::Planning => "Docked: finding the day's pass home",
+        ReturnPhase::Waiting => "Docked: waiting for the pass home",
+        ReturnPhase::Undocking => "Undocked, backing away",
+        ReturnPhase::Coast => "Coasting to the deorbit burn",
+        ReturnPhase::Deorbit => "Deorbit burn",
+        ReturnPhase::Falling => "Falling to the air",
+        ReturnPhase::Entry => "Entry: steering on the capsule's lift",
+        ReturnPhase::Parachutes => "Under the parachutes",
+        ReturnPhase::Down => "Down on the ground",
+        ReturnPhase::Failed => "Return stopped",
+    };
+    let clock_or = |s: f64| {
+        if s >= 0.0 {
+            format!("U+{}", clock_text(s))
+        } else {
+            format!("U-{}", clock_text(-s))
+        }
+    };
+    set(&mut data, "phase", format!("{}   {phase}", clock_or(since)));
+    let next = match m.phase {
+        ReturnPhase::Planning | ReturnPhase::Waiting => format!(
+            "Undocking in {}",
+            clock_text((m.undock_at - clock.seconds).max(0.0))
+        ),
+        ReturnPhase::Undocking | ReturnPhase::Coast => format!(
+            "Next: deorbit burn at U+{} (Soyuz MS-26: U+{})",
+            clock_text(m.plan.map_or(ms26::DEORBIT_S, |p| p.burn_at
+                - m.undock_at
+                - ms26::DEORBIT_BURN_S * 0.5)),
+            clock_text(ms26::DEORBIT_S)
+        ),
+        ReturnPhase::Deorbit => format!("Burning: {:.1} m/s retrograde", m.deorbit_planned_ms),
+        ReturnPhase::Falling => "Next: module separation at 140 km".into(),
+        ReturnPhase::Entry => format!("Peak so far {:.1} g (Soyuz 4 to 5)", m.peak_g),
+        ReturnPhase::Parachutes => "Soft-landing motor a metre over the ground".into(),
+        ReturnPhase::Down => format!(
+            "Down at U+{} at {:.1} m/s, {:.1} km from the site (Soyuz MS-26: U+{})",
+            clock_text(m.landed_s),
+            m.touchdown_ms,
+            m.miss_m / 1e3,
+            clock_text(ms26::LANDING_S)
+        ),
+        ReturnPhase::Failed => String::new(),
     };
     set(&mut data, "next", next);
     let n = m.notes.len();

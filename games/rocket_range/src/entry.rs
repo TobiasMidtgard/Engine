@@ -614,6 +614,9 @@ pub struct EntryGuidance {
     pub target_lon_deg: f64,
     /// Arm the parachutes (one staging press) low down.
     pub arm_chutes: bool,
+    /// Coming down on land: the landing is the flight's to note (it is not taken as down 30 m
+    /// over the sea), and the parachutes stay on until it is.
+    pub on_land: bool,
     /// Seconds since guidance started.
     pub t: f64,
     pub guide: Option<BankGuide>,
@@ -635,6 +638,7 @@ impl EntryGuidance {
             target_lat_deg,
             target_lon_deg,
             arm_chutes: true,
+            on_land: false,
             t: 0.0,
             guide: None,
             log: Vec::new(),
@@ -656,25 +660,22 @@ impl EntryGuidance {
     }
 }
 
-/// The guidance's model for a capsule: its trim from the shape of its heat shield and where
-/// its centre of mass is, its mass, and the planet's air.
-fn model_for(
+/// The guidance's model for a capsule (`parts` of `rocket`): its trim from the shape of its
+/// heat shield and where its centre of mass is, its mass, and the planet's air.
+pub fn model_for(
     rocket: &Rocket,
+    parts: &[usize],
     space: &SpaceState,
     body: &str,
     atmospheres: &Atmospheres,
     weather: &WeatherState,
 ) -> Option<(EntryModel, shield::Trim, Quat)> {
     let design = &rocket.design;
-    let i = rocket
-        .parts
-        .iter()
-        .copied()
-        .find(|&i| design.parts[i].heat_shield.is_some())?;
+    let (i, _, panels) = shield::of_piece(design, parts)?;
     let p = &design.parts[i];
-    let (mass, com, _) = piece_mass(design, &rocket.parts, &rocket.fuel);
+    let (mass, com, _) = piece_mass(design, parts, &rocket.fuel);
     let com_part = p.rotation.inverse() * (com - p.position);
-    let trim = shield::trim(&shield::panels(p, p.heat_shield.as_ref()?), com_part)?;
+    let trim = shield::trim(&panels, com_part)?;
     let b = space.body(body)?;
     let model = EntryModel {
         mu: b.mu,
@@ -682,7 +683,7 @@ fn model_for(
         omega: b.orientation.inverse() * b.spin,
         air: AirTable::sample(atmospheres, weather, b.radius_m, b.mu),
         mass_kg: mass as f64,
-        area_m2: std::f64::consts::PI * (p.radius_m as f64).powi(2),
+        area_m2: std::f64::consts::PI * (shield::base_radius(p) as f64).powi(2),
         drag_ratio: trim.drag_ratio as f64,
         kd: 1.0,
         lift_to_drag: trim.lift_to_drag as f64,
@@ -743,9 +744,14 @@ pub fn entry_system(
         let v = to_body * v_world;
         if eg.guide.is_none() {
             let target = dir_from_lat_lon(eg.target_lat_deg, eg.target_lon_deg) * b.radius_m;
-            let Some((model, trim, part_rot)) =
-                model_for(&rocket, &space, &eg.body, &atmospheres, &weather)
-            else {
+            let Some((model, trim, part_rot)) = model_for(
+                &rocket,
+                &rocket.parts,
+                &space,
+                &eg.body,
+                &atmospheres,
+                &weather,
+            ) else {
                 continue;
             };
             let mut guide = BankGuide::new(model, target);
@@ -819,7 +825,9 @@ pub fn entry_system(
         } else if phase == EntryPhase::Chutes {
             eg.still_s += dt;
         }
-        if altitude < 30.0 || eg.still_s > 3.0 {
+        if eg.on_land {
+            // The flight notes the landing on the ground (crew_return).
+        } else if altitude < 30.0 || eg.still_s > 3.0 {
             let d = r.normalize();
             let (lat, lon) = (
                 d.y.clamp(-1.0, 1.0).asin().to_degrees(),

@@ -791,6 +791,8 @@ fn fly(
                 if t - sep < 10.0 {
                     continue;
                 }
+                // What is left is the crew ship (the launcher's name stayed with it).
+                rocket.design.name = "Crew ship".into();
                 // Measured once the engines have wound down and the stage is away.
                 m.insertion_s = cut - m.launch_t.unwrap_or(cut);
                 m.insertion_low_m = o.periapsis() - 6_371_000.0;
@@ -1097,12 +1099,14 @@ fn fly(
     }
 }
 
-/// The ship's main engines at full throttle in vacuum, N.
+/// The ship's main engines at full throttle in vacuum, N (not the capsule's soft-landing
+/// motor).
 fn main_thrust(rocket: &Rocket) -> f64 {
     rocket
         .parts
         .iter()
         .filter_map(|&i| rocket.design.parts[i].engine.as_ref())
+        .filter(|e| e.propellant != engine_vehicles::rocket::Propellant::Solid)
         .map(|e| e.thrust_at(0.0) as f64)
         .sum()
 }

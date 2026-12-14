@@ -17,6 +17,7 @@ use engine::prelude::*;
 use engine::render::RenderPaused;
 use engine_space::SpaceClock;
 use engine_vehicles::rocket::{AscentGuidance, AscentPhase, LandingGuidance, LandingPhase, Rocket};
+use rocket_range::crew_return::{CrewReturn, ReturnPhase};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase, TripBodies, moon_window};
 use rocket_range::rendezvous::{CrewMission, CrewPhase};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG};
@@ -42,6 +43,8 @@ pub struct Film {
     sats_s: Option<f64>,
     /// Filming the crew ship's flight to the station.
     dock: bool,
+    /// Filming its return.
+    home: bool,
 }
 
 /// One picture: when it is taken and where the camera stands.
@@ -155,10 +158,16 @@ impl Film {
         let moon = args.iter().any(|a| a == "--film-moon");
         let landing = args.iter().any(|a| a == "--film-landing");
         let dock = args.iter().any(|a| a == "--film-dock");
+        let home = args.iter().any(|a| a == "--film-return");
         let i = args.iter().position(|a| {
-            a == "--film" || a == "--film-moon" || a == "--film-landing" || a == "--film-dock"
+            a == "--film"
+                || a == "--film-moon"
+                || a == "--film-landing"
+                || a == "--film-dock"
+                || a == "--film-return"
         })?;
         Some(Film {
+            home,
             moon,
             landing,
             dock,
@@ -190,6 +199,11 @@ impl Film {
         if self.moon {
             app.insert_resource(self)
                 .add_systems(Update, run_moon.after(rocket_range::mission::warp));
+        } else if self.home {
+            app.insert_resource(self).add_systems(
+                Update,
+                run_return.after(rocket_range::crew_return::return_warp),
+            );
         } else if self.dock {
             // The crew launcher is the fifth rocket on the range's list.
             app.world.resource_mut::<crate::Range>().pick = 4;
@@ -1073,3 +1087,254 @@ fn run_dock(
         }
     }
 }
+
+/// What a picture of the return goes by.
+struct HomeSeen<'a> {
+    m: Option<&'a CrewReturn>,
+    /// Space clock.
+    t: f64,
+}
+
+impl HomeSeen<'_> {
+    /// Seconds since the event `what`, if it has come.
+    fn since(&self, what: &str) -> Option<f64> {
+        let m = self.m?;
+        m.event_at(what).map(|e| m.since(self.t) - e)
+    }
+}
+
+struct HomeShot {
+    name: &'static str,
+    when: fn(&HomeSeen) -> bool,
+    view: fn(&mut RangeCamera, &mut ViewState),
+    /// Look at the ship from beyond the station (the station in the picture).
+    from_station: bool,
+    /// Stand on the ground this far from the capsule (east, up, north), m.
+    ground: Option<DVec3>,
+}
+
+fn return_shots() -> Vec<HomeShot> {
+    let shot = |name, when, view| HomeShot {
+        name,
+        when,
+        view,
+        from_station: false,
+        ground: None,
+    };
+    let toward = |name, when, view| HomeShot {
+        name,
+        when,
+        view,
+        from_station: true,
+        ground: None,
+    };
+    vec![
+        shot(
+            "90_docked_before_leaving",
+            |s| {
+                s.m.is_some_and(|m| m.phase == ReturnPhase::Waiting && s.t >= m.undock_at - 40.0)
+            },
+            |c, v| behind(c, v, "Earth", 120.0, 0.6, 0.3),
+        ),
+        toward(
+            "91_undocking",
+            |s| s.since("undocking").is_some_and(|t| t >= 50.0),
+            |c, v| chase(c, v, 22.0, 2.4, 0.18),
+        ),
+        toward(
+            "92_separation_burn",
+            |s| s.since("separation burn").is_some_and(|t| t >= 6.0),
+            |c, v| chase(c, v, 18.0, 2.6, 0.2),
+        ),
+        shot(
+            "93_deorbit_burn",
+            |s| s.since("deorbit burn").is_some_and(|t| t >= 90.0),
+            |c, v| behind(c, v, "Earth", 26.0, 2.5, 0.25),
+        ),
+        shot(
+            "94_module_separation",
+            |s| s.since("module separation").is_some_and(|t| t >= 5.0),
+            |c, v| behind(c, v, "Earth", 24.0, 1.3, 0.3),
+        ),
+        shot(
+            "95_entry_fireball",
+            |s| {
+                s.m.is_some_and(|m| {
+                    m.phase == ReturnPhase::Entry
+                        && m.track.last().is_some_and(|t| t.altitude_m < 58_000.0)
+                })
+            },
+            |c, v| chase(c, v, 22.0, 2.2, 0.15),
+        ),
+        shot(
+            "96_drogue",
+            |s| s.since("drogue").is_some_and(|t| t >= 5.0),
+            |c, v| chase(c, v, 45.0, 0.7, -0.25),
+        ),
+        shot(
+            "97_main_parachute",
+            |s| s.since("main parachute").is_some_and(|t| t >= 20.0),
+            |c, v| chase(c, v, 95.0, 0.9, -0.15),
+        ),
+        HomeShot {
+            name: "98_soft_landing_motor",
+            when: |s| s.since("soft-landing motor").is_some_and(|t| t >= 0.05),
+            view: |c, v| chase(c, v, 30.0, 0.0, 0.0),
+            from_station: false,
+            ground: Some(DVec3::new(-130.0, 2.0, -85.0)),
+        },
+        HomeShot {
+            name: "99_down_by_the_range",
+            when: |s| s.since("touchdown").is_some_and(|t| t >= 6.0),
+            view: |c, v| chase(c, v, 30.0, 0.0, 0.0),
+            from_station: false,
+            ground: Some(DVec3::new(-24.0, 2.5, 14.0)),
+        },
+    ]
+}
+
+/// The return's film: the crew ship docked at the station (spawned so), the day's pass found
+/// and the days warped by, then the pictures of the way home.
+#[allow(clippy::too_many_arguments)]
+fn run_return(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    missions: Query<&CrewReturn>,
+    docked: Query<Entity, With<engine_vehicles::rocket::docking::Docked>>,
+    bodies: Query<&Transform, With<Rocket>>,
+    all: Query<Entity, With<Rocket>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+    pending: Option<Res<PendingReturn>>,
+    ground: Option<Res<engine::world::Ground>>,
+) {
+    film.frames += 1;
+    if film.frames > 2_000_000 {
+        exit.write(AppExit::Success);
+        return;
+    }
+    // The stack is spawned once the world's space is up (tried again until it is).
+    if film.windowed
+        && pending.is_none()
+        && missions.is_empty()
+        && docked.is_empty()
+        && bodies.is_empty()
+        && film.frames.is_multiple_of(30)
+    {
+        film.windowed = false;
+    }
+    if !film.windowed {
+        // Up to the station: the range's rockets away, the stack spawned in orbit.
+        for e in &all {
+            commands.entity(e).despawn();
+        }
+        range.ship = None;
+        commands.queue(|world: &mut World| {
+            if let Some((station, port)) = rocket_range::crew_return::spawn_docked(world, true) {
+                world.insert_resource(PendingReturn(station, port));
+            }
+        });
+        film.windowed = true;
+        return;
+    }
+    let m = missions.iter().next();
+    if film.frames.is_multiple_of(50_000) {
+        engine::core::log::info!(
+            "film: return {:?} at clock {:.0} s, warp {}, next {:.0}, docked {}",
+            m.map(|m| m.phase),
+            clock.seconds,
+            clock.warp,
+            m.map_or(0.0, |m| m.next_at),
+            docked.iter().count()
+        );
+    }
+    if m.is_none() {
+        // Docked yet? Then the return takes over.
+        if let Some(station) = docked.iter().next() {
+            commands.queue(move |world: &mut World| {
+                let Some(p) = world.remove_resource::<PendingReturn>() else {
+                    return;
+                };
+                let now = world.resource::<SpaceClock>().seconds;
+                world.spawn(CrewReturn::new(p.0, p.1, now));
+            });
+            range.ship = Some(station);
+        }
+        commands.insert_resource(RenderPaused);
+        return;
+    }
+    let m = m.expect("the return");
+    if m.phase == ReturnPhase::Failed {
+        engine::core::log::warn!("film: the return failed: {:?}", m.notes);
+        exit.write(AppExit::Success);
+        return;
+    }
+    // The camera goes with the ship once it is away.
+    if let Some(ship) = m.ship
+        && bodies.contains(ship)
+    {
+        range.ship = Some(ship);
+    }
+    let seen = HomeSeen {
+        m: Some(m),
+        t: clock.seconds,
+    };
+    let list = return_shots();
+    let Some(shot) = list.get(film.shot) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    let due = (shot.when)(&seen);
+    time.set_source(TimeSource::Manual {
+        step_secs: if due { SETTLE_S } else { 1.0 / 60.0 },
+    });
+    if !due {
+        commands.insert_resource(RenderPaused);
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    clock.warp = 1.0;
+    if film.waited == 0 {
+        for mut c in &mut cams {
+            (shot.view)(&mut c, &mut view);
+        }
+        view.backdrop_ship = if shot.from_station {
+            Some(m.station)
+        } else {
+            None
+        };
+        if let (Some(off), Some(tf)) = (shot.ground, range.ship.and_then(|s| bodies.get(s).ok())) {
+            // Standing on the ground there (the ground under the capsule where it has none).
+            let mut at = DVec3::new(
+                tf.translation.x + off.x,
+                tf.translation.y - m.height_m.min(50.0),
+                tf.translation.z + off.z,
+            );
+            if let Some(g) = ground.as_deref().and_then(|g| g.0.height(at)) {
+                at.y = g;
+            }
+            at.y += off.y;
+            view.fixed_at = Some(at);
+        }
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, shot.name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        view.backdrop = None;
+        view.backdrop_ship = None;
+        view.fixed_at = None;
+    }
+}
+
+/// The station and its port, between spawning the docked stack and the return taking over.
+#[derive(Resource)]
+struct PendingReturn(Entity, usize);

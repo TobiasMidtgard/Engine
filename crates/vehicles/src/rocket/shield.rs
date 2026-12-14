@@ -20,7 +20,7 @@
 use engine_core::math::Quat;
 use engine_core::math::Vec3;
 
-use super::design::{HeatShieldSpec, PartSpec};
+use super::design::{HeatShieldSpec, PartSpec, RocketDesign};
 
 /// Stagnation pressure coefficient behind a hypersonic normal shock (γ = 1.4, high Mach).
 pub const CP_MAX: f32 = 1.84;
@@ -42,7 +42,7 @@ pub struct Panel {
 
 /// Height of the shield's spherical face over its rim, m.
 pub fn face_depth(p: &PartSpec, s: &HeatShieldSpec) -> f32 {
-    let rb = p.radius_m;
+    let rb = base_radius(p);
     let rn = s.nose_radius_m.max(rb * 1.001);
     rn - (rn * rn - rb * rb).sqrt()
 }
@@ -50,8 +50,48 @@ pub fn face_depth(p: &PartSpec, s: &HeatShieldSpec) -> f32 {
 /// The shield's face (a spherical cap of the shield's radius over the part's bottom, its
 /// apex at the part's bottom, facing −Y) and the cone from its rim to the part's top.
 pub fn panels(p: &PartSpec, s: &HeatShieldSpec) -> Vec<Panel> {
-    let mut out = Vec::with_capacity((FACE_RINGS + CONE_RINGS) * SLICES);
-    let rb = p.radius_m;
+    let mut out = face(p, s);
+    out.extend(afterbody(p, s));
+    out
+}
+
+/// The panels of a piece flying heat shield first, in the axes of its shield part (the
+/// lowest shielded part, [`super::flight::shield_part`]): that part's face and, when a
+/// capsule with a shield of its own sits on a separate heat-shield part, the capsule's cone
+/// above it (else the shield part's own). Also the capsule's slot, whose air this covers.
+pub fn of_piece(
+    design: &RocketDesign,
+    parts: &[usize],
+) -> Option<(usize, Option<usize>, Vec<Panel>)> {
+    let i = super::flight::shield_part(design, parts)?;
+    let p = &design.parts[i];
+    let s = p.heat_shield.as_ref()?;
+    let down = p.rotation * Vec3::NEG_Y;
+    let low = |j: usize| design.parts[j].position.dot(down);
+    let above = parts
+        .iter()
+        .copied()
+        .filter(|&j| j != i && design.parts[j].heat_shield.is_some())
+        .max_by(|&a, &b| low(a).total_cmp(&low(b)));
+    let mut out = face(p, s);
+    match above {
+        // The capsule's side: a cone from the shield's rim to the capsule's top.
+        Some(j) => {
+            let q = &design.parts[j];
+            let (rb, rim_y) = rim(p, s);
+            let top = p.rotation.inverse()
+                * (q.position + q.rotation * (Vec3::Y * (0.5 * q.length_m)) - p.position);
+            out.extend(cone(rb, rim_y, q.top_radius(), top.y));
+        }
+        None => out.extend(afterbody(p, s)),
+    }
+    Some((i, above, out))
+}
+
+/// The shield's face: a spherical cap over the part's bottom, facing −Y.
+pub fn face(p: &PartSpec, s: &HeatShieldSpec) -> Vec<Panel> {
+    let mut out = Vec::with_capacity(FACE_RINGS * SLICES);
+    let rb = base_radius(p);
     let rn = s.nose_radius_m.max(rb * 1.001);
     let bottom = -0.5 * p.length_m;
     let center = Vec3::new(0.0, bottom + rn, 0.0);
@@ -72,18 +112,42 @@ pub fn panels(p: &PartSpec, s: &HeatShieldSpec) -> Vec<Panel> {
             });
         }
     }
-    // The afterbody: a cone from the face's rim up to the part's top radius.
-    let rim_y = center.y - rn * theta_max.cos();
-    let top_y = 0.5 * p.length_m;
-    let rt = p.top_radius();
-    let height = (top_y - rim_y).max(1e-3);
+    out
+}
+
+/// The afterbody: a cone from the face's rim up to the part's top radius.
+pub fn afterbody(p: &PartSpec, s: &HeatShieldSpec) -> Vec<Panel> {
+    let (rb, rim_y) = rim(p, s);
+    cone(rb, rim_y, p.top_radius(), 0.5 * p.length_m)
+}
+
+/// The radius of a shield's face: the part's widest end (a shield drawn from a point at its
+/// apex out to its rim is as wide as its top).
+pub fn base_radius(p: &PartSpec) -> f32 {
+    p.radius_m.max(p.top_radius())
+}
+
+/// The face's rim: its radius and height in the part's axes.
+fn rim(p: &PartSpec, s: &HeatShieldSpec) -> (f32, f32) {
+    let rb = base_radius(p);
+    let rn = s.nose_radius_m.max(rb * 1.001);
+    let center_y = -0.5 * p.length_m + rn;
+    let theta_max = (rb / rn).asin();
+    (rb, center_y - rn * theta_max.cos())
+}
+
+/// A cone round the Y axis from radius `rb` at height `y0` up to `rt` at `y1`, its normals
+/// outward (leaning up as it narrows).
+fn cone(rb: f32, y0: f32, rt: f32, y1: f32) -> Vec<Panel> {
+    let mut out = Vec::with_capacity(CONE_RINGS * SLICES);
+    let dphi = std::f32::consts::TAU / SLICES as f32;
+    let height = (y1 - y0).max(1e-3);
     let slant = (height * height + (rb - rt) * (rb - rt)).sqrt();
-    // Outward normal: radial, leaning up as the cone narrows.
     let (nr, ny) = (height / slant, (rb - rt) / slant);
     for i in 0..CONE_RINGS {
         let f = (i as f32 + 0.5) / CONE_RINGS as f32;
         let r = rb + (rt - rb) * f;
-        let y = rim_y + height * f;
+        let y = y0 + height * f;
         let area = r * dphi * slant / CONE_RINGS as f32;
         for j in 0..SLICES {
             let phi = (j as f32 + 0.5) * dphi;

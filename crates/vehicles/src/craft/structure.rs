@@ -400,16 +400,26 @@ pub fn analyse(design: &CraftDesign, placed: &[Placed], case: &Case) -> Loads {
     // Who pushes back, and in what shares.
     let pick = |f: &dyn Fn(&Placed) -> f32| -> Vec<f32> { placed.iter().map(f).collect() };
     let mut share = match case.push {
-        Push::Thrust => pick(&|p| {
-            if matches!(
-                p.kind,
-                PartKind::RocketEngine | PartKind::Booster | PartKind::Jet | PartKind::Propeller
-            ) {
-                1.0
-            } else {
-                0.0
-            }
-        }),
+        // The engines that light first push (not an upper stage's, or a capsule's
+        // soft-landing motor, which wait their turn).
+        Push::Thrust => {
+            let engine = |p: &Placed| {
+                matches!(
+                    p.kind,
+                    PartKind::RocketEngine
+                        | PartKind::Booster
+                        | PartKind::Jet
+                        | PartKind::Propeller
+                )
+            };
+            let first = placed
+                .iter()
+                .filter(|p| engine(p))
+                .map(|p| p.stage.unwrap_or(0))
+                .min()
+                .unwrap_or(0);
+            pick(&|p| f32::from(engine(p) && p.stage.unwrap_or(0) == first))
+        }
         Push::Lift => pick(&|p| match p.kind {
             PartKind::Wing | PartKind::Envelope => p.form().area(),
             _ => 0.0,
@@ -868,7 +878,12 @@ mod tests {
             for case in cases(&d, &placed) {
                 let l = analyse(&d, &placed, &case);
                 let w = l.weakest().map_or(0.0, |j| j.used);
-                assert!(w.is_finite() && w < 1.0, "{name}: {} at {w}", case.name);
+                assert!(
+                    w.is_finite() && w < 1.0,
+                    "{name}: {} at {w} ({:?})",
+                    case.name,
+                    l.weakest().map(|j| &j.name)
+                );
             }
         }
     }

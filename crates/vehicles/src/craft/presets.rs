@@ -1988,8 +1988,75 @@ fn crew_ship(d: &mut CraftDesign, launcher: bool) -> u32 {
         ),
         Some(capsule),
     );
-    // The service module under the shield (which has no node of its own below): storable
-    // propellants (hypergolic), 900 kg.
+    // The capsule's own attitude thrusters, for steering its lift on the way down once the
+    // service module (and its thrusters) is gone: Soyuz's descent module has eight.
+    d.add(
+        sym(
+            on(
+                part(
+                    PartKind::Rcs,
+                    &[("thrust_n", 120.0), ("propellant_kg", 30.0)],
+                ),
+                Attach::surface(0.6, 0.0),
+            ),
+            Symmetry::radial(4),
+        ),
+        Some(capsule),
+    );
+    // Coming home: a drogue of 7 m (Orion's) and three mains of 35.7 m (about 7 m/s under
+    // them: this capsule, 3.8 m across, is more than twice a Soyuz's weight, so it carries
+    // Orion's three mains rather than Soyuz's one of 1 000 m²), packed in the capsule's side,
+    // and the soft-landing motor in its base, fired just over the ground (Soyuz's six, as
+    // one). Their stages come after the service module's engine: the module let go, the
+    // parachutes armed, the motor.
+    d.add(
+        stage(
+            on(
+                part(PartKind::Parachute, &[("canopy_m", 7.0), ("radius", 0.3)]),
+                Attach::surface(0.82, 0.0),
+            ),
+            5,
+        ),
+        Some(capsule),
+    );
+    d.add(
+        stage(
+            sym(
+                on(
+                    part(PartKind::Parachute, &[("canopy_m", 35.7), ("radius", 0.4)]),
+                    Attach::surface(0.82, 180.0),
+                ),
+                Symmetry::radial(3),
+            ),
+            5,
+        ),
+        Some(capsule),
+    );
+    d.add(
+        stage(
+            on(
+                part(
+                    PartKind::Booster,
+                    &[("length", 1.0), ("radius", 0.1), ("thrust_kn", 110.0)],
+                ),
+                Attach::node("bottom").with_offset(Vec3::new(0.0, 1.25, 0.0)),
+            ),
+            6,
+        ),
+        Some(capsule),
+    );
+    // The service module under the shield (which has no node of its own below), held by a
+    // separation ring that lets it go before entry: storable propellants (hypergolic), 900 kg.
+    let ring = d.add(
+        stage(
+            on(
+                part(PartKind::Decoupler, &[("radius", sm), ("height", 0.3)]),
+                Attach::node("bottom").with_offset(Vec3::new(0.0, -0.06, 0.0)),
+            ),
+            4,
+        ),
+        Some(capsule),
+    );
     let tank = d.add(
         on(
             part(
@@ -2001,9 +2068,9 @@ fn crew_ship(d: &mut CraftDesign, launcher: bool) -> u32 {
                     ("fill", 0.08),
                 ],
             ),
-            Attach::node("bottom").with_offset(Vec3::new(0.0, -0.36, 0.0)),
+            Attach::node("bottom"),
         ),
-        Some(capsule),
+        Some(ring),
     );
     d.add(
         sym(

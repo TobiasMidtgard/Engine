@@ -23,7 +23,8 @@
 //! `--film <dir>` flies the heavy rocket to orbit by itself and saves pictures along the way
 //! (with `--headless`, no window), for the proof page; `--film-moon <dir>` flies it to the
 //! Moon and home; `--film-landing <dir>` flies the reusable launcher and follows its booster
-//! home; `--film-dock <dir>` flies the crew ship to the station and docks.
+//! home; `--film-dock <dir>` flies the crew ship to the station and docks; `--film-return
+//! <dir>` brings it home from the station to the ground by the range.
 
 mod camera;
 mod film;
@@ -131,6 +132,7 @@ fn main() {
             recovery::RecoveryPlugin,
         ))
         .add_plugins(rocket_range::rendezvous::CrewMissionPlugin)
+        .add_plugins(rocket_range::crew_return::CrewReturnPlugin)
         .add_systems(
             First,
             (
@@ -160,7 +162,13 @@ fn main() {
                 visual::light_beacons,
                 visual::flash_beacons,
                 hud::update,
-                (hud::update_trip, hud::update_recovery, hud::update_crew).chain(),
+                (
+                    hud::update_trip,
+                    hud::update_recovery,
+                    hud::update_crew,
+                    hud::update_return,
+                )
+                    .chain(),
                 follow_crew,
                 map::draw,
             ),

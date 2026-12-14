@@ -168,6 +168,7 @@ pub fn heavy_reference() -> RocketDesign {
             cd: 0.6,
             deploy_altitude_m: 7_300.0,
             max_q_pa: 20_000.0,
+            ..Default::default()
         }),
         stage: 9,
         ..part(

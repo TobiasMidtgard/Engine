@@ -32,7 +32,7 @@ use engine_world::{
 
 use super::RocketPart;
 use super::design::{
-    Assembly, G0, PartKind, Propellant, RocketDesign, burn_plan, drain, section_fuel,
+    Assembly, G0, PartKind, Propellant, RocketDesign, StageEvent, burn_plan, drain, section_fuel,
 };
 use crate::chassis::{Vehicle, VehicleForces, VehicleKind};
 use crate::ship::HeatShield;
@@ -497,18 +497,24 @@ fn rigid_body(held: bool, mass: f32, com: Vec3, inertia: Vec3) -> RigidBody {
     }
 }
 
-/// The heat shield of a piece (its largest), sized for the shield's face.
+/// The heat shield of a piece (the one it flies on, else its largest), sized for the
+/// shield's face.
 fn piece_heat_shield(design: &RocketDesign, parts: &[usize]) -> Option<HeatShield> {
-    parts
-        .iter()
-        .filter_map(|&i| design.parts[i].heat_shield.as_ref().map(|h| (i, h)))
-        .max_by(|a, b| {
-            design.parts[a.0]
-                .radius_m
-                .total_cmp(&design.parts[b.0].radius_m)
+    let flies_on = shield_part(design, parts)
+        .and_then(|i| design.parts[i].heat_shield.as_ref().map(|h| (i, h)));
+    flies_on
+        .or_else(|| {
+            parts
+                .iter()
+                .filter_map(|&i| design.parts[i].heat_shield.as_ref().map(|h| (i, h)))
+                .max_by(|a, b| {
+                    design.parts[a.0]
+                        .radius_m
+                        .total_cmp(&design.parts[b.0].radius_m)
+                })
         })
         .map(|(i, h)| {
-            let r = design.parts[i].radius_m;
+            let r = super::shield::base_radius(&design.parts[i]);
             HeatShield {
                 area_m2: std::f32::consts::PI * r * r,
                 // The convective heating's radius: a truncated sphere heats as a smaller one.
@@ -621,185 +627,293 @@ pub fn staging_system(
         {
             rocket.clamped = false;
         }
-        // Which pieces this body now falls into.
-        let root = rocket.design.root();
-        let pieces: Vec<Vec<usize>> = rocket
-            .assembly
-            .pieces(root)
-            .into_iter()
-            .map(|g| g.into_iter().filter(|&i| mask[i]).collect::<Vec<_>>())
-            .filter(|g: &Vec<usize>| !g.is_empty())
-            .collect();
-        if pieces.len() <= 1 {
-            apply_mass(&rocket, &mut body);
+        split_pieces(
+            &mut commands,
+            &mut impulses,
+            entity,
+            &mut rocket,
+            transform,
+            vel,
+            forces,
+            &mut body,
+            &separations,
+            false,
+        );
+    }
+}
+
+/// After links were cut: fly every piece of `rocket` that is no longer joined to the one it
+/// keeps as a body of its own (pushed apart by `separations`: part slot and impulse, N·s),
+/// and give the kept piece its new mass, collider and origin. The kept piece holds the design's
+/// root, else a crew cabin, else a probe core (a ship undocked from a station has the
+/// station's root in its design). With `own_staging`, each new body stages only its own parts
+/// ([`own_sequence`]). Returns the new bodies and their parts.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn split_pieces(
+    commands: &mut Commands,
+    impulses: &mut MessageWriter<ApplyImpulse>,
+    entity: Entity,
+    rocket: &mut Rocket,
+    transform: &Transform,
+    vel: Option<&Velocity>,
+    forces: &VehicleForces,
+    body: &mut Mut<RigidBody>,
+    separations: &[(usize, f32)],
+    own_staging: bool,
+) -> Vec<(Entity, Vec<usize>)> {
+    let mask = rocket.mask();
+    let mut spawned = Vec::new();
+
+    // Which pieces this body now falls into.
+    let root = rocket.design.root();
+    let pieces: Vec<Vec<usize>> = rocket
+        .assembly
+        .pieces(root)
+        .into_iter()
+        .map(|g| g.into_iter().filter(|&i| mask[i]).collect::<Vec<_>>())
+        .filter(|g: &Vec<usize>| !g.is_empty())
+        .collect();
+    if pieces.len() <= 1 {
+        apply_mass(rocket, body);
+        return spawned;
+    }
+    let has =
+        |g: &Vec<usize>, kind: PartKind| g.iter().any(|&i| rocket.design.parts[i].kind == kind);
+    let keep = pieces
+        .iter()
+        .position(|g| g.contains(&root))
+        .or_else(|| pieces.iter().position(|g| has(g, PartKind::Command)))
+        .or_else(|| pieces.iter().position(|g| has(g, PartKind::Probe)))
+        .unwrap_or(0);
+    let f = forces.frame;
+    let v = vel.copied().unwrap_or_default();
+    let (_, kept_com, _) = piece_mass(&rocket.design, &pieces[keep], &rocket.fuel);
+    let mut kept_push = Vec3::ZERO;
+    for (k, piece) in pieces.iter().enumerate() {
+        if k == keep {
             continue;
         }
-        let keep = pieces.iter().position(|g| g.contains(&root)).unwrap_or(0);
-        let f = forces.frame;
-        let v = vel.copied().unwrap_or_default();
-        let (_, kept_com, _) = piece_mass(&rocket.design, &pieces[keep], &rocket.fuel);
-        let mut kept_push = Vec3::ZERO;
-        for (k, piece) in pieces.iter().enumerate() {
-            if k == keep {
-                continue;
-            }
-            let (m, com, inertia) = piece_mass(&rocket.design, piece, &rocket.fuel);
-            let world_com = transform.translation + (transform.rotation * com).as_dvec3();
-            let mut linear = f.point_velocity(world_com);
-            // The decouplers that let this piece go push it away from the rest.
-            let push: f32 = separations
+        let (m, com, inertia) = piece_mass(&rocket.design, piece, &rocket.fuel);
+        let world_com = transform.translation + (transform.rotation * com).as_dvec3();
+        let mut linear = f.point_velocity(world_com);
+        // The decouplers that let this piece go push it away from the rest.
+        let push: f32 = separations
+            .iter()
+            .filter(|(slot, _)| {
+                piece.contains(slot)
+                    || rocket.design.parts[*slot]
+                        .parent
+                        .and_then(|p| rocket.design.slot(p))
+                        .is_some_and(|p| piece.contains(&p))
+                    || piece
+                        .iter()
+                        .any(|&i| rocket.assembly_parent(i) == Some(*slot))
+            })
+            .map(|(_, j)| *j)
+            .sum();
+        // A fairing half opens sideways, nose first, clear of what it covered; everything
+        // else leaves along the line between the two centres of mass.
+        let off = com - kept_com;
+        let side = Vec3::new(off.x, 0.0, off.z);
+        let shell = side.length() > 0.05
+            && piece
                 .iter()
-                .filter(|(slot, _)| {
-                    piece.contains(slot)
-                        || rocket.design.parts[*slot]
-                            .parent
-                            .and_then(|p| rocket.design.slot(p))
-                            .is_some_and(|p| piece.contains(&p))
-                        || piece
-                            .iter()
-                            .any(|&i| rocket.assembly_parent(i) == Some(*slot))
-                })
-                .map(|(_, j)| *j)
-                .sum();
-            // A fairing half opens sideways, nose first, clear of what it covered; everything
-            // else leaves along the line between the two centres of mass.
-            let off = com - kept_com;
-            let side = Vec3::new(off.x, 0.0, off.z);
-            let shell = side.length() > 0.05
-                && piece
-                    .iter()
-                    .all(|&i| rocket.design.parts[i].kind == PartKind::Fairing);
-            let away = transform.rotation
-                * if shell {
-                    side.normalize()
-                } else {
-                    off.normalize_or(Vec3::NEG_Y)
-                };
-            let mut spin = v.angular;
-            if push > 0.0 {
-                linear += away * (push / m);
-                kept_push -= away * push;
-                if shell {
-                    let nose = transform.rotation * Vec3::Y;
-                    spin += nose.cross(away) * FAIRING_SPIN;
-                }
-            }
-            let fixed = piece
-                .iter()
-                .all(|&i| rocket.design.parts[i].kind == PartKind::LaunchClamp);
-            // A piece with a control core and engines of its own goes on flying itself (a
-            // booster coming home): it keeps steering, attitude thrusters and fins.
-            let flies = piece.iter().any(|&i| {
-                matches!(
-                    rocket.design.parts[i].kind,
-                    PartKind::Probe | PartKind::Command
-                )
-            }) && piece
-                .iter()
-                .any(|&i| rocket.design.parts[i].engine.is_some());
-            let mut dropped = Rocket {
-                parts: piece.clone(),
-                controlled: flies,
-                clamped: false,
-                steer: Steer::Free,
-                sas: false,
-                stage_requests: 0,
-                hold: None,
-                translate: 0.0,
-                translate_axes: Vec3::ZERO,
-                part_entities: rocket.part_entities.clone(),
-                ..rocket.clone()
+                .all(|&i| rocket.design.parts[i].kind == PartKind::Fairing);
+        let away = transform.rotation
+            * if shell {
+                side.normalize()
+            } else {
+                off.normalize_or(Vec3::NEG_Y)
             };
-            dropped.telemetry = RocketTelemetry::default();
-            let name = format!(
-                "{} ({})",
-                rocket.design.name,
-                piece_name(&rocket.design, piece)
-            );
-            // Its origin at its centre of mass (see [`REBASE_M`]).
-            let shift = rebase_shift(com);
-            rebase(&mut dropped.design, shift);
-            let (com, piece_at) = (
-                com - shift,
-                Transform {
-                    translation: transform.translation + (transform.rotation * shift).as_dvec3(),
-                    ..*transform
-                },
-            );
-            let mut rb = rigid_body(false, m, com, inertia);
-            if fixed {
-                rb.kind = BodyKind::Static;
+        let mut spin = v.angular;
+        if push > 0.0 {
+            linear += away * (push / m);
+            kept_push -= away * push;
+            if shell {
+                let nose = transform.rotation * Vec3::Y;
+                spin += nose.cross(away) * FAIRING_SPIN;
             }
-            let new_body = commands
-                .spawn((
-                    piece_at,
-                    TransformInterpolation::default(),
-                    Vehicle {
-                        name,
-                        kind: VehicleKind::Spacecraft,
-                        mass_kg: m,
-                        inertia,
-                        center_of_mass: com,
-                    },
-                    rb,
-                    piece_collider(&dropped.design, piece, rocket.legs >= 1.0),
-                    Velocity {
-                        linear,
-                        angular: spin,
-                    },
-                    Exhausts(Vec::new()),
-                    EngineState {
-                        kind: EngineKind::Rocket,
-                        ..Default::default()
-                    },
-                ))
-                .id();
-            if let Some(shield) = piece_heat_shield(&rocket.design, piece) {
-                commands.entity(new_body).insert(shield);
-            }
-            for &i in piece {
-                if let Some(e) = rocket.part_entities[i] {
-                    commands
-                        .entity(e)
-                        .insert((ChildOf(new_body), part_transform(&dropped.design, i)));
-                }
-            }
-            commands.entity(new_body).insert(dropped);
         }
-        rocket.parts = pieces[keep].clone();
-        let shift = rebase_shift(kept_com);
-        if shift != Vec3::ZERO {
-            rebase(&mut rocket.design, shift);
-            // Through commands, with the new collider below: the schedule keeps the systems
-            // writing Transform in the fixed step few.
-            commands.entity(entity).insert(Transform {
-                translation: transform.translation + (transform.rotation * shift).as_dvec3(),
+        let fixed = piece
+            .iter()
+            .all(|&i| rocket.design.parts[i].kind == PartKind::LaunchClamp);
+        // A piece with a control core and engines of its own goes on flying itself (a
+        // booster coming home): it keeps steering, attitude thrusters and fins.
+        let flies = piece.iter().any(|&i| {
+            matches!(
+                rocket.design.parts[i].kind,
+                PartKind::Probe | PartKind::Command
+            )
+        }) && piece
+            .iter()
+            .any(|&i| rocket.design.parts[i].engine.is_some());
+        let mut dropped = Rocket {
+            parts: piece.clone(),
+            controlled: flies,
+            clamped: false,
+            steer: Steer::Free,
+            sas: false,
+            stage_requests: 0,
+            hold: None,
+            translate: 0.0,
+            translate_axes: Vec3::ZERO,
+            part_entities: rocket.part_entities.clone(),
+            ..rocket.clone()
+        };
+        dropped.telemetry = RocketTelemetry::default();
+        // A ship leaving a station takes its own axes again: its parts were placed in the
+        // station's, where its nose (and the line its engine pushes along) points any way.
+        let mut turn = Quat::IDENTITY;
+        let (mut com, mut inertia) = (com, inertia);
+        if own_staging {
+            own_sequence(&mut dropped);
+            if let Some(&c) = piece
+                .iter()
+                .find(|&&i| dropped.design.parts[i].kind == PartKind::Command)
+            {
+                turn = dropped.design.parts[c].rotation.normalize();
+                let back = turn.inverse();
+                for &i in piece {
+                    let p = &mut dropped.design.parts[i];
+                    p.position = back * p.position;
+                    p.rotation = (back * p.rotation).normalize();
+                }
+                (_, com, inertia) = piece_mass(&dropped.design, piece, &dropped.fuel);
+            }
+        }
+        let name = format!(
+            "{} ({})",
+            rocket.design.name,
+            piece_name(&rocket.design, piece)
+        );
+        let rotation = (transform.rotation * turn).normalize();
+        // Its origin at its centre of mass (see [`REBASE_M`]).
+        let shift = rebase_shift(com);
+        rebase(&mut dropped.design, shift);
+        let (com, piece_at) = (
+            com - shift,
+            Transform {
+                translation: transform.translation + (rotation * shift).as_dvec3(),
+                rotation,
                 ..*transform
-            });
-            for &i in &rocket.parts {
-                if let Some(e) = rocket.part_entities[i] {
-                    commands.entity(e).insert(part_transform(&rocket.design, i));
-                }
+            },
+        );
+        let mut rb = rigid_body(false, m, com, inertia);
+        if fixed {
+            rb.kind = BodyKind::Static;
+        }
+        let new_body = commands
+            .spawn((
+                piece_at,
+                TransformInterpolation::default(),
+                Vehicle {
+                    name,
+                    kind: VehicleKind::Spacecraft,
+                    mass_kg: m,
+                    inertia,
+                    center_of_mass: com,
+                },
+                rb,
+                piece_collider(&dropped.design, piece, rocket.legs >= 1.0),
+                Velocity {
+                    linear,
+                    angular: spin,
+                },
+                Exhausts(Vec::new()),
+                EngineState {
+                    kind: EngineKind::Rocket,
+                    ..Default::default()
+                },
+            ))
+            .id();
+        if let Some(shield) = piece_heat_shield(&rocket.design, piece) {
+            commands.entity(new_body).insert(shield);
+        }
+        for &i in piece {
+            if let Some(e) = rocket.part_entities[i] {
+                commands
+                    .entity(e)
+                    .insert((ChildOf(new_body), part_transform(&dropped.design, i)));
             }
         }
-        commands.entity(entity).insert(piece_collider(
-            &rocket.design,
-            &rocket.parts,
-            rocket.legs >= 1.0,
-        ));
-        apply_mass(&rocket, &mut body);
-        if kept_push != Vec3::ZERO {
-            impulses.write(ApplyImpulse {
-                entity,
-                impulse: kept_push,
-                at: None,
-                angular: Vec3::ZERO,
-            });
-        }
-        if !rocket.clamped && body.kind == BodyKind::Kinematic {
-            body.kind = BodyKind::Dynamic;
+        commands.entity(new_body).insert(dropped);
+        spawned.push((new_body, piece.clone()));
+    }
+    rocket.parts = pieces[keep].clone();
+    let shift = rebase_shift(kept_com);
+    if shift != Vec3::ZERO {
+        rebase(&mut rocket.design, shift);
+        // Through commands, with the new collider below: the schedule keeps the systems
+        // writing Transform in the fixed step few.
+        commands.entity(entity).insert(Transform {
+            translation: transform.translation + (transform.rotation * shift).as_dvec3(),
+            ..*transform
+        });
+        for &i in &rocket.parts {
+            if let Some(e) = rocket.part_entities[i] {
+                commands.entity(e).insert(part_transform(&rocket.design, i));
+            }
         }
     }
+    commands.entity(entity).insert(piece_collider(
+        &rocket.design,
+        &rocket.parts,
+        rocket.legs >= 1.0,
+    ));
+    apply_mass(rocket, body);
+    if kept_push != Vec3::ZERO {
+        impulses.write(ApplyImpulse {
+            entity,
+            impulse: kept_push,
+            at: None,
+            angular: Vec3::ZERO,
+        });
+    }
+    if !rocket.clamped && body.kind == BodyKind::Kinematic {
+        body.kind = BodyKind::Dynamic;
+    }
+    spawned
+}
+
+/// Give a rocket a staging sequence of its own parts alone, by their stage numbers, and start
+/// it at the first press with something left to do (an engine not yet lit, a decoupler,
+/// a parachute not yet armed): a ship that docked brings its parts' stage numbers into the
+/// station's design and leaves with them.
+pub fn own_sequence(rocket: &mut Rocket) {
+    let mut by: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for &i in &rocket.parts {
+        let p = &rocket.design.parts[i];
+        if p.activatable() {
+            by.entry(p.stage).or_default().push(p.part);
+        }
+    }
+    let seq: Vec<StageEvent> = by
+        .into_iter()
+        .map(|(n, activate)| StageEvent {
+            name: format!("Stage {}", n + 1),
+            activate,
+        })
+        .collect();
+    let spent = |e: &StageEvent| {
+        e.activate.iter().all(|part| {
+            let Some(s) = rocket.design.slot(*part) else {
+                return true;
+            };
+            let p = &rocket.design.parts[s];
+            if p.engine.is_some() {
+                rocket.engines[s].ignitions_used > 0
+            } else if p.parachute.is_some() {
+                rocket.chutes[s].armed
+            } else {
+                // A decoupler still here has not fired; anything else is spent.
+                p.decoupler.is_none()
+            }
+        })
+    };
+    rocket.next_stage = seq.iter().position(|e| !spent(e)).unwrap_or(seq.len());
+    rocket.telemetry.stage = rocket.next_stage;
+    rocket.telemetry.stages = seq.len();
+    rocket.design.stages = seq;
 }
 
 /// How fast a fairing half tips outward as it is pushed off, rad/s.
@@ -1285,19 +1399,17 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
         let nose_first = cos_a >= 0.0;
         // A capsule alone, heat shield first: the air's pressure over its face and cone,
         // panel by panel (`super::shield`), gives its drag, lift and trim.
-        let shield = shield_part(design, &rocket.parts).filter(|&i| {
-            let p = &design.parts[i];
+        let shield = super::shield::of_piece(design, &rocket.parts).filter(|(i, _, _)| {
+            let p = &design.parts[*i];
             (f.rotation * (p.rotation * Vec3::NEG_Y)).dot(airspeed) > 0.0
         });
-        if let Some(i) = shield {
-            let p = &design.parts[i];
-            let hs = p.heat_shield.as_ref().expect("shield part");
-            let panels = super::shield::panels(p, hs);
+        if let Some((i, _, panels)) = &shield {
+            let p = &design.parts[*i];
             let to_part = (f.rotation * p.rotation).inverse();
             let dir = (to_part * airspeed / speed).normalize_or(Vec3::NEG_Y);
-            let scale = blunt_cd(mach) / super::shield::axial_coefficient(&panels, a_ref);
+            let scale = blunt_cd(mach) / super::shield::axial_coefficient(panels, a_ref);
             let part_rot = f.rotation * p.rotation;
-            for (at, df) in super::shield::panel_forces(&panels, dir) {
+            for (at, df) in super::shield::panel_forces(panels, dir) {
                 let world_at = f.to_world(p.position + p.rotation * at);
                 forces.add_at(part_rot * df * (q * scale), world_at);
             }
@@ -1320,7 +1432,10 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
         }
         // Normal forces part by part, at each part with its own airspeed (so spin damps).
         for &i in &rocket.parts {
-            if shield == Some(i) {
+            if shield
+                .as_ref()
+                .is_some_and(|(s, above, _)| *s == i || *above == Some(i))
+            {
                 continue;
             }
             let p = &design.parts[i];
@@ -1454,7 +1569,7 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
         }
         if run.open > 0.0 {
             // Reefed for a moment, then fully open over a few seconds.
-            run.open = (run.open + dt / 4.0).min(1.0);
+            run.open = (run.open + dt / c.open_s.max(0.1)).min(1.0);
             if speed > 0.5 {
                 let area = c.area_m2 * run.open * run.open;
                 let pull = q * c.cd * area;
@@ -1607,18 +1722,33 @@ enum Front {
     Blunt,
 }
 
-/// The part with a heat shield, when it is the piece's bottom: nothing hangs below its face
-/// (a capsule on its own, not one still on its service module).
-fn shield_part(design: &RocketDesign, parts: &[usize]) -> Option<usize> {
-    let i = parts
+/// The part with a heat shield, when it is the piece's bottom: nothing reaches past its face
+/// along the way it faces (a capsule on its own, not one still on its service module). A
+/// capsule carrying its own shield under a separate heat-shield part flies on the lowest of
+/// them. Measured along the shield's own axis, so it holds in any piece's axes (a ship docked
+/// to a station is drawn in the station's).
+pub fn shield_part(design: &RocketDesign, parts: &[usize]) -> Option<usize> {
+    let first = parts
         .iter()
         .copied()
         .find(|&i| design.parts[i].heat_shield.is_some())?;
-    let bottom = |j: usize| design.parts[j].position.y - 0.5 * design.parts[j].length_m;
-    let face = bottom(i) - 0.01;
+    let down = design.parts[first].rotation * Vec3::NEG_Y;
+    // How far each part reaches along `down`.
+    let reach = |j: usize| {
+        let q = &design.parts[j];
+        let c = (q.rotation * Vec3::Y).dot(down).abs();
+        let r = q.radius_m.max(q.top_radius());
+        q.position.dot(down) + 0.5 * q.length_m * c + r * (1.0 - c * c).max(0.0).sqrt()
+    };
+    let i = parts
+        .iter()
+        .copied()
+        .filter(|&i| design.parts[i].heat_shield.is_some())
+        .max_by(|&a, &b| reach(a).total_cmp(&reach(b)))?;
+    let face = reach(i) + 0.01;
     parts
         .iter()
-        .all(|&j| j == i || bottom(j) > face)
+        .all(|&j| j == i || reach(j) < face)
         .then_some(i)
 }
 

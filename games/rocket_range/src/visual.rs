@@ -351,19 +351,27 @@ pub fn dress_plasma(
             .iter()
             .map(|&i| &rocket.design.parts[i])
             .collect();
-        if parts.iter().any(|p| p.engine.is_some()) {
+        // A capsule alone (a solid soft-landing motor in its base is still a capsule).
+        if parts.iter().any(|p| {
+            p.engine
+                .as_ref()
+                .is_some_and(|e| e.propellant != engine_vehicles::rocket::Propellant::Solid)
+        }) {
             continue;
         }
-        let Some(shield) = parts.iter().find(|p| p.heat_shield.is_some()) else {
+        let Some(shield) =
+            engine_vehicles::rocket::flight::shield_part(&rocket.design, &rocket.parts)
+                .map(|i| &rocket.design.parts[i])
+        else {
             continue;
         };
         let down = shield.rotation * Vec3::NEG_Y;
         let center = shield.position + down * (0.5 * shield.length_m);
-        let curvature = shield
-            .heat_shield
-            .as_ref()
-            .map_or(4.7, |h| h.nose_radius_m.max(shield.radius_m));
-        let radius = shield.radius_m;
+        let curvature = shield.heat_shield.as_ref().map_or(4.7, |h| {
+            h.nose_radius_m
+                .max(engine_vehicles::rocket::shield::base_radius(shield))
+        });
+        let radius = engine_vehicles::rocket::shield::base_radius(shield);
         // The capsule's half extents about its body origin (its centre of mass).
         let mut skin = Vec3::splat(0.5);
         for p in &parts {

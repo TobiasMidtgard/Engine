@@ -334,6 +334,9 @@ pub struct ParachuteSpec {
     /// … and only when the dynamic pressure is below this, Pa (above it the canopy would
     /// tear).
     pub max_q_pa: f32,
+    /// Seconds from the canopy leaving its pack to fully open (its area grows as the square
+    /// of the time): a few for a small canopy, longer for a big main held reefed as it fills.
+    pub open_s: f32,
 }
 
 impl Default for ParachuteSpec {
@@ -343,6 +346,7 @@ impl Default for ParachuteSpec {
             cd: 0.8,
             deploy_altitude_m: 3_000.0,
             max_q_pa: 6_000.0,
+            open_s: 4.0,
         }
     }
 }
