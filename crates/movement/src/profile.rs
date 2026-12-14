@@ -178,6 +178,9 @@ pub struct MovementProfile {
     /// Climbs any upright wall hand over hand ([`crate::wallclimb`]): taken hold of by
     /// jumping at it with the stick held into it.
     pub wall_climb: bool,
+    /// The steepest ground walked and stood on, degrees: steeper blocks like a wall (and a
+    /// wall climber takes hold of it). A town's roofs are mostly pitched 45 to 60 degrees.
+    pub max_slope_deg: f32,
 
     // ------------------------------------------------------------ water
     /// Swim in deep water (and wade, slowed, in shallow water). Off, water is just ground.
@@ -277,6 +280,7 @@ impl MovementProfile {
             ladder: true,
             ladder_speed: 2.6,
             wall_climb: true,
+            max_slope_deg: 60.0,
             swim: true,
             swim_depth: 1.2,
             swim_speed: 1.8,
@@ -306,6 +310,7 @@ impl MovementProfile {
             grapple: false,
             ladder_speed: 1.8,
             wall_climb: false,
+            max_slope_deg: 50.0,
             ..Self::pilot()
         }
     }

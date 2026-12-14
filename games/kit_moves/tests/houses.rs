@@ -345,11 +345,11 @@ fn up_the_front_of_a_house_round_its_jetty_and_its_eaves() {
 #[test]
 fn a_roof_too_steep_to_stand_on_is_climbed_to_its_ridge() {
     let mut app = app();
-    house(&mut app, DVec3::ZERO, 58.0);
+    house(&mut app, DVec3::ZERO, 65.0);
     let c = pilot(&mut app, DVec3::new(0.0, 0.9, -3.8));
     let log = take_hold(&mut app, c, Vec3::Z);
     assert!(mover(&app, c).face.is_some(), "holds the wall:{log}");
-    let top = ridge(58.0) as f64;
+    let top = ridge(65.0) as f64;
     // (The stick is let go of once the ridge is under the feet.)
     let (secs, log) = steer(&mut app, c, Vec3::Z, 14.0, |m, _| m.perch.is_some());
     assert!(secs < 10.0, "at the ridge in {secs:.2} s:{log}");

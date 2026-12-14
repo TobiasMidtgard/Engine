@@ -26,6 +26,10 @@
 //! - `HIGHROAD_HOUSE` ("mansion side 1"): the house climbed is one whose name and side say so.
 //! - `HIGHROAD_HOUR` (1500): the hour, in hundredths.
 //! - `HIGHROAD_HULLS` ("tavern,tenement"): writes those models' fitted bodies to files.
+//! - `HIGHROAD_SLICE=1`: writes everything solid that stands still, every traversal mark
+//!   and every kit piece to `vantress.slice.json` (the town for `kit_moves`' tests, which
+//!   then run a route in seconds; the houses' bodies are made from the generated models, so
+//!   the file stays out of git like them).
 
 use std::path::PathBuf;
 
@@ -1205,6 +1209,99 @@ fn dump_hulls(world: &mut World, dir: &std::path::Path) {
     }
 }
 
+/// Where something is: translation, rotation (x y z w), scale.
+fn frame(at: &GlobalTransform) -> serde_json::Value {
+    let t = at.to_transform();
+    serde_json::json!({
+        "at": [t.translation.x, t.translation.y, t.translation.z],
+        "rot": [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
+        "scale": [t.scale.x, t.scale.y, t.scale.z],
+    })
+}
+
+/// `HIGHROAD_SLICE`: the town as a test can stand it up again (see the module docs). A shape
+/// many bodies share (a house model's) is written once.
+fn dump_slice(world: &mut World, dir: &std::path::Path) {
+    use engine::world::locomotion::Climbable;
+    use engine::world::physics::{Collider, ColliderShape, RigidBody};
+    use engine_movement::{TraversalElement, Zipline};
+    use std::collections::HashMap;
+    if std::env::var_os("HIGHROAD_SLICE").is_none() {
+        return;
+    }
+    let mut names = world.query::<(Entity, &crate::models::Model)>();
+    let names: HashMap<Entity, String> = names
+        .iter(world)
+        .map(|(e, m)| {
+            let stem = m.path.rsplit('/').next().unwrap_or(&m.path);
+            (e, stem.split('.').next().unwrap_or(stem).to_string())
+        })
+        .collect();
+    let mut shapes: Vec<serde_json::Value> = Vec::new();
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    let mut bodies = Vec::new();
+    let mut q = world.query::<(Entity, &Collider, &GlobalTransform, Option<&ChildOf>)>();
+    let all: Vec<(Entity, Collider, GlobalTransform, Option<Entity>)> = q
+        .iter(world)
+        .map(|(e, c, g, p)| (e, c.clone(), *g, p.map(|p| p.parent())))
+        .collect();
+    for (e, collider, at, parent) in all {
+        // (Only what stands still: a body of its own or its parent's that moves is left.)
+        let moves = [Some(e), parent].into_iter().flatten().any(|e| {
+            world
+                .get::<RigidBody>(e)
+                .is_some_and(|b| !matches!(b.kind, engine::world::physics::BodyKind::Static))
+        });
+        if collider.sensor || moves || world.get::<Mover>(e).is_some() {
+            continue;
+        }
+        let Ok(text) = serde_json::to_string(&collider.shape) else {
+            continue;
+        };
+        let k = *seen.entry(text).or_insert_with(|| {
+            shapes.push(serde_json::to_value(&collider.shape).unwrap_or_default());
+            shapes.len() - 1
+        });
+        let flat = Collider {
+            shape: ColliderShape::Sphere { radius: 0.0 },
+            ..collider
+        };
+        bodies.push(serde_json::json!({
+            "shape": k,
+            "frame": frame(&at),
+            "collider": flat,
+            "name": parent.and_then(|p| names.get(&p)).cloned().unwrap_or_default(),
+        }));
+    }
+    fn marks<C: Component + Clone + serde::Serialize>(world: &mut World) -> Vec<serde_json::Value> {
+        let mut q = world.query::<(&C, &GlobalTransform)>();
+        q.iter(world)
+            .map(|(c, g)| serde_json::json!({ "frame": frame(g), "mark": c }))
+            .collect()
+    }
+    let slice = serde_json::json!({
+        "shapes": shapes,
+        "bodies": bodies,
+        "elements": marks::<TraversalElement>(world),
+        "ziplines": marks::<Zipline>(world),
+        "ladders": marks::<Climbable>(world),
+        "pieces": marks::<KitPiece>(world),
+    });
+    let file = dir.join("vantress.slice.json");
+    match std::fs::write(&file, slice.to_string()) {
+        Ok(()) => engine::core::log::info!(
+            "slice: {} bodies of {} shapes, {} elements, {} zip lines, {} ladders, {} pieces",
+            slice["bodies"].as_array().map_or(0, Vec::len),
+            slice["shapes"].as_array().map_or(0, Vec::len),
+            slice["elements"].as_array().map_or(0, Vec::len),
+            slice["ziplines"].as_array().map_or(0, Vec::len),
+            slice["ladders"].as_array().map_or(0, Vec::len),
+            slice["pieces"].as_array().map_or(0, Vec::len),
+        ),
+        Err(e) => engine::core::log::warn!("slice: {}: {e}", file.display()),
+    }
+}
+
 /// The city script's steps, then the clips.
 pub fn highroad(city: ShotScript, dir: impl Into<PathBuf>) -> ShotScript {
     let dir: PathBuf = dir.into();
@@ -1247,7 +1344,10 @@ pub fn highroad(city: ShotScript, dir: impl Into<PathBuf>) -> ShotScript {
         Step::Wait(40),
         Step::Do(Box::new({
             let dir = dir.clone();
-            move |world, _| dump_hulls(world, &dir)
+            move |world, _| {
+                dump_hulls(world, &dir);
+                dump_slice(world, &dir);
+            }
         })),
     ];
     for (k, clip) in CLIPS.iter().enumerate() {

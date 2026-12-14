@@ -17,3 +17,5 @@ bevy_ecs.workspace = true
 engine_physics.workspace = true
 engine_render.workspace = true
 engine_assets.workspace = true
+serde.workspace = true
+serde_json.workspace = true

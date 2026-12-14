@@ -18,8 +18,8 @@ use engine_world::animation::{AnimationParams, AnimationTrigger, SkeletonPose};
 use engine_world::combat::BodyInjuries;
 use engine_world::locomotion::{ClimbLine, Climbable, LocomotionMode, LocomotionState, MoveIntent};
 use engine_world::physics::{
-    BodyKind, CharacterController, CharacterMove, CharacterState, Collider, Hit, PhysicsQueries,
-    QueryFilter, RigidBody, Velocity,
+    BodyKind, CharacterController, CharacterMove, CharacterState, Collider, ColliderShape, Hit,
+    PhysicsQueries, QueryFilter, RigidBody, Velocity,
 };
 use engine_world::{
     ContactKind, Gravity, Ground, GroundContact, NoiseEvent, SurfaceId, SurfaceMaterials, Water,
@@ -45,10 +45,18 @@ use crate::{balance, bar, face, perch, pole, target, traverse};
 const CATCH_WAIT: f32 = 0.35;
 /// Walls are surfaces whose normal is within this of horizontal (|n·up| below it).
 const WALL_MAX_UP: f32 = 0.35;
+/// The steepest land walked, degrees, whatever the profile walks of what was built.
+const GROUND_SLOPE_DEG: f32 = 50.0;
 /// Ground velocity pushes into the ground this hard so contact never flickers, m/s.
 const GROUND_STICK: f32 = 0.5;
 /// Velocity into a wall while wall-running, m/s.
 const WALL_STICK: f32 = 1.5;
+/// The rise over the run of ground walked at full speed (35°): steeper, the speed along it
+/// is kept, so the speed over the map drops.
+const STEEP_GROUND: f32 = 0.7;
+/// A run downhill follows the ground with at most this much downward speed, m/s (a sprint
+/// down 35°).
+const DOWNHILL_FOLLOW: f32 = 6.0;
 /// On foot, ground within this far below the feet is stepped down onto, m.
 const STEP_DOWN: f32 = 0.5;
 /// On foot, keep sliding along a wall run into this long after contact with it lapses, s.
@@ -67,6 +75,8 @@ const HANG_GAP: f32 = 0.04;
 const HANG_PULL: f32 = 5.0;
 /// Holding toward the wall this long while hanging climbs up (or on up to the next ledge), s.
 const HANG_CLIMB_HOLD: f32 = 0.25;
+/// Under a ledge hung from, down to the shoulders, nothing stands out further than this, m.
+const ARMS_CLEAR: f32 = 0.2;
 /// Bands standing out of a face are looked for this far in front of it, m.
 const BAND_PROBE: f32 = 0.12;
 /// The deepest band (sill, cornice) whose front edge is found, m.
@@ -193,6 +203,10 @@ pub(crate) fn body_pose<'a>(
     Some((if parented { g.to_transform() } else { *t }, v))
 }
 
+/// What a thing struck is: how its body moves, and its shape.
+pub(crate) type Kinds<'w, 's> =
+    Query<'w, 's, (Option<&'static RigidBody>, Option<&'static Collider>), Without<Mover>>;
+
 /// Zip lines.
 pub(crate) type Lines<'w, 's> = Query<'w, 's, (Entity, &'static Zipline)>;
 
@@ -231,7 +245,7 @@ pub(crate) struct Probe<'a> {
     /// Surfaces hands and feet get no hold on (metal, glass, ice, water).
     slick: [Option<SurfaceId>; 4],
     /// What kind of body each body is.
-    kinds: &'a Query<'a, 'a, &'static RigidBody, Without<Mover>>,
+    kinds: &'a Kinds<'a, 'a>,
     /// The character's seconds per world second (bodies move in world time).
     rate: f32,
 }
@@ -261,10 +275,50 @@ impl Probe<'_> {
             && self
                 .kinds
                 .get(hit.entity)
-                .map_or(true, |b| b.kind == BodyKind::Static)
+                .ok()
+                .and_then(|(b, _)| b)
+                .is_none_or(|b| b.kind == BodyKind::Static)
             && self
                 .velocity_at(hit.entity, hit.point)
                 .is_none_or(|v| v.length_squared() < 1e-4)
+    }
+
+    /// Whether what `hit` struck is a thing that was built or put there (a body of its own),
+    /// not the ground.
+    pub(crate) fn built(&self, hit: &Hit) -> bool {
+        self.built_body(hit.entity)
+    }
+
+    /// [`Probe::built`] of a body: one of its own that is not a piece of the land (a height
+    /// field, or a mesh: a crag, an arch of rock).
+    pub(crate) fn built_body(&self, body: Entity) -> bool {
+        let land = self.kinds.get(body).is_ok_and(|(_, c)| {
+            c.is_some_and(|c| {
+                matches!(
+                    c.shape,
+                    ColliderShape::Heightfield { .. } | ColliderShape::TriMesh { .. }
+                )
+            })
+        });
+        self.bodies.contains(body) && !land
+    }
+
+    /// The steepest slope, degrees, a body with `p` walks where it is: the profile's on what
+    /// was built (a roof underfoot, under a fall, or just ahead of the feet), at most
+    /// [`GROUND_SLOPE_DEG`] on the land itself (playtest #30).
+    fn walkable(&self, p: &MovementProfile, b: &Body, state: &CharacterState, way: Vec3) -> f32 {
+        let under = state
+            .ground_entity
+            .filter(|_| state.grounded)
+            .is_some_and(|e| self.built_body(e));
+        let reach = b.height * 0.5 + 0.6;
+        let built = |dir: Vec3| self.ray(b.pos, dir, reach).is_some_and(|h| self.built(&h));
+        let ahead = flat(way, b.up).try_normalize();
+        if under || built(-b.up) || ahead.is_some_and(|a| built((a * 0.6 - b.up).normalize())) {
+            p.max_slope_deg
+        } else {
+            p.max_slope_deg.min(GROUND_SLOPE_DEG)
+        }
     }
 
     /// Whether a body `height` tall hanging with its center at `center` has room under it:
@@ -422,11 +476,20 @@ pub(crate) struct Body {
     pub(crate) g: f32,
     pub(crate) radius: f32,
     pub(crate) height: f32,
+    /// The up part of the normal of the steepest ground it walks on (the cosine of its
+    /// profile's `max_slope_deg`).
+    pub(crate) floor: f32,
     /// The water over the feet, if any.
     pub(crate) water: Option<InWater>,
 }
 
 impl Body {
+    /// The up part of the normal of what it can stand on for sure (a little flatter than
+    /// the steepest ground the controller walks: 49° for 50°).
+    pub(crate) fn stands(&self) -> f32 {
+        self.floor + 0.007
+    }
+
     pub(crate) fn feet(&self) -> DVec3 {
         self.pos - (self.up * self.height * 0.5).as_dvec3()
     }
@@ -463,7 +526,7 @@ pub(crate) fn step_movers(
     ladders: Ladders,
     elements: Elements,
     materials: Res<SurfaceMaterials>,
-    kinds: Query<&'static RigidBody, Without<Mover>>,
+    kinds: Kinds,
     mut q: Query<(
         Entity,
         &mut Transform,
@@ -521,6 +584,7 @@ pub(crate) fn step_movers(
             g: gravity.at(pos).length(),
             radius: cc.radius,
             height: cc.height,
+            floor: p.max_slope_deg.to_radians().cos(),
             water: None,
         };
         let body = Body {
@@ -555,6 +619,20 @@ pub(crate) fn step_movers(
             rate,
         };
 
+        let way = if intent.direction.length() > 0.3 {
+            intent.direction
+        } else {
+            m.velocity
+        };
+        let slope = probe.walkable(p, &body, state, way);
+        if cc.max_slope_deg != slope {
+            cc.max_slope_deg = slope;
+        }
+        let body = Body {
+            floor: slope.to_radians().cos(),
+            ..body
+        };
+
         follow_pins(&mut m, p, &decks, entity, dt, &mut out);
         // The deck: the ground under the feet (physics carries the character on it), else the
         // wall run along or the ledge held (movement carries the character with those).
@@ -576,10 +654,14 @@ pub(crate) fn step_movers(
         platform::ride(&mut m, deck, pos, dt);
         let (state, lift) = on_ground_surface(state, &ground, &body);
 
-        let mut v = step_one(&mut m, p, intent, &state, &body, &probe, &mut out, dt);
-        if m.grounded && m.settle > GROUND_STICK && v.dot(up) <= 0.0 {
-            v -= up * (m.settle - GROUND_STICK);
-        }
+        let v = step_one(&mut m, p, intent, &state, &body, &probe, &mut out, dt);
+        // (The push of a landing is for this step's move only: kept as the body's velocity,
+        // the next step turned it into speed down whatever slope was landed on.)
+        let settling = if m.grounded && m.settle > GROUND_STICK && v.dot(up) <= 0.0 {
+            up * (m.settle - GROUND_STICK)
+        } else {
+            Vec3::ZERO
+        };
 
         // Facing: the wall hung from, the ladder, the way over a vaulted obstacle, the
         // grapple's hook, the zip line, the combat target, where the intent looks, the motion.
@@ -654,7 +736,8 @@ pub(crate) fn step_movers(
             .filter(|d| !d.carried)
             .map_or(Vec3::ZERO, |d| d.velocity);
         // Back up onto the ground surface if the step sank into it.
-        mv.velocity = v + carry + up * (lift / dt) - up * std::mem::take(&mut m.step_down);
+        mv.velocity =
+            v + carry + up * (lift / dt) - up * std::mem::take(&mut m.step_down) - settling;
         loco.mode = m.mode;
         // The world's frame: the deck's motion plus the character's own on it.
         loco.velocity = (v + deck) * rate;
@@ -766,6 +849,10 @@ fn settle(m: &mut Mover, state: &CharacterState, up: Vec3, landed: bool) {
     } else if -state.velocity.dot(up) < m.settle * 0.5 {
         // Stopped by the ground (or never moved down): settled.
         m.settle = 0.0;
+    } else {
+        // (A slope never stops it: the push fades in a few steps, which covers a snap
+        // distance, instead of driving the body down the slope for as long as it runs.)
+        m.settle *= 0.5;
     }
 }
 
@@ -784,7 +871,8 @@ fn step_one(
     let up = b.up;
 
     // ---- what physics reported last step
-    let max_slope_cos = 0.64; // ≈ 50°; the controller decides walkability, this filters walls
+    // (The controller decides walkability; this filters walls.)
+    let max_slope_cos = b.floor - 0.003;
     // Only a launch (a jump, a knock, a wall-jump) leaves the ground by its speed: walking and
     // running follow the ground over crests (Unreal's walking mode leaves the floor only when
     // it loses it), instead of taking off from every bump at the speed they climbed it.
@@ -1051,7 +1139,15 @@ fn step_one(
             mt.rising = false;
         }
         let past_edge = (b.pos - mt.top).dot(mt.forward.as_dvec3()) as f32;
-        let done = (!mt.rising && past_edge >= b.radius * 0.5) || m.mode_secs > MANTLE_MAX_SECS;
+        // (Over the edge and stopped by what stands on the top, a roof that goes on up: it is
+        // up, and what is ahead is the next thing to take.)
+        let stopped = !mt.rising
+            && flat(state.velocity, up).length() < 1.0
+            && state
+                .wall_normal
+                .is_some_and(|n| flat(n, up).dot(mt.forward) < -0.3);
+        let done =
+            (!mt.rising && past_edge >= b.radius * 0.5) || stopped || m.mode_secs > MANTLE_MAX_SECS;
         if !done {
             m.mantle = Some(mt);
             m.set_mode(LocomotionMode::Mantle);
@@ -1061,7 +1157,27 @@ fn step_one(
             let against = state
                 .wall_normal
                 .is_some_and(|n| n.dot(mt.forward) < -0.7 && n.dot(up).abs() < 0.1);
-            let press = if against { 0.0 } else { 0.5 };
+            // (Nor in under what stands out over the head on the way, the fascia of eaves over
+            // a wall that leans back: out from under it, and no nearer than clears it.)
+            let lip = |off: f32| {
+                let head = b.pos + (up * (b.height * 0.5 - b.radius)).as_dvec3();
+                let to_go = (mt.top - head).dot(up.as_dvec3()) as f32;
+                let across = up.cross(mt.forward);
+                to_go > 0.0
+                    && [0.0, -0.25, 0.25].into_iter().any(|a| {
+                        let from = head + (mt.forward * (b.radius + off) + across * a).as_dvec3();
+                        probe
+                            .ray(from, up, to_go + b.radius)
+                            .is_some_and(|h| h.distance > 0.02)
+                    })
+            };
+            let press = if mt.rising && lip(0.08) {
+                -1.0
+            } else if against || (mt.rising && lip(0.16)) {
+                0.0
+            } else {
+                0.5
+            };
             return if mt.rising {
                 up * p.mantle_speed + mt.forward * press
             } else {
@@ -1466,6 +1582,13 @@ fn step_one(
             out.noise(b.entity, b.feet(), 5.0);
             return up * r.speed - r.normal * 0.5;
         }
+        // ---- sprinting at a steep roof: up it on hands and feet
+        if intent.sprint
+            && !vault_ahead
+            && let Some(v) = crate::wallclimb::scramble(m, p, b, probe, v, wish, out)
+        {
+            return v;
+        }
         // ---- slide
         let speed = flat(v, up).length();
         if m.mode == LocomotionMode::Slide {
@@ -1592,12 +1715,26 @@ fn step_one(
         out.impact(b.entity, ImpactKind::Kick, b.pos, r.normal, r.speed);
         return up * r.speed - r.normal * 0.5;
     }
-    // Too slow along the wall to run on it, or straight at it: catch its top.
+    // Too slow along the wall to run on it, or straight at it: catch its top. Else, head-on
+    // at a wall with the stick held into it: up it hand over hand. Else, falling, a ledge
+    // going by on any side (after the wall ahead: off a roof at the next house, the hands
+    // go for that house, not back for the eaves just left).
+    let ledge = (p.ledge_grab && !vault_ahead && m.grab_cooldown <= 0.0)
+        .then(|| find_hang(p, b, probe, v, wish))
+        .flatten()
+        .filter(|h| hang_holds(b, probe, h));
+    if ledge.is_none()
+        && !vault_ahead
+        && let Some(v) = crate::wallclimb::capture(m, p, b, probe, v, wish, out)
+    {
+        return v;
+    }
     if p.ledge_grab
         && !vault_ahead
         && m.grab_cooldown <= 0.0
-        && let Some(h) =
-            find_hang(p, b, probe, v, wish).or_else(|| fall_catch(m, p, b, probe, v, intent.sprint))
+        && let Some(h) = ledge.or_else(|| {
+            fall_catch(m, p, b, probe, v, intent.sprint).filter(|h| hang_holds(b, probe, h))
+        })
     {
         let falling = -v.dot(up);
         if falling > 4.0 {
@@ -1613,12 +1750,16 @@ fn step_one(
         return hang_pull(b, probe, &h, h.top, dt);
     }
 
-    // Head-on at a wall with the stick held into it: up it hand over hand.
-    if !vault_ahead && let Some(v) = crate::wallclimb::capture(m, p, b, probe, v, wish, out) {
-        return v;
-    }
-
-    let vh = air_steer(m, p, flat(v, up), wish, dt);
+    // (The stick held into an upright wall steers along it only as far as it points along
+    // it: flat against a wall, a jump goes straight up, not off sideways at a run.)
+    let steer = state
+        .wall_normal
+        .map(|n| flat(n, up))
+        .filter(|n| n.length() > 0.97)
+        .map(|n| n.normalize())
+        .filter(|n| wish.dot(*n) < 0.0)
+        .map_or(wish, |n| wish - n * wish.dot(n));
+    let vh = air_steer(m, p, flat(v, up), steer, dt);
     let vv = v.dot(up);
     let mut vv = (vv - air_gravity(m, p, vv, intent.jump, b.g) * dt).max(-p.max_fall_speed);
     // Sliding down the face a run-up ran out on: the hands and feet drag on it.
@@ -1839,7 +1980,10 @@ fn on_ground(v: Vec3, up: Vec3, n: Vec3) -> Vec3 {
     // part walks a character standing on a slope slowly uphill (the controller slides it).
     let vh = flat(v, up);
     let ndu = n.dot(up).max(0.2);
-    vh - up * (vh.dot(n) / ndu + GROUND_STICK)
+    // (Down a slope no faster than [`DOWNHILL_FOLLOW`]: steeper or faster, the step down
+    // keeps the feet on it, and a run off its end falls from there, not at the slope's
+    // speed. Down a 55° roof at a sprint that was 14 m/s of fall before the edge.)
+    vh - up * ((vh.dot(n) / ndu).min(DOWNHILL_FOLLOW) + GROUND_STICK)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1868,7 +2012,16 @@ fn ground_move(
     } else {
         1.0
     };
-    let target = wish * base * stagger;
+    // Up or down ground steeper than [`STEEP_GROUND`], the stride shortens: the speed along
+    // the slope is what it is along such a slope, not the flat speed stretched over it (a
+    // sprint up a 58° roof rose at 13 m/s).
+    let rise = wish
+        .try_normalize()
+        .map_or(0.0, |d| (d.dot(n) / n.dot(up).max(0.2)).abs());
+    let steep = ((1.0 + STEEP_GROUND * STEEP_GROUND) / (1.0 + rise * rise))
+        .sqrt()
+        .min(1.0);
+    let target = wish * base * stagger * steep;
     let mut vh = flat(v, up);
     if m.recover.0 > 0.0 {
         vh = vh.clamp_length_max(base * stagger + 0.5);
@@ -2159,7 +2312,9 @@ pub(crate) fn find_ledge(
         point: face,
         normal,
     };
-    if hit.normal.dot(up).abs() >= WALL_MAX_UP || hit.normal.dot(dir) > -0.5 {
+    // (A wall, or what leans back too steeply to stand on: a step in a roof.)
+    let lean = hit.normal.dot(up);
+    if lean <= -WALL_MAX_UP || lean >= b.stands() || hit.normal.dot(dir) > -0.5 {
         return None;
     }
     let inward = flat(-hit.normal, up).normalize_or_zero();
@@ -2167,7 +2322,7 @@ pub(crate) fn find_ledge(
     let top_y = feet + upd * (p.mantle_max_height as f64 + 0.15);
     let start = over + upd * (top_y - over).dot(upd);
     let down = probe.ray(start, -up, p.mantle_max_height - p.mantle_min_height + 0.15)?;
-    if down.normal.dot(up) < STANDABLE || down.distance < 0.01 {
+    if down.normal.dot(up) < b.stands() || down.distance < 0.01 {
         return None;
     }
     let ledge = (down.point - feet).dot(upd) as f32;
@@ -2534,6 +2689,33 @@ fn find_hang_within(
     Some(Hang::new(top, normal, probe.pin(wall, top, normal)))
 }
 
+/// Whether the body, hanging from `h`, still has it: the wall under the ledge in front of
+/// it there and the ledge over the hands, as [`hang`] asks each step. (Eaves that stand
+/// well out of a wall are in the hands' reach from beside the wall, but hung from they
+/// have no wall: such a hold was taken and dropped the next step, the body thrown back.)
+fn hang_holds(b: &Body, probe: &Probe, h: &Hang) -> bool {
+    let upd = b.up.as_dvec3();
+    // Nothing stands out right under the hands, where the arms are (a band at the hips
+    // they reach in over; eaves under a point of their own roof they would go through).
+    let span = BAND_DEPTH_MAX + b.radius;
+    let arms = [0.25, 0.5].into_iter().all(|below| {
+        let from = h.top + (h.normal * span).as_dvec3() - upd * below;
+        probe
+            .ray(from, -h.normal, span)
+            .filter(|x| x.distance > 0.0)
+            .is_none_or(|x| (x.point - h.top).as_vec3().dot(h.normal) < ARMS_CLEAR)
+    });
+    let hanging = Body {
+        pos: hold_at(b, probe, h.top, h.normal),
+        ..*b
+    };
+    let held = b.height + HANG_REACH;
+    arms && hold_within(&hanging, probe, -h.normal, hang_reach(b))
+        .filter(|(_, n, _)| n.dot(h.normal) > 0.8)
+        .and_then(|(face, n, _)| ledge_top(&hanging, probe, face, n, held - 0.35, held + 0.35))
+        .is_some()
+}
+
 /// Whether the ledge at `top` (its face's normal `normal`) goes on to one side or the other:
 /// the top of a post no wider than a hand (a mast's cap) is not a ledge to hang from or
 /// climb onto. (Such a top is a perch, where its piece says so.)
@@ -2805,12 +2987,19 @@ fn hang(
         let away = normal * p.wall_jump_push + right * (side * p.run_speed * 0.6);
         return away + up * p.jump_speed(p.wall_jump_height, b.g);
     }
-    if jump_pressed
-        && side.abs() > 0.5
-        && side.abs() > toward
-        && let Some(next) = find_hop(b, probe, top, normal, Hop::Across(side.signum() as i8))
-    {
-        return hop_to(m, next, out, "ledge_leap");
+    if jump_pressed && side.abs() > 0.5 && side.abs() > toward {
+        if let Some(next) = find_hop(b, probe, top, normal, Hop::Across(side.signum() as i8)) {
+            return hop_to(m, next, out, "ledge_leap");
+        }
+        // No ledge to leap to that way: off the wall and along it (Assassin's Creed's side
+        // eject), on to whatever is next.
+        let_go(m, 0.4);
+        m.jump_buffer = 0.0;
+        m.jumped = true;
+        out.trigger(b.entity, "wall_jump");
+        out.noise(b.entity, b.pos, 6.0);
+        let away = normal * (p.wall_jump_push * 0.5) + right * (side.signum() * p.run_speed);
+        return away + up * p.jump_speed(p.wall_jump_height, b.g);
     }
     let ledge = (top - feet).dot(up.as_dvec3()) as f32;
     let going_up =
@@ -2833,6 +3022,15 @@ fn hang(
         }
         if let Some(next) = find_hop(b, probe, top, normal, Hop::Up) {
             return hop_to(m, next, out, "ledge_hop");
+        }
+        // No room on the ledge and none in reach over it (a sill, a string course, an
+        // awning's rail): one who climbs walls takes hold of the wall itself and goes on.
+        if p.wall_climb
+            && let Some(v) = crate::wallclimb::catch(m, b, probe, face, normal, wall, v, out)
+        {
+            m.hang = None;
+            m.jump_buffer = 0.0;
+            return v;
         }
     }
 
@@ -2962,9 +3160,6 @@ fn start_run_up(b: &Body, probe: &Probe, v: Vec3, wish: Vec3) -> Option<RunUp> {
 
 /// Crawling: the capsule's height (a ball), m, and the speed on hands and knees, m/s.
 pub const CRAWL_HEIGHT: f32 = 0.7;
-/// A top to climb onto is one the character can stand on: the up part of its normal is at
-/// least this (a slope of 49°, just inside the controller's 50°).
-pub const STANDABLE: f32 = 0.65;
 pub const CRAWL_SPEED: f32 = 1.3;
 
 /// The stick into a gap too low to crouch through but high enough to crawl: something at a
@@ -3098,11 +3293,25 @@ pub(crate) fn step_off_rope(
     let up = b.up;
     let toward = flat(toward, up).normalize_or(m.facing);
     let right = toward.cross(up);
+    step_onto(m, p, b, probe, &[toward, right, -right, -toward], out)
+}
+
+/// A ledge in reach of the hands one of `ways` (the first that has one): the mantle onto it.
+/// Returns the velocity, or `None` when there is none.
+pub(crate) fn step_onto(
+    m: &mut Mover,
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    ways: &[Vec3],
+    out: &mut Outputs,
+) -> Option<Vec3> {
+    let up = b.up;
     let reach = MovementProfile {
         mantle_max_height: p.mantle_max_height.max(p.ledge_grab_max_height),
         ..*p
     };
-    for dir in [toward, right, -right, -toward] {
+    for &dir in ways {
         // Reaching over toward it, past the rope: as far as what stands out of the wall in
         // front (a cornice at the chest) lets the body lean, and square on to that wall.
         let (dir, lean) = match probe.ray(b.pos, dir, b.radius + 1.0) {
@@ -3379,9 +3588,10 @@ mod tests {
         };
         settle(&mut m, &falling, Vec3::Y, true);
         assert_eq!(m.settle, 6.0);
-        // Still coming down at that speed (the ground was reported early): keep it.
+        // Still coming down (the ground was reported early, or it is a slope run down): on
+        // down, fading.
         settle(&mut m, &falling, Vec3::Y, false);
-        assert_eq!(m.settle, 6.0);
+        assert_eq!(m.settle, 3.0);
         // Stopped by the ground: settled.
         let stopped = CharacterState {
             velocity: Vec3::new(0.0, -0.4, 0.0),
@@ -3401,6 +3611,7 @@ mod tests {
             g: 9.81,
             radius: 0.35,
             height: 1.8,
+            floor: 0.6428,
             water: None,
         };
         let air = CharacterState::default();

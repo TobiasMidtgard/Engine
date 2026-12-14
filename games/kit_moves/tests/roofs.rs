@@ -1,0 +1,667 @@
+//! A pilot over the town's roofs, with the real physics, in the town as built: where
+//! `VANTRESS_SLICE` names the file `editor --script vantress_highroad` writes with
+//! `HIGHROAD_SLICE=1` (everything solid that stands still, every traversal mark and every
+//! kit piece), a part of the town is stood up again and a route is run in it in seconds.
+//! Without the file these tests pass without doing anything (the houses' bodies are made
+//! from generated models and stay out of git).
+
+use std::sync::OnceLock;
+
+use engine_core::math::{DVec3, Quat, Vec3};
+use engine_core::prelude::*;
+use engine_core::time::TimeSource;
+use engine_kit::KitPiece;
+use engine_movement::prelude::*;
+use engine_movement::{TraversalElement, Zipline};
+use engine_world::locomotion::{Climbable, MoveIntent};
+use engine_world::physics::{Collider, ColliderShape, RigidBody};
+use engine_world::{SimulationFocus, WorldPlugin};
+use serde::Deserialize;
+
+const DT: f64 = 1.0 / 60.0;
+
+#[derive(Deserialize, Clone, Copy)]
+struct Frame {
+    at: [f64; 3],
+    rot: [f32; 4],
+    scale: [f32; 3],
+}
+
+impl Frame {
+    fn at(&self) -> DVec3 {
+        DVec3::from_array(self.at)
+    }
+
+    fn transform(&self) -> Transform {
+        Transform::from_translation(self.at())
+            .with_rotation(Quat::from_array(self.rot))
+            .with_scale(Vec3::from_array(self.scale))
+    }
+}
+
+#[derive(Deserialize)]
+struct Body {
+    shape: usize,
+    frame: Frame,
+    collider: Collider,
+    /// A house's model, else empty.
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Mark<T> {
+    frame: Frame,
+    mark: T,
+}
+
+#[derive(Deserialize)]
+struct Slice {
+    shapes: Vec<ColliderShape>,
+    bodies: Vec<Body>,
+    elements: Vec<Mark<TraversalElement>>,
+    ziplines: Vec<Mark<Zipline>>,
+    ladders: Vec<Mark<Climbable>>,
+    pieces: Vec<Mark<KitPiece>>,
+}
+
+/// The town, read once.
+fn slice() -> Option<&'static Slice> {
+    static SLICE: OnceLock<Option<Slice>> = OnceLock::new();
+    SLICE
+        .get_or_init(|| {
+            let file = std::env::var("VANTRESS_SLICE").ok()?;
+            let text = std::fs::read_to_string(&file).expect("VANTRESS_SLICE: no such file");
+            Some(serde_json::from_str(&text).expect("VANTRESS_SLICE: not a slice"))
+        })
+        .as_ref()
+}
+
+fn level(a: DVec3, b: DVec3) -> f64 {
+    DVec3::new(a.x - b.x, 0.0, a.z - b.z).length()
+}
+
+/// How far a shape reaches from its middle, m (a ground or a quay is in every part).
+fn reach(shape: &ColliderShape) -> f64 {
+    match shape {
+        ColliderShape::Sphere { radius } => *radius as f64,
+        ColliderShape::Cuboid { half_extents } => half_extents.length() as f64,
+        ColliderShape::Capsule {
+            radius,
+            half_height,
+        }
+        | ColliderShape::Cylinder {
+            radius,
+            half_height,
+        } => (*radius + *half_height) as f64,
+        ColliderShape::ConvexHull { points } => {
+            points.iter().map(|p| p.length()).fold(0.0, f32::max) as f64
+        }
+        ColliderShape::TriMesh { vertices, .. } => {
+            vertices.iter().map(|p| p.length()).fold(0.0, f32::max) as f64
+        }
+        ColliderShape::Heightfield { size, .. } => (size[0].max(size[1])) as f64,
+        ColliderShape::Compound(pieces) => pieces
+            .iter()
+            .map(|(off, _, s)| off.length() as f64 + reach(s))
+            .fold(0.0, f64::max),
+    }
+}
+
+/// The town within `radius` of `mid`, standing.
+fn town(mid: DVec3, radius: f64) -> Option<App> {
+    let slice = slice()?;
+    let mut app = App::new();
+    app.add_plugins(WorldPlugin)
+        .add_plugins(engine_physics::PhysicsPlugin)
+        .add_plugins(MovementPlugin);
+    app.world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual { step_secs: DT });
+    app.world.resource_mut::<FixedTime>().set_hz(60.0);
+    app.world
+        .spawn((Transform::from_translation(mid), SimulationFocus::default()));
+    for b in &slice.bodies {
+        let shape = &slice.shapes[b.shape];
+        let scale = b.frame.scale.iter().fold(0.0, |a: f32, s| a.max(s.abs())) as f64;
+        if level(b.frame.at(), mid) > radius + reach(shape) * scale {
+            continue;
+        }
+        app.world.spawn((
+            b.frame.transform(),
+            RigidBody::fixed(),
+            Collider {
+                shape: shape.clone(),
+                ..b.collider.clone()
+            },
+        ));
+    }
+    let near = |f: &Frame| level(f.at(), mid) < radius + 60.0;
+    for m in slice.elements.iter().filter(|m| near(&m.frame)) {
+        app.world.spawn((m.frame.transform(), m.mark));
+    }
+    for m in slice.ziplines.iter().filter(|m| near(&m.frame)) {
+        app.world.spawn((m.frame.transform(), m.mark));
+    }
+    for m in slice.ladders.iter().filter(|m| near(&m.frame)) {
+        app.world.spawn((m.frame.transform(), m.mark));
+    }
+    // (The physics builds the houses' shapes beside the frame and takes them in over the
+    // next half second.)
+    app.update_n(90);
+    Some(app)
+}
+
+/// The height of whatever is highest at a place.
+fn top(app: &App, x: f64, z: f64) -> f64 {
+    let q = app
+        .world
+        .resource::<engine_world::physics::PhysicsQueries>()
+        .0
+        .clone();
+    let filter = engine_world::physics::QueryFilter::default();
+    q.raycast(DVec3::new(x, 60.0, z), Vec3::NEG_Y, 80.0, &filter)
+        .map_or(0.0, |h| 60.0 - h.distance as f64)
+}
+
+fn run(app: &mut App, secs: f64) {
+    app.update_n((secs / DT).round() as usize);
+}
+
+fn pilot(app: &mut App, at: DVec3) -> Entity {
+    let e = app
+        .world
+        .spawn((Transform::from_translation(at), MovementProfile::pilot()))
+        .id();
+    app.update();
+    app.world.get_mut::<Mover>(e).unwrap().variable_jump = true;
+    run(app, 0.3);
+    e
+}
+
+fn intent(app: &mut App, e: Entity, f: impl FnOnce(&mut MoveIntent)) {
+    f(&mut app.world.get_mut::<MoveIntent>(e).unwrap());
+}
+
+fn pos(app: &App, e: Entity) -> DVec3 {
+    app.world.get::<Transform>(e).unwrap().translation
+}
+
+fn mover(app: &App, e: Entity) -> Mover {
+    app.world.get::<Mover>(e).unwrap().clone()
+}
+
+/// What the pilot holds, in a word.
+fn held(m: &Mover) -> &'static str {
+    if m.face
+        .is_some_and(|f| f.wall.is_some_and(|w| w.round.is_some()))
+    {
+        "round"
+    } else if m.face.is_some() {
+        "wall"
+    } else if m.hang.is_some() {
+        "hang"
+    } else if m.mantle.is_some() {
+        "mantle"
+    } else if m.perch.is_some() {
+        "perch"
+    } else if m.zip.is_some() {
+        "zip"
+    } else if m.line.is_some() {
+        "line"
+    } else if m.ladder.is_some() {
+        "ladder"
+    } else if m.pole.is_some() {
+        "pole"
+    } else if m.leap.is_some() {
+        "leap"
+    } else if m.rope.is_some() {
+        "rope"
+    } else if m.runup.is_some() {
+        "runup"
+    } else if m.grounded {
+        "ground"
+    } else {
+        "air"
+    }
+}
+
+/// One leg of a plan: the stick, for how long, and what is held with it.
+#[derive(Debug, Clone, Copy, Default)]
+struct Leg {
+    stick: Vec3,
+    secs: f64,
+    jump: bool,
+    sprint: bool,
+    crouch: bool,
+    /// Jumps (0.2 s) where the pilot has stood still for a third of a second, as a player
+    /// does who is stopped by something.
+    stalled: bool,
+    /// Jumps where the roof underfoot ends over a drop, as a player does at an edge.
+    edges: bool,
+}
+
+/// "x,z,secs[,jscae]; ..." (j jump held for the first 0.2 s, s sprint, c crouch, a jump
+/// again wherever stopped, e jump at the edge of a drop).
+fn plan(text: &str) -> Vec<Leg> {
+    text.split(';')
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| {
+            let f: Vec<&str> = l.split(',').map(str::trim).collect();
+            let n = |k: usize| f.get(k).and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
+            let keys = f.get(3).copied().unwrap_or("");
+            Leg {
+                stick: Vec3::new(n(0), 0.0, n(1)).normalize_or_zero(),
+                secs: n(2) as f64,
+                jump: keys.contains('j'),
+                sprint: keys.contains('s'),
+                crouch: keys.contains('c'),
+                stalled: keys.contains('a'),
+                edges: keys.contains('e'),
+            }
+        })
+        .collect()
+}
+
+/// Plays `legs` and says where the pilot was and what it held, `every` steps.
+fn play(app: &mut App, e: Entity, legs: &[Leg], every: usize) -> String {
+    let mut log = String::new();
+    let mut t = 0.0;
+    let mut k = 0;
+    for leg in legs {
+        let mut into = 0.0;
+        let (mut still, mut jump) = (0.0, 0.0);
+        let mut was = pos(app, e);
+        let mut trail = std::collections::VecDeque::new();
+        while into < leg.secs {
+            intent(app, e, |i| {
+                i.direction = leg.stick;
+                if let Some(l) = leg.stick.try_normalize() {
+                    i.look = Some(l);
+                }
+                i.sprint = leg.sprint;
+                i.crouch = leg.crouch;
+                i.jump = (leg.jump && into < 0.2) || jump > 0.0;
+            });
+            app.update();
+            // (Where it is, not how fast it means to go: a body pushing at a wall reads a
+            // walk's speed.)
+            let now = pos(app, e);
+            trail.push_back(now);
+            if trail.len() > 36 {
+                trail.pop_front();
+            }
+            // (Or going nowhere for over half a second: swinging on a rope.)
+            let nowhere = trail.len() == 36 && now.distance(trail[0]) < 0.5;
+            still = if now.distance(was) < 0.6 * DT || nowhere {
+                still + DT
+            } else {
+                0.0
+            };
+            was = now;
+            jump -= DT;
+            if leg.stalled && still > 0.33 && jump < -0.3 {
+                jump = 0.2;
+                log.push_str(" JUMP");
+            }
+            if leg.edges && jump < -0.3 && mover(app, e).grounded {
+                let ahead = now + (leg.stick * 0.9).as_dvec3();
+                if top(app, ahead.x, ahead.z) < now.y - 0.95 - 1.2 {
+                    jump = 0.2;
+                    log.push_str(" EDGE");
+                }
+            }
+            into += DT;
+            t += DT;
+            if k % every == 0 {
+                let m = mover(app, e);
+                let p = pos(app, e);
+                log.push_str(&format!(
+                    "\n{t:5.2} {:7.2} {:6.2} {:7.2} {:6} {:?} v {:.1} up {:.1}",
+                    p.x,
+                    p.y - 0.95,
+                    p.z,
+                    held(&m),
+                    m.mode,
+                    m.velocity.length(),
+                    m.velocity.y
+                ));
+            }
+            k += 1;
+        }
+    }
+    log
+}
+
+/// A look round: `ROOF_AT` ("x y z") puts a pilot down, `ROOF_PLAN` steers it (see [`plan`])
+/// and what happened is printed (`ROOF_LOG` steps between lines, `ROOF_NEAR=1` lists what
+/// stands and hangs within 25 m first).
+#[test]
+fn a_look_round_the_town() {
+    let (Ok(at), Some(slice)) = (std::env::var("ROOF_AT"), slice()) else {
+        return;
+    };
+    let n: Vec<f64> = at
+        .split_whitespace()
+        .filter_map(|v| v.parse().ok())
+        .collect();
+    // ("x z" alone stands the pilot on whatever is highest there.)
+    let mut at = DVec3::new(n[0], if n.len() == 2 { 0.0 } else { n[1] }, n[n.len() - 1]);
+    if std::env::var_os("ROOF_NEAR").is_some() {
+        for b in slice.bodies.iter().filter(|b| !b.name.is_empty()) {
+            if level(b.frame.at(), at) < 25.0 {
+                println!("house {} at {:.1?}", b.name, b.frame.at);
+            }
+        }
+        for p in &slice.pieces {
+            if level(p.frame.at(), at) < 25.0 {
+                println!(
+                    "piece {} at {:.1?} size {:.1?}",
+                    p.mark.piece, p.frame.at, p.mark.size
+                );
+            }
+        }
+    }
+    let mut app = town(at, 70.0).unwrap();
+    if n.len() == 2 {
+        at.y = top(&app, at.x, at.z) + 0.95;
+    }
+    // `ROOF_PITCH`: how steep the roofs within 60 m are (a count of 0.25 m cells over 3 m
+    // up, by slope in steps of 5 degrees).
+    if std::env::var_os("ROOF_PITCH").is_some() {
+        let mut bins = [0usize; 18];
+        let cell = 0.25;
+        let n = (60.0 / cell) as i32;
+        let h = |i: i32, k: i32| top(&app, at.x + i as f64 * cell, at.z + k as f64 * cell);
+        for i in -n..n {
+            let mut row: Vec<[f64; 2]> = Vec::new();
+            for k in -n..n {
+                row.push([h(i, k), h(i + 1, k)]);
+            }
+            for k in 0..row.len() - 1 {
+                let (a, bx, bz) = (row[k][0], row[k][1], row[k + 1][0]);
+                if a < 3.0 || (bx - a).abs() > 0.6 || (bz - a).abs() > 0.6 {
+                    continue;
+                }
+                let slope = ((bx - a) / cell).hypot((bz - a) / cell).atan().to_degrees();
+                bins[(slope / 5.0) as usize] += 1;
+            }
+        }
+        for (k, n) in bins.iter().enumerate() {
+            println!(
+                "{:2}-{:2} deg {n:6} {}",
+                k * 5,
+                k * 5 + 5,
+                "#".repeat(n / 400)
+            );
+        }
+        return;
+    }
+    // `ROOF_SECTION` ("x z x z"): the height of what stands along a line, every 0.25 m.
+    if let Ok(line) = std::env::var("ROOF_SECTION") {
+        let n: Vec<f64> = line
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let (a, b) = (DVec3::new(n[0], 0.0, n[1]), DVec3::new(n[2], 0.0, n[3]));
+        let steps = (a.distance(b) / 0.25).ceil() as usize;
+        for k in 0..=steps {
+            let p = a.lerp(b, k as f64 / steps as f64);
+            let h = top(&app, p.x, p.z);
+            println!(
+                "{:7.2} {:7.2} {h:6.2} {}",
+                p.x,
+                p.z,
+                "#".repeat((h * 4.0).max(0.0) as usize)
+            );
+        }
+        return;
+    }
+    // `ROOF_FACE` ("x y z dx dz rise"): what a level look from a place meets, every 0.1 m up.
+    if let Ok(line) = std::env::var("ROOF_FACE") {
+        let n: Vec<f64> = line
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let q = app
+            .world
+            .resource::<engine_world::physics::PhysicsQueries>()
+            .0
+            .clone();
+        let filter = engine_world::physics::QueryFilter::default();
+        let dir = Vec3::new(n[3] as f32, 0.0, n[4] as f32).normalize();
+        for k in 0..(n[5] / 0.1) as usize {
+            let from = DVec3::new(n[0], n[1] + k as f64 * 0.1, n[2]);
+            match q.raycast(from, dir, 6.0, &filter) {
+                Some(h) => println!(
+                    "{:6.2} {:5.2} {:5.2?} {}",
+                    from.y,
+                    h.distance,
+                    h.normal,
+                    "#".repeat((h.distance * 10.0) as usize)
+                ),
+                None => println!("{:6.2} none", from.y),
+            }
+        }
+        return;
+    }
+    let every = std::env::var("ROOF_LOG")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(15);
+    let legs = plan(&std::env::var("ROOF_PLAN").unwrap_or_default());
+    // `ROOF_SWEEP` ("dx dz n"): the plan again from n starts that far apart, a line each:
+    // where it ended, how often it was stopped, and what it held for how long.
+    if let Ok(line) = std::env::var("ROOF_SWEEP") {
+        let n: Vec<f64> = line
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        for k in 0..n[2] as usize {
+            let mut from = at + DVec3::new(n[0], 0.0, n[1]) * k as f64;
+            from.y = top(&app, from.x, from.z) + 0.95;
+            let e = pilot(&mut app, from);
+            let log = play(&mut app, e, &legs, 1);
+            let mut held: Vec<(&str, usize)> = Vec::new();
+            for l in log.lines().filter(|l| !l.is_empty()) {
+                let word = l.split_whitespace().nth(4).unwrap_or("");
+                match held.iter_mut().find(|(w, _)| *w == word) {
+                    Some((_, n)) => *n += 1,
+                    None => held.push((word, 1)),
+                }
+            }
+            let end = pos(&app, e);
+            let highest = log
+                .lines()
+                .filter_map(|l| l.split_whitespace().nth(2)?.parse::<f64>().ok())
+                .fold(0.0, f64::max);
+            println!(
+                "from {:7.2} {:7.2}: to {:7.2} {:5.2} {:7.2}, highest {highest:5.2}, stopped {}, {}",
+                from.x,
+                from.z,
+                end.x,
+                end.y - 0.95,
+                end.z,
+                log.matches("JUMP").count(),
+                held.iter()
+                    .map(|(w, n)| format!("{w} {:.1}", *n as f64 * DT))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            );
+            app.world.despawn(e);
+        }
+        return;
+    }
+    // `ROOF_GRID` ("half step secs"): from every roof on a grid about the place, a sprint
+    // each of four ways (jumping at edges and where stopped); the runs that got stuck are
+    // listed, and how far the rest got.
+    if let Ok(line) = std::env::var("ROOF_GRID") {
+        let n: Vec<f64> = line
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let (half, step, secs) = (n[0], n[1], n[2]);
+        let k = (half / step) as i32;
+        let (mut runs, mut stuck, mut far) = (0, 0, Vec::new());
+        for i in -k..=k {
+            for j in -k..=k {
+                let (x, z) = (at.x + i as f64 * step, at.z + j as f64 * step);
+                let y = top(&app, x, z);
+                if y < 4.0 {
+                    continue;
+                }
+                for (dx, dz) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                    let from = DVec3::new(x, y + 0.95, z);
+                    let e = pilot(&mut app, from);
+                    let leg = Leg {
+                        stick: Vec3::new(dx, 0.0, dz),
+                        secs,
+                        sprint: true,
+                        stalled: true,
+                        edges: true,
+                        ..Leg::default()
+                    };
+                    let log = play(&mut app, e, &[leg], 1);
+                    let end = pos(&app, e);
+                    app.world.despawn(e);
+                    app.update();
+                    runs += 1;
+                    // The longest it held one thing (but the ground and the air) on end.
+                    let (mut longest, mut run, mut last) = ((0usize, ""), 0usize, "");
+                    let mut lines: Vec<&str> = Vec::new();
+                    for l in log.lines().filter(|l| !l.is_empty()) {
+                        lines.push(l);
+                        let word = l.split_whitespace().nth(4).unwrap_or("");
+                        run = if word == last { run + 1 } else { 1 };
+                        last = word;
+                        if run > longest.0 && word != "ground" {
+                            longest = (run, word);
+                        }
+                    }
+                    let stops = log.matches("JUMP").count();
+                    let went = level(from, end);
+                    far.push(went);
+                    if stops >= 3 || longest.0 as f64 * DT > 2.5 {
+                        stuck += 1;
+                        let at = lines
+                            .iter()
+                            .find(|l| l.contains("JUMP"))
+                            .or(lines.last())
+                            .map_or("", |l| &l[..l.len().min(34)]);
+                        println!(
+                            "stuck from {x:7.2} {z:7.2} going {dx:2} {dz:2}: went {went:5.1} m, stopped {stops}, {} for {:.1} s, first at{at}",
+                            longest.1,
+                            longest.0 as f64 * DT
+                        );
+                    }
+                }
+            }
+        }
+        far.sort_by(|a, b| a.total_cmp(b));
+        println!(
+            "{runs} runs, {stuck} stuck; went {:.1} m at the least, {:.1} m in the middle, {:.1} m at the most",
+            far.first().copied().unwrap_or(0.0),
+            far.get(far.len() / 2).copied().unwrap_or(0.0),
+            far.last().copied().unwrap_or(0.0)
+        );
+        return;
+    }
+    let e = pilot(&mut app, at);
+    println!("{}", play(&mut app, e, &legs, every));
+}
+
+/// A pilot on whatever is highest at a place, sprinting one way for `secs`, jumping at
+/// edges and wherever stopped: where it ended, the highest its feet were, how often it was
+/// stopped, and what happened.
+fn sprint(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64) -> (DVec3, f64, usize, String) {
+    let from = DVec3::new(x, top(app, x, z) + 0.95, z);
+    let e = pilot(app, from);
+    let leg = Leg {
+        stick: way,
+        secs,
+        sprint: true,
+        stalled: true,
+        edges: true,
+        ..Leg::default()
+    };
+    let log = play(app, e, &[leg], 6);
+    let end = pos(app, e);
+    let highest = log
+        .lines()
+        .filter_map(|l| l.split_whitespace().nth(2)?.parse::<f64>().ok())
+        .fold(0.0, f64::max);
+    app.world.despawn(e);
+    app.update();
+    (end, highest, log.matches("JUMP").count(), log)
+}
+
+/// The row of houses along the harbour street (cracks of half a meter to a meter between
+/// them, roofs 3 to 5 m apart in height, a shop's narrow pent roof under a tall wall).
+const ROW: DVec3 = DVec3::new(-92.0, 0.0, -11.0);
+
+#[test]
+fn a_sprint_along_a_row_of_roofs_goes_on_from_house_to_house() {
+    let Some(mut app) = town(ROW, 70.0) else {
+        return;
+    };
+    // From its west end, wherever on the first roof it starts.
+    for k in 0..13 {
+        let z = -12.3 + 0.25 * k as f64;
+        let (end, _, stops, log) = sprint(&mut app, -112.7, z, Vec3::X, 11.5);
+        assert!(
+            end.x > -112.7 + 40.0 && stops <= 2,
+            "east from z {z}: to {end:.1?}, stopped {stops}:{log}"
+        );
+    }
+    // And back from the tall row house at its east end.
+    for k in 0..13 {
+        let z = -12.3 + 0.25 * k as f64;
+        let (end, _, stops, log) = sprint(&mut app, -72.0, z, Vec3::NEG_X, 9.0);
+        assert!(
+            end.x < -72.0 - 22.0 && stops <= 5,
+            "west from z {z}: to {end:.1?}, stopped {stops}:{log}"
+        );
+    }
+}
+
+#[test]
+fn the_row_is_run_up_to_its_tallest_roof() {
+    let Some(mut app) = town(ROW, 70.0) else {
+        return;
+    };
+    // Roofs at 5 to 8 m, a fisher's hut, then the row houses' wall to eaves at 8 m and a
+    // roof to 11 m.
+    let (end, highest, _, log) = sprint(&mut app, -112.7, -11.3, Vec3::X, 12.0);
+    assert!(
+        highest > 10.5 && end.x > -75.0,
+        "to {end:.1?}, highest {highest:.1}:{log}"
+    );
+}
+
+#[test]
+fn out_of_an_alley_under_eaves_up_the_house_and_on() {
+    let Some(mut app) = town(ROW, 70.0) else {
+        return;
+    };
+    // Off a roof into a meter between a market stall and a house whose eaves hang over
+    // it: up past the eaves from as far out as the stall lets the body go, over the roof,
+    // off it and onto the next house's wall.
+    let (end, highest, stops, log) = sprint(&mut app, -100.0, -3.0, Vec3::NEG_Z, 6.0);
+    assert!(
+        end.z < -15.0 && highest > 5.0 && stops <= 3,
+        "to {end:.1?}, stopped {stops}:{log}"
+    );
+}
+
+#[test]
+fn up_a_shop_front_past_the_fascia_of_its_eaves_and_over_the_ridge() {
+    let Some(mut app) = town(ROW, 70.0) else {
+        return;
+    };
+    // A pent roof, a jetty, a face that leans back under eaves whose fascia stands out
+    // over it (a pull-up pressed in under that went nowhere), a roof to 9 m.
+    let (end, highest, stops, log) = sprint(&mut app, -100.0, -11.0, Vec3::Z, 6.0);
+    assert!(
+        end.z > 0.0 && highest > 8.5 && stops <= 2,
+        "to {end:.1?}, highest {highest:.1}, stopped {stops}:{log}"
+    );
+}

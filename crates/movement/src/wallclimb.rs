@@ -41,12 +41,18 @@ pub const LEAP_SECS: f32 = 0.32;
 const HANDS_APART: f32 = 0.48;
 const FEET_APART: f32 = 0.4;
 const FEET_BELOW: f32 = 1.05;
-/// What is climbed: the up part of its normal is under [`FLOOR`] (steeper than about 49°:
-/// what is flatter is stood on) and over [`OVERHANG`] (it hangs over by no more than 30°).
-pub const FLOOR: f32 = crate::locomotion::STANDABLE;
+/// What is climbed: too steep for the climber to stand on ([`Body::stands`]: what is flatter
+/// is stood on) and the up part of its normal over [`OVERHANG`] (it hangs over by no more
+/// than 30°).
 pub const OVERHANG: f32 = -0.5;
 /// A fall this long is caught on a wall like a jump at it.
 const FALL_SECS: f32 = 0.35;
+/// So is a step off an edge with this much air under the feet, m (off a roof at the next
+/// house's wall).
+const OVER_A_DROP: f32 = 1.6;
+/// What leans back more than this (the normal's rise) is scrambled up from a run; what is
+/// more upright is run up ([`crate::locomotion`]'s run-up takes walls up to 0.1).
+const SCRAMBLE_LEAN: f32 = 0.1;
 /// Clear this far over a top for one to crouch on it.
 const CROUCH_ROOM: f32 = 1.0;
 /// A hold stands at most this far out of the surface where the climber is, m, and is set
@@ -76,6 +82,8 @@ pub const ROUND_UP: f32 = 2.4;
 /// How fast the body goes round, m/s, and how long it may take, s.
 const ROUND_SPEED: f32 = 3.2;
 const ROUND_SECS: f32 = 1.6;
+/// Stopped on the way round for this long, s, the climber lets go.
+const ROUND_HELD_UP: f32 = 0.3;
 
 /// The surface a free climber is on.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -113,6 +121,8 @@ pub struct Round {
     /// `floor` a top to climb onto (its edge).
     pub to: (DVec3, Vec3, Entity),
     pub floor: bool,
+    /// How long the body has been held up on the way, s.
+    pub held_up: f32,
 }
 
 /// Up the surface with outward normal `n`, and across it (to the right of one facing it).
@@ -151,7 +161,7 @@ fn keep(w: &mut Wall, wish: Vec3, before: (f32, f32)) {
 /// hands.
 pub(crate) fn steep(b: &Body, probe: &Probe, hit: &Hit) -> bool {
     let y = hit.normal.dot(b.up);
-    y < FLOOR && y > OVERHANG && probe.climbable(hit)
+    y < b.stands() && y > OVERHANG && probe.climbable(hit)
 }
 
 /// What a hand reaching for a spot finds there.
@@ -175,7 +185,7 @@ fn look(b: &Body, probe: &Probe, at: DVec3, n: Vec3) -> Found {
     };
     let y = hit.normal.dot(b.up);
     let stands_out = hit.distance < OUT - DEPTH;
-    if y >= FLOOR && !stands_out {
+    if y >= b.stands() && !stands_out {
         if standable(b, probe, hit.point, n) {
             return Found::Floor;
         }
@@ -188,7 +198,7 @@ fn look(b: &Body, probe: &Probe, at: DVec3, n: Vec3) -> Found {
             .filter(|h| {
                 let y = h.normal.dot(b.up);
                 h.distance >= OUT - DEPTH
-                    && y < FLOOR
+                    && y < b.stands()
                     && y > OVERHANG
                     && probe.climbable(h)
                     && h.normal.dot(n) >= 0.5
@@ -213,7 +223,7 @@ fn standable(b: &Body, probe: &Probe, at: DVec3, n: Vec3) -> bool {
     let inside = at - (level * 0.3).as_dvec3();
     probe
         .ray(inside + upd * 0.8, -up, 1.2)
-        .filter(|h| h.distance > 0.0 && h.normal.dot(up) >= FLOOR)
+        .filter(|h| h.distance > 0.0 && h.normal.dot(up) >= b.stands())
         .is_some_and(|h| probe.ray(h.point + upd * 0.1, up, b.height - 0.1).is_none())
 }
 
@@ -329,30 +339,106 @@ pub(crate) fn capture(
     if !p.wall_climb || (m.grab_cooldown > 0.0 && m.wall_slide <= 0.0) {
         return None;
     }
-    // Meant: out of a jump, off a run up the wall or a hold lost, or well into a fall (not
-    // off a bump in a run at a bank).
-    if !m.jumped && m.wall_slide <= 0.0 && m.air_secs < FALL_SECS {
+    // Meant: out of a jump, off a run up the wall or a hold lost, well into a fall or off an
+    // edge over a drop (not off a bump in a run at a bank).
+    let up = b.up;
+    if !m.jumped
+        && m.wall_slide <= 0.0
+        && m.air_secs < FALL_SECS
+        && probe.ray(b.feet(), -up, OVER_A_DROP).is_some()
+    {
         return None;
     }
-    let up = b.up;
-    let wish = flat(wish, up);
-    let dir = wish.try_normalize().filter(|_| wish.length() > 0.5)?;
     if !(-CATCH_FALL..=CATCH_RISE).contains(&v.dot(up)) {
         return None;
     }
+    let (hit, hands) = ahead(m, b, probe, v, wish, &[0.25, 0.0, 0.42], |_| true)?;
+    Some(take(m, b, probe, hands, hit.normal, hit.entity, v, out))
+}
+
+/// On foot, sprinting at something built that leans back too little to stand on and too
+/// much to run up (a steep roof, a buttress): onto it with hands and feet, without a jump.
+/// (Steep ground is not climbed from a run: playtest #30. An upright wall is run up.)
+pub(crate) fn scramble(
+    m: &mut Mover,
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    v: Vec3,
+    wish: Vec3,
+    out: &mut Outputs,
+) -> Option<Vec3> {
+    if !p.wall_climb || m.grab_cooldown > 0.0 {
+        return None;
+    }
+    let up = b.up;
+    // (What leans back is met by the shins and the knees first.)
+    let heights = [-0.36, -0.2, 0.0, 0.25, 0.42];
+    let found = met(m, b, probe, v, wish, &heights, |hit| {
+        hit.normal.dot(up) > SCRAMBLE_LEAN && probe.built(hit)
+    });
+    if let Some((hit, hands)) = held(b, probe, &found) {
+        return Some(take(m, b, probe, hands, hit.normal, hit.entity, v, out));
+    }
+    // A step in a roof too steep to walk and too short to climb, a top to stand on over
+    // it: up onto that.
+    let mt = crate::locomotion::find_ledge(p, b, probe, v, wish)
+        .filter(|_| p.mantle && !found.is_empty())?;
+    m.mantle = Some(mt);
+    m.set_mode(LocomotionMode::Mantle);
+    m.mode_secs = 0.0;
+    out.trigger(b.entity, "mantle");
+    Some(up * p.mantle_speed)
+}
+
+/// What is in front of the body at `heights` (of its height, from its middle: the chest, the
+/// hips and the head, since a plinth holds the feet off a wall and a porch's roof is met by
+/// the head first), there and a shoulder's width to each side (a corner post is met by the
+/// chest alone): the nearest that is met head-on, that `fits` and that both hands can hold.
+fn ahead(
+    m: &Mover,
+    b: &Body,
+    probe: &Probe,
+    v: Vec3,
+    wish: Vec3,
+    heights: &[f32],
+    fits: impl Fn(&Hit) -> bool,
+) -> Option<(Hit, [DVec3; 2])> {
+    held(b, probe, &met(m, b, probe, v, wish, heights, fits))
+}
+
+/// The first of `found` that both hands can hold, and where they would.
+fn held(b: &Body, probe: &Probe, found: &[Hit]) -> Option<(Hit, [DVec3; 2])> {
+    found
+        .iter()
+        .find_map(|hit| Some((*hit, grip(b, probe, hit.point, hit.normal)?)))
+}
+
+/// What [`ahead`] chooses from: all that is met head-on and `fits`, nearest first.
+fn met(
+    m: &Mover,
+    b: &Body,
+    probe: &Probe,
+    v: Vec3,
+    wish: Vec3,
+    heights: &[f32],
+    fits: impl Fn(&Hit) -> bool,
+) -> Vec<Hit> {
+    let up = b.up;
+    let wish = flat(wish, up);
+    let Some(dir) = wish.try_normalize().filter(|_| wish.length() > 0.5) else {
+        return Vec::new();
+    };
     // Head-on: at a run within 45° of it, from a standing jump within 70°.
     let head_on = if flat(v, up).length() > SQUARE_SPEED {
         -0.7
     } else {
         -0.35
     };
-    // What is in front of the chest, the hips or the head (a plinth holds the feet off a
-    // wall; a porch's roof is met by the head first), there and a shoulder's width to each
-    // side (a corner post is met by the chest alone): the nearest that both hands can hold.
     let side = up.cross(dir) * 0.3;
     let mut found: Vec<Hit> = [Vec3::ZERO, side, -side]
         .into_iter()
-        .flat_map(|s| [0.25, 0.0, 0.42].map(|h| s + up * (b.height * h)))
+        .flat_map(|s| heights.iter().map(move |h| s + up * (b.height * h)))
         .filter_map(|off| probe.ray(b.pos + off.as_dvec3(), dir, b.radius + CATCH_REACH))
         .filter(|hit| {
             let level = flat(hit.normal, up).normalize_or_zero();
@@ -361,13 +447,11 @@ pub(crate) fn capture(
                 && level.dot(dir) <= head_on
                 && v.dot(level) <= 1.0
                 && Some(hit.entity) != m.elem_last
+                && fits(hit)
         })
         .collect();
     found.sort_by(|a, b| a.distance.total_cmp(&b.distance));
-    let (hit, hands) = found
-        .iter()
-        .find_map(|hit| Some((hit, grip(b, probe, hit.point, hit.normal)?)))?;
-    Some(take(m, b, probe, hands, hit.normal, hit.entity, v, out))
+    found
 }
 
 /// One step on the wall.
@@ -529,7 +613,7 @@ pub(crate) fn step(
         if (grounded && f.secs > 0.4)
             || probe
                 .ray(soles + upd * 0.3, -up, 0.6)
-                .is_some_and(|h| h.normal.dot(up) > FLOOR)
+                .is_some_and(|h| h.normal.dot(up) > b.stands())
         {
             crate::traverse::let_go(m, Some(f.element), 0.6);
             m.set_mode(LocomotionMode::Idle);
@@ -662,12 +746,24 @@ pub(crate) fn step(
                                 m.elem_last = Some(body);
                                 m.elem_cooldown = 0.5;
                                 return v;
+                            } else if overhead.is_none()
+                                && hit.normal.dot(up) >= b.stands()
+                                && let Some(r) = over_ledge(b, probe, &w, hit.point)
+                            {
+                                // A jetty's sloped top under a wall that leans out over it:
+                                // no room on it, the wall behind it is set too far back for
+                                // the hand. Past it, up that wall.
+                                keep(&mut w, wish, (sx, sy));
+                                start_round(&mut f, &mut w, r);
+                                out.trigger(b.entity, "dyno");
                             }
                         }
                     }
                     Found::Floor | Found::Gone => {
+                        // (Onto what the wall carries: not back onto what is behind, the
+                        // eaves of the house across a crack between two.)
                         if let Some(v) =
-                            crate::locomotion::step_off_rope(m, p, b, probe, -level, out)
+                            crate::locomotion::step_onto(m, p, b, probe, &[-level], out)
                         {
                             // A top to stand on.
                             m.face = None;
@@ -696,7 +792,7 @@ pub(crate) fn step(
                                 }
                             }
                             Some(h)
-                                if h.normal.dot(up) >= FLOOR
+                                if h.normal.dot(up) >= b.stands()
                                     && standable(
                                         b,
                                         probe,
@@ -723,7 +819,7 @@ pub(crate) fn step(
                                 return up * p.mantle_speed;
                             }
                             Some(h)
-                                if h.normal.dot(up) >= FLOOR
+                                if h.normal.dot(up) >= b.stands()
                                     && let Some(r) = over_ledge(b, probe, &w, h.point) =>
                             {
                                 // A ledge with no room to stand under what is over it (a
@@ -907,6 +1003,7 @@ fn round_out(b: &Body, probe: &Probe, w: &Wall) -> Option<Round> {
             grip: [at; 2],
             to: (at, up, body),
             floor: true,
+            held_up: 0.0,
         };
         // Both hands hold a little up the steep thing at `hit`: beside it, then up it.
         let onto = |hit: &Hit| {
@@ -928,6 +1025,7 @@ fn round_out(b: &Body, probe: &Probe, w: &Wall) -> Option<Round> {
                 grip: [l.0, r.0],
                 to: (at, hit.normal, hit.entity),
                 floor: false,
+                held_up: 0.0,
             })
         };
         // Clear overhead from here: the lowest thing past the edge, looking back in.
@@ -941,7 +1039,7 @@ fn round_out(b: &Body, probe: &Probe, w: &Wall) -> Option<Round> {
             else {
                 continue;
             };
-            if hit.normal.dot(up) >= FLOOR && standable(b, probe, hit.point, n) {
+            if hit.normal.dot(up) >= b.stands() && standable(b, probe, hit.point, n) {
                 return Some(floor(hit.point, hit.entity));
             }
             if let Some(r) = onto(&hit) {
@@ -954,7 +1052,7 @@ fn round_out(b: &Body, probe: &Probe, w: &Wall) -> Option<Round> {
             let Some(top) = probe.ray(over, -up, ROUND_UP).filter(|t| t.distance > 0.0) else {
                 continue;
             };
-            if top.normal.dot(up) >= FLOOR && standable(b, probe, top.point, n) {
+            if top.normal.dot(up) >= b.stands() && standable(b, probe, top.point, n) {
                 return Some(floor(top.point, top.entity));
             }
             if let Some(r) = onto(&top) {
@@ -1065,6 +1163,7 @@ fn over_ledge(b: &Body, probe: &Probe, w: &Wall, ledge: DVec3) -> Option<Round> 
         grip: [l.0, r.0],
         to: (on, behind.normal, behind.entity),
         floor: false,
+        held_up: 0.0,
     })
 }
 
@@ -1137,7 +1236,25 @@ fn go_round(
             return v;
         }
     }
-    if r.secs > ROUND_SECS {
+    // (How far the body got since the last step: something in the way stops it.)
+    let moved = (b.pos - f.center).length() as f32;
+    r.held_up = if moved < ROUND_SPEED * dt * 0.3 {
+        r.held_up + dt
+    } else {
+        0.0
+    };
+    if r.stage == 0 && r.held_up > ROUND_HELD_UP * 0.5 {
+        // Stopped short on the way out (a stall, the house across an alley): from as far
+        // as it got, where the body's inner side is clear of what is overhead, up.
+        let rise = (r.via[1] - r.via[0]).dot(up.as_dvec3());
+        let inner = b.pos - (level * b.radius).as_dvec3();
+        if probe.ray(inner, up, rise as f32 + b.height * 0.5).is_none() {
+            r.via[1] = b.pos + up.as_dvec3() * rise;
+            r.stage = 1;
+            r.held_up = 0.0;
+        }
+    }
+    if r.secs > ROUND_SECS || r.held_up > ROUND_HELD_UP {
         // Held up on the way: let go.
         crate::traverse::let_go(m, Some(f.element), 0.4);
         return level * 0.5;
