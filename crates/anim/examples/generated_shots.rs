@@ -4574,8 +4574,8 @@ fn busker(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                 let p = toss_spot(0);
                 let u = ease(givers[0].1, lift);
                 (
-                    p + DVec3::new(-2.0, 1.6, 0.4 - 0.3 * u),
-                    p + DVec3::new(0.0, 0.7, -0.35),
+                    p + DVec3::new(0.6 - 0.3 * u, 2.4, 2.2),
+                    p + DVec3::new(0.0, 0.6, -0.4),
                 )
             } else {
                 (ring(0.1, 3.1, 1.6), jug + DVec3::new(0.0, 0.95, 0.3))
