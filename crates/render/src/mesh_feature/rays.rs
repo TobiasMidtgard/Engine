@@ -415,7 +415,8 @@ impl MeshRays {
             }
             _ => None,
         };
-        let (albedo, emissive) = material_light(material, mean, orm, pair);
+        let glow = mean_of(material.emissive_texture, false);
+        let (albedo, emissive) = material_light(material, mean, orm, pair, glow);
         let metal = material_metal(material, mean, orm);
         RayLight {
             albedo: albedo.to_array(),

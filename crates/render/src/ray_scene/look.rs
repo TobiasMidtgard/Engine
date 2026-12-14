@@ -74,13 +74,15 @@ pub(crate) fn bare_colour_mean(base: &crate::Image, orm: &crate::Image) -> Optio
 /// Diffuse albedo and glow (cd/m², not pre-exposed) of a material as a ray sees it;
 /// `texture_mean`: the mean color of its base color texture, `orm_mean` of its metal and
 /// roughness one (`metallic_roughness_texture`), when known; `pair`: the two images' own
-/// [`bare_colour_mean`], where the material has both and their pixels were there. The part of
-/// it that is bare metal ([`material_metallic`]) has no diffuse colour.
+/// [`bare_colour_mean`], where the material has both and their pixels were there; `glow_mean`:
+/// the mean colour of its emission image (`emissive_texture`), when known. The part of it that
+/// is bare metal ([`material_metallic`]) has no diffuse colour.
 pub(crate) fn material_light(
     m: &StandardMaterial,
     texture_mean: Option<Vec3>,
     orm_mean: Option<Vec3>,
     pair: Option<(Vec3, Vec3)>,
+    glow_mean: Option<Vec3>,
 ) -> (Vec3, Vec3) {
     let tint = Vec3::new(m.base_color[0], m.base_color[1], m.base_color[2]);
     let plain = 1.0 - material_metallic(m, orm_mean);
@@ -118,7 +120,16 @@ pub(crate) fn material_light(
         (true, None, None) => tint * texture_mean.unwrap_or(Vec3::splat(0.5)) * plain,
         (false, None, _) => tint * plain,
     };
-    let emissive = Vec3::from(m.emissive) * m.emissive_strength;
+    // The raster multiplies the factor by the emission image texel by texel, so a ray sees the
+    // factor times the image's mean: a generated model's glow image is black but for its lit
+    // windows (and a factor of 1 over all of it), and with the factor alone every such house
+    // shone all over in the rays, at a lamp's brightness: the wet lanes of Vantress reflected
+    // its hulls and plinths as pale grey sheets. Before the image's mean is known: no glow.
+    let glow = match m.emissive_texture {
+        Some(_) => glow_mean.unwrap_or(Vec3::ZERO),
+        None => Vec3::ONE,
+    };
+    let emissive = Vec3::from(m.emissive) * m.emissive_strength * glow;
     (albedo.min(Vec3::splat(0.95)), emissive)
 }
 
@@ -280,6 +291,27 @@ mod tests {
     use super::*;
     use crate::MaterialPreset;
 
+    /// A ray sees a glow image's factor times the image's mean, as the raster draws it texel by
+    /// texel: a generated house's glow image is black but for its windows, under a factor of 1.
+    #[test]
+    fn a_glow_image_glows_in_the_rays_by_its_mean() {
+        let plain = StandardMaterial::default().with_emissive([1.0; 3], 2000.0);
+        let windows = plain.with_emissive_texture(Handle::from_index(3));
+        let few = Vec3::splat(0.02);
+        assert_eq!(
+            material_light(&plain, None, None, None, None).1,
+            Vec3::splat(2000.0)
+        );
+        assert_eq!(
+            material_light(&windows, None, None, None, Some(few)).1,
+            few * 2000.0
+        );
+        assert_eq!(
+            material_light(&windows, None, None, None, None).1,
+            Vec3::ZERO
+        );
+    }
+
     /// Of an image drawn over a preset, the part over the preset's bare metal (as far as the
     /// material's metallic lets it be metal) is no diffuse colour; without an image, the
     /// preset's own mean holds it already.
@@ -292,7 +324,7 @@ mod tests {
                 ..StandardMaterial::preset(preset)
             }
             .with_metallic(metallic);
-            material_light(&m, Some(mean), None, None).0
+            material_light(&m, Some(mean), None, None, None).0
         };
         let steel = MaterialPreset::RustySteel;
         assert!(steel.mean_metalness() > 0.0, "some of rusty steel is bare");
@@ -309,9 +341,12 @@ mod tests {
             base_color_texture: Some(Handle::from_index(1)),
             ..StandardMaterial::preset(steel)
         };
-        assert_eq!(material_light(&m, None, None, None).0, preset_mean);
+        assert_eq!(material_light(&m, None, None, None, None).0, preset_mean);
         let m = StandardMaterial::preset(steel);
-        assert_eq!(material_light(&m, Some(mean), None, None).0, preset_mean);
+        assert_eq!(
+            material_light(&m, Some(mean), None, None, None).0,
+            preset_mean
+        );
     }
 
     /// A metal's colour is its base colour (gold's yellow, a texture's mean under its tint,
@@ -328,7 +363,7 @@ mod tests {
         );
         assert_eq!(material_metallic(&gold, None), 1.0);
         // Its diffuse colour is what isn't metal: none.
-        assert_eq!(material_light(&gold, None, None, None).0, Vec3::ZERO);
+        assert_eq!(material_light(&gold, None, None, None, None).0, Vec3::ZERO);
         // Half metal: the same colour, half the share.
         let half = StandardMaterial::color(1.0, 0.77, 0.34).with_metallic(0.5);
         assert_eq!(
@@ -393,12 +428,18 @@ mod tests {
         let dielectric = Some(Vec3::new(1.0, 0.6, 0.0));
         assert_eq!(material_metallic(&plank, dielectric), 0.0);
         assert!((material_roughness(&plank, dielectric) - 0.6).abs() < 1e-6);
-        assert_eq!(material_light(&plank, Some(wood), dielectric, None).0, wood);
+        assert_eq!(
+            material_light(&plank, Some(wood), dielectric, None, None).0,
+            wood
+        );
         assert_eq!(material_metal(&plank, Some(wood), dielectric), None);
         // All metal.
         let bare = Some(Vec3::new(1.0, 0.3, 1.0));
         assert_eq!(material_metallic(&plank, bare), 1.0);
-        assert_eq!(material_light(&plank, Some(wood), bare, None).0, Vec3::ZERO);
+        assert_eq!(
+            material_light(&plank, Some(wood), bare, None, None).0,
+            Vec3::ZERO
+        );
         assert_eq!(material_metal(&plank, Some(wood), bare), Some((wood, true)));
         // A quarter metal, at metallic 0.5: an eighth.
         let some = Some(Vec3::new(1.0, 0.5, 0.25));
@@ -424,7 +465,7 @@ mod tests {
         assert!((material_roughness(&own, dielectric) - 0.6).abs() < 1e-6);
         let all_over = Vec3::from(steel.mean_base_colour());
         assert!(
-            (material_light(&own, None, dielectric, None).0 - all_over)
+            (material_light(&own, None, dielectric, None, None).0 - all_over)
                 .abs()
                 .max_element()
                 < 1e-6
@@ -434,7 +475,7 @@ mod tests {
             "the steel's share counts"
         );
         assert_eq!(material_metal(&own, None, dielectric), None);
-        assert_eq!(material_light(&own, None, bare, None).0, Vec3::ZERO);
+        assert_eq!(material_light(&own, None, bare, None, None).0, Vec3::ZERO);
         let (colour, patterned) = material_metal(&own, None, bare).expect("bare");
         assert!((colour - all_over).abs().max_element() < 1e-6 && patterned);
         // The preset's own maps at a lower metallic: the rest of its steel is diffuse.
@@ -442,14 +483,14 @@ mod tests {
         let diffuse = Vec3::from(steel.mean_albedo())
             + Vec3::from(steel.mean_metal_colour().unwrap()) * 0.5 * steel.mean_metalness();
         assert!(
-            (material_light(&half, None, None, None).0 - diffuse)
+            (material_light(&half, None, None, None, None).0 - diffuse)
                 .abs()
                 .max_element()
                 < 1e-6
         );
         let none = StandardMaterial::preset(steel).with_metallic(0.0);
         assert!(
-            (material_light(&none, None, None, None).0 - all_over)
+            (material_light(&none, None, None, None, None).0 - all_over)
                 .abs()
                 .max_element()
                 < 1e-6
@@ -488,13 +529,20 @@ mod tests {
         };
         let (mean, orm_mean) = (image_mean(&base, false), image_mean(&orm, true));
         // At metallic 1 none of it is diffuse: the white is all metal, the rest black.
-        let together = material_light(&m, mean, orm_mean, Some((colour, bare))).0;
+        let together = material_light(&m, mean, orm_mean, Some((colour, bare)), None).0;
         assert!(together.max_element() < 0.02, "{together}");
         // At metallic 0.5, half the white.
-        let half = material_light(&m.with_metallic(0.5), mean, orm_mean, Some((colour, bare))).0;
+        let half = material_light(
+            &m.with_metallic(0.5),
+            mean,
+            orm_mean,
+            Some((colour, bare)),
+            None,
+        )
+        .0;
         assert!((half.x - 0.25).abs() < 0.02, "{half}");
         // Apart (their pixels gone before they were read together): the product of the means.
-        let apart = material_light(&m, mean, orm_mean, None).0;
+        let apart = material_light(&m, mean, orm_mean, None, None).0;
         assert!((apart.x - 0.25).abs() < 0.02, "{apart}");
         let mut gone = base.clone();
         gone.data.clear();

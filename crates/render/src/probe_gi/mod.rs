@@ -1855,7 +1855,8 @@ impl ProbeGi {
             }
             _ => None,
         };
-        let (albedo, emissive) = material_light(material, base_mean, orm_mean, pair);
+        let glow_mean = mean_of(material.emissive_texture, false);
+        let (albedo, emissive) = material_light(material, base_mean, orm_mean, pair, glow_mean);
         entry.record = Some(Record {
             instance: GpuInstance {
                 to_local: affine_rows(&rel.inverse()),
