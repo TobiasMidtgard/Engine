@@ -10,6 +10,13 @@
 //!   laugh, a gasp or the clapping at the bow when one comes, when every eye is on the show.
 //!   Then it strolls off out of the crowd to somewhere well away ([`SLIP_M`]), keeps its head
 //!   down a while ([`COOL_S`]) and tries again, [`LIFTS_A_DAY`] times a day at most.
+//! * **The purse.** Its mark wears a small leather purse at the belt, to the side the
+//!   cutpurse stands ([`PURSE_SIDE_M`]); the cutpurse stands so that purse is where the
+//!   animation's hand reaches ([`REACH_AHEAD_M`], [`REACH_SIDE_M`], param `pick_side` +1 to its
+//!   right, -1 to its left). The purse leaves the mark as the strings are cut ([`LIFT_AT_S`]);
+//!   the one in its hand is the animation's, and from [`TUCKED_AT_S`] it hangs at the
+//!   cutpurse's own belt ([`BELT_PURSE`]) until it is back to its day. A mark that feels it
+//!   claps a hand to where it was (trigger `pat_purse`).
 //! * **Felt, or seen.** The one robbed feels the hand at their belt one time in
 //!   [`FELT_IN_100`] (fewer while they laugh or clap, [`STIRRED_FELT_IN_100`]), and anyone
 //!   else who happens to be looking may see it: the theft goes to the law ([`crate::law`]) as
@@ -43,6 +50,7 @@
 //! Come: Deliverance's townsfolk who chase down and corner one seen stealing.
 
 use engine_core::prelude::*;
+use engine_render::{MeshRenderer, Shape, StandardMaterial};
 use engine_world::StoryEvent;
 use engine_world::animation::AnimationParams;
 
@@ -59,9 +67,24 @@ pub const WORK_H: [f64; 2] = [9.0, 17.5];
 pub const LIFTS_A_DAY: u32 = 3;
 /// It goes for a crowd once its show has played this long (s): the crowd has settled.
 pub const SETTLE_S: f64 = 10.0;
-/// It stands this far behind its mark, and this far to one side (meters).
-pub const BEHIND_M: f64 = 0.55;
-pub const SIDE_M: f64 = 0.25;
+/// The mark's purse hangs at its belt this far to one side, this far back of its middle and
+/// this high (meters, for a body 1.8 m tall).
+pub const PURSE_SIDE_M: f64 = 0.17;
+pub const PURSE_BACK_M: f64 = 0.09;
+pub const PURSE_H: f64 = 0.93;
+/// The cutpurse reaches the purse this far ahead of it and this far to the purse's side
+/// (the animation's `PURSE_AT`).
+pub const REACH_AHEAD_M: f64 = 0.46;
+pub const REACH_SIDE_M: f64 = 0.1;
+/// So it stands this far behind its mark, and this far to the purse's side (meters).
+pub const BEHIND_M: f64 = PURSE_BACK_M + REACH_AHEAD_M;
+pub const SIDE_M: f64 = PURSE_SIDE_M - REACH_SIDE_M;
+/// The cut purse is tucked in its own belt this far into the lift (s), there at this place in
+/// its frame (the animation's `PURSE_TUCKED` and `BELT_PURSE`).
+pub const TUCKED_AT_S: f64 = 1.2;
+pub const BELT_PURSE: [f64; 3] = [-0.1, 0.88, -0.14];
+/// The purse drawn: a leather bag about this round (meters).
+pub const PURSE_R: f32 = 0.05;
 /// Gives up getting there after this (s).
 pub const GOING_MOST_S: f64 = 45.0;
 /// At its place behind them within this (meters; others in the crowd may be in the way).
@@ -170,6 +193,8 @@ pub enum Job {
         stand: DVec3,
         look: DVec3,
         face: DVec3,
+        /// The side of the mark its purse hangs (+1 its right, -1 its left).
+        side: f64,
     },
     /// Watching with them, waiting for its moment.
     Lingering {
@@ -180,14 +205,17 @@ pub enum Job {
         stand: DVec3,
         look: DVec3,
         face: DVec3,
+        side: f64,
     },
-    /// The lift.
+    /// The lift: the purse on the mark's `side` (+1 its right, -1 its left).
     Lifting {
         mark: Entity,
         since: f64,
         cut: bool,
         stand: DVec3,
         purse: DVec3,
+        face: DVec3,
+        side: f64,
     },
     /// Strolling off out of the crowd.
     Slipping { to: DVec3, since: f64 },
@@ -241,6 +269,10 @@ pub struct Cutpurses {
     pub said: Vec<(Entity, DVec3, BarkLine)>,
     pub triggers: Vec<(Entity, &'static str)>,
     left: Vec<Entity>,
+    /// The purses drawn: (whose, the purse, its side on a mark; `None` at a cutpurse's belt).
+    purses: Vec<(Entity, Entity, Option<f64>)>,
+    /// The purses to draw as of this step.
+    wanted: Vec<(Entity, Option<f64>)>,
 }
 
 impl Cutpurses {
@@ -258,6 +290,35 @@ impl Cutpurses {
         self.work(who).and_then(|w| w.job)
     }
 
+    /// The purses to draw: on the mark from when the cutpurse makes for it until the strings
+    /// are cut; at the cutpurse's belt from when it is tucked away until it is given back or
+    /// the cutpurse is back to its day.
+    fn want_purses(&mut self, now: f64) {
+        self.wanted.clear();
+        for w in &self.at_work {
+            match w.job {
+                Some(Job::Going { mark, side, .. } | Job::Lingering { mark, side, .. }) => {
+                    self.wanted.push((mark, Some(side)));
+                }
+                Some(Job::Lifting {
+                    mark, since, side, ..
+                }) => {
+                    if now - since < LIFT_AT_S {
+                        self.wanted.push((mark, Some(side)));
+                    } else if now - since >= TUCKED_AT_S {
+                        self.wanted.push((w.who, None));
+                    }
+                }
+                Some(Job::Slipping { .. } | Job::Fleeing { .. } | Job::Caught { .. })
+                    if w.haul > 0 =>
+                {
+                    self.wanted.push((w.who, None));
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Those let go this step (back to their day): calm their poses.
     pub fn let_go(&mut self) -> Vec<Entity> {
         std::mem::take(&mut self.left)
@@ -272,7 +333,9 @@ impl Cutpurses {
             | Job::Lingering {
                 stand, look, face, ..
             } => (stand, false, Some(look), Some(face)),
-            Job::Lifting { stand, purse, .. } => (stand, false, Some(purse), None),
+            Job::Lifting {
+                stand, purse, face, ..
+            } => (stand, false, Some(purse), Some(face)),
             Job::Slipping { to, .. } => (to, false, None, None),
             Job::Fleeing { to, .. } => (to, true, None, None),
             Job::Caught { at, .. } => (at, false, None, None),
@@ -478,23 +541,28 @@ impl Cutpurses {
                 rapt.iter()
                     .find(|r| r.key == m.show && key.is_none_or(|k| r.key == k))
             };
-            // Behind them, a little to one side; looking where they look.
+            // Which side of the mark its purse hangs (+1 the right).
+            let purse_side = |m: &Mark, id: &str| {
+                if mix((id, &m.id, "side")).is_multiple_of(2) {
+                    1.0
+                } else {
+                    -1.0
+                }
+            };
+            // Behind them, a little to the purse's side; looking where they look.
             let behind = |m: &Mark, r: &Rapt, id: &str| {
                 let f = m
                     .facing
                     .with_y(0.0)
                     .normalize_or((r.middle - m.pos).with_y(0.0));
                 let f = f.normalize_or(DVec3::Z);
-                let side = DVec3::new(-f.z, 0.0, f.x)
-                    * if mix((id, &m.id, "side")).is_multiple_of(2) {
-                        1.0
-                    } else {
-                        -1.0
-                    };
+                let side = purse_side(m, id);
+                let right = DVec3::new(-f.z, 0.0, f.x);
                 (
-                    m.pos - f * BEHIND_M + side * SIDE_M,
+                    m.pos - f * BEHIND_M + right * (side * SIDE_M),
                     r.middle + DVec3::Y * 1.4,
                     f,
+                    side,
                 )
             };
             match w.job {
@@ -525,7 +593,7 @@ impl Cutpurses {
                     if let Some((_, mark, key)) = best
                         && let (Some(m), Some(r)) = (mark_of(mark), crowd_of(mark, Some(key)))
                     {
-                        let (stand, look, face) = behind(m, r, &w.id);
+                        let (stand, look, face, side) = behind(m, r, &w.id);
                         w.job = Some(Job::Going {
                             mark,
                             key,
@@ -533,6 +601,7 @@ impl Cutpurses {
                             stand,
                             look,
                             face,
+                            side,
                         });
                     } else {
                         w.next_try = now + RETRY_S * 0.3;
@@ -547,7 +616,7 @@ impl Cutpurses {
                         self.left.push(t.who);
                         continue;
                     };
-                    let (stand, look, face) = behind(m, r, &w.id);
+                    let (stand, look, face, side) = behind(m, r, &w.id);
                     if flat(t.pos, stand) <= THERE_M {
                         let wait = between(mix((&w.id, day, w.lifts, "linger")), LINGER_S);
                         w.job = Some(Job::Lingering {
@@ -558,6 +627,7 @@ impl Cutpurses {
                             stand,
                             look,
                             face,
+                            side,
                         });
                     } else if now - since > GOING_MOST_S {
                         w.job = None;
@@ -571,6 +641,7 @@ impl Cutpurses {
                             stand,
                             look,
                             face,
+                            side,
                         });
                     }
                 }
@@ -587,15 +658,19 @@ impl Cutpurses {
                         self.left.push(t.who);
                         continue;
                     };
-                    let (stand, look, face) = behind(m, r, &w.id);
+                    let (stand, look, face, side) = behind(m, r, &w.id);
                     if now >= until || (r.stirred && now - since >= LINGER_MIN_S) {
                         self.triggers.push((t.who, "cut_purse"));
+                        let right = DVec3::new(-face.z, 0.0, face.x);
                         w.job = Some(Job::Lifting {
                             mark,
                             since: now,
                             cut: false,
                             stand,
-                            purse: m.pos + DVec3::Y * 0.9,
+                            purse: m.pos + right * (side * PURSE_SIDE_M) - face * PURSE_BACK_M
+                                + DVec3::Y * PURSE_H,
+                            face,
+                            side,
                         });
                     } else {
                         w.job = Some(Job::Lingering {
@@ -606,6 +681,7 @@ impl Cutpurses {
                             stand,
                             look,
                             face,
+                            side,
                         });
                     }
                 }
@@ -615,6 +691,8 @@ impl Cutpurses {
                     cut,
                     stand,
                     purse,
+                    face,
+                    side,
                 }) => {
                     let mut cut = cut;
                     if !cut && now - since >= LIFT_AT_S {
@@ -637,6 +715,10 @@ impl Cutpurses {
                             "purse",
                             f64::from(coins),
                         ));
+                        if felt {
+                            // A hand at the belt: it claps a hand to where the purse was.
+                            self.triggers.push((mark, "pat_purse"));
+                        }
                         // Felt, it is a witness whatever it could see; others may see it.
                         let stroller = m.is_some_and(|m| m.stroller);
                         crimes.told.push(Told {
@@ -672,6 +754,8 @@ impl Cutpurses {
                             cut,
                             stand,
                             purse,
+                            face,
+                            side,
                         });
                     }
                 }
@@ -685,6 +769,53 @@ impl Cutpurses {
                 Some(Job::Fleeing { .. } | Job::Caught { .. }) => {}
             }
         }
+        self.want_purses(now);
+    }
+
+    /// The purses shown as wanted: a small leather purse at the mark's belt, then at the
+    /// cutpurse's own (the one in its hand between is the animation's).
+    pub(crate) fn show(&mut self, commands: &mut Commands) {
+        let wanted = std::mem::take(&mut self.wanted);
+        self.purses.retain(|&(who, e, side)| {
+            let keep = wanted.contains(&(who, side));
+            if !keep && let Ok(mut ec) = commands.get_entity(e) {
+                ec.despawn();
+            }
+            keep
+        });
+        let leather = StandardMaterial::hex(0x5c3a21).with_roughness(0.8);
+        for &(who, side) in &wanted {
+            if self.purses.iter().any(|p| (p.0, p.2) == (who, side)) {
+                continue;
+            }
+            if commands.get_entity(who).is_err() {
+                continue;
+            }
+            // In the holder's frame (-Z ahead, +X its right).
+            let at = match side {
+                Some(side) => DVec3::new(side * PURSE_SIDE_M, PURSE_H, PURSE_BACK_M),
+                None => DVec3::from_array(BELT_PURSE),
+            };
+            let e = commands
+                .spawn((
+                    Transform {
+                        translation: at,
+                        scale: Vec3::new(1.0, 1.3, 0.75),
+                        ..Default::default()
+                    },
+                    MeshRenderer::new(
+                        Shape::Sphere {
+                            radius: PURSE_R,
+                            segments: 10,
+                        },
+                        leather,
+                    ),
+                    ChildOf(who),
+                ))
+                .id();
+            self.purses.push((who, e, side));
+        }
+        self.wanted = wanted;
     }
 }
 
@@ -789,6 +920,17 @@ pub(crate) fn cutpurse_want(
         Job::Fleeing { .. } => Activity::Flee,
         Job::Caught { .. } => Activity::Caught,
     };
+    // The purse ahead on its right (+1) or left (-1): the animation's hand reaches to it.
+    let pick_side = match job {
+        Job::Going { side, .. } | Job::Lingering { side, .. } | Job::Lifting { side, .. } => side,
+        _ => 1.0,
+    };
+    let mut anim = anim;
+    if let Some(an) = anim.as_deref_mut()
+        && an.values.get("pick_side").copied().unwrap_or(1.0) as f64 != pick_side
+    {
+        an.set("pick_side", pick_side as f32);
+    }
     poses(
         anim,
         &[
@@ -878,6 +1020,7 @@ mod tests {
         let mut pos = DVec3::new(-15.0, 0.0, 12.0);
         let mut now = 0.0;
         let mut seen_behind = None;
+        let mut lifted_seen = false;
         while now < 60.0 {
             let thief = Thief {
                 who: me,
@@ -909,8 +1052,42 @@ mod tests {
             if let Some(Job::Lingering { mark, .. }) = c.job(me) {
                 seen_behind.get_or_insert(mark);
             }
+            // The purse drawn on the mark until the strings are cut, at its belt once tucked.
+            match c.job(me) {
+                Some(Job::Going { mark, side, .. } | Job::Lingering { mark, side, .. }) => {
+                    assert_eq!(c.wanted, vec![(mark, Some(side))]);
+                }
+                Some(Job::Lifting {
+                    mark,
+                    since,
+                    stand,
+                    purse,
+                    face,
+                    side,
+                    ..
+                }) => {
+                    // Where the animation's hand reaches: ahead of it, to the purse's side.
+                    let right = DVec3::new(-face.z, 0.0, face.x);
+                    let off = purse - stand;
+                    assert!((off.dot(face) - REACH_AHEAD_M).abs() < 1e-6, "{off}");
+                    assert!((off.dot(right) - side * REACH_SIDE_M).abs() < 1e-6, "{off}");
+                    let t = now - since;
+                    let want = if t < LIFT_AT_S {
+                        vec![(mark, Some(side))]
+                    } else if t >= TUCKED_AT_S {
+                        vec![(me, None)]
+                    } else {
+                        vec![]
+                    };
+                    assert_eq!(c.wanted, want, "{t} s into the lift");
+                    lifted_seen = true;
+                }
+                Some(Job::Slipping { .. }) => assert_eq!(c.wanted, vec![(me, None)]),
+                _ => {}
+            }
             now += 0.25;
         }
+        assert!(lifted_seen);
         let mark = seen_behind.expect("it got behind someone");
         let m = marks.iter().find(|m| m.who == mark).unwrap();
         // One at the back, a grown one.

@@ -3553,6 +3553,7 @@ pub(crate) fn live_days(
                     now,
                     &mut events,
                 );
+                law.cutpurses.show(&mut commands);
                 for (who, at, line) in std::mem::take(&mut law.cutpurses.said) {
                     law.barks.say(now, who, line, at, &mut law.noise);
                 }
