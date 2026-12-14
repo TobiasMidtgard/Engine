@@ -131,6 +131,10 @@ var<private> white: vec4<f32> = vec4<f32>(0.0);
 // (`WaterSettings::vertex_sky_and_fog`, lakes only): the open sky's share above the water, and
 // the fog between the eye and it. A negative sky share: work both out per pixel.
 var<private> given_sky: f32 = -1.0;
+// The colour a drain's waste gives the froth on the water round where it pours (white
+// elsewhere): the froth boiling at a tannery flume's foot is its liquor's tan, not white
+// (`pour_froth`; set in `fs_body` from `outfalls_at`).
+var<private> foam_dye: vec3<f32> = vec3<f32>(1.0);
 var<private> given_fog_in: vec3<f32> = vec3<f32>(0.0);
 var<private> given_fog_t: vec3<f32> = vec3<f32>(1.0);
 // The bed seen through running water is the stream's own stones (set by fs_flow), the current
@@ -1022,8 +1026,11 @@ const CANAL_LEE: f32 = 0.8;
 // its glassy water nearly wholly, at this share of its froth's brightness.
 const POUR_TINT: f32 = 0.75;
 const POUR_MURK: f32 = 0.5;
+// How much darker a dark waste's froth is than white, and how much of its colour goes grey.
+const POUR_SHADE: f32 = 0.3;
+const POUR_GREY: f32 = 0.25;
 // How much less of a drain's stream is froth than a clean stream's (`fs_falls`).
-const POUR_GLASSY: f32 = 0.45;
+const POUR_GLASSY: f32 = 0.8;
 // How far a drain's stream fades into what is behind it, meters (it pours off a hull).
 const POUR_SOFT_M: f32 = 0.02;
 
@@ -3226,7 +3233,7 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
         // (A tumbling front's froth is a hand deep and more: what light goes into it comes
         // back out, as it does from the thickest foam measured.)
         let albedo = mix(mix(mix(0.34, 0.66, body), 0.78, tumbling), WHITE_ALBEDO, white.z);
-        var foam_col = pre_expose(albedo * (sun * shadow * wrap + up) * INV_PI) * foam_tint(look);
+        var foam_col = pre_expose(albedo * (sun * shadow * wrap + up) * INV_PI) * foam_tint(look) * foam_dye;
         // A big bubble's rim is froth piled against it, brighter; its dome is a clear
         // skin (the water shows through); the glint is the sun itself, small (the skin
         // mirrors a few percent of it).
@@ -3249,7 +3256,17 @@ fn shade_water(rel: vec3<f32>, n_in: vec3<f32>, look: WaterLook, foam_in: f32, c
     // The last centimeters at the waterline are a film over the sand: no water color to speak
     // of, but it darkens the grains a little more and mirrors the sky and the sun like the
     // water does (a swash film's sheen), before the mesh's edge gives way to the ground.
-    let film = mix(ground, ground * 0.85 + refl * fresnel + glitter, smoothstep(0.0, 0.35, shoreline));
+    // (The ground behind is fogged already: darken only its own light, and fog the sheen the
+    // film adds, or in a mist the waterline shows as a bright unfogged thread.)
+    var fog_in = given_fog_in;
+    var fog_t = given_fog_t;
+    if (given_sky < 0.0) {
+        let fog = surface_fog(rel);
+        fog_in = fog.inscatter;
+        fog_t = fog.transmittance;
+    }
+    let damp = ground - 0.15 * max(ground - fog_in, vec3<f32>(0.0));
+    let film = mix(ground, damp + (refl * fresnel + glitter) * fog_t, smoothstep(0.0, 0.35, shoreline));
     return mix(film, fogged, shoreline);
 }
 
@@ -3784,6 +3801,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     // What the drains pour in stains the water (`crate::outfall`).
     let fall = outfalls_at(in.rel, wp, wind_dir, wind);
     let look = outfall_stain(look_in, fall);
+    foam_dye = mix(vec3<f32>(1.0), pour_froth(fall.z + 1.0), smoothstep(0.05, 0.4, fall.x));
     // How much wind reaches the water here: the lee of the banks and the crag lies calm, and
     // the breeze touches down there only in its strongest gusts (cat's paws). Where it stays
     // under about 4 m/s, slicks smooth the short waves in bands. Only the wind's own waves
@@ -4473,7 +4491,20 @@ fn fall_splash(in: FallOut) -> vec4<f32> {
 // tan off a tannery, grey-beige off a sewer, milky off lime. w is 1 for a dirty stream.
 fn fall_dirt(waste: f32) -> vec4<f32> {
     if (waste < 0.5) { return vec4<f32>(1.0, 1.0, 1.0, 0.0); }
-    return vec4<f32>(mix(vec3<f32>(1.0), waste_colour(waste), POUR_TINT), 1.0);
+    // A dark waste's stream is dark: the tannery's liquor runs brown, not a sunlit pink froth
+    // a shade off white. (A pale one, lime wash, stays pale.)
+    let tint = mix(vec3<f32>(1.0), waste_colour(waste), POUR_TINT);
+    let lum = dot(tint, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let shade = mix(POUR_SHADE, 1.0, lum * lum);
+    return vec4<f32>(mix(vec3<f32>(lum), tint, 1.0 - POUR_GREY) * shade, 1.0);
+}
+
+// The froth a waste's stream throws where it breaks up and plunges, relative to white: its
+// liquor's colour and half again (a tannery's froth is tan, not the pale flesh of a lightly
+// tinted white; lime's stays near white).
+fn pour_froth(waste: f32) -> vec3<f32> {
+    let d = fall_dirt(waste).rgb;
+    return d * mix(vec3<f32>(1.0), d, 0.5);
 }
 
 // The colour of a waste's water (1 + its index, as `FallOut::waste`) relative to white
@@ -4708,7 +4739,7 @@ fn fall_shell(in: FallOut) -> vec4<f32> {
     if (alpha < 0.004) { discard; }
     var n = in.normal;
     if (dot(n, v) < 0.0) { n = -n; }
-    let color = apply_fog(froth_light(in.rel, n, v) * (0.75 + 0.35 * clumps + 0.2 * heavy) * fall_dirt(in.waste).rgb, in.rel);
+    let color = apply_fog(froth_light(in.rel, n, v) * (0.75 + 0.35 * clumps + 0.2 * heavy) * pour_froth(in.waste), in.rel);
     return vec4<f32>(color * alpha, alpha);
 }
 
@@ -4882,7 +4913,9 @@ fn fs_falls(in: FallOut) -> @location(0) vec4<f32> {
     let murky = mix(glass, froth * waste_colour(in.waste) * POUR_MURK, 0.9 * dirt.w);
     // (Waste water is less froth than a clean stream torn white: it runs as a rope of its
     // own colour, frothing in streaks.)
-    aerated *= 1.0 - POUR_GLASSY * dirt.w;
+    // (A dark liquor more so: it runs glassy brown; lime wash stays a milky froth.)
+    let dark = saturate(1.5 * (1.0 - dot(dirt.rgb, vec3<f32>(0.2126, 0.7152, 0.0722))));
+    aerated *= 1.0 - POUR_GLASSY * dirt.w * dark;
     // Denser froth is whiter; thin threads let a little of the water's own color through.
     var color = mix(murky, froth * dirt.rgb * (0.7 + 0.45 * s + 0.25 * heavy), aerated) + glint;
     // Over the lip the tongue is unbroken: `glass` already lets what's behind show through.
@@ -5051,6 +5084,11 @@ fn fs_fall_body(in: BodyClumpOut) -> @location(0) vec4<f32> {
     let z_scene = linear_depth(textureLoad(scene_depth, pix, 0));
     alpha *= saturate((z_scene - max(view_depth(in.rel), 1e-3)) / max(in.look.y * 0.8, 0.05));
     alpha *= smoothstep(in.foot - 0.1, in.foot + max(in.look.y, 0.2), in.rel.y);
+    // A dark liquor tears into few clumps of froth (as `fs_falls` makes its stream glassy):
+    // sunlit, even tan froth clips to a pale flesh, a pale blob round a brown stream.
+    let dirt = fall_dirt(in.waste);
+    let dark = saturate(1.5 * (1.0 - dot(dirt.rgb, vec3<f32>(0.2126, 0.7152, 0.0722))));
+    alpha *= 1.0 - POUR_GLASSY * dirt.w * dark;
     alpha = min(alpha, 0.9);
     if (alpha < 0.004) { discard; }
     let v = -in.rel / max(length(in.rel), 1e-4);
@@ -5068,7 +5106,7 @@ fn fs_fall_body(in: BodyClumpOut) -> @location(0) vec4<f32> {
     let through = pow(saturate(dot(-v, l)), 4.0) * 0.8;
     let lit = pre_expose(0.9 * (water_sun(in.rel) * shadow * (wrap + through) + up_light) * INV_PI) * in.light.w;
     let grey = vec3<f32>(dot(lit, vec3<f32>(0.2126, 0.7152, 0.0722)));
-    let color = apply_fog(mix(lit, grey, 0.25) * (1.0 + 0.3 * wisp) * flood_froth() * fall_dirt(in.waste).rgb, in.rel);
+    let color = apply_fog(mix(lit, grey, 0.25) * (1.0 + 0.3 * wisp) * flood_froth() * pour_froth(in.waste), in.rel);
     return vec4<f32>(color * alpha, alpha);
 }
 
