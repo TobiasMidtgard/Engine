@@ -1,7 +1,8 @@
-//! Mist that lies where it would: on canals, ponds and lake shores in still, damp air, at night
-//! and at dawn and after rain. The weather's ground fog ([`WeatherState::fog`]) hazes the whole
-//! air evenly; this adds the banks one sees from a bridge, a metre or two deep on the water,
-//! thinning as the wind rises or the sun climbs.
+//! Mist that lies where it would: on canals, ponds and lake shores, and in the hollows of the
+//! land, in still, damp air, at night and at dawn and after rain. The weather's ground fog
+//! ([`WeatherState::fog`]) hazes the whole air evenly; this adds the banks one sees from a
+//! bridge or a rise, a metre or two deep on the water and in the dips of a meadow, thinning as
+//! the wind rises or the sun climbs.
 //!
 //! The banks are plain [`FogVolume`]s the renderer's volumetric fog lights like any other mist:
 //! lanterns glow in them and the low sun shafts through. Each one is fitted to the water under
@@ -10,7 +11,7 @@
 
 use engine_core::prelude::*;
 use engine_render::{DirectionalLight, FogVolume};
-use engine_world::{FocusPoints, SurfaceLayers, Water, WeatherState};
+use engine_world::{FocusPoints, Ground, SurfaceLayers, Water, WeatherState};
 use std::collections::HashMap;
 
 /// Wind (m/s at 10 m) under which mist lies undisturbed, and the wind that has blown it away.
@@ -48,6 +49,23 @@ const NEW_CELLS_A_FRAME: usize = 12;
 /// Frames after which a cell is looked at again: water comes late (a level still loading, a
 /// lake's bed being read) and goes (a drained lock, a flood).
 const LOOK_AGAIN_FRAMES: u64 = 900;
+/// Rings round a spot on land that tell a hollow: the ground a field away, and the valley's
+/// sides farther off (which count for this share: a broad valley floor holds less than a dip).
+const HOLLOW_NEAR_M: f64 = 45.0;
+const HOLLOW_FAR_M: f64 = 140.0;
+const VALLEY_SHARE: f32 = 0.4;
+/// How far the ground round a spot stands over it, metres, for mist to start pooling there,
+/// and for a hollow that holds as much as it can.
+const HOLLOW_FROM_M: f32 = 0.7;
+const HOLLOW_FULL_M: f32 = 3.5;
+/// Slope of the ground (rise over run) where pooled mist starts to drain away downhill, and
+/// the slope that holds none.
+const HOLLOW_LEVEL: f32 = 0.05;
+const HOLLOW_STEEP: f32 = 0.16;
+/// Mist in a hollow against mist on open water (which feeds its own), and how much deeper it
+/// lies than on water.
+const LAND_SHARE: f32 = 0.8;
+const LAND_DEPTH: f32 = 1.5;
 /// Height of the eye over the water from which the banks thin, and the height where they are
 /// gone: seen from far above, the fog grid's cells show in a thin layer.
 const SEEN_FROM_M: f32 = 45.0;
@@ -78,6 +96,9 @@ pub struct MistSettings {
     pub wisp_m: f32,
     /// What the mist scatters of the light on it (red, green, blue).
     pub albedo: [f32; 3],
+    /// Mist also pools in the hollows of the land (dips in a meadow, a stream's cut, the foot
+    /// of a slope), not only on water.
+    pub on_land: bool,
 }
 
 impl Default for MistSettings {
@@ -93,6 +114,7 @@ impl Default for MistSettings {
             wisp_m: 9.0,
             // A little warm: lit by a blue dawn sky alone, white mist reads as blue smoke.
             albedo: [0.95, 0.92, 0.87],
+            on_land: true,
         }
     }
 }
@@ -117,6 +139,11 @@ pub struct MistSite {
     pub along: Vec2,
     /// Half its length and half its width, metres.
     pub half: Vec2,
+    /// 0..1 how much of the weather's mist this place holds: open water all of it, a hollow
+    /// by how deep and level it is.
+    pub share: f32,
+    /// A hollow of the land, not water.
+    pub land: bool,
 }
 
 /// What the banks know between steps.
@@ -130,6 +157,8 @@ pub struct MistField {
     /// Size of the cells `sites` was found with, and the depth the banks were laid with.
     cell_m: f32,
     depth_m: f32,
+    /// Whether `sites` was found with the land's hollows looked at too.
+    on_land: bool,
     /// Strength the weather asked for at the last step, 0..1.
     pub strength: f32,
     /// Set by `weather.advance`: the next step takes the banks straight to their strength.
@@ -245,20 +274,68 @@ pub fn site_in_cell(water: &Water, cell: IVec2, cell_m: f32, height_hint: f64) -
         at: DVec3::new(x + shift.x as f64, surface, z + shift.y as f64),
         along,
         half,
+        share: 1.0,
+        land: false,
+    })
+}
+
+/// Finds whether a cell of dry land is a hollow that holds mist: cold damp air runs downhill
+/// and pools where the ground round a spot stands over it, in a dip a field across or on the
+/// floor of a valley. The bank lies along the hollow (the way the ground stays low). None on
+/// level ground, on slopes and on rises.
+pub fn hollow_in_cell(ground: &Ground, cell: IVec2, cell_m: f32) -> Option<MistSite> {
+    let c = cell_m as f64;
+    let x = (cell.x as f64 + 0.3 + 0.4 * cell_noise(cell, 1) as f64) * c;
+    let z = (cell.y as f64 + 0.3 + 0.4 * cell_noise(cell, 2) as f64) * c;
+    // From far above, so the open ground answers and not a cave under it.
+    let height = |x: f64, z: f64| ground.height(DVec3::new(x, 1.0e5, z));
+    let here = height(x, z)?;
+    let ring = |r: f64| -> Option<[f32; 8]> {
+        let mut over = [0.0f32; 8];
+        for (k, over) in over.iter_mut().enumerate() {
+            let a = k as f64 * std::f64::consts::FRAC_PI_4;
+            *over = (height(x + a.cos() * r, z + a.sin() * r)? - here) as f32;
+        }
+        Some(over)
+    };
+    let near = ring(HOLLOW_NEAR_M)?;
+    let far = ring(HOLLOW_FAR_M)?;
+    let mean = |ring: &[f32; 8]| ring.iter().sum::<f32>() / 8.0;
+    let sunk = mean(&near).max(VALLEY_SHARE * mean(&far));
+    let slope =
+        Vec2::new(near[0] - near[4], near[2] - near[6]).length() / (2.0 * HOLLOW_NEAR_M as f32);
+    let share = smooth(HOLLOW_FROM_M, HOLLOW_FULL_M, sunk)
+        * (1.0 - smooth(HOLLOW_LEVEL, HOLLOW_STEEP, slope));
+    if share < 0.05 {
+        return None;
+    }
+    // Along the hollow: the pair of opposite directions where the ground stays lowest.
+    let (k, _) = (0..4)
+        .map(|k| (k, near[k] + near[k + 4]))
+        .min_by(|a, b| a.1.total_cmp(&b.1))?;
+    let a = k as f32 * std::f32::consts::FRAC_PI_4;
+    Some(MistSite {
+        at: DVec3::new(x, here, z),
+        along: Vec2::new(a.cos(), a.sin()),
+        // Wider than its cell: neighbours run into each other and no bank shows its box.
+        half: Vec2::new(cell_m * 0.8, cell_m * 0.65),
+        share: share * LAND_SHARE,
+        land: true,
     })
 }
 
 /// Where a bank's middle floats and how deep it is, metres: banks differ, some hollows hold
 /// more.
-fn bank_depth(settings: &MistSettings, cell: IVec2) -> f32 {
-    settings.depth_m.max(0.2) * (0.7 + 0.6 * cell_noise(cell, 3))
+fn bank_depth(settings: &MistSettings, site: &MistSite, cell: IVec2) -> f32 {
+    let land = if site.land { LAND_DEPTH } else { 1.0 };
+    settings.depth_m.max(0.2) * land * (0.7 + 0.6 * cell_noise(cell, 3))
 }
 
 /// The fog a bank draws at `strength` (0..1) over a site. The box stays as it is while the
 /// mist in it thickens and thins: thin mist keeps to the box's middle, low on the water.
 pub fn bank_fog(settings: &MistSettings, site: &MistSite, strength: f32, cell: IVec2) -> FogVolume {
     let s = strength.clamp(0.0, 1.0);
-    let depth = bank_depth(settings, cell);
+    let depth = bank_depth(settings, site, cell);
     FogVolume::new([site.half.x, depth * 0.5, site.half.y])
         .with_density(settings.density.max(0.0) * s * (0.6 + 0.8 * cell_noise(cell, 5)))
         .with_albedo(settings.albedo)
@@ -277,7 +354,7 @@ pub fn bank_fog(settings: &MistSettings, site: &MistSite, strength: f32, cell: I
 /// the seam, turned along the water.
 fn bank_transform(settings: &MistSettings, site: &MistSite, cell: IVec2) -> Transform {
     Transform {
-        translation: site.at + DVec3::Y * (bank_depth(settings, cell) * 0.5 - 0.15) as f64,
+        translation: site.at + DVec3::Y * (bank_depth(settings, site, cell) * 0.5 - 0.15) as f64,
         rotation: Quat::from_rotation_y(-site.along.y.atan2(site.along.x)),
         scale: Vec3::ONE,
     }
@@ -295,6 +372,7 @@ pub(crate) fn mist_system(
     focus: Res<FocusPoints>,
     surface: Res<SurfaceLayers>,
     water: Option<Res<Water>>,
+    ground: Option<Res<Ground>>,
     mut field: ResMut<MistField>,
     mut banks: Query<(Entity, &mut MistBank, &mut FogVolume)>,
     lights: Query<(&GlobalTransform, &DirectionalLight)>,
@@ -313,6 +391,7 @@ pub(crate) fn mist_system(
         &focus,
         &surface,
         water.as_deref(),
+        ground.as_deref(),
         &mut field,
         &mut banks,
     );
@@ -329,17 +408,18 @@ fn lay(
     focus: &FocusPoints,
     surface: &SurfaceLayers,
     water: Option<&Water>,
+    ground: Option<&Ground>,
     field: &mut MistField,
     banks: &mut Query<(Entity, &mut MistBank, &mut FogVolume)>,
 ) {
     let eye = focus.primary();
     let wetness = surface.sample(eye).wetness;
-    let asked = match (water, settings.enabled) {
-        (Some(_), true) => {
-            let (height, lux) = sun.unwrap_or((state.sun_direction.y, SUN_STRONG_LUX));
-            mist_under(state, wetness, height, lux) * settings.strength
-        }
-        _ => 0.0,
+    let ground = ground.filter(|_| settings.on_land);
+    let asked = if settings.enabled && (water.is_some() || ground.is_some()) {
+        let (height, lux) = sun.unwrap_or((state.sun_direction.y, SUN_STRONG_LUX));
+        mist_under(state, wetness, height, lux) * settings.strength
+    } else {
+        0.0
     };
     field.strength = asked;
     let settle = std::mem::take(&mut field.settle_now) || dt <= 0.0;
@@ -348,9 +428,10 @@ fn lay(
     } else {
         1.0 - (-dt / SETTLE_S).exp()
     };
-    if field.cell_m != settings.cell_m {
+    if field.cell_m != settings.cell_m || field.on_land != ground.is_some() {
         field.sites.clear();
         field.cell_m = settings.cell_m;
+        field.on_land = ground.is_some();
     }
     // Banks sit by their depth: a new depth lays them anew.
     let relay = field.depth_m != settings.depth_m;
@@ -365,9 +446,7 @@ fn lay(
 
     // The cells that should hold a bank: the nearest wet ones within reach.
     let mut wanted: Vec<(f32, IVec2, MistSite)> = Vec::new();
-    if asked > 0.01
-        && let Some(water) = water
-    {
+    if asked > 0.01 {
         let reach = settings.reach_m.max(cell_m);
         let span = (reach / cell_m).ceil() as i32;
         let home = cell_of(eye);
@@ -386,7 +465,14 @@ fn lay(
                 let stale = known.is_none_or(|(_, looked)| now - looked > LOOK_AGAIN_FRAMES);
                 let site = if stale && to_look > 0 {
                     to_look -= 1;
-                    let site = site_in_cell(water, cell, cell_m, eye.y);
+                    let site = water
+                        .and_then(|water| site_in_cell(water, cell, cell_m, eye.y))
+                        .or_else(|| {
+                            // A hollow under water is a pond's bed, not a meadow's dip.
+                            let site = hollow_in_cell(ground?, cell, cell_m)?;
+                            let wet = water.is_some_and(|w| w.sample(site.at).is_some());
+                            (!wet).then_some(site)
+                        });
                     field.sites.insert(cell, (site, now));
                     site
                 } else if let Some((site, _)) = known {
@@ -429,7 +515,7 @@ fn lay(
         }
         let site = bank.site;
         let target = if want.is_some() {
-            asked * seen_from(&site)
+            asked * site.share * seen_from(&site)
         } else {
             0.0
         };
@@ -446,7 +532,7 @@ fn lay(
             continue;
         }
         let strength = if settle {
-            asked * seen_from(site)
+            asked * site.share * seen_from(site)
         } else {
             carried
                 .iter()
@@ -576,6 +662,7 @@ mod tests {
         focus: Res<FocusPoints>,
         surface: Res<SurfaceLayers>,
         water: Res<Water>,
+        ground: Option<Res<Ground>>,
         mut field: ResMut<MistField>,
         mut banks: Query<(Entity, &mut MistBank, &mut FogVolume)>,
     ) {
@@ -588,6 +675,7 @@ mod tests {
             &focus,
             &surface,
             Some(&water),
+            ground.as_deref(),
             &mut field,
             &mut banks,
         );
@@ -645,6 +733,64 @@ mod tests {
         world.run_system(step).unwrap();
         world.run_system(step).unwrap();
         assert!(banks(&mut world).is_empty(), "mist in a gale");
+    }
+
+    /// A dell 8 m deep and some 140 m across in a plain, far from the town's water, and a
+    /// long even slope east of x = 2000.
+    struct Dell;
+    const DELL: DVec3 = DVec3::new(600.0, 0.0, -600.0);
+    impl engine_world::GroundQuery for Dell {
+        fn sample(&self, p: DVec3) -> Option<engine_world::GroundSample> {
+            let r2 = (p.x - DELL.x).powi(2) + (p.z - DELL.z).powi(2);
+            let slope = (p.x - 2000.0).max(0.0) * 0.25;
+            Some(engine_world::GroundSample {
+                height: (r2 / 600.0).min(8.0) + slope,
+                normal: Vec3::Y,
+                surface: engine_world::SurfaceId(3),
+            })
+        }
+    }
+
+    #[test]
+    fn a_hollow_of_the_land_holds_mist_and_a_plain_or_a_slope_none() {
+        let ground = Ground(std::sync::Arc::new(Dell));
+        let cell_at =
+            |x: f64, z: f64| IVec2::new((x / 26.0).floor() as i32, (z / 26.0).floor() as i32);
+        let dell = hollow_in_cell(&ground, cell_at(DELL.x, DELL.z), 26.0).expect("the dell");
+        assert!(dell.land && dell.share > 0.4, "{dell:?}");
+        assert!(dell.at.y < 1.5, "on the dell's floor: {dell:?}");
+        // The plain round it, the dell's rim (ground falls away on one side only) and the
+        // slope hold none.
+        assert!(hollow_in_cell(&ground, cell_at(0.0, 0.0), 26.0).is_none());
+        assert!(hollow_in_cell(&ground, cell_at(DELL.x + 90.0, DELL.z), 26.0).is_none());
+        assert!(hollow_in_cell(&ground, cell_at(2600.0, 0.0), 26.0).is_none());
+    }
+
+    #[test]
+    fn mist_pools_in_the_dell_at_dawn_unless_told_to_keep_to_water() {
+        let (mut world, step) = world_at(dawn());
+        world.insert_resource(Ground(std::sync::Arc::new(Dell)));
+        world.resource_mut::<FocusPoints>().points = vec![DELL + DVec3::new(30.0, 3.0, 0.0)];
+        world.resource_mut::<MistField>().settle_now = true;
+        world.run_system(step).unwrap();
+        let risen = banks(&mut world);
+        assert!(risen.len() >= 4, "no mist in the dell: {risen:?}");
+        for (bank, fog, transform) in &risen {
+            assert!(bank.site.land, "{bank:?}");
+            let from_dell = transform.translation.distance(DELL);
+            assert!(from_dell < 75.0, "mist on the plain: {transform:?}");
+            assert!(fog.density > 0.0 && fog.density < 0.13, "{fog:?}");
+            // Thinner than on water, and thickest where the dell is deepest.
+            assert!(bank.strength <= LAND_SHARE + 1e-4, "{bank:?}");
+        }
+        world.resource_mut::<MistSettings>().on_land = false;
+        world.resource_mut::<MistField>().settle_now = true;
+        world.run_system(step).unwrap();
+        world.run_system(step).unwrap();
+        assert!(
+            banks(&mut world).is_empty(),
+            "mist on land though switched off"
+        );
     }
 
     #[test]

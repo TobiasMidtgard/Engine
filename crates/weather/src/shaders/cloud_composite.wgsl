@@ -12,6 +12,7 @@ struct Celestial {
     params: vec4<f32>,     // star brightness (0 by day), rainbow sunlight (lux), march texel size (uv)
     veil: vec4<f32>,       // falling rain or snow veils from x (m), fully from y (m) (as the march)
     flash: vec4<f32>,      // a lightning flash inside the cloud: camera-relative position (m), intensity (cd; 0 = none)
+    haze: vec4<f32>,       // the damp air under the clouds: extinction at the ground (1/m), scale height (m), drawn out to (m), samples along a ray
 };
 
 @group(1) @binding(0) var<uniform> sky: Celestial;
@@ -446,4 +447,98 @@ fn fs_geo(in: FullscreenOut) -> @location(0) vec4<f32> {
     let alpha = 1.0 - (1.0 - cl.a) * k;
     let rgb = cl.rgb * through + inscatter * (1.0 - cl.a);
     return vec4<f32>(min(rgb, vec3(60000.0)), alpha);
+}
+
+// ---------------------------------------------------------------- damp air and sun shafts
+// What the haze scatters of the light on it: water droplets, nearly white.
+const HAZE_ALBEDO: vec3<f32> = vec3<f32>(0.95, 0.96, 0.98);
+// Its phase function: a narrow lobe toward the sun (the glare round it and the brightness of a
+// shaft seen looking up it) on a wide one (shafts seen from the side still show).
+const HAZE_G_NARROW: f32 = 0.8;
+const HAZE_G_WIDE: f32 = 0.25;
+const HAZE_NARROW_SHARE: f32 = 0.4;
+// How much of the sky's light the haze passes on, next to the sun's: the grey of shaded haze,
+// which a shaft stands out against. Too much and the shafts drown in it.
+const HAZE_SKY_LIGHT: f32 = 0.5;
+
+// The light of the sky above on the haze. Not the renderer's `fog_sky_light`, which counts
+// the ground too: wet ground under street lamps lit the whole night sky's haze brown.
+fn haze_sky_light() -> vec3<f32> {
+    return textureSampleLevel(env_irradiance, env_sampler, vec2<f32>(0.5, 0.0), 0.0).rgb * HAZE_SKY_LIGHT;
+}
+
+// Extinction of the damp air at camera-relative `rel`, 1/m: thickest on the ground, thinning
+// upward with the scale height.
+fn haze_density(rel: vec3<f32>) -> f32 {
+    let h = fog_height(rel) - frame.fog.z;
+    return sky.haze.x * exp(-max(h, -100.0) / max(sky.haze.y, 1.0));
+}
+
+// The damp air between the camera and what a pixel shows, lit where the sun gets through the
+// clouds and past the hills and dark where it does not: shafts of light under a breaking sky.
+// Every pixel, sky and ground alike (the renderer's own haze is too thin and too low to show
+// the clouds' shadows in the air). Its light in rgb, what it lets through in alpha.
+@fragment
+fn fs_haze(in: FullscreenOut) -> @location(0) vec4<f32> {
+    if (sky.haze.x <= 0.0 || frame.exposure.w > 0.5) { discard; }
+    let d = textureLoad(scene_depth, vec2<i32>(in.position.xy), 0);
+    var dir = camera_dir(in.uv);
+    var end = sky.haze.z;
+    if (d > 0.0) {
+        let ndc = vec4<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0, d, 1.0);
+        let p = frame.inv_view_proj * ndc;
+        let dist = length(p.xyz / p.w);
+        dir = p.xyz / (p.w * max(dist, 1e-4));
+        end = min(end, dist);
+    } else if (frame.planet.w > 0.0) {
+        let ground = ray_shell_mu(frame.camera_world.w, dot(dir, normalize(-frame.planet.xyz)), 0.0);
+        if (ground.x > 0.0) { end = min(end, ground.x); }
+    }
+    // Above about six scale heights there is none left: a ray climbing out ends there, and a
+    // camera above it looking up sees none.
+    let top = 6.0 * sky.haze.y;
+    let h0 = fog_height(vec3<f32>(0.0)) - frame.fog.z;
+    let climb = fog_height(dir * 1000.0) - frame.fog.z - h0; // m gained per km along the ray
+    var begin = 0.0;
+    if (climb > 1e-3) {
+        end = min(end, max(top - h0, 0.0) / climb * 1000.0);
+    } else if (h0 > top) {
+        if (climb > -1e-3) { discard; }
+        begin = (h0 - top) / -climb * 1000.0;
+    }
+    if (end - begin < 1.0) { discard; }
+
+    let mu = dot(dir, frame.sun_dir.xyz);
+    let phase = mix(henyey_greenstein(mu, HAZE_G_WIDE), henyey_greenstein(mu, HAZE_G_NARROW), HAZE_NARROW_SHARE);
+    // The sun through the air above, taken once where most of a ray's haze lies.
+    let sun = frame.sun_color.rgb * sun_transmittance(dir * (begin + min(end - begin, 3.0 * sky.haze.y))) * phase;
+    let sky_light = haze_sky_light();
+
+    // Samples crowd toward the camera (the square of an even spacing): near shafts are sharp,
+    // far ones a few hundred meters of haze each, as the clouds' shadow map resolves them.
+    let steps = i32(clamp(sky.haze.w, 4.0, 48.0));
+    let jitter = frame_noise(in.position.xy);
+    var light = vec3<f32>(0.0);
+    var through = 1.0;
+    let span = end - begin;
+    for (var i = 0; i < steps; i++) {
+        let u0 = f32(i) / f32(steps);
+        let u1 = f32(i + 1) / f32(steps);
+        let um = (f32(i) + jitter) / f32(steps);
+        let t = begin + span * um * um;
+        let at = dir * t;
+        let tau = haze_density(at) * span * (u1 * u1 - u0 * u0);
+        let lit = cloud_shadow(at) * far_shadow_sun(at);
+        let part = 1.0 - exp(-tau);
+        // The renderer's fog lies in the same air: haze behind a bank of fog is hidden by it
+        // (drawn over the fogged scene without this, a foggy morning got a tan sky; see the
+        // end too).
+        let fog = exp(-height_fog_optical_depth(dir, 0.0, t));
+        light += through * fog * part * (sun * lit + sky_light);
+        through *= 1.0 - part;
+    }
+    // What the pixel shows is the fog's own light from close by and, through the fog, the
+    // scene: the haze dims only the second (dimming both drew a dark band over a fogged sky).
+    let seen = exp(-height_fog_optical_depth(dir, 0.0, end));
+    return vec4<f32>(min(pre_expose(light * HAZE_ALBEDO), vec3(60000.0)), 1.0 - (1.0 - through) * seen);
 }

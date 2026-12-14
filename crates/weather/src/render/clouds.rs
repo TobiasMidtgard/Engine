@@ -117,6 +117,7 @@ struct CelestialUniform {
     params: [f32; 4],
     veil: [f32; 4],
     flash: [f32; 4],
+    haze: [f32; 4],
 }
 
 struct Target {
@@ -555,6 +556,7 @@ struct Gpu {
     sky_replace: wgpu::RenderPipeline,
     sky_over: wgpu::RenderPipeline,
     geo: wgpu::RenderPipeline,
+    haze: wgpu::RenderPipeline,
     shadow_update: wgpu::RenderPipeline,
     shadow_copy: wgpu::RenderPipeline,
     shadow_update_layout: wgpu::BindGroupLayout,
@@ -589,7 +591,24 @@ pub struct CloudFeature {
     /// The sun's direction the clouds were last lit with: a jump (a wait or sleep skipping
     /// hours, a clock set) starts the reconstruction over instead of blending stale clouds.
     lit_by: Option<engine_core::math::Vec3>,
+    /// Whether the air is damp enough this frame for the haze pass to draw (`damp_air`).
+    haze_drawn: bool,
 }
+
+/// How damp the air under the clouds is for the eye, 0 (dry: the far hills are crisp) .. 1
+/// (after a soaking rain, in mist): the haze the sun's shafts show in. Damp air by its
+/// humidity, or wet ground steaming once the rain has stopped (`wetness` 0..1 at the camera).
+/// Fog is not this haze: the renderer draws it, and in it there is nothing far to see.
+pub fn damp_air(state: &WeatherState, wetness: f32) -> f32 {
+    let humid = smoothstep(0.55, 0.95, state.humidity);
+    let raining = smoothstep(0.2, 2.0, state.precipitation_mm_h);
+    let steaming = 0.85 * wetness.clamp(0.0, 1.0) * (1.0 - 0.5 * raining);
+    humid.max(steaming)
+}
+
+/// Below this the haze is not worth its pass: the dry air's own share (the renderer's
+/// atmosphere and height fog draw that).
+const HAZE_DRAWN_FROM: f32 = 0.04;
 
 /// Cos of the sun's turn in one frame past which the cloud history starts over (about 3°: the
 /// sun turns 0.25° a game minute; at timescale 30 that is 0.13° a frame at 60 fps).
@@ -1042,6 +1061,16 @@ impl RenderFeature for CloudFeature {
             &[Some(target(gpu.formats.hdr, Some(transmittance_blend())))],
             Some(depth_always(gpu)),
         );
+        let haze = fullscreen_pipeline(
+            gpu,
+            "damp air and sun shafts",
+            &composite_pipeline_layout,
+            &composite_shader,
+            "vs_geo",
+            "fs_haze",
+            &[Some(target(gpu.formats.hdr, Some(transmittance_blend())))],
+            Some(depth_always(gpu)),
+        );
 
         self.gpu = Some(Gpu {
             uniform,
@@ -1056,6 +1085,7 @@ impl RenderFeature for CloudFeature {
             sky_replace,
             sky_over,
             geo,
+            haze,
             shadow_update,
             shadow_copy,
             shadow_update_layout,
@@ -1396,6 +1426,26 @@ impl RenderFeature for CloudFeature {
         } else {
             moon_radius
         };
+        // The damp air the shafts show in (`fs_haze`).
+        let wetness = world
+            .get_resource::<engine_world::SurfaceLayers>()
+            .map_or(0.0, |surface| surface.sample(origin).wetness);
+        // By day and in twilight: at night nothing lights it but the lamps, and those have
+        // their own halos in the rain.
+        let daylight = smoothstep(-0.12, 0.02, sun_dir.y) * smoothstep(5.0, 200.0, sun_lux);
+        let damp = damp_air(state, wetness) * daylight;
+        let haze = if settings.sun_shafts && damp > HAZE_DRAWN_FROM {
+            [
+                settings.haze_damp.max(0.0) * damp,
+                settings.haze_height_m.max(10.0),
+                settings
+                    .haze_distance_m
+                    .clamp(100.0, settings.max_distance_m),
+                settings.shaft_steps.clamp(4, 48) as f32,
+            ]
+        } else {
+            [0.0; 4]
+        };
         let lat = climate.latitude_deg.to_radians();
         let sidereal = (state.time_of_day_h / 24.0 + state.day_of_year / climate.year_days) * TAU;
         let size = self.targets().map(|t| t.size).unwrap_or((1, 1));
@@ -1418,7 +1468,9 @@ impl RenderFeature for CloudFeature {
             ],
             veil,
             flash,
+            haze,
         };
+        self.haze_drawn = haze[0] > 0.0;
         gpu.queue
             .write_buffer(&g.celestial, 0, bytemuck::bytes_of(&c));
     }
@@ -1583,8 +1635,14 @@ impl RenderFeature for CloudFeature {
             RenderPhase::Transparent => &g.geo,
             RenderPhase::Opaque => return,
         };
-        pass.set_pipeline(pipeline);
         pass.set_bind_group(1, group, &[]);
+        // The damp air lies under the clouds and in front of the ground: before the cloud and
+        // rain that reach down in front of a hill.
+        if phase == RenderPhase::Transparent && self.haze_drawn {
+            pass.set_pipeline(&g.haze);
+            pass.draw(0..3, 0..1);
+        }
+        pass.set_pipeline(pipeline);
         pass.draw(0..3, 0..1);
     }
 

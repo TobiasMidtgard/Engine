@@ -340,6 +340,54 @@ fn shots() -> Vec<Shot> {
             frames: 16,
             face_moon: false,
         },
+        // After the rain, an hour before sunset: the ground is soaked and steaming, the sky is
+        // breaking, and the sun's shafts stand in the damp air between the heaps.
+        Shot {
+            name: "24_shafts_toward_the_sun_after_rain",
+            setup: vec![
+                set("partly_cloudy"),
+                hour(17.0),
+                advance(900.0),
+                ("weather.ground", json!({"wetness": 1.0, "puddle_m": 0.006})),
+                advance(1200.0),
+            ],
+            eye: DVec3::new(0.0, 6.0, 0.0),
+            target: DVec3::new(0.0, 6.0, -100.0),
+            frames: 16,
+            face_moon: false,
+        },
+        // The same air from a hill, the sun just out of the frame: the shafts slant over the
+        // valley and the shadowed air between them is grey.
+        Shot {
+            name: "25_shafts_beside_the_sun_over_the_valley",
+            setup: vec![
+                set("partly_cloudy"),
+                hour(17.0),
+                advance(900.0),
+                ("weather.ground", json!({"wetness": 1.0, "puddle_m": 0.006})),
+                advance(1200.0),
+            ],
+            eye: DVec3::new(0.0, 160.0, 0.0),
+            target: DVec3::new(-1200.0, 40.0, -4000.0),
+            frames: 16,
+            face_moon: false,
+        },
+        // A still, damp dawn in a small valley north of the station: mist has pooled in the
+        // dips of the meadow overnight and the first sun lights it (heights over the ground).
+        Shot {
+            name: "26_mist_in_the_hollows_at_dawn",
+            setup: vec![
+                set("clear"),
+                hour(6.2),
+                ("weather.tune", json!({"humidity": 0.9})),
+                advance(60.0),
+                ("weather.mist", json!({})),
+            ],
+            eye: DVec3::new(0.0, 12.0, -700.0),
+            target: DVec3::new(-95.0, 2.0, -900.0),
+            frames: 24,
+            face_moon: false,
+        },
         // Hanging still inside a heap near its edge, looking out: the eddies inside the
         // cloud and its frayed edge, without the motion blur of the flight.
         Shot {
@@ -518,12 +566,43 @@ fn main() {
         if let Some(v) = env("CLOUD_TEMPORAL") {
             c.temporal = v > 0.5;
         }
+        // `SUN_SHAFTS=0`: no damp air under the clouds, as before that pass (for pairs).
+        if let Some(v) = env("SUN_SHAFTS") {
+            c.sun_shafts = v > 0.5;
+        }
+        if let Some(v) = env("HAZE_DAMP") {
+            c.haze_damp = v;
+        }
+        if let Some(v) = env("HAZE_HEIGHT") {
+            c.haze_height_m = v;
+        }
+        if let Some(v) = env("SHAFT_STEPS") {
+            c.shaft_steps = v as u32;
+        }
     }
     // The weather clock spawns its sun and moon on the second frame.
     app.update_n(3);
     if let Some(d) = app.world.get_resource::<RenderDisabled>() {
         eprintln!("no GPU: {}", d.0);
         return;
+    }
+    // `TOUR_HOLLOWS=1`: where the land would hold mist (for finding a view of it).
+    if std::env::var_os("TOUR_HOLLOWS").is_some() {
+        let ground = app.world.resource::<engine_world::Ground>().clone();
+        let mut found = Vec::new();
+        for z in -60..=60 {
+            for x in -60..=60 {
+                let cell = IVec2::new(x, z);
+                if let Some(site) = engine_weather::mist::hollow_in_cell(&ground, cell, 26.0) {
+                    found.push((site.share, site.at));
+                }
+            }
+        }
+        found.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (share, at) in found.iter().take(60) {
+            eprintln!("hollow {share:.2} at {:.0} {:.0} {:.0}", at.x, at.y, at.z);
+        }
+        eprintln!("{} cells of 14641 hold mist", found.len());
     }
     for shot in shots() {
         if let Some(only) = &only
@@ -551,9 +630,56 @@ fn main() {
                 0.0
             };
         }
-        for (api, args) in &shot.setup {
-            if let Err(e) = call_api(&mut app.world, api, args.clone()) {
-                panic!("{api}: {e}");
+        // `TOUR_EYE="x,y,z,tx,ty,tz"`: look from somewhere else (for finding a view); the
+        // heights are over the ground there.
+        let moved = std::env::var("TOUR_EYE").ok().and_then(|s| {
+            let v: Vec<f64> = s.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+            (v.len() == 6).then_some(v)
+        });
+        if let Some(v) = &moved {
+            *app.world.get_mut::<Transform>(camera).unwrap() =
+                Transform::from_translation(landscape::ground(v[0], v[2]) + DVec3::Y * v[1])
+                    .looking_at(landscape::ground(v[3], v[5]) + DVec3::Y * v[4], Vec3::Y);
+        }
+        // Away from the station the world's focus goes along (the mist is laid round it); it
+        // follows the camera a frame late.
+        let away = moved.is_some() || shot.name.contains("hollows");
+        if shot.name.contains("hollows") && moved.is_none() {
+            *app.world.get_mut::<Transform>(camera).unwrap() = Transform::from_translation(
+                landscape::ground(shot.eye.x, shot.eye.z) + DVec3::Y * shot.eye.y,
+            )
+            .looking_at(
+                landscape::ground(shot.target.x, shot.target.z) + DVec3::Y * shot.target.y,
+                Vec3::Y,
+            );
+        }
+        if away {
+            app.world
+                .entity_mut(camera)
+                .insert(engine_world::SimulationFocus::default());
+            app.update_n(2);
+        } else {
+            app.world
+                .entity_mut(camera)
+                .remove::<engine_world::SimulationFocus>();
+        }
+        // `TOUR_CALLS='weather.mist {"on_land": false}; ...'`: more calls after each stop's own.
+        let more: Vec<(String, Value)> = std::env::var("TOUR_CALLS")
+            .unwrap_or_default()
+            .split(';')
+            .filter_map(|call| {
+                let (api, args) = call.trim().split_once(' ')?;
+                Some((api.to_string(), serde_json::from_str(args).ok()?))
+            })
+            .collect();
+        let setup = shot.setup.iter().map(|(api, args)| (*api, args.clone()));
+        let more = more.iter().map(|(api, args)| (api.as_str(), args.clone()));
+        for (api, args) in setup.chain(more) {
+            match call_api(&mut app.world, api, args) {
+                // Where the mist lies, for aiming a camera at it.
+                Ok(answer) if api == "weather.mist" => eprintln!("{}: {answer}", shot.name),
+                Ok(_) => {}
+                Err(e) => panic!("{api}: {e}"),
             }
         }
         if shot.name.contains("rainbow") {
@@ -573,6 +699,26 @@ fn main() {
             let flat = DVec3::new(s.x, 0.0, s.z).normalize_or(DVec3::Z);
             let elevation = (s.y.asin() - 0.12).max(0.02);
             let aim = flat * elevation.cos() + DVec3::Y * elevation.sin();
+            *app.world.get_mut::<Transform>(camera).unwrap() =
+                Transform::from_translation(shot.eye).looking_at(shot.eye + aim * 100.0, Vec3::Y);
+        }
+        if shot.name.contains("beside_the_sun") {
+            let lights = engine_weather::sky::compute_lights(
+                app.world.resource::<engine_weather::Sky>(),
+                app.world.resource::<engine_weather::Climate>(),
+                app.world.resource::<engine_weather::WeatherSim>(),
+            );
+            // The sun just out of the frame to the right, the view a little down on the land:
+            // shafts cross the picture at a slant.
+            let s = lights.sun_dir.as_dvec3();
+            let turn = 0.85f64;
+            let flat = DVec3::new(
+                s.x * turn.cos() + s.z * turn.sin(),
+                0.0,
+                -s.x * turn.sin() + s.z * turn.cos(),
+            )
+            .normalize_or(DVec3::Z);
+            let aim = flat * 0.998 - DVec3::Y * 0.06;
             *app.world.get_mut::<Transform>(camera).unwrap() =
                 Transform::from_translation(shot.eye).looking_at(shot.eye + aim * 100.0, Vec3::Y);
         }

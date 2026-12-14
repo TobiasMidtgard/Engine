@@ -161,7 +161,7 @@ fn stage(name: &str, started: &mut Instant) {
 }
 
 /// Ground position (on the rendered terrain surface) at x, z.
-fn ground(x: f64, z: f64) -> DVec3 {
+pub fn ground(x: f64, z: f64) -> DVec3 {
     DVec3::new(x, terrain::rendered_height(x, z), z)
 }
 

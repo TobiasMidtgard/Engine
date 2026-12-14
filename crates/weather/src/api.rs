@@ -443,17 +443,22 @@ pub(crate) fn register(app: &mut App) {
     )
     .register_api(
         "weather.mist",
-        "Mist banks on open water (canals, ponds, shores): they rise in still, damp air at night \
-         and dawn and after rain. enabled switches them; strength multiplies their thickness \
+        "Mist banks on open water (canals, ponds, shores) and in the hollows of the land: they \
+         rise in still, damp air at night and dawn and after rain. enabled switches them, \
+         on_land the ones in hollows; strength multiplies their thickness \
          (1 = as the weather has it); density is a full bank's extinction (1/m) and depth_m its \
          depth; wisp_m is the size of its wisps and holes and albedo [r, g, b] what it scatters; \
-         max_banks and reach_m bound them. Returns the settings, \
-         how much mist the weather asks for now (0..1) and how many banks lie near the focus.",
-        r#"{"enabled": true, "strength": 1.0, "density": 0.09, "depth_m": 1.3, "wisp_m": 9, "albedo": [0.95, 0.92, 0.87], "max_banks": 28, "reach_m": 170}"#,
+         max_banks and reach_m bound them. Returns the settings, how much mist the weather \
+         asks for now (0..1), how many banks lie near the focus and where the ones in hollows \
+         are (hollows: [x, y, z, strength] each).",
+        r#"{"enabled": true, "strength": 1.0, "density": 0.09, "depth_m": 1.3, "wisp_m": 9, "albedo": [0.95, 0.92, 0.87], "max_banks": 28, "reach_m": 170, "on_land": true}"#,
         |world, args| {
             let mut settings = *world.resource::<crate::mist::MistSettings>();
             if let Some(v) = args.get("enabled").and_then(Value::as_bool) {
                 settings.enabled = v;
+            }
+            if let Some(v) = args.get("on_land").and_then(Value::as_bool) {
+                settings.on_land = v;
             }
             if let Some(v) = args.get("strength").and_then(Value::as_f64) {
                 settings.strength = (v as f32).clamp(0.0, 4.0);
@@ -490,13 +495,24 @@ pub(crate) fn register(app: &mut App) {
                 .run_system_cached(crate::mist::mist_system)
                 .map_err(|e| format!("The mist could not be laid: {e}"))?;
             world.flush();
-            let banks = world
+            let laid: Vec<crate::mist::MistBank> = world
                 .query::<&crate::mist::MistBank>()
                 .iter(world)
                 .filter(|bank| bank.strength > 0.0)
-                .count();
+                .copied()
+                .collect();
+            let hollows: Vec<[f64; 4]> = laid
+                .iter()
+                .filter(|bank| bank.site.land)
+                .map(|bank| {
+                    let at = bank.site.at;
+                    [at.x.round(), at.y.round(), at.z.round(), bank.strength as f64]
+                })
+                .collect();
             Ok(json!({
-                "banks": banks,
+                "banks": laid.len(),
+                "hollows": hollows,
+                "on_land": settings.on_land,
                 "enabled": settings.enabled,
                 "strength": settings.strength,
                 "max_banks": settings.max_banks,

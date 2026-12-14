@@ -62,6 +62,20 @@ pub struct CloudSettings {
     pub cloud_shadow_extent_m: f32,
     /// Samples toward the sun through the cloud layer per shadow texel.
     pub cloud_shadow_steps: u32,
+    /// The damp air under the clouds is drawn, lit where the sun gets through them and dark in
+    /// their shadows: shafts of light under a breaking sky, a grey veil under a closed one.
+    /// Follows the weather (damp air, wet ground after rain, fog); dry air has next to none
+    /// and the pass is skipped.
+    pub sun_shafts: bool,
+    /// Samples along each view ray through the haze.
+    pub shaft_steps: u32,
+    /// Extinction of the haze at the ground in the dampest air, 1/m (0.00028: hills 4 km off
+    /// half hidden; under 0.00015 the shafts are hard to see).
+    pub haze_damp: f32,
+    /// Its scale height, m: how high the damp air reaches.
+    pub haze_height_m: f32,
+    /// The haze is drawn out to this distance, m.
+    pub haze_distance_m: f32,
 }
 
 impl Default for CloudSettings {
@@ -86,6 +100,11 @@ impl Default for CloudSettings {
             cloud_shadow_size: 512,
             cloud_shadow_extent_m: 48_000.0,
             cloud_shadow_steps: 16,
+            sun_shafts: true,
+            shaft_steps: 14,
+            haze_damp: 0.00028,
+            haze_height_m: 450.0,
+            haze_distance_m: 24_000.0,
         }
     }
 }
@@ -171,7 +190,8 @@ pub(crate) fn register(app: &mut App) {
         .register_resource::<CloudSettings>(
             "Volumetric clouds: enabled, resolution_scale, temporal, steps, light_steps, \
              environment_steps, extinction (1/m), max_distance_m, shape_scale_m, \
-             detail_scale_m, replace_sky, rain_shafts.",
+             detail_scale_m, replace_sky, rain_shafts, sun_shafts (damp air lit through cloud \
+             gaps), shaft_steps, haze_damp (1/m), haze_height_m, haze_distance_m.",
         )
         .register_resource::<PrecipitationSettings>(
             "Falling rain and snow: enabled, max_drops, max_flakes, max_splashes, area_m, \
