@@ -561,6 +561,128 @@ fn terrain_glyphs(ctx: &mut DrawCtx, fr: &Frame, map: &WorldMap, r: Rect) {
     }
 }
 
+/// A filled triangle (apex up) by stacked strokes.
+fn gable(ctx: &mut DrawCtx, left: Vec2, right: Vec2, top: Vec2, color: Color) {
+    let n = ((right.x - left.x) / (1.5 * ctx.px)).clamp(3.0, 24.0) as i32;
+    let w = (top.y - left.y).abs() / n as f32 * 1.6;
+    for i in 0..n {
+        let t = i as f32 / n as f32;
+        ctx.line(left.lerp(top, t), right.lerp(top, t), w, color, 0.0);
+    }
+}
+
+/// A walled town in ink: a curtain wall with a gate, three towers with red roofs, the middle
+/// one tallest. `s` is the mark's width; it stands on `c`.
+fn town(ctx: &mut DrawCtx, c: Vec2, s: f32) {
+    let px = ctx.px;
+    let ink_c = ink::line();
+    let paper = Color::hex(0xefe2c2);
+    let roof = Color::hex(0xa83a26);
+    // Shadow, then the wall.
+    ctx.rect(
+        Rect::new(
+            c.x - s * 0.5 + 2.0 * px,
+            c.y - s * 0.28 + 2.0 * px,
+            s,
+            s * 0.3,
+        ),
+        Color::BLACK.with_alpha(0.18),
+        1.0 * px,
+        0.0,
+        Color::TRANSPARENT,
+    );
+    ctx.rect(
+        Rect::new(c.x - s * 0.5, c.y - s * 0.28, s, s * 0.3),
+        paper,
+        0.0,
+        1.3 * px,
+        ink_c,
+    );
+    // Crenels along the wall's top.
+    let n = 6;
+    for i in 0..n {
+        let x = c.x - s * 0.5 + (i as f32 + 0.25) * s / n as f32;
+        ctx.rect(
+            Rect::new(x, c.y - s * 0.34, s / n as f32 * 0.5, s * 0.07),
+            paper,
+            0.0,
+            1.0 * px,
+            ink_c,
+        );
+    }
+    // The gate.
+    ctx.rect(
+        Rect::new(c.x - s * 0.07, c.y - s * 0.14, s * 0.14, s * 0.16),
+        ink_c,
+        s * 0.07,
+        0.0,
+        Color::TRANSPARENT,
+    );
+    // Towers: left, right, then the tall one in the middle.
+    for (dx, h, w) in [(-0.36, 0.52, 0.2), (0.36, 0.52, 0.2), (0.0, 0.72, 0.24)] {
+        let (w, h) = (s * w, s * h);
+        let base = Vec2::new(c.x + s * dx, c.y + s * 0.02);
+        let body = Rect::new(base.x - w * 0.5, base.y - h, w, h * 0.72);
+        ctx.rect(body, paper, 0.0, 1.3 * px, ink_c);
+        // A window slit.
+        ctx.line(
+            Vec2::new(base.x, body.y + h * 0.18),
+            Vec2::new(base.x, body.y + h * 0.32),
+            1.3 * px,
+            ink_c,
+            0.0,
+        );
+        let eave = body.y;
+        let (l, r) = (
+            Vec2::new(body.x - w * 0.12, eave),
+            Vec2::new(body.x + w * 1.12, eave),
+        );
+        let top = Vec2::new(base.x, eave - h * 0.42);
+        gable(ctx, l, r, top, roof);
+        ctx.line(l, top, 1.2 * px, ink_c, 0.0);
+        ctx.line(top, r, 1.2 * px, ink_c, 0.0);
+        ctx.line(l, r, 1.2 * px, ink_c, 0.0);
+    }
+    // A pennant on the tall tower.
+    let mast = Vec2::new(c.x, c.y + s * 0.02 - s * 0.72 * 1.14);
+    ctx.line(mast, mast - Vec2::new(0.0, s * 0.16), 1.0 * px, ink_c, 0.0);
+    gable(
+        ctx,
+        mast - Vec2::new(0.0, s * 0.16),
+        mast - Vec2::new(0.0, s * 0.08),
+        mast - Vec2::new(-s * 0.14, s * 0.12),
+        roof,
+    );
+}
+
+/// A waystation: a small inn with a pitched roof and a lit door. `s` is its width.
+fn house(ctx: &mut DrawCtx, c: Vec2, s: f32) {
+    let px = ctx.px;
+    let ink_c = ink::line();
+    let body = Rect::new(c.x - s * 0.4, c.y - s * 0.45, s * 0.8, s * 0.5);
+    ctx.rect(body, Color::hex(0xefe2c2), 0.0, 1.2 * px, ink_c);
+    let (l, r) = (
+        Vec2::new(body.x - s * 0.1, body.y),
+        Vec2::new(body.x + body.w + s * 0.1, body.y),
+    );
+    let top = Vec2::new(c.x, body.y - s * 0.42);
+    gable(ctx, l, r, top, Color::hex(0x7a5232));
+    ctx.line(l, top, 1.1 * px, ink_c, 0.0);
+    ctx.line(top, r, 1.1 * px, ink_c, 0.0);
+    ctx.rect(
+        Rect::new(
+            c.x - s * 0.08,
+            body.y + body.h * 0.45,
+            s * 0.16,
+            body.h * 0.55,
+        ),
+        Color::hex(0xd89a3a),
+        0.0,
+        1.0 * px,
+        ink_c,
+    );
+}
+
 /// How steep the ground is at (x, z): metres of rise a metre across.
 fn slope_at(t: &Terrain, bounds: [[f64; 2]; 2], x: f64, z: f64) -> f32 {
     let d = t.cell_m(bounds) * 0.75;
@@ -793,26 +915,11 @@ fn paint_world_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             }
             let (label, size, weight, family, color) = match p.kind.as_str() {
                 "city" => {
-                    let s = 9.0 * px;
-                    ctx.ring(c, Vec2::splat(s), 2.4 * px, ink::line(), 0.0, 0.0, 0.0);
-                    ctx.rect(
-                        Rect::new(c.x - s * 0.55, c.y - s * 0.55, s * 1.1, s * 1.1),
-                        Color::hex(0x9b2a1e),
-                        s * 0.55,
-                        0.0,
-                        Color::TRANSPARENT,
-                    );
-                    (true, 19.0, 700, Some(DISPLAY_FONT), ink::line())
+                    town(ctx, c, 36.0 * px);
+                    (true, 20.0, 700, Some(DISPLAY_FONT), ink::line())
                 }
                 "waystation" => {
-                    let s = 6.0 * px;
-                    ctx.rect(
-                        Rect::new(c.x - s, c.y - s, s * 2.0, s * 2.0),
-                        Colors::paper_top(),
-                        s,
-                        2.0 * px,
-                        ink::line(),
-                    );
+                    house(ctx, c, 15.0 * px);
                     (detail, 15.0, 600, Some(DISPLAY_FONT), ink::line())
                 }
                 "gate" if detail => {
@@ -822,7 +929,7 @@ fn paint_world_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                         Rect::new(c.x - s * 0.5, c.y - s * 0.5, s, s),
                         Color::WHITE,
                     );
-                    (true, 14.0, 600, None, ink::line())
+                    (true, 14.0, 700, Some(DISPLAY_FONT), ink::line())
                 }
                 _ if detail => {
                     let s = 18.0 * px;
@@ -831,14 +938,20 @@ fn paint_world_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                         Rect::new(c.x - s * 0.5, c.y - s * 0.5, s, s),
                         Color::WHITE.with_alpha(0.85),
                     );
-                    (span < 30_000.0, 13.0, 600, None, Color::hex(0x6d2a1e))
+                    (
+                        span < 30_000.0,
+                        13.0,
+                        700,
+                        Some(DISPLAY_FONT),
+                        Color::hex(0x6d2a1e),
+                    )
                 }
                 _ => continue,
             };
             if !label {
                 continue;
             }
-            let at = Vec2::new(c.x, c.y + 11.0 * px);
+            let at = Vec2::new(c.x, c.y + 6.0 * px);
             let spec_size = Vec2::new(p.name.len() as f32 * size * 0.52, size * 1.3) * px;
             let bx = Rect::new(at.x - spec_size.x * 0.5, at.y, spec_size.x, spec_size.y);
             if taken.iter().any(|t| !t.intersect(&bx).is_empty()) {
@@ -952,6 +1065,67 @@ fn paint_world_map(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             Vec2::new(r.x + r.w - rose * 0.5 - 34.0 * px, r.y + 50.0 * px),
             Vec2::new(0.5, 1.0),
         );
+        // The map's title in a cartouche, bottom right: a paper slip, a double ink rule, the
+        // name in spaced capitals with a diamond either side.
+        if !map.title.is_empty() {
+            let size = 30.0;
+            let name = spaced(&map.title.to_uppercase());
+            let w = (name.chars().count() as f32 * size * 0.62 + 90.0) * px;
+            let h = 64.0 * px;
+            let bx = Rect::new(r.x + r.w - w - 40.0 * px, r.y + r.h - h - 40.0 * px, w, h);
+            ctx.rect(
+                Rect::new(bx.x + 3.0 * px, bx.y + 4.0 * px, bx.w, bx.h),
+                Color::BLACK.with_alpha(0.18),
+                3.0 * px,
+                0.0,
+                Color::TRANSPARENT,
+            );
+            ctx.rect(
+                bx,
+                Colors::paper_top().with_alpha(0.94),
+                3.0 * px,
+                1.8 * px,
+                ink::line().with_alpha(0.8),
+            );
+            let inner = bx.inflate(-5.0 * px);
+            ctx.rect(
+                inner,
+                Color::TRANSPARENT,
+                2.0 * px,
+                0.8 * px,
+                ink::line().with_alpha(0.6),
+            );
+            let mid = bx.center();
+            words(
+                ctx,
+                &name,
+                size,
+                700,
+                ink::line(),
+                Some(DISPLAY_CAPS_FONT),
+                false,
+                mid,
+                Vec2::splat(0.5),
+            );
+            for side in [-1.0f32, 1.0] {
+                let d = mid + Vec2::new(side * (w * 0.5 - 22.0 * px), 0.0);
+                let k = 5.0 * px;
+                gable(
+                    ctx,
+                    d - Vec2::new(k, 0.0),
+                    d + Vec2::new(k, 0.0),
+                    d - Vec2::new(0.0, k),
+                    Color::hex(0x9b2a1e),
+                );
+                gable(
+                    ctx,
+                    d - Vec2::new(k, 0.0),
+                    d + Vec2::new(k, 0.0),
+                    d + Vec2::new(0.0, k),
+                    Color::hex(0x9b2a1e),
+                );
+            }
+        }
         // The scale bar on a paper slip.
         let want = 180.0 * px / fr.scale;
         let len_m = nice_length(want);
