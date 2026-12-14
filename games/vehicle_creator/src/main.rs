@@ -15,6 +15,7 @@
 
 mod breakup;
 mod comms;
+mod country;
 mod cutaway;
 mod editor;
 mod entry;
@@ -69,7 +70,7 @@ fn main() {
         .init_resource::<flight::Flight>()
         .init_resource::<vapour::AirNow>()
         .init_resource::<tunnel::TunnelLab>()
-        .add_systems(Startup, (hangar::setup, ground::setup))
+        .add_systems(Startup, (hangar::setup, ground::setup, country::setup))
         .add_systems(
             Update,
             (

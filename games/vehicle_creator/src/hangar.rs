@@ -44,10 +44,19 @@ pub fn setup(
     mut commands: Commands,
     mut settings: ResMut<RenderSettings>,
     atmosphere: Option<ResMut<Atmosphere>>,
+    fog: Option<ResMut<FogSettings>>,
 ) {
     if let Some(mut atmosphere) = atmosphere {
-        let c = StandardMaterial::hex(0x8a8781).base_color;
+        // The farmland and woods of the country round the field, seen from high up.
+        let c = StandardMaterial::hex(0x56603f).base_color;
         atmosphere.ground_color = [c[0], c[1], c[2]];
+    }
+    // A clear day: the default ground haze (10 km, thinning in 35 m) hid the country beyond
+    // the field; this sees about 80 km along the ground and thins over the first 100 m up
+    // (a slower falloff greys the whole sky near the horizon).
+    if let Some(mut fog) = fog {
+        fog.density = 0.00005;
+        fog.height_falloff = 0.008;
     }
     settings.shadow_distance = 160.0;
     settings.ao_radius = 0.35;
