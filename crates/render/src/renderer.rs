@@ -2454,14 +2454,7 @@ impl Renderer {
             s.set_vsync(&self.shared.device, settings.vsync);
         }
 
-        // Metered exposure from earlier frames (non-blocking readback). Without a window (tests,
-        // screenshot runs) the last frame's reading is waited for: what it feeds (auto exposure,
-        // the ground light from below) then comes on the same frame on every run and machine,
-        // where it came a frame sooner or later with the machine's load and two runs of one
-        // scene differed.
-        if self.surface.is_none() && self.meter.in_flight() {
-            let _ = self.shared.device.poll(wgpu::PollType::wait_indefinitely());
-        }
+        // Metered exposure from earlier frames (non-blocking readback).
         self.meter.collect();
         self.lens.collect();
         self.exposure.measured_ev100 = self.meter.measured_ev100;
