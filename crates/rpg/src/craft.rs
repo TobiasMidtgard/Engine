@@ -870,6 +870,24 @@ impl Gatherable {
         }
     }
 
+    /// A seam of ore called `name` giving `min..=max` of `item` to a pick, back in `days`;
+    /// mining trains Smithing.
+    pub fn vein(name: &str, item: &str, min: u32, max: u32, days: f32) -> Self {
+        Self {
+            verb: "Mine".into(),
+            name: name.to_string(),
+            yields: vec![Yield {
+                item: item.to_string(),
+                min,
+                max,
+            }],
+            skill: Some("smithing".into()),
+            regrow_days: days,
+            tool: Some("pick".into()),
+            ..Default::default()
+        }
+    }
+
     /// Whether there is anything to take at `now_h` game hours.
     pub fn ready(&self, now_h: f64) -> bool {
         match self.taken_h {

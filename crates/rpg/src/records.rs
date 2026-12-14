@@ -335,12 +335,24 @@ impl RpgRecords {
                 out.push(format!("dungeon '{}': no item '{}'", d.id, i.item));
             }
         }
+        for v in &d.veins {
+            if !self.items.contains_key(&v.ore) {
+                out.push(format!("dungeon '{}': a vein of no item '{}'", d.id, v.ore));
+            }
+            if v.min > v.max || v.max == 0 {
+                out.push(format!(
+                    "dungeon '{}': a vein of '{}' gives nothing",
+                    d.id, v.ore
+                ));
+            }
+        }
         for at in d
             .lights
             .iter()
             .map(|l| &l.at)
             .chain(d.traps.iter().map(|t| &t.at))
             .chain(d.items.iter().map(|i| &i.at))
+            .chain(d.veins.iter().map(|v| &v.at))
         {
             if !known(at) {
                 out.push(format!("dungeon '{}': no chamber '{at}'", d.id));

@@ -2551,6 +2551,60 @@ fn steps() -> Vec<Step> {
             frames: 40,
             check: None,
         },
+        Step {
+            name: "153_cut_seam",
+            // Up the Smugglers' Cut's chimney by the player's lantern, a miner's pick in hand: a
+            // seam of iron ore in the wall, rust-red in the dark rock ("Mine an iron seam").
+            enter: |w| {
+                to_hour(w, 21.0);
+                if hero(w).is_some_and(|h| {
+                    w.get::<engine_rpg::Belongings>(h)
+                        .is_none_or(|b| b.count("lantern") == 0)
+                }) {
+                    call(w, "rpg.give", json!({"item": "lantern", "count": 1}));
+                }
+                call(w, "rpg.give", json!({"item": "miners_pick", "count": 1}));
+                call(w, "rpg.equip", json!({"item": "miners_pick"}));
+                at_cave(
+                    w,
+                    1,
+                    "chimney",
+                    [-0.3, 0.0, 0.52],
+                    [-0.5, 0.0, 0.866],
+                    2.3,
+                    -0.04,
+                );
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "154_seam_mined",
+            // Mined: the ore in the pack, chips of rock on the floor, the seam bare.
+            enter: |w| {
+                pick_nearest(w, "Mine");
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "155_smelt",
+            // At the West End smithy's forge next morning: two lumps of the ore to an iron
+            // ingot at the smelter.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 10.0);
+                at_lane(w, [20.9, -7.8], [-0.9, -1.1], 1.6, -0.24);
+                shoulder(w, 0.65, -0.24);
+                do_soon(w, 6, |w| {
+                    open_station(w, "westend anvil");
+                    let sel = crate::craft::row_of(w, "smelt_iron_ingot");
+                    crate::craft::tour_set(w, 0, sel, &[], 0.5, false);
+                });
+            },
+            frames: 30,
+            check: None,
+        },
     ]
 }
 

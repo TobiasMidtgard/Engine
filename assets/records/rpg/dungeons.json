@@ -250,7 +250,18 @@
      "kind": "daylight"
     }
    ],
-   "traps": []
+   "traps": [],
+   "veins": [
+    {
+     "ore": "silver_ore",
+     "at": "nook",
+     "bearing": 180.0,
+     "height": 1.0,
+     "min": 1,
+     "max": 2,
+     "name": "a silver seam"
+    }
+   ]
   },
   {
    "id": "smugglers_cut",
@@ -512,6 +523,17 @@
       0.62,
       -0.8
      ]
+    }
+   ],
+   "veins": [
+    {
+     "ore": "iron_ore",
+     "at": "chimney",
+     "bearing": 120.0,
+     "height": 1.15,
+     "min": 3,
+     "max": 5,
+     "name": "an iron seam"
     }
    ]
   }

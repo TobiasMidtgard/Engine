@@ -19,6 +19,8 @@
 //!   passage that a lever lifts or a key opens; passages hidden behind loose stones, found by
 //!   crouching near them with enough Perception (as traps are, [`spots`]: a draught through
 //!   the stones) and then shifted.
+//! * **Ore veins** ([`DungeonVein`]): seams of ore in a chamber's wall that a pick mines (a
+//!   [`crate::Gatherable`] "Mine"), grown back after their days.
 
 use std::collections::BTreeMap;
 
@@ -78,6 +80,8 @@ pub struct DungeonDef {
     pub gates: Vec<DungeonGate>,
     /// Things lying about to pick up (a key on a crate).
     pub items: Vec<DungeonItem>,
+    /// Seams of ore in its walls.
+    pub veins: Vec<DungeonVein>,
 }
 
 /// A cave, in the dungeon's own frame (m; +Y up, the origin on the ground at its middle):
@@ -269,6 +273,40 @@ impl Default for DungeonItem {
             count: 1,
             at: String::new(),
             offset: [0.0; 3],
+        }
+    }
+}
+
+/// A seam of ore in chamber `at`'s wall, found by looking from its middle along `bearing`
+/// (degrees in the dungeon's frame: 0 along +X, 90 along +Z) at `height` over its floor.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DungeonVein {
+    /// The item mined ("iron_ore").
+    pub ore: String,
+    pub at: String,
+    pub bearing: f32,
+    pub height: f32,
+    /// How much a mining gives.
+    pub min: u32,
+    pub max: u32,
+    /// Days until it can be mined again.
+    pub regrow_days: f32,
+    /// What the prompt calls it ("an iron seam"; else from the ore).
+    pub name: String,
+}
+
+impl Default for DungeonVein {
+    fn default() -> Self {
+        Self {
+            ore: String::new(),
+            at: String::new(),
+            bearing: 0.0,
+            height: 1.1,
+            min: 2,
+            max: 4,
+            regrow_days: 30.0,
+            name: String::new(),
         }
     }
 }

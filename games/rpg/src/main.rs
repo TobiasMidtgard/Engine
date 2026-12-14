@@ -72,6 +72,7 @@ mod thief;
 mod tour;
 mod towns;
 mod travel;
+mod veins;
 mod village;
 mod wounds;
 
@@ -314,6 +315,7 @@ fn main() {
     mill::register(&mut app);
     barrow::register(&mut app);
     cave::register(&mut app);
+    veins::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);
     notices::register(&mut app);

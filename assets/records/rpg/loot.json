@@ -554,6 +554,10 @@
     },
     {
      "level": 1,
+     "item": "miners_pick"
+    },
+    {
+     "level": 1,
      "item": "kitchen_knife",
      "count": [
       1,

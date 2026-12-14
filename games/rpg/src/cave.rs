@@ -852,6 +852,7 @@ pub fn build(world: &mut World) {
             contents(&mut b, &s, &def, &cave);
             dress(&mut b, &s, &def, &cave, &carving);
             gates_and_ways(&mut b, &s, &def, &cave);
+            seams(&mut b, &s, &def, &cave, &carving);
             b.c.spawn((
                 Name::new(format!("cave state {}", s.id)),
                 CaveState::default(),
@@ -1318,6 +1319,16 @@ fn kept_clear(def: &DungeonDef, cave: &CaveDef, chamber: &str) -> Vec<Vec3> {
     }
     for i in def.items.iter().filter(|i| i.at == chamber) {
         out.extend(chamber_point(cave, &i.at, i.offset));
+    }
+    // A seam's foot by the wall (where its chamber's floor meets it that way).
+    if let Some(c) = cave.chamber(chamber) {
+        for v in def.veins.iter().filter(|v| v.at == chamber) {
+            let a = v.bearing.to_radians();
+            let ell = 1.0 / ((a.cos() / c.size[0]).powi(2) + (a.sin() / c.size[1]).powi(2)).sqrt();
+            for k in [0.55, 0.75, 0.95] {
+                out.push(v3(c.at) + Vec3::new(a.cos(), 0.0, a.sin()) * ell * k);
+            }
+        }
     }
     out
 }
@@ -2440,6 +2451,51 @@ fn gates_and_ways(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDe
                 30.0 * i as f32,
             );
         }
+    }
+}
+
+/// Each seam of ore the record names: on its chamber's wall where a look from the middle along
+/// its bearing meets the rock, facing into the chamber.
+fn seams(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef, carving: &Carving) {
+    for (i, v) in def.veins.iter().enumerate() {
+        let Some(c) = cave.chamber(&v.at) else {
+            continue;
+        };
+        let a = v.bearing.to_radians();
+        let dir = Vec3::new(a.cos(), 0.0, a.sin());
+        let from = v3(c.at) + Vec3::Y * v.height;
+        let Some(t) = reach(carving, from, dir, c.size[0].max(c.size[1]) * 2.0 + 1.0) else {
+            continue;
+        };
+        let hit = from + dir * t;
+        // Into the hollow: down the field's slope; kept upright-ish.
+        let e = 0.06;
+        let grad = Vec3::new(
+            carving.void(hit + Vec3::X * e) - carving.void(hit - Vec3::X * e),
+            carving.void(hit + Vec3::Y * e) - carving.void(hit - Vec3::Y * e),
+            carving.void(hit + Vec3::Z * e) - carving.void(hit - Vec3::Z * e),
+        );
+        let n = (-grad).normalize_or(-dir);
+        let flat = Vec3::new(n.x, 0.0, n.z).normalize_or(-dir);
+        let tilt = -n.y.clamp(-0.45, 0.45).asin();
+        let name = if v.name.is_empty() {
+            format!("a seam of {}", v.ore.replace('_', " "))
+        } else {
+            v.name.clone()
+        };
+        let key = format!("{} seam {i}", s.id);
+        let rot =
+            b.turn() * Quat::from_rotation_y(flat.x.atan2(flat.z)) * Quat::from_rotation_x(tilt);
+        let at = wp(b, hit - n * 0.04);
+        crate::veins::spawn(
+            b.c,
+            &key,
+            &name,
+            &v.ore,
+            (v.min, v.max, v.regrow_days),
+            Transform::from_translation(at).with_rotation(rot),
+            s.id,
+        );
     }
 }
 
@@ -3640,6 +3696,91 @@ mod tests {
                 .passages
                 .iter()
                 .any(|p| p.hidden && p.to == "cache")
+        );
+    }
+
+    #[test]
+    fn a_seam_gives_its_ore_to_a_pick_and_grows_back() {
+        let mut app = app();
+        crate::veins::register(&mut app);
+        app.update_n(2);
+        let h = hero(&mut app.world).unwrap();
+        let r = records();
+        let cut = r.dungeons.get("smugglers_cut").unwrap();
+        let chimney = cut
+            .cave
+            .as_ref()
+            .unwrap()
+            .chamber("chimney")
+            .unwrap()
+            .clone();
+        let (seam, t) = {
+            let mut q = app
+                .world
+                .query::<(Entity, &crate::veins::OreVein, &Transform)>();
+            q.iter(&app.world)
+                .find(|(_, v, _)| v.place == "smugglers_cut")
+                .map(|(e, _, t)| (e, *t))
+                .unwrap()
+        };
+        // On the chimney's wall, facing in.
+        let mid = point(&app.world, &CAVES[1], v3(chimney.at) + Vec3::Y * 1.15);
+        let off = mid - t.translation;
+        assert!(off.length() > 0.8 && off.length() < 3.5, "{off}");
+        let out = t.rotation * Vec3::Z;
+        assert!(out.dot(off.as_vec3().normalize()) > 0.5, "{out} {off}");
+        let lumps = |app: &mut App| -> Vec<f64> {
+            let mut q = app
+                .world
+                .query::<(&Transform, &crate::veins::Nugget, &ChildOf)>();
+            q.iter(&app.world)
+                .filter(|(_, _, c)| c.parent() == seam)
+                .map(|(t, _, _)| t.translation.z)
+                .collect()
+        };
+        assert!(lumps(&mut app).iter().all(|z| *z > 0.0));
+        // No pick: nothing to be had.
+        let err = engine_rpg::craft::gather(&mut app.world, h, seam).unwrap_err();
+        assert!(err.contains("pick"), "{err}");
+        call(
+            &mut app.world,
+            "rpg.give",
+            json!({"item": "miners_pick", "count": 1}),
+        )
+        .unwrap();
+        let got = engine_rpg::craft::gather(&mut app.world, h, seam).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].0, "iron_ore");
+        assert!((3..=6).contains(&got[0].1), "{got:?}");
+        app.update_n(1);
+        let ev = app.world.resource::<Messages<engine::world::StoryEvent>>();
+        assert!(
+            ev.get_cursor()
+                .read(ev)
+                .any(|e| e.kind == "ore_struck" && e.place == "smugglers_cut")
+        );
+        // Chips fly, the lumps are gone into the rock, the prompt goes.
+        let chips = {
+            let mut q = app.world.query::<&crate::veins::Chip>();
+            q.iter(&app.world).count()
+        };
+        assert_eq!(chips, 7);
+        assert!(lumps(&mut app).iter().all(|z| *z < 0.0));
+        assert!(!app.world.get::<Interactable>(seam).unwrap().enabled);
+        assert!(engine_rpg::craft::gather(&mut app.world, h, seam).is_err());
+        // A month on, it has grown back.
+        {
+            let mut g = app.world.get_mut::<engine_rpg::Gatherable>(seam).unwrap();
+            g.taken_h = g.taken_h.map(|t| t - 31.0 * 24.0);
+        }
+        app.update_n(1);
+        assert!(lumps(&mut app).iter().all(|z| *z > 0.0));
+        assert!(app.world.get::<Interactable>(seam).unwrap().enabled);
+        // The den has its silver.
+        let mut q = app.world.query::<&crate::veins::OreVein>();
+        assert!(
+            q.iter(&app.world)
+                .any(|v| v.place == "hollowfang_den" && v.ore == "silver_ore")
         );
     }
 }
