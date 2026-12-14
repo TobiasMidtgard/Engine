@@ -165,6 +165,7 @@ fn continue_card(world: &World) -> Option<El> {
                         &saves::SaveThumb {
                             scene: s.scene.clone(),
                             seed: s.seed,
+                            picture: s.picture.clone(),
                         },
                     )
                     .with_style(|x| {

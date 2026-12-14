@@ -292,6 +292,16 @@ pub fn write(world: &mut World, id: &str) -> Result<(), String> {
     if card.objective.is_empty() {
         card.objective = "Look around the farm".into();
     }
+    // A picture of the moment for the card (engine_ui hides the UI for it).
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let picture = dir(world).join("pictures").join(format!(
+        "{}-{stamp}.jpg",
+        if id.is_empty() { "save" } else { id }
+    ));
+    card.picture = picture.to_string_lossy().into_owned();
+    engine_ui::saves::snap(world, picture);
     world.resource_mut::<PendingCards>().0.push(card);
     world.write_message(SaveRequest {
         kind,
@@ -505,7 +515,13 @@ pub fn answers(
                     card.id = d.slot.clone();
                     let kind = card.kind;
                     let mut cards = read_cards(world);
-                    cards.insert(d.slot.clone(), card.clone());
+                    // The card it replaces takes its picture with it.
+                    if let Some(old) = cards.insert(d.slot.clone(), card.clone())
+                        && !old.picture.is_empty()
+                        && old.picture != card.picture
+                    {
+                        let _ = std::fs::remove_file(&old.picture);
+                    }
                     if let Ok(t) = serde_json::to_string_pretty(&cards) {
                         let _ = std::fs::write(cards_path(world), t);
                     }

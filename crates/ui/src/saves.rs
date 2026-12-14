@@ -74,6 +74,9 @@ pub struct SaveSlot {
     pub saved_at: String,
     /// The tracked quest's step at the time.
     pub objective: String,
+    /// A picture of the moment (a file a game wrote with [`snap`]); the card paints its
+    /// `scene` until the file is there.
+    pub picture: String,
 }
 
 impl Default for SaveSlot {
@@ -91,6 +94,7 @@ impl Default for SaveSlot {
             playtime_s: 0,
             saved_at: String::new(),
             objective: String::new(),
+            picture: String::new(),
         }
     }
 }
@@ -179,6 +183,7 @@ pub fn current_slot(world: &World, id: &str) -> SaveSlot {
         playtime_s: n("player.playtime_s") as u64,
         saved_at: "Just now".into(),
         objective: s("quest.step"),
+        picture: String::new(),
     }
 }
 
@@ -288,6 +293,8 @@ pub fn load(world: &mut World, id: &str) -> Result<(), String> {
 pub struct SaveThumb {
     pub scene: String,
     pub seed: f32,
+    /// A save's picture file ([`SaveSlot::picture`]): drawn over the painting once loaded.
+    pub picture: String,
 }
 
 struct Scene {
@@ -397,6 +404,35 @@ fn paint_thumb(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
     let r = ctx.rect;
     let px = ctx.px;
     let hex = Color::hex;
+    let pic = picture_name(&t.picture);
+    if !t.picture.is_empty() && ctx.icons.revision(&pic) > 0 {
+        ctx.with_clip(r, |ctx| {
+            // The picture (16:9) cut to cover the card, darkened toward its foot, a fine gold
+            // edge inside.
+            let (w, h) = if r.w / r.h > 16.0 / 9.0 {
+                (r.w, r.w * 9.0 / 16.0)
+            } else {
+                (r.h * 16.0 / 9.0, r.h)
+            };
+            ctx.icon(
+                &pic,
+                Rect::new(r.x + (r.w - w) * 0.5, r.y + (r.h - h) * 0.5, w, h),
+                Color::WHITE,
+            );
+            ctx.rect_fill(
+                r,
+                Fill::Linear {
+                    from: Color::hex(0x050403).with_alpha(0.0),
+                    to: Color::hex(0x050403).with_alpha(0.35),
+                    angle_deg: 90.0,
+                },
+                [0.0; 4],
+                0.0,
+                Color::TRANSPARENT,
+            );
+        });
+        return;
+    }
     ctx.with_clip(r, |ctx| {
         if t.scene == "orbit" {
             paint_orbit(ctx, r, t.seed);
@@ -635,10 +671,13 @@ pub struct SavesScreen {
     pub snapshot: Option<SaveSlots>,
 }
 
-fn thumb(scene: &str, seed: f32, w: f32, h: f32) -> El {
+fn thumb(s: &SaveSlot, w: f32, h: f32) -> El {
     El::new()
         .paint("save_thumb")
-        .attach("SaveThumb", &json!({"scene": scene, "seed": seed}))
+        .attach(
+            "SaveThumb",
+            &json!({"scene": s.scene, "seed": s.seed, "picture": s.picture}),
+        )
         .with_style(|s| {
             s.size(w, h)
                 .shrink(0.0)
@@ -648,8 +687,15 @@ fn thumb(scene: &str, seed: f32, w: f32, h: f32) -> El {
         })
 }
 
-fn kind_color(theme: &Theme, kind: SaveKind) -> Color {
+fn kind_color(theme: &Theme, kind: SaveKind, gilt: bool) -> Color {
     let p = &theme.palette;
+    if gilt {
+        // Gilt keeps to its golds: the game's own saves brightest.
+        return match kind {
+            SaveKind::Manual => crate::gilt::gold_light(),
+            _ => crate::gilt::tan(),
+        };
+    }
     match kind {
         SaveKind::Auto => p.info,
         SaveKind::Quick => p.good,
@@ -657,9 +703,9 @@ fn kind_color(theme: &Theme, kind: SaveKind) -> Color {
     }
 }
 
-fn slot_card(theme: &Theme, slots: &SaveSlots, s: &SaveSlot, selected: bool) -> El {
+fn slot_card(theme: &Theme, slots: &SaveSlots, s: &SaveSlot, selected: bool, gilt: bool) -> El {
     let p = &theme.palette;
-    let kc = kind_color(theme, s.kind);
+    let kc = kind_color(theme, s.kind, gilt);
     let title = s.title(slots.index_of(&s.id));
     El::new()
         .class("card")
@@ -674,7 +720,7 @@ fn slot_card(theme: &Theme, slots: &SaveSlots, s: &SaveSlot, selected: bool) -> 
                 .padding([10.0, 16.0, 10.0, 10.0])
                 .width(pct(100.0))
         })
-        .child(thumb(&s.scene, s.seed, 176.0, 99.0))
+        .child(thumb(s, 176.0, 99.0))
         .child(
             El::new()
                 .class("col")
@@ -849,14 +895,18 @@ fn details(world: &World, st: &SavesScreen) -> El {
             .class("dim"),
         );
     };
-    let kc = kind_color(&theme, s.kind);
+    let kc = kind_color(
+        &theme,
+        s.kind,
+        crate::kit::active(world) == crate::kit::Preset::Meridian,
+    );
     let title = if is_new {
         "New save".to_string()
     } else {
         s.title(slots.index_of(&s.id))
     };
     panel = panel
-        .child(thumb(&s.scene, s.seed, 484.0, 236.0))
+        .child(thumb(&s, 484.0, 236.0))
         .child(
             El::new()
                 .class("col")
@@ -948,6 +998,7 @@ fn hints(mode: SaveMode) -> El {
 }
 
 fn build(world: &World, st: &SavesScreen) -> El {
+    let gilt = crate::kit::active(world) == crate::kit::Preset::Meridian;
     let theme = world.resource::<Theme>().clone();
     let p = theme.palette.clone();
     let slots = world
@@ -970,10 +1021,11 @@ fn build(world: &World, st: &SavesScreen) -> El {
         .with_style(|x| x.gap(16.0).width(1290.0).padding([0.0, 4.0]))
         .child(
             El::new().class("header_icon").child(
-                El::icon(if st.mode == SaveMode::Load {
-                    "map_scroll"
-                } else {
-                    "scroll"
+                El::icon(match (gilt, st.mode == SaveMode::Load) {
+                    (true, true) => "gilt_load",
+                    (true, false) => "gilt_save",
+                    (false, true) => "map_scroll",
+                    (false, false) => "scroll",
                 })
                 .with_style(|x| x.size(26.0, 26.0))
                 .pick_ignore(),
@@ -1027,6 +1079,7 @@ fn build(world: &World, st: &SavesScreen) -> El {
             &slots,
             slot,
             st.selected.as_deref() == Some(slot.id.as_str()),
+            gilt,
         ));
     }
     if slots.slots.is_empty() && st.mode == SaveMode::Load {
@@ -1172,8 +1225,155 @@ fn confirm(world: &mut World, title: &str, text: &str, ok: &str, action: String,
     }
 }
 
+// ------------------------------------------------------------------------------- pictures
+
+/// The name a save's picture file goes by in the [`IconLibrary`](crate::icons::IconLibrary).
+pub fn picture_name(file: &str) -> String {
+    format!("savepic:{file}")
+}
+
+/// Pictures of the moment being taken for saves ([`snap`]): the UI hides for a few frames, the
+/// renderer writes the full frame, a thread cuts it down to a small JPEG at the asked path.
+#[derive(Resource, Debug, Default)]
+pub struct SaveSnaps {
+    queue: Vec<std::path::PathBuf>,
+    /// Frames since the head of the queue started.
+    frame: u32,
+    /// Captures the renderer had finished when the head's request went in.
+    asked_at: Option<u64>,
+}
+
+impl SaveSnaps {
+    /// Whether the UI is hidden this frame for a picture.
+    pub fn hiding(&self) -> bool {
+        !self.queue.is_empty()
+    }
+}
+
+/// Takes a picture of the scene without the UI for a save card, written as a 640 x 360 JPEG at
+/// `out` a moment later (the UI is hidden for the few frames it takes). Set the save's
+/// [`SaveSlot::picture`] to the same path.
+pub fn snap(world: &mut World, out: impl Into<std::path::PathBuf>) {
+    let out = out.into();
+    let mut s = world.get_resource_or_insert_with(SaveSnaps::default);
+    if !s.queue.contains(&out) {
+        s.queue.push(out);
+    }
+}
+
+/// The full-size frame a picture is cut from.
+fn full_path(out: &std::path::Path) -> std::path::PathBuf {
+    out.with_extension("full.png")
+}
+
+fn snap_step(world: &mut World) {
+    let Some(head) = world
+        .get_resource::<SaveSnaps>()
+        .and_then(|s| s.queue.first().cloned())
+    else {
+        return;
+    };
+    let Some(completed) = world
+        .get_resource::<engine_render::renderer::Screenshots>()
+        .map(|s| s.completed)
+    else {
+        // No renderer (tests, headless tools): no picture.
+        world.resource_mut::<SaveSnaps>().queue.remove(0);
+        return;
+    };
+    let mut snaps = world.resource_mut::<SaveSnaps>();
+    snaps.frame += 1;
+    let (frame, asked) = (snaps.frame, snaps.asked_at);
+    let finish = |world: &mut World| {
+        let mut s = world.resource_mut::<SaveSnaps>();
+        s.queue.remove(0);
+        s.frame = 0;
+        s.asked_at = None;
+    };
+    match asked {
+        // Two frames with the UI hidden first, so the frame written has none.
+        None if frame >= 2 => {
+            if let Some(dir) = head.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            world.resource_mut::<SaveSnaps>().asked_at = Some(completed);
+            world
+                .resource_mut::<engine_render::renderer::Screenshots>()
+                .request(full_path(&head));
+        }
+        Some(n) if completed > n => {
+            let full = full_path(&head);
+            std::thread::spawn(move || {
+                if let Ok(img) = image::open(&full) {
+                    let small = img.resize_to_fill(640, 360, image::imageops::FilterType::Triangle);
+                    let tmp = head.with_extension("tmp.jpg");
+                    if small.to_rgb8().save(&tmp).is_ok() {
+                        let _ = std::fs::rename(&tmp, &head);
+                    }
+                }
+                let _ = std::fs::remove_file(&full);
+            });
+            finish(world);
+        }
+        // A renderer that never writes it (paused, closed): give up.
+        _ if frame > 600 => finish(world),
+        _ => {}
+    }
+}
+
+/// Loads the save cards' picture files that are new or changed since they were last loaded.
+fn load_pictures(
+    world: &mut World,
+    seen: &mut std::collections::HashMap<String, std::time::SystemTime>,
+) {
+    // The saves' pictures, and any a card on screen shows (the title's Continue).
+    let mut files: Vec<String> = world
+        .get_resource::<SaveSlots>()
+        .map(|s| {
+            s.slots
+                .iter()
+                .filter(|s| !s.picture.is_empty())
+                .map(|s| s.picture.clone())
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut q = world.query::<&SaveThumb>();
+    for t in q.iter(world) {
+        if !t.picture.is_empty() && !files.contains(&t.picture) {
+            files.push(t.picture.clone());
+        }
+    }
+    for f in files {
+        let Ok(when) = std::fs::metadata(&f).and_then(|m| m.modified()) else {
+            continue;
+        };
+        if seen.get(&f) == Some(&when) {
+            continue;
+        }
+        seen.insert(f.clone(), when);
+        if let Ok(img) = image::open(&f)
+            && let Some(mut lib) = world.get_resource_mut::<crate::icons::IconLibrary>()
+        {
+            lib.add_picture(&picture_name(&f), img.to_rgba8());
+        }
+    }
+}
+
 /// Save, load and delete actions (also after their confirms) and the open screens' input.
-pub fn saves_system(world: &mut World, mut seen: Local<MessageCursor<UiEvent>>) {
+pub fn saves_system(
+    world: &mut World,
+    mut seen: Local<MessageCursor<UiEvent>>,
+    mut pictures: Local<(
+        u32,
+        std::collections::HashMap<String, std::time::SystemTime>,
+    )>,
+) {
+    snap_step(world);
+    // Picture files are looked at six times a second.
+    pictures.0 += 1;
+    if pictures.0 % 10 == 1 {
+        load_pictures(world, &mut pictures.1);
+    }
     let events: Vec<UiEvent> = crate::input::read_events(world, &mut seen);
     // Confirmed actions arrive from the confirm dialog, wherever it was opened.
     for ev in &events {
@@ -1363,6 +1563,7 @@ pub fn demo_saves() -> SaveSlots {
         playtime_s,
         saved_at: saved_at.into(),
         objective: objective.into(),
+        picture: String::new(),
     };
     use SaveKind::*;
     SaveSlots {

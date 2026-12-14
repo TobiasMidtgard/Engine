@@ -948,6 +948,13 @@ pub fn build_draw_list(world: &mut World) {
         atlases.recover();
     }
     atlases.overflowed = false;
+    // A save's picture is being taken: the frame shows the scene alone.
+    if world
+        .get_resource::<crate::saves::SaveSnaps>()
+        .is_some_and(|s| s.hiding())
+    {
+        list.clear();
+    }
     world.insert_resource(texts);
     world.insert_resource(icons);
     world.insert_resource(atlases);

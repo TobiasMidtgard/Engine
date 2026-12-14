@@ -593,6 +593,8 @@ pub struct Resume {
     pub at: String,
     /// Time played ("2 h 14 min").
     pub played: String,
+    /// The save's picture file, if it has one.
+    pub picture: String,
 }
 
 /// A game's title screen in gilt: smoke down the left, a line of spaced gold capitals over
@@ -699,6 +701,26 @@ pub fn title(
                     s.align_items(Align::Center)
                         .gap(3.0)
                         .margin([26.0, 0.0, 0.0, 0.0])
+                })
+                .child(if r.picture.is_empty() {
+                    El::new()
+                } else {
+                    El::new()
+                        .paint("save_thumb")
+                        .attach(
+                            "SaveThumb",
+                            &crate::saves::SaveThumb {
+                                scene: "valley".into(),
+                                seed: 0.0,
+                                picture: r.picture.clone(),
+                            },
+                        )
+                        .with_style(|s| {
+                            s.size(256.0, 144.0)
+                                .margin([0.0, 0.0, 8.0, 0.0])
+                                .border(1.0, gold().with_alpha(0.7))
+                                .pick(Pick::Ignore)
+                        })
                 })
                 .child(
                     El::text("CONTINUE")

@@ -173,6 +173,7 @@ fn title(world: &mut World) -> El {
         engine_ui::gilt::blocks::Resume {
             who,
             at,
+            picture: s.picture.clone(),
             played: if s.playtime_s > 0 {
                 format!("{} played", engine_ui::saves::playtime(s.playtime_s))
             } else {

@@ -380,6 +380,7 @@ fn main() {
             who: "Wren, level 3".into(),
             at: "Day 4, 7:30 at Ostrow farm".into(),
             played: "2 h 14 min played".into(),
+            picture: std::env::var("GILT_PIC").unwrap_or_default(),
         };
         let title = El::new().class("screen").child(blocks::title(
             "Every story starts in the valley",
