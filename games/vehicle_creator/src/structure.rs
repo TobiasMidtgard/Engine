@@ -213,6 +213,23 @@ pub fn section(ed: &Editor, ui: &StructUi) -> Vec<El> {
         };
         out.push(verdict(text, tone(j.used)));
     }
+    if ed.design.kind == engine_vehicles::craft::CraftKind::Plane {
+        out.push(heading("Pull-up test"));
+        out.push(El::button("Pull until it breaks", "vc.pull").class("chip"));
+        if let Some(j) = w.loads.weakest() {
+            let n = w.cases.get(w.case).map_or(1.0, |c| c.n.length());
+            let at = n * w.loads.safety_factor / j.used.max(1e-6);
+            out.push(row(
+                "Breaks at about",
+                format!("{at:.1} g ({})", j.name.to_lowercase()),
+            ));
+        }
+        out.push(caption(
+            "The test pilot starts fast and high and hauls the stick back. At the load where \
+             a joint's stress reaches its material's real strength (the safety factor over its \
+             limit), that part and everything on it come away in flight.",
+        ));
+    }
     out.push(heading("The most loaded joints"));
     out.push(El::new().paint("vc.struct_joints").with_style(|st| {
         st.size(engine_ui::pct(97.0), Val::Auto)

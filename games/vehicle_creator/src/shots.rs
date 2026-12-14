@@ -267,6 +267,13 @@ impl ShotPlan {
                 }
             }
         }
+        // `--build <material>`: the whole structure rebuilt in one material (as the
+        // Structure tab's material buttons do).
+        if let Some(id) = arg("--build") {
+            for (_, d) in designs.iter_mut() {
+                *d = engine_vehicles::craft::structure::built_in(d, id.trim());
+            }
+        }
         // `--steps 1,4,9`: the design built up part by part, the first N parts of it (parents
         // come before their children, so every step is a whole craft).
         if let Some(list) = arg("--steps") {
@@ -524,6 +531,21 @@ pub fn fly_shots(world: &mut World) {
             }
             if std::env::args().any(|a| a == "--jump") {
                 world.resource_mut::<crate::flight::Flight>().jump = true;
+            }
+            // `--air-speed <n>`: an air start's speed (an index into `AIR_SPEEDS`); `--pull`:
+            // the pull-up test (fast and high unless told otherwise).
+            if let Some(i) = arg("--air-speed").and_then(|a| a.parse().ok()) {
+                world.resource_mut::<crate::flight::Flight>().air_speed = i;
+            }
+            if std::env::args().any(|a| a == "--pull") {
+                let mut f = world.resource_mut::<crate::flight::Flight>();
+                f.pull = true;
+                if arg("--air").is_none() {
+                    f.air_start = 2;
+                }
+                if arg("--air-speed").is_none() {
+                    f.air_speed = 2;
+                }
             }
             crate::flight::start(world);
             let secs = fly_s.unwrap_or(5.0) as f64;

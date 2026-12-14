@@ -960,6 +960,21 @@ pub fn act(world: &mut World, action: &str) {
             f.jump &= !f.crash;
             return;
         }
+        if verb == "pull" {
+            // The pull-up test: fast and high, stick hauled back until something gives.
+            {
+                let mut f = world.resource_mut::<crate::flight::Flight>();
+                f.pull = true;
+                f.crash = false;
+                f.jump = false;
+                f.air_start = 2;
+                f.air_speed = 2;
+            }
+            if !world.resource::<crate::flight::Flight>().active() {
+                crate::flight::toggle(world);
+            }
+            return;
+        }
         if verb == "jump" {
             let mut f = world.resource_mut::<crate::flight::Flight>();
             f.jump = !f.jump;

@@ -13,6 +13,7 @@
 //! shoots each design `--fly-s <seconds>` into a test flight (`--air 2` starts aircraft
 //! 600 m up).
 
+mod breakup;
 mod comms;
 mod cutaway;
 mod editor;
@@ -71,6 +72,7 @@ fn main() {
             Update,
             (
                 flight::pilot,
+                breakup::breakup,
                 flight::road_system,
                 flight::force_arrows,
                 editor::rebuild,

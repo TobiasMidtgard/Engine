@@ -68,6 +68,11 @@ pub struct Flight {
     pub car: Vec<String>,
     /// What the last test drive wore and broke, kept after it ends.
     pub report: Vec<String>,
+    /// A pull-up test: started fast and high, the test pilot hauls the stick back until
+    /// something gives ([`crate::breakup`]).
+    pub pull: bool,
+    /// The load factor the airframe broke at, if it has.
+    pub broke: Option<f32>,
 }
 
 /// Test roads: name, wetness, standing water (m), snow (m), air temperature (°C).
@@ -118,9 +123,17 @@ pub fn toggle(world: &mut World) {
 }
 
 pub fn start(world: &mut World) {
-    let (manual, air_start, air_speed, road, crash, jump) = {
+    let (manual, air_start, air_speed, road, crash, jump, pull) = {
         let f = world.resource::<Flight>();
-        (f.manual, f.air_start, f.air_speed, f.road, f.crash, f.jump)
+        (
+            f.manual,
+            f.air_start,
+            f.air_speed,
+            f.road,
+            f.crash,
+            f.jump,
+            f.pull,
+        )
     };
     let (design, lift, stall) = {
         let e = world.resource::<Editor>();
@@ -231,8 +244,12 @@ pub fn start(world: &mut World) {
         barrier,
         car: Vec::new(),
         report: Vec::new(),
+        pull: pull && design.kind == CraftKind::Plane,
+        broke: None,
     };
-    let what = if crash {
+    let what = if pull && design.kind == CraftKind::Plane {
+        "pull-up test: the stick hauled back until something gives"
+    } else if crash {
         "crash test into a concrete barrier"
     } else if jump {
         "jump test over a dirt kicker"
@@ -451,10 +468,24 @@ pub fn stop(world: &mut World) {
             em.despawn();
         }
     }
-    let (manual, air_start, air_speed, road, crash, jump) = {
+    let (manual, air_start, air_speed, road, crash, jump, pull, kept) = {
         let f = world.resource::<Flight>();
-        (f.manual, f.air_start, f.air_speed, f.road, f.crash, f.jump)
+        (
+            f.manual,
+            f.air_start,
+            f.air_speed,
+            f.road,
+            f.crash,
+            f.jump,
+            f.pull,
+            f.report.clone(),
+        )
     };
+    let mut report = report;
+    if report.is_empty() {
+        // An aircraft's report: what broke in the air.
+        report = kept;
+    }
     *world.resource_mut::<Flight>() = Flight {
         manual,
         air_start,
@@ -462,6 +493,7 @@ pub fn stop(world: &mut World) {
         road,
         crash,
         jump,
+        pull,
         report,
         ..Flight::default()
     };
@@ -732,6 +764,17 @@ pub fn pilot(
                     // Hold about the start speed: an afterburner would run away with it.
                     let set = flight.air_v.max(1.0);
                     c.throttle = (0.5 + (set - v) * 0.05).clamp(0.05, 0.9);
+                }
+                if flight.pull {
+                    if flight.broke.is_some() {
+                        // Nothing left to fly with.
+                        c.throttle = 0.0;
+                        c.pitch = 0.0;
+                    } else if t > 1.0 {
+                        // Haul the stick back over a second and a half, and hold it there.
+                        c.pitch = ((t - 1.0) / 1.5).min(1.0);
+                        c.throttle = 1.0;
+                    }
                 }
             }
             CraftKind::Airship => match antigravity {
@@ -1374,6 +1417,61 @@ mod tests {
             "not floating: y {y:.2}, {v:.2} m/s"
         );
         assert!(up > 0.9, "capsized: up {up:.2}");
+    }
+
+    /// Pull-up test: an airliner rebuilt in steel, started fast and high with the stick
+    /// hauled back, breaks its wings off in the pull and loses their lift; the aluminium
+    /// one pulls as hard and holds.
+    #[test]
+    fn a_steel_airliner_pulled_hard_loses_its_wings() {
+        let pull = |steel: bool| {
+            let mut app = app();
+            let mut ed = Editor::new("twin_jet");
+            if steel {
+                ed.edit(|d| *d = craft::structure::built_in(d, "ss304l"));
+            }
+            let stall = ed.stats.number("stall_mps").unwrap_or(60.0);
+            let v = stall * AIR_SPEEDS[2].0;
+            let at = ground::start_of(&ed.design).as_dvec3() + DVec3::Y * 600.0;
+            let body = {
+                let mut commands = app.world.commands();
+                craft::compile::spawn(&mut commands, &ed.design, Transform::from_translation(at))
+            };
+            app.world.flush();
+            app.world.entity_mut(body).insert(Velocity {
+                linear: Vec3::NEG_Z * v,
+                angular: Vec3::ZERO,
+            });
+            app.insert_resource(ed);
+            app.insert_resource(Flight {
+                body: Some(body),
+                kind: CraftKind::Plane,
+                rotated: true,
+                rotate_at: stall * 1.15,
+                hold_y: Some(at.y),
+                air_v: v,
+                pull: true,
+                ..Default::default()
+            });
+            app.add_systems(Update, (pilot, crate::breakup::breakup).chain());
+            step(&mut app, 7.0, |_| {});
+            let f = app.world.resource::<Flight>();
+            let gone = app
+                .world
+                .get::<engine_vehicles::Aircraft>(body)
+                .map_or(0, |a| a.surfaces.iter().filter(|s| s.span < 1e-3).count());
+            println!(
+                "steel {steel}: broke at {:?} g, {gone} surfaces gone",
+                f.broke
+            );
+            (f.broke, gone)
+        };
+        let (broke, gone) = pull(true);
+        let g = broke.expect("the steel wings held");
+        assert!(g > 2.0 && g < 5.0, "broke at {g:.1} g");
+        assert!(gone >= 2, "only {gone} surfaces lost");
+        let (held, _) = pull(false);
+        assert!(held.is_none(), "the aluminium airliner broke at {held:?} g");
     }
 
     /// The floatplane starts on the basin and rides level on its pontoons, its propeller
