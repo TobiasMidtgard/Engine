@@ -171,6 +171,34 @@
     },
     {
       "center": [
+        114.0,
+        -262.0
+      ],
+      "half": [
+        19.0,
+        22.0
+      ],
+      "id": "hollowfang_den",
+      "kind": "cave",
+      "name": "Hollowfang Den",
+      "yaw_deg": 0.0
+    },
+    {
+      "center": [
+        168.0,
+        -260.0
+      ],
+      "half": [
+        18.0,
+        24.0
+      ],
+      "id": "smugglers_cut",
+      "kind": "cave",
+      "name": "The Smugglers' Cut",
+      "yaw_deg": 90.0
+    },
+    {
+      "center": [
         -73.868,
         69.016
       ],

@@ -419,9 +419,18 @@ pub fn read_tracks(world: &mut World, mut every: Local<u32>) {
     });
     let said = world.resource::<Shown>().reading;
     if crouched && !said {
-        let line =
-            reading_line(&prints, now).unwrap_or_else(|| "No tracks you can read here".into());
-        toast::notify(world, ToastKind::Info, "ui_search", "Tracks", &line, 4.5);
+        // Indoors (a cellar, a barrow) there is no ground to read: say only what is there.
+        let at = world.get::<Transform>(h).map(|t| t.translation);
+        let indoors = at.is_some_and(|p| {
+            world
+                .get_resource::<engine::world::interior::Indoors>()
+                .is_some_and(|i| i.room_at(p).is_some())
+        });
+        let line = reading_line(&prints, now)
+            .or_else(|| (!indoors).then(|| "No tracks you can read here".to_string()));
+        if let Some(line) = line {
+            toast::notify(world, ToastKind::Info, "ui_search", "Tracks", &line, 4.5);
+        }
         world.resource_mut::<Shown>().reading = true;
     } else if !crouched && said {
         world.resource_mut::<Shown>().reading = false;

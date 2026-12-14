@@ -188,6 +188,25 @@ impl RpgRecords {
         r.festivals = typed(records, "festival", &mut r.problems);
         r.preserves = typed(records, "preserve", &mut r.problems);
         r.dungeons = typed(records, "dungeon", &mut r.problems);
+        // A dungeon with its own levels and no zone record makes its zone (named by its id).
+        for d in r.dungeons.values_mut() {
+            if d.zone.is_empty() {
+                d.zone = d.id.clone();
+            }
+            if let Some(levels) = d.levels {
+                r.zones
+                    .entry(d.zone.clone())
+                    .or_insert_with(|| crate::foes::ZoneDef {
+                        id: d.zone.clone(),
+                        name: d.name.clone(),
+                        kind: "dungeon".into(),
+                        levels,
+                        region: None,
+                        boss: (!d.boss.is_empty()).then(|| d.boss.clone()),
+                        page: d.page.clone(),
+                    });
+            }
+        }
         let mut order: Vec<(i64, String)> = records
             .of_kind("skill")
             .map(|rec| {
@@ -201,6 +220,88 @@ impl RpgRecords {
         let problems = r.check();
         r.problems.extend(problems);
         r
+    }
+
+    /// A dungeon's cave and what it holds: chambers named once, passages between chambers it
+    /// has (or out, with a mouth), and its foes, chests, lights and traps in chambers it has.
+    fn check_dungeon_places(&self, d: &crate::dungeons::DungeonDef) -> Vec<String> {
+        let mut out = Vec::new();
+        let chambers: Vec<&str> = d
+            .cave
+            .iter()
+            .flat_map(|c| c.chambers.iter().map(|c| c.id.as_str()))
+            .collect();
+        let known = |id: &str| chambers.contains(&id);
+        if let Some(cave) = &d.cave {
+            for (i, c) in cave.chambers.iter().enumerate() {
+                if c.id.is_empty() || chambers[..i].contains(&c.id.as_str()) {
+                    out.push(format!(
+                        "dungeon '{}': chamber '{}' named twice",
+                        d.id, c.id
+                    ));
+                }
+                if c.size.iter().any(|s| *s < 1.0) || c.height < 1.8 {
+                    out.push(format!("dungeon '{}': chamber '{}' too small", d.id, c.id));
+                }
+            }
+            for p in &cave.passages {
+                if !known(&p.from) {
+                    out.push(format!("dungeon '{}': passage from '{}'", d.id, p.from));
+                }
+                if p.is_mouth() {
+                    if p.out.is_none() {
+                        out.push(format!(
+                            "dungeon '{}': a mouth from '{}' with no out",
+                            d.id, p.from
+                        ));
+                    }
+                } else if !p.is_shaft() && !known(&p.to) {
+                    out.push(format!("dungeon '{}': passage to '{}'", d.id, p.to));
+                }
+                if !p.is_shaft() && (p.width < 1.0 || p.height < 1.4) {
+                    out.push(format!(
+                        "dungeon '{}': passage '{}'-'{}' too tight",
+                        d.id, p.from, p.to
+                    ));
+                }
+            }
+            if !cave.passages.iter().any(|p| p.is_mouth()) {
+                out.push(format!("dungeon '{}': a cave with no way in", d.id));
+            }
+        }
+        if d.cave.is_none() {
+            return out;
+        }
+        for f in &d.foes {
+            if !self.foes.contains_key(&f.foe) {
+                out.push(format!("dungeon '{}': no foe '{}'", d.id, f.foe));
+            }
+            if !known(&f.at) {
+                out.push(format!("dungeon '{}': foes in no chamber '{}'", d.id, f.at));
+            }
+        }
+        for c in &d.chests {
+            if !self.loot.contains_key(&c.loot) {
+                out.push(format!("dungeon '{}': no loot list '{}'", d.id, c.loot));
+            }
+            if !known(&c.at) {
+                out.push(format!(
+                    "dungeon '{}': a chest in no chamber '{}'",
+                    d.id, c.at
+                ));
+            }
+        }
+        for at in d
+            .lights
+            .iter()
+            .map(|l| &l.at)
+            .chain(d.traps.iter().map(|t| &t.at))
+        {
+            if !known(at) {
+                out.push(format!("dungeon '{}': no chamber '{at}'", d.id));
+            }
+        }
+        out
     }
 
     /// Whether the engine's records hold this module's data (else the built-in records stand).
@@ -278,6 +379,7 @@ impl RpgRecords {
                     d.id, d.boss_chest
                 ));
             }
+            out.extend(Self::check_dungeon_places(self, d));
         }
         for u in self.home_upgrades.values() {
             if let Some(i) = &u.gives

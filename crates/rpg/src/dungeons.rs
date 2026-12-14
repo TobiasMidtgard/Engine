@@ -58,6 +58,168 @@ pub struct DungeonDef {
     /// What its boss says, by moment ("wake", "kneel", ...). STAND-IN text until the story is
     /// written.
     pub lines: BTreeMap<String, String>,
+    /// The levels its foes are met at, for a dungeon with no zone record of its own: the loader
+    /// makes its zone (named `zone`, or its id) from these.
+    pub levels: Option<[u32; 2]>,
+    /// A cave the game grows from chambers and passages (caves-rpg.md).
+    pub cave: Option<CaveDef>,
+    /// Who lives there: brought when the player first comes near, and again when it fills.
+    pub foes: Vec<DungeonFoe>,
+    /// Its chests, packs and crates (filled from their loot lists, and again when it fills).
+    pub chests: Vec<DungeonChest>,
+    /// Its fires and lamps.
+    pub lights: Vec<DungeonLight>,
+    pub traps: Vec<DungeonTrap>,
+}
+
+/// A cave, in the dungeon's own frame (m; +Y up, the origin on the ground at its middle):
+/// chambers joined by passages, carved out of a knoll of rock `cover` thick over the roofs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CaveDef {
+    pub chambers: Vec<Chamber>,
+    pub passages: Vec<Passage>,
+    /// Rock over the roofs, m.
+    pub cover: f32,
+    /// The rock's roughness and the knoll's lumps.
+    pub seed: u64,
+}
+
+impl Default for CaveDef {
+    fn default() -> Self {
+        Self {
+            chambers: Vec::new(),
+            passages: Vec::new(),
+            cover: 2.2,
+            seed: 1,
+        }
+    }
+}
+
+impl CaveDef {
+    pub fn chamber(&self, id: &str) -> Option<&Chamber> {
+        self.chambers.iter().find(|c| c.id == id)
+    }
+}
+
+/// A chamber: a hollow like an egg standing on its flat floor.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Chamber {
+    pub id: String,
+    /// The middle of its floor.
+    pub at: [f32; 3],
+    /// Its half width (x) and half depth (z) at the widest, m.
+    pub size: [f32; 2],
+    /// Floor to roof, m.
+    pub height: f32,
+}
+
+impl Default for Chamber {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            at: [0.0; 3],
+            size: [4.0, 4.0],
+            height: 3.6,
+        }
+    }
+}
+
+/// A passage between two chambers (or out to the open: `to` "out", ending at `out`; or a
+/// crack up to the sky over a chamber: `to` "sky"), along its floor through the `via` points.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Passage {
+    pub from: String,
+    pub to: String,
+    pub via: Vec<[f32; 3]>,
+    /// The mouth's floor outside the knoll, when `to` is "out".
+    pub out: Option<[f32; 3]>,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Default for Passage {
+    fn default() -> Self {
+        Self {
+            from: String::new(),
+            to: String::new(),
+            via: Vec::new(),
+            out: None,
+            width: 2.4,
+            height: 2.6,
+        }
+    }
+}
+
+impl Passage {
+    /// A way out to the open.
+    pub fn is_mouth(&self) -> bool {
+        self.to == "out"
+    }
+
+    /// A crack up through the roof to the sky (`to` "sky"): daylight comes down it.
+    pub fn is_shaft(&self) -> bool {
+        self.to == "sky"
+    }
+}
+
+/// Foes a dungeon holds, in one chamber.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DungeonFoe {
+    /// A `foe` record.
+    pub foe: String,
+    pub count: u32,
+    /// The chamber.
+    pub at: String,
+    /// What they are called (numbered after the first when more than one).
+    pub name: String,
+    /// Asleep (or lying up) until they hear the player.
+    pub sleeping: bool,
+    /// The dungeon's boss: beaten, it clears the dungeon.
+    pub boss: bool,
+}
+
+/// A container a dungeon holds.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DungeonChest {
+    pub name: String,
+    /// Its loot list.
+    pub loot: String,
+    pub at: String,
+    /// From the chamber's floor middle, m.
+    pub offset: [f32; 3],
+    /// "chest", "crate", "pack", "urn".
+    pub look: String,
+    /// The boss chest (one special item for sure).
+    pub boss: bool,
+}
+
+/// A fire or a lamp in a chamber.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DungeonLight {
+    pub at: String,
+    pub offset: [f32; 3],
+    /// "fire", "lantern", "candle", or "daylight" (a crack in the roof).
+    pub kind: String,
+}
+
+/// A trap in a chamber or passage end.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DungeonTrap {
+    pub at: String,
+    pub offset: [f32; 3],
+    /// "darts" (a plate), as [`Trap::kind`].
+    pub kind: String,
+    /// The Perception, times ten, that sees it (0: the default).
+    pub hide: i32,
+    /// Lockcraft's 0..100 to disarm it (0: the default).
+    pub difficulty: f32,
 }
 
 impl DungeonDef {

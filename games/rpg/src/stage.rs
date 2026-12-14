@@ -59,8 +59,9 @@ impl Default for Site {
 /// The ground the farm builds over, as rectangles in its own frame (center x z, half size x z,
 /// yaw as `Quat::from_rotation_y`): the farmhouse, the shed, the well, the two paths and the
 /// vegetable rows, the sheepfold, the tavern, Halfbell, the Burnt Mill, the old paddock's
-/// plot and the Barrows of Ruthven. No grass grows through them in the Valley.
-pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 12] = [
+/// plot, the Barrows of Ruthven and the caves' knolls. No grass grows through them in the
+/// Valley.
+pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 14] = [
     ([-8.0, -9.0], [4.5, 3.5], 0.0),
     ([9.0, -8.0], [3.2, 2.7], 0.0),
     ([4.0, 0.5], [1.2, 1.2], 0.0),
@@ -100,7 +101,19 @@ pub const BUILT_OVER: [([f64; 2], [f64; 2], f64); 12] = [
         crate::barrow::BARROW_HALF,
         0.0,
     ),
+    // The caves' knolls (`cave`).
+    cave_over(0),
+    cave_over(1),
 ];
+
+const fn cave_over(i: usize) -> ([f64; 2], [f64; 2], f64) {
+    let s = crate::cave::CAVES[i];
+    (
+        [s.at.x, s.at.z],
+        s.half,
+        s.yaw_deg * (std::f64::consts::PI / 180.0),
+    )
+}
 
 /// Everything the game builds over (the farm's [`BUILT_OVER`] and the West End's), as the
 /// Valley's ground takes it: middle (x, z), half size (x, z), yaw (radians), farm frame.
@@ -117,7 +130,7 @@ pub fn built_over() -> Vec<([f64; 2], [f64; 2], f64)> {
 }
 
 /// What each of [`BUILT_OVER`] is, in order: an id, a name for maps, and its kind.
-pub const BUILT_NAMES: [(&str, &str, &str); 12] = [
+pub const BUILT_NAMES: [(&str, &str, &str); 14] = [
     ("farmhouse", "Farmhouse", "building"),
     ("shed", "Shed", "building"),
     ("well", "Well", "well"),
@@ -130,6 +143,8 @@ pub const BUILT_NAMES: [(&str, &str, &str); 12] = [
     ("burnt_mill", "The Burnt Mill", "compound"),
     ("old_paddock", "The old paddock", "plot"),
     ("barrows_of_ruthven", "The Barrows of Ruthven", "mound"),
+    ("hollowfang_den", "Hollowfang Den", "cave"),
+    ("smugglers_cut", "The Smugglers' Cut", "cave"),
 ];
 
 /// The footprints of what the game builds, in the world at `site`, for maps (the editor's
@@ -1141,6 +1156,7 @@ pub fn build(world: &mut World) {
     crate::halfbell::build(world);
     crate::mill::build(world);
     crate::barrow::build(world);
+    crate::cave::build(world);
     crate::village::build(world);
 }
 

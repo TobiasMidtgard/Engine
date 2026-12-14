@@ -1049,6 +1049,153 @@
      "chance": 0.5
     }
    ]
+  },
+  {
+   "id": "shepherds_last_pack",
+   "use_all": true,
+   "entries": [
+    {
+     "level": 1,
+     "item": "shepherds_crook"
+    },
+    {
+     "level": 1,
+     "list": "coins_poor"
+    },
+    {
+     "level": 1,
+     "item": "trail_bread",
+     "count": [
+      0,
+      2
+     ]
+    },
+    {
+     "level": 1,
+     "item": "bandage",
+     "count": [
+      1,
+      2
+     ]
+    },
+    {
+     "level": 1,
+     "item": "healing_potion",
+     "count": [
+      1,
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "id": "den_leavings",
+   "use_all": true,
+   "entries": [
+    {
+     "level": 1,
+     "item": "bone",
+     "count": [
+      2,
+      5
+     ]
+    },
+    {
+     "level": 1,
+     "list": "coins_poor"
+    },
+    {
+     "level": 1,
+     "item": "wolf_fangs",
+     "count": [
+      0,
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "id": "smugglers_crate",
+   "entries": [
+    {
+     "level": 1,
+     "item": "wine",
+     "count": [
+      2,
+      5
+     ]
+    },
+    {
+     "level": 1,
+     "item": "sea_salt",
+     "count": [
+      2,
+      6
+     ]
+    },
+    {
+     "level": 1,
+     "item": "cloth",
+     "count": [
+      1,
+      4
+     ]
+    },
+    {
+     "level": 4,
+     "item": "night_silk",
+     "count": [
+      1,
+      2
+     ]
+    },
+    {
+     "level": 1,
+     "item": "coil_of_rope",
+     "count": [
+      1,
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "id": "smugglers_strongbox",
+   "use_all": true,
+   "entries": [
+    {
+     "level": 1,
+     "item": "chit",
+     "count": [
+      60,
+      140
+     ]
+    },
+    {
+     "level": 1,
+     "item": "silver",
+     "count": [
+      2,
+      5
+     ]
+    },
+    {
+     "level": 1,
+     "item": "dark_lantern"
+    },
+    {
+     "level": 1,
+     "item": "lockpicks",
+     "count": [
+      2,
+      4
+     ]
+    },
+    {
+     "level": 1,
+     "list": "weapon_common"
+    }
+   ]
   }
  ]
 }

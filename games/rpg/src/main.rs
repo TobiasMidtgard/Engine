@@ -36,6 +36,7 @@ mod arena;
 mod barrow;
 mod beds;
 mod builder;
+mod cave;
 mod craft;
 mod doors;
 mod down;
@@ -312,6 +313,7 @@ fn main() {
     arena::register(&mut app);
     mill::register(&mut app);
     barrow::register(&mut app);
+    cave::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);
     notices::register(&mut app);

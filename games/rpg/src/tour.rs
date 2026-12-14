@@ -2307,7 +2307,147 @@ fn steps() -> Vec<Step> {
             frames: 50,
             check: None,
         },
+        Step {
+            name: "140_den_knoll",
+            // Ten in the morning east of the sheepfold: Hollowfang Den, a knoll of rock and turf
+            // with the wolves' mouth under its brow, grown from its record.
+            enter: |w| {
+                begin_as(w, "valley_hand", "nothing");
+                to_hour(w, 10.0);
+                barrow_quiet(w);
+                at_cave(w, 0, "", [2.5, 0.0, 9.0], [-0.2, 0.0, -1.0], 7.5, -0.02);
+                do_soon(w, 3, calm_needs);
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "141_den_throat",
+            // In the mouth, the daylight behind: the throat, the crawl going on low into the
+            // dark.
+            enter: |w| {
+                at_cave(
+                    w,
+                    0,
+                    "throat",
+                    [0.6, 0.0, 1.6],
+                    [-0.45, 0.0, -0.9],
+                    2.4,
+                    -0.1,
+                );
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "142_den_bonepit",
+            // The bone pit, crouched: daylight down the crack in its roof on the bones, the
+            // wolves lying up.
+            enter: |w| {
+                at_cave(
+                    w,
+                    0,
+                    "bonepit",
+                    [3.2, 0.0, 2.4],
+                    [-0.8, 0.0, -0.6],
+                    2.6,
+                    -0.12,
+                );
+                crouch_soon(w);
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "143_den_mother",
+            // The den mother's bed at the back, the dead shepherd's pack by the wall.
+            enter: |w| {
+                at_cave(w, 0, "bed", [-2.2, 0.0, 2.4], [0.55, 0.0, -0.84], 2.4, -0.1);
+                crouch_soon(w);
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "144_cut_mouth",
+            // Half past six: the Smugglers' Cut, its lantern glowing in the mouth.
+            enter: |w| {
+                crouch(w, false);
+                to_hour(w, 18.5);
+                at_cave(w, 1, "", [-3.0, 0.0, 9.5], [0.25, 0.0, -1.0], 7.0, -0.03);
+                do_soon(w, 3, calm_needs);
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "145_cut_store",
+            // The store: crates and casks of untaxed goods by lantern light.
+            enter: |w| {
+                at_cave(
+                    w,
+                    1,
+                    "store",
+                    [2.8, 0.0, 2.2],
+                    [-0.8, 0.0, -0.5],
+                    2.6,
+                    -0.12,
+                );
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "146_cut_den",
+            // Hask Coldwater's den at the back: his fire, his strongbox.
+            enter: |w| {
+                at_cave(w, 1, "den", [-2.4, 0.0, 2.0], [0.7, 0.0, -0.7], 2.6, -0.1);
+            },
+            frames: 44,
+            check: None,
+        },
     ]
+}
+
+/// The player in cave `i`'s frame (`crate::cave::CAVES`, seated), at `chamber`'s floor middle
+/// plus `local` (or the main mouth's outer end for ""), facing `dir` (the cave's frame).
+fn at_cave(
+    w: &mut World,
+    i: usize,
+    chamber: &str,
+    local: [f32; 3],
+    dir: [f32; 3],
+    boom: f32,
+    pitch: f32,
+) {
+    close_menus(w);
+    let s = crate::cave::CAVES[i];
+    let cave = w
+        .get_resource::<engine_rpg::RpgRecords>()
+        .and_then(|r| r.dungeons.get(s.id).and_then(|d| d.cave.clone()));
+    let Some(cave) = cave else { return };
+    let base = if chamber.is_empty() {
+        cave.passages
+            .iter()
+            .find_map(|p| p.out.filter(|_| p.is_mouth()))
+            .map_or(Vec3::ZERO, Vec3::from_array)
+    } else {
+        cave.chamber(chamber)
+            .map_or(Vec3::ZERO, |c| Vec3::from_array(c.at))
+    };
+    let mut at = crate::cave::point(w, &s, base + Vec3::from_array(local) + Vec3::Y * 0.06);
+    // Outside, on the ground itself (the frame is lifted with the cave's floors).
+    if chamber.is_empty()
+        && let Some(g) = w
+            .get_resource::<engine::world::Ground>()
+            .and_then(|g| g.0.height(DVec3::new(at.x, 1000.0, at.z)))
+    {
+        at.y = g;
+    }
+    let turn = Quat::from_rotation_y((s.yaw_deg as f32).to_radians());
+    let site = *w.resource::<stage::Site>();
+    let dir = turn * Vec3::from_array(dir);
+    at_place_pitched(w, at - site.origin, [0.0; 3], dir.to_array(), boom, pitch);
 }
 
 /// The player in the barrow's frame (`crate::barrow`, on its seated ground), facing `dir`, the

@@ -597,8 +597,93 @@ pub fn register(app: &mut App) {
             let killed = kill(world, e, cause);
             Ok(json!({"entity": e.to_bits(), "already": !killed}))
         },
+    )
+    .register_api(
+        "game.side",
+        "Puts people on a side, which decides who fights whom on sight: who (a name, a name \
+         ending in * for everyone whose name starts so, a person id, or an entity id), side: \
+         \"player\" (yours: they never turn on you, and your foes are theirs), \"enemy\", \
+         \"rival\", a number, or \"none\" (nobody fights them on sight, nor they anyone). You \
+         are on \"player\". Spawn someone who talks before a fight (wardens at a trough, a \
+         chief who gives up) as \"none\", and turn them when the talking stops. Returns {who: \
+         [ids], side}.",
+        r#"{"who": "Grey coat*", "side": "rival"}"#,
+        |world, args: Value| {
+            let side = match args.get("side") {
+                Some(Value::Number(n)) => Some(Faction(n.as_u64().unwrap_or(0) as u32)),
+                Some(Value::String(s)) => match s.as_str() {
+                    "player" => Some(Faction::PLAYER),
+                    "enemy" => Some(Faction::ENEMY),
+                    "rival" => Some(Faction::RIVAL),
+                    "none" => None,
+                    other => return Err(format!("no side {other:?}")),
+                },
+                _ => return Err("side: player, enemy, rival, a number or none".into()),
+            };
+            let who = sided(world, args.get("who").ok_or("who: a name, name*, or id")?)?;
+            for &e in &who {
+                match side {
+                    Some(f) => world.entity_mut(e).insert(f),
+                    None => world.entity_mut(e).remove::<Faction>(),
+                };
+            }
+            let ids: Vec<u64> = who.iter().map(|e| e.to_bits()).collect();
+            Ok(json!({"who": ids, "side": args["side"]}))
+        },
     );
-    app.add_systems(Update, (keep_fallen_down, rank_detail));
+    app.add_systems(Update, (keep_fallen_down, rank_detail, struck_fight_back));
+}
+
+/// Someone armed and on no side whom the hero strikes turns on him: a warden walking with
+/// him, a chief who gave up, a guard. They take the rival side, which fights the player's.
+pub fn struck_fight_back(
+    world: &mut World,
+    mut hits: Local<bevy_ecs::message::MessageCursor<engine::world::DamageEvent>>,
+) {
+    let struck: Vec<(Entity, Option<Entity>)> = world
+        .get_resource::<bevy_ecs::message::Messages<engine::world::DamageEvent>>()
+        .map(|m| hits.read(m).map(|d| (d.target, d.source)).collect())
+        .unwrap_or_default();
+    if struck.is_empty() {
+        return;
+    }
+    let Some(h) = crate::flow::hero(world) else {
+        return;
+    };
+    for (e, by) in struck {
+        if by == Some(h)
+            && world.get_entity(e).is_ok()
+            && world.get::<Faction>(e).is_none()
+            && world.get::<engine_npc::NpcWeapon>(e).is_some()
+            && world.get::<Fallen>(e).is_none()
+        {
+            world.entity_mut(e).insert(Faction::RIVAL);
+        }
+    }
+}
+
+/// The people `who` names for [`game.side`]: an id, a name, a person id, or `name*` for all
+/// whose name starts so.
+fn sided(world: &mut World, who: &Value) -> Result<Vec<Entity>, String> {
+    if let Some(prefix) = who.as_str().and_then(|s| s.strip_suffix('*')) {
+        let mut q = world.query::<(Entity, &Name)>();
+        let all: Vec<Entity> = q
+            .iter(world)
+            .filter(|(_, n)| n.as_str().starts_with(prefix))
+            .map(|(e, _)| e)
+            .collect();
+        return if all.is_empty() {
+            Err(format!("nobody's name starts with {prefix:?}"))
+        } else {
+            Ok(all)
+        };
+    }
+    if let Some(name) = who.as_str()
+        && let Some(e) = crate::flow::find_person(world, name)
+    {
+        return Ok(vec![e]);
+    }
+    engine::core::registry::resolve_entity(world, who).map(|e| vec![e])
 }
 
 /// How near the camera (m) someone comes into close-up and leaves it, and how many at most;

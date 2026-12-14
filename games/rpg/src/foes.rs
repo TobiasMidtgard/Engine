@@ -88,6 +88,11 @@ pub fn zone_at(site: &Site, at: DVec3) -> &'static str {
     if inside(crate::barrow::BARROW, crate::barrow::BARROW_ZONE_HALF, 0.0) {
         return crate::barrow::ID;
     }
+    for c in crate::cave::CAVES {
+        if inside(c.at, c.half, c.yaw_deg.to_radians()) {
+            return c.id;
+        }
+    }
     "valley"
 }
 

@@ -1,6 +1,6 @@
 {
  "kind": "dungeon",
- "about": "Dungeons (engine-design/rpg-gap-plan/dungeons-rpg.md, the wiki's world/dungeons pages): each one's zone (the levels of what lives there, fixed on the first visit), its boss, the boss chest's loot list (one special item for sure), whose its goods are (taking them is theft), and how many game days away before it fills again (10 by default, 30 once cleared; Skyrim's rule). The Barrows of Ruthven stand on a STAND-IN site in the Valley until the Tollands are built. A boss's lines are STAND-IN text until the story is written.",
+ "about": "Dungeons (engine-design/rpg-gap-plan/dungeons-rpg.md, the wiki's world/dungeons pages): each one's zone (the levels of what lives there, fixed on the first visit), its boss, the boss chest's loot list (one special item for sure), whose its goods are (taking them is theft), and how many game days away before it fills again (10 by default, 30 once cleared; Skyrim's rule). The Barrows of Ruthven stand on a STAND-IN site in the Valley until the Tollands are built. A boss's lines are STAND-IN text until the story is written. A dungeon can carry a cave (chambers and passages, in its own frame: m, +Y up, +Z toward its mouth) that the game carves out of a knoll of rock, and what it holds: foes, chests, lights and traps by chamber (engine-design/rpg-gap-plan/caves-rpg.md). Hollowfang Den and the Smugglers' Cut are STAND-IN minor dungeons of the Valley.",
  "records": [
   {
    "id": "barrows_of_ruthven",
@@ -22,6 +22,422 @@
     "crown": "The king takes the crown in both hands and sets it on his head. \"At last.\" He goes back to his seat, and the barrow is still.",
     "slain": "The Barrow King falls, and the cold light goes out of the barrow."
    }
+  },
+  {
+   "id": "hollowfang_den",
+   "name": "Hollowfang Den",
+   "levels": [
+    2,
+    6
+   ],
+   "boss": "wolf_pack_leader",
+   "boss_chest": "shepherds_last_pack",
+   "owner": "",
+   "page": "",
+   "cave": {
+    "cover": 2.4,
+    "seed": 31,
+    "chambers": [
+     {
+      "id": "throat",
+      "at": [
+       0.0,
+       0.3,
+       8.5
+      ],
+      "size": [
+       2.8,
+       2.6
+      ],
+      "height": 3.2
+     },
+     {
+      "id": "bonepit",
+      "at": [
+       -4.5,
+       0.9,
+       0.5
+      ],
+      "size": [
+       5.0,
+       4.0
+      ],
+      "height": 4.4
+     },
+     {
+      "id": "nook",
+      "at": [
+       -10.5,
+       1.1,
+       -3.5
+      ],
+      "size": [
+       2.4,
+       2.2
+      ],
+      "height": 2.6
+     },
+     {
+      "id": "bed",
+      "at": [
+       2.5,
+       1.4,
+       -7.0
+      ],
+      "size": [
+       4.4,
+       3.8
+      ],
+      "height": 4.0
+     }
+    ],
+    "passages": [
+     {
+      "from": "throat",
+      "to": "out",
+      "out": [
+       0.5,
+       0.0,
+       17.5
+      ],
+      "width": 3.0,
+      "height": 3.2
+     },
+     {
+      "from": "throat",
+      "to": "bonepit",
+      "via": [
+       [
+        -2.4,
+        0.55,
+        4.6
+       ]
+      ],
+      "width": 1.7,
+      "height": 1.75
+     },
+     {
+      "from": "bonepit",
+      "to": "nook",
+      "width": 1.6,
+      "height": 1.9
+     },
+     {
+      "from": "bonepit",
+      "to": "bed",
+      "via": [
+       [
+        -0.8,
+        1.15,
+        -4.4
+       ]
+      ],
+      "width": 2.4,
+      "height": 2.6
+     },
+     {
+      "from": "bonepit",
+      "to": "sky",
+      "width": 1.3,
+      "height": 1.3
+     }
+    ]
+   },
+   "foes": [
+    {
+     "foe": "wolf",
+     "count": 2,
+     "at": "bonepit",
+     "name": "Hollowfang wolf",
+     "sleeping": true
+    },
+    {
+     "foe": "wolf",
+     "count": 1,
+     "at": "bed",
+     "name": "Hollowfang wolf",
+     "sleeping": true
+    },
+    {
+     "foe": "wolf_pack_leader",
+     "count": 1,
+     "at": "bed",
+     "name": "The den mother",
+     "sleeping": true,
+     "boss": true
+    }
+   ],
+   "chests": [
+    {
+     "name": "A dead shepherd's pack",
+     "loot": "shepherds_last_pack",
+     "at": "bed",
+     "offset": [
+      2.6,
+      0.0,
+      -1.2
+     ],
+     "look": "pack",
+     "boss": true
+    },
+    {
+     "name": "A gnawed satchel",
+     "loot": "den_leavings",
+     "at": "nook",
+     "offset": [
+      0.5,
+      0.0,
+      -0.4
+     ],
+     "look": "pack"
+    }
+   ],
+   "lights": [
+    {
+     "at": "bonepit",
+     "offset": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "kind": "daylight"
+    }
+   ],
+   "traps": []
+  },
+  {
+   "id": "smugglers_cut",
+   "name": "The Smugglers' Cut",
+   "levels": [
+    4,
+    10
+   ],
+   "boss": "river_pirate",
+   "boss_chest": "smugglers_strongbox",
+   "owner": "",
+   "page": "",
+   "cave": {
+    "cover": 2.6,
+    "seed": 57,
+    "chambers": [
+     {
+      "id": "landing",
+      "at": [
+       0.0,
+       0.2,
+       9.0
+      ],
+      "size": [
+       3.6,
+       3.0
+      ],
+      "height": 3.4
+     },
+     {
+      "id": "store",
+      "at": [
+       -5.5,
+       0.6,
+       1.5
+      ],
+      "size": [
+       4.6,
+       3.6
+      ],
+      "height": 3.8
+     },
+     {
+      "id": "den",
+      "at": [
+       3.5,
+       1.2,
+       -5.5
+      ],
+      "size": [
+       4.0,
+       3.4
+      ],
+      "height": 3.6
+     },
+     {
+      "id": "chimney",
+      "at": [
+       -3.0,
+       1.6,
+       -9.5
+      ],
+      "size": [
+       2.0,
+       2.0
+      ],
+      "height": 3.0
+     }
+    ],
+    "passages": [
+     {
+      "from": "landing",
+      "to": "out",
+      "out": [
+       0.0,
+       0.0,
+       18.5
+      ],
+      "width": 3.4,
+      "height": 3.4
+     },
+     {
+      "from": "landing",
+      "to": "store",
+      "via": [
+       [
+        -3.0,
+        0.4,
+        5.6
+       ]
+      ],
+      "width": 2.6,
+      "height": 2.8
+     },
+     {
+      "from": "store",
+      "to": "den",
+      "via": [
+       [
+        0.0,
+        0.9,
+        -2.5
+       ]
+      ],
+      "width": 2.4,
+      "height": 2.6
+     },
+     {
+      "from": "den",
+      "to": "chimney",
+      "width": 1.8,
+      "height": 2.2
+     },
+     {
+      "from": "chimney",
+      "to": "out",
+      "out": [
+       -6.5,
+       0.0,
+       -18.5
+      ],
+      "width": 1.8,
+      "height": 2.2
+     }
+    ]
+   },
+   "foes": [
+    {
+     "foe": "smuggler",
+     "count": 2,
+     "at": "store",
+     "name": "Smuggler"
+    },
+    {
+     "foe": "smuggler",
+     "count": 1,
+     "at": "den",
+     "name": "Smuggler"
+    },
+    {
+     "foe": "river_pirate",
+     "count": 1,
+     "at": "den",
+     "name": "Hask Coldwater",
+     "boss": true
+    }
+   ],
+   "chests": [
+    {
+     "name": "Smugglers' crate",
+     "loot": "smugglers_crate",
+     "at": "landing",
+     "offset": [
+      2.2,
+      0.0,
+      -0.8
+     ],
+     "look": "crate"
+    },
+    {
+     "name": "Smugglers' crate",
+     "loot": "smugglers_crate",
+     "at": "store",
+     "offset": [
+      -2.6,
+      0.0,
+      -1.0
+     ],
+     "look": "crate"
+    },
+    {
+     "name": "Hask's strongbox",
+     "loot": "smugglers_strongbox",
+     "at": "den",
+     "offset": [
+      2.0,
+      0.0,
+      -1.4
+     ],
+     "look": "chest",
+     "boss": true
+    }
+   ],
+   "lights": [
+    {
+     "at": "landing",
+     "offset": [
+      -1.6,
+      0.0,
+      0.6
+     ],
+     "kind": "lantern"
+    },
+    {
+     "at": "store",
+     "offset": [
+      1.8,
+      0.0,
+      1.4
+     ],
+     "kind": "lantern"
+    },
+    {
+     "at": "store",
+     "offset": [
+      -1.4,
+      0.0,
+      -2.2
+     ],
+     "kind": "lantern"
+    },
+    {
+     "at": "den",
+     "offset": [
+      -0.6,
+      0.0,
+      0.4
+     ],
+     "kind": "fire"
+    }
+   ],
+   "traps": [
+    {
+     "at": "chimney",
+     "offset": [
+      0.0,
+      0.0,
+      0.8
+     ],
+     "kind": "darts",
+     "hide": 45,
+     "difficulty": 30
+    }
+   ]
   }
  ]
 }

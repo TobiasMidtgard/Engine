@@ -156,9 +156,14 @@ pub fn hero(world: &mut World) -> Option<Entity> {
 pub fn spawn_hero(world: &mut World, feet: DVec3) -> Result<Entity, String> {
     let e = play::start(world, Some(feet))?;
     // Kept in every save under one id, so a load finds this body again.
-    world
-        .entity_mut(e)
-        .insert((Hero, engine::world::Saved, saves::hero_id()));
+    // On the player's side, so the NPC module's people and beasts see the hero at all: foes
+    // fight him, prey run, a companion takes his side and his foes.
+    world.entity_mut(e).insert((
+        Hero,
+        engine::world::Saved,
+        saves::hero_id(),
+        engine::world::Faction::PLAYER,
+    ));
     if let Some(mut f) = world.get_mut::<engine_movement::combat::Fighter>(e) {
         // The rules own health: the HUD and the fighter show the rules' numbers.
         f.track_health = false;
