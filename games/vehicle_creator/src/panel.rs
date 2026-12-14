@@ -22,9 +22,20 @@ use crate::editor::Editor;
 use crate::sections::{self, MissionUi};
 use crate::tunnel::{self, TunnelLab};
 
-const TABS: [&str; 12] = [
-    "Parts", "Part", "Craft", "Systems", "Power", "Life", "Float", "Orbit", "Comms", "Mission",
-    "Entry", "Tunnel",
+const TABS: [&str; 13] = [
+    "Parts",
+    "Part",
+    "Craft",
+    "Systems",
+    "Structure",
+    "Power",
+    "Life",
+    "Float",
+    "Orbit",
+    "Comms",
+    "Mission",
+    "Entry",
+    "Tunnel",
 ];
 
 /// Race numbers offered in the Craft tab (0 = none).
@@ -60,6 +71,7 @@ pub struct CreatorUi {
     pub(crate) comms: crate::comms::CommsUi,
     pub(crate) life: crate::life::LifeUi,
     pub(crate) float: crate::float::FloatUi,
+    pub(crate) structure: crate::structure::StructUi,
     /// The Parts tab's search text, and whether keys type into it.
     pub search: String,
     pub typing: bool,
@@ -115,6 +127,7 @@ pub fn setup(world: &mut World) {
         comms: crate::comms::CommsUi::from_args(),
         life: crate::life::LifeUi::from_args(),
         float: crate::float::FloatUi::from_args(),
+        structure: crate::structure::StructUi::from_args(),
         search: arg("--search").unwrap_or_default(),
         typing: false,
         // The categories a new design most likely needs first.
@@ -305,6 +318,7 @@ fn left_content(ui: &CreatorUi, ed: &Editor, fl: (usize, usize), lab: &TunnelLab
         "Life" => out.extend(crate::life::section(ed, &ui.life)),
         "Float" => out.extend(crate::float::section(ed, &ui.float)),
         "Power" => out.extend(crate::power::section(ed)),
+        "Structure" => out.extend(crate::structure::section(ed, &ui.structure)),
         "Parts" => {
             out.extend(crate::partui::selection_bar(ed));
             out.extend(crate::partui::palette(ui));
@@ -1016,6 +1030,9 @@ pub fn act(world: &mut World, action: &str) {
             if TABS[tab] != "Power" {
                 world.resource_mut::<Editor>().set_wiring(false);
             }
+            if TABS[tab] != "Structure" {
+                world.resource_mut::<Editor>().set_stress(false);
+            }
             return;
         }
         if matches!(verb, "lmission" | "lfault") {
@@ -1044,6 +1061,22 @@ pub fn act(world: &mut World, action: &str) {
                 _ => {
                     let c: u8 = arg.parse().unwrap_or(0);
                     ed.edit(|d| d.power.conductor = c);
+                }
+            }
+            world.resource_mut::<CreatorUi>().refresh();
+            return;
+        }
+        if matches!(verb, "sload" | "sview" | "sbuild") {
+            match verb {
+                "sload" => {
+                    world.resource_mut::<CreatorUi>().structure.case = arg.parse().unwrap_or(0);
+                }
+                "sview" => world.resource_mut::<Editor>().set_stress(arg == "1"),
+                _ => {
+                    let id = arg.to_string();
+                    world
+                        .resource_mut::<Editor>()
+                        .edit(|d| *d = engine_vehicles::craft::structure::built_in(d, &id));
                 }
             }
             world.resource_mut::<CreatorUi>().refresh();

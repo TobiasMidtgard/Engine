@@ -44,6 +44,7 @@ pub mod presets;
 pub mod reentry;
 pub mod resolve;
 pub mod stats;
+pub mod structure;
 pub mod systems;
 pub mod tunnel;
 pub mod wiring;

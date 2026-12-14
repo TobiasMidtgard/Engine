@@ -58,6 +58,9 @@ pub struct Editor {
     pub cutaway: bool,
     /// The wiring view: the craft see-through, its cables drawn ([`crate::power`]).
     pub wiring: bool,
+    /// The stress camera: every part painted by how hard its joints work under the
+    /// Structure tab's load case ([`crate::structure`]).
+    pub stress: bool,
 }
 
 impl Editor {
@@ -90,6 +93,7 @@ impl Editor {
             thermal: None,
             cutaway: std::env::args().any(|a| a == "--cutaway"),
             wiring: std::env::args().any(|a| a == "--wiring"),
+            stress: std::env::args().any(|a| a == "--stress"),
         };
         e.focus_shape();
         e.refresh();
@@ -824,6 +828,14 @@ impl Editor {
         }
     }
 
+    /// Turn the stress camera on or off.
+    pub fn set_stress(&mut self, on: bool) {
+        if self.stress != on {
+            self.stress = on;
+            self.version += 1;
+        }
+    }
+
     /// Show the wiring through a see-through craft, or the craft again.
     pub fn set_wiring(&mut self, on: bool) {
         if self.wiring != on {
@@ -1040,7 +1052,7 @@ pub fn markers(
     if flying || editor.entry_view {
         return;
     }
-    if editor.show_nodes && !editor.wiring {
+    if editor.show_nodes && !editor.wiring && !editor.stress {
         crate::shape::draw(&mut commands, &mut meshes, &editor, &unlit);
     }
     if editor.show_markers {
@@ -1078,7 +1090,7 @@ pub fn markers(
     }
     // The selection: a thin box around every copy of every selected part, brighter on the
     // main one.
-    if editor.show_nodes && editor.bench.is_none() && !editor.wiring {
+    if editor.show_nodes && editor.bench.is_none() && !editor.wiring && !editor.stress {
         let sel = editor.selection();
         let edge = (size * 0.05).clamp(0.006, 0.05);
         let shown: Vec<&Placed> = editor

@@ -31,6 +31,7 @@ mod power;
 mod sections;
 mod shape;
 mod shots;
+mod structure;
 mod tunnel;
 
 use engine::prelude::*;
@@ -75,6 +76,7 @@ fn main() {
                 editor::rebuild,
                 entry::glow,
                 orbit::thermal_paint,
+                structure::stress_paint,
                 cutaway::cut,
                 power::wiring_view,
                 tunnel::poll,
@@ -143,6 +145,12 @@ fn main() {
         app.world
             .resource_mut::<engine_ui::Painters>()
             .add("vc.power_sweep", power::paint_sweep);
+        app.world
+            .resource_mut::<engine_ui::Painters>()
+            .add("vc.struct_joints", structure::paint_joints);
+        app.world
+            .resource_mut::<engine_ui::Painters>()
+            .add("vc.struct_swaps", structure::paint_swaps);
     }
     app.run();
 }
