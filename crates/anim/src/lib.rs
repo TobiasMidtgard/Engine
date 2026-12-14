@@ -25,6 +25,7 @@ pub mod fur_coat;
 pub mod graph;
 pub mod grip;
 pub mod haul;
+pub mod hawk;
 pub mod hit;
 pub mod horse_model;
 pub mod hurt;
@@ -247,6 +248,8 @@ impl Plugin for AnimationPlugin {
                     nip::ease_nip,
                     yardwork::play_yardwork,
                     yardwork::ease_yardwork,
+                    hawk::play_hawk,
+                    hawk::ease_hawk,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

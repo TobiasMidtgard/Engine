@@ -13,7 +13,8 @@
 //! pail in each hand, the well's windlass handle, a crate, a barrel or a sack being hauled, a
 //! lamplighter's pole, a juggler's three balls and a glove puppet on each of a puppeteer's
 //! hands, a besom swept through both fists, a cloth shaken out, a woodcutter's axe and the
-//! armful of split logs ([`crate::build::humanoid::COOK`] and the rest).
+//! armful of split logs, a hawker's crate of pies and the pie served off it, a milk-seller's
+//! tin measure ([`crate::build::humanoid::COOK`] and the rest).
 //! Taken up when the parameter rises, gone when it drops.
 
 use engine_core::prelude::*;
@@ -37,6 +38,7 @@ use crate::build::humanoid::{
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::grip::{GripPresets, HeldItems};
+use crate::hawk::{HOLDING_MEASURE, HOLDING_PIE, PIE_CRATE};
 use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
 use crate::xform::Xf;
 use crate::yardwork::{AXE_IN_HAND, BROOM_IN_HAND, CLOTH_IN_HAND, LOGS_IN_HAND};
@@ -124,6 +126,13 @@ pub enum Tool {
     Axe,
     /// An armful of split logs across the forearms.
     Logs,
+    /// A hawker's crate of pies carried in the arms, and one pie on the right palm while it
+    /// is served (`pie`).
+    PieCrate {
+        pie: bool,
+    },
+    /// A milk-seller's tin measure on its long handle, along the right fist's thumb.
+    Measure,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -204,6 +213,8 @@ enum PartKind {
     BroomBand,
     /// A split log in the armful (which of them).
     Log(usize),
+    /// A pie on top of the hawker's crate (which of them).
+    CratePie(usize),
 }
 
 /// How far the cloth hangs from the hands (m).
@@ -219,6 +230,24 @@ const LOGS: [[f32; 5]; 5] = [
     [0.02, 0.14, 0.0, 0.05, 0.38],
     [-0.01, 0.14, 0.09, 0.048, 0.41],
 ];
+
+/// The pies on a hawker's crate: across and along its top from the middle (m).
+const CRATE_PIES: [[f32; 2]; 4] = [[-0.12, -0.12], [0.12, -0.11], [-0.11, 0.12], [0.12, 0.12]];
+/// A pie: radius and depth (m).
+const PIE: [f32; 2] = [0.085, 0.04];
+/// The tin measure: its handle's length out of the fist, the cup's radius and depth (m).
+const MEASURE_HANDLE: f32 = 0.24;
+const MEASURE_CUP: [f32; 2] = [0.045, 0.08];
+
+fn pie_crust() -> StandardMaterial {
+    StandardMaterial::hex(0xc4863a).with_roughness(0.65)
+}
+
+fn tin() -> StandardMaterial {
+    StandardMaterial::hex(0xa9acad)
+        .with_metallic(1.0)
+        .with_roughness(0.35)
+}
 
 /// How far the linen hangs from the hands, and the proclamation (m).
 const LINEN_HANG: f32 = 0.72;
@@ -424,6 +453,56 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
             GRIP - Vec3::X * 0.07 + Vec3::Z * 0.0,
             Quat::IDENTITY,
         )],
+        Tool::PieCrate { pie: true } => vec![(
+            "hand_r",
+            // Flat on the open palm (the right palm faces the hand's -X).
+            Shape::Cylinder {
+                radius: PIE[0],
+                height: PIE[1],
+                segments: 18,
+            },
+            pie_crust(),
+            GRIP * 0.75 - Vec3::X * (0.02 + PIE[1] * 0.5),
+            Quat::from_rotation_arc(Vec3::Y, Vec3::NEG_X),
+        )],
+        Tool::Measure => {
+            // The handle along the thumb out of the fist, the cup at its end opening up the
+            // hand's +Y (up while the measure is carried level).
+            let a = HANDLE_AXIS.normalize();
+            let cup_at = GRIP + a * (MEASURE_HANDLE + MEASURE_CUP[0]) + Vec3::Y * 0.02;
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.008, MEASURE_HANDLE + 0.04),
+                    wood(),
+                    GRIP + a * (MEASURE_HANDLE * 0.5 - 0.02),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cylinder {
+                        radius: MEASURE_CUP[0],
+                        height: MEASURE_CUP[1],
+                        segments: 16,
+                    },
+                    tin(),
+                    cup_at,
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_r",
+                    // The milk, a little under the rim.
+                    Shape::Cylinder {
+                        radius: MEASURE_CUP[0] - 0.004,
+                        height: 0.006,
+                        segments: 16,
+                    },
+                    StandardMaterial::hex(0xf4f1e8).with_roughness(0.3),
+                    cup_at + Vec3::Y * (MEASURE_CUP[1] * 0.5 - 0.012),
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
         Tool::Pelt => vec![(
             "hand_r",
             Shape::Sphere {
@@ -856,10 +935,16 @@ pub(crate) fn take_up_tools(
             Some(Tool::Cup)
         } else if params.get(HOLDING_RING) > 0.5 {
             Some(Tool::Ring)
+        } else if params.get(HOLDING_MEASURE) > 0.5 {
+            Some(Tool::Measure)
         } else if params.get(HOLDING_LOAD) > 0.5 {
-            Some(Tool::Load(Load::from_index(
-                params.get(LOAD_KIND).round().max(0.0) as usize,
-            )))
+            let load = Load::from_index(params.get(LOAD_KIND).round().max(0.0) as usize);
+            let pie = params.get(HOLDING_PIE) > 0.5;
+            if load == Load::Crate && (pie || params.get(PIE_CRATE) > 0.5) {
+                Some(Tool::PieCrate { pie })
+            } else {
+                Some(Tool::Load(load))
+            }
         } else if params.get(PUPPETEERING) > 0.5 {
             Some(Tool::Puppets)
         } else if params.get(JUGGLING) > 0.5 {
@@ -1098,7 +1183,8 @@ pub(crate) fn take_up_tools(
                 | Tool::Puppets
                 | Tool::Nip { .. }
                 | Tool::Scrap
-                | Tool::Axe),
+                | Tool::Axe
+                | Tool::Measure),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
@@ -1320,7 +1406,11 @@ pub(crate) fn take_up_tools(
                     );
                 }
             }
-            Some(Tool::Load(load)) => {
+            Some(tool @ (Tool::Load(_) | Tool::PieCrate { .. })) => {
+                let load = match tool {
+                    Tool::Load(load) => load,
+                    _ => Load::Crate,
+                };
                 let mut set: Vec<(Shape, StandardMaterial, PartKind)> = vec![match load {
                     Load::Crate => (
                         Shape::Cuboid {
@@ -1348,6 +1438,35 @@ pub(crate) fn take_up_tools(
                         PartKind::LoadBody(load),
                     ),
                 }];
+                if let Tool::PieCrate { pie } = tool {
+                    // The one in the hand is off the crate (the near right).
+                    for k in (0..CRATE_PIES.len()).filter(|&k| !(pie && k == 1)) {
+                        set.push((
+                            Shape::Cylinder {
+                                radius: PIE[0],
+                                height: PIE[1],
+                                segments: 18,
+                            },
+                            pie_crust(),
+                            PartKind::CratePie(k),
+                        ));
+                    }
+                    // The pie on the palm, held in the hand's frame.
+                    for (bone, shape, material, offset, rotation) in held_parts(tool) {
+                        let attach =
+                            BoneAttachment::new(person, bone).with_offset(offset, rotation);
+                        parts.push(
+                            commands
+                                .spawn((
+                                    at,
+                                    GlobalTransform::from(at),
+                                    MeshRenderer::new(shape, material),
+                                    attach,
+                                ))
+                                .id(),
+                        );
+                    }
+                }
                 if load == Load::Barrel {
                     for top in [false, true] {
                         set.push((
@@ -1704,7 +1823,7 @@ pub(crate) fn hoe_pose(
                 _ => unreachable!(),
             });
         }
-        PartKind::LoadBody(_) | PartKind::LoadHoop { .. } => {
+        PartKind::LoadBody(_) | PartKind::LoadHoop { .. } | PartKind::CratePie(_) => {
             return load_pose(part.kind, animator, owner);
         }
         PartKind::PoleShaft | PartKind::PoleCap | PartKind::PoleWick | PartKind::PoleFlame => {
@@ -1991,13 +2110,30 @@ fn load_pose(
     let across = Vec3::new(r.x - l.x, 0.0, r.z - l.z).normalize_or(right);
     let load = match kind {
         PartKind::LoadBody(load) => load,
+        PartKind::CratePie(_) => Load::Crate,
         _ => Load::Barrel,
     };
     let (at, rot) = match load {
-        Load::Crate => (
-            mid + Vec3::Y * 0.05,
-            Quat::from_rotation_arc(Vec3::X, across),
-        ),
+        Load::Crate => {
+            // Between the fists at its sides; on the left fist alone while the right is away
+            // (serving out of it), the crate kept square to the body.
+            let side = CRATE.x * 0.5 + 0.02;
+            let on_left = l + right * side;
+            let away = (r.distance(on_left + right * side) - 0.04) / 0.12;
+            let away = away.clamp(0.0, 1.0);
+            let away = away * away * (3.0 - 2.0 * away);
+            let at = mid.lerp(on_left, away) + Vec3::Y * 0.05;
+            let rot =
+                Quat::from_rotation_arc(Vec3::X, across.lerp(right, away).normalize_or(right));
+            match kind {
+                PartKind::CratePie(k) => {
+                    let [x, z] = CRATE_PIES[k];
+                    let lift = Vec3::new(x, CRATE.y * 0.5 + PIE[1] * 0.5, z);
+                    (at + rot * lift, rot)
+                }
+                _ => (at, rot),
+            }
+        }
         Load::Barrel => {
             // Hugged (the hands close together round its front) or gripped at the sides, high
             // and towards its near edge (the lift's hold).

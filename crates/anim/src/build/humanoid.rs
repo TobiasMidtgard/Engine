@@ -34,6 +34,7 @@ mod fields;
 mod fire;
 mod fright;
 mod haul;
+mod hawk;
 mod hound;
 mod inn;
 mod lamp;
@@ -74,6 +75,10 @@ pub use haul::{
     CARRYING_LOADS, CRATE, CRATE_CARRIED, HOLDING_LOAD, LIFT_LOAD_CLIPS, LIFT_LOAD_SECS,
     LOAD_AHEAD, LOAD_GRIPPED, LOAD_KIND, LOAD_RELEASED, Load, SACK, SACK_CARRIED,
     SET_DOWN_LOAD_CLIPS, SET_DOWN_LOAD_SECS,
+};
+pub use hawk::{
+    BUYER_AHEAD, CRY_AT, CRY_CLIPS, CRY_SECS, MEASURE_HELD, MILK_INTO, PIE_HELD, SERVE_CLIPS,
+    SERVE_SECS, WARE_HANDED,
 };
 pub use hound::{
     HOLDING_SCRAP, PAT_DOG_AT, PAT_DOG_CLIP, PAT_DOG_SECS, SCRAP_FROM, SCRAP_HELD, SCRAP_LET_GO,
@@ -4510,6 +4515,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(nip::clips(s))
     .chain(hound::clips(s))
     .chain(yardwork::clips(s))
+    .chain(hawk::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }

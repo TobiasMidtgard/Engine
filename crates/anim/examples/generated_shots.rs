@@ -108,6 +108,12 @@
 //!   their own moments (`YARD_ONLY=a,b` for some), or with `YARD_FILM=1` frames at 30 fps;
 //!   `YARD_OFF=1` sets only the `lean` the game already had (a lean against no wall) and
 //!   sends no triggers.
+//! * `hawkers`: a street of hawkers: a pie-man with a crate of pies on his arms and a
+//!   milk-woman who sets her pails down, each crying the wares down the street, then serving
+//!   a buyer (a pie off the crate held out on the palm; milk dipped with a tin measure and
+//!   poured into the buyer's jug on an upturned crate), the buyers paying. Stills at their own
+//!   moments (`HAWK_ONLY=a,b` for some), or with `HAWK_FILM=1` frames at 30 fps; `HAWK_OFF=1`
+//!   plays only what the game had (the carrying, setting the pails down, paying).
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -513,6 +519,10 @@ fn main() {
     }
     if mode == "yardwork" {
         yardwork(&models, &out, width, height);
+        return;
+    }
+    if mode == "hawkers" {
+        hawkers(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -5625,6 +5635,300 @@ fn yardwork(models: &std::path::Path, out: &std::path::Path, width: u32, height:
                 .max(1.0)
                 .powf(0.8);
             let eye = target + (eye - target) * narrow;
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+fn hawkers(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BUYER_AHEAD, CARRY_CRATE, CARRY_LOAD, CARRY_WATER, CRATE, MILK_INTO, PAILS_LET_GO,
+        WARE_HANDED,
+    };
+    use engine_anim::hawk::PIE_CRATE;
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("HAWK_OFF").is_ok();
+    let film = std::env::var("HAWK_FILM").is_ok();
+    let only = std::env::var("HAWK_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let facing = |from: DVec3, to: DVec3| -> f32 {
+        let d = to - from;
+        (-d.x as f32).atan2(-d.z as f32)
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(900 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let hidden = DVec3::new(0.0, -50.0, 0.0);
+    // The street: the house fronts behind, their doors and windows, a gutter.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([24.0, 0.01, 18.0], DVec3::new(0.0, 0.005, 0.0), 0x6e6656),
+            ([24.0, 5.2, 0.6], DVec3::new(0.0, 2.6, -5.0), 0x8e7c62),
+            ([0.08, 5.2, 0.7], DVec3::new(0.4, 2.6, -4.7), 0x5c4a36),
+            ([1.1, 2.2, 0.06], DVec3::new(-3.6, 1.1, -4.68), 0x3e2c1c),
+            ([1.1, 2.2, 0.06], DVec3::new(4.0, 1.1, -4.68), 0x40301e),
+            ([1.0, 1.0, 0.06], DVec3::new(-1.2, 1.7, -4.68), 0x2a2826),
+            ([1.0, 1.0, 0.06], DVec3::new(1.8, 1.7, -4.68), 0x2a2826),
+            ([24.0, 0.03, 0.35], DVec3::new(0.0, 0.015, -3.9), 0x5a554c),
+        ],
+    );
+    let mesh = |s: &mut Stage, at: DVec3, shape: Shape, colour: u32| -> Entity {
+        let t = Transform::from_translation(at);
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.8)),
+            ))
+            .id()
+    };
+    let cyl = |radius: f32, height: f32| Shape::Cylinder {
+        radius,
+        height,
+        segments: 16,
+    };
+    // The pie-man at his stand, facing out down the street; his buyer comes up to him.
+    let pie_at = DVec3::new(-1.7, 0.0, -2.2);
+    let pie_yaw = facing(pie_at, pie_at + DVec3::Z);
+    let pieman = spawn(&mut s, 3, pie_at, pie_yaw);
+    let pie_h = (people[3].1 / 1.8) as f64;
+    let pie_world = |c: Vec3| pie_at + (Quat::from_rotation_y(pie_yaw) * c).as_dvec3() * pie_h;
+    let buyer_a_at = pie_world(Vec3::new(0.0, 0.0, -BUYER_AHEAD));
+    let buyer_a_from = DVec3::new(-6.5, 0.0, 6.0);
+    let buyer_a = spawn(&mut s, 5, buyer_a_from, facing(buyer_a_from, buyer_a_at));
+    // The milk-woman, her pails set down at her sides, the buyer's jug on a crate before her.
+    let milk_at = DVec3::new(2.3, 0.0, -2.0);
+    let milk_yaw = facing(milk_at, milk_at + DVec3::Z);
+    let milkmaid = spawn(&mut s, 0, milk_at, milk_yaw);
+    let milk_h = (people[0].1 / 1.8) as f64;
+    let milk_world = |c: Vec3| milk_at + (Quat::from_rotation_y(milk_yaw) * c).as_dvec3() * milk_h;
+    let stand = milk_world(Vec3::new(MILK_INTO.x, 0.0, MILK_INTO.z));
+    let jug_y = (MILK_INTO.y as f64 - 0.12) * milk_h;
+    mesh(
+        &mut s,
+        stand + DVec3::Y * jug_y * 0.5,
+        Shape::Cuboid {
+            size: [CRATE.x * 0.8, jug_y as f32, CRATE.z * 0.8],
+        },
+        0x7c5c38,
+    );
+    mesh(
+        &mut s,
+        stand + DVec3::Y * (jug_y + 0.06 * milk_h),
+        cyl(0.065, 0.12 * milk_h as f32),
+        0x9a6a4a,
+    );
+    let pails: Vec<(Entity, Entity, DVec3)> = [-1.0f32, 1.0]
+        .iter()
+        .map(|&side| {
+            let at = milk_world(Vec3::new(0.3 * side, 0.0, -0.08));
+            (
+                mesh(&mut s, hidden, cyl(0.13, 0.24), 0x86663f),
+                mesh(&mut s, hidden, cyl(0.118, 0.01), 0xeeeae0),
+                at,
+            )
+        })
+        .collect();
+    let buyer_b_at = milk_world(Vec3::new(0.3, 0.0, -1.25));
+    let buyer_b_from = DVec3::new(7.0, 0.0, 5.0);
+    let buyer_b = spawn(&mut s, 2, buyer_b_from, facing(buyer_b_from, buyer_b_at));
+
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let set_down = 0.8;
+    let cries_pie = [2.6, 19.6];
+    let cry_milk = 5.8;
+    let arrive_a = (6.0, 8.6);
+    let serve_pie = 8.9;
+    let leave_a = (12.6, 15.6);
+    let arrive_b = (10.8, 13.6);
+    let serve_milk = 14.2;
+    let leave_b = (19.2, 22.0);
+    let last = 22.4;
+    let wide = (DVec3::new(0.3, 2.9, 7.2), DVec3::new(0.3, 1.0, -2.0));
+    let pie_view = (
+        pie_world(Vec3::new(-2.2, 1.35, -1.6)),
+        pie_world(Vec3::new(0.0, 1.15, -0.4)),
+    );
+    let cry_view = (
+        pie_world(Vec3::new(-0.9, 1.6, -2.1)),
+        pie_world(Vec3::new(0.0, 1.45, 0.0)),
+    );
+    let milk_cry_view = (
+        milk_world(Vec3::new(1.0, 1.55, -2.2)),
+        milk_world(Vec3::new(0.0, 1.4, 0.0)),
+    );
+    let milk_view = (
+        milk_world(Vec3::new(2.4, 1.3, -1.2)),
+        milk_world(Vec3::new(-0.1, 0.8, -0.5)),
+    );
+    let stills: Vec<(&str, f64)> = vec![
+        ("street", 4.2),
+        ("cry_laden", cries_pie[0] + 0.9),
+        ("cry", cry_milk + 1.0),
+        ("pie_up", serve_pie + 1.5),
+        ("pie_out", serve_pie + WARE_HANDED as f64),
+        ("dip", serve_milk + 1.1),
+        ("pour", serve_milk + WARE_HANDED as f64 + 0.15),
+    ];
+    let walk = |t: f64, (a, b): (f64, f64), from: DVec3, to: DVec3| -> (DVec3, f32) {
+        let u = ((t - a) / (b - a)).clamp(0.0, 1.0);
+        let u = u * u * (3.0 - 2.0 * u);
+        (from.lerp(to, u), facing(from, to))
+    };
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // The buyers: up to the hawker, and away again once served.
+        let (p, yaw) = if t < leave_a.0 {
+            let (p, yaw) = walk(t, arrive_a, buyer_a_from, buyer_a_at);
+            let u = ((t - arrive_a.1) / 0.5).clamp(0.0, 1.0);
+            (p, lerp_angle(yaw, facing(buyer_a_at, pie_at), u))
+        } else {
+            let away = DVec3::new(4.0, 0.0, 7.5);
+            let (p, yaw) = walk(t, leave_a, buyer_a_at, away);
+            let u = ((t - leave_a.0) / 0.5).clamp(0.0, 1.0);
+            (p, lerp_angle(facing(buyer_a_at, pie_at), yaw, u))
+        };
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(buyer_a).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        let (p, yaw) = if t < leave_b.0 {
+            let (p, yaw) = walk(t, arrive_b, buyer_b_from, buyer_b_at);
+            let u = ((t - arrive_b.1) / 0.5).clamp(0.0, 1.0);
+            (p, lerp_angle(yaw, facing(buyer_b_at, milk_at), u))
+        } else {
+            let away = DVec3::new(8.0, 0.0, 3.0);
+            let (p, yaw) = walk(t, leave_b, buyer_b_at, away);
+            let u = ((t - leave_b.0) / 0.5).clamp(0.0, 1.0);
+            (p, lerp_angle(facing(buyer_b_at, milk_at), yaw, u))
+        };
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(buyer_b).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        // The pails stood down once let go.
+        let down = t > set_down + PAILS_LET_GO as f64;
+        for &(pail, milk, at) in &pails {
+            let tf = &mut *s.app.world.get_mut::<Transform>(pail).unwrap();
+            tf.translation = if down { at + DVec3::Y * 0.12 } else { hidden };
+            let tf = &mut *s.app.world.get_mut::<Transform>(milk).unwrap();
+            tf.translation = if down { at + DVec3::Y * 0.22 } else { hidden };
+        }
+        // What the game already had: the crate carried, the pails carried and set down, the
+        // buyers paying.
+        set(&mut s, pieman, CARRY_LOAD, 1.0);
+        set(&mut s, pieman, CARRY_CRATE, 1.0);
+        set(
+            &mut s,
+            milkmaid,
+            CARRY_WATER,
+            if t < set_down { 1.0 } else { 0.0 },
+        );
+        let mut cues: Vec<(f64, Entity, &str)> = vec![
+            (set_down, milkmaid, "set_down_pails"),
+            (serve_pie + 0.6, buyer_a, "pay"),
+            (serve_milk + 3.2, buyer_b, "pay"),
+        ];
+        if !off {
+            set(&mut s, pieman, PIE_CRATE, 1.0);
+            cues.extend(cries_pie.iter().map(|&c| (c, pieman, "cry_wares")));
+            cues.extend([
+                (cry_milk, milkmaid, "cry_wares"),
+                (serve_pie, pieman, "serve_wares"),
+                (serve_milk, milkmaid, "serve_wares"),
+            ]);
+        }
+        for (at, who, name) in cues {
+            if now(at) {
+                trigger(&mut s, who, name);
+            }
+        }
+        s.app.update();
+        let (eye, target) = if film {
+            if t < 2.2 {
+                wide
+            } else if t < 5.4 {
+                cry_view
+            } else if t < 8.6 {
+                milk_cry_view
+            } else if t < 13.8 {
+                pie_view
+            } else if t < 19.2 {
+                milk_view
+            } else if t < 21.4 {
+                cry_view
+            } else {
+                wide
+            }
+        } else {
+            (DVec3::ZERO, DVec3::ZERO)
+        };
+        if film && f % 2 == 0 {
+            s.shoot(&out.join(format!("hawk_{:03}.png", f / 2)), eye, target);
+            continue;
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "cry_laden" => cry_view,
+                "cry" => milk_cry_view,
+                "pie_up" | "pie_out" => pie_view,
+                "dip" | "pour" => milk_view,
+                _ => wide,
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            // The first picture taken can miss meshes spawned since the stage was ready.
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
             s.shoot(&out.join(format!("{name}.png")), eye, target);
         }
     }
