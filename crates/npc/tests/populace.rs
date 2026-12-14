@@ -215,11 +215,12 @@ fn at_mid_morning_the_stallholders_keep_their_stalls_and_the_shop_and_inn_are_ke
             pos(&app, keeper)
         );
     }
+    // At work: within, or out at the shop's board (a shop opens onto the street).
     let at_work = |room: &str| {
         folk.iter()
             .filter(|&&e| {
                 let st = app.world.get::<ResidentState>(e).unwrap();
-                st.activity == Activity::Work
+                (st.activity == Activity::Work || st.activity == Activity::Shopfront)
                     && app
                         .world
                         .get::<Resident>(e)
@@ -1035,5 +1036,61 @@ fn caught_in_a_shower_the_street_runs_for_the_doorways_and_steps_out_after() {
         app.world.resource::<Showers>().caught.is_empty(),
         "all back to their day"
     );
+    assert!(lowest > -0.5, "nobody in the water: {lowest:.2}");
+}
+
+#[test]
+fn the_shop_lets_down_its_board_sells_over_it_to_the_street_and_shuts_at_evening() {
+    use engine_npc::shops::{KeepStage, Shops};
+    // Late afternoon: the shop is open on its keeper's arrival; every household sends round.
+    let (mut app, folk) = lagoon_with(16.3, 1.0, 8);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world
+        .resource_mut::<engine_npc::chores::Chores>()
+        .in_100 = Some(0);
+    {
+        let mut s = app.world.resource_mut::<Shops>();
+        s.buy_in_100 = Some(100);
+        s.browse_in_100 = Some(100);
+    }
+    let (mut tending, mut most_buyers, mut lowest) = (false, 0, f64::MAX);
+    for _ in 0..(4 * 150) {
+        seconds(&mut app, 0.25);
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+        let s = app.world.resource::<Shops>();
+        tending |= s
+            .shops
+            .iter()
+            .any(|sh| sh.open && matches!(sh.stage, KeepStage::Tending));
+        most_buyers = most_buyers.max(s.buyers.len());
+    }
+    let fronts = app.world.resource::<Shops>().fronts.clone();
+    eprintln!(
+        "fronts: {:?}",
+        fronts
+            .iter()
+            .map(|(k, v)| (k, v.is_some()))
+            .collect::<Vec<_>>()
+    );
+    for k in ["shop_open", "to_shop", "browse", "buy"] {
+        eprintln!("{k}: {}", told(&app, k).len());
+    }
+    assert!(!told(&app, "shop_open").is_empty(), "the board let down");
+    assert!(tending, "the keeper at the board");
+    assert!(most_buyers >= 2, "buyers at the board: {most_buyers}");
+    let bought = told(&app, "buy").len();
+    assert!(bought >= 2, "sold over the board: {bought}");
+    // Evening: the wares taken in, the shutter put up, the keeper home.
+    app.insert_resource(GameClock {
+        timescale: 1.0,
+        ..GameClock::at(1, 17.45)
+    });
+    seconds(&mut app, 40.0);
+    assert!(!told(&app, "shop_shut").is_empty(), "shut for the day");
+    let s = app.world.resource::<Shops>();
+    assert!(s.shops.iter().all(|sh| !sh.open), "no board left down");
+    assert!(s.buyers.is_empty(), "nobody left waiting");
     assert!(lowest > -0.5, "nobody in the water: {lowest:.2}");
 }

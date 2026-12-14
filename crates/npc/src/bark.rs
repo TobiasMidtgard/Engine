@@ -211,6 +211,12 @@ pub enum BarkLine {
     Downpour,
     /// Stepping out after it: "That's passed over."
     Clearing,
+    /// A shopkeeper at its board to passers-by: "What d'ye lack?"
+    WhatDyeLack,
+    /// A buyer at a board with nobody at it: "Shop!"
+    ShopCall,
+    /// A buyer served at a board: "A loaf, please."
+    AskFor,
 }
 
 impl BarkLine {
@@ -309,6 +315,9 @@ impl BarkLine {
             BarkLine::CallIn => "call_in",
             BarkLine::Downpour => "downpour",
             BarkLine::Clearing => "clearing",
+            BarkLine::WhatDyeLack => "what_dye_lack",
+            BarkLine::ShopCall => "shop_call",
+            BarkLine::AskFor => "ask_for",
         }
     }
 }
@@ -740,6 +749,19 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "Clearing now. Off we go.",
             "There's the sun again.",
             "Well, that laid the dust.",
+        ],
+        WhatDyeLack => &[
+            "What d'ye lack? What d'ye lack?",
+            "Fine wares here! Come and see!",
+            "What will you buy?",
+            "Step up, step up, and look!",
+        ],
+        ShopCall => &["Shop!", "Hello? Anyone within?", "Shop, there!"],
+        AskFor => &[
+            "I'll have one of those, please.",
+            "How much for that one?",
+            "The usual, if you please.",
+            "That one there. Yes, that one.",
         ],
     }
 }

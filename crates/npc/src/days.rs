@@ -140,6 +140,9 @@ pub enum Activity {
     /// Caught in a shower: running for a doorway, waiting it out under the lintel, stepping
     /// out after ([`crate::showers`]).
     Shower,
+    /// At a shop's board on the street: the keeper opening, tending, shutting; a buyer looking
+    /// the wares over, served, off home with it ([`crate::shops`]).
+    Shopfront,
     /// A cutpurse working a crowd: sidling up, the lift, slipping away ([`crate::cutpurse`]).
     Prowl,
     /// A culprit running from the hue and cry ([`crate::cutpurse`]).
@@ -149,7 +152,7 @@ pub enum Activity {
 }
 
 impl Activity {
-    pub const ALL: [Activity; 46] = [
+    pub const ALL: [Activity; 47] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -193,6 +196,7 @@ impl Activity {
         Activity::Chore,
         Activity::Evening,
         Activity::Shower,
+        Activity::Shopfront,
         Activity::Prowl,
         Activity::Flee,
         Activity::Caught,
@@ -242,6 +246,7 @@ impl Activity {
             Activity::Chore => "chore",
             Activity::Evening => "evening",
             Activity::Shower => "shower",
+            Activity::Shopfront => "shopfront",
             Activity::Prowl => "prowl",
             Activity::Flee => "flee",
             Activity::Caught => "caught",
@@ -295,6 +300,7 @@ impl Activity {
             | Activity::Chore
             | Activity::Evening
             | Activity::Shower
+            | Activity::Shopfront
             | Activity::Prowl
             | Activity::Flee
             | Activity::Caught => Vec::new(),
@@ -2050,6 +2056,7 @@ pub(crate) struct LawWorld<'w, 's> {
     chores: ResMut<'w, crate::chores::Chores>,
     evenings: ResMut<'w, crate::evening::Evenings>,
     showers: ResMut<'w, crate::showers::Showers>,
+    shops: ResMut<'w, crate::shops::Shops>,
     /// The market's strollers, for a cutpurse working a show's crowd.
     strollers: Query<
         'w,
@@ -2110,6 +2117,10 @@ type SpotItem<'a> = (
 
 /// Seconds between path plans of a walking resident.
 const REPLAN_S: f64 = 1.0;
+
+/// A shop's board, its keeper's and buyers' places keep this far from any spot (the goods left
+/// at the door, a bench, a woodpile's).
+const SHOP_SPOT_CLEAR_M: f64 = 0.7;
 /// How often a walker checks it is getting on, and how far it must have got meanwhile.
 const STALL_S: f64 = 2.0;
 const STALL_M: f64 = 0.3;
@@ -2404,6 +2415,7 @@ pub(crate) fn live_days(
                                 && !law.chores.busy(i.0)
                                 && !law.evenings.busy(i.0)
                                 && !law.showers.busy(i.0)
+                                && !law.shops.busy(i.0)
                                 && !law.busking.busy(i.0)
                                 && !law.cutpurses.busy(i.0)
                                 && !law.criers.busy(i.0);
@@ -2862,6 +2874,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
+                            && !law.shops.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0);
                         let block = i.1.block_for(hour, day, wd);
@@ -3317,6 +3330,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
+                            && !law.shops.busy(i.0)
                     }};
                 }
                 let hawkers: Vec<crate::hawker::Hawker> = residents
@@ -3398,6 +3412,202 @@ pub(crate) fn live_days(
                     if let Ok(mut i) = residents.get_mut(e) {
                         crate::hawker::calm(i.7.as_deref_mut());
                     }
+                }
+            }
+        }
+        // Shops open onto the street: the shutter let down into a board, the wares laid out,
+        // the keeper calling to passers-by; households sending round, passers-by stopping.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            macro_rules! free_of {
+                ($i:expr) => {{
+                    let i = &$i;
+                    !i.8 && i.10.is_none()
+                        && i.2.alarm.is_none()
+                        && i.2.hue.is_none()
+                        && i.2.fright.is_none()
+                        && i.2.at_body.is_none()
+                        && i.2.mourning.is_none()
+                        && i.2.chat.is_none()
+                        && law.plays.of(i.0).is_none()
+                        && law.dances.of(i.0).is_none()
+                        && !law.taverns.busy(i.0)
+                        && !law.ferries.busy(i.0)
+                        && !law.boats.busy(i.0)
+                        && !law.stocks.busy(i.0)
+                        && !law.funerals.busy(i.0)
+                        && !law.weddings.busy(i.0)
+                        && !law.laundry.busy(i.0)
+                        && !law.criers.busy(i.0)
+                        && !law.farming.busy(i.0)
+                        && !law.fetching.busy(i.0)
+                        && !law.haul.busy(i.0)
+                        && !law.lamps.busy(i.0)
+                        && !law.busking.busy(i.0)
+                        && !law.cutpurses.busy(i.0)
+                        && !law.hawkers.busy(i.0)
+                        && !law.chores.busy(i.0)
+                        && !law.evenings.busy(i.0)
+                        && !law.showers.busy(i.0)
+                }};
+            }
+            // Those who sell for a living, and their shops (their work rooms).
+            let keepers: Vec<crate::shops::Keeper> = residents
+                .iter()
+                .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                .filter(|i| {
+                    i.1.groups
+                        .iter()
+                        .any(|g| g == "trade.merchant" || g == "trade.baker")
+                })
+                .filter_map(|i| {
+                    let room =
+                        i.1.schedule
+                            .blocks
+                            .iter()
+                            .find(|b| b.activity == Activity::Work && !b.room.is_empty())?
+                            .room
+                            .clone();
+                    let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                    let block =
+                        i.1.block_for(hour, day, wd)
+                            .map(|b| &i.1.schedule.blocks[b]);
+                    let at_work =
+                        block.is_some_and(|b| b.activity == Activity::Work && b.room == room);
+                    let asleep = block.is_some_and(|b| b.activity == Activity::Sleep);
+                    Some(crate::shops::Keeper {
+                        who: i.0,
+                        id: i.1.id.clone(),
+                        room,
+                        pos: i.3.translation,
+                        at_work,
+                        calm: free_of!(i) && !asleep,
+                    })
+                })
+                .collect();
+            if !keepers.is_empty() {
+                // The fronts not known yet, a few a step: the way out of the shop and a side of
+                // its door with room for a board (away from a woodpile).
+                let rooms: Vec<String> = keepers.iter().map(|k| k.room.clone()).collect();
+                let unknown: Vec<String> = law
+                    .shops
+                    .unknown(&rooms)
+                    .take(4)
+                    .map(str::to_string)
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                if !unknown.is_empty() {
+                    let ground = &w.ground;
+                    let water = &w.water;
+                    let mut ctx = w.nav.ctx(&w.world, ground, water);
+                    let mut open = |p: DVec3| {
+                        ctx.walkable(p)
+                            && water.sample(p).is_none_or(|w| w.surface_height < p.y - 0.2)
+                            && indoors.is_none_or(|i| i.room_at(p).is_none_or(|r| !r.indoor))
+                    };
+                    for room in unknown {
+                        let k = keepers.iter().find(|k| k.room == room);
+                        let groups = k
+                            .and_then(|k| residents.get(k.who).ok())
+                            .map(|i| i.1.groups.clone())
+                            .unwrap_or_default();
+                        let baker = groups.iter().any(|g| g == "trade.baker");
+                        let own = groups.iter().find_map(|g| g.strip_prefix("ware."));
+                        let ware = crate::shops::Ware::of(baker, own, &room);
+                        let pile = law.chores.yards.get(&room).and_then(|y| y.as_ref()?.pile);
+                        let front =
+                            way_out(indoors, &infos, ground, &room).and_then(|(door, out)| {
+                                let sides = match pile {
+                                    Some(p) => [-p, p],
+                                    None => [1.0, -1.0],
+                                };
+                                sides
+                                    .into_iter()
+                                    .filter(|&s| Some(s) != pile)
+                                    .find(|&s| {
+                                        crate::shops::Front::needs(door, out, s)
+                                            .into_iter()
+                                            .all(|p| {
+                                                open(p)
+                                                    && !infos.iter().any(|i| {
+                                                        !matches!(&i.spot.kind, SpotKind::Other(k) if k == crate::chores::DOOR_KIND)
+                                                            && flat_dist(i.at, p) < SHOP_SPOT_CLEAR_M
+                                                    })
+                                            })
+                                    })
+                                    .map(|side| crate::shops::Front {
+                                        room: room.clone(),
+                                        door,
+                                        out,
+                                        side,
+                                        ware,
+                                    })
+                            });
+                        law.shops.fronts.insert(room, front);
+                    }
+                }
+            }
+            let folk: Vec<crate::shops::Shopper> = if law.shops.shops.is_empty() {
+                Vec::new()
+            } else {
+                residents
+                    .iter()
+                    .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+                    .filter(|i| !i.1.groups.iter().any(|g| g == crate::cutpurse::GROUP))
+                    .map(|i| {
+                        let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                        let block =
+                            i.1.block_for(hour, day, wd)
+                                .map(|b| &i.1.schedule.blocks[b]);
+                        let at_home = block.is_some_and(|b| {
+                            b.activity != Activity::Sleep
+                                && (b.room == i.1.home
+                                    || matches!(b.activity, Activity::Eat | Activity::Wander))
+                        });
+                        let pos = i.3.translation;
+                        let out = indoors.is_none_or(|ind| !ind.sheltered(pos));
+                        let passing = out
+                            && block.is_some_and(|b| {
+                                matches!(b.activity, Activity::Wander | Activity::Shop)
+                            });
+                        crate::shops::Shopper {
+                            who: i.0,
+                            id: i.1.id.clone(),
+                            pos,
+                            home: i.1.home.clone(),
+                            at_home,
+                            passing,
+                            free: free_of!(i),
+                            child: crate::play::child(i.1),
+                        }
+                    })
+                    .collect()
+            };
+            let working_day = clock.weekday(7) != crate::trades::REST_DAY as u64;
+            law.shops.tend(
+                &keepers,
+                &folk,
+                day,
+                hour,
+                working_day,
+                !raining,
+                now,
+                &mut events,
+            );
+            law.shops.show(&mut commands);
+            for (who, at, line) in std::mem::take(&mut law.shops.said) {
+                law.barks.say_quietly(now, who, line, at);
+            }
+            for (who, name) in std::mem::take(&mut law.shops.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.shops.let_go() {
+                if let Ok(mut i) = residents.get_mut(e) {
+                    crate::shops::calm(i.7.as_deref_mut());
                 }
             }
         }
@@ -3559,7 +3769,8 @@ pub(crate) fn live_days(
                         && !law.busking.busy(i.0)
                         && !law.hawkers.busy(i.0)
                         && !law.chores.busy(i.0)
-                        && !law.showers.busy(i.0);
+                        && !law.showers.busy(i.0)
+                        && !law.shops.busy(i.0);
                     crate::evening::Homefolk {
                         who: i.0,
                         pos: i.3.translation,
@@ -3759,6 +3970,7 @@ pub(crate) fn live_days(
                         && !law.chores.busy(i.0)
                         && !law.evenings.busy(i.0)
                         && !law.showers.busy(i.0)
+                        && !law.shops.busy(i.0)
                 }};
             }
             let players: Vec<crate::busker::Player> = if pitches.is_empty() && idle {
@@ -4008,6 +4220,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
+                            && !law.shops.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0);
@@ -4172,6 +4385,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
+                            && !law.shops.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -4291,6 +4505,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
+                            && !law.shops.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -4347,6 +4562,7 @@ pub(crate) fn live_days(
             let choring = &law.chores;
             let evenings = &law.evenings;
             let showers = &law.showers;
+            let shops = &law.shops;
             let busking = &law.busking;
             let cutpurses = &law.cutpurses;
             let free = |e: Entity, who: &Resident, st: &ResidentState| {
@@ -4363,6 +4579,7 @@ pub(crate) fn live_days(
                     && !choring.busy(e)
                     && !evenings.holds(e)
                     && !showers.busy(e)
+                    && !shops.busy(e)
                     && !busking.busy(e)
                     && !cutpurses.busy(e)
                     && st.alarm.is_none()
@@ -4426,6 +4643,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
+                            && !law.shops.busy(i.0)
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.criers.busy(i.0)
@@ -4546,6 +4764,7 @@ pub(crate) fn live_days(
                     || law.chores.busy(e)
                     || law.evenings.busy(e)
                     || law.showers.busy(e)
+                    || law.shops.busy(e)
                     || law.busking.busy(e)
                     || law.cutpurses.busy(e)
                     || law.ferries.busy(e)
@@ -4951,6 +5170,7 @@ pub(crate) fn live_days(
             || law.chores.busy(me)
             || law.evenings.busy(me)
             || law.showers.busy(me)
+            || law.shops.busy(me)
             || law.busking.busy(me)
             || law.cutpurses.busy(me);
         // The law's: where the culprit is, and the guard it runs to fetch.
@@ -5170,6 +5390,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::hawker::hawker_want(&law.hawkers, &around, anim.as_deref_mut())
+            });
+            // At a shop's board: opening, tending, shutting; looking, buying, off home.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::shops::shop_want(&law.shops, &around, anim.as_deref_mut())
             });
             // Chores out of doors.
             let by_word = by_word.or_else(|| {
