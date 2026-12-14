@@ -5,6 +5,8 @@
 //! leaves the world muffled, the heart slowing to nothing, until the game moves on (the ears
 //! jump elsewhere: a save loaded) or [`DEAD_HOLD_S`] passes.
 //!
+//! Coming round robbed (`robbed`) and woken sleeping rough (`woken`) are heard here too.
+//!
 //! The timing follows the game's own (`games/rpg` `down.rs`): the screen darkens over
 //! [`DARKEN_S`], holds dark on where they woke for [`HOLD_S`], and clears over [`CLEAR_S`].
 //! The muffling is the mixer's daze ([`Audio::set_daze`]: world buses only, so the ringing,
@@ -17,7 +19,7 @@ use engine_world::StoryEvent;
 use crate::aftermath::Aftermath;
 use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
-use crate::foley::Foley;
+use crate::foley::{Foley, modes};
 use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions, Sound};
 
@@ -204,6 +206,96 @@ pub(crate) fn robbed_sound(fs: f32, seed: u64, recordings: &mut Recordings, wait
     f
 }
 
+/// Woken sleeping rough (the RPG's `woken`, `item` what came): for robbers a twig snapping
+/// out in the dark first, then a sharp breath in, the blanket thrown off, scrambling up off
+/// the ground, a blade drawn and quick breaths (the wolves and the robbers are their own).
+pub(crate) fn woken_sound(
+    fs: f32,
+    seed: u64,
+    by: &str,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x574f_4b45));
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x5355_5254),
+    };
+    let by = by.to_ascii_lowercase();
+    let mut t = 0.25;
+    if ["bandit", "robber", "outlaw", "thie", "brigand", "highway"]
+        .iter()
+        .any(|w| by.contains(w))
+    {
+        // A dry stick under a boot, a few strides off, and the crackle after it.
+        f.strike(
+            0.0,
+            0.002,
+            0.35,
+            modes(
+                fs,
+                rng.range(1_900.0, 2_500.0),
+                &[(1.0, 0.012, 1.0), (2.6, 0.008, 0.5), (4.1, 0.005, 0.3)],
+            ),
+        );
+        let c = f.burst(0.01, 0.12, Biquad::bandpass(fs, 3_200.0, 0.8), 0.05, 0.003);
+        c.grains = 0.8;
+        t = 1.0;
+    }
+    // The start: a sharp breath in, rising, caught.
+    let g = f.burst(t, 0.32, Biquad::bandpass(fs, 1_400.0, 1.1), 0.2, 0.03);
+    g.glide = Some((1_300.0, 3_300.0, 0.28));
+    // The blanket thrown off.
+    if !rec.take(&mut f, "cloth", t + 0.35, 0.05, 0.9) {
+        let b = f.burst(
+            t + 0.35,
+            0.5,
+            Biquad::bandpass(fs, 1_900.0, 0.7),
+            0.12,
+            0.08,
+        );
+        b.grains = 0.6;
+    }
+    // Up off the ground: a knee, a hand, a foot planted.
+    for k in 0..3 {
+        let at = t + 0.85 + k as f32 * rng.range(0.18, 0.26);
+        f.burst(at, 0.07, Biquad::lowpass(fs, 320.0, 0.8), 0.45, 0.005);
+        let grit = f.burst(at, 0.1, Biquad::bandpass(fs, 2_600.0, 0.9), 0.03, 0.01);
+        grit.grains = 0.5;
+    }
+    // The blade out.
+    if !rec.take(&mut f, "draw", t + 1.7, 0.03, 1.2) {
+        let b = f.burst(
+            t + 1.7,
+            0.45,
+            Biquad::bandpass(fs, 4_500.0, 2.0),
+            0.05,
+            0.05,
+        );
+        b.glide = Some((3_800.0, 5_200.0, 0.4));
+    }
+    // Quick breaths, in and out, settling.
+    let mut at = t + 2.3;
+    for k in 0..5 {
+        let amp = 0.28 * (1.0 - 0.12 * k as f32);
+        let i = f.burst(at, 0.22, Biquad::bandpass(fs, 1_250.0, 0.9), amp, 0.05);
+        i.glide = Some((1_100.0, 1_500.0, 0.2));
+        let o = f.burst(
+            at + 0.26,
+            0.3,
+            Biquad::bandpass(fs, 950.0, 0.8),
+            amp * 1.2,
+            0.04,
+        );
+        o.glide = Some((1_050.0, 800.0, 0.3));
+        at += rng.range(0.6, 0.75) + 0.08 * k as f32;
+    }
+    f.last(at + 0.4);
+    f
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn daze_sounds(
     mut audio: ResMut<Audio>,
@@ -238,6 +330,29 @@ pub(crate) fn daze_sounds(
                         voice: id,
                         position: None,
                         name: "daze.robbed".into(),
+                        loudness: 0.2,
+                    });
+                }
+            }
+            continue;
+        }
+        if s.kind == "woken" {
+            // You, woken sleeping rough by what came for you (`item`: wolves, bandits).
+            let you = s
+                .actor
+                .and_then(|e| places.get(e).ok())
+                .is_some_and(|t| t.translation().distance(ears) < PLAYER_M);
+            if you && running {
+                let (fs, seed, wait) = (audio.sample_rate(), audio.next_seed(), audio.is_offline());
+                let id = audio.play_boxed(
+                    Box::new(woken_sound(fs, seed, &s.item, &mut recordings, wait)),
+                    PlayOptions::ui().gain_db(4.0).delay(0.3),
+                );
+                if !id.is_none() {
+                    cues.write(AudioCue {
+                        voice: id,
+                        position: None,
+                        name: "daze.woken".into(),
                         loudness: 0.2,
                     });
                 }
@@ -328,6 +443,31 @@ mod tests {
         assert!((n as f32 / fs - 2.8).abs() < 0.2, "{}", n as f32 / fs);
         let peak = out[..n].iter().fold(0.0f32, |m, v| m.max(v.abs()));
         assert!(peak > 0.05 && peak < 1.0, "{peak}");
+    }
+
+    #[test]
+    fn woken_rough_is_a_start_a_scramble_and_quick_breaths_and_robbers_snap_a_stick_first() {
+        let fs = 48_000.0;
+        let mut rec = Recordings::default();
+        let len = |by: &str, rec: &mut Recordings| {
+            let mut f = woken_sound(fs, 5, by, rec, false);
+            let mut out = vec![0.0; (fs * 9.0) as usize];
+            let n = f.fill(&mut out);
+            let peak = out[..n].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            assert!(peak > 0.03 && peak < 1.0, "{by} {peak}");
+            // The first 0.2 s: the stick, or nothing yet.
+            let first = out[..(0.2 * fs) as usize]
+                .iter()
+                .fold(0.0f32, |m, v| m.max(v.abs()));
+            (n as f32 / fs, first)
+        };
+        let (robbers, snap) = len("bandits", &mut rec);
+        let (wolves, quiet) = len("wolves", &mut rec);
+        assert!(
+            robbers > wolves && (4.0..8.0).contains(&wolves),
+            "{robbers} {wolves}"
+        );
+        assert!(snap > 0.01 && quiet < 1e-4, "{snap} {quiet}");
     }
 
     #[test]

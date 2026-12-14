@@ -3938,6 +3938,34 @@ fn coming_round_robbed_is_heard_by_you_only() {
 }
 
 #[test]
+fn woken_sleeping_rough_is_heard_by_you_only() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    let you = app
+        .world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)))
+        .id();
+    let other = app.world.spawn(Transform::from_xyz(80.0, 0.0, 0.0)).id();
+    for who in [you, other] {
+        app.world.write_message(StoryEvent {
+            kind: "woken".into(),
+            actor: Some(who),
+            item: "wolves".into(),
+            amount: 4.0,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let n = app
+        .world
+        .resource::<Messages<AudioCue>>()
+        .iter_current_update_messages()
+        .filter(|c| c.name == "daze.woken")
+        .count();
+    assert_eq!(n, 1);
+}
+
+#[test]
 fn the_night_watch_swings_its_lantern_rings_the_hour_and_a_sleeper_unbolts_its_door() {
     use engine_world::StoryEvent;
     use engine_world::animation::AnimationParams;
