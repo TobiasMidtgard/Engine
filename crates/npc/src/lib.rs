@@ -395,8 +395,6 @@ impl Plugin for NpcPlugin {
             .add_systems(Update, habitat::keep_ambient_life)
             // Farm dogs pen their flocks at dusk and let them out in the morning.
             .add_systems(Update, drove::pen_flocks)
-            // The street players' puppets and balls (for the eye only, off the fixed step).
-            .add_systems(Update, busker::move_show_props)
             // Re-anchoring: what NPCs and animals keep in world space follows the world.
             .add_systems(
                 PostUpdate,

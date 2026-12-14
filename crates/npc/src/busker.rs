@@ -9,8 +9,8 @@
 //!   the way the player faces its crowd); with two players and two pitches each keeps its own.
 //! * **When.** Working days, dry, at [`SETS_H`] (a second player [`APART_H`] later, so the two
 //!   draw their crowds in turn), within [`LATE_H`] of the hour.
-//! * **A set.** The player walks to the pitch, sets its hat down before it (trigger `lay_hat`)
-//!   and calls the crowd ([`BarkLine::RollUp`], a shout). It plays
+//! * **A set.** The player walks to the pitch, sets its hat down [`HAT_AHEAD_M`] before it
+//!   (trigger `lay_hat`; a puppeteer lays it out in front of its booth and then goes in) and calls the crowd ([`BarkLine::RollUp`], a shout). It plays
 //!   [`PLAY_S`] (param `puppets` with the arms up inside the booth, or `juggle`), bows (trigger
 //!   `bow`, [`BarkLine::ThankYeKindly`]) to the crowd's clapping (param `clap`,
 //!   [`BarkLine::Bravo`]), and then those who give (about half the grown, a third of the
@@ -18,13 +18,13 @@
 //!   the hat [`COIN_AT_S`] in). Last it picks the hat up (trigger `lift_hat`) and goes back to
 //!   its day.
 //! * **The puppets.** A puppeteer plays from a striped booth this module draws at its pitch,
-//!   standing from the first set of the day until [`LAST_H`]. Two glove puppets bob and
-//!   scurry along its playboard, one ducking out of sight and popping up again and one
-//!   thwacking the other, while the show is on; the onlookers shout ([`BarkLine::BehindYou`])
-//!   and laugh (trigger `laugh`).
-//! * **The juggling.** A juggler keeps three balls going in a cascade (drawn here, in the
-//!   player's hands' reach, until the animation module draws its own from `juggle`); the
-//!   crowd gasps ([`BarkLine::Ooh`], trigger `gasp`).
+//!   standing from the first set of the day until [`LAST_H`]. The puppets on its hands are the
+//!   animation module's, worked over its head from param `puppets` (a puppeteer under about
+//!   1.7 m keeps its head below the 1.75 m playboard); the onlookers shout
+//!   ([`BarkLine::BehindYou`]) and laugh (trigger `laugh`).
+//! * **The juggling.** A juggler keeps three balls going in a cascade (the animation module
+//!   draws them from `juggle`, timed to its throws); the crowd gasps ([`BarkLine::Ooh`],
+//!   trigger `gasp`).
 //! * **The crowd.** Whoever is at leisure within [`GATHER_M`] (children from further,
 //!   [`CHILD_GATHER_M`]) and one in [`PASSERS_IN`] of those passing come while the call and the
 //!   first part of the play last ([`JOIN_UNTIL`]): a half ring before the pitch, the children
@@ -72,6 +72,9 @@ pub const BOW_S: f64 = 5.0;
 pub const HAT_MOST_S: f64 = 30.0;
 pub const GATHER_S: f64 = 2.4;
 pub const LIFT_AT_S: f64 = 0.9;
+/// The player lays the hat and picks it up this far (m) before its feet (the animation's
+/// reach to the ground).
+pub const HAT_AHEAD_M: f64 = 0.66;
 /// Grown folk this near come to watch, children from this far; at most this many.
 pub const GATHER_M: f64 = 40.0;
 pub const CHILD_GATHER_M: f64 = 70.0;
@@ -238,7 +241,6 @@ pub struct Show {
     /// Drawn: the hat, its coins, the puppets or balls.
     hat: Vec<Entity>,
     coins_drawn: u32,
-    props: Vec<Entity>,
 }
 
 impl Show {
@@ -280,11 +282,11 @@ impl Show {
         }
     }
 
-    /// Where the player makes for first: behind its booth (it goes in by the open back), or its
-    /// pitch.
+    /// Where the player makes for first, to lay its hat: before its booth (it goes in by the
+    /// open back after), or its pitch.
     pub fn approach(&self) -> DVec3 {
         match self.act {
-            Act::Puppets => self.pitch.at - self.pitch.facing * 1.3,
+            Act::Puppets => self.hat() - self.pitch.facing * HAT_AHEAD_M,
             Act::Juggling => self.pitch.at,
         }
     }
@@ -295,7 +297,7 @@ impl Show {
             Act::Puppets => {
                 self.pitch.at + self.pitch.facing * (BOOTH_FRONT_M + 0.75) + self.side() * 0.95
             }
-            Act::Juggling => self.pitch.at + self.pitch.facing * 1.0,
+            Act::Juggling => self.pitch.at + self.pitch.facing * HAT_AHEAD_M,
         }
     }
 
@@ -341,14 +343,6 @@ pub struct Booth {
     pub facing: DVec3,
     parts: Option<Entity>,
     wanted: bool,
-}
-
-/// A moving piece of a show, moved off the fixed step by [`move_show_props`]: a glove puppet
-/// on the booth's playboard or a juggler's ball.
-#[derive(Component, Debug, Clone, Copy, PartialEq)]
-pub struct ShowProp {
-    pub puppet: bool,
-    pub k: u8,
 }
 
 /// A show as the market's strollers see it ([`crate::crowd`]): they gather on a looser ring
@@ -572,7 +566,6 @@ impl Busking {
                     joining: false,
                     hat: Vec::new(),
                     coins_drawn: 0,
-                    props: Vec::new(),
                 });
             }
         }
@@ -892,7 +885,6 @@ impl Busking {
     fn end(&mut self, k: usize) {
         let s = self.shows.remove(k);
         self.gone.extend(s.hat);
-        self.gone.extend(s.props);
         self.left.push(s.player);
         self.left.extend(s.crowd.iter().map(|w| w.who));
         self.left.extend(s.givers.iter().map(|g| g.who));
@@ -973,30 +965,6 @@ impl Busking {
                         .id();
                     s.hat.push(coin);
                     s.coins_drawn += 1;
-                }
-            }
-            // The puppets on the playboard, or the balls in the air, while it plays.
-            if s.playing() && s.props.is_empty() {
-                match s.act {
-                    Act::Puppets => {
-                        if let Some(root) = self
-                            .booths
-                            .iter()
-                            .find(|b| b.spot == s.pitch.spot)
-                            .and_then(|b| b.parts)
-                        {
-                            s.props = (0..2).map(|k| spawn_puppet(commands, root, k)).collect();
-                        }
-                    }
-                    Act::Juggling => {
-                        s.props = (0..3).map(|k| spawn_ball(commands, s.player, k)).collect();
-                    }
-                }
-            } else if !s.playing() && !s.props.is_empty() {
-                for e in s.props.drain(..) {
-                    if let Ok(mut ec) = commands.get_entity(e) {
-                        ec.despawn();
-                    }
                 }
             }
         }
@@ -1127,169 +1095,6 @@ fn spawn_hat(commands: &mut Commands, at: DVec3, facing: DVec3) -> Entity {
     hat
 }
 
-/// Glove puppet `k` on the booth `root`'s playboard: a robe, a head, a hat, two hands.
-fn spawn_puppet(commands: &mut Commands, root: Entity, k: u8) -> Entity {
-    let skin = StandardMaterial::hex(0xe2b48a).with_roughness(0.6);
-    let (robe, cap) = if k == 0 {
-        (0xb0302a, 0xd8b030)
-    } else {
-        (0x2f5f9a, 0xece4d4)
-    };
-    let p = commands
-        .spawn((
-            Name::new("glove puppet"),
-            ShowProp { puppet: true, k },
-            puppet_place(k, 0.0),
-            MeshRenderer::new(
-                Shape::Cone {
-                    radius: 0.11,
-                    height: 0.3,
-                    segments: 10,
-                },
-                StandardMaterial::hex(robe).with_roughness(0.8),
-            ),
-            ChildOf(root),
-        ))
-        .id();
-    let mut bit = |at: Vec3, shape: Shape, m: StandardMaterial, scale: Vec3| {
-        commands.spawn((
-            Transform {
-                translation: at.as_dvec3(),
-                scale,
-                ..Default::default()
-            },
-            MeshRenderer::new(shape, m),
-            ChildOf(p),
-        ));
-    };
-    let sphere = |r: f32| Shape::Sphere {
-        radius: r,
-        segments: 10,
-    };
-    bit(Vec3::new(0.0, 0.21, 0.0), sphere(0.085), skin, Vec3::ONE);
-    bit(
-        Vec3::new(0.0, 0.2, 0.08),
-        sphere(0.025),
-        StandardMaterial::hex(0xc0503a),
-        Vec3::ONE,
-    );
-    for x in [-0.12f32, 0.12] {
-        bit(Vec3::new(x, 0.08, 0.03), sphere(0.035), skin, Vec3::ONE);
-    }
-    if k == 0 {
-        bit(
-            Vec3::new(0.0, 0.33, 0.0),
-            Shape::Cone {
-                radius: 0.07,
-                height: 0.17,
-                segments: 10,
-            },
-            StandardMaterial::hex(cap).with_roughness(0.7),
-            Vec3::ONE,
-        );
-    } else {
-        bit(
-            Vec3::new(0.0, 0.26, -0.01),
-            sphere(0.092),
-            StandardMaterial::hex(cap).with_roughness(0.8),
-            Vec3::new(1.05, 0.6, 1.05),
-        );
-    }
-    p
-}
-
-/// A juggler's ball, a child of the juggler's body.
-fn spawn_ball(commands: &mut Commands, player: Entity, k: u8) -> Entity {
-    let colour = [0xc8402e, 0xe0b830, 0x3a7ac0][k as usize % 3];
-    commands
-        .spawn((
-            Name::new("juggling ball"),
-            ShowProp { puppet: false, k },
-            ball_place(k, 0.0),
-            MeshRenderer::new(
-                Shape::Sphere {
-                    radius: 0.04,
-                    segments: 10,
-                },
-                StandardMaterial::hex(colour).with_roughness(0.55),
-            ),
-            ChildOf(player),
-        ))
-        .id()
-}
-
-/// Where glove puppet `k` is at time `t` (s), in the booth's frame: scurrying along the
-/// playboard, bobbing as it talks; the first now and then thwacking the second, the second
-/// now and then ducking out of sight and popping up again.
-pub fn puppet_place(k: u8, t: f64) -> Transform {
-    let kf = k as f64;
-    let sign = if k == 0 { -1.0 } else { 1.0 };
-    let mut x = sign * 0.27 + 0.17 * (0.7 * t + kf * 2.1).sin();
-    let mut y = 1.86 + 0.045 * (3.3 * t + kf).sin().abs();
-    let mut lean = 0.12 * (1.9 * t + kf).sin();
-    let mut turn = -sign * 0.5;
-    if k == 0 {
-        // The thwack: a lunge at the other every 5 s.
-        let u = t.rem_euclid(5.0);
-        if u < 0.7 {
-            let s = (u / 0.7 * std::f64::consts::PI).sin();
-            x += 0.18 * s;
-            lean -= 0.55 * s;
-            turn = 0.9;
-        }
-    } else {
-        // Down out of sight, and up again, every 9 s.
-        let u = t.rem_euclid(9.0);
-        if (6.0..7.6).contains(&u) {
-            let s = ((u - 6.0) / 1.6 * std::f64::consts::PI).sin();
-            y -= 0.5 * s.min(0.8) / 0.8;
-        }
-    }
-    Transform {
-        translation: DVec3::new(x, y, BOOTH_FRONT_M - 0.08),
-        rotation: Quat::from_rotation_y(turn as f32) * Quat::from_rotation_z(lean as f32),
-        ..Default::default()
-    }
-}
-
-/// Where juggling ball `k` of three is at time `t` (s), in the juggler's frame (forward -Z): a
-/// three-ball cascade, each ball thrown from the inside of one hand to the outside of the
-/// other, caught and carried under to the inside again.
-pub fn ball_place(k: u8, t: f64) -> Transform {
-    const BEAT_S: f64 = 0.23;
-    let u = (t / BEAT_S + 2.0 * k as f64).rem_euclid(6.0);
-    // Right to left in the first half, left to right in the second.
-    let (half, v) = if u < 3.0 { (1.0, u) } else { (-1.0, u - 3.0) };
-    let (hand_y, fwd) = (1.08, -0.32);
-    let (x, y) = if v < 2.0 {
-        let s = v / 2.0;
-        let x0 = half * 0.1;
-        let x1 = -half * 0.24;
-        (x0 + (x1 - x0) * s, hand_y + 0.62 * 4.0 * s * (1.0 - s))
-    } else {
-        let s = v - 2.0;
-        let x0 = -half * 0.24;
-        let x1 = -half * 0.1;
-        (
-            x0 + (x1 - x0) * s,
-            hand_y - 0.07 * (s * std::f64::consts::PI).sin(),
-        )
-    };
-    Transform::from_translation(DVec3::new(x, y, fwd))
-}
-
-/// The show's moving pieces moved (off the fixed step: they are for the eye only).
-pub(crate) fn move_show_props(time: Res<Time>, mut props: Query<(&ShowProp, &mut Transform)>) {
-    let t = time.elapsed_secs_f64();
-    for (p, mut tr) in &mut props {
-        *tr = if p.puppet {
-            puppet_place(p.k, t)
-        } else {
-            ball_place(p.k, t)
-        };
-    }
-}
-
 fn poses(anim: Option<&mut AnimationParams>, poses: &[(&str, bool)]) {
     if let Some(an) = anim {
         for &(n, on) in poses {
@@ -1333,7 +1138,11 @@ pub(crate) fn busker_want(
             Stage::Bow { .. } | Stage::Hat { .. } => {
                 (s.front(), s.ring(s.act.rows().1.len()) + DVec3::Y * 1.5)
             }
-            Stage::Gather { .. } => (s.hat() - s.pitch.facing * 0.5, s.hat()),
+            Stage::Gather { .. } => (s.hat() - s.pitch.facing * HAT_AHEAD_M, s.hat()),
+            Stage::Setup { .. } => (
+                s.approach(),
+                s.approach() + s.pitch.facing * 4.0 + DVec3::Y * 1.5,
+            ),
             Stage::Going { .. } => (s.approach(), s.pitch.at + s.pitch.facing * 4.0),
             _ => (
                 s.stand(),
@@ -1404,8 +1213,8 @@ mod tests {
             for p in players.iter_mut().filter(|p| p.who == s.player) {
                 p.pos = match s.stage {
                     Stage::Bow { .. } | Stage::Hat { .. } => s.front(),
-                    Stage::Gather { .. } => s.hat() - s.pitch.facing * 0.5,
-                    Stage::Going { .. } => s.approach(),
+                    Stage::Gather { .. } => s.hat() - s.pitch.facing * HAT_AHEAD_M,
+                    Stage::Going { .. } | Stage::Setup { .. } => s.approach(),
                     _ => s.stand(),
                 };
             }
@@ -1592,23 +1401,5 @@ mod tests {
         assert_eq!(b.shows.len(), 1);
         assert_eq!(b.shows[0].player, e(11));
         assert_eq!(b.shows[0].pitch.spot, e(2));
-    }
-
-    #[test]
-    fn the_juggling_balls_cross_in_a_cascade() {
-        // Each ball goes from one hand to the other and back; at any time one is high.
-        for k in 0..3 {
-            let xs: Vec<f64> = (0..60)
-                .map(|i| ball_place(k, i as f64 * 0.023).translation.x)
-                .collect();
-            assert!(xs.iter().any(|x| *x > 0.15) && xs.iter().any(|x| *x < -0.15));
-        }
-        for i in 0..50 {
-            let t = i as f64 * 0.05;
-            let top = (0..3)
-                .map(|k| ball_place(k, t).translation.y)
-                .fold(0.0, f64::max);
-            assert!(top > 1.3, "a ball in the air at {t}");
-        }
     }
 }

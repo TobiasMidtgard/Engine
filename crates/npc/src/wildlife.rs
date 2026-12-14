@@ -1743,8 +1743,9 @@ fn call_roll(mind: &AnimalMind, now: f64, salt: u64) -> f32 {
 }
 
 /// What an animal calls out this tick, if anything: hurt (a yelp, a squeal), what its order
-/// says (a bark, a huff), startled into flight (a deer's bark), fleeing in a raid (bleats),
-/// and now and then at ease (a sheep's bleat, a boar's grunt). One call at a time, a few
+/// says (a bark, a huff, a stallion's squeal), startled into flight (a deer's bark, a horse's
+/// whinny), fleeing in a raid (bleats), and now and then at ease (a sheep's bleat, a boar's
+/// grunt, a horse's nicker or snort, a fox's bark at dusk and in the night). One call at a time, a few
 /// seconds apart at most.
 fn animal_call(
     species: Species,
@@ -1762,6 +1763,8 @@ fn animal_call(
             Species::Bear => Some(("growl", 1.0)),
             Species::Sheep => Some(("bleat", 1.0)),
             Species::Deer => Some(("bark", 1.0)),
+            // A fox's and a rabbit's scream.
+            Species::Fox | Species::Rabbit => Some(("scream", 1.0)),
             _ => None,
         }
     } else if from_order.is_some() {
@@ -1770,6 +1773,8 @@ fn animal_call(
         Some(said)
     } else if startled && species == Species::Deer {
         Some(("bark", 0.8))
+    } else if startled && species == Species::Horse {
+        Some(("whinny", 0.8))
     } else if now < mind.next_call || mind.state == AnimalState::Dead {
         None
     } else {
@@ -1780,6 +1785,20 @@ fn animal_call(
             (Species::Boar, AnimalState::Charge) => Some(("squeal", 0.9)),
             (Species::Boar, AnimalState::Graze | AnimalState::Feed) if r < 0.4 => {
                 Some(("grunt", 0.1))
+            }
+            // A horse at grass now and then nickers to the others or snorts the dust out.
+            (Species::Horse, AnimalState::Graze) if r < 0.15 => Some(if r < 0.075 {
+                ("nicker", 0.1)
+            } else {
+                ("snort", 0.2)
+            }),
+            // A fox out at dusk and in the night barks to its neighbours.
+            (Species::Fox, st)
+                if r < 0.1
+                    && st != AnimalState::Rest
+                    && matches!(mind.day, Some(DayPart::Dusk | DayPart::Night)) =>
+            {
+                Some(("bark", 0.3))
             }
             _ => {
                 // Nothing to say: look again in a while.
@@ -5600,7 +5619,7 @@ fn band_life(
         .filter(|(_, s)| s.species == species && !s.young && !s.dead)
         .collect();
     // The stallion: another band's stallion near his mares, he drives them off from him.
-    mind.driving = None;
+    let was_driving = mind.driving.take();
     if animal.male && my.herd.is_some() {
         let mares: Vec<DVec3> = band
             .iter()
@@ -5622,6 +5641,10 @@ fn band_life(
                 })
                 .min_by(|a, b| a.pos.distance(center).total_cmp(&b.pos.distance(center)));
             if let Some(r) = rival {
+                if was_driving.is_none() {
+                    // He squeals at the other stallion as he goes to drive his mares off.
+                    mind.say = Some(("squeal", 0.9));
+                }
                 mind.driving = Some(r.pos);
                 mind.groom = None;
                 // Behind his mares, on the side toward the other stallion.
@@ -8312,5 +8335,51 @@ mod tests {
         assert_eq!(lean_to_wear(None, pos, Vec3::X), Vec3::X);
         let untouched = GroundWear::default();
         assert_eq!(lean_to_wear(Some(&untouched), pos, Vec3::X), Vec3::X);
+    }
+
+    #[test]
+    fn horses_and_foxes_have_their_own_calls() {
+        // Startled into flight, a horse whinnies.
+        let mut m = AnimalMind {
+            state: AnimalState::Flee,
+            ..Default::default()
+        };
+        let call = animal_call(Species::Horse, AnimalState::Graze, None, &mut m, 10.0);
+        assert_eq!(call, Some(("whinny", 0.8)));
+        // Hurt, a fox and a rabbit scream.
+        for sp in [Species::Fox, Species::Rabbit] {
+            let mut m = AnimalMind {
+                yelp: true,
+                ..Default::default()
+            };
+            let call = animal_call(sp, AnimalState::Graze, None, &mut m, 10.0);
+            assert_eq!(call, Some(("scream", 1.0)));
+        }
+        // Over a long while, a grazing horse nickers and snorts; a fox barks at night, never
+        // by day.
+        let said = |sp: Species, state: AnimalState, day: DayPart| {
+            let mut m = AnimalMind {
+                state,
+                day: Some(day),
+                rng: 7,
+                ..Default::default()
+            };
+            let mut heard = Vec::new();
+            for i in 0..4000 {
+                let now = i as f64 * 0.5;
+                if let Some((c, _)) = animal_call(sp, state, None, &mut m, now) {
+                    heard.push(c);
+                }
+            }
+            heard
+        };
+        let horse = said(Species::Horse, AnimalState::Graze, DayPart::Morning);
+        assert!(
+            horse.contains(&"nicker") && horse.contains(&"snort"),
+            "{horse:?}"
+        );
+        let fox = said(Species::Fox, AnimalState::Wander, DayPart::Night);
+        assert!(fox.contains(&"bark"), "{fox:?}");
+        assert!(said(Species::Fox, AnimalState::Wander, DayPart::Midday).is_empty());
     }
 }
