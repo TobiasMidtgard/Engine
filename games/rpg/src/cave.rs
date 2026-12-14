@@ -86,6 +86,8 @@ const SLOPE: f32 = 0.62;
 pub const NEAR_M: f64 = 48.0;
 /// How the hollow's pieces join (the smooth union's reach, m).
 const JOIN: f32 = 0.5;
+/// How thick the knoll's beds of rock are, m (its slopes step down in ledges this high).
+const BED: f32 = 0.9;
 
 /// Everything a cave built, by its dungeon id (moved together when it is seated).
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
@@ -335,7 +337,20 @@ impl Carving {
             2.1,
             0.5,
         );
-        t + lumps * 1.1
+        let t = t + lumps * 1.1;
+        // Bedded rock: the slopes step down in ledges, each bed's face steep (bare rock) and
+        // its top gentle (turf), the beds warped so they wander round the knoll.
+        let warp = noise::quick::fbm2(
+            f64::from(x) * 0.11,
+            f64::from(z) * 0.11,
+            self.seed ^ 0xbed,
+            2,
+            2.0,
+            0.5,
+        ) * 0.4;
+        let u = (t + warp) / BED;
+        let stepped = (u.floor() + smoothstep(0.5, 0.92, u.fract())) * BED - warp;
+        t * 0.3 + stepped * 0.7
     }
 
     /// The hollow at `p`: its distance (negative inside), roughened.
@@ -686,7 +701,21 @@ pub fn skins(carving: &Carving, rock: &Rock) -> Vec<Skin> {
             let c = (p[0] + p[1] + p[2]) / 3.0;
             let n = (p[1] - p[0]).cross(p[2] - p[0]).normalize_or_zero();
             if carving.outside(c) {
-                if n.y > 0.66 { Skin::Turf } else { Skin::Crag }
+                // Turf on the ledges, bare rock on the beds' faces and in patches where the
+                // soil has washed off.
+                let bare = noise::quick::fbm2(
+                    f64::from(c.x) * 0.3,
+                    f64::from(c.z) * 0.3,
+                    carving.seed ^ 0xba5e,
+                    2,
+                    2.0,
+                    0.5,
+                ) > 0.32;
+                if n.y > 0.8 && !bare {
+                    Skin::Turf
+                } else {
+                    Skin::Crag
+                }
             } else if n.y > 0.62 {
                 Skin::Floor
             } else {
@@ -731,7 +760,7 @@ fn skin_color(skin: Skin, p: Vec3, salt: u64) -> [f32; 4] {
 
 fn skin_material(skin: Skin) -> StandardMaterial {
     match skin {
-        Skin::Turf => mat(MaterialPreset::Grass, [0.6, 0.72, 0.44]).with_roughness(0.95),
+        Skin::Turf => mat(MaterialPreset::Grass, [0.74, 0.84, 0.5]).with_roughness(0.95),
         Skin::Crag => mat(MaterialPreset::Rock, [0.6, 0.58, 0.54]),
         Skin::Rock => mat(MaterialPreset::Rock, [0.42, 0.4, 0.38]).with_roughness(0.82),
         Skin::Floor => mat(MaterialPreset::ForestSoil, [0.4, 0.35, 0.29]),
@@ -811,6 +840,7 @@ pub fn build(world: &mut World) {
             let carving = Carving::new(&cave, ps);
             rooms(&mut b, &s, &def, &cave, &carving);
             contents(&mut b, &s, &def, &cave);
+            dress(&mut b, &s, &def, &cave, &carving);
             b.c.spawn((
                 Name::new(format!("cave state {}", s.id)),
                 CaveState::default(),
@@ -861,12 +891,15 @@ type RoomBox = ([f64; 3], [f64; 3]);
 /// the mouths' openings to the outside and the cracks' to the sky.
 fn rooms(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef, carving: &Carving) {
     let mut boxes: BTreeMap<&str, Vec<RoomBox>> = BTreeMap::new();
+    // Each chamber's box holds all of its egg, the walls' roughness and its roof: a room box
+    // keeps the sky's light out (the renderer's indoor volumes), so rock outside it would glow
+    // with the evening sky in the dark.
     for c in &cave.chambers {
         let at = v3(c.at);
-        let half = Vec3::new(c.size[0] * 0.78, 0.0, c.size[1] * 0.78);
+        let half = Vec3::new(c.size[0] + WALL_M, 0.0, c.size[1] + WALL_M);
         boxes.entry(c.id.as_str()).or_default().push((
-            arr(at - half - Vec3::Y * 0.2),
-            arr(at + half + Vec3::Y * (c.height * 0.95)),
+            arr(at - half - Vec3::Y * 0.4),
+            arr(at + half + Vec3::Y * roof_m(c)),
         ));
     }
     for p in &cave.passages {
@@ -890,6 +923,7 @@ fn rooms(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef, carvin
         let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum();
         let mut walked = 0.0;
         let mut mouth_at = None;
+        let mut samples: Vec<(Vec3, &str)> = Vec::new();
         for w in pts.windows(2) {
             let len = w[0].distance(w[1]);
             let steps = (len / 1.2).ceil().max(1.0) as usize;
@@ -901,18 +935,32 @@ fn rooms(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef, carvin
                     mouth_at.get_or_insert((q, (w[1] - w[0]).normalize_or_zero()));
                     continue;
                 }
-                let owner = if p.is_mouth() || along < total * 0.5 {
-                    p.from.as_str()
-                } else {
-                    p.to.as_str()
-                };
-                let half = Vec3::new(p.width * 0.42, 0.0, p.width * 0.42);
-                boxes.entry(owner).or_default().push((
-                    arr(q - half - Vec3::Y * 0.2),
-                    arr(q + half + Vec3::Y * (p.height * 0.9)),
-                ));
+                if mouth_at.is_none() {
+                    let owner = if p.is_mouth() || along < total * 0.5 {
+                        p.from.as_str()
+                    } else {
+                        p.to.as_str()
+                    };
+                    samples.push((q, owner));
+                }
             }
             walked += len;
+        }
+        // Wide enough for the walls (the last two by a mouth narrower, so its opening sits on
+        // their face).
+        let n = samples.len();
+        for (i, (q, owner)) in samples.into_iter().enumerate() {
+            let by_mouth = mouth_at.is_some() && i + 2 >= n;
+            let r = if by_mouth {
+                p.width * 0.42
+            } else {
+                p.width * 0.5 + 0.45
+            };
+            let half = Vec3::new(r, 0.0, r);
+            boxes.entry(owner).or_default().push((
+                arr(q - half - Vec3::Y * 0.3),
+                arr(q + half + Vec3::Y * (p.height + 0.45)),
+            ));
         }
         if let Some((q, dir)) = mouth_at {
             let yaw = dir.x.atan2(dir.z).to_degrees();
@@ -928,8 +976,13 @@ fn rooms(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef, carvin
             );
         }
     }
+    // A cave rings long, the more the bigger the chamber (the Audio module's reverb, which
+    // also hears "cave" in the name and drips water).
     for (chamber, bx) in boxes {
-        b.room(&room_name(s.id, chamber), &bx, stone_room(), -2.2);
+        let ring = cave.chamber(chamber).map_or(3.0, |c| {
+            (2.2 + 0.12 * (c.size[0] + c.size[1]) + 0.15 * c.height).clamp(2.4, 4.0)
+        });
+        b.room_ringing(&room_name(s.id, chamber), &bx, stone_room(), -2.2, ring);
     }
     // The cracks to the sky: an opening up through the roof.
     for p in cave.passages.iter().filter(|p| p.is_shaft()) {
@@ -938,7 +991,7 @@ fn rooms(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef, carvin
         };
         b.portal(
             &format!("{} crack", def.name),
-            arr(v3(c.at) + Vec3::Y * (c.height * 0.92)),
+            arr(v3(c.at) + Vec3::Y * roof_m(c)),
             0.0,
             true,
             [p.width * 0.4, p.width * 0.4],
@@ -947,6 +1000,15 @@ fn rooms(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef, carvin
             ("", &room_name(s.id, &p.from)),
         );
     }
+}
+
+/// How far a chamber's room reaches out past its egg's widest, m (the walls' roughness).
+const WALL_M: f32 = 0.7;
+
+/// The top of a chamber's room over its floor, m: over its egg's crown and the roof's
+/// roughness.
+fn roof_m(c: &dungeons::Chamber) -> f32 {
+    c.height * 1.04 + 0.6
 }
 
 fn chamber_point(cave: &CaveDef, at: &str, offset: [f32; 3]) -> Option<Vec3> {
@@ -1115,6 +1177,928 @@ fn contents(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef) {
     }
 }
 
+// --- The look: what the rock dropped and what its keepers left lying -----------------------
+
+/// How far the hollow runs from `from` along `dir` before the rock, up to `max` (`None`: it
+/// runs on, out of a chamber into a passage or up a crack).
+fn reach(carving: &Carving, from: Vec3, dir: Vec3, max: f32) -> Option<f32> {
+    let mut t = 0.0;
+    while t < max {
+        if carving.void(from + dir * t) > 0.0 {
+            return Some(t);
+        }
+        t += 0.05;
+    }
+    None
+}
+
+/// A frame point in the world (before seating).
+fn wp(b: &Builder, p: Vec3) -> DVec3 {
+    b.p(f64::from(p.x), f64::from(p.y), f64::from(p.z))
+}
+
+fn loose_rock() -> StandardMaterial {
+    mat(MaterialPreset::Rock, [0.44, 0.42, 0.39])
+}
+
+/// Rock wet with what drips down it: limestone flowstone, paler and glossy.
+fn wet_rock() -> StandardMaterial {
+    mat(MaterialPreset::Rock, [0.56, 0.53, 0.48]).with_roughness(0.34)
+}
+
+fn root_wood() -> StandardMaterial {
+    mat(MaterialPreset::Bark, [0.36, 0.27, 0.2])
+}
+
+fn cloth(hex: u32) -> StandardMaterial {
+    StandardMaterial::hex(hex).with_roughness(0.95)
+}
+
+/// A rough stone `size` across (x, up, z), a little sunk, its foot on frame point `foot`;
+/// solid when it is big enough to trip over.
+fn stone(
+    b: &mut Builder,
+    name: &str,
+    foot: Vec3,
+    size: Vec3,
+    yaw: f32,
+    seed: u32,
+    m: StandardMaterial,
+) -> Entity {
+    // Sizes in 5 cm steps and nine shapes, so like stones share their meshes.
+    let size = ((size * 20.0).round() / 20.0).max(Vec3::splat(0.05));
+    let centre = foot + Vec3::Y * (size.y * 0.32);
+    let e = prop(
+        b.c,
+        name,
+        Transform::from_translation(wp(b, centre))
+            .with_rotation(b.turn() * Quat::from_rotation_y(yaw)),
+        Shape::Rock {
+            size: size.to_array(),
+            seed: seed % 9,
+            detail: if size.max_element() > 0.5 { 4 } else { 3 },
+        },
+        m,
+    );
+    if size.y > 0.4 {
+        b.c.entity(e).insert((
+            RigidBody::fixed(),
+            Collider::cuboid(size * Vec3::new(0.4, 0.42, 0.4)),
+        ));
+    }
+    e
+}
+
+/// A shape lying on the floor, turned `yaw` in the frame and scaled.
+fn lay(
+    b: &mut Builder,
+    name: &str,
+    at: Vec3,
+    rot: Quat,
+    scale: Vec3,
+    shape: Shape,
+    m: StandardMaterial,
+) {
+    prop(
+        b.c,
+        name,
+        Transform::from_translation(wp(b, at))
+            .with_rotation(b.turn() * rot)
+            .with_scale(scale),
+        shape,
+        m,
+    );
+}
+
+/// The wall's foot at angle `a` round chamber `c`, `inset` in from the wall, and the way out
+/// to the wall; `None` where a passage opens instead.
+fn wall_foot(carving: &Carving, c: &dungeons::Chamber, a: f32, inset: f32) -> Option<(Vec3, Vec3)> {
+    let at = v3(c.at);
+    let dir = Vec3::new(a.cos(), 0.0, a.sin());
+    // The egg's width 0.3 m over its floor that way.
+    let ell = 1.0 / ((a.cos() / c.size[0]).powi(2) + (a.sin() / c.size[1]).powi(2)).sqrt();
+    let k = (0.3 - 0.42 * c.height) / (0.62 * c.height);
+    let expect = ell * (1.0 - k * k).max(0.05).sqrt();
+    let t = reach(carving, at + Vec3::Y * 0.3, dir, expect * 1.2 + 0.4)?;
+    (t < expect * 1.12 + 0.3 && t > inset + 0.2).then(|| (at + dir * (t - inset), dir))
+}
+
+/// Things in a chamber that dressing must keep clear of: its chests, lights and traps.
+fn kept_clear(def: &DungeonDef, cave: &CaveDef, chamber: &str) -> Vec<Vec3> {
+    let mut out = Vec::new();
+    for c in def.chests.iter().filter(|c| c.at == chamber) {
+        out.extend(chamber_point(cave, &c.at, c.offset));
+    }
+    for l in def
+        .lights
+        .iter()
+        .filter(|l| l.at == chamber && l.kind != "daylight")
+    {
+        out.extend(chamber_point(cave, &l.at, l.offset));
+    }
+    for t in def.traps.iter().filter(|t| t.at == chamber) {
+        out.extend(chamber_point(cave, &t.at, t.offset));
+    }
+    out
+}
+
+fn clear_of(kept: &[Vec3], p: Vec3, r: f32) -> bool {
+    kept.iter()
+        .all(|k| Vec2::new(k.x - p.x, k.z - p.z).length() > r)
+}
+
+/// Dresses each chamber: rubble fallen along the walls' foot with its chips round it,
+/// stalactites over the floor and stalagmites by the walls, puddles where the drips land, roots
+/// hanging in the mouths and round a crack to the sky; then what lives there has left lying (a
+/// wolves' den its bedding and a stolen fleece, smugglers their goods, beds, table and rope).
+fn dress(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef, carving: &Carving) {
+    use std::f32::consts::TAU;
+    let salt = s.id.len() as u64 * 131 + 17;
+    let r = |k: u32, j: i64| hash01(i64::from(k), j, 7, salt);
+    // A worked cave (lamps, a fire) has had its floors cleared.
+    let worked = def
+        .lights
+        .iter()
+        .any(|l| l.kind == "lantern" || l.kind == "fire");
+    let wolves = def.foes.iter().any(|f| f.foe.starts_with("wolf"));
+    for (ci, c) in cave.chambers.iter().enumerate() {
+        let at = v3(c.at);
+        let j0 = ci as i64 * 100;
+        let kept = kept_clear(def, cave, &c.id);
+        // Rubble at the wall's foot, chips round it.
+        let n = ((c.size[0] + c.size[1]) * if worked { 0.9 } else { 1.7 }) as u32;
+        for k in 0..n {
+            let a = (k as f32 + 0.6 * r(k, j0)) / n as f32 * TAU;
+            let w = 0.28 + 0.8 * r(k, j0 + 1).powi(2);
+            let Some((foot, dir)) = wall_foot(carving, c, a, w * 0.3) else {
+                continue;
+            };
+            if !clear_of(&kept, foot, 0.9 + w * 0.5) {
+                continue;
+            }
+            let size = Vec3::new(
+                w,
+                w * (0.45 + 0.3 * r(k, j0 + 2)),
+                w * (0.65 + 0.35 * r(k, j0 + 3)),
+            );
+            stone(
+                b,
+                "cave rubble",
+                foot,
+                size,
+                a * 3.1,
+                k * 7 + ci as u32,
+                loose_rock(),
+            );
+            for i in 0..3 {
+                let j = j0 + 10 + i;
+                let p = foot - dir * (w * 0.5 + 0.5 * r(k, j))
+                    + Vec3::new(r(k, j + 5) - 0.5, 0.0, r(k, j + 9) - 0.5) * 1.2;
+                if carving.void(p + Vec3::Y * 0.15) > -0.12 || !clear_of(&kept, p, 0.6) {
+                    continue;
+                }
+                let cw = 0.05 + 0.15 * r(k, j + 13).powi(2);
+                stone(
+                    b,
+                    "cave chip",
+                    p,
+                    Vec3::new(cw, cw * 0.6, cw * 0.8),
+                    r(k, j + 17) * TAU,
+                    k + i as u32,
+                    loose_rock(),
+                );
+            }
+        }
+        // Stalactites, clear of heads in the middle, lower by the walls.
+        let m = (c.size[0] * c.size[1] * if worked { 0.6 } else { 1.3 }) as u32;
+        for k in 0..m {
+            let j = j0 + 40;
+            let a = r(k, j) * TAU;
+            let f = r(k, j + 1).sqrt() * 0.8;
+            let p = at + Vec3::new(a.cos() * c.size[0] * f, 0.0, a.sin() * c.size[1] * f);
+            let Some(up) = reach(carving, p + Vec3::Y * 1.0, Vec3::Y, c.height * 1.4) else {
+                continue;
+            };
+            let roof = p.y + 1.0 + up;
+            let headroom = if f > 0.55 { 1.7 } else { 2.3 };
+            let len = (0.2 + 0.75 * r(k, j + 2).powi(2)).min(roof - p.y - headroom);
+            if len < 0.12 {
+                continue;
+            }
+            let rad = len * (0.1 + 0.06 * r(k, j + 3));
+            lay(
+                b,
+                "cave stalactite",
+                Vec3::new(p.x, roof + 0.06 - len * 0.5, p.z),
+                Quat::from_rotation_x(std::f32::consts::PI)
+                    * Quat::from_rotation_y(r(k, j + 4) * TAU),
+                Vec3::new(rad, len, rad * (0.8 + 0.3 * r(k, j + 5))),
+                Shape::Cone {
+                    radius: 1.0,
+                    height: 1.0,
+                    segments: 7,
+                },
+                wet_rock(),
+            );
+        }
+        // Stalagmites by the walls where the drips have built them up.
+        if !worked {
+            for k in 0..(c.size[0] + c.size[1]) as u32 {
+                let j = j0 + 60;
+                let Some((foot, dir)) =
+                    wall_foot(carving, c, r(k, j) * TAU, 0.5 + 0.6 * r(k, j + 1))
+                else {
+                    continue;
+                };
+                if !clear_of(&kept, foot, 1.0) {
+                    continue;
+                }
+                let len = 0.18 + 0.55 * r(k, j + 2).powi(2);
+                let rad = len * (0.2 + 0.08 * r(k, j + 3));
+                lay(
+                    b,
+                    "cave stalagmite",
+                    foot + Vec3::Y * (len * 0.5 - 0.03),
+                    Quat::from_rotation_y(r(k, j + 4) * TAU),
+                    Vec3::new(rad, len, rad),
+                    Shape::Cone {
+                        radius: 1.0,
+                        height: 1.0,
+                        segments: 7,
+                    },
+                    wet_rock(),
+                );
+                // A worn lump at its foot.
+                stone(
+                    b,
+                    "cave stalagmite foot",
+                    foot - dir * 0.04,
+                    Vec3::splat(rad * 2.6) * Vec3::new(1.0, 0.5, 1.0),
+                    0.0,
+                    k,
+                    wet_rock(),
+                );
+            }
+        }
+        // Puddles where the drips fall, each in a ring of damp floor.
+        for k in 0..if worked { 1 } else { 2 } {
+            let j = j0 + 80;
+            let a = r(k, j) * TAU;
+            let f = 0.15 + 0.45 * r(k, j + 1);
+            let p = at + Vec3::new(a.cos() * c.size[0] * f, 0.0, a.sin() * c.size[1] * f);
+            if !clear_of(&kept, p, 1.4) || carving.void(p + Vec3::Y * 1.2) > -0.6 {
+                continue;
+            }
+            let (rx, rz) = (0.4 + 0.5 * r(k, j + 2), 0.3 + 0.35 * r(k, j + 3));
+            let turn = Quat::from_rotation_y(r(k, j + 4) * TAU);
+            let disc = Shape::Cylinder {
+                radius: 1.0,
+                height: 1.0,
+                segments: 28,
+            };
+            lay(
+                b,
+                "cave damp",
+                p + Vec3::Y * 0.004,
+                turn,
+                Vec3::new(rx * 1.45, 0.006, rz * 1.5),
+                disc,
+                StandardMaterial::hex(0x231f1b).with_roughness(0.45),
+            );
+            lay(
+                b,
+                "cave puddle",
+                p + Vec3::Y * 0.009,
+                turn,
+                Vec3::new(rx, 0.006, rz),
+                disc,
+                StandardMaterial::hex(0x0d0f11).with_roughness(0.04),
+            );
+        }
+    }
+    roots(b, cave, carving, salt);
+    if wolves {
+        den_leavings(b, cave, salt);
+    }
+    if worked {
+        smugglers_goods(b, def, cave, carving, salt);
+    }
+}
+
+/// Roots hanging through the roof where the turf is thin: by each mouth and round a crack.
+fn roots(b: &mut Builder, cave: &CaveDef, carving: &Carving, salt: u64) {
+    use std::f32::consts::TAU;
+    let r = |k: u32, j: i64| hash01(i64::from(k), j, 11, salt);
+    let mut spots: Vec<(Vec3, f32)> = Vec::new();
+    for (pi, p) in cave.passages.iter().enumerate() {
+        let Some(c) = cave.chamber(&p.from) else {
+            continue;
+        };
+        let at = v3(c.at);
+        if p.is_mouth() {
+            let to = p.via.first().copied().or(p.out).map_or(at, v3);
+            let d = Vec3::new(to.x - at.x, 0.0, to.z - at.z).normalize_or_zero();
+            let side = Vec3::new(d.z, 0.0, -d.x);
+            for k in 0..7u32 {
+                let j = pi as i64 * 20;
+                let q = at
+                    + d * c.size[0].max(c.size[1]) * (0.35 + 0.6 * r(k, j))
+                    + side * (r(k, j + 1) - 0.5) * p.width;
+                spots.push((Vec3::new(q.x, c.at[1], q.z), 1.0));
+            }
+        } else if p.is_shaft() {
+            for k in 0..9u32 {
+                let a = k as f32 / 9.0 * TAU + r(k, 3);
+                let q =
+                    at + Vec3::new(a.cos(), 0.0, a.sin()) * (p.width * 0.5 + 0.15 + 0.25 * r(k, 4));
+                spots.push((q, 0.6));
+            }
+        }
+    }
+    for (i, (q, long)) in spots.into_iter().enumerate() {
+        let Some(up) = reach(carving, q + Vec3::Y * 1.0, Vec3::Y, 8.0) else {
+            continue;
+        };
+        let roof = q.y + 1.0 + up;
+        let k = i as u32;
+        for s in 0..(2 + (r(k, 30) * 3.0) as u32) {
+            let j = 40 + i64::from(s) * 7;
+            let len = ((0.3 + 1.2 * r(k, j)) * long).min(roof - q.y - 1.5);
+            if len < 0.15 {
+                continue;
+            }
+            let off = Vec3::new(r(k, j + 1) - 0.5, 0.0, r(k, j + 2) - 0.5) * 0.35;
+            let lean = Quat::from_rotation_z((r(k, j + 3) - 0.5) * 0.4)
+                * Quat::from_rotation_x((r(k, j + 4) - 0.5) * 0.4);
+            let rad = 0.008 + 0.02 * r(k, j + 5);
+            let top = Vec3::new(q.x + off.x, roof + 0.08, q.z + off.z);
+            lay(
+                b,
+                "cave root",
+                top - lean * Vec3::Y * (len * 0.5),
+                lean,
+                Vec3::new(rad, len, rad),
+                Shape::Cylinder {
+                    radius: 1.0,
+                    height: 1.0,
+                    segments: 5,
+                },
+                root_wood(),
+            );
+        }
+    }
+}
+
+/// A wolves' den: trodden bedding where they lie up, a stolen ewe's fleece and its skull in the
+/// pit, tufts of wool blown into the corners.
+fn den_leavings(b: &mut Builder, cave: &CaveDef, salt: u64) {
+    use std::f32::consts::TAU;
+    let r = |k: u32, j: i64| hash01(i64::from(k), j, 13, salt);
+    let sphere = Shape::Sphere {
+        radius: 1.0,
+        segments: 14,
+    };
+    if let Some(c) = cave.chamber("bed") {
+        for k in 0..5u32 {
+            let a = r(k, 0) * TAU;
+            let f = 0.2 + 0.45 * r(k, 1);
+            let p = v3(c.at) + Vec3::new(a.cos() * c.size[0] * f, 0.0, a.sin() * c.size[1] * f);
+            lay(
+                b,
+                "den bedding",
+                p,
+                Quat::from_rotation_y(r(k, 2) * TAU),
+                Vec3::new(0.7 + 0.35 * r(k, 3), 0.09, 0.5 + 0.25 * r(k, 4)),
+                sphere,
+                mat(MaterialPreset::Grass, [0.66, 0.55, 0.36]).with_roughness(1.0),
+            );
+        }
+    }
+    let Some(c) = cave.chamber("bonepit").or_else(|| cave.chambers.first()) else {
+        return;
+    };
+    let wool = cloth(0xd8d0bf);
+    let p = v3(c.at) + Vec3::new(c.size[0] * 0.35, 0.0, -c.size[1] * 0.3);
+    lay(
+        b,
+        "den fleece",
+        p,
+        Quat::from_rotation_y(0.7),
+        Vec3::new(0.55, 0.07, 0.42),
+        sphere,
+        wool,
+    );
+    lay(
+        b,
+        "den sheep skull",
+        p + Vec3::new(0.7, 0.07, 0.25),
+        Quat::from_rotation_y(2.1) * Quat::from_rotation_z(0.3),
+        Vec3::new(0.075, 0.07, 0.13),
+        sphere,
+        StandardMaterial::hex(0xd6cbb0).with_roughness(0.85),
+    );
+    for k in 0..14u32 {
+        let a = r(k, 20) * TAU;
+        let f = 0.3 + 0.6 * r(k, 21);
+        let q = v3(c.at) + Vec3::new(a.cos() * c.size[0] * f, 0.0, a.sin() * c.size[1] * f);
+        let w = 0.04 + 0.06 * r(k, 22);
+        lay(
+            b,
+            "den wool tuft",
+            q + Vec3::Y * (w * 0.3),
+            Quat::from_rotation_y(a),
+            Vec3::new(w, w * 0.55, w * 0.8),
+            sphere,
+            wool,
+        );
+    }
+}
+
+/// The smugglers' goods along the walls: barrels and crates at the landing and in the store,
+/// sacks, rope, a mooring post at the water's edge; in their den bedrolls, a table and stools by
+/// the fire, a pot and cups.
+fn smugglers_goods(
+    b: &mut Builder,
+    def: &DungeonDef,
+    cave: &CaveDef,
+    carving: &Carving,
+    salt: u64,
+) {
+    use std::f32::consts::TAU;
+    let r = |k: u32, j: i64| hash01(i64::from(k), j, 17, salt);
+    let sphere = Shape::Sphere {
+        radius: 1.0,
+        segments: 14,
+    };
+    // Off the ways through: the chambers' middles and the passages' floors.
+    let in_way = |q: Vec3, r: f32| -> bool {
+        cave.chambers
+            .iter()
+            .any(|c| Vec2::new(c.at[0] - q.x, c.at[2] - q.z).length() < 1.3 + r)
+            || carving.pieces.iter().any(|p| match *p {
+                Piece::Tube { a, b, w, .. } => {
+                    let (pa, ab) = (
+                        Vec2::new(q.x - a.x, q.z - a.z),
+                        Vec2::new(b.x - a.x, b.z - a.z),
+                    );
+                    let t = (pa.dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                    (pa - ab * t).length() < w * 0.5 + 0.2 + r
+                        && (q.y - (a.y + (b.y - a.y) * t)).abs() < 2.0
+                }
+                _ => false,
+            })
+    };
+    // Spots along a chamber's walls, `inset` in, clear of its chests, lights and traps.
+    let spots = |c: &dungeons::Chamber, inset: f32, n: u32| -> Vec<(Vec3, Vec3)> {
+        let kept = kept_clear(def, cave, &c.id);
+        let mut out: Vec<(Vec3, Vec3)> = Vec::new();
+        for k in 0..48u32 {
+            let a = (k as f32 + 0.3) / 48.0 * TAU + c.at[0];
+            if let Some((p, d)) = wall_foot(carving, c, a, inset)
+                && clear_of(&kept, p, 1.3)
+                && !in_way(p, 0.4)
+                && out.iter().all(|(q, _)| q.distance(p) > 1.5)
+            {
+                out.push((p, d));
+            }
+            if out.len() as u32 >= n {
+                break;
+            }
+        }
+        out
+    };
+    let sack = |b: &mut Builder, p: Vec3, k: u32| {
+        if in_way(p, 0.2) {
+            return;
+        }
+        let s = Vec3::new(
+            0.26 + 0.06 * r(k, 1),
+            0.3 + 0.08 * r(k, 2),
+            0.22 + 0.05 * r(k, 3),
+        );
+        lay(
+            b,
+            "smugglers sack",
+            p + Vec3::Y * (s.y * 0.85),
+            Quat::from_rotation_y(r(k, 4) * TAU) * Quat::from_rotation_z((r(k, 5) - 0.5) * 0.3),
+            s,
+            Shape::Sphere {
+                radius: 1.0,
+                segments: 14,
+            },
+            cloth(0x8a7352),
+        );
+    };
+    let barrel = |b: &mut Builder, p: Vec3, k: u32| {
+        if in_way(p, 0.3) {
+            return;
+        }
+        b.furniture(
+            &format!("smugglers barrel {k}"),
+            arr(p - Vec3::new(0.3, 0.0, 0.3)),
+            arr(p + Vec3::new(0.3, 0.86, 0.3)),
+            22.0,
+            true,
+        );
+    };
+    let crate_ = |b: &mut Builder, p: Vec3, s: f32, k: u32| {
+        if in_way(p, s * 0.5) {
+            return;
+        }
+        b.furniture(
+            &format!("smugglers crate {k}"),
+            arr(p - Vec3::new(s * 0.5, 0.0, s * 0.42)),
+            arr(p + Vec3::new(s * 0.5, s * 0.72, s * 0.42)),
+            12.0,
+            true,
+        );
+    };
+    let coil = |b: &mut Builder, p: Vec3, k: u32| {
+        if in_way(p, 0.25) {
+            return;
+        }
+        for i in 0..3 {
+            lay(
+                b,
+                "smugglers rope",
+                p + Vec3::Y * (0.035 + 0.06 * i as f32),
+                Quat::from_rotation_y(r(k, 9 + i) * TAU),
+                Vec3::splat(1.0 - 0.08 * i as f32),
+                Shape::Torus {
+                    radius: 0.24,
+                    tube: 0.032,
+                    segments: 18,
+                },
+                cloth(0x9c8459),
+            );
+        }
+    };
+    let side = |d: Vec3| Vec3::new(d.z, 0.0, -d.x);
+    if let Some(c) = cave.chamber("landing") {
+        let s = spots(c, 0.55, 4);
+        for (i, (p, d)) in s.iter().enumerate() {
+            let k = 100 + i as u32 * 10;
+            match i % 3 {
+                0 => {
+                    barrel(b, *p, k);
+                    barrel(b, *p + side(*d) * 0.66, k + 1);
+                    sack(b, *p - *d * 0.6 + side(*d) * 0.3, k + 2);
+                }
+                1 => {
+                    coil(b, *p, k);
+                    coil(b, *p + side(*d) * 0.62, k + 3);
+                }
+                _ => {
+                    for (n, o) in [-0.32f32, 0.0, 0.34].into_iter().enumerate() {
+                        sack(b, *p + side(*d) * o - *d * (0.1 * n as f32), k + n as u32);
+                    }
+                }
+            }
+        }
+        // A mooring post where the boat comes in at the mouth, a rope round it.
+        if let Some(m) = cave
+            .passages
+            .iter()
+            .find(|p| p.is_mouth() && p.from == "landing")
+        {
+            let to = m.via.first().copied().or(m.out).map_or(v3(c.at), v3);
+            let d = Vec3::new(to.x - c.at[0], 0.0, to.z - c.at[2]).normalize_or_zero();
+            // On the chamber's level floor, where the mouth opens.
+            let post = v3(c.at) + d * (c.size[0].min(c.size[1]) * 0.6) + side(d) * (m.width * 0.36);
+            lay(
+                b,
+                "smugglers mooring post",
+                post + Vec3::Y * 0.55,
+                Quat::IDENTITY,
+                Vec3::ONE,
+                Shape::Cylinder {
+                    radius: 0.09,
+                    height: 1.1,
+                    segments: 9,
+                },
+                mat(MaterialPreset::WoodPlanks, [0.42, 0.32, 0.25]),
+            );
+            lay(
+                b,
+                "smugglers mooring rope",
+                post + Vec3::Y * 0.85,
+                Quat::IDENTITY,
+                Vec3::new(1.0, 1.6, 1.0),
+                Shape::Torus {
+                    radius: 0.1,
+                    tube: 0.022,
+                    segments: 12,
+                },
+                cloth(0x9c8459),
+            );
+        }
+    }
+    if let Some(c) = cave.chamber("store") {
+        let s = spots(c, 0.6, 5);
+        for (i, (p, d)) in s.iter().enumerate() {
+            let k = 200 + i as u32 * 10;
+            match i % 3 {
+                // A stack of crates, the top one askew.
+                0 => {
+                    crate_(b, *p, 0.8, k);
+                    crate_(b, *p + side(*d) * 0.85, 0.7, k + 1);
+                    crate_(b, *p + Vec3::Y * 0.58 + side(*d) * 0.2, 0.6, k + 2);
+                }
+                1 => {
+                    barrel(b, *p, k);
+                    barrel(b, *p + side(*d) * 0.66, k + 1);
+                    barrel(b, *p - *d * 0.62 + side(*d) * 0.33, k + 2);
+                }
+                _ => {
+                    for n in 0..4u32 {
+                        let o = Vec3::new(
+                            r(k, 30 + i64::from(n)) - 0.5,
+                            0.0,
+                            r(k, 40 + i64::from(n)) - 0.5,
+                        ) * 0.7;
+                        sack(b, *p + o, k + n);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(c) = cave.chamber("den") {
+        let fire = def
+            .lights
+            .iter()
+            .find(|l| l.kind == "fire" && l.at == "den")
+            .and_then(|l| chamber_point(cave, &l.at, l.offset));
+        let s = spots(c, 0.5, 3);
+        // Bedrolls along the walls.
+        for (i, (p, d)) in s.iter().take(2).enumerate() {
+            // Along the wall.
+            let yaw = d.x.atan2(d.z);
+            lay(
+                b,
+                "smugglers bedroll",
+                *p - *d * 0.15 + Vec3::Y * 0.07,
+                Quat::from_rotation_y(yaw) * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+                Vec3::new(0.34, 1.0, 1.0),
+                Shape::Capsule {
+                    radius: 0.2,
+                    height: 1.9,
+                    segments: 10,
+                },
+                cloth(if i == 0 { 0x5b4636 } else { 0x6a3b2c }),
+            );
+            lay(
+                b,
+                "smugglers blanket roll",
+                *p - *d * 0.15 + Vec3::Y * 0.22 + Quat::from_rotation_y(yaw) * Vec3::X * 0.85,
+                Quat::from_rotation_y(yaw) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2),
+                Vec3::ONE,
+                Shape::Capsule {
+                    radius: 0.11,
+                    height: 0.6,
+                    segments: 8,
+                },
+                cloth(0x7a6a52),
+            );
+        }
+        if let Some((p, d)) = s.get(2) {
+            sack(b, *p, 320);
+            coil(b, *p + side(*d) * 0.6, 321);
+        }
+        // A table and two stools near the fire, a pot on its stones, cups and a jug.
+        if let Some(f) = fire {
+            // On the side of the fire furthest from the ways through and the middle.
+            let mut ways: Vec<Vec3> = vec![v3(c.at)];
+            for p in &carving.pieces {
+                if let Piece::Tube { a, b, .. } = *p {
+                    ways.extend((0..=6).map(|k| a.lerp(b, k as f32 / 6.0)));
+                }
+            }
+            let kept = kept_clear(def, cave, &c.id);
+            let room = |q: Vec3| {
+                ways.iter()
+                    .map(|w| Vec2::new(w.x - q.x, w.z - q.z).length())
+                    .fold(f32::MAX, f32::min)
+            };
+            let best = (0..12)
+                .map(|k| {
+                    let a = k as f32 / 12.0 * TAU;
+                    f + Vec3::new(a.cos(), 0.0, a.sin()) * 1.6
+                })
+                .filter(|q| carving.void(*q + Vec3::Y * 1.0) < -0.8 && clear_of(&kept, *q, 1.2))
+                .max_by(|a, b| room(*a).total_cmp(&room(*b)));
+            let to = best.map_or(Vec3::X, |q| (q - f).normalize_or_zero());
+            if let Some(t) = best.filter(|q| room(*q) > 1.5) {
+                b.furniture(
+                    "smugglers table",
+                    arr(t - Vec3::new(0.55, 0.0, 0.4)),
+                    arr(t + Vec3::new(0.55, 0.74, 0.4)),
+                    18.0,
+                    true,
+                );
+                for (n, sx) in [-0.85f32, 0.85].into_iter().enumerate() {
+                    b.furniture(
+                        &format!("smugglers stool {n}"),
+                        arr(t + Vec3::new(sx - 0.17, 0.0, -0.17)),
+                        arr(t + Vec3::new(sx + 0.17, 0.45, 0.17)),
+                        2.0,
+                        false,
+                    );
+                }
+                for o in [(-0.3f32, -0.12f32), (0.22, 0.15)] {
+                    lay(
+                        b,
+                        "smugglers cup",
+                        t + Vec3::new(o.0, 0.79, o.1),
+                        Quat::IDENTITY,
+                        Vec3::ONE,
+                        Shape::Cylinder {
+                            radius: 0.04,
+                            height: 0.1,
+                            segments: 10,
+                        },
+                        mat(MaterialPreset::WoodPlanks, [0.5, 0.38, 0.28]),
+                    );
+                }
+                lay(
+                    b,
+                    "smugglers jug",
+                    t + Vec3::new(0.05, 0.86, -0.05),
+                    Quat::IDENTITY,
+                    Vec3::new(0.09, 0.12, 0.09),
+                    sphere,
+                    StandardMaterial::hex(0x8a5a3a).with_roughness(0.6),
+                );
+            }
+            lay(
+                b,
+                "smugglers pot",
+                f + Vec3::new(0.0, 0.2, 0.0) + to * 0.55,
+                Quat::IDENTITY,
+                Vec3::ONE,
+                Shape::Cylinder {
+                    radius: 0.16,
+                    height: 0.22,
+                    segments: 14,
+                },
+                crate::lamps::iron(),
+            );
+        }
+    }
+}
+
+/// Boulders flanking each mouth outside, and the scree fanned out below it (`seat`, once the
+/// ground there is known).
+fn mouth_stones(
+    world: &mut World,
+    s: &CaveSite,
+    cave: &CaveDef,
+    at: DVec3,
+    rot: Quat,
+    ground: &dyn Fn(f32, f32) -> f32,
+) {
+    use std::f32::consts::TAU;
+    let salt = s.id.len() as u64 * 977 + 5;
+    let r = |k: u32, j: i64| hash01(i64::from(k), j, 19, salt);
+    for (pi, p) in cave
+        .passages
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.is_mouth())
+    {
+        let (Some(c), Some(o)) = (cave.chamber(&p.from), p.out) else {
+            continue;
+        };
+        let o = v3(o);
+        let back = p.via.last().copied().map_or(v3(c.at), v3);
+        let d = Vec3::new(o.x - back.x, 0.0, o.z - back.z).normalize_or_zero();
+        let side = Vec3::new(d.z, 0.0, -d.x);
+        let mut put = |name: &str, q: Vec3, size: Vec3, k: u32, solid: bool| {
+            let size = ((size * 20.0).round() / 20.0).max(Vec3::splat(0.05));
+            let y = ground(q.x, q.z) + size.y * 0.25;
+            let e = world
+                .spawn((
+                    Name::new(name.to_string()),
+                    Transform::from_translation(at + (rot * Vec3::new(q.x, y, q.z)).as_dvec3())
+                        .with_rotation(rot * Quat::from_rotation_y(r(k, 99) * TAU)),
+                    MeshRenderer::new(
+                        Shape::Rock {
+                            size: size.to_array(),
+                            seed: k % 9,
+                            detail: if size.max_element() > 0.5 { 4 } else { 3 },
+                        },
+                        mat(MaterialPreset::Rock, [0.6, 0.58, 0.54]),
+                    ),
+                    CavePart(s.id),
+                ))
+                .id();
+            if solid {
+                world.entity_mut(e).insert((
+                    RigidBody::fixed(),
+                    Collider::cuboid(size * Vec3::new(0.4, 0.42, 0.4)),
+                ));
+            }
+        };
+        let j = pi as i64 * 50;
+        for sgn in [-1.0f32, 1.0] {
+            for k in 0..3u32 {
+                let kk = k + if sgn > 0.0 { 10 } else { 0 } + pi as u32 * 31;
+                let w = 0.8 + 1.1 * r(kk, j) * (1.0 - 0.25 * k as f32);
+                let q = o - d * (0.3 + 1.3 * k as f32 - 0.6 * r(kk, j + 1))
+                    + side * sgn * (p.width * 0.5 + w * 0.45 + 0.3 * r(kk, j + 2));
+                put(
+                    "cave mouth boulder",
+                    q,
+                    Vec3::new(w, w * (0.5 + 0.25 * r(kk, j + 3)), w * 0.8),
+                    kk,
+                    true,
+                );
+            }
+        }
+        for k in 0..16u32 {
+            let kk = 100 + k + pi as u32 * 31;
+            let q =
+                o + d * (0.4 + 4.5 * r(kk, j + 5)) + side * (r(kk, j + 6) - 0.5) * (p.width + 2.0);
+            let w = 0.08 + 0.3 * r(kk, j + 7).powi(2);
+            put("cave scree", q, Vec3::new(w, w * 0.55, w * 0.8), kk, false);
+        }
+    }
+}
+
+/// Boulders broken out of the knoll's beds, lying on its ledges, with smaller ones beside them
+/// (`seat`): they break up its outline. None near a mouth or a crack.
+fn knoll_stones(
+    world: &mut World,
+    s: &CaveSite,
+    carving: &Carving,
+    at: DVec3,
+    rot: Quat,
+    ground: &dyn Fn(f32, f32) -> f32,
+) {
+    use std::f32::consts::TAU;
+    let salt = s.id.len() as u64 * 389 + 11;
+    let r = |k: u32, j: i64| hash01(i64::from(k), j, 23, salt);
+    let half = [s.half[0] as f32, s.half[1] as f32];
+    let mut placed = 0;
+    for k in 0..120u32 {
+        if placed >= 26 {
+            break;
+        }
+        let x = (r(k, 0) * 2.0 - 1.0) * half[0];
+        let z = (r(k, 1) * 2.0 - 1.0) * half[1];
+        let top = carving.top(x, z);
+        if top < ground(x, z) + 0.6 || carving.void(Vec3::new(x, top, z)) < 1.4 {
+            continue;
+        }
+        placed += 1;
+        let w = 0.5 + 1.7 * r(k, 2).powi(2);
+        for (i, (dx, dz, f)) in [(0.0, 0.0, 1.0), (0.7, 0.3, 0.45), (-0.4, 0.8, 0.3)]
+            .into_iter()
+            .enumerate()
+        {
+            if i > 0 && r(k, 10 + i as i64) < 0.4 {
+                continue;
+            }
+            let a = r(k, 3) * TAU;
+            let (sin, cos) = a.sin_cos();
+            let q = Vec3::new(
+                x + (dx * cos - dz * sin) * w,
+                0.0,
+                z + (dx * sin + dz * cos) * w,
+            );
+            let top = carving.top(q.x, q.z);
+            if carving.void(Vec3::new(q.x, top, q.z)) < 1.0 {
+                continue;
+            }
+            let size = Vec3::new(w * f, w * f * (0.42 + 0.3 * r(k, 4)), w * f * 0.8);
+            let size = ((size * 20.0).round() / 20.0).max(Vec3::splat(0.05));
+            let e = world
+                .spawn((
+                    Name::new("cave knoll boulder"),
+                    Transform::from_translation(
+                        at + (rot * Vec3::new(q.x, top + size.y * 0.08, q.z)).as_dvec3(),
+                    )
+                    .with_rotation(rot * Quat::from_rotation_y(a * 2.3 + i as f32)),
+                    MeshRenderer::new(
+                        Shape::Rock {
+                            size: size.to_array(),
+                            seed: (k + i as u32) % 9,
+                            detail: if size.max_element() > 0.5 { 4 } else { 3 },
+                        },
+                        mat(MaterialPreset::Rock, [0.6, 0.58, 0.54]),
+                    ),
+                    CavePart(s.id),
+                ))
+                .id();
+            if size.y > 0.45 {
+                world.entity_mut(e).insert((
+                    RigidBody::fixed(),
+                    Collider::cuboid(size * Vec3::new(0.4, 0.42, 0.4)),
+                ));
+            }
+        }
+    }
+}
+
 /// Seats each cave once its ground is known (`Update`): raises it so every floor inside is
 /// over the ground, then grows its rock.
 pub fn seat(world: &mut World) {
@@ -1231,6 +2215,8 @@ pub fn seat(world: &mut World) {
                 },
             ));
         }
+        mouth_stones(world, &s, &cave, at, rot, &ground);
+        knoll_stones(world, &s, &carving, at, rot, &ground);
         seated.0.insert(s.id, base + f64::from(lift));
     }
     world.insert_resource(seated);
@@ -1759,6 +2745,100 @@ mod tests {
         let h = hero(&mut app.world).unwrap();
         let p = point(&app.world, &CAVES[0], local) + DVec3::Y * 0.95;
         app.world.get_mut::<Transform>(h).unwrap().translation = p;
+    }
+
+    #[test]
+    fn a_cave_is_dressed_and_its_ways_stay_clear() {
+        let mut app = app();
+        let r = records();
+        let named = |app: &mut App, s: &str| -> Vec<(Entity, Transform, &'static str)> {
+            let mut q = app.world.query::<(Entity, &Name, &Transform, &CavePart)>();
+            q.iter(&app.world)
+                .filter(|(_, n, _, _)| n.as_str().starts_with(s))
+                .map(|(e, _, t, p)| (e, *t, p.0))
+                .collect()
+        };
+        for (what, at_least) in [
+            ("cave rubble", 20),
+            ("cave chip", 20),
+            ("cave stalactite", 20),
+            ("cave stalagmite", 6),
+            ("cave puddle", 6),
+            ("cave root", 20),
+            ("den bedding", 3),
+            ("smugglers barrel", 4),
+            ("smugglers crate", 3),
+            ("smugglers sack", 5),
+            ("smugglers bedroll", 2),
+            ("smugglers table", 1),
+            ("cave mouth boulder", 18),
+        ] {
+            let n = named(&mut app, what).len();
+            assert!(n >= at_least, "{what}: {n}");
+        }
+        // Nothing the dressing put down in the middle of a chamber or along a passage's floor
+        // (the record's chests stand where it says).
+        let solid: Vec<(Name, DVec3, &'static str)> = {
+            let mut q = app
+                .world
+                .query_filtered::<(&Name, &Transform, &CavePart), (With<Collider>, Without<CaveChest>)>();
+            q.iter(&app.world)
+                .filter(|(n, _, _)| !n.as_str().contains("rock collider"))
+                .map(|(n, t, p)| (n.clone(), t.translation, p.0))
+                .collect()
+        };
+        for s in CAVES {
+            let cave = r.dungeons.get(s.id).and_then(|d| d.cave.clone()).unwrap();
+            let mut ways: Vec<(Vec3, f32)> =
+                cave.chambers.iter().map(|c| (v3(c.at), 0.9)).collect();
+            for p in pieces(&cave, 0.0, &|_, _| 0.0) {
+                if let Piece::Tube {
+                    a, b, open: false, ..
+                } = p
+                {
+                    ways.extend((0..=8).map(|k| (a.lerp(b, k as f32 / 8.0), 0.55)));
+                }
+            }
+            for (q, clear) in ways {
+                let w = point(&app.world, &s, q);
+                for (n, at, id) in &solid {
+                    // (Boulders up on the knoll stand over the ways, not in them.)
+                    if *id == s.id && (at.y - w.y).abs() < 2.0 {
+                        let d = DVec3::new(at.x - w.x, 0.0, at.z - w.z).length();
+                        assert!(
+                            d > f64::from(clear),
+                            "{n} in the way at {q} of {} ({d:.2} m)",
+                            s.id
+                        );
+                    }
+                }
+            }
+            // Stalactites hang clear of a walker's head.
+            for (_, t, id) in named(&mut app, "cave stalactite") {
+                if id != s.id {
+                    continue;
+                }
+                let c = cave
+                    .chambers
+                    .iter()
+                    .min_by(|a, b| {
+                        let d = |c: &dungeons::Chamber| {
+                            point(&app.world, &s, v3(c.at)).distance(t.translation)
+                        };
+                        d(a).total_cmp(&d(b))
+                    })
+                    .unwrap();
+                let floor = point(&app.world, &s, v3(c.at)).y;
+                let tip = t.translation.y - f64::from(t.scale.y) * 0.5;
+                assert!(
+                    tip > floor + 1.6,
+                    "{} {}: tip {:.2} over the floor",
+                    s.id,
+                    c.id,
+                    tip - floor
+                );
+            }
+        }
     }
 
     #[test]

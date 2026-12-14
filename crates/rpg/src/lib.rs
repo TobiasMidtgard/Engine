@@ -540,21 +540,31 @@ pub enum RpgEvent {
         name: String,
         how: String,
     },
-    /// A trap seen.
+    /// A trap seen: `trap` its entity, `kind` its [`dungeons::Trap::kind`] ("darts"),
+    /// `dungeon` the dungeon's id.
     TrapFound {
         who: Entity,
         what: String,
+        trap: Entity,
+        kind: String,
+        dungeon: String,
     },
     /// A trap made safe.
     TrapDisarmed {
         who: Entity,
         what: String,
+        trap: Entity,
+        kind: String,
+        dungeon: String,
     },
-    /// A trap set off on them.
+    /// A trap set off on them (`damage` 0: it missed).
     TrapSprung {
         who: Entity,
         what: String,
         damage: f32,
+        trap: Entity,
+        kind: String,
+        dungeon: String,
     },
 }
 
@@ -1532,6 +1542,50 @@ pub fn story_event(ev: &RpgEvent) -> Option<engine_world::StoryEvent> {
             place: at.clone(),
             amount: 1.0,
             ..Default::default()
+        },
+        // A trap found, disarmed or sprung: `target` the trap (where its plate and darts are
+        // heard), `item` its kind, `place` the dungeon, `amount` the damage when sprung (0: the
+        // darts missed), else 1.
+        RpgEvent::TrapFound {
+            who,
+            trap,
+            kind,
+            dungeon,
+            ..
+        }
+        | RpgEvent::TrapDisarmed {
+            who,
+            trap,
+            kind,
+            dungeon,
+            ..
+        } => StoryEvent {
+            kind: if matches!(ev, RpgEvent::TrapFound { .. }) {
+                "trap_found"
+            } else {
+                "trap_disarmed"
+            }
+            .into(),
+            actor: Some(*who),
+            target: Some(*trap),
+            item: kind.clone(),
+            place: dungeon.clone(),
+            amount: 1.0,
+        },
+        RpgEvent::TrapSprung {
+            who,
+            trap,
+            kind,
+            dungeon,
+            damage,
+            ..
+        } => StoryEvent {
+            kind: "trap_sprung".into(),
+            actor: Some(*who),
+            target: Some(*trap),
+            item: kind.clone(),
+            place: dungeon.clone(),
+            amount: f64::from(*damage),
         },
         // A dungeon found: `place` its id.
         RpgEvent::DungeonFound { who, dungeon, .. } => StoryEvent {

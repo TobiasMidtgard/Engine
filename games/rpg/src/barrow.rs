@@ -641,11 +641,14 @@ fn stone_room() -> FireRoom {
 /// The rooms (the Indoors module's), their openings to each other and to the outside.
 fn rooms(b: &mut Builder) {
     let ev = -2.4;
-    b.room(
+    // How long each rings (the Audio module's reverb): the long hall and the round crown
+    // room most.
+    b.room_ringing(
         ENTRY,
         &[([-0.9, 0.0, HALL_N], [0.9, 2.3, FACADE_Z as f64])],
         stone_room(),
         -1.6,
+        1.4,
     );
     let mut hall = vec![([-HALL_X, 0.0, HALL_S], [HALL_X, HALL_H, HALL_N])];
     for z in ALCOVES {
@@ -654,14 +657,15 @@ fn rooms(b: &mut Builder) {
             hall.push(([a.min(c), 0.0, z - 0.7], [a.max(c), 2.0, z + 0.7]));
         }
     }
-    b.room(HALL, &hall, stone_room(), ev);
-    b.room(
+    b.room_ringing(HALL, &hall, stone_room(), ev, 2.4);
+    b.room_ringing(
         REST,
         &[([-REST_X, 0.0, REST_S], [REST_X, REST_H, REST_N])],
         stone_room(),
         ev,
+        1.8,
     );
-    b.room(
+    b.room_ringing(
         CROWN,
         &[
             (
@@ -672,8 +676,9 @@ fn rooms(b: &mut Builder) {
         ],
         stone_room(),
         ev,
+        2.6,
     );
-    b.room(
+    b.room_ringing(
         BACK,
         &[(
             [BACK_X, 0.0, CROWN_Z - 0.55],
@@ -681,6 +686,7 @@ fn rooms(b: &mut Builder) {
         )],
         stone_room(),
         ev,
+        1.2,
     );
     let opening = PortalKind::Opening;
     b.portal(

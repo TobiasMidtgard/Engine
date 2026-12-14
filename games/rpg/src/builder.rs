@@ -186,6 +186,24 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
 
     /// A room of boxes (low and high corners), with its fire.
     pub fn room(&mut self, name: &str, boxes: &[([f64; 3], [f64; 3])], fire: FireRoom, ev: f32) {
+        // Stone rooms ring longer than boarded ones.
+        let reverb_s = if fire.lining == Lining::Stone {
+            0.9
+        } else {
+            0.55
+        };
+        self.room_ringing(name, boxes, fire, ev, reverb_s);
+    }
+
+    /// A room as [`Builder::room`] that rings for `reverb_s` (a barrow's hall, a cave).
+    pub fn room_ringing(
+        &mut self,
+        name: &str,
+        boxes: &[([f64; 3], [f64; 3])],
+        fire: FireRoom,
+        ev: f32,
+        reverb_s: f32,
+    ) {
         let (lo, hi) = boxes[0];
         let center = DVec3::new(
             (lo[0] + hi[0]) * 0.5,
@@ -217,12 +235,7 @@ impl<'a, 'w, 's> Builder<'a, 'w, 's> {
                 name: name.into(),
                 boxes,
                 indoor: true,
-                // Stone rooms ring longer than boarded ones.
-                reverb_s: if fire.lining == Lining::Stone {
-                    0.9
-                } else {
-                    0.55
-                },
+                reverb_s,
                 exposure_ev: ev,
                 ..Default::default()
             },

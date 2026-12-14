@@ -503,6 +503,9 @@ pub fn notice(world: &mut World, who: Entity, trap: Entity) -> bool {
     world.resource_mut::<RpgEvents>().push(RpgEvent::TrapFound {
         who,
         what: t.name.clone(),
+        trap,
+        kind: t.kind.clone(),
+        dungeon: t.dungeon.clone(),
     });
     true
 }
@@ -544,6 +547,9 @@ pub fn try_disarm(world: &mut World, who: Entity, trap: Entity) -> Result<bool, 
             .push(RpgEvent::TrapDisarmed {
                 who,
                 what: t.name.clone(),
+                trap,
+                kind: t.kind.clone(),
+                dungeon: t.dungeon.clone(),
             });
     }
     Ok(ok)
@@ -565,6 +571,9 @@ pub fn sprung(world: &mut World, who: Entity, trap: Entity, damage: f32) {
             who,
             what: t.name,
             damage,
+            trap,
+            kind: t.kind,
+            dungeon: t.dungeon,
         });
 }
 
@@ -671,5 +680,56 @@ mod tests {
         assert!(disarm_chance(100.0, 0.0) <= 0.95);
         assert!(disarm_chance(0.0, 100.0) >= 0.1);
         assert!(dart_damage(15) > dart_damage(5));
+    }
+
+    #[test]
+    fn a_trap_is_heard_where_it_is() {
+        let mut w = World::new();
+        let (who, trap) = (w.spawn_empty().id(), w.spawn_empty().id());
+        let ev = |n: u32| {
+            let (what, kind, dungeon) = (
+                "a pressure plate".to_string(),
+                "darts".to_string(),
+                "barrows_of_ruthven".to_string(),
+            );
+            match n {
+                0 => RpgEvent::TrapFound {
+                    who,
+                    what,
+                    trap,
+                    kind,
+                    dungeon,
+                },
+                1 => RpgEvent::TrapDisarmed {
+                    who,
+                    what,
+                    trap,
+                    kind,
+                    dungeon,
+                },
+                _ => RpgEvent::TrapSprung {
+                    who,
+                    what,
+                    damage: 14.0,
+                    trap,
+                    kind,
+                    dungeon,
+                },
+            }
+        };
+        for (n, kind, amount) in [
+            (0, "trap_found", 1.0),
+            (1, "trap_disarmed", 1.0),
+            (2, "trap_sprung", 14.0),
+        ] {
+            let s = crate::story_event(&ev(n)).unwrap();
+            assert_eq!(s.kind, kind);
+            assert_eq!((s.actor, s.target), (Some(who), Some(trap)));
+            assert_eq!(
+                (s.item.as_str(), s.place.as_str()),
+                ("darts", "barrows_of_ruthven")
+            );
+            assert_eq!(s.amount, amount);
+        }
     }
 }
