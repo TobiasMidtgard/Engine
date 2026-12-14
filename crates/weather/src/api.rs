@@ -57,6 +57,9 @@ pub fn describe(world: &World) -> Value {
         "wind_speed_m_s": state.wind.length(),
         "gustiness": state.gustiness,
         "fog": state.fog,
+        "mist_on_water": world
+            .get_resource::<crate::mist::MistField>()
+            .map_or(0.0, |m| m.strength),
         "storm": state.storm,
         "hour": state.time_of_day_h,
         "day_of_year": state.day_of_year,
@@ -98,6 +101,7 @@ pub fn panel(world: &World) -> Value {
             slider("wind_speed_m_s", "Wind", "m/s", [0.0, 40.0, 0.5], t.wind_speed_m_s, state.wind.length()),
             slider("temperature_c", "Temperature", "°C", [-30.0, 45.0, 0.5], t.temperature_c, state.temperature_c),
             slider("fog", "Fog", "", [0.0, 1.0, 0.05], t.fog, state.fog),
+            slider("humidity", "Humidity", "", [0.05, 1.0, 0.05], t.humidity, state.humidity),
         ],
         "wind_from_deg": weather.wind_from_deg,
         "time_scale": weather.time_scale,
@@ -115,13 +119,14 @@ fn tune(t: &mut WeatherTweaks, args: &Value) -> Result<(), String> {
     if args.get("reset").and_then(Value::as_bool) == Some(true) {
         *t = WeatherTweaks::default();
     }
-    let fields: [(&str, &mut Option<f32>); 6] = [
+    let fields: [(&str, &mut Option<f32>); 7] = [
         ("cloud_cover", &mut t.cloud_cover),
         ("cloud_type", &mut t.cloud_type),
         ("precipitation_mm_h", &mut t.precipitation_mm_h),
         ("wind_speed_m_s", &mut t.wind_speed_m_s),
         ("temperature_c", &mut t.temperature_c),
         ("fog", &mut t.fog),
+        ("humidity", &mut t.humidity),
     ];
     for (key, field) in fields {
         match args.get(key) {
@@ -203,6 +208,14 @@ pub fn advance(world: &mut World, seconds: f32, with_clock: bool) {
     world.resource_scope(|world, mut map: Mut<crate::cloudmap::CloudMap>| {
         crate::cloudmap::build(&mut map, world.resource::<WeatherSim>());
     });
+    // The mist on the water is where that weather would have left it, not easing in from
+    // nothing.
+    if let Some(mut field) = world.get_resource_mut::<crate::mist::MistField>() {
+        field.settle_now = true;
+        if world.run_system_cached(crate::mist::mist_system).is_ok() {
+            world.flush();
+        }
+    }
 }
 
 pub(crate) fn register(app: &mut App) {
@@ -240,8 +253,8 @@ pub(crate) fn register(app: &mut App) {
     .register_api(
         "weather.tune",
         "Set weather values by hand over the presets: cloud_cover (0-1), cloud_type (0 sheet, \
-         0.5 heaps, 1 towers), precipitation_mm_h, wind_speed_m_s, temperature_c, fog (0-1); \
-         null hands one back to the weather, reset clears all. Also wind_from_deg, time_scale \
+         0.5 heaps, 1 towers), precipitation_mm_h, wind_speed_m_s, temperature_c, fog (0-1), \
+         humidity (0-1, at the day's mean temperature); null hands one back to the weather, reset clears all. Also wind_from_deg, time_scale \
          (weather runs this many times faster) and auto (pick new weather by itself).",
         r#"{"cloud_cover": 0.8, "precipitation_mm_h": 4, "temperature_c": -3, "wind_speed_m_s": null, "wind_from_deg": 200, "time_scale": 1, "reset": false}"#,
         |world, args| {
@@ -426,6 +439,61 @@ pub(crate) fn register(app: &mut App) {
                 }
             }
             Ok(json!({ "cells": grid.data.len() }))
+        },
+    )
+    .register_api(
+        "weather.mist",
+        "Mist banks on open water (canals, ponds, shores): they rise in still, damp air at night \
+         and dawn and after rain. enabled switches them; strength multiplies their thickness \
+         (1 = as the weather has it); density is a full bank's extinction (1/m) and depth_m its \
+         depth; max_banks and reach_m bound them. Returns the settings, \
+         how much mist the weather asks for now (0..1) and how many banks lie near the focus.",
+        r#"{"enabled": true, "strength": 1.0, "density": 0.055, "depth_m": 2.2, "max_banks": 28, "reach_m": 170}"#,
+        |world, args| {
+            let mut settings = *world.resource::<crate::mist::MistSettings>();
+            if let Some(v) = args.get("enabled").and_then(Value::as_bool) {
+                settings.enabled = v;
+            }
+            if let Some(v) = args.get("strength").and_then(Value::as_f64) {
+                settings.strength = (v as f32).clamp(0.0, 4.0);
+            }
+            if let Some(v) = args.get("max_banks").and_then(Value::as_u64) {
+                settings.max_banks = (v as usize).min(64);
+            }
+            if let Some(v) = args.get("reach_m").and_then(Value::as_f64) {
+                settings.reach_m = (v as f32).clamp(20.0, 400.0);
+            }
+            if let Some(v) = args.get("density").and_then(Value::as_f64) {
+                settings.density = (v as f32).clamp(0.0, 0.5);
+            }
+            if let Some(v) = args.get("depth_m").and_then(Value::as_f64) {
+                settings.depth_m = (v as f32).clamp(0.2, 12.0);
+            }
+            *world.resource_mut::<crate::mist::MistSettings>() = settings;
+            // Seen at once, also while the world's time stands still, and fitted to the water
+            // as it now is.
+            let mut field = world.resource_mut::<crate::mist::MistField>();
+            field.look_again();
+            field.settle_now = true;
+            world
+                .run_system_cached(crate::mist::mist_system)
+                .map_err(|e| format!("The mist could not be laid: {e}"))?;
+            world.flush();
+            let banks = world
+                .query::<&crate::mist::MistBank>()
+                .iter(world)
+                .filter(|bank| bank.strength > 0.0)
+                .count();
+            Ok(json!({
+                "banks": banks,
+                "enabled": settings.enabled,
+                "strength": settings.strength,
+                "max_banks": settings.max_banks,
+                "reach_m": settings.reach_m,
+                "density": settings.density,
+                "depth_m": settings.depth_m,
+                "asked": world.resource::<crate::mist::MistField>().strength,
+            }))
         },
     )
     .register_api(

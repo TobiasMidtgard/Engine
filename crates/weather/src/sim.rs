@@ -59,6 +59,9 @@ pub struct WeatherTweaks {
     pub temperature_c: Option<f32>,
     /// Ground fog, 0..1.
     pub fog: Option<f32>,
+    /// Relative humidity of the air at the day's mean temperature, 0..1 (it still rises
+    /// toward dawn and falls in the afternoon).
+    pub humidity: Option<f32>,
 }
 
 impl WeatherTweaks {
@@ -77,6 +80,9 @@ impl WeatherTweaks {
         }
         if let Some(v) = self.fog {
             r.fog = v.clamp(0.0, 1.0);
+        }
+        if let Some(v) = self.humidity {
+            r.humidity = v.clamp(0.05, 1.0);
         }
         if self.temperature_c.is_some() {
             // The temperature is set where the air's target is worked out (see `step`).

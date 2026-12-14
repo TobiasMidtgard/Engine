@@ -6,6 +6,7 @@ pub mod cloudmap;
 pub mod demo;
 pub mod gusts;
 pub mod lightning;
+pub mod mist;
 pub mod presets;
 pub mod render;
 mod shift;
@@ -71,6 +72,8 @@ impl Plugin for WeatherPlugin {
             .init_resource::<ActiveBolts>()
             .init_resource::<lightning::StrikeRequests>()
             .init_resource::<CloudMap>()
+            .init_resource::<mist::MistSettings>()
+            .init_resource::<mist::MistField>()
             .init_resource::<engine_world::CloudCoverMap>()
             .register_resource::<Weather>(
                 "What the weather should do: preset (clear, partly_cloudy, overcast, showers, rain, storm, \
@@ -109,7 +112,14 @@ impl Plugin for WeatherPlugin {
                 "Ground the terrain doesn't describe (a paved yard, a sand pit): half_extents \
                  X/Z in meters, absorbency (0 asphalt .. 1 sand), puddles (share that pools).",
             )
-            .add_systems(Update, (sky::ensure_lights, demo::instruments_system))
+            .add_systems(
+                Update,
+                (
+                    sky::ensure_lights,
+                    demo::instruments_system,
+                    mist::mist_system,
+                ),
+            )
             .add_systems(
                 PostUpdate,
                 (
@@ -227,6 +237,51 @@ mod tests {
             "a storm deck lets almost no direct sun through: {sun} lux, {lights:?}"
         );
         assert!(sun > moon, "sun {sun} lux, moon {moon} lux");
+    }
+
+    /// Prints the humidity and the mist each preset gives through a day (for tuning).
+    #[test]
+    #[ignore]
+    fn print_mist_through_the_day() {
+        for preset in ["clear", "partly_cloudy", "overcast", "rain", "fog"] {
+            for wind in [None, Some(1.0)] {
+                let mut app = app();
+                app.update_n(2);
+                let w = &mut app.world;
+                call_api(
+                    w,
+                    "weather.set",
+                    json!({"preset": preset, "transition_s": 0}),
+                )
+                .unwrap();
+                if let Some(wind) = wind {
+                    call_api(w, "weather.tune", json!({"wind_speed_m_s": wind})).unwrap();
+                }
+                let mut line = format!("{preset:14} wind {wind:?}:");
+                for hour in [5.0, 6.5, 8.0, 12.0, 17.0, 18.6, 22.0] {
+                    call_api(
+                        w,
+                        "weather.time",
+                        json!({"hour": hour, "hours_per_second": 0.0}),
+                    )
+                    .unwrap();
+                    let out = call_api(w, "weather.advance", json!({"seconds": 3600})).unwrap();
+                    let state = w.resource::<WeatherState>().clone();
+                    let wet = w
+                        .resource::<SurfaceLayers>()
+                        .sample(engine_core::math::DVec3::ZERO)
+                        .wetness;
+                    // The sun by the clock (no frame runs here to move the state's own).
+                    let sun = w.resource::<Climate>().sun_direction(hour as f32, 80.0).y;
+                    line += &format!(
+                        "  {hour}h rh {:.2} sun {sun:.2} mist {:.2}",
+                        out["humidity"].as_f64().unwrap(),
+                        mist::mist_under(&state, wet, sun, 100_000.0)
+                    );
+                }
+                println!("{line}");
+            }
+        }
     }
 
     #[test]
