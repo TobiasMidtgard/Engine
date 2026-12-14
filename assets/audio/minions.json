@@ -1,0 +1,660 @@
+{
+ "_about": "Summoned creature takes (engine_audio::minions): bone_rattle, wing_flap, stone_grind, rock_crumble, earth_break. Cut by scratchpad minions/cut_minions.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "bone_rattle",
+   "calls": [
+    "bone_rattle"
+   ],
+   "file": "audio/foley/minions/spookymodem_bones_202091.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 2.4,
+     "rms": 0.07154
+    }
+   ]
+  },
+  {
+   "species": "bone_rattle",
+   "calls": [
+    "bone_rattle"
+   ],
+   "file": "audio/foley/minions/spookymodem_bones_202102.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 2.3,
+     "rms": 0.01203
+    },
+    {
+     "start": 2.3,
+     "end": 2.9,
+     "rms": 0.0123
+    },
+    {
+     "start": 3.8,
+     "end": 5.2,
+     "rms": 0.0118
+    }
+   ]
+  },
+  {
+   "species": "bone_rattle",
+   "calls": [
+    "bone_rattle"
+   ],
+   "file": "audio/foley/minions/chrisreierson_bones_384030.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.2,
+     "rms": 0.04527
+    },
+    {
+     "start": 1.2,
+     "end": 1.85,
+     "rms": 0.05737
+    },
+    {
+     "start": 1.85,
+     "end": 2.5,
+     "rms": 0.05474
+    },
+    {
+     "start": 2.7,
+     "end": 3.35,
+     "rms": 0.03424
+    }
+   ]
+  },
+  {
+   "species": "bone_rattle",
+   "calls": [
+    "bone_rattle"
+   ],
+   "file": "audio/foley/minions/kneeling_bones_473526.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 1.5,
+     "rms": 0.01113
+    },
+    {
+     "start": 1.5,
+     "end": 2.5,
+     "rms": 0.01668
+    },
+    {
+     "start": 2.5,
+     "end": 3.5,
+     "rms": 0.01449
+    }
+   ]
+  },
+  {
+   "species": "bone_rattle",
+   "calls": [
+    "bone_rattle"
+   ],
+   "file": "audio/foley/minions/wigglesworth_bones_837032.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 1.6,
+     "rms": 0.01948
+    },
+    {
+     "start": 2.2,
+     "end": 3.0,
+     "rms": 0.01221
+    },
+    {
+     "start": 7.7,
+     "end": 8.4,
+     "rms": 0.01959
+    },
+    {
+     "start": 12.1,
+     "end": 12.7,
+     "rms": 0.01886
+    },
+    {
+     "start": 22.6,
+     "end": 23.2,
+     "rms": 0.01413
+    }
+   ]
+  },
+  {
+   "species": "wing_flap",
+   "calls": [
+    "wing_flap"
+   ],
+   "file": "audio/foley/minions/cultureshock007_wings_711122.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 2.45,
+     "end": 3.35,
+     "rms": 0.01115
+    },
+    {
+     "start": 4.35,
+     "end": 5.25,
+     "rms": 0.05376
+    },
+    {
+     "start": 7.25,
+     "end": 8.15,
+     "rms": 0.02337
+    },
+    {
+     "start": 9.5,
+     "end": 10.4,
+     "rms": 0.05848
+    },
+    {
+     "start": 11.75,
+     "end": 12.65,
+     "rms": 0.0511
+    },
+    {
+     "start": 14.65,
+     "end": 15.55,
+     "rms": 0.05579
+    },
+    {
+     "start": 17.65,
+     "end": 18.55,
+     "rms": 0.05589
+    },
+    {
+     "start": 20.15,
+     "end": 21.05,
+     "rms": 0.03646
+    },
+    {
+     "start": 22.05,
+     "end": 22.95,
+     "rms": 0.04433
+    },
+    {
+     "start": 24.05,
+     "end": 24.95,
+     "rms": 0.02173
+    },
+    {
+     "start": 25.85,
+     "end": 26.75,
+     "rms": 0.0348
+    },
+    {
+     "start": 29.3,
+     "end": 30.2,
+     "rms": 0.04242
+    },
+    {
+     "start": 31.9,
+     "end": 32.8,
+     "rms": 0.03359
+    },
+    {
+     "start": 34.15,
+     "end": 35.05,
+     "rms": 0.02964
+    },
+    {
+     "start": 36.55,
+     "end": 37.45,
+     "rms": 0.02838
+    }
+   ]
+  },
+  {
+   "species": "wing_flap",
+   "calls": [
+    "wing_flap"
+   ],
+   "file": "audio/foley/minions/vedas_wings_175381.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.01876
+    },
+    {
+     "start": 1.25,
+     "end": 1.85,
+     "rms": 0.02549
+    },
+    {
+     "start": 2.55,
+     "end": 3.15,
+     "rms": 0.01882
+    },
+    {
+     "start": 3.8,
+     "end": 4.4,
+     "rms": 0.02563
+    },
+    {
+     "start": 5.1,
+     "end": 5.7,
+     "rms": 0.01876
+    },
+    {
+     "start": 6.35,
+     "end": 6.95,
+     "rms": 0.02549
+    }
+   ]
+  },
+  {
+   "species": "wing_flap",
+   "calls": [
+    "wing_flap"
+   ],
+   "file": "audio/foley/minions/nakhas_wings_506940.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 3.4,
+     "end": 3.95,
+     "rms": 0.03633
+    },
+    {
+     "start": 4.05,
+     "end": 4.6,
+     "rms": 0.03442
+    },
+    {
+     "start": 7.25,
+     "end": 7.8,
+     "rms": 0.02639
+    }
+   ]
+  },
+  {
+   "species": "stone_grind",
+   "calls": [
+    "stone_grind"
+   ],
+   "file": "audio/foley/minions/vrymaa_grind_802691.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 2.0,
+     "rms": 0.07868
+    },
+    {
+     "start": 3.75,
+     "end": 5.5,
+     "rms": 0.067
+    },
+    {
+     "start": 7.45,
+     "end": 9.2,
+     "rms": 0.07648
+    },
+    {
+     "start": 10.9,
+     "end": 12.6,
+     "rms": 0.06338
+    },
+    {
+     "start": 14.45,
+     "end": 16.2,
+     "rms": 0.07479
+    }
+   ]
+  },
+  {
+   "species": "stone_grind",
+   "calls": [
+    "stone_grind"
+   ],
+   "file": "audio/foley/minions/cheatinsloth_grind_738784.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 4.3,
+     "end": 5.5,
+     "rms": 0.04492
+    },
+    {
+     "start": 8.1,
+     "end": 9.0,
+     "rms": 0.07901
+    },
+    {
+     "start": 11.25,
+     "end": 12.5,
+     "rms": 0.05341
+    },
+    {
+     "start": 16.2,
+     "end": 17.35,
+     "rms": 0.05127
+    },
+    {
+     "start": 22.35,
+     "end": 23.35,
+     "rms": 0.07091
+    }
+   ]
+  },
+  {
+   "species": "stone_grind",
+   "calls": [
+    "stone_grind"
+   ],
+   "file": "audio/foley/minions/metzik_grind_243974.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 36.2,
+     "end": 37.3,
+     "rms": 0.08855
+    },
+    {
+     "start": 40.2,
+     "end": 41.2,
+     "rms": 0.07359
+    },
+    {
+     "start": 46.2,
+     "end": 47.15,
+     "rms": 0.08432
+    },
+    {
+     "start": 52.2,
+     "end": 53.2,
+     "rms": 0.06815
+    }
+   ]
+  },
+  {
+   "species": "stone_grind",
+   "calls": [
+    "stone_grind"
+   ],
+   "file": "audio/foley/minions/postproddog_grind_578490.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.5,
+     "end": 3.3,
+     "rms": 0.01929
+    },
+    {
+     "start": 4.0,
+     "end": 5.8,
+     "rms": 0.02313
+    }
+   ]
+  },
+  {
+   "species": "rock_crumble",
+   "calls": [
+    "rock_crumble"
+   ],
+   "file": "audio/foley/minions/alancat_rubble_381645.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 2.9,
+     "rms": 0.02728
+    },
+    {
+     "start": 10.1,
+     "end": 11.8,
+     "rms": 0.01549
+    },
+    {
+     "start": 20.1,
+     "end": 22.0,
+     "rms": 0.02825
+    },
+    {
+     "start": 28.0,
+     "end": 30.3,
+     "rms": 0.03741
+    }
+   ]
+  },
+  {
+   "species": "rock_crumble",
+   "calls": [
+    "rock_crumble"
+   ],
+   "file": "audio/foley/minions/alancat_rubble_389303.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 2.6,
+     "rms": 0.05911
+    },
+    {
+     "start": 2.9,
+     "end": 5.5,
+     "rms": 0.03434
+    },
+    {
+     "start": 7.0,
+     "end": 9.4,
+     "rms": 0.03547
+    },
+    {
+     "start": 10.1,
+     "end": 12.5,
+     "rms": 0.02705
+    }
+   ]
+  },
+  {
+   "species": "rock_crumble",
+   "calls": [
+    "rock_crumble"
+   ],
+   "file": "audio/foley/minions/iwanplays_rubble_567249.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.9,
+     "rms": 0.11039
+    }
+   ]
+  },
+  {
+   "species": "rock_crumble",
+   "calls": [
+    "rock_crumble"
+   ],
+   "file": "audio/foley/minions/bolkmar_rubble_539178.ogg",
+   "highpass_hz": 50.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.2,
+     "rms": 0.02597
+    }
+   ]
+  },
+  {
+   "species": "earth_break",
+   "calls": [
+    "earth_break"
+   ],
+   "file": "audio/foley/minions/dr19_earth_353907.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.0,
+     "rms": 0.02781
+    },
+    {
+     "start": 3.15,
+     "end": 4.1,
+     "rms": 0.02224
+    },
+    {
+     "start": 4.85,
+     "end": 5.8,
+     "rms": 0.03984
+    },
+    {
+     "start": 6.85,
+     "end": 7.6,
+     "rms": 0.0706
+    }
+   ]
+  },
+  {
+   "species": "earth_break",
+   "calls": [
+    "earth_break"
+   ],
+   "file": "audio/foley/minions/ravenwolfprods_earth_503672.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.4,
+     "end": 2.3,
+     "rms": 0.02297
+    },
+    {
+     "start": 2.75,
+     "end": 3.7,
+     "rms": 0.01992
+    },
+    {
+     "start": 3.9,
+     "end": 4.8,
+     "rms": 0.03032
+    },
+    {
+     "start": 5.1,
+     "end": 6.0,
+     "rms": 0.02556
+    },
+    {
+     "start": 6.2,
+     "end": 7.1,
+     "rms": 0.02852
+    },
+    {
+     "start": 9.35,
+     "end": 10.3,
+     "rms": 0.03061
+    }
+   ]
+  },
+  {
+   "species": "earth_break",
+   "calls": [
+    "earth_break"
+   ],
+   "file": "audio/foley/minions/roulaine_earth_267974.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 4.85,
+     "end": 5.6,
+     "rms": 0.02535
+    },
+    {
+     "start": 7.15,
+     "end": 7.9,
+     "rms": 0.03287
+    },
+    {
+     "start": 9.9,
+     "end": 10.6,
+     "rms": 0.03593
+    },
+    {
+     "start": 12.25,
+     "end": 13.0,
+     "rms": 0.03583
+    },
+    {
+     "start": 14.5,
+     "end": 15.2,
+     "rms": 0.03972
+    }
+   ]
+  },
+  {
+   "species": "earth_break",
+   "calls": [
+    "earth_break"
+   ],
+   "file": "audio/foley/minions/cameronmusic_earth_138411.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.75,
+     "end": 2.8,
+     "rms": 0.01737
+    },
+    {
+     "start": 5.65,
+     "end": 6.7,
+     "rms": 0.02718
+    },
+    {
+     "start": 9.0,
+     "end": 10.1,
+     "rms": 0.02708
+    },
+    {
+     "start": 12.05,
+     "end": 13.1,
+     "rms": 0.0253
+    },
+    {
+     "start": 21.25,
+     "end": 22.3,
+     "rms": 0.02292
+    }
+   ]
+  },
+  {
+   "species": "earth_break",
+   "calls": [
+    "earth_break"
+   ],
+   "file": "audio/foley/minions/dheming_earth_240977.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.8,
+     "end": 1.9,
+     "rms": 0.01158
+    },
+    {
+     "start": 3.5,
+     "end": 4.3,
+     "rms": 0.01062
+    },
+    {
+     "start": 13.2,
+     "end": 13.9,
+     "rms": 0.00992
+    }
+   ]
+  }
+ ]
+}

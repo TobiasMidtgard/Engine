@@ -5110,3 +5110,193 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/Wigglesworth/sounds/767220/"
 author = "Wigglesworth"
 # Animal doings (scurry): Grass rustled as something passes through.
+
+[[file]]
+path = "audio/foley/minions/spookymodem_bones_202102.ogg"
+url = "https://cdn.freesound.org/previews/202/202102_3756348-hq.ogg"
+sha256 = "d163c941308d293af66fe1d7c288044f9c2bf4e137d915d1f172c279ff627648"
+license = "CC0-1.0"
+source = "https://freesound.org/people/spookymodem/sounds/202102/"
+author = "spookymodem"
+# Summoned creatures (bones): A skeleton's bones rattling and clattering.
+
+[[file]]
+path = "audio/foley/minions/spookymodem_bones_202091.ogg"
+url = "https://cdn.freesound.org/previews/202/202091_3756348-hq.ogg"
+sha256 = "be218f9a8e3c72e01558399d0753a836c7cab053da92e5d474bfb058307689e3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/spookymodem/sounds/202091/"
+author = "spookymodem"
+# Summoned creatures (bones): A pile of bones falling into a heap.
+
+[[file]]
+path = "audio/foley/minions/wigglesworth_bones_837032.ogg"
+url = "https://cdn.freesound.org/previews/837/837032_6775466-hq.ogg"
+sha256 = "00a2a689be068b6a5de8cb02ccc61df0259fc63c33fa7feefa3a23d26bdff60a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Wigglesworth/sounds/837032/"
+author = "Wigglesworth"
+# Summoned creatures (bones): Hollow dry clatter of sticks on sticks, like bones.
+
+[[file]]
+path = "audio/foley/minions/chrisreierson_bones_384030.ogg"
+url = "https://cdn.freesound.org/previews/384/384030_7137750-hq.ogg"
+sha256 = "1ca54f38957b52f502eaba664814a66c32433dd07e1ac76ea9d5bb56bdd15adc"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/ChrisReierson/sounds/384030/"
+author = "ChrisReierson"
+# Summoned creatures (bones): A skeleton ornament shaken, bones clanking.
+
+[[file]]
+path = "audio/foley/minions/kneeling_bones_473526.ogg"
+url = "https://cdn.freesound.org/previews/473/473526_7811934-hq.ogg"
+sha256 = "4b0d4b7567cd3f54a72c707c2d742197ea01ee77aa4c4a571ea06c45e974a11b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kneeling/sounds/473526/"
+author = "Kneeling"
+# Summoned creatures (bones): Bones dragging, scraping and rattling.
+
+[[file]]
+path = "audio/foley/minions/cultureshock007_wings_711122.ogg"
+url = "https://cdn.freesound.org/previews/711/711122_7382637-hq.ogg"
+sha256 = "c2c45fbb7947c77d2c1dd7c748b2b7d77985dd186b7c9dfa11a606dd3867ffa8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Cultureshock007/sounds/711122/"
+author = "Cultureshock007"
+# Summoned creatures (wings): Heavy fabric foley as large wings beating.
+
+[[file]]
+path = "audio/foley/minions/nakhas_wings_506940.ogg"
+url = "https://cdn.freesound.org/previews/506/506940_717697-hq.ogg"
+sha256 = "81ba8585eb636131373aeac4c2fe9ba488c80c6a897df0ab3b85684e1f1ac169"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nakhas/sounds/506940/"
+author = "Nakhas"
+# Summoned creatures (wings): Cloth foley, repeated wing flaps.
+
+[[file]]
+path = "audio/foley/minions/vedas_wings_175381.ogg"
+url = "https://cdn.freesound.org/previews/175/175381_828209-hq.ogg"
+sha256 = "ecedf8a5c77e311023b504f637811f0c45077fb9f48cbb6b954bed006c7db5aa"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/vedas/sounds/175381/"
+author = "vedas"
+# Summoned creatures (wings): A towel flapped slowly as big dragon wing beats.
+
+
+[[file]]
+path = "audio/foley/minions/cheatinsloth_grind_738784.ogg"
+url = "https://cdn.freesound.org/previews/738/738784_13230621-hq.ogg"
+sha256 = "bf768e07cb6743485dd36ad4d885a6f23079dcc98e59e1b84b3a1651dfd18532"
+license = "CC0-1.0"
+source = "https://freesound.org/people/CheatinSloth/sounds/738784/"
+author = "CheatinSloth"
+# Summoned creatures (grind): A large rock slab dragged around, several drags.
+
+[[file]]
+path = "audio/foley/minions/metzik_grind_243974.ogg"
+url = "https://cdn.freesound.org/previews/243/243974_2758720-hq.ogg"
+sha256 = "50b47f2f189542a262474bfa5ccf737b842ecc28cba1ee74555bfc969c219660"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Metzik/sounds/243974/"
+author = "Metzik"
+# Summoned creatures (grind): Two flagstones scraped against each other.
+
+[[file]]
+path = "audio/foley/minions/postproddog_grind_578490.ogg"
+url = "https://cdn.freesound.org/previews/578/578490_6911631-hq.ogg"
+sha256 = "1b9b6be6c8a5f80fc03fe5b9efc84d1c301319fe4280f5572c398ce80633ab32"
+license = "CC0-1.0"
+source = "https://freesound.org/people/PostProdDog/sounds/578490/"
+author = "PostProdDog"
+# Summoned creatures (grind): A heavy stone slab sliding aside.
+
+[[file]]
+path = "audio/foley/minions/vrymaa_grind_802691.ogg"
+url = "https://cdn.freesound.org/previews/802/802691_13973196-hq.ogg"
+sha256 = "a95047715a933d51b2c20c6950c6d5bb165a89da10b04ee878dff06c970b3886"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vrymaa/sounds/802691/"
+author = "Vrymaa"
+# Summoned creatures (grind): A heavy stone pushed and scraped over concrete.
+
+[[file]]
+path = "audio/foley/minions/alancat_rubble_381645.ogg"
+url = "https://cdn.freesound.org/previews/381/381645_5486695-hq.ogg"
+sha256 = "218ca6aed51bef2d58e9bf7455e8e1a509ae7b9db4c811860a5190fd397d9a92"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AlanCat/sounds/381645/"
+author = "AlanCat"
+# Summoned creatures (rubble): Small boulders crashing and rolling down a slope.
+
+[[file]]
+path = "audio/foley/minions/alancat_rubble_389303.ogg"
+url = "https://cdn.freesound.org/previews/389/389303_5486695-hq.ogg"
+sha256 = "3fa6bfe658e702ab78559f0b99746b9b069721924fa4e91669779a925ab3dd66"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AlanCat/sounds/389303/"
+author = "AlanCat"
+# Summoned creatures (rubble): Rocks falling down a cliff, a cascade of pebbles.
+
+[[file]]
+path = "audio/foley/minions/iwanplays_rubble_567249.ogg"
+url = "https://cdn.freesound.org/previews/567/567249_7108319-hq.ogg"
+sha256 = "ed41ed077007a61771085ea7b12ad3e8d011142e967e1225e51f77a755adac84"
+license = "CC0-1.0"
+source = "https://freesound.org/people/iwanPlays/sounds/567249/"
+author = "iwanPlays"
+# Summoned creatures (rubble): Rocks, bricks and gravel falling and rolling.
+
+[[file]]
+path = "audio/foley/minions/bolkmar_rubble_539178.ogg"
+url = "https://cdn.freesound.org/previews/539/539178_2927958-hq.ogg"
+sha256 = "e95d04ee4afc8aa3c438d387f4e95625df3f40b9a3e7d46f9375601eb51c881e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/bolkmar/sounds/539178/"
+author = "bolkmar"
+# Summoned creatures (rubble): A bunch of stones falling on the ground.
+
+[[file]]
+path = "audio/foley/minions/dr19_earth_353907.ogg"
+url = "https://cdn.freesound.org/previews/353/353907_5984825-hq.ogg"
+sha256 = "c4b9b510b96e91219569721c0e87ebe323f5e2dda7335d6301f52e7cb756cc81"
+license = "CC0-1.0"
+source = "https://freesound.org/people/dr19/sounds/353907/"
+author = "dr19"
+# Summoned creatures (earth): A small shovel digging up grass and dirt, roots tearing.
+
+[[file]]
+path = "audio/foley/minions/ravenwolfprods_earth_503672.ogg"
+url = "https://cdn.freesound.org/previews/503/503672_9619518-hq.ogg"
+sha256 = "83c2b08b29f571b34d81a241185257313d5459258f3f6b1748b4ed5180e57df6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RavenWolfProds/sounds/503672/"
+author = "RavenWolfProds"
+# Summoned creatures (earth): A shovel stabbed into dirt and pulled out.
+
+[[file]]
+path = "audio/foley/minions/roulaine_earth_267974.ogg"
+url = "https://cdn.freesound.org/previews/267/267974_3283174-hq.ogg"
+sha256 = "e6077d87f3bcab2ddb040fbfbc86673c726710cf74943b3d73fd6fb9a50cd392"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Roulaine/sounds/267974/"
+author = "Roulaine"
+# Summoned creatures (earth): A spade cutting into garden soil and grass edges.
+
+[[file]]
+path = "audio/foley/minions/cameronmusic_earth_138411.ogg"
+url = "https://cdn.freesound.org/previews/138/138411_2217665-hq.ogg"
+sha256 = "d3c6f2a55f7cc236fe8a8a908ee43ea3af2311ad7cafd0767da30d696b313faa"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/cameronmusic/sounds/138411/"
+author = "cameronmusic"
+# Summoned creatures (earth): Digging soil with a spade.
+
+[[file]]
+path = "audio/foley/minions/dheming_earth_240977.ogg"
+url = "https://cdn.freesound.org/previews/240/240977_2035780-hq.ogg"
+sha256 = "ceda30daf0a51600db7cc8bfbffd343160b7622569a4ec34fe4479ca1d498ed6"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dheming/sounds/240977/"
+author = "dheming"
+# Summoned creatures (earth): Light dirt and debris rolling down a slope.

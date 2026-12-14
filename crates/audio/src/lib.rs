@@ -54,6 +54,7 @@ pub mod layers;
 pub mod market;
 pub mod merry;
 mod mill;
+pub mod minions;
 pub mod mixer;
 pub mod moorings;
 mod music;
@@ -183,6 +184,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<roofs::RoofSounds>()
             .init_resource::<chores::ChoreSounds>()
             .init_resource::<doings::Doings>()
+            .init_resource::<minions::Minions>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -336,6 +338,7 @@ impl Plugin for AudioPlugin {
                                     traps::trap_sounds,
                                     chores::chore_sounds,
                                     doings::doing_sounds,
+                                    minions::minion_sounds,
                                 ),
                             ),
                         ),
@@ -633,6 +636,8 @@ pub struct AudioSettings {
     /// What the wild animals do: a rabbit's thump and bolt, a boar wallowing and rubbing on
     /// its tree (`doings.rs`).
     pub doings: bool,
+    /// The magic system's summoned creatures: golems, the dead, demons, wisps (`minions.rs`).
+    pub minions: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -731,6 +736,7 @@ impl Default for AudioSettings {
             traps: true,
             chores: true,
             doings: true,
+            minions: true,
             shots: true,
             combat: true,
             woods: true,

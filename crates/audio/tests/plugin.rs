@@ -5126,3 +5126,53 @@ fn a_rabbit_thumps_near_you_and_a_boar_wallows_until_it_gets_up() {
     listen(&mut app, 120, &mut after);
     assert_eq!(count(&after, "doings.wallow"), 0, "{after:?}");
 }
+
+#[test]
+fn a_summoned_golem_climbs_out_walks_heavily_and_crumbles_when_it_falls() {
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let golem = app
+        .world
+        .spawn((
+            Name::new("Summoned golem"),
+            Transform::from_xyz(3.0, -2.9, -6.0),
+        ))
+        .id();
+    // Not a creature: magic's pieces are named too.
+    app.world.spawn((
+        Name::new("Minion piece"),
+        Transform::from_xyz(2.0, 0.0, -5.0),
+    ));
+    let mut heard = Vec::new();
+    let listen = |app: &mut App, heard: &mut Vec<String>| {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("minion."))
+                .map(|c| c.name.clone()),
+        );
+    };
+    // Up out of the floor (1.8 s at 30 fps), then a few meters' walk.
+    for f in 0..60 {
+        let y = -2.9 * (1.0 - f as f64 / 54.0).max(0.0);
+        app.world.get_mut::<Transform>(golem).unwrap().translation = DVec3::new(3.0, y, -6.0);
+        listen(&mut app, &mut heard);
+    }
+    for f in 0..90 {
+        app.world.get_mut::<Transform>(golem).unwrap().translation =
+            DVec3::new(3.0 - f as f64 * 0.043, 0.0, -6.0);
+        listen(&mut app, &mut heard);
+    }
+    app.world.despawn(golem);
+    for _ in 0..5 {
+        listen(&mut app, &mut heard);
+    }
+    let count = |n: &str| heard.iter().filter(|c| *c == n).count();
+    assert_eq!(count("minion.golem.rise"), 1, "{heard:?}");
+    // About 3.9 m at 0.75 m a footfall.
+    assert!((4..=6).contains(&count("minion.golem.step")), "{heard:?}");
+    assert_eq!(count("minion.golem.death"), 1, "{heard:?}");
+}
