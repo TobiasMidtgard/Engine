@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 80">
+<defs>
+<linearGradient id="gh" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="640" y2="0"><stop offset="0" stop-color="#8e6c38"/><stop offset="0.3" stop-color="#e9cf93"/><stop offset="0.5" stop-color="#fff4d2"/><stop offset="0.7" stop-color="#e9cf93"/><stop offset="1" stop-color="#8e6c38"/></linearGradient>
+</defs>
+<g>
+<path d="M 300 40 L 200 38.3 L 10 40 L 200 41.7 Z" fill="url(#gh)"/>
+<path d="M 292 40 C 280.4 18.4, 248.5 12.400000000000002, 234 26.799999999999997 C 227.04 35.2, 234.0 41.92, 242.12 37.12 C 246.76 33.76, 243.28 29.92, 238.64 31.36" fill="none" stroke="url(#gh)" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M 266 40 C 256.0 57.1, 228.5 61.849999999999994, 216 50.45 C 210.0 43.8, 216.0 38.48, 223.0 42.28 C 227.0 44.94, 224.0 47.98, 220.0 46.84" fill="none" stroke="url(#gh)" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M 196 40 C 189.2 28.299999999999997, 170.5 25.05, 162 32.85 C 157.92 37.4, 162.0 41.04, 166.76 38.44 C 169.48 36.62, 167.44 34.54, 164.72 35.32" fill="none" stroke="url(#gh)" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M 176 40 C 170.0 49.9, 153.5 52.65, 146 46.05 C 142.4 42.2, 146.0 39.12, 150.2 41.32 C 152.6 42.86, 150.8 44.62, 148.4 43.96" fill="none" stroke="url(#gh)" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M 226 40 C 221.2 46.0, 211.6 48.4, 206.8 45.4 C 212.8 41.8, 220.0 40.6, 226 40 Z" fill="url(#gh)"/>
+<path d="M 150 40 C 146.4 35.5, 139.2 33.7, 135.6 35.95 C 140.1 38.65, 145.5 39.55, 150 40 Z" fill="url(#gh)"/>
+<path d="M206 35.4 L210.6 40 L206 44.6 L201.4 40 Z" fill="url(#gh)"/>
+<path d="M112 36.6 L115.4 40 L112 43.4 L108.6 40 Z" fill="url(#gh)"/>
+<path d="M60 37.8 L62.2 40 L60 42.2 L57.8 40 Z" fill="url(#gh)"/></g><g transform="translate(640 0) scale(-1 1)">
+<path d="M 300 40 L 200 38.3 L 10 40 L 200 41.7 Z" fill="url(#gh)"/>
+<path d="M 292 40 C 280.4 18.4, 248.5 12.400000000000002, 234 26.799999999999997 C 227.04 35.2, 234.0 41.92, 242.12 37.12 C 246.76 33.76, 243.28 29.92, 238.64 31.36" fill="none" stroke="url(#gh)" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M 266 40 C 256.0 57.1, 228.5 61.849999999999994, 216 50.45 C 210.0 43.8, 216.0 38.48, 223.0 42.28 C 227.0 44.94, 224.0 47.98, 220.0 46.84" fill="none" stroke="url(#gh)" stroke-width="2.2" stroke-linecap="round"/>
+<path d="M 196 40 C 189.2 28.299999999999997, 170.5 25.05, 162 32.85 C 157.92 37.4, 162.0 41.04, 166.76 38.44 C 169.48 36.62, 167.44 34.54, 164.72 35.32" fill="none" stroke="url(#gh)" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M 176 40 C 170.0 49.9, 153.5 52.65, 146 46.05 C 142.4 42.2, 146.0 39.12, 150.2 41.32 C 152.6 42.86, 150.8 44.62, 148.4 43.96" fill="none" stroke="url(#gh)" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M 226 40 C 221.2 46.0, 211.6 48.4, 206.8 45.4 C 212.8 41.8, 220.0 40.6, 226 40 Z" fill="url(#gh)"/>
+<path d="M 150 40 C 146.4 35.5, 139.2 33.7, 135.6 35.95 C 140.1 38.65, 145.5 39.55, 150 40 Z" fill="url(#gh)"/>
+<path d="M206 35.4 L210.6 40 L206 44.6 L201.4 40 Z" fill="url(#gh)"/>
+<path d="M112 36.6 L115.4 40 L112 43.4 L108.6 40 Z" fill="url(#gh)"/>
+<path d="M60 37.8 L62.2 40 L60 42.2 L57.8 40 Z" fill="url(#gh)"/></g><path d="M320 19 L341 40 L320 61 L299 40 Z" fill="#0b0a08" stroke="url(#gh)" stroke-width="3"/><path d="M320 27 L333 40 L320 53 L307 40 Z" fill="none" stroke="url(#gh)" stroke-width="1.4"/><path d="M320.00 31.00 L322.16 37.84 L329.00 40.00 L322.16 42.16 L320.00 49.00 L317.84 42.16 L311.00 40.00 L317.84 37.84 Z" fill="url(#gh)"/><path d="M320 7 L323 10 L320 13 L317 10 Z M320 67 L323 70 L320 73 L317 70 Z" fill="url(#gh)"/>
+</svg>

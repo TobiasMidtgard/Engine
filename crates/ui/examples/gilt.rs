@@ -360,8 +360,6 @@ fn main() {
         -10,
         &backdrop(has_picture, w as f32 * 1080.0 / h as f32),
     );
-    spawn(&mut app, "gilt_hud", 0, &hud);
-    app.update_n(40);
     let shot = |app: &mut App, name: &str| {
         let path = dir.join(name);
         match capture_now(&mut app.world, &path) {
@@ -369,6 +367,34 @@ fn main() {
             Err(e) => eprintln!("{name}: {e}"),
         }
     };
+    // The title screen alone (GILT_TITLE), over the backdrop.
+    if std::env::var("GILT_TITLE").is_ok() {
+        let rows = [
+            ("t_continue", "gilt_continue", "Continue", ""),
+            ("t_new", "gilt_new", "New Game", ""),
+            ("t_load", "gilt_load", "Load Game", ""),
+            ("t_settings", "gilt_settings", "Settings", ""),
+            ("t_quit", "gilt_exit", "Quit", ""),
+        ];
+        let resume = blocks::Resume {
+            who: "Wren, level 3".into(),
+            at: "Day 4, 7:30 at Ostrow farm".into(),
+            played: "2 h 14 min played".into(),
+        };
+        let title = El::new().class("screen").child(blocks::title(
+            "Every story starts in the valley",
+            "The Valley",
+            "A working title. The world, its cities and its people are in the wiki.",
+            &rows,
+            Some(&resume),
+        ));
+        spawn(&mut app, "gilt_title", 0, &title);
+        app.update_n(40);
+        shot(&mut app, "gilt_title.png");
+        return;
+    }
+    spawn(&mut app, "gilt_hud", 0, &hud);
+    app.update_n(40);
     // The boss bar, then the foe frame in its place (a game shows one at a time).
     let show = |app: &mut App, id: &str, on: f32| {
         if let Some(root) = engine_ui::screens::find_screen(&mut app.world, "gilt_hud")

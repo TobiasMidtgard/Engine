@@ -423,6 +423,12 @@ GLYPHS = {
     "settings": '<path fill="G" fill-rule="evenodd" d="M27.21 14.13 L28.25 8.3 L35.75 8.3 L36.79 14.13 A18.5 18.5 0 0 1 41.25 15.98 L46.11 12.58 L51.42 17.89 L48.02 22.75 A18.5 18.5 0 0 1 49.87 27.21 L55.7 28.25 L55.7 35.75 L49.87 36.79 A18.5 18.5 0 0 1 48.02 41.25 L51.42 46.11 L46.11 51.42 L41.25 48.02 A18.5 18.5 0 0 1 36.79 49.87 L35.75 55.7 L28.25 55.7 L27.21 49.87 A18.5 18.5 0 0 1 22.75 48.02 L17.89 51.42 L12.58 46.11 L15.98 41.25 A18.5 18.5 0 0 1 14.13 36.79 L8.3 35.75 L8.3 28.25 L14.13 27.21 A18.5 18.5 0 0 1 15.98 22.75 L12.58 17.89 L17.89 12.58 L22.75 15.98 A18.5 18.5 0 0 1 27.21 14.13 Z M23 32 A9 9 0 1 0 41 32 A9 9 0 1 0 23 32 Z"/>',
     # A door and the way out of it.
     "exit": '<path d="M30 9.6 H11.6 V54.4 H30" fill="none" stroke="G" stroke-width="4" stroke-linejoin="miter" stroke-linecap="square"/><path d="M24 28.6 H42 V20.4 L56 32 L42 43.6 V35.4 H24 Z" fill="G"/>',
+    # Continue: a road's chevrons running on into a diamond.
+    "continue": '<path d="M32 4 L60 32 L32 60 L4 32 Z M32 10.6 L10.6 32 L32 53.4 L53.4 32 Z" fill="G" fill-rule="evenodd"/><path d="M22.6 21 L34 32 L22.6 43 H30.4 L41.8 32 L30.4 21 Z" fill="G"/><path d="M33.6 24.4 L41.2 32 L33.6 39.6" fill="none" stroke="G" stroke-width="2.4" stroke-linejoin="miter" opacity="0.7"/>',
+    # New Game: the sun coming up over the hills.
+    "new": '<path d="M12.8 40 A19.2 19.2 0 0 1 51.2 40 Z" fill="G"/><path d="M32 6 L34.4 16.4 H29.6 Z M9.4 15.4 L18.8 21.4 L15.4 24.8 Z M54.6 15.4 L48.6 24.8 L45.2 21.4 Z M2.6 34.4 L12.6 32 V36.6 Z M61.4 34.4 L51.4 36.6 V32 Z" fill="G"/><path d="M3 45.4 C12 41 19.4 41 26 44 C32.6 47 40 46.8 47 43.6 C52 41.4 57 41.4 61 43 V49 H3 Z" fill="G"/><path d="M8 55 H56" stroke="G" stroke-width="2.6" stroke-linecap="round"/><path d="M20.8 34 C24.6 28 39.4 28 43.2 34" fill="none" stroke="K" stroke-width="1.6" stroke-linecap="round"/>',
+    # Load Game: an hourglass, the sand half run.
+    "load": '<path d="M14 5 H50 V10.4 H14 Z M14 53.6 H50 V59 H14 Z" fill="G"/><path d="M18.4 10.4 H45.6 C45.6 21 39 26.6 34.6 32 C39 37.4 45.6 43 45.6 53.6 H18.4 C18.4 43 25 37.4 29.4 32 C25 26.6 18.4 21 18.4 10.4 Z M22.6 14 C23.6 21 28 25.2 32 29.6 C36 25.2 40.4 21 41.4 14 Z M22.6 50 H41.4 C40.4 44.4 36.4 40 32 35.6 C27.6 40 23.6 44.4 22.6 50 Z" fill="G" fill-rule="evenodd"/><path d="M26 18.4 H38 C37 21.6 34.6 24 32 26.4 C29.4 24 27 21.6 26 18.4 Z M24.6 49.6 C26 45 29 42.6 32 41.4 C35 42.6 38 45 39.4 49.6 Z" fill="G"/><path d="M32 28 V41" stroke="G" stroke-width="1.2"/>',
     # The sun and the moon by the clock.
     "sun": '<circle cx="32" cy="32" r="11.5" fill="G"/><path d="M32 4 L34.4 14.5 H29.6 Z M32 60 L34.4 49.5 H29.6 Z M4 32 L14.5 29.6 V34.4 Z M60 32 L49.5 29.6 V34.4 Z M12.2 12.2 L21.3 18 L18 21.3 Z M51.8 12.2 L46 21.3 L42.7 18 Z M12.2 51.8 L18 42.7 L21.3 46 Z M51.8 51.8 L42.7 46 L46 42.7 Z" fill="G"/>',
     "moon": '<path d="M40 7 C23.5 9 13 21.5 13 36 C13 50 25.5 58.5 38 58.5 C46.5 58.5 53 54.5 57 48 C40.5 50.5 28 40 28 26 C28 18 32 11.5 40 7 Z" fill="G"/><path d="M46 14 l1.4 3.6 3.6 1.4 -3.6 1.4 -1.4 3.6 -1.4 -3.6 -3.6 -1.4 3.6 -1.4 Z" fill="G"/>',
@@ -526,6 +532,59 @@ def glyph(shape, metal):
         .replace('"E"', '"#120d05"')
     )
     return svg(64, body, defs)
+
+
+def flourish():
+    """The title's ornament (640 x 80): a gold line from a central diamond to fine points at
+    both ends, a scroll curling over and under it each side, small diamonds along it."""
+    W, H, cy = 640, 80, 40
+    def scroll(x0, up, reach, lift, w):
+        """A scroll leaving the line at x0 outward (to the left), curling in on itself."""
+        k = -1 if up else 1
+        y = lambda d: cy + k * d
+        return (
+            f'<path d="M {x0} {cy} C {x0 - reach * 0.2} {y(lift * 0.9)}, {x0 - reach * 0.75} {y(lift * 1.15)}, '
+            f'{x0 - reach} {y(lift * 0.55)} C {x0 - reach * 1.12} {y(lift * 0.2)}, {x0 - reach * 1.0} {y(-lift * 0.08)}, '
+            f'{x0 - reach * 0.86} {y(lift * 0.12)} C {x0 - reach * 0.78} {y(lift * 0.26)}, {x0 - reach * 0.84} {y(lift * 0.42)}, '
+            f'{x0 - reach * 0.92} {y(lift * 0.36)}" fill="none" stroke="url(#gh)" stroke-width="{w}" stroke-linecap="round"/>'
+        )
+
+    def leaf(x, up, size):
+        k = -1 if up else 1
+        return (
+            f'<path d="M {x} {cy} C {x - size * 0.4} {cy + k * size * 0.5}, {x - size * 1.2} {cy + k * size * 0.7}, '
+            f'{x - size * 1.6} {cy + k * size * 0.45} C {x - size * 1.1} {cy + k * size * 0.15}, {x - size * 0.5} {cy + k * size * 0.05}, {x} {cy} Z" fill="url(#gh)"/>'
+        )
+
+    half = f"""
+<path d="M 300 {cy} L 200 {cy - 1.7} L 10 {cy} L 200 {cy + 1.7} Z" fill="url(#gh)"/>
+{scroll(292, True, 58, 24, 2.6)}
+{scroll(266, False, 50, 19, 2.2)}
+{scroll(196, True, 34, 13, 1.6)}
+{scroll(176, False, 30, 11, 1.5)}
+{leaf(226, False, 12)}
+{leaf(150, True, 9)}
+<path d="{dia(206, cy, 4.6)}" fill="url(#gh)"/>
+<path d="{dia(112, cy, 3.4)}" fill="url(#gh)"/>
+<path d="{dia(60, cy, 2.2)}" fill="url(#gh)"/>"""
+    body = (
+        f"<g>{half}</g>"
+        f'<g transform="translate({W} 0) scale(-1 1)">{half}</g>'
+        f'<path d="{dia(320, cy, 21)}" fill="{DARK}" stroke="url(#gh)" stroke-width="3"/>'
+        f'<path d="{dia(320, cy, 13)}" fill="none" stroke="url(#gh)" stroke-width="1.4"/>'
+        f'<path d="{star4(320, cy, 9, 0.24)}" fill="url(#gh)"/>'
+        f'<path d="{dia(320, cy - 30, 3)} {dia(320, cy + 30, 3)}" fill="url(#gh)"/>'
+    )
+    defs = (
+        f'<linearGradient id="gh" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="{W}" y2="0">'
+        '<stop offset="0" stop-color="#8e6c38"/><stop offset="0.3" stop-color="#e9cf93"/>'
+        '<stop offset="0.5" stop-color="#fff4d2"/><stop offset="0.7" stop-color="#e9cf93"/>'
+        '<stop offset="1" stop-color="#8e6c38"/></linearGradient>'
+    )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}">\n'
+        f"<defs>\n{defs}\n</defs>\n{body}\n</svg>\n"
+    )
 
 
 # -------------------------------------------------------------------------------- frames
@@ -722,6 +781,7 @@ def main():
     write(root, "icons/gilt_bullet_ring.svg", bullet("ring"))
     write(root, "icons/gilt_bullet_diamond.svg", bullet("diamond"))
     write(root, "icons/gilt_tick.svg", tick())
+    write(root, "icons/gilt_flourish.svg", flourish())
     for name, shape in GLYPHS.items():
         write(root, f"icons/gilt_{name}.svg", glyph(shape, "flat"))
     for name, shape in STATUS.items():

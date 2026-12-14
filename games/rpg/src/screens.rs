@@ -131,76 +131,62 @@ fn title_cap(s: &str) -> String {
 
 // ------------------------------------------------------------------------------------ title
 
+/// The title screen's rows: (id, gilt picture, word, action). Continue only with a save.
+pub const TITLE_ROWS: [(&str, &str, &str, &str); 5] = [
+    (
+        "title_continue",
+        "gilt_continue",
+        "Continue",
+        "rpg.title.continue",
+    ),
+    ("title_new", "gilt_new", "New Game", "rpg.title.new"),
+    ("title_load", "gilt_load", "Load Game", "rpg.title.load"),
+    (
+        "title_settings",
+        "gilt_settings",
+        "Settings",
+        "rpg.title.settings",
+    ),
+    ("title_quit", "gilt_exit", "Quit", "rpg.title.quit"),
+];
+
+/// The title in gilt (engine_ui's gilt title block): the name over the flourish, the menu
+/// rows, and who and where Continue picks up.
 fn title(world: &mut World) -> El {
-    let has_save = crate::saves::newest(world).is_some();
-    let item = |label: &str, action: &str, icon: &str| {
-        El::new()
-            .class("row m_tile")
-            .on_click(action)
-            .focusable(true)
-            .with_style(|s| {
-                s.gap(14.0)
-                    .padding([10.0, 18.0])
-                    .width(360.0)
-                    .align_items(Align::Center)
-            })
-            .child(El::icon(icon).with_style(|s| s.size(22.0, 22.0).pick(Pick::Ignore)))
-            .child(
-                El::text(label)
-                    .text_style(|t| t.semibold().nowrap())
-                    .with_style(|s| s.font_size(20.0).color(Colors::ink()))
-                    .pick_ignore(),
-            )
-    };
-    let mut menu = El::new().class("col").with_style(|s| s.gap(8.0));
-    if has_save {
-        menu = menu.child(item("Continue", "rpg.title.continue", "ui_arrow_right"));
-    }
-    menu = menu
-        .child(item("New Game", "rpg.title.new", "star"))
-        .child(item("Load Game", "rpg.title.load", "map_scroll"))
-        .child(item("Settings", "rpg.title.settings", "ui_settings"))
-        .child(item("Quit", "rpg.title.quit", "ui_close"));
-    let logo = El::new()
-        .class("col")
-        .with_style(|s| s.gap(10.0))
-        .child(small(
-            "EVERY STORY STARTS IN THE VALLEY",
-            15.0,
-            Colors::accent_light(),
-        ))
-        .child(display("The Valley", 112.0, Colors::text()))
-        .child(meridian::divider(320.0))
-        .child(small(
-            "A working title. The world, its cities and its people are in the wiki.",
-            17.0,
-            Colors::text_dim(),
-        ));
-    let left = El::new()
-        .class("col")
-        .with_style(|s| {
-            s.position(Position::Absolute)
-                .left(140.0)
-                .top(0.0)
-                .bottom(0.0)
-                .justify(Justify::Center)
-                .gap(46.0)
-        })
-        .child(logo)
-        .child(menu);
-    let shade = El::new().with_style(|s| {
-        s.fill_parent()
-            .background(engine_ui::Fill::Linear {
-                from: Color::hexa(0x0b0c0ee0),
-                to: Color::hexa(0x0b0c0e00),
-                angle_deg: 0.0,
-            })
-            .pick(Pick::Ignore)
+    let newest = crate::saves::slots(world).slots.into_iter().next();
+    let rows: Vec<_> = TITLE_ROWS
+        .iter()
+        .copied()
+        .filter(|r| newest.is_some() || r.0 != "title_continue")
+        .collect();
+    let resume = newest.map(|s| {
+        let who = match (s.character.is_empty(), s.level) {
+            (true, _) => "Your last game".to_string(),
+            (false, 0) => s.character.clone(),
+            (false, l) => format!("{}, level {l}", s.character),
+        };
+        let at = match (s.saved_at.is_empty(), s.location.is_empty()) {
+            (false, false) => format!("{} at {}", s.saved_at, s.location),
+            (false, true) => s.saved_at.clone(),
+            _ => s.location.clone(),
+        };
+        engine_ui::gilt::blocks::Resume {
+            who,
+            at,
+            played: if s.playtime_s > 0 {
+                format!("{} played", engine_ui::saves::playtime(s.playtime_s))
+            } else {
+                String::new()
+            },
+        }
     });
-    El::new()
-        .with_style(|s| s.fill_parent())
-        .child(shade)
-        .child(left)
+    engine_ui::gilt::blocks::title(
+        "Every story starts in the valley",
+        "The Valley",
+        "A working title. The world, its cities and its people are in the wiki.",
+        &rows,
+        resume.as_ref(),
+    )
 }
 
 fn build_title(world: &mut World, _args: &Value) -> Result<Entity, String> {

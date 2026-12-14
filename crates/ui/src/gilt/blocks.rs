@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::{
     GiltBar, GiltCast, GiltCompass, GiltDiamond, GiltMinimap, GiltPortrait, GiltRow, GiltSlot,
-    GiltSmoke, GiltWide, bright, gold_light, ivory, tan,
+    GiltSmoke, GiltWide, bright, gold, gold_light, ivory, tan,
 };
 use crate::color::Color;
 use crate::el::El;
@@ -582,4 +582,186 @@ pub fn boss_bar(id: &str, prefix: &str) -> El {
 fn rule_piece(toward: i8) -> El {
     painted("gilt_smoke", "GiltSmoke", &GiltSmoke::new(toward, 0.0, 1))
         .with_style(|s| s.size(180.0, 2.0))
+}
+
+/// What the title screen's Continue picks up, shown under the menu.
+#[derive(Debug, Clone, Default)]
+pub struct Resume {
+    /// Who and how far ("Wren, level 3").
+    pub who: String,
+    /// Where and when ("Day 4, 7:30 at Ostrow farm").
+    pub at: String,
+    /// Time played ("2 h 14 min").
+    pub played: String,
+}
+
+/// A game's title screen in gilt: smoke down the left, a line of spaced gold capitals over
+/// the game's name in inscriptional capitals, the gold flourish, the menu rows ((id, gilt
+/// picture, word, action), the first lit) and the save Continue picks up; `note` sits small
+/// at the foot. The game lights one row at a time with [`light_rows`].
+pub fn title(
+    kicker: &str,
+    name: &str,
+    note: &str,
+    rows: &[(&str, &str, &str, &str)],
+    resume: Option<&Resume>,
+) -> El {
+    let ground = El::new()
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(0.0)
+                .top(0.0)
+                .bottom(0.0)
+                .width(1100.0)
+                .pick(Pick::Ignore)
+        })
+        .child(El::new().with_style(|s| {
+            s.fill_parent()
+                .background(crate::style::Fill::Linear {
+                    from: Color::hex(0x050403).with_alpha(0.93),
+                    to: Color::hex(0x050403).with_alpha(0.0),
+                    angle_deg: 0.0,
+                })
+                .pick(Pick::Ignore)
+        }))
+        .child(smoke_at([-160.0, -80.0, 1020.0, 1240.0], 1, 0.6, 0));
+    let crest = El::new()
+        .class("col")
+        .with_style(|s| s.align_items(Align::Center).gap(0.0).width(640.0))
+        .child(
+            El::text(kicker.to_uppercase())
+                .text_style(|t| t.nowrap().caps(0.32).shadow())
+                .with_style(|s| {
+                    s.font_size(15.0)
+                        .font_family(BOOK_FONT)
+                        .color(gold_light())
+                        .margin([0.0, 0.0, 6.0, 0.0])
+                })
+                .pick_ignore(),
+        )
+        .child(
+            El::text(name)
+                .text_style(|t| t.bold().nowrap().shadow())
+                .with_style(|s| {
+                    s.font_size(104.0)
+                        .font_family(crate::text::TITLE_FONT)
+                        .color(Color::hex(0xf2e2b6))
+                })
+                .pick_ignore(),
+        )
+        .child(
+            El::icon("gilt_flourish")
+                .with_style(|s| s.size(480.0, 60.0).margin([2.0, 0.0, 0.0, 0.0]))
+                .pick_ignore(),
+        );
+    let menu = rows.iter().enumerate().fold(
+        El::new()
+            .class("col")
+            .with_style(|s| s.gap(0.0).margin([34.0, 0.0, 0.0, 0.0])),
+        |col, (i, (id, icon, word, action))| {
+            col.child(
+                El::new()
+                    .id(*id)
+                    .on_click(*action)
+                    .focusable(true)
+                    .selected(i == 0)
+                    .with_style(|s| s.size(340.0, 61.5))
+                    .paint("gilt_row")
+                    .attach(
+                        "GiltRow",
+                        &GiltRow {
+                            icon: (*icon).into(),
+                            word: (*word).into(),
+                            rule: if i == 0 { 0 } else { 1 },
+                        },
+                    ),
+            )
+        },
+    );
+    let mut column = El::new()
+        .class("col")
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(110.0)
+                .top(0.0)
+                .bottom(0.0)
+                .width(640.0)
+                .justify(Justify::Center)
+                .align_items(Align::Center)
+        })
+        .child(crest)
+        .child(menu);
+    if let Some(r) = resume {
+        column = column.child(
+            El::new()
+                .class("col")
+                .with_style(|s| {
+                    s.align_items(Align::Center)
+                        .gap(3.0)
+                        .margin([26.0, 0.0, 0.0, 0.0])
+                })
+                .child(
+                    El::text("CONTINUE")
+                        .text_style(|t| t.nowrap().caps(0.3).shadow())
+                        .with_style(|s| {
+                            s.font_size(12.0)
+                                .font_family(BOOK_FONT)
+                                .color(gold().with_alpha(0.9))
+                        })
+                        .pick_ignore(),
+                )
+                .child(words(&r.who, 19.0, ivory()))
+                .child(words(&r.at, 16.0, tan()))
+                .child(words(&r.played, 14.5, tan().with_alpha(0.8))),
+        );
+    }
+    let foot = El::text(note)
+        .text_style(|t| t.italic().shadow())
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(56.0)
+                .bottom(34.0)
+                .max_width(520.0)
+                .font_size(14.0)
+                .font_family(BOOK_FONT)
+                .color(tan().with_alpha(0.7))
+        })
+        .pick_ignore();
+    El::new()
+        .with_style(|s| s.fill_parent().pick(Pick::Ignore))
+        .child(ground)
+        .child(column)
+        .child(foot)
+}
+
+/// Lights one of a menu's gilt rows (by id, under `root`): the one with the keys, else the
+/// one under the pointer, else the one lit last. Run it every frame the menu is open.
+pub fn light_rows(
+    world: &mut bevy_ecs::world::World,
+    root: bevy_ecs::entity::Entity,
+    ids: &[&str],
+) {
+    use crate::node::Interaction;
+    let rows: Vec<(bevy_ecs::entity::Entity, Interaction)> = ids
+        .iter()
+        .filter_map(|id| {
+            let e = crate::screens::find_in(world, root, id)?;
+            Some((e, world.get::<Interaction>(e).copied()?))
+        })
+        .collect();
+    let Some(&(want, _)) = rows
+        .iter()
+        .find(|(_, i)| i.focused)
+        .or_else(|| rows.iter().find(|(_, i)| i.hovered))
+    else {
+        return;
+    };
+    for (e, i) in rows {
+        let lit = e == want;
+        if i.selected != lit
+            && let Some(mut i) = world.get_mut::<Interaction>(e)
+        {
+            i.selected = lit;
+        }
+    }
 }

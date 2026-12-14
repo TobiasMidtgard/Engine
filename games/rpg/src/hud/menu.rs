@@ -8,7 +8,7 @@ use engine::prelude::*;
 use engine_ui::el::El;
 use engine_ui::gilt::blocks;
 use engine_ui::menus::{PauseMenu, PauseState};
-use engine_ui::node::{Interaction, Screen};
+use engine_ui::node::Screen;
 use engine_ui::screens::{self, ScreenRegistry};
 use engine_ui::style::Pick;
 use serde_json::Value;
@@ -96,32 +96,15 @@ fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> {
     Ok(root)
 }
 
-/// One row lit at a time: the one under the pointer or the keys, else the last one lit
-/// (`Update`).
+/// One row lit at a time, in this menu and on the title screen: the one under the pointer
+/// or the keys, else the last one lit (`Update`).
 pub fn update(world: &mut World) {
-    let Some(root) = screens::find_screen(world, SCREEN) else {
-        return;
-    };
-    let rows: Vec<(Entity, Interaction)> = ROWS
-        .iter()
-        .filter_map(|(id, ..)| {
-            let e = screens::find_in(world, root, id)?;
-            Some((e, world.get::<Interaction>(e).copied()?))
-        })
-        .collect();
-    let Some(&(want, _)) = rows
-        .iter()
-        .find(|(_, i)| i.focused)
-        .or_else(|| rows.iter().find(|(_, i)| i.hovered))
-    else {
-        return;
-    };
-    for (e, i) in rows {
-        let lit = e == want;
-        if i.selected != lit
-            && let Some(mut i) = world.get_mut::<Interaction>(e)
-        {
-            i.selected = lit;
-        }
+    if let Some(root) = screens::find_screen(world, SCREEN) {
+        let ids: Vec<&str> = ROWS.iter().map(|r| r.0).collect();
+        blocks::light_rows(world, root, &ids);
+    }
+    if let Some(root) = screens::find_screen(world, "rpg_title") {
+        let ids: Vec<&str> = crate::screens::TITLE_ROWS.iter().map(|r| r.0).collect();
+        blocks::light_rows(world, root, &ids);
     }
 }
