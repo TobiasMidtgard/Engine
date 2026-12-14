@@ -89,6 +89,19 @@
        3.8
       ],
       "height": 4.0
+     },
+     {
+      "id": "cache",
+      "at": [
+       10.5,
+       1.6,
+       -11.0
+      ],
+      "size": [
+       1.7,
+       1.6
+      ],
+      "height": 2.1
      }
     ],
     "passages": [
@@ -140,6 +153,20 @@
       "to": "sky",
       "width": 1.3,
       "height": 1.3
+     },
+     {
+      "from": "bed",
+      "to": "cache",
+      "width": 1.2,
+      "height": 1.6,
+      "hidden": true,
+      "hide": 50
+     },
+     {
+      "from": "cache",
+      "to": "sky",
+      "width": 0.6,
+      "height": 0.6
      }
     ]
    },
@@ -190,6 +217,17 @@
       -0.4
      ],
      "look": "pack"
+    },
+    {
+     "name": "A hunter's cache",
+     "loot": "hunters_cache",
+     "at": "cache",
+     "offset": [
+      0.3,
+      0.0,
+      -0.3
+     ],
+     "look": "chest"
     }
    ],
    "lights": [
@@ -199,6 +237,15 @@
       0.0,
       0.0,
       0.0
+     ],
+     "kind": "daylight"
+    },
+    {
+     "at": "cache",
+     "offset": [
+      -0.4,
+      0.0,
+      0.4
      ],
      "kind": "daylight"
     }
@@ -436,6 +483,35 @@
      "kind": "darts",
      "hide": 45,
      "difficulty": 30
+    }
+   ],
+   "gates": [
+    {
+     "from": "store",
+     "to": "den",
+     "along": 0.45,
+     "lever": {
+      "at": "den",
+      "offset": [
+       -2.2,
+       0.0,
+       0.9
+      ]
+     },
+     "key": "smugglers_key",
+     "name": "the den gate"
+    }
+   ],
+   "items": [
+    {
+     "item": "smugglers_key",
+     "count": 1,
+     "at": "landing",
+     "offset": [
+      2.2,
+      0.62,
+      -0.8
+     ]
     }
    ]
   }

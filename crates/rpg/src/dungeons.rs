@@ -15,6 +15,10 @@
 //! * **Traps** ([`Trap`]): seen by crouching near them with enough Perception ([`spots`]),
 //!   disarmed with Lockcraft ([`try_disarm`]; a failed try sets it off), and a dart's damage by
 //!   the dungeon's level ([`dart_damage`]).
+//! * **Gates and hidden ways** ([`DungeonGate`], [`Passage::hidden`]): iron gates across a
+//!   passage that a lever lifts or a key opens; passages hidden behind loose stones, found by
+//!   crouching near them with enough Perception (as traps are, [`spots`]: a draught through
+//!   the stones) and then shifted.
 
 use std::collections::BTreeMap;
 
@@ -70,6 +74,10 @@ pub struct DungeonDef {
     /// Its fires and lamps.
     pub lights: Vec<DungeonLight>,
     pub traps: Vec<DungeonTrap>,
+    /// Gates across its passages.
+    pub gates: Vec<DungeonGate>,
+    /// Things lying about to pick up (a key on a crate).
+    pub items: Vec<DungeonItem>,
 }
 
 /// A cave, in the dungeon's own frame (m; +Y up, the origin on the ground at its middle):
@@ -138,6 +146,10 @@ pub struct Passage {
     pub out: Option<[f32; 3]>,
     pub width: f32,
     pub height: f32,
+    /// Walled up with loose stones at its `from` end: found by crouching near with
+    /// Perception (times ten) of `hide`, then shifted.
+    pub hidden: bool,
+    pub hide: i32,
 }
 
 impl Default for Passage {
@@ -149,6 +161,8 @@ impl Default for Passage {
             out: None,
             width: 2.4,
             height: 2.6,
+            hidden: false,
+            hide: 50,
         }
     }
 }
@@ -206,6 +220,65 @@ pub struct DungeonLight {
     pub offset: [f32; 3],
     /// "fire", "lantern", "candle", or "daylight" (a crack in the roof).
     pub kind: String,
+}
+
+/// A gate across the passage between chambers `from` and `to`: iron bars that slide up into
+/// the roof. A lever opens it (and shuts it again); a key opens it from either side.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DungeonGate {
+    pub from: String,
+    pub to: String,
+    /// Where along the passage, 0..1 from `from`.
+    pub along: f32,
+    /// The lever: in chamber `at`, `offset` from its floor middle.
+    pub lever: Option<DungeonSpot>,
+    /// An item that unlocks it ("" for none).
+    pub key: String,
+    /// What the prompts call it.
+    pub name: String,
+}
+
+impl Default for DungeonGate {
+    fn default() -> Self {
+        Self {
+            from: String::new(),
+            to: String::new(),
+            along: 0.5,
+            lever: None,
+            key: String::new(),
+            name: "the gate".into(),
+        }
+    }
+}
+
+/// A thing lying in a chamber, `offset` from its floor middle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DungeonItem {
+    pub item: String,
+    pub count: u32,
+    pub at: String,
+    pub offset: [f32; 3],
+}
+
+impl Default for DungeonItem {
+    fn default() -> Self {
+        Self {
+            item: String::new(),
+            count: 1,
+            at: String::new(),
+            offset: [0.0; 3],
+        }
+    }
+}
+
+/// A spot in a chamber, from its floor middle.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DungeonSpot {
+    pub at: String,
+    pub offset: [f32; 3],
 }
 
 /// A trap in a chamber or passage end.
@@ -304,7 +377,8 @@ pub fn def(world: &World, id: &str) -> Option<DungeonDef> {
         .and_then(|r| r.dungeons.get(id).cloned())
 }
 
-fn visit(world: &World, who: Entity, id: &str) -> Visit {
+/// `who`'s visit to `id` (a default one if they haven't found it).
+pub fn visit(world: &World, who: Entity, id: &str) -> Visit {
     world
         .get::<Dungeons>(who)
         .and_then(|d| d.visits.get(id).cloned())

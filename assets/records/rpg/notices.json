@@ -21,6 +21,36 @@
    "reward": 40
   },
   {
+   "id": "hollowfang_bounty",
+   "board": "halfbell",
+   "sort": "bounty",
+   "title": "Wanted: the Hollowfang den mother",
+   "text": "STAND-IN. The she-wolf that leads the Hollowfang pack has taken eleven sheep off the south pastures since the thaw. Her den is in the low hills south of the barrow. Paid here, by the shepherds' purse, when she is dead.",
+   "from": "The south-pasture shepherds",
+   "reward": 0,
+   "dungeon": "hollowfang_den"
+  },
+  {
+   "id": "smugglers_bounty",
+   "board": "halfbell",
+   "sort": "bounty",
+   "title": "Wanted: the Smugglers' Cut crew",
+   "text": "STAND-IN. Goods off the lake are being landed in the hills without the Seal's mark, by way of a cave cut down to the water. An end to the crew that runs it, and the Seal pays.",
+   "from": "By order of the Seal",
+   "reward": 0,
+   "dungeon": "smugglers_cut"
+  },
+  {
+   "id": "barrow_bounty",
+   "board": "halfbell",
+   "sort": "bounty",
+   "title": "The dead walk at Ruthven",
+   "text": "STAND-IN. Lights in the Barrows of Ruthven again, and the dead seen on the hill at night. Whoever lays them back to rest, by blade or by any other means, will be paid at this board. Ask for the chapel's purse.",
+   "from": "The chapel at Halfbell",
+   "reward": 0,
+   "dungeon": "barrows_of_ruthven"
+  },
+  {
    "id": "courier_held",
    "board": "halfbell",
    "sort": "notice",

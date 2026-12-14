@@ -3520,6 +3520,18 @@
    "stack": 1
   },
   {
+   "id": "smugglers_key",
+   "name": "Smugglers' key",
+   "category": "key",
+   "type": "Key",
+   "weight_kg": 0.08,
+   "value_chits": 0,
+   "rarity": "Common",
+   "quest": true,
+   "effect": "STAND-IN. A greased iron key on a loop of tarred cord: the gate to the smugglers' den",
+   "stack": 1
+  },
+  {
    "id": "avarren_heartwood",
    "name": "Avarren heartwood",
    "category": "material",

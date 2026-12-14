@@ -5,8 +5,14 @@
 //! its name, as with anything used. Taking a job or a bounty off the board is a `take` of
 //! `notice.<id>`, sets the fact `notice_<id>_taken` and starts its quest if it has one and
 //! that hasn't started. What was taken, and what the story pinned, are kept in saves.
+//!
+//! A bounty on a dungeon (`dungeon`: its id) is done when that dungeon is cleared, its boss
+//! beaten or laid to rest however the dungeon allows; it then hangs on the board again with
+//! its reward to collect (the story hears `bounty_done`, then `bounty_paid`, and the Valley
+//! hears of it as a deed). Once the dungeon has filled again it is put up afresh. A reward of
+//! 0 is set by the dungeon's levels.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use engine::prelude::*;
 use engine::world::interact::{Interact, Interactable};
@@ -44,6 +50,9 @@ pub struct Notice {
     pub reward: u32,
     /// A quest that starts when it is taken (if it hasn't).
     pub quest: Option<String>,
+    /// A bounty on a dungeon: done when it is cleared, paid at the board, put up again when
+    /// it fills.
+    pub dungeon: Option<String>,
 }
 
 impl Notice {
@@ -56,12 +65,37 @@ impl Notice {
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct NoticeBoard(pub String);
 
-/// What changed on the boards (saved): notices the story pinned, notices taken down.
+/// What changed on the boards (saved): notices the story pinned, notices taken down, how the
+/// dungeon bounties stand.
 #[derive(Resource, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Notices {
     pub pinned: Vec<Notice>,
     pub taken: BTreeSet<String>,
+    pub bounties: BTreeMap<String, Bounty>,
+}
+
+/// A dungeon bounty taken off a board.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Bounty {
+    /// The game hour it was taken.
+    pub taken_h: f64,
+    /// Its dungeon is cleared: the reward waits at the board.
+    pub done: bool,
+    /// Collected (it comes down until the dungeon fills again).
+    pub paid: bool,
+    /// The dungeon's fills (`Visit::resets`) when it was last paid: that clearing is spent.
+    pub paid_fill: Option<u32>,
+}
+
+/// How a notice hangs on the board.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hanging {
+    /// To read (and take, if it is work).
+    Up,
+    /// A dungeon bounty done: its reward to collect, chits.
+    Collect(u32),
 }
 
 /// The board on the screen now.
@@ -96,18 +130,92 @@ pub fn records(world: &World) -> Vec<Notice> {
     out
 }
 
-/// What hangs on `board` now: its records and what the story pinned, less what was taken.
-pub fn on_board(world: &World, board: &str) -> Vec<Notice> {
-    let state = world.get_resource::<Notices>().cloned().unwrap_or_default();
+/// Every notice there is: the records and what the story pinned.
+fn all_notices(world: &World) -> Vec<Notice> {
+    let state = world.get_resource::<Notices>();
+    let pinned = state.map(|s| s.pinned.clone()).unwrap_or_default();
     let mut out: Vec<Notice> = records(world)
         .into_iter()
-        .filter(|n| !state.pinned.iter().any(|p| p.id == n.id))
-        .chain(state.pinned.iter().cloned())
-        .filter(|n| n.board == board && !state.taken.contains(&n.id))
+        .filter(|n| !pinned.iter().any(|p| p.id == n.id))
         .collect();
-    // Jobs and bounties first, then the rest; each as it was put up.
-    out.sort_by_key(|n| !n.can_take());
+    out.extend(pinned);
     out
+}
+
+/// What hangs on `board` now: its records and what the story pinned, less what was taken
+/// (but with the dungeon bounties done, to collect).
+pub fn on_board(world: &World, board: &str) -> Vec<Notice> {
+    hanging(world, board).into_iter().map(|(n, _)| n).collect()
+}
+
+/// What hangs on `board` now, and how.
+pub fn hanging(world: &World, board: &str) -> Vec<(Notice, Hanging)> {
+    let state = world.get_resource::<Notices>().cloned().unwrap_or_default();
+    let mut out: Vec<(Notice, Hanging)> = all_notices(world)
+        .into_iter()
+        .filter(|n| n.board == board)
+        .filter_map(|n| {
+            if !state.taken.contains(&n.id) {
+                return Some((n, Hanging::Up));
+            }
+            let b = state.bounties.get(&n.id)?;
+            (b.done && !b.paid).then(|| {
+                let r = reward(world, &n);
+                (n, Hanging::Collect(r))
+            })
+        })
+        .collect();
+    // Rewards to collect first, then jobs and bounties, then the rest; each as it was put up.
+    out.sort_by_key(|(n, h)| match h {
+        Hanging::Collect(_) => 0,
+        Hanging::Up if n.can_take() => 1,
+        Hanging::Up => 2,
+    });
+    out
+}
+
+/// A notice's reward, chits: its own, else (a dungeon bounty's 0) set by the dungeon's levels.
+pub fn reward(world: &World, n: &Notice) -> u32 {
+    if n.reward > 0 {
+        return n.reward;
+    }
+    let Some(id) = &n.dungeon else {
+        return 0;
+    };
+    let levels = world
+        .get_resource::<engine_rpg::RpgRecords>()
+        .and_then(|r| {
+            let d = r.dungeons.get(id)?;
+            d.levels.or_else(|| r.zones.get(&d.zone).map(|z| z.levels))
+        })
+        .unwrap_or([1, 1]);
+    let mid = (levels[0] + levels[1].max(levels[0])) as f32 * 0.5;
+    // Two marks and a bit a level, to the nearest five chits.
+    ((20.0 + 12.0 * mid) / 5.0).round() as u32 * 5
+}
+
+/// The hero's visit to `dungeon`.
+fn visit_of(world: &mut World, dungeon: &str) -> engine_rpg::dungeons::Visit {
+    crate::flow::hero(world)
+        .map(|h| engine_rpg::dungeons::visit(world, h, dungeon))
+        .unwrap_or_default()
+}
+
+fn hours(world: &World) -> f64 {
+    engine_rpg::reputation::game_hours(world)
+}
+
+fn toast(world: &mut World, icon: &str, title: &str, text: &str) {
+    if world.contains_resource::<engine_ui::Theme>() {
+        engine_ui::toast::notify(
+            world,
+            engine_ui::toast::ToastKind::Info,
+            icon,
+            title,
+            text,
+            2.8,
+        );
+    }
 }
 
 /// Takes a notice off its board: the story hears it, its quest starts.
@@ -124,10 +232,17 @@ pub fn take(world: &mut World, id: &str) -> Result<(), String> {
     if !notice.can_take() {
         return Err(format!("{} stays on the board", notice.title));
     }
-    world
-        .get_resource_or_insert_with(Notices::default)
-        .taken
-        .insert(id.to_string());
+    let now = hours(world);
+    {
+        let mut st = world.get_resource_or_insert_with(Notices::default);
+        st.taken.insert(id.to_string());
+        if notice.dungeon.is_some() {
+            let b = st.bounties.entry(id.to_string()).or_default();
+            b.taken_h = now;
+            b.done = false;
+            b.paid = false;
+        }
+    }
     let hero = crate::flow::hero(world);
     world.write_message(engine::world::StoryEvent {
         kind: "take".into(),
@@ -169,8 +284,157 @@ pub fn take(world: &mut World, id: &str) -> Result<(), String> {
             2.4,
         );
     }
+    // A dungeon already cleared (and not paid for): done as soon as it is taken.
+    bounties(world);
     refresh(world);
     Ok(())
+}
+
+/// Collects a dungeon bounty's reward at the board: chits, a deed the Valley hears of, and
+/// the story's `bounty_paid`.
+pub fn collect(world: &mut World, id: &str) -> Result<u32, String> {
+    let notice = all_notices(world)
+        .into_iter()
+        .find(|n| n.id == id)
+        .ok_or_else(|| format!("no notice '{id}'"))?;
+    let dungeon = notice
+        .dungeon
+        .clone()
+        .ok_or_else(|| format!("{} pays nothing at the board", notice.title))?;
+    let ready = world
+        .get_resource::<Notices>()
+        .and_then(|s| s.bounties.get(id))
+        .is_some_and(|b| b.done && !b.paid);
+    if !ready {
+        return Err(format!("{}: nothing to collect yet", notice.title));
+    }
+    let amount = reward(world, &notice);
+    let fill = visit_of(world, &dungeon).resets;
+    if let Some(b) = world
+        .get_resource_mut::<Notices>()
+        .and_then(|s| s.into_inner().bounties.get_mut(id))
+    {
+        b.paid = true;
+        b.paid_fill = Some(fill);
+    }
+    let hero = crate::flow::hero(world);
+    let has = |w: &World, api: &str| {
+        w.get_resource::<engine::core::registry::ApiRegistry>()
+            .is_some_and(|r| r.get(api).is_some())
+    };
+    if amount > 0 && has(world, "rpg.give") {
+        engine::core::registry::call_api(
+            world,
+            "rpg.give",
+            json!({"item": "chit", "count": amount}),
+        )?;
+    }
+    if has(world, "rpg.deed") {
+        let _ = engine::core::registry::call_api(
+            world,
+            "rpg.deed",
+            json!({"kind": "help", "text": format!("Ended {}", lower_first(&notice.title)),
+                   "known_by": 0}),
+        );
+    }
+    world.write_message(engine::world::StoryEvent {
+        kind: "bounty_paid".into(),
+        actor: hero,
+        item: format!("notice.{id}"),
+        place: dungeon,
+        amount: f64::from(amount),
+        ..Default::default()
+    });
+    toast(
+        world,
+        "coin",
+        "Bounty paid",
+        &format!(
+            "{}: {}",
+            notice.title,
+            engine_rpg::items::money_text(u64::from(amount))
+        ),
+    );
+    refresh(world);
+    Ok(amount)
+}
+
+fn lower_first(s: &str) -> String {
+    let s = s.strip_prefix("Wanted: ").unwrap_or(s);
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_lowercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// The dungeon bounties kept up to date: done once their dungeon is cleared (a clearing not
+/// yet paid for), put up afresh once a paid one's dungeon has filled again or is due to.
+pub fn bounties(world: &mut World) {
+    let Some(state) = world.get_resource::<Notices>() else {
+        return;
+    };
+    if state.bounties.is_empty() {
+        return;
+    }
+    let state = state.clone();
+    let hero = crate::flow::hero(world);
+    let notices = all_notices(world);
+    for (id, b) in &state.bounties {
+        let Some(n) = notices.iter().find(|n| &n.id == id) else {
+            continue;
+        };
+        let Some(dungeon) = &n.dungeon else {
+            continue;
+        };
+        let v = visit_of(world, dungeon);
+        let taken = state.taken.contains(id);
+        if taken && !b.done && !b.paid && !v.cleared.is_empty() && b.paid_fill != Some(v.resets) {
+            if let Some(mut s) = world.get_resource_mut::<Notices>()
+                && let Some(b) = s.bounties.get_mut(id)
+            {
+                b.done = true;
+            }
+            world.write_message(engine::world::StoryEvent {
+                kind: "bounty_done".into(),
+                actor: hero,
+                item: format!("notice.{id}"),
+                place: dungeon.clone(),
+                amount: 1.0,
+                ..Default::default()
+            });
+            toast(
+                world,
+                "scroll",
+                "Bounty done",
+                &format!(
+                    "{}: the reward waits at {}'s notice board",
+                    n.title,
+                    board_title(&n.board)
+                ),
+            );
+            refresh(world);
+        }
+        let filled = b.paid_fill.is_some_and(|f| v.resets > f)
+            || hero.is_some_and(|h| engine_rpg::dungeons::due_reset(world, h, dungeon));
+        if b.paid && filled {
+            if let Some(mut s) = world.get_resource_mut::<Notices>() {
+                s.taken.remove(id);
+                if let Some(b) = s.bounties.get_mut(id) {
+                    b.done = false;
+                    b.paid = false;
+                }
+            }
+            refresh(world);
+        }
+    }
+}
+
+/// `bounties` twice a second.
+fn keep_bounties(world: &mut World, mut frames: Local<u32>) {
+    *frames += 1;
+    if *frames % 30 == 1 {
+        bounties(world);
+    }
 }
 
 /// Opens a board on the screen.
@@ -203,8 +467,9 @@ fn board_title(board: &str) -> String {
         .unwrap_or_default()
 }
 
-/// A pinned sheet: its sort, title, text, who put it up, the reward, and Take for a job.
-fn sheet(n: &Notice, i: usize) -> El {
+/// A pinned sheet: its sort, title, text, who put it up, the reward, and Take for a job (or
+/// Collect, for a dungeon bounty done).
+fn sheet(n: &Notice, how: Hanging, reward: u32, i: usize) -> El {
     let (label, label_color) = match n.sort.as_str() {
         "bounty" => ("WANTED", Colors::bad_ink()),
         "job" => ("WORK", Colors::good_ink()),
@@ -263,11 +528,11 @@ fn sheet(n: &Notice, i: usize) -> El {
                 })
                 .pick_ignore(),
         );
-    if n.reward > 0 {
+    if reward > 0 {
         card = card.child(
             El::text(format!(
                 "Reward: {}",
-                engine_rpg::items::money_text(u64::from(n.reward))
+                engine_rpg::items::money_text(u64::from(reward))
             ))
             .text_style(|t| t.semibold().nowrap())
             .with_style(|s| s.font_size(15.0).color(Colors::bad_ink()))
@@ -279,7 +544,34 @@ fn sheet(n: &Notice, i: usize) -> El {
             .with_style(|s| s.font_size(13.0).color(Colors::ink_dim()))
             .pick_ignore(),
     );
-    if n.can_take() {
+    if let Hanging::Collect(amount) = how {
+        card = card.child(
+            El::text("DONE")
+                .text_style(|t| t.bold().nowrap())
+                .with_style(|s| {
+                    s.font_size(13.0)
+                        .color(Colors::good_ink())
+                        .align_self(Align::Center)
+                })
+                .pick_ignore(),
+        );
+        card = card.child(
+            El::new()
+                .class("m_button_dark")
+                .id(format!("collect_{}", n.id))
+                .on_click(format!("rpg.notice.collect:{}", n.id))
+                .focusable(true)
+                .with_style(|s| s.align_self(Align::End).margin([4.0, 0.0, 0.0, 0.0]))
+                .child(
+                    El::text(format!(
+                        "Collect {}",
+                        engine_rpg::items::money_text(u64::from(amount))
+                    ))
+                    .text_style(|t| t.semibold().nowrap())
+                    .pick_ignore(),
+                ),
+        );
+    } else if n.can_take() {
         card = card.child(
             El::new()
                 .class("m_button_dark")
@@ -299,7 +591,7 @@ fn sheet(n: &Notice, i: usize) -> El {
 
 /// The board on the screen: a wooden board under a little roof, its sheets pinned on it.
 pub fn content(world: &World, board: &str) -> El {
-    let notices = on_board(world, board);
+    let notices = hanging(world, board);
     let mut sheets = El::new().class("row").with_style(|s| {
         s.wrap(true)
             .gap(22.0)
@@ -307,8 +599,8 @@ pub fn content(world: &World, board: &str) -> El {
             .align_items(Align::Start)
             .max_width(1180.0)
     });
-    for (i, n) in notices.iter().enumerate() {
-        sheets = sheets.child(sheet(n, i));
+    for (i, (n, how)) in notices.iter().enumerate() {
+        sheets = sheets.child(sheet(n, *how, reward(world, n), i));
     }
     if notices.is_empty() {
         sheets = sheets.child(
@@ -415,12 +707,13 @@ pub fn register(app: &mut App) {
     app.save_resource::<Notices>()
         .init_resource::<Notices>()
         .init_resource::<OpenBoard>()
-        .add_systems(Update, (prompt_boards, use_boards));
+        .add_systems(Update, (prompt_boards, use_boards, keep_bounties));
     app.register_api(
         "game.notice",
         "Pins a notice on a board, or takes one down: {board: halfbell, id, sort: job | bounty | \
-         notice | news, title, text, from, reward (chits), quest (started when it is taken)} \
-         pins; {id, remove: true} takes it down. {board} alone lists what hangs there.",
+         notice | news, title, text, from, reward (chits), quest (started when it is taken), \
+         dungeon (a bounty done when it is cleared, collected at the board)} pins; {id, remove: \
+         true} takes it down. {board} alone lists what hangs there.",
         r#"{"board": "halfbell", "id": "wolf_bounty", "sort": "bounty", "title": "Wolves", "text": "Two chits a pelt.", "from": "The Valley", "reward": 2}"#,
         |world, args: Value| {
             let id = args.get("id").and_then(Value::as_str).map(str::to_string);
@@ -526,5 +819,137 @@ mod tests {
         let saved = serde_json::to_value(w.resource::<Notices>()).unwrap();
         let back: Notices = serde_json::from_value(saved).unwrap();
         assert_eq!(&back, w.resource::<Notices>());
+    }
+
+    #[test]
+    fn every_dungeon_bounty_names_a_dungeon() {
+        let r = engine_rpg::RpgRecords::base();
+        let w = world();
+        let named: Vec<Notice> = records(&w)
+            .into_iter()
+            .filter(|n| n.dungeon.is_some())
+            .collect();
+        assert!(named.len() >= 3, "{named:?}");
+        for n in named {
+            let d = n.dungeon.as_deref().unwrap();
+            assert!(r.dungeons.contains_key(d), "{}: no dungeon {d}", n.id);
+            assert_eq!(n.sort, "bounty", "{}", n.id);
+        }
+    }
+
+    fn app() -> (App, Entity) {
+        let mut app = App::new();
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        app.add_plugins((
+            engine::world::WorldPlugin,
+            engine_rpg::RpgPlugin {
+                records: Some(engine_rpg::RpgRecords::base()),
+            },
+        ));
+        register(&mut app);
+        app.world.insert_resource(OpenBoard("halfbell".into()));
+        let h = app
+            .world
+            .spawn((
+                Name::new("Wren"),
+                engine::world::Interactor,
+                crate::Hero,
+                Transform::default(),
+            ))
+            .id();
+        engine::core::registry::call_api(
+            &mut app.world,
+            "rpg.new_character",
+            json!({"name": "Wren", "origin": "valley_hand",
+                   "points": ["agility", "endurance"], "keepsake": "nothing"}),
+        )
+        .unwrap();
+        app.update_n(2);
+        (app, h)
+    }
+
+    fn how(w: &World, id: &str) -> Option<Hanging> {
+        hanging(w, "halfbell")
+            .into_iter()
+            .find(|(n, _)| n.id == id)
+            .map(|(_, h)| h)
+    }
+
+    #[test]
+    fn a_dungeon_bounty_is_done_when_its_dungeon_is_cleared_paid_once_and_put_up_again() {
+        let (mut app, h) = app();
+        let id = "hollowfang_bounty";
+        assert_eq!(how(&app.world, id), Some(Hanging::Up));
+        let n = all_notices(&app.world)
+            .into_iter()
+            .find(|n| n.id == id)
+            .unwrap();
+        let pay = reward(&app.world, &n);
+        assert!(pay >= 30 && pay.is_multiple_of(5), "{pay}");
+        take(&mut app.world, id).unwrap();
+        app.update_n(31);
+        assert_eq!(how(&app.world, id), None, "taken: off the board");
+        // The den mother killed: done, and back on the board to collect.
+        assert!(engine_rpg::dungeons::clear(
+            &mut app.world,
+            h,
+            "hollowfang_den",
+            "killed"
+        ));
+        app.update_n(31);
+        assert_eq!(how(&app.world, id), Some(Hanging::Collect(pay)));
+        assert_eq!(hanging(&app.world, "halfbell")[0].0.id, id, "first");
+        let chits = |w: &World| w.get::<engine_rpg::Belongings>(h).unwrap().chits;
+        let before = chits(&app.world);
+        assert_eq!(collect(&mut app.world, id), Ok(pay));
+        assert_eq!(chits(&app.world), before + u64::from(pay));
+        let ev = app.world.resource::<Messages<engine::world::StoryEvent>>();
+        assert!(
+            ev.get_cursor()
+                .read(ev)
+                .any(|e| e.kind == "bounty_paid" && e.place == "hollowfang_den")
+        );
+        assert!(collect(&mut app.world, id).is_err(), "paid once");
+        app.update_n(31);
+        assert_eq!(how(&app.world, id), None);
+        // Filled again: put up afresh; taken again, the old clearing doesn't count.
+        let mut d = app
+            .world
+            .get::<engine_rpg::dungeons::Dungeons>(h)
+            .cloned()
+            .unwrap();
+        let v = d.visits.get_mut("hollowfang_den").unwrap();
+        v.resets += 1;
+        v.cleared.clear();
+        app.world.entity_mut(h).insert(d);
+        app.update_n(31);
+        assert_eq!(how(&app.world, id), Some(Hanging::Up));
+        take(&mut app.world, id).unwrap();
+        app.update_n(31);
+        assert_eq!(how(&app.world, id), None);
+        assert!(!app.world.resource::<Notices>().bounties[id].done);
+        // Saved as it stands.
+        let saved = serde_json::to_value(app.world.resource::<Notices>()).unwrap();
+        let back: Notices = serde_json::from_value(saved).unwrap();
+        assert_eq!(&back, app.world.resource::<Notices>());
+    }
+
+    #[test]
+    fn a_bounty_on_a_dungeon_already_cleared_is_done_when_taken() {
+        let (mut app, h) = app();
+        assert!(engine_rpg::dungeons::clear(
+            &mut app.world,
+            h,
+            "smugglers_cut",
+            "killed"
+        ));
+        take(&mut app.world, "smugglers_bounty").unwrap();
+        assert!(matches!(
+            how(&app.world, "smugglers_bounty"),
+            Some(Hanging::Collect(_))
+        ));
+        // A notice that is not a dungeon bounty pays nothing at the board.
+        take(&mut app.world, "mill_gang").unwrap();
+        assert!(collect(&mut app.world, "mill_gang").is_err());
     }
 }

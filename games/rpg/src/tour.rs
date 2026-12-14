@@ -2406,6 +2406,151 @@ fn steps() -> Vec<Step> {
             frames: 44,
             check: None,
         },
+        Step {
+            name: "147_board_bounties",
+            // Morning at Halfbell's notice board: bounties on the dungeons, their rewards set by
+            // how deep they are (the den mother, the smugglers' crew, the walking dead).
+            enter: |w| {
+                to_hour(w, 8.5);
+                at_place(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-17.6, 0.0, 4.9],
+                    [1.0, 0.0, 0.45],
+                    2.4,
+                );
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                if let Err(e) = crate::notices::open(w, crate::halfbell::HALFBELL_NAME) {
+                    tracing::warn!("tour: notice board: {e}");
+                }
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "148_cut_gate",
+            // The Smugglers' Cut by night, from the store: the den gate down across the way
+            // on (its key lies on a crate at the landing, its lever on the far side).
+            enter: |w| {
+                to_hour(w, 21.0);
+                at_cave(
+                    w,
+                    1,
+                    "store",
+                    [2.2, 0.0, -1.6],
+                    [0.81, 0.0, -0.59],
+                    2.4,
+                    -0.05,
+                );
+                do_soon(w, 3, calm_needs);
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "149_cut_gate_up",
+            // From the den side: the lever pulled, the bars up in the roof, the way open.
+            enter: |w| {
+                let mut q = w.query::<&mut crate::cave::CaveGate>();
+                for mut g in q.iter_mut(w) {
+                    if g.cave == "smugglers_cut" {
+                        g.open = true;
+                        g.lift = 1.0;
+                    }
+                }
+                at_cave(
+                    w,
+                    1,
+                    "den",
+                    [-0.6, 0.0, 1.9],
+                    [-0.98, 0.0, 0.18],
+                    2.6,
+                    -0.08,
+                );
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "150_den_draught",
+            // Hollowfang Den by the player's lantern, crouched at the back of the wolves' bed:
+            // Perception feels a draught through a wall of loose stones ("A draught").
+            enter: |w| {
+                to_hour(w, 10.0);
+                if hero(w).is_some_and(|h| {
+                    w.get::<engine_rpg::Belongings>(h)
+                        .is_none_or(|b| b.count("lantern") == 0)
+                }) {
+                    call(w, "rpg.give", json!({"item": "lantern", "count": 1}));
+                }
+                at_cave(
+                    w,
+                    0,
+                    "bed",
+                    [3.0, 0.0, -1.5],
+                    [0.894, 0.0, -0.447],
+                    2.2,
+                    -0.14,
+                );
+                if let Some(h) = hero(w)
+                    && let Some(mut a) = w.get_mut::<engine_rpg::stats::Attributes>(h)
+                {
+                    a.perception = a.perception.max(5);
+                }
+                crouch_soon(w);
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "151_den_cache",
+            // The stones pulled down: past them, a hunter's cache under a crack of daylight.
+            enter: |w| {
+                crouch(w, false);
+                let mut q = w.query::<&mut crate::cave::LooseStones>();
+                for mut l in q.iter_mut(w) {
+                    if l.cave == "hollowfang_den" {
+                        l.found = true;
+                        l.shifted = true;
+                    }
+                }
+                at_cave(
+                    w,
+                    0,
+                    "cache",
+                    [-1.8, -0.05, 0.9],
+                    [0.894, 0.0, -0.447],
+                    2.0,
+                    -0.1,
+                );
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "152_board_collect",
+            // The den mother dead: back at the board, the bounty to collect.
+            enter: |w| {
+                if let Some(h) = hero(w) {
+                    engine_rpg::dungeons::clear(w, h, "hollowfang_den", "killed");
+                }
+                let _ = crate::notices::take(w, "hollowfang_bounty");
+                to_hour(w, 16.0);
+                at_place(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [-17.6, 0.0, 4.9],
+                    [1.0, 0.0, 0.45],
+                    2.4,
+                );
+                engine_ui::screens::hide_all(w, &["rpg_hud"], true);
+                if let Err(e) = crate::notices::open(w, crate::halfbell::HALFBELL_NAME) {
+                    tracing::warn!("tour: notice board: {e}");
+                }
+            },
+            frames: 40,
+            check: None,
+        },
     ]
 }
 

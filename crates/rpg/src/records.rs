@@ -268,6 +268,45 @@ impl RpgRecords {
             if !cave.passages.iter().any(|p| p.is_mouth()) {
                 out.push(format!("dungeon '{}': a cave with no way in", d.id));
             }
+            for p in cave.passages.iter().filter(|p| p.hidden) {
+                if p.is_mouth() || p.is_shaft() {
+                    out.push(format!(
+                        "dungeon '{}': only a passage between chambers can be hidden ('{}'-'{}')",
+                        d.id, p.from, p.to
+                    ));
+                }
+            }
+            for g in &d.gates {
+                let between = |p: &&crate::dungeons::Passage| {
+                    (p.from == g.from && p.to == g.to) || (p.from == g.to && p.to == g.from)
+                };
+                if !cave.passages.iter().any(|p| between(&p)) {
+                    out.push(format!(
+                        "dungeon '{}': a gate on no passage '{}'-'{}'",
+                        d.id, g.from, g.to
+                    ));
+                }
+                if let Some(l) = &g.lever
+                    && !known(&l.at)
+                {
+                    out.push(format!(
+                        "dungeon '{}': a lever in no chamber '{}'",
+                        d.id, l.at
+                    ));
+                }
+                if !g.key.is_empty() && !self.items.contains_key(&g.key) {
+                    out.push(format!(
+                        "dungeon '{}': a gate's key is no item '{}'",
+                        d.id, g.key
+                    ));
+                }
+                if g.lever.is_none() && g.key.is_empty() {
+                    out.push(format!(
+                        "dungeon '{}': the gate '{}'-'{}' has no lever and no key",
+                        d.id, g.from, g.to
+                    ));
+                }
+            }
         }
         if d.cave.is_none() {
             return out;
@@ -291,11 +330,17 @@ impl RpgRecords {
                 ));
             }
         }
+        for i in &d.items {
+            if !self.items.contains_key(&i.item) {
+                out.push(format!("dungeon '{}': no item '{}'", d.id, i.item));
+            }
+        }
         for at in d
             .lights
             .iter()
             .map(|l| &l.at)
             .chain(d.traps.iter().map(|t| &t.at))
+            .chain(d.items.iter().map(|i| &i.at))
         {
             if !known(at) {
                 out.push(format!("dungeon '{}': no chamber '{at}'", d.id));

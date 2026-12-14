@@ -338,19 +338,29 @@ impl Carving {
             0.5,
         );
         let t = t + lumps * 1.1;
-        // Bedded rock: the slopes step down in ledges, each bed's face steep (bare rock) and
-        // its top gentle (turf), the beds warped so they wander round the knoll.
+        // Bedded rock where it breaks through: in patches the slopes step down in ledges, each
+        // bed's face steep (bare rock) and its top gentle (turf), the beds warped so they
+        // wander; between the patches, smooth turfed slopes (no wedding cake all round).
         let warp = noise::quick::fbm2(
-            f64::from(x) * 0.11,
-            f64::from(z) * 0.11,
+            f64::from(x) * 0.09,
+            f64::from(z) * 0.09,
             self.seed ^ 0xbed,
+            3,
+            2.0,
+            0.5,
+        ) * 0.9;
+        let u = (t + warp) / BED;
+        let stepped = (u.floor() + smoothstep(0.5, 0.92, u.fract())) * BED - warp;
+        let patch = noise::quick::fbm2(
+            f64::from(x) * 0.045,
+            f64::from(z) * 0.045,
+            self.seed ^ 0x1ed6e,
             2,
             2.0,
             0.5,
-        ) * 0.4;
-        let u = (t + warp) / BED;
-        let stepped = (u.floor() + smoothstep(0.5, 0.92, u.fract())) * BED - warp;
-        t * 0.3 + stepped * 0.7
+        );
+        let ledges = 0.75 * smoothstep(-0.12, 0.3, patch);
+        t * (1.0 - ledges) + stepped * ledges
     }
 
     /// The hollow at `p`: its distance (negative inside), roughened.
@@ -841,6 +851,7 @@ pub fn build(world: &mut World) {
             rooms(&mut b, &s, &def, &cave, &carving);
             contents(&mut b, &s, &def, &cave);
             dress(&mut b, &s, &def, &cave, &carving);
+            gates_and_ways(&mut b, &s, &def, &cave);
             b.c.spawn((
                 Name::new(format!("cave state {}", s.id)),
                 CaveState::default(),
@@ -1283,7 +1294,8 @@ fn wall_foot(carving: &Carving, c: &dungeons::Chamber, a: f32, inset: f32) -> Op
     (t < expect * 1.12 + 0.3 && t > inset + 0.2).then(|| (at + dir * (t - inset), dir))
 }
 
-/// Things in a chamber that dressing must keep clear of: its chests, lights and traps.
+/// Things in a chamber that dressing must keep clear of: its chests, lights, traps, levers and
+/// things lying about.
 fn kept_clear(def: &DungeonDef, cave: &CaveDef, chamber: &str) -> Vec<Vec3> {
     let mut out = Vec::new();
     for c in def.chests.iter().filter(|c| c.at == chamber) {
@@ -1298,6 +1310,14 @@ fn kept_clear(def: &DungeonDef, cave: &CaveDef, chamber: &str) -> Vec<Vec3> {
     }
     for t in def.traps.iter().filter(|t| t.at == chamber) {
         out.extend(chamber_point(cave, &t.at, t.offset));
+    }
+    for l in def.gates.iter().filter_map(|g| g.lever.as_ref()) {
+        if l.at == chamber {
+            out.extend(chamber_point(cave, &l.at, l.offset));
+        }
+    }
+    for i in def.items.iter().filter(|i| i.at == chamber) {
+        out.extend(chamber_point(cave, &i.at, i.offset));
     }
     out
 }
@@ -2099,6 +2119,561 @@ fn knoll_stones(
     }
 }
 
+// --- Gates, levers, hidden ways and things lying about ------------------------------------
+
+/// A gate across a cave's passage (saved open or shut): its bars ride up into the roof.
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CaveGate {
+    pub cave: String,
+    /// Its place in the dungeon record's `gates`.
+    pub index: usize,
+    pub open: bool,
+    /// How far up it has slid, 0..1 (it follows `open`).
+    pub lift: f32,
+}
+
+/// How far a gate's bars rise when it is open, m, and how far up they have been moved (its
+/// lift as its `Transform` shows it; saved with the `Transform`).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GateRise {
+    pub rise: f32,
+    pub shown: f32,
+}
+
+/// A gate's lever (it swings as the gate goes up and down).
+#[derive(Component, Debug, Clone, PartialEq, Eq)]
+pub struct GateLever {
+    pub cave: &'static str,
+    pub index: usize,
+}
+
+/// Loose stones walling up a hidden passage at its near end (saved: found, shifted).
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LooseStones {
+    pub cave: String,
+    /// Its place in the cave record's `passages`.
+    pub passage: usize,
+    pub hide: i32,
+    pub found: bool,
+    pub shifted: bool,
+}
+
+/// A wall of loose stones' half height, m.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct StoneWall {
+    pub half_h: f32,
+}
+
+/// One stone of a wall of loose stones (tumbled down when the wall is shifted).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LooseStone;
+
+/// How far a crouching player can feel the draught through loose stones, m.
+const DRAUGHT_M: f64 = 4.0;
+/// How fast a gate slides, of its rise a second.
+const GATE_SPEED: f32 = 0.4;
+/// How far a lever swings either way, radians.
+const LEVER_SWING: f32 = 0.6;
+
+/// The floor points of the passage between chambers `a` and `b` (either way round in the
+/// record), from `a`, with the passage.
+fn passage_points<'c>(
+    cave: &'c CaveDef,
+    a: &str,
+    b: &str,
+) -> Option<(Vec<Vec3>, &'c dungeons::Passage)> {
+    let p = cave
+        .passages
+        .iter()
+        .find(|p| (p.from == a && p.to == b) || (p.from == b && p.to == a))?;
+    let mut pts = vec![v3(cave.chamber(&p.from)?.at)];
+    pts.extend(p.via.iter().map(|v| v3(*v)));
+    pts.push(v3(cave.chamber(&p.to)?.at));
+    if p.from != a {
+        pts.reverse();
+    }
+    Some((pts, p))
+}
+
+/// The point `t` (0..1) of the way along `pts`, and the way the passage runs there.
+fn along(pts: &[Vec3], t: f32) -> (Vec3, Vec3) {
+    let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut left = total * t.clamp(0.0, 1.0);
+    let n = pts.len().saturating_sub(1);
+    for (i, w) in pts.windows(2).enumerate() {
+        let len = w[0].distance(w[1]);
+        if left <= len || i + 1 == n {
+            let d = (w[1] - w[0]).normalize_or_zero();
+            return (w[0] + d * left.min(len), d);
+        }
+        left -= len;
+    }
+    (pts.first().copied().unwrap_or_default(), Vec3::Z)
+}
+
+/// Where a passage leaves chamber `c` (walking from its middle along `pts`), `past` m on.
+fn leaving(c: &dungeons::Chamber, pts: &[Vec3], past: f32) -> (Vec3, Vec3) {
+    let at = v3(c.at);
+    let total: f32 = pts.windows(2).map(|w| w[0].distance(w[1])).sum();
+    let mut t = 0.0;
+    while t < 1.0 {
+        let (q, _) = along(pts, t);
+        let k = Vec2::new((q.x - at.x) / c.size[0], (q.z - at.z) / c.size[1]).length();
+        if k > 1.0 {
+            break;
+        }
+        t += 0.1 / total.max(0.1);
+    }
+    along(pts, (t + past / total.max(0.1)).min(1.0))
+}
+
+/// Each gate of the record across its passage, shut, and its lever; the loose stones that wall
+/// up each hidden passage; the things lying about.
+fn gates_and_ways(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDef) {
+    let iron = crate::lamps::iron;
+    for (i, g) in def.gates.iter().enumerate() {
+        let Some((pts, p)) = passage_points(cave, &g.from, &g.to) else {
+            continue;
+        };
+        let (q, d) = along(&pts, g.along);
+        let (w, h) = (p.width, p.height);
+        let yaw = d.x.atan2(d.z);
+        let key = format!("{} gate {i}", s.id);
+        let gate =
+            b.c.spawn((
+                Name::new(format!("{} {}", def.name, g.name)),
+                Transform::from_translation(wp(b, q + Vec3::Y * (h * 0.5)))
+                    .with_rotation(b.turn() * Quat::from_rotation_y(yaw)),
+                CaveGate {
+                    cave: s.id.into(),
+                    index: i,
+                    ..Default::default()
+                },
+                GateRise {
+                    rise: h * 0.92,
+                    shown: 0.0,
+                },
+                RigidBody::fixed(),
+                Collider::cuboid(Vec3::new(w * 0.5, h * 0.5, 0.06)),
+                Interactable::new(format!("Open {}", g.name)).reach(2.2),
+                stage_id(&key),
+                Saved,
+            ))
+            .id();
+        // Upright bars from the floor into the roof (the tube's cross-section is an ellipse
+        // `w` wide and `h` high), two cross bars.
+        let (a, c) = (w * 0.5, h * 0.5);
+        let n = ((w - 0.16) / 0.13).floor().max(2.0) as i32;
+        for k in 0..=n {
+            let x = -a + 0.08 + (w - 0.16) * k as f32 / n as f32;
+            let top = c * (1.0 - (x / a).powi(2)).max(0.0).sqrt() + 0.55;
+            let bottom = -c - 0.04;
+            let e = prop(
+                b.c,
+                "gate bar",
+                Transform::from_xyz(f64::from(x), f64::from((top + bottom) * 0.5), 0.0),
+                Shape::Cylinder {
+                    radius: 0.022,
+                    height: top - bottom,
+                    segments: 8,
+                },
+                iron(),
+            );
+            b.c.entity(e).insert(ChildOf(gate));
+        }
+        for y in [-c + 0.35, -c + h * 0.62] {
+            let half = a * (1.0 - (y / c).powi(2)).max(0.0).sqrt() + 0.06;
+            let e = prop(
+                b.c,
+                "gate cross bar",
+                Transform::from_xyz(0.0, f64::from(y), 0.0)
+                    .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+                Shape::Cylinder {
+                    radius: 0.03,
+                    height: half * 2.0,
+                    segments: 8,
+                },
+                iron(),
+            );
+            b.c.entity(e).insert(ChildOf(gate));
+        }
+        // The lever: an iron box on the floor, its handle swinging on a pin through it.
+        if let Some(l) = &g.lever
+            && let Some(at) = chamber_point(cave, &l.at, l.offset)
+        {
+            let face = Quat::from_rotation_y(yaw);
+            b.c.spawn((
+                Name::new("gate lever box"),
+                Transform::from_translation(wp(b, at + Vec3::Y * 0.11))
+                    .with_rotation(b.turn() * face),
+                MeshRenderer::new(
+                    Shape::RoundedCuboid {
+                        size: [0.28, 0.22, 0.36],
+                        radius: 0.02,
+                        segments: 0,
+                    },
+                    iron(),
+                ),
+            ));
+            let pivot =
+                b.c.spawn((
+                    Name::new(format!("{} lever", g.name)),
+                    Transform::from_translation(wp(b, at + Vec3::Y * 0.2))
+                        .with_rotation(b.turn() * face * Quat::from_rotation_x(LEVER_SWING)),
+                    GateLever {
+                        cave: s.id,
+                        index: i,
+                    },
+                    Interactable::new("Pull the lever").reach(1.8),
+                ))
+                .id();
+            let handle = prop(
+                b.c,
+                "gate lever handle",
+                Transform::from_xyz(0.0, 0.42, 0.0),
+                Shape::Cylinder {
+                    radius: 0.025,
+                    height: 0.84,
+                    segments: 8,
+                },
+                iron(),
+            );
+            let grip = prop(
+                b.c,
+                "gate lever grip",
+                Transform::from_xyz(0.0, 0.86, 0.0),
+                Shape::Capsule {
+                    radius: 0.035,
+                    height: 0.14,
+                    segments: 8,
+                },
+                mat(MaterialPreset::WoodPlanks, [0.42, 0.32, 0.25]),
+            );
+            b.c.entity(handle).insert(ChildOf(pivot));
+            b.c.entity(grip).insert(ChildOf(pivot));
+        }
+    }
+    // Loose stones a little way into each hidden passage, filling it.
+    for (pi, p) in cave.passages.iter().enumerate().filter(|(_, p)| p.hidden) {
+        let (Some(c), Some((pts, _))) =
+            (cave.chamber(&p.from), passage_points(cave, &p.from, &p.to))
+        else {
+            continue;
+        };
+        let (q, d) = leaving(c, &pts, 0.9);
+        let (w, h) = (p.width, p.height);
+        let key = format!("{} loose stones {pi}", s.id);
+        let wall =
+            b.c.spawn((
+                Name::new("loose stones"),
+                Transform::from_translation(wp(b, q + Vec3::Y * (h * 0.5)))
+                    .with_rotation(b.turn() * Quat::from_rotation_y(d.x.atan2(d.z))),
+                LooseStones {
+                    cave: s.id.into(),
+                    passage: pi,
+                    hide: p.hide,
+                    ..Default::default()
+                },
+                StoneWall { half_h: h * 0.5 },
+                RigidBody::fixed(),
+                Collider::cuboid(Vec3::new(w * 0.5, h * 0.5, 0.3)),
+                Interactable {
+                    enabled: false,
+                    ..Interactable::new("Shift the loose stones").reach(2.0)
+                },
+                stage_id(&key),
+                Saved,
+            ))
+            .id();
+        // Rows of stones, biggest at the bottom, packed past the passage's walls.
+        let rows = [(3, 0.55, -0.5), (3, 0.46, -0.05), (2, 0.4, 0.38)];
+        for (ri, (count, size, y)) in rows.into_iter().enumerate() {
+            for k in 0..count {
+                let x = (k as f32 - (count - 1) as f32 * 0.5) * w / count as f32 * 0.95;
+                let jig = hash01(k as i64, ri as i64, pi as i64, 41);
+                let sz = Vec3::new(size * (1.0 + 0.25 * jig), size * 0.8, size * 0.9);
+                let e = prop(
+                    b.c,
+                    "loose stone",
+                    Transform::from_xyz(
+                        f64::from(x),
+                        f64::from(y * h),
+                        f64::from(0.1 * (jig - 0.5)),
+                    )
+                    .with_rotation(
+                        Quat::from_rotation_y(jig * 3.0) * Quat::from_rotation_z(jig - 0.5),
+                    ),
+                    Shape::Rock {
+                        size: sz.to_array(),
+                        seed: (k + ri as u32 * 3) % 9,
+                        detail: 3,
+                    },
+                    loose_rock(),
+                );
+                b.c.entity(e).insert((ChildOf(wall), LooseStone));
+            }
+        }
+    }
+    for (i, it) in def.items.iter().enumerate() {
+        if let Some(at) = chamber_point(cave, &it.at, it.offset) {
+            // Up off the floor: on a crate of its own.
+            let up = it.offset[1];
+            if up > 0.2 {
+                let s = up / 0.72;
+                let foot = at - Vec3::Y * up;
+                b.furniture(
+                    &format!("smugglers crate under {}", it.item),
+                    arr(foot - Vec3::new(s * 0.5, 0.0, s * 0.42)),
+                    arr(foot + Vec3::new(s * 0.5, up - 0.005, s * 0.42)),
+                    12.0,
+                    true,
+                );
+            }
+            b.item(
+                &format!("{} {} {i}", s.id, it.item),
+                &it.item,
+                it.count.max(1),
+                arr(at),
+                30.0 * i as f32,
+            );
+        }
+    }
+}
+
+fn tell(world: &mut World, icon: &str, title: &str, text: &str) {
+    if world.contains_resource::<engine_ui::Theme>() {
+        engine_ui::toast::notify(
+            world,
+            engine_ui::toast::ToastKind::Info,
+            icon,
+            title,
+            text,
+            3.0,
+        );
+    }
+}
+
+fn story(world: &mut World, kind: &str, who: Entity, target: Entity, place: &str) {
+    world.write_message(engine::world::StoryEvent {
+        kind: kind.into(),
+        actor: Some(who),
+        target: Some(target),
+        place: place.into(),
+        amount: 1.0,
+        ..Default::default()
+    });
+}
+
+/// Gates opened by their levers or keys and sliding to where they should be; loose stones felt
+/// by a crouching player and shifted.
+fn gates_and_stones(
+    world: &mut World,
+    records: &RpgRecords,
+    h: Entity,
+    feet: DVec3,
+    used: &[(Entity, Entity)],
+    dt: f32,
+) {
+    for &(who, target) in used.iter().filter(|(a, _)| *a == h) {
+        if let Some(l) = world.get::<GateLever>(target).cloned() {
+            let gate = {
+                let mut q = world.query::<(Entity, &CaveGate)>();
+                q.iter(world)
+                    .find(|(_, g)| g.cave == l.cave && g.index == l.index)
+                    .map(|(e, _)| e)
+            };
+            if let Some(g) = gate
+                && let Some(mut st) = world.get_mut::<CaveGate>(g)
+            {
+                st.open = !st.open;
+                let open = st.open;
+                story(
+                    world,
+                    if open { "gate_opened" } else { "gate_shut" },
+                    who,
+                    g,
+                    l.cave,
+                );
+            }
+        } else if let Some(st) = world.get::<CaveGate>(target).cloned() {
+            let key = records
+                .dungeons
+                .get(&st.cave)
+                .and_then(|d| d.gates.get(st.index))
+                .map(|g| (g.key.clone(), g.name.clone()))
+                .unwrap_or_default();
+            if st.open {
+                continue;
+            }
+            let has = !key.0.is_empty()
+                && world
+                    .get::<engine_rpg::Belongings>(who)
+                    .is_some_and(|b| b.count(&key.0) > 0);
+            if has {
+                if let Some(mut g) = world.get_mut::<CaveGate>(target) {
+                    g.open = true;
+                }
+                story(world, "gate_unlocked", who, target, &st.cave);
+            } else {
+                tell(
+                    world,
+                    "lock",
+                    "Locked",
+                    &format!(
+                        "{} won't move: it wants its key or its lever",
+                        capital(&key.1)
+                    ),
+                );
+            }
+        } else if let Some(ls) = world.get::<LooseStones>(target).cloned()
+            && ls.found
+            && !ls.shifted
+        {
+            shift_stones(world, target);
+            story(world, "hidden_way", who, target, &ls.cave);
+        }
+    }
+    // Felt by a crouching player close enough, with the Perception for it.
+    let crouched = world.get::<MoveIntent>(h).is_some_and(|m| m.crouch);
+    let perception = world
+        .get::<engine_rpg::stats::Attributes>(h)
+        .map_or(4, |a| a.perception);
+    let walls: Vec<(Entity, LooseStones, DVec3)> = {
+        let mut q = world.query::<(Entity, &LooseStones, &Transform)>();
+        q.iter(world)
+            .map(|(e, l, t)| (e, l.clone(), t.translation))
+            .collect()
+    };
+    for (e, ls, at) in walls {
+        if crouched
+            && !ls.found
+            && at.distance(feet) <= DRAUGHT_M
+            && dungeons::spots(perception, ls.hide)
+        {
+            if let Some(mut l) = world.get_mut::<LooseStones>(e) {
+                l.found = true;
+            }
+            tell(
+                world,
+                "eye",
+                "A draught",
+                "Cold air through the loose stones: there is a way behind them",
+            );
+            story(world, "hidden_found", h, e, &ls.cave);
+        }
+        let ls = world.get::<LooseStones>(e).cloned().unwrap_or(ls);
+        if ls.shifted && world.get::<Collider>(e).is_some() {
+            shift_stones(world, e);
+        }
+        if let Some(mut i) = world.get_mut::<Interactable>(e) {
+            let want = ls.found && !ls.shifted;
+            if i.enabled != want {
+                i.enabled = want;
+            }
+        }
+    }
+    // Gates slide; levers swing with them.
+    let gates: Vec<(Entity, CaveGate, GateRise)> = {
+        let mut q = world.query::<(Entity, &CaveGate, &GateRise)>();
+        q.iter(world).map(|(e, g, r)| (e, g.clone(), *r)).collect()
+    };
+    for (e, g, r) in gates {
+        let target = if g.open { 1.0 } else { 0.0 };
+        let lift = if (g.lift - target).abs() < 1e-4 {
+            target
+        } else {
+            g.lift + (target - g.lift).clamp(-GATE_SPEED * dt, GATE_SPEED * dt)
+        };
+        if lift != g.lift
+            && let Some(mut c) = world.get_mut::<CaveGate>(e)
+        {
+            c.lift = lift;
+        }
+        if (lift - r.shown).abs() > 1e-5 {
+            if let Some(mut t) = world.get_mut::<Transform>(e) {
+                t.translation.y += f64::from((lift - r.shown) * r.rise);
+            }
+            if let Some(mut gr) = world.get_mut::<GateRise>(e) {
+                gr.shown = lift;
+            }
+            // The lever swings with it.
+            let levers: Vec<Entity> = {
+                let mut q = world.query::<(Entity, &GateLever)>();
+                q.iter(world)
+                    .filter(|(_, l)| l.cave == g.cave && l.index == g.index)
+                    .map(|(e, _)| e)
+                    .collect()
+            };
+            for l in levers {
+                if let Some(mut t) = world.get_mut::<Transform>(l) {
+                    let (y, _, _) = t.rotation.to_euler(EulerRot::YXZ);
+                    t.rotation =
+                        Quat::from_euler(EulerRot::YXZ, y, LEVER_SWING * (1.0 - 2.0 * lift), 0.0);
+                }
+            }
+        }
+        // Passable once the bars are over a head.
+        let solid = lift < 0.75;
+        let has = world.get::<Collider>(e).is_some();
+        if solid != has {
+            if solid {
+                let (w, h) = records
+                    .dungeons
+                    .get(&g.cave)
+                    .and_then(|d| {
+                        let gd = d.gates.get(g.index)?;
+                        let (_, p) = passage_points(d.cave.as_ref()?, &gd.from, &gd.to)?;
+                        Some((p.width, p.height))
+                    })
+                    .unwrap_or((2.0, 2.4));
+                world
+                    .entity_mut(e)
+                    .insert(Collider::cuboid(Vec3::new(w * 0.5, h * 0.5, 0.06)));
+            } else {
+                world.entity_mut(e).remove::<Collider>();
+            }
+        }
+    }
+}
+
+/// The loose stones pulled down: the wall goes (stones tumbled to the floor beside it).
+fn shift_stones(world: &mut World, wall: Entity) {
+    if let Some(mut l) = world.get_mut::<LooseStones>(wall) {
+        l.shifted = true;
+    }
+    world.entity_mut(wall).remove::<Collider>();
+    let stones: Vec<Entity> = {
+        let mut q = world.query_filtered::<(Entity, &ChildOf), With<LooseStone>>();
+        q.iter(world)
+            .filter(|(_, c)| c.parent() == wall)
+            .map(|(e, _)| e)
+            .collect()
+    };
+    let half = world.get::<StoneWall>(wall).map_or(0.8, |w| w.half_h);
+    for (k, s) in stones.into_iter().enumerate() {
+        // Tumbled down to the floor on the near side.
+        if let Some(mut st) = world.get_mut::<Transform>(s) {
+            let x = st.translation.x * 1.4;
+            st.translation = DVec3::new(
+                x,
+                f64::from(-half + 0.14 + 0.1 * (k % 2) as f32),
+                -0.7 - 0.25 * (k % 3) as f64,
+            );
+            st.rotation = Quat::from_rotation_z(0.6 * k as f32 + 0.4) * st.rotation;
+        }
+    }
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
 /// Seats each cave once its ground is known (`Update`): raises it so every floor inside is
 /// over the ground, then grows its rock.
 pub fn seat(world: &mut World) {
@@ -2538,6 +3113,10 @@ pub fn run(
             *c = st;
         }
     }
+    let dt = world
+        .get_resource::<Time>()
+        .map_or(0.0, |t| t.delta_secs().max(0.0));
+    gates_and_stones(world, &records, h, feet, &used, dt);
 }
 
 pub fn register(app: &mut App) {
@@ -2546,6 +3125,18 @@ pub fn register(app: &mut App) {
         "A cave's going-on since it last filled: the foes beaten (by name), its boss beaten.",
     )
     .save_component::<CaveState>();
+    app.register_component::<CaveGate>(
+        "A gate across a cave's passage: open or shut, and how far up it has slid.",
+    )
+    .save_component::<CaveGate>();
+    app.register_component::<GateRise>(
+        "How far a cave gate's bars rise, and how far up its Transform has them now.",
+    )
+    .save_component::<GateRise>();
+    app.register_component::<LooseStones>(
+        "Loose stones walling up a cave's hidden passage: found (a draught felt), shifted.",
+    )
+    .save_component::<LooseStones>();
     app.add_systems(Update, (seat, run).chain());
 }
 
@@ -2779,9 +3370,12 @@ mod tests {
         // Nothing the dressing put down in the middle of a chamber or along a passage's floor
         // (the record's chests stand where it says).
         let solid: Vec<(Name, DVec3, &'static str)> = {
-            let mut q = app
-                .world
-                .query_filtered::<(&Name, &Transform, &CavePart), (With<Collider>, Without<CaveChest>)>();
+            let mut q = app.world.query_filtered::<(&Name, &Transform, &CavePart), (
+                With<Collider>,
+                Without<CaveChest>,
+                Without<CaveGate>,
+                Without<LooseStones>,
+            )>();
             q.iter(&app.world)
                 .filter(|(n, _, _)| !n.as_str().contains("rock collider"))
                 .map(|(n, t, p)| (n.clone(), t.translation, p.0))
@@ -2885,5 +3479,167 @@ mod tests {
         assert!(dungeons::is_cleared(&app.world, h, "hollowfang_den"));
         let (_, st) = state(&mut app.world, "hollowfang_den").unwrap();
         assert!(st.boss_beaten && st.beaten.contains(&"The den mother".to_string()));
+    }
+
+    #[test]
+    fn the_den_gate_opens_by_its_lever_or_its_key_and_shuts_again() {
+        let mut app = app();
+        let h = hero(&mut app.world).unwrap();
+        let gate = |app: &mut App| -> (Entity, CaveGate) {
+            let mut q = app.world.query::<(Entity, &CaveGate)>();
+            q.iter(&app.world)
+                .find(|(_, g)| g.cave == "smugglers_cut")
+                .map(|(e, g)| (e, g.clone()))
+                .unwrap()
+        };
+        let lever = {
+            let mut q = app.world.query::<(Entity, &GateLever)>();
+            q.iter(&app.world)
+                .find(|(_, l)| l.cave == "smugglers_cut")
+                .map(|(e, _)| e)
+                .unwrap()
+        };
+        let (g, st) = gate(&mut app);
+        assert!(!st.open && app.world.get::<Collider>(g).is_some());
+        let y0 = app.world.get::<Transform>(g).unwrap().translation.y;
+        let rise = app.world.get::<GateRise>(g).unwrap().rise;
+        let pull = |app: &mut App, target: Entity| {
+            app.world.write_message(Interact {
+                actor: h,
+                target,
+                from: DVec3::ZERO,
+            });
+        };
+        // The lever: up it goes into the roof, and the way is open.
+        pull(&mut app, lever);
+        app.update_n(200);
+        let (_, st) = gate(&mut app);
+        assert!(st.open && st.lift == 1.0, "{st:?}");
+        assert!(app.world.get::<Collider>(g).is_none());
+        let y1 = app.world.get::<Transform>(g).unwrap().translation.y;
+        assert!((y1 - y0 - f64::from(rise)).abs() < 1e-3, "{y0} {y1} {rise}");
+        // Pulled again: down it comes, solid.
+        pull(&mut app, lever);
+        app.update_n(200);
+        let (_, st) = gate(&mut app);
+        assert!(!st.open && st.lift == 0.0, "{st:?}");
+        assert!(app.world.get::<Collider>(g).is_some());
+        let y2 = app.world.get::<Transform>(g).unwrap().translation.y;
+        assert!((y2 - y0).abs() < 1e-3);
+        // Locked to a hand without its key.
+        pull(&mut app, g);
+        app.update_n(2);
+        assert!(!gate(&mut app).1.open);
+        // The key lies on a crate on the landing; with it, the gate opens from this side.
+        let lying = {
+            let mut q = app.world.query::<(&WorldItem, &CavePart)>();
+            q.iter(&app.world)
+                .any(|(i, c)| i.item == "smugglers_key" && c.0 == "smugglers_cut")
+        };
+        assert!(lying);
+        call(
+            &mut app.world,
+            "rpg.give",
+            json!({"item": "smugglers_key", "count": 1}),
+        )
+        .unwrap();
+        pull(&mut app, g);
+        app.update_n(2);
+        assert!(gate(&mut app).1.open);
+    }
+
+    #[test]
+    fn loose_stones_hide_a_way_a_crouching_eye_finds_and_a_hand_shifts() {
+        let mut app = app();
+        let h = hero(&mut app.world).unwrap();
+        let (_, cave) = den();
+        let wall = {
+            let mut q = app.world.query::<(Entity, &LooseStones)>();
+            q.iter(&app.world)
+                .find(|(_, l)| l.cave == "hollowfang_den")
+                .map(|(e, _)| e)
+                .unwrap()
+        };
+        let stones =
+            |app: &mut App| -> LooseStones { app.world.get::<LooseStones>(wall).cloned().unwrap() };
+        assert!(app.world.get::<Collider>(wall).is_some());
+        assert!(!app.world.get::<Interactable>(wall).unwrap().enabled);
+        // A step short of the stones, on the wolves' bed side.
+        let at = app.world.get::<Transform>(wall).unwrap().translation;
+        let bed = point(&app.world, &CAVES[0], v3(cave.chamber("bed").unwrap().at));
+        let back = DVec3::new(bed.x - at.x, 0.0, bed.z - at.z).normalize();
+        app.world.get_mut::<Transform>(h).unwrap().translation =
+            DVec3::new(at.x, bed.y + 0.95, at.z) + back * 1.5;
+        let set = |app: &mut App, perception: i32, crouch: bool| {
+            app.world
+                .get_mut::<engine_rpg::stats::Attributes>(h)
+                .unwrap()
+                .perception = perception;
+            app.world.entity_mut(h).insert(MoveIntent {
+                crouch,
+                ..Default::default()
+            });
+        };
+        // Standing, or too dull an eye: nothing.
+        set(&mut app, 8, false);
+        app.update_n(3);
+        assert!(!stones(&mut app).found);
+        set(&mut app, 3, true);
+        app.update_n(3);
+        assert!(!stones(&mut app).found);
+        // Crouched with the eye for it: a draught, and the stones can be shifted.
+        set(&mut app, 5, true);
+        app.update_n(3);
+        assert!(stones(&mut app).found);
+        assert!(app.world.get::<Interactable>(wall).unwrap().enabled);
+        let before: Vec<DVec3> = {
+            let mut q = app
+                .world
+                .query_filtered::<(&Transform, &ChildOf), With<LooseStone>>();
+            q.iter(&app.world)
+                .filter(|(_, c)| c.parent() == wall)
+                .map(|(t, _)| t.translation)
+                .collect()
+        };
+        assert_eq!(before.len(), 8);
+        app.world.write_message(Interact {
+            actor: h,
+            target: wall,
+            from: DVec3::ZERO,
+        });
+        app.update_n(2);
+        let st = stones(&mut app);
+        assert!(st.found && st.shifted);
+        assert!(app.world.get::<Collider>(wall).is_none());
+        assert!(!app.world.get::<Interactable>(wall).unwrap().enabled);
+        let after: Vec<DVec3> = {
+            let mut q = app
+                .world
+                .query_filtered::<(&Transform, &ChildOf), With<LooseStone>>();
+            q.iter(&app.world)
+                .filter(|(_, c)| c.parent() == wall)
+                .map(|(t, _)| t.translation)
+                .collect()
+        };
+        // Tumbled to the floor (the wall's middle is at half its height).
+        assert!(after.iter().all(|p| p.y < -0.5), "{after:?}");
+        // Behind them, the hunter's cache.
+        let cache = {
+            let mut q = app.world.query::<(&ItemContainer, &CaveChest)>();
+            q.iter(&app.world).any(|(c, id)| {
+                id.0 == "hollowfang_den" && c.loot.as_deref() == Some("hunters_cache")
+            })
+        };
+        assert!(cache);
+        let r = records();
+        let d = r.dungeons.get("hollowfang_den").unwrap();
+        assert!(
+            d.cave
+                .as_ref()
+                .unwrap()
+                .passages
+                .iter()
+                .any(|p| p.hidden && p.to == "cache")
+        );
     }
 }

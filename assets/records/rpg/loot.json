@@ -1196,6 +1196,59 @@
      "list": "weapon_common"
     }
    ]
+  },
+  {
+   "id": "hunters_cache",
+   "use_all": true,
+   "entries": [
+    {
+     "level": 1,
+     "item": "chit",
+     "count": [
+      25,
+      60
+     ]
+    },
+    {
+     "level": 1,
+     "item": "hunting_bow",
+     "chance": 0.6
+    },
+    {
+     "level": 1,
+     "item": "arrow",
+     "count": [
+      12,
+      24
+     ]
+    },
+    {
+     "level": 1,
+     "item": "gutting_knife",
+     "chance": 0.7
+    },
+    {
+     "level": 1,
+     "item": "fur",
+     "count": [
+      1,
+      3
+     ]
+    },
+    {
+     "level": 1,
+     "item": "healing_potion",
+     "count": [
+      1,
+      2
+     ]
+    },
+    {
+     "level": 1,
+     "item": "fishing_line_and_snares",
+     "chance": 0.5
+    }
+   ]
   }
  ]
 }
