@@ -205,7 +205,16 @@ fn grab(
             && wish.dot(-f.facing) > 0.5
             && top.dot(f.right).abs() <= reach_side
             && (-0.1..=exit + 0.2).contains(&top.dot(f.facing))
-            && top.dot(up).abs() <= TOP_GRAB;
+            && top.dot(up).abs() <= TOP_GRAB
+            // (Not where the floor goes on over its top, a net hung under a catwalk a
+            // step in from its end: there the floor is walked.)
+            && probe
+                .ray(
+                    line.top + (f.right * top.dot(f.right) + up * 0.3).as_dvec3(),
+                    -up,
+                    0.6,
+                )
+                .is_none_or(|h| h.entity == e);
         let (t, miss) = if on_line {
             (t, depth.abs() + side)
         } else if from_top {

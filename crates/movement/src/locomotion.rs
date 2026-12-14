@@ -63,6 +63,10 @@ const STEP_DOWN: f32 = 0.5;
 const BLOCKED_SECS: f32 = 0.1;
 /// Safety limit on a mantle, s.
 const MANTLE_MAX_SECS: f32 = 1.2;
+/// A mantle that has not risen for this long is held up by what is over the head, s.
+const MANTLE_HELD_UP_SECS: f32 = 0.4;
+/// After a mantle that was held up, none is begun for this long, s.
+const MANTLE_AGAIN_SECS: f32 = 1.0;
 /// A wall-run's first seconds with only the profile's `wallrun_gravity`.
 const WALLRUN_GRIP: f32 = 0.4;
 /// Gravity at the end of a wall-run, as a multiple of the world's.
@@ -985,6 +989,7 @@ fn step_one(
     m.prev_dash = intent.dash_to.is_some();
     m.slide_cooldown = (m.slide_cooldown - dt).max(0.0);
     m.grab_cooldown = (m.grab_cooldown - dt).max(0.0);
+    m.mantle_cooldown = (m.mantle_cooldown - dt).max(0.0);
     m.grapple_cooldown = (m.grapple_cooldown - dt).max(0.0);
     let shot = m.pending_grapple.take();
     m.evade_secs = (m.evade_secs - dt).max(0.0);
@@ -1146,8 +1151,18 @@ fn step_one(
             && state
                 .wall_normal
                 .is_some_and(|n| flat(n, up).dot(mt.forward) < -0.3);
-        let done =
-            (!mt.rising && past_edge >= b.radius * 0.5) || stopped || m.mode_secs > MANTLE_MAX_SECS;
+        // (Held up on the way by what stands out over the head, a deck built across over
+        // the top: given up, and not begun again at once.)
+        let held_up = mt.rising
+            && (m.mode_secs > MANTLE_MAX_SECS
+                || (m.mode_secs > MANTLE_HELD_UP_SECS && state.velocity.dot(up) < 0.2));
+        if held_up {
+            m.mantle_cooldown = MANTLE_AGAIN_SECS;
+        }
+        let done = (!mt.rising && past_edge >= b.radius * 0.5)
+            || stopped
+            || held_up
+            || m.mode_secs > MANTLE_MAX_SECS;
         if !done {
             m.mantle = Some(mt);
             m.set_mode(LocomotionMode::Mantle);
@@ -1683,6 +1698,7 @@ fn step_one(
     if p.mantle
         && !vault_ahead
         && m.grab_cooldown <= 0.0
+        && m.mantle_cooldown <= 0.0
         && let Some(mt) = find_ledge(p, b, probe, v, wish)
     {
         m.mantle = Some(mt);
@@ -2153,6 +2169,7 @@ fn wall_run(
             })
     };
     if p.mantle
+        && m.mantle_cooldown <= 0.0
         && let Some(mt) = find_ledge(p, b, probe, v, tdir).or_else(over)
     {
         m.wall = None;

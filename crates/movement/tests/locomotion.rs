@@ -1530,6 +1530,134 @@ fn a_rope_is_stepped_onto_from_a_step_beside_its_end_by_one_going_out_along_it()
 }
 
 #[test]
+fn a_leap_is_not_aimed_at_a_post_behind_a_wall() {
+    for wall in [false, true] {
+        let mut app = app();
+        block(
+            &mut app,
+            DVec3::new(0.0, -0.5, 0.0),
+            Vec3::new(30.0, 1.0, 30.0),
+        );
+        // A post's top 6 m ahead, and (the second time) a wall between.
+        block(
+            &mut app,
+            DVec3::new(0.0, 0.6, -6.0),
+            Vec3::new(0.3, 1.2, 0.3),
+        );
+        app.world.spawn((
+            Transform::default(),
+            TraversalElement::perch(Vec3::new(0.0, 1.2, -6.0), 0.3),
+        ));
+        if wall {
+            block(
+                &mut app,
+                DVec3::new(0.0, 2.0, -3.0),
+                Vec3::new(4.0, 4.0, 0.3),
+            );
+        }
+        let c = character(
+            &mut app,
+            DVec3::new(0.0, 0.91, 0.0),
+            MovementProfile::pilot(),
+        );
+        run(&mut app, 0.3);
+        intent(&mut app, c, |i| {
+            i.direction = Vec3::NEG_Z;
+            i.sprint = true;
+        });
+        run(&mut app, 0.25);
+        tap_jump(&mut app, c);
+        assert_eq!(
+            mover(&app, c).leap.is_some(),
+            !wall,
+            "a leap at the post only with nothing in the way (wall: {wall})"
+        );
+    }
+}
+
+#[test]
+fn a_mantle_held_up_under_what_is_built_across_over_it_is_given_up() {
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, -0.5, 0.0),
+        Vec3::new(30.0, 1.0, 30.0),
+    );
+    // A 1.6 m ledge whose face is at x = 5, and a beam across before it over one shoulder
+    // (the way up along the body's own axis is clear).
+    block(
+        &mut app,
+        DVec3::new(10.0, 0.8, 0.0),
+        Vec3::new(10.0, 1.6, 10.0),
+    );
+    block(
+        &mut app,
+        DVec3::new(4.2, 2.6, 0.85),
+        Vec3::new(1.5, 0.2, 1.3),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(4.2, 0.91, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, c, |i| i.direction = Vec3::X);
+    run(&mut app, 0.1);
+    tap_jump(&mut app, c);
+    let mantling = |w: &mut World| w.get::<Mover>(c).unwrap().mode == LocomotionMode::Mantle;
+    let began = run_until(&mut app, 2.0, mantling);
+    assert!(began < 1.5, "a mantle is begun");
+    // Held up by the beam, it is given up in well under the safety limit, and not begun
+    // again at once.
+    let held = run_until(&mut app, 2.0, |w| !mantling(w));
+    assert!(held < 0.8, "given up after {held:.2} s");
+    let again = run_until(&mut app, 2.0, mantling);
+    let p = pos(&app, c);
+    assert!(
+        again > 0.8 && p.y < 2.0,
+        "not again for {again:.2} s, at {p:.2?}"
+    );
+}
+
+#[test]
+fn a_net_hung_under_a_catwalk_is_not_climbed_down_by_one_who_walks_over_it() {
+    let mut app = app();
+    // A catwalk from a house's wall, and a wide net hung across under it a step in from
+    // its outer end: the net's top is at the deck, its middle beside the deck's edge.
+    block(
+        &mut app,
+        DVec3::new(0.0, 3.0, -2.0),
+        Vec3::new(6.0, 6.0, 4.0),
+    );
+    block(
+        &mut app,
+        DVec3::new(0.0, 5.9, 3.0),
+        Vec3::new(1.1, 0.2, 6.0),
+    );
+    app.world.spawn((
+        Transform::default(),
+        Climbable {
+            half_width: 1.5,
+            ..Climbable::ladder(Vec3::new(0.9, 1.0, 5.0), Vec3::new(0.9, 6.0, 5.0), Vec3::Z)
+                .with_exit(Vec3::new(0.9, 6.0, 5.6))
+        },
+    ));
+    let c = character(
+        &mut app,
+        DVec3::new(0.0, 6.91, 5.6),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, c, |i| i.direction = Vec3::NEG_Z);
+    run_until(&mut app, 1.5, |w| {
+        w.get::<Mover>(c).unwrap().ladder.is_some()
+    });
+    let (m, at) = (mover(&app, c), pos(&app, c));
+    assert!(m.ladder.is_none(), "walked on over it: {at:.2?}");
+    assert!(at.z < 2.0 && at.y > 6.8, "along the deck: {at:.2?}");
+}
+
+#[test]
 fn a_zip_line_rider_s_camera_widens_like_a_sprinter_s() {
     let mut app = app();
     zip_line(&mut app, 4.0);

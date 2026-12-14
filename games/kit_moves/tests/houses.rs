@@ -343,6 +343,64 @@ fn up_the_front_of_a_house_round_its_jetty_and_its_eaves() {
 }
 
 #[test]
+fn a_sprint_into_a_wall_with_a_jetty_over_the_head_takes_hold_of_it() {
+    let mut app = app();
+    // A wall, and at the head a soffit that leans out 25° to an upper wall 0.3 m forward of
+    // it: nothing to run up, the head would meet the soffit.
+    let jetty = ColliderShape::ConvexHull {
+        points: [-3.0, 3.0]
+            .into_iter()
+            .flat_map(|x| {
+                [
+                    Vec3::new(x, 1.68, -4.0),
+                    Vec3::new(x, 2.32, -3.7),
+                    Vec3::new(x, 6.0, -3.7),
+                    Vec3::new(x, 6.0, -4.0),
+                ]
+            })
+            .collect::<Vec<_>>()
+            .into(),
+    };
+    body(
+        &mut app,
+        vec![
+            boxed(Vec3::new(-3.0, 0.0, -6.0), Vec3::new(3.0, 6.0, -4.0)),
+            jetty,
+        ],
+        DVec3::ZERO,
+        0.0,
+    );
+    // One who cannot climb walls is stopped by it; the pilot, sprinting, has its hands on
+    // it without a jump.
+    let h = app
+        .world
+        .spawn((
+            Transform::from_translation(DVec3::new(-1.5, 0.9, 1.0)),
+            MovementProfile::human(),
+        ))
+        .id();
+    let c = pilot(&mut app, DVec3::new(1.0, 0.9, 1.0));
+    intent(&mut app, h, |i| {
+        i.direction = Vec3::NEG_Z;
+        i.sprint = true;
+    });
+    intent(&mut app, c, |i| i.sprint = true);
+    let (secs, log) = steer(&mut app, c, Vec3::NEG_Z, 2.5, |m, _| m.face.is_some());
+    assert!(secs < 2.0, "the pilot holds the wall:{log}");
+    run(&mut app, 1.0);
+    let (m, at) = (mover(&app, h), pos(&app, h));
+    assert!(
+        m.face.is_none() && at.y < 1.2,
+        "the human does not: {at:.2?}"
+    );
+    // And on up round the jetty onto the top.
+    let (secs, log) = steer(&mut app, c, Vec3::NEG_Z, 12.0, |m, p| {
+        m.grounded && m.face.is_none() && p.y > 6.5
+    });
+    assert!(secs < 10.0, "on the top in {secs:.2} s:{log}");
+}
+
+#[test]
 fn a_roof_too_steep_to_stand_on_is_climbed_to_its_ridge() {
     let mut app = app();
     house(&mut app, DVec3::ZERO, 65.0);

@@ -53,6 +53,9 @@ const OVER_A_DROP: f32 = 1.6;
 /// What leans back more than this (the normal's rise) is scrambled up from a run; what is
 /// more upright is run up ([`crate::locomotion`]'s run-up takes walls up to 0.1).
 const SCRAMBLE_LEAN: f32 = 0.1;
+/// What stands out over the head this far ahead of the body stops a run-up, m (as far as
+/// the run-up looks for the wall at the head).
+const JETTY_REACH: f32 = 0.6;
 /// Clear this far over a top for one to crouch on it.
 const CROUCH_ROOM: f32 = 1.0;
 /// A hold stands at most this far out of the surface where the climber is, m, and is set
@@ -357,8 +360,9 @@ pub(crate) fn capture(
 }
 
 /// On foot, sprinting at something built that leans back too little to stand on and too
-/// much to run up (a steep roof, a buttress): onto it with hands and feet, without a jump.
-/// (Steep ground is not climbed from a run: playtest #30. An upright wall is run up.)
+/// much to run up (a steep roof, a buttress), or at a wall with a jetty over the head: onto
+/// it with hands and feet, without a jump. (Steep ground is not climbed from a run: playtest
+/// #30. An upright wall is run up.)
 pub(crate) fn scramble(
     m: &mut Mover,
     p: &MovementProfile,
@@ -372,10 +376,20 @@ pub(crate) fn scramble(
         return None;
     }
     let up = b.up;
+    // An upright wall that is not run up for what stands out of it over the head (a jetty,
+    // eaves low over a catwalk's end): hands on it too.
+    let jetty = flat(wish, up).try_normalize().is_some_and(|dir| {
+        let head = b.pos + (up * (b.height * 0.45)).as_dvec3();
+        probe
+            .ray(head, dir, b.radius + JETTY_REACH)
+            .is_some_and(|h| h.distance > 0.0 && h.normal.dot(up) < -SCRAMBLE_LEAN)
+    });
     // (What leans back is met by the shins and the knees first.)
     let heights = [-0.36, -0.2, 0.0, 0.25, 0.42];
     let found = met(m, b, probe, v, wish, &heights, |hit| {
-        hit.normal.dot(up) > SCRAMBLE_LEAN && probe.built(hit)
+        // (The wall the jetty stands out of, at the chest: not what is back under it.)
+        let chest = (hit.point - b.pos).as_vec3().dot(up) > -0.1;
+        (hit.normal.dot(up) > SCRAMBLE_LEAN || (jetty && chest)) && probe.built(hit)
     });
     if let Some((hit, hands)) = held(b, probe, &found) {
         return Some(take(m, b, probe, hands, hit.normal, hit.entity, v, out));
@@ -383,7 +397,7 @@ pub(crate) fn scramble(
     // A step in a roof too steep to walk and too short to climb, a top to stand on over
     // it: up onto that.
     let mt = crate::locomotion::find_ledge(p, b, probe, v, wish)
-        .filter(|_| p.mantle && !found.is_empty())?;
+        .filter(|_| p.mantle && m.mantle_cooldown <= 0.0 && !found.is_empty())?;
     m.mantle = Some(mt);
     m.set_mode(LocomotionMode::Mantle);
     m.mode_secs = 0.0;

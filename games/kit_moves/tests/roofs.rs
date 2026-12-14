@@ -400,6 +400,31 @@ fn a_look_round_the_town() {
         }
         return;
     }
+    // `ROOF_PIECES` "catwalk" (or "rope_bridge", "pile_bridge"): every such piece of the
+    // town run along from each end and on, a line each (`ROOF_PIECE` "k": that one alone,
+    // with what happened).
+    if let Ok(name) = std::env::var("ROOF_PIECES") {
+        let only: Option<usize> = std::env::var("ROOF_PIECE")
+            .ok()
+            .and_then(|v| v.parse().ok());
+        for (k, p) in slice.pieces.iter().enumerate() {
+            if p.mark.piece != name || only.is_some_and(|o| o != k) {
+                continue;
+            }
+            for back in [false, true] {
+                let c = cross(k, back);
+                println!(
+                    "{name} {k:4} {}: {}",
+                    if back { "back" } else { "out " },
+                    c.line
+                );
+                if only.is_some() {
+                    println!("{}", c.log);
+                }
+            }
+        }
+        return;
+    }
     let mut app = town(at, 70.0).unwrap();
     if n.len() == 2 {
         at.y = top(&app, at.x, at.z) + 0.95;
@@ -783,6 +808,127 @@ fn ride(k: usize) -> Ride {
     }
 }
 
+/// How a run over a catwalk or a bridge went.
+#[derive(Default)]
+struct Cross {
+    /// The pilot ran its length and on, and is still up (not down in the street).
+    over: bool,
+    line: String,
+    log: String,
+}
+
+/// Piece `k` of the town (a catwalk, a bridge) run from one end (`back`: from its far end)
+/// by a pilot who starts on it, sprints along it and jumps where it has stopped.
+fn cross(k: usize, back: bool) -> Cross {
+    let p = &slice().unwrap().pieces[k];
+    let rot = Quat::from_array(p.frame.rot);
+    let (len, width) = (p.mark.size[0] as f64, p.mark.size[2]);
+    let axis = (rot * Vec3::X).as_dvec3() * len * 0.5;
+    let mid = p.frame.at();
+    let (from, to) = if back {
+        (mid + axis, mid - axis)
+    } else {
+        (mid - axis, mid + axis)
+    };
+    let way = Vec3::new((to.x - from.x) as f32, 0.0, (to.z - from.z) as f32).normalize();
+    let Some(mut app) = town(mid, len * 0.5 + 30.0) else {
+        return Cross::default();
+    };
+    // On it by its end: where the house it leads from begins, if that stands over its end.
+    let q = app
+        .world
+        .resource::<engine_world::physics::PhysicsQueries>()
+        .0
+        .clone();
+    let deck = under(&app, mid + DVec3::Y * 2.5, 4.0).map_or(mid.y, |h| h.point.y);
+    let chest = DVec3::new(mid.x, deck + 0.9, mid.z);
+    let filter = engine_world::physics::QueryFilter::default();
+    let free = q
+        .raycast(chest, -way, (len * 0.5) as f32, &filter)
+        .map_or(len * 0.5, |h| h.distance as f64);
+    let on = mid - (way * (free as f32 - 0.7).max(0.0)).as_dvec3();
+    let Some(stand) = under(&app, DVec3::new(on.x, mid.y + 2.5, on.z), 4.0) else {
+        return Cross {
+            line: format!("nothing to stand on at {on:.1?}"),
+            ..Cross::default()
+        };
+    };
+    let pilot = pilot(&mut app, stand.point + DVec3::Y * 0.905);
+    let leg = Leg {
+        stick: way,
+        secs: DT,
+        sprint: true,
+        ..Leg::default()
+    };
+    // Along it and 2 m on from its far end: onto the house it leads to (its roof, a wall
+    // climbed), not down into the street.
+    let (mut t, mut still, mut jump, mut stops) = (0.0, 0.0, 0.0, 0);
+    let mut was = pos(&app, pilot);
+    let mut log = String::new();
+    let mut step = 0;
+    let mut lowest = f64::MAX;
+    let went;
+    let every = std::env::var("ROOF_LOG")
+        .ok()
+        .and_then(|v| v.parse::<usize>().ok())
+        .unwrap_or(6);
+    let mut trail = std::collections::VecDeque::new();
+    let over = loop {
+        let hold = Leg {
+            jump: jump > 0.0,
+            ..leg
+        };
+        let l = play(&mut app, pilot, &[hold], 1);
+        if step % every == 0 {
+            log.push_str(&l.replace('\n', &format!("\n{t:5.2}+")));
+        }
+        step += 1;
+        t += DT;
+        jump -= DT;
+        let now = pos(&app, pilot);
+        // (Going nowhere, or pushing at something and shaking: stopped.)
+        trail.push_back(now);
+        if trail.len() > 36 {
+            trail.pop_front();
+        }
+        let nowhere = trail.len() == 36 && now.distance(trail[0]) < 0.5;
+        still = if now.distance(was) < 0.6 * DT || nowhere {
+            still + DT
+        } else {
+            0.0
+        };
+        was = now;
+        if still > 0.33 && jump < -0.3 {
+            jump = 0.2;
+            stops += 1;
+            log.push_str(" JUMP");
+        }
+        let gone = (now - from).dot(way.as_dvec3());
+        lowest = lowest.min(now.y - 0.95);
+        if lowest < stand.point.y - 1.5 || t > len / 3.0 + 9.0 {
+            went = gone;
+            break false;
+        }
+        if gone > len + 2.0 {
+            went = gone;
+            break true;
+        }
+    };
+    let (end, m) = (pos(&app, pilot), mover(&app, pilot));
+    let line = format!(
+        "{len:4.1} m long {width:.1} wide at {:4.1} up from {:.1} {:.1}: went {went:5.1} m in {t:4.1} s, {} at {:4.1} up, stopped {stops} [{:.1} {:.1}]{}",
+        stand.point.y,
+        from.x,
+        from.z,
+        held(&m),
+        end.y - 0.95,
+        end.x,
+        end.z,
+        if over { "" } else { " NOT OVER" },
+    );
+    Cross { over, line, log }
+}
+
 /// How a walk over a rope went.
 #[derive(Default)]
 struct Walk {
@@ -1009,6 +1155,41 @@ fn every_rope_of_the_town_is_walked_from_end_to_end_both_ways() {
                     "rope {k} {}: {}",
                     if back { "back" } else { "out" },
                     w.line
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Rope bridges whose landing has a raft's mooring posts standing in the middle of it (the
+/// raft between two bridges in a row, come to from the south): the runner is stopped by them.
+const POSTS_IN_THE_LANDING: [usize; 2] = [746, 763];
+
+#[test]
+fn every_catwalk_and_bridge_of_the_town_is_run_over_from_each_end() {
+    let Some(slice) = slice() else {
+        return;
+    };
+    // The catwalks between the houses (0.4 to 1.1 m wide, 4 to 9 m up: on from their ends
+    // onto the roof or up the wall they lead to), the rope bridges between the rafts and
+    // the pile bridges.
+    let mut bad = Vec::new();
+    for (k, p) in slice.pieces.iter().enumerate() {
+        let name = p.mark.piece.as_str();
+        if !["catwalk", "rope_bridge", "pile_bridge"].contains(&name) {
+            continue;
+        }
+        for back in [false, true] {
+            if !back && POSTS_IN_THE_LANDING.contains(&k) {
+                continue;
+            }
+            let c = cross(k, back);
+            if !c.over {
+                bad.push(format!(
+                    "{name} {k} {}: {}",
+                    if back { "back" } else { "out" },
+                    c.line
                 ));
             }
         }

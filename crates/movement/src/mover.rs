@@ -417,6 +417,8 @@ pub struct Mover {
     pub(crate) slide_cooldown: f32,
     /// No ledge grabs until this runs out (after letting go or kicking off), s.
     pub(crate) grab_cooldown: f32,
+    /// No mantle is begun until this runs out (after one that was held up on the way), s.
+    pub(crate) mantle_cooldown: f32,
     /// No grapple shots until this runs out, s.
     pub(crate) grapple_cooldown: f32,
     /// No catching a zip line until this runs out, s.
@@ -570,6 +572,7 @@ impl Default for Mover {
             air_cap: 0.0,
             slide_cooldown: 0.0,
             grab_cooldown: 0.0,
+            mantle_cooldown: 0.0,
             grapple_cooldown: 0.0,
             zip_cooldown: 0.0,
             zip_last: None,

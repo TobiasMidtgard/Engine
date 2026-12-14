@@ -156,6 +156,30 @@ pub(crate) fn clears(
     true
 }
 
+/// Whether nothing stands in the body's way along an arc (a house the stick points
+/// through to a post in the street behind it), up to the last stretch where it meets its
+/// target.
+fn open(probe: &Probe, from: DVec3, arc: Arc, up: Vec3, g_up: f32, g_down: f32) -> bool {
+    const STEPS: usize = 10;
+    let mut last = from;
+    for i in 1..=(STEPS * 4 / 5) {
+        let next = arc_at(
+            from,
+            arc.v0,
+            up,
+            g_up,
+            g_down,
+            arc.total * i as f32 / STEPS as f32,
+        );
+        let d = (next - last).as_vec3();
+        if probe.ray(last, d.normalize_or_zero(), d.length()).is_some() {
+            return false;
+        }
+        last = next;
+    }
+    true
+}
+
 /// The arc from `from` to `to`, peaking `extra` m up, or higher if that is what it takes to
 /// clear the ledge it leaps from (a leap down off a roof arcs out over the edge instead of
 /// touching down on it). Returns the peak height used.
@@ -377,7 +401,7 @@ pub(crate) fn pick(
         }
         let vy = arc.v0.dot(up);
         let need = flat(arc.v0, up).length();
-        if need > vmax || vy > vy_max {
+        if need > vmax || vy > vy_max || !open(probe, b.pos, arc, up, g_up, g_down) {
             continue;
         }
         let cam = look.map_or(0.0, |l| to_dir.dot(l));
