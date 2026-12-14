@@ -2794,6 +2794,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     fair_panel(ui, world, tab);
     lodge_panel(ui, world, tab);
     chase_panel(ui, world, tab);
+    stranger_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -5760,13 +5761,21 @@ fn facts(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
         ));
     }
     let mut set: Option<(String, Value)> = None;
+    // Long names and values (a rumour's fact, a court's hour in words) are cut to half the
+    // panel each, the whole shown on hover: a wider grid widened the side panel's content past
+    // its edge, and scrolling to a section then cut its other side off.
+    let col = ((ui.available_width() - 10.0) * 0.5).max(60.0);
     egui::Grid::new("story facts")
         .num_columns(2)
         .striped(true)
         .spacing(Vec2::new(10.0, 3.0))
+        .max_col_width(col)
         .show(ui, |ui| {
             for (k, v) in &facts.values {
-                ui.label(RichText::new(format!("${k}")).monospace().color(FACT));
+                ui.add(
+                    egui::Label::new(RichText::new(format!("${k}")).monospace().color(FACT))
+                        .truncate(),
+                );
                 let editing = tab.fact_edit.as_ref().is_some_and(|(name, _)| name == k);
                 if editing {
                     let (_, text) = tab.fact_edit.as_mut().unwrap();
@@ -5788,10 +5797,13 @@ fn facts(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                         other => other.to_string(),
                     };
                     let r = ui.add(
-                        egui::Label::new(RichText::new(shown).monospace().color(theme::TEXT))
+                        egui::Label::new(RichText::new(&shown).monospace().color(theme::TEXT))
+                            .truncate()
                             .sense(Sense::click()),
                     );
-                    if r.on_hover_text("Click to change it").clicked() {
+                    if r.on_hover_text(format!("{shown}\nClick to change it"))
+                        .clicked()
+                    {
                         tab.fact_edit = Some((k.clone(), v.to_string()));
                     }
                 }
@@ -9734,9 +9746,10 @@ fn chase_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             if !q.absent.is_empty() {
                 ui.label(
                     RichText::new(format!(
-                        "Sent nobody: {} (amerced {} chits each)",
+                        "Sent nobody: {} (amerced {} chits{})",
                         q.absent.join(", "),
-                        c.absent_fine
+                        c.absent_fine,
+                        if q.absent.len() > 1 { " each" } else { "" }
                     ))
                     .color(ODDS_BAD),
                 );
@@ -9816,7 +9829,7 @@ fn chase_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                 RichText::new(format!(
                     "{}, {nth} offence, by {}; the woodmote at {}",
                     manner_words(&a.how),
-                    a.by,
+                    who_words(&a.by),
                     hour_words(a.court_h.rem_euclid(24.0))
                 ))
                 .color(theme::TEXT),
@@ -9930,6 +9943,221 @@ fn chase_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
         if !ch.notes.is_empty() {
             ui.separator();
             for n in ch.notes.iter().rev().take(4).rev() {
+                ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+            }
+        }
+    });
+}
+
+/// Strangers (Round 59): where the player has slept, who answers for them, the reeve's court
+/// that receives them, the houses that said no or turned them out, and the letter from home.
+fn stranger_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::case::hour_words;
+    use engine_script::stranger::{FAULTS_OUT, Strangers, THIRD};
+    let Some(s) = world.get_resource::<Strangers>().cloned() else {
+        return;
+    };
+    if !s.decided || (!s.stranger && !s.received && s.notes.is_empty()) {
+        return;
+    }
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|w| w.strangers.clone())
+        .unwrap_or_default();
+    let now = engine_script::quest_world::game_hours(world);
+    let saying = !s.queue.is_empty() || s.saying;
+    ui.add_space(8.0);
+    let top = ui
+        .vertical(|ui| heading(ui, "A stranger in the Valley"))
+        .response;
+    if tab.scroll_to.as_deref() == Some("stranger") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1a, 0x17, 0x12))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x8c, 0x6e, 0x3a)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            let (t, col) = if s.received {
+                ("received: of the Valley".to_string(), ODDS_GOOD)
+            } else if !s.host.is_empty() {
+                (format!("answered for by {}", s.host), SPOT_COOL)
+            } else if s.stranger {
+                ("a stranger nobody answers for".to_string(), ODDS_BAD)
+            } else {
+                ("born here".to_string(), theme::TEXT_DIM)
+            };
+            ui.label(RichText::new(t).strong().size(15.0).color(col));
+            if !s.origin.is_empty() {
+                ui.label(
+                    RichText::new(format!("came as the {}", s.origin.replace('_', " ")))
+                        .color(theme::TEXT_DIM),
+                );
+            }
+            if saying {
+                ui.label(RichText::new("(said over heads now)").color(theme::TEXT_DIM));
+            }
+        });
+        ui.label(
+            RichText::new(
+                "\u{201c}Twa night gest, thrid night agenhine\u{201d}: two nights a guest, the \
+                 third night of the household, and the house answers for them.",
+            )
+            .italics()
+            .color(theme::TEXT_DIM),
+        );
+        // The nights: the roof slept under last, counted toward the third.
+        if s.stranger && !s.received {
+            ui.separator();
+            let roof = if s.nights.host.is_empty() {
+                "no roof".to_string()
+            } else {
+                format!("under {}'s roof", s.nights.host)
+            };
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Nights in a row").strong().color(SPEAKER));
+                for i in 1..=THIRD {
+                    let lit = i <= s.nights.n;
+                    let col = if !lit {
+                        theme::TEXT_DIM
+                    } else if i == THIRD {
+                        ODDS_GOOD
+                    } else {
+                        WHEN
+                    };
+                    ui.label(
+                        RichText::new(if lit { "\u{25cf}" } else { "\u{25cb}" })
+                            .size(16.0)
+                            .color(col),
+                    );
+                }
+                ui.label(RichText::new(roof).color(theme::TEXT));
+            });
+            if !s.slept.is_empty() {
+                let all = s
+                    .slept
+                    .iter()
+                    .map(|(w, n)| format!("{w} {n}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                ui.label(
+                    RichText::new(format!("Every night by roof: {all}")).color(theme::TEXT_DIM),
+                );
+            }
+        }
+        // Who answers, and the court.
+        if !s.host.is_empty() {
+            ui.separator();
+            let how = match s.how.as_str() {
+                "third_night" => "a third night under their roof",
+                "asked" => "asked outright",
+                "offered" => "offered it",
+                _ => "",
+            };
+            let kind = defs
+                .host(&s.host)
+                .map(|h| h.kind.clone())
+                .unwrap_or_default();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(s.host.clone()).strong().color(SPEAKER));
+                ui.label(
+                    RichText::new(format!("answers for the player ({how}; {kind})"))
+                        .color(theme::TEXT),
+                );
+            });
+            if s.received {
+                ui.label(
+                    RichText::new(format!(
+                        "Received at the court by {}, {}",
+                        if defs.reeve.is_empty() {
+                            "the reeve"
+                        } else {
+                            &defs.reeve
+                        },
+                        hour_words(s.received_h.rem_euclid(24.0))
+                    ))
+                    .color(ODDS_GOOD),
+                );
+            } else {
+                let left = s.court_h - now;
+                ui.label(
+                    RichText::new(format!(
+                        "The reeve's court receives them at the cross {}{}",
+                        hour_words(s.court_h.rem_euclid(24.0)),
+                        if left > 0.0 {
+                            format!(" (in {left:.1} h)")
+                        } else {
+                            " (now)".to_string()
+                        }
+                    ))
+                    .color(WHEN),
+                );
+            }
+            let marks = (0..FAULTS_OUT)
+                .map(|i| if i < s.faults { "\u{25a0}" } else { "\u{25a1}" })
+                .collect::<String>();
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Shame on the house").color(theme::TEXT_DIM));
+                ui.label(RichText::new(marks).size(14.0).color(if s.faults > 0 {
+                    ODDS_BAD
+                } else {
+                    theme::TEXT_DIM
+                }));
+                ui.label(
+                    RichText::new(format!("{FAULTS_OUT} and the host turns them out"))
+                        .color(theme::TEXT_DIM),
+                );
+            });
+        }
+        if !s.refused.is_empty() || !s.turned_out.is_empty() {
+            ui.separator();
+            for r in &s.refused {
+                let why = match r.why.as_str() {
+                    "stranger" => "doesn't know them yet",
+                    "grudge" => "holds a grudge",
+                    "distrust" => "has heard too much of them",
+                    "refused" => "said no once already",
+                    w => w,
+                };
+                ui.label(
+                    RichText::new(format!("{} won't answer for them: {why}", r.who))
+                        .color(ODDS_BAD),
+                );
+            }
+            for t in &s.turned_out {
+                ui.label(
+                    RichText::new(format!("{t} turned them out for shaming the house"))
+                        .strong()
+                        .color(ODDS_BAD),
+                );
+            }
+        }
+        if !s.letter.is_empty() || s.work_h > 0.0 {
+            ui.separator();
+            if s.work_h > 0.0 {
+                let done = now >= s.work_h + engine_script::stranger::WORK_H;
+                ui.label(
+                    RichText::new(format!(
+                        "Working for their keep for {}{}",
+                        s.work_for,
+                        if done { ": done" } else { "" }
+                    ))
+                    .color(if done { ODDS_GOOD } else { WHEN }),
+                );
+            }
+            if !s.letter.is_empty() {
+                ui.label(
+                    RichText::new(format!("The letter from {} opened", s.letter)).color(SPOT_COOL),
+                );
+            }
+        }
+        if !s.notes.is_empty() {
+            ui.separator();
+            for n in s.notes.iter().rev().take(4).rev() {
                 ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
             }
         }

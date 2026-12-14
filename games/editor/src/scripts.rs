@@ -26998,3 +26998,608 @@ fn chase_before_moments() -> Vec<LiveMoment> {
         },
     ]
 }
+
+// ------------------------------------------------------------------- round 59: strangers
+
+/// The strangers shots' people and spots in the law shots' market yard (SHOT-ONLY positions):
+/// Corran Pike, Halfbell's watch and keeper of its lockup, before the cell at first light (the
+/// yard's lockup stands in for Halfbell's); the farm gate stands in for Halfbell's tiled
+/// gateway; Imke Dunmore, Halfbell's caravan master, by it; the reeve's court at the market
+/// cross.
+const STRANGER_CORRAN: DVec3 = DVec3::new(-3.7, 0.0, -2.4);
+const STRANGER_IMKE: DVec3 = DVec3::new(11.0, 0.0, 3.4);
+/// The player on the cell's cot.
+const STRANGER_IN_CELL: DVec3 = DVec3::new(-5.3, 0.6, -4.2);
+/// At the cross: the reeve, the host and the player.
+const STRANGER_REEVE: DVec3 = DVec3::new(3.6, 0.0, 0.4);
+const STRANGER_HOST: DVec3 = DVec3::new(5.8, 0.0, 0.9);
+const STRANGER_BEFORE_COURT: DVec3 = DVec3::new(4.7, 0.6, 2.6);
+
+/// Corran Pike and Imke Dunmore put in the yard (talkers, stand-in bodies).
+fn stranger_folk(world: &mut World, editor: &mut Editor) {
+    for (name, tag, hex, feet, face) in [
+        (
+            "Corran Pike",
+            "watch",
+            0x4a5a6a_u32,
+            STRANGER_CORRAN,
+            LAW_CELL,
+        ),
+        (
+            "Imke Dunmore",
+            "caravan_master",
+            0xa07a3a_u32,
+            STRANGER_IMKE,
+            FAIR_GATE,
+        ),
+    ] {
+        let d = DVec3::new(face.x - feet.x, 0.0, face.z - feet.z);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet)
+                .with_rotation(Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32)),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script stranger`: round 59, strangers,
+/// in the law shots' market yard. The pattern tiler's arrival: taken for a vagrant and locked
+/// in the lockup for the night, at first light its keeper wants to know who answers for them;
+/// talked into the work (the check forced to pass, SHOT-ONLY: the editor has no RPG skills) the
+/// tiler mends the gate, and the keeper answers for them. At noon the reeve receives them at
+/// the cross with the keeper standing by. That night the watch asks who goes there, and the
+/// host's name is the answer. The next morning the letter from home (opened through the
+/// story's API as the RPG's letter_opened does) goes back south with the caravan. Seen
+/// stealing twice (through the API, as the RPG's witnesses would), the keeper turns them out.
+/// The talk at first light is started outright: in the game the quest Taken for a Vagrant's
+/// morning stage starts it (its cell is Halfbell's, not this yard's). `stranger_before`: the
+/// same steps with the story as it was before this round.
+pub fn stranger_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 6.3;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 80.0 - engine_npc::trades::MARKET_DAY as f64,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64 + 1, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let _ = call_api(world, "story.fair", json!({"act": "quiet"}));
+        // A night in the cell: its door shut and locked on them.
+        let _ = call_api(
+            world,
+            "game.door",
+            json!({"name": LAW_DOOR, "open": false, "locked": true}),
+        );
+        fence_put_player(world, STRANGER_IN_CELL, STRANGER_CORRAN);
+        let c = FAIR_CROSS;
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "at", "court": [c.x, c.y, c.z]}),
+            json!({"act": "arrive", "origin": "pattern_tiler"}),
+        ] {
+            let _ = call_api(world, "story.stranger", args);
+        }
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: Some(if before { "conversation" } else { "stranger" }),
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        stranger_before_moments()
+    } else {
+        stranger_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(-2.2, 3.4, 3.4), DVec3::new(-4.4, 0.8, -2.4)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..4200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// Someone put where they stand, facing `toward` (SHOT-ONLY: their walk skipped).
+fn stranger_put(world: &mut World, who: &str, at: DVec3, toward: DVec3) {
+    let Some(e) = named_entity(world, who) else {
+        return;
+    };
+    let d = DVec3::new(toward.x - at.x, 0.0, toward.z - at.z);
+    if let Some(mut t) = world.get_mut::<Transform>(e) {
+        *t = Transform::from_translation(DVec3::new(at.x, 0.0, at.z))
+            .with_rotation(Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32));
+    }
+}
+
+/// A clock jump (or a story act) given a few frames to land before a talk starts.
+static STRANGER_SETTLE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+fn stranger_settle(_: &mut World) {
+    STRANGER_SETTLE.store(6, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Counts a frame down; true once the frames set by [`stranger_settle`] have passed.
+fn stranger_settled(_: &mut World) -> bool {
+    let left = STRANGER_SETTLE.load(std::sync::atomic::Ordering::SeqCst);
+    if left > 0 {
+        STRANGER_SETTLE.store(left - 1, std::sync::atomic::Ordering::SeqCst);
+        return false;
+    }
+    true
+}
+
+/// First light: the keeper before the cell, and their word (started outright, SHOT-ONLY; the
+/// quest's morning stage starts it in the game). Before this round: the keeper only stands
+/// there.
+fn stranger_dawn(world: &mut World) -> bool {
+    stranger_put(world, "Corran Pike", STRANGER_CORRAN, LAW_CELL);
+    fence_put_player(world, STRANGER_IN_CELL, STRANGER_CORRAN);
+    if !case_before(world) {
+        let _ = call_api(world, "story.stop", json!({}));
+        let _ = call_api(
+            world,
+            "story.start",
+            json!({"path": "dialogue/shared/stranger.yarn", "node": "VagrantMorning",
+                   "owner": "Corran Pike"}),
+        );
+        crate::story::open(world, "dialogue/shared/stranger.yarn");
+    }
+    // The talk in the side panel (the stranger panel comes at noon).
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The cell's front from the yard: the keeper outside and aside of the barred door, the
+/// player within, behind the bars.
+fn stranger_cell_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(-1.9, 2.5, 1.4), DVec3::new(-4.7, 1.0, -3.3))
+}
+
+/// An hour of work on the gate, then the keeper comes to look (SHOT-ONLY: their walk skipped)
+/// and the player tells them, on stranger.yarn's topic.
+fn stranger_gate(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass(world, 1.25);
+        stranger_settle(world);
+    }
+    // The clock's jump lands a frame on: the keeper's topics are picked when the talk starts,
+    // so start it once the hour of work is behind them.
+    if !stranger_settled(world) {
+        return false;
+    }
+    stranger_put(
+        world,
+        "Corran Pike",
+        FAIR_GATE + DVec3::new(-2.6, 0.0, 2.4),
+        FAIR_GATE,
+    );
+    if !standing_talk(world, "Corran Pike") {
+        return false;
+    }
+    if !case_before(world) {
+        crate::story::open(world, "dialogue/shared/stranger.yarn");
+    }
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Noon by the clock and the player at the cross, the reeve and the keeper there (SHOT-ONLY:
+/// the keeper's walk to the court, sent an hour before, skipped).
+fn stranger_noon(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 12.02);
+    }
+    stranger_hold_court(world);
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "stranger"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The reeve and the host held at the cross with the player before them (SHOT-ONLY).
+fn stranger_hold_court(world: &mut World) {
+    fence_put_player(world, STRANGER_BEFORE_COURT, FAIR_CROSS);
+    stranger_put(world, "Aldous Penn", STRANGER_REEVE, STRANGER_BEFORE_COURT);
+    stranger_put(world, "Corran Pike", STRANGER_HOST, STRANGER_BEFORE_COURT);
+}
+
+/// The cross from the yard's open side, low enough to have the reeve, the host and the player
+/// before them in the frame, the cross behind.
+fn stranger_court_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        FAIR_CROSS + DVec3::new(1.4, 2.0, 8.6),
+        FAIR_CROSS + DVec3::new(0.4, 0.7, 2.6),
+    )
+}
+
+/// Half past ten at night, the player crossing the yard to the watch's post, and the watch's
+/// question (started outright, SHOT-ONLY: in the game NPC AI's watchman asks by itself).
+fn stranger_night(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 22.5);
+    }
+    fence_put_player(world, LAW_NIGHT_STOP, LAW_POST);
+    let _ = call_api(world, "story.stop", json!({}));
+    let _ = call_api(
+        world,
+        "story.start",
+        json!({"path": "dialogue/shared/law.yarn", "node": "WhoGoesThere",
+               "owner": "Watchman Aldo"}),
+    );
+    crate::story::open(world, "dialogue/shared/law.yarn");
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The next morning: the letter from home opened (SHOT-ONLY: through the story's API, as the
+/// RPG's letter_opened does), and the player to the caravan master.
+fn stranger_letter(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 8.5);
+        let _ = call_api(
+            world,
+            "story.stranger",
+            json!({"act": "letter", "from": "Tessara"}),
+        );
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    stranger_put(world, "Imke Dunmore", STRANGER_IMKE, FAIR_GATE);
+    if !standing_talk(world, "Imke Dunmore") {
+        return false;
+    }
+    if !case_before(world) {
+        crate::story::open(world, "dialogue/shared/stranger.yarn");
+    }
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// Seen stealing twice while the keeper answers for them (SHOT-ONLY: through the story's API,
+/// as the RPG's witnesses would tell it), then the player near the keeper, who says so.
+fn stranger_shamed(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        for _ in 0..2 {
+            let _ = call_api(
+                world,
+                "story.stranger",
+                json!({"act": "fault", "crime": "theft"}),
+            );
+        }
+        purge_pass(world, 0.5);
+    }
+    stranger_put(
+        world,
+        "Corran Pike",
+        STRANGER_CORRAN,
+        STRANGER_CORRAN + DVec3::new(2.0, 0.0, 2.0),
+    );
+    fence_put_player(
+        world,
+        STRANGER_CORRAN + DVec3::new(1.4, 0.6, 1.6),
+        STRANGER_CORRAN,
+    );
+    case_show(world, Some("stranger"))
+}
+
+/// The player and the keeper side on, away from the cell.
+fn stranger_corran_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = named_entity(world, "Corran Pike")
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(STRANGER_CORRAN);
+    let (from, at) = side_on(p, q, LAW_CELL);
+    (from + DVec3::Y * 0.3, at)
+}
+
+/// The talk's line starting `needle` said a moment ago (or waited `secs`).
+fn stranger_said(world: &mut World, needle: &str, secs: f64) -> bool {
+    (case_said(world, needle) && case_since(world) > 1.0) || case_since(world) > secs
+}
+
+/// The strangers shots' moments (round 59).
+fn stranger_moments() -> Vec<LiveMoment> {
+    vec![
+        // First light in the cell.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && stranger_dawn(w),
+            camera: stranger_cell_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_00_on_your_feet",
+            when: |w| {
+                (case_said(w, "On your feet") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 16.0
+            },
+            camera: stranger_cell_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Nobody yet", None) || case_since(w) > 25.0,
+            camera: stranger_cell_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_01_no_master_no_letter",
+            when: |w| {
+                (case_said(w, "No master, no letter") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 16.0
+            },
+            camera: stranger_cell_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "I tile walls", Some(true)) || case_since(w) > 25.0,
+            camera: stranger_cell_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_02_youve_a_good_eye",
+            when: |w| stranger_said(w, "You've a good eye", 14.0),
+            camera: stranger_cell_view,
+            layout: story_layout,
+        },
+        // The gate mended, an hour on.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && stranger_gate(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Your gate's mended", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_03_the_pattern_runs_true",
+            when: |w| stranger_said(w, "Let's see. Straight", 14.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The noon court at the cross.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && stranger_noon(w),
+            camera: stranger_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_04_whos_this",
+            when: |w| {
+                stranger_hold_court(w);
+                purge_barked(w, "Who's this, then") || case_since(w) > 20.0
+            },
+            camera: stranger_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_05_i_answer_for_them",
+            when: |w| {
+                stranger_hold_court(w);
+                purge_barked(w, "A stranger come to us") || case_since(w) > 12.0
+            },
+            camera: stranger_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_06_of_the_valley",
+            when: |w| {
+                stranger_hold_court(w);
+                purge_barked(w, "Then you're of the Valley") || case_since(w) > 12.0
+            },
+            camera: stranger_court_view,
+            layout: story_layout,
+        },
+        // Night: the watch.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && stranger_night(w),
+            camera: law_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_07_who_goes_there",
+            when: |w| {
+                (case_said(w, "Who goes there") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 16.0
+            },
+            camera: law_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Corran Pike answers", None) || case_since(w) > 25.0,
+            camera: law_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_08_corran_pikes_guest",
+            when: |w| stranger_said(w, "Corran Pike's guest", 14.0),
+            camera: law_guard_view,
+            layout: story_layout,
+        },
+        // The next morning: the letter home, south with the caravan.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && stranger_letter(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Can you carry a letter", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_09_a_letter_to_tessara",
+            when: |w| {
+                (case_said(w, "Tessara? The caravan") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 16.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Here. Two chits", None) || case_since(w) > 25.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_10_tomorrows_wagons",
+            when: |w| stranger_said(w, "It goes south", 14.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Shamed twice: turned out.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && stranger_shamed(w),
+            camera: stranger_corran_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59_11_you_shamed_my_house",
+            when: |w| purge_barked(w, "I answered for you") || case_since(w) > 20.0,
+            camera: stranger_corran_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// Before this round: the same first light, noon and night, the story as it was (nobody comes
+/// to the cell, the court sits for nobody, the watch knows no host).
+fn stranger_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && stranger_dawn(w),
+            camera: stranger_cell_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59b_00_first_light_nobody_asks",
+            when: |w| case_since(w) > 6.0,
+            camera: stranger_cell_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: stranger_noon,
+            camera: stranger_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59b_01_noon_at_the_cross",
+            when: |w| {
+                stranger_hold_court(w);
+                case_since(w) > 8.0
+            },
+            camera: stranger_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && stranger_night(w),
+            camera: law_guard_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r59b_02_who_goes_there",
+            when: |w| {
+                (case_said(w, "Who goes there") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 16.0
+            },
+            camera: law_guard_view,
+            layout: story_layout,
+        },
+    ]
+}

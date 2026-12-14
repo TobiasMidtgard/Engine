@@ -312,6 +312,8 @@ fn main() {
             Some("lodge_master") => scripts::lodge_master_shots(dir),
             Some("chase") => scripts::chase_shots(dir, false),
             Some("chase_before") => scripts::chase_shots(dir, true),
+            Some("stranger") => scripts::stranger_shots(dir, false),
+            Some("stranger_before") => scripts::stranger_shots(dir, true),
             Some("case_before") => scripts::case_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),
