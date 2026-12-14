@@ -1,0 +1,455 @@
+{
+ "_about": "Farmyard takes (engine_audio::farmyard): rooster, hens, hen_cackle. Cut by scratchpad farm/cut_farm.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "rooster",
+   "calls": [
+    "rooster"
+   ],
+   "file": "audio/foley/farmyard/benjaminnelan_rooster_435506.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 2.15,
+     "rms": 0.18644
+    }
+   ]
+  },
+  {
+   "species": "rooster",
+   "calls": [
+    "rooster"
+   ],
+   "file": "audio/foley/farmyard/billschaferjr_rooster_649270.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.9,
+     "end": 3.5,
+     "rms": 0.0288
+    },
+    {
+     "start": 5.5,
+     "end": 8.1,
+     "rms": 0.03914
+    },
+    {
+     "start": 9.7,
+     "end": 12.5,
+     "rms": 0.03366
+    },
+    {
+     "start": 14.2,
+     "end": 16.95,
+     "rms": 0.03935
+    }
+   ]
+  },
+  {
+   "species": "rooster",
+   "calls": [
+    "rooster"
+   ],
+   "file": "audio/foley/farmyard/cocoricosound_rooster_165876.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.55,
+     "end": 2.33,
+     "rms": 0.1066
+    }
+   ]
+  },
+  {
+   "species": "rooster",
+   "calls": [
+    "rooster"
+   ],
+   "file": "audio/foley/farmyard/cocoricosound_rooster_235856.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.4,
+     "rms": 0.22834
+    }
+   ]
+  },
+  {
+   "species": "rooster",
+   "calls": [
+    "rooster"
+   ],
+   "file": "audio/foley/farmyard/designerschoice_rooster_804834.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.1,
+     "rms": 0.07167
+    },
+    {
+     "start": 9.15,
+     "end": 11.4,
+     "rms": 0.06922
+    },
+    {
+     "start": 18.2,
+     "end": 20.4,
+     "rms": 0.06806
+    }
+   ]
+  },
+  {
+   "species": "rooster",
+   "calls": [
+    "rooster"
+   ],
+   "file": "audio/foley/farmyard/ichbinchrist_rooster_429706.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 4.55,
+     "end": 7.3,
+     "rms": 0.09799
+    }
+   ]
+  },
+  {
+   "species": "rooster",
+   "calls": [
+    "rooster"
+   ],
+   "file": "audio/foley/farmyard/jarredgibb_rooster_233167.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 2.6,
+     "rms": 0.11203
+    }
+   ]
+  },
+  {
+   "species": "hens",
+   "calls": [
+    "hens"
+   ],
+   "file": "audio/foley/farmyard/kyles_hens_362069.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.0,
+     "rms": 0.07213
+    },
+    {
+     "start": 5.2,
+     "end": 8.0,
+     "rms": 0.0425
+    },
+    {
+     "start": 8.8,
+     "end": 11.8,
+     "rms": 0.04768
+    },
+    {
+     "start": 12.8,
+     "end": 15.0,
+     "rms": 0.04227
+    },
+    {
+     "start": 15.5,
+     "end": 18.0,
+     "rms": 0.08458
+    },
+    {
+     "start": 21.0,
+     "end": 24.0,
+     "rms": 0.05003
+    },
+    {
+     "start": 25.0,
+     "end": 28.0,
+     "rms": 0.05252
+    },
+    {
+     "start": 29.2,
+     "end": 32.5,
+     "rms": 0.05876
+    },
+    {
+     "start": 33.3,
+     "end": 36.0,
+     "rms": 0.10775
+    },
+    {
+     "start": 39.3,
+     "end": 42.5,
+     "rms": 0.10421
+    }
+   ]
+  },
+  {
+   "species": "hens",
+   "calls": [
+    "hens"
+   ],
+   "file": "audio/foley/farmyard/squaredglasses_hens_253649.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.3,
+     "end": 4.4,
+     "rms": 0.01763
+    },
+    {
+     "start": 5.4,
+     "end": 8.7,
+     "rms": 0.02441
+    },
+    {
+     "start": 9.0,
+     "end": 12.7,
+     "rms": 0.0172
+    },
+    {
+     "start": 13.0,
+     "end": 17.3,
+     "rms": 0.01679
+    }
+   ]
+  },
+  {
+   "species": "hens",
+   "calls": [
+    "hens"
+   ],
+   "file": "audio/foley/farmyard/angel_perez_grandi_hens_49805.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.0,
+     "rms": 0.03551
+    },
+    {
+     "start": 12.3,
+     "end": 14.0,
+     "rms": 0.02268
+    },
+    {
+     "start": 22.6,
+     "end": 24.0,
+     "rms": 0.02362
+    },
+    {
+     "start": 32.3,
+     "end": 34.5,
+     "rms": 0.06535
+    },
+    {
+     "start": 39.5,
+     "end": 41.0,
+     "rms": 0.03076
+    }
+   ]
+  },
+  {
+   "species": "hens",
+   "calls": [
+    "hens"
+   ],
+   "file": "audio/foley/farmyard/evsecrets_hens_346961.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.2,
+     "end": 5.0,
+     "rms": 0.03014
+    },
+    {
+     "start": 5.0,
+     "end": 8.0,
+     "rms": 0.03682
+    },
+    {
+     "start": 8.2,
+     "end": 11.6,
+     "rms": 0.03681
+    },
+    {
+     "start": 12.6,
+     "end": 16.2,
+     "rms": 0.01843
+    }
+   ]
+  },
+  {
+   "species": "hens",
+   "calls": [
+    "hens"
+   ],
+   "file": "audio/foley/farmyard/gunturtle_hens_583401.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.2,
+     "end": 4.4,
+     "rms": 0.01462
+    },
+    {
+     "start": 4.8,
+     "end": 8.2,
+     "rms": 0.02423
+    },
+    {
+     "start": 8.2,
+     "end": 11.0,
+     "rms": 0.02547
+    },
+    {
+     "start": 12.5,
+     "end": 16.0,
+     "rms": 0.01432
+    },
+    {
+     "start": 18.3,
+     "end": 21.0,
+     "rms": 0.02369
+    },
+    {
+     "start": 30.4,
+     "end": 33.0,
+     "rms": 0.03177
+    },
+    {
+     "start": 45.2,
+     "end": 48.0,
+     "rms": 0.02749
+    },
+    {
+     "start": 55.0,
+     "end": 58.0,
+     "rms": 0.02774
+    }
+   ]
+  },
+  {
+   "species": "hen_cackle",
+   "calls": [
+    "hen_cackle"
+   ],
+   "file": "audio/foley/farmyard/rudmer_rotteveel_hen_cackle_316920.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.15,
+     "rms": 0.12119
+    }
+   ]
+  },
+  {
+   "species": "hen_cackle",
+   "calls": [
+    "hen_cackle"
+   ],
+   "file": "audio/foley/farmyard/rudmer_rotteveel_hen_cackle_316921.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.35,
+     "end": 5.3,
+     "rms": 0.08797
+    },
+    {
+     "start": 6.4,
+     "end": 10.1,
+     "rms": 0.08321
+    },
+    {
+     "start": 11.3,
+     "end": 15.0,
+     "rms": 0.06973
+    },
+    {
+     "start": 18.3,
+     "end": 22.1,
+     "rms": 0.08387
+    }
+   ]
+  },
+  {
+   "species": "hen_cackle",
+   "calls": [
+    "hen_cackle"
+   ],
+   "file": "audio/foley/farmyard/wwwbonsonca_hen_cackle_24967.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 9.3,
+     "end": 11.5,
+     "rms": 0.08342
+    },
+    {
+     "start": 0.3,
+     "end": 1.4,
+     "rms": 0.06391
+    }
+   ]
+  },
+  {
+   "species": "hen_cackle",
+   "calls": [
+    "hen_cackle"
+   ],
+   "file": "audio/foley/farmyard/brunoauzet_hen_cackle_718402.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 5.3,
+     "end": 9.0,
+     "rms": 0.03792
+    },
+    {
+     "start": 9.4,
+     "end": 13.0,
+     "rms": 0.04389
+    },
+    {
+     "start": 53.3,
+     "end": 57.0,
+     "rms": 0.04642
+    },
+    {
+     "start": 59.3,
+     "end": 63.0,
+     "rms": 0.06718
+    },
+    {
+     "start": 64.0,
+     "end": 68.0,
+     "rms": 0.0686
+    },
+    {
+     "start": 68.8,
+     "end": 72.2,
+     "rms": 0.07901
+    },
+    {
+     "start": 76.3,
+     "end": 79.5,
+     "rms": 0.07381
+    },
+    {
+     "start": 80.1,
+     "end": 84.0,
+     "rms": 0.07545
+    }
+   ]
+  }
+ ]
+}

@@ -1070,6 +1070,51 @@ fn a_gale_rattles_the_windows_and_doors_of_the_lane_but_a_breeze_does_not() {
 }
 
 #[test]
+fn the_cockerel_crows_at_dawn_and_the_hens_cluck_about_the_yard_by_day() {
+    use engine_world::{Room, WeatherState};
+    let mut app = app();
+    app.world.resource_mut::<AudioSettings>().nature = true;
+    app.world.spawn((
+        Room::new("yard.farmhouse", Vec3::new(5.0, 1.5, 3.0)),
+        Transform::from_xyz(0.0, 1.5, -6.0),
+    ));
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(1.0, 1.7, 3.0)));
+    let sky = |app: &mut App, hour: f32, sun: f32| {
+        let mut w = app.world.resource_mut::<WeatherState>();
+        w.time_of_day_h = hour;
+        w.sun_direction = Vec3::new(0.3, sun, -0.9).normalize();
+        w.precipitation_mm_h = 0.0;
+    };
+    let listen = |app: &mut App, secs: f32| {
+        let mut heard = Vec::new();
+        for _ in 0..(secs * 30.0) as usize {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            heard.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("farmyard."))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        heard
+    };
+    let count = |heard: &[String], name: &str| heard.iter().filter(|c| c.as_str() == name).count();
+    // Night: nothing. First light: the cockerel, the hens still in.
+    sky(&mut app, 1.0, -0.6);
+    let night = listen(&mut app, 8.0);
+    assert!(night.is_empty(), "{night:?}");
+    sky(&mut app, 5.5, -0.12);
+    let dawn = listen(&mut app, 20.0);
+    assert!(count(&dawn, "farmyard.rooster") >= 1, "{dawn:?}");
+    assert_eq!(count(&dawn, "farmyard.hens"), 0, "{dawn:?}");
+    // A morning: the hens about the yard.
+    sky(&mut app, 9.0, 0.5);
+    let day = listen(&mut app, 12.0);
+    assert!(count(&day, "farmyard.hens") >= 3, "{day:?}");
+}
+
+#[test]
 fn sound_travels_at_the_speed_the_air_allows() {
     let mut app = app();
     app.world

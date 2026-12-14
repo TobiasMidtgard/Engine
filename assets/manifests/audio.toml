@@ -4250,3 +4250,147 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/klankbeeld/sounds/627078/"
 author = "klankbeeld"
 # Gale (house_wind): Storm Eunice from a city balcony: gusts round the building.
+
+[[file]]
+path = "audio/foley/farmyard/benjaminnelan_rooster_435506.ogg"
+url = "https://cdn.freesound.org/previews/435/435506_1196020-hq.ogg"
+sha256 = "a13da0ff0072381d4aa0e9912527cebc5651f447ad018e593c54c445204735ac"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BenjaminNelan/sounds/435506/"
+author = "BenjaminNelan"
+# Farmyard (rooster): A single close rooster crow.
+
+[[file]]
+path = "audio/foley/farmyard/jarredgibb_rooster_233167.ogg"
+url = "https://cdn.freesound.org/previews/233/233167_4056007-hq.ogg"
+sha256 = "6aea501b36f9933a17a129120675f9c7e202baa218322cd72030d073b48ffc57"
+license = "CC0-1.0"
+source = "https://freesound.org/people/JarredGibb/sounds/233167/"
+author = "JarredGibb"
+# Farmyard (rooster): A single close rooster crow on a farm.
+
+[[file]]
+path = "audio/foley/farmyard/cocoricosound_rooster_235856.ogg"
+url = "https://cdn.freesound.org/previews/235/235856_2930071-hq.ogg"
+sha256 = "fc04ab3b30314a3ddd02fc06c5fd27bc1d44e8f427ab491cfec4e5ceb6716ab9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cocoricosound/sounds/235856/"
+author = "cocoricosound"
+# Farmyard (rooster): A rooster crowing in a village in Pas-de-Calais, France.
+
+[[file]]
+path = "audio/foley/farmyard/cocoricosound_rooster_165876.ogg"
+url = "https://cdn.freesound.org/previews/165/165876_2930071-hq.ogg"
+sha256 = "4fcb64da4519e0f682eb80123fb2ec584f33357a494f7bbd0913e442e3444582"
+license = "CC0-1.0"
+source = "https://freesound.org/people/cocoricosound/sounds/165876/"
+author = "cocoricosound"
+# Farmyard (rooster): A rooster crowing in open quiet country, with room around it.
+
+[[file]]
+path = "audio/foley/farmyard/ichbinchrist_rooster_429706.ogg"
+url = "https://cdn.freesound.org/previews/429/429706_3216899-hq.ogg"
+sha256 = "2d718821eb8d6b341a42ee63dd9c716b40fc280f9d089d7f9760e25ea2be9798"
+license = "CC0-1.0"
+source = "https://freesound.org/people/IchBinChrist/sounds/429706/"
+author = "IchBinChrist"
+# Farmyard (rooster): A rooster crowing, more than one crow.
+
+[[file]]
+path = "audio/foley/farmyard/billschaferjr_rooster_649270.ogg"
+url = "https://cdn.freesound.org/previews/649/649270_12829896-hq.ogg"
+sha256 = "40dd15f8bb45f6fcfd527cb6d52faa678cc88a871db2ac3504964b763bf354c1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BillSchaferJr/sounds/649270/"
+author = "BillSchaferJr"
+# Farmyard (rooster): Free-roaming roosters crowing at mid-distance.
+
+[[file]]
+path = "audio/foley/farmyard/designerschoice_rooster_804834.ogg"
+url = "https://cdn.freesound.org/previews/804/804834_6951162-hq.ogg"
+sha256 = "7c5949b0ef69ee0c1106889c8b6e0a52929e7160628a60f920724d28e0b3a444"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/designerschoice/sounds/804834/"
+author = "designerschoice"
+# Farmyard (rooster): A rooster crowing three times on a farm in the morning.
+
+[[file]]
+path = "audio/foley/farmyard/kyles_hens_362069.ogg"
+url = "https://cdn.freesound.org/previews/362/362069_612689-hq.ogg"
+sha256 = "b12633ff9bf4f52560638acf4558571686fbbd4be79168648b93d2a702ca1fa4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/362069/"
+author = "kyles"
+# Farmyard (hens): A small group of chickens clucking inside a coop.
+
+[[file]]
+path = "audio/foley/farmyard/angel_perez_grandi_hens_49805.ogg"
+url = "https://cdn.freesound.org/previews/49/49805_309509-hq.ogg"
+sha256 = "e36c5fbdaed04308c07d47e067cd9464dc6ab6e2ff7ef70ecbf1d7d08bbf1a73"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Angel_Perez_Grandi/sounds/49805/"
+author = "Angel_Perez_Grandi"
+# Farmyard (hens): A hen clucking calmly, close up.
+
+[[file]]
+path = "audio/foley/farmyard/squaredglasses_hens_253649.ogg"
+url = "https://cdn.freesound.org/previews/253/253649_4658668-hq.ogg"
+sha256 = "30f9c308183147147c38913951f2ee283a1d19cf1dd25baa7a636e0b84aeb58c"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/SquaredGlasses/sounds/253649/"
+author = "SquaredGlasses"
+# Farmyard (hens): Two hens softly talking to each other, close up.
+
+[[file]]
+path = "audio/foley/farmyard/gunturtle_hens_583401.ogg"
+url = "https://cdn.freesound.org/previews/583/583401_11994850-hq.ogg"
+sha256 = "a23fe98a66b4284d170781ebbcd50d6f97b1896a1ea4415372921ec0cf9dac1e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/GunTurtle/sounds/583401/"
+author = "GunTurtle"
+# Farmyard (hens): A chicken flock clucking and chirping.
+
+[[file]]
+path = "audio/foley/farmyard/evsecrets_hens_346961.ogg"
+url = "https://cdn.freesound.org/previews/346/346961_2367065-hq.ogg"
+sha256 = "09e654ffe684d0b6ce73b695ba2f8e687caeffeab32935f1880ae35657971663"
+license = "CC0-1.0"
+source = "https://freesound.org/people/evsecrets/sounds/346961/"
+author = "evsecrets"
+# Farmyard (hens): Hens clucking and flapping on a small farm.
+
+[[file]]
+path = "audio/foley/farmyard/wwwbonsonca_hen_cackle_24967.ogg"
+url = "https://cdn.freesound.org/previews/24/24967_32482-hq.ogg"
+sha256 = "edf35462de0ca4566b97977f7dede072d730c3e834a66e18141f8ec684348d79"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/www.bonson.ca/sounds/24967/"
+author = "www.bonson.ca"
+# Farmyard (hen_cackle): A hen's loud egg-laying cackle.
+
+[[file]]
+path = "audio/foley/farmyard/rudmer_rotteveel_hen_cackle_316921.ogg"
+url = "https://cdn.freesound.org/previews/316/316921_4921277-hq.ogg"
+sha256 = "2946a0261cd98b21339380d58417ce77f903be61128ff3411fde316c49fdbb28"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rudmer_Rotteveel/sounds/316921/"
+author = "Rudmer_Rotteveel"
+# Farmyard (hen_cackle): A hen's repeated loud cackle, garden birds about.
+
+[[file]]
+path = "audio/foley/farmyard/rudmer_rotteveel_hen_cackle_316920.ogg"
+url = "https://cdn.freesound.org/previews/316/316920_4921277-hq.ogg"
+sha256 = "61b080f2c17b4b3b73a8892fb74f557a8b91a295cb58590377ca4e05d99b8815"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Rudmer_Rotteveel/sounds/316920/"
+author = "Rudmer_Rotteveel"
+# Farmyard (hen_cackle): A single clean hen cackle phrase.
+
+[[file]]
+path = "audio/foley/farmyard/brunoauzet_hen_cackle_718402.ogg"
+url = "https://cdn.freesound.org/previews/718/718402_11519060-hq.ogg"
+sha256 = "ff279d0fd2c2bfff17c05507b580029d151ef5444ea55a7303d00b408a64ecbd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bruno.auzet/sounds/718402/"
+author = "bruno.auzet"
+# Farmyard (hen_cackle): A small French farmyard where one hen cackles and another answers.

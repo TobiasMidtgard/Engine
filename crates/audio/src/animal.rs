@@ -475,6 +475,86 @@ const GO_BACK: CallShape = CallShape {
     fall: 0.06,
 };
 
+/// A cockerel's crow, "cock-a-doodle-doo": a stepped rise through short syllables to a long
+/// strained top note that falls away at the end; harsh, carrying (the crow is ~1.5–2.5 s with
+/// its fundamental at ~500–700 Hz and strong harmonics to 4 kHz).
+const COCKCROW: CallShape = CallShape {
+    secs: (1.5, 2.2),
+    pitch: &[
+        (0.0, 430.0),
+        (0.07, 610.0),
+        (0.1, 480.0),
+        (0.16, 650.0),
+        (0.2, 520.0),
+        (0.27, 700.0),
+        (0.4, 740.0),
+        (0.8, 700.0),
+        (1.0, 420.0),
+    ],
+    jitter: 0.03,
+    vibrato: (9.0, 0.02),
+    tremolo: (0.0, 0.0),
+    formants: [
+        (1_100.0, 2.5, 1.0),
+        (2_200.0, 3.0, 0.7),
+        (3_400.0, 4.0, 0.35),
+    ],
+    voiced: 1.0,
+    noise: 0.4,
+    sub: 0.25,
+    attack: 0.02,
+    release: 0.18,
+    repeats: (1, 1),
+    gap: (0.5, 0.5),
+    level: 0.14,
+    range_m: 600.0,
+    fall: 0.0,
+};
+
+/// A hen's contented clucks: short low "bok"s in a loose string.
+const CLUCK: CallShape = CallShape {
+    secs: (0.05, 0.11),
+    pitch: &[(0.0, 330.0), (0.4, 360.0), (1.0, 270.0)],
+    jitter: 0.06,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [
+        (760.0, 3.0, 1.0),
+        (1_550.0, 3.5, 0.55),
+        (2_700.0, 4.0, 0.25),
+    ],
+    voiced: 1.0,
+    noise: 0.35,
+    sub: 0.2,
+    attack: 0.006,
+    release: 0.03,
+    repeats: (2, 6),
+    gap: (0.12, 0.45),
+    level: 0.05,
+    range_m: 60.0,
+    fall: 0.04,
+};
+
+/// A hen's egg song, "buk-buk-buk-BAAK": quick buks rising to a drawn-out squawk.
+const CACKLE: CallShape = CallShape {
+    secs: (0.08, 0.2),
+    pitch: &[(0.0, 520.0), (0.5, 760.0), (1.0, 640.0)],
+    jitter: 0.05,
+    vibrato: (0.0, 0.0),
+    tremolo: (0.0, 0.0),
+    formants: [(950.0, 3.0, 1.0), (1_900.0, 3.5, 0.6), (3_000.0, 4.0, 0.3)],
+    voiced: 1.0,
+    noise: 0.4,
+    sub: 0.15,
+    attack: 0.008,
+    release: 0.05,
+    repeats: (6, 10),
+    gap: (0.08, 0.2),
+    level: 0.09,
+    range_m: 150.0,
+    fall: 0.0,
+};
+
 /// How `species` makes `call`, and how much lower or higher than the call's usual pitch.
 /// Unknown pairs fall back on the call alone, then on a bark.
 pub fn shape(species: &str, call: &str) -> (CallShape, f32) {
@@ -482,6 +562,10 @@ pub fn shape(species: &str, call: &str) -> (CallShape, f32) {
     let c = call.to_ascii_lowercase();
     match (s.as_str(), c.as_str()) {
         ("deer", "bark") => (DEER_BARK, 1.0),
+        // The farmyard (before the birds: a cockerel's "crow" is not a crow's caw).
+        ("rooster" | "cockerel" | "cock", _) | (_, "cockcrow") => (COCKCROW, 1.0),
+        ("hen" | "chicken", "cackle") | (_, "egg_song") => (CACKLE, 1.0),
+        ("hen" | "chicken", _) | (_, "cluck") => (CLUCK, 1.0),
         ("deer" | "horse", "snort") => (SNORT, if s == "horse" { 0.8 } else { 1.0 }),
         ("boar", "snort") => (SNORT, 0.8),
         ("bear", "growl" | "roar" | "bellow") => (GROWL, 0.68),

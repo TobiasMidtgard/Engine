@@ -28,6 +28,7 @@ pub mod doors;
 pub mod dsp;
 pub mod effects;
 pub mod farming;
+pub mod farmyard;
 pub mod ferry;
 mod fires;
 pub mod fog;
@@ -167,6 +168,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<fog::FogSignals>()
             .init_resource::<gale::Gale>()
+            .init_resource::<farmyard::Farmyard>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -309,7 +311,7 @@ impl Plugin for AudioPlugin {
                                 buskers::busker_sounds,
                                 cutpurse::cutpurse_sounds,
                                 fog::fog_signals,
-                                gale::gale_sounds,
+                                (gale::gale_sounds, farmyard::farmyard_sounds),
                             ),
                         ),
                     ),
@@ -583,6 +585,9 @@ pub struct AudioSettings {
     /// A gale among houses: windows rattling, shutters banging, doors knocking in their
     /// frames, the eaves moaning (`gale.rs`, from the wind and the outside portals).
     pub gale: bool,
+    /// Hens about the farmyards by day and the cockerel crowing at dawn (`farmyard.rs`, at
+    /// rooms named for a farm; with `nature`).
+    pub farmyard: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -672,6 +677,7 @@ impl Default for AudioSettings {
             cutpurse: true,
             fog_signals: true,
             gale: true,
+            farmyard: true,
             shots: true,
             combat: true,
             woods: true,
