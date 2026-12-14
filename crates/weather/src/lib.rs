@@ -96,7 +96,8 @@ impl Plugin for WeatherPlugin {
             )
             .register_resource::<Lightning>(
                 "Lightning: flashes_per_min at full storm, ground_share, radius_m, ignites \
-                 (start fires), flash_lumens.",
+                 (start fires), flash_lumens; far_radius_m and far_flashes_per_min for the \
+                 storm cells that flash on the horizon (far_radius_m 0: near flashes only).",
             )
             .register_component::<SunLight>(
                 "This DirectionalLight is the sun: the sky clock aims and dims it.",
@@ -350,6 +351,108 @@ mod tests {
         let light = bolt.light.expect("a flash has a light");
         let lit = w.get::<engine_render::PointLight>(light).expect("spawned");
         assert!(lit.intensity_lm > 1.0e9, "{}", lit.intensity_lm);
+    }
+
+    #[test]
+    fn a_flash_inside_the_cloud_has_no_bolt_and_a_far_one_no_lamp() {
+        let mut app = app();
+        app.update_n(2);
+        let w = &mut app.world;
+        for at in [[40.0, 0.0, -60.0], [16_000.0, 0.0, -12_000.0]] {
+            let out = call_api(
+                w,
+                "weather.lightning",
+                json!({"at": at, "in_cloud": true, "now": true}),
+            )
+            .unwrap();
+            assert_eq!(out["struck"], true, "{out}");
+        }
+        let bolts = &w.resource::<crate::lightning::ActiveBolts>().bolts;
+        assert_eq!(bolts.len(), 2);
+        for bolt in bolts {
+            assert!(!bolt.ground && bolt.segments.is_empty());
+            assert!(
+                bolt.cloud_at.y > 300.0,
+                "inside the cloud: {}",
+                bolt.cloud_at
+            );
+        }
+        // The near one lights the land under it; 20 km off there is nothing here to light.
+        assert!(bolts[0].light.is_some() && bolts[1].light.is_none());
+        // The cloud overhead keeps its light while the horizon flickers.
+        let lit = w
+            .resource::<crate::lightning::ActiveBolts>()
+            .brightest_from(engine_core::math::DVec3::ZERO)
+            .unwrap();
+        assert_eq!(lit.0, bolts[0].cloud_at);
+    }
+
+    /// Mean storm activity of the ring from 6 to 30 km round the origin (by area).
+    fn storm_in_the_ring(sim: &WeatherSim) -> f64 {
+        use engine_core::math::DVec2;
+        let mut sum = 0.0;
+        for deg in (0..360).step_by(5) {
+            for k in 0..40 {
+                let r = (36.0e6 + (900.0e6 - 36.0e6) * (k as f64 + 0.5) / 40.0).sqrt();
+                let a = (deg as f64).to_radians();
+                sum += sim.cell_at(DVec2::new(a.cos(), a.sin()) * r).storm as f64;
+            }
+        }
+        sum / (72.0 * 40.0)
+    }
+
+    /// Runs two minutes with a storm front on its way: (far flashes seen, flashes within
+    /// 9 km, the weather's own chance afterwards).
+    fn two_minutes_before_the_storm(far_radius_m: f32) -> (usize, usize, String) {
+        use engine_core::math::DVec2;
+        let mut app = app();
+        app.world
+            .resource_mut::<engine_core::time::Time>()
+            .set_source(engine_core::time::TimeSource::Manual { step_secs: 0.1 });
+        app.world.resource_mut::<Lightning>().far_radius_m = far_radius_m;
+        app.update_n(2);
+        let w = &mut app.world;
+        call_api(
+            w,
+            "weather.set",
+            json!({"preset": "storm", "transition_s": 3600}),
+        )
+        .unwrap();
+        call_api(w, "weather.advance", json!({"seconds": 2100})).unwrap();
+        let sim = w.resource::<WeatherSim>();
+        assert!(sim.cell_at(DVec2::ZERO).storm < 0.01, "calm here");
+        let stormy = storm_in_the_ring(sim);
+        assert!(stormy > 0.05, "storm over {stormy} of the ring to 30 km");
+        let mut seen = std::collections::HashSet::new();
+        let (mut far, mut near) = (0, 0);
+        for _ in 0..1200 {
+            app.update_n(1);
+            for bolt in &app.world.resource::<crate::lightning::ActiveBolts>().bolts {
+                if !seen.insert(bolt.cloud_at.x.to_bits()) {
+                    continue;
+                }
+                if bolt.cloud_at.with_y(0.0).length() > 9000.0 {
+                    assert!(bolt.light.is_none(), "a far flash lights no lamp here");
+                    far += 1;
+                } else {
+                    near += 1;
+                }
+            }
+        }
+        let chance = format!("{:?}", app.world.resource::<WeatherSim>().rng);
+        (far, near, chance)
+    }
+
+    #[test]
+    fn a_storm_on_the_horizon_flashes_while_the_sky_here_is_calm() {
+        let (far, near, chance) = two_minutes_before_the_storm(30_000.0);
+        assert!((6..60).contains(&far), "{far} far flashes in two minutes");
+        assert_eq!(near, 0, "no storm here yet");
+        // Told to keep to the near flashes, the horizon stays dark, and the weather that
+        // follows is the same either way: far flashes draw their chance elsewhere.
+        let (none, near, same_chance) = two_minutes_before_the_storm(0.0);
+        assert_eq!((none, near), (0, 0));
+        assert_eq!(chance, same_chance);
     }
 
     #[test]

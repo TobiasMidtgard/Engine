@@ -26,6 +26,13 @@ pub struct Lightning {
     pub ignites: bool,
     /// Peak light output of a flash, lumens.
     pub flash_lumens: f32,
+    /// Storm cells flash out to this far from the player, meters: a storm on the horizon
+    /// flickers long before it arrives (0 or under `radius_m`: only near flashes).
+    pub far_radius_m: f32,
+    /// Flashes per minute between `radius_m` and `far_radius_m`, were all of that ring storm
+    /// cells at full activity (under a storm about a quarter of it is; a front on its way
+    /// fills a few hundredths).
+    pub far_flashes_per_min: f32,
 }
 
 impl Default for Lightning {
@@ -36,6 +43,8 @@ impl Default for Lightning {
             radius_m: 6000.0,
             ignites: true,
             flash_lumens: 4.0e9,
+            far_radius_m: 30_000.0,
+            far_flashes_per_min: 120.0,
         }
     }
 }
@@ -94,6 +103,9 @@ impl Bolt {
 #[derive(Resource, Debug, Clone, Default)]
 pub struct ActiveBolts {
     pub bolts: Vec<Bolt>,
+    /// Chance for the far flashes, apart from the weather's own so that looking at the
+    /// horizon's storms never changes what the weather does next.
+    far_rng: Option<Rng>,
 }
 
 impl ActiveBolts {
@@ -104,11 +116,38 @@ impl ActiveBolts {
             .map(|b| (b.cloud_at, b.brightness()))
             .max_by(|a, b| a.1.total_cmp(&b.1))
     }
+
+    /// The flash that lights the most of the sky seen from `eye` right now: (where it
+    /// lights the cloud, brightness). A near flash wins over a far one of the same
+    /// brightness, so a flicker on the horizon never takes the light off the cloud overhead.
+    pub fn brightest_from(&self, eye: DVec3) -> Option<(DVec3, f32)> {
+        const NEAR_M: f64 = 3000.0;
+        self.bolts
+            .iter()
+            .map(|b| {
+                let d = b.cloud_at.distance(eye) / NEAR_M;
+                (
+                    b.cloud_at,
+                    b.brightness(),
+                    b.brightness() as f64 / (1.0 + d * d),
+                )
+            })
+            .max_by(|a, b| a.2.total_cmp(&b.2))
+            .map(|(at, b, _)| (at, b))
+    }
 }
 
-/// Requests from the API for a strike at a point.
+/// Requests from the API: strikes to the ground at a point (`.0`) and flashes inside the
+/// cloud over a point (`.1`).
 #[derive(Resource, Debug, Clone, Default)]
-pub struct StrikeRequests(pub Vec<DVec3>);
+pub struct StrikeRequests(pub Vec<DVec3>, pub Vec<DVec3>);
+
+/// Share of the far flashes that reach the ground against the near ones': from afar most of
+/// what shows is the cells lighting up from inside.
+const FAR_GROUND_SHARE: f32 = 0.5;
+
+/// How far thunder is heard, meters: flashes past it send no [`LightningStrike`].
+const THUNDER_HEARD_M: f64 = 16_000.0;
 
 /// Points of [`LightningStrike::path`] the drawn channel passes through exactly (`2^4`
 /// stretches), so thunder rolls along the bolt you see.
@@ -272,6 +311,7 @@ pub(crate) fn lightning_system(
 
     // New flashes: Poisson process scaled by storm activity near the player.
     let mut targets: Vec<(DVec3, bool)> = requests.0.drain(..).map(|p| (p, true)).collect();
+    targets.extend(requests.1.drain(..).map(|p| (p, false)));
     let activity = state.storm.max(sim.local_regime.storm * 0.5);
     if activity > 0.01 && dt > 0.0 {
         let rate = params.flashes_per_min / 60.0 * activity;
@@ -292,8 +332,29 @@ pub(crate) fn lightning_system(
         }
     }
 
+    // Far cells: one spot of the ring past the near flashes is looked at each step and
+    // flashes by the storm there, so the ring's flashes follow its storm cells.
+    if dt > 0.0 && params.far_radius_m > params.radius_m {
+        let seed = sim.seed ^ 0xF1A5_4FA2;
+        let rng = bolts.far_rng.get_or_insert_with(|| Rng::new(seed));
+        let (near, far) = (params.radius_m.max(0.0), params.far_radius_m);
+        let r = (near * near + (far * far - near * near) * rng.f32()).sqrt();
+        let a = rng.f32() * std::f32::consts::TAU;
+        let p =
+            DVec2::new(focus.x, focus.z) + DVec2::new(a.cos() as f64, a.sin() as f64) * r as f64;
+        let rate = params.far_flashes_per_min / 60.0 * sim.cell_at(p).storm;
+        if rng.f32() < 1.0 - (-rate * dt).exp() {
+            let to_ground = rng.f32() < params.ground_share * FAR_GROUND_SHARE;
+            targets.push((DVec3::new(p.x, 0.0, p.y), to_ground));
+        }
+    }
+
     for (at, to_ground) in targets {
         let base = state.cloud_base_m.max(300.0) as f64;
+        // A flash too far to light anything here: no lamp for it, and its channel inside
+        // the cloud runs higher up the tower, where it shows from the side.
+        let away = DVec2::new(at.x - focus.x, at.z - focus.z).length();
+        let far = away > params.radius_m as f64 * 1.5;
         let ground_y = ground.height(at).unwrap_or(0.0);
         let top = DVec3::new(at.x, ground_y + base, at.z);
         // Lightning finds the tallest thing under it.
@@ -310,10 +371,14 @@ pub(crate) fn lightning_system(
             .map(|h| h.point)
             .unwrap_or(DVec3::new(at.x, ground_y, at.z));
         let fork_seed = sim.time_s.to_bits();
-        let mut rng = sim.rng.fork(fork_seed);
+        let mut rng = match (far, bolts.far_rng.as_mut()) {
+            (true, Some(far_rng)) => far_rng.fork(fork_seed),
+            _ => sim.rng.fork(fork_seed),
+        };
         let intensity = rng.range(0.6, 1.4);
         // The channel runs on inside the cloud a few hundred meters above the base.
-        let inside = top + DVec3::Y * rng.range(200.0, 900.0) as f64;
+        let reach = if far && !to_ground { 3500.0 } else { 900.0 };
+        let inside = top + DVec3::Y * rng.range(200.0, reach) as f64;
         let strike = LightningStrike {
             from: top,
             to: if to_ground { hit } else { inside },
@@ -340,18 +405,20 @@ pub(crate) fn lightning_system(
                 0.0
             },
         ];
-        let light = commands
-            .spawn((
-                Transform::from_translation(light_at),
-                PointLight {
-                    color: [0.75, 0.82, 1.0],
-                    // The first stroke is at its brightest as it strikes.
-                    intensity_lm: params.flash_lumens * intensity,
-                    range: 9000.0,
-                    radius: 30.0,
-                },
-            ))
-            .id();
+        let light = (!far).then(|| {
+            commands
+                .spawn((
+                    Transform::from_translation(light_at),
+                    PointLight {
+                        color: [0.75, 0.82, 1.0],
+                        // The first stroke is at its brightest as it strikes.
+                        intensity_lm: params.flash_lumens * intensity,
+                        range: 9000.0,
+                        radius: 30.0,
+                    },
+                ))
+                .id()
+        });
         bolts.bolts.push(Bolt {
             segments,
             light_at,
@@ -361,10 +428,17 @@ pub(crate) fn lightning_system(
             life_s: 0.55,
             intensity,
             strokes,
-            light: Some(light),
+            light,
             ground: ground_hit.is_some(),
         });
-        strikes.write(strike);
+        // Thunder carries about this far; past it a flash is silent sheet lightning.
+        if away < THUNDER_HEARD_M {
+            strikes.write(strike);
+        }
+        if far {
+            // Nothing of the game is out there to hear it, be thrown or catch fire.
+            continue;
+        }
         noise.write(NoiseEvent {
             position: light_at,
             radius: 9000.0,

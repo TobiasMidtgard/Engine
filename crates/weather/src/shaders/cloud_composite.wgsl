@@ -246,7 +246,7 @@ const FLASH_SPREAD_M: f32 = 250.0;
 // times scattered (a lit cloud is the brightest thing in a storm after the channel itself).
 const FLASH_ON_CLOUD: f32 = 6.0;
 // How fast the cloud swallows the flash's light with distance, per m.
-const FLASH_FADE: f32 = 0.00045;
+const FLASH_FADE: f32 = 0.0003;
 
 // How much of the lit cloud the rain before it hides.
 const FLASH_RAIN_HIDES: f32 = 0.6;
@@ -261,15 +261,55 @@ fn flash_at(p: vec3<f32>) -> vec3<f32> {
         * exp(-sqrt(d2) * FLASH_FADE) * (FLASH_ON_CLOUD / (4.0 * PI)));
 }
 
+// The lit cloud's brightness in the picture (pre-exposed) from where it rolls off, and how
+// steeply: the eye keeps the shape of a cloud lit from within where a camera set for the
+// night would burn it out flat, so a tower still shades from its core to its rim.
+const FLASH_ROLL_OFF: f32 = 0.4;
+const FLASH_ROLL_POWER: f32 = 0.6;
+// How far round a pixel the cloud's mean brightness is taken for its heaps (march texels),
+// and how strongly the heaps show in the flash.
+const FLASH_HEAP_TEXELS: f32 = 6.0;
+const FLASH_HEAP_POWER: f32 = 2.0;
+
 // The flash on what the march found along `dir`: its cloud (from the cloud's front, a little
 // inside) and the rain falling in front of it. Added here each frame at full strength: the
 // march's own picture is gathered over many frames and a stroke lasts a few.
-fn flash_glow(dir: vec3<f32>, uv: vec2<f32>, through: f32, depth: vec4<f32>) -> vec3<f32> {
+fn flash_glow(dir: vec3<f32>, uv: vec2<f32>, cloud: vec4<f32>, depth: vec4<f32>) -> vec3<f32> {
+    let through = cloud.a;
     if (sky.flash.w <= 0.0 || through >= 0.999) { return vec3<f32>(0.0); }
     let covered = 1.0 - through;
     let rain = min(1.0 - exp(-depth.z), covered);
+    // Each of the four march texels round the pixel has its own cloud (a near deck's edge
+    // before a far tower): the flash on each, blended, or a lit tower's rim is stairs.
+    let size = vec2<i32>(textureDimensions(cloud_depth));
+    let at = uv * vec2<f32>(size) - 0.5;
+    let base = vec2<i32>(floor(at));
+    let f = at - floor(at);
+    var glow = vec3<f32>(0.0);
+    for (var y = 0; y < 2; y++) {
+        for (var x = 0; x < 2; x++) {
+            let front = textureLoad(cloud_depth, clamp(base + vec2<i32>(x, y), vec2<i32>(0), size - 1), 0).x;
+            let w = mix(1.0 - f.x, f.x, f32(x)) * mix(1.0 - f.y, f.y, f32(y));
+            glow += flash_at(dir * (front * 1000.0 + 150.0)) * w;
+        }
+    }
+    // The cloud's heaps show in the flash as they do in the light of the sky: where the
+    // cloud's own picture is brighter or darker than the cloud round it (a heap's crown, a
+    // cleft between two), the flash is too.
+    let reach = sky.params.zw * FLASH_HEAP_TEXELS;
+    var round_it = vec2<f32>(0.0);
+    for (var i = 0; i < 4; i++) {
+        let o = vec2<f32>(f32(i & 1) * 2.0 - 1.0, f32(i >> 1) * 2.0 - 1.0) * reach;
+        let c = textureSampleLevel(cloud_color, linear_clamp, uv + o, 0.0);
+        round_it += vec2<f32>(dot(c.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 1.0 - c.a);
+    }
+    let own = dot(cloud.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)) / max(covered, 0.05);
+    let heap = own / max(round_it.x / max(round_it.y, 0.05), 1e-6);
+    let bright = dot(glow, vec3<f32>(0.2126, 0.7152, 0.0722));
+    glow /= 1.0 + pow(bright / FLASH_ROLL_OFF, FLASH_ROLL_POWER);
+    glow *= clamp(pow(heap, FLASH_HEAP_POWER), 0.4, 1.8);
     // (The channel's glow in the rain round it is the precipitation's: `flash_through_rain`.)
-    return flash_at(dir * (cloud_span(uv).x * 1000.0 + 150.0)) * (covered - rain * FLASH_RAIN_HIDES);
+    return glow * (covered - rain * FLASH_RAIN_HIDES);
 }
 
 @vertex
@@ -291,7 +331,7 @@ fn fs_sky(in: FullscreenOut) -> @location(0) vec4<f32> {
         let rain = 1.0 - exp(-textureSampleLevel(cloud_depth, linear_clamp, in.uv, 0.0).z);
         c += pre_expose(rainbow(dir, sky.sun.xyz) * sky.params.y) * rain;
     }
-    c += flash_glow(dir, in.uv, cl.a, textureSampleLevel(cloud_depth, linear_clamp, in.uv, 0.0));
+    c += flash_glow(dir, in.uv, cl, textureSampleLevel(cloud_depth, linear_clamp, in.uv, 0.0));
     // Rain or snow thick enough to hide the distance hides the fog beyond it too: in front of
     // the veil lies the fog out to where it is half opaque. Without it a snowfall's grey sky
     // took the far fog's color and the hills, veiled by the snow, stood out against it.
@@ -322,7 +362,7 @@ fn fs_sky_over(in: FullscreenOut) -> @location(0) vec4<f32> {
     if (sky.params.y > 0.0) {
         c += pre_expose(rainbow(dir, sky.sun.xyz) * sky.params.y) * (1.0 - exp(-depth.z));
     }
-    c += flash_glow(dir, in.uv, cl.a, depth);
+    c += flash_glow(dir, in.uv, cl, depth);
     let w = veil_weight(1.0 - exp(-depth.z));
     if (w > 0.0) {
         let back_km = textureSampleLevel(clear_sky, linear_clamp, in.uv, 0.0).a;

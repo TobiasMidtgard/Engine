@@ -528,9 +528,11 @@ pub(crate) fn register(app: &mut App) {
     .register_api(
         "weather.lightning",
         "Strike lightning at a world position (x, y, z); y is ignored, it hits the ground or \
-         the tallest thing there. now: strike at once, also while the world's time stands \
-         still (the flash then stays at its brightest: a still picture of it).",
-        r#"{"at": [120, 0, 140], "now": false}"#,
+         the tallest thing there. in_cloud: a flash inside the cloud over that point instead \
+         (no bolt to the ground; the cell lights up from within). now: strike at once, also \
+         while the world's time stands still (the flash then stays at its brightest: a still \
+         picture of it).",
+        r#"{"at": [120, 0, 140], "in_cloud": false, "now": false}"#,
         |world, args| {
             let at = args
                 .get("at")
@@ -538,10 +540,13 @@ pub(crate) fn register(app: &mut App) {
                 .filter(|a| a.len() == 3)
                 .ok_or("Pass \"at\": [x, y, z] in world meters.")?;
             let v: Vec<f64> = at.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect();
-            world
-                .resource_mut::<StrikeRequests>()
-                .0
-                .push(DVec3::new(v[0], v[1], v[2]));
+            let at = DVec3::new(v[0], v[1], v[2]);
+            let mut requests = world.resource_mut::<StrikeRequests>();
+            if args.get("in_cloud").and_then(Value::as_bool).unwrap_or(false) {
+                requests.1.push(at);
+            } else {
+                requests.0.push(at);
+            }
             if args.get("now").and_then(Value::as_bool).unwrap_or(false) {
                 world
                     .run_system_cached(crate::lightning::lightning_system)

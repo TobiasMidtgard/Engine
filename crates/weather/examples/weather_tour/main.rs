@@ -388,6 +388,27 @@ fn shots() -> Vec<Shot> {
             frames: 24,
             face_moon: false,
         },
+        // Dusk on the hill by the station, a storm on its way: a flash inside a cell 12 km
+        // off lights its tower from within (heights over the ground; the flash is struck
+        // three frames before the picture, `TOUR_LATE='weather.get {}'` leaves it out).
+        Shot {
+            name: "27_far_storm_cell_lit_from_within",
+            setup: vec![
+                set("partly_cloudy"),
+                hour(15.0),
+                advance(30.0),
+                (
+                    "weather.set",
+                    json!({"preset": "storm", "transition_s": 900, "wind_from_deg": 250}),
+                ),
+                advance(640.0),
+                ("weather.time", json!({"hour": 18.6, "moon_phase": 0.5})),
+            ],
+            eye: DVec3::new(12.0, 120.0, -10.0),
+            target: DVec3::new(10_400.0, 4600.0, -6000.0),
+            frames: 40,
+            face_moon: false,
+        },
         // Hanging still inside a heap near its edge, looking out: the eddies inside the
         // cloud and its frayed edge, without the motion blur of the flight.
         Shot {
@@ -643,8 +664,9 @@ fn main() {
         }
         // Away from the station the world's focus goes along (the mist is laid round it); it
         // follows the camera a frame late.
-        let away = moved.is_some() || shot.name.contains("hollows");
-        if shot.name.contains("hollows") && moved.is_none() {
+        let over_ground = shot.name.contains("hollows") || shot.name.contains("lit_from_within");
+        let away = moved.is_some() || over_ground;
+        if over_ground && moved.is_none() {
             *app.world.get_mut::<Transform>(camera).unwrap() = Transform::from_translation(
                 landscape::ground(shot.eye.x, shot.eye.z) + DVec3::Y * shot.eye.y,
             )
@@ -664,14 +686,26 @@ fn main() {
                 .remove::<engine_world::SimulationFocus>();
         }
         // `TOUR_CALLS='weather.mist {"on_land": false}; ...'`: more calls after each stop's own.
-        let more: Vec<(String, Value)> = std::env::var("TOUR_CALLS")
-            .unwrap_or_default()
-            .split(';')
-            .filter_map(|call| {
-                let (api, args) = call.trim().split_once(' ')?;
-                Some((api.to_string(), serde_json::from_str(args).ok()?))
-            })
-            .collect();
+        // `TOUR_LATE` the same, made three frames before the picture (a lightning strike once
+        // the exposure has settled).
+        let calls = |var: &str| -> Vec<(String, Value)> {
+            std::env::var(var)
+                .unwrap_or_default()
+                .split(';')
+                .filter_map(|call| {
+                    let (api, args) = call.trim().split_once(' ')?;
+                    Some((api.to_string(), serde_json::from_str(args).ok()?))
+                })
+                .collect()
+        };
+        let more = calls("TOUR_CALLS");
+        let mut late = calls("TOUR_LATE");
+        if late.is_empty() && shot.name.contains("lit_from_within") {
+            late.push((
+                "weather.lightning".to_string(),
+                json!({"at": [10_400, 0, -6000], "in_cloud": true, "now": true}),
+            ));
+        }
         let setup = shot.setup.iter().map(|(api, args)| (*api, args.clone()));
         let more = more.iter().map(|(api, args)| (api.as_str(), args.clone()));
         for (api, args) in setup.chain(more) {
@@ -680,6 +714,34 @@ fn main() {
                 Ok(answer) if api == "weather.mist" => eprintln!("{}: {answer}", shot.name),
                 Ok(_) => {}
                 Err(e) => panic!("{api}: {e}"),
+            }
+        }
+        // `TOUR_CELLS=1`: the cloud and rain round the camera, a line per bearing (for
+        // aiming at a storm cell): cover, type and mm/h every 3 km out to 30 km.
+        if std::env::var_os("TOUR_CELLS").is_some() {
+            let eye = app.world.get::<Transform>(camera).unwrap().translation;
+            let sim = app.world.resource::<engine_weather::WeatherSim>();
+            for k in 0..12 {
+                let a = k as f64 * std::f64::consts::TAU / 12.0;
+                let cells: Vec<String> = (1..=10)
+                    .map(|i| {
+                        let p = DVec2::new(eye.x, eye.z)
+                            + DVec2::new(a.cos(), a.sin()) * (i as f64 * 3000.0);
+                        let c = sim.cell_at(p);
+                        format!(
+                            "{:.0}/{:.0}/{:.0}",
+                            c.coverage * 9.0,
+                            c.cloud_type * 9.0,
+                            c.precipitation_mm_h
+                        )
+                    })
+                    .collect();
+                eprintln!(
+                    "cells x{:+.2} z{:+.2}: {}",
+                    a.cos(),
+                    a.sin(),
+                    cells.join(" ")
+                );
             }
         }
         if shot.name.contains("rainbow") {
@@ -750,7 +812,22 @@ fn main() {
                 app.update();
             }
         } else {
-            app.update_n(shot.frames as usize);
+            // `TOUR_FRAMES=40`: more frames a stop (the clouds gather their picture over 16).
+            let frames = std::env::var("TOUR_FRAMES")
+                .ok()
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(shot.frames as usize);
+            if late.is_empty() {
+                app.update_n(frames);
+            } else {
+                app.update_n(frames.saturating_sub(3));
+                for (api, args) in &late {
+                    if let Err(e) = call_api(&mut app.world, api, args.clone()) {
+                        panic!("{api}: {e}");
+                    }
+                }
+                app.update_n(3);
+            }
         }
         let path = format!("{out_dir}/{}.png", shot.name);
         match capture_now(&mut app.world, &path) {

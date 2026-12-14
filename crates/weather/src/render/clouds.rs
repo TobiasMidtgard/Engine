@@ -1333,7 +1333,7 @@ impl RenderFeature for CloudFeature {
 
         let flash = world
             .get_resource::<ActiveBolts>()
-            .and_then(|b| b.brightest())
+            .and_then(|b| b.brightest_from(origin))
             .filter(|(_, b)| *b > 0.01);
         let flash = flash
             .map(|(at, b)| {

@@ -40,7 +40,8 @@ pub(crate) fn shift_system(
             bolt.light_at = s.point(bolt.light_at);
             bolt.cloud_at = s.point(bolt.cloud_at);
         }
-        for at in &mut requests.0 {
+        let requests = &mut *requests;
+        for at in requests.0.iter_mut().chain(requests.1.iter_mut()) {
             *at = s.point(*at);
         }
         // Until the sky clock next runs.
