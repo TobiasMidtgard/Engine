@@ -514,6 +514,53 @@ mod tests {
         }
     }
 
+    /// An old raft's deck covers the raft as a new one's does, and only the old one has
+    /// moss, sedge and standing water on it.
+    #[test]
+    fn an_old_deck_is_whole_and_only_it_is_overgrown() {
+        use crate::mats::Mat;
+        use crate::pieces::water::FRESH;
+        let span = |b: &crate::build::Builder, mat: Mat| {
+            let mut x = (f32::MAX, f32::MIN);
+            for (m, _, mesh) in &b.meshes {
+                if *m == mat {
+                    for v in &mesh.vertices {
+                        x = (x.0.min(v.position[0]), x.1.max(v.position[0]));
+                    }
+                }
+            }
+            x
+        };
+        for seed in [0, 25, 475, 2375] {
+            let raft = KitPiece::new("raft", Style::Lacquer)
+                .sized([12.0, 0.6, 9.6])
+                .seed(seed);
+            let (old, new) = (raft.build(), raft.clone().flags(FRESH).build());
+            let (lo, hi) = span(&old, Mat::Deck);
+            assert!(
+                lo < -5.97 && hi > 5.97,
+                "seed {seed}: planks from {lo} to {hi}"
+            );
+            assert!(
+                lo > -6.05 && hi < 6.05,
+                "seed {seed}: planks from {lo} to {hi}"
+            );
+            for mat in [Mat::Moss, Mat::Sedge, Mat::Puddle] {
+                let has = |b: &crate::build::Builder| b.meshes.iter().any(|(m, _, _)| *m == mat);
+                assert!(has(&old), "seed {seed}: an old deck without {mat:?}");
+                assert!(!has(&new), "seed {seed}: a new deck with {mat:?}");
+            }
+            // What grows on it stays on it.
+            for mat in [Mat::Moss, Mat::Sedge, Mat::Puddle] {
+                let (lo, hi) = span(&old, mat);
+                assert!(
+                    lo > -6.3 && hi < 6.3,
+                    "seed {seed}: {mat:?} from {lo} to {hi}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn equal_pieces_share_a_key_and_differences_do_not() {
         let a = KitPiece::new("wall", Style::Stone);

@@ -72,6 +72,12 @@ pub enum Mat {
     // Added with the tannery: what stands in its pits and runs in its flumes.
     Liquor,
     LimeMilk,
+    // Added with the lived-in streets: what grows on an old deck, what stands in its
+    // hollows after rain, and basket work.
+    Moss,
+    Sedge,
+    Puddle,
+    Wicker,
 }
 
 impl Mat {
@@ -88,6 +94,7 @@ impl Mat {
                 | Mat::Slick
                 | Mat::Liquor
                 | Mat::LimeMilk
+                | Mat::Puddle
         )
     }
 
@@ -107,8 +114,8 @@ impl Mat {
             | Paper | Banner | Rope => "fabric",
             Soil | Gravel => "dirt",
             Crop | Leaves | Thatch | Hay | Algae | FlowerRed | FlowerGold | FlowerViolet
-            | Duckweed => "leaves",
-            Water | DarkWater | Scum | Slick | Liquor | LimeMilk => "water",
+            | Duckweed | Moss | Sedge | Wicker => "leaves",
+            Water | DarkWater | Scum | Slick | Liquor | LimeMilk | Puddle => "water",
             Ember | Flame | Apple => "default",
         }
     }
@@ -284,5 +291,16 @@ pub fn material(m: Mat) -> StandardMaterial {
         Mat::Liquor => hex(0x2b1a0d).with_roughness(0.08),
         // Milk of lime, where the hides lose their hair: grey-white and dull.
         Mat::LimeMilk => hex(0x8f8c7c).with_roughness(0.35),
+        // A cushion of moss in a seam or the lee of a rim beam: matt, dark, a little yellow.
+        Mat::Moss => hex(0x1f2712).with_roughness(1.0),
+        // Sedge and rush that seed themselves in a deck's cracks.
+        Mat::Sedge => hex(0x4a5829).with_roughness(0.8).with_subsurface(0.35),
+        // Rain standing in a deck's hollows: wet black wood under a film that mirrors the sky.
+        Mat::Puddle => preset(P::WoodPlanks)
+            .with_triplanar()
+            .with_tint_hex(0x2a2823)
+            .with_roughness(0.13),
+        // Split willow and cane, woven: eel pots, creels, hampers.
+        Mat::Wicker => hex(0x7b6440).with_roughness(0.9),
     }
 }

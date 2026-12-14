@@ -15,7 +15,7 @@ use std::f64::consts::{FRAC_PI_2, TAU};
 use std::path::PathBuf;
 
 use engine::prelude::*;
-use engine_kit::pieces::{crossings as spans, layers, sump as mats, water as rafts};
+use engine_kit::pieces::{crossings as spans, layers, street, sump as mats, water as rafts};
 use engine_kit::{KitPiece, Style};
 use engine_npc::populace::{
     PlanHouse, PlanStall, PlanYard, TownPlan, Use as Kind, Walk as Floor, door, on_walk,
@@ -752,11 +752,201 @@ fn post(world: &mut World, sizes: &Sizes, at: DVec3, yaw: f64) {
     lamp(world, at + out, 2400.0, 16.0);
 }
 
+thread_local! {
+    /// What the builders have left at doors and along quays since the list was last
+    /// emptied: each piece and where it stands (for the log, and for tests).
+    static LEFT: std::cell::RefCell<Vec<(&'static str, DVec3)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Sets a street piece down and notes it in [`LEFT`].
+fn leave(world: &mut World, piece: KitPiece, at: DVec3, yaw: f64) {
+    let key = engine_kit::catalog::find(&piece.piece).map_or("", |p| p.key);
+    kit(world, piece, at, yaw);
+    LEFT.with(|l| l.borrow_mut().push((key, at)));
+}
+
+/// What the people of a house leave at its door, hard against its front: a shop's sign on
+/// its post at one corner (a shop house nearly always, a lodging house its key, a workshop
+/// now and then), and at the other a bench with the day's things on it, a wash tub, eel pots
+/// stacked to dry or a cook's stove and table, as its ward lives. `x`, `w` and `front` are
+/// the house's left end along the row, its width and its front in the raft's frame; `free`
+/// is the deck left before it, `quay` where a net or a timber stack lies along the deck's
+/// edge there. Returns where along the row the things stand (the middle and half the width
+/// of each), so goods are not set down in them.
+#[allow(clippy::too_many_arguments)]
+fn doorstep(
+    world: &mut World,
+    letter: u8,
+    name: &str,
+    h: u32,
+    (c, turns): (DVec3, u8),
+    (x, w, front): (f64, f64, f64),
+    free: f64,
+    quay: Option<(f64, f64)>,
+) -> Vec<(f64, f64)> {
+    let v = DVec3::new;
+    let mut taken = Vec::new();
+    if !worn() || letter == b'A' {
+        return taken;
+    }
+    let yaw = turns as f64 * FRAC_PI_2;
+    let sign_left = h & 0x100 == 0;
+    let trade = match name {
+        "shop_house" => 75,
+        "lodging_house" => 60,
+        "workshop" => 30,
+        _ => 0,
+    };
+    let signed = h % 100 < trade && free > 1.5;
+    if signed {
+        let sx = if sign_left { x + 0.22 } else { x + w - 0.22 };
+        // Rooms to let under a key, a workshop under an anchor or a boot, a shop under any.
+        let kind = match name {
+            "lodging_house" => 1,
+            "workshop" => 3 + (h >> 12) % 2,
+            _ => (h >> 12) % 6,
+        };
+        let lantern = if (h >> 20).is_multiple_of(3) {
+            street::SIGN_LANTERN
+        } else {
+            0
+        };
+        let sign = KitPiece::new("shop_sign", L)
+            .sized([0.3, 2.85 + ((h >> 16) % 4) as f32 * 0.1, 1.2])
+            .seed(kind + 25 * ((h >> 24) % 3))
+            .flags(lantern);
+        leave(world, sign, local(c, turns, v(sx, 0.0, front + 0.1)), yaw);
+        taken.push((sx, 0.3));
+    }
+    if matches!(name, "warehouse" | "mansion" | "villa") {
+        return taken;
+    }
+    // In a hundred houses of the ward: benches, wash tubs, heaps of eel pots, cook stands.
+    let (stoop, tub, pots, cook) = match letter {
+        b'L' => (34, 10, 7, 4),
+        b'K' | b'T' => (22, 4, 0, 9),
+        b'F' => (20, 6, 22, 2),
+        b'Y' => (26, 14, 8, 2),
+        b'R' => (22, 10, 0, 3),
+        b'W' | b'P' => (16, 4, 6, 2),
+        _ => (25, 8, 5, 3),
+    };
+    let roll = (h >> 8) % 100;
+    // (The piece, its width, how far its middle stands off the wall, the lane it needs.)
+    let (key, wide, off, needs) = if roll < stoop {
+        ("stoop", 1.7, 0.24, 1.2)
+    } else if roll < stoop + tub {
+        ("wash_tub", 1.9, 0.6, 2.0)
+    } else if roll < stoop + tub + pots {
+        ("eel_pots", 1.9, 0.5, 1.9)
+    } else if roll < stoop + tub + pots + cook {
+        ("cook_stand", 2.0, 0.85, 2.3)
+    } else {
+        return taken;
+    };
+    // At the corner the sign is not at; a house no wider than the thing has it in the middle.
+    let left = if signed { !sign_left } else { h & 0x200 == 0 };
+    let place = |wide: f64| {
+        if w < wide + 1.0 {
+            x + w * 0.5
+        } else if left {
+            x + wide * 0.5 + 0.15 + 0.3 * ((h >> 18) % 4) as f64 / 3.0
+        } else {
+            x + w - wide * 0.5 - 0.15 - 0.3 * ((h >> 18) % 4) as f64 / 3.0
+        }
+    };
+    // Too narrow a lane for it, or a net drying across from it: a bench takes the least
+    // room.
+    let crowded = quay.is_some_and(|(at, half)| (place(wide) - at).abs() < half + wide * 0.5);
+    let (key, wide, off) = if free < needs || (crowded && free < needs + 1.3) {
+        if free < 1.2 {
+            return taken;
+        }
+        ("stoop", 1.7, 0.24)
+    } else {
+        (key, wide, off)
+    };
+    let px = place(wide);
+    if signed && w < wide + 1.6 {
+        return taken;
+    }
+    let layouts = if key == "stoop" { 12 } else { 4 };
+    let piece = KitPiece::new(key, L).seed((h >> 22) % layouts * 25);
+    let askew = (((h >> 26) % 9) as f64 - 4.0) * 0.015;
+    leave(
+        world,
+        piece,
+        local(c, turns, v(px, 0.0, front + off)),
+        yaw + askew,
+    );
+    taken.push((px, wide * 0.5));
+    taken
+}
+
+/// What dries and seasons along a quay, where a row's lane runs beside open water: a net
+/// over its rack in the wards that fish, sawn timber on bearers in those that build. `len`
+/// and `depth` are the deck's along the row and from back to front; `posts` are where lamp
+/// posts stand along that edge. Returns the piece's middle along the row and half its
+/// length.
+fn quayside(
+    world: &mut World,
+    letter: u8,
+    (i, j): (i32, i32),
+    (c, turns): (DVec3, u8),
+    (len, depth): (f64, f64),
+    posts: &[f64],
+) -> Option<(f64, f64)> {
+    let v = DVec3::new;
+    let h = hash(i, j, 141);
+    // In a hundred quays of the ward: net racks, timber stacks.
+    let (racks, stacks) = match letter {
+        b'F' => (80, 0),
+        b'L' => (42, 8),
+        b'Y' => (36, 12),
+        b'W' | b'P' => (16, 62),
+        b'K' | b'T' | b'R' => (22, 14),
+        _ => (0, 0),
+    };
+    let roll = h % 100;
+    let long = 2.6 + 1.2 * ((h >> 8) % 100) as f64 / 100.0;
+    let (key, inset) = if roll < racks {
+        ("net_rack", 0.78)
+    } else if roll < racks + stacks {
+        ("timber_stack", 0.82)
+    } else {
+        return None;
+    };
+    // Clear of the mooring posts at the deck's corners and of the lamp posts along its edge.
+    let reach = len * 0.5 - 1.7 - long * 0.5;
+    if reach < 0.0 {
+        return None;
+    }
+    let px = (0..4)
+        .map(|k| (((h >> (12 + 5 * k)) % 31) as f64 / 15.0 - 1.0) * reach)
+        .find(|px| {
+            posts
+                .iter()
+                .all(|post| (post - px).abs() > long * 0.5 + 0.8)
+        })?;
+    let piece = KitPiece::new(key, L)
+        .sized([long as f32, 0.0, 0.0])
+        .seed((h >> 4) % 6 * 25);
+    let askew = (((h >> 26) % 9) as f64 - 4.0) * 0.012;
+    leave(
+        world,
+        piece,
+        local(c, turns, v(px, 0.0, depth * 0.5 - inset)),
+        turns as f64 * FRAC_PI_2 + askew,
+    );
+    Some((px, long * 0.5))
+}
+
 /// A row raft: one to three different houses side by side along the back of the deck, built
 /// a little bigger or smaller so that they fill it, each nearer or further back and not quite
 /// square to the rest, with alleys between where there is room, goods before the doors and a
 /// lantern post on the lane.
-fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>) {
+fn row(world: &mut World, sizes: &Sizes, quays: &Quays, i: i32, j: i32, houses: &mut Vec<House>) {
     let v = DVec3::new;
     let letter = cell(i, j);
     let turns = facing(i, j);
@@ -845,6 +1035,36 @@ fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>
     } else {
         0.0
     };
+    // The lamp posts this deck gets along its front: the lane's own, and the quay's where
+    // the front is on the water (`stand` sets that one up).
+    let own_post = unit(i, j, 41) < 0.56;
+    let fore: Side = (
+        (i, j),
+        match turns {
+            0 => (0, 1),
+            1 => (1, 0),
+            2 => (0, -1),
+            _ => (-1, 0),
+        },
+    );
+    let on_water = !present(i + fore.1.0, j + fore.1.1);
+    let mut posts = Vec::new();
+    if own_post {
+        posts.push((unit(i, j, 42) - 0.5) * (len - 2.4));
+    }
+    let h70 = hash(i * 4 + turns as i32, j, 70);
+    if on_water && (52..63).contains(&(h70 % 100)) {
+        let slide = (((h70 >> 8) % 1000) as f64 / 500.0 - 1.0) * (len * 0.5 - 2.4);
+        posts.push(-slide);
+    }
+    // Along a quay no bridge lands on and no mast stands before: nets and timber.
+    let quay = (worn()
+        && on_water
+        && deep < depth
+        && !quays.landed.contains(&fore)
+        && quays.twin(fore).is_none())
+    .then(|| quayside(world, letter, (i, j), (c, turns), (len, depth), &posts))
+    .flatten();
     let mut x = -room * 0.5 + lead;
     let mut lane = -depth;
     for (k, &(name, s, [w, h, d], side_on)) in placed.iter().enumerate() {
@@ -973,10 +1193,28 @@ fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>
                 );
             }
         }
+        let taken = doorstep(
+            world,
+            letter,
+            name,
+            hash(i * 5 + k, j, 140),
+            (c, turns),
+            (x, w, front),
+            depth * 0.5 - front,
+            quay,
+        );
         for g in 0..hash(i * 5 + k, j, 38) % 4 {
             let g = g as i32;
             let gx = x + w * (0.12 + 0.76 * unit(i * 5 + k, j * 3 + g, 39));
             let gz = (front + 0.5 + 1.1 * unit(i * 5 + k, j * 3 + g, 40)).min(depth * 0.5 - 0.6);
+            // Not in the bench or the tub at the door, nor in the net along the quay.
+            if taken.iter().any(|&(at, half)| (gx - at).abs() < half + 0.4)
+                || quay.is_some_and(|(at, half)| {
+                    (gx - at).abs() < half + 0.4 && gz > depth * 0.5 - 1.7
+                })
+            {
+                continue;
+            }
             good(
                 world,
                 letter,
@@ -986,7 +1224,7 @@ fn row(world: &mut World, sizes: &Sizes, i: i32, j: i32, houses: &mut Vec<House>
         }
         x += w + alley;
     }
-    if unit(i, j, 41) < 0.56 && lane < depth * 0.5 - 1.2 {
+    if own_post && lane < depth * 0.5 - 1.2 {
         let at = v(
             (unit(i, j, 42) - 0.5) * (len - 2.4),
             0.0,
@@ -1046,6 +1284,13 @@ fn glass(sizes: &Sizes, i: i32, j: i32) -> bool {
 /// city as it was before, for a picture).
 fn works() -> bool {
     std::env::var("VANTRESS_WORKS").as_deref() != Ok("off")
+}
+
+/// Whether the city shows its years: old decks (stained, patched, mossy, with puddles and
+/// sedge) and what its people leave at their doors (`VANTRESS_WEAR=off`: new decks and bare
+/// doorsteps, the city as it was before, for a picture).
+fn worn() -> bool {
+    std::env::var("VANTRESS_WEAR").as_deref() != Ok("off")
 }
 
 /// An open raft: hides on frames in Reedwalk, a crane or a boat on the slip in the
@@ -1225,6 +1470,20 @@ fn yard(world: &mut World, sizes: &Sizes, i: i32, j: i32, cranes: &mut u32) {
                         u(51) * TAU,
                         1.0,
                     );
+                    // The planking for her, stacked to season, and a plank on the
+                    // sawhorse half cut.
+                    if worn() {
+                        let stack = KitPiece::new("timber_stack", L)
+                            .sized([2.6 + 0.5 * u(52) as f32, 0.0, 0.0])
+                            .seed(hash(i, j, 53) % 6 * 25)
+                            .flags(street::SAWHORSE);
+                        leave(
+                            world,
+                            stack,
+                            local(c, turns, v(1.5, 0.0, 2.9)),
+                            quarter + (u(54) - 0.5) * 0.1,
+                        );
+                    }
                 }
             }
             for g in 0..3 + hash(i, j, 64) % 4 {
@@ -1279,6 +1538,17 @@ fn yard(world: &mut World, sizes: &Sizes, i: i32, j: i32, cranes: &mut u32) {
                 );
                 let before = at + v((u(61 + k) - 0.5) * 1.6, 0.0, 1.8);
                 good(world, b'K', local(c, turns, before), hash(i, j, 64 + k));
+            }
+            // Where there is a market there is somebody cooking for it: a stove and a
+            // table under the yard's lamp, in two yards of three.
+            if worn() && !hash(i, j, 68).is_multiple_of(3) {
+                let cook = KitPiece::new("cook_stand", L).seed(hash(i, j, 69) % 4 * 25);
+                leave(
+                    world,
+                    cook,
+                    local(c, turns, v(2.3 + 0.6 * u(71), 0.0, 3.3)),
+                    quarter + std::f64::consts::PI + (u(72) - 0.5) * 0.3,
+                );
             }
             post(world, sizes, local(c, turns, v(4.8, 0.0, 3.6)), u(67) * TAU);
         }
@@ -1922,9 +2192,17 @@ fn decks(world: &mut World, cells: &[(i32, i32)]) {
                 flags |= 2 << k;
             }
         }
+        // An old deck comes in four times the layouts of a new one (sixteen): neighbours
+        // are not stained, patched and overgrown alike. (Each layout is a mesh of its own
+        // for every set of corners: a layout to every raft cost half a gigabyte.)
+        let (seed, flags) = if worn() {
+            (hash(i, j, 22) % 400, flags)
+        } else {
+            (hash(i, j, 22) % 100, flags | rafts::FRESH)
+        };
         let raft = KitPiece::new("raft", L)
             .sized([RAFT.0 as f32, DECK as f32, RAFT.1 as f32])
-            .seed(hash(i, j, 22) % 100)
+            .seed(seed)
             .flags(flags);
         let lift = (unit(i, j, 23) - 0.5) * 0.05;
         let yaw = (unit(i, j, 24) - 0.5) * 0.012;
@@ -2148,7 +2426,7 @@ fn stand(
     for &(i, j) in cells.iter().filter(|&&(i, j)| present(i, j)) {
         let c = centre(i, j);
         match use_of(sizes, i, j) {
-            Use::Row => row(world, sizes, i, j, houses),
+            Use::Row => row(world, sizes, quays, i, j, houses),
             Use::Yard => yard(world, sizes, i, j, cranes),
             Use::Tanks => {
                 // Two cisterns to a raft, no two the same size, and jars at their feet.
@@ -3079,6 +3357,7 @@ fn build(world: &mut World) {
     let mut houses = Vec::new();
     let mut masts = Vec::new();
     let mut cranes = 0;
+    LEFT.with(|l| l.borrow_mut().clear());
     stand(
         world,
         &sizes,
@@ -3088,6 +3367,14 @@ fn build(world: &mut World) {
         &mut masts,
         &mut cranes,
     );
+    let left = LEFT.with(|l| {
+        let mut count = BTreeMap::new();
+        for (key, _) in l.borrow().iter() {
+            *count.entry(*key).or_insert(0) += 1;
+        }
+        count
+    });
+    engine::core::log::info!("vantress: left at doors and on quays: {left:?}");
     // A boat under way on one stretch of open channel in seven, clear of the crossings.
     for &(i, j) in cells
         .iter()
@@ -3608,6 +3895,9 @@ fn tell_people(world: &mut World) {
 /// -4, for the whole city in the evening). `VANTRESS_HIGH=off` leaves the high road out,
 /// `=tell` logs where its pieces lie, `VANTRESS_TWINS=off` leaves the channels' twin masts
 /// out; `VANTRESS_TRY` takes trial views (510 on, 560 on).
+/// `VANTRESS_WEAR=off` builds it with new decks and bare doorsteps (no stains, repairs,
+/// moss, sedge or puddles; no benches, tubs, eel pots, nets, timber, cooks or shop signs);
+/// views 506 to 509 (556 to 559 at dusk) are of those.
 /// `VANTRESS_WORKS=off` builds the city without Reedwalk's pits, flumes and vats, Fossil
 /// Reach's glass sheds and the drains' pouring streams. `VANTRESS_PEOPLE` (homes in a hundred
 /// that are lived in; unset: none) gives the city its townsfolk, and the script then plays
@@ -3950,6 +4240,39 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             at(23, 11) + v(0.0, 3.5, -4.0),
             wait,
             "the_glass_sheds_of_fossil_reach",
+        ),
+        // The lived-in lanes. A net over its rack between two heaps of eel pots on Fossil
+        // Reach's north quay, from a boat.
+        (
+            50.0,
+            at(21, 8) + v(0.0, 1.9, -13.8),
+            at(21, 8) + v(0.0, 1.5, -2.8),
+            wait,
+            "nets_and_eel_pots_on_fossil_reachs_quay",
+        ),
+        // Two cooks at their stoves in the pagoda quarter, a timber stack between them.
+        (
+            55.0,
+            at(5, 4) + v(0.0, 2.2, 9.0),
+            at(5, 4) + v(0.0, 1.2, 3.0),
+            wait,
+            "two_cooks_in_the_pagoda_quarter",
+        ),
+        // Eel pots stacked at a door of the Lantern Ward, on an old deck.
+        (
+            50.0,
+            at(4, 10) + v(3.1, 2.0, 4.7),
+            at(4, 10) + v(-1.4, 0.9, 2.1),
+            wait,
+            "eel_pots_at_a_door_in_the_lantern_ward",
+        ),
+        // The Raftworks' south quay from a boat: timber seasoning, a cobbler's sign.
+        (
+            55.0,
+            at(1, 19) + v(-5.6, 1.9, 13.2),
+            at(1, 19) + v(-5.6, 1.6, 2.7),
+            wait,
+            "timber_on_the_raftworks_quay",
         ),
     ];
     // `VANTRESS_TRY` ("x y z x y z lens; ...": an eye, where it looks, a lens in degrees) takes
@@ -4513,6 +4836,76 @@ mod tests {
             }
         }
         assert_eq!(found, (3, 4, 2), "yards of pits, of vats, of glass sheds");
+    }
+
+    /// The lanes are lived in: shops under their signs, benches, tubs and eel pots at doors,
+    /// cooks at their stoves, nets and timber along the quays. Each stands on a deck, none
+    /// in the swept streets of Argent Heights, and no two in one place.
+    #[test]
+    fn the_lanes_are_lived_in_and_nothing_is_left_in_anothers_place() {
+        LEFT.with(|l| l.borrow_mut().clear());
+        let _ = planned();
+        let left = LEFT.with(|l| l.borrow().clone());
+        let count = |key: &str| left.iter().filter(|(k, _)| *k == key).count();
+        let found = [
+            "shop_sign",
+            "stoop",
+            "wash_tub",
+            "eel_pots",
+            "cook_stand",
+            "net_rack",
+            "timber_stack",
+        ]
+        .map(count);
+        println!(
+            "signs, benches, tubs, eel pots, cook stands, net racks, timber stacks: {found:?}"
+        );
+        for (n, least) in found.into_iter().zip([25, 50, 8, 8, 3, 6, 4]) {
+            assert!(n >= least, "too few of a kind in {found:?}");
+        }
+        assert_eq!(
+            found.iter().sum::<usize>(),
+            left.len(),
+            "a piece of no kind"
+        );
+        for (k, (key, at)) in left.iter().enumerate() {
+            let (i, j) = raft_at(*at);
+            assert!(present(i, j), "{key} at {at:?} is off the decks");
+            assert_ne!(cell(i, j), b'A', "{key} at {at:?} is in Argent Heights");
+            let c = centre(i, j);
+            assert!(
+                (at.x - c.x).abs() < RAFT.0 * 0.5 - 0.05
+                    && (at.z - c.z).abs() < RAFT.1 * 0.5 - 0.05,
+                "{key} at {at:?} stands on a seam"
+            );
+            for (other, to) in &left[k + 1..] {
+                let apart = (at.x - to.x).hypot(at.z - to.z);
+                assert!(
+                    apart > 0.7,
+                    "{key} and {other} stand in each other at {at:?}"
+                );
+            }
+        }
+    }
+
+    /// Prints what is left at doors and on quays, ward by ward, with where each piece
+    /// stands (for placing a camera): `cargo test -p editor --bins print_street_life --
+    /// --ignored --nocapture`.
+    #[test]
+    #[ignore = "prints the street life; not a check"]
+    fn print_street_life() {
+        LEFT.with(|l| l.borrow_mut().clear());
+        let _ = planned();
+        for (key, at) in LEFT.with(|l| l.borrow().clone()) {
+            let (i, j) = raft_at(at);
+            println!(
+                "{} {key} at {:.1} {:.1} on raft {i} {j} facing {}",
+                cell(i, j) as char,
+                at.x,
+                at.z,
+                facing(i, j)
+            );
+        }
     }
 
     #[test]

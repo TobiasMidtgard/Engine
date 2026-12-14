@@ -6,6 +6,7 @@ pub mod crossings;
 pub mod layers;
 pub mod props;
 pub mod roofs;
+pub mod street;
 pub mod sump;
 pub mod walls;
 pub mod water;
@@ -51,6 +52,13 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "outfall" => sump::outfall(p, b),
         "tan_pits" => sump::tan_pits(p, b),
         "flume" => sump::flume(p, b),
+        "stoop" => street::stoop(p, b),
+        "wash_tub" => street::wash_tub(p, b),
+        "eel_pots" => street::eel_pots(p, b),
+        "net_rack" => street::net_rack(p, b),
+        "timber_stack" => street::timber_stack(p, b),
+        "cook_stand" => street::cook_stand(p, b),
+        "shop_sign" => street::shop_sign(p, b),
         "catwalk" => layers::catwalk(p, b),
         "gallery" => layers::gallery(p, b),
         "scaffold" => layers::scaffold(p, b),

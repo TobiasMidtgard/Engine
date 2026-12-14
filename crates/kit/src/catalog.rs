@@ -40,10 +40,11 @@ pub const YARD: &str = "Yard and fields";
 pub const WATER: &str = "Water and bridges";
 pub const RAFTS: &str = "Vantress";
 pub const LAYERS: &str = "Layers and lines";
+pub const STREET: &str = "Street life";
 
 /// The palette's groups, in order.
-pub const GROUPS: [&str; 9] = [
-    WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, YARD, WATER, RAFTS, LAYERS,
+pub const GROUPS: [&str; 10] = [
+    WALLS, ROOFS, CASTLE, FURNITURE, SQUARE, STREET, YARD, WATER, RAFTS, LAYERS,
 ];
 
 #[allow(clippy::too_many_arguments)]
@@ -153,6 +154,21 @@ pub const CATALOG: &[PieceInfo] = &[
         "A brazier on a tripod: a Post use spot where guards keep watch."),
     p("cart", "Hand cart", "🛒", SQUARE, Snap::Free, false, [2.8, 1.3, 1.5],
         "A two-wheeled cart loaded with sacks."),
+    // Street life: what a lane's people leave at their doors.
+    p("stoop", "Doorstep bench", "🪑", STREET, Snap::Free, false, [1.7, 0.9, 0.6],
+        "A weathered bench against a house wall with what the household left on and about it: a jug and a bowl, a folded cloth or a basket, a bucket, a besom, clogs. R rolls another; x sets its length."),
+    p("wash_tub", "Wash tub", "🧺", STREET, Snap::Free, false, [1.9, 0.8, 1.2],
+        "A staved tub of grey suds with a washboard in it, wrung linen on a stool, a bucket, and the deck wet round it."),
+    p("eel_pots", "Eel pots", "🧶", STREET, Snap::Free, false, [1.9, 2.0, 1.1],
+        "Wicker eel pots stacked to dry, their line coiled beside them, a string of painted cork floats and a boat hook against the wall behind."),
+    p("net_rack", "Net rack", "🕸", STREET, Snap::Free, false, [3.2, 1.9, 1.0],
+        "A fishing net drying over a cane pole on two trestles, floats along its hem (x = the rack's length)."),
+    p("timber_stack", "Timber stack", "🪵", STREET, Snap::Free, false, [3.2, 0.5, 0.9],
+        "Sawn planks seasoning in layers on bearers, offcuts at the end (x = the planks' length). With a sawhorse: a plank half cut on a trestle before it."),
+    p("cook_stand", "Cook stand", "🍲", STREET, Snap::Free, false, [2.0, 2.3, 1.3],
+        "A street cook's clay stove with its fire showing, a pot of broth, a table of bowls and flat bread, a stool and a paper lantern on a cane: it glows after dark."),
+    p("shop_sign", "Shop sign", "🪧", STREET, Snap::Free, false, [0.3, 3.0, 1.2],
+        "A lacquered post with an arm out over the lane and a painted board under it. R rolls the trade: alehouse, locksmith, oil seller, chandler, cobbler, baker (y = height). With a lantern: a paper lantern at the arm's end."),
     // Yard and fields.
     p("paving", "Paving", "▣", YARD, Snap::Cell, false, [4.0, 0.1, 4.0], "Cobbles over one cell."),
     p("plot", "Farm plot", "🌱", YARD, Snap::Cell, false, [4.0, 0.3, 4.0],
@@ -173,7 +189,7 @@ pub const CATALOG: &[PieceInfo] = &[
         "A flat-bottomed boat moored on the water, with oars and a crate."),
     // Vantress.
     p("raft", "Raft", "🟫", RAFTS, Snap::Free, false, [12.0, 0.6, 12.0],
-        "A square raft of tarred logs on pontoon barrels with a plank deck, a rim beam and bollards: Vantress's ground. Build on it like on land; rafts sit a jump apart."),
+        "A square raft of tarred logs on pontoon barrels with a plank deck, a rim beam and bollards: Vantress's ground. Build on it like on land; rafts sit a jump apart. Its deck is an old one (planks of every width, damp patches, repairs, moss, sedge, puddles); New deck lays it fresh."),
     p("rope_bridge", "Rope bridge", "〰", RAFTS, Snap::Free, false, [6.0, 0.5, 1.2],
         "Planks on two sagging ropes with hand lines and posts: Vantress's streets between rafts (x = length, y = sag)."),
     p("gangway", "Gangway", "▭", RAFTS, Snap::Free, false, [4.0, 0.3, 1.6],
@@ -276,6 +292,9 @@ pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
         "scum" => &[("Duckweed", 0), ("Foam", 1), ("Oil slick", 2)],
         "mast" => &[("Stayed", 0), ("No stays", 1)],
         "crane" => &[("Empty hook", 0), ("Loaded", 1)],
+        "raft" => &[("Weathered", 0), ("New deck", 32)],
+        "shop_sign" => &[("Plain", 0), ("With a lantern", 1)],
+        "timber_stack" => &[("Stack", 0), ("With a sawhorse", 1)],
         "tower" | "gatehouse" => &[("Battlements", 0), ("Spires", 1)],
         _ => &[],
     }

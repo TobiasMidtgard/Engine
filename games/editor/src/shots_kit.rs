@@ -57,6 +57,147 @@ pub(crate) fn hold_hour(world: &mut World, hour: f32) {
     }
 }
 
+/// The street-life pieces (`--script kit_street`): six old rafts with one new deck among
+/// them, and along the back row a doorstep bench, a wash tub, eel pots, a net rack, a timber
+/// stack with its sawhorse, a cook stand and the six shop signs. The row in two halves, each
+/// piece close, the old deck beside the new, then the cook stand and a sign's lantern at dusk.
+pub fn kit_street(dir: impl Into<PathBuf>) -> ShotScript {
+    use engine_kit::pieces::{street, water};
+    let v = DVec3::new;
+    let wait = std::env::var("VANTRESS_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(30);
+    let (east, south, deck) = (12.12, 9.72, 0.6);
+    // Each piece, where it stands along the back row and how near the camera goes.
+    let row: [(&'static str, f64, u32, u32, f64); 12] = [
+        ("stoop", -15.6, 0, 0, 2.6),
+        ("stoop", -13.2, 75, 0, 2.6),
+        ("wash_tub", -10.4, 0, 0, 2.8),
+        ("eel_pots", -7.3, 0, 0, 3.0),
+        ("net_rack", -3.4, 0, 0, 4.2),
+        ("timber_stack", 1.6, 0, street::SAWHORSE, 4.6),
+        ("cook_stand", 6.6, 0, 0, 3.6),
+        ("shop_sign", 9.6, 0, street::SIGN_LANTERN, 3.8),
+        ("shop_sign", 11.0, 1, 0, 3.8),
+        ("shop_sign", 12.4, 2, street::SIGN_LANTERN, 3.8),
+        ("shop_sign", 13.8, 3, 0, 3.8),
+        ("shop_sign", 15.2, 4, street::SIGN_LANTERN, 3.8),
+    ];
+    let z = -1.6;
+    let mut steps = vec![
+        Step::Do(Box::new(move |world, editor| {
+            viewport_only(world);
+            crate::editor::new_scene(world, editor);
+            crate::scene_ops::clear_scene(world);
+            editor.history.clear();
+            editor.selection.clear();
+            editor.build.town = "vantress".into();
+            editor.grid = false;
+            editor.icons = false;
+            lake(world, v(0.0, 0.0, 0.0), 0.0);
+            for i in -1..=1 {
+                for j in 0..2 {
+                    // The front row's east raft is the new one.
+                    let fresh = if i == 1 && j == 1 { water::FRESH } else { 0 };
+                    let raft = KitPiece::new("raft", Style::Lacquer)
+                        .sized([12.0, deck as f32, 9.6])
+                        .seed(((i + 1) * 2 + j) as u32 * 175 + 25)
+                        .flags(1 | fresh);
+                    kit(world, raft, v(i as f64 * east, deck, j as f64 * south), 0.0);
+                }
+            }
+            for (key, x, seed, flags, _) in row {
+                let piece = KitPiece::new(key, Style::Lacquer).seed(seed).flags(flags);
+                kit(world, piece, v(x, deck, z), 0.0);
+            }
+            kit(
+                world,
+                KitPiece::new("shop_sign", Style::Lacquer).seed(5),
+                v(16.6, deck, z),
+                0.0,
+            );
+        })),
+        Step::Wait(3),
+        Step::Do(Box::new(|world, _| hold_hour(world, 15.2))),
+        // The row in two halves: what stands at doors and on quays, then timber, a cook
+        // and the signs.
+        Step::Camera(v(-8.7, deck + 2.3, 6.0), v(-8.7, deck + 0.5, z)),
+        Step::Wait(wait),
+        Step::Shot("600_a_bench_a_wash_tub_eel_pots_and_a_net"),
+        Step::Camera(v(8.9, deck + 2.6, 6.4), v(8.9, deck + 1.0, z)),
+        Step::Wait(wait),
+        Step::Shot("601_timber_a_cook_and_six_trades"),
+    ];
+    for (k, (key, x, _, _, d)) in row.into_iter().enumerate() {
+        steps.push(if key == "shop_sign" {
+            // A sign is read from the lane, looking up at its board.
+            Step::Camera(
+                v(x + 2.6, deck + 1.8, z + 2.4),
+                v(x - 1.2, deck + 2.5, z + 0.5),
+            )
+        } else {
+            Step::Camera(
+                v(x + d * 0.45, deck + 0.9 + d * 0.28, z + d),
+                v(x, deck + 0.3 + d * 0.12, z),
+            )
+        });
+        steps.push(Step::Wait(wait));
+        steps.push(Step::Shot(Box::leak(
+            format!("{}_{key}", 602 + k).into_boxed_str(),
+        )));
+    }
+    let mut last = vec![
+        // The seam between the old deck and the new one, from above and then at eye height.
+        Step::Camera(
+            v(east * 0.5, deck + 5.0, south + 6.5),
+            v(east * 0.5, deck, south),
+        ),
+        Step::Wait(wait),
+        Step::Shot("620_an_old_deck_and_a_new_one"),
+        Step::Camera(
+            v(east * 0.5 - 5.0, deck + 1.7, south + 3.0),
+            v(east * 0.5 + 4.0, deck, south - 1.0),
+        ),
+        Step::Wait(wait),
+        Step::Shot("621_the_same_decks_walked_along"),
+        Step::Camera(v(-8.0, deck + 1.7, south + 4.2), v(-1.0, deck, south - 3.0)),
+        Step::Wait(wait),
+        Step::Shot("622_puddles_moss_and_sedge"),
+        Step::Do(Box::new(|world, _| hold_hour(world, 19.5))),
+        Step::Camera(v(9.4, deck + 1.9, z + 5.2), v(8.4, deck + 1.2, z)),
+        Step::Wait(wait),
+        Step::Shot("630_the_cook_stand_and_a_sign_at_dusk"),
+    ];
+    steps.append(&mut last);
+    // `VANTRESS_ONLY` ("600,620") picks shots: a view not asked for is not waited for.
+    let only = std::env::var("VANTRESS_ONLY").unwrap_or_default();
+    if !only.is_empty() {
+        let wanted = |name: &str| only.split(',').any(|n| name.starts_with(n));
+        let mut kept = Vec::new();
+        let mut view = Vec::new();
+        for step in steps {
+            match step {
+                Step::Camera(..) | Step::Wait(_) if !kept.is_empty() => view.push(step),
+                Step::Shot(name) => {
+                    if wanted(name) {
+                        kept.append(&mut view);
+                        kept.push(Step::Shot(name));
+                    }
+                    view.clear();
+                }
+                // (The scene's own steps, and the hour: always.)
+                other => {
+                    kept.append(&mut view);
+                    kept.push(other);
+                }
+            }
+        }
+        steps = kept;
+    }
+    ShotScript::new(dir, steps)
+}
+
 /// A loose kit piece at the scene root.
 pub fn kit(world: &mut World, piece: KitPiece, at: DVec3, yaw: f64) -> Entity {
     let t = Transform::from_translation(at).with_rotation(Quat::from_rotation_y(yaw as f32));

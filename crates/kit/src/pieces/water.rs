@@ -8,7 +8,7 @@
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use engine_core::math::{Quat, Vec3};
+use engine_core::math::{Quat, Vec2, Vec3};
 use engine_render::mesh::{cylinder, torus, uv_sphere};
 
 use crate::build::Builder;
@@ -47,10 +47,281 @@ pub fn chain(b: &mut Builder, mat: Mat, a: Vec3, e: Vec3, link: f32) {
     }
 }
 
+/// Raft flag: a deck fresh from the yard, its planks of one width laid flat and dry, with
+/// none of the years on it (stains, repairs, moss, weeds, puddles).
+pub const FRESH: u32 = 32;
+
+/// A steady 0..1 for a point of a lattice.
+fn lattice(ix: i32, iz: i32, seed: u32) -> f32 {
+    let mut h = (ix as u32).wrapping_mul(0x9e37_79b1)
+        ^ (iz as u32).wrapping_mul(0x85eb_ca77)
+        ^ seed.wrapping_mul(0xc2b2_ae3d);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x2c1b_3c6d);
+    h ^= h >> 12;
+    h = h.wrapping_mul(0x297a_2d39);
+    h ^= h >> 15;
+    (h >> 8) as f32 / (1u32 << 24) as f32
+}
+
+/// Smooth noise, 0..1, over a deck: one hill or hollow about every `cell` meters.
+fn field(x: f32, z: f32, cell: f32, seed: u32) -> f32 {
+    let (fx, fz) = (x / cell, z / cell);
+    let (ix, iz) = (fx.floor(), fz.floor());
+    let (tx, tz) = (fx - ix, fz - iz);
+    let (tx, tz) = (tx * tx * (3.0 - 2.0 * tx), tz * tz * (3.0 - 2.0 * tz));
+    let (ix, iz) = (ix as i32, iz as i32);
+    let at = |dx: i32, dz: i32| lattice(ix + dx, iz + dz, seed);
+    let near = at(0, 0) + (at(1, 0) - at(0, 0)) * tx;
+    let far = at(0, 1) + (at(1, 1) - at(0, 1)) * tx;
+    near + (far - near) * tz
+}
+
+/// Water standing on a deck at `at`: a pool `long` by `wide`, lying along z but for `yaw`.
+/// Each quarter of its rim has its own reach, so no two pools are one shape. Not solid, and
+/// no thicker than a film.
+pub fn pool(b: &mut Builder, at: Vec3, long: f32, wide: f32, yaw: f32) {
+    let n = 16;
+    // Half axes toward +x, -x, +y, -y: the quarters still meet smoothly, and the rim stays
+    // convex.
+    let reach = [
+        long * b.rng.range(0.36, 0.64),
+        long * b.rng.range(0.36, 0.64),
+        wide * b.rng.range(0.34, 0.66),
+        wide * b.rng.range(0.34, 0.66),
+    ];
+    let rim: Vec<Vec2> = (0..n)
+        .map(|k| {
+            let a = TAU * k as f32 / n as f32;
+            let (c, s) = (a.cos(), a.sin());
+            Vec2::new(
+                c * if c >= 0.0 { reach[0] } else { reach[1] },
+                s * if s >= 0.0 { reach[2] } else { reach[3] },
+            )
+        })
+        .collect();
+    b.prism(
+        Mat::Puddle,
+        &rim,
+        0.003,
+        at + Vec3::Y * 0.0025,
+        Quat::from_rotation_y(FRAC_PI_2 + yaw) * Quat::from_rotation_x(-FRAC_PI_2),
+    );
+}
+
+/// An old deck's planks (`lx` by `lz`, tops about y = 0): widths from a hand to a foot,
+/// none quite level with the next, one sprung at an end now and then; grey where they dry
+/// and near black where the deck stays damp; a few pale ones where a rotten stretch was
+/// relaid, a tarred patch, and a short board nailed across a split.
+fn old_planks(b: &mut Builder, lx: f32, lz: f32, seed: u32) {
+    let (hx, hz) = (lx * 0.5, lz * 0.5);
+    // Where the deck was relaid, and where tar was spilt: (x, z, half x, half z).
+    let patch = |b: &Builder, wide: f32, long: f32| {
+        (
+            b.rng.s() * (hx - 0.6),
+            b.rng.s() * (hz - 0.8),
+            b.rng.range(0.25, wide),
+            b.rng.range(0.7, long),
+        )
+    };
+    let relaid: Vec<_> = (0..1 + b.rng.pick(3)).map(|_| patch(b, 0.7, 1.8)).collect();
+    let tarred: Vec<_> = (0..b.rng.pick(3)).map(|_| patch(b, 0.6, 1.0)).collect();
+    let inside = |list: &[(f32, f32, f32, f32)], x: f32, z: f32| {
+        list.iter()
+            .any(|&(px, pz, wx, wz)| (x - px).abs() < wx && (z - pz).abs() < wz)
+    };
+    let mut x = -hx;
+    while x < hx - 0.04 {
+        let pw = b.rng.range(0.15, 0.27).min(hx - x);
+        // A narrow last strip is one plank with the row before it.
+        let pw = if hx - x - pw < 0.1 { hx - x } else { pw };
+        let mid = x + pw * 0.5;
+        let gap = b.rng.range(0.005, 0.016);
+        let mut z = -hz + 0.05 - b.rng.range(0.0, 1.6);
+        while z < hz - 0.05 {
+            let l = b.rng.range(1.5, 3.7);
+            let (a, c) = (z.max(-hz + 0.05), (z + l).min(hz - 0.05));
+            z += l;
+            if c - a < 0.1 {
+                continue;
+            }
+            let at = (a + c) * 0.5;
+            // Damp lies in broad patches, darker toward their middles.
+            let damp = field(mid, at, 2.3, seed);
+            let damp = ((damp - 0.42) * 2.6).clamp(0.0, 1.0);
+            let wet = 1.0 - 0.5 * damp * damp;
+            // Most are of an age and a colour; one in nine is a good deal darker or lighter.
+            let own = 1.0
+                + b.rng.s() * 0.07
+                + if b.rng.f() < 0.11 {
+                    b.rng.s() * 0.2
+                } else {
+                    0.0
+                };
+            let warm = b.rng.s() * 0.03;
+            let mut tint = Vec3::new(own * (1.0 + warm), own, own * (1.0 - warm)) * wet;
+            // Green creeps in from the rim, where nobody walks.
+            if hx - mid.abs() < 0.55 && b.rng.f() < 0.7 {
+                tint *= Vec3::new(0.82, 0.98, 0.74);
+            } else if hz - a.abs().max(c.abs()) < 0.1 && b.rng.f() < 0.4 {
+                tint *= Vec3::new(0.92, 0.99, 0.86);
+            }
+            if inside(&relaid, mid, at) {
+                let pale = b.rng.range(1.28, 1.6);
+                tint = Vec3::new(pale * 1.05, pale, pale * 0.93);
+            } else if inside(&tarred, mid, at) {
+                tint *= b.rng.range(0.42, 0.6);
+            } else if b.rng.f() < 0.03 {
+                let pale = b.rng.range(1.25, 1.5);
+                tint = Vec3::new(pale * 1.03, pale, pale * 0.96);
+            }
+            b.tinted(tint);
+            // Low or proud of its neighbours by a few millimeters; one in twenty has
+            // sprung its nails at an end.
+            let lift = b.rng.range(-0.007, 0.003);
+            let sprung = if b.rng.f() < 0.05 {
+                b.rng.s() * 0.012
+            } else {
+                b.rng.s() * 0.0015
+            };
+            b.cube_r(
+                Mat::Deck,
+                Vec3::new(pw - gap, 0.06, c - a - b.rng.range(0.003, 0.009)),
+                Vec3::new(mid, -0.03 + lift, at),
+                Quat::from_rotation_x(sprung) * Quat::from_rotation_z(b.rng.s() * 0.012),
+            );
+        }
+        x += pw;
+    }
+    // Short boards nailed across a split, paler than what they hold together.
+    for _ in 0..b.rng.pick(3) {
+        let at = Vec3::new(b.rng.s() * (hx - 0.7), 0.012, b.rng.s() * (hz - 0.7));
+        let pale = b.rng.range(1.15, 1.5);
+        b.tinted(Vec3::new(pale * 1.04, pale, pale * 0.95));
+        b.cube_r(
+            Mat::Deck,
+            Vec3::new(b.rng.range(0.5, 0.9), 0.022, b.rng.range(0.13, 0.2)),
+            at,
+            Quat::from_rotation_y(b.rng.s() * 0.25),
+        );
+        for e in [-1.0f32, 1.0] {
+            b.plain();
+            b.cube(
+                Mat::Iron,
+                Vec3::new(0.02, 0.006, 0.02),
+                at + Vec3::new(e * 0.2, 0.012, 0.0),
+            );
+        }
+    }
+    b.plain();
+}
+
+/// What the years leave on a deck nobody scrubs: rain standing in its hollows, cushions of
+/// moss along the rim and in the damp, and sedge seeded in the cracks at its edge.
+fn overgrowth(b: &mut Builder, lx: f32, lz: f32, seed: u32) {
+    let (hx, hz) = (lx * 0.5, lz * 0.5);
+    // Puddles: a few overlapping pools each, where the deck is dampest.
+    let mut pools = 0;
+    for _ in 0..24 {
+        if pools == 2 + (seed % 3) as usize {
+            break;
+        }
+        let (x, z) = (b.rng.s() * (hx - 1.0), b.rng.s() * (hz - 1.0));
+        if field(x, z, 2.3, seed) < 0.6 {
+            continue;
+        }
+        pools += 1;
+        // It lies along the planks, in the hollow of two or three of them: a ragged patch of
+        // lobes run together, not one clean shape.
+        let middle = Vec3::new(x, 0.0, z);
+        let (long, wide) = (b.rng.range(0.45, 1.0), b.rng.range(0.2, 0.36));
+        let lean = b.rng.s() * 0.25;
+        pool(b, middle, long, wide, lean);
+        for _ in 0..3 + b.rng.pick(3) {
+            let off = Vec3::new(b.rng.s() * wide * 0.6, 0.0, b.rng.s() * long * 0.5);
+            let (l, w) = (
+                long * b.rng.range(0.28, 0.62),
+                wide * b.rng.range(0.4, 0.95),
+            );
+            pool(b, middle + off, l, w, lean + b.rng.s() * 0.9);
+        }
+    }
+    // A point along the rim, `inset` in from it.
+    let edge = |b: &Builder, inset: f32| {
+        let t = b.rng.s();
+        match b.rng.pick(4) {
+            0 => Vec3::new(t * (hx - 0.2), 0.0, hz - inset),
+            1 => Vec3::new(t * (hx - 0.2), 0.0, -hz + inset),
+            2 => Vec3::new(hx - inset, 0.0, t * (hz - 0.2)),
+            _ => Vec3::new(-hx + inset, 0.0, t * (hz - 0.2)),
+        }
+    };
+    // Moss: low cushions, three or four grown together.
+    for k in 0..9 + b.rng.pick(6) {
+        let at = if k < 3 {
+            Vec3::new(b.rng.s() * (hx - 0.5), 0.0, b.rng.s() * (hz - 0.5))
+        } else {
+            edge(b, b.rng.range(0.03, 0.3))
+        };
+        // In the open deck only where it is damp.
+        if k < 3 && field(at.x, at.z, 2.3, seed) < 0.55 {
+            continue;
+        }
+        for _ in 0..5 + b.rng.pick(6) {
+            let r = b.rng.range(0.02, 0.06);
+            let shade = b.rng.range(0.6, 1.15);
+            b.tinted(Vec3::new(
+                shade,
+                shade * b.rng.range(0.95, 1.1),
+                shade * 0.8,
+            ));
+            b.add(
+                Mat::Moss,
+                &cylinder(r, r * 0.45, b.rng.range(0.016, 0.04), 6),
+                at + Vec3::new(b.rng.s() * 0.11, 0.008, b.rng.s() * 0.11),
+                Quat::from_rotation_y(b.rng.f() * TAU),
+            );
+        }
+    }
+    // Sedge: a tuft of flat blades, the outer ones bent over.
+    for _ in 0..4 + b.rng.pick(5) {
+        let at = edge(b, b.rng.range(0.02, 0.16));
+        let tall = b.rng.range(0.16, 0.42);
+        for _ in 0..7 + b.rng.pick(7) {
+            let h = tall * b.rng.range(0.5, 1.0);
+            let w = b.rng.range(0.008, 0.014);
+            let shade = b.rng.range(0.7, 1.3);
+            // Dead blades among the green.
+            let straw = if b.rng.f() < 0.2 { 1.5 } else { 1.0 };
+            b.tinted(Vec3::new(shade * straw, shade, shade * 0.85));
+            let lean = Quat::from_rotation_y(b.rng.f() * TAU)
+                * Quat::from_rotation_x(b.rng.range(0.05, 0.6));
+            let foot = at + Vec3::new(b.rng.s() * 0.05, 0.0, b.rng.s() * 0.05);
+            b.at(foot, lean, |b| {
+                b.prism(
+                    Mat::Sedge,
+                    &[
+                        Vec2::new(-w, 0.0),
+                        Vec2::new(w, 0.0),
+                        Vec2::new(w * 0.6, h * 0.6),
+                        Vec2::new(0.0, h),
+                        Vec2::new(-w * 0.6, h * 0.6),
+                    ],
+                    0.003,
+                    Vec3::ZERO,
+                    Quat::IDENTITY,
+                );
+            });
+        }
+    }
+    b.plain();
+}
+
 /// A raft: tarred logs on the water, cross bearers, a plank deck in random lengths with a
 /// new plank here and there, a black rim beam with a red band, rope-wound mooring posts at
 /// the corners, algae at the water line and red mooring chains down into the dark
-/// (`p.size` = [x, freeboard, z]).
+/// (`p.size` = [x, freeboard, z]). It is an old raft, its deck weathered, patched and
+/// overgrown ([`old_planks`], [`overgrowth`]), unless [`FRESH`] asks for a new one.
 pub fn raft(p: &KitPiece, b: &mut Builder) {
     let s = p.size();
     let (lx, free, lz) = (s.x, s.y, s.z);
@@ -104,8 +375,12 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
         );
     }
     // The deck: planks across the bearers in random lengths, joints staggered.
+    let fresh = p.flags & FRESH != 0;
+    if !fresh {
+        old_planks(b, lx, lz, p.seed / 25);
+    }
     let pw = 0.24;
-    let rows = (lx / pw).floor() as usize;
+    let rows = if fresh { (lx / pw).floor() as usize } else { 0 };
     for i in 0..rows {
         let x = -hx + pw * (i as f32 + 0.5);
         let mut z = -hz + 0.05 - b.rng.range(0.0, 1.6);
@@ -210,6 +485,9 @@ pub fn raft(p: &KitPiece, b: &mut Builder) {
         }
     }
     b.plain();
+    if !fresh {
+        overgrowth(b, lx, lz, p.seed / 25);
+    }
     // Red mooring chains from two corners down into the water.
     if p.flags & 1 == 0 {
         for (x, z, dx, dz) in [(-hx, -hz, -1.0f32, -1.0f32), (hx, hz, 1.0, 1.0)] {

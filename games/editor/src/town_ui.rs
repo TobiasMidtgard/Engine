@@ -32,8 +32,13 @@ pub const TABS: [(&str, &str, &[&str]); 7] = [
     ),
     (
         "Furnish",
-        "Beds, tables and hearths for indoors; wells, lamp posts and stalls for a square",
-        &[engine_kit::catalog::FURNITURE, engine_kit::catalog::SQUARE],
+        "Beds, tables and hearths for indoors; wells, lamp posts and stalls for a square; \
+         benches, wash tubs, nets, cook stands and shop signs for a lived-in street",
+        &[
+            engine_kit::catalog::FURNITURE,
+            engine_kit::catalog::SQUARE,
+            engine_kit::catalog::STREET,
+        ],
     ),
     (
         "Outdoors",

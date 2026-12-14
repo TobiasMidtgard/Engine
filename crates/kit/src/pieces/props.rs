@@ -12,25 +12,32 @@ use crate::{KitPiece, Style};
 
 /// A bucket of staves and iron hoops standing at `at` (its foot), `r` round.
 pub fn bucket(b: &mut Builder, at: Vec3, r: f32, h: f32) {
+    pail(b, at, r, h, Mat::Planks, 1.0);
+}
+
+/// [`bucket`] in the wood `mat`, `shade` times its colour.
+pub fn pail(b: &mut Builder, at: Vec3, r: f32, h: f32, mat: Mat, shade: f32) {
     let n = 12;
     for i in 0..n {
         let a = TAU * i as f32 / n as f32;
         let rr = r * 0.92;
         b.vary(0.1);
+        b.tint *= shade;
         b.cube_r(
-            Mat::Planks,
+            mat,
             Vec3::new(2.0 * rr * (PI / n as f32).tan() + 0.006, h, 0.03),
             at + Vec3::new(a.cos() * rr, h * 0.5, -a.sin() * rr),
             Quat::from_rotation_y(a + FRAC_PI_2),
         );
     }
-    b.plain();
+    b.tinted(Vec3::splat(shade));
     b.add(
-        Mat::Planks,
+        mat,
         &cylinder(r * 0.88, r * 0.88, 0.03, 12),
         at + Vec3::Y * 0.04,
         Quat::IDENTITY,
     );
+    b.plain();
     for y in [0.12, h - 0.1] {
         b.add(
             Mat::Iron,

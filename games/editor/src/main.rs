@@ -240,6 +240,7 @@ fn main() {
             Some("kit_spans") => shots_kit::kit_spans(dir),
             Some("kit_models") => shots_kit::kit_models(dir),
             Some("kit_wards") => shots_kit::kit_wards(dir),
+            Some("kit_street") => shots_kit::kit_street(dir),
             Some("vantress") => shots_vantress::vantress(dir),
             Some("vantress_rafts") => shots_vantress::rafts(dir),
             Some("vantress_city") => {
