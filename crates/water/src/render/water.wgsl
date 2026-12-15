@@ -136,6 +136,10 @@ var<private> given_sky: f32 = -1.0;
 // elsewhere): the froth boiling at a tannery flume's foot is its liquor's tan, not white
 // (`pour_froth`; set in `fs_body` from `outfalls_at`).
 var<private> foam_dye: vec3<f32> = vec3<f32>(1.0);
+// One duckweed frond's own brightness and the tilt of its domed top (`floating_at`, drawn near
+// in `shade_floating`).
+var<private> frond_lit: f32 = 1.0;
+var<private> frond_tilt: vec2<f32> = vec2<f32>(0.0);
 var<private> given_fog_in: vec3<f32> = vec3<f32>(0.0);
 var<private> given_fog_t: vec3<f32> = vec3<f32>(1.0);
 // The bed seen through running water is the stream's own stones (set by fs_flow), the current
@@ -1068,6 +1072,11 @@ const SUMP_CALM: f32 = 0.8;
 const FLOAT_DRIFT_MS: f32 = 0.03;
 // The weed's fronds (m): a few millimeters, told apart only close up.
 const FROND_M: f32 = 0.006;
+// How much of the water shows between the fronds of a thin mat (half that in a packed one),
+// how domed a frond's top is, and how glossy it is (its sun highlight's Blinn exponent).
+const FROND_GAP: f32 = 0.8;
+const FROND_DOME: f32 = 1.1;
+const FROND_GLOSS: f32 = 160.0;
 // Loose fronds and clumps off a mat's edge, m apart.
 const CLUMP_M: f32 = 0.05;
 // Leaves: one cell (m) a leaf at most.
@@ -1274,12 +1283,23 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         weed = max(weed, rafts * (1.0 - mat));
         // The fronds themselves: each its own green, with the water between them showing
         // through the thin parts.
-        if (pixel < FROND_M * 1.5 && weed > 0.0) {
+        // (Each an oval leaf a little longer than wide, turned its own way, larger and
+        // overlapping where the mat is packed; the dark water shows between them. Each its
+        // own green, and domed, so the sun catches each one: a mat close up glitters.)
+        if (pixel < FROND_M * 3.0 && weed > 0.0) {
             let f = stone_cell(p / FROND_M);
-            let seen = 1.0 - smoothstep(FROND_M * 0.4, FROND_M * 1.5, pixel);
-            let gap = smoothstep(0.44, 0.5, f.d1) * (0.5 - inside * 0.3);
+            // (Only on a mat: over the open water, where a weed of a few percent is drawn as a
+            // faint cast, leaf by leaf it was a grain of glittering dots.)
+            let seen = (1.0 - smoothstep(FROND_M * 0.5, FROND_M * 3.0, pixel)) * smoothstep(0.45, 0.85, weed);
+            let ang = hash12(f.id + vec2<f32>(5.3, 1.1)) * TAU;
+            let ax = vec2<f32>(cos(ang), sin(ang));
+            let el = vec2<f32>(dot(f.off, ax), dot(f.off, vec2<f32>(-ax.y, ax.x)) * mix(1.25, 1.6, hash12(f.id + vec2<f32>(0.7, 8.8))));
+            let r = length(el) / mix(0.4, 0.58, inside);
+            let gap = smoothstep(0.82, 1.0, r) * mix(FROND_GAP, FROND_GAP * 0.45, inside);
             weed *= 1.0 - gap * seen;
             frond = (hash12(f.id) - 0.5) * seen;
+            frond_lit = mix(1.0, mix(0.55, 1.4, hash12(f.id + vec2<f32>(2.2, 4.4))), seen);
+            frond_tilt = smoothstep(0.3, 0.8, inside) * (f.off * FROND_DOME + (vec2<f32>(hash12(f.id + vec2<f32>(9.1, 0.3)), hash12(f.id + vec2<f32>(1.7, 6.2))) - 0.5) * 0.35) * seen;
         }
         // Pushed aside by wakes; the cleared lane's edges are packed.
         let part = smoothstep(0.08, 0.4, churn);
@@ -1611,6 +1631,8 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         // (and from the air its patches: fresh and yellowed where it lies thick, brown where
         // it is thin and sodden)
         weed_alb = mix(weed_alb, mix(WEED_ROT * 0.6, WEED_YELLOW * 1.35, thick), far * FAR_MOTTLE);
+        // (and each frond its own, near)
+        weed_alb *= frond_lit;
         // Leaves of every age: yellow, russet, brown, near black where sodden.
         let age = float_look.z;
         var leaf_alb = mix(mix(vec3<f32>(0.16, 0.11, 0.04), LEAF_ALBEDO, smoothstep(0.0, 0.3, age)), vec3<f32>(0.05, 0.035, 0.02), smoothstep(0.35, 0.9, age));
@@ -1624,7 +1646,18 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         let alb = (weed_alb * weed + SCUM_ALBEDO * lump * scum + leaf_alb * leaf) / max(weed + scum + leaf, 1e-4);
         // A wet waxy sheen: a few percent of what the water mirrors.
         let wet = refl * (0.02 + 0.5 * pow(1.0 - max(dot(nf, v), 0.0), 5.0)) * mix(0.6, 0.2, weed);
-        let stuff = pre_expose(alb * light * INV_PI) + wet;
+        // The fronds' waxy tops catch the sun, each domed its own way: close up a mat glitters
+        // in the sun with a highlight on every leaf.
+        var gloss = vec3<f32>(0.0);
+        // (The mat's own fronds only: the collar packed round a hull or a crate is drawn
+        // from its contact, where a glint per leaf was confetti.)
+        if (dot(frond_tilt, frond_tilt) > 0.0 && floating.x > 0.25) {
+            let nw = normalize(nf + vec3<f32>(frond_tilt.x, 0.0, frond_tilt.y));
+            let h = normalize(l + v);
+            let spec = (FROND_GLOSS + 8.0) / (8.0 * PI) * pow(max(dot(nw, h), 0.0), FROND_GLOSS);
+            gloss = sun_lit * spec * 0.05 * max(dot(nw, l), 0.0) * smoothstep(0.25, 0.7, floating.x) * min(weed, floating.x) / max(cover, 1e-4);
+        }
+        let stuff = pre_expose(alb * light * INV_PI + gloss) + wet;
         color = mix(color, stuff, saturate(cover));
     }
     return color;
