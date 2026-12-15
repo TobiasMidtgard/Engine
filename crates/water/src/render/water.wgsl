@@ -1015,6 +1015,14 @@ const FAR_MOTTLE: f32 = 0.75;
 const FAR_THIN: f32 = 0.85;
 // How far a packed band's edge is torn along the wind into tongues and gaps, m (`floating_at`).
 const MAT_TONGUE_M: f32 = 7.0;
+// A mat's fringe (`floating_at`): how far out of its edge (in the mat field's units) broken-off
+// islets of weed lie, drawn out along the wind, and how much of that band they cover at most.
+const FRINGE_REACH: f32 = 0.16;
+const FRINGE_COVER: f32 = 0.7;
+// Leads: cracks of open water through a mat, where the wind split it or a punt went through.
+// Their half width (m) at the widest, and how far apart they wander (the field's scale, 1/m).
+const LEAD_HALF_M: f32 = 0.9;
+const LEAD_SCALE: f32 = 0.018;
 // How far a sump's films calm the wind's short waves over all of it, at full cover.
 const SUMP_CALM: f32 = 0.8;
 // How far a mat drifts with the wind, m/s.
@@ -1061,6 +1069,11 @@ const POUR_SOFT_M: f32 = 0.02;
 
 // The windrows' field at `a` across the wind and `b` along it (m): its rows run where it is
 // one half.
+// The leads' field (`floating_at`): a lead runs where it crosses its middle.
+fn lead_field(q: vec2<f32>) -> f32 {
+    return value_noise2(TURN_C * q * LEAD_SCALE + vec2<f32>(4.2, 7.7)) * 0.75
+        + value_noise2(TURN_A * q * LEAD_SCALE * 3.3 + vec2<f32>(0.6, 3.9)) * 0.25;
+}
 fn windrow_field(a: f32, b: f32) -> f32 {
     // (Two wobbles: rows a few meters off true over tens of meters, and slow meanders over a
     // hundred or two, so from the air they don't run ruler-straight.)
@@ -1172,6 +1185,36 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
             clump = has * (1.0 - smoothstep(0.2, 0.32, c.d1));
         }
         weed = max(max(mat, streak * 0.95), mix(loose * 0.25, clump, clumps_seen));
+        // Off its edge the mat breaks up: islets of weed torn off it and drawn out along the
+        // wind, thinning out over several meters of water. (Seen from the air an edge cut
+        // clean from the field is a smooth painted outline, a lawn's.)
+        let fringe = smoothstep(mat_th - FRINGE_REACH, mat_th, mat_field) * (1.0 - mat);
+        if (fringe > 0.0) {
+            let isl_n = value_noise2(vec2<f32>(dot(q, wind_dir) * 0.2, dot(q, across) * 0.55) + vec2<f32>(7.3, 2.9)) * 0.7
+                + value_noise2(TURN_C * q * 1.1 + vec2<f32>(0.4, 5.2)) * 0.3 * fine_seen;
+            let isl_th = 1.0 - 0.7 * fringe;
+            let isl_w = max(0.02, pixel * 0.3);
+            let islet = smoothstep(isl_th - isl_w, isl_th + isl_w, isl_n);
+            // (Past a meter a pixel the islets are smaller than it: only how much they cover.)
+            let islet_seen = 1.0 - smoothstep(0.4, 1.5, pixel);
+            weed = max(weed, FRINGE_COVER * mix(fringe * fringe * 0.5, islet, islet_seen));
+        }
+        // Leads: cracks of dark water wandering through the mat, opening and closing along
+        // their length. (Not along a wall, where the weed is packed tight.) How far off a
+        // lead's line a place is (m) comes from the field's slope, so a lead stays a crack of
+        // the same width where the field runs flat.
+        if (inside > 0.0) {
+            let lf = lead_field(q2);
+            let lgx = (lead_field(q2 + vec2<f32>(0.3, 0.0)) - lf) / 0.3;
+            let lgy = (lead_field(q2 + vec2<f32>(0.0, 0.3)) - lf) / 0.3;
+            let off_m = abs(lf - 0.5) / max(length(vec2<f32>(lgx, lgy)), 0.002);
+            let open = smoothstep(0.35, 0.7, value_noise2(q * 0.04 + vec2<f32>(5.1, 8.4)));
+            let half_m = LEAD_HALF_M * (open * 1.3 - 0.3) + (value_noise2(q * 0.6) - 0.5) * 0.3 * fine_seen;
+            let e = max(0.04, pixel * 0.7);
+            let lead = (1.0 - smoothstep(half_m - e, half_m + e, off_m)) * step(0.0, half_m) * inside
+                * (1.0 - smoothstep(0.3, 0.7, at_wall));
+            weed *= 1.0 - lead * 0.92;
+        }
         // Rafts of weed broken off the mats, adrift over the open water (`weed_rafts`): from
         // a boat the open sump is never clear water.
         let rafts = weed_rafts(p, wind_dir, sc.x, pixel);
