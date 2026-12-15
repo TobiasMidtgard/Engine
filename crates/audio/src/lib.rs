@@ -68,6 +68,7 @@ mod output;
 pub mod play;
 pub mod pour;
 pub mod recordings;
+pub mod riding;
 pub mod road;
 pub mod rocket;
 pub mod roof;
@@ -197,6 +198,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<angling::Angling>()
             .init_resource::<dice::DiceTables>()
             .init_resource::<wings::Wings>()
+            .init_resource::<riding::Riders>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -366,6 +368,7 @@ impl Plugin for AudioPlugin {
                         moorings::mooring_sounds,
                         pour::pour_sounds,
                         dice::dice_sounds,
+                        riding::riding_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -679,6 +682,8 @@ pub struct AudioSettings {
     pub dice: bool,
     /// Wild birds' wings: flocks going up, beats flying past, landings (`wings.rs`).
     pub wings: bool,
+    /// Riding: mounting, dismounting, the tack each stride, the rider's whistle (`riding.rs`).
+    pub riding: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -786,6 +791,7 @@ impl Default for AudioSettings {
             angling: true,
             dice: true,
             wings: true,
+            riding: true,
             pours: true,
             shots: true,
             combat: true,

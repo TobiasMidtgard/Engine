@@ -1,0 +1,490 @@
+{
+ "_about": "Riding takes (engine_audio::riding): saddle_creak, tack_jingle, mount, finger_whistle. Cut by scratchpad ride/cut_riding.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "saddle_creak",
+   "calls": [
+    "saddle_creak"
+   ],
+   "file": "audio/foley/riding/lewisemmott5_saddle_creak_732163.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.16,
+     "end": 1.66,
+     "rms": 0.06432
+    },
+    {
+     "start": 2.72,
+     "end": 3.22,
+     "rms": 0.09761
+    },
+    {
+     "start": 4.56,
+     "end": 5.06,
+     "rms": 0.04501
+    },
+    {
+     "start": 6.18,
+     "end": 6.68,
+     "rms": 0.08012
+    },
+    {
+     "start": 6.86,
+     "end": 7.36,
+     "rms": 0.043
+    },
+    {
+     "start": 7.56,
+     "end": 8.06,
+     "rms": 0.04863
+    },
+    {
+     "start": 8.66,
+     "end": 9.16,
+     "rms": 0.07385
+    },
+    {
+     "start": 12.68,
+     "end": 13.18,
+     "rms": 0.02373
+    },
+    {
+     "start": 13.94,
+     "end": 14.44,
+     "rms": 0.06247
+    },
+    {
+     "start": 17.16,
+     "end": 17.66,
+     "rms": 0.09824
+    }
+   ]
+  },
+  {
+   "species": "saddle_creak",
+   "calls": [
+    "saddle_creak"
+   ],
+   "file": "audio/foley/riding/ienba_saddle_creak_536187.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 1.04,
+     "end": 1.54,
+     "rms": 0.00521
+    },
+    {
+     "start": 2.1,
+     "end": 2.6,
+     "rms": 0.00582
+    },
+    {
+     "start": 2.68,
+     "end": 3.18,
+     "rms": 0.00442
+    },
+    {
+     "start": 3.48,
+     "end": 3.98,
+     "rms": 0.00142
+    },
+    {
+     "start": 6.62,
+     "end": 7.12,
+     "rms": 0.00513
+    },
+    {
+     "start": 7.54,
+     "end": 8.04,
+     "rms": 0.00603
+    },
+    {
+     "start": 8.16,
+     "end": 8.66,
+     "rms": 0.00844
+    }
+   ]
+  },
+  {
+   "species": "tack_jingle",
+   "calls": [
+    "tack_jingle"
+   ],
+   "file": "audio/foley/riding/craigsmith_tack_jingle_481830.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 7.3,
+     "end": 7.8,
+     "rms": 0.05972
+    },
+    {
+     "start": 7.88,
+     "end": 8.38,
+     "rms": 0.05512
+    },
+    {
+     "start": 14.46,
+     "end": 14.96,
+     "rms": 0.03615
+    },
+    {
+     "start": 26.42,
+     "end": 26.92,
+     "rms": 0.03609
+    },
+    {
+     "start": 31.24,
+     "end": 31.74,
+     "rms": 0.05152
+    },
+    {
+     "start": 32.46,
+     "end": 32.96,
+     "rms": 0.05345
+    },
+    {
+     "start": 33.04,
+     "end": 33.54,
+     "rms": 0.04211
+    },
+    {
+     "start": 33.62,
+     "end": 34.12,
+     "rms": 0.04403
+    },
+    {
+     "start": 34.28,
+     "end": 34.78,
+     "rms": 0.05584
+    },
+    {
+     "start": 35.52,
+     "end": 36.02,
+     "rms": 0.05195
+    },
+    {
+     "start": 36.02,
+     "end": 36.52,
+     "rms": 0.05676
+    },
+    {
+     "start": 37.38,
+     "end": 37.88,
+     "rms": 0.0685
+    }
+   ]
+  },
+  {
+   "species": "tack_jingle",
+   "calls": [
+    "tack_jingle"
+   ],
+   "file": "audio/foley/riding/duckduckpony_tack_jingle_204022.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.7,
+     "end": 1.2,
+     "rms": 0.01992
+    },
+    {
+     "start": 1.2,
+     "end": 1.7,
+     "rms": 0.01758
+    },
+    {
+     "start": 2.72,
+     "end": 3.22,
+     "rms": 0.02974
+    },
+    {
+     "start": 3.46,
+     "end": 3.96,
+     "rms": 0.0208
+    },
+    {
+     "start": 4.64,
+     "end": 5.14,
+     "rms": 0.01413
+    },
+    {
+     "start": 5.42,
+     "end": 5.92,
+     "rms": 0.02061
+    },
+    {
+     "start": 6.3,
+     "end": 6.8,
+     "rms": 0.01733
+    },
+    {
+     "start": 9.68,
+     "end": 10.18,
+     "rms": 0.01689
+    },
+    {
+     "start": 10.78,
+     "end": 11.28,
+     "rms": 0.02728
+    },
+    {
+     "start": 11.48,
+     "end": 11.98,
+     "rms": 0.01346
+    }
+   ]
+  },
+  {
+   "species": "tack_jingle",
+   "calls": [
+    "tack_jingle"
+   ],
+   "file": "audio/foley/riding/duckduckpony_tack_jingle_204023.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 1.38,
+     "end": 1.88,
+     "rms": 0.02318
+    },
+    {
+     "start": 2.24,
+     "end": 2.74,
+     "rms": 0.04707
+    },
+    {
+     "start": 3.74,
+     "end": 4.24,
+     "rms": 0.01337
+    },
+    {
+     "start": 4.76,
+     "end": 5.26,
+     "rms": 0.02907
+    },
+    {
+     "start": 5.74,
+     "end": 6.24,
+     "rms": 0.03332
+    },
+    {
+     "start": 6.98,
+     "end": 7.48,
+     "rms": 0.02176
+    },
+    {
+     "start": 8.04,
+     "end": 8.54,
+     "rms": 0.0123
+    },
+    {
+     "start": 9.88,
+     "end": 10.38,
+     "rms": 0.01083
+    }
+   ]
+  },
+  {
+   "species": "tack_jingle",
+   "calls": [
+    "tack_jingle"
+   ],
+   "file": "audio/foley/riding/semccab_tack_jingle_154355.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 1.42,
+     "end": 1.92,
+     "rms": 0.00159
+    },
+    {
+     "start": 2.08,
+     "end": 2.58,
+     "rms": 0.00272
+    },
+    {
+     "start": 3.5,
+     "end": 4.0,
+     "rms": 0.00378
+    },
+    {
+     "start": 5.32,
+     "end": 5.82,
+     "rms": 0.00628
+    }
+   ]
+  },
+  {
+   "species": "mount",
+   "calls": [
+    "mount"
+   ],
+   "file": "audio/foley/riding/craigsmith_mount_481831.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.72,
+     "end": 2.52,
+     "rms": 0.03874
+    },
+    {
+     "start": 2.94,
+     "end": 3.74,
+     "rms": 0.05244
+    }
+   ]
+  },
+  {
+   "species": "mount",
+   "calls": [
+    "mount"
+   ],
+   "file": "audio/foley/riding/kinoton_mount_397847.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 40.06,
+     "end": 40.86,
+     "rms": 0.01159
+    },
+    {
+     "start": 44.26,
+     "end": 45.06,
+     "rms": 0.00764
+    },
+    {
+     "start": 48.54,
+     "end": 49.34,
+     "rms": 0.01864
+    },
+    {
+     "start": 52.9,
+     "end": 53.7,
+     "rms": 0.00822
+    },
+    {
+     "start": 58.94,
+     "end": 59.74,
+     "rms": 0.02507
+    },
+    {
+     "start": 63.62,
+     "end": 64.42,
+     "rms": 0.03412
+    }
+   ]
+  },
+  {
+   "species": "finger_whistle",
+   "calls": [
+    "finger_whistle"
+   ],
+   "file": "audio/foley/riding/mael46_finger_whistle_551960.ogg",
+   "highpass_hz": 400.0,
+   "cuts": [
+    {
+     "start": 0.67,
+     "end": 1.45,
+     "rms": 0.08448
+    },
+    {
+     "start": 2.37,
+     "end": 3.65,
+     "rms": 0.07002
+    },
+    {
+     "start": 4.62,
+     "end": 5.65,
+     "rms": 0.06337
+    },
+    {
+     "start": 6.52,
+     "end": 7.4,
+     "rms": 0.06122
+    },
+    {
+     "start": 8.92,
+     "end": 10.05,
+     "rms": 0.09145
+    },
+    {
+     "start": 12.77,
+     "end": 13.6,
+     "rms": 0.05646
+    },
+    {
+     "start": 15.12,
+     "end": 16.3,
+     "rms": 0.06428
+    },
+    {
+     "start": 17.42,
+     "end": 18.4,
+     "rms": 0.06279
+    },
+    {
+     "start": 19.62,
+     "end": 20.8,
+     "rms": 0.06278
+    },
+    {
+     "start": 21.87,
+     "end": 22.7,
+     "rms": 0.04861
+    }
+   ]
+  },
+  {
+   "species": "finger_whistle",
+   "calls": [
+    "finger_whistle"
+   ],
+   "file": "audio/foley/riding/jbond_finger_whistle_132294.ogg",
+   "highpass_hz": 400.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.1,
+     "rms": 0.08409
+    }
+   ]
+  },
+  {
+   "species": "finger_whistle",
+   "calls": [
+    "finger_whistle"
+   ],
+   "file": "audio/foley/riding/splicesound_finger_whistle_188221.ogg",
+   "highpass_hz": 400.0,
+   "cuts": [
+    {
+     "start": 0.12,
+     "end": 0.8,
+     "rms": 0.04329
+    },
+    {
+     "start": 1.92,
+     "end": 2.9,
+     "rms": 0.01887
+    },
+    {
+     "start": 7.22,
+     "end": 7.9,
+     "rms": 0.05877
+    },
+    {
+     "start": 8.57,
+     "end": 9.3,
+     "rms": 0.06452
+    },
+    {
+     "start": 10.12,
+     "end": 10.75,
+     "rms": 0.04543
+    }
+   ]
+  }
+ ]
+}

@@ -5575,3 +5575,34 @@ fn a_flock_going_up_near_is_heard_once_and_a_far_heron_not() {
     }
     assert_eq!(heard, ["wings.up.small"]);
 }
+
+#[test]
+fn a_mount_near_and_a_whistle_far_are_heard_and_a_far_dismount_not() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(2.0, 0.0, -3.0)).id();
+    let whistler = app.world.spawn(Transform::from_xyz(0.0, 0.0, -100.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -300.0)).id();
+    app.update();
+    for (who, name) in [(near, "mount"), (whistler, "whistle"), (far, "dismount")] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+    }
+    let mut heard = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("riding"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    heard.sort();
+    assert_eq!(heard, ["riding.mount", "riding.whistle"]);
+}
