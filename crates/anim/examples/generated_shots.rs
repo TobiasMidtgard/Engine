@@ -7257,7 +7257,9 @@ fn riders(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                 &mut s,
                 rider,
                 RIDE_TURN,
-                (turn_now / 28.0).clamp(-1.0, 1.0) as f32,
+                // `turn_now` is degrees a second to the left; `ride_turn` is −1 for a left
+                // turn.
+                (-turn_now / 28.0).clamp(-1.0, 1.0) as f32,
             );
         }
         // The saddle on the horse's back, under the seat, turned with the body.
