@@ -3850,6 +3850,10 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "bones" => crate::bones::info(w, b.as_deref().unwrap_or_default(), ent, &text),
                     // The healer's hands and the beast (sick.rs): story_info("sick", owner, what).
                     "sick" => crate::sick::info(w, b.as_deref().unwrap_or_default(), ent, &text),
+                    // Wounds before the reeve, wear at the anvil (wounds.rs).
+                    "wounds" => {
+                        crate::wounds::info(w, b.as_deref().unwrap_or_default(), ent, &text)
+                    }
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3914,6 +3918,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::fish::step(world);
     crate::bones::step(world);
     crate::sick::step(world);
+    crate::wounds::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

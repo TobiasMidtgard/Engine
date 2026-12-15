@@ -925,6 +925,47 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "would leave a healer to starve",
             ],
         ),
+        // Wounds before the reeve (Round 64, wounds.rs): in mercy for blood drawn in a fray,
+        // for a maiming, and what the court laid on them never paid.
+        "drew_blood" => (
+            -1,
+            vec![
+                "was in mercy at the cross for drawing blood in a fray, {when}",
+                "drew blood in a fray",
+                "{hard}",
+            ],
+            vec![
+                "is quick to draw blood",
+                "drew blood at the market and paid for it",
+                "would knife you over a word",
+            ],
+        ),
+        "maimed" => (
+            -2,
+            vec![
+                "was in mercy at the cross for maiming someone in a fray, {when}",
+                "maimed someone in a fray",
+                "{hard}",
+            ],
+            vec![
+                "took a hand off a neighbour",
+                "maims for the sport of it",
+                "would leave you a cripple for a look",
+            ],
+        ),
+        "owes_bot" => (
+            -1,
+            vec![
+                "never paid what the court laid on them for a wound they gave {what}, {when}",
+                "won't pay for the wounds they give",
+                "{hard}",
+            ],
+            vec![
+                "won't pay for the wounds they give",
+                "cut a neighbour and left them the healer's bill",
+                "would cut you and send you the bill",
+            ],
+        ),
         "receiving" => (
             -1,
             vec![

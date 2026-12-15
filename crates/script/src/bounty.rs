@@ -582,6 +582,9 @@ pub fn step(world: &mut World) {
                     }
                 ));
             }
+            // Answering a blow is no assault: the court hears the fray (wounds.rs).
+            "witnessed" | "hue" | "accost"
+                if ev.item == "assault" && crate::wounds::answering(world).is_some() => {}
             "witnessed" | "hue" => charge(world, &ev, me),
             "recognised" => recognised(world, &ev, me),
             // Being walked to the lockup, they are held already.

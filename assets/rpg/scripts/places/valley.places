@@ -43,6 +43,10 @@
 // tavern (common water), who buys fish (the tavern), Perrin's stick of eels owed the reeve by
 // the rest day, and the kiddle Perrin staked across the river (at the bank, a STAND-IN
 // POSITION).
+// `wounds` (wounds.rs Round 64, STAND-IN): Una Vell swears to wounds at the noon court at the
+// cross before Aldous Penn; a striker the court holds waits at Halfbell's lockup with Corran
+// Pike; the healer's binding, a day's wage, the bloodwite, a blow without blood and the
+// pledge, in chits; Garr Holm mends gear at the smithy.
 // (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.
 // A one-line object elsewhere that carries a place's id is read as that place's line: the
 // chase, whose id is its wood's, is two lines.)
@@ -227,6 +231,13 @@
     "court": "village.cross", "reeve": "Aldous Penn", "crier": "Fenwick Marsh", "watch": ["Edda Brand", "Harl Brand"],
     "beasts": ["young_werebeast", "clan_hunter", "pack_speakers_champion"],
     "penny": 1, "silence": 20, "hunt_nights": 3
+  },
+  "wounds": {
+    "healer": "Una Vell", "court": "village.cross", "reeve": "Aldous Penn", "watch": "Corran Pike", "hold": "halfbell.lockup",
+    "bind": 3, "day_wage": 2, "bloodwite": 5, "struck": 2, "pledge": 30,
+    "smiths": [
+      { "who": "Garr Holm", "place": "westend.smithy" }
+    ]
   },
   "strangers": {
     "locals": ["valley_hand"],

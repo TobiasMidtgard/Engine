@@ -1,0 +1,35 @@
+{
+  "id": "who_struck_first",
+  "title": "Who Struck First",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Lincolnshire, 1287: Robert Saleman said Hugh de Mixerton gave him a great wound in the arm; the jury found Robert struck first, but that Hugh could have got away without his dagger. The justices viewed the wound, and both paid a mark (research §69). The player took a wound from a named hand to the reeve (wounds.rs, Round 64).",
+  "start_on": { "event": "wounds_complained" },
+  "repeat": { "after_hours": 24 },
+  "roles": [
+    { "id": "other", "event": "other" }
+  ],
+  "from_game": {
+    "wounds_heard": "wounds.rs: the noon court heard the fray",
+    "wounds_dropped": "wounds.rs: the player missed the court twice, and it lies"
+  },
+  "start": "to_court",
+  "stages": [
+    {
+      "id": "to_court",
+      "log": "STAND-IN. {other} drew my blood, and I've taken it to the reeve. The court sits at noon at the market cross, and the healer swears to the wounds. The court will ask who struck first.",
+      "objectives": [
+        { "text": "Be at the market cross at noon", "at": "village.cross", "done_when": "($wounds_heard or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "heard", "when": "($wounds_heard or \"\") != \"\"" },
+        { "to": "let_lie", "when": "($wounds_dropped or \"\") != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "heard", "complete": true, "log": "STAND-IN. The court heard it. The healer swore to every wound, and the reeve said who struck first and what each side owes.", "position": [420, -60] },
+    { "id": "let_lie", "fail": true, "log": "STAND-IN. I didn't come to the court, twice. The reeve let it lie.", "position": [420, 60] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

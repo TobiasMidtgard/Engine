@@ -24157,3 +24157,779 @@ fn a_sleeper_fed_on_wakes_with_two_marks_and_goes_to_the_healer() {
     app.update_n(3);
     assert_eq!(quest(&mut app, "two_marks")["state"], "failed");
 }
+
+// ------------------------------------------------------------------ wounds and the anvil (R64)
+
+fn wounds_town() -> LawTown {
+    let mut t = sick_town();
+    t._folder.write(
+        "dialogue/shared/wounds.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/wounds.yarn"),
+    );
+    for (path, text) in [
+        (
+            "quests/who_struck_first.quest",
+            include_str!("../../../assets/rpg/scripts/quests/who_struck_first.quest"),
+        ),
+        (
+            "quests/the_leechs_fee.quest",
+            include_str!("../../../assets/rpg/scripts/quests/the_leechs_fee.quest"),
+        ),
+        (
+            "quests/out_of_danger.quest",
+            include_str!("../../../assets/rpg/scripts/quests/out_of_danger.quest"),
+        ),
+        (
+            "quests/at_the_anvil.quest",
+            include_str!("../../../assets/rpg/scripts/quests/at_the_anvil.quest"),
+        ),
+    ] {
+        t._folder.write(path, text);
+    }
+    t._folder.write(
+        "places/wounds.places",
+        r#"{
+  "places": [
+    { "id": "westend.smithy", "name": "the smithy", "kind": "smithy", "region": "Brookfield", "at": [-62, 0, 56], "radius": 4 }
+  ],
+  "wounds": {
+    "healer": "Una Vell", "court": "village.cross", "reeve": "Aldous Penn", "watch": "Corran Pike", "hold": "halfbell.lockup",
+    "bind": 3, "day_wage": 2, "bloodwite": 5, "struck": 2, "pledge": 30,
+    "smiths": [ { "who": "Garr Holm", "place": "westend.smithy" } ]
+  }
+}"#,
+    );
+    for (name, at, home) in [
+        ("Ewan Dray", [-34.0, 0.0, 22.0], "halfbell.bunks"),
+        ("Garr Holm", [-62.0, 0.0, 57.0], "westend.holm"),
+    ] {
+        if crate::story::named(&mut t.app.world, name).is_none() {
+            t.app.world.spawn((
+                Name::new(name),
+                Transform::from_xyz(at[0], at[1], at[2]),
+                crate::quest_world::Talk::default(),
+                Resident { home: home.into() },
+            ));
+        }
+    }
+    if !t
+        .app
+        .world
+        .contains_resource::<bevy_ecs::message::Messages<engine_world::DamageEvent>>()
+    {
+        t.app.add_message::<engine_world::DamageEvent>();
+    }
+    t.app.update_n(20);
+    t
+}
+
+fn hurt_zone(zone: &str, state: &str, how: &str, by: &str, wound: f64, bleeding: f64) -> Value {
+    json!({"zone": zone, "state": state, "how": how, "by": by, "wound": wound,
+           "bleeding": bleeding, "locked": zone.ends_with("knee") && state == "crippled",
+           "dressed": false, "severed": state == "severed", "does": ""})
+}
+
+fn test_healer_price(zones: &Value) -> u64 {
+    let w: f64 = zones
+        .as_array()
+        .map(|z| {
+            z.iter()
+                .filter(|x| x["state"] != "severed")
+                .map(|x| x["wound"].as_f64().unwrap_or(0.0))
+                .sum()
+        })
+        .unwrap_or(0.0);
+    if w > 0.005 {
+        ((w * 100.0).round() as u64).max(10)
+    } else {
+        0
+    }
+}
+
+/// The RPG's wounds and wear as the story asks them (engine_rpg::wounds' `rpg.wounds`,
+/// `rpg.treat`, `rpg.repair`, standing in), with `rpg.describe`, `rpg.pay` and `rpg.give`: the
+/// player is "Player" in `zones`.
+fn stand_in_wounds(app: &mut App, chits: u64) -> Arc<std::sync::Mutex<Value>> {
+    let m = Arc::new(std::sync::Mutex::new(json!({
+        "chits": chits, "zones": {}, "scars": [], "gear": [], "stacks": [], "paid": [],
+        "given": 0, "mended": [], "repaired": [], "bound": 0
+    })));
+    {
+        let m = m.clone();
+        app.register_api("rpg.wounds", "test", "{}", move |_, args| {
+            let s = m.lock().unwrap();
+            let who = args["who"].as_str().unwrap_or("Player");
+            let zones = s["zones"].get(who).cloned().unwrap_or(json!([]));
+            let scars = if who == "Player" {
+                s["scars"].clone()
+            } else {
+                json!([])
+            };
+            Ok(
+                json!({"zones": zones, "scars": scars, "gear": s["gear"].clone(),
+                      "healer_price": test_healer_price(&zones)}),
+            )
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.treat", "test", "{}", move |_, args| {
+            let mut s = m.lock().unwrap();
+            let who = args["who"].as_str().unwrap_or("Player").to_string();
+            let zones = s["zones"].get(&who).cloned().unwrap_or(json!([]));
+            let kept: Vec<Value> = zones
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|z| z["state"] == "severed")
+                .cloned()
+                .collect();
+            match args["how"].as_str().unwrap_or_default() {
+                "bandage" => {
+                    let dressed: Vec<Value> = zones
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|z| {
+                            let mut z = z.clone();
+                            z["dressed"] = json!(true);
+                            z
+                        })
+                        .collect();
+                    s["zones"][&who] = json!(dressed);
+                    let b = s["bound"].as_u64().unwrap() + 1;
+                    s["bound"] = json!(b);
+                    Ok(json!({"ok": true}))
+                }
+                "mend" => {
+                    s["zones"][&who] = json!(kept);
+                    s["mended"].as_array_mut().unwrap().push(json!(who));
+                    Ok(json!({"ok": true}))
+                }
+                "healer" => {
+                    let scars = s["scars"].as_array().unwrap().len() as u64;
+                    let with_scars = args["scars"] == true;
+                    let price = test_healer_price(&zones) + if with_scars { scars * 50 } else { 0 };
+                    let have = s["chits"].as_u64().unwrap();
+                    if args["ask"] == true {
+                        return Ok(json!({"ok": true, "asked": true,
+                            "price": test_healer_price(&zones), "have": have,
+                            "scars": scars, "severed": []}));
+                    }
+                    if have < price {
+                        return Ok(json!({"ok": false, "why": format!("{price} chits, and you have {have}")}));
+                    }
+                    s["chits"] = json!(have - price);
+                    s["zones"][&who] = json!(kept);
+                    if with_scars {
+                        s["scars"] = json!([]);
+                    }
+                    s["paid"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(json!({"to": args["healer"], "amount": price}));
+                    Ok(json!({"ok": true, "price": price}))
+                }
+                other => Err(format!("no {other}")),
+            }
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.repair", "test", "{}", move |_, args| {
+            let mut s = m.lock().unwrap();
+            let item = args["item"].as_str().unwrap_or_default().to_string();
+            let value = s["stacks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|x| x["item"] == item.as_str())
+                .and_then(|x| x["value_chits"].as_f64())
+                .unwrap_or(0.0);
+            let price = ((value * 0.1).ceil() as u64).max(1);
+            let have = s["chits"].as_u64().unwrap();
+            if have < price {
+                return Ok(
+                    json!({"ok": false, "why": format!("{price} chits, and you have {have}")}),
+                );
+            }
+            s["chits"] = json!(have - price);
+            for g in s["gear"].as_array_mut().unwrap() {
+                if g["item"] == item.as_str() {
+                    g["condition"] = json!(1.0);
+                }
+            }
+            s["repaired"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!({"item": item, "smith": args["smith"], "price": price}));
+            Ok(json!({"ok": true, "price": price, "condition": 1.0}))
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.describe", "test", "{}", move |_, _| {
+            let s = m.lock().unwrap();
+            Ok(json!({"belongings": {"chits": s["chits"].clone(), "stacks": s["stacks"].clone()}}))
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.pay", "test", "{}", move |_, args| {
+            let mut s = m.lock().unwrap();
+            let have = s["chits"].as_u64().unwrap();
+            let want = args["amount"].as_u64().unwrap_or(0);
+            if want > have {
+                return Ok(json!({"ok": false, "why": "You haven't the chits."}));
+            }
+            s["chits"] = json!(have - want);
+            s["paid"].as_array_mut().unwrap().push(args.clone());
+            Ok(json!({"ok": true}))
+        });
+    }
+    {
+        let m = m.clone();
+        app.register_api("rpg.give", "test", "{}", move |_, args| {
+            let mut s = m.lock().unwrap();
+            if args["item"] == "chit" {
+                let n = args["count"].as_u64().unwrap_or(1);
+                let c = s["chits"].as_u64().unwrap() + n;
+                s["chits"] = json!(c);
+                let g = s["given"].as_u64().unwrap() + n;
+                s["given"] = json!(g);
+            }
+            Ok(json!({"ok": true}))
+        });
+    }
+    m
+}
+
+fn wounds(app: &mut App, args: Value) -> Value {
+    call_api(&mut app.world, "story.wounds", args).unwrap()
+}
+
+/// A blow in a fray, as the RPG's combat writes it (engine_world's DamageEvent).
+fn fray_blow(app: &mut App, from: &str, to: &str) {
+    let f = crate::story::named(&mut app.world, from).unwrap();
+    let t = crate::story::named(&mut app.world, to).unwrap();
+    app.world.write_message(engine_world::DamageEvent {
+        target: t,
+        amount: 8.0,
+        kind: engine_world::DamageKind::Slash,
+        point: DVec3::ZERO,
+        impulse: Vec3::ZERO,
+        source: Some(f),
+    });
+    app.update_n(2);
+}
+
+/// Talks with `owner` from `node` of wounds.yarn up to its options or its end.
+fn wounds_talk(app: &mut App, owner: &str, node: &str) -> (Vec<String>, Vec<String>) {
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/wounds.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    for _ in 0..300 {
+        app.update_n(1);
+        let now = story_now(app);
+        if now.is_null() || now["waiting"] == "options" {
+            break;
+        }
+    }
+    app.update_n(2);
+    let options = story_now(app)["options"]
+        .as_array()
+        .map(|o| {
+            o.iter()
+                .map(|x| x.as_str().unwrap_or_default().to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+    (said(app), options)
+}
+
+fn heard_say(barks: &[(String, String)], who: &str, start: &str) -> bool {
+    barks.iter().any(|(s, t)| s == who && t.starts_with(start))
+}
+
+/// "I'm hurt." The healer names each wound, worst first, and whose work it was, binds the
+/// bleeding for three chits and closes the lot for the RPG's price; old scars come off for
+/// fifty each.
+#[test]
+fn the_healer_names_each_wound_and_whose_it_was_binds_the_bleeding_and_closes_them() {
+    let LawTown {
+        mut app, _folder, ..
+    } = wounds_town();
+    let _c = stand_in_chase(&mut app);
+    let m = stand_in_wounds(&mut app, 120);
+    m.lock().unwrap()["zones"]["Player"] = json!([
+        hurt_zone("right forearm", "injured", "cut", "Ewan Dray", 0.35, 0.4),
+        hurt_zone("left knee", "crippled", "blow", "Ewan Dray", 0.55, 0.0)
+    ]);
+    m.lock().unwrap()["scars"] =
+        json!([{"zone": "head", "what": "A wolf's bite", "text": "A wolf's bite on the head"}]);
+    night_at(&mut app, 10.0);
+    let (_, topics) = greeting(&mut app, "Una Vell");
+    assert!(topics.iter().any(|t| t == "I'm hurt."), "{topics:?}");
+    let (lines, options) = wounds_talk(&mut app, "Una Vell", "WoundsLook");
+    assert!(
+        has_line(
+            &lines,
+            "A smashed left knee, the joint locked; and a cut in your right forearm, still bleeding."
+        ),
+        "{lines:?}"
+    );
+    assert!(has_line(&lines, "That's Ewan Dray's work."), "{lines:?}");
+    assert!(
+        has_line(&lines, "To close the lot so it leaves no mark: 90 chits."),
+        "{lines:?}"
+    );
+    assert!(
+        options.iter().any(|o| o == "Bind the bleeding. (3 chits)"),
+        "{options:?}"
+    );
+    assert!(
+        !options
+            .iter()
+            .any(|o| o == "And the old scars too. (140 chits)"),
+        "120 chits won't pay 140: {options:?}"
+    );
+    let lines = word_choose(&mut app, "Bind the bleeding.", None);
+    assert!(has_line(&lines, "There. Clean linen"), "{lines:?}");
+    {
+        let s = m.lock().unwrap();
+        assert_eq!(s["chits"], 117, "{s}");
+        assert_eq!(s["bound"], 1, "{s}");
+    }
+    assert_eq!(fact(&app, "wounds_bound"), json!("Una Vell"));
+    // Bound: nothing bleeds now, and closing it costs the same.
+    let (_, options) = wounds_talk(&mut app, "Una Vell", "WoundsLook");
+    assert!(
+        !options.iter().any(|o| o.starts_with("Bind")),
+        "{options:?}"
+    );
+    let lines = word_choose(&mut app, "Close them. (90 chits)", None);
+    assert!(has_line(&lines, "Bite on this."), "{lines:?}");
+    assert_eq!(m.lock().unwrap()["chits"], 27);
+    assert_eq!(fact(&app, "wounds_closed"), json!(90));
+    // Only the scar left: it comes off for fifty.
+    m.lock().unwrap()["chits"] = json!(60);
+    let (lines, options) = wounds_talk(&mut app, "Una Vell", "WoundsLook");
+    assert!(
+        has_line(
+            &lines,
+            "Nothing open on you. Only old marks. A wolf's bite on the head."
+        ),
+        "{lines:?}"
+    );
+    assert!(
+        options.iter().any(|o| o == "Take them off. (50 chits)"),
+        "{options:?}"
+    );
+    word_choose(&mut app, "Take them off.", None);
+    assert_eq!(m.lock().unwrap()["chits"], 10);
+    assert_eq!(m.lock().unwrap()["scars"], json!([]));
+}
+
+/// Lincolnshire, 1287, the other way: Ewan Dray struck first and drew blood, and the player
+/// only gave back a bruise. Ewan lets it lie; the player takes it to the reeve; at noon Una
+/// Vell swears to the wounds for no fee, and the reeve has Ewan pay the bot, the healer and
+/// the days lost, in mercy for the blood. The player isn't out of danger (the knee), so Ewan
+/// is held at the lockup until Una closes the wounds and swears so at the next noon.
+#[test]
+fn struck_first_by_a_neighbour_the_court_has_them_pay_and_holds_them_till_out_of_danger() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = wounds_town();
+    let _c = stand_in_chase(&mut app);
+    let m = stand_in_wounds(&mut app, 0);
+    night_at(&mut app, 8.0);
+    let _ = wounds(&mut app, json!({"act": "quiet", "quiet": false}));
+    fray_blow(&mut app, "Ewan Dray", "Player");
+    let st = wounds(&mut app, json!({}));
+    assert_eq!(st["frays"][0]["first"], "Ewan Dray", "{st}");
+    m.lock().unwrap()["zones"]["Player"] = json!([
+        hurt_zone("right forearm", "injured", "cut", "Ewan Dray", 0.35, 0.4),
+        hurt_zone("left knee", "crippled", "blow", "Ewan Dray", 0.55, 0.0)
+    ]);
+    fray_blow(&mut app, "Player", "Ewan Dray");
+    m.lock().unwrap()["zones"]["Ewan Dray"] =
+        json!([hurt_zone("left upper arm", "injured", "blow", "", 0.3, 0.0)]);
+    let _ = wounds(&mut app, json!({"act": "close_fray"}));
+    let barks = said_for(&mut app, 60);
+    assert!(
+        heard_say(&barks, "Ewan Dray", "All right!") || heard_say(&barks, "Ewan Dray", "Enough."),
+        "{barks:?}"
+    );
+    let st = wounds(&mut app, json!({}));
+    assert_eq!(st["frays"][0]["let_lie"], true, "{st}");
+    assert_eq!(st["frays"][0]["on_me"].as_array().unwrap().len(), 2, "{st}");
+    // The reeve takes the complaint.
+    let (_, topics) = greeting(&mut app, "Aldous Penn");
+    assert!(
+        topics.iter().any(|t| t == "Ewan Dray drew my blood."),
+        "{topics:?}"
+    );
+    let _ = wounds_talk(&mut app, "Aldous Penn", "WoundsComplain");
+    let lines = word_choose(&mut app, "Take it to the court.", None);
+    assert!(has_line(&lines, "Noon today, at the cross."), "{lines:?}");
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "who_struck_first"), "to_court");
+    // Noon at the cross.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-33.0, 0.0, 21.0));
+    night_at(&mut app, 12.0);
+    let barks = said_for(&mut app, 900);
+    assert!(
+        heard_say(
+            &barks,
+            "Aldous Penn",
+            "The court sits. You say Ewan Dray drew your blood"
+        ),
+        "{barks:?}"
+    );
+    assert!(
+        barks.iter().any(|(s, t)| s == "Una Vell"
+            && t.starts_with("On my oath, and for no fee: ")
+            && t.contains("has a smashed left knee")
+            && t.ends_with("Not out of danger yet.")),
+        "{barks:?}"
+    );
+    assert!(
+        heard_say(
+            &barks,
+            "Aldous Penn",
+            "Ewan Dray struck first and drew blood: in mercy, 5 chits. To you: 11 for the wounds, 90 for the healer, 6 for three days lost."
+        ),
+        "{barks:?}"
+    );
+    assert!(
+        heard_say(
+            &barks,
+            "Aldous Penn",
+            "Ewan Dray is held at Halfbell's lockup until Una Vell swears you out of danger."
+        ),
+        "{barks:?}"
+    );
+    assert_eq!(m.lock().unwrap()["chits"], 107);
+    assert_eq!(stage(&mut app, "who_struck_first"), "completed");
+    assert_eq!(stage(&mut app, "out_of_danger"), "held");
+    // Closed by Una, and sworn out of danger the next noon: Ewan goes home.
+    night_at(&mut app, 15.0);
+    let _ = wounds_talk(&mut app, "Una Vell", "WoundsLook");
+    word_choose(&mut app, "Close them.", None);
+    assert_eq!(m.lock().unwrap()["chits"], 17);
+    night_at(&mut app, 12.0);
+    let barks = said_for(&mut app, 300);
+    assert!(
+        heard_say(&barks, "Una Vell", "On my oath: ")
+            && heard_say(&barks, "Aldous Penn", "Then Ewan Dray goes home."),
+        "{barks:?}"
+    );
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "out_of_danger"), "completed");
+}
+
+/// Answering a blow is no assault: the hue the villagers raise on the player for a fray Ewan Dray
+/// started is let be (a `settled` story event, item `fray`) and the watch charges nothing; a
+/// blow the player strikes first at someone else is charged as before.
+#[test]
+fn answering_a_blow_is_no_assault_the_hue_on_it_is_let_be() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        merchant,
+        ..
+    } = wounds_town();
+    let _m = stand_in_wounds(&mut app, 0);
+    night_at(&mut app, 8.0);
+    let _ = wounds(&mut app, json!({"act": "quiet", "quiet": false}));
+    fray_blow(&mut app, "Ewan Dray", "Player");
+    fray_blow(&mut app, "Player", "Ewan Dray");
+    let ewan = crate::story::named(&mut app.world, "Ewan Dray").unwrap();
+    tell(&mut app, "hue", player, Some(ewan), "assault", "");
+    tell(&mut app, "witnessed", player, Some(ewan), "assault", "");
+    app.update_n(3);
+    let let_be: Vec<_> = happened(&app, "settled")
+        .into_iter()
+        .filter(|e| e.item == "fray")
+        .collect();
+    assert_eq!(let_be.len(), 1, "{let_be:?}");
+    assert_eq!(let_be[0].target, "Ewan Dray", "{let_be:?}");
+    let l = law(&mut app);
+    assert_eq!(l["regions"], json!({}), "{l}");
+    let st = wounds(&mut app, json!({}));
+    assert_eq!(st["frays"][0]["hue_let_be"], true, "{st}");
+    // The player strikes Merchant Ilse first: that one is an assault.
+    fray_blow(&mut app, "Player", "Merchant Ilse");
+    tell(&mut app, "witnessed", player, Some(merchant), "assault", "");
+    app.update_n(3);
+    let l = law(&mut app);
+    assert!(
+        l["regions"].to_string().contains("\"assault\""),
+        "{l} {}",
+        wounds(&mut app, json!({}))
+    );
+    assert_eq!(
+        happened(&app, "settled")
+            .iter()
+            .filter(|e| e.item == "fray")
+            .count(),
+        1
+    );
+}
+
+/// The player struck first and drew blood: Ewan Dray goes to the healer within the hour and to
+/// the reeve, and the court has the player pay the bot, the healer and the day lost, in mercy
+/// for the blood. What they can't pay is owed for three days (The Leech's Fee).
+#[test]
+fn one_the_player_struck_first_goes_to_the_healer_and_the_reeve_and_the_player_pays() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = wounds_town();
+    let _c = stand_in_chase(&mut app);
+    let m = stand_in_wounds(&mut app, 20);
+    night_at(&mut app, 8.0);
+    fray_blow(&mut app, "Player", "Ewan Dray");
+    m.lock().unwrap()["zones"]["Ewan Dray"] = json!([hurt_zone(
+        "left upper arm",
+        "injured",
+        "cut",
+        "Player",
+        0.3,
+        0.3
+    )]);
+    let _ = wounds(&mut app, json!({"act": "close_fray"}));
+    let barks = said_for(&mut app, 60);
+    assert!(
+        heard_say(&barks, "Ewan Dray", "You'll answer for that")
+            || heard_say(&barks, "Ewan Dray", "The reeve'll hear of this."),
+        "{barks:?}"
+    );
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_leechs_fee"), "summoned");
+    // An hour on Ewan is at the healer's, and Una closes the cut.
+    night_at(&mut app, 9.2);
+    let barks = said_for(&mut app, 120);
+    assert!(
+        m.lock().unwrap()["mended"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|w| w == "Ewan Dray"),
+        "{barks:?}"
+    );
+    assert!(
+        heard_say(&barks, "Ewan Dray", "It was the stranger, in the market."),
+        "{barks:?}"
+    );
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-33.0, 0.0, 21.0));
+    night_at(&mut app, 12.0);
+    let barks = said_for(&mut app, 900);
+    assert!(
+        heard_say(
+            &barks,
+            "Aldous Penn",
+            "The court sits. Ewan Dray says you drew blood"
+        ),
+        "{barks:?}"
+    );
+    assert!(
+        barks.iter().any(|(s, t)| s == "Una Vell"
+            && t.contains("Ewan Dray has a cut in the left upper arm")
+            && t.ends_with("Out of danger. It'll mend.")),
+        "{barks:?}"
+    );
+    assert!(
+        heard_say(
+            &barks,
+            "Aldous Penn",
+            "You struck first and drew blood: in mercy, 5 chits. To Ewan Dray: 2 for the wounds, 30 for the healer, 2 for a day lost."
+        ),
+        "{barks:?}"
+    );
+    assert!(
+        heard_say(&barks, "Aldous Penn", "You owe 34 of it still."),
+        "{barks:?}"
+    );
+    assert_eq!(
+        m.lock().unwrap()["chits"],
+        15,
+        "the mercy paid, the rest owed"
+    );
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_leechs_fee"), "owing");
+    m.lock().unwrap()["chits"] = json!(40);
+    let (_, topics) = greeting(&mut app, "Aldous Penn");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "I've come to pay what the court laid on me. (34 chits)"),
+        "{topics:?}"
+    );
+    let (lines, _) = wounds_talk(&mut app, "Aldous Penn", "WoundsOwed");
+    assert!(has_line(&lines, "Paid, and written down."), "{lines:?}");
+    assert_eq!(m.lock().unwrap()["chits"], 6);
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_leechs_fee"), "completed");
+    assert!(
+        rumours(&mut app)["rumours"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["kind"] == "drew_blood"),
+        "the word goes round"
+    );
+}
+
+/// Lincolnshire, 1287: Ewan Dray struck first, a bruise, and the player gave back a cut to the
+/// bone. Ewan goes to the reeve, and the court finds both in mercy: Ewan pays for the bruise,
+/// the player for the cut.
+#[test]
+fn struck_back_harder_than_they_were_struck_both_are_in_mercy() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = wounds_town();
+    let _c = stand_in_chase(&mut app);
+    let m = stand_in_wounds(&mut app, 200);
+    night_at(&mut app, 8.0);
+    fray_blow(&mut app, "Ewan Dray", "Player");
+    m.lock().unwrap()["zones"]["Player"] =
+        json!([hurt_zone("chest", "scratch", "blow", "Ewan Dray", 0.1, 0.0)]);
+    fray_blow(&mut app, "Player", "Ewan Dray");
+    m.lock().unwrap()["zones"]["Ewan Dray"] = json!([hurt_zone(
+        "right thigh",
+        "crippled",
+        "cut",
+        "Player",
+        0.6,
+        0.5
+    )]);
+    let _ = wounds(&mut app, json!({"act": "close_fray"}));
+    let st = wounds(&mut app, json!({}));
+    assert_eq!(st["frays"][0]["complaint"], "Ewan Dray", "{st}");
+    night_at(&mut app, 9.5);
+    app.update_n(5);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-33.0, 0.0, 21.0));
+    night_at(&mut app, 12.0);
+    let barks = said_for(&mut app, 900);
+    assert!(
+        heard_say(
+            &barks,
+            "Una Vell",
+            "And Ewan Dray has a cut to the bone in the right thigh. Given back, and given harder."
+        ),
+        "{barks:?}"
+    );
+    assert!(
+        heard_say(
+            &barks,
+            "Ewan Dray",
+            "I struck first, aye. And look what I got for it."
+        ),
+        "{barks:?}"
+    );
+    assert!(
+        heard_say(
+            &barks,
+            "Aldous Penn",
+            "And you gave back harder than you got, and could have walked away: in mercy too, 5 chits, and 75 to Ewan Dray."
+        ),
+        "{barks:?}"
+    );
+    let st = wounds(&mut app, json!({}));
+    let j = &st["frays"][0]["judgement"];
+    assert_eq!(j["mercy_them"], 2, "a blow, no blood: {j}");
+    assert_eq!(j["mercy_me"], 5, "{j}");
+    assert_eq!(j["leech_to_me"], 10, "{j}");
+    // The player pays 9 + 60 + 6 = 75 for the thigh and gets 10 back for the bruise: 65 net,
+    // and 5 in mercy.
+    assert_eq!(m.lock().unwrap()["chits"], 200 - 65 - 5);
+}
+
+/// "Can you mend this?" The smith names each worn piece and its price (a tenth of its worth),
+/// mends the worst or all of it; a broken blade is hailed from the smithy (At the Anvil).
+#[test]
+fn the_smith_names_the_worn_gear_mends_it_and_hails_a_broken_blade() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = wounds_town();
+    let _c = stand_in_chase(&mut app);
+    let m = stand_in_wounds(&mut app, 30);
+    {
+        let mut s = m.lock().unwrap();
+        s["gear"] = json!([
+            {"item": "arming_sword", "name": "Arming sword", "condition": 0.0, "word": "Broken", "worn": false, "weapon": true},
+            {"item": "mail_shirt", "name": "Mail shirt", "condition": 0.4, "word": "Battered", "worn": true, "weapon": false},
+            {"item": "leather_cap", "name": "Leather cap", "condition": 1.0, "word": "Sound", "worn": true, "weapon": false}
+        ]);
+        s["stacks"] = json!([
+            {"item": "arming_sword", "name": "Arming sword", "count": 1, "value_chits": 28},
+            {"item": "mail_shirt", "name": "Mail shirt", "count": 1, "value_chits": 85},
+            {"item": "leather_cap", "name": "Leather cap", "count": 1, "value_chits": 12}
+        ]);
+    }
+    night_at(&mut app, 10.0);
+    rpg_event(&mut app, "gear_broke", player, "arming_sword", "");
+    app.update_n(3);
+    assert_eq!(fact(&app, "anvil_broke"), json!("arming sword"));
+    assert_eq!(stage(&mut app, "at_the_anvil"), "broken");
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-60.0, 0.0, 55.0));
+    let barks = said_for(&mut app, 120);
+    assert!(
+        heard_say(&barks, "Garr Holm", "That arming sword of yours!")
+            || heard_say(&barks, "Garr Holm", "Saw your arming sword go."),
+        "{barks:?}"
+    );
+    let (_, topics) = greeting(&mut app, "Garr Holm");
+    assert!(
+        topics.iter().any(|t| t == "Can you mend this?"),
+        "{topics:?}"
+    );
+    let (lines, options) = wounds_talk(&mut app, "Garr Holm", "AnvilLook");
+    assert!(
+        has_line(
+            &lines,
+            "Your arming sword (broken, 3 chits) and your mail shirt (battered, 9 chits)."
+        ),
+        "{lines:?}"
+    );
+    assert!(has_line(&lines, "Broken's not lost."), "{lines:?}");
+    assert!(
+        options
+            .iter()
+            .any(|o| o == "Mend the arming sword. (3 chits)"),
+        "{options:?}"
+    );
+    assert!(
+        options.iter().any(|o| o == "Mend all of it. (12 chits)"),
+        "{options:?}"
+    );
+    let lines = word_choose(&mut app, "Mend all of it.", None);
+    assert!(has_line(&lines, "All of it, sound again."), "{lines:?}");
+    assert_eq!(m.lock().unwrap()["chits"], 18);
+    let st = wounds(&mut app, json!({}));
+    assert_eq!(st["mends"].as_array().unwrap().len(), 2, "{st}");
+    assert_eq!(st["mends"][0]["smith"], "Garr Holm", "{st}");
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "at_the_anvil"), "completed");
+    let (_, topics) = greeting(&mut app, "Garr Holm");
+    assert!(
+        !topics.iter().any(|t| t == "Can you mend this?"),
+        "{topics:?}"
+    );
+}

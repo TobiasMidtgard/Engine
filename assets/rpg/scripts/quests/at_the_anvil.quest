@@ -1,0 +1,32 @@
+{
+  "id": "at_the_anvil",
+  "title": "At the Anvil",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. London's armourers, 1322: old bacinets battered and vamped-up by those who know nothing of the trade were to be seized and judged; good work was viewed by sworn men (research §69). The player's gear broke, and the smith mends it for a tenth of what it's worth (wounds.rs, Round 64).",
+  "start_on": { "event": "anvil_broke" },
+  "repeat": { "after_hours": 24 },
+  "roles": [
+    { "id": "what", "event": "what" }
+  ],
+  "from_game": {
+    "anvil_mended": "wounds.rs: the smith mended something of the player's"
+  },
+  "start": "broken",
+  "stages": [
+    {
+      "id": "broken",
+      "log": "STAND-IN. My {what} broke. Broken's not lost: Garr Holm at the smithy mends a broken piece for the same tenth of its worth as a battered one.",
+      "objectives": [
+        { "text": "Have it mended at the smithy", "at": "westend.smithy", "done_when": "($anvil_mended or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "mended", "when": "($anvil_mended or \"\") != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "mended", "complete": true, "log": "STAND-IN. Mended, and sound again.", "position": [420, 0] }
+  ],
+  "rewards": { "xp": 5 },
+  "track": true
+}

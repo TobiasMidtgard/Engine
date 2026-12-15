@@ -1473,6 +1473,111 @@ local SICK_ASKS: { [string]: { string } } = {
 	sick_bitten_me = { "sick_bitten_me", "b" },
 }
 
+-- Wounds before the reeve, wear at the anvil (Round 64, wounds.rs). The healer's look at the
+-- player's wounds (<<wounds_look>>): wounds_hurt() (any wound or scar now), wounds_found(),
+-- wounds_named() each wound in words, wounds_count(), wounds_worst_does(), wounds_bleeding(),
+-- wounds_bind_price(), wounds_price(), wounds_have(), wounds_refused(), wounds_why(),
+-- wounds_scars(), wounds_scar_price(), wounds_all_price(), wounds_scar_words(),
+-- wounds_severed(), wounds_by() the named hand of the worst, wounds_by_first() they struck
+-- first, wounds_can_complain(), wounds_complain_other(), wounds_healer(). The fray and its
+-- court (the latest, or the one the court speaks of): wounds_other(), wounds_place_words(),
+-- wounds_me_first(), wounds_complained_by_me(), wounds_pending(), wounds_court_day(),
+-- wounds_you() how the court names the player, wounds_took_me(), wounds_took_them(),
+-- wounds_sworn() the healer's oath on the one struck first, wounds_sworn_striker(),
+-- wounds_danger(), wounds_harder(), wounds_mayhem(), wounds_striker(), wounds_struck(),
+-- wounds_mercy(), wounds_mercy_back(), wounds_blood(), wounds_bot(), wounds_leech(),
+-- wounds_days(), wounds_wage(), wounds_days_words() (", 6 for three days lost"), wounds_back() what the one struck pays back if harder,
+-- wounds_to_me(), wounds_from_me(), wounds_got(), wounds_paid(), wounds_owed(), wounds_due(),
+-- wounds_held(), wounds_hold_place(), wounds_pledge(), wounds_absent(), wounds_out(),
+-- wounds_reeve(). The anvil (<<anvil_look>>): anvil_found(), anvil_named(), anvil_count(),
+-- anvil_worst(), anvil_worst_price(), anvil_worst_broke(), anvil_total(), anvil_have(),
+-- anvil_worn() (anything worn now), anvil_broke(), anvil_last(), anvil_last_price(),
+-- anvil_mended_n().
+local WOUNDS_GLOBAL: { [string]: { string } } = {
+	wounds_hurt = { "wounds_hurt", "b" },
+	wounds_found = { "wounds_found", "b" },
+	wounds_named = { "wounds_named", "t" },
+	wounds_count = { "wounds_count", "n" },
+	wounds_worst_does = { "wounds_worst_does", "t" },
+	wounds_bleeding = { "wounds_bleeding", "b" },
+	wounds_bind_price = { "wounds_bind_price", "n" },
+	wounds_price = { "wounds_price", "n" },
+	wounds_have = { "wounds_have", "n" },
+	wounds_refused = { "wounds_refused", "b" },
+	wounds_why = { "wounds_why", "t" },
+	wounds_scars = { "wounds_scars", "n" },
+	wounds_scar_price = { "wounds_scar_price", "n" },
+	wounds_all_price = { "wounds_all_price", "n" },
+	wounds_scar_words = { "wounds_scar_words", "t" },
+	wounds_severed = { "wounds_severed", "t" },
+	wounds_by = { "wounds_by", "t" },
+	wounds_by_first = { "wounds_by_first", "b" },
+	wounds_can_complain = { "wounds_can_complain", "b" },
+	wounds_complain_other = { "wounds_complain_other", "t" },
+	wounds_healer = { "wounds_healer", "t" },
+	wounds_other = { "wounds_other", "t" },
+	wounds_place_words = { "wounds_place_words", "t" },
+	wounds_me_first = { "wounds_me_first", "b" },
+	wounds_complained_by_me = { "wounds_complained_by_me", "b" },
+	wounds_pending = { "wounds_pending", "b" },
+	wounds_court_day = { "wounds_court_day", "t" },
+	wounds_you = { "wounds_you", "t" },
+	wounds_took_me = { "wounds_took_me", "t" },
+	wounds_took_them = { "wounds_took_them", "t" },
+	wounds_sworn = { "wounds_sworn", "t" },
+	wounds_sworn_striker = { "wounds_sworn_striker", "t" },
+	wounds_danger = { "wounds_danger", "b" },
+	wounds_harder = { "wounds_harder", "b" },
+	wounds_mayhem = { "wounds_mayhem", "b" },
+	wounds_striker = { "wounds_striker", "t" },
+	wounds_struck = { "wounds_struck", "t" },
+	wounds_mercy = { "wounds_mercy", "n" },
+	wounds_mercy_back = { "wounds_mercy_back", "n" },
+	wounds_blood = { "wounds_blood", "b" },
+	wounds_bot = { "wounds_bot", "n" },
+	wounds_leech = { "wounds_leech", "n" },
+	wounds_days = { "wounds_days", "n" },
+	wounds_wage = { "wounds_wage", "n" },
+	wounds_days_words = { "wounds_days_words", "t" },
+	wounds_back = { "wounds_back", "n" },
+	wounds_to_me = { "wounds_to_me", "n" },
+	wounds_from_me = { "wounds_from_me", "n" },
+	wounds_got = { "wounds_got", "n" },
+	wounds_paid = { "wounds_paid", "n" },
+	wounds_owed = { "wounds_owed", "n" },
+	wounds_due = { "wounds_due", "t" },
+	wounds_held = { "wounds_held", "t" },
+	wounds_hold_place = { "wounds_hold_place", "t" },
+	wounds_pledge = { "wounds_pledge", "n" },
+	wounds_absent = { "wounds_absent", "b" },
+	wounds_out = { "wounds_out", "b" },
+	wounds_reeve = { "wounds_reeve", "t" },
+	anvil_found = { "anvil_found", "b" },
+	anvil_named = { "anvil_named", "t" },
+	anvil_count = { "anvil_count", "n" },
+	anvil_worst = { "anvil_worst", "t" },
+	anvil_worst_price = { "anvil_worst_price", "n" },
+	anvil_worst_broke = { "anvil_worst_broke", "b" },
+	anvil_total = { "anvil_total", "n" },
+	anvil_have = { "anvil_have", "n" },
+	anvil_worn = { "anvil_worn", "b" },
+	anvil_broke = { "anvil_broke", "t" },
+	anvil_last = { "anvil_last", "t" },
+	anvil_last_price = { "anvil_last_price", "n" },
+	anvil_mended_n = { "anvil_mended_n", "n" },
+}
+
+-- Of the speaker: is_smith(), is_wounds_healer(), is_wounds_reeve(), fray_with_me() (a fray
+-- with wounds), fray_first_me() (they struck first), wounds_held_me().
+local WOUNDS_ASKS: { [string]: { string } } = {
+	is_smith = { "is_smith", "b" },
+	is_wounds_healer = { "is_wounds_healer", "b" },
+	is_wounds_reeve = { "is_wounds_reeve", "b" },
+	fray_with_me = { "fray_with_me", "b" },
+	fray_first_me = { "fray_first_me", "b" },
+	wounds_held_me = { "wounds_held_me", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -1650,6 +1755,14 @@ function Ops:call(name: string, ...: any): any
 		local row = SICK_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("sick", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif WOUNDS_GLOBAL[name] ~= nil then
+		local row = WOUNDS_GLOBAL[name]
+		return guild_value(story_info("wounds", nil, row[1]), row[2])
+	elseif WOUNDS_ASKS[name] ~= nil then
+		local row = WOUNDS_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("wounds", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -3317,6 +3430,36 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	sick_claim = function(c): any
 		return c:service("story.sick", { act = "claim" }, false)
+	end,
+	-- Wounds before the reeve, wear at the anvil (Round 64, wounds.rs): `<<wounds_look>>` the
+	-- speaker (a healer) looks the player's wounds over, `<<wounds_bind>>` binds the bleeding,
+	-- `<<wounds_close>>` closes every wound (`<<wounds_close scars>>` and the scars),
+	-- `<<wounds_complain>>` the latest wound from a named hand taken to the reeve,
+	-- `<<wounds_settle>>` what the court laid on the player paid; `<<anvil_look>>` the speaker
+	-- (a smith) looks over the player's gear, `<<anvil_mend>>` the worst mended (`<<anvil_mend
+	-- all>>` everything). ok() and why() as ever.
+	wounds_look = function(c): any
+		return c:service("story.wounds", { act = "look", healer = c.owner and c.owner.name }, false)
+	end,
+	wounds_bind = function(c): any
+		return c:service("story.wounds", { act = "bind", healer = c.owner and c.owner.name }, false)
+	end,
+	wounds_close = function(c, what: any): any
+		local scars = what ~= nil and text_of(what) == "scars"
+		return c:service("story.wounds", { act = "close", healer = c.owner and c.owner.name, scars = scars }, false)
+	end,
+	wounds_complain = function(c): any
+		return c:service("story.wounds", { act = "complain" }, false)
+	end,
+	wounds_settle = function(c): any
+		return c:service("story.wounds", { act = "settle" }, false)
+	end,
+	anvil_look = function(c): any
+		return c:service("story.wounds", { act = "anvil", smith = c.owner and c.owner.name }, false)
+	end,
+	anvil_mend = function(c, what: any): any
+		local item = if what ~= nil then text_of(what) else ""
+		return c:service("story.wounds", { act = "mend", smith = c.owner and c.owner.name, item = item }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

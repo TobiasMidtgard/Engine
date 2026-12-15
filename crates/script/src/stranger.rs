@@ -935,6 +935,9 @@ pub fn step(world: &mut World) {
     for ev in &evs {
         match ev.kind.as_str() {
             "letter_opened" => letter(world, &ev.place),
+            // Answering a blow is no fault of theirs (wounds.rs).
+            "witnessed" | "hue"
+                if ev.item == "assault" && crate::wounds::answering(world).is_some() => {}
             "witnessed" | "hue" if me.is_some() && ev.actor == me => {
                 let crime = if ev.item.is_empty() {
                     "trespass"

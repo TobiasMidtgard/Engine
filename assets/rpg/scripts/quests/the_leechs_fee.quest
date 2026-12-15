@@ -1,0 +1,49 @@
+{
+  "id": "the_leechs_fee",
+  "title": "The Leech's Fee",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Æthelberht of Kent priced every wound (an injury of the bone four shillings, the belly twelve), and Exodus 21 had the striker pay for the time lost and see the wounded thoroughly healed, which Alfred's prologue kept with the doctor's fee; the leet amerced whoever drew blood (Brightwaltham, 1293; research §69). The player drew someone's blood, and they went to the reeve (wounds.rs, Round 64).",
+  "start_on": { "event": "wounds_accused" },
+  "repeat": { "after_hours": 24 },
+  "roles": [
+    { "id": "other", "event": "other" }
+  ],
+  "from_game": {
+    "wounds_heard": "wounds.rs: the noon court heard the fray",
+    "wounds_owed": "wounds.rs: what the court laid on the player that they couldn't pay",
+    "wounds_settled": "wounds.rs: what was owed paid to the reeve",
+    "wounds_defaulted": "wounds.rs: what was owed came due unpaid"
+  },
+  "start": "summoned",
+  "stages": [
+    {
+      "id": "summoned",
+      "log": "STAND-IN. I drew {other}'s blood, and they've gone to the reeve. The court sits at noon at the market cross. If I struck first, I pay for the wounds, the healer and the days lost, and I'm in mercy for the blood.",
+      "objectives": [
+        { "text": "Answer at the market cross at noon", "at": "village.cross", "done_when": "($wounds_heard or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "owing", "when": "($wounds_heard or \"\") != \"\" and ($wounds_owed or 0) > 0" },
+        { "to": "answered", "when": "($wounds_heard or \"\") != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "owing",
+      "log": "STAND-IN. The court laid more on me than I had. I have three days to bring the rest to the reeve.",
+      "objectives": [
+        { "text": "Pay the reeve what the court laid on me", "at": "village.cross", "done_when": "($wounds_settled or 0) > 0" }
+      ],
+      "next": [
+        { "to": "answered", "when": "($wounds_settled or 0) > 0" },
+        { "to": "unpaid", "when": "($wounds_defaulted or 0) > 0" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "answered", "complete": true, "log": "STAND-IN. I answered for it at the cross and paid what the court laid on me.", "position": [840, -60] },
+    { "id": "unpaid", "fail": true, "log": "STAND-IN. The day came and I hadn't paid. The Valley says I cut a neighbour and left them the healer's bill.", "position": [840, 60] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

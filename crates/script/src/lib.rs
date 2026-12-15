@@ -402,6 +402,7 @@ pub mod tween;
 mod types;
 pub mod walk;
 pub mod warrant;
+pub mod wounds;
 
 use std::path::PathBuf;
 
@@ -748,6 +749,7 @@ impl Plugin for ScriptPlugin {
         fish::register(app);
         bones::register(app);
         sick::register(app);
+        wounds::register(app);
         standing::register(app);
     }
 }

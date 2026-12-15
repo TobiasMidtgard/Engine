@@ -1,0 +1,35 @@
+{
+  "id": "out_of_danger",
+  "title": "Out of Danger",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Valencia's Furs of 1329: surgeons swear, unpaid and on oath, whether a wounded person is out of danger, and until they do the one who struck is held (research §69). The court found who struck the player first, but the player wasn't out of danger: the striker is held until the healer swears they are (wounds.rs, Round 64).",
+  "start_on": { "event": "wounds_held_over" },
+  "repeat": { "after_hours": 24 },
+  "roles": [
+    { "id": "other", "event": "other" },
+    { "id": "healer", "event": "healer", "optional": true }
+  ],
+  "from_game": {
+    "wounds_me_healed": "wounds.rs: a healer closed the player's wounds",
+    "wounds_out_of_danger": "wounds.rs: the healer swore the wounded out of danger at the court"
+  },
+  "start": "held",
+  "stages": [
+    {
+      "id": "held",
+      "log": "STAND-IN. The court can't finish with {other} while I'm not out of danger. They're held until {healer} swears before the reeve that I am.",
+      "objectives": [
+        { "text": "Have {healer} close my wounds", "at": "@healer", "done_when": "($wounds_me_healed or 0) > 0" },
+        { "text": "{healer} swears me out of danger at the noon court", "done_when": "($wounds_out_of_danger or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "sworn", "when": "($wounds_out_of_danger or \"\") != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "sworn", "complete": true, "log": "STAND-IN. {healer} swore me out of danger at the cross, and {other} went home.", "position": [420, 0] }
+  ],
+  "rewards": { "xp": 5 },
+  "track": true
+}

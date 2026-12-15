@@ -1,0 +1,312 @@
+// Wounds before the reeve, wear at the anvil (wounds.rs, Round 64). The RPG's wounds by the
+// part of the body and the wear on weapons and armour, and what the Valley makes of them: a
+// healer who names each wound, where, how and from whom, binds the bleeding cheap or closes it
+// all for the price, and swears to it before the reeve for no fee (Valencia's Furs, 1329); a
+// fray's court at noon, where the one who struck first is in mercy for drawing blood
+// (Brightwaltham, 1293) and pays the one they wounded the bot, the healer and the days lost
+// (Æthelberht; Exodus 21, kept by Alfred), the one who struck back harder too (Lincolnshire,
+// 1287), and the striker held until the wounded is sworn out of danger; a smith who looks over
+// what the player carries and mends it for a tenth of its worth. wounds_hurt(),
+// wounds_found(), wounds_named(), wounds_worst_does(), wounds_bleeding(), wounds_bind_price(),
+// wounds_price(), wounds_have(), wounds_refused(), wounds_why(), wounds_scars(),
+// wounds_scar_price(), wounds_all_price(), wounds_scar_words(), wounds_severed(), wounds_by(),
+// wounds_by_first(), wounds_can_complain(), wounds_complain_other(), wounds_healer(),
+// wounds_other(), wounds_place_words(), wounds_me_first(), wounds_complained_by_me(),
+// wounds_court_day(), wounds_you(), wounds_sworn(), wounds_sworn_striker(), wounds_danger(),
+// wounds_harder(), wounds_striker(), wounds_struck(), wounds_mercy(), wounds_mercy_back(),
+// wounds_blood(), wounds_bot(), wounds_leech(), wounds_days_words(), wounds_back(),
+// wounds_owed(), wounds_due(), wounds_held(), wounds_hold_place(), wounds_pledge(),
+// anvil_found(), anvil_named(), anvil_count(), anvil_worst(), anvil_worst_price(),
+// anvil_worst_broke(), anvil_total(), anvil_have(), anvil_worn(), anvil_broke(), anvil_last(),
+// anvil_last_price(); of the speaker is_smith(), is_wounds_healer(), is_wounds_reeve(),
+// fray_with_me(), fray_first_me(), wounds_held_me().
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------------ the healer
+
+title: WoundsLook
+topic: I'm hurt.
+when: is_wounds_healer() and wounds_hurt()
+---
+_: Show me. Into the light, and hold still. #line:8d09d123
+<<wounds_look>>
+<<if wounds_refused()>>
+    _: {wounds_why()} #line:e0c382b5
+<<elseif not wounds_found()>>
+    <<if wounds_scars() > 0>>
+        _: Nothing open on you. Only old marks. {wounds_scar_words()}. #line:b078343a
+        <<jump WoundsScars>>
+    <<else>>
+        _: Nothing open on you. You've been lucky. #line:54e7af35
+    <<endif>>
+<<else>>
+    _: {wounds_named()}. #line:93ddb732
+    <<if wounds_worst_does() != "">>
+        _: {wounds_worst_does()} #line:53f347ea
+    <<endif>>
+    <<if wounds_severed() != "">>
+        _: The {wounds_severed()}. I can close what's left so it doesn't fester. Giving it back is past my hands; there's no master healer this side of the Basin. #line:dbeabc99
+    <<endif>>
+    <<if wounds_by() != "">>
+        <<if wounds_by_first()>>
+            _: That's {wounds_by()}'s work, and they started it, by the look of you. Take it to the reeve and I'll swear to what I've seen, for no fee. An oath isn't for sale. #line:7d0c5deb
+        <<else>>
+            _: That's {wounds_by()}'s work. Take it to the reeve if you like, and I'll swear to what I've seen. Mind, the court will ask who struck first. #line:5d34cf47
+        <<endif>>
+    <<endif>>
+    <<jump WoundsPrice>>
+<<endif>>
+===
+
+title: WoundsPrice
+---
+<<if wounds_bleeding()>>
+    _: First, that bleeding wants stopping. #line:c52bdc01
+<<endif>>
+<<if wounds_price() > 0>>
+    _: To close the lot so it leaves no mark: {wounds_price()} chits. #line:d3f36feb
+<<endif>>
+-> Bind the bleeding. ({wounds_bind_price()} chits) <<if wounds_bleeding()>> #line:9b28aa85
+    <<wounds_bind>>
+    <<if ok()>>
+        _: There. Clean linen, pulled tight. It'll hold, but the wound's still under it. Come back when you can pay to have it closed. #line:cff7fddf
+    <<else>>
+        _: {why()} #line:ec67b5be
+    <<endif>>
+-> Close them. ({wounds_price()} chits) <<if wounds_price() > 0 and wounds_have() >= wounds_price()>> #line:bb47106b
+    <<wounds_close>>
+    <<if ok()>>
+        _: Bite on this. ... There. Closed, and no scar to show for it. #line:48712ff5
+    <<else>>
+        _: {why()} #line:ec67b771
+    <<endif>>
+-> And the old scars too. ({wounds_all_price()} chits) <<if wounds_scars() > 0 and wounds_price() > 0 and wounds_have() >= wounds_all_price()>> #line:cd507623
+    <<wounds_close scars>>
+    <<if ok()>>
+        _: Closed, and the old marks gone with them. Nobody will read your story off your skin now. #line:f9d32329
+    <<else>>
+        _: {why()} #line:ec67b258
+    <<endif>>
+-> I haven't the chits. <<if wounds_price() > 0 and wounds_have() < wounds_price()>> #line:c8bf7ec1
+    <<if wounds_bleeding()>>
+        _: Then at least let me bind it. And come back before it festers. #line:e5e9d11b
+    <<else>>
+        _: Then keep it clean, and come back when you have them. #line:35c40e6e
+    <<endif>>
+-> Not now. #line:ce29f8f8
+    _: Don't let it fester. #line:a2b4e4b8
+===
+
+title: WoundsScars
+---
+-> Take them off. ({wounds_scar_price()} chits) <<if wounds_have() >= wounds_scar_price()>> #line:3987e400
+    <<wounds_close scars>>
+    <<if ok()>>
+        _: Gone. Nobody will read your story off your skin now. #line:6661baf1
+    <<else>>
+        _: {why()} #line:3c0f62f1
+    <<endif>>
+-> Leave them. They're mine. #line:81cab416
+    _: So they are. #line:94c414bc
+===
+
+title: HealerTends
+---
+=> _: Sit. Let me see that. Who did this to you? #line:5a46e682
+=> _: Hold still. That's an ugly one. Who gave you this? #line:8e8422a4
+===
+
+title: TendedSays
+---
+<<if wounds_me_first()>>
+    _: It was {wounds_you()}, {wounds_place_words()}. Came at me for nothing. I'm going to the reeve. #line:bcb59b35
+<<else>>
+    _: Never mind who. I started it. Just close it. #line:8c52bb68
+<<endif>>
+===
+
+// --------------------------------------------------------------------------- the fray
+
+title: FrayThreat
+---
+=> _: You'll answer for that at the cross. Noon! #line:590fc89f
+=> _: The reeve'll hear of this. Noon, at the cross! #line:594fdbcb
+===
+
+title: FrayLetLie
+---
+=> _: All right! All right. I had that coming. #line:e75beb28
+=> _: Enough. I started it. Leave it there. #line:a0296208
+===
+
+// ------------------------------------------------------------------------------ the court
+
+title: WoundsComplain
+topic: {wounds_complain_other()} drew my blood.
+when: is_wounds_reeve() and wounds_can_complain()
+---
+_: Did they. Then it's for the court, at noon. {wounds_healer()} swears to the wounds, and the court asks who struck first. Mind: it'll know. #line:3d06c226
+-> Take it to the court. #line:ea435dbc
+    <<wounds_complain>>
+    <<if ok()>>
+        _: Noon {wounds_court_day()}, at the cross. Be there, or it lies. #line:fa3cdad3
+    <<else>>
+        _: {why()} #line:aa6d2780
+    <<endif>>
+-> Let it lie. #line:c67168df
+    _: As you like. It's your blood. #line:531ea325
+===
+
+title: WoundsOwed
+topic: I've come to pay what the court laid on me. ({wounds_owed()} chits)
+when: is_wounds_reeve() and wounds_owed() > 0
+---
+<<wounds_settle>>
+<<if ok()>>
+    _: Paid, and written down. That's the end of it. #line:94aed8b4
+<<else>>
+    _: {why()} #line:75fa6d74
+<<endif>>
+===
+
+title: WoundsCourt
+---
+<<if wounds_complained_by_me()>>
+    _: The court sits. You say {wounds_other()} drew your blood {wounds_place_words()}. {wounds_healer()}, you've seen the wounds. On your oath. #line:3d5eae76
+<<else>>
+    _: The court sits. {wounds_other()} says you drew blood {wounds_place_words()}. {wounds_healer()}, you've seen the wounds. On your oath. #line:0b5c130c
+<<endif>>
+===
+
+title: WoundsAbsent
+---
+_: The court sits. {wounds_other()} says {wounds_you()} drew blood {wounds_place_words()}, and {wounds_you()} isn't here to say otherwise. {wounds_healer()}, on your oath. #line:993e25ac
+===
+
+title: WoundsSworn
+---
+<<if wounds_danger()>>
+    _: On my oath, and for no fee: {wounds_sworn()}. Not out of danger yet. #line:535a0d23
+<<else>>
+    _: On my oath, and for no fee: {wounds_sworn()}. Out of danger. It'll mend. #line:88ffa70a
+<<endif>>
+===
+
+title: WoundsSwornBoth
+---
+_: And {wounds_sworn_striker()}. Given back, and given harder. #line:dad68f51
+===
+
+title: WoundsAccuses
+---
+=> _: They came at me first, and for nothing. Ask anyone who was there. #line:7a1888f3
+=> _: I was minding my own business and they went for me. #line:cc4fec4b
+===
+
+title: WoundsOwned
+---
+<<if wounds_harder()>>
+    _: I struck first, aye. And look what I got for it. #line:8b01894a
+<<else>>
+    _: I struck first. I'll not lie at the cross. #line:972a76c3
+<<endif>>
+===
+
+title: WoundsJudged
+---
+<<if wounds_blood()>>
+    _: {wounds_striker()} struck first and drew blood: in mercy, {wounds_mercy()} chits. To {wounds_struck()}: {wounds_bot()} for the wounds, {wounds_leech()} for the healer{wounds_days_words()}. #line:68c98ba5
+<<else>>
+    _: {wounds_striker()} struck first: in mercy, {wounds_mercy()} chits. To {wounds_struck()}: {wounds_bot()} for the wounds, {wounds_leech()} for the healer{wounds_days_words()}. #line:703e448a
+<<endif>>
+===
+
+title: WoundsBoth
+---
+<<if wounds_me_first()>>
+    _: And {wounds_other()} gave back harder than they got, and could have walked away: in mercy too, {wounds_mercy_back()} chits, and {wounds_back()} to you. #line:b2d99e09
+<<else>>
+    _: And you gave back harder than you got, and could have walked away: in mercy too, {wounds_mercy_back()} chits, and {wounds_back()} to {wounds_other()}. #line:7436fb98
+<<endif>>
+===
+
+title: WoundsHeld
+---
+_: {wounds_held()} is held {wounds_hold_place()} until {wounds_healer()} swears you out of danger. #line:a87e2b9d
+===
+
+title: HeldSays
+---
+=> _: Then get yourself to the healer, and quick about it. #line:700cf308
+=> _: Held! Go and get that seen to, will you? #line:5585240d
+===
+
+title: WoundsPledge
+---
+_: And you'll leave {wounds_pledge()} chits with me till {wounds_healer()} swears {wounds_other()} out of danger. #line:6fb163b0
+===
+
+title: WoundsOwe
+---
+_: You owe {wounds_owed()} of it still. Bring it to me, {wounds_due()}. #line:b427270a
+===
+
+title: WoundsOutOfDanger
+---
+<<if wounds_me_first()>>
+    _: On my oath: {wounds_other()} is out of danger. It'll mend. #line:ea7378fd
+<<else>>
+    _: On my oath: {wounds_you()} is out of danger. Closed, and mending. #line:0df0f553
+<<endif>>
+===
+
+title: WoundsLetGo
+---
+_: Then {wounds_other()} goes home. Let that be the end of it. #line:5b71a10a
+===
+
+title: WoundsPledgeBack
+---
+_: Then your {wounds_pledge()} chits back. Let that be the end of it. #line:0a347ff0
+===
+
+// ------------------------------------------------------------------------------- the anvil
+
+title: AnvilLook
+topic: Can you mend this?
+when: is_smith() and anvil_worn()
+---
+_: Let's see it. On the anvil. #line:a9d3b648
+<<anvil_look>>
+<<if not anvil_found()>>
+    _: There's nothing here wants the hammer. #line:8e875890
+<<else>>
+    _: {anvil_named()}. #line:a87c0fee
+    <<if anvil_worst_broke()>>
+        _: Broken's not lost. A broken piece costs me no more than a battered one: the same tenth of what it's worth, and the same fire. #line:0db36ec2
+    <<endif>>
+    -> Mend the {anvil_worst()}. ({anvil_worst_price()} chits) <<if anvil_have() >= anvil_worst_price()>> #line:3dc1dfdb
+        <<anvil_mend>>
+        <<if ok()>>
+            _: There. Your {anvil_last()}, good as the day it was made. #line:1bf408ef
+        <<else>>
+            _: {why()} #line:e38db7ba
+        <<endif>>
+    -> Mend all of it. ({anvil_total()} chits) <<if anvil_count() > 1 and anvil_have() >= anvil_total()>> #line:d469c6a3
+        <<anvil_mend all>>
+        <<if ok()>>
+            _: All of it, sound again. Try not to bring it back so soon. #line:57dac583
+        <<else>>
+            _: {why()} #line:e38db96d
+        <<endif>>
+    -> Not now. #line:42229784
+        _: It won't mend itself. #line:3d017d9e
+<<endif>>
+===
+
+title: AnvilHail
+---
+=> _: That {anvil_broke()} of yours! Bring it in before you need it. #line:8c27e841
+=> _: Saw your {anvil_broke()} go. Broken's not lost: bring it to the anvil. #line:aa2ee7a0
+===
