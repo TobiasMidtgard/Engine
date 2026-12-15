@@ -51,6 +51,7 @@ mod ride;
 mod rites;
 mod shop;
 mod shower;
+mod smithy;
 mod talk;
 mod tend;
 mod town;
@@ -176,6 +177,15 @@ pub use shop::{
 pub use shower::{
     COVER_HEAD, COVERING_HEAD, FEEL_RAIN_CLIP, FEEL_RAIN_SECS, PALM_OUT, SHAKE_OFF_CLIP,
     SHAKE_OFF_SECS,
+};
+pub use smithy::{
+    ANVIL_AHEAD, ANVIL_TOP, BAR_LENGTH, BAR_LIFT, BELLOWS, BELLOWS_BLOW, BELLOWS_CLIP,
+    BELLOWS_DOWN, BELLOWS_SECS, BELLOWS_UP, BENCH_TOP, BLOWING, FLASK_DOWN_AT, FLASK_FROM,
+    FLASK_MOUTH, FORGE, FORGE_CLIP, FORGE_SECS, FORGING, GRINDING_HERBS, HAMMER_BLOWS, HAMMER_FACE,
+    MORTAR, MORTAR_AT, MORTAR_CLIP, MORTAR_SECS, PESTLE_LENGTH, POUR_CLIP, POUR_SECS, POURED_AT,
+    QUENCH_AT, QUENCH_CLIP, QUENCH_SECS, QUENCHED_AT, SMITH_HAMMER_REACH, TAKEN_UP_AT,
+    TONGS_LENGTH, VIAL_DOWN_AT, VIAL_FROM, VIAL_MOUTH, bellows_handle, hammer_strikes,
+    jaws_on_anvil,
 };
 pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND, WAVE};
 pub use tend::{
@@ -4593,6 +4603,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(tend::clips(s))
     .chain(quay::clips(s))
     .chain(delve::clips(s))
+    .chain(smithy::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -4977,6 +4988,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = quay::layers(leaning);
     // In caves and dungeons: mining, picking a lock, a torch carried in the left hand.
     let leaning = delve::layers(leaning);
+    // The smithy and the still room: the anvil, the bellows, the mortar.
+    let leaning = smithy::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);

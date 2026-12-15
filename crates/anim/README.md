@@ -817,6 +817,20 @@ compresses and stretches.
   win over the torch (the game puts it in a sconce for two-handed work).
   `generated_shots delve <rocketbox dir>` is a dungeon hall (`DELVE_OFF`, `DELVE_ONLY`,
   `DELVE_FILM`).
+- **The smithy and the still room (`smithy.rs`, `build/humanoid/smithy.rs`).** Params: `forge`
+  eases `forging` (squared up to an anvil `ANVIL_TOP` high `ANVIL_AHEAD` ahead, the tongs in
+  the left fist holding a bar on its face, three hammer blows a loop, event `hammer_strike`),
+  `bellows` eases `blowing_bellows` (the handle hauled down from `BELLOWS_UP` to
+  `BELLOWS_DOWN` with the knees, event `bellows_blow`; `bellows_handle(down)` places the
+  game's handle), `mortar` eases `grinding_herbs` (the upper body: a pestle ground round a
+  mortar at `MORTAR_AT` on a bench `BENCH_TOP` high, the left hand steadying it, event
+  `pestle_grind`). Triggers: `quench` (the bar carried to the trough at `QUENCH_AT` and plunged,
+  event `quenched`: steam and hiss; the iron goes cold), `heat_iron` (hot again; `forge` coming
+  on does it too) and `pour_flask` (flask and vial taken up from `FLASK_FROM` and `VIAL_FROM`,
+  poured, event `poured`, set back at `FLASK_DOWN_AT` and `VIAL_DOWN_AT`; the game hides its
+  own between). The bar glows and carries a light while hot.
+  `generated_shots smithy <rocketbox dir>` is a smithy with an alchemist's bench (`SMITHY_OFF`,
+  `SMITHY_ONLY`, `SMITHY_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

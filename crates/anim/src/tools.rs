@@ -39,8 +39,9 @@ use crate::build::humanoid::{
     WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::humanoid::{
-    COIL_LOOPS, COILING, LOCKPICK_LENGTH, PICK_BUTT, PICK_POINT, PICK_REACH, ROPE_RADIUS,
-    WHET_BLADE, WHET_STONE,
+    BAR_LENGTH, BAR_LIFT, COIL_LOOPS, COILING, HAMMER_FACE, LOCKPICK_LENGTH, PESTLE_LENGTH,
+    PICK_BUTT, PICK_POINT, PICK_REACH, ROPE_RADIUS, SMITH_HAMMER_REACH, TONGS_LENGTH, WHET_BLADE,
+    WHET_STONE,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
@@ -52,6 +53,7 @@ use crate::limewash::{LIME_BRUSH_IN_HAND, LIME_BUCKET_IN_HAND};
 use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
 use crate::quay::{COIL_IN_HAND, HOOK_IN_HAND, LINE_SEGMENTS};
 use crate::shop::HOLDING_BOARD_WARE;
+use crate::smithy::{FLASK_IN_HAND, IRON_COLD, PESTLE_IN_HAND, SMITHING_IN_HAND, VIAL_IN_HAND};
 use crate::tend::WHET_IN_HAND;
 use crate::xform::Xf;
 use crate::yardwork::{AXE_IN_HAND, BROOM_IN_HAND, CLOTH_IN_HAND, LOGS_IN_HAND};
@@ -189,6 +191,17 @@ pub enum Tool {
     Lockpicks,
     /// A leather purse taken out of a chest, in the right hand.
     Loot,
+    /// A smith's tongs in the left fist holding a bar (glowing while `hot`), the hammer in the
+    /// right.
+    Smithing {
+        hot: bool,
+    },
+    /// An alchemist's pestle held like a dagger in the right fist, down out of its heel.
+    Pestle,
+    /// A glass vial in the left hand, and the round flask in the right while `flask`.
+    Flask {
+        flask: bool,
+    },
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -1322,6 +1335,152 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
+        Tool::Smithing { hot } => {
+            // The tongs' two reins along the left thumb to their jaws, the bar on past them
+            // (last: a hot one carries a light); the hammer's handle along the right thumb, its
+            // head across the end, the face on the palm's side (the hand's -X).
+            let a = HANDLE_AXIS.normalize();
+            let rein = |side: f32| {
+                (
+                    "hand_l",
+                    cyl(0.007, TONGS_LENGTH + 0.06),
+                    iron(),
+                    GRIP + a * (TONGS_LENGTH * 0.5 - 0.03) + Vec3::X * 0.009 * side,
+                    along(a),
+                )
+            };
+            let bar = if hot {
+                StandardMaterial::hex(0xff6a20).with_emissive([1.0, 0.3, 0.04], 7.0)
+            } else {
+                StandardMaterial::hex(0x2c2b2a)
+                    .with_metallic(0.9)
+                    .with_roughness(0.6)
+            };
+            let length = SMITH_HAMMER_REACH + 0.09;
+            // The bar lifted out of the tongs' line toward the back of the fist (the hand's +Y).
+            let lifted = (a * (1.0 - BAR_LIFT * BAR_LIFT).sqrt() + Vec3::Y * BAR_LIFT).normalize();
+            vec![
+                rein(1.0),
+                rein(-1.0),
+                (
+                    "hand_l",
+                    Shape::Cuboid {
+                        size: [0.04, 0.03, 0.022],
+                    },
+                    iron(),
+                    GRIP + a * TONGS_LENGTH,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    cyl(0.015, length),
+                    StandardMaterial::hex(0x8f6d45).with_roughness(0.75),
+                    GRIP + a * (length * 0.5 - 0.07),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [HAMMER_FACE * 2.0, 0.045, 0.045],
+                    },
+                    iron(),
+                    GRIP + a * SMITH_HAMMER_REACH,
+                    along(a),
+                ),
+                (
+                    "hand_l",
+                    Shape::Cuboid {
+                        size: [0.022, BAR_LENGTH, 0.014],
+                    },
+                    bar,
+                    GRIP + a * TONGS_LENGTH + lifted * (BAR_LENGTH * 0.5 - 0.02),
+                    along(lifted),
+                ),
+            ]
+        }
+        Tool::Pestle => {
+            // Turned wood down out of the fist's heel, its round end in the bowl.
+            let a = HANDLE_AXIS.normalize();
+            let stone = || StandardMaterial::hex(0xb8b0a2).with_roughness(0.8);
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.015, PESTLE_LENGTH + 0.04),
+                    stone(),
+                    GRIP - a * (PESTLE_LENGTH * 0.5 - 0.02),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Sphere {
+                        radius: 0.021,
+                        segments: 10,
+                    },
+                    stone(),
+                    GRIP - a * (PESTLE_LENGTH - 0.01),
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
+        Tool::Flask { flask } => {
+            // The vial in the left fist, a cork in it and green in it; the flask a round
+            // bottom below the right fist round its neck, blue in it.
+            let a = HANDLE_AXIS.normalize();
+            let glass = || {
+                StandardMaterial::hex(0xd8e6e8)
+                    .with_roughness(0.08)
+                    .with_metallic(0.1)
+            };
+            let mut v = vec![
+                ("hand_l", cyl(0.016, 0.1), glass(), GRIP, along(a)),
+                (
+                    "hand_l",
+                    cyl(0.0135, 0.06),
+                    StandardMaterial::hex(0x3fa35a).with_emissive([0.2, 0.8, 0.35], 0.8),
+                    GRIP - a * 0.018,
+                    along(a),
+                ),
+                (
+                    "hand_l",
+                    cyl(0.012, 0.022),
+                    StandardMaterial::hex(0x9a7550).with_roughness(0.9),
+                    GRIP + a * 0.058,
+                    along(a),
+                ),
+            ];
+            if flask {
+                v.extend([
+                    (
+                        "hand_r",
+                        Shape::Sphere {
+                            radius: 0.055,
+                            segments: 14,
+                        },
+                        glass(),
+                        GRIP - a * 0.065,
+                        Quat::IDENTITY,
+                    ),
+                    (
+                        "hand_r",
+                        Shape::Sphere {
+                            radius: 0.046,
+                            segments: 12,
+                        },
+                        StandardMaterial::hex(0x3a6fc0).with_emissive([0.25, 0.45, 1.0], 0.8),
+                        GRIP - a * 0.072,
+                        Quat::IDENTITY,
+                    ),
+                    (
+                        "hand_r",
+                        cyl(0.014, 0.11),
+                        glass(),
+                        GRIP + a * 0.02,
+                        along(a),
+                    ),
+                ]);
+            }
+            v
+        }
         Tool::Hide => {
             // The roll along the thumb, its middle HIDE_ALONG on toward the back, a few turns
             // of the hide showing as a darker skin side and a hairy outside.
@@ -1597,6 +1756,16 @@ pub(crate) fn take_up_tools(
             Some(Tool::LimeBrush)
         } else if params.get(LIME_BUCKET_IN_HAND) > 0.5 {
             Some(Tool::LimeBucket)
+        } else if params.get(VIAL_IN_HAND) > 0.5 {
+            Some(Tool::Flask {
+                flask: params.get(FLASK_IN_HAND) > 0.5,
+            })
+        } else if params.get(SMITHING_IN_HAND) > 0.5 {
+            Some(Tool::Smithing {
+                hot: params.get(IRON_COLD) < 0.5,
+            })
+        } else if params.get(PESTLE_IN_HAND) > 0.5 {
+            Some(Tool::Pestle)
         } else if params.get(LOOT_IN_HAND) > 0.5 {
             Some(Tool::Loot)
         } else if params.get(MINE_PICK_IN_HAND) > 0.5 {
@@ -1839,7 +2008,10 @@ pub(crate) fn take_up_tools(
                 | Tool::Torch
                 | Tool::MinePick
                 | Tool::Lockpicks
-                | Tool::Loot),
+                | Tool::Loot
+                | Tool::Smithing { .. }
+                | Tool::Pestle
+                | Tool::Flask { .. }),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
@@ -1858,6 +2030,16 @@ pub(crate) fn take_up_tools(
                             ))
                             .id(),
                     );
+                }
+                if tool == (Tool::Smithing { hot: true })
+                    && let Some(&bar) = parts.last()
+                {
+                    commands.entity(bar).insert(PointLight {
+                        color: [1.0, 0.4, 0.1],
+                        intensity_lm: 90.0,
+                        range: 3.0,
+                        radius: 0.03,
+                    });
                 }
                 if tool == Tool::Torch
                     && let Some(&flame) = parts.last()

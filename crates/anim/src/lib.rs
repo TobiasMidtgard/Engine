@@ -61,6 +61,7 @@ pub mod shower;
 pub mod shuttle;
 pub mod skeleton;
 pub mod skin;
+pub mod smithy;
 pub mod stunt;
 pub mod talk;
 pub mod tend;
@@ -265,6 +266,10 @@ impl Plugin for AnimationPlugin {
                     .in_set(AnimSet::Setup),
                 // In caves and dungeons: the torch, mining, picking locks, chests and levers.
                 (delve::play_delve, delve::ease_delve)
+                    .chain()
+                    .in_set(AnimSet::Setup),
+                // The smithy and the still room: the anvil, the bellows, the mortar, the flask.
+                (smithy::play_smithy, smithy::ease_smithy)
                     .chain()
                     .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),

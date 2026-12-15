@@ -124,6 +124,11 @@
 //!   pick snaps) and a chest opened and a purse taken out. Stills at their own moments
 //!   (`DELVE_ONLY=a,b` for some), or with `DELVE_FILM=1` frames at 30 fps; `DELVE_OFF=1` sets
 //!   no parameters and sends no triggers.
+//! * `smithy`: a smithy and an alchemist's corner lit by the forge: iron hammered on the anvil
+//!   with sparks and quenched with steam, the bellows pumped, herbs ground in a mortar and a
+//!   potion poured into a vial. Stills at their own moments (`SMITHY_ONLY=a,b` for some), or
+//!   with `SMITHY_FILM=1` frames at 30 fps; `SMITHY_OFF=1` sets no parameters and sends no
+//!   triggers.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -573,6 +578,10 @@ fn main() {
     }
     if mode == "delve" {
         delve(&models, &out, width, height);
+        return;
+    }
+    if mode == "smithy" {
+        smithy(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -9780,6 +9789,808 @@ fn delve(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 5 => lock_close,
                 6 => chest_side,
                 8 => gate_view,
+                _ => wide,
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A smithy and an alchemist's corner under one roof, lit by the forge: a smith hammers hot
+/// iron on the anvil (sparks at each blow) and quenches it hissing in the trough, a striker
+/// pumps the great bellows (the coals brightening at each blow), and an alchemist grinds herbs
+/// in a mortar, then pours a potion from a flask into a vial and holds it up to the light.
+/// Stills at their own moments (`SMITHY_ONLY=a,b` for some), or with `SMITHY_FILM=1` frames at
+/// 30 fps; `SMITHY_OFF=1` sets no parameters and sends no triggers.
+fn smithy(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        ANVIL_AHEAD, ANVIL_TOP, BELLOWS, BENCH_TOP, FLASK_DOWN_AT, FLASK_FROM, FORGE, MORTAR,
+        MORTAR_AT, QUENCH_AT, TAKEN_UP_AT, VIAL_DOWN_AT, VIAL_FROM, bellows_handle, hammer_strikes,
+    };
+    use engine_core::ecs::message::{MessageCursor, Messages};
+    use engine_world::animation::{AnimationEvent, AnimationTrigger};
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("SMITHY_OFF").is_ok();
+    let film = std::env::var("SMITHY_FILM").is_ok();
+    let only = std::env::var("SMITHY_ONLY").ok();
+    let mut s = stage(width, height);
+    // Dusk outside; the forge the light within.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 60.0;
+            l.color = [0.6, 0.68, 0.9];
+            *t = Transform::default().looking_at(DVec3::new(-0.4, -0.5, -0.75), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(1900 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let piece = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, material),
+            ))
+            .id()
+    };
+    let iron = || {
+        StandardMaterial::hex(0x2a2a2c)
+            .with_metallic(0.9)
+            .with_roughness(0.5)
+    };
+    let wood = |c: u32| StandardMaterial::hex(c).with_roughness(0.8);
+    let light = |s: &mut Stage, at: DVec3, lm: f32, range: f32, color: [f32; 3]| {
+        let t = Transform::from_translation(at);
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                PointLight {
+                    color,
+                    intensity_lm: lm,
+                    range,
+                    radius: 0.1,
+                },
+            ))
+            .id()
+    };
+    // The shop: a beaten floor, walls behind and either side, a roof, open to the front.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([9.0, 0.02, 6.0], DVec3::new(0.0, 0.01, -0.8), 0x4b4239)],
+    );
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([9.0, 3.4, 0.3], DVec3::new(0.0, 1.7, -3.0), 0x6a5a48),
+            ([0.3, 3.4, 6.0], DVec3::new(-4.5, 1.7, -0.8), 0x6a5a48),
+            ([0.3, 3.4, 6.0], DVec3::new(4.5, 1.7, -0.8), 0x6a5a48),
+            ([9.6, 0.25, 6.6], DVec3::new(0.0, 3.5, -0.8), 0x3e3329),
+            // Beams under the roof.
+            ([9.0, 0.18, 0.2], DVec3::new(0.0, 3.25, -0.6), 0x4a3a2a),
+            ([9.0, 0.18, 0.2], DVec3::new(0.0, 3.25, 1.2), 0x4a3a2a),
+        ],
+    );
+    // The smith and the anvil on its stump, the trough to the smith's left.
+    let smith_p = DVec3::new(-0.4, 0.0, 0.2);
+    let k = people[3].1 as f64 / 1.8;
+    let ks = k as f32;
+    let at_smith = |v: Vec3| smith_p + v.as_dvec3() * k;
+    let face = at_smith(Vec3::new(-0.02, ANVIL_TOP, -ANVIL_AHEAD));
+    piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.24,
+            height: (face.y - 0.2) as f32,
+            segments: 16,
+        },
+        wood(0x5b4330),
+        Transform::from_translation(DVec3::new(face.x, (face.y - 0.2) * 0.5, face.z)),
+    );
+    for (size, dy) in [
+        ([0.3 * ks, 0.08, 0.2 * ks], -0.18),
+        ([0.16 * ks, 0.07, 0.12 * ks], -0.11),
+        ([0.5 * ks, 0.07, 0.16 * ks], -0.035),
+    ] {
+        piece(
+            &mut s,
+            Shape::Cuboid { size },
+            iron(),
+            Transform::from_translation(face + DVec3::Y * dy),
+        );
+    }
+    piece(
+        &mut s,
+        Shape::Cone {
+            radius: 0.045,
+            height: 0.2,
+            segments: 12,
+        },
+        iron(),
+        Transform::from_translation(face + DVec3::new(0.34 * k, -0.035, 0.0))
+            .with_rotation(Quat::from_rotation_arc(Vec3::Y, Vec3::NEG_X)),
+    );
+    let water = at_smith(QUENCH_AT) - DVec3::Y * 0.02;
+    let trough = water + DVec3::new(-0.08, 0.0, -0.06);
+    for (size, c) in [
+        ([0.5, 0.04, 0.62], DVec3::new(0.0, -water.y + 0.02, 0.0)),
+        (
+            [0.5, water.y as f32 + 0.06, 0.04],
+            DVec3::new(0.0, -water.y * 0.5 + 0.03, 0.3),
+        ),
+        (
+            [0.5, water.y as f32 + 0.06, 0.04],
+            DVec3::new(0.0, -water.y * 0.5 + 0.03, -0.3),
+        ),
+        (
+            [0.04, water.y as f32 + 0.06, 0.62],
+            DVec3::new(0.25, -water.y * 0.5 + 0.03, 0.0),
+        ),
+        (
+            [0.04, water.y as f32 + 0.06, 0.62],
+            DVec3::new(-0.25, -water.y * 0.5 + 0.03, 0.0),
+        ),
+    ] {
+        piece(
+            &mut s,
+            Shape::Cuboid { size },
+            wood(0x4a3828),
+            Transform::from_translation(trough + c),
+        );
+    }
+    piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [0.46, 0.01, 0.58],
+        },
+        StandardMaterial::hex(0x1c2a2e).with_roughness(0.05),
+        Transform::from_translation(trough),
+    );
+    let smith = spawn(&mut s, 3, smith_p, 0.0);
+    // The forge's hearth behind the smith and to the left, coals glowing under the hood.
+    let hearth = DVec3::new(-2.2, 0.0, -2.2);
+    boxes(
+        &mut s,
+        hearth,
+        0.0,
+        false,
+        &[
+            ([1.3, 0.85, 1.0], DVec3::new(0.0, 0.425, 0.0), 0x6e655b),
+            ([1.5, 0.12, 1.2], DVec3::new(0.0, 2.0, 0.0), 0x3a3633),
+            ([0.7, 1.4, 0.6], DVec3::new(0.0, 2.7, -0.2), 0x4a4440),
+        ],
+    );
+    let coals = piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [0.7, 0.08, 0.55],
+        },
+        StandardMaterial::hex(0xff5a14).with_emissive([1.0, 0.28, 0.04], 5.0),
+        Transform::from_translation(hearth + DVec3::new(0.0, 0.87, 0.0)),
+    );
+    let _ = coals;
+    let fire = light(
+        &mut s,
+        hearth + DVec3::new(0.0, 1.15, 0.35),
+        2200.0,
+        12.0,
+        [1.0, 0.45, 0.15],
+    );
+    // The striker at the bellows on the hearth's left, its handle on a rocker from the beam.
+    let striker_p = DVec3::new(-3.3, 0.0, -1.1);
+    let striker_k = people[1].1 as f64 / 1.8;
+    let at_striker = |v: Vec3| striker_p + v.as_dvec3() * striker_k;
+    // The great bellows on a frame: a fixed top board, a bottom board hauled up by the rocker
+    // above (its front end on a rope down to the handle, its back end on a rod down to the
+    // bottom board), the leather between, the nozzle into the hearth's side.
+    let bellows_body = at_striker(Vec3::new(0.3, 0.75, -0.95));
+    let base_y = bellows_body.y - 0.15;
+    for (dx, dz) in [(-0.3, 0.42), (0.3, 0.42), (-0.3, -0.42), (0.3, -0.42)] {
+        piece(
+            &mut s,
+            Shape::Cuboid {
+                size: [0.06, base_y as f32 - 0.03, 0.06],
+            },
+            wood(0x4a3828),
+            Transform::from_translation(DVec3::new(
+                bellows_body.x + dx,
+                (base_y - 0.03) * 0.5,
+                bellows_body.z + dz,
+            )),
+        );
+    }
+    piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [0.72, 0.05, 1.0],
+        },
+        wood(0x654c34),
+        Transform::from_translation(DVec3::new(bellows_body.x, base_y + 0.38, bellows_body.z)),
+    );
+    piece(
+        &mut s,
+        Shape::Cone {
+            radius: 0.07,
+            height: 0.42,
+            segments: 12,
+        },
+        iron(),
+        Transform::from_translation(DVec3::new(
+            bellows_body.x + 0.5,
+            base_y + 0.3,
+            bellows_body.z - 0.2,
+        ))
+        .with_rotation(Quat::from_rotation_arc(Vec3::Y, Vec3::X)),
+    );
+    let bellows_bottom = piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [0.72, 0.05, 1.0],
+        },
+        wood(0x5c4630),
+        Transform::default(),
+    );
+    let bellows_hide = piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [0.64, 1.0, 0.92],
+        },
+        StandardMaterial::hex(0x4a3222).with_roughness(0.95),
+        Transform::default(),
+    );
+    let handle_bar = piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.02,
+            height: 0.32,
+            segments: 8,
+        },
+        wood(0x7a5a3a),
+        Transform::default(),
+    );
+    let rope = || {
+        (
+            Shape::Cylinder {
+                radius: 0.012,
+                height: 1.0,
+                segments: 6,
+            },
+            StandardMaterial::hex(0x8a7350).with_roughness(0.9),
+        )
+    };
+    let (shape, material) = rope();
+    let handle_rope = piece(&mut s, shape, material, Transform::default());
+    let (shape, material) = rope();
+    let back_rod = piece(&mut s, shape, material, Transform::default());
+    let rocker = piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [0.07, 1.0, 0.09],
+        },
+        wood(0x6b4f35),
+        Transform::default(),
+    );
+    // The rocker's pivot, hung from the roof on a post.
+    let mid = at_striker(bellows_handle(0.5));
+    let (front_arm, back_arm, rope_len) = (0.6, 0.4, 1.0);
+    let pivot = DVec3::new(mid.x, mid.y + rope_len, mid.z - front_arm);
+    piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [0.09, (3.4 - pivot.y) as f32, 0.09],
+        },
+        wood(0x4a3a2a),
+        Transform::from_translation(DVec3::new(pivot.x, (3.4 + pivot.y) * 0.5, pivot.z)),
+    );
+    let between = |s: &mut Stage, e: Entity, a: DVec3, b: DVec3| {
+        let d = (b - a).as_vec3();
+        let t = Transform::from_translation((a + b) * 0.5)
+            .with_rotation(Quat::from_rotation_arc(Vec3::Y, d.normalize()))
+            .with_scale(Vec3::new(1.0, d.length(), 1.0));
+        s.app
+            .world
+            .entity_mut(e)
+            .insert((t, GlobalTransform::from(t)));
+    };
+    let set_bellows = |s: &mut Stage, down: f32| {
+        let h = at_striker(bellows_handle(down));
+        let t =
+            Transform::from_translation(h).with_rotation(Quat::from_rotation_arc(Vec3::Y, Vec3::X));
+        s.app
+            .world
+            .entity_mut(handle_bar)
+            .insert((t, GlobalTransform::from(t)));
+        // The rocker tips with the handle; its back end lifts the bottom board.
+        let sin = ((h.y + rope_len - pivot.y) / front_arm).clamp(-0.9, 0.9);
+        let dir = DVec3::new(0.0, sin, (1.0 - sin * sin).sqrt());
+        let front = pivot + dir * front_arm;
+        let back = pivot - dir * back_arm;
+        between(s, rocker, back, front);
+        between(s, handle_rope, h, front);
+        let bottom = base_y + 0.17 * down as f64;
+        let t = Transform::from_translation(DVec3::new(bellows_body.x, bottom, bellows_body.z));
+        s.app
+            .world
+            .entity_mut(bellows_bottom)
+            .insert((t, GlobalTransform::from(t)));
+        between(s, back_rod, DVec3::new(back.x, bottom, back.z), back);
+        let gap = base_y + 0.36 - bottom;
+        let t = Transform::from_translation(DVec3::new(
+            bellows_body.x,
+            bottom + gap * 0.5,
+            bellows_body.z,
+        ))
+        .with_scale(Vec3::new(1.0, gap as f32, 1.0));
+        s.app
+            .world
+            .entity_mut(bellows_hide)
+            .insert((t, GlobalTransform::from(t)));
+    };
+    set_bellows(&mut s, 0.0);
+    let striker = spawn(&mut s, 1, striker_p, 0.0);
+    // The alchemist's bench on the right, shelves of jars behind it, a lamp on it.
+    let alch_p = DVec3::new(2.5, 0.0, -0.6);
+    let ak = people[2].1 as f64 / 1.8;
+    let at_alch = |v: Vec3| alch_p + v.as_dvec3() * ak;
+    let top = at_alch(Vec3::new(0.0, BENCH_TOP, -0.52));
+    piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [1.5, 0.06, 0.6],
+        },
+        wood(0x6b4f35),
+        Transform::from_translation(top - DVec3::Y * 0.03),
+    );
+    for (dx, dz) in [(-0.68, -0.25), (0.68, -0.25), (-0.68, 0.25), (0.68, 0.25)] {
+        piece(
+            &mut s,
+            Shape::Cuboid {
+                size: [0.06, top.y as f32 - 0.06, 0.06],
+            },
+            wood(0x5b4330),
+            Transform::from_translation(DVec3::new(top.x + dx, (top.y - 0.06) * 0.5, top.z + dz)),
+        );
+    }
+    // The mortar: a stone foot, its wall a stack of rings round the bowl, herbs low in it.
+    let mortar_at = at_alch(MORTAR_AT);
+    let stone = || StandardMaterial::hex(0x9a9286).with_roughness(0.85);
+    let floor = mortar_at.y - 0.055;
+    piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.07,
+            height: (floor - top.y) as f32,
+            segments: 16,
+        },
+        stone(),
+        Transform::from_translation(DVec3::new(mortar_at.x, (floor + top.y) * 0.5, mortar_at.z)),
+    );
+    for (i, dy) in [-0.042, -0.028, -0.014].into_iter().enumerate() {
+        piece(
+            &mut s,
+            Shape::Torus {
+                radius: 0.058 + 0.003 * i as f32,
+                tube: 0.014,
+                segments: 20,
+            },
+            stone(),
+            Transform::from_translation(mortar_at + DVec3::Y * dy),
+        );
+    }
+    piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.052,
+            height: 0.012,
+            segments: 16,
+        },
+        StandardMaterial::hex(0x4c6a2c).with_roughness(0.9),
+        Transform::from_translation(DVec3::new(mortar_at.x, floor + 0.004, mortar_at.z)),
+    );
+    // The flask and the vial standing on the bench (hidden while in the hands).
+    let glass = || {
+        StandardMaterial::hex(0xd8e6e8)
+            .with_roughness(0.08)
+            .with_metallic(0.1)
+    };
+    let flask_foot = at_alch(FLASK_FROM);
+    let vial_foot = at_alch(VIAL_FROM);
+    let flask_parts = [
+        piece(
+            &mut s,
+            Shape::Sphere {
+                radius: 0.055,
+                segments: 14,
+            },
+            glass(),
+            Transform::from_translation(flask_foot + DVec3::Y * 0.055),
+        ),
+        piece(
+            &mut s,
+            Shape::Sphere {
+                radius: 0.046,
+                segments: 12,
+            },
+            StandardMaterial::hex(0x3a6fc0).with_emissive([0.25, 0.45, 1.0], 0.8),
+            Transform::from_translation(flask_foot + DVec3::Y * 0.05),
+        ),
+        piece(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.014,
+                height: 0.11,
+                segments: 10,
+            },
+            glass(),
+            Transform::from_translation(flask_foot + DVec3::Y * 0.14),
+        ),
+    ];
+    let vial_parts = [
+        piece(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.016,
+                height: 0.1,
+                segments: 10,
+            },
+            glass(),
+            Transform::from_translation(vial_foot + DVec3::Y * 0.05),
+        ),
+        piece(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.0135,
+                height: 0.06,
+                segments: 10,
+            },
+            StandardMaterial::hex(0x3fa35a).with_emissive([0.2, 0.8, 0.35], 0.8),
+            Transform::from_translation(vial_foot + DVec3::Y * 0.032),
+        ),
+        piece(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.012,
+                height: 0.022,
+                segments: 8,
+            },
+            wood(0x9a7550),
+            Transform::from_translation(vial_foot + DVec3::Y * 0.108),
+        ),
+    ];
+    let homes: Vec<(Entity, DVec3)> = flask_parts
+        .iter()
+        .chain(vial_parts.iter())
+        .map(|&e| (e, s.app.world.get::<Transform>(e).unwrap().translation))
+        .collect();
+    // Shelves of jars on the wall behind.
+    for (row, y) in [1.35, 1.75].into_iter().enumerate() {
+        piece(
+            &mut s,
+            Shape::Cuboid {
+                size: [1.6, 0.04, 0.26],
+            },
+            wood(0x5b4330),
+            Transform::from_translation(DVec3::new(alch_p.x, y, -2.72)),
+        );
+        for j in 0..9 {
+            let c = [0x7a4a8a, 0x3d7a5a, 0xa0763a, 0x4a6aa0, 0x8a3a3a][(j + row * 2) % 5];
+            let h = 0.12 + 0.05 * ((j * 7 + row) % 3) as f32;
+            piece(
+                &mut s,
+                Shape::Cylinder {
+                    radius: 0.045,
+                    height: h,
+                    segments: 10,
+                },
+                StandardMaterial::hex(c).with_roughness(0.25),
+                Transform::from_translation(DVec3::new(
+                    alch_p.x - 0.7 + 0.17 * j as f64,
+                    y + 0.02 + h as f64 * 0.5,
+                    -2.72,
+                )),
+            );
+        }
+    }
+    // A lamp on the bench's far end.
+    piece(
+        &mut s,
+        Shape::Sphere {
+            radius: 0.03,
+            segments: 8,
+        },
+        StandardMaterial::hex(0xffc36a).with_emissive([1.0, 0.6, 0.2], 12.0),
+        Transform::from_translation(top + DVec3::new(0.62, 0.22, -0.15)),
+    );
+    piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.05,
+            height: 0.18,
+            segments: 10,
+        },
+        iron(),
+        Transform::from_translation(top + DVec3::new(0.62, 0.09, -0.15)),
+    );
+    light(
+        &mut s,
+        top + DVec3::new(0.62, 0.3, -0.1),
+        500.0,
+        7.0,
+        [1.0, 0.66, 0.36],
+    );
+    let alchemist = spawn(&mut s, 2, alch_p, 0.0);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let quench = 6.0;
+    let pour = 4.6;
+    let last = 11.0;
+    let mut cursor = MessageCursor::<AnimationEvent>::default();
+    // Flying bits: sparks off the anvil, steam off the trough (entity, place, velocity, born,
+    // life, grows).
+    let mut bits: Vec<(Entity, DVec3, DVec3, f64, f64, f32)> = vec![];
+    let mut blows = 0usize;
+    let mut last_blow: Option<f64> = None;
+    // The handle's stroke through a pump, from the blow (the handle at the bottom).
+    let stroke = |since: f64| -> f32 {
+        let keys = [
+            (0.0, 0.0),
+            (0.35, 0.35),
+            (0.75, 1.0),
+            (0.9, 1.0),
+            (1.4, 0.35),
+            (1.8, 0.0),
+        ];
+        let p = (since + 0.75).rem_euclid(1.8);
+        let i = keys.windows(2).position(|w| p <= w[1].0).unwrap_or(4);
+        let (a, b) = (keys[i], keys[i + 1]);
+        let u = (p - a.0) / (b.0 - a.0);
+        let u = u * u * (3.0 - 2.0 * u);
+        (a.1 + (b.1 - a.1) * u) as f32
+    };
+    let strike = at_smith(hammer_strikes());
+    // Cameras (eye, target).
+    let smith_front = (
+        smith_p + DVec3::new(1.3, 1.6, -2.3),
+        smith_p + DVec3::new(-0.05, 0.95, -0.35),
+    );
+    let smith_side = (
+        smith_p + DVec3::new(2.4, 1.3, -0.2),
+        smith_p + DVec3::new(-0.1, 0.95, -0.35),
+    );
+    let anvil_close = (
+        strike + DVec3::new(0.55, 0.45, -0.75),
+        strike + DVec3::new(0.0, 0.05, 0.0),
+    );
+    let quench_view = (
+        smith_p + DVec3::new(1.1, 1.75, -2.7),
+        smith_p + DVec3::new(-0.45, 1.0, -0.4),
+    );
+    let bellows_view = (
+        striker_p + DVec3::new(1.9, 1.5, 1.6),
+        striker_p + DVec3::new(0.2, 1.0, -0.5),
+    );
+    let alch_front = (
+        alch_p + DVec3::new(-0.9, 1.55, -1.9),
+        alch_p + DVec3::new(0.0, 1.0, -0.35),
+    );
+    let bench_close = (
+        alch_p + DVec3::new(-0.55, 1.4, -1.05),
+        alch_p + DVec3::new(0.0, 1.0, -0.38),
+    );
+    let wide = (DVec3::new(0.6, 2.4, 6.2), DVec3::new(-0.3, 1.0, -1.2));
+    let alch_side = (
+        alch_p + DVec3::new(1.7, 1.35, -0.45),
+        alch_p + DVec3::new(0.0, 1.0, -0.3),
+    );
+    // (name, time, view: 0 smith front, 1 smith side, 2 anvil close, 3 quench, 4 bellows,
+    // 5 alchemist front, 6 bench close, 7 wide, 8 alchemist side)
+    let stills: Vec<(&str, f64, u8)> = vec![
+        ("anvil_a", 2.0, 0),
+        ("anvil_b", 2.2, 0),
+        ("anvil_c", 2.45, 0),
+        ("anvil_side", 3.0, 1),
+        ("anvil_close", 3.4, 2),
+        ("anvil_close_b", 3.55, 2),
+        ("quench_lift", quench + 0.6, 3),
+        ("quench_in", quench + 1.3, 3),
+        ("quench_steam", quench + 1.8, 3),
+        ("quench_back", quench + 3.0, 0),
+        ("bellows_up", 2.0, 4),
+        ("bellows_down", 2.6, 4),
+        ("bellows_c", 3.2, 4),
+        ("mortar_a", 2.0, 5),
+        ("mortar_close", 2.4, 6),
+        ("mortar_side", 2.6, 8),
+        ("pour_side", pour + 1.55, 8),
+        ("pour_take", pour + TAKEN_UP_AT as f64 + 0.1, 5),
+        ("pour", pour + 1.5, 6),
+        ("pour_b", pour + 1.7, 5),
+        ("vial_up", pour + 2.5, 5),
+        ("shop", 3.3, 7),
+        ("shop_b", quench + 1.5, 7),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if !off {
+            if now(0.3) {
+                set(&mut s, smith, FORGE, 1.0);
+                set(&mut s, striker, BELLOWS, 1.0);
+                set(&mut s, alchemist, MORTAR, 1.0);
+            }
+            if now(quench) {
+                trigger(&mut s, smith, "quench");
+            }
+            if now(quench + 3.3) {
+                set(&mut s, smith, FORGE, 0.0);
+            }
+            if now(pour) {
+                trigger(&mut s, alchemist, "pour_flask");
+            }
+            // The bench's flask and vial gone while they are in the hands.
+            let u = t - pour;
+            for (i, &(e, home)) in homes.iter().enumerate() {
+                let away = if i < 3 {
+                    (TAKEN_UP_AT as f64..FLASK_DOWN_AT as f64).contains(&u)
+                } else {
+                    (TAKEN_UP_AT as f64..VIAL_DOWN_AT as f64).contains(&u)
+                };
+                s.app.world.get_mut::<Transform>(e).unwrap().translation =
+                    if away { home - DVec3::Y * 50.0 } else { home };
+            }
+            let down = last_blow.map_or(0.0, |b| stroke(t - b));
+            set_bellows(&mut s, down);
+            // The coals brighten under each blow of the bellows.
+            let glow = 1500.0 + 1500.0 * down;
+            s.app
+                .world
+                .get_mut::<PointLight>(fire)
+                .unwrap()
+                .intensity_lm = glow;
+        }
+        s.app.update();
+        let heard: Vec<(Entity, String)> = {
+            let msgs = s.app.world.resource::<Messages<AnimationEvent>>();
+            cursor
+                .read(msgs)
+                .map(|e| (e.entity, e.name.clone()))
+                .collect()
+        };
+        for (e, name) in heard {
+            if e == striker && name == "bellows_blow" {
+                last_blow = Some(t);
+            }
+            if e == smith && name == "hammer_strike" && t < quench {
+                blows += 1;
+                for k in 0..10 {
+                    let a = (k as f64 * 2.1 + blows as f64 * 0.7).sin();
+                    let b = (k as f64 * 1.3 + blows as f64 * 1.9).cos();
+                    let v = DVec3::new(1.6 * a, 0.8 + 1.4 * b.abs(), 1.4 * b - 0.3);
+                    let c = piece(
+                        &mut s,
+                        Shape::Cuboid {
+                            size: [0.008, 0.008, 0.03],
+                        },
+                        StandardMaterial::hex(0xffb040).with_emissive([1.0, 0.55, 0.12], 20.0),
+                        Transform::from_translation(strike),
+                    );
+                    bits.push((c, strike, v, t, 0.35 + 0.25 * b.abs(), 0.0));
+                }
+            }
+            if e == smith && name == "quenched" {
+                for k in 0..28 {
+                    let a = k as f64 * 2.4;
+                    let r = 0.03 + 0.06 * ((k * 5) % 7) as f64 / 7.0;
+                    let at = water + DVec3::new(r * a.cos(), 0.01, r * a.sin());
+                    let v = DVec3::new(
+                        0.1 * a.cos() + 0.05,
+                        0.45 + 0.08 * (k % 4) as f64,
+                        0.08 * a.sin(),
+                    );
+                    let c = piece(
+                        &mut s,
+                        Shape::Sphere {
+                            radius: 0.035,
+                            segments: 10,
+                        },
+                        StandardMaterial::hex(0xf0f0f0)
+                            .with_roughness(1.0)
+                            .with_alpha(0.09),
+                        Transform::from_translation(at),
+                    );
+                    bits.push((c, at, v, t + 0.03 * k as f64, 1.7, 1.3));
+                }
+            }
+        }
+        for (e, p, v, born, life, grows) in bits.iter_mut() {
+            let age = t - *born;
+            let tr = &mut *s.app.world.get_mut::<Transform>(*e).unwrap();
+            if age < 0.0 || age > *life {
+                tr.scale = Vec3::ZERO;
+                continue;
+            }
+            if *grows == 0.0 {
+                v.y -= 9.81 * STEP;
+            }
+            *p += *v * STEP;
+            tr.translation = *p;
+            tr.scale = Vec3::splat(if *grows > 0.0 {
+                1.0 + *grows * age as f32
+            } else {
+                (1.0 - age / *life) as f32
+            });
+            if *grows == 0.0 {
+                tr.rotation = Quat::from_rotation_arc(Vec3::Z, v.normalize().as_vec3());
+            }
+        }
+        if film {
+            if f % 2 == 0 {
+                s.shoot(
+                    &out.join(format!("smithy_{:03}.png", f / 2)),
+                    DVec3::new(0.4, 2.3, 5.0),
+                    DVec3::new(-0.4, 1.0, -1.2),
+                );
+            }
+            continue;
+        }
+        for &(name, at, view) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match view {
+                0 => smith_front,
+                1 => smith_side,
+                2 => anvil_close,
+                3 => quench_view,
+                4 => bellows_view,
+                5 => alch_front,
+                6 => bench_close,
+                8 => alch_side,
                 _ => wide,
             };
             if !warmed {
