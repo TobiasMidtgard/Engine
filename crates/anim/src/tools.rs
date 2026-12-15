@@ -40,8 +40,8 @@ use crate::build::humanoid::{
 };
 use crate::build::humanoid::{
     BAR_LENGTH, BAR_LIFT, COIL_LOOPS, COILING, HAMMER_FACE, LOCKPICK_LENGTH, PESTLE_LENGTH,
-    PICK_BUTT, PICK_POINT, PICK_REACH, ROPE_RADIUS, SMITH_HAMMER_REACH, TONGS_LENGTH, WHET_BLADE,
-    WHET_STONE,
+    PICK_BUTT, PICK_POINT, PICK_REACH, ROPE_RADIUS, SMITH_HAMMER_REACH, SNOWBALL_RADIUS,
+    TONGS_LENGTH, WHET_BLADE, WHET_STONE,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
@@ -54,6 +54,7 @@ use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
 use crate::quay::{COIL_IN_HAND, HOOK_IN_HAND, LINE_SEGMENTS};
 use crate::shop::HOLDING_BOARD_WARE;
 use crate::smithy::{FLASK_IN_HAND, IRON_COLD, PESTLE_IN_HAND, SMITHING_IN_HAND, VIAL_IN_HAND};
+use crate::snow::SNOWBALL_IN_HAND;
 use crate::tend::WHET_IN_HAND;
 use crate::xform::Xf;
 use crate::yardwork::{AXE_IN_HAND, BROOM_IN_HAND, CLOTH_IN_HAND, LOGS_IN_HAND};
@@ -202,6 +203,8 @@ pub enum Tool {
     Flask {
         flask: bool,
     },
+    /// A snowball in the right palm (between both while it is packed).
+    Snowball,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -1398,6 +1401,19 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
+        Tool::Snowball => {
+            // Packed snow in the palm (the hand's -X).
+            vec![(
+                "hand_r",
+                Shape::Sphere {
+                    radius: SNOWBALL_RADIUS,
+                    segments: 12,
+                },
+                StandardMaterial::hex(0xf4f7fb).with_roughness(0.95),
+                GRIP + Vec3::new(-(SNOWBALL_RADIUS + 0.018), 0.012, 0.0),
+                Quat::IDENTITY,
+            )]
+        }
         Tool::Pestle => {
             // Turned wood down out of the fist's heel, its round end in the bowl.
             let a = HANDLE_AXIS.normalize();
@@ -1684,7 +1700,9 @@ pub(crate) fn take_up_tools(
         if body.kind != BodyKind::Human {
             continue;
         }
-        let want = if params.get(HOLDING_NIP_KNIFE) > 0.5 {
+        let want = if params.get(SNOWBALL_IN_HAND) > 0.5 {
+            Some(Tool::Snowball)
+        } else if params.get(HOLDING_NIP_KNIFE) > 0.5 {
             Some(Tool::Nip {
                 purse: params.get(HOLDING_CUT_PURSE) > 0.5,
             })
@@ -2011,7 +2029,8 @@ pub(crate) fn take_up_tools(
                 | Tool::Loot
                 | Tool::Smithing { .. }
                 | Tool::Pestle
-                | Tool::Flask { .. }),
+                | Tool::Flask { .. }
+                | Tool::Snowball),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);

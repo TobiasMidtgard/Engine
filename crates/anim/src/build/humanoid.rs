@@ -52,6 +52,7 @@ mod rites;
 mod shop;
 mod shower;
 mod smithy;
+mod snow;
 mod talk;
 mod tend;
 mod town;
@@ -186,6 +187,14 @@ pub use smithy::{
     QUENCH_AT, QUENCH_CLIP, QUENCH_SECS, QUENCHED_AT, SMITH_HAMMER_REACH, TAKEN_UP_AT,
     TONGS_LENGTH, VIAL_DOWN_AT, VIAL_FROM, VIAL_MOUTH, bellows_handle, hammer_strikes,
     jaws_on_anvil,
+};
+pub use snow::{
+    BALL_GRIPPED_AT, BALL_R, BALL_SET_AT, HIT_ON, HIT_SNOWBALL_CLIP, HIT_SNOWBALL_SECS,
+    LIFT_BALL_CLIPS, LIFT_BALL_ONTO, LIFT_BALL_SECS, LIFT_RADII, PACK_AHEAD, PACK_CLIPS, PACK_H,
+    PACK_HEIGHTS, PACK_SECS, PACK_SNOW, PACKING_SNOW, PICK_UP_TURN, RELEASE_FROM, ROLL_CLIPS,
+    ROLL_RADII, ROLL_SECS, ROLL_SNOW, ROLL_SPEED, ROLL_STRIDE, ROLLING_SNOW, SCOOPED_AT,
+    SNOWBALL_CLIP, SNOWBALL_HITS_AT, SNOWBALL_RADIUS, SNOWBALL_RELEASE, SNOWBALL_SECS,
+    SNOWBALL_SPEED, ball_middle, lift_ball_at, snowball_at, snowball_flight_secs,
 };
 pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND, WAVE};
 pub use tend::{
@@ -4604,6 +4613,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(quay::clips(s))
     .chain(delve::clips(s))
     .chain(smithy::clips(s))
+    .chain(snow::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -4990,6 +5000,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = delve::layers(leaning);
     // The smithy and the still room: the anvil, the bellows, the mortar.
     let leaning = smithy::layers(leaning);
+    let leaning = snow::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);

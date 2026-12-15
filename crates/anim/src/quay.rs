@@ -6,9 +6,9 @@
 //!   from the right down to the ground ahead while it is on.
 //! * `throw_line` heaves half the coil out [`THROW_REACH`] ahead (the game's [`LINE_REACH`]
 //!   param, m, says otherwise when set), landing [`LINE_LANDS_BELOW`] under the feet (on a
-//!   boat's deck below the quay). The line flies out from the release, settles, and lies from
-//!   the left fist (which keeps the rest of the coil) to where it landed until a `make_fast`,
-//!   another `throw_line`, or `coil_rope` comes on.
+//!   boat's deck below the quay; [`LINE_SIDE`] and [`LINE_DROP`] move it). The line flies out
+//!   from the release, settles, and lies from the left fist (which keeps the rest of the coil)
+//!   to where it landed until a `make_fast`, another `throw_line`, or `coil_rope` comes on.
 //! * `make_fast` is a squat at a bollard [`crate::build::humanoid::BOLLARD_AHEAD`] ahead: the
 //!   game draws the mooring rope and its turns (event `made_fast`).
 //! * `fend_off` draws the boat hook in both hands while it plays.
@@ -29,6 +29,11 @@ pub const THROW_REACH: f32 = 4.5;
 pub const LINE_REACH: &str = "throw_reach";
 /// How far below the thrower's feet the line lands (m).
 pub const LINE_LANDS_BELOW: f32 = 0.6;
+/// The game's params: how far to the right the line lands (m), and how far below the feet
+/// (m; 0 for [`LINE_LANDS_BELOW`], a little above 0 for level ground). The game may change
+/// them, and [`LINE_REACH`], each step to keep the line's end on a boat that moves.
+pub const LINE_SIDE: &str = "throw_side";
+pub const LINE_DROP: &str = "throw_drop";
 /// This module's: the coil in the hands, the boat hook in the hands (0 or 1).
 pub const COIL_IN_HAND: &str = "coil_in_hand";
 pub const HOOK_IN_HAND: &str = "hook_in_hand";
@@ -174,7 +179,9 @@ pub(crate) fn rope_tail(u: f32, fist_r: Vec3) -> Vec3 {
 pub(crate) fn line_lands(params: &AnimationParams) -> Vec3 {
     let reach = params.get(LINE_REACH);
     let reach = if reach > 0.5 { reach } else { THROW_REACH };
-    Vec3::new(0.15, -LINE_LANDS_BELOW, -reach)
+    let drop = params.get(LINE_DROP);
+    let drop = if drop != 0.0 { drop } else { LINE_LANDS_BELOW };
+    Vec3::new(0.15 + params.get(LINE_SIDE), -drop, -reach)
 }
 
 /// A point `u` (0 at the left fist, 1 at its far end) along the thrown line, `t` s after it
@@ -223,6 +230,9 @@ mod tests {
         assert!(line_point(0.5, fist, 0.5, lands).y > fist.y);
         p.set(LINE_REACH, 7.0);
         assert_eq!(line_lands(&p).z, -7.0);
+        p.set(LINE_SIDE, -1.0);
+        p.set(LINE_DROP, 0.01);
+        assert!(line_lands(&p).distance(Vec3::new(-0.85, -0.01, -7.0)) < 1e-5);
     }
 
     #[test]

@@ -831,6 +831,20 @@ compresses and stretches.
   own between). The bar glows and carries a light while hot.
   `generated_shots smithy <rocketbox dir>` is a smithy with an alchemist's bench (`SMITHY_OFF`,
   `SMITHY_ONLY`, `SMITHY_FILM`).
+- **A snow day (`snow.rs`, `build/humanoid/snow.rs`).** Params: `roll_snow` eases
+  `rolling_snow` (bent to a ball rolled ahead, both hands flat on its back, shuffling after it:
+  the game moves the body at `ROLL_SPEED`; `ball_r` is the ball's radius, its middle at
+  `ball_middle(r)`), `pack_snow` eases `packing_snow` (patting snow onto a snowman whose near
+  side is `PACK_AHEAD` ahead at `pack_h`, squatting, bent or standing; event `pat_snow`).
+  `ball_r` and `pack_h` are in the 1.8 m frame, so the game divides by height / 1.8. Triggers:
+  `snowball` (scoop, pack, wind up and throw overarm; event `snowball_release` at
+  `SNOWBALL_RELEASE`, the ball from `RELEASE_FROM` along `snowball_at(t, to)`), `hit_by_snowball`
+  (a flinch, the snow brushed off the left shoulder at `HIT_ON`) and `lift_ball` (a ball on the
+  ground ahead-right lifted onto a base whose top is `LIFT_BALL_ONTO`, events `ball_gripped`
+  and `ball_set`, the ball along `lift_ball_at(t, r)`). The quay's thrown line also takes
+  `throw_side` and `throw_drop` now.
+  `generated_shots snow <rocketbox dir>` is a snowy street (`SNOW_OFF`, `SNOW_ONLY`,
+  `SNOW_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

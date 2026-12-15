@@ -129,6 +129,10 @@
 //!   potion poured into a vial. Stills at their own moments (`SMITHY_ONLY=a,b` for some), or
 //!   with `SMITHY_FILM=1` frames at 30 fps; `SMITHY_OFF=1` sets no parameters and sends no
 //!   triggers.
+//! * `snow`: a snow day in a street: a snowball rolled up big, snow packed onto a snowman, a
+//!   ball lifted onto a snowman's base, and a snowball fight. Stills at their own moments
+//!   (`SNOW_ONLY=a,b` for some), or with `SNOW_FILM=1` frames at 30 fps; `SNOW_OFF=1` sets no
+//!   parameters and sends no triggers.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -582,6 +586,10 @@ fn main() {
     }
     if mode == "smithy" {
         smithy(&models, &out, width, height);
+        return;
+    }
+    if mode == "snow" {
+        snow(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -10592,6 +10600,523 @@ fn smithy(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                 6 => bench_close,
                 8 => alch_side,
                 _ => wide,
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A snow day in a street: a boy rolls a snowball up big along the road, a woman packs snow
+/// onto a snowman, a man lifts a ball onto a second snowman's base, and a girl and a man have
+/// a snowball fight (the balls drawn in flight, bursting where they hit, each hit brushed
+/// off). Snow falls throughout. Stills at their own moments (`SNOW_ONLY=a,b` for some), or with
+/// `SNOW_FILM=1` frames at 30 fps; `SNOW_OFF=1` sets no parameters and sends no triggers.
+fn snow(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BALL_R, LIFT_BALL_ONTO, LIFT_BALL_SECS, PACK_AHEAD, PACK_H, PACK_SNOW, ROLL_SNOW,
+        ROLL_SPEED, SNOWBALL_RADIUS, ball_middle, lift_ball_at, snowball_at, snowball_flight_secs,
+    };
+    use engine_core::ecs::message::{MessageCursor, Messages};
+    use engine_world::animation::{AnimationEvent, AnimationTrigger};
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("SNOW_OFF").is_ok();
+    let film = std::env::var("SNOW_FILM").is_ok();
+    let only = std::env::var("SNOW_ONLY").ok();
+    let mut s = stage(width, height);
+    // A grey winter day.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 22_000.0;
+            l.color = [0.86, 0.9, 1.0];
+            *t = Transform::default().looking_at(DVec3::new(-0.5, -0.45, -0.75), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(2100 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let k_of = |i: usize| people[i].1 as f64 / 1.8;
+    let piece = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, material),
+            ))
+            .id()
+    };
+    let snow_white = || StandardMaterial::hex(0xf3f6fa).with_roughness(0.92);
+    let ball = |s: &mut Stage, c: DVec3, r: f32| {
+        piece(
+            s,
+            Shape::Sphere {
+                radius: r,
+                segments: 28,
+            },
+            snow_white(),
+            Transform::from_translation(c),
+        )
+    };
+    // The street: snow over everything, a trodden road, house fronts behind with snow on
+    // their roofs and sills.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[
+            ([60.0, 0.04, 40.0], DVec3::new(0.0, 0.02, -4.0), 0xeef2f7),
+            ([60.0, 0.045, 2.6], DVec3::new(0.0, 0.022, 0.9), 0xd9dde3),
+        ],
+    );
+    for (i, x) in [-6.5f64, -1.5, 3.5, 8.5].into_iter().enumerate() {
+        let wall = [0x8a6f58, 0x9b8d7a, 0x7d6a5c, 0xa08668][i];
+        boxes(
+            &mut s,
+            DVec3::new(x, 0.0, -6.5),
+            0.0,
+            false,
+            &[
+                ([4.6, 3.6, 0.4], DVec3::new(0.0, 1.8, 0.0), wall),
+                ([4.9, 0.3, 1.6], DVec3::new(0.0, 3.75, 0.4), 0x4a3e36),
+                ([4.95, 0.12, 1.65], DVec3::new(0.0, 3.96, 0.4), 0xf4f7fb),
+                ([0.95, 1.9, 0.1], DVec3::new(-0.9, 0.95, 0.22), 0x4b3626),
+                ([0.9, 0.8, 0.1], DVec3::new(1.1, 1.85, 0.22), 0x2c3440),
+                ([1.0, 0.07, 0.2], DVec3::new(1.1, 1.43, 0.28), 0xf4f7fb),
+                ([0.9, 0.8, 0.1], DVec3::new(-0.9, 2.95, 0.22), 0x2c3440),
+            ],
+        );
+    }
+    // A fence of posts along the road's far side, each capped with snow.
+    for j in 0..16 {
+        let x = -7.0 + j as f64 * 1.0;
+        if (-3.4..-1.6).contains(&x) || (1.6..3.6).contains(&x) {
+            continue;
+        }
+        boxes(
+            &mut s,
+            DVec3::new(x, 0.0, -3.9),
+            0.0,
+            false,
+            &[
+                ([0.1, 0.9, 0.1], DVec3::new(0.0, 0.45, 0.0), 0x5b4532),
+                ([0.14, 0.06, 0.14], DVec3::new(0.0, 0.92, 0.0), 0xf4f7fb),
+                ([1.0, 0.07, 0.05], DVec3::new(0.5, 0.7, 0.0), 0x5b4532),
+                ([1.0, 0.04, 0.07], DVec3::new(0.5, 0.75, 0.0), 0xf4f7fb),
+            ],
+        );
+    }
+    // The finished snowman, with coal eyes, a carrot nose and stick arms; the packer before it.
+    let man1 = DVec3::new(-2.6, 0.0, -2.4);
+    let (r1, r2, r3) = (0.42f32, 0.3f32, 0.19f32);
+    let c2 = man1 + DVec3::Y * (0.4 + r1 as f64 + r2 as f64 - 0.08);
+    let c3 = c2 + DVec3::Y * (r2 as f64 + r3 as f64 - 0.05);
+    ball(&mut s, man1 + DVec3::Y * 0.4, r1);
+    ball(&mut s, c2, r2);
+    ball(&mut s, c3, r3);
+    let coal = || StandardMaterial::hex(0x1b1b1d).with_roughness(0.7);
+    for (x, y) in [(-0.065, 0.05), (0.065, 0.05)] {
+        piece(
+            &mut s,
+            Shape::Sphere {
+                radius: 0.022,
+                segments: 8,
+            },
+            coal(),
+            Transform::from_translation(c3 + DVec3::new(x, y, r3 as f64 * 0.9)),
+        );
+    }
+    for j in 0..3 {
+        piece(
+            &mut s,
+            Shape::Sphere {
+                radius: 0.025,
+                segments: 8,
+            },
+            coal(),
+            Transform::from_translation(c2 + DVec3::new(0.0, 0.12 - 0.11 * j as f64, 0.29)),
+        );
+    }
+    piece(
+        &mut s,
+        Shape::Cone {
+            radius: 0.025,
+            height: 0.16,
+            segments: 10,
+        },
+        StandardMaterial::hex(0xe07020).with_roughness(0.7),
+        Transform::from_translation(c3 + DVec3::new(0.0, -0.01, r3 as f64 + 0.06))
+            .with_rotation(Quat::from_rotation_arc(Vec3::Y, Vec3::Z)),
+    );
+    for side in [-1.0f32, 1.0] {
+        let d = Vec3::new(side, 0.5, -0.4).normalize();
+        piece(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.014,
+                height: 0.6,
+                segments: 6,
+            },
+            StandardMaterial::hex(0x4a3524).with_roughness(0.9),
+            Transform::from_translation(c2 + (d * (r2 + 0.2)).as_dvec3())
+                .with_rotation(Quat::from_rotation_arc(Vec3::Y, d)),
+        );
+    }
+    let k0 = k_of(0);
+    let pack_world = 1.0;
+    let packer_p = DVec3::new(
+        man1.x,
+        0.0,
+        c2.z + r2 as f64 + PACK_AHEAD as f64 * k0 + 0.02,
+    );
+    let packer = spawn(&mut s, 0, packer_p, 0.0);
+    // The second snowman's base, and the ball the lifter will set on it lying to his right.
+    let k3 = k_of(3);
+    let lifter_p = DVec3::new(2.9, 0.0, -1.9);
+    let onto = lifter_p + LIFT_BALL_ONTO.as_dvec3() * k3;
+    let base_r = 0.42f32;
+    ball(
+        &mut s,
+        DVec3::new(onto.x, onto.y - base_r as f64, onto.z),
+        base_r,
+    );
+    let lift_r = 0.29f32;
+    let lifted = ball(
+        &mut s,
+        lifter_p + lift_ball_at(0.0, lift_r / k3 as f32).as_dvec3() * k3,
+        lift_r,
+    );
+    let lifter = spawn(&mut s, 3, lifter_p, 0.0);
+    // The boy rolling his ball along the road toward the right, the track behind it.
+    let k11 = k_of(11);
+    let boy_from = DVec3::new(-5.2, 0.0, 1.3);
+    let boy = spawn(&mut s, 11, boy_from, -std::f32::consts::FRAC_PI_2);
+    let roll_r = |t: f64| (0.15 + 0.012 * (t - 0.3).max(0.0)) as f32;
+    let rolled = ball(&mut s, DVec3::ZERO, 1.0);
+    let track = piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [1.0, 0.012, 1.0],
+        },
+        StandardMaterial::hex(0xcfd4db).with_roughness(0.95),
+        Transform::default(),
+    );
+    // The snowball fight across the road: the girl on the left, the man on the right.
+    let k4 = k_of(4);
+    let k1 = k_of(1);
+    let girl = spawn(
+        &mut s,
+        4,
+        DVec3::new(-1.0, 0.0, 3.2),
+        -std::f32::consts::FRAC_PI_2,
+    );
+    let dad = spawn(
+        &mut s,
+        1,
+        DVec3::new(4.4, 0.0, 3.2),
+        std::f32::consts::FRAC_PI_2,
+    );
+    let across = 5.4f64;
+    // Each aims at the other's left shoulder, in its own frame.
+    let girl_aim = Vec3::new(0.12, 1.4 / k4 as f32, -(across / k4) as f32);
+    let dad_aim = Vec3::new(0.1, 1.0 / k1 as f32, -(across / k1) as f32);
+    // Falling snow.
+    let mut flakes: Vec<(Entity, DVec3, f64)> = (0..420)
+        .map(|j| {
+            let h = |m: f64| ((j as f64 * m).sin() * 43758.5453).fract().abs();
+            let p = DVec3::new(
+                -8.0 + 16.0 * h(12.9898),
+                4.5 * h(78.233),
+                -5.0 + 11.0 * h(37.719),
+            );
+            let e = piece(
+                &mut s,
+                Shape::Sphere {
+                    radius: 0.011,
+                    segments: 6,
+                },
+                StandardMaterial::hex(0xffffff)
+                    .with_emissive([0.8, 0.85, 0.9], 0.6)
+                    .with_roughness(0.9),
+                Transform::from_translation(p),
+            );
+            (e, p, 0.55 + 0.4 * h(4.1414))
+        })
+        .collect();
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let place = |s: &mut Stage, e: Entity, t: Transform| {
+        s.app
+            .world
+            .entity_mut(e)
+            .insert((t, GlobalTransform::from(t)));
+    };
+    let lift_at = 3.0;
+    let throws = [(girl, 1.0), (dad, 4.6), (girl, 8.0)];
+    let last = 11.5;
+    let mut cursor = MessageCursor::<AnimationEvent>::default();
+    // Snowballs in flight (thrower, its frame then, aim, thrown at, the ball) and bursts.
+    let mut flying: Vec<(Entity, Transform, f64, Vec3, f64, Entity)> = vec![];
+    let mut bits: Vec<(Entity, DVec3, DVec3, f64)> = vec![];
+    let mut boy_x = boy_from.x;
+    // Cameras.
+    let wide = (DVec3::new(0.6, 2.7, 10.5), DVec3::new(0.2, 0.9, -1.0));
+    let fight = (DVec3::new(1.7, 1.7, 8.6), DVec3::new(1.7, 1.0, 3.0));
+    let stills: Vec<(&str, f64)> = vec![
+        ("street", 2.4),
+        ("roll_a", 2.0),
+        ("roll_front", 5.0),
+        ("roll_b", 9.0),
+        ("pack_pat", 2.2),
+        ("pack_smooth", 2.95),
+        ("pack_side", 3.6),
+        ("lift_squat", lift_at + 0.85),
+        ("lift_chest", lift_at + 1.45),
+        ("lift_set", lift_at + 2.1),
+        ("lift_done", lift_at + 3.0),
+        ("throw_scoop", 1.0 + 0.62),
+        ("throw_pack", 1.0 + 1.05),
+        ("throw_wind", 1.0 + 1.55),
+        ("throw_release", 1.0 + 1.8),
+        ("fight_flight", 3.0),
+        ("hit_flinch", 3.5),
+        ("hit_brush", 4.15),
+        ("dad_wind", 4.6 + 1.55),
+        ("fight_back", 6.62),
+        ("girl_hit", 7.0),
+        ("girl_brush", 7.55),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if !off {
+            if now(0.3) {
+                set(&mut s, boy, ROLL_SNOW, 1.0);
+                set(&mut s, packer, PACK_SNOW, 1.0);
+                set(&mut s, packer, PACK_H, (pack_world / k0) as f32);
+                set(&mut s, lifter, BALL_R, lift_r / k3 as f32);
+            }
+            if now(lift_at) {
+                trigger(&mut s, lifter, "lift_ball");
+            }
+            for &(who, at) in &throws {
+                if now(at) {
+                    trigger(&mut s, who, "snowball");
+                }
+            }
+            // The boy goes on at the rolling pace once he is bent to it; the ball grows.
+            set(&mut s, boy, BALL_R, roll_r(t) / k11 as f32);
+            if t > 0.75 {
+                boy_x += ROLL_SPEED as f64 * k11 * STEP;
+            }
+        }
+        {
+            let r = roll_r(if off { 0.0 } else { t });
+            let boy_t = Transform::from_translation(DVec3::new(boy_x, 0.0, boy_from.z))
+                .with_rotation(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2));
+            place(&mut s, boy, boy_t);
+            let middle = boy_t.transform_point(ball_middle(r / k11 as f32).as_dvec3() * k11);
+            let rr = r as f64;
+            place(
+                &mut s,
+                rolled,
+                Transform::from_translation(middle)
+                    .with_scale(Vec3::splat(r))
+                    .with_rotation(Quat::from_rotation_z(
+                        -((middle.x - boy_from.x) / rr) as f32,
+                    )),
+            );
+            let from = boy_from.x + 0.3;
+            let len = (middle.x - from).max(0.01);
+            place(
+                &mut s,
+                track,
+                Transform::from_translation(DVec3::new(from + len * 0.5, 0.05, middle.z))
+                    .with_scale(Vec3::new(len as f32, 1.0, (1.5 * rr) as f32)),
+            );
+        }
+        if !off {
+            // The lifter's ball in his hands.
+            let u = t - lift_at;
+            if (0.0..=LIFT_BALL_SECS as f64).contains(&u) {
+                let p = lift_ball_at(u as f32, lift_r / k3 as f32).as_dvec3() * k3;
+                place(&mut s, lifted, Transform::from_translation(lifter_p + p));
+            }
+        }
+        s.app.update();
+        let heard: Vec<(Entity, String)> = {
+            let msgs = s.app.world.resource::<Messages<AnimationEvent>>();
+            cursor
+                .read(msgs)
+                .map(|e| (e.entity, e.name.clone()))
+                .collect()
+        };
+        for (e, name) in heard {
+            if name == "snowball_release" {
+                let frame = *s.app.world.get::<Transform>(e).unwrap();
+                let (aim, k) = if e == girl {
+                    (girl_aim, k4)
+                } else {
+                    (dad_aim, k1)
+                };
+                let b = ball(&mut s, frame.translation, SNOWBALL_RADIUS * k as f32);
+                flying.push((e, frame, k, aim, t, b));
+            }
+        }
+        flying.retain(|&(thrower, frame, k, aim, at, b)| {
+            let u = (t - at) as f32;
+            match snowball_at(u, aim) {
+                Some(p) => {
+                    let w = frame.transform_point(p.as_dvec3() * k);
+                    place(&mut s, b, Transform::from_translation(w));
+                    true
+                }
+                None => {
+                    // It bursts where it hit and the one hit flinches.
+                    let w = frame.transform_point(aim.as_dvec3() * k);
+                    place(
+                        &mut s,
+                        b,
+                        Transform::from_translation(w).with_scale(Vec3::ZERO),
+                    );
+                    for j in 0..14 {
+                        let a = j as f64 * 2.39;
+                        let v =
+                            DVec3::new(0.9 * a.cos(), 0.6 + 0.5 * (j % 3) as f64, 0.9 * a.sin());
+                        let c = ball(&mut s, w, 0.012 + 0.006 * (j % 3) as f32);
+                        bits.push((c, w, v, t));
+                    }
+                    let _ = snowball_flight_secs(aim);
+                    let hit = if thrower == girl { dad } else { girl };
+                    trigger(&mut s, hit, "hit_by_snowball");
+                    false
+                }
+            }
+        });
+        for (e, p, v, born) in bits.iter_mut() {
+            let age = t - *born;
+            v.y -= 9.81 * STEP;
+            *p += *v * STEP;
+            let gone = age > 0.6 || p.y < 0.03;
+            let tr = &mut *s.app.world.get_mut::<Transform>(*e).unwrap();
+            tr.translation = *p;
+            tr.scale = if gone { Vec3::ZERO } else { Vec3::ONE };
+        }
+        for (j, (e, p, fall)) in flakes.iter_mut().enumerate() {
+            p.y -= *fall * STEP;
+            p.x += 0.12 * STEP * ((t * 0.7 + j as f64).sin());
+            if p.y < 0.03 {
+                p.y += 4.5;
+            }
+            s.app.world.get_mut::<Transform>(*e).unwrap().translation = *p;
+        }
+        if film {
+            if f % 2 == 0 {
+                s.shoot(
+                    &out.join(format!("snow_{:03}.png", f / 2)),
+                    DVec3::new(0.6, 2.9, 11.5),
+                    DVec3::new(0.2, 0.9, -0.6),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let near = |s: &Stage, e: Entity, side: DVec3, up: f64, look: DVec3| {
+                let p = s.at(e);
+                (p + side + DVec3::Y * up, p + look)
+            };
+            let (eye, target) = match name {
+                "street" => wide,
+                "roll_a" | "roll_b" => near(
+                    &s,
+                    boy,
+                    DVec3::new(0.9, 0.0, 2.6),
+                    0.9,
+                    DVec3::new(0.45, 0.45, 0.0),
+                ),
+                "roll_front" => near(
+                    &s,
+                    boy,
+                    DVec3::new(2.9, 0.0, 0.9),
+                    0.75,
+                    DVec3::new(0.45, 0.4, 0.0),
+                ),
+                "pack_pat" | "pack_smooth" => near(
+                    &s,
+                    packer,
+                    DVec3::new(1.5, 0.0, -1.2),
+                    1.5,
+                    DVec3::new(0.0, 1.0, -0.5),
+                ),
+                "pack_side" => near(
+                    &s,
+                    packer,
+                    DVec3::new(2.3, 0.0, -0.3),
+                    1.2,
+                    DVec3::new(0.0, 0.95, -0.45),
+                ),
+                "lift_squat" | "lift_chest" | "lift_set" | "lift_done" => near(
+                    &s,
+                    lifter,
+                    DVec3::new(1.9, 0.0, -1.5),
+                    1.25,
+                    DVec3::new(-0.2, 0.75, -0.4),
+                ),
+                "throw_scoop" | "throw_pack" | "throw_wind" | "throw_release" | "girl_hit"
+                | "girl_brush" => near(
+                    &s,
+                    girl,
+                    DVec3::new(1.4, 0.0, 2.1),
+                    0.9,
+                    DVec3::new(0.3, 0.75, 0.0),
+                ),
+                "hit_flinch" | "hit_brush" | "dad_wind" => near(
+                    &s,
+                    dad,
+                    DVec3::new(-1.5, 0.0, 2.2),
+                    1.1,
+                    DVec3::new(-0.2, 1.2, 0.0),
+                ),
+                _ => fight,
             };
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);
