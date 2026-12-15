@@ -1038,6 +1038,205 @@ fn common_room(b: &mut Builder, flue: DVec3) {
         [-4.0, y + 0.8, -2.3],
         0.0,
     );
+    common_dressing(b);
+}
+
+/// The common room as it is lived in: limewash over board wainscot, hops hung along the
+/// joists, a mantel shelf of pewter, candlesticks and tankards over the hearth with logs
+/// beside it, shelves of tankards and crocks behind the bar and more on its top, a handrail
+/// up the stair, cloaks on pegs by the door, and drink and bowls on the tables.
+fn common_dressing(b: &mut Builder) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit::{self as rk, WOOLS};
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let (ix, iz, px) = (IX as f32, IZ as f32, PART_X as f32 - 0.1);
+    let y = HALL_Y as f32;
+    let h = (HALL_TOP - HALL_Y) as f32;
+    let inset = 0.015;
+    let len = px + ix;
+    let wain = 0.9;
+    let rel = |w: [f64; 4], x0: f32, sign: f32| {
+        let (a, b) = (sign * (w[0] as f32 - x0), sign * (w[1] as f32 - x0));
+        [a.min(b), a.max(b), w[2] as f32 - y, w[3] as f32 - y]
+    };
+    let mut k = Kit::new();
+    // The front wall: its door and two windows; wainscot either side of the door.
+    let door = [DOOR_X.0, DOOR_X.1, HALL_Y, HALL_Y + 2.1];
+    let front = [
+        rel(door, -ix, 1.0),
+        rel(hall_window(HALL_WINDOWS[0]), -ix, 1.0),
+        rel(hall_window(HALL_WINDOWS[1]), -ix, 1.0),
+    ];
+    k.place(ob::at(Vec3::new(-ix, y, -iz + inset), 0.0), |k| {
+        rk::limewash(k, len, h, &front, 0xc033_0001);
+    });
+    for (a, e) in [(-ix, DOOR_X.0 as f32), (DOOR_X.1 as f32, px)] {
+        k.place(ob::at(Vec3::new(a, y, -iz + inset + 0.004), 0.0), |k| {
+            rk::wainscot(k, e - a, wain, 0xc033_0002 ^ a.to_bits() as u64);
+        });
+    }
+    // The back wall: the casement out onto the lean-to; wainscot from the stair's foot.
+    let back = [rel(back_window(), px, -1.0)];
+    k.place(ob::at(Vec3::new(px, y, iz - inset), PI), |k| {
+        rk::limewash(k, len, h, &back, 0xc033_0003);
+    });
+    let bw = back_window();
+    for (a, e) in [(-2.5f32, bw[0] as f32), (bw[1] as f32, px)] {
+        k.place(ob::at(Vec3::new(e, y, iz - inset - 0.004), PI), |k| {
+            rk::wainscot(k, e - a, wain, 0xc033_0004 ^ a.to_bits() as u64);
+        });
+    }
+    // The west wall either side of the fireplace's breast.
+    let breast = 1.12f32;
+    k.place(ob::at(Vec3::new(-ix + inset, y, iz), FRAC_PI_2), |k| {
+        rk::limewash(
+            k,
+            2.0 * iz,
+            h,
+            &[[iz - breast, iz + breast, 0.0, h]],
+            0xc033_0005,
+        );
+    });
+    for (a, e) in [(-iz, -breast), (breast, 2.75f32)] {
+        k.place(
+            ob::at(Vec3::new(-ix + inset + 0.004, y, e), FRAC_PI_2),
+            |k| {
+                rk::wainscot(k, e - a, wain, 0xc033_0006 ^ a.to_bits() as u64);
+            },
+        );
+    }
+    // Logs stacked by the hearth and a bucket for the ash.
+    k.place(
+        ob::at(Vec3::new(-ix + 0.06, y, -breast - 0.05), FRAC_PI_2),
+        |k| {
+            rk::log_pile(k, 0.95, 0.55, 0.36, 0xc033_0007);
+        },
+    );
+    k.place(ob::at(Vec3::new(-5.9, y, 1.45), 0.7), |k| {
+        rk::bucket(k, 0.15, 0.32, 0xc033_0008);
+    });
+    // The mantel shelf over the fireplace's opening: plates, candlesticks, tankards, a crock.
+    let mantel = -IX as f32 + 0.325 + 0.375;
+    let (top, shelf) = ((crate::builder::HEARTHSTONE_M + 0.95) as f32 + 0.27, 2.1f32);
+    k.place(ob::at(Vec3::new(mantel, y, shelf * 0.5), FRAC_PI_2), |k| {
+        rk::shelf(k, shelf, 0.22, top);
+        for (i, x) in [0.22f32, 0.5, 0.78, 1.05, 1.32, 1.6, 1.88]
+            .into_iter()
+            .enumerate()
+        {
+            let at = Vec3::new(x, top, 0.1);
+            k.place(Mat4::from_translation(at), |k| match i {
+                0 | 6 => rk::candlestick(k, 0xc033_0010 + i as u64),
+                2 | 4 => {
+                    k.place(Mat4::from_translation(Vec3::new(0.0, 0.0, -0.08)), |k| {
+                        rk::plate(k, 0.13)
+                    });
+                }
+                3 => rk::crock(k, 0.07, 0.2, Vec3::new(0.45, 0.25, 0.12)),
+                _ => rk::tankard(k),
+            });
+        }
+    });
+    // Behind the bar: two shelves of tankards and crocks on the partition over the barrels.
+    k.place(ob::at(Vec3::new(px - 0.002, y, -0.4), -FRAC_PI_2), |k| {
+        for (row, sy) in [1.55f32, 1.95].into_iter().enumerate() {
+            rk::shelf(k, 2.8, 0.24, sy);
+            let mut x = 0.2 + 0.08 * row as f32;
+            let mut i = row;
+            while x < 2.65 {
+                let at = Vec3::new(x, sy, 0.12);
+                if i % 4 == 3 {
+                    let col = [Vec3::new(0.32, 0.36, 0.2), Vec3::new(0.6, 0.45, 0.25)][row];
+                    k.place(Mat4::from_translation(at), |k| {
+                        rk::crock(k, 0.07, 0.22, col)
+                    });
+                    x += 0.22;
+                } else {
+                    k.place(ob::at(at, 1.2 + i as f32 * 0.7), rk::tankard);
+                    x += 0.17;
+                }
+                i += 1;
+            }
+        }
+    });
+    // On the bar: tankards, a bowl, a crock of ale.
+    let bar = y + 1.1;
+    for (i, z) in [0.3f32, 1.35, 1.6].into_iter().enumerate() {
+        k.place(
+            ob::at(Vec3::new(0.82 + 0.1 * i as f32, bar, z), i as f32),
+            rk::tankard,
+        );
+    }
+    k.place(ob::at(Vec3::new(0.85, bar, -0.55), 0.0), |k| {
+        rk::bowl(k, 0.09)
+    });
+    k.place(ob::at(Vec3::new(0.9, bar, 2.3), 0.0), |k| {
+        rk::crock(k, 0.09, 0.28, Vec3::new(0.45, 0.25, 0.12));
+    });
+    // Hops along three joists, clear of the lanterns' chains and the stair.
+    for (i, x) in [-4.6f32, -3.0, 0.2].into_iter().enumerate() {
+        k.place(
+            ob::at(Vec3::new(x, HALL_TOP as f32 - 0.18, -3.4), -FRAC_PI_2),
+            |k| {
+                rk::hops(k, 5.9, 1.18, 0.22, 0xc033_0020 + i as u64);
+            },
+        );
+    }
+    // A handrail up the stair's open side.
+    k.place(ob::at(Vec3::new(-2.5, y, 2.78), PI), |k| {
+        rk::stair_rail(
+            k,
+            15,
+            0.27,
+            ((UPPER_Y - HALL_Y) / 15.0) as f32,
+            0.9,
+            0xc033_0030,
+        );
+    });
+    // Cloaks and a hat on pegs by the door.
+    k.place(ob::at(Vec3::new(-2.7, y, -iz + inset + 0.004), 0.0), |k| {
+        let pegs = rk::peg_rail(k, 1.5, 1.65, 0.5);
+        for (i, &px) in pegs.iter().enumerate() {
+            k.place(ob::at(Vec3::new(px, 1.65, 0.1), 0.0), |k| {
+                if i == 1 {
+                    rk::hat(k, 0.17, WOOLS[5] * 0.6);
+                } else {
+                    rk::cloak(k, 0.95, 0.45, WOOLS[i] * 0.85, 0xc033_0040 + i as u64);
+                }
+            });
+        }
+    });
+    // On the tables: tankards and bowls.
+    let table = y + 0.76;
+    for (x, z, bowl) in [
+        (-4.6f32, -2.0f32, false),
+        (-4.45, -2.45, true),
+        (-1.0, -2.35, false),
+        (-0.8, -1.95, false),
+        (-1.15, 0.8, false),
+        (-0.95, 1.2, true),
+    ] {
+        k.place(ob::at(Vec3::new(x, table, z), x * 3.0), |k| {
+            if bowl {
+                rk::bowl(k, 0.08);
+            } else {
+                rk::tankard(k);
+            }
+        });
+    }
+    b.c.spawn((
+        Name::new("tavern common room dressing"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// The kitchen: the oven and hearth, the work table, flour, the trap door and the stair down.

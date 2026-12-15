@@ -843,6 +843,213 @@ pub fn bread_board(k: &mut Kit, seed: u64) {
     );
 }
 
+/// A garland of dried hops along X from the origin to `len`, hung from nails every `every`
+/// and sagging `sag` between them: the bine's string, leaves and clusters of pale cones.
+pub fn hops(k: &mut Kit, len: f32, every: f32, sag: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x4095_0000);
+    let spans = (len / every).round().max(1.0) as usize;
+    let span = len / spans as f32;
+    let at = |x: f32| {
+        let u = (x / span).fract();
+        Vec3::new(x, -sag * 4.0 * u * (1.0 - u), 0.0)
+    };
+    let n = (len / 0.05) as usize;
+    let string = Vec3::new(0.38, 0.33, 0.2);
+    for i in 0..n {
+        let (a, b) = (at(i as f32 * 0.05), at((i + 1) as f32 * 0.05));
+        let d = b - a;
+        let l = d.length().max(1e-4);
+        let dir = d / l;
+        k.get(Part::Plants).cbox(
+            (a + b) * 0.5,
+            [dir, dir.cross(Vec3::Z).normalize_or(Vec3::Y), Vec3::Z],
+            Vec3::new(l * 0.5 + 0.004, 0.006, 0.006),
+            0.0,
+            string,
+            0,
+        );
+    }
+    let mut x = 0.04;
+    while x < len - 0.04 {
+        let p = at(x) + Vec3::new(0.0, -0.02, rng.range(-0.04, 0.04));
+        let green = Vec3::new(
+            rng.range(0.5, 0.62),
+            rng.range(0.52, 0.6),
+            rng.range(0.24, 0.32),
+        );
+        // A cluster: two or three cones, pointed down, and a leaf.
+        let cones = 2 + rng.range_i32(0, 2) as usize;
+        for c in 0..cones {
+            let off = Vec3::new(
+                rng.range(-0.03, 0.03),
+                -0.02 - 0.03 * c as f32,
+                rng.range(-0.03, 0.03),
+            );
+            let r = rng.range(0.016, 0.022);
+            k.get(Part::Plants).lathe(
+                p + off - Vec3::Y * r * 2.6,
+                &[
+                    Vec2::new(0.0, 0.0),
+                    Vec2::new(r * 0.7, r * 0.6),
+                    Vec2::new(r, r * 1.5),
+                    Vec2::new(r * 0.8, r * 2.3),
+                    Vec2::new(0.0, r * 2.6),
+                ],
+                6,
+                green * rng.range(0.9, 1.1),
+                rng.range(0.0, 1.0),
+            );
+        }
+        let leaf = Vec3::new(0.36, 0.38, 0.2) * rng.range(0.8, 1.05);
+        let lp = p + Vec3::new(rng.range(-0.04, 0.04), -0.03, 0.0);
+        let tilt = rng.range(-0.6, 0.6);
+        let (u, v) = (
+            Vec3::new(tilt.cos(), tilt.sin(), 0.3).normalize() * 0.05,
+            Vec3::new(0.0, -0.6, 1.0).normalize() * 0.04,
+        );
+        let pts = [lp, lp + u + v, lp + u * 1.6, lp + u - v];
+        let n = u.cross(v).normalize_or(Vec3::Z);
+        vface(k.get(Part::Plants), &pts, &[leaf; 4], n);
+        vface(
+            k.get(Part::Plants),
+            &[pts[0], pts[3], pts[2], pts[1]],
+            &[leaf * 0.8; 4],
+            -n,
+        );
+        x += rng.range(0.07, 0.11);
+    }
+    // The nails.
+    for i in 0..=spans {
+        k.get(Part::Iron).cbox(
+            Vec3::new(i as f32 * span, 0.0, 0.0),
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            Vec3::new(0.006, 0.02, 0.006),
+            0.0,
+            IRON * 0.6,
+            0,
+        );
+    }
+}
+
+/// A pewter plate standing on y = 0 on its rim, leant back against a wall at z = 0 (seen from
+/// +Z), `r` round.
+pub fn plate(k: &mut Kit, r: f32) {
+    let lean = 0.22f32;
+    let axis = Vec3::new(0.0, lean.sin(), lean.cos());
+    k.get(Part::Iron).lathe_axis(
+        Vec3::new(0.0, r * lean.cos(), r * lean.sin() + 0.012),
+        axis,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(r * 0.6, 0.0),
+            Vec2::new(r * 0.68, 0.012),
+            Vec2::new(r, 0.016),
+            Vec2::new(r, 0.022),
+            Vec2::new(r * 0.66, 0.018),
+            Vec2::new(0.0, 0.006),
+        ],
+        18,
+        Vec3::new(0.6, 0.6, 0.58),
+        0.0,
+    );
+}
+
+/// An iron pricket candlestick on y = 0 with a half-burnt tallow candle.
+pub fn candlestick(k: &mut Kit, seed: u64) {
+    let h = 0.08 + 0.06 * hash01(seed as i64, 3, 0, 0xca4d);
+    k.get(Part::Iron).lathe(
+        Vec3::ZERO,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.05, 0.0),
+            Vec2::new(0.05, 0.01),
+            Vec2::new(0.012, 0.025),
+            Vec2::new(0.01, 0.12),
+            Vec2::new(0.035, 0.13),
+            Vec2::new(0.035, 0.14),
+            Vec2::new(0.0, 0.14),
+        ],
+        10,
+        IRON * 0.7,
+        0.0,
+    );
+    k.get(Part::Plaster).lathe(
+        Vec3::new(0.0, 0.14, 0.0),
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.016, 0.0),
+            Vec2::new(0.015, h),
+            Vec2::new(0.008, h + 0.006),
+            Vec2::new(0.0, h + 0.004),
+        ],
+        8,
+        Vec3::new(0.86, 0.8, 0.64),
+        0.0,
+    );
+}
+
+/// A stair's handrail on its open side, in the stair's frame: `steps` treads `going` deep along
+/// +X, each `rise` higher than the last (the first tread's top at `rise`), the rail `h` over the
+/// treads' noses, on a balustre at every other tread and a newel at the foot and the head.
+pub fn stair_rail(k: &mut Kit, steps: usize, going: f32, rise: f32, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x57a1_0000);
+    let m = k.get(Part::Timber);
+    let line = |x: f32| x / going * rise + h;
+    let run = steps as f32 * going;
+    let (a, b) = (
+        Vec3::new(0.0, line(0.0) + 0.1, 0.0),
+        Vec3::new(run, line(run), 0.0),
+    );
+    let d = b - a;
+    let dir = d.normalize();
+    m.cbox(
+        (a + b) * 0.5,
+        [dir, dir.cross(Vec3::Z).normalize(), Vec3::Z],
+        Vec3::new(d.length() * 0.5, 0.03, 0.035),
+        0.012,
+        SMOKED_OAK * 1.1,
+        0,
+    );
+    for i in (1..steps.saturating_sub(1)).step_by(2) {
+        let x = (i as f32 + 0.5) * going;
+        let top = rise * (i + 1) as f32;
+        let y1 = line(x) - 0.02;
+        m.lathe(
+            Vec3::new(x, top, 0.0),
+            &[
+                Vec2::new(0.0, 0.0),
+                Vec2::new(0.022, 0.0),
+                Vec2::new(0.022, 0.06),
+                Vec2::new(0.016, 0.1),
+                Vec2::new(0.02, (y1 - top) * 0.5),
+                Vec2::new(0.015, y1 - top - 0.06),
+                Vec2::new(0.02, y1 - top),
+                Vec2::new(0.0, y1 - top),
+            ],
+            6,
+            SMOKED_OAK * rng.range(0.95, 1.15),
+            rng.range(0.0, 1.0),
+        );
+    }
+    for (x, foot) in [(0.04f32, 0.0f32), (run - 0.04, rise * steps as f32)] {
+        let top = line(x) + 0.16;
+        m.abox(
+            Vec3::new(x - 0.05, foot, -0.05),
+            Vec3::new(x + 0.05, top, 0.05),
+            0.008,
+            1,
+            SMOKED_OAK,
+        );
+        m.abox(
+            Vec3::new(x - 0.065, top, -0.065),
+            Vec3::new(x + 0.065, top + 0.04, 0.065),
+            0.01,
+            0,
+            SMOKED_OAK * 0.9,
+        );
+    }
+}
+
 /// A straw tick (mattress) lying on y = 0 over x in ±`w`/2 and z = 0..`len`, `t` thick:
 /// soft-cornered and lumpy.
 pub fn straw_tick(k: &mut Kit, w: f32, len: f32, t: f32, seed: u64) {
@@ -1184,6 +1391,12 @@ mod tests {
             hearth_cheek(k, 0.25, 1.1, 0.8, 1.0, 16)
         });
         bread_board(&mut k, 15);
+        k.place(Mat4::from_translation(Vec3::Y), |k| {
+            hops(k, 2.0, 0.7, 0.2, 17)
+        });
+        plate(&mut k, 0.13);
+        candlestick(&mut k, 18);
+        stair_rail(&mut k, 3, 0.27, 0.2, 0.9, 19);
         k.place(Mat4::from_translation(Vec3::Z), |k| rug(k, 0.8, 1.4, 11));
         joists(&mut k, 4.0, 3.0, 0.6, 0.16, 9);
         for (_, mesh) in k.finish() {
