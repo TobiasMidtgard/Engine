@@ -797,6 +797,35 @@ fn swash_flow(rel_xz: vec2<f32>) -> vec4<f32> {
 
 // Sand a breaker has stirred off the bed (`silt` 0..1): the water turns milky and sand-colored
 // and hides the bottom, as a surf zone's does between sets.
+// A sump is not one even colour: seen from the air its water is marbled, clouds of silt
+// stirred up and carried on the drift (paler, tan), swirls of bloom in the top meter (green),
+// stagnant reaches gone near black with what has rotted in them, each tens to a hundred meters
+// across and drawn out in the slow eddies. On a body with a sump's skin (`WaterScum`), by how
+// dirty it is; the bloom by its duckweed.
+const MURK_SILT: f32 = 2.2;
+const MURK_BLOOM: f32 = 1.4;
+const MURK_DARK: f32 = 1.3;
+const MURK_SILT_COLOR: vec3<f32> = vec3<f32>(0.56, 0.45, 0.29);
+const MURK_BLOOM_COLOR: vec3<f32> = vec3<f32>(0.3, 0.56, 0.14);
+fn sump_murk(look: WaterLook, wp: vec2<f32>, sc: vec4<f32>) -> WaterLook {
+    let k = saturate(2.0 * max(max(sc.x, sc.y), max(sc.z, sc.w)));
+    if (k <= 0.0) { return look; }
+    // (Warped twice, the second warp drawn out by the first: plumes in filaments and swirls,
+    // not round blots.)
+    let w1 = vec2<f32>(value_noise2(wp * 0.005 + vec2<f32>(1.3, 8.2)), value_noise2(wp * 0.005 + vec2<f32>(6.1, 2.7))) - 0.5;
+    let q = wp + w1 * 140.0;
+    let w2 = vec2<f32>(value_noise2(q * 0.018 + vec2<f32>(4.6, 0.9)), value_noise2(q * 0.018 + vec2<f32>(2.2, 7.3))) - 0.5;
+    let q2 = q + w2 * 40.0;
+    let silt = smoothstep(0.42, 0.72, fbm2(TURN_A * q2 * 0.011 + vec2<f32>(3.9, 5.5), 3) / 0.875) * k;
+    let bloom = smoothstep(0.48, 0.78, fbm2(TURN_B * q2 * 0.019 + vec2<f32>(7.4, 1.6), 3) / 0.875)
+        * (1.0 - 0.6 * silt) * saturate(sc.x * 2.5) * k;
+    let dark = smoothstep(0.5, 0.78, fbm2(TURN_C * q * 0.008 + vec2<f32>(0.7, 9.3), 2) / 0.75) * (1.0 - silt) * (1.0 - bloom) * k;
+    let absorb = look.absorb * (1.0 + MURK_DARK * dark) + vec3<f32>(0.3, 0.2, 0.12) * silt;
+    let scat = look.scattering * (1.0 + MURK_SILT * silt + MURK_BLOOM * bloom) * (1.0 - 0.5 * dark);
+    let col = mix(mix(look.scatter_color, MURK_SILT_COLOR, 0.75 * silt), MURK_BLOOM_COLOR, 0.65 * bloom);
+    return WaterLook(absorb, scat, col, look.roughness, look.foam, look.caustics * (1.0 - 0.6 * silt), look.refraction);
+}
+
 fn stirred(look: WaterLook, silt: f32) -> WaterLook {
     if (silt < 0.004) { return look; }
     let sand = vec3<f32>(0.62, 0.53, 0.37);
@@ -3964,7 +3993,7 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     let wind_dir = normalize(water.bodies[bi].wind.xy + vec2<f32>(1e-4, 0.0));
     // What the drains pour in stains the water (`crate::outfall`).
     let fall = outfalls_at(in.rel, wp, wind_dir, wind);
-    let look = outfall_stain(look_in, fall);
+    let look = outfall_stain(sump_murk(look_in, wp, water.bodies[bi].scum), fall);
     foam_dye = mix(vec3<f32>(1.0), pour_froth(fall.z + 1.0), smoothstep(0.05, 0.4, fall.x));
     // How much wind reaches the water here: the lee of the banks and the crag lies calm, and
     // the breeze touches down there only in its strongest gusts (cat's paws). Where it stays
