@@ -11,7 +11,7 @@ use engine_movement::prelude::*;
 use engine_movement::traverse::{ElementKind, TraversalElement};
 use engine_movement::zipline::Zipline;
 use engine_world::locomotion::{Climbable, LocomotionState, MoveIntent};
-use engine_world::physics::{CharacterController, Velocity};
+use engine_world::physics::{BodyKind, CharacterController, CharacterState, RigidBody, Velocity};
 use engine_world::{GroundContact, LocomotionMode};
 use support::*;
 
@@ -1020,6 +1020,55 @@ fn the_stand_in_carries_a_character_on_a_moving_box_and_a_jump_lands_on_the_same
     let after = rel(&app);
     assert!(flew > 0.3, "never left the box");
     assert!((after - before).length() < 0.15, "{before:?} -> {after:?}");
+}
+
+/// A struck foe's ragdoll foot (a kinematic body of a kilogram or two) was the ground under
+/// an idle hero for a step or two, and the hero left it with its speed: 6 to 19 m/s across
+/// the hall (the magic thread's report, 2026-12-15). A deck is what could carry a person.
+#[test]
+fn a_light_thing_swept_under_the_feet_does_not_throw_the_character() {
+    let mut app = app();
+    drifting(&mut app);
+    let c = character(
+        &mut app,
+        DVec3::new(0.0, 0.9, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    let foot = block(
+        &mut app,
+        DVec3::new(-0.3, 0.06, 0.0),
+        Vec3::new(0.3, 0.12, 0.3),
+    );
+    app.world.entity_mut(foot).insert((
+        RigidBody {
+            kind: BodyKind::Kinematic,
+            mass_kg: Some(2.0),
+            ..RigidBody::default()
+        },
+        Drift(Vec3::new(15.0, 0.0, 0.0)),
+    ));
+    // Under the feet for a few steps (the stand-in carries the character on anything, as
+    // the backends carry it on a kinematic body), then gone.
+    let mut stood_on_it = false;
+    run_until(&mut app, 0.1, |w| {
+        stood_on_it |= w.get::<CharacterState>(c).unwrap().ground_entity == Some(foot);
+        false
+    });
+    assert!(stood_on_it, "the foot never came under the character");
+    app.world.despawn(foot);
+    let from = pos(&app, c);
+    let mut fastest = 0.0f32;
+    run_until(&mut app, 1.0, |w| {
+        let v = w.get::<Mover>(c).unwrap().velocity;
+        fastest = fastest.max(Vec3::new(v.x, 0.0, v.z).length());
+        false
+    });
+    let slid = (pos(&app, c) - from).length();
+    assert!(
+        fastest < 0.5 && slid < 0.2,
+        "thrown at {fastest:.1} m/s, {slid:.2} m"
+    );
 }
 
 // ------------------------------------------------------------------------ zip lines

@@ -640,11 +640,22 @@ pub(crate) fn step_movers(
         follow_pins(&mut m, p, &decks, entity, dt, &mut out);
         // The deck: the ground under the feet (physics carries the character on it), else the
         // wall run along or the ledge held (movement carries the character with those).
+        // (Only what could carry a person: a thing lighter than the character under a foot
+        // for a step, a struck foe's limb, a kicked bucket, does not take it along and throw
+        // it at the thing's speed when it is gone.)
+        let carries = |g: Entity| {
+            kinds
+                .get(g)
+                .ok()
+                .and_then(|(body, _)| body.and_then(|b| b.mass_kg))
+                .is_none_or(|kg| kg >= cc.mass_kg)
+        };
         let deck = state
             .ground_entity
             .filter(|_| state.grounded)
             .map(|g| (g, true))
             .or_else(|| held(&m).map(|e| (e, false)))
+            .filter(|(g, _)| carries(*g))
             .and_then(|(g, carried)| body_pose(&decks, g).map(|(t, vel)| (g, t, vel, carried)))
             .map(|(g, t, vel, carried)| Deck {
                 entity: g,
