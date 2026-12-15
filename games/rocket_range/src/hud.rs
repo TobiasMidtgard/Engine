@@ -8,8 +8,9 @@ use engine_space::{SpaceClock, rails::OnRails};
 use engine_ui::{El, UiData};
 use engine_vehicles::VehicleTelemetry;
 use engine_vehicles::rocket::{AscentGuidance, LandingGuidance, LandingPhase, Rocket};
+use rocket_range::juno::{JunoAfterOrbit, JunoPhase, JunoTrip};
 use rocket_range::mars::{MarsLanding, MarsPhase};
-use rocket_range::mars_trip::{MarsAfterOrbit, MarsTrip, TripPhase};
+use rocket_range::mars_trip::{MarsAfterOrbit, MarsTrip, TripPhase, TripPlanets};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase};
 use rocket_range::rendezvous::{CrewMission, CrewPhase, clock_text, ms27};
 
@@ -626,6 +627,105 @@ pub fn update_mars_trip(
         &mut data,
         "phase",
         format!("L+{days:.2} d   {}{far}", capital(trip_phase(m.phase))),
+    );
+    let next = match (m.burn_progress(), m.next_event()) {
+        (Some(b), _) => format!(
+            "{}: {:.2} of {:.2} m/s flown",
+            b.name, b.flown_dv, b.planned_dv
+        ),
+        (None, Some((what, at))) => {
+            let wait = if at - t > 2.0 * 86_400.0 {
+                format!("{:.1} days", (at - t) / 86_400.0)
+            } else {
+                clock_text(at - t)
+            };
+            format!("Next: {what} in {wait}")
+        }
+        _ => format!("{:.0} million km round the Sun", m.travelled_m / 1e9),
+    };
+    set(&mut data, "next", next);
+    let n = m.notes.len();
+    for i in 0..4 {
+        let line = n
+            .checked_sub(4 - i)
+            .and_then(|k| m.notes.get(k))
+            .cloned()
+            .unwrap_or_default();
+        set(&mut data, &format!("log{i}"), line);
+    }
+}
+
+fn juno_phase(p: JunoPhase) -> &'static str {
+    match p {
+        JunoPhase::Parking => "parking orbit, coasting to the burn",
+        JunoPhase::Injection => "the Centaur's burn out of Earth orbit",
+        JunoPhase::Cruise => "out round the Sun, past Mars's orbit and back",
+        JunoPhase::Flyby => "the Earth flyby",
+        JunoPhase::ToJupiter => "on to Jupiter",
+        JunoPhase::Arrival => "coming in to Jupiter",
+        JunoPhase::Orbit => "in orbit round Jupiter",
+        JunoPhase::Done => "in orbit round Jupiter, perijove 1 passed",
+        JunoPhase::Failed => "the trip has failed",
+    }
+}
+
+/// The right-hand panel on the way to Jupiter: days out, distances, what comes next and the
+/// last log lines.
+pub fn update_juno(
+    range: Res<crate::Range>,
+    clock: Res<SpaceClock>,
+    planets: Option<Res<TripPlanets>>,
+    mut data: ResMut<UiData>,
+    ships: Query<(Option<&JunoTrip>, Has<JunoAfterOrbit>)>,
+) {
+    use serde_json::json;
+    let (m, waiting) = range
+        .ship
+        .and_then(|s| ships.get(s).ok())
+        .unwrap_or((None, false));
+    if m.is_none() && !waiting && range.pick != crate::JUNO_PICK {
+        return;
+    }
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    set(&mut data, "title", "Juno to Jupiter".into());
+    let Some(m) = m else {
+        set(
+            &mut data,
+            "phase",
+            if waiting {
+                "Atlas V 551 to a 169 × 226 km parking orbit".into()
+            } else {
+                "On the pad. J: Juno's launch day, G: fly it to Jupiter".into()
+            },
+        );
+        set(
+            &mut data,
+            "next",
+            "Juno: 5 Aug 2011 16:25 UTC, Earth flyby 9 Oct 2013, Jupiter 5 Jul 2016".into(),
+        );
+        for i in 0..4 {
+            set(&mut data, &format!("log{i}"), String::new());
+        }
+        return;
+    };
+    let t = clock.seconds;
+    let days = (t - m.launch_t) / 86_400.0;
+    let far = planets
+        .as_deref()
+        .and_then(|p| m.distances(p))
+        .map(|(sun, earth, jup)| {
+            format!(
+                "   Sun {:.2} AU, Earth {:.1} M km, Jupiter {:.1} M km",
+                sun / engine_space::AU,
+                earth / 1e9,
+                jup / 1e9
+            )
+        })
+        .unwrap_or_default();
+    set(
+        &mut data,
+        "phase",
+        format!("L+{days:.2} d   {}{far}", capital(juno_phase(m.phase))),
     );
     let next = match (m.burn_progress(), m.next_event()) {
         (Some(b), _) => format!(

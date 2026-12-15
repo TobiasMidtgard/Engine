@@ -30,6 +30,7 @@ mod atlas_mesh;
 mod camera;
 mod film;
 mod hud;
+mod juno_mesh;
 mod map;
 mod msl_mesh;
 mod visual;
@@ -47,6 +48,8 @@ use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG, SIM_HZ};
 
 /// Where the Atlas V 541 carrying Curiosity stands in the range's list.
 pub const ATLAS_PICK: usize = 5;
+/// Where the Atlas V 551 carrying Juno stands.
+pub const JUNO_PICK: usize = 6;
 
 /// The rocket the range flies now, and the list to pick from.
 #[derive(Resource)]
@@ -74,6 +77,8 @@ impl Range {
     pub fn guidance(&self) -> AscentGuidance {
         if self.pick == ATLAS_PICK {
             rocket_range::mars_trip::atlas_ascent(self.azimuth_deg)
+        } else if self.pick == JUNO_PICK {
+            rocket_range::juno::juno_ascent(self.azimuth_deg)
         } else if self.crew() {
             rocket_range::rendezvous::crew_ascent()
         } else if self.crafts[self.pick].is_some() {
@@ -142,8 +147,23 @@ fn main() {
         .add_plugins(rocket_range::crew_return::CrewReturnPlugin)
         .add_plugins(rocket_range::mars::MarsPlugin)
         .add_plugins(rocket_range::mars_trip::MarsTripPlugin)
-        .add_systems(Update, (msl_mesh::dress_msl, atlas_mesh::dress_atlas))
-        .add_systems(Update, (msl_mesh::msl_motion, msl_mesh::msl_bridles))
+        .add_plugins(rocket_range::juno::JunoPlugin)
+        .add_systems(
+            Update,
+            (
+                msl_mesh::dress_msl,
+                atlas_mesh::dress_atlas,
+                juno_mesh::dress_juno,
+            ),
+        )
+        .add_systems(
+            Update,
+            (
+                msl_mesh::msl_motion,
+                msl_mesh::msl_bridles,
+                juno_mesh::juno_motion,
+            ),
+        )
         .add_systems(
             First,
             (
@@ -179,6 +199,7 @@ fn main() {
                     hud::update_crew,
                     hud::update_return,
                     hud::update_mars_trip,
+                    hud::update_juno,
                     hud::update_mars,
                 )
                     .chain(),
@@ -220,8 +241,9 @@ fn range() -> Range {
             presets::sounding_rocket(),
             crew_built,
             rocket_range::mars_trip::atlas_msl_design(),
+            rocket_range::juno::atlas_juno_design(),
         ],
-        crafts: vec![None, Some(reusable), None, None, Some(crew), None],
+        crafts: vec![None, Some(reusable), None, None, Some(crew), None, None],
         pick: 0,
         ship: None,
         watch: None,
@@ -403,6 +425,7 @@ type ShipControls = (
     Option<&'static AscentGuidance>,
     Has<MoonMission>,
     Has<rocket_range::mars_trip::MarsTrip>,
+    Has<rocket_range::juno::JunoTrip>,
 );
 
 /// Keys: staging, throttle, steering, autopilot, time warp, map, next rocket, reset.
@@ -458,6 +481,9 @@ fn controls(
         {
             // Curiosity's launch, 26 November 2011 at 15:02 UTC.
             clock.seconds = launch - 60.0;
+        } else if window && range.pick == JUNO_PICK {
+            // Juno's launch, 5 August 2011 at 16:25 UTC.
+            clock.seconds = rocket_range::juno::launch_t() - 60.0;
         } else if window
             && let Some(at) = trip.as_deref().and_then(|b| {
                 moon_window(
@@ -496,11 +522,12 @@ fn controls(
         range.ship = Some(ship);
         return;
     }
-    let Ok((mut rocket, mut c, guided, to_moon, to_mars)) = ships.get_mut(ship) else {
+    let Ok((mut rocket, mut c, guided, to_moon, to_mars, to_jupiter)) = ships.get_mut(ship) else {
         return;
     };
     if to_moon
         || to_mars
+        || to_jupiter
         || crews
             .iter()
             .any(|(_, m)| m.ship == ship || m.station == ship)
@@ -538,6 +565,18 @@ fn controls(
             commands.entity(ship).insert((
                 rocket_range::mars_trip::atlas_ascent(azimuth),
                 rocket_range::mars_trip::MarsAfterOrbit {
+                    launch_t: clock.seconds,
+                },
+            ));
+        } else if range.pick == JUNO_PICK && rocket.clamped {
+            // To Jupiter: the parking orbit laid through the way out on Juno's day.
+            let azimuth = planets
+                .as_deref()
+                .and_then(rocket_range::juno::juno_launch)
+                .map_or(range.azimuth_deg, |(_, az, _)| az);
+            commands.entity(ship).insert((
+                rocket_range::juno::juno_ascent(azimuth),
+                rocket_range::juno::JunoAfterOrbit {
                     launch_t: clock.seconds,
                 },
             ));

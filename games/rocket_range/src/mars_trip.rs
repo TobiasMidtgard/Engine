@@ -92,8 +92,9 @@ pub mod part {
     pub const INTERSTAGE: u32 = 29;
     pub const BOOSTER: u32 = 30;
     pub const RD180: u32 = 31;
-    pub const SRB_SEP: [u32; 4] = [32, 33, 34, 35];
-    pub const SRB: [u32; 4] = [36, 37, 38, 39];
+    /// Up to five solids (the 551's fifth after the rest of the numbers).
+    pub const SRB_SEP: [u32; 5] = [32, 33, 34, 35, 43];
+    pub const SRB: [u32; 5] = [36, 37, 38, 39, 44];
     pub const CLAMPS: u32 = 40;
     pub const FAIRING: [u32; 2] = [FAIRING_0, FAIRING_1];
     pub const FAIRING_0: u32 = 41;
@@ -139,7 +140,7 @@ pub mod atlas {
 /// Where the spacecraft's attach ring sits in its own axes (the top of the cruise stage), m.
 const SPACECRAFT_TOP_Y: f32 = 3.8;
 /// The top of the Centaur's forward adapter in the launcher's axes, m.
-const CENTAUR_TOP_Y: f32 = 52.0;
+pub const CENTAUR_TOP_Y: f32 = 52.0;
 
 /// The cruise balance masses' place, craft axes: across the axis from the entry balance
 /// masses, so that the two together balance the capsule for its cruise; thrown off, they
@@ -150,7 +151,7 @@ pub fn cruise_balance_at() -> Vec3 {
     Vec3::new(-ebm.x * ebm_kg / atlas::CRUISE_BALANCE_KG, ebm.y, 0.0)
 }
 
-fn add(
+pub(crate) fn add(
     parts: &mut Vec<PartSpec>,
     id: u32,
     name: &str,
@@ -289,7 +290,7 @@ fn msl_presses() -> Vec<StageEvent> {
 pub fn atlas_msl_design() -> RocketDesign {
     let flip = Quat::from_rotation_x(std::f32::consts::PI);
     let lift = Vec3::new(0.0, CENTAUR_TOP_Y + SPACECRAFT_TOP_Y, 0.0);
-    let mut parts: Vec<PartSpec> = msl_cruise_parts()
+    let parts: Vec<PartSpec> = msl_cruise_parts()
         .into_iter()
         .map(|mut p| {
             p.position = flip * p.position + lift;
@@ -297,6 +298,25 @@ pub fn atlas_msl_design() -> RocketDesign {
             p
         })
         .collect();
+    atlas_stack(
+        "Atlas V 541 with Mars Science Laboratory",
+        parts,
+        msl_presses(),
+        4,
+    )
+}
+
+/// An Atlas V with `solids` solid motors (4 for the 541, 5 for the 551) under a spacecraft
+/// whose parts (`payload`, in the launcher's axes, its root first) end in a separation ring
+/// numbered [`part::SPACECRAFT_SEP`] at the Centaur's top ([`CENTAUR_TOP_Y`]); `presses` are
+/// the spacecraft's own staging after the launcher's.
+pub fn atlas_stack(
+    name: &str,
+    payload: Vec<PartSpec>,
+    presses: Vec<StageEvent>,
+    solids: usize,
+) -> RocketDesign {
+    let mut parts = payload;
     // Centaur.
     let i = add(
         &mut parts,
@@ -411,11 +431,19 @@ pub fn atlas_msl_design() -> RocketDesign {
         nozzles: vec![Vec3::new(0.78, -1.8, 0.0), Vec3::new(-0.78, -1.8, 0.0)],
     });
     parts[i].stage = 0;
-    // Four solids round the booster.
+    // The solids round the booster: four at the quarters, or five in six places with the
+    // one over the booster's cable raceway left empty (the 551's).
     let flow = atlas::SRB_PROPELLANT_KG / atlas::SRB_BURN_S;
     let srb_vac = flow * atlas::SRB_ISP_VAC_S * 9.806_65;
-    for k in 0..4 {
-        let a = (45.0 + 90.0 * k as f32).to_radians();
+    let solids = solids.clamp(1, 5);
+    for k in 0..solids {
+        let deg = if solids == 4 {
+            45.0 + 90.0 * k as f32
+        } else {
+            // The raceway runs down the booster's −Z side (270°).
+            [30.0, 90.0, 150.0, 210.0, 330.0][k]
+        };
+        let a = deg.to_radians();
         let (c, s) = (a.cos(), a.sin());
         let d = add(
             &mut parts,
@@ -488,18 +516,18 @@ pub fn atlas_msl_design() -> RocketDesign {
         activate,
     };
     let mut lit = vec![part::RD180];
-    lit.extend(part::SRB);
+    lit.extend(&part::SRB[..solids]);
     let mut stages = vec![
         event("RD-180 and solid motors ignition", lit),
         event("Liftoff", vec![part::CLAMPS]),
-        event("Solid motors away", part::SRB_SEP.to_vec()),
+        event("Solid motors away", part::SRB_SEP[..solids].to_vec()),
         event("Fairing away", part::FAIRING.to_vec()),
         event(
             "Booster separation, Centaur ignition",
             vec![part::INTERSTAGE, part::RL10],
         ),
     ];
-    stages.extend(msl_presses());
+    stages.extend(presses);
     // Drawn by the range's own Atlas pieces.
     for p in parts.iter_mut() {
         let name = match p.part {
@@ -517,7 +545,7 @@ pub fn atlas_msl_design() -> RocketDesign {
         p.catalog = format!("atlas:{name}");
     }
     RocketDesign {
-        name: "Atlas V 541 with Mars Science Laboratory".into(),
+        name: name.into(),
         parts,
         stages,
     }
@@ -599,7 +627,7 @@ pub fn b_for(mu: f64, v_inf: f64, r_ei: f64, gamma_deg: f64) -> f64 {
 }
 
 /// A unit vector's latitude and longitude, degrees.
-fn lat_lon(d: DVec3) -> (f64, f64) {
+pub(crate) fn lat_lon(d: DVec3) -> (f64, f64) {
     let d = d.normalize();
     (
         d.y.clamp(-1.0, 1.0).asin().to_degrees(),
@@ -859,14 +887,14 @@ pub const INJECTION_BIAS_M: f64 = 60_000e3;
 
 /// Where an arrival is aimed in the plane square to its approach (unit axes: across, with
 /// Mars's equator, and the third).
-fn b_axes(v_inf: DVec3, pole: DVec3) -> (DVec3, DVec3) {
+pub(crate) fn b_axes(v_inf: DVec3, pole: DVec3) -> (DVec3, DVec3) {
     let s = v_inf.normalize();
     let t = s.cross(pole).normalize();
     (t, s.cross(t))
 }
 
 /// The time the hyperbola of `conic` (round Mars) passes its low point.
-fn periapsis_time(conic: &engine_space::Conic) -> f64 {
+pub(crate) fn periapsis_time(conic: &engine_space::Conic) -> f64 {
     let (r, v) = (conic.position, conic.velocity);
     let mu = conic.mu;
     let e_vec = ((v.length_squared() - mu / r.length()) * r - r.dot(v) * v) / mu;
@@ -887,7 +915,7 @@ fn periapsis_time(conic: &engine_space::Conic) -> f64 {
 }
 
 /// The B-plane aim of an osculating hyperbola round Mars, and its excess velocity.
-fn b_of(conic: &engine_space::Conic) -> Option<(DVec3, DVec3)> {
+pub(crate) fn b_of(conic: &engine_space::Conic) -> Option<(DVec3, DVec3)> {
     let (r, v) = (conic.position, conic.velocity);
     let mu = conic.mu;
     let energy = conic.energy();
@@ -960,9 +988,10 @@ pub fn approach(bodies: &[CelestialBody], mars: usize, legs: &[Leg]) -> Option<A
             t: periapsis_time(&c),
         });
     }
-    // Outside its reach: the nearest pass along the leg round the Sun, as a straight line.
+    // Outside its reach: the nearest pass along the last leg round the Sun (after any
+    // flyby), as a straight line.
     let sun = bodies.iter().position(|b| b.parent.is_none())?;
-    let leg = legs.iter().find(|l| l.body == sun)?;
+    let leg = legs.iter().rev().find(|l| l.body == sun)?;
     let rel = |t: f64| {
         let (r, v) = engine_space::trip::leg_state_at(leg, t);
         let s = bodies_at(bodies, t);
@@ -1100,22 +1129,15 @@ pub fn launch_azimuth(
     best
 }
 
-/// The trans-Mars injection out of `park` (a conic round Earth): the impulsive burn at its
-/// best point after `from`, onto the hyperbola leaving along `v_inf_out` with its low point
-/// there, then corrected on the predicted path to Mars (Earth, Sun and Mars all pulling) to
-/// arrive on `target`'s aim moved by `bias`.
-#[allow(clippy::too_many_arguments)]
-pub fn plan_injection(
-    bodies: &[CelestialBody],
-    earth: usize,
-    mars: usize,
+/// Where in the parking orbit `park` (round a body of `mu`) after `from` an impulsive burn
+/// puts the ship on the hyperbola leaving along `v_inf_out` with its low point there, and that
+/// burn (clock, inertial velocity change).
+pub fn injection_point(
+    mu: f64,
     park: &engine_space::Conic,
     from: f64,
     v_inf_out: DVec3,
-    target: &Arrival,
-    bias: DVec3,
-) -> Option<engine_space::trip::Burn> {
-    let mu = bodies[earth].mu;
+) -> Option<(f64, DVec3)> {
     let n = park.position.cross(park.velocity).normalize();
     let s = v_inf_out.normalize();
     let s_p = (s - n * s.dot(n)).normalize();
@@ -1158,6 +1180,27 @@ pub fn plan_injection(
     let (r, v) = park.state_at(t_b);
     let w = n.cross(r.normalize());
     let v_after = w * (vi * vi + 2.0 * mu / r.length()).sqrt();
+    Some((t_b, v_after - v))
+}
+
+/// The trans-Mars injection out of `park` (a conic round Earth): the impulsive burn at its
+/// best point after `from`, onto the hyperbola leaving along `v_inf_out` with its low point
+/// there, then corrected on the predicted path to Mars (Earth, Sun and Mars all pulling) to
+/// arrive on `target`'s aim moved by `bias`.
+#[allow(clippy::too_many_arguments)]
+pub fn plan_injection(
+    bodies: &[CelestialBody],
+    earth: usize,
+    mars: usize,
+    park: &engine_space::Conic,
+    from: f64,
+    v_inf_out: DVec3,
+    target: &Arrival,
+    bias: DVec3,
+) -> Option<engine_space::trip::Burn> {
+    let mu = bodies[earth].mu;
+    let (t_b, guess) = injection_point(mu, park, from, v_inf_out)?;
+    let (r, v) = park.state_at(t_b);
     let coast = engine_space::Conic::new(r, v, mu, t_b);
     let until = target.t + 2.0 * 86_400.0;
     engine_space::trip::plan_correction(
@@ -1166,7 +1209,7 @@ pub fn plan_injection(
         &coast,
         until,
         4,
-        v_after - v,
+        guess,
         &|legs| arrival_miss(bodies, mars, target, bias, legs),
         &[3_000e3, 3_000e3, 3_600.0],
     )
@@ -1276,9 +1319,9 @@ impl TripTask {
 
 /// A burn being flown.
 #[derive(Debug, Clone, PartialEq)]
-struct Flying {
-    spec: BurnSpec,
-    record: BurnRecord,
+pub(crate) struct Flying {
+    pub spec: BurnSpec,
+    pub record: BurnRecord,
     /// Where the burn began (position, velocity, clock): a [`Aim::Gain`] is gained against
     /// the coast from there, not against the velocity at the start, which the Sun's pull
     /// alone changes by 7 m/s over a twenty-minute correction on the thrusters.
@@ -1293,12 +1336,14 @@ struct Flying {
 }
 
 /// The ship as of the last frame, against Earth, the Sun and Mars (inertial axes).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Seen {
-    t: f64,
-    earth: (DVec3, DVec3),
-    sun: (DVec3, DVec3),
-    mars: (DVec3, DVec3),
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Seen {
+    pub t: f64,
+    pub earth: (DVec3, DVec3),
+    pub sun: (DVec3, DVec3),
+    pub mars: (DVec3, DVec3),
+    /// Against every body of [`TripPlanets::list`], by its place there.
+    pub of: Vec<(DVec3, DVec3)>,
 }
 
 /// Put on the launcher in its parking orbit (with the simulation focus) to fly MSL to Mars:
@@ -1402,12 +1447,15 @@ impl MarsTrip {
 
     /// The ship as last seen: space clock and positions against the Sun, Earth and Mars.
     pub fn seen(&self) -> Option<(f64, DVec3, DVec3, DVec3)> {
-        self.seen.map(|s| (s.t, s.sun.0, s.earth.0, s.mars.0))
+        self.seen
+            .as_ref()
+            .map(|s| (s.t, s.sun.0, s.earth.0, s.mars.0))
     }
 
     /// Velocity against Earth, the Sun and Mars as last seen.
     pub fn speeds(&self) -> Option<(f64, f64, f64)> {
         self.seen
+            .as_ref()
             .map(|s| (s.earth.1.length(), s.sun.1.length(), s.mars.1.length()))
     }
 
@@ -1432,6 +1480,7 @@ pub struct TripPlanets {
     pub earth: usize,
     pub sun: usize,
     pub mars: usize,
+    pub jupiter: Option<usize>,
 }
 
 impl TripPlanets {
@@ -1441,16 +1490,18 @@ impl TripPlanets {
         let earth = list.iter().position(|b| b.name == "Earth")?;
         let mars = list.iter().position(|b| b.name == "Mars")?;
         let sun = list.iter().position(|b| b.parent.is_none())?;
+        let jupiter = list.iter().position(|b| b.name == "Jupiter");
         Some(Self {
             list,
             earth,
             sun,
             mars,
+            jupiter,
         })
     }
 }
 
-fn insert_planets(world: &mut World) {
+pub(crate) fn insert_planets(world: &mut World) {
     if world.get_resource::<TripPlanets>().is_none()
         && let Some(p) = TripPlanets::from_world(world)
     {
@@ -1497,10 +1548,11 @@ impl Plugin for MarsTripPlugin {
 fn observe_trip(
     clock: Res<SpaceClock>,
     space: Option<Res<SpaceState>>,
+    planets: Option<Res<TripPlanets>>,
     gravity: Res<Gravity>,
     mut q: Query<(&mut MarsTrip, &Transform, &Velocity)>,
 ) {
-    let Some(space) = space else {
+    let (Some(space), Some(planets)) = (space, planets) else {
         return;
     };
     let (Some(anchor), Some(earth), Some(mars)) = (
@@ -1523,6 +1575,7 @@ fn observe_trip(
             earth: (r - earth.inertial_position, v - earth.inertial_velocity),
             sun: (r - sun.inertial_position, v - sun.inertial_velocity),
             mars: (r - mars.inertial_position, v - mars.inertial_velocity),
+            of: seen_of(&space, &planets, r, v),
         };
         if let Some(last) = m.last_sun {
             m.travelled_m += (seen.sun.0 - last).length();
@@ -1569,31 +1622,61 @@ pub fn warp_trip(time: Res<Time>, mut clock: ResMut<SpaceClock>, q: Query<&MarsT
     }
 }
 
+/// The ship (inertial `r`, `v`) against every body of `p`'s list.
+pub(crate) fn seen_of(
+    space: &SpaceState,
+    p: &TripPlanets,
+    r: DVec3,
+    v: DVec3,
+) -> Vec<(DVec3, DVec3)> {
+    p.list
+        .iter()
+        .map(|b| {
+            space.body(&b.name).map_or((DVec3::ZERO, DVec3::ZERO), |s| {
+                (r - s.inertial_position, v - s.inertial_velocity)
+            })
+        })
+        .collect()
+}
+
 /// The state against body `i` of the list.
-fn against(seen: &Seen, p: &TripPlanets, i: usize) -> (DVec3, DVec3) {
+pub(crate) fn against(seen: &Seen, p: &TripPlanets, i: usize) -> (DVec3, DVec3) {
     if i == p.earth {
         seen.earth
     } else if i == p.mars {
         seen.mars
-    } else {
+    } else if i == p.sun {
         seen.sun
+    } else {
+        seen.of.get(i).copied().unwrap_or(seen.sun)
     }
 }
 
-/// Which body's sphere of influence holds the ship.
-fn holding(seen: &Seen, p: &TripPlanets, t: f64) -> usize {
+/// Which body's sphere of influence holds the ship: the smallest that does.
+pub(crate) fn holding(seen: &Seen, p: &TripPlanets, t: f64) -> usize {
     let s = bodies_at(&p.list, t);
-    if seen.earth.0.length() < s[p.earth].soi_m {
-        p.earth
-    } else if seen.mars.0.length() < s[p.mars].soi_m {
-        p.mars
-    } else {
-        p.sun
+    let mut best = (p.sun, f64::INFINITY);
+    for (i, b) in s.iter().enumerate() {
+        if i == p.sun {
+            continue;
+        }
+        let d = against(seen, p, i).0.length();
+        if d < b.soi_m && b.soi_m < best.1 {
+            best = (i, b.soi_m);
+        }
     }
+    best.0
 }
 
 /// The coast from `t` (state `r`, `v` round `body`) predicted to `until`.
-fn ahead(p: &TripPlanets, body: usize, r: DVec3, v: DVec3, t: f64, until: f64) -> Vec<Leg> {
+pub(crate) fn ahead(
+    p: &TripPlanets,
+    body: usize,
+    r: DVec3,
+    v: DVec3,
+    t: f64,
+    until: f64,
+) -> Vec<Leg> {
     engine_space::predict(
         &p.list,
         body,
@@ -1601,6 +1684,227 @@ fn ahead(p: &TripPlanets, body: usize, r: DVec3, v: DVec3, t: f64, until: f64) -
         until,
         4,
     )
+}
+
+/// What a burn needs from the world to steer.
+pub(crate) struct BurnCtx<'a> {
+    pub space: &'a SpaceState,
+    pub tb: &'a TripBodies,
+    pub gravity: &'a Gravity,
+    pub mapped_at: f64,
+}
+
+impl Flying {
+    pub(crate) fn new(spec: &BurnSpec, t: f64) -> Self {
+        Flying {
+            record: BurnRecord {
+                name: spec.name,
+                planned_dv: spec.planned_dv,
+                ignite: t,
+                ..Default::default()
+            },
+            spec: spec.clone(),
+            start: None,
+            last_dir: DVec3::ZERO,
+            cut: false,
+            cut_at: 0.0,
+            should_s: None,
+        }
+    }
+}
+
+/// The way a burn's aim points now, against its body (state `r`, `v`), and the speed still
+/// to gain along it (infinite for a burn cut by its orbit).
+fn burn_direction(a: &mut Flying, r: DVec3, v: DVec3, mu: f64, t: f64) -> (DVec3, f64) {
+    match a.spec.aim {
+        Aim::Lambert {
+            point,
+            arrive,
+            normal,
+            ..
+        } => match engine_space::maneuver::lambert(mu, r, point, arrive - t, normal) {
+            Some((v1, _)) => {
+                let g = v1 - v;
+                (g.normalize_or(a.last_dir), g.length())
+            }
+            None => (a.last_dir, 0.0),
+        },
+        Aim::Along { sign, .. } => (v.normalize() * sign, f64::INFINITY),
+        Aim::Gain { dv, .. } => {
+            let (r0, v0, t0) = *a.start.get_or_insert((r, v, t));
+            let coast = engine_space::Conic::new(r0, v0, mu, t0).state_at(t).1;
+            let g = coast + dv - v;
+            if g.dot(dv) <= 0.0 {
+                (a.last_dir, 0.0)
+            } else {
+                (g.normalize_or(a.last_dir), g.length())
+            }
+        }
+    }
+}
+
+/// One step of a burn in progress (`body` = (state against the burn's body, its mu and
+/// radius), `clock` = (time, step)): steers, throttles, cuts it when done, and gives its
+/// record once the engine has spooled down. Notes go to `notes`.
+pub(crate) fn step_burn(
+    a: &mut Flying,
+    (r, v, mu, radius): (DVec3, DVec3, f64, f64),
+    (t, dt): (f64, f64),
+    rocket: &mut Rocket,
+    controls: &mut VehicleControls,
+    cx: &BurnCtx,
+    notes: &mut Vec<(f64, String)>,
+) -> Option<BurnRecord> {
+    let body = a.spec.aim.body();
+    let mass = rocket.telemetry.mass_kg.max(1.0) as f64;
+    let pushing = rocket.telemetry.thrust_n + rocket.telemetry.rcs_push_n;
+    a.record.flown_dv += pushing as f64 / mass * dt;
+    let rcs = a.spec.rcs;
+    let push_max = rocket.rcs_push().0 as f64;
+    let full = crate::mission::engines(rocket).0 / mass;
+    let spool = 0.5 * crate::mission::spool_of(rocket) * full;
+    let (dir, left) = burn_direction(a, r, v, mu, t);
+    let hold_below = if rcs { 0.0 } else { 20.0 };
+    let dir = if left < hold_below && a.last_dir != DVec3::ZERO {
+        a.last_dir
+    } else {
+        dir
+    };
+    a.last_dir = dir;
+    a.record.left_ms = left;
+    let o = engine_space::Conic::new(r, v, mu, t);
+    a.record.low_m = o.periapsis() - radius;
+    a.record.high_m = o.apoapsis() - radius;
+    let done = match a.spec.cutoff {
+        Cutoff::Gained if rcs => left <= 0.0005,
+        Cutoff::Gained => left <= spool,
+        Cutoff::ApoapsisBelow(ra) => o.energy() < 0.0 && o.apoapsis() <= ra,
+        Cutoff::EnergyAbove(en) => o.energy() >= en,
+    };
+    let lit_for = t - a.record.ignite;
+    let should = *a.should_s.get_or_insert_with(|| {
+        if rcs {
+            a.spec.planned_dv * mass / push_max.max(1e-3)
+        } else {
+            crate::mission::burn_time(rocket, a.spec.planned_dv)
+        }
+    });
+    let starved = if rcs {
+        push_max <= 0.0 || rocket.rcs_propellant_kg() <= 0.0
+    } else {
+        lit_for > crate::mission::spool_of(rocket) + 5.0 && full <= 0.0
+    };
+    let overlong = lit_for > 2.0 * should.max(10.0) + 60.0;
+    if !a.cut && (starved || overlong) {
+        notes.push((
+            t,
+            format!(
+                "{} cut short after {lit_for:.0} s: {}",
+                a.spec.name,
+                if starved { "no thrust" } else { "too long" }
+            ),
+        ));
+    }
+    if !a.cut && (done || starved || overlong) {
+        a.cut = true;
+        a.cut_at = t;
+        a.record.cutoff = t;
+    }
+    crate::mission::point(
+        rocket,
+        cx.space,
+        cx.tb,
+        dir,
+        r,
+        body,
+        t,
+        cx.mapped_at,
+        cx.gravity,
+    );
+    controls.throttle = if a.cut || rcs { 0.0 } else { 1.0 };
+    rocket.translate = if rcs && !a.cut && push_max > 0.0 {
+        (left * mass / (push_max * dt.max(1e-3))).min(1.0) as f32
+    } else {
+        0.0
+    };
+    if a.cut && t - a.cut_at > crate::mission::spool_of(rocket) + 1.0 {
+        notes.push((
+            t,
+            format!(
+                "{} done: {:.3} m/s flown ({:.3} planned) over {:.0} s, {:.3} m/s left",
+                a.spec.name,
+                a.record.flown_dv,
+                a.record.planned_dv,
+                a.record.cutoff - a.record.ignite,
+                a.record.left_ms
+            ),
+        ));
+        rocket.steer = Steer::Free;
+        rocket.sas = false;
+        return Some(a.record.clone());
+    }
+    None
+}
+
+/// How the turn to a burn stands.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Turn {
+    /// Turning, ignition not come yet.
+    Turning,
+    /// Ignition come and the nose on its way: light it.
+    Ready,
+    /// Ignition come but the nose still this many degrees off: wait.
+    Held(f64),
+    /// Ten minutes past ignition and still this far off.
+    Lost(f64),
+}
+
+/// Turns the ship toward `spec`'s burn (`body` = state against its body and its mu);
+/// `rotation` is the ship's attitude in the world.
+pub(crate) fn turn_for(
+    spec: &BurnSpec,
+    (r, v, mu): (DVec3, DVec3, f64),
+    t: f64,
+    rotation: Quat,
+    rocket: &mut Rocket,
+    cx: &BurnCtx,
+) -> Turn {
+    let dir = match spec.aim {
+        Aim::Lambert {
+            point,
+            arrive,
+            normal,
+            ..
+        } => engine_space::maneuver::lambert(mu, r, point, arrive - t, normal)
+            .map_or(v.normalize(), |(v1, _)| (v1 - v).normalize()),
+        Aim::Along { sign, .. } => v.normalize() * sign,
+        Aim::Gain { dv, .. } => dv.normalize(),
+    };
+    let want = crate::mission::point(
+        rocket,
+        cx.space,
+        cx.tb,
+        dir,
+        r,
+        spec.aim.body(),
+        t,
+        cx.mapped_at,
+        cx.gravity,
+    );
+    if t < spec.ignite {
+        return Turn::Turning;
+    }
+    let off = (rotation * Vec3::Y)
+        .as_dvec3()
+        .angle_between(want)
+        .to_degrees();
+    if off <= 5.0 {
+        Turn::Ready
+    } else if t < spec.ignite + 600.0 {
+        Turn::Held(off)
+    } else {
+        Turn::Lost(off)
+    }
 }
 
 type TripShip<'a> = (
@@ -1636,7 +1940,7 @@ fn fly_trip(
                     && l.phase == crate::mars::MarsPhase::Down
                     && l.landed_s > 0.0
                 {
-                    let t = m.seen.map_or(0.0, |s| s.t);
+                    let t = m.seen.as_ref().map_or(0.0, |s| s.t);
                     m.note(
                         t,
                         format!(
@@ -1652,7 +1956,7 @@ fn fly_trip(
             }
             _ => {}
         }
-        let Some(seen) = m.seen else {
+        let Some(seen) = m.seen.clone() else {
             continue;
         };
         let f = forces.frame;
@@ -1664,126 +1968,38 @@ fn fly_trip(
 
         // A burn in progress.
         if let Some(mut a) = m.active.take() {
-            let body = match a.spec.aim {
-                Aim::Lambert { body, .. } | Aim::Along { body, .. } | Aim::Gain { body, .. } => {
-                    body
-                }
-            };
+            let body = a.spec.aim.body();
             let (r, v) = against(&seen, &p, body);
+            let cx = BurnCtx {
+                space: &space,
+                tb: &tb,
+                gravity: &gravity,
+                mapped_at: m.mapped_at,
+            };
             let mu = p.list[body].mu;
-            let mass = rocket.telemetry.mass_kg.max(1.0) as f64;
-            let pushing = rocket.telemetry.thrust_n + rocket.telemetry.rcs_push_n;
-            a.record.flown_dv += pushing as f64 / mass * dt;
-            let rcs = a.spec.rcs;
-            let push_max = rocket.rcs_push().0 as f64;
-            let full = crate::mission::engines(&rocket).0 / mass;
-            let spool = 0.5 * crate::mission::spool_of(&rocket) * full;
-            let (dir, left) = match a.spec.aim {
-                Aim::Lambert {
-                    point,
-                    arrive,
-                    normal,
-                    ..
-                } => match engine_space::maneuver::lambert(mu, r, point, arrive - t, normal) {
-                    Some((v1, _)) => {
-                        let g = v1 - v;
-                        (g.normalize_or(a.last_dir), g.length())
-                    }
-                    None => (a.last_dir, 0.0),
-                },
-                Aim::Along { sign, .. } => (v.normalize() * sign, f64::INFINITY),
-                Aim::Gain { dv, .. } => {
-                    let (r0, v0, t0) = *a.start.get_or_insert((r, v, t));
-                    let coast = engine_space::Conic::new(r0, v0, mu, t0).state_at(t).1;
-                    let g = coast + dv - v;
-                    if g.dot(dv) <= 0.0 {
-                        (a.last_dir, 0.0)
-                    } else {
-                        (g.normalize_or(a.last_dir), g.length())
-                    }
-                }
-            };
-            let hold_below = if rcs { 0.0 } else { 20.0 };
-            let dir = if left < hold_below && a.last_dir != DVec3::ZERO {
-                a.last_dir
-            } else {
-                dir
-            };
-            a.last_dir = dir;
-            a.record.left_ms = left;
-            let o = engine_space::Conic::new(r, v, mu, t);
-            a.record.low_m = o.periapsis() - p.list[body].radius_m;
-            a.record.high_m = o.apoapsis() - p.list[body].radius_m;
-            let done = match a.spec.cutoff {
-                Cutoff::Gained if rcs => left <= 0.0005,
-                Cutoff::Gained => left <= spool,
-                Cutoff::ApoapsisBelow(ra) => o.energy() < 0.0 && o.apoapsis() <= ra,
-                Cutoff::EnergyAbove(en) => o.energy() >= en,
-            };
-            let lit_for = t - a.record.ignite;
-            let should = *a.should_s.get_or_insert_with(|| {
-                if rcs {
-                    a.spec.planned_dv * mass / push_max.max(1e-3)
-                } else {
-                    crate::mission::burn_time(&rocket, a.spec.planned_dv)
-                }
-            });
-            let starved = if rcs {
-                push_max <= 0.0 || rocket.rcs_propellant_kg() <= 0.0
-            } else {
-                lit_for > crate::mission::spool_of(&rocket) + 5.0 && full <= 0.0
-            };
-            let overlong = lit_for > 2.0 * should.max(10.0) + 60.0;
-            if !a.cut && (starved || overlong) {
-                m.note(
-                    t,
-                    format!(
-                        "{} cut short after {lit_for:.0} s: {}",
-                        a.spec.name,
-                        if starved { "no thrust" } else { "too long" }
-                    ),
+            let radius = p.list[body].radius_m;
+            let done = {
+                let mut notes = Vec::new();
+                let out = step_burn(
+                    &mut a,
+                    (r, v, mu, radius),
+                    (t, dt),
+                    &mut rocket,
+                    &mut controls,
+                    &cx,
+                    &mut notes,
                 );
-            }
-            if !a.cut && (done || starved || overlong) {
-                a.cut = true;
-                a.cut_at = t;
-                a.record.cutoff = t;
-            }
-            crate::mission::point(
-                &mut rocket,
-                &space,
-                &tb,
-                dir,
-                r,
-                body,
-                t,
-                m.mapped_at,
-                &gravity,
-            );
-            controls.throttle = if a.cut || rcs { 0.0 } else { 1.0 };
-            rocket.translate = if rcs && !a.cut && push_max > 0.0 {
-                (left * mass / (push_max * dt.max(1e-3))).min(1.0) as f32
-            } else {
-                0.0
+                for (tt, s) in notes {
+                    m.note(tt, s);
+                }
+                out
             };
-            if a.cut && t - a.cut_at > crate::mission::spool_of(&rocket) + 1.0 {
-                let name = a.spec.name;
-                m.note(
-                    t,
-                    format!(
-                        "{name} done: {:.3} m/s flown ({:.3} planned) over {:.0} s, {:.3} m/s left",
-                        a.record.flown_dv,
-                        a.record.planned_dv,
-                        a.record.cutoff - a.record.ignite,
-                        a.record.left_ms
-                    ),
-                );
+            if let Some(record) = done {
+                let name = record.name;
                 if let Some(c) = m.corrections.iter_mut().rev().find(|c| c.name == name) {
-                    c.flown_ms = a.record.flown_dv;
+                    c.flown_ms = record.flown_dv;
                 }
-                m.burns.push(a.record.clone());
-                rocket.steer = Steer::Free;
-                rocket.sas = false;
+                m.burns.push(record);
                 if name == "TMI" {
                     after_injection(m, t);
                 }
@@ -1831,63 +2047,41 @@ fn fly_trip(
                 .next_at
                 .min(spec.ignite - (crate::mission::TURN_S - crate::mission::LEAD_S));
             if turning {
-                let body = match spec.aim {
-                    Aim::Lambert { body, .. }
-                    | Aim::Along { body, .. }
-                    | Aim::Gain { body, .. } => body,
-                };
+                let body = spec.aim.body();
                 let (r, v) = against(&seen, &p, body);
-                let dir = match spec.aim {
-                    Aim::Lambert {
-                        point,
-                        arrive,
-                        normal,
-                        ..
-                    } => engine_space::maneuver::lambert(
-                        p.list[body].mu,
-                        r,
-                        point,
-                        arrive - t,
-                        normal,
-                    )
-                    .map_or(v.normalize(), |(v1, _)| (v1 - v).normalize()),
-                    Aim::Along { sign, .. } => v.normalize() * sign,
-                    Aim::Gain { dv, .. } => dv.normalize(),
+                let cx = BurnCtx {
+                    space: &space,
+                    tb: &tb,
+                    gravity: &gravity,
+                    mapped_at: m.mapped_at,
                 };
-                let want = crate::mission::point(
-                    &mut rocket,
-                    &space,
-                    &tb,
-                    dir,
-                    r,
-                    body,
+                match turn_for(
+                    spec,
+                    (r, v, p.list[body].mu),
                     t,
-                    m.mapped_at,
-                    &gravity,
-                );
-                if t >= spec.ignite {
-                    let off = (f.rotation * Vec3::Y)
-                        .as_dvec3()
-                        .angle_between(want)
-                        .to_degrees();
-                    if off > 5.0 {
-                        if t < spec.ignite + 600.0 {
-                            if m.held != Some(spec.name) {
-                                m.held = Some(spec.name);
-                                m.note(
-                                    t,
-                                    format!("{}: held, still turning ({off:.0}° off)", spec.name),
-                                );
-                            }
-                            m.next_at = t;
-                        } else {
-                            m.fail(
+                    f.rotation,
+                    &mut rocket,
+                    &cx,
+                ) {
+                    Turn::Held(off) => {
+                        if m.held != Some(spec.name) {
+                            m.held = Some(spec.name);
+                            m.note(
                                 t,
-                                format!("{} could not turn to its burn: {off:.0}° off", spec.name),
+                                format!("{}: held, still turning ({off:.0}° off)", spec.name),
                             );
                         }
+                        m.next_at = t;
                         continue;
                     }
+                    Turn::Lost(off) => {
+                        m.fail(
+                            t,
+                            format!("{} could not turn to its burn: {off:.0}° off", spec.name),
+                        );
+                        continue;
+                    }
+                    Turn::Turning | Turn::Ready => {}
                 }
             }
             if t >= spec.ignite {
@@ -1908,20 +2102,7 @@ fn fly_trip(
                 if spec.name == "TMI" {
                     m.phase = TripPhase::Injection;
                 }
-                m.active = Some(Flying {
-                    record: BurnRecord {
-                        name: spec.name,
-                        planned_dv: spec.planned_dv,
-                        ignite: t,
-                        ..Default::default()
-                    },
-                    spec: spec.clone(),
-                    start: None,
-                    last_dir: DVec3::ZERO,
-                    cut: false,
-                    cut_at: 0.0,
-                    should_s: None,
-                });
+                m.active = Some(Flying::new(spec, t));
             }
             continue;
         }
@@ -2250,7 +2431,7 @@ fn plan_trip(
 }
 
 /// How far along the planned hyperbola the injection steers at, s.
-const TMI_AIM_S: f64 = 2.0 * 86_400.0;
+pub(crate) const TMI_AIM_S: f64 = 2.0 * 86_400.0;
 
 /// What follows the injection: the separation, the corrections, the last hours.
 fn after_injection(m: &mut MarsTrip, t: f64) {
@@ -2307,13 +2488,19 @@ pub fn ready_launcher(rocket: &mut Rocket) {
 /// `azimuth_deg`: the gravity turn on the solids, the booster steered closed-loop from their
 /// jettison, the Centaur's first burn into the orbit.
 pub fn atlas_ascent(azimuth_deg: f32) -> AscentGuidance {
+    atlas_ascent_into(azimuth_deg, flight::PARK_LOW_M, flight::PARK_HIGH_M)
+}
+
+/// An Atlas V's climb into a `low_m` × `high_m` parking orbit at launch azimuth
+/// `azimuth_deg`.
+pub fn atlas_ascent_into(azimuth_deg: f32, low_m: f64, high_m: f64) -> AscentGuidance {
     AscentGuidance {
-        periapsis_m: flight::PARK_LOW_M,
-        apoapsis_m: flight::PARK_HIGH_M,
+        periapsis_m: low_m,
+        apoapsis_m: high_m,
         max_accel_g: 5.0,
         handover_gamma_deg: flight::HANDOVER_GAMMA_DEG,
         guided_from_press: Some(flight::GUIDED_FROM_PRESS),
-        ..AscentGuidance::circular(flight::PARK_LOW_M, azimuth_deg)
+        ..AscentGuidance::circular(low_m, azimuth_deg)
     }
 }
 
