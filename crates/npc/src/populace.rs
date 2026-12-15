@@ -17,9 +17,10 @@
 //!   (the square named [`MARKET_ROOM`] is the market); a yard may keep a [`CrowdDistrict`] of
 //!   strollers as well.
 //! * **Stalls.** Each [`PlanStall`] is a stall owned by one stallholder.
-//! * **Street furniture.** Each [`PlanPiece`] (a bench, a wash tub, a cook stand, a net rack,
-//!   timber, eel pots: the town draws them) stands as an obstacle people walk round, and those
-//!   by a house's door are its household's to sit on, wash in and cook at ([`crate::street`]).
+//! * **Street furniture.** Each [`PlanPiece`] (a bench, a wash tub, a cook stand, a brazier, a
+//!   net rack, timber, eel pots: the town draws them) stands as an obstacle people walk round,
+//!   and those by a house's door are its household's to sit on, wash in and cook at
+//!   ([`crate::street`]); braziers are lit on cold days and warmed at ([`crate::cold`]).
 //! * **People.** Every workplace gets its workers from the homes nearest it (two at most from
 //!   a house); a home's household is its worker (a docker at the nearest warehouse if no
 //!   workplace is left), often a spouse keeping the house, and sometimes a child or an elder.

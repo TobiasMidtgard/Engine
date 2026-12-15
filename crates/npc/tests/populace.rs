@@ -1416,3 +1416,101 @@ fn of_a_fine_morning_the_old_go_out_to_a_bench_and_sit_on_it() {
     assert_eq!(on_bench, 2, "sat together on one bench, each on its seat");
     assert_eq!(through, None, "walked through a piece");
 }
+
+/// The furnished town with a brazier in the market, on a day of hard frost.
+fn frosty(hour: f64, strollers: u32) -> (App, Vec<Entity>) {
+    use engine_npc::populace::{PieceKind, PlanPiece};
+    let mut plan = furnished();
+    plan.pieces.push(PlanPiece {
+        kind: PieceKind::Brazier,
+        at: DVec3::new(9.0, DECK, 3.5),
+        yaw: 0.0,
+        half: DVec2::new(0.3, 0.3),
+        tall: 0.9,
+    });
+    let (mut app, folk) = lagoon_of(plan, hour, 1.0, strollers);
+    app.insert_resource(engine_world::WeatherState {
+        temperature_c: -3.0,
+        ..Default::default()
+    });
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    (app, folk)
+}
+
+#[test]
+fn on_a_frosty_day_the_brazier_is_lit_folk_shiver_and_stop_at_it() {
+    use engine_npc::cold::Cold;
+    // Back to work after dinner: past the brazier by the way to the warehouse.
+    let (mut app, folk) = frosty(12.9, 6);
+    app.world.resource_mut::<Cold>().warm_in_100 = Some(100);
+    let (mut round, mut shivering, mut through) = (0usize, 0usize, None);
+    let mut strollers_warming = 0usize;
+    for _ in 0..(4 * 150) {
+        seconds(&mut app, 0.25);
+        through = through.or(inside_a_piece(&app, &folk));
+        let c = app.world.resource::<Cold>();
+        let at_fire = c
+            .warmers
+            .iter()
+            .filter(|w| w.there.is_some() && flat(pos(&app, w.who), w.at) < 0.15)
+            .count();
+        round = round.max(at_fire);
+        let hunched = folk
+            .iter()
+            .filter(|&&e| {
+                app.world
+                    .get::<engine_world::animation::AnimationParams>(e)
+                    .and_then(|a| a.values.get("chill").copied())
+                    .is_some_and(|v| v > 0.5)
+            })
+            .count();
+        shivering = shivering.max(hunched);
+        let warming = app
+            .world
+            .query::<(
+                &engine_npc::crowd::CrowdAgent,
+                &engine_world::animation::AnimationParams,
+            )>()
+            .iter(&app.world)
+            .filter(|(_, a)| a.values.get("warm_hands").copied() == Some(1.0))
+            .count();
+        strollers_warming = strollers_warming.max(warming);
+    }
+    assert!(
+        strollers_warming >= 1,
+        "the market's strollers stopped at the brazier too"
+    );
+    assert_eq!(app.world.resource::<Cold>().lit.len(), 1, "the brazier lit");
+    assert!(
+        round >= 1,
+        "one stopped at the brazier, in its place: {round}"
+    );
+    assert!(shivering >= 1, "those out in the frost hunched against it");
+    assert_eq!(through, None, "walked through a piece");
+}
+
+#[test]
+fn on_a_frosty_evening_nobody_sits_out() {
+    use engine_npc::evening::Evenings;
+    let (mut app, _) = frosty(18.4, 0);
+    {
+        let mut ev = app.world.resource_mut::<Evenings>();
+        ev.in_100 = Some(100);
+        ev.stay_in_100 = Some(100);
+    }
+    let day = app.world.resource::<GameClock>().day();
+    let out = app
+        .world
+        .resource::<Evenings>()
+        .out_hour("raft.w2.home", day)
+        .expect("w2 would sit out");
+    app.insert_resource(GameClock {
+        timescale: 1.0,
+        ..GameClock::at(day, out - 0.01)
+    });
+    for _ in 0..(4 * 120) {
+        seconds(&mut app, 0.25);
+    }
+    assert!(told(&app, "sit_out").is_empty(), "nobody out in the frost");
+    assert!(app.world.resource::<Evenings>().sitters.is_empty());
+}

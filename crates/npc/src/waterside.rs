@@ -1,6 +1,6 @@
 //! Life at the water's edge: townsfolk with time on their hands go down to the water.
 //!
-//! On a dry day, someone with free time (a wander block) and water within [`SEEK_M`] goes down
+//! On a dry, mild day someone with free time (a wander block) and water within [`SEEK_M`] goes down
 //! to the edge for a spell, about half of them on a given day (a hash of who and the day, not
 //! the mind's dice). The grown folk fish, a line over the water (animation param `fish`; now
 //! and then a bite, trigger `reel`, and some bites land a fish, story word `catch`), or sit at

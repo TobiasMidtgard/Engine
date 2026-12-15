@@ -2,7 +2,7 @@
 //! door, a neighbour comes over with theirs to sit and talk, the children play in the street
 //! before the houses, and before their bedtime they are called in from the door.
 //!
-//! * **Sitting out.** On a dry evening most households ([`OUT_IN_100`], each at its own time
+//! * **Sitting out.** On a dry, mild evening most households ([`OUT_IN_100`], each at its own time
 //!   in [`OUT_H`]) send whoever is at home with nothing to do (their day's free hours at
 //!   home: the one who keeps house, the old) out to sit by the door: a stool set down against
 //!   the wall on the side away from the woodpile ([`SEAT_SIDE_M`], action `sit`, the stool

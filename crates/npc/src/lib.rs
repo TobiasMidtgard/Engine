@@ -15,6 +15,7 @@ pub mod busker;
 pub mod camp;
 pub mod chat;
 pub mod chores;
+pub mod cold;
 pub mod combat;
 pub mod companion;
 pub mod crafts;
@@ -207,6 +208,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<street::Street>()
             .init_resource::<street::Cookouts>()
             .init_resource::<daybench::Daybench>()
+            .init_resource::<cold::Cold>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()

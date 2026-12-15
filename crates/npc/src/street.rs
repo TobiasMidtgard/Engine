@@ -11,7 +11,7 @@
 //!   with no stool to carry; more than it seats bring stools as before.
 //! * **The tub.** On wash day ([`crate::laundry`]) the household washes in its own tub, kneeling
 //!   at its front ([`Piece::wash_place`]).
-//! * **The cook stand.** On a dry day ([`COOK_IN_100`]), from its hour ([`COOK_H`], home from
+//! * **The cook stand.** On a dry, mild day ([`COOK_IN_100`]), from its hour ([`COOK_H`], home from
 //!   the day's work, before supper) one of the household who is at home and free (the one who
 //!   keeps house first) cooks the supper out of doors: at the stand's front over the pot (param
 //!   `cook`, the ladle stirring, as at a hearth) for a while ([`COOK_S`]), then goes in to eat.
@@ -39,6 +39,8 @@ pub const SEAT_W_M: f64 = 0.55;
 pub const SEATS_MOST: usize = 4;
 /// One sitting stands this far before the seat's middle (m): the animation's `SEAT_BACK`.
 pub const SEAT_BACK_M: f64 = 0.38;
+/// A brazier's stand stands as an obstacle this far out from its middle (m).
+pub const BRAZIER_POST_M: f64 = 0.12;
 /// Of a bench's depth, this much at the back stands as an obstacle.
 pub const BENCH_SOLID: f64 = 0.4;
 /// The washer kneels at least this far from the tub's middle, and this far clear of its front
@@ -90,6 +92,9 @@ pub enum PieceKind {
     TimberStack,
     /// Eel pots or baskets stacked by a door.
     EelPots,
+    /// A fire basket on a stand in the street: lit on cold days, warmed at
+    /// ([`crate::cold`]).
+    Brazier,
     /// Anything else in the way.
     #[default]
     Other,
@@ -178,6 +183,16 @@ impl Piece {
 
     /// The part that stands in the way: its middle and half extents (local axes), meters.
     pub fn solid(&self) -> (DVec3, Vec3) {
+        // A brazier stands on a slim stand: only its post is in the way (those warming
+        // themselves stand close in under the basket's rim).
+        if self.kind == PieceKind::Brazier {
+            let tall = self.tall.max(0.1);
+            let post = BRAZIER_POST_M.min(self.half.x).min(self.half.y) as f32;
+            return (
+                self.at + DVec3::Y * (tall * 0.5),
+                Vec3::new(post, tall as f32 * 0.5, post),
+            );
+        }
         let deep = if self.kind == PieceKind::Bench {
             self.half.y * BENCH_SOLID
         } else {

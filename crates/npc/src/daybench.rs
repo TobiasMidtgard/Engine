@@ -4,7 +4,7 @@
 //! whoever comes past.
 //!
 //! * **Out to the bench.** An elder in its free hours (at home of a morning, about after
-//!   dinner: [`WINDOWS_H`]), on a dry day, most days ([`BENCH_IN_100`], each window its own,
+//!   dinner: [`WINDOWS_H`]), on a dry, mild day, most days ([`BENCH_IN_100`], each window its own,
 //!   from its own hour), walks to a bench in the street ([`crate::street`]) within
 //!   [`REACH_M`]: the one with the most of the old already on it first, then its own house's,
 //!   then the nearest ([`GATHER_M`], [`OWN_M`]). It takes the free seat beside those sat

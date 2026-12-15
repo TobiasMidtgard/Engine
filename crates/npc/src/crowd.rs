@@ -160,6 +160,9 @@ pub enum Errand {
     /// Stopped to watch a street player's show ([`crate::busker`]): where it stands, which way
     /// it faces, which show.
     Watch { at: DVec3, face: Vec3, show: u64 },
+    /// Warming its hands at a lit brazier on a cold day ([`crate::cold`]): its place in the
+    /// ring, facing the coals, until then (from when it gets there).
+    Warm { at: DVec3, face: Vec3, until: f64 },
 }
 
 /// Someone in a crowd.
@@ -403,6 +406,8 @@ pub(crate) struct CrowdWorld<'w, 's> {
     triggers: MessageWriter<'w, AnimationTrigger>,
     busking: Res<'w, crate::busker::Busking>,
     criers: Res<'w, crate::crier::Criers>,
+    cold: Res<'w, crate::cold::Cold>,
+    street: Res<'w, crate::street::Street>,
 }
 
 type AgentItem<'a> = (
@@ -478,6 +483,23 @@ pub(crate) fn move_crowds(
         })
         .collect();
     let shows = w.busking.audiences();
+    // The cold: how hunched those walking are, and the lit braziers' places (those taken by
+    // the townsfolk and by strollers already there).
+    let chill = w.cold.chill_now();
+    let fires: Vec<(DVec3, Vec<(DVec3, DVec3)>)> = if chill >= crate::cold::WARM_WHEN {
+        w.cold
+            .lit_rings(&w.street)
+            .map(|(m, r)| (m, r.to_vec()))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut warm_taken: Vec<DVec3> = w.cold.warmers.iter().map(|x| x.at).collect();
+    warm_taken.extend(agents.iter().filter_map(|(_, _, a, ..)| match a.errand {
+        Errand::Warm { at, .. } => Some(at),
+        _ => None,
+    }));
+    let frame_s = w.time.delta_secs();
     let mut plans = 0usize;
     for (me, t, mut a, mut intent, mut nav, mut anim, resting) in &mut agents {
         if resting {
@@ -697,6 +719,13 @@ pub(crate) fn move_crowds(
                                 (Some(at), a.pace, Some(face))
                             }
                         }
+                        Errand::Warm { at, face, until } if now < until && !fires.is_empty() => {
+                            if DVec2::new(at.x - pos.x, at.z - pos.z).length() < 0.6 {
+                                (None, 0.0, Some(face))
+                            } else {
+                                (Some(at), a.pace, Some(face))
+                            }
+                        }
                         Errand::Chat { with, until } if now < until => {
                             talk = 1.0;
                             let to = s
@@ -712,8 +741,34 @@ pub(crate) fn move_crowds(
                             (Some(to), a.pace, None)
                         }
                         _ => {
+                            // On a cold day, a free place at a lit brazier near, now and then.
+                            let warm = (a.slot == 0
+                                && a.roll() < crate::cold::STROLLER_IN_100 as f64 / 100.0)
+                                .then(|| {
+                                    fires
+                                        .iter()
+                                        .filter(|(m, _)| {
+                                            DVec2::new(m.x - pos.x, m.z - pos.z).length()
+                                                < crate::cold::STROLLER_M
+                                        })
+                                        .flat_map(|(_, r)| r.iter().copied())
+                                        .filter(|(p, _)| {
+                                            warm_taken.iter().all(|t| t.distance(*p) > 0.2)
+                                        })
+                                        .min_by(|x, y| {
+                                            x.0.distance(pos).total_cmp(&y.0.distance(pos))
+                                        })
+                                })
+                                .flatten();
                             // Something new: a stall (2 in 3), else somewhere in the district.
-                            a.errand = if !stalls.is_empty() && a.roll() < 0.67 {
+                            a.errand = if let Some((at, face)) = warm {
+                                warm_taken.push(at);
+                                Errand::Warm {
+                                    at: DVec3::new(at.x, pos.y, at.z),
+                                    face: face.as_vec3(),
+                                    until: now + 1e9,
+                                }
+                            } else if !stalls.is_empty() && a.roll() < 0.67 {
                                 let k = (a.roll() * stalls.len() as f64) as usize;
                                 let (sp, sf) = stalls[k.min(stalls.len() - 1)];
                                 let lateral =
@@ -743,6 +798,18 @@ pub(crate) fn move_crowds(
                 }
             }
         };
+        // Arrived at a brazier: it warms its hands a while.
+        if let Errand::Warm { at, face, until } = a.errand
+            && until > now + 1e8
+            && DVec2::new(at.x - pos.x, at.z - pos.z).length() < 0.6
+        {
+            let stay = a.between(crate::cold::STROLLER_S);
+            a.errand = Errand::Warm {
+                at,
+                face,
+                until: now + stay,
+            };
+        }
         // Arrived at a stall: it stays a while (the clock starts when it gets there).
         if let Errand::Browse { at, face, until } = a.errand
             && until > now + 1e8
@@ -890,11 +957,30 @@ pub(crate) fn move_crowds(
                 }
                 _ => 0.0,
             };
+            // At the brazier: hands to the coals. Else, walking or standing about in the cold,
+            // hunched into its coat (eased in and out).
+            let warming = matches!(a.errand, Errand::Warm { until, .. } if until < now + 1e8)
+                && matches!(a.mood, Mood::Calm | Mood::Annoyed { .. });
+            let to = if warming || afraid > 0.0 || cower > 0.0 || clap > 0.0 {
+                0.0
+            } else {
+                chill
+            };
+            let was = an.values.get("chill").copied().unwrap_or(0.0);
+            let step = frame_s / crate::cold::CHILL_EASE_S;
+            let hunch = was + (to - was).clamp(-step, step);
+            let hunch = if (hunch - was).abs() >= 0.02 || hunch == to {
+                hunch
+            } else {
+                was
+            };
             for (name, value) in [
                 ("afraid", afraid),
                 ("cower", cower),
                 ("talk", talk),
                 ("clap", clap),
+                ("warm_hands", if warming { 1.0 } else { 0.0 }),
+                ("chill", hunch),
             ] {
                 if an.values.get(name).copied().unwrap_or(0.0) != value {
                     an.set(name, value);
