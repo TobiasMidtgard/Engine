@@ -239,7 +239,7 @@ impl Front {
 }
 
 /// The shutter's iron hinges: a slow, low groan.
-fn hinge(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, force: f32) {
+pub(crate) fn hinge(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, force: f32) {
     let fs = f.fs;
     let hz = rng.range(700.0, 1_100.0);
     let rate = rng.range(35.0, 60.0);
@@ -257,7 +257,7 @@ fn hinge(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, force: f32) {
 }
 
 /// The board meeting wood: a big, dull knock with the frame answering.
-fn board_knock(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
+pub(crate) fn board_knock(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
     if rec.take(f, "board_down", at, 0.05 * amp, 0.6) {
         return;
     }
@@ -281,7 +281,7 @@ fn board_knock(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32)
 }
 
 /// A small wooden tap: the bar, the prop, a latch.
-fn tap(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
+pub(crate) fn tap(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
     let fs = f.fs;
     f.strike(
         at,
@@ -660,7 +660,7 @@ fn sticks(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
 }
 
 /// A piece slid over the boards as it is taken up.
-fn slide(f: &mut Foley, rng: &mut Noise, at: f32, len: f32) {
+pub(crate) fn slide(f: &mut Foley, rng: &mut Noise, at: f32, len: f32) {
     let fs = f.fs;
     let b = f.burst(
         at,

@@ -5978,3 +5978,45 @@ fn the_rpgs_moments_past_the_limit_are_heard_and_a_far_surge_not() {
     tell(&mut app, "level_up", near);
     assert_eq!(heard, ["beyond.title", "beyond.awakened", "beyond.surge"]);
 }
+
+#[test]
+fn a_village_taking_cover_bars_its_doors_and_opens_them_at_the_all_clear() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(4.0, 0.0, -3.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -300.0)).id();
+    app.update();
+    let mut heard = Vec::new();
+    let mut listen = |app: &mut App, frames: usize| {
+        for _ in 0..frames {
+            app.update();
+            heard.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("cover"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    let tell = |app: &mut App, kind: &str| {
+        for who in [near, far] {
+            app.world.write_message(StoryEvent {
+                kind: kind.into(),
+                target: Some(who),
+                item: "beast".into(),
+                ..Default::default()
+            });
+        }
+    };
+    tell(&mut app, "sheltered");
+    listen(&mut app, 120);
+    // Told again while barred: once is enough.
+    tell(&mut app, "sheltered");
+    listen(&mut app, 120);
+    tell(&mut app, "all_clear");
+    listen(&mut app, 240);
+    assert_eq!(heard, ["cover.barred", "cover.opened"]);
+}

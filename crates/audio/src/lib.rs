@@ -20,6 +20,7 @@ pub mod chores;
 mod clips;
 pub mod combat;
 pub mod companions;
+pub mod cover;
 pub mod crafting;
 pub mod crier;
 pub mod crowd;
@@ -211,6 +212,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<limewash::Limewashers>()
             .init_resource::<slowtime::SlowTime>()
             .init_resource::<beyond::Beyonds>()
+            .init_resource::<cover::Covers>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -386,6 +388,7 @@ impl Plugin for AudioPlugin {
                         limewash::limewash_sounds,
                         slowtime::slowtime_sounds,
                         beyond::beyond_sounds,
+                        cover::cover_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -720,6 +723,9 @@ pub struct AudioSettings {
     /// Awakening's gong and choir, Ascension, a surge, death cheated, a Sovereignty's horn, a
     /// technique (`beyond.rs`).
     pub beyond: bool,
+    /// A village taking cover from a beast or a fight: bars across the doors, shutters yanked
+    /// to, and opened again at the all clear (`cover.rs`).
+    pub cover: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -834,6 +840,7 @@ impl Default for AudioSettings {
             limewash: true,
             slow_time: true,
             beyond: true,
+            cover: true,
             pours: true,
             shots: true,
             combat: true,
