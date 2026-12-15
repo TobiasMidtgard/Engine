@@ -1290,7 +1290,7 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
             let f = stone_cell(p / FROND_M);
             // (Only on a mat: over the open water, where a weed of a few percent is drawn as a
             // faint cast, leaf by leaf it was a grain of glittering dots.)
-            let seen = (1.0 - smoothstep(FROND_M * 0.5, FROND_M * 3.0, pixel)) * smoothstep(0.25, 0.6, weed);
+            let seen = (1.0 - smoothstep(FROND_M * 0.5, FROND_M * 3.0, pixel)) * smoothstep(0.45, 0.85, weed);
             let ang = hash12(f.id + vec2<f32>(5.3, 1.1)) * TAU;
             let ax = vec2<f32>(cos(ang), sin(ang));
             let el = vec2<f32>(dot(f.off, ax), dot(f.off, vec2<f32>(-ax.y, ax.x)) * mix(1.25, 1.6, hash12(f.id + vec2<f32>(0.7, 8.8))));
@@ -1299,7 +1299,7 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
             weed *= 1.0 - gap * seen;
             frond = (hash12(f.id) - 0.5) * seen;
             frond_lit = mix(1.0, mix(0.55, 1.4, hash12(f.id + vec2<f32>(2.2, 4.4))), seen);
-            frond_tilt = (f.off * FROND_DOME + (vec2<f32>(hash12(f.id + vec2<f32>(9.1, 0.3)), hash12(f.id + vec2<f32>(1.7, 6.2))) - 0.5) * 0.35) * seen;
+            frond_tilt = smoothstep(0.3, 0.8, inside) * (f.off * FROND_DOME + (vec2<f32>(hash12(f.id + vec2<f32>(9.1, 0.3)), hash12(f.id + vec2<f32>(1.7, 6.2))) - 0.5) * 0.35) * seen;
         }
         // Pushed aside by wakes; the cleared lane's edges are packed.
         let part = smoothstep(0.08, 0.4, churn);
@@ -1649,11 +1649,13 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         // The fronds' waxy tops catch the sun, each domed its own way: close up a mat glitters
         // in the sun with a highlight on every leaf.
         var gloss = vec3<f32>(0.0);
-        if (dot(frond_tilt, frond_tilt) > 0.0 && weed > 0.25) {
+        // (The mat's own fronds only: the collar packed round a hull or a crate is drawn
+        // from its contact, where a glint per leaf was confetti.)
+        if (dot(frond_tilt, frond_tilt) > 0.0 && floating.x > 0.25) {
             let nw = normalize(nf + vec3<f32>(frond_tilt.x, 0.0, frond_tilt.y));
             let h = normalize(l + v);
             let spec = (FROND_GLOSS + 8.0) / (8.0 * PI) * pow(max(dot(nw, h), 0.0), FROND_GLOSS);
-            gloss = sun_lit * spec * 0.05 * max(dot(nw, l), 0.0) * smoothstep(0.25, 0.7, weed) * weed / max(cover, 1e-4);
+            gloss = sun_lit * spec * 0.05 * max(dot(nw, l), 0.0) * smoothstep(0.25, 0.7, floating.x) * min(weed, floating.x) / max(cover, 1e-4);
         }
         let stuff = pre_expose(alb * light * INV_PI + gloss) + wet;
         color = mix(color, stuff, saturate(cover));
