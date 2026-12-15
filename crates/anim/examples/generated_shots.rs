@@ -6750,10 +6750,11 @@ fn evening(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
     let stools = [stool(&mut s), stool(&mut s)];
     // Two out to sit before the door, the mother who calls, and her child at play.
     let doorstep = door + DVec3::new(0.0, 0.0, 0.7);
-    let spots = [DVec3::new(-1.7, 0.0, -3.5), DVec3::new(-0.5, 0.0, -3.1)];
+    // Either side of the door, turned a little toward each other.
+    let spots = [DVec3::new(-1.3, 0.0, -3.4), DVec3::new(0.9, 0.0, -3.3)];
     let looks = [
-        facing(spots[0], spots[0] + DVec3::new(0.35, 0.0, 1.0)),
-        facing(spots[1], spots[1] + DVec3::new(-0.6, 0.0, 1.0)),
+        facing(spots[0], spots[0] + DVec3::new(0.5, 0.0, 1.0)),
+        facing(spots[1], spots[1] + DVec3::new(-0.5, 0.0, 1.0)),
     ];
     let sitters = [spawn(&mut s, 3, hidden, 0.0), spawn(&mut s, 2, hidden, 0.0)];
     let mother = spawn(&mut s, 0, hidden, 0.0);
@@ -6788,11 +6789,19 @@ fn evening(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
     // The child's play: round and round in the lane.
     let play = |t: f64| -> DVec3 {
         let a = t * 0.9;
-        DVec3::new(2.4 + 1.6 * a.cos(), 0.0, 1.6 + 0.9 * (a * 1.3).sin())
+        DVec3::new(0.9 + 1.3 * a.cos(), 0.0, 0.8 + 0.7 * (a * 1.3).sin())
     };
-    let wide = (DVec3::new(-0.2, 2.2, 5.4), DVec3::new(-0.2, 0.9, -3.4));
-    let carry_view = |p: DVec3| (p + DVec3::new(2.2, 1.4, 0.8), p + DVec3::new(0.0, 1.0, 0.0));
-    let sit_view = (DVec3::new(1.6, 1.5, -0.8), DVec3::new(-1.1, 0.8, -3.5));
+    let wide = (DVec3::new(0.2, 2.4, 7.6), DVec3::new(0.2, 0.8, -2.6));
+    // Ahead of the carrier and off to the right, where the stool is.
+    let carry_view = |p: DVec3, to: DVec3| {
+        let ahead = (to - doorstep).normalize();
+        let right = ahead.cross(DVec3::Y).normalize();
+        (
+            p + ahead * 2.4 + right * 1.1 + DVec3::Y * 1.35,
+            p + DVec3::Y * 0.95,
+        )
+    };
+    let sit_view = (DVec3::new(-0.2, 1.45, 0.2), DVec3::new(-0.2, 0.8, -3.6));
     let door_view = (
         doorstep + DVec3::new(1.6, 1.5, 2.6),
         doorstep + DVec3::new(0.0, 1.35, 0.0),
@@ -6800,7 +6809,7 @@ fn evening(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
     let stills: Vec<(&str, f64)> = vec![
         ("carry", 2.4),
         ("carry_b", 4.6),
-        ("seated", 7.0),
+        ("seated", 8.0),
         ("talk", 8.6),
         ("call", calls[0] + 0.7),
         ("beckon", calls[0] + 2.35),
@@ -6874,7 +6883,7 @@ fn evening(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
             (hidden, 0.0)
         } else {
             let u = ease((t - mother_out.0) / (mother_out.1 - mother_out.0));
-            let at = door.lerp(doorstep + DVec3::new(0.4, 0.0, 0.1), u);
+            let at = door.lerp(doorstep + DVec3::new(-0.1, 0.0, 0.15), u);
             (at, facing(at, play(child_stops)))
         };
         {
@@ -6911,9 +6920,9 @@ fn evening(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
         s.app.update();
         let (eye, target) = if film {
             if t < 4.0 {
-                carry_view(s.at(sitters[0]))
+                carry_view(s.at(sitters[0]), spots[0])
             } else if t < 6.6 {
-                carry_view(s.at(sitters[1]))
+                carry_view(s.at(sitters[1]), spots[1])
             } else if t < 10.6 {
                 sit_view
             } else if t < 15.2 {
@@ -6942,8 +6951,8 @@ fn evening(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
                 continue;
             }
             let (eye, target) = match name {
-                "carry" => carry_view(s.at(sitters[0])),
-                "carry_b" => carry_view(s.at(sitters[1])),
+                "carry" => carry_view(s.at(sitters[0]), spots[0]),
+                "carry_b" => carry_view(s.at(sitters[1]), spots[1]),
                 "seated" | "talk" => sit_view,
                 "call" | "beckon" => door_view,
                 _ => wide,

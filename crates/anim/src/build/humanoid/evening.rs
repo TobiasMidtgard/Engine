@@ -124,21 +124,22 @@ fn call_out(s: &Skeleton) -> AnimationClip {
             Vec3::new(-0.85, 0.0, -0.5),
         )
     };
-    // Out ahead at the shoulder, fingers up, the palm toward the body; and curled in.
+    // Out ahead below the shoulder, palm up and fingers ahead; and the hand flexed up and
+    // in toward the body, the fingers curling after it.
     let open = |t: f32| {
         hand(
             t,
-            Vec3::new(0.26, 1.42, -0.42),
-            Vec3::new(0.0, 1.0, -0.25),
-            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(0.24, 1.24, -0.46),
+            Vec3::new(0.1, 0.15, -1.0),
+            Vec3::new(0.0, 1.0, 0.0),
         )
     };
     let curled = |t: f32| {
         hand(
             t,
-            Vec3::new(0.24, 1.36, -0.32),
-            Vec3::new(0.0, 0.6, 0.8),
-            Vec3::new(0.0, -0.8, 0.6),
+            Vec3::new(0.23, 1.3, -0.4),
+            Vec3::new(0.05, 0.85, -0.4),
+            Vec3::new(0.0, 0.4, 0.9),
         )
     };
     let right = vec![
@@ -209,6 +210,6 @@ mod tests {
         let r = fist(&posed(&s, clip(CALL_OUT_CLIP), 1.0), "hand_r");
         assert!(r.y > 1.45 && r.x.abs() < 0.2, "at the mouth: {r}");
         let r = fist(&posed(&s, clip(CALL_OUT_CLIP), 2.35), "hand_r");
-        assert!(r.z < -0.25 && r.y > 1.2, "beckoning ahead: {r}");
+        assert!(r.z < -0.25 && r.y > 1.1, "beckoning ahead: {r}");
     }
 }
