@@ -1092,6 +1092,15 @@ pub struct SwingSound {
     band: Biquad,
     tone: Biquad,
     low: Biquad,
+    /// The made air turned down under a recording.
+    synth: f32,
+    /// The swing's own length (`len` may run on for a recording's tail), samples.
+    swing: u32,
+    /// A recorded swish (from its sample), and scratch for mixing it.
+    takes: Vec<(u32, TakeSound)>,
+    scratch: Vec<f32>,
+    striker: Striker,
+    strength: f32,
 }
 
 impl SwingSound {
@@ -1121,18 +1130,64 @@ impl SwingSound {
             tone: Biquad::bandpass(fs, peak * 1.6, 9.0),
             low: Biquad::lowpass(fs, 250.0, 0.7),
             rng,
+            synth: 1.0,
+            swing: (secs.clamp(0.08, 1.2) * fs) as u32,
+            takes: Vec::new(),
+            scratch: Vec::new(),
+            striker,
+            strength,
         }
+    }
+
+    /// Lays a real swish under the made air (`assets/audio/combat.json`: `swish_light` for
+    /// daggers, blades, spears and torches, `swish_heavy` for great blades, axes, maces and
+    /// a shield bash), its loudest point on the swing's fastest; the made air (and a thin
+    /// blade's whistle) is turned down under it. Fists and bites keep the made air.
+    pub fn recorded(mut self, recordings: &mut Recordings, wait: bool) -> Self {
+        let species = match self.striker {
+            Striker::Dagger | Striker::Blade | Striker::Spear | Striker::Torch => "swish_light",
+            Striker::GreatBlade
+            | Striker::Axe
+            | Striker::GreatAxe
+            | Striker::Mace
+            | Striker::ShieldBash => "swish_heavy",
+            _ => return self,
+        };
+        let mass = self.striker.mass_kg();
+        let rms = 0.06 * self.strength.clamp(0.3, 1.6) * (mass / 1.2).powf(0.15);
+        let mut rng = Noise::new(self.rng.next_u32() as u64 | 1);
+        let most = (self.len as f32 / self.fs + 0.25).min(0.8);
+        if let Some(take) = take(self.fs, species, rms, most, recordings, wait, &mut rng) {
+            // The swing is fastest about 60% in; a swish's loudest about 40% into its cut.
+            let secs = take.secs(self.fs);
+            let at = (0.6 * self.len as f32 / self.fs - 0.4 * secs).max(0.0);
+            let start = (at * self.fs) as u32;
+            self.len = self.len.max(start + (secs * self.fs) as u32 + 1);
+            self.takes.push((start, take));
+            self.synth = 0.35;
+        }
+        self
     }
 }
 
-impl Sound for SwingSound {
-    fn fill(&mut self, out: &mut [f32]) -> usize {
+impl SwingSound {
+    /// The swing itself (without a recording's tail), samples.
+    fn swing_len(&self) -> u32 {
+        self.swing
+    }
+
+    fn air(&mut self, out: &mut [f32]) -> usize {
         let fs = self.fs;
         for (i, o) in out.iter_mut().enumerate() {
             if self.t >= self.len {
                 return i;
             }
-            let x = self.t as f32 / self.len as f32;
+            if self.t >= self.swing {
+                *o = 0.0;
+                self.t += 1;
+                continue;
+            }
+            let x = self.t as f32 / self.swing_len() as f32;
             // The swing accelerates to its peak a little past the middle, then brakes.
             let speed = (x.powf(0.7) * std::f32::consts::PI).sin().max(0.0);
             if self.t.is_multiple_of(32) {
@@ -1144,10 +1199,29 @@ impl Sound for SwingSound {
             let y = self.band.process(n)
                 + self.tone.process(n) * self.whistle * 3.0
                 + self.low.process(n) * self.push;
-            *o = y * speed * speed * speed * self.amp;
+            *o = y * speed * speed * speed * self.amp * self.synth;
             self.t += 1;
         }
         out.len()
+    }
+}
+
+impl Sound for SwingSound {
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        let t0 = self.t;
+        let n = self.air(out);
+        for (start, take) in &mut self.takes {
+            let from = start.saturating_sub(t0) as usize;
+            if from < n {
+                self.scratch.clear();
+                self.scratch.resize(n - from, 0.0);
+                let got = take.fill(&mut self.scratch);
+                for (o, v) in out[from..from + got].iter_mut().zip(&self.scratch) {
+                    *o += v;
+                }
+            }
+        }
+        n
     }
 }
 
@@ -1406,7 +1480,7 @@ pub(crate) fn melee_sounds(
             let seed = audio.next_seed();
             let strength = if heavy { 1.3 } else { 1.0 };
             let voice = audio.play(
-                SwingSound::new(fs, striker, secs, strength, seed),
+                SwingSound::new(fs, striker, secs, strength, seed).recorded(&mut recordings, wait),
                 PlayOptions::at(at)
                     .range(1.5, 40.0)
                     .clock(clock_for(Some(e), &scales))

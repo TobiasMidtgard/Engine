@@ -7576,3 +7576,84 @@ sha256 = "dcdfdd562749a73b417464d627244dd41e8b4d407a21541d364a871e933cce42"
 license = "CC0-1.0"
 source = "https://freesound.org/people/lzmraul/sounds/389459/"
 author = "lzmraul"
+
+# Melee swings and cuts (swish_light): A bamboo stick swung once, light.
+[[file]]
+path = "audio/foley/combat/nightflame_swish_light_422503.ogg"
+url = "https://cdn.freesound.org/previews/422/422503_3302499-hq.ogg"
+sha256 = "c7e7aa2e17d7eee33c743aee622e5c6de372c35824b7bb71d9b6db7ad59385c4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nightflame/sounds/422503/"
+author = "Nightflame"
+# Melee swings and cuts (swish_light): A bamboo stick swung once, light.
+[[file]]
+path = "audio/foley/combat/nightflame_swish_light_422502.ogg"
+url = "https://cdn.freesound.org/previews/422/422502_3302499-hq.ogg"
+sha256 = "2b62cfa7e6b0d40db445ab6c303cf24e1a154836e0b837c23c4034a0faa3da7a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nightflame/sounds/422502/"
+author = "Nightflame"
+# Melee swings and cuts (swish_light): A sword swing, medium.
+[[file]]
+path = "audio/foley/combat/glaneur_de_sons_swish_light_420617.ogg"
+url = "https://cdn.freesound.org/previews/420/420617_161750-hq.ogg"
+sha256 = "a544943b9cf3c0fd6835b63ece30b089a4f65903efc6be400bd6d429faeb5a1b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Glaneur%20de%20sons/sounds/420617/"
+author = "Glaneur de sons"
+# Melee swings and cuts (swish_light): A thin long stick swung once.
+[[file]]
+path = "audio/foley/combat/dalesome_swish_light_352719.ogg"
+url = "https://cdn.freesound.org/previews/352/352719_6513636-hq.ogg"
+sha256 = "a0442307bf51ff46103c4ef1b8e892d94c4d6019576f77a8f8fb1c77f6f31cd0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Dalesome/sounds/352719/"
+author = "Dalesome"
+# Melee swings and cuts (swish_heavy): A bamboo staff swung once, strong.
+[[file]]
+path = "audio/foley/combat/nightflame_swish_heavy_422506.ogg"
+url = "https://cdn.freesound.org/previews/422/422506_3302499-hq.ogg"
+sha256 = "9cce02c332725b4f59f7cecdc21f2153372f8b0279247ac6eca586d463b29b35"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nightflame/sounds/422506/"
+author = "Nightflame"
+# Melee swings and cuts (swish_heavy): A bamboo staff swung once, strong.
+[[file]]
+path = "audio/foley/combat/nightflame_swish_heavy_422508.ogg"
+url = "https://cdn.freesound.org/previews/422/422508_3302499-hq.ogg"
+sha256 = "5c238478286a2215e16edfa312ae4c7512da1f0a914d4331b40749bd74e86a52"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nightflame/sounds/422508/"
+author = "Nightflame"
+# Melee swings and cuts (swish_heavy): A bamboo staff swung once, strong.
+[[file]]
+path = "audio/foley/combat/nightflame_swish_heavy_422510.ogg"
+url = "https://cdn.freesound.org/previews/422/422510_3302499-hq.ogg"
+sha256 = "3b32514169ada7aeeaab2bbc892976833f6da727718270d391fc147b0002c606"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nightflame/sounds/422510/"
+author = "Nightflame"
+# Melee swings and cuts (swish_heavy): A deep whoosh of a heavy swing.
+[[file]]
+path = "audio/foley/combat/gaussthewizard_swish_heavy_367182.ogg"
+url = "https://cdn.freesound.org/previews/367/367182_5065048-hq.ogg"
+sha256 = "6264aa29810a717dcb6e8eaa89250b1d44902dc1bca7394f663625e9922bd299"
+license = "CC0-1.0"
+source = "https://freesound.org/people/GaussTheWizard/sounds/367182/"
+author = "GaussTheWizard"
+# Melee swings and cuts (cut): A knife stabbed into a melon, many separate stabs.
+[[file]]
+path = "audio/foley/combat/gagglepod_cut_539539.ogg"
+url = "https://cdn.freesound.org/previews/539/539539_12023220-hq.ogg"
+sha256 = "059cb0bb0cc6cf59ae417e644e3ceb0acdc31ffbcf9c1790a489b987414936f2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/gagglepod/sounds/539539/"
+author = "gagglepod"
+# Melee swings and cuts (cut): A large knife stabbed into a swede, one wet stab.
+[[file]]
+path = "audio/foley/combat/minituffy_cut_385966.ogg"
+url = "https://cdn.freesound.org/previews/385/385966_4705955-hq.ogg"
+sha256 = "cb95dac74bd4a994cecb7a971c542ae128eb5907136dfce8e35fb5dfcbf06a2b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/minituffy/sounds/385966/"
+author = "minituffy"
