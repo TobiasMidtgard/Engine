@@ -112,9 +112,14 @@ pub struct AscentEvent {
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AscentGuidance {
-    /// Target orbit: lowest and highest altitude over sea level, m (insertion at the lowest).
+    /// Target orbit: lowest and highest altitude over sea level, m (insertion at the lowest,
+    /// unless `cutoff_m` says otherwise).
     pub periapsis_m: f64,
     pub apoapsis_m: f64,
+    /// Cut off on the way up the target orbit, this high over sea level, m (0: at its
+    /// periapsis). A suborbital path, its periapsis under the ground, is flown into this way:
+    /// Starship's ship cuts off climbing toward an apogee it passes later.
+    pub cutoff_m: f64,
     /// Launch azimuth, degrees clockwise from north (90 = due east).
     pub azimuth_deg: f32,
     /// Pitch kick, degrees.
@@ -126,6 +131,10 @@ pub struct AscentGuidance {
     pub handover_gamma_deg: f32,
     /// Throttle back so the crew never feels more than this, g.
     pub max_accel_g: f32,
+    /// Throttle the lower stages down through max-Q so the dynamic pressure stays near
+    /// this, Pa (0: never). Super Heavy throttles back through max-Q and so stages later,
+    /// slower and lower, with its boostback reserve still on board.
+    pub max_q_pa: f32,
     /// Thrust-to-weight at which launch clamps let go.
     pub release_twr: f32,
     /// Rise straight up until this high over the pad, m.
@@ -174,11 +183,13 @@ impl Default for AscentGuidance {
         Self {
             periapsis_m: 185_000.0,
             apoapsis_m: 185_000.0,
+            cutoff_m: 0.0,
             azimuth_deg: 90.0,
             kick_deg: 1.5,
             kick_speed_ms: 0.0,
             handover_gamma_deg: 20.0,
             max_accel_g: 4.5,
+            max_q_pa: 0.0,
             release_twr: 1.15,
             tower_clear_m: 130.0,
             reserve_kg: 0.0,
@@ -377,6 +388,11 @@ pub fn ascent_system(
             } else {
                 1.0
             };
+            if rocket.next_stage <= guided_from {
+                controls.throttle = controls
+                    .throttle
+                    .min(q_throttle(rocket.telemetry.q_pa as f64, g.max_q_pa as f64) as f32);
+            }
             // The stage that hands over to closed-loop guidance stops with its reserve on
             // board; the press below drops it once its engines have wound down.
             if g.reserve_kg > 0.0
@@ -544,7 +560,7 @@ pub fn ascent_system(
                     / rocket.telemetry.mass_kg.max(1.0) as f64;
                 let energy = v_i.length_squared() * 0.5 - body.mu / r.length();
                 let after = energy + v_i.length() * tail_dv;
-                if after >= target.energy && v_i.dot(up).abs() < 100.0 {
+                if after >= target.energy && (v_i.dot(up) - target.vr).abs() < 100.0 {
                     controls.throttle = 0.0;
                     g.phase = AscentPhase::Orbit;
                     log_event(g, "orbit insertion", rocket, &f, &body, &gravity);
@@ -759,12 +775,27 @@ fn target_state(g: &AscentGuidance, body: &Around) -> Target {
     let rp = body.radius + g.periapsis_m;
     let ra = body.radius + g.apoapsis_m.max(g.periapsis_m);
     let a = 0.5 * (rp + ra);
+    let energy = -body.mu / (2.0 * a);
+    let rc = body.radius + g.cutoff_m;
+    if g.cutoff_m > 0.0 && rc > rp && rc < ra {
+        // On the way up from periapsis to apoapsis at radius rc: the angular momentum gives
+        // the speed across, the energy the rest.
+        let h = (body.mu * 2.0 * rp * ra / (rp + ra)).sqrt();
+        let v2 = body.mu * (2.0 / rc - 1.0 / a);
+        let vt = h / rc;
+        return Target {
+            radius: rc,
+            vr: (v2 - vt * vt).max(0.0).sqrt(),
+            vt,
+            energy,
+        };
+    }
     let vp = (body.mu * (2.0 / rp - 1.0 / a)).sqrt();
     Target {
         radius: rp,
         vr: 0.0,
         vt: vp,
-        energy: -body.mu / (2.0 * a),
+        energy,
     }
 }
 
@@ -1018,6 +1049,14 @@ fn solve3(a: [[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {
     Some(out)
 }
 
+/// Throttle that holds the dynamic pressure `q` near `max_q` (Pa; 0: full throttle).
+fn q_throttle(q: f64, max_q: f64) -> f64 {
+    if max_q <= 0.0 {
+        return 1.0;
+    }
+    (1.0 - 4.0 * (q / max_q - 0.9)).clamp(0.55, 1.0)
+}
+
 /// Earliest climb rate the pitch kick is tuned to start at, m/s.
 const KICK_SPEED_MIN_MS: f32 = 5.0;
 /// Hardest pitch kick the tuning goes to, degrees.
@@ -1069,9 +1108,22 @@ fn tune_kick(
             if k > 0 {
                 s.m = st.mass_kg;
             }
-            let steps = (st.burn_s / 0.5).ceil().max(1.0) as usize;
-            let h = st.burn_s / steps as f64;
+            // Throttled through max-Q, the stage burns longer: fly its propellant out.
+            let m_end = st.mass_kg - st.flow_kg_s * st.burn_s;
+            let steps = if g.max_q_pa > 0.0 {
+                (3.0 * st.burn_s / 0.5).ceil() as usize
+            } else {
+                (st.burn_s / 0.5).ceil().max(1.0) as usize
+            };
+            let h_full = if g.max_q_pa > 0.0 {
+                0.5
+            } else {
+                st.burn_s / steps as f64
+            };
             for _ in 0..steps {
+                if g.max_q_pa > 0.0 && s.m <= m_end + 1e-3 {
+                    break;
+                }
                 let alt = s.r - body.radius;
                 let (temp, p, rho) =
                     engine_world::air::standard_atmosphere(alt, 288.15, SEA_LEVEL_PA);
@@ -1109,8 +1161,13 @@ fn tune_kick(
                     record.borrow_mut().push([va as f32, avt.atan2(avr) as f32]);
                 }
                 let accel_cap = g.max_accel_g as f64 * G0 as f64 * s.m;
-                let thrust = thrust.min(accel_cap);
+                let thrust = thrust.min(accel_cap) * q_throttle(dq, g.max_q_pa as f64);
                 let flow = st.flow_kg_s * thrust / st.thrust_n.max(1.0);
+                let h = if g.max_q_pa > 0.0 {
+                    h_full.min((s.m - m_end) / flow.max(1e-6)).max(1e-3)
+                } else {
+                    h_full
+                };
                 s = rk4(
                     s,
                     h,

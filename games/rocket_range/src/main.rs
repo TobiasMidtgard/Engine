@@ -33,6 +33,7 @@ mod hud;
 mod juno_mesh;
 mod map;
 mod msl_mesh;
+mod starship_mesh;
 mod visual;
 
 use engine::prelude::*;
@@ -50,6 +51,8 @@ use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG, SIM_HZ};
 pub const ATLAS_PICK: usize = 5;
 /// Where the Atlas V 551 carrying Juno stands.
 pub const JUNO_PICK: usize = 6;
+/// Where Starship (Flight 5) stands, on its launch mount beside the catch tower.
+pub const STARSHIP_PICK: usize = 7;
 
 /// The rocket the range flies now, and the list to pick from.
 #[derive(Resource)]
@@ -79,6 +82,8 @@ impl Range {
             rocket_range::mars_trip::atlas_ascent(self.azimuth_deg)
         } else if self.pick == JUNO_PICK {
             rocket_range::juno::juno_ascent(self.azimuth_deg)
+        } else if self.pick == STARSHIP_PICK {
+            rocket_range::starship::starship_ascent()
         } else if self.crew() {
             rocket_range::rendezvous::crew_ascent()
         } else if self.crafts[self.pick].is_some() {
@@ -93,6 +98,9 @@ impl Range {
     pub fn stand_m(&self) -> f64 {
         match &self.crafts[self.pick] {
             Some(_) => recovery::standing_height(self.design()) + 0.05,
+            None if self.pick == STARSHIP_PICK => {
+                rocket_range::starship::on_mount().translation.y as f64
+            }
             None => 0.05,
         }
     }
@@ -148,12 +156,14 @@ fn main() {
         .add_plugins(rocket_range::mars::MarsPlugin)
         .add_plugins(rocket_range::mars_trip::MarsTripPlugin)
         .add_plugins(rocket_range::juno::JunoPlugin)
+        .add_plugins(rocket_range::starship::StarshipPlugin)
         .add_systems(
             Update,
             (
                 msl_mesh::dress_msl,
                 atlas_mesh::dress_atlas,
                 juno_mesh::dress_juno,
+                starship_mesh::dress_starship,
             ),
         )
         .add_systems(
@@ -162,6 +172,8 @@ fn main() {
                 msl_mesh::msl_motion,
                 msl_mesh::msl_bridles,
                 juno_mesh::juno_motion,
+                starship_mesh::arms_motion,
+                starship_site,
             ),
         )
         .add_systems(
@@ -242,8 +254,18 @@ fn range() -> Range {
             crew_built,
             rocket_range::mars_trip::atlas_msl_design(),
             rocket_range::juno::atlas_juno_design(),
+            rocket_range::starship::starship_design(),
         ],
-        crafts: vec![None, Some(reusable), None, None, Some(crew), None, None],
+        crafts: vec![
+            None,
+            Some(reusable),
+            None,
+            None,
+            Some(crew),
+            None,
+            None,
+            None,
+        ],
         pick: 0,
         ship: None,
         watch: None,
@@ -383,6 +405,7 @@ fn setup(mut commands: Commands, mut range: ResMut<Range>) {
                 .with_roughness(0.7)
                 .with_metallic(0.4),
         ),
+        ServiceTower,
     ));
     recovery::spawn_landing_pad(&mut commands);
     dress_landing_pad(&mut commands);
@@ -580,6 +603,12 @@ fn controls(
                     launch_t: clock.seconds,
                 },
             ));
+        } else if range.pick == STARSHIP_PICK && rocket.clamped {
+            // Flight 5: the booster home to the tower's arms, the ship to the sea.
+            commands.entity(ship).insert((
+                range.guidance(),
+                rocket_range::starship::StarshipFlight::default(),
+            ));
         } else {
             commands.entity(ship).insert(range.guidance());
         }
@@ -701,5 +730,35 @@ fn next_warp(now: f64, up: bool) -> f64 {
         WARPS[(i + 1).min(WARPS.len() - 1)]
     } else {
         WARPS[i.saturating_sub(1)]
+    }
+}
+
+/// The service tower beside the other rockets on the pad.
+#[derive(Component)]
+struct ServiceTower;
+
+/// The launch mount and the catch tower stand on the pad while Starship is the rocket picked,
+/// and are taken away for any other (they would stand in its way).
+fn starship_site(
+    mut commands: Commands,
+    range: Res<Range>,
+    site: Query<Entity, With<rocket_range::starship::StarshipSite>>,
+    mut service: Query<&mut Transform, With<ServiceTower>>,
+) {
+    let picked = range.pick == STARSHIP_PICK;
+    // The other rockets' service tower steps aside (under the ground) for Starship's own.
+    let y = if picked { -1_000.0 } else { 60.0 };
+    for mut tf in &mut service {
+        if tf.translation.y != y {
+            tf.translation.y = y;
+        }
+    }
+    if picked && site.is_empty() {
+        rocket_range::starship::spawn_tower(&mut commands);
+        commands.queue(starship_mesh::spawn_tower_looks);
+    } else if !picked {
+        for e in &site {
+            commands.entity(e).despawn();
+        }
     }
 }

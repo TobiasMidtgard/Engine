@@ -15,12 +15,23 @@
 //! camera goes with the booster from the moment it lets go (flip, boostback, entry burn, the
 //! glide on its grid fins, the hoverslam onto the landing pad), then back to the upper stage
 //! for the orbit and the satellites' release.
+//!
+//! `--film-starship <dir>`: Starship's Flight 5. Super Heavy on its mount beside the tower,
+//! the climb on 33 engines, hot staging, the booster's boostback and its landing burn into
+//! the tower's arms, then the ship's coast, its belly-first entry, the belly flop, the flip
+//! and the landing burn onto the sea, in two flights: `--film-starship <dir>` launches in
+//! the morning and films up to the coast (the pad, the climb and the catch in daylight);
+//! `--film-starship-return <dir>` launches at midnight and films the coast and the ship's
+//! return (Flight 5 came down in the dark, so this flight puts its return in daylight).
 
 use engine::core::time::TimeSource;
 use engine::prelude::*;
 use engine::render::RenderPaused;
 use engine_space::SpaceClock;
-use engine_vehicles::rocket::{AscentGuidance, AscentPhase, LandingGuidance, LandingPhase, Rocket};
+use engine_vehicles::rocket::{
+    AscentGuidance, AscentPhase, BellyflopGuidance, BellyflopPhase, LandingGuidance, LandingPhase,
+    Rocket,
+};
 use rocket_range::crew_return::{CrewReturn, ReturnPhase};
 use rocket_range::juno::{JunoAfterOrbit, JunoPhase, JunoTrip};
 use rocket_range::mars::MarsLanding;
@@ -29,6 +40,7 @@ use rocket_range::mars_trip::{
 };
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase, TripBodies, moon_window};
 use rocket_range::rendezvous::{CrewMission, CrewPhase};
+use rocket_range::starship::StarshipFlight;
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG};
 
 use crate::camera::{RangeCamera, ViewState};
@@ -58,6 +70,10 @@ pub struct Film {
     mars: bool,
     /// Filming Curiosity's whole trip, the Cape to Gale crater.
     trip: bool,
+    /// Filming Starship's Flight 5.
+    starship: bool,
+    /// Filming Flight 5's second, midnight flight for the ship's return.
+    starship_return: bool,
     /// Frames since the Atlas was set on the pad.
     on_pad: u64,
     /// Filming Juno's trip, the Cape to Jupiter orbit.
@@ -179,6 +195,8 @@ impl Film {
         let mars = args.iter().any(|a| a == "--film-mars");
         let trip = args.iter().any(|a| a == "--film-trip");
         let juno = args.iter().any(|a| a == "--film-juno");
+        let starship_return = args.iter().any(|a| a == "--film-starship-return");
+        let starship = starship_return || args.iter().any(|a| a == "--film-starship");
         let i = args.iter().position(|a| {
             a == "--film"
                 || a == "--film-moon"
@@ -188,12 +206,16 @@ impl Film {
                 || a == "--film-mars"
                 || a == "--film-trip"
                 || a == "--film-juno"
+                || a == "--film-starship"
+                || a == "--film-starship-return"
         })?;
         Some(Film {
             home,
             mars,
             trip,
             juno,
+            starship,
+            starship_return,
             on_pad: 0,
             moon,
             landing,
@@ -223,7 +245,10 @@ impl Film {
         });
         time.set_max_delta(FLY_S + 0.5);
         app.world.resource_mut::<FixedTime>().set_max_steps(300);
-        if self.juno {
+        if self.starship {
+            app.world.resource_mut::<crate::Range>().pick = crate::STARSHIP_PICK;
+            app.insert_resource(self).add_systems(Update, run_starship);
+        } else if self.juno {
             app.world.resource_mut::<crate::Range>().pick = crate::JUNO_PICK;
             app.insert_resource(self)
                 .add_systems(Update, run_juno.after(rocket_range::juno::warp_juno));
@@ -2218,5 +2243,389 @@ fn run_juno(
         view.backdrop = None;
         view.backdrop_ship = None;
         view.fixed_at = None;
+    }
+}
+
+/// What a picture of Starship's flight goes by.
+struct ShipSeen<'a> {
+    ascent: &'a AscentGuidance,
+    booster: Option<&'a LandingGuidance>,
+    ship: Option<&'a BellyflopGuidance>,
+    flight: Option<&'a StarshipFlight>,
+    frames: u64,
+}
+
+impl ShipSeen<'_> {
+    fn flown(&self, s: f64) -> bool {
+        self.ascent.phase != AscentPhase::Prelaunch && self.ascent.elapsed_s >= s
+    }
+
+    fn since(&self, what: &str) -> Option<f64> {
+        self.ascent
+            .event(what)
+            .map(|e| self.ascent.elapsed_s - e.sample.t)
+    }
+
+    fn home_since(&self, what: &str) -> Option<f64> {
+        let l = self.booster?;
+        l.event(what).map(|e| l.elapsed_s - e.sample.t)
+    }
+
+    fn home(&self, phase: LandingPhase) -> Option<&engine_vehicles::rocket::LandingSample> {
+        self.booster
+            .filter(|l| l.phase == phase)
+            .and_then(|l| l.track.last())
+    }
+
+    fn back(&self, phase: BellyflopPhase) -> Option<&engine_vehicles::rocket::BellyflopSample> {
+        self.ship
+            .filter(|b| b.phase == phase)
+            .and_then(|b| b.track.last())
+    }
+
+    fn back_since(&self, what: &str) -> Option<f64> {
+        let b = self.ship?;
+        b.event(what).map(|e| b.elapsed_s - e.sample.t)
+    }
+}
+
+/// One picture of Starship's flight: of the ship or of the booster.
+struct StarshipShot {
+    name: &'static str,
+    booster: bool,
+    when: fn(&ShipSeen) -> bool,
+    view: fn(&mut RangeCamera, &mut ViewState),
+}
+
+/// A camera standing on the ground `at` (from the launch mount's middle).
+fn by_the_tower(v: &mut ViewState, at: DVec3) {
+    v.map = false;
+    v.backdrop = None;
+    v.backdrop_ship = None;
+    v.fixed_at = Some(at);
+}
+
+/// Where the cameras on the ground stand for the pad and the catch.
+const SHIP_PAD_EYE: DVec3 = DVec3::new(230.0, 18.0, 330.0);
+const CATCH_EYE: DVec3 = DVec3::new(150.0, 60.0, 190.0);
+
+fn starship_shots() -> Vec<StarshipShot> {
+    let ship = |name, when, view| StarshipShot {
+        name,
+        booster: false,
+        when,
+        view,
+    };
+    let booster = |name, when, view| StarshipShot {
+        name,
+        booster: true,
+        when,
+        view,
+    };
+    vec![
+        ship(
+            "s01_on_the_mount",
+            |s| s.frames >= 60,
+            |c, v| {
+                by_the_tower(v, SHIP_PAD_EYE);
+                c.distance = 300.0;
+            },
+        ),
+        ship(
+            "s02_liftoff",
+            |s| s.flown(7.0),
+            |_, v| by_the_tower(v, SHIP_PAD_EYE),
+        ),
+        ship(
+            "s03_thirty_three_raptors",
+            |s| s.flown(40.0),
+            |c, v| chase(c, v, 260.0, 2.3, -0.3),
+        ),
+        ship(
+            "s04_max_q",
+            |s| s.flown(62.0),
+            |c, v| chase(c, v, 300.0, 1.2, 0.15),
+        ),
+        ship(
+            "s05_hot_staging",
+            |s| s.since("stage 3").is_some_and(|t| t > 1.5),
+            |c, v| chase(c, v, 220.0, 1.7, 0.2),
+        ),
+        booster(
+            "s06_flip",
+            |s| s.home_since("flip").is_some_and(|t| t > 6.0),
+            |c, v| chase(c, v, 240.0, 2.4, 0.3),
+        ),
+        booster(
+            "s07_boostback_burn",
+            |s| s.home_since("boostback start").is_some_and(|t| t > 15.0),
+            |c, v| chase(c, v, 260.0, 1.0, 0.25),
+        ),
+        ship(
+            "s08_ship_on_six_raptors",
+            |s| s.flown(270.0),
+            |c, v| chase(c, v, 140.0, 2.6, 0.25),
+        ),
+        booster(
+            "s09_grid_fins",
+            |s| {
+                s.home(LandingPhase::Glide)
+                    .is_some_and(|x| x.altitude_m < 15_000.0)
+            },
+            |c, v| chase(c, v, 150.0, 2.2, 0.6),
+        ),
+        booster(
+            "s10_landing_burn",
+            |s| {
+                s.home(LandingPhase::LandingBurn)
+                    .is_some_and(|x| x.height_m < 1_200.0)
+            },
+            |c, v| chase(c, v, 220.0, 1.1, 0.1),
+        ),
+        booster(
+            "s11_into_the_arms",
+            |s| {
+                s.home(LandingPhase::LandingBurn)
+                    .is_some_and(|x| x.height_m < 40.0)
+            },
+            |_, v| by_the_tower(v, CATCH_EYE),
+        ),
+        booster(
+            "s12_caught",
+            |s| s.home_since("caught").is_some_and(|t| t > 4.0),
+            |_, v| by_the_tower(v, CATCH_EYE),
+        ),
+        booster(
+            "s13_in_the_chopsticks",
+            |s| s.home_since("caught").is_some_and(|t| t > 6.0),
+            |c, v| chase(c, v, 150.0, 2.5, 0.15),
+        ),
+        ship(
+            "s14_coast",
+            |s| {
+                s.flight.and_then(|f| f.caught).is_some() && s.back(BellyflopPhase::Coast).is_some()
+            },
+            |c, v| behind(c, v, "Earth", 120.0, 0.5, 0.2),
+        ),
+        ship(
+            "s15_entry",
+            |s| {
+                s.back(BellyflopPhase::Entry)
+                    .is_some_and(|x| x.altitude_m < 85_000.0)
+            },
+            |c, v| chase(c, v, 140.0, 2.2, 0.35),
+        ),
+        ship(
+            "s16_peak_heating",
+            |s| {
+                s.back(BellyflopPhase::Entry)
+                    .is_some_and(|x| x.altitude_m < 70_000.0)
+            },
+            |c, v| chase(c, v, 120.0, 0.9, -0.3),
+        ),
+        ship(
+            "s17_belly_flop",
+            |s| s.back_since("belly flop").is_some_and(|t| t > 20.0),
+            |c, v| chase(c, v, 130.0, 1.6, 0.3),
+        ),
+        ship(
+            "s18_flip",
+            |s| s.back_since("flip").is_some_and(|t| t > 1.5),
+            |c, v| chase(c, v, 140.0, 1.3, 0.12),
+        ),
+        ship(
+            "s19_landing_burn",
+            |s| {
+                s.back(BellyflopPhase::LandingBurn)
+                    .is_some_and(|x| x.height_m < 120.0)
+            },
+            |c, v| chase(c, v, 130.0, 2.0, 0.08),
+        ),
+        ship(
+            "s20_splashdown",
+            |s| s.back_since("splashdown").is_some_and(|t| t > 1.0),
+            |c, v| chase(c, v, 150.0, 2.4, 0.15),
+        ),
+    ]
+}
+
+/// The morning flight films Starship's shots before this one, the midnight flight this one on.
+const STARSHIP_RETURN_SHOT: usize = 13;
+
+/// The midnight flight's launch: the pad's hour angle from noon, degrees (the ship's track
+/// from the entry to the splashdown is then in sunlight, the Sun 35-70° up there).
+const STARSHIP_RETURN_HOUR_DEG: f64 = 180.0;
+
+/// The pad's hour angle from noon, degrees (-180..180, rising through the day), with the world
+/// at home and the pad at its origin.
+fn pad_hour_deg(space: &engine_space::SpaceState) -> Option<f64> {
+    let e = space.body("Earth")?;
+    let sun = space.body("Sun")?;
+    let k = (space.world_from_inertial.0 * e.spin).normalize();
+    let u = (-e.world_position).normalize();
+    let s = (sun.world_position - e.world_position).normalize();
+    let (up, sp) = (u - k * u.dot(k), s - k * s.dot(k));
+    Some(k.dot(sp.cross(up)).atan2(sp.dot(up)).to_degrees())
+}
+
+/// Starship's film: Flight 5 in daylight, both stages home.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn run_starship(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    flights: Query<(
+        &AscentGuidance,
+        Option<&StarshipFlight>,
+        Option<&BellyflopGuidance>,
+    )>,
+    boosters: Query<&LandingGuidance>,
+    all: Query<Entity, With<Rocket>>,
+    space: Option<Res<engine_space::SpaceState>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+) {
+    film.frames += 1;
+    if !film.windowed {
+        let sun_up = space
+            .as_deref()
+            .and_then(|s| s.body("Sun"))
+            .map(|b| b.world_position.normalize_or(DVec3::NEG_Y).y);
+        // The midnight flight waits for its hour (300 s of clock turn the Earth 1.25°).
+        let wait = if film.starship_return {
+            space.as_deref().and_then(pad_hour_deg).map(|h| {
+                (h - STARSHIP_RETURN_HOUR_DEG).rem_euclid(360.0) >= 1.3 && film.frames < 400
+            })
+        } else {
+            sun_up.map(|up| up < FILM_SUN_SIN && film.frames < 400)
+        };
+        match wait {
+            Some(true) => {
+                clock.seconds += 300.0;
+                commands.insert_resource(RenderPaused);
+            }
+            Some(false) => {
+                for e in &all {
+                    commands.entity(e).despawn();
+                }
+                clock.warp = 1.0;
+                let stand = range.stand_m();
+                commands.queue(move |world: &mut World| {
+                    engine_space::travel_home(world, stand);
+                });
+                range.ship = Some(crate::spawn_ship(&mut commands, &range));
+                film.windowed = true;
+                film.frames = 0;
+            }
+            None => {}
+        }
+        return;
+    }
+    let Some(ship) = range.ship else {
+        return;
+    };
+    let list = starship_shots();
+    if film.shot >= 1 && !film.launched {
+        film.launched = true;
+        commands
+            .entity(ship)
+            .insert((range.guidance(), StarshipFlight::default()));
+    }
+    let (g, flight, back) = flights
+        .get(ship)
+        .map(|(g, f, b)| (g.clone(), f.cloned(), b.cloned()))
+        .unwrap_or_default();
+    let home = flight
+        .as_ref()
+        .and_then(|f| f.booster)
+        .and_then(|b| boosters.get(b).ok());
+    let failed = g.phase == AscentPhase::Failed
+        || home.is_some_and(|l| l.phase == LandingPhase::Failed)
+        || back
+            .as_ref()
+            .is_some_and(|b| b.phase == BellyflopPhase::Failed);
+    let last = if film.starship_return {
+        list.len()
+    } else {
+        STARSHIP_RETURN_SHOT + 1
+    };
+    let Some(shot) = list
+        .get(film.shot)
+        .filter(|_| film.frames < 600_000 && film.shot < last)
+    else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    let seen = ShipSeen {
+        ascent: &g,
+        booster: home,
+        ship: back.as_ref(),
+        flight: flight.as_ref(),
+        frames: film.frames,
+    };
+    let due = (shot.when)(&seen) || failed;
+    // The long coast is flown fast once the booster is held, up to the entry.
+    let coasting = flight.as_ref().and_then(|f| f.caught).is_some()
+        && back.as_ref().is_some_and(|b| {
+            matches!(b.phase, BellyflopPhase::Coast | BellyflopPhase::Entry)
+                && b.track.last().is_some_and(|x| x.altitude_m > 100_000.0)
+        })
+        && film.shot > 13;
+    let warp = if coasting && !due { 100.0 } else { 1.0 };
+    if clock.warp != warp {
+        clock.warp = warp;
+    }
+    time.set_source(TimeSource::Manual {
+        step_secs: 1.0 / 60.0,
+    });
+    if film.frames.is_multiple_of(20_000) {
+        engine::core::log::info!(
+            "film: Starship {:?}, next picture {}",
+            back.as_ref().map(|b| b.phase),
+            shot.name
+        );
+    }
+    if !due && film.launched {
+        commands.insert_resource(RenderPaused);
+        return;
+    }
+    // The midnight flight flies through the morning flight's shots without drawing them.
+    if due && film.starship_return && film.shot < STARSHIP_RETURN_SHOT {
+        film.shot += 1;
+        if failed {
+            film.shot = list.len();
+        }
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    if !due {
+        return;
+    }
+    if film.waited == 0 {
+        range.watch = if shot.booster {
+            flight.as_ref().and_then(|f| f.booster)
+        } else {
+            None
+        };
+        view.map = false;
+        for mut c in &mut cams {
+            (shot.view)(&mut c, &mut view);
+        }
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, shot.name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        view.fixed_at = None;
+        if failed {
+            film.shot = list.len();
+        }
     }
 }

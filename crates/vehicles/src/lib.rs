@@ -84,6 +84,7 @@ impl Plugin for VehiclesPlugin {
                         autopilot::autopilot_system,
                         rocket::guidance::ascent_system,
                         rocket::landing::landing_system,
+                        rocket::bellyflop::bellyflop_system,
                         rocket::rendezvous::hold_lvlh_system,
                         rocket::rendezvous::proximity_system,
                     )

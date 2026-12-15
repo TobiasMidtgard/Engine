@@ -13,6 +13,7 @@ use rocket_range::mars::{MarsLanding, MarsPhase};
 use rocket_range::mars_trip::{MarsAfterOrbit, MarsTrip, TripPhase, TripPlanets};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase};
 use rocket_range::rendezvous::{CrewMission, CrewPhase, clock_text, ms27};
+use rocket_range::starship::StarshipFlight;
 
 const PANEL: &str = r##"{
   "id": "flight", "style": {"position": "absolute", "left": 28, "top": 28, "width": 430,
@@ -86,6 +87,7 @@ pub fn update(
     )>,
     gravity: Res<engine::world::Gravity>,
     bodies: Query<(&Transform, &engine::world::physics::Velocity)>,
+    starship: Query<&StarshipFlight>,
 ) {
     let Some(ship) = range.shown().filter(|&e| ships.contains(e)).or(range.ship) else {
         return;
@@ -112,13 +114,19 @@ pub fn update(
         .map_or("nothing left".to_string(), |s| s.name.clone());
     let phase = match (guidance, landing) {
         _ if mars.is_some() => mars.map_or(String::new(), |m| capital(mars_phase(m.phase))),
-        (_, Some(l)) => format!("Booster coming home: {}", landing_phase(l.phase)),
+        (_, Some(l)) => format!("Booster coming home: {}", landing_phase(l)),
         (Some(g), _) => format!("Autopilot: {:?}", g.phase),
         _ if rocket.clamped => "On the pad. Space lights the engines.".into(),
         _ => "Manual".into(),
     };
     let t = landing.map_or(guidance.map_or(0.0, |g| g.elapsed_s), |l| l.elapsed_s);
     let t = mars.map_or(t, |m| m.t);
+    // Starship's stages both keep the flight's clock (the ship's ascent guidance stops at
+    // cut-off, the booster's starts at staging).
+    let t = starship
+        .iter()
+        .find_map(|f| f.liftoff_s)
+        .map_or(t, |at| clock.seconds - at);
     let set = |data: &mut UiData, k: &str, v: serde_json::Value| data.set(&format!("ship.{k}"), v);
     use serde_json::json;
     set(&mut data, "name", json!(rocket.design.name));
@@ -241,18 +249,34 @@ pub fn update_trip(
     }
 }
 
-/// A landing phase in plain words.
-fn landing_phase(p: LandingPhase) -> &'static str {
-    match p {
-        LandingPhase::Separation => "let go of the upper stage",
-        LandingPhase::Flip => "turning round",
-        LandingPhase::Boostback => "boostback burn, three engines",
-        LandingPhase::Coast => "coasting over the top, fins out",
-        LandingPhase::EntryBurn => "entry burn, three engines",
-        LandingPhase::Glide => "steering down on the grid fins",
-        LandingPhase::LandingBurn => "landing burn, one engine",
-        LandingPhase::Landed => "standing on the pad",
-        LandingPhase::Failed => "lost",
+/// A landing phase in plain words, with the engines it burns on.
+fn landing_phase(l: &LandingGuidance) -> String {
+    let engines = |n: u32| match n {
+        1 => "one engine".to_string(),
+        2 => "two engines".into(),
+        3 => "three engines".into(),
+        n => format!("{n} engines"),
+    };
+    match l.phase {
+        LandingPhase::Separation => "let go of the upper stage".into(),
+        LandingPhase::Flip => "turning round".into(),
+        LandingPhase::Boostback => format!("boostback burn, {}", engines(l.boostback_nozzles)),
+        LandingPhase::Coast => "coasting over the top, fins out".into(),
+        LandingPhase::EntryBurn => format!("entry burn, {}", engines(l.entry_nozzles)),
+        LandingPhase::Glide => "steering down on the grid fins".into(),
+        LandingPhase::LandingBurn => {
+            let n = if l.landing_heavy_nozzles > l.landing_nozzles
+                && l.event("landing burn on its last engines").is_none()
+            {
+                l.landing_heavy_nozzles
+            } else {
+                l.landing_nozzles
+            };
+            format!("landing burn, {}", engines(n))
+        }
+        LandingPhase::Landed if l.catch_pins_y.is_some() => "caught by the tower's arms".into(),
+        LandingPhase::Landed => "standing on the pad".into(),
+        LandingPhase::Failed => "lost".into(),
     }
 }
 
@@ -262,8 +286,14 @@ pub fn update_recovery(
     range: Res<crate::Range>,
     mut data: ResMut<UiData>,
     boosters: Query<&LandingGuidance>,
+    starship: Query<&StarshipFlight>,
 ) {
     use serde_json::json;
+    // Booster times on Starship's flight clock (its own starts at staging).
+    let from = starship
+        .iter()
+        .find_map(|f| f.booster_from_s)
+        .unwrap_or(0.0);
     let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
     let Some(l) = boosters.iter().next() else {
         if range.crafts[range.pick].is_some() {
@@ -283,7 +313,7 @@ pub fn update_recovery(
     };
     set(&mut data, "title", "Booster recovery".into());
     set(&mut data, "phase", {
-        let p = landing_phase(l.phase);
+        let p = landing_phase(l);
         let mut c = p.chars();
         c.next()
             .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
@@ -317,7 +347,7 @@ pub fn update_recovery(
             .map(|e| {
                 format!(
                     "T+{:.0} s  {}  {:.1} km  {:.0} m/s",
-                    e.sample.t,
+                    from + e.sample.t,
                     e.what,
                     e.sample.altitude_m / 1e3,
                     e.sample.speed

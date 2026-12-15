@@ -117,8 +117,20 @@ pub struct LandingGuidance {
     pub target: DVec3,
     /// Nozzles of the cluster that burn for the boostback, the entry and the landing.
     pub boostback_nozzles: u32,
+    /// Throttle the boostback engines already burn at through the flip, once the nose is
+    /// past side-on (0: dark until it faces the way). Super Heavy flips on its gimballing
+    /// engines, in seconds rather than the half-minute its thrusters would take.
+    pub flip_throttle: f32,
     pub entry_nozzles: u32,
     pub landing_nozzles: u32,
+    /// More nozzles the landing burn starts on (0: none), handing over to
+    /// `landing_nozzles` once those alone can stop the stage in the height left: Super
+    /// Heavy lights its inner 13 and finishes on the centre 3.
+    pub landing_heavy_nozzles: u32,
+    /// Caught, not landed: the height (body axes, m) of the hardpoints that come to rest on
+    /// a tower's arms, `target` being the middle between the arms at their top. None: the
+    /// stage stands on its legs or its engines.
+    pub catch_pins_y: Option<f32>,
     /// The entry burn starts falling through this altitude, m …
     pub entry_start_m: f64,
     /// … at this throttle, and takes this much speed off, m/s.
@@ -175,6 +187,8 @@ pub struct LandingWork {
     throttle: f32,
     /// Landed: seconds at rest.
     still: f32,
+    /// The landing burn is still on its bigger set of nozzles.
+    heavy: bool,
     started: bool,
 }
 
@@ -183,8 +197,11 @@ impl Default for LandingGuidance {
         Self {
             target: DVec3::ZERO,
             boostback_nozzles: 3,
+            flip_throttle: 0.0,
             entry_nozzles: 3,
             landing_nozzles: 1,
+            landing_heavy_nozzles: 0,
+            catch_pins_y: None,
             entry_start_m: 62_000.0,
             entry_throttle: 0.5,
             entry_dv_ms: 450.0,
@@ -394,7 +411,8 @@ pub fn stopping_distance(
 /// will be [`THROTTLE_LAG_S`] from now, when the engine has answered.
 fn landing_thrust_accel(height: f64, sink: f64, touchdown_ms: f64, g: f64, drag: f64) -> f64 {
     let ahead = (height - sink.max(0.0) * THROTTLE_LAG_S).max(0.25);
-    let net = (sink * sink - touchdown_ms * touchdown_ms) / (2.0 * ahead);
+    // (Rising, the sign stays: a stage going up wants less push, not more.)
+    let net = (sink * sink.abs() - touchdown_ms * touchdown_ms) / (2.0 * ahead);
     net + g - drag
 }
 
@@ -660,15 +678,23 @@ pub fn landing_system(
         let pad = g.target - body.center;
         let pad_radius = pad.length();
         let com_local = f.rotation.inverse() * (f.com - f.position).as_vec3();
-        let model = StageModel::of(rocket, com_local);
-        // The lowest foot over the pad (a leaning stage's low foot touches first).
-        let height = rocket
-            .feet(true)
-            .iter()
-            .map(|(at, _)| {
-                (f.position + (f.rotation * *at).as_dvec3() - body.center).length() - pad_radius
-            })
-            .fold(r.length() - pad_radius - model.feet_m, f64::min);
+        let mut model = StageModel::of(rocket, com_local);
+        // The lowest foot over the pad (a leaning stage's low foot touches first), or the
+        // hardpoints over the tower's arms.
+        let height = if let Some(pins) = g.catch_pins_y {
+            model.feet_m = (com_local.y - pins) as f64;
+            (f.position + (f.rotation * Vec3::new(0.0, pins, 0.0)).as_dvec3() - body.center)
+                .length()
+                - pad_radius
+        } else {
+            rocket
+                .feet(true)
+                .iter()
+                .map(|(at, _)| {
+                    (f.position + (f.rotation * *at).as_dvec3() - body.center).length() - pad_radius
+                })
+                .fold(r.length() - pad_radius - model.feet_m, f64::min)
+        };
         let alt = r.length() - body.radius;
         let mass = (rocket.telemetry.mass_kg as f64).max(1.0);
         let grav = f.gravity.length() as f64;
@@ -782,6 +808,9 @@ pub fn landing_system(
                 if g.phase == LandingPhase::Flip {
                     controls.throttle = 0.0;
                     rocket.burn_nozzles(g.boostback_nozzles);
+                    if g.flip_throttle > 0.0 && nose.dot(push) > -0.5 {
+                        controls.throttle = g.flip_throttle;
+                    }
                     // Light once the engines nearly face the way.
                     if nose.dot(push) > 0.94 {
                         controls.throttle = 1.0;
@@ -891,7 +920,12 @@ pub fn landing_system(
             }
             LandingPhase::Glide => {
                 controls.throttle = 0.0;
-                rocket.burn_nozzles(g.landing_nozzles);
+                let first = if g.landing_heavy_nozzles > g.landing_nozzles {
+                    g.landing_heavy_nozzles
+                } else {
+                    g.landing_nozzles
+                };
+                rocket.burn_nozzles(first);
                 // Lean the body so its lift slides the predicted touchdown onto the pad.
                 // Falling tail first, lift pushes the stage away from the side its nose
                 // leans to, so the nose leans away from where the touchdown must go.
@@ -913,23 +947,35 @@ pub fn landing_system(
                 g.work.lean = (now + step).as_vec3();
                 point(rocket, back + g.work.lean.as_dvec3());
                 // Light when the height left is what the burn needs.
+                let heavy = first != g.landing_nozzles;
+                let (hand_m, hand_ms) = if heavy {
+                    (HEAVY_HAND_M, HEAVY_HAND_MS)
+                } else {
+                    (0.0, g.touchdown_ms)
+                };
                 let need = if alt < LANDING_BURN_BELOW_M {
                     burn_drop(
                         &body,
                         &model,
-                        g.landing_nozzles,
-                        g.landing_throttle as f64,
-                        g.touchdown_ms,
-                        alt,
+                        first,
+                        if heavy {
+                            1.0
+                        } else {
+                            g.landing_throttle as f64
+                        },
+                        hand_ms,
+                        alt - hand_m,
                         -climb,
                         mass,
                         0.0,
                     ) * LANDING_BURN_MARGIN
+                        + hand_m
                 } else {
                     0.0
                 };
                 if climb < 0.0 && height <= need {
                     controls.throttle = g.landing_throttle;
+                    g.work.heavy = first != g.landing_nozzles;
                     enter(
                         g,
                         LandingPhase::LandingBurn,
@@ -950,11 +996,19 @@ pub fn landing_system(
                 let lift = lift_area(rocket, rocket.telemetry.mach) * q_pa;
                 let thrust_now = rocket.telemetry.thrust_n as f64;
                 let back = -v.normalize_or(-up);
-                let t_go = if sink > 0.5 {
+                let t_go = if g.work.heavy && height > HEAVY_HAND_M && sink > 0.5 {
+                    // Down to the hand-over on the big set, then the slow last of it.
+                    // (Over the point by then: the last engines alone turn the stage too
+                    // slowly to move it far, their gimbals first shoving it the wrong way.)
+                    2.0 * (height - HEAVY_HAND_M) / (sink + HEAVY_HAND_MS)
+                } else if sink > 0.5 {
                     (2.0 * height.max(0.0) / (sink + g.touchdown_ms)).max(1.5)
                 } else {
                     1.5
                 };
+                // Caught by the tower's arms, the stage has to be over the pad's point to the
+                // end, not just upright on any spot of a pad.
+                let catch = g.catch_pins_y.is_some();
                 let want = landing_thrust_accel(height, sink, g.touchdown_ms, grav, drag);
                 // A lean of the nose lets the thrust push the stage along the lean and the
                 // fins' lift push it away from it, whichever is the stronger.
@@ -984,10 +1038,28 @@ pub fn landing_system(
                     // only the slide matters there.
                     // The horizon never shortens under what the body can follow: a
                     // shorter one asks for leans faster than the stage can turn.
-                    let t = t_go.max(BURN_HORIZON_S);
-                    let hold = ((height - 20.0) / 60.0).clamp(0.0, 1.0);
-                    let most =
-                        (g.burn_lean_deg as f64).to_radians() * (height / 100.0).clamp(0.1, 1.0);
+                    let t = t_go.max(if g.work.heavy {
+                        HEAVY_HORIZON_S
+                    } else {
+                        BURN_HORIZON_S
+                    });
+                    let (hold, most) = if catch {
+                        let most = if g.work.heavy {
+                            g.burn_lean_deg
+                        } else {
+                            g.burn_lean_deg.min(CATCH_LAST_LEAN_DEG)
+                        };
+                        (
+                            1.0,
+                            (most as f64).to_radians() * (height / 25.0).clamp(0.25, 1.0),
+                        )
+                    } else {
+                        (
+                            ((height - 20.0) / 60.0).clamp(0.0, 1.0),
+                            (g.burn_lean_deg as f64).to_radians()
+                                * (height / 100.0).clamp(0.1, 1.0),
+                        )
+                    };
                     (up, off * (6.0 * hold / (t * t)) - vh * (4.0 / t), most)
                 } else {
                     // Still mostly on the fins, engines to the airflow: the prediction
@@ -1013,11 +1085,57 @@ pub fn landing_system(
                 // High up the air still does much of the stopping: hold the throttle that,
                 // kept to the ground, lands it. Near the pad it is the engine against
                 // gravity alone, on the sink rate and the metres left.
-                controls.throttle = if height > TERMINAL_M {
-                    hoverslam_throttle(
+                if g.work.heavy {
+                    // On the big set until the small one alone can stop the stage in the
+                    // height left.
+                    let light = burn_drop(
                         &body,
                         &model,
                         g.landing_nozzles,
+                        g.landing_throttle as f64,
+                        g.touchdown_ms,
+                        alt,
+                        sink,
+                        mass,
+                        0.0,
+                    ) * LANDING_BURN_MARGIN;
+                    if light <= height {
+                        g.work.heavy = false;
+                        rocket.burn_nozzles(g.landing_nozzles);
+                        log(
+                            g,
+                            "landing burn on its last engines",
+                            rocket,
+                            &f,
+                            &body,
+                            height,
+                        );
+                    }
+                }
+                let burning = if g.work.heavy {
+                    g.landing_heavy_nozzles
+                } else {
+                    g.landing_nozzles
+                };
+                controls.throttle = if g.work.heavy {
+                    // The big set flies down to a hand-over point over the pad, slow enough
+                    // for the last engines to take it from there.
+                    hoverslam_throttle(
+                        &body,
+                        &model,
+                        burning,
+                        HEAVY_HAND_MS,
+                        alt - HEAVY_HAND_M,
+                        height - HEAVY_HAND_M,
+                        speed,
+                        mass,
+                        engine_level(rocket),
+                    ) as f32
+                } else if height > TERMINAL_M {
+                    hoverslam_throttle(
+                        &body,
+                        &model,
+                        burning,
                         g.touchdown_ms,
                         alt,
                         height,
@@ -1038,13 +1156,15 @@ pub fn landing_system(
                     .filter_map(|&i| rocket.design.parts[i].legs.as_ref())
                     .map(|l| l.deploy_s)
                     .fold(0.0f32, f32::max) as f64;
-                if !rocket.legs_down && t_go <= leg_s + 2.0 {
+                if !rocket.legs_down && leg_s > 0.0 && t_go <= leg_s + 2.0 {
                     rocket.legs_down = true;
                     log(g, "legs down", rocket, &f, &body, height);
                 }
-                if height <= 0.25 || (sink <= 0.0 && height < 30.0) {
+                // (A stage caught on a tower's arms comes to rest only on them.)
+                if height <= 0.25 || (g.catch_pins_y.is_none() && sink <= 0.0 && height < 30.0) {
                     controls.throttle = 0.0;
                     rocket.legs_down = true;
+                    let caught = g.catch_pins_y.is_some();
                     let tilt = nose.dot(up).clamp(-1.0, 1.0).acos().to_degrees() as f32;
                     g.touchdown = Some(Touchdown {
                         t: g.elapsed_s,
@@ -1057,7 +1177,7 @@ pub fn landing_system(
                     enter(
                         g,
                         LandingPhase::Landed,
-                        "touchdown",
+                        if caught { "caught" } else { "touchdown" },
                         rocket,
                         &f,
                         &body,
@@ -1126,6 +1246,15 @@ const LANDING_BURN_MARGIN: f64 = 1.04;
 /// Under this height the landing burn's throttle goes by the sink rate and the metres left
 /// alone, m.
 const TERMINAL_M: f64 = 150.0;
+/// Height over the pad and sink rate the big set of a two-set landing burn hands over to
+/// the last engines at, m and m/s.
+const HEAVY_HAND_M: f64 = 80.0;
+const HEAVY_HAND_MS: f64 = 15.0;
+/// Shortest horizon the big set steers onto the hand-over point over, s: thirteen engines
+/// turn the stage far quicker than one.
+const HEAVY_HORIZON_S: f64 = 3.0;
+/// Most lean on the last engines of a catch, degrees.
+const CATCH_LAST_LEAN_DEG: f32 = 10.0;
 
 /// Shortest time the landing burn plans its sideways moves over, s.
 const BURN_HORIZON_S: f64 = 6.0;
