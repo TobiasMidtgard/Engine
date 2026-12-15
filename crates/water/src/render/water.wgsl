@@ -1206,7 +1206,7 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         let near_far = smoothstep(mat_th - 0.04, mat_th + 0.04, mat_field + gathers * (heap_far - heap));
         // (Thinner down a shut-in canal's middle: the boats keep their lane open.)
         let fringe = max(smoothstep(mat_th - FRINGE_REACH, mat_th, mat_field), 0.6 * near_half + 0.4 * near_far)
-            * (1.0 - mat) * (1.0 - FRINGE_LANE * smoothstep(1.2, 3.5, wall_d) * gat.w);
+            * (1.0 - mat) * (1.0 - FRINGE_LANE * smoothstep(1.2, 3.5, wall_d) * smoothstep(0.35, 0.6, gat.y) * gat.w);
         if (fringe > 0.0) {
             let isl_n = value_noise2(vec2<f32>(dot(q, wind_dir) * 0.2, dot(q, across) * 0.55) + vec2<f32>(7.3, 2.9)) * 0.7
                 + value_noise2(TURN_C * q * 1.1 + vec2<f32>(0.4, 5.2)) * 0.3 * fine_seen;
