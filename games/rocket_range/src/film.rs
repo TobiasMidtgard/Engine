@@ -2080,10 +2080,8 @@ fn juno_shots() -> Vec<JunoShot> {
         JunoShot {
             name: "j23_perijove_1",
             when: Want::At(|s| {
-                let m = s.trip?;
-                let o = m.orbit?;
-                s.mark("in orbit")
-                    .map(|t| t + o.period_days * DAY - 1_800.0)
+                let m = s.trip.filter(|m| m.perijoves.len() == 1)?;
+                m.low_point_due().map(|t| t - 1_800.0)
             }),
             view: |c, v| behind(c, v, "Jupiter", 34.0, 0.6, 0.3),
         },
