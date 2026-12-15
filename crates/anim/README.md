@@ -732,6 +732,20 @@ compresses and stretches.
   and beckons twice, palm in (`CALL_OUT_SECS`, event `call` at `CALL_AT`). `generated_shots
   evening <rocketbox dir>` films two neighbours bringing stools out to sit and a mother
   calling her child in (`EVENING_OFF`, `EVENING_ONLY`, `EVENING_FILM`).
+- **On horseback (`ride.rs`, `build/humanoid/ride.rs`).** The game puts the rider's root at
+  the saddle's seat point less `RIDE_HIPS` (times height / 1.8), turned with the horse, and
+  sets `ride` (0 or 1, easing `riding`, a whole-body layer), `ride_gait` (0 stand, 1 walk, 2
+  trot, 3 canter, 4 gallop; one loop each `RIDE_SECS`) and `ride_turn` (−1 to 1, a lean into
+  the turn). The feet stay in the stirrups at `STIRRUPS`, the rein fists near `REINS`; the
+  trot rises once a stride, the gallop stands in a two-point seat; the clips carry `floor`,
+  so foot IK leaves the feet in the irons. `mount` (`MOUNT_SECS`) starts on the ground
+  `MOUNT_DROP` under the seat, `MOUNT_SIDE` to the horse's left, with a hand in the mane and
+  one on the cantle, and ends astride (event `mounted`); `dismount` (`DISMOUNT_SECS`) lands
+  there (event `landed`). The root jumps onto the seat as the mount starts and back to the
+  ground as the dismount ends, so neither fades across it. `whistle` puts two fingers to the
+  lips (upper body; event `whistle` at `WHISTLE_AT`). `generated_shots riders <rocketbox
+  dir>` mounts, rides the four gaits round a bend and dismounts, with a stand-in saddle,
+  irons and reins (`RIDE_OFF`, `RIDE_ONLY`, `RIDE_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

@@ -542,6 +542,10 @@ fn main() {
         evening(&models, &out, width, height);
         return;
     }
+    if mode == "riders" {
+        riders(&models, &out, width, height);
+        return;
+    }
     std::fs::create_dir_all(&out).expect("output directory");
     let mut s = stage(width, height);
     let gap = 1.25;
@@ -6982,6 +6986,393 @@ fn lerp_angle(a: f32, b: f32, u: f64) -> f32 {
         d += 2.0 * pi;
     }
     a + d * (u.clamp(0.0, 1.0) as f32)
+}
+
+/// A rider and a horse on open ground: mounting from the left, walking, trotting (rising),
+/// cantering round a bend, galloping, back to a walk and a halt, a whistle, the dismount.
+/// The rider's root is put where a game puts it: the saddle's seat point (from the horse's
+/// live body bone) less `RIDE_HIPS`, turned with the horse. `RIDE_OFF`: the rider placed the
+/// same but with no riding cues (before this round); `RIDE_FILM`: frames at 30 fps;
+/// `RIDE_ONLY=a,b`: only those stills.
+fn riders(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::Animator;
+    use engine_anim::build::humanoid::{
+        DISMOUNT_SECS, MOUNT_SECS, MOUNT_SIDE, RIDE, RIDE_GAIT, RIDE_HIPS, RIDE_TURN, STIRRUPS,
+    };
+    use engine_world::animation::{AnimationTrigger, SkeletonPose};
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("RIDE_OFF").is_ok();
+    let film = std::env::var("RIDE_FILM").is_ok();
+    let only = std::env::var("RIDE_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    // A paddock: a track of beaten earth on the grass, a rail along one side.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([200.0, 0.01, 200.0], DVec3::new(0.0, 0.005, 0.0), 0x56603c),
+            ([6.0, 0.02, 160.0], DVec3::new(0.0, 0.012, -60.0), 0x7a6a50),
+        ],
+    );
+    for k in 0..40 {
+        let z = 18.0 - 4.0 * k as f64;
+        boxes(
+            &mut s,
+            DVec3::new(4.2, 0.0, z),
+            0.0,
+            false,
+            &[
+                ([0.12, 1.1, 0.12], DVec3::new(0.0, 0.55, 0.0), 0x6a5238),
+                ([0.08, 0.1, 4.0], DVec3::new(0.0, 1.0, 2.0), 0x7a6040),
+                ([0.08, 0.1, 4.0], DVec3::new(0.0, 0.55, 2.0), 0x7a6040),
+            ],
+        );
+    }
+    let withers = 1.6f32;
+    let horse = s.person(
+        DVec3::new(0.0, 0.0, 10.0),
+        BodyRequest::new("horse").with_height(withers).with_seed(3),
+    );
+    let (path, rider_h) = &people[1];
+    let scale = rider_h / 1.8;
+    let rider = s.person(
+        DVec3::new(-1.0, 0.0, 10.0),
+        BodyRequest::human(1201)
+            .with_model(path.clone())
+            .with_height(*rider_h),
+    );
+    // Tack: a saddle (seat, pommel, cantle, flaps), stirrup leathers and irons, and reins.
+    let part = |s: &mut Stage, shape: Shape, colour: u32| {
+        let t = Transform::from_translation(DVec3::new(0.0, -50.0, 0.0));
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.6)),
+            ))
+            .id()
+    };
+    let cube = || Shape::Cuboid {
+        size: [1.0, 1.0, 1.0],
+    };
+    let rod = || Shape::Cylinder {
+        radius: 0.5,
+        height: 1.0,
+        segments: 8,
+    };
+    // (entity, offset in the saddle's frame, size)
+    let leather = 0x3b2414;
+    let saddle: Vec<(Entity, Vec3, Vec3)> = vec![
+        (
+            part(&mut s, cube(), leather),
+            Vec3::new(0.0, -0.17, 0.02),
+            Vec3::new(0.34, 0.06, 0.5),
+        ),
+        (
+            part(&mut s, cube(), leather),
+            Vec3::new(0.0, -0.12, -0.24),
+            Vec3::new(0.3, 0.1, 0.08),
+        ),
+        (
+            part(&mut s, cube(), leather),
+            Vec3::new(0.0, -0.1, 0.27),
+            Vec3::new(0.32, 0.14, 0.06),
+        ),
+        (
+            part(&mut s, cube(), leather),
+            Vec3::new(-0.2, -0.3, 0.0),
+            Vec3::new(0.03, 0.3, 0.42),
+        ),
+        (
+            part(&mut s, cube(), leather),
+            Vec3::new(0.2, -0.3, 0.0),
+            Vec3::new(0.03, 0.3, 0.42),
+        ),
+        (
+            part(&mut s, cube(), 0x8a7a60),
+            Vec3::new(0.0, -0.205, 0.02),
+            Vec3::new(0.62, 0.02, 0.7),
+        ),
+    ];
+    let irons = [
+        part(&mut s, cube(), 0x8c8c90),
+        part(&mut s, cube(), 0x8c8c90),
+    ];
+    let leathers = [part(&mut s, rod(), leather), part(&mut s, rod(), leather)];
+    let reins = [part(&mut s, rod(), leather), part(&mut s, rod(), leather)];
+    // The sun over the horse's left shoulder (the stage's lights its right).
+    {
+        let mut q = s
+            .app
+            .world
+            .query_filtered::<&mut Transform, With<DirectionalLight>>();
+        for mut tf in q.iter_mut(&mut s.app.world) {
+            *tf = Transform::default().looking_at(DVec3::new(0.55, -0.7, 0.3), Vec3::Y);
+        }
+    }
+    s.ready();
+    engine_anim::horse_model::finish_loading(&mut s.app.world);
+    s.run(0.2);
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    // The seat in the horse's model space at rest, and its body bone's rest.
+    let (seat_rest, body_bone, body_rest) = {
+        let a = s
+            .app
+            .world
+            .get::<Animator>(horse)
+            .expect("the horse's animator");
+        let sk = &a.skeleton;
+        let body = sk.index_of("body").expect("body bone");
+        let neck = sk.index_of("neck_1").expect("neck bone");
+        let (b, n) = (sk.rest_model[body], sk.rest_model[neck]);
+        (
+            Vec3::new(0.0, withers * 0.955 + 0.18, b.t.z + (n.t.z - b.t.z) * 0.42),
+            body,
+            b,
+        )
+    };
+    println!("seat at rest {seat_rest} (body {})", body_rest.t);
+    // (from s, speed m/s, turn deg/s left).
+    let mount_at = 1.2;
+    let dismount_at = 22.0;
+    let whistle_at = 20.2;
+    let plan: Vec<(f64, f64, f64)> = vec![
+        (0.0, 0.0, 0.0),
+        (3.0, 1.6, 0.0),
+        (6.2, 3.6, 0.0),
+        (9.4, 6.5, 0.0),
+        (10.6, 6.5, 28.0),
+        (13.4, 10.5, 0.0),
+        (16.2, 3.6, 0.0),
+        (17.4, 1.6, 0.0),
+        (19.0, 0.0, 0.0),
+    ];
+    // ride_gait by speed: stand, walk 1.6, trot 3.6, canter 6.5, gallop 10.5.
+    let gait_of = |v: f64| -> f32 {
+        let marks = [0.0, 1.6, 3.6, 6.5, 10.5];
+        for i in 0..4 {
+            if v <= marks[i + 1] {
+                return (i as f64 + (v - marks[i]) / (marks[i + 1] - marks[i])) as f32;
+            }
+        }
+        4.0
+    };
+    let last = 24.6;
+    let stills: Vec<(&str, f64)> = vec![
+        ("before_mount", 0.9),
+        ("mounting", mount_at + 0.4),
+        ("swing", mount_at + 0.62),
+        ("walk", 4.6),
+        ("trot_up", 8.0),
+        ("trot_side", 8.3),
+        ("canter_turn", 11.6),
+        ("gallop", 14.6),
+        ("gallop_side", 15.0),
+        ("whistle", whistle_at + 0.7),
+        ("dismount", dismount_at + 0.4),
+        ("landed", dismount_at + 1.4),
+    ];
+    let (mut heading, mut speed, mut turn_now) = (0.0f64, 0.0f64, 0.0f64);
+    let mut cam = s.at(horse);
+    let mut mounted = false;
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        let &(_, want, turn) = plan.iter().rev().find(|p| p.0 <= t).unwrap();
+        speed += (want - speed) * (STEP / 0.7).min(1.0);
+        turn_now += (turn - turn_now) * (STEP / 0.4).min(1.0);
+        heading += f64::to_radians(turn_now) * STEP;
+        let yaw = Quat::from_rotation_y(heading as f32);
+        let ahead = DVec3::new(-heading.sin(), 0.0, -heading.cos());
+        let right = DVec3::new(heading.cos(), 0.0, -heading.sin());
+        {
+            let mut tr = s.app.world.get_mut::<Transform>(horse).unwrap();
+            tr.rotation = yaw;
+            tr.translation += ahead * speed * STEP;
+        }
+        // The seat, moved with the horse's body bone as it last stood.
+        let seat_model = {
+            let a = s.app.world.get::<Animator>(horse).unwrap();
+            let live = a.model.get(body_bone).copied().unwrap_or(body_rest);
+            live.t + live.r * (body_rest.r.inverse() * (seat_rest - body_rest.t))
+        };
+        let horse_at = s.at(horse);
+        let seat = horse_at + (yaw * seat_model).as_dvec3();
+        if now(mount_at) {
+            mounted = true;
+            if !off {
+                trigger(&mut s, rider, "mount");
+            }
+        }
+        if now(dismount_at) && !off {
+            trigger(&mut s, rider, "dismount");
+        }
+        if now(whistle_at) && !off {
+            trigger(&mut s, rider, "whistle");
+        }
+        // Off the horse once the dismount has landed.
+        if now(dismount_at + DISMOUNT_SECS as f64) {
+            mounted = false;
+        }
+        let root = if mounted {
+            seat - (yaw * RIDE_HIPS * scale).as_dvec3()
+        } else {
+            // Standing at the horse's left, by the saddle, facing its head.
+            let mut p = seat - right * (MOUNT_SIDE * scale) as f64;
+            p.y = 0.0;
+            p
+        };
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(rider).unwrap();
+            tf.translation = root;
+            tf.rotation = yaw;
+        }
+        if !off {
+            let riding = t >= mount_at && t < dismount_at;
+            set(&mut s, rider, RIDE, if riding { 1.0 } else { 0.0 });
+            set(&mut s, rider, RIDE_GAIT, gait_of(speed));
+            set(
+                &mut s,
+                rider,
+                RIDE_TURN,
+                (turn_now / 28.0).clamp(-1.0, 1.0) as f32,
+            );
+        }
+        // The saddle on the horse's back, under the seat, turned with the body.
+        let back = {
+            let a = s.app.world.get::<Animator>(horse).unwrap();
+            a.model
+                .get(body_bone)
+                .map_or(Quat::IDENTITY, |l| l.r * body_rest.r.inverse())
+        };
+        let frame = yaw * back;
+        for &(e, at, size) in &saddle {
+            let tf = &mut *s.app.world.get_mut::<Transform>(e).unwrap();
+            tf.translation = seat + (frame * at).as_dvec3();
+            tf.rotation = frame;
+            tf.scale = size;
+        }
+        // Irons under the rider's stirrups (where the feet are kept), leathers up to the flap.
+        let pose = s.app.world.get::<SkeletonPose>(rider).cloned();
+        let rider_gt = *s.app.world.get::<GlobalTransform>(rider).unwrap();
+        let bone_at = |name: &str| -> Option<DVec3> {
+            let p = pose.as_ref()?;
+            let i = p.index_of(name)?;
+            Some(rider_gt.transform_point(p.bones[i].translation.as_dvec3()))
+        };
+        let rod_between = |s: &mut Stage, e: Entity, a: DVec3, b: DVec3, r: f32| {
+            let d = (b - a).as_vec3();
+            let tf = &mut *s.app.world.get_mut::<Transform>(e).unwrap();
+            tf.translation = (a + b) * 0.5;
+            tf.rotation = Quat::from_rotation_arc(Vec3::Y, d.normalize_or(Vec3::Y));
+            tf.scale = Vec3::new(r * 2.0, d.length().max(0.01), r * 2.0);
+        };
+        for k in 0..2 {
+            let iron =
+                seat + (yaw * ((STIRRUPS[k] - RIDE_HIPS) * scale + Vec3::Y * -0.06)).as_dvec3();
+            {
+                let tf = &mut *s.app.world.get_mut::<Transform>(irons[k]).unwrap();
+                tf.translation = iron;
+                tf.rotation = yaw;
+                tf.scale = Vec3::new(0.11, 0.025, 0.07);
+            }
+            let side = if k == 0 { -1.0 } else { 1.0 };
+            let flap = seat + (frame * Vec3::new(0.19 * side, -0.2, 0.02)).as_dvec3();
+            rod_between(&mut s, leathers[k], flap, iron + DVec3::Y * 0.01, 0.012);
+            // The reins from the fists to the bit, at the horse's mouth.
+            let mouth = {
+                let a = s.app.world.get::<Animator>(horse).unwrap();
+                a.skeleton
+                    .index_of("head")
+                    .and_then(|h| a.model.get(h).copied())
+            };
+            let bit = mouth.map(|m| {
+                // Below and ahead of the poll (the head bone), at the corner of the mouth.
+                let off = Vec3::new(0.07 * side, -0.45, -0.15) * withers / 1.6;
+                horse_at + (yaw * (m.t + m.r * off)).as_dvec3()
+            });
+            let fist = bone_at(["hand_l", "hand_r"][k]);
+            // Taken up once astride, dropped as the dismount starts.
+            let held = t > mount_at + 0.7 && t < dismount_at + 0.2;
+            match (fist, bit, held) {
+                (Some(a), Some(b), true) => rod_between(&mut s, reins[k], a, b, 0.008),
+                _ => rod_between(
+                    &mut s,
+                    reins[k],
+                    DVec3::new(0.0, -50.0, 0.0),
+                    DVec3::new(0.0, -49.0, 0.0),
+                    0.008,
+                ),
+            }
+        }
+        s.app.update();
+        // Cameras: off the horse's right and a little ahead, following; side on; behind-left
+        // for the mount.
+        cam += (s.at(horse) - cam) * 0.5;
+        let mid = cam + DVec3::Y * 1.2;
+        // All on the horse's left, the mounting side, in the sun.
+        let three_q = (mid + ahead * 4.6 - right * 4.0 + DVec3::Y * 0.6, mid);
+        let side_on = (mid - right * 6.2 + ahead * 0.4, mid - DVec3::Y * 0.1);
+        let near_left = (
+            mid + ahead * 2.6 - right * 3.6 + DVec3::Y * 0.3,
+            mid - right * 0.4,
+        );
+        let (eye, target) = if t < 3.4 || t > dismount_at - 0.6 {
+            near_left
+        } else if (7.4..9.4).contains(&t) || (14.4..16.0).contains(&t) {
+            side_on
+        } else {
+            three_q
+        };
+        if film {
+            if f % 2 == 0 {
+                s.shoot(&out.join(format!("ride_{:03}.png", f / 2)), eye, target);
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "before_mount" | "mounting" | "swing" | "dismount" | "landed" | "whistle" => {
+                    near_left
+                }
+                "trot_side" | "gallop_side" => side_on,
+                _ => three_q,
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+    let _ = MOUNT_SECS;
 }
 
 /// Boxes (size, centre, colour) laid out in a frame at `at` turned `yaw` about up; floors

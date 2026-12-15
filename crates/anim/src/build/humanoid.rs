@@ -42,6 +42,7 @@ mod lamp;
 mod market;
 mod merry;
 mod nip;
+mod ride;
 mod rites;
 mod shop;
 mod shower;
@@ -112,6 +113,11 @@ pub use merry::{
 pub use nip::{
     BELT_PURSE, CAUGHT_HANDS_UP, CUT_CLIPS, CUT_SECS, HANDS_RAISED, KNIFE_OUT, PAT_PURSE_CLIP,
     PAT_SECS, PICK_SIDE, PURSE_AT, PURSE_CUT, PURSE_TUCKED,
+};
+pub use ride::{
+    DISMOUNT_CLIP, DISMOUNT_SECS, MOUNT_CLIP, MOUNT_DROP, MOUNT_SECS, MOUNT_SIDE, REINS, RIDE,
+    RIDE_CLIPS, RIDE_GAIT, RIDE_HIPS, RIDE_LEAN_CLIPS, RIDE_SECS, RIDE_TURN, RIDING, STIRRUPS,
+    WHISTLE_AT, WHISTLE_CLIP, WHISTLE_SECS,
 };
 pub use rites::{
     ARM_IN_ARM, BEARING_LEFT, BEARING_RIGHT, BOW, BOWING, CARRY_COFFIN, CHEER_ONCE_CLIP,
@@ -4536,6 +4542,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(shower::clips(s))
     .chain(shop::clips(s))
     .chain(evening::clips(s))
+    .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4910,6 +4917,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = shop::layers(leaning);
     // Sitting out of an evening: the stool carried out under the arm.
     let leaning = evening::layers(leaning);
+    // On horseback: the seat over everything else.
+    let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

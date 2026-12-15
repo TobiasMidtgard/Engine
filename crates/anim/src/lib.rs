@@ -48,6 +48,7 @@ pub mod procedural;
 pub mod props;
 pub mod ragdoll;
 pub mod retarget;
+pub mod ride;
 pub mod rites;
 mod shift;
 pub mod shop;
@@ -236,7 +237,13 @@ impl Plugin for AnimationPlugin {
                     .chain()
                     .in_set(AnimSet::Setup),
                 // Sitting out of an evening: the stool under the arm, the children called in.
-                (evening::play_evening, evening::ease_evening)
+                // On horseback after it: the seat through the gaits, mounting, whistling.
+                (
+                    evening::play_evening,
+                    evening::ease_evening,
+                    ride::play_ride,
+                    ride::ease_ride,
+                )
                     .chain()
                     .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),
