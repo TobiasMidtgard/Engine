@@ -6,8 +6,8 @@
 //! * **The board.** [`SHOP_LAID`] counts the pieces out on the board (0 to 3): opening the
 //!   shutter clears it, each `lay_out` sets the next piece at the next of
 //!   [`crate::build::humanoid::BOARD_SPOTS`], each `serve_board` sells the last one laid and
-//!   each `take_in_ware` takes the last one back (not
-//!   `take_in`, which takes the washing off the line).
+//!   each `take_in_ware` takes the last one back (`take_in` too while there are pieces out;
+//!   otherwise that takes the washing off the line).
 //! * **In hand.** [`HOLDING_BOARD_WARE`] says when [`crate::tools`] draws a loaf on the
 //!   keeper's right palm: from the arms till it is down on the board, from the board till it
 //!   is back in the arms, and from the board till the buyer takes it.
@@ -65,8 +65,8 @@ impl Act {
             Act::Shutter => false,
             Act::Lay => t < LAID,
             // Back in the arms a little before the clip ends.
-            Act::Take => t >= LAID && t < LAY_SECS - 0.25,
-            Act::Serve => t >= BOARD_PIECE_HELD.0 && t < BOARD_PIECE_HELD.1,
+            Act::Take => (LAID..LAY_SECS - 0.25).contains(&t),
+            Act::Serve => (BOARD_PIECE_HELD.0..BOARD_PIECE_HELD.1).contains(&t),
         }
     }
 }
@@ -81,7 +81,9 @@ pub(crate) fn on_trigger(name: &str, laid: usize) -> Option<(&'static str, Act, 
             let k = laid.min(2);
             (LAY_CLIPS[k], Act::Lay, (k + 1).min(3))
         }
-        "take_in_ware" => {
+        // The townsfolk's `take_in` too while the board has pieces on it (with none it takes
+        // the washing in, [`crate::town`]).
+        "take_in_ware" | "take_in" if name == "take_in_ware" || laid > 0 => {
             let k = laid.clamp(1, 3) - 1;
             (TAKE_CLIPS[k], Act::Take, k)
         }
@@ -92,6 +94,14 @@ pub(crate) fn on_trigger(name: &str, laid: usize) -> Option<(&'static str, Act, 
         }
         _ => return None,
     })
+}
+
+/// Whether a `take_in` this frame is the board's: pieces still out, or the last just taken
+/// up (whichever of this module and [`crate::town`] reads the trigger first).
+pub(crate) fn taking_in(params: &AnimationParams) -> bool {
+    params.get(SHOP_LAID) > 0.5
+        || (Act::from_param(params.get(SHOP_ACT)) == Some(Act::Take)
+            && params.get(SHOP_ACT_T) == 0.0)
 }
 
 /// Play the keeper's work at the board on the game's triggers.
@@ -177,9 +187,9 @@ mod tests {
         let (clip, _, n) = on_trigger("open_shutter", 2).unwrap();
         assert_eq!((clip, n), (SHUTTER_CLIPS[0], 0));
         let mut laid = 0;
-        for k in 0..3 {
+        for want in LAY_CLIPS {
             let (clip, act, n) = on_trigger("lay_out", laid).unwrap();
-            assert_eq!((clip, act), (LAY_CLIPS[k], Act::Lay));
+            assert_eq!((clip, act), (want, Act::Lay));
             laid = n;
         }
         assert_eq!(laid, 3);
@@ -192,6 +202,9 @@ mod tests {
         }
         assert_eq!(laid, 0);
         assert!(on_trigger("cry_wares", 0).is_none());
+        // `take_in` is the washing's with the board bare, the board's with pieces on it.
+        assert!(on_trigger("take_in", 0).is_none());
+        assert_eq!(on_trigger("take_in", 2).unwrap().0, TAKE_CLIPS[1]);
         // Serving sells the last piece laid.
         let (clip, act, n) = on_trigger("serve_board", 2).unwrap();
         assert_eq!((clip, act, n), (SERVE_BOARD_CLIPS[1], Act::Serve, 1));

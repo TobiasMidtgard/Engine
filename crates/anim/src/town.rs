@@ -99,7 +99,8 @@ pub(crate) fn play_town(
                 town.linen.insert(t.entity, (false, 0.0));
                 (HANG_CLIP, 0.25)
             }
-            "take_in" => {
+            // With wares out on a shop's board, `take_in` is the board's ([`crate::shop`]).
+            "take_in" if !crate::shop::taking_in(params) => {
                 town.washers.insert(t.entity, 0.0);
                 town.linen.insert(t.entity, (true, 0.0));
                 (TAKE_IN_CLIP, 0.25)

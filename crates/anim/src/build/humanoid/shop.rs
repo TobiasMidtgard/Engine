@@ -99,6 +99,19 @@ fn turned(at: f32, yaw: f32, bow: f32) -> Key {
     }
 }
 
+/// Over toward spot `k` along the board: the right foot stepped out that way and the
+/// weight on it, lower.
+fn toward(key: Key, k: usize) -> Key {
+    let k = k as f32;
+    let mut plant = key.plant;
+    plant[3] = Some(Vec3::new(0.12 + 0.15 * k, 0.08, 0.02 * k));
+    Key {
+        hips: Key::STAND.hips + Vec3::new(0.09 * k, -0.03 * k, 0.0),
+        plant,
+        ..key
+    }
+}
+
 pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     let mut v = vec![shutter(s, true), shutter(s, false), loaf(s), parcel(s)];
     for k in 0..3 {
@@ -223,7 +236,9 @@ fn lay(s: &Skeleton, k: usize, lay: bool) -> AnimationClip {
             armful(secs, true),
         ]
     };
-    let yaw = -38.0 - 14.0 * k as f32;
+    // Farther along the board: turned further, bent lower, the weight over toward it.
+    let yaw = -40.0 - 20.0 * k as f32;
+    let over = |key: Key| toward(key, k);
     let name = if lay { LAY_CLIPS[k] } else { TAKE_CLIPS[k] };
     reach(
         s,
@@ -233,7 +248,7 @@ fn lay(s: &Skeleton, k: usize, lay: bool) -> AnimationClip {
         vec![
             turned(0.0, 0.0, 0.0),
             turned(kt(0.6), yaw * 0.7, 8.0),
-            turned(kt(LAID), yaw, 18.0),
+            over(turned(kt(LAID), yaw, 18.0 + 10.0 * k as f32)),
             turned(kt(1.45), yaw * 0.6, 8.0),
             turned(1.0, 0.0, 0.0),
         ],
@@ -298,7 +313,10 @@ fn serve_board(s: &Skeleton, n: usize) -> AnimationClip {
         false,
         vec![
             turned(0.0, 0.0, 0.0),
-            turned(k(0.8), -38.0 - 14.0 * n as f32, 16.0 + 2.0 * n as f32),
+            toward(
+                turned(k(0.9), -40.0 - 20.0 * n as f32, 18.0 + 10.0 * n as f32),
+                n,
+            ),
             turned(k(1.4), -32.0, 6.0),
             turned(k(2.2), -26.0, 2.0),
             turned(k(BOARD_HANDED + 0.2), -26.0, 2.0),
