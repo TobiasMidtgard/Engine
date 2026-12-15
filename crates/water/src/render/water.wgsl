@@ -1062,7 +1062,10 @@ const POUR_SOFT_M: f32 = 0.02;
 // The windrows' field at `a` across the wind and `b` along it (m): its rows run where it is
 // one half.
 fn windrow_field(a: f32, b: f32) -> f32 {
-    let wob = (value_noise2(vec2<f32>(b * 0.03, a * 0.04)) - 0.5) * 14.0;
+    // (Two wobbles: rows a few meters off true over tens of meters, and slow meanders over a
+    // hundred or two, so from the air they don't run ruler-straight.)
+    let wob = (value_noise2(vec2<f32>(b * 0.03, a * 0.04)) - 0.5) * 14.0
+        + (value_noise2(vec2<f32>(b * 0.007 + 3.1, a * 0.01)) - 0.5) * 30.0;
     return value_noise2(vec2<f32>(b * 0.025, (a + wob) * 0.12));
 }
 // The step (m) its slope is taken over.
@@ -1070,6 +1073,8 @@ const WINDROW_STEP_M: f32 = 0.25;
 // How much of the water loose froth flecks cover, seen from afar (what their threshold
 // `smoothstep(0.67, 0.73, ..)` leaves of the noise).
 const FLECK_COVER: f32 = 0.12;
+// How much of a row its froth covers from afar, where its clots are averaged (`floating_at`).
+const ROW_FAR_COVER: f32 = 0.55;
 // Rafts of weed adrift (`weed_rafts`): the grid's cell (m), the share of cells with one (at a
 // duckweed of 0.25 or more), and their radius (m).
 const RAFT_CELL_M: f32 = 3.0;
@@ -1214,7 +1219,12 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         // Lumpy, broken lines: clots of froth strung along them, gaps between. (Its octaves
         // turned, so the gaps are not cut square.)
         let lump = value_noise2(TURN_A * p * 0.9 + vec2<f32>(t * 0.02, 0.0)) * 0.65 + value_noise2(TURN_C * p * 3.7) * 0.35 * fine_seen;
-        let row = line * smoothstep(0.3, 0.55, lump);
+        // (From afar the clots are averaged, the line left thin and streaky, fading in and
+        // out along its length: clots and gaps a meter or so long drawn there read from the
+        // air as the dashes painted down a road.)
+        let lump_seen = 1.0 - smoothstep(0.05, 0.2, pixel);
+        let streak = 0.25 + 0.75 * smoothstep(0.25, 0.75, value_noise2(vec2<f32>(dot(p, wind_dir) * 0.035, dot(p, across) * 0.2) + vec2<f32>(5.5, 1.3)));
+        let row = line * mix(ROW_FAR_COVER * streak, smoothstep(0.3, 0.55, lump), lump_seen);
         // The froth catches on a mat's edge, a ragged tan rim.
         // (Thin, and fainter from afar: a wide tan rim round every mat read from the air as
         // the sand round a bank.)
