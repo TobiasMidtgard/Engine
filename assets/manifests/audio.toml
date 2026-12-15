@@ -6245,3 +6245,210 @@ sha256 = "ead9ce4f30a0d8b188c9170336821d2381e0052655b373a6e79e20a284a1c5a8"
 license = "CC0-1.0"
 source = "https://freesound.org/people/J_Bond/sounds/132294/"
 author = "J_Bond"
+
+# Shops (shutter_open): An old wooden farm gate on two big iron hinges creaking open and shut.
+[[file]]
+path = "audio/foley/shops/wavjunctioncom_shutter_open_456763.ogg"
+url = "https://cdn.freesound.org/previews/456/456763_9514571-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/WavJunction.com/sounds/456763/"
+author = "WavJunction.com"
+
+# Shops (shutter_open): A wooden door on metal hinges, a long slow low creak.
+[[file]]
+path = "audio/foley/shops/clarewells_shutter_open_195675.ogg"
+url = "https://cdn.freesound.org/previews/195/195675_3101095-hq.ogg"
+sha256 = ""
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/clare_wells/sounds/195675/"
+author = "clare_wells"
+
+# Shops (shutter_open): A wooden door swinging open on a rusty squeaking hinge.
+[[file]]
+path = "audio/foley/shops/mattruthsound_shutter_open_381963.ogg"
+url = "https://cdn.freesound.org/previews/381/381963_7107243-hq.ogg"
+sha256 = ""
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/MattRuthSound/sounds/381963/"
+author = "MattRuthSound"
+
+# Shops (shutter_open): A wooden chest lid opened.
+[[file]]
+path = "audio/foley/shops/thefrisbeeofpeace_shutter_open_573654.ogg"
+url = "https://cdn.freesound.org/previews/573/573654_6614920-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/The_Frisbee_of_Peace/sounds/573654/"
+author = "The_Frisbee_of_Peace"
+
+# Shops (shutter_shut): A wooden door closing with a latch click.
+[[file]]
+path = "audio/foley/shops/chewiesmissus_shutter_shut_213404.ogg"
+url = "https://cdn.freesound.org/previews/213/213404_3156517-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/chewiesmissus/sounds/213404/"
+author = "chewiesmissus"
+
+# Shops (shutter_shut): A wooden chest lid lowered and its latches clacking shut.
+[[file]]
+path = "audio/foley/shops/thefrisbeeofpeace_shutter_shut_573650.ogg"
+url = "https://cdn.freesound.org/previews/573/573650_6614920-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/The_Frisbee_of_Peace/sounds/573650/"
+author = "The_Frisbee_of_Peace"
+
+# Shops (shutter_shut): A wooden door closed with some force, a solid thump.
+[[file]]
+path = "audio/foley/shops/inspectorj_shutter_shut_411791.ogg"
+url = "https://cdn.freesound.org/previews/411/411791_5121236-hq.ogg"
+sha256 = ""
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/411791/"
+author = "InspectorJ"
+
+# Shops (shutter_shut): A heavy wooden cabin door opened and shut, thuds, lock and latch.
+[[file]]
+path = "audio/foley/shops/kyles_shutter_shut_635517.ogg"
+url = "https://cdn.freesound.org/previews/635/635517_612689-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/635517/"
+author = "kyles"
+
+# Shops (board_down): A single dry wooden thud.
+[[file]]
+path = "audio/foley/shops/breviceps_board_down_449955.ogg"
+url = "https://cdn.freesound.org/previews/449/449955_9159316-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/Breviceps/sounds/449955/"
+author = "Breviceps"
+
+# Shops (board_down): A wooden plank struck, a solid knock.
+[[file]]
+path = "audio/foley/shops/deleteduser2104797_board_down_325267.ogg"
+url = "https://cdn.freesound.org/previews/325/325267_2104797-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/deleted_user_2104797/sounds/325267/"
+author = "deleted_user_2104797"
+
+# Shops (pots): A ceramic bowl, bottle and jug clanking together, handled and set down.
+[[file]]
+path = "audio/foley/shops/kessir_pots_264760.ogg"
+url = "https://cdn.freesound.org/previews/264/264760_4521595-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/kessir/sounds/264760/"
+author = "kessir"
+
+# Shops (pots): Two ceramic plates set down on a wooden table, several takes.
+[[file]]
+path = "audio/foley/shops/davjanus_pots_420440.ogg"
+url = "https://cdn.freesound.org/previews/420/420440_6893939-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/davjanus/sounds/420440/"
+author = "davjanus"
+
+# Shops (pots): A porcelain teapot set down on a saucer, its lid clinked on.
+[[file]]
+path = "audio/foley/shops/thehirahira_pots_460243.ogg"
+url = "https://cdn.freesound.org/previews/460/460243_9117851-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/TheHiraHira/sounds/460243/"
+author = "TheHiraHira"
+
+# Shops (pots): A big ceramic pot knocked by a small ceramic piece.
+[[file]]
+path = "audio/foley/shops/leffrank_pots_610269.ogg"
+url = "https://cdn.freesound.org/previews/610/610269_1535532-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/leffrank/sounds/610269/"
+author = "leffrank"
+
+# Shops (wicker): A wicker basket creaking as it is handled.
+[[file]]
+path = "audio/foley/shops/garuda1982_wicker_561407.ogg"
+url = "https://cdn.freesound.org/previews/561/561407_2061858-hq.ogg"
+sha256 = ""
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Garuda1982/sounds/561407/"
+author = "Garuda1982"
+
+# Shops (wicker): A wicker basket squeezed, creaking.
+[[file]]
+path = "audio/foley/shops/digifishmusic_wicker_30482.ogg"
+url = "https://cdn.freesound.org/previews/30/30482_29541-hq.ogg"
+sha256 = ""
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/digifishmusic/sounds/30482/"
+author = "digifishmusic"
+
+# Shops (wicker): A dry cane basket flexed, creaking.
+[[file]]
+path = "audio/foley/shops/digifishmusic_wicker_30656.ogg"
+url = "https://cdn.freesound.org/previews/30/30656_29541-hq.ogg"
+sha256 = ""
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/digifishmusic/sounds/30656/"
+author = "digifishmusic"
+
+# Shops (wicker): A dry cane basket flexed, creaking and crackling.
+[[file]]
+path = "audio/foley/shops/digifishmusic_wicker_30657.ogg"
+url = "https://cdn.freesound.org/previews/30/30657_29541-hq.ogg"
+sha256 = ""
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/digifishmusic/sounds/30657/"
+author = "digifishmusic"
+
+# Shops (parcel): Wrapping paper crumpled and rustled.
+[[file]]
+path = "audio/foley/shops/grayjoy_parcel_344433.ogg"
+url = "https://cdn.freesound.org/previews/344/344433_3278936-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/GrayJoy/sounds/344433/"
+author = "GrayJoy"
+
+# Shops (parcel): A small rope quickly tied into a knot.
+[[file]]
+path = "audio/foley/shops/jaklocke_parcel_261095.ogg"
+url = "https://cdn.freesound.org/previews/261/261095_4877546-hq.ogg"
+sha256 = ""
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/JakLocke/sounds/261095/"
+author = "JakLocke"
+
+# Shops (parcel): Cotton cloth rustled and moved.
+[[file]]
+path = "audio/foley/shops/khenshom_parcel_481075.ogg"
+url = "https://cdn.freesound.org/previews/481/481075_6652872-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/khenshom/sounds/481075/"
+author = "khenshom"
+
+# Shops (loaf): A bag of flour dropped onto a counter top, a soft thud.
+[[file]]
+path = "audio/foley/shops/bbrocer_loaf_382642.ogg"
+url = "https://cdn.freesound.org/previews/382/382642_4297074-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/bbrocer/sounds/382642/"
+author = "bbrocer"
+
+# Shops (loaf): An object picked up and put down on a table.
+[[file]]
+path = "audio/foley/shops/mrh4hn_loaf_426631.ogg"
+url = "https://cdn.freesound.org/previews/426/426631_8238671-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/mrh4hn/sounds/426631/"
+author = "mrh4hn"
