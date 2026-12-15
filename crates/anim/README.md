@@ -886,6 +886,15 @@ compresses and stretches.
   heaves it up over the shoulder onto its back `DUMP_AHEAD` ahead (`body_dumped`).
   `generated_shots carry <rocketbox dir>` is a guardhouse yard by night (`CARRY_OFF`,
   `CARRY_ONLY`, `CARRY_FILM`).
+- **Pike poles (`pike.rs`, `build/humanoid/pike.rs`).** The game's `pike_push` param holds a
+  `PIKE_LENGTH` pole in both hands, its butt low behind the right hip and its spike up ahead:
+  from the spine up while walking in, the whole body's staggered stance while standing.
+  `pike_angle` (degrees above level, `PIKE_ANGLE_RANGE`) tilts it across clips made at four
+  angles; `pike_tip(angle, thrust)` says where the spike is and `pike_angle_to(height)` the
+  angle that puts it at a height, so the game stands the pusher where the tip meets the
+  timber. `heave` is one shove (`HEAVE_SECS`): a gather, then the hands drive up the pole's
+  own line, the spike `HEAVE_REACH` on at `HEAVE_AT`. `generated_shots pikes <rocketbox
+  dir>` is a house raising (`PIKES_OFF`, `PIKES_ONLY`, `PIKES_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

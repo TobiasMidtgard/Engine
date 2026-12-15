@@ -47,6 +47,7 @@ mod limewash;
 mod market;
 mod merry;
 mod nip;
+mod pike;
 mod quay;
 mod ride;
 mod rites;
@@ -158,6 +159,11 @@ pub use merry::{
 pub use nip::{
     BELT_PURSE, CAUGHT_HANDS_UP, CUT_CLIPS, CUT_SECS, HANDS_RAISED, KNIFE_OUT, PAT_PURSE_CLIP,
     PAT_SECS, PICK_SIDE, PURSE_AT, PURSE_CUT, PURSE_TUCKED,
+};
+pub use pike::{
+    HEAVE, HEAVE_AT, HEAVE_REACH, HEAVE_SECS, HEAVE_THRUST, PIKE_ANGLE, PIKE_ANGLE_DEFAULT,
+    PIKE_ANGLE_RANGE, PIKE_BRACED, PIKE_HELD, PIKE_LEFT_AT, PIKE_LENGTH, PIKE_PUSH, PIKE_RIGHT_AT,
+    PIKE_THRUST, PIKE_TILT, pike_angle_to, pike_tip,
 };
 pub use quay::{
     BOAT_HULL_AT, BOLLARD_AHEAD, BOLLARD_HEIGHT, BOLLARD_RADIUS, COIL_AT, COIL_CLIP, COIL_LOOPS,
@@ -4640,6 +4646,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(takedown::clips(s))
     .chain(traps::clips(s))
     .chain(carry::clips(s))
+    .chain(pike::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -5031,6 +5038,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = traps::layers(leaning);
     // A body carried over the right shoulder, walking or standing.
     let leaning = carry::layers(leaning);
+    // A pike pole held up ahead in both hands, braced when standing still.
+    let leaning = pike::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);

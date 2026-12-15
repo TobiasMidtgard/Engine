@@ -40,8 +40,8 @@ use crate::build::humanoid::{
 };
 use crate::build::humanoid::{
     BAR_LENGTH, BAR_LIFT, COIL_LOOPS, COILING, DAGGER_BLADE, HAMMER_FACE, LOCKPICK_LENGTH,
-    PESTLE_LENGTH, PICK_BUTT, PICK_POINT, PICK_REACH, ROPE_RADIUS, SMITH_HAMMER_REACH,
-    SNOWBALL_RADIUS, TONGS_LENGTH, WHET_BLADE, WHET_STONE,
+    PESTLE_LENGTH, PICK_BUTT, PICK_POINT, PICK_REACH, PIKE_LENGTH, PIKE_RIGHT_AT, ROPE_RADIUS,
+    SMITH_HAMMER_REACH, SNOWBALL_RADIUS, TONGS_LENGTH, WHET_BLADE, WHET_STONE,
 };
 use crate::build::humanoid::{DECOY_KEY, DECOY_MIDDLE, DECOY_RADIUS, TRAP_JAWS};
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
@@ -52,6 +52,7 @@ use crate::hawk::{HOLDING_MEASURE, HOLDING_PIE, PIE_CRATE};
 use crate::hunt::{HIDE_IN_HAND, SKIN_KNIFE_IN_HAND};
 use crate::limewash::{LIME_BRUSH_IN_HAND, LIME_BUCKET_IN_HAND};
 use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
+use crate::pike::PIKE_IN_HAND;
 use crate::quay::{COIL_IN_HAND, HOOK_IN_HAND, LINE_SEGMENTS};
 use crate::shop::HOLDING_BOARD_WARE;
 use crate::smithy::{FLASK_IN_HAND, IRON_COLD, PESTLE_IN_HAND, SMITHING_IN_HAND, VIAL_IN_HAND};
@@ -186,6 +187,9 @@ pub enum Tool {
     Coil,
     /// A boat hook in both fists, its head down past the lower (left) one.
     BoatHook,
+    /// A pike pole in both fists, its butt back past the right and its spike on up past the
+    /// left.
+    Pike,
     /// A lit torch held up in the left fist, its light with it.
     Torch,
     /// A miner's pick in the right fist (the left at the handle's end), its head on past the
@@ -322,6 +326,9 @@ enum PartKind {
     HookShaft,
     HookSpike,
     HookBarb,
+    /// The pike pole's shaft and the spike on its end.
+    PikeShaft,
+    PikeSpike,
 }
 
 /// How far the cloth hangs from the hands (m).
@@ -1967,6 +1974,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::MinePick)
         } else if params.get(LOCKPICKS_IN_HAND) > 0.5 {
             Some(Tool::Lockpicks)
+        } else if params.get(PIKE_IN_HAND) > 0.5 {
+            Some(Tool::Pike)
         } else if params.get(HOOK_IN_HAND) > 0.5 {
             Some(Tool::BoatHook)
         } else if params.get(COIL_IN_HAND) > 0.5 {
@@ -2825,6 +2834,40 @@ pub(crate) fn take_up_tools(
                     );
                 }
             }
+            Some(Tool::Pike) => {
+                let set = [
+                    (
+                        Shape::Cylinder {
+                            radius: 0.022,
+                            height: 1.0,
+                            segments: 8,
+                        },
+                        StandardMaterial::hex(0x7a6044).with_roughness(0.85),
+                        PartKind::PikeShaft,
+                    ),
+                    (
+                        Shape::Cone {
+                            radius: 0.02,
+                            height: 0.16,
+                            segments: 8,
+                        },
+                        iron(),
+                        PartKind::PikeSpike,
+                    ),
+                ];
+                for (shape, material, kind) in set {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
+                }
+            }
             Some(tool @ (Tool::Coil | Tool::BoatHook)) => {
                 let manila = || StandardMaterial::hex(0xb59a6a).with_roughness(0.95);
                 let rope = || Shape::Cylinder {
@@ -3054,7 +3097,9 @@ pub(crate) fn hoe_pose(
         | PartKind::LineSeg(_)
         | PartKind::HookShaft
         | PartKind::HookSpike
-        | PartKind::HookBarb => {
+        | PartKind::HookBarb
+        | PartKind::PikeShaft
+        | PartKind::PikeSpike => {
             return quay_pose(part.kind, animator, owner, params?);
         }
         PartKind::Log(k) => {
@@ -3395,6 +3440,21 @@ fn quay_pose(
     let throw = crate::quay::throw_clock(params).filter(|_| params.get(COILING) < 0.5);
     let after = throw.map(|t| t - crate::build::humanoid::LINE_THROWN_AT);
     match kind {
+        PartKind::PikeShaft | PartKind::PikeSpike => {
+            // Up the line from the right fist through the left, the butt back past the right.
+            let dir = (l - r).normalize_or(Vec3::NEG_Z);
+            let butt = r - dir * PIKE_RIGHT_AT;
+            let tip = butt + dir * PIKE_LENGTH;
+            if kind == PartKind::PikeShaft {
+                span(butt, tip)
+            } else {
+                world(
+                    tip + dir * 0.07,
+                    Quat::from_rotation_arc(Vec3::Y, dir),
+                    Vec3::ONE,
+                )
+            }
+        }
         PartKind::CoilLoop(k) => {
             let Some(right) = loop_hand(k, params) else {
                 return hidden;

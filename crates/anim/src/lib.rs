@@ -49,6 +49,7 @@ pub mod muscle;
 pub mod nip;
 pub mod paired;
 pub mod parkour;
+pub mod pike;
 pub mod procedural;
 pub mod props;
 pub mod quay;
@@ -289,6 +290,8 @@ impl Plugin for AnimationPlugin {
                     (traps::play_traps, traps::ease_traps).chain(),
                     // Carrying a body over the shoulder: the carrier's lift, put-down, dump.
                     (carry::play_carry, carry::ease_carry).chain(),
+                    // A pike pole held and heaved (a house raising's bents).
+                    (pike::play_pike, pike::ease_pike).chain(),
                 )
                     .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),

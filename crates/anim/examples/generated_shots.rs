@@ -146,6 +146,9 @@
 //!   carried across and laid down, one face down lifted and dumped onto a straw cart, a dead
 //!   one lifted and laid on his other side. Stills at their own moments (`CARRY_ONLY=a,b` for
 //!   some), or with `CARRY_FILM=1` frames at 30 fps; `CARRY_OFF=1` sends no carry triggers.
+//! * `pikes`: a house raising: three neighbours heave a timber bent upright with pike poles,
+//!   walking in under it as it rises. Stills at their own moments (`PIKES_ONLY=a,b` for some),
+//!   or with `PIKES_FILM=1` frames at 30 fps; `PIKES_OFF=1` heaves with the boat-hook push.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -615,6 +618,10 @@ fn main() {
     }
     if mode == "carry" {
         carry(&models, &out, width, height);
+        return;
+    }
+    if mode == "pikes" {
+        pikes(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -12428,6 +12435,287 @@ fn carry(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                     (c + DVec3::new(0.2, 1.6, 2.6), c + DVec3::new(0.6, 0.6, 0.0))
                 }
                 _ => (c + DVec3::new(1.4, 1.5, 2.4), c + DVec3::new(0.1, 1.1, 0.0)),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// A house raising on a fair morning: a timber bent lies on its sills, half up, and three
+/// neighbours under it with pike poles heave it upright on the master's call, walking in
+/// under it after each heave while the poles steepen. Stills at their own moments
+/// (`PIKES_ONLY=a,b` for some), or with `PIKES_FILM=1` frames at 30 fps; `PIKES_OFF=1` heaves
+/// with the old boat-hook push (`fend_off`) instead of the pike params.
+fn pikes(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        HEAVE_AT, HEAVE_SECS, PIKE_ANGLE, PIKE_PUSH, pike_angle_to, pike_tip,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("PIKES_OFF").is_ok();
+    let film = std::env::var("PIKES_FILM").is_ok();
+    let only = std::env::var("PIKES_ONLY").ok();
+    let mut s = stage(width, height);
+    // A fair morning: the sun low in the east, warm.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 30_000.0;
+            l.color = [1.0, 0.9, 0.76];
+            *t = Transform::default().looking_at(DVec3::new(-0.6, -0.5, -0.62), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(2800 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, material),
+            ))
+            .id()
+    };
+    // The plot: grass, a trodden patch, the sills on stone pads, the stack of timbers, a
+    // finished neighbour's frame behind.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([60.0, 0.01, 60.0], DVec3::new(0.0, 0.005, -4.0), 0x5b6b34),
+            ([9.0, 0.012, 12.0], DVec3::new(0.0, 0.008, 1.0), 0x6e6243),
+        ],
+    );
+    let oak = 0x9a7a52;
+    let sill = 0.34;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([4.6, 0.22, 0.22], DVec3::new(0.0, sill - 0.11, 0.0), oak),
+            ([4.6, 0.22, 0.22], DVec3::new(0.0, sill - 0.11, -2.4), oak),
+            ([0.22, 0.22, 2.6], DVec3::new(-2.0, sill - 0.11, -1.2), oak),
+            ([0.22, 0.22, 2.6], DVec3::new(2.0, sill - 0.11, -1.2), oak),
+            ([0.4, 0.12, 0.4], DVec3::new(-2.0, 0.06, 0.0), 0x8a8578),
+            ([0.4, 0.12, 0.4], DVec3::new(2.0, 0.06, 0.0), 0x8a8578),
+            ([0.4, 0.12, 0.4], DVec3::new(-2.0, 0.06, -2.4), 0x8a8578),
+            ([0.4, 0.12, 0.4], DVec3::new(2.0, 0.06, -2.4), 0x8a8578),
+        ],
+    );
+    // The bent already up at the back, its tie beam on.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([0.2, 2.4, 0.2], DVec3::new(-2.0, sill + 1.2, -2.4), oak),
+            ([0.2, 2.4, 0.2], DVec3::new(2.0, sill + 1.2, -2.4), oak),
+            ([4.4, 0.22, 0.22], DVec3::new(0.0, sill + 2.4, -2.4), oak),
+        ],
+    );
+    // The stack, off to the left.
+    for j in 0..6 {
+        let y = 0.12 + (j / 3) as f64 * 0.22;
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[(
+                [4.2, 0.2, 0.2],
+                DVec3::new(-4.6, y, 1.0 + (j % 3) as f64 * 0.24),
+                0x8c6c46,
+            )],
+        );
+    }
+    // The bent being raised: two posts, the tie beam, two braces, hinged at the front sill.
+    let hinge = DVec3::new(0.0, sill, 0.0);
+    let bent: Vec<(Entity, DVec3, [f32; 3])> = [
+        ([0.2f32, 2.4, 0.2], DVec3::new(-2.0, 1.2, 0.0)),
+        ([0.2, 2.4, 0.2], DVec3::new(2.0, 1.2, 0.0)),
+        ([4.4, 0.22, 0.22], DVec3::new(0.0, 2.4, 0.0)),
+        ([1.3, 0.14, 0.14], DVec3::new(-1.55, 1.95, 0.0)),
+        ([1.3, 0.14, 0.14], DVec3::new(1.55, 1.95, 0.0)),
+    ]
+    .into_iter()
+    .map(|(size, local)| {
+        let e = solid(
+            &mut s,
+            Shape::Cuboid { size },
+            StandardMaterial::hex(oak).with_roughness(0.85),
+            Transform::from_translation(hinge + local),
+        );
+        (e, local, size)
+    })
+    .collect();
+    let lean_of = |t: f64| -> f64 {
+        // Up from 52 degrees off upright to 4 over five heaves, each heave lifting it while
+        // the poles drive home.
+        let mut lean = 52.0;
+        for h in 0..5 {
+            let start = 1.5 + h as f64 * 2.4;
+            let u = ((t - start - 0.3) / (HEAVE_AT as f64 - 0.3 + 0.25)).clamp(0.0, 1.0);
+            lean -= 9.6 * u * u * (3.0 - 2.0 * u);
+        }
+        lean
+    };
+    let pose_bent = |s: &mut Stage, lean: f64| {
+        let r = Quat::from_rotation_x((lean as f32).to_radians());
+        for (i, &(e, local, _)) in bent.iter().enumerate() {
+            let brace = match i {
+                3 => Quat::from_rotation_z(0.75),
+                4 => Quat::from_rotation_z(-0.75),
+                _ => Quat::IDENTITY,
+            };
+            let mut tr = s.app.world.get_mut::<Transform>(e).unwrap();
+            tr.translation = hinge + (r * local.as_vec3()).as_dvec3();
+            tr.rotation = r * brace;
+        }
+    };
+    // The beam's underside where the poles meet it, at `lean`.
+    let beam_at = |lean: f64| -> (f64, f64) {
+        let a = lean.to_radians();
+        (sill + 2.3 * a.cos(), 2.3 * a.sin())
+    };
+    // The pushers under the beam, facing it (-Z), and the master calling from the side.
+    let pushers: Vec<(Entity, f64, f64)> = [(6usize, -1.3f64), (5, 0.1), (8, 1.4)]
+        .into_iter()
+        .map(|(i, x)| {
+            let k = people[i].1 as f64 / 1.8;
+            let (y, z) = beam_at(52.0);
+            let a = pike_angle_to((y / k) as f32);
+            let stand = z - pike_tip(a, 0.0).z as f64 * k;
+            (spawn(&mut s, i, DVec3::new(x, 0.0, stand), 0.0), x, k)
+        })
+        .collect();
+    let master = spawn(&mut s, 3, DVec3::new(3.4, 0.0, 2.2), 1.2);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let heaves: Vec<f64> = (0..5).map(|h| 1.5 + h as f64 * 2.4).collect();
+    let last = 13.6;
+    let stills: Vec<(&str, f64)> = vec![
+        ("plot", 0.3),
+        ("held", 1.3),
+        ("gather", 1.5 + 0.3),
+        ("heave", 1.5 + HEAVE_AT as f64),
+        ("walk_in", 3.0),
+        ("front_heave", heaves[2] + HEAVE_AT as f64),
+        ("hands", heaves[3] + HEAVE_AT as f64),
+        ("steep", heaves[4] + 0.2),
+        ("last_heave", heaves[4] + HEAVE_AT as f64),
+        ("raised", 13.4),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        let lean = if off { 52.0 } else { lean_of(t) };
+        pose_bent(&mut s, lean);
+        if now(0.4) && !off {
+            for &(e, _, _) in &pushers {
+                set(&mut s, e, PIKE_PUSH, 1.0);
+            }
+        }
+        for &h in &heaves {
+            if now(h) {
+                for &(e, _, _) in &pushers {
+                    trigger(&mut s, e, if off { "fend_off" } else { "heave" });
+                }
+                trigger(&mut s, master, "call_out");
+            }
+        }
+        if !off {
+            // Each pusher keeps its spike on the beam: the angle for its height, and after
+            // each heave walks in to where that angle reaches.
+            let (y, z) = beam_at(lean);
+            for &(e, _, k) in &pushers {
+                let a = pike_angle_to((y / k) as f32);
+                set(&mut s, e, PIKE_ANGLE, a);
+                let in_heave = heaves
+                    .iter()
+                    .any(|&h| t >= h && t < h + HEAVE_SECS as f64 * 0.7);
+                let want = z - pike_tip(a, 0.0).z as f64 * k;
+                let mut tr = s.app.world.get_mut::<Transform>(e).unwrap();
+                let d = want - tr.translation.z;
+                if !in_heave && d.abs() > 0.02 {
+                    tr.translation.z += d.signum() * d.abs().min(0.7 * STEP);
+                }
+            }
+        }
+        s.app.update();
+        let focus = DVec3::new(0.0, 0.0, beam_at(lean).1 + 1.6);
+        if film {
+            if f % 2 == 0 {
+                let u = t / last;
+                let eye = DVec3::new(6.4 - 2.0 * u, 2.2, focus.z + 3.6 - 0.8 * u);
+                s.shoot(
+                    &out.join(format!("pikes_{:03}.png", f / 2)),
+                    eye,
+                    DVec3::new(0.0, 1.4, focus.z - 0.8),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let p = s.at(pushers[1].0);
+            let (eye, target) = match name {
+                "plot" | "raised" => (DVec3::new(5.8, 3.2, 8.4), DVec3::new(0.0, 1.2, 0.6)),
+                "front_heave" => (
+                    DVec3::new(-1.6, 1.6, p.z + 3.0),
+                    DVec3::new(0.3, 1.4, p.z - 1.0),
+                ),
+                "hands" => (
+                    p + DVec3::new(1.8, 1.4, 0.6),
+                    p + DVec3::new(0.0, 1.1, -0.4),
+                ),
+                _ => (
+                    DVec3::new(6.0, 1.9, p.z - 0.6),
+                    DVec3::new(0.0, 1.5, p.z - 1.6),
+                ),
             };
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);
