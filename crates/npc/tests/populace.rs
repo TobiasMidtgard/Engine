@@ -101,6 +101,11 @@ fn lagoon(hour: f64, timescale: f64) -> (App, Vec<Entity>) {
 
 /// The town with `strollers` strolling the market besides its people.
 fn lagoon_with(hour: f64, timescale: f64, strollers: u32) -> (App, Vec<Entity>) {
+    lagoon_of(plan(), hour, timescale, strollers)
+}
+
+/// The town of `plan`.
+fn lagoon_of(mut plan: TownPlan, hour: f64, timescale: f64, strollers: u32) -> (App, Vec<Entity>) {
     let mut app = app();
     app.insert_resource(Ground(Arc::new(Lagoon)));
     app.insert_resource(Water(Arc::new(Lagoon)));
@@ -113,7 +118,6 @@ fn lagoon_with(hour: f64, timescale: f64, strollers: u32) -> (App, Vec<Entity>) 
         Transform::from_translation(DVec3::new(0.0, 1.7, 40.0)),
         SimulationFocus::default(),
     ));
-    let mut plan = plan();
     plan.yards[0].crowd = strollers;
     let made = people_town(&mut app.world, &plan);
     assert_eq!(made.floors, 5);
@@ -1092,5 +1096,61 @@ fn the_shop_lets_down_its_board_sells_over_it_to_the_street_and_shuts_at_evening
     let s = app.world.resource::<Shops>();
     assert!(s.shops.iter().all(|sh| !sh.open), "no board left down");
     assert!(s.buyers.is_empty(), "nobody left waiting");
+    assert!(lowest > -0.5, "nobody in the water: {lowest:.2}");
+}
+
+#[test]
+fn on_a_fair_morning_the_cooper_works_before_the_door_and_takes_it_in_at_evening() {
+    use engine_npc::crafts::{Crafts, Stage};
+    // The east raft's store a cooper's workshop.
+    let mut plan = plan();
+    let store = plan.houses.iter_mut().find(|h| h.id == "store").unwrap();
+    store.use_ = Use::Workshop;
+    store.trade = "cooper".into();
+    let (mut app, folk) = lagoon_of(plan, 8.6, 1.0, 8);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    {
+        let mut c = app.world.resource_mut::<Crafts>();
+        c.out_in_100 = Some(100);
+        c.watch_in_100 = Some(100);
+    }
+    let (mut working, mut most, mut lowest, mut crafting) = (false, 0u8, f64::MAX, false);
+    for _ in 0..(4 * 200) {
+        seconds(&mut app, 0.25);
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+            crafting |= app
+                .world
+                .get::<ResidentState>(e)
+                .is_some_and(|s| s.activity == Activity::Craft);
+        }
+        let c = app.world.resource::<Crafts>();
+        working |= c.works.iter().any(|w| w.laid && w.stage == Stage::Working);
+        most = most.max(c.works.iter().map(|w| w.made).max().unwrap_or(0));
+    }
+    let pitches = app.world.resource::<Crafts>().pitches.clone();
+    eprintln!(
+        "pitches: {:?}",
+        pitches
+            .iter()
+            .map(|(k, v)| (k, v.as_ref().map(|p| p.craft)))
+            .collect::<Vec<_>>()
+    );
+    for k in ["craft_out", "craft_made", "watch"] {
+        eprintln!("{k}: {}", told(&app, k).len());
+    }
+    assert!(!told(&app, "craft_out").is_empty(), "the work carried out");
+    assert!(working && crafting, "at work before the door");
+    assert!(most >= 1, "a cask done and set by the wall: {most}");
+    // Evening: all of it carried back in.
+    app.insert_resource(GameClock {
+        timescale: 1.0,
+        ..GameClock::at(1, 17.3)
+    });
+    seconds(&mut app, 40.0);
+    assert!(!told(&app, "craft_in").is_empty(), "taken in at evening");
+    let c = app.world.resource::<Crafts>();
+    assert!(c.works.iter().all(|w| !w.laid), "nothing left out");
+    assert!(c.watchers.is_empty(), "nobody left watching");
     assert!(lowest > -0.5, "nobody in the water: {lowest:.2}");
 }

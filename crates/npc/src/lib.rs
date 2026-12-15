@@ -17,6 +17,7 @@ pub mod chat;
 pub mod chores;
 pub mod combat;
 pub mod companion;
+pub mod crafts;
 pub mod crier;
 pub mod crowd;
 pub mod cutpurse;
@@ -198,6 +199,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<evening::Evenings>()
             .init_resource::<showers::Showers>()
             .init_resource::<shops::Shops>()
+            .init_resource::<crafts::Crafts>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()

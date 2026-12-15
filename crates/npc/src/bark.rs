@@ -217,6 +217,10 @@ pub enum BarkLine {
     ShopCall,
     /// A buyer served at a board: "A loaf, please."
     AskFor,
+    /// One stopped to watch a craft worked before the door: "Fine work, that."
+    FineWork,
+    /// The worker answering: "It'll do."
+    ItllDo,
 }
 
 impl BarkLine {
@@ -318,6 +322,8 @@ impl BarkLine {
             BarkLine::WhatDyeLack => "what_dye_lack",
             BarkLine::ShopCall => "shop_call",
             BarkLine::AskFor => "ask_for",
+            BarkLine::FineWork => "fine_work",
+            BarkLine::ItllDo => "itll_do",
         }
     }
 }
@@ -757,6 +763,18 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "Step up, step up, and look!",
         ],
         ShopCall => &["Shop!", "Hello? Anyone within?", "Shop, there!"],
+        FineWork => &[
+            "Fine work, that.",
+            "How do you get it so even?",
+            "My father did that. Never had the knack myself.",
+            "You make it look easy.",
+        ],
+        ItllDo => &[
+            "It'll do.",
+            "Years of practice, friend.",
+            "Mind your fingers if you come closer.",
+            "Ask me again when it's done.",
+        ],
         AskFor => &[
             "I'll have one of those, please.",
             "How much for that one?",
