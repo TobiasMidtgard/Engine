@@ -5324,3 +5324,45 @@ fn a_horse_heard_grazing_close_but_not_far_nor_heads_up_nor_a_wolf_sniffing() {
     heard.dedup();
     assert_eq!(heard, [("grazing.graze".to_string(), true)]);
 }
+
+#[test]
+fn rain_shaken_off_in_a_doorway_and_a_stumble_heard_close_only() {
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(2.0, 0.0, -1.0),
+        ))
+        .id();
+    let far = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -60.0),
+        ))
+        .id();
+    app.update();
+    for (who, name) in [(near, "shake_off"), (near, "stumble"), (far, "stumble")] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+    }
+    let mut heard = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("chores"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    heard.sort();
+    assert_eq!(heard, ["chores.shake_off", "chores.stumble"]);
+}

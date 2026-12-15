@@ -9,6 +9,14 @@
 //! * **Gathering the logs** (trigger `gather_logs`): the split pieces picked up one on another
 //!   into the arms.
 //!
+//! And two things the street does to people:
+//!
+//! * **Shaking off the rain** (trigger `shake_off`, the NPC AI's showers: in under a doorway out
+//!   of a sudden shower): the cloak shaken out hard, the water flicked off it pattering on the
+//!   step, a wet foot stamped.
+//! * **A stumble** (trigger `stumble`, the NPC AI's crowd: jostled in a press): a boot
+//!   scuffing the cobbles, a quick stagger step, clothes rustling, now and then a grunt.
+//!
 //! From recordings where there are takes (`assets/audio/chores.json`: `broom_sweep`,
 //! `cloth_shake`, `wood_split`, `log_clunk`), synthesized otherwise.
 
@@ -32,6 +40,8 @@ pub const SWEEP_M: f32 = 22.0;
 pub const SHAKE_M: f32 = 25.0;
 /// An axe splitting logs carries down the street, m.
 pub const CHOP_M: f32 = 70.0;
+/// Rain shaken off or a stumble, m.
+pub const BODY_M: f32 = 16.0;
 /// About this long from one broom stroke to the next, s.
 pub const STROKE_S: f32 = 0.75;
 
@@ -59,6 +69,8 @@ pub enum Chore {
     Shake,
     Chop,
     Gather,
+    ShakeOff,
+    Stumble,
 }
 
 impl Chore {
@@ -69,6 +81,8 @@ impl Chore {
             "shake_cloth" => Chore::Shake,
             "chop" if axe => Chore::Chop,
             "gather_logs" => Chore::Gather,
+            "shake_off" => Chore::ShakeOff,
+            "stumble" => Chore::Stumble,
             _ => return None,
         })
     }
@@ -79,6 +93,8 @@ impl Chore {
             Chore::Shake => "chores.shake",
             Chore::Chop => "chores.chop",
             Chore::Gather => "chores.gather",
+            Chore::ShakeOff => "chores.shake_off",
+            Chore::Stumble => "chores.stumble",
         }
     }
 
@@ -87,6 +103,7 @@ impl Chore {
         match self {
             Chore::Sweep => 5.0,
             Chore::Shake | Chore::Gather | Chore::Chop => 3.0,
+            Chore::ShakeOff | Chore::Stumble => 1.0,
         }
     }
 
@@ -96,6 +113,7 @@ impl Chore {
             Chore::Shake => SHAKE_M,
             Chore::Chop => CHOP_M,
             Chore::Gather => SHAKE_M,
+            Chore::ShakeOff | Chore::Stumble => BODY_M,
         }
     }
 }
@@ -199,6 +217,77 @@ pub(crate) fn chore_sound(
             }
             2.8
         }
+        Chore::ShakeOff => {
+            // The cloak shaken out hard, once or twice ...
+            let n = 1 + (rng.next_u32() % 2) as usize;
+            let mut t = 0.0;
+            for _ in 0..n {
+                if !rec.take(&mut f, "cloth_shake", t, 0.045, 0.5) {
+                    f.whoosh(t, 0.2, 600.0, 1_300.0, 0.04);
+                    let s = f.burst(
+                        t + 0.18,
+                        0.05,
+                        Biquad::bandpass(fs, 1_800.0, 0.7),
+                        0.2,
+                        0.02,
+                    );
+                    s.grains = 0.2;
+                }
+                // ... the water flicked off it pattering on the step.
+                for _ in 0..rng.range(14.0, 24.0) as usize {
+                    let at = t + rng.range(0.15, 0.55);
+                    f.strike(
+                        at,
+                        0.0006,
+                        rng.range(0.03, 0.09),
+                        modes(fs, rng.range(2_500.0, 6_000.0), &[(1.0, 0.006, 1.0)]),
+                    );
+                }
+                let s = f.burst(
+                    t + 0.15,
+                    0.4,
+                    Biquad::bandpass(fs, 4_200.0, 0.7),
+                    0.025,
+                    0.05,
+                );
+                s.grains = 0.85;
+                t += rng.range(0.5, 0.65);
+            }
+            // A wet foot stamped on the step.
+            let stamp = t + rng.range(0.1, 0.25);
+            f.burst(stamp, 0.06, Biquad::lowpass(fs, 300.0, 0.8), 0.3, 0.004);
+            let s = f.burst(stamp, 0.12, Biquad::bandpass(fs, 1_600.0, 0.8), 0.06, 0.004);
+            s.grains = 0.5;
+            stamp + 0.4
+        }
+        Chore::Stumble => {
+            // A boot catching on the cobbles and scuffing ...
+            let s = f.burst(
+                0.0,
+                rng.range(0.15, 0.25),
+                Biquad::bandpass(fs, 2_400.0, 0.7),
+                0.08,
+                0.01,
+            );
+            s.grains = 0.8;
+            // ... a quick stagger step or two, clothes rustling ...
+            let mut t = rng.range(0.18, 0.26);
+            for _ in 0..1 + (rng.next_u32() % 2) {
+                f.burst(t, 0.05, Biquad::lowpass(fs, 280.0, 0.8), 0.35, 0.004);
+                let s = f.burst(t, 0.06, Biquad::bandpass(fs, 1_400.0, 0.8), 0.07, 0.003);
+                s.grains = 0.5;
+                t += rng.range(0.16, 0.24);
+            }
+            if !rec.take(&mut f, "cloth", 0.05, 0.035, 0.45) {
+                let s = f.burst(0.05, 0.3, Biquad::bandpass(fs, 1_800.0, 0.8), 0.05, 0.05);
+                s.grains = 0.6;
+            }
+            // ... and now and then a grunt.
+            if rng.chance(0.45) {
+                rec.take(&mut f, "effort", 0.06, 0.03, 0.5);
+            }
+            t + 0.35
+        }
     };
     f.last(len);
     f
@@ -264,7 +353,13 @@ pub(crate) fn chore_sounds(
         st.played += 1;
         let seed = 0x4348_0000 ^ st.played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         // The broom's head and the block are at the feet; a cloth is held up at the door.
-        let p = at + DVec3::Y * if chore == Chore::Shake { 1.2 } else { 0.2 };
+        let p = at
+            + DVec3::Y
+                * match chore {
+                    Chore::Shake | Chore::ShakeOff => 1.2,
+                    Chore::Stumble => 0.6,
+                    _ => 0.2,
+                };
         let f = chore_sound(fs, chore, seed, &mut recordings, wait);
         let id = audio.play_boxed(
             Box::new(f),
@@ -299,6 +394,8 @@ mod tests {
         assert_eq!(Chore::of_trigger("chop", false), None);
         assert_eq!(Chore::of_trigger("shake_cloth", false), Some(Chore::Shake));
         assert_eq!(Chore::of_trigger("gather_logs", false), Some(Chore::Gather));
+        assert_eq!(Chore::of_trigger("shake_off", false), Some(Chore::ShakeOff));
+        assert_eq!(Chore::of_trigger("stumble", false), Some(Chore::Stumble));
         assert_eq!(Chore::of_trigger("wave", false), None);
     }
 
@@ -315,7 +412,15 @@ mod tests {
         let shake = peak(Chore::Shake);
         let chop = peak(Chore::Chop);
         let gather = peak(Chore::Gather);
-        for (n, p) in [("sweep", sweep), ("shake", shake), ("gather", gather)] {
+        let rain = peak(Chore::ShakeOff);
+        let stumble = peak(Chore::Stumble);
+        for (n, p) in [
+            ("sweep", sweep),
+            ("shake", shake),
+            ("gather", gather),
+            ("shake_off", rain),
+            ("stumble", stumble),
+        ] {
             assert!(p > 0.01 && p < chop, "{n} {p} vs chop {chop}");
         }
         assert!(chop < 0.99);
