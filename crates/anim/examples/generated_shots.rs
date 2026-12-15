@@ -6280,7 +6280,7 @@ fn shops(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
     // The baker's shop front: the wall's face at z = -4, the baker out from it facing the
     // street, the window board along the wall to his right (the street's -x).
     let wall = -4.0;
-    let (keeper_i, buyer_i, passer_i) = (9, 2, 1);
+    let (keeper_i, buyer_i, passer_i) = (5, 2, 1);
     let kh = (people[keeper_i].1 / 1.8) as f64;
     let keeper_at = DVec3::new(1.2, 0.0, wall + KEEPER_OUT as f64 * kh);
     let keeper_yaw = facing(keeper_at, keeper_at + DVec3::Z);
