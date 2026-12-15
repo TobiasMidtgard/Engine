@@ -32,6 +32,9 @@ const G0: f64 = 9.80665;
 const CYCLE_S: f64 = 1.0;
 /// The air counts once it pushes this hard, m/s² (Apollo's 0.05 g).
 const AIR_ON: f64 = 0.05 * G0;
+/// A prebanked entry starts steering its range once the air pushes this hard, m/s² (MSL's
+/// 0.2 g).
+const PREBANK_END_DRAG: f64 = 0.2 * G0;
 /// The initial roll ends when the capsule has pulled out of the plunge: climbing or sinking
 /// slower than this, m/s (Apollo's 700 ft/s).
 const PULLED_OUT_MPS: f64 = 213.0;
@@ -125,6 +128,11 @@ pub struct EntryModel {
     /// Measured drag over the model's (starts at 1).
     pub kd: f64,
     pub lift_to_drag: f64,
+    /// The predictions end this high, m ([`PREDICT_END_M`] unless set) ...
+    pub end_m: f64,
+    /// ... or once slower than this Mach number (0: never), where a Mars lander's supersonic
+    /// parachute opens and its guidance hands over.
+    pub end_mach: f64,
 }
 
 /// The rest of a flight as guidance foresees it.
@@ -177,7 +185,13 @@ impl EntryModel {
         a
     }
 
-    /// Fly from `(r, v)` with the bank on `plan` until [`PREDICT_END_M`].
+    /// Mach number at an altitude and velocity.
+    pub fn mach(&self, altitude: f64, v: DVec3) -> f64 {
+        v.length() / self.air.at(altitude).1
+    }
+
+    /// Fly from `(r, v)` with the bank on `plan` until [`Self::end_m`] (or
+    /// [`Self::end_mach`]).
     pub fn predict(&self, r: DVec3, v: DVec3, plan: BankPlan) -> Prediction {
         self.predict_lateral(r, v, plan, 1.0)
     }
@@ -210,15 +224,27 @@ impl EntryModel {
             let r1 = r + (k1r + k2r * 2.0 + k3r * 2.0 + k4r) * (dt / 6.0);
             let v1 = v + (k1v + k2v * 2.0 + k3v * 2.0 + k4v) * (dt / 6.0);
             let h1 = r1.length() - self.radius;
-            if h1 <= PREDICT_END_M {
+            if h1 <= self.end_m {
                 // Where it crossed the end height, between the two steps.
-                let s = ((h - PREDICT_END_M) / (h - h1).max(1e-9)).clamp(0.0, 1.0);
+                let s = ((h - self.end_m) / (h - h1).max(1e-9)).clamp(0.0, 1.0);
                 return Prediction {
                     end: r.lerp(r1, s),
                     seconds: t + dt * s,
                     peak_g: peak,
                     skipped: false,
                 };
+            }
+            if self.end_mach > 0.0 {
+                let (m0, m1) = (self.mach(h, v), self.mach(h1, v1));
+                if m1 <= self.end_mach && r.dot(v) < 0.0 {
+                    let s = ((m0 - self.end_mach) / (m0 - m1).max(1e-9)).clamp(0.0, 1.0);
+                    return Prediction {
+                        end: r.lerp(r1, s),
+                        seconds: t + dt * s,
+                        peak_g: peak,
+                        skipped: false,
+                    };
+                }
             }
             (r, v, t) = (r1, v1, t + dt);
         }
@@ -349,6 +375,12 @@ pub struct BankGuide {
     last: Option<(f64, DVec3, DVec3)>,
     /// Last measured air deceleration, m/s².
     pub measured: f64,
+    /// The bank held before guidance starts, radians (0: lift up, as Apollo flew; MSL rolled
+    /// to 80° before the air so its plunge would not loft it).
+    pub prebank: f64,
+    /// Widens the crossrange corridor (1: Apollo's from the Moon). A slower entry from Mars
+    /// orbit gets a narrow one by speed alone and reverses too often: MSL flew three.
+    pub corridor_scale: f64,
 }
 
 impl BankGuide {
@@ -366,6 +398,8 @@ impl BankGuide {
             cross: 0.0,
             last: None,
             measured: 0.0,
+            prebank: 0.0,
+            corridor_scale: 1.0,
         }
     }
 
@@ -392,8 +426,8 @@ impl BankGuide {
 
     /// The crossrange corridor at a speed, radians: wide when fast (a reversal costs little
     /// then and there is time to fix it), narrow when slow (Lu 2014: linear in speed).
-    fn corridor(speed: f64) -> f64 {
-        (0.01 + 0.5 * (speed / 11_000.0).powi(2)).to_radians()
+    fn corridor(&self, speed: f64) -> f64 {
+        (0.01 + 0.5 * (speed / 11_000.0).powi(2)).to_radians() * self.corridor_scale
     }
 
     /// Range left over (+) or short (−) of the target with `bank` held, m.
@@ -543,14 +577,21 @@ impl BankGuide {
         let cross = self.cross;
         match self.phase {
             EntryPhase::Coast => {
-                self.bank_target = 0.0;
+                self.bank_target = self.prebank;
                 if self.model.drag(r, v) >= AIR_ON {
                     self.phase = EntryPhase::InitialRoll;
                 }
             }
             EntryPhase::InitialRoll => {
-                self.bank_target = 0.0;
-                if climb > -PULLED_OUT_MPS {
+                self.bank_target = self.prebank;
+                // Apollo held lift up until it pulled out of the plunge; MSL held its prebank
+                // only until the air pushed at 0.2 g, then steered its range from there.
+                let begun = if self.prebank != 0.0 {
+                    self.model.drag(r, v) >= PREBANK_END_DRAG
+                } else {
+                    climb > -PULLED_OUT_MPS
+                };
+                if begun {
                     self.phase = EntryPhase::Guided;
                     // Turn the lift toward the target first.
                     self.side = if cross > 0.0 { -1.0 } else { 1.0 };
@@ -559,7 +600,7 @@ impl BankGuide {
             EntryPhase::Guided => {
                 if speed > LATE_MPS {
                     // Reverse when the target drifts out of the corridor on the far side.
-                    let gate = Self::corridor(speed);
+                    let gate = self.corridor(speed);
                     if (self.side > 0.0 && cross > gate) || (self.side < 0.0 && cross < -gate) {
                         self.side = -self.side;
                         self.reversals += 1;
@@ -617,6 +658,17 @@ pub struct EntryGuidance {
     /// Coming down on land: the landing is the flight's to note (it is not taken as down 30 m
     /// over the sea), and the parachutes stay on until it is.
     pub on_land: bool,
+    /// Guidance gives way to the parachutes below this altitude, m ([`ARM_CHUTES_M`]); a Mars
+    /// lander's own sequence opens its parachute by Mach number instead (`f64::MIN` here).
+    pub chutes_below_m: f64,
+    /// The predictions end this high (m) or once slower than this Mach number (0: never):
+    /// where the landing point is aimed at from (copied to the model).
+    pub end_m: f64,
+    pub end_mach: f64,
+    /// The bank held until the plunge is over, radians ([`BankGuide::prebank`]).
+    pub prebank: f64,
+    /// [`BankGuide::corridor_scale`].
+    pub corridor_scale: f64,
     /// Seconds since guidance started.
     pub t: f64,
     pub guide: Option<BankGuide>,
@@ -639,6 +691,11 @@ impl EntryGuidance {
             target_lon_deg,
             arm_chutes: true,
             on_land: false,
+            chutes_below_m: ARM_CHUTES_M,
+            end_m: PREDICT_END_M,
+            end_mach: 0.0,
+            prebank: 0.0,
+            corridor_scale: 1.0,
             t: 0.0,
             guide: None,
             log: Vec::new(),
@@ -687,6 +744,8 @@ pub fn model_for(
         drag_ratio: trim.drag_ratio as f64,
         kd: 1.0,
         lift_to_drag: trim.lift_to_drag as f64,
+        end_m: PREDICT_END_M,
+        end_mach: 0.0,
     };
     Some((model, trim, p.rotation))
 }
@@ -744,7 +803,7 @@ pub fn entry_system(
         let v = to_body * v_world;
         if eg.guide.is_none() {
             let target = dir_from_lat_lon(eg.target_lat_deg, eg.target_lon_deg) * b.radius_m;
-            let Some((model, trim, part_rot)) = model_for(
+            let Some((mut model, trim, part_rot)) = model_for(
                 &rocket,
                 &rocket.parts,
                 &space,
@@ -754,14 +813,19 @@ pub fn entry_system(
             ) else {
                 continue;
             };
+            model.end_m = eg.end_m;
+            model.end_mach = eg.end_mach;
             let mut guide = BankGuide::new(model, target);
             guide.side = 1.0;
+            guide.prebank = eg.prebank;
+            guide.corridor_scale = eg.corridor_scale;
             eg.guide = Some(guide);
             rocket.max_rate_deg_s = rocket.max_rate_deg_s.max(20.0);
             eg.trim = Some((trim, part_rot));
         }
         let altitude = r.length() - b.radius_m;
         let t = eg.t;
+        let eg_chutes_below = eg.chutes_below_m;
         let cycle = t >= eg.next_cycle;
         let guide = eg.guide.as_mut().expect("guide");
         if cycle {
@@ -769,7 +833,7 @@ pub fn entry_system(
         }
         guide.slew(dt);
         // Parachutes: armed low and slow; once open, the canopies fly the capsule.
-        if guide.phase == EntryPhase::Guided && altitude < ARM_CHUTES_M {
+        if guide.phase == EntryPhase::Guided && altitude < eg_chutes_below {
             guide.phase = EntryPhase::Chutes;
         }
         let phase = guide.phase;
@@ -965,6 +1029,8 @@ mod tests {
             drag_ratio: trim.drag_ratio as f64,
             kd: 1.0,
             lift_to_drag: trim.lift_to_drag as f64,
+            end_m: PREDICT_END_M,
+            end_mach: 0.0,
         }
     }
 

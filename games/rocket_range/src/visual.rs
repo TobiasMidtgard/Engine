@@ -351,12 +351,18 @@ pub fn dress_plasma(
             .iter()
             .map(|&i| &rocket.design.parts[i])
             .collect();
-        // A capsule alone (a solid soft-landing motor in its base is still a capsule).
-        if parts.iter().any(|p| {
-            p.engine
-                .as_ref()
-                .is_some_and(|e| e.propellant != engine_vehicles::rocket::Propellant::Solid)
-        }) {
+        // A capsule alone (a solid soft-landing motor in its base is still a capsule, and so is
+        // an aeroshell with a lander's engines shut inside its backshell, as MSL's).
+        let shut_in = parts
+            .iter()
+            .any(|p| p.kind == PartKind::Command && p.heat_shield.is_some());
+        if !shut_in
+            && parts.iter().any(|p| {
+                p.engine
+                    .as_ref()
+                    .is_some_and(|e| e.propellant != engine_vehicles::rocket::Propellant::Solid)
+            })
+        {
             continue;
         }
         let Some(shield) =
@@ -480,6 +486,16 @@ pub fn canopy_reach(area_m2: f32) -> f32 {
     (lines + 0.42) * d
 }
 
+/// [`canopy_reach`] for a part: MSL's single disk-gap-band canopy flies on its own lines.
+pub fn part_canopy_reach(p: &PartSpec, area_m2: f32) -> f32 {
+    if p.catalog == "msl:chute" {
+        let d = (4.0 * area_m2 / std::f32::consts::PI).sqrt();
+        (1.7 + 0.42) * d
+    } else {
+        canopy_reach(area_m2)
+    }
+}
+
 /// A canopy `d` across with its risers, in its own frame: the risers meet at the origin
 /// and the canopy's crown is up +Y, `lines` times its diameter away.
 fn canopy_mesh(d: f32, lines: f32) -> Mesh {
@@ -520,6 +536,77 @@ fn canopy_mesh(d: f32, lines: f32) -> Mesh {
     m
 }
 
+/// A disk-gap-band canopy `d` across (Mars landers' supersonic parachute: Viking's shape,
+/// flown by every lander since), in its own frame as [`canopy_mesh`]: a shallow disk of
+/// orange and white gores, an open gap, then a band below it, on 80 lines.
+fn dgb_mesh(d: f32, lines: f32) -> Mesh {
+    let r = 0.5 * d;
+    let skirt = lines * d;
+    let mut m = Mesh::default();
+    let gores = 40usize;
+    // (radius, height over the band's foot) from the band's foot to the vent.
+    let band = [(0.86 * r, 0.0), (0.88 * r, 0.12 * d)];
+    let gap = 0.045 * d;
+    let disk: Vec<(f32, f32)> = (0..=8)
+        .map(|k| {
+            let u = k as f32 / 8.0;
+            let phi = u * std::f32::consts::FRAC_PI_2 * 0.92;
+            (
+                r * phi.cos().max(0.07),
+                0.12 * d + gap + 0.3 * d * phi.sin(),
+            )
+        })
+        .collect();
+    let mut panel = |p: &[(f32, f32)], color: &dyn Fn(usize, usize) -> Vec4| {
+        for i in 0..p.len() - 1 {
+            for g in 0..gores {
+                let (a0, a1) = (
+                    g as f32 / gores as f32 * std::f32::consts::TAU,
+                    (g + 1) as f32 / gores as f32 * std::f32::consts::TAU,
+                );
+                let c = color(i, g);
+                let v =
+                    |(rr, y): (f32, f32), a: f32| Vec3::new(rr * a.cos(), skirt + y, rr * a.sin());
+                let (p00, p01, p10, p11) =
+                    (v(p[i], a0), v(p[i], a1), v(p[i + 1], a0), v(p[i + 1], a1));
+                let n = (p01 - p00).cross(p10 - p00).normalize_or(Vec3::Y);
+                let n = if n.dot(Vec3::new(p00.x, 0.0, p00.z)) < 0.0 && i > 0 {
+                    -n
+                } else {
+                    n
+                };
+                let base = m.vertices.len() as u32;
+                for q in [p00, p01, p11, p10] {
+                    m.vertices.push(Vertex::new(q, n, Vec2::ZERO).with_color(c));
+                }
+                m.indices
+                    .extend([base, base + 1, base + 2, base, base + 2, base + 3]);
+            }
+        }
+    };
+    panel(&band, &|_, g| if g % 8 < 4 { CANOPY_WHITE } else { ORANGE });
+    panel(&disk, &|i, g| {
+        if (g / 2 + i / 3) % 2 == 0 {
+            ORANGE
+        } else {
+            CANOPY_WHITE
+        }
+    });
+    let n_lines = 40;
+    for j in 0..n_lines {
+        let phi = j as f32 / n_lines as f32 * std::f32::consts::TAU;
+        let top = Vec3::new(0.86 * r * phi.cos(), skirt, 0.86 * r * phi.sin());
+        let len = top.length();
+        let mut line = cylinder(0.03, 0.02, len, 4).with_vertex_color(RISER);
+        line.transform(&Mat4::from_rotation_translation(
+            Quat::from_rotation_arc(Vec3::Y, top / len),
+            top * 0.5,
+        ));
+        m.merge(&line);
+    }
+    m
+}
+
 /// Draw the canopies of every parachute that opens, once.
 pub fn dress_canopies(
     mut commands: Commands,
@@ -539,8 +626,18 @@ pub fn dress_canopies(
         }
         for &slot in &opening {
             let c = rocket.design.parts[slot].parachute.as_ref().unwrap();
-            let (n, d, lines) = canopy_size(c.area_m2);
-            let mesh = meshes.add(canopy_mesh(d, lines));
+            let dgb = rocket.design.parts[slot].catalog == "msl:chute";
+            let (n, d, lines) = if dgb {
+                // One canopy, on lines about 1.7 of its diameters long.
+                (1, (4.0 * c.area_m2 / std::f32::consts::PI).sqrt(), 1.7)
+            } else {
+                canopy_size(c.area_m2)
+            };
+            let mesh = meshes.add(if dgb {
+                dgb_mesh(d, lines)
+            } else {
+                canopy_mesh(d, lines)
+            });
             let mut material = StandardMaterial::hex(0xffffff).with_roughness(0.85);
             material.double_sided = true;
             for k in 0..n {

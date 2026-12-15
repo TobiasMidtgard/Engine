@@ -103,17 +103,19 @@ pub fn follow(
                 )
             },
         );
-        // Open canopies are part of the picture too.
+        // Open canopies are part of the picture too, when the camera is far enough off to
+        // take them in (close up, the capsule under them is the picture).
+        let far = cams.iter().next().map_or(0.0, |c| c.1.distance as f32);
         let hi = rocket
             .parts
             .iter()
             .filter(|&&i| rocket.chutes[i].open > 0.0 && !rocket.chutes[i].cut)
             .filter_map(|&i| {
                 let p = &rocket.design.parts[i];
-                p.parachute.as_ref().map(|c| {
-                    p.position.y
-                        + 0.5 * p.length_m
-                        + crate::visual::canopy_reach(c.area_m2) * rocket.chutes[i].open
+                p.parachute.as_ref().and_then(|c| {
+                    let reach = crate::visual::part_canopy_reach(p, c.area_m2);
+                    (far > 1.4 * reach)
+                        .then(|| p.position.y + 0.5 * p.length_m + reach * rocket.chutes[i].open)
                 })
             })
             .fold(hi, f32::max);
@@ -193,8 +195,8 @@ pub fn haze_table(
     let Some(cam) = cams.iter().next() else {
         return;
     };
-    let center = earth_center(&space);
-    let height = (cam.translation - center).length() - 6_371_000.0;
+    let (center, radius) = home_body(&space);
+    let height = (cam.translation - center).length() - radius;
     let low = height < HAZE_TABLE_CEILING_M;
     if settings.aerial_table != low {
         settings.aerial_table = low;

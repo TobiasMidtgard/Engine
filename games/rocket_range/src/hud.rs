@@ -8,6 +8,7 @@ use engine_space::{SpaceClock, rails::OnRails};
 use engine_ui::{El, UiData};
 use engine_vehicles::VehicleTelemetry;
 use engine_vehicles::rocket::{AscentGuidance, LandingGuidance, LandingPhase, Rocket};
+use rocket_range::mars::{MarsLanding, MarsPhase};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase};
 use rocket_range::rendezvous::{CrewMission, CrewPhase, clock_text, ms27};
 
@@ -21,7 +22,7 @@ const PANEL: &str = r##"{
     {"text": "Altitude  {ship.alt_km:1} km", "style": {"font_size": 20, "color": "#ffffff"}},
     {"text": "Orbital speed  {ship.v_orbit:0} m/s   surface {ship.v_surface:0} m/s", "style": {"font_size": 16, "color": "#d0dae6"}},
     {"text": "Climb  {ship.climb:0} m/s   flight path {ship.gamma:1}°", "style": {"font_size": 16, "color": "#d0dae6"}},
-    {"text": "Apoapsis {ship.ap_km:1} km   periapsis {ship.pe_km:1} km", "style": {"font_size": 16, "color": "#ffd27f"}},
+    {"text": "{ship.apsides}", "style": {"font_size": 16, "color": "#ffd27f"}},
     {"text": "Mach {ship.mach:2}   q {ship.q_kpa:1} kPa (max {ship.max_q_kpa:1})   {ship.g:2} g", "style": {"font_size": 16, "color": "#d0dae6"}},
     {"text": "Throttle {ship.throttle:0} %   thrust {ship.thrust_mn:2} MN   TWR {ship.twr:2}", "style": {"font_size": 16, "color": "#d0dae6"}},
     {"text": "Mass {ship.mass_t:1} t   propellant {ship.prop_t:1} t", "style": {"font_size": 16, "color": "#d0dae6"}},
@@ -79,6 +80,7 @@ pub fn update(
         Option<&AscentGuidance>,
         Option<&LandingGuidance>,
         Has<OnRails>,
+        Option<&MarsLanding>,
     )>,
     gravity: Res<engine::world::Gravity>,
     bodies: Query<(&Transform, &engine::world::physics::Velocity)>,
@@ -86,7 +88,7 @@ pub fn update(
     let Some(ship) = range.shown().filter(|&e| ships.contains(e)).or(range.ship) else {
         return;
     };
-    let Ok((rocket, tel, controls, guidance, landing, railed)) = ships.get(ship) else {
+    let Ok((rocket, tel, controls, guidance, landing, railed, mars)) = ships.get(ship) else {
         return;
     };
     let rt = &rocket.telemetry;
@@ -107,12 +109,14 @@ pub fn update(
         .get(rocket.next_stage)
         .map_or("nothing left".to_string(), |s| s.name.clone());
     let phase = match (guidance, landing) {
+        _ if mars.is_some() => mars.map_or(String::new(), |m| capital(mars_phase(m.phase))),
         (_, Some(l)) => format!("Booster coming home: {}", landing_phase(l.phase)),
         (Some(g), _) => format!("Autopilot: {:?}", g.phase),
         _ if rocket.clamped => "On the pad. Space lights the engines.".into(),
         _ => "Manual".into(),
     };
     let t = landing.map_or(guidance.map_or(0.0, |g| g.elapsed_s), |l| l.elapsed_s);
+    let t = mars.map_or(t, |m| m.t);
     let set = |data: &mut UiData, k: &str, v: serde_json::Value| data.set(&format!("ship.{k}"), v);
     use serde_json::json;
     set(&mut data, "name", json!(rocket.design.name));
@@ -124,6 +128,23 @@ pub fn update(
     set(&mut data, "gamma", json!(gamma));
     set(&mut data, "ap_km", json!(apsis_km(tel.apoapsis_m)));
     set(&mut data, "pe_km", json!(apsis_km(tel.periapsis_m)));
+    // Coming in from another planet the path is open (MSL arrived at 6 km/s, on a hyperbola).
+    set(
+        &mut data,
+        "apsides",
+        json!(if !tel.apoapsis_m.is_finite() || tel.apoapsis_m > 1.0e11 {
+            format!(
+                "Escape path   periapsis {:.1} km",
+                apsis_km(tel.periapsis_m)
+            )
+        } else {
+            format!(
+                "Apoapsis {:.1} km   periapsis {:.1} km",
+                apsis_km(tel.apoapsis_m),
+                apsis_km(tel.periapsis_m)
+            )
+        }),
+    );
     set(&mut data, "mach", json!(rt.mach));
     set(&mut data, "q_kpa", json!(rt.q_pa / 1e3));
     set(&mut data, "max_q_kpa", json!(rt.max_q_pa / 1e3));
@@ -459,6 +480,78 @@ pub fn update_return(
             .checked_sub(4 - i)
             .and_then(|k| m.notes.get(k))
             .cloned()
+            .unwrap_or_default();
+        set(&mut data, &format!("log{i}"), line);
+    }
+}
+
+/// First letter capital.
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map_or(String::new(), |f| f.to_uppercase().chain(c).collect())
+}
+
+/// A Mars landing phase in plain words.
+fn mars_phase(p: MarsPhase) -> &'static str {
+    match p {
+        MarsPhase::Entry => "entry: steering on the aeroshell's lift",
+        MarsPhase::Straighten => "straighten up and fly right",
+        MarsPhase::Parachute => "under the parachute",
+        MarsPhase::Powered => "powered descent, eight engines",
+        MarsPhase::SkyCrane => "sky crane: the rover on its bridles",
+        MarsPhase::Flyaway => "descent stage flying away",
+        MarsPhase::Down => "the rover on the ground",
+    }
+}
+
+/// The right-hand panel on the Mars landing: where it is against Curiosity's own landing,
+/// and the last log lines.
+pub fn update_mars(mut data: ResMut<UiData>, landings: Query<&MarsLanding>) {
+    use rocket_range::mars::msl;
+    use serde_json::json;
+    let Some(m) = landings.iter().next() else {
+        return;
+    };
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    set(&mut data, "title", "Curiosity to Gale crater".into());
+    set(
+        &mut data,
+        "phase",
+        format!("EI+{:.0} s   {}", m.t, capital(mars_phase(m.phase))),
+    );
+    let next = match m.phase {
+        MarsPhase::Entry => format!("Peak so far {:.1} g (MSL {:.1})", m.peak_g, msl::PEAK_G),
+        MarsPhase::Straighten => format!(
+            "Parachute at {:.0} m/s (MSL at EI+{:.0} s)",
+            msl::CHUTE_SPEED_MPS,
+            msl::CHUTE_S
+        ),
+        MarsPhase::Parachute => format!(
+            "Backshell away {:.0} m over the ground (MSL at EI+{:.0} s)",
+            msl::BACKSHELL_AGL_M,
+            msl::BACKSHELL_S
+        ),
+        MarsPhase::Powered | MarsPhase::SkyCrane | MarsPhase::Flyaway => format!(
+            "Hydrazine burned {:.0} kg so far (MSL {:.0} kg in all)",
+            m.propellant_at_powered - m.log.last().map_or(0.0, |s| s.propellant_kg),
+            msl::PROPELLANT_USED_KG
+        ),
+        MarsPhase::Down => format!(
+            "Down at {:.2} m/s, {:.2} km from the target (MSL {:.2} m/s, {:.2} km)",
+            m.touchdown.0,
+            m.miss_m / 1e3,
+            msl::TOUCHDOWN_MPS,
+            msl::MISS_M / 1e3
+        ),
+    };
+    set(&mut data, "next", next);
+    let n = m.notes.len();
+    for i in 0..4 {
+        let line = n
+            .checked_sub(4 - i)
+            .and_then(|k| m.notes.get(k))
+            .map(|(t, s)| format!("EI+{t:.0} s  {s}"))
             .unwrap_or_default();
         set(&mut data, &format!("log{i}"), line);
     }

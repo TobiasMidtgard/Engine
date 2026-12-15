@@ -7,6 +7,7 @@
 
 pub mod crew_return;
 pub mod entry;
+pub mod mars;
 pub mod mission;
 pub mod recovery;
 pub mod rendezvous;
@@ -84,6 +85,8 @@ const SEA_COLUMN_COS: f64 = 0.866;
 #[derive(Resource, Clone)]
 pub struct SeaLevel {
     center: Arc<Mutex<(DVec3, f64)>>,
+    /// The body it is the level of, and how far over that body's datum it lies, m.
+    of: Arc<Mutex<(String, f64)>>,
 }
 
 impl Default for SeaLevel {
@@ -93,6 +96,17 @@ impl Default for SeaLevel {
                 DVec3::new(0.0, -6_371_000.0, 0.0),
                 6_371_000.0,
             ))),
+            of: Arc::new(Mutex::new(("Earth".into(), 0.0))),
+        }
+    }
+}
+
+impl SeaLevel {
+    /// Make it the level `height_m` over another body's datum (a Mars landing's plain, with
+    /// no terrain in the simulation).
+    pub fn set_body(&self, body: &str, height_m: f64) {
+        if let Ok(mut of) = self.of.lock() {
+            *of = (body.into(), height_m);
         }
     }
 }
@@ -213,10 +227,13 @@ pub fn water_only_near_the_ground(
 }
 
 fn track_sea_level(space: Option<Res<SpaceState>>, sea: Res<SeaLevel>) {
-    if let Some(earth) = space.as_ref().and_then(|s| s.body("Earth"))
+    let Some((name, lift)) = sea.of.lock().ok().map(|o| o.clone()) else {
+        return;
+    };
+    if let Some(body) = space.as_ref().and_then(|s| s.body(&name))
         && let Ok(mut c) = sea.center.lock()
     {
-        *c = (earth.world_position, earth.radius_m);
+        *c = (body.world_position, body.radius_m + lift);
     }
 }
 
