@@ -93,6 +93,15 @@ pub enum Aim {
     Gain { body: usize, dv: DVec3 },
 }
 
+impl Aim {
+    /// The body the burn is aimed against.
+    pub fn body(&self) -> usize {
+        match *self {
+            Aim::Lambert { body, .. } | Aim::Along { body, .. } | Aim::Gain { body, .. } => body,
+        }
+    }
+}
+
 /// When a burn stops.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Cutoff {

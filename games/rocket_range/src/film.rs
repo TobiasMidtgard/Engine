@@ -22,6 +22,7 @@ use engine::render::RenderPaused;
 use engine_space::SpaceClock;
 use engine_vehicles::rocket::{AscentGuidance, AscentPhase, LandingGuidance, LandingPhase, Rocket};
 use rocket_range::crew_return::{CrewReturn, ReturnPhase};
+use rocket_range::juno::{JunoAfterOrbit, JunoPhase, JunoTrip};
 use rocket_range::mars::MarsLanding;
 use rocket_range::mars_trip::{
     MarsAfterOrbit, MarsTrip, TripPhase, TripPlanets, atlas_ascent, msl_launch, ready_launcher,
@@ -59,6 +60,8 @@ pub struct Film {
     trip: bool,
     /// Frames since the Atlas was set on the pad.
     on_pad: u64,
+    /// Filming Juno's trip, the Cape to Jupiter orbit.
+    juno: bool,
 }
 
 /// One picture: when it is taken and where the camera stands.
@@ -175,6 +178,7 @@ impl Film {
         let home = args.iter().any(|a| a == "--film-return");
         let mars = args.iter().any(|a| a == "--film-mars");
         let trip = args.iter().any(|a| a == "--film-trip");
+        let juno = args.iter().any(|a| a == "--film-juno");
         let i = args.iter().position(|a| {
             a == "--film"
                 || a == "--film-moon"
@@ -183,11 +187,13 @@ impl Film {
                 || a == "--film-return"
                 || a == "--film-mars"
                 || a == "--film-trip"
+                || a == "--film-juno"
         })?;
         Some(Film {
             home,
             mars,
             trip,
+            juno,
             on_pad: 0,
             moon,
             landing,
@@ -217,7 +223,11 @@ impl Film {
         });
         time.set_max_delta(FLY_S + 0.5);
         app.world.resource_mut::<FixedTime>().set_max_steps(300);
-        if self.trip {
+        if self.juno {
+            app.world.resource_mut::<crate::Range>().pick = crate::JUNO_PICK;
+            app.insert_resource(self)
+                .add_systems(Update, run_juno.after(rocket_range::juno::warp_juno));
+        } else if self.trip {
             app.world.resource_mut::<crate::Range>().pick = crate::ATLAS_PICK;
             app.insert_resource(self)
                 .add_systems(Update, run_trip.after(rocket_range::mars_trip::warp_trip));
@@ -1871,6 +1881,305 @@ fn run_trip(
     film.waited += 1;
     if film.waited == MOON_SETTLE_FRAMES {
         shots.request(format!("{}/{}.png", film.dir, name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        view.map = false;
+        view.backdrop = None;
+        view.backdrop_ship = None;
+        view.fixed_at = None;
+    }
+}
+
+/// What a picture of Juno's trip is taken on.
+struct JunoSeen<'a> {
+    g: Option<&'a AscentGuidance>,
+    trip: Option<&'a JunoTrip>,
+    t: f64,
+    frames: u64,
+}
+
+impl JunoSeen<'_> {
+    fn flown(&self, s: f64) -> bool {
+        self.g.is_some_and(|g| g.elapsed_s >= s)
+    }
+
+    fn after(&self, what: &str) -> Option<f64> {
+        let g = self.g?;
+        g.event(what).map(|e| g.elapsed_s - e.sample.t)
+    }
+
+    fn since(&self, what: &str) -> Option<f64> {
+        self.trip.and_then(|m| m.since(what, self.t))
+    }
+
+    fn firing(&self, name: &str) -> Option<f64> {
+        let b = self.trip?.burn_progress().filter(|b| b.name == name)?;
+        (self.t >= b.ignite).then_some(self.t - b.ignite)
+    }
+
+    /// Seconds since the burn `name` ended.
+    fn after_burn(&self, name: &str) -> Option<f64> {
+        let m = self.trip?;
+        let b = m.burns.iter().find(|b| b.name == name)?;
+        Some(self.t - b.cutoff)
+    }
+
+    fn plan(&self) -> Option<rocket_range::juno::JunoPlan> {
+        self.trip.and_then(|m| m.plan)
+    }
+}
+
+struct JunoShot {
+    name: &'static str,
+    when: fn(&JunoSeen) -> bool,
+    view: fn(&mut RangeCamera, &mut ViewState),
+}
+
+fn juno_shots() -> Vec<JunoShot> {
+    const DAY: f64 = 86_400.0;
+    vec![
+        JunoShot {
+            name: "j01_atlas_551_on_the_pad",
+            when: |s| s.g.is_none() && s.frames >= 90,
+            view: |c, v| {
+                chase(c, v, 200.0, 0.0, 0.0);
+                v.fixed_at = Some(TRIP_PAD_EYE);
+            },
+        },
+        JunoShot {
+            name: "j02_liftoff",
+            when: |s| s.flown(4.0),
+            view: |c, v| {
+                chase(c, v, 200.0, 0.0, 0.0);
+                v.fixed_at = Some(TRIP_PAD_EYE);
+            },
+        },
+        JunoShot {
+            name: "j03_on_five_solids",
+            when: |s| s.flown(35.0),
+            view: |c, v| chase(c, v, 230.0, 2.0, -0.2),
+        },
+        JunoShot {
+            name: "j04_solids_away",
+            when: |s| s.after("stage 3").is_some_and(|a| a >= 1.5),
+            view: |c, v| chase(c, v, 150.0, 2.6, 0.3),
+        },
+        JunoShot {
+            name: "j05_fairing_away",
+            when: |s| s.after("stage 4").is_some_and(|a| a >= 1.2),
+            view: |c, v| chase(c, v, 40.0, 1.0, 0.25),
+        },
+        JunoShot {
+            name: "j06_centaur_over_earth",
+            when: |s| s.flown(420.0),
+            view: |c, v| chase(c, v, 45.0, 3.4, 0.45),
+        },
+        JunoShot {
+            name: "j07_parking_orbit",
+            when: |s| s.trip.is_some_and(|m| s.t > m.launch_t + 1_200.0),
+            view: |c, v| behind(c, v, "Earth", 40.0, 0.4, 0.15),
+        },
+        JunoShot {
+            name: "j08_burn_out_of_earth_orbit",
+            when: |s| s.firing("TMI").is_some_and(|f| f >= 240.0),
+            view: |c, v| chase(c, v, 45.0, 2.5, 0.22),
+        },
+        JunoShot {
+            name: "j09_spacecraft_separation",
+            when: |s| s.since("separation").is_some_and(|a| a >= 25.0),
+            view: |c, v| chase(c, v, 22.0, 1.0, 0.3),
+        },
+        JunoShot {
+            name: "j10_wings_unfolding",
+            when: |s| s.since("solar arrays out").is_some_and(|a| a >= 45.0),
+            view: |c, v| chase(c, v, 30.0, 0.7, 0.55),
+        },
+        JunoShot {
+            name: "j11_wings_out",
+            when: |s| s.since("solar arrays out").is_some_and(|a| a >= 3_600.0),
+            view: |c, v| behind(c, v, "Earth", 34.0, 0.3, 0.2),
+        },
+        JunoShot {
+            name: "j12_deep_space_burn",
+            when: |s| s.firing("DSM-1").is_some_and(|f| f >= 600.0),
+            view: |c, v| chase(c, v, 30.0, 2.4, 0.35),
+        },
+        JunoShot {
+            name: "j13_beyond_mars_orbit",
+            when: |s| s.after_burn("DSM-2").is_some_and(|a| a >= 10.0 * DAY),
+            view: |c, v| behind(c, v, "Sun", 30.0, 2.6, 0.3),
+        },
+        JunoShot {
+            name: "j14_earth_ahead",
+            when: |s| s.plan().is_some_and(|p| s.t > p.flyby_t - 10.0 * 3_600.0),
+            view: |c, v| behind(c, v, "Earth", 30.0, 0.15, 0.1),
+        },
+        JunoShot {
+            name: "j15_earth_flyby",
+            when: |s| s.plan().is_some_and(|p| s.t > p.flyby_t - 300.0),
+            view: |c, v| behind(c, v, "Earth", 36.0, 0.5, 0.25),
+        },
+        JunoShot {
+            name: "j16_leaving_earth",
+            when: |s| s.plan().is_some_and(|p| s.t > p.flyby_t + 8.0 * 3_600.0),
+            view: |c, v| behind(c, v, "Earth", 30.0, 0.2, 0.12),
+        },
+        JunoShot {
+            name: "j17_cruise_to_jupiter",
+            when: |s| {
+                s.trip
+                    .is_some_and(|m| s.t > m.launch_t + 3.5 * 365.25 * DAY)
+            },
+            view: |c, v| behind(c, v, "Sun", 30.0, 2.4, 0.3),
+        },
+        JunoShot {
+            name: "j18_jupiter_ahead",
+            when: |s| s.plan().is_some_and(|p| s.t > p.pj0_t - 4.0 * DAY),
+            view: |c, v| behind(c, v, "Jupiter", 30.0, 0.15, 0.08),
+        },
+        JunoShot {
+            name: "j19_over_the_north_pole",
+            when: |s| s.plan().is_some_and(|p| s.t > p.pj0_t - 2.0 * 3_600.0),
+            view: |c, v| behind(c, v, "Jupiter", 32.0, 0.4, 0.2),
+        },
+        JunoShot {
+            name: "j20_orbit_insertion",
+            when: |s| s.firing("JOI").is_some_and(|f| f >= 900.0),
+            view: |c, v| behind(c, v, "Jupiter", 30.0, 0.9, 0.25),
+        },
+        JunoShot {
+            name: "j21_in_orbit",
+            when: |s| s.since("in orbit").is_some_and(|a| a >= 3.0 * 3_600.0),
+            view: |c, v| behind(c, v, "Jupiter", 30.0, 0.2, 0.1),
+        },
+        JunoShot {
+            name: "j22_apojove",
+            when: |s| s.since("in orbit").is_some_and(|a| a >= 26.0 * DAY),
+            view: |c, v| behind(c, v, "Jupiter", 30.0, 0.1, 0.05),
+        },
+        JunoShot {
+            name: "j23_perijove_1",
+            when: |s| {
+                s.trip.is_some_and(|m| {
+                    m.orbit.is_some_and(|o| {
+                        m.since("in orbit", s.t)
+                            .is_some_and(|a| a >= o.period_days * DAY - 1_800.0)
+                    })
+                })
+            },
+            view: |c, v| behind(c, v, "Jupiter", 34.0, 0.6, 0.3),
+        },
+    ]
+}
+
+/// Juno's film: the clock to its launch, the Atlas V 551 on the pad, then the trip's
+/// pictures to perijove 1.
+#[allow(clippy::too_many_arguments)]
+fn run_juno(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    guidance: Query<&AscentGuidance>,
+    trips: Query<&JunoTrip>,
+    bodies: Query<&Transform, With<Rocket>>,
+    all: Query<Entity, With<Rocket>>,
+    planets: Option<Res<TripPlanets>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+    mut azimuth: Local<Option<f32>>,
+) {
+    film.frames += 1;
+    if film.frames > 6_000_000 {
+        exit.write(AppExit::Success);
+        return;
+    }
+    let launch = rocket_range::juno::launch_t();
+    if azimuth.is_none() {
+        let Some((_, az, _)) = planets.as_deref().and_then(rocket_range::juno::juno_launch) else {
+            return;
+        };
+        *azimuth = Some(az);
+    }
+    let az = azimuth.unwrap_or(90.0);
+    if !film.windowed {
+        for e in &all {
+            commands.entity(e).despawn();
+        }
+        clock.seconds = launch - 10.0;
+        clock.warp = 1.0;
+        commands.queue(|world: &mut World| {
+            engine_space::travel_home(world, 0.05);
+        });
+        let ship = crate::spawn_ship(&mut commands, &range);
+        range.ship = Some(ship);
+        film.windowed = true;
+        return;
+    }
+    let Some(ship) = range.ship.filter(|s| bodies.contains(*s)) else {
+        return;
+    };
+    film.on_pad += 1;
+    let list = juno_shots();
+    if guidance
+        .get(ship)
+        .is_ok_and(|g| g.phase == AscentPhase::Failed)
+        || trips.get(ship).is_ok_and(|m| m.phase == JunoPhase::Failed)
+    {
+        engine::core::log::warn!("film: the trip failed");
+        exit.write(AppExit::Success);
+        return;
+    }
+    if film.shot >= 1 && !film.launched {
+        film.launched = true;
+        commands.entity(ship).insert((
+            rocket_range::juno::juno_ascent(az),
+            JunoAfterOrbit { launch_t: launch },
+        ));
+    }
+    let Some(shot) = list.get(film.shot) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    let seen = JunoSeen {
+        g: guidance.get(ship).ok().filter(|_| film.launched),
+        trip: trips.get(ship).ok(),
+        t: clock.seconds,
+        frames: film.on_pad,
+    };
+    let due = (shot.when)(&seen);
+    if film.frames.is_multiple_of(20_000) {
+        let phase = trips.get(ship).map(|m| m.phase).ok();
+        engine::core::log::info!("film: Juno {phase:?}, next picture {}", shot.name);
+    }
+    time.set_source(TimeSource::Manual {
+        step_secs: if due || !film.launched {
+            SETTLE_S
+        } else {
+            1.0 / 60.0
+        },
+    });
+    if !due {
+        if film.launched {
+            commands.insert_resource(RenderPaused);
+        }
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    clock.warp = 1.0;
+    if film.waited == 0 {
+        for mut c in &mut cams {
+            (shot.view)(&mut c, &mut view);
+        }
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, shot.name));
     }
     if film.waited >= MOON_SETTLE_FRAMES + 2 {
         film.waited = 0;

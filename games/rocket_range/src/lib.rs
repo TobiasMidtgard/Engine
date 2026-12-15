@@ -7,6 +7,7 @@
 
 pub mod crew_return;
 pub mod entry;
+pub mod juno;
 pub mod mars;
 pub mod mars_trip;
 pub mod mission;
