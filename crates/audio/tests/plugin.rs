@@ -5850,3 +5850,59 @@ fn a_neighbour_limewashing_near_is_heard_at_the_bucket_and_the_wall_and_a_far_on
         ["limewash.set_down", "limewash.brush", "limewash.dip"]
     );
 }
+
+#[test]
+fn a_market_sale_near_is_heard_as_its_ware_handed_over_and_a_far_one_not() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(2.0, 0.0, -3.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -300.0)).id();
+    let buyer = app.world.spawn(Transform::from_xyz(1.0, 0.0, -2.0)).id();
+    app.update();
+    // A hand_over with no sale known is not a market's.
+    app.world.write_message(AnimationTrigger {
+        entity: near,
+        name: "hand_over".into(),
+    });
+    let mut heard = Vec::new();
+    app.update();
+    heard.extend(
+        app.world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name.starts_with("market.hand"))
+            .map(|c| c.name.clone()),
+    );
+    for holder in [near, far] {
+        app.world.write_message(StoryEvent {
+            kind: "bought".into(),
+            actor: Some(buyer),
+            target: Some(holder),
+            item: "eggs".into(),
+            place: "market".into(),
+            amount: 2.0,
+        });
+    }
+    for k in 0..3 {
+        if k == 1 {
+            for holder in [near, far] {
+                app.world.write_message(AnimationTrigger {
+                    entity: holder,
+                    name: "hand_over".into(),
+                });
+            }
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("market.hand"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(heard, ["market.hand.eggs"]);
+}

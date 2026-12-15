@@ -18,6 +18,13 @@
 //! * **Shutting** (trigger `close_shutter`, 1.4 s): the pent let down, the board swung up
 //!   creaking and shut against the frame with a bang, and the bar dropped across.
 //!
+//! * **A market stall's sale** (trigger `hand_over` on the stallholder, with the market's story
+//!   event `bought` naming the ware, the stallholder its target): the piece picked off the
+//!   trestle, wrapped as its ware is and handed across; the market heard the pennies already
+//!   (`market.rs`). The market sells eggs (bedded in straw, the shells clicking), nails (a twist
+//!   of them chinking in a paper), ale (the jug knocked down, the ale slopping), firewood (a
+//!   bundle's sticks clattering) and herbs (as greens) besides the shops' wares.
+//!
 //! The ware is the shop's (story events `shop_open`, `shop_shut`, `browse` and `buy` name it);
 //! the board's count follows the animation's, so `take_in` goes to whichever it is.
 //!
@@ -56,6 +63,11 @@ pub const LAID_S: f32 = 1.05;
 /// Serving: the piece picked up, then handed over, s in (Animation's `BOARD_PIECE_HELD`).
 pub const PICKED_S: f32 = 0.95;
 pub const HANDED_S: f32 = 2.7;
+/// A market sale: the piece lifted off the trestle, wrapped from, and in the buyer's hands, s
+/// into `hand_over` (Animation's `WARE_HELD`).
+pub const HAND_PICKED_S: f32 = 0.42;
+pub const HAND_WRAP_S: f32 = 0.55;
+pub const HAND_S: f32 = 1.3;
 /// The pennies go into the keeper's palm this long after the ware is handed, s.
 const PAID_AFTER_S: f32 = 0.35;
 /// The board holds this many pieces at most (Animation's).
@@ -94,10 +106,14 @@ pub enum Goods {
     Meat,
     Greens,
     Baskets,
+    Eggs,
+    Nails,
+    Ale,
+    Firewood,
 }
 
 impl Goods {
-    pub const ALL: [Goods; 10] = [
+    pub const ALL: [Goods; 14] = [
         Goods::Bread,
         Goods::Cloth,
         Goods::Candles,
@@ -108,6 +124,10 @@ impl Goods {
         Goods::Meat,
         Goods::Greens,
         Goods::Baskets,
+        Goods::Eggs,
+        Goods::Nails,
+        Goods::Ale,
+        Goods::Firewood,
     ];
 
     /// From a story event's item.
@@ -123,7 +143,20 @@ impl Goods {
             "meat" => Goods::Meat,
             "greens" => Goods::Greens,
             "baskets" => Goods::Baskets,
+            "eggs" => Goods::Eggs,
+            "nails" => Goods::Nails,
+            "ale" => Goods::Ale,
+            "firewood" => Goods::Firewood,
             _ => return None,
+        })
+    }
+
+    /// From a market stall's ware (the NPC AI's `market::ware`): herbs as greens, a stall of
+    /// this and that as a parcel in cloth.
+    pub fn of_market(ware: &str) -> Goods {
+        Goods::of(ware).unwrap_or(match ware {
+            "herbs" => Goods::Greens,
+            _ => Goods::Cloth,
         })
     }
 
@@ -139,13 +172,18 @@ impl Goods {
             Goods::Meat => "meat",
             Goods::Greens => "greens",
             Goods::Baskets => "baskets",
+            Goods::Eggs => "eggs",
+            Goods::Nails => "nails",
+            Goods::Ale => "ale",
+            Goods::Firewood => "firewood",
         }
     }
 
     /// The pennies it costs, counted out.
     pub fn pennies(self) -> f32 {
         match self {
-            Goods::Bread => 1.0,
+            Goods::Bread | Goods::Eggs | Goods::Firewood => 1.0,
+            Goods::Nails | Goods::Ale => 2.0,
             Goods::Greens | Goods::Fish | Goods::Candles | Goods::Cheese => 2.0,
             Goods::Meat | Goods::Pots | Goods::Baskets => 3.0,
             Goods::Cloth => 5.0,
@@ -162,6 +200,8 @@ pub enum Front {
     Lay(Goods),
     Take(Goods),
     Serve(Goods),
+    /// A market stallholder's sale handed across the trestle.
+    Hand(Goods),
     /// The pennies for a sale, this many.
     Paid(f32),
 }
@@ -174,6 +214,7 @@ impl Front {
             Front::Lay(g) => format!("shop.lay.{}", g.name()),
             Front::Take(g) => format!("shop.take.{}", g.name()),
             Front::Serve(g) => format!("shop.serve.{}", g.name()),
+            Front::Hand(g) => format!("market.hand.{}", g.name()),
             Front::Paid(_) => "shop.paid".into(),
         }
     }
@@ -183,14 +224,14 @@ impl Front {
         match self {
             Front::Open | Front::Shut => SHUTTER_M,
             Front::Lay(_) | Front::Take(_) => LAY_M,
-            Front::Serve(_) | Front::Paid(_) => SERVE_M,
+            Front::Serve(_) | Front::Hand(_) | Front::Paid(_) => SERVE_M,
         }
     }
 
     fn gain_db(self) -> f32 {
         match self {
             Front::Open | Front::Shut => 1.0,
-            Front::Serve(_) => 4.0,
+            Front::Serve(_) | Front::Hand(_) => 4.0,
             Front::Take(_) => 2.0,
             _ => 0.0,
         }
@@ -410,8 +451,8 @@ fn wicker(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
 }
 
 /// A wet weight slapped onto the wood: fish, meat.
-fn slap(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, heavy: bool) {
-    let amp = if heavy { 1.2 } else { 0.8 };
+fn slap(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, heavy: bool, amp: f32) {
+    let amp = amp * if heavy { 1.2 } else { 0.8 };
     if rec.take(f, "flesh", at, 0.05 * amp, 0.35) {
         return;
     }
@@ -503,10 +544,104 @@ fn ware_down(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, goods: Goods, at: f3
         Goods::Pots => clink(f, rng, rec, at, 3, amp),
         Goods::Shoes => shoes(f, rng, at, amp),
         Goods::Cheese => soft(f, rng, rec, at, 1.1 * amp),
-        Goods::Fish => slap(f, rng, rec, at, false),
-        Goods::Meat => slap(f, rng, rec, at, true),
+        Goods::Fish => slap(f, rng, rec, at, false, amp),
+        Goods::Meat => slap(f, rng, rec, at, true, amp),
         Goods::Greens => greens(f, rng, rec, at, amp),
         Goods::Baskets => wicker(f, rng, rec, at, amp),
+        Goods::Eggs => eggs(f, rng, rec, at, amp),
+        Goods::Nails => nails(f, rng, at, amp),
+        Goods::Ale => ale(f, rng, rec, at, amp),
+        Goods::Firewood => sticks(f, rng, at, amp),
+    }
+}
+
+/// Eggs in their straw: a soft bed down, and the shells clicking against each other.
+fn eggs(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
+    soft(f, rng, rec, at, 0.3 * amp);
+    let fs = f.fs;
+    for k in 0..3 {
+        f.strike(
+            at + 0.03 + k as f32 * rng.range(0.05, 0.11),
+            0.0003,
+            rng.range(0.02, 0.04) * amp,
+            modes(
+                fs,
+                rng.range(2_600.0, 3_600.0),
+                &[(1.0, 0.008, 1.0), (2.3, 0.005, 0.4)],
+            ),
+        );
+    }
+}
+
+/// A twist of nails: iron chinking on iron.
+fn nails(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
+    let fs = f.fs;
+    for _ in 0..7 {
+        f.strike(
+            at + rng.range(0.0, 0.12),
+            0.0003,
+            rng.range(0.02, 0.05) * amp,
+            modes(
+                fs,
+                rng.range(3_000.0, 5_200.0),
+                &[(1.0, 0.04, 1.0), (2.6, 0.025, 0.5), (4.9, 0.015, 0.3)],
+            ),
+        );
+    }
+    tap(f, rng, at, 0.15 * amp);
+}
+
+/// A jug of ale knocked down on the wood, the ale slopping in it.
+fn ale(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
+    let fs = f.fs;
+    f.strike(
+        at,
+        0.002,
+        0.22 * amp,
+        modes(
+            fs,
+            rng.range(420.0, 560.0),
+            &[(1.0, 0.07, 1.0), (2.2, 0.04, 0.4), (3.7, 0.025, 0.2)],
+        ),
+    );
+    tap(f, rng, at, 0.25 * amp);
+    if !rec.take(f, "bucket_slosh", at + 0.02, 0.012 * amp, 0.4) {
+        let b = f.burst(
+            at + 0.02,
+            0.35,
+            Biquad::bandpass(fs, rng.range(450.0, 700.0), 1.2),
+            0.04 * amp,
+            0.03,
+        );
+        b.grains = 0.85;
+        b.wobble = 8.0;
+    }
+}
+
+/// A bundle of firewood: a dull thump and the sticks clattering on each other.
+fn sticks(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
+    let fs = f.fs;
+    f.strike(
+        at,
+        0.004,
+        0.5 * amp,
+        modes(
+            fs,
+            rng.range(150.0, 210.0),
+            &[(1.0, 0.05, 1.0), (2.1, 0.03, 0.4)],
+        ),
+    );
+    for _ in 0..5 {
+        f.strike(
+            at + rng.range(0.01, 0.15),
+            0.001,
+            rng.range(0.08, 0.16) * amp,
+            modes(
+                fs,
+                rng.range(500.0, 900.0),
+                &[(1.0, 0.03, 1.0), (2.5, 0.018, 0.4), (4.2, 0.01, 0.2)],
+            ),
+        );
     }
 }
 
@@ -563,33 +698,25 @@ pub(crate) fn shop_sound(
             // ... wrapped as its ware is ...
             let wrap_at = PICKED_S + 0.35;
             let wrap_len = HANDED_S - wrap_at - 0.15;
-            match g {
-                // Bread handed bare, fish and meat in a cloth.
-                Goods::Bread | Goods::Baskets => {}
-                Goods::Cloth | Goods::Fish | Goods::Meat | Goods::Cheese => {
-                    cloth(&mut f, &mut rng, &mut rec, wrap_at, wrap_len, 0.8);
-                }
-                Goods::Pots => {
-                    // Bedded in straw.
-                    let fs = f.fs;
-                    if !rec.take(&mut f, "straw", wrap_at, 0.03, wrap_len) {
-                        let b = f.burst(
-                            wrap_at,
-                            wrap_len,
-                            Biquad::bandpass(fs, 4_000.0, 0.7),
-                            0.035,
-                            0.1,
-                        );
-                        b.grains = 0.85;
-                    }
-                }
-                Goods::Candles | Goods::Shoes | Goods::Greens => {
-                    wrap(&mut f, &mut rng, &mut rec, wrap_at, wrap_len);
-                }
-            }
+            wrap_ware(&mut f, &mut rng, &mut rec, g, wrap_at, wrap_len);
             // ... and handed over the board.
             cloth(&mut f, &mut rng, &mut rec, HANDED_S - 0.05, 0.2, 0.5);
             HANDED_S + 0.4
+        }
+        Front::Hand(g) => {
+            // Picked off the trestle, wrapped, handed across.
+            slide(&mut f, &mut rng, HAND_PICKED_S - 0.1, 0.15);
+            ware_down(&mut f, &mut rng, &mut rec, g, HAND_PICKED_S + 0.03, 0.35);
+            wrap_ware(
+                &mut f,
+                &mut rng,
+                &mut rec,
+                g,
+                HAND_WRAP_S,
+                HAND_S - HAND_WRAP_S - 0.15,
+            );
+            cloth(&mut f, &mut rng, &mut rec, HAND_S - 0.05, 0.2, 0.35);
+            HAND_S + 0.4
         }
         Front::Paid(n) => {
             let coins =
@@ -599,6 +726,34 @@ pub(crate) fn shop_sound(
     };
     f.last(len + 0.1);
     (f, len)
+}
+
+/// A ware wrapped or tied as it is for the buyer, from `wrap_at` for `wrap_len` (s).
+fn wrap_ware(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, g: Goods, wrap_at: f32, wrap_len: f32) {
+    match g {
+        // Bread handed bare, fish and meat in a cloth, a jug or a bundle as it is.
+        Goods::Bread | Goods::Baskets | Goods::Ale | Goods::Firewood => {}
+        Goods::Cloth | Goods::Fish | Goods::Meat | Goods::Cheese => {
+            cloth(f, rng, rec, wrap_at, wrap_len, 0.8);
+        }
+        Goods::Pots | Goods::Eggs => {
+            // Bedded in straw.
+            let fs = f.fs;
+            if !rec.take(f, "straw", wrap_at, 0.03, wrap_len) {
+                let b = f.burst(
+                    wrap_at,
+                    wrap_len,
+                    Biquad::bandpass(fs, 4_000.0, 0.7),
+                    0.035,
+                    0.1,
+                );
+                b.grains = 0.85;
+            }
+        }
+        Goods::Candles | Goods::Shoes | Goods::Greens | Goods::Nails => {
+            wrap(f, rng, rec, wrap_at, wrap_len);
+        }
+    }
 }
 
 /// A shop's board, as the animation has it.
@@ -612,6 +767,8 @@ struct Board {
 #[derive(Resource, Default)]
 pub struct ShopFronts {
     boards: HashMap<Entity, Board>,
+    /// Market stallholders and what they sell (from the market's `bought`).
+    stalls: HashMap<Entity, Goods>,
     played: u64,
 }
 
@@ -638,6 +795,13 @@ pub(crate) fn shop_sounds(
     let mut moments: Vec<(DVec3, Front, f32)> = Vec::new();
     // What each shop sells, and its takings.
     for s in stories.read() {
+        if s.kind == "bought" {
+            // A market sale: what the stall sells, for its `hand_over`.
+            if let Some(k) = s.target {
+                st.stalls.insert(k, Goods::of_market(&s.item));
+            }
+            continue;
+        }
         let Some(goods) = Goods::of(&s.item) else {
             continue;
         };
@@ -667,6 +831,12 @@ pub(crate) fn shop_sounds(
     }
     for t in triggers.read() {
         let name = t.name.as_str();
+        if name == "hand_over" {
+            if let (Some(&g), Some(p)) = (st.stalls.get(&t.entity), at(Some(t.entity))) {
+                moments.push((p + DVec3::Y * 0.9, Front::Hand(g), 0.0));
+            }
+            continue;
+        }
         if !matches!(
             name,
             "open_shutter" | "close_shutter" | "lay_out" | "serve_board" | "take_in"
@@ -710,6 +880,7 @@ pub(crate) fn shop_sounds(
         }
     }
     st.boards.retain(|e, _| places.contains(*e));
+    st.stalls.retain(|e, _| places.contains(*e));
     if !audio.is_running() || !settings.shops {
         return;
     }
@@ -775,7 +946,12 @@ mod tests {
     fn every_moment_is_heard_and_none_clip() {
         let mut all = vec![Front::Open, Front::Shut, Front::Paid(3.0)];
         for g in Goods::ALL {
-            all.extend([Front::Lay(g), Front::Take(g), Front::Serve(g)]);
+            all.extend([
+                Front::Lay(g),
+                Front::Take(g),
+                Front::Serve(g),
+                Front::Hand(g),
+            ]);
         }
         for front in all {
             let buf = render(front);
