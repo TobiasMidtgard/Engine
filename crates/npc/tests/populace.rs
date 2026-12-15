@@ -1514,3 +1514,59 @@ fn on_a_frosty_evening_nobody_sits_out() {
     assert!(told(&app, "sit_out").is_empty(), "nobody out in the frost");
     assert!(app.world.resource::<Evenings>().sitters.is_empty());
 }
+
+#[test]
+fn after_a_snowfall_the_households_sweep_their_fronts_and_the_ways_are_trodden() {
+    use engine_npc::snow::{Snow, snow_at};
+    use engine_world::SurfaceLayers;
+    // A still, frosty morning after a night's snow, 12 cm on the decks.
+    let (mut app, folk) = frosty(9.2, 4);
+    let mut layers = SurfaceLayers::default();
+    for c in layers.grid.data.iter_mut() {
+        c.snow_m = 0.12;
+    }
+    app.insert_resource(layers);
+    app.world
+        .resource_mut::<engine_npc::chores::Chores>()
+        .in_100 = Some(0);
+    let mut sweeping = 0usize;
+    let mut through = None;
+    for _ in 0..(4 * 240) {
+        seconds(&mut app, 0.25);
+        through = through.or(inside_a_piece(&app, &folk));
+        let s = app.world.resource::<Snow>();
+        sweeping = sweeping.max(
+            s.clearing
+                .iter()
+                .filter(|c| {
+                    c.since.is_some()
+                        && app
+                            .world
+                            .get::<engine_world::animation::AnimationParams>(c.who)
+                            .is_some_and(|a| a.get("sweep") == 1.0 && a.get("broom") == 1.0)
+                })
+                .count(),
+        );
+    }
+    let cleared = told(&app, "snow_cleared");
+    assert!(sweeping >= 1, "out with the broom");
+    assert!(!cleared.is_empty(), "a front cleared");
+    // Its way out: swept down to the boards.
+    let layers = app.world.resource::<SurfaceLayers>();
+    let yards = &app.world.resource::<engine_npc::chores::Chores>().yards;
+    let home = &cleared[0].place;
+    let y = yards.get(home).copied().flatten().expect("its yard");
+    let swept = (0..4)
+        .filter(|k| snow_at(layers, y.door + y.out * (0.2 + *k as f64 * 0.8)) < 0.02)
+        .count();
+    assert!(swept >= 3, "the way out swept: {swept}");
+    // Where people walked, the snow is packed down.
+    let trodden = layers
+        .grid
+        .data
+        .iter()
+        .filter(|c| c.snow_m < 0.1 && c.snow_m > 0.0)
+        .count();
+    assert!(trodden >= 20, "trodden ways: {trodden}");
+    assert_eq!(through, None, "walked through a piece");
+}

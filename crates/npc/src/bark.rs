@@ -235,6 +235,12 @@ pub enum BarkLine {
     FreshFish,
     /// One on the quay throwing a line to a boat coming in: "Line coming!"
     Line,
+    /// Out in the snow: "Snowed in again!"
+    SnowDay,
+    /// Children round their snowman: "Look at him!"
+    Snowman,
+    /// A snowball that hit: "Got you!"
+    Snowball,
 }
 
 impl BarkLine {
@@ -345,6 +351,9 @@ impl BarkLine {
             BarkLine::Bitter => "bitter",
             BarkLine::FreshFish => "fresh_fish",
             BarkLine::Line => "line",
+            BarkLine::SnowDay => "snow_day",
+            BarkLine::Snowman => "snowman",
+            BarkLine::Snowball => "snowball",
         }
     }
 }
@@ -797,6 +806,24 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "Winters were colder then. Proper cold.",
             "There used to be a fine old oak where the well is.",
             "Nobody mends a net like old Hartley did.",
+        ],
+        SnowDay => &[
+            "Snowed in again!",
+            "Look at it, a foot deep!",
+            "Best get the door clear.",
+            "Mind your step, it's thick out here.",
+        ],
+        Snowman => &[
+            "Look at him!",
+            "He wants a hat!",
+            "Best snowman in the street!",
+            "He's taller than you!",
+        ],
+        Snowball => &[
+            "Got you!",
+            "Ha! Right on the nose!",
+            "Take that!",
+            "Ha! Too slow!",
         ],
         Line => &[
             "Line coming!",

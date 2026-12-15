@@ -78,6 +78,7 @@ pub mod shops;
 pub mod showers;
 pub mod skills;
 pub mod smoke;
+pub mod snow;
 pub mod social;
 pub mod sounder;
 pub mod squad;
@@ -211,6 +212,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<daybench::Daybench>()
             .init_resource::<cold::Cold>()
             .init_resource::<catch::Catch>()
+            .init_resource::<snow::Snow>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()
