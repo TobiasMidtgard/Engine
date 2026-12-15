@@ -336,6 +336,7 @@ fn all_files() -> impl Iterator<Item = &'static TakeFile> {
         .chain(crate::afield::takes().iter())
         .chain(crate::tending::takes().iter())
         .chain(crate::outcast::takes().iter())
+        .chain(crate::trifles::takes().iter())
 }
 
 /// Asks for every recording these sounds use, so they are in memory before the first click.

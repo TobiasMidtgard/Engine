@@ -106,6 +106,7 @@ pub mod trades;
 pub mod traffic;
 pub mod traps;
 pub mod traversal;
+pub mod trifles;
 pub mod troubles;
 pub mod underground;
 pub mod vehicle;
@@ -229,6 +230,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<afield::Afielders>()
             .init_resource::<outcast::Outcasts>()
             .init_resource::<tending::Tendings>()
+            .init_resource::<trifles::Trifles>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -413,6 +415,7 @@ impl Plugin for AudioPlugin {
                         afield::afield_sounds,
                         outcast::outcast_sounds,
                         tending::tend_sounds,
+                        trifles::trifle_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -775,6 +778,9 @@ pub struct AudioSettings {
     /// Hurts tended and gear worn: wounds dressed and splinted, a healer's hands, gear
     /// battered, broken and mended at the anvil, the whetstone or with a kit (`tending.rs`).
     pub tending: bool,
+    /// Small story moments: a letter's seal cracked and the sheet opened, a book read, a horse
+    /// bought, food gone off, loaded dice noticed, an errand searched in vain (`trifles.rs`).
+    pub trifles: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -898,6 +904,7 @@ impl Default for AudioSettings {
             afield: true,
             outcast: true,
             tending: true,
+            trifles: true,
             pours: true,
             shots: true,
             combat: true,

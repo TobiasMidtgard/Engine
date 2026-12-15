@@ -7047,3 +7047,125 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/PrimeJunt/sounds/135627/"
 author = "PrimeJunt"
 
+
+# Trifles (wax_seal): A single crisp twig snap.
+[[file]]
+path = "audio/foley/trifles/alegemaate_wax_seal_364699.ogg"
+url = "https://cdn.freesound.org/previews/364/364699_2531187-hq.ogg"
+sha256 = "0851c4d50d533a25effca29079116040ceada321a1005740a74c186762f48fcc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/alegemaate/sounds/364699/"
+author = "alegemaate"
+# Trifles (wax_seal): Small twigs snapping.
+[[file]]
+path = "audio/foley/trifles/giddster_wax_seal_437360.ogg"
+url = "https://cdn.freesound.org/previews/437/437360_1738686-hq.ogg"
+sha256 = "1f07313eb0c85a50dd109e0341df4db0175f7be2d98a8f7484e3cadb0d77c385"
+license = "CC0-1.0"
+source = "https://freesound.org/people/giddster/sounds/437360/"
+author = "giddster"
+# Trifles (wax_seal): Prawn crackers crunched close, brittle cracks.
+[[file]]
+path = "audio/foley/trifles/inspectorj_wax_seal_333818.ogg"
+url = "https://cdn.freesound.org/previews/333/333818_5121236-hq.ogg"
+sha256 = "ebc20dbacfadbfb03ed096b881b1c0592d7016b7c8869af047c1b4193eefe6c9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/333818/"
+author = "InspectorJ"
+# Trifles (wax_seal): A chocolate bar broken.
+[[file]]
+path = "audio/foley/trifles/orginaljun_wax_seal_151672.ogg"
+url = "https://cdn.freesound.org/previews/151/151672_2635357-hq.ogg"
+sha256 = "161a0e3d7038a77fd59d9339fc850b559f8fef7584291879f001b0dfa3ae6841"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/orginaljun/sounds/151672/"
+author = "orginaljun"
+# Trifles (letter_unfold): Tri-folded letter pages unfolded.
+[[file]]
+path = "audio/foley/trifles/achase4u_letter_unfold_341805.ogg"
+url = "https://cdn.freesound.org/previews/341/341805_2760016-hq.ogg"
+sha256 = "cecd5c65b59a8ae7823bc83f956bbf8f0f44ff8b33c80c2766f4ed29e76838f0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/achase4u/sounds/341805/"
+author = "achase4u"
+# Trifles (letter_unfold): Paper unfolded quickly, a sharp crinkle.
+[[file]]
+path = "audio/foley/trifles/coolernow123_letter_unfold_547980.ogg"
+url = "https://cdn.freesound.org/previews/547/547980_2891553-hq.ogg"
+sha256 = "4d85a47d0a89b48b50de92976bd86e028ffebae81ea7f2d06da74dad91891f19"
+license = "CC0-1.0"
+source = "https://freesound.org/people/coolernow123/sounds/547980/"
+author = "coolernow123"
+# Trifles (letter_unfold): A roll of paper unfurled.
+[[file]]
+path = "audio/foley/trifles/forgetfulgardener_letter_unfold_522185.ogg"
+url = "https://cdn.freesound.org/previews/522/522185_9088543-hq.ogg"
+sha256 = "cb92138be7fdd11cdce462c9743a7017e6b2dd8c3284dd85526c7ee50fdce4f6"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ForgetfulGardener/sounds/522185/"
+author = "ForgetfulGardener"
+# Trifles (disgust_m): A man's 'ew' at a sour taste.
+[[file]]
+path = "audio/foley/trifles/daalvinz_disgust_m_394228.ogg"
+url = "https://cdn.freesound.org/previews/394/394228_1847127-hq.ogg"
+sha256 = "19fce56925357f7cd69e1eb5fe1c95e89c4d3667044ec77bde91daa55151108d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/daalvinz/sounds/394228/"
+author = "daalvinz"
+# Trifles (disgust_m): A man's quiet 'ugh' of disgust.
+[[file]]
+path = "audio/foley/trifles/brookmorgan_disgust_m_189565.ogg"
+url = "https://cdn.freesound.org/previews/189/189565_3527874-hq.ogg"
+sha256 = "0c7b8dff79e279957c308f864cb79960fd212dd42f32ebc221f3386daf09d97f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/brookmorgan/sounds/189565/"
+author = "brookmorgan"
+# Trifles (disgust_m): Disgusted grunts.
+[[file]]
+path = "audio/foley/trifles/plumforestpodcast_disgust_m_519668.ogg"
+url = "https://cdn.freesound.org/previews/519/519668_9506552-hq.ogg"
+sha256 = "04fa6f5f876ebf5dac454c4c9e23f2d4faf638e9bce8285214e4f6c1eb999aa8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/PlumForestPodcast/sounds/519668/"
+author = "PlumForestPodcast"
+# Trifles (disgust_f): A woman's disgusted reaction.
+[[file]]
+path = "audio/foley/trifles/reitanna_disgust_f_344036.ogg"
+url = "https://cdn.freesound.org/previews/344/344036_950925-hq.ogg"
+sha256 = "360df99dc2a913d847fb74583dbf6168d82365a9dc1b051b794527afb308d7c2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Reitanna/sounds/344036/"
+author = "Reitanna"
+# Trifles (disgust_f): A woman's 'bleh'.
+[[file]]
+path = "audio/foley/trifles/9voltfan_disgust_f_784925.ogg"
+url = "https://cdn.freesound.org/previews/784/784925_13922306-hq.ogg"
+sha256 = "10bcf76638ba7cd52c9bec8daa87880c7a4c14c2d51729c05d71c247621260dc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/9voltfan/sounds/784925/"
+author = "9voltfan"
+# Trifles (horse_snort): A horse's close snort.
+[[file]]
+path = "audio/foley/trifles/dobroide_horse_snort_116267.ogg"
+url = "https://cdn.freesound.org/previews/116/116267_8043-hq.ogg"
+sha256 = "a49394ee3bf5462b3fbd505bfdf516a3ce50bba01b42abd16e2473ed47824b67"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/116267/"
+author = "dobroide"
+# Trifles (horse_snort): A horse's short soft nicker.
+[[file]]
+path = "audio/foley/trifles/goodlistener_horse_snort_322449.ogg"
+url = "https://cdn.freesound.org/previews/322/322449_5033007-hq.ogg"
+sha256 = "07c49a990052670780c12afaaad9abd32189023b2ad825aef4abe3010198fe0e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/GoodListener/sounds/322449/"
+author = "GoodListener"
+# Trifles (horse_snort): A horse's loud happy snort.
+[[file]]
+path = "audio/foley/trifles/goodlistener_horse_snort_322454.ogg"
+url = "https://cdn.freesound.org/previews/322/322454_5033007-hq.ogg"
+sha256 = "de55410d661c31f7122f3e528b4f8b64cd388f96e53ab0f8bbdf725b9e520a45"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/GoodListener/sounds/322454/"
+author = "GoodListener"
+

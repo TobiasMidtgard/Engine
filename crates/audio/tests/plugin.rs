@@ -6425,3 +6425,63 @@ fn a_splint_set_by_story_and_by_hand_is_heard_once_and_a_mend_comes_from_the_smi
     assert_eq!(count("tending.whetstone"), 1, "a blade honed: {heard:?}");
     assert_eq!(count("tending.broke"), 1, "the bow breaks: {heard:?}");
 }
+
+#[test]
+fn a_letter_a_horse_and_spoiled_food_are_heard_and_loaded_dice_only_with_onlookers() {
+    use engine_world::{Appearance, StoryEvent};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let hero = app
+        .world
+        .spawn((Appearance::default(), Transform::from_xyz(0.5, 0.0, -1.0)))
+        .id();
+    let lone = app
+        .world
+        .spawn((Appearance::default(), Transform::from_xyz(-7.0, 0.0, -1.0)))
+        .id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -80.0)).id();
+    app.update();
+    let tell = |app: &mut App, kind: &str, actor: Entity| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(actor),
+            item: "bread".into(),
+            ..Default::default()
+        });
+    };
+    let mut heard: Vec<String> = Vec::new();
+    for frame in 0..200 {
+        match frame {
+            1 => tell(&mut app, "letter_opened", hero),
+            20 => tell(&mut app, "horse_bought", hero),
+            40 => tell(&mut app, "spoiled", hero),
+            // The same pack going off again at once is not heard twice.
+            50 => tell(&mut app, "spoiled", hero),
+            60 => tell(&mut app, "dice_loaded", lone),
+            70 => tell(&mut app, "letter_opened", far),
+            _ => {}
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("trifles"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    let count = |n: &str| heard.iter().filter(|m| *m == n).count();
+    assert_eq!(
+        count("trifles.letter"),
+        1,
+        "the near letter only: {heard:?}"
+    );
+    assert_eq!(count("trifles.horse_bought"), 1, "{heard:?}");
+    assert_eq!(count("trifles.spoiled"), 1, "once: {heard:?}");
+    assert_eq!(
+        count("trifles.dice_loaded"),
+        0,
+        "nobody to grumble: {heard:?}"
+    );
+}

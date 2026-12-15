@@ -1,0 +1,294 @@
+{
+ "files": [
+  {
+   "species": "wax_seal",
+   "calls": [
+    "wax_seal"
+   ],
+   "file": "audio/foley/trifles/alegemaate_wax_seal_364699.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0,
+     "end": 0.16,
+     "rms": 0.04252
+    }
+   ]
+  },
+  {
+   "species": "wax_seal",
+   "calls": [
+    "wax_seal"
+   ],
+   "file": "audio/foley/trifles/giddster_wax_seal_437360.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.54,
+     "end": 0.89,
+     "rms": 0.00957
+    },
+    {
+     "start": 2.36,
+     "end": 2.71,
+     "rms": 0.05391
+    }
+   ]
+  },
+  {
+   "species": "wax_seal",
+   "calls": [
+    "wax_seal"
+   ],
+   "file": "audio/foley/trifles/inspectorj_wax_seal_333818.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 7.22,
+     "end": 7.57,
+     "rms": 0.05114
+    },
+    {
+     "start": 10.62,
+     "end": 10.97,
+     "rms": 0.04631
+    },
+    {
+     "start": 17.08,
+     "end": 17.43,
+     "rms": 0.03483
+    },
+    {
+     "start": 22.2,
+     "end": 22.55,
+     "rms": 0.06417
+    },
+    {
+     "start": 28.16,
+     "end": 28.51,
+     "rms": 0.04653
+    }
+   ]
+  },
+  {
+   "species": "wax_seal",
+   "calls": [
+    "wax_seal"
+   ],
+   "file": "audio/foley/trifles/orginaljun_wax_seal_151672.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.68,
+     "end": 1.03,
+     "rms": 0.03268
+    },
+    {
+     "start": 1.78,
+     "end": 2.13,
+     "rms": 0.0204
+    },
+    {
+     "start": 3.9,
+     "end": 4.25,
+     "rms": 0.02677
+    },
+    {
+     "start": 4.74,
+     "end": 5.09,
+     "rms": 0.03622
+    },
+    {
+     "start": 5.88,
+     "end": 6.23,
+     "rms": 0.03637
+    }
+   ]
+  },
+  {
+   "species": "letter_unfold",
+   "calls": [
+    "letter_unfold"
+   ],
+   "file": "audio/foley/trifles/coolernow123_letter_unfold_547980.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.06,
+     "end": 1.62,
+     "rms": 0.02781
+    },
+    {
+     "start": 2.02,
+     "end": 3.96,
+     "rms": 0.02722
+    },
+    {
+     "start": 4.52,
+     "end": 5.83,
+     "rms": 0.03513
+    }
+   ]
+  },
+  {
+   "species": "letter_unfold",
+   "calls": [
+    "letter_unfold"
+   ],
+   "file": "audio/foley/trifles/forgetfulgardener_letter_unfold_522185.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 2.55,
+     "rms": 0.00492
+    },
+    {
+     "start": 2.4,
+     "end": 4.55,
+     "rms": 0.00505
+    }
+   ]
+  },
+  {
+   "species": "disgust_m",
+   "calls": [
+    "disgust_m"
+   ],
+   "file": "audio/foley/trifles/daalvinz_disgust_m_394228.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.75,
+     "rms": 0.09912
+    }
+   ]
+  },
+  {
+   "species": "disgust_m",
+   "calls": [
+    "disgust_m"
+   ],
+   "file": "audio/foley/trifles/brookmorgan_disgust_m_189565.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.98,
+     "rms": 0.01084
+    }
+   ]
+  },
+  {
+   "species": "disgust_m",
+   "calls": [
+    "disgust_m"
+   ],
+   "file": "audio/foley/trifles/plumforestpodcast_disgust_m_519668.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.83,
+     "end": 1.67,
+     "rms": 0.04056
+    },
+    {
+     "start": 3.01,
+     "end": 4.67,
+     "rms": 0.03762
+    },
+    {
+     "start": 5.96,
+     "end": 7.55,
+     "rms": 0.05012
+    },
+    {
+     "start": 9.68,
+     "end": 10.82,
+     "rms": 0.05001
+    }
+   ]
+  },
+  {
+   "species": "disgust_f",
+   "calls": [
+    "disgust_f"
+   ],
+   "file": "audio/foley/trifles/reitanna_disgust_f_344036.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.08,
+     "end": 0.7,
+     "rms": 0.20381
+    }
+   ]
+  },
+  {
+   "species": "disgust_f",
+   "calls": [
+    "disgust_f"
+   ],
+   "file": "audio/foley/trifles/9voltfan_disgust_f_784925.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.64,
+     "rms": 0.11868
+    }
+   ]
+  },
+  {
+   "species": "horse_snort",
+   "calls": [
+    "horse_snort"
+   ],
+   "file": "audio/foley/trifles/dobroide_horse_snort_116267.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0,
+     "end": 1.0,
+     "rms": 0.06627
+    }
+   ]
+  },
+  {
+   "species": "horse_snort",
+   "calls": [
+    "horse_snort"
+   ],
+   "file": "audio/foley/trifles/goodlistener_horse_snort_322449.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0,
+     "end": 1.38,
+     "rms": 0.00807
+    },
+    {
+     "start": 1.75,
+     "end": 2.53,
+     "rms": 0.0089
+    }
+   ]
+  },
+  {
+   "species": "horse_snort",
+   "calls": [
+    "horse_snort"
+   ],
+   "file": "audio/foley/trifles/goodlistener_horse_snort_322454.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 1.82,
+     "end": 2.83,
+     "rms": 0.02441
+    }
+   ]
+  }
+ ]
+}
