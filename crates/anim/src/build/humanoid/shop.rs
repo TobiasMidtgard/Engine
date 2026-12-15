@@ -10,8 +10,8 @@
 //!   its brackets ([`SHUTTER_SECS`]); `close_shutter` lifts it back up.
 //! * `lay_out` sets a piece from the arms onto the board ([`LAY_SECS`]), at the next of
 //!   [`BOARD_SPOTS`] each time; `take_in_ware` takes them back up into the arms, the last first.
-//! * `serve_board` takes the nearest piece off the board and holds it out to a buyer standing
-//!   [`BUYER_OUT`] out from the wall before the board ([`SERVE_BOARD_SECS`], handed at
+//! * `serve_board` takes the last piece laid (the farthest out along the board) off it and
+//!   holds it out to a buyer standing [`BUYER_OUT`] out from the wall before the board ([`SERVE_BOARD_SECS`], handed at
 //!   [`BOARD_HANDED`], the `ware_handed` event).
 //! * `carry_loaf` (the game's) carries a loaf under the left arm, `carry_parcel` a small
 //!   parcel held before the chest in both hands ([`CARRYING_LOAF`], [`CARRYING_PARCEL`]).
@@ -49,7 +49,8 @@ pub const TAKE_CLIPS: [&str; 3] = ["take_in_0", "take_in_1", "take_in_2"];
 pub const LAY_SECS: f32 = 2.0;
 /// When a piece leaves the hand onto the board, or leaves the board into the hand (s).
 pub const LAID: f32 = 1.05;
-pub const SERVE_BOARD_CLIP: &str = "serve_board";
+/// Serving the piece at each spot.
+pub const SERVE_BOARD_CLIPS: [&str; 3] = ["serve_board_0", "serve_board_1", "serve_board_2"];
 pub const SERVE_BOARD_SECS: f32 = 4.5;
 pub const BOARD_HANDED: f32 = 2.7;
 /// When the piece is in the keeper's right hand while serving (s).
@@ -99,16 +100,11 @@ fn turned(at: f32, yaw: f32, bow: f32) -> Key {
 }
 
 pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
-    let mut v = vec![
-        shutter(s, true),
-        shutter(s, false),
-        serve_board(s),
-        loaf(s),
-        parcel(s),
-    ];
+    let mut v = vec![shutter(s, true), shutter(s, false), loaf(s), parcel(s)];
     for k in 0..3 {
         v.push(lay(s, k, true));
         v.push(lay(s, k, false));
+        v.push(serve_board(s, k));
     }
     v
 }
@@ -257,12 +253,12 @@ fn lay(s: &Skeleton, k: usize, lay: bool) -> AnimationClip {
     )
 }
 
-/// Serving over the board: the nearest piece taken up, held out on the palm to the buyer
+/// Serving over the board: the piece at spot `n` taken up, held out on the palm to the buyer
 /// before the board, held while it is taken, and back.
-fn serve_board(s: &Skeleton) -> AnimationClip {
+fn serve_board(s: &Skeleton, n: usize) -> AnimationClip {
     let secs = SERVE_BOARD_SECS;
     let k = |t: f32| t / secs;
-    let spot = BOARD_SPOTS[0];
+    let spot = BOARD_SPOTS[n];
     let on_spot = |t: f32| {
         hand(
             t,
@@ -297,12 +293,12 @@ fn serve_board(s: &Skeleton) -> AnimationClip {
     ];
     reach(
         s,
-        SERVE_BOARD_CLIP,
+        SERVE_BOARD_CLIPS[n],
         secs,
         false,
         vec![
             turned(0.0, 0.0, 0.0),
-            turned(k(0.8), -40.0, 16.0),
+            turned(k(0.8), -38.0 - 14.0 * n as f32, 16.0 + 2.0 * n as f32),
             turned(k(1.4), -32.0, 6.0),
             turned(k(2.2), -26.0, 2.0),
             turned(k(BOARD_HANDED + 0.2), -26.0, 2.0),
@@ -429,9 +425,14 @@ mod tests {
             assert!(r.distance(spot) < 0.12, "spot {k}: the hand at {r}");
         }
         // The piece held out to the buyer as it is taken.
-        let p = posed(&s, &clip(&s, SERVE_BOARD_CLIP), BOARD_HANDED);
-        let r = fist(&p, "hand_r");
-        assert!(r.z < -0.2 && r.y > 1.0 && r.x > 0.3, "held out at {r}");
+        for n in 0..3 {
+            let c = clip(&s, SERVE_BOARD_CLIPS[n]);
+            let r = fist(&posed(&s, &c, 1.0), "hand_r");
+            let spot = BOARD_SPOTS[n] + Vec3::Y * 0.06;
+            assert!(r.distance(spot) < 0.12, "serve {n}: taken at {r}");
+            let r = fist(&posed(&s, &c, BOARD_HANDED), "hand_r");
+            assert!(r.z < -0.2 && r.y > 1.0 && r.x > 0.3, "held out at {r}");
+        }
         // The loaf's hand before the waist, the parcel's hands either side of it.
         let p = posed(&s, &clip(&s, PARCEL_CLIP), 1.0);
         let (l, r) = (fist(&p, "hand_l"), fist(&p, "hand_r"));

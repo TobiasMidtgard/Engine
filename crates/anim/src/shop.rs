@@ -5,7 +5,8 @@
 //!
 //! * **The board.** [`SHOP_LAID`] counts the pieces out on the board (0 to 3): opening the
 //!   shutter clears it, each `lay_out` sets the next piece at the next of
-//!   [`crate::build::humanoid::BOARD_SPOTS`], each `take_in_ware` takes the last one back (not
+//!   [`crate::build::humanoid::BOARD_SPOTS`], each `serve_board` sells the last one laid and
+//!   each `take_in_ware` takes the last one back (not
 //!   `take_in`, which takes the washing off the line).
 //! * **In hand.** [`HOLDING_BOARD_WARE`] says when [`crate::tools`] draws a loaf on the
 //!   keeper's right palm: from the arms till it is down on the board, from the board till it
@@ -17,7 +18,7 @@ use engine_world::animation::{AnimationParams, AnimationTrigger};
 use crate::animator::{AnimationLibrary, Animator};
 use crate::build::humanoid::{
     BOARD_PIECE_HELD, CARRY_LOAF, CARRY_PARCEL, CARRYING_LOAF, CARRYING_PARCEL, LAID, LAY_CLIPS,
-    LAY_SECS, SERVE_BOARD_CLIP, SERVE_BOARD_SECS, SHUTTER_CLIPS, SHUTTER_SECS, TAKE_CLIPS,
+    LAY_SECS, SERVE_BOARD_CLIPS, SERVE_BOARD_SECS, SHUTTER_CLIPS, SHUTTER_SECS, TAKE_CLIPS,
 };
 use crate::shower::eased;
 
@@ -84,7 +85,11 @@ pub(crate) fn on_trigger(name: &str, laid: usize) -> Option<(&'static str, Act, 
             let k = laid.clamp(1, 3) - 1;
             (TAKE_CLIPS[k], Act::Take, k)
         }
-        "serve_board" => (SERVE_BOARD_CLIP, Act::Serve, laid),
+        // The last piece laid, so what is left stays together from the near end.
+        "serve_board" => {
+            let k = laid.clamp(1, 3) - 1;
+            (SERVE_BOARD_CLIPS[k], Act::Serve, k)
+        }
         _ => return None,
     })
 }
@@ -187,6 +192,9 @@ mod tests {
         }
         assert_eq!(laid, 0);
         assert!(on_trigger("cry_wares", 0).is_none());
+        // Serving sells the last piece laid.
+        let (clip, act, n) = on_trigger("serve_board", 2).unwrap();
+        assert_eq!((clip, act, n), (SERVE_BOARD_CLIPS[1], Act::Serve, 1));
         // The piece is in hand on the way to the board, from it, and till the buyer has it.
         assert!(Act::Lay.holding(0.2) && !Act::Lay.holding(LAID + 0.1));
         assert!(!Act::Take.holding(0.2) && Act::Take.holding(LAID + 0.1));

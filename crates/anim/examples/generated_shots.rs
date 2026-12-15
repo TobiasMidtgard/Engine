@@ -534,6 +534,10 @@ fn main() {
         shower(&models, &out, width, height);
         return;
     }
+    if mode == "shops" {
+        shops(&models, &out, width, height);
+        return;
+    }
     std::fs::create_dir_all(&out).expect("output directory");
     let mut s = stage(width, height);
     let gap = 1.25;
@@ -6236,6 +6240,387 @@ fn shower(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                 .max(1.0)
                 .powf(0.8);
             let eye = target + (eye - target) * narrow;
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+fn shops(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BOARD_DEPTH, BOARD_FROM, BOARD_HANDED, BOARD_LENGTH, BOARD_PIECE_HELD, BOARD_SPOTS,
+        BOARD_TOP, BUYER_OUT, CARRY_LOAF, CARRY_PARCEL, KEEPER_OUT, LAID, SHUTTER_DONE,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("SHOP_OFF").is_ok();
+    let film = std::env::var("SHOP_FILM").is_ok();
+    let only = std::env::var("SHOP_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let facing = |from: DVec3, to: DVec3| -> f32 {
+        let d = to - from;
+        (-d.x as f32).atan2(-d.z as f32)
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(970 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let hidden = DVec3::new(0.0, -50.0, 0.0);
+    // The baker's shop front: the wall's face at z = -4, the baker out from it facing the
+    // street, the window board along the wall to his right (the street's -x).
+    let wall = -4.0;
+    let (keeper_i, buyer_i, passer_i) = (9, 2, 1);
+    let kh = (people[keeper_i].1 / 1.8) as f64;
+    let keeper_at = DVec3::new(1.2, 0.0, wall + KEEPER_OUT as f64 * kh);
+    let keeper_yaw = facing(keeper_at, keeper_at + DVec3::Z);
+    let kw = |c: Vec3| keeper_at + (Quat::from_rotation_y(keeper_yaw) * c).as_dvec3() * kh;
+    let (len, depth, top) = (
+        BOARD_LENGTH as f64 * kh,
+        BOARD_DEPTH as f64 * kh,
+        BOARD_TOP as f64 * kh,
+    );
+    let mid_x = kw(Vec3::new(BOARD_FROM + BOARD_LENGTH * 0.5, 0.0, 0.0)).x;
+    // The window the board shuts over.
+    let window_high = depth + 0.03;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([24.0, 0.01, 18.0], DVec3::new(0.0, 0.005, 0.0), 0x6a6252),
+            ([24.0, 5.2, 0.6], DVec3::new(0.0, 2.6, wall - 0.3), 0x8a7a64),
+            // The window: dark inside, a sill, the frame, the pentice roof over it.
+            (
+                [len as f32, window_high as f32, 0.04],
+                DVec3::new(mid_x, top + window_high * 0.5, wall + 0.005),
+                0x1c1814,
+            ),
+            (
+                [len as f32 + 0.2, 0.1, 0.1],
+                DVec3::new(mid_x, top + window_high + 0.05, wall + 0.04),
+                0x5a4128,
+            ),
+            (
+                [0.1, window_high as f32 + 0.1, 0.1],
+                DVec3::new(
+                    mid_x - len * 0.5 - 0.05,
+                    top + window_high * 0.5,
+                    wall + 0.04,
+                ),
+                0x5a4128,
+            ),
+            (
+                [0.1, window_high as f32 + 0.1, 0.1],
+                DVec3::new(
+                    mid_x + len * 0.5 + 0.05,
+                    top + window_high * 0.5,
+                    wall + 0.04,
+                ),
+                0x5a4128,
+            ),
+            (
+                [len as f32 + 0.8, 0.07, 0.8],
+                DVec3::new(mid_x, 2.35, wall + 0.4),
+                0x6a3a2a,
+            ),
+            // The brackets the board rests on, and the shop door past the baker.
+            (
+                [0.05, 0.05, depth as f32 - 0.04],
+                DVec3::new(mid_x - len * 0.35, top - 0.06, wall + depth * 0.5),
+                0x3e2c1c,
+            ),
+            (
+                [0.05, 0.05, depth as f32 - 0.04],
+                DVec3::new(mid_x + len * 0.35, top - 0.06, wall + depth * 0.5),
+                0x3e2c1c,
+            ),
+            (
+                [1.0, 2.15, 0.06],
+                DVec3::new(keeper_at.x + 1.1, 1.075, wall + 0.03),
+                0x3e2c1c,
+            ),
+            // A sign over the door, and a gutter along the street.
+            (
+                [0.8, 0.4, 0.04],
+                DVec3::new(keeper_at.x + 1.1, 2.6, wall + 0.05),
+                0xb08a4a,
+            ),
+            (
+                [24.0, 0.03, 0.35],
+                DVec3::new(0.0, 0.015, wall + 1.6),
+                0x56514a,
+            ),
+        ],
+    );
+    let mesh = |s: &mut Stage, shape: Shape, colour: u32| -> Entity {
+        let t = Transform::from_translation(hidden);
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.75)),
+            ))
+            .id()
+    };
+    // The board, which is the shutter, turning on its hinge at the wall.
+    let shutter = mesh(
+        &mut s,
+        Shape::Cuboid {
+            size: [len as f32, 0.04, depth as f32],
+        },
+        0x7a5a36,
+    );
+    let hinge = DVec3::new(mid_x, top - 0.02, wall + 0.025);
+    // The pieces laid out on the board.
+    let pieces: Vec<Entity> = (0..3)
+        .map(|_| {
+            mesh(
+                &mut s,
+                Shape::RoundedCuboid {
+                    size: [0.25, 0.085, 0.12],
+                    radius: 0.035,
+                    segments: 0,
+                },
+                0xa8642c,
+            )
+        })
+        .collect();
+    let keeper = spawn(&mut s, keeper_i, keeper_at, keeper_yaw);
+    let buyer_at = kw(Vec3::new(0.62, 0.0, KEEPER_OUT - BUYER_OUT));
+    let buyer_from = DVec3::new(-6.0, 0.0, 5.5);
+    let buyer_away = DVec3::new(-6.5, 0.0, 6.5);
+    let buyer_faces = kw(Vec3::new(0.44, 0.0, -0.3));
+    let buyer = spawn(&mut s, buyer_i, buyer_from, facing(buyer_from, buyer_at));
+    let passer_from = DVec3::new(-7.0, 0.0, 1.4);
+    let passer_to = DVec3::new(7.5, 0.0, 2.4);
+    let passer = spawn(
+        &mut s,
+        passer_i,
+        passer_from,
+        facing(passer_from, passer_to),
+    );
+
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let laid = LAID as f64;
+    let open = 0.6;
+    let lays = [2.4, 4.6, 6.8];
+    let cry = 8.4;
+    let arrive = (5.6, 8.9);
+    let serve = 9.3;
+    let handed = serve + BOARD_HANDED as f64;
+    let leave = (handed + 0.9, handed + 4.6);
+    let refill = 14.2;
+    let takes = [16.8, 19.0, 21.2];
+    let close = 23.4;
+    let pass = (3.0, 13.0);
+    let last = 25.0;
+    // When each spot has its piece: the third sold, laid again, and all taken in.
+    let on_board: [Vec<(f64, f64)>; 3] = [
+        vec![(lays[0] + laid, takes[2] + laid)],
+        vec![(lays[1] + laid, takes[1] + laid)],
+        vec![
+            (lays[2] + laid, serve + BOARD_PIECE_HELD.0 as f64),
+            (refill + laid, takes[0] + laid),
+        ],
+    ];
+    // The shutter's turn down from up against the wall, as the hand works it.
+    let down_at = |t: f64| -> f64 {
+        let span = |at: f64| ((t - at - 0.4) / (SHUTTER_DONE as f64 - 0.4)).clamp(0.0, 1.0);
+        let u = if t < close {
+            span(open)
+        } else {
+            1.0 - span(close)
+        };
+        u * u * (3.0 - 2.0 * u)
+    };
+    let walk = |t: f64, (a, b): (f64, f64), from: DVec3, to: DVec3| -> (DVec3, f32) {
+        let u = ((t - a) / (b - a)).clamp(0.0, 1.0);
+        let u = u * u * (3.0 - 2.0 * u);
+        (from.lerp(to, u), facing(from, to))
+    };
+    let wide = (
+        DVec3::new(mid_x + 0.4, 2.3, 4.2),
+        DVec3::new(mid_x + 0.4, 1.0, wall + 0.6),
+    );
+    let front = (
+        kw(Vec3::new(-0.5, 1.5, -2.7)),
+        kw(Vec3::new(0.55, 1.0, 0.15)),
+    );
+    let side = (kw(Vec3::new(2.9, 1.25, -0.6)), kw(Vec3::new(0.6, 1.0, 0.1)));
+    let shutter_view = (
+        kw(Vec3::new(-1.4, 1.45, -2.0)),
+        kw(Vec3::new(0.5, 1.05, 0.35)),
+    );
+    let follow = |p: DVec3, toward: DVec3| {
+        let ahead = (toward - p).normalize();
+        let right = DVec3::Y.cross(ahead).normalize();
+        (
+            p + ahead * 2.6 + right * 0.9 + DVec3::Y * 1.45,
+            p + DVec3::Y * 1.1,
+        )
+    };
+    let stills: Vec<(&str, f64)> = vec![
+        ("closed", 0.3),
+        ("opening", open + 0.8),
+        ("lay", lays[0] + laid),
+        ("lay_far", lays[2] + laid),
+        ("street", 7.6),
+        ("cry", cry + 0.65),
+        ("pick", serve + 1.0),
+        ("handed", handed),
+        ("handed_side", handed),
+        ("loaf", leave.0 + 1.6),
+        ("parcel", 8.2),
+        ("take", takes[1] + laid),
+        ("closing", close + 0.75),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // The buyer: up to the board, and away home once served.
+        let (p, yaw) = if t < leave.0 {
+            let (p, yaw) = walk(t, arrive, buyer_from, buyer_at);
+            let u = ((t - arrive.1) / 0.5).clamp(0.0, 1.0);
+            (p, lerp_angle(yaw, facing(buyer_at, buyer_faces), u))
+        } else {
+            let (p, yaw) = walk(t, leave, buyer_at, buyer_away);
+            let u = ((t - leave.0) / 0.5).clamp(0.0, 1.0);
+            (p, lerp_angle(facing(buyer_at, buyer_faces), yaw, u))
+        };
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(buyer).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        let (p, yaw) = walk(t, pass, passer_from, passer_to);
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(passer).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        // The board: up against the wall, or out on its brackets, and the pieces on it.
+        let a = down_at(t) * std::f64::consts::FRAC_PI_2;
+        let dir = DVec3::new(0.0, a.cos(), a.sin());
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(shutter).unwrap();
+            tf.translation = hinge + dir * depth * 0.5;
+            tf.rotation = Quat::from_rotation_x((a - std::f64::consts::FRAC_PI_2) as f32);
+        }
+        for k in 0..3 {
+            let shown = on_board[k].iter().any(|&(a, b)| t >= a && t < b);
+            let at = kw(BOARD_SPOTS[k]) + DVec3::Y * 0.045;
+            s.app
+                .world
+                .get_mut::<Transform>(pieces[k])
+                .unwrap()
+                .translation = if shown { at } else { hidden };
+        }
+        // What the game already had: the buyer paying; and now the baker's work at the board
+        // and the bread carried home.
+        let mut cues: Vec<(f64, Entity, &str)> = vec![(serve + 0.6, buyer, "pay")];
+        if !off {
+            set(
+                &mut s,
+                buyer,
+                CARRY_LOAF,
+                if t > handed + 0.25 { 1.0 } else { 0.0 },
+            );
+            set(&mut s, passer, CARRY_PARCEL, 1.0);
+            cues.extend([
+                (open, keeper, "open_shutter"),
+                (cry, keeper, "cry_wares"),
+                (serve, keeper, "serve_board"),
+                (refill, keeper, "lay_out"),
+                (close, keeper, "close_shutter"),
+            ]);
+            cues.extend(lays.iter().map(|&at| (at, keeper, "lay_out")));
+            cues.extend(takes.iter().map(|&at| (at, keeper, "take_in_ware")));
+        }
+        for (at, who, name) in cues {
+            if now(at) {
+                trigger(&mut s, who, name);
+            }
+        }
+        s.app.update();
+        let (eye, target) = if film {
+            if t < 2.2 {
+                shutter_view
+            } else if t < 6.6 {
+                front
+            } else if t < 8.2 {
+                side
+            } else if t < 10.6 {
+                front
+            } else if t < 12.6 {
+                side
+            } else if t < 16.4 {
+                follow(s.at(buyer), buyer_away)
+            } else if t < 23.2 {
+                front
+            } else {
+                shutter_view
+            }
+        } else {
+            (DVec3::ZERO, DVec3::ZERO)
+        };
+        if film && f % 2 == 0 {
+            s.shoot(&out.join(format!("shop_{:03}.png", f / 2)), eye, target);
+            continue;
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "closed" | "opening" | "closing" => shutter_view,
+                "lay_far" | "pick" | "handed_side" => side,
+                "street" => wide,
+                "loaf" => follow(s.at(buyer), buyer_away),
+                "parcel" => follow(s.at(passer), passer_to),
+                _ => front,
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            // The first picture taken can miss meshes spawned since the stage was ready.
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);
                 warmed = true;

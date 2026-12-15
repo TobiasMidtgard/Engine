@@ -711,6 +711,19 @@ compresses and stretches.
   palm out and up and turns the face to the sky (`FEEL_RAIN_SECS`, event `palm_out` at
   `PALM_OUT`). `generated_shots shower <rocketbox dir>` films townsfolk running for two
   doorways in the rain (`SHOWER_OFF`, `SHOWER_ONLY`, `SHOWER_FILM`).
+- **Shop fronts (`shop.rs`, `build/humanoid/shop.rs`).** The keeper stands `KEEPER_OUT` out
+  from the wall facing the street, the window board (`BOARD_TOP` high, `BOARD_LENGTH` long,
+  `BOARD_DEPTH` deep) along the wall to the keeper's right from `BOARD_FROM`. Triggers:
+  `open_shutter` / `close_shutter` turn to the shutter and pull it down onto its brackets or
+  lift it back (`SHUTTER_SECS`, events `shutter_down` / `shutter_up` at `SHUTTER_DONE`);
+  `lay_out` sets a loaf from the arms at the next of `BOARD_SPOTS`, `take_in_ware` takes the
+  last back (`LAY_SECS`, events `ware_laid` / `ware_taken` at `LAID`); `serve_board` takes
+  the last loaf laid and holds it out on the palm to a buyer `BUYER_OUT` from the wall
+  (`SERVE_BOARD_SECS`, `ware_handed` at `BOARD_HANDED`). `shop_laid` counts the loaves out
+  (opening clears it); `holding_board_ware` draws the loaf on the palm. The game's
+  `carry_loaf` / `carry_parcel` ease `carrying_loaf` (a loaf along the left forearm) and
+  `carrying_parcel` (a tied parcel before the chest in both hands). `generated_shots shops
+  <rocketbox dir>` films a baker's morning (`SHOP_OFF`, `SHOP_ONLY`, `SHOP_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
