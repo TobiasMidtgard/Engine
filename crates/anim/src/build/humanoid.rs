@@ -28,6 +28,7 @@ use crate::xform::Xf;
 
 mod acts;
 mod busk;
+mod carry;
 mod cast;
 mod chores;
 mod crafts;
@@ -71,6 +72,12 @@ pub use busk::{
     JUGGLE_INSIDE, JUGGLE_OUTSIDE, JUGGLE_PEAK, JUGGLE_THROWS, JUGGLING, LAUGH_CLIP, LAY_HAT_CLIP,
     LIFT_HAT_CLIP, PUPPET_HANDS, PUPPETEERING, PUPPETS, PUPPETS_EVENT, PUPPETS_EVENT_AT,
     PUPPETS_SECS, TAKE_A_BOW_CLIP, THROW_EVENT_BEAT, TOSS_COIN_CLIP, juggling_fist, puppet_hand,
+};
+pub use carry::{
+    BODY_DOWN_AT, BODY_DUMPED_AT, BODY_ON_SHOULDER, BODY_UP_AT, CARRIED, CARRIED_AT,
+    CARRY_BODY_CLIP, CARRYING_BODY, DEAD, DUMP_AHEAD, DUMP_BODY, DUMP_SECS, DUMPED, DUMPED_HIPS,
+    LIES, LIFT_BODY, LIFT_BODY_CLIPS, LIFT_BODY_SECS, LIFT_FROM, LIFTED, LIFTED_CLIPS, PUT_DOWN,
+    PUT_DOWN_BODY, PUT_DOWN_CLIPS, PUT_DOWN_SECS, lift_from, lift_turn, put_down_root,
 };
 pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, CHANNELING_PARAM};
 pub use crafts::{
@@ -4632,6 +4639,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(snow::clips(s))
     .chain(takedown::clips(s))
     .chain(traps::clips(s))
+    .chain(carry::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -5021,6 +5029,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = snow::layers(leaning);
     // Caught by the leg in a trap's jaws, or crouched in a cage.
     let leaning = traps::layers(leaning);
+    // A body carried over the right shoulder, walking or standing.
+    let leaning = carry::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);
@@ -5111,6 +5121,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .into_iter()
             .chain(parkour::states())
             .chain(takedown::states())
+            .chain(carry::states())
             .chain(prone::states())
             .chain(chores::states())
             .chain(cast::states(&walking_legs))
@@ -5265,6 +5276,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(fright::transitions())
             .chain(wounded::transitions())
             .chain(takedown::transitions())
+            .chain(carry::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),

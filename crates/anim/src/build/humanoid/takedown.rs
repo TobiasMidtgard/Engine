@@ -136,20 +136,20 @@ impl Takedown {
 
 /// Where a hand goes on the other body: wrist, fingers, palm, given the other body's model
 /// frames (moved into this one's frame) and the clip's time.
-type Grip = fn(&Skeleton, &[Xf], f32) -> (Vec3, Vec3, Vec3);
+pub(super) type Grip = fn(&Skeleton, &[Xf], f32) -> (Vec3, Vec3, Vec3);
 
 /// One hand of a pair's clip: its own way (character frame; `None` leaves the arm as the
 /// keys pose it), its grip on the other body and how much the grip has it over time
 /// ((s, weight), eased between), and its elbow's pole.
-struct Hand {
-    own: Option<Vec<Waypoint>>,
-    grip: Option<Grip>,
-    hold: Vec<(f32, f32)>,
-    elbow: Vec3,
+pub(super) struct Hand {
+    pub(super) own: Option<Vec<Waypoint>>,
+    pub(super) grip: Option<Grip>,
+    pub(super) hold: Vec<(f32, f32)>,
+    pub(super) elbow: Vec3,
 }
 
 impl Hand {
-    fn free() -> Hand {
+    pub(super) fn free() -> Hand {
         Hand {
             own: None,
             grip: None,
@@ -173,7 +173,7 @@ struct Pair {
 }
 
 /// `keys` (s, value) at `t`, eased between.
-fn eased_at(t: f32, keys: &[(f32, f32)]) -> f32 {
+pub(super) fn eased_at(t: f32, keys: &[(f32, f32)]) -> f32 {
     let Some(first) = keys.first() else {
         return 0.0;
     };
@@ -190,7 +190,7 @@ fn eased_at(t: f32, keys: &[(f32, f32)]) -> f32 {
 }
 
 /// The model frames of a pose (local transforms of the bones it names).
-fn model_of(s: &Skeleton, posed: &[(&'static str, Xf)]) -> Vec<Xf> {
+pub(super) fn model_of(s: &Skeleton, posed: &[(&'static str, Xf)]) -> Vec<Xf> {
     let mut local = s.rest.clone();
     for (b, x) in posed {
         let i = s.bone(b);
@@ -213,19 +213,19 @@ fn moved(mut m: Vec<Xf>, dz: f32) -> Vec<Xf> {
 }
 
 /// A point `off` (character frame, m, as at rest) from `bone`, as the bone is now.
-fn on(s: &Skeleton, m: &[Xf], bone: &str, off: Vec3) -> Vec3 {
+pub(super) fn on(s: &Skeleton, m: &[Xf], bone: &str, off: Vec3) -> Vec3 {
     let b = s.bone(bone);
     m[b].t + turned(s, m, bone, off) * body_scale(s)
 }
 
 /// A direction `d` (character frame, as at rest) on `bone`, as the bone is now.
-fn turned(s: &Skeleton, m: &[Xf], bone: &str, d: Vec3) -> Vec3 {
+pub(super) fn turned(s: &Skeleton, m: &[Xf], bone: &str, d: Vec3) -> Vec3 {
     let b = s.bone(bone);
     (m[b].r * s.rest_model[b].r.inverse()) * d
 }
 
 /// A point `u` of the way from `from`'s joint to `to`'s (a forearm, from the elbow).
-fn along(s: &Skeleton, m: &[Xf], from: &str, to: &str, u: f32) -> Vec3 {
+pub(super) fn along(s: &Skeleton, m: &[Xf], from: &str, to: &str, u: f32) -> Vec3 {
     m[s.bone(from)].t.lerp(m[s.bone(to)].t, u)
 }
 
@@ -237,7 +237,7 @@ fn as_posed(s: &Skeleton, m: &[Xf], side: usize) -> (Vec3, Vec3, Vec3) {
 }
 
 /// The hand's goal at `t`: its own way, or the pose's, eased onto its grip on `other`.
-fn goal(
+pub(super) fn goal(
     s: &Skeleton,
     side: usize,
     hand: &Hand,
@@ -329,10 +329,17 @@ pub(super) fn clips(s: &Skeleton) -> Vec<AnimationClip> {
         out.push(attacker);
         out.push(victim);
     }
-    out.push(lying(s, OUT_COLD_SIDE, side_lying(0, 1.0, 0.08), true));
-    out.push(lying(s, OUT_COLD_FRONT, face_down(1.0), true));
-    out.push(lying(s, DEAD_ON_SIDE, side_lying(1, 1.0, 0.08), false));
+    out.extend(lying_clips(s));
     out
+}
+
+/// The three lying loops, in [`super::carry::LIES`] order.
+pub(super) fn lying_clips(s: &Skeleton) -> [AnimationClip; 3] {
+    [
+        lying(s, OUT_COLD_SIDE, side_lying(0, 1.0, 0.08), true),
+        lying(s, OUT_COLD_FRONT, face_down(1.0), true),
+        lying(s, DEAD_ON_SIDE, side_lying(1, 1.0, 0.08), false),
+    ]
 }
 
 /// Lying still in `key`, breathing slowly unless dead.
@@ -394,7 +401,7 @@ pub(super) fn transitions() -> Vec<TransitionDef> {
 
 /// Lying on the left side (`side` 0, the head to the left) or the right (1), the knees drawn
 /// up, the hands on the floor before the chest; the hips `z` behind the spot.
-fn side_lying(side: usize, at: f32, z: f32) -> Key {
+pub(super) fn side_lying(side: usize, at: f32, z: f32) -> Key {
     let m = if side == 0 { 1.0 } else { -1.0 };
     let flip = |v: Vec3| Vec3::new(v.x * m, v.y, v.z);
     // The bottom leg less bent than the top, which lies on it.
@@ -434,7 +441,7 @@ fn side_lying(side: usize, at: f32, z: f32) -> Key {
 }
 
 /// Lying on the face where a knocked-out body falls: the arms limp along the sides.
-fn face_down(at: f32) -> Key {
+pub(super) fn face_down(at: f32) -> Key {
     Key {
         at,
         hips: KO_LIES_AT,

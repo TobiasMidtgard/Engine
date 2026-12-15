@@ -142,6 +142,10 @@
 //!   decoy wound and let go, a man caught by the leg wrenching free, a woman in a cage.
 //!   Stills at their own moments (`TRAPS_ONLY=a,b` for some), or with `TRAPS_FILM=1` frames
 //!   at 30 fps; `TRAPS_OFF=1` sends no triggers and sets no params.
+//! * `carry`: bodies carried off by night in a guardhouse yard: one hauled over a shoulder,
+//!   carried across and laid down, one face down lifted and dumped onto a straw cart, a dead
+//!   one lifted and laid on his other side. Stills at their own moments (`CARRY_ONLY=a,b` for
+//!   some), or with `CARRY_FILM=1` frames at 30 fps; `CARRY_OFF=1` sends no carry triggers.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -607,6 +611,10 @@ fn main() {
     }
     if mode == "traps" {
         traps(&models, &out, width, height);
+        return;
+    }
+    if mode == "carry" {
+        carry(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -12007,6 +12015,419 @@ fn traps(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                     c + DVec3::new(2.0, 1.3, 1.0),
                     c + DVec3::new(-0.05, 0.6, 0.0),
                 ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Bodies carried off by night in a guardhouse yard: three guards lie where they were taken
+/// down (out cold on his side, out cold face down, dead on his side). On the left one is
+/// hauled up over a shoulder, carried across the yard and laid back down on his side; in the
+/// middle one face down is lifted and dumped onto a straw cart; on the right a dead one is
+/// lifted and laid on his other side. Stills at their own moments (`CARRY_ONLY=a,b` for
+/// some), or with `CARRY_FILM=1` frames at 30 fps; `CARRY_OFF=1` sends no carry triggers and
+/// sets no params (the bodies still fall).
+fn carry(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CARRYING_BODY, DEAD, DUMP_AHEAD, LIFT_FROM, PUT_DOWN_SECS, Takedown, lift_from, lift_turn,
+        put_down_root,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("CARRY_OFF").is_ok();
+    let film = std::env::var("CARRY_FILM").is_ok();
+    let only = std::env::var("CARRY_ONLY").ok();
+    let mut s = stage(width, height);
+    // Moonlight, cold and dim; torches carry the yard.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 900.0;
+            l.color = [0.62, 0.72, 1.0];
+            *t = Transform::default().looking_at(DVec3::new(0.5, -0.6, -0.6), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(2700 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(shape, material),
+        ));
+    };
+    // The yard: cobbles, the guardhouse wall behind with a door and a barred window, a
+    // trestle with a lantern, the straw cart.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 30.0], DVec3::new(0.0, 0.02, -3.0), 0x5d5850)],
+    );
+    for j in 0..16 {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[
+                (
+                    [16.0, 0.006, 0.025],
+                    DVec3::new(0.0, 0.043, -4.0 + j as f64 * 0.5),
+                    0x46423c,
+                ),
+                (
+                    [0.025, 0.006, 9.0],
+                    DVec3::new(-7.0 + j as f64 * 0.9, 0.043, 0.5),
+                    0x46423c,
+                ),
+            ],
+        );
+    }
+    let stone = 0x77705f;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([18.0, 4.0, 0.8], DVec3::new(0.0, 2.0, -4.2), stone),
+            ([1.1, 2.2, 0.1], DVec3::new(-0.6, 1.1, -3.76), 0x3a2a1c),
+            ([1.3, 0.12, 0.2], DVec3::new(-0.6, 2.26, -3.72), 0x5c5446),
+            ([0.9, 0.7, 0.06], DVec3::new(2.6, 2.0, -3.78), 0x1a1612),
+            ([18.2, 0.3, 1.1], DVec3::new(0.0, 4.1, -4.1), 0x4a3a2c),
+        ],
+    );
+    for j in 0..5 {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[(
+                [0.04, 0.7, 0.04],
+                DVec3::new(2.28 + j as f64 * 0.16, 2.0, -3.74),
+                0x2a2826,
+            )],
+        );
+    }
+    // The straw cart the middle body is dumped onto: a low bed on two wheels, heaped straw.
+    let cart = DVec3::new(0.44 + DUMP_AHEAD as f64 + 0.5, 0.0, 1.2);
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([1.1, 0.06, 1.0], cart + DVec3::new(0.0, 0.2, 0.0), 0x6a4c30),
+            (
+                [1.1, 0.12, 0.05],
+                cart + DVec3::new(0.0, 0.28, 0.5),
+                0x5c4128,
+            ),
+            (
+                [1.1, 0.12, 0.05],
+                cart + DVec3::new(0.0, 0.28, -0.5),
+                0x5c4128,
+            ),
+            (
+                [1.0, 0.1, 0.94],
+                cart + DVec3::new(0.0, 0.27, 0.0),
+                0xa8904e,
+            ),
+            (
+                [0.7, 0.08, 0.7],
+                cart + DVec3::new(0.1, 0.34, 0.05),
+                0xb59a55,
+            ),
+            (
+                [1.6, 0.05, 0.06],
+                cart + DVec3::new(1.2, 0.22, 0.3),
+                0x5c4128,
+            ),
+            (
+                [1.6, 0.05, 0.06],
+                cart + DVec3::new(1.2, 0.22, -0.3),
+                0x5c4128,
+            ),
+        ],
+    );
+    for z in [-0.56f64, 0.56] {
+        let t = Transform::from_translation(cart + DVec3::new(0.0, 0.2, z))
+            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2));
+        solid(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.2,
+                height: 0.06,
+                segments: 18,
+            },
+            StandardMaterial::hex(0x4a3420).with_roughness(0.9),
+            t,
+        );
+    }
+    // Barrels, a trestle with a lantern.
+    for (x, z) in [(-5.6, -3.4), (-5.0, -3.5), (5.2, -3.3)] {
+        solid(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.3,
+                height: 0.85,
+                segments: 18,
+            },
+            StandardMaterial::hex(0x5b3e26).with_roughness(0.8),
+            Transform::from_translation(DVec3::new(x, 0.43, z)),
+        );
+    }
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([1.6, 0.06, 0.6], DVec3::new(-2.4, 0.78, -3.3), 0x6a4c30),
+            ([0.06, 0.75, 0.5], DVec3::new(-3.1, 0.38, -3.3), 0x5c4128),
+            ([0.06, 0.75, 0.5], DVec3::new(-1.7, 0.38, -3.3), 0x5c4128),
+        ],
+    );
+    let glow = |s: &mut Stage, at: DVec3, lm: f32| {
+        solid(
+            s,
+            Shape::Sphere {
+                radius: 0.06,
+                segments: 10,
+            },
+            StandardMaterial::hex(0xffb050).with_emissive([1.0, 0.55, 0.2], 9.0),
+            Transform::from_translation(at),
+        );
+        let lt = Transform::from_translation(at + DVec3::new(0.0, 0.05, 0.25));
+        s.app.world.spawn((
+            lt,
+            GlobalTransform::from(lt),
+            PointLight {
+                color: [1.0, 0.6, 0.28],
+                intensity_lm: lm,
+                range: 10.0,
+                radius: 0.06,
+            },
+        ));
+    };
+    glow(&mut s, DVec3::new(-2.2, 0.96, -3.3), 600.0);
+    for x in [-3.6f64, 1.0, 4.4] {
+        let at = DVec3::new(x, 2.3, -3.7);
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[([0.06, 0.5, 0.06], at, 0x2b2b2d)],
+        );
+        glow(&mut s, at + DVec3::Y * 0.3, 1400.0);
+    }
+    // The groups: (how it lies, carrier, body, body root, body yaw, lift at).
+    let groups = [
+        (
+            0usize,
+            6usize,
+            1usize,
+            DVec3::new(-3.4, 0.0, -1.4),
+            -90.0f32,
+            4.6f64,
+        ),
+        (1, 5, 3, DVec3::new(0.8, 0.0, 0.4), 180.0, 5.4),
+        (2, 8, 10, DVec3::new(3.0, 0.0, -1.2), -90.0, 6.2),
+    ];
+    let mut bodies = vec![];
+    for &(i, c, b, root, yaw, at) in &groups {
+        let k = people[c].1 as f64 / 1.8;
+        let turn = Quat::from_rotation_y(yaw.to_radians());
+        let from = root + (turn * lift_from(i)).as_dvec3() * k;
+        let body = spawn(&mut s, b, root, yaw.to_radians());
+        let carrier = spawn(&mut s, c, from, (yaw + lift_turn(i)).to_radians());
+        bodies.push((i, carrier, body, at, k));
+    }
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    // How each body went down first.
+    let downs = [Takedown::Choke, Takedown::Knockout, Takedown::Lethal];
+    // The left carrier walks off with it, then lays it down; the middle one dumps it; the
+    // right one lays it down dead.
+    const WALK: (f64, f64, f64) = (7.4, 9.9, 1.1);
+    const PUT_DOWN_LEFT: f64 = 10.4;
+    const DUMP_AT: f64 = 9.0;
+    const PUT_DOWN_RIGHT: f64 = 9.6;
+    let last = 12.8;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 4.4),
+        ("side_reach", 4.6 + 0.55),
+        ("side_haul", 4.6 + 0.85),
+        ("side_up", 4.6 + 1.3),
+        ("side_carried", 4.6 + 2.4),
+        ("side_walk", 8.6),
+        ("side_lower", PUT_DOWN_LEFT + 1.2),
+        ("side_down", PUT_DOWN_LEFT + 2.1),
+        ("front_reach", 5.4 + 0.55),
+        ("front_haul", 5.4 + 0.9),
+        ("front_up", 5.4 + 1.4),
+        ("front_carried", 8.2),
+        ("dump_tip", DUMP_AT + 0.35),
+        ("dump_over", DUMP_AT + 0.6),
+        ("dump_land", DUMP_AT + 0.8),
+        ("dump_heap", DUMP_AT + 1.5),
+        ("dead_reach", 6.2 + 0.55),
+        ("dead_up", 6.2 + 1.3),
+        ("dead_carried", 8.9),
+        ("dead_lower", PUT_DOWN_RIGHT + 1.2),
+        ("dead_down", PUT_DOWN_RIGHT + 2.1),
+        ("yard_after", 12.6),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    let mut laid: [Option<f64>; 3] = [None; 3];
+    let mut carried = [false; 3];
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if f == 0 {
+            for (g, &(_, _, body, _, _)) in bodies.iter().enumerate() {
+                trigger(&mut s, body, downs[g].victim_clip());
+            }
+        }
+        if !off {
+            for (g, &(i, carrier, body, at, _)) in bodies.iter().enumerate() {
+                if now(at) {
+                    set(&mut s, carrier, LIFT_FROM, i as f32);
+                    set(&mut s, carrier, CARRYING_BODY, 1.0);
+                    trigger(&mut s, carrier, "lift_body");
+                    trigger(&mut s, body, "lifted");
+                    carried[g] = true;
+                }
+            }
+            let (_, c0, b0, _, _) = bodies[0];
+            if now(PUT_DOWN_LEFT) {
+                set(&mut s, c0, CARRYING_BODY, 0.0);
+                trigger(&mut s, c0, "put_down_body");
+                trigger(&mut s, b0, "put_down");
+                laid[0] = Some(PUT_DOWN_LEFT);
+            }
+            let (_, c1, b1, _, _) = bodies[1];
+            if now(DUMP_AT) {
+                set(&mut s, c1, CARRYING_BODY, 0.0);
+                trigger(&mut s, c1, "dump_body");
+                trigger(&mut s, b1, "dumped");
+            }
+            let (_, c2, b2, _, _) = bodies[2];
+            if now(PUT_DOWN_RIGHT) {
+                set(&mut s, b2, DEAD, 1.0);
+                set(&mut s, c2, CARRYING_BODY, 0.0);
+                trigger(&mut s, c2, "put_down_body");
+                trigger(&mut s, b2, "put_down");
+                laid[2] = Some(PUT_DOWN_RIGHT);
+            }
+            // The left carrier walks ahead with its load.
+            if (WALK.0..WALK.1).contains(&t) {
+                let mut tr = s.app.world.get_mut::<Transform>(c0).unwrap();
+                let ahead = tr.rotation * Vec3::NEG_Z;
+                tr.translation += ahead.as_dvec3() * WALK.2 * STEP;
+            }
+            // Each body follows its carrier's root until it is laid down again.
+            for g in 0..3 {
+                let (_, carrier, body, _, k) = bodies[g];
+                let carrier_tr = *s.app.world.get::<Transform>(carrier).unwrap();
+                if let Some(from) = laid[g]
+                    && t >= from + PUT_DOWN_SECS as f64
+                {
+                    if carried[g] {
+                        carried[g] = false;
+                        let off = carrier_tr.rotation * put_down_root(g == 2);
+                        let mut tr = s.app.world.get_mut::<Transform>(body).unwrap();
+                        tr.translation = carrier_tr.translation + off.as_dvec3() * k;
+                        tr.rotation = carrier_tr.rotation;
+                    }
+                    continue;
+                }
+                if carried[g] {
+                    let mut tr = s.app.world.get_mut::<Transform>(body).unwrap();
+                    tr.translation = carrier_tr.translation;
+                    tr.rotation = carrier_tr.rotation;
+                }
+            }
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 && t >= 4.2 {
+                let u = ((t - 4.2) / (last - 4.2)).clamp(0.0, 1.0);
+                let eye = DVec3::new(-1.6 + 2.2 * u, 2.5, 6.0 - 0.6 * u);
+                s.shoot(
+                    &out.join(format!("carry_{:03}.png", (f - (4.2 / STEP) as usize) / 2)),
+                    eye,
+                    DVec3::new(-0.2 + 0.8 * u, 0.75, -0.4),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let g = if name.starts_with("side") {
+                0
+            } else if name.starts_with("front") || name.starts_with("dump") {
+                1
+            } else {
+                2
+            };
+            let carrier_at = s.at(bodies[g].1);
+            let c = DVec3::new(carrier_at.x, 0.0, carrier_at.z);
+            let (eye, target) = match name {
+                "yard" | "yard_after" => (DVec3::new(0.0, 2.8, 6.6), DVec3::new(0.0, 0.6, -0.6)),
+                n if n.ends_with("reach") || n.ends_with("haul") => {
+                    (c + DVec3::new(0.9, 1.3, 2.2), c + DVec3::new(0.4, 0.5, 0.0))
+                }
+                n if n.ends_with("lower") || n.ends_with("down") => (
+                    c + DVec3::new(1.2, 1.5, 2.3),
+                    c + DVec3::new(0.3, 0.4, -0.3),
+                ),
+                "dump_tip" | "dump_over" | "dump_land" | "dump_heap" => {
+                    (c + DVec3::new(0.2, 1.6, 2.6), c + DVec3::new(0.6, 0.6, 0.0))
+                }
+                _ => (c + DVec3::new(1.4, 1.5, 2.4), c + DVec3::new(0.1, 1.1, 0.0)),
             };
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);

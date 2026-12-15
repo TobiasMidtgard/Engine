@@ -9,6 +9,7 @@ pub mod body;
 pub mod build;
 pub mod busk;
 pub mod bvh;
+pub mod carry;
 pub mod character;
 pub mod clip;
 pub mod combat;
@@ -283,9 +284,12 @@ impl Plugin for AnimationPlugin {
                 (takedown::play_takedown, takedown::show_dagger)
                     .chain()
                     .in_set(AnimSet::Setup),
-                // Traps: setting, taking back, a decoy wound, a foot caught, a cage.
-                (traps::play_traps, traps::ease_traps)
-                    .chain()
+                (
+                    // Traps: setting, taking back, a decoy wound, a foot caught, a cage.
+                    (traps::play_traps, traps::ease_traps).chain(),
+                    // Carrying a body over the shoulder: the carrier's lift, put-down, dump.
+                    (carry::play_carry, carry::ease_carry).chain(),
+                )
                     .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),
                 // By the water: a throw empties the skipper's hand before the easing reads it.

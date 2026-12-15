@@ -873,6 +873,19 @@ compresses and stretches.
   sits the body on its heels under a `CAGE_ROOF` roof, fists on the door's bars
   `CAGE_BARS_AHEAD` ahead, shaking them. `generated_shots traps <rocketbox dir>` is a pine wood
   of an afternoon (`TRAPS_OFF`, `TRAPS_ONLY`, `TRAPS_FILM`).
+- **Carrying a body (`carry.rs`, `build/humanoid/carry.rs`).** Paired clips made on one
+  clock, the carrier's fists solved onto the body's posed belt and thighs. The carrier stands
+  at `lift_from(i)` of a body lying in `LIES[i]` (out cold on its side, out cold face down,
+  dead on its side), turned `lift_turn(i)`, sets its `lift_from` param to `i` and fires
+  `lift_body` (`LIFT_BODY_SECS`) while the body gets `lifted`: down into a squat, both fists
+  in the belt, hauled up and over the right shoulder (`body_up`). From then the body's root is
+  the carrier's (`CARRIED_AT`) and it hangs `carried`, swaying; the game's `carrying_body`
+  param eases a layer from the spine up (the right arm round the thighs) while the legs walk.
+  `put_down_body` with `put_down` lays it on its side, or with the body's `dead` param on its
+  other side (`body_down`), its root then at `put_down_root(dead)`; `dump_body` with `dumped`
+  heaves it up over the shoulder onto its back `DUMP_AHEAD` ahead (`body_dumped`).
+  `generated_shots carry <rocketbox dir>` is a guardhouse yard by night (`CARRY_OFF`,
+  `CARRY_ONLY`, `CARRY_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
