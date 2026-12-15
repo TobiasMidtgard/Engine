@@ -6928,3 +6928,56 @@ fn a_net_hung_on_the_rack_is_mended_there_and_a_walking_basket_creaks_but_a_stil
     // 5.6 m walked: a creak every other stride, and none from the one standing.
     assert!((2..=4).contains(&steps), "{names:?}");
 }
+
+#[test]
+fn a_spring_trap_is_heard_set_and_sprung_and_a_charges_fuse_fizzes_until_it_is_gone() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let hero = app.world.spawn(Transform::from_xyz(0.5, 0.0, -0.5)).id();
+    let trap = app.world.spawn(Transform::from_xyz(0.0, 0.0, -3.0)).id();
+    let charge = app.world.spawn(Transform::from_xyz(-3.0, 0.0, -4.0)).id();
+    app.update();
+    let mut names: Vec<String> = Vec::new();
+    let mut fuse_after_gone = 0;
+    let tell = |app: &mut App, kind: &str, target: Entity, item: &str| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(hero),
+            target: Some(target),
+            item: item.into(),
+            ..Default::default()
+        });
+    };
+    for frame in 0..150 {
+        match frame {
+            2 => tell(&mut app, "device_set", trap, "item.spring_trap"),
+            10 => tell(&mut app, "device_set", charge, "item.powder_charge"),
+            30 => tell(&mut app, "device_sprung", hero, "item.spring_trap"),
+            40 => tell(&mut app, "freed", hero, "item.spring_trap"),
+            100 => {
+                app.world.despawn(charge);
+            }
+            _ => {}
+        }
+        app.update();
+        let now: Vec<String> = app
+            .world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .map(|c| c.name.clone())
+            .collect();
+        if frame > 100 {
+            fuse_after_gone += now.iter().filter(|n| *n == "tinker.fuse").count();
+        }
+        names.extend(now);
+    }
+    let count = |n: &str| names.iter().filter(|x| *x == n).count();
+    assert_eq!(count("tinker.set"), 2, "{names:?}");
+    assert_eq!(count("tinker.sprung.spring_trap"), 1, "{names:?}");
+    assert_eq!(count("tinker.freed"), 1, "{names:?}");
+    assert_eq!(count("stocks.freed"), 0, "{names:?}");
+    assert!(count("tinker.fuse") >= 2, "{names:?}");
+    assert_eq!(fuse_after_gone, 0, "{names:?}");
+}

@@ -107,6 +107,7 @@ pub mod table;
 pub mod talk;
 pub mod tending;
 pub mod thunder;
+pub mod tinker;
 pub mod town;
 pub mod town_dog;
 pub mod trades;
@@ -245,6 +246,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<fight_voices::FightVoices>()
             .init_resource::<delve::Delving>()
             .init_resource::<landing::Landings>()
+            .init_resource::<tinker::Tinkering>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -443,6 +445,7 @@ impl Plugin for AudioPlugin {
                         fight_voices::fight_voices,
                         delve::delve_sounds,
                         landing::landing_sounds,
+                        tinker::tinker_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -823,6 +826,9 @@ pub struct AudioSettings {
     /// Landing the catch: fish laid out on the board and sold, the board taken in, guts
     /// thrown aside (`landing.rs`).
     pub landing: bool,
+    /// Tinkering: traps set and sprung, a tripwire's bell, a noisemaker's rattle, a powder
+    /// charge's fuse, a clockwork decoy walking, locks fitted and blown (`tinker.rs`).
+    pub tinkering: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -954,6 +960,7 @@ impl Default for AudioSettings {
             fight_voices: true,
             delve: true,
             landing: true,
+            tinkering: true,
             pours: true,
             shots: true,
             combat: true,

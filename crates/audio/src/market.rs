@@ -78,7 +78,9 @@ impl Stall {
             "stocks" => Stall::LockedIn,
             "pelt" => Stall::Pelt(Thrown::of(item), amount > 0.5),
             "water" => Stall::Water,
-            "freed" => Stall::Freed,
+            // Out of the stocks (the item the crime); a body let out of a tinker's trap is
+            // the tinkering's (`tinker.rs`, item `item.<device>`).
+            "freed" if !item.starts_with("item.") => Stall::Freed,
             _ => return None,
         })
     }
@@ -392,6 +394,8 @@ mod tests {
         assert_eq!(Thrown::of("fish_head"), Thrown::Fish);
         assert_eq!(Thrown::of("mud"), Thrown::Mud);
         assert_eq!(Stall::of("cry", "bread", 0.0), None);
+        assert_eq!(Stall::of("freed", "theft", 2.0), Some(Stall::Freed));
+        assert_eq!(Stall::of("freed", "item.spring_trap", 0.0), None);
     }
 
     #[test]
