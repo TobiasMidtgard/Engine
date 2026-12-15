@@ -30819,3 +30819,1121 @@ fn bones_before_moments() -> Vec<LiveMoment> {
         },
     ]
 }
+
+// ------------------------------------------------------- Round 63: the healer and the beast
+
+/// The sickness shots' SHOT-ONLY spots in the law shots' market yard: Una Vell's room against
+/// the yard's brick back wall where Halfbell's corner stood in round 62 (a work table, a stool,
+/// jars and a mortar, herbs hung from a rail, a shelf of jars, a cot), and on the green the
+/// beast and those who see it.
+const SICK_TABLE: DVec3 = DVec3::new(0.4, 0.0, -4.1);
+const SICK_TABLE_H: f64 = 0.74;
+const SICK_UNA: DVec3 = DVec3::new(0.4, 0.0, -5.0);
+const SICK_SEAT: DVec3 = DVec3::new(0.4, 0.6, -3.2);
+/// Where the bitten stand at the healer's in the morning.
+const SICK_BITTEN: DVec3 = DVec3::new(-0.9, 0.0, -3.5);
+/// The beast on the green at night, the one beside it, and two further off.
+const SICK_BEAST: DVec3 = DVec3::new(-3.6, 0.0, 4.2);
+const SICK_GERDA: DVec3 = DVec3::new(-2.5, 0.0, 3.3);
+const SICK_HILD: DVec3 = DVec3::new(6.6, 0.0, 4.6);
+const SICK_MERRIT: DVec3 = DVec3::new(8.9, 0.0, 1.4);
+/// The morning: where the player watches the cross from, and where they meet the one who saw.
+const SICK_AT_CROSS: DVec3 = DVec3::new(7.0, 0.6, 1.8);
+const SICK_GERDA_DAY: DVec3 = DVec3::new(-0.5, 0.0, 2.6);
+const SICK_BY_GERDA: DVec3 = DVec3::new(1.1, 0.6, 3.7);
+const SICK_YARN: &str = "dialogue/shared/sick.yarn";
+
+/// Una Vell's room (SHOT-ONLY): the work table, a stool, the mortar, jars, a cup of the cure, a
+/// candle; herbs hung from a rail on the wall, a shelf of jars, a cot with a blanket, a basket,
+/// a lantern on the wall.
+fn sick_corner(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let wood = || StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let t = SICK_TABLE;
+    let h = SICK_TABLE_H;
+    let block = |x: f64, y: f64, z: f64| Shape::Cuboid {
+        size: [x as f32, y as f32, z as f32],
+    };
+    let jar = |r: f64, hh: f64| Shape::Cylinder {
+        radius: r as f32,
+        height: hh as f32,
+        segments: 0,
+    };
+    bones_prop(
+        world,
+        editor,
+        "Una's work table",
+        t + DVec3::new(0.0, h - 0.03, 0.0),
+        block(1.4, 0.06, 0.8),
+        wood(),
+    );
+    for (i, x) in [-0.6f64, 0.6].into_iter().enumerate() {
+        bones_prop(
+            world,
+            editor,
+            &format!("Una's table leg {}", i + 1),
+            t + DVec3::new(x, (h - 0.06) * 0.5, 0.0),
+            block(0.07, h - 0.06, 0.66),
+            wood(),
+        );
+    }
+    bones_prop(
+        world,
+        editor,
+        "Patient's stool",
+        t + DVec3::new(0.0, 0.42, 0.72),
+        jar(0.2, 0.05),
+        wood(),
+    );
+    for k in 0..3 {
+        let a = std::f64::consts::TAU * k as f64 / 3.0;
+        bones_prop(
+            world,
+            editor,
+            &format!("Stool leg {}", k + 1),
+            t + DVec3::new(a.cos() * 0.13, 0.2, 0.72 + a.sin() * 0.13),
+            block(0.04, 0.4, 0.04),
+            wood(),
+        );
+    }
+    let top = t.y + h;
+    // The mortar and pestle, a bundle of herbs being cut, the cup of the cure.
+    let mortar = DVec3::new(t.x - 0.25, top, t.z - 0.1);
+    bones_prop(
+        world,
+        editor,
+        "Mortar",
+        mortar + DVec3::new(0.0, 0.05, 0.0),
+        jar(0.075, 0.1),
+        StandardMaterial::hex(0x8a8478),
+    );
+    bones_prop(
+        world,
+        editor,
+        "Pestle",
+        mortar + DVec3::new(0.03, 0.14, 0.0),
+        block(0.025, 0.18, 0.025),
+        StandardMaterial::hex(0x9a9488),
+    );
+    for k in 0..5 {
+        bones_prop(
+            world,
+            editor,
+            &format!("Cut herb {}", k + 1),
+            DVec3::new(
+                t.x + 0.05 + 0.03 * k as f64,
+                top + 0.012,
+                t.z + 0.05 - 0.02 * k as f64,
+            ),
+            block(0.18, 0.02, 0.02),
+            StandardMaterial::hex(if k % 2 == 0 { 0x5a7a3a } else { 0x6a8a44 }),
+        );
+    }
+    bones_prop(
+        world,
+        editor,
+        "Cup of the cure",
+        DVec3::new(t.x + 0.12, top + 0.05, t.z + 0.26),
+        jar(0.04, 0.1),
+        StandardMaterial::hex(0x6a5a48),
+    );
+    // Jars along the back of the table.
+    for (k, (hex, r, hh)) in [
+        (0x4a6a4a_u32, 0.05, 0.16),
+        (0x6a4a2a, 0.045, 0.12),
+        (0xa86a4a, 0.06, 0.14),
+        (0x5a6a7a, 0.04, 0.18),
+        (0x8a7a5a, 0.05, 0.1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = DVec3::new(t.x + 0.12 + 0.11 * k as f64, top + hh * 0.5, t.z - 0.25);
+        bones_prop(
+            world,
+            editor,
+            &format!("Una's jar {}", k + 1),
+            at,
+            jar(r, hh),
+            StandardMaterial::hex(hex),
+        );
+        bones_prop(
+            world,
+            editor,
+            &format!("Una's jar {} cork", k + 1),
+            at + DVec3::new(0.0, hh * 0.5 + 0.012, 0.0),
+            jar(r * 0.6, 0.024),
+            StandardMaterial::hex(0xb08a5a),
+        );
+    }
+    // A tallow candle and its light.
+    let candle = DVec3::new(t.x - 0.5, top, t.z + 0.15);
+    bones_prop(
+        world,
+        editor,
+        "Una's candle",
+        candle + DVec3::new(0.0, 0.06, 0.0),
+        jar(0.016, 0.12),
+        StandardMaterial::hex(0xe8dcb0),
+    );
+    bones_prop(
+        world,
+        editor,
+        "Una's candle flame",
+        candle + DVec3::new(0.0, 0.135, 0.0),
+        Shape::Sphere {
+            radius: 0.012,
+            segments: 0,
+        },
+        StandardMaterial::hex(0xffc060).with_emissive([1.0, 0.7, 0.3], 400.0),
+    );
+    editor::spawn_with(
+        world,
+        editor,
+        "Una's candle light".into(),
+        vec![(
+            "PointLight",
+            json!({"color": [1.0, 0.68, 0.36], "intensity_lm": 240.0, "range": 4.0,
+                   "radius": 0.02}),
+        )],
+        Transform::from_translation(candle + DVec3::new(0.0, 0.18, 0.0)),
+    );
+    // Herbs hung to dry from a rail on the wall.
+    let wall_z = -5.6;
+    let rail = DVec3::new(t.x + 0.1, 2.05, wall_z + 0.1);
+    bones_prop(
+        world,
+        editor,
+        "Drying rail",
+        rail,
+        block(1.8, 0.05, 0.05),
+        wood(),
+    );
+    for k in 0..8 {
+        let x = -0.8 + 0.23 * k as f64;
+        let len = 0.26 + 0.05 * ((k * 7) % 3) as f64;
+        let hex = [0x6a7a3a_u32, 0x8a7a4a, 0x5a6a34, 0x9a8a5a][k % 4];
+        bones_prop(
+            world,
+            editor,
+            &format!("Drying herbs {}", k + 1),
+            rail + DVec3::new(x, -0.04 - len * 0.5, 0.0),
+            block(0.09, len, 0.07),
+            StandardMaterial::hex(hex),
+        );
+    }
+    // The shelf of jars.
+    let shelf = DVec3::new(-1.55, 1.45, wall_z + 0.12);
+    bones_prop(
+        world,
+        editor,
+        "Una's shelf",
+        shelf,
+        block(1.1, 0.04, 0.22),
+        wood(),
+    );
+    for k in 0..7 {
+        let hex = [0x4a6a4a_u32, 0xa86a4a, 0x6a4a2a, 0x5a6a7a][k % 4];
+        bones_prop(
+            world,
+            editor,
+            &format!("Shelf jar {}", k + 1),
+            shelf + DVec3::new(-0.45 + 0.15 * k as f64, 0.09, 0.0),
+            jar(0.045, 0.14),
+            StandardMaterial::hex(hex),
+        );
+    }
+    // The cot along the wall, a blanket and a pillow.
+    let cot = DVec3::new(-2.0, 0.0, -4.55);
+    bones_prop(
+        world,
+        editor,
+        "Una's cot",
+        cot + DVec3::new(0.0, 0.17, 0.0),
+        block(1.85, 0.12, 0.78),
+        wood(),
+    );
+    for (k, (x, z)) in [(-0.85, -0.33), (0.85, -0.33), (-0.85, 0.33), (0.85, 0.33)]
+        .into_iter()
+        .enumerate()
+    {
+        bones_prop(
+            world,
+            editor,
+            &format!("Cot leg {}", k + 1),
+            cot + DVec3::new(x, 0.06, z),
+            block(0.06, 0.12, 0.06),
+            wood(),
+        );
+    }
+    bones_prop(
+        world,
+        editor,
+        "Cot blanket",
+        cot + DVec3::new(0.1, 0.26, 0.0),
+        block(1.6, 0.06, 0.74),
+        StandardMaterial::hex(0xa89878),
+    );
+    bones_prop(
+        world,
+        editor,
+        "Cot pillow",
+        cot + DVec3::new(-0.75, 0.3, 0.0),
+        block(0.3, 0.1, 0.5),
+        StandardMaterial::hex(0xd8d0bc),
+    );
+    bones_prop(
+        world,
+        editor,
+        "Herb basket",
+        DVec3::new(1.6, 0.14, -5.0),
+        jar(0.24, 0.28),
+        StandardMaterial::hex(0x8a6a3a),
+    );
+    for k in 0..4 {
+        bones_prop(
+            world,
+            editor,
+            &format!("Basket herbs {}", k + 1),
+            DVec3::new(1.52 + 0.06 * k as f64, 0.31, -5.02 + 0.03 * (k % 2) as f64),
+            block(0.05, 0.14, 0.05),
+            StandardMaterial::hex(0x5a7a3a),
+        );
+    }
+    let lantern = DVec3::new(t.x + 1.0, 2.1, wall_z + 0.14);
+    bones_prop(
+        world,
+        editor,
+        "Una's lantern",
+        lantern,
+        block(0.16, 0.24, 0.16),
+        StandardMaterial::hex(0xffc070).with_emissive([1.0, 0.66, 0.3], 60.0),
+    );
+    editor::spawn_with(
+        world,
+        editor,
+        "Una's lantern light".into(),
+        vec![(
+            "PointLight",
+            json!({"color": [1.0, 0.66, 0.34], "intensity_lm": 600.0, "range": 7.0,
+                   "radius": 0.06}),
+        )],
+        Transform::from_translation(lantern + DVec3::new(0.0, -0.1, 0.25)),
+    );
+}
+
+/// Fenwick Marsh, the Valley's crier (talker, stand-in body), by the cross.
+fn sick_folk(world: &mut World, editor: &mut Editor) {
+    let feet = FAIR_CROSS + DVec3::new(1.4, 0.0, 1.2);
+    let d = DVec3::new(FAIR_CROSS.x - feet.x, 0.0, FAIR_CROSS.z - feet.z);
+    let e = editor::spawn_with(
+        world,
+        editor,
+        "Fenwick Marsh".into(),
+        vec![("Talk", json!({"tags": ["elder"]}))],
+        Transform::from_translation(feet)
+            .with_rotation(Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32)),
+    );
+    world.spawn((
+        Name::new("Fenwick Marsh (stand-in body)"),
+        Transform::from_xyz(0.0, 0.6, 0.0),
+        MeshRenderer::new(
+            Shape::Capsule {
+                radius: 0.3,
+                height: 1.2,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x6a6a5a),
+        ),
+        ChildOf(e),
+    ));
+}
+
+/// Morning at the healer's: Una at her table.
+fn sick_places(world: &mut World) {
+    stranger_put(world, "Una Vell", SICK_UNA, SICK_TABLE + DVec3::Z);
+    stranger_put(
+        world,
+        "Aldous Penn",
+        BONES_AWAY + DVec3::X * 2.0,
+        BONES_AWAY,
+    );
+}
+
+/// What ails the player and their chits, as the RPG's sheet would (SHOT-ONLY): rot lung that
+/// shows and wolf fever that doesn't yet, fifty chits; `rpg.cure` and `rpg.afflictions` as
+/// engine_rpg answers them, `rpg.pay` and `rpg.give` counted.
+#[derive(Resource, Clone)]
+struct SickStandIn(Value);
+
+fn sick_stand_in_rpg(world: &mut World) {
+    world.insert_resource(SickStandIn(json!({
+        "chits": 50,
+        "held": [
+            {"id": "rot_lung", "name": "Rot lung", "class": "disease", "shown": true, "chits": 30},
+            {"id": "wolf_fever", "name": "Wolf fever", "class": "disease", "shown": false, "chits": 60}
+        ]
+    })));
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.afflictions", "SHOT-ONLY stand-in", "{}", |w, _| {
+        Ok(json!({"held": w.resource::<SickStandIn>().0["held"].clone()}))
+    });
+    apis.register("rpg.cure", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<SickStandIn>();
+        if args["force"] == true {
+            let id = args["id"].clone();
+            if let Some(h) = s.0["held"].as_array_mut() {
+                h.retain(|x| x["id"] != id);
+            }
+            return Ok(json!({"ok": true}));
+        }
+        let held = s.0["held"].as_array().cloned().unwrap_or_default();
+        let (mut can, mut price) = (Vec::new(), 0u64);
+        for h in &held {
+            let c = h["chits"].as_u64().unwrap_or(0);
+            if c > 0 && h["class"] != "affliction" {
+                price += c;
+                can.push(
+                    json!({"id": h["id"], "name": h["name"], "chits": c, "shown": h["shown"]}),
+                );
+            }
+        }
+        let have = s.0["chits"].as_u64().unwrap_or(0);
+        if args["ask"] == true {
+            return Ok(json!({"ok": true, "asked": true, "can": can, "cannot": [],
+                             "price": price, "have": have}));
+        }
+        if have < price {
+            return Ok(json!({"ok": false, "why": format!("{price} chits, and you have {have}")}));
+        }
+        s.0["chits"] = json!(have - price);
+        s.0["held"] = json!([]);
+        Ok(json!({"ok": true, "price": price}))
+    });
+    apis.register("rpg.pay", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<SickStandIn>();
+        let have = s.0["chits"].as_u64().unwrap_or(0);
+        let want = args["amount"].as_u64().unwrap_or(0);
+        if want > have {
+            return Ok(json!({"ok": false, "why": "You haven't the chits."}));
+        }
+        s.0["chits"] = json!(have - want);
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.give", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<SickStandIn>();
+        if args["item"] == "chit" {
+            let n = s.0["chits"].as_u64().unwrap_or(0) + args["count"].as_u64().unwrap_or(1);
+            s.0["chits"] = json!(n);
+        }
+        Ok(json!({"ok": true}))
+    });
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script sick`: round 63, the healer's
+/// hands and the beast in the lanes, in the law shots' market yard with Una Vell's room against
+/// its back wall (SHOT-ONLY). The player comes to the healer with a cough: Una names the rot
+/// lung, finds the wolf fever that hasn't shown yet, and asks 90 chits; the player has 50, so
+/// it is half now and the rest in three days (Bologna, 1326). That night the beast comes on the
+/// green (SHOT-ONLY: a stand-in beast over the player, and the RPG's change, beast_seen and
+/// change_end written as it writes them): Gerda Lowe is beside it and sees whose face it had,
+/// Hild Saddler and Merrit Penn see a beast. At the morning bell the two tell it at the cross,
+/// Fenwick Marsh cries a chit a house for its head and the reeve puts the watch out; Gerda,
+/// who thinks well of the player (SHOT-ONLY: the RPG's regard set), keeps it and comes to say
+/// so. Ama Brisk, fed on in her sleep (the RPG's fed written), comes to Una with two marks at
+/// the throat. Then the panel. `sick_before`: the same yard and steps, the story as it was.
+pub fn sick_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            sick_folk(world, editor);
+            sick_places(world);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 9.5;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 80.0 - engine_npc::trades::MARKET_DAY as f64,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64 + 2, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        warrant_stand_in_rpg(world);
+        sick_stand_in_rpg(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        let _ = call_api(
+            world,
+            "story.stranger",
+            json!({"act": "quiet", "quiet": true}),
+        );
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.bones", json!({"act": "quiet", "quiet": true}));
+        let healer = SICK_TABLE + DVec3::new(-1.3, 0.0, 0.6);
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "at", "court": [c.x, c.y, c.z], "healer": [healer.x, healer.y, healer.z]}),
+        ] {
+            let _ = call_api(world, "story.sick", args);
+        }
+        fence_put_player(world, SICK_SEAT + DVec3::new(2.5, 0.0, 3.0), SICK_UNA);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        sick_before_moments()
+    } else {
+        sick_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(2.5, 2.8, -1.0), SICK_TABLE),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..4800 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The shared talk with `who`, the player put at `me` before them; the Story tab on sick.yarn
+/// once this round's (before it, the shared talk).
+fn sick_talk(world: &mut World, who: &str, me: DVec3) -> bool {
+    let Some(at) = bones_at(world, who) else {
+        return false;
+    };
+    fence_put_player(world, me, at);
+    let file = if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        SICK_YARN
+    };
+    fence_talk(world, who, file);
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The player and whoever they are talking to (else the healer), side on.
+fn sick_talk_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let who = call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["current"]["owner"].as_str().map(str::to_string))
+        .filter(|w| !w.is_empty())
+        .unwrap_or_else(|| "Una Vell".into());
+    let q = bones_at(world, &who).unwrap_or(SICK_UNA);
+    bones_pair(p, q)
+}
+
+/// Una's room from the yard, the herbs on the wall, the cot and the shelf.
+fn sick_room_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        SICK_TABLE + DVec3::new(2.3, 2.2, 2.4),
+        SICK_TABLE + DVec3::new(-0.6, 0.75, -0.5),
+    )
+}
+
+/// The green at night: the beast, the one beside it, and the two further off.
+fn sick_green_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(2.4, 4.2, 12.6), DVec3::new(1.6, 0.6, 3.4))
+}
+
+/// The beast close, three-quarters from the front, Gerda beyond it and the lit wall behind.
+fn sick_beast_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(0.3, 1.75, 8.7), DVec3::new(-2.9, 1.15, 4.0))
+}
+
+/// The one who saw and the player on the green, side on.
+fn sick_gerda_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Gerda Lowe").unwrap_or(SICK_GERDA_DAY);
+    bones_pair(p, q)
+}
+
+/// Morning: the player comes to the healer's door.
+fn sick_morning(world: &mut World) -> bool {
+    sick_places(world);
+    fence_put_player(world, SICK_SEAT + DVec3::new(1.6, 0.0, 1.4), SICK_UNA);
+    case_show(world, None)
+}
+
+/// The healer's book, the talk over.
+fn sick_book(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "sick"
+    };
+    case_show(world, Some(panel))
+}
+
+/// Everyone with a talk but `keep` sent far off (out of sight and out of the beast's reach).
+fn sick_clear(world: &mut World, keep: &[&str]) {
+    let names: Vec<String> = world
+        .query::<(&Name, &engine_script::quest_world::Talk)>()
+        .iter(world)
+        .map(|(n, _)| n.as_str().to_string())
+        .filter(|n| !keep.contains(&n.as_str()))
+        .collect();
+    for (i, n) in names.iter().enumerate() {
+        let at = DVec3::new(70.0 + 2.0 * i as f64, 0.0, -70.0);
+        stranger_put(world, n, at, at + DVec3::Z);
+    }
+}
+
+/// The beast (SHOT-ONLY): a hunched dark body over the player, two red eyes, a red light.
+fn sick_beast_props(world: &mut World, at: DVec3, toward: DVec3) {
+    let d = DVec3::new(toward.x - at.x, 0.0, toward.z - at.z)
+        .try_normalize()
+        .unwrap_or(DVec3::Z);
+    let yaw = Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32);
+    let lean = Quat::from_rotation_x(-0.32);
+    let base = DVec3::new(at.x, 0.0, at.z);
+    world.spawn((
+        Name::new("The beast (stand-in body)"),
+        Transform::from_translation(base + DVec3::new(0.0, 1.0, 0.0) + d * 0.12)
+            .with_rotation(yaw * lean),
+        MeshRenderer::new(
+            Shape::Capsule {
+                radius: 0.46,
+                height: 2.0,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x463c32),
+        ),
+    ));
+    world.spawn((
+        Name::new("The beast's shoulders"),
+        Transform::from_translation(base + DVec3::new(0.0, 1.55, 0.0) + d * 0.32)
+            .with_rotation(yaw),
+        MeshRenderer::new(
+            Shape::Cuboid {
+                size: [1.15, 0.42, 0.62],
+            },
+            StandardMaterial::hex(0x3c332b),
+        ),
+    ));
+    let side = DVec3::new(d.z, 0.0, -d.x);
+    for (k, s) in [-1.0f64, 1.0].into_iter().enumerate() {
+        world.spawn((
+            Name::new(format!("The beast's eye {}", k + 1)),
+            Transform::from_translation(
+                base + DVec3::new(0.0, 1.86, 0.0) + d * 0.62 + side * s * 0.11,
+            ),
+            MeshRenderer::new(
+                Shape::Sphere {
+                    radius: 0.035,
+                    segments: 0,
+                },
+                StandardMaterial::hex(0xff3020).with_emissive([1.0, 0.15, 0.08], 900.0),
+            ),
+        ));
+    }
+    world.spawn((
+        Name::new("The beast's light"),
+        Transform::from_translation(base + DVec3::new(0.0, 1.9, 0.0) + d * 0.9),
+        engine::render::PointLight {
+            color: [1.0, 0.18, 0.1],
+            intensity_lm: 900.0,
+            range: 7.0,
+            radius: 0.1,
+        },
+    ));
+}
+
+/// Lanterns on the green at night (SHOT-ONLY): one at the laundress's door, one by the stall.
+fn sick_night_lights(world: &mut World) {
+    for (name, at) in [
+        (
+            "Lantern at the laundress's door",
+            DVec3::new(-2.3, 2.1, 2.5),
+        ),
+        ("Lantern by the stall", DVec3::new(7.4, 2.1, 3.2)),
+    ] {
+        world.spawn((
+            Name::new(name.to_string()),
+            Transform::from_translation(at),
+            MeshRenderer::new(
+                Shape::Cuboid {
+                    size: [0.16, 0.24, 0.16],
+                },
+                StandardMaterial::hex(0xffc070).with_emissive([1.0, 0.66, 0.3], 60.0),
+            ),
+        ));
+        world.spawn((
+            Name::new(format!("{name} light")),
+            Transform::from_translation(at + DVec3::new(0.0, -0.1, 0.2)),
+            engine::render::PointLight {
+                color: [1.0, 0.66, 0.34],
+                intensity_lm: 700.0,
+                range: 8.0,
+                radius: 0.06,
+            },
+        ));
+    }
+}
+
+fn sick_event(world: &mut World, kind: &str, target: Option<Entity>, amount: f64) {
+    let me = engine_script::quest_world::player(world);
+    world.write_message(engine::world::StoryEvent {
+        kind: kind.into(),
+        actor: me,
+        target,
+        item: if kind == "fed" {
+            "vampirism".into()
+        } else {
+            "lycanthropy".into()
+        },
+        place: String::new(),
+        amount,
+    });
+}
+
+/// Night on the green (once: the clock jumps, then the beast comes): Gerda by the beast,
+/// Hild and Merrit further off, everyone else away; the RPG's change and beast_seen written.
+fn sick_night(world: &mut World) -> bool {
+    use engine::world::{Regard, RegardTier};
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static CAME: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 22.0);
+        if let Some(mut barks) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
+            for l in &mut barks.lines {
+                l.age = l.secs;
+            }
+        }
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    if !CAME.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        sick_clear(world, &["Gerda Lowe", "Hild Saddler", "Merrit Penn"]);
+        stranger_put(world, "Gerda Lowe", SICK_GERDA, SICK_BEAST);
+        stranger_put(world, "Hild Saddler", SICK_HILD, SICK_BEAST);
+        stranger_put(world, "Merrit Penn", SICK_MERRIT, SICK_BEAST);
+        fence_put_player(world, SICK_BEAST + DVec3::Y * 0.6, SICK_GERDA);
+        // Gerda thinks well of the player (SHOT-ONLY: as the RPG's reputation would have it).
+        if let (Some(me), Some(e)) = (
+            engine_script::quest_world::player(world),
+            named_entity(world, "Gerda Lowe"),
+        ) {
+            world.entity_mut(e).insert(Regard {
+                of: me,
+                value: 40,
+                tier: RegardTier::Respected,
+                fears: false,
+            });
+        }
+        sick_beast_props(world, SICK_BEAST, SICK_HILD);
+        sick_night_lights(world);
+        sick_event(world, "change", None, 1.0);
+        sick_event(world, "beast_seen", None, 3.0);
+    }
+    case_show(world, None)
+}
+
+/// An hour on, the beast gone back (the RPG's change_end), the panel on the night.
+fn sick_night_ends(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        sick_event(world, "change_end", None, 0.0);
+    }
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "sick"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The morning bell (once: the clock jumps, the beast's props go): those who saw at the cross,
+/// the crier and the reeve by it, the player near; the night told.
+fn sick_bell(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 8.05);
+        let gone: Vec<Entity> = world
+            .query::<(Entity, &Name)>()
+            .iter(world)
+            .filter(|(_, n)| {
+                n.as_str().starts_with("The beast") || n.as_str().starts_with("Lantern ")
+            })
+            .map(|(e, _)| e)
+            .collect();
+        for e in gone {
+            if let Ok(ent) = world.get_entity_mut(e) {
+                ent.despawn();
+            }
+        }
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    if !TOLD.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let c = FAIR_CROSS;
+        stranger_put(world, "Hild Saddler", c + DVec3::new(-1.2, 0.0, 1.6), c);
+        stranger_put(world, "Merrit Penn", c + DVec3::new(0.2, 0.0, 2.1), c);
+        stranger_put(world, "Fenwick Marsh", c + DVec3::new(1.5, 0.0, 1.1), c);
+        // The watchman who saw it from the stall tells it first: in sight of the camera.
+        stranger_put(world, "Watchman Aldo", c + DVec3::new(-2.0, 0.0, 0.6), c);
+        stranger_put(world, "Aldous Penn", STRANGER_REEVE, c);
+        stranger_put(world, "Gerda Lowe", SICK_GERDA_DAY, c);
+        stranger_put(world, "Una Vell", SICK_UNA, SICK_TABLE + DVec3::Z);
+        stranger_put(world, "Ama Brisk", SICK_BITTEN, SICK_UNA);
+        fence_put_player(world, SICK_AT_CROSS, c);
+        let _ = call_api(world, "story.sick", json!({"act": "tell"}));
+    }
+    case_show(world, None)
+}
+
+/// The player crosses the green by the one who saw, who has their word.
+fn sick_by_gerda(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    stranger_put(world, "Gerda Lowe", SICK_GERDA_DAY, SICK_BY_GERDA);
+    fence_put_player(world, SICK_BY_GERDA, SICK_GERDA_DAY);
+    case_show(world, None)
+}
+
+/// Ama Brisk fed on in her sleep last night (once: the RPG's fed written), at the healer's
+/// with the marks.
+fn sick_marks(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let _ = call_api(world, "story.stop", json!({}));
+    stranger_put(world, "Una Vell", SICK_UNA, SICK_BITTEN);
+    stranger_put(world, "Ama Brisk", SICK_BITTEN, SICK_UNA);
+    fence_put_player(world, SICK_SEAT + DVec3::new(1.6, 0.0, 1.4), SICK_UNA);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        sick_clear(world, &["Una Vell", "Ama Brisk"]);
+        let ama = named_entity(world, "Ama Brisk");
+        sick_event(world, "fed", ama, 9.0);
+        stranger_settle(world);
+        return false;
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    let _ = call_api(world, "story.sick", json!({"act": "bites"}));
+    case_show(world, None)
+}
+
+/// True once one of `needles` has stood barked for `frames` frames (its bubble drawn by then).
+fn sick_barked_frames(world: &mut World, needles: &[&str], frames: u32) -> bool {
+    static SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if !needles.iter().any(|n| purge_barked(world, n)) {
+        return false;
+    }
+    SEEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1 >= frames
+}
+
+/// The sickness shots' moments (round 63).
+fn sick_moments() -> Vec<LiveMoment> {
+    vec![
+        // Morning at the healer's.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && sick_morning(w),
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_00_the_healers_room",
+            when: |w| case_since(w) > 2.0,
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| sick_talk(w, "Una Vell", SICK_SEAT),
+            camera: sick_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_01_somethings_wrong_with_me",
+            when: |w| standing_greeted(w) && case_since(w) > 3.0,
+            camera: sick_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Something's wrong with me.", None) || case_since(w) > 25.0,
+            camera: sick_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_02_what_shows_and_what_hasnt",
+            when: |w| {
+                (case_said(w, "90 chits") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 18.0
+            },
+            camera: sick_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Half now", None) || case_since(w) > 25.0,
+            camera: sick_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_03_half_now_the_rest_when_well",
+            when: |w| stranger_said(w, "Half now, then", 14.0),
+            camera: sick_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && sick_book(w),
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_04_the_healers_book",
+            when: |w| case_since(w) > 2.0,
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+        // Night on the green: the beast.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && sick_night(w),
+            camera: sick_beast_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_05_the_beast_on_the_green",
+            when: |w| case_since(w) > 2.5,
+            camera: sick_beast_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && sick_night_ends(w),
+            camera: sick_green_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_06_who_saw_what",
+            when: |w| case_since(w) > 2.0,
+            camera: sick_green_view,
+            layout: story_layout,
+        },
+        // The morning bell at the cross.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && sick_bell(w),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_07_seen_in_the_lanes",
+            when: |w| {
+                sick_barked_frames(w, &["It was ", "Big as a pony", "I heard it"], 3)
+                    || case_since(w) > 14.0
+            },
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_08_a_chit_from_every_house",
+            when: |w| purge_barked(w, "Hear the reeve! A beast") || case_since(w) > 20.0,
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_09_doors_barred_at_dark",
+            when: |w| purge_barked(w, "Doors barred at dark") || case_since(w) > 26.0,
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        // The one who saw.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && sick_by_gerda(w),
+            camera: sick_gerda_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_10_a_word_somewhere_quiet",
+            when: |w| {
+                (purge_barked(w, "A word, when") && case_since(w) > 0.8) || case_since(w) > 12.0
+            },
+            camera: sick_gerda_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && sick_talk(w, "Gerda Lowe", SICK_BY_GERDA),
+            camera: sick_gerda_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "You wanted a word?", None))
+                    || case_since(w) > 25.0
+            },
+            camera: sick_gerda_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_11_ive_told_nobody",
+            when: |w| {
+                (case_said(w, "But be far from here") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 18.0
+            },
+            camera: sick_gerda_view,
+            layout: story_layout,
+        },
+        // The bitten at the healer's.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && sick_marks(w),
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_12_two_marks_at_the_throat",
+            when: |w| {
+                (purge_barked(w, "Two marks, close together") && case_since(w) > 0.8)
+                    || case_since(w) > 14.0
+            },
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && sick_book(w),
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63_13_the_beast_and_the_bitten",
+            when: |w| case_since(w) > 2.0,
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// Before this round: the same room, beast, cross and bitten, the story as it was (no healer's
+/// look, nobody tells of the beast, nothing cried, nobody comes with marks).
+fn sick_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && sick_morning(w),
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && sick_talk(w, "Una Vell", SICK_SEAT),
+            camera: sick_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63b_00_the_healer",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: sick_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && sick_night(w),
+            camera: sick_beast_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63b_01_the_beast_nobody_minds",
+            when: |w| case_since(w) > 3.0,
+            camera: sick_beast_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && sick_night_ends(w),
+            camera: sick_green_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && sick_bell(w),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63b_02_morning_nothing_cried",
+            when: |w| case_since(w) > 8.0,
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && sick_marks(w),
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r63b_03_nobody_comes_with_marks",
+            when: |w| case_since(w) > 6.0,
+            camera: sick_room_view,
+            layout: story_layout,
+        },
+    ]
+}

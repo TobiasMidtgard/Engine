@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 16] = [
+    let sections: [Section; 17] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2814,6 +2814,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         warrant_panel,
         fish_panel,
         bones_panel,
+        sick_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -10728,6 +10729,519 @@ fn bones_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             }
         }
     });
+}
+
+/// The healer's book (what they found, the cures and their terms, what the player caught) and
+/// the beast (its nights: who saw who it was and what they did with it, who saw a beast; the
+/// hunt and its purse; the bitten).
+fn sick_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::case::hour_words;
+    use engine_script::sick::{Sick, and_list, id_words};
+    let Some(s) = world.get_resource::<Sick>().cloned() else {
+        return;
+    };
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|w| w.sick.clone())
+        .unwrap_or_default();
+    if defs.is_empty()
+        || (s.look.is_none()
+            && s.last_look.is_none()
+            && s.cures.is_empty()
+            && s.nights.is_empty()
+            && s.bites.is_empty())
+    {
+        return;
+    }
+    let now = engine_script::quest_world::game_hours(world);
+    ui.add_space(8.0);
+    let top = ui
+        .vertical(|ui| heading(ui, "The healer and the beast"))
+        .response;
+    if tab.scroll_to.as_deref() == Some("sick") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let herb = Color32::from_rgb(0x9c, 0xc8, 0x84);
+    let blood = Color32::from_rgb(0xd0, 0x4a, 0x4a);
+    let when = |h: f64| {
+        let d = (now / 24.0).floor() - (h / 24.0).floor();
+        let day = match d as i64 {
+            i64::MIN..=0 => String::new(),
+            1 => "yesterday ".to_string(),
+            n => format!("{n} days ago "),
+        };
+        format!("{day}{}", hour_words(h.rem_euclid(24.0)))
+    };
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x12, 0x18, 0x12))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x5a, 0x7a, 0x48)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    let healer = defs.healers.first().cloned().unwrap_or_default();
+    if s.look.is_some() || s.last_look.is_some() || !s.cures.is_empty() || !s.caught.is_empty() {
+        panel.show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("{}'s book", healer.who))
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                let n = s.cures.len();
+                let cures = if n == 1 { "cure" } else { "cures" };
+                ui.label(RichText::new(format!("{n} {cures}")).color(theme::TEXT_DIM));
+                let owed = s.owed("");
+                if owed > 0 {
+                    ui.label(RichText::new(format!("\u{00b7} {owed} owed")).color(WHEN));
+                }
+                if s.defaulted {
+                    ui.label(RichText::new("\u{00b7} no more trust").color(ODDS_BAD));
+                }
+            });
+            ui.label(
+                RichText::new(format!(
+                    "Half now and the rest in {} days (Bologna, 1326); for nothing under {} \
+                     chits, once a month; what comes back within the week mended again for \
+                     nothing. The blood is past every healer's jars.",
+                    healer.credit().round(),
+                    healer.poor()
+                ))
+                .italics()
+                .color(theme::TEXT_DIM),
+            );
+            if let Some(l) = s.look.as_ref().or(s.last_look.as_ref()) {
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(
+                        RichText::new(format!("{} looked the player over", l.healer))
+                            .strong()
+                            .color(ink),
+                    );
+                    ui.label(RichText::new(when(l.h)).size(11.5).color(WHEN));
+                });
+                if !l.refused.is_empty() {
+                    ui.label(RichText::new(&l.refused).color(ODDS_BAD));
+                }
+                // Each thing found as a chip: what it is, what it costs, whether it shows.
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+                    for a in l.can.iter().chain(l.cannot.iter()) {
+                        let mendable = l.can.iter().any(|c| c.id == a.id);
+                        let (fill, edge, tail) = if a.blood {
+                            (
+                                Color32::from_rgb(0x3a, 0x12, 0x12),
+                                blood,
+                                "in the blood".to_string(),
+                            )
+                        } else if !mendable {
+                            (
+                                Color32::from_rgb(0x2a, 0x26, 0x18),
+                                WHEN,
+                                if a.cures.is_empty() {
+                                    "no cure known".to_string()
+                                } else {
+                                    format!("wants {}", a.cures)
+                                },
+                            )
+                        } else if a.relapse {
+                            (
+                                Color32::from_rgb(0x14, 0x26, 0x2a),
+                                SPOT_COOL,
+                                "back again: free".to_string(),
+                            )
+                        } else {
+                            (
+                                Color32::from_rgb(0x16, 0x2a, 0x16),
+                                herb,
+                                format!("{} chits", a.chits),
+                            )
+                        };
+                        egui::Frame::new()
+                            .fill(fill)
+                            .stroke(egui::Stroke::new(1.0, edge))
+                            .inner_margin(egui::Margin::symmetric(6, 3))
+                            .corner_radius(9.0)
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().item_spacing.x = 4.0;
+                                    let dot = if a.shown || a.blood || !mendable {
+                                        "\u{25cf}"
+                                    } else {
+                                        "\u{25cb}"
+                                    };
+                                    ui.label(RichText::new(dot).color(edge));
+                                    ui.label(RichText::new(&a.name).strong().color(ink));
+                                    ui.label(RichText::new(tail).size(11.5).color(edge));
+                                });
+                            });
+                    }
+                });
+                if !l.can.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(
+                            RichText::new(format!("asks {} chits", l.price))
+                                .strong()
+                                .color(ink),
+                        );
+                        ui.label(
+                            RichText::new(format!(
+                                "\u{00b7} half now {} \u{00b7} the player has {}",
+                                l.half(),
+                                l.have
+                            ))
+                            .color(theme::TEXT_DIM),
+                        );
+                        if l.can.iter().any(|a| !a.shown) {
+                            ui.label(
+                                RichText::new("\u{00b7} \u{25cb} found before it shows")
+                                    .color(SPOT_COOL),
+                            );
+                        }
+                    });
+                }
+            }
+            if !s.cures.is_empty() {
+                ui.separator();
+                for c in s.cures.iter().rev().take(5) {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(RichText::new(when(c.h)).size(11.5).color(WHEN));
+                        ui.label(RichText::new(and_list(&c.names)).strong().color(herb));
+                        let (t, col) = match c.how.as_str() {
+                            "paid" => (format!("paid {}", c.paid), ink),
+                            "half" if c.settled => {
+                                (format!("half now, the rest paid: {}", c.paid), ODDS_GOOD)
+                            }
+                            "half" if c.defaulted => {
+                                (format!("{} now, {} never paid", c.paid, c.owed), ODDS_BAD)
+                            }
+                            "half" => (
+                                format!(
+                                    "{} now, {} owed, due {}",
+                                    c.paid,
+                                    c.owed,
+                                    engine_script::sick::due_words(c.due_h, now)
+                                ),
+                                WHEN,
+                            ),
+                            "charity" => ("for nothing: poor".to_string(), SPOT_COOL),
+                            _ => ("again, for nothing".to_string(), SPOT_COOL),
+                        };
+                        ui.label(RichText::new(format!("\u{00b7} {t}")).color(col));
+                    });
+                }
+            }
+            if !s.caught.is_empty() {
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(RichText::new("Caught").strong().color(ink));
+                    for c in s.caught.iter().rev().take(6) {
+                        let (t, col) = if c.ended_h > 0.0 {
+                            (format!("{} ({})", id_words(&c.id), c.how), theme::TEXT_DIM)
+                        } else if c.shown_h > 0.0 {
+                            (format!("{} (shows)", id_words(&c.id)), WHEN)
+                        } else {
+                            (format!("{} (not yet showing)", id_words(&c.id)), SPOT_COOL)
+                        };
+                        ui.label(RichText::new(format!("\u{00b7} {t}")).color(col));
+                    }
+                });
+            }
+        });
+    }
+    if !s.nights.is_empty() || !s.bites.is_empty() {
+        ui.add_space(6.0);
+        let night_panel = egui::Frame::new()
+            .fill(Color32::from_rgb(0x10, 0x10, 0x18))
+            .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x70, 0x40, 0x48)))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0);
+        night_panel.show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("The beast in the lanes")
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                ui.label(
+                    RichText::new(match s.nights.len() {
+                        1 => "1 night out".to_string(),
+                        n => format!("{n} nights out"),
+                    })
+                    .color(theme::TEXT_DIM),
+                );
+                if s.named {
+                    ui.label(
+                        RichText::new(format!("\u{00b7} named the beast by {}", s.named_by))
+                            .strong()
+                            .color(blood),
+                    );
+                }
+            });
+            ui.label(
+                RichText::new(format!(
+                    "Within {} m when it comes they see whose face it had; within {} m they see a \
+                     beast. Told at the morning bell; a chit a house for its head (Scotland, \
+                     1457); the watch walks {} nights.",
+                    engine_script::sick::KNOW_M,
+                    engine_script::sick::SAW_M,
+                    defs.nights()
+                ))
+                .italics()
+                .color(theme::TEXT_DIM),
+            );
+            let choice_col = |c: &str| match c {
+                "kept" => ODDS_GOOD,
+                "paid" => SPOT_COOL,
+                "asks" => WHEN,
+                _ => blood,
+            };
+            if let Some(n) = s.nights.last() {
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(RichText::new(when(n.from_h)).size(11.5).color(WHEN));
+                    let place = engine_script::sick::where_words(world, &n.place);
+                    ui.label(
+                        RichText::new(format!(
+                            "the beast {} {place}",
+                            if n.forced {
+                                "forced out by the moon"
+                            } else {
+                                "let out"
+                            }
+                        ))
+                        .strong()
+                        .color(ink),
+                    );
+                    let t = if n.to_h <= 0.0 {
+                        "out now".to_string()
+                    } else if n.told {
+                        format!("told at the cross {}", when(n.tell_h))
+                    } else {
+                        format!("to be told {}", when(n.tell_h))
+                    };
+                    ui.label(RichText::new(format!("\u{00b7} {t}")).color(WHEN));
+                });
+                // The rings: those near enough to see who, those who saw a beast.
+                let w = ui.available_width().min(340.0);
+                let h = 176.0;
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+                let p = ui.painter_at(rect);
+                let c = egui::pos2(rect.left() + w * 0.5, rect.top() + h * 0.5 + 6.0);
+                let r_know = 34.0;
+                let r_saw = 70.0;
+                p.circle_filled(c, r_saw, Color32::from_rgb(0x1c, 0x18, 0x24));
+                p.circle_stroke(c, r_saw, egui::Stroke::new(1.0, WHEN));
+                p.circle_filled(c, r_know, Color32::from_rgb(0x30, 0x16, 0x1c));
+                p.circle_stroke(c, r_know, egui::Stroke::new(1.0, blood));
+                p.circle_filled(c, 6.0, blood);
+                p.text(
+                    c + egui::vec2(0.0, 9.0),
+                    egui::Align2::CENTER_TOP,
+                    "the beast",
+                    egui::FontId::proportional(10.5),
+                    ink,
+                );
+                // Those who knew down the left, those who only saw down the right: names never
+                // meet.
+                let place = |list: &[String], r: f32, mid: f32| -> Vec<(String, egui::Pos2)> {
+                    let n = list.len();
+                    let spread = if n > 3 { 2.4 } else { 0.8 * n as f32 };
+                    list.iter()
+                        .enumerate()
+                        .map(|(i, w)| {
+                            let t = if n > 1 {
+                                i as f32 / (n - 1) as f32 - 0.5
+                            } else {
+                                0.0
+                            };
+                            let a = mid + spread * t;
+                            (w.clone(), c + egui::vec2(a.cos() * r, a.sin() * r))
+                        })
+                        .collect()
+                };
+                let only_saw: Vec<String> = n
+                    .saw
+                    .iter()
+                    .filter(|w| !n.knew.contains(w))
+                    .cloned()
+                    .collect();
+                for (who, at) in place(&n.knew, r_know, std::f32::consts::PI) {
+                    let choice = s
+                        .knowers
+                        .iter()
+                        .rev()
+                        .find(|k| k.who == who && k.night == n.id)
+                        .map(|k| k.choice.clone())
+                        .unwrap_or_default();
+                    let col = if choice.is_empty() {
+                        ink
+                    } else {
+                        choice_col(&choice)
+                    };
+                    p.circle_filled(at, 4.5, col);
+                    let right = at.x >= c.x;
+                    p.text(
+                        at + egui::vec2(if right { 7.0 } else { -7.0 }, 0.0),
+                        if right {
+                            egui::Align2::LEFT_CENTER
+                        } else {
+                            egui::Align2::RIGHT_CENTER
+                        },
+                        if choice.is_empty() {
+                            who.clone()
+                        } else {
+                            format!("{who} ({choice})")
+                        },
+                        egui::FontId::proportional(11.0),
+                        col,
+                    );
+                }
+                for (who, at) in place(&only_saw, r_saw, 0.0) {
+                    p.circle_filled(at, 3.5, WHEN);
+                    let right = at.x >= c.x;
+                    p.text(
+                        at + egui::vec2(if right { 6.0 } else { -6.0 }, 0.0),
+                        if right {
+                            egui::Align2::LEFT_CENTER
+                        } else {
+                            egui::Align2::RIGHT_CENTER
+                        },
+                        who,
+                        egui::FontId::proportional(10.5),
+                        theme::TEXT_DIM,
+                    );
+                }
+                p.text(
+                    rect.left_top() + egui::vec2(2.0, 2.0),
+                    egui::Align2::LEFT_TOP,
+                    format!("{} m: saw who it was", engine_script::sick::KNOW_M),
+                    egui::FontId::proportional(10.0),
+                    blood,
+                );
+                p.text(
+                    rect.left_top() + egui::vec2(2.0, 15.0),
+                    egui::Align2::LEFT_TOP,
+                    format!("{} m: saw a beast", engine_script::sick::SAW_M),
+                    egui::FontId::proportional(10.0),
+                    WHEN,
+                );
+            }
+            for k in s.knowers.iter().rev().take(4) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(RichText::new(&k.who).strong().color(ink));
+                    let t = match k.choice.as_str() {
+                        "kept" => "saw the player turn, and keeps it".to_string(),
+                        "asks" => format!("saw the player turn, and asks {} chits", k.price),
+                        "paid" => format!("was paid {} chits to have seen nothing", k.price),
+                        _ => "saw the player turn, and told the reeve".to_string(),
+                    };
+                    ui.label(RichText::new(t).color(choice_col(&k.choice)));
+                    if k.came && k.choice == "kept" {
+                        ui.label(RichText::new("\u{00b7} came to say so").color(theme::TEXT_DIM));
+                    }
+                });
+            }
+            if let Some(hu) = &s.hunt {
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    let title = if hu.kind == "marks" {
+                        "The watch for the bitten".to_string()
+                    } else {
+                        format!("The hunt: {} chits for its head", hu.purse)
+                    };
+                    ui.label(RichText::new(title).strong().color(ink));
+                    if hu.kind != "marks" {
+                        ui.label(
+                            RichText::new(format!(
+                                "\u{00b7} {} houses at {} each",
+                                hu.houses,
+                                defs.penny()
+                            ))
+                            .color(theme::TEXT_DIM),
+                        );
+                    }
+                    let (t, col) = if hu.paid {
+                        ("killed, and paid".to_string(), ODDS_GOOD)
+                    } else if hu.slain {
+                        ("killed: claim it of the reeve".to_string(), ODDS_GOOD)
+                    } else if hu.over {
+                        (
+                            "the nights walked: it got away".to_string(),
+                            theme::TEXT_DIM,
+                        )
+                    } else if hu.out {
+                        (
+                            format!("the watch is out ({} nights left)", hu.nights_left),
+                            WHEN,
+                        )
+                    } else {
+                        (format!("{} nights to walk", hu.nights_left), WHEN)
+                    };
+                    ui.label(RichText::new(format!("\u{00b7} {t}")).color(col));
+                });
+                // A pip a night: walked, out now, to come.
+                let all = defs.nights().max(1);
+                let (rect, _) = ui.allocate_exact_size(
+                    egui::vec2(ui.available_width().min(200.0), 16.0),
+                    egui::Sense::hover(),
+                );
+                let p = ui.painter_at(rect);
+                let walked = all.saturating_sub(hu.nights_left);
+                for i in 0..all {
+                    let x = rect.left() + 8.0 + i as f32 * 22.0;
+                    let at = egui::pos2(x, rect.center().y);
+                    if i < walked {
+                        p.circle_filled(at, 5.0, WHEN);
+                    } else if i == walked && hu.out {
+                        p.circle_filled(at, 5.0, SPEAKER);
+                        p.circle_stroke(at, 7.5, egui::Stroke::new(1.0, SPEAKER));
+                    } else {
+                        p.circle_stroke(at, 5.0, egui::Stroke::new(1.0, theme::TEXT_DIM));
+                    }
+                }
+            }
+            if !s.bites.is_empty() {
+                ui.separator();
+                for b in s.bites.iter().rev().take(3) {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(RichText::new(when(b.h)).size(11.5).color(WHEN));
+                        ui.label(
+                            RichText::new(format!("{} fed on in their sleep", b.target))
+                                .strong()
+                                .color(blood),
+                        );
+                        let t = if b.blew_over {
+                            "blew over".to_string()
+                        } else if b.found {
+                            format!("found two marks, went to {}", healer.who)
+                        } else {
+                            "asleep still".to_string()
+                        };
+                        ui.label(RichText::new(format!("\u{00b7} {t}")).color(theme::TEXT_DIM));
+                    });
+                }
+            }
+            if !s.notes.is_empty() {
+                ui.separator();
+                for n in s.notes.iter().rev().take(4).rev() {
+                    ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+                }
+            }
+        });
+    }
 }
 
 fn warrant_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
