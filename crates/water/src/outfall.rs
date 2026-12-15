@@ -168,6 +168,8 @@ impl WaterOutfall {
 /// One drain as the renderer takes it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NearOutfall {
+    /// The drain's entity.
+    pub entity: Entity,
     /// Where it lands (world, at the drain's height: the renderer finds the water below).
     pub at: DVec3,
     /// The way it pours, flat, unit length.
@@ -274,12 +276,16 @@ pub fn rain_swell(rain_mm_h: f32) -> f32 {
     (swell * 4.0).round() / 4.0
 }
 
+/// How often a pouring drain is told to audio, s (`engine_world::WaterPour`).
+const POUR_HEARD_S: f32 = 0.4;
+
 /// Rain at which a drain runs [`RAIN_SWELL_MAX`] times its dry flow, mm/h (heavy rain).
 pub const RAIN_SWELL_FULL_MM_H: f32 = 10.0;
 /// The most a drain swells in rain, times its dry flow.
 pub const RAIN_SWELL_MAX: f32 = 3.0;
 
 /// Gathers the nearest drains round the camera into [`Outfalls`].
+#[allow(clippy::too_many_arguments)]
 pub fn outfall_system(
     cameras: Query<
         &GlobalTransform,
@@ -288,9 +294,17 @@ pub fn outfall_system(
             Without<engine_render::ExtraView>,
         ),
     >,
-    drains: Query<(&WaterOutfall, &GlobalTransform, Option<&OutfallMouth>)>,
+    drains: Query<(
+        Entity,
+        &WaterOutfall,
+        &GlobalTransform,
+        Option<&OutfallMouth>,
+    )>,
     bodies: Query<(&WaterBody, &GlobalTransform)>,
     weather: Option<Res<engine_world::WeatherState>>,
+    time: Res<Time>,
+    mut pours: MessageWriter<engine_world::WaterPour>,
+    mut since_heard: Local<f32>,
     mut outfalls: ResMut<Outfalls>,
 ) {
     outfalls.near.clear();
@@ -315,6 +329,13 @@ pub fn outfall_system(
     for n in &mut outfalls.near {
         n.outfall.flow_l_s *= swell;
     }
+    // What each pour sounds like is audio's (`engine_world::WaterPour`, one held sound per
+    // drain): told a few times a second while it pours.
+    *since_heard += time.delta_secs();
+    let heard = *since_heard >= POUR_HEARD_S;
+    if heard {
+        *since_heard = 0.0;
+    }
     let mut falls = Falls::default();
     for n in outfalls.near.iter().filter(|_| !no_pours) {
         let Some(mouth) = n.mouth else { continue };
@@ -325,6 +346,14 @@ pub fn outfall_system(
             continue;
         };
         let waste = 1.0 + n.outfall.waste.index() as f32;
+        if heard && let Some(foot) = path.last() {
+            pours.write(engine_world::WaterPour {
+                position: foot.pos,
+                flow_l_s: n.outfall.flow_l_s,
+                drop_m: lip.drop,
+                source: Some(n.entity),
+            });
+        }
         falls.lips.push(lip);
         falls.paths.push(path);
         falls.sides.push([false, false]);
@@ -353,6 +382,7 @@ pub fn nearest<'a>(
     eye: DVec3,
     drains: impl Iterator<
         Item = (
+            Entity,
             &'a WaterOutfall,
             &'a GlobalTransform,
             Option<&'a OutfallMouth>,
@@ -360,8 +390,8 @@ pub fn nearest<'a>(
     >,
 ) -> Vec<NearOutfall> {
     let mut near: Vec<(f64, NearOutfall)> = drains
-        .filter(|(o, ..)| o.flow_l_s > 0.0)
-        .filter_map(|(o, g, mouth)| {
+        .filter(|(_, o, ..)| o.flow_l_s > 0.0)
+        .filter_map(|(entity, o, g, mouth)| {
             let dir = g.rotation() * Vec3::Z;
             let out = Vec2::new(dir.x, dir.z).try_normalize().unwrap_or(Vec2::X);
             let at =
@@ -370,6 +400,7 @@ pub fn nearest<'a>(
             (d < OUTFALL_REACH_M + o.plume_m() as f64).then_some((
                 d,
                 NearOutfall {
+                    entity,
                     at,
                     out,
                     outfall: *o,
@@ -467,7 +498,9 @@ mod tests {
             .collect();
         let near = nearest(
             DVec3::new(0.0, 30.0, 0.0),
-            drains.iter().map(|(o, g)| (o, g, None)),
+            drains
+                .iter()
+                .map(|(o, g)| (Entity::PLACEHOLDER, o, g, None)),
         );
         assert_eq!(near.len(), MAX_OUTFALLS);
         assert!(near[0].at.x < near[1].at.x, "nearest first");
@@ -485,6 +518,12 @@ mod tests {
             WaterOutfall::default(),
             GlobalTransform::from(Transform::from_translation(DVec3::new(5000.0, 0.0, 0.0))),
         );
-        assert!(nearest(DVec3::ZERO, std::iter::once((&far.0, &far.1, None))).is_empty());
+        assert!(
+            nearest(
+                DVec3::ZERO,
+                std::iter::once((Entity::PLACEHOLDER, &far.0, &far.1, None))
+            )
+            .is_empty()
+        );
     }
 }

@@ -1007,6 +1007,14 @@ const ALGAE_GAIN: f32 = 0.9;
 const ALGAE_HIDES: f32 = 0.6;
 const SCUM_ALBEDO: vec3<f32> = vec3<f32>(0.24, 0.21, 0.14);
 const LEAF_ALBEDO: vec3<f32> = vec3<f32>(0.2, 0.11, 0.04);
+// The mats' patches from the air (`shade_floating`): from pixels this size (m) up, fully by
+// five times it; how far their tone goes toward thick-yellowed / thin-sodden, and how much
+// of a thin patch's cover the water shows through.
+const FAR_MOTTLE_FROM: f32 = 0.03;
+const FAR_MOTTLE: f32 = 0.75;
+const FAR_THIN: f32 = 0.85;
+// How far a packed band's edge is torn along the wind into tongues and gaps, m (`floating_at`).
+const MAT_TONGUE_M: f32 = 7.0;
 // How far a sump's films calm the wind's short waves over all of it, at full cover.
 const SUMP_CALM: f32 = 0.8;
 // How far a mat drifts with the wind, m/s.
@@ -1098,7 +1106,10 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
     // Where it gathers (`gather_at`): packed against walls, piles and hulls, closed over the
     // shut-in canals, piled into the downwind ends, thin over open water. (The distance is
     // wobbled so the packed band along a wall isn't ruled.)
-    let wall_d = max(gat.x + (value_noise2(q * 0.3 + vec2<f32>(6.2, 1.4)) - 0.5) * 2.2
+    // (Torn along the wind into tongues meters long and narrow gaps: wobbled only a meter or
+    // two, the packed band rounded into lobes, felt from the air.)
+    let tongue = value_noise2(vec2<f32>(dot(q, wind_dir) * 0.05, dot(q, across) * 0.3) + vec2<f32>(3.7, 8.8)) - 0.5;
+    let wall_d = max(gat.x + MAT_TONGUE_M * tongue + (value_noise2(q * 0.3 + vec2<f32>(6.2, 1.4)) - 0.5) * 2.2
         + (value_noise2(q * 1.4 + vec2<f32>(2.5, 8.1)) - 0.5) * 0.7 * fine_seen, 0.0);
     let at_wall = exp(-wall_d / GATHER_WALL_M);
     // (Away from the walls a canal's middle is a lane kept open by the boats and the drift
@@ -1454,7 +1465,18 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
     }
     // Matte stuff on the water: weed, scum, leaves, each a wet diffuse layer.
     // (Against a post or a hull the weed packs in a ragged collar, with a rim of froth.)
-    let weed = saturate(floating.x + contact * 0.8 * saturate(sump.x * 2.0));
+    var weed = saturate(floating.x + contact * 0.8 * saturate(sump.x * 2.0));
+    // From the air a mat is not one even felt: it lies thick and sunlit in places, thin and
+    // sodden in others, the dark water showing through it in blotches a few meters across
+    // (seen near, the fronds and holes `floating_at` draws carry that).
+    let wq = tiling_pos(rel).xz;
+    let far = smoothstep(FAR_MOTTLE_FROM, FAR_MOTTLE_FROM * 5.0, pixel_footprint(rel));
+    var thick = 0.5;
+    if (far > 0.0 && weed > 0.0) {
+        thick = smoothstep(0.25, 0.75, fbm2(TURN_B * wq * 0.07 + vec2<f32>(8.1, 2.6), 3) / 0.875);
+        let thin = smoothstep(0.35, 0.6, fbm2(TURN_C * wq * 0.22 + vec2<f32>(1.9, 6.4), 2) / 0.75);
+        weed *= 1.0 - far * FAR_THIN * (1.0 - thin) * (1.0 - 0.6 * thick);
+    }
     let scum = saturate(floating.y * (1.0 - floating.x) + contact * 0.5 * saturate(sump.y * 2.0) * (1.0 - weed));
     let leaf = floating.w;
     let cover = saturate(weed + scum + leaf);
@@ -1480,6 +1502,9 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         // (and hand-sized clusters, where the fronds ride on one another)
         let near = 1.0 - smoothstep(0.02, 0.08, pixel_footprint(rel));
         weed_alb *= 1.0 + 0.45 * near * (value_noise2(wp * 7.0 + vec2<f32>(1.2, 4.4)) - 0.5);
+        // (and from the air its patches: fresh and yellowed where it lies thick, brown where
+        // it is thin and sodden)
+        weed_alb = mix(weed_alb, mix(WEED_ROT * 0.6, WEED_YELLOW * 1.35, thick), far * FAR_MOTTLE);
         // Leaves of every age: yellow, russet, brown, near black where sodden.
         let age = float_look.z;
         var leaf_alb = mix(mix(vec3<f32>(0.16, 0.11, 0.04), LEAF_ALBEDO, smoothstep(0.0, 0.3, age)), vec3<f32>(0.05, 0.035, 0.02), smoothstep(0.35, 0.9, age));
