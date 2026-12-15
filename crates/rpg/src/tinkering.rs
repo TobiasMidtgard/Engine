@@ -46,8 +46,9 @@ use crate::thievery::Lock;
 use crate::world::ItemContainer;
 use crate::{Belongings, Quality, RpgRecords, Skills};
 
-/// A device set down lands this far ahead of the setter.
-pub const SET_AHEAD_M: f64 = 1.2;
+/// A device set down by hand lands this far ahead of the setter: the middle of its plate,
+/// where the animation's kneel lays it for a 1.8 m body (the game scales it to the hero).
+pub const SET_AHEAD_M: f64 = 0.92;
 /// Seconds after setting before a trap can spring (the setter steps back).
 pub const ARM_S: f32 = 2.0;
 /// A body must move this far in a frame onto a device to spring it.
@@ -258,7 +259,8 @@ pub struct TinkerMoment {
     pub what: String,
     /// The device's item.
     pub item: String,
-    /// What it sprang on, held or hurt.
+    /// What it sprang on, held or hurt; for "set", who laid it by hand (none when it was
+    /// put at a given spot).
     pub target: Option<Entity>,
     pub at: DVec3,
     /// Words for a line ("a rabbit", "Ostrow").
@@ -507,7 +509,7 @@ pub fn set_device(
         &format!("item.{item}"),
     );
     let called = def.called(world.resource::<RpgRecords>());
-    moment(world, e, "set", None, called);
+    moment(world, e, "set", at.is_none().then_some(who), called);
     bump(world);
     Ok(
         json!({"ok": true, "device": e.to_bits(), "at": [spot.x, spot.y, spot.z],

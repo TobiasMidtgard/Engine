@@ -2,10 +2,12 @@
 //! [`ItemContainer`]) is drawn as its body, iron-banded, and a lid hung on hinges along the back
 //! of its rim. Opened by the hero (delve.rs), it is turned so its hasp faces them, they kneel at
 //! its front, and the lid goes up with their hands through the animation's `open_chest`
-//! ([`chest_lid`]), falls back open, and drops shut once they have walked away.
+//! ([`chest_lid`]), falls back open, and drops shut once they have walked away. Story events
+//! `lid_opened` and `lid_shut` (target the chest) for the ears.
 
 use engine::prelude::*;
 use engine::render::MaterialPreset;
+use engine::world::StoryEvent;
 use engine_anim::build::humanoid::{CHEST_AHEAD, CHEST_DEPTH, OPEN_CHEST_SECS, chest_lid};
 use engine_rpg::ItemContainer;
 use showcase::furniture::Kind;
@@ -231,6 +233,24 @@ fn swing_lids(world: &mut World) {
             }
         } else if l.angle > 0.0 {
             l.angle = (l.angle - dt / SHUT_S * 105.0).max(0.0);
+        }
+        // For the ears: the creak as it goes up, the slam as it comes down.
+        let said = if before.opening == Some(0.0) {
+            Some("lid_opened")
+        } else if before.angle > 0.0 && l.angle <= 0.0 && !l.open && l.opening.is_none() {
+            Some("lid_shut")
+        } else {
+            None
+        };
+        if let Some(kind) = said {
+            let actor = hero(world);
+            world.write_message(StoryEvent {
+                kind: kind.into(),
+                actor,
+                target: chest,
+                amount: 1.0,
+                ..Default::default()
+            });
         }
         if l.angle != before.angle
             && let Some(mut t) = world.get_mut::<Transform>(e)

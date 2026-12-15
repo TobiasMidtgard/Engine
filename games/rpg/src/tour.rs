@@ -4048,7 +4048,227 @@ fn steps() -> Vec<Step> {
             frames: 36,
             check: None,
         },
+        Step {
+            name: "221_shouldered",
+            // The knocked-out smuggler lifted where he fell: the hero squats beside his hips,
+            // fists in his belt, hauls him up over the right shoulder and stands, slowed to a
+            // walk under him.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| {
+                    let Some(body) = named(w, "Smuggler 2") else {
+                        return;
+                    };
+                    crate::bodies::lift(w, body);
+                    w.insert_resource(TourVictim(body));
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.0, 2.9, -0.22));
+            },
+            frames: 58,
+            check: None,
+        },
+        Step {
+            name: "222_tipped_in",
+            // Carried to the store's crate, its lid lifted, and shrugged off the shoulder into
+            // it: hidden there, found by nobody.
+            enter: |w| {
+                close_menus(w);
+                let Some(v) = w.get_resource::<TourVictim>().map(|v| v.0) else {
+                    return;
+                };
+                let Some((_, ct)) = store_crate(w, v) else {
+                    return;
+                };
+                let front = (ct.rotation * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
+                let floor = ct.translation.y - 0.3;
+                let near = ct.translation + (front * 1.6).as_dvec3();
+                if let Some(h) = hero(w) {
+                    flow::place_hero(w, h, DVec3::new(near.x, floor, near.z), -front);
+                }
+                do_soon(w, 2, |w| {
+                    if let Some(v) = w.get_resource::<TourVictim>().map(|v| v.0)
+                        && let Some((c, _)) = store_crate(w, v)
+                    {
+                        crate::bodies::put_down(w, Some(c));
+                    }
+                });
+                do_soon(w, 3, |w| turn_camera(w, 1.1, 2.8, -0.26));
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "223_found",
+            // Hask Coldwater comes through from the den and finds the other smuggler out cold
+            // on the floor: he cries out, the place is roused, and he runs to them.
+            enter: |w| {
+                close_menus(w);
+                let (Some(hask), Some(s1), Some(h)) =
+                    (named(w, "Hask Coldwater"), named(w, "Smuggler 1"), hero(w))
+                else {
+                    return;
+                };
+                let (Some(p), Some(me)) = (
+                    w.get::<Transform>(s1).map(|t| t.translation),
+                    w.get::<Transform>(h).map(|t| t.translation),
+                ) else {
+                    return;
+                };
+                let to_me = (me - p).with_y(0.0).normalize_or(DVec3::Z);
+                let across = DVec3::new(-to_me.z, 0.0, to_me.x);
+                let at = p + across * 4.0;
+                let face = (p - at).as_vec3().with_y(0.0).normalize_or(Vec3::NEG_Z);
+                if let Some(mut t) = w.get_mut::<Transform>(hask) {
+                    t.translation = DVec3::new(at.x, t.translation.y.max(p.y), at.z);
+                    t.rotation = Quat::from_rotation_arc(Vec3::NEG_Z, face);
+                }
+                if let Some(mut b) = w.get_mut::<engine_npc::NpcBrain>(hask) {
+                    b.order = None;
+                }
+                w.write_message(engine::world::MindEffect {
+                    target: h,
+                    kind: engine::world::MindKind::Veil,
+                    secs: 600.0,
+                    source: None,
+                });
+                flow::face(w, h, (p - me).as_vec3());
+                do_soon(w, 2, |w| turn_camera(w, 0.25, 3.4, -0.2));
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "224_shaken_awake",
+            // Kneeling by them three seconds, he shakes them awake, and they get up.
+            enter: |w| {
+                close_menus(w);
+                do_soon(w, 2, |w| turn_camera(w, 0.25, 3.4, -0.2));
+            },
+            frames: 110,
+            check: None,
+        },
+        Step {
+            name: "225_laying",
+            // Back in the yard, a spring trap laid by hand: down on one knee, the trap on the
+            // grass ahead, both palms pressing its springs flat to lay the jaws open.
+            enter: |w| {
+                close_menus(w);
+                horse_aside(w);
+                crate::beyond::quiet(w);
+                clear_devices(w);
+                to_hour(w, 15.0);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 2.6);
+                do_soon(w, 2, |w| lay_by_hand(w, "spring_trap"));
+                do_soon(w, 3, |w| turn_camera(w, 1.05, 2.5, -0.3));
+            },
+            frames: 36,
+            check: None,
+        },
+        Step {
+            name: "226_winding",
+            // A clockwork decoy set on its wheels, steadied by the left palm on its head while
+            // the right turns the key in its back.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                at_place(w, DVec3::ZERO, [-3.5, 0.0, 2.2], [-0.95, 0.0, 0.3], 2.6);
+                do_soon(w, 2, |w| lay_by_hand(w, "clockwork_decoy"));
+                do_soon(w, 3, |w| turn_camera(w, 1.2, 2.4, -0.28));
+            },
+            frames: 50,
+            check: None,
+        },
+        Step {
+            name: "227_caught",
+            // Someone else's spring trap in the grass, stepped in: held by the left ankle in
+            // the shut jaws, hauling at the leg and prying at the iron.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_devices(w);
+                at_place(w, DVec3::ZERO, [-2.0, 0.0, -2.0], [-0.3, 0.0, -0.95], 2.8);
+                do_soon(w, 2, |w| {
+                    if let Some(t) = crate::tinker::set_ahead(w, "spring_trap", 1.4, 0.0, json!({}))
+                        && let Some(mut d) = w.get_mut::<engine_rpg::tinkering::Device>(t)
+                    {
+                        d.mine = false;
+                    }
+                });
+                do_soon(w, 3, |w| turn_camera(w, 1.35, 2.6, -0.2));
+                do_soon(w, 46, |w| {
+                    let (Some(h), Some((_, at))) =
+                        (hero(w), crate::tinker::nearest_device(w, "spring_trap"))
+                    else {
+                        return;
+                    };
+                    let dir = crate::flow::facing(w, h);
+                    crate::flow::place_hero(w, h, at, dir);
+                });
+            },
+            frames: 86,
+            check: None,
+        },
+        Step {
+            name: "228_caged",
+            // Out of the jaws; the hero's cage trap set in the yard, its door towards them,
+            // and Ostrow walked into it: sat on his heels under its roof, fists on the door's
+            // bars, shaking them.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.free", json!({"release": true}));
+                clear_devices(w);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.0);
+                do_soon(w, 2, |w| {
+                    if let Some(c) = crate::tinker::set_ahead(w, "cage_trap", 3.0, 0.0, json!({}))
+                        && let Some(mut t) = w.get_mut::<Transform>(c)
+                    {
+                        t.rotation *= Quat::from_rotation_y(std::f32::consts::PI);
+                    }
+                    beside_you(w, "ostrow", "Ostrow", 5.0, 2.2);
+                });
+                do_soon(w, 3, |w| turn_camera(w, 0.45, 3.4, -0.22));
+                do_soon(w, 44, |w| {
+                    if let Some(o) = named(w, "Ostrow") {
+                        crate::tinker::walk_over(w, o, "cage", 1.4, 0.0);
+                    }
+                });
+            },
+            frames: 124,
+            check: None,
+        },
     ]
+}
+
+/// The hero lays `item` by hand (the kneel, or the winding of a decoy).
+fn lay_by_hand(w: &mut World, item: &str) {
+    call(w, "rpg.give", json!({"item": item, "count": 1}));
+    call(w, "rpg.set_device", json!({"item": item}));
+}
+
+/// Every device set down taken off the map (their looks go with them).
+fn clear_devices(w: &mut World) {
+    let all: Vec<Entity> = w
+        .query_filtered::<Entity, With<engine_rpg::tinkering::Device>>()
+        .iter(w)
+        .collect();
+    for e in all {
+        w.despawn(e);
+    }
+}
+
+/// The store crate of the Smugglers' Cut nearest `to`: its entity and where it stands.
+fn store_crate(w: &mut World, to: Entity) -> Option<(Entity, Transform)> {
+    let p = w.get::<Transform>(to)?.translation;
+    let mut q = w.query::<(Entity, &Transform, &engine_rpg::ItemContainer)>();
+    q.iter(w)
+        .filter(|(_, _, c)| c.label == "Smugglers' crate")
+        .map(|(e, t, _)| (e, *t))
+        .min_by(|a, b| {
+            a.1.translation
+                .distance(p)
+                .total_cmp(&b.1.translation.distance(p))
+        })
 }
 
 /// The farm's cob led out of the yard's tinkering shots (it stood over the trap).

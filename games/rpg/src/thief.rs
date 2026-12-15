@@ -930,7 +930,11 @@ fn alert(world: &World, victim: Entity) -> f32 {
             engine_npc::AlertLevel::Suspicious => 0.55,
             engine_npc::AlertLevel::Relaxed => 0.0,
         });
-    mind.max(by_day(world, victim))
+    // A place roused by a body found is watchful all night.
+    let roused = world
+        .get::<Transform>(victim)
+        .map_or(0.0, |t| crate::bodies::roused_at(world, t.translation));
+    (mind.max(by_day(world, victim)) + roused).min(1.0)
 }
 
 /// How alert someone is by what they are doing in their day, 0..1.

@@ -122,8 +122,26 @@ pub fn measure(world: &mut World) {
     let Some(p) = body_point(world, h) else {
         return;
     };
+    let (direct, sky, lamps) = lux_at(world, p, h);
+    now.direct = direct;
+    now.sky = sky;
+    now.lamps = lamps;
+    now.lux = direct + sky + lamps;
+    now.visibility = visibility(now.lux);
+    world.insert_resource(now);
+    // For the guards' eyes.
+    let lit = LightOnBody { lux: now.lux };
+    if world.get::<LightOnBody>(h) != Some(&lit) {
+        world.entity_mut(h).insert(lit);
+    }
+}
+
+/// The light at `p`, lux from the sun and the moon (unless something stands in the way), the
+/// open sky (by the share a room lets in) and the lamps near (a tenth round a corner):
+/// (direct, sky, lamps). `but` is left out of the sight lines (the body measured).
+pub fn lux_at(world: &mut World, p: DVec3, but: Entity) -> (f32, f32, f32) {
     let physics = world.get_resource::<PhysicsQueries>().map(|q| q.0.clone());
-    let filter = QueryFilter::excluding(h);
+    let filter = QueryFilter::excluding(but);
     let blocked = |from: DVec3, dir: Vec3, dist: f32| -> bool {
         physics
             .as_ref()
@@ -179,17 +197,7 @@ pub fn measure(world: &mut World) {
         let seen = !blocked(p, dir, (d - 0.3).max(0.0));
         lamps += lux * if seen { 1.0 } else { 0.1 };
     }
-    now.direct = direct;
-    now.sky = sky;
-    now.lamps = lamps;
-    now.lux = direct + sky + lamps;
-    now.visibility = visibility(now.lux);
-    world.insert_resource(now);
-    // For the guards' eyes.
-    let lit = LightOnBody { lux: now.lux };
-    if world.get::<LightOnBody>(h) != Some(&lit) {
-        world.entity_mut(h).insert(lit);
-    }
+    (direct, sky, lamps)
 }
 
 /// A light's fade toward its range (the renderer's windowing, so the measure agrees with what

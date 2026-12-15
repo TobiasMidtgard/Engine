@@ -160,6 +160,8 @@ pub fn busy(world: &World) -> bool {
         .get_resource::<Delving>()
         .is_some_and(|d| d.mine_s > 0.0 || d.chest_s > 0.0 || d.lever_s > 0.0 || d.picking)
         || crate::takedown::busy(world)
+        || crate::bodies::carrying(world).is_some()
+        || crate::tinker::busy(world)
 }
 
 /// Chests opened by the hero are knelt at (after the rules searched them) (`Update`).

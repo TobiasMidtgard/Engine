@@ -917,6 +917,24 @@ pub fn end(world: &mut World, who: Entity, id: &str) -> usize {
     n - f.on.len()
 }
 
+/// Brings `who` round from effect `id` (asleep, out cold: shaken awake): it ends on the next
+/// tick as if its time were up, with what that says (`woke`, `came_to`). Whether it was on.
+pub fn rouse(world: &mut World, who: Entity, id: &str) -> bool {
+    let now = game_hours(world);
+    let Some(mut f) = world.get_mut::<Effects>(who) else {
+        return false;
+    };
+    let mut any = false;
+    for x in f.on.iter_mut().filter(|x| x.id == id && x.begun) {
+        x.left_s = 0.0;
+        if x.until_h.is_some() {
+            x.until_h = Some(now);
+        }
+        any = true;
+    }
+    any
+}
+
 // ---------------------------------------------------------------- using them
 
 /// Takes the best made `item` from `who`'s bag: its quality.

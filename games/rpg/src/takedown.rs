@@ -46,7 +46,7 @@ pub fn clip_of(how: How) -> Takedown {
 }
 
 /// A body's height over the clips' 1.8 m.
-fn scale(world: &World, e: Entity) -> f32 {
+pub(crate) fn scale(world: &World, e: Entity) -> f32 {
     world
         .get::<BodyRequest>(e)
         .and_then(|b| b.height)
@@ -315,7 +315,7 @@ fn dead(world: &World, e: Entity) -> bool {
 
 /// Bodies a takedown left out cold come to when the hours are up (or a blow wakes them): up
 /// from the clip's lying pose, and back to their order (`Update`).
-fn come_to(world: &mut World) {
+pub(crate) fn come_to(world: &mut World) {
     let bodies: Vec<(Entity, TakenDown)> = world
         .query::<(Entity, &TakenDown)>()
         .iter(world)

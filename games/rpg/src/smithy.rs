@@ -128,9 +128,11 @@ fn feet_and_facing(world: &World, h: Entity) -> Option<(DVec3, Vec3)> {
     ))
 }
 
-/// A point in the hero's frame (the clips' character frame: +X right, -Z ahead).
+/// A point in the hero's frame (the clips' character frame: +X right, -Z ahead; a 1.8 m body,
+/// scaled to the hero's height).
 fn hero_point(world: &World, h: Entity, local: Vec3) -> Option<DVec3> {
     let (feet, f) = feet_and_facing(world, h)?;
+    let local = local * crate::takedown::scale(world, h);
     let right = f.cross(Vec3::Y);
     Some(feet + (right * local.x + Vec3::Y * local.y - f * local.z).as_dvec3())
 }
@@ -155,6 +157,8 @@ fn square_up(world: &mut World, h: Entity, work: Work, thing: Entity) {
     let Some(t) = world.get::<Transform>(thing).copied() else {
         return;
     };
+    // The clips' reach is a 1.8 m body's.
+    let k = crate::takedown::scale(world, h);
     let anvil = world
         .get::<Name>(thing)
         .is_some_and(|n| n.as_str() == ANVIL);
@@ -168,7 +172,7 @@ fn square_up(world: &mut World, h: Entity, work: Work, thing: Entity) {
                         [
                             ANVIL_MIDDLE[0],
                             0.0,
-                            ANVIL_MIDDLE[2] + f64::from(ANVIL_AHEAD),
+                            ANVIL_MIDDLE[2] + f64::from(ANVIL_AHEAD * k),
                         ],
                     ),
                     rot * Vec3::NEG_Z,
@@ -206,8 +210,8 @@ fn square_up(world: &mut World, h: Entity, work: Work, thing: Entity) {
             let n = if to_me.dot(axis) >= 0.0 { axis } else { -axis };
             // The mortar a hand's breadth in from the near edge; an anvil's middle at the reach.
             let off = match work {
-                Work::Mortar => depth * 0.5 + MORTAR_AT.z.abs() - 0.2,
-                _ => ANVIL_AHEAD,
+                Work::Mortar => depth * 0.5 + (MORTAR_AT.z.abs() - 0.2) * k,
+                _ => ANVIL_AHEAD * k,
             };
             let at = t.translation + (n * off).as_dvec3();
             stand(world, h, at, -n);

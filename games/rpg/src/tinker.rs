@@ -12,14 +12,30 @@
 //!   decoy** a brass walker on its wheels with its key turning.
 //! * Bodies a trap holds stay where it holds them (the movement module's motion stopped for
 //!   the hero).
+//! * **By hand**, with the animation module's trap clips (`engine_anim::build::humanoid`'s
+//!   traps): the hero kneels to lay a device [`DEVICE_AHEAD`] ahead (`set_device`; the clip
+//!   draws it in the fists, and ours shows from `device_down`, armed at `device_armed`),
+//!   kneels to take one up (`take_device`; the rules take it at `device_taken`), and winds a
+//!   decoy (`wind_decoy`; its key turns at each `wind_turn` and it walks off at
+//!   `decoy_let_go`). A person a spring trap or a snare holds has `caught_leg` on, the shut
+//!   jaws round their left ankle ([`CAUGHT_FOOT`]); each jump that fails plays `wrench`, the
+//!   one that works `wrench_free`. A person in a cage has `caged` on, sat in its middle facing
+//!   the door with the bars [`CAGE_BARS_AHEAD`] ahead. All of it scales by height / 1.8.
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
 use engine::render::PointLight;
+use engine::world::animation::{AnimationParams, AnimationTrigger, BodyRequest};
 use engine::world::interact::{Interact, Interactable};
 use engine::world::magic::SpellCue;
 use engine::world::physics::{PhysicsQueries, QueryFilter};
 use engine::world::{SmokeEmission, StoryEvent};
+use engine_anim::build::humanoid::{
+    CAGE_BARS_AHEAD, CAGED, CAUGHT_FOOT, CAUGHT_LEG, DECOY_DOWN_AT, DECOY_LET_GO_AT, DEVICE_AHEAD,
+    DEVICE_ARMED_AT, DEVICE_DOWN_AT, DEVICE_TAKEN_AT, SET_DEVICE_CLIP, SET_DEVICE_SECS,
+    TAKE_DEVICE_CLIP, TAKE_DEVICE_SECS, WIND_DECOY_CLIP, WIND_DECOY_SECS, WIND_TURNS, WRENCH_CLIP,
+    WRENCH_FREE_CLIP, WRENCH_FREE_SECS, WRENCH_SECS,
+};
 use engine_movement::mover::Mover;
 use engine_rpg::craft::Tier;
 use engine_rpg::tinkering::{self, Decoy, Device, Held, TinkerMoment};
@@ -38,8 +54,10 @@ pub const TABLE_NAME: &str = "yard.tinkers_table";
 pub const TABLE_AT: [f64; 3] = [11.0, 0.0, -7.2];
 /// Where you stand to work at it (farm frame), facing east.
 pub const WORK_AT: [f64; 3] = [10.0, 0.0, -7.2];
-/// Seconds between tries at breaking free.
-pub const STRUGGLE_S: f32 = 0.6;
+/// Seconds between tries at breaking free: one heave of the `wrench` clip.
+pub const STRUGGLE_S: f32 = WRENCH_SECS;
+/// A cage's half length: its door this far ahead of its middle, m.
+pub const CAGE_DOOR_M: f32 = 0.6;
 
 /// The table.
 #[derive(Component, Debug, Clone, Copy)]
@@ -52,6 +70,42 @@ pub struct DevicePart {
     pub local: Transform,
     /// A bell, that swings while it rings.
     pub bell: bool,
+    /// A decoy's key, that turns while it is wound and as it walks.
+    pub key: bool,
+}
+
+/// The animation module's trap clips are loaded: a device is laid, taken up and fought by
+/// hand (without them it is set, taken and fought at once).
+#[derive(Resource, Debug, Clone, Copy, Default)]
+pub struct TrapClips(pub bool);
+
+/// A device the hero is still laying down: the clip draws it in their fists until `show_at`
+/// s (`device_down`, `decoy_down`), and its own look shows from then.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct InHands {
+    pub t: f32,
+    pub show_at: f32,
+}
+
+/// The hero's hands at a device (`set_device`, `take_device`, `wind_decoy`, `wrench_free`):
+/// they stand where they are until it ends.
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct Handling {
+    pub t: f32,
+    pub secs: f32,
+    /// Where they stand (the capsule's middle).
+    pub at: DVec3,
+    /// A device taken up at `device_taken` (the rules take it then).
+    pub take: Option<Entity>,
+    /// A decoy being wound (its key turns at each `wind_turn`).
+    pub winding: Option<Entity>,
+}
+
+/// A person a trap holds by the leg or shuts in a cage, posed for it (`caught_leg`,
+/// `caged`); set back to 0 when they are let go.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Pinned {
+    pub cage: bool,
 }
 
 /// What a device's look was built for (rebuilt when it springs).
@@ -97,6 +151,54 @@ fn item_name(world: &World, id: &str) -> String {
         .items
         .get(id)
         .map_or(id.replace('_', " "), |d| d.name.clone())
+}
+
+fn trigger(world: &mut World, e: Entity, name: &str) {
+    world.write_message(AnimationTrigger {
+        entity: e,
+        name: name.into(),
+    });
+}
+
+fn param(world: &mut World, e: Entity, name: &str, v: f32) {
+    let mut p = world.get::<AnimationParams>(e).cloned().unwrap_or_default();
+    if p.get(name) != v {
+        p.set(name, v);
+        world.entity_mut(e).insert(p);
+    }
+}
+
+/// Whether the trap clips are there to play.
+fn by_hand(world: &World) -> bool {
+    world.get_resource::<TrapClips>().is_some_and(|c| c.0)
+}
+
+/// A person (the hero, or a body built as a human): the clips and poses are theirs.
+fn person(world: &World, e: Entity) -> bool {
+    world.get::<crate::Hero>(e).is_some()
+        || world
+            .get::<BodyRequest>(e)
+            .is_some_and(|b| b.kind == "human")
+}
+
+/// Where a body's feet are and the way it faces (the hero's transform is at their middle).
+fn stance(world: &World, e: Entity) -> Option<(DVec3, Vec3)> {
+    let t = world.get::<Transform>(e)?;
+    if world.get::<crate::Hero>(e).is_some() {
+        return Some((
+            t.translation - DVec3::Y * 0.95,
+            crate::flow::facing(world, e),
+        ));
+    }
+    let f = (t.rotation * Vec3::NEG_Z)
+        .with_y(0.0)
+        .normalize_or(Vec3::NEG_Z);
+    Some((t.translation, f))
+}
+
+/// The turn that faces `dir` (flat).
+fn facing_turn(dir: Vec3) -> Quat {
+    Quat::from_rotation_y((-dir.x).atan2(-dir.z))
 }
 
 /// The ground under `p`: what physics has there (a floor, a bridge), else the land.
@@ -374,7 +476,8 @@ fn pieces(kind: &str, sprung: bool) -> Vec<Piece> {
             }
         }
         "cage" => {
-            let (hx, h, hz) = (0.45f32, 0.8f32, 0.6f32);
+            // As high as the animation's crouch under it (CAGE_ROOF).
+            let (hx, h, hz) = (0.45f32, 0.8f32, CAGE_DOOR_M);
             for (x, z) in [(-hx, -hz), (hx, -hz), (-hx, hz), (hx, hz)] {
                 v.push(piece(
                     "cage post",
@@ -540,8 +643,9 @@ fn pieces(kind: &str, sprung: bool) -> Vec<Piece> {
                 w.turn = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
                 v.push(w);
             }
+            // The key's bow stands upright in its back (DECOY_KEY), turning on its shaft.
             let mut key = piece("decoy key", ring(0.04, 0.008), iron(), [0.0, 0.32, 0.14]);
-            key.turn = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+            key.turn = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
             v.push(key);
             v.push(piece(
                 "decoy lamp eye",
@@ -571,6 +675,7 @@ fn spawn_pieces(world: &mut World, of: Entity, kind: &str, sprung: bool) {
                 of,
                 local,
                 bell: p.name == "bell",
+                key: p.name == "decoy key",
             },
         ));
     }
@@ -676,10 +781,41 @@ fn dress(world: &mut World) {
         if ringing {
             local.rotation = Quat::from_rotation_z((t * 14.0).sin() * 0.6) * local.rotation;
         }
+        if p.key {
+            local.rotation = Quat::from_rotation_z(key_turn(world, p.of, t)) * local.rotation;
+        }
         if let Some(mut tr) = world.get_mut::<Transform>(e) {
             *tr = base.mul_transform(&local);
         }
+        // Still in the hero's fists: the clip draws it there.
+        let hidden = world.get::<InHands>(p.of).is_some();
+        if let Some(mut r) = world.get_mut::<MeshRenderer>(e)
+            && r.visible == hidden
+        {
+            r.visible = !hidden;
+        }
     }
+}
+
+/// A decoy key's turn, radians: a quarter turn at each of the winding's turns (at its
+/// furthest at `wind_turn`), and running back as it walks.
+fn key_turn(world: &World, of: Entity, t: f32) -> f32 {
+    if let Some(h) = world
+        .get_resource::<Handling>()
+        .filter(|h| h.winding == Some(of))
+    {
+        return WIND_TURNS
+            .iter()
+            .map(|&at| {
+                let u = ((h.t - (at - 0.3)) / 0.3).clamp(0.0, 1.0);
+                u * u * (3.0 - 2.0 * u) * std::f32::consts::FRAC_PI_2
+            })
+            .sum();
+    }
+    if world.get::<Decoy>(of).is_some() {
+        return -t * 2.5;
+    }
+    0.0
 }
 
 /// A walking decoy keeps to the ground (`Update`, after the rules move it).
@@ -700,7 +836,8 @@ fn decoys_on_ground(world: &mut World) {
 
 // ---------------------------------------------------------------- using them
 
-/// E on a device takes it back (yours) or tries to disarm it (anyone else's) (`Update`).
+/// E on a device takes it back (yours) or tries to disarm it (anyone else's): by hand, a
+/// kneel to it and the rules' take as the fists close on it (`Update`).
 fn use_devices(world: &mut World, mut seen: Local<MessageCursor<Interact>>) {
     let presses: Vec<Interact> = match world.get_resource::<Messages<Interact>>() {
         Some(m) => seen.read(m).cloned().collect(),
@@ -708,37 +845,72 @@ fn use_devices(world: &mut World, mut seen: Local<MessageCursor<Interact>>) {
     };
     let Some(h) = hero(world) else { return };
     for p in presses {
-        if p.actor != h || world.get::<Device>(p.target).is_none() {
+        if p.actor != h
+            || world.get::<Device>(p.target).is_none()
+            || world.contains_resource::<Handling>()
+        {
             continue;
         }
-        let item = world
-            .get::<Device>(p.target)
-            .map(|d| d.item.clone())
-            .unwrap_or_default();
-        let r = call(
-            world,
-            "rpg.take_device",
-            json!({"device": p.target.to_bits()}),
-        );
-        let name = item_name(world, &item);
-        if r["ok"] == true {
-            let how = if r["how"] == "disarmed" {
-                "Disarmed"
-            } else {
-                "Taken back"
-            };
-            note(world, ToastKind::Good, how, &name);
-        } else if r["sprung"] == true {
-            note(
-                world,
-                ToastKind::Bad,
-                "It springs",
-                "It springs as you work at it.",
-            );
-        } else if let Some(why) = r["why"].as_str() {
-            let why = why.to_string();
-            note(world, ToastKind::Bad, &name, &why);
+        if by_hand(world) && world.get::<Held>(h).is_none() {
+            kneel_to_take(world, h, p.target);
+        } else {
+            take_now(world, p.target);
         }
+    }
+}
+
+/// The hero kneels to `device` (it lies the clip's reach ahead) to take it up.
+fn kneel_to_take(world: &mut World, h: Entity, device: Entity) {
+    let (Some((feet, dir)), Some(at)) = (
+        stance(world, h),
+        world.get::<Transform>(device).map(|t| t.translation),
+    ) else {
+        return take_now(world, device);
+    };
+    let k = crate::takedown::scale(world, h);
+    let to = (at - feet).as_vec3().with_y(0.0).normalize_or(dir);
+    let stand = at - (to * DEVICE_AHEAD * k).as_dvec3();
+    let stand = DVec3::new(stand.x, feet.y, stand.z);
+    crate::flow::place_hero(world, h, stand, to);
+    trigger(world, h, TAKE_DEVICE_CLIP);
+    world.insert_resource(Handling {
+        t: 0.0,
+        secs: TAKE_DEVICE_SECS,
+        at: stand + DVec3::Y * 0.95,
+        take: Some(device),
+        winding: None,
+    });
+}
+
+/// The rules' take of `device` (back in the bag, or a try at disarming it), and the word.
+fn take_now(world: &mut World, device: Entity) {
+    let item = world
+        .get::<Device>(device)
+        .map(|d| d.item.clone())
+        .unwrap_or_default();
+    let r = call(
+        world,
+        "rpg.take_device",
+        json!({"device": device.to_bits()}),
+    );
+    let name = item_name(world, &item);
+    if r["ok"] == true {
+        let how = if r["how"] == "disarmed" {
+            "Disarmed"
+        } else {
+            "Taken back"
+        };
+        note(world, ToastKind::Good, how, &name);
+    } else if r["sprung"] == true {
+        note(
+            world,
+            ToastKind::Bad,
+            "It springs",
+            "It springs as you work at it.",
+        );
+    } else if let Some(why) = r["why"].as_str() {
+        let why = why.to_string();
+        note(world, ToastKind::Bad, &name, &why);
     }
 }
 
@@ -757,10 +929,32 @@ fn struggle(world: &mut World, mut wait: Local<f32>) {
         return;
     }
     *wait = STRUGGLE_S;
+    // Held by the leg, each try is a heave at it (a cage's door is worked at from inside).
+    let leg = world.get::<Held>(h).is_some_and(|x| x.kind != "cage");
     let r = call(world, "rpg.free", json!({}));
     if r["free"] == true {
+        if leg {
+            trigger(world, h, WRENCH_FREE_CLIP);
+            if by_hand(world) {
+                // The foot comes out, a stagger and a step home: still till it ends.
+                let at = world
+                    .get::<Transform>(h)
+                    .map_or(DVec3::ZERO, |t| t.translation);
+                world.insert_resource(Handling {
+                    t: 0.0,
+                    secs: WRENCH_FREE_SECS,
+                    at,
+                    take: None,
+                    winding: None,
+                });
+            }
+        }
+        unpin(world, h);
         note(world, ToastKind::Good, "Free", "You wrench yourself loose.");
     } else if r["ok"] == true {
+        if leg {
+            trigger(world, h, WRENCH_CLIP);
+        }
         note(
             world,
             ToastKind::Warn,
@@ -773,14 +967,90 @@ fn struggle(world: &mut World, mut wait: Local<f32>) {
     }
 }
 
-/// Bodies a trap holds stay where it holds them; the hero's motion is stopped (`PostUpdate`).
+/// The caught and caged poses off `e` (let go).
+fn unpin(world: &mut World, e: Entity) {
+    if let Some(p) = world.get::<Pinned>(e).copied() {
+        param(world, e, if p.cage { CAGED } else { CAUGHT_LEG }, 0.0);
+        world.entity_mut(e).remove::<Pinned>();
+    }
+}
+
+/// Where a trap holds `e` and the way it faces: a person in a cage sits in its middle facing
+/// the door, the bars the clip's reach ahead (a person held by the leg has the shut jaws
+/// moved round their left ankle). `None`: held where the rules hold it.
+fn pose_held(world: &mut World, e: Entity, held: &Held) -> Option<(DVec3, Vec3)> {
+    if !person(world, e) {
+        return None;
+    }
+    let k = crate::takedown::scale(world, e);
+    let dev = held.device?;
+    let place = *world.get::<Transform>(dev)?;
+    match held.kind.as_str() {
+        "cage" => {
+            let fwd = (place.rotation * Vec3::NEG_Z)
+                .with_y(0.0)
+                .normalize_or(Vec3::NEG_Z);
+            let at = place.translation + (fwd * (CAGE_DOOR_M - CAGE_BARS_AHEAD * k)).as_dvec3();
+            param(world, e, CAGED, 1.0);
+            world.entity_mut(e).insert(Pinned { cage: true });
+            Some((at, fwd))
+        }
+        "spring_trap" | "snare" => {
+            let (_, dir) = stance(world, e)?;
+            let foot = held.at + (facing_turn(dir) * (CAUGHT_FOOT * k)).as_dvec3();
+            if let Some(mut t) = world.get_mut::<Transform>(dev) {
+                t.translation.x = foot.x;
+                t.translation.z = foot.z;
+            }
+            param(world, e, CAUGHT_LEG, 1.0);
+            world.entity_mut(e).insert(Pinned { cage: false });
+            None
+        }
+        _ => None,
+    }
+}
+
+/// Bodies a trap holds stay where it holds them; the hero's motion is stopped, and while
+/// their hands are at a device too (`PostUpdate`).
 fn hold_still(world: &mut World) {
-    let held: Vec<(Entity, DVec3)> = world
+    if let Some(hd) = world.get_resource::<Handling>().copied()
+        && let Some(h) = hero(world)
+    {
+        if let Some(mut t) = world.get_mut::<Transform>(h) {
+            t.translation.x = hd.at.x;
+            t.translation.z = hd.at.z;
+        }
+        if let Some(mut m) = world.get_mut::<Mover>(h) {
+            m.reset_motion();
+        }
+    }
+    let let_go: Vec<Entity> = world
+        .query_filtered::<Entity, (With<Pinned>, Without<Held>)>()
+        .iter(world)
+        .collect();
+    for e in let_go {
+        unpin(world, e);
+    }
+    let held: Vec<(Entity, Held)> = world
         .query::<(Entity, &Held)>()
         .iter(world)
-        .map(|(e, h)| (e, h.at))
+        .map(|(e, h)| (e, h.clone()))
         .collect();
-    for (e, at) in held {
+    for (e, held) in held {
+        let mut at = held.at;
+        if let Some((spot, dir)) = pose_held(world, e, &held) {
+            at = spot;
+            // The rules hold them there too.
+            if let Some(mut x) = world.get_mut::<Held>(e) {
+                x.at.x = spot.x;
+                x.at.z = spot.z;
+            }
+            if world.get::<crate::Hero>(e).is_some() {
+                crate::flow::face(world, e, dir);
+            } else if let Some(mut t) = world.get_mut::<Transform>(e) {
+                t.rotation = facing_turn(dir);
+            }
+        }
         world.entity_mut(e).remove::<WalkTo>();
         if let Some(mut t) = world.get_mut::<Transform>(e) {
             t.translation.x = at.x;
@@ -827,7 +1097,7 @@ fn fuses(world: &mut World) {
     let dt = world.resource::<Time>().delta_secs();
     let t = world.resource::<Time>().elapsed_secs();
     let burning: Vec<(Entity, DVec3, Quat)> = world
-        .query::<(Entity, &Device, &Transform)>()
+        .query_filtered::<(Entity, &Device, &Transform), Without<InHands>>()
         .iter(world)
         .filter(|(_, d, _)| d.kind == "charge" && d.armed && d.fuse_s >= 0.0)
         .map(|(e, _, t)| (e, t.translation, t.rotation))
@@ -971,6 +1241,9 @@ fn moments(
         let on_me = m.target.is_some() && m.target == h;
         match m.what.as_str() {
             "set" => {
+                if on_me && let Some(h) = h {
+                    lay(world, h, m.device);
+                }
                 let what = if world
                     .get::<Device>(m.device)
                     .is_some_and(|d| d.fuse_s >= 0.0)
@@ -1086,6 +1359,115 @@ fn moments(
             );
         }
     }
+}
+
+/// The hero laid `device` by hand: they kneel to it, it lies where the kneel puts it and
+/// shows once it is down, a trap arms as its springs are pressed flat, a fuse is lit once it
+/// is down, and a decoy walks off when it is let go.
+fn lay(world: &mut World, h: Entity, device: Entity) {
+    if !by_hand(world) {
+        return;
+    }
+    let Some((feet, dir)) = stance(world, h) else {
+        return;
+    };
+    let k = crate::takedown::scale(world, h);
+    let spot = feet + (dir * DEVICE_AHEAD * k).as_dvec3();
+    if let Some(mut t) = world.get_mut::<Transform>(device) {
+        t.translation = DVec3::new(spot.x, t.translation.y, spot.z);
+        t.rotation = facing_turn(dir);
+    }
+    let decoy = world
+        .get::<Device>(device)
+        .is_some_and(|d| d.kind == "decoy");
+    let (clip, show, arm, secs) = if decoy {
+        (
+            WIND_DECOY_CLIP,
+            DECOY_DOWN_AT,
+            DECOY_LET_GO_AT,
+            WIND_DECOY_SECS,
+        )
+    } else {
+        (
+            SET_DEVICE_CLIP,
+            DEVICE_DOWN_AT,
+            DEVICE_ARMED_AT,
+            SET_DEVICE_SECS,
+        )
+    };
+    if let Some(mut d) = world.get_mut::<Device>(device) {
+        d.arm_s = d.arm_s.max(arm);
+        if d.fuse_s >= 0.0 {
+            d.fuse_s += show;
+        }
+    }
+    world.entity_mut(device).insert(InHands {
+        t: 0.0,
+        show_at: show,
+    });
+    trigger(world, h, clip);
+    let at = world.get::<Transform>(h).map_or(feet, |t| t.translation);
+    world.insert_resource(Handling {
+        t: 0.0,
+        secs,
+        at,
+        take: None,
+        winding: decoy.then_some(device),
+    });
+}
+
+/// The hands' clocks: devices laid show once down, a device knelt to is taken as the fists
+/// close on it, and the hands are free when the clip ends (`Update`).
+fn handle(world: &mut World) {
+    let dt = world.resource::<Time>().delta_secs();
+    let laying: Vec<(Entity, InHands)> = world
+        .query::<(Entity, &InHands)>()
+        .iter(world)
+        .map(|(e, i)| (e, *i))
+        .collect();
+    for (e, mut i) in laying {
+        i.t += dt;
+        if i.t >= i.show_at {
+            world.entity_mut(e).remove::<InHands>();
+        } else {
+            world.entity_mut(e).insert(i);
+        }
+    }
+    let Some(mut hd) = world.get_resource::<Handling>().copied() else {
+        return;
+    };
+    hd.t += dt;
+    if let Some(d) = hd.take.filter(|_| hd.t >= DEVICE_TAKEN_AT) {
+        hd.take = None;
+        if world.get::<Device>(d).is_some() {
+            take_now(world, d);
+        }
+    }
+    if hd.t >= hd.secs {
+        world.remove_resource::<Handling>();
+    } else {
+        world.insert_resource(hd);
+    }
+}
+
+/// Whether the animation module has the trap clips (checked now and then) (`Update`).
+fn see_trap_clips(world: &mut World, mut next: Local<f32>) {
+    *next -= world.resource::<Time>().delta_secs();
+    if *next > 0.0 {
+        return;
+    }
+    *next = 2.0;
+    let has = world
+        .get_resource::<engine_anim::AnimationLibrary>()
+        .is_some_and(|l| l.clip(SET_DEVICE_CLIP).is_some());
+    if has && !by_hand(world) {
+        world.insert_resource(TrapClips(true));
+    }
+}
+
+/// Whether the hero's hands are at a device.
+pub fn busy(world: &World) -> bool {
+    world.contains_resource::<Handling>()
 }
 
 fn capital(s: &str) -> String {
@@ -1257,11 +1639,13 @@ pub fn register(app: &mut App) {
     app.add_systems(
         Update,
         (
+            see_trap_clips,
             place_table,
             use_devices,
             struggle,
-            fuses,
             moments,
+            handle,
+            fuses,
             dress,
             decoys_on_ground,
         )
@@ -1442,5 +1826,195 @@ mod tests {
             .map(|c| c.kicker.as_str())
             .collect();
         assert!(kickers.contains(&"Lock fitted"), "{kickers:?}");
+    }
+
+    fn triggers(app: &App) -> Vec<(Entity, String)> {
+        let m = app.world.resource::<Messages<AnimationTrigger>>();
+        m.get_cursor()
+            .read(m)
+            .map(|t| (t.entity, t.name.clone()))
+            .collect()
+    }
+
+    /// Whether every piece of `of`'s look is hidden.
+    fn hidden(app: &mut App, of: Entity) -> bool {
+        let mut q = app.world.query::<(&DevicePart, &MeshRenderer)>();
+        let v: Vec<bool> = q
+            .iter(&app.world)
+            .filter(|(p, _)| p.of == of)
+            .map(|(_, r)| r.visible)
+            .collect();
+        assert!(!v.is_empty(), "no look");
+        v.iter().all(|s| !s)
+    }
+
+    fn param_of(app: &App, e: Entity, name: &str) -> f32 {
+        app.world
+            .get::<AnimationParams>(e)
+            .map_or(0.0, |p| p.get(name))
+    }
+
+    /// By hand: the hero kneels to lay a spring trap the clip's reach ahead, it shows once it
+    /// is down and arms as its springs are pressed flat; E kneels to it, and the rules take
+    /// it as the fists close on it.
+    #[test]
+    fn a_trap_laid_by_hand_shows_once_down_and_is_taken_as_the_fists_close() {
+        let (mut app, h) = app();
+        app.world.insert_resource(TrapClips(true));
+        call_api(
+            &mut app.world,
+            "rpg.give",
+            json!({"item": "spring_trap", "count": 1}),
+        )
+        .unwrap();
+        let r = call_api(
+            &mut app.world,
+            "rpg.set_device",
+            json!({"item": "spring_trap"}),
+        )
+        .unwrap();
+        assert_eq!(r["ok"], true, "{r}");
+        let trap = Entity::from_bits(r["device"].as_u64().unwrap());
+        app.update();
+        assert!(triggers(&app).contains(&(h, SET_DEVICE_CLIP.to_string())));
+        assert!(busy(&app.world));
+        app.update();
+        let at = app.world.get::<Transform>(trap).unwrap().translation;
+        let ahead = f64::from(DEVICE_AHEAD);
+        assert!(at.x.abs() < 0.02 && (at.z + ahead).abs() < 0.02, "{at}");
+        assert!(hidden(&mut app, trap), "still in the fists");
+        assert!(app.world.get::<Device>(trap).unwrap().arm_s > 1.5);
+        app.update_n(26);
+        assert!(!hidden(&mut app, trap), "down on the ground");
+        app.update_n(50);
+        assert!(!busy(&app.world));
+        // E from a step off: knelt to, and there until the fists close on it.
+        let from = DVec3::new(0.6, 0.95, 0.2);
+        app.world.get_mut::<Transform>(h).unwrap().translation = from;
+        app.world.write_message(Interact {
+            actor: h,
+            target: trap,
+            from,
+        });
+        app.update();
+        assert!(triggers(&app).contains(&(h, TAKE_DEVICE_CLIP.to_string())));
+        let me = app.world.get::<Transform>(h).unwrap().translation;
+        let gap = DVec3::new(me.x - at.x, 0.0, me.z - at.z).length();
+        assert!((gap - ahead).abs() < 0.03, "{gap} from it");
+        app.update_n(10);
+        assert!(app.world.get_entity(trap).is_ok(), "not yet taken");
+        app.update_n(20);
+        assert!(app.world.get_entity(trap).is_err(), "taken");
+        let bag = app.world.get::<engine_rpg::Belongings>(h).unwrap();
+        assert_eq!(bag.count("spring_trap"), 1);
+    }
+
+    /// A clockwork decoy wound by hand shows once it is down, turns its key as it is wound and
+    /// walks off only when it is let go.
+    #[test]
+    fn a_decoy_wound_by_hand_walks_off_when_it_is_let_go() {
+        let (mut app, h) = app();
+        app.world.insert_resource(TrapClips(true));
+        call_api(
+            &mut app.world,
+            "rpg.give",
+            json!({"item": "clockwork_decoy", "count": 1}),
+        )
+        .unwrap();
+        let r = call_api(
+            &mut app.world,
+            "rpg.set_device",
+            json!({"item": "clockwork_decoy"}),
+        )
+        .unwrap();
+        let d = Entity::from_bits(r["device"].as_u64().unwrap());
+        app.update();
+        assert!(triggers(&app).contains(&(h, WIND_DECOY_CLIP.to_string())));
+        app.update_n(30);
+        assert!(!hidden(&mut app, d), "down");
+        let walking = |app: &mut App| app.world.query::<&Decoy>().iter(&app.world).count();
+        assert_eq!(walking(&mut app), 0, "still being wound");
+        app.update_n(16);
+        assert!(key_turn(&app.world, d, 0.0) > 3.0, "the key turned");
+        app.update_n(20);
+        assert_eq!(walking(&mut app), 1, "let go");
+    }
+
+    /// A person held by the leg has `caught_leg` on and the shut jaws round their left ankle;
+    /// let go, it is off. A person shut in a cage sits in its middle facing the door, the
+    /// bars the clip's reach ahead, `caged` on until it is opened.
+    #[test]
+    fn caught_by_the_leg_the_jaws_close_on_the_ankle_and_a_cage_sits_them_by_its_door() {
+        let (mut app, h) = app();
+        let trap = set_ahead(&mut app.world, "spring_trap", 2.0, 0.0, json!({})).unwrap();
+        app.world.get_mut::<Device>(trap).unwrap().mine = false;
+        app.update_n(50);
+        let at = app.world.get::<Transform>(trap).unwrap().translation;
+        app.world.get_mut::<Transform>(h).unwrap().translation = DVec3::new(at.x, 0.95, at.z);
+        app.update_n(3);
+        let held = app.world.get::<Held>(h).cloned().expect("held by the leg");
+        assert_eq!(held.kind, "spring_trap");
+        assert_eq!(param_of(&app, h, CAUGHT_LEG), 1.0);
+        let jaws = app.world.get::<Transform>(trap).unwrap().translation;
+        let foot = held.at + CAUGHT_FOOT.as_dvec3();
+        assert!(
+            (jaws.x - foot.x).abs() < 0.01 && (jaws.z - foot.z).abs() < 0.01,
+            "jaws {jaws}, ankle {foot}"
+        );
+        call_api(&mut app.world, "rpg.free", json!({"release": true})).unwrap();
+        app.update_n(2);
+        assert_eq!(param_of(&app, h, CAUGHT_LEG), 0.0);
+        assert!(app.world.get::<Pinned>(h).is_none());
+
+        // The hero's cage, and Ostrow walked into it.
+        app.world.get_mut::<Transform>(h).unwrap().translation = DVec3::new(0.0, 0.95, 4.0);
+        app.update_n(2);
+        let cage = set_ahead(&mut app.world, "cage_trap", 3.0, 0.0, json!({})).unwrap();
+        let mid = app.world.get::<Transform>(cage).unwrap().translation;
+        let ostrow = app
+            .world
+            .spawn((
+                Name::new("Ostrow"),
+                BodyRequest::new("human"),
+                engine_rpg::Vitals {
+                    health: 100.0,
+                    max_health: 100.0,
+                    owns_health: true,
+                    ..Default::default()
+                },
+                Transform::from_translation(DVec3::new(mid.x + 3.0, 0.0, mid.z)),
+            ))
+            .id();
+        app.update_n(50);
+        app.world.entity_mut(ostrow).insert(WalkTo {
+            to: DVec3::new(mid.x, 0.0, mid.z),
+            speed: 2.0,
+        });
+        app.update_n(50);
+        assert_eq!(
+            app.world.get::<Held>(ostrow).map(|x| x.kind.clone()),
+            Some("cage".to_string())
+        );
+        assert_eq!(param_of(&app, ostrow, CAGED), 1.0);
+        let o = app.world.get::<Transform>(ostrow).unwrap();
+        let want = mid + DVec3::Z * f64::from(CAGE_BARS_AHEAD - CAGE_DOOR_M);
+        assert!(
+            (o.translation.x - want.x).abs() < 0.01 && (o.translation.z - want.z).abs() < 0.01,
+            "{} not {want}",
+            o.translation
+        );
+        let faces = o.rotation * Vec3::NEG_Z;
+        assert!(faces.z < -0.99, "facing the door: {faces}");
+        // Taken back, the cage lets him out.
+        let from = DVec3::new(mid.x, 0.95, mid.z + 1.5);
+        app.world.get_mut::<Transform>(h).unwrap().translation = from;
+        app.world.write_message(Interact {
+            actor: h,
+            target: cage,
+            from,
+        });
+        app.update_n(3);
+        assert!(app.world.get::<Held>(ostrow).is_none());
+        assert_eq!(param_of(&app, ostrow, CAGED), 0.0);
     }
 }

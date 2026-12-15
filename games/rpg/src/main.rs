@@ -37,6 +37,7 @@ mod arena;
 mod barrow;
 mod beds;
 mod beyond;
+mod bodies;
 mod body;
 mod brews;
 mod builder;
@@ -348,6 +349,7 @@ fn main() {
     lids::register(&mut app);
     smithy::register(&mut app);
     takedown::register(&mut app);
+    bodies::register(&mut app);
     body::register(&mut app);
     brews::register(&mut app);
     view::register(&mut app);
