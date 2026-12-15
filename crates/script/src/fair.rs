@@ -1368,6 +1368,35 @@ fn pillory_step(world: &mut World) {
     }
 }
 
+/// Someone put in the market's pillory by another court's sentence (bones.rs: false dice):
+/// they walk to it, `jeer` jeer once they are in it, and they are let out after the hour.
+pub(crate) fn pillory_put(world: &mut World, who: &str, why: &str, jeer: Vec<String>) -> bool {
+    let Some(m) = market_of(world, "") else {
+        return false;
+    };
+    let Some(at) = pillory_at(world, &m) else {
+        return false;
+    };
+    errand(world, who, at, "fair.pillory", 0.0);
+    let now = game_hours(world);
+    let real = real_now(world);
+    let mut f = world.get_resource_or_insert_with(Fair::default);
+    f.pillory.push(Pilloried {
+        who: who.into(),
+        plea: String::new(),
+        why: why.into(),
+        market: m.id.clone(),
+        until_h: now + PILLORY_H,
+        until_real: real + PILLORY_S,
+        jeer,
+        jeered: false,
+        done: false,
+    });
+    keep(&mut f.pillory);
+    f.note(format!("{who} put in the pillory for {why}"));
+    true
+}
+
 /// Someone in the pillory now.
 pub fn in_pillory(world: &World, who: &str) -> bool {
     world

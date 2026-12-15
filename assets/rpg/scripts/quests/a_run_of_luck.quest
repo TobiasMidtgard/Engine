@@ -1,0 +1,52 @@
+{
+  "id": "a_run_of_luck",
+  "title": "A Run of Luck",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Three games straight to the same player. False dice were 'fulhams', loaded with quicksilver or marked only high or low, and the proof against a cheat was the dice themselves: in 1382 London put Richard Scot in the pillory an hour a day for three days, with trumpets and pipes and 'the false dice hung from his neck', after he paid back what he won (research §67). Get a look at the dice, have them thrown and their ones counted, and take what you find to the reeve's noon court (bones.rs, Round 62).",
+  "start_on": { "event": "bones_run" },
+  "roles": [
+    { "id": "dicer", "event": "actor" },
+    { "id": "keeper", "event": "keeper" }
+  ],
+  "from_game": {
+    "bones_refused": "bones.rs: the dicer wouldn't let the player see their dice",
+    "bones_dice_taken": "bones.rs: the dice taken off their owner (seized by the watch, or lifted)",
+    "bones_dice_false": "bones.rs: the dice tried and found false",
+    "bones_dice_fair": "bones.rs: the dice tried and found fair",
+    "bones_charged": "bones.rs: the dice's owner charged before the reeve's noon court",
+    "bones_sentenced": "bones.rs: the court paid the player back and put the cheat in the pillory"
+  },
+  "start": "the_run",
+  "stages": [
+    {
+      "id": "the_run",
+      "log": "STAND-IN. Three games straight to {dicer}. {keeper} says nobody from away ever beats them.",
+      "objectives": [
+        { "text": "Get a look at {dicer}'s dice, or ask the watch to", "done_when": "($bones_dice_false or \"\") != \"\" or ($bones_dice_fair or \"\") != \"\"" },
+        { "text": "Ask {keeper} about {dicer}'s luck", "at": "@keeper", "optional": true, "done_when": "($bones_refused or \"\") != \"\" or ($bones_dice_taken or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "false", "when": "($bones_dice_false or \"\") != \"\"" },
+        { "to": "just_luck", "when": "($bones_dice_fair or \"\") != \"\"" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "false",
+      "log": "STAND-IN. Thrown thirty times, one of {dicer}'s dice came up one far more than any fair die would.",
+      "objectives": [
+        { "text": "Have {dicer} charged before the reeve's court", "at": "Corran Pike", "done_when": "($bones_charged or \"\") != \"\"" },
+        { "text": "Be at the cross when the court sits at noon", "at": "village.cross", "done_when": "($bones_sentenced or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "round_the_neck", "when": "($bones_sentenced or \"\") != \"\"" }
+      ],
+      "position": [420, -90]
+    },
+    { "id": "round_the_neck", "complete": true, "log": "STAND-IN. The reeve paid me back every chit {dicer} won off me, and put them in the pillory three days running with their dice round their neck.", "position": [840, -90] },
+    { "id": "just_luck", "complete": true, "log": "STAND-IN. {dicer}'s dice are as fair as anyone's. I lost three games to bad luck, and called an honest player a cheat in front of the table.", "position": [420, 90] }
+  ],
+  "rewards": { "xp": 25 },
+  "track": true
+}

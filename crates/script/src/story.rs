@@ -3846,6 +3846,8 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     }
                     // Fish days (fish.rs): story_info("fish", owner, what).
                     "fish" => crate::fish::info(w, b.as_deref().unwrap_or_default(), ent, &text),
+                    // Bones at the inns' tables (bones.rs): story_info("bones", owner, what).
+                    "bones" => crate::bones::info(w, b.as_deref().unwrap_or_default(), ent, &text),
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3908,6 +3910,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::stranger::step(world);
     crate::warrant::step(world);
     crate::fish::step(world);
+    crate::bones::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

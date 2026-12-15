@@ -209,6 +209,17 @@
       { "place": "river_bank.kiddle", "builder": "Perrin Dace", "words": "a kiddle of stakes across the river", "water": "river_bank", "grumblers": ["Orm Saddler", "Joss Arn", "Tam Kell"] }
     ]
   },
+  "bones": {
+    "tables": [
+      { "place": "tavern.common", "keeper": "Wenna Kell", "words": "the tavern's table" },
+      { "place": "halfbell.common", "keeper": "Imke Dunmore", "words": "Halfbell's table" }
+    ],
+    "crooked": [
+      { "dicer": "Maddy Croft", "record": "maddy", "taker": "Ewan Dray", "table": "halfbell.common", "loaded": 0.6, "words": "a die that comes up one" }
+    ],
+    "servants": { "origins": ["valley_hand"], "master": "Ostrow", "from_h": 6, "to_h": 18, "free_days": ["Rest day"] },
+    "court": "village.cross", "reeve": "Aldous Penn", "watch": "Corran Pike", "run": 3, "try_n": 30
+  },
   "strangers": {
     "locals": ["valley_hand"],
     "court": "village.cross",

@@ -259,6 +259,10 @@ pub struct StoryWorld {
     /// (the places files' `fish`, [`crate::fish`]).
     #[serde(skip)]
     pub fish: crate::fish::FishDefs,
+    /// Bones at the inns' tables: the tables and their keepers, the crooked pairs, the hired
+    /// hands' hours (the places files' `bones`, [`crate::bones`]).
+    #[serde(skip)]
+    pub bones: crate::bones::BonesDefs,
     /// Places added at run time (`story.places {add}`), kept across file reloads.
     #[serde(skip)]
     pub added: Vec<PlaceDef>,
@@ -319,6 +323,7 @@ impl StoryWorld {
         self.strangers = crate::stranger::StrangerDefs::default();
         self.warrant = crate::warrant::WarrantDefs::default();
         self.fish = crate::fish::FishDefs::default();
+        self.bones = crate::bones::BonesDefs::default();
         self.problems.clear();
         for f in files {
             // Whole-line `//` comments are allowed (blanked, so error lines still match).
@@ -358,6 +363,8 @@ impl StoryWorld {
                     warrant: crate::warrant::WarrantDefs,
                     #[serde(default)]
                     fish: crate::fish::FishDefs,
+                    #[serde(default)]
+                    bones: crate::bones::BonesDefs,
                 },
             }
             match serde_json::from_str::<File>(&text) {
@@ -374,6 +381,7 @@ impl StoryWorld {
                             strangers,
                             warrant,
                             fish,
+                            bones,
                         } => {
                             self.grudges.extend(grudges);
                             self.road.extend(road);
@@ -383,6 +391,7 @@ impl StoryWorld {
                             self.strangers.extend(strangers);
                             self.warrant.extend(warrant);
                             self.fish.extend(fish);
+                            self.bones.extend(bones);
                             places
                         }
                     };
@@ -869,6 +878,7 @@ pub fn skip_messages_before_load(world: &mut World) {
     crate::stranger::after_load(world);
     crate::warrant::after_load(world);
     crate::fish::after_load(world);
+    crate::bones::after_load(world);
 }
 
 /// Optional roles nothing fitted when the quest started, filled once something fits (a stage

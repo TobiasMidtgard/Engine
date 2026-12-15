@@ -340,6 +340,7 @@ pub mod analysis;
 mod api;
 mod bind;
 pub mod board;
+pub mod bones;
 pub mod bounty;
 pub mod bout;
 pub mod camera_fit;
@@ -744,6 +745,7 @@ impl Plugin for ScriptPlugin {
         stranger::register(app);
         warrant::register(app);
         fish::register(app);
+        bones::register(app);
         standing::register(app);
     }
 }

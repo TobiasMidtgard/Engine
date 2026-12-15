@@ -22905,3 +22905,576 @@ fn a_share_for_saying_nothing_and_the_stick_short_on_the_rest_day() {
     assert_eq!(st["kiddles"][0]["how"], "share", "{st}");
     assert_eq!(st["rents"][0]["short"], true, "{st}");
 }
+
+// ---------------------------------------------------------------- Bones at the inns' tables
+
+/// The strangers' town with the inns' dice tables: Maddy Croft plays at Halfbell's with one
+/// loaded die, Ewan Dray greets strangers and brings them to her table.
+fn bones_town() -> LawTown {
+    let mut t = stranger_town();
+    t._folder.write(
+        "dialogue/shared/bones.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/bones.yarn"),
+    );
+    for (path, text) in [
+        (
+            "quests/the_friendly_carter.quest",
+            include_str!("../../../assets/rpg/scripts/quests/the_friendly_carter.quest"),
+        ),
+        (
+            "quests/a_run_of_luck.quest",
+            include_str!("../../../assets/rpg/scripts/quests/a_run_of_luck.quest"),
+        ),
+        (
+            "quests/not_on_my_wages.quest",
+            include_str!("../../../assets/rpg/scripts/quests/not_on_my_wages.quest"),
+        ),
+    ] {
+        t._folder.write(path, text);
+    }
+    t._folder.write(
+        "places/bones.places",
+        r#"{
+  "places": [
+    { "id": "halfbell.common", "name": "Halfbell's common room", "kind": "room", "region": "Brookfield", "at": [400, 0, 402], "radius": 6 },
+    { "id": "tavern.common", "name": "the tavern's common room", "kind": "room", "region": "Brookfield", "at": [10, 0, -38], "radius": 6 }
+  ],
+  "bones": {
+    "tables": [
+      { "place": "tavern.common", "keeper": "Wenna Kell", "words": "the tavern's table" },
+      { "place": "halfbell.common", "keeper": "Imke Dunmore", "words": "Halfbell's table" }
+    ],
+    "crooked": [
+      { "dicer": "Maddy Croft", "record": "maddy", "taker": "Ewan Dray", "table": "halfbell.common", "loaded": 0.6, "words": "a die that comes up one" }
+    ],
+    "servants": { "origins": ["valley_hand"], "master": "Ostrow", "from_h": 6, "to_h": 18, "free_days": ["Rest day"] },
+    "court": "village.cross", "reeve": "Aldous Penn", "watch": "Corran Pike", "run": 3, "try_n": 30
+  }
+}"#,
+    );
+    for (name, at, home) in [
+        ("Maddy Croft", [401.0, 0.0, 403.0], "halfbell.bunks"),
+        ("Ewan Dray", [-28.0, 0.0, 26.0], "halfbell.bunks"),
+    ] {
+        t.app.world.spawn((
+            Name::new(name),
+            Transform::from_xyz(at[0], at[1], at[2]),
+            crate::quest_world::Talk::default(),
+            Resident { home: home.into() },
+        ));
+    }
+    t.app.update_n(20);
+    t
+}
+
+fn bones(app: &mut App, args: Value) -> Value {
+    call_api(&mut app.world, "story.bones", args).unwrap()
+}
+
+/// A game of Bones as the RPG's table ends one: the stake changes hands and the story hears
+/// `dice_won` or `dice_lost` (the other's body, their dice record, the room).
+fn dice_game(app: &mut App, player: Entity, who: &str, record: &str, room: &str, won: bool) {
+    let other = crate::story::named(&mut app.world, who);
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: if won { "dice_won" } else { "dice_lost" }.into(),
+            actor: Some(player),
+            target: other,
+            item: record.into(),
+            place: room.into(),
+            amount: 10.0,
+        });
+    app.update_n(3);
+}
+
+fn bones_talk(app: &mut App, owner: &str, node: &str) -> Vec<String> {
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/bones.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    options_shown(app)
+}
+
+fn bones_lines(app: &mut App, owner: &str, node: &str) -> Vec<String> {
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/bones.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    lines_until_done(app, 400)
+}
+
+/// London's old trick (1311, 1376, 1382): a friendly carter greets the stranger, stands them a
+/// stake and brings them to the cook's table, where they lose three straight. The cook won't
+/// show the dice; the watch has them off the table and throws each thirty times: one comes up
+/// one far too often. At the next noon court the reeve pays the stranger back every chit, puts
+/// the cook in the pillory with the dice round their neck, and names the carter.
+#[test]
+fn a_friendly_carter_brings_a_stranger_to_false_dice_and_the_court_pays_them_back() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = bones_town();
+    let m = stand_in_chase(&mut app);
+    let s = stranger(&mut app, json!({"act": "arrive", "origin": "raft_runner"}));
+    assert_eq!(s["stranger"], true, "{s}");
+    night_at(&mut app, 19.0);
+    // The carter greets the stranger at the cross.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-31.0, 0.0, 24.0));
+    let said = said_for(&mut app, 300);
+    assert!(
+        said.iter().any(|(who, l)| who == "Ewan Dray"
+            && (l.starts_with("First night in the Valley") || l.starts_with("New face"))),
+        "{said:?}"
+    );
+    assert_eq!(fact(&app, "bones_hailed"), json!(true));
+    let (_, topics) = greeting(&mut app, "Ewan Dray");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "Where does a body pass an evening here?"),
+        "{topics:?}"
+    );
+    bones_talk(&mut app, "Ewan Dray", "TakerAsk");
+    let lines = word_choose(&mut app, "Lead on.", None);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("5 chits. Don't spend them")),
+        "{lines:?}"
+    );
+    assert_eq!(m.lock().unwrap()["given"], 5);
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_friendly_carter"), "sit_in");
+    // Three games at Halfbell's table, three lost.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(399.0, 0.0, 401.0));
+    for _ in 0..3 {
+        dice_game(
+            &mut app,
+            player,
+            "Maddy Croft",
+            "maddy",
+            "halfbell.common",
+            false,
+        );
+    }
+    assert_eq!(fact(&app, "bones_run"), json!("Maddy Croft"));
+    assert_eq!(fact(&app, "bones_lost_maddy_croft"), json!(30));
+    let said = said_for(&mut app, 300);
+    assert!(
+        said.iter()
+            .any(|(who, l)| who == "Imke Dunmore" && l.contains("Maddy Croft")),
+        "{said:?}"
+    );
+    let st = bones(&mut app, json!({}));
+    let games = st["games"].as_array().unwrap();
+    assert_eq!(games.len(), 3, "{st}");
+    assert!(
+        games
+            .iter()
+            .all(|g| g["crooked"] == true && g["brought_by"] == "Ewan Dray"),
+        "{st}"
+    );
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_friendly_carter"), "the_game");
+    assert_eq!(stage(&mut app, "a_run_of_luck"), "the_run");
+    let (_, topics) = greeting(&mut app, "Imke Dunmore");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "Does anyone ever beat Maddy Croft?"),
+        "{topics:?}"
+    );
+    // The cook won't show the dice.
+    let lines = bones_lines(&mut app, "Maddy Croft", "AskDice");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Touch my dice and you'll lose the hand")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "bones_refused"), json!("Maddy Croft"));
+    // The watch has them off the table and throws them.
+    let (_, topics) = greeting(&mut app, "Corran Pike");
+    assert!(
+        topics.iter().any(|t| t == "Maddy Croft's dice are false."),
+        "{topics:?}"
+    );
+    let lines = bones_lines(&mut app, "Corran Pike", "WatchSeize");
+    assert!(
+        lines.iter().any(|l| l.starts_with("3 straight to them")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("30 throws each, on the keeper's table. One die came up one")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("They'll answer for it at the cross, twelve o'clock")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "bones_dice_false"), json!("Maddy Croft"));
+    assert_eq!(fact(&app, "bones_charged"), json!("Maddy Croft"));
+    let st = bones(&mut app, json!({}));
+    let x = &st["dicers"][0];
+    assert_eq!(x["who"], "Maddy Croft", "{st}");
+    assert_eq!(x["held_by"], "Corran Pike", "{st}");
+    assert!(x["trial"]["ones"][0].as_u64().unwrap() >= 12, "{st}");
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "a_run_of_luck"), "false");
+    assert_eq!(stage(&mut app, "the_friendly_carter"), "false_dice");
+    // The noon court at the cross.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-31.0, 0.0, 21.0));
+    night_at(&mut app, 12.0);
+    let said = said_for(&mut app, 900);
+    let by = |who: &str, start: &str| said.iter().any(|(w, l)| w == who && l.starts_with(start));
+    assert!(
+        by(
+            "Aldous Penn",
+            "Maddy Croft, you're charged with playing strangers"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        by("Corran Pike", "I threw them myself, 30 times each"),
+        "{said:?}"
+    );
+    assert!(
+        by(
+            "Aldous Penn",
+            "Then pay back every chit you won with them. 30 to the stranger"
+        ),
+        "{said:?}"
+    );
+    assert!(by("Aldous Penn", "And you, Ewan Dray"), "{said:?}");
+    assert_eq!(m.lock().unwrap()["given"], 35);
+    assert_eq!(fact(&app, "bones_sentenced"), json!("Maddy Croft"));
+    assert_eq!(fact(&app, "bones_paid_back"), json!(30));
+    assert_eq!(fact(&app, "bones_taker_named"), json!("Ewan Dray"));
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "a_run_of_luck")["state"], "completed");
+    assert_eq!(quest(&mut app, "the_friendly_carter")["state"], "completed");
+    // Into the pillory once the court has spoken, and again the next day.
+    app.update_n(10);
+    assert!(crate::fair::in_pillory(&app.world, "Maddy Croft"));
+    let st = bones(&mut app, json!({}));
+    assert_eq!(st["dicers"][0]["pillory_left"], 2, "{st}");
+    crate::quest_world::wait_hours(&mut app.world, 2.0);
+    app.update_n(200);
+    assert!(!crate::fair::in_pillory(&app.world, "Maddy Croft"));
+    crate::quest_world::wait_hours(&mut app.world, 22.5);
+    app.update_n(5);
+    assert!(crate::fair::in_pillory(&app.world, "Maddy Croft"));
+    let st = bones(&mut app, json!({}));
+    assert_eq!(st["dicers"][0]["pillory_left"], 1, "{st}");
+    // The cook's not pleased to see the player.
+    let (_, topics) = greeting(&mut app, "Maddy Croft");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "How are the bones treating you?"),
+        "{topics:?}"
+    );
+}
+
+/// Three games lost to an honest player are bad luck: asked, they hand their dice over, thrown
+/// thirty times each they're fair, and the watch won't take them now. A Run of Luck ends there.
+#[test]
+fn honest_dice_shown_and_thrown_make_a_run_of_losses_only_luck() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = bones_town();
+    let _m = stand_in_chase(&mut app);
+    night_at(&mut app, 20.0);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(10.0, 0.0, -37.0));
+    for _ in 0..3 {
+        dice_game(
+            &mut app,
+            player,
+            "Harl Brand",
+            "harl",
+            "tavern.common",
+            false,
+        );
+    }
+    assert_eq!(fact(&app, "bones_run"), json!("Harl Brand"));
+    let st = bones(&mut app, json!({}));
+    assert!(
+        st["games"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|g| g["crooked"] == false && g["table"] == "tavern.common"),
+        "{st}"
+    );
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "a_run_of_luck"), "the_run");
+    let (_, topics) = greeting(&mut app, "Harl Brand");
+    assert!(
+        topics.iter().any(|t| t == "Let me see your dice."),
+        "{topics:?}"
+    );
+    let lines = bones_lines(&mut app, "Harl Brand", "AskDice");
+    assert!(
+        lines.iter().any(|l| l.starts_with("Look all you like")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("30 throws each, and nothing odd")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "bones_dice_fair"), json!("Harl Brand"));
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "a_run_of_luck")["state"], "completed");
+    // Fair dice: nothing for the watch.
+    let (_, topics) = greeting(&mut app, "Corran Pike");
+    assert!(
+        !topics.iter().any(|t| t.ends_with("dice are false.")),
+        "{topics:?}"
+    );
+    let no = bones(
+        &mut app,
+        json!({"act": "seize", "who": "Harl Brand", "by": "Corran Pike"}),
+    );
+    assert_eq!(no["ok"], false, "{no}");
+    assert_eq!(no["why"], "no_cause", "{no}");
+    let (_, topics) = greeting(&mut app, "Harl Brand");
+    assert!(
+        topics.iter().any(|t| t == "I'm sorry I doubted your dice."),
+        "{topics:?}"
+    );
+}
+
+/// Dice the player lifted are thrown by the keeper on their own table, and carried to the
+/// watch, who charges their owner before the noon court.
+#[test]
+fn lifted_dice_are_thrown_by_the_keeper_and_carried_to_the_watch() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = bones_town();
+    let _m = stand_in_chase(&mut app);
+    night_at(&mut app, 21.0);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(399.0, 0.0, 401.0));
+    let took = bones(
+        &mut app,
+        json!({"act": "take", "who": "Maddy Croft", "how": "lifted"}),
+    );
+    assert_eq!(took["ok"], true, "{took}");
+    assert_eq!(fact(&app, "bones_dice_taken"), json!("Maddy Croft"));
+    let (_, topics) = greeting(&mut app, "Imke Dunmore");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "Throw these dice for me. I took them off Maddy Croft."),
+        "{topics:?}"
+    );
+    let lines = bones_lines(&mut app, "Imke Dunmore", "KeeperTry");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("30 throws each, on my own table. That one came up one")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("That's no die, that's a liar")),
+        "{lines:?}"
+    );
+    let (_, topics) = greeting(&mut app, "Corran Pike");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "These dice came up false. They're Maddy Croft's."),
+        "{topics:?}"
+    );
+    let lines = bones_lines(&mut app, "Corran Pike", "WatchCharge");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Then they'll answer at the cross")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "bones_charged"), json!("Maddy Croft"));
+    let st = bones(&mut app, json!({}));
+    assert_eq!(st["dicers"][0]["trial"]["by"], "Imke Dunmore", "{st}");
+    assert_eq!(st["dicers"][0]["held_by"], "Corran Pike", "{st}");
+    // Charged once is enough.
+    let again = bones(&mut app, json!({"act": "charge", "who": "Maddy Croft"}));
+    assert_eq!(again["ok"], false, "{again}");
+}
+
+/// The RPG's dice_noticed (the player's Perception catching a die that lands a one too often)
+/// is cause enough for the watch, with no run of losses and no refusal.
+#[test]
+fn a_die_the_player_noticed_is_cause_for_the_watch() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = bones_town();
+    let _m = stand_in_chase(&mut app);
+    night_at(&mut app, 21.0);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(399.0, 0.0, 401.0));
+    dice_game(
+        &mut app,
+        player,
+        "Maddy Croft",
+        "maddy",
+        "halfbell.common",
+        false,
+    );
+    let (_, topics) = greeting(&mut app, "Corran Pike");
+    assert!(
+        !topics.iter().any(|t| t == "Maddy Croft's dice are false."),
+        "one game lost is no cause: {topics:?}"
+    );
+    let cook = crate::story::named(&mut app.world, "Maddy Croft");
+    app.world
+        .resource_mut::<bevy_ecs::message::Messages<engine_world::StoryEvent>>()
+        .write(engine_world::StoryEvent {
+            kind: "dice_noticed".into(),
+            actor: Some(player),
+            target: cook,
+            item: "maddy".into(),
+            place: "halfbell.common".into(),
+            amount: 0.0,
+        });
+    app.update_n(3);
+    assert_eq!(fact(&app, "bones_noticed"), json!("Maddy Croft"));
+    let (_, topics) = greeting(&mut app, "Corran Pike");
+    assert!(
+        topics.iter().any(|t| t == "Maddy Croft's dice are false."),
+        "{topics:?}"
+    );
+    let lines = bones_lines(&mut app, "Corran Pike", "WatchSeize");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("One of them comes up one")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("30 throws each, on the keeper's table")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "bones_charged"), json!("Maddy Croft"));
+}
+
+/// A hired hand at the bones in the middle of a working day: the master hears and has a word.
+/// Evenings are their own. Promised, and at it again by day, the master has had enough.
+#[test]
+fn a_hired_hand_at_the_bones_by_day_hears_of_it_from_the_master() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = bones_town();
+    let _m = stand_in_chase(&mut app);
+    stranger(&mut app, json!({"act": "arrive", "origin": "valley_hand"}));
+    origin(&mut app, "valley_hand");
+    // A working day.
+    night_at(&mut app, 20.0);
+    while crate::fish::weekday(&mut app.world) == "Rest day" {
+        crate::quest_world::wait_hours(&mut app.world, 24.0);
+        app.update_n(2);
+    }
+    // Born here: the carter has nothing to say to them.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(-31.0, 0.0, 24.0));
+    let said = said_for(&mut app, 120);
+    assert!(!said.iter().any(|(w, _)| w == "Ewan Dray"), "{said:?}");
+    // An evening game is the hand's own.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(10.0, 0.0, -37.0));
+    dice_game(
+        &mut app,
+        player,
+        "Wenna Kell",
+        "wenna",
+        "tavern.common",
+        true,
+    );
+    let st = bones(&mut app, json!({}));
+    assert_eq!(st["games"][0]["servant"], false, "{st}");
+    // The next morning, at the bones at ten.
+    night_at(&mut app, 10.0);
+    if crate::fish::weekday(&mut app.world) == "Rest day" {
+        crate::quest_world::wait_hours(&mut app.world, 24.0);
+        app.update_n(2);
+    }
+    dice_game(
+        &mut app,
+        player,
+        "Wenna Kell",
+        "wenna",
+        "tavern.common",
+        false,
+    );
+    let st = bones(&mut app, json!({}));
+    assert_eq!(st["games"][1]["servant"], true, "{st}");
+    assert_eq!(st["master_heard"], false, "{st}");
+    // The master has heard by the time the hand is back at the farm.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(54.0, 0.0, -31.0));
+    let said = said_for(&mut app, 300);
+    assert!(
+        said.iter()
+            .any(|(w, l)| w == "Ostrow"
+                && l.starts_with("At the bones in the middle of a working day")),
+        "{said:?}"
+    );
+    assert_eq!(fact(&app, "bones_master_heard"), json!(true));
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "not_on_my_wages"), "a_word");
+    bones_talk(&mut app, "Ostrow", "MasterWords");
+    let lines = word_choose(&mut app, "It won't happen again.", None);
+    assert!(
+        lines.iter().any(|l| l.starts_with("See it doesn't")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "bones_promised"), json!(true));
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "not_on_my_wages"), "promised");
+    // At it again by day.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(10.0, 0.0, -37.0));
+    crate::quest_world::wait_hours(&mut app.world, 1.0);
+    app.update_n(2);
+    dice_game(
+        &mut app,
+        player,
+        "Wenna Kell",
+        "wenna",
+        "tavern.common",
+        false,
+    );
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(54.0, 0.0, -31.0));
+    let said = said_for(&mut app, 300);
+    assert!(
+        said.iter()
+            .any(|(w, l)| w == "Ostrow" && l.starts_with("Twice now")),
+        "{said:?}"
+    );
+    assert_eq!(fact(&app, "bones_master_twice"), json!(true));
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "not_on_my_wages")["state"], "failed");
+}

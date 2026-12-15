@@ -1,0 +1,46 @@
+{
+  "id": "not_on_my_wages",
+  "title": "Not on My Wages",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The Statute of Cambridge (1388) told servants and labourers to keep bows and arrows and use them on Sundays and holy days, and 'leave all playing at tennis or foot-ball, and other games called coits, dice, casting of the stone, kailes'; Henry VII later put a servant who played dice in the stocks for a day, except at Christmas in the master's house (research §67). The player's master heard they were at the bones in the middle of a working day (bones.rs, Round 62).",
+  "start_on": { "event": "bones_master_heard" },
+  "roles": [
+    { "id": "master", "event": "actor" }
+  ],
+  "from_game": {
+    "bones_promised": "bones.rs: the player promised the master to keep off the bones in working hours",
+    "bones_master_twice": "bones.rs: the master heard the player was at the bones again after promising",
+    "bones_kept": "bones.rs: a week since the promise with no bones in the master's hours"
+  },
+  "start": "a_word",
+  "stages": [
+    {
+      "id": "a_word",
+      "log": "STAND-IN. {master} heard I was at the bones in the middle of a working day, and wants a word.",
+      "objectives": [
+        { "text": "Talk to {master} about the bones", "at": "@master", "done_when": "($bones_promised or false) == true" }
+      ],
+      "next": [
+        { "to": "promised", "when": "($bones_promised or false) == true" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "promised",
+      "log": "STAND-IN. I promised {master}: no bones in their hours. Evenings and the rest day are my own.",
+      "objectives": [
+        { "text": "Keep off the bones in working hours for a week", "done_when": "($bones_kept or false) == true" }
+      ],
+      "next": [
+        { "to": "twice", "when": "($bones_master_twice or false) == true" },
+        { "to": "kept", "when": "($bones_kept or false) == true" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "kept", "complete": true, "log": "STAND-IN. A week, and not a throw in {master}'s hours.", "position": [840, -60] },
+    { "id": "twice", "fail": true, "log": "STAND-IN. {master} heard again. They'll remember it at the hiring.", "position": [840, 60] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

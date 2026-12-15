@@ -1326,6 +1326,78 @@ local FISH_ASKS: { [string]: { string } } = {
 	has_fish_leave = { "has_fish_leave", "b" },
 }
 
+-- Bones at the inns' tables (Round 62, bones.rs): bones_stranger() whether the player is a
+-- stranger nobody received yet, bones_brought() whether the taker brought them to a table,
+-- bones_taker() and bones_dicer() the crooked pair, bones_table_words(), bones_first_stake();
+-- bones_games(), bones_last_with(), bones_last_won(), bones_last_stake(); bones_run_with() the
+-- last player the player lost a run to, bones_run_n(), bones_run_lost(); bones_cause_with()
+-- whom the watch would seize the dice of, bones_cause() why (run, refused, ""), bones_held()
+-- whose dice the player holds (lifted); of the last
+-- trial: bones_verdict() (false, fair), bones_tried_who(), bones_trial_n(), bones_trial_die(),
+-- bones_trial_ones(), bones_trial_again() (the false die thrown again), bones_trial_fair_ones(),
+-- bones_trial_by(); bones_court_due(),
+-- bones_court_who(), bones_paid_back(), bones_pillory_days(), bones_bar_days(),
+-- bones_taker_fine(), bones_taker_named(); bones_master(), bones_master_heard(),
+-- bones_promised(), bones_master_twice().
+local BONES_GLOBAL: { [string]: { string } } = {
+	bones_stranger = { "bones_stranger", "b" },
+	bones_brought = { "bones_brought", "b" },
+	bones_taker = { "bones_taker", "t" },
+	bones_dicer = { "bones_dicer", "t" },
+	bones_table_words = { "bones_table_words", "t" },
+	bones_first_stake = { "bones_first_stake", "n" },
+	bones_games = { "bones_games", "n" },
+	bones_last_with = { "bones_last_with", "t" },
+	bones_last_won = { "bones_last_won", "b" },
+	bones_last_stake = { "bones_last_stake", "n" },
+	bones_run_with = { "bones_run_with", "t" },
+	bones_run_n = { "bones_run_n", "n" },
+	bones_run_lost = { "bones_run_lost", "n" },
+	bones_cause_with = { "bones_cause_with", "t" },
+	bones_cause = { "bones_cause", "t" },
+	bones_held = { "bones_held", "t" },
+	bones_verdict = { "bones_verdict", "t" },
+	bones_tried_who = { "bones_tried_who", "t" },
+	bones_trial_n = { "bones_trial_n", "n" },
+	bones_trial_die = { "bones_trial_die", "n" },
+	bones_trial_ones = { "bones_trial_ones", "n" },
+	bones_trial_again = { "bones_trial_again", "n" },
+	bones_trial_fair_ones = { "bones_trial_fair_ones", "n" },
+	bones_trial_by = { "bones_trial_by", "t" },
+	bones_court_due = { "bones_court_due", "t" },
+	bones_court_who = { "bones_court_who", "t" },
+	bones_paid_back = { "bones_paid_back", "n" },
+	bones_pillory_days = { "bones_pillory_days", "n" },
+	bones_bar_days = { "bones_bar_days", "n" },
+	bones_taker_fine = { "bones_taker_fine", "n" },
+	bones_taker_named = { "bones_taker_named", "b" },
+	bones_master = { "bones_master", "t" },
+	bones_master_heard = { "bones_master_heard", "b" },
+	bones_promised = { "bones_promised", "b" },
+	bones_master_twice = { "bones_master_twice", "b" },
+}
+
+-- Of the speaker: is_bones_keeper() (keeps a table), is_bones_taker(), is_bones_watch(),
+-- is_bones_master(), is_bones_dicer() (plays Bones), bones_lost_to_me() what the player lost
+-- to them, bones_in_a_row_me(), bones_refused_me() whether they wouldn't show their dice,
+-- dice_taken_me(), dice_tried_me() (false, fair, ""), bones_charged_me(),
+-- bones_sentenced_me(), bones_cause_me() (run, refused, "").
+local BONES_ASKS: { [string]: { string } } = {
+	is_bones_keeper = { "is_bones_keeper", "b" },
+	is_bones_taker = { "is_bones_taker", "b" },
+	is_bones_watch = { "is_bones_watch", "b" },
+	is_bones_master = { "is_bones_master", "b" },
+	is_bones_dicer = { "is_bones_dicer", "b" },
+	bones_lost_to_me = { "bones_lost_to_me", "n" },
+	bones_in_a_row_me = { "bones_in_a_row_me", "n" },
+	bones_refused_me = { "bones_refused_me", "b" },
+	dice_taken_me = { "dice_taken_me", "b" },
+	dice_tried_me = { "dice_tried_me", "t" },
+	bones_charged_me = { "bones_charged_me", "b" },
+	bones_sentenced_me = { "bones_sentenced_me", "b" },
+	bones_cause_me = { "bones_cause_me", "t" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -1487,6 +1559,14 @@ function Ops:call(name: string, ...: any): any
 		local row = FISH_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("fish", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif BONES_GLOBAL[name] ~= nil then
+		local row = BONES_GLOBAL[name]
+		return guild_value(story_info("bones", nil, row[1]), row[2])
+	elseif BONES_ASKS[name] ~= nil then
+		local row = BONES_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("bones", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -3093,6 +3173,34 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	kiddle = function(c, how: any): any
 		return c:service("story.fish", { act = "kiddle", how = text_of(how) }, false)
+	end,
+	-- Bones at the inns' tables (Round 62, bones.rs): `<<bones_bring>>` the speaker (the taker)
+	-- brings the player to their partner's table and stands a first stake, `<<bones_ask_dice>>`
+	-- the player asks to see the speaker's dice (ok() false, why() "refused", from a cheat),
+	-- `<<bones_seize>>` the speaker (the watch) takes the dice of whoever the player has cause
+	-- against, tries them, and charges their owner if false, `<<bones_try>>` the speaker throws
+	-- the dice the player took, `<<bones_charge>>` the speaker (the watch) charges their owner,
+	-- `<<bones_promise>>` the player promises the speaker (the master) to keep off the bones.
+	bones_bring = function(c): any
+		return c:service("story.bones", { act = "bring", taker = c.owner and c.owner.name }, false)
+	end,
+	bones_ask_dice = function(c): any
+		return c:service("story.bones", { act = "ask", who = c.owner and c.owner.name }, false)
+	end,
+	bones_seize = function(c, who: any): any
+		local w = if who ~= nil then text_of(who) else text_of(story_info("bones", nil, "bones_cause_with"))
+		return c:service("story.bones", { act = "seize", who = w, by = c.owner and c.owner.name }, false)
+	end,
+	bones_try = function(c, who: any): any
+		local w = if who ~= nil then text_of(who) else text_of(story_info("bones", nil, "bones_held"))
+		return c:service("story.bones", { act = "try", who = w, by = c.owner and c.owner.name }, false)
+	end,
+	bones_charge = function(c, who: any): any
+		local w = if who ~= nil then text_of(who) else text_of(story_info("bones", nil, "bones_held"))
+		return c:service("story.bones", { act = "charge", who = w }, false)
+	end,
+	bones_promise = function(c): any
+		return c:service("story.bones", { act = "promise" }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

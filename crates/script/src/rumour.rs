@@ -843,6 +843,34 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "would stake the whole river if the reeve let them",
             ],
         ),
+        // Bones at the inns' tables (Round 62): a cheat's dice tried false and the cheat
+        // sentenced at the reeve's court; the friendly one who brought strangers to them.
+        "false_dice" => (
+            -1,
+            vec![
+                "played strangers with {what}, and stood in the pillory with the dice round their neck, {when}",
+                "plays with false dice",
+                "{hard}",
+            ],
+            vec![
+                "plays with false dice",
+                "has a die that comes up one whenever they want it",
+                "would cheat their own mother at the bones",
+            ],
+        ),
+        "taker_up" => (
+            -1,
+            vec![
+                "brought strangers to {what}'s crooked table, and the reeve named them for it, {when}",
+                "brings strangers to a crooked table",
+                "{hard}",
+            ],
+            vec![
+                "is too friendly to strangers by half",
+                "brings strangers to a crooked game",
+                "would sell a stranger the shirt off their own back",
+            ],
+        ),
         "receiving" => (
             -1,
             vec![

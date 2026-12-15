@@ -1,0 +1,57 @@
+{
+  "id": "the_friendly_carter",
+  "title": "The Friendly Carter",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. London's letter-books tell the same trick again and again: in 1311 Elmer de Multone enticed strangers into a tavern to play with false dice; in 1376 John Outlawe brought two brothers to Nicholas Prestone's house in Friday Street, where they lost 39s. 2d. and a cloak to a sunken board and false dice; in 1381 Richard Scot and his wife Alice talked two men of Dumfries into their house and won 40s. and a knife 'by false dice and joukerie' (research §67). A carter greets the stranger kindly, stands them a stake and brings them to a cook's table at Halfbell's. Find out why the cook never loses to a stranger (bones.rs, Round 62).",
+  "start_on": { "event": "bones_brought" },
+  "roles": [
+    { "id": "taker", "event": "actor" },
+    { "id": "dicer", "event": "dicer" }
+  ],
+  "from_game": {
+    "bones_played": "bones.rs: a game of Bones played (the RPG's dice_won / dice_lost)",
+    "bones_dice_false": "bones.rs: a player's dice tried and found false",
+    "bones_dice_fair": "bones.rs: a player's dice tried and found fair",
+    "bones_taker_named": "bones.rs: the reeve's court named the one who brought the stranger to the table"
+  },
+  "start": "sit_in",
+  "stages": [
+    {
+      "id": "sit_in",
+      "log": "STAND-IN. {taker} bought me a drink, stood me a stake and said {dicer} keeps a game at Halfbell's of an evening. A stranger shouldn't drink alone, they said.",
+      "objectives": [
+        { "text": "Sit in at {dicer}'s game at Halfbell's", "at": "halfbell.common", "done_when": "($bones_played or false) == true" }
+      ],
+      "next": [
+        { "to": "the_game", "when": "($bones_played or false) == true" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "the_game",
+      "log": "STAND-IN. {dicer} wins, and wins. {taker} loses a little too, and laughs, and buys another round. The carters say {dicer} never loses to a stranger.",
+      "objectives": [
+        { "text": "Find out whether {dicer}'s dice are honest", "done_when": "($bones_dice_false or \"\") != \"\" or ($bones_dice_fair or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "false_dice", "when": "($bones_dice_false or \"\") != \"\"" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "false_dice",
+      "log": "STAND-IN. One of {dicer}'s dice comes up one far too often. And {taker} only ever brings strangers.",
+      "objectives": [
+        { "text": "See {taker} named at the reeve's court", "at": "village.cross", "done_when": "($bones_taker_named or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "named", "when": "($bones_taker_named or \"\") != \"\"" }
+      ],
+      "position": [840, 0]
+    },
+    { "id": "named", "complete": true, "log": "STAND-IN. The reeve named {taker} at the cross for bringing me to that table. The friendly ones are the ones to watch.", "position": [1260, 0] }
+  ],
+  "rewards": { "xp": 20 },
+  "track": true
+}

@@ -1,0 +1,211 @@
+// Bones at the inns' tables (bones.rs, Round 62). The RPG's dice game, and what the Valley
+// makes of it: a book of every game the player plays, a run of losses talked about at the
+// table, a friendly carter who brings strangers to a cook's table at Halfbell's where one die
+// comes up one too often, the watch who has the dice off them and throws them thirty times
+// each, the reeve's noon court that pays the stranger back and puts the cheat in the pillory
+// with the dice round their neck (London, 1382), and a hired hand's master who hears they were
+// at the bones in working hours (Statute of Cambridge, 1388).
+// bones_stranger(), bones_brought(), bones_taker(), bones_dicer(), bones_table_words(),
+// bones_first_stake(), bones_games(), bones_last_with(), bones_last_won(), bones_last_stake(),
+// bones_run_with(), bones_run_n(), bones_run_lost(), bones_cause_with(), bones_cause(),
+// bones_held(), bones_verdict(), bones_tried_who(), bones_trial_n(), bones_trial_die(),
+// bones_trial_ones(), bones_trial_again(), bones_trial_fair_ones(), bones_trial_by(),
+// bones_court_due(), bones_court_who(), bones_paid_back(), bones_pillory_days(),
+// bones_bar_days(),
+// bones_taker_fine(), bones_taker_named(), bones_master(), bones_master_heard(),
+// bones_promised(), bones_master_twice(); of the speaker is_bones_keeper(),
+// is_bones_taker(), is_bones_watch(), is_bones_master(), is_bones_dicer(),
+// bones_lost_to_me(), bones_in_a_row_me(), bones_refused_me(), dice_taken_me(),
+// dice_tried_me(), bones_charged_me(), bones_sentenced_me(), bones_cause_me().
+// STAND-IN LINES.
+#status:stand_in
+
+// ------------------------------------------------------------------------ the friendly one
+
+title: TakerHail
+---
+=> _: First night in the Valley? You've the look of the road on you. #line:dcb2b85f
+=> _: New face! Come far? Sit down, sit down. #line:329bbde4
+===
+
+title: TakerAsk
+topic: Where does a body pass an evening here?
+when: is_bones_taker() and bones_stranger() and not bones_brought()
+---
+_: Halfbell's, of an evening. {bones_dicer()} keeps the bones warm, and the carters lose their wages to them. #line:87928135
+_: Sit in with us tonight. I'll stand you your first stake. A stranger shouldn't drink alone. #line:d5d931af
+-> Lead on. #line:f4581d60
+    <<bones_bring>>
+    <<if ok()>>
+        _: {bones_first_stake()} chits. Don't spend them on one throw. #line:6fab3edb
+    <<else>>
+        _: {why()} #line:d85ca11c
+    <<endif>>
+-> I don't play dice. #line:0861d00d
+    _: Suit yourself. The offer stands. #line:5f9cf89b
+===
+
+title: TakerLuck
+topic: Your friend never seems to lose.
+when: is_bones_taker() and bones_brought() and not bones_taker_named()
+---
+_: Luck, that's all. It turns. Mine has to, one of these nights. #line:6a1024b8
+_: Another game? I'll watch your back this time. #line:0968714b
+===
+
+title: TakerNamed
+---
+=> _: I only bought the stranger a drink! #line:661f55ba
+=> _: I never touched the dice. Never. #line:194dbc26
+===
+
+// --------------------------------------------------------------------------- the table
+
+title: KeeperLuck
+---
+=> _: That's {bones_run_n()} straight to {bones_run_with()}. Again. #line:35db3c68
+=> _: {bones_run_with()}'s luck holds again tonight. #line:1f16507f
+===
+
+title: KeeperDice
+topic: Does anyone ever beat {bones_run_with()}?
+when: is_bones_keeper() and bones_run_with() != "" and not bones_sentenced_me()
+---
+_: Not the strangers. The carters, now and then, a little. Never the strangers. #line:70624547
+_: They bring their own dice. I've never seen them close. House dice are on the shelf, but they won't touch them. #line:7f96f0a9
+_: If you think the dice are wrong, Corran Pike keeps the watch here. Corran can have them off a table. #line:d6ed7980
+===
+
+title: KeeperTry
+topic: Throw these dice for me. I took them off {bones_held()}.
+when: is_bones_keeper() and bones_held() != "" and bones_verdict() == ""
+---
+<<bones_try>>
+<<if ok() and bones_verdict() == "false">>
+    _: {bones_trial_n()} throws each, on my own table. That one came up one {bones_trial_ones()} times. None of the others more than {bones_trial_fair_ones()}. #line:a39503e7
+    _: That's no die, that's a liar. Take it to Corran. #line:2381b64a
+<<elseif ok()>>
+    _: {bones_trial_n()} throws each, and not one of them stands out. Fair dice. You owe someone an apology. #line:f789556b
+<<else>>
+    _: {why()} #line:42017c2d
+<<endif>>
+===
+
+// ------------------------------------------------------------------------------ the dice
+
+title: AskDice
+topic: Let me see your dice.
+when: is_bones_dicer() and not dice_taken_me() and dice_tried_me() == "" and not bones_refused_me()
+---
+<<bones_ask_dice>>
+<<if ok()>>
+    _: Look all you like. Bone, same as anyone's. Throw them till your arm aches. #line:3f87b475
+    _: {bones_trial_n()} throws each, and nothing odd about any of them. #line:9c4ee4d0
+<<elseif why() == "refused">>
+    _: Touch my dice and you'll lose the hand. Sit down and play, or get out. #line:74acab7d
+<<else>>
+    _: {why()} #line:c1119020
+<<endif>>
+===
+
+title: DicerFair
+topic: I'm sorry I doubted your dice.
+when: is_bones_dicer() and dice_tried_me() == "fair"
+---
+_: You called me a cheat in front of the whole table. Sorry doesn't buy that back. #line:01f14900
+===
+
+title: DicerShamed
+topic: How are the bones treating you?
+when: is_bones_dicer() and bones_sentenced_me()
+---
+_: You know very well. Three days with them round my neck, and every carter I ever played laughing. #line:64494c7c
+===
+
+// ---------------------------------------------------------------------------- the watch
+
+title: WatchSeize
+topic: {bones_cause_with()}'s dice are false.
+when: is_bones_watch() and bones_cause_with() != ""
+---
+<<if bones_cause() == "run">>
+    _: {bones_run_n()} straight to them, and their dice never leave their purse? That's enough for me to ask. #line:d876ecbb
+<<elseif bones_cause() == "noticed">>
+    _: One of them comes up one, throw after throw? You've a sharp eye. Let's see it close. #line:e9012eee
+<<else>>
+    _: Won't show them, won't they? An honest player shows their dice. #line:88b9086e
+<<endif>>
+<<bones_seize>>
+<<if ok() and bones_verdict() == "false">>
+    _: {bones_trial_n()} throws each, on the keeper's table. One die came up one {bones_trial_ones()} times. A fair one does that five times, maybe six. #line:a728183d
+    _: They'll answer for it at the cross, {bones_court_due()}. Be there. #line:f5f07f29
+<<elseif ok()>>
+    _: {bones_trial_n()} throws each, and they're as fair as the day. You've lost to bad luck. Go and beg their pardon. #line:aaa3ed23
+<<else>>
+    _: {why()} #line:525fd563
+<<endif>>
+===
+
+title: WatchCharge
+topic: These dice came up false. They're {bones_held()}'s.
+when: is_bones_watch() and bones_held() != "" and bones_verdict() == "false"
+---
+<<bones_charge>>
+<<if ok()>>
+    _: Then they'll answer at the cross, {bones_court_due()}. I'll keep the dice. #line:6e6f9c00
+<<else>>
+    _: {why()} #line:48474971
+<<endif>>
+===
+
+// ---------------------------------------------------------------------------- the court
+
+title: CourtOpens
+---
+_: {bones_court_who()}, you're charged with playing strangers with false dice at Halfbell's table. #line:879c1447
+===
+
+title: CourtTrial
+---
+_: I threw them myself, {bones_trial_n()} times each. One die came up one {bones_trial_ones()} times, and {bones_trial_again()} times in {bones_trial_n()} more when I threw it again. The others no more than {bones_trial_fair_ones()}. #line:39631439
+===
+
+title: CourtDicer
+---
+=> _: Bones wear. They come up how they come up. #line:a46ad49b
+=> _: It's a worn die. I never knew. #line:0cbf200b
+===
+
+title: CourtSentence
+---
+_: Then pay back every chit you won with them. {bones_paid_back()} to the stranger. An hour in the pillory, {bones_pillory_days()} days running, with your dice round your neck. And no table in the Valley for a fortnight. #line:eb446674
+===
+
+title: CourtTaker
+---
+_: And you, {bones_taker()}, who brought the stranger to that table and stood them a drink: {bones_taker_fine()} chits. The Valley knows your face now. #line:dc520c5a
+===
+
+// --------------------------------------------------------------------------- the master
+
+title: MasterHeard
+---
+_: At the bones in the middle of a working day? Not on my wages. #line:4d94009c
+===
+
+title: MasterWords
+topic: About the bones...
+when: is_bones_master() and bones_master_heard() and not bones_promised()
+---
+_: The law says a hired hand's at work by day, and at the butts on a holy day, not at the dice. I'll not have the reeve say it of my farm. #line:0c6e5f1f
+-> It won't happen again. #line:3298ff18
+    <<bones_promise>>
+    _: See it doesn't. Evenings and the rest day are your own. #line:a1b899d0
+-> My time's my own once the work's done. #line:7030b89a
+    _: Evenings, aye. That was the middle of the day. #line:2ac6e692
+===
+
+title: MasterTwice
+---
+_: Twice now, after you promised me. I'll remember it at the hiring. #line:e73cbd7a
+===
