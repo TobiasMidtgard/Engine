@@ -14,6 +14,7 @@ pub mod clip;
 pub mod combat;
 pub mod course;
 pub mod demo;
+pub mod evening;
 pub mod events;
 pub mod face;
 pub mod fields;
@@ -232,6 +233,10 @@ impl Plugin for AnimationPlugin {
                     .in_set(AnimSet::Setup),
                 // Shop fronts: the shutter, the board, and carrying home what was bought.
                 (shop::play_shop, shop::ease_shop)
+                    .chain()
+                    .in_set(AnimSet::Setup),
+                // Sitting out of an evening: the stool under the arm, the children called in.
+                (evening::play_evening, evening::ease_evening)
                     .chain()
                     .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),

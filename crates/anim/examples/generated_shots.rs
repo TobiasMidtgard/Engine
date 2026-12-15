@@ -538,6 +538,10 @@ fn main() {
         shops(&models, &out, width, height);
         return;
     }
+    if mode == "evening" {
+        evening(&models, &out, width, height);
+        return;
+    }
     std::fs::create_dir_all(&out).expect("output directory");
     let mut s = stage(width, height);
     let gap = 1.25;
@@ -6616,6 +6620,333 @@ fn shops(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
                 "loaf" => follow(s.at(buyer), buyer_away),
                 "parcel" => follow(s.at(passer), passer_to),
                 _ => front,
+            };
+            let narrow = (16.0 / 9.0 * height as f64 / width as f64)
+                .max(1.0)
+                .powf(0.8);
+            let eye = target + (eye - target) * narrow;
+            // The first picture taken can miss meshes spawned since the stage was ready.
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+fn evening(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{CARRY_STOOL, SEAT_BACK, STOOL_HEIGHT, STOOL_SEAT};
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("EVENING_OFF").is_ok();
+    let film = std::env::var("EVENING_FILM").is_ok();
+    let only = std::env::var("EVENING_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    let facing = |from: DVec3, to: DVec3| -> f32 {
+        let d = to - from;
+        (-d.x as f32).atan2(-d.z as f32)
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(990 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let hidden = DVec3::new(0.0, -50.0, 0.0);
+    // A cottage front on a lane: the wall, its door and windows, a bench of a doorstep.
+    let wall = -5.0;
+    let door = DVec3::new(0.0, 0.0, wall);
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([30.0, 0.01, 20.0], DVec3::new(0.0, 0.005, 0.0), 0x5c5a48),
+            ([16.0, 4.0, 0.6], DVec3::new(0.0, 2.0, wall - 0.3), 0x9a8a70),
+            (
+                [1.0, 2.1, 0.06],
+                DVec3::new(0.0, 1.05, wall + 0.02),
+                0x3a2a1a,
+            ),
+            (
+                [0.9, 0.8, 0.06],
+                DVec3::new(-2.2, 1.6, wall + 0.02),
+                0x24221e,
+            ),
+            (
+                [0.9, 0.8, 0.06],
+                DVec3::new(2.2, 1.6, wall + 0.02),
+                0x24221e,
+            ),
+            (
+                [1.3, 0.12, 0.5],
+                DVec3::new(0.0, 0.06, wall + 0.25),
+                0x7a7264,
+            ),
+            ([30.0, 0.02, 2.4], DVec3::new(0.0, 0.01, 1.8), 0x6e6852),
+        ],
+    );
+    // Stools: the seat and three splayed legs, laid at a seat's middle or hidden.
+    let wood = || StandardMaterial::hex(0x7a5634).with_roughness(0.8);
+    let stool = |s: &mut Stage| -> Vec<(Entity, Vec3, Quat, Vec3)> {
+        let mut v = Vec::new();
+        let seat_t = 0.035;
+        let spawn = |s: &mut Stage, shape: Shape| {
+            let t = Transform::from_translation(hidden);
+            s.app
+                .world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(shape, wood()),
+                ))
+                .id()
+        };
+        let e = spawn(
+            s,
+            Shape::Cylinder {
+                radius: STOOL_SEAT,
+                height: seat_t,
+                segments: 20,
+            },
+        );
+        v.push((
+            e,
+            Vec3::Y * (STOOL_HEIGHT - seat_t * 0.5),
+            Quat::IDENTITY,
+            Vec3::ONE,
+        ));
+        for k in 0..3 {
+            let a = 0.6 + std::f32::consts::TAU * (k as f32 / 3.0);
+            let top = Vec3::new(a.cos(), 0.0, a.sin()) * STOOL_SEAT * 0.65
+                + Vec3::Y * (STOOL_HEIGHT - seat_t);
+            let foot = Vec3::new(a.cos(), 0.0, a.sin()) * STOOL_SEAT * 1.15;
+            let d = top - foot;
+            let e = spawn(
+                s,
+                Shape::Cylinder {
+                    radius: 0.016,
+                    height: 1.0,
+                    segments: 8,
+                },
+            );
+            v.push((
+                e,
+                (top + foot) * 0.5,
+                Quat::from_rotation_arc(Vec3::Y, d.normalize()),
+                Vec3::new(1.0, d.length(), 1.0),
+            ));
+        }
+        v
+    };
+    let stools = [stool(&mut s), stool(&mut s)];
+    // Two out to sit before the door, the mother who calls, and her child at play.
+    let doorstep = door + DVec3::new(0.0, 0.0, 0.7);
+    let spots = [DVec3::new(-1.7, 0.0, -3.5), DVec3::new(-0.5, 0.0, -3.1)];
+    let looks = [
+        facing(spots[0], spots[0] + DVec3::new(0.35, 0.0, 1.0)),
+        facing(spots[1], spots[1] + DVec3::new(-0.6, 0.0, 1.0)),
+    ];
+    let sitters = [spawn(&mut s, 3, hidden, 0.0), spawn(&mut s, 2, hidden, 0.0)];
+    let mother = spawn(&mut s, 0, hidden, 0.0);
+    let child = spawn(&mut s, 4, DVec3::new(2.5, 0.0, 1.5), 0.0);
+
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let outs = [(0.4, 3.8), (2.2, 5.6)];
+    let sits = [4.5, 6.3];
+    let talks = [(7.4, 9.4), (9.8, 11.6)];
+    let mother_out = (10.6, 11.6);
+    let calls = [12.0, 15.6];
+    let child_stops = 13.4;
+    let child_in = (14.0, 17.4);
+    let last = 18.6;
+    let ease = |u: f64| {
+        let u = u.clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    // The child's play: round and round in the lane.
+    let play = |t: f64| -> DVec3 {
+        let a = t * 0.9;
+        DVec3::new(2.4 + 1.6 * a.cos(), 0.0, 1.6 + 0.9 * (a * 1.3).sin())
+    };
+    let wide = (DVec3::new(-0.2, 2.2, 5.4), DVec3::new(-0.2, 0.9, -3.4));
+    let carry_view = |p: DVec3| (p + DVec3::new(2.2, 1.4, 0.8), p + DVec3::new(0.0, 1.0, 0.0));
+    let sit_view = (DVec3::new(1.6, 1.5, -0.8), DVec3::new(-1.1, 0.8, -3.5));
+    let door_view = (
+        doorstep + DVec3::new(1.6, 1.5, 2.6),
+        doorstep + DVec3::new(0.0, 1.35, 0.0),
+    );
+    let stills: Vec<(&str, f64)> = vec![
+        ("carry", 2.4),
+        ("carry_b", 4.6),
+        ("seated", 7.0),
+        ("talk", 8.6),
+        ("call", calls[0] + 0.7),
+        ("beckon", calls[0] + 2.35),
+        ("run_in", 15.0),
+        ("street", 13.0),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // Out of the door with the stool, to the spot, turned to sit.
+        for k in 0..2 {
+            let (a, b) = outs[k];
+            let (p, yaw) = if t < a {
+                (hidden, 0.0)
+            } else if t < b {
+                let u = ease((t - a) / (b - a));
+                (doorstep.lerp(spots[k], u), facing(doorstep, spots[k]))
+            } else {
+                let u = ((t - b) / 0.5).min(1.0);
+                (
+                    spots[k],
+                    lerp_angle(facing(doorstep, spots[k]), looks[k], u),
+                )
+            };
+            {
+                let tf = &mut *s.app.world.get_mut::<Transform>(sitters[k]).unwrap();
+                tf.translation = p;
+                tf.rotation = Quat::from_rotation_y(yaw);
+            }
+            let down = t >= sits[k] - 0.3;
+            if !off {
+                let carrying = t >= a && !down;
+                set(
+                    &mut s,
+                    sitters[k],
+                    CARRY_STOOL,
+                    if carrying { 1.0 } else { 0.0 },
+                );
+            }
+            set(
+                &mut s,
+                sitters[k],
+                "sit",
+                if t >= sits[k] { 1.0 } else { 0.0 },
+            );
+            let talking = t >= talks[k].0 && t < talks[k].1;
+            set(
+                &mut s,
+                sitters[k],
+                "talk_gesture",
+                if talking { 1.0 } else { 0.0 },
+            );
+            // The stool down behind the spot, under the hips.
+            let r = Quat::from_rotation_y(looks[k]);
+            let middle = spots[k] + (r * Vec3::Z).as_dvec3() * SEAT_BACK as f64;
+            for &(e, at, rot, scale) in &stools[k] {
+                let tf = &mut *s.app.world.get_mut::<Transform>(e).unwrap();
+                tf.translation = if down {
+                    middle + (r * at).as_dvec3()
+                } else {
+                    hidden
+                };
+                tf.rotation = r * rot;
+                tf.scale = scale;
+            }
+        }
+        // The mother to the doorstep, and the child, called, running in past her.
+        let (p, yaw) = if t < mother_out.0 {
+            (hidden, 0.0)
+        } else {
+            let u = ease((t - mother_out.0) / (mother_out.1 - mother_out.0));
+            let at = door.lerp(doorstep + DVec3::new(0.4, 0.0, 0.1), u);
+            (at, facing(at, play(child_stops)))
+        };
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(mother).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        let stop = play(child_stops);
+        let (p, yaw) = if t < child_stops {
+            let next = play(t + 0.05);
+            (play(t), facing(play(t), next))
+        } else if t < child_in.0 {
+            (stop, facing(stop, doorstep))
+        } else if t < child_in.1 {
+            let u = ((t - child_in.0) / (child_in.1 - child_in.0)).clamp(0.0, 1.0);
+            let u = (u * 1.2 - 0.1).clamp(0.0, 1.0);
+            let to = door + DVec3::new(0.0, 0.0, 0.3);
+            (stop.lerp(to, u), facing(stop, to))
+        } else {
+            (hidden, 0.0)
+        };
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(child).unwrap();
+            tf.translation = p;
+            tf.rotation = Quat::from_rotation_y(yaw);
+        }
+        if !off {
+            for &at in &calls {
+                if now(at) {
+                    trigger(&mut s, mother, "call_out");
+                }
+            }
+        }
+        s.app.update();
+        let (eye, target) = if film {
+            if t < 4.0 {
+                carry_view(s.at(sitters[0]))
+            } else if t < 6.6 {
+                carry_view(s.at(sitters[1]))
+            } else if t < 10.6 {
+                sit_view
+            } else if t < 15.2 {
+                door_view
+            } else {
+                wide
+            }
+        } else {
+            (DVec3::ZERO, DVec3::ZERO)
+        };
+        if film && f % 2 == 0 {
+            s.shoot(&out.join(format!("evening_{:03}.png", f / 2)), eye, target);
+            continue;
+        }
+        if film {
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match name {
+                "carry" => carry_view(s.at(sitters[0])),
+                "carry_b" => carry_view(s.at(sitters[1])),
+                "seated" | "talk" => sit_view,
+                "call" | "beckon" => door_view,
+                _ => wide,
             };
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
                 .max(1.0)

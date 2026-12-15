@@ -30,6 +30,7 @@ mod acts;
 mod busk;
 mod cast;
 mod chores;
+mod evening;
 mod fields;
 mod fire;
 mod fright;
@@ -61,6 +62,10 @@ pub use busk::{
     PUPPETS_SECS, TAKE_A_BOW_CLIP, THROW_EVENT_BEAT, TOSS_COIN_CLIP, juggling_fist, puppet_hand,
 };
 pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, CHANNELING_PARAM};
+pub use evening::{
+    CALL_AT, CALL_OUT_CLIP, CALL_OUT_SECS, CARRY_STOOL, CARRYING_STOOL, STOOL_FIST, STOOL_HEIGHT,
+    STOOL_SEAT,
+};
 pub use fields::{
     BIND, BIND_CLIP, BIND_HELD, BIND_SECS, BIND_SHEAF, BINDING, CARRY_WATER, CARRYING_WATER,
     CRANK_ARM, CRANK_HANDLE, DIP, DIP_AHEAD, DIP_WATER_BELOW, DIPPING, DRAW, DRAWING, FIELDS,
@@ -4530,6 +4535,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(hawk::clips(s))
     .chain(shower::clips(s))
     .chain(shop::clips(s))
+    .chain(evening::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4902,6 +4908,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = shower::layers(leaning);
     // Carrying home from the shops: a loaf under the arm, a parcel before the chest.
     let leaning = shop::layers(leaning);
+    // Sitting out of an evening: the stool carried out under the arm.
+    let leaning = evening::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

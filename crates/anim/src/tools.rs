@@ -26,15 +26,15 @@ use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
     AXE_BUTT, AXE_REACH, BARREL, BROOM_BELOW, BROOM_LENGTH, CARRYING_BASKET, CARRYING_LAUNDRY,
-    CARRYING_LOAF, CARRYING_PARCEL, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING,
-    FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP,
+    CARRYING_LOAF, CARRYING_PARCEL, CARRYING_STOOL, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE,
+    DRAWING, FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP,
     HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT, HOLDING_POLE, HOLDING_RING,
     HOLDING_SCRAP, HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, JUGGLING,
     LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST,
     PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, POLE_BUTT, POLE_LIT,
     POLE_UP, PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING,
-    SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, WASHING, WATCH,
-    WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
+    SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, STOOL_HEIGHT,
+    STOOL_SEAT, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
@@ -142,6 +142,8 @@ pub enum Tool {
     Loaf,
     /// A parcel tied with string, carried before the chest between the hands.
     Parcel,
+    /// A three-legged stool under the right arm, its legs out ahead along the forearm.
+    Stool,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -232,6 +234,9 @@ enum PartKind {
     /// the hands, 1 the other way).
     Parcel,
     ParcelString(usize),
+    /// The stool's seat, and its legs (which of the three).
+    StoolSeat,
+    StoolLeg(usize),
 }
 
 /// How far the cloth hangs from the hands (m).
@@ -266,6 +271,8 @@ fn bread() -> StandardMaterial {
 
 /// A loaf (m): across, deep, long.
 const LOAF: [f32; 3] = [0.12, 0.085, 0.25];
+/// A stool's seat thickness (m).
+const STOOL_SEAT_THICK: f32 = 0.035;
 /// A parcel (m): across between the hands, high, deep.
 const PARCEL: [f32; 3] = [0.17, 0.12, 0.22];
 
@@ -1048,6 +1055,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Stone)
         } else if params.get(CARRYING_BASKET) > 0.5 {
             Some(Tool::Basket)
+        } else if params.get(CARRYING_STOOL) > 0.5 {
+            Some(Tool::Stool)
         } else if params.get(CARRYING_PARCEL) > 0.5 {
             Some(Tool::Parcel)
         } else if params.get(CARRYING_LOAF) > 0.5 {
@@ -1474,8 +1483,30 @@ pub(crate) fn take_up_tools(
                     );
                 }
             }
-            Some(tool @ (Tool::Loaf | Tool::Parcel)) => {
-                let set = if tool == Tool::Loaf {
+            Some(tool @ (Tool::Loaf | Tool::Parcel | Tool::Stool)) => {
+                let set = if tool == Tool::Stool {
+                    let mut set = vec![(
+                        Shape::Cylinder {
+                            radius: STOOL_SEAT,
+                            height: STOOL_SEAT_THICK,
+                            segments: 20,
+                        },
+                        wood(),
+                        PartKind::StoolSeat,
+                    )];
+                    for k in 0..3 {
+                        set.push((
+                            Shape::Cylinder {
+                                radius: 0.016,
+                                height: 1.0,
+                                segments: 8,
+                            },
+                            wood(),
+                            PartKind::StoolLeg(k),
+                        ));
+                    }
+                    set
+                } else if tool == Tool::Loaf {
                     vec![(
                         Shape::RoundedCuboid {
                             size: LOAF,
@@ -1976,6 +2007,44 @@ pub(crate) fn hoe_pose(
             let rot = Quat::from_mat3(&Mat3::from_cols(up.cross(along), up, along)).normalize();
             let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
             return Some((at, rot, Vec3::ONE));
+        }
+        PartKind::StoolSeat | PartKind::StoolLeg(_) => {
+            // Under the right arm: the seat's top back against the side, the legs out ahead,
+            // the fist round the near leg's middle.
+            let hand = *animator.model.get(s.index_of("hand_r")?)?;
+            let fist = hand.t + hand.r * GRIP;
+            let i = s.index_of("hips")?;
+            let turn = animator.model.get(i)?.r * s.rest_model.get(i)?.r.inverse();
+            let back = turn * Vec3::Z;
+            let back = Vec3::new(back.x, 0.0, back.z).normalize_or(Vec3::Z);
+            let up = Vec3::Y;
+            let right = up.cross(back);
+            // The stool's own frame: its up (seat to feet reversed) toward the back.
+            let rot = Quat::from_mat3(&Mat3::from_cols(right, back, -up)).normalize();
+            // A leg's point `r` out from the middle and `y` down from the seat's top, the first
+            // leg out and down (the fist's), the others round from it.
+            let leg = |k: usize, r: f32, y: f32| {
+                let a = 0.6 + std::f32::consts::TAU * (k as f32 / 3.0);
+                rot * Vec3::new(a.cos() * r, y, a.sin() * r)
+            };
+            let seat = fist - leg(0, STOOL_SEAT * 0.9, -STOOL_HEIGHT * 0.5);
+            let (at, r, scale) = match part.kind {
+                PartKind::StoolSeat => (seat - back * STOOL_SEAT_THICK * 0.5, rot, Vec3::ONE),
+                PartKind::StoolLeg(k) => {
+                    // Each leg from under the seat's rim out to its foot, splayed.
+                    let a = seat + leg(k, STOOL_SEAT * 0.65, -STOOL_SEAT_THICK);
+                    let b = seat + leg(k, STOOL_SEAT * 1.15, -STOOL_HEIGHT);
+                    let d = b - a;
+                    (
+                        (a + b) * 0.5,
+                        Quat::from_rotation_arc(Vec3::Y, d.normalize()),
+                        Vec3::new(1.0, d.length(), 1.0),
+                    )
+                }
+                _ => unreachable!(),
+            };
+            let (at, r) = animator_world(owner, Xf::from_tr(at, r));
+            return Some((at, r, scale));
         }
         PartKind::Parcel | PartKind::ParcelString(_) => {
             // Between the fists' palms, square to the line between them.

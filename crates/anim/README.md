@@ -724,6 +724,14 @@ compresses and stretches.
   `carry_loaf` / `carry_parcel` ease `carrying_loaf` (a loaf along the left forearm) and
   `carrying_parcel` (a tied parcel before the chest in both hands). `generated_shots shops
   <rocketbox dir>` films a baker's morning (`SHOP_OFF`, `SHOP_ONLY`, `SHOP_FILM`).
+- **Sitting out of an evening (`evening.rs`, `build/humanoid/evening.rs`).** The game's
+  `carry_stool` (0 or 1) eases `carrying_stool`: a three-legged stool (`STOOL_HEIGHT` to the
+  seat, the seat `STOOL_SEAT` round) under the right arm, the seat against the side, the legs
+  out ahead and the fist round one of them at `STOOL_FIST`, laid over the right arm alone
+  so the walk keeps its left arm. `call_out` cups the right hand at the mouth for two calls
+  and beckons twice, palm in (`CALL_OUT_SECS`, event `call` at `CALL_AT`). `generated_shots
+  evening <rocketbox dir>` films two neighbours bringing stools out to sit and a mother
+  calling her child in (`EVENING_OFF`, `EVENING_ONLY`, `EVENING_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
