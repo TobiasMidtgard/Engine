@@ -6659,3 +6659,67 @@ sha256 = "22cac6efef2581e8a3caf906b90643b7a580d8a79335fecf271d434a423d33ab"
 license = "CC0-1.0"
 source = "https://freesound.org/people/sgossner/sounds/375530/"
 author = "sgossner"
+
+# Mourning (sob_f): A woman crying softly with trembling breaths.
+[[file]]
+path = "audio/foley/mourning/alucardsbride_sob_f_172738.ogg"
+url = "https://cdn.freesound.org/previews/172/172738_3223507-hq.ogg"
+sha256 = "2eb88da2dd1d91a8c93af321bf3e00424e1398de648bcbf6e8035c762932a606"
+license = "CC0-1.0"
+source = "https://freesound.org/people/AlucardsBride/sounds/172738/"
+author = "AlucardsBride"
+
+# Mourning (sob_f): A woman crying and sobbing softly.
+[[file]]
+path = "audio/foley/mourning/freyamaluk_sob_f_319537.ogg"
+url = "https://cdn.freesound.org/previews/319/319537_5435625-hq.ogg"
+sha256 = "8435a30919a25f255c239d1c29808ddcf7cbfb844c0dbeeabd46cc012b6fb705"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/FreyaMaluk/sounds/319537/"
+author = "FreyaMaluk"
+
+# Mourning (sob_f): A woman crying, short bursts of breath.
+[[file]]
+path = "audio/foley/mourning/aarrnnoo_sob_f_516194.ogg"
+url = "https://cdn.freesound.org/previews/516/516194_3242998-hq.ogg"
+sha256 = "be1cb6fbb1327aedff0c38258c13ccea374407ef94df63fc577036ff0f524ecf"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/aarrnnoo/sounds/516194/"
+author = "aarrnnoo"
+
+# Mourning (sob_f): A woman crying in grief.
+[[file]]
+path = "audio/foley/mourning/drotzruhn_sob_f_405204.ogg"
+url = "https://cdn.freesound.org/previews/405/405204_6616150-hq.ogg"
+sha256 = "fe36c4e1b09fdab8d07de245d37765be467c507efaad638e1a9dcfa74835b904"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/drotzruhn/sounds/405204/"
+author = "drotzruhn"
+
+# Mourning (sob_m): A man crying.
+[[file]]
+path = "audio/foley/mourning/jacobmathiassen_sob_m_254869.ogg"
+url = "https://cdn.freesound.org/previews/254/254869_173571-hq.ogg"
+sha256 = "5cf561ee5682bfd68d401a9e50583f47a8c7b4ccbda3e04ffa78b14b070dc73c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/jacobmathiassen/sounds/254869/"
+author = "jacobmathiassen"
+
+# Mourning (sob_m): A short burst of a man's sorrow.
+[[file]]
+path = "audio/foley/mourning/kanyonwyvern_sob_m_740304.ogg"
+url = "https://cdn.freesound.org/previews/740/740304_15125504-hq.ogg"
+sha256 = "18f92700de1f39919cd5dfe5b1bd9af6dd929e8209529a5c3b4e9fb59761f7a3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kanyonwyvern/sounds/740304/"
+author = "kanyonwyvern"
+
+# Mourning (sniff): A man sniffling, lightly crying.
+[[file]]
+path = "audio/foley/mourning/steveoshore_sniff_157163.ogg"
+url = "https://cdn.freesound.org/previews/157/157163_1590036-hq.ogg"
+sha256 = "fc6239d802eee00e446e6d022d60fedf58aba94eb908286c16e16ee538097201"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SteveOShore/sounds/157163/"
+author = "SteveOShore"
+

@@ -68,6 +68,7 @@ mod mill;
 pub mod minions;
 pub mod mixer;
 pub mod moorings;
+pub mod mourning;
 mod music;
 pub mod nature;
 pub mod needs;
@@ -221,6 +222,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<fright::Frights>()
             .init_resource::<enchant::Enchants>()
             .init_resource::<justice::Justices>()
+            .init_resource::<mourning::Mourners>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -401,6 +403,7 @@ impl Plugin for AudioPlugin {
                         fright::fright_sounds,
                         enchant::enchant_sounds,
                         justice::justice_sounds,
+                        mourning::mourning_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -751,6 +754,9 @@ pub struct AudioSettings {
     /// Bouts and the law: the referee's staff and the onlookers round a bout's ring, the
     /// lockup's door, the stocks, a flogging, a fine, the shrine's bell (`justice.rs`).
     pub justice: bool,
+    /// The dead found and mourned: the finder's gasp, the ring of neighbours murmuring, the
+    /// household weeping over the body (`mourning.rs`).
+    pub mourning: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -870,6 +876,7 @@ impl Default for AudioSettings {
             fright: true,
             enchanting: true,
             justice: true,
+            mourning: true,
             pours: true,
             shots: true,
             combat: true,

@@ -6223,3 +6223,44 @@ fn a_bouts_onlookers_and_the_lockup_are_heard_and_a_far_one_not() {
         "{kinds:?}"
     );
 }
+
+#[test]
+fn the_household_weeps_over_its_dead_and_the_watch_kneeling_by_it_does_not() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let dead = app.world.spawn(Transform::from_xyz(0.0, 0.0, -5.0)).id();
+    let kneel = |app: &mut App, x: f64| {
+        let mut p = AnimationParams::default();
+        p.set("mourn", 1.0);
+        app.world.spawn((p, Transform::from_xyz(x, 0.0, -5.0))).id()
+    };
+    let wife = kneel(&mut app, -3.0);
+    let _guard = kneel(&mut app, 3.0);
+    app.update();
+    app.world.write_message(StoryEvent {
+        kind: "mourn".into(),
+        actor: Some(dead),
+        target: Some(wife),
+        item: "murder".into(),
+        ..Default::default()
+    });
+    let mut heard: Vec<(String, f64)> = Vec::new();
+    for _ in 0..600 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("mourning"))
+                .map(|c| (c.name.clone(), c.position.map_or(0.0, |p| p.x))),
+        );
+    }
+    assert!(heard.len() >= 2, "{heard:?}");
+    assert!(
+        heard.iter().all(|(_, x)| *x < 0.0),
+        "only the wife weeps: {heard:?}"
+    );
+}

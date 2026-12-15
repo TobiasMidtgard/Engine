@@ -1,0 +1,224 @@
+{
+ "files": [
+  {
+   "species": "sob_f",
+   "calls": [
+    "sob_f"
+   ],
+   "file": "audio/foley/mourning/aarrnnoo_sob_f_516194.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.21,
+     "end": 4.32,
+     "rms": 0.04243
+    },
+    {
+     "start": 4.43,
+     "end": 8.12,
+     "rms": 0.02387
+    },
+    {
+     "start": 8.79,
+     "end": 12.51,
+     "rms": 0.02756
+    },
+    {
+     "start": 12.95,
+     "end": 15.72,
+     "rms": 0.01
+    }
+   ]
+  },
+  {
+   "species": "sob_f",
+   "calls": [
+    "sob_f"
+   ],
+   "file": "audio/foley/mourning/alucardsbride_sob_f_172738.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.76,
+     "end": 3.91,
+     "rms": 0.12472
+    },
+    {
+     "start": 4.22,
+     "end": 6.38,
+     "rms": 0.23727
+    },
+    {
+     "start": 6.51,
+     "end": 9.39,
+     "rms": 0.21549
+    },
+    {
+     "start": 9.88,
+     "end": 13.19,
+     "rms": 0.2692
+    },
+    {
+     "start": 13.68,
+     "end": 17.68,
+     "rms": 0.31086
+    },
+    {
+     "start": 17.68,
+     "end": 21.04,
+     "rms": 0.21795
+    },
+    {
+     "start": 21.73,
+     "end": 25.76,
+     "rms": 0.32304
+    }
+   ]
+  },
+  {
+   "species": "sob_f",
+   "calls": [
+    "sob_f"
+   ],
+   "file": "audio/foley/mourning/drotzruhn_sob_f_405204.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 4.16,
+     "rms": 0.04961
+    },
+    {
+     "start": 4.68,
+     "end": 8.01,
+     "rms": 0.07401
+    },
+    {
+     "start": 8.76,
+     "end": 12.57,
+     "rms": 0.15585
+    },
+    {
+     "start": 12.74,
+     "end": 16.17,
+     "rms": 0.08254
+    },
+    {
+     "start": 19.4,
+     "end": 23.36,
+     "rms": 0.09266
+    },
+    {
+     "start": 27.47,
+     "end": 30.02,
+     "rms": 0.16721
+    },
+    {
+     "start": 31.51,
+     "end": 34.02,
+     "rms": 0.21844
+    },
+    {
+     "start": 38.85,
+     "end": 41.93,
+     "rms": 0.03657
+    }
+   ]
+  },
+  {
+   "species": "sob_f",
+   "calls": [
+    "sob_f"
+   ],
+   "file": "audio/foley/mourning/freyamaluk_sob_f_319537.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 3.14,
+     "rms": 0.00827
+    },
+    {
+     "start": 3.97,
+     "end": 6.87,
+     "rms": 0.02441
+    },
+    {
+     "start": 7.24,
+     "end": 11.24,
+     "rms": 0.0218
+    },
+    {
+     "start": 11.58,
+     "end": 14.41,
+     "rms": 0.01633
+    }
+   ]
+  },
+  {
+   "species": "sob_m",
+   "calls": [
+    "sob_m"
+   ],
+   "file": "audio/foley/mourning/jacobmathiassen_sob_m_254869.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 2.76,
+     "rms": 0.05079
+    },
+    {
+     "start": 5.09,
+     "end": 7.53,
+     "rms": 0.0602
+    }
+   ]
+  },
+  {
+   "species": "sob_m",
+   "calls": [
+    "sob_m"
+   ],
+   "file": "audio/foley/mourning/kanyonwyvern_sob_m_740304.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.39,
+     "end": 3.0,
+     "rms": 0.04277
+    }
+   ]
+  },
+  {
+   "species": "sniff",
+   "calls": [
+    "sniff"
+   ],
+   "file": "audio/foley/mourning/steveoshore_sniff_157163.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.98,
+     "end": 1.73,
+     "rms": 0.00213
+    },
+    {
+     "start": 2.9,
+     "end": 3.65,
+     "rms": 0.02063
+    },
+    {
+     "start": 3.86,
+     "end": 4.61,
+     "rms": 0.00328
+    },
+    {
+     "start": 8.06,
+     "end": 8.81,
+     "rms": 0.00183
+    }
+   ]
+  }
+ ]
+}
