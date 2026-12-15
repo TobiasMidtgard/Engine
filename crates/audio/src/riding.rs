@@ -10,8 +10,11 @@
 //! * **Ridden** (from a mount to the dismount, the horse the rider sits on): every stride the
 //!   saddle creaks and the bit and buckles jingle, gently at a walk, in a bouncing double beat
 //!   at a trot, rolling at a canter and hard at a gallop; stood still, a creak and a jingle now
-//!   and then as rider and horse shift. The gait is from how fast the horse goes. The hooves
-//!   are the footsteps' own.
+//!   and then as rider and horse shift; at the canter and gallop the horse blows a breath out
+//!   through its nostrils every stride. The gait is the one the game shows the rider in
+//!   (`ride_gait` while `ride` is up, as the RPG's horses set it), else from how fast the horse
+//!   goes. Any of the animation module's horse kinds can be ridden (a fjord, a konik, a
+//!   mare..). The hooves are the footsteps' own.
 //!
 //! From recordings where the takes are in (`assets/audio/riding.json`: `saddle_creak`,
 //! `tack_jingle`, `mount`, `finger_whistle`), synthesized otherwise.
@@ -21,7 +24,7 @@ use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
-use engine_world::animation::{AnimationTrigger, BodyRequest};
+use engine_world::animation::{AnimationParams, AnimationTrigger, BodyRequest};
 
 use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
@@ -59,9 +62,26 @@ pub fn takes() -> &'static [TakeFile] {
 
 /// Whether a body of `kind` can be ridden.
 pub fn rideable(kind: &str) -> bool {
+    // The animation module's horse kinds (`build::horse::KINDS`), and the other mounts.
     matches!(
         kind,
-        "horse" | "pony" | "wild_horse" | "warhorse" | "mule" | "donkey"
+        "horse"
+            | "mare"
+            | "stallion"
+            | "gelding"
+            | "pony"
+            | "wild_horse"
+            | "przewalski"
+            | "przewalskis_horse"
+            | "takhi"
+            | "konik"
+            | "fjord"
+            | "fjord_horse"
+            | "dun_horse"
+            | "warhorse"
+            | "cob"
+            | "mule"
+            | "donkey"
     )
 }
 
@@ -84,6 +104,17 @@ impl Gait {
             s if s < 2.5 => Gait::Walk,
             s if s < 4.7 => Gait::Trot,
             s if s < 7.7 => Gait::Canter,
+            _ => Gait::Gallop,
+        }
+    }
+
+    /// From a gait's index, 0 (stood) to 4 (a gallop).
+    pub fn of_index(i: i32) -> Self {
+        match i {
+            i if i <= 0 => Gait::Stand,
+            1 => Gait::Walk,
+            2 => Gait::Trot,
+            3 => Gait::Canter,
             _ => Gait::Gallop,
         }
     }
@@ -139,6 +170,29 @@ impl Ride {
             Ride::Stride(_) => "riding.tack",
         }
     }
+}
+
+/// A horse's breath at the canter and gallop, one a stride (its breathing locks to its
+/// stride): blown hard out through the nostrils, fluttering.
+fn blow(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, vigour: f32) {
+    let fs = f.fs;
+    let b = f.burst(
+        at,
+        len,
+        Biquad::bandpass(fs, rng.range(450.0, 650.0), 0.9),
+        0.12 * vigour,
+        0.03,
+    );
+    // The soft nostrils fluttering in the rush of air.
+    b.wobble = rng.range(25.0, 35.0);
+    let b = f.burst(
+        at,
+        len * 0.7,
+        Biquad::bandpass(fs, rng.range(1_500.0, 2_200.0), 1.2),
+        0.035 * vigour,
+        0.02,
+    );
+    b.grains = 0.3;
 }
 
 /// Saddle leather creaking for `len` s.
@@ -283,6 +337,9 @@ pub(crate) fn ride_sound(
                 _ => {
                     creak(&mut f, &mut rng, &mut rec, 0.0, stride * 0.5, v);
                     jingle(&mut f, &mut rng, &mut rec, stride * 0.1, stride * 0.6, v);
+                    if matches!(gait, Gait::Canter | Gait::Gallop) {
+                        blow(&mut f, &mut rng, stride * 0.55, stride * 0.4, v);
+                    }
                     stride
                 }
             }
@@ -318,7 +375,12 @@ pub(crate) fn riding_sounds(
     settings: Res<AudioSettings>,
     time: Res<Time>,
     mut triggers: MessageReader<AnimationTrigger>,
-    bodies: Query<(Entity, &GlobalTransform, Option<&BodyRequest>)>,
+    bodies: Query<(
+        Entity,
+        &GlobalTransform,
+        Option<&BodyRequest>,
+        Option<&AnimationParams>,
+    )>,
     mut state: ResMut<Riders>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
@@ -331,7 +393,7 @@ pub(crate) fn riding_sounds(
         let Some(ride) = Ride::of_trigger(&t.name) else {
             continue;
         };
-        let Ok((_, at, _)) = bodies.get(t.entity) else {
+        let Ok((_, at, _, _)) = bodies.get(t.entity) else {
             continue;
         };
         match ride {
@@ -352,7 +414,7 @@ pub(crate) fn riding_sounds(
         moments.push((at.translation() + DVec3::Y * 1.0, ride));
     }
     // How fast each horse goes.
-    for (e, t, body) in &bodies {
+    for (e, t, body, _) in &bodies {
         if !body.is_some_and(|b| rideable(&b.kind)) {
             continue;
         }
@@ -368,7 +430,7 @@ pub(crate) fn riding_sounds(
     st.up.retain(|e, _| bodies.contains(*e));
     // Each rider's horse, and its tack each stride.
     for (rider, riding) in st.up.iter_mut() {
-        let Ok((_, rt, _)) = bodies.get(*rider) else {
+        let Ok((_, rt, _, seat)) = bodies.get(*rider) else {
             continue;
         };
         let r = rt.translation();
@@ -386,7 +448,12 @@ pub(crate) fn riding_sounds(
         if now < riding.next {
             continue;
         }
-        let gait = Gait::of(p.speed);
+        // The gait the game shows the rider in (`ride_gait`, 0 stand to 4 gallop), else the
+        // horse's own speed.
+        let gait = match seat.filter(|s| s.get("ride") > 0.5) {
+            Some(s) => Gait::of_index(s.get("ride_gait").round() as i32),
+            None => Gait::of(p.speed),
+        };
         let mut rng = Noise::new(h.to_bits() ^ (now * 1000.0) as u64);
         let jitter = if gait == Gait::Stand {
             rng.range(0.4, 1.8)
@@ -457,7 +524,8 @@ mod tests {
         assert_eq!(Ride::of_trigger("mount"), Some(Ride::Mount));
         assert_eq!(Ride::of_trigger("whistle"), Some(Ride::Whistle));
         assert_eq!(Ride::of_trigger("sit"), None);
-        assert!(rideable("pony") && !rideable("dog"));
+        assert!(rideable("pony") && rideable("fjord") && !rideable("dog"));
+        assert_eq!(Gait::of_index(2), Gait::Trot);
     }
 
     #[test]

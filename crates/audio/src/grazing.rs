@@ -76,6 +76,7 @@ impl Eater {
         Some(match k.as_str() {
             "horse" | "pony" | "wild_horse" | "cow" | "ox" | "cattle" | "bull" | "donkey"
             | "mule" | "moose" | "elk" => Eater::Big,
+            k if crate::riding::rideable(k) => Eater::Big,
             "deer" | "stag" | "hind" | "reindeer" | "sheep" | "ram" | "goat" | "ibex"
             | "steinbock" | "chamois" => Eater::Small,
             "rabbit" | "hare" => Eater::Nibbler,
