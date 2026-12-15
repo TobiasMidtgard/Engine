@@ -13,6 +13,7 @@ pub mod bells;
 pub mod belongings;
 pub mod beyond;
 pub mod blaze;
+pub mod blood;
 pub mod buskers;
 pub mod carried;
 pub mod chores;
@@ -213,6 +214,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<slowtime::SlowTime>()
             .init_resource::<beyond::Beyonds>()
             .init_resource::<cover::Covers>()
+            .init_resource::<blood::Bloods>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -389,6 +391,7 @@ impl Plugin for AudioPlugin {
                         slowtime::slowtime_sounds,
                         beyond::beyond_sounds,
                         cover::cover_sounds,
+                        blood::blood_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -726,6 +729,9 @@ pub struct AudioSettings {
     /// A village taking cover from a beast or a fight: bars across the doors, shutters yanked
     /// to, and opened again at the all clear (`cover.rs`).
     pub cover: bool,
+    /// The role-playing game's sickness and the blood: falling ill, the blood turning, thirst,
+    /// feeding, a werewolf's change, cures, corruption (`blood.rs`).
+    pub blood: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -841,6 +847,7 @@ impl Default for AudioSettings {
             slow_time: true,
             beyond: true,
             cover: true,
+            blood: true,
             pours: true,
             shots: true,
             combat: true,

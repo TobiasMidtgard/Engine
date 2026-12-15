@@ -180,6 +180,9 @@ impl Horn {
 struct Sung {
     singer: Singer,
     hz: f32,
+    /// Bent to this pitch over the note (a groan falling, a roar breaking).
+    bend_to: Option<f32>,
+    gain: f32,
     vowel: &'static str,
     loud: f32,
     start: f32,
@@ -205,6 +208,12 @@ impl Sung {
             self.singer.hush();
         }
         let held = t - self.start;
+        if let Some(to) = self.bend_to
+            && t < self.end
+        {
+            let x = (held / (self.end - self.start).max(1e-3)).clamp(0.0, 1.0);
+            self.singer.bend(self.hz * (to / self.hz).powf(x));
+        }
         let env = if held < self.attack {
             held / self.attack
         } else if t < self.end {
@@ -213,23 +222,26 @@ impl Sung {
             1.0 - (t - self.end) / self.release
         }
         .clamp(0.0, 1.0);
-        self.singer.sample() * env * CHOIR_GAIN
+        self.singer.sample() * env * self.gain
     }
 }
 
 /// One moment: struck and blown parts, brass and voices together.
 pub(crate) struct MomentSound {
-    fs: f32,
+    pub(crate) fs: f32,
     t: f32,
-    len: f32,
-    foley: Foley,
+    pub(crate) len: f32,
+    pub(crate) foley: Foley,
     horns: Vec<Horn>,
     choir: Vec<Sung>,
+    /// Whole sounds laid in: from when (s), at what gain.
+    extras: Vec<(f32, f32, Box<dyn Sound>, bool)>,
+    scratch: Vec<f32>,
     seed: u64,
 }
 
 impl MomentSound {
-    fn new(fs: f32, seed: u64) -> Self {
+    pub(crate) fn new(fs: f32, seed: u64) -> Self {
         Self {
             fs,
             t: 0.0,
@@ -237,8 +249,67 @@ impl MomentSound {
             foley: Foley::new(fs, Noise::new(seed ^ 0x4245_594f)),
             horns: Vec::new(),
             choir: Vec::new(),
+            extras: Vec::new(),
+            scratch: Vec::new(),
             seed,
         }
+    }
+
+    /// A brass voice from `start` to `end` s (see [`Horn`]).
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn horn(
+        &mut self,
+        hz: f32,
+        start: f32,
+        attack: f32,
+        end: f32,
+        release: f32,
+        amp: f32,
+        bright: f32,
+    ) {
+        self.horns
+            .push(Horn::new(hz, start, attack, end, release, amp, bright));
+    }
+
+    /// A whole sound laid in from `at` s.
+    pub(crate) fn lay(&mut self, at: f32, gain: f32, sound: Box<dyn Sound>) {
+        self.extras.push((at, gain, sound, false));
+    }
+
+    /// A human (or not quite human) voice: `throat`, from `hz` (bent to `bend_to`), the vowel,
+    /// how loud, its times (s) and its gain.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn voice(
+        &mut self,
+        throat: Throat,
+        hz: f32,
+        bend_to: Option<f32>,
+        vowel: &'static str,
+        loud: f32,
+        start: f32,
+        attack: f32,
+        end: f32,
+        release: f32,
+        gain: f32,
+    ) {
+        let n = self.choir.len() as u64 + 1;
+        let seed = self
+            .seed
+            .wrapping_add(n.wrapping_mul(0x2545_f491_4f6c_dd1d));
+        self.choir.push(Sung {
+            singer: Singer::new(self.fs, throat, seed),
+            hz,
+            bend_to,
+            gain,
+            vowel,
+            loud,
+            start,
+            attack,
+            end,
+            release,
+            begun: false,
+            hushed: false,
+        });
     }
 
     /// A choir voice: a woman's throat over `high` Hz.
@@ -271,6 +342,8 @@ impl MomentSound {
         self.choir.push(Sung {
             singer: Singer::new(self.fs, throat, seed),
             hz: hz * r.range(0.997, 1.003),
+            bend_to: None,
+            gain: CHOIR_GAIN,
             vowel,
             loud,
             start,
@@ -289,6 +362,25 @@ impl Sound for MomentSound {
         let got = self.foley.fill(out);
         out[got..].fill(0.0);
         let dt = 1.0 / self.fs;
+        let n = out.len();
+        for (at, gain, sound, done) in &mut self.extras {
+            if *done {
+                continue;
+            }
+            let from = (((*at - self.t) * self.fs).max(0.0) as usize).min(n);
+            if from >= n {
+                continue;
+            }
+            self.scratch.clear();
+            self.scratch.resize(n - from, 0.0);
+            let k = sound.fill(&mut self.scratch);
+            if k < n - from {
+                *done = true;
+            }
+            for (o, v) in out[from..from + k].iter_mut().zip(&self.scratch) {
+                *o += *v * *gain;
+            }
+        }
         for (i, o) in out.iter_mut().enumerate() {
             let t = self.t + i as f32 * dt;
             if t >= self.len {

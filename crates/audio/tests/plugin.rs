@@ -6020,3 +6020,52 @@ fn a_village_taking_cover_bars_its_doors_and_opens_them_at_the_all_clear() {
     listen(&mut app, 240);
     assert_eq!(heard, ["cover.barred", "cover.opened"]);
 }
+
+#[test]
+fn sickness_and_the_blood_are_heard_and_a_far_change_not() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let hero = app.world.spawn(Transform::from_xyz(0.0, 0.0, -2.0)).id();
+    let far = app
+        .world
+        .spawn(Transform::from_xyz(0.0, 0.0, -2_000.0))
+        .id();
+    app.update();
+    let mut heard = Vec::new();
+    let mut tell = |app: &mut App, kind: &str, item: &str, who: Entity| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(who),
+            item: item.into(),
+            amount: 2.0,
+            ..Default::default()
+        });
+        for _ in 0..2 {
+            app.update();
+            heard.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("blood"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    tell(&mut app, "caught", "rot_lung", hero);
+    tell(&mut app, "fell_ill", "rot_lung", hero);
+    tell(&mut app, "afflicted", "lycanthropy", hero);
+    tell(&mut app, "change", "lycanthropy", far);
+    tell(&mut app, "change", "lycanthropy", hero);
+    tell(&mut app, "thirst", "vampirism", hero);
+    assert_eq!(
+        heard,
+        [
+            "blood.fell_ill",
+            "blood.turned_beast",
+            "blood.change",
+            "blood.thirst"
+        ]
+    );
+}

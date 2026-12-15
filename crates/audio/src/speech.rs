@@ -169,6 +169,13 @@ fn carry(kind: LineKind) -> (f32, f32, f32) {
     }
 }
 
+/// A line that is wholly a stage direction ("*coughs*"): what is done, lower case.
+fn stage_direction(text: &str) -> Option<String> {
+    let t = text.trim();
+    (t.len() > 2 && t.starts_with('*') && t.ends_with('*'))
+        .then(|| t[1..t.len() - 1].trim().to_lowercase())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn speak_lines(
     mut audio: ResMut<Audio>,
@@ -249,6 +256,13 @@ pub(crate) fn speak_lines(
                 id = audio.play(sound, opts.pitch(rate));
                 if len > 0.0 {
                     secs = len;
+                }
+            } else if let Some(act) = stage_direction(&line.text) {
+                // "*coughs*" is done, not said.
+                if act.contains("cough") {
+                    let seed = (now * 1000.0) as u64 ^ line.run;
+                    id = audio.play(crate::troubles::cough(fs, seed, 0.6), opts);
+                    secs = 0.9;
                 }
             } else if settings.stand_in_voices && !line.text.trim().is_empty() {
                 let look = line.speaker.and_then(|e| look_of(&looks, e));
@@ -382,5 +396,17 @@ mod tests {
             lib.profile_for("Wenna Kell", None),
             VoiceProfile::from_name("Wenna Kell")
         );
+    }
+}
+
+#[cfg(test)]
+mod stage_tests {
+    use super::stage_direction;
+
+    #[test]
+    fn a_stage_direction_is_done_not_said() {
+        assert_eq!(stage_direction(" *Coughs* ").as_deref(), Some("coughs"));
+        assert_eq!(stage_direction("Good *day* to you"), None);
+        assert_eq!(stage_direction("**"), None);
     }
 }
