@@ -5366,3 +5366,56 @@ fn rain_shaken_off_in_a_doorway_and_a_stumble_heard_close_only() {
     heard.sort();
     assert_eq!(heard, ["chores.shake_off", "chores.stumble"]);
 }
+
+#[test]
+fn a_cast_and_a_landed_fish_heard_near_and_a_far_bite_not() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 2.0)));
+    let angler = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -1.0),
+        ))
+        .id();
+    let far = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -200.0),
+        ))
+        .id();
+    app.update();
+    app.world.write_message(AnimationTrigger {
+        entity: angler,
+        name: "cast".into(),
+    });
+    app.world.write_message(AnimationTrigger {
+        entity: far,
+        name: "bite".into(),
+    });
+    app.world.write_message(StoryEvent {
+        kind: "fish_caught".into(),
+        actor: Some(angler),
+        target: None,
+        item: "perch".into(),
+        place: String::new(),
+        amount: 0.4,
+    });
+    let mut heard = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("angling"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    heard.sort();
+    assert_eq!(heard, ["angling.cast", "angling.landed"]);
+}

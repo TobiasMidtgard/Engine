@@ -5642,3 +5642,174 @@ sha256 = "9ff0caf9551b8a61eba76ea40fdc78b5f7322c2234166165fccedec88259b52c"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/YleArkisto/sounds/328057/"
 author = "YleArkisto"
+
+# Angling (reel): An Orvis click-and-pawl fly reel wound in steadily.
+[[file]]
+path = "audio/foley/angling/theflyfishingfilmmaker_reel_641696.ogg"
+url = "https://cdn.freesound.org/previews/641/641696_6501596-hq.ogg"
+sha256 = "8c219ff42c661d77baba2f93da67ba3a602bc7b6ed3ab958c4f5c65e342903e3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TheFlyFishingFilmmaker/sounds/641696/"
+author = "TheFlyFishingFilmmaker"
+
+# Angling (reel): An Einarrson fly reel winding in line, steady clicking.
+[[file]]
+path = "audio/foley/angling/paulprit_reel_507086.ogg"
+url = "https://cdn.freesound.org/previews/507/507086_8682843-hq.ogg"
+sha256 = "dc46b05bd0a88c2d73252667735db959a384dc30afa9ea1a591c43c2498376dd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/paulprit/sounds/507086/"
+author = "paulprit"
+
+# Angling (reel): A heavy fishing reel with thick line wound in, close.
+[[file]]
+path = "audio/foley/angling/guntherdorksen_reel_328060.ogg"
+url = "https://cdn.freesound.org/previews/328/328060_5665489-hq.ogg"
+sha256 = "583618ed96e413b7bbba3ef99d3b0a9062e3e1c9b48e637ec68d4c64b03ba66b"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/GuntherDorksen/sounds/328060/"
+author = "GuntherDorksen"
+
+# Angling (drag): Line pulled fast off a click fly reel, the clicker buzzing.
+[[file]]
+path = "audio/foley/angling/paulprit_drag_507083.ogg"
+url = "https://cdn.freesound.org/previews/507/507083_8682843-hq.ogg"
+sha256 = "e529069668a969c458e1869175e51ffdc397041855ef920fc70b646b4bdeb333"
+license = "CC0-1.0"
+source = "https://freesound.org/people/paulprit/sounds/507083/"
+author = "paulprit"
+
+# Angling (drag): Line pulled fast off a click fly reel, second take.
+[[file]]
+path = "audio/foley/angling/paulprit_drag_507082.ogg"
+url = "https://cdn.freesound.org/previews/507/507082_8682843-hq.ogg"
+sha256 = "0b6af10a4a87a896451b0e6b20cf327d43ae1f9120171653d5fa03c27f05e51b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/paulprit/sounds/507082/"
+author = "paulprit"
+
+# Angling (drag): Line stripped quickly off an Orvis click fly reel.
+[[file]]
+path = "audio/foley/angling/theflyfishingfilmmaker_drag_641702.ogg"
+url = "https://cdn.freesound.org/previews/641/641702_6501596-hq.ogg"
+sha256 = "e57960ce90bd5b0488d1c487dfbdce61f3ed111783822d5e6837d93803106bba"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TheFlyFishingFilmmaker/sounds/641702/"
+author = "TheFlyFishingFilmmaker"
+
+# Angling (cast): A single fishing-rod cast, a sharp swoosh.
+[[file]]
+path = "audio/foley/angling/mwchristian95_cast_725426.ogg"
+url = "https://cdn.freesound.org/previews/725/725426_14375679-hq.ogg"
+sha256 = "7608be64934ea586decfdce78e0953a2e32d906eaf8681e37a85b62b9d74bbcc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mwchristian95/sounds/725426/"
+author = "mwchristian95"
+
+# Angling (cast): Quick short fly casts, rod and line whooshes.
+[[file]]
+path = "audio/foley/angling/theflyfishingfilmmaker_cast_641698.ogg"
+url = "https://cdn.freesound.org/previews/641/641698_6501596-hq.ogg"
+sha256 = "a9f7b4a2dde25154af00c28081eb018432192d64f52afd187f63153593b8173e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TheFlyFishingFilmmaker/sounds/641698/"
+author = "TheFlyFishingFilmmaker"
+
+# Angling (flap): A fish flopping on land, wet slaps and thumps.
+[[file]]
+path = "audio/foley/angling/ratbird_flap_570208.ogg"
+url = "https://cdn.freesound.org/previews/570/570208_12508711-hq.ogg"
+sha256 = "0911ab0516ace35fa5c551616ee374fe0684d797df251375d3ab3ea60773834e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RatBird/sounds/570208/"
+author = "RatBird"
+
+# Angling (flap): A wet fish rolling and flopping on sand.
+[[file]]
+path = "audio/foley/angling/adviseme333_flap_679389.ogg"
+url = "https://cdn.freesound.org/previews/679/679389_14805886-hq.ogg"
+sha256 = "2530af66b7999c4ee5b0fd046430ad7d8435e7b964c1c023ddef5c37f3d2d19d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/adviseme333/sounds/679389/"
+author = "adviseme333"
+
+# Angling (flap): A fish slapping and writhing wetly on the ground.
+[[file]]
+path = "audio/foley/angling/kyles_flap_450830.ogg"
+url = "https://cdn.freesound.org/previews/450/450830_612689-hq.ogg"
+sha256 = "02f7a3874db48bbc8c508606577e06dc351aa72ae887e1fa9114b680230de183"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/450830/"
+author = "kyles"
+
+# Angling (fish_out): A small trout splashing at the surface as it is reeled in.
+[[file]]
+path = "audio/foley/angling/theflyfishingfilmmaker_fish_out_592784.ogg"
+url = "https://cdn.freesound.org/previews/592/592784_6501596-hq.ogg"
+sha256 = "e45789892c8596c2e91b5c0edc43e490671fab87e029fff825f866ba1b82696e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/TheFlyFishingFilmmaker/sounds/592784/"
+author = "TheFlyFishingFilmmaker"
+
+# Angling (fish_out): A fish thrashing at the surface as it is released.
+[[file]]
+path = "audio/foley/angling/paulprit_fish_out_507093.ogg"
+url = "https://cdn.freesound.org/previews/507/507093_8682843-hq.ogg"
+sha256 = "25cf2218caba57afc348f5264aaaefade83e36c93980f79e2efa2c52306b525b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/paulprit/sounds/507093/"
+author = "paulprit"
+
+# Angling (fish_out): A short burst of a fish splashing at the surface.
+[[file]]
+path = "audio/foley/angling/paulprit_fish_out_507094.ogg"
+url = "https://cdn.freesound.org/previews/507/507094_8682843-hq.ogg"
+sha256 = "da5885ac6e708851e3745baca9d03226b644fc6826092226f7661bf8f25e7851"
+license = "CC0-1.0"
+source = "https://freesound.org/people/paulprit/sounds/507094/"
+author = "paulprit"
+
+# Angling (snap): Strings snapping loose in turn, sharp twanging breaks.
+[[file]]
+path = "audio/foley/angling/khenshom_snap_537084.ogg"
+url = "https://cdn.freesound.org/previews/537/537084_6652872-hq.ogg"
+sha256 = "29fae55d20d33d5470d11cb8cd3e185c8348bba18acd03a67fef940a931835f5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/khenshom/sounds/537084/"
+author = "khenshom"
+
+# Angling (snap): An old string breaking under tension, one sharp snap.
+[[file]]
+path = "audio/foley/angling/jigglesticks_snap_634997.ogg"
+url = "https://cdn.freesound.org/previews/634/634997_10592956-hq.ogg"
+sha256 = "f946c8472b73fdbb6c480f810bec3afc8f194673687d819cc8d48f9f6a9f826d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/JiggleSticks/sounds/634997/"
+author = "JiggleSticks"
+
+# Angling (plop): A tiny pebble dropped into still water.
+[[file]]
+path = "audio/foley/angling/jorickhoofd_plop_160119.ogg"
+url = "https://cdn.freesound.org/previews/160/160119_2888453-hq.ogg"
+sha256 = "0076f1189b6d2a0ab6938447c596961336218a318338427207c2dc1af6412370"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/jorickhoofd/sounds/160119/"
+author = "jorickhoofd"
+
+# Angling (plop): A small stone dropped into a pool, one plop.
+[[file]]
+path = "audio/foley/angling/14fpanskanemecpetr_plop_420227.ogg"
+url = "https://cdn.freesound.org/previews/420/420227_8375530-hq.ogg"
+sha256 = "832087bcd5a096f7453c9bdc52581f1632e0f2a035d2b71064a57c91db1839a2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/14FPanska_Nemec_Petr/sounds/420227/"
+author = "14FPanska_Nemec_Petr"
+
+# Angling (plop): Small stones plopping into water, close.
+[[file]]
+path = "audio/foley/angling/garuda1982_plop_539763.ogg"
+url = "https://cdn.freesound.org/previews/539/539763_2061858-hq.ogg"
+sha256 = "0fa040bed81eff63f28f2885efd7be5e4b214a9ce5e985d23a41516b007773b7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Garuda1982/sounds/539763/"
+author = "Garuda1982"

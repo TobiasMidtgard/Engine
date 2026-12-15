@@ -1,0 +1,580 @@
+{
+ "_about": "Fishing takes (engine_audio::angling): reel, drag, cast, flap, fish_out, snap, plop. Cut by scratchpad angling/cut_angling.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "reel",
+   "calls": [
+    "reel"
+   ],
+   "file": "audio/foley/angling/theflyfishingfilmmaker_reel_641696.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 1.6,
+     "rms": 0.01695
+    },
+    {
+     "start": 3.3,
+     "end": 3.9,
+     "rms": 0.0202
+    },
+    {
+     "start": 5.6,
+     "end": 6.2,
+     "rms": 0.0177
+    },
+    {
+     "start": 7.9,
+     "end": 8.5,
+     "rms": 0.01737
+    },
+    {
+     "start": 10.2,
+     "end": 10.8,
+     "rms": 0.0163
+    },
+    {
+     "start": 12.5,
+     "end": 13.1,
+     "rms": 0.01763
+    },
+    {
+     "start": 14.8,
+     "end": 15.4,
+     "rms": 0.01545
+    },
+    {
+     "start": 17.1,
+     "end": 17.7,
+     "rms": 0.01247
+    },
+    {
+     "start": 19.4,
+     "end": 20.0,
+     "rms": 0.01328
+    }
+   ]
+  },
+  {
+   "species": "reel",
+   "calls": [
+    "reel"
+   ],
+   "file": "audio/foley/angling/paulprit_reel_507086.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 1.2,
+     "rms": 0.01617
+    },
+    {
+     "start": 2.0,
+     "end": 2.6,
+     "rms": 0.02382
+    },
+    {
+     "start": 3.4,
+     "end": 4.0,
+     "rms": 0.02368
+    },
+    {
+     "start": 4.8,
+     "end": 5.4,
+     "rms": 0.02515
+    },
+    {
+     "start": 6.2,
+     "end": 6.8,
+     "rms": 0.02561
+    },
+    {
+     "start": 7.6,
+     "end": 8.2,
+     "rms": 0.02566
+    },
+    {
+     "start": 9.0,
+     "end": 9.6,
+     "rms": 0.0254
+    },
+    {
+     "start": 10.4,
+     "end": 11.0,
+     "rms": 0.02496
+    }
+   ]
+  },
+  {
+   "species": "reel",
+   "calls": [
+    "reel"
+   ],
+   "file": "audio/foley/angling/guntherdorksen_reel_328060.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 0.8,
+     "rms": 0.03043
+    },
+    {
+     "start": 1.8,
+     "end": 2.4,
+     "rms": 0.03322
+    },
+    {
+     "start": 3.4,
+     "end": 4.0,
+     "rms": 0.04957
+    },
+    {
+     "start": 5.0,
+     "end": 5.6,
+     "rms": 0.04483
+    },
+    {
+     "start": 6.6,
+     "end": 7.2,
+     "rms": 0.05387
+    }
+   ]
+  },
+  {
+   "species": "drag",
+   "calls": [
+    "drag"
+   ],
+   "file": "audio/foley/angling/paulprit_drag_507083.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.4,
+     "end": 1.0,
+     "rms": 0.03055
+    },
+    {
+     "start": 1.1,
+     "end": 1.7,
+     "rms": 0.04363
+    },
+    {
+     "start": 1.8,
+     "end": 2.4,
+     "rms": 0.04049
+    },
+    {
+     "start": 2.5,
+     "end": 3.1,
+     "rms": 0.03951
+    },
+    {
+     "start": 3.2,
+     "end": 3.8,
+     "rms": 0.0364
+    }
+   ]
+  },
+  {
+   "species": "drag",
+   "calls": [
+    "drag"
+   ],
+   "file": "audio/foley/angling/paulprit_drag_507082.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 0.7,
+     "rms": 0.03229
+    },
+    {
+     "start": 0.8,
+     "end": 1.4,
+     "rms": 0.05209
+    },
+    {
+     "start": 1.5,
+     "end": 2.1,
+     "rms": 0.05299
+    },
+    {
+     "start": 2.2,
+     "end": 2.8,
+     "rms": 0.053
+    },
+    {
+     "start": 2.9,
+     "end": 3.5,
+     "rms": 0.03696
+    }
+   ]
+  },
+  {
+   "species": "drag",
+   "calls": [
+    "drag"
+   ],
+   "file": "audio/foley/angling/theflyfishingfilmmaker_drag_641702.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.42,
+     "end": 0.82,
+     "rms": 0.04371
+    },
+    {
+     "start": 1.47,
+     "end": 1.92,
+     "rms": 0.04932
+    },
+    {
+     "start": 2.37,
+     "end": 2.87,
+     "rms": 0.0508
+    },
+    {
+     "start": 3.37,
+     "end": 3.77,
+     "rms": 0.05172
+    }
+   ]
+  },
+  {
+   "species": "cast",
+   "calls": [
+    "cast"
+   ],
+   "file": "audio/foley/angling/mwchristian95_cast_725426.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.54,
+     "rms": 0.00251
+    }
+   ]
+  },
+  {
+   "species": "cast",
+   "calls": [
+    "cast"
+   ],
+   "file": "audio/foley/angling/theflyfishingfilmmaker_cast_641698.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.6,
+     "rms": 0.00235
+    },
+    {
+     "start": 1.9,
+     "end": 3.5,
+     "rms": 0.00272
+    },
+    {
+     "start": 4.0,
+     "end": 5.6,
+     "rms": 0.00288
+    }
+   ]
+  },
+  {
+   "species": "flap",
+   "calls": [
+    "flap"
+   ],
+   "file": "audio/foley/angling/adviseme333_flap_679389.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 1.1,
+     "rms": 0.01416
+    },
+    {
+     "start": 1.12,
+     "end": 1.72,
+     "rms": 0.01257
+    },
+    {
+     "start": 1.74,
+     "end": 2.34,
+     "rms": 0.00909
+    },
+    {
+     "start": 2.36,
+     "end": 2.96,
+     "rms": 0.00436
+    },
+    {
+     "start": 2.98,
+     "end": 3.58,
+     "rms": 0.02315
+    }
+   ]
+  },
+  {
+   "species": "flap",
+   "calls": [
+    "flap"
+   ],
+   "file": "audio/foley/angling/kyles_flap_450830.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.02617
+    },
+    {
+     "start": 1.05,
+     "end": 1.65,
+     "rms": 0.04082
+    },
+    {
+     "start": 3.25,
+     "end": 3.85,
+     "rms": 0.01749
+    },
+    {
+     "start": 4.95,
+     "end": 5.55,
+     "rms": 0.02702
+    }
+   ]
+  },
+  {
+   "species": "flap",
+   "calls": [
+    "flap"
+   ],
+   "file": "audio/foley/angling/ratbird_flap_570208.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.00277
+    },
+    {
+     "start": 0.66,
+     "end": 1.26,
+     "rms": 0.00371
+    },
+    {
+     "start": 1.32,
+     "end": 1.92,
+     "rms": 0.00445
+    },
+    {
+     "start": 1.98,
+     "end": 2.58,
+     "rms": 0.00269
+    },
+    {
+     "start": 2.64,
+     "end": 3.24,
+     "rms": 0.00275
+    },
+    {
+     "start": 3.3,
+     "end": 3.9,
+     "rms": 0.00446
+    }
+   ]
+  },
+  {
+   "species": "fish_out",
+   "calls": [
+    "fish_out"
+   ],
+   "file": "audio/foley/angling/paulprit_fish_out_507093.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.3,
+     "end": 1.3,
+     "rms": 0.06905
+    },
+    {
+     "start": 1.3,
+     "end": 2.3,
+     "rms": 0.04122
+    }
+   ]
+  },
+  {
+   "species": "fish_out",
+   "calls": [
+    "fish_out"
+   ],
+   "file": "audio/foley/angling/paulprit_fish_out_507094.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.2,
+     "end": 1.2,
+     "rms": 0.05459
+    },
+    {
+     "start": 0.85,
+     "end": 1.85,
+     "rms": 0.04954
+    }
+   ]
+  },
+  {
+   "species": "fish_out",
+   "calls": [
+    "fish_out"
+   ],
+   "file": "audio/foley/angling/theflyfishingfilmmaker_fish_out_592784.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 3.1,
+     "end": 4.1,
+     "rms": 0.01884
+    },
+    {
+     "start": 5.0,
+     "end": 6.0,
+     "rms": 0.0342
+    },
+    {
+     "start": 6.0,
+     "end": 7.0,
+     "rms": 0.0361
+    },
+    {
+     "start": 7.1,
+     "end": 8.1,
+     "rms": 0.03388
+    }
+   ]
+  },
+  {
+   "species": "snap",
+   "calls": [
+    "snap"
+   ],
+   "file": "audio/foley/angling/jigglesticks_snap_634997.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 1.1,
+     "rms": 0.02215
+    }
+   ]
+  },
+  {
+   "species": "snap",
+   "calls": [
+    "snap"
+   ],
+   "file": "audio/foley/angling/khenshom_snap_537084.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 8.12,
+     "end": 8.62,
+     "rms": 0.02907
+    },
+    {
+     "start": 11.52,
+     "end": 12.02,
+     "rms": 0.04668
+    },
+    {
+     "start": 15.62,
+     "end": 16.12,
+     "rms": 0.06044
+    },
+    {
+     "start": 21.47,
+     "end": 21.97,
+     "rms": 0.03734
+    },
+    {
+     "start": 24.32,
+     "end": 24.82,
+     "rms": 0.04078
+    },
+    {
+     "start": 30.22,
+     "end": 30.72,
+     "rms": 0.03552
+    },
+    {
+     "start": 33.57,
+     "end": 34.07,
+     "rms": 0.03054
+    }
+   ]
+  },
+  {
+   "species": "plop",
+   "calls": [
+    "plop"
+   ],
+   "file": "audio/foley/angling/14fpanskanemecpetr_plop_420227.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.03018
+    }
+   ]
+  },
+  {
+   "species": "plop",
+   "calls": [
+    "plop"
+   ],
+   "file": "audio/foley/angling/jorickhoofd_plop_160119.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.5,
+     "rms": 0.00452
+    }
+   ]
+  },
+  {
+   "species": "plop",
+   "calls": [
+    "plop"
+   ],
+   "file": "audio/foley/angling/garuda1982_plop_539763.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.6,
+     "end": 2.2,
+     "rms": 0.07898
+    },
+    {
+     "start": 8.25,
+     "end": 8.85,
+     "rms": 0.05273
+    },
+    {
+     "start": 12.9,
+     "end": 13.5,
+     "rms": 0.04311
+    },
+    {
+     "start": 16.25,
+     "end": 16.85,
+     "rms": 0.0527
+    }
+   ]
+  }
+ ]
+}

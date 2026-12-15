@@ -3,6 +3,7 @@
 pub mod aftermath;
 pub mod alarm;
 pub mod ambience;
+pub mod angling;
 pub mod animal;
 pub mod animal_takes;
 mod api;
@@ -190,6 +191,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<minions::Minions>()
             .init_resource::<talk::Talk>()
             .init_resource::<grazing::Grazing>()
+            .init_resource::<angling::Angling>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -347,6 +349,7 @@ impl Plugin for AudioPlugin {
                                     gates::gate_sounds,
                                     talk::talk_sounds,
                                     grazing::grazing_sounds,
+                                    angling::angling_sounds,
                                 ),
                             ),
                         ),
@@ -653,6 +656,8 @@ pub struct AudioSettings {
     pub talk: bool,
     /// Animals heard grazing, rooting and drinking, head down (`grazing.rs`).
     pub grazing: bool,
+    /// The player's fishing: cast, bite, the fight on the line, landed or lost (`angling.rs`).
+    pub angling: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -755,6 +760,7 @@ impl Default for AudioSettings {
             gates: true,
             talk: true,
             grazing: true,
+            angling: true,
             shots: true,
             combat: true,
             woods: true,
