@@ -5813,3 +5813,102 @@ sha256 = "0fa040bed81eff63f28f2885efd7be5e4b214a9ce5e985d23a41516b007773b7"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/Garuda1982/sounds/539763/"
 author = "Garuda1982"
+
+# Drains and flumes (pour_water): A small fall of water splashing steadily into a pool, close.
+[[file]]
+path = "audio/foley/pour/kyles_pour_water_454340.ogg"
+url = "https://cdn.freesound.org/previews/454/454340_612689-hq.ogg"
+sha256 = "1268e44e5df6c1de003e49080bab6c72c9d621ac604ac44640a33f9d7b976da2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/454340/"
+author = "kyles"
+
+# Drains and flumes (pour_water): Water from a pipe on a riverbank churning as it pours into the river.
+[[file]]
+path = "audio/foley/pour/zabuhailo_pour_water_168694.ogg"
+url = "https://cdn.freesound.org/previews/168/168694_2580450-hq.ogg"
+sha256 = "12b30a27e8e8d4d2e518b36fb003a4b9fd508fb822e9076430ea570298c64dca"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Zabuhailo/sounds/168694/"
+author = "Zabuhailo"
+
+# Drains and flumes (pour_water): A garden water feature running and splashing into a pond, close.
+[[file]]
+path = "audio/foley/pour/poyekhali_pour_water_241842.ogg"
+url = "https://cdn.freesound.org/previews/241/241842_3146873-hq.ogg"
+sha256 = "38d4633b7f1a41edc1d8df95cb13d39e5379477e9f8de34f8e28dec568752de8"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Poyekhali/sounds/241842/"
+author = "Poyekhali"
+
+# Drains and flumes (pour_stone): Rain water pouring steadily out of a drain pipe in town.
+[[file]]
+path = "audio/foley/pour/zabuhailo_pour_stone_190998.ogg"
+url = "https://cdn.freesound.org/previews/190/190998_2580450-hq.ogg"
+sha256 = "69d6fb319536009148c58d2fd97946e961267b213f943a7bbaaa7679d06c079f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Zabuhailo/sounds/190998/"
+author = "Zabuhailo"
+
+# Drains and flumes (pour_stone): Rain water gushing and gurgling out of a gutter downpipe outlet.
+[[file]]
+path = "audio/foley/pour/clifcreates_pour_stone_381419.ogg"
+url = "https://cdn.freesound.org/previews/381/381419_3530854-hq.ogg"
+sha256 = "698924c0ac0d1a3ac6907acc045779e4d069bc28169b015d0aca917bd7a09eeb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/clif_creates/sounds/381419/"
+author = "clif_creates"
+
+# Drains and flumes (trickle): A small spout trickling and splashing in a courtyard.
+[[file]]
+path = "audio/foley/pour/bonnyorbit_trickle_442539.ogg"
+url = "https://cdn.freesound.org/previews/442/442539_5902878-hq.ogg"
+sha256 = "b42e8b34df7bf2a551eca4baf9a6c1efc41d86f0d07014d6dd1ebbf2f2ab7120"
+license = "CC0-1.0"
+source = "https://freesound.org/people/BonnyOrbit/sounds/442539/"
+author = "BonnyOrbit"
+
+# Drains and flumes (trickle): A gentle trickle of water running in a sewer, close.
+[[file]]
+path = "audio/foley/pour/kyles_trickle_637970.ogg"
+url = "https://cdn.freesound.org/previews/637/637970_612689-hq.ogg"
+sha256 = "c27bc5207321cc4b4d062440dc8e6e801fd687d03a71f552210fad82bd524d7c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/637970/"
+author = "kyles"
+
+# Drains and flumes (trickle): A thin trickle of water running off a roof onto the ground.
+[[file]]
+path = "audio/foley/pour/kyles_trickle_451224.ogg"
+url = "https://cdn.freesound.org/previews/451/451224_612689-hq.ogg"
+sha256 = "eaed6e082f64ffd2c7b67642ae5d834334cae7a95d4959951dd3d4a5338a2731"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/451224/"
+author = "kyles"
+
+# Drains and flumes (gush): A heavy flow of water pouring over a weir, from its base.
+[[file]]
+path = "audio/foley/pour/outofphaze_gush_423925.ogg"
+url = "https://cdn.freesound.org/previews/423/423925_8044044-hq.ogg"
+sha256 = "578e84a22e12d8f116df218156a0f0ba2ee01cf8f3b3d54db84e305f34e5a83b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/OutofPhaze/sounds/423925/"
+author = "OutofPhaze"
+
+# Drains and flumes (gush): A strong current falling from a spillway into a stream.
+[[file]]
+path = "audio/foley/pour/lukiacostello_gush_446256.ogg"
+url = "https://cdn.freesound.org/previews/446/446256_932203-hq.ogg"
+sha256 = "2622a785c961b14d8b0486ca63353a72d687ea4e97f5728625d6026b6dc6458a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lukiacostello/sounds/446256/"
+author = "lukiacostello"
+
+# Drains and flumes (gush): A dam spillway's rushing, roaring water from above.
+[[file]]
+path = "audio/foley/pour/huskpodcastcom_gush_443459.ogg"
+url = "https://cdn.freesound.org/previews/443/443459_8861364-hq.ogg"
+sha256 = "cabcac256a215b90e0408514370ee20f9d0eb43023f7c3e817b3d53e2feaad0a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/huskpodcast.com/sounds/443459/"
+author = "huskpodcast.com"

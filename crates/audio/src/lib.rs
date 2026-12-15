@@ -65,6 +65,7 @@ pub mod nature;
 pub mod needs;
 mod output;
 pub mod play;
+pub mod pour;
 pub mod recordings;
 pub mod road;
 pub mod rocket;
@@ -192,6 +193,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<talk::Talk>()
             .init_resource::<grazing::Grazing>()
             .init_resource::<angling::Angling>()
+            .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -209,6 +211,7 @@ impl Plugin for AudioPlugin {
             .add_message::<engine_world::MindEffect>()
             .add_message::<engine_world::Died>()
             .add_message::<engine_world::StoryEvent>()
+            .add_message::<engine_world::WaterPour>()
             .shift_messages::<AudioCue>()
             .add_message::<bells::RingBell>()
             .shift_messages::<bells::RingBell>()
@@ -354,7 +357,11 @@ impl Plugin for AudioPlugin {
                             ),
                         ),
                     ),
-                    (water::water_ambience, moorings::mooring_sounds),
+                    (
+                        water::water_ambience,
+                        moorings::mooring_sounds,
+                        pour::pour_sounds,
+                    ),
                     (nature::nature_ambience, frogs::frog_sounds),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -658,6 +665,8 @@ pub struct AudioSettings {
     pub grazing: bool,
     /// The player's fishing: cast, bite, the fight on the line, landed or lost (`angling.rs`).
     pub angling: bool,
+    /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
+    pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -761,6 +770,7 @@ impl Default for AudioSettings {
             talk: true,
             grazing: true,
             angling: true,
+            pours: true,
             shots: true,
             combat: true,
             woods: true,

@@ -5419,3 +5419,36 @@ fn a_cast_and_a_landed_fish_heard_near_and_a_far_bite_not() {
     heard.sort();
     assert_eq!(heard, ["angling.cast", "angling.landed"]);
 }
+
+#[test]
+fn a_drain_pouring_near_is_heard_once_held_and_a_far_one_not() {
+    use engine_world::WaterPour;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(3.0, 0.0, -3.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -400.0)).id();
+    app.update();
+    let mut heard = Vec::new();
+    for frame in 0..30 {
+        if frame % 10 == 0 {
+            for (who, z) in [(near, -3.0), (far, -400.0)] {
+                app.world.write_message(WaterPour {
+                    position: DVec3::new(3.0, 0.0, z),
+                    flow_l_s: 3.0,
+                    drop_m: 2.0,
+                    source: Some(who),
+                });
+            }
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("pour"))
+                .map(|c| (c.name.clone(), c.position.unwrap().z > -10.0)),
+        );
+    }
+    assert_eq!(heard, [("pour.stone".to_string(), true)]);
+}
