@@ -1360,3 +1360,59 @@ fn of_a_fine_evening_a_household_with_a_bench_sits_out_on_it() {
     assert!(on_bench >= 1, "sat on the bench, on its seat");
     assert_eq!(through, None, "walked through a piece");
 }
+
+#[test]
+fn of_a_fine_morning_the_old_go_out_to_a_bench_and_sit_on_it() {
+    use engine_npc::daybench::Daybench;
+    // The test town's old all have other work (the lamps, the puppets, crying milk): the
+    // children of two houses made old for this.
+    let (mut app, folk) = lagoon_of(furnished(), 9.0, 1.0, 0);
+    let mut elders: Vec<(Entity, String)> = Vec::new();
+    for &e in &folk {
+        let mut r = app.world.get_mut::<Resident>(e).unwrap();
+        if r.groups[0] == "trade.child" && elders.len() < 2 {
+            r.groups[0] = "trade.elder".into();
+            r.schedule = engine_npc::days::Schedule::for_trade("elder", &r.home.clone(), "");
+            elders.push((e, r.id.clone()));
+        }
+    }
+    assert_eq!(elders.len(), 2, "two made old");
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world
+        .resource_mut::<engine_npc::chores::Chores>()
+        .in_100 = Some(0);
+    app.world.resource_mut::<Daybench>().in_100 = Some(100);
+    let day = app.world.resource::<GameClock>().day();
+    // From just before the later of the two goes out (the other already out).
+    let last = elders
+        .iter()
+        .map(|(_, id)| {
+            app.world
+                .resource::<Daybench>()
+                .out_hour(id, day, 0)
+                .expect("out")
+        })
+        .fold(0.0, f64::max);
+    app.insert_resource(GameClock {
+        timescale: 1.0,
+        ..GameClock::at(day, last - 0.01)
+    });
+    let (mut on_bench, mut through) = (0usize, None);
+    for _ in 0..(4 * 240) {
+        seconds(&mut app, 0.25);
+        through = through.or(inside_a_piece(&app, &folk));
+        let d = app.world.resource::<Daybench>();
+        for b in 0..2 {
+            let sat = d
+                .sitters
+                .iter()
+                .filter(|s| s.bench == b && s.sat.is_some())
+                .filter(|s| flat(pos(&app, s.who), s.seat) < 0.15)
+                .count();
+            on_bench = on_bench.max(sat);
+        }
+    }
+    assert_eq!(told(&app, "bench_out").len(), 2, "both went out");
+    assert_eq!(on_bench, 2, "sat together on one bench, each on its seat");
+    assert_eq!(through, None, "walked through a piece");
+}

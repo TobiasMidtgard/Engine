@@ -225,6 +225,10 @@ pub enum BarkLine {
     Brightens,
     /// One going by a supper cooked out of doors: "Something smells good."
     SmellsGood,
+    /// The old folk on a bench by day, remembering: "I mind when this was all mud flats."
+    OldDays,
+    /// One on a bench to one going by: "Out and about, are we?"
+    PassingBy,
 }
 
 impl BarkLine {
@@ -330,6 +334,8 @@ impl BarkLine {
             BarkLine::ItllDo => "itll_do",
             BarkLine::Brightens => "brightens",
             BarkLine::SmellsGood => "smells_good",
+            BarkLine::OldDays => "old_days",
+            BarkLine::PassingBy => "passing_by",
         }
     }
 }
@@ -774,6 +780,21 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "How do you get it so even?",
             "My father did that. Never had the knack myself.",
             "You make it look easy.",
+        ],
+        OldDays => &[
+            "I mind when this was all mud flats.",
+            "In my day the boats came in so full they sat low as ducks.",
+            "Your father was a terror at your age, you know.",
+            "Winters were colder then. Proper cold.",
+            "There used to be a fine old oak where the well is.",
+            "Nobody mends a net like old Hartley did.",
+        ],
+        PassingBy => &[
+            "Out and about, are we?",
+            "Good day to you!",
+            "Where are you off to in such a hurry?",
+            "Mind how you go.",
+            "Lovely day for it.",
         ],
         SmellsGood => &[
             "Something smells good.",

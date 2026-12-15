@@ -151,10 +151,13 @@ pub enum Activity {
     Flee,
     /// A culprit caught by the crowd or the watch, hands up ([`crate::cutpurse`]).
     Caught,
+    /// The old folk out on a bench by day, talking and watching the street go by
+    /// ([`crate::daybench`]).
+    Bench,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 48] = [
+    pub const ALL: [Activity; 49] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -203,6 +206,7 @@ impl Activity {
         Activity::Prowl,
         Activity::Flee,
         Activity::Caught,
+        Activity::Bench,
     ];
 
     pub fn name(self) -> &'static str {
@@ -254,6 +258,7 @@ impl Activity {
             Activity::Prowl => "prowl",
             Activity::Flee => "flee",
             Activity::Caught => "caught",
+            Activity::Bench => "bench",
             Activity::Onlook => "onlook",
         }
     }
@@ -308,7 +313,8 @@ impl Activity {
             | Activity::Craft
             | Activity::Prowl
             | Activity::Flee
-            | Activity::Caught => Vec::new(),
+            | Activity::Caught
+            | Activity::Bench => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -2078,6 +2084,7 @@ pub(crate) struct LawWorld<'w, 's> {
     limewash: ResMut<'w, crate::limewash::Limewash>,
     street: Res<'w, crate::street::Street>,
     cookouts: ResMut<'w, crate::street::Cookouts>,
+    daybench: ResMut<'w, crate::daybench::Daybench>,
     /// The market's strollers, for a cutpurse working a show's crowd.
     strollers: Query<
         'w,
@@ -2439,6 +2446,7 @@ pub(crate) fn live_days(
                                 && !law.chores.busy(i.0)
                                 && !law.limewash.busy(i.0)
                                 && !law.cookouts.busy(i.0)
+                                && !law.daybench.busy(i.0)
                                 && !law.evenings.busy(i.0)
                                 && !law.showers.busy(i.0)
                                 && !law.shops.busy(i.0)
@@ -2909,6 +2917,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.limewash.busy(i.0)
                             && !law.cookouts.busy(i.0)
+                            && !law.daybench.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -3306,7 +3315,8 @@ pub(crate) fn live_days(
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
                             && !law.limewash.busy(i.0)
-                            && !law.cookouts.busy(i.0),
+                            && !law.cookouts.busy(i.0)
+                            && !law.daybench.busy(i.0),
                     })
                     .collect();
                 law.lamps.tend(&lighters, hour, now, &mut events);
@@ -3370,6 +3380,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.limewash.busy(i.0)
                             && !law.cookouts.busy(i.0)
+                            && !law.daybench.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -3492,6 +3503,7 @@ pub(crate) fn live_days(
                         && !law.chores.busy(i.0)
                         && !law.limewash.busy(i.0)
                         && !law.cookouts.busy(i.0)
+                        && !law.daybench.busy(i.0)
                         && !law.evenings.busy(i.0)
                         && !law.showers.busy(i.0)
                 }};
@@ -3690,6 +3702,7 @@ pub(crate) fn live_days(
                         && !law.chores.busy(i.0)
                         && !law.limewash.busy(i.0)
                         && !law.cookouts.busy(i.0)
+                        && !law.daybench.busy(i.0)
                         && !law.evenings.busy(i.0)
                         && !law.showers.busy(i.0)
                         && !law.shops.busy(i.0)
@@ -3915,7 +3928,8 @@ pub(crate) fn live_days(
                         && !law.busking.busy(i.0)
                         && !law.hawkers.busy(i.0)
                         && !law.limewash.busy(i.0)
-                        && !law.cookouts.busy(i.0);
+                        && !law.cookouts.busy(i.0)
+                        && !law.daybench.busy(i.0);
                     crate::chores::Homebody {
                         who: i.0,
                         id: i.1.id.clone(),
@@ -4159,6 +4173,7 @@ pub(crate) fn live_days(
                         && !law.chores.busy(i.0)
                         && !law.limewash.busy(i.0)
                         && !law.cookouts.busy(i.0)
+                        && !law.daybench.busy(i.0)
                         && !law.showers.busy(i.0)
                         && !law.shops.busy(i.0)
                         && !law.crafts.busy(i.0);
@@ -4201,6 +4216,97 @@ pub(crate) fn live_days(
             for e in law.evenings.let_go() {
                 if let Ok(mut i) = residents.get_mut(e) {
                     crate::evening::calm(i.7.as_deref_mut());
+                }
+            }
+        }
+        // The old folk out on a bench by day: talking over the old days, watching the street.
+        {
+            let (hour, day) = (clock.hour(), clock.day());
+            let mut folk: Vec<crate::daybench::Oldfolk> = Vec::new();
+            let mut passers: Vec<crate::daybench::Passer> = Vec::new();
+            for i in residents
+                .iter()
+                .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
+            {
+                let pos = i.3.translation;
+                let elder = !i.1.home.is_empty()
+                    && i.1.groups.iter().any(|g| g == "trade.elder")
+                    && !i.1.groups.iter().any(|g| g == crate::cutpurse::GROUP);
+                if !elder {
+                    if indoors.is_none_or(|ind| !ind.sheltered(pos)) {
+                        passers.push(crate::daybench::Passer {
+                            who: i.0,
+                            id: i.1.id.clone(),
+                            pos,
+                        });
+                    }
+                    continue;
+                }
+                let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                let calm = !i.8
+                    && i.10.is_none()
+                    && i.2.alarm.is_none()
+                    && i.2.hue.is_none()
+                    && i.2.fright.is_none()
+                    && i.2.at_body.is_none()
+                    && i.2.mourning.is_none()
+                    && !law.stocks.busy(i.0)
+                    && !law.funerals.busy(i.0)
+                    && !law.weddings.busy(i.0);
+                // Its free hours: at home by the fire, or about (not at the market, the inn).
+                let free_hours = i.1.block_for(hour, day, wd).is_some_and(|b| {
+                    let b = &i.1.schedule.blocks[b];
+                    matches!(b.activity, Activity::Shelter | Activity::Wander)
+                        && (b.room == i.1.home || b.room.is_empty())
+                });
+                let idle = calm
+                    && free_hours
+                    && i.2.chat.is_none()
+                    && law.plays.of(i.0).is_none()
+                    && law.dances.of(i.0).is_none()
+                    && !law.taverns.busy(i.0)
+                    && !law.ferries.busy(i.0)
+                    && !law.boats.busy(i.0)
+                    && !law.laundry.busy(i.0)
+                    && !law.criers.busy(i.0)
+                    && !law.farming.busy(i.0)
+                    && !law.fetching.busy(i.0)
+                    && !law.haul.busy(i.0)
+                    && !law.lamps.busy(i.0)
+                    && !law.busking.busy(i.0)
+                    && !law.hawkers.busy(i.0)
+                    && !law.chores.busy(i.0)
+                    && !law.limewash.busy(i.0)
+                    && !law.cookouts.busy(i.0)
+                    && !law.evenings.busy(i.0)
+                    && !law.showers.busy(i.0)
+                    && !law.shops.busy(i.0)
+                    && !law.crafts.busy(i.0);
+                folk.push(crate::daybench::Oldfolk {
+                    who: i.0,
+                    id: i.1.id.clone(),
+                    pos,
+                    home: i.1.home.clone(),
+                    idle,
+                    calm,
+                });
+            }
+            law.daybench.tend(
+                &folk,
+                &passers,
+                &law.street,
+                day,
+                hour,
+                !raining,
+                now,
+                &mut events,
+            );
+            for (who, at, line) in std::mem::take(&mut law.daybench.said) {
+                law.barks.say_quietly(now, who, line, at);
+            }
+            for e in law.daybench.let_go() {
+                if let Ok(mut i) = residents.get_mut(e) {
+                    crate::daybench::calm(i.7.as_deref_mut());
                 }
             }
         }
@@ -4248,6 +4354,7 @@ pub(crate) fn live_days(
                         && !law.chores.busy(i.0)
                         && !law.limewash.busy(i.0)
                         && !law.cookouts.busy(i.0)
+                        && !law.daybench.busy(i.0)
                         && !law.evenings.busy(i.0)
                         && !law.cutpurses.busy(i.0);
                     let pos = i.3.translation;
@@ -4367,6 +4474,7 @@ pub(crate) fn live_days(
                         && !law.chores.busy(i.0)
                         && !law.limewash.busy(i.0)
                         && !law.cookouts.busy(i.0)
+                        && !law.daybench.busy(i.0)
                         && !law.evenings.busy(i.0)
                         && !law.showers.busy(i.0)
                         && !law.shops.busy(i.0)
@@ -4620,6 +4728,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.limewash.busy(i.0)
                             && !law.cookouts.busy(i.0)
+                            && !law.daybench.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -4788,6 +4897,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.limewash.busy(i.0)
                             && !law.cookouts.busy(i.0)
+                            && !law.daybench.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -4911,6 +5021,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.limewash.busy(i.0)
                             && !law.cookouts.busy(i.0)
+                            && !law.daybench.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -5054,6 +5165,7 @@ pub(crate) fn live_days(
                             && !law.chores.busy(i.0)
                             && !law.limewash.busy(i.0)
                             && !law.cookouts.busy(i.0)
+                            && !law.daybench.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -5178,6 +5290,7 @@ pub(crate) fn live_days(
                     || law.chores.busy(e)
                     || law.limewash.busy(e)
                     || law.cookouts.busy(e)
+                    || law.daybench.busy(e)
                     || law.evenings.busy(e)
                     || law.showers.busy(e)
                     || law.shops.busy(e)
@@ -5587,6 +5700,7 @@ pub(crate) fn live_days(
             || law.chores.busy(me)
             || law.limewash.busy(me)
             || law.cookouts.busy(me)
+            || law.daybench.busy(me)
             || law.evenings.busy(me)
             || law.showers.busy(me)
             || law.shops.busy(me)
@@ -5852,6 +5966,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::evening::evening_want(&law.evenings, &around, anim.as_deref_mut())
+            });
+            // Out on a bench by day, the old folk.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::daybench::bench_want(&law.daybench, &around, anim.as_deref_mut())
             });
             // The town crier: crying the news, or standing round to hear it.
             let by_word = by_word.or_else(|| {
@@ -6325,6 +6446,19 @@ pub(crate) fn live_days(
             // Sat out on the house's bench: on its seat.
             if st.activity == Activity::Evening
                 && let Some((at, face)) = law.evenings.held(me, t.translation)
+            {
+                hold = Some(Hold {
+                    at: DVec3::new(at.x, t.translation.y, at.z),
+                    yaw: yaw_of(Some(face.as_vec3())),
+                    blend: 0.3,
+                    walk: false,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
+            }
+            // Out on a bench by day: on its seat.
+            if st.activity == Activity::Bench
+                && let Some((at, face)) = law.daybench.held(me, t.translation)
             {
                 hold = Some(Hold {
                     at: DVec3::new(at.x, t.translation.y, at.z),

@@ -22,6 +22,7 @@ pub mod crier;
 pub mod crowd;
 pub mod cutpurse;
 pub mod danger;
+pub mod daybench;
 pub mod days;
 pub mod dead;
 pub mod deer;
@@ -205,6 +206,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<limewash::Limewash>()
             .init_resource::<street::Street>()
             .init_resource::<street::Cookouts>()
+            .init_resource::<daybench::Daybench>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()
