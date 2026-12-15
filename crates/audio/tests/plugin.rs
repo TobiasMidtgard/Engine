@@ -7368,3 +7368,44 @@ fn a_feint_is_heard_once_and_a_rat_washing_only_close() {
         vec!["rat.groom"]
     );
 }
+
+#[test]
+fn the_church_service_is_heard_bell_hymn_knees_and_amen() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let priest = app.world.spawn(Transform::from_xyz(10.0, 0.0, 0.0)).id();
+    let heard = |app: &mut App, kind: &str, step: f64| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: (kind == "service").then_some(priest),
+            place: "town.church".into(),
+            amount: step,
+            ..Default::default()
+        });
+        let mut n = Vec::new();
+        for _ in 0..3 {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("service") || c.name == "bell")
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n.sort();
+        n
+    };
+    // The bell before anything: where the priest is, as the church has no room here.
+    assert!(heard(&mut app, "service", 0.0).is_empty());
+    assert_eq!(heard(&mut app, "church_bell", 1.0), vec!["bell"]);
+    assert_eq!(
+        heard(&mut app, "service", 2.0),
+        vec!["service.hymn", "service.stand"]
+    );
+    assert_eq!(heard(&mut app, "service", 3.0), vec!["service.kneel"]);
+    assert_eq!(heard(&mut app, "service", 6.0), vec!["service.amen"]);
+    // Not the service.
+    assert!(heard(&mut app, "sermon", 0.0).is_empty());
+}

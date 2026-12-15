@@ -95,6 +95,7 @@ pub mod roofs;
 mod rooms;
 pub mod rowing;
 pub mod samples;
+pub mod service;
 pub mod shops;
 pub mod shots;
 mod singing;
@@ -259,6 +260,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<feeding::Feeding>()
             .init_resource::<takedown::Takedowns>()
             .init_resource::<feints::Feints>()
+            .init_resource::<service::Services>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -419,6 +421,7 @@ impl Plugin for AudioPlugin {
                                     talk::talk_sounds,
                                     grazing::grazing_sounds,
                                     angling::angling_sounds,
+                                    service::service_sounds,
                                 ),
                             ),
                         ),
@@ -779,6 +782,9 @@ pub struct AudioSettings {
     pub takedowns: bool,
     /// A fighter's feint (the stamp, the checked swish) and a rat washing (`feints.rs`).
     pub feints: bool,
+    /// Church on the day of rest: the bell tolling the town in, the whole church standing,
+    /// kneeling and sitting, the hymns, the sung Amen, the rows filing out (`service.rs`).
+    pub church_service: bool,
     /// Riding: mounting, dismounting, the tack each stride, the rider's whistle (`riding.rs`).
     pub riding: bool,
     /// Wild animals' moments: a fox's pounce, a deer rearing, a kill dragged (`wild.rs`).
@@ -973,6 +979,7 @@ impl Default for AudioSettings {
             feeding: true,
             takedowns: true,
             feints: true,
+            church_service: true,
             riding: true,
             wild: true,
             shops: true,

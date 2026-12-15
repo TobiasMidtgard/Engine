@@ -78,7 +78,7 @@ fn sanctus(f: &mut Foley, at: f32, rng: &mut Noise) {
 }
 
 /// Someone shifting on a bench: the wood creaking, cloth.
-fn shift(f: &mut Foley, rec: &mut Rec, at: f32, rng: &mut Noise) {
+pub(crate) fn shift(f: &mut Foley, rec: &mut Rec, at: f32, rng: &mut Noise) {
     let fs = f.fs;
     if !rec.take(f, "floorboard", at, 0.015, 1.0) {
         let rate = rng.range(30.0, 50.0);
