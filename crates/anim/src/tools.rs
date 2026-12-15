@@ -215,6 +215,8 @@ enum PartKind {
     Log(usize),
     /// A pie on top of the hawker's crate (which of them).
     CratePie(usize),
+    /// The milk running out of the tin measure while it is tipped.
+    MilkStream,
 }
 
 /// How far the cloth hangs from the hands (m).
@@ -1204,6 +1206,28 @@ pub(crate) fn take_up_tools(
                             .id(),
                     );
                 }
+                if tool == Tool::Measure {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(
+                                    Shape::Cylinder {
+                                        radius: 0.009,
+                                        height: 1.0,
+                                        segments: 8,
+                                    },
+                                    StandardMaterial::hex(0xf4f1e8).with_roughness(0.25),
+                                ),
+                                HoePart {
+                                    person,
+                                    kind: PartKind::MilkStream,
+                                },
+                            ))
+                            .id(),
+                    );
+                }
             }
             Some(Tool::Oars) => {
                 for side in 0..2 {
@@ -1850,6 +1874,21 @@ pub(crate) fn hoe_pose(
             let rot = tilt * Quat::from_rotation_arc(Vec3::Y, right);
             let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
             return Some((at, rot, Vec3::ONE));
+        }
+        PartKind::MilkStream => {
+            // From the cup's lip straight down, while the cup is tipped past its side.
+            let hand = *animator.model.get(s.index_of("hand_r")?)?;
+            let a = HANDLE_AXIS.normalize();
+            let cup = hand.t + hand.r * (GRIP + a * (MEASURE_HANDLE + MEASURE_CUP[0]));
+            let opening = hand.r * Vec3::Y;
+            let pour = ((0.45 - opening.y) / 0.25).clamp(0.0, 1.0);
+            let lip = cup + opening * (MEASURE_CUP[1] * 0.5) - Vec3::Y * 0.01;
+            let length = 0.16 * pour;
+            let (at, _) = animator_world(
+                owner,
+                Xf::from_tr(lip - Vec3::Y * length * 0.5, Quat::IDENTITY),
+            );
+            return Some((at, Quat::IDENTITY, Vec3::new(1.0, length.max(0.0001), 1.0)));
         }
         PartKind::Ball(k) => {
             // In the animator's model space, where the hands' path is.

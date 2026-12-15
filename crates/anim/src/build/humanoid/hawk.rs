@@ -35,7 +35,7 @@ pub const PIE_HELD: (f32, f32) = (0.95, 2.85);
 pub const MEASURE_HELD: (f32, f32) = (0.55, 3.9);
 /// The mouth of the buyer's jug the milk goes into: stood on an upturned crate (0.5 m) before
 /// the hawker, a little to its left.
-pub const MILK_INTO: Vec3 = Vec3::new(-0.18, 0.62, -0.8);
+pub const MILK_INTO: Vec3 = Vec3::new(-0.12, 0.62, -0.62);
 
 /// The trunk and head alone, and with the right arm.
 static TRUNK: [&str; 4] = ["spine", "chest", "neck", "head"];
@@ -203,13 +203,13 @@ fn serve_pies(s: &Skeleton) -> AnimationClip {
         // Held out to the buyer.
         hand(
             2.2,
-            Vec3::new(0.13, 1.13, -0.64),
+            Vec3::new(0.12, 1.4, -0.66),
             Vec3::new(-0.05, 0.05, -1.0),
             Vec3::Y,
         ),
         hand(
             WARE_HANDED + 0.15,
-            Vec3::new(0.13, 1.13, -0.66),
+            Vec3::new(0.12, 1.4, -0.68),
             Vec3::new(-0.05, 0.05, -1.0),
             Vec3::Y,
         ),
@@ -266,17 +266,18 @@ fn serve_pies(s: &Skeleton) -> AnimationClip {
 fn by_the_pails(at: f32) -> Key {
     Key {
         at,
-        hips: Vec3::new(0.0, 0.6, 0.12),
+        hips: Vec3::new(0.0, 0.6, 0.16),
         pitch: -28.0,
         spine: [-8.0, -6.0, 4.0, -6.0],
         leg: [[85.0, 14.0, 112.0, 0.0]; 2],
+        // Feet together between the pails, the knees ahead, not out over them.
         plant: [
             None,
             None,
-            Some(Vec3::new(-0.16, 0.08, 0.0)),
-            Some(Vec3::new(0.16, 0.08, 0.0)),
+            Some(Vec3::new(-0.11, 0.08, -0.02)),
+            Some(Vec3::new(0.11, 0.08, -0.02)),
         ],
-        knee: [Vec3::new(-0.6, 0.0, -0.8), Vec3::new(0.6, 0.0, -0.8)],
+        knee: [Vec3::new(-0.2, 0.0, -1.0), Vec3::new(0.2, 0.0, -1.0)],
         ..Key::STAND
     }
 }
@@ -285,9 +286,9 @@ fn by_the_pails(at: f32) -> Key {
 fn leaning_out(at: f32) -> Key {
     Key {
         at,
-        hips: Key::STAND.hips + Vec3::new(0.0, -0.05, 0.1),
-        pitch: -26.0,
-        spine: [-12.0, -8.0, 4.0, -6.0],
+        hips: Key::STAND.hips + Vec3::new(0.0, -0.12, 0.14),
+        pitch: -32.0,
+        spine: [-16.0, -10.0, 4.0, -4.0],
         plant: [
             None,
             None,
@@ -314,7 +315,8 @@ fn serve_milk(s: &Skeleton) -> AnimationClip {
     };
     // Carried level (the cup up), thumb ahead.
     let level = |t: f32, p: Vec3| grip_r(t, p, Vec3::new(-0.1, 0.0, -1.0), Vec3::NEG_X);
-    let over = MILK_INTO + Vec3::new(0.06, 0.3, 0.16);
+    // The fist back up the handle from over the jug's mouth, so the cup at its end is over it.
+    let over = MILK_INTO + Vec3::new(0.04, 0.1, 0.28);
     let right = vec![
         at(0.0, REST_R),
         dip(0.6, 0.04),
@@ -427,6 +429,6 @@ mod tests {
         assert!(r.y < 0.6 && r.x > 0.15, "dipping at {r}");
         let p = posed(&s, &clip(&s, SERVE_CLIPS[1]), WARE_HANDED);
         let r = fist(&p, "hand_r");
-        assert!(r.z < -0.5, "pouring at {r}");
+        assert!(r.z < -0.28 && r.y > 0.6 && r.y < 0.8, "pouring at {r}");
     }
 }

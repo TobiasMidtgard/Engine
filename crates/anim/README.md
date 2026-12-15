@@ -690,6 +690,19 @@ compresses and stretches.
   (`Tool::Broom`, `Cloth`, `Axe`, `Logs`); the block, woodpile and pieces on the ground
   the game's. `generated_shots yardwork <rocketbox dir>` films a house front (`YARD_OFF`,
   `YARD_FILM`).
+- **Street hawkers (`hawk.rs`, `build/humanoid/hawk.rs`).** `cry_wares` draws a breath,
+  throws the head back and shouts the cry in two breaths (the face's `shout`, event `cry` at
+  `CRY_AT`, `CRY_SECS`), the right hand cupped at the mouth, or with the hands full (a load,
+  the pails, `carry_water`) the head and chest alone. `serve_wares` serves a buyer standing
+  `BUYER_AHEAD` ahead over `SERVE_SECS`, the ware in the buyer's hands at `WARE_HANDED`
+  (event `ware_handed`): holding a crate (`carry_load` with `carry_crate`) the right hand
+  takes a pie off it and holds it out on the palm, the left keeping the crate; otherwise, the
+  pails set down at the sides, a squat to dip a tin measure in the right one, up, a lean to
+  the buyer's jug (its mouth at `MILK_INTO`, on an upturned crate) and the milk poured. The
+  game's `pie_crate` shows pies on the crate. The pie and the measure are this crate's
+  (`Tool::PieCrate`, `Tool::Measure`, while `holding_pie` and `holding_measure`); the jug
+  and the pails on the ground the game's. `generated_shots hawkers <rocketbox dir>` films a
+  street with a pie-man and a milk-woman (`HAWK_OFF`, `HAWK_ONLY`, `HAWK_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

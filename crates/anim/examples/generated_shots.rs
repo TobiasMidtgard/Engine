@@ -5744,7 +5744,7 @@ fn hawkers(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
             )
         })
         .collect();
-    let buyer_b_at = milk_world(Vec3::new(0.3, 0.0, -1.25));
+    let buyer_b_at = milk_world(Vec3::new(0.45, 0.0, -1.15));
     let buyer_b_from = DVec3::new(7.0, 0.0, 5.0);
     let buyer_b = spawn(&mut s, 2, buyer_b_from, facing(buyer_b_from, buyer_b_at));
 
@@ -5786,8 +5786,8 @@ fn hawkers(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
         milk_world(Vec3::new(0.0, 1.4, 0.0)),
     );
     let milk_view = (
-        milk_world(Vec3::new(2.4, 1.3, -1.2)),
-        milk_world(Vec3::new(-0.1, 0.8, -0.5)),
+        milk_world(Vec3::new(-1.7, 1.35, -2.1)),
+        milk_world(Vec3::new(-0.05, 0.75, -0.4)),
     );
     let stills: Vec<(&str, f64)> = vec![
         ("street", 4.2),
@@ -5796,7 +5796,9 @@ fn hawkers(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
         ("pie_up", serve_pie + 1.5),
         ("pie_out", serve_pie + WARE_HANDED as f64),
         ("dip", serve_milk + 1.1),
+        ("measure_up", serve_milk + 2.0),
         ("pour", serve_milk + WARE_HANDED as f64 + 0.15),
+        ("pour_side", serve_milk + WARE_HANDED as f64 + 0.15),
     ];
     let walk = |t: f64, (a, b): (f64, f64), from: DVec3, to: DVec3| -> (DVec3, f32) {
         let u = ((t - a) / (b - a)).clamp(0.0, 1.0);
@@ -5917,7 +5919,11 @@ fn hawkers(models: &std::path::Path, out: &std::path::Path, width: u32, height: 
                 "cry_laden" => cry_view,
                 "cry" => milk_cry_view,
                 "pie_up" | "pie_out" => pie_view,
-                "dip" | "pour" => milk_view,
+                "dip" | "measure_up" | "pour" => milk_view,
+                "pour_side" => (
+                    milk_world(Vec3::new(-2.3, 0.95, -0.45)),
+                    milk_world(Vec3::new(0.0, 0.75, -0.45)),
+                ),
                 _ => wide,
             };
             let narrow = (16.0 / 9.0 * height as f64 / width as f64)
