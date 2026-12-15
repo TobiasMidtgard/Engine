@@ -139,6 +139,9 @@ struct Route {
 #[derive(Debug, Clone, Copy)]
 struct Plan {
     sprint: bool,
+    /// Crouch held all the way (the way down from a roof): no jump where stopped, and done
+    /// on the ground below.
+    crouch: bool,
     /// A jump at the start (into a zip line); else a jump wherever stopped.
     jump: bool,
     /// Done this far from the start, m, or after this long, s.
@@ -271,6 +274,7 @@ struct Pad {
     stick: Vec3,
     jump: bool,
     sprint: bool,
+    crouch: bool,
 }
 
 fn walk(stick: Vec3) -> Pad {
@@ -284,7 +288,7 @@ fn run(stick: Vec3) -> Pad {
     Pad {
         stick,
         sprint: true,
-        jump: false,
+        ..Default::default()
     }
 }
 
@@ -386,6 +390,7 @@ fn mast_zip(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
                 stick: along,
                 jump: p.secs < 0.05,
                 sprint: false,
+                crouch: false,
             }
         }
         // Down it, and on where it lets go.
@@ -440,6 +445,7 @@ fn mast_rope(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
                 stick: along,
                 jump: true,
                 sprint: false,
+                crouch: false,
             }
         }
         // Along it to the far nest.
@@ -512,6 +518,7 @@ fn scaffold(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
                 stick: if caught { Vec3::ZERO } else { wall },
                 sprint: !caught,
                 jump: local.z < 4.6 && local.y < 0.6 && m.grounded,
+                crouch: false,
             }
         }
         // Along the planks to the corner pole; a hop at it.
@@ -530,6 +537,7 @@ fn scaffold(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
                 stick: toward(feet, pole) * if near { 1.0 } else { 0.6 },
                 jump: near && m.grounded && p.secs > 0.3,
                 sprint: false,
+                crouch: false,
             }
         }
         // Up the pole (round it to the open side, under the next lift) until that lift is
@@ -551,6 +559,7 @@ fn scaffold(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
                 },
                 sprint: true,
                 jump: false,
+                crouch: false,
             }
         }
         // Step off onto the planks.
@@ -566,6 +575,7 @@ fn scaffold(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
                 stick: onto,
                 jump: m.pole.is_some() && p.secs > 0.05 && p.secs < 0.1,
                 sprint: false,
+                crouch: false,
             }
         }
         // On the top lift: to its middle, and look out.
@@ -856,11 +866,12 @@ fn line_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
                 p.next();
                 return walk(r.facing);
             }
-            if !plan.jump && p.hold < -0.3 && p.still > 0.33 {
+            if !plan.jump && !plan.crouch && p.hold < -0.3 && p.still > 0.33 {
                 p.hold = 0.2;
                 p.still = 0.0;
             }
-            if level(feet, r.start) > plan.far || p.secs > plan.secs {
+            let landed = plan.crouch && m.grounded && p.high < -4.0;
+            if level(feet, r.start) > plan.far || p.secs > plan.secs || landed {
                 p.done = true;
             }
             Pad {
@@ -871,6 +882,7 @@ fn line_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
                     p.hold > 0.0
                 },
                 sprint: plan.sprint,
+                crouch: plan.crouch,
             }
         }
         // Down a zip line, and put down where it ends.
@@ -1022,6 +1034,7 @@ const CLIPS: &[Clip] = &[
                 Vec3::new(-4.2, 0.0, -30.2),
                 Plan {
                     sprint: false,
+                    crouch: false,
                     jump: true,
                     far: 60.0,
                     secs: 6.0,
@@ -1044,6 +1057,7 @@ const CLIPS: &[Clip] = &[
                 Vec3::new(11.8, 0.0, -10.4),
                 Plan {
                     sprint: false,
+                    crouch: false,
                     jump: false,
                     far: 15.3,
                     secs: 10.0,
@@ -1066,6 +1080,7 @@ const CLIPS: &[Clip] = &[
                 Vec3::new(-6.1, 0.0, 1.3),
                 Plan {
                     sprint: true,
+                    crouch: false,
                     jump: false,
                     far: 7.5,
                     secs: 6.0,
@@ -1076,6 +1091,79 @@ const CLIPS: &[Clip] = &[
         camera: |r, p| Cam {
             along: Some(r.facing),
             ..cam(6.5, 3.0, (2.2 - p.high * 0.3).max(0.6), 0.6)
+        },
+    },
+    // Down from a roof with crouch held: over the eaves by the hands, in under them, down
+    // the wall and off (a house of the harbour quarter, seen from the street).
+    Clip {
+        name: "roof_down",
+        secs: 9.0,
+        route: |_, _| {
+            line_route(
+                DVec3::new(-92.0, 10.45, -21.0),
+                Vec3::NEG_Z,
+                Plan {
+                    sprint: false,
+                    crouch: true,
+                    jump: false,
+                    far: 12.0,
+                    secs: 7.0,
+                },
+            )
+        },
+        script: line_run,
+        camera: |r, _| Cam {
+            along: Some(r.facing),
+            eye: Some(DVec3::new(-97.2, 4.6, -27.6)),
+            ..cam(6.0, 3.0, 2.0, 0.3)
+        },
+    },
+    // The same down a roof with a moulding across it, a skirt and eaves (the row house).
+    Clip {
+        name: "roof_down_row",
+        secs: 9.5,
+        route: |_, _| {
+            line_route(
+                DVec3::new(-87.0, 9.05, -11.0),
+                Vec3::NEG_Z,
+                Plan {
+                    sprint: false,
+                    crouch: true,
+                    jump: false,
+                    far: 12.0,
+                    secs: 7.5,
+                },
+            )
+        },
+        script: line_run,
+        camera: |r, _| Cam {
+            along: Some(r.facing),
+            eye: Some(DVec3::new(-90.6, 4.2, -18.2)),
+            ..cam(6.0, 3.0, 2.0, 0.3)
+        },
+    },
+    // A sprint east along the harbour row: the verge of a roof that meets another's side,
+    // a step too tall for the feet, taken in the stride.
+    Clip {
+        name: "roof_stride",
+        secs: 9.5,
+        route: |_, _| {
+            line_route(
+                DVec3::new(-112.7, 8.7, -10.05),
+                Vec3::X,
+                Plan {
+                    sprint: true,
+                    crouch: false,
+                    jump: false,
+                    far: 36.0,
+                    secs: 8.0,
+                },
+            )
+        },
+        script: line_run,
+        camera: |r, _| Cam {
+            along: Some(r.facing),
+            ..cam(7.5, 3.6, 2.8, 0.5)
         },
     },
 ];
@@ -1273,6 +1361,7 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
         intent.direction = pad.stick;
         intent.jump = pad.jump;
         intent.sprint = pad.sprint;
+        intent.crouch = pad.crouch;
     }
     // The camera: behind the way the pilot goes (eased, so a turn swings it round slowly).
     let going = flat(mover.velocity);
