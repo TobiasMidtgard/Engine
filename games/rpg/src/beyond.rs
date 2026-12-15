@@ -31,16 +31,19 @@ use engine_rpg::stats::{Being, Progress};
 use engine_rpg::{RpgEvent, RpgRecords, Skills};
 use engine_ui::color::Color;
 use engine_ui::el::El;
+use engine_ui::gilt;
+use engine_ui::gilt::blocks::{self, Moment};
 use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::Screen;
 use engine_ui::screens::{self, ScreenRegistry};
-use engine_ui::style::{Align, Justify, Pick, Position};
+use engine_ui::style::{Align, Justify};
+use engine_ui::text::BOOK_FONT;
 use engine_ui::toast::{self, ToastKind};
 use engine_ui::widgets;
 use serde_json::{Value, json};
 
 use crate::flow::hero;
-use crate::standing::{display, heading, line, small};
+use crate::standing::{display, line, small};
 
 /// The moment's card, and the Beyond screen (U).
 pub const CARD: &str = "rpg_beyond_moment";
@@ -650,6 +653,10 @@ fn cards(world: &mut World) {
     let enter = world
         .get_resource::<ButtonInput<KeyCode>>()
         .is_some_and(|k| k.just_pressed(KeyCode::Enter));
+    // One card at a time: wait while a title's revelation is up.
+    let title_up = world
+        .get_resource::<crate::titles::Reveals>()
+        .is_some_and(|r| r.showing());
     let Some(mut c) = world.get_resource_mut::<Cards>() else {
         return;
     };
@@ -664,7 +671,7 @@ fn cards(world: &mut World) {
         }
         None => false,
     };
-    let next = c.queue.pop_front();
+    let next = if title_up { None } else { c.queue.pop_front() };
     let any = next.is_some();
     if let Some(n) = next {
         c.showing = Some((n, CARD_S));
@@ -688,28 +695,6 @@ pub fn quiet(world: &mut World) {
     }
 }
 
-/// The old value with a stroke through it, an arrow, the new one.
-fn struck_row(was: &str, now: &str, c: Color) -> El {
-    let old = El::new()
-        .with_style(|s| s.pick(Pick::Ignore))
-        .child(display(was.to_string(), 40.0, Colors::text_faint()))
-        .child(El::new().with_style(move |s| {
-            s.position(Position::Absolute)
-                .left(-6.0)
-                .right(-6.0)
-                .top(26.0)
-                .height(3.0)
-                .background(c)
-                .pick(Pick::Ignore)
-        }));
-    El::new()
-        .class("row")
-        .with_style(|s| s.gap(22.0).align_items(Align::Center).pick(Pick::Ignore))
-        .child(old)
-        .child(display("→", 34.0, Colors::text_dim()))
-        .child(display(now.to_string(), 46.0, c))
-}
-
 fn card_content(world: &World) -> El {
     let showing = world
         .get_resource::<Cards>()
@@ -718,47 +703,16 @@ fn card_content(world: &World) -> El {
         return El::new();
     };
     let colour = to_colour(c.colour);
-    let mut body = El::new()
-        .class("col")
-        .with_style(|s| {
-            s.width(1100.0)
-                .padding([26.0, 40.0])
-                .gap(8.0)
-                .align_items(Align::Center)
-                .background(Color::hexa(0x0a0806cc))
-                .pick(Pick::Ignore)
-        })
-        .child(heading(&c.kicker))
-        .child(display(c.title.clone(), 60.0, Colors::accent_light()))
-        .child(meridian::divider(520.0));
-    if let Some((was, now)) = &c.struck {
-        body = body.child(struck_row(was, now, colour));
-    }
-    for (i, l) in c.lines.iter().enumerate() {
-        body = body.child(
-            El::new()
-                .with_style(|s| s.max_width(980.0).pick(Pick::Ignore))
-                .child(small(
-                    l.clone(),
-                    if i == 0 { 20.0 } else { 17.0 },
-                    if i == 0 {
-                        Colors::text()
-                    } else {
-                        Colors::text_dim()
-                    },
-                )),
-        );
-    }
-    El::new()
-        .with_style(|s| {
-            s.fill_parent()
-                .column()
-                .justify(Justify::Start)
-                .align_items(Align::Center)
-                .padding([130.0, 0.0, 0.0, 0.0])
-                .pick(Pick::Ignore)
-        })
-        .child(body)
+    blocks::moment(&Moment {
+        kicker: &c.kicker,
+        name: &c.title,
+        struck: c
+            .struck
+            .as_ref()
+            .map(|(was, now)| (was.as_str(), now.as_str(), colour)),
+        lines: &c.lines,
+        ..Default::default()
+    })
 }
 
 fn build_card(world: &mut World, _args: &Value) -> Result<Entity, String> {
@@ -782,8 +736,27 @@ fn build_card(world: &mut World, _args: &Value) -> Result<Entity, String> {
 fn plate(title: &str, width: f32) -> El {
     meridian::plate()
         .class("col")
-        .with_style(move |s| s.width(width).padding([18.0, 22.0]).gap(6.0))
-        .child(heading(title))
+        .with_style(move |s| s.width(width).padding([18.0, 26.0]).gap(6.0))
+        .child(
+            El::new()
+                .class("row")
+                .with_style(|s| {
+                    s.gap(10.0)
+                        .align_items(Align::Center)
+                        .margin([0.0, 0.0, 4.0, 0.0])
+                })
+                .child(blocks::mark(2, 14.0))
+                .child(
+                    El::text(title.to_uppercase())
+                        .text_style(|t| t.nowrap().caps(0.28).shadow())
+                        .with_style(|s| {
+                            s.font_size(15.0)
+                                .font_family(BOOK_FONT)
+                                .color(gilt::gold_light())
+                        })
+                        .pick_ignore(),
+                ),
+        )
 }
 
 /// What ails the body (`engine_rpg::afflictions`), when anything does: each sickness shown
@@ -857,7 +830,11 @@ fn screen_content(world: &mut World) -> El {
     match r.roads.get(&b.road) {
         Some(road) if being != Being::Human => {
             road_plate = road_plate
-                .child(display(road.gift.clone(), 30.0, to_colour(road.colour)))
+                .child(display(
+                    road.gift.clone(),
+                    30.0,
+                    to_colour(road.colour).lerp(Color::WHITE, 0.35),
+                ))
                 .child(small(
                     format!("By {}", lower_first(&road.name)),
                     15.0,
@@ -896,7 +873,11 @@ fn screen_content(world: &mut World) -> El {
         Some(d) if being == Being::Ascendant => {
             let late = level >= ascension::LATE_AT;
             domain_plate = domain_plate
-                .child(display(d.name.clone(), 30.0, to_colour(d.colour)))
+                .child(display(
+                    d.name.clone(),
+                    30.0,
+                    to_colour(d.colour).lerp(Color::WHITE, 0.35),
+                ))
                 .child(small(
                     format!("Claimed as a {}", b.claim),
                     15.0,
@@ -985,20 +966,30 @@ fn screen_content(world: &mut World) -> El {
         );
     }
     let resist = (b.bonus("resist_all") * 100.0).round();
+    let resist_line = if resist > 0.0 {
+        format!("Fire, cold and magic: {resist}% less")
+    } else {
+        "Everything you can do still has a believable explanation.".into()
+    };
     let header = El::new()
         .class("col")
-        .with_style(|s| s.gap(4.0).align_items(Align::Center))
-        .child(display("Beyond the limit", 44.0, Colors::accent_light()))
-        .child(small(state, 17.0, Colors::text()))
-        .child(small(
-            if resist > 0.0 {
-                format!("Fire, cold and magic: {resist}% less")
-            } else {
-                "Everything you can do still has a believable explanation.".into()
-            },
-            14.0,
-            Colors::text_dim(),
-        ));
+        .with_style(|s| s.gap(2.0).align_items(Align::Center))
+        .child(blocks::crest(
+            "Past the human limit",
+            "Beyond",
+            54.0,
+            &state,
+        ))
+        .child(
+            El::text(resist_line)
+                .text_style(|t| t.italic().nowrap().shadow())
+                .with_style(|s| {
+                    s.font_size(16.0)
+                        .font_family(BOOK_FONT)
+                        .color(gilt::tan().with_alpha(0.8))
+                })
+                .pick_ignore(),
+        );
     El::new()
         .with_style(|s| {
             s.fill_parent()

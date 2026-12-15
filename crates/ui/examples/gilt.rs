@@ -323,6 +323,7 @@ fn main() {
             portrait: "portrait:hood",
             level: "Lv. {rpg.level}",
             name: "{rpg.name}",
+            epithet: "Light Fingers",
             bars: [
                 Vital {
                     bind: "rpg.health",

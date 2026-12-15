@@ -49,6 +49,7 @@ fn who() -> El {
         portrait: "portrait:hood",
         level: "Lv. {rpg.level}",
         name: "{rpg.name}",
+        epithet: "{rpg.epithet}",
         bars: [
             Vital {
                 bind: "rpg.health",
@@ -282,6 +283,16 @@ pub fn update(world: &mut World) {
                 .and_then(|r| r.origins.get(&id).map(|o| o.name.clone()))
         })
         .unwrap_or_default();
+    // The newest worn title after the name, in italic gold.
+    let epithet = crate::flow::hero(world)
+        .and_then(|h| world.get::<engine_rpg::titles::Titles>(h))
+        .and_then(|t| t.worn.last().cloned())
+        .and_then(|id| {
+            world
+                .get_resource::<engine_rpg::RpgRecords>()
+                .and_then(|r| r.titles.get(&id).map(|d| d.name.clone()))
+        })
+        .unwrap_or_default();
     {
         let mut d = world.resource_mut::<UiData>();
         let xp = (frac * 100.0).round();
@@ -305,6 +316,7 @@ pub fn update(world: &mut World) {
             ("game.build", String::new()),
             ("player.title", origin),
             ("player.portrait", "portrait:hood".to_string()),
+            ("rpg.epithet", epithet),
         ] {
             if d.get_str(k) != Some(v.as_str()) {
                 d.set(k, v);

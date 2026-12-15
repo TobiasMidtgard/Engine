@@ -91,6 +91,8 @@ pub struct Vitals<'a> {
     /// The level's and the name's words (`Lv. {rpg.level}`, `{rpg.name}`).
     pub level: &'a str,
     pub name: &'a str,
+    /// Words after the name in italic (a worn title, `{rpg.epithet}`), or empty.
+    pub epithet: &'a str,
     /// Health, magic, stamina.
     pub bars: [Vital<'a>; 3],
     /// The statuses under the bars: (id, gilt picture). A game lights them
@@ -156,7 +158,20 @@ pub fn vitals(v: &Vitals) -> El {
                     .pick(Pick::Ignore)
             })
             .child(words(v.level, 27.0, bright()))
-            .child(words(v.name, 27.0, bright())),
+            .child(words(v.name, 27.0, bright()))
+            .child(if v.epithet.is_empty() {
+                El::new()
+            } else {
+                El::text(v.epithet)
+                    .text_style(|t| t.nowrap().italic().shadow())
+                    .with_style(|s| {
+                        s.font_size(21.0)
+                            .font_family(BOOK_FONT)
+                            .color(gold_light())
+                            .margin([0.0, 0.0, 2.0, 0.0])
+                    })
+                    .pick_ignore()
+            }),
     )
     .child(statuses)
     .child(
@@ -252,6 +267,240 @@ pub fn mount(id: &str, prefix: &str) -> El {
                 .top(38.0)
                 .size(92.0, 22.0)
         }))
+}
+
+/// A screen's head, centred: the kicker in spaced gold capitals, the name in the title face,
+/// the flourish, and a note in italic under it (empty: none).
+pub fn crest(kicker: &str, name: &str, size: f32, note: &str) -> El {
+    let mut col = El::new()
+        .class("col")
+        .with_style(|s| s.align_items(Align::Center).gap(0.0).pick(Pick::Ignore));
+    if !kicker.is_empty() {
+        col = col.child(
+            El::text(kicker.to_uppercase())
+                .text_style(|t| t.nowrap().caps(0.32).shadow())
+                .with_style(|s| {
+                    s.font_size(14.0)
+                        .font_family(BOOK_FONT)
+                        .color(gold_light())
+                        .margin([0.0, 0.0, 2.0, 0.0])
+                })
+                .pick_ignore(),
+        );
+    }
+    col = col
+        .child(
+            El::text(name)
+                .text_style(|t| t.bold().nowrap().shadow())
+                .with_style(move |s| {
+                    s.font_size(size)
+                        .font_family(crate::text::TITLE_FONT)
+                        .color(Color::hex(0xf2e2b6))
+                })
+                .pick_ignore(),
+        )
+        .child(
+            El::icon("gilt_flourish")
+                .with_style(move |s| s.size(size * 6.0, size * 0.75))
+                .pick_ignore(),
+        );
+    if !note.is_empty() {
+        col = col.child(
+            El::text(note)
+                .text_style(|t| t.italic().nowrap().shadow())
+                .with_style(|s| {
+                    s.font_size(18.0)
+                        .font_family(BOOK_FONT)
+                        .color(tan())
+                        .margin([2.0, 0.0, 0.0, 0.0])
+                })
+                .pick_ignore(),
+        );
+    }
+    col
+}
+
+/// A small gold diamond mark: lit (worn, chosen), plain (had), or dim (not yet).
+pub fn mark(state: u8, size: f32) -> El {
+    painted(
+        "gilt_diamond",
+        "GiltDiamond",
+        &GiltDiamond {
+            icon: String::new(),
+            lit: state >= 2,
+            tint: None,
+        },
+    )
+    .with_style(move |s| {
+        s.size(size, size)
+            .opacity(if state == 0 { 0.4 } else { 1.0 })
+    })
+}
+
+/// What [`moment`] shows.
+#[derive(Debug, Clone, Default)]
+pub struct Moment<'a> {
+    /// The small gold word above (`A name the world gives you`).
+    pub kicker: &'a str,
+    /// The name across the screen.
+    pub name: &'a str,
+    /// The name's colour (`None`: pale gold).
+    pub name_color: Option<Color>,
+    /// A change: the old value struck through in its colour, a diamond, the new one.
+    pub struck: Option<(&'a str, &'a str, Color)>,
+    /// Lines under it: the first plain and bright, the rest in italic.
+    pub lines: &'a [String],
+    /// A faint line at the foot.
+    pub foot: &'a str,
+}
+
+/// A moment across the top of the screen (a title earned, a breakthrough, an Awakening): a
+/// wide band of smoke, the kicker in spaced gold capitals, the name in the title face, the
+/// flourish, an old value struck through to the new, the lines in the book face.
+pub fn moment(m: &Moment) -> El {
+    let mut col = El::new()
+        .class("col")
+        .with_style(|s| {
+            s.width(1100.0)
+                .align_items(Align::Center)
+                .gap(0.0)
+                .padding([30.0, 0.0, 34.0, 0.0])
+                .pick(Pick::Ignore)
+        })
+        .child(
+            painted("gilt_smoke", "GiltSmoke", &GiltSmoke::new(0, 0.78, 0)).with_style(|s| {
+                s.position(Position::Absolute)
+                    .left(-90.0)
+                    .right(-90.0)
+                    .top(-40.0)
+                    .bottom(-40.0)
+            }),
+        )
+        .child(
+            El::text(m.kicker.to_uppercase())
+                .text_style(|t| t.nowrap().caps(0.32).shadow())
+                .with_style(|s| {
+                    s.font_size(16.0)
+                        .font_family(BOOK_FONT)
+                        .color(gold_light())
+                        .margin([0.0, 0.0, 4.0, 0.0])
+                })
+                .pick_ignore(),
+        );
+    let name_color = m.name_color.unwrap_or(Color::hex(0xf2e2b6));
+    col = col
+        .child(
+            El::text(m.name)
+                .text_style(|t| t.bold().nowrap().shadow())
+                .with_style(move |s| {
+                    s.font_size(70.0)
+                        .font_family(crate::text::TITLE_FONT)
+                        .color(name_color)
+                })
+                .pick_ignore(),
+        )
+        .child(
+            El::icon("gilt_flourish")
+                .with_style(|s| s.size(440.0, 55.0).margin([0.0, 0.0, 6.0, 0.0]))
+                .pick_ignore(),
+        );
+    if let Some((was, now, c)) = m.struck {
+        let old = El::new()
+            .with_style(|s| s.pick(Pick::Ignore))
+            .child(
+                El::text(was)
+                    .text_style(|t| t.bold().nowrap().shadow())
+                    .with_style(|s| {
+                        s.font_size(42.0)
+                            .font_family(crate::text::TITLE_FONT)
+                            .color(tan().with_alpha(0.7))
+                    })
+                    .pick_ignore(),
+            )
+            .child(El::new().with_style(move |s| {
+                s.position(Position::Absolute)
+                    .left(-8.0)
+                    .right(-8.0)
+                    .top(27.0)
+                    .height(3.0)
+                    .background(c)
+                    .pick(Pick::Ignore)
+            }));
+        col = col.child(
+            El::new()
+                .class("row")
+                .with_style(|s| {
+                    s.gap(26.0)
+                        .align_items(Align::Center)
+                        .margin([0.0, 0.0, 8.0, 0.0])
+                        .pick(Pick::Ignore)
+                })
+                .child(old)
+                .child(
+                    painted(
+                        "gilt_diamond",
+                        "GiltDiamond",
+                        &GiltDiamond {
+                            icon: String::new(),
+                            lit: true,
+                            tint: None,
+                        },
+                    )
+                    .with_style(|s| s.size(20.0, 20.0)),
+                )
+                .child(
+                    El::text(now)
+                        .text_style(|t| t.bold().nowrap().shadow())
+                        .with_style(move |s| {
+                            s.font_size(54.0)
+                                .font_family(crate::text::TITLE_FONT)
+                                .color(c.lerp(Color::WHITE, 0.25))
+                        })
+                        .pick_ignore(),
+                ),
+        );
+    }
+    for (i, l) in m.lines.iter().enumerate() {
+        let first = i == 0;
+        col = col.child(
+            El::text(l.clone())
+                .text_style(move |t| {
+                    let t = t.center().shadow();
+                    if first { t } else { t.italic() }
+                })
+                .with_style(move |s| {
+                    s.font_size(if first { 23.0 } else { 19.0 })
+                        .font_family(BOOK_FONT)
+                        .color(if first { bright() } else { tan() })
+                        .max_width(1000.0)
+                        .margin([if first { 2.0 } else { 6.0 }, 0.0, 0.0, 0.0])
+                })
+                .pick_ignore(),
+        );
+    }
+    if !m.foot.is_empty() {
+        col = col.child(
+            El::text(m.foot)
+                .text_style(|t| t.italic().nowrap().shadow())
+                .with_style(|s| {
+                    s.font_size(16.0)
+                        .font_family(BOOK_FONT)
+                        .color(tan().with_alpha(0.75))
+                        .margin([12.0, 0.0, 0.0, 0.0])
+                })
+                .pick_ignore(),
+        );
+    }
+    El::new()
+        .with_style(|s| {
+            s.fill_parent()
+                .column()
+                .justify(Justify::Start)
+                .align_items(Align::Center)
+                .padding([200.0, 0.0, 0.0, 0.0])
+                .pick(Pick::Ignore)
+        })
+        .child(col)
 }
 
 /// Top middle: the heading as a gold line on smoke (`id` on the painted element).

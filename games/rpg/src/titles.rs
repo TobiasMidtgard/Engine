@@ -15,18 +15,22 @@ use engine::prelude::*;
 use engine::world::{LineKind, SpokenLine};
 use engine_rpg::RpgRecords;
 use engine_rpg::titles::{self, Deeds, TitleDef, TitleEarned, Titles};
+use engine_ui::color::Color;
 use engine_ui::el::El;
+use engine_ui::gilt;
+use engine_ui::gilt::blocks::{self, Moment};
 use engine_ui::input::UiEvent;
-use engine_ui::kit::meridian::{self, Colors};
+use engine_ui::kit::meridian;
 use engine_ui::node::Screen;
 use engine_ui::screens::{self, ScreenRegistry};
-use engine_ui::style::{Align, Justify, Pick};
+use engine_ui::style::{Align, Pick};
+use engine_ui::text::BOOK_FONT;
 use engine_ui::widgets;
 use serde_json::{Value, json};
 
 use crate::Phase;
 use crate::flow::hero;
-use crate::standing::{display, heading, line, small};
+use crate::standing::{heading, small};
 
 /// The titles screen.
 pub const SCREEN: &str = "rpg_titles";
@@ -43,6 +47,13 @@ const REACTS: usize = 2;
 pub struct Reveals {
     queue: VecDeque<TitleEarned>,
     showing: Option<(TitleEarned, f32)>,
+}
+
+impl Reveals {
+    /// A revelation is on the screen.
+    pub fn showing(&self) -> bool {
+        self.showing.is_some()
+    }
 }
 
 fn records(world: &World) -> Option<&RpgRecords> {
@@ -79,6 +90,11 @@ fn reveal(world: &mut World) {
     let enter = world
         .get_resource::<ButtonInput<KeyCode>>()
         .is_some_and(|k| k.just_pressed(KeyCode::Enter));
+    // One card at a time: a breakthrough's or Awakening's card (often what earned the title)
+    // goes first, the revelation after it.
+    let card_first = world
+        .get_resource::<crate::beyond::Cards>()
+        .is_some_and(|c| c.showing.is_some() || !c.queue.is_empty());
     let Some(mut r) = world.get_resource_mut::<Reveals>() else {
         return;
     };
@@ -93,7 +109,11 @@ fn reveal(world: &mut World) {
         }
         None => false,
     };
-    let upcoming = r.queue.pop_front();
+    let upcoming = if card_first {
+        None
+    } else {
+        r.queue.pop_front()
+    };
     if let Some(e) = upcoming.clone() {
         r.showing = Some((e, REVEAL_S));
     }
@@ -174,37 +194,17 @@ fn reveal_content(world: &World) -> El {
     } else {
         "Every slot is taken: wear it at a rest (Y)".to_string()
     };
-    El::new()
-        .with_style(|s| {
-            s.fill_parent()
-                .column()
-                .justify(Justify::Start)
-                .align_items(Align::Center)
-                .padding([150.0, 0.0, 0.0, 0.0])
-                .pick(Pick::Ignore)
-        })
-        .child(
-            El::new()
-                .class("col")
-                .with_style(|s| {
-                    s.width(1100.0)
-                        .padding([26.0, 40.0])
-                        .gap(8.0)
-                        .align_items(Align::Center)
-                        .background(engine_ui::color::Color::hexa(0x0a0806c8))
-                        .pick(Pick::Ignore)
-                })
-                .child(heading("A name the world gives you"))
-                .child(display(def.name.clone(), 64.0, Colors::accent_light()))
-                .child(meridian::divider(520.0))
-                .child(small(
-                    format!("For {}", lower_first(&def.earned_by)),
-                    18.0,
-                    Colors::text_dim(),
-                ))
-                .child(line(def.power.clone(), 21.0, Colors::text()))
-                .child(small(worn, 15.0, Colors::text_faint())),
-        )
+    let lines = [
+        def.power.clone(),
+        format!("For {}", lower_first(&def.earned_by)),
+    ];
+    blocks::moment(&Moment {
+        kicker: "A name the world gives you",
+        name: &def.name,
+        lines: &lines,
+        foot: &worn,
+        ..Default::default()
+    })
 }
 
 fn lower_first(s: &str) -> String {
@@ -243,43 +243,80 @@ fn title_row(def: &TitleDef, mine: Option<&Titles>, deeds: Option<&Deeds>, can_s
     let earned = mine.is_some_and(|m| m.has(&def.id));
     let worn = mine.is_some_and(|m| m.wears(&def.id));
     let name_color = if worn {
-        Colors::accent_light()
+        gilt::gold_light()
     } else if earned {
-        Colors::text()
+        gilt::bright()
     } else {
-        Colors::text_faint()
+        gilt::tan().with_alpha(0.62)
     };
     let mut info = El::new()
         .class("col")
-        .with_style(|s| s.gap(2.0).width(300.0))
-        .child(line(def.name.clone(), 19.0, name_color))
+        .with_style(|s| s.gap(1.0).width(262.0))
+        .child(
+            El::text(def.name.clone())
+                .text_style(|t| t.nowrap().shadow())
+                .with_style(move |s| s.font_size(21.0).font_family(BOOK_FONT).color(name_color))
+                .pick_ignore(),
+        )
         .child(small(
             def.power.clone(),
-            13.5,
+            14.0,
             if earned {
-                Colors::text()
+                gilt::ivory()
             } else {
-                Colors::text_dim()
+                gilt::tan().with_alpha(0.8)
             },
         ));
     if !earned {
-        let progress = if def.deed.is_empty() {
-            "A deed of the story".to_string()
+        let (done, count) = if def.deed.is_empty() {
+            (0.0, 0)
         } else {
             let done = deeds
                 .map_or(0.0, |d| d.get(&def.deed))
                 .min(f64::from(def.count));
-            format!("{:.0} of {}", done, def.count)
+            (done, def.count)
         };
-        info = info.child(small(
-            format!("{}  ·  {progress}", def.earned_by),
-            12.5,
-            Colors::text_faint(),
-        ));
+        let progress = if count == 0 {
+            "a deed of the story".to_string()
+        } else {
+            format!("{done:.0} of {count}")
+        };
+        info = info.child(
+            El::text(format!("{}  ·  {progress}", def.earned_by))
+                .text_style(|t| t.italic())
+                .with_style(|s| {
+                    s.font_size(13.5)
+                        .font_family(BOOK_FONT)
+                        .color(gilt::tan().with_alpha(0.62))
+                })
+                .pick_ignore(),
+        );
+        if count > 1 && done > 0.0 {
+            // How far along: a fine gold line on a dark one.
+            let frac = (done / f64::from(count)).clamp(0.0, 1.0) as f32;
+            info = info.child(
+                El::new()
+                    .with_style(|s| {
+                        s.size(200.0, 3.0)
+                            .margin([4.0, 0.0, 0.0, 0.0])
+                            .background(Color::hexa(0x00000099))
+                            .pick(Pick::Ignore)
+                    })
+                    .child(El::new().with_style(move |s| {
+                        s.size(200.0 * frac, 3.0)
+                            .background(gilt::gold())
+                            .pick(Pick::Ignore)
+                    })),
+            );
+        }
     }
     let mut row = El::new()
         .class("row")
-        .with_style(|s| s.gap(10.0).align_items(Align::Center).padding([7.0, 0.0]))
+        .with_style(|s| s.gap(12.0).align_items(Align::Start).padding([8.0, 0.0]))
+        .child(
+            blocks::mark(u8::from(earned) + u8::from(worn), 16.0)
+                .with_style(|s| s.margin([5.0, 0.0, 0.0, 0.0])),
+        )
         .child(info);
     if earned && can_swap {
         let (label, action) = if worn {
@@ -290,11 +327,26 @@ fn title_row(def: &TitleDef, mine: Option<&Titles>, deeds: Option<&Deeds>, can_s
         row = row.child(
             El::new()
                 .class(if worn { "button ghost" } else { "button" })
+                .with_style(|s| s.padding([5.0, 12.0]).margin([2.0, 0.0, 0.0, 0.0]))
                 .on_click(action)
-                .child(El::text(label).pick_ignore()),
+                .child(
+                    El::text(label)
+                        .text_style(|t| t.nowrap())
+                        .with_style(|s| s.font_size(14.0))
+                        .pick_ignore(),
+                ),
         );
     } else if worn {
-        row = row.child(small("Worn", 13.0, Colors::accent_light()));
+        row = row.child(
+            El::text("Worn")
+                .text_style(|t| t.nowrap().italic())
+                .with_style(|s| {
+                    s.font_size(15.0)
+                        .font_family(BOOK_FONT)
+                        .color(gilt::gold_light())
+                })
+                .pick_ignore(),
+        );
     }
     row
 }
@@ -350,23 +402,27 @@ fn content(world: &mut World) -> El {
         .child(
             El::new()
                 .class("col")
-                .with_style(|s| s.gap(12.0))
+                .with_style(|s| s.gap(10.0).align_items(Align::Center))
+                .child(blocks::crest(
+                    "Names the world gives you",
+                    "Titles",
+                    54.0,
+                    &format!(
+                        "Worn {worn_n} of {slots}  ·  earned {earned_n} of {}",
+                        defs.len()
+                    ),
+                ))
                 .child(
-                    El::new()
-                        .class("row")
-                        .with_style(|s| s.gap(16.0).align_items(Align::Center))
-                        .child(display("Titles", 34.0, Colors::text()))
-                        .child(small(
-                            format!(
-                                "Worn {worn_n} of {slots}  ·  earned {earned_n} of {}  ·  \
-                                 names the world gives you for what you have done",
-                                defs.len()
-                            ),
-                            15.0,
-                            Colors::text_dim(),
-                        )),
+                    El::text(note)
+                        .text_style(|t| t.italic().nowrap().shadow())
+                        .with_style(|s| {
+                            s.font_size(16.0)
+                                .font_family(BOOK_FONT)
+                                .color(gilt::tan().with_alpha(0.8))
+                                .margin([0.0, 0.0, 6.0, 0.0])
+                        })
+                        .pick_ignore(),
                 )
-                .child(small(note, 14.0, Colors::text_dim()))
                 .child(columns)
                 .child(
                     El::new()

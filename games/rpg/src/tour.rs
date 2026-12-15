@@ -2943,6 +2943,7 @@ fn steps() -> Vec<Step> {
             enter: |w| {
                 close_menus(w);
                 crate::beyond::quiet(w);
+                crate::titles::quiet(w);
                 to_hour(w, 18.6);
                 at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.4);
                 if let Some(h) = hero(w)
@@ -2983,8 +2984,10 @@ fn steps() -> Vec<Step> {
                     "rpg.name_technique",
                     json!({"name": "Sever the Moment", "kind": "sever_moment"}),
                 );
-                do_soon(w, 2, crate::beyond::quiet);
-                screen_soon(w, 4, crate::beyond::SCREEN);
+                // The Ascension's card comes a few frames after the call: put it away first.
+                do_soon(w, 6, crate::beyond::quiet);
+                do_soon(w, 6, crate::titles::quiet);
+                screen_soon(w, 8, crate::beyond::SCREEN);
             },
             frames: 20,
             check: None,
