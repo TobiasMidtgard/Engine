@@ -763,6 +763,12 @@ impl JunoTrip {
         }
     }
 
+    /// When the coming low point (the Earth flyby or a perijove) is due as the path now goes,
+    /// space clock, once inside that body's sphere of influence.
+    pub fn low_point_due(&self) -> Option<f64> {
+        self.coming.map(|c| c.t)
+    }
+
     /// Seconds since the moment `what` came, at space clock `t`.
     pub fn since(&self, what: &str, t: f64) -> Option<f64> {
         self.marks
@@ -1082,8 +1088,18 @@ fn observe_juno(
     }
 }
 
+/// Holds the time warp down to arrive at this space clock moment (a film's picture) at
+/// real time.
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct WarpTo(pub f64);
+
 /// Drives the time warp toward the next real-time event.
-pub fn warp_juno(time: Res<Time>, mut clock: ResMut<SpaceClock>, q: Query<&JunoTrip>) {
+pub fn warp_juno(
+    time: Res<Time>,
+    mut clock: ResMut<SpaceClock>,
+    q: Query<&JunoTrip>,
+    to: Option<Res<WarpTo>>,
+) {
     let Some(m) = q
         .iter()
         .find(|m| !matches!(m.phase, JunoPhase::Done | JunoPhase::Failed))
@@ -1094,6 +1110,9 @@ pub fn warp_juno(time: Res<Time>, mut clock: ResMut<SpaceClock>, q: Query<&JunoT
     let mut next = m.next_at;
     if let Some(c) = m.coming {
         next = next.min(c.t);
+    }
+    if let Some(to) = to {
+        next = next.min(to.0 + crate::mission::LEAD_S);
     }
     let left = next - crate::mission::LEAD_S - clock.seconds;
     let mut w = 1.0;

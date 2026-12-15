@@ -1919,21 +1919,38 @@ impl JunoSeen<'_> {
         (self.t >= b.ignite).then_some(self.t - b.ignite)
     }
 
-    /// Seconds since the burn `name` ended.
-    fn after_burn(&self, name: &str) -> Option<f64> {
-        let m = self.trip?;
-        let b = m.burns.iter().find(|b| b.name == name)?;
-        Some(self.t - b.cutoff)
+    /// The space clock moment `what` came.
+    fn mark(&self, what: &str) -> Option<f64> {
+        self.since(what).map(|a| self.t - a)
     }
 
-    fn plan(&self) -> Option<rocket_range::juno::JunoPlan> {
-        self.trip.and_then(|m| m.plan)
+    /// When the Earth flyby is due: as the path goes once in Earth's sphere, else the plan's.
+    fn flyby_due(&self) -> Option<f64> {
+        let m = self.trip.filter(|m| m.flyby.is_none())?;
+        m.low_point_due().or(m.plan.map(|p| p.flyby_t))
     }
+
+    /// When perijove 0 is due: as the path goes once in Jupiter's sphere (it comes nearly two
+    /// weeks before the plan's, which holds Juno's date), else the plan's.
+    fn perijove_due(&self) -> Option<f64> {
+        let m = self
+            .trip
+            .filter(|m| m.flyby.is_some() && m.perijoves.is_empty())?;
+        m.low_point_due().or(m.plan.map(|p| p.pj0_t))
+    }
+}
+
+/// When a picture of Juno's trip is taken.
+enum Want {
+    /// Once this holds.
+    If(fn(&JunoSeen) -> bool),
+    /// At this space clock moment, once known: the warp slows to arrive there at real time.
+    At(fn(&JunoSeen) -> Option<f64>),
 }
 
 struct JunoShot {
     name: &'static str,
-    when: fn(&JunoSeen) -> bool,
+    when: Want,
     view: fn(&mut RangeCamera, &mut ViewState),
 }
 
@@ -1942,7 +1959,7 @@ fn juno_shots() -> Vec<JunoShot> {
     vec![
         JunoShot {
             name: "j01_atlas_551_on_the_pad",
-            when: |s| s.g.is_none() && s.frames >= 90,
+            when: Want::If(|s| s.g.is_none() && s.frames >= 90),
             view: |c, v| {
                 chase(c, v, 200.0, 0.0, 0.0);
                 v.fixed_at = Some(TRIP_PAD_EYE);
@@ -1950,7 +1967,7 @@ fn juno_shots() -> Vec<JunoShot> {
         },
         JunoShot {
             name: "j02_liftoff",
-            when: |s| s.flown(4.0),
+            when: Want::If(|s| s.flown(4.0)),
             view: |c, v| {
                 chase(c, v, 200.0, 0.0, 0.0);
                 v.fixed_at = Some(TRIP_PAD_EYE);
@@ -1958,117 +1975,116 @@ fn juno_shots() -> Vec<JunoShot> {
         },
         JunoShot {
             name: "j03_on_five_solids",
-            when: |s| s.flown(35.0),
+            when: Want::If(|s| s.flown(35.0)),
             view: |c, v| chase(c, v, 230.0, 2.0, -0.2),
         },
         JunoShot {
             name: "j04_solids_away",
-            when: |s| s.after("stage 3").is_some_and(|a| a >= 1.5),
+            when: Want::If(|s| s.after("stage 3").is_some_and(|a| a >= 1.5)),
             view: |c, v| chase(c, v, 150.0, 2.6, 0.3),
         },
         JunoShot {
             name: "j05_fairing_away",
-            when: |s| s.after("stage 4").is_some_and(|a| a >= 1.2),
+            when: Want::If(|s| s.after("stage 4").is_some_and(|a| a >= 1.2)),
             view: |c, v| chase(c, v, 40.0, 1.0, 0.25),
         },
         JunoShot {
             name: "j06_centaur_over_earth",
-            when: |s| s.flown(420.0),
+            when: Want::If(|s| s.flown(420.0)),
             view: |c, v| chase(c, v, 45.0, 3.4, 0.45),
         },
         JunoShot {
             name: "j07_parking_orbit",
-            when: |s| s.trip.is_some_and(|m| s.t > m.launch_t + 1_200.0),
+            when: Want::At(|s| s.trip.map(|m| m.launch_t + 1_200.0)),
             view: |c, v| behind(c, v, "Earth", 40.0, 0.4, 0.15),
         },
         JunoShot {
             name: "j08_burn_out_of_earth_orbit",
-            when: |s| s.firing("TMI").is_some_and(|f| f >= 240.0),
+            when: Want::If(|s| s.firing("TMI").is_some_and(|f| f >= 240.0)),
             view: |c, v| chase(c, v, 45.0, 2.5, 0.22),
         },
         JunoShot {
             name: "j09_spacecraft_separation",
-            when: |s| s.since("separation").is_some_and(|a| a >= 25.0),
+            when: Want::At(|s| s.mark("separation").map(|t| t + 25.0)),
             view: |c, v| chase(c, v, 22.0, 1.0, 0.3),
         },
         JunoShot {
             name: "j10_wings_unfolding",
-            when: |s| s.since("solar arrays out").is_some_and(|a| a >= 45.0),
+            when: Want::At(|s| s.mark("solar arrays out").map(|t| t + 45.0)),
             view: |c, v| chase(c, v, 30.0, 0.7, 0.55),
         },
         JunoShot {
             name: "j11_wings_out",
-            when: |s| s.since("solar arrays out").is_some_and(|a| a >= 3_600.0),
+            when: Want::At(|s| s.mark("solar arrays out").map(|t| t + 3_600.0)),
             view: |c, v| behind(c, v, "Earth", 34.0, 0.3, 0.2),
         },
         JunoShot {
             name: "j12_deep_space_burn",
-            when: |s| s.firing("DSM-1").is_some_and(|f| f >= 600.0),
+            when: Want::If(|s| s.firing("DSM-1").is_some_and(|f| f >= 600.0)),
             view: |c, v| chase(c, v, 30.0, 2.4, 0.35),
         },
         JunoShot {
             name: "j13_beyond_mars_orbit",
-            when: |s| s.after_burn("DSM-2").is_some_and(|a| a >= 10.0 * DAY),
+            when: Want::At(|s| {
+                s.trip
+                    .and_then(|m| m.burns.iter().find(|b| b.name == "DSM-2"))
+                    .map(|b| b.cutoff + 10.0 * DAY)
+            }),
             view: |c, v| behind(c, v, "Sun", 30.0, 2.6, 0.3),
         },
         JunoShot {
             name: "j14_earth_ahead",
-            when: |s| s.plan().is_some_and(|p| s.t > p.flyby_t - 10.0 * 3_600.0),
+            when: Want::At(|s| s.flyby_due().map(|t| t - 10.0 * 3_600.0)),
             view: |c, v| behind(c, v, "Earth", 30.0, 0.15, 0.1),
         },
         JunoShot {
             name: "j15_earth_flyby",
-            when: |s| s.plan().is_some_and(|p| s.t > p.flyby_t - 300.0),
+            when: Want::At(|s| s.flyby_due().map(|t| t - 300.0)),
             view: |c, v| behind(c, v, "Earth", 36.0, 0.5, 0.25),
         },
         JunoShot {
             name: "j16_leaving_earth",
-            when: |s| s.plan().is_some_and(|p| s.t > p.flyby_t + 8.0 * 3_600.0),
+            when: Want::At(|s| s.mark("Earth flyby").map(|t| t + 8.0 * 3_600.0)),
             view: |c, v| behind(c, v, "Earth", 30.0, 0.2, 0.12),
         },
         JunoShot {
             name: "j17_cruise_to_jupiter",
-            when: |s| {
-                s.trip
-                    .is_some_and(|m| s.t > m.launch_t + 3.5 * 365.25 * DAY)
-            },
+            when: Want::At(|s| s.trip.map(|m| m.launch_t + 3.5 * 365.25 * DAY)),
             view: |c, v| behind(c, v, "Sun", 30.0, 2.4, 0.3),
         },
         JunoShot {
             name: "j18_jupiter_ahead",
-            when: |s| s.plan().is_some_and(|p| s.t > p.pj0_t - 4.0 * DAY),
+            when: Want::At(|s| s.perijove_due().map(|t| t - 4.0 * DAY)),
             view: |c, v| behind(c, v, "Jupiter", 30.0, 0.15, 0.08),
         },
         JunoShot {
             name: "j19_over_the_north_pole",
-            when: |s| s.plan().is_some_and(|p| s.t > p.pj0_t - 2.0 * 3_600.0),
+            when: Want::At(|s| s.perijove_due().map(|t| t - 2.0 * 3_600.0)),
             view: |c, v| behind(c, v, "Jupiter", 32.0, 0.4, 0.2),
         },
         JunoShot {
             name: "j20_orbit_insertion",
-            when: |s| s.firing("JOI").is_some_and(|f| f >= 900.0),
+            when: Want::If(|s| s.firing("JOI").is_some_and(|f| f >= 900.0)),
             view: |c, v| behind(c, v, "Jupiter", 30.0, 0.9, 0.25),
         },
         JunoShot {
             name: "j21_in_orbit",
-            when: |s| s.since("in orbit").is_some_and(|a| a >= 3.0 * 3_600.0),
+            when: Want::At(|s| s.mark("in orbit").map(|t| t + 3.0 * 3_600.0)),
             view: |c, v| behind(c, v, "Jupiter", 30.0, 0.2, 0.1),
         },
         JunoShot {
             name: "j22_apojove",
-            when: |s| s.since("in orbit").is_some_and(|a| a >= 26.0 * DAY),
+            when: Want::At(|s| s.mark("in orbit").map(|t| t + 26.0 * DAY)),
             view: |c, v| behind(c, v, "Jupiter", 30.0, 0.1, 0.05),
         },
         JunoShot {
             name: "j23_perijove_1",
-            when: |s| {
-                s.trip.is_some_and(|m| {
-                    m.orbit.is_some_and(|o| {
-                        m.since("in orbit", s.t)
-                            .is_some_and(|a| a >= o.period_days * DAY - 1_800.0)
-                    })
-                })
-            },
+            when: Want::At(|s| {
+                let m = s.trip?;
+                let o = m.orbit?;
+                s.mark("in orbit")
+                    .map(|t| t + o.period_days * DAY - 1_800.0)
+            }),
             view: |c, v| behind(c, v, "Jupiter", 34.0, 0.6, 0.3),
         },
     ]
@@ -2152,7 +2168,23 @@ fn run_juno(
         t: clock.seconds,
         frames: film.on_pad,
     };
-    let due = (shot.when)(&seen);
+    let due = match shot.when {
+        Want::If(f) => f(&seen),
+        Want::At(f) => {
+            let at = f(&seen);
+            match at {
+                Some(a) => commands.insert_resource(rocket_range::juno::WarpTo(a)),
+                None => commands.remove_resource::<rocket_range::juno::WarpTo>(),
+            }
+            at.is_some_and(|a| seen.t >= a)
+        }
+    };
+    if due {
+        // Hold the clock at real time while the picture settles.
+        commands.insert_resource(rocket_range::juno::WarpTo(seen.t));
+    } else if matches!(shot.when, Want::If(_)) {
+        commands.remove_resource::<rocket_range::juno::WarpTo>();
+    }
     if film.frames.is_multiple_of(20_000) {
         let phase = trips.get(ship).map(|m| m.phase).ok();
         engine::core::log::info!("film: Juno {phase:?}, next picture {}", shot.name);

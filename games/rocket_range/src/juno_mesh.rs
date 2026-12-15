@@ -352,10 +352,12 @@ pub fn dress_juno(world: &mut World) {
 /// How far the wings are out (0 folded, 1 flat): with a trip, from its "solar arrays out"
 /// over a minute and a half; flown by hand, out once off the Centaur.
 fn unfolded(rocket: &Rocket, trip: Option<&JunoTrip>, t: f64) -> f32 {
+    // The design keeps every part after a split; the parts still on this rocket are listed
+    // in `parts`.
     let on_centaur = rocket
         .design
         .slot(rocket_range::mars_trip::part::CENTAUR)
-        .is_some();
+        .is_some_and(|i| rocket.parts.contains(&i));
     if on_centaur {
         return 0.0;
     }
