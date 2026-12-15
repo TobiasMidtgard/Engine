@@ -336,6 +336,34 @@ pub fn tankard(k: &mut Kit) {
     }
 }
 
+/// A braided rag rug on the floor (y = 0), `w` across X and `len` along Z, centered: an oval
+/// of rings in mixed rag colors.
+pub fn rug(k: &mut Kit, w: f32, len: f32, seed: u64) {
+    let rags = [WOOLS[1], WOOLS[3], WOOLS[5], WOOLS[2], WOOLS[0], WOOLS[4]];
+    let (rings, seg) = (9usize, 28usize);
+    let at = |i: usize, j: usize| {
+        let r = i as f32 / rings as f32;
+        let a = j as f32 / seg as f32 * PI * 2.0;
+        // A stadium: straight sides along Z, round ends.
+        let (hx, hz) = (w * 0.5 * r, len * 0.5 * r);
+        let straight = (hz - hx).max(0.0);
+        let (x, z) = (a.cos() * hx, a.sin() * hx);
+        let z = z + z.signum() * straight;
+        let lift = 0.006 + 0.004 * (1.0 - r);
+        Vec3::new(x, lift, z)
+    };
+    let m = k.get(Part::Plaster);
+    for i in 0..rings {
+        let col =
+            rags[(i + seed as usize) % rags.len()] * (0.85 + 0.25 * hash01(i as i64, 4, 0, seed));
+        for j in 0..seg {
+            let q = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+            let shade = 0.92 + 0.08 * ((j as f32 * 1.7).sin());
+            m.face(&q, Vec3::Y, Vec3::X, Vec3::Z, col * shade);
+        }
+    }
+}
+
 /// A straw tick (mattress) lying on y = 0 over x in ±`w`/2 and z = 0..`len`, `t` thick:
 /// soft-cornered and lumpy.
 pub fn straw_tick(k: &mut Kit, w: f32, len: f32, t: f32, seed: u64) {
@@ -656,6 +684,7 @@ mod tests {
         log_pile(&mut k, 1.0, 0.9, 0.4, 10);
         bowl(&mut k, 0.08);
         tankard(&mut k);
+        k.place(Mat4::from_translation(Vec3::Z), |k| rug(k, 0.8, 1.4, 11));
         joists(&mut k, 4.0, 3.0, 0.6, 0.16, 9);
         for (_, mesh) in k.finish() {
             for v in &mesh.vertices {

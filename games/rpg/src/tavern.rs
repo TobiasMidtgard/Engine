@@ -1280,18 +1280,6 @@ fn bedrooms(b: &mut Builder) {
                 inn: "tavern",
             });
         }
-        b.deco(
-            "tavern bed blanket",
-            [x - 0.48, y + 0.3, z0 + 0.35],
-            [x + 0.48, y + 0.5, z1],
-            StandardMaterial::hex(if k == 2 { 0x5a3b62 } else { 0x7a4b2e }).with_roughness(0.95),
-        );
-        b.deco(
-            "tavern bed bolster",
-            [x - 0.45, y + 0.3, z0 + 0.05],
-            [x + 0.45, y + 0.55, z0 + 0.35],
-            StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
-        );
         b.spot(
             &format!("tavern bed {}", k + 1),
             [x, y, (z0 + z1) * 0.5],
@@ -1313,18 +1301,6 @@ fn bedrooms(b: &mut Builder) {
                 [x2 + 0.5, y + 0.3, z1],
                 25.0,
                 true,
-            );
-            b.deco(
-                "tavern bed blanket",
-                [x2 - 0.48, y + 0.3, z0 + 0.35],
-                [x2 + 0.48, y + 0.5, z1],
-                StandardMaterial::hex(0x3e5a4a).with_roughness(0.95),
-            );
-            b.deco(
-                "tavern bed bolster",
-                [x2 - 0.45, y + 0.3, z0 + 0.05],
-                [x2 + 0.45, y + 0.55, z0 + 0.35],
-                StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
             );
             b.spot(
                 "tavern bed 4",
@@ -1364,6 +1340,115 @@ fn bedrooms(b: &mut Builder) {
         1.0,
         LitHours::always(),
     );
+    bedrooms_dressing(b);
+}
+
+/// The rooms upstairs' lining and things: limewash over the outer walls, hewn joists under
+/// the ceiling, a straw tick, bolster and wool blanket on each bed, a rag rug beside it, a
+/// peg rail by each room's door with a cloak and a hat, boots by the first room's bed.
+fn bedrooms_dressing(b: &mut Builder) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit::{self as rk, WOOLS};
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let (ix, iz, y) = (IX as f32, IZ as f32, UPPER_Y as f32);
+    let h = (UPPER_TOP - UPPER_Y) as f32;
+    let inset = 0.015;
+    let mut k = Kit::new();
+    // The front wall, its three windows; the back, its one; the ends.
+    let front: Vec<[f32; 4]> = UPPER_WINDOWS
+        .iter()
+        .map(|&a| {
+            let w = upper_window(a);
+            [
+                w[0] as f32 + ix,
+                w[1] as f32 + ix,
+                w[2] as f32 - y,
+                w[3] as f32 - y,
+            ]
+        })
+        .collect();
+    k.place(ob::at(Vec3::new(-ix, y, -iz + inset), 0.0), |k| {
+        rk::limewash(k, 2.0 * ix, h, &front, 0x7a3e_0001);
+    });
+    let w = upper_window(UPPER_BACK_WINDOW);
+    let back = [[
+        ix - w[1] as f32,
+        ix - w[0] as f32,
+        w[2] as f32 - y,
+        w[3] as f32 - y,
+    ]];
+    k.place(ob::at(Vec3::new(ix, y, iz - inset), PI), |k| {
+        rk::limewash(k, 2.0 * ix, h, &back, 0x7a3e_0002);
+    });
+    k.place(ob::at(Vec3::new(-ix + inset, y, iz), FRAC_PI_2), |k| {
+        rk::limewash(k, 2.0 * iz, h, &[], 0x7a3e_0003);
+    });
+    k.place(ob::at(Vec3::new(ix - inset, y, -iz), -FRAC_PI_2), |k| {
+        rk::limewash(k, 2.0 * iz, h, &[], 0x7a3e_0004);
+    });
+    // Joists across the house, over the partitions.
+    k.place(
+        ob::at(Vec3::new(-ix, UPPER_TOP as f32, iz), FRAC_PI_2),
+        |k| {
+            rk::joists(k, 2.0 * iz, 2.0 * ix, 0.7, 0.14, 0x7a3e_0005);
+        },
+    );
+    // The beds, heads to the front wall; a rug beside each but the cook's, past the chest.
+    let top = y + 0.5;
+    let beds = [(-5.6f32, 3usize), (-1.0, 2), (3.4, 1), (5.8, 4)];
+    for (i, &(x, wool)) in beds.iter().enumerate() {
+        let seed = 0x7a3e_0100 + i as u64 * 16;
+        k.place(ob::at(Vec3::new(x, y + 0.3, -iz + 0.04), 0.0), |k| {
+            rk::straw_tick(k, 0.94, 1.92, 0.2, seed);
+        });
+        k.place(ob::at(Vec3::new(x, top - 0.03, -iz + 0.22), 0.0), |k| {
+            rk::bolster(k, 0.84, 0.075);
+        });
+        k.place(ob::at(Vec3::new(x, top + 0.03, -iz + 0.42), 0.0), |k| {
+            rk::blanket(k, 0.98, 1.56, 0.24, WOOLS[wool], seed);
+        });
+        if i != 3 {
+            k.place(ob::at(Vec3::new(x + 0.95, y, -iz + 1.5), 0.0), |k| {
+                rk::rug(k, 0.7, 1.3, seed);
+            });
+        }
+    }
+    k.place(ob::at(Vec3::new(-5.3, y, -iz + 2.35), 2.6), |k| {
+        rk::boots(k, true, 0x7a3e_0006);
+    });
+    // Peg rails on the passage wall inside each room, by its door.
+    let face = 1.5 - 0.06 - 0.002;
+    let rails = [(-6.3f32, -3.9f32), (-1.9, 0.6), (2.6, 4.9)];
+    for (i, (a, e)) in rails.into_iter().enumerate() {
+        let cloak = WOOLS[(i * 2 + 1) % WOOLS.len()] * 0.85;
+        let felt = WOOLS[(i + 4) % WOOLS.len()] * 0.6;
+        k.place(ob::at(Vec3::new(e, y, face), PI), |k| {
+            let pegs = rk::peg_rail(k, e - a, 1.62, 0.45);
+            if let Some(&px) = pegs.first() {
+                k.place(ob::at(Vec3::new(px, 1.62, 0.12), 0.0), |k| {
+                    rk::cloak(k, 0.9, 0.45, cloak, 0x7a3e_0010 + i as u64);
+                });
+            }
+            if let Some(&px) = pegs.last() {
+                k.place(ob::at(Vec3::new(px, 1.62, 0.1), 0.0), |k| {
+                    rk::hat(k, 0.17, felt);
+                });
+            }
+        });
+    }
+    b.c.spawn((
+        Name::new("tavern rooms dressing"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// Whether a point (the farm's frame) is inside the tavern's walls.
