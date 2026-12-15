@@ -10,6 +10,7 @@ pub mod animal_takes;
 mod api;
 pub mod babble;
 pub mod barge;
+pub mod battening;
 pub mod bells;
 pub mod belongings;
 pub mod beyond;
@@ -100,6 +101,7 @@ pub mod samples;
 pub mod service;
 pub mod shops;
 pub mod shots;
+pub mod shouldered;
 mod singing;
 pub mod sleepers;
 pub mod slowtime;
@@ -267,6 +269,8 @@ impl Plugin for AudioPlugin {
             .init_resource::<raising::Raisings>()
             .init_resource::<snared::Snaring>()
             .init_resource::<booms::Booms>()
+            .init_resource::<battening::Battening>()
+            .init_resource::<shouldered::Shouldering>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -371,6 +375,8 @@ impl Plugin for AudioPlugin {
                         town::town_sounds,
                         merry::merry_sounds,
                         traffic::traffic_sounds,
+                        battening::batten_sounds,
+                        shouldered::shouldered_sounds,
                         (
                             happenings::happening_sounds,
                             interface::interface_sounds,
@@ -880,6 +886,12 @@ pub struct AudioSettings {
     /// Sonic booms: the double crack and rumble of a supersonic body's Mach cone sweeping
     /// over the listener (a returning booster, a jet; `booms.rs`).
     pub sonic_booms: bool,
+    /// Battening down as a storm blows in: sheets thrown over woodpiles and stalls, flapping
+    /// in the wind and weighed with stones, and taken off after (`battening.rs`).
+    pub battening: bool,
+    /// A body carried over the shoulder: lifted with a heave, carried with laboured breath,
+    /// put down or dumped in a heap (`shouldered.rs`).
+    pub shouldered: bool,
     /// The smithy and the still room: hammer blows on the anvil, the bellows, a quench's hiss,
     /// the coals stirred, the pestle grinding, a potion poured (`smithy.rs`).
     pub smithy: bool,
@@ -1029,6 +1041,8 @@ impl Default for AudioSettings {
             tinkering: true,
             trapping: true,
             sonic_booms: true,
+            battening: true,
+            shouldered: true,
             smithy: true,
             snowday: true,
             brigade: true,

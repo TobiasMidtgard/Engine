@@ -436,7 +436,16 @@ pub struct Delving {
     gates: HashMap<Entity, f64>,
     /// Bodies that played the chest-opening clip, when.
     opened: HashMap<Entity, f64>,
+    /// Hands heard hiding a body (`hid_body`), when.
+    hid: HashMap<Entity, f64>,
     played: u64,
+}
+
+impl Delving {
+    /// Whether these hands were heard hiding a body within `secs` of `now`.
+    pub(crate) fn hid_by(&self, who: Entity, now: f64, secs: f64) -> bool {
+        self.hid.get(&who).is_some_and(|&t| now - t < secs)
+    }
 }
 
 /// A lid's story this soon after its opener's clip: the clip's creak carries it (s).
@@ -452,11 +461,14 @@ pub(crate) fn delve_sounds(
     mut stories: MessageReader<StoryEvent>,
     bodies: Query<(Entity, &GlobalTransform, Option<&AnimationParams>)>,
     mut state: ResMut<Delving>,
+    shouldering: Res<crate::shouldered::Shouldering>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
     let now = time.elapsed_secs_f64();
     let st = &mut *state;
+    st.hid
+        .retain(|_, t| now - *t < crate::shouldered::SAME_DUMP_S);
     let mut told: Vec<(Delve, Option<Entity>, Option<Entity>)> = Vec::new();
     for s in stories.read() {
         if matches!(s.kind.as_str(), "gate_opened" | "gate_shut")
@@ -505,6 +517,21 @@ pub(crate) fn delve_sounds(
     for (what, target, actor) in told {
         if what == Delve::LidUp && actor.is_some_and(|a| st.opened.contains_key(&a)) {
             continue;
+        }
+        // A body dumped off the shoulder into the chest was heard landing already.
+        if what == Delve::Hidden
+            && let Some(a) = actor
+        {
+            let dumped = shouldering
+                .dumped
+                .get(&a)
+                .is_some_and(|&t| now - t < crate::shouldered::SAME_DUMP_S);
+            if dumped {
+                continue;
+            }
+            if audio.is_running() && settings.delve {
+                st.hid.insert(a, now);
+            }
         }
         let Some((e, at)) = [target, actor]
             .into_iter()

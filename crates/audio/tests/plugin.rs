@@ -7615,3 +7615,77 @@ fn a_supersonic_body_booms_once_when_its_cone_sweeps_over_and_a_slow_one_never()
     }
     assert_eq!(booms, 1);
 }
+
+#[test]
+fn sheets_go_on_only_while_a_storm_brews_and_a_body_dumped_in_a_chest_lands_once() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let who = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(3.0, 0.0, 0.0),
+        ))
+        .id();
+    let body = app.world.spawn(Transform::from_xyz(3.0, 0.0, 0.0)).id();
+    let heard = |app: &mut App, frames: usize| {
+        let mut n = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| {
+                        ["batten.", "carry.", "delve."]
+                            .iter()
+                            .any(|p| c.name.starts_with(p))
+                    })
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    let trigger = |app: &mut App, e: Entity, name: &str| {
+        app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    // A worker packing up on a quiet day is not sheeting anything.
+    trigger(&mut app, who, "pack_in");
+    assert!(heard(&mut app, 2).is_empty());
+    app.world.write_message(StoryEvent {
+        kind: "storm_coming".into(),
+        amount: 2.0,
+        ..Default::default()
+    });
+    app.update();
+    trigger(&mut app, who, "pack_in");
+    assert_eq!(heard(&mut app, 2), vec!["batten.sheet_on"]);
+    // Lifted, carried a while, dumped into a chest the game then tells of: one landing.
+    trigger(&mut app, who, "lift_body");
+    trigger(&mut app, body, "lifted");
+    assert_eq!(heard(&mut app, 2), vec!["carry.lift_body"]);
+    app.world
+        .get_mut::<AnimationParams>(who)
+        .expect("params")
+        .set("carrying_body", 1.0);
+    assert_eq!(heard(&mut app, 100), vec!["carry.carrying_body"]);
+    app.world
+        .get_mut::<AnimationParams>(who)
+        .expect("params")
+        .set("carrying_body", 0.0);
+    trigger(&mut app, who, "dump_body");
+    assert_eq!(heard(&mut app, 2), vec!["carry.dump_body"]);
+    app.world.write_message(StoryEvent {
+        kind: "hid_body".into(),
+        actor: Some(who),
+        target: Some(body),
+        item: "out_cold".into(),
+        ..Default::default()
+    });
+    assert!(heard(&mut app, 2).is_empty());
+}
