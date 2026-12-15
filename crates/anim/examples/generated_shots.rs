@@ -554,6 +554,10 @@ fn main() {
         limewash(&models, &out, width, height);
         return;
     }
+    if mode == "hunt" {
+        hunt(&models, &out, width, height);
+        return;
+    }
     std::fs::create_dir_all(&out).expect("output directory");
     let mut s = stage(width, height);
     let gap = 1.25;
@@ -8152,6 +8156,355 @@ fn limewash(models: &std::path::Path, out: &std::path::Path, width: u32, height:
                     pc + DVec3::new(0.0, 0.9, 0.0),
                 ),
                 _ => wide,
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Out in the wilds: a hunter walks up a deer's trail, kneels to read a print and points the
+/// way it went, follows it to the kill, kneels and skins it, rolls up the hide, takes it on
+/// his shoulder and walks off; at the camp fire a woman warms her hands and yawns, and a man
+/// comes in shivering from the cold and warms himself.
+/// `HUNT_OFF`: the cues off (the same walks and props, as before this round); `HUNT_FILM`:
+/// frames at 30 fps; `HUNT_ONLY=a,b`: only those stills.
+fn hunt(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CARCASS_AHEAD, CARRY_HIDE, CHILL, FIRE_AHEAD, SKIN, STUDY_TRACK_SECS, TAKE_HIDE_SECS,
+        TRACK_AT, WARM_HANDS,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("HUNT_OFF").is_ok();
+    let film = std::env::var("HUNT_FILM").is_ok();
+    let only = std::env::var("HUNT_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    // A clearing: the forest floor, a few trunks at its edge.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[([60.0, 0.01, 60.0], DVec3::new(0.0, 0.005, 0.0), 0x4d5233)],
+    );
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, material),
+            ))
+            .id()
+    };
+    let cyl = |r: f32, h: f32| Shape::Cylinder {
+        radius: r,
+        height: h,
+        segments: 16,
+    };
+    let bark = || StandardMaterial::hex(0x4a3a2c).with_roughness(0.95);
+    for (x, z, r) in [
+        (-4.5, -6.0, 0.22),
+        (-1.5, -8.0, 0.3),
+        (2.0, -7.0, 0.18),
+        (5.5, -5.5, 0.26),
+        (-7.0, -2.0, 0.24),
+        (8.0, -1.0, 0.2),
+    ] {
+        solid(
+            &mut s,
+            cyl(r, 8.0),
+            bark(),
+            Transform::from_translation(DVec3::new(x, 4.0, z)),
+        );
+    }
+    // The camp fire: a ring of stones, crossed logs, flames and their light.
+    let fire = DVec3::new(2.8, 0.0, -0.6);
+    for i in 0..9 {
+        let a = i as f64 / 9.0 * std::f64::consts::TAU;
+        solid(
+            &mut s,
+            Shape::Sphere {
+                radius: 0.09,
+                segments: 10,
+            },
+            StandardMaterial::hex(0x6d6a63).with_roughness(0.9),
+            Transform::from_translation(fire + DVec3::new(a.cos() * 0.36, 0.05, a.sin() * 0.36)),
+        );
+    }
+    for i in 0..3 {
+        let yaw = i as f32 * 1.05;
+        solid(
+            &mut s,
+            cyl(0.045, 0.6),
+            bark(),
+            Transform::from_translation(fire + DVec3::Y * 0.08)
+                .with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(1.35)),
+        );
+    }
+    for (dx, dz, h, r) in [
+        (0.0, 0.0, 0.42, 0.12),
+        (0.07, 0.05, 0.3, 0.08),
+        (-0.06, -0.04, 0.26, 0.08),
+    ] {
+        solid(
+            &mut s,
+            Shape::Cone {
+                radius: r,
+                height: h,
+                segments: 12,
+            },
+            StandardMaterial::hex(0xffb347).with_emissive([1.0, 0.55, 0.15], 12.0),
+            Transform::from_translation(fire + DVec3::new(dx, 0.1 + h as f64 * 0.5, dz)),
+        );
+    }
+    let glow = Transform::from_translation(fire + DVec3::Y * 0.45);
+    s.app.world.spawn((
+        glow,
+        GlobalTransform::from(glow),
+        PointLight {
+            color: [1.0, 0.62, 0.3],
+            intensity_lm: 2500.0,
+            range: 12.0,
+            radius: 0.1,
+        },
+    ));
+    // The hunter's trail up the clearing toward -z, a print every stride, and the deer down
+    // at its end lying across the way.
+    let start = DVec3::new(0.0, 0.0, 4.2);
+    let read_at = DVec3::new(0.0, 0.0, 1.6);
+    let skin_at = DVec3::new(0.05, 0.0, -2.0);
+    let first_print = read_at + TRACK_AT.as_dvec3();
+    for i in 0..9 {
+        let z = first_print.z + 0.2 - i as f64 * 0.42;
+        let x = first_print.x - 0.02 * i as f64 + if i % 2 == 0 { 0.0 } else { -0.12 };
+        solid(
+            &mut s,
+            cyl(0.035, 0.004),
+            StandardMaterial::hex(0x2a2a1c).with_roughness(1.0),
+            Transform::from_translation(DVec3::new(x, 0.012, z))
+                .with_scale(Vec3::new(1.0, 1.0, 1.5)),
+        );
+    }
+    // Its middle before the skinner (the body's root is at its shoulders).
+    let deer_at = skin_at + DVec3::new(-0.6, 0.0, -(CARCASS_AHEAD as f64) - 0.32);
+    let deer_yaw = std::env::var("HUNT_DEER_YAW")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .unwrap_or(90.0);
+    let deer = {
+        let t = Transform::from_translation(deer_at)
+            .with_rotation(Quat::from_rotation_y(deer_yaw.to_radians()));
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                BodyRequest::new("deer").with_seed(4),
+                AnimationParams::default(),
+            ))
+            .id()
+    };
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(1500 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let half_pi = std::f32::consts::FRAC_PI_2;
+    let hunter = spawn(&mut s, 3, start, 0.0);
+    let warm_at = fire + DVec3::new(0.0, 0.0, FIRE_AHEAD as f64);
+    let warmer = spawn(&mut s, 0, warm_at, 0.0);
+    let cold_to = fire + DVec3::new(FIRE_AHEAD as f64, 0.0, 0.0);
+    let cold_from = cold_to + DVec3::new(6.0, 0.0, 1.5);
+    let cold = spawn(&mut s, 5, cold_from, half_pi);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let smooth = |t: f64, a: f64, b: f64| {
+        let u = ((t - a) / (b - a)).clamp(0.0, 1.0);
+        u * u * (3.0 - 2.0 * u)
+    };
+    // The hunter's day: up the trail, a print read, on to the kill, skinned, the hide taken
+    // up and carried off toward the fire.
+    let track_at = 2.6;
+    let on_from = track_at + STUDY_TRACK_SECS as f64 + 0.1;
+    let kneel_at = on_from + 3.4;
+    let take_at = kneel_at + 7.6;
+    let away = (
+        take_at + TAKE_HIDE_SECS as f64 + 0.3,
+        take_at + TAKE_HIDE_SECS as f64 + 4.3,
+    );
+    let last = away.1 + 0.5;
+    // Off past the fire, behind the warmers.
+    let leave_to = skin_at + DVec3::new(4.6, 0.0, -2.2);
+    let leave_yaw = (-(leave_to.x - skin_at.x)).atan2(-(leave_to.z - skin_at.z)) as f32;
+    let hunter_at = |t: f64| -> (DVec3, f32) {
+        if t < on_from {
+            (start.lerp(read_at, smooth(t, 0.2, track_at - 0.1)), 0.0)
+        } else if t < away.0 {
+            (
+                read_at.lerp(skin_at, smooth(t, on_from, kneel_at - 0.2)),
+                0.0,
+            )
+        } else {
+            let u = smooth(t, away.0, away.1);
+            // Turned to the right and away.
+            let yaw = leave_yaw * smooth(t, away.0, away.0 + 0.8) as f32;
+            (skin_at.lerp(leave_to, u), yaw)
+        }
+    };
+    let yawns = [5.0, 15.5];
+    let cold_in = (0.5, 7.0);
+    // From the right; `high` for someone standing.
+    let side = |p: DVec3, yaw: f32, high: f32| {
+        let r = Quat::from_rotation_y(yaw);
+        let off = r * Vec3::new(2.5, 1.25 + 0.2 * high, 0.3);
+        (
+            p + off.as_dvec3(),
+            p + (r * Vec3::new(0.0, 0.7 + 0.35 * high, -0.35)).as_dvec3(),
+        )
+    };
+    let front = |p: DVec3, yaw: f32| {
+        let r = Quat::from_rotation_y(yaw);
+        (
+            p + (r * Vec3::new(1.6, 1.25, -1.9)).as_dvec3(),
+            p + (r * Vec3::new(0.0, 0.55, -0.25)).as_dvec3(),
+        )
+    };
+    let close = |p: DVec3, yaw: f32| {
+        let r = Quat::from_rotation_y(yaw);
+        (
+            p + (r * Vec3::new(-1.3, 1.6, -1.8)).as_dvec3(),
+            p + (r * Vec3::new(0.0, 1.15, -0.2)).as_dvec3(),
+        )
+    };
+    let wide = (DVec3::new(-2.6, 2.6, 6.5), DVec3::new(1.0, 0.6, -1.0));
+    // (name, time, who: 0 hunter, 1 warmer, 2 the cold man, 3 wide, view: 0 side, 1 front,
+    // 2 close)
+    let stills: Vec<(&str, f64, u8, u8)> = vec![
+        ("walk_in", 1.4, 0, 0),
+        ("track_down", track_at + 0.95, 0, 0),
+        ("track_touch", track_at + 1.6, 0, 1),
+        ("track_touch_side", track_at + 1.6, 0, 0),
+        ("track_point", track_at + 3.0, 0, 1),
+        ("track_point_side", track_at + 3.0, 0, 0),
+        ("skin_down", kneel_at + 0.4, 0, 0),
+        ("skin_1", kneel_at + 1.5, 0, 1),
+        ("skin_2", kneel_at + 2.75, 0, 1),
+        ("skin_3", kneel_at + 4.0, 0, 0),
+        ("skin_4", kneel_at + 5.25, 0, 1),
+        ("roll", take_at + 0.6, 0, 1),
+        ("hide_up", take_at + 1.6, 0, 0),
+        ("standing", take_at + 2.6, 0, 2),
+        ("carry_away", away.0 + 2.2, 0, 2),
+        ("warm_1", 3.0, 1, 2),
+        ("warm_2", 9.6, 1, 2),
+        ("warm_side", 9.6, 1, 0),
+        ("yawn", yawns[0] + 1.3, 1, 2),
+        ("shiver", 3.5, 2, 2),
+        ("shiver_side", 4.5, 2, 0),
+        ("warmed", 10.0, 2, 2),
+        ("camp", 13.0, 3, 0),
+        ("camp_2", kneel_at + 2.0, 3, 0),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        let (ph, yaw_h) = hunter_at(t);
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(hunter).unwrap();
+            tf.translation = ph;
+            tf.rotation = Quat::from_rotation_y(yaw_h);
+        }
+        let pc = cold_from.lerp(cold_to, smooth(t, cold_in.0, cold_in.1));
+        s.app.world.get_mut::<Transform>(cold).unwrap().translation = pc;
+        set(&mut s, deer, "downed", 1.0);
+        if !off {
+            let skinning = t >= kneel_at && t < take_at;
+            set(&mut s, hunter, SKIN, if skinning { 1.0 } else { 0.0 });
+            set(
+                &mut s,
+                hunter,
+                CARRY_HIDE,
+                if t >= take_at { 1.0 } else { 0.0 },
+            );
+            if now(track_at) {
+                trigger(&mut s, hunter, "study_track");
+            }
+            if now(take_at) {
+                trigger(&mut s, hunter, "take_hide");
+            }
+            set(&mut s, warmer, WARM_HANDS, 1.0);
+            for &y in &yawns {
+                if now(y) {
+                    trigger(&mut s, warmer, "yawn");
+                }
+            }
+            let at_fire = t >= cold_in.1;
+            set(&mut s, cold, CHILL, if at_fire { 0.0 } else { 1.0 });
+            set(&mut s, cold, WARM_HANDS, if at_fire { 1.0 } else { 0.0 });
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                let (eye, target) = (
+                    ph + DVec3::new(2.6, 1.5, 1.8),
+                    ph + DVec3::new(0.2, 0.7, -0.5),
+                );
+                s.shoot(&out.join(format!("hunt_{:03}.png", f / 2)), eye, target);
+            }
+            continue;
+        }
+        for &(name, at, who, view) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (p, yaw) = match who {
+                0 => (ph, yaw_h),
+                1 => (warm_at, 0.0),
+                _ => (pc, half_pi),
+            };
+            let (eye, target) = match (who, view) {
+                (3, _) => wide,
+                // Across the fire, the cold man warming on her left.
+                (1, 2) => (
+                    p + DVec3::new(-0.6, 1.5, -2.7),
+                    p + DVec3::new(0.35, 1.0, -0.4),
+                ),
+                (0, 0) => side(p, yaw, 0.0),
+                (_, 0) => side(p, yaw, 1.0),
+                (_, 1) => front(p, yaw),
+                _ => close(p, yaw),
             };
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);

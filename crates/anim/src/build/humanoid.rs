@@ -38,6 +38,7 @@ mod fright;
 mod haul;
 mod hawk;
 mod hound;
+mod hunt;
 mod inn;
 mod lamp;
 mod limewash;
@@ -98,6 +99,13 @@ pub use hawk::{
 pub use hound::{
     HOLDING_SCRAP, PAT_DOG_AT, PAT_DOG_CLIP, PAT_DOG_SECS, SCRAP_FROM, SCRAP_HELD, SCRAP_LET_GO,
     SCRAP_TO, TOSS_SCRAP_CLIP, TOSS_SECS,
+};
+pub use hunt::{
+    CARCASS_AHEAD, CARCASS_TOP, CARRY_HIDE, CARRY_HIDE_CLIP, CARRYING_HIDE, CHILL, FIRE_AHEAD,
+    HIDE_ALONG, HIDE_LENGTH, HIDE_RADIUS, HIDE_UP_AT, KNIFE_CUTS, SHIVER_CLIP, SHIVER_SECS,
+    SHIVERING, SKIN, SKIN_CLIP, SKIN_SECS, SKINNING, STUDY_TRACK_CLIP, STUDY_TRACK_SECS,
+    TAKE_HIDE_CLIP, TAKE_HIDE_SECS, TRACK_AT, TRACK_READ_AT, WARM_HANDS, WARM_HANDS_CLIP,
+    WARM_HANDS_SECS, WARMING_HANDS, YAWN_AT, YAWN_CLIP, YAWN_SECS,
 };
 pub use inn::{
     BRAWL, CHEER, CHEERING, DRUNK, DRUNK_WALK, DRUNK_WALK_SPEED, FLINCH_CLIP, HOLDING_CUP, INN,
@@ -4557,6 +4565,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(evening::clips(s))
     .chain(crafts::clips(s))
     .chain(limewash::clips(s))
+    .chain(hunt::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -4936,6 +4945,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = crafts::layers(leaning);
     // Limewashing a house front: the long brush, and the bucket carried on the right.
     let leaning = limewash::layers(leaning);
+    let leaning = hunt::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);

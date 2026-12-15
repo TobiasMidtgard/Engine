@@ -30,6 +30,7 @@ pub mod haul;
 pub mod hawk;
 pub mod hit;
 pub mod horse_model;
+pub mod hunt;
 pub mod hurt;
 pub mod ik;
 pub mod import;
@@ -239,7 +240,8 @@ impl Plugin for AnimationPlugin {
                     .chain()
                     .in_set(AnimSet::Setup),
                 // Sitting out of an evening: the stool under the arm, the children called in.
-                // On horseback after it: the seat through the gaits, mounting, whistling.
+                // On horseback after it: the seat through the gaits, mounting, whistling. Then
+                // the crafts, limewashing, and out in the wilds (tracks, skinning, the cold).
                 (
                     evening::play_evening,
                     evening::ease_evening,
@@ -249,6 +251,8 @@ impl Plugin for AnimationPlugin {
                     crafts::ease_crafts,
                     limewash::play_limewash,
                     limewash::ease_limewash,
+                    hunt::play_hunt,
+                    hunt::ease_hunt,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

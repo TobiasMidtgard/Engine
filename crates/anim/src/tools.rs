@@ -28,19 +28,21 @@ use crate::build::humanoid::{
     AXE_BUTT, AXE_REACH, BARREL, BROOM_BELOW, BROOM_LENGTH, BRUSH_BUTT, BRUSH_REACH, BRUSH_WIDTH,
     CARRYING_BASKET, CARRYING_LAUNDRY, CARRYING_LOAF, CARRYING_PARCEL, CARRYING_STOOL, CHOP, COOK,
     CRAFT_LAYERS, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING, FISHING_SEATED, FISHING_STANDING,
-    FLESHER_WIDTH, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP, HOLDING_LINEN, HOLDING_LOAD,
-    HOLDING_PAILS, HOLDING_PELT, HOLDING_POLE, HOLDING_RING, HOLDING_SCRAP, HOLDING_SCROLL,
-    HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, JUGGLING, LAUNDRY_BASKET, LAUNDRY_ON_HIP,
-    LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS,
-    PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, PLANE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP,
-    PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK,
-    SAW_LENGTH, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, STOOL_HEIGHT,
-    STOOL_SEAT, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
+    FLESHER_WIDTH, GIVING_WATER, HAMMER, HIDE_ALONG, HIDE_LENGTH, HIDE_RADIUS, HOE, HOE_HELD,
+    HOLDING_CUP, HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT, HOLDING_POLE,
+    HOLDING_RING, HOLDING_SCRAP, HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE,
+    JUGGLING, LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK,
+    PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH,
+    PLANE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP, PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING,
+    RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK, SAW_LENGTH, SCROLL_OPEN, SEED_LIP,
+    SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, STOOL_HEIGHT, STOOL_SEAT, WASHING, WATCH,
+    WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::grip::{GripPresets, HeldItems};
 use crate::hawk::{HOLDING_MEASURE, HOLDING_PIE, PIE_CRATE};
+use crate::hunt::{HIDE_IN_HAND, SKIN_KNIFE_IN_HAND};
 use crate::limewash::{LIME_BRUSH_IN_HAND, LIME_BUCKET_IN_HAND};
 use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
 use crate::shop::HOLDING_BOARD_WARE;
@@ -65,6 +67,10 @@ pub enum Tool {
     LimeBrush,
     /// The limewash bucket hanging from the right fist by its bail, the brush standing in it.
     LimeBucket,
+    /// A hunter's skinning knife in the right fist, its blade on out of the thumb side.
+    SkinKnife,
+    /// A rolled hide held in the left fist, on over the left shoulder.
+    Hide,
     Hoe,
     Ladle,
     Knife,
@@ -1017,6 +1023,65 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
+        Tool::SkinKnife => {
+            // A short horn handle in the fist along the thumb, the blade on past it with its
+            // back up the thumb's side and the edge out over the knuckles.
+            let a = HANDLE_AXIS.normalize();
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.012, 0.1),
+                    StandardMaterial::hex(0x3b2c22).with_roughness(0.7),
+                    GRIP + a * 0.0,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.003, 0.13, 0.024],
+                    },
+                    iron(),
+                    GRIP + a * 0.115 + Vec3::NEG_Y * 0.004,
+                    along(a),
+                ),
+            ]
+        }
+        Tool::Hide => {
+            // The roll along the thumb, its middle HIDE_ALONG on toward the back, a few turns
+            // of the hide showing as a darker skin side and a hairy outside.
+            let a = HANDLE_AXIS.normalize();
+            let mid = GRIP + a * HIDE_ALONG;
+            vec![
+                (
+                    "hand_l",
+                    cyl(HIDE_RADIUS, HIDE_LENGTH),
+                    StandardMaterial::hex(0x7a5a3c).with_roughness(0.95),
+                    mid,
+                    along(a),
+                ),
+                (
+                    "hand_l",
+                    cyl(HIDE_RADIUS * 0.55, HIDE_LENGTH + 0.012),
+                    StandardMaterial::hex(0xc9a587).with_roughness(0.8),
+                    mid,
+                    along(a),
+                ),
+                (
+                    "hand_l",
+                    cyl(HIDE_RADIUS * 1.04, 0.03),
+                    StandardMaterial::hex(0x4a3524).with_roughness(0.85),
+                    mid - a * (HIDE_LENGTH * 0.32),
+                    along(a),
+                ),
+                (
+                    "hand_l",
+                    cyl(HIDE_RADIUS * 1.04, 0.03),
+                    StandardMaterial::hex(0x4a3524).with_roughness(0.85),
+                    mid + a * (HIDE_LENGTH * 0.32),
+                    along(a),
+                ),
+            ]
+        }
         Tool::LimeBrush => {
             // The ash handle along the thumb, a little proud of the fist's heel; the head
             // across its far end, broad side to side (the hand's X), the bristles both ways
@@ -1256,6 +1321,10 @@ pub(crate) fn take_up_tools(
             Some(Tool::LimeBrush)
         } else if params.get(LIME_BUCKET_IN_HAND) > 0.5 {
             Some(Tool::LimeBucket)
+        } else if params.get(SKIN_KNIFE_IN_HAND) > 0.5 {
+            Some(Tool::SkinKnife)
+        } else if params.get(HIDE_IN_HAND) > 0.5 {
+            Some(Tool::Hide)
         } else if params.get(HAMMER) > 0.5 {
             Some(Tool::Hammer)
         } else if params.get(HOE) > 0.5 || params.get(HOE_HELD) > 0.5 {
@@ -1473,7 +1542,9 @@ pub(crate) fn take_up_tools(
                 | Tool::Plane
                 | Tool::Saw
                 | Tool::LimeBrush
-                | Tool::LimeBucket),
+                | Tool::LimeBucket
+                | Tool::SkinKnife
+                | Tool::Hide),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);

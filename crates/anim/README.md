@@ -772,6 +772,19 @@ compresses and stretches.
   at `BUCKET_UP_AT`, when the game hides its ground pail). The brush and the carried pail are
   drawn in the hands. `generated_shots limewash <rocketbox dir>` whitens a house front with
   two workers and a passing carrier (`LIME_OFF`, `LIME_ONLY`, `LIME_FILM`).
+- **Out in the wilds (`hunt.rs`, `build/humanoid/hunt.rs`).** `chill` (0..1) hunches the upper
+  body with the arms wrapped round the chest and a shiver through it, over walking or
+  standing; `warm_hands` holds the palms out to a fire `FIRE_AHEAD` ahead and rubs them
+  together now and then; `skin` kneels (over `SKIN_EASE`) at a kill lying across the way
+  `CARCASS_AHEAD` ahead, the left fist drawing the hide back and the knife cutting under it
+  (event `knife_cut` at `KNIFE_CUTS`); `carry_hide` carries the rolled hide on the left
+  shoulder. Triggers: `study_track` (down on the left knee, a finger to the print at
+  `TRACK_AT`, event `track_read`, then a look and a point ahead along the trail), `yawn` (a
+  stretch with the fists over the head, the jaw open), `take_hide` (the hide rolled up from
+  the kneel, onto the shoulder at `HIDE_UP_AT` with event `hide_up`, and up; the game sets
+  `skin` 0 and `carry_hide` 1 with it). The knife and the roll are drawn in the hands.
+  `generated_shots hunt <rocketbox dir>` is a clearing with a trail, a downed deer and a camp
+  fire (`HUNT_OFF`, `HUNT_ONLY`, `HUNT_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
