@@ -290,7 +290,7 @@ pub fn quest(id: &str, dist_id: &str, title: &str, step: &str, dist: &str) -> El
             s.position(Position::Absolute)
                 .right(0.0)
                 .top(322.0)
-                .width(344.0)
+                .width(392.0)
                 .gap(9.0)
                 .padding([0.0, 0.0, 12.0, 0.0])
                 .opacity(0.0)
@@ -345,7 +345,7 @@ pub fn quest(id: &str, dist_id: &str, title: &str, step: &str, dist: &str) -> El
                     s.font_size(19.5)
                         .font_family(BOOK_FONT)
                         .color(bright())
-                        .max_width(258.0)
+                        .max_width(306.0)
                 })
                 .pick_ignore(),
         ))

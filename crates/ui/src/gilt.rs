@@ -908,18 +908,20 @@ fn area_in_circle(ctx: &mut DrawCtx, mid: Vec2, along: Vec2, w: f32, c: Vec2, r:
 }
 
 fn ink(kind: FeatureKind) -> Option<Color> {
+    // A night-map palette in one warm grey, as in Tobias's picture: roofs dark, the ways
+    // between them light, green and blue only as a tint.
     Some(match kind {
-        FeatureKind::Meadow => Color::hexa(0x24271c80),
-        FeatureKind::Field => Color::hexa(0x45432cd0),
-        FeatureKind::Road => Color::hexa(0xa89c82f0),
-        FeatureKind::Path => Color::hexa(0x80765fe0),
-        FeatureKind::Building => Color::hexa(0xbcae8eff),
-        FeatureKind::Water => Color::hexa(0x3f627cf0),
-        FeatureKind::Fence => Color::hexa(0x6f624cd0),
-        FeatureKind::Wall => Color::hexa(0x91866fe0),
-        FeatureKind::Tree => Color::hexa(0x34452af0),
-        FeatureKind::Rock => Color::hexa(0x625c50e0),
-        FeatureKind::Well => Color::hexa(0x8fa4b4f0),
+        FeatureKind::Meadow => Color::hexa(0x26261d70),
+        FeatureKind::Field => Color::hexa(0x3b3829c0),
+        FeatureKind::Road => Color::hexa(0x8f8676f0),
+        FeatureKind::Path => Color::hexa(0x6f675ae0),
+        FeatureKind::Building => Color::hexa(0x221e19ff),
+        FeatureKind::Water => Color::hexa(0x2f3e48f0),
+        FeatureKind::Fence => Color::hexa(0x5e5546c0),
+        FeatureKind::Wall => Color::hexa(0x7a7161e0),
+        FeatureKind::Tree => Color::hexa(0x272a20f0),
+        FeatureKind::Rock => Color::hexa(0x4e493fe0),
+        FeatureKind::Well => Color::hexa(0x6f8090f0),
     })
 }
 
@@ -1047,24 +1049,46 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                     } else if w * 0.5 >= inner {
                         // Broader than the map itself: nothing to draw as a stroke.
                     } else if let Some((a, b)) = clip_to_circle(pa, pb, c, inner - w * 0.5) {
-                        if edged {
-                            // A dark edge and a cast shadow down and to the right.
+                        if kind == FeatureKind::Building {
+                            // A dark roof in a lit edge (the lane's light along its eaves),
+                            // a cast shadow down and to the right.
+                            let off = Vec2::new(1.6, 1.6) * px;
+                            ctx.line(a + off, b + off, w + 1.4 * px, Color::hexa(0x00000090), 0.0);
+                            ctx.line(a, b, w + 2.0 * px, Color::hexa(0x766d5cd0), 0.0);
+                        } else if edged {
                             let off = Vec2::new(1.5, 1.5) * px;
                             ctx.line(a + off, b + off, w + 1.2 * px, Color::hexa(0x00000070), 0.0);
                             ctx.line(a, b, w + 1.6 * px, Color::hexa(0x1a140ee0), 0.0);
                         }
                         ctx.line(a, b, w, col, 0.0);
                         if kind == FeatureKind::Building {
-                            // The roof's two pitches: a lit side and a shaded side of the ridge.
+                            // The ridge, a fine lighter line, and a lit window or two: warm
+                            // gold dots along the long sides, where the building's own
+                            // number puts them.
+                            ctx.line(a, b, (1.0 * px).max(w * 0.07), Color::hexa(0x4a4236c0), 0.0);
                             let nrm = Vec2::new(-(b - a).y, (b - a).x).normalize_or_zero();
-                            ctx.line(
-                                a + nrm * w * 0.25,
-                                b + nrm * w * 0.25,
-                                w * 0.5,
-                                Color::hexa(0x00000038),
-                                0.0,
-                            );
-                            ctx.line(a, b, (1.0 * px).max(w * 0.08), Color::hexa(0x5a4c3a90), 0.0);
+                            let h = grain((center[0] * 7.0) as i64, (center[1] * 7.0) as i64);
+                            let lights = 1 + (h[0] * 2.4) as usize;
+                            for k in 0..lights {
+                                let t = 0.2 + 0.6 * ((h[1] + k as f32 * 0.37).fract());
+                                let side = if (h[2] + k as f32 * 0.5).fract() > 0.5 {
+                                    1.0
+                                } else {
+                                    -1.0
+                                };
+                                let q = a.lerp(b, t) + nrm * side * (w * 0.5 + 1.6 * px);
+                                if (q - c).length() < inner - 3.0 * px {
+                                    ctx.glow(q, 4.5 * px, gold_light().with_alpha(0.35), 1.2);
+                                    let d = 1.3 * px;
+                                    ctx.rect(
+                                        Rect::new(q.x - d, q.y - d, d * 2.0, d * 2.0),
+                                        Color::hex(0xffe3a0),
+                                        d,
+                                        0.0,
+                                        Color::TRANSPARENT,
+                                    );
+                                }
+                            }
                         }
                     }
                 }
@@ -1104,7 +1128,7 @@ fn paint_minimap(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
                             let o = q - Vec2::splat(rad * 0.3);
                             ctx.rect(
                                 Rect::new(o.x - l, o.y - l, l * 2.0, l * 2.0),
-                                Color::hexa(0x5d6e3e50),
+                                Color::hexa(0x4a4c3a48),
                                 l,
                                 0.0,
                                 Color::TRANSPARENT,
