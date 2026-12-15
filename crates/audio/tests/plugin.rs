@@ -5070,6 +5070,66 @@ fn a_gate_winds_up_on_its_lever_a_seam_is_struck_and_far_stones_are_not_heard() 
 }
 
 #[test]
+fn villagers_heard_talking_by_turns_nearby_and_a_stool_set_down() {
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app
+        .world
+        .spawn((
+            Name::new("Agnes"),
+            AnimationParams::default(),
+            Transform::from_xyz(2.0, 0.0, -2.0),
+        ))
+        .id();
+    let far = app
+        .world
+        .spawn((
+            Name::new("Walter"),
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -80.0),
+        ))
+        .id();
+    let mut carrying = AnimationParams::default();
+    carrying.set("carry_stool", 1.0);
+    let maud = app
+        .world
+        .spawn((carrying, Transform::from_xyz(-2.0, 0.0, -2.0)))
+        .id();
+    app.update();
+    for e in [near, far] {
+        app.world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set("talk_gesture", 1.0);
+    }
+    app.world
+        .get_mut::<AnimationParams>(maud)
+        .unwrap()
+        .set("carry_stool", 0.0);
+    let mut heard = Vec::new();
+    for _ in 0..5 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("talk") || c.name.starts_with("stool"))
+                .map(|c| (c.name.clone(), c.position.unwrap().z < -50.0)),
+        );
+    }
+    heard.sort();
+    assert_eq!(
+        heard,
+        [
+            ("stool.down".to_string(), false),
+            ("talk".to_string(), false)
+        ]
+    );
+}
+
+#[test]
 fn the_step_is_swept_the_cloth_shaken_and_the_logs_split_near_you() {
     use engine_world::animation::{AnimationParams, AnimationTrigger};
     let mut app = app();

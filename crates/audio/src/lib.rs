@@ -80,6 +80,7 @@ pub mod spells;
 pub mod stream;
 mod systems;
 pub mod table;
+pub mod talk;
 pub mod thunder;
 pub mod town;
 pub mod town_dog;
@@ -186,6 +187,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<chores::ChoreSounds>()
             .init_resource::<doings::Doings>()
             .init_resource::<minions::Minions>()
+            .init_resource::<talk::Talk>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -341,6 +343,7 @@ impl Plugin for AudioPlugin {
                                     doings::doing_sounds,
                                     minions::minion_sounds,
                                     gates::gate_sounds,
+                                    talk::talk_sounds,
                                 ),
                             ),
                         ),
@@ -643,6 +646,8 @@ pub struct AudioSettings {
     /// The RPG's cave works: gates, levers and keys, hidden ways, ore seams, bounties paid
     /// (`gates.rs`).
     pub gates: bool,
+    /// Villagers heard talking by turns (street, table, doorstep) and their stools (`talk.rs`).
+    pub talk: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -743,6 +748,7 @@ impl Default for AudioSettings {
             doings: true,
             minions: true,
             gates: true,
+            talk: true,
             shots: true,
             combat: true,
             woods: true,
