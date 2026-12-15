@@ -83,7 +83,7 @@ pub const ROPE_LEAST_M: f64 = 6.0;
 pub const ROPE_WALK_MPS: f64 = 0.35;
 pub const LAY_UP_S: f64 = 6.0;
 /// Watchers.
-pub const WATCH_M: f64 = 8.0;
+pub const WATCH_M: f64 = 12.0;
 pub const WATCH_IN_100: u64 = 22;
 pub const CHILD_WATCH_IN_100: u64 = 60;
 pub const WATCH_S: [f64; 2] = [8.0, 18.0];

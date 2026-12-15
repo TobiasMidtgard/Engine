@@ -3805,10 +3805,11 @@ pub(crate) fn live_days(
                                 .map(|b| &i.1.schedule.blocks[b]);
                         let pos = i.3.translation;
                         let out = indoors.is_none_or(|ind| !ind.sheltered(pos));
+                        // Out walking, at its own hour for it or between other things.
                         let passing = out
-                            && block.is_some_and(|b| {
+                            && (block.is_some_and(|b| {
                                 matches!(b.activity, Activity::Wander | Activity::Shop)
-                            });
+                            }) || matches!(i.2.activity, Activity::Wander | Activity::Shop));
                         crate::crafts::Passer {
                             who: i.0,
                             id: i.1.id.clone(),

@@ -55,11 +55,22 @@ use crate::days::{Activity, Around, Want};
 /// (m), its top this high (m).
 pub const BOARD_ALONG_M: f64 = 1.5;
 pub const BOARD_LEN_M: f64 = 1.5;
-pub const BOARD_DEEP_M: f64 = 0.5;
+pub const BOARD_DEEP_M: f64 = 0.4;
 pub const BOARD_TOP_M: f64 = 0.86;
-/// The keeper stands this far beyond the board's end (m, along the wall) and this far out.
-pub const KEEPER_ALONG_M: f64 = 1.05;
+/// The keeper stands this far short of the board's end (m, along the wall), the board running
+/// on to its right as it faces the street (the hands' reach in the keeper's own cues), and
+/// this far out.
+pub const KEEPER_ALONG_M: f64 = 0.2;
 pub const KEEPER_OUT_M: f64 = 0.55;
+/// The first wares laid lie this far to the keeper's right (m) and this far out from the wall,
+/// the rest further along in two rows.
+pub const LAID_RIGHT_M: [f64; 3] = [0.36, 0.58, 0.8];
+pub const LAID_OUT_M: f64 = 0.22;
+/// In a lay, the ware is down this far into it (s); in a serve or a take, up off the board.
+pub const LAID_AT_S: f64 = 1.05;
+pub const LIFTED_AT_S: f64 = 0.95;
+/// The board swings down from standing against the wall between these (s into its cue).
+pub const SWING_S: [f64; 2] = [0.4, 1.0];
 /// Buyers stand this far out from the wall (m), along the board, the later ones a row behind.
 pub const BUYER_OUT_M: f64 = 1.05;
 pub const BUYER_BEHIND_M: f64 = 0.75;
@@ -226,27 +237,33 @@ impl Front {
         self.here(BOARD_ALONG_M, BOARD_DEEP_M * 0.5)
     }
 
-    /// Where the keeper stands.
-    pub fn stand(&self) -> DVec3 {
-        self.here(
-            BOARD_ALONG_M + BOARD_LEN_M * 0.5 + KEEPER_ALONG_M - 0.6,
-            KEEPER_OUT_M,
-        )
+    /// How far along the wall the keeper stands: at the board's end with the board on its
+    /// right as it faces the street (the door's right is +along on side +1).
+    pub fn keeper_along(side: f64) -> f64 {
+        BOARD_ALONG_M - side.signum() * (BOARD_LEN_M * 0.5 + KEEPER_ALONG_M)
     }
 
-    /// A buyer's place: along the board, then a row behind.
+    /// `right` to the keeper's right of its place along the wall, `from_wall` out.
+    fn by_keeper(&self, right: f64, from_wall: f64) -> DVec3 {
+        self.here(Self::keeper_along(self.side) + self.side * right, from_wall)
+    }
+
+    /// Where the keeper stands.
+    pub fn stand(&self) -> DVec3 {
+        self.by_keeper(0.0, KEEPER_OUT_M)
+    }
+
+    /// A buyer's place: before the board where the keeper hands over, on along it, then a row
+    /// behind.
     pub fn slot(&self, k: usize) -> DVec3 {
-        let (along, row) = match k {
-            0 => (0.0, 0),
-            1 => (-0.55, 0),
-            2 => (0.55, 0),
-            3 => (-0.3, 1),
-            _ => (0.35, 1),
+        let (right, row) = match k {
+            0 => (0.6, 0),
+            1 => (1.2, 0),
+            2 => (1.8, 0),
+            3 => (0.9, 1),
+            _ => (1.5, 1),
         };
-        self.here(
-            BOARD_ALONG_M + along,
-            BUYER_OUT_M + BUYER_BEHIND_M * f64::from(row),
-        )
+        self.by_keeper(right, BUYER_OUT_M + BUYER_BEHIND_M * f64::from(row))
     }
 
     /// The wares on the board (to look at).
@@ -262,10 +279,7 @@ impl Front {
             at(BOARD_ALONG_M, 0.35),
             at(BOARD_ALONG_M - BOARD_LEN_M * 0.5, 0.6),
             at(BOARD_ALONG_M + BOARD_LEN_M * 0.5, 0.6),
-            at(
-                BOARD_ALONG_M + BOARD_LEN_M * 0.5 + KEEPER_ALONG_M - 0.6,
-                KEEPER_OUT_M,
-            ),
+            at(Self::keeper_along(side), KEEPER_OUT_M),
             at(BOARD_ALONG_M, BUYER_OUT_M),
             at(BOARD_ALONG_M, BUYER_OUT_M + BUYER_BEHIND_M),
         ]
@@ -390,8 +404,9 @@ pub struct Shops {
     /// Sent round or stopped today: (who or household, room).
     done: Vec<(String, String)>,
     day: u64,
-    /// Drawn: each front's root and what it shows (open, wares).
-    drawn: HashMap<String, (Entity, bool, u8)>,
+    /// Drawn: each front's root and what it shows (the board's swing in eighths, wares).
+    drawn: HashMap<String, (Entity, u8, u8)>,
+    now: f64,
 }
 
 impl Shops {
@@ -451,6 +466,7 @@ impl Shops {
         now: f64,
         events: &mut Vec<StoryEvent>,
     ) {
+        self.now = now;
         if self.day != day {
             self.day = day;
             self.done.clear();
@@ -916,26 +932,80 @@ impl Shops {
     /// Draw each shop's front: the shutter up, or the board down on its brackets under its
     /// pent with the wares on it.
     pub(crate) fn show(&mut self, commands: &mut Commands) {
-        let wanted: Vec<(String, Front, bool, u8)> = self
+        let wanted: Vec<(String, Front, u8, u8)> = self
             .shops
             .iter()
             .filter_map(|s| {
                 let f = self.fronts.get(&s.room)?.clone()?;
-                Some((s.room.clone(), f, s.open && !self.quiet, s.stock))
+                let (down, stock) = if self.quiet {
+                    (0.0, 0)
+                } else {
+                    (self.swing(s), self.shown(s))
+                };
+                Some((s.room.clone(), f, (down * 8.0).round() as u8, stock))
             })
             .collect();
-        for (room, f, open, stock) in wanted {
-            let stock = if open { stock } else { 0 };
-            if let Some(&(e, o, n)) = self.drawn.get(&room) {
-                if o == open && n == stock {
+        for (room, f, down, stock) in wanted {
+            let stock = if down == 8 { stock } else { 0 };
+            if let Some(&(e, d, n)) = self.drawn.get(&room) {
+                if d == down && n == stock {
                     continue;
                 }
                 if let Ok(mut ec) = commands.get_entity(e) {
                     ec.despawn();
                 }
             }
-            let root = draw_front(commands, &f, open, stock);
-            self.drawn.insert(room, (root, open, stock));
+            let root = draw_front(commands, &f, f64::from(down) / 8.0, stock);
+            self.drawn.insert(room, (root, down, stock));
+        }
+    }
+
+    /// How far down the board is (0 standing shut against the wall, 1 down): it follows the
+    /// keeper's hand through the middle of its open or shut cue.
+    pub fn swing(&self, s: &Shop) -> f64 {
+        let follow = |t: f64| ((t - SWING_S[0]) / (SWING_S[1] - SWING_S[0])).clamp(0.0, 1.0);
+        match s.stage {
+            KeepStage::Opening { since, .. } => follow(self.now - since),
+            KeepStage::Closing { since, .. } => {
+                let t = self.now - since - LAY_S * f64::from(LAYS);
+                if t < 0.0 { 1.0 } else { 1.0 - follow(t) }
+            }
+            _ if s.open => 1.0,
+            _ => 0.0,
+        }
+    }
+
+    /// The wares to be seen on the board: each laid one put down, and each sold or taken in
+    /// lifted off, when the keeper's hand does it.
+    pub fn shown(&self, s: &Shop) -> u8 {
+        match s.stage {
+            KeepStage::Opening { since, laid } => {
+                let t = self.now - since;
+                let down = (0..laid)
+                    .filter(|&k| t >= DOWN_S + LAY_S * f64::from(k) + LAID_AT_S)
+                    .count() as u32;
+                (u32::from(STOCK) * down / u32::from(LAYS)) as u8
+            }
+            KeepStage::Closing { since, took } if took > 0 && took <= LAYS => {
+                let t = self.now - since - LAY_S * f64::from(took - 1);
+                if t < LIFTED_AT_S {
+                    s.stock.saturating_add(STOCK / LAYS + 1).min(STOCK)
+                } else {
+                    s.stock
+                }
+            }
+            _ => {
+                let lifted = self
+                    .buyers
+                    .iter()
+                    .filter(|b| {
+                        b.room == s.room
+                            && matches!(b.stage, BuyStage::Served { since, handed: false }
+                                if self.now - since >= LIFTED_AT_S)
+                    })
+                    .count();
+                s.stock.saturating_sub(lifted as u8)
+            }
         }
     }
 }
@@ -950,8 +1020,11 @@ pub struct Goal {
     pub carry: Option<&'static str>,
 }
 
-/// The front's root (at the wall's foot below the board's middle, local +Z out of the wall) with the shutter or the board and the wares.
-fn draw_front(commands: &mut Commands, f: &Front, open: bool, stock: u8) -> Entity {
+/// The front's root (at the wall's foot below the board's middle, local +Z out of the wall,
+/// the keeper's right toward local -X) with the board `down` (0 standing up against the wall
+/// as the lower shutter, 1 let down on its brackets), the upper shutter swinging up with it
+/// into the pent, and the wares on the board.
+fn draw_front(commands: &mut Commands, f: &Front, down: f64, stock: u8) -> Entity {
     let wood = StandardMaterial::hex(0x6b5036).with_roughness(0.85);
     let dark = StandardMaterial::hex(0x1e1712).with_roughness(0.95);
     let at = Front::at(f.door, f.out, f.side, BOARD_ALONG_M, 0.0);
@@ -970,85 +1043,97 @@ fn draw_front(commands: &mut Commands, f: &Front, open: bool, stock: u8) -> Enti
         commands.spawn((t, MeshRenderer::new(shape, *mat), ChildOf(root)));
     };
     let len = BOARD_LEN_M as f32;
-    let top = BOARD_TOP_M as f32;
-    let deep = BOARD_DEEP_M as f32;
-    if !open {
-        // The shutter up: both halves shut flat over the window.
+    let top = BOARD_TOP_M;
+    let deep = BOARD_DEEP_M;
+    // The window behind (dark while either shutter is off it).
+    let sill = top + deep;
+    let lintel = 2.12;
+    if down > 0.0 {
         part(
             commands,
             Shape::Cuboid {
-                size: [len, 1.5, 0.05],
+                size: [len - 0.1, (lintel - top - 0.08) as f32, 0.02],
             },
-            &wood,
-            Transform::from_translation(DVec3::new(0.0, 1.35, 0.03)),
-        );
-        for y in [0.85, 1.85] {
-            part(
-                commands,
-                Shape::Cuboid {
-                    size: [len + 0.04, 0.07, 0.03],
-                },
-                &dark,
-                Transform::from_translation(DVec3::new(0.0, y, 0.065)),
-            );
-        }
-        return root;
-    }
-    // The window open behind the board.
-    part(
-        commands,
-        Shape::Cuboid {
-            size: [len - 0.1, 1.05, 0.02],
-        },
-        &dark,
-        Transform::from_translation(DVec3::new(0.0, f64::from(top) + 0.58, 0.012)),
-    );
-    // The board on its brackets.
-    part(
-        commands,
-        Shape::Cuboid {
-            size: [len, 0.05, deep],
-        },
-        &wood,
-        Transform::from_translation(DVec3::new(
-            0.0,
-            f64::from(top) - 0.025,
-            f64::from(deep) * 0.5,
-        )),
-    );
-    for x in [-0.6, 0.6] {
-        part(
-            commands,
-            Shape::Cuboid {
-                size: [0.05, 0.05, 0.56],
-            },
-            &wood,
-            Transform {
-                translation: DVec3::new(x, f64::from(top) - 0.24, 0.2),
-                rotation: Quat::from_rotation_x(-0.8),
-                ..Default::default()
-            },
+            &dark,
+            Transform::from_translation(DVec3::new(0.0, (top + lintel) * 0.5, 0.012)),
         );
     }
-    // The pent: the upper shutter propped up over it, sloping out.
+    // The board, hinged along the wall at its top: standing up it is the lower shutter.
+    let r = Quat::from_rotation_x((-(1.0 - down) * std::f64::consts::FRAC_PI_2) as f32);
+    let hinge = DVec3::new(0.0, top, 0.0);
     part(
         commands,
         Shape::Cuboid {
-            size: [len, 0.05, 0.75],
+            size: [len, 0.05, deep as f32],
         },
         &wood,
         Transform {
-            translation: DVec3::new(0.0, f64::from(top) + 1.3, 0.34),
-            rotation: Quat::from_rotation_x(0.3),
+            translation: hinge + r.as_dquat() * DVec3::new(0.0, -0.025, deep * 0.5),
+            rotation: r,
             ..Default::default()
         },
     );
-    // The wares, in two rows from the door's end.
+    if down >= 1.0 {
+        for x in [-0.6, 0.6] {
+            part(
+                commands,
+                Shape::Cuboid {
+                    size: [0.05, 0.05, 0.48],
+                },
+                &wood,
+                Transform {
+                    translation: DVec3::new(x, top - 0.2, 0.17),
+                    rotation: Quat::from_rotation_x(-0.8),
+                    ..Default::default()
+                },
+            );
+        }
+    }
+    // The upper shutter, hinged at the lintel: hanging shut over the window down to the
+    // board's edge, or propped out as the pent over the board.
+    let up = lintel - sill;
+    let r = Quat::from_rotation_x(
+        (std::f64::consts::FRAC_PI_2 + (0.3 - std::f64::consts::FRAC_PI_2) * down) as f32,
+    );
+    let hinge = DVec3::new(0.0, lintel, 0.03);
+    part(
+        commands,
+        Shape::Cuboid {
+            size: [len, 0.05, up as f32],
+        },
+        &wood,
+        Transform {
+            translation: hinge + r.as_dquat() * DVec3::new(0.0, 0.0, up * 0.5),
+            rotation: r,
+            ..Default::default()
+        },
+    );
+    if down <= 0.0 {
+        // Its iron bar across both, shut.
+        part(
+            commands,
+            Shape::Cuboid {
+                size: [len + 0.04, 0.07, 0.03],
+            },
+            &dark,
+            Transform::from_translation(DVec3::new(0.0, sill, 0.07)),
+        );
+    }
+    // The wares: the first laid where the keeper's hand puts them, beside it, the rest on
+    // along the board in two rows (the last laid is the farthest, the first sold).
+    let keeper_x = BOARD_LEN_M * 0.5 + KEEPER_ALONG_M;
     for i in 0..stock.min(STOCK) {
-        let (row, col) = (i % 2, i / 2);
-        let x = -0.6 + 0.27 * f64::from(col);
-        let z = 0.14 + 0.22 * f64::from(row);
-        let base = DVec3::new(x, f64::from(top), z);
+        let (right, out) = match LAID_RIGHT_M.get(usize::from(i)) {
+            Some(&r) => (r, LAID_OUT_M),
+            None => {
+                let j = i - LAID_RIGHT_M.len() as u8;
+                (
+                    1.02 + 0.22 * f64::from(j / 2),
+                    0.11 + 0.19 * f64::from(j % 2),
+                )
+            }
+        };
+        let base = DVec3::new(keeper_x - right, top, out);
         ware_piece(commands, root, f.ware, base, i);
     }
     root
@@ -1250,15 +1335,96 @@ mod tests {
     fn the_board_lies_beside_the_door_and_the_buyers_before_it() {
         let f = front();
         let b = f.board();
-        assert!((b.z - 0.25).abs() < 1e-9, "board out from the wall: {b}");
+        assert!((b.z - 0.2).abs() < 1e-9, "board out from the wall: {b}");
         assert!(b.x.abs() > 0.7, "beside the door, not before it: {b}");
         assert!(f.slot(0).z > b.z + 0.5 && flat(f.slot(0), b) < 1.0);
-        assert!(
-            f.stand().x.abs() > b.x.abs(),
-            "the keeper beyond the board's end"
-        );
+        // On either side of the door the keeper stands at the board's end with the board on
+        // its right as it faces the street (where its cues put the hands), and the first
+        // buyer where it hands over, 0.6 m to its right.
+        for side in [1.0, -1.0] {
+            let f = Front { side, ..front() };
+            let right = DVec3::new(-f.out.z, 0.0, f.out.x);
+            let k = f.stand();
+            let to_board = (f.board() - k).dot(right);
+            assert!(
+                (to_board - (BOARD_LEN_M * 0.5 + KEEPER_ALONG_M)).abs() < 1e-9,
+                "side {side}: the board's middle {to_board} m to the keeper's right"
+            );
+            assert!(((f.slot(0) - k).dot(right) - 0.6).abs() < 1e-9);
+            assert!(((f.slot(0) - k).dot(f.out) - (BUYER_OUT_M - KEEPER_OUT_M)).abs() < 1e-9);
+        }
         assert_eq!(Ware::of(true, None, "x"), Ware::Bread);
         assert_eq!(Ware::of(false, Some("fish"), "x"), Ware::Fish);
+    }
+
+    #[test]
+    fn the_board_swings_down_with_the_hand_and_each_ware_shows_as_it_is_laid() {
+        let mut shops = Shops::default();
+        let shop = |stage: KeepStage, open: bool, stock: u8| Shop {
+            room: "town.shop".into(),
+            keeper: e(1),
+            ware: Ware::Bread,
+            open,
+            stock,
+            stage,
+            shutting: false,
+            since: 0.0,
+            next_cry: 0.0,
+            opened: None,
+        };
+        let opening = shop(
+            KeepStage::Opening {
+                since: 10.0,
+                laid: 1,
+            },
+            true,
+            STOCK / LAYS,
+        );
+        for (t, down) in [(10.3, 0.0), (10.7, 0.5), (11.0, 1.0), (13.0, 1.0)] {
+            shops.now = t;
+            assert!((shops.swing(&opening) - down).abs() < 1e-9, "{t}: {down}");
+        }
+        // The first lay's trigger at DOWN_S: its wares on the board only once the hand is down.
+        shops.now = 10.0 + DOWN_S + LAID_AT_S - 0.05;
+        assert_eq!(shops.shown(&opening), 0);
+        shops.now = 10.0 + DOWN_S + LAID_AT_S + 0.05;
+        assert_eq!(shops.shown(&opening), STOCK / LAYS);
+        // Shutting: up again after the last ware is in.
+        let closing = shop(
+            KeepStage::Closing {
+                since: 20.0,
+                took: LAYS,
+            },
+            false,
+            0,
+        );
+        shops.now = 20.0 + LAY_S * f64::from(LAYS) + 1.2;
+        assert_eq!(shops.swing(&closing), 0.0);
+        shops.now = 20.0 + LAY_S * f64::from(LAYS - 1) + 0.5;
+        assert!(
+            shops.shown(&closing) > 0,
+            "the last taken still on the board"
+        );
+        // Serving: the ware off the board when the hand lifts it, before it is handed.
+        let tending = shop(KeepStage::Tending, true, 5);
+        shops.buyers.push(Buyer {
+            who: e(2),
+            id: "b".into(),
+            room: "town.shop".into(),
+            slot: 0,
+            from: DVec3::ZERO,
+            sent: true,
+            buys: true,
+            stage: BuyStage::Served {
+                since: 30.0,
+                handed: false,
+            },
+            called: false,
+        });
+        shops.now = 30.5;
+        assert_eq!(shops.shown(&tending), 5);
+        shops.now = 31.0;
+        assert_eq!(shops.shown(&tending), 4);
     }
 
     #[test]
