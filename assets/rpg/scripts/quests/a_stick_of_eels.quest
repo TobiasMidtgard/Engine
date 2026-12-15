@@ -1,0 +1,31 @@
+{
+  "id": "a_stick_of_eels",
+  "title": "A Stick of Eels",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. Eels were rent: mills and fisheries paid their lords in sticks of 25 eels, more than half a million a year by the end of the eleventh century, in hundreds of Domesday entries (research §66). Perrin Dace fishes the reeve's lake and owes a stick for it by noon on the rest day, with six short. Eels bite at night: catch the rest and bring them, or the reeve finds the rent short (fish.rs, Round 61).",
+  "start_when": "($fish_rent_asked or false) == true",
+  "from_game": {
+    "fish_rent_paid": "fish.rs: the stick of eels made up",
+    "fish_rent_short": "fish.rs: the rent day came and the stick was short"
+  },
+  "start": "short",
+  "stages": [
+    {
+      "id": "short",
+      "log": "STAND-IN. Perrin Dace owes the reeve a stick of eels for the lake by noon on the rest day, and is six short. Eels bite at night.",
+      "objectives": [
+        { "text": "Catch eels at night and bring them to Perrin Dace", "at": "Perrin Dace", "done_when": "($fish_rent_paid or false) == true" }
+      ],
+      "next": [
+        { "to": "made_up", "when": "($fish_rent_paid or false) == true" },
+        { "to": "rent_day", "when": "($fish_rent_short or false) == true" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "made_up", "complete": true, "log": "STAND-IN. A full stick of twenty-five. The reeve has the rent, and Perrin Dace says they'll pull the stakes out of the river.", "position": [420, -75] },
+    { "id": "rent_day", "fail": true, "log": "STAND-IN. Noon on the rest day came, and the stick was short. The reeve has Perrin Dace's name for the court.", "position": [420, 75] }
+  ],
+  "rewards": { "xp": 15, "chits": 4 },
+  "track": true
+}

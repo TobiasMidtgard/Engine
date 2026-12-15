@@ -22380,3 +22380,528 @@ fn the_groom_and_the_hostel_child_find_their_hosts() {
         "{topics:?}"
     );
 }
+
+// ------------------------------------------------------------------------- Round 61: fish days
+
+/// The arrivals' town with the lake (the reeve's water, Perrin Dace keeping it), the common
+/// river below the inn with a kiddle staked across it, and the inn's table buying fish.
+fn fish_town() -> LawTown {
+    let mut t = arrivals_town();
+    t._folder.write(
+        "dialogue/shared/fish.yarn",
+        include_str!("../../../assets/rpg/scripts/dialogue/shared/fish.yarn"),
+    );
+    for (path, text) in [
+        (
+            "quests/the_reeves_water.quest",
+            include_str!("../../../assets/rpg/scripts/quests/the_reeves_water.quest"),
+        ),
+        (
+            "quests/fresh_on_market_day.quest",
+            include_str!("../../../assets/rpg/scripts/quests/fresh_on_market_day.quest"),
+        ),
+        (
+            "quests/a_stick_of_eels.quest",
+            include_str!("../../../assets/rpg/scripts/quests/a_stick_of_eels.quest"),
+        ),
+        (
+            "quests/the_kiddle.quest",
+            include_str!("../../../assets/rpg/scripts/quests/the_kiddle.quest"),
+        ),
+    ] {
+        t._folder.write(path, text);
+    }
+    t._folder.write(
+        "places/fish.places",
+        r#"{
+  "places": [
+    { "id": "lake", "name": "the lake", "kind": "lake", "region": "Brookfield", "at": [240, 0, -175], "radius": 40 },
+    { "id": "river_bank", "name": "the river bank below the tavern", "kind": "bank", "region": "Brookfield", "at": [18, -2, 30], "radius": 4 },
+    { "id": "river_bank.kiddle", "name": "the kiddle", "kind": "weir", "region": "Brookfield", "at": [18, -2, 30], "radius": 3 }
+  ],
+  "fish": {
+    "days": ["Market day", "Rest day"], "keeps_h": 24, "fine": 2,
+    "waters": [
+      { "place": "lake", "kind": "several", "words": "the reeve's water", "lord": "Aldous Penn", "keeper": "Perrin Dace", "leave_fee": 2 },
+      { "place": "river_bank", "kind": "common", "words": "the river below the tavern", "reach": 60 }
+    ],
+    "buyers": [
+      {
+        "who": "Wenna Kell", "words": "the tavern's table", "fish_day": 2, "wants": 4,
+        "prices": { "brown_trout": 3, "perch": 2, "pike": 6, "eel": 2 }
+      }
+    ],
+    "rents": [
+      { "payer": "Perrin Dace", "lord": "Aldous Penn", "item": "eel", "count": 25, "has": 19, "words": "a stick of eels", "due_day": "Rest day", "due_hour": 12 }
+    ],
+    "kiddles": [
+      { "place": "river_bank.kiddle", "builder": "Perrin Dace", "words": "a kiddle of stakes across the river", "water": "river_bank", "grumblers": ["Orm Saddler"] }
+    ]
+  }
+}"#,
+    );
+    t.app.world.spawn((
+        Name::new("Perrin Dace"),
+        Transform::from_xyz(205.0, 0.0, -182.0),
+        crate::quest_world::Talk::default(),
+        Resident {
+            home: "westend.dace".into(),
+        },
+    ));
+    t.app.update_n(20);
+    t
+}
+
+/// The arrivals' stand-ins, with `rpg.take` taking only as many as asked.
+fn stand_in_fish(app: &mut App) -> Arc<std::sync::Mutex<Value>> {
+    let m = stand_in_arrivals(app);
+    {
+        let m = m.clone();
+        app.register_api("rpg.take", "test", "{}", move |_, args| {
+            let mut s = m.lock().unwrap();
+            s["taken"].as_array_mut().unwrap().push(args.clone());
+            let mut n = args["count"].as_u64().unwrap_or(1);
+            let stacks = s["stacks"].as_array_mut().unwrap();
+            for st in stacks.iter_mut().filter(|x| x["item"] == args["item"]) {
+                let c = st["count"].as_u64().unwrap_or(1);
+                let k = c.min(n);
+                st["count"] = json!(c - k);
+                n -= k;
+            }
+            stacks.retain(|x| x["count"].as_u64().unwrap_or(1) > 0);
+            Ok(json!({"ok": true}))
+        });
+    }
+    fish(app, json!({"act": "quiet", "quiet": false}));
+    m
+}
+
+fn fish(app: &mut App, args: Value) -> Value {
+    call_api(&mut app.world, "story.fish", args).unwrap()
+}
+
+/// A catch as the RPG lands it: onto its stack in the pack, and the story hears `fish_caught`.
+fn land(app: &mut App, m: &Arc<std::sync::Mutex<Value>>, player: Entity, item: &str) {
+    {
+        let mut s = m.lock().unwrap();
+        let stacks = s["stacks"].as_array_mut().unwrap();
+        match stacks.iter_mut().find(|x| x["item"] == item) {
+            Some(st) => {
+                let c = st["count"].as_u64().unwrap_or(1);
+                st["count"] = json!(c + 1);
+            }
+            None => stacks.push(json!({"item": item, "count": 1, "value_chits": 2})),
+        }
+    }
+    rpg_event(app, "fish_caught", player, &format!("item.{item}"), "");
+}
+
+fn fish_talk(app: &mut App, owner: &str, node: &str) -> Vec<String> {
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/fish.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    options_shown(app)
+}
+
+fn fish_lines(app: &mut App, owner: &str, node: &str) -> Vec<String> {
+    call_api(
+        &mut app.world,
+        "story.start",
+        json!({"path": "dialogue/shared/fish.yarn", "node": node, "owner": owner}),
+    )
+    .unwrap_or_else(|e| panic!("{e}"));
+    lines_until_done(app, 400)
+}
+
+/// On to `day` (the merchants' week) at `hour`.
+fn fish_to_day(app: &mut App, day: &str, hour: f64) {
+    night_at(app, hour);
+    for _ in 0..8 {
+        if fish(app, json!({}))["weekday"] == day {
+            return;
+        }
+        crate::quest_world::wait_hours(&mut app.world, 24.0);
+        app.update_n(2);
+    }
+    panic!("no {day} in the week");
+}
+
+/// A trout landed from the lake with its keeper looking on: the reeve's water, fished without
+/// leave. The keeper says so; given back, that's the end of it, and the reeve lets the water by
+/// the week. Fished by leave, the next catch is the player's own.
+#[test]
+fn a_fish_from_the_reeves_water_is_seen_given_back_and_then_fished_by_leave() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = fish_town();
+    let m = stand_in_fish(&mut app);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(205.0, 0.0, -175.0));
+    app.update_n(2);
+    land(&mut app, &m, player, "brown_trout");
+    assert_eq!(fact(&app, "fish_taken"), json!("lake"));
+    let said = said_for(&mut app, 300);
+    assert!(
+        said.iter()
+            .any(|(who, l)| who == "Perrin Dace" && l.contains("reeve's water")),
+        "{said:?}"
+    );
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_reeves_water"), "seen");
+    let (_, topics) = greeting(&mut app, "Perrin Dace");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "About the fish you saw me take."),
+        "{topics:?}"
+    );
+    fish_talk(&mut app, "Perrin Dace", "ReevesWater");
+    let lines = word_choose(&mut app, "Here.", None);
+    assert!(
+        lines.iter().any(|l| l.starts_with("That's the end of it")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "fish_given_back"), json!(true));
+    assert!(m.lock().unwrap()["stacks"].as_array().unwrap().is_empty());
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_reeves_water"), "leave");
+    // The reeve lets the water by the week.
+    let (_, topics) = greeting(&mut app, "Aldous Penn");
+    assert!(
+        topics.iter().any(|t| t == "May I fish your water?"),
+        "{topics:?}"
+    );
+    fish_talk(&mut app, "Aldous Penn", "AskLeave");
+    let lines = word_choose(&mut app, "Done.", None);
+    assert!(
+        lines.iter().any(|l| l.starts_with("A week, then.")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "fish_leave_lake"), json!(true));
+    let pays = m.lock().unwrap()["pays"].clone();
+    assert!(
+        pays.as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["amount"] == 2 && p["to"] == "Aldous Penn"),
+        "{pays}"
+    );
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "the_reeves_water")["state"], "completed");
+    // By leave, the keeper looks on and says nothing.
+    land(&mut app, &m, player, "perch");
+    let st = fish(&mut app, json!({}));
+    let last = st["catches"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["item"], "perch", "{last}");
+    assert_eq!(last["leave"], true, "{last}");
+    assert_eq!(last["seen_by"], "", "{last}");
+    // A week on, the leave has run out.
+    crate::quest_world::wait_hours(&mut app.world, 24.0 * 7.0 + 1.0);
+    app.update_n(3);
+    assert!(
+        fish(&mut app, json!({}))["leaves"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// The keeper's word to the reeve instead: the fish is the player's, at the reeve's fine. Out of
+/// the common river nobody minds.
+#[test]
+fn a_fish_taken_without_leave_is_amerced_and_the_common_river_is_anyones() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = fish_town();
+    let m = stand_in_fish(&mut app);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(205.0, 0.0, -175.0));
+    app.update_n(2);
+    land(&mut app, &m, player, "pike");
+    fish_talk(&mut app, "Perrin Dace", "ReevesWater");
+    let lines = word_choose(&mut app, "Tell the reeve", None);
+    assert!(
+        lines.iter().any(|l| l.starts_with("2 chits to the reeve")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "fish_amerced"), json!(2));
+    let pays = m.lock().unwrap()["pays"].clone();
+    assert!(
+        pays.as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["amount"] == 2 && p["to"] == "Aldous Penn"),
+        "{pays}"
+    );
+    // The fish stays in the pack.
+    assert_eq!(m.lock().unwrap()["stacks"][0]["item"], "pike");
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_reeves_water"), "leave");
+    // The river below the inn is common water: nobody's to see.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(30.0, 0.0, 30.0));
+    app.update_n(2);
+    land(&mut app, &m, player, "brown_trout");
+    let st = fish(&mut app, json!({}));
+    let last = st["catches"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!(last["water"], "river_bank", "{last}");
+    assert_eq!(last["kind"], "common", "{last}");
+    assert_eq!(last["seen_by"], "", "{last}");
+}
+
+/// The inn's table: any other day one fish for the pot at its price; a fish a day old it won't
+/// have; on a fish day (the market day, the rest day) as many as it wants, at double.
+#[test]
+fn the_table_takes_one_on_a_meat_day_none_stale_and_all_at_double_on_a_fish_day() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = fish_town();
+    let m = stand_in_fish(&mut app);
+    fish_to_day(&mut app, "Copperday", 7.0);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(30.0, 0.0, 30.0));
+    app.update_n(2);
+    for _ in 0..3 {
+        land(&mut app, &m, player, "brown_trout");
+    }
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "fresh_on_market_day"), "the_catch");
+    let (_, topics) = greeting(&mut app, "Wenna Kell");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "I've fish to sell. Will the table take them?"),
+        "{topics:?}"
+    );
+    let lines = fish_lines(&mut app, "Wenna Kell", "FishSell");
+    assert!(
+        lines.iter().any(|l| l.starts_with("It's Copperday")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.starts_with("1 for 3 chits")),
+        "{lines:?}"
+    );
+    assert_eq!(m.lock().unwrap()["given"], 3);
+    assert_eq!(m.lock().unwrap()["stacks"][0]["count"], 2);
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "fresh_on_market_day"), "a_meat_day");
+    // A day on, the two left are stale.
+    crate::quest_world::wait_hours(&mut app.world, 25.0);
+    app.update_n(3);
+    let no = fish(&mut app, json!({"act": "sell", "to": "Wenna Kell"}));
+    assert_eq!(no["why"], "stale", "{no}");
+    assert_eq!(fact(&app, "fish_stale_refused"), json!(true));
+    // Fresh ones on the market day: all of them, at double.
+    m.lock().unwrap()["stacks"] = json!([]);
+    fish_to_day(&mut app, "Market day", 6.0);
+    for item in ["brown_trout", "pike"] {
+        land(&mut app, &m, player, item);
+    }
+    let lines = fish_lines(&mut app, "Wenna Kell", "FishSell");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Market day, and the butcher's shut")),
+        "{lines:?}"
+    );
+    assert!(
+        lines.iter().any(|l| l.starts_with("2 for 18 chits")),
+        "{lines:?}"
+    );
+    assert_eq!(m.lock().unwrap()["given"], 3 + 18);
+    assert_eq!(fact(&app, "fish_sold_on_fish_day"), json!(true));
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "fresh_on_market_day")["state"], "completed");
+}
+
+/// Perrin Dace owes the reeve a stick of 25 eels for the lake and has 19. Six eels brought make
+/// it up, and the stakes in the river come out by Perrin's own hand.
+#[test]
+fn six_eels_make_up_the_stick_and_its_payer_pulls_the_kiddle() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = fish_town();
+    let m = stand_in_fish(&mut app);
+    let (_, topics) = greeting(&mut app, "Perrin Dace");
+    assert!(
+        topics.iter().any(|t| t == "You look worried."),
+        "{topics:?}"
+    );
+    let lines = fish_lines(&mut app, "Perrin Dace", "RentTalk");
+    assert!(
+        lines.iter().any(|l| l.starts_with("19 eels in the barrel")),
+        "{lines:?}"
+    );
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "a_stick_of_eels"), "short");
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(30.0, 0.0, 30.0));
+    app.update_n(2);
+    for _ in 0..4 {
+        land(&mut app, &m, player, "eel");
+    }
+    let lines = fish_lines(&mut app, "Perrin Dace", "RentEels");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("That's 23. 2 short still.")),
+        "{lines:?}"
+    );
+    for _ in 0..2 {
+        land(&mut app, &m, player, "eel");
+    }
+    let lines = fish_lines(&mut app, "Perrin Dace", "RentEels");
+    assert!(
+        lines.iter().any(|l| l.starts_with("25. A full stick.")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("And I'll have my stakes out")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "fish_rent_paid"), json!(true));
+    assert_eq!(fact(&app, "kiddle_gone"), json!(true));
+    let st = fish(&mut app, json!({}));
+    assert_eq!(st["kiddles"][0]["standing"], false, "{st}");
+    // Every eel brought is marked as given to the payer, not lost from the pack.
+    let given = st["catches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|c| c["given_to"] == "Perrin Dace")
+        .count();
+    assert_eq!(given, 6, "{st}");
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "a_stick_of_eels")["state"], "completed");
+    // The rest day's noon passes with nothing owed.
+    fish_to_day(&mut app, "Rest day", 13.0);
+    assert_ne!(fact(&app, "fish_rent_short"), json!(true));
+}
+
+/// The pot-fishers grumble that the river's empty; the stakes are found below the inn and
+/// told to the reeve, who has them out and amerces their builder, and the word goes round.
+#[test]
+fn the_kiddle_is_grumbled_about_found_and_told_to_the_reeve() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = fish_town();
+    let _m = stand_in_fish(&mut app);
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(40.0, 0.0, 30.0));
+    put(&mut app, "Orm Saddler", [44.0, 0.0, 32.0]);
+    app.update_n(2);
+    rpg_event(&mut app, "fish_lost", player, "", "");
+    let said = said_for(&mut app, 300);
+    assert!(said.iter().any(|(who, _)| who == "Orm Saddler"), "{said:?}");
+    let (_, topics) = greeting(&mut app, "Orm Saddler");
+    assert!(
+        topics.iter().any(|t| t == "How's the fishing?"),
+        "{topics:?}"
+    );
+    fish_lines(&mut app, "Orm Saddler", "HowsTheFishing");
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_kiddle"), "empty_river");
+    // Down at the bank.
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(20.0, -2.0, 31.0));
+    app.update_n(3);
+    assert_eq!(fact(&app, "kiddle_found"), json!(true));
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_kiddle"), "the_stakes");
+    let (_, topics) = greeting(&mut app, "Aldous Penn");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "Someone's staked a kiddle across the river."),
+        "{topics:?}"
+    );
+    let lines = fish_lines(&mut app, "Aldous Penn", "KiddleTold");
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with("Stakes across the common water?")),
+        "{lines:?}"
+    );
+    assert_eq!(fact(&app, "kiddle_told"), json!(true));
+    app.update_n(3);
+    assert_eq!(
+        quest(&mut app, "the_kiddle")["state"],
+        "completed",
+        "{}",
+        quest(&mut app, "the_kiddle")
+    );
+    // Out once: the reeve has nothing more to pull.
+    let (_, topics) = greeting(&mut app, "Aldous Penn");
+    assert!(
+        !topics
+            .iter()
+            .any(|t| t == "Someone's staked a kiddle across the river."),
+        "{topics:?}"
+    );
+}
+
+/// Kept quiet for a share: three chits from Perrin Dace, the stakes stay in, and the rest day's
+/// noon comes with the stick still short.
+#[test]
+fn a_share_for_saying_nothing_and_the_stick_short_on_the_rest_day() {
+    let LawTown {
+        mut app,
+        _folder,
+        player,
+        ..
+    } = fish_town();
+    let m = stand_in_fish(&mut app);
+    fish_lines(&mut app, "Perrin Dace", "RentTalk");
+    crate::quest_world::put_feet(&mut app.world, player, DVec3::new(20.0, -2.0, 31.0));
+    app.update_n(3);
+    assert_eq!(fact(&app, "kiddle_found"), json!(true));
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_kiddle"), "the_stakes");
+    let (_, topics) = greeting(&mut app, "Perrin Dace");
+    assert!(
+        topics
+            .iter()
+            .any(|t| t == "Those are your stakes in the river."),
+        "{topics:?}"
+    );
+    fish_talk(&mut app, "Perrin Dace", "KiddleBuilder");
+    let lines = word_choose(&mut app, "Say nothing?", None);
+    assert!(
+        lines.iter().any(|l| l.starts_with("Three chits now")),
+        "{lines:?}"
+    );
+    assert_eq!(m.lock().unwrap()["given"], 3);
+    assert_eq!(fact(&app, "kiddle_share"), json!(true));
+    app.update_n(3);
+    assert_eq!(stage(&mut app, "the_kiddle"), "a_share");
+    // Asked once.
+    let (_, topics) = greeting(&mut app, "Perrin Dace");
+    assert!(
+        !topics
+            .iter()
+            .any(|t| t == "Those are your stakes in the river."),
+        "{topics:?}"
+    );
+    fish_to_day(&mut app, "Rest day", 13.0);
+    assert_eq!(fact(&app, "fish_rent_short"), json!(true));
+    app.update_n(3);
+    assert_eq!(quest(&mut app, "a_stick_of_eels")["state"], "failed");
+    // The share and the short stick stand in the state.
+    let st = fish(&mut app, json!({}));
+    assert_eq!(st["kiddles"][0]["how"], "share", "{st}");
+    assert_eq!(st["rents"][0]["short"], true, "{st}");
+}

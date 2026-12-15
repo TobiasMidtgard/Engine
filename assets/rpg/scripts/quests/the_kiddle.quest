@@ -1,0 +1,58 @@
+{
+  "id": "the_kiddle",
+  "title": "The Kiddle",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. A kiddle is a fence of stakes across a river that funnels every fish into one net. Magna Carta's clause 33 ordered all kiddles out of the Thames, the Medway and every river in England but on the sea coast, and London burnt false nets taken on the Thames (1349, research §66). The river below the inn is common water, and the pot-fishers catch nothing since someone staked it. Find the stakes; tell the reeve, pull them, or keep quiet for a share (fish.rs, Round 61).",
+  "start_when": "($kiddle_heard or false) == true or ($kiddle_found or false) == true",
+  "from_game": {
+    "kiddle_found": "fish.rs: the stakes found across the river",
+    "kiddle_told": "fish.rs: the reeve has the kiddle pulled and its builder amerced",
+    "kiddle_pulled": "fish.rs: the player made its builder pull it",
+    "kiddle_gone": "fish.rs: its builder pulled it, the stick of eels made up",
+    "kiddle_share": "fish.rs: a share of the catch to say nothing"
+  },
+  "start": "empty_river",
+  "stages": [
+    {
+      "id": "empty_river",
+      "log": "STAND-IN. The pot-fishers say the river's empty since somebody staked it below the inn. The river's common water: anyone's.",
+      "objectives": [
+        { "text": "Find the stakes across the river", "at": "river_bank.kiddle", "done_when": "($kiddle_found or false) == true" }
+      ],
+      "next": [
+        { "to": "the_stakes", "when": "($kiddle_found or false) == true" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "the_stakes",
+      "log": "STAND-IN. A fence of stakes and wicker across the river, a net at its point. Perrin Dace's, by the knots.",
+      "objectives": [
+        { "text": "Tell the reeve, or have it out with Perrin Dace", "done_when": "($kiddle_told or false) == true or ($kiddle_pulled or false) == true or ($kiddle_gone or false) == true or ($kiddle_share or false) == true" }
+      ],
+      "next": [
+        { "to": "pulled_by_the_reeve", "when": "($kiddle_told or false) == true" },
+        { "to": "pulled", "when": "($kiddle_pulled or false) == true or ($kiddle_gone or false) == true" },
+        { "to": "a_share", "when": "($kiddle_share or false) == true" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "a_share",
+      "log": "STAND-IN. Three chits and a fish when I want one, to say nothing. The river stays empty for everyone else.",
+      "objectives": [
+        { "text": "Keep quiet, or tell the reeve after all", "at": "Aldous Penn", "optional": true, "done_when": "($kiddle_told or false) == true" }
+      ],
+      "next": [
+        { "to": "pulled_by_the_reeve", "when": "($kiddle_told or false) == true" },
+        { "to": "pulled", "when": "($kiddle_gone or false) == true" }
+      ],
+      "position": [840, 120]
+    },
+    { "id": "pulled_by_the_reeve", "complete": true, "log": "STAND-IN. The reeve had the stakes out of the common water and Perrin Dace amerced. The whole Valley heard who staked the river.", "position": [1260, -90] },
+    { "id": "pulled", "complete": true, "log": "STAND-IN. The stakes are out, and the river's everybody's again. Nobody else needs to know whose they were.", "position": [1260, 30] }
+  ],
+  "rewards": { "xp": 15 },
+  "track": true
+}

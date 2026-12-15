@@ -37,6 +37,12 @@
 // steward; Tobb Lowe buys at a third what it won't write), and the goods it prices and who
 // buys them. Hollowfang Den and the Smugglers' Cut stand where the RPG game digs them (its
 // STAND-IN cave sites: their middles, the den's mouth, the Cut's back way out by Halfbell).
+// `fish` (fish.rs Round 61, STAND-IN): the fish days (market day, and the rest day when the
+// butcher is shut), how long a catch keeps, the lake (the reeve's water, fished by Perrin Dace
+// with leave; round the RPG's lake, its jetty off the west shore) and the river below the
+// tavern (common water), who buys fish (the tavern), Perrin's stick of eels owed the reeve by
+// the rest day, and the kiddle Perrin staked across the river (at the bank, a STAND-IN
+// POSITION).
 // (Only places' lines start `{ "id"`: the editor adds a new place after the last such line.
 // A one-line object elsewhere that carries a place's id is read as that place's line: the
 // chase, whose id is its wood's, is two lines.)
@@ -81,6 +87,8 @@
 
     { "id": "arena", "name": "the arena", "kind": "arena", "region": "the Valley", "at": [-125, 0, 200], "radius": 30 },
     { "id": "jetty", "name": "the jetty", "kind": "jetty", "region": "the Valley", "at": [228, 0, -160], "radius": 6 },
+    { "id": "lake", "name": "the lake", "kind": "lake", "region": "the Valley", "at": [240, 0, -175], "radius": 40 },
+    { "id": "river_bank.kiddle", "name": "the kiddle", "kind": "weir", "region": "the Valley", "at": [18, -2, 30], "radius": 3 },
     { "id": "beach", "name": "the beach", "kind": "beach", "region": "the Valley", "at": [255, 0, -150], "radius": 10 },
     { "id": "woodline", "name": "the woodline", "kind": "woods", "keywords": ["wolves"], "region": "the Valley", "at": [-230, 0, -140], "radius": 25 },
     { "id": "bear_den", "name": "the bear's den", "kind": "den", "keywords": ["bear"], "region": "the Valley", "at": [-420, 0, -299], "radius": 8 },
@@ -180,6 +188,25 @@
           { "item": "hushstone_chip", "words": "a chip of hushstone", "price": 10, "buyer": "Una Vell" }
         ]
       }
+    ]
+  },
+  "fish": {
+    "days": ["Market day", "Rest day"], "keeps_h": 24, "fine": 2,
+    "waters": [
+      { "place": "lake", "kind": "several", "words": "the reeve's water", "lord": "Aldous Penn", "keeper": "Perrin Dace", "leave_fee": 2 },
+      { "place": "river_bank", "kind": "common", "words": "the river below the tavern", "reach": 60 }
+    ],
+    "buyers": [
+      {
+        "who": "Wenna Kell", "words": "the tavern's table", "fish_day": 2, "wants": 4,
+        "prices": { "brown_trout": 3, "perch": 2, "pike": 6, "grayling": 3, "eel": 2, "pale_cavefish": 1 }
+      }
+    ],
+    "rents": [
+      { "payer": "Perrin Dace", "lord": "Aldous Penn", "item": "eel", "count": 25, "has": 19, "words": "a stick of eels", "due_day": "Rest day", "due_hour": 12 }
+    ],
+    "kiddles": [
+      { "place": "river_bank.kiddle", "builder": "Perrin Dace", "words": "a kiddle of stakes across the river", "water": "river_bank", "grumblers": ["Orm Saddler", "Joss Arn", "Tam Kell"] }
     ]
   },
   "strangers": {

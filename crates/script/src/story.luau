@@ -1275,6 +1275,57 @@ local WARRANT_ASKS: { [string]: { string } } = {
 	toll_bought = { "toll_bought", "t" },
 }
 
+-- Fish days (Round 61, fish.rs): fish_day() whether today is one, fish_weekday(), fish_fresh()
+-- the freshest catch the player carries (in words; "" none), fish_stale() a stale one,
+-- fish_carried() how many, fish_refused() why a buyer last wouldn't (stale, none),
+-- fish_taken_words() the fish a keeper saw taken without leave, fish_fine(), fish_sold_count()
+-- and fish_sold_chits() of the last sale; rent_words() ("a stick of eels"), rent_count(),
+-- rent_has(), rent_short_by(), rent_paid(), rent_short(), rent_due(), rent_item_carried();
+-- kiddle_standing(), kiddle_found(), kiddle_how(), kiddle_builder(), kiddle_words().
+local FISH_GLOBAL: { [string]: { string } } = {
+	fish_day = { "fish_day", "b" },
+	fish_weekday = { "fish_weekday", "t" },
+	fish_fresh = { "fish_fresh", "t" },
+	fish_stale = { "fish_stale", "t" },
+	fish_carried = { "fish_carried", "n" },
+	fish_refused = { "fish_refused", "t" },
+	fish_taken_words = { "fish_taken_words", "t" },
+	fish_fine = { "fish_fine", "n" },
+	fish_sold_count = { "fish_sold_count", "n" },
+	fish_sold_chits = { "fish_sold_chits", "n" },
+	rent_words = { "rent_words", "t" },
+	rent_count = { "rent_count", "n" },
+	rent_has = { "rent_has", "n" },
+	rent_short_by = { "rent_short_by", "n" },
+	rent_paid = { "rent_paid", "b" },
+	rent_short = { "rent_short", "b" },
+	rent_due = { "rent_due", "t" },
+	rent_item_carried = { "rent_item_carried", "n" },
+	kiddle_standing = { "kiddle_standing", "b" },
+	kiddle_found = { "kiddle_found", "b" },
+	kiddle_how = { "kiddle_how", "t" },
+	kiddle_builder = { "kiddle_builder", "t" },
+	kiddle_words = { "kiddle_words", "t" },
+}
+
+-- Of the speaker: is_fish_buyer(), is_water_keeper(), is_water_lord(), is_rent_payer(),
+-- is_kiddle_builder(), is_grumbler(), fish_price() what they'd give for the player's freshest
+-- catch now, fish_wants() how many they take today, saw_fish_taken() whether they saw the
+-- player take from their water (not answered for), fish_leave_fee(), has_fish_leave().
+local FISH_ASKS: { [string]: { string } } = {
+	is_fish_buyer = { "is_fish_buyer", "b" },
+	is_water_keeper = { "is_water_keeper", "b" },
+	is_water_lord = { "is_water_lord", "b" },
+	is_rent_payer = { "is_rent_payer", "b" },
+	is_kiddle_builder = { "is_kiddle_builder", "b" },
+	is_grumbler = { "is_grumbler", "b" },
+	fish_price = { "fish_price", "n" },
+	fish_wants = { "fish_wants", "n" },
+	saw_fish_taken = { "saw_fish_taken", "b" },
+	fish_leave_fee = { "fish_leave_fee", "n" },
+	has_fish_leave = { "has_fish_leave", "b" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -1428,6 +1479,14 @@ function Ops:call(name: string, ...: any): any
 		local row = WARRANT_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("warrant", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif FISH_GLOBAL[name] ~= nil then
+		local row = FISH_GLOBAL[name]
+		return guild_value(story_info("fish", nil, row[1]), row[2])
+	elseif FISH_ASKS[name] ~= nil then
+		local row = FISH_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("fish", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -3010,6 +3069,30 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	end,
 	toll_charge = function(c, item: any): any
 		return c:service("story.warrant", { act = "charge", item = text_of(item), by = c.owner and c.owner.name }, false)
+	end,
+	-- Fish days (Round 61, fish.rs): `<<fish_sell>>` sells the player's fresh catches to the
+	-- speaker (ok() false, why() "stale" or "none"), `<<fish_give_back>>` the fish the speaker
+	-- saw taken goes back to them, `<<fish_amerce>>` the reeve amerces it instead,
+	-- `<<fish_leave>>` leave of the speaker to fish their water for a week, `<<fish_rent>>` the
+	-- player brings the speaker eels for their rent, `<<kiddle told>>` / `<<kiddle pulled>>` /
+	-- `<<kiddle share>>` the kiddle told of, pulled out, or kept quiet about for a share.
+	fish_sell = function(c): any
+		return c:service("story.fish", { act = "sell", to = c.owner and c.owner.name }, false)
+	end,
+	fish_give_back = function(c): any
+		return c:service("story.fish", { act = "give_back" }, false)
+	end,
+	fish_amerce = function(c): any
+		return c:service("story.fish", { act = "amerce" }, false)
+	end,
+	fish_leave = function(c): any
+		return c:service("story.fish", { act = "leave" }, false)
+	end,
+	fish_rent = function(c): any
+		return c:service("story.fish", { act = "rent", payer = c.owner and c.owner.name }, false)
+	end,
+	kiddle = function(c, how: any): any
+		return c:service("story.fish", { act = "kiddle", how = text_of(how) }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

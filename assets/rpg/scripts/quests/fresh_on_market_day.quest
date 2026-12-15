@@ -1,0 +1,55 @@
+{
+  "id": "fresh_on_market_day",
+  "title": "Fresh on Market Day",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The player's first fish. The medieval church kept fish days every week, Friday and Saturday and later Wednesday, so fish sold on the days folk could not eat meat, and towns policed its freshness: London's fresh fish was sold the day it came in, and in 1390 a fishmonger's 24 barrels of rotten salted eels were carted out of the city and buried (research §66). The inn's table wants fish on the market day and the rest day and pays double; any other day it takes one, and nobody buys a fish a day old (fish.rs, Round 61).",
+  "start_on": { "event": "fish_caught" },
+  "from_game": {
+    "fish_sold": "fish.rs: how many fish the table bought",
+    "fish_sold_on_fish_day": "fish.rs: fish sold on the market day or the rest day",
+    "fish_stale_refused": "fish.rs: the table won't have a fish a day old"
+  },
+  "start": "the_catch",
+  "stages": [
+    {
+      "id": "the_catch",
+      "log": "STAND-IN. My first fish. Wenna Kell buys fish for the inn's table, and fish keeps about a day.",
+      "objectives": [
+        { "text": "Sell the catch to Wenna Kell while it's fresh", "at": "Wenna Kell", "done_when": "($fish_sold or 0) > 0" }
+      ],
+      "next": [
+        { "to": "sold_on_a_fish_day", "when": "($fish_sold_on_fish_day or false) == true" },
+        { "to": "a_meat_day", "when": "($fish_sold or 0) > 0" },
+        { "to": "stale", "when": "($fish_stale_refused or false) == true" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "a_meat_day",
+      "log": "STAND-IN. Wenna Kell took one fish for the pot. It wasn't a fish day: on the market day and the rest day the inn takes all I bring, at double.",
+      "objectives": [
+        { "text": "Bring fresh fish to Wenna Kell on a fish day", "at": "Wenna Kell", "done_when": "($fish_sold_on_fish_day or false) == true" }
+      ],
+      "next": [
+        { "to": "sold_on_a_fish_day", "when": "($fish_sold_on_fish_day or false) == true" }
+      ],
+      "position": [420, 75]
+    },
+    {
+      "id": "stale",
+      "log": "STAND-IN. Wenna Kell smelt it from the door. A fish a day out of the water is good for nothing but the midden.",
+      "objectives": [
+        { "text": "Catch another and bring it in the same day", "at": "Wenna Kell", "done_when": "($fish_sold or 0) > 0" }
+      ],
+      "next": [
+        { "to": "sold_on_a_fish_day", "when": "($fish_sold_on_fish_day or false) == true" },
+        { "to": "a_meat_day", "when": "($fish_sold or 0) > 0" }
+      ],
+      "position": [420, -75]
+    },
+    { "id": "sold_on_a_fish_day", "complete": true, "log": "STAND-IN. A fish day, the butcher shut, and the inn took every fish I had at double. I know which days to fish now.", "position": [840, 0] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

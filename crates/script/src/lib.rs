@@ -361,6 +361,7 @@ pub mod editing;
 mod entity;
 pub mod fair;
 pub mod film;
+pub mod fish;
 pub mod graph;
 pub mod graph_board;
 pub mod guild;
@@ -742,6 +743,7 @@ impl Plugin for ScriptPlugin {
         chase::register(app);
         stranger::register(app);
         warrant::register(app);
+        fish::register(app);
         standing::register(app);
     }
 }

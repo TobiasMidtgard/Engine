@@ -830,6 +830,19 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
         ),
         // The toll book (Round 60): what the player sold through it turned out stolen, or
         // what they sold the fence came back to them along the book.
+        "kiddle" => (
+            -1,
+            vec![
+                "staked {what}, and the reeve had it pulled out, {when}",
+                "staked a kiddle across the common water",
+                "{hard}",
+            ],
+            vec![
+                "fishes the river out for everyone",
+                "takes every fish that comes down the river",
+                "would stake the whole river if the reeve let them",
+            ],
+        ),
         "receiving" => (
             -1,
             vec![

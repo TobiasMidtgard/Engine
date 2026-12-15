@@ -1,0 +1,45 @@
+{
+  "id": "the_reeves_water",
+  "title": "The Reeve's Water",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The player landed a fish from the lake, and the lake is the reeve's. Medieval waters were either several (a lord's, fished only by leave, the poacher amerced in the manor court) or common (anyone's, and a weir or kiddle across them was a nuisance Magna Carta's clause 33 ordered out). The keeper saw it taken: give the fish back, or let the reeve amerce it; then ask leave to fish the water for a week (fish.rs, Round 61, research §66).",
+  "start_on": { "event": "fish_taken" },
+  "roles": [
+    { "id": "keeper", "event": "actor" },
+    { "id": "water", "event": "water" }
+  ],
+  "from_game": {
+    "fish_given_back": "fish.rs: the catch handed back to the water's keeper",
+    "fish_amerced": "fish.rs: the reeve amerces the fish taken without leave",
+    "fish_leave_lake": "fish.rs: a week's leave to fish the reeve's lake"
+  },
+  "start": "seen",
+  "stages": [
+    {
+      "id": "seen",
+      "log": "STAND-IN. {keeper} saw me land a fish from {water}. It's the reeve's water, and I'd no leave to fish it.",
+      "objectives": [
+        { "text": "Give the fish back to {keeper}, or answer for it to the reeve", "at": "@keeper", "done_when": "($fish_given_back or false) == true or ($fish_amerced or 0) > 0" }
+      ],
+      "next": [
+        { "to": "leave", "when": "($fish_given_back or false) == true or ($fish_amerced or 0) > 0" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "leave",
+      "log": "STAND-IN. That's settled. The reeve, Aldous Penn, lets the lake by the week for a couple of chits. Cheaper than a fine.",
+      "objectives": [
+        { "text": "Ask Aldous Penn for leave to fish the lake", "at": "Aldous Penn", "done_when": "($fish_leave_lake or false) == true" }
+      ],
+      "next": [
+        { "to": "leave_given", "when": "($fish_leave_lake or false) == true" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "leave_given", "complete": true, "log": "STAND-IN. A week's leave to fish the reeve's water. {keeper} knows it, and what I catch is mine.", "position": [840, 0] }
+  ],
+  "rewards": { "xp": 10 },
+  "track": true
+}

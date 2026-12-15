@@ -1,0 +1,155 @@
+// Fish days (fish.rs, Round 61). Whose water a fish came out of (the reeve's lake, fished by
+// leave, or the common river), which day it is sold on (the market day and the rest day the
+// tavern's table wants fish and pays double; any other day it takes one), and how long ago it
+// was caught (a day, and the buyer won't have it). Perrin Dace owes the reeve a stick of 25
+// eels by the rest day, and has staked a kiddle across the river to make it up.
+// fish_day(), fish_weekday(), fish_fresh() / fish_stale() a catch the player carries, in
+// words, fish_carried(), fish_refused() (stale, none), fish_taken_words(), fish_fine(),
+// fish_sold_count(), fish_sold_chits(); rent_words(), rent_has(), rent_count(),
+// rent_short_by(), rent_paid(), rent_short(), rent_due(), rent_item_carried();
+// kiddle_standing(), kiddle_found(), kiddle_how(), kiddle_builder(), kiddle_words(); of the
+// speaker is_fish_buyer(), is_water_keeper(), is_water_lord(), is_rent_payer(),
+// is_kiddle_builder(), is_grumbler(), fish_price(), fish_wants(), saw_fish_taken(),
+// fish_leave_fee(), has_fish_leave().
+// STAND-IN LINES.
+#status:stand_in
+
+// --------------------------------------------------------------------------- the table
+
+title: FishSell
+topic: I've fish to sell. Will the table take them?
+when: is_fish_buyer() and fish_carried() > 0
+---
+<<if fish_day()>>
+    _: {fish_weekday()}, and the butcher's shut. Folk want fish. I'll take what's fresh. #line:436e8da8
+<<else>>
+    _: It's {fish_weekday()}. Folk want meat today. One, for the pot. #line:3d5b7a53
+<<endif>>
+<<fish_sell>>
+<<if ok()>>
+    _: {fish_sold_count()} for {fish_sold_chits()} chits. Bring me more on a fish day. #line:6f6efb58
+<<elseif why() == "stale">>
+    _: Phew. That's been out of the water since yesterday. Bury it, don't sell it. #line:a16c24d7
+<<else>>
+    _: You've nothing I'd buy. #line:aa6a12fd
+<<endif>>
+===
+
+title: FishDays
+topic: Which days does the table want fish?
+when: is_fish_buyer()
+---
+_: Market day, and the rest day when the butcher won't open. Folk eat fish then, and I pay double for it. #line:20234a83
+_: Caught that morning, mind. A fish keeps a day. After that I can smell it from the door. #line:c21c4afe
+===
+
+// ------------------------------------------------------------------- the reeve's water
+
+title: KeeperSees
+---
+=> _: That's the reeve's water you're fishing. #line:1d441300
+=> _: A line in the reeve's water? I saw that. #line:4b066662
+===
+
+title: ReevesWater
+topic: About the fish you saw me take.
+when: saw_fish_taken()
+---
+_: That {fish_taken_words()} came out of the reeve's water, and you've no leave to fish it. #line:53704910
+_: Give it here, or the reeve hears of it. #line:4494d439
+-> Here. Take it back. #line:ae42a482
+    <<fish_give_back>>
+    <<if ok()>>
+        _: That's the end of it, then. Ask the reeve for leave next time. #line:30e04230
+    <<else>>
+        _: {why()} #line:2ad72358
+    <<endif>>
+-> Tell the reeve, then. #line:f2b67597
+    <<fish_amerce>>
+    _: {fish_fine()} chits to the reeve, and the fish is yours. Cheaper to ask for leave. #line:61f23948
+===
+
+title: AskLeave
+topic: May I fish your water?
+when: is_water_lord() and not has_fish_leave()
+---
+_: The lake? {fish_leave_fee()} chits and it's yours for the week. Perrin Dace will know you've leave. #line:951374e8
+-> Done. #line:cf076348
+    <<fish_leave>>
+    <<if ok()>>
+        _: A week, then. What you catch is yours. #line:d79ab560
+    <<else>>
+        _: {why()} #line:451b5ae9
+    <<endif>>
+-> Not today. #line:98d190fd
+    _: Then keep your line out of it. #line:818e4def
+===
+
+// ----------------------------------------------------------------------- the stick of eels
+
+title: RentTalk
+topic: You look worried.
+when: is_rent_payer() and not rent_paid() and not rent_short()
+---
+_: {rent_has()} eels in the barrel, and the reeve wants {rent_words()} for the water by {rent_due()}. That's {rent_count()}. #line:be0d8dd6
+_: They bite at night, eels. If you've a rod and the patience. #line:a15e28bf
+<<set $fish_rent_asked to true>>
+===
+
+title: RentEels
+topic: I've eels for you.
+when: is_rent_payer() and not rent_paid() and rent_item_carried() > 0
+---
+<<fish_rent>>
+<<if rent_paid()>>
+    _: {rent_count()}. A full stick. The reeve can't say a word. #line:d89b8c71
+    <<if kiddle_how() == "builder">>
+        _: And I'll have my stakes out of the river by morning. I'd no business putting them in. #line:fbc29f7f
+    <<endif>>
+<<elseif ok()>>
+    _: That's {rent_has()}. {rent_short_by()} short still. #line:afc0c35e
+<<else>>
+    _: {why()} #line:a1181d96
+<<endif>>
+===
+
+// ----------------------------------------------------------------------------- the kiddle
+
+title: RiverEmpty
+---
+=> _: Not a fin in the river since the stakes went in. #line:7ad7b707
+=> _: Nothing. Somebody's fished the river out below the bend. #line:b7996447
+===
+
+title: HowsTheFishing
+topic: How's the fishing?
+when: is_grumbler() and kiddle_standing()
+---
+_: Nothing. Somebody's staked the river below the tavern, and every fish that comes down stops there. #line:c55eac4a
+_: The river's everybody's. That's how it's always been. #line:6454973e
+<<set $kiddle_heard to true>>
+===
+
+title: KiddleTold
+topic: Someone's staked a kiddle across the river.
+when: is_water_lord() and kiddle_found() and kiddle_standing()
+---
+_: Stakes across the common water? Out they come. The old charter says so: every weir out of the rivers, but on the sea. #line:cbd33261
+<<kiddle told>>
+_: And whoever drove them pays for it. #line:8bc6985d
+===
+
+title: KiddleBuilder
+topic: Those are your stakes in the river.
+when: is_kiddle_builder() and kiddle_found() and kiddle_how() == ""
+---
+_: They are. The reeve wants {rent_words()}, and the river had the eels. Say nothing and I'll see you right. #line:2300e775
+-> Pull them out, or I tell the reeve. #line:6d3748d5
+    <<kiddle pulled>>
+    _: Have it your way. They're out. #line:06639842
+-> Say nothing? For what? #line:bd32f0cc
+    <<kiddle share>>
+    _: Three chits now, and a fish when you want one. #line:b546c894
+-> Make up the stick, and pull them yourself. #line:c32e738b
+    _: Bring me {rent_short_by()} eels and I will. #line:b1eb4e76
+===

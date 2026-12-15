@@ -3844,6 +3844,8 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "warrant" => {
                         crate::warrant::info(w, b.as_deref().unwrap_or_default(), ent, &text)
                     }
+                    // Fish days (fish.rs): story_info("fish", owner, what).
+                    "fish" => crate::fish::info(w, b.as_deref().unwrap_or_default(), ent, &text),
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3905,6 +3907,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::chase::step(world);
     crate::stranger::step(world);
     crate::warrant::step(world);
+    crate::fish::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);
