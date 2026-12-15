@@ -803,8 +803,8 @@ fn swash_flow(rel_xz: vec2<f32>) -> vec4<f32> {
 // across and drawn out in the slow eddies. On a body with a sump's skin (`WaterScum`), by how
 // dirty it is; the bloom by its duckweed.
 const MURK_SILT: f32 = 2.2;
-const MURK_BLOOM: f32 = 1.4;
-const MURK_DARK: f32 = 1.3;
+const MURK_BLOOM: f32 = 1.5;
+const MURK_DARK: f32 = 0.75;
 const MURK_SILT_COLOR: vec3<f32> = vec3<f32>(0.56, 0.45, 0.29);
 const MURK_BLOOM_COLOR: vec3<f32> = vec3<f32>(0.3, 0.56, 0.14);
 fn sump_murk(look: WaterLook, wp: vec2<f32>, sc: vec4<f32>) -> WaterLook {
@@ -816,13 +816,19 @@ fn sump_murk(look: WaterLook, wp: vec2<f32>, sc: vec4<f32>) -> WaterLook {
     let q = wp + w1 * 140.0;
     let w2 = vec2<f32>(value_noise2(q * 0.018 + vec2<f32>(4.6, 0.9)), value_noise2(q * 0.018 + vec2<f32>(2.2, 7.3))) - 0.5;
     let q2 = q + w2 * 40.0;
-    let silt = smoothstep(0.42, 0.72, fbm2(TURN_A * q2 * 0.011 + vec2<f32>(3.9, 5.5), 3) / 0.875) * k;
-    let bloom = smoothstep(0.48, 0.78, fbm2(TURN_B * q2 * 0.019 + vec2<f32>(7.4, 1.6), 3) / 0.875)
+    let silt = smoothstep(0.5, 0.8, fbm2(TURN_A * q2 * 0.011 + vec2<f32>(3.9, 5.5), 3) / 0.875) * k;
+    let bloom = smoothstep(0.52, 0.8, fbm2(TURN_B * q2 * 0.019 + vec2<f32>(7.4, 1.6), 3) / 0.875)
         * (1.0 - 0.6 * silt) * saturate(sc.x * 2.5) * k;
     let dark = smoothstep(0.5, 0.78, fbm2(TURN_C * q * 0.008 + vec2<f32>(0.7, 9.3), 2) / 0.75) * (1.0 - silt) * (1.0 - bloom) * k;
-    let absorb = look.absorb * (1.0 + MURK_DARK * dark) + vec3<f32>(0.3, 0.2, 0.12) * silt;
-    let scat = look.scattering * (1.0 + MURK_SILT * silt + MURK_BLOOM * bloom) * (1.0 - 0.5 * dark);
-    let col = mix(mix(look.scatter_color, MURK_SILT_COLOR, 0.75 * silt), MURK_BLOOM_COLOR, 0.65 * bloom);
+    // (The water's glow goes nearly with its scattering.)
+    let absorb = look.absorb * (1.0 + 0.3 * dark);
+    let scat = look.scattering * (1.0 + MURK_SILT * silt + MURK_BLOOM * bloom) * (1.0 - MURK_DARK * dark);
+    // (`scatter_color` is the share of the scattering sent back, a few percent: only the hue
+    // changes, its size stays. Taken as given, the colours sent back ten times the light.)
+    let size = dot(look.scatter_color, vec3<f32>(1.0 / 3.0));
+    let silt_col = MURK_SILT_COLOR * size / dot(MURK_SILT_COLOR, vec3<f32>(1.0 / 3.0));
+    let bloom_col = MURK_BLOOM_COLOR * size / dot(MURK_BLOOM_COLOR, vec3<f32>(1.0 / 3.0));
+    let col = mix(mix(look.scatter_color, silt_col, 0.7 * silt), bloom_col, 0.6 * bloom);
     return WaterLook(absorb, scat, col, look.roughness, look.foam, look.caustics * (1.0 - 0.6 * silt), look.refraction);
 }
 
