@@ -5606,3 +5606,34 @@ fn a_mount_near_and_a_whistle_far_are_heard_and_a_far_dismount_not() {
     heard.sort();
     assert_eq!(heard, ["riding.mount", "riding.whistle"]);
 }
+
+#[test]
+fn a_fox_pouncing_near_and_a_deer_rearing_are_heard_and_far_ones_not() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let fox = app.world.spawn(Transform::from_xyz(4.0, 0.0, -4.0)).id();
+    let deer = app.world.spawn(Transform::from_xyz(-8.0, 0.0, -6.0)).id();
+    let far_fox = app.world.spawn(Transform::from_xyz(0.0, 0.0, -200.0)).id();
+    app.update();
+    for (who, name) in [(fox, "pounce"), (deer, "rear"), (far_fox, "pounce")] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+    }
+    let mut heard = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("wild"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    heard.sort();
+    assert_eq!(heard, ["wild.pounce", "wild.rear"]);
+}

@@ -100,6 +100,7 @@ mod water;
 pub mod wav;
 pub mod wedding;
 pub mod well;
+pub mod wild;
 pub mod winded;
 pub mod wings;
 pub mod wolves;
@@ -199,6 +200,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<dice::DiceTables>()
             .init_resource::<wings::Wings>()
             .init_resource::<riding::Riders>()
+            .init_resource::<wild::WildMoments>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -374,6 +376,7 @@ impl Plugin for AudioPlugin {
                         nature::nature_ambience,
                         frogs::frog_sounds,
                         wings::wing_sounds,
+                        wild::wild_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -684,6 +687,8 @@ pub struct AudioSettings {
     pub wings: bool,
     /// Riding: mounting, dismounting, the tack each stride, the rider's whistle (`riding.rs`).
     pub riding: bool,
+    /// Wild animals' moments: a fox's pounce, a deer rearing, a kill dragged (`wild.rs`).
+    pub wild: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -792,6 +797,7 @@ impl Default for AudioSettings {
             dice: true,
             wings: true,
             riding: true,
+            wild: true,
             pours: true,
             shots: true,
             combat: true,
