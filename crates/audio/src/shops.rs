@@ -258,7 +258,7 @@ fn hinge(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, force: f32) {
 
 /// The board meeting wood: a big, dull knock with the frame answering.
 fn board_knock(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
-    if rec.take(f, "board_down", at, 0.1 * amp, 0.6) {
+    if rec.take(f, "board_down", at, 0.05 * amp, 0.6) {
         return;
     }
     let fs = f.fs;
@@ -299,7 +299,7 @@ fn tap(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
 fn shutter_open(f: &mut Foley, rng: &mut Noise, rec: &mut Rec) {
     // The bar lifted out of its staples.
     tap(f, rng, 0.08, 0.7);
-    if rec.take(f, "shutter_open", 0.2, 0.06, SHUTTER_DONE) {
+    if rec.take(f, "shutter_open", 0.2, 0.035, SHUTTER_DONE) {
         board_knock(f, rng, rec, SHUTTER_DONE, 0.6);
     } else {
         hinge(f, rng, 0.25, SHUTTER_DONE - 0.3, 0.08);
@@ -313,7 +313,7 @@ fn shutter_open(f: &mut Foley, rng: &mut Noise, rec: &mut Rec) {
 /// The shutter swung shut: the pent down, the board up and banged against the frame, the bar.
 fn shutter_shut(f: &mut Foley, rng: &mut Noise, rec: &mut Rec) {
     tap(f, rng, 0.05, 0.5);
-    if rec.take(f, "shutter_shut", 0.15, 0.07, SHUTTER_DONE + 0.3) {
+    if rec.take(f, "shutter_shut", 0.15, 0.035, SHUTTER_DONE + 0.3) {
         // The take carries its own bang.
     } else {
         hinge(f, rng, 0.15, SHUTTER_DONE - 0.2, 0.08);
@@ -396,7 +396,7 @@ fn wrap(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, len: f32) {
 
 /// Fired clay knocking on wood and on each other.
 fn clink(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, n: usize, amp: f32) {
-    if rec.take(f, "pots", at, 0.03 * amp, 0.6)
+    if rec.take(f, "pots", at, 0.02 * amp, 0.6)
         || rec.take(f, "bowl_down", at, 0.05 * amp, 0.5)
         || rec.take(f, "cup_down", at, 0.05 * amp, 0.5)
     {
