@@ -13,13 +13,25 @@
 //!   much and to what target, how much nerve they have (a cautious player banks early, a
 //!   bold one throws on), and what they say (STAND-IN lines until the story's).
 //!
+//! * **False dice**: a player may play with one die loaded (`loaded`: the chance it lands a
+//!   one, from their record, or set by a story with `rpg.dice_load`, kept on the player in
+//!   [`DiceLoads`] and saved). Each one it shows may be caught by the player's eye
+//!   ([`notice_chance`], by Perception).
+//!
 //! The `rpg.dice` call lists who plays where. Story events (written by the game): `dice_won`,
-//! `dice_lost` (target: the other player's record, amount: the stake).
+//! `dice_lost` (target: the other player's body, item: their record, amount: the stake); just
+//! before either, `dice_loaded` when their die was loaded (item: their record, amount: the
+//! chance); and `dice_noticed` (item: their record) the first time in a game the player sees
+//! their die land a one once too often.
 
+use std::collections::BTreeMap;
+
+use engine_core::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::RpgRecords;
+use crate::api::{arg_str, bump, player};
 use crate::fishing::Dice as Rng;
 
 /// Someone who plays Bones.
@@ -39,7 +51,9 @@ pub struct DicePlayer {
     /// First to this many points wins.
     pub target: u32,
     /// What they say: greet, win, lose, bust, bold (throwing on), bank. STAND-IN.
-    pub lines: std::collections::BTreeMap<String, String>,
+    pub lines: BTreeMap<String, String>,
+    /// One die of theirs is loaded: the chance it lands a one (none: honest dice).
+    pub loaded: Option<f32>,
 }
 
 impl Default for DicePlayer {
@@ -53,6 +67,7 @@ impl Default for DicePlayer {
             stakes: [10, 50],
             target: 2000,
             lines: Default::default(),
+            loaded: None,
         }
     }
 }
@@ -337,8 +352,31 @@ pub fn plan(game: &Game, nerve: f32) -> Option<(Vec<usize>, bool)> {
     Some((picks, bank))
 }
 
-/// The `rpg.dice` call: who plays where.
-pub fn api_dice(records: &RpgRecords, args: &Value) -> Value {
+/// A story's changes to who plays with false dice, kept on the player (saved): by dice
+/// player, the chance their loaded die lands a one, or none for honest dice now.
+#[derive(Component, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiceLoads {
+    pub by: BTreeMap<String, Option<f32>>,
+}
+
+/// The chance `p`'s loaded die lands a one, as the story has it (`loads`) or their record.
+pub fn loaded_of(p: &DicePlayer, loads: Option<&DiceLoads>) -> Option<f32> {
+    loads
+        .and_then(|l| l.by.get(&p.id).copied())
+        .unwrap_or(p.loaded)
+        .map(|c| c.clamp(0.0, 1.0))
+        .filter(|c| *c > 0.0)
+}
+
+/// The chance the player sees, as a loaded die lands a one, that it lands a one too often
+/// (Perception 1 to 10: a sharp eye catches it within a game or two).
+pub fn notice_chance(perception: i32) -> f32 {
+    (0.035 * perception as f32).clamp(0.02, 0.45)
+}
+
+/// The `rpg.dice` call: who plays where (`loads`: the story's false dice).
+pub fn api_dice(records: &RpgRecords, loads: Option<&DiceLoads>, args: &Value) -> Value {
     let place = args.get("place").and_then(Value::as_str);
     let list: Vec<Value> = records
         .dice_players
@@ -346,10 +384,85 @@ pub fn api_dice(records: &RpgRecords, args: &Value) -> Value {
         .filter(|p| place.is_none_or(|w| p.place == w))
         .map(|p| {
             json!({"id": p.id, "name": p.name, "person": p.person, "place": p.place,
-                   "stakes": p.stakes, "target": p.target, "nerve": p.nerve})
+                   "stakes": p.stakes, "target": p.target, "nerve": p.nerve,
+                   "loaded": loaded_of(p, loads)})
         })
         .collect();
     json!({"players": list})
+}
+
+/// `rpg.dice_load`: a story loads a player's die, or makes it honest again.
+fn api_load(world: &mut World, args: Value) -> Result<Value, String> {
+    let args = &args;
+    let id = arg_str(args, "id")?.to_string();
+    if !world
+        .resource::<RpgRecords>()
+        .dice_players
+        .contains_key(&id)
+    {
+        return Err(format!("no dice player '{id}'"));
+    }
+    let loaded = match args.get("loaded") {
+        None | Some(Value::Null) => None,
+        Some(v) => {
+            let c = v
+                .as_f64()
+                .ok_or("'loaded' is a chance from 0 to 1, or null")? as f32;
+            if !(0.0..=1.0).contains(&c) {
+                return Err(format!("'loaded' {c} is not a chance from 0 to 1"));
+            }
+            Some(c)
+        }
+    };
+    let me = player(world).ok_or("no character yet")?;
+    let reset = args.get("reset").and_then(Value::as_bool).unwrap_or(false);
+    let mut e = world.entity_mut(me);
+    let mut loads = e.take::<DiceLoads>().unwrap_or_default();
+    if reset {
+        loads.by.remove(&id);
+    } else {
+        loads.by.insert(id.clone(), loaded);
+    }
+    e.insert(loads.clone());
+    let now = world
+        .resource::<RpgRecords>()
+        .dice_players
+        .get(&id)
+        .and_then(|p| loaded_of(p, Some(&loads)));
+    bump(world);
+    Ok(json!({"ok": true, "id": id, "loaded": now}))
+}
+
+/// Registers the false dice's component, its save and the calls.
+pub fn register(app: &mut App) {
+    use engine_world::SaveAppExt;
+    app.register_component::<DiceLoads>(
+        "A story's false dice, kept on the player: by dice player, the chance their loaded die \
+         lands a one (null: honest now).",
+    )
+    .save_component::<DiceLoads>();
+    app.register_api(
+        "rpg.dice",
+        "Who plays Bones (the tavern dice game): {place?} -> {players: [{id, name, person, \
+         place, stakes, target, nerve, loaded}]} (loaded: the chance their false die lands a \
+         one, or null).",
+        r#"{"place": "tavern.common"}"#,
+        |world, args| {
+            let me = player(world);
+            let records = world.get_resource::<RpgRecords>().ok_or("no RPG records")?;
+            let loads = me.and_then(|e| world.get::<DiceLoads>(e));
+            Ok(api_dice(records, loads, &args))
+        },
+    )
+    .register_api(
+        "rpg.dice_load",
+        "Loads a dice player's die, or makes it honest: {id, loaded: 0.6 | null} (the chance \
+         their die lands a one); {id, reset: true} goes back to their record's. Returns {ok, \
+         id, loaded}. The game tells the story dice_loaded before dice_won or dice_lost, and \
+         dice_noticed when the player catches it.",
+        r#"{"id": "harl", "loaded": 0.6}"#,
+        api_load,
+    );
 }
 
 /// Problems with the dice players: stakes upside down, targets too low to play to (who they
@@ -362,6 +475,9 @@ pub fn check(records: &RpgRecords) -> Vec<String> {
         }
         if p.target < 500 {
             out.push(format!("dice player '{}': target {}", p.id, p.target));
+        }
+        if p.loaded.is_some_and(|c| !(0.0..=1.0).contains(&c)) {
+            out.push(format!("dice player '{}': loaded {:?}", p.id, p.loaded));
         }
     }
     out
@@ -479,7 +595,30 @@ mod tests {
         assert!(check(&r).is_empty(), "{:?}", check(&r));
         assert!(r.dice_players.len() >= 3);
         assert!(r.dice_players.values().any(|p| p.place == "tavern.common"));
-        let v = api_dice(&r, &json!({"place": "tavern.common"}));
+        let v = api_dice(&r, None, &json!({"place": "tavern.common"}));
         assert!(!v["players"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_loaded_die_lands_ones_and_a_story_can_load_or_clear_it() {
+        let r = RpgRecords::base();
+        let harl = r.dice_players["harl"].clone();
+        assert_eq!(loaded_of(&harl, None), None, "honest by his record");
+        let mut loads = DiceLoads::default();
+        loads.by.insert("harl".into(), Some(0.6));
+        assert_eq!(loaded_of(&harl, Some(&loads)), Some(0.6));
+        loads.by.insert("harl".into(), None);
+        assert_eq!(loaded_of(&harl, Some(&loads)), None);
+        // The loaded die's ones: about 0.6 + 0.4 / 6 of its throws, against a sixth.
+        let (mut ones, mut fair) = (0, 0);
+        for seed in 0..600 {
+            let mut g = Game::new(2000, 10, seed, 0);
+            ones += usize::from(g.throw(Some(0.6)).unwrap()[0] == 1);
+            let mut g = Game::new(2000, 10, seed, 0);
+            fair += usize::from(g.throw(None).unwrap()[0] == 1);
+        }
+        assert!((350..450).contains(&ones), "{ones}");
+        assert!((60..150).contains(&fair), "{fair}");
+        assert!(notice_chance(8) > notice_chance(3));
     }
 }

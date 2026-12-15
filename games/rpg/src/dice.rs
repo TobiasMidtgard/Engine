@@ -163,6 +163,10 @@ pub struct DiceTable {
     /// Moments to come for the sounds: real seconds from now, and the trigger's name.
     cues: Vec<(f32, &'static str)>,
     seed: u64,
+    /// This game the other's first die is loaded (the chance it lands a one), and whether the
+    /// player has caught it.
+    pub loaded: Option<f32>,
+    pub caught: bool,
 }
 
 impl DiceTable {
@@ -928,6 +932,8 @@ pub fn open(world: &mut World, board: Entity, only: Option<&str>) -> Result<(), 
         shown: false,
         cues: Vec::new(),
         seed,
+        loaded: None,
+        caught: false,
     });
     redraw(world);
     Ok(())
@@ -1038,6 +1044,44 @@ pub fn leave(world: &mut World) {
     camera_off(world);
 }
 
+/// The other's throw with a loaded die: a one may catch the player's eye (by Perception),
+/// once a game, and the story hears `dice_noticed`.
+fn watch_their_die(world: &mut World, t: &mut DiceTable) {
+    let Some(c) = t.loaded else { return };
+    let one = t.game.as_ref().is_some_and(|g| g.roll.first() == Some(&1));
+    if t.caught || !one {
+        return;
+    }
+    let Some(h) = hero(world) else { return };
+    let eye = world
+        .get::<engine_rpg::Attributes>(h)
+        .map_or(4, |a| a.perception);
+    // A roll of its own from the table's seed and the throw (the game's dice stay the game's).
+    let mut x = (t.seed ^ t.throws.wrapping_mul(0xd6e8_feb8_6659_fd93)).wrapping_add(0x9e37);
+    x ^= x >> 33;
+    x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
+    x ^= x >> 33;
+    let roll = (x >> 40) as f32 / (1u64 << 24) as f32;
+    if roll >= dice::notice_chance(eye) {
+        return;
+    }
+    t.caught = true;
+    let at = tray_at(world, t.board).map_or(DVec3::ZERO, |x| x.0);
+    let other = present(world, &t.player().person, at).flatten();
+    let place = world
+        .get::<DiceBoard>(t.board)
+        .map(|b| b.place.clone())
+        .unwrap_or_default();
+    world.write_message(engine::world::StoryEvent {
+        kind: "dice_noticed".into(),
+        actor: Some(h),
+        target: other,
+        item: t.player().id.clone(),
+        place,
+        amount: f64::from(c),
+    });
+}
+
 /// The stake to the winner (0 the player): chits, and the story told.
 fn pay(world: &mut World, t: &DiceTable, winner: usize) {
     let Some(h) = hero(world) else { return };
@@ -1055,6 +1099,16 @@ fn pay(world: &mut World, t: &DiceTable, winner: usize) {
         .map(|b| b.place.clone())
         .unwrap_or_default();
     sound(world, t.board, "dice_pay");
+    if let Some(c) = t.loaded {
+        world.write_message(engine::world::StoryEvent {
+            kind: "dice_loaded".into(),
+            actor: Some(h),
+            target: other,
+            item: t.player().id.clone(),
+            place: place.clone(),
+            amount: f64::from(c),
+        });
+    }
     world.write_message(engine::world::StoryEvent {
         kind: if winner == 0 { "dice_won" } else { "dice_lost" }.into(),
         actor: Some(h),
@@ -1100,6 +1154,9 @@ pub(crate) fn act(world: &mut World, what: &str) {
                     .wrapping_mul(6_364_136_223_846_793_005)
                     .wrapping_add(1);
                 t.game = Some(Game::new(p.target, t.stake, t.seed, 0));
+                let loads = hero(world).and_then(|h| world.get::<dice::DiceLoads>(h));
+                t.loaded = dice::loaded_of(&p, loads);
+                t.caught = false;
                 t.note = format!("To {}. You throw first.", p.target);
                 t.throws = 0;
                 t.settled = false;
@@ -1286,8 +1343,9 @@ fn tick(world: &mut World) {
                         t.note = format!("{} banks {got}. Your turn.", t.player().name);
                         gather(world, &mut t, 0.3);
                         t.wait = THINK;
-                    } else if t.game.as_mut().is_some_and(|g| g.throw(None).is_ok()) {
+                    } else if t.game.as_mut().is_some_and(|g| g.throw(t.loaded).is_ok()) {
                         on_throw(world, &mut t);
+                        watch_their_die(world, &mut t);
                         t.wait = THINK;
                         if t.game.as_ref().is_some_and(|g| g.stage == Stage::Bust) {
                             t.wait = BUST_SHOWN;
@@ -1728,6 +1786,13 @@ fn content(world: &mut World) -> El {
             if !t.note.is_empty() {
                 panel = panel.child(line(t.note.clone(), 15.0, Colors::text_dim()));
             }
+            if t.caught {
+                panel = panel.child(line(
+                    format!("{}'s first die keeps landing a one.", p.name),
+                    15.0,
+                    Colors::bad(),
+                ));
+            }
             if !t.said.is_empty() {
                 panel = panel.child(El::new().with_style(|s| s.max_width(420.0)).child(small(
                     format!("{}: “{}”", p.name, t.said),
@@ -2093,5 +2158,86 @@ mod tests {
         assert!(back, "the turn comes back");
         let t = app.world.resource::<DiceTable>().clone();
         assert!(t.throws >= 1 && !t.note.is_empty());
+    }
+
+    /// A story loads Harl's die: his first die lands a one every throw, a sharp eye catches it,
+    /// and the story hears it was loaded before it hears who won.
+    #[test]
+    fn a_loaded_die_lands_ones_is_caught_and_the_story_hears_of_it() {
+        let (mut app, h, board) = app();
+        let r = engine::core::registry::call_api(
+            &mut app.world,
+            "rpg.dice_load",
+            serde_json::json!({"id": "harl", "loaded": 1.0}),
+        )
+        .unwrap();
+        assert_eq!(r["loaded"], 1.0, "{r}");
+        app.world
+            .get_mut::<engine_rpg::Attributes>(h)
+            .unwrap()
+            .perception = 10;
+        open(&mut app.world, board, Some("harl")).unwrap();
+        act(&mut app.world, "start");
+        assert_eq!(app.world.resource::<DiceTable>().loaded, Some(1.0));
+        let mut theirs = 0;
+        for _ in 0..40 {
+            {
+                let mut t = app.world.resource_mut::<DiceTable>();
+                let g = t.game.as_mut().unwrap();
+                g.turn = 1;
+                g.stage = Stage::Throw;
+                g.banked = [0, 0];
+                t.wait = 0.05;
+            }
+            for _ in 0..600 {
+                app.update();
+                let t = app.world.resource::<DiceTable>();
+                let g = t.game.as_ref().unwrap();
+                if g.turn == 1 && g.stage == Stage::Choose && t.tumble > 0.0 {
+                    theirs += 1;
+                    assert_eq!(g.roll[0], 1, "his loaded die");
+                }
+                if g.turn == 0 || t.caught {
+                    break;
+                }
+            }
+            if app.world.resource::<DiceTable>().caught {
+                break;
+            }
+        }
+        assert!(theirs >= 1);
+        assert!(
+            app.world.resource::<DiceTable>().caught,
+            "a sharp eye sees it"
+        );
+        let noticed = {
+            let m = app.world.resource::<Messages<engine::world::StoryEvent>>();
+            m.get_cursor()
+                .read(m)
+                .any(|e| e.kind == "dice_noticed" && e.item == "harl")
+        };
+        assert!(noticed, "the story hears the player caught it");
+        let _ = content(&mut app.world);
+        {
+            let mut t = app.world.resource_mut::<DiceTable>();
+            let g = t.game.as_mut().unwrap();
+            g.turn = 0;
+            g.banked[0] = g.target - 100;
+            g.roll = vec![1, 2, 3];
+            g.stage = Stage::Choose;
+            t.tumble = 0.0;
+        }
+        act(&mut app.world, "pick.0");
+        act(&mut app.world, "bank");
+        app.update();
+        let m = app.world.resource::<Messages<engine::world::StoryEvent>>();
+        let mut cursor = m.get_cursor();
+        let kinds: Vec<_> = cursor
+            .read(m)
+            .filter(|e| e.kind.starts_with("dice_") && e.item == "harl")
+            .map(|e| e.kind.clone())
+            .collect();
+        let at = kinds.iter().position(|k| k == "dice_loaded").unwrap();
+        assert_eq!(kinds.get(at + 1).map(String::as_str), Some("dice_won"));
     }
 }

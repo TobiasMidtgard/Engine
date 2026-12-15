@@ -1141,6 +1141,7 @@ impl Plugin for RpgPlugin {
         travel::register(app);
         horses::register(app);
         titles::register(app);
+        dice::register(app);
         homes::register(app);
         foes::register(app);
         survival::register(app);

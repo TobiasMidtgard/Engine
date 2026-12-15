@@ -755,16 +755,6 @@ pub fn register(app: &mut App) {
         },
     );
     app.register_api(
-        "rpg.dice",
-        "Who plays Bones (the tavern dice game): {place?} -> {players: [{id, name, person, \
-         place, stakes, target, nerve}]}.",
-        r#"{"place": "tavern.common"}"#,
-        |world, args| {
-            let records = world.get_resource::<RpgRecords>().ok_or("no RPG records")?;
-            Ok(crate::dice::api_dice(records, &args))
-        },
-    );
-    app.register_api(
         "rpg.clear_dungeon",
         "Clears a dungeon for the player (a quest's own ending): {id, how: killed | talked | \
          asleep} -> {ok, first}. Once only; it stays cleared after it fills again.",
