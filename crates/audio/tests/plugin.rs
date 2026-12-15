@@ -7223,3 +7223,61 @@ fn a_bucket_chain_hands_full_buckets_on_and_the_empties_back_hollow() {
         "{heard:?}"
     );
 }
+
+#[test]
+fn wild_birds_are_heard_pecking_dabbling_and_a_heron_striking_once() {
+    use engine_world::animation::{AnimationParams, BodyRequest};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let bird = |app: &mut App, kind: Option<&str>, x: f64, z: f64, swim: bool| {
+        let mut p = AnimationParams::default();
+        p.set("fly", 0.0);
+        p.set("peck", 0.0);
+        p.set("swim", if swim { 1.0 } else { 0.0 });
+        let mut e = app.world.spawn((p, Transform::from_xyz(x, 0.0, z)));
+        if let Some(k) = kind {
+            e.insert(BodyRequest::new(k));
+        }
+        e.id()
+    };
+    let finch = bird(&mut app, None, 2.0, -2.0, false);
+    let duck = bird(&mut app, Some("mallard"), -3.0, -8.0, true);
+    let heron = bird(&mut app, Some("heron"), 5.0, -9.0, false);
+    let peck = |app: &mut App, e: Entity, v: f32| {
+        app.world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set("peck", v);
+    };
+    app.update();
+    let mut heard: Vec<(usize, String)> = Vec::new();
+    for frame in 0..150 {
+        match frame {
+            1 => peck(&mut app, finch, 1.0),
+            10 => {
+                peck(&mut app, duck, 1.0);
+                peck(&mut app, heron, 1.0);
+            }
+            31 => peck(&mut app, heron, 0.0),
+            100 => peck(&mut app, duck, 0.0),
+            _ => {}
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("feeding."))
+                .map(|c| (frame, c.name.clone())),
+        );
+    }
+    let count = |n: &str| heard.iter().filter(|h| h.1 == n).count();
+    assert!(count("feeding.peck") >= 2, "{heard:?}");
+    assert_eq!(count("feeding.strike"), 1, "{heard:?}");
+    assert_eq!(count("feeding.dip"), 1, "{heard:?}");
+    assert!(count("feeding.sift") >= 1, "{heard:?}");
+    assert_eq!(count("feeding.up"), 1, "{heard:?}");
+    let up = heard.iter().find(|h| h.1 == "feeding.up").unwrap().0;
+    assert_eq!(up, 100);
+}

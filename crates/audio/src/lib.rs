@@ -41,6 +41,7 @@ pub mod effects;
 pub mod enchant;
 pub mod farming;
 pub mod farmyard;
+pub mod feeding;
 pub mod ferry;
 pub mod fight_voices;
 mod fires;
@@ -253,6 +254,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<smithy::Smithing>()
             .init_resource::<snowday::SnowDay>()
             .init_resource::<brigade::Brigades>()
+            .init_resource::<feeding::Feeding>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -455,6 +457,7 @@ impl Plugin for AudioPlugin {
                         smithy::smithy_sounds,
                         snowday::snowday_sounds,
                         brigade::brigade_sounds,
+                        feeding::feeding_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -763,6 +766,9 @@ pub struct AudioSettings {
     pub dice: bool,
     /// Wild birds' wings: flocks going up, beats flying past, landings (`wings.rs`).
     pub wings: bool,
+    /// Wild birds feeding: small birds pecking, crows jabbing, ducks dabbling, a heron's
+    /// strike (`feeding.rs`).
+    pub feeding: bool,
     /// Riding: mounting, dismounting, the tack each stride, the rider's whistle (`riding.rs`).
     pub riding: bool,
     /// Wild animals' moments: a fox's pounce, a deer rearing, a kill dragged (`wild.rs`).
@@ -954,6 +960,7 @@ impl Default for AudioSettings {
             angling: true,
             dice: true,
             wings: true,
+            feeding: true,
             riding: true,
             wild: true,
             shops: true,
