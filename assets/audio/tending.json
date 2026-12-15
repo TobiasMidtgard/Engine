@@ -1,0 +1,314 @@
+{
+ "files": [
+  {
+   "species": "whetstone",
+   "calls": [
+    "whetstone"
+   ],
+   "file": "audio/foley/tending/sempoo_whetstone_126488.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0,
+     "end": 0.71,
+     "rms": 0.0302
+    },
+    {
+     "start": 2.17,
+     "end": 2.92,
+     "rms": 0.02921
+    },
+    {
+     "start": 4.09,
+     "end": 4.84,
+     "rms": 0.01718
+    },
+    {
+     "start": 5.87,
+     "end": 6.62,
+     "rms": 0.02025
+    },
+    {
+     "start": 7.58,
+     "end": 8.33,
+     "rms": 0.03514
+    },
+    {
+     "start": 9.28,
+     "end": 10.03,
+     "rms": 0.01191
+    },
+    {
+     "start": 11.22,
+     "end": 11.97,
+     "rms": 0.04298
+    },
+    {
+     "start": 13.02,
+     "end": 13.77,
+     "rms": 0.01899
+    }
+   ]
+  },
+  {
+   "species": "whetstone",
+   "calls": [
+    "whetstone"
+   ],
+   "file": "audio/foley/tending/dobroide_whetstone_46292.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.96,
+     "end": 1.71,
+     "rms": 0.01714
+    },
+    {
+     "start": 3.27,
+     "end": 4.02,
+     "rms": 0.01785
+    },
+    {
+     "start": 5.44,
+     "end": 6.19,
+     "rms": 0.02794
+    },
+    {
+     "start": 7.57,
+     "end": 8.32,
+     "rms": 0.03347
+    },
+    {
+     "start": 10.06,
+     "end": 10.81,
+     "rms": 0.02575
+    },
+    {
+     "start": 12.06,
+     "end": 12.81,
+     "rms": 0.03278
+    },
+    {
+     "start": 14.2,
+     "end": 14.95,
+     "rms": 0.02772
+    },
+    {
+     "start": 16.02,
+     "end": 16.77,
+     "rms": 0.03636
+    },
+    {
+     "start": 18.65,
+     "end": 19.4,
+     "rms": 0.01332
+    },
+    {
+     "start": 20.57,
+     "end": 21.32,
+     "rms": 0.02192
+    },
+    {
+     "start": 22.57,
+     "end": 23.32,
+     "rms": 0.0247
+    },
+    {
+     "start": 24.25,
+     "end": 25.0,
+     "rms": 0.0285
+    },
+    {
+     "start": 25.75,
+     "end": 26.5,
+     "rms": 0.01731
+    },
+    {
+     "start": 27.71,
+     "end": 28.46,
+     "rms": 0.02346
+    },
+    {
+     "start": 29.37,
+     "end": 30.12,
+     "rms": 0.01546
+    },
+    {
+     "start": 31.02,
+     "end": 31.77,
+     "rms": 0.01524
+    },
+    {
+     "start": 32.6,
+     "end": 33.35,
+     "rms": 0.02879
+    }
+   ]
+  },
+  {
+   "species": "whetstone",
+   "calls": [
+    "whetstone"
+   ],
+   "file": "audio/foley/tending/anthousai_whetstone_336590.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0,
+     "end": 0.6,
+     "rms": 0.04314
+    }
+   ]
+  },
+  {
+   "species": "blade_snap",
+   "calls": [
+    "blade_snap"
+   ],
+   "file": "audio/foley/tending/ashley12275_blade_snap_518731.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.11,
+     "end": 0.9,
+     "rms": 0.08488
+    },
+    {
+     "start": 2.79,
+     "end": 3.13,
+     "rms": 0.19942
+    }
+   ]
+  },
+  {
+   "species": "string_snap",
+   "calls": [
+    "string_snap"
+   ],
+   "file": "audio/foley/tending/jigglesticks_string_snap_634997.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.5,
+     "end": 2.0,
+     "rms": 0.01283
+    }
+   ]
+  },
+  {
+   "species": "string_snap",
+   "calls": [
+    "string_snap"
+   ],
+   "file": "audio/foley/tending/khenshom_string_snap_537084.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 8.12,
+     "end": 8.58,
+     "rms": 0.03031
+    },
+    {
+     "start": 15.59,
+     "end": 16.25,
+     "rms": 0.05266
+    },
+    {
+     "start": 21.47,
+     "end": 21.83,
+     "rms": 0.04396
+    }
+   ]
+  },
+  {
+   "species": "strap_snap",
+   "calls": [
+    "strap_snap"
+   ],
+   "file": "audio/foley/tending/speedygonzo_strap_snap_235703.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 9.93,
+     "end": 10.67,
+     "rms": 0.03953
+    },
+    {
+     "start": 10.87,
+     "end": 11.42,
+     "rms": 0.04696
+    },
+    {
+     "start": 11.82,
+     "end": 12.57,
+     "rms": 0.04606
+    },
+    {
+     "start": 13.02,
+     "end": 13.77,
+     "rms": 0.04092
+    }
+   ]
+  },
+  {
+   "species": "bandage",
+   "calls": [
+    "bandage"
+   ],
+   "file": "audio/foley/tending/frostnox_bandage_796015.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0,
+     "end": 0.39,
+     "rms": 0.01262
+    }
+   ]
+  },
+  {
+   "species": "wood_splint",
+   "calls": [
+    "wood_splint"
+   ],
+   "file": "audio/foley/tending/sketchcompod_wood_splint_277585.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0,
+     "end": 0.84,
+     "rms": 0.07053
+    },
+    {
+     "start": 1.37,
+     "end": 1.87,
+     "rms": 0.08572
+    }
+   ]
+  },
+  {
+   "species": "wood_splint",
+   "calls": [
+    "wood_splint"
+   ],
+   "file": "audio/foley/tending/thebuilder15_wood_splint_367051.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.52,
+     "end": 1.03,
+     "rms": 0.15807
+    },
+    {
+     "start": 1.2,
+     "end": 1.91,
+     "rms": 0.16073
+    },
+    {
+     "start": 2.22,
+     "end": 2.72,
+     "rms": 0.17548
+    }
+   ]
+  }
+ ]
+}

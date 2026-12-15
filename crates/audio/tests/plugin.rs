@@ -6369,3 +6369,59 @@ fn a_known_culprit_is_scorned_once_a_minute_and_sanctuary_carries_across_the_tow
         "the knocker and bell carry 70 m: {heard:?}"
     );
 }
+
+#[test]
+fn a_splint_set_by_story_and_by_hand_is_heard_once_and_a_mend_comes_from_the_smith() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let patient = app.world.spawn(Transform::from_xyz(-2.0, 0.0, -3.0)).id();
+    let smith = app.world.spawn(Transform::from_xyz(4.0, 0.0, -3.0)).id();
+    let fighter = app.world.spawn(Transform::from_xyz(1.0, 0.0, -3.0)).id();
+    app.update();
+    let tell = |app: &mut App, kind: &str, actor: Entity, target: Option<Entity>, item: &str| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(actor),
+            target,
+            item: item.into(),
+            ..Default::default()
+        });
+    };
+    let mut heard: Vec<(String, f64)> = Vec::new();
+    for frame in 0..240 {
+        match frame {
+            1 => {
+                app.world.write_message(AnimationTrigger {
+                    entity: patient,
+                    name: "splint".into(),
+                });
+                tell(&mut app, "splinted", patient, None, "leg");
+            }
+            40 => tell(&mut app, "repaired", fighter, Some(smith), "mail shirt"),
+            80 => tell(&mut app, "repaired", fighter, None, "sword"),
+            120 => tell(&mut app, "gear_broke", fighter, None, "hunting bow"),
+            _ => {}
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("tending"))
+                .map(|c| (c.name.clone(), c.position.map_or(0.0, |p| p.x))),
+        );
+    }
+    let count = |n: &str| heard.iter().filter(|(m, _)| m == n).count();
+    assert_eq!(count("tending.splint"), 1, "one splint: {heard:?}");
+    assert!(
+        heard
+            .iter()
+            .any(|(n, x)| n == "tending.smith" && (*x - 4.0).abs() < 0.1),
+        "the mend is at the smith's anvil: {heard:?}"
+    );
+    assert_eq!(count("tending.whetstone"), 1, "a blade honed: {heard:?}");
+    assert_eq!(count("tending.broke"), 1, "the bow breaks: {heard:?}");
+}

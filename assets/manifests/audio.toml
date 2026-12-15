@@ -6821,3 +6821,229 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/F3ather/sounds/711443/"
 author = "F3ather"
 
+
+# Outcast (spit): A man clearing his throat and spitting.
+[[file]]
+path = "audio/foley/outcast/noahpardo_spit_352407.ogg"
+url = "https://cdn.freesound.org/previews/352/352407_6246023-hq.ogg"
+sha256 = "321578b65149e343a7062bf4fd4240572b1d88cbe03791bc093428e9d18c1f0d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/noahpardo/sounds/352407/"
+author = "noahpardo"
+# Outcast (spit): A man clearing his throat and a short spit.
+[[file]]
+path = "audio/foley/outcast/noahpardo_spit_352399.ogg"
+url = "https://cdn.freesound.org/previews/352/352399_6246023-hq.ogg"
+sha256 = "456f9f936319156ec82093818cb831f000f029bb2497545b87e880d4a0c8b32c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/noahpardo/sounds/352399/"
+author = "noahpardo"
+# Outcast (spit): Throat clearing and a spit.
+[[file]]
+path = "audio/foley/outcast/noahpardo_spit_352403.ogg"
+url = "https://cdn.freesound.org/previews/352/352403_6246023-hq.ogg"
+sha256 = "4a4963207b30d6d247792086496d8756c6f41af677630c9963c6ec5b8de410b0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/noahpardo/sounds/352403/"
+author = "noahpardo"
+# Outcast (spit): A series of spits.
+[[file]]
+path = "audio/foley/outcast/erikh2000_spit_232211.ogg"
+url = "https://cdn.freesound.org/previews/232/232211_1464685-hq.ogg"
+sha256 = "e81f8536bd3642866fc04637694e7d18e082e1effa1a1abea6eb894865d83e99"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ErikH2000/sounds/232211/"
+author = "ErikH2000"
+# Outcast (door_knocker): A metal door knocker tapped on a door.
+[[file]]
+path = "audio/foley/outcast/buzzatsea_door_knocker_427111.ogg"
+url = "https://cdn.freesound.org/previews/427/427111_3298379-hq.ogg"
+sha256 = "8dcf52f1ae14ca6b182145743d5fcd615e1dc5e080bf7e45e50187f99a58d219"
+license = "CC0-1.0"
+source = "https://freesound.org/people/buzzatsea/sounds/427111/"
+author = "buzzatsea"
+# Outcast (door_knocker): Loud heavy knocking on a wooden door.
+[[file]]
+path = "audio/foley/outcast/simonk24_door_knocker_666218.ogg"
+url = "https://cdn.freesound.org/previews/666/666218_13790859-hq.ogg"
+sha256 = "96a26f334d07ae9de15764d55bdade29f7b4c93caa3d58570dcb4b5a2843e20f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/simonk24/sounds/666218/"
+author = "simonk24"
+# Outcast (door_knocker): A fist pounding on an old wooden door.
+[[file]]
+path = "audio/foley/outcast/jackcooper_door_knocker_455885.ogg"
+url = "https://cdn.freesound.org/previews/455/455885_9405721-hq.ogg"
+sha256 = "371b851d1f7e37d77922227609e9ffc6450354b12c24f6d1500a8c0fffc923cc"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/jack.cooper/sounds/455885/"
+author = "jack.cooper"
+# Outcast (door_knocker): A door knocker in an echoing space.
+[[file]]
+path = "audio/foley/outcast/mlestn1_door_knocker_83240.ogg"
+url = "https://cdn.freesound.org/previews/83/83240_952161-hq.ogg"
+sha256 = "ccc0211ef5b433552aafe66643dfe81be466304617b9d7c096b4e222c627111f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mlestn1/sounds/83240/"
+author = "mlestn1"
+# Outcast (hmph): A short male hmph.
+[[file]]
+path = "audio/foley/outcast/alba_mac_hmph_650220.ogg"
+url = "https://cdn.freesound.org/previews/650/650220_13948524-hq.ogg"
+sha256 = "aec5c39ed7428fb79dd93681dab40bd2ee769b99588a1a0cdaf1f904068e7895"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Alba_Mac/sounds/650220/"
+author = "Alba_Mac"
+# Outcast (hmph): A short male hmph.
+[[file]]
+path = "audio/foley/outcast/alba_mac_hmph_650221.ogg"
+url = "https://cdn.freesound.org/previews/650/650221_13948524-hq.ogg"
+sha256 = "ba92d5cac76597e14816fdd9cae704e63c4af3b4e0e250840e5d644da47212f7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Alba_Mac/sounds/650221/"
+author = "Alba_Mac"
+# Outcast (hmph): Grumpy, insulted grunts.
+[[file]]
+path = "audio/foley/outcast/lipalearning_hmph_427972.ogg"
+url = "https://cdn.freesound.org/previews/427/427972_4687265-hq.ogg"
+sha256 = "a3a699bfc41150de9a7957996ace68626b785266628acd6dacffb98417e323f4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lipalearning/sounds/427972/"
+author = "lipalearning"
+# Outcast (tut): A single annoyed tsk.
+[[file]]
+path = "audio/foley/outcast/hollandm_tut_691913.ogg"
+url = "https://cdn.freesound.org/previews/691/691913_5309408-hq.ogg"
+sha256 = "6822166dc5787bca8f24dd1b282f92a1daa9b9b8f329a8dc9e41d246e9e141f4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/hollandm/sounds/691913/"
+author = "hollandm"
+# Outcast (tut): Disapproving tut-tut clicks.
+[[file]]
+path = "audio/foley/outcast/anvil278_tut_464745.ogg"
+url = "https://cdn.freesound.org/previews/464/464745_7642217-hq.ogg"
+sha256 = "95b49eedd7644caef483f330661576fbc03405deef45b212521d200fef245144"
+license = "CC0-1.0"
+source = "https://freesound.org/people/anvil278/sounds/464745/"
+author = "anvil278"
+# Outcast (table_slap): Hands slammed down on a wooden desk.
+[[file]]
+path = "audio/foley/outcast/supercow8399_table_slap_379924.ogg"
+url = "https://cdn.freesound.org/previews/379/379924_6877897-hq.ogg"
+sha256 = "1043ae8e924575813ba6a27486398b2b8b61a023ee21e7e5f951959a5eb2d0c8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Supercow8399/sounds/379924/"
+author = "Supercow8399"
+# Outcast (table_slap): A hand hitting a wooden table twice.
+[[file]]
+path = "audio/foley/outcast/iniyandg_table_slap_470917.ogg"
+url = "https://cdn.freesound.org/previews/470/470917_6438059-hq.ogg"
+sha256 = "347392248a5db5b04a7dc34495767b0f99f0ec173a074daba5a20e112a2b790a"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/iniyandg/sounds/470917/"
+author = "iniyandg"
+# Outcast (table_slap): A slam on a desk.
+[[file]]
+path = "audio/foley/outcast/henryhardhat_table_slap_822460.ogg"
+url = "https://cdn.freesound.org/previews/822/822460_17740437-hq.ogg"
+sha256 = "37dac48c052b0d32b884e12179adf88f155632675962f53649183676922a79af"
+license = "CC0-1.0"
+source = "https://freesound.org/people/HenryHardhat/sounds/822460/"
+author = "HenryHardhat"
+# Tending (whetstone): A knife sharpened on a whetstone.
+[[file]]
+path = "audio/foley/tending/sempoo_whetstone_126488.ogg"
+url = "https://cdn.freesound.org/previews/126/126488_116752-hq.ogg"
+sha256 = "5eeaeb6ad84e04d448bcecc9c97d51f1792b69e923aa6f3b79919692354f988e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sempoo/sounds/126488/"
+author = "Sempoo"
+# Tending (whetstone): A knife blade sharpened in repeated strokes.
+[[file]]
+path = "audio/foley/tending/dobroide_whetstone_46292.ogg"
+url = "https://cdn.freesound.org/previews/46/46292_8043-hq.ogg"
+sha256 = "788fd437894f26f44a43dbc8cd8d4bf0cd94e650bd9ab3512dca4fe90437252c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/46292/"
+author = "dobroide"
+# Tending (whetstone): A single sharpening stroke of a knife.
+[[file]]
+path = "audio/foley/tending/anthousai_whetstone_336590.ogg"
+url = "https://cdn.freesound.org/previews/336/336590_5923045-hq.ogg"
+sha256 = "7578e7b404a30382b3ed8e2ad2f148e3df7e78a2b8132f2caf522c4b00f4d8c0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Anthousai/sounds/336590/"
+author = "Anthousai"
+# Tending (blade_snap): A metal tab cracked and snapped off, then a clang.
+[[file]]
+path = "audio/foley/tending/ashley12275_blade_snap_518731.ogg"
+url = "https://cdn.freesound.org/previews/518/518731_11141750-hq.ogg"
+sha256 = "bca8d38916705d86d876499b23f3f51fe5fdae2483f4f44a9cc6a068c624ede8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ashley12275/sounds/518731/"
+author = "Ashley12275"
+# Tending (string_snap): A guitar string breaking.
+[[file]]
+path = "audio/foley/tending/jigglesticks_string_snap_634997.ogg"
+url = "https://cdn.freesound.org/previews/634/634997_10592956-hq.ogg"
+sha256 = "f946c8472b73fdbb6c480f810bec3afc8f194673687d819cc8d48f9f6a9f826d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/JiggleSticks/sounds/634997/"
+author = "JiggleSticks"
+# Tending (string_snap): Strings snapping loose.
+[[file]]
+path = "audio/foley/tending/khenshom_string_snap_537084.ogg"
+url = "https://cdn.freesound.org/previews/537/537084_6652872-hq.ogg"
+sha256 = "29fae55d20d33d5470d11cb8cd3e185c8348bba18acd03a67fef940a931835f5"
+license = "CC0-1.0"
+source = "https://freesound.org/people/khenshom/sounds/537084/"
+author = "khenshom"
+# Tending (strap_snap): A leather belt snapped and smacked.
+[[file]]
+path = "audio/foley/tending/speedygonzo_strap_snap_235703.ogg"
+url = "https://cdn.freesound.org/previews/235/235703_3865966-hq.ogg"
+sha256 = "7fdeaae1fbcc9887f3fe08de604e84551840fbae732736e5035012b01965b19c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/speedygonzo/sounds/235703/"
+author = "speedygonzo"
+# Tending (bandage): Cotton fabric rustling.
+[[file]]
+path = "audio/foley/tending/khenshom_bandage_481075.ogg"
+url = "https://cdn.freesound.org/previews/481/481075_6652872-hq.ogg"
+sha256 = "d815f86991bfd462e5310a9d8290426c6ec88e3ae62c91f6e910c80ac2cedbc8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/khenshom/sounds/481075/"
+author = "khenshom"
+# Tending (bandage): A quick cloth swipe, a bandage wrapped.
+[[file]]
+path = "audio/foley/tending/frostnox_bandage_796015.ogg"
+url = "https://cdn.freesound.org/previews/796/796015_14089324-hq.ogg"
+sha256 = "fa8dda2d2e5e61db8b83bc40b580a96fa797bb9ca86959b9a12048ce181cb3b3"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Frostnox/sounds/796015/"
+author = "Frostnox"
+# Tending (wood_splint): Two wooden sticks clacked together.
+[[file]]
+path = "audio/foley/tending/sketchcompod_wood_splint_277585.ogg"
+url = "https://cdn.freesound.org/previews/277/277585_4231259-hq.ogg"
+sha256 = "b09b9153184cd0ecbbf5cba4af372f5ba086c5b0556a8dff1977096e8d67115b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SketchComPod/sounds/277585/"
+author = "SketchComPod"
+# Tending (wood_splint): Wooden sticks struck against each other.
+[[file]]
+path = "audio/foley/tending/thebuilder15_wood_splint_367051.ogg"
+url = "https://cdn.freesound.org/previews/367/367051_6090639-hq.ogg"
+sha256 = "f9031918273d8aae7d940357fee68e62dda51ef1163a5b5b3720207966d0df4b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/TheBuilder15/sounds/367051/"
+author = "TheBuilder15"
+# Tending (wood_splint): Two drum sticks clacked together.
+[[file]]
+path = "audio/foley/tending/primejunt_wood_splint_135627.ogg"
+url = "https://cdn.freesound.org/previews/135/135627_2162771-hq.ogg"
+sha256 = "691971283efcc25df3160f1269f98f2c15f95571043952d53bdf3c20287f1a17"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/PrimeJunt/sounds/135627/"
+author = "PrimeJunt"
+

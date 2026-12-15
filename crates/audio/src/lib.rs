@@ -98,6 +98,7 @@ pub mod stream;
 mod systems;
 pub mod table;
 pub mod talk;
+pub mod tending;
 pub mod thunder;
 pub mod town;
 pub mod town_dog;
@@ -227,6 +228,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<mourning::Mourners>()
             .init_resource::<afield::Afielders>()
             .init_resource::<outcast::Outcasts>()
+            .init_resource::<tending::Tendings>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -410,6 +412,7 @@ impl Plugin for AudioPlugin {
                         mourning::mourning_sounds,
                         afield::afield_sounds,
                         outcast::outcast_sounds,
+                        tending::tend_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -769,6 +772,9 @@ pub struct AudioSettings {
     /// A known culprit among the townsfolk: turned away at the stall, spat at, known again,
     /// the sanctuary knocker and bell, a cutpurse catching its breath (`outcast.rs`).
     pub outcast: bool,
+    /// Hurts tended and gear worn: wounds dressed and splinted, a healer's hands, gear
+    /// battered, broken and mended at the anvil, the whetstone or with a kit (`tending.rs`).
+    pub tending: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -891,6 +897,7 @@ impl Default for AudioSettings {
             mourning: true,
             afield: true,
             outcast: true,
+            tending: true,
             pours: true,
             shots: true,
             combat: true,

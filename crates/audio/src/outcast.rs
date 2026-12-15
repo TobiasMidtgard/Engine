@@ -24,8 +24,11 @@ use std::collections::HashMap;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
+use std::sync::OnceLock;
+
 use engine_world::{Appearance, StoryEvent};
 
+use crate::animal_takes::TakeFile;
 use crate::bells::{Bell, BellSound, Ringing};
 use crate::belongings::Rec;
 use crate::beyond::MomentSound;
@@ -35,6 +38,23 @@ use crate::recordings::Recordings;
 use crate::singing::Throat;
 use crate::speech::{Looks, look_of};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
+
+/// Recorded takes: `hmph`, `tut`, `spit`, `door_knocker`, `table_slap`.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/outcast.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/outcast.json: {e}");
+                Vec::new()
+            })
+    })
+}
 
 /// A villager's scorn for one culprit is heard at most once in this long (s).
 const SCORN_EVERY_S: f64 = 60.0;
@@ -195,8 +215,10 @@ pub(crate) fn scorn_sound(
     };
     m.len = match what {
         Scorn::Shun => {
+            if !rec.take(&mut m.foley, "table_slap", 0.0, 0.05, 0.5) {
+                hand_on_board(&mut m.foley, &mut rng, 0.0, 1.0);
+            }
             let f = &mut m.foley;
-            hand_on_board(f, &mut rng, 0.0, 1.0);
             // The wares drawn back across the board, knocking together.
             let b = f.burst(
                 0.25,
@@ -209,10 +231,17 @@ pub(crate) fn scorn_sound(
             b.glide = Some((1_100.0, 800.0, 0.8));
             crate::shops::tap(f, &mut rng, 0.62, 0.6);
             crate::shops::tap(f, &mut rng, 0.7, 0.35);
-            tut(f, &mut rng, 0.95);
-            1.5
+            if !rec.take(f, "tut", 0.95, 0.02, 0.7) {
+                tut(f, &mut rng, 0.95);
+            }
+            1.8
         }
         Scorn::Spit => {
+            if rec.take(&mut m.foley, "spit", 0.0, 0.035, 1.6) {
+                m.len = 1.7;
+                m.foley.last(m.len);
+                return m;
+            }
             // The breath drawn up, the lips' pop, the spray, and the spittle on the stones.
             let f = &mut m.foley;
             let b = f.burst(0.0, 0.25, Biquad::bandpass(fs, 1_400.0, 1.0), 0.03, 0.6);
@@ -231,6 +260,11 @@ pub(crate) fn scorn_sound(
             1.1
         }
         Scorn::Hmph => {
+            if rec.take(&mut m.foley, "hmph", 0.0, 0.05, 0.5) {
+                m.len = 0.6;
+                m.foley.last(m.len);
+                return m;
+            }
             // A short hard breath out through the nose with a grunt in it.
             let b = m
                 .foley
@@ -260,12 +294,15 @@ pub(crate) fn scorn_sound(
             0.9
         }
         Scorn::Sanctuary => {
-            let f = &mut m.foley;
-            // The knocker: three hard blows on the door, and once more.
-            let mut t = 0.0;
-            for k in 0..4 {
-                knock(f, &mut rng, t, if k == 3 { 1.2 } else { 1.0 });
-                t += if k == 2 { 0.7 } else { rng.range(0.38, 0.46) };
+            // The knocker: hard blows on the door.
+            let mut t = 2.6;
+            if !rec.take(&mut m.foley, "door_knocker", 0.0, 0.08, t) {
+                let f = &mut m.foley;
+                t = 0.0;
+                for k in 0..4 {
+                    knock(f, &mut rng, t, if k == 3 { 1.2 } else { 1.0 });
+                    t += if k == 2 { 0.7 } else { rng.range(0.38, 0.46) };
+                }
             }
             // The bell, rung quickly.
             m.lay(
