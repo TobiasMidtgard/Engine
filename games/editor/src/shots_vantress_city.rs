@@ -1654,11 +1654,25 @@ fn square(world: &mut World, sizes: &Sizes) {
     }
 }
 
-/// A boat on the water at `at`, its length along `along`.
-fn boat(world: &mut World, sizes: &Sizes, name: &str, at: DVec3, along: DVec3) {
-    if sizes.get(name).is_none() {
+thread_local! {
+    /// The boats set on the water since the list was last emptied: where each lies, whether
+    /// it carries a lantern and whether that lantern has a light of its own (for the log,
+    /// and for tests).
+    static AFLOAT: std::cell::RefCell<Vec<(DVec3, bool, bool)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// How many boat lanterns get a light of their own: the renderer tiles 256 lamps a view and
+/// the city's posts take nearly all of them, so the rest only glow.
+const BOAT_LIGHTS: usize = 6;
+
+/// A boat on the water at `at`, lying along `along`. `lit` boats in a hundred carry a
+/// lantern on a pole for the evening (a boat under way nearly always, a moored one now and
+/// then); `VANTRESS_BOATS=dark` leaves the lanterns off.
+fn boat(world: &mut World, sizes: &Sizes, name: &str, at: DVec3, along: DVec3, lit: u32) {
+    let Some([w, _, d]) = sizes.get(name) else {
         return;
-    }
+    };
     // The skiff's model lies along x, the cargo boat's along z.
     let (yaw, draught) = match name {
         "skiff" => ((-along.z).atan2(along.x), 0.22),
@@ -1671,6 +1685,65 @@ fn boat(world: &mut World, sizes: &Sizes, name: &str, at: DVec3, along: DVec3) {
         yaw,
         1.0,
     );
+    let h = hash((at.x * 9.0) as i32, (at.z * 9.0) as i32, 95);
+    let lantern = boat_lanterns() && h % 100 < lit;
+    let mut light = false;
+    if lantern {
+        // Stepped just inside the bow or the stern, leaning out over one side: before the
+        // wicker tilt of a cargo boat, on the end thwart of a skiff.
+        let fore = along.normalize_or_zero();
+        let side = DVec3::new(-fore.z, 0.0, fore.x);
+        let end = if h & 0x100 == 0 { 1.0 } else { -1.0 };
+        let hand = if h & 0x200 == 0 { 1.0 } else { -1.0 };
+        let (len, wide, foot, tall) = match name {
+            "skiff" => (w, d, 0.2, 1.9 + (h >> 12) as f64 % 4.0 * 0.1),
+            _ => (d, w, 0.3, 2.5 + (h >> 12) as f64 % 4.0 * 0.1),
+        };
+        let step = at + fore * (end * (len * 0.5 - 0.75)) + side * (hand * wide * 0.22);
+        let step = DVec3::new(step.x, water_y() + foot, step.z);
+        // (The piece leans toward its +x: turned to lean out over that side.)
+        let out = side * hand;
+        let turn = (-out.z).atan2(out.x);
+        let storm = if (h >> 10).is_multiple_of(3) {
+            rafts::STORM
+        } else {
+            0
+        };
+        let pole = KitPiece::new("boat_lamp", L)
+            .sized([0.7, tall as f32, 0.3])
+            .seed(h % 4 * 25)
+            .flags(storm);
+        kit(world, pole, step, turn);
+        // The first few under way get a light as well: warm on the hull and on the water.
+        let lights = AFLOAT.with(|a| a.borrow().iter().filter(|b| b.2).count());
+        if lit >= 80 && lights < BOAT_LIGHTS {
+            let lean = 0.13 * tall + 0.46;
+            lamp(
+                world,
+                step + out * lean + DVec3::Y * (tall - 0.5),
+                900.0,
+                9.0,
+            );
+            light = true;
+        }
+    }
+    if lantern && std::env::var("VANTRESS_BOATS").is_ok_and(|v| v == "tell") {
+        engine::core::log::info!(
+            "vantress: {name} with a lantern at {:.1} {:.1}, heading {:.1} {:.1}{}",
+            at.x,
+            at.z,
+            along.x,
+            along.z,
+            if light { ", lit" } else { "" }
+        );
+    }
+    AFLOAT.with(|a| a.borrow_mut().push((at, lantern, light)));
+}
+
+/// Whether boats carry lanterns (`VANTRESS_BOATS=dark`: none do, as before; `=tell` logs
+/// where each lantern is).
+fn boat_lanterns() -> bool {
+    std::env::var("VANTRESS_BOATS").map_or(true, |v| v != "dark")
 }
 
 /// A boat's width across.
@@ -2548,10 +2621,11 @@ fn stand(
                     name,
                     pier + out * (len * 0.2) + along * hand * off(name),
                     out,
+                    45,
                 );
                 if (h >> 5) % 5 < 2 {
                     let at = pier - out * (len * 0.12) - along * hand * off("skiff");
-                    boat(world, sizes, "skiff", at, out);
+                    boat(world, sizes, "skiff", at, out, 30);
                 }
                 let head = pier + out * (len * 0.5 - 0.75);
                 good(world, cell(i, j), head + along * (0.4 * hand), h >> 9);
@@ -2571,7 +2645,7 @@ fn stand(
                 };
                 let at = c + out * (half + off + 0.3 + beam(sizes, name) * 0.5) + along * slide;
                 let lie = along + out * (((h >> 12) % 100) as f64 / 100.0 - 0.5) * 0.12;
-                boat(world, sizes, name, at, lie);
+                boat(world, sizes, name, at, lie, 40);
             } else if roll < 63 {
                 let at = c + out * (half - 0.55) + along * slide;
                 post(world, sizes, at, (h % 628) as f64 / 100.0);
@@ -3319,6 +3393,55 @@ fn people(world: &mut World, sizes: &Sizes, houses: &[House], ways: &[Crossing],
     );
 }
 
+/// The boats under way: one on a stretch of open channel in seven, near the decks and clear
+/// of the crossings. Nearly all carry a lantern for the evening.
+fn under_way(world: &mut World, sizes: &Sizes, cells: &[(i32, i32)], quays: &Quays) {
+    let v = DVec3::new;
+    for &(i, j) in cells
+        .iter()
+        .filter(|&&(i, j)| cell(i, j) == b'.' && !quays.spanned.contains(&(i, j)))
+    {
+        let h = hash(i, j, 90);
+        if !(h >> 4).is_multiple_of(7) {
+            continue;
+        }
+        let near = [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (2, 0),
+            (-2, 0),
+            (0, 2),
+            (0, -2),
+        ]
+        .into_iter()
+        .any(|(a, b)| present(i + a, j + b));
+        if near {
+            let name = if h & 0x100 == 0 {
+                "cargo_boat"
+            } else {
+                "skiff"
+            };
+            let heading = ((h >> 12) % 628) as f64 / 100.0;
+            let at = centre(i, j)
+                + v(
+                    ((h >> 20) % 100) as f64 / 25.0 - 2.0,
+                    0.0,
+                    ((h >> 26) % 32) as f64 / 8.0 - 2.0,
+                );
+            boat(
+                world,
+                sizes,
+                name,
+                at,
+                v(heading.cos(), 0.0, heading.sin()),
+                90,
+            );
+        }
+    }
+}
+
 fn build(world: &mut World) {
     let v = DVec3::new;
     let sizes = Sizes::load();
@@ -3358,6 +3481,7 @@ fn build(world: &mut World) {
     let mut masts = Vec::new();
     let mut cranes = 0;
     LEFT.with(|l| l.borrow_mut().clear());
+    AFLOAT.with(|a| a.borrow_mut().clear());
     stand(
         world,
         &sizes,
@@ -3375,49 +3499,7 @@ fn build(world: &mut World) {
         count
     });
     engine::core::log::info!("vantress: left at doors and on quays: {left:?}");
-    // A boat under way on one stretch of open channel in seven, clear of the crossings.
-    for &(i, j) in cells
-        .iter()
-        .filter(|&&(i, j)| cell(i, j) == b'.' && !quays.spanned.contains(&(i, j)))
-    {
-        let h = hash(i, j, 90);
-        if !(h >> 4).is_multiple_of(7) {
-            continue;
-        }
-        let near = [
-            (1, 0),
-            (-1, 0),
-            (0, 1),
-            (0, -1),
-            (2, 0),
-            (-2, 0),
-            (0, 2),
-            (0, -2),
-        ]
-        .into_iter()
-        .any(|(a, b)| present(i + a, j + b));
-        if near {
-            let name = if h & 0x100 == 0 {
-                "cargo_boat"
-            } else {
-                "skiff"
-            };
-            let heading = ((h >> 12) % 628) as f64 / 100.0;
-            let at = centre(i, j)
-                + v(
-                    ((h >> 20) % 100) as f64 / 25.0 - 2.0,
-                    0.0,
-                    ((h >> 26) % 32) as f64 / 8.0 - 2.0,
-                );
-            boat(
-                world,
-                &sizes,
-                name,
-                at,
-                v(heading.cos(), 0.0, heading.sin()),
-            );
-        }
-    }
+    under_way(world, &sizes, &cells, &quays);
     sump(world, &sizes, &cells);
     strings(world, &houses);
     let (walks, ropes) = high_road(world, &sizes, &houses, &masts, &quays.twins);
@@ -3525,6 +3607,18 @@ fn build(world: &mut World) {
     }
     let lamps = world.query::<&PointLight>().iter(world).count();
     let drains = world.query::<&WaterOutfall>().iter(world).count();
+    let (boats, lanterns, lights) = AFLOAT.with(|a| {
+        let a = a.borrow();
+        (
+            a.len(),
+            a.iter().filter(|b| b.1).count(),
+            a.iter().filter(|b| b.2).count(),
+        )
+    });
+    engine::core::log::info!(
+        "vantress: {boats} boats on the water, {lanterns} with a lantern, {lights} of those \
+         with a light"
+    );
     engine::core::log::info!(
         "vantress: {} houses, {lamps} lamps, {drains} drains, {} models, {} crossings, \
          {lines} high lines, \
@@ -3729,6 +3823,12 @@ struct Take {
     /// How many times their own reach the lanterns' light carries, where the take sets it
     /// (else the square root of `lamps`: as far as the brighter light still shows).
     reach: Option<f32>,
+    /// The picture's white balance where the take sets it: below zero cooler, as the blue
+    /// hour is photographed (the renderer's own is 0).
+    tint: Option<f32>,
+    /// How much of their colour dim things lose where the take sets it (the renderer's own
+    /// is what the eye loses at night; a photograph, 0, keeps it all).
+    rods: Option<f32>,
 }
 
 impl Take {
@@ -3740,13 +3840,16 @@ impl Take {
             lamps: 1.0,
             stops: None,
             reach: None,
+            tint: None,
+            rods: None,
         }
     }
 
     /// The takes an environment variable asks for, else `usual`: "1660" or "1852:90:300" or
-    /// "1500:::-150" or "1848:100:600::60", the hour, then the cloud cover, the lanterns'
-    /// strength, the stops from the meter and the lanterns' reach, all in hundredths; several
-    /// with commas between.
+    /// "1500:::-150" or "1848:100:600::60" or "1838:35:800:-60:35:-150:0", the hour, then
+    /// the cloud cover, the lanterns' strength, the stops from the meter, the lanterns' reach,
+    /// the white balance and the colour dim things lose, all in hundredths; several with
+    /// commas between.
     fn list(name: &str, usual: Take) -> Vec<Take> {
         let list: Vec<Take> = std::env::var(name)
             .unwrap_or_default()
@@ -3761,6 +3864,8 @@ impl Take {
                     lamps: parts.next().flatten().unwrap_or(usual.lamps),
                     stops: parts.next().flatten().or(usual.stops),
                     reach: parts.next().flatten().or(usual.reach),
+                    tint: parts.next().flatten().or(usual.tint),
+                    rods: parts.next().flatten().or(usual.rods),
                 })
             })
             .collect();
@@ -3775,8 +3880,14 @@ impl Take {
         let reach = self
             .reach
             .map_or(String::new(), |r| format!("_reach{:.0}", r * 100.0));
+        let tint = self
+            .tint
+            .map_or(String::new(), |t| format!("_wb{:.0}", t * 100.0));
+        let rods = self
+            .rods
+            .map_or(String::new(), |r| format!("_rods{:.0}", r * 100.0));
         format!(
-            "_at_{:.0}_{:.0}_{:.0}{stops}{reach}",
+            "_at_{:.0}_{:.0}_{:.0}{stops}{reach}{tint}{rods}",
             self.hour * 100.0,
             self.clouds * 100.0,
             self.lamps * 100.0
@@ -3789,9 +3900,27 @@ impl Take {
 #[derive(Resource)]
 struct LampGain(f32, f32);
 
+/// The picture's white balance and the colour dim things lose, as the scene had them before
+/// any take set its own.
+#[derive(Resource)]
+struct Grade(f32, f32);
+
 /// Lights the scene for a take.
 fn light(world: &mut World, take: Take) {
     hold_hour(world, take.hour);
+    // Where the sun stands tells a take before sunset (its last light is on every wall that
+    // faces it) from one in the blue hour.
+    if let (Some(sky), Some(climate), Some(sim)) = (
+        world.get_resource::<engine_weather::Sky>(),
+        world.get_resource::<engine_weather::Climate>(),
+        world.get_resource::<engine_weather::WeatherSim>(),
+    ) {
+        let sun = engine_weather::sky::compute_lights(sky, climate, sim).sun_elevation_deg;
+        engine::core::log::info!(
+            "vantress: a take at {:.2} h, the sun {sun:.1} degrees up",
+            take.hour
+        );
+    }
     if let Some(mut weather) = world.get_resource_mut::<engine::world::WeatherState>() {
         weather.cloud_cover = take.clouds;
     }
@@ -3804,6 +3933,19 @@ fn light(world: &mut World, take: Take) {
     let mut banks = world.query::<(&Mist, &mut FogVolume)>();
     for (mist, mut bank) in banks.iter_mut(world) {
         bank.density = mist.0 * share;
+    }
+    // A take that grades the picture its own way leaves the next one what the scene had.
+    let found = world.get_resource::<Grade>().map(|g| (g.0, g.1));
+    let mut grade = None;
+    if let Some(mut settings) = world.get_resource_mut::<RenderSettings>() {
+        let (balance, rods) =
+            found.unwrap_or((settings.white_balance, settings.night_desaturation));
+        settings.white_balance = take.tint.unwrap_or(balance);
+        settings.night_desaturation = take.rods.unwrap_or(rods);
+        grade = Some(Grade(balance, rods));
+    }
+    if let (None, Some(grade)) = (found, grade) {
+        world.insert_resource(grade);
     }
     // Lamps cast no shadows from afar, so a long reach lights roofs through the houses and
     // the whole city glows alike: a take from the air burns them brighter over a shorter
@@ -3892,12 +4034,14 @@ fn tell_people(world: &mut World) {
 /// water the city had before,
 /// and `VANTRESS_DAY_EV` and `VANTRESS_EV` how far from the meter the views from above the
 /// roofs are taken by day and in the evening, in tenths of a stop (-13, -7; `VANTRESS_AIR_EV`,
-/// -4, for the whole city in the evening). `VANTRESS_HIGH=off` leaves the high road out,
+/// 14, for the whole city in the evening). `VANTRESS_HIGH=off` leaves the high road out,
 /// `=tell` logs where its pieces lie, `VANTRESS_TWINS=off` leaves the channels' twin masts
-/// out; `VANTRESS_TRY` takes trial views (510 on, 560 on).
+/// out; `VANTRESS_TRY` takes trial views (520 on, 570 on).
 /// `VANTRESS_WEAR=off` builds it with new decks and bare doorsteps (no stains, repairs,
 /// moss, sedge or puddles; no benches, tubs, eel pots, nets, timber, cooks or shop signs);
-/// views 506 to 509 (556 to 559 at dusk) are of those.
+/// views 506 to 509 (556 to 559 at dusk) are of those. `VANTRESS_BOATS=dark` leaves the
+/// boats' lanterns out, `=tell` logs where the boats that carry one lie; views 510 to 512
+/// (560 to 562 at dusk) are of boats with theirs.
 /// `VANTRESS_WORKS=off` builds the city without Reedwalk's pits, flumes and vats, Fossil
 /// Reach's glass sheds and the drains' pouring streams. `VANTRESS_PEOPLE` (homes in a hundred
 /// that are lived in; unset: none) gives the city its townsfolk, and the script then plays
@@ -3931,20 +4075,26 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     // and lanes their depth, as a photograph from the air has them. (At 14 h and 15 h the sun
     // glares off the water on the right of the picture.)
     let air_days = Take::list("VANTRESS_AIR_DAY", Take::at(16.4));
-    // At dusk an overcast sky lights the roofs evenly from above, and the lanterns burn six
-    // times as bright as on the streets over six tenths of their reach: pools of light on
-    // the decks and the foot of the walls are what shows the lanes, and the roofs stay dark.
-    // (With the reach the streets have, lamps that cast no shadow from this far light the
-    // roofs through the houses and the whole city glows alike. Under a clear sky at 18.55 h
-    // the water goes black.)
+    // The whole city in the evening is taken in the blue hour, a few minutes after the
+    // streets' dusk: the sun is eight degrees down, so the walls are as dark as their wood
+    // and what shows the lanes is lantern light on the walls and decks, the windows and the
+    // boats' lanterns, over water that still holds the sky's blue. It is taken as a
+    // photograph is: well over the meter (see `air_dusk`), a little cool, the colour of dim
+    // things kept, and the lanterns a little under their strength on the streets, since so
+    // far over the meter they would burn out. (Earlier, at 18.4 to 18.5 h, the glow of the
+    // sunset lies on every wall that faces it: the houses come out pale and ten times as
+    // bright as the water, whatever the lanterns do. Later, or nearer the meter, the water
+    // and the swamp go black.)
     let air_dusks = Take::list(
         "VANTRESS_AIR_DUSK",
         Take {
-            hour: 18.48,
-            clouds: 1.0,
-            lamps: 6.0,
+            hour: 18.65,
+            clouds: 0.35,
+            lamps: 0.85,
             stops: None,
-            reach: Some(0.6),
+            reach: Some(1.0),
+            tint: Some(-0.5),
+            rods: Some(0.0),
         },
     );
     let haze = env("VANTRESS_HAZE", 40) as f32 * 1e-6;
@@ -3954,8 +4104,9 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     // trees came out pale as frost).
     let by_day = stops("VANTRESS_DAY_EV", -13);
     let at_dusk = stops("VANTRESS_EV", -7);
-    // Under the overcast evening sky the whole city is lit by its lanterns: nearer the meter.
-    let air_dusk = stops("VANTRESS_AIR_EV", -4);
+    // In the blue hour the meter reads the lanterns and would leave the water and the swamp
+    // black: the whole city is taken a stop and a half over it.
+    let air_dusk = stops("VANTRESS_AIR_EV", 14);
     let only = std::env::var("VANTRESS_ONLY").unwrap_or_default();
     let mut steps = vec![
         Step::Do(Box::new(move |world, editor| {
@@ -4274,11 +4425,38 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             wait,
             "timber_on_the_raftworks_quay",
         ),
+        // Boats under way with their lanterns (510 on by day, 560 on at dusk, when they are
+        // lit). A skiff in the channel before Fossil Reach, from the Rainworks' south quay.
+        (
+            50.0,
+            v(93.0, 1.7, -56.0),
+            v(98.8, 1.5, -48.5),
+            wait,
+            "a_skiff_with_its_lantern_before_fossil_reach",
+        ),
+        // A skiff turning into the channel between the Lantern Ward and Knot Square, from
+        // another boat.
+        (
+            50.0,
+            v(-40.7, 1.6, -49.5),
+            v(-47.0, 1.5, -46.7),
+            wait,
+            "a_skiff_with_its_lantern_off_the_lantern_ward",
+        ),
+        // Covered boats under the garden walls of Argent Heights, from the open water north
+        // of them.
+        (
+            50.0,
+            v(31.0, 1.8, -115.0),
+            v(25.6, 1.8, -105.5),
+            wait,
+            "covered_boats_under_argent_heights",
+        ),
     ];
     // `VANTRESS_TRY` ("x y z x y z lens; ...": an eye, where it looks, a lens in degrees) takes
-    // trial views, numbered from 510 by day and from 560 at dusk: for finding a camera
+    // trial views, numbered from 520 by day and from 570 at dusk: for finding a camera
     // without a build in between.
-    views.resize(30, (50.0, DVec3::ZERO, DVec3::ZERO, 0, ""));
+    views.resize(40, (50.0, DVec3::ZERO, DVec3::ZERO, 0, ""));
     for (n, text) in std::env::var("VANTRESS_TRY")
         .unwrap_or_default()
         .split(';')
@@ -4768,6 +4946,7 @@ mod tests {
             &mut masts,
             &mut cranes,
         );
+        under_way(&mut world, &sizes, &cells, &quays);
         let high = high_plan(&sizes, &houses, &masts, &quays.twins);
         let over = over_water(&houses);
         (sizes, houses, masts, high, over)
@@ -4885,6 +5064,34 @@ mod tests {
                     "{key} and {other} stand in each other at {at:?}"
                 );
             }
+        }
+    }
+
+    /// Evening on the water: nearly every boat under way and some of the moored ones carry
+    /// a lantern, only as many of those have a light as the renderer's lamp tiles leave room
+    /// for, and no boat lies on a deck.
+    #[test]
+    fn the_boats_carry_lanterns_and_only_a_few_of_them_lights() {
+        AFLOAT.with(|a| a.borrow_mut().clear());
+        let _ = planned();
+        let afloat = AFLOAT.with(|a| a.borrow().clone());
+        let lanterns = afloat.iter().filter(|b| b.1).count();
+        let lights = afloat.iter().filter(|b| b.2).count();
+        println!(
+            "{} boats, {lanterns} lanterns, {lights} lights",
+            afloat.len()
+        );
+        assert!(afloat.len() >= 100, "{} boats", afloat.len());
+        assert!(
+            lanterns * 3 >= afloat.len() && lanterns * 3 <= afloat.len() * 2,
+            "{lanterns} lanterns on {} boats",
+            afloat.len()
+        );
+        assert_eq!(lights, BOAT_LIGHTS);
+        for (at, lantern, light) in &afloat {
+            let (i, j) = raft_at(*at);
+            assert!(!present(i, j), "a boat at {at:?} lies on a deck");
+            assert!(*lantern || !*light, "a light without its lantern at {at:?}");
         }
     }
 

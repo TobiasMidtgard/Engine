@@ -187,6 +187,8 @@ pub const CATALOG: &[PieceInfo] = &[
         "Planks on posts reaching 4 m out over a pond or a river bank, with a mooring post."),
     p("skiff", "Skiff", "🛶", WATER, Snap::Free, false, [5.0, 0.8, 1.5],
         "A flat-bottomed boat moored on the water, with oars and a crate."),
+    p("boat_lamp", "Boat lantern", "🏮", WATER, Snap::Free, false, [0.7, 2.1, 0.3],
+        "A boat's evening light: a pole lashed at the gunwale that leans out over the water, with a paper lantern or a storm lantern under its crook. Size sets the pole's height."),
     // Vantress.
     p("raft", "Raft", "🟫", RAFTS, Snap::Free, false, [12.0, 0.6, 12.0],
         "A square raft of tarred logs on pontoon barrels with a plank deck, a rim beam and bollards: Vantress's ground. Build on it like on land; rafts sit a jump apart. Its deck is an old one (planks of every width, damp patches, repairs, moss, sedge, puddles); New deck lays it fresh."),
@@ -295,6 +297,7 @@ pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
         "raft" => &[("Weathered", 0), ("New deck", 32)],
         "shop_sign" => &[("Plain", 0), ("With a lantern", 1)],
         "timber_stack" => &[("Stack", 0), ("With a sawhorse", 1)],
+        "boat_lamp" => &[("Paper lantern", 0), ("Storm lantern", 1)],
         "tower" | "gatehouse" => &[("Battlements", 0), ("Spires", 1)],
         _ => &[],
     }

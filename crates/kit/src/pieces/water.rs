@@ -1200,6 +1200,90 @@ pub fn lantern(_p: &KitPiece, b: &mut Builder) {
     lantern_body(b, hang - Vec3::Y * 0.5);
 }
 
+/// [`boat_lamp`] flag: an iron storm lantern with amber panes in place of the paper one.
+pub const STORM: u32 = 1;
+
+/// A boat's light for the evening: a slender pole stepped in a block at the gunwale and
+/// lashed there, leaning out over the water (+x), with a crook at its head and a lantern
+/// under it. The size's height is the pole's (1.4 to 2.8 m). Its origin is the foot of the
+/// block. The lantern glows; a light for it is the scene's to add.
+pub fn boat_lamp(p: &KitPiece, b: &mut Builder) {
+    let h = p.size().y.clamp(1.4, 2.8);
+    let lean = 0.1 + b.rng.f() * 0.06;
+    b.vary(0.1);
+    b.bevel(
+        Mat::Deck,
+        Vec3::new(0.2, 0.14, 0.16),
+        Vec3::new(0.0, 0.07, 0.0),
+        Quat::IDENTITY,
+    );
+    // The pole, and the lashing that holds it to the thwart.
+    let top = Vec3::new(lean.sin() * h, lean.cos() * h, 0.0);
+    b.rod(Mat::Bamboo, Vec3::new(0.0, 0.1, 0.0), top, 0.022, 7);
+    b.plain();
+    for y in [0.2f32, 0.26, 0.32] {
+        b.add(
+            Mat::Rope,
+            &torus(0.034, 0.011, 8),
+            Vec3::new(lean.sin() * y, y, 0.0),
+            Quat::from_rotation_z(-lean),
+        );
+    }
+    // The crook: out and over, then down a little.
+    let pts = [
+        top,
+        top + Vec3::new(0.16, 0.1, 0.0),
+        top + Vec3::new(0.36, 0.08, 0.0),
+        top + Vec3::new(0.46, -0.04, 0.0),
+    ];
+    for w in pts.windows(2) {
+        b.rod(Mat::Bamboo, w[0], w[1], 0.016, 6);
+    }
+    let hang = pts[3];
+    if p.flags & STORM == 0 {
+        b.rod(Mat::Iron, hang, hang - Vec3::Y * 0.16, 0.006, 4);
+        lantern_body(b, hang - Vec3::Y * 0.44);
+        return;
+    }
+    // A storm lantern: a ring to hang by, a cap, four bars, amber panes and a base.
+    let mid = hang - Vec3::Y * 0.3;
+    b.add(
+        Mat::Iron,
+        &torus(0.045, 0.007, 10),
+        hang - Vec3::Y * 0.05,
+        Quat::from_rotation_x(FRAC_PI_2),
+    );
+    b.add(
+        Mat::Iron,
+        &cylinder(0.11, 0.035, 0.07, 8),
+        mid + Vec3::Y * 0.165,
+        Quat::IDENTITY,
+    );
+    b.add(
+        Mat::Paper,
+        &cylinder(0.075, 0.075, 0.26, 8),
+        mid,
+        Quat::IDENTITY,
+    );
+    for k in 0..4 {
+        let a = FRAC_PI_2 * k as f32 + 0.4;
+        let out = Vec3::new(a.cos() * 0.088, 0.0, a.sin() * 0.088);
+        b.rod(
+            Mat::Iron,
+            mid + out - Vec3::Y * 0.13,
+            mid + out + Vec3::Y * 0.13,
+            0.006,
+            4,
+        );
+    }
+    b.add(
+        Mat::Iron,
+        &cylinder(0.1, 0.11, 0.04, 8),
+        mid - Vec3::Y * 0.15,
+        Quat::IDENTITY,
+    );
+}
+
 /// A paper lantern with red caps and ribs and a tassel, its middle at `at`.
 pub fn lantern_body(b: &mut Builder, at: Vec3) {
     b.add(Mat::Paper, &uv_sphere(0.22, 12), at, Quat::IDENTITY);

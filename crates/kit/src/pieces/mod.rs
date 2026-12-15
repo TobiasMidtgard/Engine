@@ -44,6 +44,7 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "tank" => water::tank(p, b),
         "awning" => water::awning(p, b),
         "lantern" => water::lantern(p, b),
+        "boat_lamp" => water::boat_lamp(p, b),
         "skiff" => water::skiff(p, b),
         "pile_bridge" => crossings::pile_bridge(p, b),
         "pile_walk" => crossings::pile_walk(p, b),
