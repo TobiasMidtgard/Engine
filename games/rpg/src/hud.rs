@@ -81,7 +81,12 @@ const NEEDS_LEFT: f32 = 436.0;
 /// Very cold, hot, hungry from Hungry (Survival only), wet, poisoned.
 pub fn bad_needs(world: &mut World) -> Vec<(&'static str, String)> {
     use engine_rpg::survival::{CHILL_STAGES, HEAT_STAGES, HUNGER_STAGES, WEARY_STAGES};
-    let Some(n) = crate::flow::hero(world)
+    let hero = crate::flow::hero(world);
+    // Rain soaks a body too (magic's Soaked): the wetter of the two shows.
+    let rain = hero
+        .and_then(|h| world.get::<engine_magic::sky::Soaked>(h))
+        .map_or(0.0, |s| s.wet);
+    let Some(n) = hero
         .and_then(|h| world.get::<engine_rpg::survival::Needs>(h))
         .cloned()
     else {
@@ -107,10 +112,11 @@ pub fn bad_needs(world: &mut World) -> Vec<(&'static str, String)> {
             HUNGER_STAGES[n.hunger_stage()].1.to_string(),
         ));
     }
-    if n.wet > 0.3 {
+    let wet = n.wet.max(rain);
+    if wet > 0.3 {
         out.push((
             "gilt_need_wet",
-            if n.wet > 0.75 { "Soaked" } else { "Wet" }.to_string(),
+            if wet > 0.75 { "Soaked" } else { "Wet" }.to_string(),
         ));
     }
     if n.poisoned(now) {
@@ -130,9 +136,132 @@ fn needs_row() -> El {
     })
 }
 
-/// The needs shown now (their pictures), so the row is rebuilt only when they change.
+/// The needs and effects shown now (their keys), so the row is rebuilt only when they
+/// change.
 #[derive(Resource, Default)]
-struct NeedsShown(Vec<&'static str>);
+struct NeedsShown(Vec<String>);
+
+/// An effect as the status row shows it.
+#[derive(Debug, Clone, PartialEq)]
+struct FxShown {
+    key: String,
+    icon: &'static str,
+    harmful: bool,
+    /// Time left, 1..0 (below 0: it lasts).
+    left: f32,
+    count: u32,
+}
+
+/// The longest time left seen for each effect (its full ring), by id.
+#[derive(Resource, Default)]
+struct FxLongest(HashMap<String, f64>);
+
+/// What is on the hero (potions' effects_json): effects with their time left, bars
+/// building toward one, the blade's coating; and whether the health number is hidden.
+fn effects_now(world: &mut World) -> (Vec<FxShown>, Vec<(String, f64)>, bool) {
+    let Some(h) = crate::flow::hero(world) else {
+        return (Vec::new(), Vec::new(), false);
+    };
+    let fx = engine_rpg::potions::effects_json(world, h);
+    let now = engine_rpg::reputation::game_hours(world);
+    let mut longest = world.remove_resource::<FxLongest>().unwrap_or_default();
+    let mut out = Vec::new();
+    let mut seen = Vec::new();
+    for x in fx["on"].as_array().into_iter().flatten() {
+        let id = x["id"].as_str().unwrap_or("").to_string();
+        let harmful = x["harmful"].as_bool().unwrap_or(false);
+        // Seconds left, or game hours left as seconds; nothing: it lasts.
+        let left = match (x["left_s"].as_f64(), x["until_h"].as_f64()) {
+            (Some(s), _) if s > 0.0 => Some(s),
+            (_, Some(u)) if u > now => Some((u - now) * 3600.0),
+            _ => None,
+        };
+        let frac = match left {
+            Some(l) => {
+                let top = longest.0.entry(id.clone()).or_insert(l);
+                *top = top.max(l);
+                (l / top.max(1e-6)) as f32
+            }
+            None => -1.0,
+        };
+        seen.push(id.clone());
+        out.push(FxShown {
+            key: format!("rpg_fx_{id}"),
+            icon: if harmful {
+                "gilt_fx_venom"
+            } else {
+                "gilt_fx_draught"
+            },
+            harmful,
+            left: frac,
+            count: 0,
+        });
+    }
+    longest.0.retain(|k, _| seen.contains(k));
+    world.insert_resource(longest);
+    if let Some(c) = fx["coat"].as_object() {
+        out.push(FxShown {
+            key: "rpg_fx_coat".into(),
+            icon: "gilt_fx_coat",
+            harmful: false,
+            left: -1.0,
+            count: c.get("doses").and_then(Value::as_u64).unwrap_or(0) as u32,
+        });
+    }
+    let build = fx["build"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|b| {
+            (
+                b["name"].as_str().unwrap_or("").to_string(),
+                b["bar"].as_f64().unwrap_or(0.0),
+            )
+        })
+        .filter(|(_, v)| *v > 0.0)
+        .collect();
+    (out, build, fx["hides_health"].as_bool().unwrap_or(false))
+}
+
+/// Under the statuses: a thin bar filling toward an effect (a poison, a smoke), with its
+/// name (`rpg.build_name`, `rpg.build`), shown by `update` while one fills.
+fn build_bar() -> El {
+    El::new()
+        .id("rpg_build")
+        .class("row")
+        .with_style(|s| {
+            s.position(Position::Absolute)
+                .left(218.0)
+                .top(246.0)
+                .gap(12.0)
+                .align_items(Align::Center)
+                .opacity(0.0)
+                .pick(Pick::Ignore)
+        })
+        .child(
+            El::text("{rpg.build_name}")
+                .text_style(|t| t.nowrap().italic().shadow())
+                .with_style(|s| {
+                    s.font_size(19.0)
+                        .font_family(engine_ui::text::BOOK_FONT)
+                        .color(Color::hex(0xf0b0a0))
+                })
+                .pick_ignore(),
+        )
+        .child(
+            El::new()
+                .paint("gilt_bar")
+                .attach(
+                    "GiltBar",
+                    &gilt::GiltBar {
+                        numbers: false,
+                        ..gilt::GiltBar::bound("rpg.build", "rpg.build_max", 0x3a1210, 0xb0443a)
+                            .slant(1.0)
+                    },
+                )
+                .with_style(|s| s.size(230.0, 14.0).pick(Pick::Ignore)),
+        )
+}
 
 fn prompt() -> El {
     El::new()
@@ -220,6 +349,7 @@ pub fn build_screen(world: &mut World, _args: &Value) -> Result<Entity, String> 
         .child(blocks::compass("rpg_compass"))
         .child(who())
         .child(needs_row())
+        .child(build_bar())
         .child(blocks::mount("rpg_mount", "mount").with_style(|s| s.opacity(0.0)))
         .child(blocks::map_block(
             "rpg_when",
@@ -415,14 +545,21 @@ pub fn update(world: &mut World) {
             g.lit = lit;
         }
     }
-    // The survival needs that are bad now, lit beside the statuses.
+    // The survival needs that are bad now, and what is on the body, lit beside the
+    // statuses (rebuilt only when which ones changes; the effects' rings each frame).
     let needs: Vec<&'static str> = bad_needs(world).into_iter().map(|(i, _)| i).collect();
+    let (fx, build, hides_health) = effects_now(world);
+    let keys: Vec<String> = needs
+        .iter()
+        .map(|n| n.to_string())
+        .chain(fx.iter().map(|f| f.key.clone()))
+        .collect();
     if world
         .get_resource::<NeedsShown>()
-        .is_none_or(|s| s.0 != needs)
+        .is_none_or(|s| s.0 != keys)
         && let Some(row) = screens::find_in(world, root, "rpg_needs")
     {
-        let icons: Vec<El> = needs
+        let mut icons: Vec<El> = needs
             .iter()
             .map(|icon| {
                 El::new()
@@ -438,8 +575,99 @@ pub fn update(world: &mut World) {
                     .with_style(|s| s.size(40.0, 40.0).pick(Pick::Ignore))
             })
             .collect();
+        for f in &fx {
+            icons.push(
+                El::new()
+                    .id(&f.key)
+                    .paint("gilt_effect")
+                    .attach(
+                        "GiltEffect",
+                        &gilt::GiltEffect {
+                            icon: f.icon.into(),
+                            harmful: f.harmful,
+                            left: f.left,
+                            count: f.count,
+                        },
+                    )
+                    .with_style(|s| s.size(40.0, 40.0).pick(Pick::Ignore)),
+            );
+        }
         if engine_ui::el::replace_children(world, row, &icons).is_ok() {
-            world.insert_resource(NeedsShown(needs));
+            world.insert_resource(NeedsShown(keys));
+        }
+    }
+    for f in &fx {
+        if let Some(e) = screens::find_in(world, root, &f.key)
+            && let Some(mut g) = world.get_mut::<gilt::GiltEffect>(e)
+            && (g.left != f.left || g.count != f.count)
+        {
+            g.left = f.left;
+            g.count = f.count;
+        }
+    }
+    // A bar filling toward an effect: the fullest one, under the statuses (lower while the
+    // riding block is there).
+    let fullest = build.iter().max_by(|a, b| a.1.total_cmp(&b.1)).cloned();
+    let riding_now = screens::find_in(world, root, "rpg_mount")
+        .and_then(|e| world.get::<Node>(e))
+        .is_some_and(|n| n.style.opacity.unwrap_or(1.0) > 0.5);
+    if let Some((name, v)) = &fullest {
+        let mut d = world.resource_mut::<UiData>();
+        for (k, val) in [
+            ("rpg.build", Value::from((v * 100.0).round())),
+            ("rpg.build_max", Value::from(100.0)),
+            ("rpg.build_name", Value::from(name.clone())),
+        ] {
+            if d.get(k) != Some(&val) {
+                d.set(k, val);
+            }
+        }
+    }
+    if let Some(e) = screens::find_in(world, root, "rpg_build")
+        && let Some(mut n) = world.get_mut::<Node>(e)
+    {
+        let want = if fullest.is_some() { 1.0 } else { 0.0 };
+        let top = if riding_now { 318.0 } else { 246.0 };
+        if n.style.opacity != Some(want) || n.style.top != Some(engine_ui::style::Val::Px(top)) {
+            n.style.opacity = Some(want);
+            n.style.top = Some(engine_ui::style::Val::Px(top));
+        }
+    }
+    // Unfeeling (stoneblood): the body can't tell how hurt it is, so health shows no number
+    // and reads full.
+    {
+        let (hp, hp_max) = {
+            let d = world.resource::<UiData>();
+            (
+                d.get_f64("rpg.health").unwrap_or(0.0),
+                d.get_f64("rpg.health_max").unwrap_or(1.0),
+            )
+        };
+        let shown = if hides_health { hp_max } else { hp };
+        let mut d = world.resource_mut::<UiData>();
+        if d.get_f64("rpg.health_shown") != Some(shown) {
+            d.set("rpg.health_shown", shown);
+        }
+    }
+    if let Some(who) = screens::find_in(world, root, "rpg_who") {
+        let bars: Vec<Entity> = world
+            .get::<Children>(who)
+            .map(|c| c.iter().collect())
+            .unwrap_or_default();
+        for b in bars {
+            if let Some(mut g) = world.get_mut::<gilt::GiltBar>(b)
+                && (g.bind == "rpg.health" || g.bind == "rpg.health_shown")
+            {
+                let bind = if hides_health {
+                    "rpg.health_shown"
+                } else {
+                    "rpg.health"
+                };
+                if g.bind != bind || g.numbers == hides_health {
+                    g.bind = bind.into();
+                    g.numbers = !hides_health;
+                }
+            }
         }
     }
     riding(world, root);

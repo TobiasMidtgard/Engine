@@ -411,6 +411,14 @@ GLYPHS = {
     "bag": '<path d="M24.5 17.5 C27.5 19.2 36.5 19.2 39.5 17.5 C40.5 20 41 21.6 42.5 23 C50.5 28 56 36.5 56 45.5 C56 55 47.5 59 32 59 C16.5 59 8 55 8 45.5 C8 36.5 13.5 28 21.5 23 C23 21.6 23.5 20 24.5 17.5 Z" fill="G"/><path d="M22.6 9.2 C25.5 7.6 28.6 9.6 30.2 13 C31.2 13.6 32.8 13.6 33.8 13 C35.4 9.6 38.5 7.6 41.4 9.2 C39.6 11 39.2 13.4 39.6 15.4 C36.6 17 27.4 17 24.4 15.4 C24.8 13.4 24.4 11 22.6 9.2 Z" fill="G"/><path d="M16.5 38 C22 33.5 42 33.5 47.5 38" fill="none" stroke="K" stroke-width="2" stroke-linecap="round"/><path d="M26 6 Q29 3.4 31 6.6 M38 6 Q35 3.4 33 6.6" fill="none" stroke="G" stroke-width="1.8" stroke-linecap="round"/>',
     # A compass rose: four long points, a ring, four short points.
     "skills": '<path d="M32 2 L35.4 28.6 L62 32 L35.4 35.4 L32 62 L28.6 35.4 L2 32 L28.6 28.6 Z" fill="G"/><path d="M32 16 A16 16 0 1 1 31.99 16 Z M32 19.4 A12.6 12.6 0 1 0 32.01 19.4 Z" fill="G" fill-rule="evenodd"/><path d="M18.4 18.4 L27 27 M45.6 18.4 L37 27 M18.4 45.6 L27 37 M45.6 45.6 L37 37" stroke="G" stroke-width="2.2" stroke-linecap="round"/><circle cx="32" cy="32" r="3" fill="K"/>',
+    # Spells: a wand rising to a four-pointed star, two sparks beside it.
+    "spells": '<path d="M10.6 60 L4 53.4 L33.4 24 L40 30.6 Z" fill="G"/><path d="M13.6 45.2 L18.8 50.4" stroke="K" stroke-width="2.4"/><path d="' + star4(45, 19, 15, 0.22) + '" fill="G"/><path d="' + star4(21, 15, 6.5, 0.24) + '" fill="G"/><path d="' + star4(52, 45, 5.5, 0.24) + '" fill="G"/>',
+    # A draught on you: a round flask with a long neck, a stopper, a shine.
+    "fx_draught": '<path d="M26 6 H38 V11 H36 V22.4 C46.4 25.4 53 34 53 43.6 C53 54.6 43.6 61 32 61 C20.4 61 11 54.6 11 43.6 C11 34 17.6 25.4 28 22.4 V11 H26 Z" fill="G"/><path d="M15.6 42 C17.6 36.6 22 33 27 31.6" fill="none" stroke="K" stroke-width="2.6" stroke-linecap="round"/><path d="M14.4 46.4 H49.6" stroke="K" stroke-width="2"/>',
+    # Something harmful in the blood: a drop with a cut across it.
+    "fx_venom": '<path d="M32 4 C40 17 51 28 51 40.6 C51 52 42.4 60 32 60 C21.6 60 13 52 13 40.6 C13 28 24 17 32 4 Z" fill="G"/><path d="M21 36 L43 50 M43 36 L21 50" stroke="K" stroke-width="3.4" stroke-linecap="round"/>',
+    # A coated blade: a short sword point down, a drop at its tip.
+    "fx_coat": '<path d="M27 4 H37 V8 H44 V13 H37 V40 L32 49 L27 40 V13 H20 V8 H27 Z" fill="G"/><path d="M30.4 15 V39" stroke="K" stroke-width="1.8"/><path d="M32 51.6 C35 56 37.4 58.4 37.4 60.6 C37.4 62.6 35 64 32 64 C29 64 26.6 62.6 26.6 60.6 C26.6 58.4 29 56 32 51.6 Z" fill="G"/>',
     # A diamond with an exclamation mark.
     "quest_mark": '<path d="M32 3 L61 32 L32 61 L3 32 Z M32 9.4 L9.4 32 L32 54.6 L54.6 32 Z" fill="G" fill-rule="evenodd"/><path d="M28.8 18.5 H35.2 L33.9 36.5 H30.1 Z" fill="G"/><circle cx="32" cy="43.2" r="3.4" fill="G"/>',
     # A map in three folds, a route marked on it.

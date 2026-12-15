@@ -31,6 +31,7 @@
 //! HUD's four corners, the spell bar and the menu from these.
 
 pub mod blocks;
+pub mod field;
 
 use bevy_ecs::prelude::*;
 use engine_core::math::{DVec3, Vec2};
@@ -621,6 +622,91 @@ fn paint_diamond(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
             } else {
                 ivory().with_alpha(0.88)
             }),
+        );
+    }
+}
+
+// ------------------------------------------------------------------------------- effect
+
+/// Something on the body (a draught, a poison, a blade's coating) as a round gilt mark with
+/// a ring for the time it has left (`paint: "gilt_effect"`): gold for what helps, red for
+/// what harms; a count (a coating's doses) at its foot.
+#[derive(Component, Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GiltEffect {
+    pub icon: String,
+    pub harmful: bool,
+    /// The time left, 1 full .. 0 (below 0: no ring, it lasts).
+    pub left: f32,
+    /// A number at its foot (0: none).
+    pub count: u32,
+}
+
+fn paint_effect(world: &mut World, e: Entity, ctx: &mut DrawCtx) {
+    let Some(f) = world.get::<GiltEffect>(e).cloned() else {
+        return;
+    };
+    let r = ctx.rect;
+    let px = ctx.px;
+    let c = r.center();
+    let rad = r.w.min(r.h) * 0.5 - 2.0 * px;
+    let ember = Color::hex(0xc0473a);
+    let hue = if f.harmful { ember } else { gold() };
+    // The bed: dark, a dark track round it, the time left as a bright arc on the track.
+    ctx.rect(
+        Rect::new(c.x - rad, c.y - rad, rad * 2.0, rad * 2.0),
+        umber().with_alpha(0.9),
+        rad,
+        0.0,
+        Color::TRANSPARENT,
+    );
+    ctx.ring(
+        c,
+        Vec2::splat(rad - 1.6 * px),
+        3.2 * px,
+        Color::hexa(0x000000b0),
+        0.0,
+        std::f32::consts::TAU,
+        0.0,
+    );
+    let left = if f.left < 0.0 {
+        1.0
+    } else {
+        f.left.clamp(0.0, 1.0)
+    };
+    if left > 0.0 {
+        ctx.ring(
+            c,
+            Vec2::splat(rad - 1.6 * px),
+            2.2 * px,
+            hue.lerp(Color::WHITE, 0.15),
+            0.0,
+            std::f32::consts::TAU * left,
+            0.0,
+        );
+    }
+    // Running low: a soft glow of its colour.
+    if f.left >= 0.0 && f.left < 0.2 {
+        let pulse = 0.5 + 0.5 * (ctx.time * 5.0).sin();
+        ctx.glow(c, rad * 1.3, hue.with_alpha(0.25 * pulse), 1.3);
+    }
+    let s = rad * 1.15;
+    ctx.icon(
+        &f.icon,
+        Rect::new(c.x - s * 0.5, c.y - s * 0.5, s, s),
+        if f.harmful {
+            Color::hex(0xf0b0a0)
+        } else {
+            Color::WHITE
+        },
+    );
+    if f.count > 0 {
+        let spec = serif(&f.count.to_string(), rad * 0.62, 700, bright());
+        shaded(
+            ctx,
+            &spec,
+            Vec2::new(c.x + rad * 0.95, c.y + rad * 1.05),
+            Vec2::new(1.0, 1.0),
         );
     }
 }
@@ -2011,6 +2097,8 @@ pub fn add_painters(p: &mut Painters) {
     p.add("gilt_bar", paint_bar);
     p.add("gilt_diamond", paint_diamond);
     p.add("gilt_gait", paint_gait);
+    p.add("gilt_field", field::paint_field);
+    p.add("gilt_effect", paint_effect);
     p.add("gilt_compass", paint_compass);
     p.add("gilt_minimap", paint_minimap);
     p.add("gilt_row", paint_row);

@@ -17,7 +17,7 @@ use serde_json::Value;
 pub const SCREEN: &str = "pause";
 
 /// The rows: (id, gilt picture, word, action). A rule sets Settings and Main Menu apart.
-const ROWS: [(&str, &str, &str, &str); 9] = [
+const ROWS: [(&str, &str, &str, &str); 10] = [
     (
         "menu_character",
         "gilt_character",
@@ -31,6 +31,12 @@ const ROWS: [(&str, &str, &str, &str); 9] = [
         "pause.open:inventory",
     ),
     ("menu_skills", "gilt_skills", "Skills", "pause.open:skills"),
+    (
+        "menu_spells",
+        "gilt_spells",
+        "Spells",
+        "pause.open:rpg_spellbook",
+    ),
     (
         "menu_quests",
         "gilt_quest_mark",
@@ -48,13 +54,13 @@ const ROWS: [(&str, &str, &str, &str); 9] = [
     ),
     ("menu_quit", "gilt_exit", "Main Menu", "pause.quit"),
 ];
-const SETTINGS_ROW: usize = 7;
+const SETTINGS_ROW: usize = 8;
 
 /// Registers the menu under the `pause` key (after the UI plugin, so it wins).
 pub fn register(app: &mut App) {
     app.world.resource_mut::<ScreenRegistry>().add(
         SCREEN,
-        "The RPG's menu down the left: Character, Inventory, Skills, Quests, Map, Codex, Save, Settings, Main Menu. Stops game time.",
+        "The RPG's menu down the left: Character, Inventory, Skills, Spells, Quests, Map, Codex, Save, Settings, Main Menu. Stops game time.",
         "{}",
         build_screen,
     );

@@ -1621,6 +1621,20 @@ fn steps() -> Vec<Step> {
             check: None,
         },
         Step {
+            name: "98i_effects",
+            // Draughts and poisons on the HUD: their glyphs in the status row with a ring
+            // of time left, the blade's coating with its doses, a venom's bar filling.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 10.0);
+                on_the_road(w);
+                // After the wait to ten (a wait would run the draughts out).
+                do_soon(w, 3, under_effects);
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
             name: "99_on_the_road",
             // Set out for the market square: the dark, and over it where you are and how
             // long it took.
@@ -4611,6 +4625,33 @@ fn worn_down(w: &mut World) {
         n.chill = 360.0;
         n.wet = 0.9;
         n.poisoned_until_h = now + 6.0;
+    }
+}
+
+/// A draught, a poison and a coating on the hero, and a venom's bar half full.
+fn under_effects(w: &mut World) {
+    use engine_rpg::potions::{self, Coat, EffectSpec, Effects};
+    let Some(h) = hero(w) else { return };
+    for (id, secs) in [("strength", 240.0), ("quicken", 60.0), ("poisoned", 20.0)] {
+        let spec = EffectSpec {
+            effect: id.into(),
+            secs,
+            ..Default::default()
+        };
+        potions::affect(w, h, spec, None, 0.0);
+    }
+    if w.get::<Effects>(h).is_none() {
+        w.entity_mut(h).insert(Effects::default());
+    }
+    if let Some(mut fx) = w.get_mut::<Effects>(h) {
+        fx.build.insert("paralysed".into(), 0.55);
+        fx.build_rest_s = 600.0;
+        fx.coat = Some(Coat {
+            weapon: "iron_sword".into(),
+            brew: "marsh_viper_venom".into(),
+            doses: 3,
+            quality: Default::default(),
+        });
     }
 }
 

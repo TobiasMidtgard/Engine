@@ -80,6 +80,7 @@ pub struct UiPlugin;
 impl Plugin for UiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Theme>()
+            .init_resource::<gilt::field::Typing>()
             .init_resource::<UiSettings>()
             .init_resource::<UiViewport>()
             .init_resource::<UiData>()
@@ -236,6 +237,12 @@ impl Plugin for UiPlugin {
             PreUpdate,
             input::ui_input_system.after(engine_input::update_actions_system),
         )
+        .add_systems(
+            PreUpdate,
+            gilt::field::typing_system
+                .after(engine_input::apply_input_events_system)
+                .before(engine_input::update_actions_system),
+        )
         .add_systems(Update, ui_screens_system)
         .add_systems(
             PostUpdate,
@@ -351,6 +358,8 @@ fn register_types(app: &mut App) {
     .register_component::<hud::Crosshair>("Crosshair (paint: crosshair): spread 0..1 or bind.")
     .register_component::<gilt::GiltPortrait>("A portrait in a gold diamond frame (paint: gilt_portrait): picture (an icon or portrait:name).")
     .register_component::<gilt::GiltBar>("A vital bar that leans at its start and ends in a point (paint: gilt_bar): bind/max data paths, dark and lit colours, numbers, slant.")
+    .register_component::<gilt::field::TextField>("A gilt text field (paint: gilt_field; gilt::field::field builds one): value, placeholder, max_len, bind (data path), submit (action on Enter).")
+    .register_component::<gilt::GiltEffect>("Something on the body as a round gilt mark with a ring for its time left (paint: gilt_effect): icon, harmful, left (1..0; below 0 no ring), count.")
     .register_component::<gilt::GiltGait>("A ridden horse's gait as four diamonds, walk to gallop (paint: gilt_gait): bind (0 standing .. 4 galloping), blown (1: the lit ones burn red).")
     .register_component::<gilt::GiltDiamond>("A status or mark (paint: gilt_diamond): icon (a gilt_* picture is drawn as it is, others in a small diamond), lit, tint.")
     .register_component::<gilt::GiltRow>("A gilt menu row (paint: gilt_row): icon, word, rule (0 none, 1 faint, 2 plain) over it.")
