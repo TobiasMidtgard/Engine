@@ -1,0 +1,94 @@
+{
+ "kind": "device",
+ "records": [
+  {
+   "id": "snare",
+   "type": "snare",
+   "trigger_m": 0.5,
+   "damage": 4,
+   "hold_s": 2.5,
+   "holds": "boar",
+   "wound": "shin",
+   "wound_power": 0.12
+  },
+  {
+   "id": "tripwire_bell",
+   "type": "bell",
+   "trigger_m": 1.4,
+   "noise_m": 30
+  },
+  {
+   "id": "noisemaker",
+   "type": "noisemaker",
+   "delay_s": [
+    60,
+    600,
+    10
+   ],
+   "noise_m": 25,
+   "secs": 8
+  },
+  {
+   "id": "spring_trap",
+   "type": "spring_trap",
+   "trigger_m": 0.55,
+   "damage": 20,
+   "hold_s": 40,
+   "holds": "boar",
+   "wound": "shin",
+   "wound_power": 0.62
+  },
+  {
+   "id": "smoke_mine",
+   "type": "smoke_mine",
+   "trigger_m": 0.8
+  },
+  {
+   "id": "powder_charge",
+   "type": "charge",
+   "delay_s": [
+    5,
+    15,
+    30
+   ],
+   "damage": 60,
+   "radius_m": 3
+  },
+  {
+   "id": "clockwork_decoy",
+   "type": "decoy",
+   "secs": 60
+  },
+  {
+   "id": "cage_trap",
+   "type": "cage",
+   "trigger_m": 0.7,
+   "hold_s": -1,
+   "holds": "boar"
+  },
+  {
+   "id": "padlock",
+   "type": "lock",
+   "lock": 25,
+   "on": "any"
+  },
+  {
+   "id": "door_lock",
+   "type": "lock",
+   "lock": 45,
+   "on": "door"
+  },
+  {
+   "id": "strongbox_lock",
+   "type": "lock",
+   "lock": 65,
+   "on": "chest"
+  },
+  {
+   "id": "combination_lock",
+   "type": "lock",
+   "lock": 85,
+   "on": "chest"
+  }
+ ]
+}

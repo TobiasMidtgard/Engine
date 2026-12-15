@@ -3624,6 +3624,194 @@ fn steps() -> Vec<Step> {
             frames: 26,
             check: None,
         },
+        Step {
+            name: "204_tinkers_table",
+            // The tinker's table in the shed, a lantern over its vice and parts: a spring trap
+            // taken apart (its pattern learned, the card), and the table's screen on its
+            // Tinkering tab, what the pattern lets you build now and what still waits.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                call(
+                    w,
+                    "rpg.affect",
+                    json!({"effect": "night_eyes", "end": true}),
+                );
+                to_hour(w, 10.5);
+                call(
+                    w,
+                    "rpg.train_free",
+                    json!({"skills": ["engineering"], "to": 30}),
+                );
+                for (item, n) in [
+                    ("wire", 6),
+                    ("springs_and_gears", 8),
+                    ("iron_ingot", 4),
+                    ("small_bell", 2),
+                    ("brass_fittings", 3),
+                    ("spring_trap", 1),
+                ] {
+                    call(w, "rpg.give", json!({"item": item, "count": n}));
+                }
+                at_place(w, DVec3::ZERO, crate::tinker::WORK_AT, [1.0, 0.0, 0.0], 2.6);
+                do_soon(w, 3, |w| {
+                    if let Some(t) = crate::tinker::table(w) {
+                        call(
+                            w,
+                            "rpg.take_apart",
+                            json!({"item": "spring_trap", "station": t.to_bits()}),
+                        );
+                    }
+                });
+                do_soon(w, 6, |w| {
+                    if let Some(t) = crate::tinker::table(w)
+                        && let Err(e) = crate::craft::open(w, t)
+                    {
+                        tracing::warn!("tour: tinker's table: {e}");
+                    }
+                });
+            },
+            frames: 22,
+            check: None,
+        },
+        Step {
+            name: "205_snare",
+            // A snare set in the yard's grass, and a rabbit run into it: the noose drawn tight
+            // and the toast says what it caught.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 2.6);
+                do_soon(w, 2, |w| {
+                    crate::tinker::set_ahead(w, "snare", 2.0, 0.3, json!({}));
+                });
+                do_soon(w, 3, |w| turn_camera(w, 0.7, 2.6, -0.32));
+                do_soon(w, 6, |w| {
+                    crate::tinker::animal_ahead(w, "rabbit", "rabbit", "a rabbit", 2.6, 2.6);
+                });
+                do_soon(w, 48, |w| {
+                    if let Some(r) = named(w, "a rabbit") {
+                        crate::tinker::walk_over(w, r, "snare", 3.0, 0.0);
+                    }
+                });
+            },
+            frames: 76,
+            check: None,
+        },
+        Step {
+            name: "206_jaws",
+            // A spring trap laid open between the hero and a wolf coming at them: it steps in,
+            // the jaws stand shut on its leg, and it is held where it is.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                at_place(w, DVec3::ZERO, [-2.0, 0.0, -2.0], [-0.3, 0.0, -0.95], 3.0);
+                do_soon(w, 2, |w| {
+                    crate::tinker::set_ahead(w, "spring_trap", 2.4, 0.0, json!({}));
+                });
+                do_soon(w, 3, |w| turn_camera(w, 0.75, 3.2, -0.26));
+                do_soon(w, 30, |w| {
+                    foe_beside(w, 6.0, 0.4, "wolf");
+                });
+                do_soon(w, 46, |w| {
+                    if let Some(&wolf) = wolves(w).first() {
+                        crate::tinker::walk_over(w, wolf, "spring_trap", 4.5, 0.0);
+                    }
+                });
+            },
+            frames: 84,
+            check: None,
+        },
+        Step {
+            name: "207_bell",
+            // A tripwire bell across the path, and Ostrow walking home through it: the bell
+            // swings and rings (heard 30 m off), and the toast says who crossed.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.0);
+                do_soon(w, 2, |w| {
+                    crate::tinker::set_ahead(w, "tripwire_bell", 2.4, 0.0, json!({}));
+                });
+                do_soon(w, 3, |w| {
+                    beside_you(w, "ostrow", "Ostrow", 5.5, 0.2);
+                });
+                do_soon(w, 4, |w| turn_camera(w, 0.85, 3.4, -0.2));
+                do_soon(w, 44, |w| {
+                    if let Some(o) = named(w, "Ostrow") {
+                        crate::tinker::walk_over(w, o, "bell", 1.5, 1.4);
+                    }
+                });
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "208_decoy",
+            // A clockwork decoy wound and let go: the brass walker trundles off across the
+            // yard on its wheels, coughing and scuffing like a careless thief.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                if let Some(o) = named(w, "Ostrow") {
+                    w.entity_mut(o).remove::<crate::tinker::WalkTo>();
+                }
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 2.8);
+                do_soon(w, 2, |w| {
+                    crate::tinker::set_ahead(w, "clockwork_decoy", 1.2, 0.0, json!({}));
+                });
+                do_soon(w, 3, |w| turn_camera(w, 1.15, 3.0, -0.24));
+            },
+            frames: 76,
+            check: None,
+        },
+        Step {
+            name: "209_lock",
+            // In the shed by the tinker's table: a strongbox lock fitted to the hero's own
+            // strongbox, as good as their Engineering (the card); their keys open it.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.give", json!({"item": "strongbox_lock", "count": 1}));
+                at_place(w, DVec3::ZERO, crate::tinker::WORK_AT, [1.0, 0.0, 0.0], 2.6);
+                do_soon(w, 2, |w| {
+                    crate::tinker::strongbox_ahead(w, "Your strongbox", 0.9, -0.7, false);
+                });
+                do_soon(w, 3, |w| turn_camera(w, 0.8, 2.6, -0.3));
+                do_soon(w, 8, |w| {
+                    if let Some(b) = named(w, "Your strongbox") {
+                        call(
+                            w,
+                            "rpg.fit_lock",
+                            json!({"item": "strongbox_lock", "target": b.to_bits()}),
+                        );
+                    }
+                });
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "210_blast",
+            // A powder charge by a locked strongbox out in the yard, its fuse burnt down: the
+            // blast, fire and smoke and a flash, the lock blown open (the toast), heard across
+            // the valley.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.give", json!({"item": "powder_charge", "count": 1}));
+                at_place(w, DVec3::ZERO, [-2.0, 0.0, -2.0], [-0.3, 0.0, -0.95], 4.0);
+                do_soon(w, 2, |w| {
+                    crate::tinker::strongbox_ahead(w, "Ostrow's strongbox", 5.4, 0.8, true);
+                    crate::tinker::set_ahead(w, "powder_charge", 4.6, 0.4, json!({"delay_s": 2.0}));
+                });
+                do_soon(w, 3, |w| turn_camera(w, 0.6, 4.6, -0.18));
+            },
+            frames: 50,
+            check: None,
+        },
     ]
 }
 

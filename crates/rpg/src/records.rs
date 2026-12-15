@@ -26,7 +26,7 @@ use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 27] = [
+const BASE_FILES: [(&str, &str); 28] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -135,10 +135,14 @@ const BASE_FILES: [(&str, &str); 27] = [
         "records/rpg/brews.json",
         include_str!("../../../assets/records/rpg/brews.json"),
     ),
+    (
+        "records/rpg/devices.json",
+        include_str!("../../../assets/records/rpg/devices.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 28] = [
+pub const KINDS: [&str; 29] = [
     "item",
     "skill",
     "recipe",
@@ -167,6 +171,7 @@ pub const KINDS: [&str; 28] = [
     "enchantment",
     "vessel",
     "brew",
+    "device",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -220,6 +225,8 @@ pub struct RpgRecords {
     pub vessels: BTreeMap<String, crate::enchanting::VesselDef>,
     /// What every potion, salve, smoke, coating and draught does (`crate::potions`), by item.
     pub brews: BTreeMap<String, crate::potions::BrewDef>,
+    /// How every trap, bell, clockwork, charge and lock behaves once set (`crate::tinkering`).
+    pub devices: BTreeMap<String, crate::tinkering::DeviceDef>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -273,6 +280,7 @@ impl RpgRecords {
         r.enchantments = typed(records, "enchantment", &mut r.problems);
         r.vessels = typed(records, "vessel", &mut r.problems);
         r.brews = typed(records, "brew", &mut r.problems);
+        r.devices = typed(records, "device", &mut r.problems);
         // A dungeon with its own levels and no zone record makes its zone (named by its id).
         for d in r.dungeons.values_mut() {
             if d.zone.is_empty() {
@@ -531,6 +539,7 @@ impl RpgRecords {
         out.extend(crate::afflictions::check(self));
         out.extend(crate::enchanting::check(self));
         out.extend(crate::potions::check(self));
+        out.extend(crate::tinkering::check(self));
         for u in self.home_upgrades.values() {
             if let Some(i) = &u.gives
                 && !self.items.contains_key(i)

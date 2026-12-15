@@ -77,6 +77,7 @@ mod stage;
 mod standing;
 mod tavern;
 mod thief;
+mod tinker;
 mod titles;
 mod tour;
 mod towns;
@@ -338,6 +339,7 @@ fn main() {
     beyond::register(&mut app);
     ailments::register(&mut app);
     enchanter::register(&mut app);
+    tinker::register(&mut app);
     body::register(&mut app);
     brews::register(&mut app);
     view::register(&mut app);

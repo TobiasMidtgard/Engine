@@ -763,6 +763,34 @@ fn put(world: &mut World, e: Entity, inj: BodyInjuries, care: Care) {
     bump(world);
 }
 
+/// A wound on one zone from outside a fight (a trap's jaws, a snare): never lessens a worse
+/// wound already there. `by` and `how` are what the body screen says did it.
+#[allow(clippy::too_many_arguments)]
+pub fn hurt(
+    world: &mut World,
+    e: Entity,
+    z: BodyZone,
+    wound: f32,
+    bleeding: f32,
+    locked: bool,
+    by: &str,
+    how: &str,
+) {
+    let mut inj = injuries(world, e);
+    let mut care = care_of(world, e);
+    let w = inj.get_mut(z);
+    w.wound = w.wound.max(wound.clamp(0.0, 1.0));
+    w.bleeding = w.bleeding.max(bleeding.clamp(0.0, 1.0));
+    w.joint_locked |= locked;
+    let c = &mut care.zones[z.index()];
+    c.by = by.into();
+    c.how = how.into();
+    c.dressed = false;
+    c.peak = c.peak.max(inj.get(z).wound);
+    c.last = inj.get(z).wound;
+    put(world, e, inj, care);
+}
+
 /// Dresses every open wound and stops the bleeding (a bandage): how many it dressed.
 pub fn dress(world: &mut World, e: Entity) -> usize {
     let mut inj = injuries(world, e);

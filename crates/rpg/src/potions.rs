@@ -1058,21 +1058,7 @@ pub fn throw(
         Ok(q) => q,
         Err(why) => return Ok(fail(why)),
     };
-    let k = quality.potency();
-    let cloud = world
-        .spawn((
-            Name::new(format!("{} cloud", item.replace('_', " "))),
-            Transform::from_translation(spot),
-            Cloud {
-                brew: item.into(),
-                quality,
-                radius_m: b.radius_m.max(1.0) * k.sqrt(),
-                left_s: b.cloud_s.max(1.0),
-                total_s: b.cloud_s.max(1.0),
-                from: Some(who),
-            },
-        ))
-        .id();
+    let cloud = cloud_at(world, &b, quality, spot, Some(who));
     world.write_message(NoiseEvent {
         position: spot,
         radius: SMASH_HEARD_M,
@@ -1085,6 +1071,33 @@ pub fn throw(
         json!({"ok": true, "cloud": cloud.to_bits(), "at": [spot.x, spot.y, spot.z],
               "radius_m": b.radius_m, "secs": b.cloud_s}),
     )
+}
+
+/// A smoke or dust of brew `b` bursting at `spot` (a thrown flask, a smoke mine): the cloud.
+pub fn cloud_at(
+    world: &mut World,
+    b: &BrewDef,
+    quality: Quality,
+    spot: DVec3,
+    from: Option<Entity>,
+) -> Entity {
+    let k = quality.potency();
+    let cloud = world
+        .spawn((
+            Name::new(format!("{} cloud", b.id.replace('_', " "))),
+            Transform::from_translation(spot),
+            Cloud {
+                brew: b.id.clone(),
+                quality,
+                radius_m: b.radius_m.max(1.0) * k.sqrt(),
+                left_s: b.cloud_s.max(1.0),
+                total_s: b.cloud_s.max(1.0),
+                from,
+            },
+        ))
+        .id();
+    bump(world);
+    cloud
 }
 
 /// Pours lock acid on `lock` (or the nearest locked lock within reach): it opens in a minute,

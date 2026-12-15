@@ -274,6 +274,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
     crate::keepsakes::facts(world, e, &mut f);
     crate::dungeons::facts(world, e, &mut f);
     crate::potions::facts(world, e, &mut f);
+    crate::tinkering::facts(world, e, &mut f);
     f
 }
 
@@ -342,7 +343,7 @@ pub(crate) fn teach(world: &mut World, e: Entity, u: SkillUse) {
     });
 }
 
-fn spawn_item(
+pub(crate) fn spawn_item(
     world: &mut World,
     item: &str,
     count: u32,
@@ -787,7 +788,9 @@ pub fn register(app: &mut App) {
          cures what it names ({cured}); an enchanted scroll or wand fires at {target?} \
          ({fired, target, charge}). A potion or poison does what its brew says: drunk or \
          rubbed in, its timed effects ({effects, cured, takes_s}); a smoke or dust is thrown \
-         ahead, a coating goes on the blade in hand, lock acid on the nearest lock.",
+         ahead, a coating goes on the blade in hand, lock acid on the nearest lock. A trap, a \
+         bell, a noisemaker, a powder charge or a decoy is set down a step ahead ({device}); a \
+         pattern sheet teaches its pattern ({learned}).",
         r#"{"item": "healing_potion"}"#,
         |world, args| {
             let e = who(world, &args)?;
@@ -846,6 +849,11 @@ pub fn register(app: &mut App) {
             // A smoke is thrown, a coating goes on the blade, acid on the nearest lock
             // (crate::potions).
             if let Some(r) = crate::potions::use_brew(world, e, &item) {
+                return r;
+            }
+            // A trap, a bell or a charge is set down a step ahead; a pattern sheet is read
+            // (crate::tinkering).
+            if let Some(r) = crate::tinkering::use_device(world, e, &item) {
                 return r;
             }
             let brewed = records.brews.get(&item).cloned();

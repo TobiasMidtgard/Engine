@@ -478,6 +478,7 @@ impl Tab {
             Tab::Recipes("smithing") => "Smithing",
             Tab::Recipes("leatherwork") => "Leatherwork",
             Tab::Recipes("cooking") => "Cooking",
+            Tab::Recipes("tinkering") => "Tinkering",
             Tab::Recipes(_) => "Making",
         }
     }
@@ -1205,6 +1206,9 @@ fn content(world: &mut World, c: &Crafting) -> El {
             .child(widgets::key_hint("E", "", "Into the mortar"))
             .child(widgets::key_hint("B", "", "Base"));
     }
+    if tab == Tab::Recipes("tinkering") {
+        hints = hints.child(widgets::key_hint("X", "", "Take one apart"));
+    }
     hints = hints
         .child(widgets::key_hint("Space", "", "Heat, take off"))
         .child(widgets::key_hint("Esc", "", "Step back"));
@@ -1378,6 +1382,7 @@ pub fn craft_update(world: &mut World, mut seen: Local<MessageCursor<engine_ui::
             .get_resource::<ButtonInput<KeyCode>>()
             .is_some_and(|b| b.just_pressed(k))
     };
+    let apart = key(KeyCode::X);
     let (up, down, left, right, add, base, go) = (
         key(KeyCode::W) || key(KeyCode::ArrowUp),
         key(KeyCode::S) || key(KeyCode::ArrowDown),
@@ -1442,6 +1447,10 @@ pub fn craft_update(world: &mut World, mut seen: Local<MessageCursor<engine_ui::
             c.base = (c.base + 1) % BASES.len();
             changed = true;
         }
+        if apart && tab == Tab::Recipes("tinkering") {
+            take_apart(world, h, &mut c);
+            changed = true;
+        }
         if go {
             let ready = match tab {
                 Tab::Brew => c.mortar.len() >= 2,
@@ -1474,6 +1483,65 @@ pub fn craft_update(world: &mut World, mut seen: Local<MessageCursor<engine_ui::
     }
     world.insert_resource(c);
     redraw(world);
+}
+
+/// At a tinker's table: the chosen row's device, if carried, taken apart (its pattern learned,
+/// some parts back).
+fn take_apart(world: &mut World, h: Entity, c: &mut Crafting) {
+    let list = recipes_of(world, h, c);
+    let Some(r) = list.get(c.sel) else {
+        return;
+    };
+    let carried = world
+        .get::<Belongings>(h)
+        .is_some_and(|b| b.count(&r.output) > 0);
+    if !carried {
+        c.said = format!("Carry a {} to take one apart.", r.name.to_lowercase());
+        c.tone = -1;
+        return;
+    }
+    let v = engine::core::registry::call_api(
+        world,
+        "rpg.take_apart",
+        serde_json::json!({"item": r.output, "station": c.station.to_bits()}),
+    )
+    .unwrap_or_else(|e| serde_json::json!({"ok": false, "why": e}));
+    if v["ok"] == true {
+        let parts: Vec<String> = v["parts"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .map(|p| {
+                        format!(
+                            "{} {}",
+                            p["count"],
+                            p["item"].as_str().unwrap_or("").replace('_', " ")
+                        )
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        c.said = if v["learned"] == true {
+            format!(
+                "Taken apart: you see how it works. Back: {}.",
+                parts.join(", ")
+            )
+        } else if v["understood"] == true {
+            format!("Taken apart. Back: {}.", parts.join(", "))
+        } else {
+            format!(
+                "Taken apart, but it is beyond you yet. Back: {}.",
+                parts.join(", ")
+            )
+        };
+        c.tone = 1;
+    } else {
+        c.said = v["why"]
+            .as_str()
+            .unwrap_or("It won't come apart.")
+            .to_string();
+        c.tone = -1;
+    }
 }
 
 /// The mortar takes the chosen ingredient, or gives it back.

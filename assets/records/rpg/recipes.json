@@ -2010,6 +2010,354 @@
     "Steady"
    ],
    "note": "Locks, aim and spells steadier for ten minutes"
+  },
+  {
+   "id": "snare",
+   "name": "Snare",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "wire",
+     "count": 1
+    }
+   ],
+   "output": "snare",
+   "rank": "Novice",
+   "hours": 0.25
+  },
+  {
+   "id": "tripwire_bell",
+   "name": "Tripwire bell",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "wire",
+     "count": 2
+    },
+    {
+     "item": "small_bell",
+     "count": 1
+    }
+   ],
+   "output": "tripwire_bell",
+   "rank": "Novice",
+   "hours": 0.5
+  },
+  {
+   "id": "noisemaker",
+   "name": "Noisemaker",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "springs_and_gears",
+     "count": 2
+    }
+   ],
+   "output": "noisemaker",
+   "rank": "Novice",
+   "hours": 0.5
+  },
+  {
+   "id": "grapple",
+   "name": "Grapple",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "iron_ingot",
+     "count": 1
+    },
+    {
+     "item": "rope",
+     "count": 1
+    }
+   ],
+   "output": "grapple",
+   "rank": "Novice",
+   "hours": 0.5
+  },
+  {
+   "id": "padlock",
+   "name": "Padlock",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "iron_ingot",
+     "count": 1
+    },
+    {
+     "item": "springs_and_gears",
+     "count": 1
+    }
+   ],
+   "output": "padlock",
+   "rank": "Novice",
+   "hours": 1.0
+  },
+  {
+   "id": "spring_trap",
+   "name": "Spring trap",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "springs_and_gears",
+     "count": 2
+    },
+    {
+     "item": "iron_ingot",
+     "count": 2
+    }
+   ],
+   "output": "spring_trap",
+   "rank": "Apprentice",
+   "hours": 1.0
+  },
+  {
+   "id": "smoke_mine",
+   "name": "Smoke mine",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "springs_and_gears",
+     "count": 1
+    },
+    {
+     "item": "wire",
+     "count": 1
+    }
+   ],
+   "output": "smoke_mine",
+   "rank": "Apprentice",
+   "hours": 0.5,
+   "note": "Loaded with a smoke jar or a smoke when it is set"
+  },
+  {
+   "id": "door_lock",
+   "name": "Pin-tumbler door lock",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "iron_fittings",
+     "count": 1
+    },
+    {
+     "item": "springs_and_gears",
+     "count": 2
+    }
+   ],
+   "output": "door_lock",
+   "rank": "Apprentice",
+   "hours": 1.5
+  },
+  {
+   "id": "zipline_trolley",
+   "name": "Zipline trolley",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "brass_fittings",
+     "count": 2
+    },
+    {
+     "item": "iron_ingot",
+     "count": 1
+    }
+   ],
+   "output": "zipline_trolley",
+   "rank": "Apprentice",
+   "hours": 1.0
+  },
+  {
+   "id": "powder_rounds",
+   "name": "Powder rounds",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "iron_ingot",
+     "count": 1
+    },
+    {
+     "item": "black_powder",
+     "count": 1
+    }
+   ],
+   "output": "powder_rounds",
+   "rank": "Apprentice",
+   "hours": 0.5,
+   "count": 20
+  },
+  {
+   "id": "powder_charge",
+   "name": "Powder charge",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "black_powder",
+     "count": 2
+    },
+    {
+     "item": "iron_ingot",
+     "count": 1
+    },
+    {
+     "item": "cloth",
+     "count": 1
+    }
+   ],
+   "output": "powder_charge",
+   "rank": "Adept",
+   "hours": 0.5,
+   "perk": "mechanist"
+  },
+  {
+   "id": "clockwork_decoy",
+   "name": "Clockwork decoy",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "springs_and_gears",
+     "count": 3
+    },
+    {
+     "item": "cloth",
+     "count": 2
+    },
+    {
+     "item": "brass_fittings",
+     "count": 1
+    }
+   ],
+   "output": "clockwork_decoy",
+   "rank": "Adept",
+   "hours": 2.0,
+   "perk": "mechanist"
+  },
+  {
+   "id": "cage_trap",
+   "name": "Cage trap",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "iron_ingot",
+     "count": 4
+    },
+    {
+     "item": "springs_and_gears",
+     "count": 2
+    }
+   ],
+   "output": "cage_trap",
+   "rank": "Adept",
+   "hours": 2.0,
+   "perk": "mechanist"
+  },
+  {
+   "id": "strongbox_lock",
+   "name": "Strongbox lock",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 1
+    },
+    {
+     "item": "springs_and_gears",
+     "count": 3
+    },
+    {
+     "item": "brass_fittings",
+     "count": 1
+    }
+   ],
+   "output": "strongbox_lock",
+   "rank": "Adept",
+   "hours": 2.0,
+   "perk": "mechanist"
+  },
+  {
+   "id": "combination_lock",
+   "name": "Combination lock",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 2
+    },
+    {
+     "item": "springs_and_gears",
+     "count": 4
+    },
+    {
+     "item": "brass_fittings",
+     "count": 2
+    }
+   ],
+   "output": "combination_lock",
+   "rank": "Expert",
+   "hours": 3.0,
+   "perk": "mechanist"
+  },
+  {
+   "id": "powder_pistol",
+   "name": "Powder pistol",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 2
+    },
+    {
+     "item": "springs_and_gears",
+     "count": 2
+    },
+    {
+     "item": "timber",
+     "count": 1
+    }
+   ],
+   "output": "powder_pistol",
+   "rank": "Expert",
+   "hours": 4.0,
+   "perk": "firearms_and_energy_weapons"
+  },
+  {
+   "id": "powder_carbine",
+   "name": "Powder carbine",
+   "craft": "tinkering",
+   "station": "tinker",
+   "inputs": [
+    {
+     "item": "steel_ingot",
+     "count": 3
+    },
+    {
+     "item": "timber",
+     "count": 2
+    },
+    {
+     "item": "springs_and_gears",
+     "count": 2
+    }
+   ],
+   "output": "powder_carbine",
+   "rank": "Expert",
+   "hours": 5.0,
+   "perk": "firearms_and_energy_weapons"
   }
  ]
 }

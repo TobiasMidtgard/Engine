@@ -638,6 +638,13 @@
    ],
    "law": "red",
    "delay_s": 20.0
+  },
+  {
+   "id": "smoke_jar",
+   "form": "smoke",
+   "effects": [],
+   "radius_m": 5,
+   "cloud_s": 30
   }
  ]
 }

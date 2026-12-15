@@ -49,6 +49,8 @@ pub fn cloud_colour(brew: &str) -> [f32; 3] {
         "choking_smoke" | "brew_choke" => [0.78, 0.74, 0.35],
         "sneezing_powder" | "brew_sour" => [0.85, 0.62, 0.3],
         "silver_dust" => [0.88, 0.9, 0.98],
+        // A tinker's smoke jar (a smoke mine's load): thick plain smoke to hide in.
+        "smoke_jar" => [0.8, 0.8, 0.78],
         _ => [0.7, 0.7, 0.7],
     }
 }

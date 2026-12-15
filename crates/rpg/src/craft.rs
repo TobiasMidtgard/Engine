@@ -207,6 +207,9 @@ impl Station {
         if self.offers("enchanting") {
             out.push("enchanting");
         }
+        if self.offers("tinker") {
+            out.push("tinkering");
+        }
         out
     }
 }
@@ -215,7 +218,7 @@ impl Station {
 pub const FIELD_KIT: &str = "field_alchemy_kit";
 
 /// Every kind of station, for an Ascendant of Making.
-const MAKING_KINDS: [&str; 9] = [
+const MAKING_KINDS: [&str; 10] = [
     "fire",
     "kitchen",
     "bench",
@@ -225,6 +228,7 @@ const MAKING_KINDS: [&str; 9] = [
     "workbench",
     "rack",
     "enchanting",
+    "tinker",
 ];
 
 /// The station a call works at: the one named, else the field kit carried.
@@ -369,6 +373,7 @@ pub fn craft_skill(craft: &str) -> &'static str {
     match craft {
         "alchemy" => "alchemy",
         "cooking" => "cooking",
+        "tinkering" => "engineering",
         _ => "smithing",
     }
 }
@@ -1207,6 +1212,9 @@ pub fn why_not(
             capital(craft_skill(&recipe.craft))
         ));
     }
+    if !crate::tinkering::knows_pattern(world, who, recipe) {
+        return Some("Needs its pattern".into());
+    }
     if let Some(perk) = &recipe.perk
         && perk_known(records, craft_skill(&recipe.craft), perk)
         && !skills.is_some_and(|s| s.has_perk(craft_skill(&recipe.craft), perk))
@@ -1256,6 +1264,7 @@ pub fn station_word(kind: &str) -> &'static str {
         "workbench" => "workbench",
         "rack" => "tanning rack",
         "kitchen" => "kitchen",
+        "tinker" => "tinker's table",
         _ => "fire",
     }
 }
