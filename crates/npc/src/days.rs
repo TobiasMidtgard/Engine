@@ -4019,10 +4019,13 @@ pub(crate) fn live_days(
                         if inside.peek().is_none_or(|(_, by_home)| !by_home) {
                             return crate::limewash::WASH_W_M;
                         }
+                        // The room stops a wall's thickness short of the corner.
                         inside
                             .take_while(|(_, by_home)| *by_home)
                             .last()
-                            .map_or(0.0, |(a, _)| a)
+                            .map_or(0.0, |(a, _)| {
+                                (a + crate::limewash::WALL_THICK_M).min(crate::limewash::WASH_W_M)
+                            })
                     };
                     let wall = yard.and_then(|y| {
                         [-1.0, 1.0]

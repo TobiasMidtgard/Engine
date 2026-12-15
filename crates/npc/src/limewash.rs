@@ -39,6 +39,8 @@ use crate::days::{Activity, Around, Want};
 pub const WASH_FROM_M: f64 = 0.8;
 pub const WASH_W_M: f64 = 2.6;
 pub const WASH_LEAST_M: f64 = 1.2;
+/// A house's room lies this far inside its outer wall (m).
+pub const WALL_THICK_M: f64 = 0.4;
 pub const WASH_LOW_M: f64 = 0.12;
 pub const WASH_HIGH_M: f64 = 2.3;
 /// The worker stands this far out from the wall (m), this far ahead of the fresh edge (m);
