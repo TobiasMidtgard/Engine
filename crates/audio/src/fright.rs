@@ -4,6 +4,8 @@
 //! hey!"), each in the villager's own register (a woman's, a child's, a man's, by how they
 //! look). And when the RPG's werewolf is seen (`beast_seen`, the beast the actor, how many saw
 //! it), the people round about scream and shout, one after another.
+//! A body found (the RPG's `found_body`, the finder the target): the dead screamed or cried
+//! at, someone out cold called at ("hey! hey!"), a pool of blood gasped at.
 //!
 //! The words they shout after ("Run!") are their barks, voiced by [`crate::speech`]; this is
 //! only the cry itself.
@@ -254,6 +256,29 @@ pub(crate) fn fright_sounds(
                 let seed = who.to_bits();
                 let after = rng.range(0.0, 0.25) as f64;
                 st.waiting.push((now + after, at, what, seed, look));
+            }
+            "found_body" => {
+                // The RPG's body found (the finder the target): a dead one screamed or cried
+                // at, one out cold called at, a pool of blood gasped at.
+                let Some(who) = ev.target else { continue };
+                let Some(at) = at_of(who) else { continue };
+                if st.cried.get(&who).is_some_and(|t| now - t < AGAIN_S) {
+                    continue;
+                }
+                st.cried.insert(who, now);
+                let look = crate::speech::look_of(&looks, who);
+                let grown_man = look.is_some_and(|(sex, age)| sex >= 0.5 && age >= 16.0);
+                let roll = rng.uniform();
+                let what = match ev.item.as_str() {
+                    "blood" => Cry::Gasp,
+                    "out_cold" if roll < 0.6 => Cry::Warn,
+                    "out_cold" => Cry::Cry,
+                    _ if !grown_man && roll < 0.6 || roll < 0.25 => Cry::Scream,
+                    _ => Cry::Cry,
+                };
+                let seed = who.to_bits() ^ 0x0f0d;
+                st.waiting
+                    .push((now + rng.range(0.1, 0.35) as f64, at, what, seed, look));
             }
             "beast_seen" => {
                 let Some(beast) = ev.actor else { continue };

@@ -14,6 +14,15 @@
 //! * **A lever hauled** (`pull_lever`): hands on the handle, its pivot groaning down through
 //!   the arc with a grunt, and the clunk of the catch at [`LEVER_DOWN_AT`]; when the game's
 //!   gate story already says so (`gates.rs`), its clunk is left to that.
+//!
+//! And the RPG's chests and bodies (story words, the chest or body the target):
+//!
+//! * **A lid lifted** (`lid_opened`) without the opening clip (which has its own creak): the
+//!   hinges creaking up and the lid falling back against its stay.
+//! * **A lid dropped shut** (`lid_shut`): a short creak, the slam of the lid on the box, the
+//!   hasp rattling, a puff of dust.
+//! * **A body hidden** (`hid_body`, at the body): the heave of the one hiding it, the body
+//!   tumbling into the box with a muffled heavy thump, limbs knocking the boards, the clothes.
 
 use std::collections::HashMap;
 
@@ -61,6 +70,12 @@ pub enum Delve {
     Chest,
     /// A lever; whether its catch is heard here.
     Lever(bool),
+    /// A chest's lid lifted by itself (no opening clip).
+    LidUp,
+    /// A chest's lid dropped shut.
+    LidShut,
+    /// A body bundled into a chest or crate.
+    Hidden,
 }
 
 impl Delve {
@@ -72,6 +87,9 @@ impl Delve {
             Delve::Snap => "delve.snap",
             Delve::Chest => "delve.chest",
             Delve::Lever(_) => "delve.lever",
+            Delve::LidUp => "delve.lid_up",
+            Delve::LidShut => "delve.lid_shut",
+            Delve::Hidden => "delve.body_hidden",
         }
     }
 
@@ -80,7 +98,8 @@ impl Delve {
             Delve::Torch => 10.0,
             Delve::Rakes | Delve::Snap => 6.0,
             Delve::Strike => 35.0,
-            Delve::Chest | Delve::Lever(_) => 18.0,
+            Delve::Chest | Delve::Lever(_) | Delve::LidUp => 18.0,
+            Delve::LidShut | Delve::Hidden => 25.0,
         }
     }
 
@@ -92,6 +111,9 @@ impl Delve {
             Delve::Snap => 4.0,
             Delve::Chest => 4.0,
             Delve::Lever(_) => 5.0,
+            Delve::LidUp => 4.0,
+            Delve::LidShut => 7.0,
+            Delve::Hidden => 7.0,
         }
     }
 
@@ -103,6 +125,7 @@ impl Delve {
             Delve::Rakes | Delve::Snap => (0.62, 0.98),
             Delve::Chest => (0.74, 0.4),
             Delve::Lever(_) => (0.7, 1.1),
+            Delve::LidUp | Delve::LidShut | Delve::Hidden => (0.0, 0.5),
         }
     }
 }
@@ -302,6 +325,103 @@ pub(crate) fn delve_sound(
             }
             f.last(2.4);
         }
+        Delve::LidUp => {
+            if !rec.take(&mut f, "hinge", 0.0, 0.02, 0.8) {
+                f.squeal(
+                    0.0,
+                    30,
+                    rng.range(90.0, 120.0),
+                    0.08,
+                    modes(
+                        fs,
+                        rng.range(700.0, 900.0),
+                        &[(1.0, 0.03, 1.0), (2.2, 0.02, 0.4)],
+                    ),
+                );
+            }
+            wood(&mut f, 0.75, rng.range(170.0, 220.0), 0.12);
+            wood(&mut f, 0.83, rng.range(240.0, 300.0), 0.04);
+            f.last(1.4);
+        }
+        Delve::LidShut => {
+            // A short creak as it tips past its stay, then the slam.
+            if !rec.take(&mut f, "hinge", 0.0, 0.012, 0.25) {
+                f.squeal(
+                    0.0,
+                    10,
+                    rng.range(90.0, 120.0),
+                    0.05,
+                    modes(fs, rng.range(700.0, 900.0), &[(1.0, 0.03, 1.0)]),
+                );
+            }
+            let slam = 0.3;
+            f.strike(
+                slam,
+                0.003,
+                0.45,
+                modes(
+                    fs,
+                    rng.range(110.0, 140.0),
+                    &[(1.0, 0.09, 1.0), (2.1, 0.06, 0.6), (3.7, 0.03, 0.3)],
+                ),
+            );
+            wood(&mut f, slam + 0.004, rng.range(320.0, 420.0), 0.2);
+            // The hasp rattling on its staple.
+            for k in 0..3 {
+                f.strike(
+                    slam + 0.03 + k as f32 * rng.range(0.05, 0.08),
+                    0.0005,
+                    0.05 / (k + 1) as f32,
+                    modes(
+                        fs,
+                        rng.range(1_400.0, 1_900.0),
+                        &[(1.0, 0.06, 1.0), (2.7, 0.03, 0.4)],
+                    ),
+                );
+            }
+            // A puff of dust and air pushed out of the box.
+            let b = f.burst(slam, 0.25, Biquad::lowpass(fs, 1_200.0, 0.7), 0.05, 0.005);
+            b.grains = 0.3;
+            f.last(1.2);
+        }
+        Delve::Hidden => {
+            // The heave.
+            Rec::take_in(
+                &mut rec,
+                crate::traversal::takes(),
+                &mut f,
+                "effort",
+                0.0,
+                0.025,
+                0.5,
+            );
+            rec.take(&mut f, "cloth", 0.1, 0.015, 0.5);
+            // Into the box: a muffled heavy thump, the boards booming under it.
+            let at = 0.45;
+            f.strike(
+                at,
+                0.008,
+                0.5,
+                modes(
+                    fs,
+                    rng.range(70.0, 95.0),
+                    &[(1.0, 0.1, 1.0), (1.9, 0.07, 0.5), (3.2, 0.04, 0.25)],
+                ),
+            );
+            let b = f.burst(at, 0.2, Biquad::lowpass(fs, 500.0, 0.7), 0.08, 0.005);
+            b.grains = 0.4;
+            // Limbs knocking the boards as it settles, the clothes.
+            for k in 0..3 {
+                wood(
+                    &mut f,
+                    at + 0.12 + k as f32 * rng.range(0.1, 0.18),
+                    rng.range(160.0, 260.0),
+                    0.12 / (k + 1) as f32,
+                );
+            }
+            rec.take(&mut f, "cloth", at + 0.05, 0.012, 0.5);
+            f.last(1.6);
+        }
     }
     f
 }
@@ -314,8 +434,13 @@ pub struct Delving {
     mine_next: HashMap<Entity, f64>,
     rakes_next: HashMap<Entity, f64>,
     gates: HashMap<Entity, f64>,
+    /// Bodies that played the chest-opening clip, when.
+    opened: HashMap<Entity, f64>,
     played: u64,
 }
+
+/// A lid's story this soon after its opener's clip: the clip's creak carries it (s).
+const OPENED_CLIP_S: f64 = 3.0;
 
 /// Caves and dungeons worked in, heard (`Update`).
 #[allow(clippy::too_many_arguments)]
@@ -332,14 +457,22 @@ pub(crate) fn delve_sounds(
 ) {
     let now = time.elapsed_secs_f64();
     let st = &mut *state;
+    let mut told: Vec<(Delve, Option<Entity>, Option<Entity>)> = Vec::new();
     for s in stories.read() {
         if matches!(s.kind.as_str(), "gate_opened" | "gate_shut")
             && let Some(a) = s.actor
         {
             st.gates.insert(a, now);
         }
+        match s.kind.as_str() {
+            "lid_opened" => told.push((Delve::LidUp, s.target, s.actor)),
+            "lid_shut" => told.push((Delve::LidShut, s.target, s.actor)),
+            "hid_body" => told.push((Delve::Hidden, s.target, s.actor)),
+            _ => {}
+        }
     }
     st.gates.retain(|_, t| now - *t < GATE_STORY_S);
+    st.opened.retain(|_, t| now - *t < OPENED_CLIP_S);
     let place = |t: &GlobalTransform, what: Delve| {
         let mut ahead = t.forward().as_dvec3();
         ahead.y = 0.0;
@@ -356,7 +489,10 @@ pub(crate) fn delve_sounds(
         };
         match t.name.as_str() {
             "pick_snap" => moments.push((place(at, Delve::Snap), Delve::Snap, e)),
-            "open_chest" => moments.push((place(at, Delve::Chest), Delve::Chest, e)),
+            "open_chest" => {
+                st.opened.insert(e, now);
+                moments.push((place(at, Delve::Chest), Delve::Chest, e));
+            }
             "pull_lever" => levers.push((e, place(at, Delve::Lever(true)))),
             _ => {}
         }
@@ -364,6 +500,21 @@ pub(crate) fn delve_sounds(
     for (e, p) in levers {
         let catch = !st.gates.contains_key(&e);
         moments.push((p, Delve::Lever(catch), e));
+    }
+    // Chests and bodies, where the chest or the body is (else the one doing it).
+    for (what, target, actor) in told {
+        if what == Delve::LidUp && actor.is_some_and(|a| st.opened.contains_key(&a)) {
+            continue;
+        }
+        let Some((e, at)) = [target, actor]
+            .into_iter()
+            .flatten()
+            .find_map(|e| bodies.get(e).ok().map(|(e, t, _)| (e, t.translation())))
+        else {
+            continue;
+        };
+        let (_, up) = what.spot();
+        moments.push((at + DVec3::Y * up, what, e));
     }
     let ears = audio.listener_position();
     // Params held up: torches, mining, lock picking, the nearest few of each.
@@ -483,6 +634,9 @@ mod tests {
             Delve::Chest,
             Delve::Lever(true),
             Delve::Lever(false),
+            Delve::LidUp,
+            Delve::LidShut,
+            Delve::Hidden,
         ] {
             for seed in [3, 8, 21] {
                 let mut f = delve_sound(FS, what, seed, &mut rec, false);

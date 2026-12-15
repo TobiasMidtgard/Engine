@@ -7416,3 +7416,60 @@ fn the_church_service_is_heard_bell_hymn_knees_and_amen() {
     // Not the service.
     assert!(heard(&mut app, "sermon", 0.0).is_empty());
 }
+
+#[test]
+fn chests_lids_and_hidden_bodies_are_heard_and_a_found_body_cried_at() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let chest = app.world.spawn(Transform::from_xyz(3.0, 0.0, 0.0)).id();
+    let hero = app.world.spawn(Transform::from_xyz(2.3, 0.0, 0.0)).id();
+    let finder = app.world.spawn(Transform::from_xyz(-6.0, 0.0, 0.0)).id();
+    let told = |app: &mut App, kind: &str, actor: Entity, target: Entity, item: &str| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(actor),
+            target: Some(target),
+            item: item.into(),
+            amount: 1.0,
+            ..Default::default()
+        });
+        let mut n = Vec::new();
+        for _ in 0..15 {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("delve") || c.name.starts_with("fright"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    assert_eq!(
+        told(&mut app, "lid_opened", hero, chest, ""),
+        vec!["delve.lid_up"]
+    );
+    assert_eq!(
+        told(&mut app, "hid_body", hero, chest, "dead"),
+        vec!["delve.body_hidden"]
+    );
+    assert_eq!(
+        told(&mut app, "lid_shut", hero, chest, ""),
+        vec!["delve.lid_shut"]
+    );
+    // The opening clip already creaks the lid up: its story is not heard twice.
+    app.world.write_message(AnimationTrigger {
+        entity: hero,
+        name: "open_chest".into(),
+    });
+    assert!(
+        !told(&mut app, "lid_opened", hero, chest, "")
+            .iter()
+            .any(|c| c == "delve.lid_up")
+    );
+    let cried = told(&mut app, "found_body", chest, finder, "blood");
+    assert_eq!(cried, vec!["fright.gasp"]);
+}
