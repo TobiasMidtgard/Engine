@@ -5943,3 +5943,38 @@ fn time_slowing_is_heard_going_in_and_catching_up_and_a_hit_stop_is_not() {
     listen(&mut app, &mut heard, 60);
     assert_eq!(heard, ["slowtime.in", "slowtime.out"]);
 }
+
+#[test]
+fn the_rpgs_moments_past_the_limit_are_heard_and_a_far_surge_not() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let near = app.world.spawn(Transform::from_xyz(0.0, 0.0, -2.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -400.0)).id();
+    app.update();
+    let mut heard = Vec::new();
+    let mut tell = |app: &mut App, kind: &str, who: Entity| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(who),
+            ..Default::default()
+        });
+        for _ in 0..2 {
+            app.update();
+            heard.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("beyond"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    tell(&mut app, "title", near);
+    tell(&mut app, "awakened", near);
+    tell(&mut app, "surge", far);
+    tell(&mut app, "surge", near);
+    tell(&mut app, "level_up", near);
+    assert_eq!(heard, ["beyond.title", "beyond.awakened", "beyond.surge"]);
+}
