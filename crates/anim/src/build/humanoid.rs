@@ -50,6 +50,7 @@ mod rites;
 mod shop;
 mod shower;
 mod talk;
+mod tend;
 mod town;
 mod trades;
 mod water;
@@ -159,6 +160,11 @@ pub use shower::{
     SHAKE_OFF_SECS,
 };
 pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND, WAVE};
+pub use tend::{
+    HEALED_AT, LAY_HANDS_CLIP, LAY_HANDS_SECS, PATIENT_AHEAD, SPLINT_CLIPS, SPLINT_SECS,
+    SPLINT_SET_AT, SPLINT_TIED_AT, WHET_BLADE, WHET_STONE, WHET_STROKES, WHETSTONE_CLIP,
+    WHETSTONE_SECS,
+};
 pub use town::{
     BASKET_AT_FEET, BEAT_CLIP, BEAT_SECS, BELL, BOARD, CARRYING_LAUNDRY, HANG_CLIP, HANG_LINEN,
     HANG_SECS, HOLDING_LINEN, HOLDING_SCROLL, LAUNDRY, LAUNDRY_BASKET, LAUNDRY_ON_HIP, LINE_AHEAD,
@@ -4566,6 +4572,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(crafts::clips(s))
     .chain(limewash::clips(s))
     .chain(hunt::clips(s))
+    .chain(tend::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()

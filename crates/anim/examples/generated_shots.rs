@@ -558,6 +558,10 @@ fn main() {
         hunt(&models, &out, width, height);
         return;
     }
+    if mode == "tend" {
+        tend(&models, &out, width, height);
+        return;
+    }
     std::fs::create_dir_all(&out).expect("output directory");
     let mut s = stage(width, height);
     let gap = 1.25;
@@ -8505,6 +8509,193 @@ fn hunt(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                 (_, 0) => side(p, yaw, 1.0),
                 (_, 1) => front(p, yaw),
                 _ => close(p, yaw),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Tending hurts and gear in a healer's yard: two people splint a leg each (the right, then
+/// the left), the healer lays her hands over a patient twice, and someone hones a blade on a
+/// whetstone. `TEND_OFF`: the cues off (the same people and splints, as before this round);
+/// `TEND_FILM`: frames at 30 fps; `TEND_ONLY=a,b`: only those stills.
+fn tend(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{PATIENT_AHEAD, SPLINT_SET_AT};
+    use engine_anim::tend::SPLINT_SIDE;
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("TEND_OFF").is_ok();
+    let film = std::env::var("TEND_FILM").is_ok();
+    let only = std::env::var("TEND_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    // A packed-earth yard before a whitewashed wall, a bench along it.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([40.0, 0.01, 30.0], DVec3::new(0.0, 0.005, 0.0), 0x7a6a52),
+            ([20.0, 3.0, 0.5], DVec3::new(0.0, 1.5, -4.0), 0xd8d2c2),
+            ([3.0, 0.45, 0.4], DVec3::new(-1.0, 0.225, -3.4), 0x6b4f33),
+        ],
+    );
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(1600 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let at_r = DVec3::new(-4.5, 0.0, 0.0);
+    let at_l = DVec3::new(-1.6, 0.0, 0.0);
+    let healer_at = DVec3::new(1.4, 0.0, -0.2);
+    let patient_at = healer_at - DVec3::Z * PATIENT_AHEAD as f64;
+    let whet_at = DVec3::new(3.6, 0.0, 0.6);
+    let splint_r = spawn(&mut s, 3, at_r, 0.0);
+    let splint_l = spawn(&mut s, 1, at_l, 0.0);
+    let healer = spawn(&mut s, 0, healer_at, 0.0);
+    let patient = spawn(&mut s, 5, patient_at, std::f32::consts::PI);
+    let honer = spawn(&mut s, 6, whet_at, 0.0);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let (splint_r_at, splint_l_at) = (1.5, 2.2);
+    let lays = [3.0, 7.5];
+    let whets = [1.0, 5.6];
+    let last = 10.5;
+    let front = |p: DVec3, side: f64| {
+        (
+            p + DVec3::new(1.5 * side, 1.05, -1.6),
+            p + DVec3::new(0.12 * side, 0.5, -0.25),
+        )
+    };
+    let side_on = |p: DVec3, side: f64| {
+        (
+            p + DVec3::new(2.3 * side, 1.0, -0.2),
+            p + DVec3::new(0.0, 0.6, -0.25),
+        )
+    };
+    let lay_view = (
+        healer_at + DVec3::new(2.3, 1.55, -0.4),
+        healer_at + DVec3::new(0.0, 1.2, -0.4),
+    );
+    let lay_front = (
+        healer_at + DVec3::new(-1.3, 1.6, 0.9),
+        healer_at + DVec3::new(0.1, 1.25, -0.5),
+    );
+    let whet_view = (
+        whet_at + DVec3::new(0.5, 1.5, -1.5),
+        whet_at + DVec3::new(0.05, 1.05, -0.25),
+    );
+    let whet_side = (
+        whet_at + DVec3::new(1.9, 1.4, -0.6),
+        whet_at + DVec3::new(0.0, 1.05, -0.25),
+    );
+    let wide = (DVec3::new(-0.5, 3.0, 9.5), DVec3::new(-0.5, 0.8, -0.8));
+    // (name, time, view: 0 right splint front, 1 its side, 2 left splint front, 3 its side,
+    // 4 healer side, 5 healer front, 6 whet front, 7 whet side, 8 wide)
+    let stills: Vec<(&str, f64, u8)> = vec![
+        ("splint_down", splint_r_at + 0.9, 0),
+        ("splint_wrap", splint_r_at + 1.6, 0),
+        ("splint_wrap_side", splint_r_at + 1.6, 1),
+        ("splint_pull", splint_r_at + 2.75, 0),
+        ("splint_pat", splint_r_at + 3.0, 1),
+        ("splint_left", splint_l_at + 1.8, 2),
+        ("splint_left_side", splint_l_at + 1.8, 3),
+        ("lay", lays[0] + 1.0, 4),
+        ("lay_front", lays[0] + 1.0, 5),
+        ("lay_press", lays[0] + 1.9, 4),
+        ("whet", whets[0] + 0.72, 6),
+        ("whet_stroke", whets[0] + 1.5, 6),
+        ("whet_side", whets[0] + 1.5, 7),
+        ("whet_look", whets[0] + 3.4, 6),
+        ("yard", 2.9, 8),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // The splints go on as the clip sets them (the game's), cues or not.
+        if now(splint_r_at + SPLINT_SET_AT as f64) {
+            engine_anim::props::spawn_splint(&mut s.app.world, splint_r, 1);
+        }
+        if now(splint_l_at + SPLINT_SET_AT as f64) {
+            engine_anim::props::spawn_splint(&mut s.app.world, splint_l, 0);
+        }
+        if !off {
+            if now(splint_r_at) {
+                set(&mut s, splint_r, SPLINT_SIDE, 1.0);
+                trigger(&mut s, splint_r, "splint");
+            }
+            if now(splint_l_at) {
+                set(&mut s, splint_l, SPLINT_SIDE, -1.0);
+                trigger(&mut s, splint_l, "splint");
+            }
+            for &l in &lays {
+                if now(l) {
+                    trigger(&mut s, healer, "lay_hands");
+                }
+            }
+            for &w in &whets {
+                if now(w) {
+                    trigger(&mut s, honer, "whetstone");
+                }
+            }
+        }
+        let _ = patient;
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                s.shoot(
+                    &out.join(format!("tend_{:03}.png", f / 2)),
+                    DVec3::new(-0.5, 2.6, 8.6),
+                    DVec3::new(-0.5, 0.8, -0.6),
+                );
+            }
+            continue;
+        }
+        for &(name, at, view) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match view {
+                0 => front(at_r, 1.0),
+                // Each from its open side.
+                1 => side_on(at_r, -1.0),
+                2 => front(at_l, -1.0),
+                3 => side_on(at_l, 1.0),
+                4 => lay_view,
+                5 => lay_front,
+                6 => whet_view,
+                7 => whet_side,
+                _ => wide,
             };
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);

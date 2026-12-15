@@ -785,6 +785,15 @@ compresses and stretches.
   `skin` 0 and `carry_hide` 1 with it). The knife and the roll are drawn in the hands.
   `generated_shots hunt <rocketbox dir>` is a clearing with a trail, a downed deer and a camp
   fire (`HUNT_OFF`, `HUNT_ONLY`, `HUNT_FILM`).
+- **Tending hurts and gear (`tend.rs`, `build/humanoid/tend.rs`).** Triggers played over the
+  body: `splint` (down on the sound knee, the hands working a binding round the shin of the
+  leg `splint_side` names, −1 left or +1 right, two pulls tight and up; events `splint_set`,
+  when the game puts `props::spawn_splint` on the leg, and `splint_tied`), `lay_hands` (a
+  healer's palms held over the chest of a patient `PATIENT_AHEAD` ahead, circling a little,
+  event `healed`) and `whetstone` (a blade across in front in the left fist, four strokes of
+  the stone along its edge with `whet_stroke` events, then a look along it; we draw the
+  blade and the stone). `generated_shots tend <rocketbox dir>` is a healer's yard
+  (`TEND_OFF`, `TEND_ONLY`, `TEND_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

@@ -38,6 +38,7 @@ use crate::build::humanoid::{
     SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, STOOL_HEIGHT, STOOL_SEAT, WASHING, WATCH,
     WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
+use crate::build::humanoid::{WHET_BLADE, WHET_STONE};
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::grip::{GripPresets, HeldItems};
@@ -46,6 +47,7 @@ use crate::hunt::{HIDE_IN_HAND, SKIN_KNIFE_IN_HAND};
 use crate::limewash::{LIME_BRUSH_IN_HAND, LIME_BUCKET_IN_HAND};
 use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
 use crate::shop::HOLDING_BOARD_WARE;
+use crate::tend::WHET_IN_HAND;
 use crate::xform::Xf;
 use crate::yardwork::{AXE_IN_HAND, BROOM_IN_HAND, CLOTH_IN_HAND, LOGS_IN_HAND};
 
@@ -71,6 +73,8 @@ pub enum Tool {
     SkinKnife,
     /// A rolled hide held in the left fist, on over the left shoulder.
     Hide,
+    /// A blade in the left fist and a whetstone in the right, honing.
+    Whet,
     Hoe,
     Ladle,
     Knife,
@@ -1046,6 +1050,53 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
+        Tool::Whet => {
+            // The blade on out of the left thumb side, flat across the fingers' way (its
+            // edges up and down when the fingers hang), a cross guard at the fist; the stone
+            // in the right fist along the thumb.
+            let a = HANDLE_AXIS.normalize();
+            let steel = || {
+                StandardMaterial::hex(0xb9bec4)
+                    .with_metallic(1.0)
+                    .with_roughness(0.25)
+            };
+            vec![
+                (
+                    "hand_l",
+                    cyl(0.014, 0.11),
+                    StandardMaterial::hex(0x3d2a1e).with_roughness(0.8),
+                    GRIP,
+                    along(a),
+                ),
+                (
+                    "hand_l",
+                    Shape::Cuboid {
+                        size: [0.02, 0.11, 0.018],
+                    },
+                    iron(),
+                    GRIP + a * 0.065,
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_l",
+                    Shape::Cuboid {
+                        size: [0.004, 0.04, WHET_BLADE],
+                    },
+                    steel(),
+                    GRIP + a * (0.075 + WHET_BLADE * 0.5),
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [WHET_STONE.y, WHET_STONE.x, WHET_STONE.z],
+                    },
+                    StandardMaterial::hex(0x6f6b62).with_roughness(0.95),
+                    GRIP,
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
         Tool::Hide => {
             // The roll along the thumb, its middle HIDE_ALONG on toward the back, a few turns
             // of the hide showing as a darker skin side and a hairy outside.
@@ -1321,6 +1372,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::LimeBrush)
         } else if params.get(LIME_BUCKET_IN_HAND) > 0.5 {
             Some(Tool::LimeBucket)
+        } else if params.get(WHET_IN_HAND) > 0.5 {
+            Some(Tool::Whet)
         } else if params.get(SKIN_KNIFE_IN_HAND) > 0.5 {
             Some(Tool::SkinKnife)
         } else if params.get(HIDE_IN_HAND) > 0.5 {
@@ -1544,7 +1597,8 @@ pub(crate) fn take_up_tools(
                 | Tool::LimeBrush
                 | Tool::LimeBucket
                 | Tool::SkinKnife
-                | Tool::Hide),
+                | Tool::Hide
+                | Tool::Whet),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);

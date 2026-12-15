@@ -61,6 +61,7 @@ pub mod skeleton;
 pub mod skin;
 pub mod stunt;
 pub mod talk;
+pub mod tend;
 pub mod tools;
 pub mod town;
 pub mod validate;
@@ -253,6 +254,8 @@ impl Plugin for AnimationPlugin {
                     limewash::ease_limewash,
                     hunt::play_hunt,
                     hunt::ease_hunt,
+                    tend::play_tend,
+                    tend::ease_tend,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

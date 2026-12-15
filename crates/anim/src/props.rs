@@ -1037,6 +1037,68 @@ pub fn spawn_bandage(world: &mut World, person: Entity, side: usize) -> Vec<Enti
         .collect()
 }
 
+/// A splint bound to `person`'s shin (`side` 0 left, 1 right) where the `splint` clip binds
+/// it: two sticks down either side of the leg from above the knee to over the ankle, tied
+/// with three turns of linen. Put it on at the clip's `splint_set` event; returns its parts
+/// (despawn them to take it off).
+pub fn spawn_splint(world: &mut World, person: Entity, side: usize) -> Vec<Entity> {
+    let s = crate::build::humanoid::skeleton();
+    let bone = crate::build::humanoid::LOWER_LEG[side.min(1)];
+    let foot = ["foot_l", "foot_r"][side.min(1)];
+    let knee = s.rest_model[s.bone(bone)].t;
+    let ankle = s.rest_model[s.bone(foot)].t;
+    let length = (ankle - knee).length();
+    let along = (ankle - knee) / length.max(1e-4);
+    let to_bone = s.rest_model[s.bone(bone)].r.inverse();
+    let out = (Vec3::X - along * along.x).normalize();
+    let wood = StandardMaterial::hex(0x7a5c3a).with_roughness(0.9);
+    let linen = StandardMaterial::hex(0xd8cfbd).with_roughness(0.92);
+    let mut parts = Vec::new();
+    // The sticks: from a hand above the knee to near the ankle, either side.
+    let (from, to) = (-0.22, 0.85);
+    for x in [-1.0, 1.0] {
+        parts.push((
+            Shape::Cylinder {
+                radius: 0.011,
+                height: length * (to - from),
+                segments: 8,
+            },
+            wood,
+            to_bone * (along * length * (from + to) * 0.5 + out * (0.058 * x)),
+            to_bone * Quat::from_rotation_arc(Vec3::Y, along),
+        ));
+    }
+    for u in [0.08, 0.42, 0.72] {
+        parts.push((
+            Shape::Torus {
+                radius: 0.066 - 0.012 * u,
+                tube: 0.008,
+                segments: 28,
+            },
+            linen,
+            to_bone * (along * length * u),
+            to_bone * Quat::from_rotation_arc(Vec3::Y, along),
+        ));
+    }
+    let at = world
+        .get::<GlobalTransform>(person)
+        .map_or(DVec3::ZERO, |gt| gt.translation());
+    parts
+        .into_iter()
+        .map(|(shape, material, offset, rotation)| {
+            let t = Transform::from_translation(at);
+            world
+                .spawn((
+                    t,
+                    GlobalTransform::from(t),
+                    MeshRenderer::new(shape, material),
+                    BoneAttachment::new(person, bone).with_offset(offset, rotation),
+                ))
+                .id()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
