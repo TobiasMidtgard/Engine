@@ -18,6 +18,7 @@
 //!   (`<clip>/0000.png` on, 20 a second, for a film).
 //! - `HIGHROAD_DRY=1`: nothing is drawn; where the pilot is and what it holds is logged four
 //!   times a second (to work a route out).
+//! - `HIGHROAD_LOG` (3): in a dry run, a line every so many steps instead of every 15.
 //! - `HIGHROAD_BEFORE=1`: the pieces' markup is taken off first, as the city was before the
 //!   movement module knew its pieces, and the pilot cannot climb a wall free.
 //! - `HIGHROAD_PICK` ("mast_zip=2,scaffold=1"): which of the pieces found a clip uses.
@@ -130,6 +131,19 @@ struct Route {
     pole: Option<DVec3>,
     /// A house climbed: where its wall is met, and its height.
     house: Option<(DVec3, f64)>,
+    /// A run along a line of the town (a zip line, a rope, a catwalk): how it is played.
+    plan: Option<Plan>,
+}
+
+/// A run the way the route faces, as the town's tests make it.
+#[derive(Debug, Clone, Copy)]
+struct Plan {
+    sprint: bool,
+    /// A jump at the start (into a zip line); else a jump wherever stopped.
+    jump: bool,
+    /// Done this far from the start, m, or after this long, s.
+    far: f64,
+    secs: f32,
 }
 
 impl Route {
@@ -143,6 +157,7 @@ impl Route {
             piece: None,
             pole: None,
             house: None,
+            plan: None,
         }
     }
 }
@@ -806,6 +821,72 @@ fn roof_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
     }
 }
 
+/// A route with a [`Plan`] from where the feet stand at `feet`, going `way`.
+fn line_route(feet: DVec3, way: Vec3, plan: Plan) -> Option<Route> {
+    let mut route = Route::new(feet + DVec3::Y * 0.95, way.normalize_or_zero());
+    route.plan = Some(plan);
+    Some(route)
+}
+
+/// Along a line of the town as a player takes it: a breath, then the stick held the way it
+/// goes (with a jump into a zip line, else a jump wherever stopped), and let go of where a
+/// ride ends.
+fn line_run(r: &Route, p: &mut Progress, m: &Mover, feet: DVec3) -> Pad {
+    let Some(plan) = r.plan else {
+        return Pad::default();
+    };
+    p.high = (feet.y - (r.start.y - 0.95)) as f32;
+    if p.done {
+        return Pad::default();
+    }
+    let stopped = feet.distance(p.was) < 0.6 * DT;
+    p.was = feet;
+    p.still = if stopped { p.still + DT as f32 } else { 0.0 };
+    p.hold -= DT as f32;
+    match p.stage {
+        0 => {
+            if p.secs > 0.6 {
+                p.next();
+                p.still = 0.0;
+            }
+            Pad::default()
+        }
+        1 => {
+            if m.zip.is_some() {
+                p.next();
+                return walk(r.facing);
+            }
+            if !plan.jump && p.hold < -0.3 && p.still > 0.33 {
+                p.hold = 0.2;
+                p.still = 0.0;
+            }
+            if level(feet, r.start) > plan.far || p.secs > plan.secs {
+                p.done = true;
+            }
+            Pad {
+                stick: r.facing,
+                jump: if plan.jump {
+                    p.secs < 0.2
+                } else {
+                    p.hold > 0.0
+                },
+                sprint: plan.sprint,
+            }
+        }
+        // Down a zip line, and put down where it ends.
+        2 => {
+            if m.zip.is_none() {
+                p.next();
+            }
+            walk(r.facing)
+        }
+        _ => {
+            p.done = p.secs > 1.0;
+            Pad::default()
+        }
+    }
+}
+
 fn m_stick(m: &Mover, fallback: Vec3) -> Vec3 {
     m.pole
         .and_then(|h| h.held)
@@ -929,6 +1010,72 @@ const CLIPS: &[Clip] = &[
         camera: |r, _| Cam {
             along: Some(r.facing),
             ..cam(7.5, 3.6, 2.8, 0.5)
+        },
+    },
+    // A zip line made fast to a roof at the feet, down to a lower roof (zip 14 of the town).
+    Clip {
+        name: "roof_zip",
+        secs: 9.0,
+        route: |_, _| {
+            line_route(
+                DVec3::new(-143.93, 11.47, -39.41),
+                Vec3::new(-4.2, 0.0, -30.2),
+                Plan {
+                    sprint: false,
+                    jump: true,
+                    far: 60.0,
+                    secs: 6.0,
+                },
+            )
+        },
+        script: line_run,
+        camera: |r, _| Cam {
+            along: Some(r.facing),
+            ..cam(7.0, 3.2, 2.6, 0.2)
+        },
+    },
+    // A rope from roof to roof, made fast inside both (rope 2393).
+    Clip {
+        name: "roof_rope",
+        secs: 13.0,
+        route: |_, _| {
+            line_route(
+                DVec3::new(63.92, 6.79, -59.67),
+                Vec3::new(11.8, 0.0, -10.4),
+                Plan {
+                    sprint: false,
+                    jump: false,
+                    far: 15.3,
+                    secs: 10.0,
+                },
+            )
+        },
+        script: line_run,
+        camera: |r, _| Cam {
+            along: Some(r.facing),
+            ..cam(5.5, 4.2, 1.8, 0.3)
+        },
+    },
+    // A catwalk that ends at a wall with a jetty over the head (catwalk 914, from its east).
+    Clip {
+        name: "catwalk_wall",
+        secs: 9.0,
+        route: |_, _| {
+            line_route(
+                DVec3::new(-126.92, 4.87, -10.33),
+                Vec3::new(-6.1, 0.0, 1.3),
+                Plan {
+                    sprint: true,
+                    jump: false,
+                    far: 7.5,
+                    secs: 6.0,
+                },
+            )
+        },
+        script: line_run,
+        camera: |r, p| Cam {
+            along: Some(r.facing),
+            ..cam(6.5, 3.0, (2.2 - p.high * 0.3).max(0.6), 0.6)
         },
     },
 ];
@@ -1182,7 +1329,11 @@ fn step(world: &mut World, editor: &mut Editor, dir: &std::path::Path) {
         return;
     }
     if dry() {
-        if playing.step.is_multiple_of(15) {
+        let every = std::env::var("HIGHROAD_LOG")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(15);
+        if playing.step.is_multiple_of(every) {
             let aim = mover.leap.map_or(String::new(), |l| {
                 format!(
                     " to {:?} at {:.1} {:.1} {:.1}",
