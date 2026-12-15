@@ -30,7 +30,7 @@ use engine_ui::el::El;
 use engine_ui::kit::meridian::{self, Colors};
 use engine_ui::node::{Node, Screen, Text};
 use engine_ui::screens::{self, ScreenRegistry};
-use engine_ui::style::{Align, Corners, Fill, Pick, Val};
+use engine_ui::style::{Align, Corners, Fill, Pick, Shadow, Val};
 use engine_ui::text::TITLE_FONT;
 use engine_ui::widgets;
 use serde_json::Value;
@@ -606,8 +606,8 @@ fn window_now(world: &World, h: Entity, c: &Crafting) -> (f32, f32) {
 fn quality_color(q: Quality) -> Color {
     match q {
         Quality::Common => Colors::text(),
-        Quality::Fine => Color::hex(0x8fd7a8),
-        Quality::Masterwork => Color::hex(0xf2cf6b),
+        Quality::Fine => engine_ui::gilt::gold_light(),
+        Quality::Masterwork => Color::hex(0xffdf8a),
     }
 }
 
@@ -866,16 +866,17 @@ fn effect_chip(text: &str, known: bool, strong: bool) -> El {
     let color = if !known {
         Colors::text_faint()
     } else if strong {
-        Color::hex(0xf2cf6b)
+        Color::hex(0xffdf8a)
     } else {
-        Color::hex(0x8fd7a8)
+        engine_ui::gilt::gold_light()
     };
+    // Gilt: an angular tag in a fine gold edge on umber.
     El::new()
         .with_style(move |s| {
             s.padding([3.0, 10.0])
-                .radius(Corners::all(11.0))
-                .border(1.0, color)
-                .background(Color::hexa(0x00000040))
+                .radius(Corners::all(2.0))
+                .border(1.0, color.with_alpha(0.8))
+                .background(Color::hex(0x35270f).with_alpha(0.75))
         })
         .child(line(text, 15.0, color))
 }
@@ -1051,14 +1052,16 @@ fn heat_panel(win: (f32, f32), c: &Crafting) -> El {
     let track = El::new()
         .id("heat_track")
         .with_style(|s| {
+            // An iron channel in a fine gold edge, the embers brightening along it.
             s.size(HEAT_W, 30.0)
-                .radius(Corners::all(15.0))
+                .radius(Corners::all(3.0))
                 .background(Fill::Linear {
-                    from: Color::hex(0x2a1a12),
-                    to: Color::hex(0xc8461c),
+                    from: Color::hex(0x140c08),
+                    to: Color::hex(0xa8401a),
                     angle_deg: 90.0,
                 })
-                .border(1.5, Color::hexa(0x00000090))
+                .border(1.0, Color::hex(0xc9a86a).with_alpha(0.6))
+                .shadow(Shadow::new(Color::hexa(0x000000a0), 8.0, 2.0))
         })
         .pick_ignore();
     let window = El::new()
@@ -1066,8 +1069,12 @@ fn heat_panel(win: (f32, f32), c: &Crafting) -> El {
         .with_style(move |s| {
             s.at(lo * HEAT_W, 0.0)
                 .size((hi - lo) * HEAT_W, 30.0)
-                .background(Color::hexa(0xf0c86a55))
-                .border(2.0, Color::hex(0xf0c86a))
+                .background(Fill::Linear {
+                    from: Color::hex(0x8a6630),
+                    to: Color::hex(0x5a4020),
+                    angle_deg: 90.0,
+                })
+                .border(1.5, engine_ui::gilt::gold_light())
         })
         .pick_ignore();
     let heart = El::new()
@@ -1075,7 +1082,11 @@ fn heat_panel(win: (f32, f32), c: &Crafting) -> El {
         .with_style(move |s| {
             s.at((mid - band * 0.5) * HEAT_W, 0.0)
                 .size(band * HEAT_W, 30.0)
-                .background(Color::hexa(0xfff0b0c0))
+                .background(Fill::Linear {
+                    from: Color::hex(0xc9a35a),
+                    to: Color::hex(0xfff0c0),
+                    angle_deg: 0.0,
+                })
         })
         .pick_ignore();
     let t = c.heat.unwrap_or(0.0);
@@ -1084,9 +1095,13 @@ fn heat_panel(win: (f32, f32), c: &Crafting) -> El {
         .with_style(move |s| {
             s.at(t * HEAT_W - 5.0, -9.0)
                 .size(10.0, 48.0)
-                .radius(Corners::all(5.0))
-                .background(Color::hex(0xfff6e0))
-                .border(2.0, Color::hex(0x2a1a12))
+                .radius(Corners::all(2.0))
+                .background(Fill::Linear {
+                    from: Color::hex(0xfff4d2),
+                    to: Color::hex(0xb48f55),
+                    angle_deg: 90.0,
+                })
+                .border(1.5, Color::hex(0x120d07))
                 .opacity(if c.heat.is_some() { 1.0 } else { 0.0 })
         })
         .pick_ignore();
@@ -1096,7 +1111,7 @@ fn heat_panel(win: (f32, f32), c: &Crafting) -> El {
         .with_style(move |s| {
             s.at(last * HEAT_W - 2.0, -4.0)
                 .size(4.0, 38.0)
-                .background(Color::hex(0x8fd7a8))
+                .background(engine_ui::gilt::gold_light())
                 .opacity(if last >= 0.0 { 1.0 } else { 0.0 })
         })
         .pick_ignore();
@@ -1109,8 +1124,8 @@ fn heat_panel(win: (f32, f32), c: &Crafting) -> El {
         .child(marker);
     let said_color = match c.tone {
         -1 => Colors::bad(),
-        1 => Color::hex(0x8fd7a8),
-        2 => Color::hex(0xf2cf6b),
+        1 => engine_ui::gilt::gold_light(),
+        2 => Color::hex(0xffdf8a),
         _ => Colors::text(),
     };
     meridian::plate()
