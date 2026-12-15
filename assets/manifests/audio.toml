@@ -5408,3 +5408,147 @@ sha256 = "d010bb0c3f9e9f855e0ce36486f30673db414739c02d62344398197927fdc24a"
 license = "CC0-1.0"
 source = "https://opengameart.org/node/131394"
 author = "Paul Wortmann"
+
+# Cave gates (portcullis): An old wood-and-iron gate raised and lowered on its cog and chain.
+[[file]]
+path = "audio/foley/gates/johanwestling_portcullis_460182.ogg"
+url = "https://cdn.freesound.org/previews/460/460182_4817223-hq.ogg"
+sha256 = "c89ad193a765f0eeab3da03d510cb598f2b790feff46a1b4643a4616b19cc804"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/johanwestling/sounds/460182/"
+author = "johanwestling"
+
+# Cave gates (portcullis): A castle gate or drawbridge opening then closing (vintage optical effect).
+[[file]]
+path = "audio/foley/gates/craigsmith_portcullis_483227.ogg"
+url = "https://cdn.freesound.org/previews/483/483227_2524442-hq.ogg"
+sha256 = "18223aa4a7cbf9175e084fbfc8857c36728d9d5a0451f716937a1bfdad40b539"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/483227/"
+author = "craigsmith"
+
+# Cave gates (portcullis): A heavy chain dragged through a mechanism, slowed (from miguelstar2's CC0 198470).
+[[file]]
+path = "audio/foley/gates/qubodup_portcullis_199282.ogg"
+url = "https://cdn.freesound.org/previews/199/199282_71257-hq.ogg"
+sha256 = "0113889de794a0a8c6c06b849c91cd1f48baaeb907cd494daa9249987b8cbfbb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/qubodup/sounds/199282/"
+author = "qubodup"
+
+# Cave gates (chain): A river boat's anchor chain rattling out through the hawse.
+[[file]]
+path = "audio/foley/gates/phonoflora_chain_201169.ogg"
+url = "https://cdn.freesound.org/previews/201/201169_401348-hq.ogg"
+sha256 = "c6d89572051322a13e8b501738c629f50d696b5d73e03105ae18c569192826a9"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/phonoflora/sounds/201169/"
+author = "phonoflora"
+
+# Cave gates (chain): The gear and chain drive of a big loading-bay door, close.
+[[file]]
+path = "audio/foley/gates/mmaruska_chain_241108.ogg"
+url = "https://cdn.freesound.org/previews/241/241108_3046049-hq.ogg"
+sha256 = "e02bf073ded3d16cb2e6a6a326bb1d48fe2e2512cead366a304d679428028929"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/mmaruska/sounds/241108/"
+author = "mmaruska"
+
+# Cave gates (chain): A hand double-ratchet winch raising a heavy weight.
+[[file]]
+path = "audio/foley/gates/benboncan_chain_69158.ogg"
+url = "https://cdn.freesound.org/previews/69/69158_634166-hq.ogg"
+sha256 = "c5b0def39bb1383f8fa8f1093c16c4123e963ff50f6da6739f68fac2cddc477c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Benboncan/sounds/69158/"
+author = "Benboncan"
+
+# Cave gates (lever): Big old knife switches thrown in a theatre.
+[[file]]
+path = "audio/foley/gates/kiddpark_lever_377202.ogg"
+url = "https://cdn.freesound.org/previews/377/377202_3659362-hq.ogg"
+sha256 = "bf28e68d17bb58f1d9840f29e4ee3be73a468ef9f2be3284bc0d7933745b6946"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kiddpark/sounds/377202/"
+author = "kiddpark"
+
+# Cave gates (lever): A big three-phase breaker thrown in a concrete shop.
+[[file]]
+path = "audio/foley/gates/jessepash_lever_139970.ogg"
+url = "https://cdn.freesound.org/previews/139/139970_968325-hq.ogg"
+sha256 = "dad3200ab25b38404fee570cf5cf26dfe0419a6e53556b138eafb17119fb75ff"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jessepash/sounds/139970/"
+author = "jessepash"
+
+# Cave gates (lever): A metal lever thrown with a slide and grind.
+[[file]]
+path = "audio/foley/gates/timgormly_lever_151271.ogg"
+url = "https://cdn.freesound.org/previews/151/151271_2578041-hq.ogg"
+sha256 = "3620e26734fa3300d2fa3c46628dbb7f774880c4c2e95032845cf9546601bb33"
+license = "CC0-1.0"
+source = "https://freesound.org/people/timgormly/sounds/151271/"
+author = "timgormly"
+
+# Cave gates (lever): Old tractor levers creaking and clunking.
+[[file]]
+path = "audio/foley/gates/ylearkisto_lever_333999.ogg"
+url = "https://cdn.freesound.org/previews/333/333999_4415905-hq.ogg"
+sha256 = "faaa57340df229a15a042a0b7de9658e4f8366bf81aba2d92c501c7f32f8c18e"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/333999/"
+author = "YleArkisto"
+
+# Cave gates (slam): A heavy metal door slammed in a reverberant space.
+[[file]]
+path = "audio/foley/gates/sheyvan_slam_570004.ogg"
+url = "https://cdn.freesound.org/previews/570/570004_3248005-hq.ogg"
+sha256 = "fb6e45f2deccc5c7700809fc3ca4c2c09b4ceff2044043d8fd9b14ce99166c87"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sheyvan/sounds/570004/"
+author = "Sheyvan"
+
+# Cave gates (slam): A heavy metal door slammed, long tail.
+[[file]]
+path = "audio/foley/gates/sheyvan_slam_570002.ogg"
+url = "https://cdn.freesound.org/previews/570/570002_3248005-hq.ogg"
+sha256 = "472d520130e903c68bd2d27fff3149d6fc44f84d5be2d302e5f1a9d6b8e79aa4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sheyvan/sounds/570002/"
+author = "Sheyvan"
+
+# Cave gates (slam): A heavy metal entrance door slammed, with echo.
+[[file]]
+path = "audio/foley/gates/qubodup_slam_218888.ogg"
+url = "https://cdn.freesound.org/previews/218/218888_71257-hq.ogg"
+sha256 = "589780e4ace1533018c24b551feab72f054857aaf10f12d78867d9c4e94f68c4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/qubodup/sounds/218888/"
+author = "qubodup"
+
+# Cave gates (draught): Wind whistling through the gaps round a door.
+[[file]]
+path = "audio/foley/gates/ravenwolfprods_draught_503677.ogg"
+url = "https://cdn.freesound.org/previews/503/503677_9619518-hq.ogg"
+sha256 = "8d68287b0b0bfc5e924825e3479ddc106aed328bbf82824d1a334ca240c8a4cf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/RavenWolfProds/sounds/503677/"
+author = "RavenWolfProds"
+
+# Cave gates (draught): Wind whistling through a letterbox.
+[[file]]
+path = "audio/foley/gates/lonerdroner_draught_720513.ogg"
+url = "https://cdn.freesound.org/previews/720/720513_15314137-hq.ogg"
+sha256 = "8e851660a03bc6736bbea68f072c4c2aeac7ba9d3417800546d836c8cbd1e874"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lonerdroner/sounds/720513/"
+author = "lonerdroner"
+
+# Cave gates (draught): A draught through window and door gaps.
+[[file]]
+path = "audio/foley/gates/nsstudios_draught_651541.ogg"
+url = "https://cdn.freesound.org/previews/651/651541_2776777-hq.ogg"
+sha256 = "9e673cf4eb6f4c39f94a7d70fb4b45f24a240249cb04aa2dc07d73f210f47a33"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/nsstudios/sounds/651541/"
+author = "nsstudios"

@@ -5025,6 +5025,51 @@ fn a_dart_trap_is_heard_found_disarmed_and_sprung_near_you_only() {
 }
 
 #[test]
+fn a_gate_winds_up_on_its_lever_a_seam_is_struck_and_far_stones_are_not_heard() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let you = app.world.spawn(Transform::from_xyz(0.0, 0.0, 0.0)).id();
+    let gate = app.world.spawn(Transform::from_xyz(0.0, 0.0, -4.0)).id();
+    let seam = app.world.spawn(Transform::from_xyz(1.5, 1.0, 0.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -200.0)).id();
+    app.update();
+    for (kind, target, amount) in [
+        ("gate_opened", Some(gate), 1.0),
+        ("ore_struck", Some(seam), 1.0),
+        ("hidden_way", Some(far), 1.0),
+        ("bounty_paid", None, 40.0),
+        ("bounty_done", None, 1.0),
+    ] {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(you),
+            target,
+            amount,
+            ..Default::default()
+        });
+    }
+    app.update();
+    let mut heard: Vec<String> = app
+        .world
+        .resource::<Messages<AudioCue>>()
+        .iter_current_update_messages()
+        .map(|c| c.name.clone())
+        .filter(|n| {
+            ["gate", "ore", "hidden", "bounty"]
+                .iter()
+                .any(|p| n.starts_with(p))
+        })
+        .collect();
+    heard.sort();
+    assert_eq!(
+        heard,
+        ["bounty.paid", "gate.lever", "gate.opening", "ore.struck"]
+    );
+}
+
+#[test]
 fn the_step_is_swept_the_cloth_shaken_and_the_logs_split_near_you() {
     use engine_world::animation::{AnimationParams, AnimationTrigger};
     let mut app = app();

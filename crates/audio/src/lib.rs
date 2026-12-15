@@ -39,6 +39,7 @@ pub mod footstep;
 pub mod frogs;
 pub mod funeral;
 pub mod gale;
+pub mod gates;
 pub mod hail;
 pub mod happenings;
 pub mod haul;
@@ -339,6 +340,7 @@ impl Plugin for AudioPlugin {
                                     chores::chore_sounds,
                                     doings::doing_sounds,
                                     minions::minion_sounds,
+                                    gates::gate_sounds,
                                 ),
                             ),
                         ),
@@ -638,6 +640,9 @@ pub struct AudioSettings {
     pub doings: bool,
     /// The magic system's summoned creatures: golems, the dead, demons, wisps (`minions.rs`).
     pub minions: bool,
+    /// The RPG's cave works: gates, levers and keys, hidden ways, ore seams, bounties paid
+    /// (`gates.rs`).
+    pub gates: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -737,6 +742,7 @@ impl Default for AudioSettings {
             chores: true,
             doings: true,
             minions: true,
+            gates: true,
             shots: true,
             combat: true,
             woods: true,

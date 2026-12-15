@@ -94,12 +94,12 @@ fn main() {
         (13.0, "trap_sprung", 2, 12.0),
     ];
     let secs = 16.0;
-    let stone = app.world.resource::<SurfaceMaterials>().id("stone");
     let mut z = 1.0;
     let mut next_step = 0.2;
     let mut foot = 1.0;
     let mut sent = 0;
     app.update();
+    let stone = app.world.resource::<SurfaceMaterials>().id("rock");
     app.world
         .resource_mut::<Audio>()
         .start_recording(&out, secs as f32 + 0.5)

@@ -90,14 +90,14 @@ fn main() {
         (46.0, 0.0),
     ];
     let secs = 58.0;
-    let stone = app.world.resource::<SurfaceMaterials>().id("stone");
-    let grass = app.world.resource::<SurfaceMaterials>().id("grass");
     let mut z = 10.0;
     let mut next_step = 0.2;
     let mut next_blow = 30.0;
     let mut foot = 1.0;
     let (mut found, mut cleared) = (false, false);
     app.update();
+    let stone = app.world.resource::<SurfaceMaterials>().id("rock");
+    let grass = app.world.resource::<SurfaceMaterials>().id("grass");
     if before {
         let mut lib = app.world.resource_mut::<MusicLibrary>();
         lib.stings.clear();
