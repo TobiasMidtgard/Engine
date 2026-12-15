@@ -212,6 +212,130 @@ pub fn pegs(k: &mut Kit, xs: &[f32], y: f32) {
     }
 }
 
+/// A peg rail on a wall (z = 0, seen from +Z) from x = 0 to `len` at height `y`, with pegs
+/// about `every` apart; returns the pegs' x.
+pub fn peg_rail(k: &mut Kit, len: f32, y: f32, every: f32) -> Vec<f32> {
+    k.get(Part::Timber).abox(
+        Vec3::new(0.0, y - 0.045, 0.0),
+        Vec3::new(len, y + 0.045, 0.035),
+        0.008,
+        0,
+        PINE * 0.72,
+    );
+    let n = (len / every).round().max(1.0) as usize;
+    let xs: Vec<f32> = (0..n).map(|i| (i as f32 + 0.5) * len / n as f32).collect();
+    k.place(Mat4::from_translation(Vec3::new(0.0, 0.0, 0.035)), |k| {
+        pegs(k, &xs, y);
+    });
+    xs
+}
+
+/// Split logs stacked against a wall (z = 0, seen from +Z) on y = 0: `len` along it, `h`
+/// high, `depth` deep; split faces pale, bark dark.
+pub fn log_pile(k: &mut Kit, len: f32, h: f32, depth: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x1095_0000);
+    let m = k.get(Part::Timber);
+    let mut y = 0.0;
+    let mut row = 0;
+    while y < h - 0.05 {
+        let r = rng.range(0.055, 0.075);
+        let mut x = if row % 2 == 0 { r } else { r * 2.0 };
+        let end = len - (len * 0.08 * row as f32).min(len * 0.3);
+        while x < end - r {
+            let rr = r * rng.range(0.85, 1.1);
+            let bark = Vec3::new(0.3, 0.24, 0.18) * rng.range(0.75, 1.1);
+            let (z0, ll) = (rng.range(0.0, 0.04), depth * rng.range(0.9, 0.98));
+            let turn = rng.range(0.0, 1.0);
+            m.lathe_axis(
+                Vec3::new(x, y + rr, z0),
+                Vec3::Z,
+                &[
+                    Vec2::new(0.0, 0.0),
+                    Vec2::new(rr, 0.0),
+                    Vec2::new(rr, ll),
+                    Vec2::new(0.0, ll),
+                ],
+                6,
+                bark,
+                turn,
+            );
+            // The sawn end toward the room, pale.
+            m.lathe_axis(
+                Vec3::new(x, y + rr, z0 + ll + 0.001),
+                Vec3::Z,
+                &[Vec2::new(rr * 0.97, 0.0), Vec2::new(0.0, 0.002)],
+                6,
+                Vec3::new(0.72, 0.6, 0.44) * rng.range(0.85, 1.05),
+                turn,
+            );
+            x += rr * 2.05;
+        }
+        y += r * 1.75;
+        row += 1;
+    }
+}
+
+/// A turned wooden bowl standing on y = 0, `r` round.
+pub fn bowl(k: &mut Kit, r: f32) {
+    k.get(Part::Timber).lathe(
+        Vec3::ZERO,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(r * 0.5, 0.0),
+            Vec2::new(r * 0.55, 0.01),
+            Vec2::new(r * 0.9, r * 0.35),
+            Vec2::new(r, r * 0.6),
+            Vec2::new(r * 0.92, r * 0.62),
+            Vec2::new(r * 0.82, r * 0.35),
+            Vec2::new(r * 0.45, r * 0.12),
+            Vec2::new(0.0, r * 0.1),
+        ],
+        14,
+        PINE * 0.85,
+        0.0,
+    );
+}
+
+/// A pewter tankard with its handle toward +X, standing on y = 0.
+pub fn tankard(k: &mut Kit) {
+    let pewter = Vec3::new(0.62, 0.62, 0.6);
+    let m = k.get(Part::Iron);
+    m.lathe(
+        Vec3::ZERO,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.045, 0.0),
+            Vec2::new(0.044, 0.006),
+            Vec2::new(0.04, 0.13),
+            Vec2::new(0.043, 0.14),
+            Vec2::new(0.036, 0.14),
+            Vec2::new(0.034, 0.02),
+            Vec2::new(0.0, 0.02),
+        ],
+        14,
+        pewter,
+        0.0,
+    );
+    m.cbox(
+        Vec3::new(0.06, 0.075, 0.0),
+        [Vec3::Y, Vec3::X, Vec3::Z],
+        Vec3::new(0.045, 0.008, 0.009),
+        0.003,
+        pewter * 0.9,
+        0,
+    );
+    for y in [0.115f32, 0.035] {
+        m.cbox(
+            Vec3::new(0.05, y, 0.0),
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            Vec3::new(0.014, 0.007, 0.009),
+            0.003,
+            pewter * 0.9,
+            0,
+        );
+    }
+}
+
 /// A straw tick (mattress) lying on y = 0 over x in ±`w`/2 and z = 0..`len`, `t` thick:
 /// soft-cornered and lumpy.
 pub fn straw_tick(k: &mut Kit, w: f32, len: f32, t: f32, seed: u64) {
@@ -528,6 +652,10 @@ mod tests {
         });
         boots(&mut k, true, 7);
         bucket(&mut k, 0.15, 0.3, 8);
+        peg_rail(&mut k, 2.0, 1.6, 0.4);
+        log_pile(&mut k, 1.0, 0.9, 0.4, 10);
+        bowl(&mut k, 0.08);
+        tankard(&mut k);
         joists(&mut k, 4.0, 3.0, 0.6, 0.16, 9);
         for (_, mesh) in k.finish() {
             for v in &mesh.vertices {

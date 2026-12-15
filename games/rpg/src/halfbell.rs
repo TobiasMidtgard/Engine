@@ -740,18 +740,6 @@ fn common_room(b: &mut Builder, flue: DVec3) {
             rent: BED_RENT,
             inn: "halfbell",
         });
-        b.deco(
-            "halfbell blanket",
-            [x - 0.43, 0.3, z0],
-            [x + 0.43, MATTRESS, z1 - 0.35],
-            StandardMaterial::hex(if k == 1 { 0x3e5a4a } else { 0x6a4a2a }).with_roughness(0.95),
-        );
-        b.deco(
-            "halfbell bolster",
-            [x - 0.4, 0.3, z1 - 0.35],
-            [x + 0.4, MATTRESS + 0.08, z1 - 0.05],
-            StandardMaterial::hex(0xd8d0bc).with_roughness(0.95),
-        );
         b.spot(
             &format!("halfbell bed {}", k + 1),
             [x, 0.0, (z0 + z1) * 0.5],
@@ -776,6 +764,175 @@ fn common_room(b: &mut Builder, flue: DVec3) {
             LitHours::always(),
         );
     }
+    common_dressing(b);
+}
+
+/// The common room's lining and things: limewash over the walls (the hearth's stone breast
+/// left bare), board wainscot round the room, a straw tick, bolster and blanket on each
+/// rented bed, travellers' boots at their feet, a peg rail by the door with cloaks and a hat,
+/// split logs stacked by the hearth with a bucket, bowls and tankards down the long table.
+fn common_dressing(b: &mut Builder) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit::{self as rk, WOOLS};
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let t = HOUSE_T as f32 * 0.5;
+    let (x0, x1) = (HOUSE_X.0 as f32 + t, HOUSE_X.1 as f32 - t);
+    let (z0, z1) = (HOUSE_Z.0 as f32 + t, HOUSE_Z.1 as f32 - t);
+    let h = HOUSE_H as f32 - 0.05;
+    let (inset, wain) = (0.015, 0.95);
+    let mut k = Kit::new();
+    // The west wall, from the north end south: the windows and the door.
+    let west = |z: f32| z1 - z;
+    let hole = |o: [f64; 4]| {
+        let (a, b2) = (west(o[0] as f32), west(o[1] as f32));
+        [a.min(b2), a.max(b2), o[2] as f32, o[3] as f32]
+    };
+    let west_holes = [
+        hole(HOUSE_DOOR),
+        hole(HOUSE_WINDOWS[0]),
+        hole(HOUSE_WINDOWS[1]),
+    ];
+    let door = west_holes[0];
+    k.place(ob::at(Vec3::new(x0 + inset, 0.0, z1), FRAC_PI_2), |k| {
+        rk::limewash(k, z1 - z0, h, &west_holes, 0xc0aa_0001);
+    });
+    for (a, b2) in [(0.0, door[0]), (door[1], z1 - z0)] {
+        k.place(
+            ob::at(Vec3::new(x0 + inset + 0.005, 0.0, z1 - a), FRAC_PI_2),
+            |k| {
+                rk::wainscot(k, b2 - a, wain, 0xc0aa_0002 ^ a.to_bits() as u64);
+            },
+        );
+    }
+    // The pegs between the door and the north window.
+    let rail = (hole(HOUSE_WINDOWS[1])[1] + 0.25, door[0] - 0.25);
+    k.place(
+        ob::at(Vec3::new(x0 + inset + 0.002, 0.0, z1 - rail.0), FRAC_PI_2),
+        |k| {
+            let pegs = rk::peg_rail(k, rail.1 - rail.0, 1.62, 0.42);
+            for (i, &px) in pegs.iter().enumerate() {
+                let at = Vec3::new(px, 1.62, 0.12);
+                match i % 3 {
+                    0 => k.place(ob::at(at, 0.0), |k| {
+                        rk::cloak(
+                            k,
+                            0.95,
+                            0.45,
+                            WOOLS[(i + 1) % WOOLS.len()] * 0.85,
+                            0xc0aa_0010 + i as u64,
+                        );
+                    }),
+                    1 => k.place(ob::at(at + Vec3::Z * -0.02, 0.0), |k| {
+                        rk::hat(k, 0.18, WOOLS[1] * 0.6);
+                    }),
+                    _ => {}
+                }
+            }
+        },
+    );
+    // The back wall, from the south end north: the hearth's breast left in stone.
+    let breast = (FLUE_XZ[1] as f32 - 1.12, FLUE_XZ[1] as f32 + 1.12);
+    let back = [breast.0 - z0, breast.1 - z0];
+    k.place(ob::at(Vec3::new(x1 - inset, 0.0, z0), -FRAC_PI_2), |k| {
+        rk::limewash(
+            k,
+            z1 - z0,
+            h,
+            &[[back[0], back[1], 0.0, h + 1.0]],
+            0xc0aa_0003,
+        );
+    });
+    for (a, b2) in [(0.0, back[0]), (back[1], z1 - z0)] {
+        k.place(
+            ob::at(Vec3::new(x1 - inset - 0.005, 0.0, z0 + a), -FRAC_PI_2),
+            |k| {
+                rk::wainscot(k, b2 - a, wain, 0xc0aa_0004 ^ a.to_bits() as u64);
+            },
+        );
+    }
+    // Logs stacked north of the hearth, a bucket by them.
+    k.place(
+        ob::at(Vec3::new(x1 - 0.03, 0.0, breast.1 + 0.15), -FRAC_PI_2),
+        |k| rk::log_pile(k, 1.1, 0.85, 0.42, 0xc0aa_0005),
+    );
+    k.place(
+        ob::at(Vec3::new(x1 - 0.75, 0.0, breast.1 + 0.4), 0.7),
+        |k| {
+            rk::bucket(k, 0.15, 0.3, 0xc0aa_0006);
+        },
+    );
+    // The ends.
+    k.place(ob::at(Vec3::new(x0, 0.0, z0 + inset), 0.0), |k| {
+        rk::limewash(k, x1 - x0, h, &[], 0xc0aa_0007);
+    });
+    k.place(ob::at(Vec3::new(x0, 0.0, z0 + inset + 0.005), 0.0), |k| {
+        rk::wainscot(k, x1 - x0, wain, 0xc0aa_0008);
+    });
+    k.place(ob::at(Vec3::new(x1, 0.0, z1 - inset), PI), |k| {
+        rk::limewash(k, x1 - x0, h, &[], 0xc0aa_0009);
+    });
+    k.place(ob::at(Vec3::new(x1, 0.0, z1 - inset - 0.005), PI), |k| {
+        rk::wainscot(k, x1 - x0, wain, 0xc0aa_000a);
+    });
+    // The rented beds, heads to the north wall.
+    let top = MATTRESS as f32;
+    for (i, x) in [9.6f32, 11.0, 12.4].into_iter().enumerate() {
+        let seed = 0xc0aa_0100 + i as u64 * 16;
+        let head = z1;
+        k.place(ob::at(Vec3::new(x, 0.3, head - 0.04), PI), |k| {
+            rk::straw_tick(k, 0.84, 1.92, top - 0.3, seed);
+        });
+        k.place(ob::at(Vec3::new(x, top - 0.03, head - 0.2), PI), |k| {
+            rk::bolster(k, 0.74, 0.07);
+        });
+        k.place(ob::at(Vec3::new(x, top + 0.03, head - 0.4), PI), |k| {
+            rk::blanket(k, 0.88, 1.56, 0.24, WOOLS[[3, 4, 2][i]], seed);
+        });
+        if i != 1 {
+            k.place(
+                ob::at(
+                    Vec3::new(x + 0.1, 0.0, head - 2.2),
+                    PI + 0.3 * i as f32 - 0.3,
+                ),
+                |k| {
+                    rk::boots(k, i == 2, seed);
+                },
+            );
+        }
+    }
+    // Down the long table: a bowl and a tankard at each place.
+    let (tx, ty) = (9.0f32, 0.78f32);
+    for side in [-1.0f32, 1.0] {
+        for j in 0..4 {
+            let z = -5.6 + 0.9 + 1.5 * j as f32 + 0.1 * side;
+            if (side > 0.0 && j == 1) || (side < 0.0 && j == 3) {
+                continue;
+            }
+            k.place(ob::at(Vec3::new(tx + side * 0.24, ty, z), 0.0), |k| {
+                rk::bowl(k, 0.08)
+            });
+            k.place(
+                ob::at(
+                    Vec3::new(tx + side * 0.2, ty, z + 0.22),
+                    side * 1.2 + j as f32,
+                ),
+                rk::tankard,
+            );
+        }
+    }
+    b.c.spawn((
+        Name::new("halfbell common dressing"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// The stable along the north wall: open to the yard behind a row of posts, a lean-to roof,
