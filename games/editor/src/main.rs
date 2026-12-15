@@ -323,6 +323,8 @@ fn main() {
             Some("bones_before") => scripts::bones_shots(dir, true),
             Some("sick") => scripts::sick_shots(dir, false),
             Some("sick_before") => scripts::sick_shots(dir, true),
+            Some("wounds") => scripts::wounds_shots(dir, false),
+            Some("wounds_before") => scripts::wounds_shots(dir, true),
             Some("case_before") => scripts::case_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),

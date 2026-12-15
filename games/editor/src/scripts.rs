@@ -69,6 +69,8 @@ use crate::undo::Command;
 
 mod rounds_46_55;
 pub use rounds_46_55::*;
+mod rounds_64_73;
+pub use rounds_64_73::*;
 
 /// Scripting in the editor: scripts held still outside Play.
 pub struct ScriptsTabPlugin;

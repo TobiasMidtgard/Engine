@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 17] = [
+    let sections: [Section; 18] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2815,6 +2815,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         fish_panel,
         bones_panel,
         sick_panel,
+        wounds_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -10729,6 +10730,494 @@ fn bones_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
             }
         }
     });
+}
+
+/// The state colour of a wound (unhurt, scratch, injured, crippled, severed).
+fn wound_colour(state: &str) -> Color32 {
+    match state {
+        "scratch" => Color32::from_rgb(0xd8, 0xc2, 0x5a),
+        "injured" => Color32::from_rgb(0xe8, 0x8c, 0x3c),
+        "crippled" => Color32::from_rgb(0xd8, 0x3c, 0x3c),
+        "severed" => Color32::from_rgb(0x12, 0x0c, 0x0c),
+        _ => Color32::from_rgb(0x30, 0x33, 0x36),
+    }
+}
+
+/// A body seen from the front, each of the RPG's sixteen parts coloured by its wound (the
+/// figure's left on the viewer's right), a drop by a part that bleeds, a bar by a locked joint.
+fn wound_body(ui: &mut egui::Ui, hurts: &[engine_script::wounds::Hurt], name: &str, h: f32) {
+    let u = h / 16.0;
+    let w = (6.4 * u).max(78.0);
+    let (r, _) = ui.allocate_exact_size(Vec2::new(w, h + 16.0), Sense::hover());
+    let painter = ui.painter_at(r);
+    let cx = r.center().x;
+    let top = r.top();
+    let at = |x0: f32, y0: f32, x1: f32, y1: f32| {
+        Rect::from_min_max(
+            Pos2::new(cx + x0 * u, top + y0 * u),
+            Pos2::new(cx + x1 * u, top + y1 * u),
+        )
+    };
+    let find = |zone: &str| hurts.iter().find(|x| x.zone == zone);
+    let edge = Color32::from_rgb(0x6a, 0x6e, 0x72);
+    let part = |zone: &str, rect: Rect| {
+        let hurt = find(zone);
+        let state = hurt.map_or("", |x| x.state.as_str());
+        painter.rect_filled(rect, 0.35 * u, wound_colour(state));
+        let stroke = if state == "severed" {
+            Stroke::new(1.5, Color32::from_rgb(0xd8, 0x3c, 0x3c))
+        } else {
+            Stroke::new(1.0, edge)
+        };
+        painter.rect_stroke(rect, 0.35 * u, stroke, StrokeKind::Inside);
+        if let Some(x) = hurt {
+            if x.bleeding && !x.dressed {
+                painter.circle_filled(
+                    Pos2::new(rect.center().x, rect.bottom() + 0.35 * u),
+                    0.28 * u,
+                    Color32::from_rgb(0xff, 0x40, 0x40),
+                );
+            }
+            if x.locked {
+                painter.line_segment(
+                    [rect.left_center(), rect.right_center()],
+                    Stroke::new(3.0, Color32::WHITE),
+                );
+            }
+        }
+    };
+    // The figure's right is on the viewer's left.
+    part("neck", at(-0.35, 2.05, 0.35, 2.75));
+    part("chest", at(-1.3, 2.75, 1.3, 5.4));
+    part("belly", at(-1.1, 5.45, 1.1, 7.6));
+    for (side, s) in [("right", -1.0f32), ("left", 1.0f32)] {
+        let x = |a: f32, b: f32| if s < 0.0 { (-b, -a) } else { (a, b) };
+        let (a, b) = x(1.4, 2.1);
+        part(&format!("{side} upper arm"), at(a, 2.8, b, 5.0));
+        let (a, b) = x(1.55, 2.3);
+        part(&format!("{side} forearm"), at(a, 5.1, b, 7.3));
+        let (a, b) = x(1.6, 2.45);
+        part(&format!("{side} hand"), at(a, 7.4, b, 8.3));
+        let (a, b) = x(0.1, 1.1);
+        part(&format!("{side} thigh"), at(a, 7.7, b, 10.1));
+        let (a, b) = x(0.15, 1.05);
+        part(&format!("{side} knee"), at(a, 10.2, b, 11.4));
+        let (a, b) = x(0.25, 0.95);
+        part(&format!("{side} shin"), at(a, 11.5, b, 14.8));
+    }
+    let head = find("head");
+    let hs = head.map_or("", |x| x.state.as_str());
+    let c = Pos2::new(cx, top + 1.1 * u);
+    painter.circle_filled(c, 0.9 * u, wound_colour(hs));
+    painter.circle_stroke(c, 0.9 * u, Stroke::new(1.0, edge));
+    painter.text(
+        Pos2::new(cx, r.bottom() - 7.0),
+        Align2::CENTER_CENTER,
+        name,
+        egui::FontId::proportional(11.5),
+        theme::TEXT_DIM,
+    );
+}
+
+/// Wounds before the reeve, wear at the anvil (Round 64, wounds.rs): the healer's look at the
+/// player's wounds on a body, each fray (who struck first, what each took, the court's
+/// judgement, held till out of danger), and the smith's book.
+fn wounds_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::case::hour_words;
+    use engine_script::wounds::{Wounds, days_words, hurts_words};
+    let Some(s) = world.get_resource::<Wounds>().cloned() else {
+        return;
+    };
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|w| w.wounds.clone())
+        .unwrap_or_default();
+    if defs.is_empty()
+        || (s.look.is_none() && s.frays.is_empty() && s.anvil.is_none() && s.mends.is_empty())
+    {
+        return;
+    }
+    let now = engine_script::quest_world::game_hours(world);
+    ui.add_space(8.0);
+    let top = ui
+        .vertical(|ui| heading(ui, "Wounds and the anvil"))
+        .response;
+    if tab.scroll_to.as_deref() == Some("wounds") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let blood = Color32::from_rgb(0xd8, 0x4a, 0x4a);
+    let when = |h: f64| {
+        let d = (now / 24.0).floor() - (h / 24.0).floor();
+        let day = match d as i64 {
+            i64::MIN..=0 => String::new(),
+            1 => "yesterday ".to_string(),
+            n => format!("{n} days ago "),
+        };
+        format!("{day}{}", hour_words(h.rem_euclid(24.0)))
+    };
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let key = |ui: &mut egui::Ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (st, word) in [
+                ("scratch", "scratch"),
+                ("injured", "injured"),
+                ("crippled", "crippled"),
+                ("severed", "cut off"),
+            ] {
+                ui.label(RichText::new("\u{25a0}").color(if st == "severed" {
+                    blood
+                } else {
+                    wound_colour(st)
+                }));
+                ui.label(RichText::new(word).size(11.0).color(theme::TEXT_DIM));
+            }
+            ui.label(RichText::new("\u{25cf} bleeding").size(11.0).color(blood));
+        });
+    };
+    // The healer's look.
+    if let Some(l) = s.look.as_ref() {
+        frame(
+            Color32::from_rgb(0x12, 0x18, 0x12),
+            Color32::from_rgb(0x5a, 0x7a, 0x48),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("{} looked at your wounds", l.healer))
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                ui.label(RichText::new(when(l.h)).size(11.5).color(WHEN));
+            });
+            ui.horizontal(|ui| {
+                wound_body(ui, &l.hurts, "you", 220.0);
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width());
+                    if l.hurts.is_empty() {
+                        ui.label(RichText::new("Nothing open.").color(theme::TEXT_DIM));
+                    }
+                    for x in &l.hurts {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            ui.label(RichText::new("\u{25a0}").color(wound_colour(&x.state)));
+                            ui.label(RichText::new(&x.zone).strong().color(ink));
+                            let how = if x.how.is_empty() { "wound" } else { &x.how };
+                            ui.label(
+                                RichText::new(format!("{} {how}", x.state))
+                                    .size(11.5)
+                                    .color(wound_colour(&x.state)),
+                            );
+                            if !x.by.is_empty() {
+                                ui.label(
+                                    RichText::new(format!("from {}", x.by))
+                                        .size(11.5)
+                                        .color(theme::TEXT_DIM),
+                                );
+                            }
+                            if x.bleeding && !x.dressed {
+                                ui.label(RichText::new("bleeding").size(11.5).color(blood));
+                            } else if x.dressed {
+                                ui.label(RichText::new("bound").size(11.5).color(SPOT_COOL));
+                            }
+                        });
+                    }
+                    ui.add_space(4.0);
+                    let mut terms = Vec::new();
+                    if l.price > 0 {
+                        terms.push(format!("close {} chits", l.price));
+                    }
+                    if l.hurts.iter().any(|x| x.bleeding && !x.dressed) {
+                        terms.push(format!("bind {}", defs.bind()));
+                    }
+                    if l.scars > 0 {
+                        terms.push(format!(
+                            "scars {} \u{00d7} {}",
+                            l.scars,
+                            engine_script::wounds::SCAR_CHITS
+                        ));
+                    }
+                    terms.push(format!("has {}", l.have));
+                    ui.label(RichText::new(terms.join(" \u{00b7} ")).color(theme::TEXT_DIM));
+                    key(ui);
+                });
+            });
+        });
+        ui.add_space(6.0);
+    }
+    // The frays, newest first.
+    let shown: Vec<_> = s
+        .frays
+        .iter()
+        .rev()
+        .filter(|f| f.closed && f.wounded() && !f.died)
+        .take(2)
+        .cloned()
+        .collect();
+    for f in shown {
+        frame(
+            Color32::from_rgb(0x1a, 0x12, 0x10),
+            Color32::from_rgb(0x8a, 0x48, 0x3c),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("A fray with {}", f.other))
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                ui.label(RichText::new(when(f.from_h)).size(11.5).color(WHEN));
+                let first = if f.me_first() {
+                    "you struck first".to_string()
+                } else {
+                    format!("{} struck first", f.other)
+                };
+                ui.label(
+                    RichText::new(format!("\u{00b7} {first}"))
+                        .strong()
+                        .color(blood),
+                );
+                ui.label(
+                    RichText::new(format!("\u{00b7} blows {} / {}", f.blows_me, f.blows_them))
+                        .color(theme::TEXT_DIM),
+                );
+            });
+            ui.horizontal(|ui| {
+                wound_body(ui, &f.on_me, "you", 170.0);
+                wound_body(ui, &f.on_them, &f.other, 170.0);
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width());
+                    let took = |hurts: &[engine_script::wounds::Hurt]| {
+                        if hurts.is_empty() {
+                            "nothing".to_string()
+                        } else {
+                            hurts_words(hurts, "the").to_lowercase()
+                        }
+                    };
+                    ui.label(RichText::new(format!("You took {}.", took(&f.on_me))).color(ink));
+                    ui.label(
+                        RichText::new(format!("{} took {}.", f.other, took(&f.on_them))).color(ink),
+                    );
+                    if f.harder() {
+                        ui.label(
+                            RichText::new("struck back harder than they were struck (1287)")
+                                .italics()
+                                .color(WHEN),
+                        );
+                    }
+                    let (t, col) = if f.dropped {
+                        ("let lie: you didn't come".to_string(), theme::TEXT_DIM)
+                    } else if f.heard {
+                        ("heard at the noon court".to_string(), ODDS_GOOD)
+                    } else if f.complaint == engine_script::case::PLAYER {
+                        (
+                            format!("you went to the reeve: court {}", when(f.court_h)),
+                            WHEN,
+                        )
+                    } else if !f.complaint.is_empty() {
+                        (
+                            format!("{} went to the reeve: court {}", f.other, when(f.court_h)),
+                            WHEN,
+                        )
+                    } else if f.let_lie {
+                        (format!("{} let it lie", f.other), theme::TEXT_DIM)
+                    } else {
+                        ("not taken to the reeve".to_string(), theme::TEXT_DIM)
+                    };
+                    ui.label(RichText::new(t).strong().color(col));
+                    if let Some(h) = f.them_healed_h {
+                        ui.label(
+                            RichText::new(format!("{} closed by the healer {}", f.other, when(h)))
+                                .size(11.5)
+                                .color(SPOT_COOL),
+                        );
+                    }
+                });
+            });
+            if let Some(j) = f.judgement.as_ref() {
+                ui.separator();
+                let line = |ui: &mut egui::Ui,
+                            who: &str,
+                            bot: u64,
+                            leech: u64,
+                            days: u64,
+                            wage: u64,
+                            col: Color32| {
+                    if bot + leech + wage == 0 {
+                        return;
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(RichText::new(who).strong().color(col));
+                        ui.label(
+                            RichText::new(format!(
+                                "bot {bot} \u{00b7} healer {leech}{} = {}",
+                                days_words(days, wage).replace(", ", " \u{00b7} "),
+                                bot + leech + wage
+                            ))
+                            .color(ink),
+                        );
+                    });
+                };
+                line(
+                    ui,
+                    &format!("{} pays you", f.other),
+                    j.bot_to_me,
+                    j.leech_to_me,
+                    j.days_to_me,
+                    j.wage_to_me,
+                    ODDS_GOOD,
+                );
+                line(
+                    ui,
+                    &format!("You pay {}", f.other),
+                    j.bot_from_me,
+                    j.leech_from_me,
+                    j.days_from_me,
+                    j.wage_from_me,
+                    ODDS_BAD,
+                );
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    let mut bits = Vec::new();
+                    if j.mercy_them > 0 {
+                        bits.push(format!("{} in mercy {}", f.other, j.mercy_them));
+                    }
+                    if j.mercy_me > 0 {
+                        bits.push(format!("you in mercy {}", j.mercy_me));
+                    }
+                    if j.got > 0 {
+                        bits.push(format!("you got {}", j.got));
+                    }
+                    if j.paid > 0 {
+                        bits.push(format!("you paid {}", j.paid));
+                    }
+                    if j.owed > 0 && !j.settled {
+                        bits.push(format!("{} owed", j.owed));
+                    }
+                    ui.label(RichText::new(bits.join(" \u{00b7} ")).color(theme::TEXT_DIM));
+                });
+                if f.held || f.pledge > 0 {
+                    let who = if f.held {
+                        format!("{} held", f.other)
+                    } else {
+                        format!("your pledge of {}", f.pledge)
+                    };
+                    let (t, col) = match f.out_h {
+                        Some(h) => (format!("{who}: sworn out of danger {}", when(h)), ODDS_GOOD),
+                        None if f.out_court_h > 0.0 => (
+                            format!("{who}: to be sworn out of danger {}", when(f.out_court_h)),
+                            WHEN,
+                        ),
+                        None => (format!("{who} till the wounded is out of danger"), blood),
+                    };
+                    ui.label(RichText::new(t).strong().color(col));
+                }
+            }
+        });
+        ui.add_space(6.0);
+    }
+    // The smith.
+    if s.anvil.is_some() || !s.mends.is_empty() {
+        let smith = defs
+            .smiths
+            .first()
+            .map(|x| x.who.clone())
+            .unwrap_or_default();
+        frame(
+            Color32::from_rgb(0x16, 0x14, 0x12),
+            Color32::from_rgb(0x8a, 0x78, 0x5a),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(format!("{smith}'s book"))
+                        .strong()
+                        .size(15.0)
+                        .color(SPEAKER),
+                );
+                let n = s.mends.len();
+                ui.label(RichText::new(format!("{n} mended",)).color(theme::TEXT_DIM));
+                if !s.broke.is_empty() {
+                    ui.label(
+                        RichText::new(format!("\u{00b7} {} broken", s.broke.len())).color(blood),
+                    );
+                }
+            });
+            ui.label(
+                RichText::new("A tenth of its worth to make it whole, broken or battered.")
+                    .italics()
+                    .color(theme::TEXT_DIM),
+            );
+            if let Some(a) = s.anvil.as_ref() {
+                for x in &a.worn {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        let (r, _) = ui.allocate_exact_size(Vec2::new(90.0, 10.0), Sense::hover());
+                        let p = ui.painter();
+                        p.rect_filled(r, 3.0, Color32::from_rgb(0x2a, 0x2a, 0x2a));
+                        let c = x.condition.clamp(0.0, 1.0) as f32;
+                        let col = if c <= 0.0 {
+                            blood
+                        } else if c < 0.5 {
+                            WHEN
+                        } else {
+                            ODDS_GOOD
+                        };
+                        let mut fill = r;
+                        fill.set_width((r.width() * c).max(2.0));
+                        p.rect_filled(fill, 3.0, col);
+                        ui.label(RichText::new(&x.name).strong().color(ink));
+                        let word = if x.broke() {
+                            "broken".to_string()
+                        } else {
+                            x.word.to_lowercase()
+                        };
+                        ui.label(
+                            RichText::new(format!("{word} \u{00b7} {} chits", x.price))
+                                .size(11.5)
+                                .color(col),
+                        );
+                    });
+                }
+                if a.worn.is_empty() {
+                    ui.label(RichText::new("Nothing wants the hammer.").color(theme::TEXT_DIM));
+                }
+            }
+            if !s.mends.is_empty() {
+                ui.separator();
+                for m in s.mends.iter().rev().take(5) {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(RichText::new(when(m.h)).size(11.5).color(WHEN));
+                        ui.label(RichText::new(&m.name).strong().color(ink));
+                        let was = if m.before <= 0.0 {
+                            "was broken".to_string()
+                        } else {
+                            format!("was at {}%", (m.before * 100.0).round())
+                        };
+                        ui.label(
+                            RichText::new(format!("{was}, made whole \u{00b7} {} chits", m.price))
+                                .color(ODDS_GOOD),
+                        );
+                    });
+                }
+            }
+        });
+    }
 }
 
 /// The healer's book (what they found, the cures and their terms, what the player caught) and
