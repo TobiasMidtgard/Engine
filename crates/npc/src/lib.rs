@@ -86,6 +86,7 @@ pub mod sounder;
 pub mod squad;
 pub mod stalk;
 pub mod stocks;
+pub mod storm;
 pub mod street;
 pub mod tactics;
 pub mod tavern;
@@ -217,6 +218,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<snow::Snow>()
             .init_resource::<service::Service>()
             .init_resource::<raising::Raising>()
+            .init_resource::<storm::Storm>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()

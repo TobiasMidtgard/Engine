@@ -261,6 +261,12 @@ pub enum BarkLine {
     Topped,
     /// Standing about the new frame after: "Good straight timbers, those."
     Timbers,
+    /// Outside the door looking up as a storm brews: "Here it comes. Look at that sky."
+    StormComing,
+    /// Calling the children in before a storm: "Inside, now! All of you!"
+    InsideNow,
+    /// Looking out after a storm has blown over: "Some blow, that."
+    SomeBlow,
 }
 
 impl BarkLine {
@@ -384,6 +390,9 @@ impl BarkLine {
             BarkLine::LetsRaise => "lets_raise",
             BarkLine::Topped => "topped",
             BarkLine::Timbers => "timbers",
+            BarkLine::StormComing => "storm_coming",
+            BarkLine::InsideNow => "inside_now",
+            BarkLine::SomeBlow => "some_blow",
         }
     }
 }
@@ -889,6 +898,26 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "They'll have it roofed before the rains.",
             "Fine work. Who's next for a house, then?",
             "I remember when we raised mine. Wetter day than this.",
+        ],
+        StormComing => &[
+            "Here it comes. Look at that sky.",
+            "That's a black one, coming off the water.",
+            "Smell that? She'll break within the hour.",
+            "Get the shutters to. It's going to blow.",
+            "Wind's backed. We're in for it now.",
+        ],
+        InsideNow => &[
+            "Inside, now! All of you!",
+            "In you come! Leave it, there's a storm coming!",
+            "Home, the lot of you! Quick!",
+            "Don't make me call you twice! In!",
+        ],
+        SomeBlow => &[
+            "Some blow, that.",
+            "Well, the roof's still on.",
+            "That cleared the air.",
+            "Worse at sea, I'd wager. Poor souls.",
+            "Thought the chimney was coming down.",
         ],
         AfterChurch => &[
             "A fine sermon today.",

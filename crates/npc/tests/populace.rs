@@ -1747,6 +1747,99 @@ fn on_a_fair_working_morning_the_neighbours_raise_a_house_frame_on_the_plot() {
     assert_eq!(through, None, "walked through a piece");
 }
 
+#[test]
+fn as_a_storm_brews_the_town_sheets_its_woodpiles_and_stalls_and_calls_the_children_in() {
+    use engine_npc::storm::{Job, Storm};
+    // Market morning, a few strolling the yard.
+    let (mut app, folk) = lagoon_with(9.9, 1.0, 4);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world
+        .resource_mut::<engine_npc::chores::Chores>()
+        .in_100 = Some(0);
+    seconds(&mut app, 30.0);
+    // A child of the west raft out at the far end of the town.
+    let kid = folk.iter().copied().find(|&e| {
+        let r = app.world.get::<Resident>(e).unwrap();
+        engine_npc::play::child(r) && r.home.contains("w1")
+    });
+    if let Some(k) = kid {
+        town::put(&mut app, k, DVec3::new(20.0, 0.6, 2.5));
+    }
+    let blow = |app: &mut App, storm: f32, wind: f32| {
+        let mut w = app.world.resource_mut::<engine_world::WeatherState>();
+        w.storm = storm;
+        w.wind = Vec3::new(wind, 0.0, 0.0);
+    };
+    blow(&mut app, 0.7, 14.0);
+    let (mut covers, mut tarps, mut lookouts, mut lowest) = (0usize, 0usize, 0usize, f64::MAX);
+    let mut through = None;
+    let mut kid_called = false;
+    for _ in 0..(4 * 70) {
+        seconds(&mut app, 0.25);
+        through = through.or(inside_a_piece(&app, &folk));
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+        let st = app.world.resource::<Storm>();
+        covers = covers.max(
+            st.tasks
+                .iter()
+                .filter(|t| matches!(t.job, Job::Cover { .. }))
+                .count(),
+        );
+        tarps = tarps.max(
+            st.tasks
+                .iter()
+                .filter(|t| matches!(t.job, Job::Tarp { .. }))
+                .count(),
+        );
+        kid_called |= kid.is_some_and(|k| {
+            st.tasks
+                .iter()
+                .any(|t| t.who == k && matches!(t.job, Job::Home { .. }))
+        });
+        lookouts = lookouts.max(
+            folk.iter()
+                .filter(|&&e| {
+                    app.world
+                        .get::<engine_world::animation::AnimationParams>(e)
+                        .is_some_and(|a| a.get("lookout") == 1.0)
+                })
+                .count(),
+        );
+    }
+    let st = app.world.resource::<Storm>();
+    let (piles, stalls) = (st.piles.len(), st.stalls.len());
+    eprintln!(
+        "covers {covers}, tarps {tarps}, piles {piles}, stalls {stalls}, lookouts {lookouts}, kid {kid:?} called {kid_called}, left {:?}",
+        st.tasks
+    );
+    assert_eq!(told(&app, "storm_coming").len(), 1);
+    assert!(piles >= 2, "woodpiles sheeted: {piles} of {covers}");
+    assert!(stalls >= 1, "stalls' goods sheeted: {stalls} of {tarps}");
+    assert!(lookouts >= 1, "someone at a door looking at the sky");
+    assert!(kid.is_none() || kid_called, "the child sent home");
+    // It blows over: the sheets come off once it has cleared.
+    blow(&mut app, 0.0, 2.0);
+    for _ in 0..(4 * 150) {
+        seconds(&mut app, 0.25);
+        through = through.or(inside_a_piece(&app, &folk));
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+    }
+    let st = app.world.resource::<Storm>();
+    eprintln!(
+        "after: piles {}, stalls {}",
+        st.piles.len(),
+        st.stalls.len()
+    );
+    assert_eq!(told(&app, "storm_over").len(), 1);
+    assert!(st.piles.len() < piles, "sheets off the woodpiles");
+    assert_eq!(through, None, "walked through a piece");
+    assert!(lowest > DECK - 0.3, "in the water: {lowest}");
+}
+
 fn r_now(app: &App) -> f64 {
     app.world.resource::<Time>().elapsed_secs_f64()
 }
