@@ -213,6 +213,16 @@ impl Street {
             .find(|p| p.kind == kind && p.home.as_deref() == Some(home))
     }
 
+    /// Whether a piece stands within `clear` of `p` (flat meters from its footprint).
+    pub fn near(&self, p: DVec3, clear: f64) -> bool {
+        self.pieces.iter().any(|piece| {
+            let d = p - piece.at;
+            let x = d.dot(piece.side()).abs() - piece.half.x;
+            let z = d.dot(piece.front()).abs() - piece.half.y;
+            x.max(0.0).hypot(z.max(0.0)) < clear && (d.y).abs() < 2.0
+        })
+    }
+
     /// Each household's bench seats.
     pub fn bench_seats(&self) -> std::collections::HashMap<String, Vec<(DVec3, DVec3)>> {
         self.pieces

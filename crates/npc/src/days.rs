@@ -874,6 +874,9 @@ impl Hold {
     }
 }
 
+/// A woodpile, its block and the chopper keep this clear of the street's furniture (m).
+const PILE_CLEAR_M: f64 = 0.6;
+
 /// The action a resident plays at a spot: the spot's own, else its kind's (a bed is slept in,
 /// a chair sat on); the animation module plays the param of that name. Empty: it stands.
 pub fn spot_action(s: &UseSpot) -> &str {
@@ -3963,7 +3966,7 @@ pub(crate) fn live_days(
                                     stand + out * 0.5,
                                 ]
                                 .into_iter()
-                                .all(&mut open)
+                                .all(|q| open(q) && !law.street.near(q, PILE_CLEAR_M))
                             });
                             crate::chores::Yard { door, out, pile }
                         });

@@ -11,9 +11,12 @@
 //! * **Where.** The stretch of wall on the door's other side from the woodpile (and not where
 //!   a shop's board stands), from [`WASH_FROM_M`] along it for [`WASH_W_M`], [`WASH_LOW_M`] to
 //!   [`WASH_HIGH_M`] high, with room to stand before it (from the planner).
-//! * **Animation.** Triggers `set_down_bucket` (out with the bucket), `dip_brush` (stooping to
-//!   the bucket), `take_up_bucket` (done); param `limewash` (the long brush worked up and down
-//!   the wall), `carry_bucket` (on the way out and in).
+//! * **Animation.** Triggers `set_down_bucket` (out with the bucket, set down at the right
+//!   foot, shown on the ground from [`BUCKET_DOWN_S`]), `dip_brush` or `dip_brush_left` (stooping
+//!   to the bucket on that hand: it stays behind as the worker steps along), `take_up_bucket`
+//!   (done; off the ground at [`BUCKET_UP_S`]); param `limewash` (the long brush worked up and
+//!   down the wall, held on through the dips), `carry_bucket` (on the way out, and in once the
+//!   bucket is up).
 //! * **Talk.** A neighbour passing near may say [`BarkLine::Brightens`].
 //!
 //! Limewash (slaked lime and water, sometimes tallow or pigment) was put on the walls of
@@ -61,6 +64,13 @@ pub const WASH_S: f64 = 480.0;
 pub const DIP_S: [f64; 2] = [11.0, 17.0];
 pub const DIP_TAKES_S: f64 = 2.2;
 pub const SET_S: f64 = 2.0;
+/// The bucket is on the ground this far into setting it down, and off it this far into taking
+/// it up (s): the animation's `BUCKET_DOWN_AT`, `BUCKET_UP_AT`.
+pub const BUCKET_DOWN_S: f64 = 0.8;
+pub const BUCKET_UP_S: f64 = 1.05;
+/// Setting the bucket down or taking it up, it stands at the right foot: this far to the right
+/// and ahead of the worker (m, the animation's `BUCKET_AT`).
+pub const BUCKET_AT_M: [f64; 2] = [0.3, 0.1];
 /// Fresh lime is grey until it dries (s).
 pub const DRY_S: f64 = 900.0;
 /// A neighbour passing this near (m) remarks on it, this many in a hundred.
@@ -132,6 +142,28 @@ impl Wall {
     /// The wall before it (what it faces).
     pub fn face(&self) -> DVec3 {
         -self.out
+    }
+
+    /// The worker's right as it faces the wall.
+    fn right(&self) -> DVec3 {
+        self.face().cross(DVec3::Y)
+    }
+
+    /// The dip toward the bucket, on the hand it is on: the bucket stands back along the wall
+    /// toward the door, the worker's right when the stretch runs on its left (`side` +1).
+    pub fn dip(&self) -> &'static str {
+        if self.side > 0.0 {
+            "dip_brush"
+        } else {
+            "dip_brush_left"
+        }
+    }
+
+    /// Where the worker stands to set the bucket down or take it up (the bucket at its right
+    /// foot, [`BUCKET_AT_M`]).
+    pub fn by_bucket(&self, done: f64) -> DVec3 {
+        let [right, ahead] = BUCKET_AT_M;
+        self.bucket(done) - self.right() * right - self.face() * ahead
     }
 
     /// The points that must be clear to stand along a stretch `len` long.
@@ -344,7 +376,7 @@ impl Limewash {
                         j.stage = Stage::Packing { since: now };
                         self.triggers.push((j.worker, "take_up_bucket"));
                     } else if now >= next_dip {
-                        self.triggers.push((j.worker, "dip_brush"));
+                        self.triggers.push((j.worker, wall.dip()));
                         let n = (now * 10.0) as u64;
                         j.stage = Stage::Washing {
                             dip_until: now + DIP_TAKES_S,
@@ -396,11 +428,17 @@ impl Limewash {
     pub fn goal_of(&self, who: Entity) -> Option<(DVec3, Option<DVec3>, bool)> {
         let j = self.of(who)?;
         let w = self.walls.get(&j.home)?.as_ref()?;
-        let at = w.stand(self.done(&j.home));
+        let done = self.done(&j.home);
+        let at = w.stand(done);
         Some(match j.stage {
             Stage::Going { .. } => (at, None, true),
-            Stage::Packing { .. } => (at, Some(w.face()), true),
-            _ => (at, Some(w.face()), false),
+            Stage::Setting { .. } => (w.by_bucket(done), Some(w.face()), false),
+            Stage::Packing { since } => (
+                w.by_bucket(done),
+                Some(w.face()),
+                self.now - since >= BUCKET_UP_S,
+            ),
+            Stage::Washing { .. } => (at, Some(w.face()), false),
         })
     }
 
@@ -410,9 +448,8 @@ impl Limewash {
         if matches!(j.stage, Stage::Going { .. }) {
             return None;
         }
-        let w = self.walls.get(&j.home)?.as_ref()?;
-        let at = w.stand(self.done(&j.home));
-        (flat(pos, at) < HOLD_M).then_some((at, w.face()))
+        let (at, face, _) = self.goal_of(who)?;
+        (flat(pos, at) < HOLD_M).then_some((at, face?))
     }
 
     /// Draw each wall's fresh lime, and the bucket while one works.
@@ -424,7 +461,13 @@ impl Limewash {
                 let w = w.clone()?;
                 let (done, brushed) = self.washed.get(h).copied().unwrap_or((0.0, 0.0));
                 let bucket = self.jobs.iter().any(|j| {
-                    &j.home == h && !matches!(j.stage, Stage::Going { .. } | Stage::Packing { .. })
+                    &j.home == h
+                        && match j.stage {
+                            Stage::Going { .. } => false,
+                            Stage::Setting { since } => self.now - since >= BUCKET_DOWN_S,
+                            Stage::Washing { .. } => true,
+                            Stage::Packing { since } => self.now - since < BUCKET_UP_S,
+                        }
                 });
                 (done > 0.0 || bucket).then(|| {
                     let wet = self.now - brushed < DRY_S;
@@ -562,7 +605,8 @@ pub(crate) fn limewash_want(
 ) -> Option<Want> {
     let j = l.of(a.me)?;
     let (at, face, carry) = l.goal_of(a.me)?;
-    let brushing = matches!(j.stage, Stage::Washing { dip_until, .. } if l.now >= dip_until);
+    // The brush held on through the dips (the dip layers over it).
+    let brushing = matches!(j.stage, Stage::Washing { .. });
     poses(anim, &[("limewash", brushing), ("carry_bucket", carry)]);
     Some(Want {
         activity: Activity::Chore,
@@ -672,6 +716,31 @@ mod tests {
         assert!(l.triggers.iter().any(|t| t.1 == "take_up_bucket"));
         assert!(l.of(e(1)).is_none(), "in again");
         assert!(l.let_go().contains(&e(1)));
+    }
+
+    #[test]
+    fn the_bucket_stands_at_the_right_foot_and_each_dip_reaches_the_hand_it_is_on() {
+        let w = wall();
+        // Facing the wall (-Z), the right is +X; the stretch runs on along -X for side +1,
+        // so the bucket left behind toward the door is on the right.
+        let right = w.face().cross(DVec3::Y);
+        assert!((right.x - 1.0).abs() < 1e-9, "{right}");
+        assert_eq!(w.dip(), "dip_brush");
+        let b = w.bucket(0.3);
+        let at = w.by_bucket(0.3);
+        let off = b - at;
+        assert!((off.dot(right) - BUCKET_AT_M[0]).abs() < 1e-9);
+        assert!((off.dot(w.face()) - BUCKET_AT_M[1]).abs() < 1e-9);
+        let s = w.stand(0.3) - b;
+        assert!(
+            s.dot(right) < -0.4,
+            "stepped on along past it: bucket on the right"
+        );
+        let other = Wall {
+            side: -1.0,
+            ..wall()
+        };
+        assert_eq!(other.dip(), "dip_brush_left");
     }
 
     #[test]
