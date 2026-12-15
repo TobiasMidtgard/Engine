@@ -644,9 +644,11 @@ pub(crate) fn move_crowds(
                             && mix((a.group, sh.key)) % 100 < crate::busker::STROLLERS_IN_100
                     })
                 {
-                    let u = (mix((me, show.key, "where")) >> 11) as f64 / (1u64 << 53) as f64;
+                    let u = (mix((a.group, a.slot, show.key, "where")) >> 11) as f64
+                        / (1u64 << 53) as f64;
                     let b = ((u * 2.0 - 1.0) * show.spread as f64) as f32;
-                    let r = show.ring_m + 0.7 * ((mix((me, show.key, "far")) % 100) as f64 / 100.0);
+                    let r = show.ring_m
+                        + 0.7 * ((mix((a.group, a.slot, show.key, "far")) % 100) as f64 / 100.0);
                     let f = show.facing;
                     let (sn, cs) = (b.sin() as f64, b.cos() as f64);
                     let d = DVec3::new(f.x * cs - f.z * sn, 0.0, f.x * sn + f.z * cs);

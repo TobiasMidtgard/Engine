@@ -244,6 +244,16 @@ pub struct Show {
 }
 
 impl Show {
+    /// The show's key: where it plays and which set (not the player's entity, whose id moves
+    /// when anything adds a resource).
+    fn key(&self) -> u64 {
+        mix((
+            (self.pitch.at.x * 10.0).round() as i64,
+            (self.pitch.at.z * 10.0).round() as i64,
+            self.set,
+        ))
+    }
+
     fn side(&self) -> DVec3 {
         let f = self.pitch.facing;
         DVec3::new(-f.z, 0.0, f.x)
@@ -422,7 +432,7 @@ impl Busking {
                     _ => return None,
                 };
                 Some(Rapt {
-                    key: mix((s.player, s.set)),
+                    key: s.key(),
                     middle: s.ring_middle(),
                     facing: s.pitch.facing,
                     crowd: s.crowd.iter().map(|w| (w.who, w.child)).collect(),
@@ -453,7 +463,7 @@ impl Busking {
                     spread: wide + 0.3,
                     drawing,
                     bowing: s.bowing(),
-                    key: mix((s.player, s.set)),
+                    key: s.key(),
                 })
             })
             .collect()

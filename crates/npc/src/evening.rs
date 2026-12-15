@@ -49,6 +49,8 @@ pub const SEAT_SIDE_M: f64 = 1.15;
 pub const SEAT_APART_M: f64 = 0.8;
 pub const SEAT_OUT_M: f64 = -0.45;
 pub const STOOL_H: f64 = 0.45;
+/// It sits this long after the stool is set down (s): the carry eased off first.
+pub const SIT_AFTER_S: f64 = 0.35;
 /// The stool's middle this far behind where the sitter stands to sit (m): the animation's
 /// seat (`SEAT_HEIGHT`, `SEAT_BACK`).
 pub const STOOL_BACK_M: f64 = 0.38;
@@ -779,8 +781,10 @@ pub(crate) fn evening_want(
     let sitter = e.sitter(a.me);
     // The stool under its arm on the way to the seat (out of the house, over the way, home).
     let carrying = sitter.is_some_and(|s| s.sat.is_none() && !s.calling);
-    // Sat on its stool (no spot: the pose is held here, as at the water's edge).
-    let sat = action == "sit";
+    // Sat on its stool (no spot: the pose is held here, as at the water's edge), a moment
+    // after the stool is down from under its arm (the animation eases the carry out first).
+    let sat =
+        action == "sit" && sitter.is_none_or(|s| s.sat.is_none_or(|t| e.now - t >= SIT_AFTER_S));
     poses(
         anim.as_deref_mut(),
         &[("carry_stool", carrying), ("sit", sat)],
