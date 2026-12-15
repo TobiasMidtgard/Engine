@@ -829,6 +829,13 @@ fn tell(world: &mut World, good: bool, title: &str, text: &str) {
 /// Someone about by their person record: the body nearest `near` within 14 m (any, when no
 /// people are in the world at all, as in a tour without them).
 fn present(world: &mut World, person: &str, near: DVec3) -> Option<Option<Entity>> {
+    // Without the villagers (`--no-people`, the tours on a small machine) everyone plays.
+    if world
+        .get_resource::<crate::GameArgs>()
+        .is_some_and(|a| a.no_people)
+    {
+        return Some(None);
+    }
     let mut q = world.query::<(Entity, &crate::people::Person, &Transform)>();
     let mut any = false;
     let mut best: Option<(f64, Entity)> = None;
