@@ -140,6 +140,8 @@ var<private> foam_dye: vec3<f32> = vec3<f32>(1.0);
 // in `shade_floating`).
 var<private> frond_lit: f32 = 1.0;
 var<private> frond_tilt: vec2<f32> = vec2<f32>(0.0);
+// Where on the drifting skin this pixel is (`floating_at`'s `p`): the mats' grain rides with them.
+var<private> float_p: vec2<f32> = vec2<f32>(0.0);
 var<private> given_fog_in: vec3<f32> = vec3<f32>(0.0);
 var<private> given_fog_t: vec3<f32> = vec3<f32>(1.0);
 // The bed seen through running water is the stream's own stones (set by fs_flow), the current
@@ -1067,6 +1069,20 @@ const LEAF_ALBEDO: vec3<f32> = vec3<f32>(0.2, 0.11, 0.04);
 const FAR_MOTTLE_FROM: f32 = 0.03;
 const FAR_MOTTLE: f32 = 0.75;
 const FAR_THIN: f32 = 0.85;
+// A mat's grain between its fronds and the air (`mat_grain`): from pixels this size (m) up
+// over to twice it; how far its rafts of fronds go lighter and darker; how much of a loose
+// mat's area the threads and the pinholes of water between them cover (the share of the
+// drawn ones, which stands in for them once they are under a pixel).
+const GRAIN_FROM: f32 = 0.012;
+const GRAIN_TONE: f32 = 0.75;
+const GRAIN_THREADS: f32 = 0.063;
+const GRAIN_PINS: f32 = 0.034;
+// The fronds' waxy glints averaged over a pixel too large to draw them (`shade_floating`):
+// the broad lobe their domed tops make together (a Blinn exponent).
+// and how strong it is. (As strong in all as the drawn glints, it frosted a mat in the sun
+// grey: a pixel's fronds shade one another's glints.)
+const MAT_SHEEN: f32 = 14.0;
+const MAT_SHEEN_SHARE: f32 = 0.018;
 // How far a packed band's edge is torn along the wind into tongues and gaps, m (`floating_at`).
 const MAT_TONGUE_M: f32 = 7.0;
 // A mat's fringe (`floating_at`): how far out of its edge (in the mat field's units) broken-off
@@ -1178,6 +1194,7 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
     sump = sc;
     let t = time_s();
     let p = wp - wind_dir * t * FLOAT_DRIFT_MS;
+    float_p = p;
     let across = vec2<f32>(-wind_dir.y, wind_dir.x);
     // Shared warp: the mats, slicks and rows bend round the same slow eddies.
     let warp = vec2<f32>(value_noise2(p * 0.011 + vec2<f32>(3.1, 7.4)), value_noise2(p * 0.011 + vec2<f32>(11.7, 1.9))) - 0.5;
@@ -1579,6 +1596,38 @@ fn lamp_glints(rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>, n_dot_v: f32, rough: 
     return out;
 }
 
+// One octave of a mat's grain: value noise in cells `s` m across, toward its mean (0) once its
+// cells shrink under a few pixels.
+fn grain_octave(q: vec2<f32>, s: f32, pixel: f32) -> f32 {
+    return (value_noise2(q / s) - 0.5) * (1.0 - smoothstep(s * 0.3, s * 0.9, pixel));
+}
+
+// A mat's grain at `q` (m, on the drifting skin) seen in pixels `pixel` m across: (tone, -0.5
+// to 0.5; how much of the mat there is water showing between the rafts of fronds). Duckweed
+// floats in rafts of a few hundred fronds, packed edge to edge in the middle of a mat, with
+// threads and pinholes of dark water between them where it lies loose. Each octave is drawn
+// only as fine as the pixel lets, then only its mean: past a few cm a pixel the pinholes are
+// a share of the water showing through, the same on average as drawn (so a mat keeps its
+// tone as it recedes).
+fn mat_grain(q: vec2<f32>, pixel: f32) -> vec2<f32> {
+    let tone = 0.5 * grain_octave(TURN_A * q + vec2<f32>(3.1, 7.7), 0.9, pixel)
+        + 0.35 * grain_octave(TURN_B * q + vec2<f32>(8.4, 1.6), 0.3, pixel)
+        + 0.3 * grain_octave(TURN_C * q + vec2<f32>(5.9, 4.2), 0.1, pixel);
+    // (Loose here, packed there, over a few meters.)
+    let loose = smoothstep(0.3, 0.7, value_noise2(TURN_B * q * 0.18 + vec2<f32>(2.6, 9.3)));
+    // Threads of water where the rafts part, wandering meters and broken along their length
+    // (where a slow noise crosses its middle: a few cm to a hand wide), and pinholes between.
+    // (Pinholes alone, all the same size, pocked the mat like a leopard's coat.)
+    let tn = value_noise2(TURN_C * q / 2.5 + vec2<f32>(4.8, 2.2));
+    let thread = (1.0 - smoothstep(0.03, 0.06, abs(tn - 0.5))) * smoothstep(0.45, 0.6, value_noise2(TURN_A * q / 0.7 + vec2<f32>(9.6, 3.1)));
+    let gn = 0.6 * value_noise2(TURN_C * q / 0.1 + vec2<f32>(6.6, 0.8)) + 0.4 * value_noise2(TURN_A * q / 0.3 + vec2<f32>(1.3, 5.5));
+    let pin = 1.0 - smoothstep(0.18, 0.24, gn);
+    let threads = mix(GRAIN_THREADS, thread, 1.0 - smoothstep(0.05, 0.14, pixel));
+    let pins = mix(GRAIN_PINS, pin, 1.0 - smoothstep(0.03, 0.08, pixel));
+    let gap = max(threads, pins) * mix(0.15, 1.0, loose);
+    return vec2<f32>(tone, gap);
+}
+
 fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32>, refl: vec3<f32>,
                   water_col: vec3<f32>, fresnel: f32, sun_lit: vec3<f32>, sky_vis: f32, contact: f32) -> vec3<f32> {
     var color = color_in;
@@ -1618,6 +1667,16 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         let thin = smoothstep(0.35, 0.6, fbm2(TURN_C * wq * 0.22 + vec2<f32>(1.9, 6.4), 2) / 0.75);
         weed *= 1.0 - far * FAR_THIN * (1.0 - thin) * (1.0 - 0.6 * thick);
     }
+    // Past the fronds and short of the air its grain: rafts of fronds lighter and darker, the
+    // water showing between them. (At a boat's length across a canal a mat drawn without it
+    // was a sheet of green paint.)
+    let pix = pixel_footprint(rel);
+    let grain_in = smoothstep(GRAIN_FROM, GRAIN_FROM * 2.0, pix) * step(0.25, floating.x);
+    var grain = vec2<f32>(0.0);
+    if (grain_in > 0.0) {
+        grain = mat_grain(float_p, pix) * grain_in;
+        weed *= 1.0 - grain.y;
+    }
     let scum = saturate(floating.y * (1.0 - floating.x) + contact * 0.5 * saturate(sump.y * 2.0) * (1.0 - weed));
     let leaf = floating.w;
     let cover = saturate(weed + scum + leaf);
@@ -1648,6 +1707,7 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
         weed_alb = mix(weed_alb, mix(WEED_ROT * 0.6, WEED_YELLOW * 1.35, thick), far * FAR_MOTTLE);
         // (and each frond its own, near)
         weed_alb *= frond_lit;
+        weed_alb *= 1.0 + GRAIN_TONE * grain.x;
         // Leaves of every age: yellow, russet, brown, near black where sodden.
         let age = float_look.z;
         var leaf_alb = mix(mix(vec3<f32>(0.16, 0.11, 0.04), LEAF_ALBEDO, smoothstep(0.0, 0.3, age)), vec3<f32>(0.05, 0.035, 0.02), smoothstep(0.35, 0.9, age));
@@ -1671,6 +1731,14 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
             let h = normalize(l + v);
             let spec = (FROND_GLOSS + 8.0) / (8.0 * PI) * pow(max(dot(nw, h), 0.0), FROND_GLOSS);
             gloss = sun_lit * spec * 0.05 * max(dot(nw, l), 0.0) * smoothstep(0.25, 0.7, floating.x) * min(weed, floating.x) / max(cover, 1e-4);
+        }
+        // (Too far to draw them, the glints of a pixel's fronds together: a broad sheen on the
+        // mat toward the sun.)
+        let sheen_in = smoothstep(FROND_M * 0.5, FROND_M * 3.0, pix);
+        if (sheen_in > 0.0 && floating.x > 0.25) {
+            let h = normalize(l + v);
+            let spec = (MAT_SHEEN + 8.0) / (8.0 * PI) * pow(max(dot(nf, h), 0.0), MAT_SHEEN);
+            gloss += sun_lit * spec * MAT_SHEEN_SHARE * lambert * sheen_in * smoothstep(0.25, 0.7, floating.x) * min(weed, floating.x) / max(cover, 1e-4);
         }
         let stuff = pre_expose(alb * light * INV_PI + gloss) + wet;
         color = mix(color, stuff, saturate(cover));
