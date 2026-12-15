@@ -10,12 +10,21 @@
 //! A table's view: a camera of its own over the tray while the game is on (the player's is
 //! off). The panel is modal, so the world's time stands still; the dice and the other's turns
 //! run on real time.
+//!
+//! Sounds (and anything else that wants the moments) hear them as `AnimationTrigger`s on the
+//! tray: `dice_shake` (the cup rattles; the throw leaves it `SHAKE` s later), `dice_throw`
+//! (they leave the cup or the hand), `dice_land` (they first strike the felt; they bounce on
+//! for about 0.6 s and lie still), `dice_keep` (the counted ones slid aside), `dice_gather`
+//! (swept back into the cup) and `dice_pay` (the stake changes hands, with the story's
+//! `dice_won` or `dice_lost`). The tray's `AnimationParams` `dice_left` is how many dice the
+//! last throw had.
 
 use std::f32::consts::{PI, TAU};
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
 use engine::render::MaterialPreset;
+use engine::world::animation::AnimationParams;
 use engine::world::interact::{Interact, Interactable};
 use engine_movement::camera::PilotCamera;
 use engine_rpg::dice::{self, DicePlayer, Game, Stage};
@@ -53,6 +62,10 @@ const CUP_R: f32 = 0.034;
 const LEDGE: [f32; 2] = [-0.185, 0.118];
 /// How long a throw tumbles, s.
 const TUMBLE: f32 = 0.95;
+/// How long the cup rattles before the throw leaves it, s.
+const SHAKE: f32 = 0.36;
+/// The cup tipped toward the tray, then righted, s.
+const TIP: [f32; 2] = [0.12, 0.34];
 /// Pauses in the other's turn, s.
 const THINK: f32 = 0.85;
 /// How long a bust shows before the turn passes, s.
@@ -72,6 +85,21 @@ pub struct Die {
     pub board: Entity,
     pub i: usize,
 }
+
+/// A tray's cup (its leather, mouth and rim are its children, its origin on the felt): it
+/// rattles before a throw and tips the dice out.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct DiceCup {
+    pub board: Entity,
+    /// Real seconds before it starts to rattle.
+    wait: f32,
+    /// Real seconds into the rattle and tip (none: at rest).
+    at: Option<f32>,
+}
+
+/// The move a die makes once the one it is making ends.
+#[derive(Component, Debug, Clone, Copy)]
+struct DieNext(DieMove);
 
 /// The dice table's own camera (while a game is on).
 #[derive(Component, Debug, Clone, Copy)]
@@ -132,6 +160,8 @@ pub struct DiceTable {
     pub settled: bool,
     /// The panel is up (closed by Esc, the player gets up).
     pub shown: bool,
+    /// Moments to come for the sounds: real seconds from now, and the trigger's name.
+    cues: Vec<(f32, &'static str)>,
     seed: u64,
 }
 
@@ -287,10 +317,32 @@ pub(crate) fn board(
             wood,
         );
     }
-    // The cup: leather, open (a dark mouth under a rolled rim).
-    part(
-        "dice cup",
-        Vec3::new(CUP[0], FELT_Y + CUP_H * 0.5, CUP[1]),
+    // The cup: leather, open (a dark mouth under a rolled rim), its parts on one origin.
+    let cup =
+        b.c.spawn((
+            Name::new("dice cup"),
+            Transform::from_translation(Vec3::new(CUP[0], FELT_Y, CUP[1]).as_dvec3()),
+            ChildOf(tray),
+            DiceCup {
+                board: tray,
+                wait: 0.0,
+                at: None,
+            },
+        ))
+        .id();
+    let mut cup_part = |name: &str, at: Vec3, shape: Shape, m: StandardMaterial| {
+        let e = prop(
+            b.c,
+            name,
+            Transform::from_translation(at.as_dvec3()),
+            shape,
+            m,
+        );
+        b.c.entity(e).insert(ChildOf(cup));
+    };
+    cup_part(
+        "dice cup leather",
+        Vec3::new(0.0, CUP_H * 0.5, 0.0),
         Shape::Cylinder {
             radius: CUP_R,
             height: CUP_H,
@@ -298,9 +350,9 @@ pub(crate) fn board(
         },
         leather(),
     );
-    part(
+    cup_part(
         "dice cup mouth",
-        Vec3::new(CUP[0], FELT_Y + CUP_H + 0.0004, CUP[1]),
+        Vec3::new(0.0, CUP_H + 0.0004, 0.0),
         Shape::Cylinder {
             radius: CUP_R - 0.004,
             height: 0.001,
@@ -308,9 +360,9 @@ pub(crate) fn board(
         },
         StandardMaterial::hex(0x140c08).with_roughness(1.0),
     );
-    part(
+    cup_part(
         "dice cup rim",
-        Vec3::new(CUP[0], FELT_Y + CUP_H, CUP[1]),
+        Vec3::new(0.0, CUP_H, 0.0),
         Shape::Torus {
             radius: CUP_R - 0.0015,
             tube: 0.0028,
@@ -395,7 +447,14 @@ fn on_tray(world: &World, board: Entity, local: Vec3) -> DVec3 {
     p + (r * local).as_dvec3()
 }
 
-/// Sends die `e` to `to` (the tray's frame) showing `face` turned `yaw`, tumbling or sliding.
+/// Real seconds before die `e` ends the move it is making (and any after it).
+fn busy(world: &World, e: Entity) -> f32 {
+    let left = |m: &DieMove| m.delay.max(0.0) + (1.0 - m.t) * m.dur;
+    world.get::<DieMove>(e).map_or(0.0, left) + world.get::<DieNext>(e).map_or(0.0, |n| left(&n.0))
+}
+
+/// Sends die `e` to `to` (the tray's frame) showing `face` turned `yaw`, tumbling or sliding,
+/// starting its delay from now; a die still on its way goes on from where that move ends.
 fn send(world: &mut World, board: Entity, e: Entity, to: Vec3, face: u8, yaw: f32, how: How) {
     let rot = tray_at(world, board).map_or(Quat::IDENTITY, |t| t.1);
     let to_w = on_tray(world, board, to);
@@ -404,14 +463,18 @@ fn send(world: &mut World, board: Entity, e: Entity, to: Vec3, face: u8, yaw: f3
         return;
     };
     let (dur, delay, hop, hops, spin) = match how {
-        How::Tumble(delay, seed) => {
+        How::Tumble {
+            lead,
+            stagger,
+            seed,
+        } => {
             let mut r = engine_rpg::fishing::Dice::new(seed);
             let axis = Vec3::new(r.range(-1.0, 1.0), r.range(-0.4, 0.4), r.range(-1.0, 1.0))
                 .try_normalize()
                 .unwrap_or(Vec3::X);
             (
-                TUMBLE - delay,
-                delay,
+                TUMBLE - stagger,
+                lead + stagger,
                 0.075 + 0.03 * r.f(),
                 3.0,
                 axis * TAU * r.range(1.6, 2.8),
@@ -420,7 +483,7 @@ fn send(world: &mut World, board: Entity, e: Entity, to: Vec3, face: u8, yaw: f3
         How::Slide(delay) => (0.32, delay, 0.025, 1.0, Vec3::ZERO),
         How::Cup(delay) => (0.42, delay, 0.11, 1.0, Vec3::ZERO),
     };
-    world.entity_mut(e).insert(DieMove {
+    let mut m = DieMove {
         from: t.translation,
         from_rot: t.rotation,
         to: to_w,
@@ -431,13 +494,28 @@ fn send(world: &mut World, board: Entity, e: Entity, to: Vec3, face: u8, yaw: f3
         hop,
         hops,
         spin,
-    });
+    };
+    let mut w = world.entity_mut(e);
+    w.remove::<DieNext>();
+    match w.get::<DieMove>().copied() {
+        Some(now) if now.t < 1.0 && now.delay.max(0.0) + (1.0 - now.t) * now.dur < delay => {
+            // The new move waits past this one's end anyway: it goes on from there.
+            m.from = now.to;
+            m.from_rot = now.to_rot;
+            m.delay = delay - (now.delay.max(0.0) + (1.0 - now.t) * now.dur);
+            w.insert(DieNext(m));
+        }
+        _ => {
+            w.insert(m);
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
 enum How {
-    /// Thrown (after a delay, with a seed for its spin).
-    Tumble(f32, u64),
+    /// Thrown: `lead` s from now (the cup's rattle), `stagger` s after the first die (all land
+    /// together), with a seed for its spin.
+    Tumble { lead: f32, stagger: f32, seed: u64 },
     /// Moved aside.
     Slide(f32),
     /// Swept back into the cup.
@@ -471,8 +549,70 @@ fn animate(world: &mut World) {
         }
     }
     for e in done {
-        world.entity_mut(e).remove::<DieMove>();
+        let mut w = world.entity_mut(e);
+        w.remove::<DieMove>();
+        if let Some(DieNext(next)) = w.take::<DieNext>() {
+            w.insert(next);
+        }
     }
+}
+
+/// The cups rattling and tipping (`Update`, real time).
+fn shake_cups(world: &mut World) {
+    let dt = world.resource::<Time>().real_delta_secs().min(0.1);
+    let rest = Vec3::new(CUP[0], FELT_Y, CUP[1]).as_dvec3();
+    let mut q = world.query::<(&mut Transform, &mut DiceCup)>();
+    for (mut tf, mut c) in q.iter_mut(world) {
+        let Some(at) = c.at else { continue };
+        if c.wait > 0.0 {
+            c.wait -= dt;
+            continue;
+        }
+        let k = at + dt;
+        let (rot, jig) = cup_pose(k);
+        tf.translation = rest + jig.as_dvec3();
+        tf.rotation = rot;
+        c.at = (k < SHAKE + TIP[0] + TIP[1]).then_some(k);
+        if c.at.is_none() {
+            tf.translation = rest;
+            tf.rotation = Quat::IDENTITY;
+        }
+    }
+}
+
+/// The cup `k` s into its rattle: its turn about its foot (the tray's frame) and a jiggle.
+fn cup_pose(k: f32) -> (Quat, Vec3) {
+    if k < SHAKE {
+        let up = (k / 0.06).min(1.0) * ((SHAKE - k) / 0.05).clamp(0.35, 1.0);
+        let a = (k * 41.0).sin() * up;
+        let b = (k * 29.0 + 0.7).cos() * up;
+        (
+            Quat::from_rotation_z(0.13 * a) * Quat::from_rotation_x(0.08 * b),
+            Vec3::new(0.0035 * a, 0.0, 0.003 * b),
+        )
+    } else {
+        // Tipped toward the tray's middle (its -x), then back.
+        let s = k - SHAKE;
+        let tip = if s < TIP[0] {
+            let u = s / TIP[0];
+            1.0 - (1.0 - u) * (1.0 - u)
+        } else {
+            let u = ((s - TIP[0]) / TIP[1]).min(1.0);
+            1.0 - u * u * (3.0 - 2.0 * u)
+        };
+        (
+            Quat::from_rotation_z(0.62 * tip) * Quat::from_rotation_x(-0.12 * tip),
+            Vec3::ZERO,
+        )
+    }
+}
+
+/// A moment for the sounds, on the tray.
+fn sound(world: &mut World, board: Entity, name: &str) {
+    world.write_message(engine::world::animation::AnimationTrigger {
+        entity: board,
+        name: name.into(),
+    });
 }
 
 /// Where a die rests in a slot (the tray's frame) and how it lies.
@@ -528,10 +668,14 @@ fn scatter(n: usize, seed: u64) -> Vec<[f32; 3]> {
 }
 
 /// Thrown: the dice not set aside take the throw's places, tumbling.
+///
+/// Dice in the cup are rattled first (once any still on their way there arrive) and tipped
+/// out; dice thrown again from the felt go straight from the hand.
 fn on_throw(world: &mut World, t: &mut DiceTable) {
     let n = t.game.as_ref().map_or(0, |g| g.roll.len());
     t.throws += 1;
     t.spots = scatter(n, t.seed ^ t.throws.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+    let was = t.slots.clone();
     let mut j = 0;
     for k in 0..t.slots.len() {
         if !matches!(t.slots[k], Slot::Kept(_)) {
@@ -539,24 +683,57 @@ fn on_throw(world: &mut World, t: &mut DiceTable) {
             j += 1;
         }
     }
-    let mut stagger = 0.0;
-    for k in 0..t.slots.len() {
-        if let Slot::Roll(_) = t.slots[k] {
-            let (to, face, yaw) = slot_spot(t, k);
-            let seed = t.seed ^ (t.throws << 8) ^ k as u64;
-            send(
-                world,
-                t.board,
-                t.dice[k],
-                to,
-                face,
-                yaw,
-                How::Tumble(stagger, seed),
-            );
-            stagger += 0.035;
-        }
+    let thrown: Vec<usize> = (0..t.slots.len())
+        .filter(|&k| matches!(t.slots[k], Slot::Roll(_)))
+        .collect();
+    let settle = thrown
+        .iter()
+        .map(|&k| busy(world, t.dice[k]))
+        .fold(0.0f32, f32::max);
+    let from_cup = thrown.iter().any(|&k| was[k] == Slot::Cup);
+    // How many dice this throw has, for the clatter (the tray's `dice_left`).
+    if world.get::<AnimationParams>(t.board).is_none() {
+        world.entity_mut(t.board).insert(AnimationParams::default());
     }
-    t.tumble = TUMBLE + 0.05;
+    if let Some(mut p) = world.get_mut::<AnimationParams>(t.board) {
+        p.set("dice_left", thrown.len() as f32);
+    }
+    let lead = if from_cup {
+        let mut q = world.query::<&mut DiceCup>();
+        for mut c in q.iter_mut(world) {
+            if c.board == t.board {
+                c.wait = settle;
+                c.at = Some(0.0);
+            }
+        }
+        t.cues.push((settle, "dice_shake"));
+        settle + SHAKE
+    } else {
+        settle
+    };
+    let mut stagger = 0.0;
+    for &k in &thrown {
+        let (to, face, yaw) = slot_spot(t, k);
+        let seed = t.seed ^ (t.throws << 8) ^ k as u64;
+        send(
+            world,
+            t.board,
+            t.dice[k],
+            to,
+            face,
+            yaw,
+            How::Tumble {
+                lead,
+                stagger,
+                seed,
+            },
+        );
+        stagger += 0.035;
+    }
+    t.cues.push((lead, "dice_throw"));
+    // The first strike on the felt: a third of the way down (three hops).
+    t.cues.push((lead + TUMBLE / 3.0, "dice_land"));
+    t.tumble = lead + TUMBLE + 0.05;
     t.picked.clear();
 }
 
@@ -577,6 +754,8 @@ fn on_keep(world: &mut World, t: &mut DiceTable, picks: &[usize], kept_before: u
             t.spots.remove(i);
         }
     }
+    t.cues
+        .push((0.0, if hot { "dice_gather" } else { "dice_keep" }));
     if hot {
         // Hot dice: the kept faces are gone from the game; slide them aside, then sweep.
         for k in 0..t.slots.len() {
@@ -616,6 +795,7 @@ fn on_keep(world: &mut World, t: &mut DiceTable, picks: &[usize], kept_before: u
 
 /// The turn over: every die back into the cup.
 fn gather(world: &mut World, t: &mut DiceTable, after: f32) {
+    t.cues.push((after, "dice_gather"));
     for k in 0..t.slots.len() {
         t.slots[k] = Slot::Cup;
         let (to, face, yaw) = slot_spot(t, k);
@@ -739,6 +919,7 @@ pub fn open(world: &mut World, board: Entity, only: Option<&str>) -> Result<(), 
         throws: 0,
         settled: false,
         shown: false,
+        cues: Vec::new(),
         seed,
     });
     redraw(world);
@@ -866,6 +1047,7 @@ fn pay(world: &mut World, t: &DiceTable, winner: usize) {
         .get::<DiceBoard>(t.board)
         .map(|b| b.place.clone())
         .unwrap_or_default();
+    sound(world, t.board, "dice_pay");
     world.write_message(engine::world::StoryEvent {
         kind: if winner == 0 { "dice_won" } else { "dice_lost" }.into(),
         actor: Some(h),
@@ -1016,6 +1198,20 @@ fn tick(world: &mut World) {
     let Some(mut t) = world.remove_resource::<DiceTable>() else {
         return;
     };
+    for c in &mut t.cues {
+        c.0 -= dt;
+    }
+    let board = t.board;
+    t.cues.retain(|&(left, name)| {
+        if left > 0.0 {
+            return true;
+        }
+        world.write_message(engine::world::animation::AnimationTrigger {
+            entity: board,
+            name: name.into(),
+        });
+        false
+    });
     let mut changed = false;
     if t.tumble > 0.0 {
         t.tumble -= dt;
@@ -1624,13 +1820,26 @@ pub fn register(app: &mut App) {
             build_screen,
         );
     }
-    app.add_systems(Update, (use_board, keys, tick, animate).chain());
+    app.add_systems(Update, (use_board, keys, tick, animate, shake_cups).chain());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use engine::core::time::TimeSource;
+    use engine::world::animation::AnimationTrigger;
+
+    /// The tray's sounds heard so far, in order.
+    #[derive(Resource, Default)]
+    struct Heard(Vec<String>);
+
+    fn hear(mut heard: ResMut<Heard>, mut said: MessageReader<AnimationTrigger>) {
+        heard.0.extend(
+            said.read()
+                .filter(|t| t.name.starts_with("dice_"))
+                .map(|t| t.name.clone()),
+        );
+    }
 
     fn app() -> (App, Entity, Entity) {
         let mut app = App::new();
@@ -1647,6 +1856,8 @@ mod tests {
             },
         ));
         register(&mut app);
+        app.init_resource::<Heard>();
+        app.add_systems(Update, hear);
         let h = app
             .world
             .spawn((
@@ -1717,9 +1928,20 @@ mod tests {
             g.roll = vec![1, 5, 1, 3, 1, 6];
             g.stage = Stage::Choose;
             on_throw(&mut app.world, &mut t);
+            // From the cup: it rattles first (once the gathered dice are in), then tips them.
+            assert!(t.tumble > TUMBLE + SHAKE, "{}", t.tumble);
             app.world.insert_resource(t);
         }
-        app.update_n(70);
+        app.update_n(10);
+        let cup = app
+            .world
+            .query::<(&DiceCup, &Transform)>()
+            .iter(&app.world)
+            .find(|(c, _)| c.board == board)
+            .map(|(c, t)| (c.at, t.rotation))
+            .unwrap();
+        assert!(cup.0.is_some(), "the cup is shaking");
+        app.update_n(90);
         let faces = |app: &mut App| -> Vec<(Slot, u8)> {
             let t = app.world.resource::<DiceTable>().clone();
             t.dice
@@ -1755,6 +1977,37 @@ mod tests {
         assert_eq!(app.world.resource::<DiceTable>().picked_score(), Some(1000));
         act(&mut app.world, "throw");
         app.update_n(70);
+        let heard = app.world.resource::<Heard>().0.clone();
+        let at = |n: &str| heard.iter().position(|h| h == n).unwrap_or(usize::MAX);
+        assert!(
+            at("dice_gather") < at("dice_shake")
+                && at("dice_shake") < at("dice_throw")
+                && at("dice_throw") < at("dice_land")
+                && at("dice_land") < at("dice_keep"),
+            "{heard:?}"
+        );
+        // Thrown again from the felt: no rattle, but a throw and a landing.
+        assert_eq!(
+            heard.iter().filter(|h| *h == "dice_shake").count(),
+            1,
+            "{heard:?}"
+        );
+        assert_eq!(
+            heard.iter().filter(|h| *h == "dice_land").count(),
+            2,
+            "{heard:?}"
+        );
+        let rest = app
+            .world
+            .query::<(&DiceCup, &Transform)>()
+            .iter(&app.world)
+            .map(|(c, t)| (c.at, t.rotation))
+            .next()
+            .unwrap();
+        assert!(
+            rest.0.is_none() && rest.1 == Quat::IDENTITY,
+            "the cup back upright"
+        );
         let t = app.world.resource::<DiceTable>().clone();
         let g = t.game.clone().unwrap();
         assert_eq!(g.kept, vec![1, 1, 1]);
