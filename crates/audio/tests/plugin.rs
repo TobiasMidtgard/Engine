@@ -7330,3 +7330,41 @@ fn takedowns_are_heard_once_per_pair_and_a_lone_attacker_on_its_own() {
     // Not a takedown.
     assert!(heard(&mut app, &[(guard, "knocked_out")]).is_empty());
 }
+
+#[test]
+fn a_feint_is_heard_once_and_a_rat_washing_only_close() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let fighter = app.world.spawn(Transform::from_xyz(4.0, 0.0, 0.0)).id();
+    let near_rat = app.world.spawn(Transform::from_xyz(1.0, 0.0, 0.0)).id();
+    let far_rat = app.world.spawn(Transform::from_xyz(12.0, 0.0, 0.0)).id();
+    let heard = |app: &mut App, sent: &[(Entity, &str)], frames: usize| {
+        let mut n = Vec::new();
+        for i in 0..frames {
+            // Sent on each of the first frames, as a wind-up held over several frames would.
+            if i < 3 {
+                for &(entity, name) in sent {
+                    app.world.write_message(AnimationTrigger {
+                        entity,
+                        name: name.into(),
+                    });
+                }
+            }
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name == "feint" || c.name.starts_with("rat"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    assert_eq!(heard(&mut app, &[(fighter, "feint")], 20), vec!["feint"]);
+    assert_eq!(
+        heard(&mut app, &[(near_rat, "groom"), (far_rat, "groom")], 1),
+        vec!["rat.groom"]
+    );
+}

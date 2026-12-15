@@ -2,7 +2,7 @@
 //! It sets a spring trap 3 m ahead at 0.5 s, which a wolf steps into at 4 s; a deer crosses a
 //! tripwire bell at 6.5 s; a noisemaker set at 8 s ticks and goes off at 11 s, rattling for
 //! eight seconds; a clockwork decoy wound and let go at 13 s walks off across the clearing,
-//! coughing, until it winds down at 23 s; a powder charge set at 22 s fizzes and blows at
+//! coughing, until it runs down at 23 s; a powder charge set at 22 s fizzes and blows at
 //! 29 s; then the hero prises the trap open at 32 s.
 //!
 //! ```text
@@ -10,7 +10,7 @@
 //! ```
 //!
 //! The moments are the RPG's story words `device_set`, `device_sprung`, `bell_rang`,
-//! `noisemaker`, `decoy_walked` and `freed`, and the charge's `WorldImpulse`. `--before` is
+//! `noisemaker`, `decoy_walked`, `decoy_down` and `freed`, and the charge's `WorldImpulse`. `--before` is
 //! as it was: the clearing and the blast only. `--alone` leaves the clearing's own sounds out.
 
 use std::path::PathBuf;
@@ -167,6 +167,11 @@ fn main() {
             if t > 23.0 {
                 app.world.despawn(decoy);
                 decoy_alive = false;
+                app.world.write_message(StoryEvent {
+                    kind: "decoy_down".into(),
+                    item: "item.clockwork_decoy".into(),
+                    ..Default::default()
+                });
             } else if let Some(mut tr) = app.world.get_mut::<Transform>(decoy) {
                 tr.translation += DVec3::new(0.9, 0.0, -0.35) / fps;
             }

@@ -18,6 +18,9 @@
 //!   rattling for its eight seconds.
 //! * **A clockwork decoy walking** (`decoy_walked`, the decoy the target): gears whirring and
 //!   little wheels ticking while it walks, a cough out of it every five seconds.
+//! * **A decoy running down** (`decoy_down`, where the walking decoy was last): its gears'
+//!   whine sinking, the ticks coming slower and slower, the last turn of the spring and the
+//!   clunk as it tips over.
 //! * **Freed** (`freed`, the body let go): a spring trap's jaws prised apart, a cage's door
 //!   creaked open, a snare's cord worked loose.
 //! * **A lock blown** (`lock_blown`, the lock the target): the lock's iron clanking off.
@@ -115,6 +118,9 @@ pub enum Tinker {
     Cough,
     /// A waiting noisemaker's tick.
     Tick,
+    /// A decoy's spring running down: its gears slowing, the ticks coming further apart, the
+    /// last turn and the clunk as it tips over.
+    RunDown,
 }
 
 impl Tinker {
@@ -133,6 +139,7 @@ impl Tinker {
             Tinker::Whirr => "tinker.whirr",
             Tinker::Cough => "tinker.cough",
             Tinker::Tick => "tinker.tick",
+            Tinker::RunDown => "tinker.run_down",
         }
     }
 
@@ -544,6 +551,39 @@ pub(crate) fn tinker_sound(
             click(&mut f, &mut rng, 0.0, 0.03);
             0.2
         }
+        Tinker::RunDown => {
+            // The gears' whine sinking as the spring gives out, in three fading stretches.
+            for (k, (from, to)) in [(2_600.0, 1_900.0), (1_900.0, 1_200.0), (1_200.0, 700.0)]
+                .into_iter()
+                .enumerate()
+            {
+                let at = k as f32 * 0.5;
+                let b = f.burst(
+                    at,
+                    0.6,
+                    Biquad::bandpass(fs, from, 1.5),
+                    0.012 * (1.0 - 0.3 * k as f32),
+                    0.15,
+                );
+                b.wobble = 24.0 - 7.0 * k as f32;
+                b.grains = 0.3;
+                b.glide = Some((from, to, 1.5));
+            }
+            // The escapement ticking slower and slower, a last stagger of a step.
+            let mut at = 0.03;
+            let mut every = 0.12;
+            while at < 1.75 {
+                click(&mut f, &mut rng, at, 0.03 - 0.009 * at);
+                at += every;
+                every *= 1.16;
+            }
+            // The last turn of the spring, and over it goes.
+            spring(&mut f, &mut rng, 1.8, 0.12, 0.012);
+            wood(&mut f, &mut rng, 2.0, 0.09);
+            iron(&mut f, &mut rng, 2.02, 0.025);
+            click(&mut f, &mut rng, 2.12, 0.02);
+            2.3
+        }
     };
     f.last(len + 0.3);
     (f, len)
@@ -566,12 +606,20 @@ struct Run {
     since: f64,
     next: f64,
     next_cough: f64,
+    /// Where it was last seen.
+    at: Option<DVec3>,
 }
+
+/// A walking decoy gone and the RPG's word that one ran down are the same within this, s.
+const RUN_DOWN_PAIR_S: f64 = 0.6;
 
 /// Devices going.
 #[derive(Resource, Default)]
 pub struct Tinkering {
     runs: HashMap<Entity, Run>,
+    /// Walking decoys just gone (where, when), and `decoy_down` words just told (when).
+    gone: Vec<(DVec3, f64)>,
+    downs: Vec<f64>,
     played: u64,
 }
 
@@ -609,6 +657,7 @@ pub(crate) fn tinker_sounds(
                                 since: now,
                                 next: now + 1.4,
                                 next_cough: f64::INFINITY,
+                                at: None,
                             },
                         );
                     }
@@ -632,6 +681,7 @@ pub(crate) fn tinker_sounds(
                             since: now,
                             next: now,
                             next_cough: now + 0.5,
+                            at: None,
                         },
                     );
                 }
@@ -641,6 +691,10 @@ pub(crate) fn tinker_sounds(
             ("lock_blown", _) => (ev.target, Tinker::LockBlown),
             ("lock_fitted", _) => (ev.target.or(ev.actor), Tinker::LockFitted),
             ("taken_apart", _) => (ev.actor, Tinker::TakenApart),
+            ("decoy_down", _) => {
+                st.downs.push(now);
+                continue;
+            }
             _ => continue,
         };
         if let Some(p) = pos(who) {
@@ -648,10 +702,28 @@ pub(crate) fn tinker_sounds(
         }
     }
     // What is going: its next stretch, while it is there.
-    st.runs
-        .retain(|e, r| places.contains(*e) && now - r.since < MOST_S);
+    let gone = &mut st.gone;
+    st.runs.retain(|e, r| {
+        let here = places.contains(*e);
+        if !here
+            && r.going == Going::Walking
+            && let Some(at) = r.at
+        {
+            gone.push((at, now));
+        }
+        here && now - r.since < MOST_S
+    });
+    // A decoy run down (or smashed): its gears give out where it last walked.
+    st.gone.retain(|g| now - g.1 < RUN_DOWN_PAIR_S);
+    st.downs.retain(|d| now - d < RUN_DOWN_PAIR_S);
+    while !st.gone.is_empty() && !st.downs.is_empty() {
+        let (p, _) = st.gone.remove(0);
+        st.downs.remove(0);
+        moments.push((p, Tinker::RunDown, None));
+    }
     for (e, r) in st.runs.iter_mut() {
         let Some(p) = pos(Some(*e)) else { continue };
+        r.at = Some(p);
         if now >= r.next {
             let (what, every) = match r.going {
                 Going::Fuse => (Tinker::Fuse, FUSE_STRETCH_S),
@@ -719,6 +791,7 @@ mod tests {
             Tinker::Whirr,
             Tinker::Cough,
             Tinker::Tick,
+            Tinker::RunDown,
         ];
         for k in Kind::ALL {
             all.extend([Tinker::Set(k), Tinker::Sprung(k), Tinker::Freed(k)]);

@@ -42,6 +42,7 @@ pub mod enchant;
 pub mod farming;
 pub mod farmyard;
 pub mod feeding;
+pub mod feints;
 pub mod ferry;
 pub mod fight_voices;
 mod fires;
@@ -257,6 +258,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<brigade::Brigades>()
             .init_resource::<feeding::Feeding>()
             .init_resource::<takedown::Takedowns>()
+            .init_resource::<feints::Feints>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -461,6 +463,7 @@ impl Plugin for AudioPlugin {
                         brigade::brigade_sounds,
                         feeding::feeding_sounds,
                         takedown::takedown_sounds,
+                        feints::feint_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -774,6 +777,8 @@ pub struct AudioSettings {
     pub feeding: bool,
     /// Stealth takedowns from behind: a choke, a knockout, a dagger (`takedown.rs`).
     pub takedowns: bool,
+    /// A fighter's feint (the stamp, the checked swish) and a rat washing (`feints.rs`).
+    pub feints: bool,
     /// Riding: mounting, dismounting, the tack each stride, the rider's whistle (`riding.rs`).
     pub riding: bool,
     /// Wild animals' moments: a fox's pounce, a deer rearing, a kill dragged (`wild.rs`).
@@ -967,6 +972,7 @@ impl Default for AudioSettings {
             wings: true,
             feeding: true,
             takedowns: true,
+            feints: true,
             riding: true,
             wild: true,
             shops: true,
