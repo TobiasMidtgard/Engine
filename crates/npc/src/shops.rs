@@ -23,8 +23,9 @@
 //!   days ([`Ware::buy_in_100`], the bread most mornings) at an hour of its own; one passing in
 //!   its free hours within [`BROWSE_M`] of an open board may stop ([`BROWSE_IN_100`]) and look
 //!   the wares over ([`BROWSE_S`]), and some of them buy ([`BUY_IN_100`]). They stand along the
-//!   board, the later ones behind; one at a time they are served ([`SERVE_S`]; triggers `pay`
-//!   on the buyer and `serve_wares` on the keeper; [`BarkLine::ThereYouAre`]), and walk off
+//!   board, the later ones behind; one at a time they are served ([`SERVE_S`]; trigger `serve_board`
+//!   on the keeper at its start, the ware handed at [`HANDED_AT`] of it, then `pay` on the
+//!   buyer; [`BarkLine::ThereYouAre`]), and walk off
 //!   with it (param `carry_loaf` for bread, else `carry_parcel`). Story word `buy` {actor the
 //!   buyer, target the keeper, item the ware, place the shop}.
 //! * **Shutting.** At its hour ([`CLOSE_H`], the baker's at noon, [`BAKER_CLOSE_H`]), when
@@ -818,6 +819,8 @@ impl Shops {
                             handed: false,
                         };
                         self.said.push((b.who, p.pos, BarkLine::AskFor));
+                        // Over the board, its ware handed at HANDED_AT of the serve.
+                        self.triggers.push((*keeper, "serve_board"));
                     } else if !keeper_there && !b.called && now - since > CALL_AFTER_S {
                         self.buyers[k].called = true;
                         self.said.push((b.who, p.pos, BarkLine::ShopCall));
@@ -833,7 +836,6 @@ impl Shops {
                             handed: true,
                         };
                         self.triggers.push((b.who, "pay"));
-                        self.triggers.push((*keeper, "serve_wares"));
                         if let Some(kp) = keeper_of(*keeper) {
                             self.said.push((*keeper, kp.pos, BarkLine::ThereYouAre));
                         }
