@@ -29797,3 +29797,1025 @@ fn fish_before_moments() -> Vec<LiveMoment> {
         },
     ]
 }
+
+// ------------------------------------------------------------- Round 62: bones at the tables
+
+/// The bones shots' SHOT-ONLY spots in the law shots' market yard: a corner of Halfbell's
+/// common room against the yard's brick back wall (a trestle table, its benches, a candle, the
+/// cook's leather tray, cup and six bone dice; a shelf of house dice, a lantern on the wall),
+/// where the folk at the table stand, and where those wait out of sight till their moment.
+const BONES_TABLE: DVec3 = DVec3::new(0.4, 0.0, -4.1);
+const BONES_TABLE_H: f64 = 0.7;
+const BONES_MADDY: DVec3 = DVec3::new(0.4, 0.0, -5.05);
+const BONES_HARL: DVec3 = DVec3::new(-0.75, 0.0, -3.7);
+const BONES_EWAN: DVec3 = DVec3::new(-0.5, 0.0, -4.95);
+const BONES_IMKE: DVec3 = DVec3::new(-1.75, 0.0, -5.05);
+const BONES_CORRAN: DVec3 = DVec3::new(-2.6, 0.0, -2.9);
+/// Where the player stands at the table, across from the cook.
+const BONES_SEAT: DVec3 = DVec3::new(0.4, 0.6, -3.15);
+/// The carter by the cross at evening, and where the player comes up to them (off the yard's
+/// gate side, clear of the bread board).
+const BONES_EWAN_CROSS: DVec3 = DVec3::new(5.9, 0.0, 0.9);
+const BONES_MEET: DVec3 = DVec3::new(7.3, 0.6, 0.1);
+/// Where the player watches the noon court from.
+const BONES_AT_COURT: DVec3 = DVec3::new(6.4, 0.6, 1.6);
+const BONES_AWAY: DVec3 = DVec3::new(40.0, 0.0, -40.0);
+const BONES_YARN: &str = "dialogue/shared/bones.yarn";
+/// Bone: the dice's colour.
+const BONES_BONE: u32 = 0xe6dac0;
+
+/// A prop with no collider (the folk round the table stand close to it).
+fn bones_prop(
+    world: &mut World,
+    editor: &mut Editor,
+    name: &str,
+    at: DVec3,
+    shape: Shape,
+    material: StandardMaterial,
+) {
+    editor::spawn_with(
+        world,
+        editor,
+        name.into(),
+        vec![(
+            "MeshRenderer",
+            serde_json::to_value(MeshRenderer::new(shape, material)).unwrap_or_default(),
+        )],
+        Transform::from_translation(at),
+    );
+}
+
+/// Halfbell's corner (SHOT-ONLY): the table, benches, candle, the cook's tray, cup and dice,
+/// the house dice on their shelf, a barrel, the lantern on the wall.
+fn bones_corner(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let wood = || StandardMaterial::preset(MaterialPreset::WoodPlanks).with_triplanar_world();
+    let t = BONES_TABLE;
+    let h = BONES_TABLE_H;
+    let cube = |s: f64| Shape::Cuboid {
+        size: [s as f32, s as f32, s as f32],
+    };
+    let block = |x: f64, y: f64, z: f64| Shape::Cuboid {
+        size: [x as f32, y as f32, z as f32],
+    };
+    bones_prop(
+        world,
+        editor,
+        "Halfbell's table",
+        t + DVec3::new(0.0, h - 0.03, 0.0),
+        block(1.3, 0.06, 0.75),
+        wood(),
+    );
+    for (i, x) in [-0.55f64, 0.55].into_iter().enumerate() {
+        bones_prop(
+            world,
+            editor,
+            &format!("Halfbell's trestle {}", i + 1),
+            t + DVec3::new(x, (h - 0.06) * 0.5, 0.0),
+            block(0.07, h - 0.06, 0.62),
+            wood(),
+        );
+    }
+    for (i, z) in [-0.62f64, 0.62].into_iter().enumerate() {
+        bones_prop(
+            world,
+            editor,
+            &format!("Halfbell's bench {}", i + 1),
+            t + DVec3::new(0.0, 0.38, z),
+            block(1.2, 0.05, 0.24),
+            wood(),
+        );
+        for (k, x) in [-0.5f64, 0.5].into_iter().enumerate() {
+            bones_prop(
+                world,
+                editor,
+                &format!("Halfbell's bench {} leg {}", i + 1, k + 1),
+                t + DVec3::new(x, 0.18, z),
+                block(0.05, 0.36, 0.18),
+                wood(),
+            );
+        }
+    }
+    let top = t.y + h;
+    // The cook's leather tray at their end, the cup, and six bone dice (a little large, to
+    // read at this distance).
+    let tray = t + DVec3::new(-0.05, 0.0, -0.12);
+    bones_prop(
+        world,
+        editor,
+        "Leather dice tray",
+        DVec3::new(tray.x, top + 0.012, tray.z),
+        block(0.42, 0.024, 0.3),
+        StandardMaterial::hex(0x4a2f1c),
+    );
+    for k in 0..6 {
+        let (x, z) = (
+            -0.13 + 0.052 * k as f64,
+            if k % 2 == 0 { -0.04 } else { 0.05 },
+        );
+        bones_prop(
+            world,
+            editor,
+            &format!("Cook's die {}", k + 1),
+            DVec3::new(tray.x + x, top + 0.024 + 0.015, tray.z + z),
+            cube(0.03),
+            StandardMaterial::hex(BONES_BONE),
+        );
+    }
+    bones_prop(
+        world,
+        editor,
+        "Dice cup",
+        DVec3::new(tray.x + 0.17, top + 0.05, tray.z - 0.05),
+        Shape::Cylinder {
+            radius: 0.04,
+            height: 0.1,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x5a3a22),
+    );
+    // Stakes: a few chits by each place; two ale mugs.
+    for (k, (x, z)) in [(0.12, 0.22), (0.17, 0.25), (-0.3, -0.24), (-0.26, -0.27)]
+        .into_iter()
+        .enumerate()
+    {
+        bones_prop(
+            world,
+            editor,
+            &format!("Stake chit {}", k + 1),
+            DVec3::new(t.x + x, top + 0.006, t.z + z),
+            Shape::Cylinder {
+                radius: 0.018,
+                height: 0.008,
+                segments: 0,
+            },
+            StandardMaterial::hex(0xb08a3a),
+        );
+    }
+    for (k, x) in [0.42f64, -0.45].into_iter().enumerate() {
+        bones_prop(
+            world,
+            editor,
+            &format!("Ale mug {}", k + 1),
+            DVec3::new(t.x + x, top + 0.06, t.z + if k == 0 { 0.2 } else { -0.18 }),
+            Shape::Cylinder {
+                radius: 0.04,
+                height: 0.12,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x6a5a48),
+        );
+    }
+    // A tallow candle on the table, and its light.
+    let candle = DVec3::new(t.x + 0.3, top, t.z - 0.05);
+    bones_prop(
+        world,
+        editor,
+        "Tallow candle",
+        candle + DVec3::new(0.0, 0.06, 0.0),
+        Shape::Cylinder {
+            radius: 0.016,
+            height: 0.12,
+            segments: 0,
+        },
+        StandardMaterial::hex(0xe8dcb0),
+    );
+    bones_prop(
+        world,
+        editor,
+        "Candle flame",
+        candle + DVec3::new(0.0, 0.135, 0.0),
+        Shape::Sphere {
+            radius: 0.012,
+            segments: 0,
+        },
+        StandardMaterial::hex(0xffc060).with_emissive([1.0, 0.7, 0.3], 400.0),
+    );
+    editor::spawn_with(
+        world,
+        editor,
+        "Candle light".into(),
+        vec![(
+            "PointLight",
+            json!({"color": [1.0, 0.68, 0.36], "intensity_lm": 280.0, "range": 4.5,
+                   "radius": 0.02}),
+        )],
+        Transform::from_translation(candle + DVec3::new(0.0, 0.18, 0.0)),
+    );
+    // The lantern on the wall over the table.
+    let wall_z = -5.6;
+    let lantern = DVec3::new(t.x - 0.2, 2.1, wall_z + 0.14);
+    bones_prop(
+        world,
+        editor,
+        "Halfbell's lantern",
+        lantern,
+        block(0.16, 0.24, 0.16),
+        StandardMaterial::hex(0xffc070).with_emissive([1.0, 0.66, 0.3], 60.0),
+    );
+    editor::spawn_with(
+        world,
+        editor,
+        "Halfbell's lantern light".into(),
+        vec![(
+            "PointLight",
+            json!({"color": [1.0, 0.66, 0.34], "intensity_lm": 650.0, "range": 7.0,
+                   "radius": 0.06}),
+        )],
+        Transform::from_translation(lantern + DVec3::new(0.0, -0.1, 0.25)),
+    );
+    // The house dice on their shelf ("on the shelf, but they won't touch them"), mugs by them.
+    let shelf = DVec3::new(-1.5, 1.45, wall_z + 0.12);
+    bones_prop(
+        world,
+        editor,
+        "House dice shelf",
+        shelf,
+        block(1.0, 0.04, 0.22),
+        wood(),
+    );
+    for k in 0..6 {
+        bones_prop(
+            world,
+            editor,
+            &format!("House die {}", k + 1),
+            shelf + DVec3::new(-0.38 + 0.05 * k as f64, 0.035, 0.0),
+            cube(0.03),
+            StandardMaterial::hex(0xd8ccb0),
+        );
+    }
+    for k in 0..3 {
+        bones_prop(
+            world,
+            editor,
+            &format!("Shelf mug {}", k + 1),
+            shelf + DVec3::new(0.05 + 0.13 * k as f64, 0.08, 0.0),
+            Shape::Cylinder {
+                radius: 0.04,
+                height: 0.12,
+                segments: 0,
+            },
+            StandardMaterial::hex(0x6a5a48),
+        );
+    }
+    bones_prop(
+        world,
+        editor,
+        "Ale barrel",
+        DVec3::new(-2.75, 0.4, -5.1),
+        Shape::Cylinder {
+            radius: 0.32,
+            height: 0.8,
+            segments: 0,
+        },
+        wood(),
+    );
+}
+
+/// The crooked pair, the honest player and the reeve's master of the farm put in the yard:
+/// Maddy Croft at the cook's end of the table, Ewan Dray out of sight till the evening, Harl
+/// Brand at the table's end (talkers, stand-in bodies). Corran Pike and Imke Dunmore are
+/// stranger_folk's; Harl and Aldous Penn word_folk's (moved here).
+fn bones_folk(world: &mut World, editor: &mut Editor) {
+    for (name, tag, hex, feet, face) in [
+        (
+            "Maddy Croft",
+            "cook",
+            0x8a4a3a_u32,
+            BONES_MADDY,
+            BONES_TABLE,
+        ),
+        ("Ewan Dray", "carter", 0x7a5a3a_u32, BONES_AWAY, BONES_TABLE),
+    ] {
+        let d = DVec3::new(face.x - feet.x, 0.0, face.z - feet.z);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet)
+                .with_rotation(Quat::from_rotation_y(f64::atan2(-d.x, -d.z) as f32)),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// Everyone where the evening has them: the carter at the cross, the cook at the table, the
+/// rest away from it.
+fn bones_places(world: &mut World) {
+    stranger_put(world, "Maddy Croft", BONES_MADDY, BONES_TABLE);
+    stranger_put(world, "Harl Brand", BONES_HARL, BONES_TABLE);
+    stranger_put(world, "Imke Dunmore", BONES_IMKE, BONES_TABLE);
+    stranger_put(world, "Corran Pike", STRANGER_CORRAN, LAW_CELL);
+    stranger_put(
+        world,
+        "Aldous Penn",
+        BONES_AWAY + DVec3::X * 2.0,
+        BONES_AWAY,
+    );
+}
+
+/// The player's pack as the RPG's sheet shows it (SHOT-ONLY): `rpg.give` counts the chits the
+/// story gives back.
+#[derive(Resource, Clone, Default)]
+struct BonesStandIn {
+    given: u64,
+}
+
+fn bones_stand_in_rpg(world: &mut World) {
+    world.insert_resource(BonesStandIn::default());
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.give", "SHOT-ONLY stand-in", "{}", |w, args| {
+        if args["item"] == "chit" {
+            w.resource_mut::<BonesStandIn>().given += args["count"].as_u64().unwrap_or(1);
+        }
+        Ok(json!({"ok": true}))
+    });
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script bones`: round 62, bones at the
+/// inns' tables, in the law shots' market yard with a corner of Halfbell's common room against
+/// its back wall (SHOT-ONLY). A stranger off the road meets Ewan Dray at the cross at evening,
+/// who stands them a first stake and brings them to the cook Maddy Croft's table. That night
+/// (the games are the RPG's dice_won / dice_lost written for the story through its API: the
+/// editor has no RPG) the player beats Harl Brand once, asks to see Harl's dice and throws
+/// them (fair), then loses three straight to the cook, and the keeper says so. The cook won't
+/// show their dice; the watch has them off the table and throws each thirty times, and one
+/// die comes up one far too often. At the next noon court at the cross the reeve pays the
+/// stranger back, sends the cook to the pillory with the dice round their neck, and names the
+/// carter. Then the book of games. `bones_before`: the same yard and steps with the story as
+/// it was before this round.
+pub fn bones_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            bones_corner(world, editor);
+            bones_folk(world, editor);
+            bones_places(world);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 18.0;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 80.0 - engine_npc::trades::MARKET_DAY as f64,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64 + 1, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        warrant_stand_in_rpg(world);
+        bones_stand_in_rpg(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "arrive", "origin": "colony_keepers_hand"}),
+        ] {
+            let _ = call_api(world, "story.stranger", args);
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(
+            world,
+            "story.bones",
+            json!({"act": "at", "court": [c.x, c.y, c.z]}),
+        );
+        fence_put_player(world, BONES_MEET + DVec3::new(4.0, 0.0, 4.0), BONES_MEET);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        bones_before_moments()
+    } else {
+        bones_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(7.4, 3.0, 6.2), DVec3::new(3.4, 0.8, 0.2)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..4800 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+fn bones_at(world: &mut World, who: &str) -> Option<DVec3> {
+    named_entity(world, who).and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+}
+
+/// The shared talk with `who`, the player put at `me` before them; the Story tab on
+/// bones.yarn once this round's (before it, the shared talk).
+fn bones_talk(world: &mut World, who: &str, me: DVec3) -> bool {
+    let Some(at) = bones_at(world, who) else {
+        return false;
+    };
+    fence_put_player(world, me, at);
+    let file = if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        BONES_YARN
+    };
+    fence_talk(world, who, file);
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The player and `q` side on, a little behind the player and high enough to clear the
+/// benches and the folk at the table, from the yard's side (east or south).
+fn bones_pair(p: DVec3, q: DVec3) -> (DVec3, DVec3) {
+    let p = DVec3::new(p.x, 0.0, p.z);
+    let q = DVec3::new(q.x, 0.0, q.z);
+    let back = (p - q).try_normalize().unwrap_or(DVec3::Z);
+    let mut side = DVec3::new(back.z, 0.0, -back.x);
+    if side.x + side.z < 0.0 {
+        side = -side;
+    }
+    let mid = (p + q) * 0.5;
+    (
+        mid + side * 2.7 + back * 0.9 + DVec3::Y * 2.1,
+        mid + DVec3::Y * 0.75,
+    )
+}
+
+/// The player and whoever they are talking to (else the carter), side on.
+fn bones_talk_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let who = call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["current"]["owner"].as_str().map(str::to_string))
+        .filter(|w| !w.is_empty())
+        .unwrap_or_else(|| "Ewan Dray".into());
+    let q = bones_at(world, &who).unwrap_or(BONES_TABLE);
+    bones_pair(p, q)
+}
+
+/// Halfbell's table from the room, the lantern and the shelf behind.
+fn bones_table_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        BONES_TABLE + DVec3::new(2.1, 2.3, 1.9),
+        BONES_TABLE + DVec3::new(-0.25, 0.55, -0.3),
+    )
+}
+
+/// Evening: the carter at the cross, the player coming up to them.
+fn bones_evening(world: &mut World) -> bool {
+    stranger_put(world, "Ewan Dray", BONES_EWAN_CROSS, BONES_MEET);
+    fence_put_player(world, BONES_MEET, BONES_EWAN_CROSS);
+    case_show(world, None)
+}
+
+/// Night at Halfbell's (once: the clock jumps a frame later), everyone at the table.
+fn bones_night(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 21.0);
+        if let Some(mut barks) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
+            for l in &mut barks.lines {
+                l.age = l.secs;
+            }
+        }
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    bones_places(world);
+    stranger_put(world, "Ewan Dray", BONES_EWAN, BONES_TABLE);
+    fence_put_player(world, BONES_SEAT, BONES_MADDY);
+    case_show(world, None)
+}
+
+/// A game, as the RPG's dice_won / dice_lost would tell it (SHOT-ONLY: written through the
+/// story's API).
+fn bones_game(world: &mut World, with: &str, record: &str, stake: u64, won: bool) {
+    let _ = call_api(
+        world,
+        "story.bones",
+        json!({"act": "played", "with": with, "record": record, "room": "halfbell.common",
+               "stake": stake, "won": won}),
+    );
+}
+
+/// One game won off Harl Brand (once), and the player's talk with them.
+fn bones_harl(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        bones_game(world, "Harl Brand", "harl", 3, true);
+    }
+    bones_talk(world, "Harl Brand", BONES_HARL + DVec3::new(0.15, 0.6, 1.2))
+}
+
+/// Three games straight lost to the cook (once), the stakes 5, 4 and 6.
+fn bones_three(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let _ = call_api(world, "story.stop", json!({}));
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        for stake in [5, 4, 6] {
+            bones_game(world, "Maddy Croft", "maddy", stake, false);
+        }
+    }
+    fence_put_player(world, BONES_SEAT, BONES_MADDY);
+    case_show(world, None)
+}
+
+/// The watch at the guard room, and the player's word with them.
+fn bones_corran(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    stranger_put(world, "Corran Pike", BONES_CORRAN, BONES_TABLE);
+    bones_talk(world, "Corran Pike", DVec3::new(-1.3, 0.6, -2.3))
+}
+
+/// The book of games, the talk over.
+fn bones_book(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "bones"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The next morning's summons (once): the clock to a little after eleven, the reeve by the
+/// cross, the player near it; the summoned walk there.
+fn bones_summons(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 11.4);
+        if let Some(mut barks) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
+            for l in &mut barks.lines {
+                l.age = l.secs;
+            }
+        }
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    stranger_put(world, "Aldous Penn", STRANGER_REEVE, FAIR_CROSS);
+    stranger_put(
+        world,
+        "Imke Dunmore",
+        FAIR_PILLORY + DVec3::new(-2.0, 0.0, 2.2),
+        FAIR_PILLORY,
+    );
+    fence_put_player(world, BONES_AT_COURT, FAIR_CROSS);
+    case_show(world, None)
+}
+
+/// Noon (once): the court sits.
+fn bones_noon(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        purge_pass_to(world, 12.05);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    fence_put_player(world, BONES_AT_COURT, FAIR_CROSS);
+    case_show(world, None)
+}
+
+/// The cook in the pillory, and their dice hung round their neck on a cord (SHOT-ONLY: a prop
+/// put on them once they are in it).
+fn bones_pilloried(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let there = bones_at(world, "Maddy Croft").is_some_and(|at| {
+        DVec3::new(at.x - FAIR_PILLORY.x, 0.0, at.z - FAIR_PILLORY.z).length() < 0.6
+    });
+    if !(engine_script::fair::in_pillory(world, "Maddy Croft") && there) {
+        return false;
+    }
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let neck = FAIR_PILLORY + DVec3::new(0.0, 0.0, 0.31);
+        let mut parts = vec![(
+            "Cord of the dice".to_string(),
+            neck + DVec3::new(0.0, 0.82, 0.0),
+            [0.36f32, 0.01, 0.01],
+            0x2a1e14_u32,
+        )];
+        for k in 0..6 {
+            let x = -0.15 + 0.06 * k as f64;
+            parts.push((
+                format!("Cord to die {}", k + 1),
+                neck + DVec3::new(x, 0.79, 0.0),
+                [0.006, 0.05, 0.006],
+                0x2a1e14,
+            ));
+            parts.push((
+                format!("False die {} round the neck", k + 1),
+                neck + DVec3::new(x, 0.75, 0.01),
+                [0.034, 0.034, 0.034],
+                BONES_BONE,
+            ));
+        }
+        for (name, at, size, hex) in parts {
+            world.spawn((
+                Name::new(name),
+                Transform::from_translation(at),
+                MeshRenderer::new(Shape::Cuboid { size }, StandardMaterial::hex(hex)),
+            ));
+        }
+    }
+    case_show(world, None)
+}
+
+/// The cook in the pillory, close.
+fn bones_pillory_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        FAIR_PILLORY + DVec3::new(-1.0, 1.35, 2.9),
+        FAIR_PILLORY + DVec3::new(0.0, 0.85, 0.0),
+    )
+}
+
+/// The bones shots' moments (round 62).
+fn bones_moments() -> Vec<LiveMoment> {
+    vec![
+        // Evening at the cross: the carter greets the stranger.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && bones_evening(w),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_00_first_night_in_the_valley",
+            when: |w| {
+                (purge_barked(w, "First night") || purge_barked(w, "New face"))
+                    && case_since(w) > 1.0
+                    || case_since(w) > 12.0
+            },
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && bones_talk(w, "Ewan Dray", BONES_MEET),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Where does a body", None))
+                    || case_since(w) > 25.0
+            },
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_01_sit_in_with_us",
+            when: |w| {
+                (case_said(w, "Sit in with us") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 16.0
+            },
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Lead on.", None) || case_since(w) > 25.0,
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_02_your_first_stake",
+            when: |w| stranger_said(w, "5 chits", 14.0),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        // Night at Halfbell's: a game won off Harl, and Harl's dice thrown.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && bones_night(w),
+            camera: bones_table_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_03_halfbells_table",
+            when: |w| case_since(w) > 2.0,
+            camera: bones_table_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| bones_harl(w),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Let me see your dice", None))
+                    || case_since(w) > 25.0
+            },
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_04_bone_same_as_anyones",
+            when: |w| stranger_said(w, "30 throws each, and nothing", 14.0),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        // Three straight to the cook; the keeper says so.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && bones_three(w),
+            camera: bones_table_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_05_three_straight_to_the_cook",
+            when: |w| {
+                (purge_barked(w, "That's 3 straight") || purge_barked(w, "Maddy Croft's luck"))
+                    && case_since(w) > 0.8
+                    || case_since(w) > 12.0
+            },
+            camera: bones_table_view,
+            layout: story_layout,
+        },
+        // The cook won't show their dice.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && bones_talk(w, "Maddy Croft", BONES_SEAT),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Let me see your dice", None))
+                    || case_since(w) > 25.0
+            },
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_06_touch_my_dice",
+            when: |w| stranger_said(w, "Touch my dice", 14.0),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        // The watch has them off the table and throws them.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && bones_corran(w),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Maddy Croft's dice", None))
+                    || case_since(w) > 25.0
+            },
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_07_three_straight_to_them",
+            when: |w| stranger_said(w, "3 straight to them", 14.0),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_08_thirty_throws_each",
+            when: |w| stranger_said(w, "30 throws each, on the keeper", 14.0),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_09_answer_at_the_cross",
+            when: |w| stranger_said(w, "They'll answer for it", 14.0),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && bones_book(w),
+            camera: bones_table_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_10_the_dice_tried",
+            when: |w| case_since(w) > 2.0,
+            camera: bones_table_view,
+            layout: story_layout,
+        },
+        // The next noon at the cross.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && bones_summons(w),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 9.0 && bones_noon(w),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_11_charged_at_the_cross",
+            when: |w| purge_barked(w, "Maddy Croft, you're charged") || case_since(w) > 10.0,
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_12_i_threw_them_myself",
+            when: |w| purge_barked(w, "I threw them myself") || case_since(w) > 14.0,
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_13_pay_back_every_chit",
+            when: |w| purge_barked(w, "Then pay back") || case_since(w) > 20.0,
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_14_the_carter_named",
+            when: |w| {
+                purge_barked(w, "I only bought")
+                    || purge_barked(w, "I never touched")
+                    || case_since(w) > 26.0
+            },
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        // The pillory, the dice round the cook's neck.
+        LiveMoment {
+            name: "",
+            when: |w| bones_pilloried(w) || case_since(w) > 40.0,
+            camera: bones_pillory_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_15_dice_round_their_neck",
+            when: |w| case_since(w) > 1.5,
+            camera: bones_pillory_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| bones_book(w),
+            camera: fair_pillory_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62_16_the_book_of_games",
+            when: |w| case_since(w) > 2.0,
+            camera: fair_pillory_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// Before this round: the same carter, table, cook, watch and noon, the story as it was (no
+/// book of games, nobody brings anyone, nothing to ask of anyone's dice, no court).
+fn bones_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && bones_evening(w),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 4.0 && bones_talk(w, "Ewan Dray", BONES_MEET),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62b_00_the_carter_at_the_cross",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && bones_night(w),
+            camera: bones_table_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && bones_three(w),
+            camera: bones_table_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62b_01_halfbells_table_nobody_keeps_count",
+            when: |w| case_since(w) > 4.0,
+            camera: bones_table_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && bones_talk(w, "Maddy Croft", BONES_SEAT),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62b_02_the_cook",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && bones_corran(w),
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62b_03_the_watch",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: bones_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && bones_summons(w),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 6.0 && bones_noon(w),
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r62b_04_noon_no_court",
+            when: |w| case_since(w) > 8.0,
+            camera: fair_cross_view,
+            layout: story_layout,
+        },
+    ]
+}

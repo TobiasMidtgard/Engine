@@ -2793,21 +2793,31 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     walked(ui, world, tab);
     checks(ui, world, tab);
     walk_plan(ui, world, editor, tab);
-    facts(ui, world, tab);
-    law_panel(ui, world, tab);
-    bouts_panel(ui, world, tab);
-    disguise_panel(ui, world, tab);
-    case_panel(ui, world, tab);
-    rumour_panel(ui, world, tab);
-    purge_panel(ui, world, tab);
-    companion_panel(ui, world, tab);
-    road_panel(ui, world, tab);
-    fair_panel(ui, world, tab);
-    lodge_panel(ui, world, tab);
-    chase_panel(ui, world, tab);
-    stranger_panel(ui, world, tab);
-    warrant_panel(ui, world, tab);
-    fish_panel(ui, world, tab);
+    // Each section in its own child of the side's width: one row wider than the side cuts
+    // inside its own section instead of widening every section after it.
+    let w = ui.available_width();
+    type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
+    let sections: [Section; 16] = [
+        facts,
+        law_panel,
+        bouts_panel,
+        disguise_panel,
+        case_panel,
+        rumour_panel,
+        purge_panel,
+        companion_panel,
+        road_panel,
+        fair_panel,
+        lodge_panel,
+        chase_panel,
+        stranger_panel,
+        warrant_panel,
+        fish_panel,
+        bones_panel,
+    ];
+    for section in sections {
+        fenced(ui, w, |ui| section(ui, world, tab));
+    }
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -2821,6 +2831,24 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     ui.add_space(8.0);
     story_events(ui, world);
     stage_steps(ui, world);
+}
+
+/// Runs `add` in a child of `width` at the cursor, and takes up only that width and the
+/// height it used: a row wider than `width` is cut at the side's edge, and the sections after
+/// it keep their width.
+fn fenced(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
+    let mut room = ui.available_rect_before_wrap();
+    room.set_width(width);
+    let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(room));
+    add(&mut inner);
+    let h = inner.min_rect().height();
+    // A section with nothing to show takes no room (nor the spacing after it).
+    if h > 0.5 {
+        ui.allocate_rect(
+            Rect::from_min_size(room.min, Vec2::new(width, h)),
+            Sense::hover(),
+        );
+    }
 }
 
 /// Skyrim's quest console: setstage, sqo, startquest, set, wait, visit, talk... on the running
@@ -5215,10 +5243,10 @@ fn lodge_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
     });
 }
 
-/// The Compact's ranks as a row of steps, the player's filled.
+/// The Compact's ranks as a row of steps, the player's filled, as wide as the side allows.
 fn lodge_ladder(ui: &mut egui::Ui, rank: usize) {
     const STEPS: [&str; 5] = ["foreign", "apprentice", "journeyman", "free", "master"];
-    let w = 86.0;
+    let w = (ui.available_width() / 5.0).clamp(60.0, 86.0);
     let (r, _) = ui.allocate_exact_size(Vec2::new(w * 5.0, 24.0), Sense::hover());
     let painter = ui.painter();
     for (k, label) in STEPS.iter().enumerate() {
@@ -10401,6 +10429,301 @@ fn fish_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
         if !f.notes.is_empty() {
             ui.separator();
             for n in f.notes.iter().rev().take(4).rev() {
+                ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+            }
+        }
+    });
+}
+
+fn bones_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::bones::Bones;
+    use engine_script::case::hour_words;
+    let Some(b) = world.get_resource::<Bones>().cloned() else {
+        return;
+    };
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|s| s.bones.clone())
+        .unwrap_or_default();
+    if defs.is_empty() || (b.games.is_empty() && b.notes.is_empty()) {
+        return;
+    }
+    let now = engine_script::quest_world::game_hours(world);
+    let in_pillory = |world: &World, who: &str| engine_script::fair::in_pillory(world, who);
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "Bones")).response;
+    if tab.scroll_to.as_deref() == Some("bones") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let bone = Color32::from_rgb(0xe8, 0xe0, 0xcc);
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1a, 0x14, 0x10))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x8a, 0x6a, 0x40)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(format!(
+                    "The book of games, {}",
+                    hour_words(now.rem_euclid(24.0))
+                ))
+                .strong()
+                .size(15.0)
+                .color(SPEAKER),
+            );
+            ui.label(RichText::new(format!("{} played", b.games.len())).color(theme::TEXT_DIM));
+        });
+        ui.label(
+            RichText::new(format!(
+                "{} lost in a row to one player is talked about; dice taken are thrown {} times \
+                 each, and a die that shows a one {} times (a fair one about {}) is thrown \
+                 again, false if it does it twice. The pillory three days with the dice round \
+                 the neck (London, 1382).",
+                defs.runs(),
+                defs.tries(),
+                defs.false_at(),
+                defs.tries() / 6
+            ))
+            .italics()
+            .color(theme::TEXT_DIM),
+        );
+        ui.separator();
+        for g in b.games.iter().rev().take(6) {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(
+                    RichText::new(hour_words(g.h.rem_euclid(24.0)))
+                        .size(11.5)
+                        .color(WHEN),
+                );
+                let (t, col) = if g.won {
+                    (format!("won {} off {}", g.stake, g.with), ODDS_GOOD)
+                } else {
+                    (format!("lost {} to {}", g.stake, g.with), ODDS_BAD)
+                };
+                ui.label(RichText::new(t).strong().color(col));
+                let at = if g.words.is_empty() {
+                    &g.table
+                } else {
+                    &g.words
+                };
+                ui.label(RichText::new(format!("at {at}")).color(theme::TEXT_DIM));
+                if g.crooked {
+                    ui.label(RichText::new("\u{00b7} false dice").color(ODDS_BAD));
+                }
+                if !g.brought_by.is_empty() {
+                    ui.label(
+                        RichText::new(format!("\u{00b7} brought by {}", g.brought_by)).color(WHEN),
+                    );
+                }
+                if g.servant {
+                    ui.label(
+                        RichText::new(format!("\u{00b7} in {}'s hours", defs.servants.master))
+                            .color(WHEN),
+                    );
+                }
+                if g.paid_back {
+                    ui.label(RichText::new("\u{00b7} paid back").color(SPOT_COOL));
+                }
+            });
+        }
+        for r in &b.runs {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(
+                    RichText::new(format!("{} straight to {r}", defs.runs()))
+                        .strong()
+                        .color(ink),
+                );
+                let lost: u64 = b
+                    .games
+                    .iter()
+                    .filter(|g| g.with == *r && !g.won)
+                    .map(|g| g.stake)
+                    .sum();
+                ui.label(RichText::new(format!("\u{00b7} {lost} chits lost")).color(ODDS_BAD));
+            });
+        }
+        for x in &b.dicers {
+            if x.trial.is_none() && !x.refused && !x.taken {
+                continue;
+            }
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(
+                    RichText::new(format!("{}'s dice", x.who))
+                        .strong()
+                        .color(ink),
+                );
+                let (t, col) = match (x.how.as_str(), x.refused) {
+                    ("seized", _) => (format!("taken off the table by {}", x.held_by), WHEN),
+                    ("lifted", _) => ("lifted by the player".to_string(), WHEN),
+                    ("shown", _) => ("shown to the player".to_string(), ODDS_GOOD),
+                    (_, true) => ("won't let the player see them".to_string(), ODDS_BAD),
+                    _ => (String::new(), theme::TEXT_DIM),
+                };
+                if !t.is_empty() {
+                    ui.label(RichText::new(format!("\u{00b7} {t}")).color(col));
+                }
+            });
+            if let Some(t) = &x.trial {
+                ui.label(
+                    RichText::new(format!(
+                        "thrown {} times each by {}: the ones each showed",
+                        t.n,
+                        if t.by == "you" || t.by == engine_script::case::PLAYER {
+                            "the player".to_string()
+                        } else {
+                            t.by.clone()
+                        }
+                    ))
+                    .size(11.5)
+                    .color(theme::TEXT_DIM),
+                );
+                // Six dice: a bar for each die's ones, the false line across them.
+                let w = ui.available_width().min(330.0);
+                let h = 74.0;
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+                let p = ui.painter_at(rect);
+                let n = t.n.max(1) as f32;
+                let cell = w / 6.0;
+                let base = rect.bottom() - 16.0;
+                let tall = h - 26.0;
+                let line_y = base - tall * defs.false_at() as f32 / n;
+                for (i, ones) in t.ones.iter().enumerate() {
+                    let x0 = rect.left() + cell * i as f32 + 6.0;
+                    let x1 = x0 + cell - 12.0;
+                    let top = base - tall * (*ones as f32 / n);
+                    let bad = t.false_die == Some(i);
+                    let fill = if bad { ODDS_BAD } else { bone };
+                    p.rect_filled(
+                        egui::Rect::from_min_max(egui::pos2(x0, top), egui::pos2(x1, base)),
+                        2.0,
+                        fill,
+                    );
+                    p.text(
+                        egui::pos2((x0 + x1) / 2.0, top - 2.0),
+                        egui::Align2::CENTER_BOTTOM,
+                        format!("{ones}"),
+                        egui::FontId::proportional(12.0),
+                        if bad { ODDS_BAD } else { ink },
+                    );
+                    p.text(
+                        egui::pos2((x0 + x1) / 2.0, base + 2.0),
+                        egui::Align2::CENTER_TOP,
+                        format!("die {}", i + 1),
+                        egui::FontId::proportional(10.5),
+                        theme::TEXT_DIM,
+                    );
+                }
+                p.line_segment(
+                    [
+                        egui::pos2(rect.left(), line_y),
+                        egui::pos2(rect.left() + w, line_y),
+                    ],
+                    egui::Stroke::new(1.0, WHEN),
+                );
+                let verdict = match t.false_die {
+                    Some(i) => (
+                        format!(
+                            "false: die {} showed a one {} times in {}, and {} thrown again",
+                            i + 1,
+                            t.ones[i],
+                            t.n,
+                            t.again
+                        ),
+                        ODDS_BAD,
+                    ),
+                    None => ("fair: no die stands out".to_string(), ODDS_GOOD),
+                };
+                ui.label(RichText::new(verdict.0).strong().color(verdict.1));
+            }
+            if x.charged || x.heard {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    if x.heard {
+                        ui.label(
+                            RichText::new(format!(
+                                "sentenced: {} chits paid back to the player",
+                                x.paid_back
+                            ))
+                            .color(ODDS_GOOD),
+                        );
+                        let left = x.pillory_left;
+                        let t = if in_pillory(world, &x.who) {
+                            format!(
+                                "in the pillory now, the dice round their neck ({left} more days)"
+                            )
+                        } else if left > 0 {
+                            format!("the pillory {left} more days")
+                        } else {
+                            "the pillory served".to_string()
+                        };
+                        ui.label(RichText::new(format!("\u{00b7} {t}")).color(WHEN));
+                        if x.barred_until > now {
+                            ui.label(
+                                RichText::new(format!(
+                                    "\u{00b7} barred from the tables {:.0} days",
+                                    ((x.barred_until - now) / 24.0).ceil()
+                                ))
+                                .color(ODDS_BAD),
+                            );
+                        }
+                    } else {
+                        ui.label(
+                            RichText::new(format!(
+                                "charged: the reeve's court at the cross, {}",
+                                hour_words(x.court_h.rem_euclid(24.0))
+                            ))
+                            .color(WHEN),
+                        );
+                    }
+                });
+            }
+        }
+        if let Some(br) = &b.brought {
+            ui.separator();
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(RichText::new(&br.taker).strong().color(ink));
+                ui.label(
+                    RichText::new(format!(
+                        "brought the player to {}'s table and stood a first stake",
+                        br.dicer
+                    ))
+                    .color(theme::TEXT_DIM),
+                );
+                if br.named {
+                    ui.label(RichText::new("\u{00b7} named at the court").color(ODDS_GOOD));
+                }
+            });
+        }
+        if b.master_heard {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(RichText::new(&defs.servants.master).strong().color(ink));
+                ui.label(
+                    RichText::new("heard the player was at the bones in working hours")
+                        .color(theme::TEXT_DIM),
+                );
+                let (t, col) = if b.master_twice {
+                    ("again, after a promise", ODDS_BAD)
+                } else if b.promised {
+                    ("promised: not in their hours", ODDS_GOOD)
+                } else {
+                    ("wants a word", WHEN)
+                };
+                ui.label(RichText::new(format!("\u{00b7} {t}")).color(col));
+            });
+        }
+        if !b.notes.is_empty() {
+            ui.separator();
+            for n in b.notes.iter().rev().take(4).rev() {
                 ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
             }
         }

@@ -319,6 +319,8 @@ fn main() {
             Some("warrant_before") => scripts::warrant_shots(dir, true),
             Some("fish") => scripts::fish_shots(dir, false),
             Some("fish_before") => scripts::fish_shots(dir, true),
+            Some("bones") => scripts::bones_shots(dir, false),
+            Some("bones_before") => scripts::bones_shots(dir, true),
             Some("case_before") => scripts::case_shots(dir, true),
             Some("film_floors") => scripts::film_floors_shots(dir),
             Some("film_from") => scripts::film_from_shots(dir, true),
