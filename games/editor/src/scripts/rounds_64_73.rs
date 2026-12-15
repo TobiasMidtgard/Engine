@@ -451,50 +451,6 @@ fn wounds_barked(world: &mut World, needles: &[&str]) -> bool {
     SEEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1 >= 3
 }
 
-/// NPC AI's hue and cry in the yard, SHOT-ONLY: each hue is logged once (on whom, for what) and
-/// let be (a `settled` story event), and its shouts taken off the screen, so the crowd's "Thief!"
-/// doesn't stand over the court's lines. Answering Ewan's blow is let be by the story itself
-/// (`wounds::answering`); this is for whatever else the yard's crowd shouts about.
-fn wounds_hush(world: &mut World) -> bool {
-    static SEEN: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-    let hues: Vec<(Entity, &'static str, String)> = world
-        .get_resource::<engine_npc::law::Crimes>()
-        .map(|c| {
-            c.hues
-                .iter()
-                .map(|h| (h.culprit, h.crime.name(), h.place.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-    for (e, crime, place) in hues {
-        let who = world
-            .get::<Name>(e)
-            .map_or_else(|| format!("{e:?}"), |n| n.as_str().to_string());
-        let key = format!("{who} {crime}");
-        if let Ok(mut seen) = SEEN.lock()
-            && !seen.contains(&key)
-        {
-            engine::core::log::info!(
-                "wounds shots: a hue on {who} for {crime} (at {place:?}), let be"
-            );
-            seen.push(key);
-        }
-        world.write_message(engine::world::StoryEvent {
-            kind: "settled".into(),
-            actor: Some(e),
-            target: None,
-            item: "shot".into(),
-            place: String::new(),
-            amount: 0.0,
-        });
-    }
-    if let Some(mut b) = world.get_resource_mut::<engine_npc::bark::Barks>() {
-        b.said
-            .retain(|s| !matches!(s.line.name(), "hue_and_cry" | "halt" | "fetch_guard"));
-    }
-    true
-}
-
 /// The two in the fray, side on from the open yard (the cross and the wall behind them).
 fn wounds_fray_view(world: &mut World) -> (DVec3, DVec3) {
     let p = fence_player_at(world);
@@ -1077,64 +1033,65 @@ fn wounds_moments() -> Vec<LiveMoment> {
         // Noon by the cross: the court.
         LiveMoment {
             name: "",
-            when: |w| wounds_hush(w) && case_since(w) > 1.5 && wounds_summons(w),
+            when: |w| case_since(w) > 1.5 && wounds_summons(w),
             camera: wounds_court_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "",
-            when: |w| wounds_hush(w) && case_since(w) > 9.0 && wounds_noon(w),
+            when: |w| case_since(w) > 9.0 && wounds_noon(w),
             camera: wounds_court_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "r64_06_on_my_oath_and_for_no_fee",
-            when: |w| {
-                wounds_hush(w) && purge_barked(w, "On my oath, and for no fee")
-                    || case_since(w) > 12.0
-            },
+            when: |w| purge_barked(w, "On my oath, and for no fee") || case_since(w) > 12.0,
             camera: wounds_court_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "r64_07_struck_first_and_drew_blood",
-            when: |w| {
-                wounds_hush(w) && purge_barked(w, "Ewan Dray struck first") || case_since(w) > 20.0
-            },
+            when: |w| purge_barked(w, "Ewan Dray struck first") || case_since(w) > 20.0,
             camera: wounds_court_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "r64_08_held_till_out_of_danger",
-            when: |w| {
-                wounds_hush(w) && purge_barked(w, "Ewan Dray is held") || case_since(w) > 26.0
-            },
+            when: |w| purge_barked(w, "Ewan Dray is held") || case_since(w) > 26.0,
             camera: wounds_court_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "",
-            when: |w| wounds_hush(w) && case_since(w) > 9.0 && wounds_held(w),
+            when: |w| case_since(w) > 9.0 && wounds_held(w),
             camera: wounds_cell_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "r64_09_in_the_lockup",
-            when: |w| wounds_hush(w) && case_since(w) > 2.5,
+            when: |w| case_since(w) > 2.5,
             camera: wounds_cell_view,
             layout: story_layout,
         },
         // Closed at the healer's, and sworn out of danger the next noon.
         LiveMoment {
             name: "",
-            when: |w| wounds_hush(w) && case_since(w) > 1.0 && wounds_back_to_una(w),
+            when: |w| case_since(w) > 1.0 && wounds_back_to_una(w),
             camera: wounds_talk_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "",
             when: |w| {
-                wounds_hush(w) && (standing_greeted(w) && case_choose(w, "I'm hurt.", None))
+                (standing_greeted(w) && case_choose(w, "I'm hurt.", None)) || case_since(w) > 25.0
+            },
+            camera: wounds_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (law_options(w) && case_since(w) > 1.0 && case_choose(w, "Close them.", None))
                     || case_since(w) > 25.0
             },
             camera: wounds_talk_view,
@@ -1142,65 +1099,46 @@ fn wounds_moments() -> Vec<LiveMoment> {
         },
         LiveMoment {
             name: "",
-            when: |w| {
-                wounds_hush(w)
-                    && (law_options(w)
-                        && case_since(w) > 1.0
-                        && case_choose(w, "Close them.", None))
-                    || case_since(w) > 25.0
-            },
+            when: |w| stranger_said(w, "Bite on this", 14.0) && wounds_linen(w, false),
             camera: wounds_talk_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "",
-            when: |w| {
-                wounds_hush(w) && stranger_said(w, "Bite on this", 14.0) && wounds_linen(w, false)
-            },
-            camera: wounds_talk_view,
-            layout: story_layout,
-        },
-        LiveMoment {
-            name: "",
-            when: |w| wounds_hush(w) && case_since(w) > 1.5 && wounds_next_noon(w),
+            when: |w| case_since(w) > 1.5 && wounds_next_noon(w),
             camera: wounds_court_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "r64_10_sworn_out_of_danger",
-            when: |w| {
-                wounds_hush(w) && purge_barked(w, "Then Ewan Dray goes home")
-                    || case_since(w) > 14.0
-            },
+            when: |w| purge_barked(w, "Then Ewan Dray goes home") || case_since(w) > 14.0,
             camera: wounds_court_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "",
-            when: |w| wounds_hush(w) && case_since(w) > 2.0 && wounds_fray_book(w),
+            when: |w| case_since(w) > 2.0 && wounds_fray_book(w),
             camera: wounds_court_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "r64_11_who_struck_first",
-            when: |w| wounds_hush(w) && case_since(w) > 2.0,
+            when: |w| case_since(w) > 2.0,
             camera: wounds_court_view,
             layout: story_layout,
         },
         // The anvil.
         LiveMoment {
             name: "",
-            when: |w| wounds_hush(w) && case_since(w) > 1.0 && wounds_sword_breaks(w),
+            when: |w| case_since(w) > 1.0 && wounds_sword_breaks(w),
             camera: wounds_smithy_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "r64_12_broken_is_not_lost",
             when: |w| {
-                wounds_hush(w)
-                    && ((purge_barked(w, "That arming sword")
-                        || purge_barked(w, "Saw your arming sword"))
-                        && case_since(w) > 0.8)
+                ((purge_barked(w, "That arming sword") || purge_barked(w, "Saw your arming sword"))
+                    && case_since(w) > 0.8)
                     || case_since(w) > 12.0
             },
             camera: wounds_smithy_view,
@@ -1208,15 +1146,14 @@ fn wounds_moments() -> Vec<LiveMoment> {
         },
         LiveMoment {
             name: "",
-            when: |w| wounds_hush(w) && case_since(w) > 2.5 && wounds_anvil_talk(w),
+            when: |w| case_since(w) > 2.5 && wounds_anvil_talk(w),
             camera: wounds_anvil_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "",
             when: |w| {
-                wounds_hush(w)
-                    && (standing_greeted(w) && case_choose(w, "Can you mend this?", None))
+                (standing_greeted(w) && case_choose(w, "Can you mend this?", None))
                     || case_since(w) > 25.0
             },
             camera: wounds_anvil_view,
@@ -1225,8 +1162,7 @@ fn wounds_moments() -> Vec<LiveMoment> {
         LiveMoment {
             name: "r64_13_on_the_anvil",
             when: |w| {
-                wounds_hush(w)
-                    && (case_said(w, "Broken's not lost") && law_options(w) && case_since(w) > 1.0)
+                (case_said(w, "Broken's not lost") && law_options(w) && case_since(w) > 1.0)
                     || case_since(w) > 18.0
             },
             camera: wounds_anvil_view,
@@ -1235,8 +1171,7 @@ fn wounds_moments() -> Vec<LiveMoment> {
         LiveMoment {
             name: "",
             when: |w| {
-                wounds_hush(w)
-                    && (case_choose(w, "Mend all of it.", None) && wounds_sword_on_anvil(w, true))
+                (case_choose(w, "Mend all of it.", None) && wounds_sword_on_anvil(w, true))
                     || case_since(w) > 25.0
             },
             camera: wounds_anvil_view,
@@ -1244,19 +1179,19 @@ fn wounds_moments() -> Vec<LiveMoment> {
         },
         LiveMoment {
             name: "r64_14_sound_again",
-            when: |w| wounds_hush(w) && stranger_said(w, "All of it, sound again", 14.0),
+            when: |w| stranger_said(w, "All of it, sound again", 14.0),
             camera: wounds_anvil_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "",
-            when: |w| wounds_hush(w) && case_since(w) > 2.0 && wounds_book(w),
+            when: |w| case_since(w) > 2.0 && wounds_book(w),
             camera: wounds_smithy_view,
             layout: story_layout,
         },
         LiveMoment {
             name: "r64_15_the_smiths_book",
-            when: |w| wounds_hush(w) && case_since(w) > 2.0,
+            when: |w| case_since(w) > 2.0,
             camera: wounds_smithy_view,
             layout: story_layout,
         },
@@ -1332,4 +1267,1743 @@ fn wounds_before_moments() -> Vec<LiveMoment> {
         },
     ]);
     m
+}
+
+// ------------------------------------------- round 65: armed in the market, the view of arms
+
+/// The arms shots' SHOT-ONLY spots in the law shots' market yard: where the player stands
+/// armed south of the cross on the first market morning and Ewan Dray passes them, where the
+/// watch comes from (the yard's south-west), the reeve's trestle east of the cross the taken
+/// arms are laid on and the reeve behind it, where Imke Dunmore keeps out of the way that morning, her spot at
+/// Halfbell's door the next, where the player stands before her, and her bar behind her.
+const ARMS_ME: DVec3 = DVec3::new(4.0, 0.6, 2.4);
+const ARMS_EWAN: DVec3 = DVec3::new(6.4, 0.0, 2.9);
+const ARMS_CORRAN_FROM: DVec3 = DVec3::new(0.4, 0.0, 5.4);
+const ARMS_TRESTLE: DVec3 = DVec3::new(6.3, 0.0, -0.6);
+const ARMS_TRESTLE_TOP: f64 = 0.78;
+const ARMS_REEVE: DVec3 = DVec3::new(6.3, 0.0, -1.35);
+/// Where the watch and the host stand at the noon court, and the player.
+const ARMS_COURT_WATCH: DVec3 = DVec3::new(5.1, 0.0, 0.3);
+const ARMS_COURT_HOST: DVec3 = DVec3::new(7.6, 0.0, 0.0);
+const ARMS_AT_COURT: DVec3 = DVec3::new(8.3, 0.6, 0.9);
+const ARMS_IMKE_AWAY: DVec3 = DVec3::new(12.8, 0.0, 5.0);
+const ARMS_IMKE: DVec3 = DVec3::new(11.0, 0.0, 3.4);
+const ARMS_BY_IMKE: DVec3 = DVec3::new(9.5, 0.6, 3.0);
+const ARMS_BAR: DVec3 = DVec3::new(11.9, 0.0, 2.5);
+const ARMS_BAR_TOP: f64 = 0.95;
+/// The view: the constable before the cross and the reeve at his trestle, facing the
+/// households' row south of them (the player at its east end, nearest the yard); that evening
+/// Wenna Kell in the open yard with the player before her, the reeve back at his trestle out of
+/// earshot.
+const ARMS_CONSTABLE: DVec3 = DVec3::new(3.7, 0.0, 0.1);
+const ARMS_VIEW_REEVE: DVec3 = ARMS_REEVE;
+const ARMS_ROW_Z: f64 = 1.9;
+const ARMS_ROW_X: [f64; 8] = [1.5, 2.42, 3.34, 4.26, 5.18, 6.1, 7.02, 8.0];
+const ARMS_WENNA: DVec3 = DVec3::new(5.6, 0.0, 2.9);
+const ARMS_BY_WENNA: DVec3 = ARMS_ME;
+const ARMS_EVENING_REEVE: DVec3 = DVec3::new(7.6, 0.0, -1.9);
+const ARMS_CLOAK: u32 = 0x45603a;
+const ARMS_YARN: &str = "dialogue/shared/arms.yarn";
+/// The view's households the yard has no one for (SHOT-ONLY stand-in bodies): name, talk tag,
+/// colour.
+const ARMS_HOUSEHOLDS: [(&str, &str, u32); 5] = [
+    ("Ostrow", "farmer", 0x8a7a4a),
+    ("Wenna Kell", "innkeeper", 0xa05a5a),
+    ("Edda Brand", "forester", 0x4f5b38),
+    ("Orm Saddler", "gardener", 0x8a8a5a),
+    ("Perrin Dace", "fisherman", 0x5a7a8a),
+];
+/// The row's order, west to east (the player last).
+const ARMS_ROW: [&str; 7] = [
+    "Ostrow",
+    "Wenna Kell",
+    "Imke Dunmore",
+    "Edda Brand",
+    "Garr Holm",
+    "Orm Saddler",
+    "Perrin Dace",
+];
+
+/// What the player carries, as the RPG's belongings would have it (SHOT-ONLY: the editor has
+/// no RPG): an arming sword in hand, a battered mail shirt on, forty-five chits; arms handed to
+/// someone (`rpg.give_to`) kept under their name and handed back whole (`rpg.hand_back`), the
+/// wool cloak taken off Wenna Kell's peg that the shots put on them for the evening, and
+/// `rpg.confiscate`, `rpg.pay`, `rpg.give`, `rpg.wounds`, `rpg.titles`, `rpg.jail` as the RPG
+/// answers them.
+#[derive(Resource, Clone)]
+struct ArmsStandIn(Value);
+
+fn arms_stand_in_rpg(world: &mut World) {
+    world.insert_resource(ArmsStandIn(json!({
+        "chits": 45, "with": {}, "confiscated": [],
+        "stacks": [
+            {"item": "arming_sword", "name": "Arming sword", "category": "weapon", "count": 1,
+             "worn": "main_hand", "condition": 0.9, "value_chits": 80, "weight_kg": 1.2},
+            {"item": "mail_shirt", "name": "Mail shirt", "category": "armour", "count": 1,
+             "worn": "body", "condition": 0.4, "value_chits": 88, "weight_kg": 5.25}
+        ]
+    })));
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.describe", "SHOT-ONLY stand-in", "{}", |w, _| {
+        let s = &w.resource::<ArmsStandIn>().0;
+        Ok(json!({"belongings": {"chits": s["chits"].clone(), "stacks": s["stacks"].clone()}}))
+    });
+    apis.register("rpg.unequip", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<ArmsStandIn>();
+        if let Some(st) = s.0["stacks"].as_array_mut() {
+            for x in st.iter_mut().filter(|x| x["item"] == args["item"]) {
+                x["was_worn"] = x["worn"].clone();
+                x["worn"] = Value::Null;
+            }
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.give_to", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<ArmsStandIn>();
+        let who = args["who"].as_str().unwrap_or_default().to_string();
+        let Some(st) = s.0["stacks"].as_array_mut() else {
+            return Ok(json!({"ok": false}));
+        };
+        let Some(i) = st.iter().position(|x| x["item"] == args["item"]) else {
+            return Ok(json!({"ok": false}));
+        };
+        let x = st.remove(i);
+        if s.0["with"].get(&who).is_none() {
+            s.0["with"][&who] = json!([]);
+        }
+        if let Some(held) = s.0["with"][&who].as_array_mut() {
+            held.push(x);
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.hand_back", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<ArmsStandIn>();
+        let from = args["from"].as_str().unwrap_or_default().to_string();
+        let Some(held) = s.0["with"].get_mut(&from).and_then(Value::as_array_mut) else {
+            return Ok(json!({"ok": false}));
+        };
+        let Some(i) = held.iter().position(|x| x["item"] == args["item"]) else {
+            return Ok(json!({"ok": false}));
+        };
+        let mut x = held.remove(i);
+        // Put on again when asked, as it was worn when taken.
+        if args["wear"] == true {
+            x["worn"] = x["was_worn"].clone();
+        }
+        if let Some(st) = s.0["stacks"].as_array_mut() {
+            st.push(x);
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.pay", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<ArmsStandIn>();
+        let have = s.0["chits"].as_u64().unwrap_or(0);
+        let want = args["amount"].as_u64().unwrap_or(0);
+        if want > have {
+            return Ok(json!({"ok": false, "why": "You haven't the chits."}));
+        }
+        s.0["chits"] = json!(have - want);
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.give", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<ArmsStandIn>();
+        if args["item"] == "chit" {
+            let n = s.0["chits"].as_u64().unwrap_or(0) + args["count"].as_u64().unwrap_or(1);
+            s.0["chits"] = json!(n);
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.confiscate", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<ArmsStandIn>();
+        let owner = args["owner"].clone();
+        let Some(st) = s.0["stacks"].as_array_mut() else {
+            return Ok(json!({"ok": false}));
+        };
+        let taken: Vec<Value> = st
+            .iter()
+            .filter(|x| x["stolen_from"] == owner)
+            .cloned()
+            .collect();
+        st.retain(|x| x["stolen_from"] != owner);
+        if let Some(c) = s.0["confiscated"].as_array_mut() {
+            c.extend(taken);
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.wounds", "SHOT-ONLY stand-in", "{}", |_, _| {
+        Ok(json!({"zones": [], "scars": [], "gear": []}))
+    });
+    apis.register("rpg.titles", "SHOT-ONLY stand-in", "{}", |_, _| {
+        Ok(json!({"titles": []}))
+    });
+    apis.register("rpg.jail", "SHOT-ONLY stand-in", "{}", |_, _| {
+        Ok(json!({"ok": true}))
+    });
+}
+
+/// Wenna Kell's wool cloak, off her peg, on the player's back (SHOT-ONLY: the evening's stack).
+fn arms_put_on_cloak(world: &mut World) {
+    if let Some(mut s) = world.get_resource_mut::<ArmsStandIn>()
+        && let Some(st) = s.0["stacks"].as_array_mut()
+        && !st.iter().any(|x| x["item"] == "wool_cloak")
+    {
+        st.push(
+            json!({"item": "wool_cloak", "name": "Wool cloak", "category": "clothing",
+                       "count": 1, "worn": "cloak", "condition": 1.0, "value_chits": 14,
+                       "weight_kg": 1.4, "stolen_from": "Wenna Kell"}),
+        );
+    }
+}
+
+/// The view's households the yard lacks (talkers with stand-in bodies), parked off-shot.
+fn arms_folk(world: &mut World, editor: &mut Editor) {
+    for (i, (name, tag, hex)) in ARMS_HOUSEHOLDS.iter().enumerate() {
+        let feet = DVec3::new(90.0 + 2.0 * i as f64, 0.0, 70.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            (*name).into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(*hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// One piece of a prop (SHOT-ONLY), a child of `parent` (or loose in the yard).
+#[allow(clippy::too_many_arguments)]
+fn arms_part(
+    world: &mut World,
+    parent: Option<Entity>,
+    name: String,
+    shape: Shape,
+    hex: u32,
+    at: DVec3,
+    rot: Quat,
+    scale: Vec3,
+) {
+    let t = Transform::from_translation(at)
+        .with_rotation(rot)
+        .with_scale(scale);
+    let m = MeshRenderer::new(shape, StandardMaterial::hex(hex));
+    match parent {
+        Some(p) => {
+            world.spawn((Name::new(name), t, m, ChildOf(p)));
+        }
+        None => {
+            world.spawn((Name::new(name), t, m));
+        }
+    }
+}
+
+fn arms_despawn(world: &mut World, prefix: &str) {
+    let gone: Vec<Entity> = world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .filter(|(_, n)| n.as_str().starts_with(prefix))
+        .map(|(e, _)| e)
+        .collect();
+    for e in gone {
+        if let Ok(ent) = world.get_entity_mut(e) {
+            ent.despawn();
+        }
+    }
+}
+
+const ARMS_STEEL: u32 = 0xdfe4ea;
+const ARMS_MAIL: u32 = 0x7d848c;
+const ARMS_WOOD: u32 = 0x6a4a2e;
+
+/// A sword in the right hand, point down and a little forward: blade, guard, grip, pommel
+/// (`hand` in the holder's own frame).
+fn arms_sword_in_hand(world: &mut World, who: Entity, tag: &str, hand: DVec3) {
+    let dir = Vec3::new(0.0, -0.82, -0.57).normalize();
+    let q = Quat::from_rotation_arc(Vec3::Y, dir);
+    let d = dir.as_dvec3();
+    for (what, off, size, hex) in [
+        ("blade", 0.36, [0.068, 0.64, 0.016], ARMS_STEEL),
+        ("guard", 0.03, [0.22, 0.036, 0.036], 0xb08a3a),
+        ("grip", -0.06, [0.036, 0.14, 0.036], 0x5a3a22),
+        ("pommel", -0.15, [0.062, 0.062, 0.062], 0xb08a3a),
+    ] {
+        arms_part(
+            world,
+            Some(who),
+            format!("{tag} sword {what}"),
+            Shape::Cuboid { size },
+            hex,
+            hand + d * off,
+            q,
+            Vec3::ONE,
+        );
+    }
+}
+
+/// A mail shirt over the body (grey rings from the shoulders to the thighs over the stand-in,
+/// a darker hem), with dark rents if battered.
+fn arms_mail_on(world: &mut World, who: Entity, tag: &str, base_y: f64, battered: bool) {
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} mail shirt"),
+        Shape::Cylinder {
+            radius: 0.322,
+            height: 0.62,
+            segments: 0,
+        },
+        ARMS_MAIL,
+        DVec3::new(0.0, base_y + 0.61, 0.0),
+        Quat::IDENTITY,
+        Vec3::ONE,
+    );
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} mail shoulders"),
+        Shape::Sphere {
+            radius: 0.322,
+            segments: 0,
+        },
+        ARMS_MAIL,
+        DVec3::new(0.0, base_y + 0.9, 0.0),
+        Quat::IDENTITY,
+        Vec3::new(1.0, 0.5, 1.0),
+    );
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} mail hem"),
+        Shape::Cylinder {
+            radius: 0.328,
+            height: 0.035,
+            segments: 0,
+        },
+        0x5a6068,
+        DVec3::new(0.0, base_y + 0.315, 0.0),
+        Quat::IDENTITY,
+        Vec3::ONE,
+    );
+    if battered {
+        for (k, (x, y, z)) in [
+            (0.28, 0.78, -0.16),
+            (0.31, 0.58, 0.08),
+            (-0.12, 0.84, -0.3),
+            (0.2, 0.48, -0.25),
+            (0.12, 0.66, 0.3),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            arms_part(
+                world,
+                Some(who),
+                format!("{tag} mail rent {k}"),
+                Shape::Sphere {
+                    radius: 0.05,
+                    segments: 0,
+                },
+                0x2a2420,
+                DVec3::new(x, base_y + y, z),
+                Quat::IDENTITY,
+                Vec3::new(1.0, 1.5, 1.0),
+            );
+        }
+    }
+}
+
+/// A spear at the right side (its head rusted through, or bright).
+fn arms_spear(world: &mut World, who: Entity, tag: &str, rusted: bool) {
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} spear shaft"),
+        Shape::Cylinder {
+            radius: 0.018,
+            height: 1.62,
+            segments: 0,
+        },
+        ARMS_WOOD,
+        DVec3::new(0.36, 0.81, -0.06),
+        Quat::IDENTITY,
+        Vec3::ONE,
+    );
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} spear head"),
+        Shape::Cone {
+            radius: 0.04,
+            height: 0.2,
+            segments: 0,
+        },
+        if rusted { 0x7a3a18 } else { ARMS_STEEL },
+        DVec3::new(0.36, 1.72, -0.06),
+        Quat::IDENTITY,
+        Vec3::ONE,
+    );
+}
+
+/// A bow upright at the right side, its belly forward; strung, or not.
+fn arms_bow(world: &mut World, who: Entity, tag: &str, long: bool, strung: bool) {
+    let r = if long { 1.0 } else { 0.85 };
+    let half = 0.62f64;
+    let base = DVec3::new(0.38, 0.66, -0.02);
+    let n = 8;
+    let seg = r * 2.0 * half / n as f64;
+    for i in 0..n {
+        let a = -half + (i as f64 + 0.5) * 2.0 * half / n as f64;
+        let at = base + DVec3::new(0.0, r * a.sin(), -(r * a.cos() - r * half.cos()));
+        arms_part(
+            world,
+            Some(who),
+            format!("{tag} bow stave {i}"),
+            Shape::Cuboid {
+                size: [0.03, (seg + 0.02) as f32, 0.026],
+            },
+            0x8a5a2a,
+            at,
+            Quat::from_rotation_x(-a as f32),
+            Vec3::ONE,
+        );
+    }
+    if strung {
+        arms_part(
+            world,
+            Some(who),
+            format!("{tag} bow string"),
+            Shape::Cylinder {
+                radius: 0.004,
+                height: (2.0 * r * half.sin()) as f32,
+                segments: 0,
+            },
+            0xe8e0c8,
+            base,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        );
+    }
+}
+
+/// A sheaf of arrows in a quiver at the back.
+fn arms_quiver(world: &mut World, who: Entity, tag: &str) {
+    let q = Quat::from_rotation_z(-0.35);
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} quiver"),
+        Shape::Cylinder {
+            radius: 0.06,
+            height: 0.46,
+            segments: 0,
+        },
+        0x5a3a22,
+        DVec3::new(0.1, 0.78, 0.31),
+        q,
+        Vec3::ONE,
+    );
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} fletchings"),
+        Shape::Cylinder {
+            radius: 0.055,
+            height: 0.1,
+            segments: 0,
+        },
+        0xe8e4dc,
+        DVec3::new(0.18, 1.05, 0.31),
+        q,
+        Vec3::ONE,
+    );
+}
+
+/// An iron cap on the head.
+fn arms_cap(world: &mut World, who: Entity, tag: &str, base_y: f64) {
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} iron cap"),
+        Shape::Sphere {
+            radius: 0.27,
+            segments: 0,
+        },
+        0x5e6268,
+        DVec3::new(0.0, base_y + 1.08, 0.0),
+        Quat::IDENTITY,
+        Vec3::new(1.0, 0.55, 1.0),
+    );
+}
+
+/// A padded jack, quilted.
+fn arms_jack(world: &mut World, who: Entity, tag: &str) {
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} padded jack"),
+        Shape::Capsule {
+            radius: 0.314,
+            height: 0.68,
+            segments: 0,
+        },
+        0xc4ac7c,
+        DVec3::new(0.0, 0.68, 0.0),
+        Quat::IDENTITY,
+        Vec3::ONE,
+    );
+    for (k, y) in [0.5, 0.64, 0.78].into_iter().enumerate() {
+        arms_part(
+            world,
+            Some(who),
+            format!("{tag} jack quilting {k}"),
+            Shape::Cylinder {
+                radius: 0.319,
+                height: 0.014,
+                segments: 0,
+            },
+            0x8a7448,
+            DVec3::new(0.0, y, 0.0),
+            Quat::IDENTITY,
+            Vec3::ONE,
+        );
+    }
+}
+
+/// A bill: a hooked blade on a long shaft.
+fn arms_bill(world: &mut World, who: Entity, tag: &str) {
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} bill shaft"),
+        Shape::Cylinder {
+            radius: 0.02,
+            height: 1.5,
+            segments: 0,
+        },
+        ARMS_WOOD,
+        DVec3::new(0.36, 0.75, -0.06),
+        Quat::IDENTITY,
+        Vec3::ONE,
+    );
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} bill blade"),
+        Shape::Cuboid {
+            size: [0.016, 0.28, 0.1],
+        },
+        0x9aa0a6,
+        DVec3::new(0.36, 1.58, -0.11),
+        Quat::IDENTITY,
+        Vec3::ONE,
+    );
+    arms_part(
+        world,
+        Some(who),
+        format!("{tag} bill hook"),
+        Shape::Cuboid {
+            size: [0.016, 0.1, 0.07],
+        },
+        0x9aa0a6,
+        DVec3::new(0.36, 1.48, -0.19),
+        Quat::from_rotation_x(0.7),
+        Vec3::ONE,
+    );
+}
+
+/// What the player carries on them now (SHOT-ONLY props, from the stand-in's stacks): the
+/// sword in the right hand, the battered mail shirt, the wool cloak.
+fn arms_player_gear(world: &mut World) -> bool {
+    arms_despawn(world, "Arms on the player");
+    let Some(me) = engine_script::quest_world::player(world) else {
+        return true;
+    };
+    let worn = |w: &World, item: &str| {
+        w.get_resource::<ArmsStandIn>().is_some_and(|s| {
+            s.0["stacks"]
+                .as_array()
+                .is_some_and(|st| st.iter().any(|x| x["item"] == item && !x["worn"].is_null()))
+        })
+    };
+    let tag = "Arms on the player";
+    // A cloak over the mail hides it (its rents would show through the cloth).
+    if worn(world, "mail_shirt") && !worn(world, "wool_cloak") {
+        arms_mail_on(world, me, tag, -0.6, true);
+    }
+    if worn(world, "arming_sword") {
+        arms_sword_in_hand(world, me, tag, DVec3::new(0.35, 0.0, -0.05));
+    }
+    if worn(world, "wool_cloak") {
+        // A shell over the body (and the mail) from the shoulders to the knee, its shoulders
+        // rounded, a hood fallen on the back and a brass clasp at the throat.
+        for (what, shape, at, scale, hex) in [
+            (
+                "body",
+                Shape::Cylinder {
+                    radius: 0.342,
+                    height: 0.78,
+                    segments: 0,
+                },
+                DVec3::new(0.0, -0.6 + 0.62, 0.0),
+                Vec3::ONE,
+                ARMS_CLOAK,
+            ),
+            (
+                "shoulders",
+                Shape::Sphere {
+                    radius: 0.342,
+                    segments: 0,
+                },
+                DVec3::new(0.0, -0.6 + 0.98, 0.0),
+                Vec3::new(1.0, 0.55, 1.0),
+                ARMS_CLOAK,
+            ),
+            (
+                "hood",
+                Shape::Sphere {
+                    radius: 0.17,
+                    segments: 0,
+                },
+                DVec3::new(0.0, -0.6 + 1.08, 0.27),
+                Vec3::new(1.2, 0.7, 0.8),
+                0x3a5030,
+            ),
+            (
+                "clasp",
+                Shape::Sphere {
+                    radius: 0.035,
+                    segments: 0,
+                },
+                DVec3::new(0.0, -0.6 + 1.1, -0.2),
+                Vec3::ONE,
+                0xc8a050,
+            ),
+        ] {
+            arms_part(
+                world,
+                Some(me),
+                format!("{tag} cloak {what}"),
+                shape,
+                hex,
+                at,
+                Quat::IDENTITY,
+                scale,
+            );
+        }
+    }
+    true
+}
+
+/// The sword and the mail laid on a table top at `at` (or taken up).
+fn arms_laid(world: &mut World, at: Option<DVec3>) -> bool {
+    arms_despawn(world, "Arms laid");
+    let Some(top) = at else {
+        return true;
+    };
+    for (what, off, size, hex) in [
+        (
+            "blade",
+            DVec3::new(0.12, 0.006, -0.12),
+            [0.56f32, 0.012, 0.05],
+            ARMS_STEEL,
+        ),
+        (
+            "guard",
+            DVec3::new(-0.18, 0.016, -0.12),
+            [0.03, 0.03, 0.19],
+            0xb08a3a,
+        ),
+        (
+            "grip",
+            DVec3::new(-0.26, 0.016, -0.12),
+            [0.13, 0.032, 0.032],
+            0x5a3a22,
+        ),
+        (
+            "pommel",
+            DVec3::new(-0.34, 0.025, -0.12),
+            [0.05, 0.05, 0.05],
+            0xb08a3a,
+        ),
+        (
+            "mail",
+            DVec3::new(0.05, 0.045, 0.13),
+            [0.46, 0.09, 0.3],
+            ARMS_MAIL,
+        ),
+        (
+            "mail rent",
+            DVec3::new(0.16, 0.092, 0.17),
+            [0.08, 0.01, 0.06],
+            0x2a2420,
+        ),
+    ] {
+        arms_part(
+            world,
+            None,
+            format!("Arms laid ({what})"),
+            Shape::Cuboid { size },
+            hex,
+            top + off,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        );
+    }
+    true
+}
+
+/// The reeve's trestle by the cross and Imke's bar at Halfbell's door (SHOT-ONLY).
+fn arms_tables(world: &mut World) {
+    let t = ARMS_TRESTLE;
+    for (what, at, size, hex) in [
+        (
+            "top",
+            DVec3::new(0.0, ARMS_TRESTLE_TOP - 0.025, 0.0),
+            [1.3f32, 0.05, 0.62],
+            0x8a6a44,
+        ),
+        (
+            "leg west",
+            DVec3::new(-0.52, 0.375, 0.0),
+            [0.06, 0.75, 0.5],
+            ARMS_WOOD,
+        ),
+        (
+            "leg east",
+            DVec3::new(0.52, 0.375, 0.0),
+            [0.06, 0.75, 0.5],
+            ARMS_WOOD,
+        ),
+    ] {
+        arms_part(
+            world,
+            None,
+            format!("Reeve's trestle {what}"),
+            Shape::Cuboid { size },
+            hex,
+            t + at,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        );
+    }
+    let b = ARMS_BAR;
+    for (what, at, size, hex) in [
+        (
+            "front",
+            DVec3::new(0.0, (ARMS_BAR_TOP - 0.04) * 0.5, 0.0),
+            [1.2f32, (ARMS_BAR_TOP - 0.04) as f32, 0.5],
+            0x5a3e26,
+        ),
+        (
+            "top",
+            DVec3::new(0.0, ARMS_BAR_TOP - 0.02, 0.0),
+            [1.3, 0.04, 0.6],
+            0x8a6a44,
+        ),
+    ] {
+        arms_part(
+            world,
+            None,
+            format!("Halfbell's bar {what}"),
+            Shape::Cuboid { size },
+            hex,
+            b + at,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        );
+    }
+}
+
+/// The households' arms for the view (SHOT-ONLY props on their stand-ins), or taken off.
+fn arms_household_gear(world: &mut World, on: bool) {
+    arms_despawn(world, "Arms of ");
+    if !on {
+        return;
+    }
+    for who in ARMS_ROW {
+        let Some(e) = named_entity(world, who) else {
+            continue;
+        };
+        let tag = format!("Arms of {who}:");
+        match who {
+            "Ostrow" => {
+                arms_bill(world, e, &tag);
+                arms_quiver(world, e, &tag);
+            }
+            "Wenna Kell" => arms_spear(world, e, &tag, false),
+            "Imke Dunmore" => {
+                arms_jack(world, e, &tag);
+                arms_cap(world, e, &tag, 0.0);
+                arms_spear(world, e, &tag, false);
+            }
+            "Edda Brand" => {
+                arms_bow(world, e, &tag, true, true);
+                arms_quiver(world, e, &tag);
+            }
+            "Garr Holm" => {
+                arms_mail_on(world, e, &tag, 0.0, false);
+                arms_cap(world, e, &tag, 0.0);
+                arms_sword_in_hand(world, e, &tag, DVec3::new(0.35, 0.6, -0.05));
+            }
+            "Orm Saddler" => arms_spear(world, e, &tag, true),
+            "Perrin Dace" => arms_bow(world, e, &tag, false, false),
+            _ => {}
+        }
+    }
+}
+
+fn arms_state(world: &mut World) -> Value {
+    call_api(world, "story.arms", json!({})).unwrap_or_default()
+}
+
+/// The arms shots' talk with `who`, the player put at `me` before them; the Story tab on
+/// arms.yarn (before this round, the shared talk).
+fn arms_talk(world: &mut World, who: &str, me: DVec3) -> bool {
+    let Some(at) = bones_at(world, who) else {
+        return false;
+    };
+    let _ = call_api(world, "story.stop", json!({}));
+    fence_put_player(world, me, at);
+    let file = if case_before(world) {
+        "dialogue/shared/talk.yarn"
+    } else {
+        ARMS_YARN
+    };
+    fence_talk(world, who, file);
+    let now = law_now(world);
+    world.resource_mut::<StandingShot>().talked = Some(now);
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// True once a line starting with one of `needles` has stood barked for a few frames.
+fn arms_barked(world: &mut World, needles: &[&str]) -> bool {
+    static SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if !needles.iter().any(|n| purge_barked(world, n)) {
+        SEEN.store(0, std::sync::atomic::Ordering::SeqCst);
+        return false;
+    }
+    SEEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1 >= 3
+}
+
+/// The first market morning (once): everyone but the watch, the reeve, the carter, the smith
+/// and the host sent off; the reeve behind the trestle, the watch by the gate, Imke out of the
+/// way at Halfbell's door, Ewan passing; the player south of the cross with their sword out
+/// and their mail on. The story's arms take notice from now.
+fn arms_market(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        wounds_clear(
+            world,
+            &[
+                "Corran Pike",
+                "Aldous Penn",
+                "Ewan Dray",
+                "Garr Holm",
+                "Imke Dunmore",
+            ],
+        );
+        stranger_put(
+            world,
+            "Aldous Penn",
+            ARMS_REEVE,
+            ARMS_TRESTLE + DVec3::Z * 2.0,
+        );
+        stranger_put(world, "Corran Pike", ARMS_CORRAN_FROM, ARMS_ME);
+        stranger_put(world, "Imke Dunmore", ARMS_IMKE_AWAY, FAIR_GATE);
+        stranger_put(world, "Ewan Dray", ARMS_EWAN, ARMS_ME);
+        fence_put_player(world, ARMS_ME, ARMS_EWAN);
+        arms_player_gear(world);
+        let file = if case_before(world) {
+            "dialogue/shared/talk.yarn"
+        } else {
+            ARMS_YARN
+        };
+        crate::story::open(world, file);
+        let _ = call_api(world, "story.arms", json!({"act": "quiet", "quiet": false}));
+    }
+    case_show(world, None)
+}
+
+/// The market from the open yard: the player, the carter passing, the watch coming across the
+/// yard, the trestle and the cross behind.
+fn arms_market_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(4.9, 1.95, 7.6), DVec3::new(4.1, 0.8, 1.7))
+}
+
+/// A quarter of an hour on (once), the player still armed.
+fn arms_quarter_hour(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let h = world
+            .get_resource::<engine::world::GameClock>()
+            .map_or(9.0, |c| c.hour());
+        purge_pass_to(world, h + 0.3);
+    }
+    case_mark(world)
+}
+
+/// The arms gone to the reeve: off the player, onto the trestle.
+fn arms_to_trestle(world: &mut World) -> bool {
+    arms_player_gear(world);
+    arms_laid(world, Some(ARMS_TRESTLE + DVec3::Y * ARMS_TRESTLE_TOP));
+    stranger_put(
+        world,
+        "Ewan Dray",
+        FAIR_GATE + DVec3::new(-0.8, 0.0, 1.4),
+        FAIR_CROSS,
+    );
+    case_mark(world)
+}
+
+/// The book: the talk over, the Story tab on this round's panel (before it, the talk's).
+fn arms_book(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "arms"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The summons (once): the clock to a little after eleven; the reeve, the watch and the host
+/// who never warned walk to the court; the player there.
+fn arms_summons(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 11.4);
+        if let Some(mut barks) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
+            for l in &mut barks.lines {
+                l.age = l.secs;
+            }
+        }
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    arms_court_places(world);
+    case_show(world, None)
+}
+
+/// The court's folk where they stand (SHOT-ONLY: their walks skipped): the reeve behind the
+/// trestle, the watch at its west end, the host at its east, the player facing them.
+fn arms_court_places(world: &mut World) {
+    let at = ARMS_TRESTLE + DVec3::new(0.0, 0.0, 1.2);
+    stranger_put(world, "Aldous Penn", ARMS_REEVE, ARMS_AT_COURT);
+    stranger_put(world, "Corran Pike", ARMS_COURT_WATCH, at);
+    stranger_put(world, "Imke Dunmore", ARMS_COURT_HOST, ARMS_REEVE);
+    for who in ["Aldous Penn", "Corran Pike", "Imke Dunmore"] {
+        if let Some(e) = named_entity(world, who) {
+            let _ = call_api(
+                world,
+                "npc.errand",
+                json!({"who": e.to_bits(), "off": true}),
+            );
+        }
+    }
+    fence_put_player(world, ARMS_AT_COURT, ARMS_REEVE);
+}
+
+/// Noon (once): the court sits.
+fn arms_noon(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        purge_pass_to(world, 12.05);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    arms_court_places(world);
+    case_show(world, None)
+}
+
+/// The court from the open yard: the reeve behind the trestle with the arms on it, the watch
+/// and the host either side, the player at the right.
+fn arms_court_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(9.1, 2.25, 3.7), DVec3::new(6.3, 0.8, -0.6))
+}
+
+/// The arms gone to the reeve: the player bare of them, the watch by them, the trestle with
+/// the sword and the mail on it and the reeve behind it.
+fn arms_seized_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(8.0, 2.05, 5.3), DVec3::new(5.2, 0.8, 0.7))
+}
+
+/// The arms handed back at the court: off the trestle, on the player again.
+fn arms_handed_back(world: &mut World) -> bool {
+    arms_laid(world, None);
+    arms_player_gear(world)
+}
+
+/// The next morning (once): the clock to half past seven, a night at Halfbell counted; Imke at
+/// her door with her bar behind her, the player setting out past her, armed.
+fn arms_host_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        if let Some(mut barks) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
+            for l in &mut barks.lines {
+                l.age = l.secs;
+            }
+        }
+        let day = (purge_clock(world) / 24.0).floor();
+        purge_pass_until(world, (day + 1.0) * 24.0 + 7.5);
+        stranger_put(
+            world,
+            "Aldous Penn",
+            ARMS_REEVE,
+            ARMS_TRESTLE + DVec3::Z * 2.0,
+        );
+        stranger_put(world, "Corran Pike", STRANGER_CORRAN, LAW_CELL);
+        stranger_put(world, "Imke Dunmore", ARMS_IMKE_AWAY, FAIR_GATE);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    // The night counted once the clock has jumped (it lands the frame after the pass).
+    static LODGED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !LODGED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(
+            world,
+            "story.arms",
+            json!({"act": "lodge", "host": "Imke Dunmore"}),
+        );
+        stranger_put(world, "Imke Dunmore", ARMS_IMKE, ARMS_BY_IMKE);
+        fence_put_player(world, ARMS_BY_IMKE, ARMS_IMKE);
+    }
+    case_show(world, None)
+}
+
+/// The player and whoever they are talking to (else Imke), side on.
+fn arms_talk_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let who = call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["current"]["owner"].as_str().map(str::to_string))
+        .filter(|w| !w.is_empty())
+        .unwrap_or_else(|| "Imke Dunmore".into());
+    let q = bones_at(world, &who).unwrap_or(ARMS_IMKE);
+    bones_pair(p, q)
+}
+
+/// The player and Imke at her door, side on, her bar behind her.
+fn arms_host_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Imke Dunmore").unwrap_or(ARMS_IMKE);
+    bones_pair(p, q)
+}
+
+/// The arms left behind the bar.
+fn arms_to_bar(world: &mut World) -> bool {
+    arms_player_gear(world);
+    arms_laid(world, Some(ARMS_BAR + DVec3::Y * ARMS_BAR_TOP));
+    true
+}
+
+/// The view's morning (once): the clock to twenty to eight, the player back at Imke's for
+/// their arms.
+fn arms_view_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        let day = (purge_clock(world) / 24.0).floor();
+        purge_pass_until(world, (day + 1.0) * 24.0 + 7.65);
+        stranger_put(world, "Imke Dunmore", ARMS_IMKE, ARMS_BY_IMKE);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    arms_talk(world, "Imke Dunmore", ARMS_BY_IMKE)
+}
+
+/// The arms taken back from behind the bar.
+fn arms_from_bar(world: &mut World) -> bool {
+    arms_laid(world, None);
+    arms_player_gear(world)
+}
+
+/// Ten o'clock (once): the view's hour; the constable calls it (the story's view step) and the
+/// households come to the cross with their arms.
+fn arms_view_hour(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 10.05);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, None)
+}
+
+/// Everyone in their places for the view (SHOT-ONLY: their walks to the cross skipped): the
+/// constable and the reeve before the cross, the households in a row facing them with what
+/// they keep, the player at the row's east end.
+fn arms_view_row(world: &mut World) -> bool {
+    let keep: Vec<&str> = ARMS_ROW
+        .iter()
+        .copied()
+        .chain(["Corran Pike", "Aldous Penn"])
+        .collect();
+    wounds_clear(world, &keep);
+    let mid = DVec3::new(4.8, 0.0, ARMS_ROW_Z);
+    stranger_put(world, "Corran Pike", ARMS_CONSTABLE, mid);
+    stranger_put(world, "Aldous Penn", ARMS_VIEW_REEVE, mid);
+    for (i, who) in ARMS_ROW.iter().enumerate() {
+        let at = DVec3::new(ARMS_ROW_X[i], 0.0, ARMS_ROW_Z);
+        stranger_put(world, who, at, at - DVec3::Z);
+    }
+    for who in keep {
+        if let Some(e) = named_entity(world, who) {
+            let _ = call_api(
+                world,
+                "npc.errand",
+                json!({"who": e.to_bits(), "off": true}),
+            );
+        }
+    }
+    let me = DVec3::new(ARMS_ROW_X[7], 0.6, ARMS_ROW_Z);
+    fence_put_player(world, me, me - DVec3::Z);
+    arms_household_gear(world, true);
+    case_mark(world)
+}
+
+/// The constable's count of the households (the story's step does it in a little while
+/// anyway).
+fn arms_view_go(world: &mut World) -> bool {
+    let viewed = arms_state(world)["views"]
+        .as_array()
+        .and_then(|v| v.last().cloned())
+        .is_some_and(|v| v["viewed"] == true);
+    if !viewed {
+        let _ = call_api(world, "story.arms", json!({"act": "view_households"}));
+    }
+    case_mark(world)
+}
+
+/// The view from the yard's south-east: the row with what they keep, the constable and the
+/// reeve before the cross facing them.
+fn arms_view_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(9.4, 3.3, 6.4), DVec3::new(4.6, 0.75, 1.3))
+}
+
+/// The player shown to the constable, closer.
+fn arms_view_me(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Corran Pike").unwrap_or(ARMS_CONSTABLE);
+    let mid = DVec3::new((p.x + q.x) * 0.5, 0.0, (p.z + q.z) * 0.5);
+    (
+        mid + DVec3::new(3.6, 1.9, 3.4),
+        mid + DVec3::new(-0.2, 0.8, -0.1),
+    )
+}
+
+/// The evening (once): half past four, the market closed; the view's folk gone home, their
+/// arms put away, the reeve back at his trestle; the player, in a wool cloak off Wenna Kell's
+/// peg, stops before her in the open yard.
+fn arms_evening(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        if let Some(mut barks) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
+            for l in &mut barks.lines {
+                l.age = l.secs;
+            }
+        }
+        arms_household_gear(world, false);
+        wounds_clear(world, &["Wenna Kell", "Corran Pike", "Aldous Penn"]);
+        stranger_put(world, "Corran Pike", STRANGER_CORRAN, LAW_CELL);
+        stranger_put(world, "Aldous Penn", ARMS_EVENING_REEVE, ARMS_TRESTLE);
+        purge_pass_to(world, 16.6);
+        stranger_put(world, "Wenna Kell", ARMS_WENNA, ARMS_BY_WENNA);
+        arms_put_on_cloak(world);
+        fence_put_player(world, ARMS_BY_WENNA, ARMS_WENNA);
+        arms_player_gear(world);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    case_show(world, None)
+}
+
+/// The player and Wenna from the yard's south side (the cloak on the player seen whole).
+fn arms_wenna_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let q = bones_at(world, "Wenna Kell").unwrap_or(ARMS_WENNA);
+    let mid = DVec3::new((p.x + q.x) * 0.5, 0.0, (p.z + q.z) * 0.5);
+    (
+        mid + DVec3::new(0.1, 1.6, 3.7),
+        mid + DVec3::new(0.0, 0.85, -0.2),
+    )
+}
+
+/// The cloak taken back (it left the stand-in's stacks with Wenna's cry; drawn a moment later,
+/// so her cry is filmed with it still on the player's back): off the player, folded over
+/// Wenna's forearm on the side towards the player and the camera.
+fn arms_cloak_back(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return true;
+    }
+    arms_player_gear(world);
+    arms_despawn(world, "Wenna's cloak");
+    let Some(q) = bones_at(world, "Wenna Kell") else {
+        return true;
+    };
+    let fold = DVec3::new(q.x - 0.34, 0.86, q.z + 0.2);
+    for (what, at, size) in [
+        ("fold", fold, [0.24f32, 0.1, 0.34]),
+        (
+            "hem",
+            fold + DVec3::new(-0.1, -0.2, 0.0),
+            [0.05, 0.36, 0.32],
+        ),
+    ] {
+        arms_part(
+            world,
+            None,
+            format!("Wenna's cloak (taken back) {what}"),
+            Shape::Cuboid { size },
+            ARMS_CLOAK,
+            at,
+            Quat::IDENTITY,
+            Vec3::ONE,
+        );
+    }
+    true
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script arms`: round 65, armed in the
+/// market, what folk notice and the view of arms, in the law shots' market yard (SHOT-ONLY:
+/// the reeve's trestle by the cross, Imke Dunmore's bar at Halfbell's door, stand-ins for the
+/// households the yard has no one for, and the arms as props). The first market morning the
+/// player stands south of the cross with a sword out and a battered mail shirt on (SHOT-ONLY:
+/// the RPG's belongings as a stand-in): Ewan Dray, passing, tells them to put it away, and the
+/// watch comes from the gate and warns them once; a quarter hour on, still armed, the watch
+/// has the arms off them to the reeve. At the noon court the reeve asks Imke, whose roof they
+/// slept under, whether she told them to leave their arms with her; she didn't, and is in
+/// mercy two chits; the player pays a fifth of what the arms are worth and has them back
+/// (Northampton, 1328; London, 1353). The next morning Imke warns them as they set out and
+/// keeps the arms behind her bar. The day after, the player takes them back for the view of
+/// arms (Winchester, 1285): the constable calls the households to the cross and views what
+/// each keeps (Orm Saddler's spear rusted through, a default), then the player's by their
+/// worth, and the battered mail is a default. That evening, in a wool cloak taken off Wenna
+/// Kell's peg, the player stops before her: she knows it, takes it back and lays the charge. `arms_before`: the same yard
+/// and steps, the story as it was.
+pub fn arms_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            stranger_folk(world, editor);
+            sick_corner(world, editor);
+            lodge_props(world, editor);
+            wounds_folk(world, editor);
+            arms_folk(world, editor);
+            arms_tables(world);
+            wounds_places(world);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 8.9;
+        // Days 31 to 33: the view of arms falls on the 33rd (every fourth week, its fifth day).
+        let day = 31u64;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 82.0 - day as f64,
+            ..engine::world::GameClock::at(day, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        arms_stand_in_rpg(world);
+        lodge_light_forge(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let c = FAIR_CROSS;
+        let p = FAIR_PILLORY;
+        for args in [
+            json!({"act": "quiet"}),
+            json!({"act": "at", "cross": [c.x, c.y, c.z], "pillory": [p.x, p.y, p.z]}),
+        ] {
+            let _ = call_api(world, "story.fair", args);
+        }
+        let _ = call_api(
+            world,
+            "story.stranger",
+            json!({"act": "quiet", "quiet": true}),
+        );
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.bones", json!({"act": "quiet", "quiet": true}));
+        let _ = call_api(world, "story.sick", json!({"act": "quiet", "quiet": true}));
+        let _ = call_api(world, "story.guild", json!({"act": "quiet"}));
+        let _ = call_api(
+            world,
+            "story.wounds",
+            json!({"act": "quiet", "quiet": true}),
+        );
+        let at = |v: DVec3| json!([v.x, v.y, v.z]);
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "at", "square": at(FAIR_CROSS), "court": at(WOUNDS_COURT),
+                   "hold": at(WOUNDS_HELD)}),
+            json!({"act": "lodge", "host": "Imke Dunmore"}),
+        ] {
+            let _ = call_api(world, "story.arms", args);
+        }
+        fence_put_player(world, ARMS_ME + DVec3::new(1.5, 0.0, 1.5), ARMS_EWAN);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        arms_before_moments()
+    } else {
+        arms_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(5.6, 2.1, 8.2), ARMS_ME),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..6400 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The arms shots' moments (round 65).
+fn arms_moments() -> Vec<LiveMoment> {
+    vec![
+        // The first market morning: armed south of the cross.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && arms_market(w),
+            camera: arms_market_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_00_put_that_sword_away",
+            when: |w| {
+                arms_barked(
+                    w,
+                    &["Put that arming sword away", "What's the arming sword for"],
+                ) || case_since(w) > 30.0
+            },
+            camera: arms_market_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["You there. No one goes armed"]) && case_mark(w))
+                    || case_since(w) > 45.0
+            },
+            camera: arms_market_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_01_no_one_goes_armed",
+            when: |w| case_since(w) > 1.4,
+            camera: arms_market_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 3.0 && arms_quarter_hour(w),
+            camera: arms_market_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["I told you. Hand it here", "Warned you, didn't I"])
+                    && arms_to_trestle(w))
+                    || case_since(w) > 20.0
+            },
+            camera: arms_market_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_02_to_the_reeve",
+            when: |w| case_since(w) > 0.4,
+            camera: arms_seized_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && arms_book(w),
+            camera: arms_seized_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_03_the_watch_and_the_reeve",
+            when: |w| case_since(w) > 2.0,
+            camera: arms_seized_view,
+            layout: story_layout,
+        },
+        // The noon court.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && arms_summons(w),
+            camera: arms_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 9.0 && arms_noon(w),
+            camera: arms_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_04_against_the_peace",
+            when: |w| (arms_barked(w, &["The watch took"]) && case_mark(w)) || case_since(w) > 12.0,
+            camera: arms_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_05_did_you_tell_them",
+            when: |w| {
+                (arms_barked(w, &["I... no.", "I meant to."]) && case_mark(w))
+                    || case_since(w) > 14.0
+            },
+            camera: arms_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_06_a_host_tells_their_guest",
+            when: |w| {
+                (arms_barked(w, &["Then you're in mercy too"]) && case_mark(w))
+                    || case_since(w) > 10.0
+            },
+            camera: arms_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["Paid. Here", "That's settled."]) && arms_handed_back(w))
+                    || case_since(w) > 16.0
+            },
+            camera: arms_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_07_a_fifth_of_their_worth",
+            when: |w| case_since(w) > 0.3,
+            camera: arms_court_view,
+            layout: story_layout,
+        },
+        // The next morning: the host's word.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && arms_host_morning(w),
+            camera: arms_host_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_08_leave_it_here_with_me",
+            when: |w| {
+                (arms_barked(w, &["Market day. Leave", "You'll want to leave"]) && case_mark(w))
+                    || case_since(w) > 25.0
+            },
+            camera: arms_host_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && arms_talk(w, "Imke Dunmore", ARMS_BY_IMKE),
+            camera: arms_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Keep my arms for me.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: arms_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| stranger_said(w, "Behind the bar", 14.0) && arms_to_bar(w),
+            camera: arms_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_09_behind_the_bar",
+            when: |w| case_since(w) > 0.5,
+            camera: arms_talk_view,
+            layout: story_layout,
+        },
+        // The view's morning: the arms back from behind the bar.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && arms_view_morning(w),
+            camera: arms_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I'll have my arms back.", None))
+                    || case_since(w) > 25.0
+            },
+            camera: arms_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| stranger_said(w, "Here: your", 14.0) && arms_from_bar(w),
+            camera: arms_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_10_as_you_left_it",
+            when: |w| case_since(w) > 0.5,
+            camera: arms_talk_view,
+            layout: story_layout,
+        },
+        // Ten o'clock: the view of arms.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && arms_view_hour(w),
+            camera: arms_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 0.5 && arms_view_row(w),
+            camera: arms_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_11_the_view_of_arms",
+            when: |w| {
+                (arms_barked(w, &["The view of arms!"]) && case_mark(w)) || case_since(w) > 10.0
+            },
+            camera: arms_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && arms_view_go(w),
+            camera: arms_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_12_rusted_through",
+            when: |w| {
+                (arms_barked(w, &["And the spear's head rusted through"]) && case_mark(w))
+                    || case_since(w) > 90.0
+            },
+            camera: arms_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_13_by_your_worth",
+            when: |w| {
+                (arms_barked(w, &["Next, the stranger."]) && case_mark(w)) || case_since(w) > 40.0
+            },
+            camera: arms_view_me,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_14_thats_a_default",
+            when: |w| {
+                (arms_barked(w, &["But a battered mail shirt"]) && case_mark(w))
+                    || case_since(w) > 16.0
+            },
+            camera: arms_view_me,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                ((arms_barked(w, &["That's the view."]) && case_mark(w)) || case_since(w) > 20.0)
+                    && arms_book(w)
+            },
+            camera: arms_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_15_the_view_roll",
+            when: |w| case_since(w) > 2.0,
+            camera: arms_view_view,
+            layout: story_layout,
+        },
+        // The evening: Wenna's cloak.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && arms_evening(w),
+            camera: arms_wenna_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (arms_barked(w, &["That's my wool cloak!"]) && case_mark(w)) || case_since(w) > 40.0
+            },
+            camera: arms_wenna_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_16_thats_my_cloak",
+            when: |w| case_since(w) > 0.3,
+            camera: arms_wenna_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && arms_cloak_back(w) && arms_book(w),
+            camera: arms_wenna_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65_17_what_folk_noticed",
+            when: |w| case_since(w) > 2.0,
+            camera: arms_wenna_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// Before this round: the same mornings, noon, view day and evening, the story as it was
+/// (nobody remarks on the sword, no watch, no court, Imke says nothing of arms, no view, Wenna
+/// doesn't know her cloak).
+fn arms_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && arms_market(w),
+            camera: arms_market_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 24.0 && arms_quarter_hour(w),
+            camera: arms_market_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65b_00_armed_and_nobody_minds",
+            when: |w| case_since(w) > 8.0,
+            camera: arms_market_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && arms_summons(w),
+            camera: arms_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 6.0 && arms_noon(w),
+            camera: arms_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65b_01_noon_and_no_court",
+            when: |w| case_since(w) > 10.0,
+            camera: arms_court_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && arms_host_morning(w),
+            camera: arms_host_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 8.0 && arms_talk(w, "Imke Dunmore", ARMS_BY_IMKE),
+            camera: arms_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65b_02_the_host_says_nothing",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: arms_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && arms_view_hour(w),
+            camera: arms_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65b_03_the_view_day_and_nobody_comes",
+            when: |w| case_since(w) > 12.0,
+            camera: arms_view_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && arms_evening(w),
+            camera: arms_wenna_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r65b_04_wenna_knows_nothing",
+            when: |w| case_since(w) > 14.0,
+            camera: arms_wenna_view,
+            layout: story_layout,
+        },
+    ]
 }

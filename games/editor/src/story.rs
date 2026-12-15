@@ -2797,7 +2797,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     // inside its own section instead of widening every section after it.
     let w = ui.available_width();
     type Section = fn(&mut egui::Ui, &mut World, &mut StoryTab);
-    let sections: [Section; 18] = [
+    let sections: [Section; 19] = [
         facts,
         law_panel,
         bouts_panel,
@@ -2816,6 +2816,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
         bones_panel,
         sick_panel,
         wounds_panel,
+        arms_panel,
     ];
     for section in sections {
         fenced(ui, w, |ui| section(ui, world, tab));
@@ -11215,6 +11216,417 @@ fn wounds_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
                         );
                     });
                 }
+            }
+        });
+    }
+}
+
+/// Armed in the market, what folk notice, the view of arms (Round 65, arms.rs): the market's
+/// rule now (open, in the square, what the player goes armed with, the host), each time the
+/// watch took arms and what the court made of it, what is left with a host, what folk said of
+/// the player, and the view's roll.
+fn arms_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::arms::{Arms, Piece};
+    use engine_script::case::hour_words;
+    let Some(s) = world.get_resource::<Arms>().cloned() else {
+        return;
+    };
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|w| w.arms.clone())
+        .unwrap_or_default();
+    if defs.is_empty()
+        || (s.seized.is_empty()
+            && s.views.is_empty()
+            && s.noticed.is_empty()
+            && s.left.is_empty()
+            && s.warned_day < 0
+            && s.lodged.is_empty())
+    {
+        return;
+    }
+    let now = engine_script::quest_world::game_hours(world);
+    let today = (now / 24.0).floor() as i64;
+    let open = engine_script::arms::market_open(world);
+    let in_square = engine_script::arms::in_square(world);
+    let armed = engine_script::arms::armed(world);
+    let excused = engine_script::arms::excused(world);
+    let host = engine_script::arms::host_now(world);
+    ui.add_space(8.0);
+    let top = ui
+        .vertical(|ui| heading(ui, "Arms at the market, and the view"))
+        .response;
+    if tab.scroll_to.as_deref() == Some("arms") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe6, 0xdc, 0xc8);
+    let blood = Color32::from_rgb(0xd8, 0x4a, 0x4a);
+    let steel = Color32::from_rgb(0xa8, 0xb8, 0xc8);
+    let when = |h: f64| {
+        let d = (now / 24.0).floor() - (h / 24.0).floor();
+        let day = match d as i64 {
+            i64::MIN..=0 => String::new(),
+            1 => "yesterday ".to_string(),
+            n => format!("{n} days ago "),
+        };
+        format!("{day}{}", hour_words(h.rem_euclid(24.0)))
+    };
+    let frame = |fill: Color32, edge: Color32| {
+        egui::Frame::new()
+            .fill(fill)
+            .stroke(egui::Stroke::new(1.0, edge))
+            .inner_margin(egui::Margin::same(8))
+            .corner_radius(4.0)
+    };
+    let pill = |ui: &mut egui::Ui, text: &str, col: Color32| {
+        egui::Frame::new()
+            .fill(col.gamma_multiply(0.18))
+            .stroke(egui::Stroke::new(1.0, col))
+            .inner_margin(egui::Margin::symmetric(6, 2))
+            .corner_radius(8.0)
+            .show(ui, |ui| {
+                // Never squeezed into a column at a row's end: it wraps to the next row whole.
+                ui.add(
+                    egui::Label::new(RichText::new(text).size(11.5).strong().color(col))
+                        .wrap_mode(egui::TextWrapMode::Extend),
+                );
+            });
+    };
+    let piece_row = |ui: &mut egui::Ui, p: &Piece| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let (r, _) = ui.allocate_exact_size(Vec2::new(70.0, 9.0), Sense::hover());
+            let painter = ui.painter();
+            painter.rect_filled(r, 3.0, Color32::from_rgb(0x2a, 0x2a, 0x2a));
+            let c = p.condition.clamp(0.0, 1.0) as f32;
+            let col = if c <= 0.0 {
+                blood
+            } else if c < 0.5 {
+                WHEN
+            } else {
+                ODDS_GOOD
+            };
+            let mut fill = r;
+            fill.set_width((r.width() * c).max(2.0));
+            painter.rect_filled(fill, 3.0, col);
+            ui.label(RichText::new(&p.name).strong().color(ink));
+            let word = p.word();
+            let what = match (p.kind.as_str(), p.heavy) {
+                ("armour", true) => "iron on the body",
+                ("armour", false) => "armour",
+                ("shield", _) => "shield",
+                _ => "weapon",
+            };
+            let mut bits = vec![what.to_string(), format!("{} chits", p.value)];
+            if !word.is_empty() {
+                bits.insert(0, word.to_string());
+            }
+            ui.label(
+                RichText::new(bits.join(" \u{00b7} "))
+                    .size(11.5)
+                    .color(theme::TEXT_DIM),
+            );
+        });
+    };
+    // The market's rule now.
+    frame(
+        Color32::from_rgb(0x14, 0x14, 0x18),
+        Color32::from_rgb(0x6a, 0x6a, 0x88),
+    )
+    .show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(
+            RichText::new("No one goes armed in the market")
+                .strong()
+                .size(15.0)
+                .color(SPEAKER),
+        );
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            pill(
+                ui,
+                if open { "market open" } else { "market shut" },
+                if open { ODDS_GOOD } else { theme::TEXT_DIM },
+            );
+            pill(
+                ui,
+                if in_square {
+                    "you're in the square"
+                } else {
+                    "you're away"
+                },
+                if in_square { WHEN } else { theme::TEXT_DIM },
+            );
+        });
+        ui.label(
+            RichText::new(
+                "Northampton, 1328: forfeit the arms, and the body to prison. Here: warned \
+                 once, taken a quarter hour on, back at the noon court for a fifth of their \
+                 worth.",
+            )
+            .italics()
+            .size(11.5)
+            .color(theme::TEXT_DIM),
+        );
+        if armed.is_empty() {
+            ui.label(RichText::new("Nothing on you they'd call arms.").color(ODDS_GOOD));
+        } else {
+            let col = if open && in_square && excused.is_empty() {
+                blood
+            } else {
+                ink
+            };
+            ui.label(RichText::new("You go armed with").strong().color(col));
+            for p in &armed {
+                piece_row(ui, p);
+            }
+        }
+        // One to a row: a pill doesn't wrap, and a wide row would widen the whole tab.
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            match excused {
+                "cry" => pill(ui, "answering a cry: let by", ODDS_GOOD),
+                "leave" => pill(ui, "the reeve's leave today", ODDS_GOOD),
+                "view" => pill(ui, "bearing arms to the view", ODDS_GOOD),
+                _ => {}
+            }
+            if s.warned_day == today {
+                pill(ui, &format!("warned {}", when(s.warned_h)), WHEN);
+            }
+            if !host.is_empty() {
+                let warned = s.host_warned_day == today;
+                pill(
+                    ui,
+                    &if warned {
+                        format!("{host} warned you this morning")
+                    } else {
+                        format!("slept under {host}'s roof; not warned")
+                    },
+                    if warned { ODDS_GOOD } else { WHEN },
+                );
+            }
+        });
+    });
+    ui.add_space(6.0);
+    // Each time the watch took arms.
+    for x in s.seized.iter().rev().take(4) {
+        let edge = if x.forfeit {
+            blood
+        } else if x.handed {
+            ODDS_GOOD
+        } else {
+            WHEN
+        };
+        frame(Color32::from_rgb(0x18, 0x14, 0x12), edge).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(format!("Taken by the watch {}", when(x.h)))
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            if x.second {
+                pill(ui, "twice in a week", blood);
+            }
+            for p in &x.pieces {
+                piece_row(ui, p);
+            }
+            let status = if x.forfeit {
+                ("never bought back: sold".to_string(), blood)
+            } else if x.handed {
+                (format!("{} chits paid, given back", x.fine), ODDS_GOOD)
+            } else if x.heard && x.absent {
+                (
+                    format!("heard with you absent: {} chits to have them back", x.fine),
+                    WHEN,
+                )
+            } else if x.heard {
+                (
+                    format!("{} keeps them till {} chits are paid", x.keeper, x.fine),
+                    WHEN,
+                )
+            } else {
+                (
+                    format!("with {}; the court sits {}", x.keeper, when(x.court_h)),
+                    steel,
+                )
+            };
+            ui.label(RichText::new(status.0).strong().color(status.1));
+            if !x.host.is_empty() {
+                let (t, col) = if x.host_warned {
+                    (format!("{} had warned you", x.host), ODDS_GOOD)
+                } else if x.host_fined {
+                    (
+                        format!("{} never warned you: amerced {}", x.host, defs.host_fine()),
+                        blood,
+                    )
+                } else {
+                    (format!("{} never warned you", x.host), WHEN)
+                };
+                ui.label(RichText::new(t).color(col));
+            }
+            match x.bail.as_str() {
+                "pledge" => {
+                    ui.label(
+                        RichText::new(format!("{} chits pledge for the peace", defs.pledge()))
+                            .color(WHEN),
+                    );
+                }
+                "lockup" => {
+                    ui.label(RichText::new("No pledge: a night in the lockup").color(blood));
+                }
+                _ => {}
+            }
+        });
+        ui.add_space(6.0);
+    }
+    // Left with a host.
+    for l in &s.left {
+        frame(
+            Color32::from_rgb(0x12, 0x16, 0x14),
+            Color32::from_rgb(0x5a, 0x7a, 0x48),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(format!("Left with {} {}", l.host, when(l.h)))
+                    .strong()
+                    .color(SPEAKER),
+            );
+            for p in &l.pieces {
+                piece_row(ui, p);
+            }
+        });
+        ui.add_space(6.0);
+    }
+    // What folk said.
+    if !s.noticed.is_empty() {
+        frame(
+            Color32::from_rgb(0x14, 0x14, 0x14),
+            Color32::from_rgb(0x55, 0x55, 0x55),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new("What folk noticed")
+                    .strong()
+                    .size(14.0)
+                    .color(SPEAKER),
+            );
+            for n in s.noticed.iter().rev().take(6) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(RichText::new(when(n.h)).size(11.5).color(WHEN));
+                    ui.label(RichText::new(&n.who).strong().color(ink));
+                    let col = if n.kind == "Mine" { blood } else { steel };
+                    let kind = match n.kind.as_str() {
+                        "Mine" => "knew their own stolen",
+                        "Bleeding" => "saw you bleeding:",
+                        "Blade" => "a blade in your hand:",
+                        "Broken" => "broken:",
+                        "Battered" => "battered:",
+                        "Title" => "knew you as",
+                        "Armour" => "your armour:",
+                        "Bound" => "a binding on your",
+                        "Scar" => "a scar on your",
+                        _ => "fine work:",
+                    };
+                    ui.label(RichText::new(format!("{kind} {}", n.what)).color(col));
+                });
+            }
+        });
+        ui.add_space(6.0);
+    }
+    // The view's roll.
+    if let Some(v) = s.views.last() {
+        frame(
+            Color32::from_rgb(0x16, 0x14, 0x10),
+            Color32::from_rgb(0x9a, 0x80, 0x4a),
+        )
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                RichText::new(format!("The view of arms, {}", when(v.h)))
+                    .strong()
+                    .size(15.0)
+                    .color(SPEAKER),
+            );
+            {
+                let n = v.defaults();
+                pill(
+                    ui,
+                    &if v.done {
+                        format!("{n} default{}", if n == 1 { "" } else { "s" })
+                    } else {
+                        "viewing".to_string()
+                    },
+                    if n > 0 { WHEN } else { ODDS_GOOD },
+                );
+            }
+            ui.label(
+                RichText::new(
+                    "The Assize of Arms, 1181; Winchester, 1285: arms by worth, viewed at the \
+                     cross, defaults presented.",
+                )
+                .italics()
+                .size(11.5)
+                .color(theme::TEXT_DIM),
+            );
+            // A row each: the household and how it stood, what it keeps under it (wrapped: the
+            // tab is narrow).
+            for (i, r) in v.rows.iter().enumerate() {
+                let fill = if i % 2 == 0 {
+                    Color32::from_rgb(0x1c, 0x19, 0x14)
+                } else {
+                    Color32::TRANSPARENT
+                };
+                egui::Frame::new()
+                    .fill(fill)
+                    .inner_margin(egui::Margin::symmetric(4, 2))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            let name_col = if r.me { SPEAKER } else { ink };
+                            ui.label(RichText::new(&r.who).strong().color(name_col));
+                            if r.absent && !r.me {
+                                ui.label(RichText::new("not at the view").color(WHEN));
+                            } else if !v.viewed && !r.me {
+                                ui.label(RichText::new("waiting").color(theme::TEXT_DIM));
+                            } else if r.default.is_empty() {
+                                ui.label(RichText::new("in order").color(ODDS_GOOD));
+                            } else {
+                                ui.label(
+                                    RichText::new(format!(
+                                        "{}{} \u{00b7} {} chits",
+                                        if r.still { "still " } else { "" },
+                                        r.default,
+                                        r.fine
+                                    ))
+                                    .color(blood),
+                                );
+                            }
+                        });
+                        if !r.arms.is_empty() {
+                            ui.label(RichText::new(&r.arms).size(11.5).color(theme::TEXT_DIM));
+                        }
+                    });
+            }
+            if !v.class.is_empty() {
+                let class = match v.class.as_str() {
+                    "substance" => "a person of substance",
+                    "householder" => "a householder",
+                    _ => "the poorest",
+                };
+                ui.label(
+                    RichText::new(format!("By your worth, {class}: {}", v.needs))
+                        .size(12.0)
+                        .color(steel),
+                );
+            }
+            if s.owed > 0 {
+                ui.label(RichText::new(format!("You owe the court {}", s.owed)).color(blood));
             }
         });
     }
