@@ -8,8 +8,8 @@
 //! ```
 //!
 //! The moments are what the RPG's dice game sends: triggers `dice_shake`, `dice_throw`,
-//! `dice_land` and `dice_gather` on the tray with its `dice_left` param, and the story event
-//! `dice_won`. `--before` is as it was: the dice silent.
+//! `dice_land`, `dice_keep`, `dice_gather` and `dice_pay` on the tray with its `dice_left`
+//! param, and the story event `dice_won`. `--before` is as it was: the dice silent.
 
 use std::path::PathBuf;
 
@@ -78,9 +78,10 @@ fn main() {
         turns.push((start, "dice_shake", left));
         turns.push((start + 1.0, "dice_throw", left));
         turns.push((start + 1.95, "dice_land", left));
+        turns.push((start + 2.9, "dice_keep", left));
     }
-    turns.push((11.0, "dice_gather", 2.0));
-    turns.push((19.6, "dice_gather", 3.0));
+    turns.push((11.8, "dice_gather", 2.0));
+    turns.push((20.4, "dice_gather", 3.0));
     let frames = (secs * fps) as usize;
     let mut cues: Vec<(f64, String)> = Vec::new();
     for i in 0..frames {
@@ -99,6 +100,10 @@ fn main() {
             }
         }
         if at(21.5) {
+            app.world.write_message(AnimationTrigger {
+                entity: tray,
+                name: "dice_pay".into(),
+            });
             app.world.write_message(StoryEvent {
                 kind: "dice_won".into(),
                 actor: Some(you),

@@ -6101,3 +6101,48 @@ sha256 = "b08ed18cebd01565bd91291ee68ed286678694e388a97ced6bed4c295e654f18"
 license = "CC0-1.0"
 source = "https://freesound.org/people/2BACH/sounds/185963/"
 author = "2BACH"
+
+# Wings (flush_game): A capercaillie bursting up with loud flapping wings, Finland.
+[[file]]
+path = "audio/foley/wings/ylearkisto_flush_game_388973.ogg"
+url = "https://cdn.freesound.org/previews/388/388973_4415905-hq.ogg"
+sha256 = "2803a4e40cd148bdd1694e72ecf869d10a271a959f76f75eccb0f1501ca073e0"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/388973/"
+author = "YleArkisto"
+
+# Wings (duck_takeoff): Two waterbirds taking off from the water, wings splashing the surface.
+[[file]]
+path = "audio/foley/wings/ylearkisto_duck_takeoff_389393.ogg"
+url = "https://cdn.freesound.org/previews/389/389393_4415905-hq.ogg"
+sha256 = "ba30e9cfdf22e3c5c00145492180345886fdcf8f78f2d6756c9160922eca6fe1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/389393/"
+author = "YleArkisto"
+
+# Wings (big_wings): Pigeon wingbeats passing a balcony.
+[[file]]
+path = "audio/foley/wings/dobroide_big_wings_7156.ogg"
+url = "https://cdn.freesound.org/previews/7/7156_8043-hq.ogg"
+sha256 = "d87dd8e28cfbc5e2d15d0b1bd27ffc709ca9897c72fb17e0364a5d6fe2ffdf7b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/7156/"
+author = "dobroide"
+
+# Wings (big_wings): A single pigeon flying past.
+[[file]]
+path = "audio/foley/wings/bernardomatasoto_big_wings_129355.ogg"
+url = "https://cdn.freesound.org/previews/129/129355_2353895-hq.ogg"
+sha256 = "a99c0eee9cb89e39b1e99b5d7b50a159eaba4f8eeca52980504a439d60c2a267"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Bernardomatasoto/sounds/129355/"
+author = "Bernardomatasoto"
+
+# Wings (big_wings): A goose flying past the microphone at a bird lake.
+[[file]]
+path = "audio/foley/wings/straget_big_wings_424094.ogg"
+url = "https://cdn.freesound.org/previews/424/424094_7707368-hq.ogg"
+sha256 = "052f328512d41d7170ed6c409e6d85d68147cc24d746c9bb336079ccbcf081d5"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/straget/sounds/424094/"
+author = "straget"

@@ -5478,7 +5478,12 @@ fn dice_thrown_at_a_near_tray_and_the_game_won_are_heard_and_a_far_tray_not() {
         .id();
     let you = app.world.spawn(Transform::from_xyz(0.0, 0.0, 0.0)).id();
     app.update();
-    for (who, name) in [(tray, "dice_throw"), (far, "dice_shake"), (tray, "throw")] {
+    for (who, name) in [
+        (tray, "dice_throw"),
+        (far, "dice_shake"),
+        (tray, "throw"),
+        (tray, "dice_pay"),
+    ] {
         app.world.write_message(AnimationTrigger {
             entity: who,
             name: name.into(),
@@ -5512,4 +5517,61 @@ fn dice_thrown_at_a_near_tray_and_the_game_won_are_heard_and_a_far_tray_not() {
             ("dice.won".to_string(), Some(-1))
         ]
     );
+}
+
+#[test]
+fn a_flock_going_up_near_is_heard_once_and_a_far_heron_not() {
+    use engine_world::animation::{AnimationParams, BodyRequest};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let sitting = || {
+        let mut p = AnimationParams::default();
+        p.set("fly", 0.0);
+        p
+    };
+    let flock: Vec<Entity> = (0..6)
+        .map(|k| {
+            app.world
+                .spawn((
+                    sitting(),
+                    Transform::from_xyz(5.0 + k as f64 * 0.3, 0.0, -3.0),
+                ))
+                .id()
+        })
+        .collect();
+    let heron = app
+        .world
+        .spawn((
+            sitting(),
+            BodyRequest::new("heron"),
+            Transform::from_xyz(0.0, 0.0, -300.0),
+        ))
+        .id();
+    // A dog has no `fly`: not a bird.
+    app.world.spawn((
+        AnimationParams::default(),
+        Transform::from_xyz(2.0, 0.0, 0.0),
+    ));
+    app.update();
+    let mut heard = Vec::new();
+    for frame in 0..30 {
+        if frame == 2 {
+            for &e in flock.iter().chain([&heron]) {
+                app.world
+                    .get_mut::<AnimationParams>(e)
+                    .unwrap()
+                    .set("fly", 1.0);
+            }
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("wings"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(heard, ["wings.up.small"]);
 }

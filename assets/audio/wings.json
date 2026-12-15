@@ -1,0 +1,130 @@
+{
+ "_about": "Bird wing takes (engine_audio::wings): flush_game, duck_takeoff, big_wings, pigeon_pass. Cut by scratchpad wings/cut_wings.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "flush_game",
+   "calls": [
+    "flush_game"
+   ],
+   "file": "audio/foley/wings/ylearkisto_flush_game_388973.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.6,
+     "end": 2.2,
+     "rms": 0.07365
+    },
+    {
+     "start": 4.85,
+     "end": 6.45,
+     "rms": 0.13391
+    }
+   ]
+  },
+  {
+   "species": "duck_takeoff",
+   "calls": [
+    "duck_takeoff"
+   ],
+   "file": "audio/foley/wings/ylearkisto_duck_takeoff_389393.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.65,
+     "end": 3.2,
+     "rms": 0.06134
+    }
+   ]
+  },
+  {
+   "species": "big_wings",
+   "calls": [
+    "big_wings"
+   ],
+   "file": "audio/foley/wings/straget_big_wings_424094.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 8.95,
+     "end": 9.45,
+     "rms": 0.09272
+    },
+    {
+     "start": 9.45,
+     "end": 9.95,
+     "rms": 0.06212
+    },
+    {
+     "start": 10.15,
+     "end": 10.65,
+     "rms": 0.06385
+    },
+    {
+     "start": 10.9,
+     "end": 11.4,
+     "rms": 0.06853
+    },
+    {
+     "start": 11.6,
+     "end": 12.1,
+     "rms": 0.02248
+    },
+    {
+     "start": 12.2,
+     "end": 12.7,
+     "rms": 0.0247
+    },
+    {
+     "start": 12.7,
+     "end": 13.2,
+     "rms": 0.01481
+    }
+   ]
+  },
+  {
+   "species": "pigeon_pass",
+   "calls": [
+    "pigeon_pass"
+   ],
+   "file": "audio/foley/wings/dobroide_big_wings_7156.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.45,
+     "end": 1.35,
+     "rms": 0.03053
+    },
+    {
+     "start": 1.65,
+     "end": 2.55,
+     "rms": 0.03676
+    },
+    {
+     "start": 4.15,
+     "end": 5.05,
+     "rms": 0.03306
+    }
+   ]
+  },
+  {
+   "species": "pigeon_pass",
+   "calls": [
+    "pigeon_pass"
+   ],
+   "file": "audio/foley/wings/bernardomatasoto_big_wings_129355.ogg",
+   "highpass_hz": 300.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.0,
+     "rms": 0.00954
+    },
+    {
+     "start": 0.85,
+     "end": 1.75,
+     "rms": 0.00904
+    }
+   ]
+  }
+ ]
+}

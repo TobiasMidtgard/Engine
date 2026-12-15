@@ -6,11 +6,13 @@
 //!   tumble for about a second, each bouncing three times lower and quicker, knocking into one
 //!   another and the tray's wooden rim, then rolling to a stop.
 //! * **They settle** (trigger `dice_land`): the last die tipping over onto its face.
+//! * **Set aside** (trigger `dice_keep`): the dice that counted pushed across the felt onto the
+//!   tray's wooden ledge.
 //! * **Swept back** (trigger `dice_gather`): the dice scraped together across the felt and
 //!   dropped back into the cup.
-//! * **Won or lost** (story events `dice_won` / `dice_lost`, `amount` the stake): the coins on
-//!   the table scooped up, or pushed across to the other player, more of them the bigger the
-//!   stake.
+//! * **Won or lost** (trigger `dice_pay` on the tray, with the story event `dice_won` /
+//!   `dice_lost` the same frame, `amount` the stake): the coins on the table scooped up, or
+//!   pushed across to the other player, more of them the bigger the stake.
 //!
 //! The tray's param `dice_left` (1..6) says how many dice are in play (those set aside stay
 //! out); six when unset. From recordings where the takes are in (`assets/audio/dice.json`:
@@ -69,6 +71,8 @@ pub enum Toss {
     Throw(usize),
     /// The last die settling.
     Land,
+    /// The dice that counted slid aside to the tray's ledge.
+    Keep,
     /// This many dice swept back into the cup.
     Gather(usize),
     /// The game won, its stake.
@@ -85,6 +89,7 @@ impl Toss {
             "dice_shake" => Some(Toss::Shake(n)),
             "dice_throw" => Some(Toss::Throw(n)),
             "dice_land" => Some(Toss::Land),
+            "dice_keep" => Some(Toss::Keep),
             // Everything goes back in the cup, the dice set aside too.
             "dice_gather" => Some(Toss::Gather(DICE)),
             _ => None,
@@ -106,6 +111,7 @@ impl Toss {
             Toss::Shake(_) => "dice.shake",
             Toss::Throw(_) => "dice.throw",
             Toss::Land => "dice.land",
+            Toss::Keep => "dice.keep",
             Toss::Gather(_) => "dice.gather",
             Toss::Won(_) => "dice.won",
             Toss::Lost(_) => "dice.lost",
@@ -310,6 +316,18 @@ pub(crate) fn toss_sound(
             }
             TUMBLE_S + 0.25
         }
+        Toss::Keep => {
+            // Pushed across the felt with a finger, knocking together, onto the wooden ledge.
+            let s = f.burst(0.0, 0.25, Biquad::bandpass(fs, 1_600.0, 0.8), 0.02, 0.04);
+            s.grains = 0.7;
+            for _ in 0..3 {
+                let at = rng.range(0.02, 0.2);
+                clack(&mut f, &mut rng, at, 0.08);
+            }
+            knock(&mut f, &mut rng, 0.26, 0.12, true);
+            knock(&mut f, &mut rng, 0.31, 0.07, true);
+            0.45
+        }
         Toss::Land => {
             // The last die tips over: a tick and a softer one.
             knock(&mut f, &mut rng, 0.0, 0.2, false);
@@ -360,6 +378,7 @@ pub(crate) fn dice_sounds(
     mut cues: MessageWriter<AudioCue>,
 ) {
     let mut moments: Vec<(DVec3, Toss)> = Vec::new();
+    let mut pays: Vec<DVec3> = Vec::new();
     let now = time.elapsed_secs_f64();
     for t in triggers.read() {
         if !t.name.starts_with("dice_") {
@@ -374,12 +393,17 @@ pub(crate) fn dice_sounds(
         } else {
             DICE
         };
-        let Some(toss) = Toss::of_trigger(&t.name, left) else {
-            continue;
-        };
         let at = at.translation();
         state.trays.retain(|(p, _)| p.distance(at) > 0.5);
         state.trays.push((at, now));
+        // The stake changing hands: the coins are heard with the story's won or lost.
+        if t.name == "dice_pay" {
+            pays.push(at);
+            continue;
+        }
+        let Some(toss) = Toss::of_trigger(&t.name, left) else {
+            continue;
+        };
         moments.push((at, toss));
     }
     state
@@ -393,8 +417,17 @@ pub(crate) fn dice_sounds(
             .actor
             .and_then(|e| bodies.get(e).ok())
             .map(|(t, _)| t.translation());
-        // At the tray the player sat at (the nearest played lately), else the latest tray.
-        let tray = match player {
+        // At the tray paying out this frame, else the one the player sat at (the nearest
+        // played lately), else the latest tray.
+        let paying = (!pays.is_empty()).then(|| {
+            let i = player.map_or(0, |p| {
+                (0..pays.len())
+                    .min_by(|&a, &b| pays[a].distance(p).total_cmp(&pays[b].distance(p)))
+                    .unwrap_or(0)
+            });
+            pays.swap_remove(i)
+        });
+        let tray = paying.or_else(|| match player {
             Some(p) => state
                 .trays
                 .iter()
@@ -402,7 +435,7 @@ pub(crate) fn dice_sounds(
                 .min_by(|a, b| a.0.distance(p).total_cmp(&b.0.distance(p)))
                 .map(|(t, _)| *t),
             None => state.trays.last().map(|(t, _)| *t),
-        };
+        });
         let at = match (tray, player) {
             (Some(t), _) => t,
             (None, Some(p)) => p + DVec3::Y * 0.8,
@@ -410,6 +443,8 @@ pub(crate) fn dice_sounds(
         };
         moments.push((at, toss));
     }
+    // A stake paid with no word of who won: coins pushed across.
+    moments.extend(pays.into_iter().map(|at| (at, Toss::Lost(10.0))));
     if !audio.is_running() || !settings.dice {
         return;
     }
@@ -458,6 +493,7 @@ mod tests {
         assert_eq!(Toss::of_trigger("dice_throw", 0), Some(Toss::Throw(1)));
         assert_eq!(Toss::of_trigger("dice_throw", 9), Some(Toss::Throw(6)));
         assert_eq!(Toss::of_trigger("dice_land", 3), Some(Toss::Land));
+        assert_eq!(Toss::of_trigger("dice_keep", 3), Some(Toss::Keep));
         assert_eq!(Toss::of_trigger("dice_gather", 2), Some(Toss::Gather(6)));
         assert_eq!(Toss::of_trigger("throw", 6), None);
         assert_eq!(Toss::of_story("dice_won", 20.0), Some(Toss::Won(20.0)));
@@ -478,6 +514,7 @@ mod tests {
         };
         run(Toss::Shake(6));
         run(Toss::Land);
+        run(Toss::Keep);
         run(Toss::Gather(6));
         run(Toss::Won(50.0));
         run(Toss::Lost(5.0));
