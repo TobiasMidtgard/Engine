@@ -7473,3 +7473,35 @@ fn chests_lids_and_hidden_bodies_are_heard_and_a_found_body_cried_at() {
     let cried = told(&mut app, "found_body", chest, finder, "blood");
     assert_eq!(cried, vec!["fright.gasp"]);
 }
+
+#[test]
+fn a_frame_raising_is_heard_heave_by_heave_and_upright() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let master = app.world.spawn(Transform::from_xyz(8.0, 0.0, 0.0)).id();
+    let told = |app: &mut App, kind: &str| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(master),
+            place: "town.home.smith".into(),
+            ..Default::default()
+        });
+        let mut n = Vec::new();
+        for _ in 0..2 {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("raising"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    assert_eq!(told(&mut app, "heave"), vec!["raising.heave"]);
+    assert_eq!(told(&mut app, "heave"), vec!["raising.heave"]);
+    assert_eq!(told(&mut app, "raised"), vec!["raising.raised"]);
+    assert!(told(&mut app, "raising").is_empty());
+}

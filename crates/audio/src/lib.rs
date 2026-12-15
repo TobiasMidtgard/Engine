@@ -86,6 +86,7 @@ mod output;
 pub mod play;
 pub mod pour;
 pub mod quay;
+pub mod raising;
 pub mod recordings;
 pub mod riding;
 pub mod road;
@@ -261,6 +262,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<takedown::Takedowns>()
             .init_resource::<feints::Feints>()
             .init_resource::<service::Services>()
+            .init_resource::<raising::Raisings>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -422,6 +424,7 @@ impl Plugin for AudioPlugin {
                                     grazing::grazing_sounds,
                                     angling::angling_sounds,
                                     service::service_sounds,
+                                    raising::raising_sounds,
                                 ),
                             ),
                         ),
@@ -788,6 +791,9 @@ pub struct AudioSettings {
     /// Church on the day of rest: the bell tolling the town in, the whole church standing,
     /// kneeling and sitting, the hymns, the sung Amen, the rows filing out (`service.rs`).
     pub church_service: bool,
+    /// A house frame raised by the neighbours: each heave's shout and groan, the bent dropping
+    /// upright (`raising.rs`).
+    pub raising: bool,
     /// Riding: mounting, dismounting, the tack each stride, the rider's whistle (`riding.rs`).
     pub riding: bool,
     /// Wild animals' moments: a fox's pounce, a deer rearing, a kill dragged (`wild.rs`).
@@ -984,6 +990,7 @@ impl Default for AudioSettings {
             feints: true,
             get_ups: true,
             church_service: true,
+            raising: true,
             riding: true,
             wild: true,
             shops: true,
