@@ -1,0 +1,410 @@
+{
+ "_about": "Grazing takes (engine_audio::grazing): graze_big, graze_small, snuffle, lap, slurp. Cut by scratchpad grazing/cut_grazing.py, levels by levels/relevel.py.",
+ "files": [
+  {
+   "species": "graze_big",
+   "calls": [
+    "graze_big"
+   ],
+   "file": "audio/foley/grazing/dobroide_graze_big_78921.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 5.5,
+     "end": 8.9,
+     "rms": 0.01794
+    },
+    {
+     "start": 9.0,
+     "end": 12.4,
+     "rms": 0.01462
+    },
+    {
+     "start": 12.5,
+     "end": 15.9,
+     "rms": 0.01918
+    },
+    {
+     "start": 19.0,
+     "end": 22.4,
+     "rms": 0.01195
+    },
+    {
+     "start": 22.5,
+     "end": 25.9,
+     "rms": 0.01703
+    },
+    {
+     "start": 26.0,
+     "end": 29.4,
+     "rms": 0.0251
+    },
+    {
+     "start": 31.5,
+     "end": 34.9,
+     "rms": 0.01981
+    }
+   ]
+  },
+  {
+   "species": "graze_big",
+   "calls": [
+    "graze_big"
+   ],
+   "file": "audio/foley/grazing/slowmote_graze_big_406338.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 1.0,
+     "end": 4.4,
+     "rms": 0.0174
+    },
+    {
+     "start": 5.5,
+     "end": 8.9,
+     "rms": 0.01244
+    },
+    {
+     "start": 9.0,
+     "end": 12.4,
+     "rms": 0.01413
+    },
+    {
+     "start": 18.0,
+     "end": 21.4,
+     "rms": 0.01462
+    },
+    {
+     "start": 22.5,
+     "end": 25.9,
+     "rms": 0.01346
+    },
+    {
+     "start": 29.5,
+     "end": 32.9,
+     "rms": 0.01593
+    }
+   ]
+  },
+  {
+   "species": "graze_big",
+   "calls": [
+    "graze_big"
+   ],
+   "file": "audio/foley/grazing/dobroide_graze_big_34364.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 2.0,
+     "end": 5.4,
+     "rms": 0.0145
+    },
+    {
+     "start": 6.0,
+     "end": 9.4,
+     "rms": 0.01763
+    },
+    {
+     "start": 12.5,
+     "end": 15.9,
+     "rms": 0.01335
+    },
+    {
+     "start": 16.5,
+     "end": 19.9,
+     "rms": 0.01004
+    },
+    {
+     "start": 27.5,
+     "end": 30.9,
+     "rms": 0.01132
+    },
+    {
+     "start": 31.0,
+     "end": 34.4,
+     "rms": 0.021
+    }
+   ]
+  },
+  {
+   "species": "graze_small",
+   "calls": [
+    "graze_small"
+   ],
+   "file": "audio/foley/grazing/garuda1982_graze_small_755876.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 4.0,
+     "end": 6.8,
+     "rms": 0.02489
+    },
+    {
+     "start": 8.5,
+     "end": 11.3,
+     "rms": 0.02381
+    },
+    {
+     "start": 16.5,
+     "end": 19.3,
+     "rms": 0.0296
+    },
+    {
+     "start": 90.5,
+     "end": 93.3,
+     "rms": 0.02502
+    },
+    {
+     "start": 97.5,
+     "end": 100.3,
+     "rms": 0.02909
+    },
+    {
+     "start": 101.0,
+     "end": 103.8,
+     "rms": 0.02372
+    },
+    {
+     "start": 104.0,
+     "end": 106.8,
+     "rms": 0.03227
+    },
+    {
+     "start": 136.5,
+     "end": 139.3,
+     "rms": 0.03313
+    },
+    {
+     "start": 142.0,
+     "end": 144.8,
+     "rms": 0.03182
+    },
+    {
+     "start": 155.0,
+     "end": 157.8,
+     "rms": 0.02887
+    }
+   ]
+  },
+  {
+   "species": "snuffle",
+   "calls": [
+    "snuffle"
+   ],
+   "file": "audio/foley/grazing/dobroide_snuffle_27926.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 4.6,
+     "end": 7.4,
+     "rms": 0.00833
+    },
+    {
+     "start": 8.6,
+     "end": 11.2,
+     "rms": 0.00796
+    },
+    {
+     "start": 13.1,
+     "end": 15.7,
+     "rms": 0.00889
+    },
+    {
+     "start": 18.8,
+     "end": 21.4,
+     "rms": 0.00968
+    },
+    {
+     "start": 37.7,
+     "end": 40.3,
+     "rms": 0.01125
+    },
+    {
+     "start": 43.6,
+     "end": 46.2,
+     "rms": 0.01174
+    },
+    {
+     "start": 52.6,
+     "end": 55.2,
+     "rms": 0.00694
+    },
+    {
+     "start": 61.4,
+     "end": 64.0,
+     "rms": 0.00803
+    }
+   ]
+  },
+  {
+   "species": "lap",
+   "calls": [
+    "lap"
+   ],
+   "file": "audio/foley/grazing/mystikuum_lap_401821.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 6.0,
+     "end": 8.8,
+     "rms": 0.01686
+    },
+    {
+     "start": 8.8,
+     "end": 11.6,
+     "rms": 0.01569
+    },
+    {
+     "start": 13.4,
+     "end": 16.2,
+     "rms": 0.01655
+    },
+    {
+     "start": 16.2,
+     "end": 19.0,
+     "rms": 0.01226
+    },
+    {
+     "start": 21.2,
+     "end": 24.0,
+     "rms": 0.0194
+    },
+    {
+     "start": 24.0,
+     "end": 26.8,
+     "rms": 0.01436
+    },
+    {
+     "start": 29.7,
+     "end": 32.5,
+     "rms": 0.01281
+    },
+    {
+     "start": 33.8,
+     "end": 36.6,
+     "rms": 0.01341
+    }
+   ]
+  },
+  {
+   "species": "lap",
+   "calls": [
+    "lap"
+   ],
+   "file": "audio/foley/grazing/castleofsamples_lap_145000.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 2.9,
+     "end": 5.6,
+     "rms": 0.0042
+    },
+    {
+     "start": 5.6,
+     "end": 8.3,
+     "rms": 0.00486
+    },
+    {
+     "start": 8.3,
+     "end": 11.0,
+     "rms": 0.00333
+    },
+    {
+     "start": 12.2,
+     "end": 14.9,
+     "rms": 0.00462
+    }
+   ]
+  },
+  {
+   "species": "lap",
+   "calls": [
+    "lap"
+   ],
+   "file": "audio/foley/grazing/puniho_lap_115534.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 2.2,
+     "end": 4.9,
+     "rms": 0.03904
+    },
+    {
+     "start": 5.2,
+     "end": 7.9,
+     "rms": 0.03156
+    },
+    {
+     "start": 16.4,
+     "end": 18.7,
+     "rms": 0.03169
+    }
+   ]
+  },
+  {
+   "species": "lap",
+   "calls": [
+    "lap"
+   ],
+   "file": "audio/foley/grazing/trashcanstudios_lap_580212.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 2.3,
+     "end": 5.0,
+     "rms": 0.00539
+    },
+    {
+     "start": 5.65,
+     "end": 8.35,
+     "rms": 0.00599
+    },
+    {
+     "start": 8.35,
+     "end": 11.05,
+     "rms": 0.00544
+    },
+    {
+     "start": 11.05,
+     "end": 13.75,
+     "rms": 0.00627
+    }
+   ]
+  },
+  {
+   "species": "slurp",
+   "calls": [
+    "slurp"
+   ],
+   "file": "audio/foley/grazing/ylearkisto_slurp_328057.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 38.4,
+     "end": 41.4,
+     "rms": 0.07068
+    },
+    {
+     "start": 39.8,
+     "end": 42.8,
+     "rms": 0.06706
+    },
+    {
+     "start": 41.4,
+     "end": 44.6,
+     "rms": 0.03793
+    },
+    {
+     "start": 59.4,
+     "end": 62.4,
+     "rms": 0.02291
+    },
+    {
+     "start": 61.6,
+     "end": 64.8,
+     "rms": 0.0182
+    }
+   ]
+  }
+ ]
+}

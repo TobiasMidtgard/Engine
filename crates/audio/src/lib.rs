@@ -40,6 +40,7 @@ pub mod frogs;
 pub mod funeral;
 pub mod gale;
 pub mod gates;
+pub mod grazing;
 pub mod hail;
 pub mod happenings;
 pub mod haul;
@@ -188,6 +189,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<doings::Doings>()
             .init_resource::<minions::Minions>()
             .init_resource::<talk::Talk>()
+            .init_resource::<grazing::Grazing>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
                 "Stand-in voices by speaker name (pitch_hz, formant, breath, rate, range, rough), \
@@ -344,6 +346,7 @@ impl Plugin for AudioPlugin {
                                     minions::minion_sounds,
                                     gates::gate_sounds,
                                     talk::talk_sounds,
+                                    grazing::grazing_sounds,
                                 ),
                             ),
                         ),
@@ -648,6 +651,8 @@ pub struct AudioSettings {
     pub gates: bool,
     /// Villagers heard talking by turns (street, table, doorstep) and their stools (`talk.rs`).
     pub talk: bool,
+    /// Animals heard grazing, rooting and drinking, head down (`grazing.rs`).
+    pub grazing: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
     /// by weapon, and mail and scabbards with each step.
     pub combat: bool,
@@ -749,6 +754,7 @@ impl Default for AudioSettings {
             minions: true,
             gates: true,
             talk: true,
+            grazing: true,
             shots: true,
             combat: true,
             woods: true,

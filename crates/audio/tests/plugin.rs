@@ -5281,3 +5281,46 @@ fn a_summoned_golem_climbs_out_walks_heavily_and_crumbles_when_it_falls() {
     assert!((4..=6).contains(&count("minion.golem.step")), "{heard:?}");
     assert_eq!(count("minion.golem.death"), 1, "{heard:?}");
 }
+
+#[test]
+fn a_horse_heard_grazing_close_but_not_far_nor_heads_up_nor_a_wolf_sniffing() {
+    use engine_world::animation::{AnimationParams, BodyRequest};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut down = AnimationParams::default();
+    down.set("graze", 1.0);
+    app.world.spawn((
+        BodyRequest::new("horse"),
+        down.clone(),
+        Transform::from_xyz(3.0, 0.0, -3.0),
+    ));
+    app.world.spawn((
+        BodyRequest::new("horse"),
+        down.clone(),
+        Transform::from_xyz(0.0, 0.0, -90.0),
+    ));
+    app.world.spawn((
+        BodyRequest::new("sheep"),
+        AnimationParams::default(),
+        Transform::from_xyz(-2.0, 0.0, -2.0),
+    ));
+    app.world.spawn((
+        BodyRequest::new("wolf"),
+        down,
+        Transform::from_xyz(-3.0, 0.0, 2.0),
+    ));
+    let mut heard = Vec::new();
+    for _ in 0..60 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("grazing"))
+                .map(|c| (c.name.clone(), c.position.unwrap().x > 1.0)),
+        );
+    }
+    heard.dedup();
+    assert_eq!(heard, [("grazing.graze".to_string(), true)]);
+}

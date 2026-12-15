@@ -5552,3 +5552,93 @@ sha256 = "9e673cf4eb6f4c39f94a7d70fb4b45f24a240249cb04aa2dc07d73f210f47a33"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/nsstudios/sounds/651541/"
 author = "nsstudios"
+
+# Grazing (graze_big): A small pony grazing close to the mic, tearing and chewing grass.
+[[file]]
+path = "audio/foley/grazing/dobroide_graze_big_78921.ogg"
+url = "https://cdn.freesound.org/previews/78/78921_8043-hq.ogg"
+sha256 = "f67a4b9d2cc68550afa645ca5c343aa4f014b8a25bb795ad52172dabbdde470b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/78921/"
+author = "dobroide"
+
+# Grazing (graze_big): Cattle tearing off grass and munching it close up.
+[[file]]
+path = "audio/foley/grazing/slowmote_graze_big_406338.ogg"
+url = "https://cdn.freesound.org/previews/406/406338_3848616-hq.ogg"
+sha256 = "25f929d7e917f365986a3b8edbb3df1f6ad8aefff4ad466facf61a6e374c2ad3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Slowmote/sounds/406338/"
+author = "Slowmote"
+
+# Grazing (graze_big): A cow grazing about 3 m away, grass pulled up and chewed.
+[[file]]
+path = "audio/foley/grazing/dobroide_graze_big_34364.ogg"
+url = "https://cdn.freesound.org/previews/34/34364_8043-hq.ogg"
+sha256 = "fa07c272b332dde474f3ec78efade47db7f1e25b18c5b38b056a139af7b48de7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/34364/"
+author = "dobroide"
+
+# Grazing (graze_small): Goats and sheep eating close to the mics, chewing.
+[[file]]
+path = "audio/foley/grazing/garuda1982_graze_small_755876.ogg"
+url = "https://cdn.freesound.org/previews/755/755876_2061858-hq.ogg"
+sha256 = "a295bbc8ecfad7a796c42eddf101457ab24de1c26f0a19d378be6f0e88fcc7c2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Garuda1982/sounds/755876/"
+author = "Garuda1982"
+
+# Grazing (snuffle): A pig rooting about and chewing, grunting softly, in oak woodland.
+[[file]]
+path = "audio/foley/grazing/dobroide_snuffle_27926.ogg"
+url = "https://cdn.freesound.org/previews/27/27926_8043-hq.ogg"
+sha256 = "91f604e90e5d69b3edfa4fcade507e2cdc0181121f82858fb42ef4e5e804548f"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dobroide/sounds/27926/"
+author = "dobroide"
+
+# Grazing (lap): A dog lapping water from a bowl.
+[[file]]
+path = "audio/foley/grazing/mystikuum_lap_401821.ogg"
+url = "https://cdn.freesound.org/previews/401/401821_1643758-hq.ogg"
+sha256 = "74b8dbd2e2faf16bfbf01b62eb9835291f12d788353308a0ea8582f0472a1cf7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Mystikuum/sounds/401821/"
+author = "Mystikuum"
+
+# Grazing (lap): A dog lapping up water.
+[[file]]
+path = "audio/foley/grazing/castleofsamples_lap_145000.ogg"
+url = "https://cdn.freesound.org/previews/145/145000_2607024-hq.ogg"
+sha256 = "dba234189aff86a49c02eb12797e052dceabe5521d2371722023dba2fb983b83"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/CastleofSamples/sounds/145000/"
+author = "CastleofSamples"
+
+# Grazing (lap): A dog lapping water from a steel bowl.
+[[file]]
+path = "audio/foley/grazing/puniho_lap_115534.ogg"
+url = "https://cdn.freesound.org/previews/115/115534_1956076-hq.ogg"
+sha256 = "92cc7295dc302cdb3a2084e5270cdeb3152eb6cd7f52ed625b22c5b4df1d7258"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Puniho/sounds/115534/"
+author = "Puniho"
+
+# Grazing (lap): A dog drinking from a water bowl, close lapping with slurps.
+[[file]]
+path = "audio/foley/grazing/trashcanstudios_lap_580212.ogg"
+url = "https://cdn.freesound.org/previews/580/580212_12973965-hq.ogg"
+sha256 = "e84b6b3093961d0ece4fc5a50a7b86ee6864c31d30876651ffa19df3c117504d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Trashcan_Studios/sounds/580212/"
+author = "Trashcan_Studios"
+
+# Grazing (slurp): A horse drinking from a metal bucket outdoors (1974 tape).
+[[file]]
+path = "audio/foley/grazing/ylearkisto_slurp_328057.ogg"
+url = "https://cdn.freesound.org/previews/328/328057_4415905-hq.ogg"
+sha256 = "9ff0caf9551b8a61eba76ea40fdc78b5f7322c2234166165fccedec88259b52c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/YleArkisto/sounds/328057/"
+author = "YleArkisto"
