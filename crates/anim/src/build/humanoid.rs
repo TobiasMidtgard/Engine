@@ -30,6 +30,7 @@ mod acts;
 mod busk;
 mod cast;
 mod chores;
+mod crafts;
 mod evening;
 mod fields;
 mod fire;
@@ -63,6 +64,11 @@ pub use busk::{
     PUPPETS_SECS, TAKE_A_BOW_CLIP, THROW_EVENT_BEAT, TOSS_COIN_CLIP, juggling_fist, puppet_hand,
 };
 pub use cast::{CAST_ONE_HAND, CAST_RELEASE, CAST_TWO_HAND, CHANNEL, CHANNELING, CHANNELING_PARAM};
+pub use crafts::{
+    CRAFT_LAYERS, DISTAFF_AT, FLESHER_WIDTH, HIDE_AT, HULL_AT, MEND, NET_AT, PACK_IN_CLIP, PLANE,
+    PLANE_LENGTH, PLANK_AT, POT_AT, POT_TALL, SAW, SAW_LENGTH, SCRAPE, SET_ASIDE_CLIPS,
+    SET_ASIDE_SECS, SET_DOWN_AT, SET_OUT_CLIP, SET_OUT_SECS, SPIN, THROW_POT, TWIST_ROPE, YARN_AT,
+};
 pub use evening::{
     CALL_AT, CALL_OUT_CLIP, CALL_OUT_SECS, CARRY_STOOL, CARRYING_STOOL, STOOL_FIST, STOOL_HEIGHT,
     STOOL_SEAT,
@@ -4542,6 +4548,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(shower::clips(s))
     .chain(shop::clips(s))
     .chain(evening::clips(s))
+    .chain(crafts::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -4917,6 +4924,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = shop::layers(leaning);
     // Sitting out of an evening: the stool carried out under the arm.
     let leaning = evening::layers(leaning);
+    // Crafts out of doors: the work in the hands over whatever the legs do.
+    let leaning = crafts::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);
@@ -4962,8 +4971,9 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     };
     AnimGraph {
         name: name.into(),
-        // An arm in a sling over all of it.
-        root: wounded::layer(NodeDef::StateMachine {
+        // An arm in a sling over all of it, and a seated craft's hands (the potter's, the
+        // spinner's) over whichever state seats them.
+        root: wounded::layer(crafts::seated_layers(NodeDef::StateMachine {
             states: vec![
                 state(
                     "move",
@@ -5162,7 +5172,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(prone::transitions())
             .collect(),
             initial: Some("move".into()),
-        }),
+        })),
     }
 }
 

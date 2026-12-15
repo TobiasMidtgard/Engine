@@ -13,6 +13,7 @@ pub mod character;
 pub mod clip;
 pub mod combat;
 pub mod course;
+pub mod crafts;
 pub mod demo;
 pub mod evening;
 pub mod events;
@@ -243,6 +244,8 @@ impl Plugin for AnimationPlugin {
                     evening::ease_evening,
                     ride::play_ride,
                     ride::ease_ride,
+                    crafts::play_crafts,
+                    crafts::ease_crafts,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

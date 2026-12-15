@@ -746,6 +746,20 @@ compresses and stretches.
   lips (upper body; event `whistle` at `WHISTLE_AT`). `generated_shots riders <rocketbox
   dir>` mounts, rides the four gaits round a bend and dismounts, with a stand-in saddle,
   irons and reins (`RIDE_OFF`, `RIDE_ONLY`, `RIDE_FILM`).
+- **Crafts out of doors (`crafts.rs`, `build/humanoid/crafts.rs`).** One param at a time (0
+  or 1, eased in about a third of a second) starts a craft: `scrape` (the tanner's two-handled flesher
+  down the hide on the beam at `HIDE_AT`), `mend` (netting needle through a net hung at
+  `NET_AT`), `plane` (the boatwright along the hull's top at `HULL_AT`), `saw` (a plank's edge
+  at `PLANK_AT`, event `saw_stroke`) and `twist_rope` (yarn held toward the wheel at
+  `YARN_AT` while the game walks the ropemaker backward); seated on the stool with `sit`,
+  `throw_pot` (both hands round the pot at `POT_AT`, the wheel's head under it between the
+  knees) and `spin` (fibre drawn from the distaff at `DISTAFF_AT`, the spindle twirled by the
+  right knee). The bent crafts lean from the hips; the seated ones layer over the sitting
+  body. The tools are drawn in the hands. The cooper is the smith's `hammer` (the cask's rim
+  at the anvil face). Triggers: `set_out` / `pack_in` (bend and set the work down ahead, or
+  take it up), `set_aside` / `set_aside_left` (lift a finished piece and set it down by the
+  wall behind, event `set_down` at `SET_DOWN_AT`). `generated_shots crafts <rocketbox dir>`
+  is a street of seven pitches (`CRAFT_OFF`, `CRAFT_ONLY`, `CRAFT_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

@@ -546,6 +546,10 @@ fn main() {
         riders(&models, &out, width, height);
         return;
     }
+    if mode == "crafts" {
+        crafts(&models, &out, width, height);
+        return;
+    }
     std::fs::create_dir_all(&out).expect("output directory");
     let mut s = stage(width, height);
     let gap = 1.25;
@@ -7373,6 +7377,459 @@ fn riders(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
         }
     }
     let _ = MOUNT_SECS;
+}
+
+/// Crafts out of doors along a street of workshops: a cooper hooping a cask, a tanner at the
+/// fleshing beam, a net maker at a net on poles, a potter at the wheel and a spinner with
+/// distaff and spindle (both seated), a boatwright planing a hull, a joiner sawing a plank,
+/// and a ropemaker walking backward from the wheel paying out yarn; work set out, a piece
+/// put by, work packed in. The props are laid out as the townsfolk module lays them.
+/// `CRAFT_OFF`: the craft cues off (the cooper's hammer and the seats stay, as before this
+/// round); `CRAFT_FILM`: frames at 30 fps; `CRAFT_ONLY=a,b`: only those stills.
+fn crafts(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        DISTAFF_AT, HAMMER, MEND, PLANE, SAW, SCRAPE, SEAT_BACK, SEAT_HEIGHT, SIT, SPIN, THROW_POT,
+        TWIST_ROPE,
+    };
+    use engine_world::animation::{AnimationTrigger, SkeletonPose};
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("CRAFT_OFF").is_ok();
+    let film = std::env::var("CRAFT_FILM").is_ok();
+    let only = std::env::var("CRAFT_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    // The street: workshop fronts along z = -6 facing +z.
+    let wall = -6.0;
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([60.0, 0.01, 30.0], DVec3::new(0.0, 0.005, 0.0), 0x6a6250),
+            ([40.0, 4.2, 0.6], DVec3::new(2.0, 2.1, wall - 0.3), 0x9a8a70),
+        ],
+    );
+    // (craft, person, param, seated): one pitch every 3.6 m.
+    let pitches: [(&str, usize, &str, bool); 7] = [
+        ("cooper", 1, HAMMER, false),
+        ("tanner", 3, SCRAPE, false),
+        ("net", 0, MEND, false),
+        ("potter", 2, THROW_POT, true),
+        ("spinner", 10, SPIN, true),
+        ("plane", 5, PLANE, false),
+        ("saw", 6, SAW, false),
+    ];
+    let step = 3.6;
+    let x0 = -12.0;
+    let origin = |i: usize| DVec3::new(x0 + step * i as f64, 0.0, wall + 0.9);
+    // The character frame (facing the street, +z): x right is world -x... turned half round.
+    let w = |i: usize, c: Vec3| origin(i) + DVec3::new(-c.x as f64, c.y as f64, -c.z as f64);
+    let mut parts: Vec<([f32; 3], DVec3, u32)> = Vec::new();
+    let solid = |s: &mut Stage, shape: Shape, colour: u32, at: DVec3, rot: Quat| {
+        let t = Transform::from_translation(at).with_rotation(rot);
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.85)),
+        ));
+    };
+    let cyl = |r: f32, h: f32| Shape::Cylinder {
+        radius: r,
+        height: h,
+        segments: 20,
+    };
+    let (wood, pale, iron, hide, clay, net, wool) = (
+        0x6b5036, 0x9c7f58, 0x3a3a3c, 0xb08a5c, 0xa8603c, 0x3b4a40, 0xe6dcc4,
+    );
+    for (i, &(craft, _, _, seated)) in pitches.iter().enumerate() {
+        let c = |x: f32, y: f32, z: f32| w(i, Vec3::new(x, y, z));
+        match craft {
+            "cooper" => {
+                solid(
+                    &mut s,
+                    cyl(0.3, 0.78),
+                    pale,
+                    c(0.0, 0.39, -0.75),
+                    Quat::IDENTITY,
+                );
+                for y in [0.12, 0.66] {
+                    solid(
+                        &mut s,
+                        cyl(0.312, 0.05),
+                        iron,
+                        c(0.0, y, -0.75),
+                        Quat::IDENTITY,
+                    );
+                }
+                for k in 0..3 {
+                    let at = c(-1.2 - 0.65 * k as f32, 0.3, 0.45);
+                    let lying = Quat::from_rotation_x(std::f32::consts::FRAC_PI_2);
+                    solid(&mut s, cyl(0.3, 0.78), pale, at, lying);
+                }
+            }
+            "tanner" => {
+                let tilt = Quat::from_rotation_z(0.18);
+                solid(
+                    &mut s,
+                    Shape::Cuboid {
+                        size: [1.6, 0.16, 0.22],
+                    },
+                    wood,
+                    c(0.0, 0.7, -0.75),
+                    tilt,
+                );
+                solid(
+                    &mut s,
+                    Shape::Cuboid {
+                        size: [1.0, 0.03, 0.5],
+                    },
+                    hide,
+                    c(0.1, 0.8, -0.72),
+                    tilt,
+                );
+                for a in [-0.6f32, 0.55] {
+                    let hgt = 0.62 + 0.18 * a;
+                    parts.push(([0.07, hgt, 0.07], c(a, hgt * 0.5, -0.75), wood));
+                }
+            }
+            "net" => {
+                for a in [-0.95f32, 0.95] {
+                    parts.push(([0.06, 2.0, 0.06], c(a, 1.0, -0.75), wood));
+                }
+                parts.push(([1.95, 0.03, 0.03], c(0.0, 1.9, -0.75), 0xc8b088));
+                for k in 0..9 {
+                    let a = -0.8 + 0.2 * k as f32;
+                    parts.push(([0.012, 1.5, 0.012], c(a, 1.13, -0.75), net));
+                }
+                for j in 0..8 {
+                    let y = 0.42 + 0.2 * j as f32;
+                    parts.push(([1.62, 0.012, 0.012], c(0.0, y, -0.75), net));
+                }
+            }
+            "potter" => {
+                use engine_anim::build::humanoid::{POT_AT as pot, POT_TALL};
+                // The wheel head under the pot at knee height, on a post in front of the
+                // knees.
+                let head = pot.y - POT_TALL * 0.5;
+                parts.push((
+                    [0.12, head - 0.05, 0.12],
+                    c(0.0, (head - 0.05) * 0.5, pot.z - 0.04),
+                    wood,
+                ));
+                solid(
+                    &mut s,
+                    cyl(0.18, 0.05),
+                    wood,
+                    c(0.0, head - 0.025, pot.z),
+                    Quat::IDENTITY,
+                );
+                solid(
+                    &mut s,
+                    cyl(0.1, POT_TALL),
+                    clay,
+                    c(0.0, pot.y, pot.z),
+                    Quat::IDENTITY,
+                );
+                parts.push(([2.0, 0.05, 0.36], c(-1.9, 0.62, 0.5), wood));
+                for k in 0..6 {
+                    let r = if k % 2 == 0 { 0.11 } else { 0.08 };
+                    let at = c(-1.2 - 0.26 * k as f32, 0.77, 0.5);
+                    solid(&mut s, cyl(r, 0.24), clay, at, Quat::IDENTITY);
+                }
+            }
+            "spinner" => {
+                let fibre = engine_anim::build::humanoid::DISTAFF_AT;
+                let foot = c(-0.44, 0.0, -0.18);
+                let top = c(fibre.x - 0.04, fibre.y + 0.14, fibre.z - 0.04);
+                let d = (top - foot).as_vec3();
+                solid(
+                    &mut s,
+                    cyl(0.014, d.length()),
+                    wood,
+                    (foot + top) * 0.5,
+                    Quat::from_rotation_arc(Vec3::Y, d.normalize()),
+                );
+                solid(
+                    &mut s,
+                    Shape::Sphere {
+                        radius: 0.1,
+                        segments: 12,
+                    },
+                    wool,
+                    top - DVec3::Y * 0.04,
+                    Quat::IDENTITY,
+                );
+                solid(
+                    &mut s,
+                    cyl(0.24, 0.28),
+                    wood,
+                    c(-1.0, 0.14, 0.4),
+                    Quat::IDENTITY,
+                );
+            }
+            "plane" => {
+                for a in [-0.9f32, 0.9] {
+                    parts.push(([0.08, 0.55, 0.6], c(a, 0.28, -0.85), wood));
+                }
+                // An upturned hull on the trestles, its near side's top where the plane runs.
+                let top = engine_anim::build::humanoid::HULL_AT[0].y - 0.01;
+                parts.push(([3.0, 0.3, 0.8], c(0.0, top - 0.15, -0.82), pale));
+                parts.push(([3.1, 0.05, 0.06], c(0.0, top + 0.02, -0.92), 0x2a2018));
+            }
+            "saw" => {
+                for a in [-0.7f32, 0.7] {
+                    parts.push(([0.08, 0.6, 0.55], c(a, 0.3, -0.75), wood));
+                }
+                parts.push(([1.9, 0.06, 0.3], c(-0.1, 0.63, -0.75), pale));
+                for k in 0..4 {
+                    parts.push((
+                        [1.6, 0.04, 0.26],
+                        c(-1.5, 0.02 + 0.045 * k as f32, 0.45),
+                        pale,
+                    ));
+                }
+            }
+            _ => {}
+        }
+        if seated {
+            let seat = c(0.0, SEAT_HEIGHT, SEAT_BACK);
+            solid(
+                &mut s,
+                cyl(0.17, 0.04),
+                wood,
+                seat - DVec3::Y * 0.02,
+                Quat::IDENTITY,
+            );
+            for (dx, dz) in [(-0.1f32, -0.1f32), (0.1, -0.1), (0.0, 0.12)] {
+                parts.push((
+                    [0.035, SEAT_HEIGHT - 0.04, 0.035],
+                    c(dx, (SEAT_HEIGHT - 0.04) * 0.5, SEAT_BACK + dz),
+                    wood,
+                ));
+            }
+        }
+    }
+    // The ropewalk past the last pitch: the wheel on its post by a door.
+    let wheel = DVec3::new(x0 + step * 7.0 + 0.4, 0.0, wall + 1.25);
+    parts.push(([0.12, 1.2, 0.12], wheel + DVec3::Y * 0.6, wood));
+    solid(
+        &mut s,
+        cyl(0.42, 0.05),
+        wood,
+        wheel + DVec3::new(-0.08, 1.05, 0.0),
+        Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+    );
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &parts);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(1300 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let facing_street = std::f32::consts::PI;
+    let crafters: Vec<Entity> = pitches
+        .iter()
+        .enumerate()
+        .map(|(i, p)| spawn(&mut s, p.1, origin(i), facing_street))
+        .collect();
+    // The ropemaker faces the wheel (along -x) and walks backward along +x.
+    let rope_from = wheel + DVec3::new(1.4, 0.0, 0.0);
+    let roper = spawn(&mut s, 8, rope_from, -std::f32::consts::FRAC_PI_2);
+    let rod = |s: &mut Stage, colour: u32| {
+        let t = Transform::from_translation(DVec3::new(0.0, -50.0, 0.0));
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(
+                    Shape::Cylinder {
+                        radius: 0.5,
+                        height: 1.0,
+                        segments: 6,
+                    },
+                    StandardMaterial::hex(colour).with_roughness(1.0),
+                ),
+            ))
+            .id()
+    };
+    let yarn = rod(&mut s, 0xc8b088);
+    let thread = [rod(&mut s, wool), rod(&mut s, wool)];
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        let mut p = s.app.world.get_mut::<AnimationParams>(e).unwrap();
+        if p.get(name) != v {
+            p.set(name, v);
+        }
+    };
+    let bone_at = |s: &Stage, e: Entity, name: &str| -> Option<DVec3> {
+        let p = s.app.world.get::<SkeletonPose>(e)?;
+        let gt = s.app.world.get::<GlobalTransform>(e)?;
+        let i = p.index_of(name)?;
+        Some(gt.transform_point(p.bones[i].translation.as_dvec3()))
+    };
+    let rod_between = |s: &mut Stage, e: Entity, a: DVec3, b: DVec3, r: f32| {
+        let d = (b - a).as_vec3();
+        let tf = &mut *s.app.world.get_mut::<Transform>(e).unwrap();
+        tf.translation = (a + b) * 0.5;
+        tf.rotation = Quat::from_rotation_arc(Vec3::Y, d.normalize_or(Vec3::Y));
+        tf.scale = Vec3::new(r * 2.0, d.length().max(0.01), r * 2.0);
+    };
+    let work_from = 2.6;
+    let set_out_at = 0.4;
+    let aside_at = 13.0;
+    let pack_at = 18.0;
+    let rope_walk = (3.0, 22.0);
+    let last = 22.5;
+    // A close view of each pitch from the street, off its right; the street from across.
+    let close = |i: usize| -> (DVec3, DVec3) {
+        let o = origin(i);
+        let look = o + DVec3::new(0.0, 0.95, 0.45);
+        // Over the hull at the boatwright's: from higher, so it does not hide the hands.
+        let from = if i == 5 {
+            DVec3::new(-0.9, 1.9, 2.0)
+        } else {
+            DVec3::new(-1.7, 0.55, 2.4)
+        };
+        (look + from, look)
+    };
+    let wide = (
+        DVec3::new(x0 + step * 3.0, 3.2, 9.5),
+        DVec3::new(x0 + step * 3.0, 0.9, wall + 1.0),
+    );
+    let stills: Vec<(&str, f64, Option<usize>)> = vec![
+        ("set_out", set_out_at + 0.9, Some(6)),
+        ("cooper", 6.0, Some(0)),
+        ("tanner", 6.4, Some(1)),
+        ("tanner_push", 7.35, Some(1)),
+        ("net", 6.8, Some(2)),
+        ("potter", 7.2, Some(3)),
+        ("spinner", 7.6, Some(4)),
+        ("plane", 8.0, Some(5)),
+        ("saw", 8.4, Some(6)),
+        ("rope", 10.0, None),
+        ("street", 9.0, None),
+        ("set_aside", aside_at + 1.9, Some(2)),
+        ("pack_in", pack_at + 0.9, Some(6)),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        for (i, &(_, _, param, seated)) in pitches.iter().enumerate() {
+            let e = crafters[i];
+            if seated {
+                set(&mut s, e, SIT, 1.0);
+            }
+            let working = t >= work_from
+                && !(i == 2 && (aside_at..aside_at + 3.2).contains(&t))
+                && !(i == 6 && t >= pack_at - 0.5);
+            if param == HAMMER || !off {
+                set(&mut s, e, param, if working { 1.0 } else { 0.0 });
+            }
+        }
+        if !off {
+            if now(set_out_at) {
+                trigger(&mut s, crafters[6], "set_out");
+                trigger(&mut s, crafters[0], "set_out");
+            }
+            if now(aside_at) {
+                trigger(&mut s, crafters[2], "set_aside");
+            }
+            if now(pack_at) {
+                trigger(&mut s, crafters[6], "pack_in");
+            }
+        }
+        // The ropemaker backs away from the wheel, paying out the yarn.
+        let back = ((t - rope_walk.0).max(0.0) * 0.35).min((rope_walk.1 - rope_walk.0) * 0.35);
+        {
+            let tf = &mut *s.app.world.get_mut::<Transform>(roper).unwrap();
+            tf.translation = rope_from + DVec3::new(back, 0.0, 0.0);
+        }
+        if !off {
+            set(
+                &mut s,
+                roper,
+                TWIST_ROPE,
+                if t >= rope_walk.0 - 0.5 { 1.0 } else { 0.0 },
+            );
+        }
+        s.app.update();
+        // The yarn from the wheel's hook to the leading hand, and the spinner's thread from
+        // the wool down through the hands.
+        let hook = wheel + DVec3::new(-0.1, 1.04, 0.0);
+        if let Some(h) = bone_at(&s, roper, "hand_l") {
+            rod_between(&mut s, yarn, hook, h, 0.008);
+        }
+        let spinner = crafters[4];
+        let wool_top = w(4, DISTAFF_AT + Vec3::new(-0.04, 0.1, -0.04));
+        if let (Some(l), Some(r)) = (
+            bone_at(&s, spinner, "hand_l"),
+            bone_at(&s, spinner, "hand_r"),
+        ) {
+            rod_between(&mut s, thread[0], wool_top, l, 0.003);
+            rod_between(&mut s, thread[1], l, r, 0.003);
+        }
+        let roper_at = s.at(roper);
+        let rope_view = (
+            roper_at + DVec3::new(-1.6, 1.5, 3.0),
+            roper_at + DVec3::new(-0.8, 1.0, 0.0),
+        );
+        if film {
+            if f % 2 == 0 {
+                // Along the street pitch by pitch, then the ropewalk.
+                let span = 16.0;
+                let u = (t / span).min(1.0);
+                let (eye, target) = if t < span {
+                    let x = x0 - 1.0 + (step * 6.0 + 2.0) * u;
+                    (
+                        DVec3::new(x - 1.2, 1.7, wall + 4.4),
+                        DVec3::new(x, 0.9, wall + 1.0),
+                    )
+                } else {
+                    rope_view
+                };
+                s.shoot(&out.join(format!("craft_{:03}.png", f / 2)), eye, target);
+            }
+            continue;
+        }
+        for &(name, at, pitch) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match (name, pitch) {
+                ("street", _) => wide,
+                ("rope", _) => rope_view,
+                (_, Some(i)) => close(i),
+                _ => wide,
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
 }
 
 /// Boxes (size, centre, colour) laid out in a frame at `at` turned `yaw` about up; floors

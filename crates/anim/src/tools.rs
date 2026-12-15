@@ -26,15 +26,16 @@ use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
     AXE_BUTT, AXE_REACH, BARREL, BROOM_BELOW, BROOM_LENGTH, CARRYING_BASKET, CARRYING_LAUNDRY,
-    CARRYING_LOAF, CARRYING_PARCEL, CARRYING_STOOL, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE,
-    DRAWING, FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP,
-    HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT, HOLDING_POLE, HOLDING_RING,
-    HOLDING_SCRAP, HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, JUGGLING,
-    LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST,
-    PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, POLE_BUTT, POLE_LIT,
-    POLE_UP, PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING,
-    SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, STOOL_HEIGHT,
-    STOOL_SEAT, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
+    CARRYING_LOAF, CARRYING_PARCEL, CARRYING_STOOL, CHOP, COOK, CRAFT_LAYERS, CRANK_ARM,
+    CRANK_HANDLE, CRATE, DRAWING, FISHING_SEATED, FISHING_STANDING, FLESHER_WIDTH, GIVING_WATER,
+    HAMMER, HOE, HOE_HELD, HOLDING_CUP, HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT,
+    HOLDING_POLE, HOLDING_RING, HOLDING_SCRAP, HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE,
+    HOLDING_WARE, JUGGLING, LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH, OAR_OUTBOARD,
+    OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH,
+    PLANE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP, PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING,
+    RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK, SAW_LENGTH, SCROLL_OPEN, SEED_LIP,
+    SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, STOOL_HEIGHT, STOOL_SEAT, WASHING, WATCH,
+    WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
@@ -49,6 +50,16 @@ use crate::yardwork::{AXE_IN_HAND, BROOM_IN_HAND, CLOTH_IN_HAND, LOGS_IN_HAND};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     Hammer,
+    /// The tanner's two-handled flesher across both fists.
+    Flesher,
+    /// The net maker's wooden netting needle.
+    NetNeedle,
+    /// The spinner's spindle, its whorl below.
+    Spindle,
+    /// The boatwright's plane under the right palm.
+    Plane,
+    /// The joiner's handsaw, its blade along the right thumb.
+    Saw,
     Hoe,
     Ladle,
     Knife,
@@ -342,6 +353,25 @@ const STAFF_UP: f32 = 0.42;
 const STAFF_LENGTH: f32 = 1.55;
 
 /// The parts of a small held tool: (bone, shape, material, offset and rotation in the fist).
+/// The tool for the craft whose layer is (mostly) up, if any: by the eased weights of
+/// [`CRAFT_LAYERS`] (scrape, mend, throw_pot, spin, plane, saw, twist_rope).
+fn craft_tool(params: &AnimationParams) -> Option<Tool> {
+    let tools = [
+        Some(Tool::Flesher),
+        Some(Tool::NetNeedle),
+        None,
+        Some(Tool::Spindle),
+        Some(Tool::Plane),
+        Some(Tool::Saw),
+        None,
+    ];
+    CRAFT_LAYERS
+        .iter()
+        .zip(tools)
+        .find(|((_, weight, _), _)| params.get(weight) > 0.5)
+        .and_then(|(_, tool)| tool)
+}
+
 fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Quat)> {
     let cyl = |radius: f32, height: f32| Shape::Cylinder {
         radius,
@@ -904,6 +934,110 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
             }
             parts
         }
+        Tool::Flesher => {
+            // Two handles across the fists (along the thumbs, palms down), the blade between
+            // them a little ahead, toward the fingers.
+            let a = HANDLE_AXIS;
+            let w = FLESHER_WIDTH;
+            vec![
+                ("hand_r", cyl(0.016, 0.11), wood(), GRIP, along(a)),
+                ("hand_r", cyl(0.016, 0.11), wood(), GRIP + a * w, along(a)),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.006, 0.045, w - 0.1],
+                    },
+                    iron(),
+                    GRIP + a * (w * 0.5) + Vec3::NEG_Y * 0.045,
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
+        Tool::NetNeedle => vec![(
+            "hand_r",
+            Shape::Cuboid {
+                size: [0.006, 0.026, 0.19],
+            },
+            StandardMaterial::hex(0xb89a6a).with_roughness(0.7),
+            GRIP + HANDLE_AXIS * 0.08,
+            Quat::IDENTITY,
+        )],
+        Tool::Spindle => vec![
+            (
+                "hand_r",
+                cyl(0.006, 0.3),
+                wood(),
+                GRIP + Vec3::Z * 0.06,
+                along(Vec3::Z),
+            ),
+            (
+                "hand_r",
+                cyl(0.032, 0.018),
+                StandardMaterial::hex(0x6e4c30).with_roughness(0.8),
+                GRIP + Vec3::Z * 0.17,
+                along(Vec3::Z),
+            ),
+            (
+                "hand_r",
+                Shape::Sphere {
+                    radius: 0.022,
+                    segments: 8,
+                },
+                StandardMaterial::hex(0xe6dcc4).with_roughness(1.0),
+                GRIP + Vec3::NEG_Z * 0.04,
+                Quat::IDENTITY,
+            ),
+        ],
+        Tool::Plane => {
+            // Under the palm (the hand's -X), running ahead along the fingers (-Y).
+            let body = GRIP + Vec3::NEG_X * 0.07 + Vec3::NEG_Y * (PLANE_LENGTH * 0.3);
+            vec![
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.06, PLANE_LENGTH, 0.07],
+                    },
+                    StandardMaterial::hex(0x8a6a44).with_roughness(0.7),
+                    body,
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.05, 0.012, 0.045],
+                    },
+                    iron(),
+                    body + Vec3::X * 0.03 + Vec3::NEG_Y * 0.02,
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
+        Tool::Saw => {
+            // The blade along the thumb, its teeth toward the fingers; the handle round the fist.
+            let a = HANDLE_AXIS;
+            vec![
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.03, 0.12, 0.05],
+                    },
+                    wood(),
+                    GRIP + a * 0.02,
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.0025, 0.1, SAW_LENGTH],
+                    },
+                    StandardMaterial::hex(0x9a9ca2)
+                        .with_metallic(1.0)
+                        .with_roughness(0.35),
+                    GRIP + a * (SAW_LENGTH * 0.5 + 0.05) + Vec3::NEG_Y * 0.03,
+                    Quat::IDENTITY,
+                ),
+            ]
+        }
         Tool::Axe => {
             // The ash handle along the thumb, a little proud of the fist's heel; the iron head
             // at its far end, the edge out on the palm's side (the hand's -X), its poll behind.
@@ -1029,6 +1163,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Ware)
         } else if params.get(HOLDING_PELT) > 0.5 {
             Some(Tool::Pelt)
+        } else if let Some(tool) = craft_tool(params) {
+            Some(tool)
         } else if params.get(HAMMER) > 0.5 {
             Some(Tool::Hammer)
         } else if params.get(HOE) > 0.5 || params.get(HOE_HELD) > 0.5 {
@@ -1239,7 +1375,12 @@ pub(crate) fn take_up_tools(
                 | Tool::Scrap
                 | Tool::Axe
                 | Tool::Measure
-                | Tool::BoardLoaf),
+                | Tool::BoardLoaf
+                | Tool::Flesher
+                | Tool::NetNeedle
+                | Tool::Spindle
+                | Tool::Plane
+                | Tool::Saw),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
