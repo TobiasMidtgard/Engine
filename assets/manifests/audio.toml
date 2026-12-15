@@ -6723,3 +6723,101 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/SteveOShore/sounds/157163/"
 author = "SteveOShore"
 
+
+# Afield (rub_hands): Hands rubbed together, skin friction.
+[[file]]
+path = "audio/foley/afield/bbrocer_rub_hands_382658.ogg"
+url = "https://cdn.freesound.org/previews/382/382658_4297074-hq.ogg"
+sha256 = "6874c0ab28bf82d95b5c07a1cc4873c0558d020877a1a7939617038e761d1e37"
+license = "CC0-1.0"
+source = "https://freesound.org/people/bbrocer/sounds/382658/"
+author = "bbrocer"
+# Afield (rub_hands): Hands rubbing against each other.
+[[file]]
+path = "audio/foley/afield/happy_boozer_rub_hands_411533.ogg"
+url = "https://cdn.freesound.org/previews/411/411533_7117788-hq.ogg"
+sha256 = "c3d51ad86ea9de56a067f679d65fdfd521b9ad30fa6f3b375c0b355904093746"
+license = "CC0-1.0"
+source = "https://freesound.org/people/happy_boozer/sounds/411533/"
+author = "happy_boozer"
+# Afield (rub_hands): Hand skin rubbing, palm friction.
+[[file]]
+path = "audio/foley/afield/moulaythami_rub_hands_856388.ogg"
+url = "https://cdn.freesound.org/previews/856/856388_10196790-hq.ogg"
+sha256 = "615d3166539060e4e28ad03420cafe6137b4f34830330e6468ee779d78aac69c"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Moulaythami/sounds/856388/"
+author = "Moulaythami"
+# Afield (skinning): A raw carcass torn apart, wet rips and squelches.
+[[file]]
+path = "audio/foley/afield/productionnow_skinning_234236.ogg"
+url = "https://cdn.freesound.org/previews/234/234236_3646900-hq.ogg"
+sha256 = "091fefc1d497cbe7c8792ee78579fad2c82c22c8345d5a2294cc27e273656060"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ProductionNow/sounds/234236/"
+author = "ProductionNow"
+# Afield (skinning): Raw meat cut with a dull knife.
+[[file]]
+path = "audio/foley/afield/levypeck_skinning_593682.ogg"
+url = "https://cdn.freesound.org/previews/593/593682_10763995-hq.ogg"
+sha256 = "3576e7d2d3e68cec57b2d1b6747583a01239438acb00da9a2ff214e6057d4526"
+license = "CC0-1.0"
+source = "https://freesound.org/people/levypeck/sounds/593682/"
+author = "levypeck"
+# Afield (skinning): A wet tear and squelch.
+[[file]]
+path = "audio/foley/afield/magnuswaker_skinning_522168.ogg"
+url = "https://cdn.freesound.org/previews/522/522168_11537497-hq.ogg"
+sha256 = "f6022e7f5bee72aae43056881074895d9c5e71df585dd7ee035fb2323b9bcaea"
+license = "CC0-1.0"
+source = "https://freesound.org/people/magnuswaker/sounds/522168/"
+author = "magnuswaker"
+# Afield (skinning): A short wet flesh squelch and tear.
+[[file]]
+path = "audio/foley/afield/sounddesignforyou_skinning_649975.ogg"
+url = "https://cdn.freesound.org/previews/649/649975_13085623-hq.ogg"
+sha256 = "4c43f979cb5410dd225bcb95a8c471973e1b8d07d5c67e5b112ef31b0ec2ddce"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SoundDesignForYou/sounds/649975/"
+author = "SoundDesignForYou"
+# Afield (hide_flop): A heavy coat thrown down onto the floor.
+[[file]]
+path = "audio/foley/afield/jacobzeier_hide_flop_163164.ogg"
+url = "https://cdn.freesound.org/previews/163/163164_2841386-hq.ogg"
+sha256 = "2341772eb4634dcb411b3d77c2ec12ac0aaeb06f4b037f404f3b75247d509007"
+license = "CC0-1.0"
+source = "https://freesound.org/people/jacobzeier/sounds/163164/"
+author = "jacobzeier"
+# Afield (hide_flop): Heavy fabrics, leather and a blanket, shaken and flapped.
+[[file]]
+path = "audio/foley/afield/ienba_hide_flop_701647.ogg"
+url = "https://cdn.freesound.org/previews/701/701647_9616576-hq.ogg"
+sha256 = "0e6897dc3cb6afd397f85e089a041ebfd2bf3fd3f649add074c56c5bebf95146"
+license = "CC0-1.0"
+source = "https://freesound.org/people/IENBA/sounds/701647/"
+author = "IENBA"
+# Afield (kneel): A person dropping to the knees in thick grass.
+[[file]]
+path = "audio/foley/afield/soundsforhim_kneel_395567.ogg"
+url = "https://cdn.freesound.org/previews/395/395567_7386498-hq.ogg"
+sha256 = "e6c9c95cf36b830ab1e6f25f03fa81a9e2415c64ebc689cebb973c66ad696e4e"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SoundsForHim/sounds/395567/"
+author = "SoundsForHim"
+# Afield (kneel): Landing on grass.
+[[file]]
+path = "audio/foley/afield/onehugeeye_kneel_511318.ogg"
+url = "https://cdn.freesound.org/previews/511/511318_562829-hq.ogg"
+sha256 = "0fc437b535a006e957cba0b3e7df14b51f231a002bb321317a9fac140b42b89b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/onehugeeye/sounds/511318/"
+author = "onehugeeye"
+# Afield (kneel): A soft thud with grass rustling.
+[[file]]
+path = "audio/foley/afield/f3ather_kneel_711443.ogg"
+url = "https://cdn.freesound.org/previews/711/711443_6401406-hq.ogg"
+sha256 = "5e0e815720b3bde303b3e8db27b06611d05de654c05face8f550d610c5e2ec13"
+license = "CC0-1.0"
+source = "https://freesound.org/people/F3ather/sounds/711443/"
+author = "F3ather"
+

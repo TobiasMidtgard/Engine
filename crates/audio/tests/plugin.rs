@@ -6264,3 +6264,54 @@ fn the_household_weeps_over_its_dead_and_the_watch_kneeling_by_it_does_not() {
         "only the wife weeps: {heard:?}"
     );
 }
+
+#[test]
+fn a_hunter_skinning_and_a_cold_villager_are_heard_but_the_players_own_cold_is_left_to_its_needs() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let body = |app: &mut App, x: f64, param: &str, v: f32| {
+        let mut p = AnimationParams::default();
+        p.set(param, v);
+        app.world.spawn((p, Transform::from_xyz(x, 0.0, -3.0))).id()
+    };
+    let _hunter = body(&mut app, -3.0, "skin", 1.0);
+    let _villager = body(&mut app, 0.5, "chill", 1.0);
+    let player = body(&mut app, 3.0, "chill", 1.0);
+    app.update();
+    app.world.write_message(StoryEvent {
+        kind: "need".into(),
+        actor: Some(player),
+        item: "chill".into(),
+        amount: 5.0,
+        ..Default::default()
+    });
+    let mut heard: Vec<(String, f64)> = Vec::new();
+    for _ in 0..360 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("afield"))
+                .map(|c| (c.name.clone(), c.position.map_or(0.0, |p| p.x))),
+        );
+    }
+    let skins = heard.iter().filter(|(n, _)| n == "afield.skin").count();
+    assert!(
+        skins >= 2,
+        "a round of skinning every few seconds: {heard:?}"
+    );
+    assert!(
+        heard
+            .iter()
+            .any(|(n, x)| n == "afield.shiver" && (*x - 0.5).abs() < 0.1),
+        "the villager shivers: {heard:?}"
+    );
+    assert!(
+        heard.iter().all(|(_, x)| *x < 2.0),
+        "the player's cold is its needs': {heard:?}"
+    );
+}

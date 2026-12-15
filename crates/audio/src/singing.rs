@@ -83,6 +83,8 @@ pub fn syllable(s: &str) -> Syllable {
         "ah" => Syllable(None, A),
         "uh" => Syllable(None, Uh),
         "eh" => Syllable(None, E),
+        "mm" => Syllable(None, M),
+        "hm" => Syllable(H, M),
         _ => Syllable(L, A),
     }
 }
