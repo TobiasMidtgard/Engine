@@ -1678,7 +1678,8 @@ fn steps() -> Vec<Step> {
                 // A tour without the villagers (--no-people, for the VM's memory) still
                 // brings the smith to his shop.
                 call(w, "rpg.spawn_person", json!({"person": "garr"}));
-                do_soon(w, 4, |w| {
+                // Late enough for the hour to have turned and the smith to stand at his shop.
+                do_soon(w, 12, |w| {
                     purse_for_shots(w);
                     if let Some(h) = hero(w)
                         && let Some(mut bag) = w.get_mut::<engine_rpg::Belongings>(h)
@@ -4256,8 +4257,14 @@ fn imke_by_gate(w: &mut World) {
 
 /// Opens trade with someone by name, as a talk's `<<trade>>` does.
 fn trade_with(w: &mut World, name: &str) {
-    if let Some(m) = named(w, name) {
-        call(w, "rpg.trade", json!({"merchant": m.to_bits()}));
+    let Some(m) = named(w, name) else {
+        tracing::warn!("tour: no {name} to trade with");
+        return;
+    };
+    match engine::core::registry::call_api(w, "rpg.trade", json!({"merchant": m.to_bits()})) {
+        Ok(v) if v["ok"] == false => tracing::warn!("tour: trade with {name}: {v}"),
+        Ok(_) => {}
+        Err(e) => tracing::warn!("tour: trade with {name}: {e}"),
     }
 }
 
