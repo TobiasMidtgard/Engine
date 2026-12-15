@@ -5715,3 +5715,73 @@ fn a_shop_opening_near_is_heard_its_take_in_is_the_shops_and_a_far_one_not() {
         ]
     );
 }
+
+#[test]
+fn a_cooper_out_of_doors_is_heard_at_its_hoops_not_an_anvil_and_its_take_in_is_its_work() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let cooper = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(3.0, 0.0, -4.0),
+        ))
+        .id();
+    let far = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -400.0),
+        ))
+        .id();
+    app.update();
+    for who in [cooper, far] {
+        app.world.write_message(StoryEvent {
+            kind: "craft_out".into(),
+            actor: Some(who),
+            item: "cooper".into(),
+            ..Default::default()
+        });
+    }
+    app.update();
+    for who in [cooper, far] {
+        app.world
+            .get_mut::<AnimationParams>(who)
+            .unwrap()
+            .set("hammer", 1.0);
+    }
+    let mut heard = Vec::new();
+    let listen = |app: &mut App, heard: &mut Vec<String>, frames: usize| {
+        for _ in 0..frames {
+            app.update();
+            heard.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| {
+                        c.name.starts_with("trade")
+                            || c.name.starts_with("work")
+                            || c.name.starts_with("laundry")
+                            || c.name.starts_with("shop")
+                    })
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    listen(&mut app, &mut heard, 90);
+    for who in [cooper, far] {
+        app.world
+            .get_mut::<AnimationParams>(who)
+            .unwrap()
+            .set("hammer", 0.0);
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: "take_in".into(),
+        });
+    }
+    listen(&mut app, &mut heard, 3);
+    assert_eq!(heard, ["trade.work.cooper", "trade.carry.cooper"]);
+}

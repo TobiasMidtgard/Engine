@@ -90,6 +90,7 @@ pub mod talk;
 pub mod thunder;
 pub mod town;
 pub mod town_dog;
+pub mod trades;
 pub mod traffic;
 pub mod traps;
 pub mod traversal;
@@ -203,6 +204,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<riding::Riders>()
             .init_resource::<wild::WildMoments>()
             .init_resource::<shops::ShopFronts>()
+            .init_resource::<trades::TradesOut>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -374,6 +376,7 @@ impl Plugin for AudioPlugin {
                         dice::dice_sounds,
                         riding::riding_sounds,
                         shops::shop_sounds,
+                        trades::trade_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -695,6 +698,9 @@ pub struct AudioSettings {
     /// Shop fronts: the shutter let down and put up, wares laid out, served and taken in, the
     /// takings (`shops.rs`).
     pub shops: bool,
+    /// Crafts out of doors: the cooper, tanner, net maker, potter, spinner, boatwright, joiner
+    /// and ropemaker at work before their doors (`trades.rs`).
+    pub trades: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -805,6 +811,7 @@ impl Default for AudioSettings {
             riding: true,
             wild: true,
             shops: true,
+            trades: true,
             pours: true,
             shots: true,
             combat: true,

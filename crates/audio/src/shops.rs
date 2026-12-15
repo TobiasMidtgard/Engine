@@ -676,6 +676,11 @@ pub(crate) fn shop_sounds(
         if name == "take_in" && !st.has_wares(t.entity) {
             continue;
         }
+        // Laying out and serving are a shop's only once it has opened (craftspeople lay their
+        // work out too, `trades.rs`).
+        if matches!(name, "lay_out" | "serve_board") && !st.boards.contains_key(&t.entity) {
+            continue;
+        }
         let board = st.boards.entry(t.entity).or_default();
         let goods = board.goods.unwrap_or(Goods::Bread);
         let front = match name {

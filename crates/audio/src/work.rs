@@ -738,6 +738,7 @@ pub(crate) fn work_sounds(
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
     mut state: Local<WorkState>,
+    trades: Option<Res<crate::trades::TradesOut>>,
 ) {
     let now = time.elapsed_secs_f64();
     let enabled = audio.is_running() && settings.work;
@@ -757,6 +758,10 @@ pub(crate) fn work_sounds(
         let Some(work) = Work::doing(params) else {
             continue;
         };
+        // A cooper's hammer is on the hoop driver, heard with its craft (`trades.rs`).
+        if work == Work::Hammer && trades.as_ref().is_some_and(|t| t.is_cooper(e)) {
+            continue;
+        }
         let worker = state.workers.entry(e).or_insert_with(|| Worker {
             work,
             voice: WorkVoice::of(e.to_bits()),
