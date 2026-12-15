@@ -68,6 +68,7 @@ pub mod reputation;
 pub mod skills;
 pub mod stats;
 pub mod survival;
+pub mod takedowns;
 pub mod thievery;
 pub mod tinkering;
 pub mod titles;
@@ -1153,6 +1154,7 @@ impl Plugin for RpgPlugin {
         enchanting::register(app);
         wounds::register(app);
         potions::register(app);
+        takedowns::register(app);
         tinkering::register(app);
         homes::register(app);
         foes::register(app);

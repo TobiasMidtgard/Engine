@@ -85,7 +85,7 @@ pub struct Picking {
 }
 
 /// A name as a title: its first letter capital ("halfbell cell door" reads "Halfbell cell door").
-fn first_up(name: String) -> String {
+pub(crate) fn first_up(name: String) -> String {
     let mut c = name.chars();
     match c.next() {
         Some(f) => f.to_uppercase().chain(c).collect(),
@@ -911,15 +911,30 @@ fn crouched(world: &World, h: Entity) -> bool {
     world.get::<MoveIntent>(h).is_some_and(|m| m.crouch)
 }
 
-/// Whether `victim` sleeps.
+/// Whether `victim` sleeps (in their bed, or a potion's sleep), or lies out cold.
 fn asleep(world: &World, victim: Entity) -> bool {
     world
         .get::<ResidentState>(victim)
         .is_some_and(|s| s.activity == Activity::Sleep && s.phase == DayPhase::Using)
+        || engine_rpg::takedowns::senseless(world, victim)
 }
 
-/// How alert someone is by what they are doing, 0..1.
+/// How alert someone is by what they are doing (and by what their mind is at: fighting,
+/// searching, suspicious), 0..1.
 fn alert(world: &World, victim: Entity) -> f32 {
+    let mind: f32 = world
+        .get::<engine_npc::NpcBrain>(victim)
+        .map_or(0.0, |b| match b.alert {
+            engine_npc::AlertLevel::Combat => 1.0,
+            engine_npc::AlertLevel::Searching => 0.85,
+            engine_npc::AlertLevel::Suspicious => 0.55,
+            engine_npc::AlertLevel::Relaxed => 0.0,
+        });
+    mind.max(by_day(world, victim))
+}
+
+/// How alert someone is by what they are doing in their day, 0..1.
+fn by_day(world: &World, victim: Entity) -> f32 {
     match world.get::<ResidentState>(victim).map(|s| s.activity) {
         Some(Activity::Sleep) => 0.0,
         Some(Activity::Hue | Activity::Wary | Activity::Roused | Activity::Fire) => 1.0,
@@ -953,7 +968,8 @@ fn moment_from(world: &World, h: Entity, victim: Entity, slack: f32) -> Moment {
     }
 }
 
-/// Offers the pockets of whoever the crouched player is behind (`Update`).
+/// Offers the back of whoever the crouched player is behind (their pockets and the
+/// takedowns; a foe's takedowns alone), or of a sleeper (`Update`).
 pub fn pocket_prompt(world: &mut World) {
     let Some(h) = hero(world) else {
         return;
@@ -967,11 +983,14 @@ pub fn pocket_prompt(world: &mut World) {
     let offered = reach.and_then(|r| r.1.victim);
     let mut best: Option<(f64, Entity)> = None;
     if crouched(world, h) {
-        let mut q = world
-            .query_filtered::<(Entity, &Transform, &Belongings), (With<Person>, Without<Fallen>)>();
+        let mut q = world.query_filtered::<(Entity, &Transform), (
+            Or<(With<Person>, With<engine_npc::NpcWeapon>)>,
+            Without<Fallen>,
+            Without<crate::Hero>,
+        )>();
         let near: Vec<(Entity, DVec3)> = q
             .iter(world)
-            .map(|(e, t, _)| (e, t.translation))
+            .map(|(e, t)| (e, t.translation))
             .filter(|(e, at)| {
                 // Whoever is offered keeps it a little further (no flicker at the edge).
                 let slack = if offered == Some(*e) {
@@ -986,6 +1005,7 @@ pub fn pocket_prompt(world: &mut World) {
         for (e, at) in near {
             let m = moment_from(world, h, e, if offered == Some(e) { 0.2 } else { 0.0 });
             if !(m.behind || m.asleep)
+                || (!m.asleep && m.aware >= engine_rpg::takedowns::ON_GUARD)
                 || world
                     .get::<engine_rpg::Vitals>(e)
                     .is_some_and(|v| v.health <= 0.0)
@@ -1051,9 +1071,14 @@ pub fn pocket_prompt(world: &mut World) {
         if let Some(mut p) = world.get_mut::<Pockets>(pe) {
             p.victim = victim;
         }
+        let pockets = victim.is_some_and(|v| world.get::<Belongings>(v).is_some());
         if let Some(mut i) = world.get_mut::<Interactable>(pe) {
             i.enabled = victim.is_some();
-            i.verb = format!("Pick {name}'s pockets");
+            i.verb = if pockets {
+                format!("Steal from or take down {name}")
+            } else {
+                format!("Take {name} down")
+            };
         }
     }
     if let Some(v) = victim {
@@ -1271,22 +1296,113 @@ fn moment_words(m: &Moment) -> String {
     out.join("  ·  ")
 }
 
+/// A small gilt label over a part of the screen.
+fn section_label(text: &str) -> El {
+    El::text(text)
+        .text_style(|t| t.nowrap().caps(0.25).shadow())
+        .with_style(|s| {
+            s.font_size(12.0)
+                .font_family(BOOK_FONT)
+                .color(engine_ui::gilt::gold_light())
+                .margin([6.0, 0.0, 0.0, 0.0])
+        })
+        .pick_ignore()
+}
+
+/// One takedown on the screen: what, with what, the chance, how loud and the crime; dimmed
+/// with why not when it can't be done.
+fn takedown_tile(o: &engine_rpg::takedowns::Odds) -> El {
+    let can = o.can();
+    let (color, word) = chance_look(o.chance);
+    let pct = (o.chance * 100.0).round() as u32;
+    let line = if can {
+        let mut parts = vec![o.noise.to_string()];
+        if o.hours[1] > 0.0 {
+            parts.push(format!("out {:.0} to {:.0} h", o.hours[0], o.hours[1]));
+        }
+        if !o.crime.is_empty() {
+            parts.push(format!("seen: {}", o.crime));
+        }
+        parts.join("  ·  ")
+    } else {
+        first_up(o.why_not.clone())
+    };
+    let mut tile = El::new()
+        .class("col m_tile")
+        .id(format!("takedown_{}", o.how.id()))
+        .with_style(move |s| {
+            s.width(196.0)
+                .gap(3.0)
+                .padding([10.0, 12.0, 10.0, 12.0])
+                .opacity(if can { 1.0 } else { 0.5 })
+        })
+        .child(
+            El::text(o.how.word())
+                .text_style(|t| t.bold().nowrap())
+                .with_style(|s| {
+                    s.font_size(20.0)
+                        .font_family(BOOK_FONT)
+                        .color(engine_ui::gilt::ivory())
+                })
+                .pick_ignore(),
+        )
+        .child(
+            El::text(first_up(o.with.clone()))
+                .text_style(|t| t.nowrap())
+                .with_style(|s| s.font_size(13.0).color(engine_ui::gilt::tan()))
+                .pick_ignore(),
+        );
+    if can {
+        tile = tile.child(
+            El::text(format!("{pct}%  {word}"))
+                .text_style(|t| t.semibold().nowrap())
+                .with_style(move |s| s.font_size(15.0).color(color))
+                .pick_ignore(),
+        );
+    }
+    tile = tile.child(
+        El::text(line)
+            .with_style(|s| s.font_size(12.0).color(Colors::text_dim()))
+            .pick_ignore(),
+    );
+    if can {
+        tile = tile
+            .on_click(format!("rpg.takedown:{}", o.how.id()))
+            .focusable(true);
+    }
+    tile
+}
+
 fn pockets_content(world: &World, p: &Pocketing) -> El {
     let Some(h) = hero_of(world) else {
         return El::new();
     };
     let records = world.resource::<RpgRecords>().clone();
+    let has_pockets = world.get::<Belongings>(p.victim).is_some();
     let list = thievery::pockets(world, h, p.victim, p.moment);
     let mut rows = El::new().class("col").with_style(|s| s.gap(8.0));
-    for item in &list {
-        rows = rows.child(pocket_row(world, item, &records));
+    // The takedowns: choke, knock out, kill, each with its chance, noise and crime.
+    let odds = engine_rpg::takedowns::odds(world, h, p.victim, p.moment);
+    rows = rows.child(section_label("TAKE THEM DOWN"));
+    let mut strip = El::new()
+        .class("row")
+        .with_style(|s| s.gap(16.0).width(620.0));
+    for o in &odds {
+        strip = strip.child(takedown_tile(o));
     }
-    if list.is_empty() {
-        rows = rows.child(
-            El::text("Nothing in them but lint.")
-                .with_style(|s| s.font_size(17.0).color(Colors::text_dim()))
-                .pick_ignore(),
-        );
+    rows = rows.child(strip);
+    if has_pockets {
+        rows = rows.child(section_label("POCKETS"));
+        for item in &list {
+            rows = rows.child(pocket_row(world, item, &records));
+        }
+        if list.is_empty() {
+            rows = rows.child(
+                El::text("Nothing in them but lint.")
+                    .with_style(|s| s.font_size(17.0).color(Colors::text_dim()))
+                    .pick_ignore(),
+            );
+        }
     }
     let skill = hero_skill(world, "pickpocket");
     // A gilt plate: spaced gold capitals, whose pockets in inscriptional capitals, the
@@ -1299,7 +1415,7 @@ fn pockets_content(world: &World, p: &Pocketing) -> El {
                 .align_items(Align::Center)
         })
         .child(
-            El::text("PICKING POCKETS")
+            El::text("FROM BEHIND")
                 .text_style(|t| t.nowrap().caps(0.3).shadow())
                 .with_style(|s| {
                     s.font_size(13.0)
@@ -1309,7 +1425,7 @@ fn pockets_content(world: &World, p: &Pocketing) -> El {
                 .pick_ignore(),
         )
         .child(
-            El::text(format!("{}'s pockets", p.name))
+            El::text(p.name.clone())
                 .text_style(|t| t.bold().nowrap().shadow())
                 .with_style(|s| {
                     s.font_size(34.0)
@@ -1597,7 +1713,11 @@ mod tests {
         };
         assert_eq!(
             offer(&mut world),
-            Some((Some(guard), true, "Pick Hob Garrow's pockets".into()))
+            Some((
+                Some(guard),
+                true,
+                "Steal from or take down Hob Garrow".into()
+            ))
         );
         // His talk comes a frame later (the story gives it): it steps aside too.
         world.entity_mut(guard).insert(Interactable::new("Talk"));

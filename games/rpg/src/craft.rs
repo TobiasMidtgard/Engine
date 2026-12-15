@@ -536,7 +536,7 @@ fn show(world: &mut World) -> Result<(), String> {
 }
 
 /// The recipes of a tab at the station, those you can make first.
-fn recipes_of(world: &World, h: Entity, c: &Crafting) -> Vec<RecipeDef> {
+pub(crate) fn recipes_of(world: &World, h: Entity, c: &Crafting) -> Vec<RecipeDef> {
     let Some(Tab::Recipes(craft_name)) = c.tabs.get(c.tab).copied() else {
         return Vec::new();
     };

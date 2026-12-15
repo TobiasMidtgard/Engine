@@ -3743,6 +3743,7 @@ fn steps() -> Vec<Step> {
             // the jaws stand shut on its leg, and it is held where it is.
             enter: |w| {
                 close_menus(w);
+                horse_aside(w);
                 crate::beyond::quiet(w);
                 at_place(w, DVec3::ZERO, [-2.0, 0.0, -2.0], [-0.3, 0.0, -0.95], 3.0);
                 do_soon(w, 2, |w| {
@@ -3767,6 +3768,7 @@ fn steps() -> Vec<Step> {
             // swings and rings (heard 30 m off), and the toast says who crossed.
             enter: |w| {
                 close_menus(w);
+                horse_aside(w);
                 crate::beyond::quiet(w);
                 clear_wolves(w);
                 at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.0);
@@ -3792,6 +3794,7 @@ fn steps() -> Vec<Step> {
             // yard on its wheels, coughing and scuffing like a careless thief.
             enter: |w| {
                 close_menus(w);
+                horse_aside(w);
                 crate::beyond::quiet(w);
                 if let Some(o) = named(w, "Ostrow") {
                     w.entity_mut(o).remove::<crate::tinker::WalkTo>();
@@ -3838,6 +3841,7 @@ fn steps() -> Vec<Step> {
             // the valley.
             enter: |w| {
                 close_menus(w);
+                horse_aside(w);
                 crate::beyond::quiet(w);
                 call(w, "rpg.give", json!({"item": "powder_charge", "count": 1}));
                 at_place(w, DVec3::ZERO, [-2.0, 0.0, -2.0], [-0.3, 0.0, -0.95], 4.0);
@@ -3850,7 +3854,254 @@ fn steps() -> Vec<Step> {
             frames: 50,
             check: None,
         },
+        Step {
+            name: "211_anvil",
+            // The West End smithy in the morning, the hero at the anvil with tongs and hammer:
+            // a bar held glowing on the anvil's face, the hammer coming down, sparks.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                to_hour(w, 10.0);
+                at_lane(w, [20.9, -7.8], [-0.9, -1.1], 1.6, -0.24);
+                crate::smithy::tour_work(
+                    w,
+                    Some((crate::smithy::Work::Forge, crate::smithy::ANVIL)),
+                    false,
+                );
+                do_soon(w, 2, |w| turn_camera(w, 1.1, 2.2, -0.2));
+            },
+            frames: 44,
+            check: None,
+        },
+        Step {
+            name: "212_quench",
+            // Off the anvil: turned to the slack tub at the left, the bar plunged hissing into
+            // the water, steam rolling up.
+            enter: |w| {
+                crate::smithy::tour_work(w, None, true);
+            },
+            // The bar in the water (1.1 s in), the steam a moment on.
+            frames: 34,
+            check: None,
+        },
+        Step {
+            name: "213_bellows",
+            // Ore on the heat: at the forge, the bellows' tail pumped down at the right hand,
+            // the coals flaring.
+            enter: |w| {
+                crate::smithy::tour_work(
+                    w,
+                    Some((crate::smithy::Work::Bellows, crate::smithy::ANVIL)),
+                    false,
+                );
+                do_soon(w, 2, |w| turn_camera(w, -1.1, 2.2, -0.2));
+            },
+            frames: 42,
+            check: None,
+        },
+        Step {
+            name: "214_mortar",
+            // Vell's herb table in the afternoon: herbs ground in the stone mortar, a flask of
+            // the brew and a vial waiting by it.
+            enter: |w| {
+                to_hour(w, 14.0);
+                at_house(w, "vell", [1.3, 0.3], [1.0, 0.15], 1.3, -0.26);
+                crate::smithy::tour_work(
+                    w,
+                    Some((crate::smithy::Work::Mortar, "westend vell herb table")),
+                    false,
+                );
+                do_soon(w, 2, |w| turn_camera(w, -0.9, 1.5, -0.32));
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "215_pour",
+            // Taken off the heat: the flask tipped over the vial, the brew poured.
+            enter: |w| {
+                crate::smithy::tour_work(w, None, true);
+            },
+            // The flask tipped (1.55 s in).
+            frames: 32,
+            check: None,
+        },
+        Step {
+            name: "216_strongbox",
+            // Hask Coldwater's strongbox at the back of the Smugglers' Cut by night: knelt at,
+            // its lid heaved up on its hinges with both hands, the coin inside.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 21.0);
+                at_cave(w, 1, "den", [1.2, 0.0, -0.3], [0.6, 0.0, -0.8], 2.2, -0.15);
+                do_soon(w, 2, |w| {
+                    let Some(h) = hero(w) else { return };
+                    let box_ = {
+                        let mut q = w
+                            .query::<(Entity, &crate::cave::CaveChest, &engine_rpg::ItemContainer)>(
+                            );
+                        q.iter(w)
+                            .find(|(_, c, i)| {
+                                c.0 == "smugglers_cut" && i.label.contains("strongbox")
+                            })
+                            .map(|(e, ..)| e)
+                    };
+                    if let Some(b) = box_ {
+                        let from = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+                        w.write_message(engine::world::interact::Interact {
+                            actor: h,
+                            target: b,
+                            from,
+                        });
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, 1.25, 2.0, -0.24));
+            },
+            // The lid let go at the top of the heave (1.6 s in), falling open.
+            frames: 38,
+            check: None,
+        },
+        Step {
+            name: "217_behind",
+            // Night in the Smugglers' Cut's store: crouched unseen at a smuggler's back, the
+            // screen behind them: choke, knock out or kill, each with its chance, its noise and
+            // the crime if seen.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 22.0);
+                at_cave(
+                    w,
+                    1,
+                    "store",
+                    [0.6, 0.0, 0.4],
+                    [-0.6, 0.0, -0.8],
+                    2.4,
+                    -0.15,
+                );
+                do_soon(w, 10, |w| {
+                    if let Some(foe) = behind_foe(w, "smugglers_cut", "Smuggler 1", 0.85) {
+                        w.insert_resource(TourVictim(foe));
+                    }
+                });
+                do_soon(w, 13, |w| turn_camera(w, 1.3, 2.3, -0.16));
+                do_soon(w, 18, |w| {
+                    if let Some(v) = w.get_resource::<TourVictim>().map(|v| v.0) {
+                        let _ = crate::thief::open_pockets(w, v);
+                    }
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "218_choked",
+            // Choke chosen: stepped in at their back, the arm round the throat, and the
+            // smuggler limp in the hold at 2.8 s (the animation's paired clips), out cold;
+            // quiet, nobody heard. The shot at 3 s, the body just gone limp.
+            enter: |w| {
+                close_menus(w);
+                if let Some(v) = w.get_resource::<TourVictim>().map(|v| v.0) {
+                    crate::takedown::tour(w, v, engine_rpg::takedowns::How::Choke);
+                }
+                do_soon(w, 2, |w| turn_camera(w, 1.5, 2.4, -0.2));
+            },
+            frames: 60,
+            check: None,
+        },
+        Step {
+            name: "219_knocked_out",
+            // The other smuggler, a club in hand: one blow to the back of the head (at 0.45 s),
+            // a thud, and they crumple forward; the shot just after the blow.
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.give", json!({"item": "club"}));
+                call(w, "rpg.equip", json!({"item": "club"}));
+                do_soon(w, 2, |w| {
+                    if let Some(foe) = behind_foe(w, "smugglers_cut", "Smuggler 2", 0.85) {
+                        w.insert_resource(TourVictim(foe));
+                        crate::takedown::tour(w, foe, engine_rpg::takedowns::How::Knockout);
+                    }
+                });
+                do_soon(w, 4, |w| turn_camera(w, -1.2, 2.4, -0.18));
+            },
+            frames: 15,
+            check: None,
+        },
+        Step {
+            name: "220_killed",
+            // In the den, a dirk: a hand over the mouth and the blade in under the ribs (at
+            // 0.6 s), without a sound (murder, if anyone but a bandit had seen it); the shot
+            // mid-hold, 1.3 s in.
+            enter: |w| {
+                close_menus(w);
+                call(w, "rpg.give", json!({"item": "dirk"}));
+                call(w, "rpg.equip", json!({"item": "dirk"}));
+                at_cave(w, 1, "den", [-1.0, 0.0, 1.0], [0.6, 0.0, -0.8], 2.4, -0.15);
+                do_soon(w, 10, |w| {
+                    if let Some(foe) = behind_foe(w, "smugglers_cut", "Smuggler", 0.85) {
+                        w.insert_resource(TourVictim(foe));
+                        crate::takedown::tour(w, foe, engine_rpg::takedowns::How::Lethal);
+                    }
+                });
+                do_soon(w, 12, |w| turn_camera(w, 1.2, 2.4, -0.18));
+            },
+            frames: 36,
+            check: None,
+        },
     ]
+}
+
+/// The farm's cob led out of the yard's tinkering shots (it stood over the trap).
+fn horse_aside(w: &mut World) {
+    let Some(cob) = crate::riding::horse_named(w, "bracken") else {
+        return;
+    };
+    let site = *w.resource::<stage::Site>();
+    if let Some(mut t) = w.get_mut::<Transform>(cob) {
+        t.translation = site.origin + DVec3::new(14.0, 0.0, 16.0);
+    }
+}
+
+/// The body the tour's takedowns are on.
+#[derive(Resource, Debug, Clone, Copy)]
+struct TourVictim(Entity);
+
+/// The hero `back` m behind the cave foe of `cave` named `name`, facing the way they face,
+/// crouched; unseen by them (the tour's veil) and the foe calm and held where they stand.
+fn behind_foe(w: &mut World, cave: &str, name: &str, back: f64) -> Option<Entity> {
+    let h = hero(w)?;
+    let foe = {
+        let mut q = w.query::<(Entity, &crate::cave::CaveFoe)>();
+        q.iter(w)
+            .find(|(_, f)| f.cave == cave && f.name == name)
+            .map(|(e, _)| e)
+    };
+    let Some(foe) = foe else {
+        tracing::warn!("tour: no {name} in {cave}");
+        return None;
+    };
+    for (target, kind, secs) in [
+        (h, engine::world::MindKind::Veil, 600.0),
+        (foe, engine::world::MindKind::Calm, 60.0),
+    ] {
+        w.write_message(engine::world::MindEffect {
+            target,
+            kind,
+            secs,
+            source: None,
+        });
+    }
+    let t = *w.get::<Transform>(foe)?;
+    if let Some(mut b) = w.get_mut::<engine_npc::NpcBrain>(foe) {
+        b.order = Some(engine_npc::NpcOrder::Hold { at: t.translation });
+    }
+    let face = (t.rotation * Vec3::NEG_Z)
+        .with_y(0.0)
+        .normalize_or(Vec3::NEG_Z);
+    let feet = t.translation - (face * back as f32).as_dvec3();
+    flow::place_hero(w, h, feet, face);
+    crouch_soon(w);
+    Some(foe)
 }
 
 /// Someone from `game.people` (spawned if not here) `ahead` m in front of the player and

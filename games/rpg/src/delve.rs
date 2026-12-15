@@ -5,7 +5,8 @@
 //! * a seam mined in three swings of the pick, the hero squared up to it at the swing's reach;
 //! * a lock picked on one knee while the lock's screen is open, the pick snapping when it
 //!   breaks;
-//! * a chest knelt at and opened, the purse in the hand between taking and stowing;
+//! * a chest knelt at and opened, its lid heaved up with the hands (lids.rs), the purse in the
+//!   hand between taking and stowing;
 //! * a lever hauled with both hands (cave.rs moves its gate when the lever comes down,
 //!   `LEVER_DOWN_AT` in).
 
@@ -89,10 +90,21 @@ pub fn start_mining(world: &mut World, seam: Entity) {
     world.get_resource_or_insert_with(Delving::default).mine_s = MINE_SECS * SWINGS;
 }
 
-/// The hero kneels at a chest and lifts its lid.
+/// The hero kneels at a chest and lifts its lid (a chest with a lid turns its front to them
+/// and lifts it with their hands, lids.rs).
 pub fn open_chest(world: &mut World, chest: Entity) {
     let Some(h) = hero(world) else { return };
-    square_up(world, h, chest, f64::from(CHEST_AHEAD));
+    match crate::lids::open(world, chest, h) {
+        Some((feet, dir)) => {
+            let me = at_of(world, h).map_or(feet, |m| m - DVec3::Y * 0.95);
+            if feet.distance(me) < 2.5 {
+                crate::flow::place_hero(world, h, feet, dir);
+            } else {
+                crate::flow::face(world, h, dir);
+            }
+        }
+        None => square_up(world, h, chest, f64::from(CHEST_AHEAD)),
+    }
     trigger(world, h, "open_chest");
     world.get_resource_or_insert_with(Delving::default).chest_s = OPEN_CHEST_SECS;
 }
@@ -147,6 +159,7 @@ pub fn busy(world: &World) -> bool {
     world
         .get_resource::<Delving>()
         .is_some_and(|d| d.mine_s > 0.0 || d.chest_s > 0.0 || d.lever_s > 0.0 || d.picking)
+        || crate::takedown::busy(world)
 }
 
 /// Chests opened by the hero are knelt at (after the rules searched them) (`Update`).

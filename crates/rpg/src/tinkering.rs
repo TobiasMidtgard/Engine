@@ -899,7 +899,14 @@ fn blast(world: &mut World, device: Entity) {
         device,
         "blast",
         None,
-        format!("{hurt} caught, {blown} locks blown"),
+        match (hurt, blown) {
+            (0, 0) => "nobody caught in it".to_string(),
+            (h, 0) => format!("{h} caught in it"),
+            (0, 1) => "a lock blown open".to_string(),
+            (0, b) => format!("{b} locks blown open"),
+            (h, 1) => format!("{h} caught in it, a lock blown open"),
+            (h, b) => format!("{h} caught in it, {b} locks blown open"),
+        },
     );
     story(world, "blast", setter, None, "item.powder_charge");
     world.despawn(device);

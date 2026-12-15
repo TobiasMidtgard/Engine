@@ -802,12 +802,105 @@ pub fn register(app: &mut App) {
             bump(world);
             Ok(json!({"ok": true, "count": n}))
         },
+    )
+    .register_api(
+        "rpg.hand_back",
+        "Hands back to the player what someone holds for them (arms left with a host, taken \
+         by the watch), whole: each stack's quality, wear, enchantment and owner kept, no party \
+         needed: {from, item, count? (1; \"all\" for every one), wear? (put it on again)} -> \
+         {ok, count, worn}.",
+        r#"{"from": "Aldous Penn", "item": "arming_sword", "wear": true}"#,
+        |world, args| {
+            let p = who(world, &json!({}))?;
+            let e = resolve_entity(world, args.get("from").ok_or("from?")?)?;
+            let item = arg_str(&args, "item")?.to_string();
+            let count = if args.get("count").and_then(Value::as_str) == Some("all") {
+                u32::MAX
+            } else {
+                arg_u32(&args, "count", 1)
+            };
+            let n = hand_over(world, e, p, &item, count)?;
+            let mut worn = false;
+            if args.get("wear").and_then(Value::as_bool) == Some(true) {
+                let records = world.resource::<RpgRecords>().clone();
+                if let Some(mut bag) = world.get_mut::<Belongings>(p) {
+                    worn = bag.equip(&records, &item).is_ok();
+                }
+            }
+            bump(world);
+            Ok(json!({"ok": true, "count": n, "worn": worn}))
+        },
     );
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What the watch took, or a host kept, comes back whole: its quality and enchantment kept,
+    /// and on again when asked.
+    #[test]
+    fn arms_left_with_someone_come_back_whole() {
+        use engine_core::registry::call_api;
+        let mut app = App::new();
+        app.world.resource_mut::<EngineConfig>().headless = true;
+        app.add_plugins((
+            engine_world::WorldPlugin,
+            crate::RpgPlugin {
+                records: Some(RpgRecords::base()),
+            },
+        ));
+        let me = app
+            .world
+            .spawn((Name::new("Wren"), engine_world::Interactor))
+            .id();
+        call_api(
+            &mut app.world,
+            "rpg.new_character",
+            json!({"name": "Wren", "origin": "valley_hand", "points": ["strength", "agility"],
+                   "keepsake": "nothing"}),
+        )
+        .unwrap();
+        let reeve = app
+            .world
+            .spawn((Name::new("Aldous Penn"), Belongings::default()))
+            .id();
+        call_api(
+            &mut app.world,
+            "rpg.give",
+            json!({"item": "sabre", "quality": "Masterwork"}),
+        )
+        .unwrap();
+        call_api(
+            &mut app.world,
+            "rpg.give_to",
+            json!({"who": reeve.to_bits(), "item": "sabre"}),
+        )
+        .unwrap();
+        let has = |app: &App, e: Entity| {
+            app.world.get::<Belongings>(e).is_some_and(|b| {
+                b.stacks
+                    .iter()
+                    .any(|s| s.item == "sabre" && s.quality == crate::Quality::Masterwork)
+            })
+        };
+        assert!(has(&app, reeve) && !has(&app, me));
+        let r = call_api(
+            &mut app.world,
+            "rpg.hand_back",
+            json!({"from": "Aldous Penn", "item": "sabre", "wear": true}),
+        )
+        .unwrap();
+        assert_eq!(r["count"], 1, "{r}");
+        assert_eq!(r["worn"], true, "{r}");
+        assert!(has(&app, me) && !has(&app, reeve));
+        let records = app.world.resource::<RpgRecords>().clone();
+        let held = app
+            .world
+            .get::<Belongings>(me)
+            .and_then(|b| b.main_hand(&records).map(|d| d.id.clone()));
+        assert_eq!(held.as_deref(), Some("sabre"));
+    }
 
     #[test]
     fn presence_makes_room_and_approval_falls_in_five_tiers() {

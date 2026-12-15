@@ -21,7 +21,8 @@
 //!   vampires and werebeasts), can't move (`paralysed`, the body's time nearly stopped), a fifth
 //!   slower (`slowed`), weaker blows and breath (`weakened`), coughing and blind (`choking`:
 //!   people flee the smoke), sneezing (`sour`: a dog loses the scent), asleep (`asleep`: the
-//!   world's people drop, calm; a blow wakes them), Blackroot (dead in a day unless a
+//!   world's people drop, asleep to NPC AI (`MindKind::Sleep`); a blow wakes them), out cold
+//!   (`out_cold`, from a takedown: senseless for hours, blows or no) and a sore head after, Blackroot (dead in a day unless a
 //!   Masterwork clean-blood tonic is drunk in the first hour), slow grey (the grey fever, given
 //!   quietly).
 //! * **Catches**: bull tonic leaves shaking hands, quickening exhaustion, the berserk draught a
@@ -152,7 +153,7 @@ impl BrewDef {
 }
 
 /// Every effect: its id, its name, whether it harms, and what it does.
-pub const EFFECTS: [(&str, &str, bool, &str); 41] = [
+pub const EFFECTS: [(&str, &str, bool, &str); 43] = [
     ("strength", "Bull-strong", false, "Harder blows"),
     ("rage", "Raging", false, "More damage, less armour"),
     (
@@ -238,6 +239,13 @@ pub const EFFECTS: [(&str, &str, bool, &str); 41] = [
     ("choking", "Choking", true, "Coughing and half blind"),
     ("sour", "Sneezing", true, "Sneezing; the scent is lost"),
     ("asleep", "Asleep", true, "Asleep until woken"),
+    ("out_cold", "Out cold", true, "Senseless for hours"),
+    (
+        "sore_head",
+        "Sore head",
+        true,
+        "A ringing head; hands unsteady",
+    ),
     ("blackroot", "Blackroot", true, "Dying within a day"),
     ("slow_grey", "Slow grey", true, "A fever that looks natural"),
     ("shaking", "Shaking hands", true, "Aim sways, picks slip"),
@@ -402,7 +410,9 @@ impl Effects {
 
     /// How steady hands are on a pick: 1 as they are, more steadied, less shaking.
     pub fn steadiness(&self) -> f32 {
-        (1.0 + self.power("steady")) * (1.0 - 0.5 * self.power("shaking").min(1.0))
+        (1.0 + self.power("steady"))
+            * (1.0 - 0.5 * self.power("shaking").min(1.0))
+            * (1.0 - 0.3 * self.power("sore_head").min(1.0))
     }
 
     /// Stamina's return, times.
@@ -429,6 +439,7 @@ impl Effects {
         s.swing_speed *= (1.0 + self.power("quicken")) * (1.0 - self.power("slowed").min(0.9));
         s.fizzle = (s.fizzle - self.power("clarity") - 0.5 * self.power("steady")
             + 0.25 * self.power("shaking")
+            + 0.2 * self.power("sore_head")
             + if self.has("choking") { 0.3 } else { 0.0 })
         .max(0.0);
         s.resist_fire = (s.resist_fire + self.power("ward_fire")).min(0.9);
@@ -571,7 +582,10 @@ fn eyes_near(world: &mut World, at: DVec3, reach: f64, but: &[Entity]) -> Vec<En
         .map(|(o, _)| o)
         .collect();
     near.into_iter()
-        .filter(|e| !has(world, *e, "asleep") && !world.get::<Vitals>(*e).is_some_and(|v| v.down))
+        .filter(|e| {
+            !crate::takedowns::senseless(world, *e)
+                && !world.get::<Vitals>(*e).is_some_and(|v| v.down)
+        })
         .collect()
 }
 
@@ -582,7 +596,7 @@ fn seen_harming(world: &mut World, who: Entity, to: Option<Entity>, at: DVec3) -
     let mut saw = Vec::new();
     if let Some(t) = to {
         but.push(t);
-        if !has(world, t, "asleep") {
+        if !crate::takedowns::senseless(world, t) {
             saw.push(t);
         }
     }
@@ -777,7 +791,7 @@ fn begin(world: &mut World, e: Entity, eff: &Effect) {
             if !player {
                 world.write_message(MindEffect {
                     target: e,
-                    kind: MindKind::Calm,
+                    kind: MindKind::Sleep,
                     secs: CALM_S,
                     source: eff.from,
                 });
@@ -789,6 +803,19 @@ fn begin(world: &mut World, e: Entity, eff: &Effect) {
                 eff.from,
                 &format!("item.{}", eff.brew),
             );
+        }
+        // Out cold (a takedown): senseless (NPC AI's sleep: deaf and blind below a shout), and
+        // no longer merely asleep.
+        "out_cold" if !player => {
+            if let Some(mut f) = world.get_mut::<Effects>(e) {
+                f.on.retain(|x| x.id != "asleep");
+            }
+            world.write_message(MindEffect {
+                target: e,
+                kind: MindKind::Sleep,
+                secs: CALM_S,
+                source: eff.from,
+            });
         }
         // People flee the smoke; a dog loses the scent and its temper.
         "choking" | "sour" if !player => {
@@ -1254,14 +1281,15 @@ fn body(world: &mut World, e: Entity, dt: f32, own_dt: f32, skipped: f64, now: f
             .find(|x| x.begun && matches!(x.id.as_str(), "poisoned" | "bane"))
             .and_then(|x| x.from);
     }
-    // Sleepers among the world's people stay calm.
-    if !player && fx.has("asleep") {
+    // Sleepers (and the senseless) among the world's people stay asleep (NPC AI's sleep, sent
+    // again while it lasts).
+    if !player && (fx.has("asleep") || fx.has("out_cold")) {
         fx.calm_s -= dt;
         if fx.calm_s <= 0.0 {
             fx.calm_s = CALM_S * 0.6;
             world.write_message(MindEffect {
                 target: e,
-                kind: MindKind::Calm,
+                kind: MindKind::Sleep,
                 secs: CALM_S,
                 source: None,
             });
@@ -1290,7 +1318,7 @@ fn body(world: &mut World, e: Entity, dt: f32, own_dt: f32, skipped: f64, now: f
         catches.push((x.brew.clone(), x.quality));
     }
     for (brew, quality) in &catches {
-        let Some(b) = brew_def(world, brew) else {
+        let Some(b) = brew_def(world, brew).or_else(|| crate::takedowns::brew(brew)) else {
             continue;
         };
         for spec in &b.after {
@@ -1327,6 +1355,9 @@ fn body(world: &mut World, e: Entity, dt: f32, own_dt: f32, skipped: f64, now: f
         }
         if x.id == "asleep" {
             story(world, "woke", e, None, "");
+        }
+        if x.id == "out_cold" {
+            story(world, "came_to", e, None, &x.brew);
         }
     }
     if dmg > 0.0 && !world.get::<Vitals>(e).is_some_and(|v| v.down) {
