@@ -5,6 +5,7 @@
 //! [`design`] holds the plain-data [`RocketDesign`] a vehicle creator writes and the
 //! [`stage_stats`] it shows.
 
+pub mod bellyflop;
 pub mod deploy;
 pub mod design;
 pub mod docking;
@@ -15,6 +16,7 @@ pub mod presets;
 pub mod rendezvous;
 pub mod shield;
 
+pub use bellyflop::{BellyflopEvent, BellyflopGuidance, BellyflopPhase, BellyflopSample, Splash};
 pub use deploy::{DeployPreview, DeployStrut, DeploySwing, Deployable};
 pub use design::{
     DecouplerSpec, EngineSpec, FinSpec, GuidanceSpec, HeatShieldSpec, LegSpec, ParachuteSpec,

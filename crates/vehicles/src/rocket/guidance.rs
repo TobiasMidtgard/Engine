@@ -112,9 +112,14 @@ pub struct AscentEvent {
 #[derive(Component, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AscentGuidance {
-    /// Target orbit: lowest and highest altitude over sea level, m (insertion at the lowest).
+    /// Target orbit: lowest and highest altitude over sea level, m (insertion at the lowest,
+    /// unless `cutoff_m` says otherwise).
     pub periapsis_m: f64,
     pub apoapsis_m: f64,
+    /// Cut off on the way up the target orbit, this high over sea level, m (0: at its
+    /// periapsis). A suborbital path, its periapsis under the ground, is flown into this way:
+    /// Starship's ship cuts off climbing toward an apogee it passes later.
+    pub cutoff_m: f64,
     /// Launch azimuth, degrees clockwise from north (90 = due east).
     pub azimuth_deg: f32,
     /// Pitch kick, degrees.
@@ -174,6 +179,7 @@ impl Default for AscentGuidance {
         Self {
             periapsis_m: 185_000.0,
             apoapsis_m: 185_000.0,
+            cutoff_m: 0.0,
             azimuth_deg: 90.0,
             kick_deg: 1.5,
             kick_speed_ms: 0.0,
@@ -544,7 +550,7 @@ pub fn ascent_system(
                     / rocket.telemetry.mass_kg.max(1.0) as f64;
                 let energy = v_i.length_squared() * 0.5 - body.mu / r.length();
                 let after = energy + v_i.length() * tail_dv;
-                if after >= target.energy && v_i.dot(up).abs() < 100.0 {
+                if after >= target.energy && (v_i.dot(up) - target.vr).abs() < 100.0 {
                     controls.throttle = 0.0;
                     g.phase = AscentPhase::Orbit;
                     log_event(g, "orbit insertion", rocket, &f, &body, &gravity);
@@ -759,12 +765,27 @@ fn target_state(g: &AscentGuidance, body: &Around) -> Target {
     let rp = body.radius + g.periapsis_m;
     let ra = body.radius + g.apoapsis_m.max(g.periapsis_m);
     let a = 0.5 * (rp + ra);
+    let energy = -body.mu / (2.0 * a);
+    let rc = body.radius + g.cutoff_m;
+    if g.cutoff_m > 0.0 && rc > rp && rc < ra {
+        // On the way up from periapsis to apoapsis at radius rc: the angular momentum gives
+        // the speed across, the energy the rest.
+        let h = (body.mu * 2.0 * rp * ra / (rp + ra)).sqrt();
+        let v2 = body.mu * (2.0 / rc - 1.0 / a);
+        let vt = h / rc;
+        return Target {
+            radius: rc,
+            vr: (v2 - vt * vt).max(0.0).sqrt(),
+            vt,
+            energy,
+        };
+    }
     let vp = (body.mu * (2.0 / rp - 1.0 / a)).sqrt();
     Target {
         radius: rp,
         vr: 0.0,
         vt: vp,
-        energy: -body.mu / (2.0 * a),
+        energy,
     }
 }
 

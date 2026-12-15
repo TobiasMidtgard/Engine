@@ -33,6 +33,7 @@ mod hud;
 mod juno_mesh;
 mod map;
 mod msl_mesh;
+mod starship_mesh;
 mod visual;
 
 use engine::prelude::*;
@@ -148,12 +149,14 @@ fn main() {
         .add_plugins(rocket_range::mars::MarsPlugin)
         .add_plugins(rocket_range::mars_trip::MarsTripPlugin)
         .add_plugins(rocket_range::juno::JunoPlugin)
+        .add_plugins(rocket_range::starship::StarshipPlugin)
         .add_systems(
             Update,
             (
                 msl_mesh::dress_msl,
                 atlas_mesh::dress_atlas,
                 juno_mesh::dress_juno,
+                starship_mesh::dress_starship,
             ),
         )
         .add_systems(
@@ -162,6 +165,7 @@ fn main() {
                 msl_mesh::msl_motion,
                 msl_mesh::msl_bridles,
                 juno_mesh::juno_motion,
+                starship_mesh::arms_motion,
             ),
         )
         .add_systems(
