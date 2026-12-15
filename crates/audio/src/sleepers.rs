@@ -10,6 +10,11 @@
 //!   soft palate fluttering at 25 to 45 Hz through the throat's and nose's resonances on the
 //!   breath in, the breath out through the mouth.
 //!
+//! * **Put to sleep** where they stood ([`MindKind::Sleep`]: sleeping smoke, a drugged cup, a
+//!   spell): from [`DROP_OFF_S`] after it takes they sleep the same way on the ground (a
+//!   coat's rustle where a bed would creak) until it runs out, when they wake with a snort
+//!   and a sniff, or until a blow ([`DamageEvent`]) jerks them awake with a snort and a gasp.
+//!
 //! As the inns and cottages of Kingdom Come: Deliverance at night.
 
 use std::sync::OnceLock;
@@ -17,6 +22,7 @@ use std::sync::OnceLock;
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::animation::AnimationParams;
+use engine_world::{DamageEvent, MindEffect, MindKind};
 
 use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
@@ -28,6 +34,9 @@ use crate::{Audio, AudioCue, AudioSettings, PlayOptions, VoiceId};
 
 /// Sleepers heard within this, m.
 pub const SLEEP_M: f64 = 14.0;
+/// One put to sleep starts sleeping this long after it takes (s): the slump is the potion's or
+/// the spell's own sound.
+pub const DROP_OFF_S: f64 = 2.5;
 /// At most this many sleepers heard at once (the nearest).
 pub const MOST_SLEEPERS: usize = 3;
 /// Laid out this long in one voice (another follows while they sleep on), s.
@@ -193,6 +202,59 @@ fn sigh(f: &mut Foley, at: f32, t: &Throat) {
     );
 }
 
+/// Turning over on the ground: the coat rustling, a boot scuffing.
+fn shift(f: &mut Foley, at: f32, rng: &mut Noise) {
+    let fs = f.fs;
+    let s = f.burst(at, 0.9, Biquad::bandpass(fs, 1_500.0, 0.6), 0.035, 0.3);
+    s.grains = 0.6;
+    let b = f.burst(
+        at + rng.range(0.3, 0.6),
+        0.18,
+        Biquad::bandpass(fs, 700.0, 0.9),
+        0.03,
+        0.05,
+    );
+    b.grains = 0.5;
+}
+
+/// Waking: a last snore cut off in a snort, then a sharp breath in (a gasp when jerked awake
+/// by a blow, a sniff when it wore off), and a mumble.
+pub(crate) fn waking_sound(fs: f32, who: u64, seed: u64, jerked: bool) -> Foley {
+    let sleep = Sleep::of(who);
+    let mut t = Throat::of(sleep, who);
+    t.loud = t.loud.max(0.8);
+    let mut rng = Noise::new(seed | 1);
+    let mut f = Foley::new(fs, Noise::new(seed ^ 0x5741_4b45));
+    snore_in(&mut f, 0.0, 0.3, &t, &mut rng);
+    f.burst(0.28, 0.06, Biquad::lowpass(fs, 500.0, 0.8), 0.25, 0.005);
+    if jerked {
+        let g = f.burst(0.4, 0.35, Biquad::bandpass(fs, 1_600.0, 0.9), 0.14, 0.03);
+        g.glide = Some((1_300.0, 2_000.0, 0.9));
+    } else {
+        for k in 0..2 {
+            let s = f.burst(
+                0.6 + k as f32 * 0.18,
+                0.1,
+                Biquad::bandpass(fs, 2_600.0, 1.2),
+                0.05,
+                0.02,
+            );
+            s.wobble = 0.2;
+        }
+    }
+    // A mumble through closed lips.
+    let rate = t.throat * 0.6;
+    f.squeal(
+        if jerked { 0.9 } else { 1.1 },
+        (0.4 * rate) as u32,
+        rate,
+        0.03,
+        modes(fs, 300.0, &[(1.0, 0.02, 1.0), (2.4, 0.015, 0.4)]),
+    );
+    f.last(1.8);
+    f
+}
+
 /// Turning over: the bed creaks, the bedding rustles.
 fn turn(f: &mut Foley, rec: &mut Rec, at: f32, rng: &mut Noise) {
     let fs = f.fs;
@@ -225,6 +287,7 @@ pub(crate) fn sleeper_sound(
     seed: u64,
     recordings: &mut Recordings,
     wait: bool,
+    abed: bool,
 ) -> (Laid, bool) {
     let sleep = Sleep::of(who);
     let t = Throat::of(sleep, who);
@@ -247,7 +310,11 @@ pub(crate) fn sleeper_sound(
         at = (f.len as f32 / fs).max(at + 2.0);
         // Between one stretch of snoring and the next, now and then they turn over.
         if at < LAID_S - 4.0 && rng.range(0.0, 1.0) < 0.4 {
-            turn(&mut f, &mut rec, at + 0.4, &mut rng);
+            if abed {
+                turn(&mut f, &mut rec, at + 0.4, &mut rng);
+            } else {
+                shift(&mut f, at + 0.4, &mut rng);
+            }
             at += rng.range(3.0, 5.0);
         }
     }
@@ -281,8 +348,10 @@ pub(crate) fn sleeper_sound(
             // A sigh, or turning over; a pause in the snoring after it.
             if rng.range(0.0, 1.0) < 0.5 {
                 sigh(&mut f, at, &t);
-            } else {
+            } else if abed {
                 turn(&mut f, &mut rec, at, &mut rng);
+            } else {
+                shift(&mut f, at, &mut rng);
             }
             at += rng.range(2.5, 5.0);
             next_aside = at + rng.range(18.0, 40.0);
@@ -295,27 +364,73 @@ pub(crate) fn sleeper_sound(
 #[derive(Resource, Debug, Default)]
 pub(crate) struct Sleepers {
     heard: Vec<(Entity, VoiceId)>,
+    /// Those put to sleep: from when they sleep, and until when.
+    spelled: Vec<(Entity, f64, f64)>,
+    played: u64,
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn sleeper_sounds(
     mut audio: ResMut<Audio>,
     settings: Res<AudioSettings>,
-    abed: Query<(Entity, &AnimationParams, &GlobalTransform)>,
+    time: Res<Time>,
+    mut minds: MessageReader<MindEffect>,
+    mut blows: MessageReader<DamageEvent>,
+    abed: Query<(Entity, Option<&AnimationParams>, &GlobalTransform)>,
     mut state: ResMut<Sleepers>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
+    let now = time.elapsed_secs_f64();
     let running = audio.is_running() && settings.sleepers;
     let ears = audio.listener_position();
     let fs = audio.sample_rate();
     let wait = audio.is_offline();
-    let mut near: Vec<(f64, Entity, DVec3)> = if running {
+    for m in minds.read() {
+        if m.kind == MindKind::Sleep && m.secs > 0.0 {
+            state.spelled.retain(|s| s.0 != m.target);
+            state.spelled.push((
+                m.target,
+                now + DROP_OFF_S,
+                now + f64::from(m.secs).max(DROP_OFF_S),
+            ));
+        }
+    }
+    // Waking: struck, or it wore off.
+    let mut woken: Vec<(Entity, bool)> = Vec::new();
+    for b in blows.read() {
+        if let Some(i) = state.spelled.iter().position(|s| s.0 == b.target) {
+            if now >= state.spelled[i].1 {
+                woken.push((b.target, true));
+            }
+            state.spelled.swap_remove(i);
+        }
+    }
+    state.spelled.retain(|s| {
+        let on = now < s.2;
+        if !on {
+            woken.push((s.0, false));
+        }
+        on
+    });
+    let asleep = |who: Entity, p: Option<&AnimationParams>| {
+        if p.is_some_and(|p| p.get("sleep") > 0.5) {
+            Some(true)
+        } else {
+            state
+                .spelled
+                .iter()
+                .any(|s| s.0 == who && now >= s.1)
+                .then_some(false)
+        }
+    };
+    let mut near: Vec<(f64, Entity, DVec3, bool)> = if running {
         abed.iter()
-            .filter(|(_, p, _)| p.get("sleep") > 0.5)
-            .filter_map(|(who, _, t)| {
+            .filter_map(|(who, p, t)| {
+                let bed = asleep(who, p)?;
                 let at = t.translation();
                 let d = at.distance(ears);
-                (d < SLEEP_M).then_some((d, who, at))
+                (d < SLEEP_M).then_some((d, who, at, bed))
             })
             .collect()
     } else {
@@ -330,15 +445,46 @@ pub(crate) fn sleeper_sounds(
         }
         on && audio.is_playing(v)
     });
-    for (_, who, at) in near {
+    for (who, jerked) in woken {
+        let Ok((_, _, t)) = abed.get(who) else {
+            continue;
+        };
+        let at = t.translation() + DVec3::Y * 0.4;
+        if !running || at.distance(ears) > SLEEP_M {
+            continue;
+        }
+        state.played += 1;
+        let seed = 0x5741_0000 ^ state.played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let id = audio.play_boxed(
+            Box::new(waking_sound(fs, who.to_bits(), seed, jerked)),
+            PlayOptions::at(at)
+                .range(1.0, SLEEP_M as f32 * 1.2)
+                .gain_db(4.0)
+                .follow(who),
+        );
+        if !id.is_none() {
+            cues.write(AudioCue {
+                voice: id,
+                position: Some(at),
+                name: if jerked {
+                    "sleep.jerked_awake"
+                } else {
+                    "sleep.woke"
+                }
+                .into(),
+                loudness: 0.1,
+            });
+        }
+    }
+    for (_, who, at, bed) in near {
         if state.heard.iter().any(|h| h.0 == who) {
             continue;
         }
         let seed = audio.next_seed();
-        let (sound, recorded) = sleeper_sound(fs, who.to_bits(), seed, &mut recordings, wait);
+        let (sound, recorded) = sleeper_sound(fs, who.to_bits(), seed, &mut recordings, wait, bed);
         let id = audio.play_boxed(
             Box::new(sound),
-            PlayOptions::at(at + DVec3::Y * 0.5)
+            PlayOptions::at(at + DVec3::Y * if bed { 0.5 } else { 0.3 })
                 .range(1.0, SLEEP_M as f32 * 1.2)
                 .follow(who),
         );
@@ -387,7 +533,10 @@ mod tests {
         let mut rec = Recordings::default();
         let mut level = Vec::new();
         for style in [Sleep::Deep, Sleep::Light, Sleep::Wheezy, Sleep::Breathing] {
-            let x = render(&mut sleeper_sound(FS, of(style), 9, &mut rec, true).0, 20.0);
+            let x = render(
+                &mut sleeper_sound(FS, of(style), 9, &mut rec, true, true).0,
+                20.0,
+            );
             assert!(x.iter().all(|v| v.is_finite()));
             let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
             assert!(peak > 0.005 && peak < 0.9, "{style:?} peak {peak}");

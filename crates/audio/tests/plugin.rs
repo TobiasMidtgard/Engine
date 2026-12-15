@@ -7105,3 +7105,46 @@ fn a_snowball_is_heard_thrown_and_bursting_once_and_a_hit_brushed_off() {
         "{heard:?}"
     );
 }
+
+#[test]
+fn one_put_to_sleep_sleeps_after_a_moment_and_a_blow_jerks_it_awake() {
+    use engine_world::{DamageEvent, DamageKind, MindEffect, MindKind};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let guard = app.world.spawn(Transform::from_xyz(1.0, 0.0, -3.0)).id();
+    app.update();
+    let mut heard: Vec<(usize, String)> = Vec::new();
+    for frame in 0..400 {
+        if frame == 1 {
+            app.world.write_message(MindEffect {
+                target: guard,
+                kind: MindKind::Sleep,
+                secs: 60.0,
+                source: None,
+            });
+        }
+        if frame == 300 {
+            app.world.write_message(DamageEvent {
+                target: guard,
+                amount: 3.0,
+                kind: DamageKind::Blunt,
+                point: engine_core::math::DVec3::new(1.0, 1.0, -3.0),
+                impulse: engine_core::math::Vec3::ZERO,
+                source: None,
+            });
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("sleep."))
+                .map(|c| (frame, c.name.clone())),
+        );
+    }
+    assert_eq!(heard.len(), 2, "{heard:?}");
+    assert!(heard[0].0 > 20, "not at once: {heard:?}");
+    assert!(heard[0].1 == "sleep.snore" || heard[0].1 == "sleep.breath");
+    assert_eq!(heard[1], (300, "sleep.jerked_awake".to_string()));
+}
