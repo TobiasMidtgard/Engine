@@ -21,6 +21,16 @@ fn base_app(configure: impl FnOnce(&mut RenderSettings)) -> App {
     }
     app.add_plugins(RenderPlugin);
     {
+        // A clock that steps the same every frame: on the wall clock, what follows the time
+        // (the screen's temporal blends) went another way when a busy machine was slower, and
+        // two pictures of one scene differed at its bright edges (CI, 13 Dec).
+        let mut time = app.world.resource_mut::<Time>();
+        time.set_max_delta(1.0);
+        time.set_source(engine_core::time::TimeSource::Manual {
+            step_secs: 1.0 / 30.0,
+        });
+    }
+    {
         let mut s = app.world.resource_mut::<RenderSettings>();
         // Screen-space GI on its own: probe GI would bounce the light with it off too.
         s.probe_gi = false;

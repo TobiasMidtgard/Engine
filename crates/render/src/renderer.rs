@@ -4698,10 +4698,16 @@ impl Renderer {
             params2: [
                 settings.bloom_intensity.clamp(0.0, 1.0),
                 settings.film_grain,
-                // The grain's and the display dither's seed: new every frame, the same frame
-                // for frame on every run. (It was the wall clock, so two runs of one scene
-                // differed by a level or two in dark pixels here and there.)
-                (view.frame_index % 65536) as f32 * 0.618_034,
+                // The grain's and the display dither's seed: new every frame in a window, so
+                // neither sits still on the screen; one seed for a headless picture, so two runs
+                // of a scene match however many frames each needed, and whatever the clock read
+                // (a frame-counted seed differed between runs that took different counts: the
+                // render tests' pictures by 0.35 of a level everywhere, 13 Dec).
+                if self.surface.is_some() {
+                    view.real_time
+                } else {
+                    0.0
+                },
                 1.0 / levels,
             ],
             params3: [
