@@ -1175,6 +1175,10 @@ const WINDROW_STEP_M: f32 = 0.25;
 const FLECK_COVER: f32 = 0.12;
 // How much of a row its froth covers from afar, where its clots are averaged (`floating_at`).
 const ROW_FAR_COVER: f32 = 0.55;
+// Near, a row's dense core and the band its loose flecks are strewn over, as shares of its
+// half width.
+const ROW_CORE: f32 = 0.55;
+const ROW_SPREAD: f32 = 1.8;
 // Rafts of weed adrift (`weed_rafts`): the grid's cell (m), the share of cells with one (at a
 // duckweed of 0.25 or more), and their radius (m).
 const RAFT_CELL_M: f32 = 3.0;
@@ -1372,7 +1376,20 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         // air as the dashes painted down a road.)
         let lump_seen = 1.0 - smoothstep(0.05, 0.2, pixel);
         let streak = 0.25 + 0.75 * smoothstep(0.25, 0.75, value_noise2(vec2<f32>(dot(p, wind_dir) * 0.035, dot(p, across) * 0.2) + vec2<f32>(5.5, 1.3)));
-        let row = line * mix(ROW_FAR_COVER * streak, smoothstep(0.3, 0.55, lump), lump_seen);
+        // Near, a row is a dense core of clots with loose flecks strewn either side of it,
+        // its edges ragged: cut clean at one width it read from a roof or a boat as a band
+        // of tan paint, dashed where the clots part.
+        let fleck_seen = 1.0 - smoothstep(0.06, 0.35, pixel);
+        let fleck_n = value_noise2(TURN_B * p * 2.3 + vec2<f32>(t * 0.03, 1.9)) * 0.7 + value_noise2(TURN_A * p * 6.1) * 0.3;
+        let rag = ((value_noise2(TURN_C * p * 1.3 + vec2<f32>(4.1, 0.6)) - 0.5) * 0.8 * fine_seen
+            + (value_noise2(TURN_B * p * 4.5 + vec2<f32>(2.2, 7.3)) - 0.5) * 0.35 * finer_seen) * half_w;
+        let core = 1.0 - smoothstep(half_w * ROW_CORE - edge, half_w * ROW_CORE + edge, off_m + rag);
+        let band = 1.0 - smoothstep(half_w * ROW_SPREAD - edge, half_w * ROW_SPREAD + edge, off_m + rag);
+        // (Strewn thicker near the core, thinning out to the band's edge.)
+        let fl_th = mix(0.6, 0.78, saturate((off_m - ROW_CORE * half_w) / ((ROW_SPREAD - ROW_CORE) * half_w)));
+        let strewn = band * (1.0 - core) * mix(FLECK_COVER * 1.2, smoothstep(fl_th - 0.03, fl_th + 0.03, fleck_n), fleck_seen);
+        let row_near = max(core * smoothstep(0.3, 0.55, lump), strewn * smoothstep(0.15, 0.4, lump));
+        let row = mix(line * ROW_FAR_COVER * streak, row_near, lump_seen);
         // The froth catches on a mat's edge, a ragged tan rim.
         // (Thin, and fainter from afar: a wide tan rim round every mat read from the air as
         // the sand round a bank.)
@@ -1383,8 +1400,6 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
         // a stretch of water, not a solid pad. Near, each fleck is drawn; from afar only how
         // much of the water they cover (else they shimmer), a dirty tan cast on the water.
         let loose = smoothstep(0.8, 0.97, 1.0 - abs(2.0 * n0 - 1.0)) * smoothstep(0.3, 0.65, fbm2(TURN_C * p * 0.035 + vec2<f32>(2.1, 6.6), 2) / 0.75);
-        let fleck_seen = 1.0 - smoothstep(0.06, 0.35, pixel);
-        let fleck_n = value_noise2(TURN_B * p * 2.3 + vec2<f32>(t * 0.03, 1.9)) * 0.7 + value_noise2(TURN_A * p * 6.1) * 0.3;
         let fleck = mix(FLECK_COVER, smoothstep(0.67, 0.73, fleck_n), fleck_seen) * loose;
         scum = saturate(max(max(max(row, fleck), rim * smoothstep(0.35, 0.6, lump) * 0.5), drift * smoothstep(0.3, 0.5, lump)) * min(1.0, sc.y * 2.0));
         scum *= 1.0 - smoothstep(0.1, 0.5, churn);
