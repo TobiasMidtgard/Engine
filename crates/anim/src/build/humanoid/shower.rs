@@ -158,8 +158,8 @@ fn feel_rain(s: &Skeleton) -> AnimationClip {
     let out = |t: f32| {
         hand(
             t,
-            Vec3::new(0.24, 1.12, -0.42),
-            Vec3::new(0.15, 0.05, -1.0),
+            Vec3::new(0.18, 1.2, -0.48),
+            Vec3::new(0.1, 0.05, -1.0),
             Vec3::Y,
         )
     };

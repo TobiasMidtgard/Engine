@@ -703,6 +703,14 @@ compresses and stretches.
   (`Tool::PieCrate`, `Tool::Measure`, while `holding_pie` and `holding_measure`); the jug
   and the pails on the ground the game's. `generated_shots hawkers <rocketbox dir>` films a
   street with a pie-man and a milk-woman (`HAWK_OFF`, `HAWK_ONLY`, `HAWK_FILM`).
+- **Caught in a shower (`shower.rs`, `build/humanoid/shower.rs`).** `cover_head` (0 or 1)
+  raises the left forearm over the head, the palm flat on the hair and the head ducked,
+  laid over the left arm and the neck so the right arm and the legs keep their run; it goes
+  up fast (`covering_head`, eased in 0.12 s). `shake_off` brushes each arm down with the
+  other hand and flicks both at the sides (`SHAKE_OFF_SECS`); `feel_rain` holds the right
+  palm out and up and turns the face to the sky (`FEEL_RAIN_SECS`, event `palm_out` at
+  `PALM_OUT`). `generated_shots shower <rocketbox dir>` films townsfolk running for two
+  doorways in the rain (`SHOWER_OFF`, `SHOWER_ONLY`, `SHOWER_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

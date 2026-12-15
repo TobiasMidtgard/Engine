@@ -6039,6 +6039,8 @@ fn shower(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
     let b_cover = doors[0] + DVec3::new(0.38, 0.0, 0.62);
     let c_cover = doors[1] + DVec3::new(0.0, 0.0, 0.66);
     let c_out = c_cover + DVec3::new(0.2, 0.0, 1.0);
+    // Facing out of the doorways, down the street (+Z).
+    let out_yaw = facing(DVec3::ZERO, DVec3::Z);
 
     s.ready();
     s.once = true;
@@ -6110,19 +6112,22 @@ fn shower(models: &std::path::Path, out: &std::path::Path, width: u32, height: u
                 (froms[k].lerp(covers[k], u), facing(froms[k], covers[k]))
             } else if k == 2 && t >= c_step.0 && t < leave.0 {
                 let u = ease((t - c_step.0) / (c_step.1 - c_step.0));
-                (c_cover.lerp(c_out, u), 0.0)
+                (c_cover.lerp(c_out, u), out_yaw)
             } else if t >= leave.0 {
                 let from = if k == 2 { c_out } else { covers[k] };
                 let u = ease((t - leave.0) / (leave.1 - leave.0));
                 let turn = ((t - leave.0) / 0.5).min(1.0);
                 (
                     from.lerp(aways[k], u),
-                    lerp_angle(0.0, facing(from, aways[k]), turn),
+                    lerp_angle(out_yaw, facing(from, aways[k]), turn),
                 )
             } else {
                 // Under the roof, turned to face out.
                 let u = ((t - runs[k].1) / 0.6).min(1.0);
-                (covers[k], lerp_angle(facing(froms[k], covers[k]), 0.0, u))
+                (
+                    covers[k],
+                    lerp_angle(facing(froms[k], covers[k]), out_yaw, u),
+                )
             };
             let tf = &mut *s.app.world.get_mut::<Transform>(whom[k]).unwrap();
             tf.translation = p;
