@@ -11,13 +11,16 @@
 //!   bond), and stands by you.
 //! * **Saddlebags**: while your horse is with you, what its bags carry adds to what you can.
 //! * **Tack**: saddle, blanket, stirrups and bags on the horse's back, following its `body`
-//!   bone, fitted to whatever skeleton the animation module gave it.
+//!   bone, fitted to whatever skeleton the animation module gave it; bit rings at its mouth and
+//!   reins from them to the rider's fists (over the withers to the pommel when nobody rides).
 //!
 //! The horse's body is the animation module's (`BodyRequest` horse, pony, fjord), moved by
 //! its `Transform` here: its gaits come from how fast it goes. The rider leaves physics while
-//! up (its capsule put back when down, as the vehicles do it), sits with its hips on the
-//! saddle, and asks the animation module for a `ride` pose (`ride`, `ride_gait`,
-//! `ride_turn`; `sit_edge` stands in until there is one).
+//! up (its capsule put back when down, as the vehicles do it), its root put on the seat as
+//! the animation module's riding layer wants it (`RIDE_HIPS` under the seat, from the first
+//! frame of the mount to the last of the dismount, the clips carrying the climb), and drives
+//! that layer with `ride`, `ride_gait` and `ride_turn`. The stirrups hang where its feet are
+//! kept (`STIRRUPS`).
 //!
 //! Sounds hear `AnimationTrigger`s on the rider (`mount`, `dismount`, `whistle`) and the
 //! horse's own `AnimalCall`s (a nicker when it comes, a snort when blown, a whinny when
@@ -33,6 +36,9 @@ use engine::world::physics::{CharacterController, PhysicsQueries, QueryFilter};
 use engine::world::{AnimalCall, MoveIntent};
 use engine_anim::animator::Animator;
 use engine_anim::attach::BoneAttachment;
+use engine_anim::build::humanoid::{
+    DISMOUNT_SECS, HIPS_HEIGHT, MOUNT_SECS, MOUNT_SIDE, RIDE_HIPS, STIRRUPS,
+};
 use engine_anim::xform::Xf;
 use engine_movement::camera::PilotCamera;
 use engine_movement::mover::Mover;
@@ -49,8 +55,10 @@ use crate::stage::Site;
 /// The rider's hips over the saddle's seat (the seat's leather and the rider's seat), m.
 const SEAT_UP: f32 = 0.11;
 /// Getting up takes this long, and getting down this long, s (the animation module's clips).
-const MOUNT_S: f32 = 0.9;
-const DISMOUNT_S: f32 = 0.8;
+const MOUNT_S: f32 = MOUNT_SECS;
+const DISMOUNT_S: f32 = DISMOUNT_SECS;
+/// The reins are taken up this far into the mount, and let go as the dismount starts.
+const REINS_UP: f32 = 0.7;
 /// Faster than this the rider must rein in to get down, m/s.
 const DOWN_SPEED: f32 = 2.2;
 /// Speeding up and slowing down, m/s² (and harder when reined in).
@@ -83,8 +91,9 @@ pub struct Horse {
     pub yaw: f32,
     /// Called: where to come to.
     pub coming: Option<DVec3>,
-    /// The skeleton its tack was fitted to (the animation module may swap it for a file's).
-    fitted: Option<usize>,
+    /// The skeleton its tack was fitted to (the animation module may swap it for a file's),
+    /// and the rider's size the stirrups were hung for.
+    fitted: Option<FitKey>,
     /// The seat, in the `body` bone's frame, and that bone's index.
     seat: Option<(usize, Vec3)>,
     /// Seconds without getting nearer while called.
@@ -98,6 +107,36 @@ pub struct Tack {
     pub horse: Entity,
 }
 
+/// What tack is fitted for: the skeleton (its address) and the rider's size (cm).
+type FitKey = (usize, i32);
+
+/// A rein (left 0, right 1): from the bit to the rider's fist, or over the withers to the
+/// pommel when nobody rides; placed each frame.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Rein {
+    pub horse: Entity,
+    pub side: usize,
+}
+
+/// Where the bit is at the mouth, in the horse's `head` bone's frame for a 1.6 m horse (the
+/// animation module's riders example), left then right.
+fn bit_offset(side: usize, withers: f32) -> Vec3 {
+    let x = if side == 0 { -0.07 } else { 0.07 };
+    Vec3::new(x, -0.45, -0.15) * withers / 1.6
+}
+
+/// The rider's size against the 1.8 m body the riding layer was made for.
+fn rider_scale(world: &World, h: Entity) -> f32 {
+    world
+        .get::<Animator>(h)
+        .and_then(|a| {
+            let i = a.skeleton.index_of("hips")?;
+            Some(a.skeleton.rest_model[i].t.y / HIPS_HEIGHT)
+        })
+        .filter(|k| k.is_finite() && *k > 0.3)
+        .unwrap_or(1.0)
+}
+
 /// The player is up on `horse`.
 #[derive(Component, Debug, Clone)]
 pub struct Mounted {
@@ -106,9 +145,8 @@ pub struct Mounted {
     controller: Option<CharacterController>,
     /// The boom before getting up.
     boom: f32,
-    /// Seconds into getting up (to [`MOUNT_S`]), and from where.
+    /// Seconds into getting up (to [`MOUNT_S`]).
     up_s: f32,
-    from: DVec3,
     /// Getting down: seconds left, and where to.
     down: Option<(f32, DVec3)>,
     /// A walk asked for (C).
@@ -306,11 +344,13 @@ fn iron() -> StandardMaterial {
 /// barrel in the horse's model space (its back from the withers' height, its barrel from the
 /// `body` bone), then held to the `body` bone.
 fn tack_horses(world: &mut World) {
-    let todo: Vec<(Entity, usize, Xf, Vec3, f32)> = {
+    let size = hero(world).map_or(1.0, |h| rider_scale(world, h));
+    let cm = (size * 100.0).round() as i32;
+    let todo: Vec<(Entity, FitKey, Xf, Vec3, f32)> = {
         let mut q = world.query::<(Entity, &Horse, &Animator)>();
         q.iter(world)
             .filter_map(|(e, h, a)| {
-                let key = std::sync::Arc::as_ptr(&a.skeleton) as usize;
+                let key = (std::sync::Arc::as_ptr(&a.skeleton) as usize, cm);
                 if h.fitted == Some(key) {
                     return None;
                 }
@@ -326,10 +366,12 @@ fn tack_horses(world: &mut World) {
     for (horse, key, body, neck, withers) in todo {
         // Clear the old fit.
         let old: Vec<Entity> = {
-            let mut q = world.query::<(Entity, &Tack)>();
+            let mut q = world.query::<(Entity, Option<&Tack>, Option<&Rein>)>();
             q.iter(world)
-                .filter(|(_, t)| t.horse == horse)
-                .map(|(e, _)| e)
+                .filter(|(_, t, r)| {
+                    t.is_some_and(|t| t.horse == horse) || r.is_some_and(|r| r.horse == horse)
+                })
+                .map(|(e, ..)| e)
                 .collect()
         };
         for e in old {
@@ -407,11 +449,20 @@ fn tack_horses(world: &mut World) {
             },
             leather(),
         ));
-        // Stirrups on their leathers, down each side.
+        // Stirrups on their leathers, down each side: the irons where the riding layer keeps
+        // the rider's ankles (`STIRRUPS` under the seat, for this rider's size), their treads
+        // under the soles.
+        let seat_y = top + 0.045 + 0.025 + SEAT_UP;
         for side in [-1.0f32, 1.0] {
             let a = 1.05 * side;
-            let (hang, _) = round(a, 0.03, z - 0.02);
-            let foot = Vec3::new(hang.x + 0.015 * side, top - 0.62 * k, z - 0.02);
+            let ankle = STIRRUPS[usize::from(side > 0.0)] - RIDE_HIPS;
+            let ring = Vec3::new(
+                ankle.x * size,
+                seat_y + ankle.y * size - 0.06 + 0.055,
+                z + ankle.z * size,
+            );
+            let (hang, _) = round(a, 0.03, ring.z);
+            let foot = ring + Vec3::Y * 0.04;
             let mid = (hang + foot) * 0.5;
             let len = hang.distance(foot);
             pieces.push((
@@ -425,7 +476,7 @@ fn tack_horses(world: &mut World) {
             ));
             pieces.push((
                 "stirrup",
-                foot - Vec3::Y * 0.04,
+                ring,
                 Quat::from_rotation_z(FRAC_PI_2) * Quat::from_rotation_x(FRAC_PI_2),
                 Shape::Torus {
                     radius: 0.055,
@@ -474,8 +525,47 @@ fn tack_horses(world: &mut World) {
                 ));
             }
         }
+        // The bit's rings at the corners of the mouth, and the reins (placed each frame).
+        if let Some(bone) = world
+            .get::<Animator>(horse)
+            .and_then(|a| a.skeleton.index_of("head"))
+            .is_some()
+            .then_some("head")
+        {
+            let mut c = Commands::new(&mut queue, world);
+            for side in 0..2 {
+                c.spawn((
+                    Name::new("bit ring"),
+                    Transform::default(),
+                    MeshRenderer::new(
+                        Shape::Torus {
+                            radius: 0.032,
+                            tube: 0.006,
+                            segments: 12,
+                        },
+                        iron(),
+                    ),
+                    BoneAttachment::new(horse, bone)
+                        .with_offset(bit_offset(side, withers), Quat::from_rotation_z(FRAC_PI_2)),
+                    Tack { horse },
+                ));
+                c.spawn((
+                    Name::new("rein"),
+                    Transform::from_translation(DVec3::new(0.0, -100.0, 0.0)),
+                    MeshRenderer::new(
+                        Shape::Cylinder {
+                            radius: 0.5,
+                            height: 1.0,
+                            segments: 6,
+                        },
+                        leather(),
+                    ),
+                    Rein { horse, side },
+                ));
+            }
+        }
         queue.apply(world);
-        let seat = Vec3::new(0.0, top + 0.045 + 0.025 + SEAT_UP, z);
+        let seat = Vec3::new(0.0, seat_y, z);
         let bone = world
             .get::<Animator>(horse)
             .and_then(|a| a.skeleton.index_of("body"))
@@ -507,6 +597,11 @@ fn seat_of(world: &World, horse: Entity) -> Option<DVec3> {
 
 /// The hero gets up on `horse`.
 pub fn mount(world: &mut World, h: Entity, horse: Entity) {
+    get_up(world, h, horse, true);
+}
+
+/// Up on `horse`: with the mount clip (`climb`), or already astride (a tour, a load).
+fn get_up(world: &mut World, h: Entity, horse: Entity, climb: bool) {
     if world.get::<Mounted>(h).is_some() {
         return;
     }
@@ -521,9 +616,6 @@ pub fn mount(world: &mut World, h: Entity, horse: Entity) {
         s.riding = Some(id);
     }
     let controller = world.get::<CharacterController>(h).copied();
-    let from = world
-        .get::<Transform>(h)
-        .map_or(DVec3::ZERO, |t| t.translation);
     let mut e = world.entity_mut(h);
     e.remove::<CharacterController>();
     e.remove::<PlayerControlled>();
@@ -541,8 +633,7 @@ pub fn mount(world: &mut World, h: Entity, horse: Entity) {
         horse,
         controller,
         boom,
-        up_s: 0.0,
-        from,
+        up_s: if climb { 0.0 } else { MOUNT_S },
         down: None,
         walking: false,
         tap_s: 9.0,
@@ -553,7 +644,12 @@ pub fn mount(world: &mut World, h: Entity, horse: Entity) {
     if let Some(mut i) = world.get_mut::<Interactable>(horse) {
         i.verb = "Get down".into();
     }
-    trigger(world, h, "mount");
+    if climb {
+        trigger(world, h, "mount");
+    }
+    // On the seat from the mount's first frame, astride.
+    seat_params(world, h, 1.0, 0.0, 0.0);
+    sit(world, h, horse);
 }
 
 /// Down on the horse's left, on the ground there (or the right if the left is blocked).
@@ -581,7 +677,10 @@ fn down_point(world: &World, horse: Entity, h: Entity) -> DVec3 {
             .is_some()
         });
         if !blocked {
-            let p = t.translation + (dir * 1.0 - fwd * 0.2).as_dvec3();
+            // Where the dismount clip lands the rider: `MOUNT_SIDE` (for the rider's size)
+            // beside the seat.
+            let seat = seat_of(world, horse).unwrap_or(t.translation);
+            let p = seat + (dir * MOUNT_SIDE * rider_scale(world, h)).as_dvec3();
             let y = ground_at(world, p, &skip).unwrap_or(t.translation.y);
             return DVec3::new(p.x, y, p.z);
         }
@@ -637,17 +736,18 @@ fn land(world: &mut World, h: Entity, feet: DVec3) {
     }
 }
 
-/// The rider's pose asked of the animation module: astride (`ride`, with `sit_edge` standing
-/// in), the gait 0..4 and the lean.
+/// The rider's pose asked of the animation module's riding layer: astride (`ride`), the gait
+/// 0..4 and the lean into the turn (−1 left to 1 right).
 fn seat_params(world: &mut World, h: Entity, on: f32, gait: f32, lean: f32) {
     if on > 0.0 && world.get::<AnimationParams>(h).is_none() {
         world.entity_mut(h).insert(AnimationParams::default());
     }
     if let Some(mut p) = world.get_mut::<AnimationParams>(h) {
-        p.set("ride", on);
-        p.set("sit_edge", on);
-        p.set("ride_gait", gait);
-        p.set("ride_turn", lean);
+        for (k, v) in [("ride", on), ("ride_gait", gait), ("ride_turn", lean)] {
+            if p.get(k) != v {
+                p.set(k, v);
+            }
+        }
     }
 }
 
@@ -765,14 +865,9 @@ fn ride(world: &mut World) {
         if let Some(mut mm) = world.get_mut::<Mounted>(h) {
             mm.down = Some((left, to));
         }
-        let seat = seat_of(world, m.horse).unwrap_or(to);
-        let s = 1.0 - left / DISMOUNT_S;
-        let arc = (s * PI).sin() * 0.25;
-        let p = seat.lerp(to + DVec3::Y * 0.95, f64::from(s)) + DVec3::Y * f64::from(arc);
-        if let Some(mut t) = world.get_mut::<Transform>(h) {
-            t.translation = p;
-        }
-        seat_params(world, h, 1.0 - s, 0.0, 0.0);
+        // On the seat till the clip has brought the rider down beside it.
+        seat_params(world, h, 0.0, 0.0, 0.0);
+        sit(world, h, m.horse);
         return;
     }
     // The rider moved by something else (a trip, a tour, a load): the horse goes with them.
@@ -843,10 +938,10 @@ fn ride(world: &mut World) {
     let k = 1.0 - (-dt / 0.25).exp();
     mm.shown_gait += (gait.index() as f32 - mm.shown_gait) * k;
     mm.lean += (lean - mm.lean) * k;
-    let (shown, lean_shown, up_s, from) = (mm.shown_gait, mm.lean, mm.up_s, mm.from);
+    let (shown, lean_shown) = (mm.shown_gait, mm.lean);
     world.entity_mut(h).insert(mm);
-    seat_params(world, h, (up_s / MOUNT_S).min(1.0), shown, lean_shown);
-    sit(world, h, m.horse, up_s, from);
+    seat_params(world, h, 1.0, shown, lean_shown);
+    sit(world, h, m.horse);
 }
 
 /// Moves the horse `dt` as `ask` says (or as it is going); returns how far it went, its gait
@@ -966,32 +1061,70 @@ fn drive(
     (moved, gait, lean)
 }
 
-/// The rider on the horse's seat: hips on it (as the rider's pose has them last frame), facing
-/// as the horse faces; while getting up, on the way there from `from`.
-fn sit(world: &mut World, h: Entity, horse: Entity, up_s: f32, from: DVec3) {
+/// The rider on the horse's seat, facing as the horse faces: the root `RIDE_HIPS` (for the
+/// rider's size) under the seat, as the riding layer wants it from the first frame of the
+/// mount to the last of the dismount (the clips carry the climb up and down).
+fn sit(world: &mut World, h: Entity, horse: Entity) {
     let Some(seat) = seat_of(world, horse) else {
         return;
     };
     let yaw = world.get::<Horse>(horse).map_or(0.0, |x| x.yaw);
     let face = Quat::from_rotation_y(yaw);
-    let hips = world
-        .get::<Animator>(h)
-        .and_then(|a| a.skeleton.index_of("hips").map(|i| a.model[i].t))
-        .unwrap_or(Vec3::new(0.0, 0.0, 0.0));
-    let on = seat - (face * hips).as_dvec3();
-    let s = (up_s / MOUNT_S).clamp(0.0, 1.0);
-    let p = if s < 1.0 {
-        let arc = (s * PI).sin() * 0.35;
-        from.lerp(on, f64::from(s * s * (3.0 - 2.0 * s))) + DVec3::Y * f64::from(arc)
-    } else {
-        on
-    };
+    let on = seat - (face * RIDE_HIPS * rider_scale(world, h)).as_dvec3();
     if let Some(mut m) = world.get_mut::<Mover>(h) {
         m.facing = ahead(yaw);
     }
     if let Some(mut t) = world.get_mut::<Transform>(h) {
-        t.translation = p;
+        t.translation = on;
         t.rotation = face;
+    }
+}
+
+/// Where a bone of `e`'s pose (as it stood last frame) is in the world, `off` in its frame.
+fn bone_at(world: &World, e: Entity, bone: &str, off: Vec3) -> Option<DVec3> {
+    let t = world.get::<Transform>(e)?;
+    let a = world.get::<Animator>(e)?;
+    let m = a.model.get(a.skeleton.index_of(bone)?)?;
+    Some(t.translation + (t.rotation * (m.transform_point(off) * t.scale)).as_dvec3())
+}
+
+/// The reins each frame (`Update`): from the bit's rings to the rider's fists once they are
+/// taken up in the mount, till the dismount starts; out of sight on a horse nobody rides
+/// (the bit's rings stay).
+fn reins(world: &mut World) {
+    let held: Option<(Entity, Entity)> = hero(world).and_then(|h| {
+        let m = world.get::<Mounted>(h)?;
+        (m.down.is_none() && m.up_s >= REINS_UP).then_some((h, m.horse))
+    });
+    let todo: Vec<(Entity, Entity, usize)> = world
+        .query::<(Entity, &Rein)>()
+        .iter(world)
+        .map(|(e, r)| (e, r.horse, r.side))
+        .collect();
+    for (e, horse, side) in todo {
+        let withers = world.get::<Horse>(horse).map_or(1.6, |x| x.def.withers);
+        let ends = held
+            .filter(|(_, ridden)| *ridden == horse)
+            .and_then(|(h, _)| {
+                let fist = bone_at(world, h, ["hand_l", "hand_r"][side], Vec3::ZERO)?;
+                let bit = bone_at(world, horse, "head", bit_offset(side, withers))?;
+                Some((fist, bit))
+            });
+        let Some(mut t) = world.get_mut::<Transform>(e) else {
+            continue;
+        };
+        match ends {
+            Some((a, b)) => {
+                let d = (b - a).as_vec3();
+                t.translation = (a + b) * 0.5;
+                t.rotation = Quat::from_rotation_arc(Vec3::Y, d.normalize_or(Vec3::Y));
+                t.scale = Vec3::new(0.016, d.length().max(0.01), 0.016);
+            }
+            None => {
+                t.translation = DVec3::new(0.0, -100.0, 0.0);
+                t.scale = Vec3::splat(0.01);
+            }
+        }
     }
 }
 
@@ -1360,11 +1493,7 @@ pub(crate) fn tour_up(world: &mut World, id: &str, feet: DVec3, dir: Vec3) -> Op
         x.speed = 0.0;
         x.coming = None;
     }
-    mount(world, h, horse);
-    if let Some(mut m) = world.get_mut::<Mounted>(h) {
-        m.up_s = MOUNT_S;
-    }
-    sit(world, h, horse, MOUNT_S, DVec3::ZERO);
+    get_up(world, h, horse, false);
     Some(horse)
 }
 
@@ -1403,6 +1532,7 @@ pub fn register(app: &mut App) {
             whistle,
             ride,
             idle,
+            reins,
             prompts,
             bags,
         )
@@ -1521,6 +1651,18 @@ mod tests {
         assert!(app.world.get::<Mounted>(h).is_some());
         assert!(app.world.get::<CharacterController>(h).is_none());
         assert!(app.world.get::<PlayerControlled>(h).is_none());
+        // On the seat from the mount's first frame, astride (the clip carries the climb): the
+        // root `RIDE_HIPS` under the seat.
+        let seat = seat_of(&app.world, cob).unwrap();
+        let root = app.world.get::<Transform>(h).unwrap().translation;
+        assert!(
+            (seat - root - RIDE_HIPS.as_dvec3()).length() < 1e-3,
+            "{seat} {root}"
+        );
+        assert_eq!(
+            app.world.get::<AnimationParams>(h).unwrap().get("ride"),
+            1.0
+        );
         let s = app.world.get::<Steeds>(h).unwrap();
         assert_eq!(s.riding.as_deref(), Some("bracken"));
         assert!(s.get("bracken").is_some_and(|b| b.lent));
@@ -1535,9 +1677,24 @@ mod tests {
         // Saddlebags while up.
         let extra = app.world.get::<horses::CarryExtra>(h).map(|c| c.kg);
         assert_eq!(extra, Some(60.0));
-        // Down again: on the ground beside him, the capsule and keys back.
+        // Down again: on the seat through the dismount clip, then on the ground at his left,
+        // `MOUNT_SIDE` from the seat, the capsule and keys back.
+        let seat = seat_of(&app.world, cob).unwrap();
         dismount(&mut app.world, h);
-        app.update_n(60);
+        app.update_n(20);
+        let root = app.world.get::<Transform>(h).unwrap().translation;
+        assert!((seat - root - RIDE_HIPS.as_dvec3()).length() < 0.05);
+        assert_eq!(
+            app.world.get::<AnimationParams>(h).unwrap().get("ride"),
+            0.0
+        );
+        app.update_n(40);
+        let feet = app.world.get::<Transform>(h).unwrap().translation;
+        let side = (feet.x - seat.x).hypot(feet.z - seat.z);
+        assert!((side - f64::from(MOUNT_SIDE)).abs() < 0.05, "{side}");
+        let fwd = app.world.get::<Transform>(cob).unwrap().rotation * Vec3::NEG_Z;
+        let left = Vec3::Y.cross(fwd).as_dvec3();
+        assert!((feet - seat).dot(left) > 0.4, "on his left");
         assert!(app.world.get::<Mounted>(h).is_none());
         assert!(app.world.get::<CharacterController>(h).is_some());
         assert!(app.world.get::<PlayerControlled>(h).is_some());
