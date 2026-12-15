@@ -74,6 +74,7 @@ pub mod pact_art;
 pub mod player;
 pub mod runtime;
 pub mod schools;
+pub mod sky;
 pub mod soft;
 pub mod space;
 pub mod spellbook;
@@ -102,6 +103,7 @@ pub use hits::{Mended, SpellHit};
 pub use light::{Deathly, Lightshy, SpellLight};
 pub use meet::SpellsMet;
 pub use schools::{Element, Mastery, Power, Status, Subclass};
+pub use sky::{Calling, Sky, SkyBolt, SkyTurned, Soaked};
 pub use status::Afflictions;
 
 /// System sets, in order inside the fixed step.
@@ -203,6 +205,7 @@ impl Plugin for MagicPlugin {
             .add_systems(
                 FixedUpdate,
                 (
+                    (sky::read_sky, sky::soak).chain(),
                     (
                         wards::hold_shields,
                         runtime::fly_missiles,
@@ -259,6 +262,7 @@ impl Plugin for MagicPlugin {
                     )
                         .chain(),
                     (light::spawn_lights, light::run_lights).chain(),
+                    sky::sky_works,
                 )
                     .chain()
                     .in_set(MagicSet::Carriers),
@@ -287,6 +291,7 @@ impl Plugin for MagicPlugin {
                     .in_set(MagicSet::Hits),
             )
             .add_systems(FixedUpdate, runtime::flush.in_set(MagicSet::Flush))
+            .add_systems(FixedUpdate, sky::ask_weather.after(MagicSet::Flush))
             .add_systems(
                 PostUpdate,
                 (
@@ -326,6 +331,7 @@ impl Plugin for MagicPlugin {
         bones::register(app);
         life::register(app);
         light::register(app);
+        sky::register(app);
         dragon::register(app);
         demo::build(app);
     }

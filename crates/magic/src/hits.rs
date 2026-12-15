@@ -163,6 +163,12 @@ pub fn apply_hits(
         Query<&crate::summon::Minion>,
         Query<(), With<crate::light::Deathly>>,
     ),
+    (sky, indoors, mut soaked, altars): (
+        Option<Res<crate::sky::Sky>>,
+        Option<Res<engine_world::Indoors>>,
+        Query<&mut crate::sky::Soaked>,
+        Query<&crate::crafter::Altar>,
+    ),
 ) {
     let list = std::mem::take(&mut queue_in.0);
     if list.is_empty() {
@@ -200,6 +206,15 @@ pub fn apply_hits(
             continue;
         }
         let creature = target.is_some_and(|t| creatures.contains(t));
+        // A weaving altar's crystal throws for show: its spell touches its own straw man and
+        // no other body (a dog that wanders into the steam is not scalded).
+        if let Some(t) = target
+            && let Some(a) = h.cast.caster.and_then(|c| altars.get(c).ok())
+            && a.dummy != Some(t)
+            && (creature || vitals.contains(t))
+        {
+            continue;
+        }
         let (t_pos, t_caster, t_body, combustible, character, t_faction) = target
             .and_then(|t| info.get(t).ok())
             .map(|(g, c, b, comb, ch, f)| (g.map(|g| g.translation()), c, b, comb, ch, f))
@@ -268,6 +283,11 @@ pub fn apply_hits(
                     reaction = Some(r);
                 }
                 for &(s, n) in &p.statuses {
+                    // The soaked do not catch fire, and freeze fast (sky.rs).
+                    let n = crate::sky::stacks(soaked.get(t).ok(), s, n);
+                    if n <= 0.0 {
+                        continue;
+                    }
                     if let Some(c) = aff.add(
                         s,
                         n * scale.max(0.5),
@@ -493,6 +513,29 @@ pub fn apply_hits(
 
         // ---- damage
         let mut damage = base_damage * mult;
+        // The weather leans on the element, the soaked take storm hard and fire lightly, and
+        // under a storm the sky may answer a storm blow with a bolt of its own (sky.rs).
+        if let Some(t) = target
+            && touches_life
+            && damage > 0.0
+            && let Some(el) = spell.element()
+        {
+            let mut wet = soaked.get_mut(t).ok();
+            damage *= crate::sky::weigh(
+                sky.as_deref(),
+                indoors.as_deref(),
+                wet.as_deref_mut(),
+                el,
+                h.point,
+            );
+            if el == Element::Storm && creature && !h.cast.reaction {
+                queue.sky.push(crate::sky::NewSky::Struck {
+                    cast: h.cast.clone(),
+                    body: t,
+                    at: h.point,
+                });
+            }
+        }
         if let Some(t) = target
             && touches_life
             && damage > 0.0

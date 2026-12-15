@@ -185,7 +185,11 @@ pub fn register(app: &mut App) {
             let mut c = world
                 .get_mut::<MagicCaster>(e)
                 .ok_or("That entity can't cast (no MagicCaster).")?;
-            c.grimoire.push(KnownSpell { design, growth });
+            c.grimoire.push(KnownSpell {
+                design,
+                growth,
+                woven: false,
+            });
             let slot = c.grimoire.len() - 1;
             if select {
                 c.selected = slot;

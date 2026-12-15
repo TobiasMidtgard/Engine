@@ -572,6 +572,7 @@ fn lanes(program: Program, cycle: u64) -> Vec<Lane> {
                     known: Some(KnownSpell {
                         design: d(&["fire"], CastType::Bolt).named("Fire bolt"),
                         growth: Some(Growth::Volley),
+                        woven: false,
                     }),
                     casts: vec![Cast {
                         at: 0.0,
@@ -1148,6 +1149,7 @@ pub fn spawn_fallen(commands: &mut Commands, origin: DVec3) -> Entity {
             grimoire: vec![KnownSpell {
                 design: d(&["fire"], CastType::Bolt).named("Fire bolt"),
                 growth: None,
+                woven: false,
             }],
             ..MagicCaster::new(34.0, Mastery::Adept)
         },

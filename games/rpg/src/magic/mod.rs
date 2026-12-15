@@ -30,16 +30,34 @@
 //! Those who cast back ([`foes`], round 21): a robber hexer is NPC AI's body with a caster
 //! weapon; its windup gathers a spell of magic's, its guard raises a ward.
 //!
+//! Spells of the hero's own (round 23): at a ring of weaving stones ([`stones`]) the engine's
+//! Spellcrafter opens in the game's look ([`weave`]), weaving only effects the hero has
+//! learnt; the Spells page ([`page`], P) lists common spells and weavings, sets keys and
+//! forgets a weaving.
+//!
+//! The rules' titles ([`deeds`]): wounds healed, lightning called in a storm, the dead raised
+//! and spills lived through are counted, and a Lightbringer's, a Stormcaller's and a
+//! Spill-walker's powers honoured.
+//!
 //! `game.spells {}` says what the hero knows; `game.learn {effects}` teaches (quests);
 //! `game.cast {slot | spell, at}` casts for a script or a film. `--spells <dir>` films an
-//! evening in the farm yard with the pack at the fold ([`film`]).
+//! evening in the farm yard with the pack at the fold ([`film`]); `--spells-dark` the night
+//! shots ([`dark`]); `--spells-weave` a spell woven at the stones ([`weave_film`]);
+//! `--spells-preview` the weave screen and the Spells page alone, in seconds ([`preview`]).
 
 pub mod bar;
 pub mod dark;
+pub mod deeds;
 pub mod film;
 pub mod foes;
 pub mod gesture;
 pub mod light;
+pub mod page;
+pub mod preview;
+pub mod sky;
+pub mod stones;
+pub mod weave;
+pub mod weave_film;
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
@@ -396,6 +414,9 @@ pub fn mend(world: &mut World, mut cursor: Local<MessageCursor<Mended>>) {
     let Some(mut messages) = world.remove_resource::<Messages<Mended>>() else {
         return;
     };
+    // A Lightbringer's heals give more (the rules' titles, `deeds`).
+    let h = hero(world);
+    let heal_scale = h.map_or(1.0, |h| deeds::scale(world, h, "heal_scale"));
     let mut given: Vec<(Mended, f32)> = Vec::new();
     for m in cursor.read(&messages) {
         if m.given > 0.0 || m.offered <= 0.0 {
@@ -407,7 +428,12 @@ pub fn mend(world: &mut World, mut cursor: Local<MessageCursor<Mended>>) {
         if v.down {
             continue;
         }
-        let gave = m.offered.min((v.max_health - v.health).max(0.0));
+        let offered = if h.is_some() && m.caster == h {
+            m.offered * heal_scale
+        } else {
+            m.offered
+        };
+        let gave = offered.min((v.max_health - v.health).max(0.0));
         if gave > 0.0 {
             v.health += gave;
             given.push((*m, gave));
@@ -457,6 +483,7 @@ pub fn learnt_toasts(world: &mut World, mut cursor: Local<MessageCursor<SpellLea
     if *world.resource::<Phase>() != Phase::Play
         || world.contains_resource::<film::SpellFilm>()
         || world.contains_resource::<dark::DarkFilm>()
+        || world.contains_resource::<weave_film::WeaveFilm>()
     {
         return;
     }
@@ -479,26 +506,56 @@ pub fn learnt_toasts(world: &mut World, mut cursor: Local<MessageCursor<SpellLea
     }
 }
 
-/// No casting from the keys while a menu is open, in a talk, down, or before play (`Update`,
-/// after magic has read the keys).
-pub fn quiet_in_menus(world: &mut World) {
+/// Seconds before the hero is told again that a beast's shape casts nothing.
+const SAY_NO_CASTING_SECS: f64 = 12.0;
+
+/// No casting from the keys while a menu is open, in a talk, down, or before play, nor in a
+/// shape that cannot cast (a werebeast's: the rules' `no_casting` power) (`Update`, after
+/// magic has read the keys). `said`: when the hero was last told so.
+pub fn quiet_in_menus(world: &mut World, mut said: Local<Option<f64>>) {
     let Some(h) = hero(world) else { return };
     if world.get::<ScriptedInput>(h).is_some() {
         return;
     }
-    let quiet = *world.resource::<Phase>() != Phase::Play
+    let playing = *world.resource::<Phase>() == Phase::Play;
+    let beast = engine_rpg::afflictions::has_power(world, h, deeds::NO_CASTING);
+    let quiet = !playing
+        || beast
         || crate::flow::menu_open(world)
         || crate::down::hero_down(world)
         || crate::travel::on_the_road(world);
-    if quiet
-        && let Some(mut input) = world.get_mut::<CastInput>(h)
-        && *input != CastInput::default()
+    if !quiet {
+        return;
+    }
+    let Some(mut input) = world.get_mut::<CastInput>(h) else {
+        return;
+    };
+    if *input == CastInput::default() {
+        return;
+    }
+    let pressed = input.down.iter().any(|d| *d);
+    *input = CastInput {
+        // What is held is let go without casting.
+        cancel: true,
+        ..Default::default()
+    };
+    // A spell key in the beast's shape: say why nothing came.
+    let now = world.resource::<Time>().elapsed_secs_f64();
+    if beast
+        && pressed
+        && playing
+        && !crate::flow::menu_open(world)
+        && said.is_none_or(|t| now - t > SAY_NO_CASTING_SECS)
     {
-        *input = CastInput {
-            // What is held is let go without casting.
-            cancel: true,
-            ..Default::default()
-        };
+        *said = Some(now);
+        toast::notify(
+            world,
+            ToastKind::Warn,
+            "spellbook",
+            "No spells in this shape",
+            "A beast's throat cannot speak them",
+            3.0,
+        );
     }
 }
 
@@ -614,12 +671,19 @@ pub fn register(app: &mut App) {
         },
     );
     light::register(app);
+    deeds::register(app);
+    sky::register(app);
+    stones::register(app);
+    weave::register(app);
+    page::register(app);
     film::register(app);
     dark::register(app);
     if let Some(dir) = film::asked() {
         film::install(app, dir);
     } else if let Some(dir) = dark::asked() {
         dark::install(app, dir);
+    } else if let Some(dir) = weave_film::asked() {
+        weave_film::install(app, dir);
     }
 }
 
@@ -1021,6 +1085,269 @@ mod tests {
         assert!(spent > 4.0, "the spark cost {spent}");
         let now = skill(&app, h, "evocation");
         assert!(now > before, "{before:?} -> {now:?}");
+    }
+
+    /// Played: a quarry hauler who has learnt frost steps up to a ring of weaving stones.
+    /// The table opens the Spellcrafter as the game's own screen; its buttons weave frost
+    /// into fire and learn it; the weaving is theirs, teaches Evocation once, and lands on
+    /// the key asked for. A blow ends the weaving.
+    #[test]
+    fn a_hauler_weaves_steam_at_the_stones_and_a_blow_ends_the_weaving() {
+        use engine_magic::crafter::{self, Crafter};
+        let (mut app, h) = game("quarry_hauler");
+        app.add_plugins((engine::input::InputPlugin, engine_ui::UiPlugin));
+        app.init_resource::<crate::view::View>()
+            .init_resource::<crate::flow::MenuPause>()
+            .init_resource::<Heard>()
+            .add_systems(Last, hear);
+        weave::setup(&mut app);
+        let table = stones::raise(&mut app.world, DVec3::new(0.0, 0.0, -1.8), 0.0);
+        app.world
+            .get_mut::<SpellsKnown>(h)
+            .unwrap()
+            .learn(["frost"]);
+        run(&mut app, 0.2);
+        let before = spells(&app, h).len();
+        app.world.write_message(engine::world::interact::Interact {
+            actor: h,
+            target: table,
+            from: DVec3::ZERO,
+        });
+        run(&mut app, 0.2);
+        assert!(app.world.resource::<Crafter>().open, "the table opens it");
+        assert!(
+            engine_ui::screens::find_screen(&mut app.world, weave::SCREEN).is_some(),
+            "drawn as the game's screen"
+        );
+        assert!(
+            engine_ui::screens::find_screen(&mut app.world, crafter::SCREEN).is_none(),
+            "and not as the engine's"
+        );
+        assert!(weave::alone(&mut app.world));
+        // The screen's own buttons, pressed as the mouse would.
+        for id in ["craft_effect_frost", "craft_learn", "craft_key_6"] {
+            call_api(&mut app.world, "ui.click", json!({"id": id}))
+                .unwrap_or_else(|e| panic!("{id}: {e}"));
+            run(&mut app, 0.1);
+        }
+        let caster = app.world.get::<MagicCaster>(h).unwrap().clone();
+        assert_eq!(caster.grimoire.len(), before + 1);
+        let g = app.world.get::<SpellBar>(h).unwrap().slots[5].expect("on key 6");
+        assert_eq!(caster.grimoire[g].design.name, "Steam bolt");
+        assert!(caster.grimoire[g].woven);
+        let taught: Vec<&SkillUse> = app
+            .world
+            .resource::<Heard>()
+            .uses
+            .iter()
+            .filter(|u| u.subject.as_deref() == Some("weave:Steam bolt"))
+            .collect();
+        assert_eq!(taught.len(), 1, "a first weaving teaches once");
+        assert_eq!(taught[0].skill, "evocation");
+        // Storm is not learnt: its button is there, dimmed, and pressing it is refused.
+        call_api(
+            &mut app.world,
+            "ui.click",
+            json!({"id": "craft_step_effects"}),
+        )
+        .unwrap();
+        run(&mut app, 0.1);
+        call_api(
+            &mut app.world,
+            "ui.click",
+            json!({"id": "craft_effect_storm"}),
+        )
+        .unwrap();
+        run(&mut app, 0.1);
+        let note = app.world.resource::<Crafter>().note.clone().unwrap();
+        assert!(
+            !note.ok && note.text.contains("not learnt"),
+            "{}",
+            note.text
+        );
+        // A blow: no one weaves with a wolf at their leg.
+        app.world.write_message(engine::world::DamageEvent {
+            target: h,
+            amount: 4.0,
+            kind: engine::world::DamageKind::Slash,
+            point: DVec3::ZERO,
+            impulse: Vec3::ZERO,
+            source: None,
+        });
+        run(&mut app, 0.2);
+        assert!(!app.world.resource::<Crafter>().open, "a blow ends it");
+        assert!(!weave::alone(&mut app.world));
+    }
+
+    /// Played: a hostel child's Mend counts a wound healed for the rules' titles, and once
+    /// they are a Lightbringer the same heal gives a fifth more.
+    #[test]
+    fn a_heal_counts_a_wound_and_a_lightbringers_heal_gives_more() {
+        use engine_rpg::titles::{self, Deeds, Titles};
+        #[derive(Resource, Default)]
+        struct Given(f32);
+        fn given(mut g: ResMut<Given>, mut m: MessageReader<Mended>) {
+            g.0 += m.read().map(|m| m.given).sum::<f32>();
+        }
+        let (mut app, h) = game("hostel_child");
+        app.init_resource::<Given>()
+            .add_systems(Update, deeds::count_deeds.after(mend))
+            .add_systems(Last, given);
+        app.world.get_mut::<MagicCaster>(h).unwrap().steady = true;
+        let heal = |app: &mut App| {
+            {
+                let mut v = app.world.get_mut::<Vitals>(h).unwrap();
+                v.health = v.max_health * 0.2;
+                v.mana = v.max_mana;
+            }
+            app.world.resource_mut::<Given>().0 = 0.0;
+            cast(app, h, "Mend", Aim::Direction(Vec3::NEG_Z));
+            run(app, 3.0);
+            app.world.resource::<Given>().0
+        };
+        let plain = heal(&mut app);
+        assert!(plain > 3.0, "{plain}");
+        let wounds = app
+            .world
+            .get::<Deeds>(h)
+            .map_or(0.0, |d| d.get("wounds_healed"));
+        assert!(wounds >= 1.0, "a wound healed is counted: {wounds}");
+        assert_eq!(titles::grant(&mut app.world, h, "lightbringer"), Ok(true));
+        assert!(app.world.get::<Titles>(h).unwrap().wears("lightbringer"));
+        assert_eq!(deeds::scale(&app.world, h, "heal_scale"), 1.2);
+        let more = heal(&mut app);
+        assert!(
+            (more / plain - 1.2).abs() < 0.02,
+            "a fifth more: {plain} then {more}"
+        );
+    }
+
+    /// Played: rain soaks a wolf that stands out in it. A hauler's Jolt then does half as
+    /// much again to it as to a dry one, and their Spark a good deal less (the rain takes a
+    /// fifth of any fire, the wet body most of the rest) and cannot set it alight.
+    #[test]
+    fn rain_soaks_a_wolf_and_it_takes_a_jolt_hard_and_a_spark_lightly() {
+        use engine::world::animation::{BonePose, SkeletonPose};
+        use engine::world::{PrecipitationKind, WeatherState};
+        use engine_magic::{Afflictions, Soaked, Status};
+        let (mut app, h) = game("quarry_hauler");
+        app.init_resource::<Heard>().add_systems(Last, hear);
+        call_api(
+            &mut app.world,
+            "magic.learn",
+            json!({"caster": h.to_bits(), "effects": ["storm"]}),
+        )
+        .unwrap();
+        app.world.get_mut::<MagicCaster>(h).unwrap().steady = true;
+        let bone = |z: f32| BonePose {
+            translation: Vec3::new(0.0, 0.6, z),
+            ..Default::default()
+        };
+        // Four wolves in a row before the hero, one for each blow (a second element on the
+        // same body would react with the first).
+        let wolves: Vec<Entity> = [-4.5, -1.5, 1.5, 4.5]
+            .into_iter()
+            .map(|x: f64| {
+                app.world
+                    .spawn((
+                        Name::new("Wolf"),
+                        Transform::from_translation(DVec3::new(x, 0.0, -8.0)),
+                        engine_npc::NpcVitals {
+                            health: 400.0,
+                            max_health: 400.0,
+                            ..Default::default()
+                        },
+                        SkeletonPose {
+                            names: vec![
+                                "hips".to_string(),
+                                "chest".to_string(),
+                                "head".to_string(),
+                            ]
+                            .into(),
+                            parents: vec![None, Some(0), Some(1)].into(),
+                            bones: vec![bone(0.4), bone(-0.2), bone(-0.6)],
+                        },
+                    ))
+                    .id()
+            })
+            .collect();
+        run(&mut app, 0.1);
+        let blow = |app: &mut App, spell: &str, wolf: Entity| -> f32 {
+            app.world.resource_mut::<Heard>().hurts.clear();
+            {
+                let mut v = app.world.get_mut::<Vitals>(h).unwrap();
+                v.mana = v.max_mana;
+            }
+            cast(app, h, spell, Aim::Entity(wolf));
+            run(app, 2.5);
+            app.world
+                .resource::<Heard>()
+                .hurts
+                .iter()
+                .filter(|d| d.target == wolf && d.source == Some(h))
+                .map(|d| d.amount)
+                .next()
+                .unwrap_or(0.0)
+        };
+        let dry_jolt = blow(&mut app, "Jolt", wolves[0]);
+        let dry_spark = blow(&mut app, "Spark", wolves[1]);
+        assert!(dry_jolt > 1.0 && dry_spark > 1.0, "{dry_jolt} {dry_spark}");
+        assert!(app.world.get::<Soaked>(wolves[2]).is_none());
+        // It rains: no storm, a steady ten millimetres an hour.
+        app.insert_resource(WeatherState {
+            precipitation_mm_h: 10.0,
+            precipitation_kind: PrecipitationKind::Rain,
+            ..WeatherState::default()
+        });
+        run(&mut app, 4.0);
+        for w in &wolves {
+            assert!(
+                app.world.get::<Soaked>(*w).is_some_and(|s| s.soaked()),
+                "the wolf is not soaked"
+            );
+        }
+        let wet_jolt = blow(&mut app, "Jolt", wolves[2]);
+        let wet_spark = blow(&mut app, "Spark", wolves[3]);
+        assert!(
+            (wet_jolt / dry_jolt - 1.5).abs() < 0.05,
+            "half as much again: {dry_jolt} then {wet_jolt}"
+        );
+        assert!(
+            (wet_spark / dry_spark - 0.48).abs() < 0.05,
+            "under half: {dry_spark} then {wet_spark}"
+        );
+        let burning = |app: &App, w: Entity| {
+            app.world
+                .get::<Afflictions>(w)
+                .is_some_and(|a| a.has(Status::Burning))
+        };
+        assert!(!burning(&app, wolves[3]), "a soaked wolf caught fire");
+        // The fire dried it a little; the rain has it soaked again in a moment.
+        run(&mut app, 2.0);
+        assert!(app.world.get::<Soaked>(wolves[3]).unwrap().soaked());
+    }
+
+    /// Played: a Valley hand, who knows no magic, is turned away at the stones.
+    #[test]
+    fn the_stones_are_silent_for_someone_who_knows_no_magic() {
+        use engine_magic::crafter::Crafter;
+        let (mut app, h) = game("valley_hand");
+        app.add_plugins((engine::input::InputPlugin, engine_ui::UiPlugin));
+        app.init_resource::<crate::view::View>()
+            .init_resource::<crate::flow::MenuPause>();
+        weave::setup(&mut app);
+        let table = stones::raise(&mut app.world, DVec3::new(0.0, 0.0, -1.8), 0.0);
+        run(&mut app, 0.1);
+        app.world.write_message(engine::world::interact::Interact {
+            actor: h,
+            target: table,
+            from: DVec3::ZERO,
+        });
+        run(&mut app, 0.2);
+        let c = app.world.resource::<Crafter>();
+        assert!(!c.open);
+        assert_eq!(c.turned_away, None, "said, and cleared");
+        assert!(engine_ui::screens::find_screen(&mut app.world, weave::SCREEN).is_none());
     }
 
     /// Played: a robber hexer led by NPC AI's own brain sees the hero, gathers a spell for as

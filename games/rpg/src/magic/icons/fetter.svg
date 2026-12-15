@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="64"><stop offset="0" stop-color="#fff0c8"/><stop offset="0.45" stop-color="#ecd29a"/><stop offset="1" stop-color="#c29d5e"/></linearGradient>
+</defs>
+<path d="M2.6 31 A17 17 0 1 0 36.6 31 A17 17 0 1 0 2.6 31 Z M8.6 31 A11 11 0 1 0 30.6 31 A11 11 0 1 0 8.6 31 Z" fill="url(#g)" fill-rule="evenodd"/><path d="M15.6 10 H23.6 V18.6 H15.6 Z" fill="url(#g)"/><path d="M17.7 48 A1.9 1.9 0 1 0 21.5 48 A1.9 1.9 0 1 0 17.7 48 Z" fill="#1a1408" stroke-opacity="0.62" fill-opacity="0.62"/><path d="M33 31 A9.6 7 0 1 0 52.2 31 A9.6 7 0 1 0 33 31 Z M36.4 31 A6.2 3.6 0 1 0 48.8 31 A6.2 3.6 0 1 0 36.4 31 Z" fill="url(#g)" fill-rule="evenodd"/><path d="M48 31 H55" fill="none" stroke="url(#g)" stroke-width="5.2" stroke-linecap="round"/><path d="M47.6 31 A7.8 7 0 1 0 63.2 31 A7.8 7 0 1 0 47.6 31 Z M51 31 A4.4 3.6 0 1 0 59.8 31 A4.4 3.6 0 1 0 51 31 Z" fill="url(#g)" fill-rule="evenodd"/><path d="M52 44 L46 56 M58 43.6 L58.6 53" fill="none" stroke="url(#g)" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

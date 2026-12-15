@@ -19,6 +19,14 @@
 //!   [`PREVIEW_EVERY`] s, free, at the weaver's level and mastery, so a change shows in the
 //!   world a moment later. No other game in the round's research previews a spell in the world
 //!   while it is built.
+//! * In a game (round 23, engine-design/magic/round-23-plan.md) a weaver who keeps what they
+//!   have learnt ([`SpellsKnown`]) weaves from those effects only, whatever their rank: what
+//!   they know is the gate, the budget the limit. A game with a look of its own draws the
+//!   screen itself ([`Crafter::host`]) from this state; its buttons send the same actions.
+//!   What a weaver wove is theirs ([`KnownSpell::woven`]): [`forget`] takes
+//!   one out again, and [`Crafter::most_woven`] caps how many they keep.
+
+use std::collections::BTreeSet;
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
@@ -31,9 +39,10 @@ use crate::caster::{Aim, CastRequest, KnownSpell, MagicCaster, SpellChoice, Vita
 use crate::combine::weave;
 use crate::compile::Spell;
 use crate::design::{CastType, Modifier, SpellDesign};
-use crate::effects::{EFFECTS, EffectKind, effect};
+use crate::effects::{EFFECTS, EffectDef, EffectKind, effect};
 use crate::player::{HudBar, SLOTS, SpellBar};
 use crate::schools::{Mastery, Subclass};
+use crate::spellbook::SpellsKnown;
 use crate::summon::{MinionKind, kind_of};
 
 /// The UI screen's key.
@@ -129,6 +138,19 @@ pub struct Crafter {
     pub seq: u64,
     /// The layout on screen now.
     pub shown: Option<Value>,
+    /// The effects the weaver has learnt, where a game keeps that ([`SpellsKnown`]): only
+    /// these are offered and taken, whatever the weaver's rank in their subclass. `None`:
+    /// every effect of an open subclass (the hall).
+    pub known: Option<BTreeSet<String>>,
+    /// A game draws the screen itself, in its own look, as the UI screen of this key: nothing
+    /// goes through `ui.show`. Its buttons send the same `magic.craft.*` actions, and when
+    /// that screen closes so does the crafter. Kept over open and close.
+    pub host: Option<String>,
+    /// The most woven spells a weaver keeps (0: any number). Kept over open and close.
+    pub most_woven: usize,
+    /// A weaver who keeps what they have learnt and has learnt no effect yet came to an altar:
+    /// there is nothing to weave from, so it stayed shut. The game says so and clears this.
+    pub turned_away: Option<Entity>,
 }
 
 /// An altar that opens the Spellcrafter. Put it with an `Interactable` (the verb is the
@@ -452,6 +474,109 @@ pub fn starting_design(caster: &MagicCaster) -> SpellDesign {
     SpellDesign::new(&[first], CastType::Bolt)
 }
 
+/// What the screen starts with for a weaver who weaves from what they have learnt: the known
+/// effect of the subclass they are best in (the first of the table among equals), as a bolt,
+/// or as the first cast type that effect can take. With nothing known, [`starting_design`].
+pub fn first_design(caster: &MagicCaster, known: Option<&BTreeSet<String>>) -> SpellDesign {
+    let Some(known) = known else {
+        return starting_design(caster);
+    };
+    let mut best: Option<&EffectDef> = None;
+    for e in EFFECTS.iter().filter(|e| known.contains(e.key)) {
+        if best.is_none_or(|b| caster.mastery(e.subclass) > caster.mastery(b.subclass)) {
+            best = Some(e);
+        }
+    }
+    let Some(e) = best else {
+        return starting_design(caster);
+    };
+    std::iter::once(CastType::Bolt)
+        .chain(cast_types())
+        .map(|cast| SpellDesign::new(&[e.key], cast))
+        .find(|d| caster.compile(d, 0.0).is_ok())
+        .unwrap_or_else(|| SpellDesign::new(&[e.key], CastType::Bolt))
+}
+
+/// Whether the weaver may weave `def` in: learnt, where a game keeps what is learnt; of an
+/// open subclass otherwise.
+pub fn may_weave(def: &EffectDef, caster: &MagicCaster, known: Option<&BTreeSet<String>>) -> bool {
+    match known {
+        Some(k) => k.contains(def.key),
+        None => open_subclasses(caster).contains(&def.subclass),
+    }
+}
+
+/// The effects on the screen, by subclass: each with whether the weaver may weave it in. A
+/// weaver who weaves from what they have learnt sees every subclass they know an effect of or
+/// have a rank in, the effects still to learn locked; the hall shows its open subclasses.
+pub fn offered(
+    caster: &MagicCaster,
+    known: Option<&BTreeSet<String>>,
+) -> Vec<(Subclass, Vec<(&'static EffectDef, bool)>)> {
+    let open = open_subclasses(caster);
+    Subclass::ALL
+        .into_iter()
+        .filter(|s| match known {
+            Some(k) => {
+                caster.mastery(*s) >= Mastery::Apprentice
+                    || EFFECTS
+                        .iter()
+                        .any(|e| e.subclass == *s && k.contains(e.key))
+            }
+            None => open.contains(s),
+        })
+        .map(|s| {
+            let effects = EFFECTS
+                .iter()
+                .filter(|e| e.subclass == s)
+                .map(|e| (e, known.is_none_or(|k| k.contains(e.key))))
+                .collect();
+            (s, effects)
+        })
+        .collect()
+}
+
+/// How many spells of their own weaving a caster keeps.
+pub fn woven(caster: &MagicCaster) -> usize {
+    caster.grimoire.iter().filter(|k| k.woven).count()
+}
+
+/// Forget a woven spell: out of the grimoire, off its keys, and the keys of the spells after
+/// it re-pointed. Common spells stay. Returns the name it had.
+pub fn forget(
+    caster: &mut MagicCaster,
+    bar: Option<&mut SpellBar>,
+    index: usize,
+) -> Result<String, String> {
+    let Some(k) = caster.grimoire.get(index) else {
+        return Err("No such spell.".into());
+    };
+    if !k.woven {
+        return Err(format!(
+            "{} is no weaving of yours: it can't be forgotten.",
+            k.design.name
+        ));
+    }
+    let name = caster.grimoire.remove(index).design.name;
+    if let Some(bar) = bar {
+        for (i, slot) in bar.slots.iter_mut().enumerate() {
+            match *slot {
+                Some(g) if g == index => {
+                    *slot = None;
+                    if let Some(cd) = bar.cooldown.get_mut(i) {
+                        *cd = 0.0;
+                    }
+                }
+                Some(g) if g > index => *slot = Some(g - 1),
+                _ => {}
+            }
+        }
+        bar.held = None;
+        bar.buffered = None;
+    }
+    Ok(name)
+}
+
 /// "an Expert", "a Master".
 pub fn with_article(m: Mastery) -> String {
     let name = m.name();
@@ -659,6 +784,15 @@ fn is_dark(effects: &[String]) -> bool {
 /// Learn the design into the caster's grimoire (once: the same parts again are the same
 /// spell), named from its weave. Returns the grimoire index.
 pub fn learn(design: &SpellDesign, caster: &mut MagicCaster) -> Result<usize, String> {
+    learn_within(design, caster, 0)
+}
+
+/// [`learn`], keeping at most `most` woven spells (0: any number).
+pub fn learn_within(
+    design: &SpellDesign,
+    caster: &mut MagicCaster,
+    most: usize,
+) -> Result<usize, String> {
     let spell = caster.compile(design, 0.0).map_err(|e| e.to_string())?;
     if let Some(i) = caster
         .grimoire
@@ -666,6 +800,11 @@ pub fn learn(design: &SpellDesign, caster: &mut MagicCaster) -> Result<usize, St
         .position(|k| same_parts(&k.design, design))
     {
         return Ok(i);
+    }
+    if most > 0 && woven(caster) >= most {
+        return Err(format!(
+            "You keep {most} woven spells and have {most}: forget one to make room."
+        ));
     }
     let base = auto_name(design, Some(&spell));
     let mut name = base.clone();
@@ -679,6 +818,7 @@ pub fn learn(design: &SpellDesign, caster: &mut MagicCaster) -> Result<usize, St
     caster.grimoire.push(KnownSpell {
         design: d,
         growth: None,
+        woven: true,
     });
     Ok(caster.grimoire.len() - 1)
 }
@@ -708,7 +848,7 @@ pub fn apply(
             }
         }
         "clear" => {
-            let d = starting_design(caster);
+            let d = first_design(caster, c.known.as_ref());
             c.change(caster, d, "Starting over");
             c.step = Step::Effects;
         }
@@ -729,11 +869,16 @@ pub fn apply(
                 next.effects.remove(i);
                 c.change(caster, next, def.name);
             } else {
-                if !open_subclasses(caster).contains(&def.subclass) {
-                    c.refuse(
-                        format!("{} needs Apprentice in {}.", def.name, def.subclass.name()),
-                        None,
-                    );
+                if !may_weave(def, caster, c.known.as_ref()) {
+                    let why = if c.known.is_some() {
+                        format!(
+                            "You have not learnt {}. Effects are learnt from teachers and books.",
+                            def.name
+                        )
+                    } else {
+                        format!("{} needs Apprentice in {}.", def.name, def.subclass.name())
+                    };
+                    c.refuse(why, None);
                     return false;
                 }
                 if next.effects.len() >= MAX_EFFECTS {
@@ -828,7 +973,7 @@ pub fn apply(
             *m = with_count(*m, n2);
             c.change(caster, next, &format!("{} {n2}", p.default.name()));
         }
-        "learn" => match learn(&c.design, caster) {
+        "learn" => match learn_within(&c.design, caster, c.most_woven) {
             Ok(i) => {
                 c.learned = Some(i);
                 c.done(format!(
@@ -848,7 +993,7 @@ pub fn apply(
                 c.refuse("No spell bar to put it on.".into(), None);
                 return false;
             };
-            match learn(&c.design, caster) {
+            match learn_within(&c.design, caster, c.most_woven) {
                 Ok(i) => {
                     c.learned = Some(i);
                     if bar.slots.len() < SLOTS {
@@ -863,6 +1008,23 @@ pub fn apply(
                         caster.grimoire[i].design.name,
                         slot + 1
                     ));
+                }
+                Err(e) => c.refuse(e, None),
+            }
+        }
+        "forget" => {
+            let Some(i) = arg.parse::<usize>().ok() else {
+                c.refuse("Forget which? Give its place in the grimoire.".into(), None);
+                return false;
+            };
+            match forget(caster, bar, i) {
+                Ok(name) => {
+                    c.learned = match c.learned {
+                        Some(l) if l == i => None,
+                        Some(l) if l > i => Some(l - 1),
+                        l => l,
+                    };
+                    c.done(format!("{name} is forgotten."));
                 }
                 Err(e) => c.refuse(e, None),
             }
@@ -1005,21 +1167,19 @@ fn recipe(c: &Crafter) -> Value {
 }
 
 fn effects_picker(c: &Crafter, caster: &MagicCaster) -> Value {
-    let open = open_subclasses(caster);
-    let groups: Vec<Value> = open
+    let groups: Vec<Value> = offered(caster, c.known.as_ref())
         .iter()
-        .map(|s| {
-            let buttons: Vec<Value> = EFFECTS
+        .map(|(s, effects)| {
+            let buttons: Vec<Value> = effects
                 .iter()
-                .filter(|e| e.subclass == *s)
-                .map(|e| {
+                .map(|(e, open)| {
                     let on = c.design.effects.iter().any(|k| k == e.key);
-                    button(
-                        &format!("effect:{}", e.key),
-                        e.name,
-                        on,
-                        json!({"tooltip": {"title": e.name, "text": e.description}}),
-                    )
+                    let mut extra = json!({"tooltip": {"title": e.name, "text": e.description}});
+                    if !open {
+                        // Still to learn.
+                        extra["style"] = json!({"opacity": 0.4});
+                    }
+                    button(&format!("effect:{}", e.key), e.name, on, extra)
                 })
                 .collect();
             json!({"class": "col", "style": {"gap": 5}, "children": [
@@ -1399,10 +1559,19 @@ fn open(world: &mut World, c: &mut Crafter, weaver: Entity, altar: Option<Entity
     let Some(caster) = world.get::<MagicCaster>(weaver) else {
         return;
     };
+    let known = world.get::<SpellsKnown>(weaver).map(|k| k.effects.clone());
+    if known
+        .as_ref()
+        .is_some_and(|k| !EFFECTS.iter().any(|e| k.contains(e.key)))
+    {
+        c.turned_away = Some(weaver);
+        return;
+    }
     c.open = true;
     c.weaver = Some(weaver);
     c.altar = altar.filter(|a| world.get::<Altar>(*a).is_some());
-    c.design = starting_design(caster);
+    c.known = known;
+    c.design = first_design(caster, c.known.as_ref());
     c.step = Step::Effects;
     c.note = None;
     c.refused = None;
@@ -1418,7 +1587,7 @@ fn open(world: &mut World, c: &mut Crafter, weaver: Entity, altar: Option<Entity
 }
 
 fn close(world: &mut World, c: &mut Crafter) {
-    if c.shown.take().is_some() {
+    if c.shown.take().is_some() && c.host.is_none() {
         let _ = call(world, "ui.hide", json!({"screen": SCREEN}));
     }
     c.open = false;
@@ -1515,7 +1684,8 @@ fn tick_open(world: &mut World, c: &mut Crafter) {
                     }
                 }
                 Some("screen_closed")
-                    if e.get("screen").and_then(Value::as_str) == Some(SCREEN) =>
+                    if e.get("screen").and_then(Value::as_str)
+                        == Some(c.host.as_deref().unwrap_or(SCREEN)) =>
                 {
                     c.shown = None;
                     close(world, c);
@@ -1529,6 +1699,14 @@ fn tick_open(world: &mut World, c: &mut Crafter) {
     let Some(caster) = world.get::<MagicCaster>(w) else {
         return;
     };
+    if c.host.is_some() {
+        // The host draws it; `shown` only says the crafter is up.
+        if c.shown.is_none() {
+            c.shown = Some(Value::Null);
+        }
+        preview(world, c, w);
+        return;
+    }
     let view = layout(c, caster, world.get::<SpellBar>(w));
     if c.shown.as_ref() != Some(&view) {
         let shown = call(
@@ -1972,6 +2150,141 @@ mod tests {
         c.step = Step::Modifiers;
         let v = layout(&c, &caster, None).to_string();
         assert!(v.contains("\"opacity\":0.45"));
+    }
+
+    fn learnt(keys: &[&str]) -> BTreeSet<String> {
+        keys.iter().map(|k| k.to_string()).collect()
+    }
+
+    #[test]
+    fn a_weaver_who_keeps_what_they_learnt_weaves_only_from_it() {
+        // A Novice everywhere who has learnt fire and frost.
+        let mut caster = MagicCaster::new(20.0, Mastery::Novice);
+        let mut c = Crafter {
+            known: Some(learnt(&["frost", "fire"])),
+            ..Default::default()
+        };
+        c.design = first_design(&caster, c.known.as_ref());
+        assert_eq!(c.design.effects, vec!["fire".to_string()]);
+        // Storm is of the same school, but not learnt: refused in words.
+        apply(&mut c, &mut caster, None, "effect:storm");
+        assert_eq!(c.design.effects, vec!["fire".to_string()]);
+        let note = c.note.clone().unwrap();
+        assert!(
+            !note.ok && note.text.contains("not learnt Storm"),
+            "{}",
+            note.text
+        );
+        apply(&mut c, &mut caster, None, "effect:frost");
+        assert_eq!(c.design.effects.len(), 2, "{:?}", c.note);
+        // The screen offers the school with what is still to learn shown locked, and no
+        // school the weaver knows nothing of.
+        let offered = offered(&caster, c.known.as_ref());
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0].0, Subclass::Evocation);
+        let open: Vec<&str> = offered[0]
+            .1
+            .iter()
+            .filter(|(_, open)| *open)
+            .map(|(e, _)| e.key)
+            .collect();
+        assert_eq!(open, vec!["fire", "frost"]);
+        assert!(
+            offered[0]
+                .1
+                .iter()
+                .any(|(e, open)| e.key == "storm" && !open)
+        );
+        // Starting over goes back to what they know, not to the hall's fire bolt by rank.
+        let mut frost_only = Crafter {
+            known: Some(learnt(&["frost"])),
+            ..Default::default()
+        };
+        apply(&mut frost_only, &mut caster, None, "clear");
+        assert_eq!(frost_only.design.effects, vec!["frost".to_string()]);
+        // The hall (no `known`) is as it was: rank opens a school's effects.
+        let mut hall = Crafter {
+            design: starting_design(&caster),
+            ..Default::default()
+        };
+        apply(&mut hall, &mut caster, None, "effect:storm");
+        assert!(hall.design.effects.contains(&"storm".to_string()));
+    }
+
+    #[test]
+    fn forgetting_a_weaving_takes_it_off_its_keys_and_keeps_the_rest_in_place() {
+        let mut caster = expert();
+        let mut spark = SpellDesign::new(&["fire"], CastType::Bolt);
+        spark.name = "Spark".into();
+        caster.grimoire.push(KnownSpell {
+            design: spark,
+            growth: None,
+            woven: false,
+        });
+        let frost = SpellDesign::new(&["frost"], CastType::Bolt);
+        let storm = SpellDesign::new(&["storm"], CastType::Bolt);
+        assert_eq!(learn(&frost, &mut caster), Ok(1));
+        assert_eq!(learn(&storm, &mut caster), Ok(2));
+        assert_eq!(woven(&caster), 2);
+        let mut bar = SpellBar {
+            slots: vec![Some(0), Some(1), Some(2), None, Some(2)],
+            ..Default::default()
+        };
+        // A common spell is not theirs to forget.
+        assert!(forget(&mut caster, Some(&mut bar), 0).is_err());
+        assert!(forget(&mut caster, Some(&mut bar), 9).is_err());
+        assert_eq!(caster.grimoire.len(), 3);
+        let name = forget(&mut caster, Some(&mut bar), 1).unwrap();
+        assert_eq!(name, "Frost bolt");
+        assert_eq!(caster.grimoire.len(), 2);
+        // Its key is empty; the keys of the spell after it follow it down.
+        assert_eq!(bar.slots, vec![Some(0), None, Some(1), None, Some(1)]);
+        assert!(same_parts(&caster.grimoire[1].design, &storm));
+        // From the screen: the crafter's own learnt spell follows too.
+        let mut c = Crafter {
+            design: storm.clone(),
+            learned: Some(1),
+            ..Default::default()
+        };
+        apply(&mut c, &mut caster, Some(&mut bar), "forget:1");
+        assert_eq!(c.learned, None);
+        assert!(c.note.as_ref().is_some_and(|n| n.ok));
+        assert_eq!(bar.slots, vec![Some(0), None, None, None, None]);
+        assert_eq!(woven(&caster), 0);
+    }
+
+    #[test]
+    fn a_weaver_keeps_so_many_weavings_and_no_more() {
+        let mut caster = expert();
+        let mut c = Crafter {
+            design: starting_design(&caster),
+            most_woven: 2,
+            ..Default::default()
+        };
+        apply(&mut c, &mut caster, None, "learn");
+        apply(&mut c, &mut caster, None, "effect:frost");
+        apply(&mut c, &mut caster, None, "effect:fire");
+        apply(&mut c, &mut caster, None, "learn");
+        assert_eq!(woven(&caster), 2);
+        // A third is refused until one is forgotten.
+        apply(&mut c, &mut caster, None, "cast:lob");
+        apply(&mut c, &mut caster, None, "learn");
+        let note = c.note.clone().unwrap();
+        assert!(
+            !note.ok && note.text.contains("forget one"),
+            "{}",
+            note.text
+        );
+        assert_eq!((woven(&caster), c.learned), (2, None));
+        // What is already kept is still "learnt" at the cap: nothing new is added.
+        apply(&mut c, &mut caster, None, "cast:bolt");
+        apply(&mut c, &mut caster, None, "learn");
+        assert_eq!(c.learned, Some(1));
+        apply(&mut c, &mut caster, None, "forget:0");
+        assert_eq!((woven(&caster), c.learned), (1, Some(0)));
+        apply(&mut c, &mut caster, None, "cast:lob");
+        apply(&mut c, &mut caster, None, "learn");
+        assert_eq!(woven(&caster), 2, "{:?}", c.note);
     }
 
     #[test]

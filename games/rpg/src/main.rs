@@ -190,6 +190,11 @@ fn main() {
     let mut app = App::new();
     engine::core::log::init("info,wgpu=warn,naga=warn");
     let args = GameArgs::from_env();
+    // The magic screens on their own, drawn in seconds (no world).
+    if let Some(dir) = magic::preview::asked() {
+        magic::preview::run(dir);
+        return;
+    }
     if let Some(file) = &args.footprints {
         let text = serde_json::to_string_pretty(&stage::footprints(&stage::Site::VALLEY))
             .unwrap_or_default();

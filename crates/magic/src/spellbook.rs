@@ -78,6 +78,7 @@ impl SpellRecord {
         KnownSpell {
             design: self.design.clone(),
             growth: self.growth,
+            woven: false,
         }
     }
 }

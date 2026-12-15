@@ -98,6 +98,44 @@ impl CastInfo {
         }
         caster.is_some_and(|c| c.side == self.side)
     }
+
+    /// Would `other` fight this cast's side? Two bodies with factions: `Factions` says the
+    /// other's faction would attack the cast's (prey would not, nor an ally). Otherwise a
+    /// caster of another of magic's sides. A body of no side is nobody's foe: a villager, a
+    /// sheep, a straw man.
+    pub fn foe(
+        &self,
+        other: Entity,
+        caster: Option<&MagicCaster>,
+        faction: Option<&Faction>,
+        factions: Option<&Factions>,
+    ) -> bool {
+        if Some(other) == self.caster {
+            return false;
+        }
+        if let (Some(a), Some(&b)) = (self.faction, faction) {
+            return factions.map_or(a != b, |f| f.hostile(b, a));
+        }
+        caster.is_some_and(|c| c.side != self.side)
+    }
+
+    /// The world this cast was made in has sides (its caster has a faction): there, what a
+    /// spell picks for itself (a chain's next body, a bolt from the cloud) is picked among
+    /// the caster's foes, and whoever stands by is left alone. In a world without sides
+    /// every body but the caster's own is fair.
+    pub fn picks(
+        &self,
+        other: Entity,
+        caster: Option<&MagicCaster>,
+        faction: Option<&Faction>,
+        factions: Option<&Factions>,
+    ) -> bool {
+        if self.faction.is_some() {
+            self.foe(other, caster, faction, factions)
+        } else {
+            Some(other) != self.caster
+        }
+    }
 }
 
 /// Whose side a body is on: magic's own side and the engine's faction.
@@ -340,6 +378,9 @@ pub struct MagicQueue {
     /// Light (light.rs): candles to kindle or put out, thrown lights that struck, bursts of
     /// day.
     pub lights: Vec<crate::light::NewLight>,
+    /// The sky (sky.rs): rain spells let go, bolts wanted from the cloud, storm blows that
+    /// landed. Taken by `sky::sky_works` each step.
+    pub sky: Vec<crate::sky::NewSky>,
     /// This step's bodies without colliders (soft.rs): what bolts, touches and beams can hit
     /// besides the physics world. Rewritten each step, never flushed.
     pub soft: crate::soft::SoftBodies,
@@ -1412,6 +1453,11 @@ pub fn release(
         }
         CastType::Rain => {
             let center = ground_below(queries, aim_point, &exclude);
+            // Under an open sky a rain spell works the weather too (sky.rs).
+            queue.sky.push(crate::sky::NewSky::Rain {
+                cast: info.clone(),
+                from: hand,
+            });
             queue.spawns.push(Spawn::Rain(Rainfall {
                 cast: info.clone(),
                 center,
@@ -2667,6 +2713,7 @@ pub fn tick_chains(
     mut hits: ResMut<HitQueue>,
     mut queue: ResMut<MagicQueue>,
     factions: Option<Res<Factions>>,
+    soaked: Query<&crate::sky::Soaked>,
 ) {
     let factions = factions.as_deref();
     let dt = time.delta_secs();
@@ -2684,7 +2731,10 @@ pub fn tick_chains(
         // Fatal bonds bind foes' fates, never the warlock's own.
         let bonds = spell.payload.bond_secs > 0.0;
         // The first hop goes to the aimed body when it is in reach; then prefer the shocked and
-        // the bleeding (blood lightning), then the nearest.
+        // the bleeding (blood lightning), then the nearest. The body it was aimed at is its
+        // caster's choice; the bodies it leaps to it picks itself, among the caster's foes
+        // where the world has sides (a chain thrown at a wolf by the fold leaves the sheep
+        // and the shepherd be).
         let aimed = ch.first.filter(|_| ch.hit.is_empty());
         let next = creatures
             .iter()
@@ -2692,13 +2742,23 @@ pub fn tick_chains(
                 Some(*o) != ch.cast.caster
                     && !ch.hit.contains(o)
                     && !v.is_some_and(|v| v.down())
+                    && (aimed == Some(*o) || ch.cast.picks(*o, oc.caster, oc.faction, factions))
                     && !((spell.safeguard || bonds)
                         && ch.cast.friend(*o, oc.caster, oc.faction, factions))
             })
             .filter_map(|(o, gt, _, _, aff)| {
                 let d = (gt.translation() + DVec3::Y - ch.at).length() as f32;
-                let primed = aff.is_some_and(|a| a.primed_for_chain());
+                // Water carries it: a chain leaps further to a soaked body, and goes to the
+                // soaked before the dry (sky.rs).
+                let wet = soaked.get(o).is_ok_and(|s| s.soaked());
+                let primed = wet || aff.is_some_and(|a| a.primed_for_chain());
                 let first = if aimed == Some(o) { 1.0e4 } else { 0.0 };
+                let reach = reach
+                    * if wet {
+                        crate::sky::WET_CHAIN_REACH
+                    } else {
+                        1.0
+                    };
                 (d <= reach).then_some((
                     o,
                     d - if primed { 4.0 } else { 0.0 } - first,
@@ -2758,6 +2818,8 @@ pub fn tick_rain(
     time: Res<Time>,
     mut rains: Query<(Entity, &mut Rainfall)>,
     mut queue: ResMut<MagicQueue>,
+    sky: Option<Res<crate::sky::Sky>>,
+    indoors: Option<Res<engine_world::Indoors>>,
 ) {
     let dt = time.delta_secs();
     for (e, mut r) in &mut rains {
@@ -2767,7 +2829,16 @@ pub fn tick_rain(
         }
         let spell = r.cast.spell.clone();
         let c = spell.carrier;
-        let due = ((r.age / r.duration).min(1.0) * c.count as f32).ceil() as u32;
+        // A storm rain under an open sky comes down as bolts from the cloud: fewer than its
+        // drops and each worth several (sky.rs).
+        let from_cloud =
+            crate::sky::bolts_from_cloud(sky.as_deref(), indoors.as_deref(), &r.cast, r.center);
+        let count = if from_cloud {
+            crate::sky::bolts_of(c.count)
+        } else {
+            c.count
+        };
+        let due = ((r.age / r.duration).min(1.0) * count as f32).ceil() as u32;
         let mut drop = None;
         while r.dropped < due {
             let i = r.dropped;
@@ -2776,6 +2847,22 @@ pub fn tick_rain(
             let a = roll(seed, 11) * std::f32::consts::TAU;
             let d = roll(seed, 12).sqrt() * c.radius;
             let ground = r.center + DVec3::new((a.cos() * d) as f64, 0.0, (a.sin() * d) as f64);
+            if from_cloud {
+                let drop = drop.get_or_insert_with(|| drop_of(&spell)).clone();
+                queue.sky.push(crate::sky::NewSky::Bolt {
+                    cast: CastInfo {
+                        seed: r.cast.seed.wrapping_add(i * 104_729),
+                        spell: drop,
+                        scale: r.cast.scale * crate::sky::BOLT_POWER,
+                        ..r.cast.clone()
+                    },
+                    // The first comes down right on the aim.
+                    at: if i == 0 { r.center } else { ground },
+                    center: r.center,
+                    reach: c.radius,
+                });
+                continue;
+            }
             // Rain + stone drops meteors: the first right on the aim, the rest of a swarm round
             // it (cataclysm.rs).
             if spell.payload.meteor_m > 0.0 {
@@ -2842,7 +2929,7 @@ pub const RAIN_SPLASH: f32 = 8.0;
 /// the ground, and up to a body's height above or below), other than the one it struck and
 /// those the spell spares. Hits checks the filters again; this only keeps the queue short.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn splash(
+pub(crate) fn splash(
     cast: &CastInfo,
     at: DVec3,
     struck: Option<Entity>,

@@ -1,0 +1,396 @@
+#!/usr/bin/env python3
+"""Draws the spells' own pictures for the bar and the Spells page, in the gilt manner of the
+UI's spell glyphs (crates/ui/assets/make_gilt.py): solid gold shapes on a 64 box, lighter at
+the top, with dark cut-outs. Run it from anywhere; it writes the .svg files beside itself.
+
+    python3 games/rpg/src/magic/icons/make_icons.py
+
+Only the pictures listed in PICTURES are written; the older ones in this folder (flame jet,
+frost wall, soothe, breeze, warmth, firefly, daybreak) were drawn by hand and are left alone.
+Edit this script, not the files it writes. `bar.rs` lists every picture in its `PICTURES`.
+"""
+
+import math
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+GOLD = (
+    '<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="64">'
+    '<stop offset="0" stop-color="#fff0c8"/><stop offset="0.45" stop-color="#ecd29a"/>'
+    '<stop offset="1" stop-color="#c29d5e"/></linearGradient>'
+)
+# What a "K" (a cut into the gold) and an "E" (a dark edge that parts two gold shapes) become.
+INK = '"#1a1408" stroke-opacity="0.62" fill-opacity="0.62"'
+EDGE = '"#120d05"'
+
+
+def svg(body):
+    body = body.replace('"G"', '"url(#g)"').replace('"K"', INK).replace('"E"', EDGE)
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">\n'
+        f"<defs>\n{GOLD}\n</defs>\n{body}\n</svg>\n"
+    )
+
+
+def n(v):
+    return f"{v:.2f}".rstrip("0").rstrip(".")
+
+
+def ell(cx, cy, rx, ry):
+    """An ellipse as a closed path."""
+    return (
+        f"M{n(cx - rx)} {n(cy)} A{n(rx)} {n(ry)} 0 1 0 {n(cx + rx)} {n(cy)} "
+        f"A{n(rx)} {n(ry)} 0 1 0 {n(cx - rx)} {n(cy)} Z"
+    )
+
+
+def ring(cx, cy, rx, ry, t):
+    """An oval ring `t` thick (fill it evenodd)."""
+    return ell(cx, cy, rx, ry) + " " + ell(cx, cy, rx - t, ry - t)
+
+
+def spiral(cx, cy, r0, grow, turns, steps=90):
+    pts = []
+    for i in range(steps + 1):
+        a = turns * math.tau * i / steps
+        r = r0 + grow * a
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return "M" + " L".join(f"{n(x)} {n(y)}" for x, y in pts)
+
+
+def rays(cx, cy, r0, r1, count, turn=0.0):
+    """`count` strokes round a centre, from `r0` out to `r1`; `turn` in steps of a ray."""
+    out = []
+    for i in range(count):
+        a = math.tau * (i + turn) / count
+        c, s = math.cos(a), math.sin(a)
+        out.append(f"M{n(cx + r0 * c)} {n(cy + r0 * s)} L{n(cx + r1 * c)} {n(cy + r1 * s)}")
+    return " ".join(out)
+
+
+def flake(cx, cy, r, barbs=True):
+    """A snowflake: three strokes through a centre, with a barb on each arm."""
+    out = []
+    for i in range(6):
+        a = math.tau * i / 6 + math.pi / 2
+        c, s = math.cos(a), math.sin(a)
+        if i < 3:
+            out.append(f"M{n(cx - r * c)} {n(cy - r * s)} L{n(cx + r * c)} {n(cy + r * s)}")
+        if barbs:
+            bx, by = cx + 0.58 * r * c, cy + 0.58 * r * s
+            for side in (-1, 1):
+                b = a + side * math.radians(52)
+                out.append(
+                    f"M{n(bx)} {n(by)} L{n(bx + 0.34 * r * math.cos(b))} "
+                    f"{n(by + 0.34 * r * math.sin(b))}"
+                )
+    return " ".join(out)
+
+
+SHIELD = "M32 4 L54.4 11.4 V30 C54.4 44.4 45.4 54.4 32 60.4 C18.6 54.4 9.6 44.4 9.6 30 V11.4 Z"
+CLOUD = (
+    "M14 30 C8 30 4 26 4 21 C4 16 8 12.4 13 12.4 C14.6 7 19.6 3 26 3 C32 3 37 6.4 39.4 11.4 "
+    "C41 10.6 42.8 10.2 44.6 10.2 C52 10.2 58 15 58 21 C58 26 54 30 48 30 Z"
+)
+
+PICTURES = {
+    # Quicken: an arrowhead with the wind behind it.
+    "quicken": (
+        '<path d="M35 9 L61 32 L35 55 L40.6 39.6 H24 L28 24.4 H40.6 Z" fill="G"/>'
+        '<path d="M44 24.6 L52.4 32 L44 39.4" fill="none" stroke="K" stroke-width="2.2" '
+        'stroke-linejoin="round" stroke-linecap="round"/>'
+        '<path d="M7 21.6 H22 M3 32 H19 M7 42.4 H22" fill="none" stroke="G" stroke-width="3.4" '
+        'stroke-linecap="round"/>'
+    ),
+    # Bark skin: a shield of bark, its grain and a knot.
+    "bark_skin": (
+        f'<path d="{SHIELD}" fill="G"/>'
+        '<path d="M21.6 13.6 C19 23 25 30 21.6 41.6 M42.4 13.6 C45 23 39 30 42.4 41.6 '
+        'M32 9.6 V20.6 M32 39.4 C33.6 44 30.6 49 32 55" fill="none" stroke="K" '
+        'stroke-width="2" stroke-linecap="round"/>'
+        f'<path d="{ring(32, 30, 5.4, 7.6, 2)}" fill="K" fill-rule="evenodd"/>'
+        f'<path d="{ell(32, 30, 1.5, 2.4)}" fill="K"/>'
+    ),
+    # Veil: an eye struck through.
+    "veil": (
+        '<path d="M3.6 32 C13.6 18 23.6 12.6 32 12.6 C40.4 12.6 50.4 18 60.4 32 C50.4 46 40.4 '
+        "51.4 32 51.4 C23.6 51.4 13.6 46 3.6 32 Z M11.4 32 C18.6 41.4 25.4 45.4 32 45.4 C38.6 "
+        '45.4 45.4 41.4 52.6 32 C45.4 22.6 38.6 18.6 32 18.6 C25.4 18.6 18.6 22.6 11.4 32 Z" '
+        'fill="G" fill-rule="evenodd"/>'
+        f'<path d="{ell(32, 32, 8.6, 8.6)}" fill="G"/>'
+        '<path d="M11 57 L53 7" fill="none" stroke="E" stroke-width="10" stroke-linecap="round"/>'
+        '<path d="M11 57 L53 7" fill="none" stroke="G" stroke-width="4" stroke-linecap="round"/>'
+    ),
+    # Lull: a sickle moon and sleep rising from it.
+    "lull": (
+        '<path d="M34 7 C17.5 9 7 21.5 7 36 C7 50 19.5 58.5 32 58.5 C40.5 58.5 47 54.5 51 48 '
+        'C34.5 50.5 22 40 22 26 C22 18 26 11.5 34 7 Z" fill="G"/>'
+        '<path d="M34 25 H47 L34 40 H47" fill="none" stroke="G" stroke-width="3.4" '
+        'stroke-linejoin="round" stroke-linecap="round"/>'
+        '<path d="M49 9 H58 L49 19 H58" fill="none" stroke="G" stroke-width="2.6" '
+        'stroke-linejoin="round" stroke-linecap="round"/>'
+    ),
+    # Telekinesis: an open hand and a stone held over it by nothing.
+    "telekinesis": (
+        '<path d="M23 15 L31 5 L42 7.6 L46 17.6 L38.4 25 L26.6 24 Z" fill="G"/>'
+        '<path d="M31 5 L33.4 16 L46 17.6 M33.4 16 L26.6 24" fill="none" stroke="K" '
+        'stroke-width="1.6" stroke-linejoin="round"/>'
+        '<path d="M25 31 Q34.6 26.6 44 31 M28.6 36.4 Q34.6 33.6 40.4 36.4" fill="none" '
+        'stroke="G" stroke-width="2.2" stroke-linecap="round"/>'
+        '<path d="M12 43 C16 39.6 22 39 28 41 L38.4 44.4 C41.6 45.4 41.2 49.6 37.6 49.6 L30 49.4 '
+        "L44 51.4 L53.6 44.6 C56.6 42.6 59.8 46 57.4 48.8 L46.4 59 C44.4 60.6 42 61.4 39 61.4 "
+        'H24 C19 61.4 15 59 12 56 Z" fill="G"/>'
+        '<path d="M3 41 H10 V58.4 H3 Z" fill="G"/>'
+    ),
+    # Blood dart: a drop thrown point first, more of it behind.
+    "blood_dart": (
+        '<path d="M59 5 C52 20 48 33 38 42 C30 49.4 18 47.4 14.6 39 C11.4 30.6 16.6 21.4 '
+        '27 17.4 C38 13.4 48 12 59 5 Z" fill="G"/>'
+        '<path d="M24.4 25.4 C19.6 29 19 36 23.4 39.4 C28.6 41.4 33.6 37.6 35 32" fill="none" '
+        'stroke="K" stroke-width="2.4" stroke-linecap="round"/>'
+        f'<path d="{ell(11, 50.4, 3.6, 3.6)}" fill="G"/><path d="{ell(5.4, 58, 2.3, 2.3)}" fill="G"/>'
+    ),
+    # Blight: an eaten leaf and what drifts off it.
+    "blight": (
+        '<path d="M8 55 C5 34 16 13 50 6 C57 30 47 52 22 57 C17.6 57.8 12.6 57 8 55 Z" fill="G"/>'
+        '<path d="M10.6 54 C21 41 34 26 48.6 9" fill="none" stroke="K" stroke-width="2" '
+        'stroke-linecap="round"/>'
+        '<path d="M20 43 L16.6 33 M28.6 33.6 L26 23 M37.6 23.4 L36 14.6 M23 40 L34 43.6 '
+        'M32 30 L43 32" fill="none" stroke="K" stroke-width="1.4" stroke-linecap="round"/>'
+        f'<path d="{ell(31, 43, 4.4, 4.4)}" fill="E"/><path d="{ell(42.4, 22.6, 3.4, 3.4)}" fill="E"/>'
+        f'<path d="{ell(19.6, 27, 3, 3)}" fill="E"/>'
+        f'<path d="{ell(53, 47, 3, 3)}" fill="G"/><path d="{ell(57.6, 57, 2.1, 2.1)}" fill="G"/>'
+        f'<path d="{ell(45.6, 58, 1.8, 1.8)}" fill="G"/>'
+    ),
+    # Leech: a bitten heart, and what is drawn out of it.
+    "leech": (
+        '<path d="M29 53 C15 43 5 33.6 5 22.6 C5 14.6 11.4 9 18 9 C22.6 9 26.6 11.6 29 15.8 '
+        'C31.4 11.6 35.4 9 40 9 C46.6 9 53 14.6 53 22.6 C53 33.6 43 43 29 53 Z" fill="G"/>'
+        '<path d="M20.4 22 H26 L23.2 32.4 Z M32 22 H37.6 L34.8 32.4 Z" fill="K"/>'
+        '<path d="M37 45.4 C45 44.6 45.6 54.4 52.4 54.4 C56.4 54.4 59 56.6 61 60" fill="none" '
+        'stroke="G" stroke-width="3.4" stroke-linecap="round"/>'
+        f'<path d="{ell(58, 45.6, 2.4, 2.4)}" fill="G"/>'
+    ),
+    # Bone spear: a bone ground to a point.
+    "bone_spear": (
+        '<path d="M14 50 L42 22" fill="none" stroke="G" stroke-width="5.6" stroke-linecap="round"/>'
+        '<path d="M61 3 L51 31 L43.6 20.4 L33 13 Z" fill="G"/>'
+        '<path d="M56.6 7.4 L45 19" fill="none" stroke="K" stroke-width="1.8" stroke-linecap="round"/>'
+        f'<path d="{ell(9, 48.4, 5.4, 5.4)}" fill="G"/><path d="{ell(15.6, 55, 5.4, 5.4)}" fill="G"/>'
+        '<path d="M22.6 38.4 L25.6 41.4 M29 32 L32 35" fill="none" stroke="K" stroke-width="1.6" '
+        'stroke-linecap="round"/>'
+    ),
+    # Raise dead: a skull, and the ground giving it up.
+    "raise_dead": (
+        '<path d="M32 4 C45.6 4 54 13.6 54 25.6 C54 32.6 51 37.6 47 40.6 V47.6 C47 49.8 45.6 51 '
+        '43.6 51 H20.4 C18.4 51 17 49.8 17 47.6 V40.6 C13 37.6 10 32.6 10 25.6 C10 13.6 18.4 4 '
+        '32 4 Z" fill="G"/>'
+        f'<path d="{ell(23, 26.6, 5.8, 6.6)}" fill="K"/><path d="{ell(41, 26.6, 5.8, 6.6)}" fill="K"/>'
+        '<path d="M32 32.6 L35.2 40 H28.8 Z" fill="K"/>'
+        '<path d="M26 44.6 V51 M32 44.6 V51 M38 44.6 V51" fill="none" stroke="K" '
+        'stroke-width="1.8"/>'
+        '<path d="M6 60 H24 L27.6 55.6 L32 60 L36.4 55.6 L40 60 H58" fill="none" stroke="G" '
+        'stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>'
+    ),
+    # Fetter: a shackle and its chain.
+    "fetter": (
+        f'<path d="{ring(19.6, 31, 17, 17, 6)}" fill="G" fill-rule="evenodd"/>'
+        '<path d="M15.6 10 H23.6 V18.6 H15.6 Z" fill="G"/>'
+        f'<path d="{ell(19.6, 48, 1.9, 1.9)}" fill="K"/>'
+        f'<path d="{ring(42.6, 31, 9.6, 7, 3.4)}" fill="G" fill-rule="evenodd"/>'
+        '<path d="M48 31 H55" fill="none" stroke="G" stroke-width="5.2" stroke-linecap="round"/>'
+        f'<path d="{ring(55.4, 31, 7.8, 7, 3.4)}" fill="G" fill-rule="evenodd"/>'
+        '<path d="M52 44 L46 56 M58 43.6 L58.6 53" fill="none" stroke="G" stroke-width="2.4" '
+        'stroke-linecap="round"/>'
+    ),
+    # Mire: the slow turn of a bog.
+    "mire": (
+        f'<path d="{spiral(32, 24, 1.0, 1.02, 2.6)}" fill="none" stroke="G" stroke-width="3.8" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M5 49.6 Q12 44.6 19 49.6 T33 49.6 T47 49.6 T59 48.6" fill="none" stroke="G" '
+        'stroke-width="3.2" stroke-linecap="round"/>'
+        '<path d="M11 58 Q18 53.6 25 58 T39 58 T53 58" fill="none" stroke="G" stroke-width="2.6" '
+        'stroke-linecap="round"/>'
+    ),
+    # Dread: a face with nothing behind it.
+    "dread": (
+        '<path d="M32 4 C46.4 4 54.6 15.6 54.6 30 V59 L47.2 52.6 L39.6 59 L32 52.6 L24.4 59 '
+        'L16.8 52.6 L9.4 59 V30 C9.4 15.6 17.6 4 32 4 Z" fill="G"/>'
+        '<path d="M17.6 20.6 L29 25.6 C29.6 31.6 27.4 35.4 23.6 35.4 C19.6 35.4 17 30.6 17.6 20.6 Z '
+        'M46.4 20.6 L35 25.6 C34.4 31.6 36.6 35.4 40.4 35.4 C44.4 35.4 47 30.6 46.4 20.6 Z" fill="K"/>'
+        f'<path d="{ell(32, 44, 4.6, 5.8)}" fill="K"/>'
+    ),
+    # Goad: a bull with its head down.
+    "goad": (
+        '<path d="M23 25 C12 23 4.6 14.6 6 4 C9.6 11.6 16 15.6 26 17 Z M41 25 C52 23 59.4 14.6 '
+        '58 4 C54.4 11.6 48 15.6 38 17 Z" fill="G"/>'
+        '<path d="M19.6 18.6 H44.4 L49 30.6 L40.6 52 C37.6 58.6 26.4 58.6 23.4 52 L15 30.6 Z" '
+        'fill="G"/>'
+        '<path d="M21 28.6 L30 33 L29 36.4 L21.6 33.4 Z M43 28.6 L34 33 L35 36.4 L42.4 33.4 Z" '
+        'fill="K"/>'
+        f'<path d="{ell(28.4, 49, 1.7, 1.7)}" fill="K"/><path d="{ell(35.6, 49, 1.7, 1.7)}" fill="K"/>'
+        '<path d="M26.6 56.6 C26.6 63 37.4 63 37.4 56.6" fill="none" stroke="G" stroke-width="2.2" '
+        'stroke-linecap="round"/>'
+    ),
+    # Candle: a flame on its candle, in a dish with a ring to carry it by.
+    "candle": (
+        '<path d="M32 4 C36.4 10.6 39.6 14 39.6 19.4 C39.6 24 36.2 27 32 27 C27.8 27 24.4 24 '
+        '24.4 19.4 C24.4 14 27.6 10.6 32 4 Z" fill="G"/>'
+        '<path d="M32 14.6 C34 17.6 35.2 19.2 35.2 21.2 C35.2 23.2 33.8 24.6 32 24.6 C30.2 24.6 '
+        '28.8 23.2 28.8 21.2 C28.8 19.2 30 17.6 32 14.6 Z" fill="K"/>'
+        '<path d="M32 27 V31" fill="none" stroke="G" stroke-width="1.8"/>'
+        '<path d="M24.6 31 H39.4 V51 H24.6 Z" fill="G"/>'
+        '<path d="M29 31 V38.6 C29 41 32.4 41 32.4 38.6 V35.6" fill="none" stroke="K" '
+        'stroke-width="1.6" stroke-linecap="round"/>'
+        '<path d="M12 51 H50 C50 56.6 43.6 60 31 60 C18.4 60 12 56.6 12 51 Z" fill="G"/>'
+        f'<path d="{ring(54.4, 52, 5, 5, 2.2)}" fill="G" fill-rule="evenodd"/>'
+    ),
+    # Spark: a ball of fire with its tongues behind it.
+    "spark": (
+        '<path d="M58 22 C58 31 51 38 42 38 C38 38 34.6 36.8 32 34.6 C26 40 17 44 4 46 C13 40 '
+        "19 34 22.6 27.6 C16 28.6 10.6 31 5 35 C10.6 25 18 19.6 27 17.6 C29 10.6 35 6 42 6 "
+        'C51 6 58 13 58 22 Z" fill="G"/>'
+        f'<path d="{ell(42, 22, 7.6, 7.6)}" fill="K"/>'
+        f'<path d="{ell(12, 55, 2.6, 2.6)}" fill="G"/><path d="{ell(22, 51, 1.8, 1.8)}" fill="G"/>'
+    ),
+    # Rime: three shards of ice, thrown.
+    "rime": (
+        '<path d="M60 4 L44 38 L30 44 L36 30 Z" fill="G"/>'
+        '<path d="M57 8 L38.6 36.6" fill="none" stroke="K" stroke-width="1.8" stroke-linecap="round"/>'
+        '<path d="M34 6 L27 28 L18 33 L21.6 22 Z M58 34 L47.6 52 L38 56 L42.4 46 Z" fill="G"/>'
+        '<path d="M24 46 L8 60 L12 50 Z" fill="G"/>'
+        '<path d="M14 40 l1.3 3.2 3.2 1.3 -3.2 1.3 -1.3 3.2 -1.3 -3.2 -3.2 -1.3 3.2 -1.3 Z" fill="G"/>'
+    ),
+    # Jolt: one stroke of lightning.
+    "jolt": (
+        '<path d="M40 2 L13 36 H28.6 L21 62 L51 25.6 H35.4 L46 2 Z" fill="G"/>'
+        '<path d="M37.6 8 L22 31.6 H33" fill="none" stroke="K" stroke-width="1.8" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M6 14 L11 18 M4 26 H10 M54 44 L59 48 M52 54 H58" fill="none" stroke="G" '
+        'stroke-width="2.4" stroke-linecap="round"/>'
+    ),
+    # Chain lightning: the stroke leaping from one to the next.
+    "chain_lightning": (
+        '<path d="M11 47 L17 33 L23 37 L29 20 M36 17.6 L42 26 L39 31 L50 40" fill="none" '
+        'stroke="G" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<path d="{ell(9.6, 51, 6.6, 6.6)}" fill="G"/><path d="{ell(32, 13.6, 7.4, 7.4)}" fill="G"/>'
+        f'<path d="{ell(54, 45, 6.6, 6.6)}" fill="G"/>'
+        f'<path d="{ell(9.6, 51, 2.4, 2.4)}" fill="K"/><path d="{ell(32, 13.6, 2.8, 2.8)}" fill="K"/>'
+        f'<path d="{ell(54, 45, 2.4, 2.4)}" fill="K"/>'
+        '<path d="M22 56 L30 52 L34 57 L44 54" fill="none" stroke="G" stroke-width="2" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+    ),
+    # Mend: a wound stitched shut, the needle still in the thread.
+    "mend": (
+        '<path d="M32 5 C40.4 18 50.4 28 50.4 40.4 C50.4 51.4 42.2 59.4 32 59.4 C21.8 59.4 13.6 '
+        '51.4 13.6 40.4 C13.6 28 23.6 18 32 5 Z" fill="G"/>'
+        '<path d="M32 25 C29.6 31 34.4 37 32 43 C30.6 47 32 50 32 53" fill="none" stroke="K" '
+        'stroke-width="2.2" stroke-linecap="round"/>'
+        '<path d="M26 29.6 L38 32.6 M26 37.6 L38 40.6 M26.6 45.6 L37.4 48.4" fill="none" '
+        'stroke="K" stroke-width="2" stroke-linecap="round"/>'
+    ),
+    # Healing circle: a ring on the ground and what rises in it.
+    "healing_circle": (
+        f'<path d="{ring(32, 46, 28, 11.6, 3.6)}" fill="G" fill-rule="evenodd"/>'
+        '<path d="M27.6 6 H36.4 V15.6 H46 V24.4 H36.4 V34 H27.6 V24.4 H18 V15.6 H27.6 Z" fill="G"/>'
+        '<path d="M12 22 V30 M8 26 H16 M52 26 V34 M48 30 H56" fill="none" stroke="G" '
+        'stroke-width="2.4" stroke-linecap="round"/>'
+        '<path d="M32 40 V47 M28.5 43.5 H35.5" fill="none" stroke="G" stroke-width="2.2" '
+        'stroke-linecap="round"/>'
+    ),
+    # Kitchen ward: a pot lid held up, and what glances off it.
+    "kitchen_ward": (
+        '<path d="M5 42 C5 24 17 13 32 13 C47 13 59 24 59 42 Z" fill="G"/>'
+        f'<path d="{ell(32, 9, 4.6, 4.6)}" fill="G"/>'
+        '<path d="M3 45 H61 V50.6 H3 Z" fill="G"/>'
+        '<path d="M13 40 C13.6 29 21 21 32 21 C43 21 50.4 29 51 40" fill="none" stroke="K" '
+        'stroke-width="2" stroke-linecap="round"/>'
+        '<path d="M22.6 40 C23 34 27 30 32 30 C37 30 41 34 41.4 40" fill="none" stroke="K" '
+        'stroke-width="1.6" stroke-linecap="round"/>'
+        '<path d="M14 55 L10 61 M32 55.6 V62 M50 55 L54 61" fill="none" stroke="G" '
+        'stroke-width="2.6" stroke-linecap="round"/>'
+    ),
+    # Pillar: a column of stone coming up out of the ground.
+    "pillar": (
+        '<path d="M22.6 19 H41.4 V55 H22.6 Z" fill="G"/><path d="M17.6 10 H46.4 V19 H17.6 Z" fill="G"/>'
+        '<path d="M28.6 23 V55 M35.4 23 V55" fill="none" stroke="K" stroke-width="1.8"/>'
+        '<path d="M4 59.4 H16 L22 54 H42 L48 59.4 H60" fill="none" stroke="G" stroke-width="2.8" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        '<path d="M5.6 36 L10.6 29.6 L15.6 36 M5.6 46 L10.6 39.6 L15.6 46 M48.4 36 L53.4 29.6 '
+        'L58.4 36 M48.4 46 L53.4 39.6 L58.4 46" fill="none" stroke="G" stroke-width="2.4" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+    ),
+    # Stone wall: three courses of dressed stone.
+    "stone_wall": (
+        '<path d="M5 12 H59 V53 H5 Z" fill="G"/>'
+        '<path d="M5 25.6 H59 M5 39.4 H59 M23 12 V25.6 M42 12 V25.6 M14 25.6 V39.4 M32 25.6 V39.4 '
+        'M50 25.6 V39.4 M23 39.4 V53 M42 39.4 V53" fill="none" stroke="E" stroke-width="2.2"/>'
+        '<path d="M3 58.6 H61" fill="none" stroke="G" stroke-width="2.8" stroke-linecap="round"/>'
+        '<path d="M10 18 H18 M47 32 H45 M28 46 H36" fill="none" stroke="K" stroke-width="1.6" '
+        'stroke-linecap="round"/>'
+    ),
+    # Shadow bolt: a ball of nothing, trailing dark.
+    "shadow_bolt": (
+        f'<path d="{ring(41, 23, 15, 15, 5)}" fill="G" fill-rule="evenodd"/>'
+        f'<path d="{ell(41, 23, 10, 10)}" fill="K"/>'
+        f'<path d="{ell(37.4, 19.4, 2.4, 2.4)}" fill="G"/>'
+        '<path d="M29 32.6 C21 37.6 14 46 7 59 M25.6 24 C16 27 9 33 3 43 M37.6 38 C33 46 29 52 '
+        '24 61" fill="none" stroke="G" stroke-width="3.2" stroke-linecap="round"/>'
+    ),
+    # Call storm: the cloud, its stroke and its rain.
+    "call_storm": (
+        f'<path d="{CLOUD}" fill="G"/>'
+        '<path d="M12.6 22 C12.6 18 15.6 15.6 19 15.6 M27 9.6 C29.6 8.6 32.6 9.4 34.4 11.6" '
+        'fill="none" stroke="K" stroke-width="1.8" stroke-linecap="round"/>'
+        '<path d="M37 30 L24.6 45.6 H32.6 L27.6 61 L44 40.4 H35.6 L40.6 30 Z" fill="G"/>'
+        '<path d="M14 36 L10.6 45 M17.6 49 L14.6 57 M52 36 L48.6 45 M50 50 L47 58" fill="none" '
+        'stroke="G" stroke-width="2.6" stroke-linecap="round"/>'
+    ),
+    # Snowfall: the cloud and what it lets fall.
+    "snowfall": (
+        f'<path d="{CLOUD}" fill="G"/>'
+        '<path d="M12.6 22 C12.6 18 15.6 15.6 19 15.6 M27 9.6 C29.6 8.6 32.6 9.4 34.4 11.6" '
+        'fill="none" stroke="K" stroke-width="1.8" stroke-linecap="round"/>'
+        f'<path d="{flake(32, 47, 10)}" fill="none" stroke="G" stroke-width="2.6" '
+        'stroke-linecap="round" stroke-linejoin="round"/>'
+        f'<path d="{flake(11.6, 41, 5, False)} {flake(52.4, 41, 5, False)} '
+        f'{flake(14, 56.6, 3.6, False)} {flake(50, 56.6, 3.6, False)}" fill="none" stroke="G" '
+        'stroke-width="2" stroke-linecap="round"/>'
+    ),
+    # Clear skies: the sun through a cloud that parts.
+    "clear_skies": (
+        f'<path d="{ell(32, 23, 9.6, 9.6)}" fill="G"/>'
+        f'<path d="{ring(32, 23, 6, 6, 1.6)}" fill="K" fill-rule="evenodd"/>'
+        f'<path d="{rays(32, 23, 13.6, 20, 8, 0.5)}" fill="none" stroke="G" stroke-width="2.8" '
+        'stroke-linecap="round"/>'
+        '<path d="M2 60 C2 53.6 6 49.6 12 49.6 C13.6 44.6 18 41.6 22.6 41.6 C24.6 41.6 26.4 42 '
+        '28 43 L23 60 Z M62 60 C62 53.6 58 49.6 52 49.6 C50.4 44.6 46 41.6 41.4 41.6 C39.4 41.6 '
+        '37.6 42 36 43 L41 60 Z" fill="G"/>'
+        '<path d="M32 46 V58 M28.6 54.6 L32 58 L35.4 54.6" fill="none" stroke="G" '
+        'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>'
+    ),
+    # Call mist: banks of mist under a moon half hidden.
+    "call_mist": (
+        f'<path d="{ell(45, 13, 8, 8)}" fill="G"/>'
+        f'<path d="{ell(48.6, 10.6, 6.4, 6.4)}" fill="E"/>'
+        '<path d="M5 27 C12 21 19 33 26 27 C33 21 40 33 47 27 C51 23.6 55 24 59 27" fill="none" '
+        'stroke="G" stroke-width="4.6" stroke-linecap="round"/>'
+        '<path d="M9 40 C16 34 23 46 30 40 C37 34 44 46 51 40" fill="none" stroke="G" '
+        'stroke-width="4.6" stroke-linecap="round"/>'
+        '<path d="M5 53 C12 47 19 59 26 53 C33 47 40 59 47 53 C51 49.6 55 50 59 53" fill="none" '
+        'stroke="G" stroke-width="4.6" stroke-linecap="round"/>'
+    ),
+}
+
+
+def main():
+    for name, body in PICTURES.items():
+        path = os.path.join(HERE, f"{name}.svg")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(svg(body))
+        print("wrote", os.path.relpath(path))
+
+
+if __name__ == "__main__":
+    main()

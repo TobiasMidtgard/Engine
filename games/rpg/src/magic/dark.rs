@@ -11,6 +11,11 @@
 //!    soldiers rise, a Daybreak burns and turns them.
 //!
 //! `--spells-plain` is the same walk as the game was: no spells, and a lantern in the hand.
+//!
+//! `--spells-shot storm` is round 24's shot, by day (it is not among the three unless asked
+//! for): the sheepfold in the evening sun, Call storm, the pack soaked, Chain lightning and the
+//! sky's own bolts, Clear skies. Its plain film is the same fight under the same clear sky
+//! with the same Chain lightning, and no word to the weather.
 //! It writes `NNNNN.png` and `film.json` (what was cast and what it did, and twice a second
 //! where the hero and every foe stood, their health, and the lights that burned).
 //!
@@ -72,6 +77,8 @@ enum Do {
     Look([f32; 3]),
     /// Look at the nearest foe, and keep looking.
     Watch,
+    /// A pack is sent at the fold now: how many wolves, and from where (the frame).
+    Pack(u32, [f32; 3]),
 }
 
 /// When a beat is played.
@@ -102,6 +109,25 @@ struct Shot {
     /// A pack sent at the fold as the shot begins: how many wolves, and from where (the frame).
     pack: Option<(u32, [f32; 3])>,
     beats: &'static [(When, Do)],
+    /// The hour it is filmed at.
+    hour: f64,
+    /// The weather it begins in, set at once (a preset of the weather module's); "" leaves
+    /// the weather alone.
+    weather: &'static str,
+    /// What the hero knows for it, and the bar.
+    kit: &'static Kit,
+    /// The spells still cast in the plain film. None: the plain film is the game as it was,
+    /// no spells and a lantern. Some: the same fight with these and without the rest.
+    plain_casts: &'static [&'static str],
+}
+
+/// What the hero is given for a shot: skills trained up to these levels, effects learnt, and
+/// the bar, slot 1 on.
+#[derive(Debug)]
+struct Kit {
+    train: &'static [(&'static str, u32)],
+    learn: &'static [&'static str],
+    bar: [&'static str; 8],
 }
 
 /// The den: in at the mouth and a few steps down the throat, the low passage to the bone
@@ -125,6 +151,10 @@ const DEN_SHOT: Shot = Shot {
         (When::After(0.9), Do::Look([-1.0, 1.5, 7.0])),
         (When::After(0.8), Do::Walk([-0.2, 9.4])),
     ],
+    hour: HOUR,
+    weather: "",
+    kit: &LIGHT_KIT,
+    plain_casts: &[],
 };
 
 /// The fold: the hero a few steps outside the ring the pack runs, looking in over it at the
@@ -143,6 +173,10 @@ const FOLD_SHOT: Shot = Shot {
         (When::After(2.2), Do::Cast("daybreak", 0.0, Aim::Foe)),
         (When::After(0.9), Do::Watch),
     ],
+    hour: HOUR,
+    weather: "",
+    kit: &LIGHT_KIT,
+    plain_casts: &[],
 };
 
 /// The barrow: in at the hall's north end and down its west side as the Candle kindles (it
@@ -184,19 +218,132 @@ const BARROW_SHOT: Shot = Shot {
             Do::Cast("firefly", 0.0, Aim::At([0.2, 0.0, -3.5])),
         ),
     ],
+    hour: HOUR,
+    weather: "",
+    kit: &LIGHT_KIT,
+    plain_casts: &[],
 };
 
-/// The film's bar, slot 1 on.
-const BAR: [&str; 8] = [
-    "candle",
-    "firefly",
-    "daybreak",
-    "spark",
-    "soothe",
-    "mend",
-    "kitchen_ward",
-    "flame_jet",
-];
+/// The storm (round 24): the hero by the fold in the evening sun, the pack not yet come. Call
+/// storm at the meadow the pack will cross: the sky closes over the next six seconds, and as
+/// the storm arrives its bolts come down on the wolves there. The pack is soaked within two
+/// seconds of the rain; Chain lightning at the nearest leaps through the soaked (water
+/// carries it half as far again) and the sky answers the blow with a bolt of its own. Then
+/// Clear skies, and the low sun comes back over wet grass. (The view is the fold shot's, looking in over the
+/// ring at the fold and the farm behind.)
+const STORM_SHOT: Shot = Shot {
+    place: Place::Fold,
+    start: [27.5, 0.0, 0.0],
+    face: [0.0, 1.0, 0.0],
+    secs: 27.0,
+    tail: 9.0,
+    camera: [3.8, 1.5, -0.16],
+    pack: None,
+    beats: &[
+        (When::At(1.0), Do::Look([14.0, 9.0, -3.0])),
+        (
+            When::At(2.0),
+            Do::Cast("call_storm", 0.0, Aim::At([15.0, 0.0, -3.0])),
+        ),
+        // The pack comes in across the meadow, from the edge of the picture, as the sky
+        // closes: the storm's bolts find it there.
+        (When::At(5.0), Do::Pack(4, [14.0, 0.0, -17.0])),
+        // The view turns to the pack a moment before the storm is overhead.
+        (When::At(7.0), Do::Watch),
+        // Once the rain has had them a few seconds.
+        (When::At(12.5), Do::Cast("chain_lightning", 0.0, Aim::Foe)),
+        (When::After(3.0), Do::Look([10.0, 12.0, 0.0])),
+        (
+            When::After(0.6),
+            Do::Cast("clear_skies", 0.0, Aim::At([12.0, 0.0, 0.0])),
+        ),
+        (When::After(2.5), Do::Look([0.0, 3.0, 0.0])),
+    ],
+    hour: 17.0,
+    weather: "partly_cloudy",
+    kit: &STORM_KIT,
+    plain_casts: &["chain_lightning"],
+};
+
+/// Snowfall, for a still (`--spells-shot snow`, a few frames a second will do): the same
+/// place under a grey afternoon, hail where the hero points and snow over the farm.
+const SNOW_SHOT: Shot = Shot {
+    place: Place::Fold,
+    start: [27.5, 0.0, 0.0],
+    face: [0.0, 1.0, 0.0],
+    secs: 20.0,
+    tail: 15.0,
+    camera: [3.8, 1.5, -0.16],
+    pack: None,
+    beats: &[
+        (When::At(1.0), Do::Look([14.0, 7.0, -3.0])),
+        (
+            When::At(2.0),
+            Do::Cast("snowfall", 0.0, Aim::At([15.0, 0.0, -3.0])),
+        ),
+        (When::After(3.0), Do::Look([0.0, 3.0, 0.0])),
+    ],
+    hour: 15.0,
+    weather: "overcast",
+    kit: &STORM_KIT,
+    plain_casts: &[],
+};
+
+/// Call mist, for a still (`--spells-shot mist`): the evening meadow, and the mist rising
+/// over it until the fold is a shape and the farm behind it is gone.
+const MIST_SHOT: Shot = Shot {
+    place: Place::Fold,
+    start: [27.5, 0.0, 0.0],
+    face: [0.0, 1.0, 0.0],
+    secs: 20.0,
+    tail: 15.0,
+    camera: [3.8, 1.5, -0.16],
+    pack: None,
+    beats: &[
+        (When::At(1.0), Do::Look([14.0, 4.0, -3.0])),
+        (
+            When::At(2.0),
+            Do::Cast("call_mist", 0.0, Aim::At([15.0, 0.0, -3.0])),
+        ),
+        (When::After(3.0), Do::Look([0.0, 2.0, 0.0])),
+    ],
+    hour: 17.0,
+    weather: "partly_cloudy",
+    kit: &STORM_KIT,
+    plain_casts: &[],
+};
+
+/// The night shots' kit: the lights, and a little of what any hedge mage has.
+const LIGHT_KIT: Kit = Kit {
+    train: &[("illusion", 55), ("evocation", 27), ("vitalism", 12)],
+    learn: &["light", "fire", "heal", "ward"],
+    bar: [
+        "candle",
+        "firefly",
+        "daybreak",
+        "spark",
+        "soothe",
+        "mend",
+        "kitchen_ward",
+        "flame_jet",
+    ],
+};
+
+/// The storm shot's kit: a storm mage who can speak to the sky.
+const STORM_KIT: Kit = Kit {
+    train: &[("evocation", 55), ("illusion", 40), ("vitalism", 12)],
+    learn: &["storm", "frost", "light", "veil", "fire", "heal"],
+    bar: [
+        "call_storm",
+        "chain_lightning",
+        "clear_skies",
+        "jolt",
+        "snowfall",
+        "call_mist",
+        "mend",
+        "spark",
+    ],
+};
 
 /// The night's hour: the moon up, the den's mouth a shade of blue.
 const HOUR: f64 = 23.0;
@@ -297,6 +444,9 @@ pub fn install(app: &mut App, dir: PathBuf) {
             "den" => Some(DEN_SHOT),
             "fold" => Some(FOLD_SHOT),
             "barrow" => Some(BARROW_SHOT),
+            "storm" => Some(STORM_SHOT),
+            "snow" => Some(SNOW_SHOT),
+            "mist" => Some(MIST_SHOT),
             _ => None,
         })
         .collect();
@@ -417,40 +567,44 @@ fn nearest(
 /// Sets the night up before the frames that let the world settle.
 fn prepare(world: &mut World, run: &mut DarkFilm) {
     let Some(h) = hero(world) else { return };
-    if let Some(mut c) = world.get_resource_mut::<engine::world::GameClock>() {
-        c.set_hour(HOUR);
-    }
     // The world's own speed: the reflex slow motion would hold a bite's windup for seconds,
     // and its beats wash the picture for a few frames.
     if let Some(mut p) = world.get_resource_mut::<engine_movement::TimePerception>() {
         p.enabled = false;
         p.cinematic.enabled = false;
     }
-    if run.plain {
-        // The game as it was: a lantern, lit in the dark by the game's own rule.
+    if run.plain && run.shots.iter().any(|s| s.hour >= 20.0 || s.hour < 5.0) {
+        // The game as it was by night: a lantern, lit in the dark by the game's own rule.
         film::call(
             world,
             "rpg.give",
             json!({"who": h.to_bits(), "item": "lantern", "count": 1}),
         );
-    } else {
-        for (skill, to) in [("illusion", 55), ("evocation", 27), ("vitalism", 12)] {
-            film::call(
-                world,
-                "rpg.train_free",
-                json!({"skills": [skill], "to": to, "who": h.to_bits()}),
-            );
-        }
-        super::keep_caster(world);
-        film::call(
-            world,
-            "magic.learn",
-            json!({"caster": h.to_bits(), "effects": ["light", "fire", "heal", "ward"]}),
-        );
-        film::arrange_bar(world, h, &BAR);
     }
     cut(world, run);
     run.prepared = true;
+}
+
+/// The hero is given a shot's kit, unless this is the plain film of a shot without spells.
+fn equip(world: &mut World, run: &DarkFilm, shot: &Shot) {
+    let Some(h) = hero(world) else { return };
+    if run.plain && shot.plain_casts.is_empty() {
+        return;
+    }
+    for &(skill, to) in shot.kit.train {
+        film::call(
+            world,
+            "rpg.train_free",
+            json!({"skills": [skill], "to": to, "who": h.to_bits()}),
+        );
+    }
+    super::keep_caster(world);
+    film::call(
+        world,
+        "magic.learn",
+        json!({"caster": h.to_bits(), "effects": shot.kit.learn}),
+    );
+    film::arrange_bar(world, h, &shot.kit.bar);
 }
 
 /// The hero is put at the shot's start, and the view behind them.
@@ -459,6 +613,21 @@ fn cut(world: &mut World, run: &mut DarkFilm) {
     let Some(shot) = run.shots.get(run.shot).copied() else {
         return;
     };
+    if let Some(mut c) = world.get_resource_mut::<engine::world::GameClock>() {
+        c.set_hour(shot.hour);
+    }
+    if !shot.weather.is_empty() {
+        // The sky as the shot wants it, at once, on dry ground, and no working held over
+        // from the shot before.
+        film::call(world, "magic.sky", json!({"call": "none"}));
+        film::call(
+            world,
+            "weather.set",
+            json!({"preset": shot.weather, "transition_s": 0, "auto": false}),
+        );
+        film::call(world, "weather.ground", json!({"dry": true}));
+    }
+    equip(world, run, &shot);
     let feet = point(world, shot.place, shot.start);
     let face = point(world, shot.place, shot.face);
     let dir = (face - feet)
@@ -571,6 +740,14 @@ fn play(world: &mut World, run: &mut DarkFilm, shot: &Shot, what: Do, secs: f32)
             run.watch = true;
             run.log.push(json!({"at": secs, "watch": true}));
         }
+        Do::Pack(count, from) => {
+            let from = point(world, shot.place, from);
+            match sheepfold::send_wolves(world, count, Some(from)) {
+                Ok(ids) => run.pack = ids,
+                Err(e) => tracing::warn!("dark film: wolves: {e}"),
+            }
+            run.log.push(json!({"at": secs, "pack": count}));
+        }
         Do::Candle => {
             let lit = {
                 let mut q = world.query::<&SpellLight>();
@@ -616,7 +793,7 @@ fn cast(
     secs: f32,
 ) {
     let Some(h) = hero(world) else { return };
-    if run.plain {
+    if run.plain && !shot.plain_casts.contains(&spell) {
         return;
     }
     let here = world
@@ -713,11 +890,26 @@ fn note(world: &mut World, run: &mut DarkFilm, shot: &Shot, secs: f32) {
                 .map(|e| called(world, e)),
         })
     });
+    // The sky, where a shot has one: what magic sees of it, and who is soaked.
+    let sky = (!shot.weather.is_empty()).then(|| {
+        let s = world
+            .get_resource::<engine_magic::Sky>()
+            .cloned()
+            .unwrap_or_default();
+        let mut q = world.query::<&engine_magic::Soaked>();
+        json!({
+            "storm": (s.storm * 100.0).round() / 100.0,
+            "rain_mm_h": s.rain_mm_h.round(),
+            "working": s.working.as_ref().map(|w| w.calling.preset()),
+            "left_s": s.working.as_ref().map(|w| w.left_s.round()),
+            "soaked": q.iter(world).filter(|s| s.soaked()).count(),
+        })
+    });
     run.log.push(json!({
         "at": secs, "hero": local(world, shot.place, here - DVec3::Y * FEET_M),
         "health": v.health.round(), "mana": v.mana.round(),
         "gathers": world.get::<Casting>(h).map(|c| c.spell.name.clone()),
-        "foes": them, "lights": lights, "traps": traps, "moved": moved,
+        "foes": them, "lights": lights, "traps": traps, "moved": moved, "sky": sky,
     }));
 }
 
@@ -837,6 +1029,7 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
                 "at": secs, "shot": format!("{:?}", shot.place), "spell": hit.spell.name,
                 "target": name, "damage": (hit.damage * 10.0).round() / 10.0,
                 "killed": hit.killed,
+                "point": [(hit.point.x * 10.0).round() / 10.0, (hit.point.z * 10.0).round() / 10.0],
             }));
         }
     }
@@ -844,7 +1037,7 @@ fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<Spel
         note(world, &mut run, &shot, secs);
     }
     // (The plain film has nothing to watch after its last beat: a short tail.)
-    let tail = if run.plain {
+    let tail = if run.plain && shot.plain_casts.is_empty() {
         shot.tail.min(PLAIN_TAIL)
     } else {
         shot.tail

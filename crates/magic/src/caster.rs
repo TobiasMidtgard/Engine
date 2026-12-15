@@ -56,6 +56,9 @@ impl Skill {
 pub struct KnownSpell {
     pub design: SpellDesign,
     pub growth: Option<Growth>,
+    /// The caster wove it themself at a Spellcrafter; it is theirs to forget. (The common
+    /// spells a game hands out are not.)
+    pub woven: bool,
 }
 
 /// Someone who can cast. Tunable and inspectable as JSON (`magic.caster`).
@@ -167,7 +170,11 @@ impl MagicCaster {
     }
 
     pub fn learn(mut self, design: SpellDesign, growth: Option<Growth>) -> Self {
-        self.grimoire.push(KnownSpell { design, growth });
+        self.grimoire.push(KnownSpell {
+            design,
+            growth,
+            woven: false,
+        });
         self
     }
 

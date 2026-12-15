@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="64"><stop offset="0" stop-color="#fff0c8"/><stop offset="0.45" stop-color="#ecd29a"/><stop offset="1" stop-color="#c29d5e"/></linearGradient>
+</defs>
+<path d="M22.4 23 A9.6 9.6 0 1 0 41.6 23 A9.6 9.6 0 1 0 22.4 23 Z" fill="url(#g)"/><path d="M26 23 A6 6 0 1 0 38 23 A6 6 0 1 0 26 23 Z M27.6 23 A4.4 4.4 0 1 0 36.4 23 A4.4 4.4 0 1 0 27.6 23 Z" fill="#1a1408" stroke-opacity="0.62" fill-opacity="0.62" fill-rule="evenodd"/><path d="M44.56 28.2 L50.48 30.65 M37.2 35.56 L39.65 41.48 M26.8 35.56 L24.35 41.48 M19.44 28.2 L13.52 30.65 M19.44 17.8 L13.52 15.35 M26.8 10.44 L24.35 4.52 M37.2 10.44 L39.65 4.52 M44.56 17.8 L50.48 15.35" fill="none" stroke="url(#g)" stroke-width="2.8" stroke-linecap="round"/><path d="M2 60 C2 53.6 6 49.6 12 49.6 C13.6 44.6 18 41.6 22.6 41.6 C24.6 41.6 26.4 42 28 43 L23 60 Z M62 60 C62 53.6 58 49.6 52 49.6 C50.4 44.6 46 41.6 41.4 41.6 C39.4 41.6 37.6 42 36 43 L41 60 Z" fill="url(#g)"/><path d="M32 46 V58 M28.6 54.6 L32 58 L35.4 54.6" fill="none" stroke="url(#g)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -78,6 +78,18 @@
    "words": "A wall of ice drawn where you look. It stops arrows and people until it is broken or melts."
   },
   {
+   "id": "snowfall",
+   "name": "Snowfall",
+   "effects": [
+    "frost"
+   ],
+   "cast": "rain",
+   "icon": "gilt_spell_frost",
+   "level": 40,
+   "order": 62,
+   "words": "Hail where you point, and snow over the land for two minutes. Frost bites harder in it."
+  },
+  {
    "id": "chain_lightning",
    "name": "Chain lightning",
    "effects": [
@@ -88,6 +100,18 @@
    "level": 25,
    "order": 70,
    "words": "Lightning that leaps from the first body to the next within reach."
+  },
+  {
+   "id": "call_storm",
+   "name": "Call storm",
+   "effects": [
+    "storm"
+   ],
+   "cast": "rain",
+   "icon": "gilt_spell_storm",
+   "level": 40,
+   "order": 72,
+   "words": "Call the storm down where you point: its bolts first, then the rain. Under open sky the weather is yours for two minutes."
   },
   {
    "id": "mend",
@@ -198,6 +222,18 @@
    "words": "A burst of daylight where you point. Beasts bolt from it. The dead burn in it and run."
   },
   {
+   "id": "clear_skies",
+   "name": "Clear skies",
+   "effects": [
+    "light"
+   ],
+   "cast": "rain",
+   "icon": "gilt_spell_light",
+   "level": 25,
+   "order": 146,
+   "words": "A rain of light that opens the clouds. Storm, rain and fog give way for two minutes."
+  },
+  {
    "id": "veil",
    "name": "Veil",
    "effects": [
@@ -208,6 +244,18 @@
    "level": 25,
    "order": 150,
    "words": "Eyes slide off you until you strike."
+  },
+  {
+   "id": "call_mist",
+   "name": "Call mist",
+   "effects": [
+    "veil"
+   ],
+   "cast": "rain",
+   "icon": "cloak",
+   "level": 25,
+   "order": 152,
+   "words": "Mist rises over the land for two minutes. Eyes reach a third as far in it."
   },
   {
    "id": "lull",

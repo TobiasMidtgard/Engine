@@ -8,16 +8,16 @@
 //! short,held}` and `spells.count` in the UI's data.
 
 use engine::prelude::*;
-use engine_magic::MagicCaster;
 use engine_magic::player::{SLOTS, SpellBar};
 use engine_magic::spellbook::{self, SlotView, Spellbook};
+use engine_magic::{KnownSpell, MagicCaster, SpellDesign};
 use engine_ui::data::UiData;
 use engine_ui::el::El;
 use engine_ui::gilt::blocks;
 use engine_ui::icons::IconLibrary;
 use engine_ui::node::Screen;
 use engine_ui::screens;
-use engine_ui::style::Pick;
+use engine_ui::style::{Pick, Position};
 
 use crate::Phase;
 use crate::flow::hero;
@@ -29,16 +29,52 @@ const BIND: &str = "spells";
 /// Seconds a cast's glow and name take to fade.
 const FLASH_SECS: f64 = 1.4;
 
-/// Spells with a picture of their own, so two spells of one effect don't share one on the bar.
-/// Each is kept as `spell_<name>`; a spell without one shows its record's icon.
-const PICTURES: [(&str, &str); 7] = [
+/// Every spell's own picture, so two spells of one effect don't share one on the bar or the
+/// Spells page. Each is kept as `spell_<name>`; a spell without one (a later record, a mod's)
+/// shows its record's icon. Drawn by `icons/make_icons.py`, the first seven by hand.
+const PICTURES: [(&str, &str); 36] = [
+    ("spell_spark", include_str!("icons/spark.svg")),
+    ("spell_rime", include_str!("icons/rime.svg")),
+    ("spell_jolt", include_str!("icons/jolt.svg")),
+    ("spell_warmth", include_str!("icons/warmth.svg")),
     ("spell_flame_jet", include_str!("icons/flame_jet.svg")),
     ("spell_frost_wall", include_str!("icons/frost_wall.svg")),
+    ("spell_snowfall", include_str!("icons/snowfall.svg")),
+    ("spell_call_storm", include_str!("icons/call_storm.svg")),
+    (
+        "spell_chain_lightning",
+        include_str!("icons/chain_lightning.svg"),
+    ),
+    ("spell_mend", include_str!("icons/mend.svg")),
     ("spell_soothe", include_str!("icons/soothe.svg")),
-    ("spell_breeze", include_str!("icons/breeze.svg")),
-    ("spell_warmth", include_str!("icons/warmth.svg")),
+    ("spell_kitchen_ward", include_str!("icons/kitchen_ward.svg")),
+    (
+        "spell_healing_circle",
+        include_str!("icons/healing_circle.svg"),
+    ),
+    ("spell_quicken", include_str!("icons/quicken.svg")),
+    ("spell_bark_skin", include_str!("icons/bark_skin.svg")),
+    ("spell_candle", include_str!("icons/candle.svg")),
     ("spell_firefly", include_str!("icons/firefly.svg")),
     ("spell_daybreak", include_str!("icons/daybreak.svg")),
+    ("spell_clear_skies", include_str!("icons/clear_skies.svg")),
+    ("spell_veil", include_str!("icons/veil.svg")),
+    ("spell_call_mist", include_str!("icons/call_mist.svg")),
+    ("spell_lull", include_str!("icons/lull.svg")),
+    ("spell_breeze", include_str!("icons/breeze.svg")),
+    ("spell_pillar", include_str!("icons/pillar.svg")),
+    ("spell_telekinesis", include_str!("icons/telekinesis.svg")),
+    ("spell_stone_wall", include_str!("icons/stone_wall.svg")),
+    ("spell_blood_dart", include_str!("icons/blood_dart.svg")),
+    ("spell_blight", include_str!("icons/blight.svg")),
+    ("spell_shadow_bolt", include_str!("icons/shadow_bolt.svg")),
+    ("spell_leech", include_str!("icons/leech.svg")),
+    ("spell_bone_spear", include_str!("icons/bone_spear.svg")),
+    ("spell_raise_dead", include_str!("icons/raise_dead.svg")),
+    ("spell_fetter", include_str!("icons/fetter.svg")),
+    ("spell_mire", include_str!("icons/mire.svg")),
+    ("spell_dread", include_str!("icons/dread.svg")),
+    ("spell_goad", include_str!("icons/goad.svg")),
 ];
 
 /// The picture name a spell would have: "Flame jet" is `spell_flame_jet`.
@@ -54,6 +90,52 @@ fn picture_name(spell: &str) -> String {
     out
 }
 
+/// The picture of a weaving of the player's own: by what is woven into it.
+pub fn woven_picture(design: &SpellDesign) -> &'static str {
+    let has = |k: &str| design.all_effects().iter().any(|e| e == k);
+    if has("heal") {
+        "gilt_spell_heal"
+    } else if has("ward") {
+        "gilt_spell_ward"
+    } else if has("storm") {
+        "gilt_spell_storm"
+    } else if has("frost") && !has("fire") {
+        "gilt_spell_frost"
+    } else if has("fire") {
+        "gilt_spell_fire"
+    } else if has("light") {
+        "gilt_spell_light"
+    } else if has("stone") || has("lift") || has("push") || has("pull") {
+        "gilt_spell_stone"
+    } else if design.is_dark() {
+        "gilt_spell_shadow"
+    } else {
+        "spellbook"
+    }
+}
+
+/// The picture a spell shows on the bar and on the Spells page: its own where it has one, a
+/// weaving's by what is woven into it, else its record's.
+pub fn picture(world: &World, known: &KnownSpell) -> String {
+    let own = picture_name(&known.design.name);
+    if world
+        .get_resource::<IconLibrary>()
+        .is_some_and(|i| i.contains(&own))
+    {
+        return own;
+    }
+    if known.woven {
+        return woven_picture(&known.design).to_string();
+    }
+    world
+        .get_resource::<Spellbook>()
+        .and_then(|b| b.named(&known.design.name))
+        .map_or_else(
+            || engine_magic::player::icon_of(&known.design).to_string(),
+            |r| r.icon().to_string(),
+        )
+}
+
 /// What the bar was last told, to tell a cast from a frame of cooling.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct BarShown {
@@ -61,6 +143,8 @@ pub struct BarShown {
     cooldowns: Vec<f32>,
     /// When each slot was last cast (world seconds).
     cast_at: Vec<Option<f64>>,
+    /// The bar is drawn beside the weave plate (in the screen right of it), not mid-screen.
+    beside: bool,
 }
 
 /// How bright a slot's glow is: full while its key is down, fading after a cast.
@@ -71,10 +155,30 @@ fn flash(held: bool, cast_at: Option<f64>, now: f64) -> f64 {
     cast_at.map_or(0.0, |t| (1.0 - (now - t) / FLASH_SECS).clamp(0.0, 1.0))
 }
 
-fn build(world: &mut World) -> Result<Entity, String> {
+/// The bar: in the middle of the screen's foot, or (`beside`) in the middle of what the weave
+/// plate leaves of it.
+pub(super) fn bar_el(beside: bool) -> El {
+    let left = if beside {
+        super::weave::PLATE_RIGHT
+    } else {
+        0.0
+    };
+    El::new()
+        .with_style(move |s| {
+            s.position(Position::Absolute)
+                .left(left)
+                .right(0.0)
+                .top(0.0)
+                .bottom(0.0)
+                .pick(Pick::Ignore)
+        })
+        .child(blocks::hotbar("rpg_spellbar", BIND, SLOTS))
+}
+
+fn build(world: &mut World, beside: bool) -> Result<Entity, String> {
     let root = El::new()
         .with_style(|s| s.fill_parent().pick(Pick::Ignore))
-        .child(blocks::hotbar("rpg_spellbar", BIND, SLOTS));
+        .child(bar_el(beside));
     let sp = screens::spawn_screen(
         world,
         Screen {
@@ -106,8 +210,21 @@ pub fn update(world: &mut World) {
         .unwrap_or_default();
     let known = view.iter().filter(|v| !v.name.is_empty()).count();
     let found = screens::find_screen(world, SCREEN);
-    // Nothing to show (a character who knows no magic sees none of this), or a menu is up.
-    if known == 0 || crate::flow::menu_open(world) {
+    // Nothing to show (a character who knows no magic sees none of this), or a menu is up
+    // (the weave screen aside: a weaving lands on its key in view).
+    let beside = super::weave::alone(world);
+    let menu = crate::flow::menu_open(world) && !beside;
+    // The weave plate came or went: the bar moves out from behind it, or back.
+    let found = if found.is_some() && world.resource::<BarShown>().beside != beside {
+        if let Some(e) = found {
+            screens::close_screen(world, e, false);
+        }
+        None
+    } else {
+        found
+    };
+    world.resource_mut::<BarShown>().beside = beside;
+    if known == 0 || menu {
         if let Some(e) = found {
             screens::close_screen(world, e, false);
         }
@@ -117,10 +234,26 @@ pub fn update(world: &mut World) {
         return;
     }
     if found.is_none()
-        && let Err(e) = build(world)
+        && let Err(e) = build(world, beside)
     {
         tracing::warn!("spell bar: {e}");
         return;
+    }
+    // A weaving of the player's own shows what is woven into it.
+    if let Some(h) = hero(world)
+        && let (Some(bar), Some(caster)) = (world.get::<SpellBar>(h), world.get::<MagicCaster>(h))
+    {
+        for (i, v) in view.iter_mut().enumerate() {
+            let known = bar
+                .slots
+                .get(i)
+                .copied()
+                .flatten()
+                .and_then(|g| caster.grimoire.get(g));
+            if let Some(k) = known.filter(|k| k.woven) {
+                v.icon = woven_picture(&k.design).to_string();
+            }
+        }
     }
     // A spell with a picture of its own shows that.
     if let Some(icons) = world.get_resource::<IconLibrary>() {
@@ -175,13 +308,18 @@ pub fn update(world: &mut World) {
     *world.resource_mut::<BarShown>() = shown;
 }
 
+/// Adds the spells' own pictures to the icons.
+pub fn add_pictures(icons: &mut IconLibrary) {
+    for (name, svg) in PICTURES {
+        if let Err(e) = icons.add(name, svg) {
+            tracing::warn!("spell picture {name}: {e}");
+        }
+    }
+}
+
 pub fn register(app: &mut App) {
     if let Some(mut icons) = app.world.get_resource_mut::<IconLibrary>() {
-        for (name, svg) in PICTURES {
-            if let Err(e) = icons.add(name, svg) {
-                tracing::warn!("spell picture {name}: {e}");
-            }
-        }
+        add_pictures(&mut icons);
     }
     app.init_resource::<BarShown>()
         .add_systems(Update, update.after(crate::hud::update));
@@ -198,18 +336,17 @@ mod tests {
             icons.add(name, svg).unwrap();
         }
         assert_eq!(picture_name("Flame jet"), "spell_flame_jet");
-        for spell in [
-            "Flame jet",
-            "Frost wall",
-            "Soothe",
-            "Breeze",
-            "Warmth",
-            "Firefly",
-            "Daybreak",
-        ] {
-            assert!(icons.contains(&picture_name(spell)), "{spell}");
+        // Every spell of the book has one.
+        let book = Spellbook::base();
+        assert!(book.spells.len() >= 30);
+        for spell in &book.spells {
+            let name = &spell.design.name;
+            assert!(icons.contains(&picture_name(name)), "{name}");
         }
-        assert!(!icons.contains(&picture_name("Spark")));
+        assert!(
+            !icons.contains(&picture_name("Steam bolt")),
+            "a weaving has none"
+        );
     }
 
     #[test]

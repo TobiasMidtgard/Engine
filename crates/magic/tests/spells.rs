@@ -1127,6 +1127,185 @@ fn the_altar_previews_a_crafted_spell_and_the_bar_casts_it() {
     assert!(app.world.get::<Transform>(d).unwrap().translation.y < -30.0);
 }
 
+/// The crystal throws for show: a body that wanders into its spell is not harmed.
+#[test]
+fn the_crystals_throws_touch_its_straw_man_and_no_other_body() {
+    use engine_magic::crafter::{self, Altar, Crafter};
+    let mut app = app();
+    let me = weaver(&mut app, DVec3::new(-1.0, 0.0, 1.0));
+    {
+        let mut c = app.world.get_mut::<MagicCaster>(me).unwrap();
+        let grimoire = std::mem::take(&mut c.grimoire);
+        *c = MagicCaster {
+            grimoire,
+            ..MagicCaster::new(60.0, Mastery::Expert)
+        };
+    }
+    let stand = DVec3::new(0.0, 0.0, -9.0);
+    let d = dummy(&mut app, stand - DVec3::Y * 40.0);
+    // A dog asleep at the straw man's feet.
+    let dog = dummy(&mut app, stand + DVec3::new(0.8, 0.0, 0.3));
+    let altar = app
+        .world
+        .spawn((
+            Name::new("Altar"),
+            Transform::default(),
+            Altar {
+                dummy: Some(d),
+                stand,
+            },
+            crafter::crystal_caster(Vec3::new(0.0, 1.4, 0.0)),
+        ))
+        .id();
+    run(&mut app, 0.1);
+    crafter::request_open(&mut app.world, me, Some(altar));
+    run(&mut app, 0.05);
+    // Steam, thrown as a flask that bursts: a cloud over both of them.
+    for a in [
+        "effect:frost",
+        "step:cast",
+        "cast:lob",
+        "step:modifiers",
+        "mod:blast",
+    ] {
+        crafter::press(&mut app.world, a);
+    }
+    run(&mut app, crafter::FIRST_PREVIEW + 6.0);
+    assert!(app.world.resource::<Crafter>().previews >= 1);
+    assert!(
+        hits_on(&app, d).iter().any(|h| h.caster == Some(altar)),
+        "the straw man is scalded"
+    );
+    assert!(
+        hits_on(&app, dog).is_empty(),
+        "and the dog is not: {:?}",
+        hits_on(&app, dog)
+            .iter()
+            .map(|h| h.damage)
+            .collect::<Vec<_>>()
+    );
+    // The weaver's own cast of it is a real spell: it scalds whoever stands in it.
+    crafter::press(&mut app.world, "learn");
+    crafter::press(&mut app.world, "key:3");
+    crafter::press(&mut app.world, "close");
+    run(&mut app, 0.05);
+    let eye = DVec3::new(-0.5, 2.0, 4.0);
+    aim_input(&mut app, me, eye, DVec3::new(0.0, 0.2, -9.0), |i| {
+        i.press(2)
+    });
+    run(&mut app, 0.05);
+    aim_input(&mut app, me, eye, DVec3::new(0.0, 0.2, -9.0), |i| {
+        i.release(2)
+    });
+    run(&mut app, 4.0);
+    assert!(
+        hits_on(&app, dog).iter().any(|h| h.caster == Some(me)),
+        "the weaver's own flask is no show"
+    );
+}
+
+/// A game's weaver (one who keeps what they have learnt) at a crafter the game draws itself:
+/// turned away with nothing learnt; then weaving only from what is learnt, with no screen of
+/// the engine's, the crystal still throwing the design; and what they learn is theirs.
+#[test]
+fn a_games_weaver_weaves_only_what_they_have_learnt_at_a_hosted_crafter() {
+    use engine_magic::crafter::{self, Altar, Crafter};
+    use engine_magic::spellbook::SpellsKnown;
+    let mut app = app();
+    let me = weaver(&mut app, DVec3::new(-1.0, 0.0, 1.0));
+    app.world.entity_mut(me).insert(SpellsKnown::default());
+    let stand = DVec3::new(0.0, 0.0, -9.0);
+    let d = dummy(&mut app, stand - DVec3::Y * 40.0);
+    let altar = app
+        .world
+        .spawn((
+            Name::new("Table stone"),
+            Transform::default(),
+            Altar {
+                dummy: Some(d),
+                stand,
+            },
+            crafter::crystal_caster(Vec3::new(0.0, 1.4, 0.0)),
+        ))
+        .id();
+    {
+        let mut c = app.world.resource_mut::<Crafter>();
+        c.host = Some("game_weave".into());
+        c.most_woven = 12;
+    }
+    run(&mut app, 0.1);
+    // Nothing learnt: nothing to weave from.
+    crafter::request_open(&mut app.world, me, Some(altar));
+    run(&mut app, 0.05);
+    {
+        let c = app.world.resource::<Crafter>();
+        assert!(!c.open, "opened for a weaver who has learnt nothing");
+        assert_eq!(c.turned_away, Some(me));
+    }
+    app.world
+        .get_mut::<SpellsKnown>(me)
+        .unwrap()
+        .learn(["fire", "frost"]);
+    crafter::request_open(&mut app.world, me, Some(altar));
+    run(&mut app, 0.05);
+    {
+        let c = app.world.resource::<Crafter>();
+        assert!(c.open);
+        assert_eq!(c.design.effects, vec!["fire".to_string()]);
+        assert_eq!(
+            c.shown,
+            Some(serde_json::Value::Null),
+            "the game draws it: no layout of the engine's"
+        );
+    }
+    // Storm is Evocation too, and an Adept's by rank, but not learnt.
+    crafter::press(&mut app.world, "effect:storm");
+    {
+        let c = app.world.resource::<Crafter>();
+        assert_eq!(c.design.effects, vec!["fire".to_string()]);
+        let note = c.note.clone().expect("refused in words");
+        assert!(
+            !note.ok && note.text.contains("not learnt Storm"),
+            "{}",
+            note.text
+        );
+    }
+    crafter::press(&mut app.world, "effect:frost");
+    assert_eq!(app.world.resource::<Crafter>().design.effects.len(), 2);
+    // The crystal throws it at the dummy, hosted or not.
+    run(&mut app, crafter::FIRST_PREVIEW + 3.0);
+    assert!(app.world.resource::<Crafter>().previews >= 1);
+    assert!(
+        hits_on(&app, d).iter().any(|h| h.caster == Some(altar)),
+        "the crystal's steam lands"
+    );
+    crafter::press(&mut app.world, "learn");
+    crafter::press(&mut app.world, "key:6");
+    let caster = app.world.get::<MagicCaster>(me).unwrap().clone();
+    let g = app
+        .world
+        .get::<engine_magic::player::SpellBar>(me)
+        .unwrap()
+        .slots[5]
+        .expect("key 6");
+    assert_eq!(caster.grimoire[g].design.name, "Steam bolt");
+    assert!(caster.grimoire[g].woven, "what they wove is theirs");
+    assert_eq!(
+        crafter::woven(&caster),
+        1,
+        "the common spells are not weavings"
+    );
+    // The game's screen closing closes the crafter (Esc): said here as the action.
+    crafter::press(&mut app.world, "close");
+    run(&mut app, 0.05);
+    assert!(!app.world.resource::<Crafter>().open);
+    assert_eq!(
+        app.world.resource::<Crafter>().host.as_deref(),
+        Some("game_weave"),
+        "the host is kept over open and close"
+    );
+}
+
 #[test]
 fn a_channelled_beam_lasts_while_the_key_is_held() {
     use engine_magic::runtime::BeamCast;
@@ -1612,6 +1791,7 @@ fn a_raise_on_a_fallen_body_stands_it_up_to_fight_and_it_falls_to_ash() {
                 grimoire: vec![KnownSpell {
                     design: SpellDesign::new(&["fire"], CastType::Bolt),
                     growth: None,
+                    woven: false,
                 }],
                 ..MagicCaster::new(30.0, Mastery::Adept)
             },
@@ -7593,4 +7773,359 @@ fn nothing_hides_in_a_light_but_a_veil_puts_out_its_wearers_candle() {
         "the candle is out: {l:?}"
     );
     assert!(veiled(&app, me) > 5.0, "{}", veiled(&app, me));
+}
+
+// ------------------------------------------------------------------------------- the sky
+
+/// A stand-in weather module: remembers what it was told (sky.rs asks for it by name).
+#[derive(Resource, Default)]
+struct ToldSky {
+    preset: String,
+    auto: bool,
+    strikes: Vec<[f64; 3]>,
+    /// The front takes its time: what was asked for is not overhead until a test says so
+    /// ([`overhead`]).
+    slow: bool,
+}
+
+/// The weather `preset` brings is overhead now.
+fn overhead(world: &mut World, preset: &str) {
+    let storm = preset == "storm";
+    let mut w = world.resource_mut::<engine_world::WeatherState>();
+    w.storm = if storm { 0.9 } else { 0.0 };
+    w.precipitation_mm_h = if storm { 20.0 } else { 0.0 };
+    w.precipitation_kind = if storm {
+        engine_world::PrecipitationKind::Rain
+    } else {
+        engine_world::PrecipitationKind::None
+    };
+}
+
+/// The world's weather as `state`, and a weather module that answers.
+fn weather(app: &mut App, state: engine_world::WeatherState) {
+    app.insert_resource(ToldSky {
+        preset: "clear".into(),
+        auto: true,
+        ..Default::default()
+    });
+    app.insert_resource(state);
+    app.register_api("weather.get", "", "{}", |world, _| {
+        let t = world.resource::<ToldSky>();
+        Ok(json!({ "target": t.preset, "auto": t.auto }))
+    })
+    .register_api("weather.set", "", "{}", |world, args| {
+        let preset = args["preset"].as_str().unwrap_or_default().to_string();
+        let slow = {
+            let mut t = world.resource_mut::<ToldSky>();
+            t.preset = preset.clone();
+            t.auto = args["auto"].as_bool().unwrap_or(t.auto);
+            t.slow
+        };
+        if !slow {
+            overhead(world, &preset);
+        }
+        Ok(json!({}))
+    })
+    .register_api("weather.lightning", "", "{}", |world, args| {
+        let at = [0, 1, 2].map(|i| args["at"][i].as_f64().unwrap_or(0.0));
+        world.resource_mut::<ToldSky>().strikes.push(at);
+        Ok(json!({ "queued": true }))
+    });
+}
+
+/// A mage who never fizzles, with mana for a rain.
+fn sky_mage(app: &mut App, mastery: Mastery) -> Entity {
+    app.world
+        .spawn((
+            Name::new("Stormcaller"),
+            Transform::default(),
+            MagicCaster {
+                mana: 300.0,
+                max_mana: 300.0,
+                mana_regen: 0.0,
+                steady: true,
+                ..MagicCaster::new(40.0, mastery)
+            },
+            Vitality::new(100.0),
+        ))
+        .id()
+}
+
+#[test]
+fn a_storm_rain_under_an_open_sky_calls_the_storm_and_its_bolts_come_from_the_cloud() {
+    let mut app = app();
+    weather(&mut app, engine_world::WeatherState::default());
+    let me = sky_mage(&mut app, Mastery::Expert);
+    let aim = DVec3::new(0.0, 0.0, -12.0);
+    let d = dummy(&mut app, aim);
+    run(&mut app, 0.1);
+    let design = SpellDesign::new(&["storm"], CastType::Rain);
+    let spell = app
+        .world
+        .get::<MagicCaster>(me)
+        .unwrap()
+        .compile(&design, 0.0)
+        .unwrap();
+    cast(&mut app, me, design, Aim::Point(aim));
+    run(
+        &mut app,
+        spell.cast_secs + spell.carrier.delay + spell.carrier.duration + 1.0,
+    );
+    // The weather is the caster's: a storm, held, and what was there remembered.
+    let told = app.world.resource::<ToldSky>();
+    assert_eq!(told.preset, "storm");
+    assert!(!told.auto);
+    let working = app.world.resource::<Sky>().working.clone().unwrap();
+    assert_eq!(working.calling, Calling::Storm);
+    assert_eq!(working.caster, Some(me));
+    assert_eq!(working.total_s, sky::hold_secs(Mastery::Expert));
+    assert_eq!(working.before, Some(("clear".to_string(), true)));
+    // One bolt asked of the cloud for every three drops, the first right on the aim, and no
+    // spark fell as a missile.
+    assert_eq!(
+        told.strikes.len() as u32,
+        sky::bolts_of(spell.carrier.count),
+        "{:?}",
+        told.strikes
+    );
+    let first = told.strikes[0];
+    assert!(
+        first[0].abs() < 1e-6 && (first[2] + 12.0).abs() < 1e-6,
+        "{first:?}"
+    );
+    // The body on the aim took the first bolt, at several drops' strength.
+    let hits = hits_on(&app, d);
+    assert!(!hits.is_empty(), "the bolt on the aim missed the dummy");
+    let drop = spell.payload.damage;
+    assert!(
+        hits[0].damage > drop * 2.0,
+        "a bolt is worth three drops: {} against a drop's {drop}",
+        hits[0].damage
+    );
+}
+
+#[test]
+fn the_clouds_bolts_wait_for_the_storm_and_find_the_casters_foes() {
+    let mut app = app();
+    weather(&mut app, engine_world::WeatherState::default());
+    app.world.resource_mut::<ToldSky>().slow = true;
+    let me = sky_mage(&mut app, Mastery::Expert);
+    let aim = DVec3::new(0.0, 0.0, -12.0);
+    // A caster of another side stands a few steps off the aim, on the rain's ground.
+    let stands = aim + DVec3::new(3.0, 0.0, 1.0);
+    let foe = mage(&mut app, stands, Mastery::Novice);
+    app.world.get_mut::<MagicCaster>(foe).unwrap().side = 7;
+    run(&mut app, 0.1);
+    let design = SpellDesign::new(&["storm"], CastType::Rain);
+    let spell = app
+        .world
+        .get::<MagicCaster>(me)
+        .unwrap()
+        .compile(&design, 0.0)
+        .unwrap();
+    let bolts = sky::bolts_of(spell.carrier.count) as usize;
+    cast(&mut app, me, design, Aim::Point(aim));
+    run(
+        &mut app,
+        spell.cast_secs + spell.carrier.delay + spell.carrier.duration + 1.0,
+    );
+    // The storm is called and not here yet: every bolt waits for its cloud.
+    assert_eq!(app.world.resource::<ToldSky>().preset, "storm");
+    assert!(app.world.resource::<ToldSky>().strikes.is_empty());
+    assert_eq!(app.world.resource::<Sky>().waiting.len(), bolts);
+    // The front arrives: the first bolt comes down on the foe, not on the bare aim.
+    overhead(&mut app.world, "storm");
+    run(&mut app, 0.2);
+    let strikes = app.world.resource::<ToldSky>().strikes.clone();
+    assert_eq!(strikes.len(), 1, "one at a time: {strikes:?}");
+    assert!(
+        (strikes[0][0] - stands.x).abs() < 0.5 && (strikes[0][2] - stands.z).abs() < 0.5,
+        "{strikes:?}"
+    );
+    assert!(!hits_on(&app, foe).is_empty());
+    // The rest follow, one after another.
+    run(&mut app, sky::BOLT_GAP_SECS * bolts as f32 + 0.5);
+    assert_eq!(app.world.resource::<ToldSky>().strikes.len(), bolts);
+    assert!(app.world.resource::<Sky>().waiting.is_empty());
+}
+
+#[test]
+fn bolts_whose_storm_never_comes_are_lost() {
+    let mut app = app();
+    weather(&mut app, engine_world::WeatherState::default());
+    app.world.resource_mut::<ToldSky>().slow = true;
+    let me = sky_mage(&mut app, Mastery::Expert);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["storm"], CastType::Rain),
+        Aim::Point(DVec3::new(0.0, 0.0, -12.0)),
+    );
+    run(&mut app, 4.0);
+    assert!(!app.world.resource::<Sky>().waiting.is_empty());
+    run(&mut app, sky::BOLT_WAIT_SECS + 4.0);
+    assert!(app.world.resource::<Sky>().waiting.is_empty());
+    assert!(app.world.resource::<ToldSky>().strikes.is_empty());
+}
+
+#[test]
+fn a_rain_of_stone_or_fire_leaves_the_weather_be() {
+    let mut app = app();
+    weather(&mut app, engine_world::WeatherState::default());
+    let me = sky_mage(&mut app, Mastery::Expert);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["fire"], CastType::Rain),
+        Aim::Point(DVec3::new(0.0, 0.0, -12.0)),
+    );
+    run(&mut app, 6.0);
+    let told = app.world.resource::<ToldSky>();
+    assert_eq!(told.preset, "clear");
+    assert!(told.strikes.is_empty());
+    assert!(app.world.resource::<Sky>().working.is_none());
+}
+
+#[test]
+fn under_a_storm_a_storm_bolt_on_a_soaked_body_draws_the_skys_own() {
+    let mut app = app();
+    weather(
+        &mut app,
+        engine_world::WeatherState {
+            storm: 0.8,
+            precipitation_mm_h: 12.0,
+            precipitation_kind: engine_world::PrecipitationKind::Rain,
+            ..Default::default()
+        },
+    );
+    let me = sky_mage(&mut app, Mastery::Adept);
+    let d = dummy(&mut app, DVec3::new(0.0, 0.0, -8.0));
+    // Out in the rain a few seconds: soaked.
+    run(&mut app, 3.0);
+    assert!(app.world.get::<Soaked>(d).is_some_and(|s| s.soaked()));
+    let bolt = SpellDesign::new(&["storm"], CastType::Bolt);
+    cast(&mut app, me, bolt.clone(), Aim::Entity(d));
+    run(&mut app, 2.0);
+    // The bolt landed, and a moment later the sky's own on the same body, harder.
+    assert_eq!(app.world.resource::<ToldSky>().strikes.len(), 1);
+    let hits = hits_on(&app, d);
+    assert!(hits.len() >= 2, "{}", hits.len());
+    assert!(
+        hits[1].damage > hits[0].damage * 1.3,
+        "{} then {}",
+        hits[0].damage,
+        hits[1].damage
+    );
+    // At once again: the sky answers one caster no more than once in four seconds.
+    cast(&mut app, me, bolt.clone(), Aim::Entity(d));
+    run(&mut app, 1.6);
+    assert_eq!(app.world.resource::<ToldSky>().strikes.len(), 1);
+    run(&mut app, 3.0);
+    cast(&mut app, me, bolt, Aim::Entity(d));
+    run(&mut app, 2.0);
+    assert_eq!(app.world.resource::<ToldSky>().strikes.len(), 2);
+}
+
+#[test]
+fn where_the_world_has_sides_a_chain_and_a_called_bolt_leave_bystanders_be() {
+    use engine_world::Faction;
+    let mut app = app();
+    app.insert_resource(engine_world::faction::default_factions());
+    weather(
+        &mut app,
+        engine_world::WeatherState {
+            storm: 0.8,
+            ..Default::default()
+        },
+    );
+    let me = sky_mage(&mut app, Mastery::Adept);
+    app.world.entity_mut(me).insert(Faction::PLAYER);
+    // Two wolves, and between them a sheep and a shepherd of no side.
+    let wolf = dummy(&mut app, DVec3::new(0.0, 0.0, -8.0));
+    let sheep = dummy(&mut app, DVec3::new(1.5, 0.0, -8.5));
+    let shepherd = dummy(&mut app, DVec3::new(-1.5, 0.0, -8.5));
+    let other = dummy(&mut app, DVec3::new(0.5, 0.0, -11.0));
+    app.world.entity_mut(wolf).insert(Faction::PREDATOR);
+    app.world.entity_mut(other).insert(Faction::PREDATOR);
+    app.world.entity_mut(sheep).insert(Faction::PREY);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["storm"], CastType::Chain),
+        Aim::Entity(wolf),
+    );
+    run(&mut app, 3.0);
+    assert!(!hits_on(&app, wolf).is_empty());
+    assert!(
+        !hits_on(&app, other).is_empty(),
+        "it leaps to the other wolf"
+    );
+    assert!(hits_on(&app, sheep).is_empty(), "the sheep is left alone");
+    assert!(hits_on(&app, shepherd).is_empty(), "so is the shepherd");
+    // A storm rain on the same ground: its bolts find the wolves, and their blows are theirs.
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["storm"], CastType::Rain),
+        Aim::Point(DVec3::new(0.0, 0.0, -9.0)),
+    );
+    run(&mut app, 8.0);
+    assert!(!app.world.resource::<ToldSky>().strikes.is_empty());
+    assert!(hits_on(&app, sheep).is_empty(), "the sheep is left alone");
+    assert!(hits_on(&app, shepherd).is_empty(), "so is the shepherd");
+    // Aimed at, a bystander is the caster's own choice.
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["storm"], CastType::Chain),
+        Aim::Entity(sheep),
+    );
+    run(&mut app, 3.0);
+    assert!(!hits_on(&app, sheep).is_empty());
+}
+
+#[test]
+fn a_chain_leaps_further_to_the_soaked() {
+    // Two dummies in a line: the second stands past a chain's reach from the first.
+    let design = SpellDesign::new(&["storm"], CastType::Chain);
+    let reach = |app: &App, me: Entity| {
+        app.world
+            .get::<MagicCaster>(me)
+            .unwrap()
+            .compile(&design, 0.0)
+            .unwrap()
+            .carrier
+            .chain_radius as f64
+    };
+    for rain in [false, true] {
+        let mut app = app();
+        weather(
+            &mut app,
+            engine_world::WeatherState {
+                precipitation_mm_h: if rain { 12.0 } else { 0.0 },
+                precipitation_kind: if rain {
+                    engine_world::PrecipitationKind::Rain
+                } else {
+                    engine_world::PrecipitationKind::None
+                },
+                ..Default::default()
+            },
+        );
+        let me = sky_mage(&mut app, Mastery::Adept);
+        let r = reach(&app, me);
+        let near = dummy(&mut app, DVec3::new(0.0, 0.0, -6.0));
+        let far = dummy(&mut app, DVec3::new(0.0, 0.0, -6.0 - r * 1.3));
+        run(&mut app, 3.0);
+        cast(&mut app, me, design.clone(), Aim::Entity(near));
+        run(&mut app, 3.0);
+        assert!(!hits_on(&app, near).is_empty());
+        assert_eq!(
+            !hits_on(&app, far).is_empty(),
+            rain,
+            "a chain reaches 1.3 times its length only through the wet (rain: {rain})"
+        );
+    }
 }
