@@ -14,11 +14,13 @@
 //!   what stands at the door). One worker of a workshop goes out.
 //! * **Out.** From its hour ([`OUT_H`]) on working days out of the rain while the worker is at
 //!   work (and on most such days, [`OUT_IN_100`]): it carries its work out in [`SET_GOES`] goes
-//!   (trigger `lay_out`, [`SET_S`] apart; story word `craft_out`).
+//!   (trigger `set_out`, [`SET_S`] apart; story word `craft_out`).
 //! * **At work.** It works there facing the street (param by craft, [`Craft::action`]:
 //!   `hammer`, `scrape`, `mend`, `throw_pot`, `spin`, `plane`, `saw`; the seated crafts with
 //!   `sit`), and every [`MAKE_S`] one more piece is done and set by the wall (trigger
-//!   `set_aside`; story word `craft_made`), up to [`Craft::most`]. Away at its dinner, the work
+//!   `set_aside`, or `set_aside_left` when the wall's pieces are on its left; story word
+//!   `craft_made`), up to [`Craft::most`]: the craft's param drops for [`SET_ASIDE_S`] and
+//!   the piece shows by the wall at [`SET_DOWN_S`], as the hand puts it down. Away at its dinner, the work
 //!   stays out and it comes back to it.
 //! * **The ropewalk.** The ropemaker's yarn is fixed at the wheel by the door and it walks
 //!   backward along the street paying it out ([`ROPE_WALK_MPS`], param `twist_rope`) as far as
@@ -29,7 +31,7 @@
 //!   distance, and one in two says so ([`BarkLine::FineWork`]; the worker answers,
 //!   [`BarkLine::ItllDo`]; story word `watch`).
 //! * **In.** At its hour ([`IN_H`]), or at once when it rains, the worker carries it all back
-//!   in (trigger `take_in`; story word `craft_in`). Left out when the worker is gone, it is
+//!   in (trigger `pack_in`; story word `craft_in`). Left out when the worker is gone, it is
 //!   taken in unseen [`LATE_H`] after.
 //!
 //! The medieval craftsman worked in the street-front room of his house with its shutters open
@@ -72,6 +74,10 @@ pub const OUT_IN_100: u64 = 85;
 /// Carried out (and in) in this many goes, this far apart (s).
 pub const SET_GOES: u8 = 2;
 pub const SET_S: f64 = 2.5;
+/// Setting a finished piece aside by the wall takes this long (s), the craft's pose off.
+pub const SET_ASIDE_S: f64 = 3.0;
+/// The piece is down by the wall this far into setting it aside (s).
+pub const SET_DOWN_S: f64 = 1.9;
 /// One more piece done every so often (s).
 pub const MAKE_S: [f64; 2] = [70.0, 140.0];
 /// The ropewalk: the yarn's line this far out from the wall (m), the walk at most this long
@@ -276,6 +282,18 @@ impl Pitch {
         self.here(PITCH_ALONG_M, WORKER_OUT_M - back)
     }
 
+    /// The trigger that sets a finished piece down by the wall: the pieces stand along the
+    /// wall toward the pitch's side, on the worker's right when it faces the street on side
+    /// +1; the ropemaker back at its wheel faces along the wall, its coils on its other hand.
+    pub fn aside_trigger(&self) -> &'static str {
+        let rope = self.craft == Craft::Ropemaker && self.walk > 0.0;
+        if (self.side > 0.0) != rope {
+            "set_aside"
+        } else {
+            "set_aside_left"
+        }
+    }
+
     /// The work before it (what it looks at).
     pub fn piece(&self) -> DVec3 {
         self.here(PITCH_ALONG_M, WORK_OUT_M) + DVec3::Y * 0.85
@@ -383,6 +401,8 @@ pub struct Work {
     pub made: u8,
     pub stage: Stage,
     pub rope: Rope,
+    /// When it last began setting a piece aside.
+    pub aside: Option<f64>,
     next_make: f64,
     /// The day it last went out.
     went: Option<u64>,
@@ -499,6 +519,7 @@ impl Crafts {
                     made: 0,
                     stage: Stage::Inside,
                     rope: Rope::LayUp(f64::NEG_INFINITY),
+                    aside: None,
                     next_make: 0.0,
                     went: None,
                 });
@@ -574,7 +595,7 @@ impl Crafts {
                             w.next_make = now + between(mix((&room, day, "first")), MAKE_S);
                             events.push(said("craft_out", w.worker, None, p.craft.name(), &room));
                         } else {
-                            self.triggers.push((w.worker, "lay_out"));
+                            self.triggers.push((w.worker, "set_out"));
                             w.stage = Stage::Setting {
                                 since,
                                 goes: goes + 1,
@@ -604,7 +625,8 @@ impl Crafts {
                             Rope::Back if flat(pos, p.work(0.0)) < THERE_M + 0.3 => {
                                 if w.made < p.craft.most() {
                                     w.made += 1;
-                                    self.triggers.push((w.worker, "set_aside"));
+                                    w.aside = Some(now);
+                                    self.triggers.push((w.worker, p.aside_trigger()));
                                     events.push(said(
                                         "craft_made",
                                         w.worker,
@@ -621,7 +643,8 @@ impl Crafts {
                         w.next_make = now + between(mix((&room, day, w.made, "make")), MAKE_S);
                         if w.made < p.craft.most() {
                             w.made += 1;
-                            self.triggers.push((w.worker, "set_aside"));
+                            w.aside = Some(now);
+                            self.triggers.push((w.worker, p.aside_trigger()));
                             events.push(said("craft_made", w.worker, None, p.craft.name(), &room));
                         }
                     }
@@ -638,7 +661,7 @@ impl Crafts {
                             self.left.push(w.worker);
                             events.push(said("craft_in", w.worker, None, p.craft.name(), &room));
                         } else {
-                            self.triggers.push((w.worker, "take_in"));
+                            self.triggers.push((w.worker, "pack_in"));
                             w.stage = Stage::Packing {
                                 since,
                                 goes: goes + 1,
@@ -768,8 +791,12 @@ impl Crafts {
                     },
                 });
             }
-            let params = if working {
-                [p.craft.action(), if p.craft.seated() { "sit" } else { "" }]
+            let sit = if p.craft.seated() { "sit" } else { "" };
+            let setting = w.aside.is_some_and(|t| self.now - t < SET_ASIDE_S);
+            let params = if working && setting {
+                ["", sit]
+            } else if working {
+                [p.craft.action(), sit]
             } else {
                 ["", ""]
             };
@@ -824,6 +851,16 @@ impl Crafts {
         }
     }
 
+    /// The pieces by the wall to be seen: the one being set aside shows once the hand has put
+    /// it down ([`SET_DOWN_S`]).
+    pub fn shown(&self, w: &Work) -> u8 {
+        if w.aside.is_some_and(|t| self.now - t < SET_DOWN_S) {
+            w.made.saturating_sub(1)
+        } else {
+            w.made
+        }
+    }
+
     /// Draw each workshop's work set out before its door.
     pub(crate) fn show(&mut self, commands: &mut Commands) {
         let wanted: Vec<(String, Pitch, bool, u8, f64)> = self
@@ -837,7 +874,7 @@ impl Crafts {
                     }
                     _ => 0.0,
                 };
-                Some((w.room.clone(), p, w.laid && !self.quiet, w.made, d))
+                Some((w.room.clone(), p, w.laid && !self.quiet, self.shown(w), d))
             })
             .collect();
         for (room, p, laid, made, d) in wanted {
@@ -912,6 +949,10 @@ fn draw_pitch(commands: &mut Commands, p: &Pitch, made: u8, walked: f64) -> Enti
     };
     let w = WORK_OUT_M;
     let goods = GOODS_ALONG_M - PITCH_ALONG_M;
+    // A point in the worker's own frame (m right, up, back; Animation's character frame,
+    // -Z ahead) from its place before the door, where it faces out from the wall.
+    let spot = WORKER_OUT_M - if p.craft.seated() { 0.15 } else { 0.0 };
+    let body = |right: f64, up: f64, back: f64| DVec3::new(-right, up, spot - back);
     let stool = |commands: &mut Commands, c: DVec3| {
         part(
             commands,
@@ -984,39 +1025,64 @@ fn draw_pitch(commands: &mut Commands, p: &Pitch, made: u8, walked: f64) -> Enti
             }
         }
         Craft::Tanner => {
-            // The fleshing beam: a log sloping up on two legs, a hide over it.
+            // The fleshing beam: a log sloping down away from the worker on two pairs of
+            // legs, its top under Animation's hide line (`HIDE_AT`, 0.92 m up 0.44 m ahead to
+            // 0.84 m 0.72 m ahead), a hide over it hanging down its sides.
+            let (near, far): ((f64, f64), (f64, f64)) = ((0.44, 0.92), (0.72, 0.84));
+            let slope = (near.1 - far.1) / (far.0 - near.0);
+            let tilt = Quat::from_rotation_x(slope.atan() as f32);
+            let up = tilt.as_dquat() * DVec3::Y;
+            let top = |ahead: f64| near.1 - 0.03 - slope * (ahead - near.0);
+            let on = |ahead: f64, below: f64| body(0.0, top(ahead), -ahead) - up * below;
             part(
                 commands,
                 Shape::Cuboid {
-                    size: [1.6, 0.16, 0.22],
+                    size: [0.22, 0.16, 1.5],
                 },
                 &wood,
                 Transform {
-                    translation: l(0.0, 0.7, w),
-                    rotation: Quat::from_rotation_z(0.28 * s as f32),
+                    translation: on(1.1, 0.08),
+                    rotation: tilt,
                     ..Default::default()
                 },
             );
-            for a in [-0.6, 0.55] {
-                cuboid(
-                    commands,
-                    [0.07, 0.6 + 0.25 * a as f32, 0.07],
-                    &wood,
-                    l(a, (0.6 + 0.25 * a) * 0.5, w),
-                );
+            for ahead in [0.6, 1.7] {
+                let tall = top(ahead) - 0.14;
+                for right in [-0.12, 0.12] {
+                    cuboid(
+                        commands,
+                        [0.06, tall as f32, 0.06],
+                        &wood,
+                        body(right, tall * 0.5, -ahead),
+                    );
+                }
             }
             part(
                 commands,
                 Shape::Cuboid {
-                    size: [1.0, 0.03, 0.5],
+                    size: [0.5, 0.03, 1.0],
                 },
                 &hide,
                 Transform {
-                    translation: l(0.1, 0.81, w),
-                    rotation: Quat::from_rotation_z(0.28 * s as f32),
+                    translation: on(0.95, -0.015),
+                    rotation: tilt,
                     ..Default::default()
                 },
             );
+            for right in [-0.25, 0.25] {
+                part(
+                    commands,
+                    Shape::Cuboid {
+                        size: [0.02, 0.28, 0.9],
+                    },
+                    &hide,
+                    Transform {
+                        translation: on(0.95, 0.12) + DVec3::new(-right, 0.0, 0.0),
+                        rotation: tilt,
+                        ..Default::default()
+                    },
+                );
+            }
             // The drying frame against the wall, a hide for each done.
             let fx = goods + 0.7;
             for a in [-0.75, 0.75] {
@@ -1038,7 +1104,9 @@ fn draw_pitch(commands: &mut Commands, p: &Pitch, made: u8, walked: f64) -> Enti
             }
         }
         Craft::NetMaker => {
-            // Two poles, a net hung between them (a mesh of cords).
+            // Two poles, a net hung between them (a mesh of cords), its face where
+            // Animation's needle works (`NET_AT`, 0.68 m ahead).
+            let w = spot + 0.68;
             for a in [-0.95, 0.95] {
                 cuboid(commands, [0.06, 2.0, 0.06], &wood, l(a, 1.0, w));
             }
@@ -1109,29 +1177,52 @@ fn draw_pitch(commands: &mut Commands, p: &Pitch, made: u8, walked: f64) -> Enti
             }
         }
         Craft::Potter => {
-            // The wheel: a disc on its block; the potter's stool; a pot on the wheel.
-            cuboid(commands, [0.35, 0.5, 0.35], &wood, l(0.0, 0.25, w - 0.4));
+            // The kick wheel between the knees: Animation's pot (`POT_AT`, 0.6 m up 0.2 m
+            // ahead, `POT_TALL` 0.2) on the wheel head under it, the shaft down to the
+            // flywheel at the feet; the stool `SEAT_BACK` behind the place.
+            let pot = body(0.0, 0.6, -0.2);
+            let foot = body(0.0, 0.0, -0.2);
             part(
                 commands,
                 Shape::Cylinder {
-                    radius: 0.32,
-                    height: 0.05,
-                    segments: 16,
+                    radius: 0.24,
+                    height: 0.06,
+                    segments: 20,
                 },
                 &wood,
-                Transform::from_translation(l(0.0, 0.53, w - 0.4)),
+                Transform::from_translation(foot + DVec3::Y * 0.07),
             );
             part(
                 commands,
                 Shape::Cylinder {
-                    radius: 0.1,
+                    radius: 0.025,
+                    height: 0.4,
+                    segments: 8,
+                },
+                &iron,
+                Transform::from_translation(foot + DVec3::Y * 0.28),
+            );
+            part(
+                commands,
+                Shape::Cylinder {
+                    radius: 0.17,
+                    height: 0.04,
+                    segments: 20,
+                },
+                &wood,
+                Transform::from_translation(foot + DVec3::Y * 0.48),
+            );
+            part(
+                commands,
+                Shape::Cylinder {
+                    radius: 0.09,
                     height: 0.2,
                     segments: 16,
                 },
                 &clay,
-                Transform::from_translation(l(0.0, 0.65, w - 0.4)),
+                Transform::from_translation(pot),
             );
-            stool(commands, l(0.0, 0.0, WORKER_OUT_M - 0.15 - 0.38));
+            stool(commands, body(0.0, 0.0, 0.38));
             // The drying plank on trestles, the pots along it.
             cuboid(
                 commands,
@@ -1166,22 +1257,19 @@ fn draw_pitch(commands: &mut Commands, p: &Pitch, made: u8, walked: f64) -> Enti
             }
         }
         Craft::Spinner => {
-            // The stool at the door, the distaff stood by it; skeins in a basket.
-            stool(commands, l(0.0, 0.0, WORKER_OUT_M - 0.15 - 0.38));
-            cuboid(
-                commands,
-                [0.03, 1.3, 0.03],
-                &wood,
-                l(0.25, 0.65, WORKER_OUT_M + 0.05),
-            );
+            // The stool at the door; the distaff stood at the left hand, its wool just above
+            // where Animation's hand draws the fibre (`DISTAFF_AT`, 1.0 m up 0.2 m left);
+            // skeins in a basket.
+            stool(commands, body(0.0, 0.0, 0.38));
+            cuboid(commands, [0.03, 1.1, 0.03], &wood, body(-0.22, 0.55, 0.1));
             part(
                 commands,
                 Shape::Sphere {
-                    radius: 0.11,
+                    radius: 0.09,
                     segments: 12,
                 },
                 &wool,
-                Transform::from_translation(l(0.25, 1.25, WORKER_OUT_M + 0.05)),
+                Transform::from_translation(body(-0.22, 1.1, 0.1)),
             );
             part(
                 commands,
@@ -1211,13 +1299,15 @@ fn draw_pitch(commands: &mut Commands, p: &Pitch, made: u8, walked: f64) -> Enti
             }
         }
         Craft::Boatwright => {
-            // A small boat's hull upturned on trestles, along the wall.
+            // A small boat's hull upturned on trestles along the wall, its near top edge
+            // where Animation's plane runs (`HULL_AT`, 0.88 m up about 0.48 m ahead).
+            let w = spot + 0.48 + 0.45;
             for a in [-0.9, 0.9] {
-                cuboid(commands, [0.08, 0.55, 0.6], &wood, l(a, 0.28, w + 0.1));
+                cuboid(commands, [0.08, 0.58, 0.6], &wood, l(a, 0.29, w));
             }
-            cuboid(commands, [3.0, 0.3, 0.9], &pale, l(0.0, 0.7, w + 0.1));
-            cuboid(commands, [2.4, 0.18, 0.6], &pale, l(0.0, 0.94, w + 0.1));
-            cuboid(commands, [3.1, 0.06, 0.06], &dark, l(0.0, 1.04, w + 0.1));
+            cuboid(commands, [3.0, 0.3, 0.9], &pale, l(0.0, 0.73, w));
+            cuboid(commands, [2.4, 0.12, 0.5], &pale, l(0.0, 0.94, w));
+            cuboid(commands, [3.1, 0.06, 0.06], &dark, l(0.0, 1.03, w));
         }
         Craft::Joiner => {
             // Trestles and a plank being sawn; the boards done stacked by the wall.
@@ -1397,6 +1487,75 @@ mod tests {
         for k in ["craft_out", "craft_made", "craft_in"] {
             assert!(kinds.contains(&k), "{k}: {kinds:?}");
         }
+    }
+
+    #[test]
+    fn a_piece_is_set_aside_with_the_craft_pose_off_and_shows_when_put_down() {
+        let mut ev = Vec::new();
+        let mut seen: Vec<(f64, [&str; 2], u8)> = Vec::new();
+        let mut trig = Vec::new();
+        day(Craft::Potter, &mut |c, w, hour, now| {
+            c.tend(
+                std::slice::from_ref(w),
+                &[],
+                1,
+                hour,
+                true,
+                true,
+                now,
+                &mut ev,
+            );
+            trig.extend(c.triggers.drain(..).map(|(_, t)| t));
+            if let Some(g) = c.goal_of(w.who) {
+                w.pos = g.at;
+            }
+            // Follow the second piece from the moment it is begun to be set aside.
+            let k = c.works[0].clone();
+            if let (Some(t), Some(g), 2) = (k.aside, c.goal_of(w.who), k.made)
+                && now - t < SET_ASIDE_S + 0.5
+            {
+                seen.push((now - t, g.params, c.shown(&k)));
+            }
+        });
+        assert!(
+            seen.iter().any(|s| s.0 > SET_ASIDE_S),
+            "the potter set a second piece aside"
+        );
+        assert!(
+            trig.contains(&"set_out") && trig.contains(&"pack_in"),
+            "{trig:?}"
+        );
+        assert!(
+            trig.contains(&"set_aside"),
+            "on side +1 the pieces are on its right"
+        );
+        assert!(!trig.iter().any(|t| *t == "lay_out" || *t == "take_in"));
+        let made = 2;
+        for (since, params, shown) in &seen {
+            if *since < SET_ASIDE_S - 0.05 {
+                assert_eq!(*params, ["", "sit"], "pose off, still seated at {since}");
+            } else if *since > SET_ASIDE_S + 0.05 {
+                assert_eq!(
+                    *params,
+                    ["throw_pot", "sit"],
+                    "back at the wheel at {since}"
+                );
+            }
+            if *since < SET_DOWN_S - 0.05 {
+                assert_eq!(*shown, made - 1, "not yet down at {since}");
+            } else if *since > SET_DOWN_S + 0.05 {
+                assert_eq!(*shown, made, "down by the wall at {since}");
+            }
+        }
+        let mut left = pitch(Craft::Potter);
+        left.side = -1.0;
+        assert_eq!(left.aside_trigger(), "set_aside_left");
+        let rope = pitch(Craft::Ropemaker);
+        assert_eq!(
+            rope.aside_trigger(),
+            "set_aside_left",
+            "coils on the wall side"
+        );
     }
 
     #[test]
