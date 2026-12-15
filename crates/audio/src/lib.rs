@@ -57,6 +57,7 @@ pub mod hollow;
 pub mod homes;
 pub mod hunt;
 pub mod interface;
+pub mod justice;
 pub mod lamps;
 pub mod laundry;
 pub mod layers;
@@ -219,6 +220,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<blood::Bloods>()
             .init_resource::<fright::Frights>()
             .init_resource::<enchant::Enchants>()
+            .init_resource::<justice::Justices>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -398,6 +400,7 @@ impl Plugin for AudioPlugin {
                         blood::blood_sounds,
                         fright::fright_sounds,
                         enchant::enchant_sounds,
+                        justice::justice_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -745,6 +748,9 @@ pub struct AudioSettings {
     /// lifted, scrolls and wands loosed and where their bolts land, enchanted blows' flares
     /// (`enchant.rs`).
     pub enchanting: bool,
+    /// Bouts and the law: the referee's staff and the onlookers round a bout's ring, the
+    /// lockup's door, the stocks, a flogging, a fine, the shrine's bell (`justice.rs`).
+    pub justice: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -863,6 +869,7 @@ impl Default for AudioSettings {
             blood: true,
             fright: true,
             enchanting: true,
+            justice: true,
             pours: true,
             shots: true,
             combat: true,

@@ -6184,3 +6184,42 @@ fn enchanting_is_heard_and_a_wands_bolt_bursts_where_it_lands_but_a_lone_burn_do
     listen(&mut app, &mut kinds, 30);
     assert_eq!(kinds, ["enchant.flare"], "{kinds:?}");
 }
+
+#[test]
+fn a_bouts_onlookers_and_the_lockup_are_heard_and_a_far_one_not() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let hero = app.world.spawn(Transform::from_xyz(2.0, 0.0, -6.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(0.0, 0.0, -400.0)).id();
+    app.update();
+    let mut kinds = Vec::new();
+    for (word, item, who) in [
+        ("bout_start", "bout.fists", hero),
+        ("accused", "theft", far),
+        ("punished", "assault", hero),
+    ] {
+        app.world.write_message(StoryEvent {
+            kind: word.into(),
+            actor: Some(who),
+            item: item.into(),
+            ..Default::default()
+        });
+    }
+    for _ in 0..5 {
+        app.update();
+        kinds.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("justice"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(
+        kinds,
+        ["justice.bout_start", "justice.punished"],
+        "{kinds:?}"
+    );
+}
