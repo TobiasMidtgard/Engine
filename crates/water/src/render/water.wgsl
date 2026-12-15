@@ -1071,13 +1071,18 @@ const FAR_MOTTLE: f32 = 0.75;
 const FAR_THIN: f32 = 0.85;
 // A mat's grain between its fronds and the air (`mat_grain`): from pixels this size (m) up
 // over to twice it; how far its rafts of fronds go lighter and darker; how much of a loose
-// mat's area is water showing between them (packed, none).
+// mat's area the threads and the pinholes of water between them cover (the share of the
+// drawn ones, which stands in for them once they are under a pixel).
 const GRAIN_FROM: f32 = 0.012;
 const GRAIN_TONE: f32 = 0.75;
-const GRAIN_GAP: f32 = 0.1;
+const GRAIN_THREADS: f32 = 0.063;
+const GRAIN_PINS: f32 = 0.034;
 // The fronds' waxy glints averaged over a pixel too large to draw them (`shade_floating`):
 // the broad lobe their domed tops make together (a Blinn exponent).
+// and how strong it is. (As strong in all as the drawn glints, it frosted a mat in the sun
+// grey: a pixel's fronds shade one another's glints.)
 const MAT_SHEEN: f32 = 14.0;
+const MAT_SHEEN_SHARE: f32 = 0.018;
 // How far a packed band's edge is torn along the wind into tongues and gaps, m (`floating_at`).
 const MAT_TONGUE_M: f32 = 7.0;
 // A mat's fringe (`floating_at`): how far out of its edge (in the mat field's units) broken-off
@@ -1610,10 +1615,16 @@ fn mat_grain(q: vec2<f32>, pixel: f32) -> vec2<f32> {
         + 0.3 * grain_octave(TURN_C * q + vec2<f32>(5.9, 4.2), 0.1, pixel);
     // (Loose here, packed there, over a few meters.)
     let loose = smoothstep(0.3, 0.7, value_noise2(TURN_B * q * 0.18 + vec2<f32>(2.6, 9.3)));
-    let gn = 0.6 * value_noise2(TURN_C * q / 0.12 + vec2<f32>(6.6, 0.8)) + 0.4 * value_noise2(TURN_A * q / 0.35 + vec2<f32>(1.3, 5.5));
-    let drawn = 1.0 - smoothstep(0.26, 0.34, gn);
-    // (`GRAIN_GAP` is the share the drawn pinholes cover where loose.)
-    let gap = mix(GRAIN_GAP, drawn, 1.0 - smoothstep(0.035, 0.09, pixel)) * mix(0.15, 1.0, loose);
+    // Threads of water where the rafts part, wandering meters and broken along their length
+    // (where a slow noise crosses its middle: a few cm to a hand wide), and pinholes between.
+    // (Pinholes alone, all the same size, pocked the mat like a leopard's coat.)
+    let tn = value_noise2(TURN_C * q / 2.5 + vec2<f32>(4.8, 2.2));
+    let thread = (1.0 - smoothstep(0.03, 0.06, abs(tn - 0.5))) * smoothstep(0.45, 0.6, value_noise2(TURN_A * q / 0.7 + vec2<f32>(9.6, 3.1)));
+    let gn = 0.6 * value_noise2(TURN_C * q / 0.1 + vec2<f32>(6.6, 0.8)) + 0.4 * value_noise2(TURN_A * q / 0.3 + vec2<f32>(1.3, 5.5));
+    let pin = 1.0 - smoothstep(0.18, 0.24, gn);
+    let threads = mix(GRAIN_THREADS, thread, 1.0 - smoothstep(0.05, 0.14, pixel));
+    let pins = mix(GRAIN_PINS, pin, 1.0 - smoothstep(0.03, 0.08, pixel));
+    let gap = max(threads, pins) * mix(0.15, 1.0, loose);
     return vec2<f32>(tone, gap);
 }
 
@@ -1722,12 +1733,12 @@ fn shade_floating(color_in: vec3<f32>, rel: vec3<f32>, n: vec3<f32>, v: vec3<f32
             gloss = sun_lit * spec * 0.05 * max(dot(nw, l), 0.0) * smoothstep(0.25, 0.7, floating.x) * min(weed, floating.x) / max(cover, 1e-4);
         }
         // (Too far to draw them, the glints of a pixel's fronds together: a broad sheen on the
-        // mat toward the sun, as strong in all as the glints it stands for.)
+        // mat toward the sun.)
         let sheen_in = smoothstep(FROND_M * 0.5, FROND_M * 3.0, pix);
         if (sheen_in > 0.0 && floating.x > 0.25) {
             let h = normalize(l + v);
             let spec = (MAT_SHEEN + 8.0) / (8.0 * PI) * pow(max(dot(nf, h), 0.0), MAT_SHEEN);
-            gloss += sun_lit * spec * 0.05 * lambert * sheen_in * smoothstep(0.25, 0.7, floating.x) * min(weed, floating.x) / max(cover, 1e-4);
+            gloss += sun_lit * spec * MAT_SHEEN_SHARE * lambert * sheen_in * smoothstep(0.25, 0.7, floating.x) * min(weed, floating.x) / max(cover, 1e-4);
         }
         let stuff = pre_expose(alb * light * INV_PI + gloss) + wet;
         color = mix(color, stuff, saturate(cover));
