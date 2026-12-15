@@ -1,4 +1,4 @@
-//! Two small moves heard from their animation triggers:
+//! Small moves heard from their animation triggers:
 //!
 //! * **A feint** (`feint`, the NPC AI pulling a strike back in its wind-up): the lead foot
 //!   stamped down, the weapon jerked forward and checked with a short cut-off swish (a blade's
@@ -6,6 +6,11 @@
 //!   and now and then a sharp "hah!" to sell it. Bare hands only stamp and flick.
 //! * **A rat washing its face** (`groom`, a rat sat still): quick scritches of its paws through
 //!   the fur in two or three bouts, a wet lick between them. Heard only close.
+//! * **Getting up off the ground** (`get_up_front`, `get_up_back`: a body come round from a
+//!   knockout, a choke or a fall): a groggy groan, the palms slapped down or the hands
+//!   planted behind, the clothes, a knee knocking down and a boot scraping as a foot is
+//!   planted, the grunt of pushing up, a breath out once standing; timed to Animation's clips
+//!   ([`GET_UP_FRONT_S`], [`GET_UP_BACK_S`]).
 
 use std::collections::HashMap;
 
@@ -27,6 +32,15 @@ use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 pub const FEINT_M: f32 = 30.0;
 /// A rat washing is heard within this, m.
 pub const GROOM_M: f32 = 5.0;
+/// Animation's get-up clips (s) and the times in them (fractions): palms down or sat up on
+/// the hands, on all fours or tucked, a foot planted, a knee down, rising
+/// (`build/humanoid.rs`).
+pub const GET_UP_FRONT_S: f32 = 2.0;
+pub const GET_UP_BACK_S: f32 = 2.4;
+const FRONT_AT: [f32; 5] = [0.16, 0.52, 0.61, 0.7, 0.86];
+const BACK_AT: [f32; 5] = [0.3, 0.5, 0.6, 0.68, 0.84];
+/// A get-up is heard within this, m.
+pub const GET_UP_M: f32 = 25.0;
 /// One body's feints this close together are one (s): a fighter that feints every frame of
 /// its wind-up stamps once.
 const FEINT_EVERY_S: f64 = 0.5;
@@ -207,14 +221,137 @@ pub(crate) fn groom_sound(fs: f32, seed: u64) -> MomentSound {
     m
 }
 
+/// A body getting up off the ground: `front` from lying on its face.
+pub(crate) fn get_up_sound(
+    fs: f32,
+    front: bool,
+    seed: u64,
+    look: Option<(f32, f32)>,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> MomentSound {
+    let mut rng = Noise::new(seed | 1);
+    let mut m = MomentSound::new(fs, seed);
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x4745_5455),
+    };
+    let (len, at) = if front {
+        (GET_UP_FRONT_S, FRONT_AT)
+    } else {
+        (GET_UP_BACK_S, BACK_AT)
+    };
+    let [hands, fours, foot, knee, rise] = at.map(|a| a * len);
+    let (throat, high) = Throat::of_look(seed, look);
+    let base = if high {
+        rng.range(200.0, 240.0)
+    } else {
+        rng.range(100.0, 125.0)
+    };
+    // Coming round: a groggy groan.
+    let groan = if high { "winded_f" } else { "groan_m" };
+    if !rec.take(&mut m.foley, groan, 0.0, 0.025, 0.9) {
+        m.voice(
+            throat,
+            base,
+            Some(base * 0.8),
+            "uh",
+            0.35,
+            0.0,
+            0.12,
+            0.6,
+            0.2,
+            0.5,
+        );
+    }
+    // The hands: palms slapped down beside the chest, or planted behind.
+    for k in 0..2 {
+        let t = hands + 0.04 * k as f32;
+        m.foley.strike(
+            t,
+            0.002,
+            0.06,
+            modes(
+                fs,
+                rng.range(180.0, 260.0),
+                &[(1.0, 0.025, 1.0), (2.6, 0.012, 0.4)],
+            ),
+        );
+        let s = m
+            .foley
+            .burst(t, 0.05, Biquad::bandpass(fs, 1_800.0, 0.8), 0.025, 0.004);
+        s.grains = 0.6;
+    }
+    // The clothes all the way up.
+    for t in [hands - 0.05, fours, rise - 0.05] {
+        rec.take(&mut m.foley, "cloth", t.max(0.0), 0.012, 0.4);
+    }
+    // A boot scraping as the foot is planted, the knee knocking down.
+    if !rec.take(&mut m.foley, "grit", foot, 0.012, 0.3) {
+        let b = m
+            .foley
+            .burst(foot, 0.15, Biquad::bandpass(fs, 1_500.0, 0.7), 0.03, 0.01);
+        b.grains = 0.8;
+    }
+    if !rec.take(&mut m.foley, "kneel", knee - 0.05, 0.015, 0.6) {
+        m.foley.strike(
+            knee,
+            0.005,
+            0.1,
+            modes(
+                fs,
+                rng.range(110.0, 150.0),
+                &[(1.0, 0.05, 1.0), (2.4, 0.03, 0.4)],
+            ),
+        );
+    }
+    // Pushing up: a grunt; standing: a breath out, now and then a cough or a sniff.
+    if !rec.take(&mut m.foley, "effort", rise - 0.15, 0.02, 0.5) {
+        m.voice(
+            throat,
+            base * 1.2,
+            Some(base),
+            "uh",
+            0.45,
+            rise - 0.15,
+            0.02,
+            rise + 0.1,
+            0.08,
+            0.5,
+        );
+    }
+    let b = m
+        .foley
+        .burst(len - 0.1, 0.5, Biquad::bandpass(fs, 900.0, 0.6), 0.02, 0.15);
+    b.grains = 0.1;
+    let mut end = len + 0.5;
+    if rng.chance(0.35) {
+        rec.take(&mut m.foley, "cough", len + 0.3, 0.02, 0.9);
+        end = len + 1.3;
+    }
+    m.len = end;
+    m.foley.last(end);
+    m
+}
+
 /// Feints and grooming heard.
 #[derive(Resource, Default)]
 pub struct Feints {
     last: HashMap<Entity, f64>,
+    /// Bodies getting up, since.
+    up: HashMap<Entity, f64>,
     played: u64,
 }
 
-/// Feints and grooming heard (`Update`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Little {
+    Feint,
+    Groom,
+    GetUp { front: bool },
+}
+
+/// Feints, grooming and getting up heard (`Update`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn feint_sounds(
     mut audio: ResMut<Audio>,
@@ -230,43 +367,68 @@ pub(crate) fn feint_sounds(
     let now = time.elapsed_secs_f64();
     let st = &mut *state;
     st.last.retain(|_, t| now - *t < FEINT_EVERY_S);
-    let mut moments: Vec<(Entity, bool, DVec3, Held)> = Vec::new();
+    st.up.retain(|_, t| now - *t < f64::from(GET_UP_BACK_S));
+    let mut moments: Vec<(Entity, Little, DVec3, Held)> = Vec::new();
     for t in triggers.read() {
-        let feint = match t.name.as_str() {
-            "feint" => true,
-            "groom" => false,
+        let what = match t.name.as_str() {
+            "feint" => Little::Feint,
+            "groom" => Little::Groom,
+            "get_up_front" => Little::GetUp { front: true },
+            "get_up_back" => Little::GetUp { front: false },
             _ => continue,
         };
         let Ok((at, load)) = bodies.get(t.entity) else {
             continue;
         };
-        if feint {
-            if st.last.contains_key(&t.entity) {
-                continue;
+        match what {
+            Little::Feint => {
+                if st.last.contains_key(&t.entity) {
+                    continue;
+                }
+                st.last.insert(t.entity, now);
             }
-            st.last.insert(t.entity, now);
+            Little::GetUp { .. } => {
+                if st.up.contains_key(&t.entity) {
+                    continue;
+                }
+                st.up.insert(t.entity, now);
+            }
+            Little::Groom => {}
         }
         let held = Held::of(load.map_or(ItemClass::None, |l| l.main));
-        moments.push((t.entity, feint, at.translation(), held));
+        moments.push((t.entity, what, at.translation(), held));
     }
-    if !audio.is_running() || !settings.feints {
+    if !audio.is_running() {
         return;
     }
+    moments.retain(|m| match m.1 {
+        Little::GetUp { .. } => settings.get_ups,
+        _ => settings.feints,
+    });
     let ears = audio.listener_position();
     let fs = audio.sample_rate();
     let wait = audio.is_offline();
-    for (e, feint, p, held) in moments {
-        let reach = if feint { FEINT_M } else { GROOM_M };
+    for (e, what, p, held) in moments {
+        let reach = match what {
+            Little::Feint => FEINT_M,
+            Little::Groom => GROOM_M,
+            Little::GetUp { .. } => GET_UP_M,
+        };
         if p.distance(ears) > f64::from(reach) {
             continue;
         }
         st.played += 1;
         let seed = 0x4645_0000 ^ st.played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let (m, at, gain, name) = if feint {
-            let m = feint_sound(fs, held, seed, look_of(&looks, e), &mut recordings, wait);
-            (m, p + DVec3::Y * 0.6, 6.0, "feint")
-        } else {
-            (groom_sound(fs, seed), p + DVec3::Y * 0.05, 0.0, "rat.groom")
+        let (m, at, gain, name) = match what {
+            Little::Feint => {
+                let m = feint_sound(fs, held, seed, look_of(&looks, e), &mut recordings, wait);
+                (m, p + DVec3::Y * 0.6, 6.0, "feint")
+            }
+            Little::Groom => (groom_sound(fs, seed), p + DVec3::Y * 0.05, 0.0, "rat.groom"),
+            Little::GetUp { front } => {
+                let m = get_up_sound(fs, front, seed, look_of(&looks, e), &mut recordings, wait);
+                (m, p + DVec3::Y * 0.4, 6.0, "get_up")
+            }
         };
         let id = audio.play_boxed(
             Box::new(m),
@@ -281,7 +443,7 @@ pub(crate) fn feint_sounds(
                 voice: id,
                 position: Some(at),
                 name: name.into(),
-                loudness: if feint { 0.2 } else { 0.02 },
+                loudness: if what == Little::Groom { 0.02 } else { 0.2 },
             });
         }
     }
@@ -311,6 +473,12 @@ mod tests {
             }
             let (n, p) = peak(groom_sound(FS, seed));
             assert!(n < (5.0 * FS) as usize && p > 0.002 && p < 0.5, "{p}");
+            for front in [true, false] {
+                let look = (seed == 9).then_some((1.0, 30.0));
+                let (n, p) = peak(get_up_sound(FS, front, seed, look, &mut rec, false));
+                assert!(n < (5.0 * FS) as usize, "get up never ends");
+                assert!(p > 0.01 && p < 0.99, "get up {front} {p}");
+            }
         }
     }
 

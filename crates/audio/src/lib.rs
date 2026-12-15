@@ -782,6 +782,9 @@ pub struct AudioSettings {
     pub takedowns: bool,
     /// A fighter's feint (the stamp, the checked swish) and a rat washing (`feints.rs`).
     pub feints: bool,
+    /// A body getting up off the ground after a knockout, a choke or a fall: groan, hands,
+    /// knee, boot, the grunt of pushing up (`feints.rs`).
+    pub get_ups: bool,
     /// Church on the day of rest: the bell tolling the town in, the whole church standing,
     /// kneeling and sitting, the hymns, the sung Amen, the rows filing out (`service.rs`).
     pub church_service: bool,
@@ -979,6 +982,7 @@ impl Default for AudioSettings {
             feeding: true,
             takedowns: true,
             feints: true,
+            get_ups: true,
             church_service: true,
             riding: true,
             wild: true,

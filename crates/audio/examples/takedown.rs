@@ -2,6 +2,7 @@
 //! stand watch, 3.5, 6 and 8 m off, each with someone creeping up behind. At 1 s the nearest
 //! is choked out; at 8 s the second is knocked out with one blow to the head; at 13 s the
 //! third is stabbed from behind and lowered to the ground, the dagger wiped and sheathed.
+//! At 18 s the first comes round and gets up off its back, at 21.5 s the second off its face.
 //!
 //! ```text
 //! cargo run -p engine_audio --release --example takedown -- [out.wav] [--before]
@@ -9,7 +10,8 @@
 //!
 //! The moments are the animation triggers the takedown pairs send: `takedown_choke` /
 //! `choked`, `takedown_knockout` / `knocked_out_from_behind` and `takedown_lethal` /
-//! `stabbed_from_behind`. `--before` is as it was: nothing is heard.
+//! `stabbed_from_behind`, then `get_up_back` and `get_up_front`. `--before` is as it was:
+//! nothing is heard.
 
 use std::path::PathBuf;
 
@@ -39,6 +41,7 @@ fn main() {
     app.insert_resource(AudioSettings {
         output: AudioOutput::Offline,
         takedowns: !before,
+        get_ups: !before,
         bells: false,
         woods: false,
         nature: false,
@@ -79,7 +82,8 @@ fn main() {
         (8.0, "takedown_knockout", "knocked_out_from_behind"),
         (13.0, "takedown_lethal", "stabbed_from_behind"),
     ];
-    let secs = 18.5;
+    let get_ups = [(18.0, 0, "get_up_back"), (21.5, 1, "get_up_front")];
+    let secs = 25.0;
     app.update();
     app.world
         .resource_mut::<Audio>()
@@ -101,12 +105,20 @@ fn main() {
                 });
             }
         }
+        for &(when, k, name) in &get_ups {
+            if (t - when).abs() < 0.5 / fps {
+                app.world.write_message(AnimationTrigger {
+                    entity: pairs[k].1,
+                    name: name.into(),
+                });
+            }
+        }
         app.update();
         cues.extend(
             app.world
                 .resource::<Messages<AudioCue>>()
                 .iter_current_update_messages()
-                .filter(|c| c.name.starts_with("takedown"))
+                .filter(|c| c.name.starts_with("takedown") || c.name == "get_up")
                 .map(|c| (t, c.name.clone())),
         );
     }

@@ -7356,13 +7356,20 @@ fn a_feint_is_heard_once_and_a_rat_washing_only_close() {
             let msgs = app.world.resource::<Messages<AudioCue>>();
             n.extend(
                 msgs.iter_current_update_messages()
-                    .filter(|c| c.name == "feint" || c.name.starts_with("rat"))
+                    .filter(|c| {
+                        c.name == "feint" || c.name == "get_up" || c.name.starts_with("rat")
+                    })
                     .map(|c| c.name.clone()),
             );
         }
         n
     };
     assert_eq!(heard(&mut app, &[(fighter, "feint")], 20), vec!["feint"]);
+    // Coming round: one get-up however many frames it is told.
+    assert_eq!(
+        heard(&mut app, &[(fighter, "get_up_front")], 20),
+        vec!["get_up"]
+    );
     assert_eq!(
         heard(&mut app, &[(near_rat, "groom"), (far_rat, "groom")], 1),
         vec!["rat.groom"]
