@@ -7235,3 +7235,53 @@ license = "CC0-1.0"
 source = "https://freesound.org/people/suonidigenova/sounds/55034/"
 author = "suonidigenova"
 
+
+# Soaked (wet_shoe): Squishy wet boot footsteps on a hard floor.
+[[file]]
+path = "audio/foley/soaked/kodack_wet_shoe_253735.ogg"
+url = "https://cdn.freesound.org/previews/253/253735_2276808-hq.ogg"
+sha256 = "1a0ca4f7e8053713a4e7836beeaa8acb3982ffa2dfbb6bc1087af4421f53aeb4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kodack/sounds/253735/"
+author = "Kodack"
+# Soaked (wet_shoe): Walking and running in wet shoes on rocky ground.
+[[file]]
+path = "audio/foley/soaked/vrymaa_wet_shoe_770085.ogg"
+url = "https://cdn.freesound.org/previews/770/770085_13973196-hq.ogg"
+sha256 = "184142979c57ea511f0c3f6e21a740a092a14f35eb4eeabce41780a73e1fbfef"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Vrymaa/sounds/770085/"
+author = "Vrymaa"
+# Soaked (wet_shoe): Squishy wet footsteps on wet gravel.
+[[file]]
+path = "audio/foley/soaked/patchytherat_wet_shoe_531571.ogg"
+url = "https://cdn.freesound.org/previews/531/531571_5911297-hq.ogg"
+sha256 = "b7ef468a28bb56a55e50606a047755b86c675d8e3c43c819569adc4afb4bb668"
+license = "CC0-1.0"
+source = "https://freesound.org/people/patchytherat/sounds/531571/"
+author = "patchytherat"
+# Soaked (cloth_drip): A wet flannel squeezed, dripping into a sink.
+[[file]]
+path = "audio/foley/soaked/ultra_edward_cloth_drip_794907.ogg"
+url = "https://cdn.freesound.org/previews/794/794907_16786392-hq.ogg"
+sha256 = "876e2de69fabeb32542c9aa1774cb37643cc20f36fcbafdd66e195d2f07d4ddc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Ultra-Edward/sounds/794907/"
+author = "Ultra-Edward"
+# Soaked (cloth_drip): A towel wrung out, trickles and drips.
+[[file]]
+path = "audio/foley/soaked/everythingsounds_cloth_drip_602902.ogg"
+url = "https://cdn.freesound.org/previews/602/602902_3272432-hq.ogg"
+sha256 = "808c3038b4e2a9994c709bce71d2f266948d4ac657eef0879c521524832b3f67"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/everythingsounds/sounds/602902/"
+author = "everythingsounds"
+# Soaked (cloth_drip): Water drops falling onto a bathroom floor.
+[[file]]
+path = "audio/foley/soaked/marth8880_cloth_drip_380375.ogg"
+url = "https://cdn.freesound.org/previews/380/380375_2196083-hq.ogg"
+sha256 = "56c702f23112856e50be6fa09c94a4fab86b4dc9f24b22e858edf3fc7564a912"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Marth8880/sounds/380375/"
+author = "Marth8880"
+

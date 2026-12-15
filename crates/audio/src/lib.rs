@@ -93,6 +93,7 @@ mod singing;
 pub mod sleepers;
 pub mod slowtime;
 pub mod sneaking;
+pub mod soaked;
 pub mod speech;
 pub mod spells;
 pub mod stream;
@@ -233,6 +234,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<tending::Tendings>()
             .init_resource::<trifles::Trifles>()
             .init_resource::<quay::Quaysides>()
+            .init_resource::<soaked::Soakings>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -425,6 +427,7 @@ impl Plugin for AudioPlugin {
                         wings::wing_sounds,
                         wild::wild_sounds,
                         quay::quay_sounds,
+                        soaked::soaked_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -787,6 +790,9 @@ pub struct AudioSettings {
     /// Work on the quay: a line coiled, thrown and made fast at a bollard, a boat fended off
     /// with a hook, from Animation's quay moves (`quay.rs`).
     pub quay: bool,
+    /// Soaked bodies (the shared statuses' `wet`): squelching steps and drips off their
+    /// clothes (`soaked.rs`).
+    pub soaked: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -912,6 +918,7 @@ impl Default for AudioSettings {
             tending: true,
             trifles: true,
             quay: true,
+            soaked: true,
             pours: true,
             shots: true,
             combat: true,

@@ -6529,3 +6529,62 @@ fn a_sailor_coiling_is_heard_loop_by_loop_and_its_thrown_line_lands_ahead() {
         "the line lands ahead of the sailor: {heard:?}"
     );
 }
+
+#[test]
+fn a_soaked_walker_squelches_and_drips_and_a_dry_one_does_not() {
+    use engine_world::{ContactKind, GroundContact, Statuses};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let soaked = app
+        .world
+        .spawn((
+            Statuses {
+                wet: 1.0,
+                ..Default::default()
+            },
+            Transform::from_xyz(1.0, 0.0, -2.0),
+        ))
+        .id();
+    let dry = app
+        .world
+        .spawn((Statuses::default(), Transform::from_xyz(-1.0, 0.0, -2.0)))
+        .id();
+    app.update();
+    let mut heard: Vec<(String, f64)> = Vec::new();
+    for frame in 0..150 {
+        if frame % 15 == 0 {
+            for (who, x) in [(soaked, 1.0), (dry, -1.0)] {
+                app.world.write_message(GroundContact {
+                    position: engine_core::math::DVec3::new(x, 0.0, -2.0),
+                    normal: engine_core::math::Vec3::Y,
+                    size: [0.1, 0.27],
+                    yaw: 0.0,
+                    load_kg: 75.0,
+                    speed: 1.3,
+                    kind: ContactKind::Foot,
+                    surface: None,
+                    entity: Some(who),
+                });
+            }
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("soaked"))
+                .map(|c| (c.name.clone(), c.position.map_or(0.0, |p| p.x))),
+        );
+    }
+    let squelches = heard.iter().filter(|(n, _)| n == "soaked.squelch").count();
+    assert!(squelches >= 8, "every soaked step: {heard:?}");
+    assert!(
+        heard.iter().any(|(n, _)| n == "soaked.drip"),
+        "drips: {heard:?}"
+    );
+    assert!(
+        heard.iter().all(|(_, x)| *x > 0.0),
+        "the dry one is quiet: {heard:?}"
+    );
+}

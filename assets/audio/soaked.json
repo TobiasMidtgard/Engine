@@ -1,0 +1,229 @@
+{
+ "files": [
+  {
+   "species": "wet_shoe",
+   "calls": [
+    "wet_shoe"
+   ],
+   "file": "audio/foley/soaked/kodack_wet_shoe_253735.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.04,
+     "end": 0.44,
+     "rms": 0.096
+    },
+    {
+     "start": 1.84,
+     "end": 2.24,
+     "rms": 0.15917
+    },
+    {
+     "start": 3.88,
+     "end": 4.28,
+     "rms": 0.15637
+    },
+    {
+     "start": 5.96,
+     "end": 6.36,
+     "rms": 0.15841
+    },
+    {
+     "start": 8.16,
+     "end": 8.56,
+     "rms": 0.17827
+    },
+    {
+     "start": 10.16,
+     "end": 10.56,
+     "rms": 0.16212
+    },
+    {
+     "start": 12.66,
+     "end": 13.06,
+     "rms": 0.14124
+    },
+    {
+     "start": 15.66,
+     "end": 16.06,
+     "rms": 0.12365
+    }
+   ]
+  },
+  {
+   "species": "wet_shoe",
+   "calls": [
+    "wet_shoe"
+   ],
+   "file": "audio/foley/soaked/vrymaa_wet_shoe_770085.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 0.44,
+     "end": 0.84,
+     "rms": 0.02875
+    },
+    {
+     "start": 2.64,
+     "end": 3.04,
+     "rms": 0.0302
+    },
+    {
+     "start": 7.52,
+     "end": 7.92,
+     "rms": 0.02868
+    },
+    {
+     "start": 9.72,
+     "end": 10.12,
+     "rms": 0.03024
+    },
+    {
+     "start": 18.84,
+     "end": 19.24,
+     "rms": 0.0368
+    },
+    {
+     "start": 22.18,
+     "end": 22.58,
+     "rms": 0.0339
+    },
+    {
+     "start": 26.34,
+     "end": 26.74,
+     "rms": 0.03698
+    },
+    {
+     "start": 29.68,
+     "end": 30.08,
+     "rms": 0.03416
+    }
+   ]
+  },
+  {
+   "species": "wet_shoe",
+   "calls": [
+    "wet_shoe"
+   ],
+   "file": "audio/foley/soaked/patchytherat_wet_shoe_531571.ogg",
+   "highpass_hz": 80.0,
+   "cuts": [
+    {
+     "start": 1.02,
+     "end": 1.42,
+     "rms": 0.02703
+    },
+    {
+     "start": 1.62,
+     "end": 2.02,
+     "rms": 0.00875
+    },
+    {
+     "start": 3.8,
+     "end": 4.2,
+     "rms": 0.01728
+    },
+    {
+     "start": 8.3,
+     "end": 8.7,
+     "rms": 0.01655
+    },
+    {
+     "start": 9.66,
+     "end": 10.06,
+     "rms": 0.02174
+    }
+   ]
+  },
+  {
+   "species": "cloth_drip",
+   "calls": [
+    "cloth_drip"
+   ],
+   "file": "audio/foley/soaked/ultra_edward_cloth_drip_794907.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 2.18,
+     "end": 3.08,
+     "rms": 0.0029
+    },
+    {
+     "start": 5.12,
+     "end": 6.02,
+     "rms": 0.00245
+    },
+    {
+     "start": 6.9,
+     "end": 7.8,
+     "rms": 0.00215
+    },
+    {
+     "start": 11.68,
+     "end": 12.58,
+     "rms": 0.00308
+    },
+    {
+     "start": 14.62,
+     "end": 15.52,
+     "rms": 0.00209
+    },
+    {
+     "start": 16.64,
+     "end": 17.54,
+     "rms": 0.00293
+    },
+    {
+     "start": 19.36,
+     "end": 20.26,
+     "rms": 0.00289
+    },
+    {
+     "start": 22.28,
+     "end": 23.18,
+     "rms": 0.00243
+    },
+    {
+     "start": 28.86,
+     "end": 29.76,
+     "rms": 0.003
+    }
+   ]
+  },
+  {
+   "species": "cloth_drip",
+   "calls": [
+    "cloth_drip"
+   ],
+   "file": "audio/foley/soaked/everythingsounds_cloth_drip_602902.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 3.36,
+     "end": 4.26,
+     "rms": 0.0029
+    },
+    {
+     "start": 4.48,
+     "end": 5.38,
+     "rms": 0.00861
+    },
+    {
+     "start": 5.5,
+     "end": 6.4,
+     "rms": 0.00193
+    },
+    {
+     "start": 6.36,
+     "end": 7.26,
+     "rms": 0.00112
+    },
+    {
+     "start": 7.58,
+     "end": 8.48,
+     "rms": 0.00052
+    }
+   ]
+  }
+ ]
+}
