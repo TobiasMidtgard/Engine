@@ -352,6 +352,8 @@ pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
             ("Roofer's ladder", 2),
             ("With a lantern", 4),
             ("With a hand rope and a lantern", 5),
+            // (`layers::rope_step(1.0)`: legs a meter long.)
+            ("Rope step on legs", 8 | (10 << 8)),
         ],
         "tower" | "gatehouse" => &[("Battlements", 0), ("Spires", 1)],
         _ => &[],

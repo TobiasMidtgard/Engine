@@ -34,6 +34,16 @@ pub const HAND_ROPE: u32 = 1;
 pub const ROOF_LADDER: u32 = 2;
 /// Roof plank flag: a small paper lantern on a crook at its −x end, to find it by at night.
 pub const WAY_LAMP: u32 = 4;
+/// Roof plank flag: a rope step. The board runs out level from a slope (its −x end lies on
+/// the slates) and stands on two legs at its +x end, where a tightrope is made fast: one
+/// steps onto the rope from a floor, with the roof well below. The legs' length in tenths of
+/// a meter goes in the flags above bit 8 ([`rope_step`]).
+pub const ROPE_STEP: u32 = 8;
+
+/// The flags of a rope step whose outer end stands `leg` meters over the roof under it.
+pub fn rope_step(leg: f32) -> u32 {
+    ROPE_STEP | (((leg.clamp(0.0, 6.0) * 10.0).round() as u32) << 8)
+}
 
 /// What a [`line`] is, in its flags.
 pub const TIGHTROPE: u32 = 0;
@@ -841,6 +851,31 @@ pub fn roof_plank(p: &KitPiece, b: &mut Builder) {
                     &torus(0.142, 0.006, 14),
                     at,
                     Quat::IDENTITY,
+                );
+            }
+            if e > 0.0 && p.flags & ROPE_STEP != 0 {
+                // A rope step's outer end: two legs down to the slates, a little splayed,
+                // a brace between them, and the ring the rope is made fast in.
+                let leg = ((p.flags >> 8) & 0xff) as f32 * 0.1;
+                if leg > 0.25 {
+                    let mut feet = [Vec3::ZERO; 2];
+                    for (k, z) in [-1.0f32, 1.0].into_iter().enumerate() {
+                        let top = Vec3::new(x, y - 0.12, z * (wide * 0.5 + 0.06));
+                        feet[k] = top + Vec3::new(-0.08, -leg, z * 0.14);
+                        b.vary(0.08);
+                        b.rod(Mat::Lacquer, top, feet[k], 0.034, 6);
+                    }
+                    b.plain();
+                    if leg > 0.9 {
+                        let up = Vec3::Y * (leg * 0.45);
+                        b.rod(Mat::Lacquer, feet[0] + up, feet[1] + up * 0.6, 0.02, 5);
+                    }
+                }
+                b.add(
+                    Mat::Iron,
+                    &torus(0.05, 0.012, 8),
+                    Vec3::new(x + 0.2, y + 0.03, 0.0),
+                    Quat::from_rotation_z(FRAC_PI_2),
                 );
             }
         }

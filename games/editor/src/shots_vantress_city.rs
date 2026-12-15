@@ -2905,6 +2905,43 @@ fn roofed() -> bool {
 const PLANK: f64 = 6.5;
 const LADDER: f64 = 7.5;
 const ROPE: f64 = 24.0;
+/// How far a rope step runs out level from where a roof rope would meet the slates, m: a
+/// runner walks onto a rope where the floor falls away under it within a step, and a slope
+/// alone does not always fall fast enough. Over a roof that falls slowly the step is longer,
+/// up to [`STEP_FAR`].
+const STEP_OUT: f64 = 1.3;
+const STEP_FAR: f64 = 4.3;
+/// A step out along the rope from a rope step's end, the roof is this far under it or more.
+const STEP_CLEAR: f64 = 0.75;
+
+/// The rope steps of a rope of the roof road, the lower end's first: where the board lies
+/// on the slates, its outer end (where the rope is made fast) and how far that end stands
+/// over the roof under it (0 past the eave: nothing to stand a leg on).
+fn rope_steps(houses: &[House], link: &Link) -> [(DVec3, DVec3, f64); 2] {
+    let d = link.to - link.from;
+    let dir = DVec3::new(d.x, 0.0, d.z).normalize_or_zero();
+    [
+        (link.from, dir, link.houses.0),
+        (link.to, -dir, link.houses.1),
+    ]
+    .map(|(tie, out, k)| {
+        let inner = tie + DVec3::Y * 0.16;
+        let clear = |far: f64| {
+            houses[k]
+                .roof(inner + out * (far + 1.0))
+                .is_none_or(|y| inner.y - y >= STEP_CLEAR)
+        };
+        let far = (0..=10)
+            .map(|n| STEP_OUT + 0.3 * n as f64)
+            .find(|&far| clear(far))
+            .unwrap_or(STEP_FAR);
+        let outer = inner + out * far;
+        let leg = houses[k]
+            .roof(outer - out * 0.22)
+            .map_or(0.0, |y| (outer.y - 0.12 - y).max(0.0));
+        (inner, outer, leg)
+    })
+}
 
 /// Up a roof from `foot` going level along `inward` for as long as it rises: the points of
 /// the slope, every 0.3 m, the foot first.
@@ -3480,7 +3517,7 @@ fn high_plan(sizes: &Sizes, houses: &[House], masts: &[Mast], twins: &[Twin]) ->
 }
 
 /// Builds a way of the roof road.
-fn lay(world: &mut World, link: &Link) {
+fn lay(world: &mut World, houses: &[House], link: &Link) {
     let v = DVec3::new;
     let d = link.to - link.from;
     let level = v(d.x, 0.0, d.z);
@@ -3519,14 +3556,36 @@ fn lay(world: &mut World, link: &Link) {
                 .seed(h % 1000);
             kit(world, ladder, foot, (-dir.x).atan2(-dir.z));
         }
-        Span::Rope => rope_line(
-            world,
-            link.from + DVec3::Y * 0.3,
-            link.to + DVec3::Y * 0.3,
-            0.2,
-            layers::TIGHTROPE,
-            h,
-        ),
+        Span::Rope => {
+            // A rope step out from each roof, and the rope from step to step, its top
+            // level with their boards.
+            let steps = rope_steps(houses, link);
+            for (k, (inner, outer, leg)) in steps.into_iter().enumerate() {
+                let piece = KitPiece::new("roof_plank", L)
+                    .sized([inner.distance(outer) as f32, 0.5, 0.0])
+                    .flags(layers::rope_step(leg as f32))
+                    .seed(h % 1000 + k as u32);
+                let mid = v(
+                    (inner.x + outer.x) * 0.5,
+                    inner.y,
+                    (inner.z + outer.z) * 0.5,
+                );
+                kit(
+                    world,
+                    piece,
+                    mid,
+                    (inner.z - outer.z).atan2(outer.x - inner.x),
+                );
+            }
+            rope_line(
+                world,
+                steps[0].1 + DVec3::Y * 0.02,
+                steps[1].1 + DVec3::Y * 0.02,
+                0.2,
+                layers::TIGHTROPE,
+                h,
+            );
+        }
     }
 }
 
@@ -3599,7 +3658,7 @@ fn high_road(
     }
     if roofed() {
         for link in &plan.roofs.links {
-            lay(world, link);
+            lay(world, houses, link);
         }
         for c in &plan.roofs.climbs {
             // A roofer's ladder lies on the slates from the foot up to its hook (a hand
@@ -4707,6 +4766,9 @@ fn tell_people(world: &mut World) {
 /// that are lived in; unset: none) gives the city its townsfolk, and the script then plays
 /// the scene and lets them be about their day for `VANTRESS_SETTLE` seconds (240) before
 /// each pass of pictures.
+/// `VANTRESS_PILOT` ("x y z dx dy dz") plays the scene with the movement system's runner
+/// set down at that spot and steered along that way: the trial views are then pictures of
+/// a run, `VANTRESS_STEP` (milliseconds of game time a frame) spacing them evenly.
 pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
     let v = DVec3::new;
     let env = |name: &str, default: u32| -> u32 {
@@ -4820,11 +4882,46 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
         steps.push(Step::Wait(8));
     } else if let [x, y, z, dx, dy, dz] = spot[..] {
         let own = pilot.contains("own");
-        steps.push(Step::Do(Box::new(|world, editor| {
+        // `VANTRESS_STEP` (milliseconds): each frame is that much game time, whatever the
+        // frame took to draw, so the pictures of a run are evenly spaced like a film's.
+        let step = env("VANTRESS_STEP", 0);
+        steps.push(Step::Do(Box::new(move |world, editor| {
             crate::town_run::sync_now(world);
             crate::editor::play(world, editor);
+            if step > 0 {
+                let step_secs = step as f64 / 1000.0;
+                world
+                    .resource_mut::<Time>()
+                    .set_source(engine::core::time::TimeSource::Manual { step_secs });
+                // A long frame still gets all its fixed steps: none of its time is dropped.
+                let mut fixed = world.resource_mut::<FixedTime>();
+                let steps = (step_secs * fixed.hz()).ceil() as u32;
+                fixed.set_max_steps(steps.max(8));
+            }
+            // While the world plays the weather runs too, and a front soon greys the sky:
+            // the pictures of a run keep the sky the still pictures have.
+            if let Some(mut weather) = world.get_resource_mut::<engine_weather::Weather>() {
+                weather.auto = false;
+                weather.tweaks.cloud_cover =
+                    Some(engine::world::WeatherState::default().cloud_cover);
+            }
         })));
         steps.push(Step::Wait(4));
+        // A run is watched from the first trial view: the scene has a dozen frames to come
+        // in for that view before the runner sets off, or the first pictures of the run
+        // have their near roofs still blurred.
+        let watched: Vec<f64> = std::env::var("VANTRESS_TRY")
+            .unwrap_or_default()
+            .split(';')
+            .next()
+            .unwrap_or_default()
+            .split_whitespace()
+            .filter_map(|s| s.parse().ok())
+            .collect();
+        if let [ex, ey, ez, tx, ty, tz, _] = watched[..] {
+            steps.push(Step::Camera(v(ex, ey, ez), v(tx, ty, tz)));
+            steps.push(Step::Wait(12));
+        }
         steps.push(Step::Do(Box::new(move |world, _| {
             let along = Vec3::new(dx as f32, dy as f32, dz as f32);
             crate::town_run::put_runner(world, Some(v(x, y, z)), along, own);
@@ -5941,7 +6038,31 @@ mod tests {
                 Span::Step => assert!(l.gap <= 0.4 && up <= 1.0, "{l:?}"),
                 Span::Plank => assert!(l.gap <= PLANK && up <= 0.45 * run + 0.6, "{l:?}"),
                 Span::Ladder => assert!((0.6..=LADDER).contains(&up) && l.gap <= 4.5, "{l:?}"),
-                Span::Rope => assert!(l.gap <= ROPE && up <= 0.15 * run + 1.5, "{l:?}"),
+                Span::Rope => {
+                    assert!(l.gap <= ROPE && up <= 0.15 * run + 1.5, "{l:?}");
+                    // Its steps: a runner walks onto the rope where the floor falls away
+                    // within a step of its end, and steps off onto a board.
+                    let steps = rope_steps(&houses, l);
+                    let rope = level(steps[0].1, steps[1].1);
+                    assert!(rope >= 3.0, "{rope:.1} m of rope between its steps: {l:?}");
+                    for (k, (inner, outer, leg)) in steps.into_iter().enumerate() {
+                        let house = &houses[[l.houses.0, l.houses.1][k]];
+                        let far = level(inner, outer);
+                        let out = (outer - inner) / far;
+                        assert!(
+                            (STEP_OUT - 0.01..=STEP_FAR + 0.01).contains(&far),
+                            "{far:.1}: {l:?}"
+                        );
+                        assert!(leg <= 4.0, "a leg of {leg:.1} m: {l:?}");
+                        assert!(
+                            house
+                                .roof(outer + out)
+                                .is_none_or(|y| outer.y - y >= STEP_CLEAR),
+                            "the roof is {:?} under the rope a step out, the step {far:.1} m: {l:?}",
+                            house.roof(outer + out).map(|y| outer.y - y)
+                        );
+                    }
+                }
             }
         }
         // More than a bare tree of them: there is a choice of ways.
@@ -6083,6 +6204,14 @@ mod tests {
                 "plan span {:.2} {:.2} {:.2} {:.2} {:?} {:.1} {:.1} {:.1}",
                 l.from.x, l.from.z, l.to.x, l.to.z, l.span, l.gap, l.from.y, l.to.y
             );
+            if l.span == Span::Rope {
+                for (inner, outer, leg) in rope_steps(&houses, l) {
+                    println!(
+                        "plan step {:.2} {:.2} {:.2} {:.2} {:.1} {:.1}",
+                        inner.x, inner.z, outer.x, outer.z, outer.y, leg
+                    );
+                }
+            }
         }
         for c in &roofs.climbs {
             println!(

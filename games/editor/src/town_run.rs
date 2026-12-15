@@ -270,10 +270,26 @@ pub fn tell_runner(world: &mut World) {
     };
     let at = world.get::<Transform>(pilot).map(|t| t.translation);
     let state = world.get::<engine::world::LocomotionState>(pilot).copied();
+    // On a ladder: how far up it, how fast, and where its line runs.
+    let mover = world.get::<engine_movement::mover::Mover>(pilot);
+    let ladder = mover.and_then(|m| m.ladder).map(|l| {
+        let line = l.entity.and_then(|e| {
+            let c = world.get::<engine::world::Climbable>(e)?;
+            let t = world.get::<Transform>(e)?;
+            let to = |p: Vec3| t.translation + (t.rotation * p).as_dvec3();
+            Some(
+                [to(c.bottom), to(c.top), to(c.exit)].map(|p| [p.x as f32, p.y as f32, p.z as f32]),
+            )
+        });
+        (l.climbed, l.speed, l.secs, line)
+    });
+    let hangs = mover.is_some_and(|m| m.hang.is_some());
+    let on_line = mover.is_some_and(|m| m.line.is_some());
     engine::core::log::info!(
-        "town run: runner at {:?}, {:?}",
+        "town run: runner at {:?}, {:?}, ladder {:?}, hangs {hangs}, on a line {on_line}",
         at.map(|p| [p.x as f32, p.y as f32, p.z as f32]),
-        state.map(|s| (s.mode, s.grounded, s.velocity))
+        state.map(|s| (s.mode, s.grounded, s.velocity)),
+        ladder
     );
 }
 

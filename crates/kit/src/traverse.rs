@@ -4,10 +4,10 @@
 //!
 //! The kit only describes them, in the piece's own frame ([`features`]). A game's movement
 //! system turns them into its own markup (`engine_movement`'s `TraversalElement` and
-//! `Zipline` take the same points); ladders and nets also get the `engine_world`
-//! [`Climbable`] contract from [`crate::KitPlugin`], so any character controller that reads
-//! the contract climbs them. The numbers the pieces are sized by are in
-//! [`crate::pieces::layers`].
+//! `Zipline` take the same points); ladders, nets and roofers' ladders also get the
+//! `engine_world` [`Climbable`] contract from [`crate::KitPlugin`], so any character
+//! controller that reads the contract climbs them. The numbers the pieces are sized by are
+//! in [`crate::pieces::layers`].
 
 use engine_core::math::Vec3;
 use engine_world::Climbable;
@@ -144,13 +144,18 @@ pub fn features(p: &KitPiece) -> Vec<Feature> {
             });
         }
         "ladder" => out.push(span(Way::Ladder, v(0.0, 0.0, 0.12), v(0.0, s.y, 0.12), s.x)),
-        // (Its rise is read raw: the far end may be the lower.)
-        "roof_plank" => out.push(span(
-            Way::Beam,
-            v(-s.x * 0.5, 0.0, 0.0),
-            v(s.x * 0.5, p.size[2], 0.0),
-            s.y,
-        )),
+        // (Its rise is read raw: the far end may be the lower.) A plank is walked; a roofer's
+        // ladder lies on slates too steep to walk and is climbed, from its lower end.
+        "roof_plank" => {
+            let (a, b) = (v(-s.x * 0.5, 0.0, 0.0), v(s.x * 0.5, p.size[2], 0.0));
+            if p.flags & layers::ROOF_LADDER == 0 {
+                out.push(span(Way::Beam, a, b, s.y));
+            } else if b.y >= a.y {
+                out.push(span(Way::Ladder, a, b, s.y));
+            } else {
+                out.push(span(Way::Ladder, b, a, s.y));
+            }
+        }
         "net" => out.push(span(Way::Ladder, v(0.0, 0.0, 0.25), v(0.0, s.y, 0.25), s.x)),
         "pile" => out.push(point(Way::Perch, v(0.0, s.y, 0.0), s.x + 0.04)),
         "crane" => {
@@ -280,13 +285,35 @@ pub fn features(p: &KitPiece) -> Vec<Feature> {
     out
 }
 
+/// A roofer's ladder is climbed with the feet this far out from its board, square to the
+/// slope, m: an upright body 0.4 m in radius clears slates as steep as 65 degrees.
+pub const ROOF_CLIMB_OFF: f32 = 0.26;
+
 /// The climb a piece is, if it is one: ladders and nets, climbed facing the wall behind
-/// them (−z) and stepped off over its top.
+/// them (−z) and stepped off over its top; a roofer's ladder, climbed up its slope from the
+/// lower end and stepped off onto the ridge its hooks hold.
 pub fn climb(p: &KitPiece) -> Option<Climbable> {
     let s = p.size();
     let (z, half) = match p.piece.as_str() {
         "ladder" => (0.12, s.x * 0.5),
         "net" => (0.25, s.x * 0.5),
+        "roof_plank" if p.flags & layers::ROOF_LADDER != 0 => {
+            let (a, b) = (
+                Vec3::new(-s.x * 0.5, 0.0, 0.0),
+                Vec3::new(s.x * 0.5, p.size[2], 0.0),
+            );
+            let (low, high) = if b.y >= a.y { (a, b) } else { (b, a) };
+            let up = (high - low).with_y(0.0).normalize_or(Vec3::X);
+            let along = (high - low).normalize_or(Vec3::Y);
+            // The climber stands upright on a slope: its feet are held [`ROOF_CLIMB_OFF`] out
+            // from the board, or the round foot of its body would be in the slates ahead.
+            let out = (Vec3::Y - along * along.y).normalize_or(Vec3::Y) * ROOF_CLIMB_OFF;
+            return Some(
+                Climbable::ladder(low + along * 0.3 + out, high + out, up)
+                    .with_half_width((s.y * 0.5).max(0.25))
+                    .with_exit(high + up * 0.2 + Vec3::Y * 0.12),
+            );
+        }
         _ => return None,
     };
     Some(
@@ -356,6 +383,27 @@ mod tests {
         assert!(!has(&plank, Mat::Iron) && !has(&plank, Mat::Paper));
         assert!(has(&plank.clone().flags(layers::ROOF_LADDER), Mat::Iron));
         assert!(has(&plank.clone().flags(layers::WAY_LAMP), Mat::Paper));
+        // A roofer's ladder is climbed from whichever end is the lower, up the slates, and
+        // left on the ridge at its higher end.
+        for rise in [3.0f32, -3.0] {
+            let ladder = KitPiece::new("roof_plank", Style::Lacquer)
+                .sized([2.6, 0.42, rise])
+                .flags(layers::ROOF_LADDER);
+            let way = features(&ladder)[0];
+            assert_eq!(way.way, Way::Ladder);
+            assert!(way.b.y - way.a.y > 2.9, "described from the foot up");
+            let c = climb(&ladder).expect("climbed, not walked");
+            assert!(c.top.y - c.bottom.y > 2.5);
+            assert!((c.top.distance(way.b) - ROOF_CLIMB_OFF).abs() < 0.01);
+            let slope = (way.b - way.a).normalize();
+            assert!(
+                (c.top - way.b).dot(slope).abs() < 0.01,
+                "held square off the board"
+            );
+            assert!((c.top - way.b).y > 0.0, "and above it");
+            assert!(c.facing.dot(way.b - way.a) > 0.0, "faced up the slope");
+            assert!(c.exit.y > way.b.y && c.exit.distance(c.top) < 0.45);
+        }
     }
 
     #[test]
