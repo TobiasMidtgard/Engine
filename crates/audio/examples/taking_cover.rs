@@ -5,8 +5,11 @@
 //! are pushed open and the doors open again, one house after another.
 //!
 //! ```text
-//! cargo run -p engine_audio --release --example taking_cover -- [out.wav] [--before]
+//! cargo run -p engine_audio --release --example taking_cover -- [out.wav] [--before] [--no-fright]
 //! ```
+//!
+//! Each villager cries out as they see the wolf (`danger`) before running; `--no-fright` leaves
+//! the cries out.
 //!
 //! The moments are NPC AI's story words `sheltered` and `all_clear`; the doors are plain
 //! [`Portal`]s, heard as they already were. `--before` is as it was: the doors and the wolf
@@ -23,6 +26,7 @@ use engine_world::{AnimalCall, Portal, StoryEvent, WeatherState, WorldPlugin};
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let before = args.iter().any(|a| a == "--before");
+    let no_fright = before || args.iter().any(|a| a == "--no-fright");
     let out = args
         .iter()
         .find(|a| !a.starts_with("--"))
@@ -39,6 +43,7 @@ fn main() {
     app.insert_resource(AudioSettings {
         output: AudioOutput::Offline,
         cover: !before,
+        fright: !no_fright,
         bells: false,
         ..Default::default()
     });
@@ -112,6 +117,16 @@ fn main() {
         for (k, (door, villager)) in houses.iter().enumerate() {
             let run = 2.0 + k as f64 * 1.1;
             let out_again = 18.5 + k as f64 * 0.9;
+            // Seeing the wolf, a moment before running for the door.
+            if at(t, run - 0.7) {
+                app.world.write_message(StoryEvent {
+                    kind: "danger".into(),
+                    actor: Some(wolf),
+                    target: Some(*villager),
+                    item: "beast".into(),
+                    ..Default::default()
+                });
+            }
             if at(t, run) {
                 app.world.get_mut::<Portal>(*door).unwrap().open = 1.0;
             }

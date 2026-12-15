@@ -6069,3 +6069,48 @@ fn sickness_and_the_blood_are_heard_and_a_far_change_not() {
         ]
     );
 }
+
+#[test]
+fn a_villager_cries_out_once_at_a_fright_and_people_scream_at_the_beast() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let villager = app.world.spawn(Transform::from_xyz(3.0, 0.0, -4.0)).id();
+    let wolf = app.world.spawn(Transform::from_xyz(0.0, 0.0, -15.0)).id();
+    app.update();
+    let mut kinds = Vec::new();
+    let listen = |app: &mut App, kinds: &mut Vec<String>, frames: usize| {
+        for _ in 0..frames {
+            app.update();
+            kinds.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("fright"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    for _ in 0..2 {
+        app.world.write_message(StoryEvent {
+            kind: "danger".into(),
+            actor: Some(wolf),
+            target: Some(villager),
+            item: "beast".into(),
+            ..Default::default()
+        });
+        listen(&mut app, &mut kinds, 30);
+    }
+    assert_eq!(kinds.len(), 1, "{kinds:?}");
+    app.world.write_message(StoryEvent {
+        kind: "beast_seen".into(),
+        actor: Some(wolf),
+        item: "lycanthropy".into(),
+        amount: 3.0,
+        ..Default::default()
+    });
+    listen(&mut app, &mut kinds, 180);
+    assert_eq!(kinds.len(), 4, "{kinds:?}");
+    assert_eq!(kinds[1], "fright.scream");
+}

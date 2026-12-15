@@ -41,6 +41,7 @@ mod fires;
 pub mod fog;
 pub(crate) mod foley;
 pub mod footstep;
+pub mod fright;
 pub mod frogs;
 pub mod funeral;
 pub mod gale;
@@ -215,6 +216,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<beyond::Beyonds>()
             .init_resource::<cover::Covers>()
             .init_resource::<blood::Bloods>()
+            .init_resource::<fright::Frights>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -392,6 +394,7 @@ impl Plugin for AudioPlugin {
                         beyond::beyond_sounds,
                         cover::cover_sounds,
                         blood::blood_sounds,
+                        fright::fright_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -732,6 +735,9 @@ pub struct AudioSettings {
     /// The role-playing game's sickness and the blood: falling ill, the blood turning, thirst,
     /// feeding, a werewolf's change, cures, corruption (`blood.rs`).
     pub blood: bool,
+    /// Cries of fright: a villager gasping or crying out at a beast or a fight, people screaming
+    /// at the werewolf (`fright.rs`).
+    pub fright: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -848,6 +854,7 @@ impl Default for AudioSettings {
             beyond: true,
             cover: true,
             blood: true,
+            fright: true,
             pours: true,
             shots: true,
             combat: true,
