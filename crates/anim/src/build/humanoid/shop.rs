@@ -16,7 +16,7 @@
 //! * `carry_loaf` (the game's) carries a loaf under the left arm, `carry_parcel` a small
 //!   parcel held before the chest in both hands ([`CARRYING_LOAF`], [`CARRYING_PARCEL`]).
 
-use super::market::{REST_L, REST_R, UPPER, Waypoint, at, reach};
+use super::market::{REST_R, Waypoint, at, reach};
 use super::town::ALL;
 use super::water::layer;
 use super::*;

@@ -6431,7 +6431,7 @@ fn shops(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
     let open = 0.6;
     let lays = [2.4, 4.6, 6.8];
     let cry = 8.4;
-    let arrive = (5.6, 8.9);
+    let arrive = (5.2, 8.3);
     let serve = 9.3;
     let handed = serve + BOARD_HANDED as f64;
     let leave = (handed + 0.9, handed + 4.6);
@@ -6473,9 +6473,10 @@ fn shops(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
         kw(Vec3::new(0.55, 1.0, 0.15)),
     );
     let side = (kw(Vec3::new(2.9, 1.25, -0.6)), kw(Vec3::new(0.6, 1.0, 0.1)));
+    // From the street past the board's far end, so the hand on the shutter shows.
     let shutter_view = (
-        kw(Vec3::new(-1.4, 1.45, -2.0)),
-        kw(Vec3::new(0.5, 1.05, 0.35)),
+        kw(Vec3::new(1.9, 1.5, -1.9)),
+        kw(Vec3::new(0.35, 1.05, 0.25)),
     );
     let follow = |p: DVec3, toward: DVec3| {
         let ahead = (toward - p).normalize();
@@ -6545,7 +6546,7 @@ fn shops(models: &std::path::Path, out: &std::path::Path, width: u32, height: u3
         }
         // What the game already had: the buyer paying; and now the baker's work at the board
         // and the bread carried home.
-        let mut cues: Vec<(f64, Entity, &str)> = vec![(serve + 0.6, buyer, "pay")];
+        let mut cues: Vec<(f64, Entity, &str)> = vec![(handed - 0.7, buyer, "pay")];
         if !off {
             set(
                 &mut s,

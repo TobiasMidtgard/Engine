@@ -531,14 +531,15 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
         }
         Tool::BoardLoaf => vec![(
             "hand_r",
-            // On the open palm (the right palm faces the hand's -X), along the fingers.
+            // On the open palm (the right palm faces the hand's -X), across it along the
+            // thumb, so it lies flat whether the hand is over it or under it.
             Shape::RoundedCuboid {
-                size: [LOAF[1], LOAF[2], LOAF[0]],
+                size: [LOAF[1], LOAF[0], LOAF[2]],
                 radius: 0.035,
                 segments: 0,
             },
             bread(),
-            GRIP * 0.8 - Vec3::X * (0.02 + LOAF[1] * 0.5),
+            GRIP * 0.8 - Vec3::X * (LOAF[1] * 0.5),
             Quat::IDENTITY,
         )],
         Tool::Pelt => vec![(
