@@ -29,6 +29,7 @@ pub mod crier;
 pub mod crowd;
 pub mod cutpurse;
 pub mod daze;
+pub mod delve;
 pub mod demo;
 pub mod dice;
 pub mod disguise;
@@ -241,6 +242,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<brews::Brewing>()
             .init_resource::<floored::Floorings>()
             .init_resource::<fight_voices::FightVoices>()
+            .init_resource::<delve::Delving>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -437,6 +439,7 @@ impl Plugin for AudioPlugin {
                         brews::brew_sounds,
                         floored::floored_sounds,
                         fight_voices::fight_voices,
+                        delve::delve_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -811,6 +814,9 @@ pub struct AudioSettings {
     /// Fighters' voices: grunts as they swing, cries when hurt, a last cry when killed
     /// (`fight_voices.rs`).
     pub fight_voices: bool,
+    /// Work in caves and dungeons: a torch carried, a seam mined, a lock picked, a chest
+    /// opened, a lever hauled (`delve.rs`).
+    pub delve: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -940,6 +946,7 @@ impl Default for AudioSettings {
             brews: true,
             floored: true,
             fight_voices: true,
+            delve: true,
             pours: true,
             shots: true,
             combat: true,

@@ -6761,3 +6761,54 @@ fn a_fighter_grunts_into_a_heavy_swing_and_cries_out_when_hurt_and_a_wolf_does_n
     }
     assert_eq!(heard, ["fight.effort_heavy", "fight.cry"], "{heard:?}");
 }
+
+#[test]
+fn a_miner_is_heard_strike_by_strike_and_a_chest_once() {
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let miner = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(2.0, 0.0, -2.0),
+        ))
+        .id();
+    let thief = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(-1.0, 0.0, -1.0),
+        ))
+        .id();
+    app.update();
+    let mut heard: Vec<String> = Vec::new();
+    for frame in 0..180 {
+        app.world
+            .get_mut::<AnimationParams>(miner)
+            .unwrap()
+            .set("mine", if frame < 150 { 1.0 } else { 0.0 });
+        if frame == 20 {
+            app.world.write_message(AnimationTrigger {
+                entity: thief,
+                name: "open_chest".into(),
+            });
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("delve"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    let strikes = heard.iter().filter(|n| *n == "delve.strike").count();
+    assert!((2..=3).contains(&strikes), "a strike a swing: {heard:?}");
+    assert_eq!(
+        heard.iter().filter(|n| *n == "delve.chest").count(),
+        1,
+        "{heard:?}"
+    );
+}
