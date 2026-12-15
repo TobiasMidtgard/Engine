@@ -178,6 +178,11 @@ pub fn shell() -> HouseSpec {
     s
 }
 
+/// The kitchen chimney's middle (x, z) and its top: its hood leans west off the hearth so the
+/// stack clears the upstairs back window.
+const KITCHEN_FLUE: [f64; 2] = [2.32, 3.48];
+const KITCHEN_FLUE_TOP: f64 = 10.2;
+
 /// Where the chimney stands (x, z): over the common room's hearth on the west wall.
 fn flue_xz() -> DVec2 {
     DVec2::new(-HX + 0.5, 0.0)
@@ -1038,25 +1043,41 @@ fn common_room(b: &mut Builder, flue: DVec3) {
 /// The kitchen: the oven and hearth, the work table, flour, the trap door and the stair down.
 fn kitchen(b: &mut Builder) {
     let y = HALL_Y;
-    b.bx(
+    // The hearth's block keeps you out of the fire; the dressing draws the fireplace.
+    let hearth = b.bx(
         "tavern kitchen hearth",
         [2.3, y, 2.9],
         [3.7, y + 1.4, IZ],
         stone(),
     );
-    b.deco(
-        "tavern kitchen fire",
-        [2.6, y + 0.1, 2.85],
-        [3.4, y + 0.5, 2.9],
-        StandardMaterial::hex(0x2a1a10).with_emissive([1.0, 0.45, 0.15], 2.0),
+    b.c.entity(hearth).remove::<MeshRenderer>();
+    // A kept fire on the hearth inside it (its own logs, coals, flames and light), its smoke
+    // up the hood into the kitchen's own chimney: a narrow stack beside the upstairs back
+    // window, through the roof near the eaves (the dressing draws it).
+    let stack = b.bx(
+        "tavern kitchen chimney",
+        [KITCHEN_FLUE[0] - 0.2, HALL_TOP, KITCHEN_FLUE[1] - 0.24],
+        [
+            KITCHEN_FLUE[0] + 0.2,
+            KITCHEN_FLUE_TOP,
+            KITCHEN_FLUE[1] + 0.24,
+        ],
+        stone(),
     );
-    b.light(
-        "tavern kitchen fire glow",
-        [3.0, y + 0.8, 2.4],
-        1100.0,
-        6.0,
-        [1.0, 0.55, 0.25],
-    );
+    b.c.entity(stack).remove::<MeshRenderer>();
+    let fire = [3.0, y + 0.12, 3.3];
+    b.c.spawn((
+        engine_fire::hearth(
+            0.75,
+            Vec3::new(
+                (KITCHEN_FLUE[0] - fire[0]) as f32,
+                (KITCHEN_FLUE_TOP - fire[1]) as f32,
+                (KITCHEN_FLUE[1] - fire[2]) as f32,
+            ),
+        ),
+        Transform::from_translation(b.p(fire[0], fire[1], fire[2])).with_rotation(b.turn()),
+    ))
+    .insert(Name::new("tavern kitchen fire"));
     b.hung_lantern(
         "tavern kitchen lantern",
         [4.2, y + 2.3, -1.0],
@@ -1103,10 +1124,12 @@ fn kitchen(b: &mut Builder) {
             [x + 0.25, y + 0.7, 3.65],
             mat(MaterialPreset::Plaster, [0.86, 0.8, 0.68]),
         );
-        b.c.entity(e).insert(Flour {
-            kg: 40.0 - k as f32 * 10.0,
-            ..Default::default()
-        });
+        b.c.entity(e)
+            .insert(Flour {
+                kg: 40.0 - k as f32 * 10.0,
+                ..Default::default()
+            })
+            .remove::<MeshRenderer>();
     }
     // The trap door over the stair down: flush with the floor while shut (you can stand on
     // it), hinged along the east wall, and lifted up against it when open.
@@ -1138,6 +1161,203 @@ fn kitchen(b: &mut Builder) {
         [5.6, HALL_Y + 0.95, 1.9],
         timber(),
     );
+    kitchen_dressing(b);
+}
+
+/// The kitchen as it is lived in: limewashed walls under smoked joists; an open fireplace
+/// at the back (stone cheeks, a brick hood up to the ceiling, a kept fire, a pot on a
+/// crane over it); the flour sacks, shelves of crocks, pans and herbs on pegs by the
+/// hearth, a drying rack of herbs and hams, bread and bowls on the table.
+fn kitchen_dressing(b: &mut Builder) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit as rk;
+    use showcase::workshop as ws;
+    use std::f32::consts::{FRAC_PI_2, PI};
+    let (ix, iz, px) = (IX as f32, IZ as f32, PART_X as f32 + 0.1);
+    let y = HALL_Y as f32;
+    let h = (HALL_TOP - HALL_Y) as f32;
+    let inset = 0.015;
+    let len = ix - px;
+    let mut k = Kit::new();
+    // The walls: front with its window, back with its window and the fireplace, the east
+    // end with its window (the partition stays bare boards).
+    let fw = hall_window(HALL_WINDOWS[2]);
+    let front = [[
+        fw[0] as f32 - px,
+        fw[1] as f32 - px,
+        fw[2] as f32 - y,
+        fw[3] as f32 - y,
+    ]];
+    k.place(ob::at(Vec3::new(px, y, -iz + inset), 0.0), |k| {
+        rk::limewash(k, len, h, &front, 0x6c17_0001);
+    });
+    let bw = hall_window(KITCHEN_BACK_WINDOW);
+    let back = [
+        [
+            ix - bw[1] as f32,
+            ix - bw[0] as f32,
+            bw[2] as f32 - y,
+            bw[3] as f32 - y,
+        ],
+        [ix - 3.78, ix - 2.22, 0.0, 1.4],
+    ];
+    k.place(ob::at(Vec3::new(ix, y, iz - inset), PI), |k| {
+        rk::limewash(k, len, h, &back, 0x6c17_0002);
+    });
+    let ew = hall_window(KITCHEN_EAST_WINDOW);
+    let east = [[
+        ew[0] as f32 + iz,
+        ew[1] as f32 + iz,
+        ew[2] as f32 - y,
+        ew[3] as f32 - y,
+    ]];
+    k.place(ob::at(Vec3::new(ix - inset, y, -iz), -FRAC_PI_2), |k| {
+        rk::limewash(k, 2.0 * iz, h, &east, 0x6c17_0003);
+    });
+    k.place(ob::at(Vec3::new(px, y + h, -iz), 0.0), |k| {
+        rk::joists(k, len, 2.0 * iz, 0.8, 0.14, 0x6c17_0004);
+    });
+    // The fireplace: a stone hearth a hand high, cheeks either side, the burnt back, the
+    // hood on its oak frame up to the ceiling.
+    let (fx, fz) = (3.0f32, 3.28f32);
+    k.place(ob::at(Vec3::new(fx, y, fz), 0.0), |k| {
+        ob::stone_block(
+            k,
+            Vec3::new(0.0, 0.06, -0.01),
+            Vec3::new(0.78, 0.06, 0.45),
+            0x6c17_0010,
+        );
+        for (i, x) in [-0.575f32, 0.575].into_iter().enumerate() {
+            k.place(ob::at(Vec3::new(x, 0.12, 0.0), 0.0), |k| {
+                rk::hearth_cheek(k, 0.25, 1.14, 0.88, -x.signum(), 0x6c17_0011 + i as u64);
+            });
+        }
+        k.place(ob::at(Vec3::new(0.0, 0.12, 0.43), PI), |k| {
+            rk::fireback(k, 0.92, 1.14, 0x6c17_0013);
+        });
+        ws::hood(
+            k,
+            1.4,
+            Vec2::new(0.75, 0.44),
+            h,
+            Vec2::new(0.2, 0.24),
+            Vec2::new(KITCHEN_FLUE[0] as f32 - fx, KITCHEN_FLUE[1] as f32 - fz),
+        );
+        // The pot crane on its post by the west cheek, the cauldron over the logs.
+        k.place(ob::at(Vec3::new(-0.37, 0.12, 0.3), 0.485), |k| {
+            let hook = rk::crane(k, 1.1, 0.42);
+            k.place(ob::at(hook, 0.0), |k| rk::cauldron(k, 0.17, 0.4));
+        });
+    });
+    // The stack up from the hood through the upstairs passage and the roof.
+    ws::chimney(
+        &mut k,
+        Vec2::new(KITCHEN_FLUE[0] as f32, KITCHEN_FLUE[1] as f32),
+        Vec2::new(0.2, 0.24),
+        HALL_TOP as f32,
+        KITCHEN_FLUE_TOP as f32,
+        0x6c17_0015,
+    );
+    // A bucket by the hearth; logs stacked against the partition under the pans.
+    k.place(ob::at(Vec3::new(3.98, y, 2.62), 0.4), |k| {
+        rk::bucket(k, 0.14, 0.3, 0x6c17_0020);
+    });
+    let pf = px + 0.002;
+    k.place(ob::at(Vec3::new(pf, y, 2.7), FRAC_PI_2), |k| {
+        rk::log_pile(k, 1.0, 0.62, 0.38, 0x6c17_0021);
+    });
+    k.place(ob::at(Vec3::new(pf, y, 2.7), FRAC_PI_2), |k| {
+        let pegs = rk::peg_rail(k, 1.6, 1.72, 0.4);
+        for (i, &x) in pegs.iter().enumerate() {
+            k.place(ob::at(Vec3::new(x, 1.7, 0.05), 0.0), |k| match i {
+                1 => rk::herbs(k, 0x6c17_0022),
+                3 => rk::pan(k, 0.1),
+                _ => rk::pan(k, 0.13 + 0.02 * i as f32),
+            });
+        }
+    });
+    // Sacks under the back window (the flour ones the fire knows of, and a half-empty one).
+    for (i, (x, w, sh)) in [
+        (4.4f32, 0.5f32, 0.72f32),
+        (5.0, 0.5, 0.68),
+        (5.52, 0.42, 0.5),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        k.place(ob::at(Vec3::new(x, y, 3.43), i as f32 * 0.9), |k| {
+            rk::sack(k, w, sh, 0x6c17_0030 + i as u64);
+        });
+    }
+    // Two shelves of crocks and bowls on the back wall, east of the window.
+    let glaze = [
+        Vec3::new(0.45, 0.25, 0.12),
+        Vec3::new(0.32, 0.36, 0.2),
+        Vec3::new(0.6, 0.45, 0.25),
+        Vec3::new(0.25, 0.2, 0.15),
+        Vec3::new(0.55, 0.3, 0.16),
+    ];
+    k.place(ob::at(Vec3::new(6.62, y, iz - inset), PI), |k| {
+        for (row, sy) in [1.5f32, 1.95].into_iter().enumerate() {
+            rk::shelf(k, 1.85, 0.26, sy);
+            let mut x = 0.18 + row as f32 * 0.07;
+            let mut i = row * 2;
+            while x < 1.7 {
+                let at = Vec3::new(x, sy, 0.13);
+                if i % 3 == 2 {
+                    k.place(Mat4::from_translation(at), |k| rk::bowl(k, 0.075));
+                    x += 0.2;
+                } else {
+                    let r = 0.05 + 0.025 * ((i * 7) % 3) as f32;
+                    let ch = 0.14 + 0.05 * ((i * 5) % 3) as f32;
+                    k.place(Mat4::from_translation(at), |k| {
+                        rk::crock(k, r, ch, glaze[i % glaze.len()]);
+                    });
+                    x += 2.0 * r + 0.07;
+                }
+                i += 1;
+            }
+        }
+    });
+    // A drying rack across the room by the fire: herbs, and the hams at its ends.
+    k.place(ob::at(Vec3::new(2.6, y + h, 1.0), 0.0), |k| {
+        let hooks = rk::rack(k, 2.1, 0.3);
+        let last = hooks.len() - 1;
+        for (i, hook) in hooks.into_iter().enumerate() {
+            k.place(ob::at(hook, i as f32 * 1.3), |k| {
+                if i == 0 || i == last {
+                    rk::ham(k);
+                } else {
+                    rk::herbs(k, 0x6c17_0040 + i as u64);
+                }
+            });
+        }
+    });
+    // The table: bread on its board, bowls, a crock and a tankard.
+    let top = y + 0.85;
+    k.place(ob::at(Vec3::new(4.05, top, -1.1), 0.25), |k| {
+        rk::bread_board(k, 0x6c17_0050);
+    });
+    for (x, z) in [(4.6f32, -0.85f32), (4.75, -1.3)] {
+        k.place(ob::at(Vec3::new(x, top, z), 0.0), |k| rk::bowl(k, 0.08));
+    }
+    k.place(ob::at(Vec3::new(3.7, top, -0.8), 0.0), |k| {
+        rk::crock(k, 0.07, 0.2, glaze[1]);
+    });
+    k.place(ob::at(Vec3::new(4.4, top, -1.4), 1.0), rk::tankard);
+    b.c.spawn((
+        Name::new("tavern kitchen dressing"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// The cellar: barrels, the cheese, the lantern on its hook, coal in the coal store.

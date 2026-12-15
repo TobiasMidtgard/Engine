@@ -2071,7 +2071,11 @@ mod tests {
             .collect();
         let named = |k: &str| fires.iter().filter(|f| f.0.contains(k)).count();
         assert_eq!(named("farmhouse"), 1, "{fires:?}");
-        assert_eq!(named("tavern"), 1);
+        assert_eq!(
+            named("tavern"),
+            2,
+            "the common room's hearth and the kitchen's"
+        );
         assert_eq!(named("halfbell"), 1);
         assert_eq!(named("forge"), 1);
         let cottages = HOUSES

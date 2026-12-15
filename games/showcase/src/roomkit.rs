@@ -364,6 +364,485 @@ pub fn rug(k: &mut Kit, w: f32, len: f32, seed: u64) {
     }
 }
 
+/// An iron cauldron hanging by its bail from a hook at the origin, its bottom `drop` below,
+/// `r` round.
+pub fn cauldron(k: &mut Kit, r: f32, drop: f32) {
+    let m = k.get(Part::Iron);
+    let base = Vec3::new(0.0, -drop, 0.0);
+    m.lathe(
+        base,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(r * 0.55, 0.01),
+            Vec2::new(r * 0.92, r * 0.3),
+            Vec2::new(r, r * 0.7),
+            Vec2::new(r * 0.93, r * 1.05),
+            Vec2::new(r * 0.98, r * 1.1),
+            Vec2::new(r * 0.9, r * 1.1),
+            Vec2::new(r * 0.86, r * 1.0),
+            Vec2::new(0.0, r * 0.95),
+        ],
+        16,
+        IRON * 0.7,
+        0.0,
+    );
+    // Three stubby legs and the bail up to the hook.
+    for i in 0..3 {
+        let a = i as f32 / 3.0 * PI * 2.0;
+        m.cbox(
+            base + Vec3::new(a.cos() * r * 0.5, -0.02, a.sin() * r * 0.5),
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            Vec3::new(0.012, 0.03, 0.012),
+            0.004,
+            IRON * 0.6,
+            0,
+        );
+    }
+    let rim = base.y + r * 1.08;
+    let n = 8;
+    for i in 0..n {
+        let a0 = i as f32 / n as f32 * PI;
+        let a1 = (i + 1) as f32 / n as f32 * PI;
+        let p = |a: f32| Vec3::new(-a.cos() * r * 0.95, rim + a.sin() * (-rim - 0.01), 0.0);
+        let (pa, pb) = (p(a0), p(a1));
+        let d = pb - pa;
+        let len = d.length().max(1e-4);
+        let dir = d / len;
+        let side = dir.cross(Vec3::Z).normalize_or(Vec3::Y);
+        m.cbox(
+            (pa + pb) * 0.5,
+            [dir, side, Vec3::Z],
+            Vec3::new(len * 0.5 + 0.004, 0.005, 0.005),
+            0.0,
+            IRON,
+            0,
+        );
+    }
+}
+
+/// A pot crane in a fireplace: an iron post on the floor at the origin, `h` high, its arm
+/// swung out `reach` toward +X near the top, a chain and hook at the arm's end (returned).
+pub fn crane(k: &mut Kit, h: f32, reach: f32) -> Vec3 {
+    let m = k.get(Part::Iron);
+    m.cbox(
+        Vec3::new(0.0, h * 0.5, 0.0),
+        [Vec3::Y, Vec3::X, Vec3::Z],
+        Vec3::new(h * 0.5, 0.016, 0.016),
+        0.004,
+        IRON,
+        0,
+    );
+    m.cbox(
+        Vec3::new(reach * 0.5, h - 0.05, 0.0),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(reach * 0.5 + 0.02, 0.014, 0.012),
+        0.004,
+        IRON,
+        0,
+    );
+    // The brace from the post up to the arm.
+    let (a, b) = (
+        Vec3::new(0.0, h * 0.55, 0.0),
+        Vec3::new(reach * 0.6, h - 0.06, 0.0),
+    );
+    let d = b - a;
+    let dir = d.normalize();
+    m.cbox(
+        (a + b) * 0.5,
+        [dir, dir.cross(Vec3::Z).normalize(), Vec3::Z],
+        Vec3::new(d.length() * 0.5, 0.01, 0.01),
+        0.003,
+        IRON,
+        0,
+    );
+    // The chain's links down to the hook.
+    let links = 6;
+    for i in 0..links {
+        let y = h - 0.08 - i as f32 * 0.045;
+        let (hx, hz) = if i % 2 == 0 {
+            (0.012, 0.004)
+        } else {
+            (0.004, 0.012)
+        };
+        m.cbox(
+            Vec3::new(reach - 0.02, y, 0.0),
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            Vec3::new(hx, 0.022, hz),
+            0.002,
+            IRON * 0.8,
+            0,
+        );
+    }
+    Vec3::new(reach - 0.02, h - 0.08 - links as f32 * 0.045, 0.0)
+}
+
+/// Fire dogs and two half-burnt logs across them, on a hearth at y = 0, centered, the logs
+/// along X.
+pub fn hearth_logs(k: &mut Kit, w: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0xf1de_0000);
+    let m = k.get(Part::Iron);
+    for x in [-w * 0.3, w * 0.3] {
+        m.cbox(
+            Vec3::new(x, 0.09, 0.0),
+            [Vec3::Z, Vec3::Y, Vec3::X],
+            Vec3::new(0.16, 0.012, 0.012),
+            0.003,
+            IRON * 0.7,
+            0,
+        );
+        m.cbox(
+            Vec3::new(x, 0.14, 0.15),
+            [Vec3::Y, Vec3::X, Vec3::Z],
+            Vec3::new(0.07, 0.014, 0.014),
+            0.003,
+            IRON * 0.7,
+            0,
+        );
+    }
+    let t = k.get(Part::Timber);
+    for (i, z) in [-0.05f32, 0.07].into_iter().enumerate() {
+        let r = rng.range(0.05, 0.065);
+        let char = Vec3::new(0.09, 0.075, 0.065);
+        t.lathe_axis(
+            Vec3::new(-w * 0.45, 0.1 + r + i as f32 * 0.06, z),
+            Vec3::new(1.0, 0.0, rng.range(-0.15, 0.15)).normalize(),
+            &[
+                Vec2::new(0.0, 0.0),
+                Vec2::new(r * 0.8, 0.0),
+                Vec2::new(r, 0.05),
+                Vec2::new(r, w * 0.9 - 0.05),
+                Vec2::new(r * 0.6, w * 0.9),
+                Vec2::new(0.0, w * 0.9),
+            ],
+            7,
+            char,
+            rng.range(0.0, 1.0),
+        );
+    }
+}
+
+/// A glazed earthenware crock standing on y = 0, `r` round and `h` high.
+pub fn crock(k: &mut Kit, r: f32, h: f32, col: Vec3) {
+    k.get(Part::Paint).lathe(
+        Vec3::ZERO,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(r * 0.8, 0.0),
+            Vec2::new(r, h * 0.4),
+            Vec2::new(r * 0.9, h * 0.85),
+            Vec2::new(r * 0.7, h * 0.95),
+            Vec2::new(r * 0.75, h),
+            Vec2::new(r * 0.6, h),
+            Vec2::new(0.0, h * 0.97),
+        ],
+        12,
+        col,
+        0.0,
+    );
+}
+
+/// A shelf on a wall (z = 0, seen from +Z): a board from x = 0 to `len`, `depth` deep, its top
+/// at `y`, on two brackets.
+pub fn shelf(k: &mut Kit, len: f32, depth: f32, y: f32) {
+    let m = k.get(Part::Timber);
+    m.abox(
+        Vec3::new(0.0, y - 0.03, 0.0),
+        Vec3::new(len, y, depth),
+        0.004,
+        0,
+        PINE * 0.8,
+    );
+    for x in [0.12, len - 0.12] {
+        m.abox(
+            Vec3::new(x - 0.02, y - 0.22, 0.0),
+            Vec3::new(x + 0.02, y - 0.03, 0.03),
+            0.003,
+            1,
+            PINE * 0.7,
+        );
+        m.abox(
+            Vec3::new(x - 0.02, y - 0.06, 0.0),
+            Vec3::new(x + 0.02, y - 0.03, depth * 0.85),
+            0.003,
+            2,
+            PINE * 0.7,
+        );
+    }
+}
+
+/// A bunch of herbs hung head down from a string at the origin.
+pub fn herbs(k: &mut Kit, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0x4e2b_0000);
+    let m = k.get(Part::Plants);
+    let stalks = Vec3::new(0.42, 0.4, 0.22);
+    let leaf = [
+        Vec3::new(0.3, 0.36, 0.18),
+        Vec3::new(0.42, 0.38, 0.2),
+        Vec3::new(0.36, 0.3, 0.2),
+    ][rng.range_i32(0, 3) as usize];
+    m.lathe(
+        Vec3::new(0.0, -0.08, 0.0),
+        &[
+            Vec2::new(0.012, 0.0),
+            Vec2::new(0.01, 0.07),
+            Vec2::new(0.0, 0.075),
+        ],
+        6,
+        stalks,
+        0.0,
+    );
+    let len = rng.range(0.2, 0.3);
+    m.lathe(
+        Vec3::new(0.0, -0.08 - len, 0.0),
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.05, 0.04),
+            Vec2::new(0.06, len * 0.5),
+            Vec2::new(0.02, len),
+            Vec2::new(0.0, len + 0.005),
+        ],
+        7,
+        leaf,
+        rng.range(0.0, 1.0),
+    );
+    k.get(Part::Plaster).cbox(
+        Vec3::new(0.0, -0.04, 0.0),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(0.002, 0.04, 0.002),
+        0.0,
+        LINEN * 0.7,
+        0,
+    );
+}
+
+/// A cured ham hung by its knuckle from a string at the origin.
+pub fn ham(k: &mut Kit) {
+    k.get(Part::Paint).lathe(
+        Vec3::new(0.0, -0.55, 0.0),
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.09, 0.03),
+            Vec2::new(0.12, 0.15),
+            Vec2::new(0.1, 0.28),
+            Vec2::new(0.05, 0.38),
+            Vec2::new(0.025, 0.45),
+            Vec2::new(0.02, 0.5),
+            Vec2::new(0.0, 0.51),
+        ],
+        12,
+        Vec3::new(0.34, 0.15, 0.08),
+        0.0,
+    );
+    k.get(Part::Plaster).cbox(
+        Vec3::new(0.0, -0.02, 0.0),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(0.002, 0.025, 0.002),
+        0.0,
+        LINEN * 0.7,
+        0,
+    );
+}
+
+/// A full sack standing on y = 0, `w` across and `h` high, tied at the neck.
+pub fn sack(k: &mut Kit, w: f32, h: f32, seed: u64) {
+    let m = k.get(Part::Plaster);
+    let cloth = Vec3::new(0.72, 0.64, 0.5) * (0.9 + 0.15 * hash01(seed as i64, 5, 0, 0x5eed));
+    m.lathe(
+        Vec3::ZERO,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(w * 0.42, 0.01),
+            Vec2::new(w * 0.5, h * 0.25),
+            Vec2::new(w * 0.48, h * 0.65),
+            Vec2::new(w * 0.3, h * 0.85),
+            Vec2::new(w * 0.08, h * 0.9),
+            Vec2::new(w * 0.07, h * 0.94),
+            Vec2::new(w * 0.14, h),
+            Vec2::new(0.0, h * 0.98),
+        ],
+        10,
+        cloth,
+        hash01(seed as i64, 6, 0, 0x5eed),
+    );
+}
+
+/// A frying pan hung by its handle from a peg at the origin, flat against the wall (z = 0).
+pub fn pan(k: &mut Kit, r: f32) {
+    let m = k.get(Part::Iron);
+    m.lathe_axis(
+        Vec3::new(0.0, -0.3 - r, 0.012),
+        Vec3::Z,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(r * 0.85, 0.0),
+            Vec2::new(r, 0.04),
+            Vec2::new(r * 0.95, 0.045),
+            Vec2::new(r * 0.82, 0.008),
+            Vec2::new(0.0, 0.008),
+        ],
+        16,
+        IRON * 0.6,
+        0.0,
+    );
+    m.cbox(
+        Vec3::new(0.0, -0.15, 0.03),
+        [Vec3::Y, Vec3::X, Vec3::Z],
+        Vec3::new(0.16, 0.014, 0.005),
+        0.002,
+        IRON * 0.6,
+        0,
+    );
+}
+
+/// The back of a fireplace on a wall (z = 0, seen from +Z): a stone panel `w` across
+/// (centered) and `h` high, standing on y = 0, burnt black over the fire and browner at the
+/// edges.
+pub fn fireback(k: &mut Kit, w: f32, h: f32, seed: u64) {
+    let m = k.get(Part::Stone);
+    let (nx, ny) = (6usize, 5usize);
+    for i in 0..nx {
+        for j in 0..ny {
+            let x0 = -w * 0.5 + w * i as f32 / nx as f32;
+            let x1 = -w * 0.5 + w * (i + 1) as f32 / nx as f32;
+            let y0 = h * j as f32 / ny as f32;
+            let y1 = h * (j + 1) as f32 / ny as f32;
+            let pts = [
+                Vec3::new(x0, y0, 0.0),
+                Vec3::new(x1, y0, 0.0),
+                Vec3::new(x1, y1, 0.0),
+                Vec3::new(x0, y1, 0.0),
+            ];
+            let cols = pts.map(|p| {
+                let edge = (p.x.abs() / (w * 0.5)).powi(2);
+                let n = noise2(Vec2::new(p.x, p.y), 0.25, seed);
+                Vec3::new(0.025, 0.022, 0.02) + Vec3::new(0.16, 0.13, 0.1) * (edge * 0.6 + 0.1 * n)
+            });
+            vface(m, &pts, &cols, Vec3::Z);
+        }
+    }
+}
+
+/// One cheek of a fireplace standing on y = 0 at the origin: dressed stones in courses, `w`
+/// across (x), `h` high, `d` deep (z), smoked darker on its `inner` side (+X when 1, -X
+/// when -1), toward the back and up toward the lintel.
+pub fn hearth_cheek(k: &mut Kit, w: f32, h: f32, d: f32, inner: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0xc4ee_0000);
+    let m = k.get(Part::Stone);
+    let courses = (h / 0.2).round().max(1.0) as usize;
+    let ch = h / courses as f32;
+    for c in 0..courses {
+        // Alternate courses split front and back at different depths, as laid stone does.
+        let split = if c % 2 == 0 { 0.42 } else { 0.62 };
+        let cuts = [-d * 0.5, -d * 0.5 + d * split, d * 0.5];
+        for (b, z) in cuts.windows(2).enumerate() {
+            let y = (c as f32 + 0.5) * ch;
+            let zc = (z[0] + z[1]) * 0.5;
+            let base = Vec3::new(0.56, 0.53, 0.48) * rng.range(0.82, 1.08);
+            let soot = (0.35 + 0.45 * (zc / d + 0.5) + 0.3 * (y / h)).min(1.0);
+            let soot = if b == 0 { soot * 0.55 } else { soot };
+            let col = base * (1.0 - 0.8 * soot) + Vec3::splat(0.03) * soot;
+            m.cbox_rough(
+                Vec3::new(inner * rng.range(-0.004, 0.004), y, zc),
+                [Vec3::X, Vec3::Y, Vec3::Z],
+                Vec3::new(w * 0.5, ch * 0.5 - 0.006, (z[1] - z[0]) * 0.5 - 0.006),
+                0.015,
+                col,
+                0,
+                0.006,
+                seed ^ (c * 2 + b) as u64,
+            );
+        }
+    }
+}
+
+/// A drying rack hung from a ceiling (y = 0): a pole along X from 0 to `len`, `drop` below,
+/// on two iron straps; returns the hook points along it (about every 0.3 m).
+pub fn rack(k: &mut Kit, len: f32, drop: f32) -> Vec<Vec3> {
+    k.get(Part::Timber).lathe_axis(
+        Vec3::new(0.0, -drop, 0.0),
+        Vec3::X,
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.028, 0.0),
+            Vec2::new(0.03, len * 0.5),
+            Vec2::new(0.028, len),
+            Vec2::new(0.0, len),
+        ],
+        7,
+        SMOKED_OAK,
+        0.0,
+    );
+    let m = k.get(Part::Iron);
+    for x in [len * 0.12, len * 0.88] {
+        m.cbox(
+            Vec3::new(x, -drop * 0.5, 0.0),
+            [Vec3::Y, Vec3::X, Vec3::Z],
+            Vec3::new(drop * 0.5, 0.006, 0.018),
+            0.002,
+            IRON,
+            0,
+        );
+    }
+    let n = (len / 0.3).floor().max(1.0) as usize;
+    (0..n)
+        .map(|i| Vec3::new((i as f32 + 0.5) * len / n as f32, -drop - 0.03, 0.0))
+        .collect()
+}
+
+/// A bread board on a table (y = 0): a worn oak board along X with a round loaf, a heel cut
+/// off it, and a knife.
+pub fn bread_board(k: &mut Kit, seed: u64) {
+    let tilt = hash01(seed as i64, 7, 0, 0xb4ed) * 0.04;
+    let t = k.get(Part::Timber);
+    t.abox(
+        Vec3::new(-0.2, 0.0, -0.13),
+        Vec3::new(0.2, 0.025, 0.13),
+        0.006,
+        0,
+        PINE * 0.9,
+    );
+    let crust = Vec3::new(0.62, 0.4, 0.2);
+    k.get(Part::Paint).lathe(
+        Vec3::new(-0.04, 0.025, tilt),
+        &[
+            Vec2::new(0.0, 0.0),
+            Vec2::new(0.095, 0.0),
+            Vec2::new(0.11, 0.03),
+            Vec2::new(0.1, 0.07),
+            Vec2::new(0.06, 0.1),
+            Vec2::new(0.0, 0.105),
+        ],
+        14,
+        crust,
+        0.0,
+    );
+    k.get(Part::Paint).cbox(
+        Vec3::new(0.12, 0.045, 0.02),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(0.015, 0.02, 0.05),
+        0.008,
+        Vec3::new(0.86, 0.78, 0.6),
+        0,
+    );
+    let m = k.get(Part::Iron);
+    m.cbox(
+        Vec3::new(0.06, 0.029, -0.08),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(0.08, 0.002, 0.012),
+        0.001,
+        Vec3::splat(0.55),
+        0,
+    );
+    k.get(Part::Timber).cbox(
+        Vec3::new(0.18, 0.032, -0.08),
+        [Vec3::X, Vec3::Y, Vec3::Z],
+        Vec3::new(0.05, 0.007, 0.01),
+        0.004,
+        LEATHER * 1.5,
+        0,
+    );
+}
+
 /// A straw tick (mattress) lying on y = 0 over x in ±`w`/2 and z = 0..`len`, `t` thick:
 /// soft-cornered and lumpy.
 pub fn straw_tick(k: &mut Kit, w: f32, len: f32, t: f32, seed: u64) {
@@ -684,6 +1163,27 @@ mod tests {
         log_pile(&mut k, 1.0, 0.9, 0.4, 10);
         bowl(&mut k, 0.08);
         tankard(&mut k);
+        k.place(Mat4::from_translation(Vec3::Y), |k| {
+            let hook = crane(k, 0.9, 0.5);
+            k.place(Mat4::from_translation(hook), |k| cauldron(k, 0.16, 0.4));
+            herbs(k, 1);
+            ham(k);
+            pan(k, 0.12);
+        });
+        hearth_logs(&mut k, 0.8, 12);
+        crock(&mut k, 0.08, 0.2, Vec3::ONE);
+        shelf(&mut k, 1.0, 0.25, 1.5);
+        sack(&mut k, 0.45, 0.7, 13);
+        k.place(Mat4::from_translation(Vec3::Y), |k| {
+            for hook in rack(k, 2.0, 0.3) {
+                k.place(Mat4::from_translation(hook), |k| herbs(k, 2));
+            }
+        });
+        fireback(&mut k, 0.9, 1.1, 14);
+        k.place(Mat4::from_translation(Vec3::Z * 0.5), |k| {
+            hearth_cheek(k, 0.25, 1.1, 0.8, 1.0, 16)
+        });
+        bread_board(&mut k, 15);
         k.place(Mat4::from_translation(Vec3::Z), |k| rug(k, 0.8, 1.4, 11));
         joists(&mut k, 4.0, 3.0, 0.6, 0.16, 9);
         for (_, mesh) in k.finish() {
