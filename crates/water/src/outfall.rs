@@ -264,6 +264,21 @@ fn water_under<'a>(
         .max_by(f64::total_cmp)
 }
 
+/// How many times its dry-weather flow a drain lets out in `rain_mm_h` of rain: a town's drains
+/// carry what its roofs and streets shed (an old town's sewers are combined: in a downpour they
+/// run brim full and overflow into the nearest water). Up to [`RAIN_SWELL_MAX`] times by
+/// [`RAIN_SWELL_FULL_MM_H`], in quarter steps (a pour is built again when it changes).
+pub fn rain_swell(rain_mm_h: f32) -> f32 {
+    let k = (rain_mm_h.max(0.0) / RAIN_SWELL_FULL_MM_H).min(1.0);
+    let swell = 1.0 + (RAIN_SWELL_MAX - 1.0) * k.sqrt();
+    (swell * 4.0).round() / 4.0
+}
+
+/// Rain at which a drain runs [`RAIN_SWELL_MAX`] times its dry flow, mm/h (heavy rain).
+pub const RAIN_SWELL_FULL_MM_H: f32 = 10.0;
+/// The most a drain swells in rain, times its dry flow.
+pub const RAIN_SWELL_MAX: f32 = 3.0;
+
 /// Gathers the nearest drains round the camera into [`Outfalls`].
 pub fn outfall_system(
     cameras: Query<
@@ -275,6 +290,7 @@ pub fn outfall_system(
     >,
     drains: Query<(&WaterOutfall, &GlobalTransform, Option<&OutfallMouth>)>,
     bodies: Query<(&WaterBody, &GlobalTransform)>,
+    weather: Option<Res<engine_world::WeatherState>>,
     mut outfalls: ResMut<Outfalls>,
 ) {
     outfalls.near.clear();
@@ -287,6 +303,17 @@ pub fn outfall_system(
     });
     if !off && let Some(eye) = cameras.iter().next().map(|g| g.translation()) {
         outfalls.near = nearest(eye, drains.iter());
+    }
+    // In rain the town's drains carry its roofs' and streets' water too.
+    let rain = weather
+        .filter(|w| w.is_raining())
+        .map_or(0.0, |w| w.precipitation_mm_h);
+    // (`ENGINE_WATER_DRY_DRAINS=1`: as they run in dry weather, for before pictures.)
+    static DRY: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let dry = *DRY.get_or_init(|| std::env::var("ENGINE_WATER_DRY_DRAINS").is_ok_and(|v| v == "1"));
+    let swell = if dry { 1.0 } else { rain_swell(rain) };
+    for n in &mut outfalls.near {
+        n.outfall.flow_l_s *= swell;
     }
     let mut falls = Falls::default();
     for n in outfalls.near.iter().filter(|_| !no_pours) {
@@ -385,6 +412,13 @@ mod tests {
         // Under the water, or only just over it, it wells up: no stream.
         assert!(pour_of(&small, mouth, Vec2::X, 1.29).is_none());
         assert!(pour_of(&small, mouth, Vec2::X, 1.5).is_none());
+    }
+
+    #[test]
+    fn drains_run_fuller_in_rain() {
+        assert_eq!(rain_swell(0.0), 1.0);
+        assert!(rain_swell(2.0) > 1.5 && rain_swell(2.0) < rain_swell(5.0));
+        assert_eq!(rain_swell(50.0), RAIN_SWELL_MAX);
     }
 
     #[test]

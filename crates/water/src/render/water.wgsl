@@ -1544,6 +1544,57 @@ fn capillary_gradient(p: vec2<f32>, wind_dir: vec2<f32>, wind: f32, fp: Footprin
 // Raindrop rings: gradient of expanding rings in a scattered grid of drop sites. On running
 // water (`vel`, m/s) each ring rides the current from where its drop fell, and rapids tear
 // rings up before they can spread (on white water a drop is lost in the chop).
+// The mean square slope rain adds to the water (`fs_body`'s `slope_var`): the drops' craters,
+// crowns and ring waves, a few centimeters, roughen it as a stiff breeze would (rain on a calm
+// pond takes its mirror; Bliven et al. 1997 measure ring waves' slopes of 0.1 and more under
+// 10-30 mm/h). Near, where `rain_gradient` draws the rings, the rest is what is smaller still.
+const RAIN_MSS: f32 = 0.004;
+fn rain_rough(mm_h: f32, pixel: f32) -> f32 {
+    if (mm_h <= 0.01) { return 0.0; }
+    let drawn = 1.0 - smoothstep(0.01, 0.03, pixel);
+    return RAIN_MSS * sqrt(saturate(mm_h / 10.0)) * mix(1.0, 0.5, drawn);
+}
+
+// Where the drops land the water jumps: a crown and a jet a few centimeters high, gone in a
+// tenth of a second, white where they catch the light. Close up the specks (x, 0..1: drawn
+// over the shaded water in `fs_body`, as froth's torn cover would eat specks this small),
+// from afar their share of the water as foam (y), a faint grey haze on it. `RAIN_SPECK_M`:
+// the grid they're scattered on.
+const RAIN_SPECK_M: f32 = 0.14;
+const RAIN_SPECK_HAZE: f32 = 0.02;
+const RAIN_SPECK_ALBEDO: f32 = 0.5;
+fn rain_specks(wp: vec2<f32>, mm_h: f32, pixel: f32) -> vec2<f32> {
+    if (mm_h <= 0.01) { return vec2<f32>(0.0); }
+    let k = sqrt(saturate(mm_h / 10.0));
+    let mean = RAIN_SPECK_HAZE * k;
+    let seen = 1.0 - smoothstep(0.01, 0.04, pixel);
+    if (seen <= 0.0) { return vec2<f32>(0.0, mean); }
+    let t = time_s();
+    var specks = 0.0;
+    for (var layer = 0; layer < 2; layer++) {
+        let lf = f32(layer);
+        let c = stone_cell(wp / RAIN_SPECK_M + vec2<f32>(lf * 5.7, lf * 2.3));
+        let h = hash12(c.id + vec2<f32>(lf * 3.1, 7.7));
+        // Each cell's drop lands now and then; it shows for a short share of its period.
+        let period = 0.6 + h * 0.9;
+        let life = fract(t / period + hash12(c.id + vec2<f32>(9.3, lf)));
+        let on = step(life, 0.12) * step(h, 0.35 + 0.5 * k);
+        // A crown first, a thin ring spreading out with dark water in it, then the jet that
+        // rises from its middle: a point. (Round white dots read as confetti on the water.)
+        let u = life / 0.12;
+        let ring_r = mix(0.04, 0.17, u);
+        // (No thinner than a pixel, and dimmer for it: a sub-pixel ring would flicker.)
+        let pw = pixel / RAIN_SPECK_M;
+        let rw = max(0.024, pw);
+        let ring = (1.0 - smoothstep(rw * 0.5, rw * 1.5, abs(c.d1 - ring_r))) * min(1.0, 0.024 / rw) * (1.0 - u) * 0.8;
+        let jr = max(0.035, pw);
+        let jet = (1.0 - smoothstep(jr * 0.6, jr * 1.4, c.d1)) * min(1.0, 0.035 / jr) * smoothstep(0.3, 0.5, u);
+        let bright = 0.5 + 0.5 * hash12(c.id + vec2<f32>(4.2, lf));
+        specks = max(specks, on * max(ring, jet) * bright);
+    }
+    return vec2<f32>(specks * seen, mean * (1.0 - seen));
+}
+
 fn rain_gradient(p: vec2<f32>, mm_h: f32, fade_in: f32, vel: vec2<f32>) -> vec2<f32> {
     let fade = fade_in * (1.0 - smoothstep(1.2, 3.0, length(vel)));
     if (mm_h <= 0.01 || fade <= 0.0) { return vec2<f32>(0.0); }
@@ -3906,8 +3957,15 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     var g = fine.grad * gust * slick * skin;
     // What the pixel can't resolve roughens it: waves faded for being too short to draw, fine
     // waves averaged away by the mips, and ripples under 2 cm.
-    let slope_var = w.slope_var * tilt * tilt + (fine.variance * gust * gust + bd.w * calm * calm) * slick * slick * skin * skin;
-    g += rain_gradient(wp, rain_at(in.rest), saturate(1.0 - pixel / 0.02), vec2<f32>(0.0));
+    var slope_var = w.slope_var * tilt * tilt + (fine.variance * gust * gust + bd.w * calm * calm) * slick * slick * skin * skin;
+    let rain_mm = rain_at(in.rest);
+    g += rain_gradient(wp, rain_mm, saturate(1.0 - pixel / 0.02), vec2<f32>(0.0));
+    // Rain pocks even a sump's filmed, sheltered water (the drops punch through the film): its
+    // rings and craters, too small to draw past a few meters, roughen it all over, and its
+    // splashes stand up off it in white specks (`rain_rough`, `rain_specks`).
+    slope_var += rain_rough(rain_mm, pixel);
+    let specks = rain_specks(wp, rain_mm, pixel);
+    foam += specks.y;
     let boil = plunge_boil(in.rel);
     foam += boil.x;
     bubbles += boil.x * 0.8;
@@ -4001,6 +4059,13 @@ fn fs_body(in: BodyOut) -> @location(0) vec4<f32> {
     } else {
         // Where the swash runs, the shore's procedural lapping gives way to it.
         color = shade_water(in.rel, n, look, foam, max(in.crest, in.curl.z * CURL_GLOW), in.clip, wind, 0.05, 0.3 * (1.0 - sw.w), vel, slope_var, bubbles, press);
+    }
+    // The rain's splashes: drops of water thrown up, lit by the grey sky over them (where no
+    // weed or froth lies over the water: on a mat they land soft).
+    if (specks.x > 0.0) {
+        let sky = sky_ambient(vec3<f32>(0.0, 1.0, 0.0)) * PI;
+        let lit = pre_expose(RAIN_SPECK_ALBEDO * (sky + water_sun(in.rel) * 0.3) * INV_PI);
+        color = mix(color, lit, specks.x * (1.0 - saturate(floating.x + floating.y)) * 0.85);
     }
     return vec4<f32>(color, 1.0);
 }
