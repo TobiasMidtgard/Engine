@@ -65,6 +65,8 @@ fn main() {
             // Engines and tyres are heard on test flights: vehicles write `EngineState` and
             // `WheelContacts`, Audio voices them.
             engine_audio::AudioPlugin,
+            // Real woods on the field's edges and out over the country (`country`).
+            engine_foliage::FoliagePlugin,
         ))
         .insert_resource(editor::Editor::new(&start))
         .init_resource::<flight::Flight>()
@@ -95,6 +97,7 @@ fn main() {
         );
     let ui = std::env::args().any(|a| a == "--ui");
     let shooting = plan.is_some();
+    country::install(&mut app, shooting);
     if shooting {
         // Picture sheets stay quick: no offline mixing.
         app.world

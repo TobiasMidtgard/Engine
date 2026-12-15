@@ -6,7 +6,13 @@
 
 use engine::prelude::*;
 use engine::render::{Mesh, Vertex};
+use std::sync::Arc;
+
 use engine::world::physics::{Collider, ColliderShape, RigidBody};
+use engine::world::{
+    ForestCover, ForestQuery, ForestSample, Ground, GroundQuery, GroundSample, SurfaceId,
+};
+use engine_foliage::FarWoods;
 
 /// Where the ring starts and ends, m from the hangar.
 const R0: f32 = 2950.0;
@@ -76,12 +82,10 @@ fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
 /// What the ground is like at (x, z).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Spot {
-    /// Height of the ground (the treetops in a wood), m.
+    /// Height of the ground, m (the woods' trees stand on it).
     pub height: f32,
     /// 0..1: how much of it is wood.
     pub wood: f32,
-    /// The bare ground's height under the trees, m.
-    pub ground: f32,
     /// 0..1: mountain (rock and snow above the trees).
     pub mountain: f32,
 }
@@ -93,7 +97,6 @@ pub fn spot(x: f32, z: f32) -> Spot {
         return Spot {
             height: -0.8,
             wood: 0.0,
-            ground: -0.8,
             mountain: 0.0,
         };
     }
@@ -108,17 +111,103 @@ pub fn spot(x: f32, z: f32) -> Spot {
     let mountain = smoothstep(13_000.0, 27_000.0, d) * side;
     let peaks = mountain * ridged(x / 9000.0, z / 9000.0, 41) * 3200.0;
     let ground = ramp * hills + peaks;
-    // Woods on the low ground, in patches, thinning out up the mountains.
-    let wood = smoothstep(0.54, 0.6, fbm(x / 1500.0, z / 1500.0, 4, 57))
-        * smoothstep(3600.0, 4400.0, d)
+    // Woods on the low ground, in patches, thinning out up the mountains; nearer in, the
+    // field's own copses run on out past its edge.
+    let country =
+        smoothstep(0.54, 0.6, fbm(x / 1500.0, z / 1500.0, 4, 57)) * smoothstep(3600.0, 4400.0, d);
+    let wood = country.max(field_woods(x, z) * (1.0 - smoothstep(3600.0, 4400.0, d)))
         * (1.0 - smoothstep(700.0, 1100.0, ground))
         * (1.0 - lake(x, z, ground));
     Spot {
-        height: ground + wood * 16.0,
+        height: ground,
         wood,
-        ground,
         mountain,
     }
+}
+
+/// 0..1: copses and tree belts on the test field itself, clear of everything flown or
+/// driven: nothing within 900 m either side of the runway's line (its approaches, the
+/// circuit and the basin) unless 800 m behind the hangar, past the launch pad.
+pub fn field_woods(x: f32, z: f32) -> f32 {
+    let open = (1.0 - smoothstep(900.0, 1100.0, x.abs())) * (1.0 - smoothstep(800.0, 1000.0, z));
+    smoothstep(0.5, 0.56, fbm(x / 700.0, z / 700.0, 4, 83)) * (1.0 - open)
+}
+
+/// 0..1: how much of (x, z) is wood, on the field or out in the country.
+pub fn woods(x: f32, z: f32) -> f32 {
+    if x.abs() < FIELD && z.abs() < FIELD {
+        field_woods(x, z)
+    } else {
+        spot(x, z).wood
+    }
+}
+
+/// The ground under the woods, for foliage: the field at y = 0, the country beyond.
+struct CountryGround;
+
+impl GroundQuery for CountryGround {
+    fn sample(&self, p: DVec3) -> Option<GroundSample> {
+        let (x, z) = (p.x as f32, p.z as f32);
+        let h = |x: f32, z: f32| ground_height(x, z);
+        let step = 4.0;
+        let normal = Vec3::new(
+            h(x - step, z) - h(x + step, z),
+            2.0 * step,
+            h(x, z - step) - h(x, z + step),
+        )
+        .normalize_or(Vec3::Y);
+        Some(GroundSample {
+            height: ground_height(x, z) as f64,
+            normal,
+            surface: SurfaceId::default(),
+        })
+    }
+
+    fn height(&self, p: DVec3) -> Option<f64> {
+        Some(ground_height(p.x as f32, p.z as f32) as f64)
+    }
+}
+
+/// The height trees stand at: the grass field's y = 0 inside it.
+fn ground_height(x: f32, z: f32) -> f32 {
+    if x.abs() < FIELD && z.abs() < FIELD {
+        0.0
+    } else {
+        spot(x, z).height
+    }
+}
+
+/// Where the woods are, for foliage: broadleaf on the plain (oak, birch), more spruce and
+/// pine up the hills.
+struct CountryWoods;
+
+impl ForestQuery for CountryWoods {
+    fn sample(&self, p: DVec3) -> Option<ForestSample> {
+        let (x, z) = (p.x as f32, p.z as f32);
+        let density = woods(x, z);
+        (density > 0.05).then(|| ForestSample {
+            density,
+            conifer: (0.3
+                + 0.45 * smoothstep(120.0, 600.0, ground_height(x, z))
+                + 0.3 * (noise(x / 400.0, z / 400.0, 91) - 0.5))
+                .clamp(0.0, 1.0),
+        })
+    }
+}
+
+/// Install the country's ground and woods for foliage, which draws them as trees: real ones
+/// near the camera, crown cards out to 7 km. Picture runs wait for the woods to stream in.
+pub fn install(app: &mut App, shooting: bool) {
+    app.insert_resource(Ground(Arc::new(CountryGround)))
+        .insert_resource(ForestCover(Arc::new(CountryWoods)));
+    // Cells of 768 m, not 256: some 260 of them out to 7 km, rather than 3,900 to 9 km, which
+    // took minutes to stream in. Picture runs build them all in the first frames.
+    let mut far = app.world.resource_mut::<FarWoods>();
+    far.end_m = 7000.0;
+    far.cell_m = 768.0;
+    far.cells_per_frame = if shooting { 400 } else { 12 };
+    far.background_builds = if shooting { 0 } else { 6 };
+    far.hold_loading = shooting;
 }
 
 /// 0..1: how much of the low plain at (x, z) is lake.
@@ -149,27 +238,27 @@ fn colour(x: f32, z: f32, s: Spot, slope: f32) -> Vec4 {
     let field = crops[(pick * crops.len() as f32) as usize % crops.len()];
     let farmland = smoothstep(3300.0, 4200.0, d)
         * (1.0 - smoothstep(30_000.0, 45_000.0, d))
-        * (1.0 - smoothstep(160.0, 320.0, s.ground));
+        * (1.0 - smoothstep(160.0, 320.0, s.height));
     let shade = 0.85 + 0.3 * noise(x / 90.0, z / 90.0, 3);
     let mut col = meadow.lerp(field, farmland * 0.85) * shade;
     // Hill pasture, darker and greener with height.
     col = col.lerp(
         Vec3::new(0.08, 0.13, 0.05),
-        smoothstep(100.0, 600.0, s.ground) * 0.6,
+        smoothstep(100.0, 600.0, s.height) * 0.6,
     );
     // Woods.
     let wood = Vec3::new(0.042, 0.072, 0.03) * (0.8 + 0.4 * noise(x / 40.0, z / 40.0, 5));
     col = col.lerp(wood, s.wood);
     // Lakes in the hollows of the plain: still dark water.
-    col = col.lerp(Vec3::new(0.025, 0.04, 0.055), lake(x, z, s.ground));
+    col = col.lerp(Vec3::new(0.025, 0.04, 0.055), lake(x, z, s.height));
     // Bare rock on steep and high ground, snow on the peaks.
     let rock = Vec3::new(0.16, 0.15, 0.14) * (0.8 + 0.4 * noise(x / 300.0, z / 300.0, 9));
-    let bare = (smoothstep(0.25, 0.5, slope) + smoothstep(1200.0, 1800.0, s.ground)).min(1.0)
+    let bare = (smoothstep(0.25, 0.5, slope) + smoothstep(1200.0, 1800.0, s.height)).min(1.0)
         * s.mountain.min(1.0).max(smoothstep(0.35, 0.6, slope));
     col = col.lerp(rock, bare);
     let snow_line = 2100.0 + 300.0 * noise(x / 2000.0, z / 2000.0, 13);
     let snow =
-        smoothstep(snow_line, snow_line + 250.0, s.ground) * (1.0 - smoothstep(0.55, 0.8, slope));
+        smoothstep(snow_line, snow_line + 250.0, s.height) * (1.0 - smoothstep(0.55, 0.8, slope));
     col = col.lerp(Vec3::new(0.82, 0.85, 0.9), snow);
     col.extend(1.0)
 }

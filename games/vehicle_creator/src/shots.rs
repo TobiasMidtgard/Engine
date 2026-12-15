@@ -52,6 +52,11 @@ pub struct ShotPlan {
     shots: Vec<Shot>,
     next: usize,
     settled: u32,
+    /// Frames spent waiting for the woods to stream in after the picture settled, and frames
+    /// since the run began (the woods' species are painted first, and until then nothing
+    /// says it is still loading).
+    tree_wait: u32,
+    frames: u32,
     requested: bool,
     completed_before: u64,
     fly: FlyPhase,
@@ -330,6 +335,8 @@ impl ShotPlan {
             shots,
             next: 0,
             settled: 0,
+            tree_wait: 0,
+            frames: 0,
             requested: false,
             completed_before: 0,
             fly: FlyPhase::Idle,
@@ -345,6 +352,7 @@ pub fn run_shots(
     mut shots: ResMut<Screenshots>,
     mut cams: Query<&mut Orbit>,
     mut exit: MessageWriter<AppExit>,
+    trees: Option<Res<engine_foliage::FoliageLoading>>,
 ) {
     let Some(shot) = plan.shots.get(plan.next).cloned() else {
         if !shots.has_pending() {
@@ -462,7 +470,15 @@ pub fn run_shots(
         }
         return;
     }
+    // The woods stream in around the camera; wait for them (a minute's frames at most).
+    plan.frames += 1;
+    let trees_ready = trees.as_ref().is_none_or(|t| t.is_ready()) && plan.frames > 150;
+    if plan.settled >= SETTLE_FRAMES && !trees_ready && plan.tree_wait < 600 {
+        plan.tree_wait += 1;
+        return;
+    }
     if plan.settled >= SETTLE_FRAMES {
+        plan.tree_wait = 0;
         let _ = std::fs::create_dir_all(&plan.dir);
         let path = plan.dir.join(&shot.file);
         plan.completed_before = shots.completed;
