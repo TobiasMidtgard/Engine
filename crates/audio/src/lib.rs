@@ -77,6 +77,7 @@ pub mod outcast;
 mod output;
 pub mod play;
 pub mod pour;
+pub mod quay;
 pub mod recordings;
 pub mod riding;
 pub mod road;
@@ -231,6 +232,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<outcast::Outcasts>()
             .init_resource::<tending::Tendings>()
             .init_resource::<trifles::Trifles>()
+            .init_resource::<quay::Quaysides>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -422,6 +424,7 @@ impl Plugin for AudioPlugin {
                         frogs::frog_sounds,
                         wings::wing_sounds,
                         wild::wild_sounds,
+                        quay::quay_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -781,6 +784,9 @@ pub struct AudioSettings {
     /// Small story moments: a letter's seal cracked and the sheet opened, a book read, a horse
     /// bought, food gone off, loaded dice noticed, an errand searched in vain (`trifles.rs`).
     pub trifles: bool,
+    /// Work on the quay: a line coiled, thrown and made fast at a bollard, a boat fended off
+    /// with a hook, from Animation's quay moves (`quay.rs`).
+    pub quay: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -905,6 +911,7 @@ impl Default for AudioSettings {
             outcast: true,
             tending: true,
             trifles: true,
+            quay: true,
             pours: true,
             shots: true,
             combat: true,

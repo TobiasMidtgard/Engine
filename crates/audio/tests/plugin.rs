@@ -6485,3 +6485,47 @@ fn a_letter_a_horse_and_spoiled_food_are_heard_and_loaded_dice_only_with_onlooke
         "nobody to grumble: {heard:?}"
     );
 }
+
+#[test]
+fn a_sailor_coiling_is_heard_loop_by_loop_and_its_thrown_line_lands_ahead() {
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let mut p = AnimationParams::default();
+    p.set("coil_rope", 1.0);
+    let sailor = app
+        .world
+        .spawn((p, Transform::from_xyz(1.0, 0.0, -1.0)))
+        .id();
+    let mut heard: Vec<(String, f64)> = Vec::new();
+    for frame in 0..400 {
+        if frame == 300 {
+            app.world.write_message(AnimationTrigger {
+                entity: sailor,
+                name: "throw_line".into(),
+            });
+            app.world
+                .get_mut::<AnimationParams>(sailor)
+                .unwrap()
+                .set("coil_rope", 0.0);
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("quay"))
+                .map(|c| (c.name.clone(), c.position.map_or(0.0, |p| p.z))),
+        );
+    }
+    let loops = heard.iter().filter(|(n, _)| n == "quay.coil").count();
+    assert!(
+        (4..=6).contains(&loops),
+        "a loop every two seconds: {heard:?}"
+    );
+    assert!(
+        heard.iter().any(|(n, z)| n == "quay.land" && *z < -4.0),
+        "the line lands ahead of the sailor: {heard:?}"
+    );
+}

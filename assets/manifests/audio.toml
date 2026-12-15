@@ -7169,3 +7169,69 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/GoodListener/sounds/322454/"
 author = "GoodListener"
 
+
+# Quay (rope_handle): A gym rope moved over a wooden floor.
+[[file]]
+path = "audio/foley/quay/jzazvurek_rope_handle_153223.ogg"
+url = "https://cdn.freesound.org/previews/153/153223_199526-hq.ogg"
+sha256 = "a7ff56abb8b58da600fad1fffb0c9df60344b1faf4763bc2851b525e9c8c97a2"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/J.Zazvurek/sounds/153223/"
+author = "J.Zazvurek"
+# Quay (rope_handle): Thick rough rope and nets handled close up.
+[[file]]
+path = "audio/foley/quay/kyles_rope_handle_637809.ogg"
+url = "https://cdn.freesound.org/previews/637/637809_612689-hq.ogg"
+sha256 = "bbad42aed3d49d9abafd8753a783d475f8fc093c48c372dbac1d85062c3e73c2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/637809/"
+author = "kyles"
+# Quay (rope_tie): A rope pulled tight.
+[[file]]
+path = "audio/foley/quay/dansotak_rope_tie_137711.ogg"
+url = "https://cdn.freesound.org/previews/137/137711_2507354-hq.ogg"
+sha256 = "668a8dc78f6c3814d729ed8f6e1ab451928dd272a5425f0661d9870f031d14ff"
+license = "CC0-1.0"
+source = "https://freesound.org/people/dansotak/sounds/137711/"
+author = "dansotak"
+# Quay (rope_tie): A line tied, friction and tensing.
+[[file]]
+path = "audio/foley/quay/kyles_rope_tie_450849.ogg"
+url = "https://cdn.freesound.org/previews/450/450849_612689-hq.ogg"
+sha256 = "66bc2326f09ded1c02db00c30cde7bd404f77fdeff05fc33ed6cc1575f33cbb8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kyles/sounds/450849/"
+author = "kyles"
+# Quay (hull_knock): A bamboo stick hitting a hollow wooden board.
+[[file]]
+path = "audio/foley/quay/atomediadesign_hull_knock_648998.ogg"
+url = "https://cdn.freesound.org/previews/648/648998_3571340-hq.ogg"
+sha256 = "90443cfbfa91e6c7f78eee3165346d965229321aa4f3a75c662e2be7238fafe1"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/AtoMediaDesign/sounds/648998/"
+author = "AtoMediaDesign"
+# Quay (hull_knock): Knocks on a hard wooden plank.
+[[file]]
+path = "audio/foley/quay/altfuture_hull_knock_174635.ogg"
+url = "https://cdn.freesound.org/previews/174/174635_3015949-hq.ogg"
+sha256 = "b6dec5cc55dcc4944d3ae751c010d27204363700e39bee9e0c1dc205516a79b9"
+license = "CC0-1.0"
+source = "https://freesound.org/people/altfuture/sounds/174635/"
+author = "altfuture"
+# Quay (hull_knock): Knocks on a wooden surface.
+[[file]]
+path = "audio/foley/quay/weak_hero_hull_knock_584942.ogg"
+url = "https://cdn.freesound.org/previews/584/584942_13194336-hq.ogg"
+sha256 = "b2d461178d8d235b14cefc030d750d92f856634ae8faa5224c706631fd73f285"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Weak_Hero/sounds/584942/"
+author = "Weak_Hero"
+# Quay (boat_rock): Moored boats creaking in a harbour on a slow tide.
+[[file]]
+path = "audio/foley/quay/suonidigenova_boat_rock_55034.ogg"
+url = "https://cdn.freesound.org/previews/55/55034_680310-hq.ogg"
+sha256 = "a09d3e1c8e4bbc6a81222f852310b7b4af0ba7645cc33361f86ea1021b4e96c4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/suonidigenova/sounds/55034/"
+author = "suonidigenova"
+
