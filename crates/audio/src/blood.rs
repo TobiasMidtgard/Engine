@@ -20,10 +20,14 @@
 //! The thirst, the turning, the cure and corruption are the player's own and play on the UI
 //! bus; the body's sounds are heard in the world where they happen.
 
+use std::sync::OnceLock;
+
 use engine_core::prelude::*;
 use engine_world::StoryEvent;
 
 use crate::animal::close_call;
+use crate::animal_takes::TakeFile;
+use crate::belongings::Rec;
 use crate::beyond::MomentSound;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
@@ -34,6 +38,13 @@ use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 /// The body's sounds are heard this far, m (a change's howl further).
 pub const BODY_M: f32 = 30.0;
 pub const HOWL_M: f32 = 400.0;
+/// Loudness of the recorded takes (rms) at full force: a heartbeat, a bone cracking,
+/// whispers (times the moment's whisper level), a man's groan, a slurp of blood.
+const HEART_RMS: f32 = 0.08;
+const CRACK_RMS: f32 = 0.02;
+const WHISPER_RMS: f32 = 0.6;
+const GROAN_RMS: f32 = 0.05;
+const SLURP_RMS: f32 = 0.015;
 
 /// A moment of the blood.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -144,8 +155,11 @@ fn breath(f: &mut Foley, at: f32, len: f32, inhale: bool, amp: f32) {
     );
 }
 
-/// One lub-dub, `force` hard.
-fn heartbeat(f: &mut Foley, rng: &mut Noise, at: f32, force: f32) {
+/// One lub-dub, `force` hard: a recorded heart, else made.
+fn heartbeat(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, force: f32) {
+    if rec.take(f, "heartbeat", at, HEART_RMS * force, 0.62) {
+        return;
+    }
     let fs = f.fs;
     for (t, k) in [(0.0, 1.0), (0.24, 0.65)] {
         f.strike(
@@ -161,9 +175,18 @@ fn heartbeat(f: &mut Foley, rng: &mut Noise, at: f32, force: f32) {
     }
 }
 
-/// A bone cracking: a sharp snap, a thud through the body under it.
-fn crack(f: &mut Foley, rng: &mut Noise, at: f32, force: f32) {
+/// A bone cracking: a recorded snap with a thud through the body under it, else a snap made.
+fn crack(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, force: f32) {
     let fs = f.fs;
+    if rec.take(f, "bone_crack", at, CRACK_RMS * force, 0.4) {
+        f.strike(
+            at + 0.004,
+            0.01,
+            0.15 * force,
+            modes(fs, rng.range(90.0, 130.0), &[(1.0, 0.07, 1.0)]),
+        );
+        return;
+    }
     let b = f.burst(
         at,
         0.035,
@@ -190,8 +213,12 @@ fn crack(f: &mut Foley, rng: &mut Noise, at: f32, force: f32) {
     );
 }
 
-/// Whispers: many short hisses and breaths in the voice's upper band, swelling.
-fn whispers(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, amp: f32) {
+/// Whispers: recorded voices whispering, else many short hisses and breaths in the voice's
+/// upper band, swelling.
+fn whispers(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, len: f32, amp: f32) {
+    if rec.take(f, "whisper", at, amp * WHISPER_RMS, len) {
+        return;
+    }
     let fs = f.fs;
     let n = (len * 6.0) as usize;
     for k in 0..n {
@@ -219,6 +246,14 @@ pub(crate) fn blood_sound(
 ) -> MomentSound {
     let mut rng = Noise::new(seed | 1);
     let mut m = MomentSound::new(fs, seed);
+    fn rec_of(recordings: &mut Recordings, wait: bool, seed: u64) -> Rec<'_> {
+        Rec {
+            recordings,
+            wait,
+            rng: Noise::new(seed ^ 0x5245_4342),
+        }
+    }
+    let mut r = rec_of(recordings, wait, seed);
     m.len = match what {
         Blood::FellIll => {
             // Teeth chattering ...
@@ -241,34 +276,41 @@ pub(crate) fn blood_sound(
                 .foley
                 .burst(0.7, 1.0, Biquad::bandpass(fs, 1_000.0, 1.0), 0.03, 0.1);
             b.wobble = 7.0;
-            // ... and a low, miserable groan.
+            // ... and a low, miserable groan: a man's recorded, else voiced.
             let hz = rng.range(105.0, 118.0);
-            m.voice(
-                throat(0.4),
-                hz,
-                Some(hz * 0.82),
-                "uh",
-                0.5,
-                1.7,
-                0.15,
-                2.6,
-                0.3,
-                0.6,
-            );
-            3.2
+            if !r.take(&mut m.foley, "groan_m", 1.7, GROAN_RMS, 1.2) {
+                m.voice(
+                    throat(0.4),
+                    hz,
+                    Some(hz * 0.82),
+                    "uh",
+                    0.5,
+                    1.7,
+                    0.15,
+                    2.6,
+                    0.3,
+                    0.6,
+                );
+            }
+            // A rot lung's cough after it, where one is recorded.
+            if r.take(&mut m.foley, "cough", 3.0, 0.03, 1.4) {
+                4.6
+            } else {
+                3.2
+            }
         }
         Blood::TurnedVampire => {
             // The heart slowing to stillness ...
             let mut t = 0.0;
             for gap in [0.8f32, 0.95, 1.2, 1.6] {
-                heartbeat(&mut m.foley, &mut rng, t, 0.9);
+                heartbeat(&mut m.foley, &mut rng, &mut r, t, 0.9);
                 t += gap;
             }
-            heartbeat(&mut m.foley, &mut rng, t, 0.5);
+            heartbeat(&mut m.foley, &mut rng, &mut r, t, 0.5);
             // ... under a low drone and a breath of whispers ...
             m.horn(rng.range(52.0, 56.0), 0.3, 1.6, 4.8, 1.6, 0.06, 0.2);
             m.horn(rng.range(77.0, 80.0), 1.2, 1.6, 4.8, 1.6, 0.03, 0.2);
-            whispers(&mut m.foley, &mut rng, 1.0, 4.2, 0.03);
+            whispers(&mut m.foley, &mut rng, &mut r, 1.0, 4.2, 0.03);
             // ... and a cold ring at the end.
             m.foley.strike(
                 t + 0.6,
@@ -287,7 +329,7 @@ pub(crate) fn blood_sound(
             let mut t = 0.0;
             let mut gap = 0.75f32;
             while t < 3.2 {
-                heartbeat(&mut m.foley, &mut rng, t, 0.6 + 0.12 * t);
+                heartbeat(&mut m.foley, &mut rng, &mut r, t, 0.6 + 0.12 * t);
                 t += gap;
                 gap = (gap * 0.82).max(0.32);
             }
@@ -296,7 +338,7 @@ pub(crate) fn blood_sound(
             m.lay(
                 3.3,
                 0.5,
-                close_call(fs, "wolf", "howl", seed ^ 0x48, recordings, wait),
+                close_call(fs, "wolf", "howl", seed ^ 0x48, r.recordings, wait),
             );
             let b = m
                 .foley
@@ -305,7 +347,9 @@ pub(crate) fn blood_sound(
             7.5
         }
         Blood::Cured => {
-            breath(&mut m.foley, 0.0, 1.6, false, 0.06);
+            if !r.take(&mut m.foley, "breath", 0.0, 0.03, 1.8) {
+                breath(&mut m.foley, 0.0, 1.6, false, 0.06);
+            }
             for (t, hz) in [
                 (0.5, rng.range(880.0, 940.0)),
                 (0.9, rng.range(1_170.0, 1_250.0)),
@@ -326,7 +370,13 @@ pub(crate) fn blood_sound(
         Blood::Thirst(stage) => {
             let s = stage as f32;
             for k in 0..2 {
-                heartbeat(&mut m.foley, &mut rng, k as f32 * 1.05, 0.6 + 0.15 * s);
+                heartbeat(
+                    &mut m.foley,
+                    &mut rng,
+                    &mut r,
+                    k as f32 * 1.05,
+                    0.6 + 0.15 * s,
+                );
             }
             // A dry swallow: the click of the tongue, the gulp low in the throat.
             m.foley.strike(
@@ -354,7 +404,7 @@ pub(crate) fn blood_sound(
                 0.3,
             );
             if stage >= 3 {
-                whispers(&mut m.foley, &mut rng, 0.4, 2.6, 0.01 * s);
+                whispers(&mut m.foley, &mut rng, &mut r, 0.4, 2.6, 0.01 * s);
             }
             3.4
         }
@@ -397,15 +447,17 @@ pub(crate) fn blood_sound(
             // ... the drinking ...
             let mut t = 0.6;
             for _ in 0..4 {
-                let b = m.foley.burst(
-                    t,
-                    0.28,
-                    Biquad::bandpass(fs, rng.range(500.0, 800.0), 1.4),
-                    0.05,
-                    0.3,
-                );
-                b.glide = Some((700.0, 350.0, 1.4));
-                b.grains = 0.15;
+                if !r.take(&mut m.foley, "slurp", t, SLURP_RMS, 0.6) {
+                    let b = m.foley.burst(
+                        t,
+                        0.28,
+                        Biquad::bandpass(fs, rng.range(500.0, 800.0), 1.4),
+                        0.05,
+                        0.3,
+                    );
+                    b.glide = Some((700.0, 350.0, 1.4));
+                    b.grains = 0.15;
+                }
                 m.foley.strike(
                     t + 0.36,
                     0.02,
@@ -468,7 +520,7 @@ pub(crate) fn blood_sound(
                 (3.4, 0.6),
             ] {
                 let at = t + rng.range(-0.04, 0.04);
-                crack(&mut m.foley, &mut rng, at, k);
+                crack(&mut m.foley, &mut rng, &mut r, at, k);
             }
             // ... cloth tearing ...
             let b = m
@@ -494,41 +546,47 @@ pub(crate) fn blood_sound(
             m.lay(
                 3.4,
                 1.4,
-                close_call(fs, "wolf", "growl", seed ^ 0x47, recordings, wait),
+                close_call(fs, "wolf", "growl", seed ^ 0x47, r.recordings, wait),
             );
             m.lay(
                 4.7,
                 1.2,
-                close_call(fs, "wolf", "howl", seed ^ 0x48, recordings, wait),
+                close_call(fs, "wolf", "howl", seed ^ 0x48, r.recordings, wait),
             );
             8.6
         }
         Blood::ChangeEnd => {
-            // Panting ...
+            // Panting: a recorded man's, else breaths made.
             let mut t = 0.0;
-            for k in 0..8 {
-                let inhale = k % 2 == 0;
-                let len = if inhale { 0.28 } else { 0.34 };
-                breath(&mut m.foley, t, len, inhale, 0.06 - 0.004 * k as f32);
-                t += len + 0.04 + 0.02 * k as f32;
+            if r.take(&mut m.foley, "pant_m", 0.0, 0.03, 3.0) {
+                t = 3.0;
+            } else {
+                for k in 0..8 {
+                    let inhale = k % 2 == 0;
+                    let len = if inhale { 0.28 } else { 0.34 };
+                    breath(&mut m.foley, t, len, inhale, 0.06 - 0.004 * k as f32);
+                    t += len + 0.04 + 0.02 * k as f32;
+                }
             }
             // ... the last bones settling ...
-            crack(&mut m.foley, &mut rng, 0.5, 0.5);
-            crack(&mut m.foley, &mut rng, 1.3, 0.4);
+            crack(&mut m.foley, &mut rng, &mut r, 0.5, 0.5);
+            crack(&mut m.foley, &mut rng, &mut r, 1.3, 0.4);
             // ... a man's groan.
             let hz = rng.range(105.0, 115.0);
-            m.voice(
-                throat(0.3),
-                hz,
-                Some(hz * 0.85),
-                "oh",
-                0.45,
-                t,
-                0.15,
-                t + 0.8,
-                0.3,
-                0.6,
-            );
+            if !r.take(&mut m.foley, "groan_m", t, GROAN_RMS * 0.8, 1.2) {
+                m.voice(
+                    throat(0.3),
+                    hz,
+                    Some(hz * 0.85),
+                    "oh",
+                    0.45,
+                    t,
+                    0.15,
+                    t + 0.8,
+                    0.3,
+                    0.6,
+                );
+            }
             t + 1.4
         }
         Blood::Corruption(stage) => {
@@ -542,12 +600,29 @@ pub(crate) fn blood_sound(
                 0.02 + 0.008 * s,
                 0.25,
             );
-            whispers(&mut m.foley, &mut rng, 0.2, 3.2, 0.008 + 0.006 * s);
+            whispers(&mut m.foley, &mut rng, &mut r, 0.2, 3.2, 0.008 + 0.006 * s);
             4.0
         }
     };
     m.foley.last(m.len);
     m
+}
+
+/// Recorded takes: `heartbeat`, `bone_crack`, `whisper`, `groan_m`, `slurp`, `gong`.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/blood.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/blood.json: {e}");
+                Vec::new()
+            })
+    })
 }
 
 /// Moments of the blood lately heard.

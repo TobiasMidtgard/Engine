@@ -6522,3 +6522,140 @@ sha256 = "47148df6ddd873521985e8d024f06875f727d34b45fdf9305d55f333e24f60cc"
 license = "CC0-1.0"
 source = "https://freesound.org/people/kessir/sounds/264757/"
 author = "kessir"
+
+# Fright (scream_f): Woman screaming in terror, an off-stage scream.
+[[file]]
+path = "audio/foley/fright/starnezio_scream_f_609973.ogg"
+url = "https://cdn.freesound.org/previews/609/609973_10386673-hq.ogg"
+sha256 = "2fab29451eca3853de766b1c35e2208e218f484eeeacb613de62625b68bae485"
+license = "CC0-1.0"
+source = "https://freesound.org/people/starnezio/sounds/609973/"
+author = "starnezio"
+# Fright (scream_f): Young woman's scream, close mic, studio.
+[[file]]
+path = "audio/foley/fright/jzazvurek_scream_f_353296.ogg"
+url = "https://cdn.freesound.org/previews/353/353296_199526-hq.ogg"
+sha256 = "d4ccb1eec2bb87ae26b170166aa31a694ec00722b72a9a5c586a53fa7d0c2707"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/J.Zazvurek/sounds/353296/"
+author = "J.Zazvurek"
+# Fright (scream_m): A man's scream.
+[[file]]
+path = "audio/foley/fright/tonsil5_scream_m_416541.ogg"
+url = "https://cdn.freesound.org/previews/416/416541_8247784-hq.ogg"
+sha256 = "cb10d5a2f424d80936da4a36ae475dcc6c9467ca4ad132b364d24f94a7756c57"
+license = "CC0-1.0"
+source = "https://freesound.org/people/tonsil5/sounds/416541/"
+author = "tonsil5"
+# Fright (scream_m): A man's scared 'Ahhh!'.
+[[file]]
+path = "audio/foley/fright/iceofdoom_scream_m_385819.ogg"
+url = "https://cdn.freesound.org/previews/385/385819_1265752-hq.ogg"
+sha256 = "a0596559e42835fc982387ad8b0723cac417d247a7ec7c5aba6bbae8d870ec54"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Iceofdoom/sounds/385819/"
+author = "Iceofdoom"
+# Fright (scream_m): A man yelling in fear.
+[[file]]
+path = "audio/foley/fright/shaderrow_scream_m_386853.ogg"
+url = "https://cdn.freesound.org/previews/386/386853_6055544-hq.ogg"
+sha256 = "dd927dd4c17fb6da785898eb942811bea5a95ce6f968e7d840a88c8696e73c94"
+license = "CC0-1.0"
+source = "https://freesound.org/people/shaderrow/sounds/386853/"
+author = "shaderrow"
+# Fright (gasp): A man gasping in shock.
+[[file]]
+path = "audio/foley/fright/ranman22_gasp_677888.ogg"
+url = "https://cdn.freesound.org/previews/677/677888_2507671-hq.ogg"
+sha256 = "660f669a8c7218614f778eb835f4b72342d7ab1c0e56559fcad3c20160b2fff2"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ranman22/sounds/677888/"
+author = "ranman22"
+# Fright (gasp): A single voice gasping in shock.
+[[file]]
+path = "audio/foley/fright/gentlemanwalrus_gasp_180005.ogg"
+url = "https://cdn.freesound.org/previews/180/180005_3127488-hq.ogg"
+sha256 = "8fcabf5122c8ce43fe289b8162242f6e2dbe8555a633972007e8e585e77a746b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/GentlemanWalrus/sounds/180005/"
+author = "GentlemanWalrus"
+# The blood (groan_m): A loud, natural groan.
+[[file]]
+path = "audio/foley/blood/seachangeau_groan_m_387153.ogg"
+url = "https://cdn.freesound.org/previews/387/387153_6598238-hq.ogg"
+sha256 = "43c018e3e921f1d54946eab5fc465e154e79b7f85c829096d2b4c0709ba69479"
+license = "CC0-1.0"
+source = "https://freesound.org/people/seachangeau/sounds/387153/"
+author = "seachangeau"
+# The blood (groan_m): A man groaning in pain.
+[[file]]
+path = "audio/foley/blood/kentspublicdomain_groan_m_344682.ogg"
+url = "https://cdn.freesound.org/previews/344/344682_5583936-hq.ogg"
+sha256 = "698390bd391c3f4f03807e6e9c33d1ac3d7a0706ab19c891bd146e01bb68eff8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kentspublicdomain/sounds/344682/"
+author = "kentspublicdomain"
+# The blood (bone_crack): Celery cracked into pieces for bone breaks.
+[[file]]
+path = "audio/foley/blood/ericnorcross81_bone_crack_574752.ogg"
+url = "https://cdn.freesound.org/previews/574/574752_6970469-hq.ogg"
+sha256 = "2c3912035da1a2c472eca492d0be4ada92017d5f921e135a75270fde55ab19bd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ericnorcross81/sounds/574752/"
+author = "ericnorcross81"
+# The blood (bone_crack): Carrots snapped like bones breaking.
+[[file]]
+path = "audio/foley/blood/abouch_bone_crack_174941.ogg"
+url = "https://cdn.freesound.org/previews/174/174941_2655326-hq.ogg"
+sha256 = "b55a2365f9ed8c4a8470bbac4ce160c5e8392f76d42b688242134b3036a33ada"
+license = "CC0-1.0"
+source = "https://freesound.org/people/ABouch/sounds/174941/"
+author = "ABouch"
+# The blood (heartbeat): A real human heartbeat at 60 bpm.
+[[file]]
+path = "audio/foley/blood/fenrirfangs_heartbeat_213181.ogg"
+url = "https://cdn.freesound.org/previews/213/213181_3635427-hq.ogg"
+sha256 = "1bc88c10d1679c359e71b4abc4b3312e7b1f26643553ac13e452b41a7877aa2d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/FenrirFangs/sounds/213181/"
+author = "FenrirFangs"
+# The blood (slurp): Loud slurping.
+[[file]]
+path = "audio/foley/blood/konamiuss_slurp_28010.ogg"
+url = "https://cdn.freesound.org/previews/28/28010_130583-hq.ogg"
+sha256 = "b31daf778c48f5ebcead199406e7a61a2fa4704a714d9ef9e4cc13d933fa553f"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Konamiuss/sounds/28010/"
+author = "Konamiuss"
+# The blood (slurp): Drinking from a glass, slurping and swallowing.
+[[file]]
+path = "audio/foley/blood/seenms_slurp_422263.ogg"
+url = "https://cdn.freesound.org/previews/422/422263_4109106-hq.ogg"
+sha256 = "1cdf07c8868f1388927843c2e49b3e1a04e60fe8c0b8777bce93381d062998bf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/seenms/sounds/422263/"
+author = "seenms"
+# The blood (whisper): One whisper layered four times, dry.
+[[file]]
+path = "audio/foley/blood/geoneo0_whisper_193812.ogg"
+url = "https://cdn.freesound.org/previews/193/193812_2000738-hq.ogg"
+sha256 = "2aab330f2604e48e782b1091c381ba45675408eff753a104c4326d093a908b02"
+license = "CC0-1.0"
+source = "https://freesound.org/people/geoneo0/sounds/193812/"
+author = "geoneo0"
+# The blood (whisper): A ghost-like whisper.
+[[file]]
+path = "audio/foley/blood/tony2metal_whisper_339827.ogg"
+url = "https://cdn.freesound.org/previews/339/339827_5835488-hq.ogg"
+sha256 = "69eaea772d92cfb808d46892b436d14ce19a96792a0a4c2f80420f6a8e6350f3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/tony2metal/sounds/339827/"
+author = "tony2metal"
+# The blood (gong): A single loud orchestral gong hit (Versilian Studios library).
+[[file]]
+path = "audio/foley/blood/sgossner_gong_375530.ogg"
+url = "https://cdn.freesound.org/previews/375/375530_2475994-hq.ogg"
+sha256 = "22cac6efef2581e8a3caf906b90643b7a580d8a79335fecf271d434a423d33ab"
+license = "CC0-1.0"
+source = "https://freesound.org/people/sgossner/sounds/375530/"
+author = "sgossner"

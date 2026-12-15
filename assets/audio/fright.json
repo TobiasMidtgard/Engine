@@ -1,0 +1,119 @@
+{
+ "files": [
+  {
+   "species": "scream_f",
+   "calls": [
+    "scream_f"
+   ],
+   "file": "audio/foley/fright/starnezio_scream_f_609973.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 1.6,
+     "rms": 0.06775
+    }
+   ]
+  },
+  {
+   "species": "scream_f",
+   "calls": [
+    "scream_f"
+   ],
+   "file": "audio/foley/fright/jzazvurek_scream_f_353296.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 2.35,
+     "rms": 0.28692
+    }
+   ]
+  },
+  {
+   "species": "scream_m",
+   "calls": [
+    "scream_m"
+   ],
+   "file": "audio/foley/fright/tonsil5_scream_m_416541.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.05,
+     "rms": 0.1881
+    }
+   ]
+  },
+  {
+   "species": "scream_m",
+   "calls": [
+    "scream_m"
+   ],
+   "file": "audio/foley/fright/iceofdoom_scream_m_385819.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.2,
+     "rms": 0.07192
+    }
+   ]
+  },
+  {
+   "species": "scream_m",
+   "calls": [
+    "scream_m"
+   ],
+   "file": "audio/foley/fright/shaderrow_scream_m_386853.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.85,
+     "end": 1.6,
+     "rms": 0.0137
+    },
+    {
+     "start": 2.95,
+     "end": 3.5,
+     "rms": 0.02024
+    },
+    {
+     "start": 4.45,
+     "end": 5.1,
+     "rms": 0.04691
+    }
+   ]
+  },
+  {
+   "species": "gasp",
+   "calls": [
+    "gasp"
+   ],
+   "file": "audio/foley/fright/ranman22_gasp_677888.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.65,
+     "rms": 0.13218
+    }
+   ]
+  },
+  {
+   "species": "gasp",
+   "calls": [
+    "gasp"
+   ],
+   "file": "audio/foley/fright/gentlemanwalrus_gasp_180005.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.25,
+     "end": 1.1,
+     "rms": 0.06887
+    }
+   ]
+  }
+ ]
+}

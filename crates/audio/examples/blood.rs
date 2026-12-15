@@ -1,6 +1,7 @@
 //! Sickness and the blood (sound only): the RPG hero's afflictions one after another, at a
 //! village's edge of an evening, a sleeper on a bench 1.5 m away. Fallen ill at 0.5 s; the
-//! wolf fever turns to lycanthropy at 4 s; the change at 12 s, and back at 22 s; the sanguine
+//! wolf fever turns to lycanthropy at 4 s; the change at 12 s (villagers seeing the beast scream
+//! at 17.5 s), and back at 22 s; the sanguine
 //! fever turns to vampirism at 27 s; thirst at 35 s; feeding on the sleeper at 39 s; cured at
 //! 45 s; corruption at 49 s.
 //!
@@ -9,7 +10,8 @@
 //! ```
 //!
 //! The moments are the RPG's story words (`fell_ill`, `afflicted`, `change`, `change_end`,
-//! `thirst`, `fed`, `cured`, `corruption`). `--before` is as it was: the evening only.
+//! `thirst`, `fed`, `cured`, `corruption`, `beast_seen`). `--before` is as it was: the evening
+//! only.
 
 use std::path::PathBuf;
 
@@ -38,6 +40,7 @@ fn main() {
     app.insert_resource(AudioSettings {
         output: AudioOutput::Offline,
         blood: !before,
+        fright: !before,
         bells: false,
         ..Default::default()
     });
@@ -64,10 +67,11 @@ fn main() {
         Transform::from_translation(DVec3::new(0.0, 1.7, 1.0))
             .looking_at(DVec3::new(0.0, 1.2, -2.5), Vec3::Y),
     ));
-    let moments: [(f64, &str, &str, f64, Option<Entity>); 9] = [
+    let moments: [(f64, &str, &str, f64, Option<Entity>); 10] = [
         (0.5, "fell_ill", "wolf_fever", 0.0, None),
         (4.0, "afflicted", "lycanthropy", 0.0, None),
         (12.0, "change", "lycanthropy", 1.0, None),
+        (17.5, "beast_seen", "", 3.0, None),
         (22.0, "change_end", "lycanthropy", 0.0, None),
         (27.0, "afflicted", "vampirism", 0.0, None),
         (35.0, "thirst", "vampirism", 3.0, None),

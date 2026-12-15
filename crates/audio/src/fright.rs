@@ -9,13 +9,17 @@
 //! only the cry itself.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::StoryEvent;
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::Rec;
 use crate::beyond::MomentSound;
 use crate::dsp::{Biquad, Noise};
+use crate::recordings::Recordings;
 use crate::singing::Throat;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 
@@ -24,6 +28,9 @@ pub const CRY_M: f32 = 45.0;
 pub const SCREAM_M: f32 = 90.0;
 /// A villager cries out once for a fright this soon after the last (s).
 const AGAIN_S: f64 = 25.0;
+/// Loudness (rms) of a recorded scream and gasp.
+const SCREAM_RMS: f32 = 0.12;
+const GASP_RMS: f32 = 0.08;
 /// At most this many scream when a beast is seen.
 pub const MAX_SCREAMS: usize = 4;
 
@@ -51,9 +58,39 @@ impl Cry {
     }
 }
 
+/// Recorded takes: `scream_f` (a woman's scream), `scream_m` (a man's), `gasp`.
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/fright.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/fright.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
 /// One cry, in a throat picked from `seed` and `look` (sex 0 female .. 1 male, age).
-pub(crate) fn cry_sound(fs: f32, what: Cry, seed: u64, look: Option<(f32, f32)>) -> MomentSound {
+/// Screams and gasps are recorded ones where there are, else voiced.
+pub(crate) fn cry_sound(
+    fs: f32,
+    what: Cry,
+    seed: u64,
+    look: Option<(f32, f32)>,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> MomentSound {
     let mut rng = Noise::new(seed | 1);
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x4352_5953),
+    };
     let (mut throat, high) = Throat::of_look(seed, look);
     let base = if high {
         rng.range(330.0, 420.0)
@@ -63,6 +100,7 @@ pub(crate) fn cry_sound(fs: f32, what: Cry, seed: u64, look: Option<(f32, f32)>)
     let mut m = MomentSound::new(fs, seed);
     let fsr = m.fs;
     m.len = match what {
+        Cry::Gasp if rec.take(&mut m.foley, "gasp", 0.0, GASP_RMS, 0.8) => 0.9,
         Cry::Gasp => {
             let b = m
                 .foley
@@ -124,6 +162,18 @@ pub(crate) fn cry_sound(fs: f32, what: Cry, seed: u64, look: Option<(f32, f32)>)
             }
             2.0 * first + 0.5
         }
+        // A child's scream is a woman's take: there are no children's recorded.
+        Cry::Scream
+            if rec.take(
+                &mut m.foley,
+                if high { "scream_f" } else { "scream_m" },
+                0.0,
+                SCREAM_RMS,
+                1.8,
+            ) =>
+        {
+            1.9
+        }
         Cry::Scream => {
             throat.press = 1.0;
             throat.rough = (throat.rough + 0.35).min(1.0);
@@ -170,6 +220,7 @@ pub(crate) fn fright_sounds(
     mut stories: MessageReader<StoryEvent>,
     places: Query<&GlobalTransform>,
     looks: crate::speech::Looks,
+    mut recordings: ResMut<Recordings>,
     mut state: ResMut<Frights>,
     mut cues: MessageWriter<AudioCue>,
 ) {
@@ -234,13 +285,14 @@ pub(crate) fn fright_sounds(
     st.waiting = later;
     let ears = audio.listener_position();
     let fs = audio.sample_rate();
+    let wait = audio.is_offline();
     for (_, at, what, seed, look) in due {
         let reach = if what == Cry::Scream { SCREAM_M } else { CRY_M };
         if at.distance(ears) > reach as f64 {
             continue;
         }
         st.played += 1;
-        let sound = cry_sound(fs, what, seed, look);
+        let sound = cry_sound(fs, what, seed, look, &mut recordings, wait);
         let id = audio.play_boxed(
             Box::new(sound),
             PlayOptions::at(at + DVec3::Y * 1.55)
@@ -267,9 +319,10 @@ mod tests {
 
     #[test]
     fn every_cry_sounds_and_ends() {
+        let mut recordings = Recordings::default();
         for what in [Cry::Gasp, Cry::Cry, Cry::Warn, Cry::Scream] {
             for look in [None, Some((0.0, 30.0)), Some((1.0, 40.0)), Some((0.5, 8.0))] {
-                let mut s = cry_sound(48_000.0, what, 11, look);
+                let mut s = cry_sound(48_000.0, what, 11, look, &mut recordings, false);
                 let mut x = Vec::new();
                 let mut buf = vec![0.0; 1024];
                 loop {

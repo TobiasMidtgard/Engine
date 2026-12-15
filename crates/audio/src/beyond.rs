@@ -26,14 +26,18 @@ use std::f32::consts::TAU;
 use engine_core::prelude::*;
 use engine_world::StoryEvent;
 
+use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
 use crate::mixer::Sound;
+use crate::recordings::Recordings;
 use crate::singing::{Singer, Throat, syllable};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 
 /// A surge is heard this far, m.
 pub const SURGE_REACH_M: f32 = 60.0;
+/// Loudness (rms) of a recorded gong struck full.
+const GONG_RMS: f32 = 0.05;
 
 /// A moment past the limit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -401,13 +405,19 @@ impl Sound for MomentSound {
     }
 }
 
-/// A gong: inharmonic, long, struck soft.
-fn gong(m: &mut MomentSound, at: f32, hz: f32, force: f32) {
+/// A gong: inharmonic, long, struck soft. A recorded gong's stroke under it where there is
+/// one, the made one kept softer to carry the chord's pitch.
+fn gong(m: &mut MomentSound, rec: &mut Rec, at: f32, hz: f32, force: f32) {
     let fs = m.fs;
+    let made = if rec.take(&mut m.foley, "gong", at, GONG_RMS * force, 8.0) {
+        0.6
+    } else {
+        1.0
+    };
     m.foley.strike(
         at,
         0.02,
-        force,
+        force * made,
         modes(
             fs,
             hz,
@@ -456,8 +466,19 @@ fn bell(m: &mut MomentSound, at: f32, hz: f32, force: f32, ring_s: f32) {
 }
 
 /// One moment, put together.
-pub(crate) fn moment_sound(fs: f32, what: Beyond, seed: u64) -> MomentSound {
+pub(crate) fn moment_sound(
+    fs: f32,
+    what: Beyond,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> MomentSound {
     let mut rng = Noise::new(seed | 1);
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x474f_4e47),
+    };
     let mut m = MomentSound::new(fs, seed);
     m.len = match what {
         Beyond::Title => {
@@ -508,7 +529,7 @@ pub(crate) fn moment_sound(fs: f32, what: Beyond, seed: u64) -> MomentSound {
         }
         Beyond::Awakened => {
             let r = rng.range(140.0, 150.0);
-            gong(&mut m, 0.0, r * 0.45, 1.0);
+            gong(&mut m, &mut rec, 0.0, r * 0.45, 1.0);
             // The air drawn up past you.
             let b = m
                 .foley
@@ -546,8 +567,8 @@ pub(crate) fn moment_sound(fs: f32, what: Beyond, seed: u64) -> MomentSound {
                 .burst(0.0, 1.6, Biquad::lowpass(fs, 240.0, 0.7), 0.06, 0.01);
             b.wobble = 0.7;
             // ... two gongs ...
-            gong(&mut m, 0.05, r * 0.42, 1.0);
-            gong(&mut m, 1.8, r * 0.63, 0.6);
+            gong(&mut m, &mut rec, 0.05, r * 0.42, 1.0);
+            gong(&mut m, &mut rec, 1.8, r * 0.63, 0.6);
             m.horns
                 .push(Horn::new(r * 0.5, 0.3, 1.4, 5.6, 2.0, 0.05, 0.45));
             m.horns
@@ -720,6 +741,7 @@ pub(crate) fn beyond_sounds(
     settings: Res<AudioSettings>,
     mut stories: MessageReader<StoryEvent>,
     places: Query<&GlobalTransform>,
+    mut recordings: ResMut<Recordings>,
     mut state: ResMut<Beyonds>,
     mut cues: MessageWriter<AudioCue>,
 ) {
@@ -728,6 +750,7 @@ pub(crate) fn beyond_sounds(
         return;
     }
     let fs = audio.sample_rate();
+    let wait = audio.is_offline();
     let mut heard: Vec<Beyond> = Vec::new();
     for ev in stories.read() {
         let Some(what) = Beyond::of_story(&ev.kind) else {
@@ -739,7 +762,7 @@ pub(crate) fn beyond_sounds(
         heard.push(what);
         state.played += 1;
         let seed = 0x4259_0000 ^ state.played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let sound = Box::new(moment_sound(fs, what, seed));
+        let sound = Box::new(moment_sound(fs, what, seed, &mut recordings, wait));
         let (opts, position) = if what == Beyond::Surge {
             let Some(at) = ev
                 .actor
@@ -775,7 +798,7 @@ mod tests {
     use super::*;
 
     fn render(what: Beyond) -> Vec<f32> {
-        let mut s = moment_sound(48_000.0, what, 7);
+        let mut s = moment_sound(48_000.0, what, 7, &mut Recordings::default(), false);
         let mut out = Vec::new();
         let mut buf = vec![0.0; 1024];
         loop {

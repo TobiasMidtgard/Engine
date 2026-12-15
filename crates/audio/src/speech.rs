@@ -187,6 +187,7 @@ pub(crate) fn speak_lines(
     looks: Looks,
     mut speaking: Query<&mut Speaking>,
     mut subtitles: ResMut<Subtitles>,
+    mut recordings: ResMut<crate::recordings::Recordings>,
     mut state: Local<SpeechState>,
 ) {
     let now = time.real_elapsed_secs_f64();
@@ -261,7 +262,19 @@ pub(crate) fn speak_lines(
                 // "*coughs*" is done, not said.
                 if act.contains("cough") {
                     let seed = (now * 1000.0) as u64 ^ line.run;
-                    id = audio.play(crate::troubles::cough(fs, seed, 0.6), opts);
+                    let mut f = crate::foley::Foley::new(fs, crate::dsp::Noise::new(seed | 1));
+                    let mut rec = crate::belongings::Rec {
+                        recordings: &mut recordings,
+                        wait: audio.is_offline(),
+                        rng: crate::dsp::Noise::new(seed ^ 0xC0),
+                    };
+                    let f = if rec.take(&mut f, "cough", 0.0, 0.04, 1.4) {
+                        f.last(1.5);
+                        f
+                    } else {
+                        crate::troubles::cough(fs, seed, 0.6)
+                    };
+                    id = audio.play(f, opts);
                     secs = 0.9;
                 }
             } else if settings.stand_in_voices && !line.text.trim().is_empty() {
