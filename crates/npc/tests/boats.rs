@@ -185,6 +185,8 @@ fn a_fisher_rows_out_at_dawn_fishes_over_deep_water_and_rows_home_with_the_catch
     let home = ins.iter().find(|e| e.place == "in").expect("came in");
     assert_eq!(home.amount as usize, caught);
     assert!(flat(pos(&app, boat), DVec3::new(0.0, 0.0, 7.5)) < 0.1);
+    // Nobody about to take it in: the fisher made the rope fast itself.
+    assert!(app.world.resource::<Boats>().fast(boat), "made fast");
     seconds(&mut app, 20.0);
     assert!(
         flat(pos(&app, fisher), DVec3::new(2.0, 0.0, 3.0)) < 1.5,
@@ -379,4 +381,160 @@ fn home_with_the_catch_the_fisher_sells_it_at_the_landing_guts_for_the_gulls_and
     let c = app.world.resource::<Catch>();
     assert_eq!(c.nets.len(), 1);
     assert!(deepest < 0.3, "nobody in the water: {deepest:.2}");
+}
+
+#[test]
+fn coming_home_a_neighbour_throws_the_line_the_boat_is_hauled_in_fended_off_and_made_fast() {
+    use engine_npc::boats::HandStep;
+    use engine_world::animation::AnimationTrigger;
+    let (mut app, crew) = quay(1, 4.9);
+    let (fisher, boat) = crew[0];
+    app.world.resource_mut::<engine_npc::catch::Catch>().quiet = true;
+    // Two neighbours about their doors up the quay.
+    let folk: Vec<Entity> = (0..2)
+        .map(|k| {
+            app.world
+                .spawn((
+                    Transform::from_translation(DVec3::new(-4.0 + k as f64 * 8.0, 0.0, -8.0)),
+                    Resident::new(
+                        format!("npc.neighbour{k}"),
+                        Schedule {
+                            blocks: vec![Block::new(0.0, 24.0, Activity::Wander)],
+                            week: 7,
+                        },
+                    )
+                    .home(format!("house{k}")),
+                    AnimationParams::default(),
+                ))
+                .id()
+        })
+        .collect();
+    // Moored and made fast at first; casting off before rowing out.
+    seconds(&mut app, 1.0);
+    assert!(app.world.resource::<Boats>().fast(boat), "made fast");
+    let bollard = app.world.resource::<Boats>().bollard(boat).unwrap();
+    assert!(
+        bollard.z < 6.0 && bollard.z > 5.0,
+        "on the quay edge: {bollard:.2}"
+    );
+    let mut cast_off = false;
+    for _ in 0..240 {
+        seconds(&mut app, 1.0);
+        let s = stage(&app, boat);
+        if matches!(s, Stage::CastOff { .. })
+            && app
+                .world
+                .get::<AnimationParams>(fisher)
+                .unwrap()
+                .get("coil_rope")
+                == 1.0
+        {
+            cast_off = true;
+            assert!(flat(pos(&app, fisher), bollard) < 0.8, "at the bollard");
+        }
+        if s == Stage::Fishing {
+            break;
+        }
+    }
+    assert!(cast_off, "the rope cast off and coiled");
+    assert!(!app.world.resource::<Boats>().fast(boat));
+    // Fishing until called home.
+    for _ in 0..(60 * 12) {
+        seconds(&mut app, 1.0);
+        if stage(&app, boat) == Stage::In {
+            break;
+        }
+    }
+    assert_eq!(stage(&app, boat), Stage::In, "rowing home");
+    let mut cursor = app
+        .world
+        .resource::<Messages<AnimationTrigger>>()
+        .get_cursor();
+    let mut seen: Vec<&'static str> = Vec::new();
+    let mut fired: Vec<(Entity, String)> = Vec::new();
+    let (mut hand, mut coiled, mut hauled, mut pushed) = (None, false, false, 0.0_f64);
+    let mut stern_first = true;
+    for _ in 0..(60 * 600) {
+        app.update();
+        let s = stage(&app, boat);
+        if seen.last() != Some(&s.name()) {
+            seen.push(s.name());
+        }
+        fired.extend(
+            cursor
+                .read(app.world.resource::<Messages<AnimationTrigger>>())
+                .map(|t| (t.entity, t.name.clone())),
+        );
+        let b = app.world.resource::<Boats>();
+        if let Some((who, step)) = b.hand(boat) {
+            hand = Some(who);
+            if step == HandStep::Ready {
+                coiled |= app
+                    .world
+                    .get::<AnimationParams>(who)
+                    .unwrap()
+                    .get("coil_rope")
+                    == 1.0;
+            }
+        }
+        if matches!(s, Stage::HauledIn { .. }) {
+            hauled |= app
+                .world
+                .get::<AnimationParams>(fisher)
+                .unwrap()
+                .get("haul")
+                == 1.0;
+        }
+        if matches!(s, Stage::Alongside { .. }) {
+            pushed = pushed.max(pos(&app, boat).z - 7.5);
+            // Backed in: the bow out to sea.
+            let bow = app.world.get::<Transform>(boat).unwrap().rotation * Vec3::NEG_Z;
+            stern_first &= bow.z > 0.9;
+        }
+        if s == Stage::Moored {
+            break;
+        }
+    }
+    assert_eq!(stage(&app, boat), Stage::Moored, "home: {seen:?}");
+    let hand = hand.expect("a neighbour came down to take the boat in");
+    assert!(folk.contains(&hand));
+    for want in [
+        "in",
+        "lying_off",
+        "hauled_in",
+        "alongside",
+        "alighting",
+        "moored",
+    ] {
+        assert!(seen.contains(&want), "{want}: {seen:?}");
+    }
+    assert!(
+        !seen.contains(&"making_fast"),
+        "the hand made fast: {seen:?}"
+    );
+    assert!(coiled, "the line coiled ready");
+    for t in ["throw_line", "fend_off", "make_fast"] {
+        assert!(
+            fired.iter().any(|f| f.0 == hand && f.1 == t),
+            "{t} by the hand: {fired:?}"
+        );
+    }
+    assert!(hauled, "the fisher hauled in along the line");
+    assert!((0.1..0.3).contains(&pushed), "fended off: {pushed:.2}");
+    assert!(stern_first, "backed in stern first");
+    assert!(app.world.resource::<Boats>().fast(boat), "made fast");
+    assert!(
+        flat(pos(&app, hand), bollard) < 1.0,
+        "at the bollard: {:.2}",
+        pos(&app, hand)
+    );
+    let home = told(&app, "boat");
+    assert!(home.iter().any(|e| e.place == "in"));
+    // Done, the hand goes about its day again.
+    seconds(&mut app, 2.0);
+    assert!(app.world.resource::<Boats>().hand(boat).is_none());
+    assert_ne!(
+        app.world.get::<ResidentState>(hand).unwrap().activity,
+        Activity::Moor
+    );
 }

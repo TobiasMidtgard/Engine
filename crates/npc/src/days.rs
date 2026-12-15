@@ -159,10 +159,13 @@ pub enum Activity {
     /// At the landing with the catch: selling it off a board, come down to buy, or hanging
     /// and mending the net on the rack ([`crate::catch`]).
     Catch,
+    /// Down on the quay taking a neighbour's boat in: the line thrown, the boat fended off
+    /// with the hook, the rope made fast ([`crate::boats`]).
+    Moor,
 }
 
 impl Activity {
-    pub const ALL: [Activity; 51] = [
+    pub const ALL: [Activity; 52] = [
         Activity::Sleep,
         Activity::Eat,
         Activity::Work,
@@ -214,6 +217,7 @@ impl Activity {
         Activity::Bench,
         Activity::Warm,
         Activity::Catch,
+        Activity::Moor,
     ];
 
     pub fn name(self) -> &'static str {
@@ -268,6 +272,7 @@ impl Activity {
             Activity::Bench => "bench",
             Activity::Warm => "warm",
             Activity::Catch => "catch",
+            Activity::Moor => "moor",
             Activity::Onlook => "onlook",
         }
     }
@@ -325,7 +330,8 @@ impl Activity {
             | Activity::Caught
             | Activity::Bench
             | Activity::Warm
-            | Activity::Catch => Vec::new(),
+            | Activity::Catch
+            | Activity::Moor => Vec::new(),
             Activity::Mourn => vec![Chair, Hearth],
         }
     }
@@ -5610,97 +5616,16 @@ pub(crate) fn live_days(
             });
         }
     }
-    // The fishing boats: who rows out, where each boat is, bites, coming home.
-    let mut landed: Vec<crate::catch::Landed> = Vec::new();
-    if !law.boat_q.is_empty() {
-        let told_from = events.len();
-        let LawWorld { boats, boat_q, .. } = &mut law;
-        boats.sync(boat_q.iter());
-        let owners: Vec<String> = boat_q.iter().map(|(_, b)| b.owner.clone()).collect();
-        let (hour, day) = (clock.hour(), clock.day());
-        let fishers: Vec<(String, crate::boats::Fisher)> = residents
-            .iter()
-            .filter(|i| owners.contains(&i.1.id) && !i.2.dead)
-            .map(|i| {
-                let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
-                let work_left_h =
-                    i.1.block_for(hour, day, wd)
-                        .map(|b| &i.1.schedule.blocks[b])
-                        .filter(|b| b.activity == Activity::Work)
-                        .map_or(0.0, |b| {
-                            (b.to as f64 - i.1.own_hour(hour, day)).rem_euclid(24.0)
-                        });
-                let spot =
-                    i.2.spot
-                        .and_then(|s| bodies.get(s).ok())
-                        .map(|t| t.translation);
-                (
-                    i.1.id.clone(),
-                    crate::boats::Fisher {
-                        who: i.0,
-                        spot,
-                        pos: i.3.translation,
-                        work_left_h,
-                    },
-                )
-            })
-            .collect();
-        let ground = &w.ground;
-        let water = &w.water;
-        let deep = |p: DVec3| {
-            let s = water.sample(p)?;
-            let bed = ground.height(p).unwrap_or(s.surface_height - 1.0);
-            Some((s.surface_height - bed, s.surface_height))
-        };
-        boats.tend(
-            now,
-            w.time.delta_secs_f64(),
-            hour,
-            clock.total_hours(),
-            day,
-            !raining,
-            |id| fishers.iter().find(|f| f.0 == id).map(|f| f.1),
-            &deep,
-            &mut events,
-        );
-        for (who, name) in std::mem::take(&mut law.boats.triggers) {
-            triggers.push(AnimationTrigger {
-                entity: who,
-                name: name.into(),
-            });
-        }
-        // Boats come in this step: their fishers ashore with the catch.
-        for ev in &events[told_from..] {
-            if ev.kind != "boat" || ev.place != "in" {
-                continue;
-            }
-            let (Some(who), Some(boat)) = (ev.actor, ev.target) else {
-                continue;
-            };
-            let Some((landing, mooring)) = law.boats.berth(boat) else {
-                continue;
-            };
-            let Some(id) = residents.get(who).ok().map(|i| i.1.id.clone()) else {
-                continue;
-            };
-            landed.push(crate::catch::Landed {
-                who,
-                id,
-                landing,
-                mooring,
-                fish: ev.amount.max(0.0) as u32,
-            });
-        }
-    }
-    // Landing the catch: the board at the landing, buyers come down, the net on the rack.
-    if !law.catch.quiet
-        && (!landed.is_empty()
-            || !law.catch.stalls.is_empty()
-            || !law.catch.buyers.is_empty()
-            || !law.catch.nets.is_empty())
+    // The townsfolk about (free or not), for the hands ashore taking the boats in and the
+    // buyers at the landing.
+    let folk: Vec<crate::catch::Folk> = if law.boats.wants_hands()
+        || (!law.catch.quiet
+            && (!law.catch.stalls.is_empty()
+                || !law.catch.buyers.is_empty()
+                || !law.catch.nets.is_empty()))
     {
         let (hour, day) = (clock.hour(), clock.day());
-        let folk: Vec<crate::catch::Folk> = residents
+        residents
             .iter()
             .filter(|i| !i.2.dead && i.9.is_none_or(|n| !n.active))
             .filter(|i| !i.1.groups.iter().any(|g| g == crate::cutpurse::GROUP))
@@ -5763,7 +5688,118 @@ pub(crate) fn live_days(
                     child: crate::play::child(i.1),
                 }
             })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    // The fishing boats: who rows out, where each boat is, bites, coming home.
+    let mut landed: Vec<crate::catch::Landed> = Vec::new();
+    if !law.boat_q.is_empty() {
+        let told_from = events.len();
+        // The folk free to come down to the quay (not at the catch's board already).
+        let hands: Vec<crate::catch::Folk> = folk
+            .iter()
+            .map(|f| crate::catch::Folk {
+                free: f.free && !law.catch.busy(f.who),
+                ..f.clone()
+            })
             .collect();
+        let LawWorld { boats, boat_q, .. } = &mut law;
+        boats.sync(boat_q.iter());
+        let owners: Vec<String> = boat_q.iter().map(|(_, b)| b.owner.clone()).collect();
+        let (hour, day) = (clock.hour(), clock.day());
+        let fishers: Vec<(String, crate::boats::Fisher)> = residents
+            .iter()
+            .filter(|i| owners.contains(&i.1.id) && !i.2.dead)
+            .map(|i| {
+                let wd = clock.weekday(i.1.schedule.week.max(1) as u64);
+                let work_left_h =
+                    i.1.block_for(hour, day, wd)
+                        .map(|b| &i.1.schedule.blocks[b])
+                        .filter(|b| b.activity == Activity::Work)
+                        .map_or(0.0, |b| {
+                            (b.to as f64 - i.1.own_hour(hour, day)).rem_euclid(24.0)
+                        });
+                let spot =
+                    i.2.spot
+                        .and_then(|s| bodies.get(s).ok())
+                        .map(|t| t.translation);
+                (
+                    i.1.id.clone(),
+                    crate::boats::Fisher {
+                        who: i.0,
+                        spot,
+                        pos: i.3.translation,
+                        work_left_h,
+                    },
+                )
+            })
+            .collect();
+        let ground = &w.ground;
+        let water = &w.water;
+        let deep = |p: DVec3| {
+            let s = water.sample(p)?;
+            let bed = ground.height(p).unwrap_or(s.surface_height - 1.0);
+            Some((s.surface_height - bed, s.surface_height))
+        };
+        boats.tend(
+            now,
+            w.time.delta_secs_f64(),
+            hour,
+            clock.total_hours(),
+            day,
+            !raining,
+            |id| fishers.iter().find(|f| f.0 == id).map(|f| f.1),
+            &hands,
+            &deep,
+            &mut events,
+        );
+        for (who, name) in std::mem::take(&mut law.boats.triggers) {
+            triggers.push(AnimationTrigger {
+                entity: who,
+                name: name.into(),
+            });
+        }
+        law.boats.show(&mut commands);
+        for (who, at, line) in std::mem::take(&mut law.boats.said) {
+            law.barks.say(now, who, line, at, &mut law.noise);
+        }
+        for e in law.boats.let_go() {
+            if let Ok(mut i) = residents.get_mut(e) {
+                crate::boats::calm(i.7.as_deref_mut());
+            }
+        }
+        // Boats come in this step: their fishers ashore with the catch.
+        for ev in &events[told_from..] {
+            if ev.kind != "boat" || ev.place != "in" {
+                continue;
+            }
+            let (Some(who), Some(boat)) = (ev.actor, ev.target) else {
+                continue;
+            };
+            let Some((landing, mooring)) = law.boats.berth(boat) else {
+                continue;
+            };
+            let Some(id) = residents.get(who).ok().map(|i| i.1.id.clone()) else {
+                continue;
+            };
+            landed.push(crate::catch::Landed {
+                who,
+                id,
+                landing,
+                mooring,
+                fish: ev.amount.max(0.0) as u32,
+            });
+        }
+    }
+    // Landing the catch: the board at the landing, buyers come down, the net on the rack.
+    if !law.catch.quiet
+        && (!landed.is_empty()
+            || !law.catch.stalls.is_empty()
+            || !law.catch.buyers.is_empty()
+            || !law.catch.nets.is_empty())
+    {
+        let (hour, day) = (clock.hour(), clock.day());
         let ground = &w.ground;
         let water = &w.water;
         let mut ctx = w.nav.ctx(&w.world, ground, water);
@@ -6282,6 +6318,13 @@ pub(crate) fn live_days(
                 }
                 crate::catch::catch_want(&law.catch, &around, anim.as_deref_mut())
             });
+            // Down on the quay taking a neighbour's boat in.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::boats::moor_want(&law.boats, &around, anim.as_deref_mut())
+            });
             // The town crier: crying the news, or standing round to hear it.
             let by_word = by_word.or_else(|| {
                 if by_law.is_some() {
@@ -6698,6 +6741,7 @@ pub(crate) fn live_days(
             }
             if let Some(an) = anim.as_deref_mut()
                 && an.get("haul") != 0.0
+                && !law.boats.hauling(me)
             {
                 an.set("haul", 0.0);
             }
@@ -6706,28 +6750,28 @@ pub(crate) fn live_days(
                 nav.goal = None;
             }
             // In its boat: stepping aboard or ashore, rowing, fishing over the side.
-            if let Some((act, held)) = law.boats.act(me, now)
-                && let crate::ferry::FerryAct::Held { at, yaw, walk, .. } = act
-            {
+            if let Some(act) = law.boats.act(me, now) {
                 hold = Some(Hold {
-                    at,
-                    yaw: Some(yaw),
+                    at: act.at,
+                    yaw: Some(act.yaw),
                     blend: 1.0,
-                    walk,
+                    walk: act.walk,
                 });
                 *intent = MoveIntent::default();
                 if let Some(an) = anim.as_deref_mut() {
-                    for n in ["row", "fish"] {
-                        let v = if n == held { 1.0 } else { 0.0 };
+                    for n in crate::boats::PARAMS {
+                        let v = if n == act.param { 1.0 } else { 0.0 };
                         if an.get(n) != v {
                             an.set(n, v);
                         }
                     }
-                    // Sitting in the boat (not stepping aboard or ashore): the animation
-                    // module seats a fisher over the side.
-                    let seated = if walk { 0.0 } else { 1.0 };
-                    if an.get("in_boat") != seated {
-                        an.set("in_boat", seated);
+                    // Sitting in the boat (not stepping aboard or ashore, nor on its feet
+                    // hauling in): the animation module seats a fisher over the side.
+                    for (n, on) in [("in_boat", act.seated), ("haul", act.haul)] {
+                        let v = if on { 1.0 } else { 0.0 };
+                        if an.get(n) != v {
+                            an.set(n, v);
+                        }
                     }
                 }
                 break 'body;
@@ -6736,7 +6780,7 @@ pub(crate) fn live_days(
                 // Ashore from the boat: off to the bench.
                 nav.goal = None;
                 if let Some(an) = anim.as_deref_mut() {
-                    for n in ["row", "fish", "in_boat"] {
+                    for n in ["row", "fish", "in_boat", "coil_rope", "haul"] {
                         if an.get(n) != 0.0 {
                             an.set(n, 0.0);
                         }
@@ -6816,6 +6860,20 @@ pub(crate) fn live_days(
                 hold = Some(Hold {
                     at: DVec3::new(at.x, t.translation.y, at.z),
                     yaw: yaw_of(Some(face.as_vec3())),
+                    blend: 0.3,
+                    walk: false,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
+            }
+            // On the quay taking a boat in: at the edge, then at the bollard.
+            if st.activity == Activity::Moor
+                && let Some(g) = law.boats.hand_goal(me)
+                && flat_dist(t.translation, g.at) < 1.2
+            {
+                hold = Some(Hold {
+                    at: DVec3::new(g.at.x, t.translation.y, g.at.z),
+                    yaw: yaw_of(Some(g.face.as_vec3())),
                     blend: 0.3,
                     walk: false,
                 });
