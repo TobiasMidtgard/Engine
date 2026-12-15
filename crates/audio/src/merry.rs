@@ -1087,6 +1087,162 @@ impl Sound for TavernSong {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The hymn
+
+/// A long-metre psalm tune in the manner of the Genevan and English psalters (eight syllables
+/// a line, each line ending on a held note), written for this.
+const HYMN_TUNE: [&str; 4] = [
+    "G | B A G C | B A G . .",
+    "B | D D C B | A G A . .",
+    "B | C B A G | F, G A . .",
+    "D | C B A G | A F, G . . -",
+];
+
+/// The words sung to it: William Kethe's "All people that on earth do dwell" (1561).
+const HYMN_WORDS: [&str; 32] = [
+    "al", "pi", "pel", "dat", "on", "erth", "du", "dwel", "sing", "tu", "de", "lord", "wi",
+    "cheer", "ful", "voi", "him", "ser", "wi", "fear", "his", "prai", "forth", "tel", "kum", "yi",
+    "be", "for", "him", "an", "re", "joi",
+];
+
+/// One beat of the hymn (a minim, as a congregation drags it), s.
+pub const HYMN_BEAT_S: f64 = 0.72;
+
+pub fn hymn_tune() -> Tune {
+    Tune::new(&HYMN_TUNE, &[0, 1, 2, 3], 1.0, Mode::Major)
+}
+
+/// A congregation singing a hymn in unison, the men an octave under the women, untrained and
+/// sober: a little apart in time and pitch, scooping now and then, breathing at the lines'
+/// ends. Params: `singers` (count), `end` (fade out over a couple of seconds).
+pub struct Hymn {
+    fs: f32,
+    score: Score,
+    tonic: f32,
+    voices: Vec<Chorister>,
+    n: usize,
+    rng: Noise,
+    fade: f32,
+    rise: f32,
+    ending: bool,
+}
+
+impl Hymn {
+    pub fn new(fs: f32, singers: usize, seed: u64) -> Self {
+        let mut rng = Noise::new(seed | 1);
+        let voices = (0..12)
+            .map(|k| {
+                let (mut t, woman) = Throat::of(seed.wrapping_add(k * 7_919 + 11));
+                // Half and half, the women singing out a little less.
+                let woman = if k % 2 == 0 {
+                    woman || k % 4 == 0
+                } else {
+                    false
+                };
+                t.press = (t.press + if woman { 0.05 } else { 0.12 }).min(1.0);
+                if !woman {
+                    t.tract = t.tract.min(1.05);
+                }
+                Chorister {
+                    singer: Singer::new(fs, t, seed ^ (k * 53 + 7)),
+                    oct: if woman { 1.0 } else { 0.5 },
+                    lag: rng.range(0.0, 0.07),
+                    pending: None,
+                    lost: false,
+                }
+            })
+            .collect();
+        Self {
+            fs,
+            score: Score::new(hymn_tune(), fs, HYMN_BEAT_S, 0.0),
+            tonic: rng.range(330.0, 370.0),
+            voices,
+            n: singers.clamp(1, 12),
+            rng,
+            fade: 1.0,
+            rise: 0.0,
+            ending: false,
+        }
+    }
+
+    fn begin(&mut self, i: usize, n: Note) {
+        let fs = self.fs;
+        let notes = self.score.tune.notes.len();
+        // Syllables counted over the sung notes only.
+        let sung = self.score.tune.notes[..i.min(notes)]
+            .iter()
+            .filter(|m| m.degree.is_some())
+            .count();
+        let word = syllable(HYMN_WORDS[sung % HYMN_WORDS.len()]);
+        for (k, v) in self.voices.iter_mut().enumerate() {
+            if k >= self.n {
+                v.singer.hush();
+                v.pending = None;
+                continue;
+            }
+            match n.degree {
+                Some(d) => {
+                    let err = self.rng.range(-1.0, 1.0) * 0.18;
+                    let hz =
+                        self.tonic * self.score.tune.mode.ratio(d) * v.oct * 2f32.powf(err / 12.0);
+                    let scoop = if self.rng.chance(0.2) {
+                        self.rng.range(0.4, 1.5)
+                    } else {
+                        0.0
+                    };
+                    let late = v.lag + self.rng.range(0.0, 0.04);
+                    v.pending = Some(((late * fs) as u32, hz, word, scoop));
+                }
+                None => {
+                    // A breath between the verses.
+                    v.singer.hush();
+                    v.pending = None;
+                }
+            }
+        }
+    }
+}
+
+impl Sound for Hymn {
+    fn fill(&mut self, out: &mut [f32]) -> usize {
+        for (i, o) in out.iter_mut().enumerate() {
+            if self.ending {
+                self.fade -= 1.0 / (2.0 * self.fs);
+                if self.fade <= 0.0 {
+                    return i;
+                }
+            }
+            self.rise = (self.rise + 1.0 / (0.6 * self.fs)).min(1.0);
+            if let Some((k, n)) = self.score.advance() {
+                self.begin(k, n);
+            }
+            let mut voices = 0.0;
+            for v in &mut self.voices {
+                if let Some((w, hz, syl, scoop)) = v.pending {
+                    if w == 0 {
+                        v.singer.sing(hz, syl, 0.8, scoop, false);
+                        v.pending = None;
+                    } else {
+                        v.pending = Some((w - 1, hz, syl, scoop));
+                    }
+                }
+                voices += v.singer.sample();
+            }
+            *o = voices * 1.1 / (self.n.max(1) as f32).sqrt() * self.fade * self.rise;
+        }
+        out.len()
+    }
+
+    fn set_param(&mut self, name: &str, value: f32) {
+        match name {
+            "singers" => self.n = (value.max(1.0) as usize).min(self.voices.len()),
+            "end" if value > 0.5 => self.ending = true,
+            _ => {}
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Shouts: the brawl's ring, the toast's answer
 
 struct Shouter {

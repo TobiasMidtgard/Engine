@@ -85,7 +85,39 @@ pub fn syllable(s: &str) -> Syllable {
         "eh" => Syllable(None, E),
         "mm" => Syllable(None, M),
         "hm" => Syllable(H, M),
-        _ => Syllable(L, A),
+        _ => spelled(s),
+    }
+}
+
+/// Any other word as sung: its first letter's onset and its first vowel ("cheer" is an F
+/// onset on I, "lord" an L on O); "la" when it has no vowel.
+fn spelled(s: &str) -> Syllable {
+    use Onset::*;
+    use Vowel::*;
+    let w = s.to_ascii_lowercase();
+    let onset = match w.chars().next() {
+        Some('l' | 'r' | 'w' | 'y') => L,
+        Some('n' | 'm') => N,
+        Some('h') => H,
+        Some('d' | 't' | 'b' | 'p' | 'g' | 'k' | 'c' | 'j' | 'q') => D,
+        Some('f' | 'v' | 's' | 'z' | 'x') => F,
+        _ => None,
+    };
+    let vowel = if w.contains("ee") || w.contains("ea") {
+        Some(I)
+    } else {
+        w.chars().find_map(|c| match c {
+            'a' => Some(A),
+            'e' => Some(E),
+            'i' | 'y' => Some(I),
+            'o' => Some(O),
+            'u' => Some(Uh),
+            _ => Option::None,
+        })
+    };
+    match vowel {
+        Some(v) => Syllable(onset, v),
+        Option::None => Syllable(L, A),
     }
 }
 

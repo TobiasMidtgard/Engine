@@ -7281,3 +7281,52 @@ fn wild_birds_are_heard_pecking_dabbling_and_a_heron_striking_once() {
     let up = heard.iter().find(|h| h.1 == "feeding.up").unwrap().0;
     assert_eq!(up, 100);
 }
+
+#[test]
+fn takedowns_are_heard_once_per_pair_and_a_lone_attacker_on_its_own() {
+    use engine_world::animation::AnimationTrigger;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let guard = app.world.spawn(Transform::from_xyz(4.0, 0.0, 0.0)).id();
+    let thief = app.world.spawn(Transform::from_xyz(3.55, 0.0, 0.0)).id();
+    let heard = |app: &mut App, sent: &[(Entity, &str)]| {
+        for &(entity, name) in sent {
+            app.world.write_message(AnimationTrigger {
+                entity,
+                name: name.into(),
+            });
+        }
+        let mut n = Vec::new();
+        // The attacker's breath waits for its victim (0.3 s): about 15 frames.
+        for _ in 0..20 {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("takedown"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    // A choke pair: the struggle carries it, the attacker's breath is not heard twice.
+    assert_eq!(
+        heard(&mut app, &[(thief, "takedown_choke"), (guard, "choked")]),
+        vec!["takedown.choked".to_string()]
+    );
+    // The dagger is the attacker's own, so a lethal pair is heard from both.
+    let mut lethal = heard(
+        &mut app,
+        &[(thief, "takedown_lethal"), (guard, "stabbed_from_behind")],
+    );
+    lethal.sort();
+    assert_eq!(lethal, vec!["takedown.lethal", "takedown.stabbed"]);
+    // An attacker whose victim sends nothing is still heard.
+    assert_eq!(
+        heard(&mut app, &[(thief, "takedown_knockout")]),
+        vec!["takedown.knockout".to_string()]
+    );
+    // Not a takedown.
+    assert!(heard(&mut app, &[(guard, "knocked_out")]).is_empty());
+}

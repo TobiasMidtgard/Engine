@@ -108,6 +108,7 @@ pub mod spells;
 pub mod stream;
 mod systems;
 pub mod table;
+pub mod takedown;
 pub mod talk;
 pub mod tending;
 pub mod thunder;
@@ -255,6 +256,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<snowday::SnowDay>()
             .init_resource::<brigade::Brigades>()
             .init_resource::<feeding::Feeding>()
+            .init_resource::<takedown::Takedowns>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -458,6 +460,7 @@ impl Plugin for AudioPlugin {
                         snowday::snowday_sounds,
                         brigade::brigade_sounds,
                         feeding::feeding_sounds,
+                        takedown::takedown_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -769,6 +772,8 @@ pub struct AudioSettings {
     /// Wild birds feeding: small birds pecking, crows jabbing, ducks dabbling, a heron's
     /// strike (`feeding.rs`).
     pub feeding: bool,
+    /// Stealth takedowns from behind: a choke, a knockout, a dagger (`takedown.rs`).
+    pub takedowns: bool,
     /// Riding: mounting, dismounting, the tack each stride, the rider's whistle (`riding.rs`).
     pub riding: bool,
     /// Wild animals' moments: a fox's pounce, a deer rearing, a kill dragged (`wild.rs`).
@@ -961,6 +966,7 @@ impl Default for AudioSettings {
             dice: true,
             wings: true,
             feeding: true,
+            takedowns: true,
             riding: true,
             wild: true,
             shops: true,
