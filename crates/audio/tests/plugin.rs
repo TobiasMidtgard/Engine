@@ -7570,3 +7570,48 @@ fn a_trap_laid_by_hand_is_the_clips_and_a_caged_body_shakes_its_bars() {
     let shaken = heard(&mut app, 60);
     assert_eq!(shaken, vec!["cage.shaken"]);
 }
+
+#[test]
+fn a_supersonic_body_booms_once_when_its_cone_sweeps_over_and_a_slow_one_never() {
+    use engine_world::physics::{Collider, ColliderShape, Velocity};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let jet = |app: &mut App, x: f64, speed: f32| {
+        app.world
+            .spawn((
+                Transform::from_xyz(x, 1_000.0, 0.0),
+                Velocity {
+                    linear: Vec3::new(speed, 0.0, 0.0),
+                    angular: Vec3::ZERO,
+                },
+                Collider {
+                    shape: ColliderShape::Cuboid {
+                        half_extents: Vec3::new(9.0, 2.0, 5.0),
+                    },
+                    ..Default::default()
+                },
+            ))
+            .id()
+    };
+    let fast = jet(&mut app, 1_500.0, 680.0);
+    let slow = jet(&mut app, 1_500.0, 300.0);
+    let mut booms = 0;
+    for _ in 0..90 {
+        for (e, v) in [(fast, 680.0), (slow, 300.0)] {
+            app.world
+                .get_mut::<Transform>(e)
+                .expect("body")
+                .translation
+                .x += v / 30.0;
+        }
+        app.update();
+        booms += app
+            .world
+            .resource::<Messages<AudioCue>>()
+            .iter_current_update_messages()
+            .filter(|c| c.name == "sonic_boom")
+            .count();
+    }
+    assert_eq!(booms, 1);
+}

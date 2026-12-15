@@ -15,6 +15,7 @@ pub mod belongings;
 pub mod beyond;
 pub mod blaze;
 pub mod blood;
+pub mod booms;
 pub mod brews;
 pub mod brigade;
 pub mod buskers;
@@ -265,6 +266,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<service::Services>()
             .init_resource::<raising::Raisings>()
             .init_resource::<snared::Snaring>()
+            .init_resource::<booms::Booms>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -474,7 +476,7 @@ impl Plugin for AudioPlugin {
                         takedown::takedown_sounds,
                         feints::feint_sounds,
                     ),
-                    vehicle::vehicle_sounds,
+                    (vehicle::vehicle_sounds, booms::boom_sounds),
                     mill::waterwheel_sounds,
                     systems::reverb_zones,
                     systems::follow_emitters,
@@ -875,6 +877,9 @@ pub struct AudioSettings {
     /// Traps laid and taken up, clockwork decoys wound, wrenching at a trap's jaws, a body
     /// caught by the leg or shaking a cage's bars, from Animation's trap clips (`snared.rs`).
     pub trapping: bool,
+    /// Sonic booms: the double crack and rumble of a supersonic body's Mach cone sweeping
+    /// over the listener (a returning booster, a jet; `booms.rs`).
+    pub sonic_booms: bool,
     /// The smithy and the still room: hammer blows on the anvil, the bellows, a quench's hiss,
     /// the coals stirred, the pestle grinding, a potion poured (`smithy.rs`).
     pub smithy: bool,
@@ -1023,6 +1028,7 @@ impl Default for AudioSettings {
             landing: true,
             tinkering: true,
             trapping: true,
+            sonic_booms: true,
             smithy: true,
             snowday: true,
             brigade: true,
