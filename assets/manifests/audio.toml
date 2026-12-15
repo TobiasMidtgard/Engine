@@ -6146,3 +6146,138 @@ sha256 = "052f328512d41d7170ed6c409e6d85d68147cc24d746c9bb336079ccbcf081d5"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/straget/sounds/424094/"
 author = "straget"
+
+# Riding (saddle_creak): Saddle and tack creaking and moving as if on a horse (old film foley).
+[[file]]
+path = "audio/foley/riding/craigsmith_saddle_creak_481829.ogg"
+url = "https://cdn.freesound.org/previews/481/481829_2524442-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481829/"
+author = "craigsmith"
+
+# Riding (saddle_creak): A leather belt twisted and stretched, tight leather creaks, close.
+[[file]]
+path = "audio/foley/riding/ienba_saddle_creak_536187.ogg"
+url = "https://cdn.freesound.org/previews/536/536187_9616576-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/IENBA/sounds/536187/"
+author = "IENBA"
+
+# Riding (saddle_creak): Sitting and shifting on a leather-padded seat, leather creaks.
+[[file]]
+path = "audio/foley/riding/lewisemmott5_saddle_creak_732163.ogg"
+url = "https://cdn.freesound.org/previews/732/732163_15889796-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/LewisEmmott5/sounds/732163/"
+author = "LewisEmmott5"
+
+# Riding (saddle_creak): A leather belt bending and creaking.
+[[file]]
+path = "audio/foley/riding/audroger_saddle_creak_471177.ogg"
+url = "https://cdn.freesound.org/previews/471/471177_9938764-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/AuDRoger/sounds/471177/"
+author = "AuDRoger"
+
+# Riding (tack_jingle): A metal bridle, reins and leather moving as if on a horse (old film foley).
+[[file]]
+path = "audio/foley/riding/craigsmith_tack_jingle_481830.ogg"
+url = "https://cdn.freesound.org/previews/481/481830_2524442-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481830/"
+author = "craigsmith"
+
+# Riding (tack_jingle): A small metal buckle jingled.
+[[file]]
+path = "audio/foley/riding/duckduckpony_tack_jingle_204022.ogg"
+url = "https://cdn.freesound.org/previews/204/204022_1653827-hq.ogg"
+sha256 = ""
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/duckduckpony/sounds/204022/"
+author = "duckduckpony"
+
+# Riding (tack_jingle): A small metal buckle jingled, another take.
+[[file]]
+path = "audio/foley/riding/duckduckpony_tack_jingle_204023.ogg"
+url = "https://cdn.freesound.org/previews/204/204023_1653827-hq.ogg"
+sha256 = ""
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/duckduckpony/sounds/204023/"
+author = "duckduckpony"
+
+# Riding (tack_jingle): A buckle undone, metal jingle and leather handling.
+[[file]]
+path = "audio/foley/riding/semccab_tack_jingle_154355.ogg"
+url = "https://cdn.freesound.org/previews/154/154355_2592496-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/semccab/sounds/154355/"
+author = "semccab"
+
+# Riding (mount): Leather and tack as someone sits down into a horse saddle (old film foley).
+[[file]]
+path = "audio/foley/riding/craigsmith_mount_481831.ogg"
+url = "https://cdn.freesound.org/previews/481/481831_2524442-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481831/"
+author = "craigsmith"
+
+# Riding (mount): Sitting down into a leather seat and settling, leather creaks.
+[[file]]
+path = "audio/foley/riding/filmscore_mount_830201.ogg"
+url = "https://cdn.freesound.org/previews/830/830201_843915-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/Filmscore/sounds/830201/"
+author = "Filmscore"
+
+# Riding (mount): Sitting down on and standing up from a leather sofa, several takes.
+[[file]]
+path = "audio/foley/riding/kinoton_mount_397847.ogg"
+url = "https://cdn.freesound.org/previews/397/397847_2247456-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kinoton/sounds/397847/"
+author = "Kinoton"
+
+# Riding (finger_whistle): Short human call whistles, as if calling a dog.
+[[file]]
+path = "audio/foley/riding/splicesound_finger_whistle_188221.ogg"
+url = "https://cdn.freesound.org/previews/188/188221_1480854-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/SpliceSound/sounds/188221/"
+author = "SpliceSound"
+
+# Riding (finger_whistle): A come-here human whistle.
+[[file]]
+path = "audio/foley/riding/mael46_finger_whistle_551960.ogg"
+url = "https://cdn.freesound.org/previews/551/551960_8655650-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/mael46/sounds/551960/"
+author = "mael46"
+
+# Riding (finger_whistle): A single short, powerful whistle.
+[[file]]
+path = "audio/foley/riding/jbond_finger_whistle_132294.ogg"
+url = "https://cdn.freesound.org/previews/132/132294_2367413-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/J_Bond/sounds/132294/"
+author = "J_Bond"
+
+# Riding (finger_whistle): A sharp human whistle to get attention.
+[[file]]
+path = "audio/foley/riding/taure_finger_whistle_411638.ogg"
+url = "https://cdn.freesound.org/previews/411/411638_2940947-hq.ogg"
+sha256 = ""
+license = "CC0-1.0"
+source = "https://freesound.org/people/taure/sounds/411638/"
+author = "taure"
