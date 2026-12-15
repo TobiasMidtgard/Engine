@@ -38,7 +38,7 @@ use crate::build::humanoid::{
     SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, STOOL_HEIGHT, STOOL_SEAT, WASHING, WATCH,
     WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
-use crate::build::humanoid::{WHET_BLADE, WHET_STONE};
+use crate::build::humanoid::{COIL_LOOPS, COILING, ROPE_RADIUS, WHET_BLADE, WHET_STONE};
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::grip::{GripPresets, HeldItems};
@@ -46,6 +46,7 @@ use crate::hawk::{HOLDING_MEASURE, HOLDING_PIE, PIE_CRATE};
 use crate::hunt::{HIDE_IN_HAND, SKIN_KNIFE_IN_HAND};
 use crate::limewash::{LIME_BRUSH_IN_HAND, LIME_BUCKET_IN_HAND};
 use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
+use crate::quay::{COIL_IN_HAND, HOOK_IN_HAND, LINE_SEGMENTS};
 use crate::shop::HOLDING_BOARD_WARE;
 use crate::tend::WHET_IN_HAND;
 use crate::xform::Xf;
@@ -170,6 +171,11 @@ pub enum Tool {
     Parcel,
     /// A three-legged stool under the right arm, its legs out ahead along the forearm.
     Stool,
+    /// A coil of rope hanging from the left fist (half of it from the right while a line is
+    /// being thrown), the rope running on to the ground ahead or out to where the line landed.
+    Coil,
+    /// A boat hook in both fists, its head down past the lower (left) one.
+    BoatHook,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -263,6 +269,15 @@ enum PartKind {
     /// The stool's seat, and its legs (which of the three).
     StoolSeat,
     StoolLeg(usize),
+    /// A loop of the coil (which of them), and a piece of the rope off it (which of them):
+    /// hanging from the coiler's right fist to the ground, or a thrown line from the left
+    /// fist out.
+    CoilLoop(usize),
+    LineSeg(usize),
+    /// The boat hook's shaft, the spike on its head and the hook back from it.
+    HookShaft,
+    HookSpike,
+    HookBarb,
 }
 
 /// How far the cloth hangs from the hands (m).
@@ -1372,6 +1387,10 @@ pub(crate) fn take_up_tools(
             Some(Tool::LimeBrush)
         } else if params.get(LIME_BUCKET_IN_HAND) > 0.5 {
             Some(Tool::LimeBucket)
+        } else if params.get(HOOK_IN_HAND) > 0.5 {
+            Some(Tool::BoatHook)
+        } else if params.get(COIL_IN_HAND) > 0.5 {
+            Some(Tool::Coil)
         } else if params.get(WHET_IN_HAND) > 0.5 {
             Some(Tool::Whet)
         } else if params.get(SKIN_KNIFE_IN_HAND) > 0.5 {
@@ -2178,6 +2197,72 @@ pub(crate) fn take_up_tools(
                     );
                 }
             }
+            Some(tool @ (Tool::Coil | Tool::BoatHook)) => {
+                let manila = || StandardMaterial::hex(0xb59a6a).with_roughness(0.95);
+                let rope = || Shape::Cylinder {
+                    radius: ROPE_RADIUS,
+                    height: 1.0,
+                    segments: 6,
+                };
+                let set: Vec<(Shape, StandardMaterial, PartKind)> = if tool == Tool::Coil {
+                    (0..COIL_LOOPS)
+                        .map(|k| {
+                            (
+                                Shape::Torus {
+                                    radius: crate::quay::loop_radius(k),
+                                    tube: ROPE_RADIUS,
+                                    segments: 20,
+                                },
+                                manila(),
+                                PartKind::CoilLoop(k),
+                            )
+                        })
+                        .chain((0..LINE_SEGMENTS).map(|k| (rope(), manila(), PartKind::LineSeg(k))))
+                        .collect()
+                } else {
+                    vec![
+                        (
+                            Shape::Cylinder {
+                                radius: 0.018,
+                                height: 1.0,
+                                segments: 8,
+                            },
+                            StandardMaterial::hex(0x6b4f33).with_roughness(0.8),
+                            PartKind::HookShaft,
+                        ),
+                        (
+                            Shape::Cone {
+                                radius: 0.016,
+                                height: 0.13,
+                                segments: 8,
+                            },
+                            iron(),
+                            PartKind::HookSpike,
+                        ),
+                        (
+                            Shape::Cylinder {
+                                radius: 0.009,
+                                height: 0.11,
+                                segments: 6,
+                            },
+                            iron(),
+                            PartKind::HookBarb,
+                        ),
+                    ]
+                };
+                for (shape, material, kind) in set {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
+                }
+            }
             None => {}
         }
         if let Some(Tool::Rod { afloat }) = want {
@@ -2336,6 +2421,13 @@ pub(crate) fn hoe_pose(
         }
         PartKind::BroomShaft | PartKind::BroomTwigs | PartKind::BroomBand => {
             return broom_pose(part.kind, animator, owner);
+        }
+        PartKind::CoilLoop(_)
+        | PartKind::LineSeg(_)
+        | PartKind::HookShaft
+        | PartKind::HookSpike
+        | PartKind::HookBarb => {
+            return quay_pose(part.kind, animator, owner, params?);
         }
         PartKind::Log(k) => {
             // Across the forearms, the stack on them a little back from the fists.
@@ -2625,6 +2717,91 @@ fn pole_pose(
     };
     let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
     Some((at, rot, Vec3::ONE))
+}
+
+/// Where a quay prop's part is this frame: a coil loop plumb under the fist that has it, the
+/// coiler's rope from the right fist to the ground ahead, a piece of a thrown line, the boat
+/// hook from the right fist down through the left. A part with nothing to show is shrunk
+/// away.
+fn quay_pose(
+    kind: PartKind,
+    animator: &Animator,
+    owner: &GlobalTransform,
+    params: &AnimationParams,
+) -> Option<(DVec3, Quat, Vec3)> {
+    use crate::quay::{coil_loop, hook_line, line_lands, line_point, loop_hand, rope_tail};
+    let s = &animator.skeleton;
+    let hand_r = *animator.model.get(s.index_of("hand_r")?)?;
+    let hand_l = *animator.model.get(s.index_of("hand_l")?)?;
+    let r = hand_r.t + hand_r.r * GRIP;
+    let l = hand_l.t + hand_l.r * GRIP;
+    let hidden = Some((owner.translation(), Quat::IDENTITY, Vec3::ZERO));
+    let world = |at: Vec3, rot: Quat, scale: Vec3| {
+        let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
+        Some((at, rot, scale))
+    };
+    // A unit-high cylinder stretched from `a` to `b` (model space).
+    let span = |a: Vec3, b: Vec3| {
+        let d = b - a;
+        let len = d.length().max(0.001);
+        world(
+            (a + b) * 0.5,
+            Quat::from_rotation_arc(Vec3::Y, d / len),
+            Vec3::new(1.0, len, 1.0),
+        )
+    };
+    let throw = crate::quay::throw_clock(params).filter(|_| params.get(COILING) < 0.5);
+    let after = throw.map(|t| t - crate::build::humanoid::LINE_THROWN_AT);
+    match kind {
+        PartKind::CoilLoop(k) => {
+            let Some(right) = loop_hand(k, params) else {
+                return hidden;
+            };
+            let (fist, thumb) = if right {
+                (r, hand_r.r * HANDLE_AXIS)
+            } else {
+                (l, hand_l.r * HANDLE_AXIS)
+            };
+            let (at, rot) = coil_loop(k, fist, thumb);
+            world(at, rot, Vec3::ONE)
+        }
+        PartKind::LineSeg(k) => {
+            let u = |i: usize| i as f32 / LINE_SEGMENTS as f32;
+            match (throw, after) {
+                // Coiling: the rope hangs from the right fist and runs to the ground ahead.
+                (None, _) => span(rope_tail(u(k), r), rope_tail(u(k + 1), r)),
+                (Some(_), Some(t)) if t >= 0.0 => {
+                    let lands = line_lands(params);
+                    span(
+                        line_point(u(k), l, t, lands),
+                        line_point(u(k + 1), l, t, lands),
+                    )
+                }
+                _ => hidden,
+            }
+        }
+        _ => {
+            let (butt, head, dir) = hook_line(r, l);
+            let side = dir.cross(Vec3::X).normalize_or(Vec3::Z);
+            match kind {
+                PartKind::HookShaft => span(butt, head),
+                // The cone's point (its +Y) on out past the head.
+                PartKind::HookSpike => world(
+                    head + dir * 0.06,
+                    Quat::from_rotation_arc(Vec3::Y, dir),
+                    Vec3::ONE,
+                ),
+                _ => {
+                    let barb = (side * 0.8 - dir * 0.6).normalize();
+                    world(
+                        head - dir * 0.01 + barb * 0.05,
+                        Quat::from_rotation_arc(Vec3::Y, barb),
+                        Vec3::ONE,
+                    )
+                }
+            }
+        }
+    }
 }
 
 /// Where the besom is this frame: down along the right fist's thumb line from the fist, or

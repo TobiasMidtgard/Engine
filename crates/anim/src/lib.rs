@@ -49,6 +49,7 @@ pub mod paired;
 pub mod parkour;
 pub mod procedural;
 pub mod props;
+pub mod quay;
 pub mod ragdoll;
 pub mod retarget;
 pub mod ride;
@@ -242,7 +243,7 @@ impl Plugin for AnimationPlugin {
                     .in_set(AnimSet::Setup),
                 // Sitting out of an evening: the stool under the arm, the children called in.
                 // On horseback after it: the seat through the gaits, mounting, whistling. Then
-                // the crafts, limewashing, and out in the wilds (tracks, skinning, the cold).
+                // the crafts, limewashing, the wilds, tending hurts and the quay.
                 (
                     evening::play_evening,
                     evening::ease_evening,
@@ -256,6 +257,8 @@ impl Plugin for AnimationPlugin {
                     hunt::ease_hunt,
                     tend::play_tend,
                     tend::ease_tend,
+                    quay::play_quay,
+                    quay::ease_quay,
                 )
                     .chain()
                     .in_set(AnimSet::Setup),

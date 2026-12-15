@@ -562,6 +562,10 @@ fn main() {
         tend(&models, &out, width, height);
         return;
     }
+    if mode == "quay" {
+        quay(&models, &out, width, height);
+        return;
+    }
     std::fs::create_dir_all(&out).expect("output directory");
     let mut s = stage(width, height);
     let gap = 1.25;
@@ -8695,6 +8699,403 @@ fn tend(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                 5 => lay_front,
                 6 => whet_view,
                 7 => whet_side,
+                _ => wide,
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Work on a harbour quay: one hand coils a rope, another throws a line out to a boat, a
+/// third makes a mooring rope fast round a bollard, and a fourth fends a drifting boat off
+/// with a boat hook. `QUAY_OFF`: the cues off (the same people, boats and ropes, as before this
+/// round); `QUAY_FILM`: frames at 30 fps; `QUAY_ONLY=a,b`: only those stills.
+fn quay(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        BOAT_HULL_AT, BOLLARD_AHEAD, BOLLARD_HEIGHT, BOLLARD_RADIUS, COIL_ROPE, FENDED_AT,
+        MADE_FAST_AT, PUSHED, ROPE_RADIUS,
+    };
+    use engine_anim::quay::{LINE_LANDS_BELOW, ROPE_TO, THROW_REACH};
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("QUAY_OFF").is_ok();
+    let film = std::env::var("QUAY_FILM").is_ok();
+    let only = std::env::var("QUAY_ONLY").ok();
+    let mut s = stage(width, height);
+    let people = merry_people(models);
+    // The quay's top this high over the water; its edge along x at z = 0, the water out on -z.
+    let q = 0.8f64;
+    let deck = q - LINE_LANDS_BELOW as f64 - 0.05;
+    let wt = Transform::from_xyz(0.0, 0.004, -20.0);
+    s.app.world.spawn((
+        wt,
+        GlobalTransform::from(wt),
+        MeshRenderer::new(
+            Shape::Plane {
+                size: [80.0, 40.0],
+                subdivisions: 1,
+            },
+            StandardMaterial::hex(0x2a454c).with_roughness(0.1),
+        ),
+    ));
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[(
+            [40.0, q as f32, 14.0],
+            DVec3::new(0.0, q * 0.5, 7.0),
+            0x7d786d,
+        )],
+    );
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            // The wet stone of the face, weed at the waterline, the edge's coping.
+            (
+                [40.0, q as f32 - 0.1, 0.02],
+                DVec3::new(0.0, (q - 0.1) * 0.5, -0.005),
+                0x4e4b44,
+            ),
+            ([40.0, 0.14, 0.03], DVec3::new(0.0, 0.07, -0.01), 0x3b4a2c),
+            (
+                [40.0, 0.03, 0.42],
+                DVec3::new(0.0, q + 0.012, 0.2),
+                0x8d887c,
+            ),
+            // A warehouse front behind, crates and a barrel or two along it.
+            ([40.0, 4.5, 0.5], DVec3::new(0.0, q + 2.25, 8.5), 0xa9977a),
+            ([0.7, 0.6, 0.7], DVec3::new(-3.4, q + 0.3, 4.6), 0x7a5a3a),
+            ([0.6, 0.5, 0.6], DVec3::new(-3.3, q + 0.85, 4.65), 0x6e5034),
+            ([0.8, 0.7, 0.8], DVec3::new(3.6, q + 0.35, 5.2), 0x7a5a3a),
+        ],
+    );
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(1700 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let piece = |s: &mut Stage, shape: Shape, colour: u32, t: Transform| {
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, StandardMaterial::hex(colour).with_roughness(0.9)),
+            ))
+            .id()
+    };
+    // A rope lying from `a` to `b` (a unit cylinder stretched between).
+    let rope = |s: &mut Stage, a: DVec3, b: DVec3| {
+        let d = b - a;
+        let len = d.length().max(0.01);
+        let t = Transform::from_translation((a + b) * 0.5)
+            .with_rotation(Quat::from_rotation_arc(Vec3::Y, (d / len).as_vec3()))
+            .with_scale(Vec3::new(1.0, len as f32, 1.0));
+        piece(
+            s,
+            Shape::Cylinder {
+                radius: ROPE_RADIUS,
+                height: 1.0,
+                segments: 6,
+            },
+            0xb59a6a,
+            t,
+        );
+    };
+    let coil_at = DVec3::new(-5.0, q, 2.2);
+    let throw_at = DVec3::new(-2.2, q, 0.45);
+    let fast_at = DVec3::new(1.0, q, 1.0);
+    let fend_at = DVec3::new(6.8, q, 0.4);
+    let coiler = spawn(&mut s, 3, coil_at, 0.0);
+    let thrower = spawn(&mut s, 1, throw_at, 0.0);
+    let fastener = spawn(&mut s, 0, fast_at, 0.0);
+    let fender = spawn(&mut s, 6, fend_at, 0.0);
+    // The coiler's rope snaking off along the quay from where it reaches the ground.
+    let mut prev = coil_at + ROPE_TO.as_dvec3();
+    for (i, step) in [
+        DVec3::new(-0.35, 0.0, -0.3),
+        DVec3::new(-0.45, 0.0, 0.1),
+        DVec3::new(-0.3, 0.0, 0.4),
+        DVec3::new(0.1, 0.0, 0.45),
+        DVec3::new(-0.2, 0.0, 0.5),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let next = prev + step * (1.0 + 0.1 * i as f64);
+        rope(&mut s, prev, next);
+        prev = next;
+    }
+    // The boat the line is thrown to, out along x, its deck where the line lands.
+    let boat_a = throw_at + DVec3::new(0.15, -q, -(THROW_REACH as f64));
+    rowboat(&mut s, boat_a, std::f32::consts::FRAC_PI_2, deck);
+    // The bollard, and a boat moored to it by a rope from its bow.
+    let bollard = fast_at + DVec3::new(0.0, 0.0, -(BOLLARD_AHEAD as f64));
+    let iron = 0x2e2c2a;
+    piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: BOLLARD_RADIUS,
+            height: BOLLARD_HEIGHT,
+            segments: 16,
+        },
+        iron,
+        Transform::from_translation(bollard + DVec3::Y * (BOLLARD_HEIGHT as f64 * 0.5)),
+    );
+    piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: BOLLARD_RADIUS + 0.035,
+            height: 0.06,
+            segments: 16,
+        },
+        iron,
+        Transform::from_translation(bollard + DVec3::Y * (BOLLARD_HEIGHT as f64 + 0.03)),
+    );
+    let boat_b = DVec3::new(2.75, 0.0, -1.35);
+    rowboat(&mut s, boat_b, std::f32::consts::FRAC_PI_2, 0.15);
+    let bow = boat_b + DVec3::new(-1.6, 0.42, 0.0);
+    let on_post = bollard + DVec3::new(0.0, 0.36, -BOLLARD_RADIUS as f64);
+    let mid = on_post.lerp(bow, 0.5) - DVec3::Y * 0.12;
+    rope(&mut s, on_post, mid);
+    rope(&mut s, mid, bow);
+    // The boat being fended off: its own boards and sides, moved as it is pushed.
+    let boat_c = DVec3::new(
+        fend_at.x - BOAT_HULL_AT.x as f64,
+        0.0,
+        fend_at.z + BOAT_HULL_AT.z as f64 - 0.7,
+    );
+    let (len, wid, gun) = (3.4f32, 1.4f32, 0.45f32);
+    let mut drifting = vec![];
+    for (size, c, colour) in [
+        ([len, 0.1, wid], DVec3::new(0.0, 0.1, 0.0), 0x6e5034),
+        (
+            [len, gun, 0.05],
+            DVec3::new(0.0, gun as f64 * 0.5, wid as f64 * 0.5),
+            0x4a5a6a,
+        ),
+        (
+            [len, gun, 0.05],
+            DVec3::new(0.0, gun as f64 * 0.5, -wid as f64 * 0.5),
+            0x4a5a6a,
+        ),
+        (
+            [0.05, gun, wid],
+            DVec3::new(len as f64 * 0.5, gun as f64 * 0.5, 0.0),
+            0x4a5a6a,
+        ),
+        (
+            [0.05, gun, wid],
+            DVec3::new(-len as f64 * 0.5, gun as f64 * 0.5, 0.0),
+            0x4a5a6a,
+        ),
+        ([0.26, 0.05, wid], DVec3::new(0.0, 0.42, 0.0), 0x7a5a3a),
+    ] {
+        let at = boat_c + c;
+        let e = piece(
+            &mut s,
+            Shape::Cuboid { size },
+            colour,
+            Transform::from_translation(at),
+        );
+        drifting.push((e, at));
+    }
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let throws = [1.0, 6.4];
+    let fasts = [1.5];
+    let fends = [2.0, 6.6];
+    let last = 10.5;
+    // How far out the fended boat has been pushed at `t`: driven out with the hook, drifting
+    // on, and the swell bringing it back in before the next push.
+    let pushed = |t: f64| -> f64 {
+        let mut out = 0.0;
+        for &f in &fends {
+            let a = f + 0.95;
+            let b = f + FENDED_AT as f64;
+            let d = PUSHED.length() as f64;
+            out += if t < a {
+                0.0
+            } else if t < b {
+                d * (t - a) / (b - a)
+            } else if t < b + 1.4 {
+                d + 0.25 * (t - b) / 1.4
+            } else if t < b + 3.6 {
+                (d + 0.25) * (1.0 - (t - b - 1.4) / 2.2)
+            } else {
+                0.0
+            };
+        }
+        out
+    };
+    let front = |p: DVec3, side: f64| {
+        (
+            p + DVec3::new(1.4 * side, 1.35, -2.5),
+            p + DVec3::new(0.0, 0.85, -0.3),
+        )
+    };
+    let side_on = |p: DVec3, side: f64| {
+        (
+            p + DVec3::new(2.4 * side, 1.2, -0.7),
+            p + DVec3::new(0.0, 0.75, -0.45),
+        )
+    };
+    let low_front = |p: DVec3, side: f64| {
+        (
+            p + DVec3::new(1.2 * side, 0.85, -1.9),
+            p + DVec3::new(0.0, 0.45, -0.45),
+        )
+    };
+    // Over the thrower's right shoulder out to the boat.
+    let throw_wide = (
+        throw_at + DVec3::new(1.6, 2.3, 2.6),
+        throw_at + DVec3::new(-0.2, 0.4, -2.6),
+    );
+    // Over the fender's left shoulder down to the boat, and from its open side.
+    let fend_wide = (
+        fend_at + DVec3::new(-2.0, 2.0, 1.7),
+        fend_at + DVec3::new(0.2, -0.2, -1.2),
+    );
+    let fend_side = (
+        fend_at + DVec3::new(2.6, 1.4, -2.2),
+        fend_at + DVec3::new(-0.1, 0.5, -0.6),
+    );
+    let fast_side = (
+        fast_at + DVec3::new(1.6, 0.9, -1.4),
+        fast_at + DVec3::new(0.0, 0.42, -0.4),
+    );
+    let wide = (DVec3::new(0.9, 5.4, -12.5), DVec3::new(0.9, 0.6, 1.0));
+    // (name, time, view: 0 coiler front, 1 coiler side, 2 thrower front, 3 thrower side,
+    // 4 the throw wide, 5 bollard low front, 6 bollard side, 7 fender front, 8 fender side,
+    // 9 the fend wide, 10 wide)
+    let stills: Vec<(&str, f64, u8)> = vec![
+        ("coil_a", 3.0, 0),
+        ("coil_b", 3.5, 0),
+        ("coil_c", 4.0, 0),
+        ("coil_d", 4.5, 0),
+        ("coil_side", 3.8, 1),
+        ("throw_take", throws[0] + 0.55, 2),
+        ("throw_back", throws[0] + 1.0, 2),
+        ("throw_back_side", throws[0] + 1.0, 3),
+        ("throw_release", throws[0] + 1.4, 2),
+        ("throw_fly", throws[0] + 1.75, 4),
+        ("throw_lies", throws[0] + 3.4, 4),
+        ("fast_wrap", fasts[0] + 1.6, 5),
+        ("fast_wrap_side", fasts[0] + 1.6, 6),
+        ("fast_hitch", fasts[0] + 2.95, 5),
+        ("fast_pull", fasts[0] + MADE_FAST_AT as f64, 5),
+        ("fast_done", fasts[0] + 4.6, 6),
+        ("fend_ready", fends[0] + 0.5, 7),
+        ("fend_set", fends[0] + 0.95, 9),
+        ("fend_push", fends[0] + 1.45, 9),
+        ("fend_push_side", fends[0] + 1.45, 8),
+        ("fend_set_side", fends[0] + 0.95, 8),
+        ("fend_front", fends[0] + 1.45, 7),
+        ("quay", 3.4, 10),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        // The turns go on the bollard as the rope is made fast (the game's), cues or not.
+        if now(fasts[0] + MADE_FAST_AT as f64) {
+            for (k, (y, tilt)) in [(0.34, 0.22), (0.4, -0.22), (0.46, 0.12)]
+                .into_iter()
+                .enumerate()
+            {
+                piece(
+                    &mut s,
+                    Shape::Torus {
+                        radius: BOLLARD_RADIUS + 0.008,
+                        tube: ROPE_RADIUS,
+                        segments: 20,
+                    },
+                    [0xb59a6a, 0xa98e5f, 0xb59a6a][k],
+                    Transform::from_translation(bollard + DVec3::Y * y)
+                        .with_rotation(Quat::from_rotation_x(tilt)),
+                );
+            }
+        }
+        if !off {
+            if now(0.3) {
+                let mut p = s.app.world.get_mut::<AnimationParams>(coiler).unwrap();
+                p.set(COIL_ROPE, 1.0);
+            }
+            for &at in &throws {
+                if now(at) {
+                    trigger(&mut s, thrower, "throw_line");
+                }
+            }
+            for &at in &fasts {
+                if now(at) {
+                    trigger(&mut s, fastener, "make_fast");
+                }
+            }
+            for &at in &fends {
+                if now(at) {
+                    trigger(&mut s, fender, "fend_off");
+                }
+            }
+            let out = pushed(t);
+            for &(e, at) in &drifting {
+                let mut tr = s.app.world.get_mut::<Transform>(e).unwrap();
+                tr.translation = at - DVec3::Z * out;
+            }
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                s.shoot(
+                    &out.join(format!("quay_{:03}.png", f / 2)),
+                    DVec3::new(0.9, 5.0, -11.8),
+                    DVec3::new(0.9, 0.6, 1.0),
+                );
+            }
+            continue;
+        }
+        for &(name, at, view) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match view {
+                0 => front(coil_at, 1.0),
+                1 => side_on(coil_at, -1.0),
+                2 => front(throw_at, 1.0),
+                3 => side_on(throw_at, 1.0),
+                4 => throw_wide,
+                5 => low_front(fast_at, -1.0),
+                6 => fast_side,
+                7 => front(fend_at, -1.0),
+                8 => fend_side,
+                9 => fend_wide,
                 _ => wide,
             };
             if !warmed {

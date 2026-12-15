@@ -794,6 +794,17 @@ compresses and stretches.
   the stone along its edge with `whet_stroke` events, then a look along it; we draw the
   blade and the stone). `generated_shots tend <rocketbox dir>` is a healer's yard
   (`TEND_OFF`, `TEND_ONLY`, `TEND_FILM`).
+- **Work on the quay (`quay.rs`, `build/humanoid/quay.rs`).** The param `coil_rope` eases
+  `coiling` (upper body: the coil hangs from the left fist, the right hand draws the rope back
+  an arm's length and lays each loop on it). Triggers: `throw_line` (half the coil into the
+  right hand, swung back low and heaved out underarm, event `line_thrown`; the line flies
+  `THROW_REACH` ahead, or the game's `throw_reach` m, lands `LINE_LANDS_BELOW` under the feet
+  and lies there from the left fist until a `make_fast`), `make_fast` (a squat at a bollard
+  `BOLLARD_AHEAD` ahead, the rope passed round it in turns, a hitch, two pulls back, event
+  `made_fast`) and `fend_off` (a boat hook in both fists set on a hull at `BOAT_HULL_AT`, one
+  long leaning push, event `fended`). We draw the coil, the line and the hook.
+  `generated_shots quay <rocketbox dir>` is a harbour quay (`QUAY_OFF`, `QUAY_ONLY`,
+  `QUAY_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

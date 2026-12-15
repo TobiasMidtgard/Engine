@@ -45,6 +45,7 @@ mod limewash;
 mod market;
 mod merry;
 mod nip;
+mod quay;
 mod ride;
 mod rites;
 mod shop;
@@ -135,6 +136,12 @@ pub use merry::{
 pub use nip::{
     BELT_PURSE, CAUGHT_HANDS_UP, CUT_CLIPS, CUT_SECS, HANDS_RAISED, KNIFE_OUT, PAT_PURSE_CLIP,
     PAT_SECS, PICK_SIDE, PURSE_AT, PURSE_CUT, PURSE_TUCKED,
+};
+pub use quay::{
+    BOAT_HULL_AT, BOLLARD_AHEAD, BOLLARD_HEIGHT, BOLLARD_RADIUS, COIL_AT, COIL_CLIP, COIL_LOOPS,
+    COIL_RADIUS, COIL_ROPE, COIL_SECS, COIL_SPLIT_AT, COIL_THUMB, COILING, FEND_OFF_CLIP,
+    FEND_OFF_SECS, FENDED_AT, HOOK_BUTT, HOOK_LENGTH, LINE_THROWN_AT, MADE_FAST_AT, MAKE_FAST_CLIP,
+    MAKE_FAST_SECS, PUSHED, ROPE_RADIUS, THROW_LINE_CLIP, THROW_LINE_SECS,
 };
 pub use ride::{
     DISMOUNT_CLIP, DISMOUNT_SECS, MOUNT_CLIP, MOUNT_DROP, MOUNT_SECS, MOUNT_SIDE, REINS, RIDE,
@@ -4573,6 +4580,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(limewash::clips(s))
     .chain(hunt::clips(s))
     .chain(tend::clips(s))
+    .chain(quay::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -4953,6 +4961,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     // Limewashing a house front: the long brush, and the bucket carried on the right.
     let leaning = limewash::layers(leaning);
     let leaning = hunt::layers(leaning);
+    // Coiling a rope on the quay, over whatever the legs do.
+    let leaning = quay::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);
