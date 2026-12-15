@@ -246,3 +246,137 @@ fn boats_fish_well_apart() {
         }
     }
 }
+
+#[test]
+fn home_with_the_catch_the_fisher_sells_it_at_the_landing_guts_for_the_gulls_and_hangs_the_net() {
+    use engine_npc::catch::Catch;
+    use engine_npc::street::{Piece, PieceKind, PlanPiece, Street};
+    use engine_npc::wildlife::{Animal, Herd, Species};
+    let (mut app, crew) = quay(1, 4.9);
+    let (fisher, boat) = crew[0];
+    // Four households up the street behind the quay, at home and about their doors.
+    for k in 0..4 {
+        let at = DVec3::new(-6.0 + k as f64 * 4.0, 0.0, -10.0);
+        app.world.spawn((
+            Transform::from_translation(at),
+            Resident::new(
+                format!("npc.neighbour{k}"),
+                Schedule {
+                    blocks: vec![Block::new(0.0, 24.0, Activity::Wander)],
+                    week: 7,
+                },
+            )
+            .home(format!("house{k}")),
+            AnimationParams::default(),
+        ));
+    }
+    app.world.resource_mut::<Catch>().buy_in_100 = Some(100);
+    // A net rack along the quay.
+    app.world.resource_mut::<Street>().add(Piece::new(
+        &PlanPiece {
+            kind: PieceKind::NetRack,
+            at: DVec3::new(9.0, 0.0, 1.0),
+            yaw: 0.0,
+            half: DVec2::new(1.2, 0.15),
+            tall: 1.9,
+        },
+        None,
+    ));
+    // Gulls about the harbour wall.
+    let gulls: Vec<Entity> = (0..4)
+        .map(|k| {
+            app.world
+                .spawn((
+                    Transform::from_translation(DVec3::new(-34.0 + k as f64 * 1.6, 0.0, -18.0)),
+                    Animal {
+                        breed: Some("gull".into()),
+                        scale: 1.9,
+                        ..Animal::new(Species::Bird)
+                    },
+                    Herd(9),
+                ))
+                .id()
+        })
+        .collect();
+    // Out, fishing, and home.
+    let mut home = false;
+    for _ in 0..900 {
+        seconds(&mut app, 1.0);
+        if !told(&app, "catch_landed").is_empty() {
+            home = true;
+            break;
+        }
+    }
+    assert!(home, "the boat came home");
+    let caught = app.world.resource::<Boats>().catch(boat);
+    let (mut selling, mut knot, mut gutted, mut gull_at_guts) = (false, 0usize, false, f64::MAX);
+    let mut deepest = 0.0f64;
+    for _ in 0..600 {
+        seconds(&mut app, 0.5);
+        let c = app.world.resource::<Catch>();
+        if let Some(s) = c.stall(fisher)
+            && s.selling()
+        {
+            selling = true;
+            assert!(
+                flat(pos(&app, fisher), s.stand()) < 1.3,
+                "behind the board at the landing"
+            );
+            let an = app.world.get::<AnimationParams>(fisher).unwrap();
+            gutted |= an.get("chop") == 1.0;
+            knot = knot.max(
+                c.buyers
+                    .iter()
+                    .filter(|b| {
+                        b.of == fisher
+                            && !matches!(b.stage, engine_npc::catch::BuyStage::Back { .. })
+                            && flat(pos(&app, b.who), b.place) < 1.0
+                    })
+                    .count(),
+            );
+            for x in c.stalls.iter().filter_map(|s| s.scrap.map(|x| x.0)) {
+                for &g in &gulls {
+                    gull_at_guts = gull_at_guts.min(flat(pos(&app, g), x));
+                }
+            }
+        }
+        let folk: Vec<Entity> = app
+            .world
+            .query::<(Entity, &Resident)>()
+            .iter(&app.world)
+            .map(|x| x.0)
+            .collect();
+        for e in folk {
+            if !app.world.resource::<Boats>().busy(e) {
+                deepest = deepest.max(depth(pos(&app, e)));
+            }
+        }
+        if !told(&app, "net_hung").is_empty() && selling {
+            break;
+        }
+    }
+    let sold: f64 = told(&app, "buy")
+        .iter()
+        .filter(|e| e.item == "fish")
+        .map(|e| e.amount)
+        .sum();
+    eprintln!("caught {caught}, sold {sold}, knot {knot}, gutted {gutted}, gull {gull_at_guts:.1}");
+    if caught > 0 {
+        assert!(selling, "the catch laid out at the landing");
+        assert!(!told(&app, "fish_sale").is_empty(), "cried");
+        assert!(sold >= 1.0, "the neighbours came down and bought");
+        assert!(knot >= 1, "stood before the board");
+        assert!(gutted, "gutted at the board between buyers");
+        assert!(
+            gull_at_guts < 6.0,
+            "a gull came down to the guts: {gull_at_guts:.1}"
+        );
+    }
+    assert!(
+        !told(&app, "net_hung").is_empty(),
+        "the net hung on the rack"
+    );
+    let c = app.world.resource::<Catch>();
+    assert_eq!(c.nets.len(), 1);
+    assert!(deepest < 0.3, "nobody in the water: {deepest:.2}");
+}

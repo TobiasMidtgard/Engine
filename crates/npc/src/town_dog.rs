@@ -52,6 +52,9 @@ pub struct TownCues {
     pub hues: Vec<(Entity, DVec3, bool)>,
     /// Places out of doors to amble to (corners, lamps, doorsteps, the pitches).
     pub haunts: Vec<DVec3>,
+    /// Guts thrown down at a landing this while ([`crate::catch`]): the gulls come down to
+    /// them.
+    pub scraps: Vec<DVec3>,
     /// One in this many hundred begged from gives (tests and films; [`GIVE_IN_100`] if not).
     pub give_in_100: Option<f64>,
 }

@@ -231,6 +231,8 @@ pub enum BarkLine {
     PassingBy,
     /// Round a brazier on a cold day: "Bitter out, isn't it?"
     Bitter,
+    /// A fisher at the landing crying the catch: "Fresh fish! Fresh off the boat!"
+    FreshFish,
 }
 
 impl BarkLine {
@@ -339,6 +341,7 @@ impl BarkLine {
             BarkLine::OldDays => "old_days",
             BarkLine::PassingBy => "passing_by",
             BarkLine::Bitter => "bitter",
+            BarkLine::FreshFish => "fresh_fish",
         }
     }
 }
@@ -791,6 +794,12 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "Winters were colder then. Proper cold.",
             "There used to be a fine old oak where the well is.",
             "Nobody mends a net like old Hartley did.",
+        ],
+        FreshFish => &[
+            "Fresh fish! Fresh off the boat!",
+            "Herring! Still kicking, these!",
+            "Fish, fresh fish! Come and get them!",
+            "Caught this morning! Who'll have fish?",
         ],
         Bitter => &[
             "Bitter out, isn't it?",

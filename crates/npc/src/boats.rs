@@ -13,8 +13,9 @@
 //! turns to the side and fishes (param `fish`): now and then a bite is reeled in (trigger
 //! `reel`), one in [`LANDS_ONE_IN`] landed. After one and a half to three hours, before the
 //! working day ends, at rain or towards dusk, the fisher rows back, moors, and steps ashore
-//! with the catch (story event "boat", place "in", amount the fish) and goes to the bench.
-//! Once a day.
+//! with the catch (story event "boat", place "in", amount the fish): it sells the catch off a
+//! board at the landing and hangs its net on a rack ([`crate::catch`]), then goes back to the
+//! bench. Once a day.
 //!
 //! The boat's place is worked out here, on the residents' step, and put on its transform by
 //! the fallback mover with the ferries' punts ([`crate::ferry::place_rafts`]).
@@ -263,6 +264,14 @@ impl Boats {
     /// Where it is fishing (or went to fish) today.
     pub fn ground(&self, boat: Entity) -> Option<DVec3> {
         self.runs.iter().find(|r| r.boat == boat)?.ground
+    }
+
+    /// Where a boat's fisher steps ashore, and where the boat lies moored.
+    pub fn berth(&self, boat: Entity) -> Option<(DVec3, DVec3)> {
+        self.runs
+            .iter()
+            .find(|r| r.boat == boat)
+            .map(|r| (r.cfg.landing, r.cfg.mooring))
     }
 
     /// The fish caught this trip (or the last).

@@ -316,6 +316,10 @@ pub const CARRION_FEED_S: (f32, f32) = (90.0, 120.0);
 /// [`CARRION_GUARD_M`]).
 pub const CARRION_WAIT_M: f64 = 7.0;
 pub const CARRION_GUARD_M: f64 = 4.5;
+/// A gull down to the guts at a landing lets the folk there come this near (m) before it
+/// minds them; guts thrown within this of the last are the same place (m).
+pub const SCRAP_ROOM_M: f32 = 2.0;
+pub const SCRAP_SAME_M: f64 = 4.5;
 /// A flock mobs a fox, a wolf or an eagle within this (m) of one of it, for this long (s: least,
 /// plus up to), then leaves it be this long (s).
 pub const MOB_M: f64 = 35.0;

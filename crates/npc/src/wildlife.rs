@@ -1283,6 +1283,10 @@ pub struct BirdFlight {
     pub carcass: Option<Entity>,
     pub fed_from: f64,
     pub home_before: Option<DVec3>,
+    /// Guts thrown down at a landing it is down to, or circling ([`crate::catch`]): it feeds
+    /// there as at carrion, and lets the people at the board come within
+    /// [`crate::birds::SCRAP_ROOM_M`].
+    pub scrap: Option<DVec3>,
     /// What it is mobbing, since when.
     pub mob: Option<(Entity, f64)>,
     /// When it next looks about for carrion or something to mob, and next calls mobbing.
@@ -2230,6 +2234,14 @@ pub(crate) fn animal_think(
                 {
                     continue;
                 }
+                // A gull down to the guts at a landing is bold with the folk there.
+                if species == Species::Bird
+                    && other.is_none()
+                    && bird.as_ref().is_some_and(|b| b.scrap.is_some())
+                    && d > crate::birds::SCRAP_ROOM_M
+                {
+                    continue;
+                }
                 let mut f = match p.mode {
                     LocomotionMode::Crouch => 0.4,
                     LocomotionMode::Idle => 0.75,
@@ -2368,8 +2380,10 @@ pub(crate) fn animal_think(
                 mind.threat_pos = Some(from);
                 mind.escape = None;
             }
-            // Noise: loud and close = run; otherwise look.
-            if let Some((at, level)) = mind.heard.take() {
+            // Noise: loud and close = run; otherwise look. (A gull at the guts by a landing
+            // pays the folk's talk and cries no mind.)
+            let bold = species == Species::Bird && bird.as_ref().is_some_and(|b| b.scrap.is_some());
+            if let Some((at, level)) = mind.heard.take().filter(|h| !bold || h.1 > 1.0) {
                 let dg = if level > 1.0 { 1.2 } else { level * 0.9 };
                 if dg > danger {
                     danger = dg;
@@ -7472,18 +7486,33 @@ fn fly(
         )
     });
     // Carrion it is down to, and what it mobs, kept while they last.
-    let carcass_at = b
+    let carrion_at = b
         .carcass
         .and_then(|c| snaps.get(&c))
         .filter(|s| s.dead && s.age < crate::birds::CARRION_GONE_S)
         .map(|s| s.pos);
+    // Guts thrown down at a landing, while they are thrown there (the nearest, as the fisher
+    // throws them to one side or the other).
+    let scraps: &[DVec3] = w.town.as_deref().map_or(&[], |c| c.scraps.as_slice());
+    let scrap_at = b.scrap.and_then(|was| {
+        scraps
+            .iter()
+            .copied()
+            .filter(|x| flat(*x - was).length() < crate::birds::SCRAP_SAME_M as f32)
+            .min_by(|a, c| flat(*a - was).length().total_cmp(&flat(*c - was).length()))
+    });
+    if scrap_at.is_some() {
+        b.scrap = scrap_at;
+    }
+    let carcass_at = carrion_at.or(scrap_at);
     let fed = b.fed_from > 0.0
         && now - b.fed_from
             > (crate::birds::CARRION_FEED_S.0 + spread(seed, 32) * crate::birds::CARRION_FEED_S.1)
                 as f64;
-    if b.carcass.is_some() && (carcass_at.is_none() || fed || evening) {
+    if (b.carcass.is_some() || b.scrap.is_some()) && (carcass_at.is_none() || fed || evening) {
         // Had its fill (or it is gone, or time for the roost): off home.
         b.carcass = None;
+        b.scrap = None;
         b.fed_from = 0.0;
         if let Some(h) = b.home_before.take() {
             mind.home = Some(h);
@@ -7507,6 +7536,7 @@ fn fly(
     let free = !evening
         && b.bound.is_none()
         && b.carcass.is_none()
+        && b.scrap.is_none()
         && b.mob.is_none()
         && mind.danger < crate::birds::ALERT_DANGER;
     if scan && free && ways.scavenges {
@@ -7538,6 +7568,18 @@ fn fly(
         }
         if let Some((_, c)) = best {
             b.carcass = Some(c);
+            b.fed_from = 0.0;
+            if mind.state == AnimalState::Perched {
+                mind.contagion_at = Some(now);
+            }
+        } else if let Some(x) = scraps
+            .iter()
+            .copied()
+            .filter(|x| (flat(*x - pos).length() as f64) < reach)
+            .min_by(|a, c| flat(*a - pos).length().total_cmp(&flat(*c - pos).length()))
+        {
+            // Guts thrown down at a landing: in for them.
+            b.scrap = Some(x);
             b.fed_from = 0.0;
             if mind.state == AnimalState::Perched {
                 mind.contagion_at = Some(now);
@@ -7645,7 +7687,7 @@ fn fly(
             }
         }
         // Lifted by its flock going at a fox: with them.
-        if ways.mobs && b.mob.is_none() && b.carcass.is_none() && !b.commute {
+        if ways.mobs && b.mob.is_none() && b.carcass.is_none() && b.scrap.is_none() && !b.commute {
             b.mob = mates
                 .iter()
                 .filter(|&&m| m != me)
@@ -7653,7 +7695,7 @@ fn fly(
                 .map(|t| (t, now));
         }
         // Over carrion, or at a foe: round it, not off somewhere.
-        if b.carcass.is_some() || b.mob.is_some() {
+        if b.carcass.is_some() || b.scrap.is_some() || b.mob.is_some() {
             b.bound = None;
             b.commute = false;
         }
@@ -7839,6 +7881,7 @@ fn fly(
             // feeding on).
             if soars
                 && b.carcass.is_none()
+                && b.scrap.is_none()
                 && now - mind.since > SOAR_SIT_S.0 + spread(seed, 1) as f64 * SOAR_SIT_S.1
             {
                 mind.set(AnimalState::Flying, now);
@@ -8058,6 +8101,16 @@ fn fly(
                         1.8 + 2.5 * spread(seed, 36) as f64
                     };
                     let mut spot = cp + DVec3::new(a.cos() * r, 0.0, a.sin() * r);
+                    // Guts at a landing: down on the bank by them, not on the water.
+                    if b.scrap.is_some() {
+                        for k in 1..6 {
+                            if w.water.sample(spot).is_none_or(|q| q.depth < 0.05) {
+                                break;
+                            }
+                            let a = a + k as f64 * std::f64::consts::TAU / 6.0;
+                            spot = cp + DVec3::new(a.cos() * r, 0.0, a.sin() * r);
+                        }
+                    }
                     spot.y = w.world.surface_height(spot, spot.y + 30.0, 40.0, &w.ground);
                     b.landing = Some(spot);
                 } else if down {
