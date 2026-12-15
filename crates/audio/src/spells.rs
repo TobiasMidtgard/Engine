@@ -101,7 +101,8 @@ impl Family {
             add(Family::Shadow);
         }
         if has(&[
-            "light", "radian", "holy", "life", "heal", "sun", "transfer", "dawn",
+            "light", "radian", "holy", "life", "heal", "sun", "transfer", "dawn", "lumen",
+            "candle", "firefly", "daybreak",
         ]) {
             add(Family::Light);
         }
@@ -1211,6 +1212,8 @@ mod tests {
         );
         assert_eq!(Family::of("portal"), (Family::Arcane, None));
         assert_eq!(Family::of("heal"), (Family::Light, None));
+        // Light alone (magic's light_art: Candle, Firefly, Daybreak) is its own look.
+        assert_eq!(Family::of("lumen"), (Family::Light, None));
     }
 
     #[test]
