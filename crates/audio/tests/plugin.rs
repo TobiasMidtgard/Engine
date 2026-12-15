@@ -7030,3 +7030,78 @@ fn a_smith_forging_is_heard_loop_by_loop_and_a_quench_once() {
     assert_eq!(heard.last().map(String::as_str), Some("smithy.quench"));
     assert_eq!(heard.len(), blows + 1, "{heard:?}");
 }
+
+#[test]
+fn a_snowball_is_heard_thrown_and_bursting_once_and_a_hit_brushed_off() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let thrower = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -6.0),
+        ))
+        .id();
+    let target = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(1.0, 0.0, -1.0),
+        ))
+        .id();
+    app.update();
+    let mut heard: Vec<String> = Vec::new();
+    let mut pieces: Vec<Entity> = Vec::new();
+    for frame in 0..60 {
+        for e in pieces.drain(..) {
+            app.world.despawn(e);
+        }
+        if frame == 2 {
+            app.world.write_message(AnimationTrigger {
+                entity: thrower,
+                name: "snowball".into(),
+            });
+        }
+        // A miss bursting in the snow, drawn afresh for a few frames.
+        if (10..16).contains(&frame) {
+            for k in 0..3 {
+                pieces.push(
+                    app.world
+                        .spawn((
+                            Name::new("snow burst"),
+                            Transform::from_xyz(-2.0 + 0.1 * k as f64, 0.2, -3.0),
+                        ))
+                        .id(),
+                );
+            }
+        }
+        if frame == 30 {
+            app.world.write_message(StoryEvent {
+                kind: "snowball".into(),
+                actor: Some(thrower),
+                target: Some(target),
+                ..Default::default()
+            });
+            app.world.write_message(AnimationTrigger {
+                entity: target,
+                name: "flinch".into(),
+            });
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("snow."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(
+        heard,
+        ["snow.throw", "snow.burst", "snow.hit", "snow.brush"],
+        "{heard:?}"
+    );
+}

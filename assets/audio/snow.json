@@ -1,0 +1,74 @@
+{
+ "files": [
+  {
+   "species": "snow_crunch",
+   "calls": [
+    "snow_crunch"
+   ],
+   "file": "audio/footsteps/snow/nox_sound_613849.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0,
+     "end": 0.59,
+     "rms": 0.01451
+    },
+    {
+     "start": 0.98,
+     "end": 1.47,
+     "rms": 0.01409
+    },
+    {
+     "start": 1.87,
+     "end": 2.23,
+     "rms": 0.02107
+    },
+    {
+     "start": 2.73,
+     "end": 3.19,
+     "rms": 0.01983
+    },
+    {
+     "start": 3.63,
+     "end": 3.99,
+     "rms": 0.01583
+    },
+    {
+     "start": 4.47,
+     "end": 4.89,
+     "rms": 0.0147
+    },
+    {
+     "start": 5.47,
+     "end": 5.9,
+     "rms": 0.01265
+    },
+    {
+     "start": 6.36,
+     "end": 7.0,
+     "rms": 0.01268
+    },
+    {
+     "start": 7.39,
+     "end": 7.8,
+     "rms": 0.01438
+    },
+    {
+     "start": 8.34,
+     "end": 8.88,
+     "rms": 0.01798
+    },
+    {
+     "start": 9.33,
+     "end": 9.75,
+     "rms": 0.01758
+    },
+    {
+     "start": 10.29,
+     "end": 10.79,
+     "rms": 0.01126
+    }
+   ]
+  }
+ ]
+}

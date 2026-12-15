@@ -99,6 +99,7 @@ pub mod sleepers;
 pub mod slowtime;
 pub mod smithy;
 pub mod sneaking;
+pub mod snowday;
 pub mod soaked;
 pub mod speech;
 pub mod spells;
@@ -249,6 +250,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<landing::Landings>()
             .init_resource::<tinker::Tinkering>()
             .init_resource::<smithy::Smithing>()
+            .init_resource::<snowday::SnowDay>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -449,6 +451,7 @@ impl Plugin for AudioPlugin {
                         landing::landing_sounds,
                         tinker::tinker_sounds,
                         smithy::smithy_sounds,
+                        snowday::snowday_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -835,6 +838,9 @@ pub struct AudioSettings {
     /// The smithy and the still room: hammer blows on the anvil, the bellows, a quench's hiss,
     /// the coals stirred, the pestle grinding, a potion poured (`smithy.rs`).
     pub smithy: bool,
+    /// A snow day: snowballs thrown and bursting, a hit brushed off, a snowman's balls rolled,
+    /// packed and lifted on (`snowday.rs`).
+    pub snowday: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -968,6 +974,7 @@ impl Default for AudioSettings {
             landing: true,
             tinkering: true,
             smithy: true,
+            snowday: true,
             pours: true,
             shots: true,
             combat: true,

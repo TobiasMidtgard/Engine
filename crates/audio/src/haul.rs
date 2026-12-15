@@ -383,6 +383,7 @@ pub(crate) fn haul_sounds(
     mut triggers: MessageReader<AnimationTrigger>,
     mut steps: MessageReader<GroundContact>,
     folk: Query<(Entity, &AnimationParams, &GlobalTransform)>,
+    surface: Option<Res<engine_world::SurfaceLayers>>,
     mut state: ResMut<Hauling>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
@@ -418,6 +419,16 @@ pub(crate) fn haul_sounds(
         };
         let at = gt.translation();
         if !running || at.distance(ears) > HAUL_M {
+            continue;
+        }
+        // Nothing held, in lying snow: a snowball lifted onto a snowman (`snowday.rs`).
+        if matches!(t.name.as_str(), "lift_load" | "set_down_load")
+            && Load::of(p).is_none()
+            && !state.carrying.iter().any(|c| c.who == who)
+            && surface
+                .as_ref()
+                .is_some_and(|s| s.sample(at).snow_m >= crate::snowday::SNOW_BALL_M)
+        {
             continue;
         }
         match t.name.as_str() {

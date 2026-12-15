@@ -339,6 +339,7 @@ fn all_files() -> impl Iterator<Item = &'static TakeFile> {
         .chain(crate::outcast::takes().iter())
         .chain(crate::trifles::takes().iter())
         .chain(crate::trifles::moment_takes().iter())
+        .chain(crate::snowday::takes().iter())
         .chain(crate::quay::takes().iter())
         .chain(crate::soaked::takes().iter())
 }
