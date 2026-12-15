@@ -387,7 +387,7 @@ pub(crate) fn near(world: &mut World, at: DVec3, m: f64, but: &[&str]) -> Vec<St
     out.into_iter().map(|x| x.1).collect()
 }
 
-fn market_of(world: &World, id: &str) -> Option<MarketDef> {
+pub(crate) fn market_of(world: &World, id: &str) -> Option<MarketDef> {
     let d = defs(world);
     d.markets
         .iter()

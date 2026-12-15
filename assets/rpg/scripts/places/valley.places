@@ -239,6 +239,23 @@
       { "who": "Garr Holm", "place": "westend.smithy" }
     ]
   },
+  "arms": {
+    "market": "valley", "square": "village.cross", "radius": 22,
+    "watch": "Corran Pike", "reeve": "Aldous Penn", "court": "village.cross", "hold": "halfbell.lockup",
+    "fine_part": 5, "least": 5, "again_days": 7, "pledge": 20, "host_fine": 2, "leave_fee": 3,
+    "view": {
+      "every_days": 28, "offset": 5, "hour": 10, "constable": "Corran Pike", "fine": 2,
+      "households": [
+        { "who": "Ostrow", "of": "the farm", "arms": "a bill, a bow and a sheaf of arrows" },
+        { "who": "Wenna Kell", "of": "the tavern", "arms": "a spear behind the bar, and Tam's bow" },
+        { "who": "Imke Dunmore", "of": "Halfbell", "arms": "a spear, an iron cap and a padded jack", "default": "the jack moth-eaten through at the back" },
+        { "who": "Edda Brand", "of": "the keeper's lodge", "arms": "a longbow, two dozen arrows and a hanger" },
+        { "who": "Garr Holm", "of": "the smithy", "arms": "a mail shirt, an iron cap and a sword of their own make" },
+        { "who": "Orm Saddler", "of": "the saddler's", "arms": "a spear", "default": "the spear's head rusted through" },
+        { "who": "Perrin Dace", "of": "the lake", "arms": "a bow", "default": "a bow with no string, and no arrows" }
+      ]
+    }
+  },
   "strangers": {
     "locals": ["valley_hand"],
     "court": "village.cross",

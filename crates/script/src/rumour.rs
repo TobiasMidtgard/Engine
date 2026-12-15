@@ -953,6 +953,32 @@ fn template(kind: &str) -> (i32, Vec<&'static str>, Vec<&'static str>) {
                 "would leave you a cripple for a look",
             ],
         ),
+        "went_armed" => (
+            -1,
+            vec![
+                "came armed to the market and the watch had it off them, {when}",
+                "goes armed at the market",
+                "{hard}",
+            ],
+            vec![
+                "walks the market with a blade out",
+                "came to the market dressed for a war",
+                "would bring a sword to buy bread",
+            ],
+        ),
+        "wore_stolen" => (
+            -2,
+            vec![
+                "was seen wearing {what}, and it was stolen: its owner knew it on their back, {when}",
+                "wore stolen goods in the open",
+                "{hard}",
+            ],
+            vec![
+                "wears what they steal",
+                "walked past the owner in their own coat",
+                "would steal the shirt off your back and wear it to church",
+            ],
+        ),
         "owes_bot" => (
             -1,
             vec![

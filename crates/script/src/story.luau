@@ -1578,6 +1578,74 @@ local WOUNDS_ASKS: { [string]: { string } } = {
 	wounds_held_me = { "wounds_held_me", "b" },
 }
 
+-- Armed in the market, what folk notice, the view of arms (Round 65, arms.rs). The line in hand
+-- (a bark's own matter): arms_what() the arms it speaks of ("your arming sword"),
+-- arms_ctx_host(); arms_you() how the court names the player, arms_reeve(), arms_watch(),
+-- arms_host() last night's host; arms_armed() going armed now, arms_carried(),
+-- arms_in_market(), arms_market_open(), arms_excused() ("cry", "leave" or ""); the court:
+-- arms_fine(), arms_worth(), arms_second(), arms_absent(), arms_held() (the reeve keeps
+-- something), arms_held_heard(), arms_held_what(), arms_held_fine(), arms_court_day(),
+-- arms_host_fine(), arms_pledge(), arms_leave_fee(), arms_leave_today(), arms_have(),
+-- arms_owed(), arms_redeem_days(), arms_left_any(). A notice: notice_what(), notice_smith(),
+-- notice_healer(), notice_watch(). The view: view_who(), view_of(), view_arms(),
+-- view_default(), view_fine(), view_still(), view_class(), view_needs(), view_defaults(),
+-- view_next_day().
+local ARMS_GLOBAL: { [string]: { string } } = {
+	arms_what = { "arms_what", "t" },
+	arms_ctx_host = { "arms_ctx_host", "t" },
+	arms_you = { "arms_you", "t" },
+	arms_reeve = { "arms_reeve", "t" },
+	arms_watch = { "arms_watch", "t" },
+	arms_host = { "arms_host", "t" },
+	arms_armed = { "arms_armed", "b" },
+	arms_carried = { "arms_carried", "b" },
+	arms_in_market = { "arms_in_market", "b" },
+	arms_market_open = { "arms_market_open", "b" },
+	arms_excused = { "arms_excused", "t" },
+	arms_fine = { "arms_fine", "n" },
+	arms_worth = { "arms_worth", "n" },
+	arms_second = { "arms_second", "b" },
+	arms_absent = { "arms_absent", "b" },
+	arms_held = { "arms_held", "b" },
+	arms_held_heard = { "arms_held_heard", "b" },
+	arms_held_what = { "arms_held_what", "t" },
+	arms_held_fine = { "arms_held_fine", "n" },
+	arms_court_day = { "arms_court_day", "t" },
+	arms_host_fine = { "arms_host_fine", "n" },
+	arms_pledge = { "arms_pledge", "n" },
+	arms_leave_fee = { "arms_leave_fee", "n" },
+	arms_leave_today = { "arms_leave_today", "b" },
+	arms_have = { "arms_have", "n" },
+	arms_owed = { "arms_owed", "n" },
+	arms_redeem_days = { "arms_redeem_days", "n" },
+	arms_left_any = { "arms_left_any", "b" },
+	notice_what = { "notice_what", "t" },
+	notice_smith = { "notice_smith", "t" },
+	notice_healer = { "notice_healer", "t" },
+	notice_watch = { "notice_watch", "t" },
+	view_who = { "view_who", "t" },
+	view_of = { "view_of", "t" },
+	view_arms = { "view_arms", "t" },
+	view_default = { "view_default", "t" },
+	view_fine = { "view_fine", "n" },
+	view_still = { "view_still", "b" },
+	view_class = { "view_class", "t" },
+	view_needs = { "view_needs", "t" },
+	view_defaults = { "view_defaults", "n" },
+	view_next_day = { "view_next_day", "t" },
+}
+
+-- Of the speaker: is_arms_reeve(), is_arms_watch(), is_arms_host() (the player slept under
+-- their roof last night), is_arms_constable(), arms_left_with_me(), arms_left_words().
+local ARMS_ASKS: { [string]: { string } } = {
+	is_arms_reeve = { "is_arms_reeve", "b" },
+	is_arms_watch = { "is_arms_watch", "b" },
+	is_arms_host = { "is_arms_host", "b" },
+	is_arms_constable = { "is_arms_constable", "b" },
+	arms_left_with_me = { "arms_left_with_me", "b" },
+	arms_left_words = { "arms_left_words", "t" },
+}
+
 local function guild_value(v: any, kind: string): any
 	if kind == "t" then
 		return text_of(v)
@@ -1763,6 +1831,14 @@ function Ops:call(name: string, ...: any): any
 		local row = WOUNDS_ASKS[name]
 		local o = rawget(self, "owner")
 		local v = if o ~= nil then story_info("wounds", o, row[1]) else nil
+		return guild_value(v, row[2])
+	elseif ARMS_GLOBAL[name] ~= nil then
+		local row = ARMS_GLOBAL[name]
+		return guild_value(story_info("arms", nil, row[1]), row[2])
+	elseif ARMS_ASKS[name] ~= nil then
+		local row = ARMS_ASKS[name]
+		local o = rawget(self, "owner")
+		local v = if o ~= nil then story_info("arms", o, row[1]) else nil
 		return guild_value(v, row[2])
 	elseif FAIR_ASKS[name] ~= nil then
 		-- Market day (Round 56, fair.rs), of the speaker: is_steward() whether they keep a
@@ -3460,6 +3536,25 @@ local Commands: { [string]: (c: any, ...any) -> any } = {
 	anvil_mend = function(c, what: any): any
 		local item = if what ~= nil then text_of(what) else ""
 		return c:service("story.wounds", { act = "mend", smith = c.owner and c.owner.name, item = item }, false)
+	end,
+	-- Armed in the market (Round 65, arms.rs): `<<arms_leave_with>>` the player's arms left
+	-- with the speaker (their host), `<<arms_take_back>>` taken back from them,
+	-- `<<arms_redeem>>` the court's fine paid and the arms given back, `<<arms_licence>>` the
+	-- reeve's leave to go armed today, `<<arms_pay_owed>>` what the view laid on them paid.
+	arms_leave_with = function(c): any
+		return c:service("story.arms", { act = "leave_with", host = c.owner and c.owner.name }, false)
+	end,
+	arms_take_back = function(c): any
+		return c:service("story.arms", { act = "take_back", host = c.owner and c.owner.name }, false)
+	end,
+	arms_redeem = function(c): any
+		return c:service("story.arms", { act = "redeem" }, false)
+	end,
+	arms_licence = function(c): any
+		return c:service("story.arms", { act = "licence" }, false)
+	end,
+	arms_pay_owed = function(c): any
+		return c:service("story.arms", { act = "pay_owed" }, false)
 	end,
 	-- Homes (the RPG's G16): `<<buy_home old_paddock>>` buys it (rpg.buy_home; ok() false and
 	-- why() when not).

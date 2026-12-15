@@ -3854,6 +3854,8 @@ pub(crate) fn install(lua: &mlua::Lua) -> mlua::Result<()> {
                     "wounds" => {
                         crate::wounds::info(w, b.as_deref().unwrap_or_default(), ent, &text)
                     }
+                    // Armed in the market, notices, the view of arms (arms.rs).
+                    "arms" => crate::arms::info(w, b.as_deref().unwrap_or_default(), ent, &text),
                     // What someone thinks of the player (standing.rs): story_info("regard",
                     // owner or name, "tier").
                     "regard" => {
@@ -3919,6 +3921,7 @@ pub(crate) fn run_story(world: &mut World) {
     crate::bones::step(world);
     crate::sick::step(world);
     crate::wounds::step(world);
+    crate::arms::step(world);
     crate::quest_world::gather(world);
     handle_events(world);
     tick(world, false);

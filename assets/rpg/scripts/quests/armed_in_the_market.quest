@@ -1,0 +1,63 @@
+{
+  "id": "armed_in_the_market",
+  "title": "Armed in the Market",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The Statute of Northampton, 1328: no one, great or small, goes armed in fairs and markets, on pain of losing their armour and prison; London, 1353: every host warns their guests to leave their arms at the inn (research §71). The watch warned the player armed in the market square (arms.rs, Round 65).",
+  "start_on": { "event": "arms_warned" },
+  "repeat": { "after_hours": 24 },
+  "roles": [
+    { "id": "what", "event": "what" }
+  ],
+  "from_game": {
+    "arms_seized": "arms.rs: the watch took the player's arms to the reeve",
+    "arms_put_up": "arms.rs: warned, the player put their arms up or left the square",
+    "arms_kept": "arms.rs: the court kept the arms until the player pays",
+    "arms_handed": "arms.rs: the reeve gave the arms back",
+    "arms_forfeit": "arms.rs: never bought back, sold"
+  },
+  "start": "warned",
+  "stages": [
+    {
+      "id": "warned",
+      "log": "STAND-IN. The watch stopped me at the market cross: no one goes armed in the market. Put up {what}, or leave it where I lodge.",
+      "objectives": [
+        { "text": "Put up my arms, or leave the market", "done_when": "($arms_put_up or 0) > 0" }
+      ],
+      "next": [
+        { "to": "taken", "when": "($arms_seized or \"\") != \"\"" },
+        { "to": "put_up", "when": "($arms_put_up or 0) > 0" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "taken",
+      "log": "STAND-IN. I didn't listen. The watch took {what} to the reeve, and the court sits on it at noon at the market cross.",
+      "objectives": [
+        { "text": "Answer for it at the noon court", "at": "village.cross", "done_when": "($arms_handed or \"\") != \"\" or ($arms_kept or 0) > 0" }
+      ],
+      "next": [
+        { "to": "done", "when": "($arms_handed or \"\") != \"\"" },
+        { "to": "kept", "when": "($arms_kept or 0) > 0" }
+      ],
+      "position": [420, 0]
+    },
+    {
+      "id": "kept",
+      "log": "STAND-IN. The reeve keeps {what} until I pay what the court laid on me. A week, and they're sold.",
+      "objectives": [
+        { "text": "Buy my arms back from the reeve", "done_when": "($arms_handed or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "done", "when": "($arms_handed or \"\") != \"\"" },
+        { "to": "sold", "when": "($arms_forfeit or \"\") != \"\"" }
+      ],
+      "position": [840, 0]
+    },
+    { "id": "put_up", "complete": true, "log": "STAND-IN. I put them up. The watch went back to the cross.", "position": [420, -90] },
+    { "id": "done", "complete": true, "log": "STAND-IN. Paid, and I have them back. Next market day they stay where I lodge.", "position": [1260, 0] },
+    { "id": "sold", "fail": true, "log": "STAND-IN. I never paid, and the reeve sold them for what they'd fetch.", "position": [1260, 90] }
+  ],
+  "rewards": { "xp": 5 },
+  "track": true
+}

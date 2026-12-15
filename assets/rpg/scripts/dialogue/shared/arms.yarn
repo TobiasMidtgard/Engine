@@ -1,0 +1,343 @@
+// Armed in the market, what folk notice, the view of arms (arms.rs, Round 65). No one goes
+// armed in fairs and markets (the Statute of Northampton, 1328): the watch warns once, then
+// takes the arms to the reeve, and the noon court gives them back for a fine, a fifth of their
+// worth (kept unless bought back at full worth the second time in a week). A host must warn
+// their guest to leave their arms at the inn (London, 1353), and is amerced when they didn't.
+// Passers-by remark on what stands out about the player (their own stolen goods, blood, a
+// blade in hand, broken or battered gear, a title, mail, a bandage, a scar, fine work), warmer
+// or colder by regard(). The view of arms (the Assize of Arms, 1181; Winchester, 1285): the
+// constable views each household's arms at the cross, and the player's by their worth.
+// arms_what(), arms_ctx_host(), arms_you(), arms_reeve(), arms_watch(), arms_host(),
+// arms_armed(), arms_carried(), arms_in_market(), arms_market_open(), arms_excused(),
+// arms_fine(), arms_worth(), arms_second(), arms_absent(), arms_held(), arms_held_heard(),
+// arms_held_what(), arms_held_fine(), arms_court_day(), arms_host_fine(), arms_pledge(),
+// arms_leave_fee(), arms_leave_today(), arms_have(), arms_owed(), arms_redeem_days(),
+// arms_left_any(); notice_what(), notice_smith(), notice_healer(), notice_watch(); view_who(),
+// view_of(), view_arms(), view_default(), view_fine(), view_still(), view_class(),
+// view_needs(), view_defaults(), view_next_day(); of the speaker is_arms_reeve(),
+// is_arms_watch(), is_arms_host(), is_arms_constable(), arms_left_with_me(),
+// arms_left_words().
+// STAND-IN LINES.
+#status:stand_in
+
+// ---------------------------------------------------------------------------- the watch
+
+title: ArmsWarn
+---
+<<if arms_ctx_host() != "">>
+    _: You there. No one goes armed in the market. Put up {arms_what()}, or leave it with {arms_ctx_host()}. I'll not say it twice. #line:c1129fad
+<<else>>
+    _: You there. No one goes armed in the market, not on the reeve's peace. Put up {arms_what()}, or leave it where you lodge. I'll not say it twice. #line:8c1bf86f
+<<endif>>
+===
+
+title: ArmsSeize
+---
+=> _: I told you. Hand it here: {arms_what()}. The reeve has it now; ask for it at the noon court. #line:0e079091
+=> _: Warned you, didn't I? Off with it, {arms_what()}. To the reeve, and you to the cross at noon. #line:72326bbb
+===
+
+// ---------------------------------------------------------------------------- the host
+
+title: ArmsHostWarns
+---
+=> _: Market day. Leave {arms_what()} here with me; I'll keep it behind the bar. The watch takes arms off folk at the cross. #line:1e78c9d4
+=> _: You'll want to leave {arms_what()} with me before you go up to the market. No one goes armed there, and I'm the one who has to tell you. #line:280f042b
+===
+
+title: ArmsLeaveWith
+topic: Keep my arms for me.
+when: is_arms_host() and arms_carried() and not arms_left_with_me()
+---
+<<arms_leave_with>>
+<<if ok()>>
+    _: Behind the bar, under my eye. Ask for them when you're back. #line:2393d248
+<<else>>
+    _: {why()} #line:480dd564
+<<endif>>
+===
+
+title: ArmsTakeBack
+topic: I'll have my arms back.
+when: arms_left_with_me()
+---
+<<arms_take_back>>
+<<if ok()>>
+    _: Here: {arms_what()}, as you left it. Not in the market, mind. #line:91d89469
+<<else>>
+    _: {why()} #line:ad1b8c9b
+<<endif>>
+===
+
+// ---------------------------------------------------------------------------- the court
+
+title: ArmsCourt
+---
+_: The watch took {arms_you()} armed in the market, against the peace, with {arms_what()}. Warned once, and took no heed. #line:6ce342b0
+===
+
+title: ArmsHostAsked
+---
+_: {arms_ctx_host()}, you had {arms_you()} under your roof last night. Did you tell them to leave their arms with you? #line:aed7822c
+===
+
+title: ArmsHostSorry
+---
+=> _: I... no. It was early, and they were out the door before I thought of it. #line:f8806c22
+=> _: I meant to. I didn't. #line:ad5ce143
+===
+
+title: ArmsHostAmerced
+---
+_: Then you're in mercy too, {arms_host_fine()} chits. A host tells their guest. That's the law in every market town, and here. #line:84863c45
+===
+
+title: ArmsFined
+---
+_: A fifth of what they're worth, {arms_fine()} chits, and you have them back. Wear them home, not here. #line:1fcd9df5
+===
+
+title: ArmsSecond
+---
+_: Twice in a week. They're the reeve's now, unless you buy them back at their full worth, {arms_fine()} chits. And {arms_pledge()} chits pledge for your peace, or a night in the lockup. #line:219dd701
+===
+
+title: ArmsPledge
+---
+_: The pledge is taken. Keep the peace and you'll hear no more of it. #line:7fc909f5
+===
+
+title: ArmsLockup
+---
+_: No pledge? Then the lockup till morning. {arms_watch()}, take them. #line:5e7df5e2
+===
+
+title: ArmsKept
+---
+_: They stay with me until you can pay. {arms_redeem_days()} days, then they're sold for what they'll fetch. #line:abc5433f
+===
+
+title: ArmsAbsent
+---
+_: And not here to answer for it. The arms stay with me until they come and pay. #line:9fc03872
+===
+
+title: ArmsHanded
+---
+=> _: Paid. Here: {arms_what()}. Next time leave them where you lodge. #line:73e68092
+=> _: That's settled. Take {arms_what()}, and take them out of my market. #line:6b2eca8e
+===
+
+title: ArmsRedeem
+topic: I've come for my arms. ({arms_held_fine()} chits)
+when: is_arms_reeve() and arms_held() and arms_held_heard()
+---
+_: For {arms_held_what()}: {arms_held_fine()} chits, as the court said. #line:07a9748c
+-> Pay it. <<if arms_have() >= arms_held_fine()>> #line:09763105
+    <<arms_redeem>>
+    <<if not ok()>>
+        _: {why()} #line:80a5aae7
+    <<endif>>
+-> Not now. #line:f25f3b37
+    _: They'll keep. For a while. #line:9f5fea11
+===
+
+title: ArmsLicence
+topic: I'd go armed today, with your leave. ({arms_leave_fee()} chits)
+when: is_arms_reeve() and not arms_leave_today()
+---
+_: On whose business? ... Very well. {arms_leave_fee()} chits, and the watch will know your face till midnight. #line:9486554c
+-> Pay it. <<if arms_have() >= arms_leave_fee()>> #line:55831ad8
+    <<arms_licence>>
+    <<if ok()>>
+        _: Done. Keep it sheathed all the same. #line:80c2f2cb
+    <<else>>
+        _: {why()} #line:e8611234
+    <<endif>>
+-> Never mind. #line:f3844209
+    _: Then leave it at your lodging like everyone else. #line:f8416e61
+===
+
+title: ArmsOwed
+topic: I've come to pay what the view laid on me. ({arms_owed()} chits)
+when: is_arms_reeve() and arms_owed() > 0
+---
+<<arms_pay_owed>>
+<<if ok()>>
+    _: Paid, and written in the view's roll. #line:6b6af89d
+<<else>>
+    _: {why()} #line:60775978
+<<endif>>
+===
+
+// ------------------------------------------------------------------- what folk notice
+
+title: NoticeMine
+---
+_: That's my {notice_what()}! On your back, bold as day! Off with it! Watch! Thief! #line:d3951fab
+===
+
+title: NoticeBleeding
+---
+<<if regard() < 0>>
+    => _: You're dripping on my step. Take it somewhere else. #line:0ed025d6
+<<else>>
+    => _: You're bleeding, did you know? Your {notice_what()}. Go and see {notice_healer()} before you fall over. #line:b4cca35d
+    => _: Gods, your {notice_what()}. That wants binding. {notice_healer()}'s at the West End. #line:16b892f3
+<<endif>>
+===
+
+title: NoticeBlade
+---
+<<if regard() >= 2>>
+    => _: Expecting trouble? Put that {notice_what()} up, friend; there's children about. #line:876172b4
+<<elseif regard() < 0>>
+    => _: Waving a {notice_what()} about. That's what you are, then. #line:9ea81b0e
+<<else>>
+    => _: Put that {notice_what()} away. You'll have someone's eye out. #line:402a5b84
+    => _: What's the {notice_what()} for? We don't go about with blades out here. #line:da02c604
+<<endif>>
+===
+
+title: NoticeBroken
+---
+=> _: Your {notice_what()}'s broken through. {notice_smith()} could mend that. #line:3ab2cf68
+=> _: That {notice_what()} won't stop a fist, the state of it. #line:3e95e3d5
+===
+
+title: NoticeBattered
+---
+<<if regard() >= 2>>
+    => _: Your {notice_what()}'s taken some knocks. {notice_smith()} will see you right. #line:50ab8938
+<<else>>
+    => _: Seen some use, that {notice_what()}. #line:aec0e82b
+    => _: Battered {notice_what()}. Been in the wars? #line:cde13191
+<<endif>>
+===
+
+title: NoticeTitle
+---
+<<if regard() >= 2>>
+    => _: You're the one they call {notice_what()}! I'll tell them at home I saw you. #line:0337e740
+<<elseif regard() < 0>>
+    => _: {notice_what()}. Is that what they call you? I've other names. #line:3c2ac7d5
+<<else>>
+    => _: {notice_what()}, is it? I've heard that said. #line:c36bdf1a
+<<endif>>
+===
+
+title: NoticeArmour
+---
+<<if regard() >= 2>>
+    => _: That's a fine {notice_what()}. Makes a body feel safer, seeing it. #line:af93f266
+<<elseif regard() < 0>>
+    => _: Off to a war in that {notice_what()}? Or just come to frighten us? #line:a1536eb3
+<<else>>
+    => _: That's a deal of iron for a market day. #line:48ff190a
+    => _: A {notice_what()}, here? Who are you expecting? #line:fd0b573a
+<<endif>>
+===
+
+title: NoticeBound
+---
+=> _: What happened to your {notice_what()}? #line:4467e413
+=> _: That binding on your {notice_what()}. Fall off something? #line:5fb9f77e
+===
+
+title: NoticeScar
+---
+<<if regard() < 0>>
+    => _: Someone marked you once. Not hard enough. #line:1c447992
+<<else>>
+    => _: That's a nasty mark on your {notice_what()}. There's a story there. #line:02e08300
+<<endif>>
+===
+
+title: NoticeFine
+---
+<<if regard() < 0>>
+    => _: Fine {notice_what()}. Wonder whose that was. #line:f4619508
+<<else>>
+    => _: That {notice_what()}'s good work. Where'd you come by it? #line:ccfcf456
+    => _: Look at that {notice_what()}. Not from round here. #line:08347415
+<<endif>>
+===
+
+// ---------------------------------------------------------------------------- the view
+
+title: ViewCalls
+---
+_: The view of arms! Every household to the cross, with what you keep. In the king's peace and the reeve's! #line:46288a2f
+===
+
+title: ViewCall
+---
+_: {view_who()}, for {view_of()}. #line:cb93e36e
+===
+
+title: ViewShows
+---
+_: {view_arms()}. #line:5f3c276c
+===
+
+title: ViewInOrder
+---
+=> _: In order. #line:815a47aa
+=> _: Good. Next. #line:1d10e0b1
+===
+
+title: ViewDefault
+---
+<<if view_still()>>
+    _: Still {view_default()}. That was so at the last view. A default, twice over. #line:15e73ca6
+<<else>>
+    _: And {view_default()}. That's a default. Mended by the next view. #line:2245b98e
+<<endif>>
+===
+
+title: ViewAmerced
+---
+_: {view_fine()} chits, {view_who()}. #line:fd0e6170
+===
+
+title: ViewYou
+---
+_: Next, {view_who()}. By your worth you keep {view_needs()}. Show me. #line:4242351f
+===
+
+title: ViewYouInOrder
+---
+_: {view_arms()}. In order. #line:53c609cd
+===
+
+title: ViewYouDefault
+---
+<<if view_arms() != "">>
+    _: {view_arms()}: in order. #line:92a7206d
+<<endif>>
+<<if view_still()>>
+    _: But still {view_default()}. That was so at the last view: a default, twice over. #line:b6924e2f
+<<else>>
+    _: But {view_default()}: that's a default. Have it seen to by the next view. #line:2c990c07
+<<endif>>
+===
+
+title: ViewYouAbsent
+---
+_: Not at the view: {view_who()}. A default. #line:f3611b14
+===
+
+title: ViewYouPaid
+---
+_: {view_fine()} chits to the court. Paid. #line:927a0612
+===
+
+title: ViewYouOwe
+---
+_: {view_fine()} chits to the court. Come and pay it. #line:3563650b
+===
+
+title: ViewDone
+---
+_: That's the view. Home, all of you. Next one in four weeks. #line:57a3276e
+===

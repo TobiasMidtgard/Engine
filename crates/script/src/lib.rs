@@ -338,6 +338,7 @@ pub mod access;
 #[cfg(feature = "analysis")]
 pub mod analysis;
 mod api;
+pub mod arms;
 mod bind;
 pub mod board;
 pub mod bones;
@@ -750,6 +751,7 @@ impl Plugin for ScriptPlugin {
         bones::register(app);
         sick::register(app);
         wounds::register(app);
+        arms::register(app);
         standing::register(app);
     }
 }

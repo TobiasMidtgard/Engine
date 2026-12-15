@@ -1,0 +1,33 @@
+{
+  "id": "the_hand_having_thief",
+  "title": "The Hand-Having Thief",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The old law's hand-having thief, taken with the goods on them: the owner who knows their own may take it back and raise the cry (research §65, §71). Someone knew their own stolen goods on the player's back (arms.rs, Round 65).",
+  "start_on": { "event": "arms_stolen_seen" },
+  "repeat": { "after_hours": 24 },
+  "roles": [
+    { "id": "owner", "event": "actor" },
+    { "id": "what", "event": "what" }
+  ],
+  "from_game": {
+    "arms_charge_settled": "arms.rs: the charge the owner laid was settled with the watch"
+  },
+  "start": "seen",
+  "stages": [
+    {
+      "id": "seen",
+      "log": "STAND-IN. {owner} knew their {what} on my back, took it, and called me thief before everyone. The watch will want a word.",
+      "objectives": [
+        { "text": "Settle the charge with the watch", "done_when": "($arms_charge_settled or 0) > 0" }
+      ],
+      "next": [
+        { "to": "settled", "when": "($arms_charge_settled or 0) > 0" }
+      ],
+      "position": [0, 0]
+    },
+    { "id": "settled", "complete": true, "log": "STAND-IN. Settled with the watch. {owner} has their {what} back, and I've a name for it.", "position": [420, 0] }
+  ],
+  "rewards": { "xp": 0 },
+  "track": true
+}

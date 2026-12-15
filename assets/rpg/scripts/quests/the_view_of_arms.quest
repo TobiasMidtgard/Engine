@@ -1,0 +1,44 @@
+{
+  "id": "the_view_of_arms",
+  "title": "The View of Arms",
+  "kind": "side",
+  "region": "the Valley",
+  "summary": "STAND-IN. The Assize of Arms, 1181, and the Statute of Winchester, 1285: every household keeps arms by its worth, and the constables view them twice a year and present the defaults (research §70, §71). The constable calls the view at the market cross (arms.rs, Round 65).",
+  "start_on": { "event": "view_called" },
+  "repeat": { "after_hours": 24 },
+  "from_game": {
+    "view_done": "arms.rs: the view is over (the day)",
+    "view_defaults": "arms.rs: the player's defaults at the view (words)",
+    "arms_owed": "arms.rs: what the player owes the court"
+  },
+  "start": "called",
+  "stages": [
+    {
+      "id": "called",
+      "log": "STAND-IN. The constable is calling every household to the market cross with the arms it keeps: the view of arms.",
+      "objectives": [
+        { "text": "Show my arms at the cross", "at": "village.cross", "done_when": "($view_done or 0) > 0" }
+      ],
+      "next": [
+        { "to": "default", "when": "($view_defaults or \"\") != \"\"" },
+        { "to": "in_order", "when": "($view_done or 0) > 0" }
+      ],
+      "position": [0, 0]
+    },
+    {
+      "id": "default",
+      "log": "STAND-IN. The constable found a default: {view_defaults}. It's to be mended by the next view, or it's a default again, twice over.",
+      "objectives": [
+        { "text": "Have it mended before the next view", "at": "westend.smithy", "done_when": "($anvil_mended or \"\") != \"\"" }
+      ],
+      "next": [
+        { "to": "mended", "when": "($anvil_mended or \"\") != \"\"" }
+      ],
+      "position": [420, 0]
+    },
+    { "id": "in_order", "complete": true, "log": "STAND-IN. My arms were in order.", "position": [420, -90] },
+    { "id": "mended", "complete": true, "log": "STAND-IN. Mended. The next view will find it sound.", "position": [840, 0] }
+  ],
+  "rewards": { "xp": 5 },
+  "track": true
+}
