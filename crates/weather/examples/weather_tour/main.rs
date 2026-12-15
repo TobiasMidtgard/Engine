@@ -406,7 +406,9 @@ fn shots() -> Vec<Shot> {
             ],
             eye: DVec3::new(12.0, 120.0, -10.0),
             target: DVec3::new(10_400.0, 4600.0, -6000.0),
-            frames: 40,
+            // Long enough for the afternoon's bounce light to leave the meadow: the clock
+            // jumps to dusk, and for some 60 frames the trees glowed green in a dark land.
+            frames: 100,
             face_moon: false,
         },
         // Hanging still inside a heap near its edge, looking out: the eddies inside the
