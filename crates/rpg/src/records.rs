@@ -26,7 +26,7 @@ use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 22] = [
+const BASE_FILES: [(&str, &str); 24] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -115,10 +115,18 @@ const BASE_FILES: [(&str, &str); 22] = [
         "records/rpg/domains.json",
         include_str!("../../../assets/records/rpg/domains.json"),
     ),
+    (
+        "records/rpg/afflictions.json",
+        include_str!("../../../assets/records/rpg/afflictions.json"),
+    ),
+    (
+        "records/rpg/corruption.json",
+        include_str!("../../../assets/records/rpg/corruption.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 23] = [
+pub const KINDS: [&str; 25] = [
     "item",
     "skill",
     "recipe",
@@ -142,6 +150,8 @@ pub const KINDS: [&str; 23] = [
     "title",
     "awakening_road",
     "domain",
+    "affliction",
+    "corruption_stage",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -186,6 +196,10 @@ pub struct RpgRecords {
     /// The roads past the human limit, and the Ascendant's domains (`crate::ascension`).
     pub roads: BTreeMap<String, crate::ascension::RoadDef>,
     pub domains: BTreeMap<String, crate::ascension::DomainDef>,
+    /// Diseases, venom and the afflictions of the blood, and corruption's stages
+    /// (`crate::afflictions`).
+    pub afflictions: BTreeMap<String, crate::afflictions::AfflictionDef>,
+    pub corruption: BTreeMap<String, crate::afflictions::CorruptionStage>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -234,6 +248,8 @@ impl RpgRecords {
         r.titles = typed(records, "title", &mut r.problems);
         r.roads = typed(records, "awakening_road", &mut r.problems);
         r.domains = typed(records, "domain", &mut r.problems);
+        r.afflictions = typed(records, "affliction", &mut r.problems);
+        r.corruption = typed(records, "corruption_stage", &mut r.problems);
         // A dungeon with its own levels and no zone record makes its zone (named by its id).
         for d in r.dungeons.values_mut() {
             if d.zone.is_empty() {
@@ -489,6 +505,7 @@ impl RpgRecords {
         out.extend(crate::horses::check(self));
         out.extend(crate::titles::check(self));
         out.extend(crate::ascension::check(self));
+        out.extend(crate::afflictions::check(self));
         for u in self.home_upgrades.values() {
             if let Some(i) = &u.gives
                 && !self.items.contains_key(i)

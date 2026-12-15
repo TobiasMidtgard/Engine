@@ -782,7 +782,8 @@ pub fn register(app: &mut App) {
         "Eats, drinks or applies one of an item (food, potions, bandages): heals, restores \
          stamina or mana, or stops the body's wounds bleeding (`stopped_bleeding` says if any \
          did). A whetstone hones the blade in hand ({honed, took_h}); the keepsake letter is \
-         opened ({opened}); a bedroll is slept in till first bell; a book is read.",
+         opened ({opened}); a bedroll is slept in till first bell; a book is read; a cure \
+         cures what it names ({cured}).",
         r#"{"item": "healing_potion"}"#,
         |world, args| {
             let e = who(world, &args)?;
@@ -827,6 +828,14 @@ pub fn register(app: &mut App) {
                     Ok(()) => json!({"ok": true, "opened": true}),
                     Err(why) => fail(why),
                 });
+            }
+            // A cure for a sickness, a venom or a fever of the blood.
+            if let Some(r) = crate::afflictions::drink_cure(world, e, &item) {
+                return r;
+            }
+            // Not with a beast's hands.
+            if crate::afflictions::has_power(world, e, "no_tools") {
+                return Ok(fail("Not with those hands.".to_string()));
             }
             let Some(u) = def.use_ else {
                 return Ok(fail(format!("{} can't be used like that", def.name)));

@@ -24,6 +24,7 @@ use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
 use engine::world::magic::{SpellCue, SpellLook, SpellRole};
 use engine::world::{LineKind, SpokenLine};
+use engine_rpg::afflictions::Afflicted;
 use engine_rpg::ascension::{self, Beyond, BeyondMoment};
 use engine_rpg::skills::Rank;
 use engine_rpg::stats::{Being, Progress};
@@ -192,7 +193,7 @@ fn react(world: &mut World, who: Entity, says: &[&str], name: &str, key: &str) {
     }
 }
 
-fn card(world: &mut World, c: Card) {
+pub(crate) fn card(world: &mut World, c: Card) {
     world
         .get_resource_or_insert_with(Cards::default)
         .queue
@@ -784,10 +785,63 @@ fn plate(title: &str, width: f32) -> El {
         .child(heading(title))
 }
 
+/// What ails the body (`engine_rpg::afflictions`), when anything does: each sickness shown
+/// with its symptoms and cures, the blood's stage, corruption's.
+fn body_plate(world: &World, h: Entity) -> Option<El> {
+    let a = world.get::<Afflicted>(h)?;
+    let r = records(world);
+    let shown: Vec<_> = a.held.iter().filter(|x| x.shown).collect();
+    if shown.is_empty() && a.stage == 0 {
+        return None;
+    }
+    let mut p = plate("What ails you", 1144.0);
+    for x in shown {
+        let Some(d) = r.afflictions.get(&x.id) else {
+            continue;
+        };
+        let stage = d.stages.get(x.stage).map(|s| format!(" ({})", s.name));
+        let cures: Vec<String> = d
+            .cures
+            .iter()
+            .map(|c| r.items.get(c).map_or(c.clone(), |i| i.name.clone()))
+            .collect();
+        let cure = match (cures.is_empty(), d.healer_chits > 0 && !d.is_blood()) {
+            (false, true) => format!("{}, or a healer", cures.join(" or ")),
+            (false, false) => cures.join(" or "),
+            (true, true) => "a healer".to_string(),
+            (true, false) => "more than a healer".to_string(),
+        };
+        p = p.child(
+            El::new()
+                .class("row")
+                .with_style(|s| s.gap(16.0).align_items(Align::Center))
+                .child(line(
+                    format!("{}{}", d.name, stage.unwrap_or_default()),
+                    19.0,
+                    to_colour(d.colour),
+                ))
+                .child(small(d.symptoms.clone(), 14.0, Colors::text()))
+                .child(small(format!("Cure: {cure}"), 13.0, Colors::text_faint())),
+        );
+    }
+    if let Some(s) = r.corruption.values().find(|s| s.stage == a.stage) {
+        p = p.child(meridian::divider(1080.0)).child(
+            El::new()
+                .class("row")
+                .with_style(|s| s.gap(16.0).align_items(Align::Center))
+                .child(line(format!("Corruption: {}", s.name), 19.0, Colors::bad()))
+                .child(small(s.shows.clone(), 14.0, Colors::text()))
+                .child(small(s.world.clone(), 13.0, Colors::text_faint())),
+        );
+    }
+    Some(p)
+}
+
 fn screen_content(world: &mut World) -> El {
     let Some(h) = hero(world) else {
         return El::new();
     };
+    let body = body_plate(world, h);
     let (level, being) = world
         .get::<Progress>(h)
         .map_or((1, Being::Human), |p| (p.level, p.being));
@@ -962,6 +1016,7 @@ fn screen_content(world: &mut World) -> El {
                 .child(domain_plate),
         )
         .child(tech)
+        .children(body)
         .child(widgets::key_hint("U", "", "Close"))
 }
 

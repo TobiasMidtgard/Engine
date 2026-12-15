@@ -44,6 +44,7 @@ type HitBody = (
     Has<Defeats>,
     Option<&'static crate::titles::TitleGuard>,
     Option<&'static mut crate::ascension::Beyond>,
+    Option<&'static crate::afflictions::Afflicted>,
 );
 
 #[allow(clippy::too_many_arguments)]
@@ -76,7 +77,12 @@ pub fn take_damage(
             .source
             .filter(|s| *s != hit.target && hit.kind != DamageKind::Bleed)
             .and_then(|s| bodies.get(s).ok())
-            .and_then(|(.., b)| b.map(|b| (b.scale("hit_scale"), b.bonus("drain"))))
+            .map(|(.., b, af)| {
+                (
+                    crate::afflictions::scale_of(b, af, "hit_scale"),
+                    crate::afflictions::bonus_of(b, af, "drain"),
+                )
+            })
             .unwrap_or((1.0, 0.0));
         amount *= hit_scale;
         let mut dealt = 0.0;
@@ -93,7 +99,13 @@ pub fn take_damage(
         // What the blow could teach: no more than a heavy blow's worth, and no more than the
         // health it took (a story's "killed outright" is a blow past all health).
         let mut teaches = amount.min(MOST_A_BLOW_TEACHES);
-        if let Ok((mut v, stats, goes_down, guard, mut beyond)) = bodies.get_mut(hit.target) {
+        if let Ok((mut v, stats, goes_down, guard, mut beyond, afflicted)) =
+            bodies.get_mut(hit.target)
+        {
+            // The blood's weaknesses (fire on a vampire).
+            if let Some(a) = afflicted {
+                amount *= a.taken(hit.kind);
+            }
             // Past the human limit: fire, cold and magic resisted (and a price's weakness),
             // nothing at all while Unbroken.
             if let Some(b) = beyond.as_deref() {
@@ -475,6 +487,7 @@ pub fn vitals(
         Option<&LocomotionState>,
         Option<&crate::survival::Needs>,
         Option<&crate::ascension::Beyond>,
+        Option<&crate::afflictions::Afflicted>,
     )>,
 ) {
     // The maxima follow the level and attributes even while the game is paused (a level
@@ -485,8 +498,14 @@ pub fn vitals(
         Some(c) => c.game_seconds(f64::from(dt)) as f32,
         None => dt * settings.timescale,
     };
-    for (mut v, a, progress, skills, stats, loc, needs, beyond) in &mut bodies {
-        let scale = |k: &str| beyond.map_or(1.0, |b| b.scale(k));
+    for (mut v, a, progress, skills, stats, loc, needs, beyond, afflicted) in &mut bodies {
+        let scale = |k: &str| crate::afflictions::scale_of(beyond, afflicted, k);
+        // A fever counts the constitution lower.
+        let mut a = *a;
+        a.endurance = (a.endurance
+            + crate::afflictions::bonus_of(beyond, afflicted, "endurance").round() as i32)
+            .max(1);
+        let a = &a;
         let (level, being) = progress
             .as_ref()
             .map_or((1, Default::default()), |p| (p.level, p.being));
@@ -495,6 +514,7 @@ pub fn vitals(
         let mut max = stats::maxima(a, level, being, best_magic, poise);
         // A road's gift or price past the human limit.
         max[0] *= scale("health_scale");
+        max[1] *= scale("stamina_scale");
         max[3] *= scale("poise_scale");
         // Cold, heat, hunger and weariness take the stamina ceiling down (Skyrim's survival).
         if let Some(n) = needs {

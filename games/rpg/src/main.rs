@@ -32,6 +32,7 @@
 //!   `--fps`, `--every`, `--speed`, `--max-mins`, `--film-from` (a part). A new game as the Valley hand unless
 //!   `--origin` says otherwise.
 
+mod ailments;
 mod arena;
 mod barrow;
 mod beds;
@@ -327,6 +328,7 @@ fn main() {
     riding::register(&mut app);
     titles::register(&mut app);
     beyond::register(&mut app);
+    ailments::register(&mut app);
     view::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);

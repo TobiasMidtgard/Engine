@@ -556,6 +556,10 @@ pub fn feel_the_air(world: &mut World, mut every: Local<u32>) {
         fire_m,
         in_water,
         sun,
+        // The moon the sky shows (a werebeast's change at the full).
+        moon: world
+            .get_resource::<engine_weather::Sky>()
+            .map_or(0.0, |s| s.moon_phase),
     };
     world.entity_mut(h).insert(s);
 }

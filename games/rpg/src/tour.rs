@@ -3029,7 +3029,157 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: None,
         },
+        Step {
+            name: "180_rot_lung",
+            // Noon in the farmyard, a day after the cellar's rats: rot lung shows, with its
+            // cough, the card saying what it does and what cures it.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                to_hour(w, 12.0);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.2);
+                do_soon(w, 6, |w| {
+                    call(w, "rpg.afflict", json!({"id": "rot_lung", "at_once": true}));
+                });
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "181_what_ails_you",
+            // A vampire's bite on top: the sanguine fever, three days from the blood, and the
+            // Beyond screen's new plate, what ails you and what cures it.
+            enter: |w| {
+                crate::beyond::quiet(w);
+                call(
+                    w,
+                    "rpg.afflict",
+                    json!({"id": "sanguine_fever", "at_once": true}),
+                );
+                do_soon(w, 2, crate::beyond::quiet);
+                screen_soon(w, 4, crate::beyond::SCREEN);
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "182_sunburn",
+            // The fever turned: a vampire three nights without blood, at noon. Pale and
+            // red-eyed, and the sun smoking on the skin.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                for id in ["rot_lung", "sanguine_fever"] {
+                    call(w, "rpg.cure", json!({"id": id, "force": true}));
+                }
+                call(
+                    w,
+                    "rpg.afflict",
+                    json!({"id": "vampirism", "at_once": true}),
+                );
+                if let Some(h) = hero(w)
+                    && let Some(mut a) = w.get_mut::<engine_rpg::afflictions::Afflicted>(h)
+                {
+                    for x in a.held.iter_mut().filter(|x| x.id == "vampirism") {
+                        x.stage = 3;
+                    }
+                }
+                to_hour(w, 12.5);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 1.6);
+                do_soon(w, 3, |w| {
+                    turn_camera(w, std::f32::consts::PI * 0.9, 1.6, -0.06);
+                    // The noon sun on the skin now (the air is read twice a second).
+                    surroundings(w, |s| {
+                        s.sun = 1.0;
+                        s.sheltered = false;
+                    });
+                });
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "183_feed",
+            // Eleven at night: Ostrow in front of you, and the thirst quenched; the bite seen
+            // by no one this time.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                to_hour(w, 23.0);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 2.4);
+                facing_you(w, "ostrow", "Ostrow", 1.2);
+                do_soon(w, 3, |w| turn_camera(w, 1.25, 2.4, -0.1));
+                do_soon(w, 8, |w| {
+                    call(w, "rpg.feed", json!({"target": "Ostrow"}));
+                });
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "184_full_moon",
+            // Half past eleven under the full moon, cured of the blood but bitten by a
+            // werebeast long ago: the moon forces the change, the beast's light, and Garr and
+            // Una crying out and running.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.cure", json!({"id": "vampirism", "force": true}));
+                call(w, "weather.time", json!({"moon_phase": 0.3}));
+                surroundings(w, |s| s.moon = 0.3);
+                call(
+                    w,
+                    "rpg.afflict",
+                    json!({"id": "lycanthropy", "at_once": true}),
+                );
+                to_hour(w, 23.5);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 4.6);
+                facing_you(w, "garr", "Garr Holm", 7.0);
+                facing_you(w, "una", "Una Vell", 9.0);
+                do_soon(w, 2, crate::beyond::quiet);
+                do_soon(w, 3, |w| turn_camera(w, 0.7, 4.6, -0.14));
+                do_soon(w, 5, |w| {
+                    // The full moon rises, in the sky and on the hero now (the air is read
+                    // twice a second).
+                    call(w, "weather.time", json!({"moon_phase": 0.5}));
+                    surroundings(w, |s| s.moon = 0.5);
+                });
+            },
+            frames: 32,
+            check: None,
+        },
+        Step {
+            name: "185_hollowed",
+            // Noon, the beast cured, and dark magic paid for: corruption at Hollowed, the
+            // card saying what the world will do, and the face, eyes dark and wide.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.cure", json!({"id": "lycanthropy", "force": true}));
+                to_hour(w, 12.0);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 1.4);
+                do_soon(w, 3, |w| {
+                    turn_camera(w, std::f32::consts::PI * 0.92, 1.4, -0.05)
+                });
+                do_soon(w, 6, |w| {
+                    call(w, "rpg.corruption", json!({"set": 70}));
+                });
+            },
+            frames: 26,
+            check: None,
+        },
     ]
+}
+
+/// The air on the hero, changed by `f` (inserted if the game hasn't felt it yet).
+fn surroundings(w: &mut World, f: fn(&mut engine_rpg::survival::Surroundings)) {
+    let Some(h) = hero(w) else { return };
+    let mut s = w
+        .get::<engine_rpg::survival::Surroundings>(h)
+        .copied()
+        .unwrap_or_default();
+    f(&mut s);
+    w.entity_mut(h).insert(s);
 }
 
 /// A point of the Valley's world (waystations' coordinates) where the farm stands now.

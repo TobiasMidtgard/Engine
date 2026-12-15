@@ -117,6 +117,8 @@ pub struct Surroundings {
     pub in_water: bool,
     /// Sunlight on the body, 0..1.
     pub sun: f32,
+    /// The moon's phase: 0 new, 0.5 full (the werebeast's change).
+    pub moon: f32,
 }
 
 impl Default for Surroundings {
@@ -130,6 +132,7 @@ impl Default for Surroundings {
             fire_m: None,
             in_water: false,
             sun: 0.0,
+            moon: 0.0,
         }
     }
 }
