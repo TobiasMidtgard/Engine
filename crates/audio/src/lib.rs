@@ -97,6 +97,7 @@ pub mod shots;
 mod singing;
 pub mod sleepers;
 pub mod slowtime;
+pub mod smithy;
 pub mod sneaking;
 pub mod soaked;
 pub mod speech;
@@ -247,6 +248,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<delve::Delving>()
             .init_resource::<landing::Landings>()
             .init_resource::<tinker::Tinkering>()
+            .init_resource::<smithy::Smithing>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -446,6 +448,7 @@ impl Plugin for AudioPlugin {
                         delve::delve_sounds,
                         landing::landing_sounds,
                         tinker::tinker_sounds,
+                        smithy::smithy_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -829,6 +832,9 @@ pub struct AudioSettings {
     /// Tinkering: traps set and sprung, a tripwire's bell, a noisemaker's rattle, a powder
     /// charge's fuse, a clockwork decoy walking, locks fitted and blown (`tinker.rs`).
     pub tinkering: bool,
+    /// The smithy and the still room: hammer blows on the anvil, the bellows, a quench's hiss,
+    /// the coals stirred, the pestle grinding, a potion poured (`smithy.rs`).
+    pub smithy: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -961,6 +967,7 @@ impl Default for AudioSettings {
             delve: true,
             landing: true,
             tinkering: true,
+            smithy: true,
             pours: true,
             shots: true,
             combat: true,

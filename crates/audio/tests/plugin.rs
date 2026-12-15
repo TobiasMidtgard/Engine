@@ -6981,3 +6981,52 @@ fn a_spring_trap_is_heard_set_and_sprung_and_a_charges_fuse_fizzes_until_it_is_g
     assert!(count("tinker.fuse") >= 2, "{names:?}");
     assert_eq!(fuse_after_gone, 0, "{names:?}");
 }
+
+#[test]
+fn a_smith_forging_is_heard_loop_by_loop_and_a_quench_once() {
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let smith = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -2.5),
+        ))
+        .id();
+    // Standing by the forge, not working it: nothing.
+    app.world.spawn((
+        AnimationParams::default(),
+        Transform::from_xyz(1.5, 0.0, -3.0),
+    ));
+    app.update();
+    let mut heard: Vec<String> = Vec::new();
+    for frame in 0..200 {
+        app.world
+            .get_mut::<AnimationParams>(smith)
+            .unwrap()
+            .set("forge", if frame < 150 { 1.0 } else { 0.0 });
+        if frame == 160 {
+            app.world.write_message(AnimationTrigger {
+                entity: smith,
+                name: "quench".into(),
+            });
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("smithy"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    let blows = heard.iter().filter(|n| *n == "smithy.blows").count();
+    assert!(
+        (2..=3).contains(&blows),
+        "a loop of blows each 2.4 s while forging: {heard:?}"
+    );
+    assert_eq!(heard.last().map(String::as_str), Some("smithy.quench"));
+    assert_eq!(heard.len(), blows + 1, "{heard:?}");
+}

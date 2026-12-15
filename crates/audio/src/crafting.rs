@@ -267,6 +267,23 @@ impl Rec<'_> {
     }
 }
 
+/// A hammer blow on the anvil at `at` s, for others (the smithy's forging loop).
+pub(crate) fn anvil_blow(
+    f: &mut Foley,
+    rng: &mut Noise,
+    at: f32,
+    recordings: &mut Recordings,
+    wait: bool,
+    hz: f32,
+) {
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(rng.next_u32() as u64 | 1),
+    };
+    blow(f, rng, at, &mut rec, hz);
+}
+
 /// A hammer blow on the anvil at `at` s.
 fn blow(f: &mut Foley, rng: &mut Noise, at: f32, rec: &mut Rec, hz: f32) {
     let fs = f.fs;
