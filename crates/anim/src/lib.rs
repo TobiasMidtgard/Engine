@@ -64,6 +64,7 @@ pub mod skin;
 pub mod smithy;
 pub mod snow;
 pub mod stunt;
+pub mod takedown;
 pub mod talk;
 pub mod tend;
 pub mod tools;
@@ -275,6 +276,10 @@ impl Plugin for AnimationPlugin {
                     .in_set(AnimSet::Setup),
                 // A snow day: rolling, packing, snowballs and a ball lifted onto a snowman.
                 (snow::play_snow, snow::ease_snow)
+                    .chain()
+                    .in_set(AnimSet::Setup),
+                // Stealth takedowns: the attacker's side over its body, and the dagger.
+                (takedown::play_takedown, takedown::show_dagger)
                     .chain()
                     .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),

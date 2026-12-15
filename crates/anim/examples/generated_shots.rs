@@ -133,6 +133,11 @@
 //!   ball lifted onto a snowman's base, and a snowball fight. Stills at their own moments
 //!   (`SNOW_ONLY=a,b` for some), or with `SNOW_FILM=1` frames at 30 fps; `SNOW_OFF=1` sets no
 //!   parameters and sends no triggers.
+//! * `takedowns`: stealth takedowns from behind in a castle yard at sundown: a guard choked
+//!   out and laid on his side, one knocked out with a blow to the back of the head, and one
+//!   silenced with a hand over the mouth and a dagger. Stills at their own moments
+//!   (`TAKEDOWNS_ONLY=a,b` for some), or with `TAKEDOWNS_FILM=1` frames at 30 fps;
+//!   `TAKEDOWNS_OFF=1` sends no triggers.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -590,6 +595,10 @@ fn main() {
     }
     if mode == "snow" {
         snow(&models, &out, width, height);
+        return;
+    }
+    if mode == "takedowns" {
+        takedowns(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -11117,6 +11126,298 @@ fn snow(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                     DVec3::new(-0.2, 1.2, 0.0),
                 ),
                 _ => fight,
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Stealth takedowns from behind in a castle yard at sundown: on the left a guard is choked
+/// out and laid on his side, in the middle one is knocked out with a hammer fist to the back
+/// of the head, on the right one is silenced with a hand over the mouth and a dagger under the
+/// ribs; each attacker stands `TAKEDOWN_BEHIND` behind its victim and both triggers go on the
+/// same frame. Stills at their own moments (`TAKEDOWNS_ONLY=a,b` for some), or with
+/// `TAKEDOWNS_FILM=1` frames at 30 fps (the camera gliding from pair to pair);
+/// `TAKEDOWNS_OFF=1` sends no triggers.
+fn takedowns(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{TAKEDOWN_BEHIND, Takedown};
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("TAKEDOWNS_OFF").is_ok();
+    let film = std::env::var("TAKEDOWNS_FILM").is_ok();
+    let only = std::env::var("TAKEDOWNS_ONLY").ok();
+    let mut s = stage(width, height);
+    // A low, warm sun over the wall.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 7_000.0;
+            l.color = [1.0, 0.74, 0.5];
+            *t = Transform::default().looking_at(DVec3::new(-0.75, -0.3, -0.55), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3| {
+        let (path, h) = &people[i];
+        s.person(
+            p,
+            BodyRequest::human(2300 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        )
+    };
+    // The yard: flagstones, the curtain wall behind with its walkway and merlons, a tower
+    // corner on the left, crates and barrels against the wall, torches in brackets.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([40.0, 0.04, 30.0], DVec3::new(0.0, 0.02, -3.0), 0x6f6a61)],
+    );
+    let stone = 0x837c70;
+    let mut wall = vec![
+        ([18.0, 4.2, 0.9], DVec3::new(0.0, 2.1, -4.6), stone),
+        ([18.0, 0.25, 1.6], DVec3::new(0.0, 3.0, -3.8), 0x6a6258),
+        ([3.2, 6.2, 3.2], DVec3::new(-7.2, 3.1, -4.2), 0x787166),
+        ([0.9, 3.0, 0.5], DVec3::new(-1.2, 1.5, -4.14), 0x2d2620),
+    ];
+    for j in 0..12 {
+        wall.push((
+            [0.8, 0.7, 0.9],
+            DVec3::new(-5.4 + j as f64 * 1.4, 4.55, -4.6),
+            stone,
+        ));
+    }
+    boxes(&mut s, DVec3::ZERO, 0.0, false, &wall);
+    // Flagstone joints.
+    for j in 0..14 {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[
+                (
+                    [16.0, 0.006, 0.03],
+                    DVec3::new(0.0, 0.043, -4.0 + j as f64 * 0.7),
+                    0x57524a,
+                ),
+                (
+                    [0.03, 0.006, 10.0],
+                    DVec3::new(-7.0 + j as f64 * 1.1, 0.043, 0.5),
+                    0x57524a,
+                ),
+            ],
+        );
+    }
+    for (x, z, sz, c) in [
+        (-5.2, -3.6, [0.8f32, 0.8, 0.8], 0x7a5a3a),
+        (-4.4, -3.7, [0.6, 0.6, 0.6], 0x6e5034),
+        (-5.0, -3.5, [0.5, 0.5, 0.5], 0x86663f),
+        (4.8, -3.6, [1.1, 0.7, 0.7], 0x6e5034),
+    ] {
+        let y = if c == 0x86663f {
+            1.05
+        } else {
+            sz[1] as f64 * 0.5
+        };
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[(sz, DVec3::new(x, y, z), c)],
+        );
+    }
+    let piece = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, material),
+            ))
+            .id()
+    };
+    for (x, z) in [(5.9, -3.7), (6.6, -3.5), (6.2, -2.9)] {
+        piece(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.3,
+                height: 0.85,
+                segments: 18,
+            },
+            StandardMaterial::hex(0x6b4a2c).with_roughness(0.8),
+            Transform::from_translation(DVec3::new(x, 0.43, z)),
+        );
+    }
+    for x in [-3.9f64, 1.3, 5.2] {
+        let at = DVec3::new(x, 2.3, -4.1);
+        piece(
+            &mut s,
+            Shape::Cuboid {
+                size: [0.06, 0.5, 0.06],
+            },
+            StandardMaterial::hex(0x2b2b2d).with_roughness(0.6),
+            Transform::from_translation(at),
+        );
+        piece(
+            &mut s,
+            Shape::Sphere {
+                radius: 0.07,
+                segments: 10,
+            },
+            StandardMaterial::hex(0xffb050).with_emissive([1.0, 0.55, 0.2], 9.0),
+            Transform::from_translation(at + DVec3::Y * 0.3),
+        );
+        let lt = Transform::from_translation(at + DVec3::new(0.0, 0.35, 0.25));
+        s.app.world.spawn((
+            lt,
+            GlobalTransform::from(lt),
+            PointLight {
+                color: [1.0, 0.6, 0.28],
+                intensity_lm: 1200.0,
+                range: 9.0,
+                radius: 0.06,
+            },
+        ));
+    }
+    // The pairs: (kind, attacker, victim, x, when it starts).
+    let pairs = [
+        (Takedown::Choke, 6usize, 1usize, -2.6f64, 0.5f64),
+        (Takedown::Knockout, 5, 3, 0.0, 5.2),
+        (Takedown::Lethal, 8, 10, 2.6, 7.3),
+    ];
+    let z = -1.3;
+    let mut bodies = vec![];
+    for &(kind, a, v, x, at) in &pairs {
+        let k = people[a].1 as f64 / 1.8;
+        let victim = spawn(&mut s, v, DVec3::new(x, 0.0, z));
+        let attacker = spawn(
+            &mut s,
+            a,
+            DVec3::new(x, 0.0, z + TAKEDOWN_BEHIND as f64 * k),
+        );
+        bodies.push((kind, attacker, victim, x, at));
+    }
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let last = 11.0;
+    let stills: Vec<(&str, f64)> = vec![
+        ("yard", 0.3),
+        ("choke_grab", 0.5 + 0.4),
+        ("choke_kick", 0.5 + 0.95),
+        ("choke_front", 0.5 + 1.6),
+        ("choke_squeeze", 0.5 + 2.1),
+        ("choke_limp", 0.5 + 2.8),
+        ("choke_lower", 0.5 + 3.3),
+        ("choke_down", 0.5 + 4.2),
+        ("ko_wind", 5.2 + 0.3),
+        ("ko_hit", 5.2 + 0.45),
+        ("ko_knees", 5.2 + 0.82),
+        ("ko_topple", 5.2 + 1.0),
+        ("ko_down", 5.2 + 1.6),
+        ("lethal_grab", 7.3 + 0.35),
+        ("lethal_stab", 7.3 + 0.64),
+        ("lethal_front", 7.3 + 0.9),
+        ("lethal_sag", 7.3 + 1.35),
+        ("lethal_lower", 7.3 + 1.75),
+        ("lethal_down", 7.3 + 2.6),
+        ("yard_after", 10.8),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if !off {
+            for &(kind, attacker, victim, _, at) in &bodies {
+                if now(at) {
+                    trigger(&mut s, attacker, kind.attacker_clip());
+                    trigger(&mut s, victim, kind.victim_clip());
+                }
+            }
+        }
+        s.app.update();
+        let pair_x = |i: usize| bodies[i].3;
+        if film {
+            if f % 2 == 0 {
+                // Gliding from pair to pair as each one starts.
+                let w = |a: f64, b: f64| ((t - a) / (b - a)).clamp(0.0, 1.0);
+                let ease = |u: f64| u * u * (3.0 - 2.0 * u);
+                let x = pair_x(0)
+                    + (pair_x(1) - pair_x(0)) * ease(w(4.6, 5.3))
+                    + (pair_x(2) - pair_x(1)) * ease(w(6.7, 7.4));
+                let focus = DVec3::new(x, 0.0, z);
+                s.shoot(
+                    &out.join(format!("takedowns_{:03}.png", f / 2)),
+                    focus + DVec3::new(2.4, 1.55, 2.6),
+                    focus + DVec3::new(-0.15, 0.8, 0.15),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let pair = if name.starts_with("choke") {
+                0
+            } else if name.starts_with("ko") {
+                1
+            } else {
+                2
+            };
+            let c = DVec3::new(pair_x(pair), 0.0, z);
+            let (eye, target) = match name {
+                "yard" | "yard_after" => (DVec3::new(1.2, 2.6, 6.2), DVec3::new(0.0, 0.8, -1.4)),
+                "choke_front" | "lethal_front" => (
+                    c + DVec3::new(0.9, 1.5, -2.1),
+                    c + DVec3::new(0.0, 1.3, 0.15),
+                ),
+                "choke_lower" | "lethal_lower" => (
+                    c + DVec3::new(1.5, 1.7, 1.9),
+                    c + DVec3::new(-0.1, 0.4, -0.1),
+                ),
+                // From the front, where the body lies facing.
+                "choke_down" => (
+                    c + DVec3::new(-0.9, 1.5, -2.3),
+                    c + DVec3::new(-0.3, 0.3, 0.05),
+                ),
+                "lethal_down" => (
+                    c + DVec3::new(0.9, 1.5, -2.3),
+                    c + DVec3::new(0.3, 0.3, 0.05),
+                ),
+                "ko_down" => (
+                    c + DVec3::new(1.8, 1.4, -1.5),
+                    c + DVec3::new(0.0, 0.3, -0.5),
+                ),
+                "ko_knees" | "ko_topple" => (
+                    c + DVec3::new(2.4, 1.3, 0.3),
+                    c + DVec3::new(0.0, 0.6, -0.3),
+                ),
+                _ => (
+                    c + DVec3::new(2.1, 1.45, 0.9),
+                    c + DVec3::new(0.0, 1.1, 0.25),
+                ),
             };
             if !warmed {
                 s.shoot(&out.join(format!("{name}.png")), eye, target);

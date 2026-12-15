@@ -53,6 +53,7 @@ mod shop;
 mod shower;
 mod smithy;
 mod snow;
+mod takedown;
 mod talk;
 mod tend;
 mod town;
@@ -195,6 +196,12 @@ pub use snow::{
     ROLL_RADII, ROLL_SECS, ROLL_SNOW, ROLL_SPEED, ROLL_STRIDE, ROLLING_SNOW, SCOOPED_AT,
     SNOWBALL_CLIP, SNOWBALL_HITS_AT, SNOWBALL_RADIUS, SNOWBALL_RELEASE, SNOWBALL_SECS,
     SNOWBALL_SPEED, ball_middle, lift_ball_at, snowball_at, snowball_flight_secs,
+};
+pub use takedown::{
+    CHOKE_DOWN_AT, CHOKE_LIMP_AT, CHOKE_SECS, CHOKED, DAGGER_BLADE, DAGGER_SHEATHED_AT,
+    DEAD_ON_SIDE, KNOCKED_OUT_FROM_BEHIND, KO_DOWN_AT, KO_HIT_AT, KO_LIES_AT, KO_SECS,
+    LETHAL_DOWN_AT, LETHAL_SECS, OUT_COLD_FRONT, OUT_COLD_SIDE, STAB_AT, STABBED_FROM_BEHIND,
+    TAKEDOWN_BEHIND, TAKEDOWN_CHOKE, TAKEDOWN_KNOCKOUT, TAKEDOWN_LETHAL, Takedown,
 };
 pub use talk::{TALK_GESTURE, TALK_GESTURE_KIND, WAVE};
 pub use tend::{
@@ -4614,6 +4621,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(delve::clips(s))
     .chain(smithy::clips(s))
     .chain(snow::clips(s))
+    .chain(takedown::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -5090,6 +5098,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             ]
             .into_iter()
             .chain(parkour::states())
+            .chain(takedown::states())
             .chain(prone::states())
             .chain(chores::states())
             .chain(cast::states(&walking_legs))
@@ -5243,6 +5252,7 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
             .chain(fire::transitions())
             .chain(fright::transitions())
             .chain(wounded::transitions())
+            .chain(takedown::transitions())
             .map(prone::upright_only)
             .chain(prone::transitions())
             .collect(),

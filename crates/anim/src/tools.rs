@@ -39,9 +39,9 @@ use crate::build::humanoid::{
     WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::humanoid::{
-    BAR_LENGTH, BAR_LIFT, COIL_LOOPS, COILING, HAMMER_FACE, LOCKPICK_LENGTH, PESTLE_LENGTH,
-    PICK_BUTT, PICK_POINT, PICK_REACH, ROPE_RADIUS, SMITH_HAMMER_REACH, SNOWBALL_RADIUS,
-    TONGS_LENGTH, WHET_BLADE, WHET_STONE,
+    BAR_LENGTH, BAR_LIFT, COIL_LOOPS, COILING, DAGGER_BLADE, HAMMER_FACE, LOCKPICK_LENGTH,
+    PESTLE_LENGTH, PICK_BUTT, PICK_POINT, PICK_REACH, ROPE_RADIUS, SMITH_HAMMER_REACH,
+    SNOWBALL_RADIUS, TONGS_LENGTH, WHET_BLADE, WHET_STONE,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
@@ -55,6 +55,7 @@ use crate::quay::{COIL_IN_HAND, HOOK_IN_HAND, LINE_SEGMENTS};
 use crate::shop::HOLDING_BOARD_WARE;
 use crate::smithy::{FLASK_IN_HAND, IRON_COLD, PESTLE_IN_HAND, SMITHING_IN_HAND, VIAL_IN_HAND};
 use crate::snow::SNOWBALL_IN_HAND;
+use crate::takedown::DAGGER_IN_HAND;
 use crate::tend::WHET_IN_HAND;
 use crate::xform::Xf;
 use crate::yardwork::{AXE_IN_HAND, BROOM_IN_HAND, CLOTH_IN_HAND, LOGS_IN_HAND};
@@ -205,6 +206,8 @@ pub enum Tool {
     },
     /// A snowball in the right palm (between both while it is packed).
     Snowball,
+    /// A dagger in the right fist, its blade on out of the thumb side (a takedown).
+    Dagger,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -1414,6 +1417,52 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 Quat::IDENTITY,
             )]
         }
+        Tool::Dagger => {
+            // A leather-bound grip in the fist along the thumb, an iron guard across it and a
+            // double-edged blade on past it to its point.
+            let a = HANDLE_AXIS.normalize();
+            let steel = StandardMaterial::hex(0xc4c8cc)
+                .with_metallic(1.0)
+                .with_roughness(0.28);
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.013, 0.11),
+                    StandardMaterial::hex(0x2e2118).with_roughness(0.75),
+                    GRIP + a * 0.005,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.075, 0.012, 0.016],
+                    },
+                    iron(),
+                    GRIP + a * 0.062,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.026, DAGGER_BLADE - 0.03, 0.004],
+                    },
+                    steel,
+                    GRIP + a * (0.068 + (DAGGER_BLADE - 0.03) * 0.5),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cone {
+                        radius: 0.013,
+                        height: 0.04,
+                        segments: 4,
+                    },
+                    steel,
+                    GRIP + a * (0.068 + DAGGER_BLADE - 0.03 + 0.02),
+                    along(a),
+                ),
+            ]
+        }
         Tool::Pestle => {
             // Turned wood down out of the fist's heel, its round end in the bowl.
             let a = HANDLE_AXIS.normalize();
@@ -1700,7 +1749,9 @@ pub(crate) fn take_up_tools(
         if body.kind != BodyKind::Human {
             continue;
         }
-        let want = if params.get(SNOWBALL_IN_HAND) > 0.5 {
+        let want = if params.get(DAGGER_IN_HAND) > 0.5 {
+            Some(Tool::Dagger)
+        } else if params.get(SNOWBALL_IN_HAND) > 0.5 {
             Some(Tool::Snowball)
         } else if params.get(HOLDING_NIP_KNIFE) > 0.5 {
             Some(Tool::Nip {
@@ -2030,7 +2081,8 @@ pub(crate) fn take_up_tools(
                 | Tool::Smithing { .. }
                 | Tool::Pestle
                 | Tool::Flask { .. }
-                | Tool::Snowball),
+                | Tool::Snowball
+                | Tool::Dagger),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);

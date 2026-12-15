@@ -845,6 +845,21 @@ compresses and stretches.
   `throw_side` and `throw_drop` now.
   `generated_shots snow <rocketbox dir>` is a snowy street (`SNOW_OFF`, `SNOW_ONLY`,
   `SNOW_FILM`).
+- **Stealth takedowns (`takedown.rs`, `build/humanoid/takedown.rs`).** Paired clips made on
+  one clock: every attacker hand is solved onto the victim's posed neck, head, mouth, ribs or
+  shoulder, every victim hand onto the attacker's forearm. The victim stands `TAKEDOWN_BEHIND`
+  ahead of the attacker (× height / 1.8), both facing the same way, and the game sends both
+  triggers on one frame. `takedown_choke` + `choked` (`CHOKE_SECS`; the forearm across the
+  throat, clawing and kicking, `choke_limp`, lowered onto the left side, `choke_down`, then
+  `out_cold_side`), `takedown_knockout` + `knocked_out_from_behind` (`KO_SECS`; a hammer fist to
+  the back of the head, `ko_hit`, onto the knees and the face, `ko_down`, then `out_cold_front`
+  with the hips at `KO_LIES_AT`) and `takedown_lethal` + `stabbed_from_behind` (`LETHAL_SECS`;
+  a hand over the mouth, a dagger under the right ribs, `stab`, held, sagging, laid on the right
+  side, `lethal_down`, then `dead_on_side`; the dagger shows until `DAGGER_SHEATHED_AT`). The
+  attacker's clips play over its body and end standing; the victim's are graph states and it
+  stays down until `get_up_back` or `get_up_front`.
+  `generated_shots takedowns <rocketbox dir>` is a castle yard at sundown (`TAKEDOWNS_OFF`,
+  `TAKEDOWNS_ONLY`, `TAKEDOWNS_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look
