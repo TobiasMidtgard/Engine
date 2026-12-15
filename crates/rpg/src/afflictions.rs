@@ -1001,6 +1001,10 @@ fn api_change(world: &mut World, args: Value) -> Result<Value, String> {
     if a.changed(now) {
         return Ok(json!({"ok": false, "why": "The beast is already out."}));
     }
+    // Silver in the blood (silver dust, crate::potions).
+    if crate::potions::has(world, e, "no_change") {
+        return Ok(json!({"ok": false, "why": "Silver burns in you: the beast won't come."}));
+    }
     if a.changed_day == Some(day) {
         return Ok(json!({"ok": false, "why": "The beast won't come twice in a day."}));
     }

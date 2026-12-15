@@ -273,6 +273,7 @@ pub fn facts(world: &mut World, e: Entity) -> Map<String, Value> {
     crate::calendar::facts(world, &mut f);
     crate::keepsakes::facts(world, e, &mut f);
     crate::dungeons::facts(world, e, &mut f);
+    crate::potions::facts(world, e, &mut f);
     f
 }
 
@@ -784,7 +785,9 @@ pub fn register(app: &mut App) {
          did). A whetstone hones the blade in hand ({honed, took_h}); the keepsake letter is \
          opened ({opened}); a bedroll is slept in till first bell; a book is read; a cure \
          cures what it names ({cured}); an enchanted scroll or wand fires at {target?} \
-         ({fired, target, charge}).",
+         ({fired, target, charge}). A potion or poison does what its brew says: drunk or \
+         rubbed in, its timed effects ({effects, cured, takes_s}); a smoke or dust is thrown \
+         ahead, a coating goes on the blade in hand, lock acid on the nearest lock.",
         r#"{"item": "healing_potion"}"#,
         |world, args| {
             let e = who(world, &args)?;
@@ -834,16 +837,31 @@ pub fn register(app: &mut App) {
                     Err(why) => fail(why),
                 });
             }
-            // A cure for a sickness, a venom or a fever of the blood.
-            if let Some(r) = crate::afflictions::drink_cure(world, e, &item) {
-                return r;
-            }
             // Not with a beast's hands.
-            if crate::afflictions::has_power(world, e, "no_tools") {
+            if crate::afflictions::has_power(world, e, "no_tools")
+                && (def.use_.is_some() || records.brews.contains_key(&item))
+            {
                 return Ok(fail("Not with those hands.".to_string()));
             }
-            let Some(u) = def.use_ else {
-                return Ok(fail(format!("{} can't be used like that", def.name)));
+            // A smoke is thrown, a coating goes on the blade, acid on the nearest lock
+            // (crate::potions).
+            if let Some(r) = crate::potions::use_brew(world, e, &item) {
+                return r;
+            }
+            let brewed = records.brews.get(&item).cloned();
+            // A cure for a sickness, a venom or a fever of the blood (a brew cures as it is
+            // drunk, below).
+            if brewed.is_none()
+                && let Some(r) = crate::afflictions::drink_cure(world, e, &item)
+            {
+                return r;
+            }
+            let u = match (def.use_, &brewed) {
+                (Some(u), _) => u,
+                (None, Some(_)) => crate::items::ItemUse::default(),
+                (None, None) => {
+                    return Ok(fail(format!("{} can't be used like that", def.name)));
+                }
             };
             let mut bag = world.get::<Belongings>(e).cloned().ok_or("carries nothing")?;
             // Food oldest first; anything else the best made first (a Fine draught works a
@@ -901,13 +919,21 @@ pub fn register(app: &mut App) {
             if !food && u.heal * k >= crate::wounds::STRONG_POTION {
                 crate::wounds::close_worst(world, e);
             }
+            // What the brew does: timed effects, cures, the catch later (crate::potions).
+            let brew = brewed.map(|b| crate::potions::drank(world, e, &b, quality));
             world.resource_mut::<RpgEvents>().push(RpgEvent::Used {
                 who: e,
                 item,
                 stopped_bleeding: stopped,
             });
             bump(world);
-            Ok(json!({"ok": true, "stopped_bleeding": stopped, "poisoned": sick}))
+            let mut out = json!({"ok": true, "stopped_bleeding": stopped, "poisoned": sick});
+            if let Some(b) = brew {
+                out["effects"] = b["effects"].clone();
+                out["cured"] = b["cured"].clone();
+                out["takes_s"] = b["takes_s"].clone();
+            }
+            Ok(out)
         },
     )
     .register_api(

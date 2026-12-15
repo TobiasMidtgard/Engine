@@ -14,6 +14,7 @@
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
+use engine::world::animation::{AnimationEvent, AnimationParams, AnimationTrigger};
 use engine::world::combat::{BodyInjuries, BodyZone, ZoneInjury};
 use engine_combat::rules::Armor;
 use engine_rpg::foes::FoeLevel;
@@ -288,6 +289,84 @@ fn plate(title: &str, width: f32) -> El {
         .child(heading(title))
 }
 
+/// "In your blood": what is on the hero, each with its time left; bars building; the
+/// coating on the blade and its cuts.
+fn blood(world: &mut World, mut list: El) -> El {
+    let fx = call(world, "rpg.effects", json!({}));
+    let on = fx["on"].as_array().cloned().unwrap_or_default();
+    let build = fx["build"].as_array().cloned().unwrap_or_default();
+    let coat = fx["coat"].clone();
+    if on.is_empty() && build.is_empty() && coat.is_null() {
+        return list;
+    }
+    list = list.child(heading("In your blood"));
+    for x in on.iter().take(6) {
+        let bad = x["harmful"] == true;
+        let colour = if bad {
+            Color::hexa(0x9fe07aff)
+        } else {
+            Color::hexa(0xc9b8ffff)
+        };
+        let name = x["name"].as_str().unwrap_or("");
+        let from = x["item_name"].as_str().unwrap_or("");
+        let left = x["left"].as_str().unwrap_or("");
+        let catch = if x["catch"] == true {
+            ", the catch"
+        } else {
+            ""
+        };
+        list = list.child(
+            El::new()
+                .with_style(|s| s.column().gap(1.0).margin([3.0, 0.0, 3.0, 0.0]))
+                .child(
+                    El::new()
+                        .class("row")
+                        .with_style(|s| s.gap(10.0).justify(Justify::SpaceBetween))
+                        .child(line(name.to_string(), 17.0, colour))
+                        .child(small(format!("{left} left"), 13.0, Colors::text_faint())),
+                )
+                .child(small(
+                    format!(
+                        "{}. From {}{catch}.",
+                        x["does"].as_str().unwrap_or(""),
+                        from
+                    ),
+                    14.0,
+                    Colors::text_dim(),
+                )),
+        );
+    }
+    for b in build.iter().take(3) {
+        let bar = b["bar"].as_f64().unwrap_or(0.0) as f32;
+        list = list.child(
+            El::new()
+                .with_style(|s| s.column().gap(2.0).margin([3.0, 0.0, 3.0, 0.0]))
+                .child(small(
+                    format!("{} building", b["name"].as_str().unwrap_or("")),
+                    14.0,
+                    Color::hexa(0x9fe07aff),
+                ))
+                .child(meridian::meter(500.0, bar)),
+        );
+    }
+    if let Some(n) = coat["doses"].as_u64() {
+        list = list.child(small(
+            format!(
+                "{} on the {}: {n} cut{} left.",
+                coat["name"].as_str().unwrap_or(""),
+                coat["weapon_name"]
+                    .as_str()
+                    .unwrap_or("blade")
+                    .to_lowercase(),
+                if n == 1 { "" } else { "s" }
+            ),
+            15.0,
+            Color::hexa(0xb6e39aff),
+        ));
+    }
+    list
+}
+
 fn state_word(st: &str) -> &'static str {
     match st {
         "scratch" => "a scratch",
@@ -418,6 +497,10 @@ fn screen_content(world: &mut World) -> El {
         ));
     }
 
+    // Potions and poisons in the blood, bars filling, the coating on the blade
+    // (engine_rpg::potions).
+    list = blood(world, list);
+
     // The gear, and who can mend things.
     let mut kit = plate("What you wear and carry", 440.0);
     if gear.is_empty() {
@@ -518,17 +601,25 @@ fn screen_content(world: &mut World) -> El {
     ));
 
     let worst = zones.iter().filter(|z| z["state"] != "scratch").count();
+    let open = zones
+        .iter()
+        .filter(|z| z["state"] != "scratch" && z["dressed"] != true)
+        .count();
     let header = El::new()
         .with_style(|s| s.column().align_items(Align::Center).gap(4.0))
         .child(display("Your body", 40.0, Colors::accent_light()))
         .child(small(
-            match (zones.len(), worst) {
-                (0, _) => "Whole and well.".to_string(),
-                (n, 0) => format!(
+            match (zones.len(), worst, open) {
+                (0, _, _) => "Whole and well.".to_string(),
+                (n, 0, _) => format!(
                     "{n} scratch{}: it fades on its own.",
                     if n == 1 { "" } else { "es" }
                 ),
-                (_, n) => format!(
+                (_, n, 0) => format!(
+                    "{n} wound{} bound and healing; sleep heals faster.",
+                    if n == 1 { "" } else { "s" },
+                ),
+                (_, _, n) => format!(
                     "{n} wound{} that won't heal until {} treated.",
                     if n == 1 { "" } else { "s" },
                     if n == 1 { "it is" } else { "they are" }
@@ -639,6 +730,10 @@ pub fn mend_worst(world: &mut World) -> Value {
     for how in ["forge", "kit", "whetstone"] {
         let r = call(world, "rpg.repair", json!({"item": item, "how": how}));
         if r["ok"] == true {
+            // Along the edge with the stone (the animation module's `whetstone`).
+            if how == "whetstone" {
+                cue(world, h, "whetstone");
+            }
             return r;
         }
         if how == "forge" && r["why"].as_str().is_some_and(|w| w.starts_with("Mending")) {
@@ -697,6 +792,70 @@ fn body_keys(world: &mut World) {
     }
 }
 
+// ---------------------------------------------------------------- the body's motions
+
+/// A splint on the hero's leg: its parts (the animation module's props) and the zone.
+#[derive(Resource, Debug, Default, Clone)]
+pub struct SplintOn {
+    pub side: Option<usize>,
+    pub zone: Option<BodyZone>,
+    pub parts: Vec<Entity>,
+}
+
+fn cue(world: &mut World, e: Entity, name: &str) {
+    world.write_message(AnimationTrigger {
+        entity: e,
+        name: name.into(),
+    });
+}
+
+/// Left (0) or right (1) for a leg zone.
+fn leg_side(z: BodyZone) -> Option<usize> {
+    match z {
+        BodyZone::ThighL | BodyZone::KneeL | BodyZone::ShinL => Some(0),
+        BodyZone::ThighR | BodyZone::KneeR | BodyZone::ShinR => Some(1),
+        _ => None,
+    }
+}
+
+/// The splint stays on the leg once the clip sets it, and comes off when the splint is done
+/// (`Update`).
+fn splint_props(world: &mut World, mut seen: Local<MessageCursor<AnimationEvent>>) {
+    let evs: Vec<AnimationEvent> = match world.get_resource::<Messages<AnimationEvent>>() {
+        Some(m) => seen.read(m).cloned().collect(),
+        None => return,
+    };
+    let Some(h) = hero(world) else { return };
+    world.init_resource::<SplintOn>();
+    let mut on = world.resource::<SplintOn>().clone();
+    for ev in evs
+        .iter()
+        .filter(|e| e.entity == h && e.name == "splint_set")
+    {
+        let _ = ev;
+        if let Some(side) = on.side
+            && on.parts.is_empty()
+        {
+            on.parts = engine_anim::props::spawn_splint(world, h, side);
+        }
+    }
+    // Off when the splint's day is up or the wound healed.
+    let still = on.zone.is_some_and(|z| {
+        world
+            .get::<Care>(h)
+            .is_some_and(|c| c.zones[z.index()].splint_until_h.is_some())
+    });
+    if !still && (!on.parts.is_empty() || on.zone.is_some()) {
+        for p in std::mem::take(&mut on.parts) {
+            if world.get_entity(p).is_ok() {
+                world.despawn(p);
+            }
+        }
+        on = SplintOn::default();
+    }
+    *world.resource_mut::<SplintOn>() = on;
+}
+
 // ---------------------------------------------------------------- moments
 
 /// The rules' wound moments for the hero, shown (`Update`, after the rules' tend).
@@ -714,20 +873,40 @@ fn moments(world: &mut World, mut seen: Local<MessageCursor<WoundMoment>>) {
             .map_or(String::new(), |d| d.name.clone());
         match m.what.as_str() {
             "dressed" => note(world, ToastKind::Good, "Bound", &m.text),
-            "splinted" => note(world, ToastKind::Good, "Splinted", &m.text),
+            "splinted" => {
+                note(world, ToastKind::Good, "Splinted", &m.text);
+                // Down on the sound knee to bind the shin (the animation module's `splint`).
+                if let Some(side) = m.zone.and_then(leg_side) {
+                    let mut p = world.get::<AnimationParams>(h).cloned().unwrap_or_default();
+                    p.set("splint_side", if side == 0 { -1.0 } else { 1.0 });
+                    world.entity_mut(h).insert(p);
+                    cue(world, h, "splint");
+                    world.insert_resource(SplintOn {
+                        side: Some(side),
+                        zone: m.zone,
+                        parts: Vec::new(),
+                    });
+                }
+            }
             "closed" => note(world, ToastKind::Good, "The potion takes", &m.text),
             "repaired" => note(world, ToastKind::Good, "Mended", &m.text),
             "worn" => note(world, ToastKind::Warn, &item, &m.text),
-            "healed" => card(
-                world,
-                Card {
-                    kicker: "Healed".into(),
-                    title: "Whole again".into(),
-                    struck: None,
-                    lines: vec![m.text.clone()],
-                    colour: [0.55, 0.9, 0.6],
-                },
-            ),
+            "healed" => {
+                // The healer's hands on the hero (the animation module's `lay_hands`).
+                if let Some((healer, _)) = near_tagged(world, h, "healer") {
+                    cue(world, healer, "lay_hands");
+                }
+                card(
+                    world,
+                    Card {
+                        kicker: "Healed".into(),
+                        title: "Whole again".into(),
+                        struck: None,
+                        lines: vec![m.text.clone()],
+                        colour: [0.55, 0.9, 0.6],
+                    },
+                );
+            }
             "regrown" => card(
                 world,
                 Card {
@@ -821,7 +1000,13 @@ pub fn register(app: &mut App) {
     app.init_resource::<BodyScreen>();
     app.add_systems(
         Update,
-        (armour_for_combat, body_keys, moments, hurt_news)
+        (
+            armour_for_combat,
+            body_keys,
+            moments,
+            hurt_news,
+            splint_props,
+        )
             .chain()
             .after(wounds::tend),
     );

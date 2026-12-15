@@ -62,6 +62,7 @@ pub mod loot;
 pub mod market;
 pub mod origins;
 pub mod party;
+pub mod potions;
 pub mod records;
 pub mod reputation;
 pub mod skills;
@@ -1150,6 +1151,7 @@ impl Plugin for RpgPlugin {
         afflictions::register(app);
         enchanting::register(app);
         wounds::register(app);
+        potions::register(app);
         homes::register(app);
         foes::register(app);
         survival::register(app);

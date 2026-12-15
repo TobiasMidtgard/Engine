@@ -38,6 +38,7 @@ mod barrow;
 mod beds;
 mod beyond;
 mod body;
+mod brews;
 mod builder;
 mod cave;
 mod craft;
@@ -338,6 +339,7 @@ fn main() {
     ailments::register(&mut app);
     enchanter::register(&mut app);
     body::register(&mut app);
+    brews::register(&mut app);
     view::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);

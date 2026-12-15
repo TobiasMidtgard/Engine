@@ -56,6 +56,10 @@ pub const SELF_BIND_H: f64 = 1.0;
 pub const DRESSED_PER_H: f32 = 0.012;
 /// Asleep, wounds heal this many times faster.
 pub const ASLEEP: f32 = 3.0;
+/// Bone-knit salve on the body: a wound this many times faster, dressed or not.
+pub const KNIT: f32 = 4.0;
+/// A sleeping brew: sleep heals this many times faster again.
+pub const SLEEP_WELL: f32 = 1.5;
 /// A splint holds a locked joint free this long, game hours.
 pub const SPLINT_H: f64 = 24.0;
 /// A healer asks this many chits for a whole ruined zone (less for less).
@@ -644,11 +648,19 @@ pub fn tend(world: &mut World) {
             .get::<crate::survival::Needs>(e)
             .is_some_and(|n| n.sleeping_h > 0.0);
         let player = world.get::<engine_world::Interactor>(e).is_some();
+        // Bone-knit salve knits what it is rubbed on; a sleeping brew deepens sleep
+        // (crate::potions).
+        let knit = crate::potions::has(world, e, "knit");
+        let sleep_well = crate::potions::has(world, e, "sleep_well");
         let mut care = world.get::<Care>(e).cloned().expect("queried");
         let mut inj = *world.get::<BodyInjuries>(e).expect("queried");
         let dt = care.last_h.map_or(0.0, |l| (now - l).max(0.0)) as f32;
         care.last_h = Some(now);
-        let k = if asleep { ASLEEP } else { 1.0 };
+        let k = if asleep {
+            ASLEEP * if sleep_well { SLEEP_WELL } else { 1.0 }
+        } else {
+            1.0
+        } * if knit { KNIT } else { 1.0 };
         let mut scarred = Vec::new();
         let (last_by, last_how) = (care.last_by.clone(), care.last_how.clone());
         // The world's people bind their own wounds an hour after the fight.
@@ -683,7 +695,7 @@ pub fn tend(world: &mut World) {
             if !w.severed && w.wound > 0.0 && dt > 0.0 {
                 let rate = if w.wound < INJURED {
                     SCRATCH_PER_H
-                } else if c.dressed {
+                } else if c.dressed || knit {
                     DRESSED_PER_H
                 } else {
                     0.0

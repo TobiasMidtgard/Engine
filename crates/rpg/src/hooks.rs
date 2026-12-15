@@ -550,6 +550,7 @@ pub fn vitals(
         Option<&crate::afflictions::Afflicted>,
         Option<&crate::enchanting::Worn>,
         Option<&engine_world::combat::BodyInjuries>,
+        Option<&crate::potions::Effects>,
     )>,
 ) {
     // The maxima follow the level and attributes even while the game is paused (a level
@@ -560,10 +561,15 @@ pub fn vitals(
         Some(c) => c.game_seconds(f64::from(dt)) as f32,
         None => dt * settings.timescale,
     };
-    for (mut v, a, progress, skills, stats, loc, needs, beyond, afflicted, worn, wounds) in
+    for (mut v, a, progress, skills, stats, loc, needs, beyond, afflicted, worn, wounds, fx) in
         &mut bodies
     {
-        let hurt = wounds.map(crate::wounds::effects).unwrap_or_default();
+        let numb = fx.is_some_and(crate::potions::Effects::numb);
+        let hurt = wounds
+            .filter(|_| !numb)
+            .map(crate::wounds::effects)
+            .unwrap_or_default();
+        let potion_regen = fx.map_or(1.0, crate::potions::Effects::stamina_regen);
         let scale = |k: &str| crate::afflictions::scale_of(beyond, afflicted, k);
         // A fever counts the constitution lower.
         let mut a = *a;
@@ -608,7 +614,8 @@ pub fn vitals(
                 None => {
                     let k = (1.0 + stats.map_or(0.0, |s| s.costs.stamina_regen))
                         * needs.map_or(1.0, |n| n.stamina_regen())
-                        * hurt.stamina_regen;
+                        * hurt.stamina_regen
+                        * potion_regen;
                     v.stamina = (v.stamina + 0.25 * v.max_stamina * k * dt).min(v.max_stamina);
                 }
             }
@@ -669,6 +676,7 @@ pub fn equipment(
         Option<&crate::ascension::Beyond>,
         Option<&mut crate::enchanting::Worn>,
         Option<&engine_world::combat::BodyInjuries>,
+        Option<&crate::potions::Effects>,
     )>,
     clock: Option<Res<engine_world::GameClock>>,
 ) {
@@ -690,6 +698,7 @@ pub fn equipment(
         beyond,
         worn,
         wounds,
+        effects,
     ) in &mut bodies
     {
         let skills = skills.unwrap_or(&no_skills);
@@ -727,9 +736,16 @@ pub fn equipment(
             }
             (None, false) => {}
         }
-        // Wounds: a hurt head fizzles spells, a hurt sword arm hits softer (crate::wounds).
-        if let Some(w) = wounds {
+        // Wounds: a hurt head fizzles spells, a hurt sword arm hits softer (crate::wounds);
+        // numbed, they don't count.
+        if let Some(w) = wounds
+            && !effects.is_some_and(crate::potions::Effects::numb)
+        {
             crate::wounds::effects(w).apply(&mut new_stats);
+        }
+        // Potions and poisons on the body (crate::potions).
+        if let Some(f) = effects {
+            f.apply(&mut new_stats);
         }
         match stats {
             Some(mut s) => {

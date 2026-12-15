@@ -7064,6 +7064,53 @@
    "rarity": "Common",
    "stack": 99,
    "effect": "A bronze dart from a trap in the Hall of Shields"
+  },
+  {
+   "id": "frost_ward",
+   "name": "Frost-ward",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Halves Frost damage for ten minutes",
+   "weight_kg": 0.3,
+   "value_chits": 40,
+   "rarity": "Fine",
+   "stack": 99,
+   "effects": [
+    "Warmth",
+    "Steady"
+   ],
+   "note": "wiki crafting/alchemy.md recipes (4 marks)"
+  },
+  {
+   "id": "antivenom",
+   "name": "Antivenom",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Cures paralysis and venom; Vantress sells it by the crate",
+   "weight_kg": 0.3,
+   "value_chits": 30,
+   "rarity": "Fine",
+   "stack": 99,
+   "effects": [
+    "Cleanse",
+    "Numb"
+   ],
+   "note": "wiki crafting/alchemy.md recipes (3 marks)"
+  },
+  {
+   "id": "steady_hand",
+   "name": "Steady hand",
+   "category": "potion",
+   "type": "Potion",
+   "effect": "Locks, aim and spells steadier for ten minutes",
+   "weight_kg": 0.3,
+   "value_chits": 40,
+   "rarity": "Fine",
+   "stack": 99,
+   "effects": [
+    "Steady"
+   ],
+   "note": "wiki crafting/alchemy.md recipes (4 marks)"
   }
  ]
 }

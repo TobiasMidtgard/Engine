@@ -21,6 +21,7 @@ use std::collections::HashMap;
 
 use engine::prelude::*;
 use engine::world::LocomotionState;
+use engine::world::animation::{AnimationParams, AnimationTrigger};
 use engine_npc::{Animal, NpcVitals, Species};
 use engine_rpg::survival::{Needs, Surroundings};
 use engine_rpg::{Attributes, Skills};
@@ -431,6 +432,13 @@ pub fn read_tracks(world: &mut World, mut every: Local<u32>) {
         if let Some(line) = line {
             toast::notify(world, ToastKind::Info, "ui_search", "Tracks", &line, 4.5);
         }
+        // Something to read: the hero bends to it (the animation module's study_track).
+        if !prints.is_empty() {
+            world.write_message(AnimationTrigger {
+                entity: h,
+                name: "study_track".into(),
+            });
+        }
         world.resource_mut::<Shown>().reading = true;
     } else if !crouched && said {
         world.resource_mut::<Shown>().reading = false;
@@ -621,12 +629,110 @@ pub fn calm_animals(world: &mut World, mut every: Local<u32>) {
 /// The feather calms animals this near the hero, m.
 const CALM_M: f64 = 90.0;
 
+// ---------------------------------------------------------------- the body in the wilds
+
+/// From this chill the hero shivers (Chilly), fully at Freezing.
+pub const SHIVER_FROM: f32 = 120.0;
+pub const SHIVER_FULL: f32 = 500.0;
+/// The hero holds their hands to a fire this near, m (standing still, cold).
+pub const WARM_HANDS_M: f32 = 1.8;
+/// Slower than this the hero stands still, m/s.
+const STILL_MS: f32 = 0.3;
+/// A tired hero yawns about this often, real s.
+pub const YAWN_EVERY_S: f32 = 75.0;
+/// The skinning kneel lasts this long before the hide comes up, real s.
+pub const SKIN_S: f32 = 1.6;
+
+/// Where the hero's skinning is (the kneel, then the hide taken up).
+#[derive(Resource, Debug, Default, Clone, Copy)]
+pub struct Skinning {
+    pub left_s: f32,
+}
+
+fn set_param(world: &mut World, e: Entity, key: &str, v: f32) {
+    let mut p = world.get::<AnimationParams>(e).cloned().unwrap_or_default();
+    if (p.get(key) - v).abs() > 0.02 {
+        p.set(key, v);
+        world.entity_mut(e).insert(p);
+    }
+}
+
+/// How hard the cold shakes a body with this chill, 0..1.
+pub fn shiver(chill: f32) -> f32 {
+    ((chill - SHIVER_FROM) / (SHIVER_FULL - SHIVER_FROM)).clamp(0.0, 1.0)
+}
+
+/// The cold shakes the hero; standing cold by a fire they warm their hands; tired, they yawn
+/// now and then; skinning, they kneel, then take the hide up (the animation module's hunting
+/// cues: `chill`, `warm_hands`, `skin`, `yawn`, `take_hide`). `Update`.
+pub fn body_cues(world: &mut World, mut yawn_s: Local<f32>, mut was_tired: Local<bool>) {
+    let Some(h) = hero(world) else { return };
+    let dt = world.resource::<Time>().delta_secs();
+    let needs = world.get::<Needs>(h).cloned().unwrap_or_default();
+    let cold = shiver(needs.chill);
+    set_param(world, h, "chill", cold);
+    let still = world
+        .get::<LocomotionState>(h)
+        .is_none_or(|l| Vec2::new(l.velocity.x, l.velocity.z).length() < STILL_MS);
+    let fire = world
+        .get::<Surroundings>(h)
+        .and_then(|s| s.fire_m)
+        .is_some_and(|m| m <= WARM_HANDS_M);
+    set_param(
+        world,
+        h,
+        "warm_hands",
+        if fire && still && needs.chill >= SHIVER_FROM * 0.6 {
+            1.0
+        } else {
+            0.0
+        },
+    );
+    // Tired: a yawn when it comes on, and now and then after.
+    let tired = needs.weary_stage() >= 1;
+    *yawn_s -= dt;
+    if tired && (!*was_tired || *yawn_s <= 0.0) && still {
+        world.write_message(AnimationTrigger {
+            entity: h,
+            name: "yawn".into(),
+        });
+        *yawn_s = YAWN_EVERY_S;
+    }
+    *was_tired = tired;
+    // Skinning: down on the knees, then the hide comes up.
+    let mut sk = *world.resource::<Skinning>();
+    if sk.left_s > 0.0 {
+        sk.left_s -= dt;
+        if sk.left_s <= 0.0 {
+            set_param(world, h, "skin", 0.0);
+            world.write_message(AnimationTrigger {
+                entity: h,
+                name: "take_hide".into(),
+            });
+        } else {
+            set_param(world, h, "skin", 1.0);
+        }
+        *world.resource_mut::<Skinning>() = sk;
+    }
+}
+
+/// The hero starts skinning a kill (the kneel, then the hide).
+pub fn start_skinning(world: &mut World) {
+    world.init_resource::<Skinning>();
+    world.resource_mut::<Skinning>().left_s = SKIN_S;
+}
+
 pub fn register(app: &mut App) {
     app.init_resource::<Spoor>()
         .init_resource::<Shown>()
+        .init_resource::<Skinning>()
         .add_systems(
             Update,
-            ((feel_the_air, lay_spoor, read_tracks).chain(), calm_animals),
+            (
+                (feel_the_air, lay_spoor, read_tracks).chain(),
+                calm_animals,
+                body_cues,
+            ),
         );
     app.register_api(
         "rpg.lay_trail",

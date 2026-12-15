@@ -466,12 +466,13 @@ pub fn session(world: &World, who: Entity, target: Entity) -> Option<PickSession
     let skills = world.get::<Skills>(who);
     let lockcraft = skills.map_or(0, |s| s.level("lockcraft"));
     let feel = skills.is_some_and(|s| s.has_perk("lockcraft", "feel"));
+    // Steadied hands (a steadying brew) widen the window; shaking ones narrow it.
     Some(PickSession::new(
         lock.level,
         lock_seed(world, target),
         lockcraft,
         feel,
-        1.0,
+        crate::potions::steadiness(world, who),
     ))
 }
 
@@ -677,6 +678,11 @@ pub fn pockets(world: &World, who: Entity, victim: Entity, mut m: Moment) -> Vec
     // Light Fingers (a title): a mark notices a hand in their pocket less.
     if let Some(t) = world.get::<crate::titles::Titles>(who) {
         m.aware *= t.scale("mark_aware_scale");
+    }
+    // A mark put to sleep (a nightcap, a smoke) sleeps (crate::potions).
+    if crate::potions::has(world, victim, "asleep") {
+        m.asleep = true;
+        m.aware = 0.0;
     }
     let Some(bag) = world.get::<Belongings>(victim) else {
         return Vec::new();

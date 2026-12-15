@@ -3478,7 +3478,176 @@ fn steps() -> Vec<Step> {
             frames: 24,
             check: None,
         },
+        Step {
+            name: "198_tonic",
+            // A wolf at the hero in the yard, the mended sword in hand: a bull tonic drunk
+            // (harder blows for a minute, the toast says so) and two blows land on it.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                call(w, "rpg.give", json!({"item": "bull_tonic", "count": 1}));
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.2);
+                foe_beside(w, 2.0, 0.2, "wolf");
+                do_soon(w, 3, |w| turn_camera(w, 0.9, 3.4, -0.12));
+                do_soon(w, 6, |w| {
+                    call(w, "rpg.use_item", json!({"item": "bull_tonic"}));
+                });
+                do_soon(w, 12, |w| strike_wolves(w, 2));
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "199_coated",
+            // Wolfsbane rubbed on the blade (three cuts, the toast says), and one cut: the wolf
+            // breathes green, poisoned and slowed.
+            enter: |w| {
+                close_menus(w);
+                call(
+                    w,
+                    "rpg.give",
+                    json!({"item": "wolfsbane_coating", "count": 1}),
+                );
+                do_soon(w, 3, |w| {
+                    call(w, "rpg.use_item", json!({"item": "wolfsbane_coating"}));
+                });
+                do_soon(w, 10, |w| strike_wolves(w, 1));
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "200_slipped",
+            // Ostrow at the bench with his cup: a nightcap slipped in unseen, and a little
+            // later he drops where he stands, asleep for hours.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                call(w, "rpg.give", json!({"item": "nightcap", "count": 1}));
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.0);
+                facing_you(w, "ostrow", "Ostrow", 1.3);
+                do_soon(w, 3, |w| turn_camera(w, 1.0, 3.2, -0.14));
+                do_soon(w, 6, |w| {
+                    if let Some(o) = named(w, "Ostrow") {
+                        call(
+                            w,
+                            "rpg.slip",
+                            json!({"target": o.to_bits(), "item": "nightcap", "roll": 0.0}),
+                        );
+                    }
+                });
+                // The draught's while passes.
+                do_soon(w, 9, |w| {
+                    w.write_message(engine::world::WaitRequest { hours: 0.05 });
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "201_smoke",
+            // Una Vell and Garr Holm side by side across the yard: a jar of sleeping smoke
+            // breaks between them, the lilac cloud builds for a few breaths, and both drop.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.give", json!({"item": "sleeping_smoke", "count": 1}));
+                at_place(w, DVec3::ZERO, [-2.0, 0.0, -2.0], [-0.3, 0.0, -0.95], 3.6);
+                beside_you(w, "una", "Una Vell", 4.0, -0.8);
+                beside_you(w, "garr", "Garr Holm", 4.0, 0.8);
+                do_soon(w, 3, |w| turn_camera(w, 0.45, 4.6, -0.16));
+                do_soon(w, 6, |w| {
+                    let Some(h) = hero(w) else { return };
+                    let t = *w.get::<Transform>(h).expect("hero");
+                    let f = t.rotation * Vec3::NEG_Z;
+                    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero().as_dvec3();
+                    let at = t.translation - DVec3::Y * 0.6 + fwd * 4.0;
+                    call(
+                        w,
+                        "rpg.throw",
+                        json!({"item": "sleeping_smoke", "at": [at.x, at.y, at.z]}),
+                    );
+                });
+            },
+            frames: 80,
+            check: None,
+        },
+        Step {
+            name: "202_blood",
+            // Your body (O) after a night's work: In your blood lists warmth and steady hands
+            // with their time left, a viper's bite still poisoning, sleep building, and venom
+            // on the blade for two more cuts.
+            enter: |w| {
+                close_menus(w);
+                for (item, n) in [("warmth", 1), ("steady_hand", 1), ("marsh_viper_venom", 1)] {
+                    call(w, "rpg.give", json!({"item": item, "count": n}));
+                }
+                call(w, "rpg.use_item", json!({"item": "warmth"}));
+                call(w, "rpg.use_item", json!({"item": "steady_hand"}));
+                call(w, "rpg.coat", json!({"item": "marsh_viper_venom"}));
+                call(
+                    w,
+                    "rpg.affect",
+                    json!({"effect": "poisoned", "power": 1.5, "secs": 40}),
+                );
+                call(
+                    w,
+                    "rpg.affect",
+                    json!({"effect": "asleep", "secs": 30, "build": 0.45}),
+                );
+                do_soon(w, 4, crate::body::open);
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "203_night_eyes",
+            // The yard at midnight, no lamp: night eyes drunk, and the dark round the hero
+            // opens in a cold light.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.affect", json!({"effect": "poisoned", "end": true}));
+                call(w, "rpg.give", json!({"item": "night_eyes", "count": 1}));
+                to_hour(w, 23.5);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.6);
+                do_soon(w, 3, |w| turn_camera(w, 0.7, 4.0, -0.18));
+                do_soon(w, 8, |w| {
+                    call(w, "rpg.use_item", json!({"item": "night_eyes"}));
+                });
+            },
+            frames: 26,
+            check: None,
+        },
     ]
+}
+
+/// Someone from `game.people` (spawned if not here) `ahead` m in front of the player and
+/// `side` m to their right, facing them, held there.
+fn beside_you(w: &mut World, id: &str, name: &str, ahead: f64, side: f64) -> Option<Entity> {
+    if named(w, name).is_none() {
+        call(w, "game.people", json!({"spawn": id}));
+    }
+    let e = named(w, name)?;
+    let h = hero(w)?;
+    let t = *w.get::<Transform>(h)?;
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero();
+    let right = DVec3::new(-f64::from(fwd.z), 0.0, f64::from(fwd.x));
+    let at = t.translation - DVec3::Y * 0.95 + fwd.as_dvec3() * ahead + right * side;
+    let facing = -fwd;
+    call(
+        w,
+        "npc.errand",
+        json!({"who": e.to_bits(), "task": "go_to", "at": [at.x, at.y, at.z],
+               "facing": [facing.x, facing.y, facing.z], "action": "watch"}),
+    );
+    let tr = Transform::from_translation(at)
+        .with_rotation(Quat::from_rotation_y((-facing.x).atan2(-facing.z)));
+    w.entity_mut(e).insert((tr, GlobalTransform::from(tr)));
+    Some(e)
 }
 
 /// The air on the hero, changed by `f` (inserted if the game hasn't felt it yet).

@@ -407,7 +407,15 @@ pub fn use_crafting(world: &mut World, mut seen: Local<MessageCursor<Interact>>)
 
 /// Takes from a gatherable; a toast says why not.
 pub fn pick(world: &mut World, h: Entity, target: Entity) {
-    if let Err(why) = craft::gather(world, h, target) {
+    // A kill is skinned on the knees, then the hide taken up (hunt.rs's cues).
+    let skinning = world
+        .get::<Interactable>(target)
+        .is_some_and(|i| i.verb.starts_with("Skin "));
+    let took = craft::gather(world, h, target);
+    if took.is_ok() && skinning {
+        crate::hunt::start_skinning(world);
+    }
+    if let Err(why) = took {
         engine_ui::toast::notify(
             world,
             engine_ui::toast::ToastKind::Bad,

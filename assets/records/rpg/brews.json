@@ -1,0 +1,643 @@
+{
+ "kind": "brew",
+ "about": "What every potion, salve, smoke, dust, coating, acid and draught does when it is used (crate::potions), hand-kept from the player wiki's items/potions-and-poisons.md and crafting/alchemy.md (recipes' strengths, catches and law). Effects: power and secs (world seconds) or hours (game hours); build is how much one dose, cut or second in a cloud fills the effect's bar (1 takes hold at once). after: the catch, when the effects end. Strength scales by the brew's quality.",
+ "records": [
+  {
+   "id": "ash_water",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "ward_fire",
+     "power": 0.5,
+     "secs": 120
+    }
+   ]
+  },
+  {
+   "id": "bone_knit_salve",
+   "form": "salve",
+   "effects": [
+    {
+     "effect": "knit",
+     "power": 1,
+     "hours": 8
+    }
+   ]
+  },
+  {
+   "id": "clean_blood_tonic",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "cleanse",
+     "power": 1.0
+    }
+   ]
+  },
+  {
+   "id": "brew_cleanse",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "cleanse",
+     "power": 0.6
+    }
+   ]
+  },
+  {
+   "id": "antivenom",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "cleanse",
+     "power": 1
+    },
+    {
+     "effect": "unparalyse",
+     "power": 1.0
+    }
+   ]
+  },
+  {
+   "id": "clarity",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "clarity",
+     "power": 0.25,
+     "secs": 60
+    }
+   ]
+  },
+  {
+   "id": "brew_clarity",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "clarity",
+     "power": 0.15,
+     "secs": 60
+    }
+   ]
+  },
+  {
+   "id": "warmth",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "warmth",
+     "power": 1,
+     "hours": 1
+    }
+   ]
+  },
+  {
+   "id": "brew_warmth",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "warmth",
+     "power": 1,
+     "hours": 0.5
+    }
+   ]
+  },
+  {
+   "id": "frost_ward",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "ward_frost",
+     "power": 0.5,
+     "secs": 600
+    }
+   ]
+  },
+  {
+   "id": "brew_cool",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "cool",
+     "power": 1,
+     "hours": 0.5
+    },
+    {
+     "effect": "ward_fire",
+     "power": 0.25,
+     "hours": 0.5
+    }
+   ]
+  },
+  {
+   "id": "night_eyes",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "night_eyes",
+     "power": 1,
+     "hours": 1
+    }
+   ]
+  },
+  {
+   "id": "brew_night_eyes",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "night_eyes",
+     "power": 0.7,
+     "hours": 0.5
+    }
+   ]
+  },
+  {
+   "id": "brew_glow",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "glow",
+     "power": 1,
+     "hours": 0.5
+    }
+   ]
+  },
+  {
+   "id": "gill_drink",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "gills",
+     "power": 1,
+     "secs": 180
+    },
+    {
+     "effect": "breath",
+     "power": 1,
+     "secs": 180
+    }
+   ]
+  },
+  {
+   "id": "brew_breath",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "breath",
+     "power": 1,
+     "secs": 120
+    }
+   ]
+  },
+  {
+   "id": "brew_still_heart",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "still_heart",
+     "power": 1,
+     "secs": 120
+    }
+   ]
+  },
+  {
+   "id": "steady_hand",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "steady",
+     "power": 0.5,
+     "secs": 600
+    }
+   ]
+  },
+  {
+   "id": "brew_steady",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "steady",
+     "power": 0.25,
+     "secs": 120
+    }
+   ]
+  },
+  {
+   "id": "brew_mend",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "mend",
+     "power": 1.0
+    }
+   ]
+  },
+  {
+   "id": "brew_numb",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "numb",
+     "power": 1,
+     "secs": 60
+    }
+   ]
+  },
+  {
+   "id": "brew_sleep",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "sleep_well",
+     "power": 0.5,
+     "hours": 10
+    }
+   ]
+  },
+  {
+   "id": "brew_visions",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "visions",
+     "power": 1,
+     "hours": 1
+    }
+   ]
+  },
+  {
+   "id": "bull_tonic",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "strength",
+     "power": 0.25,
+     "secs": 60
+    }
+   ],
+   "after": [
+    {
+     "effect": "shaking",
+     "power": 0.4,
+     "secs": 60
+    }
+   ]
+  },
+  {
+   "id": "brew_strength",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "strength",
+     "power": 0.15,
+     "secs": 60
+    }
+   ]
+  },
+  {
+   "id": "berserk_draught",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "rage",
+     "power": 0.4,
+     "secs": 45
+    }
+   ],
+   "after": [
+    {
+     "effect": "seeing_red",
+     "power": 0.2,
+     "secs": 12
+    }
+   ]
+  },
+  {
+   "id": "brew_rage",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "rage",
+     "power": 0.25,
+     "secs": 30
+    }
+   ]
+  },
+  {
+   "id": "quickening",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "quicken",
+     "power": 0.2,
+     "secs": 30
+    }
+   ],
+   "after": [
+    {
+     "effect": "exhausted",
+     "power": 0.5,
+     "secs": 60
+    }
+   ]
+  },
+  {
+   "id": "brew_quicken",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "quicken",
+     "power": 0.1,
+     "secs": 20
+    }
+   ]
+  },
+  {
+   "id": "stoneblood",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "numb",
+     "power": 1,
+     "secs": 120
+    },
+    {
+     "effect": "unfeeling",
+     "power": 1,
+     "secs": 120
+    }
+   ]
+  },
+  {
+   "id": "choking_smoke",
+   "form": "smoke",
+   "effects": [
+    {
+     "effect": "choking",
+     "power": 1,
+     "secs": 8,
+     "build": 0.5
+    }
+   ],
+   "radius_m": 4.0,
+   "cloud_s": 15.0
+  },
+  {
+   "id": "brew_choke",
+   "form": "smoke",
+   "effects": [
+    {
+     "effect": "choking",
+     "power": 0.7,
+     "secs": 6,
+     "build": 0.35
+    }
+   ],
+   "radius_m": 3.0,
+   "cloud_s": 10.0
+  },
+  {
+   "id": "sleeping_smoke",
+   "form": "smoke",
+   "effects": [
+    {
+     "effect": "asleep",
+     "power": 1,
+     "secs": 60,
+     "build": 0.4
+    }
+   ],
+   "radius_m": 4.0,
+   "cloud_s": 20.0
+  },
+  {
+   "id": "sneezing_powder",
+   "form": "dust",
+   "effects": [
+    {
+     "effect": "sour",
+     "power": 1,
+     "secs": 20
+    }
+   ],
+   "radius_m": 2.5,
+   "cloud_s": 6.0
+  },
+  {
+   "id": "brew_sour",
+   "form": "dust",
+   "effects": [
+    {
+     "effect": "sour",
+     "power": 0.7,
+     "secs": 15
+    }
+   ],
+   "radius_m": 2.0,
+   "cloud_s": 5.0
+  },
+  {
+   "id": "lock_acid",
+   "form": "acid",
+   "effects": [],
+   "radius_m": 2.5,
+   "cloud_s": 60.0
+  },
+  {
+   "id": "drunkards_draught",
+   "form": "draught",
+   "effects": [
+    {
+     "effect": "seem_drunk",
+     "power": 1,
+     "hours": 1
+    }
+   ],
+   "delay_s": 15.0
+  },
+  {
+   "id": "fever_mask",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "seem_ill",
+     "power": 1,
+     "hours": 24
+    }
+   ]
+  },
+  {
+   "id": "deaths_door",
+   "form": "drink",
+   "effects": [
+    {
+     "effect": "seem_dead",
+     "power": 1,
+     "hours": 1
+    }
+   ]
+  },
+  {
+   "id": "truth_wine",
+   "form": "draught",
+   "effects": [
+    {
+     "effect": "truthful",
+     "power": 3,
+     "hours": 1
+    }
+   ],
+   "law": "red",
+   "delay_s": 15.0
+  },
+  {
+   "id": "wolfsbane_coating",
+   "form": "coating",
+   "effects": [
+    {
+     "effect": "poisoned",
+     "power": 4,
+     "secs": 6
+    },
+    {
+     "effect": "slowed",
+     "power": 0.2,
+     "secs": 6
+    },
+    {
+     "effect": "bane",
+     "power": 4,
+     "secs": 6
+    }
+   ],
+   "doses": 3
+  },
+  {
+   "id": "marsh_viper_venom",
+   "form": "coating",
+   "effects": [
+    {
+     "effect": "paralysed",
+     "power": 1,
+     "secs": 2
+    },
+    {
+     "effect": "poisoned",
+     "power": 2,
+     "secs": 10,
+     "build": 0.5
+    }
+   ],
+   "law": "licence",
+   "doses": 2
+  },
+  {
+   "id": "brew_harm",
+   "form": "coating",
+   "effects": [
+    {
+     "effect": "poisoned",
+     "power": 3,
+     "secs": 10,
+     "build": 0.5
+    }
+   ],
+   "doses": 3
+  },
+  {
+   "id": "brew_paralyse",
+   "form": "coating",
+   "effects": [
+    {
+     "effect": "paralysed",
+     "power": 1,
+     "secs": 2,
+     "build": 0.5
+    }
+   ],
+   "law": "licence",
+   "doses": 2
+  },
+  {
+   "id": "brew_weaken",
+   "form": "coating",
+   "effects": [
+    {
+     "effect": "weakened",
+     "power": 0.25,
+     "secs": 30,
+     "build": 0.5
+    }
+   ],
+   "doses": 3
+  },
+  {
+   "id": "brew_bane",
+   "form": "coating",
+   "effects": [
+    {
+     "effect": "bane",
+     "power": 4,
+     "secs": 6
+    }
+   ],
+   "doses": 3
+  },
+  {
+   "id": "silver_dust",
+   "form": "dust",
+   "effects": [
+    {
+     "effect": "bane",
+     "power": 6,
+     "secs": 6
+    },
+    {
+     "effect": "no_change",
+     "power": 1,
+     "secs": 60
+    }
+   ],
+   "radius_m": 2.5,
+   "cloud_s": 6.0
+  },
+  {
+   "id": "nightcap",
+   "form": "draught",
+   "effects": [
+    {
+     "effect": "asleep",
+     "power": 1,
+     "hours": 4
+    }
+   ],
+   "law": "licence",
+   "delay_s": 20.0
+  },
+  {
+   "id": "slow_grey",
+   "form": "draught",
+   "effects": [
+    {
+     "effect": "slow_grey",
+     "power": 1.0
+    }
+   ],
+   "law": "red",
+   "delay_s": 20.0
+  },
+  {
+   "id": "blackroot",
+   "form": "draught",
+   "effects": [
+    {
+     "effect": "blackroot",
+     "power": 1,
+     "hours": 24
+    }
+   ],
+   "law": "red",
+   "delay_s": 20.0
+  }
+ ]
+}

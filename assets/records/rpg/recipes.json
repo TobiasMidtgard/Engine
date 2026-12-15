@@ -1929,6 +1929,87 @@
    "rank": "Adept",
    "perk": "weaponsmith",
    "hours": 4.0
+  },
+  {
+   "id": "frost_ward",
+   "name": "Frost-ward",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "snowbell",
+     "count": 1
+    },
+    {
+     "item": "frostcap_lichen",
+     "count": 1
+    },
+    {
+     "item": "white_whiskers",
+     "count": 1
+    }
+   ],
+   "output": "frost_ward",
+   "rank": "Adept",
+   "hours": 0.5,
+   "base": "spirit",
+   "effects": [
+    "Warmth"
+   ],
+   "note": "Halves Frost damage for ten minutes"
+  },
+  {
+   "id": "antivenom",
+   "name": "Antivenom",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "marsh_viper_venom",
+     "count": 1
+    },
+    {
+     "item": "leech_spit",
+     "count": 1
+    },
+    {
+     "item": "pilgrims_balm",
+     "count": 1
+    }
+   ],
+   "output": "antivenom",
+   "rank": "Adept",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Numb",
+    "Cleanse"
+   ],
+   "note": "Cures paralysis and venom"
+  },
+  {
+   "id": "steady_hand",
+   "name": "Steady hand",
+   "craft": "alchemy",
+   "station": "bench",
+   "inputs": [
+    {
+     "item": "hushmoss",
+     "count": 1
+    },
+    {
+     "item": "crawler_ears",
+     "count": 1
+    }
+   ],
+   "output": "steady_hand",
+   "rank": "Adept",
+   "hours": 0.5,
+   "base": "water",
+   "effects": [
+    "Steady"
+   ],
+   "note": "Locks, aim and spells steadier for ten minutes"
   }
  ]
 }
