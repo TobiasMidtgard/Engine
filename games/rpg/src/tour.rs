@@ -2657,7 +2657,86 @@ fn steps() -> Vec<Step> {
             frames: 14,
             check: None,
         },
+        Step {
+            name: "160_first_person_lane",
+            // Half past nine in the West End lane, through the player's own eyes (V, or the
+            // wheel drawn all the way in): an arming sword in hand, the lane ahead.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 9.5);
+                call(w, "rpg.give", json!({"item": "arming_sword", "count": 1}));
+                call(w, "rpg.equip", json!({"item": "arming_sword"}));
+                at_lane(w, [24.0, 1.2], [-1.0, -0.1], 3.4, -0.08);
+                do_soon(w, 4, |w| crate::view::set_first(w, true));
+            },
+            frames: 40,
+            check: Some(first_person_check),
+        },
+        Step {
+            name: "161_first_person_cave",
+            // Nine at night in the Smugglers' Cut's store, through the player's eyes: the
+            // lantern in the left hand lighting the casks and the gate to the den.
+            enter: |w| {
+                to_hour(w, 21.0);
+                if hero(w).is_some_and(|h| {
+                    w.get::<engine_rpg::Belongings>(h)
+                        .is_none_or(|b| b.count("lantern") == 0)
+                }) {
+                    call(w, "rpg.give", json!({"item": "lantern", "count": 1}));
+                }
+                at_cave(
+                    w,
+                    1,
+                    "store",
+                    [2.8, 0.0, 2.2],
+                    [-0.8, 0.0, -0.5],
+                    2.6,
+                    -0.12,
+                );
+                do_soon(w, 4, |w| crate::view::set_first(w, true));
+            },
+            frames: 40,
+            check: Some(first_person_check),
+        },
+        Step {
+            name: "162_wheel_out",
+            // Back out over the shoulder, the wheel drawn out to the furthest boom: the lane
+            // and the West End's roofs round the player.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 10.0);
+                at_lane(w, [24.0, 1.2], [-1.0, -0.1], crate::view::BOOM_MAX, -0.3);
+            },
+            frames: 30,
+            check: None,
+        },
     ]
+}
+
+/// Whether the camera is at the player's eyes and the body knows it is seen from inside:
+/// written to `<step>_view.txt` beside the shot.
+fn first_person_check(w: &mut World) {
+    let tour = w.resource::<Tour>().clone();
+    let name = steps().get(tour.step).map_or("step", |s| s.name);
+    let Some(h) = hero(w) else {
+        return;
+    };
+    let feet = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+    let fp = w
+        .get::<engine_anim::first_person::FirstPerson>(h)
+        .map(|f| f.on);
+    let mut q = w.query::<(&Transform, &engine_movement::camera::PilotCamera)>();
+    let cam = q.iter(w).next().map(|(t, _)| t.translation);
+    let line = format!(
+        "view {:?}, body FirstPerson {:?}, camera {:?}, player {:.2}, camera over the feet {:?}",
+        w.get_resource::<crate::view::View>(),
+        fp,
+        cam,
+        feet,
+        cam.map(|c| c.y - feet.y)
+    );
+    let _ = std::fs::write(tour.dir.join(format!("{name}_view.txt")), &line);
+    tracing::info!("{line}");
 }
 
 /// On the lake's jetty (the Valley's lake round world 240, -175, the jetty off its west
@@ -3709,6 +3788,7 @@ fn at_place_pitched(
     boom: f32,
     pitch: f32,
 ) {
+    crate::view::third_person(w);
     let feet = w
         .resource::<stage::Site>()
         .at(origin + DVec3::from_array(feet));

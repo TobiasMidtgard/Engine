@@ -661,6 +661,7 @@ pub fn start_play(world: &mut World) {
 
 /// Back to the title: the hero is put away, the yard stays as it is.
 pub fn quit_to_title(world: &mut World) {
+    crate::view::third_person(world);
     if let Some(h) = hero(world) {
         play::stop(world);
         world.entity_mut(h).remove::<Hero>();

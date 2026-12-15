@@ -74,6 +74,7 @@ mod tour;
 mod towns;
 mod travel;
 mod veins;
+mod view;
 mod village;
 mod wounds;
 
@@ -318,6 +319,7 @@ fn main() {
     cave::register(&mut app);
     veins::register(&mut app);
     fishing::register(&mut app);
+    view::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);
     notices::register(&mut app);
