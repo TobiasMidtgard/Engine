@@ -26,20 +26,22 @@ use crate::attach::{BoneAttachment, animator_world};
 use crate::body::{Body, BodyKind};
 use crate::build::humanoid::{
     AXE_BUTT, AXE_REACH, BARREL, BROOM_BELOW, BROOM_LENGTH, CARRYING_BASKET, CARRYING_LAUNDRY,
-    CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING, FISHING_SEATED, FISHING_STANDING,
-    GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP, HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS,
-    HOLDING_PELT, HOLDING_POLE, HOLDING_RING, HOLDING_SCRAP, HOLDING_SCROLL, HOLDING_SHEAF,
-    HOLDING_STONE, HOLDING_WARE, JUGGLING, LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH,
-    OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST, PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR,
-    PIPE_LENGTH, POLE_BUTT, POLE_LIT, POLE_UP, PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING,
-    RINGING, ROD_BUTT, ROD_LENGTH, ROWING, SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE,
-    SKIPPING, SOWING, WASHING, WATCH, WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
+    CARRYING_LOAF, CARRYING_PARCEL, CHOP, COOK, CRANK_ARM, CRANK_HANDLE, CRATE, DRAWING,
+    FISHING_SEATED, FISHING_STANDING, GIVING_WATER, HAMMER, HOE, HOE_HELD, HOLDING_CUP,
+    HOLDING_LINEN, HOLDING_LOAD, HOLDING_PAILS, HOLDING_PELT, HOLDING_POLE, HOLDING_RING,
+    HOLDING_SCRAP, HOLDING_SCROLL, HOLDING_SHEAF, HOLDING_STONE, HOLDING_WARE, JUGGLING,
+    LAUNDRY_BASKET, LAUNDRY_ON_HIP, LOAD_KIND, Load, MOUTH, OAR_OUTBOARD, OARLOCK, PAIL_BELOW_FIST,
+    PAIL_HEIGHT, PAIL_RADIUS, PAILS_FULL, PIPE, PIPE_DIR, PIPE_LENGTH, POLE_BUTT, POLE_LIT,
+    POLE_UP, PUPPETEERING, RAISING_CUP, REAP_HELD, REAPING, RINGING, ROD_BUTT, ROD_LENGTH, ROWING,
+    SACK, SCROLL_OPEN, SEED_LIP, SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, WASHING, WATCH,
+    WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::grip::{GripPresets, HeldItems};
 use crate::hawk::{HOLDING_MEASURE, HOLDING_PIE, PIE_CRATE};
 use crate::nip::{HOLDING_CUT_PURSE, HOLDING_NIP_KNIFE};
+use crate::shop::HOLDING_BOARD_WARE;
 use crate::xform::Xf;
 use crate::yardwork::{AXE_IN_HAND, BROOM_IN_HAND, CLOTH_IN_HAND, LOGS_IN_HAND};
 
@@ -133,6 +135,13 @@ pub enum Tool {
     },
     /// A milk-seller's tin measure on its long handle, along the right fist's thumb.
     Measure,
+    /// A shopkeeper's loaf on the right palm, between the arms, the window board and the
+    /// buyer.
+    BoardLoaf,
+    /// A loaf carried home along the left forearm, pressed to the belly.
+    Loaf,
+    /// A parcel tied with string, carried before the chest between the hands.
+    Parcel,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -217,6 +226,12 @@ enum PartKind {
     CratePie(usize),
     /// The milk running out of the tin measure while it is tipped.
     MilkStream,
+    /// A loaf along the left forearm.
+    LoafUnderArm,
+    /// A parcel between the hands, and the string round it (the way it is tied: 0 across
+    /// the hands, 1 the other way).
+    Parcel,
+    ParcelString(usize),
 }
 
 /// How far the cloth hangs from the hands (m).
@@ -244,6 +259,15 @@ const MEASURE_CUP: [f32; 2] = [0.045, 0.08];
 fn pie_crust() -> StandardMaterial {
     StandardMaterial::hex(0xc4863a).with_roughness(0.65)
 }
+
+fn bread() -> StandardMaterial {
+    StandardMaterial::hex(0xa8642c).with_roughness(0.75)
+}
+
+/// A loaf (m): across, deep, long.
+const LOAF: [f32; 3] = [0.12, 0.085, 0.25];
+/// A parcel (m): across between the hands, high, deep.
+const PARCEL: [f32; 3] = [0.17, 0.12, 0.22];
 
 fn tin() -> StandardMaterial {
     StandardMaterial::hex(0xa9acad)
@@ -505,6 +529,18 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
+        Tool::BoardLoaf => vec![(
+            "hand_r",
+            // On the open palm (the right palm faces the hand's -X), along the fingers.
+            Shape::RoundedCuboid {
+                size: [LOAF[1], LOAF[2], LOAF[0]],
+                radius: 0.035,
+                segments: 0,
+            },
+            bread(),
+            GRIP * 0.8 - Vec3::X * (0.02 + LOAF[1] * 0.5),
+            Quat::IDENTITY,
+        )],
         Tool::Pelt => vec![(
             "hand_r",
             Shape::Sphere {
@@ -979,6 +1015,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::Sickle)
         } else if params.get(SOWING) > 0.5 {
             Some(Tool::SeedLip)
+        } else if params.get(HOLDING_BOARD_WARE) > 0.5 {
+            Some(Tool::BoardLoaf)
         } else if params.get(HOLDING_WARE) > 0.5 {
             Some(Tool::Ware)
         } else if params.get(HOLDING_PELT) > 0.5 {
@@ -1009,6 +1047,10 @@ pub(crate) fn take_up_tools(
             Some(Tool::Stone)
         } else if params.get(CARRYING_BASKET) > 0.5 {
             Some(Tool::Basket)
+        } else if params.get(CARRYING_PARCEL) > 0.5 {
+            Some(Tool::Parcel)
+        } else if params.get(CARRYING_LOAF) > 0.5 {
+            Some(Tool::Loaf)
         } else {
             None
         };
@@ -1186,7 +1228,8 @@ pub(crate) fn take_up_tools(
                 | Tool::Nip { .. }
                 | Tool::Scrap
                 | Tool::Axe
-                | Tool::Measure),
+                | Tool::Measure
+                | Tool::BoardLoaf),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
@@ -1416,6 +1459,53 @@ pub(crate) fn take_up_tools(
                             PartKind::LaundryLinen,
                         ),
                     ],
+                };
+                for (shape, material, kind) in set {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
+                }
+            }
+            Some(tool @ (Tool::Loaf | Tool::Parcel)) => {
+                let set = if tool == Tool::Loaf {
+                    vec![(
+                        Shape::RoundedCuboid {
+                            size: LOAF,
+                            radius: 0.035,
+                            segments: 0,
+                        },
+                        bread(),
+                        PartKind::LoafUnderArm,
+                    )]
+                } else {
+                    let string = || StandardMaterial::hex(0xd8cfae).with_roughness(0.9);
+                    let band = |k: usize| Shape::Cuboid {
+                        size: if k == 0 {
+                            [PARCEL[0] + 0.004, PARCEL[1] + 0.004, 0.006]
+                        } else {
+                            [0.006, PARCEL[1] + 0.004, PARCEL[2] + 0.004]
+                        },
+                    };
+                    vec![
+                        (
+                            Shape::RoundedCuboid {
+                                size: PARCEL,
+                                radius: 0.01,
+                                segments: 0,
+                            },
+                            StandardMaterial::hex(0x9c7b52).with_roughness(0.95),
+                            PartKind::Parcel,
+                        ),
+                        (band(0), string(), PartKind::ParcelString(0)),
+                        (band(1), string(), PartKind::ParcelString(1)),
+                    ]
                 };
                 for (shape, material, kind) in set {
                     parts.push(
@@ -1873,6 +1963,31 @@ pub(crate) fn hoe_pose(
             let tilt = Quat::from_axis_angle(ahead, 0.06 * (k as f32 - 2.0));
             let rot = tilt * Quat::from_rotation_arc(Vec3::Y, right);
             let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
+            return Some((at, rot, Vec3::ONE));
+        }
+        PartKind::LoafUnderArm => {
+            // Along the left forearm, on it, pressed back against the belly.
+            let elbow = animator.model.get(s.index_of("lower_arm_l")?)?.t;
+            let wrist = animator.model.get(s.index_of("hand_l")?)?.t;
+            let along = (wrist - elbow).normalize_or(Vec3::NEG_Z);
+            let up = (Vec3::Y - along * along.y).normalize_or(Vec3::Y);
+            let at = elbow.lerp(wrist, 0.55) + up * (LOAF[1] * 0.5 + 0.035);
+            let rot = Quat::from_mat3(&Mat3::from_cols(up.cross(along), up, along)).normalize();
+            let (at, rot) = animator_world(owner, Xf::from_tr(at, rot));
+            return Some((at, rot, Vec3::ONE));
+        }
+        PartKind::Parcel | PartKind::ParcelString(_) => {
+            // Between the fists' palms, square to the line between them.
+            let fist = |bone: &str| -> Option<Vec3> {
+                let hand = *animator.model.get(s.index_of(bone)?)?;
+                Some(hand.t + hand.r * GRIP)
+            };
+            let (l, r) = (fist("hand_l")?, fist("hand_r")?);
+            let x = (r - l).normalize_or(Vec3::X);
+            let up = (Vec3::Y - x * x.y).normalize_or(Vec3::Y);
+            let rot = Quat::from_mat3(&Mat3::from_cols(x, up, x.cross(up))).normalize();
+            // The string's bands cross on the parcel; the parcel sits a little up the palms.
+            let (at, rot) = animator_world(owner, Xf::from_tr((l + r) * 0.5 + up * 0.02, rot));
             return Some((at, rot, Vec3::ONE));
         }
         PartKind::MilkStream => {

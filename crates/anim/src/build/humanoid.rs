@@ -42,6 +42,7 @@ mod market;
 mod merry;
 mod nip;
 mod rites;
+mod shop;
 mod shower;
 mod talk;
 mod town;
@@ -114,6 +115,12 @@ pub use rites::{
     LINKED_LEFT, LINKED_RIGHT, LOWER_CLIP, LOWER_SECS, RAISING_CUP, RING_SECS, RITES,
     SET_DOWN_LEFT_CLIP, SET_DOWN_RIGHT_CLIP, TOAST_ONCE_CLIP, TOAST_SECS, TRESTLE_HIGH,
     coffin_raised,
+};
+pub use shop::{
+    BOARD_DEPTH, BOARD_FROM, BOARD_HANDED, BOARD_LENGTH, BOARD_PIECE_HELD, BOARD_SPOTS, BOARD_TOP,
+    BUYER_OUT, CARRY_LOAF, CARRY_PARCEL, CARRYING_LOAF, CARRYING_PARCEL, KEEPER_OUT, LAID,
+    LAY_CLIPS, LAY_SECS, SERVE_BOARD_CLIP, SERVE_BOARD_SECS, SHUTTER_CLIPS, SHUTTER_DONE,
+    SHUTTER_SECS, TAKE_CLIPS,
 };
 pub use shower::{
     COVER_HEAD, COVERING_HEAD, FEEL_RAIN_CLIP, FEEL_RAIN_SECS, PALM_OUT, SHAKE_OFF_CLIP,
@@ -4522,6 +4529,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(yardwork::clips(s))
     .chain(hawk::clips(s))
     .chain(shower::clips(s))
+    .chain(shop::clips(s))
     .chain(wounded::clips(s))
     .collect()
 }
@@ -4892,6 +4900,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = yardwork::layers(leaning);
     // Caught in a shower: a hand over the head while running for cover.
     let leaning = shower::layers(leaning);
+    // Carrying home from the shops: a loaf under the arm, a parcel before the chest.
+    let leaning = shop::layers(leaning);
     let leaning = prone::graph(leaning);
     // A weapon stance standing still, or stepping and circling in guard: the stance's upper
     // body (its `_moving` clip, over square hips) from the spine up over the legs'

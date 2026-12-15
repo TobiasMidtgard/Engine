@@ -49,6 +49,7 @@ pub mod ragdoll;
 pub mod retarget;
 pub mod rites;
 mod shift;
+pub mod shop;
 pub mod shower;
 pub mod shuttle;
 pub mod skeleton;
@@ -227,6 +228,10 @@ impl Plugin for AnimationPlugin {
                 merry::ease_merry.in_set(AnimSet::Setup),
                 // Caught in a shower: the hand over the head, shaking off, feeling for rain.
                 (shower::play_shower, shower::ease_shower)
+                    .chain()
+                    .in_set(AnimSet::Setup),
+                // Shop fronts: the shutter, the board, and carrying home what was bought.
+                (shop::play_shop, shop::ease_shop)
                     .chain()
                     .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),
