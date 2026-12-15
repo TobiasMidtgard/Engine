@@ -33,10 +33,12 @@ use crate::bark::BarkLine;
 use crate::chores::Homebody;
 use crate::days::{Activity, Around, Want};
 
-/// The washed stretch starts this far along the wall from the door's middle (m), runs this
-/// long (m), from this high to this high (m).
+/// The washed stretch starts this far along the wall from the door's middle (m), runs at most
+/// this long (m, short of the house's corner) and at least this long, from this high to this
+/// high (m).
 pub const WASH_FROM_M: f64 = 0.8;
 pub const WASH_W_M: f64 = 2.6;
+pub const WASH_LEAST_M: f64 = 1.2;
 pub const WASH_LOW_M: f64 = 0.12;
 pub const WASH_HIGH_M: f64 = 2.3;
 /// The worker stands this far out from the wall (m), this far ahead of the fresh edge (m);
@@ -88,6 +90,8 @@ pub struct Wall {
     pub door: DVec3,
     pub out: DVec3,
     pub side: f64,
+    /// How long the stretch runs (m, up to [`WASH_W_M`]: the wall may end sooner).
+    pub len: f64,
 }
 
 impl Wall {
@@ -101,20 +105,26 @@ impl Wall {
     }
 
     /// Along the wall to the fresh edge, `done` of the way.
-    pub fn edge(done: f64) -> f64 {
-        WASH_FROM_M + WASH_W_M * done.clamp(0.0, 1.0)
+    pub fn edge(&self, done: f64) -> f64 {
+        WASH_FROM_M + self.len * done.clamp(0.0, 1.0)
+    }
+
+    fn stand_along(&self, done: f64) -> f64 {
+        (self.edge(done) + STAND_AHEAD_M).min(WASH_FROM_M + self.len - 0.2)
+    }
+
+    fn bucket_along(&self, done: f64) -> f64 {
+        (self.stand_along(done) - BUCKET_BACK_M).max(WASH_FROM_M)
     }
 
     /// Where the worker stands with `done` of the wall washed.
     pub fn stand(&self, done: f64) -> DVec3 {
-        let along = (Self::edge(done) + STAND_AHEAD_M).min(WASH_FROM_M + WASH_W_M - 0.2);
-        self.here(along, STAND_OUT_M)
+        self.here(self.stand_along(done), STAND_OUT_M)
     }
 
     /// The bucket by the worker's feet.
     pub fn bucket(&self, done: f64) -> DVec3 {
-        let along = (Self::edge(done) + STAND_AHEAD_M - BUCKET_BACK_M).max(WASH_FROM_M);
-        self.here(along, BUCKET_OUT_M)
+        self.here(self.bucket_along(done), BUCKET_OUT_M)
     }
 
     /// The wall before it (what it faces).
@@ -122,15 +132,24 @@ impl Wall {
         -self.out
     }
 
-    /// The points that must be clear to stand along the stretch.
-    pub fn needs(door: DVec3, out: DVec3, side: f64) -> [DVec3; 4] {
+    /// The points that must be clear to stand along a stretch `len` long.
+    pub fn needs(door: DVec3, out: DVec3, side: f64, len: f64) -> [DVec3; 4] {
         let at = |a: f64| Self::at(door, out, side, a, STAND_OUT_M);
         [
             at(WASH_FROM_M + 0.2),
-            at(WASH_FROM_M + WASH_W_M * 0.5),
-            at(WASH_FROM_M + WASH_W_M - 0.2),
+            at(WASH_FROM_M + len * 0.5),
+            at(WASH_FROM_M + len - 0.2),
             Self::at(door, out, side, WASH_FROM_M + 0.3, BUCKET_OUT_M),
         ]
+    }
+
+    /// The points along the wall's foot, inside it past the wall's thickness, a fifth of a
+    /// meter apart from the stretch's start (the wall goes on while they are in the house).
+    pub fn wall_points(door: DVec3, out: DVec3, side: f64) -> impl Iterator<Item = (f64, DVec3)> {
+        (1..=(WASH_W_M * 5.0).round() as usize).map(move |k| {
+            let a = k as f64 * 0.2;
+            (a, Self::at(door, out, side, WASH_FROM_M + a, -0.8))
+        })
     }
 }
 
@@ -444,12 +463,14 @@ fn draw_wall(commands: &mut Commands, w: &Wall, done: f64, wet: bool, bucket: bo
     // The root's local +X is the door's left (as one comes out): along the wall on `side`
     // is local -X * side.
     let local = |along: f64, up: f64, out: f64| DVec3::new(-w.side * along, up, out);
+    // Wet lime is a grey wash (it lights up about two and a half times in the sun); it dries
+    // to white.
     let lime = if wet {
-        StandardMaterial::hex(0xc9c7bd).with_roughness(0.6)
+        StandardMaterial::hex(0x8e8c84).with_roughness(0.5)
     } else {
         StandardMaterial::hex(0xf4f1e8).with_roughness(0.95)
     };
-    let len = WASH_W_M * done.clamp(0.0, 1.0);
+    let len = w.len * done.clamp(0.0, 1.0);
     if len > 0.01 {
         let high = WASH_HIGH_M - WASH_LOW_M;
         commands.spawn((
@@ -466,8 +487,8 @@ fn draw_wall(commands: &mut Commands, w: &Wall, done: f64, wet: bool, bucket: bo
             ),
             ChildOf(root),
         ));
-        // A ragged drip-edge at the fresh end: a few short strokes.
-        for i in 0..4 {
+        // A ragged drip-edge at the fresh end: a few short strokes (none once it is done).
+        for i in (0..4).filter(|_| done < 1.0) {
             let y = WASH_LOW_M + 0.3 + 0.5 * f64::from(i);
             let reach = 0.04 + 0.05 * f64::from((i * 7 + 3) % 4);
             commands.spawn((
@@ -483,8 +504,7 @@ fn draw_wall(commands: &mut Commands, w: &Wall, done: f64, wet: bool, bucket: bo
         }
     }
     if bucket {
-        let along = (Wall::edge(done) + STAND_AHEAD_M - BUCKET_BACK_M).max(WASH_FROM_M);
-        let c = local(along, 0.0, BUCKET_OUT_M);
+        let c = local(w.bucket_along(done), 0.0, BUCKET_OUT_M);
         let wood = StandardMaterial::hex(0x6b5036).with_roughness(0.85);
         commands.spawn((
             Transform::from_translation(c + DVec3::Y * 0.17),
@@ -586,6 +606,7 @@ mod tests {
             door: DVec3::new(0.0, 0.0, 1.2),
             out: DVec3::Z,
             side: 1.0,
+            len: WASH_W_M,
         }
     }
 

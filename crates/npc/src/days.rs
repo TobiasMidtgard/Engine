@@ -4007,20 +4007,40 @@ pub(crate) fn live_days(
                         .pitches
                         .get(&home)
                         .and_then(|p| p.as_ref().map(|p| p.side));
+                    // The wall's run on a side: as far as the house's room goes behind it
+                    // (the whole stretch where the room is not known there).
+                    let run = |door: DVec3, out: DVec3, s: f64| {
+                        let mut inside = crate::limewash::Wall::wall_points(door, out, s)
+                            .map(|(a, p)| {
+                                let home_at = indoors.and_then(|i| i.room_at(p + DVec3::Y));
+                                (a, home_at.is_some_and(|r| r.name == home))
+                            })
+                            .peekable();
+                        if inside.peek().is_none_or(|(_, by_home)| !by_home) {
+                            return crate::limewash::WASH_W_M;
+                        }
+                        inside
+                            .take_while(|(_, by_home)| *by_home)
+                            .last()
+                            .map_or(0.0, |(a, _)| a)
+                    };
                     let wall = yard.and_then(|y| {
                         [-1.0, 1.0]
                             .into_iter()
                             .filter(|&s| Some(s) != y.pile && Some(s) != board && Some(s) != pitch)
-                            .find(|&s| {
-                                crate::limewash::Wall::needs(y.door, y.out, s)
-                                    .into_iter()
-                                    .all(&mut open)
+                            .map(|s| (s, run(y.door, y.out, s)))
+                            .find(|&(s, len)| {
+                                len >= crate::limewash::WASH_LEAST_M
+                                    && crate::limewash::Wall::needs(y.door, y.out, s, len)
+                                        .into_iter()
+                                        .all(&mut open)
                             })
-                            .map(|side| crate::limewash::Wall {
+                            .map(|(side, len)| crate::limewash::Wall {
                                 home: home.clone(),
                                 door: y.door,
                                 out: y.out,
                                 side,
+                                len,
                             })
                     });
                     law.limewash.walls.insert(home, wall);
