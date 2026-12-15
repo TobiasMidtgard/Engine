@@ -1586,16 +1586,26 @@ fn cellar(b: &mut Builder) {
         (0.6, 2.2),
         (3.8, 2.6),
     ] {
-        b.bx(
+        let e = b.bx(
             "tavern cellar barrel",
             [x - 0.32, y, z - 0.32],
             [x + 0.32, y + 0.85, z + 0.32],
             barrel,
         );
+        b.c.entity(e).insert(crate::builder::FurnitureLook {
+            kind: showcase::furniture::Kind::Barrel,
+            size: Vec3::new(0.64, 0.85, 0.64),
+            seed: (x * 10.0 + z * 3.0).abs() as u64 % 4,
+        });
     }
     // The cheese barrel, the rat's.
     let cheese = b.bx(CHEESE_BARREL, [2.6, y, -2.9], [3.3, y + 0.9, -2.2], barrel);
     b.c.entity(cheese).insert((
+        crate::builder::FurnitureLook {
+            kind: showcase::furniture::Kind::Barrel,
+            size: Vec3::new(0.7, 0.9, 0.7),
+            seed: 2,
+        },
         stage_id(CHEESE_BARREL),
         Saved,
         ItemContainer::with_loot(CHEESE_BARREL, "cellar_crate"),
@@ -1646,7 +1656,7 @@ fn cellar(b: &mut Builder) {
     b.c.entity(lantern_on_hook)
         .insert((lantern(CELLAR_LANTERN_LM), LampBody, LitHours::always()));
     // The coal store: a heap, a chute's mouth under the back door's lintel.
-    prop(
+    let heap = prop(
         b.c,
         "tavern coal heap",
         Transform::from_translation(b.p(-5.6, y + 0.2, 2.8)).with_scale(Vec3::new(1.4, 0.5, 1.0)),
@@ -1656,6 +1666,88 @@ fn cellar(b: &mut Builder) {
         },
         StandardMaterial::hex(0x111214).with_roughness(0.7),
     );
+    b.c.entity(heap).remove::<MeshRenderer>();
+    cellar_dressing(b);
+}
+
+/// The cellar as it is kept: the hall floor's joists overhead with hams and cheeses hung from
+/// them, cheese wheels, crocks and sacks on the shelves (the way under them kept clear), sacks
+/// against the walls, and the coal heaped in its store.
+fn cellar_dressing(b: &mut Builder) {
+    use showcase::outbuilding::{self as ob, Kit};
+    use showcase::roomkit as rk;
+    let y = (CELLAR_Y + 0.04) as f32;
+    let top = CELLAR_TOP as f32;
+    let (sx, sz) = (SX as f32, SZ as f32);
+    let mut k = Kit::new();
+    // Joists under the hall floor, short of the stair's hole at the east end.
+    k.place(ob::at(Vec3::new(-sx, top, -sz), 0.0), |k| {
+        rk::joists(k, 5.5 + sx, 2.0 * sz, 0.9, 0.2, 0x5e11_0001);
+    });
+    // Hams hung from the joists over the racked casks, out of the way of heads.
+    for (i, (x, z)) in [(-4.8f32, -3.0f32), (-2.8, -3.0), (-1.25, -3.1)]
+        .into_iter()
+        .enumerate()
+    {
+        k.place(ob::at(Vec3::new(x, top - 0.2, z), i as f32), rk::ham);
+    }
+    // The shelves: cheese wheels and crocks on the lower, crocks and sacks on the upper.
+    let (lower, upper) = (y + 0.8, y + 1.55);
+    for (i, x) in [2.2f32, 2.65, 3.2, 3.75, 4.3].into_iter().enumerate() {
+        let z = 3.25;
+        k.place(ob::at(Vec3::new(x, lower, z), i as f32 * 0.8), |k| {
+            if i % 2 == 0 {
+                rk::cheese(k, 0.19, 0.12, i == 2);
+                if i != 2 {
+                    k.place(Mat4::from_translation(Vec3::Y * 0.12), |k| {
+                        rk::cheese(k, 0.17, 0.11, false);
+                    });
+                }
+            } else {
+                rk::crock(k, 0.1, 0.3, Vec3::new(0.45, 0.28, 0.14));
+            }
+        });
+    }
+    for (i, x) in [2.15f32, 2.6, 3.3, 3.95, 4.55].into_iter().enumerate() {
+        k.place(ob::at(Vec3::new(x, upper, 3.25), i as f32), |k| {
+            if i == 2 || i == 4 {
+                rk::sack(k, 0.4, 0.45, 0x5e11_0010 + i as u64);
+            } else {
+                rk::crock(k, 0.08, 0.22, Vec3::new(0.32, 0.36, 0.2));
+            }
+        });
+    }
+    // Sacks against the front wall's east end and by the stair's foot.
+    for (i, (x, z, w, h)) in [
+        (1.0f32, -3.15f32, 0.5f32, 0.7f32),
+        (1.55, -3.2, 0.45, 0.62),
+        (1.25, -2.75, 0.45, 0.5),
+        (5.0, -2.9, 0.5, 0.72),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        k.place(ob::at(Vec3::new(x, y, z), i as f32 * 1.1), |k| {
+            rk::sack(k, w, h, 0x5e11_0020 + i as u64);
+        });
+    }
+    // The coal store's heap under the chute.
+    k.place(ob::at(Vec3::new(-5.6, y, 2.8), 0.0), |k| {
+        rk::coal_heap(k, 2.2, 1.5, 0.6, 0x5e11_0030);
+    });
+    b.c.spawn((
+        Name::new("tavern cellar dressing"),
+        Transform::from_translation(b.p(0.0, 0.0, 0.0)).with_rotation(b.turn()),
+        Cottage {
+            parts: k.finish(),
+            look: CottageLook {
+                plaster: 0,
+                timber: 0,
+                roof: 0,
+                slate: false,
+            },
+        },
+    ));
 }
 
 /// A barrel on its side along Z.
@@ -1672,10 +1764,24 @@ fn commands_barrel(b: &mut Builder, name: &str, at: [f64; 3], m: &StandardMateri
         },
         *m,
     );
-    b.c.entity(e).insert((
-        RigidBody::fixed(),
-        Collider::cuboid(Vec3::new(0.36, 0.475, 0.36)),
-    ));
+    b.c.entity(e)
+        .insert((
+            RigidBody::fixed(),
+            Collider::cuboid(Vec3::new(0.36, 0.475, 0.36)),
+        ))
+        .remove::<MeshRenderer>();
+    // Drawn as a staved cask on its chocks (the cylinder stays its collider).
+    let look = b.deco(
+        &format!("{name} look"),
+        [at[0] - 0.36, at[1] - 0.36, at[2] - 0.475],
+        [at[0] + 0.36, at[1] + 0.36, at[2] + 0.475],
+        *m,
+    );
+    b.c.entity(look).insert(crate::builder::FurnitureLook {
+        kind: showcase::furniture::Kind::Barrel,
+        size: Vec3::new(0.72, 0.72, 0.95),
+        seed: (at[0] * 10.0 + at[1] * 7.0).abs() as u64 % 4,
+    });
 }
 
 /// Three rooms upstairs: two to let, the east one the innkeepers'.

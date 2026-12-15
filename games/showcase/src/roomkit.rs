@@ -1050,6 +1050,104 @@ pub fn stair_rail(k: &mut Kit, steps: usize, going: f32, rise: f32, h: f32, seed
     }
 }
 
+/// A wheel of hard cheese lying on y = 0, `r` round and `h` high: a waxed rind, its edge
+/// rounded; `cut` takes a wedge out of it toward +X (seen as the pale paste).
+pub fn cheese(k: &mut Kit, r: f32, h: f32, cut: bool) {
+    let rind = Vec3::new(0.78, 0.55, 0.18);
+    let profile = [
+        Vec2::new(0.0, 0.0),
+        Vec2::new(r * 0.9, 0.0),
+        Vec2::new(r, h * 0.2),
+        Vec2::new(r, h * 0.8),
+        Vec2::new(r * 0.9, h),
+        Vec2::new(0.0, h),
+    ];
+    if !cut {
+        k.get(Part::Paint)
+            .lathe(Vec3::ZERO, &profile, 18, rind, 0.0);
+        return;
+    }
+    // The wheel less a wedge: fans of its profile from the cut's two faces round.
+    let paste = Vec3::new(0.93, 0.84, 0.55);
+    let (a0, a1) = (0.5f32, 2.0 * PI - 0.5);
+    let n = 16;
+    let m = k.get(Part::Paint);
+    let at = |a: f32, p: Vec2| Vec3::new(a.cos() * p.x, p.y, a.sin() * p.x);
+    for i in 0..n {
+        let (a, b) = (
+            a0 + (a1 - a0) * i as f32 / n as f32,
+            a0 + (a1 - a0) * (i + 1) as f32 / n as f32,
+        );
+        for w in profile.windows(2) {
+            let q = [at(a, w[0]), at(b, w[0]), at(b, w[1]), at(a, w[1])];
+            let mid = (a + b) * 0.5;
+            let nrm =
+                (q[1] - q[0])
+                    .cross(q[3] - q[0])
+                    .normalize_or(Vec3::new(mid.cos(), 0.0, mid.sin()));
+            let nrm = if nrm.dot(Vec3::new(mid.cos(), 0.5, mid.sin())) < 0.0 {
+                -nrm
+            } else {
+                nrm
+            };
+            vface(m, &q, &[rind; 4], nrm);
+        }
+    }
+    for (a, side) in [(a0, -1.0f32), (a1, 1.0)] {
+        let pts: Vec<Vec3> = profile.iter().map(|&p| at(a, p)).collect();
+        let nrm = Vec3::new(-a.sin(), 0.0, a.cos()) * side;
+        let pts = if side < 0.0 {
+            pts.into_iter().rev().collect::<Vec<_>>()
+        } else {
+            pts
+        };
+        let cols = vec![paste; pts.len()];
+        vface(m, &pts, &cols, nrm);
+    }
+}
+
+/// A heap of coal on y = 0, `w` across (x), `d` deep (z) and `h` high: a mound of slack
+/// under lumps, glinting a little.
+pub fn coal_heap(k: &mut Kit, w: f32, d: f32, h: f32, seed: u64) {
+    let mut rng = Rng::new(seed ^ 0xc0a1_0000);
+    let coal = Vec3::new(0.05, 0.048, 0.045);
+    let m = k.get(Part::Stone);
+    // The mound: rings of rough boxes, smaller toward the top.
+    let rings = 5;
+    for r in 0..rings {
+        let t = r as f32 / rings as f32;
+        let (rx, rz) = (w * 0.5 * (1.0 - t), d * 0.5 * (1.0 - t));
+        let y = h * (1.0 - (1.0 - t).powi(2)) * 0.9;
+        m.cbox_rough(
+            Vec3::new(0.0, y * 0.5, 0.0),
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            Vec3::new(rx, y * 0.5 + 0.03, rz),
+            rx.min(rz) * 0.6,
+            coal * rng.range(0.8, 1.2),
+            0,
+            0.04,
+            seed ^ r as u64,
+        );
+    }
+    for i in 0..60 {
+        let a = rng.range(0.0, 2.0 * PI);
+        let u = rng.range(0.0, 1.0f32).sqrt();
+        let (x, z) = (a.cos() * u * w * 0.5, a.sin() * u * d * 0.5);
+        let y = h * (1.0 - u * u) * 0.85;
+        let s = rng.range(0.03, 0.07);
+        m.cbox_rough(
+            Vec3::new(x, y + s * 0.5, z),
+            [Vec3::X, Vec3::Y, Vec3::Z],
+            Vec3::splat(s),
+            s * 0.3,
+            coal * rng.range(0.9, 2.2),
+            0,
+            s * 0.35,
+            seed ^ (100 + i),
+        );
+    }
+}
+
 /// A straw tick (mattress) lying on y = 0 over x in ±`w`/2 and z = 0..`len`, `t` thick:
 /// soft-cornered and lumpy.
 pub fn straw_tick(k: &mut Kit, w: f32, len: f32, t: f32, seed: u64) {
@@ -1391,6 +1489,11 @@ mod tests {
             hearth_cheek(k, 0.25, 1.1, 0.8, 1.0, 16)
         });
         bread_board(&mut k, 15);
+        cheese(&mut k, 0.2, 0.12, false);
+        cheese(&mut k, 0.2, 0.12, true);
+        k.place(Mat4::from_translation(Vec3::Z), |k| {
+            coal_heap(k, 2.0, 1.6, 0.8, 20)
+        });
         k.place(Mat4::from_translation(Vec3::Y), |k| {
             hops(k, 2.0, 0.7, 0.2, 17)
         });
