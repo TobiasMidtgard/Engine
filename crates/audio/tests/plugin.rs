@@ -6315,3 +6315,57 @@ fn a_hunter_skinning_and_a_cold_villager_are_heard_but_the_players_own_cold_is_l
         "the player's cold is its needs': {heard:?}"
     );
 }
+
+#[test]
+fn a_known_culprit_is_scorned_once_a_minute_and_sanctuary_carries_across_the_town() {
+    use engine_world::StoryEvent;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let culprit = app.world.spawn(Transform::from_xyz(0.0, 0.0, -2.0)).id();
+    let near = app.world.spawn(Transform::from_xyz(2.0, 0.0, -3.0)).id();
+    let far = app.world.spawn(Transform::from_xyz(30.0, 0.0, -3.0)).id();
+    let chapel = app.world.spawn(Transform::from_xyz(0.0, 0.0, -70.0)).id();
+    app.update();
+    let tell = |app: &mut App, kind: &str, actor: Entity, target: Option<Entity>| {
+        app.world.write_message(StoryEvent {
+            kind: kind.into(),
+            actor: Some(actor),
+            target,
+            item: "theft".into(),
+            ..Default::default()
+        });
+    };
+    let mut heard: Vec<String> = Vec::new();
+    for i in 0..120 {
+        match i {
+            1 => tell(&mut app, "wary", culprit, Some(near)),
+            30 => tell(&mut app, "wary", culprit, Some(near)),
+            31 => tell(&mut app, "wary", culprit, Some(far)),
+            40 => tell(&mut app, "shun", culprit, Some(near)),
+            50 => tell(&mut app, "sanctuary", chapel, None),
+            _ => {}
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("outcast"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    let scorned = heard
+        .iter()
+        .filter(|n| *n == "outcast.spit" || *n == "outcast.hmph")
+        .count();
+    assert_eq!(
+        scorned, 1,
+        "once for the near one, the far one unheard: {heard:?}"
+    );
+    assert!(heard.contains(&"outcast.shun".to_string()), "{heard:?}");
+    assert!(
+        heard.contains(&"outcast.sanctuary".to_string()),
+        "the knocker and bell carry 70 m: {heard:?}"
+    );
+}

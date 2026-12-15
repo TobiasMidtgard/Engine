@@ -73,6 +73,7 @@ pub mod mourning;
 mod music;
 pub mod nature;
 pub mod needs;
+pub mod outcast;
 mod output;
 pub mod play;
 pub mod pour;
@@ -225,6 +226,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<justice::Justices>()
             .init_resource::<mourning::Mourners>()
             .init_resource::<afield::Afielders>()
+            .init_resource::<outcast::Outcasts>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -407,6 +409,7 @@ impl Plugin for AudioPlugin {
                         justice::justice_sounds,
                         mourning::mourning_sounds,
                         afield::afield_sounds,
+                        outcast::outcast_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -763,6 +766,9 @@ pub struct AudioSettings {
     /// Out in the wilds: skinning a kill and taking up its hide, reading a track, warming the
     /// hands, shivering and yawning, from Animation's hunting layers (`afield.rs`).
     pub afield: bool,
+    /// A known culprit among the townsfolk: turned away at the stall, spat at, known again,
+    /// the sanctuary knocker and bell, a cutpurse catching its breath (`outcast.rs`).
+    pub outcast: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -884,6 +890,7 @@ impl Default for AudioSettings {
             justice: true,
             mourning: true,
             afield: true,
+            outcast: true,
             pours: true,
             shots: true,
             combat: true,
