@@ -7535,3 +7535,44 @@ sha256 = "b8df8ec6acb7002ad25cd432e4984a0b79945bba85b489c0975699220ee1fd43"
 license = "CC0-1.0"
 source = "https://freesound.org/people/Eneasz/sounds/194456/"
 author = "Eneasz"
+
+# Feeding birds and buckets (duck_dabble): Ducks right up to the recorder, beaks clattering.
+[[file]]
+path = "audio/foley/feeding/owl_duck_dabble_191737.ogg"
+url = "https://cdn.freesound.org/previews/191/191737_116691-hq.ogg"
+sha256 = "09c428782a250237d0eb2fb0d6b017a812e8d52b63f163b09f66a50539dd8131"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Owl/sounds/191737/"
+author = "Owl"
+# Feeding birds and buckets (water_stab): One quick hand splash into water.
+[[file]]
+path = "audio/foley/feeding/03thib_water_stab_488507.ogg"
+url = "https://cdn.freesound.org/previews/488/488507_9195864-hq.ogg"
+sha256 = "b4a94d6990516d8661bbaadb2eeb4235b03e9c762bb4cccce21e607ba8bf6a5d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/03Thib/sounds/488507/"
+author = "03Thib"
+# Feeding birds and buckets (water_stab): A stick hitting the water surface, weak and strong hits.
+[[file]]
+path = "audio/foley/feeding/phil25_water_stab_207371.ogg"
+url = "https://cdn.freesound.org/previews/207/207371_2943165-hq.ogg"
+sha256 = "45c70938a028c7cf2806adf5cb8e9689177d4e4962e50ac4816acd3b50548723"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Phil25/sounds/207371/"
+author = "Phil25"
+# Feeding birds and buckets (bucket_hollow): A metal bucket knocked with a wooden stick, hollow.
+[[file]]
+path = "audio/foley/feeding/lartti_bucket_hollow_513800.ogg"
+url = "https://cdn.freesound.org/previews/513/513800_1654547-hq.ogg"
+sha256 = "d6144cfbfa50b00ecf31da123e29e5164fd2c3e212e7c1ddfaada448014bf785"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lartti/sounds/513800/"
+author = "lartti"
+# Feeding birds and buckets (bucket_hollow): A wooden bucket handled.
+[[file]]
+path = "audio/foley/feeding/lzmraul_bucket_hollow_389459.ogg"
+url = "https://cdn.freesound.org/previews/389/389459_6060491-hq.ogg"
+sha256 = "dcdfdd562749a73b417464d627244dd41e8b4d407a21541d364a871e933cce42"
+license = "CC0-1.0"
+source = "https://freesound.org/people/lzmraul/sounds/389459/"
+author = "lzmraul"

@@ -11,19 +11,44 @@
 //!   shot out, the bill stabbing into the water, drips off it, and now and then the catch
 //!   gulped down; on dry ground a jab into the grass.
 //!
-//! Which bird it is: its body's kind (`BodyRequest`), as its wings (`wings.rs`).
+//! Which bird it is: its body's kind (`BodyRequest`), as its wings (`wings.rs`). From
+//! recordings where the takes are in (`assets/audio/feeding.json`: `duck_dabble` and
+//! `water_stab`, and `bucket_hollow` for the bucket chain's empties), synthesized otherwise
+//! (the pecks always: no recording of them clean enough was found).
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::Env;
 use engine_world::animation::{AnimationParams, BodyRequest};
 
+use crate::animal_takes::TakeFile;
+use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
+use crate::recordings::Recordings;
 use crate::wings::Wing;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
+
+/// Recorded takes: `duck_dabble` (ducks feeding close, bills clattering), `water_stab` (a
+/// quick stab into water), `bucket_hollow` (an empty bucket knocked).
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/feeding.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/feeding.json: {e}");
+                Vec::new()
+            })
+    })
+}
 
 /// Feeding birds heard at once, the nearest (a heron's strike always).
 pub const MOST_FEEDING: usize = 6;
@@ -159,9 +184,20 @@ fn flick(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, amp: f32) {
 }
 
 /// One moment's sound.
-pub(crate) fn feed_sound(fs: f32, what: Feed, seed: u64) -> Foley {
+pub(crate) fn feed_sound(
+    fs: f32,
+    what: Feed,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> Foley {
     let mut rng = Noise::new(seed | 1);
     let mut f = Foley::new(fs, Noise::new(seed ^ 0x4645_4544));
+    let mut rec = Rec {
+        recordings,
+        wait,
+        rng: Noise::new(seed ^ 0x5045_434b),
+    };
     match what {
         Feed::Pecks(Feeder::Small) => {
             let n = 2 + (rng.range(0.0, 3.99) as usize);
@@ -229,6 +265,9 @@ pub(crate) fn feed_sound(fs: f32, what: Feed, seed: u64) -> Foley {
             l.grains = 0.6;
             f.last(0.6);
         }
+        Feed::Sift if rec.take_in(takes(), &mut f, "duck_dabble", 0.0, 0.03, 1.1) => {
+            f.last(1.1);
+        }
         Feed::Sift => {
             // The bill sifting the surface: fast wet chatter.
             let rate = rng.range(13.0, 20.0);
@@ -263,9 +302,11 @@ pub(crate) fn feed_sound(fs: f32, what: Feed, seed: u64) -> Foley {
             let w = f.burst(0.0, 0.12, Biquad::bandpass(fs, 800.0, 1.1), 0.05, 0.05);
             w.glide = Some((500.0, 1_300.0, 1.1));
             if water {
-                let s = f.burst(0.12, 0.05, Biquad::highpass(fs, 1_500.0, 0.7), 0.2, 0.001);
-                s.grains = 0.7;
-                plop(&mut f, &mut rng, 0.12, 0.2);
+                if !rec.take_in(takes(), &mut f, "water_stab", 0.1, 0.2, 0.7) {
+                    let s = f.burst(0.12, 0.05, Biquad::highpass(fs, 1_500.0, 0.7), 0.2, 0.001);
+                    s.grains = 0.7;
+                    plop(&mut f, &mut rng, 0.12, 0.2);
+                }
                 let n = 2 + (rng.range(0.0, 2.99) as usize);
                 drips(&mut f, &mut rng, 0.45, n, 0.035);
             } else {
@@ -315,6 +356,7 @@ pub(crate) fn feeding_sounds(
         Option<&BodyRequest>,
     )>,
     mut state: ResMut<Feeding>,
+    mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
     if !audio.is_running() || !settings.animals || !settings.feeding {
@@ -393,6 +435,7 @@ pub(crate) fn feeding_sounds(
     moments.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut heard = 0;
     let fs = audio.sample_rate();
+    let wait = audio.is_offline();
     for (_, e, what, at, who) in moments {
         if !matches!(what, Feed::Strike { .. }) {
             heard += 1;
@@ -404,7 +447,7 @@ pub(crate) fn feeding_sounds(
         let seed = 0x4645_0000 ^ st.played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
         let p = at + DVec3::Y * 0.1;
         let id = audio.play_boxed(
-            Box::new(feed_sound(fs, what, seed)),
+            Box::new(feed_sound(fs, what, seed, &mut recordings, wait)),
             PlayOptions::at(p)
                 .range(1.0, who.reach() as f32)
                 .gain_db(who.gain_db())
@@ -448,7 +491,8 @@ mod tests {
             Feed::Strike { water: true },
             Feed::Strike { water: false },
         ] {
-            let mut f = feed_sound(48_000.0, what, 7);
+            let mut r = Recordings::default();
+            let mut f = feed_sound(48_000.0, what, 7, &mut r, false);
             let mut out = vec![0.0f32; 48_000 * 2];
             let n = crate::Sound::fill(&mut f, &mut out);
             let peak = out[..n].iter().fold(0.0f32, |m, v| m.max(v.abs()));

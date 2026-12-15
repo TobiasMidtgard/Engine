@@ -582,7 +582,14 @@ pub(crate) fn taken_sound(
     l.handle(0.02, 1.2);
     if full {
         l.slosh(0.08, 1.2);
-    } else {
+    } else if !l.rec.take_in(
+        crate::feeding::takes(),
+        &mut l.top,
+        "bucket_hollow",
+        0.04,
+        0.02,
+        0.5,
+    ) {
         let hz = l.rng.range(260.0, 360.0);
         l.knock(0.06, hz, 0.45, false);
     }
