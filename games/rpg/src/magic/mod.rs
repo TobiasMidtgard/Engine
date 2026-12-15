@@ -35,9 +35,11 @@
 //! evening in the farm yard with the pack at the fold ([`film`]).
 
 pub mod bar;
+pub mod dark;
 pub mod film;
 pub mod foes;
 pub mod gesture;
+pub mod light;
 
 use bevy_ecs::message::{MessageCursor, Messages};
 use engine::prelude::*;
@@ -452,7 +454,10 @@ pub fn learnt_toasts(world: &mut World, mut cursor: Local<MessageCursor<SpellLea
         None => return,
     };
     let h = hero(world);
-    if *world.resource::<Phase>() != Phase::Play || world.contains_resource::<film::SpellFilm>() {
+    if *world.resource::<Phase>() != Phase::Play
+        || world.contains_resource::<film::SpellFilm>()
+        || world.contains_resource::<dark::DarkFilm>()
+    {
         return;
     }
     for l in learnt.iter().filter(|l| Some(l.caster) == h) {
@@ -608,9 +613,13 @@ pub fn register(app: &mut App) {
             Ok(json!({"ok": true, "slot": slot + 1}))
         },
     );
+    light::register(app);
     film::register(app);
+    dark::register(app);
     if let Some(dir) = film::asked() {
         film::install(app, dir);
+    } else if let Some(dir) = dark::asked() {
+        dark::install(app, dir);
     }
 }
 

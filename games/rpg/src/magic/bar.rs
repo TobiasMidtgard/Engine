@@ -31,12 +31,14 @@ const FLASH_SECS: f64 = 1.4;
 
 /// Spells with a picture of their own, so two spells of one effect don't share one on the bar.
 /// Each is kept as `spell_<name>`; a spell without one shows its record's icon.
-const PICTURES: [(&str, &str); 5] = [
+const PICTURES: [(&str, &str); 7] = [
     ("spell_flame_jet", include_str!("icons/flame_jet.svg")),
     ("spell_frost_wall", include_str!("icons/frost_wall.svg")),
     ("spell_soothe", include_str!("icons/soothe.svg")),
     ("spell_breeze", include_str!("icons/breeze.svg")),
     ("spell_warmth", include_str!("icons/warmth.svg")),
+    ("spell_firefly", include_str!("icons/firefly.svg")),
+    ("spell_daybreak", include_str!("icons/daybreak.svg")),
 ];
 
 /// The picture name a spell would have: "Flame jet" is `spell_flame_jet`.
@@ -196,7 +198,15 @@ mod tests {
             icons.add(name, svg).unwrap();
         }
         assert_eq!(picture_name("Flame jet"), "spell_flame_jet");
-        for spell in ["Flame jet", "Frost wall", "Soothe", "Breeze", "Warmth"] {
+        for spell in [
+            "Flame jet",
+            "Frost wall",
+            "Soothe",
+            "Breeze",
+            "Warmth",
+            "Firefly",
+            "Daybreak",
+        ] {
             assert!(icons.contains(&picture_name(spell)), "{spell}");
         }
         assert!(!icons.contains(&picture_name("Spark")));

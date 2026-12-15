@@ -1,0 +1,1004 @@
+//! `--spells-dark <dir>`: light in the dark, filmed (magic round 22). The game plays itself,
+//! headless, on a fixed clock (`--headless --yard --origin <id> --spells-dark <dir>
+//! [--spells-fps 12] [--spells-plain] [--spells-shot den | fold | barrow]`), in three shots
+//! cut together:
+//!
+//! 1. **The Hollowfang den by night.** A Candle kindled in the mouth, the walk in, and a
+//!    Firefly thrown down the throat that sticks over the low passage and lights it.
+//! 2. **The sheepfold by night.** The pack comes for the sheep: a Firefly sticks on a wolf, a
+//!    Daybreak sends the pack running, and a second Firefly goes off into the dark on another.
+//! 3. **The Barrows' Hall of Shields.** The Candle shows the pressure plate's seams, the six
+//!    soldiers rise, a Daybreak burns and turns them.
+//!
+//! `--spells-plain` is the same walk as the game was: no spells, and a lantern in the hand.
+//! It writes `NNNNN.png` and `film.json` (what was cast and what it did, and twice a second
+//! where the hero and every foe stood, their health, and the lights that burned).
+//!
+//! The hero is walked by [`Walk`], which writes the movement module's `MoveIntent` as the
+//! keys would (after the player's input, before the step), so the body walks on its own legs.
+
+use std::path::PathBuf;
+
+use engine::core::app::AppExit;
+use engine::core::time::TimeSource;
+use engine::prelude::*;
+use engine::world::{DamageEvent, MoveIntent};
+use engine_magic::light::SpellLight;
+use engine_magic::{Casting, MagicCaster, MagicSet, SpellHit};
+use engine_movement::MovementSet;
+use engine_movement::camera::PilotCamera;
+use engine_npc::NpcVitals;
+use engine_rpg::Vitals;
+use engine_rpg::dungeons::Trap;
+use serde_json::{Value, json};
+
+use super::film::{self, Scripted};
+use crate::barrow::{self, BarrowDead};
+use crate::cave::{self, CaveFoe};
+use crate::flow::{self, hero};
+use crate::{Phase, sheepfold, stage};
+
+/// The den the first shot is in.
+const DEN: &str = "hollowfang_den";
+
+/// Where a shot is: its own frame, and its foes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Den,
+    /// The sheepfold: its middle, on the ground, in the farm's axes.
+    Fold,
+    Barrow,
+}
+
+/// What a cast is aimed at.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Aim {
+    /// A point of the place's frame.
+    At([f32; 3]),
+    /// The nearest of the place's foes still standing (else straight ahead).
+    Foe,
+}
+
+/// One thing the hero does.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Do {
+    /// A spell on the bar, its key down for this long, aimed.
+    Cast(&'static str, f32, Aim),
+    /// A Candle, unless one burns already (cast again it would go out).
+    Candle,
+    /// Walk to this point of the frame (x, z).
+    Walk([f32; 2]),
+    /// Look at this point of the frame.
+    Look([f32; 3]),
+    /// Look at the nearest foe, and keep looking.
+    Watch,
+}
+
+/// When a beat is played.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum When {
+    /// This many seconds into the shot.
+    At(f32),
+    /// Once a foe still standing is this near, m (the hero answers what they see), or this
+    /// many seconds into the shot at the latest.
+    Near(f32, f32),
+    /// This long after the beat before it.
+    After(f32),
+}
+
+/// One shot of the film.
+#[derive(Debug, Clone, Copy)]
+struct Shot {
+    place: Place,
+    /// Where the hero's feet start and the point they face, in the frame.
+    start: [f32; 3],
+    face: [f32; 3],
+    /// It runs at most this long, s ...
+    secs: f32,
+    /// ... and ends this long after its last beat was played.
+    tail: f32,
+    /// The camera: its boom (m), how far over the right shoulder (m), its pitch (radians).
+    camera: [f32; 3],
+    /// A pack sent at the fold as the shot begins: how many wolves, and from where (the frame).
+    pack: Option<(u32, [f32; 3])>,
+    beats: &'static [(When, Do)],
+}
+
+/// The den: in at the mouth and a few steps down the throat, the low passage to the bone
+/// pit ahead on the left. (The throat is under three meters wide: the camera stays close
+/// behind, or the rock pushes it into the hero's back.)
+const DEN_SHOT: Shot = Shot {
+    place: Place::Den,
+    start: [0.4, 0.0, 14.6],
+    face: [0.0, 1.2, 8.5],
+    secs: 12.0,
+    tail: 2.4,
+    camera: [2.0, 0.3, -0.1],
+    pack: None,
+    beats: &[
+        (When::At(0.9), Do::Candle),
+        (When::At(2.4), Do::Walk([0.2, 11.4])),
+        (
+            When::At(4.8),
+            Do::Cast("firefly", 0.0, Aim::At([-1.7, 2.1, 6.5])),
+        ),
+        (When::After(0.9), Do::Look([-1.0, 1.5, 7.0])),
+        (When::After(0.8), Do::Walk([-0.2, 9.4])),
+    ],
+};
+
+/// The fold: the hero a few steps outside the ring the pack runs, looking in over it at the
+/// fold and the farm behind (the staging of round 20's evening, by night).
+const FOLD_SHOT: Shot = Shot {
+    place: Place::Fold,
+    start: [27.5, 0.0, 0.0],
+    face: [0.0, 1.0, 0.0],
+    secs: 11.0,
+    tail: 3.0,
+    camera: [3.4, 1.5, -0.1],
+    pack: Some((3, [22.0, 0.0, -1.3])),
+    beats: &[
+        (When::At(0.5), Do::Candle),
+        (When::At(1.6), Do::Cast("firefly", 0.0, Aim::Foe)),
+        (When::After(2.2), Do::Cast("daybreak", 0.0, Aim::Foe)),
+        (When::After(0.9), Do::Watch),
+    ],
+};
+
+/// The barrow: in at the hall's north end and down its west side as the Candle kindles (it
+/// finds the plate from three steps off), past the plate, where the dead rise from the alcoves
+/// on both sides; a Daybreak in the middle of the hall, and a Firefly on one of them as it
+/// runs. (The view is over the left shoulder: the hero walks by the wall, and over the right
+/// the wall's shields fill the picture.)
+const BARROW_SHOT: Shot = Shot {
+    place: Place::Barrow,
+    start: [0.95, 0.06, 14.9],
+    face: [0.6, 1.2, 5.0],
+    secs: 13.0,
+    tail: 2.8,
+    camera: [2.1, -0.45, -0.08],
+    pack: None,
+    beats: &[
+        (When::At(0.3), Do::Candle),
+        (When::At(1.6), Do::Walk([0.95, 10.0])),
+        (When::Near(4.5, 7.5), Do::Look([0.0, 1.0, 7.0])),
+        // Over the middle of the six, a step ahead: one in the hall behind is in its reach,
+        // and one still in its alcove (the second on the left) is in its sight through the
+        // alcove's mouth. (Further up the hall, trial 5, it missed both, and they came on.)
+        // Cast as they step out, while the nearest is two metres off: a struck body's limbs
+        // go physical as it flinches, and one within a metre got a foot under the hero's
+        // feet, which movement took for a deck and threw the hero down the hall with.
+        (
+            When::After(0.35),
+            Do::Cast("daybreak", 0.0, Aim::At([0.3, 0.0, 9.2])),
+        ),
+        // One onto the soldier that cowers in its alcove, the second on the left (it carries
+        // it), and one down the hall onto the floor where the others ran, to light where
+        // they have gone. (Aimed level it flew the hall's length and on into the Kings' Rest.)
+        (
+            When::After(1.9),
+            Do::Cast("firefly", 0.0, Aim::At([-2.1, 0.9, 8.7])),
+        ),
+        (
+            When::After(1.3),
+            Do::Cast("firefly", 0.0, Aim::At([0.2, 0.0, -3.5])),
+        ),
+    ],
+};
+
+/// The film's bar, slot 1 on.
+const BAR: [&str; 8] = [
+    "candle",
+    "firefly",
+    "daybreak",
+    "spark",
+    "soothe",
+    "mend",
+    "kitchen_ward",
+    "flame_jet",
+];
+
+/// The night's hour: the moon up, the den's mouth a shade of blue.
+const HOUR: f64 = 23.0;
+/// How fast the hero walks, as a share of a run.
+const WALK_PACE: f32 = 0.36;
+/// A walk has arrived this near its end, m.
+const ARRIVED_M: f64 = 0.35;
+/// Frames of play before the first one is kept (bodies built, the den's wolves lying up).
+const SETTLE_FRAMES: u32 = 30;
+/// Frames drawn and thrown away before each shot's first: the picture's brightness settles
+/// over the first second and a half of a new view.
+const LEAD_FRAMES: u32 = 18;
+/// Frames to wait for bodies before filming anyway.
+const MAX_WAIT: u32 = 300;
+/// How fast the view turns, a second.
+const TURN_RATE: f32 = 3.0;
+/// How fast a thrown light flies, m/s (`engine_magic`'s bolt).
+const BOLT_SPEED: f32 = 26.0;
+/// The plain film's shots end this long after their last beat, s.
+const PLAIN_TAIL: f32 = 1.5;
+/// The hero's feet are this far under their middle, m.
+const FEET_M: f64 = 0.95;
+
+/// The hero walks to `to` (world, on the ground), and stops there.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct Walk {
+    pub to: DVec3,
+    pub pace: f32,
+}
+
+/// A scripted walk into the movement module's intent (`FixedUpdate`, after the player's
+/// input, before the step).
+pub fn walk(mut q: Query<(Entity, &Walk, &Transform, &mut MoveIntent)>, mut commands: Commands) {
+    for (e, w, t, mut intent) in &mut q {
+        let to = (w.to - t.translation).as_vec3().with_y(0.0);
+        if f64::from(to.length()) <= ARRIVED_M {
+            intent.direction = Vec3::ZERO;
+            commands.entity(e).remove::<Walk>();
+            continue;
+        }
+        // (Slower over the last step, so it stops on the mark.)
+        let pace = w.pace * (to.length() / 0.8).clamp(0.45, 1.0);
+        intent.direction = to.normalize() * pace;
+        intent.look = None;
+    }
+}
+
+/// The film's run.
+#[derive(Resource, Debug, Clone)]
+pub struct DarkFilm {
+    pub dir: PathBuf,
+    pub fps: u32,
+    /// No spells known and a lantern in the hand: the game as it was.
+    pub plain: bool,
+    /// No pictures (`--spells-blind`): the film is played and only film.json written, with a
+    /// note every frame. A trial of what happens in a minute instead of half an hour.
+    pub blind: bool,
+    /// A note every frame, with what moves the hero (`SPELLS_TRACE` set).
+    pub trace: bool,
+    shots: Vec<Shot>,
+    waited: u32,
+    prepared: bool,
+    settled: u32,
+    /// The shot being filmed, and frames of it filmed (`None`: not begun).
+    shot: usize,
+    frame: Option<u32>,
+    lead: u32,
+    saved: u32,
+    next_beat: usize,
+    played_at: f32,
+    /// Where the view is turned to (world), or the nearest foe.
+    look_at: Option<DVec3>,
+    watch: bool,
+    /// The pack sent for this shot.
+    pack: Vec<Entity>,
+    log: Vec<Value>,
+    hits: Vec<Value>,
+    start: Value,
+    done: bool,
+}
+
+/// `--spells-dark <dir>` on the command line.
+pub fn asked() -> Option<PathBuf> {
+    film::arg("--spells-dark").map(PathBuf::from)
+}
+
+pub fn install(app: &mut App, dir: PathBuf) {
+    let _ = std::fs::create_dir_all(dir.join("lead"));
+    let fps = film::arg("--spells-fps")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(12u32)
+        .max(1);
+    // (`--spells-shot den,fold`: only those, in that order.)
+    let mut shots: Vec<Shot> = film::arg("--spells-shot")
+        .unwrap_or_default()
+        .split(',')
+        .filter_map(|name| match name.trim() {
+            "den" => Some(DEN_SHOT),
+            "fold" => Some(FOLD_SHOT),
+            "barrow" => Some(BARROW_SHOT),
+            _ => None,
+        })
+        .collect();
+    if shots.is_empty() {
+        shots = vec![DEN_SHOT, FOLD_SHOT, BARROW_SHOT];
+    }
+    app.world
+        .resource_mut::<Time>()
+        .set_source(TimeSource::Manual {
+            step_secs: 1.0 / f64::from(fps),
+        });
+    app.insert_resource(DarkFilm {
+        dir,
+        fps,
+        plain: std::env::args().any(|a| a == "--spells-plain"),
+        blind: std::env::args().any(|a| a == "--spells-blind"),
+        trace: std::env::var_os("SPELLS_TRACE").is_some(),
+        shots,
+        waited: 0,
+        prepared: false,
+        settled: 0,
+        shot: 0,
+        frame: None,
+        lead: LEAD_FRAMES,
+        saved: 0,
+        next_beat: 0,
+        played_at: 0.0,
+        look_at: None,
+        watch: false,
+        pack: Vec::new(),
+        log: Vec::new(),
+        hits: Vec::new(),
+        start: Value::Null,
+        done: false,
+    })
+    .add_systems(Last, step);
+}
+
+/// A point of a place's frame in the world.
+fn point(world: &World, place: Place, local: [f32; 3]) -> DVec3 {
+    match place {
+        Place::Den => {
+            let site = cave::CAVES
+                .iter()
+                .find(|c| c.id == DEN)
+                .copied()
+                .unwrap_or(cave::CAVES[0]);
+            cave::point(world, &site, Vec3::from(local))
+        }
+        Place::Fold => {
+            let site = world
+                .get_resource::<stage::Site>()
+                .copied()
+                .unwrap_or_default();
+            let p = site.at(sheepfold::FOLD + Vec3::from(local).with_y(0.0).as_dvec3());
+            let ground = world
+                .get_resource::<engine::world::Ground>()
+                .and_then(|g| g.height(DVec3::new(p.x, p.y + 1000.0, p.z)))
+                .unwrap_or(p.y);
+            DVec3::new(p.x, ground + f64::from(local[1]), p.z)
+        }
+        Place::Barrow => barrow::point(
+            world,
+            [
+                f64::from(local[0]),
+                f64::from(local[1]),
+                f64::from(local[2]),
+            ],
+        ),
+    }
+}
+
+/// A world point in a place's frame (for the log).
+fn local(world: &World, place: Place, p: DVec3) -> [f64; 3] {
+    let d = p - point(world, place, [0.0; 3]);
+    let r = |v: f64| (v * 10.0).round() / 10.0;
+    [r(d.x), r(d.y), r(d.z)]
+}
+
+/// The place's foes still standing: (who, where).
+fn foes(world: &mut World, place: Place, pack: &[Entity]) -> Vec<(Entity, DVec3)> {
+    let all: Vec<Entity> = match place {
+        Place::Fold => pack.to_vec(),
+        Place::Den => {
+            let mut q = world.query::<(Entity, &CaveFoe)>();
+            q.iter(world)
+                .filter(|(_, f)| f.cave == DEN)
+                .map(|(e, _)| e)
+                .collect()
+        }
+        Place::Barrow => {
+            let mut q = world.query_filtered::<Entity, With<BarrowDead>>();
+            q.iter(world).collect()
+        }
+    };
+    all.into_iter()
+        .filter(|&e| {
+            world
+                .get::<NpcVitals>(e)
+                .is_some_and(|v| !v.downed && v.health > 0.0)
+        })
+        .filter_map(|e| Some((e, world.get::<GlobalTransform>(e)?.translation())))
+        .collect()
+}
+
+fn nearest(
+    world: &mut World,
+    place: Place,
+    pack: &[Entity],
+    from: DVec3,
+) -> Option<(Entity, DVec3, f64)> {
+    foes(world, place, pack)
+        .into_iter()
+        .map(|(e, p)| (e, p, p.distance(from)))
+        .min_by(|a, b| a.2.total_cmp(&b.2))
+}
+
+/// Sets the night up before the frames that let the world settle.
+fn prepare(world: &mut World, run: &mut DarkFilm) {
+    let Some(h) = hero(world) else { return };
+    if let Some(mut c) = world.get_resource_mut::<engine::world::GameClock>() {
+        c.set_hour(HOUR);
+    }
+    // The world's own speed: the reflex slow motion would hold a bite's windup for seconds,
+    // and its beats wash the picture for a few frames.
+    if let Some(mut p) = world.get_resource_mut::<engine_movement::TimePerception>() {
+        p.enabled = false;
+        p.cinematic.enabled = false;
+    }
+    if run.plain {
+        // The game as it was: a lantern, lit in the dark by the game's own rule.
+        film::call(
+            world,
+            "rpg.give",
+            json!({"who": h.to_bits(), "item": "lantern", "count": 1}),
+        );
+    } else {
+        for (skill, to) in [("illusion", 55), ("evocation", 27), ("vitalism", 12)] {
+            film::call(
+                world,
+                "rpg.train_free",
+                json!({"skills": [skill], "to": to, "who": h.to_bits()}),
+            );
+        }
+        super::keep_caster(world);
+        film::call(
+            world,
+            "magic.learn",
+            json!({"caster": h.to_bits(), "effects": ["light", "fire", "heal", "ward"]}),
+        );
+        film::arrange_bar(world, h, &BAR);
+    }
+    cut(world, run);
+    run.prepared = true;
+}
+
+/// The hero is put at the shot's start, and the view behind them.
+fn cut(world: &mut World, run: &mut DarkFilm) {
+    let Some(h) = hero(world) else { return };
+    let Some(shot) = run.shots.get(run.shot).copied() else {
+        return;
+    };
+    let feet = point(world, shot.place, shot.start);
+    let face = point(world, shot.place, shot.face);
+    let dir = (face - feet)
+        .as_vec3()
+        .with_y(0.0)
+        .normalize_or(Vec3::NEG_Z);
+    world.entity_mut(h).remove::<(Walk, Scripted)>();
+    if let Some(mut i) = world.get_mut::<MoveIntent>(h) {
+        *i = MoveIntent::default();
+    }
+    flow::place_hero(world, h, feet, dir);
+    // Rested: a shot is not about the last one's wounds or an empty pool.
+    if let Some(mut v) = world.get_mut::<Vitals>(h) {
+        v.health = v.max_health;
+        v.mana = v.max_mana;
+    }
+    let yaw = (-dir.x).atan2(-dir.z);
+    let mut q = world.query::<&mut PilotCamera>();
+    for mut c in q.iter_mut(world) {
+        c.distance = shot.camera[0];
+        c.shoulder = shot.camera[1];
+        c.pitch = shot.camera[2];
+        c.yaw = yaw;
+    }
+    // (A pack sent when the night was set up goes: the shot begins with a fresh one.)
+    for e in std::mem::take(&mut run.pack) {
+        if let Ok(ec) = world.get_entity_mut(e) {
+            ec.despawn();
+        }
+    }
+    if let Some((count, from)) = shot.pack {
+        let from = point(world, shot.place, from);
+        match sheepfold::send_wolves(world, count, Some(from)) {
+            Ok(ids) => run.pack = ids,
+            Err(e) => tracing::warn!("dark film: wolves: {e}"),
+        }
+    }
+    run.look_at = Some(face);
+    run.watch = false;
+    run.next_beat = 0;
+    run.played_at = 0.0;
+    run.lead = LEAD_FRAMES;
+    run.log
+        .push(json!({"shot": format!("{:?}", shot.place), "frame": run.saved}));
+}
+
+/// The view turns to what the hero looks at, eased, and the body with it unless it walks.
+fn track(world: &mut World, run: &mut DarkFilm) {
+    let Some(h) = hero(world) else { return };
+    let Some(shot) = run.shots.get(run.shot).copied() else {
+        return;
+    };
+    let Some(here) = world.get::<GlobalTransform>(h).map(|t| t.translation()) else {
+        return;
+    };
+    let walking = world.get::<Walk>(h).map(|w| w.to);
+    let at = if run.watch {
+        nearest(world, shot.place, &run.pack, here)
+            .map(|n| n.1)
+            .or(run.look_at)
+    } else {
+        walking.or(run.look_at)
+    };
+    let Some(at) = at else { return };
+    let to = (at - here).as_vec3().with_y(0.0);
+    let dist = to.length();
+    if dist < 0.6 {
+        return;
+    }
+    let shoulder = shot.camera[1];
+    let yaw = (-to.x).atan2(-to.z) + (shoulder / dist.max(shoulder + 0.1)).asin();
+    let k = 1.0 - (-TURN_RATE / run.fps as f32).exp();
+    let mut look = None;
+    let mut q = world.query::<&mut PilotCamera>();
+    for mut c in q.iter_mut(world) {
+        use std::f32::consts::{PI, TAU};
+        let turn = (yaw - c.yaw + PI).rem_euclid(TAU) - PI;
+        c.yaw += turn * k;
+        look = Some(Vec3::new(-c.yaw.sin(), 0.0, -c.yaw.cos()));
+    }
+    if walking.is_none()
+        && world.get::<Scripted>(h).is_none()
+        && let Some(look) = look
+    {
+        flow::face(world, h, look);
+    }
+}
+
+fn play(world: &mut World, run: &mut DarkFilm, shot: &Shot, what: Do, secs: f32) {
+    let Some(h) = hero(world) else { return };
+    let here = world
+        .get::<GlobalTransform>(h)
+        .map_or(DVec3::ZERO, |t| t.translation());
+    match what {
+        Do::Walk([x, z]) => {
+            let to = point(world, shot.place, [x, 0.0, z]);
+            world.entity_mut(h).insert(Walk {
+                to,
+                pace: WALK_PACE,
+            });
+            run.watch = false;
+            run.log.push(json!({"at": secs, "walk": [x, z]}));
+        }
+        Do::Look(p) => {
+            run.look_at = Some(point(world, shot.place, p));
+            run.watch = false;
+            run.log.push(json!({"at": secs, "look": p}));
+        }
+        Do::Watch => {
+            run.watch = true;
+            run.log.push(json!({"at": secs, "watch": true}));
+        }
+        Do::Candle => {
+            let lit = {
+                let mut q = world.query::<&SpellLight>();
+                q.iter(world).any(|l| {
+                    l.kind == engine_magic::light::LightKind::Candle
+                        && l.owner == Some(h)
+                        && !l.going_out()
+                })
+            };
+            if !lit {
+                // (Straight ahead: a light on yourself has no aim.)
+                let ahead = run.look_at.unwrap_or(here);
+                cast(world, run, shot, "candle", 0.0, None, ahead, secs);
+            }
+        }
+        Do::Cast(spell, hold, aim) => {
+            if matches!(aim, Aim::Foe) {
+                // (The same eyes in the plain film: the view turns to what is fought.)
+                run.watch = true;
+            }
+            let (follow, at) = match aim {
+                Aim::At(p) => (None, point(world, shot.place, p)),
+                Aim::Foe => match nearest(world, shot.place, &run.pack, here) {
+                    Some((e, p, _)) => (Some(e), p),
+                    None => (None, run.look_at.unwrap_or(here)),
+                },
+            };
+            cast(world, run, shot, spell, hold, follow, at, secs);
+        }
+    }
+}
+
+/// One cast of the film: the spell's key on the bar, the crosshair on `at` or on `follow`.
+#[allow(clippy::too_many_arguments)]
+fn cast(
+    world: &mut World,
+    run: &mut DarkFilm,
+    shot: &Shot,
+    spell: &'static str,
+    hold: f32,
+    follow: Option<Entity>,
+    at: DVec3,
+    secs: f32,
+) {
+    let Some(h) = hero(world) else { return };
+    if run.plain {
+        return;
+    }
+    let here = world
+        .get::<GlobalTransform>(h)
+        .map_or(DVec3::ZERO, |t| t.translation());
+    let Some(slot) = super::slot_of(world, h, spell) else {
+        run.log
+            .push(json!({"at": secs, "cast": spell, "error": "not on the bar"}));
+        return;
+    };
+    // A thrown light leads a runner; a light on yourself or a burst is simply there.
+    let speed = if spell == "firefly" { BOLT_SPEED } else { 0.0 };
+    world.entity_mut(h).remove::<Walk>();
+    if let Some(mut i) = world.get_mut::<MoveIntent>(h) {
+        i.direction = Vec3::ZERO;
+    }
+    film::press_at(world, h, slot, Some(at), follow, hold, speed);
+    let v = world.get::<Vitals>(h).cloned().unwrap_or_default();
+    run.log.push(json!({
+        "at": secs, "cast": spell, "slot": slot + 1,
+        "aim": local(world, shot.place, at),
+        "foe": follow.and_then(|e| world.get::<Name>(e)).map(|n| n.as_str().to_string()),
+        "foe_m": follow.map(|_| (at.distance(here) * 10.0).round() / 10.0),
+        "mana": v.mana.round(), "health": v.health.round(),
+    }));
+}
+
+/// Twice a second: where everyone is, for film.json.
+fn note(world: &mut World, run: &mut DarkFilm, shot: &Shot, secs: f32) {
+    let Some(h) = hero(world) else { return };
+    let here = world
+        .get::<GlobalTransform>(h)
+        .map_or(DVec3::ZERO, |t| t.translation());
+    let v = world.get::<Vitals>(h).cloned().unwrap_or_default();
+    let them: Vec<Value> = foes(world, shot.place, &run.pack)
+        .into_iter()
+        .map(|(e, p)| {
+            json!({
+                "name": world.get::<Name>(e).map(|n| n.as_str().to_string()),
+                "m": (p.distance(here) * 10.0).round() / 10.0,
+                "at": local(world, shot.place, p),
+                "health": world.get::<NpcVitals>(e).map(|v| v.health.round()),
+                "asleep": world.get::<CaveFoe>(e).map(|f| f.sleeping),
+            })
+        })
+        .collect();
+    let lights: Vec<Value> = {
+        let mut q = world.query::<(&SpellLight, &Transform)>();
+        q.iter(world)
+            .map(|(l, t)| {
+                json!({
+                    "kind": format!("{:?}", l.kind),
+                    "lm": (l.lm * l.shine).round(),
+                    "at": local(world, shot.place, t.translation),
+                    "on": matches!(l.place, engine_magic::light::Place::On(..)),
+                })
+            })
+            .collect()
+    };
+    let traps: Vec<Value> = {
+        let mut q = world.query::<(&Trap, &Name)>();
+        q.iter(world)
+            .filter(|(t, _)| match shot.place {
+                Place::Barrow => t.dungeon == barrow::ID,
+                Place::Den => t.dungeon == DEN,
+                Place::Fold => false,
+            })
+            .map(|(t, n)| json!({"name": n.as_str(), "armed": t.armed, "found": t.found}))
+            .collect()
+    };
+    // (What moves the hero, for a blind run or with SPELLS_TRACE set: a film found them
+    // thrown down the barrow's hall.)
+    let moved = (run.blind || run.trace).then(|| {
+        let i = world.get::<MoveIntent>(h).cloned().unwrap_or_default();
+        let m = world.get::<engine_movement::Mover>(h);
+        json!({
+            "dir": i.direction.to_array(), "sprint": i.sprint, "jump": i.jump,
+            "dash": i.dash_to.is_some(),
+            "mode": m.map(|m| format!("{:?}", m.mode)),
+            "vel": m.map(|m| m.velocity.to_array()),
+            "grounded": m.map(|m| m.grounded),
+            "walk": world.get::<Walk>(h).is_some(),
+            "scripted": world.get::<Scripted>(h).is_some(),
+            "knock": world.get::<engine::world::Knockback>(h).map(|k| k.velocity.to_array()),
+            "push": m.map(|m| m.knockback.to_array()),
+            "deck": m.and_then(|m| m.platform).map(|d| {
+                json!({"on": called(world, d.entity), "vel": d.velocity.to_array(),
+                    "carried": d.carried})
+            }),
+            "wall": m.and_then(|m| m.wall).and_then(|w| w.entity).map(|e| called(world, e)),
+            "ground": world
+                .get::<engine::world::physics::CharacterState>(h)
+                .and_then(|c| c.ground_entity)
+                .map(|e| called(world, e)),
+        })
+    });
+    run.log.push(json!({
+        "at": secs, "hero": local(world, shot.place, here - DVec3::Y * FEET_M),
+        "health": v.health.round(), "mana": v.mana.round(),
+        "gathers": world.get::<Casting>(h).map(|c| c.spell.name.clone()),
+        "foes": them, "lights": lights, "traps": traps, "moved": moved,
+    }));
+}
+
+/// What a body is called, for the trace.
+fn called(world: &World, e: Entity) -> String {
+    let name = world.get::<Name>(e).map(|n| n.as_str().to_string());
+    let kind = if world.get::<BarrowDead>(e).is_some() {
+        "barrow dead"
+    } else if world.get::<NpcVitals>(e).is_some() {
+        "npc"
+    } else {
+        ""
+    };
+    format!("{e:?} {} {kind}", name.unwrap_or_default())
+}
+
+fn finish(world: &mut World, run: &mut DarkFilm) {
+    let end = hero(world).map_or(Value::Null, |h| film::numbers(world, h));
+    let out = json!({
+        "frames_saved": run.saved, "fps": run.fps, "plain": run.plain,
+        "start": run.start, "end": end, "beats": run.log, "hits": run.hits,
+        "steps": world.get_resource::<Steps>().map(|s| s.kept.clone()),
+    });
+    let path = run.dir.join("film.json");
+    if let Err(e) = std::fs::write(
+        &path,
+        serde_json::to_string_pretty(&out).unwrap_or_default(),
+    ) {
+        tracing::warn!("dark film: {}: {e}", path.display());
+    }
+    run.done = true;
+    world.write_message(AppExit::Success);
+}
+
+fn step(world: &mut World, mut hits: Local<bevy_ecs::message::MessageCursor<SpellHit>>) {
+    let mut run = world.resource::<DarkFilm>().clone();
+    if run.done {
+        return;
+    }
+    let h = hero(world);
+    if run.frame.is_none() {
+        let ready = *world.resource::<Phase>() == Phase::Play
+            && h.is_some_and(|h| world.get::<Vitals>(h).is_some())
+            && world.contains_resource::<stage::Site>();
+        if ready {
+            run.waited += 1;
+            if !run.prepared {
+                prepare(world, &mut run);
+            }
+            if crate::tour::hero_built(world) || run.waited > MAX_WAIT {
+                run.settled += 1;
+            }
+            if run.settled >= SETTLE_FRAMES {
+                // What the practice said on the screen is cleared away.
+                let mut toasts = world.query_filtered::<Entity, With<engine_ui::toast::Toast>>();
+                let old: Vec<Entity> = toasts.iter(world).collect();
+                for e in old {
+                    world.despawn(e);
+                }
+                // The film's story never fizzles: what is shown is what the spell does.
+                if let Some(h) = h
+                    && let Some(mut c) = world.get_mut::<MagicCaster>(h)
+                {
+                    c.steady = true;
+                }
+                run.start = h.map_or(Value::Null, |h| film::numbers(world, h));
+                // (The hero has stood at the start since the night was set up; put there again
+                // in case the ground came up under them since.)
+                cut(world, &mut run);
+                run.frame = Some(0);
+            }
+        }
+        *world.resource_mut::<DarkFilm>() = run;
+        return;
+    }
+    if run.lead > 0 {
+        // Drawn and thrown away (a picture is only drawn when one is asked for).
+        run.lead -= 1;
+        if !run.blind {
+            let path = run.dir.join("lead").join(format!("{:05}.png", run.lead));
+            world.resource_mut::<Screenshots>().request(path);
+        }
+        if run.lead == 0 {
+            // What arriving said on the screen (autosaved, a dungeon found) is cleared away:
+            // the shot's own toasts are the ones to read.
+            let mut toasts = world.query_filtered::<Entity, With<engine_ui::toast::Toast>>();
+            let old: Vec<Entity> = toasts.iter(world).collect();
+            for e in old {
+                world.despawn(e);
+            }
+        }
+        track(world, &mut run);
+        *world.resource_mut::<DarkFilm>() = run;
+        return;
+    }
+    let n = run.frame.unwrap_or(0);
+    let secs = n as f32 / run.fps as f32;
+    let Some(shot) = run.shots.get(run.shot).copied() else {
+        if !world.resource::<Screenshots>().has_pending() {
+            finish(world, &mut run);
+        }
+        *world.resource_mut::<DarkFilm>() = run;
+        return;
+    };
+    // What the hero's spells did.
+    if let Some(m) = world.get_resource::<bevy_ecs::message::Messages<SpellHit>>() {
+        let new: Vec<SpellHit> = hits.read(m).cloned().collect();
+        for hit in new {
+            if hit.caster != h || h.is_none() {
+                continue;
+            }
+            let name = hit
+                .target
+                .and_then(|t| world.get::<Name>(t))
+                .map(|n| n.as_str().to_string());
+            run.hits.push(json!({
+                "at": secs, "shot": format!("{:?}", shot.place), "spell": hit.spell.name,
+                "target": name, "damage": (hit.damage * 10.0).round() / 10.0,
+                "killed": hit.killed,
+            }));
+        }
+    }
+    if run.blind || run.trace || n.is_multiple_of((run.fps / 2).max(1)) {
+        note(world, &mut run, &shot, secs);
+    }
+    // (The plain film has nothing to watch after its last beat: a short tail.)
+    let tail = if run.plain {
+        shot.tail.min(PLAIN_TAIL)
+    } else {
+        shot.tail
+    };
+    let played_out = run.next_beat >= shot.beats.len() && secs >= run.played_at + tail;
+    // (`SPELLS_STOP=7.5`: a trial needs only the start of a shot.)
+    let stop = std::env::var("SPELLS_STOP")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok());
+    if secs >= shot.secs || played_out || stop.is_some_and(|s| secs >= s) {
+        run.shot += 1;
+        run.frame = Some(0);
+        if run.shot < run.shots.len() {
+            cut(world, &mut run);
+        }
+        *world.resource_mut::<DarkFilm>() = run;
+        return;
+    }
+    // No beat is asked for while a cast is still in the hands.
+    let busy =
+        h.is_some_and(|h| world.get::<Casting>(h).is_some() || world.get::<Scripted>(h).is_some());
+    let here = h
+        .and_then(|h| world.get::<GlobalTransform>(h))
+        .map(|t| t.translation());
+    while let Some(&(when, what)) = shot.beats.get(run.next_beat) {
+        if busy && matches!(what, Do::Cast(..) | Do::Candle) {
+            break;
+        }
+        let due = match when {
+            When::At(at) => secs >= at,
+            When::After(after) => secs >= run.played_at + after,
+            When::Near(m, latest) => {
+                secs >= latest
+                    || here
+                        .and_then(|p| nearest(world, shot.place, &run.pack, p))
+                        .is_some_and(|f| f.2 <= f64::from(m))
+            }
+        };
+        if !due {
+            break;
+        }
+        play(world, &mut run, &shot, what, secs);
+        run.played_at = secs;
+        run.next_beat += 1;
+        if matches!(what, Do::Cast(..) | Do::Candle) {
+            break;
+        }
+    }
+    track(world, &mut run);
+    if !run.blind {
+        let path = run.dir.join(format!("{:05}.png", run.saved));
+        world.resource_mut::<Screenshots>().request(path);
+    }
+    run.saved += 1;
+    run.frame = Some(n + 1);
+    *world.resource_mut::<DarkFilm>() = run;
+}
+
+pub fn register(app: &mut App) {
+    app.add_systems(
+        FixedUpdate,
+        walk.after(MovementSet::Intent)
+            .before(MovementSet::Act)
+            .before(MagicSet::Cast),
+    );
+    if std::env::var_os("SPELLS_TRACE").is_some() {
+        app.init_resource::<Steps>().add_systems(
+            FixedUpdate,
+            (
+                step_in.after(walk).before(MovementSet::Act),
+                step_out.after(MovementSet::Act),
+            ),
+        );
+    }
+}
+
+/// Every physics step of the hero, for `SPELLS_TRACE`: what went into the step and what came
+/// out. The steps around any in which the hero moves fast with no wish to are kept and go
+/// into film.json as "steps".
+#[derive(Resource, Default)]
+struct Steps {
+    n: u64,
+    into: Option<Value>,
+    last: std::collections::VecDeque<Value>,
+    hot: u32,
+    kept: Vec<Value>,
+}
+
+fn step_in(world: &mut World, mut harm: Local<bevy_ecs::message::MessageCursor<DamageEvent>>) {
+    let Some(h) = hero(world) else { return };
+    let hurt: Vec<String> = world
+        .get_resource::<bevy_ecs::message::Messages<DamageEvent>>()
+        .map(|m| {
+            harm.read(m)
+                .filter(|d| d.target == h)
+                .map(|d| format!("{d:?}"))
+                .collect()
+        })
+        .unwrap_or_default();
+    let m = world.get::<engine_movement::Mover>(h);
+    let into = json!({
+        "intent": world.get::<MoveIntent>(h).map(|i| format!("{i:?}")),
+        "vel": m.map(|m| m.velocity.to_array()),
+        "push": m.map(|m| m.knockback.to_array()),
+        "pending_dash": m.map(|m| format!("{:?}", m.pending_dash)),
+        "deck": m.and_then(|m| m.platform).map(|d| format!("{} {:?}", called(world, d.entity), d)),
+        "knock": world.get::<engine::world::Knockback>(h).map(|k| format!("{k:?}")),
+        "fight": world.get::<engine_movement::CombatState>(h).map(|c| format!("{c:?}")),
+        "hurt": hurt,
+        "scripted": world.get::<Scripted>(h).is_some(),
+        "walk": world.get::<Walk>(h).is_some(),
+    });
+    world.resource_mut::<Steps>().into = Some(into);
+}
+
+fn step_out(world: &mut World) {
+    let Some(h) = hero(world) else { return };
+    let Some(m) = world.get::<engine_movement::Mover>(h) else {
+        return;
+    };
+    let wish = world
+        .get::<MoveIntent>(h)
+        .is_some_and(|i| i.direction.length() > 0.05 || i.dash_to.is_some());
+    let fast = m.velocity.length() > 2.0 || m.knockback.length() > 0.5;
+    let c = world.get::<engine::world::physics::CharacterState>(h);
+    let out = json!({
+        "mode": format!("{:?}", m.mode), "vel": m.velocity.to_array(),
+        "grounded": m.grounded, "push": m.knockback.to_array(),
+        "at": world.get::<Transform>(h).map(|t| t.translation.to_array()),
+        "dash": format!("{:?}", m.dash), "leap": format!("{:?}", m.leap),
+        "runup": format!("{:?}", m.runup), "mantle": format!("{:?}", m.mantle),
+        "vault": format!("{:?}", m.vault), "grapple": format!("{:?}", m.grapple),
+        "wall": m.wall.map(|w| format!("{:?} {w:?}", w.entity.map(|e| called(world, e)))),
+        "deck": m.platform.map(|d| format!("{} {:?}", called(world, d.entity), d)),
+        "ground": c.and_then(|c| c.ground_entity).map(|e| called(world, e)),
+        "achieved": c.map(|c| c.velocity.to_array()),
+        "wall_normal": c.and_then(|c| c.wall_normal).map(|n| n.to_array()),
+        "time": world.get::<engine::core::time::LocalTimeScale>(h).map(|t| format!("{t:?}")),
+    });
+    let mut s = world.resource_mut::<Steps>();
+    s.n += 1;
+    let note = json!({"n": s.n, "in": s.into.take(), "out": out});
+    if fast && !wish {
+        s.hot = 6;
+    }
+    if s.hot > 0 && s.kept.len() < 80 {
+        s.hot -= 1;
+        let before: Vec<Value> = s.last.drain(..).collect();
+        s.kept.extend(before);
+        s.kept.push(note);
+    } else {
+        if s.last.len() >= 4 {
+            s.last.pop_front();
+        }
+        s.last.push_back(note);
+    }
+}

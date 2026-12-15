@@ -502,17 +502,25 @@ pub fn weave(keys: &[String]) -> Option<Weave> {
     }
     let (key, name, description, color) = if defs.len() == 1 {
         let d = defs[0];
+        // Light alone is its own look (light_art.rs), and the colour of light, not of the
+        // mind magic it is taught with: its gathering glow, its bolt and its burst are a warm
+        // white, and it gathers with no lamp of its own (the spell's light is the lamp).
+        let light = ingredients[0] == "light";
         let color = d
             .element()
             .map(Element::color)
             .unwrap_or_else(|| domain_color(dials.dominant().map(Pole::domain)));
         (
-            d.element()
-                .map(|e| e.key().to_string())
-                .unwrap_or_else(|| look_of_dials(&dials)),
+            d.element().map(|e| e.key().to_string()).unwrap_or_else(|| {
+                if light {
+                    crate::light_art::LOOK.into()
+                } else {
+                    look_of_dials(&dials)
+                }
+            }),
             d.name.to_string(),
             d.description.to_string(),
-            color,
+            if light { LIGHT_COLOR } else { color },
         )
     } else {
         systemic(&ingredients, &dials, &elements)
@@ -592,6 +600,9 @@ fn look_of_dials(dials: &Dials) -> String {
         .map(|p| p.domain().name().to_lowercase())
         .unwrap_or_else(|| "arcane".into())
 }
+
+/// The colour of a spell that is light and nothing else.
+pub const LIGHT_COLOR: [f32; 3] = [1.0, 0.93, 0.76];
 
 fn domain_color(d: Option<Domain>) -> [f32; 3] {
     match d {

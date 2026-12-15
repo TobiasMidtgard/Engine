@@ -157,10 +157,11 @@ pub fn apply_hits(
     colliders: Query<&Collider>,
     mut fresh: Local<HashMap<Entity, Afflictions>>,
     mut dealt: Local<HashMap<Entity, f32>>,
-    (factions, rewinding, minions): (
+    (factions, rewinding, minions, deathly): (
         Option<Res<Factions>>,
         Query<(), With<crate::space::Rewinding>>,
         Query<&crate::summon::Minion>,
+        Query<(), With<crate::light::Deathly>>,
     ),
 ) {
     let list = std::mem::take(&mut queue_in.0);
@@ -209,7 +210,9 @@ pub fn apply_hits(
         });
         // A pure heal mends its own side and bodies of no side, and passes over a living foe;
         // the dead it burns, whoever's they are (life.rs).
-        let dead = target.is_some_and(|t| minions.get(t).is_ok_and(crate::life::burns));
+        // (Magic's own skeletons, and whatever a game marks as its dead: light.rs.)
+        let dead = target
+            .is_some_and(|t| minions.get(t).is_ok_and(crate::life::burns) || deathly.contains(t));
         let living_foe = !friend && !dead && (t_caster.is_some() || t_faction.is_some());
         if target.is_some() && creature {
             let skip = match spell.filter {
@@ -661,6 +664,19 @@ pub fn apply_hits(
                         .get(under.entity)
                         .is_ok_and(|c| !matches!(c.shape, ColliderShape::Heightfield { .. }))
                 });
+        // A thrown light sticks where it strikes, on a body if it struck one (light.rs).
+        if h.impact
+            && p.light_lm > 0.0
+            && matches!(spell.cast, CastType::Bolt | CastType::Lob)
+            && h.cast.depth == 0
+        {
+            queue.lights.push(crate::light::NewLight::Stuck {
+                cast: h.cast.clone(),
+                at: h.point,
+                normal: h.normal,
+                on: target.filter(|_| creature),
+            });
+        }
         // A demonic meteor bursts into imps where it lands (demons.rs).
         if h.impact
             && p.demons > 0
@@ -956,6 +972,19 @@ pub fn apply_hits(
                                 at: t_pos.unwrap_or(h.point),
                             });
                         }
+                    }
+                    // One of a game's dead, its health that game's: the burn is a blow it
+                    // takes as any other.
+                    Err(_) if creature && dead => {
+                        amount = p.heal * scale * crate::life::SEAR;
+                        out.damage.write(DamageEvent {
+                            target: t,
+                            amount,
+                            kind: DamageKind::Magic,
+                            point: h.point,
+                            impulse: Vec3::ZERO,
+                            source: h.cast.caster,
+                        });
                     }
                     // Its health is another module's: say what the heal offers.
                     Err(_) if creature && !dead && !blocked => {

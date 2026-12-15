@@ -7308,3 +7308,289 @@ fn a_spark_stuns_and_breaks_what_a_small_flame_only_makes_gutter() {
         }
     }
 }
+
+// ------------------------------------------------------------------ light (round 22)
+
+fn lights(app: &mut App) -> Vec<(Entity, light::SpellLight, DVec3)> {
+    let mut q = app
+        .world
+        .query::<(Entity, &light::SpellLight, &runtime::SpellPos)>();
+    q.iter(&app.world)
+        .map(|(e, l, p)| (e, l.clone(), p.pos))
+        .collect()
+}
+
+fn light_as(cast: CastType) -> SpellDesign {
+    SpellDesign::new(&["light"], cast)
+}
+
+#[test]
+fn a_candle_is_a_real_light_that_follows_its_caster_until_cast_again() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Adept);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        light_as(CastType::OnSelf),
+        Aim::Direction(Vec3::NEG_Z),
+    );
+    // It kindles slowly (an eye used to the dark is not blinded by it) and is full in a while.
+    run(&mut app, 1.0);
+    let early = lights(&mut app)[0].1.shine;
+    assert!(early > 0.0 && early < 0.3, "{early}");
+    run(&mut app, 3.0);
+    let l = lights(&mut app);
+    assert_eq!(l.len(), 1, "one candle");
+    let (e, candle, at) = l[0].clone();
+    assert_eq!(candle.kind, light::LightKind::Candle);
+    assert_eq!(candle.owner, Some(me));
+    assert!(matches!(candle.place, light::Place::Follows(o) if o == me));
+    assert!(candle.shine > 0.99, "{}", candle.shine);
+    // Brighter than a carried lantern (260 lm) whoever casts it, and lit for minutes.
+    assert!(candle.lm > 300.0 && candle.lm < 2000.0, "{}", candle.lm);
+    assert!(candle.left() > 120.0, "{}", candle.left());
+    let lamp = *app.world.get::<engine_render::PointLight>(e).unwrap();
+    assert!(
+        (lamp.intensity_lm - candle.lm).abs() < 0.05 * candle.lm,
+        "{} of {}",
+        lamp.intensity_lm,
+        candle.lm
+    );
+    // Over the shoulder.
+    assert!(at.y > 1.5 && at.y < 2.3, "{at}");
+    assert!(DVec3::new(at.x, 0.0, at.z).length() < 0.6, "{at}");
+    // It casts nothing at its caster and harms nothing.
+    assert!(app.world.resource::<Seen>().damage.is_empty());
+    assert_eq!(app.world.get::<Vitality>(me).unwrap().health, 100.0);
+    // The caster walks off: it comes after them.
+    app.world.get_mut::<Transform>(me).unwrap().translation = DVec3::new(4.0, 0.0, 0.0);
+    run(&mut app, 0.1);
+    let lag = lights(&mut app)[0].2;
+    assert!(lag.x > 0.3 && lag.x < 3.5, "it eases after them: {lag}");
+    run(&mut app, 1.5);
+    let at = lights(&mut app)[0].2;
+    assert!((at.x - 4.0).abs() < 0.6, "{at}");
+    // Cast again: it goes out, and no second one is lit.
+    cast(
+        &mut app,
+        me,
+        light_as(CastType::OnSelf),
+        Aim::Direction(Vec3::NEG_Z),
+    );
+    run(&mut app, 2.5);
+    assert!(lights(&mut app).is_empty(), "{:?}", lights(&mut app));
+    // And a third lights one again.
+    cast(
+        &mut app,
+        me,
+        light_as(CastType::OnSelf),
+        Aim::Direction(Vec3::NEG_Z),
+    );
+    run(&mut app, 2.0);
+    assert_eq!(lights(&mut app).len(), 1);
+}
+
+#[test]
+fn a_firefly_sticks_where_it_strikes_harms_nothing_and_the_fourth_puts_out_the_first() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Adept);
+    let d = dummy(&mut app, DVec3::new(0.0, 0.0, -8.0));
+    run(&mut app, 0.1);
+    cast(&mut app, me, light_as(CastType::Bolt), Aim::Entity(d));
+    run(&mut app, 2.0);
+    let l = lights(&mut app);
+    assert_eq!(l.len(), 1, "one light where the bolt struck");
+    assert_eq!(l[0].1.kind, light::LightKind::Firefly);
+    assert!(
+        matches!(l[0].1.place, light::Place::On(b, _) if b == d),
+        "stuck on the body: {:?}",
+        l[0].1.place
+    );
+    assert!(l[0].1.lm > 2.0 * 300.0, "{}", l[0].1.lm);
+    assert_eq!(app.world.get::<Vitality>(d).unwrap().health, 500.0);
+    assert!(app.world.resource::<Seen>().damage.is_empty());
+    // The body carries it.
+    app.world.get_mut::<Transform>(d).unwrap().translation = DVec3::new(6.0, 0.0, -8.0);
+    run(&mut app, 0.2);
+    let at = lights(&mut app)[0].2;
+    assert!((at.x - 6.0).abs() < 0.8 && (at.z + 8.0).abs() < 0.8, "{at}");
+    // Three more at the floor: three burn, and the first is out.
+    for i in 0..3 {
+        cast(
+            &mut app,
+            me,
+            light_as(CastType::Bolt),
+            Aim::Point(DVec3::new(-3.0 + 3.0 * i as f64, 0.0, -5.0)),
+        );
+        run(&mut app, 1.8);
+    }
+    run(&mut app, 1.0);
+    let l = lights(&mut app);
+    assert_eq!(l.len(), light::MAX_FIREFLIES, "{l:?}");
+    assert!(
+        l.iter()
+            .all(|(_, s, at)| s.place == light::Place::At && at.y < 0.5),
+        "on the floor: {l:?}"
+    );
+}
+
+#[test]
+fn a_daybreak_turns_beasts_burns_the_dead_and_spares_the_living_and_the_hidden() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Adept);
+    let wolf = dummy(&mut app, DVec3::new(-3.0, 0.0, -4.0));
+    app.world.entity_mut(wolf).insert(light::Lightshy);
+    let dead = dummy(&mut app, DVec3::new(-3.0, 0.0, -8.0));
+    app.world.entity_mut(dead).insert(light::Deathly::default());
+    let king = dummy(&mut app, DVec3::new(0.0, 0.0, -9.0));
+    app.world
+        .entity_mut(king)
+        .insert(light::Deathly { steadfast: true });
+    let man = dummy(&mut app, DVec3::new(2.0, 0.0, -8.0));
+    // A rock, and a wolf behind it.
+    app.world.spawn((
+        Name::new("Rock"),
+        Transform::from_translation(DVec3::new(3.5, 0.0, -5.6)),
+        Body(1.0),
+    ));
+    let hidden = dummy(&mut app, DVec3::new(6.0, 0.0, -5.6));
+    app.world.entity_mut(hidden).insert(light::Lightshy);
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        light_as(CastType::Area),
+        Aim::Point(DVec3::new(0.0, 0.0, -6.0)),
+    );
+    // The moment it bursts there is a great light over the floor before the caster.
+    let mut burst = None;
+    for _ in 0..150 {
+        app.update();
+        if let Some(l) = lights(&mut app).into_iter().next() {
+            burst = Some(l);
+            break;
+        }
+    }
+    let (_, day, at) = burst.expect("no burst");
+    assert_eq!(day.kind, light::LightKind::Daybreak);
+    assert!(day.lm > 10_000.0, "{}", day.lm);
+    assert!(at.y > 1.2 && at.y < 2.2, "{at}");
+    assert!((at.z + 6.0).abs() < 1.0 && at.x.abs() < 0.5, "{at}");
+    run(&mut app, light::DAYBREAK_SECS + 0.5);
+    assert!(lights(&mut app).is_empty(), "it has faded");
+    let seen = app.world.resource::<Seen>();
+    let fear = |e: Entity| {
+        seen.minds
+            .iter()
+            .filter(|m| m.target == e && m.kind == engine_world::MindKind::Fear)
+            .map(|m| m.secs)
+            .fold(0.0, f32::max)
+    };
+    let harm = |e: Entity| {
+        seen.damage
+            .iter()
+            .filter(|d| d.target == e)
+            .map(|d| d.amount)
+            .sum::<f32>()
+    };
+    assert!((fear(wolf) - light::SHY_SECS).abs() < 0.5, "{}", fear(wolf));
+    assert_eq!(harm(wolf), 0.0, "a beast is not burned");
+    assert!(
+        (fear(dead) - light::TURN_SECS).abs() < 0.5,
+        "{}",
+        fear(dead)
+    );
+    assert!(harm(dead) > 5.0, "{}", harm(dead));
+    assert!(harm(king) > 5.0, "{}", harm(king));
+    assert_eq!(fear(king), 0.0, "a king of the dead does not run");
+    assert_eq!(fear(man) + harm(man), 0.0, "the living are not touched");
+    assert_eq!(fear(hidden) + harm(hidden), 0.0, "the rock shades it");
+    assert!(
+        seen.minds
+            .iter()
+            .filter(|m| m.kind == engine_world::MindKind::Fear)
+            .all(|m| m.source == Some(me)),
+        "they run from the caster"
+    );
+    assert!(seen.blasts.is_empty(), "light shoves nothing");
+    assert!(app.world.get::<Vitality>(dead).unwrap().health < 500.0);
+    assert_eq!(app.world.get::<Vitality>(man).unwrap().health, 500.0);
+}
+
+#[test]
+fn a_heal_burns_a_games_dead_through_their_own_health() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Adept);
+    // A body whose health another module keeps, marked as dead by its game.
+    let dead = app
+        .world
+        .spawn((
+            Name::new("Barrow soldier"),
+            Transform::from_translation(DVec3::new(0.0, 0.0, -1.5)),
+            engine_world::physics::CharacterController::default(),
+            light::Deathly::default(),
+            Body(0.5),
+        ))
+        .id();
+    run(&mut app, 0.1);
+    cast(
+        &mut app,
+        me,
+        SpellDesign::new(&["heal"], CastType::Touch),
+        Aim::Entity(dead),
+    );
+    run(&mut app, 2.0);
+    let seen = app.world.resource::<Seen>();
+    let burn: Vec<&DamageEvent> = seen.damage.iter().filter(|d| d.target == dead).collect();
+    assert_eq!(burn.len(), 1, "{:?}", seen.damage);
+    assert!(burn[0].amount > 2.0, "{}", burn[0].amount);
+    assert_eq!(burn[0].kind, DamageKind::Magic);
+    assert_eq!(burn[0].source, Some(me));
+    assert!(
+        seen.mended.iter().all(|m| m.target != dead),
+        "nothing is offered to the dead"
+    );
+}
+
+#[test]
+fn nothing_hides_in_a_light_but_a_veil_puts_out_its_wearers_candle() {
+    let mut app = app();
+    let me = mage(&mut app, DVec3::ZERO, Mastery::Adept);
+    let sneak = mage(&mut app, DVec3::new(0.0, 0.0, -8.0), Mastery::Adept);
+    app.world.get_mut::<MagicCaster>(sneak).unwrap().side = 2;
+    run(&mut app, 0.1);
+    let veil = SpellDesign::new(&["veil"], CastType::OnSelf);
+    cast(&mut app, sneak, veil.clone(), Aim::Direction(Vec3::NEG_Z));
+    run(&mut app, 2.0);
+    let veiled = |app: &App, e: Entity| app.world.get::<Afflictions>(e).map_or(0.0, |a| a.veiled);
+    assert!(veiled(&app, sneak) > 5.0, "{}", veiled(&app, sneak));
+    // A firefly thrown at the floor beside them shows them.
+    cast(
+        &mut app,
+        me,
+        light_as(CastType::Bolt),
+        Aim::Point(DVec3::new(1.0, 0.0, -8.0)),
+    );
+    run(&mut app, 2.0);
+    assert_eq!(lights(&mut app).len(), 1);
+    assert_eq!(veiled(&app, sneak), 0.0, "shown");
+    // The caster lights a candle, then veils: the candle goes out and the veil holds.
+    cast(
+        &mut app,
+        me,
+        light_as(CastType::OnSelf),
+        Aim::Direction(Vec3::NEG_Z),
+    );
+    run(&mut app, 2.0);
+    assert_eq!(lights(&mut app).len(), 2);
+    cast(&mut app, me, veil, Aim::Direction(Vec3::NEG_Z));
+    run(&mut app, 2.5);
+    let l = lights(&mut app);
+    assert!(
+        l.iter()
+            .all(|(_, s, _)| s.kind == light::LightKind::Firefly),
+        "the candle is out: {l:?}"
+    );
+    assert!(veiled(&app, me) > 5.0, "{}", veiled(&app, me));
+}

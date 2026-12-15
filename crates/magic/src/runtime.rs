@@ -337,6 +337,9 @@ pub struct MagicQueue {
     /// circles to lay on the floor.
     pub heals: Vec<crate::life::HealAt>,
     pub circles: Vec<crate::life::NewCircle>,
+    /// Light (light.rs): candles to kindle or put out, thrown lights that struck, bursts of
+    /// day.
+    pub lights: Vec<crate::light::NewLight>,
     /// This step's bodies without colliders (soft.rs): what bolts, touches and beams can hit
     /// besides the physics world. Rewritten each step, never flushed.
     pub soft: crate::soft::SoftBodies,
@@ -608,9 +611,19 @@ pub fn glow_charges(
             c.light_size()
         };
         let color = c.spell.weave.color;
+        // A spell that leaves a light gathers well under that light, and a candle at no more
+        // than a spark in the hand (it kindles from nothing, `light::KINDLE_SECS`): eyes used
+        // to a dark cave are dazzled by twenty lumens at arm's length, and the cast is not to
+        // be a flash in them first.
+        let lit = c.spell.payload.light_lm;
+        let cap = match c.spell.cast {
+            CastType::OnSelf => lit / 256.0,
+            _ => lit * 0.25,
+        };
+        let lm = CHARGE_GLOW_LM * size * size;
         let light = PointLight {
             color,
-            intensity_lm: CHARGE_GLOW_LM * size * size,
+            intensity_lm: if lit > 0.0 { lm.min(cap) } else { lm },
             range: CHARGE_GLOW_RANGE_M * size.max(0.1).sqrt(),
             radius: 0.1 * size.max(0.1),
         };
@@ -1234,6 +1247,28 @@ pub fn release(
             || p.stone_m > 0.0;
         if !more {
             return;
+        }
+    }
+    // Light (light.rs): on the caster a candle that follows them; as an area a burst of day
+    // where it points. A thrown light flies as any bolt and sticks where it strikes (hits.rs).
+    if p.light_lm > 0.0 {
+        match spell.cast {
+            CastType::OnSelf => {
+                queue
+                    .lights
+                    .push(crate::light::NewLight::Candle(info.clone()));
+                if crate::light::pure(spell) {
+                    return;
+                }
+            }
+            CastType::Area if crate::light::pure(spell) => {
+                queue.lights.push(crate::light::NewLight::Burst {
+                    cast: info.clone(),
+                    at: crate::light::burst_floor(queries, body, aim_point, &exclude),
+                });
+                return;
+            }
+            _ => {}
         }
     }
     // A grip takes hold of something along its aim (or tears a stone out of the ground), or

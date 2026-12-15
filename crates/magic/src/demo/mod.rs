@@ -1265,6 +1265,7 @@ fn setup_program(
         commands.queue(crate::wilds::clear);
         commands.queue(crate::bones::clear);
         commands.queue(crate::life::clear);
+        commands.queue(crate::light::clear);
         commands.queue(move |world: &mut World| {
             let center = [origin.x, origin.y, origin.z - 3.0];
             let _ = engine_core::registry::call_api(

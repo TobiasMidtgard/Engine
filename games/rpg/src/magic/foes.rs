@@ -41,9 +41,6 @@ pub const RELEASE_SLACK: f64 = 0.08;
 /// guard would only be refused). A hedge caster's ward stands 1.2 s (`Rank::ward_secs`), so
 /// it is open for a breath between two wards.
 pub const WARD_AGAIN_SECS: f64 = 2.5;
-/// A hexer's health beside the bestiary's bandit archer of its level, whose numbers it
-/// borrows until the bestiary has a hexer of its own: robes, not a gambeson.
-pub const HEXER_HEALTH: f32 = 0.8;
 /// A cast refused as the windup began (its hands were held: stunned, frozen, shaken by the
 /// last break) is asked for again this often while the windup lasts, s ...
 pub const ASK_AGAIN_SECS: f64 = 0.2;
@@ -276,9 +273,9 @@ pub fn hexer_seed(at: DVec3, name: &str) -> u32 {
 
 /// A robber hexer at `at` (the ground under its feet), facing `face`, of the level the place
 /// gives robbers unless `level` says (a hedge caster to 14, guild-trained above:
-/// [`Rank::of_level`]). It is one of the bandits (their outlook, the archer's numbers in the
-/// bestiary until the wiki has a hexer of its own) and fights as NPC AI's archers do. Its
-/// dice are `seed`, or [`hexer_seed`] of where it stands.
+/// [`Rank::of_level`]). It is one of the bandits (their outlook, the bestiary's
+/// `bandit_hexer`) and fights as NPC AI's archers do. Its dice are `seed`, or
+/// [`hexer_seed`] of where it stands.
 pub fn spawn_hexer(
     world: &mut World,
     at: DVec3,
@@ -315,11 +312,10 @@ pub fn spawn_hexer(
             faction: "bandit".into(),
             ..Default::default()
         },
-        crate::foes::FoeAs("bandit_archer".into()),
+        crate::foes::FoeAs("bandit_hexer".into()),
     ));
-    // The bestiary's numbers now, at the level that is said or the zone's (as the game's own
-    // fitting would give it), under its own name: the rules would call it by the record's,
-    // an archer.
+    // The bestiary's numbers now (its own record: robes, not a gambeson), at the level that
+    // is said or the zone's, as the game's own fitting would give it, under its own name.
     if world.contains_resource::<engine_rpg::RpgRecords>() {
         let raw = world.get::<NpcWeapon>(e).map_or(0.0, |w| w.damage);
         let site = world
@@ -327,9 +323,9 @@ pub fn spawn_hexer(
             .copied()
             .unwrap_or_default();
         let zone = said.is_none().then(|| crate::foes::zone_at(&site, at));
-        let health = engine_rpg::foes::fit(world, e, "bandit_archer", zone, said, raw)
+        let health = engine_rpg::foes::fit(world, e, "bandit_hexer", zone, said, raw)
             .ok()
-            .map(|stats| stats.health * HEXER_HEALTH);
+            .map(|stats| stats.health);
         if let Some(health) = health
             && let Some(mut v) = world.get_mut::<NpcVitals>(e)
         {
@@ -338,9 +334,6 @@ pub fn spawn_hexer(
         }
         if let Some(mut f) = world.get_mut::<engine_rpg::foes::FoeLevel>(e) {
             f.name = name.to_string();
-            if let Some(health) = health {
-                f.health = health;
-            }
         }
         world.entity_mut(e).insert(crate::foes::FoeLooked);
     }

@@ -73,7 +73,7 @@ pub fn press(world: &mut World, h: Entity, slot: usize, at: Option<DVec3>, hold:
     press_at(world, h, slot, at, None, hold, 0.0);
 }
 
-fn press_at(
+pub(super) fn press_at(
     world: &mut World,
     h: Entity,
     slot: usize,
@@ -447,7 +447,7 @@ pub struct SpellFilm {
     done: bool,
 }
 
-fn arg(flag: &str) -> Option<String> {
+pub(super) fn arg(flag: &str) -> Option<String> {
     std::env::args().skip_while(|a| a != flag).nth(1)
 }
 
@@ -520,7 +520,7 @@ pub fn install(app: &mut App, dir: PathBuf) {
     .add_systems(Last, step);
 }
 
-fn call(world: &mut World, name: &str, args: Value) -> Value {
+pub(super) fn call(world: &mut World, name: &str, args: Value) -> Value {
     match engine::core::registry::call_api(world, name, args) {
         Ok(v) => v,
         Err(e) => {
@@ -530,7 +530,7 @@ fn call(world: &mut World, name: &str, args: Value) -> Value {
     }
 }
 
-fn numbers(world: &mut World, h: Entity) -> Value {
+pub(super) fn numbers(world: &mut World, h: Entity) -> Value {
     let v = world.get::<Vitals>(h).cloned().unwrap_or_default();
     let skill = |world: &World, id: &str| {
         world.get::<Skills>(h).map_or(json!(null), |s| {
@@ -640,7 +640,7 @@ fn prepare(world: &mut World, run: &mut SpellFilm) {
 
 /// Puts these spells of the book on the bar's slots, in this order (a spell the hero does not
 /// know leaves its slot empty).
-fn arrange_bar(world: &mut World, h: Entity, spells: &[&str]) {
+pub(super) fn arrange_bar(world: &mut World, h: Entity, spells: &[&str]) {
     let names: Vec<Option<String>> = spells
         .iter()
         .map(|id| {

@@ -78,7 +78,7 @@ const GOLD: [f32; 3] = [1.0, 0.78, 0.36];
 const HOT: [f32; 3] = [1.0, 0.95, 0.78];
 
 /// A colour over life: `(t, rgb, alpha)` keys.
-fn grad(keys: &[(f32, [f32; 3], f32)]) -> Value {
+pub(crate) fn grad(keys: &[(f32, [f32; 3], f32)]) -> Value {
     Value::Array(
         keys.iter()
             .map(|(t, c, a)| json!([t, [c[0], c[1], c[2], a]]))
@@ -87,7 +87,7 @@ fn grad(keys: &[(f32, [f32; 3], f32)]) -> Value {
 }
 
 /// Fade in, hold, fade out.
-fn fade(c: [f32; 3], peak: f32, fade_in: f32, fade_out: f32) -> Value {
+pub(crate) fn fade(c: [f32; 3], peak: f32, fade_in: f32, fade_out: f32) -> Value {
     grad(&[
         (0.0, c, 0.0),
         (fade_in, c, peak),

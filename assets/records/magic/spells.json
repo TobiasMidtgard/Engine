@@ -171,7 +171,31 @@
    "icon": "gilt_spell_light",
    "level": 0,
    "order": 140,
-   "words": "A light that follows you."
+   "words": "A light that floats by your shoulder and follows you, brighter than a lantern, and both hands free. Cast it again to put it out."
+  },
+  {
+   "id": "firefly",
+   "name": "Firefly",
+   "effects": [
+    "light"
+   ],
+   "cast": "bolt",
+   "icon": "gilt_spell_light",
+   "level": 15,
+   "order": 142,
+   "words": "A light you throw. It harms nothing and sticks where it strikes: a wall, a roof, a wolf. Three burn at once."
+  },
+  {
+   "id": "daybreak",
+   "name": "Daybreak",
+   "effects": [
+    "light"
+   ],
+   "cast": "area",
+   "icon": "gilt_spell_light",
+   "level": 25,
+   "order": 144,
+   "words": "A burst of daylight where you point. Beasts bolt from it. The dead burn in it and run."
   },
   {
    "id": "veil",

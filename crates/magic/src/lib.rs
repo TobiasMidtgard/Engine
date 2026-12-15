@@ -65,6 +65,8 @@ pub mod hits;
 pub mod kinesis;
 pub mod life;
 pub mod life_art;
+pub mod light;
+pub mod light_art;
 pub mod looks;
 pub mod meet;
 pub mod minds;
@@ -97,6 +99,7 @@ pub use compile::{CastContext, Spell, compile};
 pub use design::{CastType, Modifier, SpellDesign, Stage, TargetFilter, Trigger};
 pub use growth::{Growth, grow};
 pub use hits::{Mended, SpellHit};
+pub use light::{Deathly, Lightshy, SpellLight};
 pub use meet::SpellsMet;
 pub use schools::{Element, Mastery, Power, Status, Subclass};
 pub use status::Afflictions;
@@ -255,6 +258,7 @@ impl Plugin for MagicPlugin {
                         life::run_circles,
                     )
                         .chain(),
+                    (light::spawn_lights, light::run_lights).chain(),
                 )
                     .chain()
                     .in_set(MagicSet::Carriers),
@@ -321,6 +325,7 @@ impl Plugin for MagicPlugin {
         wilds::register(app);
         bones::register(app);
         life::register(app);
+        light::register(app);
         dragon::register(app);
         demo::build(app);
     }

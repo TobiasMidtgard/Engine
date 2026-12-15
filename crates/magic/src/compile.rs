@@ -176,8 +176,13 @@ pub struct Payload {
     pub armour_secs: f32,
     /// A summon of it raises a bone dragon (dragon.rs).
     pub bone_dragon: bool,
-    /// A light it leaves, lumens.
+    /// A light it leaves, lumens (light.rs: a candle on the caster, a thrown light where a
+    /// bolt strikes, a burst of day as an area).
     pub light_lm: f32,
+    /// How long that light lasts, s.
+    pub light_secs: f32,
+    /// What a burst of day burns the dead by.
+    pub light_burn: f32,
     /// Flame temperature for igniting fuel, °C (0: doesn't ignite).
     pub ignite_c: f32,
     /// Share of damage dealt that heals the caster.
@@ -642,6 +647,7 @@ fn compile_inner(
     // A grip's energy: what it can lift and how hard it throws (kinesis.rs).
     let gripping = has(&|k| matches!(k, EffectKind::Grip));
     let grip_j = ctx.power.energy_j as f32 * strength;
+    let lit = has(&|k| matches!(k, EffectKind::Light));
     let payload = Payload {
         damage,
         damage_kind: if blade && w.elements.is_empty() {
@@ -885,8 +891,25 @@ fn compile_inner(
             0.0
         },
         bone_dragon: bone && cast == CastType::Summon,
-        light_lm: if has(&|k| matches!(k, EffectKind::Light)) {
-            4000.0 * size
+        // Light goes with the square root of size: a novice's candle (a third of the size) is
+        // still over half as bright.
+        light_lm: if lit {
+            crate::light::lumens(cast) * size.sqrt()
+        } else {
+            0.0
+        },
+        light_secs: if lit {
+            crate::light::secs(cast)
+                * if cast == CastType::Area {
+                    1.0
+                } else {
+                    duration_k
+                }
+        } else {
+            0.0
+        },
+        light_burn: if lit && cast == CastType::Area {
+            base * crate::light::DAYBREAK_BURN
         } else {
             0.0
         },

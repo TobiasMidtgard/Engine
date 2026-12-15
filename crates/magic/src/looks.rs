@@ -140,7 +140,8 @@ pub struct LookLibrary {
     pub stand_ins: Vec<String>,
     /// Whether the particles module has its own effect for each of the dead's looks.
     dead_looks: HashMap<String, bool>,
-    /// Healing's gold looks are in vfx's library ([`crate::life_art::heal_looks`]).
+    /// Healing's gold looks and light's are in vfx's library ([`crate::life_art::heal_looks`],
+    /// [`crate::light_art::light_looks`]).
     life_looks: bool,
 }
 
@@ -484,13 +485,19 @@ pub fn stand_in(
         });
     }
     if role == Role::Charge && bright(look) {
-        desc["light"] = json!({
-            "color": color,
-            "intensity_lm": 1200.0,
-            "range": 5.0,
-            "flicker": 0.3,
-            "fade_secs": 0.2,
-        });
+        // (A spell that is light alone gathers by its own capped glow, `runtime::glow_charges`:
+        // a lamp at the hand, the base's included, whites a dark cave out for a second.)
+        desc["light"] = if look == crate::light_art::LOOK {
+            Value::Null
+        } else {
+            json!({
+                "color": color,
+                "intensity_lm": 1200.0,
+                "range": 5.0,
+                "flicker": 0.3,
+                "fade_secs": 0.2,
+            })
+        };
     }
     Some(desc)
 }
@@ -742,11 +749,15 @@ pub fn apply(world: &mut World, looks: Vec<LookCmd>) {
     }
 }
 
-/// Put healing's gold looks into vfx's library, before vfx first asks for them (it would borrow
-/// blight's green bubbles by colour): each one vfx lacks, or has only as such a borrow, so looks
-/// of its own made later win.
+/// Put healing's gold looks and light's own into vfx's library, before vfx first asks for them
+/// (it would borrow blight's green bubbles for a heal by colour, and storm's crackling ball
+/// with its lamp for a Candle): each one vfx lacks, or has only as such a borrow, so looks of
+/// its own made later win.
 fn define_life_looks(world: &mut World) {
-    for desc in crate::life_art::heal_looks() {
+    let looks = crate::life_art::heal_looks()
+        .into_iter()
+        .chain(crate::light_art::light_looks());
+    for desc in looks {
         let Some(name) = desc["name"].as_str().map(str::to_string) else {
             continue;
         };
