@@ -14,9 +14,9 @@
 //! cargo run -p fetch-assets -- notices       print the license notices of every listed file
 //! ```
 //!
-//! A file comes from, in order: the local cache, the GitHub release mirror (`asset-mirror` on
-//! the engine repository, filled by the Assets workflow, so it works where the original host
-//! is blocked), then its original URL.
+//! A file comes from, in order: the local cache, the GitHub release mirror (`asset-mirror`,
+//! then `asset-mirror-2`, … on the engine repository, filled by the Assets workflow, so it
+//! works where the original host is blocked), then its original URL.
 //!
 //! A manifest entry:
 //!
@@ -106,7 +106,22 @@ pub const LICENSE_TEXTS: &[(&str, &str)] = &[
 pub const NOTICES_FILE: &str = "THIRD_PARTY_NOTICES.md";
 
 /// Release on the engine repository that holds a copy of every fetched file, named by SHA-256.
+/// When it is full the copies go on to `asset-mirror-2`, `asset-mirror-3`, … ([`mirror_tag`]).
 pub const MIRROR_TAG: &str = "asset-mirror";
+
+/// Files one mirror release holds before the next is opened: GitHub refuses a release's
+/// 1001st asset ("file_count limited to 1000 assets per release"). One place is kept free on
+/// each for the license notices.
+pub const MIRROR_RELEASE_FILES: usize = 999;
+
+/// The tag of the mirror's `n`th release (from 1): `asset-mirror`, then `asset-mirror-2`, ….
+pub fn mirror_tag(n: usize) -> String {
+    if n <= 1 {
+        MIRROR_TAG.to_string()
+    } else {
+        format!("{MIRROR_TAG}-{n}")
+    }
+}
 
 /// The `url` of a file made in this project, which only the mirror has. See the crate docs.
 pub const MADE_HERE: &str = "mirror";
@@ -485,6 +500,14 @@ pub fn oversized_tracked_files(root: &Path) -> Option<Vec<(String, u64)>> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn mirror_releases_are_numbered_after_the_first() {
+        assert_eq!(mirror_tag(1), "asset-mirror");
+        assert_eq!(mirror_tag(2), "asset-mirror-2");
+        assert_eq!(mirror_tag(13), "asset-mirror-13");
+    }
+
     use super::*;
 
     const GOOD: &str = r#"

@@ -381,11 +381,45 @@ struct ReleaseAsset {
     name: String,
 }
 
-/// The release mirror: content-addressed copies named by sha256. Listed on first use.
+/// The description of each mirror release.
+const RELEASE_NOTES: &str = "Copies of the third-party art listed in assets/manifests/, named by SHA-256. \
+     Filled by the Assets workflow and read by `cargo run -p fetch-assets`. Don't edit by hand.";
+
+/// The release mirror: content-addressed copies named by sha256, over one or more releases
+/// (`asset-mirror`, `asset-mirror-2`, …; GitHub caps a release at 1000 files). Listed on first
+/// use.
 struct Mirror {
     repo: String,
     assets: Option<HashMap<String, u64>>,
     reachable: bool,
+}
+
+/// One of the mirror's releases and how many files it holds.
+#[derive(Debug, Clone)]
+struct Shelf {
+    tag: String,
+    id: u64,
+    files: usize,
+}
+
+/// Every copy on the mirror (name → asset id) and its releases in order.
+struct Listing {
+    assets: HashMap<String, u64>,
+    shelves: Vec<Shelf>,
+}
+
+impl Listing {
+    /// The release new files go to: the last one, unless it is full, then `None` (the caller
+    /// opens [`Listing::next_tag`]).
+    fn open_shelf(&mut self) -> Option<&mut Shelf> {
+        self.shelves
+            .last_mut()
+            .filter(|s| s.files < MIRROR_RELEASE_FILES)
+    }
+
+    fn next_tag(&self) -> String {
+        mirror_tag(self.shelves.len() + 1)
+    }
 }
 
 impl Mirror {
@@ -442,28 +476,77 @@ impl Mirror {
         self.assets.as_ref().unwrap()
     }
 
-    fn release_id(&self) -> Result<u64, String> {
-        let release: Release =
-            serde_json::from_slice(&self.api(&format!("/releases/tags/{MIRROR_TAG}"))?)
-                .map_err(|e| e.to_string())?;
+    fn release_id(&self, tag: &str) -> Result<u64, String> {
+        let release: Release = serde_json::from_slice(&self.api(&format!("/releases/tags/{tag}"))?)
+            .map_err(|e| e.to_string())?;
         Ok(release.id)
     }
 
     fn list(&self) -> Result<HashMap<String, u64>, String> {
-        let release = self.release_id()?;
-        let mut assets = HashMap::new();
-        for page in 1.. {
-            let batch: Vec<ReleaseAsset> = serde_json::from_slice(&self.api(&format!(
-                "/releases/{release}/assets?per_page=100&page={page}"
-            ))?)
-            .map_err(|e| e.to_string())?;
-            let n = batch.len();
-            assets.extend(batch.into_iter().map(|a| (a.name, a.id)));
-            if n < 100 {
-                break;
+        Ok(self.shelves()?.assets)
+    }
+
+    /// Every release of the mirror, from `asset-mirror` until the first number that has none.
+    fn shelves(&self) -> Result<Listing, String> {
+        let mut listing = Listing {
+            assets: HashMap::new(),
+            shelves: Vec::new(),
+        };
+        for n in 1.. {
+            let tag = mirror_tag(n);
+            let release = match self.release_id(&tag) {
+                Ok(id) => id,
+                Err(why) if n == 1 => return Err(why),
+                Err(why) => {
+                    if !why.contains("404") {
+                        eprintln!("note: can't read the mirror's {tag} release ({why})");
+                    }
+                    break;
+                }
+            };
+            let mut files = 0;
+            for page in 1.. {
+                let batch: Vec<ReleaseAsset> = serde_json::from_slice(&self.api(&format!(
+                    "/releases/{release}/assets?per_page=100&page={page}"
+                ))?)
+                .map_err(|e| e.to_string())?;
+                let got = batch.len();
+                files += got;
+                listing
+                    .assets
+                    .extend(batch.into_iter().map(|a| (a.name, a.id)));
+                if got < 100 {
+                    break;
+                }
             }
+            listing.shelves.push(Shelf {
+                tag,
+                id: release,
+                files,
+            });
         }
-        Ok(assets)
+        Ok(listing)
+    }
+
+    /// Open the mirror release `tag` through the API (where `gh` is missing) and return its id.
+    fn create_release(&self, tag: &str) -> Result<u64, String> {
+        let mut headers = Self::headers("application/vnd.github+json");
+        headers.push_str("Content-Type: application/json\n");
+        let body = serde_json::json!({
+            "tag_name": tag,
+            "name": format!("Asset mirror ({tag})"),
+            "prerelease": true,
+            "body": RELEASE_NOTES,
+        })
+        .to_string();
+        let made: Release = serde_json::from_slice(&curl(
+            &format!("https://api.github.com/repos/{}/releases", self.repo),
+            None,
+            &headers,
+            &["-X", "POST", "--data", &body],
+        )?)
+        .map_err(|e| e.to_string())?;
+        Ok(made.id)
     }
 
     /// Upload `file` as the asset `name` of the mirror release.
@@ -517,20 +600,23 @@ fn mirror(root: &Path) -> Result<(), String> {
             Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
         }
     };
-    if gh(&["release", "view", MIRROR_TAG]).is_err() {
+    let open = |tag: &str| {
         gh(&[
             "release",
             "create",
-            MIRROR_TAG,
+            tag,
             "--prerelease",
             "--title",
-            "Asset mirror",
+            &format!("Asset mirror ({tag})"),
             "--notes",
-            "Copies of the third-party art listed in assets/manifests/, named by SHA-256. \
-             Filled by the Assets workflow and read by `cargo run -p fetch-assets`. Don't edit by hand.",
-        ])?;
+            RELEASE_NOTES,
+        ])
+    };
+    if gh(&["release", "view", MIRROR_TAG]).is_err() {
+        open(MIRROR_TAG)?;
     }
-    let mut have: HashSet<String> = mirror.list()?.into_keys().collect();
+    let mut listing = mirror.shelves()?;
+    let mut have: HashSet<String> = listing.assets.keys().cloned().collect();
     let work = std::env::temp_dir().join(format!("fetch-assets-mirror-{}", std::process::id()));
     fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let (mut uploaded, mut errors, mut pins) = (0, Vec::new(), Vec::new());
@@ -569,15 +655,24 @@ fn mirror(root: &Path) -> Result<(), String> {
             }
             let named: PathBuf = work.join(&sha);
             fs::rename(&part, &named).map_err(|err| err.to_string())?;
+            if listing.open_shelf().is_none() {
+                // The last release is full: open the next.
+                let tag = listing.next_tag();
+                open(&tag)?;
+                let id = mirror.release_id(&tag)?;
+                listing.shelves.push(Shelf { tag, id, files: 0 });
+            }
+            let shelf = listing.open_shelf().expect("just opened");
             match gh(&[
                 "release",
                 "upload",
-                MIRROR_TAG,
+                &shelf.tag,
                 &named.to_string_lossy(),
                 "--clobber",
             ]) {
                 Ok(()) => {
                     uploaded += 1;
+                    shelf.files += 1;
                     have.insert(sha);
                 }
                 Err(why) => errors.push(format!("{at}: upload failed: {why}")),
@@ -645,13 +740,13 @@ fn publish(root: &Path, only: &[String]) -> Result<(), String> {
     let manifests = selected_manifests(root, only)?;
     let fetched = fetched_dir(root);
     let mirror = Mirror::new();
-    let release = mirror.release_id().map_err(|why| {
+    let mut listing = mirror.shelves().map_err(|why| {
         format!(
             "can't reach the {MIRROR_TAG} release on {}: {why}",
             mirror.repo
         )
     })?;
-    let mut have: HashSet<String> = mirror.list()?.into_keys().collect();
+    let mut have: HashSet<String> = listing.assets.keys().cloned().collect();
     let (mut uploaded, mut ready, mut errors, mut pins) = (0, 0, Vec::new(), Vec::new());
     // Set once a direct upload fails; the rest then go on an upload branch.
     let mut blocked: Option<String> = None;
@@ -680,9 +775,22 @@ fn publish(root: &Path, only: &[String]) -> Result<(), String> {
                 continue;
             }
             if blocked.is_none() {
-                match mirror.upload(release, &file, &sha) {
+                let shelf = match listing.open_shelf() {
+                    Some(shelf) => Ok(shelf.id),
+                    None => {
+                        // The last release is full: open the next.
+                        let tag = listing.next_tag();
+                        mirror.create_release(&tag).inspect(|&id| {
+                            listing.shelves.push(Shelf { tag, id, files: 0 });
+                        })
+                    }
+                };
+                match shelf.and_then(|id| mirror.upload(id, &file, &sha)) {
                     Ok(()) => {
                         uploaded += 1;
+                        if let Some(shelf) = listing.open_shelf() {
+                            shelf.files += 1;
+                        }
                         have.insert(sha);
                         continue;
                     }
