@@ -2795,6 +2795,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     lodge_panel(ui, world, tab);
     chase_panel(ui, world, tab);
     stranger_panel(ui, world, tab);
+    warrant_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -10158,6 +10159,172 @@ fn stranger_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
         if !s.notes.is_empty() {
             ui.separator();
             for n in s.notes.iter().rev().take(4).rev() {
+                ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+            }
+        }
+    });
+}
+
+/// The toll book (warrant.rs, Round 60): every sale the steward wrote (who sold, who bought,
+/// what, who warranted it, whether it was stolen, and who the book names when read back), who
+/// would warrant the player's goods now, what the fence holds, and the notes.
+fn warrant_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::case::hour_words;
+    use engine_script::warrant::Warrant;
+    let Some(w) = world.get_resource::<Warrant>().cloned() else {
+        return;
+    };
+    if w.entries.is_empty() && w.fenced.is_empty() && w.refused.is_empty() && w.notes.is_empty() {
+        return;
+    }
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|s| s.warrant.clone())
+        .unwrap_or_default();
+    let book = defs.book("").cloned();
+    let (voucher, how) = match &book {
+        Some(b) => engine_script::warrant::voucher_for(world, b),
+        None => (String::new(), String::new()),
+    };
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "The toll book")).response;
+    if tab.scroll_to.as_deref() == Some("warrant") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xe8, 0xdc, 0xc0);
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x1c, 0x18, 0x10))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x9a, 0x7a, 0x44)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            let keeper = book.as_ref().map(|b| b.keeper.clone()).unwrap_or_default();
+            ui.label(
+                RichText::new(format!("Kept by {keeper}"))
+                    .strong()
+                    .size(15.0)
+                    .color(SPEAKER),
+            );
+            let (t, col) = match how.as_str() {
+                "known" => ("the steward knows the player".to_string(), ODDS_GOOD),
+                "vouched" => (format!("{voucher} warrants the player's goods"), SPOT_COOL),
+                _ => ("nobody warrants the player's goods".to_string(), ODDS_BAD),
+            };
+            ui.label(RichText::new(t).color(col));
+        });
+        ui.label(
+            RichText::new(
+                "Buyer, seller, what, and who warranted it: the 1589 toll books made a seller \
+                 bring a voucher who knew them, unless the toll-gatherer did.",
+            )
+            .italics()
+            .color(theme::TEXT_DIM),
+        );
+        if !w.entries.is_empty() {
+            ui.separator();
+            // One wrapped row an entry: a grid of seven columns is wider than the side panel.
+            let who = |s: &str| {
+                if s == "player" {
+                    "the player".to_string()
+                } else {
+                    s.to_string()
+                }
+            };
+            for (i, e) in w.entries.iter().rev().take(8).enumerate() {
+                if i > 0 {
+                    ui.add_space(4.0);
+                }
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(
+                        RichText::new(hour_words(e.day_h.rem_euclid(24.0)))
+                            .size(11.5)
+                            .color(WHEN),
+                    );
+                    ui.label(RichText::new(who(&e.seller)).strong().color(ink));
+                    if !e.fenced_from.is_empty() {
+                        ui.label(
+                            RichText::new(format!("(bought of {})", who(&e.fenced_from)))
+                                .color(ODDS_BAD),
+                        );
+                    }
+                    let what = if e.count > 1 {
+                        format!("{} \u{00d7}{}", e.words, e.count)
+                    } else {
+                        e.words.clone()
+                    };
+                    ui.label(RichText::new(format!("sold {what} to")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(who(&e.buyer)).strong().color(ink));
+                    ui.label(
+                        RichText::new(format!("for {} chits", e.price)).color(theme::TEXT_DIM),
+                    );
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.add_space(12.0);
+                    if e.voucher.is_empty() {
+                        ui.label(RichText::new("known to the steward").color(theme::TEXT_DIM));
+                    } else {
+                        ui.label(
+                            RichText::new(format!("warranted by {}", e.voucher)).color(SPOT_COOL),
+                        );
+                    }
+                    if e.traced {
+                        let mut t = format!("\u{00b7} read back: names {}", who(&e.named));
+                        if !e.charged.is_empty() {
+                            t.push_str(", held");
+                        }
+                        ui.label(RichText::new(t).color(ODDS_BAD));
+                    } else if !e.stolen_from.is_empty() {
+                        ui.label(
+                            RichText::new(format!("\u{00b7} stolen from {}", e.stolen_from))
+                                .color(WHEN),
+                        );
+                    }
+                });
+            }
+        }
+        if !w.refused.is_empty() || !w.fenced.is_empty() || !w.vouchers.is_empty() {
+            ui.separator();
+            if !w.refused.is_empty() {
+                ui.label(
+                    RichText::new(format!(
+                        "Refused: {}, a stranger's goods nobody warranted",
+                        defs.goods(&w.refused)
+                            .map(|g| g.words.clone())
+                            .unwrap_or_else(|| w.refused.replace('_', " "))
+                    ))
+                    .color(ODDS_BAD),
+                );
+            }
+            let fence = book.as_ref().map(|b| b.fence.clone()).unwrap_or_default();
+            for f in &w.fenced {
+                ui.label(
+                    RichText::new(format!(
+                        "{fence} bought {} of the player{}",
+                        f.words,
+                        if f.sold_on {
+                            ", sold it on under the fence's name"
+                        } else {
+                            ", to sell on at the next bell"
+                        }
+                    ))
+                    .color(WHEN),
+                );
+            }
+            for v in &w.vouchers {
+                ui.label(
+                    RichText::new(format!("{} warrants the player's goods today", v.who))
+                        .color(SPOT_COOL),
+                );
+            }
+        }
+        if !w.notes.is_empty() {
+            ui.separator();
+            for n in w.notes.iter().rev().take(4).rev() {
                 ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
             }
         }

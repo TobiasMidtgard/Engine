@@ -27603,3 +27603,710 @@ fn stranger_before_moments() -> Vec<LiveMoment> {
         },
     ]
 }
+
+// ------------------------------------------------------------- round 60: the toll book
+
+/// The toll book shots' SHOT-ONLY spots in the law shots' market yard: the Coldwater men off
+/// the evening boat by the gate (standing in for the Valley's jetty), Mother Agnet by the
+/// market cross (standing in for the shrine on the green), Lark Marsh by the lockup's back wall
+/// at night (standing in for the reeve's back door), and where those wait out of sight till
+/// their moment.
+const WARRANT_COLDWATER: DVec3 = DVec3::new(12.8, 0.0, 6.2);
+const WARRANT_AGNET: DVec3 = DVec3::new(2.6, 0.0, -2.8);
+const WARRANT_LARK: DVec3 = DVec3::new(-1.2, 0.0, -4.4);
+const WARRANT_AWAY: DVec3 = DVec3::new(40.0, 0.0, 40.0);
+/// Where the player watches the jetty's askers from.
+const WARRANT_WATCH: DVec3 = DVec3::new(8.6, 0.6, 9.0);
+
+/// Mother Agnet, Lark Marsh and two of Hask Coldwater's men put in the yard, out of sight till
+/// their moment (talkers, stand-in bodies).
+fn warrant_folk(world: &mut World, editor: &mut Editor) {
+    for (i, (name, tag, hex)) in [
+        ("Mother Agnet", "shrine_keeper", 0xd8d0b8_u32),
+        ("Lark Marsh", "field_hand", 0x5a6a3a_u32),
+        ("Coldwater man 1", "smuggler", 0x2a3a4a_u32),
+        ("Coldwater man 2", "smuggler", 0x34444f_u32),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let feet = WARRANT_AWAY + DVec3::new(i as f64 * 2.0, 0.0, 0.0);
+        let e = editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+}
+
+/// The player's pack as the RPG's sheet shows it (SHOT-ONLY: the editor has no RPG): the
+/// colony's nest-metal and a chip of hushstone; `rpg.take` takes from it, `rpg.give` counts.
+#[derive(Resource, Clone, Default)]
+struct WarrantStandIn(Value);
+
+fn warrant_stand_in_rpg(world: &mut World) {
+    world.insert_resource(WarrantStandIn(json!({
+        "stacks": [
+            {"item": "nest_metal", "count": 1, "value_chits": 25},
+            {"item": "hushstone_chip", "count": 1, "value_chits": 10}
+        ],
+        "given": 0
+    })));
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.describe", "SHOT-ONLY stand-in", "{}", |w, _| {
+        let stacks = w.resource::<WarrantStandIn>().0["stacks"].clone();
+        Ok(json!({"belongings": {"stacks": stacks}}))
+    });
+    apis.register("rpg.take", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let item = args["item"].clone();
+        if let Some(s) = w.resource_mut::<WarrantStandIn>().0["stacks"].as_array_mut() {
+            s.retain(|x| x["item"] != item);
+        }
+        Ok(json!({"ok": true}))
+    });
+    apis.register("rpg.give", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let mut s = w.resource_mut::<WarrantStandIn>();
+        if args["item"] == "chit" {
+            let n = s.0["given"].as_u64().unwrap_or(0) + args["count"].as_u64().unwrap_or(1);
+            s.0["given"] = json!(n);
+        }
+        Ok(json!({"ok": true}))
+    });
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script warrant`: round 60, the toll
+/// book, in the law shots' market yard on market day. The colony keeper's hand, a stranger,
+/// asks the steward to write the colony's nest-metal in the market's toll book and is refused:
+/// nobody warrants it. Merrit Penn, who knows them (SHOT-ONLY: the RPG's regard set, as
+/// trading with them would earn), warrants their goods, and the steward writes the sale with
+/// its voucher. Tobb Lowe at the gate buys a chip of hushstone at a third, no questions. Then
+/// the lapsed porter's beat on the same player (SHOT-ONLY: the quest's linen written and its
+/// stage set through the story's API): the steward reads the robbed linen back along the book
+/// to Cobb Marsh and holds them for the court, and the toll book panel. At dusk two of Hask
+/// Coldwater's men ask after a runner off the boat (through the story's API, as the raft
+/// runner's quest does at the jetty), and someone who doesn't know the player tells them. The
+/// next morning Mother Agnet gives the wayfarer's dole; that night Lark Marsh, out of the
+/// reeve's back door, offers the lamplighter five chits to have seen nothing (its quest's stage
+/// set through the story's API). `warrant_before`: the same yard and steps with the story as it
+/// was before this round.
+pub fn warrant_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &[]);
+            law_market(world, editor, &root, false, false);
+            stand_in_cell_door(world);
+            word_folk(world, editor);
+            fair_props(world, editor);
+            warrant_folk(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 9.2;
+        word_sky(world, hour);
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            first_day_of_year: 80.0 - engine_npc::trades::MARKET_DAY as f64,
+            ..engine::world::GameClock::at(engine_npc::trades::MARKET_DAY as u64 + 1, hour)
+        });
+        standing_stand_in_rpg(world);
+        fair_stand_in_rpg(world);
+        warrant_stand_in_rpg(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let _ = call_api(world, "story.fair", json!({"act": "quiet"}));
+        for args in [
+            json!({"act": "quiet", "quiet": true}),
+            json!({"act": "arrive", "origin": "colony_keepers_hand"}),
+        ] {
+            let _ = call_api(world, "story.stranger", args);
+        }
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        fence_put_player(
+            world,
+            FAIR_STEWARD + DVec3::new(1.2, 0.6, 1.8),
+            FAIR_STEWARD,
+        );
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        warrant_before_moments()
+    } else {
+        warrant_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(7.4, 3.0, 6.2), DVec3::new(3.4, 0.8, 0.2)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..4800 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The shared talk with `who` (the player before them), the Story tab on `file` once this
+/// round's (before it, the shared talk only).
+fn warrant_talk(world: &mut World, who: &str, file: &str) -> bool {
+    if !standing_talk(world, who) {
+        return false;
+    }
+    if !case_before(world) {
+        crate::story::open(world, file);
+    }
+    world.resource_mut::<CaseShot>().panel = None;
+    case_mark(world)
+}
+
+/// The steward at the cross (put back by it, SHOT-ONLY), and the player's talk with them.
+fn warrant_steward(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    stranger_put(
+        world,
+        "Aldous Penn",
+        FAIR_STEWARD,
+        FAIR_CROSS + DVec3::new(0.0, 0.0, 4.0),
+    );
+    warrant_talk(world, "Aldous Penn", "dialogue/shared/toll.yarn")
+}
+
+/// The toll book panel, the talk over, the steward's table in view.
+fn warrant_book(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "warrant"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The steward and the player at the cross, from the yard.
+fn warrant_table_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let (from, at) = side_on(p, FAIR_STEWARD, FAIR_PILLORY);
+    (from + DVec3::new(0.0, 0.6, 0.0), at)
+}
+
+/// Merrit Penn knows the player (SHOT-ONLY: the RPG's regard, as trading with them would earn),
+/// and the player's talk with them.
+fn warrant_merrit(world: &mut World) -> bool {
+    use engine::world::{Regard, RegardTier};
+    let _ = call_api(world, "story.stop", json!({}));
+    if let (Some(me), Some(e)) = (
+        engine_script::quest_world::player(world),
+        named_entity(world, "Merrit Penn"),
+    ) {
+        world.entity_mut(e).insert(Regard {
+            of: me,
+            value: 30,
+            tier: RegardTier::Known,
+            fears: false,
+        });
+    }
+    warrant_talk(world, "Merrit Penn", "dialogue/shared/toll.yarn")
+}
+
+/// Tobb Lowe at the gate, and the player's talk with them.
+fn warrant_fence(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    warrant_talk(world, "Tobb Lowe", "dialogue/shared/toll.yarn")
+}
+
+/// The lapsed porter's linen in the book (SHOT-ONLY: written through the story's API, as the
+/// quest's stage does), the quest at the book (its stage set through the story's API), and the
+/// player's talk with the steward once the stage has landed.
+fn warrant_linen(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        let _ = call_api(
+            world,
+            "story.warrant",
+            json!({"act": "enter", "item": "cloth", "words": "a bolt of linen",
+                   "seller": "Cobb Marsh", "buyer": "Merrit Penn", "voucher": "Tobb Lowe",
+                   "stolen_from": "Imke Dunmore", "price": 6, "hours_ago": 1}),
+        );
+        let _ = call_api(
+            world,
+            "story.quests",
+            json!({"id": "the_last_wagon", "stage": "the_book"}),
+        );
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    warrant_steward(world)
+}
+
+/// Dusk: the Coldwater men at the gate (SHOT-ONLY: put there, off the evening boat), and their
+/// asking after the player (through the story's API, as the raft runner's quest does).
+fn warrant_dusk(world: &mut World) -> bool {
+    // Once: the clock jumps a frame later, and a second pass read before it would land at 4:00.
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        // Dusk as the raft runner's quest has it (from half past six), while there is light.
+        purge_pass_to(world, 18.6);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    stranger_put(
+        world,
+        "Coldwater man 1",
+        WARRANT_COLDWATER,
+        DVec3::new(11.6, 0.0, 4.4),
+    );
+    stranger_put(
+        world,
+        "Coldwater man 2",
+        WARRANT_COLDWATER + DVec3::new(0.9, 0.0, 0.7),
+        DVec3::new(11.6, 0.0, 4.4),
+    );
+    stranger_put(
+        world,
+        "Orm Saddler",
+        DVec3::new(11.6, 0.0, 4.4),
+        WARRANT_COLDWATER,
+    );
+    fence_put_player(world, WARRANT_WATCH, WARRANT_COLDWATER);
+    if !ASKED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let at = WARRANT_COLDWATER;
+        let _ = call_api(
+            world,
+            "story.stranger",
+            json!({"act": "ask_after", "askers": ["Coldwater man 1", "Coldwater man 2"],
+                   "at": [at.x, at.y, at.z]}),
+        );
+    }
+    case_show(world, None)
+}
+
+/// The askers and who answers them, from the yard.
+fn warrant_jetty_view(_: &mut World) -> (DVec3, DVec3) {
+    (
+        WARRANT_COLDWATER + DVec3::new(-5.0, 2.4, 3.6),
+        WARRANT_COLDWATER + DVec3::new(-0.6, 1.0, -0.8),
+    )
+}
+
+/// The next morning: Mother Agnet by the cross (SHOT-ONLY: standing in for the shrine), and the
+/// player's talk with them once the clock has landed.
+fn warrant_dole(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 8.2);
+        for who in ["Coldwater man 1", "Coldwater man 2"] {
+            stranger_put(world, who, WARRANT_AWAY, WARRANT_AWAY + DVec3::X);
+        }
+        // Last night's words are over by morning: the bark bubbles go.
+        if let Some(mut barks) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
+            for l in &mut barks.lines {
+                l.age = l.secs;
+            }
+        }
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    stranger_put(
+        world,
+        "Mother Agnet",
+        WARRANT_AGNET,
+        FAIR_CROSS + DVec3::new(0.0, 0.0, 4.0),
+    );
+    warrant_talk(world, "Mother Agnet", "dialogue/shared/stranger.yarn")
+}
+
+/// Night: the lamplighter's second round (the quest's stage set through the story's API,
+/// SHOT-ONLY), Lark Marsh by the lockup's back wall, and the player's word with them.
+fn warrant_lark(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let _ = call_api(world, "story.stop", json!({}));
+        purge_pass_to(world, 21.6);
+        let _ = call_api(
+            world,
+            "story.quests",
+            json!({"id": "paid_not_to_see", "stage": "seen"}),
+        );
+        // The stage sends Lark to the Valley's reeve's house: held here instead (SHOT-ONLY).
+        let _ = call_api(
+            world,
+            "story.stranger",
+            json!({"act": "dismiss", "who": "Lark Marsh"}),
+        );
+        stranger_put(world, "Mother Agnet", WARRANT_AWAY, WARRANT_AWAY + DVec3::X);
+        stranger_settle(world);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    stranger_put(
+        world,
+        "Lark Marsh",
+        WARRANT_LARK,
+        WARRANT_LARK + DVec3::new(2.0, 0.0, 3.0),
+    );
+    warrant_talk(world, "Lark Marsh", "dialogue/shared/stranger.yarn")
+}
+
+/// The toll book shots' moments (round 60).
+fn warrant_moments() -> Vec<LiveMoment> {
+    vec![
+        // The nest-metal at the steward's table: refused.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && warrant_steward(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I've the nest-metal", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_00_who_warrants_it",
+            when: |w| stranger_said(w, "And who warrants it", 14.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_01_not_a_strangers_goods",
+            when: |w| stranger_said(w, "I'll not write a stranger's goods", 14.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && warrant_book(w),
+            camera: warrant_table_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_02_the_book_refuses",
+            when: |w| case_since(w) > 2.0,
+            camera: warrant_table_view,
+            layout: story_layout,
+        },
+        // Merrit Penn warrants the player's goods.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && warrant_merrit(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "The steward won't write my goods", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_03_i_know_you_well_enough",
+            when: |w| stranger_said(w, "I know you well enough", 14.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Back to the steward: written, with its voucher.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && warrant_steward(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "I've the nest-metal", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_04_merrit_penn_warrants_it",
+            when: |w| stranger_said(w, "Merrit Penn warrants it", 14.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_05_who_warranted_it",
+            when: |w| stranger_said(w, "Buyer, seller, what", 14.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The fence at the gate.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && warrant_fence(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Would you buy", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_06_no_questions",
+            when: |w| {
+                (case_said(w, "Would I.") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 16.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Done.", None) || case_since(w) > 25.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_07_unless_they_ask_nicely",
+            when: |w| stranger_said(w, "Unless they ask", 14.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // The last wagon's linen read back along the book.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && warrant_linen(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Merrit Penn bought a bolt", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_08_whose_sale_was_it",
+            when: |w| {
+                (case_said(w, "Robbed goods sold") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 16.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Hold them for the court", None) || case_since(w) > 25.0,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_09_to_the_lockup",
+            when: |w| stranger_said(w, "Cobb Marsh goes to the lockup", 14.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && warrant_book(w),
+            camera: warrant_table_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_10_the_book_read_back",
+            when: |w| case_since(w) > 2.0,
+            camera: warrant_table_view,
+            layout: story_layout,
+        },
+        // Dusk: asked after.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.5 && warrant_dusk(w),
+            camera: warrant_jetty_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_11_seen_a_runner",
+            when: |w| {
+                purge_barked(w, "We're looking for a runner")
+                    || purge_barked(w, "A runner came in")
+                    || case_since(w) > 12.0
+            },
+            camera: warrant_jetty_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_12_the_one_off_the_boat",
+            when: |w| purge_barked(w, "The one off the boat") || case_since(w) > 12.0,
+            camera: warrant_jetty_view,
+            layout: story_layout,
+        },
+        // The next morning: the wayfarer's dole.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && warrant_dole(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "Is it true the shrine", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_13_the_wayfarers_dole",
+            when: |w| stranger_said(w, "Bread and a horn of ale", 14.0),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        // Night: paid not to see.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.5 && warrant_lark(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (standing_greeted(w) && case_choose(w, "You came out of the reeve's", None))
+                    || case_since(w) > 25.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60_14_five_chits_says",
+            when: |w| {
+                (case_said(w, "You saw a lamplighter") && law_options(w) && case_since(w) > 1.0)
+                    || case_since(w) > 16.0
+            },
+            camera: standing_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+/// Before this round: the same steward, fence, dusk and shrine keeper, the story as it was (no
+/// book, nothing to sell through it, nobody asks after anyone, no dole).
+fn warrant_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && warrant_steward(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60b_00_at_the_stewards_table",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && warrant_fence(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60b_01_tobb_lowe_at_the_gate",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && warrant_dusk(w),
+            camera: warrant_jetty_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60b_02_dusk_nobody_asks",
+            when: |w| case_since(w) > 8.0,
+            camera: warrant_jetty_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && warrant_dole(w),
+            camera: standing_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r60b_03_mother_agnet",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: standing_view,
+            layout: story_layout,
+        },
+    ]
+}
