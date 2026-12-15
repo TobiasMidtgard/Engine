@@ -101,6 +101,7 @@ mod town_run;
 mod town_ui;
 mod ui;
 mod undo;
+mod vantress_roofs;
 mod view;
 mod viewport;
 

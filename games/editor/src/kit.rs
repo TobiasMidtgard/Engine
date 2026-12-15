@@ -450,6 +450,13 @@ mod tests {
             span(line, DVec3::new(0.0, 20.0, 0.0), DVec3::new(30.0, 8.0, 0.0)).expect("30 m");
         assert_eq!((p.size[0], p.size[2], p.flags), (30.0, -12.0, 3));
         assert_eq!(t.translation.y, 20.0);
+        // So is a roof plank's: from an eave up to the next roof, as wide as it comes.
+        let plank = piece("roof_plank", Style::Lacquer, 0);
+        let wide = plank.size()[1];
+        let (p, t) =
+            span(plank, DVec3::new(0.0, 7.0, 0.0), DVec3::new(0.0, 8.5, 4.0)).expect("4 m");
+        assert_eq!(p.size, [4.0, wide, 1.5]);
+        assert_eq!(t.translation.y, 7.0);
     }
 
     #[test]

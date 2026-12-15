@@ -1,7 +1,8 @@
 //! Vantress's upper layers, built for people who would rather not use the street: plank
 //! catwalks between houses, galleries round a storey, bamboo scaffolds, masts with crow's
 //! nests, tightropes, clotheslines, lantern strings and zip lines, wall ladders, cargo nets,
-//! mooring piles to hop across a channel on, and the Chainyards' jib crane.
+//! planks from roof to roof and roofers' ladders up the slopes, mooring piles to hop across
+//! a channel on, and the Chainyards' jib crane.
 //!
 //! The sizes follow what a runner can do (crates/movement): a standing jump clears 1.35 m and
 //! a ledge is caught up to 2.7 m, so a 3 m storey is one jump and a pull; a running leap
@@ -27,6 +28,12 @@ pub const BOTH_RAILS: u32 = 2;
 pub const NO_STAYS: u32 = 1;
 /// Crane flag: a crate hangs on the hook.
 pub const LOADED: u32 = 1;
+/// Roof plank flag: a hand rope on posts along one side.
+pub const HAND_ROPE: u32 = 1;
+/// Roof plank flag: a roofer's ladder that lies on a slope, hooked over the ridge.
+pub const ROOF_LADDER: u32 = 2;
+/// Roof plank flag: a small paper lantern on a crook at its −x end, to find it by at night.
+pub const WAY_LAMP: u32 = 4;
 
 /// What a [`line`] is, in its flags.
 pub const TIGHTROPE: u32 = 0;
@@ -670,6 +677,172 @@ pub fn line(p: &KitPiece, b: &mut Builder) {
                 mid - Vec3::Y * 0.14,
                 Quat::IDENTITY,
             );
+        }
+    }
+}
+
+/// A plank from roof to roof, or a ladder up a roof's slope: boards with battens nailed
+/// across for the feet, from (−length/2, 0) up or down to (+length/2, rise) (`p.size` =
+/// [length, width, rise]; the rise is read raw). Its origin is under the middle, level with
+/// the −x end. As a plank it lies on a cross timber at each end, lashed down, with a
+/// red-capped post to hold on to where one steps on; flag [`HAND_ROPE`] strings a rope along
+/// one side instead, and flag [`WAY_LAMP`] hangs a small lantern at the −x end. Flag
+/// [`ROOF_LADDER`] makes it a roofer's ladder: one board between two rails, its battens
+/// close together, with an iron hook over the ridge at its higher end.
+pub fn roof_plank(p: &KitPiece, b: &mut Builder) {
+    let s = p.size();
+    let (run, wide, rise) = (s.x.max(0.6), s.y.clamp(0.25, 1.2), p.size[2]);
+    let len = run.hypot(rise);
+    let half = len * 0.5;
+    let ladder = p.flags & ROOF_LADDER != 0;
+    let tilt = Quat::from_rotation_z(rise.atan2(run));
+    b.at(Vec3::new(0.0, rise * 0.5, 0.0), tilt, |b| {
+        // Grey weathered boards, none quite the colour or the length of the next.
+        let boards = if ladder || wide < 0.45 { 1 } else { 2 };
+        let each = if ladder {
+            wide - 0.14
+        } else {
+            wide / boards as f32
+        };
+        for k in 0..boards {
+            let z = (k as f32 + 0.5 - boards as f32 * 0.5) * each;
+            // (Paler than a deck: nobody tars a plank that is moved when the watch asks.)
+            let grey = b.rng.range(1.02, 1.42);
+            b.tinted(Vec3::new(grey * 1.03, grey, grey * 0.95));
+            let (out_a, out_b) = (b.rng.range(0.0, 0.14), b.rng.range(0.0, 0.14));
+            b.cube_r(
+                Mat::Deck,
+                Vec3::new(len + out_a + out_b, 0.045, each - 0.012),
+                Vec3::new((out_b - out_a) * 0.5, -0.0225, z),
+                Quat::from_rotation_y(b.rng.s() * 0.006),
+            );
+        }
+        if ladder {
+            // Its rails: weathered wood a shade darker than the board between them.
+            for e in [-1.0f32, 1.0] {
+                let grey = b.rng.range(0.62, 0.8);
+                b.tinted(Vec3::new(grey * 1.04, grey, grey * 0.94));
+                b.bevel(
+                    Mat::Deck,
+                    Vec3::new(len + 0.1, 0.07, 0.06),
+                    Vec3::new(0.0, -0.01, e * (wide * 0.5 - 0.03)),
+                    Quat::IDENTITY,
+                );
+            }
+        }
+        // Battens for the feet: closer on a ladder, and one or two have gone.
+        let step = if ladder { 0.3 } else { 0.46 };
+        let n = ((len - 0.3) / step).floor().max(1.0) as usize;
+        for i in 0..=n {
+            if !ladder && n > 4 && b.rng.f() < 0.08 {
+                continue;
+            }
+            let x = -half + 0.15 + (len - 0.3) * i as f32 / n as f32;
+            b.vary(0.16);
+            b.cube_r(
+                Mat::Deck,
+                Vec3::new(0.05, 0.028, if ladder { wide - 0.12 } else { wide + 0.03 }),
+                Vec3::new(x, 0.012, 0.0),
+                Quat::from_rotation_y(b.rng.s() * 0.04),
+            );
+        }
+        b.plain();
+        if ladder {
+            // The hook over the ridge, at whichever end is the higher.
+            let e = if rise >= 0.0 { 1.0f32 } else { -1.0 };
+            let top = Vec3::new(e * half, 0.0, 0.0);
+            for z in [-1.0f32, 1.0] {
+                let side = Vec3::Z * (z * (wide * 0.5 - 0.03));
+                b.rod(
+                    Mat::Iron,
+                    top + side - Vec3::X * (e * 0.1) + Vec3::Y * 0.03,
+                    top + side + Vec3::new(e * 0.16, 0.05, 0.0),
+                    0.014,
+                    5,
+                );
+                b.rod(
+                    Mat::Iron,
+                    top + side + Vec3::new(e * 0.16, 0.05, 0.0),
+                    top + side + Vec3::new(e * 0.3, -0.22, 0.0),
+                    0.014,
+                    5,
+                );
+            }
+        } else if p.flags & HAND_ROPE != 0 {
+            rope_rail(b, half - 0.2, wide * 0.5 - 0.04, 0.0);
+        }
+        b.solid(
+            Mat::Deck,
+            Vec3::new(len, 0.1, wide),
+            Vec3::new(0.0, -0.05, 0.0),
+            Quat::IDENTITY,
+        );
+    });
+    if !ladder {
+        // A cross timber under each end, level on the roof, and the lashing that holds the
+        // plank to it; beside it a post to hold on to, on the side the rope is not.
+        let slope = rise / run;
+        for e in [-1.0f32, 1.0] {
+            let x = e * (run * 0.5 - 0.22);
+            let y = rise * 0.5 + slope * x;
+            b.vary(0.06);
+            b.bevel(
+                Mat::Lacquer,
+                Vec3::new(0.11, 0.1, wide + 0.34),
+                Vec3::new(x, y - 0.1, 0.0),
+                Quat::from_rotation_y(b.rng.s() * 0.08),
+            );
+            b.plain();
+            for z in [-1.0f32, 1.0] {
+                let knot = Vec3::new(x, y - 0.06, z * (wide * 0.5 + 0.035));
+                b.add(
+                    Mat::Rope,
+                    &torus(0.075, 0.016, 8),
+                    knot,
+                    Quat::from_rotation_x(FRAC_PI_2) * Quat::from_rotation_z(b.rng.s() * 0.3),
+                );
+            }
+            let foot = Vec3::new(x, y - 0.15, -(wide * 0.5 + 0.12));
+            let lamp = e < 0.0 && p.flags & WAY_LAMP != 0;
+            let tall = if lamp { 1.75 } else { 1.05 };
+            b.post(Mat::Lacquer, 0.04, 0.032, tall, foot, 6);
+            b.post(
+                Mat::LacquerRed,
+                0.046,
+                0.046,
+                0.08,
+                foot + Vec3::Y * tall,
+                6,
+            );
+            if lamp {
+                // A crook out over the plank's end, and a lantern three fifths the size of
+                // a pole's on it.
+                let top = foot + Vec3::Y * (tall - 0.06);
+                let out = top + Vec3::new(e * 0.28, 0.05, 0.1);
+                b.rod(Mat::Lacquer, top, out, 0.018, 5);
+                b.rod(Mat::Iron, out, out - Vec3::Y * 0.12, 0.006, 4);
+                let at = out - Vec3::Y * 0.3;
+                b.add(
+                    Mat::Paper,
+                    &engine_render::mesh::uv_sphere(0.14, 10),
+                    at,
+                    Quat::IDENTITY,
+                );
+                for cap in [-0.15f32, 0.15] {
+                    b.add(
+                        Mat::LacquerRed,
+                        &cylinder(0.065, 0.065, 0.05, 8),
+                        at + Vec3::Y * cap,
+                        Quat::IDENTITY,
+                    );
+                }
+                b.add(
+                    Mat::LacquerRed,
+                    &torus(0.142, 0.006, 14),
+                    at,
+                    Quat::IDENTITY,
+                );
+            }
         }
     }
 }

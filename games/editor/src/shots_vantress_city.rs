@@ -26,6 +26,7 @@ use engine_water::{OutfallMouth, Waste, WaterOutfall};
 use crate::shots::{ShotScript, Step};
 use crate::shots_kit::{hold_hour, kit, lake, part, part_at, viewport_only};
 use crate::shots_vantress::{hash as roll_of, rope_line};
+use crate::vantress_roofs::{CELLS, ROOFS};
 
 const L: Style = Style::Lacquer;
 /// A raft's deck, east to west and north to south: wider than it is deep, so the rows of
@@ -575,12 +576,84 @@ impl House {
         f64::min(self.half.0 / a.max(1e-6), self.half.1 / b.max(1e-6))
     }
 
+    /// Where the level line from `from` along the unit vector `dir` enters and leaves its
+    /// footprint, in meters along the line: `None` where it passes the house by.
+    fn through(&self, from: DVec3, dir: DVec3) -> Option<(f64, f64)> {
+        through(self.at, self.along, self.half, from, dir)
+    }
+
+    /// How high its roof is over the point `p`, chimneys left out (`vantress_roofs`):
+    /// `None` beside the roof, over a porch or an awning well under it, and for a model
+    /// that has no roof table.
+    fn roof(&self, p: DVec3) -> Option<f64> {
+        let (_, [x0, z0, x1, z1], cells) = ROOFS.iter().find(|r| r.0 == self.name)?;
+        let own = DQuat::from_rotation_y(-self.yaw) * (p - self.at) / self.scale;
+        // In cells, counted from the middle of the first.
+        let n = CELLS as f64;
+        let u = (own.x - *x0 as f64) / (*x1 - *x0) as f64 * n - 0.5;
+        let w = (own.z - *z0 as f64) / (*z1 - *z0) as f64 * n - 0.5;
+        if !(-0.5..=n - 0.5).contains(&u) || !(-0.5..=n - 0.5).contains(&w) {
+            return None;
+        }
+        let floor = self.h * 0.3;
+        let cell = |i: f64, j: f64| {
+            let (i, j) = (
+                i.clamp(0.0, n - 1.0) as usize,
+                j.clamp(0.0, n - 1.0) as usize,
+            );
+            let h = cells[j * CELLS + i] as f64 * 0.1 * self.scale;
+            (h >= floor).then_some(h)
+        };
+        let (i, j) = (u.floor(), w.floor());
+        let (fu, fw) = (u - i, w - j);
+        let (mut sum, mut weight) = (0.0, 0.0);
+        for (di, dj, share) in [
+            (0.0, 0.0, (1.0 - fu) * (1.0 - fw)),
+            (1.0, 0.0, fu * (1.0 - fw)),
+            (0.0, 1.0, (1.0 - fu) * fw),
+            (1.0, 1.0, fu * fw),
+        ] {
+            if let Some(h) = cell(i + di, j + dj) {
+                sum += h * share;
+                weight += share;
+            }
+        }
+        (weight > 0.3).then(|| self.at.y + sum / weight)
+    }
+
     /// Whether a line along the level unit vector `dir` meets its walls within twenty
     /// degrees of square.
     fn square_to(&self, dir: DVec3) -> bool {
         let a = dir.dot(self.along).abs();
         !(0.34..=0.94).contains(&a)
     }
+}
+
+/// Where the level line from `from` along the unit vector `dir` enters and leaves the level
+/// box about `mid` that is `half.0` to either side along `along` and `half.1` across it, in
+/// meters along the line: `None` where it passes the box by.
+fn through(
+    mid: DVec3,
+    along: DVec3,
+    half: (f64, f64),
+    from: DVec3,
+    dir: DVec3,
+) -> Option<(f64, f64)> {
+    let across = DVec3::new(-along.z, 0.0, along.x);
+    let rel = from - mid;
+    let mut span = (f64::NEG_INFINITY, f64::INFINITY);
+    for (axis, half) in [(along, half.0), (across, half.1)] {
+        let (o, d) = (rel.dot(axis), dir.dot(axis));
+        if d.abs() < 1e-9 {
+            if o.abs() > half {
+                return None;
+            }
+            continue;
+        }
+        let (a, b) = ((-half - o) / d, (half - o) / d);
+        span = (span.0.max(a.min(b)), span.1.min(a.max(b)));
+    }
+    (span.0 < span.1).then_some(span)
 }
 
 /// Mist that lies out on the swamp in the evening: its fog's full density, which `light`
@@ -1441,7 +1514,9 @@ fn yard(world: &mut World, sizes: &Sizes, i: i32, j: i32, cranes: &mut u32) {
                 .find(|&(di, dj, _)| !present(i + di, j + dj));
             match edge {
                 Some((_, _, side)) if *cranes < 4 && sizes.get("dock_crane").is_some() => {
-                    // A crane at the water's edge, its jib over the water.
+                    // A crane at the water's edge, its jib over the water. (`crane_yard`
+                    // tells the roof road which yards these are.)
+                    debug_assert!(crane_yard(sizes, i, j));
                     *cranes += 1;
                     let half = if side % 2 == 0 { RAFT.1 } else { RAFT.0 } * 0.5;
                     part(
@@ -2754,11 +2829,487 @@ struct Walk {
     seed: u32,
 }
 
-/// The high road as it is planned: its catwalks, and the lines from its masts.
+/// How a runner gets from one roof to the next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Span {
+    /// The two roofs meet: a step over, and nothing is built.
+    Step,
+    /// A plank from roof to roof.
+    Plank,
+    /// A ladder up the higher house from the lower one's roof, with a plank out to its foot
+    /// where there is air between them.
+    Ladder,
+    /// A tightrope from the top of one roof to the top of the other.
+    Rope,
+}
+
+/// One way from a roof to the next, its lower end first.
+#[derive(Debug, Clone, Copy)]
+struct Link {
+    houses: (usize, usize),
+    /// Where it leaves the first roof, and where it comes onto the second (a ladder: the
+    /// edge of the higher roof).
+    from: DVec3,
+    to: DVec3,
+    span: Span,
+    /// The open air between the two roofs' edges, meters.
+    gap: f64,
+    /// How much trouble it is to build and to cross: the roof road takes the easiest first.
+    cost: f64,
+}
+
+/// A roofer's ladder up the slope of a house's roof, from its foot to its hook.
+#[derive(Debug, Clone, Copy)]
+struct Climb {
+    house: usize,
+    from: DVec3,
+    to: DVec3,
+}
+
+/// A ladder from the end of a catwalk up to the roof of the house it ends at: its foot
+/// beside the catwalk, how high it goes, and the level way out from the wall behind it.
+#[derive(Debug, Clone, Copy)]
+struct Up {
+    house: usize,
+    foot: DVec3,
+    tall: f64,
+    out: DVec3,
+}
+
+/// The roof road: the ways from roof to roof, the ladders up the slopes they land on, and
+/// the ladders up to it from the catwalks below.
+#[derive(Default)]
+struct Roofs {
+    links: Vec<Link>,
+    climbs: Vec<Climb>,
+    ups: Vec<Up>,
+}
+
+/// The high road as it is planned: its catwalks, the lines from its masts, and the road over
+/// the roofs.
 #[derive(Default)]
 struct High {
     walks: Vec<Walk>,
     ropes: Vec<Rope>,
+    roofs: Roofs,
+}
+
+/// Whether the roof road is built: `VANTRESS_ROOFS=off` leaves its planks, ladders and
+/// ropes out (for a picture of the city before it).
+fn roofed() -> bool {
+    std::env::var("VANTRESS_ROOFS").as_deref() != Ok("off")
+}
+
+/// The longest plank laid from roof to roof, the highest ladder stood against a wall and
+/// the longest rope stretched between two roofs, meters.
+const PLANK: f64 = 6.5;
+const LADDER: f64 = 7.5;
+const ROPE: f64 = 24.0;
+
+/// Up a roof from `foot` going level along `inward` for as long as it rises: the points of
+/// the slope, every 0.3 m, the foot first.
+fn slope(house: &House, foot: DVec3, inward: DVec3) -> Vec<DVec3> {
+    let mut out = vec![foot];
+    for k in 1..28 {
+        let p = foot + inward * (k as f64 * 0.3);
+        let last = out[out.len() - 1];
+        match house.roof(p) {
+            Some(y) if y > last.y + 0.03 => out.push(DVec3::new(p.x, y, p.z)),
+            _ => break,
+        }
+    }
+    out
+}
+
+/// The way from the roof of house `ia` to that of `ib` along the level line from `origin`
+/// along `dir`, if there is one.
+fn link_along(
+    sizes: &Sizes,
+    houses: &[House],
+    masts: &[Mast],
+    (ia, ib): (usize, usize),
+    origin: DVec3,
+    dir: DVec3,
+) -> Option<Link> {
+    let (a, b) = (&houses[ia], &houses[ib]);
+    let at = |t: f64| origin + dir * t;
+    let (_, out_a) = a.through(origin, dir)?;
+    let (in_b, _) = b.through(origin, dir)?;
+    // The roofs' own edges along the line: a model's roof may stop short of its footprint.
+    let edge = |h: &House, start: f64, step: f64| {
+        (0..=16)
+            .map(|k| start + step * k as f64)
+            .find(|&t| h.roof(at(t)).is_some())
+    };
+    let (ta, tb) = (edge(a, out_a, -0.15)?, edge(b, in_b, 0.15)?);
+    if tb - ta < -1.5 {
+        return None;
+    }
+    let gap = (tb - ta).max(0.0);
+    // Where one stands on a roof: a step in from its edge, or on the edge itself.
+    let land = |h: &House, t: f64, inset: f64| {
+        let p = at(t + inset);
+        h.roof(p).map(|y| DVec3::new(p.x, y, p.z))
+    };
+    let pa = land(a, ta, -0.4).or_else(|| land(a, ta, -0.15))?;
+    let pb = land(b, tb, 0.4).or_else(|| land(b, tb, 0.15))?;
+    let level = |p: DVec3, q: DVec3| (q.x - p.x).hypot(q.z - p.z);
+    let (run, rise) = (level(pa, pb), (pb.y - pa.y).abs());
+    // The lower end first.
+    let turned = pb.y < pa.y;
+    let order = |from: DVec3, to: DVec3, span: Span, cost: f64| Link {
+        houses: if turned { (ib, ia) } else { (ia, ib) },
+        from,
+        to,
+        span,
+        gap,
+        cost,
+    };
+    let (low, high) = if turned { (pb, pa) } else { (pa, pb) };
+    let link = if gap <= 0.4 && rise <= 1.0 {
+        order(low, high, Span::Step, 0.2 + rise)
+    } else if gap <= PLANK && rise <= f64::max(0.45 * run, 0.6) {
+        order(low, high, Span::Plank, 1.0 + gap + 2.0 * rise)
+    } else if gap <= 4.5 {
+        // A ladder up to the edge of the higher roof.
+        let top = if turned {
+            land(a, ta, -0.15)?
+        } else {
+            land(b, tb, 0.15)?
+        };
+        let up = top.y - low.y;
+        if !(0.6..=LADDER).contains(&up) {
+            return None;
+        }
+        order(low, top, Span::Ladder, 4.0 + gap + up)
+    } else if (PLANK..=ROPE).contains(&gap) {
+        // A rope from the top of one slope to the top of the other, near enough level to
+        // walk both ways.
+        // (Made fast as high up each slope as the lower of the two goes.)
+        let (up_a, up_b) = (slope(a, pa, -dir), slope(b, pb, dir));
+        let top = f64::min(up_a[up_a.len() - 1].y, up_b[up_b.len() - 1].y) + 0.6;
+        let hold = |up: &[DVec3]| *up.iter().rev().find(|p| p.y <= top).unwrap_or(&up[0]);
+        let (top_a, top_b) = (hold(&up_a), hold(&up_b));
+        let (run, rise) = (level(top_a, top_b), (top_b.y - top_a.y).abs());
+        if rise > f64::max(1.5, 0.15 * run) {
+            return None;
+        }
+        let (low, high) = if top_b.y < top_a.y {
+            (top_b, top_a)
+        } else {
+            (top_a, top_b)
+        };
+        Link {
+            houses: if top_b.y < top_a.y {
+                (ib, ia)
+            } else {
+                (ia, ib)
+            },
+            from: low,
+            to: high,
+            span: Span::Rope,
+            gap,
+            cost: 20.0 + gap,
+        }
+    } else {
+        return None;
+    };
+    if gap > 0.8 {
+        // Nothing stands in the way: no third house and no mast as high as the crossing,
+        // and what stands in a yard under it is well below.
+        let under = link.from.y.min(link.to.y) - 0.5;
+        let blocked = houses.iter().enumerate().any(|(ic, c)| {
+            ic != ia
+                && ic != ib
+                && c.at.y + c.h > under
+                && c.through(origin, dir)
+                    .is_some_and(|(c0, c1)| c1 > ta + 0.1 && c0 < tb - 0.1)
+        });
+        let masted = masts.iter().any(|m| {
+            let rel = m.at - origin;
+            let (along, beside) = (rel.dot(dir), rel.x * dir.z - rel.z * dir.x);
+            (ta..=tb).contains(&along) && beside.abs() < 1.0 && m.at.y + m.tall > under
+        });
+        let open = (0..=(gap / 0.8) as u32).all(|n| {
+            let (i, j) = raft_at(at(ta + (n as f64 * 0.8).min(gap)));
+            !present(i, j) || yard_top(sizes, i, j).is_some_and(|top| under - DECK >= top + 0.5)
+        });
+        // (A landmark is passed a meter off at the nearest, or over its top.)
+        let walled = LANDMARKS.iter().any(|&(name, r, turns, scale)| {
+            let Some([w, h, d]) = sizes.get(name) else {
+                return false;
+            };
+            let mid = (centre(r.0, r.1) + centre(r.2, r.3)) * 0.5;
+            let (w, d) = if turns.is_multiple_of(2) {
+                (w, d)
+            } else {
+                (d, w)
+            };
+            let half = (w * scale as f64 * 0.5 + 1.0, d * scale as f64 * 0.5 + 1.0);
+            DECK + h * scale as f64 > under
+                && through(mid, DVec3::X, half, origin, dir)
+                    .is_some_and(|(c0, c1)| c1 > ta && c0 < tb)
+        });
+        if blocked || masted || walled || !open {
+            return None;
+        }
+    }
+    Some(link)
+}
+
+/// Whether the boat yard (`i`, `j`) is one with a dock crane at its water's edge: the first
+/// four of the Raftworks' and the prison island's yards that lie on the water, as `stand`
+/// comes to them.
+fn crane_yard(sizes: &Sizes, i: i32, j: i32) -> bool {
+    let slip = |i: i32, j: i32| {
+        present(i, j)
+            && matches!(cell(i, j), b'W' | b'P')
+            && use_of(sizes, i, j) == Use::Yard
+            && [(0, 1), (1, 0), (0, -1), (-1, 0)]
+                .iter()
+                .any(|&(di, dj)| !present(i + di, j + dj))
+    };
+    let before = (0..MAP.len() as i32)
+        .flat_map(|n| (0..MAP[0].len() as i32).map(move |m| (m, n)))
+        .take_while(|&at| at != (i, j))
+        .filter(|&(m, n)| slip(m, n))
+        .count();
+    sizes.get("dock_crane").is_some() && slip(i, j) && before < 4
+}
+
+/// How high the tallest thing on a raft stands over its deck, for a plank or a rope that
+/// would cross above it: nothing on a raft of houses (those are looked at one by one), the
+/// frames, vats, stalls and lamp of a yard, a glass shed, a garden's young cypresses, a
+/// boat yard's dock crane, the lamps before a landmark (the landmark itself is looked at
+/// apart). `None` where nothing crosses at all: the square and the tanks.
+fn yard_top(sizes: &Sizes, i: i32, j: i32) -> Option<f64> {
+    match use_of(sizes, i, j) {
+        Use::Row => Some(0.0),
+        Use::Landmark => Some(4.1),
+        Use::Yard => Some(match cell(i, j) {
+            b'A' => 7.6,
+            b'F' if glass(sizes, i, j) => 5.6,
+            b'W' | b'P' if crane_yard(sizes, i, j) => 12.5,
+            b'Y' if tannery(sizes, i, j) == Tannery::Vats => 4.6,
+            _ => 4.1,
+        }),
+        _ => None,
+    }
+}
+
+/// The easiest way from the roof of house `ia` to that of `ib`: tried square across where
+/// they stand side by side or face to face, at several places along the walls they share,
+/// else from middle to middle.
+fn roof_link(
+    sizes: &Sizes,
+    houses: &[House],
+    masts: &[Mast],
+    ia: usize,
+    ib: usize,
+) -> Option<Link> {
+    let (a, b) = (&houses[ia], &houses[ib]);
+    let d = DVec3::new(b.at.x - a.at.x, 0.0, b.at.z - a.at.z);
+    let dist = d.length();
+    if dist < 1.0 || dist > a.r + b.r + ROPE {
+        return None;
+    }
+    let across = DVec3::new(-a.along.z, 0.0, a.along.x);
+    let mut u = if d.dot(a.along).abs() >= d.dot(across).abs() {
+        a.along
+    } else {
+        across
+    };
+    if d.dot(u) < 0.0 {
+        u = -u;
+    }
+    let w = DVec3::new(-u.z, 0.0, u.x);
+    let (ha, hb, off) = (a.reach(w), b.reach(w), d.dot(w));
+    let (lo, hi) = (f64::max(-ha, off - hb) + 0.4, f64::min(ha, off + hb) - 0.4);
+    let square = hi - lo >= 0.3;
+    let lines: Vec<(DVec3, DVec3)> = if square {
+        [0.5, 0.2, 0.8, 0.35, 0.65]
+            .iter()
+            .map(|f| (a.at + w * (lo + (hi - lo) * f), u))
+            .collect()
+    } else {
+        // Corner to corner: from the middle or either half of the one to the middle or
+        // either half of the other.
+        let beside = DVec3::new(-d.z, 0.0, d.x) / dist;
+        let (ha, hb) = (a.reach(beside) * 0.55, b.reach(beside) * 0.55);
+        [0.0, 1.0, -1.0]
+            .iter()
+            .flat_map(|fa| [0.0, 1.0, -1.0].map(|fb| (fa, fb)))
+            .map(|(fa, fb)| {
+                let (from, to) = (a.at + beside * (fa * ha), b.at + beside * (fb * hb));
+                (
+                    from,
+                    DVec3::new(to.x - from.x, 0.0, to.z - from.z).normalize(),
+                )
+            })
+            .collect()
+    };
+    lines
+        .iter()
+        .filter_map(|&(origin, dir)| link_along(sizes, houses, masts, (ia, ib), origin, dir))
+        .map(|mut link| {
+            // (Corner to corner is the builders' last choice.)
+            if !square {
+                link.cost += 2.0;
+            }
+            link
+        })
+        .min_by(|x, y| x.cost.total_cmp(&y.cost))
+}
+
+/// From the catwalks up to the roofs: at one end of each, a ladder beside it up the wall to
+/// the eave, at whichever of its two houses has the lower one. The storey-high road and
+/// the roof road are one road.
+fn walk_ups(houses: &[House], walks: &[Walk]) -> Vec<Up> {
+    let mut ups = Vec::new();
+    for w in walks {
+        let d = w.to - w.from;
+        let dir = DVec3::new(d.x, 0.0, d.z).normalize_or_zero();
+        let beside = DVec3::new(-dir.z, 0.0, dir.x);
+        // (The walk's ends are sunk half a meter into the walls: the eaves are that far
+        // back out along it.)
+        let ends = [
+            (w.houses.0, w.from + dir * 0.55, -dir),
+            (w.houses.1, w.to - dir * 0.55, dir),
+        ];
+        let up = ends
+            .iter()
+            .flat_map(|&end| [1.0, -1.0].map(|side| (end, side)))
+            .filter_map(|((k, eave, inward), side)| {
+                let foot = eave + beside * (side * (w.wide as f64 * 0.5 + 0.34)) - inward * 0.12;
+                let top = houses[k].roof(foot + inward * 0.3)?;
+                let tall = top - foot.y;
+                (1.5..=LADDER).contains(&tall).then_some(Up {
+                    house: k,
+                    foot,
+                    tall,
+                    out: -inward,
+                })
+            })
+            .min_by(|x, y| x.tall.total_cmp(&y.tall));
+        ups.extend(up);
+    }
+    ups
+}
+
+/// Whether the level lines from `a` to `b` and from `c` to `d` cross.
+fn crossed(a: DVec3, b: DVec3, c: DVec3, d: DVec3) -> bool {
+    let side = |p: DVec3, q: DVec3, r: DVec3| (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
+    side(a, b, c) * side(a, b, d) < 0.0 && side(c, d, a) * side(c, d, b) < 0.0
+}
+
+/// The road over the roofs: within each ward every roof joined to its neighbours, by a step
+/// where two roofs meet, a plank over an alley or a lane, a ladder up to a higher eave and,
+/// where houses stand far apart, a rope. The easiest ways are taken first until no roof of
+/// a ward is left out, then some more planks for the choice of them; and wherever one of
+/// them lands low on a steep roof, a roofer's ladder lies up the slope to its ridge.
+fn roof_road(sizes: &Sizes, houses: &[House], masts: &[Mast]) -> Roofs {
+    let island = islands();
+    let home: Vec<Option<usize>> = houses
+        .iter()
+        .map(|h| island.get(&raft_at(h.at)).copied())
+        .collect();
+    let mut ways: Vec<Link> = Vec::new();
+    for ia in 0..houses.len() {
+        for ib in ia + 1..houses.len() {
+            if home[ia].is_some() && home[ia] == home[ib] {
+                ways.extend(roof_link(sizes, houses, masts, ia, ib));
+            }
+        }
+    }
+    ways.sort_by(|x, y| x.cost.total_cmp(&y.cost).then(x.houses.cmp(&y.houses)));
+    // Which roofs are joined already.
+    let mut group: Vec<usize> = (0..houses.len()).collect();
+    fn root(group: &mut [usize], mut k: usize) -> usize {
+        while group[k] != k {
+            group[k] = group[group[k]];
+            k = group[k];
+        }
+        k
+    }
+    let mut roofs = Roofs::default();
+    let mut ends = vec![0u8; houses.len()];
+    let mut spare = Vec::new();
+    // (No way is laid across another.)
+    let clear = |links: &[Link], way: &Link| {
+        way.span == Span::Step
+            || !links
+                .iter()
+                .any(|l| l.span != Span::Step && crossed(l.from, l.to, way.from, way.to))
+    };
+    for way in ways {
+        let (ra, rb) = (
+            root(&mut group, way.houses.0),
+            root(&mut group, way.houses.1),
+        );
+        if ra != rb && clear(&roofs.links, &way) {
+            group[ra] = rb;
+        } else if way.span != Span::Step {
+            spare.push(way);
+            continue;
+        }
+        ends[way.houses.0] += 1;
+        ends[way.houses.1] += 1;
+        roofs.links.push(way);
+    }
+    // A second way round: two in three of the planks left over and one in three of the
+    // short ladders, four ways to a roof at most.
+    for way in spare {
+        let (ia, ib) = way.houses;
+        let h = hash(ia as i32, ib as i32, 152);
+        let wanted = match way.span {
+            Span::Plank => way.gap <= 5.0 && h % 100 < 66,
+            Span::Ladder => way.to.y - way.from.y <= 3.0 && h % 100 < 33,
+            _ => false,
+        };
+        if wanted && ends[ia] < 4 && ends[ib] < 4 && clear(&roofs.links, &way) {
+            ends[ia] += 1;
+            ends[ib] += 1;
+            roofs.links.push(way);
+        }
+    }
+    // Up the slopes from where the ways land, to the ridge or as far as the slope runs
+    // straight: one ladder to a side of a roof.
+    for link in &roofs.links {
+        if link.span == Span::Rope {
+            continue;
+        }
+        let d = link.to - link.from;
+        let dir = DVec3::new(d.x, 0.0, d.z).normalize_or_zero();
+        for (k, foot, inward) in [
+            (link.houses.0, link.from, -dir),
+            (link.houses.1, link.to, dir),
+        ] {
+            let line = slope(&houses[k], foot, inward);
+            // (As far as the roof keeps to one slope within a hand's breadth or two.)
+            let straight = |n: usize| {
+                (1..n).all(|m| {
+                    let even = foot.y + (line[n].y - foot.y) * m as f64 / n as f64;
+                    (line[m].y - even).abs() <= 0.3
+                })
+            };
+            let Some(n) = (4..line.len()).rev().find(|&n| straight(n)) else {
+                continue;
+            };
+            let (up, along) = (line[n].y - foot.y, n as f64 * 0.3);
+            let near = roofs
+                .climbs
+                .iter()
+                .any(|c| c.house == k && c.from.distance(foot) < 2.5);
+            if up >= 1.0 && up >= along * 0.5 && !near {
+                roofs.climbs.push(Climb {
+                    house: k,
+                    from: foot,
+                    to: line[n],
+                });
+            }
+        }
+    }
+    roofs
 }
 
 /// The high road: plank catwalks from house to house over the lanes and alleys a storey or
@@ -2923,7 +3474,60 @@ fn high_plan(sizes: &Sizes, houses: &[House], masts: &[Mast], twins: &[Twin]) ->
             ));
         }
     }
+    plan.roofs = roof_road(sizes, houses, masts);
+    plan.roofs.ups = walk_ups(houses, &plan.walks);
     plan
+}
+
+/// Builds a way of the roof road.
+fn lay(world: &mut World, link: &Link) {
+    let v = DVec3::new;
+    let d = link.to - link.from;
+    let level = v(d.x, 0.0, d.z);
+    let (run, dir) = (level.length(), level.normalize_or_zero());
+    let h = hash(link.houses.0 as i32, link.houses.1 as i32, 153);
+    // A plank from `a` to `b`, its boards a hand over the roof on their cross timbers.
+    let plank = |world: &mut World, a: DVec3, b: DVec3| {
+        let (a, b) = (a + DVec3::Y * 0.16, b + DVec3::Y * 0.16);
+        let run = (b.x - a.x).hypot(b.z - a.z);
+        let wide = [0.55, 0.65, 0.7, 0.85][(h >> 4) as usize % 4];
+        // The long ones have a hand rope three times in five; one in three has a lantern to
+        // find it by after dark (a glow and no more: the city's lamps are all spoken for).
+        let rope = run >= 3.4 && (h >> 8) % 5 < 3;
+        let lamp = (h >> 12).is_multiple_of(3);
+        let flags =
+            if rope { layers::HAND_ROPE } else { 0 } | if lamp { layers::WAY_LAMP } else { 0 };
+        let piece = KitPiece::new("roof_plank", L)
+            .sized([run as f32, wide, (b.y - a.y) as f32])
+            .flags(flags)
+            .seed(h % 1000);
+        let mid = v((a.x + b.x) * 0.5, a.y, (a.z + b.z) * 0.5);
+        kit(world, piece, mid, (a.z - b.z).atan2(b.x - a.x));
+    };
+    match link.span {
+        Span::Step => {}
+        Span::Plank => plank(world, link.from, link.to),
+        Span::Ladder => {
+            // The ladder hangs from the higher roof's edge, a hand outside it, its back to
+            // that house; where there is air under its foot, a level plank out to it.
+            let foot = v(link.to.x, link.from.y, link.to.z) - dir * 0.27;
+            if run > 0.9 {
+                plank(world, link.from, foot + dir * 0.4);
+            }
+            let ladder = KitPiece::new("ladder", L)
+                .sized([0.5, (link.to.y - link.from.y) as f32, 0.2])
+                .seed(h % 1000);
+            kit(world, ladder, foot, (-dir.x).atan2(-dir.z));
+        }
+        Span::Rope => rope_line(
+            world,
+            link.from + DVec3::Y * 0.3,
+            link.to + DVec3::Y * 0.3,
+            0.2,
+            layers::TIGHTROPE,
+            h,
+        ),
+    }
 }
 
 /// Builds the high road `high_plan` lays out, and returns how many catwalks and how many
@@ -2992,6 +3596,59 @@ fn high_road(
                 r.to.z
             );
         }
+    }
+    if roofed() {
+        for link in &plan.roofs.links {
+            lay(world, link);
+        }
+        for c in &plan.roofs.climbs {
+            // A roofer's ladder lies on the slates from the foot up to its hook (a hand
+            // over them: the models' slates stand proud of the roof the table knows).
+            let (a, b) = (c.from + DVec3::Y * 0.17, c.to + DVec3::Y * 0.17);
+            let piece = KitPiece::new("roof_plank", L)
+                .sized([
+                    (b.x - a.x).hypot(b.z - a.z) as f32,
+                    0.42,
+                    (b.y - a.y) as f32,
+                ])
+                .flags(layers::ROOF_LADDER)
+                .seed(c.house as u32 % 1000);
+            let mid = DVec3::new((a.x + b.x) * 0.5, a.y, (a.z + b.z) * 0.5);
+            kit(world, piece, mid, (a.z - b.z).atan2(b.x - a.x));
+        }
+        for up in &plan.roofs.ups {
+            let ladder = KitPiece::new("ladder", L)
+                .sized([0.5, up.tall as f32, 0.2])
+                .seed(up.house as u32 % 1000);
+            kit(world, ladder, up.foot, up.out.x.atan2(up.out.z));
+        }
+        if tell {
+            for l in &plan.roofs.links {
+                engine::core::log::info!(
+                    "roof {:?} over {:.1} m from {:.1} {:.1} {:.1} to {:.1} {:.1} {:.1}",
+                    l.span,
+                    l.gap,
+                    l.from.x,
+                    l.from.y,
+                    l.from.z,
+                    l.to.x,
+                    l.to.y,
+                    l.to.z
+                );
+            }
+        }
+        let count = |span: Span| plan.roofs.links.iter().filter(|l| l.span == span).count();
+        engine::core::log::info!(
+            "vantress: the roof road has {} planks, {} ladders up to higher roofs, {} ropes, \
+             {} places where two roofs meet, {} roofers' ladders up the slopes and {} ladders \
+             up from the catwalks",
+            count(Span::Plank),
+            count(Span::Ladder),
+            count(Span::Rope),
+            count(Span::Step),
+            plan.roofs.climbs.len(),
+            plan.roofs.ups.len()
+        );
     }
     (plan.walks.len() as u32, plan.ropes.len() as u32)
 }
@@ -4041,7 +4698,10 @@ fn tell_people(world: &mut World) {
 /// moss, sedge or puddles; no benches, tubs, eel pots, nets, timber, cooks or shop signs);
 /// views 506 to 509 (556 to 559 at dusk) are of those. `VANTRESS_BOATS=dark` leaves the
 /// boats' lanterns out, `=tell` logs where the boats that carry one lie; views 510 to 512
-/// (560 to 562 at dusk) are of boats with theirs.
+/// (560 to 562 at dusk) are of boats with theirs. `VANTRESS_ROOFS=off` leaves the road over
+/// the roofs out (its planks, ladders, ropes and roofers' ladders, and the ladders up to it
+/// from the catwalks; `VANTRESS_HIGH=tell` logs where its ways lie); views 513 to 518 (563
+/// to 568 at dusk) are of it.
 /// `VANTRESS_WORKS=off` builds the city without Reedwalk's pits, flumes and vats, Fossil
 /// Reach's glass sheds and the drains' pouring streams. `VANTRESS_PEOPLE` (homes in a hundred
 /// that are lived in; unset: none) gives the city its townsfolk, and the script then plays
@@ -4451,6 +5111,59 @@ pub fn city(dir: impl Into<PathBuf>) -> ShotScript {
             v(25.6, 1.8, -105.5),
             wait,
             "covered_boats_under_argent_heights",
+        ),
+        // The road over the roofs. As one who runs it sees it: along a plank ten meters up
+        // in the Pagoda quarter, the pagoda at the left hand and the market below.
+        (
+            65.0,
+            v(-112.57, 12.4, -59.48),
+            v(-113.02, 10.4, -66.7),
+            wait,
+            "along_a_plank_ten_meters_up_in_the_pagoda_quarter",
+        ),
+        // In the Lantern Ward: a plank over a market lane, and at its far end a roofer's
+        // ladder up the slates to the ridge.
+        (
+            65.0,
+            v(-122.6, 9.9, 6.2),
+            v(-123.63, 7.6, 0.07),
+            wait,
+            "a_plank_and_a_roofers_ladder_in_the_lantern_ward",
+        ),
+        // The same road from under it: planks from eave to eave over a lane of the Lantern
+        // Ward, seen from the deck.
+        (
+            60.0,
+            v(-150.0, 2.2, -16.0),
+            v(-142.0, 7.0, -16.0),
+            wait,
+            "planks_over_a_lane_of_the_lantern_ward",
+        ),
+        // The highest plank of the city, fourteen meters up between the roof terraces of
+        // two lodging houses.
+        (
+            50.0,
+            v(-95.5, 18.6, 30.5),
+            v(-103.5, 14.0, 23.5),
+            wait,
+            "a_plank_between_two_roof_terraces",
+        ),
+        // Where a plank comes onto a roof and a roofer's ladder goes on up to the ridge,
+        // its hooks over it beside the chimney.
+        (
+            55.0,
+            v(-134.0, 9.9, -3.2),
+            v(-136.2, 8.9, -7.4),
+            wait,
+            "a_roofers_ladder_up_to_the_ridge",
+        ),
+        // Reedwalk: a ladder from a low roof up to the eave of the next.
+        (
+            45.0,
+            v(115.0, 6.8, 89.0),
+            v(108.5, 5.6, 86.3),
+            wait,
+            "a_ladder_up_to_a_higher_roof_in_reedwalk",
         ),
     ];
     // `VANTRESS_TRY` ("x y z x y z lens; ...": an eye, where it looks, a lens in degrees) takes
@@ -5181,6 +5894,82 @@ mod tests {
         }
     }
 
+    /// Which group of roofs each house is in, going by the ways between them: houses of one
+    /// group reach each other over the roofs.
+    fn joined(houses: usize, links: &[Link]) -> Vec<usize> {
+        let mut group: Vec<usize> = (0..houses).collect();
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for l in links {
+                let low = group[l.houses.0].min(group[l.houses.1]);
+                for k in [l.houses.0, l.houses.1] {
+                    changed |= group[k] != low;
+                    group[k] = low;
+                }
+            }
+        }
+        group
+    }
+
+    /// The road over the roofs leaves no roof out: from any house of a ward every other one
+    /// of that ward is reached by steps, planks, ladders and ropes that are walked or
+    /// climbed either way. Each way is one a builder would build: a plank no longer than
+    /// planks come and no steeper than feet hold on it, a ladder no higher than a mast, and
+    /// both its ends on the roofs they say they are on.
+    #[test]
+    fn every_roof_of_a_ward_is_reached_from_every_other_over_the_roofs() {
+        let (_, houses, _, high, _) = planned();
+        let roofs = &high.roofs;
+        let island = islands();
+        let groups = joined(houses.len(), &roofs.links);
+        let mut wards: BTreeMap<usize, HashSet<usize>> = BTreeMap::new();
+        for (k, h) in houses.iter().enumerate() {
+            let home = island[&raft_at(h.at)];
+            wards.entry(home).or_default().insert(groups[k]);
+        }
+        for (ward, groups) in &wards {
+            assert_eq!(groups.len(), 1, "island {ward}'s roofs are in {groups:?}");
+        }
+        let level = |a: DVec3, b: DVec3| (b.x - a.x).hypot(b.z - a.z);
+        let on = |k: usize, p: DVec3| houses[k].roof(p).is_some_and(|y| (y - p.y).abs() < 0.05);
+        for l in &roofs.links {
+            let (run, up) = (level(l.from, l.to), l.to.y - l.from.y);
+            assert!(up >= 0.0, "the lower end comes first: {l:?}");
+            assert!(on(l.houses.0, l.from) && on(l.houses.1, l.to), "{l:?}");
+            match l.span {
+                Span::Step => assert!(l.gap <= 0.4 && up <= 1.0, "{l:?}"),
+                Span::Plank => assert!(l.gap <= PLANK && up <= 0.45 * run + 0.6, "{l:?}"),
+                Span::Ladder => assert!((0.6..=LADDER).contains(&up) && l.gap <= 4.5, "{l:?}"),
+                Span::Rope => assert!(l.gap <= ROPE && up <= 0.15 * run + 1.5, "{l:?}"),
+            }
+        }
+        // More than a bare tree of them: there is a choice of ways.
+        assert!(
+            roofs.links.len() > houses.len(),
+            "{} ways",
+            roofs.links.len()
+        );
+        // From most catwalks a ladder goes up to the roofs, to the eave of a house the
+        // catwalk ends at.
+        assert!(
+            roofs.ups.len() * 2 >= high.walks.len(),
+            "{} ladders",
+            roofs.ups.len()
+        );
+        for up in &roofs.ups {
+            let top = up.foot - up.out * 0.3 + DVec3::Y * up.tall;
+            assert!(on(up.house, top), "{up:?}");
+        }
+        // A roofer's ladder lies on its roof from end to end, and goes up it.
+        for c in &roofs.climbs {
+            let mid = (c.from + c.to) * 0.5;
+            let under = houses[c.house].roof(mid);
+            assert!(under.is_some_and(|y| (y - mid.y).abs() <= 0.35), "{c:?}");
+            assert!(c.to.y - c.from.y >= 1.0, "{c:?}");
+        }
+    }
+
     /// `cargo test -p editor print_high_road -- --ignored --nocapture`: who gets where.
     #[test]
     #[ignore]
@@ -5273,6 +6062,39 @@ mod tests {
         }
         for m in &masts {
             println!("plan mast {:.2} {:.2} {}", m.at.x, m.at.z, m.twin as u8);
+        }
+        // The roof road: each way, and which group of joined roofs each house is in.
+        let roofs = &high.roofs;
+        let count = |span: Span| roofs.links.iter().filter(|l| l.span == span).count();
+        println!(
+            "roof road: {} steps, {} planks, {} ladders, {} ropes, {} climbs",
+            count(Span::Step),
+            count(Span::Plank),
+            count(Span::Ladder),
+            count(Span::Rope),
+            roofs.climbs.len()
+        );
+        let groups = joined(houses.len(), &roofs.links);
+        for (k, h) in houses.iter().enumerate() {
+            println!("plan roof {:.2} {:.2} {}", h.at.x, h.at.z, groups[k]);
+        }
+        for l in &roofs.links {
+            println!(
+                "plan span {:.2} {:.2} {:.2} {:.2} {:?} {:.1} {:.1} {:.1}",
+                l.from.x, l.from.z, l.to.x, l.to.z, l.span, l.gap, l.from.y, l.to.y
+            );
+        }
+        for c in &roofs.climbs {
+            println!(
+                "plan climb {:.2} {:.2} {:.2} {:.2} {:.1} {:.1}",
+                c.from.x, c.from.z, c.to.x, c.to.z, c.from.y, c.to.y
+            );
+        }
+        for up in &roofs.ups {
+            println!(
+                "plan up {:.2} {:.2} {:.1} {:.1}",
+                up.foot.x, up.foot.z, up.foot.y, up.tall
+            );
         }
         let ways = crossings(&sizes);
         for c in ways.iter().filter(|c| c.way != Way::Planks) {

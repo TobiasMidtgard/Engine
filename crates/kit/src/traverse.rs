@@ -144,6 +144,13 @@ pub fn features(p: &KitPiece) -> Vec<Feature> {
             });
         }
         "ladder" => out.push(span(Way::Ladder, v(0.0, 0.0, 0.12), v(0.0, s.y, 0.12), s.x)),
+        // (Its rise is read raw: the far end may be the lower.)
+        "roof_plank" => out.push(span(
+            Way::Beam,
+            v(-s.x * 0.5, 0.0, 0.0),
+            v(s.x * 0.5, p.size[2], 0.0),
+            s.y,
+        )),
         "net" => out.push(span(Way::Ladder, v(0.0, 0.0, 0.25), v(0.0, s.y, 0.25), s.x)),
         "pile" => out.push(point(Way::Perch, v(0.0, s.y, 0.0), s.x + 0.04)),
         "crane" => {
@@ -320,6 +327,35 @@ mod tests {
             .sized([20.0, 0.4, -6.0])
             .flags(layers::ZIPLINE);
         assert_eq!(features(&down)[0].b.y, -6.0, "a line can run downhill");
+    }
+
+    #[test]
+    fn a_roof_plank_is_walked_up_or_down_and_a_roofers_ladder_hooks_over_the_ridge() {
+        use crate::mats::Mat;
+        let plank = KitPiece::new("roof_plank", Style::Lacquer).sized([4.0, 0.6, -1.2]);
+        let way = features(&plank)[0];
+        assert_eq!(way.way, Way::Beam);
+        assert_eq!((way.a.y, way.b.y), (0.0, -1.2), "it can run downhill");
+        assert!(
+            way.width >= 0.25,
+            "wide enough to walk, not a rail to balance on"
+        );
+        assert!(climb(&plank).is_none(), "a plank is walked, not climbed");
+        // Its boards end where it is told to: the far end 1.2 m under the near one.
+        let low = |p: &KitPiece, mat: Mat| {
+            let built = p.build();
+            let ys = built
+                .meshes
+                .iter()
+                .filter(|(m, _, _)| *m == mat)
+                .flat_map(|(_, _, mesh)| mesh.vertices.iter().map(|v| v.position[1]));
+            ys.fold(f32::MAX, f32::min)
+        };
+        assert!((low(&plank, Mat::Deck) + 1.2).abs() < 0.15);
+        let has = |p: &KitPiece, mat: Mat| p.build().meshes.iter().any(|(m, _, _)| *m == mat);
+        assert!(!has(&plank, Mat::Iron) && !has(&plank, Mat::Paper));
+        assert!(has(&plank.clone().flags(layers::ROOF_LADDER), Mat::Iron));
+        assert!(has(&plank.clone().flags(layers::WAY_LAMP), Mat::Paper));
     }
 
     #[test]

@@ -66,6 +66,7 @@ pub fn build(p: &KitPiece, b: &mut Builder) -> bool {
         "mast" => layers::mast(p, b),
         "line" => layers::line(p, b),
         "ladder" => layers::ladder(p, b),
+        "roof_plank" => layers::roof_plank(p, b),
         "net" => layers::net(p, b),
         "pile" => layers::pile(p, b),
         "crane" => layers::crane(p, b),

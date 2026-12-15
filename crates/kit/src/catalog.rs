@@ -229,6 +229,8 @@ pub const CATALOG: &[PieceInfo] = &[
         "Lashed bamboo up the outside of a wall with a plank lift level with every storey: a climb from the deck to the roofs (y = height)."),
     p("ladder", "Wall ladder", "☷", LAYERS, Snap::Free, false, [0.5, 3.0, 0.2],
         "A ladder fixed to the wall behind it (y = height). Characters climb it (an engine_world Climbable)."),
+    p("roof_plank", "Roof plank", "▱", LAYERS, Snap::Free, false, [4.0, 0.65, 0.0],
+        "A pale plank with battens for the feet, laid from roof to roof on a lashed cross timber at each end, a red-capped post to hold beside each (x = length, y = width, z = how much higher the far end is). Flag 1 strings a hand rope along it; flag 2 makes it a roofer's ladder that lies on a slope, hooked over the ridge; flag 4 hangs a small lantern at its near end."),
     p("net", "Cargo net", "▩", LAYERS, Snap::Free, false, [3.0, 6.0, 0.2],
         "A cargo net hung down the wall behind it, climbed anywhere across its width."),
     p("mast", "Mast", "⚑", LAYERS, Snap::Free, false, [2.0, 18.0, 2.0],
@@ -246,12 +248,19 @@ pub fn find(key: &str) -> Option<&'static PieceInfo> {
 }
 
 /// Whether a piece runs from one point to another (a bridge, a walk on piles, a ferry on its
-/// rope, a gangway, a catwalk, a rope line): the build tool draws these with two clicks, as
-/// long as the gap between them ([`span_size`]).
+/// rope, a gangway, a catwalk, a roof plank, a rope line): the build tool draws these with
+/// two clicks, as long as the gap between them ([`span_size`]).
 pub fn spans(key: &str) -> bool {
     matches!(
         key,
-        "rope_bridge" | "gangway" | "pile_bridge" | "pile_walk" | "ferry" | "catwalk" | "line"
+        "rope_bridge"
+            | "gangway"
+            | "pile_bridge"
+            | "pile_walk"
+            | "ferry"
+            | "catwalk"
+            | "roof_plank"
+            | "line"
     )
 }
 
@@ -262,7 +271,8 @@ pub fn span_min(key: &str) -> f32 {
 
 /// A spanning piece's size at `len` meters ([`spans`]): a longer rope bridge sags more and a
 /// longer pile bridge humps higher, the rest keep their own width and height. A rope line's
-/// third number is how much higher its far end is (`rise`); the others lie level.
+/// and a roof plank's third number is how much higher its far end is (`rise`); the others
+/// lie level.
 pub fn span_size(key: &str, len: f32, rise: f32) -> [f32; 3] {
     let own = find(key).map_or([len, 0.0, 0.0], |p| p.size);
     match key {
@@ -270,6 +280,7 @@ pub fn span_size(key: &str, len: f32, rise: f32) -> [f32; 3] {
         "pile_bridge" => [len, (0.5 + len * 0.055).min(1.9), own[2]],
         // A slack line hangs a twentieth of its length; one that climbs is hauled tighter.
         "line" => [len, (len * 0.05).clamp(0.1, 1.2), rise],
+        "roof_plank" => [len, own[1], rise],
         _ => [len, own[1], own[2]],
     }
 }
@@ -298,6 +309,13 @@ pub fn kinds(key: &str) -> &'static [(&'static str, u32)] {
         "shop_sign" => &[("Plain", 0), ("With a lantern", 1)],
         "timber_stack" => &[("Stack", 0), ("With a sawhorse", 1)],
         "boat_lamp" => &[("Paper lantern", 0), ("Storm lantern", 1)],
+        "roof_plank" => &[
+            ("Plank", 0),
+            ("With a hand rope", 1),
+            ("Roofer's ladder", 2),
+            ("With a lantern", 4),
+            ("With a hand rope and a lantern", 5),
+        ],
         "tower" | "gatehouse" => &[("Battlements", 0), ("Spires", 1)],
         _ => &[],
     }
@@ -315,9 +333,10 @@ mod span_tests {
             assert_eq!(size[0], 17.0, "{}", p.key);
             assert!(span_min(p.key) >= 1.5);
         }
-        assert_eq!(CATALOG.iter().filter(|p| spans(p.key)).count(), 7);
-        // A rope line climbs; a bridge lies level whatever it is told.
+        assert_eq!(CATALOG.iter().filter(|p| spans(p.key)).count(), 8);
+        // A rope line and a roof plank climb; a bridge lies level whatever it is told.
         assert_eq!(span_size("line", 10.0, 2.5)[2], 2.5);
+        assert_eq!(span_size("roof_plank", 4.0, -1.5)[2], -1.5);
         assert_eq!(
             span_size("pile_walk", 10.0, 2.5)[2],
             find("pile_walk").unwrap().size[2]
