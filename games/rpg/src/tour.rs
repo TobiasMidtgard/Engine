@@ -3168,6 +3168,171 @@ fn steps() -> Vec<Step> {
             frames: 26,
             check: None,
         },
+        Step {
+            name: "186_bench",
+            // Noon at the enchanter's bench against the farmhouse's east gable: a plain arming
+            // sword in the pack, Edda Moor's frost hatchet and circlet beside it, four
+            // enchantments known, and the screen open on the sword with Ember Edge chosen: the
+            // vessel's room as gems, the hand's strength, what each thing holds.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.corruption", json!({"set": 0}));
+                to_hour(w, 12.0);
+                at_place(
+                    w,
+                    DVec3::ZERO,
+                    crate::enchanter::WORK_AT,
+                    [-1.0, 0.0, 0.0],
+                    2.2,
+                );
+                if let Some(h) = hero(w)
+                    && let Some(mut s) = w.get_mut::<engine_rpg::Skills>(h)
+                {
+                    let e = s.skills.entry("enchanting".into()).or_default();
+                    e.level = e.level.max(55);
+                }
+                call(w, "rpg.give", json!({"item": "arming_sword", "count": 1}));
+                for id in ["ember_edge", "frostbite", "arc", "glow"] {
+                    call(w, "rpg.learn_enchantment", json!({"id": id}));
+                }
+                call(
+                    w,
+                    "rpg.give_enchanted",
+                    json!({"item": "hatchet", "enchantment": "frostbite", "maker": "Edda Moor"}),
+                );
+                call(
+                    w,
+                    "rpg.give_enchanted",
+                    json!({"item": "iron_circlet", "enchantment": "featherfall",
+                           "maker": "Edda Moor"}),
+                );
+                do_soon(w, 2, crate::beyond::quiet);
+                do_soon(w, 4, |w| {
+                    crate::enchanter::open(w, Some("arming_sword"), &["ember_edge"]);
+                });
+            },
+            frames: 22,
+            check: None,
+        },
+        Step {
+            name: "187_bound",
+            // Dusk at the bench: Ember Edge bound into the sword and the sword in the hand,
+            // glowing and lighting the gable; the card says what it will do.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(
+                    w,
+                    "rpg.enchant",
+                    json!({"item": "arming_sword", "enchantment": "ember_edge"}),
+                );
+                call(w, "rpg.equip", json!({"item": "arming_sword"}));
+                to_hour(w, 19.6);
+                at_place(
+                    w,
+                    DVec3::ZERO,
+                    crate::enchanter::WORK_AT,
+                    [0.3, 0.0, 1.0],
+                    2.4,
+                );
+                do_soon(w, 3, |w| {
+                    turn_camera(w, std::f32::consts::PI * 0.78, 2.4, -0.08)
+                });
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "188_ember",
+            // A wolf in the yard at dusk, struck with the ember edge: the blow's fire and the
+            // wolf left burning.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                to_hour(w, 19.8);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.4);
+                foe_beside(w, 2.0, 0.0, "wolf");
+                do_soon(w, 3, |w| turn_camera(w, 1.1, 3.4, -0.12));
+                do_soon(w, 18, |w| strike_wolves(w, 1));
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "189_arc",
+            // Edda Moor's longsword, Frostbite and Arc in one blade: five blows freeze the
+            // first wolf solid and the storm jumps from it to the second.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                call(
+                    w,
+                    "rpg.give_enchanted",
+                    json!({"item": "longsword", "enchantments": ["frostbite", "arc"],
+                           "maker": "Edda Moor"}),
+                );
+                call(w, "rpg.equip", json!({"item": "longsword"}));
+                to_hour(w, 20.0);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 4.0);
+                foe_beside(w, 2.0, 0.0, "wolf");
+                foe_beside(w, 4.6, 1.8, "wolf");
+                do_soon(w, 3, |w| turn_camera(w, 1.25, 4.0, -0.14));
+                do_soon(w, 20, |w| strike_wolves(w, 5));
+                do_soon(w, 24, |w| strike_wolves(w, 1));
+            },
+            frames: 27,
+            check: None,
+        },
+        Step {
+            name: "190_glow",
+            // Ten at night, the blades put away, and a hood with Glow bound into it: the soft
+            // light that follows you over the dark yard.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                clear_wolves(w);
+                call(w, "rpg.unequip", json!({"item": "longsword"}));
+                call(
+                    w,
+                    "rpg.give_enchanted",
+                    json!({"item": "plain_hood", "enchantment": "glow", "maker": "Edda Moor"}),
+                );
+                call(w, "rpg.equip", json!({"item": "plain_hood"}));
+                to_hour(w, 22.0);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.6);
+                do_soon(w, 3, |w| turn_camera(w, 2.3, 3.6, -0.16));
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "191_unmade",
+            // Back at the bench by lamplight: Edda Moor's circlet unmade, its Featherfall
+            // learned, the card saying where it can now be bound.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                call(w, "rpg.unequip", json!({"item": "plain_hood"}));
+                to_hour(w, 21.0);
+                at_place(
+                    w,
+                    DVec3::ZERO,
+                    crate::enchanter::WORK_AT,
+                    [-1.0, 0.0, 0.0],
+                    2.0,
+                );
+                do_soon(w, 3, |w| {
+                    turn_camera(w, std::f32::consts::PI * 0.7, 2.2, -0.1)
+                });
+                do_soon(w, 8, |w| {
+                    call(w, "rpg.unmake", json!({"item": "iron_circlet"}));
+                });
+            },
+            frames: 26,
+            check: None,
+        },
     ]
 }
 
@@ -3941,6 +4106,83 @@ fn clear_foes(w: &mut World) {
     }
 }
 
+/// A wolf `ahead` m in front of the player and `side` m to their right, made the foe record
+/// `kind` and standing still.
+fn foe_beside(w: &mut World, ahead: f64, side: f64, kind: &str) -> Option<Entity> {
+    let h = hero(w)?;
+    let t = *w.get::<Transform>(h)?;
+    let f = t.rotation * Vec3::NEG_Z;
+    let fwd = Vec3::new(f.x, 0.0, f.z).normalize_or_zero().as_dvec3();
+    let right = DVec3::new(-fwd.z, 0.0, fwd.x);
+    let at = t.translation - DVec3::Y * 0.95 + fwd * ahead + right * side;
+    let v = engine::core::registry::call_api(
+        w,
+        "npc.spawn_animal",
+        json!({"species": "wolf", "position": [at.x, at.y, at.z], "name": "a wolf"}),
+    )
+    .ok()?;
+    let e = engine::core::registry::resolve_entity(w, &v["id"]).ok()?;
+    if let Ok(stats) = engine::core::registry::call_api(
+        w,
+        "rpg.make_foe",
+        json!({"of": e.to_bits(), "kind": kind}),
+    ) && let Some(mut nv) = w.get_mut::<engine_npc::NpcVitals>(e)
+    {
+        let hp = stats["health"].as_f64().unwrap_or(100.0) as f32;
+        nv.max_health = hp;
+        nv.health = hp;
+    }
+    Some(e)
+}
+
+/// The wolves the tour set out, nearest first.
+fn wolves(w: &mut World) -> Vec<Entity> {
+    let Some(h) = hero(w) else {
+        return Vec::new();
+    };
+    let at = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+    let mut q = w.query::<(Entity, &Name, &Transform)>();
+    let mut out: Vec<(Entity, f64)> = q
+        .iter(w)
+        .filter(|(_, n, _)| n.as_str() == "a wolf")
+        .map(|(e, _, t)| (e, t.translation.distance(at)))
+        .collect();
+    out.sort_by(|a, b| a.1.total_cmp(&b.1));
+    out.into_iter().map(|(e, _)| e).collect()
+}
+
+fn clear_wolves(w: &mut World) {
+    for e in wolves(w) {
+        w.despawn(e);
+    }
+}
+
+/// `n` sword blows from the player on the nearest wolf (what the enchanted blade does on them
+/// is the rules' `strike`).
+fn strike_wolves(w: &mut World, n: usize) {
+    let Some(h) = hero(w) else {
+        return;
+    };
+    let Some(&foe) = wolves(w).first() else {
+        tracing::warn!("tour: no wolf to strike");
+        return;
+    };
+    let at = w
+        .get::<Transform>(foe)
+        .map_or(DVec3::ZERO, |t| t.translation)
+        + DVec3::Y * 0.6;
+    for _ in 0..n {
+        w.write_message(engine::world::DamageEvent {
+            target: foe,
+            amount: 4.0,
+            kind: engine::world::DamageKind::Slash,
+            point: at,
+            impulse: Vec3::ZERO,
+            source: Some(h),
+        });
+    }
+}
+
 /// Three hard blows from `by` take the player's health to nothing.
 fn beat_down(w: &mut World, by: Option<Entity>) {
     let Some(h) = hero(w) else {
@@ -4064,11 +4306,17 @@ fn screen_soon(w: &mut World, frames: u32, key: &'static str) {
 }
 
 /// Does something this many frames from now (once the step's move and hour have happened).
-#[derive(Resource, Clone, Copy)]
-struct DoSoon(u32, fn(&mut World));
+/// A queue: a step may ask for several things at different frames.
+#[derive(Resource, Default)]
+struct DoSoon(Vec<(u32, Job)>);
+
+/// Something the tour does to the world.
+type Job = fn(&mut World);
 
 fn do_soon(w: &mut World, frames: u32, f: fn(&mut World)) {
-    w.insert_resource(DoSoon(frames, f));
+    w.get_resource_or_insert_with(DoSoon::default)
+        .0
+        .push((frames, f));
 }
 
 fn crouch_soon(w: &mut World) {
@@ -4809,12 +5057,22 @@ fn run(world: &mut World) {
             world.insert_resource(ScreenSoon(n - 1, key));
         }
     }
-    if let Some(DoSoon(n, f)) = world.get_resource::<DoSoon>().copied() {
-        if n == 0 {
-            world.remove_resource::<DoSoon>();
+    if let Some(DoSoon(queue)) = world.remove_resource::<DoSoon>() {
+        let mut due = Vec::new();
+        let mut kept = Vec::new();
+        for (n, f) in queue {
+            if n == 0 {
+                due.push(f);
+            } else {
+                kept.push((n - 1, f));
+            }
+        }
+        if !kept.is_empty() {
+            world.insert_resource(DoSoon(kept));
+        }
+        // A due job may queue more (they land beside what was kept).
+        for f in due {
             f(world);
-        } else {
-            world.insert_resource(DoSoon(n - 1, f));
         }
     }
     if let Some(CrouchSoon(n)) = world.get_resource::<CrouchSoon>().copied() {
@@ -4851,6 +5109,8 @@ fn run(world: &mut World) {
     }
     if !tour.entered {
         tracing::info!("tour: {}", step.name);
+        // What a step queued belongs to it: one passed through doesn't fire into the next.
+        world.remove_resource::<DoSoon>();
         (step.enter)(world);
         tour.entered = true;
         tour.waited = 0;

@@ -723,6 +723,12 @@ def items():
     thing("boat_letter", "Letter from the boat", "document", 0.05, 0, quest=True,
           effect="Water-stained, found aboard the boat on the lake")
     thing("lantern", "Lantern", "misc", 1.0, 6, effect="Lights the way, held or hung")
+    # Enchanting's things (magic/enchanting.md, engine_rpg::enchanting). STAND-IN prices.
+    thing("blank_scroll", "Blank scroll", "misc", 0.05, 6, stack=20,
+          effect="Pale vellum sized for one binding: a spell written into it is read once")
+    thing("glow_cloth", "Glow-cloth", "material", 0.2, 40, stack=10,
+          effect="Cloth woven with glow: wrapped round enchanted work in the sun, it fills "
+                 "its charge again, slowly")
     thing("cheese_wedge", "Wedge of cheese", "food", 0.4, 4, stack=10, use={"stamina": 15},
           effect="Gnawed at one end")
     crafting_items(add, out, like, thing)

@@ -43,6 +43,7 @@ mod craft;
 mod dice;
 mod doors;
 mod down;
+mod enchanter;
 mod farmer;
 mod film;
 mod fishing;
@@ -329,6 +330,7 @@ fn main() {
     titles::register(&mut app);
     beyond::register(&mut app);
     ailments::register(&mut app);
+    enchanter::register(&mut app);
     view::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);

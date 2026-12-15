@@ -26,7 +26,7 @@ use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 24] = [
+const BASE_FILES: [(&str, &str); 26] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -123,10 +123,18 @@ const BASE_FILES: [(&str, &str); 24] = [
         "records/rpg/corruption.json",
         include_str!("../../../assets/records/rpg/corruption.json"),
     ),
+    (
+        "records/rpg/enchantments.json",
+        include_str!("../../../assets/records/rpg/enchantments.json"),
+    ),
+    (
+        "records/rpg/vessels.json",
+        include_str!("../../../assets/records/rpg/vessels.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 25] = [
+pub const KINDS: [&str; 27] = [
     "item",
     "skill",
     "recipe",
@@ -152,6 +160,8 @@ pub const KINDS: [&str; 25] = [
     "domain",
     "affliction",
     "corruption_stage",
+    "enchantment",
+    "vessel",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -200,6 +210,9 @@ pub struct RpgRecords {
     /// (`crate::afflictions`).
     pub afflictions: BTreeMap<String, crate::afflictions::AfflictionDef>,
     pub corruption: BTreeMap<String, crate::afflictions::CorruptionStage>,
+    /// Enchantments and the vessels that hold them (`crate::enchanting`).
+    pub enchantments: BTreeMap<String, crate::enchanting::EnchantmentDef>,
+    pub vessels: BTreeMap<String, crate::enchanting::VesselDef>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -250,6 +263,8 @@ impl RpgRecords {
         r.domains = typed(records, "domain", &mut r.problems);
         r.afflictions = typed(records, "affliction", &mut r.problems);
         r.corruption = typed(records, "corruption_stage", &mut r.problems);
+        r.enchantments = typed(records, "enchantment", &mut r.problems);
+        r.vessels = typed(records, "vessel", &mut r.problems);
         // A dungeon with its own levels and no zone record makes its zone (named by its id).
         for d in r.dungeons.values_mut() {
             if d.zone.is_empty() {
@@ -506,6 +521,7 @@ impl RpgRecords {
         out.extend(crate::titles::check(self));
         out.extend(crate::ascension::check(self));
         out.extend(crate::afflictions::check(self));
+        out.extend(crate::enchanting::check(self));
         for u in self.home_upgrades.values() {
             if let Some(i) = &u.gives
                 && !self.items.contains_key(i)

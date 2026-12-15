@@ -391,7 +391,11 @@ pub fn use_crafting(world: &mut World, mut seen: Local<MessageCursor<Interact>>)
         if m.actor != h {
             continue;
         }
-        if world.get::<Station>(m.target).is_some() {
+        // The enchanter's bench has its own screen (enchanter.rs).
+        if world
+            .get::<Station>(m.target)
+            .is_some_and(|s| s.kinds.iter().any(|k| k != "enchanting"))
+        {
             if let Err(e) = open(world, m.target) {
                 tracing::warn!("craft screen: {e}");
             }

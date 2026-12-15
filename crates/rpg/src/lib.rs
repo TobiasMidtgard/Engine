@@ -49,6 +49,7 @@ pub mod defeat;
 pub mod dice;
 pub mod disguise;
 pub mod dungeons;
+pub mod enchanting;
 pub mod fishing;
 pub mod foes;
 pub mod homes;
@@ -1146,6 +1147,7 @@ impl Plugin for RpgPlugin {
         dice::register(app);
         ascension::register(app);
         afflictions::register(app);
+        enchanting::register(app);
         homes::register(app);
         foes::register(app);
         survival::register(app);

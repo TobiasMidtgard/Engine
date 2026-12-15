@@ -165,7 +165,7 @@ pub struct Station {
     /// What it is called on the screen ("The smithy's forge").
     pub name: String,
     /// What can be done at it: "fire", "kitchen", "bench", "smelter", "anvil", "grindstone",
-    /// "workbench", "rack".
+    /// "workbench", "rack", "enchanting".
     pub kinds: Vec<String>,
     pub tier: Tier,
 }
@@ -204,6 +204,9 @@ impl Station {
         if self.offers("fire") {
             out.push("cooking");
         }
+        if self.offers("enchanting") {
+            out.push("enchanting");
+        }
         out
     }
 }
@@ -212,7 +215,7 @@ impl Station {
 pub const FIELD_KIT: &str = "field_alchemy_kit";
 
 /// Every kind of station, for an Ascendant of Making.
-const MAKING_KINDS: [&str; 8] = [
+const MAKING_KINDS: [&str; 9] = [
     "fire",
     "kitchen",
     "bench",
@@ -221,6 +224,7 @@ const MAKING_KINDS: [&str; 8] = [
     "grindstone",
     "workbench",
     "rack",
+    "enchanting",
 ];
 
 /// The station a call works at: the one named, else the field kit carried.

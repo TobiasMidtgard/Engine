@@ -783,13 +783,18 @@ pub fn register(app: &mut App) {
          stamina or mana, or stops the body's wounds bleeding (`stopped_bleeding` says if any \
          did). A whetstone hones the blade in hand ({honed, took_h}); the keepsake letter is \
          opened ({opened}); a bedroll is slept in till first bell; a book is read; a cure \
-         cures what it names ({cured}).",
+         cures what it names ({cured}); an enchanted scroll or wand fires at {target?} \
+         ({fired, target, charge}).",
         r#"{"item": "healing_potion"}"#,
         |world, args| {
             let e = who(world, &args)?;
             let item = arg_str(&args, "item")?.to_string();
             let records = world.resource::<RpgRecords>().clone();
             let def = records.item(&item)?;
+            // An enchanted scroll is read, a wand used: its bolt flies.
+            if let Some(r) = crate::enchanting::use_enchanted(world, e, &item, &args) {
+                return r;
+            }
             // A book is read, not used up.
             if def.category == "document" && def.teaches.is_some() {
                 return read_book(world, e, &item, true);

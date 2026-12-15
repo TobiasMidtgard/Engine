@@ -378,6 +378,9 @@ pub struct Stack {
     /// How well it was made (Common unless someone made it better).
     #[serde(skip_serializing_if = "Quality::is_common")]
     pub quality: Quality,
+    /// What is bound into it (`crate::enchanting`); an enchanted thing never stacks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enchant: Option<crate::enchanting::Enchant>,
 }
 
 impl Default for Stack {
@@ -389,6 +392,7 @@ impl Default for Stack {
             worn: None,
             stolen_from: None,
             quality: Quality::Common,
+            enchant: None,
         }
     }
 }
@@ -467,6 +471,7 @@ impl Belongings {
             }
             if s.item == item
                 && s.worn.is_none()
+                && s.enchant.is_none()
                 && s.stolen_from.as_deref() == stolen_from
                 && s.quality == quality
                 && s.condition >= 1.0
@@ -551,14 +556,14 @@ impl Belongings {
             return Err(format!("only {have} of '{item}' carried, not {count}"));
         }
         let mut left = count;
-        // Unworn first, then worn; within each, last first.
-        for worn in [false, true] {
+        // Unworn first, then worn; plain before enchanted; within each, last first.
+        for (worn, enchanted) in [(false, false), (false, true), (true, false), (true, true)] {
             for i in (0..self.stacks.len()).rev() {
                 if left == 0 {
                     break;
                 }
                 let s = &mut self.stacks[i];
-                if s.item != item || s.worn.is_some() != worn {
+                if s.item != item || s.worn.is_some() != worn || s.enchant.is_some() != enchanted {
                     continue;
                 }
                 let n = left.min(s.count);
@@ -616,10 +621,12 @@ impl Belongings {
         if !def.wearable() {
             return Err(format!("{} can't be worn or held", def.name));
         }
+        let unworn = |s: &Stack| s.item == item && s.worn.is_none();
         let Some(i) = self
             .stacks
             .iter()
-            .position(|s| s.item == item && s.worn.is_none())
+            .position(|s| unworn(s) && s.enchant.is_some())
+            .or_else(|| self.stacks.iter().position(unworn))
         else {
             return if self.stacks.iter().any(|s| s.item == item) {
                 Err(format!("{} is already worn", def.name))
@@ -628,6 +635,24 @@ impl Belongings {
             };
         };
         let taken = def.taken_slots();
+        let clashes = |j: usize, s: &Stack| {
+            j != i
+                && s.worn.is_some()
+                && records
+                    .items
+                    .get(&s.item)
+                    .is_some_and(|d| d.taken_slots().iter().any(|t| taken.contains(t)))
+        };
+        if let Some(s) = self
+            .stacks
+            .iter()
+            .enumerate()
+            .find(|(j, s)| clashes(*j, s) && s.enchant.as_ref().is_some_and(|e| e.cursed))
+            .map(|(_, s)| s)
+        {
+            let name = records.items.get(&s.item).map_or("It", |d| d.name.as_str());
+            return Err(format!("{name} will not come off: it is cursed."));
+        }
         let mut off = Vec::new();
         for j in 0..self.stacks.len() {
             if j == i || self.stacks[j].worn.is_none() {
@@ -677,6 +702,13 @@ impl Belongings {
         let Some(i) = i else {
             return Err("nothing like that is worn".into());
         };
+        if self.stacks[i].enchant.as_ref().is_some_and(|e| e.cursed) {
+            let name = records
+                .items
+                .get(&self.stacks[i].item)
+                .map_or("It", |d| d.name.as_str());
+            return Err(format!("{name} will not come off: it is cursed."));
+        }
         self.stacks[i].worn = None;
         let id = self.stacks[i].item.clone();
         self.merge_unworn(records);
@@ -693,6 +725,9 @@ impl Belongings {
                 && let Some(t) = out.iter_mut().find(|t| {
                     t.worn.is_none()
                         && t.item == s.item
+                        && t.enchant.is_none()
+                        && s.enchant.is_none()
+                        && t.quality == s.quality
                         && t.stolen_from == s.stolen_from
                         && (t.condition - s.condition).abs() < 1e-4
                         && t.count + s.count <= cap

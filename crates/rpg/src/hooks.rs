@@ -45,6 +45,7 @@ type HitBody = (
     Option<&'static crate::titles::TitleGuard>,
     Option<&'static mut crate::ascension::Beyond>,
     Option<&'static crate::afflictions::Afflicted>,
+    Option<&'static mut crate::enchanting::Worn>,
 );
 
 #[allow(clippy::too_many_arguments)]
@@ -64,6 +65,7 @@ pub fn take_damage(
     clock: Option<Res<GameClock>>,
     mut moments: MessageWriter<crate::ascension::BeyondMoment>,
     mut stories: MessageWriter<engine_world::StoryEvent>,
+    mut enchant_moments: MessageWriter<crate::enchanting::EnchantMoment>,
 ) {
     let tier = difficulty.map_or(Default::default(), |d| d.tier);
     let today = clock.as_ref().map_or(0, |c| c.day());
@@ -77,7 +79,7 @@ pub fn take_damage(
             .source
             .filter(|s| *s != hit.target && hit.kind != DamageKind::Bleed)
             .and_then(|s| bodies.get(s).ok())
-            .map(|(.., b, af)| {
+            .map(|(.., b, af, _)| {
                 (
                     crate::afflictions::scale_of(b, af, "hit_scale"),
                     crate::afflictions::bonus_of(b, af, "drain"),
@@ -99,9 +101,13 @@ pub fn take_damage(
         // What the blow could teach: no more than a heavy blow's worth, and no more than the
         // health it took (a story's "killed outright" is a blow past all health).
         let mut teaches = amount.min(MOST_A_BLOW_TEACHES);
-        if let Ok((mut v, stats, goes_down, guard, mut beyond, afflicted)) =
+        if let Ok((mut v, stats, goes_down, guard, mut beyond, afflicted, mut worn)) =
             bodies.get_mut(hit.target)
         {
+            // Worn wards (Hushlined, Stormward against magic; Featherfall against a fall).
+            if let Some(w) = worn.as_deref() {
+                amount *= w.taken(hit.kind);
+            }
             // The blood's weaknesses (fire on a vampire).
             if let Some(a) = afflicted {
                 amount *= a.taken(hit.kind);
@@ -169,6 +175,31 @@ pub fn take_damage(
                             amount: f64::from(hit.amount),
                         });
                     }
+                }
+                // Second wind (worn work): once a day a killing blow leaves you standing.
+                if let Some(w) = worn.as_deref_mut()
+                    && v.health - amount <= 0.0
+                    && w.has("second_wind")
+                    && w.second_wind_day != Some(today)
+                {
+                    w.second_wind_day = Some(today);
+                    amount = (v.health - 1.0).max(0.0);
+                    enchant_moments.write(crate::enchanting::EnchantMoment {
+                        who: hit.target,
+                        what: "second_wind".into(),
+                        id: "second_wind".into(),
+                        at: hit.point,
+                        to: None,
+                        target: hit.source,
+                    });
+                    stories.write(engine_world::StoryEvent {
+                        kind: "second_wind".into(),
+                        actor: Some(hit.target),
+                        target: hit.source,
+                        item: "second_wind".into(),
+                        place: String::new(),
+                        amount: f64::from(hit.amount),
+                    });
                 }
                 dealt = amount.min(v.health.max(0.0));
                 v.health -= amount;
@@ -488,6 +519,7 @@ pub fn vitals(
         Option<&crate::survival::Needs>,
         Option<&crate::ascension::Beyond>,
         Option<&crate::afflictions::Afflicted>,
+        Option<&crate::enchanting::Worn>,
     )>,
 ) {
     // The maxima follow the level and attributes even while the game is paused (a level
@@ -498,7 +530,7 @@ pub fn vitals(
         Some(c) => c.game_seconds(f64::from(dt)) as f32,
         None => dt * settings.timescale,
     };
-    for (mut v, a, progress, skills, stats, loc, needs, beyond, afflicted) in &mut bodies {
+    for (mut v, a, progress, skills, stats, loc, needs, beyond, afflicted, worn) in &mut bodies {
         let scale = |k: &str| crate::afflictions::scale_of(beyond, afflicted, k);
         // A fever counts the constitution lower.
         let mut a = *a;
@@ -549,7 +581,10 @@ pub fn vitals(
             if v.since_hurt_s > 3.0 {
                 v.poise = (v.poise + 0.5 * v.max_poise * dt).min(v.max_poise);
             }
-            let mana_rate = (0.01 + 0.002 * a.attunement as f32) * scale("mana_regen_scale");
+            // Worn work: Clarity quickens mana's return; every worn enchantment draws on it.
+            let worn_mana = worn.map_or(1.0, |w| w.scale("mana_regen_scale") * (1.0 - w.draw));
+            let mana_rate =
+                (0.01 + 0.002 * a.attunement as f32) * scale("mana_regen_scale") * worn_mana;
             v.mana = (v.mana + mana_rate * v.max_mana * dt).min(v.max_mana);
             if !v.down && v.since_hurt_s > 10.0 {
                 let rate = 0.004 * (1.0 + a.endurance as f32 / 10.0) * scale("regen_scale");
@@ -596,14 +631,28 @@ pub fn equipment(
         Option<&crate::keepsakes::Honed>,
         Option<&crate::horses::CarryExtra>,
         Option<&crate::ascension::Beyond>,
+        Option<&mut crate::enchanting::Worn>,
     )>,
     clock: Option<Res<engine_world::GameClock>>,
 ) {
     let no_skills = Skills::default();
     let no_attributes = Attributes::default();
     let now = clock.as_ref().map(|c| c.total_hours());
-    for (e, mut bag, skills, attrs, progress, loadout, combat, look, stats, honed, extra, beyond) in
-        &mut bodies
+    for (
+        e,
+        mut bag,
+        skills,
+        attrs,
+        progress,
+        loadout,
+        combat,
+        look,
+        stats,
+        honed,
+        extra,
+        beyond,
+        worn,
+    ) in &mut bodies
     {
         let skills = skills.unwrap_or(&no_skills);
         let a = attrs.unwrap_or(&no_attributes);
@@ -621,6 +670,24 @@ pub fn equipment(
         if let Some(kg) = beyond.map(|b| b.bonus("carry_kg")).filter(|kg| *kg != 0.0) {
             new_stats.carry_limit_kg = (new_stats.carry_limit_kg + kg).max(0.0);
             new_stats.overloaded = new_stats.carried_kg > new_stats.carry_limit_kg;
+        }
+        // Enchanted work worn and tools carried (crate::enchanting).
+        let has_work = bag.stacks.iter().any(|s| s.enchant.is_some());
+        match (worn, has_work) {
+            (Some(mut w), _) => {
+                let mut new_worn = crate::enchanting::worn_of(&bag, &records, Some(skills));
+                new_worn.second_wind_day = w.second_wind_day;
+                new_worn.apply(&mut new_stats);
+                if *w != new_worn {
+                    *w = new_worn;
+                }
+            }
+            (None, true) => {
+                let new_worn = crate::enchanting::worn_of(&bag, &records, Some(skills));
+                new_worn.apply(&mut new_stats);
+                commands.entity(e).insert(new_worn);
+            }
+            (None, false) => {}
         }
         match stats {
             Some(mut s) => {

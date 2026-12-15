@@ -4273,6 +4273,28 @@
    "stack": 1
   },
   {
+   "id": "blank_scroll",
+   "name": "Blank scroll",
+   "category": "misc",
+   "type": "Misc",
+   "weight_kg": 0.05,
+   "value_chits": 6,
+   "rarity": "Common",
+   "stack": 20,
+   "effect": "Pale vellum sized for one binding: a spell written into it is read once"
+  },
+  {
+   "id": "glow_cloth",
+   "name": "Glow-cloth",
+   "category": "material",
+   "type": "Material",
+   "weight_kg": 0.2,
+   "value_chits": 40,
+   "rarity": "Common",
+   "stack": 10,
+   "effect": "Cloth woven with glow: wrapped round enchanted work in the sun, it fills its charge again, slowly"
+  },
+  {
    "id": "chit",
    "name": "Chit",
    "category": "money",
