@@ -2848,6 +2848,8 @@ pub fn seat(world: &mut World) {
                     e.insert(r);
                 }
             }
+            let (mut points, mut tris) = (rock.points, rock.tris);
+            land_to_npcs(&mut points, &mut tris);
             world.spawn((
                 Name::new(format!("{} rock collider", s.id)),
                 Transform::from_translation(at).with_rotation(rot),
@@ -2855,8 +2857,8 @@ pub fn seat(world: &mut World) {
                 RigidBody::fixed(),
                 Collider {
                     shape: ColliderShape::TriMesh {
-                        vertices: rock.points.into(),
-                        indices: rock.tris.into(),
+                        vertices: points.into(),
+                        indices: tris.into(),
                     },
                     ..Default::default()
                 },
@@ -2956,45 +2958,156 @@ pub struct CaveFloors(pub std::sync::Arc<Vec<Floor>>);
 /// The rock in the default surface table (footsteps on stone).
 const ROCK_SURFACE: engine::world::SurfaceId = engine::world::SurfaceId(1);
 
+/// How deep under a mesh [`land_to_npcs`] puts its speck, m.
+const NPC_LAND_DEPTH: f32 = 54.0;
+
+/// Makes a static mesh land to NPC AI rather than a block. NPC AI makes one solid box of a
+/// small static mesh (under 25 m half its size; `engine_npc`'s world model) and pushes anyone
+/// inside it out at once, so a hollow mesh (a cave's rock, a barrow's mound over its rooms)
+/// throws out everyone in it. A speck of a triangle deep under the mesh makes it tall enough to
+/// be left to [`engine::world::Ground`], which knows the hollows' floors ([`CaveFloors`]) and
+/// the mounds' turf ([`GroundHills`]); nobody ever reaches the speck.
+pub fn land_to_npcs(points: &mut Vec<Vec3>, tris: &mut Vec<[u32; 3]>) {
+    if points.is_empty() {
+        return;
+    }
+    let mid = points.iter().fold(Vec3::ZERO, |a, p| a + *p) / points.len() as f32;
+    let low = points.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+    let y = low - NPC_LAND_DEPTH;
+    let n = points.len() as u32;
+    points.extend([
+        Vec3::new(mid.x, y, mid.z),
+        Vec3::new(mid.x + 0.1, y, mid.z),
+        Vec3::new(mid.x, y, mid.z + 0.1),
+    ]);
+    // Facing up, as every other triangle.
+    tris.push([n, n + 2, n + 1]);
+}
+
+/// A rise of turf on the land (a barrow's mound) in the world's ground, so NPC AI's bodies walk
+/// over it as the player does rather than through it: its height over a point in its frame.
+#[derive(Clone)]
+pub struct Hill {
+    pub id: &'static str,
+    /// Its frame (not turned): where its foot is, at the land's height there.
+    pub at: DVec3,
+    /// How far from `at` (x, z) it reaches, m.
+    pub reach: f64,
+    /// Its height in the frame at (x, z): none off it, nor over rooms hollowed under it (a body
+    /// in them stands on their stone, which NPC AI sees).
+    pub height: fn(f32, f32) -> Option<f32>,
+}
+
+impl Hill {
+    fn local(&self, p: DVec3) -> Option<(f32, f32)> {
+        let (dx, dz) = (p.x - self.at.x, p.z - self.at.z);
+        (dx * dx + dz * dz <= self.reach * self.reach).then_some((dx as f32, dz as f32))
+    }
+
+    /// Its turf under `p` (world height) when that is at or below `p`.
+    pub fn under(&self, p: DVec3) -> Option<f64> {
+        let (x, z) = self.local(p)?;
+        let y = self.at.y + f64::from((self.height)(x, z)?);
+        (y <= p.y + 0.01).then_some(y)
+    }
+
+    /// Its turf's normal at `p` (up where it has no slope to measure).
+    fn normal(&self, p: DVec3) -> Vec3 {
+        let Some((x, z)) = self.local(p) else {
+            return Vec3::Y;
+        };
+        let d = 0.25;
+        let h = |x: f32, z: f32| (self.height)(x, z);
+        match (h(x - d, z), h(x + d, z), h(x, z - d), h(x, z + d)) {
+            (Some(w), Some(e), Some(s), Some(n)) => {
+                Vec3::new((w - e) / (2.0 * d), 1.0, (s - n) / (2.0 * d))
+                    .try_normalize()
+                    .unwrap_or(Vec3::Y)
+            }
+            _ => Vec3::Y,
+        }
+    }
+}
+
+/// The mounds on the land the world's ground knows (set by the barrow when it is seated).
+#[derive(Resource, Clone, Default)]
+pub struct GroundHills(pub std::sync::Arc<Vec<Hill>>);
+
 /// The ground the rest of the world asks about, with the caves' floors in it: a point in a
 /// cave's hollow stands on its rock floor (NPC AI's bodies and footsteps follow
 /// [`engine::world::Ground`], and leave big meshes like the caves' rock to it), anywhere else
 /// on the land as before.
+/// The mounds' turf ([`GroundHills`]) is in it too: a body walks over a barrow, not through it.
 struct CaveGround {
     inner: std::sync::Arc<dyn engine::world::GroundQuery>,
     floors: std::sync::Arc<Vec<Floor>>,
+    hills: std::sync::Arc<Vec<Hill>>,
+}
+
+impl CaveGround {
+    /// The highest mound's turf at or below `p` (with the mound).
+    fn hill(&self, p: DVec3) -> Option<(f64, &Hill)> {
+        self.hills
+            .iter()
+            .filter_map(|h| h.under(p).map(|y| (y, h)))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+    }
 }
 
 impl engine::world::GroundQuery for CaveGround {
     fn sample(&self, p: DVec3) -> Option<engine::world::GroundSample> {
-        match self.floors.iter().find_map(|f| f.under(p)) {
-            Some(height) => Some(engine::world::GroundSample {
+        if let Some(height) = self.floors.iter().find_map(|f| f.under(p)) {
+            return Some(engine::world::GroundSample {
                 height,
                 normal: Vec3::Y,
                 surface: ROCK_SURFACE,
-            }),
-            None => self.inner.sample(p),
+            });
+        }
+        let land = self.inner.sample(p);
+        match (self.hill(p), land) {
+            (Some((y, h)), land) if land.is_none_or(|l| y > l.height) => {
+                Some(engine::world::GroundSample {
+                    height: y,
+                    normal: h.normal(p),
+                    surface: land.map_or(engine::world::SurfaceId::DEFAULT, |l| l.surface),
+                })
+            }
+            (_, land) => land,
         }
     }
 
     fn height(&self, p: DVec3) -> Option<f64> {
-        self.floors
-            .iter()
-            .find_map(|f| f.under(p))
-            .or_else(|| self.inner.height(p))
+        if let Some(y) = self.floors.iter().find_map(|f| f.under(p)) {
+            return Some(y);
+        }
+        let land = self.inner.height(p);
+        match (self.hill(p), land) {
+            (Some((y, _)), land) if land.is_none_or(|l| y > l) => Some(y),
+            (_, land) => land,
+        }
     }
 }
 
-/// The ground this module put in: (the ground it wrapped, the caves it knew).
+/// The ground this module put in: (the ground it wrapped, the caves and mounds it knew).
 #[derive(Resource, Clone)]
 struct CaveGroundOn(std::sync::Arc<dyn engine::world::GroundQuery>, usize);
 
-/// Keeps the caves' floors in the world's ground: wraps whatever ground the terrain put in
-/// once the caves are seated, and again whenever it puts in a new one (`Update`).
+/// Keeps the caves' floors and the mounds' turf in the world's ground: wraps whatever ground
+/// the terrain put in once a cave or a mound is seated, and again whenever it puts in a new one
+/// (`Update`).
 pub fn ground_knows_caves(world: &mut World) {
-    let Some(floors) = world.get_resource::<CaveFloors>().map(|f| f.0.clone()) else {
+    let floors = world
+        .get_resource::<CaveFloors>()
+        .map(|f| f.0.clone())
+        .unwrap_or_default();
+    let hills = world
+        .get_resource::<GroundHills>()
+        .map(|h| h.0.clone())
+        .unwrap_or_default();
+    let known = floors.len() + hills.len();
+    if known == 0 {
         return;
-    };
+    }
     let Some(now) = world
         .get_resource::<engine::world::Ground>()
         .map(|g| g.0.clone())
@@ -3003,7 +3116,7 @@ pub fn ground_knows_caves(world: &mut World) {
     };
     if world
         .get_resource::<CaveGroundOn>()
-        .is_some_and(|on| std::sync::Arc::ptr_eq(&on.0, &now) && on.1 == floors.len())
+        .is_some_and(|on| std::sync::Arc::ptr_eq(&on.0, &now) && on.1 == known)
     {
         return;
     }
@@ -3017,10 +3130,11 @@ pub fn ground_knows_caves(world: &mut World) {
     world.insert_resource(CaveLand(inner.clone()));
     let wrapped: std::sync::Arc<dyn engine::world::GroundQuery> = std::sync::Arc::new(CaveGround {
         inner,
-        floors: floors.clone(),
+        floors,
+        hills,
     });
     world.insert_resource(engine::world::Ground(wrapped.clone()));
-    world.insert_resource(CaveGroundOn(wrapped, floors.len()));
+    world.insert_resource(CaveGroundOn(wrapped, known));
 }
 
 /// The land under the caves' ground (what the terrain put in).
@@ -3453,6 +3567,7 @@ mod tests {
         let ground = CaveGround {
             inner: std::sync::Arc::new(Land),
             floors: std::sync::Arc::new(vec![floor.clone()]),
+            hills: Default::default(),
         };
         for id in ["bonepit", "bed", "throat"] {
             let c = cave.chamber(id).unwrap();

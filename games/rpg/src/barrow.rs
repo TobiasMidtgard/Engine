@@ -304,8 +304,22 @@ pub fn seat(world: &mut World) {
     }
     world.insert_resource(BarrowSeat(h));
     let at = DVec3::new(o.x, h, o.z);
-    let (mesh, points, tris) = mound();
+    let (mesh, mut points, mut tris) = mound();
+    // Land to NPC AI, not a block (the dead in its rooms would be thrown out of it), and its
+    // turf in the world's ground for their feet outside.
+    crate::cave::land_to_npcs(&mut points, &mut tris);
     spawn_surface(world, "barrow mound", at, mesh, points, tris, turf());
+    let mut hills: Vec<crate::cave::Hill> = world
+        .get_resource::<crate::cave::GroundHills>()
+        .map(|g| g.0.iter().filter(|h| h.id != ID).cloned().collect())
+        .unwrap_or_default();
+    hills.push(crate::cave::Hill {
+        id: ID,
+        at,
+        reach: f64::from(-MOUND_S) + 2.0,
+        height: turf_over,
+    });
+    world.insert_resource(crate::cave::GroundHills(std::sync::Arc::new(hills)));
     spawn_drawn(world, "barrow facade", at, facade(), drystone());
     for (i, (c, r, height)) in ROBBED.into_iter().enumerate() {
         // Each on its own ground (the lowest under it, its skirt reaching down).
@@ -433,6 +447,22 @@ pub fn mound_height(x: f32, z: f32) -> f32 {
     } else {
         h * (1.0 - u * u).powf(0.75)
     }
+}
+
+/// The mound's turf for the world's ground (frame): none off it, nor over its rooms and
+/// their walls, where a body stands on their stone (and NPC AI's paths find their floors).
+fn turf_over(x: f32, z: f32) -> Option<f32> {
+    let h = mound_height(x, z);
+    (h > 0.0 && !over_rooms(f64::from(x), f64::from(z))).then_some(h)
+}
+
+/// Whether a frame point (x, z) is over the rooms in the mound, their walls and a margin.
+fn over_rooms(x: f64, z: f64) -> bool {
+    let m = 1.2;
+    (x.abs() < HALL_X + 0.9 + m && (HALL_S - m..f64::from(FACADE_Z) + 0.5).contains(&z))
+        || (x.abs() < REST_X + m && (REST_S - m..REST_N + m).contains(&z))
+        || x.hypot(z - CROWN_Z) < CROWN_R + m
+        || ((BACK_X - m..-CROWN_R + 0.5).contains(&x) && (z - CROWN_Z).abs() < 1.2 + m)
 }
 
 /// A surface from a grid of points (`rows` by `cols`, row after row), the cells whose middle
@@ -2391,6 +2421,54 @@ mod tests {
         }
         // The forecourt and the place the quests name stand at the north end.
         assert!(mound_height(0.0, 21.0) < 0.0 && mound_height(0.0, 10.0) > 5.0);
+    }
+
+    #[test]
+    fn the_dead_stay_in_their_rooms_and_the_mound_is_land_to_npc_ai() {
+        let mut app = app_with(true);
+        // The mound's mesh is tall enough to be left to the ground (NPC AI boxes smaller ones).
+        let mut q = app.world.query::<(&Name, &Collider)>();
+        let (_, mound) = q
+            .iter(&app.world)
+            .find(|(n, _)| n.as_str() == "barrow mound")
+            .expect("seated");
+        let ColliderShape::TriMesh { vertices, .. } = &mound.shape else {
+            panic!("a mesh");
+        };
+        let (lo, hi) = vertices.iter().fold(
+            (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
+            |(lo, hi), v| (lo.min(*v), hi.max(*v)),
+        );
+        assert!(((hi - lo) * 0.5).max_element() > 26.0, "{lo} {hi}");
+        // Its turf is in the ground over its flanks, not over its rooms.
+        let hills = app.world.resource::<crate::cave::GroundHills>().0.clone();
+        let hill = hills.iter().find(|h| h.id == ID).expect("the mound");
+        let o = origin(&app.world);
+        let flank = hill.under(o + DVec3::new(-7.0, 50.0, 8.0)).expect("turf");
+        assert!((flank - o.y - f64::from(mound_height(-7.0, 8.0))).abs() < 0.01);
+        assert_eq!(hill.under(o + DVec3::new(0.0, 50.0, 9.0)), None, "the hall");
+        assert_eq!(hill.under(o + DVec3::new(-7.0, 1.0, 8.0)), None, "under it");
+        // Woken, the hall's soldiers and the king stay inside.
+        hero_to(&mut app, [0.0, 0.06, 17.5]);
+        app.update_n(4);
+        hero_to(&mut app, [0.0, 0.06, 9.0]);
+        app.update_n(4);
+        assert!(state(&mut app.world).unwrap().1.risen, "risen");
+        app.update_n(60);
+        let mut q = app
+            .world
+            .query_filtered::<(&Name, &Transform), With<BarrowDead>>();
+        let dead: Vec<(String, DVec3)> = q
+            .iter(&app.world)
+            .map(|(n, t)| (n.as_str().to_string(), t.translation - o))
+            .collect();
+        assert!(dead.len() >= 7, "{dead:?}");
+        for (name, l) in &dead {
+            assert!(
+                l.x.abs() < 6.0 && (-20.0..19.5).contains(&l.z) && l.y.abs() < 3.0,
+                "{name} at {l:?}"
+            );
+        }
     }
 
     #[test]
