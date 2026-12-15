@@ -6707,3 +6707,57 @@ fn a_body_knocked_down_is_heard_going_landing_and_getting_up_and_a_dead_one_is_n
         "the dead one is the aftermath's: {heard:?}"
     );
 }
+
+#[test]
+fn a_fighter_grunts_into_a_heavy_swing_and_cries_out_when_hurt_and_a_wolf_does_not() {
+    use engine_world::{Appearance, AttackPhase, AttackWindow, DamageEvent, DamageKind};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let man = app
+        .world
+        .spawn((
+            Appearance::default(),
+            AttackWindow::default(),
+            Transform::from_xyz(1.0, 0.0, -3.0),
+        ))
+        .id();
+    let wolf = app.world.spawn(Transform::from_xyz(-1.0, 0.0, -3.0)).id();
+    app.update();
+    let mut heard: Vec<String> = Vec::new();
+    for frame in 0..60 {
+        let phase = match frame {
+            5 => Some(Some(AttackPhase::Windup)),
+            15 => Some(Some(AttackPhase::Active)),
+            20 => Some(Some(AttackPhase::Recovery)),
+            30 => Some(None),
+            _ => None,
+        };
+        if let Some(phase) = phase {
+            let mut w = app.world.get_mut::<AttackWindow>(man).unwrap();
+            w.phase = phase;
+            w.name = "attack_heavy".into();
+        }
+        if frame == 40 {
+            for (target, x) in [(man, 1.0), (wolf, -1.0)] {
+                app.world.write_message(DamageEvent {
+                    target,
+                    amount: 30.0,
+                    kind: DamageKind::Slash,
+                    point: engine_core::math::DVec3::new(x, 1.2, -3.0),
+                    impulse: engine_core::math::Vec3::ZERO,
+                    source: None,
+                });
+            }
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("fight."))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(heard, ["fight.effort_heavy", "fight.cry"], "{heard:?}");
+}

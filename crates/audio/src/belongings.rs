@@ -293,6 +293,7 @@ fn all_files() -> impl Iterator<Item = &'static TakeFile> {
     takes()
         .iter()
         .chain(crate::crafting::takes().iter())
+        .chain(crate::fight_voices::takes().iter())
         .chain(crate::work::takes().iter())
         .chain(crate::play::takes().iter())
         .chain(crate::laundry::takes().iter())

@@ -40,6 +40,7 @@ pub mod enchant;
 pub mod farming;
 pub mod farmyard;
 pub mod ferry;
+pub mod fight_voices;
 mod fires;
 pub mod floored;
 pub mod fog;
@@ -239,6 +240,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<soaked::Soakings>()
             .init_resource::<brews::Brewing>()
             .init_resource::<floored::Floorings>()
+            .init_resource::<fight_voices::FightVoices>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -434,6 +436,7 @@ impl Plugin for AudioPlugin {
                         soaked::soaked_sounds,
                         brews::brew_sounds,
                         floored::floored_sounds,
+                        fight_voices::fight_voices,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -805,6 +808,9 @@ pub struct AudioSettings {
     /// Bodies knocked down (their ragdoll going limp): the fall, the landing and getting up
     /// (`floored.rs`).
     pub floored: bool,
+    /// Fighters' voices: grunts as they swing, cries when hurt, a last cry when killed
+    /// (`fight_voices.rs`).
+    pub fight_voices: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -933,6 +939,7 @@ impl Default for AudioSettings {
             soaked: true,
             brews: true,
             floored: true,
+            fight_voices: true,
             pours: true,
             shots: true,
             combat: true,

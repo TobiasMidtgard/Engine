@@ -7285,3 +7285,172 @@ license = "CC-BY-4.0"
 source = "https://freesound.org/people/Marth8880/sounds/380375/"
 author = "Marth8880"
 
+
+# Fight voices (pain_m): A man's painful grunts, several takes.
+[[file]]
+path = "audio/foley/fight/kodack_pain_m_256603.ogg"
+url = "https://cdn.freesound.org/previews/256/256603_2276808-hq.ogg"
+sha256 = "b211930e054f4096f7e05bab76b0f0af78d6255eef04641a8165f39d524c3a38"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kodack/sounds/256603/"
+author = "Kodack"
+# Fight voices (pain_m): A man hit, beaten and falling in a fight, several takes.
+[[file]]
+path = "audio/foley/fight/rockittt_pain_m_442288.ogg"
+url = "https://cdn.freesound.org/previews/442/442288_4774366-hq.ogg"
+sha256 = "00b0296a9a08fbcd4c621a602dd0f7b19c478026e8fc5309b61cd9c36a911ee3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/rockittt/sounds/442288/"
+author = "rockittt"
+# Fight voices (pain_m): A man's short pain grunt.
+[[file]]
+path = "audio/foley/fight/mrfossy_pain_m_547203.ogg"
+url = "https://cdn.freesound.org/previews/547/547203_129727-hq.ogg"
+sha256 = "76d97e300009d9cab4a5c6ce17990b2eff57bfae142eeb31fb0a74381d358a7d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/MrFossy/sounds/547203/"
+author = "MrFossy"
+# Fight voices (pain_m): A man's hurt grunt.
+[[file]]
+path = "audio/foley/fight/micahlg_pain_m_413176.ogg"
+url = "https://cdn.freesound.org/previews/413/413176_8090574-hq.ogg"
+sha256 = "f6ca2e8b04c4a4ffd014d35f78079a947c3bb96ab52d0167b438668b8610fdc3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/micahlg/sounds/413176/"
+author = "micahlg"
+# Fight voices (pain_m): A man's dry 'agh' when hurt.
+[[file]]
+path = "audio/foley/fight/sadiquecat_pain_m_800978.ogg"
+url = "https://cdn.freesound.org/previews/800/800978_5287430-hq.ogg"
+sha256 = "464de2a877584a8237c5fae12668576d0b770beb58db31cbe357479530d7d140"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sadiquecat/sounds/800978/"
+author = "Sadiquecat"
+# Fight voices (pain_m): A man's dry 'oof' when hurt.
+[[file]]
+path = "audio/foley/fight/sadiquecat_pain_m_800984.ogg"
+url = "https://cdn.freesound.org/previews/800/800984_5287430-hq.ogg"
+sha256 = "c62f15451c20327e5b9e73e809bbaddf6510a9928d507d9c19398d241f29e8c3"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Sadiquecat/sounds/800984/"
+author = "Sadiquecat"
+# Fight voices (pain_m): A man punched, a short grunt.
+[[file]]
+path = "audio/foley/fight/christopherderp_pain_m_342229.ogg"
+url = "https://cdn.freesound.org/previews/342/342229_3908740-hq.ogg"
+sha256 = "83d4ce2cc4ae80f2e14c338d9364fb44592025068c6c819f3b27172dfa663adf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Christopherderp/sounds/342229/"
+author = "Christopherderp"
+# Fight voices (pain_m): A man's painful grunt.
+[[file]]
+path = "audio/foley/fight/maj061785_pain_m_85553.ogg"
+url = "https://cdn.freesound.org/previews/85/85553_1275441-hq.ogg"
+sha256 = "d572d99cea97fa102483cd17cfbb1df770576a6c402e6349c99137ad5d2f8ee1"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/MAJ061785/sounds/85553/"
+author = "MAJ061785"
+# Fight voices (pain_f): A woman taking damage in a fight, several takes.
+[[file]]
+path = "audio/foley/fight/mvvoiceacting_pain_f_218190.ogg"
+url = "https://cdn.freesound.org/previews/218/218190_3298571-hq.ogg"
+sha256 = "57f941b441487b76e19363d83b8cbd6d709b985543c0ca5bbd1404a8d154f98d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/mvVoiceActing/sounds/218190/"
+author = "mvVoiceActing"
+# Fight voices (pain_f): A woman in pain, no speech.
+[[file]]
+path = "audio/foley/fight/silversatyr_pain_f_333266.ogg"
+url = "https://cdn.freesound.org/previews/333/333266_995865-hq.ogg"
+sha256 = "f6cd21e7e566b282b07026fd72030018785efdd0a8ba29a8e7584ac6f727daff"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/silversatyr/sounds/333266/"
+author = "silversatyr"
+# Fight voices (pain_f): A woman's hurt sound.
+[[file]]
+path = "audio/foley/fight/birdofthenorth_pain_f_577969.ogg"
+url = "https://cdn.freesound.org/previews/577/577969_12923717-hq.ogg"
+sha256 = "143de7929d35fac5291ef4bbbee5365019679b40e7dba1793a56baebdc04e835"
+license = "CC0-1.0"
+source = "https://freesound.org/people/birdOfTheNorth/sounds/577969/"
+author = "birdOfTheNorth"
+# Fight voices (pain_f): A woman's short hurt sound.
+[[file]]
+path = "audio/foley/fight/birdofthenorth_pain_f_577968.ogg"
+url = "https://cdn.freesound.org/previews/577/577968_12923717-hq.ogg"
+sha256 = "1d890e6138a6d467adffd85ac54736604246d4f3808df2a8c8d3c70cd25ac4b8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/birdOfTheNorth/sounds/577968/"
+author = "birdOfTheNorth"
+# Fight voices (pain_f): A woman's short pain cry.
+[[file]]
+path = "audio/foley/fight/guinamun_pain_f_796094.ogg"
+url = "https://cdn.freesound.org/previews/796/796094_15024443-hq.ogg"
+sha256 = "8c43c3e44c221fd5767cf7b3f6da409ba77c53175bfe5fb4282e682dc63d3f6b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Guinamun/sounds/796094/"
+author = "Guinamun"
+# Fight voices (effort_f): A woman's battle cries and fight grunts, many takes.
+[[file]]
+path = "audio/foley/fight/ameangelofsin_effort_f_264982.ogg"
+url = "https://cdn.freesound.org/previews/264/264982_2631614-hq.ogg"
+sha256 = "b03a371cc186d961d7a6b65f4af39b5e1fcc24e0c7525b8f1a62bc2ea742f666"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/AmeAngelofSin/sounds/264982/"
+author = "AmeAngelofSin"
+# Fight voices (effort_f): Fighting grunts and attack yells from a young woman, many takes.
+[[file]]
+path = "audio/foley/fight/aderumoro_effort_f_213295.ogg"
+url = "https://cdn.freesound.org/previews/213/213295_1118942-hq.ogg"
+sha256 = "528e544d803313d6ed74bf351a9e40bc69c77d6566984355a41d2978a75aa9ca"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/AderuMoro/sounds/213295/"
+author = "AderuMoro"
+# Fight voices (effort_f): A woman warrior giving and taking blows, battle cries.
+[[file]]
+path = "audio/foley/fight/volonda_effort_f_439515.ogg"
+url = "https://cdn.freesound.org/previews/439/439515_8053402-hq.ogg"
+sha256 = "96e6e9b3126eb388482884e3e8bf3d9152a4215323d260a3343860bfb3abe093"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Volonda/sounds/439515/"
+author = "Volonda"
+# Fight voices (effort_heavy): A man's attack cry for a sword swing.
+[[file]]
+path = "audio/foley/fight/fmaudio_effort_heavy_695376.ogg"
+url = "https://cdn.freesound.org/previews/695/695376_7805242-hq.ogg"
+sha256 = "ea7808a84abb54b6f9e8de77684a6cf0d53a8f3ff47edbfb5c553610ff97c995"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/F.M.Audio/sounds/695376/"
+author = "F.M.Audio"
+# Fight voices (effort_heavy): A man's short attack cry.
+[[file]]
+path = "audio/foley/fight/fmaudio_effort_heavy_695377.ogg"
+url = "https://cdn.freesound.org/previews/695/695377_7805242-hq.ogg"
+sha256 = "7744b1e9e07fce815f2c18892804bf7e74bdb7b949f53cd3d47a36e438d25284"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/F.M.Audio/sounds/695377/"
+author = "F.M.Audio"
+# Fight voices (effort_heavy): A man's sword-attack grunt.
+[[file]]
+path = "audio/foley/fight/fmaudio_effort_heavy_695381.ogg"
+url = "https://cdn.freesound.org/previews/695/695381_7805242-hq.ogg"
+sha256 = "bd5cc455c002515934605243b64fe35a9849545b66f931af4d7f4644fa0d75dd"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/F.M.Audio/sounds/695381/"
+author = "F.M.Audio"
+# Fight voices (effort_heavy): A big gruff warrior's shout of 'ha!', dry.
+[[file]]
+path = "audio/foley/fight/welvynzportersamples_effort_heavy_623441.ogg"
+url = "https://cdn.freesound.org/previews/623/623441_13749321-hq.ogg"
+sha256 = "a0dd9d5fdca9c5f403cabcb80773e047383c73344e1deb1d1086133ab7e440de"
+license = "CC0-1.0"
+source = "https://freesound.org/people/WelvynZPorterSamples/sounds/623441/"
+author = "WelvynZPorterSamples"
+# Fight voices (effort_heavy): A man's attacking grunts and growls.
+[[file]]
+path = "audio/foley/fight/nox_sound_effort_heavy_474651.ogg"
+url = "https://cdn.freesound.org/previews/474/474651_9250976-hq.ogg"
+sha256 = "102584811a1da788f84718fd0c00690626eee7b092c25cc7f8366c86ccb8d2fb"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Nox_Sound/sounds/474651/"
+author = "Nox_Sound"

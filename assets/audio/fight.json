@@ -1,0 +1,649 @@
+{
+ "files": [
+  {
+   "species": "pain_m",
+   "calls": [
+    "pain_m"
+   ],
+   "file": "audio/foley/fight/kodack_pain_m_256603.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.24,
+     "end": 0.97,
+     "rms": 0.26781
+    },
+    {
+     "start": 3.6,
+     "end": 4.26,
+     "rms": 0.21822
+    },
+    {
+     "start": 6.94,
+     "end": 7.67,
+     "rms": 0.21812
+    }
+   ]
+  },
+  {
+   "species": "pain_m",
+   "calls": [
+    "pain_m"
+   ],
+   "file": "audio/foley/fight/rockittt_pain_m_442288.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.13,
+     "end": 1.07,
+     "rms": 0.15581
+    },
+    {
+     "start": 1.36,
+     "end": 2.28,
+     "rms": 0.19552
+    },
+    {
+     "start": 2.66,
+     "end": 3.02,
+     "rms": 0.19725
+    },
+    {
+     "start": 3.4,
+     "end": 4.3,
+     "rms": 0.14522
+    },
+    {
+     "start": 4.51,
+     "end": 4.96,
+     "rms": 0.19601
+    },
+    {
+     "start": 5.32,
+     "end": 5.97,
+     "rms": 0.16627
+    },
+    {
+     "start": 6.8,
+     "end": 7.4,
+     "rms": 0.23111
+    }
+   ]
+  },
+  {
+   "species": "pain_m",
+   "calls": [
+    "pain_m"
+   ],
+   "file": "audio/foley/fight/mrfossy_pain_m_547203.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.3,
+     "rms": 0.16632
+    }
+   ]
+  },
+  {
+   "species": "pain_m",
+   "calls": [
+    "pain_m"
+   ],
+   "file": "audio/foley/fight/micahlg_pain_m_413176.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.49,
+     "rms": 0.08851
+    }
+   ]
+  },
+  {
+   "species": "pain_m",
+   "calls": [
+    "pain_m"
+   ],
+   "file": "audio/foley/fight/sadiquecat_pain_m_800978.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.45,
+     "rms": 0.12193
+    }
+   ]
+  },
+  {
+   "species": "pain_m",
+   "calls": [
+    "pain_m"
+   ],
+   "file": "audio/foley/fight/sadiquecat_pain_m_800984.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.5,
+     "rms": 0.15873
+    }
+   ]
+  },
+  {
+   "species": "pain_m",
+   "calls": [
+    "pain_m"
+   ],
+   "file": "audio/foley/fight/christopherderp_pain_m_342229.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.6,
+     "rms": 0.01687
+    }
+   ]
+  },
+  {
+   "species": "pain_m",
+   "calls": [
+    "pain_m"
+   ],
+   "file": "audio/foley/fight/maj061785_pain_m_85553.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.83,
+     "end": 1.47,
+     "rms": 0.05604
+    }
+   ]
+  },
+  {
+   "species": "pain_f",
+   "calls": [
+    "pain_f"
+   ],
+   "file": "audio/foley/fight/mvvoiceacting_pain_f_218190.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.54,
+     "end": 1.11,
+     "rms": 0.00507
+    },
+    {
+     "start": 1.86,
+     "end": 2.81,
+     "rms": 0.00758
+    },
+    {
+     "start": 3.38,
+     "end": 3.95,
+     "rms": 0.02176
+    },
+    {
+     "start": 4.97,
+     "end": 5.78,
+     "rms": 0.01438
+    },
+    {
+     "start": 6.64,
+     "end": 7.06,
+     "rms": 0.02952
+    },
+    {
+     "start": 8.13,
+     "end": 8.77,
+     "rms": 0.0186
+    },
+    {
+     "start": 9.85,
+     "end": 10.27,
+     "rms": 0.02429
+    },
+    {
+     "start": 11.03,
+     "end": 11.89,
+     "rms": 0.01107
+    },
+    {
+     "start": 12.95,
+     "end": 13.31,
+     "rms": 0.02337
+    }
+   ]
+  },
+  {
+   "species": "pain_f",
+   "calls": [
+    "pain_f"
+   ],
+   "file": "audio/foley/fight/silversatyr_pain_f_333266.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.47,
+     "end": 1.42,
+     "rms": 0.08571
+    },
+    {
+     "start": 1.58,
+     "end": 1.93,
+     "rms": 0.07195
+    },
+    {
+     "start": 2.55,
+     "end": 2.96,
+     "rms": 0.11111
+    },
+    {
+     "start": 3.74,
+     "end": 4.16,
+     "rms": 0.0869
+    },
+    {
+     "start": 4.71,
+     "end": 5.02,
+     "rms": 0.10886
+    },
+    {
+     "start": 5.79,
+     "end": 6.36,
+     "rms": 0.05277
+    }
+   ]
+  },
+  {
+   "species": "pain_f",
+   "calls": [
+    "pain_f"
+   ],
+   "file": "audio/foley/fight/birdofthenorth_pain_f_577969.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.5,
+     "rms": 0.04342
+    }
+   ]
+  },
+  {
+   "species": "pain_f",
+   "calls": [
+    "pain_f"
+   ],
+   "file": "audio/foley/fight/birdofthenorth_pain_f_577968.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.03,
+     "end": 0.42,
+     "rms": 0.06122
+    }
+   ]
+  },
+  {
+   "species": "pain_f",
+   "calls": [
+    "pain_f"
+   ],
+   "file": "audio/foley/fight/guinamun_pain_f_796094.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.45,
+     "rms": 0.14768
+    }
+   ]
+  },
+  {
+   "species": "effort_f",
+   "calls": [
+    "effort_f"
+   ],
+   "file": "audio/foley/fight/ameangelofsin_effort_f_264982.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.93,
+     "end": 1.49,
+     "rms": 0.05219
+    },
+    {
+     "start": 2.02,
+     "end": 2.37,
+     "rms": 0.0437
+    },
+    {
+     "start": 7.42,
+     "end": 7.74,
+     "rms": 0.0326
+    },
+    {
+     "start": 8.5,
+     "end": 8.84,
+     "rms": 0.04473
+    },
+    {
+     "start": 15.16,
+     "end": 15.46,
+     "rms": 0.02195
+    },
+    {
+     "start": 16.04,
+     "end": 16.39,
+     "rms": 0.04904
+    },
+    {
+     "start": 17.08,
+     "end": 17.72,
+     "rms": 0.09134
+    },
+    {
+     "start": 26.2,
+     "end": 26.77,
+     "rms": 0.06809
+    },
+    {
+     "start": 29.69,
+     "end": 30.21,
+     "rms": 0.02549
+    },
+    {
+     "start": 30.84,
+     "end": 31.44,
+     "rms": 0.04746
+    },
+    {
+     "start": 35.12,
+     "end": 35.73,
+     "rms": 0.01325
+    },
+    {
+     "start": 37.8,
+     "end": 38.16,
+     "rms": 0.02432
+    },
+    {
+     "start": 40.08,
+     "end": 40.72,
+     "rms": 0.05341
+    },
+    {
+     "start": 41.1,
+     "end": 41.64,
+     "rms": 0.01746
+    },
+    {
+     "start": 42.67,
+     "end": 43.21,
+     "rms": 0.02791
+    },
+    {
+     "start": 46.51,
+     "end": 46.98,
+     "rms": 0.02437
+    }
+   ]
+  },
+  {
+   "species": "effort_f",
+   "calls": [
+    "effort_f"
+   ],
+   "file": "audio/foley/fight/aderumoro_effort_f_213295.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 0.34,
+     "end": 1.05,
+     "rms": 0.17146
+    },
+    {
+     "start": 1.87,
+     "end": 2.34,
+     "rms": 0.1085
+    },
+    {
+     "start": 2.97,
+     "end": 3.62,
+     "rms": 0.15107
+    },
+    {
+     "start": 4.47,
+     "end": 4.86,
+     "rms": 0.07911
+    },
+    {
+     "start": 5.75,
+     "end": 6.17,
+     "rms": 0.05722
+    },
+    {
+     "start": 6.91,
+     "end": 7.5,
+     "rms": 0.15557
+    },
+    {
+     "start": 8.42,
+     "end": 9.1,
+     "rms": 0.20194
+    },
+    {
+     "start": 9.7,
+     "end": 10.09,
+     "rms": 0.04273
+    },
+    {
+     "start": 10.81,
+     "end": 11.4,
+     "rms": 0.20605
+    },
+    {
+     "start": 11.93,
+     "end": 12.53,
+     "rms": 0.11197
+    }
+   ]
+  },
+  {
+   "species": "effort_f",
+   "calls": [
+    "effort_f"
+   ],
+   "file": "audio/foley/fight/volonda_effort_f_439515.ogg",
+   "highpass_hz": 120.0,
+   "cuts": [
+    {
+     "start": 25.77,
+     "end": 26.25,
+     "rms": 0.06882
+    },
+    {
+     "start": 28.77,
+     "end": 29.17,
+     "rms": 0.03177
+    },
+    {
+     "start": 37.38,
+     "end": 37.86,
+     "rms": 0.03942
+    },
+    {
+     "start": 38.93,
+     "end": 39.33,
+     "rms": 0.04439
+    },
+    {
+     "start": 43.05,
+     "end": 43.44,
+     "rms": 0.03129
+    },
+    {
+     "start": 44.62,
+     "end": 45.19,
+     "rms": 0.07044
+    },
+    {
+     "start": 52.04,
+     "end": 52.55,
+     "rms": 0.10379
+    },
+    {
+     "start": 63.92,
+     "end": 64.4,
+     "rms": 0.0986
+    },
+    {
+     "start": 65.53,
+     "end": 66.09,
+     "rms": 0.08692
+    },
+    {
+     "start": 67.14,
+     "end": 67.54,
+     "rms": 0.05247
+    },
+    {
+     "start": 68.43,
+     "end": 68.9,
+     "rms": 0.04809
+    },
+    {
+     "start": 69.95,
+     "end": 70.48,
+     "rms": 0.08149
+    },
+    {
+     "start": 71.01,
+     "end": 71.56,
+     "rms": 0.12027
+    },
+    {
+     "start": 97.63,
+     "end": 98.04,
+     "rms": 0.05084
+    },
+    {
+     "start": 98.43,
+     "end": 98.95,
+     "rms": 0.06678
+    },
+    {
+     "start": 99.22,
+     "end": 99.77,
+     "rms": 0.09367
+    },
+    {
+     "start": 99.97,
+     "end": 100.5,
+     "rms": 0.10971
+    },
+    {
+     "start": 100.73,
+     "end": 101.2,
+     "rms": 0.1556
+    }
+   ]
+  },
+  {
+   "species": "effort_heavy",
+   "calls": [
+    "effort_heavy"
+   ],
+   "file": "audio/foley/fight/fmaudio_effort_heavy_695376.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.96,
+     "rms": 0.08999
+    }
+   ]
+  },
+  {
+   "species": "effort_heavy",
+   "calls": [
+    "effort_heavy"
+   ],
+   "file": "audio/foley/fight/fmaudio_effort_heavy_695377.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.53,
+     "rms": 0.14728
+    }
+   ]
+  },
+  {
+   "species": "effort_heavy",
+   "calls": [
+    "effort_heavy"
+   ],
+   "file": "audio/foley/fight/fmaudio_effort_heavy_695381.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.98,
+     "rms": 0.0613
+    }
+   ]
+  },
+  {
+   "species": "effort_heavy",
+   "calls": [
+    "effort_heavy"
+   ],
+   "file": "audio/foley/fight/welvynzportersamples_effort_heavy_623441.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.1,
+     "end": 0.67,
+     "rms": 0.08524
+    }
+   ]
+  },
+  {
+   "species": "effort_heavy",
+   "calls": [
+    "effort_heavy"
+   ],
+   "file": "audio/foley/fight/nox_sound_effort_heavy_474651.ogg",
+   "highpass_hz": 90.0,
+   "cuts": [
+    {
+     "start": 0.09,
+     "end": 0.68,
+     "rms": 0.12286
+    },
+    {
+     "start": 1.28,
+     "end": 1.77,
+     "rms": 0.09957
+    },
+    {
+     "start": 2.38,
+     "end": 2.79,
+     "rms": 0.06756
+    },
+    {
+     "start": 3.45,
+     "end": 4.21,
+     "rms": 0.1327
+    },
+    {
+     "start": 4.61,
+     "end": 5.22,
+     "rms": 0.1767
+    }
+   ]
+  }
+ ]
+}
