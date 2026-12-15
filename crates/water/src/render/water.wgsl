@@ -1066,7 +1066,7 @@ fn windrow_field(a: f32, b: f32) -> f32 {
     // hundred or two, so from the air they don't run ruler-straight.)
     let wob = (value_noise2(vec2<f32>(b * 0.03, a * 0.04)) - 0.5) * 14.0
         + (value_noise2(vec2<f32>(b * 0.007 + 3.1, a * 0.01)) - 0.5) * 30.0;
-    return value_noise2(vec2<f32>(b * 0.025, (a + wob) * 0.12));
+    return value_noise2(vec2<f32>(b * 0.012, (a + wob) * 0.12));
 }
 // The step (m) its slope is taken over.
 const WINDROW_STEP_M: f32 = 0.25;
