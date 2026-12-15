@@ -423,7 +423,7 @@ fn clink(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, n: usize, amp: 
 }
 
 /// Wicker creaking as it is handled, then a light knock.
-fn wicker(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
+pub(crate) fn wicker(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
     if !rec.take(f, "wicker", at - 0.2, 0.04 * amp, 0.6) {
         let fs = f.fs;
         let rate = rng.range(120.0, 200.0);

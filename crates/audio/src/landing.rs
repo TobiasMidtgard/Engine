@@ -8,12 +8,16 @@
 //!   (the shop fronts' own sounds, `shops.rs`).
 //! * **Sold out** (story `fish_sold`): the board lifted off its trestles and knocked down
 //!   flat to carry.
+//! * **The net hung** (story `net_hung`, the fisher): the wet net heaved over the rack's pole,
+//!   the pole knocking in its forks and creaking, the wooden floats clacking, then the water
+//!   dripping out of it. Mending it there under its `mend` param is the net maker's work
+//!   (`trades.rs`).
 //! * **The guts** (trigger `toss_scrap` from someone gutting at the board, param `chop`):
 //!   thrown aside, landing with a wet slap on the stones a step to the side.
 //!
 //! The cries over the board are the hawkers' (`hawkers.rs`), the gutting knife the work's
-//! (`work.rs`), the net hung on the rack the laundry's (`laundry.rs`) and its mending the
-//! trades' (`trades.rs`).
+//! (`work.rs`), the net's flop over the rack the laundry's hang (`laundry.rs`), and the
+//! buyers' baskets the hauling's (`haul.rs`).
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
@@ -21,8 +25,8 @@ use engine_world::StoryEvent;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 
 use crate::belongings::Rec;
-use crate::dsp::Noise;
-use crate::foley::Foley;
+use crate::dsp::{Biquad, Noise};
+use crate::foley::{Foley, modes};
 use crate::recordings::Recordings;
 use crate::shops::{Front, Goods, shop_sound};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
@@ -42,6 +46,7 @@ pub enum Landing {
     Sold,
     SoldOut,
     Guts,
+    NetHung,
 }
 
 impl Landing {
@@ -51,12 +56,14 @@ impl Landing {
             Landing::Sold => "landing.sold",
             Landing::SoldOut => "landing.sold_out",
             Landing::Guts => "landing.guts",
+            Landing::NetHung => "landing.net_hung",
         }
     }
 
     fn gain_db(self) -> f32 {
         match self {
             Landing::Guts => -1.0,
+            Landing::NetHung => 3.0,
             _ => 0.0,
         }
     }
@@ -114,6 +121,61 @@ pub(crate) fn landing_sound(
             f.last(1.8);
             vec![(f, 0.0)]
         }
+        Landing::NetHung => {
+            let mut rng = Noise::new(seed | 1);
+            let mut f = Foley::new(fs, Noise::new(seed ^ 0x4e45_5448));
+            // The wet net heaved over the rack's pole: the pole knocks in its forks and
+            // creaks under the weight, the wooden floats clack against it and each other.
+            let pole = |f: &mut Foley, at: f32, force: f32, rng: &mut Noise| {
+                let hz = rng.range(150.0, 210.0);
+                f.strike(
+                    at,
+                    0.003,
+                    force,
+                    modes(
+                        fs,
+                        hz,
+                        &[(1.0, 0.09, 1.0), (2.4, 0.05, 0.45), (4.1, 0.025, 0.2)],
+                    ),
+                );
+            };
+            pole(&mut f, 0.05, 0.16, &mut rng);
+            pole(&mut f, 0.5, 0.08, &mut rng);
+            let rate = rng.range(35.0, 60.0);
+            f.squeal(
+                0.12,
+                (0.45 * rate) as u32,
+                rate,
+                0.05,
+                modes(
+                    fs,
+                    rng.range(420.0, 640.0),
+                    &[(1.0, 0.04, 1.0), (2.2, 0.025, 0.5), (3.9, 0.015, 0.25)],
+                ),
+            );
+            let mut at = 0.08;
+            for _ in 0..rng.range(7.0, 11.0) as usize {
+                at += rng.range(0.04, 0.16);
+                let hz = rng.range(650.0, 1_150.0);
+                f.strike(
+                    at,
+                    0.0015,
+                    rng.range(0.03, 0.08),
+                    modes(fs, hz, &[(1.0, 0.025, 1.0), (2.6, 0.012, 0.35)]),
+                );
+            }
+            // The mesh settling with a wet slap.
+            let b = f.burst(0.3, 0.16, Biquad::bandpass(fs, 1_100.0, 0.7), 0.05, 0.05);
+            b.grains = 0.6;
+            f.last(at + 0.4);
+            let mut parts = vec![(f, 0.0)];
+            // Then the water running out of it, a few drops at a time.
+            for k in 0..4u64 {
+                let d = crate::soaked::drip_sound(fs, seed ^ (k << 24), 0.4, recordings, wait);
+                parts.push((d, 0.9 + k as f32 * 0.7));
+            }
+            parts
+        }
         Landing::Guts => {
             let mut rng = Noise::new(seed | 1);
             let mut f = Foley::new(fs, Noise::new(seed ^ 0x4755_5453));
@@ -161,6 +223,7 @@ pub(crate) fn landing_sounds(
             "catch_landed" if s.amount > 0.0 => Landing::LaidOut,
             "fish_sale" => Landing::Sold,
             "fish_sold" => Landing::SoldOut,
+            "net_hung" => Landing::NetHung,
             _ => continue,
         };
         let Some(who) = s.actor else {
@@ -241,6 +304,7 @@ mod tests {
             Landing::Sold,
             Landing::SoldOut,
             Landing::Guts,
+            Landing::NetHung,
         ] {
             for seed in [3, 8, 21] {
                 for (mut f, _) in landing_sound(FS, what, seed, &mut rec, false) {

@@ -11,6 +11,9 @@
 //! * **Setting down** (trigger `set_down_load`): the crate grounded with a wooden thump and a
 //!   rattle inside, the sack dropped with a heavy soft thud and a hiss of grain, the keg set
 //!   down with a hollow knock and a slosh.
+//! * **A basket on the arm** (param `basket`: shoppers, washers, buyers home from the fish
+//!   board): its handle creaks with every other step and what is in it knocks now and then,
+//!   heard close by only and after the haulers.
 //!
 //! As the quays of a river port before cranes: barges unloaded on backs and shoulders.
 
@@ -32,6 +35,10 @@ use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 pub const HAUL_M: f64 = 25.0;
 /// At most this many carriers' steps heard at once (the nearest).
 pub const MOST_CARRIERS: usize = 4;
+/// A basket's creak is heard within this, m.
+pub const BASKET_M: f64 = 12.0;
+/// A basket carrier counts as this much farther than a hauler when choosing whom to hear, m.
+const BASKET_BEHIND_M: f64 = 8.0;
 /// A step heard every this far walked, m, when no footfalls come for the carrier (every
 /// other stride).
 const STRIDE_M: f64 = 1.5;
@@ -65,13 +72,16 @@ pub enum Load {
     Crate,
     Sack,
     Barrel,
+    /// A shopping or laundry basket on the arm (NPC AI's `basket` param: the market's
+    /// shoppers, washers with their washing, buyers going home from the fish board).
+    Basket,
 }
 
 impl Load {
     /// The load someone holds, from NPC AI's hauling params.
     pub fn of(p: &AnimationParams) -> Option<Self> {
         if p.get("carry_load") <= 0.5 {
-            return None;
+            return (p.get("basket") > 0.5).then_some(Self::Basket);
         }
         if p.get("carry_sack") > 0.5 {
             Some(Self::Sack)
@@ -112,6 +122,26 @@ fn creak(f: &mut Foley, rec: &mut Rec, at: f32, force: f32, rng: &mut Noise) {
             fs,
             rng.range(380.0, 700.0),
             &[(1.0, 0.04, 1.0), (2.2, 0.025, 0.5), (3.9, 0.015, 0.25)],
+        ),
+    );
+}
+
+/// A basket's handle and weave creaking against the arm with a step: short, light and dry.
+fn basket_creak(f: &mut Foley, rec: &mut Rec, rng: &mut Noise) {
+    if rec.take(f, "wicker", 0.0, 0.004, 0.25) {
+        return;
+    }
+    let fs = f.fs;
+    let rate = rng.range(140.0, 220.0);
+    f.squeal(
+        0.0,
+        (rng.range(0.08, 0.16) * rate) as u32,
+        rate,
+        0.006,
+        modes(
+            fs,
+            rng.range(1_700.0, 2_500.0),
+            &[(1.0, 0.01, 1.0), (1.6, 0.008, 0.6), (2.7, 0.006, 0.3)],
         ),
     );
 }
@@ -236,6 +266,7 @@ pub(crate) fn up_sound(
             keg_knock(&mut f, 0.0, 0.08, &mut rng);
             slosh(&mut f, &mut rec, 0.1, 0.03);
         }
+        Load::Basket => crate::shops::wicker(&mut f, &mut rng, &mut rec, 0.25, 0.6),
     }
     f.last(1.4);
     f
@@ -259,6 +290,13 @@ pub(crate) fn step_sound(
         }
         Load::Sack => grain(&mut f, 0.0, rng.range(0.2, 0.35), 0.025),
         Load::Barrel => slosh(&mut f, &mut rec, 0.0, 0.02),
+        // The handle creaking on the arm, now and then the things in it knocking together.
+        Load::Basket => {
+            basket_creak(&mut f, &mut rec, &mut rng);
+            if rng.chance(0.3) {
+                contents(&mut f, 0.04, &mut rng);
+            }
+        }
     }
     f.last(0.9);
     f
@@ -312,6 +350,7 @@ pub(crate) fn down_sound(
             }
             slosh(&mut f, &mut rec, at + 0.05, 0.035);
         }
+        Load::Basket => crate::shops::wicker(&mut f, &mut rng, &mut rec, at, 0.8),
     }
     f.last(at + 1.0);
     f
@@ -423,7 +462,7 @@ pub(crate) fn haul_sounds(
         };
         let at = gt.translation();
         let d = at.distance(ears);
-        if !running || d > HAUL_M {
+        if !running || d > HAUL_M || (load == Load::Basket && d > BASKET_M) {
             continue;
         }
         // Coming up off the pile.
@@ -440,10 +479,17 @@ pub(crate) fn haul_sounds(
                 Load::Crate => "haul.up.crate",
                 Load::Sack => "haul.up.sack",
                 Load::Barrel => "haul.up.barrel",
+                Load::Basket => "haul.up.basket",
             };
             play(&mut audio, f, at + DVec3::Y * 1.2, who, name, 0.12, wait_s);
         }
-        near.push((d, who, at, load));
+        // Haulers before shoppers: a basket is heard only nearer than a load.
+        let rank = if load == Load::Basket {
+            d + BASKET_BEHIND_M
+        } else {
+            d
+        };
+        near.push((rank, who, at, load));
     }
     near.sort_by(|a, b| a.0.total_cmp(&b.0));
     near.truncate(MOST_CARRIERS);

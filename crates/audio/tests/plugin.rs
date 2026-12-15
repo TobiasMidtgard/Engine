@@ -6867,3 +6867,64 @@ fn a_fishers_sale_is_heard_and_only_guts_from_the_gutting_board_land() {
     }
     assert_eq!(heard, ["landing.sold", "landing.guts"], "{heard:?}");
 }
+
+#[test]
+fn a_net_hung_on_the_rack_is_mended_there_and_a_walking_basket_creaks_but_a_still_one_not() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::AnimationParams;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let fisher = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -3.0),
+        ))
+        .id();
+    let mut basket = AnimationParams::default();
+    basket.set("basket", 1.0);
+    let walker = app
+        .world
+        .spawn((basket.clone(), Transform::from_xyz(-4.0, 0.0, 2.0)))
+        .id();
+    app.world
+        .spawn((basket, Transform::from_xyz(3.0, 0.0, 2.0)));
+    app.update();
+    let mut names: Vec<String> = Vec::new();
+    for frame in 0..120 {
+        if frame == 2 {
+            app.world.write_message(StoryEvent {
+                kind: "net_hung".into(),
+                actor: Some(fisher),
+                item: "net".into(),
+                ..Default::default()
+            });
+        }
+        if frame == 10 {
+            app.world
+                .get_mut::<AnimationParams>(fisher)
+                .unwrap()
+                .set("mend", 1.0);
+        }
+        // 1.4 m/s along the quay.
+        app.world.get_mut::<Transform>(walker).unwrap().translation =
+            DVec3::new(-4.0 + frame as f64 * 1.4 / 30.0, 0.0, 2.0);
+        app.update();
+        names.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| !c.name.starts_with("bird") && !c.name.starts_with("foot"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert!(names.iter().any(|n| n == "landing.net_hung"), "{names:?}");
+    assert!(
+        names.iter().any(|n| n == "trade.work.net_maker"),
+        "{names:?}"
+    );
+    let steps = names.iter().filter(|n| *n == "haul.step").count();
+    // 5.6 m walked: a creak every other stride, and none from the one standing.
+    assert!((2..=4).contains(&steps), "{names:?}");
+}

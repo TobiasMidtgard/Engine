@@ -589,6 +589,19 @@ pub(crate) fn trade_sounds(
     let mut moments: Vec<(DVec3, Craftwork, Option<Entity>)> = Vec::new();
     let mut gone_in: Vec<Entity> = Vec::new();
     for s in stories.read() {
+        // A fisher's net hung on the rack (NPC AI's `catch.rs`) is mended there under the
+        // net maker's param: heard as the net maker's work, not out before a door.
+        if s.kind == "net_hung"
+            && let Some(who) = s.actor
+        {
+            st.workers.entry(who).or_insert(Worker {
+                trade: Trade::NetMaker,
+                out: false,
+                next: now + 1.0,
+                wheel: None,
+            });
+            continue;
+        }
         let (Some(who), Some(trade)) = (s.actor, Trade::of(&s.item)) else {
             continue;
         };
