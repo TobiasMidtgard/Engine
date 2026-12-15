@@ -25,6 +25,7 @@ pub mod crowd;
 pub mod cutpurse;
 pub mod daze;
 pub mod demo;
+pub mod dice;
 pub mod disguise;
 pub mod doings;
 pub mod doors;
@@ -193,6 +194,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<talk::Talk>()
             .init_resource::<grazing::Grazing>()
             .init_resource::<angling::Angling>()
+            .init_resource::<dice::DiceTables>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -361,6 +363,7 @@ impl Plugin for AudioPlugin {
                         water::water_ambience,
                         moorings::mooring_sounds,
                         pour::pour_sounds,
+                        dice::dice_sounds,
                     ),
                     (nature::nature_ambience, frogs::frog_sounds),
                     vehicle::vehicle_sounds,
@@ -665,6 +668,9 @@ pub struct AudioSettings {
     pub grazing: bool,
     /// The player's fishing: cast, bite, the fight on the line, landed or lost (`angling.rs`).
     pub angling: bool,
+    /// Bones at the inns' tables: the cup shaken, the throw, the dice swept up, coins won or
+    /// lost (`dice.rs`).
+    pub dice: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -770,6 +776,7 @@ impl Default for AudioSettings {
             talk: true,
             grazing: true,
             angling: true,
+            dice: true,
             pours: true,
             shots: true,
             combat: true,

@@ -5912,3 +5912,192 @@ sha256 = "cabcac256a215b90e0408514370ee20f9d0eb43023f7c3e817b3d53e2feaad0a"
 license = "CC-BY-4.0"
 source = "https://freesound.org/people/huskpodcast.com/sounds/443459/"
 author = "huskpodcast.com"
+
+# Dice (dice_shake): Three dice shaken in a cup, close.
+[[file]]
+path = "audio/foley/dice/2bach_dice_shake_185978.ogg"
+url = "https://cdn.freesound.org/previews/185/185978_878622-hq.ogg"
+sha256 = "ead0617c71218e7f229fddc0e1680eec4e5085eac348c17b15a3cb0b100a94d0"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185978/"
+author = "2BACH"
+
+# Dice (dice_shake): Three dice shaken in a cup, another take.
+[[file]]
+path = "audio/foley/dice/2bach_dice_shake_185979.ogg"
+url = "https://cdn.freesound.org/previews/185/185979_878622-hq.ogg"
+sha256 = "54ff3d023843783fe46c7f1c52b47ef9a02bd10a2e1a66d888b0da1d101dda49"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185979/"
+author = "2BACH"
+
+# Dice (dice_shake): Three dice shaken in a closed cup, muffled.
+[[file]]
+path = "audio/foley/dice/2bach_dice_shake_185980.ogg"
+url = "https://cdn.freesound.org/previews/185/185980_878622-hq.ogg"
+sha256 = "c09f91d621cabf5e7efab2a0dbb65e868b9b9701a98d7a779f3f6b7abe2428f1"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185980/"
+author = "2BACH"
+
+# Dice (dice_shake): Six dice shaken in a cup.
+[[file]]
+path = "audio/foley/dice/2bach_dice_shake_185972.ogg"
+url = "https://cdn.freesound.org/previews/185/185972_878622-hq.ogg"
+sha256 = "9ca5ad63e9f630f5356af1be847a393e559f3ac01295c295b00336562eb4414d"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185972/"
+author = "2BACH"
+
+# Dice (dice_shake): Dice rattled in a dice cup.
+[[file]]
+path = "audio/foley/dice/breviceps_dice_shake_466141.ogg"
+url = "https://cdn.freesound.org/previews/466/466141_9159316-hq.ogg"
+sha256 = "e7a7a28131793ffecd2f0692b80343fe7cd187944369a56e7272670976d99d53"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Breviceps/sounds/466141/"
+author = "Breviceps"
+
+# Dice (dice_throw): A handful of dice thrown onto a wooden table, tumbling and settling.
+[[file]]
+path = "audio/foley/dice/dermotte_dice_throw_220744.ogg"
+url = "https://cdn.freesound.org/previews/220/220744_993600-hq.ogg"
+sha256 = "aadfe9a3618a3b774cc5140c72b07a3e7d6c324c023335ee23628f58e1c6a554"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dermotte/sounds/220744/"
+author = "dermotte"
+
+# Dice (dice_throw): Several dice dropped onto a wooden table.
+[[file]]
+path = "audio/foley/dice/dermotte_dice_throw_220742.ogg"
+url = "https://cdn.freesound.org/previews/220/220742_993600-hq.ogg"
+sha256 = "c29086e557a328601b2bef58ae68e17032906356f1758427481b04b30ae1c2d5"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dermotte/sounds/220742/"
+author = "dermotte"
+
+# Dice (dice_throw): Dice thrown onto a wooden table.
+[[file]]
+path = "audio/foley/dice/dermotte_dice_throw_220741.ogg"
+url = "https://cdn.freesound.org/previews/220/220741_993600-hq.ogg"
+sha256 = "3cbe78a984c11dc1ccf91c71ea10f47899b20466a04166166fa435269a71d89b"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dermotte/sounds/220741/"
+author = "dermotte"
+
+# Dice (dice_throw): Dice thrown onto a wooden table.
+[[file]]
+path = "audio/foley/dice/dermotte_dice_throw_220745.ogg"
+url = "https://cdn.freesound.org/previews/220/220745_993600-hq.ogg"
+sha256 = "1d658444965c58b7a843ca46e5fd046b7259f7e1bce71b4ecf762fd1604210e7"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dermotte/sounds/220745/"
+author = "dermotte"
+
+# Dice (dice_throw): Dice thrown onto a wooden table.
+[[file]]
+path = "audio/foley/dice/dermotte_dice_throw_220740.ogg"
+url = "https://cdn.freesound.org/previews/220/220740_993600-hq.ogg"
+sha256 = "de1dfc59472f935e0cfbbb631859293244901828317d93ebf402d6a704f27563"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dermotte/sounds/220740/"
+author = "dermotte"
+
+# Dice (dice_throw): Dice thrown onto a wooden table.
+[[file]]
+path = "audio/foley/dice/dermotte_dice_throw_220743.ogg"
+url = "https://cdn.freesound.org/previews/220/220743_993600-hq.ogg"
+sha256 = "847eb4575236b53f74c78c6e3ebd4fda5bc1b5782a2f977096a041bf8affe5e8"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/dermotte/sounds/220743/"
+author = "dermotte"
+
+# Dice (dice_throw): A pair of dice rolled on a wooden table.
+[[file]]
+path = "audio/foley/dice/flem0527_dice_throw_629982.ogg"
+url = "https://cdn.freesound.org/previews/629/629982_12715066-hq.ogg"
+sha256 = "c4e7fc3d9f0bcf9f5719ace7e23e8045c3f7feee356fd0de2e93c45c601c9612"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Flem0527/sounds/629982/"
+author = "Flem0527"
+
+# Dice (dice_throw): Six dice poured from a cup onto felt.
+[[file]]
+path = "audio/foley/dice/2bach_dice_throw_185982.ogg"
+url = "https://cdn.freesound.org/previews/185/185982_878622-hq.ogg"
+sha256 = "1bdfeecace2b7d23da3235bc04715505471c3b030163b3714096045ede8f3fd4"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185982/"
+author = "2BACH"
+
+# Dice (dice_throw): Six dice slammed down onto felt under a cup.
+[[file]]
+path = "audio/foley/dice/2bach_dice_throw_185973.ogg"
+url = "https://cdn.freesound.org/previews/185/185973_878622-hq.ogg"
+sha256 = "aab7220d58ba232a35ace19204a1b95821d1df7effca270ab70ff215eb61ae41"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185973/"
+author = "2BACH"
+
+# Dice (dice_gather): Six dice swept off a felt table.
+[[file]]
+path = "audio/foley/dice/2bach_dice_gather_185976.ogg"
+url = "https://cdn.freesound.org/previews/185/185976_878622-hq.ogg"
+sha256 = "a984c41e9a23f36e843109b64b4fbcec68768970b87878ae5eeda2481ce42998"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185976/"
+author = "2BACH"
+
+# Dice (dice_gather): Six dice put into a cup standing on a table.
+[[file]]
+path = "audio/foley/dice/2bach_dice_gather_185983.ogg"
+url = "https://cdn.freesound.org/previews/185/185983_878622-hq.ogg"
+sha256 = "df6ce912b9b44e74a91006ed46ef9d957149e33858d333e48ce6753fd1d4c5e7"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185983/"
+author = "2BACH"
+
+# Dice (dice_gather): Three dice put into a cup standing on a table.
+[[file]]
+path = "audio/foley/dice/2bach_dice_gather_185971.ogg"
+url = "https://cdn.freesound.org/previews/185/185971_878622-hq.ogg"
+sha256 = "3f58940386e44ff8aaed90367927495ecb260e9c6a4b353af8aaff15a62fe3bf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185971/"
+author = "2BACH"
+
+# Dice (dice_gather): Six dice in a cup held in the hand.
+[[file]]
+path = "audio/foley/dice/2bach_dice_gather_185984.ogg"
+url = "https://cdn.freesound.org/previews/185/185984_878622-hq.ogg"
+sha256 = "115d620c20a7347d87e5c0fb9a5715a5454bba3bef6c621bc54654f717f2c936"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185984/"
+author = "2BACH"
+
+# Dice (dice_single): A single die rolled on a hard surface.
+[[file]]
+path = "audio/foley/dice/schoman3_dice_single_506914.ogg"
+url = "https://cdn.freesound.org/previews/506/506914_4129624-hq.ogg"
+sha256 = "4e039e7d9cc365a677fa8207db38782a2748c5be2b22f8dbdcd6d21e31b3863a"
+license = "CC0-1.0"
+source = "https://freesound.org/people/schoman3/sounds/506914/"
+author = "schoman3"
+
+# Dice (dice_single): A single die rolled on a table.
+[[file]]
+path = "audio/foley/dice/kastenfrosch_dice_single_162456.ogg"
+url = "https://cdn.freesound.org/previews/162/162456_311243-hq.ogg"
+sha256 = "05c7821f5af1af2c93c1ccf895341df08ea04fbd1251195792bc73815d2a9436"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Kastenfrosch/sounds/162456/"
+author = "Kastenfrosch"
+
+# Dice (dice_single): One die poured from a cup onto felt.
+[[file]]
+path = "audio/foley/dice/2bach_dice_single_185963.ogg"
+url = "https://cdn.freesound.org/previews/185/185963_878622-hq.ogg"
+sha256 = "b08ed18cebd01565bd91291ee68ed286678694e388a97ced6bed4c295e654f18"
+license = "CC0-1.0"
+source = "https://freesound.org/people/2BACH/sounds/185963/"
+author = "2BACH"

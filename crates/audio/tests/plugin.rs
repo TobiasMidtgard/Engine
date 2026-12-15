@@ -5452,3 +5452,64 @@ fn a_drain_pouring_near_is_heard_once_held_and_a_far_one_not() {
     }
     assert_eq!(heard, [("pour.stone".to_string(), true)]);
 }
+
+#[test]
+fn dice_thrown_at_a_near_tray_and_the_game_won_are_heard_and_a_far_tray_not() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world.spawn((
+        AudioListener::default(),
+        Transform::from_xyz(0.0, 1.25, 0.0),
+    ));
+    let tray = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.8, -0.6),
+        ))
+        .id();
+    let far = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.8, -40.0),
+        ))
+        .id();
+    let you = app.world.spawn(Transform::from_xyz(0.0, 0.0, 0.0)).id();
+    app.update();
+    for (who, name) in [(tray, "dice_throw"), (far, "dice_shake"), (tray, "throw")] {
+        app.world.write_message(AnimationTrigger {
+            entity: who,
+            name: name.into(),
+        });
+    }
+    app.world.write_message(StoryEvent {
+        kind: "dice_won".into(),
+        actor: Some(you),
+        target: None,
+        item: String::new(),
+        place: String::new(),
+        amount: 20.0,
+    });
+    let mut heard = Vec::new();
+    for _ in 0..3 {
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("dice"))
+                .map(|c| (c.name.clone(), c.position.map(|p| p.z.round() as i32))),
+        );
+    }
+    heard.sort();
+    // The win is placed at the tray just played, not at the player.
+    assert_eq!(
+        heard,
+        [
+            ("dice.throw".to_string(), Some(-1)),
+            ("dice.won".to_string(), Some(-1))
+        ]
+    );
+}
