@@ -42,6 +42,7 @@ mod brews;
 mod builder;
 mod cave;
 mod craft;
+mod delve;
 mod dice;
 mod doors;
 mod down;
@@ -340,6 +341,7 @@ fn main() {
     ailments::register(&mut app);
     enchanter::register(&mut app);
     tinker::register(&mut app);
+    delve::register(&mut app);
     body::register(&mut app);
     brews::register(&mut app);
     view::register(&mut app);

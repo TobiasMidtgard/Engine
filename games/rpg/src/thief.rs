@@ -450,6 +450,8 @@ pub fn open_lock_screen(world: &mut World, target: Entity) -> Result<(), String>
     if let Some(e) = screens::find_screen(world, LOCK_SCREEN) {
         screens::close_screen(world, e, true);
     }
+    // Down on one knee at it, the picks in hand (delve.rs's cues).
+    crate::delve::kneel_at_lock(world, target);
     screens::show(world, LOCK_SCREEN, &json!({})).map(|_| ())
 }
 
@@ -689,6 +691,7 @@ fn hands_feel(world: &mut World, p: &mut Picking, h: Entity, felt: Option<PickNo
         Some(PickNote::Broke) => {
             p.shake = 0.35;
             p.pick_gone = 0.8;
+            crate::delve::pick_snapped(world);
             let _ = call(
                 world,
                 "rpg.picked",

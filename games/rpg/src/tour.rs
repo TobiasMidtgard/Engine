@@ -2432,10 +2432,21 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "148_cut_gate",
-            // The Smugglers' Cut by night, from the store: the den gate down across the way
-            // on (its key lies on a crate at the landing, its lever on the far side).
+            // The Smugglers' Cut by night, from the store, a pitch torch held up in the left
+            // hand: the den gate down across the way on (its key lies on a crate at the
+            // landing, its lever on the far side).
             enter: |w| {
                 to_hour(w, 21.0);
+                if hero(w).is_some_and(|h| {
+                    w.get::<engine_rpg::Belongings>(h)
+                        .is_none_or(|b| b.count(crate::delve::TORCH) == 0)
+                }) {
+                    call(
+                        w,
+                        "rpg.give",
+                        json!({"item": crate::delve::TORCH, "count": 1}),
+                    );
+                }
                 at_cave(
                     w,
                     1,
@@ -2452,26 +2463,37 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "149_cut_gate_up",
-            // From the den side: the lever pulled, the bars up in the roof, the way open.
+            // From the den side, the lever on its post hauled down with both hands: the bars
+            // going up into the roof, the way opening.
             enter: |w| {
-                let mut q = w.query::<&mut crate::cave::CaveGate>();
-                for mut g in q.iter_mut(w) {
-                    if g.cave == "smugglers_cut" {
-                        g.open = true;
-                        g.lift = 1.0;
-                    }
-                }
+                // Stood at the lever (its pin 0.7 m ahead), the camera over the right shoulder
+                // a quarter round, the gate past the post.
                 at_cave(
                     w,
                     1,
                     "den",
-                    [-0.6, 0.0, 1.9],
-                    [-0.98, 0.0, 0.18],
-                    2.6,
-                    -0.08,
+                    [-1.55, 0.0, 0.64],
+                    [-0.387, 0.0, 0.922],
+                    2.2,
+                    -0.1,
                 );
+                let lever = {
+                    let mut q = w.query::<(Entity, &crate::cave::GateLever)>();
+                    q.iter(w)
+                        .find(|(_, l)| l.cave == "smugglers_cut")
+                        .map(|(e, _)| e)
+                };
+                if let (Some(h), Some(l)) = (hero(w), lever) {
+                    let from = w.get::<Transform>(h).map_or(DVec3::ZERO, |t| t.translation);
+                    w.write_message(engine::world::interact::Interact {
+                        actor: h,
+                        target: l,
+                        from,
+                    });
+                }
             },
-            frames: 44,
+            // The lever down (1.45 s in), the hands still on it, the bars a fifth of the way up.
+            frames: 40,
             check: None,
         },
         Step {
@@ -2583,11 +2605,13 @@ fn steps() -> Vec<Step> {
         },
         Step {
             name: "154_seam_mined",
-            // Mined: the ore in the pack, chips of rock on the floor, the seam bare.
+            // Mined: squared up to the seam, the pick swung over the shoulder and into the rock
+            // (three swings), the ore in the pack, chips of rock on the floor, the seam bare.
             enter: |w| {
                 pick_nearest(w, "Mine");
             },
-            frames: 60,
+            // The second swing's bite (MINE_HIT, 0.85 s into each 1.7 s swing).
+            frames: 52,
             check: None,
         },
         Step {

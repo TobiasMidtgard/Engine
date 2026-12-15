@@ -411,9 +411,16 @@ pub fn pick(world: &mut World, h: Entity, target: Entity) {
     let skinning = world
         .get::<Interactable>(target)
         .is_some_and(|i| i.verb.starts_with("Skin "));
+    // A seam is mined in swings of the pick (delve.rs's cues).
+    let mining = world
+        .get::<Interactable>(target)
+        .is_some_and(|i| i.verb.starts_with("Mine"));
     let took = craft::gather(world, h, target);
     if took.is_ok() && skinning {
         crate::hunt::start_skinning(world);
+    }
+    if took.is_ok() && mining {
+        crate::delve::start_mining(world, target);
     }
     if let Err(why) = took {
         engine_ui::toast::notify(

@@ -44,6 +44,10 @@ use crate::flow::hero;
 use crate::foes::FoeAs;
 use crate::lamps::{CELLAR_LANTERN_LM, LitHours, lantern};
 use crate::stage::{Site, mat, prop, stage_id};
+use engine_anim::build::humanoid::{
+    LEVER_DOWN, LEVER_DOWN_AT, LEVER_HANDLE, LEVER_LENGTH, LEVER_PIVOT, LEVER_UP, PULL_LEVER_SECS,
+    lever_angle,
+};
 
 /// Where a cave stands: its dungeon record, its middle on the ground in the farm's frame, and
 /// which way its main mouth (the frame's +Z) faces, degrees about +Y.
@@ -2201,8 +2205,23 @@ pub struct LooseStone;
 const DRAUGHT_M: f64 = 4.0;
 /// How fast a gate slides, of its rise a second.
 const GATE_SPEED: f32 = 0.4;
-/// How far a lever swings either way, radians.
-const LEVER_SWING: f32 = 0.6;
+/// How long a hauled lever takes to spring back up once let go, s.
+const LEVER_BACK_S: f32 = 1.4;
+
+/// A lever's tilt about its pin, `deg` up from straight out of its post.
+fn lever_tilt(deg: f32) -> Quat {
+    Quat::from_rotation_x(-deg.to_radians())
+}
+
+/// A lever's angle `t` s into a haul: with the hands' clip down, then sprung back up.
+fn lever_pose(t: f32) -> f32 {
+    if t <= PULL_LEVER_SECS {
+        lever_angle(t)
+    } else {
+        let u = smoothstep(0.0, 1.0, (t - PULL_LEVER_SECS) / LEVER_BACK_S);
+        LEVER_DOWN + (LEVER_UP - LEVER_DOWN) * u
+    }
+}
 
 /// The floor points of the passage between chambers `a` and `b` (either way round in the
 /// record), from `a`, with the passage.
@@ -2326,29 +2345,81 @@ fn gates_and_ways(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDe
             );
             b.c.entity(e).insert(ChildOf(gate));
         }
-        // The lever: an iron box on the floor, its handle swinging on a pin through it.
+        // The lever: on the face of an iron-banded post, facing the chamber's open floor, its
+        // pin where the hands' clip has it (a person hauls it from LEVER_PIVOT.z in front).
         if let Some(l) = &g.lever
             && let Some(at) = chamber_point(cave, &l.at, l.offset)
         {
-            let face = Quat::from_rotation_y(yaw);
-            b.c.spawn((
-                Name::new("gate lever box"),
-                Transform::from_translation(wp(b, at + Vec3::Y * 0.11))
-                    .with_rotation(b.turn() * face),
-                MeshRenderer::new(
-                    Shape::RoundedCuboid {
-                        size: [0.28, 0.22, 0.36],
-                        radius: 0.02,
-                        segments: 0,
+            let out = cave
+                .chamber(&l.at)
+                .map(|c| v3(c.at) - at)
+                .map(|v| Vec3::new(v.x, 0.0, v.z))
+                .filter(|v| v.length() > 0.3)
+                .map_or(
+                    Vec3::new(d.x, 0.0, d.z).normalize_or(Vec3::Z),
+                    Vec3::normalize,
+                );
+            let face = Quat::from_rotation_y(out.x.atan2(out.z));
+            let (post_h, post_d) = (LEVER_PIVOT.y + 0.32, 0.2);
+            let post_at = at - out * (0.06 + post_d * 0.5);
+            let post =
+                b.c.spawn((
+                    Name::new("gate lever post"),
+                    Transform::from_translation(wp(b, post_at + Vec3::Y * (post_h * 0.5)))
+                        .with_rotation(b.turn() * face),
+                    MeshRenderer::new(
+                        Shape::RoundedCuboid {
+                            size: [0.24, post_h, post_d],
+                            radius: 0.025,
+                            segments: 0,
+                        },
+                        mat(MaterialPreset::WoodPlanks, [0.34, 0.26, 0.19]),
+                    ),
+                    RigidBody::fixed(),
+                    Collider::cuboid(Vec3::new(0.12, post_h * 0.5, post_d * 0.5)),
+                ))
+                .id();
+            // Two iron bands round it and an iron plate behind the pin.
+            for (k, y) in [0.22 - post_h * 0.5, post_h * 0.5 - 0.12]
+                .into_iter()
+                .enumerate()
+            {
+                let band = prop(
+                    b.c,
+                    if k == 0 {
+                        "lever post band"
+                    } else {
+                        "lever post cap band"
+                    },
+                    Transform::from_xyz(0.0, f64::from(y), 0.0),
+                    Shape::Cuboid {
+                        size: [0.25, 0.05, post_d + 0.01],
                     },
                     iron(),
+                );
+                b.c.entity(band).insert(ChildOf(post));
+            }
+            let plate = prop(
+                b.c,
+                "lever plate",
+                Transform::from_xyz(
+                    0.0,
+                    f64::from(LEVER_PIVOT.y - post_h * 0.5),
+                    f64::from(post_d * 0.5 + 0.01),
                 ),
-            ));
+                Shape::RoundedCuboid {
+                    size: [0.17, 0.34, 0.02],
+                    radius: 0.008,
+                    segments: 0,
+                },
+                iron(),
+            );
+            b.c.entity(plate).insert(ChildOf(post));
             let pivot =
                 b.c.spawn((
                     Name::new(format!("{} lever", g.name)),
-                    Transform::from_translation(wp(b, at + Vec3::Y * 0.2))
-                        .with_rotation(b.turn() * face * Quat::from_rotation_x(LEVER_SWING)),
+                    Transform::from_translation(wp(b, at + Vec3::Y * LEVER_PIVOT.y))
+                        .with_rotation(b.turn() * face * lever_tilt(LEVER_UP)),
                     GateLever {
                         cave: s.id,
                         index: i,
@@ -2356,13 +2427,26 @@ fn gates_and_ways(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDe
                     Interactable::new("Pull the lever").reach(1.8),
                 ))
                 .id();
-            let handle = prop(
+            // The pin, the arm out along the pivot's +Z, the cross handle at its end.
+            let pin = prop(
+                b.c,
+                "gate lever pin",
+                Transform::from_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+                Shape::Cylinder {
+                    radius: 0.035,
+                    height: 0.09,
+                    segments: 10,
+                },
+                iron(),
+            );
+            let arm = prop(
                 b.c,
                 "gate lever handle",
-                Transform::from_xyz(0.0, 0.42, 0.0),
+                Transform::from_xyz(0.0, 0.0, f64::from(LEVER_LENGTH * 0.5))
+                    .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
                 Shape::Cylinder {
-                    radius: 0.025,
-                    height: 0.84,
+                    radius: 0.022,
+                    height: LEVER_LENGTH,
                     segments: 8,
                 },
                 iron(),
@@ -2370,16 +2454,18 @@ fn gates_and_ways(b: &mut Builder, s: &CaveSite, def: &DungeonDef, cave: &CaveDe
             let grip = prop(
                 b.c,
                 "gate lever grip",
-                Transform::from_xyz(0.0, 0.86, 0.0),
+                Transform::from_xyz(0.0, 0.0, f64::from(LEVER_LENGTH))
+                    .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
                 Shape::Capsule {
-                    radius: 0.035,
-                    height: 0.14,
+                    radius: 0.03,
+                    height: LEVER_HANDLE,
                     segments: 8,
                 },
                 mat(MaterialPreset::WoodPlanks, [0.42, 0.32, 0.25]),
             );
-            b.c.entity(handle).insert(ChildOf(pivot));
-            b.c.entity(grip).insert(ChildOf(pivot));
+            for e in [pin, arm, grip] {
+                b.c.entity(e).insert(ChildOf(pivot));
+            }
         }
     }
     // Loose stones a little way into each hidden passage, filling it.
@@ -2538,8 +2624,42 @@ fn story(world: &mut World, kind: &str, who: Entity, target: Entity, place: &str
     });
 }
 
-/// Gates opened by their levers or keys and sliding to where they should be; loose stones felt
-/// by a crouching player and shifted.
+/// A lever being hauled: seconds into the haul, by whom (its gate goes when it comes down,
+/// [`LEVER_DOWN_AT`] in; it springs back up after).
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Hauled {
+    pub t: f32,
+    pub who: Entity,
+}
+
+/// A lever come down: its gate goes up (or down).
+fn work_lever(world: &mut World, who: Entity, lever: Entity) {
+    let Some(l) = world.get::<GateLever>(lever).cloned() else {
+        return;
+    };
+    let gate = {
+        let mut q = world.query::<(Entity, &CaveGate)>();
+        q.iter(world)
+            .find(|(_, g)| g.cave == l.cave && g.index == l.index)
+            .map(|(e, _)| e)
+    };
+    if let Some(g) = gate
+        && let Some(mut st) = world.get_mut::<CaveGate>(g)
+    {
+        st.open = !st.open;
+        let open = st.open;
+        story(
+            world,
+            if open { "gate_opened" } else { "gate_shut" },
+            who,
+            g,
+            l.cave,
+        );
+    }
+}
+
+/// Gates opened by their levers (when the hauled lever comes down) or keys and sliding to where
+/// they should be; loose stones felt by a crouching player and shifted.
 fn gates_and_stones(
     world: &mut World,
     records: &RpgRecords,
@@ -2548,26 +2668,40 @@ fn gates_and_stones(
     used: &[(Entity, Entity)],
     dt: f32,
 ) {
+    // Levers hauled swing with the hands, work their gates as they come down and spring
+    // back up.
+    let hauled: Vec<(Entity, Hauled)> = {
+        let mut q = world.query::<(Entity, &Hauled)>();
+        q.iter(world).map(|(e, h)| (e, *h)).collect()
+    };
+    for (l, mut hl) in hauled {
+        let before = hl.t;
+        hl.t += dt;
+        if before < LEVER_DOWN_AT && hl.t >= LEVER_DOWN_AT {
+            work_lever(world, hl.who, l);
+        }
+        if let Some(mut t) = world.get_mut::<Transform>(l) {
+            let (y, _, _) = t.rotation.to_euler(EulerRot::YXZ);
+            t.rotation = Quat::from_rotation_y(y) * lever_tilt(lever_pose(hl.t));
+        }
+        if hl.t >= PULL_LEVER_SECS + LEVER_BACK_S {
+            world.entity_mut(l).remove::<Hauled>();
+            if let Some(mut i) = world.get_mut::<Interactable>(l) {
+                i.enabled = true;
+            }
+        } else {
+            world.entity_mut(l).insert(hl);
+        }
+    }
     for &(who, target) in used.iter().filter(|(a, _)| *a == h) {
-        if let Some(l) = world.get::<GateLever>(target).cloned() {
-            let gate = {
-                let mut q = world.query::<(Entity, &CaveGate)>();
-                q.iter(world)
-                    .find(|(_, g)| g.cave == l.cave && g.index == l.index)
-                    .map(|(e, _)| e)
-            };
-            if let Some(g) = gate
-                && let Some(mut st) = world.get_mut::<CaveGate>(g)
-            {
-                st.open = !st.open;
-                let open = st.open;
-                story(
-                    world,
-                    if open { "gate_opened" } else { "gate_shut" },
-                    who,
-                    g,
-                    l.cave,
-                );
+        if world.get::<GateLever>(target).is_some() {
+            // The hands go to it; the gate goes when it comes down.
+            if world.get::<Hauled>(target).is_none() {
+                crate::delve::pull_lever(world, target);
+                world.entity_mut(target).insert(Hauled { t: 0.0, who });
+                if let Some(mut i) = world.get_mut::<Interactable>(target) {
+                    i.enabled = false;
+                }
             }
         } else if let Some(st) = world.get::<CaveGate>(target).cloned() {
             let key = records
@@ -2669,21 +2803,6 @@ fn gates_and_stones(
             }
             if let Some(mut gr) = world.get_mut::<GateRise>(e) {
                 gr.shown = lift;
-            }
-            // The lever swings with it.
-            let levers: Vec<Entity> = {
-                let mut q = world.query::<(Entity, &GateLever)>();
-                q.iter(world)
-                    .filter(|(_, l)| l.cave == g.cave && l.index == g.index)
-                    .map(|(e, _)| e)
-                    .collect()
-            };
-            for l in levers {
-                if let Some(mut t) = world.get_mut::<Transform>(l) {
-                    let (y, _, _) = t.rotation.to_euler(EulerRot::YXZ);
-                    t.rotation =
-                        Quat::from_euler(EulerRot::YXZ, y, LEVER_SWING * (1.0 - 2.0 * lift), 0.0);
-                }
             }
         }
         // Passable once the bars are over a head.
@@ -3946,9 +4065,14 @@ mod tests {
                 from: DVec3::ZERO,
             });
         };
-        // The lever: up it goes into the roof, and the way is open.
+        // The lever: hauled down (the gate goes as it comes down, then the lever springs back
+        // up), up the gate goes into the roof, and the way is open.
         pull(&mut app, lever);
-        app.update_n(200);
+        app.update_n(20);
+        assert!(app.world.get::<Hauled>(lever).is_some());
+        assert!(!gate(&mut app).1.open, "not before the lever is down");
+        app.update_n(280);
+        assert!(app.world.get::<Hauled>(lever).is_none());
         let (_, st) = gate(&mut app);
         assert!(st.open && st.lift == 1.0, "{st:?}");
         assert!(app.world.get::<Collider>(g).is_none());
@@ -3956,7 +4080,7 @@ mod tests {
         assert!((y1 - y0 - f64::from(rise)).abs() < 1e-3, "{y0} {y1} {rise}");
         // Pulled again: down it comes, solid.
         pull(&mut app, lever);
-        app.update_n(200);
+        app.update_n(300);
         let (_, st) = gate(&mut app);
         assert!(!st.open && st.lift == 0.0, "{st:?}");
         assert!(app.world.get::<Collider>(g).is_some());
