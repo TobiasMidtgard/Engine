@@ -31,7 +31,7 @@ use crate::standing::{display, heading, line, small};
 /// The titles screen.
 pub const SCREEN: &str = "rpg_titles";
 /// The revelation.
-pub const REVEAL: &str = "rpg_title";
+pub const REVEAL: &str = "rpg_title_won";
 /// The revelation stays this long, s (real time).
 pub const REVEAL_S: f32 = 7.0;
 /// People this near react to a title earned, m; this many of them.
