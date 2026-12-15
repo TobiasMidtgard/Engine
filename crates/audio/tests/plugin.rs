@@ -6812,3 +6812,58 @@ fn a_miner_is_heard_strike_by_strike_and_a_chest_once() {
         "{heard:?}"
     );
 }
+
+#[test]
+fn a_fishers_sale_is_heard_and_only_guts_from_the_gutting_board_land() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let fisher = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(0.0, 0.0, -3.0),
+        ))
+        .id();
+    let baker = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(3.0, 0.0, -3.0),
+        ))
+        .id();
+    app.world
+        .get_mut::<AnimationParams>(fisher)
+        .unwrap()
+        .set("chop", 1.0);
+    app.update();
+    let mut heard: Vec<String> = Vec::new();
+    for frame in 0..30 {
+        if frame == 2 {
+            app.world.write_message(StoryEvent {
+                kind: "fish_sale".into(),
+                actor: Some(fisher),
+                item: "fish".into(),
+                amount: 10.0,
+                ..Default::default()
+            });
+            for who in [fisher, baker] {
+                app.world.write_message(AnimationTrigger {
+                    entity: who,
+                    name: "toss_scrap".into(),
+                });
+            }
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("landing"))
+                .map(|c| c.name.clone()),
+        );
+    }
+    assert_eq!(heard, ["landing.sold", "landing.guts"], "{heard:?}");
+}

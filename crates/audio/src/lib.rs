@@ -64,6 +64,7 @@ pub mod hunt;
 pub mod interface;
 pub mod justice;
 pub mod lamps;
+pub mod landing;
 pub mod laundry;
 pub mod layers;
 pub mod limewash;
@@ -243,6 +244,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<floored::Floorings>()
             .init_resource::<fight_voices::FightVoices>()
             .init_resource::<delve::Delving>()
+            .init_resource::<landing::Landings>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -440,6 +442,7 @@ impl Plugin for AudioPlugin {
                         floored::floored_sounds,
                         fight_voices::fight_voices,
                         delve::delve_sounds,
+                        landing::landing_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -817,6 +820,9 @@ pub struct AudioSettings {
     /// Work in caves and dungeons: a torch carried, a seam mined, a lock picked, a chest
     /// opened, a lever hauled (`delve.rs`).
     pub delve: bool,
+    /// Landing the catch: fish laid out on the board and sold, the board taken in, guts
+    /// thrown aside (`landing.rs`).
+    pub landing: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -947,6 +953,7 @@ impl Default for AudioSettings {
             floored: true,
             fight_voices: true,
             delve: true,
+            landing: true,
             pours: true,
             shots: true,
             combat: true,

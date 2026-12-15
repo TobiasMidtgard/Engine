@@ -148,7 +148,7 @@ fn hasp(f: &mut Foley, at: f32, rng: &mut Noise) {
 }
 
 /// A wet splat: a soft, low slap and the wet of it spreading.
-fn splat(f: &mut Foley, at: f32, low: f32, wet: f32, rng: &mut Noise, rec: &mut Rec) {
+pub(crate) fn splat(f: &mut Foley, at: f32, low: f32, wet: f32, rng: &mut Noise, rec: &mut Rec) {
     let fs = f.fs;
     f.strike(
         at,
