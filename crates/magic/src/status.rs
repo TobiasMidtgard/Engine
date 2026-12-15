@@ -524,6 +524,8 @@ impl Afflictions {
             staggered: self.staggered > 0.0,
             shielding: self.shielding > 0.0,
             veil: self.veil_shown,
+            // Magic's rain soaking writes this on bodies it keeps wet.
+            wet: 0.0,
         }
     }
 }

@@ -136,6 +136,11 @@ pub struct Statuses {
     /// by a dithered or refractive fade rather than plain alpha, stopping at about 0.6 when
     /// seen by its own player or side; perception treats it as unseen (`MindKind::Veil`).
     pub veil: f32,
+    /// Soaked, 0 dry .. 1 wet through (rain, a river, a water spell), dried by sun, wind and
+    /// fire; written by magic, which lands spells by it (lightning harder, fire softer and
+    /// no burning, chill faster). Weather and NPC AI (seeking shelter), animation (a shiver)
+    /// and the HUD read it.
+    pub wet: f32,
 }
 
 /// Present while a module draws and sounds spells from [`SpellLook`], [`SpellCue`] and

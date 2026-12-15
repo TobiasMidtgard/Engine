@@ -483,6 +483,15 @@ pub struct CuttingEdge {
     pub sharpness: f32,
 }
 
+/// On each mesh piece of a held weapon (a blade, its guard, a haft), put there by whoever
+/// owns those entities (movement's pilot, animation's props, a game's own): `holder` is the
+/// body holding it. Readers find a weapon's look by it without depending on its owner (magic
+/// draws an imbued element along the blade's pieces; vfx and audio may follow a swing).
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WeaponPiece {
+    pub holder: Entity,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
