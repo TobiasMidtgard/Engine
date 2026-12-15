@@ -103,6 +103,7 @@ mod singing;
 pub mod sleepers;
 pub mod slowtime;
 pub mod smithy;
+pub mod snared;
 pub mod sneaking;
 pub mod snowday;
 pub mod soaked;
@@ -263,6 +264,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<feints::Feints>()
             .init_resource::<service::Services>()
             .init_resource::<raising::Raisings>()
+            .init_resource::<snared::Snaring>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -425,6 +427,7 @@ impl Plugin for AudioPlugin {
                                     angling::angling_sounds,
                                     service::service_sounds,
                                     raising::raising_sounds,
+                                    snared::snared_sounds,
                                 ),
                             ),
                         ),
@@ -869,6 +872,9 @@ pub struct AudioSettings {
     /// Tinkering: traps set and sprung, a tripwire's bell, a noisemaker's rattle, a powder
     /// charge's fuse, a clockwork decoy walking, locks fitted and blown (`tinker.rs`).
     pub tinkering: bool,
+    /// Traps laid and taken up, clockwork decoys wound, wrenching at a trap's jaws, a body
+    /// caught by the leg or shaking a cage's bars, from Animation's trap clips (`snared.rs`).
+    pub trapping: bool,
     /// The smithy and the still room: hammer blows on the anvil, the bellows, a quench's hiss,
     /// the coals stirred, the pestle grinding, a potion poured (`smithy.rs`).
     pub smithy: bool,
@@ -1016,6 +1022,7 @@ impl Default for AudioSettings {
             delve: true,
             landing: true,
             tinkering: true,
+            trapping: true,
             smithy: true,
             snowday: true,
             brigade: true,

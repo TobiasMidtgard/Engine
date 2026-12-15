@@ -7505,3 +7505,68 @@ fn a_frame_raising_is_heard_heave_by_heave_and_upright() {
     assert_eq!(told(&mut app, "raised"), vec!["raising.raised"]);
     assert!(told(&mut app, "raising").is_empty());
 }
+
+#[test]
+fn a_trap_laid_by_hand_is_the_clips_and_a_caged_body_shakes_its_bars() {
+    use engine_world::StoryEvent;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let trapper = app
+        .world
+        .spawn((
+            AnimationParams::default(),
+            Transform::from_xyz(3.0, 0.0, 0.0),
+        ))
+        .id();
+    let trap = app.world.spawn(Transform::from_xyz(3.0, 0.0, -1.0)).id();
+    let heard = |app: &mut App, frames: usize| {
+        let mut n = Vec::new();
+        for _ in 0..frames {
+            app.update();
+            let msgs = app.world.resource::<Messages<AudioCue>>();
+            n.extend(
+                msgs.iter_current_update_messages()
+                    .filter(|c| {
+                        ["trap.", "cage.", "tinker."]
+                            .iter()
+                            .any(|p| c.name.starts_with(p))
+                    })
+                    .map(|c| c.name.clone()),
+            );
+        }
+        n
+    };
+    app.world.write_message(AnimationTrigger {
+        entity: trapper,
+        name: "set_device".into(),
+    });
+    assert_eq!(heard(&mut app, 2), vec!["trap.lay"]);
+    // The game's own word for the same trap, as it is armed: its works were the clip's.
+    app.world.write_message(StoryEvent {
+        kind: "device_set".into(),
+        actor: Some(trapper),
+        target: Some(trap),
+        item: "item.spring_trap".into(),
+        ..Default::default()
+    });
+    assert!(heard(&mut app, 2).is_empty());
+    // Someone else's trap set with no clip is heard as before.
+    let other = app.world.spawn(Transform::from_xyz(-3.0, 0.0, 0.0)).id();
+    app.world.write_message(StoryEvent {
+        kind: "device_set".into(),
+        actor: Some(other),
+        target: Some(trap),
+        item: "item.spring_trap".into(),
+        ..Default::default()
+    });
+    assert_eq!(heard(&mut app, 2), vec!["tinker.set"]);
+    // Caged: the bars shaken a moment later, once a loop.
+    app.world
+        .get_mut::<AnimationParams>(trapper)
+        .expect("params")
+        .set("caged", 1.0);
+    let shaken = heard(&mut app, 60);
+    assert_eq!(shaken, vec!["cage.shaken"]);
+}

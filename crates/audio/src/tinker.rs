@@ -180,7 +180,7 @@ impl Tinker {
 }
 
 /// A short knock of iron: a set-down, a jaw shut.
-fn iron(f: &mut Foley, rng: &mut Noise, at: f32, force: f32) {
+pub(crate) fn iron(f: &mut Foley, rng: &mut Noise, at: f32, force: f32) {
     let fs = f.fs;
     let hz = rng.range(380.0, 520.0);
     f.strike(
@@ -216,7 +216,7 @@ fn wood(f: &mut Foley, rng: &mut Noise, at: f32, force: f32) {
 }
 
 /// A tiny click of a catch or a pawl.
-fn click(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
+pub(crate) fn click(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
     let fs = f.fs;
     f.strike(
         at,
@@ -231,7 +231,7 @@ fn click(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
 }
 
 /// A spring stretched or let go: a metallic creak gliding.
-fn spring(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, amp: f32) {
+pub(crate) fn spring(f: &mut Foley, rng: &mut Noise, at: f32, len: f32, amp: f32) {
     let fs = f.fs;
     let rate = rng.range(60.0, 110.0);
     f.squeal(
@@ -621,6 +621,17 @@ pub struct Tinkering {
     gone: Vec<(DVec3, f64)>,
     downs: Vec<f64>,
     played: u64,
+    /// Hands that set a spring trap (`false`) or wound a decoy or noisemaker (`true`), when.
+    set_by: HashMap<Entity, (f64, bool)>,
+}
+
+impl Tinkering {
+    /// Whether these hands' trap (or decoy) was just heard set.
+    pub(crate) fn set_by(&self, who: Entity, decoy: bool, now: f64) -> bool {
+        self.set_by
+            .get(&who)
+            .is_some_and(|&(t, d)| d == decoy && now - t < 1.0)
+    }
 }
 
 /// Tinkering heard (`Update`).
@@ -632,11 +643,13 @@ pub(crate) fn tinker_sounds(
     mut stories: MessageReader<StoryEvent>,
     places: Query<&GlobalTransform>,
     mut state: ResMut<Tinkering>,
+    snaring: Res<crate::snared::Snaring>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
 ) {
     let now = time.elapsed_secs_f64();
     let st = &mut *state;
+    st.set_by.retain(|_, (t, _)| now - *t < 1.0);
     let pos = |e: Option<Entity>| e.and_then(|e| places.get(e).ok().map(|t| t.translation()));
     let mut moments: Vec<(DVec3, Tinker, Option<Entity>)> = Vec::new();
     for ev in stories.read() {
@@ -661,6 +674,20 @@ pub(crate) fn tinker_sounds(
                             },
                         );
                     }
+                }
+                // A trap laid or a decoy wound by a clip: its works are the clip's.
+                let decoy = matches!(k, Kind::Decoy | Kind::Noisemaker);
+                if (decoy || k == Kind::SpringTrap)
+                    && let Some(a) = ev.actor
+                {
+                    let laid = snaring
+                        .laying
+                        .get(&a)
+                        .is_some_and(|&(t, d)| d == decoy && now - t < crate::snared::SAME_SET_S);
+                    if laid {
+                        continue;
+                    }
+                    st.set_by.insert(a, (now, decoy));
                 }
                 (ev.target.or(ev.actor), Tinker::Set(k))
             }
