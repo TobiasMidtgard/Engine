@@ -935,6 +935,8 @@ fn common_room(b: &mut Builder, flue: DVec3) {
             }
         }
     }
+    // A dice tray on the hearth table, east of its candle: Bones with whoever's in.
+    crate::dice::board(b, COMMON, [-3.82, y + 0.76, -2.2], 0.0, 1.25, 0.76);
     // The bar along the partition: the counter, barrels behind it, the innkeeper's place.
     b.furniture(
         "tavern bar",

@@ -2710,6 +2710,59 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: None,
         },
+        Step {
+            name: "163_dice_stake",
+            // Half past eight at night in the tavern: E at the dice tray on the hearth table,
+            // Harl Brand across it; the panel asks the stake, the bone dice and their cup lie
+            // on the felt under the lantern.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 20.5);
+                if let Some(h) = hero(w)
+                    && let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(h)
+                {
+                    b.chits = b.chits.max(320);
+                }
+                at_place(w, TAVERN, [-3.82, 2.5, -0.95], [0.0, 0.0, -1.0], 2.4);
+                do_soon(w, 6, |w| {
+                    if let Err(e) = crate::dice::open_with(w, "harl") {
+                        tracing::warn!("tour: dice: {e}");
+                    }
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "164_dice_throw",
+            // Played for 40: the first throw out of the cup, landed. Three ones, a five, a
+            // three and a six; the ones picked (gold) for 1000.
+            enter: |w| {
+                crate::dice::tour_throw(w, &[1, 5, 1, 3, 1, 6], &[0, 2, 4]);
+            },
+            frames: 34,
+            check: None,
+        },
+        Step {
+            name: "165_dice_tumble",
+            // The ones set aside on the near rim, the other three thrown again: caught in the
+            // air, tumbling.
+            enter: |w| {
+                crate::dice::act(w, "throw");
+            },
+            frames: 7,
+            check: None,
+        },
+        Step {
+            name: "166_dice_won",
+            // Near the end: a one set aside and banked takes the player past 3000. The stake
+            // is paid, Harl has his say.
+            enter: |w| {
+                crate::dice::tour_win(w);
+            },
+            frames: 30,
+            check: None,
+        },
     ]
 }
 
@@ -2815,6 +2868,19 @@ fn at_cave(
             .map_or(Vec3::ZERO, |c| Vec3::from_array(c.at))
     };
     let mut at = crate::cave::point(w, &s, base + Vec3::from_array(local) + Vec3::Y * 0.06);
+    // Inside, on the rock floor itself (a chamber's floor rises to its walls and passages).
+    let floor = w
+        .get_resource::<crate::cave::CaveFloors>()
+        .and_then(|f| f.0.iter().find(|f| f.id == s.id).cloned());
+    if !chamber.is_empty()
+        && let Some(y) = floor.and_then(|f| {
+            [0.9, 0.5, 1.4]
+                .into_iter()
+                .find_map(|up| f.under(at + DVec3::Y * up))
+        })
+    {
+        at.y = y + 0.02;
+    }
     // Outside, on the ground itself (the frame is lifted with the cave's floors).
     if chamber.is_empty()
         && let Some(g) = w

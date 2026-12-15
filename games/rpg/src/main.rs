@@ -38,6 +38,7 @@ mod beds;
 mod builder;
 mod cave;
 mod craft;
+mod dice;
 mod doors;
 mod down;
 mod farmer;
@@ -319,6 +320,7 @@ fn main() {
     cave::register(&mut app);
     veins::register(&mut app);
     fishing::register(&mut app);
+    dice::register(&mut app);
     view::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);

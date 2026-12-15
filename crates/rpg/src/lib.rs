@@ -44,6 +44,7 @@ pub mod api;
 pub mod calendar;
 pub mod craft;
 pub mod defeat;
+pub mod dice;
 pub mod disguise;
 pub mod dungeons;
 pub mod fishing;

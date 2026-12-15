@@ -1,0 +1,74 @@
+{
+ "kind": "dice_player",
+ "about": "Who plays Bones, the tavern dice game (engine_rpg::dice): their person record, where they sit to play, what they play for and to what target, their nerve (0 banks early, 1 throws on), and their lines. The lines are STAND-IN until the story's.",
+ "records": [
+  {
+   "id": "wenna",
+   "person": "innkeeper",
+   "name": "Wenna Kell",
+   "place": "tavern.common",
+   "nerve": 0.25,
+   "stakes": [5, 40],
+   "target": 2000,
+   "lines": {
+    "greet": "A few throws while the room is quiet? House dice, mind. I know every chip in them.",
+    "win": "The house always wins. Well, the house's keeper does.",
+    "lose": "Take it before I think better of it.",
+    "bust": "Nothing. The dice don't like innkeepers tonight.",
+    "bold": "One more. Just the one.",
+    "bank": "That'll do me."
+   }
+  },
+  {
+   "id": "harl",
+   "person": "harl",
+   "name": "Harl Brand",
+   "place": "tavern.common",
+   "nerve": 0.85,
+   "stakes": [20, 150],
+   "target": 3000,
+   "lines": {
+    "greet": "Bones? I sell all day; at night I like to buy luck. Name your stake.",
+    "win": "Luck's a trader like any other, and she likes me.",
+    "lose": "Hah. Again tomorrow, and I'll have it back with interest.",
+    "bust": "Ach! Cursed little cubes.",
+    "bold": "Never bank when the dice are warm.",
+    "bank": "Fine, fine. Into the purse."
+   }
+  },
+  {
+   "id": "perrin",
+   "person": "fisherman",
+   "name": "Perrin Dace",
+   "place": "tavern.common",
+   "nerve": 0.5,
+   "stakes": [5, 30],
+   "target": 2000,
+   "lines": {
+    "greet": "Same as fishing, this: wait, throw, and know when to pull in.",
+    "win": "Landed.",
+    "lose": "That one got away from me.",
+    "bust": "Empty net.",
+    "bold": "There's more in there.",
+    "bank": "Pull in, pull in."
+   }
+  },
+  {
+   "id": "maddy",
+   "person": "maddy",
+   "name": "Maddy Croft",
+   "place": "halfbell.common",
+   "nerve": 0.6,
+   "stakes": [5, 50],
+   "target": 2000,
+   "lines": {
+    "greet": "The carters lose their wages to me every night. Sit down if you like losing too.",
+    "win": "Pay the lady.",
+    "lose": "Well thrown. Don't let it go to your head.",
+    "bust": "Pff.",
+    "bold": "Again.",
+    "bank": "Mine."
+   }
+  }
+ ]
+}

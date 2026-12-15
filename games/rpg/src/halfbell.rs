@@ -658,6 +658,8 @@ fn common_room(b: &mut Builder, flue: DVec3) {
     );
     // The long table down the middle and its benches; a seat at each place.
     let (tx, tz0, tz1) = (9.0, -5.6, 0.8);
+    // A dice tray at its north end, played from the east bench.
+    crate::dice::board(b, COMMON, [tx, 0.78, -0.2], 90.0, 1.5, 0.78);
     b.furniture(
         "halfbell table",
         [tx - 0.45, 0.0, tz0],
