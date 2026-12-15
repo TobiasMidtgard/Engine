@@ -1060,26 +1060,6 @@ pub fn register(app: &mut App) {
         },
     )
     .register_api(
-        "rpg.awaken",
-        "Crosses the human limit (the Awakening quest's end): levels to 80, attributes to 15, \
-         vitals multiply. {state: \"awakened\" | \"ascendant\"}",
-        r#"{"state": "awakened"}"#,
-        |world, args| {
-            let e = who(world, &args)?;
-            let state = match args.get("state").and_then(Value::as_str).unwrap_or("awakened") {
-                "awakened" => Being::Awakened,
-                "ascendant" => Being::Ascendant,
-                "human" => Being::Human,
-                s => return Err(format!("no state '{s}'")),
-            };
-            let mut p = world.get::<Progress>(e).cloned().ok_or("no character")?;
-            p.being = state;
-            world.entity_mut(e).insert(p);
-            bump(world);
-            Ok(json!({"ok": true}))
-        },
-    )
-    .register_api(
         "rpg.rest",
         "Rests for some hours (the game clock jumps): vitals come back; in a bed you own or \
          rent (bed: true) you are rested for half a day after (skills learn 10% faster). A \

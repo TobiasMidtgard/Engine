@@ -41,6 +41,7 @@
 //! Systems run in `Update`, in `UpdateSet::Logic`.
 
 pub mod api;
+pub mod ascension;
 pub mod calendar;
 pub mod craft;
 pub mod defeat;
@@ -1142,6 +1143,7 @@ impl Plugin for RpgPlugin {
         horses::register(app);
         titles::register(app);
         dice::register(app);
+        ascension::register(app);
         homes::register(app);
         foes::register(app);
         survival::register(app);

@@ -278,7 +278,11 @@ pub fn interact(
     mut uses: MessageReader<Interact>,
     records: Res<RpgRecords>,
     mut events: ResMut<RpgEvents>,
-    mut takers: Query<(&mut Belongings, Option<&Progress>)>,
+    mut takers: Query<(
+        &mut Belongings,
+        Option<&Progress>,
+        Option<&crate::ascension::Beyond>,
+    )>,
     items: Query<&WorldItem>,
     mut boxes: Query<(
         &mut ItemContainer,
@@ -290,7 +294,7 @@ pub fn interact(
     names: Query<&Name>,
 ) {
     for u in uses.read() {
-        let Ok((mut bag, progress)) = takers.get_mut(u.actor) else {
+        let Ok((mut bag, progress, beyond)) = takers.get_mut(u.actor) else {
             continue;
         };
         if let Ok(w) = items.get(u.target) {
@@ -331,7 +335,9 @@ pub fn interact(
                 .as_deref()
                 .and_then(|l| l.key.as_deref())
                 .is_some_and(|k| bag.count(k) > 0);
-            if has_key {
+            // Trespass: no lock keeps an Ascendant of it out.
+            let trespass = beyond.is_some_and(|b| b.has("opens_locks"));
+            if has_key || trespass {
                 // Its key opens it; then it is searched as any other.
                 c.lock = 0;
                 if let Some(l) = lock.as_deref_mut() {
@@ -340,7 +346,7 @@ pub fn interact(
                 events.push(RpgEvent::Unlocked {
                     who: u.actor,
                     target: u.target,
-                    how: "key".into(),
+                    how: if has_key { "key" } else { "trespass" }.into(),
                     owner: c.owner.clone(),
                 });
             } else {

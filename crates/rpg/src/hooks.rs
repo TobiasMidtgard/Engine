@@ -43,6 +43,7 @@ type HitBody = (
     Option<&'static CharacterStats>,
     Has<Defeats>,
     Option<&'static crate::titles::TitleGuard>,
+    Option<&'static mut crate::ascension::Beyond>,
 );
 
 #[allow(clippy::too_many_arguments)]
@@ -59,13 +60,26 @@ pub fn take_damage(
     difficulty: Option<Res<engine_world::combat::CombatDifficulty>>,
     records: Res<RpgRecords>,
     mut events: ResMut<RpgEvents>,
+    clock: Option<Res<GameClock>>,
+    mut moments: MessageWriter<crate::ascension::BeyondMoment>,
+    mut stories: MessageWriter<engine_world::StoryEvent>,
 ) {
     let tier = difficulty.map_or(Default::default(), |d| d.tier);
+    let today = clock.as_ref().map_or(0, |c| c.day());
     for hit in hits.read() {
         if hit.amount <= 0.0 {
             continue;
         }
         let mut amount = hit.amount;
+        // Past the human limit, the one who struck: harder blows, and blows that drink.
+        let (hit_scale, drain) = hit
+            .source
+            .filter(|s| *s != hit.target && hit.kind != DamageKind::Bleed)
+            .and_then(|s| bodies.get(s).ok())
+            .and_then(|(.., b)| b.map(|b| (b.scale("hit_scale"), b.bonus("drain"))))
+            .unwrap_or((1.0, 0.0));
+        amount *= hit_scale;
+        let mut dealt = 0.0;
         // A foe on the bestiary's numbers hits for its own damage, whatever its module swung,
         // on a body whose health this module keeps (the player's).
         if let Some(src) = hit.source
@@ -79,7 +93,15 @@ pub fn take_damage(
         // What the blow could teach: no more than a heavy blow's worth, and no more than the
         // health it took (a story's "killed outright" is a blow past all health).
         let mut teaches = amount.min(MOST_A_BLOW_TEACHES);
-        if let Ok((mut v, stats, goes_down, guard)) = bodies.get_mut(hit.target) {
+        if let Ok((mut v, stats, goes_down, guard, mut beyond)) = bodies.get_mut(hit.target) {
+            // Past the human limit: fire, cold and magic resisted (and a price's weakness),
+            // nothing at all while Unbroken.
+            if let Some(b) = beyond.as_deref() {
+                amount *= b.taken(hit.kind);
+                if b.unbroken_s > 0.0 {
+                    amount = 0.0;
+                }
+            }
             // Titles worn (Army of One surrounded, Shield of the Weak's ward) take some off.
             if let Some(g) = guard
                 && physical(hit.kind)
@@ -105,6 +127,38 @@ pub fn take_damage(
             }
             if v.owns_health && !v.down {
                 teaches = teaches.min(v.health.max(0.0));
+                // Endurance keeps you standing while the fight lasts (the toll comes after);
+                // Step back from death leaves you a breath, once a day.
+                if let Some(b) = beyond.as_deref_mut()
+                    && v.health - amount < 1.0
+                {
+                    let breath = (v.health - 1.0).max(0.0);
+                    if b.has("unfalling") && b.fighting {
+                        b.toll += amount - breath;
+                        amount = breath;
+                    } else if v.health - amount <= 0.0
+                        && b.has("cheat_death")
+                        && b.returned_day != Some(today)
+                    {
+                        b.returned_day = Some(today);
+                        amount = breath;
+                        moments.write(crate::ascension::BeyondMoment {
+                            who: hit.target,
+                            what: "cheated_death".into(),
+                            id: b.road.clone(),
+                            at: hit.point,
+                        });
+                        stories.write(engine_world::StoryEvent {
+                            kind: "cheated_death".into(),
+                            actor: Some(hit.target),
+                            target: hit.source,
+                            item: b.road.clone(),
+                            place: String::new(),
+                            amount: f64::from(hit.amount),
+                        });
+                    }
+                }
+                dealt = amount.min(v.health.max(0.0));
                 v.health -= amount;
                 if hit.kind != DamageKind::Bleed {
                     v.since_hurt_s = 0.0;
@@ -139,6 +193,14 @@ pub fn take_damage(
         let Some(attacker) = hit.source else {
             continue;
         };
+        if drain > 0.0
+            && dealt > 0.0
+            && attacker != hit.target
+            && let Ok((mut av, ..)) = bodies.get_mut(attacker)
+            && !av.down
+        {
+            av.health = (av.health + dealt * drain).min(av.max_health);
+        }
         if attacker == hit.target || !physical(hit.kind) {
             continue;
         }
@@ -239,22 +301,29 @@ pub fn kills(
 /// Every [`SkillUse`] this frame, applied.
 pub fn skill_uses(
     mut uses: MessageReader<SkillUse>,
-    mut bodies: Query<(&mut Skills, Option<&mut Progress>)>,
+    mut bodies: Query<(
+        &mut Skills,
+        Option<&mut Progress>,
+        Option<&crate::ascension::Beyond>,
+    )>,
     records: Res<RpgRecords>,
     settings: Res<RpgSettings>,
     mut events: ResMut<RpgEvents>,
 ) {
     for u in uses.read() {
-        let Ok((mut skills, progress)) = bodies.get_mut(u.who) else {
+        let Ok((mut skills, progress, beyond)) = bodies.get_mut(u.who) else {
             continue;
         };
         let mut out = Vec::new();
         let mut p = progress;
+        // A borrowed spark learns faster (a road's gift).
+        let mut u = u.clone();
+        u.xp *= beyond.map_or(1.0, |b| b.scale("learn_scale"));
         skills::apply_use(
             u.who,
             &mut skills,
             p.as_deref_mut(),
-            u,
+            &u,
             &records,
             &settings,
             &mut out,
@@ -405,6 +474,7 @@ pub fn vitals(
         Option<&CharacterStats>,
         Option<&LocomotionState>,
         Option<&crate::survival::Needs>,
+        Option<&crate::ascension::Beyond>,
     )>,
 ) {
     // The maxima follow the level and attributes even while the game is paused (a level
@@ -415,13 +485,17 @@ pub fn vitals(
         Some(c) => c.game_seconds(f64::from(dt)) as f32,
         None => dt * settings.timescale,
     };
-    for (mut v, a, progress, skills, stats, loc, needs) in &mut bodies {
+    for (mut v, a, progress, skills, stats, loc, needs, beyond) in &mut bodies {
+        let scale = |k: &str| beyond.map_or(1.0, |b| b.scale(k));
         let (level, being) = progress
             .as_ref()
             .map_or((1, Default::default()), |p| (p.level, p.being));
         let best_magic = skills.as_ref().map_or(0, |s| s.best_magic(&records));
         let poise = stats.map_or(0.0, |s| s.armour_poise);
         let mut max = stats::maxima(a, level, being, best_magic, poise);
+        // A road's gift or price past the human limit.
+        max[0] *= scale("health_scale");
+        max[3] *= scale("poise_scale");
         // Cold, heat, hunger and weariness take the stamina ceiling down (Skyrim's survival).
         if let Some(n) = needs {
             max[1] *= n.stamina_factor();
@@ -455,17 +529,17 @@ pub fn vitals(
             if v.since_hurt_s > 3.0 {
                 v.poise = (v.poise + 0.5 * v.max_poise * dt).min(v.max_poise);
             }
-            let mana_rate = 0.01 + 0.002 * a.attunement as f32;
+            let mana_rate = (0.01 + 0.002 * a.attunement as f32) * scale("mana_regen_scale");
             v.mana = (v.mana + mana_rate * v.max_mana * dt).min(v.max_mana);
             if !v.down && v.since_hurt_s > 10.0 {
-                let rate = 0.004 * (1.0 + a.endurance as f32 / 10.0);
+                let rate = 0.004 * (1.0 + a.endurance as f32 / 10.0) * scale("regen_scale");
                 v.health = (v.health + rate * v.max_health * dt).min(v.max_health);
             }
         }
         if v.healing > 0.0 && !v.down {
             let h = v.healing.min(v.healing_rate.max(1.0) * dt);
             v.healing -= h;
-            v.health = (v.health + h).min(v.max_health);
+            v.health = (v.health + h * scale("healed_scale")).min(v.max_health);
         }
         if v.down && v.health > 0.0 {
             v.down = false;
@@ -501,13 +575,14 @@ pub fn equipment(
         Option<&mut CharacterStats>,
         Option<&crate::keepsakes::Honed>,
         Option<&crate::horses::CarryExtra>,
+        Option<&crate::ascension::Beyond>,
     )>,
     clock: Option<Res<engine_world::GameClock>>,
 ) {
     let no_skills = Skills::default();
     let no_attributes = Attributes::default();
     let now = clock.as_ref().map(|c| c.total_hours());
-    for (e, mut bag, skills, attrs, progress, loadout, combat, look, stats, honed, extra) in
+    for (e, mut bag, skills, attrs, progress, loadout, combat, look, stats, honed, extra, beyond) in
         &mut bodies
     {
         let skills = skills.unwrap_or(&no_skills);
@@ -520,6 +595,11 @@ pub fn equipment(
             && x.kg > 0.0
         {
             new_stats.carry_limit_kg += x.kg;
+            new_stats.overloaded = new_stats.carried_kg > new_stats.carry_limit_kg;
+        }
+        // A road's frame or burden past the human limit.
+        if let Some(kg) = beyond.map(|b| b.bonus("carry_kg")).filter(|kg| *kg != 0.0) {
+            new_stats.carry_limit_kg = (new_stats.carry_limit_kg + kg).max(0.0);
             new_stats.overloaded = new_stats.carried_kg > new_stats.carry_limit_kg;
         }
         match stats {

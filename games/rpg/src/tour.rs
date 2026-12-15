@@ -2913,6 +2913,122 @@ fn steps() -> Vec<Step> {
             frames: 20,
             check: None,
         },
+        Step {
+            name: "175_breakthrough",
+            // Noon by the smithy: a master locksmith robbed, and Lockcraft breaks through: the
+            // world slows, the old number struck through, Garr at his door saying so.
+            enter: |w| {
+                close_menus(w);
+                crate::titles::quiet(w);
+                to_hour(w, 12.0);
+                at_lane(w, [22.8, -7.2], [-1.0, -0.87], 3.2, -0.12);
+                call(w, "rpg.spawn_person", json!({"person": "garr"}));
+                do_soon(w, 6, |w| {
+                    call(
+                        w,
+                        "rpg.breakthrough",
+                        json!({"skill": "lockcraft", "what": "robbed a master locksmith",
+                               "points": 5}),
+                    );
+                });
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "176_awakened",
+            // Dusk in the farmyard: level 60, the human limit, broken by the return from death:
+            // the card with the gift and the price, the light round the body.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                to_hour(w, 18.6);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.4);
+                if let Some(h) = hero(w)
+                    && let Some(mut p) = w.get_mut::<engine_rpg::stats::Progress>(h)
+                {
+                    p.level = p.level.max(60);
+                }
+                do_soon(w, 6, |w| {
+                    call(w, "rpg.awaken", json!({"road": "the_return"}));
+                });
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "177_beyond_screen",
+            // The Beyond screen (U): Awakened by the return, Ascendant of Trespass, two
+            // signature techniques named.
+            enter: |w| {
+                crate::beyond::quiet(w);
+                if let Some(h) = hero(w)
+                    && let Some(mut p) = w.get_mut::<engine_rpg::stats::Progress>(h)
+                {
+                    p.level = 92;
+                }
+                call(
+                    w,
+                    "rpg.ascend",
+                    json!({"domain": "trespass", "claim": "legend", "force": true}),
+                );
+                call(
+                    w,
+                    "rpg.name_technique",
+                    json!({"name": "King's Empty Vault", "kind": "empty_vault"}),
+                );
+                call(
+                    w,
+                    "rpg.name_technique",
+                    json!({"name": "Sever the Moment", "kind": "sever_moment"}),
+                );
+                do_soon(w, 2, crate::beyond::quiet);
+                screen_soon(w, 4, crate::beyond::SCREEN);
+            },
+            frames: 20,
+            check: None,
+        },
+        Step {
+            name: "178_empty_vault",
+            // Night in the tavern: King's Empty Vault, every valuable, door and watcher in the
+            // room marked in gold for thirty seconds.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                to_hour(w, 21.0);
+                at_place(w, TAVERN, [-3.82, 2.5, -0.95], [0.0, 0.0, -1.0], 3.0);
+                do_soon(w, 6, |w| {
+                    call(
+                        w,
+                        "rpg.use_technique",
+                        json!({"name": "King's Empty Vault"}),
+                    );
+                });
+            },
+            frames: 24,
+            check: None,
+        },
+        Step {
+            name: "179_sovereignty",
+            // Ten at night on the lane: level 96, the height of Trespass, and its Sovereignty
+            // declared: sixty metres where no door keeps you out, till dawn.
+            enter: |w| {
+                close_menus(w);
+                crate::beyond::quiet(w);
+                to_hour(w, 22.0);
+                at_lane(w, [22.8, -7.2], [-1.0, -0.87], 7.5, -0.32);
+                if let Some(h) = hero(w)
+                    && let Some(mut p) = w.get_mut::<engine_rpg::stats::Progress>(h)
+                {
+                    p.level = 96;
+                }
+                do_soon(w, 6, |w| {
+                    call(w, "rpg.sovereignty", json!({}));
+                });
+            },
+            frames: 30,
+            check: None,
+        },
     ]
 }
 

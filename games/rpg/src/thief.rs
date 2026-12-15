@@ -804,6 +804,13 @@ pub fn use_locked_doors(world: &mut World, mut seen: Local<MessageCursor<Interac
         if !hg.locked {
             continue;
         }
+        // Trespass: no lock keeps an Ascendant of it out.
+        if engine_rpg::ascension::trespass(world, u.actor, u.target) {
+            if let Some(mut h) = world.get_mut::<Hinged>(u.target) {
+                h.locked = false;
+            }
+            continue;
+        }
         if thievery::has_key(world, u.actor, &lock) {
             let _ = call(
                 world,

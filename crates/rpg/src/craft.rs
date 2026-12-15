@@ -211,10 +211,34 @@ impl Station {
 /// The field alchemy kit (wiki items/tools.md): a bench of the field wherever you are.
 pub const FIELD_KIT: &str = "field_alchemy_kit";
 
+/// Every kind of station, for an Ascendant of Making.
+const MAKING_KINDS: [&str; 8] = [
+    "fire",
+    "kitchen",
+    "bench",
+    "smelter",
+    "anvil",
+    "grindstone",
+    "workbench",
+    "rack",
+];
+
 /// The station a call works at: the one named, else the field kit carried.
 pub fn station_for(world: &World, who: Entity, at: Option<Entity>) -> Option<Station> {
     if let Some(s) = at.and_then(|e| world.get::<Station>(e)) {
         return Some(s.clone());
+    }
+    // An Ascendant of Making makes anywhere (late, or in its Sovereignty: as a guild's).
+    if let Some(b) = world
+        .get::<crate::ascension::Beyond>(who)
+        .filter(|b| b.has("craft_anywhere"))
+    {
+        let tier = if b.has("making_tier") || b.has("self_mending") {
+            Tier::Guild
+        } else {
+            Tier::Public
+        };
+        return Some(Station::new("Your own making", tier, &MAKING_KINDS));
     }
     world
         .get::<Belongings>(who)
