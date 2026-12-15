@@ -349,6 +349,8 @@ pub fn cast(world: &mut World, h: Entity, spot: Entity) {
     }
     queue.apply(world);
     ripple(world, at);
+    trigger(world, h, "cast");
+    splash(world, h, at);
 }
 
 /// The float went under and E came in time: a fish on.
@@ -382,6 +384,7 @@ fn strike(world: &mut World, h: Entity, spot: Entity) {
 /// The line in, the gear put away.
 pub fn end(world: &mut World, h: Entity) {
     world.entity_mut(h).remove::<(Angling, Using, Reel)>();
+    reel_values(world, h, 0.0, 0.0, 0.0);
     let gear: Vec<Entity> = {
         let mut q = world.query_filtered::<Entity, With<Gear>>();
         q.iter(world).collect()
@@ -399,6 +402,35 @@ pub fn end(world: &mut World, h: Entity) {
         && let Some(mut i) = world.get_mut::<Interactable>(s)
     {
         i.verb = "Cast a line".into();
+    }
+}
+
+/// A moment for the sound (and the body, should it have a clip for it): "cast", "bite".
+fn trigger(world: &mut World, h: Entity, name: &str) {
+    world.write_message(engine::world::animation::AnimationTrigger {
+        entity: h,
+        name: name.into(),
+    });
+}
+
+/// The float (or what tugs it) going into the water at `at`.
+fn splash(world: &mut World, h: Entity, at: DVec3) {
+    world.write_message(engine::world::WaterSplash {
+        position: at,
+        velocity: Vec3::new(0.0, -3.0, 0.0),
+        radius: 0.05,
+        mass_kg: 0.02,
+        source: Some(h),
+    });
+}
+
+/// The reel, the line's strain and the fish's run on the player's animation values, for the
+/// sound of the reel clicking, the line hissing and the rod creaking (all 0 with no fish on).
+fn reel_values(world: &mut World, h: Entity, reel: f32, strain: f32, run: f32) {
+    if let Some(mut p) = world.get_mut::<engine::world::animation::AnimationParams>(h) {
+        p.set("reel", reel);
+        p.set("line_strain", strain);
+        p.set("fish_run", run);
     }
 }
 
@@ -492,6 +524,8 @@ pub fn angle(world: &mut World) {
                 a.phase = Phase::Biting(fishing::strike_window(agility));
                 tell(world, "fish", "A bite!", "Strike now");
                 ripple(world, a.cast);
+                trigger(world, h, "bite");
+                splash(world, h, a.cast);
                 if let Some(s) = spot
                     && let Some(mut i) = world.get_mut::<Interactable>(s)
                 {
@@ -522,6 +556,13 @@ pub fn angle(world: &mut World) {
         Phase::Fighting(mut f) => {
             let reel = world.get::<Reel>(h).is_some_and(|r| r.0);
             let end_of = f.step(reel, dt);
+            reel_values(
+                world,
+                h,
+                if reel { 1.0 } else { 0.0 },
+                f.tension.min(1.0),
+                if f.running { 1.0 } else { 0.0 },
+            );
             // The float comes in along the cast as the line shortens, swinging aside on a run.
             let back = (1.0 - f.line_m / a.line0.max(0.1)).clamp(-0.5, 1.0);
             let towards = a.from.with_y(surface);
@@ -812,6 +853,16 @@ mod tests {
         press(&mut app, h, s);
         let a = app.world.get::<Angling>(h).cloned().expect("a line out");
         assert!(a.bait && a.water == "lake");
+        // The float went in with a plop the water and the sound hear.
+        let splashes = app
+            .world
+            .resource::<bevy_ecs::message::Messages<engine::world::WaterSplash>>();
+        assert!(
+            splashes
+                .get_cursor()
+                .read(splashes)
+                .any(|s| s.source == Some(h))
+        );
         assert_eq!(app.world.get::<Belongings>(h).unwrap().count("worms"), 1);
         let gear = {
             let mut q = app.world.query::<&Gear>();
