@@ -366,11 +366,26 @@ impl Rec<'_> {
         rms: f32,
         max_s: f32,
     ) -> bool {
-        self.take_pitched(f, species, at, rms, max_s, 1.0)
+        self.take_pitched(all_files(), f, species, at, rms, max_s, 1.0)
     }
 
+    /// As [`Rec::take`], from `files` (a module's own takes not among [`all_files`]).
+    pub(crate) fn take_in(
+        &mut self,
+        files: &'static [TakeFile],
+        f: &mut Foley,
+        species: &str,
+        at: f32,
+        rms: f32,
+        max_s: f32,
+    ) -> bool {
+        self.take_pitched(files.iter(), f, species, at, rms, max_s, 1.0)
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn take_pitched(
         &mut self,
+        files: impl Iterator<Item = &'static TakeFile>,
         f: &mut Foley,
         species: &str,
         at: f32,
@@ -378,7 +393,7 @@ impl Rec<'_> {
         max_s: f32,
         pitch: f32,
     ) -> bool {
-        let all: Vec<(&'static TakeFile, Cut)> = all_files()
+        let all: Vec<(&'static TakeFile, Cut)> = files
             .filter(|t| t.species == species)
             .flat_map(|t| t.cuts.iter().map(move |c| (t, *c)))
             .collect();

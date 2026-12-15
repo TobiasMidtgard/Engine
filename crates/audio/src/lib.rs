@@ -41,6 +41,7 @@ pub mod farming;
 pub mod farmyard;
 pub mod ferry;
 mod fires;
+pub mod floored;
 pub mod fog;
 pub(crate) mod foley;
 pub mod footstep;
@@ -237,6 +238,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<quay::Quaysides>()
             .init_resource::<soaked::Soakings>()
             .init_resource::<brews::Brewing>()
+            .init_resource::<floored::Floorings>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -431,6 +433,7 @@ impl Plugin for AudioPlugin {
                         quay::quay_sounds,
                         soaked::soaked_sounds,
                         brews::brew_sounds,
+                        floored::floored_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -799,6 +802,9 @@ pub struct AudioSettings {
     /// Potions and poisons: drunk, coated on a blade, slipped into a cup, thrown flasks
     /// smashing and their clouds hissing, lock acid fizzing, sleep and waking (`brews.rs`).
     pub brews: bool,
+    /// Bodies knocked down (their ragdoll going limp): the fall, the landing and getting up
+    /// (`floored.rs`).
+    pub floored: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -926,6 +932,7 @@ impl Default for AudioSettings {
             quay: true,
             soaked: true,
             brews: true,
+            floored: true,
             pours: true,
             shots: true,
             combat: true,

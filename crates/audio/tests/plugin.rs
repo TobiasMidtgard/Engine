@@ -6645,3 +6645,65 @@ fn a_thrown_brew_smashes_and_its_cloud_hisses_till_it_goes_and_a_drink_is_heard_
     let hiss = count("brews.cloud");
     assert!((1..=2).contains(&hiss), "five seconds of cloud: {heard:?}");
 }
+
+#[test]
+fn a_body_knocked_down_is_heard_going_landing_and_getting_up_and_a_dead_one_is_not() {
+    use engine_world::Died;
+    use engine_world::animation::Ragdoll;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let floored = app
+        .world
+        .spawn((Ragdoll { weight: 0.0 }, Transform::from_xyz(1.0, 0.0, -3.0)))
+        .id();
+    let dead = app
+        .world
+        .spawn((
+            Ragdoll { weight: 0.0 },
+            Transform::from_xyz(-1.0, 0.0, -3.0),
+        ))
+        .id();
+    app.update();
+    let mut heard: Vec<(String, f64)> = Vec::new();
+    for frame in 0..200 {
+        if frame == 10 {
+            app.world.write_message(Died {
+                entity: dead,
+                killer: None,
+                cause: engine_world::DamageKind::Blunt,
+                point: engine_core::math::DVec3::new(-1.0, 1.0, -3.0),
+            });
+            for who in [floored, dead] {
+                app.world.get_mut::<Ragdoll>(who).unwrap().weight = 1.0;
+            }
+        }
+        if frame == 130 {
+            for who in [floored, dead] {
+                app.world.get_mut::<Ragdoll>(who).unwrap().weight = 0.0;
+            }
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("floored"))
+                .map(|c| (c.name.clone(), c.position.map_or(0.0, |p| p.x))),
+        );
+    }
+    let names: Vec<&str> = heard
+        .iter()
+        .filter(|(n, _)| n != "floored.groan")
+        .map(|(n, _)| n.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["floored.going", "floored.landed", "floored.up"],
+        "{heard:?}"
+    );
+    assert!(
+        heard.iter().all(|(_, x)| *x > 0.0),
+        "the dead one is the aftermath's: {heard:?}"
+    );
+}
