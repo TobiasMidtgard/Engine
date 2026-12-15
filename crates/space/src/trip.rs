@@ -307,7 +307,8 @@ pub fn plan_moon_transfer(
 }
 
 /// The smallest burn at the start of `coast` (a conic around `bodies[body]`) that zeroes
-/// `miss` on the path after it (one or two residuals, each within its `tolerance`), by
+/// `miss` on the path after it (one to three residuals, each within its `tolerance`: three
+/// fix the burn outright, such as an arrival's aim across its approach and its time), by
 /// Newton's method on predicted paths (to `until`, at most `max_legs` legs), starting from
 /// `guess`.
 #[allow(clippy::too_many_arguments)]
@@ -352,17 +353,23 @@ pub fn plan_correction(
         }
         // The misses' slopes against each axis of the burn.
         let h = 0.01;
-        let mut jac = [[0.0; 3]; 2];
+        let mut jac = [[0.0; 3]; 3];
         for (k, axis) in [DVec3::X, DVec3::Y, DVec3::Z].into_iter().enumerate() {
             let (_, fk) = fly(dv + axis * h);
             let fk = fk?;
-            for i in 0..f.len().min(2) {
+            for i in 0..f.len().min(3) {
                 jac[i][k] = (fk[i] - f[i]) / h;
             }
         }
         // The smallest step that zeroes the misses: Jᵀ (J Jᵀ)⁻¹ (−f).
         let row = |i: usize| DVec3::from_array(jac[i]);
-        let step = if f.len() == 1 {
+        let step = if f.len() >= 3 {
+            let m = engine_core::math::DMat3::from_cols(row(0), row(1), row(2)).transpose();
+            if m.determinant().abs() < 1e-30 {
+                return None;
+            }
+            m.inverse() * DVec3::new(-f[0], -f[1], -f[2])
+        } else if f.len() == 1 {
             let j = row(0);
             j * (-f[0] / j.length_squared().max(1e-30))
         } else {

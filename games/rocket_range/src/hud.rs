@@ -9,6 +9,7 @@ use engine_ui::{El, UiData};
 use engine_vehicles::VehicleTelemetry;
 use engine_vehicles::rocket::{AscentGuidance, LandingGuidance, LandingPhase, Rocket};
 use rocket_range::mars::{MarsLanding, MarsPhase};
+use rocket_range::mars_trip::{MarsAfterOrbit, MarsTrip, TripPhase};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase};
 use rocket_range::rendezvous::{CrewMission, CrewPhase, clock_text, ms27};
 
@@ -552,6 +553,102 @@ pub fn update_mars(mut data: ResMut<UiData>, landings: Query<&MarsLanding>) {
             .checked_sub(4 - i)
             .and_then(|k| m.notes.get(k))
             .map(|(t, s)| format!("EI+{t:.0} s  {s}"))
+            .unwrap_or_default();
+        set(&mut data, &format!("log{i}"), line);
+    }
+}
+
+/// A Mars trip phase in plain words.
+fn trip_phase(p: TripPhase) -> &'static str {
+    match p {
+        TripPhase::Parking => "parking orbit, coasting to the burn",
+        TripPhase::Injection => "the Centaur's burn out to Mars",
+        TripPhase::Cruise => "cruise round the Sun",
+        TripPhase::Approach => "approach, the capsule on its own",
+        TripPhase::Landing => "entry, descent and landing",
+        TripPhase::Landed => "landed in Gale crater",
+        TripPhase::Failed => "the trip has failed",
+    }
+}
+
+/// The right-hand panel on the way to Mars (the Atlas picked, on its way to orbit, or the
+/// trip flying): days out, distances, what comes next and the last log lines. The landing's
+/// own panel takes over at the entry interface.
+pub fn update_mars_trip(
+    range: Res<crate::Range>,
+    clock: Res<SpaceClock>,
+    mut data: ResMut<UiData>,
+    ships: Query<(Option<&MarsTrip>, Has<MarsAfterOrbit>)>,
+) {
+    use serde_json::json;
+    let (m, waiting) = range
+        .ship
+        .and_then(|s| ships.get(s).ok())
+        .unwrap_or((None, false));
+    if m.is_none() && !waiting && range.pick != crate::ATLAS_PICK {
+        return;
+    }
+    let set = |data: &mut UiData, k: &str, v: String| data.set(&format!("trip.{k}"), json!(v));
+    set(&mut data, "title", "Curiosity to Mars".into());
+    let Some(m) = m else {
+        set(
+            &mut data,
+            "phase",
+            if waiting {
+                "Atlas V 541 to a 165 × 324 km parking orbit".into()
+            } else {
+                "On the pad. J: MSL's launch day, G: fly it to Mars".into()
+            },
+        );
+        set(
+            &mut data,
+            "next",
+            "MSL: 26 Nov 2011 15:02 UTC, Gale crater on 6 Aug 2012".into(),
+        );
+        for i in 0..4 {
+            set(&mut data, &format!("log{i}"), String::new());
+        }
+        return;
+    };
+    let t = clock.seconds;
+    let days = (t - m.launch_t) / 86_400.0;
+    let far = m
+        .seen()
+        .map(|(_, _, earth, mars)| {
+            format!(
+                "   Earth {:.1} M km, Mars {:.1} M km",
+                earth.length() / 1e9,
+                mars.length() / 1e9
+            )
+        })
+        .unwrap_or_default();
+    set(
+        &mut data,
+        "phase",
+        format!("L+{days:.2} d   {}{far}", capital(trip_phase(m.phase))),
+    );
+    let next = match (m.burn_progress(), m.next_event()) {
+        (Some(b), _) => format!(
+            "{}: {:.2} of {:.2} m/s flown",
+            b.name, b.flown_dv, b.planned_dv
+        ),
+        (None, Some((what, at))) => {
+            let wait = if at - t > 2.0 * 86_400.0 {
+                format!("{:.1} days", (at - t) / 86_400.0)
+            } else {
+                clock_text(at - t)
+            };
+            format!("Next: {what} in {wait}")
+        }
+        _ => format!("{:.0} million km round the Sun", m.travelled_m / 1e9),
+    };
+    set(&mut data, "next", next);
+    let n = m.notes.len();
+    for i in 0..4 {
+        let line = n
+            .checked_sub(4 - i)
+            .and_then(|k| m.notes.get(k))
+            .cloned()
             .unwrap_or_default();
         set(&mut data, &format!("log{i}"), line);
     }

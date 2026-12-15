@@ -133,6 +133,10 @@ pub struct AscentGuidance {
     /// Cut the last lower stage off with this much propellant still in it, kg, for it to fly
     /// itself back and land on (0: burn it dry). See [`super::landing`].
     pub reserve_kg: f32,
+    /// Staging press closed-loop guidance takes over at (None: the second press that lights
+    /// an engine, the upper stage's). An Atlas V steers its booster closed-loop from the
+    /// solids' jettison on.
+    pub guided_from_press: Option<usize>,
     pub phase: AscentPhase,
     pub steering: Steering,
     /// Seconds since liftoff.
@@ -178,6 +182,7 @@ impl Default for AscentGuidance {
             release_twr: 1.15,
             tower_clear_m: 130.0,
             reserve_kg: 0.0,
+            guided_from_press: None,
             phase: AscentPhase::Prelaunch,
             steering: Steering::default(),
             elapsed_s: 0.0,
@@ -291,10 +296,11 @@ pub fn ascent_system(
             let turned = n - w.cross(n) * dt;
             g.plane_normal = turned.normalize().as_vec3();
         }
+        let chosen = g.guided_from_press;
         let guided_from = *g
             .timers
             .guided_from
-            .get_or_insert_with(|| guided_from(&rocket.design));
+            .get_or_insert_with(|| chosen.unwrap_or_else(|| guided_from(&rocket.design)));
         let seq_len = rocket.design.sequence().len();
         let weight = rocket.telemetry.mass_kg * f.gravity.length();
         let phase = g.phase;
@@ -311,8 +317,21 @@ pub fn ascent_system(
                     g.kick_deg = 1.5;
                 }
                 if g.kick_speed_ms <= 0.0 || g.turn_profile.is_empty() {
-                    let (speed, profile) =
+                    let (mut speed, mut profile) =
                         tune_kick(&rocket.design, guided_from, g, &body, f.com, v_i);
+                    // A stack too strong to fall over to the handover angle even from the
+                    // earliest kick (an Atlas V with four solids lifts off near 1.7 g) kicks
+                    // harder: from 1.5° it would still climb at 60° when its booster burns out.
+                    let want_tilt = (90.0 - g.handover_gamma_deg).to_radians();
+                    while g.kick_speed_ms <= 0.0
+                        && speed < KICK_SPEED_MIN_MS + 0.5
+                        && g.kick_deg < KICK_MAX_DEG
+                        && profile.last().is_some_and(|p| p[1] < want_tilt - 0.03)
+                    {
+                        g.kick_deg = (g.kick_deg * 1.3).min(KICK_MAX_DEG);
+                        (speed, profile) =
+                            tune_kick(&rocket.design, guided_from, g, &body, f.com, v_i);
+                    }
                     if g.kick_speed_ms <= 0.0 {
                         g.kick_speed_ms = speed;
                     }
@@ -999,6 +1018,11 @@ fn solve3(a: [[f64; 3]; 3], b: [f64; 3]) -> Option<[f64; 3]> {
     Some(out)
 }
 
+/// Earliest climb rate the pitch kick is tuned to start at, m/s.
+const KICK_SPEED_MIN_MS: f32 = 5.0;
+/// Hardest pitch kick the tuning goes to, degrees.
+const KICK_MAX_DEG: f32 = 12.0;
+
 /// Find the climb rate to start the pitch kick at that leaves the lower stages climbing at
 /// the handover angle, by flying them in a quick simulation (plane-polar, standard
 /// atmosphere, the design's drag) and bisecting on it. A zero-lift turn started slow falls
@@ -1104,7 +1128,7 @@ fn tune_kick(
             .to_degrees()
     };
     let want = g.handover_gamma_deg as f64;
-    let (mut lo, mut hi) = (5.0f64, 600.0f64);
+    let (mut lo, mut hi) = (KICK_SPEED_MIN_MS as f64, 600.0f64);
     // A later kick, loftier at burnout.
     for _ in 0..30 {
         let mid = 0.5 * (lo + hi);

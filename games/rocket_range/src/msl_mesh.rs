@@ -632,6 +632,90 @@ fn wheel(k: usize) -> Vec<Piece> {
     ]
 }
 
+// ---------------------------------------------------------------- cruise stage
+
+/// The cruise stage (part frame, +Y away from the backshell): a 4 m disk, its outer ring of
+/// solar cells facing out, the avionics drum in its middle under gold blankets, ten radiator
+/// panels round the rim, the medium-gain horn and the two clusters of four thrusters.
+fn cruise_stage() -> Vec<Piece> {
+    let mut pieces = vec![
+        // The array's frame and its face of cells.
+        fixed(
+            Mat::Aluminium,
+            shell(
+                &[(0.12, 1.0), (0.12, 1.98), (0.2, 2.0), (0.24, 1.98)],
+                0.0,
+                40.0,
+            ),
+        ),
+        fixed(
+            Mat::Solar,
+            shell(&[(0.245, 1.97), (0.25, 1.05)], -2.0, 60.0),
+        ),
+        // The avionics drum and the cone down to the backshell.
+        fixed(
+            Mat::Gold,
+            shell(
+                &[(-0.3, 0.78), (-0.1, 0.95), (0.25, 0.95), (0.28, 0.6)],
+                0.0,
+                30.0,
+            ),
+        ),
+    ];
+    let mut rad = Vec::new();
+    for k in 0..10 {
+        let a = (k as f32 + 0.5) / 10.0 * std::f32::consts::TAU;
+        let d = Vec3::new(a.cos(), 0.0, a.sin());
+        rad.push(rbox_rot(
+            d * 1.55 + Vec3::Y * 0.06,
+            Vec3::new(0.02, 0.05, 0.26),
+            0.01,
+            Quat::from_rotation_y(-a),
+        ));
+    }
+    pieces.push(fixed(Mat::Satin(WHITE), merged(rad)));
+    // The medium-gain horn and the star scanners.
+    pieces.push(fixed(
+        Mat::Satin(WHITE),
+        merged([
+            shell(&[(0.25, 0.12), (0.62, 0.24), (0.64, 0.24)], 0.0, 40.0),
+            rbox(Vec3::new(0.55, 0.36, 0.3), Vec3::new(0.08, 0.1, 0.08), 0.02),
+            rbox(
+                Vec3::new(-0.55, 0.36, -0.3),
+                Vec3::new(0.08, 0.1, 0.08),
+                0.02,
+            ),
+        ]),
+    ));
+    let mut thr = Vec::new();
+    for s in [-1.0f32, 1.0] {
+        let c = Vec3::new(1.9 * s, 0.0, 0.0);
+        thr.push(rbox(c, Vec3::new(0.1, 0.08, 0.16), 0.02));
+        for k in 0..4 {
+            let off = Vec3::new(
+                0.0,
+                if k < 2 { 0.08 } else { -0.08 },
+                (k % 2) as f32 * 0.16 - 0.08,
+            );
+            let out = (Vec3::new(s, 0.0, 0.0) * 0.6 + off.normalize() * 0.8).normalize();
+            thr.push(rod(c + off, c + off + out * 0.08, 0.018, 6));
+        }
+    }
+    pieces.push(fixed(Mat::Gunmetal, merged(thr)));
+    pieces
+}
+
+/// The two 75 kg tungsten cruise balance masses (part frame).
+fn cruise_balance() -> Vec<Piece> {
+    vec![fixed(
+        Mat::Gunmetal,
+        merged([
+            rbox(Vec3::new(0.0, 0.0, 0.1), Vec3::new(0.06, 0.12, 0.06), 0.01),
+            rbox(Vec3::new(0.0, 0.0, -0.1), Vec3::new(0.06, 0.12, 0.06), 0.01),
+        ]),
+    )]
+}
+
 fn decoupler_ring(r: f32) -> Vec<Piece> {
     vec![fixed(
         Mat::Gunmetal,
@@ -655,6 +739,10 @@ fn pieces(name: &str, index: u32) -> Vec<Piece> {
         "wheel" => wheel(part::WHEELS.iter().position(|&w| w == index).unwrap_or(0)),
         "shieldsep" => decoupler_ring(2.12),
         "bssep" => decoupler_ring(0.7),
+        "cruise" => cruise_stage(),
+        "cbm" => cruise_balance(),
+        "cruisesep" => decoupler_ring(0.78),
+        "scsep" => decoupler_ring(0.8),
         _ => Vec::new(),
     }
 }

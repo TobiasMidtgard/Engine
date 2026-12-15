@@ -26,6 +26,7 @@
 //! home; `--film-dock <dir>` flies the crew ship to the station and docks; `--film-return
 //! <dir>` brings it home from the station to the ground by the range.
 
+mod atlas_mesh;
 mod camera;
 mod film;
 mod hud;
@@ -43,6 +44,9 @@ use rocket_range::mission::{MoonAfterOrbit, MoonMission, TripBodies, moon_window
 use rocket_range::recovery::{self, LANDING_PAD_OFFSET, LANDING_PAD_RADIUS_M, LANDING_PAD_TOP_M};
 use rocket_range::rendezvous::{CrewMission, CrewPhase};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG, SIM_HZ};
+
+/// Where the Atlas V 541 carrying Curiosity stands in the range's list.
+pub const ATLAS_PICK: usize = 5;
 
 /// The rocket the range flies now, and the list to pick from.
 #[derive(Resource)]
@@ -68,7 +72,9 @@ impl Range {
     /// The ascent the autopilot flies with this rocket: the reusable launcher's leaves its
     /// booster the propellant to come home.
     pub fn guidance(&self) -> AscentGuidance {
-        if self.crew() {
+        if self.pick == ATLAS_PICK {
+            rocket_range::mars_trip::atlas_ascent(self.azimuth_deg)
+        } else if self.crew() {
             rocket_range::rendezvous::crew_ascent()
         } else if self.crafts[self.pick].is_some() {
             recovery::reusable_ascent()
@@ -135,7 +141,8 @@ fn main() {
         .add_plugins(rocket_range::rendezvous::CrewMissionPlugin)
         .add_plugins(rocket_range::crew_return::CrewReturnPlugin)
         .add_plugins(rocket_range::mars::MarsPlugin)
-        .add_systems(Update, msl_mesh::dress_msl)
+        .add_plugins(rocket_range::mars_trip::MarsTripPlugin)
+        .add_systems(Update, (msl_mesh::dress_msl, atlas_mesh::dress_atlas))
         .add_systems(Update, (msl_mesh::msl_motion, msl_mesh::msl_bridles))
         .add_systems(
             First,
@@ -171,6 +178,7 @@ fn main() {
                     hud::update_recovery,
                     hud::update_crew,
                     hud::update_return,
+                    hud::update_mars_trip,
                     hud::update_mars,
                 )
                     .chain(),
@@ -211,8 +219,9 @@ fn range() -> Range {
             presets::light_launcher(),
             presets::sounding_rocket(),
             crew_built,
+            rocket_range::mars_trip::atlas_msl_design(),
         ],
-        crafts: vec![None, Some(reusable), None, None, Some(crew)],
+        crafts: vec![None, Some(reusable), None, None, Some(crew), None],
         pick: 0,
         ship: None,
         watch: None,
@@ -386,6 +395,16 @@ pub fn spawn_ship(commands: &mut Commands, range: &Range) -> Entity {
     body
 }
 
+/// What the keys work on: the rocket, its controls, its autopilot, and whether a trip (to the
+/// Moon or to Mars) flies it.
+type ShipControls = (
+    &'static mut Rocket,
+    &'static mut VehicleControls,
+    Option<&'static AscentGuidance>,
+    Has<MoonMission>,
+    Has<rocket_range::mars_trip::MarsTrip>,
+);
+
 /// Keys: staging, throttle, steering, autopilot, time warp, map, next rocket, reset.
 #[allow(clippy::too_many_arguments)]
 fn controls(
@@ -395,17 +414,17 @@ fn controls(
     mut range: ResMut<Range>,
     mut view: ResMut<camera::ViewState>,
     mut clock: ResMut<SpaceClock>,
-    mut ships: Query<(
-        &mut Rocket,
-        &mut VehicleControls,
-        Option<&AscentGuidance>,
-        Has<MoonMission>,
-    )>,
+    mut ships: Query<ShipControls>,
     all: Query<Entity, With<Rocket>>,
     boosters: Query<Entity, With<LandingGuidance>>,
     trip: Option<Res<TripBodies>>,
     crews: Query<(Entity, &CrewMission)>,
+    planets: Option<Res<rocket_range::mars_trip::TripPlanets>>,
 ) {
+    // The Atlas flies MSL's day: its launch and the azimuth to Mars.
+    let msl = planets
+        .as_deref()
+        .and_then(rocket_range::mars_trip::msl_launch);
     let Some(ship) = range.ship else {
         return;
     };
@@ -434,6 +453,12 @@ fn controls(
             range.pick = (range.pick + 1) % range.designs.len();
         }
         if window
+            && range.pick == ATLAS_PICK
+            && let Some((launch, _)) = msl
+        {
+            // Curiosity's launch, 26 November 2011 at 15:02 UTC.
+            clock.seconds = launch - 60.0;
+        } else if window
             && let Some(at) = trip.as_deref().and_then(|b| {
                 moon_window(
                     b,
@@ -460,13 +485,22 @@ fn controls(
             engine_space::travel_home(world, stand);
         });
         range.watch = None;
-        range.ship = Some(spawn_ship(&mut commands, &range));
+        let ship = spawn_ship(&mut commands, &range);
+        if range.pick == ATLAS_PICK {
+            commands.queue(move |world: &mut World| {
+                if let Some(mut r) = world.get_mut::<Rocket>(ship) {
+                    rocket_range::mars_trip::ready_launcher(&mut r);
+                }
+            });
+        }
+        range.ship = Some(ship);
         return;
     }
-    let Ok((mut rocket, mut c, guided, to_moon)) = ships.get_mut(ship) else {
+    let Ok((mut rocket, mut c, guided, to_moon, to_mars)) = ships.get_mut(ship) else {
         return;
     };
     if to_moon
+        || to_mars
         || crews
             .iter()
             .any(|(_, m)| m.ship == ship || m.station == ship)
@@ -497,7 +531,19 @@ fn controls(
         }
     }
     if keys.just_pressed(KeyCode::G) && guided.is_none() {
-        commands.entity(ship).insert(range.guidance());
+        if range.pick == ATLAS_PICK && rocket.clamped {
+            // To Mars: the parking orbit's plane laid through the way out on MSL's day,
+            // then the trip from orbit.
+            let azimuth = msl.map_or(range.azimuth_deg, |(_, az)| az);
+            commands.entity(ship).insert((
+                rocket_range::mars_trip::atlas_ascent(azimuth),
+                rocket_range::mars_trip::MarsAfterOrbit {
+                    launch_t: clock.seconds,
+                },
+            ));
+        } else {
+            commands.entity(ship).insert(range.guidance());
+        }
     }
     if guided.is_some() {
         // The autopilot flies; any steering key hands control back.

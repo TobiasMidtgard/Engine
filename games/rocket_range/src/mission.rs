@@ -478,7 +478,7 @@ fn observe(
 }
 
 /// The engines that will burn next: thrust (N) and exhaust speed (m/s).
-fn engines(rocket: &Rocket) -> (f64, f64) {
+pub(crate) fn engines(rocket: &Rocket) -> (f64, f64) {
     let (mut thrust, mut flow) = (0.0, 0.0);
     for &i in &rocket.parts {
         let (Some(e), Some(run)) = (&rocket.design.parts[i].engine, rocket.engines.get(i)) else {
@@ -494,7 +494,7 @@ fn engines(rocket: &Rocket) -> (f64, f64) {
 }
 
 /// Seconds to give `dv` at full thrust (the rocket equation).
-fn burn_time(rocket: &Rocket, dv: f64) -> f64 {
+pub(crate) fn burn_time(rocket: &Rocket, dv: f64) -> f64 {
     let (thrust, ve) = engines(rocket);
     let m = rocket.telemetry.mass_kg as f64;
     if thrust <= 0.0 {
@@ -1444,7 +1444,7 @@ fn sort(q: &mut VecDeque<Task>) {
 }
 
 /// The spool time of the engines that will burn, s.
-fn spool_of(rocket: &Rocket) -> f64 {
+pub(crate) fn spool_of(rocket: &Rocket) -> f64 {
     rocket
         .parts
         .iter()
@@ -1461,7 +1461,7 @@ fn spool_of(rocket: &Rocket) -> f64 {
 
 /// Points the nose along `dir` (inertial), its top away from the body.
 #[allow(clippy::too_many_arguments)]
-fn point(
+pub(crate) fn point(
     rocket: &mut Rocket,
     space: &SpaceState,
     _b: &TripBodies,

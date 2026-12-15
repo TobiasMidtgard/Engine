@@ -1278,6 +1278,32 @@ pub fn entry_state(model: &EntryModel, site: DVec3, aim_lead_m: f64) -> (DVec3, 
     state(b)
 }
 
+/// Entry guidance's model of the lander (as [`msl_design`] comes in) and Mars's air, ending
+/// where the parachute should open: MSL opened it on speed (Mars 2020 on range), so the Mach
+/// number that speed is in this air at [`CHUTE_NEAR_M`].
+pub fn entry_model(
+    space: &SpaceState,
+    atmospheres: &engine::world::Atmospheres,
+    weather: &engine::world::WeatherState,
+) -> Option<EntryModel> {
+    let design = msl_design();
+    let n = design.parts.len();
+    let mut rocket = Rocket::default();
+    rocket.fuel = design.parts.iter().map(|p| p.loaded_kg()).collect();
+    rocket.parts = (0..n).collect();
+    rocket.design = design;
+    let (mut model, _, _) = model_for(&rocket, &rocket.parts, space, "Mars", atmospheres, weather)?;
+    model.end_mach = model.mach(CHUTE_NEAR_M, DVec3::X * msl::CHUTE_SPEED_MPS);
+    Some(model)
+}
+
+/// Where guidance aims the parachute's opening for the site `site` (Mars axes, unit), on a
+/// track that runs `along` over it (unit, level): [`CHUTE_LEAD_M`] short of it.
+pub fn chute_aim(site: DVec3, along: DVec3, radius: f64) -> DVec3 {
+    let theta = CHUTE_LEAD_M / radius;
+    site * theta.cos() - along * theta.sin()
+}
+
 /// Spawn the lander at its entry interface for Gale crater and fly it down: the world taken
 /// to Mars, the lander moving as MSL did against the planet, in focus, with entry guidance
 /// aimed at where its parachute should open. Returns its body.
@@ -1300,12 +1326,7 @@ pub fn spawn_at_entry(world: &mut World) -> Option<Entity> {
             .get_resource::<engine::world::WeatherState>()
             .cloned()
             .unwrap_or_default();
-        let rocket = world.get::<Rocket>(body)?.clone();
-        let (mut model, _, _) = model_for(&rocket, &rocket.parts, &space, "Mars", &atm, &weather)?;
-        // MSL opened its parachute on speed (Mars 2020 on range): the Mach number that is
-        // in this air, where it should open.
-        model.end_mach = model.mach(CHUTE_NEAR_M, DVec3::X * msl::CHUTE_SPEED_MPS);
-        Some(model)
+        entry_model(&space, &atm, &weather)
     })();
     let Some(model) = model else {
         world.despawn(body);
@@ -1347,6 +1368,21 @@ pub struct EntryStart {
     steps: u32,
 }
 
+/// What flies the lander down from the entry interface: entry guidance aiming the
+/// parachute's opening at `aim` (latitude, longitude), its predictions ending at `end_mach`
+/// ([`entry_model`]), and the landing at Gale's touchdown target.
+pub fn landing_guidance(aim: (f64, f64), end_mach: f64) -> (EntryGuidance, MarsLanding) {
+    let mut eg = EntryGuidance::new("Mars", aim.0, aim.1);
+    eg.arm_chutes = false;
+    eg.on_land = true;
+    eg.chutes_below_m = f64::MIN;
+    eg.end_mach = end_mach;
+    eg.prebank = msl::PREBANK_DEG.to_radians();
+    eg.corridor_scale = CORRIDOR_SCALE;
+    let (lat, lon) = msl::TARGET;
+    (eg, MarsLanding::new(lat, lon, msl::SITE_HEIGHT_M))
+}
+
 /// Sets an [`EntryStart`] lander moving and hands it to entry guidance and [`MarsLanding`].
 pub fn start_entry(
     mut commands: Commands,
@@ -1372,14 +1408,6 @@ pub fn start_entry(
         let v = v_inertial - gravity.frame_spin.as_dvec3().cross(p - gravity.frame_pivot);
         // Heat shield (−Y) into the wind.
         tf.rotation = Quat::from_rotation_arc(Vec3::Y, -v_rel_w.normalize().as_vec3());
-        let mut eg = EntryGuidance::new("Mars", s.aim.0, s.aim.1);
-        eg.arm_chutes = false;
-        eg.on_land = true;
-        eg.chutes_below_m = f64::MIN;
-        eg.end_mach = s.end_mach;
-        eg.prebank = msl::PREBANK_DEG.to_radians();
-        eg.corridor_scale = CORRIDOR_SCALE;
-        let (lat, lon) = msl::TARGET;
         commands
             .entity(e)
             .insert((
@@ -1387,8 +1415,7 @@ pub fn start_entry(
                     linear: v.as_vec3(),
                     angular: Vec3::ZERO,
                 },
-                eg,
-                MarsLanding::new(lat, lon, msl::SITE_HEIGHT_M),
+                landing_guidance(s.aim, s.end_mach),
             ))
             .remove::<EntryStart>();
     }

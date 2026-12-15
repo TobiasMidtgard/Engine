@@ -8,6 +8,7 @@
 pub mod crew_return;
 pub mod entry;
 pub mod mars;
+pub mod mars_trip;
 pub mod mission;
 pub mod recovery;
 pub mod rendezvous;

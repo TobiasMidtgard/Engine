@@ -7,6 +7,10 @@
 //! and home by [`MoonMission`], with pictures of each burn, the coast out and back (Earth and
 //! then the Moon behind the ship), the map, and lunar orbit.
 //!
+//! `--film-trip <dir>`: Curiosity from the Cape to Gale crater: the Atlas V 541 on
+//! 26 November 2011, the parking orbit, the Centaur's burn out to Mars, the spacecraft let go,
+//! the cruise and its corrections, the approach, then the landing's pictures.
+//!
 //! `--film-landing <dir>`: the reusable launcher, built from the vehicle creator's parts. The
 //! camera goes with the booster from the moment it lets go (flip, boostback, entry burn, the
 //! glide on its grid fins, the hoverslam onto the landing pad), then back to the upper stage
@@ -19,6 +23,9 @@ use engine_space::SpaceClock;
 use engine_vehicles::rocket::{AscentGuidance, AscentPhase, LandingGuidance, LandingPhase, Rocket};
 use rocket_range::crew_return::{CrewReturn, ReturnPhase};
 use rocket_range::mars::MarsLanding;
+use rocket_range::mars_trip::{
+    MarsAfterOrbit, MarsTrip, TripPhase, TripPlanets, atlas_ascent, msl_launch, ready_launcher,
+};
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase, TripBodies, moon_window};
 use rocket_range::rendezvous::{CrewMission, CrewPhase};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG};
@@ -48,6 +55,10 @@ pub struct Film {
     home: bool,
     /// Filming the Mars landing.
     mars: bool,
+    /// Filming Curiosity's whole trip, the Cape to Gale crater.
+    trip: bool,
+    /// Frames since the Atlas was set on the pad.
+    on_pad: u64,
 }
 
 /// One picture: when it is taken and where the camera stands.
@@ -163,6 +174,7 @@ impl Film {
         let dock = args.iter().any(|a| a == "--film-dock");
         let home = args.iter().any(|a| a == "--film-return");
         let mars = args.iter().any(|a| a == "--film-mars");
+        let trip = args.iter().any(|a| a == "--film-trip");
         let i = args.iter().position(|a| {
             a == "--film"
                 || a == "--film-moon"
@@ -170,10 +182,13 @@ impl Film {
                 || a == "--film-dock"
                 || a == "--film-return"
                 || a == "--film-mars"
+                || a == "--film-trip"
         })?;
         Some(Film {
             home,
             mars,
+            trip,
+            on_pad: 0,
             moon,
             landing,
             dock,
@@ -202,7 +217,11 @@ impl Film {
         });
         time.set_max_delta(FLY_S + 0.5);
         app.world.resource_mut::<FixedTime>().set_max_steps(300);
-        if self.mars {
+        if self.trip {
+            app.world.resource_mut::<crate::Range>().pick = crate::ATLAS_PICK;
+            app.insert_resource(self)
+                .add_systems(Update, run_trip.after(rocket_range::mars_trip::warp_trip));
+        } else if self.mars {
             app.insert_resource(self).add_systems(Update, run_mars);
         } else if self.moon {
             app.insert_resource(self)
@@ -1562,6 +1581,301 @@ fn run_mars(
     if film.waited >= MOON_SETTLE_FRAMES + 2 {
         film.waited = 0;
         film.shot += 1;
+        view.backdrop = None;
+        view.backdrop_ship = None;
+        view.fixed_at = None;
+    }
+}
+
+/// What a picture of the Mars trip is taken on.
+struct TripSeen<'a> {
+    g: Option<&'a AscentGuidance>,
+    trip: Option<&'a MarsTrip>,
+    /// Space clock.
+    t: f64,
+    /// Frames since the Atlas stood on the pad.
+    frames: u64,
+}
+
+impl TripSeen<'_> {
+    fn flown(&self, s: f64) -> bool {
+        self.g.is_some_and(|g| g.elapsed_s >= s)
+    }
+
+    /// Seconds since the ascent's event `what`.
+    fn after(&self, what: &str) -> Option<f64> {
+        let g = self.g?;
+        g.event(what).map(|e| g.elapsed_s - e.sample.t)
+    }
+
+    fn since(&self, what: &str) -> Option<f64> {
+        self.trip.and_then(|m| m.since(what, self.t))
+    }
+
+    /// Seconds the burn `name` has been firing (while it fires).
+    fn firing(&self, name: &str) -> Option<f64> {
+        let b = self.trip?.burn_progress().filter(|b| b.name == name)?;
+        (self.t >= b.ignite).then_some(self.t - b.ignite)
+    }
+}
+
+struct TripShot {
+    name: &'static str,
+    when: fn(&TripSeen) -> bool,
+    view: fn(&mut RangeCamera, &mut ViewState),
+}
+
+/// Where the pad's pictures are taken from.
+const TRIP_PAD_EYE: DVec3 = DVec3::new(-95.0, 22.0, 200.0);
+
+fn trip_shots() -> Vec<TripShot> {
+    vec![
+        TripShot {
+            name: "t01_atlas_on_the_pad",
+            when: |s| s.g.is_none() && s.frames >= 90,
+            view: |c, v| {
+                chase(c, v, 200.0, 0.0, 0.0);
+                v.fixed_at = Some(TRIP_PAD_EYE);
+            },
+        },
+        TripShot {
+            name: "t02_liftoff",
+            when: |s| s.flown(5.0),
+            view: |c, v| {
+                chase(c, v, 200.0, 0.0, 0.0);
+                v.fixed_at = Some(TRIP_PAD_EYE);
+            },
+        },
+        TripShot {
+            name: "t03_on_four_solids",
+            when: |s| s.flown(40.0),
+            view: |c, v| chase(c, v, 230.0, 2.2, -0.25),
+        },
+        TripShot {
+            name: "t04_solids_away",
+            when: |s| s.after("stage 3").is_some_and(|a| a >= 1.5),
+            view: |c, v| chase(c, v, 150.0, 2.8, 0.3),
+        },
+        TripShot {
+            name: "t05_fairing_away",
+            when: |s| s.after("stage 4").is_some_and(|a| a >= 1.2),
+            view: |c, v| chase(c, v, 70.0, 1.2, 0.25),
+        },
+        TripShot {
+            name: "t06_booster_away",
+            when: |s| s.after("stage 5").is_some_and(|a| a >= 4.0),
+            view: |c, v| chase(c, v, 75.0, 2.6, 0.2),
+        },
+        TripShot {
+            name: "t07_centaur_over_earth",
+            when: |s| s.flown(450.0),
+            view: |c, v| chase(c, v, 45.0, 3.6, 0.5),
+        },
+        TripShot {
+            name: "t08_parking_orbit",
+            when: |s| s.trip.is_some_and(|m| s.t > m.launch_t + 1_200.0),
+            view: |c, v| behind(c, v, "Earth", 40.0, 0.4, 0.15),
+        },
+        TripShot {
+            name: "t09_burn_to_mars",
+            when: |s| s.firing("TMI").is_some_and(|f| f >= 200.0),
+            view: |c, v| chase(c, v, 45.0, 2.6, 0.22),
+        },
+        TripShot {
+            name: "t10_spacecraft_separation",
+            when: |s| s.since("separation").is_some_and(|a| a >= 25.0),
+            view: |c, v| chase(c, v, 30.0, 1.0, 0.3),
+        },
+        TripShot {
+            name: "t11_leaving_earth",
+            when: |s| s.since("separation").is_some_and(|a| a >= 5.0 * 3_600.0),
+            view: |c, v| behind(c, v, "Earth", 20.0, 0.25, 0.12),
+        },
+        TripShot {
+            name: "t12_first_correction",
+            when: |s| s.firing("TCM-1").is_some_and(|f| f >= 60.0),
+            view: |c, v| chase(c, v, 18.0, 2.4, 0.25),
+        },
+        TripShot {
+            name: "t13_cruise",
+            when: |s| s.trip.is_some_and(|m| s.t > m.launch_t + 120.0 * 86_400.0),
+            view: |c, v| behind(c, v, "Sun", 16.0, 2.6, 0.35),
+        },
+        TripShot {
+            name: "t14_mars_ahead",
+            when: |s| {
+                s.trip
+                    .and_then(|m| m.target)
+                    .is_some_and(|a| s.t > a.t - 4.0 * 3_600.0)
+            },
+            view: |c, v| behind(c, v, "Mars", 16.0, 0.2, 0.08),
+        },
+        TripShot {
+            name: "t15_cruise_stage_away",
+            when: |s| s.since("cruise stage away").is_some_and(|a| a >= 4.0),
+            view: |c, v| chase(c, v, 16.0, 2.0, 0.3),
+        },
+        TripShot {
+            name: "t16_balance_masses_away",
+            when: |s| {
+                s.since("cruise balance masses away")
+                    .is_some_and(|a| a >= 2.0)
+            },
+            view: |c, v| behind(c, v, "Mars", 14.0, 1.2, 0.3),
+        },
+    ]
+}
+
+/// The whole trip's film: the clock to MSL's launch, the Atlas on the pad, then the trip's
+/// pictures and the landing's.
+#[allow(clippy::too_many_arguments)]
+fn run_trip(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    guidance: Query<&AscentGuidance>,
+    trips: Query<&MarsTrip>,
+    landings: Query<&MarsLanding>,
+    bodies: Query<&Transform, With<Rocket>>,
+    all: Query<Entity, With<Rocket>>,
+    planets: Option<Res<TripPlanets>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+    ground: Option<Res<engine::world::Ground>>,
+) {
+    film.frames += 1;
+    if film.frames > 4_000_000 {
+        exit.write(AppExit::Success);
+        return;
+    }
+    // The clock to the launch, and the Atlas on the pad.
+    let Some((launch, azimuth)) = planets.as_deref().and_then(msl_launch) else {
+        return;
+    };
+    if !film.windowed {
+        for e in &all {
+            commands.entity(e).despawn();
+        }
+        clock.seconds = launch - 10.0;
+        clock.warp = 1.0;
+        commands.queue(|world: &mut World| {
+            engine_space::travel_home(world, 0.05);
+        });
+        let ship = crate::spawn_ship(&mut commands, &range);
+        commands.queue(move |world: &mut World| {
+            if let Some(mut r) = world.get_mut::<Rocket>(ship) {
+                ready_launcher(&mut r);
+            }
+        });
+        range.ship = Some(ship);
+        film.windowed = true;
+        return;
+    }
+    let Some(ship) = range.ship.filter(|s| bodies.contains(*s)) else {
+        return;
+    };
+    film.on_pad += 1;
+    let trip_list = trip_shots();
+    let landing_list = mars_shots();
+    let landing = landings.iter().next();
+    if guidance
+        .get(ship)
+        .is_ok_and(|g| g.phase == AscentPhase::Failed)
+        || trips.get(ship).is_ok_and(|m| m.phase == TripPhase::Failed)
+    {
+        engine::core::log::warn!("film: the trip failed");
+        exit.write(AppExit::Success);
+        return;
+    }
+    // Liftoff once the pad's picture is in.
+    if film.shot >= 1 && !film.launched {
+        film.launched = true;
+        commands
+            .entity(ship)
+            .insert((atlas_ascent(azimuth), MarsAfterOrbit { launch_t: launch }));
+    }
+    let (name, due) = if let Some(shot) = trip_list.get(film.shot) {
+        let seen = TripSeen {
+            g: guidance.get(ship).ok().filter(|_| film.launched),
+            trip: trips.get(ship).ok(),
+            t: clock.seconds,
+            frames: film.on_pad,
+        };
+        (shot.name.to_string(), (shot.when)(&seen))
+    } else if let Some(shot) = landing_list.get(film.shot - trip_list.len()) {
+        let Some(m) = landing else {
+            commands.insert_resource(RenderPaused);
+            time.set_source(TimeSource::Manual {
+                step_secs: 1.0 / 60.0,
+            });
+            return;
+        };
+        let follow = if shot.rover { m.rover } else { m.descent_stage };
+        if let Some(e) = follow.filter(|e| bodies.contains(*e)) {
+            range.ship = Some(e);
+        }
+        (format!("t{}", shot.name), (shot.when)(m))
+    } else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    if film.frames.is_multiple_of(20_000) {
+        let phase = trips.get(ship).map(|m| m.phase).ok();
+        engine::core::log::info!("film: trip {phase:?}, next picture {name}");
+    }
+    time.set_source(TimeSource::Manual {
+        step_secs: if due || !film.launched {
+            SETTLE_S
+        } else {
+            1.0 / 60.0
+        },
+    });
+    if !due {
+        // The pad is drawn while the view settles before its picture.
+        if film.launched {
+            commands.insert_resource(RenderPaused);
+        }
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    clock.warp = 1.0;
+    if film.waited == 0 {
+        if let Some(shot) = trip_list.get(film.shot) {
+            for mut c in &mut cams {
+                (shot.view)(&mut c, &mut view);
+            }
+        } else if let Some(shot) = landing_list.get(film.shot - trip_list.len()) {
+            for mut c in &mut cams {
+                (shot.view)(&mut c, &mut view);
+            }
+            if let (Some(off), Some(tf)) =
+                (shot.ground, range.ship.and_then(|s| bodies.get(s).ok()))
+            {
+                let mut at = DVec3::new(
+                    tf.translation.x + off.x,
+                    tf.translation.y,
+                    tf.translation.z + off.z,
+                );
+                if let Some(g) = ground.as_deref().and_then(|g| g.0.height(at)) {
+                    at.y = g;
+                }
+                at.y += off.y;
+                view.fixed_at = Some(at);
+            }
+        }
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        view.map = false;
         view.backdrop = None;
         view.backdrop_ship = None;
         view.fixed_at = None;

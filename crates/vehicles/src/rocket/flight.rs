@@ -169,6 +169,16 @@ pub struct Rocket {
     /// of mass cannot turn it by swivelling, as MSL's descent stage could not: its eight
     /// landing engines held its attitude by throttling against one another.
     pub throttle_steer: f32,
+    /// Parts (by `PartSpec::part`) whose monopropellant tanks the attitude thrusters may not
+    /// draw on: a lander's descent propellant, shut off behind its valves until it is armed
+    /// (MSL's stayed sealed through launch and cruise; the cruise stage's own tanks fed the
+    /// trajectory corrections). Its engines still burn it.
+    pub rcs_sealed: Vec<u32>,
+    /// When a staging press leaves the root's piece on its own, it takes its root part's own
+    /// axes: a payload carried turned round under a fairing (MSL rode with its heat shield
+    /// up, its cruise stage on the launcher) has its nose, and the line its engines push
+    /// along, back where its own design has them.
+    pub own_axes_on_release: bool,
     /// The attitude thrusters pushing along the nose, 0 to 1 of what they can (the quarter
     /// of their nozzles that face aft): small trims a main engine can't fly, as Apollo's
     /// crews made their last corrections home on the service module's thrusters.
@@ -257,6 +267,22 @@ impl Rocket {
     }
 
     /// Propellant of one kind this piece holds, kg.
+    /// Monopropellant the attitude thrusters can draw on (not behind [`Rocket::rcs_sealed`]
+    /// valves), kg.
+    pub fn rcs_propellant_kg(&self) -> f32 {
+        self.parts
+            .iter()
+            .filter(|&&i| {
+                let p = &self.design.parts[i];
+                !self.rcs_sealed.contains(&p.part)
+                    && p.tank
+                        .as_ref()
+                        .is_some_and(|t| t.propellant == Propellant::Monoprop)
+            })
+            .map(|&i| self.fuel[i])
+            .sum()
+    }
+
     pub fn propellant_kg(&self, prop: Propellant) -> f32 {
         self.parts
             .iter()
@@ -845,13 +871,31 @@ pub(super) fn split_pieces(
         spawned.push((new_body, piece.clone()));
     }
     rocket.parts = pieces[keep].clone();
+    let mut kept_com = kept_com;
+    let mut kept_rotation = transform.rotation;
+    let turn = rocket.design.parts[root].rotation.normalize();
+    let reaxe = rocket.own_axes_on_release
+        && pieces[keep].contains(&root)
+        && turn.angle_between(Quat::IDENTITY) > 1e-4;
+    if reaxe {
+        let back = turn.inverse();
+        for &i in &rocket.parts {
+            let p = &mut rocket.design.parts[i];
+            p.position = back * p.position;
+            p.rotation = (back * p.rotation).normalize();
+        }
+        kept_com = back * kept_com;
+        kept_rotation = (transform.rotation * turn).normalize();
+        rocket.own_axes_on_release = false;
+    }
     let shift = rebase_shift(kept_com);
-    if shift != Vec3::ZERO {
+    if shift != Vec3::ZERO || reaxe {
         rebase(&mut rocket.design, shift);
         // Through commands, with the new collider below: the schedule keeps the systems
         // writing Transform in the fixed step few.
         commands.entity(entity).insert(Transform {
-            translation: transform.translation + (transform.rotation * shift).as_dvec3(),
+            translation: transform.translation + (kept_rotation * shift).as_dvec3(),
+            rotation: kept_rotation,
             ..*transform
         });
         for &i in &rocket.parts {
@@ -965,7 +1009,14 @@ pub(super) fn part_transform(design: &RocketDesign, slot: usize) -> Transform {
 /// tanks (the part with the heat shield) are kept for its entry while there is any elsewhere,
 /// as Apollo's command module kept its thrusters sealed until it left the service module:
 /// the other tanks give first, alike, then the capsule's.
-fn burn_monoprop(fuel: &mut [f32], parts: &[usize], design: &RocketDesign, mono: f32, kg: f32) {
+fn burn_monoprop(
+    fuel: &mut [f32],
+    parts: &[usize],
+    design: &RocketDesign,
+    sealed: &[u32],
+    mono: f32,
+    kg: f32,
+) {
     if mono <= 0.0 {
         return;
     }
@@ -977,6 +1028,7 @@ fn burn_monoprop(fuel: &mut [f32], parts: &[usize], design: &RocketDesign, mono:
             .filter(|&i| {
                 let p = &design.parts[i];
                 p.heat_shield.is_some() == capsule
+                    && !sealed.contains(&p.part)
                     && p.tank
                         .as_ref()
                         .is_some_and(|t| t.propellant == Propellant::Monoprop)
@@ -1247,14 +1299,16 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
             }
         }
         Steer::Point { direction, up } => {
+            // The nose first, the roll about it on top: worked as one turn, a roll the craft
+            // can hardly fly (a long stack, a lone nozzle) took the pointing down with it.
             let target = point_rotation(direction, up, f.rotation);
-            Some(rate_toward(
-                f.rotation,
-                target,
-                max_rate,
-                inertia,
-                forces_authority(rocket, &f, com_local, q, mach),
-            ))
+            let nose = f.rotation * Vec3::Y;
+            let swing = (Quat::from_rotation_arc(nose, direction.normalize_or(nose)) * f.rotation)
+                .normalize();
+            let authority = forces_authority(rocket, &f, com_local, q, mach);
+            let point = rate_toward(f.rotation, swing, max_rate, inertia, authority);
+            let roll = rate_toward(swing, target, max_rate, inertia, authority);
+            Some(point + Vec3::Y * roll.y)
         }
     };
     let mut want = match target_rate {
@@ -1328,6 +1382,58 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
     }
     torque_b += got_g;
     want -= got_g;
+    // Roll from a cluster's nozzles swivelling apart (the RD-180's two chambers, a ring of
+    // nine): pushes round the axis that sum to nothing sideways. A single nozzle on the
+    // axis has no roll at all, and an Atlas V on its four solids drifted into a roll its
+    // pointing could not get out from under (the turn came out a third of what it planned).
+    if want.y.abs() > 1e-3 {
+        let roll_nozzles = || {
+            rocket.parts.iter().flat_map(|&i| {
+                let p = &design.parts[i];
+                let run = &rocket.engines[i];
+                let lit = match p.engine.as_ref() {
+                    Some(e) if run.thrust_n > 0.0 && e.gimbal_deg > 0.0 => {
+                        let n = if run.nozzles == 0 {
+                            e.nozzles.len()
+                        } else {
+                            (run.nozzles as usize).min(e.nozzles.len())
+                        };
+                        if n >= 2 { n } else { 0 }
+                    }
+                    _ => 0,
+                };
+                (0..lit).map(move |k| {
+                    let e = p.engine.as_ref().unwrap();
+                    let ax = (p.rotation * e.axis).normalize_or(Vec3::Y);
+                    let at = p.position + p.rotation * e.nozzles[k];
+                    let d = at - p.position;
+                    let d = d - ax * d.dot(ax);
+                    // Half of each nozzle's swing is kept for pointing.
+                    let side = 0.5 * run.thrust_n / lit as f32 * e.gimbal_deg.to_radians().sin();
+                    (at - com_local, ax, d, side)
+                })
+            })
+        };
+        let cap: f32 = roll_nozzles()
+            .map(|(_, ax, d, side)| side * d.length() * ax.y.abs())
+            .sum();
+        if cap > 1e-3 {
+            let k = (want.y / cap).clamp(-1.0, 1.0);
+            let mut got = Vec3::ZERO;
+            for (r, ax, d, side) in roll_nozzles() {
+                if d.length_squared() < 1e-6 {
+                    continue;
+                }
+                // Pushed along ax × d, a nozzle turns the craft about ax by |d| × push.
+                let t = ax.cross(d).normalize();
+                let push = t * side * k * ax.y.signum();
+                force_b += push;
+                got += r.cross(push);
+            }
+            torque_b += got;
+            want -= got;
+        }
+    }
     // Throttling apart: each engine's push changed along its own axis, the changes summing
     // to nothing over a symmetric cluster (so the propellant flow is the same).
     if rocket.throttle_steer > 0.0 && want.length_squared() > 1e-6 {
@@ -1368,7 +1474,7 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
         })
         .sum();
     if rcs_cap > 0.0 && want.length_squared() > 1.0 && rocket.controlled {
-        let mono = rocket.propellant_kg(Propellant::Monoprop);
+        let mono = rocket.rcs_propellant_kg();
         if mono > 0.0 {
             let t = want.clamp(Vec3::splat(-rcs_cap), Vec3::splat(rcs_cap));
             torque_b += t;
@@ -1388,7 +1494,14 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
                     .sum::<f32>()
                     .max(1.0);
             let kg = (t.x.abs() + t.y.abs() + t.z.abs()) / lever / (isp * G0) * dt;
-            burn_monoprop(&mut rocket.fuel, &rocket.parts, design, mono, kg);
+            burn_monoprop(
+                &mut rocket.fuel,
+                &rocket.parts,
+                design,
+                &rocket.rcs_sealed,
+                mono,
+                kg,
+            );
         }
     }
     // Translation on the same thrusters: along the nose, and along any of the craft's axes.
@@ -1398,14 +1511,21 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
             .clamp(Vec3::splat(-1.0), Vec3::splat(1.0));
     if along != Vec3::ZERO && rocket.controlled {
         let (push_max, isp) = rocket.rcs_push();
-        let mono = rocket.propellant_kg(Propellant::Monoprop);
+        let mono = rocket.rcs_propellant_kg();
         if push_max > 0.0 && mono > 0.0 {
             let push = along.clamp(Vec3::splat(-1.0), Vec3::splat(1.0)) * push_max;
             force_b += push;
             rocket.telemetry.rcs_push_n = push.length();
             // Each axis on its own nozzles.
             let kg = (push.x.abs() + push.y.abs() + push.z.abs()) / (isp.max(1.0) * G0) * dt;
-            burn_monoprop(&mut rocket.fuel, &rocket.parts, design, mono, kg);
+            burn_monoprop(
+                &mut rocket.fuel,
+                &rocket.parts,
+                design,
+                &rocket.rcs_sealed,
+                mono,
+                kg,
+            );
         } else {
             rocket.telemetry.rcs_push_n = 0.0;
         }
