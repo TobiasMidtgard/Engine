@@ -58,6 +58,7 @@ mod talk;
 mod tend;
 mod town;
 mod trades;
+mod traps;
 mod water;
 mod wounded;
 mod yardwork;
@@ -220,6 +221,14 @@ pub use trades::{
     BENCH_AHEAD, BENCH_HEIGHT, CHOP, CHOPPING, COOK, COOKING, COUNTER_HEIGHT, KNEEL_TO_MOURN,
     KNEEL_TO_PRAY, MOURN, MOURN_HAND, MOURNING, POT, PRAY, PRAYING, RISE_FROM_MOURNING,
     RISE_FROM_PRAYER, SELL, SELLING, SERVE, SERVING, STALL_EDGE, WATCH, WATCHING,
+};
+pub use traps::{
+    CAGE_BARS_AHEAD, CAGE_ROOF, CAGED, CAGED_CLIP, CAGED_SECS, CAUGHT_CLIP, CAUGHT_FOOT,
+    CAUGHT_LEG, CAUGHT_SECS, DECOY_DOWN_AT, DECOY_HEAD_TOP, DECOY_KEY, DECOY_LET_GO_AT,
+    DECOY_MIDDLE, DECOY_RADIUS, DEVICE_AHEAD, DEVICE_ARMED_AT, DEVICE_AT, DEVICE_DOWN_AT,
+    DEVICE_STOWED_AT, DEVICE_TAKEN_AT, HELD_BY_LEG, IN_CAGE, SET_DEVICE_CLIP, SET_DEVICE_SECS,
+    TAKE_DEVICE_CLIP, TAKE_DEVICE_SECS, TRAP_JAWS, WIND_DECOY_CLIP, WIND_DECOY_SECS, WIND_TURNS,
+    WRENCH_AT, WRENCH_CLIP, WRENCH_FREE_CLIP, WRENCH_FREE_SECS, WRENCH_SECS,
 };
 pub use water::{
     FISH, FISHING_SEATED, FISHING_STANDING, HAUL, HAULING, HOLDING_STONE, IN_BOAT, OAR_INBOARD,
@@ -4622,6 +4631,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(smithy::clips(s))
     .chain(snow::clips(s))
     .chain(takedown::clips(s))
+    .chain(traps::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -5009,6 +5019,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     // The smithy and the still room: the anvil, the bellows, the mortar.
     let leaning = smithy::layers(leaning);
     let leaning = snow::layers(leaning);
+    // Caught by the leg in a trap's jaws, or crouched in a cage.
+    let leaning = traps::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);

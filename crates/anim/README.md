@@ -860,6 +860,19 @@ compresses and stretches.
   stays down until `get_up_back` or `get_up_front`.
   `generated_shots takedowns <rocketbox dir>` is a castle yard at sundown (`TAKEDOWNS_OFF`,
   `TAKEDOWNS_ONLY`, `TAKEDOWNS_FILM`).
+- **Traps and tinkering (`traps.rs`, `build/humanoid/traps.rs`).** `set_device`
+  (`SET_DEVICE_SECS`): a stride in, down on the left knee, the trap carried by its jaws and laid
+  `DEVICE_AHEAD` ahead (`device_down`), the springs pressed flat twice (`device_armed`), and back
+  up. `take_device`: the same in reverse, the jaws taken up (`device_taken`) and put away at the
+  hip (`device_stowed`). `wind_decoy`: the clockwork walker set on its wheels (`decoy_down`),
+  steadied by the left palm while the right turns its key four times (`wind_turn`), let go
+  (`decoy_let_go`). The trap and the walker are drawn between the fists while carried. The
+  game's `caught_leg` param eases a looping layer: the left foot held at `CAUGHT_FOOT`, hauling
+  at the thigh, prying at the jaws; `wrench` is one heave against it (`wrench`), `wrench_free`
+  the one that tears loose (`wrenched_free`), the knee snatched up and a step home. `caged`
+  sits the body on its heels under a `CAGE_ROOF` roof, fists on the door's bars
+  `CAGE_BARS_AHEAD` ahead, shaking them. `generated_shots traps <rocketbox dir>` is a pine wood
+  of an afternoon (`TRAPS_OFF`, `TRAPS_ONLY`, `TRAPS_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

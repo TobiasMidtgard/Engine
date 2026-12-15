@@ -138,6 +138,10 @@
 //!   silenced with a hand over the mouth and a dagger. Stills at their own moments
 //!   (`TAKEDOWNS_ONLY=a,b` for some), or with `TAKEDOWNS_FILM=1` frames at 30 fps;
 //!   `TAKEDOWNS_OFF=1` sends no triggers.
+//! * `traps`: traps in a pine wood of an afternoon: a trap set and taken back, a clockwork
+//!   decoy wound and let go, a man caught by the leg wrenching free, a woman in a cage.
+//!   Stills at their own moments (`TRAPS_ONLY=a,b` for some), or with `TRAPS_FILM=1` frames
+//!   at 30 fps; `TRAPS_OFF=1` sends no triggers and sets no params.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -599,6 +603,10 @@ fn main() {
     }
     if mode == "takedowns" {
         takedowns(&models, &out, width, height);
+        return;
+    }
+    if mode == "traps" {
+        traps(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -11417,6 +11425,587 @@ fn takedowns(models: &std::path::Path, out: &std::path::Path, width: u32, height
                 _ => (
                     c + DVec3::new(2.1, 1.45, 0.9),
                     c + DVec3::new(0.0, 1.1, 0.25),
+                ),
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Traps in a pine wood of an afternoon: a trapper sets a spring trap and later takes it back,
+/// a tinker winds a clockwork decoy and lets it walk off, a man caught by the leg hauls and
+/// pries at the jaws, wrenches twice and tears free, and a woman shut in a cage shakes its
+/// bars. Stills at their own moments (`TRAPS_ONLY=a,b` for some), or with `TRAPS_FILM=1`
+/// frames at 30 fps; `TRAPS_OFF=1` sends no triggers and sets no params.
+fn traps(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CAGED, CAUGHT_FOOT, CAUGHT_LEG, DECOY_DOWN_AT, DECOY_KEY, DECOY_LET_GO_AT, DECOY_MIDDLE,
+        DEVICE_AT, DEVICE_DOWN_AT, DEVICE_TAKEN_AT,
+    };
+    use engine_world::animation::AnimationTrigger;
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("TRAPS_OFF").is_ok();
+    let film = std::env::var("TRAPS_FILM").is_ok();
+    let only = std::env::var("TRAPS_ONLY").ok();
+    let mut s = stage(width, height);
+    // A low, warm sun slanting through the trunks.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 16_000.0;
+            l.color = [1.0, 0.8, 0.58];
+            *t = Transform::default().looking_at(DVec3::new(-0.8, -0.38, -0.45), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let spawn = |s: &mut Stage, i: usize, p: DVec3| {
+        let (path, h) = &people[i];
+        s.person(
+            p,
+            BodyRequest::human(2600 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        )
+    };
+    let solid = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, material),
+            ))
+            .id()
+    };
+    let cyl = |r: f32, h: f32| Shape::Cylinder {
+        radius: r,
+        height: h,
+        segments: 16,
+    };
+    let ring = |r: f32, t: f32| Shape::Torus {
+        radius: r,
+        tube: t,
+        segments: 18,
+    };
+    let bark = || StandardMaterial::hex(0x4b3b2d).with_roughness(0.95);
+    let iron = || {
+        StandardMaterial::hex(0x3d3a37)
+            .with_metallic(0.8)
+            .with_roughness(0.55)
+    };
+    let brass = || {
+        StandardMaterial::hex(0xb08a3e)
+            .with_metallic(1.0)
+            .with_roughness(0.35)
+    };
+    let wood = || StandardMaterial::hex(0x7a5a3a).with_roughness(0.85);
+    // The forest floor: needles and leaf litter, mossy patches.
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[([60.0, 0.01, 60.0], DVec3::new(0.0, 0.005, -4.0), 0x3b3626)],
+    );
+    for (x, z, w, d, c) in [
+        (-3.4, 1.2, 2.2, 1.6, 0x3a4426u32),
+        (1.4, -2.2, 2.8, 1.4, 0x374124),
+        (5.6, 1.4, 1.8, 2.0, 0x3a4426),
+        (-0.6, 2.6, 1.6, 1.2, 0x4a3d2a),
+        (3.8, -3.6, 2.4, 1.6, 0x4a3d2a),
+    ] {
+        boxes(
+            &mut s,
+            DVec3::ZERO,
+            0.0,
+            false,
+            &[([w, 0.012, d], DVec3::new(x, 0.008, z), c)],
+        );
+    }
+    // Pines: tall trunks, the lowest boughs as dark cones high up.
+    for (x, z, r) in [
+        (-5.6, -4.0, 0.3),
+        (-2.2, -5.8, 0.24),
+        (1.0, -6.6, 0.34),
+        (4.2, -5.2, 0.26),
+        (7.4, -3.2, 0.3),
+        (-7.8, -0.6, 0.22),
+        (9.2, 0.8, 0.28),
+        (-4.0, -8.5, 0.3),
+        (6.0, -8.8, 0.32),
+    ] {
+        solid(
+            &mut s,
+            cyl(r, 14.0),
+            bark(),
+            Transform::from_translation(DVec3::new(x, 7.0, z)),
+        );
+        for (y, cr) in [(6.0, 1.8f32), (8.0, 1.5), (10.0, 1.1)] {
+            solid(
+                &mut s,
+                Shape::Cone {
+                    radius: cr,
+                    height: 2.6,
+                    segments: 14,
+                },
+                StandardMaterial::hex(0x2c3a24).with_roughness(0.9),
+                Transform::from_translation(DVec3::new(x, y, z)),
+            );
+        }
+    }
+    // A fallen trunk, a stump with the tinker's things on it, ferns, stones.
+    solid(
+        &mut s,
+        cyl(0.24, 4.2),
+        bark(),
+        Transform::from_translation(DVec3::new(-1.0, 0.24, -2.8)).with_rotation(
+            Quat::from_rotation_y(0.25) * Quat::from_rotation_z(std::f32::consts::FRAC_PI_2),
+        ),
+    );
+    let stump = DVec3::new(1.3, 0.0, 1.0);
+    solid(
+        &mut s,
+        cyl(0.32, 0.5),
+        bark(),
+        Transform::from_translation(stump + DVec3::Y * 0.25),
+    );
+    solid(
+        &mut s,
+        Shape::Cuboid {
+            size: [0.3, 0.12, 0.2],
+        },
+        wood(),
+        Transform::from_translation(stump + DVec3::new(-0.05, 0.56, 0.02)),
+    );
+    for (dx, dz) in [(0.12, -0.1), (0.16, 0.08)] {
+        solid(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.02,
+                height: 0.14,
+                segments: 8,
+            },
+            brass(),
+            Transform::from_translation(stump + DVec3::new(dx, 0.57, dz))
+                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+        );
+    }
+    for (x, z, h) in [
+        (-4.4, -1.0, 0.7),
+        (-3.6, -1.6, 0.5),
+        (3.6, -1.8, 0.6),
+        (-1.6, 1.8, 0.45),
+        (6.8, -1.4, 0.65),
+        (0.6, -3.4, 0.55),
+        (-5.2, 1.4, 0.6),
+        (7.4, 1.6, 0.5),
+    ] {
+        // A fern: fronds arching out from the crown, each a thin blade tipped up and out.
+        let n = 9;
+        for k in 0..n {
+            let a = k as f32 / n as f32 * std::f32::consts::TAU + x as f32;
+            let len = h * (0.85 + 0.3 * ((k * 7 % 5) as f32 / 5.0));
+            let tilt = 0.55 + 0.25 * ((k * 3 % 4) as f32 / 4.0);
+            let r = Quat::from_rotation_y(-a) * Quat::from_rotation_z(tilt);
+            let mid = r * Vec3::new(len * 0.5, 0.0, 0.0);
+            solid(
+                &mut s,
+                Shape::Cuboid {
+                    size: [len, 0.008, 0.11],
+                },
+                StandardMaterial::hex(if k % 2 == 0 { 0x2a3d1b } else { 0x324a20 })
+                    .with_roughness(0.85),
+                Transform::from_translation(DVec3::new(x, 0.03, z) + mid.as_dvec3())
+                    .with_rotation(r),
+            );
+        }
+    }
+    for (x, z, r) in [
+        (-2.0, 0.9, 0.16),
+        (3.4, 1.0, 0.2),
+        (0.4, -1.6, 0.12),
+        (6.2, 0.2, 0.18),
+    ] {
+        solid(
+            &mut s,
+            Shape::Sphere {
+                radius: r,
+                segments: 12,
+            },
+            StandardMaterial::hex(0x6d6a63).with_roughness(0.9),
+            Transform::from_translation(DVec3::new(x, r as f64 * 0.6, z)),
+        );
+    }
+    // The people: (who, where).
+    let setter_at = DVec3::new(-2.8, 0.0, 0.0);
+    let tinker_at = DVec3::new(-0.2, 0.0, 0.3);
+    let caught_at = DVec3::new(2.4, 0.0, 0.0);
+    let caged_at = DVec3::new(5.1, 0.0, -0.4);
+    let setter = spawn(&mut s, 6, setter_at);
+    let tinker = spawn(&mut s, 0, tinker_at);
+    let caught = spawn(&mut s, 3, caught_at);
+    let caged = spawn(&mut s, 2, caged_at);
+    let k = |i: usize| people[i].1 as f64 / 1.8;
+    // A device's pieces: (shape, material, place in its frame).
+    type Pieces = Vec<(Shape, StandardMaterial, Transform)>;
+    let at_ = |x: f64, y: f64, z: f64| Transform::from_translation(DVec3::new(x, y, z));
+    let trap_open: Pieces = vec![
+        (
+            Shape::Cylinder {
+                radius: 0.09,
+                height: 0.03,
+                segments: 14,
+            },
+            iron(),
+            at_(0.0, 0.015, 0.0),
+        ),
+        (ring(0.18, 0.011), iron(), at_(0.0, 0.03, 0.0)),
+        (
+            Shape::Cuboid {
+                size: [0.5, 0.02, 0.04],
+            },
+            iron(),
+            at_(0.0, 0.02, 0.0),
+        ),
+        (
+            Shape::Cuboid {
+                size: [0.012, 0.012, 0.45],
+            },
+            iron(),
+            at_(0.0, 0.01, 0.3),
+        ),
+        (
+            Shape::Cylinder {
+                radius: 0.018,
+                height: 0.2,
+                segments: 8,
+            },
+            iron(),
+            at_(0.0, 0.05, 0.52),
+        ),
+    ];
+    // Shut round a shin: the jaws stand up over the plate.
+    let mut trap_shut: Pieces = vec![trap_open[0], trap_open[3], trap_open[4]];
+    for (x, tilt) in [(-0.012f64, 0.08f32), (0.012, -0.08)] {
+        trap_shut.push((
+            ring(0.16, 0.011),
+            iron(),
+            at_(x, 0.16, 0.0).with_rotation(
+                Quat::from_rotation_z(std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(tilt),
+            ),
+        ));
+    }
+    let decoy: Pieces = vec![
+        (
+            Shape::Cylinder {
+                radius: 0.11,
+                height: 0.28,
+                segments: 14,
+            },
+            brass(),
+            at_(0.0, DECOY_MIDDLE as f64, 0.0).with_rotation(Quat::from_rotation_x(0.12)),
+        ),
+        (
+            Shape::Sphere {
+                radius: 0.08,
+                segments: 12,
+            },
+            brass(),
+            at_(0.0, 0.46, -0.02),
+        ),
+        (
+            Shape::Cuboid {
+                size: [0.05, 0.02, 0.01],
+            },
+            StandardMaterial::hex(0xe6b34d).with_emissive([1.0, 0.75, 0.35], 4.0),
+            at_(0.0, 0.47, -0.085),
+        ),
+        (
+            ring(0.07, 0.015),
+            iron(),
+            at_(-0.12, 0.075, 0.0)
+                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+        ),
+        (
+            ring(0.07, 0.015),
+            iron(),
+            at_(0.12, 0.075, 0.0).with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+        ),
+    ];
+    let key: Pieces = vec![(
+        ring(0.04, 0.008),
+        iron(),
+        Transform::from_translation(DECOY_KEY.as_dvec3())
+            .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
+    )];
+    let mut cage: Pieces = vec![];
+    {
+        let (hx, h, hz) = (0.45f64, 0.8f64, 0.6f64);
+        let bx = |x: f32, y: f32, z: f32| Shape::Cuboid { size: [x, y, z] };
+        for (x, z) in [(-hx, -hz), (hx, -hz), (-hx, hz), (hx, hz)] {
+            cage.push((bx(0.035, h as f32, 0.035), iron(), at_(x, h * 0.5, z)));
+        }
+        for z in [-hz, hz] {
+            cage.push((bx(hx as f32 * 2.0, 0.03, 0.03), iron(), at_(0.0, h, z)));
+        }
+        for x in [-hx, hx] {
+            cage.push((bx(0.03, 0.03, hz as f32 * 2.0), iron(), at_(x, h, 0.0)));
+            for j in 1..6 {
+                let z = -hz + 2.0 * hz * j as f64 / 6.0;
+                cage.push((cyl(0.008, h as f32), iron(), at_(x, h * 0.5, z)));
+            }
+        }
+        for j in 1..5 {
+            let x = -hx + 2.0 * hx * j as f64 / 5.0;
+            cage.push((cyl(0.008, h as f32), iron(), at_(x, h * 0.5, hz)));
+            cage.push((bx(0.012, 0.012, hz as f32 * 2.0), iron(), at_(x, h, 0.0)));
+        }
+        // The door down, barred.
+        cage.push((
+            bx(hx as f32 * 2.0, 0.03, 0.03),
+            iron(),
+            at_(0.0, h - 0.02, -hz),
+        ));
+        cage.push((bx(hx as f32 * 2.0, 0.03, 0.03), iron(), at_(0.0, 0.03, -hz)));
+        for j in 0..7 {
+            let x = -hx + 0.06 + (2.0 * hx - 0.12) * j as f64 / 6.0;
+            cage.push((cyl(0.009, h as f32), iron(), at_(x, h * 0.5, -hz)));
+        }
+        cage.push((bx(0.3, 0.015, 0.3), wood(), at_(0.0, 0.01, 0.0)));
+    }
+    // Spawned hidden; placed by `put` (a frame, or None to hide).
+    let make = |s: &mut Stage, pieces: &Pieces| -> Vec<(Entity, Transform)> {
+        pieces
+            .iter()
+            .map(|(shape, m, local)| {
+                let e = solid(s, *shape, *m, at_(0.0, -50.0, 0.0));
+                (e, *local)
+            })
+            .collect()
+    };
+    let put = |s: &mut Stage, group: &[(Entity, Transform)], frame: Option<Transform>| {
+        for &(e, local) in group {
+            let t = match frame {
+                Some(f) => Transform::from_translation(
+                    f.translation + (f.rotation * local.translation.as_vec3()).as_dvec3(),
+                )
+                .with_rotation(f.rotation * local.rotation),
+                None => at_(0.0, -50.0, 0.0),
+            };
+            s.app
+                .world
+                .entity_mut(e)
+                .insert((t, GlobalTransform::from(t)));
+        }
+    };
+    let set_trap = make(&mut s, &trap_open);
+    let shut_trap = make(&mut s, &trap_shut);
+    let shut_left = make(&mut s, &trap_shut);
+    let walker = make(&mut s, &decoy);
+    let walker_key = make(&mut s, &key);
+    let the_cage = make(&mut s, &cage);
+    let trap_spot = setter_at + DEVICE_AT.as_dvec3() * k(6);
+    let decoy_spot = tinker_at + DEVICE_AT.as_dvec3() * k(0);
+    let foot = caught_at + CAUGHT_FOOT.as_dvec3() * k(3);
+    let foot = DVec3::new(foot.x, 0.0, foot.z);
+    put(&mut s, &shut_trap, Some(at_(foot.x, 0.0, foot.z)));
+    put(&mut s, &the_cage, Some(at_(caged_at.x, 0.0, caged_at.z)));
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let param = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    if !off {
+        param(&mut s, caught, CAUGHT_LEG, 1.0);
+        param(&mut s, caged, CAGED, 1.0);
+    }
+    let (set_at, take_at, wind_at) = (0.5, 5.0, 0.8);
+    let wrenches = [2.4, 4.3];
+    let free_at = 6.6;
+    let last = 9.2;
+    let stills: Vec<(&str, f64)> = vec![
+        ("camp", 0.3),
+        ("set_carry", set_at + 0.35),
+        ("set_kneel", set_at + 1.0),
+        ("set_down", set_at + 1.3),
+        ("set_press", set_at + 1.68),
+        ("set_rise", set_at + 2.75),
+        ("wind_carry", wind_at + 0.4),
+        ("wind_down", wind_at + 1.2),
+        ("wind_key", wind_at + 2.1),
+        ("wind_front", wind_at + 2.45),
+        ("wind_go", wind_at + 4.0),
+        ("caught_haul", 1.1),
+        ("caught_pry", 2.0),
+        ("caught_front", 1.75),
+        ("wrench", wrenches[0] + 0.45),
+        ("wrench_free", free_at + 0.62),
+        ("free_after", free_at + 1.7),
+        ("caged_shake", 1.2),
+        ("caged_slump", 3.0),
+        ("caged_side", 2.2),
+        ("take_reach", take_at + 1.3),
+        ("take_carry", take_at + 2.45),
+        ("camp_after", 9.0),
+    ];
+    let mut warmed = false;
+    let mut walker_t = 0.0f64;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        if !off {
+            if now(set_at) {
+                trigger(&mut s, setter, "set_device");
+            }
+            if now(take_at) {
+                trigger(&mut s, setter, "take_device");
+            }
+            if now(wind_at) {
+                trigger(&mut s, tinker, "wind_decoy");
+            }
+            for &w in &wrenches {
+                if now(w) {
+                    trigger(&mut s, caught, "wrench");
+                }
+            }
+            if now(free_at) {
+                trigger(&mut s, caught, "wrench_free");
+                param(&mut s, caught, CAUGHT_LEG, 0.0);
+            }
+        }
+        // The devices where they lie, by the clips' clocks.
+        if !off {
+            let down = t >= set_at + DEVICE_DOWN_AT as f64 && t < take_at + DEVICE_TAKEN_AT as f64;
+            put(
+                &mut s,
+                &set_trap,
+                down.then(|| at_(trap_spot.x, 0.0, trap_spot.z)),
+            );
+            if now(free_at + 0.45) {
+                // The foot out: the jaws stay shut on nothing.
+                put(&mut s, &shut_trap, None);
+                put(&mut s, &shut_left, Some(at_(foot.x, 0.0, foot.z)));
+            }
+            let wd = wind_at + DECOY_DOWN_AT as f64;
+            let go = wind_at + DECOY_LET_GO_AT as f64;
+            let key_turn = if t >= wd && t < go {
+                // Turned by the winding hand, a quarter at each turn.
+                ((t - wd) / 0.35).floor() * 1.4
+            } else {
+                0.0
+            };
+            if t >= go {
+                walker_t += STEP;
+            }
+            let walk = DVec3::new(0.08 * (walker_t * 1.3).sin(), 0.0, -0.32 * walker_t);
+            let frame = (t >= wd).then(|| {
+                let p = decoy_spot + walk;
+                at_(p.x, 0.0, p.z)
+                    .with_rotation(Quat::from_rotation_y(0.15 * (walker_t * 1.3).cos() as f32))
+            });
+            put(&mut s, &walker, frame);
+            let spin = key_turn + walker_t * 3.0;
+            put(
+                &mut s,
+                &walker_key,
+                frame.map(|f| {
+                    let k = DECOY_KEY.as_dvec3();
+                    let pivot = f.translation + (f.rotation * k.as_vec3()).as_dvec3();
+                    Transform::from_translation(pivot - k)
+                        .with_rotation(f.rotation * Quat::from_rotation_z(spin as f32))
+                }),
+            );
+        }
+        s.app.update();
+        if film {
+            if f % 2 == 0 {
+                // Gliding along the wood from the trapper to the cage.
+                let u = (t / last).clamp(0.0, 1.0);
+                let ease = u * u * (3.0 - 2.0 * u);
+                let x = setter_at.x - 0.4 + (caged_at.x - setter_at.x + 0.6) * ease;
+                let focus = DVec3::new(x, 0.0, -0.3);
+                s.shoot(
+                    &out.join(format!("traps_{:03}.png", f / 2)),
+                    focus + DVec3::new(1.6, 1.7, 3.6),
+                    focus + DVec3::new(0.0, 0.55, -0.2),
+                );
+            }
+            continue;
+        }
+        for &(name, at) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let c = if name.starts_with("set") || name.starts_with("take") {
+                setter_at
+            } else if name.starts_with("wind") {
+                tinker_at
+            } else if name.starts_with("caught") || name.contains("free") || name == "wrench" {
+                caught_at
+            } else if name.starts_with("caged") {
+                caged_at
+            } else {
+                DVec3::ZERO
+            };
+            let (eye, target) = match name {
+                "camp" | "camp_after" => (DVec3::new(1.2, 3.0, 10.5), DVec3::new(1.1, 0.5, -0.5)),
+                "wind_front" => (
+                    c + DVec3::new(0.7, 0.9, -2.6),
+                    c + DVec3::new(0.0, 0.35, -0.8),
+                ),
+                "wind_go" => (
+                    c + DVec3::new(2.6, 1.5, 1.0),
+                    c + DVec3::new(0.0, 0.5, -1.2),
+                ),
+                "set_carry" | "set_rise" | "take_carry" | "wind_carry" => (
+                    c + DVec3::new(2.1, 1.4, 0.4),
+                    c + DVec3::new(0.0, 0.85, -0.4),
+                ),
+                n if n.starts_with("set") || n.starts_with("take") => (
+                    c + DVec3::new(1.5, 1.35, -1.5),
+                    c + DVec3::new(0.0, 0.35, -0.7),
+                ),
+                n if n.starts_with("wind") => (
+                    c + DVec3::new(2.0, 1.25, 0.2),
+                    c + DVec3::new(0.0, 0.5, -0.65),
+                ),
+                "caught_front" | "wrench" => (
+                    c + DVec3::new(1.3, 1.2, -2.3),
+                    c + DVec3::new(-0.05, 0.65, 0.0),
+                ),
+                "caged_side" => (
+                    c + DVec3::new(2.0, 1.0, -0.5),
+                    c + DVec3::new(0.0, 0.4, -0.15),
+                ),
+                n if n.starts_with("caged") => (
+                    c + DVec3::new(0.7, 0.95, -2.5),
+                    c + DVec3::new(0.0, 0.4, -0.2),
+                ),
+                _ => (
+                    c + DVec3::new(2.0, 1.3, 1.0),
+                    c + DVec3::new(-0.05, 0.6, 0.0),
                 ),
             };
             if !warmed {

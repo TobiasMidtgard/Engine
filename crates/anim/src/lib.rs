@@ -69,6 +69,7 @@ pub mod talk;
 pub mod tend;
 pub mod tools;
 pub mod town;
+pub mod traps;
 pub mod validate;
 pub mod warp;
 pub mod water;
@@ -280,6 +281,10 @@ impl Plugin for AnimationPlugin {
                     .in_set(AnimSet::Setup),
                 // Stealth takedowns: the attacker's side over its body, and the dagger.
                 (takedown::play_takedown, takedown::show_dagger)
+                    .chain()
+                    .in_set(AnimSet::Setup),
+                // Traps: setting, taking back, a decoy wound, a foot caught, a cage.
+                (traps::play_traps, traps::ease_traps)
                     .chain()
                     .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),

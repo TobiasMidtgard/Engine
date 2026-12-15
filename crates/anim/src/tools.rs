@@ -43,6 +43,7 @@ use crate::build::humanoid::{
     PESTLE_LENGTH, PICK_BUTT, PICK_POINT, PICK_REACH, ROPE_RADIUS, SMITH_HAMMER_REACH,
     SNOWBALL_RADIUS, TONGS_LENGTH, WHET_BLADE, WHET_STONE,
 };
+use crate::build::humanoid::{DECOY_KEY, DECOY_MIDDLE, DECOY_RADIUS, TRAP_JAWS};
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
 use crate::delve::{LOCKPICKS_IN_HAND, LOOT_IN_HAND, MINE_PICK_IN_HAND, TORCH_IN_HAND};
@@ -57,6 +58,7 @@ use crate::smithy::{FLASK_IN_HAND, IRON_COLD, PESTLE_IN_HAND, SMITHING_IN_HAND, 
 use crate::snow::SNOWBALL_IN_HAND;
 use crate::takedown::DAGGER_IN_HAND;
 use crate::tend::WHET_IN_HAND;
+use crate::traps::{DECOY_IN_HAND, TRAP_IN_HAND};
 use crate::xform::Xf;
 use crate::yardwork::{AXE_IN_HAND, BROOM_IN_HAND, CLOTH_IN_HAND, LOGS_IN_HAND};
 
@@ -208,6 +210,10 @@ pub enum Tool {
     Snowball,
     /// A dagger in the right fist, its blade on out of the thumb side (a takedown).
     Dagger,
+    /// A spring trap carried by its jaws between the fists, its chain hanging.
+    Trap,
+    /// The clockwork decoy, a brass walker, carried between the hands.
+    Decoy,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -298,6 +304,12 @@ enum PartKind {
     /// the hands, 1 the other way).
     Parcel,
     ParcelString(usize),
+    /// A piece of something carried between the fists, placed in the fists' frame (x from
+    /// the left fist to the right, y up, z back toward the body) by its middle.
+    Between {
+        at: Vec3,
+        turn: Quat,
+    },
     /// The stool's seat, and its legs (which of the three).
     StoolSeat,
     StoolLeg(usize),
@@ -1731,6 +1743,116 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
     }
 }
 
+/// What is carried between the fists, piece by piece: (shape, material, middle and turn in
+/// the fists' frame).
+fn between_parts(tool: Tool) -> Vec<(Shape, StandardMaterial, Vec3, Quat)> {
+    let iron = || {
+        StandardMaterial::hex(0x3d3a37)
+            .with_metallic(0.8)
+            .with_roughness(0.55)
+    };
+    let brass = || {
+        StandardMaterial::hex(0xb08a3e)
+            .with_metallic(1.0)
+            .with_roughness(0.35)
+    };
+    let ring = |r: f32, t: f32| Shape::Torus {
+        radius: r,
+        tube: t,
+        segments: 18,
+    };
+    let flat = Quat::IDENTITY;
+    match tool {
+        Tool::Trap => {
+            let mut v = vec![
+                // The jaws, lying open, the fists closed on them either side.
+                (ring(TRAP_JAWS, 0.011), iron(), Vec3::ZERO, flat),
+                (
+                    Shape::Cylinder {
+                        radius: 0.09,
+                        height: 0.03,
+                        segments: 14,
+                    },
+                    iron(),
+                    Vec3::new(0.0, -0.015, 0.0),
+                    flat,
+                ),
+            ];
+            // The chain hanging from the plate, and its stake at the end.
+            for k in 0..6 {
+                let y = -0.05 - 0.055 * k as f32;
+                let turn = Quat::from_rotation_y(if k % 2 == 0 { 0.0 } else { 1.57 });
+                v.push((
+                    ring(0.022, 0.005),
+                    iron(),
+                    Vec3::new(0.0, y, 0.0),
+                    turn * Quat::from_rotation_x(1.57),
+                ));
+            }
+            v.push((
+                Shape::Cylinder {
+                    radius: 0.012,
+                    height: 0.2,
+                    segments: 8,
+                },
+                iron(),
+                Vec3::new(0.0, -0.46, 0.0),
+                flat,
+            ));
+            v
+        }
+        Tool::Decoy => {
+            // Held by its body's middle (see build::humanoid::DECOY_MIDDLE), facing away.
+            let m = DECOY_MIDDLE;
+            let mut v = vec![
+                (
+                    Shape::Cylinder {
+                        radius: DECOY_RADIUS,
+                        height: 0.28,
+                        segments: 14,
+                    },
+                    brass(),
+                    Vec3::ZERO,
+                    Quat::from_rotation_x(0.12),
+                ),
+                (
+                    Shape::Sphere {
+                        radius: 0.08,
+                        segments: 12,
+                    },
+                    brass(),
+                    Vec3::new(0.0, 0.46 - m, -0.02),
+                    flat,
+                ),
+                (
+                    ring(0.04, 0.008),
+                    iron(),
+                    DECOY_KEY - Vec3::Y * m,
+                    Quat::from_rotation_x(1.57),
+                ),
+                (
+                    Shape::Cuboid {
+                        size: [0.05, 0.02, 0.01],
+                    },
+                    StandardMaterial::hex(0xe6b34d).with_emissive([1.0, 0.75, 0.35], 4.0),
+                    Vec3::new(0.0, 0.47 - m, -0.085),
+                    flat,
+                ),
+            ];
+            for x in [-0.12f32, 0.12] {
+                v.push((
+                    ring(0.07, 0.015),
+                    iron(),
+                    Vec3::new(x, 0.075 - m, 0.0),
+                    Quat::from_rotation_z(1.57),
+                ));
+            }
+            v
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// Take tools up and put them away as the work parameters change.
 #[allow(clippy::type_complexity)]
 pub(crate) fn take_up_tools(
@@ -1749,7 +1871,11 @@ pub(crate) fn take_up_tools(
         if body.kind != BodyKind::Human {
             continue;
         }
-        let want = if params.get(DAGGER_IN_HAND) > 0.5 {
+        let want = if params.get(TRAP_IN_HAND) > 0.5 {
+            Some(Tool::Trap)
+        } else if params.get(DECOY_IN_HAND) > 0.5 {
+            Some(Tool::Decoy)
+        } else if params.get(DAGGER_IN_HAND) > 0.5 {
             Some(Tool::Dagger)
         } else if params.get(SNOWBALL_IN_HAND) > 0.5 {
             Some(Tool::Snowball)
@@ -2341,6 +2467,23 @@ pub(crate) fn take_up_tools(
                                 GlobalTransform::from(at),
                                 MeshRenderer::new(shape, material),
                                 HoePart { person, kind },
+                            ))
+                            .id(),
+                    );
+                }
+            }
+            Some(tool @ (Tool::Trap | Tool::Decoy)) => {
+                for (shape, material, at_, turn) in between_parts(tool) {
+                    parts.push(
+                        commands
+                            .spawn((
+                                at,
+                                GlobalTransform::from(at),
+                                MeshRenderer::new(shape, material),
+                                HoePart {
+                                    person,
+                                    kind: PartKind::Between { at: at_, turn },
+                                },
                             ))
                             .id(),
                     );
@@ -2981,6 +3124,20 @@ pub(crate) fn hoe_pose(
             };
             let (at, r) = animator_world(owner, Xf::from_tr(at, r));
             return Some((at, r, scale));
+        }
+        PartKind::Between { at: local, turn } => {
+            // In the frame between the fists, by the middle of what they hold.
+            let fist = |bone: &str| -> Option<Vec3> {
+                let hand = *animator.model.get(s.index_of(bone)?)?;
+                Some(hand.t + hand.r * GRIP)
+            };
+            let (l, r) = (fist("hand_l")?, fist("hand_r")?);
+            let x = (r - l).normalize_or(Vec3::X);
+            let up = (Vec3::Y - x * x.y).normalize_or(Vec3::Y);
+            let rot = Quat::from_mat3(&Mat3::from_cols(x, up, x.cross(up))).normalize();
+            let (at, rot) =
+                animator_world(owner, Xf::from_tr((l + r) * 0.5 + rot * local, rot * turn));
+            return Some((at, rot, Vec3::ONE));
         }
         PartKind::Parcel | PartKind::ParcelString(_) => {
             // Between the fists' palms, square to the line between them.
