@@ -2836,6 +2836,12 @@ fn capsules(at: &dyn Fn(&str, f64) -> DVec3, feet: DVec3) -> Vec<Capsule> {
 /// How close a blade must come to the part it was aimed at to go in there, m.
 const AIMED_NEAR_MISS: f64 = 0.06;
 
+/// How far outside a part an aimed point may sit and still be aimed at that part, m: the
+/// rules scatter a point over the part's front, so one on the chest's edge lies just
+/// outside its capsule, and without this the blade went in wherever it came a millimetre
+/// nearer (the chest above an aimed belly).
+const AIMED_ON_PART: f64 = 0.08;
+
 /// The closest points of segments `p0..p1` and `q0..q1`.
 fn closest_between(p0: DVec3, p1: DVec3, q0: DVec3, q1: DVec3) -> (DVec3, DVec3) {
     let (d1, d2, r) = (p1 - p0, q1 - q0, p0 - q0);
@@ -2909,7 +2915,7 @@ fn entry(
     // The part aimed at counts a near miss as through: the swing carries on into it.
     let through = gaps
         .iter()
-        .filter(|g| g.1 <= 0.0 || (g.1 <= AIMED_NEAR_MISS && off_aim(&g.0) <= 0.0))
+        .filter(|g| g.1 <= 0.0 || (g.1 <= AIMED_NEAR_MISS && off_aim(&g.0) <= AIMED_ON_PART))
         .min_by(|x, y| rank(x).total_cmp(&rank(y)));
     let Some(&(capsule, _, at, on_blade)) =
         through.or_else(|| gaps.iter().min_by(|x, y| x.1.total_cmp(&y.1)))
