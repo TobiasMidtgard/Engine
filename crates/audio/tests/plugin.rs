@@ -5906,3 +5906,40 @@ fn a_market_sale_near_is_heard_as_its_ware_handed_over_and_a_far_one_not() {
     }
     assert_eq!(heard, ["market.hand.eggs"]);
 }
+
+#[test]
+fn time_slowing_is_heard_going_in_and_catching_up_and_a_hit_stop_is_not() {
+    use engine_core::time::TimeDilation;
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    app.update();
+    let mut heard = Vec::new();
+    let listen = |app: &mut App, heard: &mut Vec<String>, frames: usize| {
+        for _ in 0..frames {
+            app.update();
+            heard.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("slowtime") && c.name != "slowtime.heart")
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    // A hit-stop: a single frame's dip.
+    app.world
+        .resource_mut::<TimeDilation>()
+        .pulse("hit", 0.05, 0.0);
+    listen(&mut app, &mut heard, 30);
+    assert!(heard.is_empty(), "{heard:?}");
+    app.world
+        .resource_mut::<TimeDilation>()
+        .hold("perception", 0.2, 0.05);
+    listen(&mut app, &mut heard, 40);
+    app.world
+        .resource_mut::<TimeDilation>()
+        .release("perception");
+    listen(&mut app, &mut heard, 60);
+    assert_eq!(heard, ["slowtime.in", "slowtime.out"]);
+}

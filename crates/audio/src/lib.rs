@@ -81,6 +81,7 @@ pub mod shops;
 pub mod shots;
 mod singing;
 pub mod sleepers;
+pub mod slowtime;
 pub mod sneaking;
 pub mod speech;
 pub mod spells;
@@ -207,6 +208,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<shops::ShopFronts>()
             .init_resource::<trades::TradesOut>()
             .init_resource::<limewash::Limewashers>()
+            .init_resource::<slowtime::SlowTime>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -380,6 +382,7 @@ impl Plugin for AudioPlugin {
                         shops::shop_sounds,
                         trades::trade_sounds,
                         limewash::limewash_sounds,
+                        slowtime::slowtime_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -707,6 +710,9 @@ pub struct AudioSettings {
     /// A household limewashing the wall beside its door: the bucket carried out and set down,
     /// the brush worked up and down the render and dipped (`limewash.rs`).
     pub limewash: bool,
+    /// Time slowing and catching up heard on the real clock: the rush and boom, the heart, a
+    /// breakthrough's bells (`slowtime.rs`).
+    pub slow_time: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -819,6 +825,7 @@ impl Default for AudioSettings {
             shops: true,
             trades: true,
             limewash: true,
+            slow_time: true,
             pours: true,
             shots: true,
             combat: true,
