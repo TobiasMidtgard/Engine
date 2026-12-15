@@ -353,7 +353,18 @@ pub fn panel(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor) {
             egui::ScrollArea::vertical()
                 .auto_shrink([false, false])
                 .animated(false)
-                .show(ui, |ui| side(ui, world, editor, &mut tab));
+                .show(ui, |ui| {
+                    // The panel keeps its width: a row wider than it (a long gauge, a wide
+                    // grid) is cut at its edge instead of widening the panel under the map.
+                    let room = ui.available_rect_before_wrap();
+                    let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(room));
+                    side(&mut inner, world, editor, &mut tab);
+                    let used = Rect::from_min_size(
+                        room.min,
+                        Vec2::new(room.width(), inner.min_rect().height()),
+                    );
+                    ui.allocate_rect(used, Sense::hover());
+                });
         });
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE)
@@ -2796,6 +2807,7 @@ fn side(ui: &mut egui::Ui, world: &mut World, editor: &mut Editor, tab: &mut Sto
     chase_panel(ui, world, tab);
     stranger_panel(ui, world, tab);
     warrant_panel(ui, world, tab);
+    fish_panel(ui, world, tab);
     ui.add_space(8.0);
     film_panel(ui, world, editor, tab, playing);
     if !swept {
@@ -10168,6 +10180,233 @@ fn stranger_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
 /// The toll book (warrant.rs, Round 60): every sale the steward wrote (who sold, who bought,
 /// what, who warranted it, whether it was stolen, and who the book names when read back), who
 /// would warrant the player's goods now, what the fence holds, and the notes.
+/// Fish days (fish.rs): the day of the week and what the table pays, whose each water is
+/// (leave to fish the lord's), the catches carried and how fresh, the stick of eels owed, and
+/// the kiddle across the common river.
+fn fish_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
+    use engine_script::case::hour_words;
+    use engine_script::fish::{Fish, fish_day, fish_words, open_catches, weekday};
+    let Some(f) = world.get_resource::<Fish>().cloned() else {
+        return;
+    };
+    let defs = world
+        .get_resource::<engine_script::quest_world::StoryWorld>()
+        .map(|s| s.fish.clone())
+        .unwrap_or_default();
+    if defs.is_empty() || (f.catches.is_empty() && f.notes.is_empty()) {
+        return;
+    }
+    let now = engine_script::quest_world::game_hours(world);
+    let today = weekday(world);
+    let fish_today = fish_day(world);
+    let carried = open_catches(world);
+    let title = |world: &World, id: &str| {
+        world
+            .get_resource::<engine_script::quest_world::StoryWorld>()
+            .and_then(|s| s.place(id).map(|p| p.title()))
+            .unwrap_or_else(|| id.replace('_', " "))
+    };
+    ui.add_space(8.0);
+    let top = ui.vertical(|ui| heading(ui, "Fish days")).response;
+    if tab.scroll_to.as_deref() == Some("fish") {
+        top.scroll_to_me(Some(egui::Align::TOP));
+        tab.scroll_to = None;
+    }
+    let ink = Color32::from_rgb(0xd8, 0xe4, 0xe0);
+    let panel = egui::Frame::new()
+        .fill(Color32::from_rgb(0x10, 0x18, 0x1a))
+        .stroke(egui::Stroke::new(1.0, Color32::from_rgb(0x4a, 0x7a, 0x80)))
+        .inner_margin(egui::Margin::same(8))
+        .corner_radius(4.0);
+    panel.show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(format!("{today}, {}", hour_words(now.rem_euclid(24.0))))
+                    .strong()
+                    .size(15.0)
+                    .color(SPEAKER),
+            );
+            let buyer = defs.buyers.first();
+            let (t, col) = if fish_today {
+                let k = buyer.map_or(2.0, |b| if b.fish_day > 0.0 { b.fish_day } else { 2.0 });
+                (
+                    format!("a fish day: the table takes all it wants at \u{00d7}{k}"),
+                    ODDS_GOOD,
+                )
+            } else {
+                (
+                    "a meat day: the table takes one".to_string(),
+                    theme::TEXT_DIM,
+                )
+            };
+            ui.label(RichText::new(t).color(col));
+        });
+        ui.label(
+            RichText::new(
+                "A lord's water fished by leave, the common river anyone's; no fish sold past a \
+                 day (London, 1390); every kiddle out of the rivers (Magna Carta, clause 33).",
+            )
+            .italics()
+            .color(theme::TEXT_DIM),
+        );
+        ui.separator();
+        for w in &defs.waters {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(RichText::new(&w.words).strong().color(ink));
+                ui.label(
+                    RichText::new(format!("({})", title(world, &w.place))).color(theme::TEXT_DIM),
+                );
+                if w.kind == "several" {
+                    ui.label(
+                        RichText::new(format!("{}'s, kept by {}", w.lord, w.keeper)).color(WHEN),
+                    );
+                    match f.leaves.iter().find(|l| l.water == w.place) {
+                        Some(l) => ui.label(
+                            RichText::new(format!(
+                                "\u{00b7} leave for {:.0} more days",
+                                ((l.until_h - now) / 24.0).max(0.0).ceil()
+                            ))
+                            .color(SPOT_COOL),
+                        ),
+                        None => ui.label(RichText::new("\u{00b7} no leave").color(ODDS_BAD)),
+                    };
+                } else {
+                    ui.label(RichText::new("common: anyone's").color(ODDS_GOOD));
+                }
+            });
+        }
+        let shown: Vec<_> = f.catches.iter().rev().take(6).collect();
+        if !shown.is_empty() {
+            ui.separator();
+            for c in shown {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(
+                        RichText::new(hour_words(c.h.rem_euclid(24.0)))
+                            .size(11.5)
+                            .color(WHEN),
+                    );
+                    ui.label(
+                        RichText::new(format!("{}, {:.1} kg", fish_words(&c.item), c.kg))
+                            .strong()
+                            .color(ink),
+                    );
+                    let water = defs
+                        .water(&c.water)
+                        .map(|w| w.words.clone())
+                        .unwrap_or_else(|| "no one's water".into());
+                    ui.label(RichText::new(format!("from {water}")).color(theme::TEXT_DIM));
+                    if !c.seen_by.is_empty() {
+                        ui.label(
+                            RichText::new(format!("\u{00b7} seen by {}", c.seen_by))
+                                .color(ODDS_BAD),
+                        );
+                    } else if c.leave {
+                        ui.label(RichText::new("\u{00b7} by leave").color(SPOT_COOL));
+                    }
+                    let (t, col) = if !c.sold_to.is_empty() {
+                        (format!("sold to {} for {}", c.sold_to, c.price), ODDS_GOOD)
+                    } else if !c.given_to.is_empty() {
+                        (format!("given to {}", c.given_to), WHEN)
+                    } else if !carried.iter().any(|x| x.id == c.id) {
+                        ("gone from the pack".to_string(), theme::TEXT_DIM)
+                    } else if now - c.h <= defs.keeps() {
+                        (
+                            format!("fresh, {:.0} h left", (defs.keeps() - (now - c.h)).max(0.0)),
+                            ODDS_GOOD,
+                        )
+                    } else {
+                        ("stale: nobody will buy it".to_string(), ODDS_BAD)
+                    };
+                    ui.label(RichText::new(format!("\u{00b7} {t}")).color(col));
+                });
+            }
+        }
+        if !defs.rents.is_empty() || !defs.kiddles.is_empty() {
+            ui.separator();
+        }
+        for (def, r) in defs
+            .rents
+            .iter()
+            .filter_map(|d| f.rents.iter().find(|r| r.payer == d.payer).map(|r| (d, r)))
+        {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(RichText::new(&def.payer).strong().color(ink));
+                ui.label(
+                    RichText::new(format!("owes {} {}:", def.lord, def.words))
+                        .color(theme::TEXT_DIM),
+                );
+                ui.label(
+                    RichText::new(format!("{} of {}", r.has.min(def.count), def.count))
+                        .strong()
+                        .color(if r.has >= def.count { ODDS_GOOD } else { WHEN }),
+                );
+                let (t, col) = if r.paid {
+                    ("made up".to_string(), ODDS_GOOD)
+                } else if r.short {
+                    (format!("short on {}, amerced", def.due_day), ODDS_BAD)
+                } else {
+                    (
+                        format!("due {} {}", def.due_day, hour_words(def.due_hour)),
+                        theme::TEXT_DIM,
+                    )
+                };
+                ui.label(RichText::new(format!("\u{00b7} {t}")).color(col));
+                if r.given > 0 {
+                    ui.label(
+                        RichText::new(format!("\u{00b7} {} brought by the player", r.given))
+                            .color(SPOT_COOL),
+                    );
+                }
+            });
+        }
+        for (def, k) in defs.kiddles.iter().filter_map(|d| {
+            f.kiddles
+                .iter()
+                .find(|k| k.place == d.place)
+                .map(|k| (d, k))
+        }) {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(RichText::new(&def.words).strong().color(ink));
+                let (t, col) = match (k.standing, k.found, k.how.as_str()) {
+                    (true, _, "share") => (
+                        format!(
+                            "standing: the player keeps quiet for {}'s share",
+                            def.builder
+                        ),
+                        ODDS_BAD,
+                    ),
+                    (true, true, _) => (format!("found: {}'s stakes", def.builder), WHEN),
+                    (true, false, _) => (
+                        "standing, unfound: the river below it is empty".to_string(),
+                        ODDS_BAD,
+                    ),
+                    (false, _, "told") => (
+                        format!("pulled on the reeve's word, {} amerced", def.builder),
+                        ODDS_GOOD,
+                    ),
+                    (false, _, "builder") => (
+                        format!("pulled by {}, the stick made up", def.builder),
+                        ODDS_GOOD,
+                    ),
+                    _ => ("pulled out by the player".to_string(), ODDS_GOOD),
+                };
+                ui.label(RichText::new(format!("\u{00b7} {t}")).color(col));
+            });
+        }
+        if !f.notes.is_empty() {
+            ui.separator();
+            for n in f.notes.iter().rev().take(4).rev() {
+                ui.label(RichText::new(n).size(11.5).color(theme::TEXT_DIM));
+            }
+        }
+    });
+}
+
 fn warrant_panel(ui: &mut egui::Ui, world: &mut World, tab: &mut StoryTab) {
     use engine_script::case::hour_words;
     use engine_script::warrant::Warrant;

@@ -28310,3 +28310,1490 @@ fn warrant_before_moments() -> Vec<LiveMoment> {
         },
     ]
 }
+
+// ------------------------------------------------------------------- Round 61: fish days
+
+/// The fish shots' water and spots on the editor's courtyard, cleared and grassed (SHOT-ONLY):
+/// the lake (the reeve's water) to the west with its jetty, the river running north to south on
+/// the east, a kiddle of stakes across it, and the inn's fish table between the two.
+const FISH_LAKE: DVec3 = DVec3::new(-9.0, 0.0, -7.0);
+/// The lake's bank, a flattened ring: its middle line, its half width, and how high it stands.
+const FISH_BANK_R: f64 = 8.0;
+const FISH_BANK_W: f64 = 3.0;
+const FISH_BANK_H: f64 = 0.6;
+/// Half the square left open in the meadow round the lake.
+const FISH_HOLE: f64 = 7.0;
+/// The river's middle line (along z) and half the meadow's gap for it.
+const FISH_RIVER_X: f64 = 11.0;
+const FISH_RIVER_GAP: f64 = 3.0;
+const FISH_WATER_Y: f64 = -0.12;
+const FISH_KIDDLE: DVec3 = DVec3::new(11.0, 0.0, 4.0);
+/// Where the pot-fishers stand below the kiddle (the river bank place).
+const FISH_POT: DVec3 = DVec3::new(9.0, 0.0, 12.0);
+const FISH_JETTY_END: DVec3 = DVec3::new(-5.7, 0.98, -7.0);
+const FISH_JETTY_ROOT: DVec3 = DVec3::new(-0.9, 0.0, -8.1);
+const FISH_TABLE: DVec3 = DVec3::new(2.6, 0.0, 6.9);
+const FISH_WENNA: DVec3 = DVec3::new(2.6, 0.0, 6.05);
+const FISH_AWAY: DVec3 = DVec3::new(-30.0, 0.0, 30.0);
+
+/// The Valley's places the shots move onto the courtyard.
+const FISH_PLACES: [(&str, [f64; 3], f64); 3] = [
+    ("lake", [-9.0, 0.0, -7.0], 5.0),
+    ("river_bank", [9.0, 0.0, 12.0], 3.0),
+    ("river_bank.kiddle", [11.0, 0.0, 4.0], 2.0),
+];
+
+/// Who stands where at first light (name, tag, stand-in colour, feet, facing).
+const FISH_FOLK: [(&str, &str, u32, DVec3, DVec3); 5] = [
+    (
+        "Perrin Dace",
+        "fisher",
+        0x3f5a66,
+        FISH_JETTY_ROOT,
+        FISH_LAKE,
+    ),
+    (
+        "Wenna Kell",
+        "innkeeper",
+        0xa05a5a,
+        FISH_WENNA,
+        DVec3::new(2.6, 0.0, 2.0),
+    ),
+    (
+        "Tam Kell",
+        "cook",
+        0x8a6a4a,
+        DVec3::new(4.3, 0.0, 7.2),
+        FISH_TABLE,
+    ),
+    (
+        "Orm Saddler",
+        "villager",
+        0x6a5a3a,
+        DVec3::new(7.3, 0.0, 12.4),
+        DVec3::new(11.0, 0.0, 12.0),
+    ),
+    (
+        "Aldous Penn",
+        "reeve",
+        0x6a4a6a,
+        FISH_AWAY,
+        DVec3::new(0.0, 0.0, 0.0),
+    ),
+];
+
+/// A water body (SHOT-ONLY): its surface at `at.y`, `extent` round it, nothing under it but
+/// its own depth (the meadow is cut away above it).
+fn fish_water(
+    world: &mut World,
+    name: &str,
+    at: DVec3,
+    extent: engine_water::WaterExtent,
+    optics: engine_water::WaterOptics,
+    current: [f32; 2],
+) {
+    let mut body = engine_water::WaterBody {
+        extent,
+        bed: engine_water::WaterBed::Flat { depth_m: 3.0 },
+        optics,
+        waves: engine_water::WaveSettings::lake(14.0),
+        current,
+        ..Default::default()
+    };
+    body.interactive = false;
+    let mut components = serde_json::Map::new();
+    components.insert(
+        "Transform".into(),
+        serde_json::to_value(Transform::from_translation(at)).unwrap_or_default(),
+    );
+    components.insert(
+        "WaterBody".into(),
+        serde_json::to_value(&body).unwrap_or_default(),
+    );
+    let doc = engine::core::scene::EntityDoc {
+        name: Some(name.into()),
+        components,
+        children: Vec::new(),
+    };
+    crate::scene_ops::spawn_doc_tree(world, &doc, None);
+}
+
+/// A plain mesh, no body (SHOT-ONLY dressing).
+fn fish_mesh(world: &mut World, name: &str, t: Transform, shape: Shape, m: StandardMaterial) {
+    world.spawn((Name::new(name.to_string()), t, MeshRenderer::new(shape, m)));
+}
+
+/// The courtyard turned waterside (SHOT-ONLY): walls and crates gone, the stone floor's look
+/// taken away (its collider kept) and a meadow laid round the lake and the river, each bank a
+/// flattened ring or roll of earth half under the water; the jetty, the kiddle, the inn's
+/// table, alders and hazel, and the folk.
+fn fish_shore(world: &mut World, editor: &mut Editor) {
+    use engine::render::MaterialPreset;
+    let gone = [
+        "Back wall",
+        "Side wall",
+        "Crate stack",
+        "Barrel",
+        "Boulder",
+        "Lamp post",
+        "Lamp",
+        "Marble ball",
+        "Stone",
+        "Innkeeper",
+    ];
+    let doomed: Vec<Entity> = world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .filter(|(_, n)| gone.contains(&n.as_str()))
+        .map(|(e, _)| e)
+        .collect();
+    for e in doomed {
+        if let Ok(em) = world.get_entity_mut(e) {
+            em.despawn();
+        }
+    }
+    let floor: Vec<Entity> = world
+        .query::<(Entity, &Name)>()
+        .iter(world)
+        .filter(|(_, n)| n.as_str() == "Courtyard floor")
+        .map(|(e, _)| e)
+        .collect();
+    for e in floor {
+        world.entity_mut(e).remove::<MeshRenderer>();
+    }
+    let preset = |p: MaterialPreset| StandardMaterial::preset(p).with_triplanar_world();
+    // The meadow in five pieces, leaving the lake's square and the river's strip open.
+    let l = FISH_LAKE;
+    let (h, rx, g) = (FISH_HOLE, FISH_RIVER_X, FISH_RIVER_GAP);
+    let west = rx - g;
+    let east = rx + g;
+    let pieces = [
+        // (x0, x1, z0, z1)
+        (-40.0, west, l.z + h, 40.0),
+        (-40.0, west, -40.0, l.z - h),
+        (-40.0, l.x - h, l.z - h, l.z + h),
+        (l.x + h, west, l.z - h, l.z + h),
+        (east, 40.0, -40.0, 40.0),
+    ];
+    for (i, (x0, x1, z0, z1)) in pieces.into_iter().enumerate() {
+        let (sx, sz) = (x1 - x0, z1 - z0);
+        fish_mesh(
+            world,
+            &format!("Meadow {}", i + 1),
+            Transform::from_xyz((x0 + x1) * 0.5, 0.004, (z0 + z1) * 0.5),
+            Shape::Plane {
+                size: [sx as f32, sz as f32],
+                subdivisions: 1,
+            },
+            preset(MaterialPreset::Grass),
+        );
+    }
+    // The lake's bank: a ring of earth, flattened, its inner edge under the water.
+    fish_mesh(
+        world,
+        "Lake bank",
+        Transform::from_xyz(l.x, -0.3, l.z).with_scale(Vec3::new(
+            1.0,
+            (FISH_BANK_H / FISH_BANK_W) as f32,
+            1.0,
+        )),
+        Shape::Torus {
+            radius: FISH_BANK_R as f32,
+            tube: FISH_BANK_W as f32,
+            segments: 96,
+        },
+        preset(MaterialPreset::ForestSoil),
+    );
+    // The river's banks: two long rolls of earth lying along it.
+    for (i, x) in [west, east].into_iter().enumerate() {
+        fish_mesh(
+            world,
+            &format!("River bank {}", i + 1),
+            Transform::from_xyz(x, -0.2, 0.0)
+                .with_rotation(Quat::from_rotation_x(std::f32::consts::FRAC_PI_2))
+                .with_scale(Vec3::new(1.0, 1.0, 0.25)),
+            Shape::Capsule {
+                radius: 1.0,
+                height: 80.0,
+                segments: 0,
+            },
+            preset(MaterialPreset::ForestSoil),
+        );
+    }
+    // Beds under the water, so the surface has a bottom to show and bend.
+    fish_mesh(
+        world,
+        "Lake bed",
+        Transform::from_xyz(l.x, -1.5, l.z),
+        Shape::Plane {
+            size: [24.0, 24.0],
+            subdivisions: 1,
+        },
+        preset(MaterialPreset::ForestSoil),
+    );
+    fish_mesh(
+        world,
+        "River bed",
+        Transform::from_xyz(rx, -0.85, 0.0),
+        Shape::Plane {
+            size: [(2.0 * g + 2.0) as f32, 80.0],
+            subdivisions: 1,
+        },
+        preset(MaterialPreset::Gravel),
+    );
+    fish_water(
+        world,
+        "The reeve's water",
+        DVec3::new(l.x, FISH_WATER_Y, l.z),
+        engine_water::WaterExtent::Circle {
+            radius: (FISH_BANK_R + 1.0) as f32,
+        },
+        engine_water::WaterOptics::clear_lake(),
+        [0.0, 0.0],
+    );
+    fish_water(
+        world,
+        "The river",
+        DVec3::new(rx, FISH_WATER_Y, 0.0),
+        engine_water::WaterExtent::Rect {
+            half_size: [(g + 0.6) as f32, 40.0],
+        },
+        engine_water::WaterOptics::stream(),
+        [0.0, 0.45],
+    );
+    let wood = || preset(MaterialPreset::WoodPlanks);
+    let bark = || preset(MaterialPreset::Bark);
+    // The jetty: a deck out from the east bank on four posts.
+    let deck_x0 = FISH_JETTY_END.x - 0.5;
+    let deck_x1 = l.x + FISH_BANK_R + 0.7;
+    let deck_z = FISH_JETTY_END.z;
+    film_block(
+        world,
+        editor,
+        "Jetty deck",
+        DVec3::new((deck_x0 + deck_x1) * 0.5, 0.34, deck_z),
+        Vec3::new((deck_x1 - deck_x0) as f32, 0.08, 1.3),
+        0.0,
+        wood(),
+    );
+    for (i, (x, dz)) in [
+        (deck_x0 + 0.15, -0.6),
+        (deck_x0 + 0.15, 0.6),
+        (deck_x0 + 2.4, -0.6),
+        (deck_x0 + 2.4, 0.6),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        fish_mesh(
+            world,
+            &format!("Jetty post {}", i + 1),
+            Transform::from_xyz(x, -0.25, deck_z + dz),
+            Shape::Cylinder {
+                radius: 0.09,
+                height: 1.6,
+                segments: 0,
+            },
+            bark(),
+        );
+    }
+    // Perrin's net heaped at the jetty's root, and an eel trap.
+    fish_mesh(
+        world,
+        "Net heap",
+        Transform::from_xyz(deck_x1 - 0.6, 0.45, deck_z + 0.35)
+            .with_scale(Vec3::new(1.0, 0.35, 0.8)),
+        Shape::Sphere {
+            radius: 0.4,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x4a4a3a).with_roughness(0.95),
+    );
+    fish_mesh(
+        world,
+        "Eel trap",
+        Transform::from_xyz(deck_x1 - 1.4, 0.55, deck_z - 0.4)
+            .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2)),
+        Shape::Cone {
+            radius: 0.22,
+            height: 0.9,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x8a6a3a).with_roughness(0.9),
+    );
+    // The kiddle: two arms of stakes and wattle across the river, meeting downstream at a net.
+    let k = FISH_KIDDLE;
+    let tip = k + DVec3::new(0.0, 0.0, 1.6);
+    let mut n = 0;
+    for side in [-1.0, 1.0] {
+        let root = DVec3::new(rx + side * (g - 0.2), 0.0, k.z - 1.2);
+        let arm = tip - root;
+        let len = DVec3::new(arm.x, 0.0, arm.z).length();
+        let yaw = f64::atan2(arm.x, arm.z) as f32;
+        let steps = 6;
+        for s in 0..=steps {
+            n += 1;
+            let p = root + arm * (s as f64 / steps as f64);
+            fish_mesh(
+                world,
+                &format!("Kiddle stake {n}"),
+                Transform::from_xyz(p.x, 0.1, p.z)
+                    .with_rotation(Quat::from_rotation_z(0.05 * side as f32)),
+                Shape::Cylinder {
+                    radius: 0.05,
+                    height: 1.5,
+                    segments: 0,
+                },
+                bark(),
+            );
+        }
+        let mid = root + arm * 0.5;
+        fish_mesh(
+            world,
+            &format!("Kiddle wattle {}", if side < 0.0 { 1 } else { 2 }),
+            Transform::from_xyz(mid.x, 0.02, mid.z)
+                .with_rotation(Quat::from_rotation_y(yaw + std::f32::consts::FRAC_PI_2)),
+            Shape::Cuboid {
+                size: [len as f32, 0.6, 0.05],
+            },
+            StandardMaterial::hex(0x6a5236).with_roughness(0.95),
+        );
+    }
+    fish_mesh(
+        world,
+        "Kiddle net",
+        Transform::from_xyz(tip.x, 0.0, tip.z + 0.5)
+            .with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)),
+        Shape::Cone {
+            radius: 0.26,
+            height: 0.8,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x5a5a46).with_roughness(0.95),
+    );
+    // Stones at the water's edge, half in, so the banks don't run ruler-straight.
+    let mut stone_seed = 0x57_0e5_u64;
+    let mut srnd = || {
+        stone_seed = stone_seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((stone_seed >> 33) as f64) / ((1u64 << 31) as f64)
+    };
+    let mut stones: Vec<DVec3> = Vec::new();
+    for i in 0..16 {
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let z = -17.0 + i as f64 * 2.3 + srnd() * 1.2;
+        if (z - k.z).abs() < 2.6 || (z - FISH_POT.z).abs() < 1.6 {
+            continue;
+        }
+        stones.push(DVec3::new(rx + side * (g - 0.75 - srnd() * 0.3), 0.0, z));
+    }
+    for i in 0..9 {
+        let a = i as f64 / 9.0 * std::f64::consts::TAU + srnd() * 0.3;
+        let at = DVec3::new(l.x + a.cos() * 5.3, 0.0, l.z + a.sin() * 5.3);
+        if (at.z - FISH_JETTY_END.z).abs() < 1.6 && at.x > l.x {
+            continue;
+        }
+        stones.push(at);
+    }
+    for (i, at) in stones.into_iter().enumerate() {
+        let size = 0.35 + srnd() * 0.55;
+        fish_mesh(
+            world,
+            &format!("Bank stone {}", i + 1),
+            Transform::from_xyz(at.x, FISH_WATER_Y - 0.05, at.z)
+                .with_rotation(Quat::from_rotation_y((srnd() * 6.0) as f32)),
+            Shape::Rock {
+                size: [size as f32, (size * 0.6) as f32, (size * 0.8) as f32],
+                seed: i as u32 + 11,
+                detail: 0,
+            },
+            preset(MaterialPreset::Rock),
+        );
+    }
+    // The inn's fish table: a trestle, a basket, and the morning's fish on a board.
+    let t = FISH_TABLE;
+    film_block(
+        world,
+        editor,
+        "Fish table",
+        t + DVec3::new(0.0, 0.76, 0.0),
+        Vec3::new(2.0, 0.07, 0.8),
+        0.0,
+        wood(),
+    );
+    for (i, dx) in [-0.85, 0.85].into_iter().enumerate() {
+        fish_mesh(
+            world,
+            &format!("Trestle {}", i + 1),
+            Transform::from_translation(t + DVec3::new(dx, 0.37, 0.0)),
+            Shape::Cuboid {
+                size: [0.08, 0.74, 0.7],
+            },
+            wood(),
+        );
+    }
+    fish_mesh(
+        world,
+        "Fish basket",
+        Transform::from_translation(t + DVec3::new(-0.55, 0.95, 0.05)),
+        Shape::Cylinder {
+            radius: 0.24,
+            height: 0.32,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x9a7a4a).with_roughness(0.9),
+    );
+    for (i, (dx, dz, len, hex)) in [
+        (0.1, -0.12, 0.42, 0x9aa4a8_u32),
+        (0.35, 0.05, 0.36, 0x8a9a8a),
+        (0.6, -0.08, 0.7, 0x3a3428),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        fish_mesh(
+            world,
+            &format!("Fish on the board {}", i + 1),
+            Transform::from_translation(t + DVec3::new(dx, 0.83, dz))
+                .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_2))
+                .with_scale(Vec3::new(1.0, 1.0, 0.6)),
+            Shape::Capsule {
+                radius: 0.05,
+                height: len,
+                segments: 0,
+            },
+            StandardMaterial::hex(hex).with_roughness(0.3),
+        );
+    }
+    // Orm Saddler's rod over the river.
+    fish_mesh(
+        world,
+        "Orm's rod",
+        Transform::from_translation(DVec3::new(8.5, 1.4, 12.3))
+            .with_rotation(Quat::from_rotation_z(-1.0)),
+        Shape::Cylinder {
+            radius: 0.015,
+            height: 2.8,
+            segments: 0,
+        },
+        StandardMaterial::hex(0x6a5236),
+    );
+    // Trees and undergrowth, clear of the water and of where people stand.
+    let plant = |w: &mut World, sp: &str, at: DVec3, size: f32| {
+        let _ = engine_foliage::api::spawn_plant(w, sp, at, size, None);
+    };
+    for (sp, at, size) in [
+        ("alder", DVec3::new(16.5, 0.0, -3.0), 0.85),
+        ("alder", DVec3::new(15.8, 0.0, 8.5), 0.8),
+        ("alder", DVec3::new(6.6, 0.0, -10.8), 0.75),
+        ("birch", DVec3::new(-19.5, 0.0, -2.0), 0.8),
+        ("alder", DVec3::new(-20.0, 0.0, -12.0), 0.9),
+        ("oak", DVec3::new(-6.0, 0.0, 9.0), 0.85),
+        ("hazel", DVec3::new(1.2, 0.0, 19.4), 0.8),
+        ("birch", DVec3::new(-14.0, 0.0, -18.5), 0.8),
+    ] {
+        plant(world, sp, at, size);
+    }
+    let mut seed = 0x0f15_4da7_u64;
+    let mut rnd = || {
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((seed >> 33) as f64) / ((1u64 << 31) as f64)
+    };
+    let wet = |p: DVec3| {
+        DVec3::new(p.x - l.x, 0.0, p.z - l.z).length() < FISH_BANK_R + FISH_BANK_W + 0.5
+            || (p.x - rx).abs() < g + 1.4
+    };
+    let species = ["alder", "oak", "beech", "birch", "alder", "beech"];
+    for i in 0..30 {
+        let a = i as f64 / 30.0 * std::f64::consts::TAU + rnd() * 0.15;
+        let r = 23.0 + rnd() * 10.0;
+        let at = DVec3::new(a.cos() * r, 0.0, a.sin() * r);
+        if wet(at) {
+            continue;
+        }
+        plant(
+            world,
+            species[i % species.len()],
+            at,
+            0.75 + rnd() as f32 * 0.25,
+        );
+    }
+    let busy = [
+        FISH_JETTY_ROOT,
+        FISH_TABLE,
+        FISH_WENNA,
+        DVec3::new(2.2, 0.0, 4.6),
+        DVec3::new(7.3, 0.0, 12.4),
+        DVec3::new(7.7, 0.0, 10.4),
+        DVec3::new(7.5, 0.0, 3.0),
+        DVec3::new(6.0, 0.0, 3.4),
+        DVec3::new(-0.4, 0.0, -6.6),
+    ];
+    // Where the cameras stand: nothing grows there, and no hazel near them or the talk spots.
+    let views = [
+        DVec3::new(2.6, 0.0, -8.2),
+        DVec3::new(4.3, 0.0, -4.4),
+        DVec3::new(-0.9, 0.0, 6.3),
+        DVec3::new(4.1, 0.0, 13.6),
+        DVec3::new(6.4, 0.0, 7.6),
+        DVec3::new(2.6, 0.0, 14.8),
+        DVec3::new(2.4, 0.0, -2.6),
+        DVec3::new(-0.6, 0.0, -4.4),
+        DVec3::new(3.2, 0.0, 16.0),
+        DVec3::new(6.0, 0.0, 10.4),
+        DVec3::new(4.2, 0.0, 19.4),
+        DVec3::new(-1.6, 0.0, 2.2),
+    ];
+    let within = |p: DVec3, spots: &[DVec3], m: f64| {
+        spots
+            .iter()
+            .any(|s| DVec3::new(p.x - s.x, 0.0, p.z - s.z).length() < m)
+    };
+    let mut put = 0;
+    let mut tries = 0;
+    while put < 70 && tries < 900 {
+        tries += 1;
+        let p = DVec3::new(rnd() * 40.0 - 20.0, 0.0, rnd() * 40.0 - 20.0);
+        if wet(p) || within(p, &busy, 2.6) || within(p, &views, 3.4) {
+            continue;
+        }
+        let sp = match put % 7 {
+            0 if !within(p, &busy, 6.0) && !within(p, &views, 6.0) => "hazel",
+            0 | 1 | 4 => "fern",
+            2 | 5 => "wildflowers",
+            _ => "grass",
+        };
+        plant(world, sp, p, 0.55 + rnd() as f32 * 0.4);
+        put += 1;
+    }
+    // Tussocks along the banks, just above the water.
+    for i in 0..26 {
+        let a = i as f64 / 26.0 * std::f64::consts::TAU + rnd() * 0.2;
+        let r = FISH_BANK_R - 2.2 + rnd() * 0.5;
+        let at = DVec3::new(l.x + a.cos() * r, 0.0, l.z + a.sin() * r);
+        if (at.z - FISH_JETTY_END.z).abs() < 1.4 && at.x > l.x {
+            continue;
+        }
+        plant(world, "grass", at, 0.7 + rnd() as f32 * 0.3);
+    }
+    for i in 0..18 {
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let z = -18.0 + i as f64 * 2.1 + rnd();
+        if (z - FISH_KIDDLE.z).abs() < 2.4 {
+            continue;
+        }
+        let at = DVec3::new(rx + side * (g - 0.9), 0.0, z);
+        plant(world, "grass", at, 0.6 + rnd() as f32 * 0.3);
+    }
+    for (name, tag, hex, feet, toward) in FISH_FOLK {
+        let face = toward - feet;
+        let e = editor::spawn_with(
+            world,
+            editor,
+            name.into(),
+            vec![("Talk", json!({"tags": [tag]}))],
+            Transform::from_translation(feet)
+                .with_rotation(Quat::from_rotation_y(f64::atan2(-face.x, -face.z) as f32)),
+        );
+        world.spawn((
+            Name::new(format!("{name} (stand-in body)")),
+            Transform::from_xyz(0.0, 0.6, 0.0),
+            MeshRenderer::new(
+                Shape::Capsule {
+                    radius: 0.3,
+                    height: 1.2,
+                    segments: 0,
+                },
+                StandardMaterial::hex(hex),
+            ),
+            ChildOf(e),
+        ));
+    }
+    // The player's rod, carried.
+    if let Some(me) = engine_script::quest_world::player(world) {
+        world.spawn((
+            Name::new("Player's rod"),
+            Transform::from_xyz(0.28, 0.84, -1.32).with_rotation(Quat::from_rotation_x(-0.96)),
+            MeshRenderer::new(
+                Shape::Cylinder {
+                    radius: 0.015,
+                    height: 2.6,
+                    segments: 0,
+                },
+                StandardMaterial::hex(0x6a5236),
+            ),
+            ChildOf(me),
+        ));
+    }
+}
+
+/// The player's pack as the RPG's sheet shows it, and their chits (SHOT-ONLY: the editor has
+/// no RPG): `rpg.take` takes as many as asked, `rpg.give` and `rpg.pay` count.
+#[derive(Resource, Clone, Default)]
+struct FishStandIn(Value);
+
+fn fish_stand_in_rpg(world: &mut World) {
+    world.insert_resource(FishStandIn(json!({"stacks": [], "given": 0, "paid": 0})));
+    let mut apis = world.resource_mut::<engine::core::registry::ApiRegistry>();
+    apis.register("rpg.describe", "SHOT-ONLY stand-in", "{}", |w, _| {
+        let stacks = w.resource::<FishStandIn>().0["stacks"].clone();
+        Ok(json!({"belongings": {"stacks": stacks}}))
+    });
+    apis.register("rpg.take", "SHOT-ONLY stand-in", "{}", |w, args| {
+        let n = args["count"].as_u64().unwrap_or(1);
+        let mut s = w.resource_mut::<FishStandIn>();
+        if let Some(stacks) = s.0["stacks"].as_array_mut() {
+            for st in stacks.iter_mut().filter(|x| x["item"] == args["item"]) {
+                let c = st["count"].as_u64().unwrap_or(1);
+                st["count"] = json!(c.saturating_sub(n));
+            }
+            stacks.retain(|x| x["count"].as_u64().unwrap_or(1) > 0);
+        }
+        Ok(json!({"ok": true}))
+    });
+    for (api, key) in [("rpg.give", "given"), ("rpg.pay", "paid")] {
+        apis.register(api, "SHOT-ONLY stand-in", "{}", move |w, args| {
+            let mut s = w.resource_mut::<FishStandIn>();
+            let n = args["count"]
+                .as_u64()
+                .or_else(|| args["amount"].as_u64())
+                .unwrap_or(1);
+            let had = s.0[key].as_u64().unwrap_or(0);
+            s.0[key] = json!(had + n);
+            Ok(json!({"ok": true}))
+        });
+    }
+}
+
+/// A catch landed as the RPG's fishing lands it (SHOT-ONLY: the editor has no RPG): into the
+/// stand-in pack, and its `fish_caught` written for the story to hear where the player stands.
+fn fish_land(world: &mut World, item: &str, kg: f64) {
+    if let Some(mut s) = world.get_resource_mut::<FishStandIn>()
+        && let Some(stacks) = s.0["stacks"].as_array_mut()
+    {
+        match stacks.iter_mut().find(|x| x["item"] == item) {
+            Some(st) => {
+                let c = st["count"].as_u64().unwrap_or(1);
+                st["count"] = json!(c + 1);
+            }
+            None => stacks.push(json!({"item": item, "count": 1, "value_chits": 2})),
+        }
+    }
+    let me = engine_script::quest_world::player(world);
+    world.write_message(engine::world::StoryEvent {
+        kind: "fish_caught".into(),
+        actor: me,
+        item: format!("item.{item}"),
+        amount: kg,
+        ..Default::default()
+    });
+}
+
+/// Whether `who` has a line over their head now.
+fn fish_barked(world: &mut World, who: &str) -> bool {
+    call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["barks"].as_array().cloned())
+        .is_some_and(|b| b.iter().any(|x| x["speaker"] == who))
+}
+
+/// Whether the newest conversation has said a line holding `needle` since the step.
+fn fish_said(world: &mut World, needle: &str, secs: f64) -> bool {
+    let from = world.resource::<CaseShot>().said;
+    let said = fence_said(world)
+        .iter()
+        .skip(from)
+        .any(|l| l.contains(needle));
+    (said && case_since(world) > 1.0) || case_since(world) > secs
+}
+
+/// On to `hour` on the next day whose number in the week (day 0 a Clayday) is `weekday`, or on
+/// to `hour` today or tomorrow when `weekday` is None; once, then a few frames to land.
+fn fish_pass(world: &mut World, weekday: Option<u64>, hour: f64) {
+    let _ = call_api(world, "story.stop", json!({}));
+    let now = purge_clock(world);
+    let due = match weekday {
+        Some(wd) => {
+            let today = (now / 24.0).floor() as u64;
+            let mut d = today + 1;
+            while d % 7 != wd {
+                d += 1;
+            }
+            d as f64 * 24.0 + hour
+        }
+        None => chase_next(world, hour),
+    };
+    chase_pass_until(world, due);
+    chase_sky(world, hour);
+    // The last scene's words are over: the bark bubbles go.
+    if let Some(mut barks) = world.get_resource_mut::<engine_script::story::StoryBarks>() {
+        for l in &mut barks.lines {
+            l.age = l.secs;
+        }
+    }
+    stranger_settle(world);
+}
+
+/// First light at the lake: Perrin Dace mending at the jetty's root, the player at its end with
+/// a rod, and a trout landed from the reeve's water without leave.
+fn fish_morning(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    stranger_put(world, "Perrin Dace", FISH_JETTY_ROOT, FISH_JETTY_END);
+    fence_put_player(world, FISH_JETTY_END, FISH_LAKE);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        fish_land(world, "brown_trout", 0.9);
+    }
+    case_show(world, None)
+}
+
+/// The jetty from the shore: the keeper at its root, the player at its end, the lake beyond.
+fn fish_lake_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(2.4, 2.5, -2.6), DVec3::new(-4.6, 0.5, -7.8))
+}
+
+/// Closer along the jetty.
+fn fish_jetty_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(-0.6, 1.9, -4.4), DVec3::new(-5.2, 0.8, -7.3))
+}
+
+/// The player and whoever they talk to, side on, the nearer water behind them.
+fn fish_talk_view(world: &mut World) -> (DVec3, DVec3) {
+    let p = fence_player_at(world);
+    let who = call_api(world, "story.state", json!({}))
+        .ok()
+        .and_then(|s| s["current"]["owner"].as_str().map(str::to_string))
+        .unwrap_or_default();
+    let q = named_entity(world, &who)
+        .and_then(|e| world.get::<Transform>(e).map(|t| t.translation))
+        .unwrap_or(FISH_WENNA);
+    let mid = (p + q) * 0.5;
+    let water = if (mid.x - FISH_RIVER_X).abs()
+        < DVec3::new(mid.x - FISH_LAKE.x, 0.0, mid.z - FISH_LAKE.z).length()
+    {
+        DVec3::new(FISH_RIVER_X, 0.0, mid.z)
+    } else {
+        FISH_LAKE
+    };
+    // side_on puts the camera on the side away from the point given: the land side, so the
+    // water shows behind the two.
+    let (from, at) = side_on(p, q, water);
+    (from + DVec3::Y * 0.3, at)
+}
+
+/// The reeve on the lake path (SHOT-ONLY: put there), and the player's talk with them.
+fn fish_reeve(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    stranger_put(
+        world,
+        "Aldous Penn",
+        DVec3::new(0.8, 0.0, -4.6),
+        FISH_JETTY_ROOT,
+    );
+    warrant_talk(world, "Aldous Penn", "dialogue/shared/fish.yarn")
+}
+
+/// By leave: back on the jetty, a perch and a pike, and the fish days panel.
+fn fish_by_leave(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let _ = call_api(world, "story.stop", json!({}));
+    stranger_put(world, "Aldous Penn", FISH_AWAY, FISH_LAKE);
+    stranger_put(world, "Perrin Dace", FISH_JETTY_ROOT, FISH_LAKE);
+    fence_put_player(world, FISH_JETTY_END, FISH_LAKE);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        fish_land(world, "perch", 0.4);
+        fish_land(world, "pike", 2.3);
+    }
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "fish"
+    };
+    case_show(world, Some(panel))
+}
+
+/// Noon at the inn's table (a meat day), and the player's talk with Wenna Kell.
+fn fish_noon(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        fish_pass(world, None, 12.2);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    stranger_put(world, "Wenna Kell", FISH_WENNA, DVec3::new(2.4, 0.0, 2.0));
+    warrant_talk(world, "Wenna Kell", "dialogue/shared/fish.yarn")
+}
+
+/// The table from the meadow, the river beyond.
+fn fish_table_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(-1.6, 2.2, 2.2), DVec3::new(3.0, 0.8, 6.2))
+}
+
+/// The afternoon: Orm Saddler at the pot-fishers' bank below the kiddle, the player beside them
+/// losing a fish off the line (the RPG's fish_lost, written for the story, SHOT-ONLY).
+fn fish_river(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        fish_pass(world, None, 15.4);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    stranger_put(
+        world,
+        "Orm Saddler",
+        DVec3::new(7.3, 0.0, 12.4),
+        DVec3::new(11.0, 0.0, 12.0),
+    );
+    fence_put_player(
+        world,
+        DVec3::new(7.6, 0.6, 10.3),
+        DVec3::new(11.0, 0.0, 9.6),
+    );
+    if !LOST.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        let me = engine_script::quest_world::player(world);
+        world.write_message(engine::world::StoryEvent {
+            kind: "fish_lost".into(),
+            actor: me,
+            ..Default::default()
+        });
+    }
+    case_show(world, None)
+}
+
+/// The pot-fishers' bank, the river, and the kiddle upstream.
+fn fish_river_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(3.2, 2.3, 16.0), DVec3::new(9.4, 0.5, 8.6))
+}
+
+/// Down the bank to the stakes: found.
+fn fish_stakes(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    stranger_put(world, "Orm Saddler", DVec3::new(7.3, 0.0, 12.4), FISH_POT);
+    fence_put_player(world, DVec3::new(7.4, 0.6, 2.6), FISH_KIDDLE);
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "fish"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The kiddle from downstream, across the river.
+fn fish_kiddle_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(6.0, 2.5, 10.4), DVec3::new(10.6, 0.1, 3.4))
+}
+
+/// Perrin Dace come down to their stakes (SHOT-ONLY: put there), and the player's talk.
+fn fish_builder(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    stranger_put(world, "Perrin Dace", DVec3::new(7.2, 0.0, 4.2), FISH_KIDDLE);
+    warrant_talk(world, "Perrin Dace", "dialogue/shared/fish.yarn")
+}
+
+/// Night by the river: eels on the line (six landed, SHOT-ONLY as the RPG would land them).
+fn fish_eels(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static LANDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        fish_pass(world, None, 21.7);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    for who in ["Orm Saddler", "Perrin Dace"] {
+        stranger_put(world, who, FISH_AWAY, FISH_LAKE);
+    }
+    fence_put_player(
+        world,
+        DVec3::new(7.6, 0.6, 15.2),
+        DVec3::new(11.0, 0.0, 15.0),
+    );
+    if !LANDED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        for kg in [0.6, 0.8, 0.5, 1.1, 0.7, 0.9] {
+            fish_land(world, "eel", kg);
+        }
+    }
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "fish"
+    };
+    case_show(world, Some(panel))
+}
+
+/// Night on the bank, the river going by.
+fn fish_night_view(_: &mut World) -> (DVec3, DVec3) {
+    (DVec3::new(4.2, 1.9, 19.4), DVec3::new(9.0, 0.5, 14.0))
+}
+
+/// Perrin Dace come for the eels (SHOT-ONLY: put by the player), and the talk.
+fn fish_eels_brought(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    stranger_put(world, "Perrin Dace", DVec3::new(6.0, 0.0, 14.2), FISH_POT);
+    warrant_talk(world, "Perrin Dace", "dialogue/shared/fish.yarn")
+}
+
+/// The next morning: once the story has the kiddle out, its stakes come away (the shot takes the
+/// meshes, SHOT-ONLY); Orm Saddler back at the bank, the player where they found the stakes.
+fn fish_free(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        fish_pass(world, None, 7.6);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    let out = call_api(world, "story.fish", json!({}))
+        .ok()
+        .and_then(|s| s["kiddles"][0]["standing"].as_bool())
+        == Some(false);
+    if out {
+        let stakes: Vec<Entity> = world
+            .query::<(Entity, &Name)>()
+            .iter(world)
+            .filter(|(_, n)| n.as_str().starts_with("Kiddle "))
+            .map(|(e, _)| e)
+            .collect();
+        for e in stakes {
+            world.entity_mut(e).despawn();
+        }
+    }
+    stranger_put(world, "Perrin Dace", FISH_JETTY_ROOT, FISH_LAKE);
+    stranger_put(
+        world,
+        "Orm Saddler",
+        DVec3::new(7.3, 0.0, 12.4),
+        DVec3::new(11.0, 0.0, 12.0),
+    );
+    fence_put_player(world, DVec3::new(7.4, 0.6, 2.6), FISH_KIDDLE);
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "fish"
+    };
+    case_show(world, Some(panel))
+}
+
+/// The perch from yesterday morning, offered at the table: a day out of the water.
+fn fish_stale(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    stranger_put(world, "Wenna Kell", FISH_WENNA, DVec3::new(2.4, 0.0, 2.0));
+    warrant_talk(world, "Wenna Kell", "dialogue/shared/fish.yarn")
+}
+
+/// Market day: four fresh from the reeve's water by leave at first light, and the table at nine.
+fn fish_market(world: &mut World) -> bool {
+    static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    static LANDED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !ONCE.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        // Market day is the sixth of the merchants' week (day 0 a Clayday).
+        fish_pass(world, Some(5), 9.0);
+    }
+    if !stranger_settled(world) {
+        return false;
+    }
+    if !LANDED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        fence_put_player(world, FISH_JETTY_END, FISH_LAKE);
+        for (item, kg) in [
+            ("brown_trout", 0.8),
+            ("brown_trout", 1.1),
+            ("perch", 0.5),
+            ("pike", 2.6),
+        ] {
+            fish_land(world, item, kg);
+        }
+        return false;
+    }
+    stranger_put(world, "Wenna Kell", FISH_WENNA, DVec3::new(2.4, 0.0, 2.0));
+    warrant_talk(world, "Wenna Kell", "dialogue/shared/fish.yarn")
+}
+
+/// The fish days panel at the table.
+fn fish_panel_shot(world: &mut World) -> bool {
+    let _ = call_api(world, "story.stop", json!({}));
+    let panel = if case_before(world) {
+        "conversation"
+    } else {
+        "fish"
+    };
+    case_show(world, Some(panel))
+}
+
+/// `editor --headless --size 2560x1440 --shots <dir> --script fish`: round 61, fish days, on the
+/// editor's courtyard turned waterside (SHOT-ONLY: a lake and a river with their banks, the
+/// jetty, a kiddle of stakes, the inn's table). A Copperday morning: the player lands a trout
+/// from the reeve's lake with its keeper Perrin Dace looking on, gives it back, and asks the
+/// reeve's leave for the week; by leave a perch and a pike. Noon at the inn's table: a meat
+/// day, one fish for the pot. The afternoon at the pot-fishers' bank: a fish lost, Orm Saddler
+/// grumbles that the river's empty since the stakes went in; down the bank, the kiddle; Perrin
+/// Dace at their stakes, a stick of eels short for the reeve's rent. At night six eels; the
+/// stick made up, and in the morning the stakes are out. A day-old perch refused at the table,
+/// and on Market day the table takes all four fresh, at double. Catches are the RPG's
+/// fish_caught written for the story (the editor has no RPG). `fish_before`: the same shore and
+/// steps with the story as it was before this round.
+pub fn fish_shots(dir: String, before: bool) -> ShotScript {
+    let _ = std::fs::create_dir_all(&dir);
+    let root = std::fs::canonicalize(&dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default().join(&dir))
+        .join("scripts");
+    let setup = {
+        let root = root.clone();
+        move |world: &mut World, editor: &mut Editor| {
+            story_courtyard(world, editor, &root, &FISH_PLACES);
+            fish_shore(world, editor);
+        }
+    };
+    let go = move |world: &mut World, _: &mut Editor| {
+        let hour = 7.3;
+        chase_sky(world, hour);
+        // A Copperday (day 1 of the merchants' week, day 0 a Clayday).
+        world.insert_resource(engine::world::GameClock {
+            timescale: 0.0,
+            ..engine::world::GameClock::at(1, hour)
+        });
+        standing_stand_in_rpg(world);
+        fish_stand_in_rpg(world);
+        let _ = call_api(world, "story.quests", json!({}));
+        let _ = call_api(world, "story.fair", json!({"act": "quiet"}));
+        let _ = call_api(world, "story.chase", json!({"act": "quiet"}));
+        let _ = call_api(
+            world,
+            "story.stranger",
+            json!({"act": "quiet", "quiet": true}),
+        );
+        let _ = call_api(world, "story.warrant", json!({"act": "quiet"}));
+        fence_put_player(world, FISH_JETTY_END, FISH_LAKE);
+        let now = law_now(world);
+        world.insert_resource(LawShot {
+            began: Some(now),
+            ..Default::default()
+        });
+        world.insert_resource(StandingShot::default());
+        world.insert_resource(FairShot::default());
+        world.insert_resource(CaseShot {
+            before,
+            panel: None,
+            ..Default::default()
+        });
+    };
+    let moments = if before {
+        fish_before_moments()
+    } else {
+        fish_moments()
+    };
+    let director = std::sync::Arc::new(live_director_at(dir.clone(), moments, "conversation"));
+    let mut steps = vec![
+        Step::Do(Box::new(setup)),
+        Step::Tool(crate::editor::Tool::Select),
+        Step::Select(""),
+        Step::Camera(DVec3::new(2.4, 2.5, -2.6), DVec3::new(-4.6, 0.5, -7.8)),
+        Step::Wait(20),
+        Step::Do(Box::new(|world: &mut World, ed: &mut Editor| {
+            editor::play(world, ed)
+        })),
+        Step::Wait(6),
+        Step::Do(Box::new(go)),
+        Step::Wait(4),
+    ];
+    for _ in 0..5200 {
+        let d = director.clone();
+        steps.push(Step::Do(Box::new(move |w: &mut World, e: &mut Editor| {
+            let panel = w
+                .get_resource::<CaseShot>()
+                .map(|s| s.panel.unwrap_or("conversation"));
+            if let Some(p) = panel {
+                w.resource_mut::<crate::story::StoryTab>().scroll_to = Some(p.into());
+            }
+            d(w, e)
+        })));
+    }
+    ShotScript::new(dir, steps)
+}
+
+/// The talk with whoever is before the player, once greeted, its topic starting `topic` picked.
+fn fish_topic(world: &mut World, topic: &str) -> bool {
+    (standing_greeted(world) && case_choose(world, topic, None)) || case_since(world) > 25.0
+}
+
+/// The talk is back at its topics after the last line (or waited long enough).
+fn fish_options_after(world: &mut World, needle: &str) -> bool {
+    (case_said(world, needle) && law_options(world) && case_since(world) > 1.0)
+        || case_since(world) > 16.0
+}
+
+fn fish_moments() -> Vec<LiveMoment> {
+    vec![
+        // First light at the lake: a trout from the reeve's water, the keeper looking on.
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && fish_morning(w),
+            camera: fish_lake_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_00_the_reeves_water",
+            when: |w| {
+                (fish_barked(w, "Perrin Dace") && case_since(w) > 1.2) || case_since(w) > 14.0
+            },
+            camera: fish_lake_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_since(w) > 1.0 && warrant_talk(w, "Perrin Dace", "dialogue/shared/fish.yarn")
+            },
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| fish_topic(w, "About the fish you saw me take"),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_01_give_it_here",
+            when: |w| fish_options_after(w, "Give it here"),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Here. Take it back", None) || case_since(w) > 25.0,
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_02_the_end_of_it",
+            when: |w| stranger_said(w, "That's the end of it", 14.0),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        // The reeve's leave.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fish_reeve(w),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| fish_topic(w, "May I fish your water"),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_03_yours_for_the_week",
+            when: |w| fish_options_after(w, "The lake?"),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Done.", None) || case_since(w) > 25.0,
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_04_a_week_then",
+            when: |w| stranger_said(w, "A week, then", 14.0),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        // By leave: a perch and a pike, and the panel.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fish_by_leave(w),
+            camera: fish_jetty_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_05_by_leave",
+            when: |w| case_since(w) > 3.0,
+            camera: fish_jetty_view,
+            layout: story_layout,
+        },
+        // Noon at the inn's table: a meat day.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && fish_noon(w),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| fish_topic(w, "I've fish to sell"),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_06_folk_want_meat_today",
+            when: |w| fish_said(w, "Bring me more on a fish day", 14.0),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        // The afternoon at the pot-fishers' bank.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fish_river(w),
+            camera: fish_river_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_07_not_a_fin_in_the_river",
+            when: |w| {
+                (fish_barked(w, "Orm Saddler") && case_since(w) > 1.2) || case_since(w) > 14.0
+            },
+            camera: fish_river_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_since(w) > 1.0 && warrant_talk(w, "Orm Saddler", "dialogue/shared/fish.yarn")
+            },
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| fish_topic(w, "How's the fishing"),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_08_somebody_staked_the_river",
+            when: |w| stranger_said(w, "The river's everybody's", 14.0),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        // Down the bank: the kiddle.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fish_stakes(w),
+            camera: fish_kiddle_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_09_a_kiddle_across_the_river",
+            when: |w| case_since(w) > 3.0,
+            camera: fish_kiddle_view,
+            layout: story_layout,
+        },
+        // Perrin Dace at their stakes: the stick of eels.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && fish_builder(w),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| fish_topic(w, "You look worried"),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_10_nineteen_eels_in_the_barrel",
+            when: |w| stranger_said(w, "They bite at night", 14.0),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                (law_options(w)
+                    && case_since(w) > 1.0
+                    && case_choose(w, "Those are your stakes", None))
+                    || case_since(w) > 25.0
+            },
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_11_say_nothing",
+            when: |w| fish_options_after(w, "They are."),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_choose(w, "Make up the stick", None) || case_since(w) > 25.0,
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_12_bring_me_six_eels",
+            when: |w| stranger_said(w, "Bring me", 14.0),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        // Night: eels.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fish_eels(w),
+            camera: fish_night_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_13_eels_by_night",
+            when: |w| case_since(w) > 3.0,
+            camera: fish_night_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && fish_eels_brought(w),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| fish_topic(w, "I've eels for you"),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_14_a_full_stick",
+            when: |w| stranger_said(w, "And I'll have my stakes out", 14.0),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        // The morning: the river runs free.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fish_free(w),
+            camera: fish_kiddle_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_15_the_stakes_are_out",
+            when: |w| case_since(w) > 3.0,
+            camera: fish_kiddle_view,
+            layout: story_layout,
+        },
+        // Yesterday's perch at the table.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && fish_stale(w),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| fish_topic(w, "I've fish to sell"),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_16_out_of_the_water_since_yesterday",
+            when: |w| stranger_said(w, "Phew", 14.0),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        // Market day: all four, at double.
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fish_market(w),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| fish_topic(w, "I've fish to sell"),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_17_market_day_the_butchers_shut",
+            when: |w| fish_said(w, "Bring me more on a fish day", 14.0),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fish_panel_shot(w),
+            camera: fish_table_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61_18_fish_days_panel",
+            when: |w| case_since(w) > 3.0,
+            camera: fish_table_view,
+            layout: story_layout,
+        },
+    ]
+}
+
+fn fish_before_moments() -> Vec<LiveMoment> {
+    vec![
+        LiveMoment {
+            name: "",
+            when: |w| law_clock(w) > 3.0 && fish_morning(w),
+            camera: fish_lake_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61b_00_a_trout_from_the_lake",
+            when: |w| case_since(w) > 8.0,
+            camera: fish_lake_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| {
+                case_since(w) > 1.0 && warrant_talk(w, "Perrin Dace", "dialogue/shared/fish.yarn")
+            },
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61b_01_perrin_dace",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && fish_noon(w),
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61b_02_wenna_kell",
+            when: |w| standing_greeted(w) && case_since(w) > 3.5,
+            camera: fish_talk_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 2.0 && fish_river(w),
+            camera: fish_river_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61b_03_the_river",
+            when: |w| case_since(w) > 8.0,
+            camera: fish_river_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "",
+            when: |w| case_since(w) > 1.0 && fish_stakes(w),
+            camera: fish_kiddle_view,
+            layout: story_layout,
+        },
+        LiveMoment {
+            name: "r61b_04_the_stakes",
+            when: |w| case_since(w) > 3.0,
+            camera: fish_kiddle_view,
+            layout: story_layout,
+        },
+    ]
+}
