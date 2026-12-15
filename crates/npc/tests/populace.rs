@@ -1668,3 +1668,85 @@ fn on_the_day_of_rest_the_bell_rings_the_town_into_its_pews_and_out_to_talk_afte
     assert!(outside >= 3, "out of the door to talk: {outside}");
     assert_eq!(through, None, "walked through a piece");
 }
+
+#[test]
+fn on_a_fair_working_morning_the_neighbours_raise_a_house_frame_on_the_plot() {
+    use engine_npc::raising::{CarryStep, Raising};
+    // A building plot on the east raft, the frame along the raft.
+    let mut p = plan();
+    p.plots.push(engine_npc::populace::PlanPlot {
+        at: DVec3::new(28.0, DECK, 4.3),
+        facing: Vec3::X,
+        owner: String::new(),
+    });
+    let (mut app, folk) = lagoon_of(p, 7.9, 30.0, 0);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    let rest = engine_npc::trades::REST_DAY as u64;
+    app.insert_resource(GameClock {
+        timescale: 30.0,
+        ..GameClock::at(rest + 8, 7.9)
+    });
+    let (mut shouldered, mut under, mut heaving, mut hewing) = (0usize, 0usize, 0usize, 0usize);
+    let mut through = None;
+    for _ in 0..(4 * 600) {
+        seconds(&mut app, 0.25);
+        through = through.or(inside_a_piece(&app, &folk));
+        let r = app.world.resource::<Raising>();
+        let Some(run) = r.runs.first() else {
+            if r.frames.first().is_some_and(|f| f.finished.is_some()) {
+                break;
+            }
+            continue;
+        };
+        let param = |e: Entity, p: &str| {
+            app.world
+                .get::<engine_world::animation::AnimationParams>(e)
+                .is_some_and(|a| a.get(p) == 1.0)
+        };
+        for c in run.carries.iter().filter(|c| c.step == CarryStep::Walk) {
+            let (mid, _) = c.pose(r_now(&app), DECK);
+            let on = c.team.iter().filter(|&&e| param(e, "carry_coffin")).count();
+            shouldered = shouldered.max(on);
+            under = under.max(
+                c.team
+                    .iter()
+                    .filter(|&&e| {
+                        app.world
+                            .get::<Transform>(e)
+                            .is_some_and(|t| flat(t.translation, mid) < 1.6)
+                    })
+                    .count(),
+            );
+        }
+        heaving = heaving.max(run.ropes.iter().filter(|&&e| param(e, "haul")).count());
+        hewing = hewing.max(run.crew.iter().filter(|&&e| param(e, "axe")).count());
+    }
+    let r = app.world.resource::<Raising>();
+    let f = &r.frames[0];
+    let heaves = told(&app, "heave").len();
+    eprintln!(
+        "next {:?}, lean {:?}, shouldered {shouldered}, under {under}, heaving {heaving}, hewing {hewing}, heaves {heaves}",
+        f.next(),
+        f.lean
+    );
+    assert!(
+        f.finished.is_some(),
+        "the frame raised: stopped at {:?}",
+        f.next()
+    );
+    assert!(f.lean.iter().all(|l| *l == 0.0));
+    assert!(
+        shouldered >= 4 && under >= 4,
+        "four under a timber: {shouldered} {under}"
+    );
+    assert!(heaving >= 1, "on the ropes");
+    assert!(hewing >= 1, "hewing the log");
+    assert!(heaves >= 27);
+    assert_eq!(told(&app, "topping_out").len(), 1);
+    assert!(r.runs.is_empty());
+    assert_eq!(through, None, "walked through a piece");
+}
+
+fn r_now(app: &App) -> f64 {
+    app.world.resource::<Time>().elapsed_secs_f64()
+}

@@ -253,6 +253,14 @@ pub enum BarkLine {
     GoInPeace,
     /// Outside the church after the service: "A fine sermon today."
     AfterChurch,
+    /// A team shouldering a timber at a frame raising: "On three. Lift!"
+    Lift,
+    /// The master at a raising, the neighbours come: "Right, let's get her up!"
+    LetsRaise,
+    /// The frame topped out with its bough: "There she stands!"
+    Topped,
+    /// Standing about the new frame after: "Good straight timbers, those."
+    Timbers,
 }
 
 impl BarkLine {
@@ -372,6 +380,10 @@ impl BarkLine {
             BarkLine::Sermon => "sermon",
             BarkLine::GoInPeace => "go_in_peace",
             BarkLine::AfterChurch => "after_church",
+            BarkLine::Lift => "lift",
+            BarkLine::LetsRaise => "lets_raise",
+            BarkLine::Topped => "topped",
+            BarkLine::Timbers => "timbers",
         }
     }
 }
@@ -854,6 +866,30 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "Share your bread, and you will never lack for friends.",
         ],
         GoInPeace => &["Go in peace.", "Go in peace, and keep each other well."],
+        Lift => &[
+            "On three. Lift!",
+            "Together now. Up!",
+            "Shoulders under. Lift!",
+            "Mind your feet. Up she goes!",
+        ],
+        LetsRaise => &[
+            "Right, let's get her up!",
+            "Thank you all for coming. Let's raise a house!",
+            "Posts first, then the beam. Look lively!",
+        ],
+        Topped => &[
+            "There she stands!",
+            "To the house, and all who live in it!",
+            "Up and true. Drink up, all of you!",
+        ],
+        Timbers => &[
+            "Good straight timbers, those.",
+            "Not a joint out of true.",
+            "My shoulders will feel that tomorrow.",
+            "They'll have it roofed before the rains.",
+            "Fine work. Who's next for a house, then?",
+            "I remember when we raised mine. Wetter day than this.",
+        ],
         AfterChurch => &[
             "A fine sermon today.",
             "Did you hear, the miller's girl is to be wed.",

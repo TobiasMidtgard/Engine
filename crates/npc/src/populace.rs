@@ -137,6 +137,16 @@ pub struct PlanStall {
     pub facing: Vec3,
 }
 
+/// A building plot where the neighbours will raise a house frame ([`crate::raising`]): the
+/// middle of the frame, along it toward its front, and the house of the household it is for
+/// (empty: the nearest home). It wants open ground about it ([`crate::raising::ROOM_M`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlanPlot {
+    pub at: DVec3,
+    pub facing: Vec3,
+    pub owner: String,
+}
+
 /// A town to people.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TownPlan {
@@ -151,6 +161,8 @@ pub struct TownPlan {
     pub pieces: Vec<PlanPiece>,
     /// The most people (0: no limit); workplaces are filled first, nearest the market first.
     pub most: usize,
+    /// Building plots, a frame to be raised on each.
+    pub plots: Vec<PlanPlot>,
 }
 
 /// What [`people_town`] made.
@@ -1209,6 +1221,29 @@ pub fn people_town(world: &mut World, plan: &TownPlan) -> Peopled {
             SpotKind::Other("pitch".into()),
             "",
             &stall_room(plan, at),
+            "",
+        );
+        out.spots += 1;
+    }
+    // The building plots.
+    for p in &plan.plots {
+        let owner = plan
+            .houses
+            .iter()
+            .filter(|h| h.use_ == Use::Home)
+            .filter(|h| p.owner.is_empty() || h.id == p.owner)
+            .min_by(|a, b| {
+                let d = |h: &PlanHouse| DVec2::new(h.floor.x - p.at.x, h.floor.z - p.at.z).length();
+                d(a).total_cmp(&d(b))
+            })
+            .map(|h| room_of(t, h))
+            .unwrap_or_default();
+        spot(
+            world,
+            p.at,
+            p.facing,
+            SpotKind::Other(crate::raising::PLOT_KIND.into()),
+            &owner,
             "",
         );
         out.spots += 1;

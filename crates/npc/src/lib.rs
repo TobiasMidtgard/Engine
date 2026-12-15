@@ -68,6 +68,7 @@ pub mod perception;
 pub mod play;
 pub mod populace;
 pub mod raid;
+pub mod raising;
 pub mod regard;
 pub mod rest;
 pub mod roads;
@@ -215,6 +216,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<catch::Catch>()
             .init_resource::<snow::Snow>()
             .init_resource::<service::Service>()
+            .init_resource::<raising::Raising>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()

@@ -711,7 +711,7 @@ impl Service {
                 .copied()
                 .unwrap_or(k.centre);
             let look = if speaking { k.centre } else { speaker };
-            let kind = (mix((who, (now / 3.0) as u64)) % 4) as u8;
+            let kind = (mix((r.day, i, k.centre.x.to_bits(), (now / 3.0) as u64)) % 4) as u8;
             return Some(ServiceGoal {
                 at,
                 face: Some((k.centre - at).with_y(0.0).normalize_or(DVec3::Z)),
