@@ -39,7 +39,8 @@ Half a day west of the Gilded Ascent, on the hills above the Middle River. Grave
 ## Enemies
 
 - [Skeleton warriors and zombies](../../creatures/undead.md): the kings' soldiers, levels 5 to 12
-- Grave robbers, who would rather you didn't come back out (see [Human enemies](../../creatures/human-enemies.md))
+- Grave robbers, who would rather you didn't come back out, and the hexer who keeps their night camp
+  (see [Human enemies](../../creatures/human-enemies.md#outlaws))
 - [House rats](../../creatures/house-rat.md), which are everywhere
 
 ## The Barrow King

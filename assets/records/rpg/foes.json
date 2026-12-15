@@ -3226,6 +3226,35 @@
    "page": "creatures/human-enemies.md"
   },
   {
+   "id": "bandit_hexer",
+   "name": "Bandit hexer",
+   "family": "outlaws",
+   "type": "people",
+   "level": [
+    4,
+    12
+   ],
+   "health": [
+    55,
+    105
+   ],
+   "poise": [
+    20,
+    20
+   ],
+   "damage": [
+    12,
+    20
+   ],
+   "xp": [
+    50,
+    130
+   ],
+   "armour": "none",
+   "tactics": "Keeps behind the swords and hexes from range; breaks off when struck in the middle of a cast",
+   "page": "creatures/human-enemies.md"
+  },
+  {
    "id": "black_track_raider",
    "name": "Black Track raider",
    "family": "outlaws",

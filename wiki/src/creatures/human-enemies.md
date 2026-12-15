@@ -44,6 +44,7 @@ The law prefers you alive: a guard who beats you arrests you (see [Crime and the
 |---|---|---|---|---|---|---|---|
 | **Bandit** | 3 to 12 | 80 to 160 | 40 | 8 to 16 (clubs, spears, knives) | Leather | Ambush at a choke point; flee when half are down | 30 to 120 |
 | **Bandit archer** | 4 to 12 | 70 to 130 | 30 | 10 to 18 (short bow) | Leather | Stays high; runs when you reach them | 40 to 120 |
+| **Bandit hexer** | 4 to 12 | 55 to 105 | 20 | 12 to 20 (bolts of fire or frost) | Cloth | Keeps behind the swords and hexes from range; breaks off when struck in the middle of a cast | 50 to 130 |
 | **Black Track raider** | 25 to 45 | 300 to 520 | 120 (mounted 220) | 25 to 45 (axes, lances, bows) | Leather and mail | On horseback; ride down stragglers; kept jackals | 250 to 450 |
 | **Smuggler** | 10 to 40 | 120 to 400 | 60 | 12 to 35 (cutlass, hook-knife) | Light | Fight on boats and in water; cut the rope and run | 100 to 400 |
 | **River pirate** | 20 to 40 | 240 to 420 | 80 | 20 to 35 | Light | Board from below; drag you into the water | 200 to 400 |
