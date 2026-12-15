@@ -10,9 +10,10 @@ use std::sync::Arc;
 
 use engine::world::physics::{Collider, ColliderShape, RigidBody};
 use engine::world::{
-    ForestCover, ForestQuery, ForestSample, Ground, GroundQuery, GroundSample, SurfaceId,
+    Biome, BiomeMap, BiomeQuery, BiomeSample, ForestCover, ForestQuery, ForestSample, Ground,
+    GroundQuery, GroundSample, SurfaceId,
 };
-use engine_foliage::FarWoods;
+use engine_foliage::{FarWoods, KeepClear, WildGrass};
 
 /// Where the ring starts and ends, m from the hangar.
 const R0: f32 = 2950.0;
@@ -195,11 +196,106 @@ impl ForestQuery for CountryWoods {
     }
 }
 
+/// Metres from (x, z) to the nearest paved or built edge on the test field (0 on it): the
+/// apron, the pad and its road, the runway with its shoulders, the circuit with its kerbs and
+/// the harbour basin with its quays. Wild grass leaves them bare and grows a trodden verge.
+pub fn paved_m(x: f32, z: f32) -> f32 {
+    use crate::ground::{
+        APRON_HALF, BASIN_CENTER, BASIN_HALF, PAD_CENTER, RUNWAY_HALF_WIDTH, RUNWAY_LEN,
+        RUNWAY_START_Z, TRACK, TRACK_HALF_WIDTH,
+    };
+    let p = Vec2::new(x, z);
+    let rect = |c: Vec2, half: Vec2| {
+        let d = (p - c).abs() - half;
+        d.max(Vec2::ZERO).length()
+    };
+    let rz_mid = RUNWAY_START_Z - RUNWAY_LEN * 0.5;
+    let road_z1 = PAD_CENTER.y - 70.0;
+    let mut m = rect(Vec2::ZERO, Vec2::splat(APRON_HALF))
+        .min(rect(PAD_CENTER, Vec2::splat(70.0)))
+        .min(rect(
+            Vec2::new(0.0, (APRON_HALF + road_z1) * 0.5),
+            Vec2::new(6.0, (road_z1 - APRON_HALF) * 0.5),
+        ))
+        .min(rect(
+            Vec2::new(0.0, rz_mid),
+            Vec2::new(RUNWAY_HALF_WIDTH + 7.5, RUNWAY_LEN * 0.5 + 60.0),
+        ))
+        .min(rect(BASIN_CENTER, BASIN_HALF + Vec2::splat(8.0)));
+    // The circuit: a stadium round two straights along Z, with a metre of kerb.
+    let c = TRACK.center;
+    let along = (p.y - c.y).clamp(-TRACK.half_straight, TRACK.half_straight);
+    let off = p.distance(Vec2::new(c.x, c.y + along));
+    m = m.min(((off - TRACK.radius).abs() - TRACK_HALF_WIDTH - 1.0).max(0.0));
+    m
+}
+
+/// The country, for foliage's wild grass and the woods' kinds: short, flowery downland
+/// turf on the test field (an airfield's mown grass, low enough to see wheels in), mild
+/// meadows beyond.
+struct CountryBiomes;
+
+impl BiomeQuery for CountryBiomes {
+    fn sample(&self, x: f64, z: f64) -> Option<BiomeSample> {
+        let (x, z) = (x as f32, z as f32);
+        let field = x.abs() < FIELD && z.abs() < FIELD;
+        Some(BiomeSample {
+            biome: if field {
+                Biome::Downland
+            } else {
+                Biome::Temperate
+            },
+            dry: 0.25,
+            wet: 0.0,
+            woods: 0.35,
+            mountain: if field { 0.0 } else { spot(x, z).mountain },
+            road_m: self.road_m(x as f64, z as f64),
+            season_days: 0.0,
+        })
+    }
+
+    fn road_m(&self, x: f64, z: f64) -> f32 {
+        let (x, z) = (x as f32, z as f32);
+        if x.abs() < FIELD + 200.0 && z.abs() < FIELD + 200.0 {
+            paved_m(x, z)
+        } else {
+            f32::INFINITY
+        }
+    }
+}
+
 /// Install the country's ground and woods for foliage, which draws them as trees: real ones
 /// near the camera, crown cards out to 7 km. Picture runs wait for the woods to stream in.
 pub fn install(app: &mut App, shooting: bool) {
     app.insert_resource(Ground(Arc::new(CountryGround)))
-        .insert_resource(ForestCover(Arc::new(CountryWoods)));
+        .insert_resource(ForestCover(Arc::new(CountryWoods)))
+        .insert_resource(BiomeMap::new(Arc::new(CountryBiomes)));
+    // Grass blades out to 160 m round the camera (85 by default): the hangar view sees past
+    // the apron's edge.
+    let mut grass = app.world.resource_mut::<WildGrass>();
+    grass.reach_m = 160.0;
+    grass.chunks_per_frame = if shooting { 64 } else { 8 };
+    grass.background = !shooting;
+    // Wild flora (flowers, ferns and lone trees) keeps off the runway's strip and the apron:
+    // nothing stands where a plane rolls or climbs out.
+    use crate::ground::{RUNWAY_LEN, RUNWAY_START_Z};
+    let mut flora = app.world.resource_mut::<engine_foliage::flora::WildFlora>();
+    flora.keep_clear = (0..=8)
+        .map(|k| KeepClear {
+            center: DVec3::new(
+                0.0,
+                0.0,
+                (RUNWAY_START_Z - RUNWAY_LEN * k as f32 / 8.0) as f64,
+            ),
+            radius: 260.0,
+        })
+        .chain([KeepClear {
+            center: DVec3::ZERO,
+            radius: 180.0,
+        }])
+        .collect();
+    flora.cells_per_frame = if shooting { 64 } else { 6 };
+    flora.background = !shooting;
     // Cells of 768 m, not 256: some 260 of them out to 7 km, rather than 3,900 to 9 km, which
     // took minutes to stream in. Picture runs build them all in the first frames.
     let mut far = app.world.resource_mut::<FarWoods>();
@@ -354,6 +450,13 @@ mod tests {
         let (mesh, points, tris) = build();
         assert_eq!(points.len(), (RINGS + 1) * SEGMENTS);
         assert_eq!(mesh.indices.len(), tris.len() * 3);
+        // Grass stays off the tarmac and the water, and grows on the open field.
+        assert_eq!(paved_m(0.0, -1500.0), 0.0);
+        assert_eq!(paved_m(0.0, 0.0), 0.0);
+        assert_eq!(paved_m(-520.0, -420.0), 0.0);
+        assert_eq!(paved_m(400.0, -420.0), 0.0);
+        assert!(paved_m(520.0, -420.0) > 100.0);
+        assert!(paved_m(-1500.0, 1500.0) > 500.0);
         // Every triangle faces up (front faces are counter-clockwise), or the ground is culled
         // from above and the sky shows through.
         for t in tris.iter().step_by(97) {
