@@ -1710,7 +1710,8 @@ pub fn demo_views(z: &Zone) -> Vec<View> {
                     "weather.set",
                     r#"{"preset": "storm", "transition_s": 900, "wind_from_deg": 250}"#,
                 )
-                .on_arrive("weather.advance", r#"{"seconds": 640}"#)
+                // The face of the front's wall of towers is 3 km off (it passes at 573 s).
+                .on_arrive("weather.advance", r#"{"seconds": 500}"#)
                 .on_leave("weather.set", &ease("partly_cloudy")),
             ]
         }

@@ -68,7 +68,8 @@ fn shots() -> Vec<Shot> {
                     "weather.set",
                     json!({"preset": "storm", "transition_s": 900, "wind_from_deg": 250}),
                 ),
-                advance(640.0),
+                // The face of the front's wall of towers is 3 km off (it passes at 573 s).
+                advance(500.0),
             ],
             eye: DVec3::new(12.0, 2.5, -10.0),
             // Upwind: the wind comes from the west-southwest (+X, a little -Z).
@@ -388,9 +389,9 @@ fn shots() -> Vec<Shot> {
             frames: 24,
             face_moon: false,
         },
-        // Dusk on the hill by the station, a storm on its way: a flash inside a cell 12 km
-        // off lights its tower from within (heights over the ground; the flash is struck
-        // three frames before the picture, `TOUR_LATE='weather.get {}'` leaves it out).
+        // Dusk on the hill by the station, a storm on its way: a flash inside the front's wall
+        // of towers 12 km off lights it from within (heights over the ground; the flash is
+        // struck three frames before the picture, `TOUR_LATE='weather.get {}'` leaves it out).
         Shot {
             name: "27_far_storm_cell_lit_from_within",
             setup: vec![
@@ -401,13 +402,53 @@ fn shots() -> Vec<Shot> {
                     "weather.set",
                     json!({"preset": "storm", "transition_s": 900, "wind_from_deg": 250}),
                 ),
-                advance(640.0),
+                // The face of the wall is 10 km off (it passes at 573 s).
+                advance(330.0),
                 ("weather.time", json!({"hour": 18.6, "moon_phase": 0.5})),
             ],
             eye: DVec3::new(12.0, 120.0, -10.0),
             target: DVec3::new(10_400.0, 4600.0, -6000.0),
             // Long enough for the afternoon's bounce light to leave the meadow: the clock
             // jumps to dusk, and for some 60 frames the trees glowed green in a dark land.
+            frames: 100,
+            face_moon: false,
+        },
+        // A storm front by morning light, from the hill by the station (heights over the
+        // ground): the wall of towers 8 km off with the sun on its face, the sky cleared
+        // before it, the shelf cloud under it and the rain behind, dark to the ground.
+        // `SQUALL_LINE=0`: the storm as an even deck, as before the squall line.
+        Shot {
+            name: "28_storm_front_by_morning_light",
+            setup: vec![
+                set("partly_cloudy"),
+                hour(9.0),
+                advance(60.0),
+                (
+                    "weather.set",
+                    json!({"preset": "storm", "transition_s": 1800, "wind_from_deg": 250}),
+                ),
+                advance(750.0),
+            ],
+            eye: DVec3::new(12.0, 120.0, -10.0),
+            target: DVec3::new(10_400.0, 1500.0, -6000.0),
+            frames: 100,
+            face_moon: false,
+        },
+        // The same front 200 s on: its shelf cloud 4 km off, a roll across the whole sky.
+        Shot {
+            name: "29_storm_front_shelf_cloud",
+            setup: vec![
+                set("partly_cloudy"),
+                hour(9.0),
+                advance(60.0),
+                (
+                    "weather.set",
+                    json!({"preset": "storm", "transition_s": 1800, "wind_from_deg": 250}),
+                ),
+                advance(950.0),
+            ],
+            eye: DVec3::new(12.0, 120.0, -10.0),
+            target: DVec3::new(10_400.0, 1500.0, -6000.0),
             frames: 100,
             face_moon: false,
         },
@@ -589,6 +630,10 @@ fn main() {
         if let Some(v) = env("CLOUD_TEMPORAL") {
             c.temporal = v > 0.5;
         }
+        // `SQUALL_LINE=0`: storms arrive as an even deck, as before that round (for pairs).
+        if let Some(v) = env("SQUALL_LINE") {
+            c.shelf_cloud = v > 0.5;
+        }
         // `SUN_SHAFTS=0`: no damp air under the clouds, as before that pass (for pairs).
         if let Some(v) = env("SUN_SHAFTS") {
             c.sun_shafts = v > 0.5;
@@ -602,6 +647,11 @@ fn main() {
         if let Some(v) = env("SHAFT_STEPS") {
             c.shaft_steps = v as u32;
         }
+    }
+    if std::env::var("SQUALL_LINE").is_ok_and(|v| v.trim() == "0") {
+        app.world
+            .resource_mut::<engine_weather::Weather>()
+            .squall_lines = false;
     }
     // The weather clock spawns its sun and moon on the second frame.
     app.update_n(3);
@@ -666,7 +716,9 @@ fn main() {
         }
         // Away from the station the world's focus goes along (the mist is laid round it); it
         // follows the camera a frame late.
-        let over_ground = shot.name.contains("hollows") || shot.name.contains("lit_from_within");
+        let over_ground = shot.name.contains("hollows")
+            || shot.name.contains("lit_from_within")
+            || shot.name.contains("storm_front");
         let away = moved.is_some() || over_ground;
         if over_ground && moved.is_none() {
             *app.world.get_mut::<Transform>(camera).unwrap() = Transform::from_translation(
@@ -716,6 +768,17 @@ fn main() {
                 Ok(answer) if api == "weather.mist" => eprintln!("{}: {answer}", shot.name),
                 Ok(_) => {}
                 Err(e) => panic!("{api}: {e}"),
+            }
+        }
+        // Where a storm's squall line stands (for aiming at it and timing a stop).
+        {
+            let eye = app.world.get::<Transform>(camera).unwrap().translation;
+            let sim = app.world.resource::<engine_weather::WeatherSim>();
+            if let Some(l) = sim.squall_line(DVec2::new(eye.x, eye.z), 60_000.0) {
+                eprintln!(
+                    "squall line: face {:.0} m toward x{:+.2} z{:+.2}",
+                    l.ahead_m, -l.toward.x, -l.toward.y
+                );
             }
         }
         // `TOUR_CELLS=1`: the cloud and rain round the camera, a line per bearing (for

@@ -76,6 +76,9 @@ pub struct CloudSettings {
     pub haze_height_m: f32,
     /// The haze is drawn out to this distance, m.
     pub haze_distance_m: f32,
+    /// A storm front leads with a shelf cloud: a smooth roll lying along the gust front at
+    /// the foot of its wall of towers.
+    pub shelf_cloud: bool,
 }
 
 impl Default for CloudSettings {
@@ -105,6 +108,7 @@ impl Default for CloudSettings {
             haze_damp: 0.00028,
             haze_height_m: 450.0,
             haze_distance_m: 24_000.0,
+            shelf_cloud: true,
         }
     }
 }
@@ -191,7 +195,8 @@ pub(crate) fn register(app: &mut App) {
             "Volumetric clouds: enabled, resolution_scale, temporal, steps, light_steps, \
              environment_steps, extinction (1/m), max_distance_m, shape_scale_m, \
              detail_scale_m, replace_sky, rain_shafts, sun_shafts (damp air lit through cloud \
-             gaps), shaft_steps, haze_damp (1/m), haze_height_m, haze_distance_m.",
+             gaps), shaft_steps, haze_damp (1/m), haze_height_m, haze_distance_m, shelf_cloud \
+             (the roll under a storm front's leading edge).",
         )
         .register_resource::<PrecipitationSettings>(
             "Falling rain and snow: enabled, max_drops, max_flakes, max_splashes, area_m, \

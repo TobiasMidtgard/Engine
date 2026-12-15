@@ -18,6 +18,8 @@ struct Clouds {
     shadow: vec4<f32>,      // cloud shadow map: the shading light's dimming at the player, samples toward the light;
                             // share of the ambient fill left (the rest comes with the moon), moonlight's glow (0..1)
     far: vec4<f32>,         // far cloud layer drawn by another module: hand over from x to y m of ground distance, z = its weight
+    front: vec4<f32>,       // a storm front's squall line: the way it moves (x, z), how far the camera is ahead of
+                            // the face of its wall of towers (m), w = how stormy (0 = none)
 };
 
 @group(1) @binding(0) var<uniform> clouds: Clouds;
@@ -42,19 +44,37 @@ fn map_uv(xz: vec2<f32>) -> vec3<f32> {
     return vec3<f32>(uv, edge);
 }
 
+// The weather beyond the map: what the map's rim holds on that side, evened out along the
+// rim. A storm front's sky goes on behind it and the fair sky it drives off goes on ahead.
+// With one value all round (the weather before the front), the storm ended 64 km upwind, and
+// under its deck a strip of sunlit horizon showed.
+fn weather_beyond(uv: vec2<f32>) -> vec4<f32> {
+    let texel = 1.0 / vec2<f32>(textureDimensions(weather_map));
+    let lo = 1.5 * texel;
+    let c = clamp(uv, lo, vec2(1.0) - lo);
+    let out = uv - vec2(0.5);
+    let along = normalize(vec2<f32>(-out.y, out.x) + vec2(1e-6, 0.0)) * 5.0 * texel;
+    return (textureSampleLevel(weather_map, linear_clamp, c, 0.0) * 2.0
+        + textureSampleLevel(weather_map, linear_clamp, clamp(c + along, lo, vec2(1.0) - lo), 0.0)
+        + textureSampleLevel(weather_map, linear_clamp, clamp(c - along, lo, vec2(1.0) - lo), 0.0)) * 0.25;
+}
+
 // Coverage, type, precipitation, density at a camera-relative X/Z (bilinear: light samples).
 fn weather_at(xz: vec2<f32>) -> vec4<f32> {
     let u = map_uv(xz);
-    if (clouds.map.w < 0.5 || u.z <= 0.0) { return clouds.background; }
+    if (clouds.map.w < 0.5) { return clouds.background; }
+    if (u.z <= 0.0) { return weather_beyond(u.xy); }
     let m = textureSampleLevel(weather_map, linear_clamp, u.xy, 0.0);
-    return mix(clouds.background, m, smoothstep(0.0, 0.08, u.z));
+    if (u.z >= 0.08) { return m; }
+    return mix(weather_beyond(u.xy), m, smoothstep(0.0, 0.08, u.z));
 }
 
 // Same, with a cubic B-spline filter (four bilinear taps) so the map's texel grid never
 // shows as creases in the cloud field.
 fn weather_at_smooth(xz: vec2<f32>) -> vec4<f32> {
     let u = map_uv(xz);
-    if (clouds.map.w < 0.5 || u.z <= 0.0) { return clouds.background; }
+    if (clouds.map.w < 0.5) { return clouds.background; }
+    if (u.z <= 0.0) { return weather_beyond(u.xy); }
     let size = vec2<f32>(textureDimensions(weather_map));
     let p = u.xy * size - 0.5;
     let i = floor(p);
@@ -74,7 +94,8 @@ fn weather_at_smooth(xz: vec2<f32>) -> vec4<f32> {
     let c = textureSampleLevel(weather_map, linear_clamp, vec2<f32>(h0.x, h1.y), 0.0);
     let d = textureSampleLevel(weather_map, linear_clamp, vec2<f32>(h1.x, h1.y), 0.0);
     let m = g0.y * (g0.x * a + g1.x * b) + g1.y * (g0.x * c + g1.x * d);
-    return mix(clouds.background, m, smoothstep(0.0, 0.08, u.z));
+    if (u.z >= 0.08) { return m; }
+    return mix(weather_beyond(u.xy), m, smoothstep(0.0, 0.08, u.z));
 }
 
 // Vertical density profile for a cloud type: flat sheets, rounded heaps, tall towers.
@@ -86,8 +107,39 @@ fn height_profile(h01: f32, t: f32) -> f32 {
     return mix(cumulus, tower, (t - 0.5) * 2.0);
 }
 
+// The shelf cloud of a storm front: a smooth roll lying along the gust front under the face
+// of the squall line's wall of towers, flat underneath, its rounded nose a kilometer and a
+// half ahead of the wall. Behind the face it thins out again, so the storm's torn base
+// behind it stands higher (the dark vault spotters call the whale's mouth).
+const SHELF_TALL_M: f32 = 450.0;
+const SHELF_DEEP_M: f32 = 1500.0;
+const SHELF_DENSITY: f32 = 2.0;
+// How far behind the wall's face the shelf's tail reaches, meters.
+const SHELF_BACK_M: f32 = 2200.0;
+
+fn shelf_density(p: vec3<f32>, h: f32) -> f32 {
+    if (clouds.front.w <= 0.0) { return 0.0; }
+    let up = (h - clouds.layer.x) / SHELF_TALL_M;
+    if (up <= 0.0 || up >= 1.0) { return 0.0; }
+    var ahead = dot(p.xz, clouds.front.xy) + clouds.front.z;
+    if (ahead > SHELF_DEEP_M + 600.0 || ahead < -SHELF_BACK_M - 600.0) { return 0.0; }
+    // The line bows forward and back along its length, a few kilometers a scallop.
+    let np = (p + clouds.noise.xyz) / clouds.noise.w;
+    let bow = textureSampleLevel(shape_noise, linear_repeat, vec3<f32>(np.x, 0.37, np.z) * 0.3 + vec3(0.21, 0.0, 0.63), 0.0).g;
+    ahead += (bow - 0.5) * 1100.0;
+    let nose = max(ahead, 0.0) / SHELF_DEEP_M;
+    let roof = sqrt(max(1.0 - nose * nose, 0.0)) * smoothstep(-SHELF_BACK_M, -700.0, ahead);
+    // Laminar: a firm skin, no frayed billows.
+    return smoothstep(0.0, 0.1, roof - up) * smoothstep(0.0, 0.04, up) * SHELF_DENSITY * clouds.front.w;
+}
+
 // Cloud density (0..1, times the map's density) at camera-relative `p` with altitude `h`.
 fn cloud_density(p: vec3<f32>, h: f32, w: vec4<f32>, with_detail: bool) -> f32 {
+    return max(cloud_body_density(p, h, w, with_detail), shelf_density(p, h));
+}
+
+// The clouds the weather map holds (all but a front's shelf cloud).
+fn cloud_body_density(p: vec3<f32>, h: f32, w: vec4<f32>, with_detail: bool) -> f32 {
     if (w.r <= 0.002) { return 0.0; }
     let thickness = type_thickness(w.g);
     let h01 = (h - clouds.layer.x) / thickness;
@@ -286,6 +338,17 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
     // through or past it, is walked in meters, not in one stride of hundreds of meters that
     // left a flight through cumulus a mess of jittered blotches.
     let len = t1 - t0;
+    // A front's shelf cloud is a few hundred meters tall: the big strides would step over it
+    // on most rays and leave it a speckle. Where the ray crosses its slab the strides stay fine.
+    var shelf = vec2<f32>(1e12, -1e12);
+    if (clouds.front.w > 0.0 && h0 < base) {
+        let over = ray_shell(vec3(0.0), h0, dir, base + SHELF_TALL_M).y;
+        let along = dot(dir.xz, clouds.front.xy);
+        let toward = select(along, 1e-4, abs(along) < 1e-4);
+        let a = (-SHELF_BACK_M - clouds.front.z) / toward;
+        let b = (SHELF_DEEP_M + 600.0 - clouds.front.z) / toward;
+        shelf = vec2<f32>(max(t0, min(a, b)), min(min(t1, over), max(a, b)));
+    }
     let coarse_far = clamp(len / f32(steps) * 1.5, 40.0, 1200.0);
     let fine_far = clamp(len / f32(steps) * 0.5, 20.0, 300.0);
     var t = t0 + min(coarse_far, max(t0 * 0.3, 24.0)) * jitter;
@@ -295,8 +358,15 @@ fn march_clouds(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) -> Cl
     var last = 0.0;
     for (var i = 0; i < steps * 2; i++) {
         if (t >= t1) { break; }
-        let coarse_dt = min(coarse_far, max(t * 0.3, 24.0));
         let fine_dt = min(fine_far, max(t * 0.1, 6.0));
+        var coarse_dt = min(coarse_far, max(t * 0.3, 24.0));
+        if (t < shelf.y) {
+            if (t >= shelf.x) {
+                coarse_dt = min(coarse_dt, max(fine_dt, 250.0));
+            } else {
+                coarse_dt = min(coarse_dt, shelf.x - t + fine_dt * jitter);
+            }
+        }
         let p = dir * t;
         let h = planet_height(p);
         let w = weather_at_smooth(p.xz);
@@ -491,35 +561,72 @@ fn shaft_edge(i: i32, near: i32, t0: f32, tn: f32, t1: f32) -> f32 {
     return mix(tn, t1, f32(i - near) / 12.0);
 }
 
+// The light the underside of the clouds over camera-relative `at` gives off, shaded as the
+// march shades a cloud's base (rgb), and how much of a deck stands over the spot (a).
+fn light_under_deck(at: vec3<f32>) -> vec4<f32> {
+    let up = normalize(at - frame.planet.xyz);
+    let base_p = at + up * (clouds.layer.x - planet_height(at));
+    // From the weather map alone, not the cloud's own lumps: the light under a deck is the
+    // sum of kilometers of it, and one sample's lump or gap banded the rain from ray to ray.
+    let w = weather_at_smooth(base_p.xz);
+    let mean_density = 0.5 * w.r * w.a * (1.0 + 1.5 * smoothstep(0.55, 0.9, w.g));
+    // As deep as the march's own look toward the light reaches (4.4 km).
+    let od = mean_density * min(type_thickness(w.g), 4400.0) * clouds.layer.z;
+    let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+    let key = clouds.light.rgb * key_transmittance(base_p + up * 50.0);
+    let sky = atmosphere(base_p, vec3<f32>(0.0, 1.0, 0.0), 1e12, 6).radiance * clouds.light.rgb * 1.4;
+    let albedo = weathered_ground();
+    let ground_tint = mix(vec3(dot(albedo, luma)), albedo, 0.4);
+    let sun_up = saturate(clouds.light_dir.y);
+    let ground_below = ground_tint * (key * sun_up * INV_PI + sky * 0.4) * (1.0 - 0.85 * saturate(w.r * 1.2));
+    let sky_through = mix(sky, vec3(dot(sky, luma)), DEEP_GREY);
+    let belly = 1.0 - 0.55 * saturate(w.b * 6.0);
+    let through = mix(belly, 1.0, 0.4) / (1.0 + 0.11 * od);
+    let light = ground_below * belly * 0.5 + frame.ambient.rgb * clouds.shadow.z
+        + (sky_through + key * saturate(clouds.light_dir.y + 0.05) * INV_PI) * through;
+    return vec4<f32>(light, smoothstep(0.2, 0.6, w.r));
+}
+
 // The light under the clouds that rain on `dir` is lit by: their underside's color, and how
-// much of a deck there is. `c` is the clouds' own march along `dir`, made with `steps`,
-// `light_steps` and `jitter`.
-fn rain_deck(dir: vec3<f32>, c: CloudResult, steps: i32, light_steps: i32, jitter: f32) -> vec4<f32> {
+// much of a deck there is. `c` is the clouds' own march along `dir`; `mid_t` is how far out
+// the rain's veil reaches half its opacity.
+fn rain_deck(dir: vec3<f32>, c: CloudResult, mid_t: f32) -> vec4<f32> {
     let cover = 1.0 - c.transmittance;
     var deck = vec4<f32>(c.radiance / max(cover, 1e-3), smoothstep(0.05, 0.6, cover));
-    // Looking down from under the deck a ray sees no cloud, yet the rain there is lit by the
-    // same deck as the rain just above the horizon: take the deck from the mirrored ray. Without
-    // it the veil below the horizon was lit by the open sky and showed as a blue band.
+    // A ray that runs low under the deck (down at the ground, or toward the horizon) sees no
+    // cloud, or the deck tens of kilometers off through all the haze in between, or the sunlit
+    // face of a storm's wall, yet the rain on it falls from the deck above it and is lit by
+    // that deck's underside: work that out where the rain is. Lit by what the ray saw, that
+    // rain showed as a blue band below the horizon, a pale stripe along it under every storm,
+    // and a white block in the dark under a sunlit front.
+    // Only for rays below 7 degrees up: a steeper one reaches the deck over its own rain.
     let up = normalize(-frame.planet.xyz);
-    let down = dot(dir, up);
-    if (down < 0.0 && frame.planet.w > 0.0 && frame.camera_world.w < clouds.layer.x
-        && clouds.detail.w >= 0.5 && clouds.params.x > 0.001) {
-        let m = march_clouds(dir - 2.0 * down * up, max(steps / 2, 8), max(light_steps / 2, 1), jitter);
-        let mc = 1.0 - m.transmittance;
-        deck = vec4<f32>(m.radiance / max(mc, 1e-3), smoothstep(0.05, 0.6, mc));
+    let low = 1.0 - smoothstep(0.06, 0.12, dot(dir, up));
+    if (low > 0.0 && frame.planet.w > 0.0 && frame.camera_world.w < clouds.layer.x) {
+        let over = light_under_deck(dir * mid_t);
+        deck = mix(deck, vec4<f32>(mix(deck.rgb, over.rgb, over.a), max(deck.a, over.a)), low);
     }
     return deck;
+}
+
+// How much the rain or snow falling at camera-relative X/Z hides per meter (`snow` 0..1).
+// Visibility in rain: ~10 km at 1 mm/h, ~1 km at 50 mm/h; drizzle thins to nothing. Snow hides
+// far more for the water it carries: ~1 km at 1 mm/h, ~500 m at 2.5 mm/h, under 300 m in a
+// blizzard.
+fn rain_extinction(xz: vec2<f32>, snow: f32) -> f32 {
+    let mm_h = weather_at(xz).b * 50.0;
+    if (mm_h <= 0.0) { return 0.0; }
+    return mix(0.00025 * pow(mm_h, 0.65), 0.003 * pow(mm_h, 0.7), snow) * saturate(mm_h * 10.0);
 }
 
 // Rain or snow falling below the clouds: grey curtains in the distance, and in snowfall a
 // white-out a few hundred meters away. Starts a little away from the camera (`clouds.veil`):
 // rain right around the player is particles and fog, snow only the flakes close by.
-// `c` is the clouds' own march along `dir` (made with `cloud_steps`, `light_steps` and `jitter`):
-// the rain stops at their front and is lit by their underside (`rain_deck`). The rain's light
-// is the same all along the ray, so the march only adds up how much of it reaches the camera,
-// and the light (a second march for rays below the horizon) is worked out only for rays that
+// `c` is the clouds' own march along `dir`: the rain stops at their front and is lit by their
+// underside (`rain_deck`). The rain's light is the same all along the ray, so the march only
+// adds up how much of it reaches the camera, and the light is worked out only for rays that
 // meet any rain: most rays meet none, and in dry weather none do (`clouds.veil.w`).
-fn rain_shafts(dir: vec3<f32>, c: CloudResult, cloud_steps: i32, light_steps: i32, jitter: f32) -> CloudResult {
+fn rain_shafts(dir: vec3<f32>, c: CloudResult) -> CloudResult {
     var r: CloudResult;
     r.radiance = vec3(0.0);
     r.transmittance = 1.0;
@@ -563,20 +670,21 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult, cloud_steps: i32, light_steps: i3
     // The share of the rain's light that reaches the camera: each step's opacity, dimmed by
     // the rain in front of it.
     var seen = 0.0;
+    // Each step takes the rain at its two ends and its middle, not at one spot: a squall
+    // line's core is narrower than a far step, and as the steps slid along the rays from one
+    // row of pixels to the next, a single sample fell in and out of it: the curtain under a
+    // far front came out in level bands.
+    var s_a = rain_extinction(dir.xz * t0, snow) * below_base;
     for (var i = 0; i < steps; i++) {
         let a = shaft_edge(i, near, t0, tn, t1);
         let b = shaft_edge(i + 1, near, t0, tn, t1);
         reach[i + 1] = veil_reach(b);
-        let p = dir * (0.5 * (a + b));
-        let w = weather_at(p.xz);
-        let mm_h = w.b * 50.0;
+        let s_m = rain_extinction(dir.xz * (0.5 * (a + b)), snow) * below_base;
+        let s_b = rain_extinction(dir.xz * b, snow) * below_base;
+        let sigma = 0.25 * (s_a + 2.0 * s_m + s_b);
+        s_a = s_b;
         od[i] = 0.0;
-        if (mm_h > 0.0) {
-            // Visibility in rain: ~10 km at 1 mm/h, ~1 km at 50 mm/h; drizzle thins to nothing.
-            // Snow hides far more for the water it carries: ~1 km at 1 mm/h, ~500 m at
-            // 2.5 mm/h, under 300 m in a blizzard.
-            let sigma = mix(0.00025 * pow(mm_h, 0.65), 0.003 * pow(mm_h, 0.7), snow)
-                * saturate(mm_h * 10.0) * below_base;
+        if (sigma > 0.0) {
             od[i] = sigma * (reach[i + 1] - reach[i]);
             let tr = exp(-od[i]);
             seen += r.transmittance * (1.0 - tr);
@@ -588,15 +696,6 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult, cloud_steps: i32, light_steps: i3
         r.transmittance = 1.0;
         return r;
     }
-    let deck = rain_deck(dir, c, cloud_steps, light_steps, jitter);
-    let sky = atmosphere(vec3(0.0), vec3<f32>(0.0, 1.0, 0.0), 1e12, 6).radiance * clouds.light.rgb;
-    // Rain is lit by the grey light under the clouds and a little by the sun from the side.
-    let open_sky = sky * 0.55 + clouds.light.rgb * saturate(clouds.light_dir.y) * INV_PI * 0.06 + frame.ambient.rgb;
-    // Under a deck the rain sees the deck above and the darker ground below: a little
-    // darker than the deck's underside, less so over fresh snow.
-    let below = mix(0.7, 0.9, saturate(frame.surface_open.z * SURFACE_SNOW_SCALE_M * 10.0));
-    let lit = mix(open_sky, deck.rgb * below + frame.ambient.rgb, deck.a);
-    r.radiance = lit * seen;
     // Where the rain's optical depth reaches 10% and 90% of its total, each step's share spread
     // evenly over the step's meters of rain. Unlike the first and last wet sample these slide
     // smoothly as the samples move along the ray from pixel to pixel, so far hills don't get
@@ -632,6 +731,15 @@ fn rain_shafts(dir: vec3<f32>, c: CloudResult, cloud_steps: i32, light_steps: i3
     r.front = veil_reach_inverse(front_r);
     r.back = veil_reach_inverse(back_r);
     let mid_t = veil_reach_inverse(mid_r);
+    let deck = rain_deck(dir, c, mid_t);
+    let sky = atmosphere(vec3(0.0), vec3<f32>(0.0, 1.0, 0.0), 1e12, 6).radiance * clouds.light.rgb;
+    // Rain is lit by the grey light under the clouds and a little by the sun from the side.
+    let open_sky = sky * 0.55 + clouds.light.rgb * saturate(clouds.light_dir.y) * INV_PI * 0.06 + frame.ambient.rgb;
+    // Under a deck the rain sees the deck above and the darker ground below: a little
+    // darker than the deck's underside, less so over fresh snow.
+    let below = mix(0.7, 0.9, saturate(frame.surface_open.z * SURFACE_SNOW_SCALE_M * 10.0));
+    let lit = mix(open_sky, deck.rgb * below + frame.ambient.rgb, deck.a);
+    r.radiance = lit * seen;
     // The air in front dims the veil and adds its own light, lit as the veil is: under a deck
     // by the deck's grey rather than the sun (dimming alone turned far rain and snow tan).
     let air = atmosphere(vec3(0.0), dir, mid_t, 4);
@@ -648,7 +756,7 @@ fn clouds_and_rain(dir: vec3<f32>, steps: i32, light_steps: i32, jitter: f32) ->
     var c = march_clouds(dir, steps, light_steps, jitter);
     c.rain_front = clouds.layer.w;
     c.rain_back = clouds.layer.w;
-    let s = rain_shafts(dir, c, steps, light_steps, jitter);
+    let s = rain_shafts(dir, c);
     if (s.transmittance >= 1.0) { return c; }
     c.radiance = s.radiance + c.radiance * s.transmittance;
     c.transmittance *= s.transmittance;

@@ -40,6 +40,10 @@ pub struct Weather {
     pub seed: u64,
     /// Values set by hand over whatever weather is in (`weather.tune`, a weather panel).
     pub tweaks: WeatherTweaks,
+    /// A storm front leads with a squall line: a wall of towers a few kilometers deep with a
+    /// shelf cloud under its face and the hardest rain right behind it. Off = the storm
+    /// arrives as an even deck.
+    pub squall_lines: bool,
 }
 
 /// Hand-set weather values. Each one set holds everywhere, over the presets and fronts; the
@@ -103,6 +107,7 @@ impl Default for Weather {
             wind_from_deg: 250.0,
             seed: 7,
             tweaks: WeatherTweaks::default(),
+            squall_lines: true,
         }
     }
 }
@@ -157,6 +162,81 @@ impl Front {
     fn traveled(&self, t: f64) -> f64 {
         self.speed as f64 * (t - self.start_s).max(0.0)
     }
+
+    /// How far the middle of the mix zone is past `p` (pattern X/Z), meters: negative while
+    /// the front is still on its way there.
+    fn past(&self, p: DVec2, t: f64) -> f32 {
+        (self.traveled(t) - (p - self.origin).dot(self.dir.as_dvec2())) as f32
+    }
+
+    /// How much `p` (pattern X/Z) stands in the front's squall line, 0..1: a storm front
+    /// leads with a wall of towers a few kilometers deep, the heavy rain right behind its
+    /// face. 0 for fronts that carry no storm.
+    pub fn line(&self, p: DVec2, t: f64) -> f32 {
+        if self.to.storm <= LINE_STORM {
+            return 0.0;
+        }
+        let off = (self.past(p, t) - LINE_AT_M).abs() / LINE_HALF_M;
+        (1.0 - smoothstep(0.55, 1.0, off)) * smoothstep(LINE_STORM, 0.8, self.to.storm)
+    }
+
+    /// How far `p` (pattern X/Z) is ahead of the face of the squall line's wall, meters
+    /// (negative: under the wall or behind it).
+    fn ahead_of_line(&self, p: DVec2, t: f64) -> f32 {
+        LINE_AT_M - LINE_HALF_M * LINE_FACE - self.past(p, t)
+    }
+
+    /// The squall line's gust front at `p` (pattern X/Z), 0..1: the wind rises in the last
+    /// kilometer and a half before the wall's face, hits hardest as the shelf cloud passes
+    /// overhead and eases over the next few kilometers.
+    pub fn line_gust(&self, p: DVec2, t: f64) -> f32 {
+        if self.to.storm <= LINE_STORM {
+            return 0.0;
+        }
+        let ahead = self.ahead_of_line(p, t);
+        (1.0 - smoothstep(0.0, 1500.0, ahead))
+            * (1.0 - smoothstep(0.0, 4000.0, -ahead))
+            * self.to.storm
+    }
+
+    /// How much the sky at `p` (pattern X/Z) clears ahead of the squall line, 0..1: the
+    /// fair-weather heaps die down in the few kilometers before the wall, so it stands free.
+    pub fn clear_ahead(&self, p: DVec2, t: f64) -> f32 {
+        if self.to.storm <= LINE_STORM {
+            return 0.0;
+        }
+        let ahead = self.ahead_of_line(p, t);
+        smoothstep(0.0, 1500.0, ahead)
+            * (1.0 - smoothstep(LINE_CLEAR_M * 0.55, LINE_CLEAR_M, ahead))
+            * smoothstep(LINE_STORM, 0.8, self.to.storm)
+    }
+}
+
+/// Where a storm front's squall line stands across its mix zone: its middle this far past the
+/// zone's middle (negative: ahead of it), and half its depth, meters.
+const LINE_AT_M: f32 = -5000.0;
+const LINE_HALF_M: f32 = 2600.0;
+/// The wall's face, as a share of the half depth ahead of the line's middle.
+const LINE_FACE: f32 = 0.8;
+/// Fronts whose weather is stormier than this lead with a squall line.
+const LINE_STORM: f32 = 0.3;
+/// Rain in the line's core against the storm's own: the first burst is the hardest.
+const LINE_RAIN: f32 = 1.6;
+/// The sky clears this far ahead of the wall's face, meters, and by this share of its cover.
+const LINE_CLEAR_M: f32 = 9000.0;
+const LINE_CLEAR: f32 = 0.8;
+
+/// A storm front's squall line as the clouds are drawn round a spot: see
+/// [`WeatherSim::squall_line`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SquallLine {
+    /// The way the line moves (unit, world X/Z).
+    pub toward: Vec2,
+    /// How far the spot is ahead of the face of the line's wall of towers, meters
+    /// (negative: under the wall or behind it).
+    pub ahead_m: f32,
+    /// How much of a storm the front carries, 0..1.
+    pub strength: f32,
 }
 
 /// How far upwind a new front forms, meters (far enough to see it coming).
@@ -178,6 +258,23 @@ pub struct CloudCell {
     pub density: f32,
     /// Thunderstorm activity 0..1.
     pub storm: f32,
+}
+
+impl CloudCell {
+    /// Take this spot into a squall line `line` (0..1) deep: the wall of towers of the
+    /// storm a front carries (`storm`), `vary` (0..1) how tall this stretch of it stands.
+    fn join_line(&mut self, line: f32, storm: &Regime, vary: f32) {
+        let l = line * (0.7 + 0.3 * vary);
+        let toward = |from: f32, to: f32| from + (from.max(to) - from) * l;
+        self.coverage = toward(self.coverage, 0.97);
+        self.cloud_type = toward(self.cloud_type, storm.cloud_type * (0.82 + 0.18 * vary));
+        self.density = toward(self.density, storm.cloud_density);
+        let core = smoothstep(0.35, 0.8, l);
+        self.precipitation_mm_h = self
+            .precipitation_mm_h
+            .max(storm.precipitation_mm_h * LINE_RAIN * core);
+        self.storm = self.storm.max(storm.storm * core);
+    }
 }
 
 /// The air at the player, smoothed over time.
@@ -296,6 +393,8 @@ pub struct WeatherSim {
     pub cover_field: Option<engine_world::CloudCoverMap>,
     /// The hand-set values in force (copied from [`Weather::tweaks`] each step).
     pub tweaks: WeatherTweaks,
+    /// Storm fronts lead with a squall line (copied from [`Weather::squall_lines`]).
+    pub squall_lines: bool,
     /// The world shifts since [`Self::cover_field`] was built: it stays laid out on the axes
     /// it was built on until its writer rebuilds it, and is read through these.
     pub field_moved: WorldShift,
@@ -334,6 +433,7 @@ impl WeatherSim {
             cover_field: None,
             field_moved: WorldShift::IDENTITY,
             tweaks: WeatherTweaks::default(),
+            squall_lines: weather.squall_lines,
             initialized: false,
             snap_air: false,
         }
@@ -376,7 +476,46 @@ impl WeatherSim {
         let q = self.frame.to_pattern(p);
         let mut regime = self.regime_at_pattern(q);
         regime.cloud_cover = self.base_cover(regime.cloud_cover, p);
-        cloud_cell(&regime, q - self.cloud_drift, self.seed)
+        let mut cell = cloud_cell(&regime, q - self.cloud_drift, self.seed);
+        if self.has_squall_lines() {
+            for f in &self.fronts {
+                cell.coverage *= 1.0 - LINE_CLEAR * f.clear_ahead(q, self.time_s);
+                let line = f.line(q, self.time_s);
+                if line > 0.0 {
+                    // Higher and lower towers along the line, a few kilometers each.
+                    let along = (q - f.origin).perp_dot(f.dir.as_dvec2());
+                    let vary = fbm2(along / 6000.0, 0.37, self.seed ^ 0x11E, 2, 2.0, 0.5);
+                    cell.join_line(line, &f.to, smoothstep(-0.4, 0.4, vary));
+                }
+            }
+        }
+        cell
+    }
+
+    /// Cover or rain set by hand holds over the line too.
+    fn has_squall_lines(&self) -> bool {
+        self.squall_lines
+            && self.tweaks.cloud_cover.is_none()
+            && self.tweaks.precipitation_mm_h.is_none()
+    }
+
+    /// The nearest storm front's squall line as seen from world X/Z `p`, if one is within
+    /// `within_m` of it (ahead or behind).
+    pub fn squall_line(&self, p: DVec2, within_m: f32) -> Option<SquallLine> {
+        if !self.has_squall_lines() {
+            return None;
+        }
+        let q = self.frame.to_pattern(p);
+        self.fronts
+            .iter()
+            .filter(|f| f.to.storm > LINE_STORM)
+            .map(|f| SquallLine {
+                toward: self.frame.dir_to_world(f.dir),
+                ahead_m: f.ahead_of_line(q, self.time_s),
+                strength: smoothstep(LINE_STORM, 0.8, f.to.storm),
+            })
+            .filter(|l| l.ahead_m.abs() < within_m)
+            .min_by(|a, b| a.ahead_m.abs().total_cmp(&b.ahead_m.abs()))
     }
 
     /// The cover the clouds at world X/Z `p` are built around: the regime's near the player;
@@ -558,6 +697,7 @@ pub fn step(
     sim.time_s += dt_w as f64;
     sim.retire_fronts();
     sim.tweaks = weather.tweaks;
+    sim.squall_lines = weather.squall_lines;
 
     // The weather at the player.
     let regime = sim.regime_at_pattern(focus_q);
@@ -566,14 +706,21 @@ pub fn step(
     sim.local = cell;
     sim.regional_cover = regional_cover(sim, focus_xz);
 
-    // Gust front: strongest where an arriving storm's front edge is overhead.
+    // Gust front: strongest where an arriving storm's front edge is overhead, and, when the
+    // front leads with a squall line, as the face of its wall passes.
+    let with_line = sim.has_squall_lines();
     sim.gust_front = sim
         .fronts
         .iter()
         .filter(|f| f.to.storm > 0.3)
         .map(|f| {
             let w = f.weight(focus_q, sim.time_s);
-            4.0 * w * (1.0 - w) * f.to.storm
+            let mixing = 4.0 * w * (1.0 - w) * f.to.storm;
+            if with_line {
+                mixing.max(f.line_gust(focus_q, sim.time_s))
+            } else {
+                mixing
+            }
         })
         .fold(0.0, f32::max);
 
@@ -921,6 +1068,94 @@ mod tests {
         assert!(state.cloud_cover < 0.35, "cover {}", state.cloud_cover);
         assert_eq!(state.precipitation_mm_h, 0.0);
         assert!(sim.fronts.len() <= MAX_FRONTS);
+    }
+
+    #[test]
+    fn a_storm_front_leads_with_a_squall_line() {
+        let storm_coming = |squall_lines: bool, preset: WeatherPreset| {
+            let mut weather = Weather {
+                preset: WeatherPreset::PartlyCloudy,
+                transition_s: 1800.0,
+                squall_lines,
+                ..Default::default()
+            };
+            let mut sim = WeatherSim::new(&weather);
+            run(&mut sim, &mut weather, 5.0);
+            weather.preset = preset;
+            run(&mut sim, &mut weather, 700.0);
+            (sim, weather)
+        };
+        let (mut sim, mut weather) = storm_coming(true, WeatherPreset::Storm);
+        let line = sim.squall_line(DVec2::ZERO, 60_000.0).expect("a line");
+        // Still on its way, coming down the wind.
+        assert!((5000.0..25_000.0).contains(&line.ahead_m), "{line:?}");
+        let downwind = sim.frame.dir_to_world(sim.fronts[0].dir);
+        assert!(line.toward.dot(downwind) > 0.999, "{line:?}");
+        assert!(
+            sim.squall_line(DVec2::ZERO, 2000.0).is_none(),
+            "not this near"
+        );
+        // In the middle of the line: towers, harder rain than the storm behind brings,
+        // lightning. Here: fair weather still.
+        let upwind = -line.toward.as_dvec2();
+        let storm = WeatherPreset::Storm.regime();
+        let (mut rain, mut tower, mut flashing) = (0.0f32, 0.0f32, 0.0f32);
+        for along in -5..=5 {
+            let across = DVec2::new(-upwind.y, upwind.x) * (along as f64 * 2000.0);
+            let c = sim.cell_at(upwind * (line.ahead_m as f64 + 2000.0) + across);
+            rain = rain.max(c.precipitation_mm_h);
+            tower = tower.max(c.cloud_type);
+            flashing = flashing.max(c.storm);
+            assert!(c.coverage > 0.75, "a wall without gaps: {c:?}");
+        }
+        assert!(rain > storm.precipitation_mm_h * 1.2, "{rain} mm/h");
+        assert!(
+            tower > 0.8 && flashing > 0.8,
+            "type {tower} storm {flashing}"
+        );
+        let here = sim.cell_at(DVec2::ZERO);
+        assert_eq!(here.precipitation_mm_h, 0.0);
+        // The fair-weather heaps die down before the wall: less cover 4 km ahead of its
+        // face than the same sky has without the line.
+        let (plain, _) = storm_coming(false, WeatherPreset::Storm);
+        assert!(plain.squall_line(DVec2::ZERO, 60_000.0).is_none());
+        let before_the_wall = upwind * (line.ahead_m as f64 - 4000.0);
+        let (with, without) = (
+            sim.cell_at(before_the_wall).coverage,
+            plain.cell_at(before_the_wall).coverage,
+        );
+        assert!(
+            without > 0.05 && with < without * 0.5,
+            "{with} of {without}"
+        );
+        let middle = upwind * (line.ahead_m as f64 + 2000.0);
+        assert!(
+            plain.cell_at(middle).storm < 0.3,
+            "no line: {:?}",
+            plain.cell_at(middle)
+        );
+        // The wind hits as the wall's face passes overhead, before the storm itself is in.
+        let until_it_passes = line.ahead_m / sim.fronts[0].speed;
+        run(&mut sim, &mut weather, until_it_passes);
+        assert!(
+            sim.squall_line(DVec2::ZERO, 60_000.0)
+                .unwrap()
+                .ahead_m
+                .abs()
+                < 100.0
+        );
+        assert!(sim.gust_front > 0.9, "gust {}", sim.gust_front);
+        assert!(
+            sim.local_regime.storm < 0.2,
+            "storm {}",
+            sim.local_regime.storm
+        );
+        // Cover or rain set by hand holds over the line; a rain front brings none.
+        weather.tweaks.cloud_cover = Some(0.4);
+        run(&mut sim, &mut weather, 1.0);
+        assert!(sim.squall_line(DVec2::ZERO, 60_000.0).is_none());
+        let (rain_front, _) = storm_coming(true, WeatherPreset::Rain);
+        assert!(rain_front.squall_line(DVec2::ZERO, 60_000.0).is_none());
     }
 
     #[test]

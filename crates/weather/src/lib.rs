@@ -79,7 +79,9 @@ impl Plugin for WeatherPlugin {
                 "What the weather should do: preset (clear, partly_cloudy, overcast, showers, rain, storm, \
                  snow, blizzard, fog), transition_s (game seconds for a front to arrive), auto \
                  (pick new weather by itself), forecast queue, time_scale, wind_from_deg (0 = \
-                 from north/+Z, 90 = from east/−X). WeatherState is the simulated result.",
+                 from north/+Z, 90 = from east/−X), squall_lines (a storm front leads with a \
+                 wall of towers, the hardest rain right behind its face). WeatherState is the \
+                 simulated result.",
             )
             .register_resource::<Climate>(
                 "Where the world is: latitude_deg, axial_tilt_deg, mean_temperature_c, \
@@ -418,7 +420,7 @@ mod tests {
             json!({"preset": "storm", "transition_s": 3600}),
         )
         .unwrap();
-        call_api(w, "weather.advance", json!({"seconds": 2100})).unwrap();
+        call_api(w, "weather.advance", json!({"seconds": 1100})).unwrap();
         let sim = w.resource::<WeatherSim>();
         assert!(sim.cell_at(DVec2::ZERO).storm < 0.01, "calm here");
         let stormy = storm_in_the_ring(sim);

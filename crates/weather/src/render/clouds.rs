@@ -104,6 +104,7 @@ struct CloudUniform {
     veil: [f32; 4],
     shadow: [f32; 4],
     far: [f32; 4],
+    front: [f32; 4],
 }
 
 #[repr(C)]
@@ -1395,6 +1396,16 @@ impl RenderFeature for CloudFeature {
                 (1.0 - fill_left) / MOON_FILL_SHARE,
             ],
             far: far_handover(world.get_resource::<FarCloudLayer>()),
+            // A storm front's squall line near enough to see: the shelf cloud under the
+            // face of its wall of towers.
+            front: if settings.shelf_cloud {
+                sim.squall_line(DVec2::new(origin.x, origin.z), settings.max_distance_m)
+                    .map_or([0.0; 4], |l| {
+                        [l.toward.x, l.toward.y, l.ahead_m, l.strength]
+                    })
+            } else {
+                [0.0; 4]
+            },
         };
         gpu.queue
             .write_buffer(&g.uniform, 0, bytemuck::bytes_of(&u));
