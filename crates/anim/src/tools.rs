@@ -38,9 +38,13 @@ use crate::build::humanoid::{
     SEED_LIP_ON_HIPS, SERVE, SKIPPING, SOWING, STOOL_HEIGHT, STOOL_SEAT, WASHING, WATCH,
     WATER_BELOW_BANK, WATER_BELOW_DECK, WINDLASS,
 };
-use crate::build::humanoid::{COIL_LOOPS, COILING, ROPE_RADIUS, WHET_BLADE, WHET_STONE};
+use crate::build::humanoid::{
+    COIL_LOOPS, COILING, LOCKPICK_LENGTH, PICK_BUTT, PICK_POINT, PICK_REACH, ROPE_RADIUS,
+    WHET_BLADE, WHET_STONE,
+};
 use crate::build::weapons::{BLADE_AXIS, BLADE_EDGE, GRIP, HANDLE_AXIS};
 use crate::busk::{BALL_RADIUS, BALLS, JUGGLE_CLOCK, ball_at};
+use crate::delve::{LOCKPICKS_IN_HAND, LOOT_IN_HAND, MINE_PICK_IN_HAND, TORCH_IN_HAND};
 use crate::grip::{GripPresets, HeldItems};
 use crate::hawk::{HOLDING_MEASURE, HOLDING_PIE, PIE_CRATE};
 use crate::hunt::{HIDE_IN_HAND, SKIN_KNIFE_IN_HAND};
@@ -176,6 +180,15 @@ pub enum Tool {
     Coil,
     /// A boat hook in both fists, its head down past the lower (left) one.
     BoatHook,
+    /// A lit torch held up in the left fist, its light with it.
+    Torch,
+    /// A miner's pick in the right fist (the left at the handle's end), its head on past the
+    /// thumb, the point out on the palm's side.
+    MinePick,
+    /// A tension wrench in the left fist and a pick in the right, along the thumbs.
+    Lockpicks,
+    /// A leather purse taken out of a chest, in the right hand.
+    Loot,
 }
 
 /// The tool a person holds for the spot it works, and its parts.
@@ -368,6 +381,9 @@ fn paper() -> StandardMaterial {
 fn linen() -> StandardMaterial {
     StandardMaterial::hex(0xeeeae0).with_roughness(0.95)
 }
+
+/// A carried torch's light (lumens).
+pub const TORCH_LUMENS: f32 = 420.0;
 
 fn iron() -> StandardMaterial {
     StandardMaterial::hex(0x3c3d40)
@@ -1112,6 +1128,200 @@ fn held_parts(tool: Tool) -> Vec<(&'static str, Shape, StandardMaterial, Vec3, Q
                 ),
             ]
         }
+        Tool::Torch => {
+            // An ash stave along the thumb, a little proud of the fist's heel; its head wrapped
+            // in pitch-soaked cloth, the flame on it (the light goes on the outer flame).
+            let a = HANDLE_AXIS.normalize();
+            vec![
+                (
+                    "hand_l",
+                    cyl(0.017, 0.55),
+                    StandardMaterial::hex(0x6b4f33).with_roughness(0.85),
+                    GRIP + a * 0.155,
+                    along(a),
+                ),
+                (
+                    "hand_l",
+                    cyl(0.031, 0.13),
+                    StandardMaterial::hex(0x2a2119).with_roughness(0.95),
+                    GRIP + a * 0.39,
+                    along(a),
+                ),
+                (
+                    "hand_l",
+                    Shape::Cone {
+                        radius: 0.022,
+                        height: 0.09,
+                        segments: 10,
+                    },
+                    StandardMaterial::hex(0xffc060).with_emissive([1.0, 0.7, 0.3], 8.0),
+                    GRIP + a * 0.49,
+                    along(a),
+                ),
+                (
+                    "hand_l",
+                    Shape::Cone {
+                        radius: 0.034,
+                        height: 0.13,
+                        segments: 12,
+                    },
+                    StandardMaterial::hex(0xff6a14).with_emissive([1.0, 0.32, 0.05], 4.0),
+                    GRIP + a * 0.53,
+                    along(a),
+                ),
+                // The flame's round foot on the wrap, last: the light goes on it.
+                (
+                    "hand_l",
+                    Shape::Sphere {
+                        radius: 0.038,
+                        segments: 12,
+                    },
+                    StandardMaterial::hex(0xff8a2a).with_emissive([1.0, 0.42, 0.1], 5.0),
+                    GRIP + a * 0.47,
+                    along(a),
+                ),
+            ]
+        }
+        Tool::MinePick => {
+            // The handle along the thumb; the iron head across it at its far end, the point
+            // out on the palm's side (the hand's -X), the flat chisel end on the back's.
+            let a = HANDLE_AXIS.normalize();
+            let length = PICK_REACH + PICK_BUTT + 0.04;
+            let head = GRIP + a * PICK_REACH;
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.018, length),
+                    StandardMaterial::hex(0x8f6d45).with_roughness(0.75),
+                    GRIP + a * (length * 0.5 - PICK_BUTT),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.05, 0.065, 0.05],
+                    },
+                    iron(),
+                    head,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [PICK_POINT + 0.1 - 0.08, 0.036, 0.032],
+                    },
+                    iron(),
+                    head + Vec3::X * (0.1 - (PICK_POINT + 0.02) * 0.5),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cone {
+                        radius: 0.017,
+                        height: 0.08,
+                        segments: 8,
+                    },
+                    iron(),
+                    head - Vec3::X * (PICK_POINT - 0.04),
+                    Quat::from_rotation_arc(Vec3::Y, Vec3::NEG_X),
+                ),
+                (
+                    "hand_r",
+                    Shape::Cuboid {
+                        size: [0.05, 0.055, 0.012],
+                    },
+                    iron(),
+                    head + Vec3::X * 0.12,
+                    along(a),
+                ),
+            ]
+        }
+        Tool::Lockpicks => {
+            // Thin steel along each thumb to the keyhole: a hooked pick with a little wooden
+            // grip in the right fist, a flat wrench in the left.
+            let a = HANDLE_AXIS.normalize();
+            let steel = || {
+                StandardMaterial::hex(0xc4c8cc)
+                    .with_metallic(1.0)
+                    .with_roughness(0.3)
+            };
+            vec![
+                (
+                    "hand_r",
+                    cyl(0.0055, 0.05),
+                    StandardMaterial::hex(0x4a3524).with_roughness(0.8),
+                    GRIP,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    cyl(0.0022, LOCKPICK_LENGTH),
+                    steel(),
+                    GRIP + a * (LOCKPICK_LENGTH * 0.5),
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    cyl(0.002, 0.014),
+                    steel(),
+                    GRIP + a * LOCKPICK_LENGTH + Vec3::Y * 0.006,
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_l",
+                    Shape::Cuboid {
+                        size: [0.006, LOCKPICK_LENGTH, 0.0018],
+                    },
+                    steel(),
+                    GRIP + a * (LOCKPICK_LENGTH * 0.5),
+                    along(a),
+                ),
+                (
+                    "hand_l",
+                    Shape::Cuboid {
+                        size: [0.006, 0.0018, 0.03],
+                    },
+                    steel(),
+                    GRIP + Vec3::Y * 0.012,
+                    along(a),
+                ),
+            ]
+        }
+        Tool::Loot => {
+            // A plump leather purse in the palm, its drawn neck and cord up past the thumb.
+            let a = HANDLE_AXIS.normalize();
+            let leather = || StandardMaterial::hex(0x6a4428).with_roughness(0.85);
+            vec![
+                (
+                    "hand_r",
+                    Shape::Sphere {
+                        radius: 0.043,
+                        segments: 12,
+                    },
+                    leather(),
+                    GRIP + Vec3::X * -0.02,
+                    Quat::IDENTITY,
+                ),
+                (
+                    "hand_r",
+                    cyl(0.014, 0.035),
+                    leather(),
+                    GRIP + Vec3::X * -0.02 + a * 0.05,
+                    along(a),
+                ),
+                (
+                    "hand_r",
+                    Shape::Torus {
+                        radius: 0.016,
+                        tube: 0.003,
+                        segments: 12,
+                    },
+                    StandardMaterial::hex(0xc9a35a).with_roughness(0.6),
+                    GRIP + Vec3::X * -0.02 + a * 0.058,
+                    along(a),
+                ),
+            ]
+        }
         Tool::Hide => {
             // The roll along the thumb, its middle HIDE_ALONG on toward the back, a few turns
             // of the hide showing as a darker skin side and a hairy outside.
@@ -1387,6 +1597,12 @@ pub(crate) fn take_up_tools(
             Some(Tool::LimeBrush)
         } else if params.get(LIME_BUCKET_IN_HAND) > 0.5 {
             Some(Tool::LimeBucket)
+        } else if params.get(LOOT_IN_HAND) > 0.5 {
+            Some(Tool::Loot)
+        } else if params.get(MINE_PICK_IN_HAND) > 0.5 {
+            Some(Tool::MinePick)
+        } else if params.get(LOCKPICKS_IN_HAND) > 0.5 {
+            Some(Tool::Lockpicks)
         } else if params.get(HOOK_IN_HAND) > 0.5 {
             Some(Tool::BoatHook)
         } else if params.get(COIL_IN_HAND) > 0.5 {
@@ -1397,6 +1613,8 @@ pub(crate) fn take_up_tools(
             Some(Tool::SkinKnife)
         } else if params.get(HIDE_IN_HAND) > 0.5 {
             Some(Tool::Hide)
+        } else if params.get(TORCH_IN_HAND) > 0.5 {
+            Some(Tool::Torch)
         } else if params.get(HAMMER) > 0.5 {
             Some(Tool::Hammer)
         } else if params.get(HOE) > 0.5 || params.get(HOE_HELD) > 0.5 {
@@ -1617,7 +1835,11 @@ pub(crate) fn take_up_tools(
                 | Tool::LimeBucket
                 | Tool::SkinKnife
                 | Tool::Hide
-                | Tool::Whet),
+                | Tool::Whet
+                | Tool::Torch
+                | Tool::MinePick
+                | Tool::Lockpicks
+                | Tool::Loot),
             ) => {
                 for (bone, shape, material, offset, rotation) in held_parts(tool) {
                     let attach = BoneAttachment::new(person, bone).with_offset(offset, rotation);
@@ -1636,6 +1858,16 @@ pub(crate) fn take_up_tools(
                             ))
                             .id(),
                     );
+                }
+                if tool == Tool::Torch
+                    && let Some(&flame) = parts.last()
+                {
+                    commands.entity(flame).insert(PointLight {
+                        color: [1.0, 0.58, 0.26],
+                        intensity_lm: TORCH_LUMENS,
+                        range: 10.0,
+                        radius: 0.05,
+                    });
                 }
                 if tool == Tool::Measure {
                     parts.push(

@@ -390,7 +390,7 @@ fn carry_hide(s: &Skeleton) -> AnimationClip {
 
 /// Down on the left knee, the right foot planted ahead and the trunk leaned over it by
 /// `lean` (0 upright on the knee, 1 right down to the ground).
-fn on_one_knee(at: f32, down: f32) -> Key {
+pub(super) fn on_one_knee(at: f32, down: f32) -> Key {
     Key {
         at,
         hips: Vec3::new(0.03 * down, 0.52 - 0.03 * down, 0.1),

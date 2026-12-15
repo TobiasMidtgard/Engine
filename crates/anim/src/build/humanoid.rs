@@ -31,6 +31,7 @@ mod busk;
 mod cast;
 mod chores;
 mod crafts;
+mod delve;
 mod evening;
 mod fields;
 mod fire;
@@ -72,6 +73,16 @@ pub use crafts::{
     CRAFT_LAYERS, DISTAFF_AT, FLESHER_WIDTH, HIDE_AT, HULL_AT, MEND, NET_AT, PACK_IN_CLIP, PLANE,
     PLANE_LENGTH, PLANK_AT, POT_AT, POT_TALL, SAW, SAW_LENGTH, SCRAPE, SET_ASIDE_CLIPS,
     SET_ASIDE_SECS, SET_DOWN_AT, SET_OUT_CLIP, SET_OUT_SECS, SPIN, THROW_POT, TWIST_ROPE, YARN_AT,
+};
+pub use delve::{
+    CARRY_TORCH, CARRYING_TORCH, CHEST_AHEAD, CHEST_DEPTH, CHEST_LID, CHEST_RIM, CHEST_WIDTH,
+    LEVER_DOWN, LEVER_DOWN_AT, LEVER_FROM, LEVER_HANDLE, LEVER_LENGTH, LEVER_PIVOT, LEVER_UP,
+    LID_LET_GO, LID_LIFT_FROM, LID_LIFTED, LID_OPEN, LOCK_AT, LOCKPICK_LENGTH, LOOT_STOWED_AT,
+    LOOT_TAKEN_AT, MINE, MINE_CLIP, MINE_HIT, MINE_SECS, MINING, OPEN_CHEST_CLIP, OPEN_CHEST_SECS,
+    PICK_BUTT, PICK_LOCK, PICK_LOCK_CLIP, PICK_LOCK_SECS, PICK_POINT, PICK_RAKES, PICK_REACH,
+    PICK_SNAP_CLIP, PICK_SNAP_SECS, PICK_SNAPPED_AT, PICKING_LOCK, PULL_LEVER_CLIP,
+    PULL_LEVER_SECS, SEAM_AHEAD, SEAM_HEIGHT, STRIKE, TORCH_CLIP, chest_hinge, chest_lid,
+    lever_angle, lever_handle,
 };
 pub use evening::{
     CALL_AT, CALL_OUT_CLIP, CALL_OUT_SECS, CARRY_STOOL, CARRYING_STOOL, STOOL_FIST, STOOL_HEIGHT,
@@ -4581,6 +4592,7 @@ pub fn clips(s: &Skeleton) -> Vec<AnimationClip> {
     .chain(hunt::clips(s))
     .chain(tend::clips(s))
     .chain(quay::clips(s))
+    .chain(delve::clips(s))
     .chain(ride::clips(s))
     .chain(wounded::clips(s))
     .collect()
@@ -4963,6 +4975,8 @@ pub fn graph_with(name: &str, motion: &Locomotion) -> AnimGraph {
     let leaning = hunt::layers(leaning);
     // Coiling a rope on the quay, over whatever the legs do.
     let leaning = quay::layers(leaning);
+    // In caves and dungeons: mining, picking a lock, a torch carried in the left hand.
+    let leaning = delve::layers(leaning);
     // On horseback: the seat over everything else.
     let leaning = ride::layers(leaning);
     let leaning = prone::graph(leaning);

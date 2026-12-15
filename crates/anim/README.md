@@ -805,6 +805,18 @@ compresses and stretches.
   long leaning push, event `fended`). We draw the coil, the line and the hook.
   `generated_shots quay <rocketbox dir>` is a harbour quay (`QUAY_OFF`, `QUAY_ONLY`,
   `QUAY_FILM`).
+- **Work in caves and dungeons (`delve.rs`, `build/humanoid/delve.rs`).** Params: `carry_torch`
+  eases `carrying_torch` (left arm only: a lit torch held up ahead, its light with it), `mine`
+  eases `mining` (a pick swung into a face `SEAM_AHEAD` ahead at `SEAM_HEIGHT`, event
+  `pick_strike` each swing), `pick_lock` eases `picking_lock` (on the left knee at a door, a
+  tension wrench and a raking pick in the keyhole at `LOCK_AT`, event `pick_rake`). Triggers:
+  `pick_snap` (the pick breaks, event `pick_snapped`), `open_chest` (kneel, lift the lid by its
+  lip, let it fall open, `chest_lid(t)` gives its angle, events `lid_up`, `loot_taken`,
+  `loot_stowed`; a purse in the hand between) and `pull_lever` (both hands on its cross handle,
+  hauled down with the knees, `lever_angle(t)`, event `lever_down`). The pick and lock picks
+  win over the torch (the game puts it in a sconce for two-handed work).
+  `generated_shots delve <rocketbox dir>` is a dungeon hall (`DELVE_OFF`, `DELVE_ONLY`,
+  `DELVE_FILM`).
 - **First person with a body.** `first_person::FirstPersonView` on the game camera puts it
   at the body's eyes after the game has turned it (the rotation stays the input's), settles
   the head's walking bob, brings the near plane in to 5 cm, hides the head, spreads the look

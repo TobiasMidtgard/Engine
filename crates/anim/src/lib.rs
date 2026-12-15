@@ -14,6 +14,7 @@ pub mod clip;
 pub mod combat;
 pub mod course;
 pub mod crafts;
+pub mod delve;
 pub mod demo;
 pub mod evening;
 pub mod events;
@@ -260,6 +261,10 @@ impl Plugin for AnimationPlugin {
                     quay::play_quay,
                     quay::ease_quay,
                 )
+                    .chain()
+                    .in_set(AnimSet::Setup),
+                // In caves and dungeons: the torch, mining, picking locks, chests and levers.
+                (delve::play_delve, delve::ease_delve)
                     .chain()
                     .in_set(AnimSet::Setup),
                 (inn::ease_inn, inn::play_brawls).in_set(AnimSet::Setup),

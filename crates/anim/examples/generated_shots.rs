@@ -119,6 +119,11 @@
 //!   it stops they step out, a hand held out to feel for rain, and go. Stills at their own
 //!   moments (`SHOWER_ONLY=a,b` for some), or with `SHOWER_FILM=1` frames at 30 fps;
 //!   `SHOWER_OFF=1` plays only what the game had (the running and the folded arms).
+//! * `delve`: a dungeon hall lit by torches: a delver walking it with a torch held up, a miner
+//!   at a seam of ore, a lever hauled down to lift an iron gate, a lock picked on one knee (a
+//!   pick snaps) and a chest opened and a purse taken out. Stills at their own moments
+//!   (`DELVE_ONLY=a,b` for some), or with `DELVE_FILM=1` frames at 30 fps; `DELVE_OFF=1` sets
+//!   no parameters and sends no triggers.
 //!
 //! Needs a GPU or a software Vulkan driver (lavapipe). Time runs in fixed 1/60 s steps.
 
@@ -564,6 +569,10 @@ fn main() {
     }
     if mode == "quay" {
         quay(&models, &out, width, height);
+        return;
+    }
+    if mode == "delve" {
+        delve(&models, &out, width, height);
         return;
     }
     std::fs::create_dir_all(&out).expect("output directory");
@@ -9096,6 +9105,681 @@ fn quay(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32
                 7 => front(fend_at, -1.0),
                 8 => fend_side,
                 9 => fend_wide,
+                _ => wide,
+            };
+            if !warmed {
+                s.shoot(&out.join(format!("{name}.png")), eye, target);
+                warmed = true;
+            }
+            s.shoot(&out.join(format!("{name}.png")), eye, target);
+        }
+    }
+}
+
+/// Work in a dungeon's long hall, lit by torches in sconces: a delver walks its length with a
+/// torch held up, a miner works a seam of ore in the left wall (chips flying at each strike), a
+/// guard hauls a lever down and the iron gate beside it rises, a thief on one knee picks the
+/// lock of a door (a pick snaps), and a fourth kneels to open a chest and takes a purse out.
+/// Stills at their own moments (`DELVE_ONLY=a,b` for some), or with `DELVE_FILM=1` frames at
+/// 30 fps; `DELVE_OFF=1` sets no parameters and sends no triggers (as before the module
+/// played them: the lid and the lever still, the torch carried by nobody).
+fn delve(models: &std::path::Path, out: &std::path::Path, width: u32, height: u32) {
+    use engine_anim::build::humanoid::{
+        CARRY_TORCH, CHEST_AHEAD, CHEST_DEPTH, CHEST_LID, CHEST_RIM, CHEST_WIDTH, LEVER_DOWN_AT,
+        LEVER_HANDLE, LEVER_PIVOT, LEVER_UP, LOCK_AT, MINE, PICK_LOCK, SEAM_AHEAD, STRIKE,
+        chest_hinge, chest_lid, lever_angle, lever_handle,
+    };
+    use engine_core::ecs::message::{MessageCursor, Messages};
+    use engine_world::animation::{AnimationEvent, AnimationTrigger};
+    std::fs::create_dir_all(out).expect("output directory");
+    let off = std::env::var("DELVE_OFF").is_ok();
+    let film = std::env::var("DELVE_FILM").is_ok();
+    let only = std::env::var("DELVE_ONLY").ok();
+    let mut s = stage(width, height);
+    // Underground: only a little grey daylight down some shaft; the torches light it.
+    {
+        let w = &mut s.app.world;
+        let mut q = w.query::<(&mut DirectionalLight, &mut Transform)>();
+        for (mut l, mut t) in q.iter_mut(w) {
+            l.illuminance = 25.0;
+            l.color = [0.6, 0.66, 0.8];
+            *t = Transform::default().looking_at(DVec3::new(0.3, -0.9, -0.3), Vec3::Y);
+        }
+    }
+    let people = merry_people(models);
+    let pi2 = std::f32::consts::FRAC_PI_2;
+    let spawn = |s: &mut Stage, i: usize, p: DVec3, yaw: f32| {
+        let (path, h) = &people[i];
+        let e = s.person(
+            p,
+            BodyRequest::human(1800 + i as u64)
+                .with_model(path.clone())
+                .with_height(*h),
+        );
+        s.app.world.get_mut::<Transform>(e).unwrap().rotation = Quat::from_rotation_y(yaw);
+        e
+    };
+    let piece = |s: &mut Stage, shape: Shape, material: StandardMaterial, t: Transform| {
+        s.app
+            .world
+            .spawn((
+                t,
+                GlobalTransform::from(t),
+                MeshRenderer::new(shape, material),
+            ))
+            .id()
+    };
+    let stone = |c: u32| StandardMaterial::hex(c).with_roughness(0.95);
+    let iron = || {
+        StandardMaterial::hex(0x2f2f31)
+            .with_metallic(0.9)
+            .with_roughness(0.55)
+    };
+    // The hall: its floor, the walls either side (x = ±3) and at its end; a side way out of
+    // the left wall behind an iron gate (z from -2.9 to -1.7, 2.2 high).
+    let (gate_a, gate_b, gate_top) = (-2.9f64, -1.7f64, 2.2f64);
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        true,
+        &[([6.0, 0.02, 14.0], DVec3::new(0.0, 0.01, -2.5), 0x47433d)],
+    );
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            ([0.5, 3.8, 6.1], DVec3::new(-3.25, 1.9, -5.95), 0x5b554c),
+            ([0.5, 3.8, 6.2], DVec3::new(-3.25, 1.9, 1.4), 0x5b554c),
+            ([0.5, 1.6, 1.2], DVec3::new(-3.25, 3.0, -2.3), 0x544e46),
+            ([0.5, 3.8, 14.0], DVec3::new(3.25, 1.9, -2.5), 0x58524a),
+            ([6.0, 3.8, 0.5], DVec3::new(0.0, 1.9, -9.25), 0x524c45),
+            // The vault over it, open only past the hall's mouth.
+            ([7.0, 0.4, 13.0], DVec3::new(0.0, 4.0, -3.0), 0x47423c),
+            // The side way's walls and floor beyond the gate.
+            ([3.0, 2.4, 0.3], DVec3::new(-5.0, 1.2, -3.05), 0x4a453f),
+            ([3.0, 2.4, 0.3], DVec3::new(-5.0, 1.2, -1.55), 0x4a453f),
+            ([3.0, 0.3, 1.5], DVec3::new(-5.0, 2.55, -2.3), 0x4a453f),
+            // Fallen stones along the walls, a pillar's stump, an old barrel.
+            ([0.5, 0.35, 0.4], DVec3::new(-2.6, 0.17, -7.6), 0x4f4a43),
+            ([0.35, 0.25, 0.3], DVec3::new(-2.75, 0.12, -6.9), 0x56504a),
+            ([0.6, 0.5, 0.6], DVec3::new(2.6, 0.25, -7.8), 0x5a544c),
+            ([0.3, 0.2, 0.35], DVec3::new(2.7, 0.1, 1.9), 0x4f4a43),
+        ],
+    );
+    // The seam: rusty and green lumps of ore in the rock round where the pick will bite, and
+    // spoil heaped at its foot.
+    let mine_at = DVec3::new(-3.0, 0.0, -5.2);
+    let miner_k = people[3].1 as f64 / 1.8;
+    let miner_p = mine_at + DVec3::X * (SEAM_AHEAD as f64 * miner_k);
+    let face = DVec3::new(
+        -3.0,
+        STRIKE.y as f64 * miner_k,
+        miner_p.z - STRIKE.x as f64 * miner_k,
+    );
+    for (k, (dy, dz, sz, c)) in [
+        (0.0, 0.0, 0.16, 0x8a4f2a),
+        (0.18, -0.22, 0.12, 0x6f7a4a),
+        (-0.15, 0.25, 0.14, 0x93592e),
+        (0.3, 0.2, 0.1, 0x7c5232),
+        (-0.28, -0.18, 0.13, 0x5f6e44),
+        (0.08, 0.42, 0.09, 0x8a4f2a),
+        (-0.05, -0.45, 0.11, 0x93592e),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        piece(
+            &mut s,
+            Shape::Cuboid {
+                size: [0.05, sz, sz * 1.3],
+            },
+            StandardMaterial::hex(c)
+                .with_roughness(0.7)
+                .with_metallic(0.2),
+            Transform::from_translation(face + DVec3::new(0.0, dy, dz))
+                .with_rotation(Quat::from_rotation_x(0.4 * k as f32)),
+        );
+    }
+    for (dx, dz, sz) in [(0.25, 0.1, 0.18), (0.4, -0.25, 0.14), (0.18, -0.4, 0.12)] {
+        piece(
+            &mut s,
+            Shape::Sphere {
+                radius: sz,
+                segments: 8,
+            },
+            stone(0x4c4741),
+            Transform::from_translation(DVec3::new(-3.0 + dx, 0.02, face.z + dz))
+                .with_scale(Vec3::new(1.0, 0.45, 1.0)),
+        );
+    }
+    let miner = spawn(&mut s, 3, miner_p, pi2);
+    // The lever on the left wall short of the gate, the gate's bars across the side way.
+    let lever_k = people[1].1 as f64 / 1.8;
+    let lever_p = DVec3::new(-3.0 + 0.76 * lever_k, 0.0, -0.9);
+    let face_left = Quat::from_rotation_y(pi2);
+    let local = |p: DVec3, rot: Quat, k: f64, v: Vec3| p + (rot * v).as_dvec3() * k;
+    let pivot = local(lever_p, face_left, lever_k, LEVER_PIVOT);
+    piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [0.05, 0.3, 0.16],
+        },
+        iron(),
+        Transform::from_translation(DVec3::new(-2.975, pivot.y, pivot.z)),
+    );
+    let lever_shaft = piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.022,
+            height: 1.0,
+            segments: 10,
+        },
+        iron(),
+        Transform::default(),
+    );
+    let lever_bar = piece(
+        &mut s,
+        Shape::Cylinder {
+            radius: 0.02,
+            height: LEVER_HANDLE * lever_k as f32,
+            segments: 10,
+        },
+        StandardMaterial::hex(0x5b4128).with_roughness(0.8),
+        Transform::default(),
+    );
+    let set_lever = |s: &mut Stage, a: f32| {
+        let h = local(lever_p, face_left, lever_k, lever_handle(a));
+        let d = h - pivot;
+        let len = d.length();
+        let t = Transform::from_translation((pivot + h) * 0.5)
+            .with_rotation(Quat::from_rotation_arc(Vec3::Y, (d / len).as_vec3()))
+            .with_scale(Vec3::new(1.0, len as f32, 1.0));
+        s.app
+            .world
+            .entity_mut(lever_shaft)
+            .insert((t, GlobalTransform::from(t)));
+        let t =
+            Transform::from_translation(h).with_rotation(Quat::from_rotation_arc(Vec3::Y, Vec3::Z));
+        s.app
+            .world
+            .entity_mut(lever_bar)
+            .insert((t, GlobalTransform::from(t)));
+    };
+    set_lever(&mut s, LEVER_UP);
+    let mut bars = vec![];
+    for k in 0..7 {
+        let z = gate_a + 0.1 + k as f64 * (gate_b - gate_a - 0.2) / 6.0;
+        let at = DVec3::new(-3.1, gate_top * 0.5, z);
+        bars.push((
+            piece(
+                &mut s,
+                Shape::Cylinder {
+                    radius: 0.02,
+                    height: gate_top as f32,
+                    segments: 8,
+                },
+                iron(),
+                Transform::from_translation(at),
+            ),
+            at,
+        ));
+    }
+    for y in [0.35, 1.2, 2.0] {
+        let at = DVec3::new(-3.1, y, (gate_a + gate_b) * 0.5);
+        bars.push((
+            piece(
+                &mut s,
+                Shape::Cuboid {
+                    size: [0.03, 0.05, (gate_b - gate_a) as f32 - 0.1],
+                },
+                iron(),
+                Transform::from_translation(at),
+            ),
+            at,
+        ));
+    }
+    let puller = spawn(&mut s, 1, lever_p, pi2);
+    // The door in the right wall, its lock; the thief kneeling at it.
+    let lock_k = people[2].1 as f64 / 1.8;
+    let face_right = Quat::from_rotation_y(-pi2);
+    let picker_p = DVec3::new(2.97 + LOCK_AT.z as f64 * lock_k, 0.0, -4.4);
+    let keyhole = local(picker_p, face_right, lock_k, LOCK_AT);
+    boxes(
+        &mut s,
+        DVec3::ZERO,
+        0.0,
+        false,
+        &[
+            (
+                [0.08, 2.05, 1.0],
+                DVec3::new(2.99, 1.025, picker_p.z - 0.38),
+                0x4a3424,
+            ),
+            (
+                [0.1, 0.1, 1.16],
+                DVec3::new(2.98, 2.1, picker_p.z - 0.38),
+                0x3a2a1e,
+            ),
+            (
+                [0.02, 0.06, 0.9],
+                DVec3::new(2.945, 1.6, picker_p.z - 0.38),
+                0x2a2a2c,
+            ),
+            (
+                [0.02, 0.06, 0.9],
+                DVec3::new(2.945, 0.45, picker_p.z - 0.38),
+                0x2a2a2c,
+            ),
+            (
+                [0.02, 0.2, 0.12],
+                DVec3::new(2.94, keyhole.y, keyhole.z),
+                0x3a3936,
+            ),
+            (
+                [0.01, 0.035, 0.012],
+                DVec3::new(2.93, keyhole.y, keyhole.z),
+                0x0a0a0a,
+            ),
+        ],
+    );
+    let picker = spawn(&mut s, 2, picker_p, -pi2);
+    // The chest against the right wall nearer the hall's mouth, its lid hinged at the back.
+    let chest_k = people[5].1 as f64 / 1.8;
+    let opener_p = DVec3::new(
+        2.98 - (CHEST_DEPTH * 0.5 + CHEST_AHEAD) as f64 * chest_k,
+        0.0,
+        -0.3,
+    );
+    let ck = chest_k as f32;
+    let chest_mid = local(
+        opener_p,
+        face_right,
+        chest_k,
+        Vec3::new(0.0, CHEST_RIM * 0.5, -CHEST_AHEAD),
+    );
+    let wood = || StandardMaterial::hex(0x6a4a2c).with_roughness(0.8);
+    piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [CHEST_WIDTH * ck, CHEST_RIM * ck, CHEST_DEPTH * ck],
+        },
+        wood(),
+        Transform::from_translation(chest_mid).with_rotation(face_right),
+    );
+    for x in [-0.25f32, 0.25] {
+        piece(
+            &mut s,
+            Shape::Cuboid {
+                size: [0.04 * ck, CHEST_RIM * ck + 0.01, CHEST_DEPTH * ck + 0.01],
+            },
+            iron(),
+            Transform::from_translation(local(
+                opener_p,
+                face_right,
+                chest_k,
+                Vec3::new(x, CHEST_RIM * 0.5, -CHEST_AHEAD),
+            ))
+            .with_rotation(face_right),
+        );
+    }
+    // Gold in it, under the purse.
+    piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [CHEST_WIDTH * ck - 0.1, 0.03, CHEST_DEPTH * ck - 0.1],
+        },
+        StandardMaterial::hex(0xc9a046)
+            .with_metallic(1.0)
+            .with_roughness(0.35),
+        Transform::from_translation(local(
+            opener_p,
+            face_right,
+            chest_k,
+            Vec3::new(0.0, CHEST_RIM - 0.12, -CHEST_AHEAD),
+        ))
+        .with_rotation(face_right),
+    );
+    let lid = piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [CHEST_WIDTH * ck, CHEST_LID * ck, CHEST_DEPTH * ck],
+        },
+        wood(),
+        Transform::default(),
+    );
+    let lid_band = piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [CHEST_WIDTH * ck + 0.01, CHEST_LID * ck * 0.5, 0.03],
+        },
+        iron(),
+        Transform::default(),
+    );
+    let set_lid = |s: &mut Stage, deg: f32| {
+        let turn = Quat::from_rotation_x(-deg.to_radians());
+        let h = chest_hinge();
+        let mid = h + turn * Vec3::new(0.0, CHEST_LID * 0.5, CHEST_DEPTH * 0.5);
+        let front = h + turn * Vec3::new(0.0, CHEST_LID * 0.5, CHEST_DEPTH);
+        let rot = face_right * turn;
+        for (e, at) in [(lid, mid), (lid_band, front)] {
+            let t = Transform::from_translation(local(opener_p, face_right, chest_k, at))
+                .with_rotation(rot);
+            s.app
+                .world
+                .entity_mut(e)
+                .insert((t, GlobalTransform::from(t)));
+        }
+    };
+    set_lid(&mut s, 0.0);
+    let opener = spawn(&mut s, 5, opener_p, -pi2);
+    // Torches in sconces down the walls, and one at the end.
+    for (at, out) in [
+        (DVec3::new(-2.95, 2.05, -3.6), 1.0),
+        (DVec3::new(-2.95, 2.05, 0.9), 1.0),
+        (DVec3::new(2.95, 2.05, -2.4), -1.0),
+        (DVec3::new(2.95, 2.05, 1.2), -1.0),
+        (DVec3::new(-2.95, 2.05, -0.1), 1.0),
+        (DVec3::new(2.95, 2.05, -6.6), -1.0),
+        (DVec3::new(0.0, 2.05, -8.95), 0.0),
+    ] {
+        let tilt = if out == 0.0 {
+            Quat::from_rotation_x(0.35)
+        } else {
+            Quat::from_rotation_z(-0.35 * out as f32)
+        };
+        let o = if out == 0.0 {
+            DVec3::new(0.0, 0.0, 0.1)
+        } else {
+            DVec3::new(0.1 * out, 0.0, 0.0)
+        };
+        piece(
+            &mut s,
+            Shape::Cuboid {
+                size: [0.08, 0.14, 0.08],
+            },
+            iron(),
+            Transform::from_translation(at - DVec3::Y * 0.12),
+        );
+        piece(
+            &mut s,
+            Shape::Cylinder {
+                radius: 0.02,
+                height: 0.5,
+                segments: 8,
+            },
+            StandardMaterial::hex(0x5a4128).with_roughness(0.85),
+            Transform::from_translation(at + o * 0.5).with_rotation(tilt),
+        );
+        let flame = at + o + (tilt * Vec3::Y).as_dvec3() * 0.3;
+        piece(
+            &mut s,
+            Shape::Cone {
+                radius: 0.045,
+                height: 0.16,
+                segments: 10,
+            },
+            StandardMaterial::hex(0xff7a1e).with_emissive([1.0, 0.38, 0.08], 8.0),
+            Transform::from_translation(flame),
+        );
+        let t = Transform::from_translation(flame + DVec3::Y * 0.1);
+        s.app.world.spawn((
+            t,
+            GlobalTransform::from(t),
+            PointLight {
+                color: [1.0, 0.56, 0.24],
+                intensity_lm: 900.0,
+                range: 11.0,
+                radius: 0.05,
+            },
+        ));
+    }
+    // Light down the side way beyond the gate, so its bars stand against it.
+    let t = Transform::from_xyz(-5.6, 1.6, -2.3);
+    s.app.world.spawn((
+        t,
+        GlobalTransform::from(t),
+        PointLight {
+            color: [1.0, 0.6, 0.3],
+            intensity_lm: 500.0,
+            range: 6.0,
+            radius: 0.05,
+        },
+    ));
+    // The chest's lock plate and hasp on its front.
+    piece(
+        &mut s,
+        Shape::Cuboid {
+            size: [0.1 * ck, 0.12 * ck, 0.015],
+        },
+        iron(),
+        Transform::from_translation(local(
+            opener_p,
+            face_right,
+            chest_k,
+            Vec3::new(
+                0.0,
+                CHEST_RIM - 0.08,
+                -CHEST_AHEAD + CHEST_DEPTH * 0.5 + 0.008,
+            ),
+        ))
+        .with_rotation(face_right),
+    );
+    // The delver with the torch, walking the hall's length toward its mouth.
+    let walk = (-7.6f64, 2.6f64, 0.6f64, 1.05f64);
+    let walker_at = |t: f64| {
+        DVec3::new(
+            -0.25,
+            0.0,
+            (walk.0 + (t - walk.2).max(0.0) * walk.3).min(walk.1),
+        )
+    };
+    let walker = spawn(&mut s, 0, walker_at(0.0), std::f32::consts::PI);
+    s.ready();
+    s.once = true;
+    let trigger = |s: &mut Stage, e: Entity, name: &str| {
+        s.app.world.write_message(AnimationTrigger {
+            entity: e,
+            name: name.into(),
+        });
+    };
+    let set = |s: &mut Stage, e: Entity, name: &str, v: f32| {
+        s.app
+            .world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    let pull = 2.0;
+    let chest = 3.0;
+    let snap = 6.2;
+    let last = 11.0;
+    // The gate rises after the lever is down, over 1.8 s.
+    let gate_lift = |t: f64| -> f64 {
+        let u = ((t - pull - LEVER_DOWN_AT as f64 - 0.2) / 1.8).clamp(0.0, 1.0);
+        2.0 * u * u * (3.0 - 2.0 * u)
+    };
+    let mut cursor = MessageCursor::<AnimationEvent>::default();
+    let mut chips: Vec<(Entity, DVec3, DVec3)> = vec![];
+    let mut strikes = 0usize;
+    // Cameras (eye, target).
+    let miner_side = (
+        miner_p + DVec3::new(1.0, 1.45, 2.9),
+        miner_p + DVec3::new(-0.55, 1.05, 0.0),
+    );
+    let miner_close = (
+        miner_p + DVec3::new(0.2, 1.7, 1.7),
+        DVec3::new(-2.9, 1.15, miner_p.z),
+    );
+    let lever_side = (
+        lever_p + DVec3::new(0.1, 1.45, 2.7),
+        lever_p + DVec3::new(-0.45, 1.0, -0.2),
+    );
+    let gate_view = (
+        lever_p + DVec3::new(2.6, 1.8, 1.6),
+        DVec3::new(-3.0, 1.1, (gate_a + gate_b) * 0.5),
+    );
+    let lock_side = (
+        picker_p + DVec3::new(-0.7, 1.3, 2.0),
+        picker_p + DVec3::new(0.35, 0.8, -0.1),
+    );
+    let lock_close = (
+        picker_p + DVec3::new(-0.05, 1.22, 0.75),
+        keyhole + DVec3::new(-0.15, -0.05, -0.05),
+    );
+    let chest_side = (
+        opener_p + DVec3::new(-0.6, 1.55, 2.2),
+        opener_p + DVec3::new(0.55, 0.55, -0.1),
+    );
+    let wide = (DVec3::new(0.6, 3.1, 6.8), DVec3::new(-0.2, 0.9, -4.0));
+    // (name, time, view: 0 walker, 1 miner side, 2 miner close, 3 lever, 4 lock side,
+    // 5 lock close, 6 chest, 7 wide)
+    let stills: Vec<(&str, f64, u8)> = vec![
+        ("torch_far", 2.6, 0),
+        ("torch_near", 6.8, 0),
+        ("mine_a", 2.0, 1),
+        ("mine_b", 2.3, 1),
+        ("mine_c", 2.6, 1),
+        ("mine_d", 2.9, 1),
+        ("mine_e", 3.2, 1),
+        ("mine_close", 4.5, 2),
+        ("lever_reach", pull + 0.6, 3),
+        ("lever_haul", pull + 1.1, 3),
+        ("lever_down", pull + LEVER_DOWN_AT as f64 + 0.1, 3),
+        ("gate_shut", pull + 0.2, 8),
+        ("gate_up", pull + 4.2, 8),
+        ("lock_a", 2.2, 4),
+        ("lock_b", 3.4, 5),
+        ("lock_c", 3.8, 5),
+        ("snap", snap + 0.4, 4),
+        ("snap_look", snap + 1.15, 5),
+        ("chest_lip", chest + 0.85, 6),
+        ("chest_lift", chest + 1.35, 6),
+        ("chest_open", chest + 2.0, 6),
+        ("chest_take", chest + 2.5, 6),
+        ("chest_look", chest + 3.0, 6),
+        ("hall", 5.0, 7),
+    ];
+    let mut warmed = false;
+    let frames = (last / STEP).round() as usize;
+    for f in 0..=frames {
+        let t = f as f64 * STEP;
+        let now = |at: f64| f == (at / STEP).round() as usize;
+        {
+            let p = walker_at(t);
+            s.app
+                .world
+                .get_mut::<Transform>(walker)
+                .unwrap()
+                .translation = p;
+        }
+        if !off {
+            if now(0.3) {
+                set(&mut s, walker, CARRY_TORCH, 1.0);
+                set(&mut s, miner, MINE, 1.0);
+                set(&mut s, picker, PICK_LOCK, 1.0);
+            }
+            if now(pull) {
+                trigger(&mut s, puller, "pull_lever");
+            }
+            if now(chest) {
+                trigger(&mut s, opener, "open_chest");
+            }
+            if now(snap) {
+                trigger(&mut s, picker, "pick_snap");
+            }
+            if t >= pull {
+                set_lever(&mut s, lever_angle((t - pull) as f32));
+                let up = gate_lift(t);
+                for &(e, at) in &bars {
+                    s.app.world.get_mut::<Transform>(e).unwrap().translation = at + DVec3::Y * up;
+                }
+            }
+            if t >= chest {
+                set_lid(&mut s, chest_lid((t - chest) as f32));
+            }
+        }
+        s.app.update();
+        // Chips of rock off the face at each strike, flying out and falling.
+        let struck: Vec<Entity> = {
+            let msgs = s.app.world.resource::<Messages<AnimationEvent>>();
+            cursor
+                .read(msgs)
+                .filter(|e| e.name == "pick_strike")
+                .map(|e| e.entity)
+                .collect()
+        };
+        for e in struck {
+            if e != miner {
+                continue;
+            }
+            strikes += 1;
+            for k in 0..6 {
+                let a = (k as f64 * 1.7 + strikes as f64 * 0.9).sin();
+                let b = (k as f64 * 2.3 + strikes as f64 * 1.3).cos();
+                let v = DVec3::new(1.2 + 0.6 * b.abs(), 1.0 + 0.8 * a.abs(), 0.9 * a);
+                let size = 0.025 + 0.012 * (k % 3) as f32;
+                let at = face + DVec3::new(0.05, 0.0, 0.03 * b);
+                let c = piece(
+                    &mut s,
+                    Shape::Cuboid {
+                        size: [size, size * 0.8, size * 1.1],
+                    },
+                    stone(if k % 3 == 0 { 0x8a4f2a } else { 0x5e5850 }),
+                    Transform::from_translation(at),
+                );
+                chips.push((c, at, v));
+            }
+        }
+        for (e, p, v) in chips.iter_mut() {
+            if p.y <= 0.02 {
+                continue;
+            }
+            v.y -= 9.81 * STEP;
+            *p += *v * STEP;
+            p.y = p.y.max(0.02);
+            let tr = &mut *s.app.world.get_mut::<Transform>(*e).unwrap();
+            tr.translation = *p;
+            tr.rotation = Quat::from_rotation_x((p.x * 9.0) as f32)
+                * Quat::from_rotation_z((p.z * 7.0) as f32);
+        }
+        if film {
+            if f % 2 == 0 {
+                s.shoot(
+                    &out.join(format!("delve_{:03}.png", f / 2)),
+                    DVec3::new(0.9, 3.4, 7.2),
+                    DVec3::new(-0.1, 0.8, -3.6),
+                );
+            }
+            continue;
+        }
+        for &(name, at, view) in &stills {
+            if !now(at) {
+                continue;
+            }
+            if only
+                .as_deref()
+                .is_some_and(|o| !o.split(',').any(|n| n == name))
+            {
+                continue;
+            }
+            let (eye, target) = match view {
+                0 => {
+                    let p = walker_at(t);
+                    (
+                        p + DVec3::new(0.9, 1.65, 3.0),
+                        p + DVec3::new(0.0, 1.25, 0.0),
+                    )
+                }
+                1 => miner_side,
+                2 => miner_close,
+                3 => lever_side,
+                4 => lock_side,
+                5 => lock_close,
+                6 => chest_side,
+                8 => gate_view,
                 _ => wide,
             };
             if !warmed {
