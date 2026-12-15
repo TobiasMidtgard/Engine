@@ -37,13 +37,21 @@ pub const MOST_A_BLOW_TEACHES: f32 = 60.0;
 /// Damage takes health from bodies whose health this module keeps, and teaches: the
 /// attacker's weapon skill (a blow's base experience is the damage it did), the defender's
 /// armour skill (half the damage taken while wearing armour).
+/// What a hit reads and changes on the body it lands on.
+type HitBody = (
+    &'static mut Vitals,
+    Option<&'static CharacterStats>,
+    Has<Defeats>,
+    Option<&'static crate::titles::TitleGuard>,
+);
+
 #[allow(clippy::too_many_arguments)]
 pub fn take_damage(
     mut hits: MessageReader<DamageEvent>,
     mut died: MessageWriter<Died>,
     mut went_down: MessageWriter<WentDown>,
     mut uses: MessageWriter<SkillUse>,
-    mut bodies: Query<(&mut Vitals, Option<&CharacterStats>, Has<Defeats>)>,
+    mut bodies: Query<HitBody>,
     attackers: Query<&Belongings, With<Skills>>,
     learners: Query<(), With<Skills>>,
     names: Query<&Name>,
@@ -63,7 +71,7 @@ pub fn take_damage(
         if let Some(src) = hit.source
             && src != hit.target
             && hit.kind != DamageKind::Bleed
-            && bodies.get(hit.target).is_ok_and(|(v, _, _)| v.owns_health)
+            && bodies.get(hit.target).is_ok_and(|(v, ..)| v.owns_health)
             && let Ok(mut f) = foes.get_mut(src)
         {
             amount = f.rescale(amount, tier);
@@ -71,7 +79,13 @@ pub fn take_damage(
         // What the blow could teach: no more than a heavy blow's worth, and no more than the
         // health it took (a story's "killed outright" is a blow past all health).
         let mut teaches = amount.min(MOST_A_BLOW_TEACHES);
-        if let Ok((mut v, stats, goes_down)) = bodies.get_mut(hit.target) {
+        if let Ok((mut v, stats, goes_down, guard)) = bodies.get_mut(hit.target) {
+            // Titles worn (Army of One surrounded, Shield of the Weak's ward) take some off.
+            if let Some(g) = guard
+                && physical(hit.kind)
+            {
+                amount *= g.taken.clamp(0.0, 1.0);
+            }
             if let Some(s) = stats {
                 amount *= match hit.kind {
                     DamageKind::Fire => 1.0 - s.resist_fire,

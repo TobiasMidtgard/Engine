@@ -153,7 +153,13 @@ pub fn track(
     time: Res<Time>,
     mut story: MessageReader<StoryEvent>,
     mut bodies: Query<
-        (Entity, &Belongings, Option<&Skills>, Option<&mut Disguised>),
+        (
+            Entity,
+            &Belongings,
+            Option<&Skills>,
+            Option<&mut Disguised>,
+            Option<&crate::titles::Titles>,
+        ),
         With<Interactor>,
     >,
     mut events: ResMut<RpgEvents>,
@@ -170,7 +176,7 @@ pub fn track(
         })
         .cloned()
         .collect();
-    for (e, bag, skills, on) in &mut bodies {
+    for (e, bag, skills, on, titles) in &mut bodies {
         let now = worn(bag, &records);
         let same = match (&now, &on) {
             (Some((item, ..)), Some(d)) => *item == d.item,
@@ -188,6 +194,8 @@ pub fn track(
             match now {
                 Some((item, def, made, condition, hood_over)) => {
                     let q = quality(def, made, condition, skills, bag.count(KIT) > 0, hood_over);
+                    // Ten Faces (a title): a disguise holds up better.
+                    let q = (q + titles.map_or(0.0, |t| t.bonus("disguise_hold"))).min(1.0);
                     events.0.push(RpgEvent::Disguised {
                         who: e,
                         item: item.clone(),

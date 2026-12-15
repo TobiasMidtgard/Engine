@@ -2881,6 +2881,38 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: None,
         },
+        Step {
+            name: "173_title_revealed",
+            // Eleven in the morning by the smithy: the hundredth pocket picked unfelt, and the
+            // world has a name for the player. Garr, at his door, says so.
+            enter: |w| {
+                close_menus(w);
+                to_hour(w, 11.0);
+                at_lane(w, [22.8, -7.2], [-1.0, -0.87], 3.2, -0.12);
+                // A tour without the villagers still brings the smith.
+                call(w, "rpg.spawn_person", json!({"person": "garr"}));
+                call(w, "rpg.title_deed", json!({"deed": "pockets", "n": 99}));
+                do_soon(w, 8, |w| {
+                    call(w, "rpg.title_deed", json!({"deed": "pockets", "n": 1}));
+                });
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "174_titles_screen",
+            // The titles screen (Y): Light Fingers worn, Army of One and Ten Faces earned too
+            // (a slot each for two), the rest dim with how they are earned and how far along.
+            enter: |w| {
+                call(w, "rpg.grant_title", json!({"id": "army_of_one"}));
+                call(w, "rpg.grant_title", json!({"id": "ten_faces"}));
+                call(w, "rpg.title_deed", json!({"deed": "protected", "n": 37}));
+                do_soon(w, 2, crate::titles::quiet);
+                screen_soon(w, 4, crate::titles::SCREEN);
+            },
+            frames: 20,
+            check: None,
+        },
     ]
 }
 

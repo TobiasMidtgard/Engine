@@ -65,6 +65,7 @@ pub mod skills;
 pub mod stats;
 pub mod survival;
 pub mod thievery;
+pub mod titles;
 pub mod travel;
 pub mod world;
 
@@ -1139,6 +1140,7 @@ impl Plugin for RpgPlugin {
         party::register(app);
         travel::register(app);
         horses::register(app);
+        titles::register(app);
         homes::register(app);
         foes::register(app);
         survival::register(app);

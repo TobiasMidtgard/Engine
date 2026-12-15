@@ -671,9 +671,13 @@ pub struct InPocket {
 pub const PURSE_KG: f32 = 0.15;
 
 /// What `victim` carries, and `who`'s chance at each in this moment. The purse first.
-pub fn pockets(world: &World, who: Entity, victim: Entity, m: Moment) -> Vec<InPocket> {
+pub fn pockets(world: &World, who: Entity, victim: Entity, mut m: Moment) -> Vec<InPocket> {
     let records = world.resource::<RpgRecords>();
     let skills = world.get::<Skills>(who);
+    // Light Fingers (a title): a mark notices a hand in their pocket less.
+    if let Some(t) = world.get::<crate::titles::Titles>(who) {
+        m.aware *= t.scale("mark_aware_scale");
+    }
     let Some(bag) = world.get::<Belongings>(victim) else {
         return Vec::new();
     };
@@ -821,6 +825,10 @@ pub fn pickpocket(
         }))
         .collect(),
     );
+    // A pocket picked unfelt counts toward Light Fingers (not one taken back from a robber).
+    if !yours {
+        crate::titles::count(world, who, "pockets", 1.0);
+    }
     teach(
         world,
         who,

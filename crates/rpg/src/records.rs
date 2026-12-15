@@ -26,7 +26,7 @@ use crate::origins::{KeepsakeDef, OriginDef};
 use crate::reputation::{FactionDef, OutlookDef};
 use crate::skills::SkillDef;
 
-const BASE_FILES: [(&str, &str); 19] = [
+const BASE_FILES: [(&str, &str); 20] = [
     (
         "records/rpg/skills.json",
         include_str!("../../../assets/records/rpg/skills.json"),
@@ -103,10 +103,14 @@ const BASE_FILES: [(&str, &str); 19] = [
         "records/rpg/horses.json",
         include_str!("../../../assets/records/rpg/horses.json"),
     ),
+    (
+        "records/rpg/titles.json",
+        include_str!("../../../assets/records/rpg/titles.json"),
+    ),
 ];
 
 /// The record kinds this module reads.
-pub const KINDS: [&str; 20] = [
+pub const KINDS: [&str; 21] = [
     "item",
     "skill",
     "recipe",
@@ -127,6 +131,7 @@ pub const KINDS: [&str; 20] = [
     "fish",
     "dice_player",
     "horse",
+    "title",
 ];
 
 /// The RPG's records, typed. A resource; not saved (it is data, rebuilt from the records).
@@ -167,6 +172,7 @@ pub struct RpgRecords {
     pub dice_players: BTreeMap<String, crate::dice::DicePlayer>,
     /// Horses: to buy at stables, or lent; their gaits, wind and saddlebags.
     pub horses: BTreeMap<String, crate::horses::HorseDef>,
+    pub titles: BTreeMap<String, crate::titles::TitleDef>,
     /// Skill ids in the wiki's order (combat, body, stealth, social, craft, piloting, magic).
     pub skill_order: Vec<String>,
     /// Records that didn't fit their kind, and references that point nowhere.
@@ -212,6 +218,7 @@ impl RpgRecords {
         r.fish = typed(records, "fish", &mut r.problems);
         r.dice_players = typed(records, "dice_player", &mut r.problems);
         r.horses = typed(records, "horse", &mut r.problems);
+        r.titles = typed(records, "title", &mut r.problems);
         // A dungeon with its own levels and no zone record makes its zone (named by its id).
         for d in r.dungeons.values_mut() {
             if d.zone.is_empty() {
@@ -465,6 +472,7 @@ impl RpgRecords {
         out.extend(crate::fishing::check(self));
         out.extend(crate::dice::check(self));
         out.extend(crate::horses::check(self));
+        out.extend(crate::titles::check(self));
         for u in self.home_upgrades.values() {
             if let Some(i) = &u.gives
                 && !self.items.contains_key(i)

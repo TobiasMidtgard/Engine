@@ -72,6 +72,7 @@ mod stage;
 mod standing;
 mod tavern;
 mod thief;
+mod titles;
 mod tour;
 mod towns;
 mod travel;
@@ -323,6 +324,7 @@ fn main() {
     fishing::register(&mut app);
     dice::register(&mut app);
     riding::register(&mut app);
+    titles::register(&mut app);
     view::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);
