@@ -3,6 +3,9 @@
 //!
 //! * **Sweeping** (param `sweep` held): the broom's stiff twigs pushed over the stones, a
 //!   stroke every [`STROKE_S`] or so, now and then a bit of grit flicked into the street.
+//!   In lying snow ([`SNOW_SWEPT_M`] where the broom's head is: a front cleared after a fall)
+//!   the snow is shoved along with a soft packing hiss and crunch, a broomful now and then
+//!   tossed aside to land in a puff.
 //! * **Shaking the cloth** (trigger `shake_cloth`): the cloth snapped out twice at the door.
 //! * **Splitting firewood** (trigger `chop` from one holding the `axe`): the axe biting, the
 //!   log cracking apart, the halves knocking down off the block. It carries down the street.
@@ -44,6 +47,8 @@ pub const CHOP_M: f32 = 70.0;
 pub const BODY_M: f32 = 16.0;
 /// About this long from one broom stroke to the next, s.
 pub const STROKE_S: f32 = 0.75;
+/// Snow lying at least this deep where the broom's head is (0.7 m ahead) is snow swept (m).
+pub const SNOW_SWEPT_M: f32 = 0.015;
 
 /// Recorded takes: `broom_sweep`, `cloth_shake`, `wood_split`, `log_clunk`.
 pub fn takes() -> &'static [TakeFile] {
@@ -66,6 +71,8 @@ pub fn takes() -> &'static [TakeFile] {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Chore {
     Sweep,
+    /// The broom pushing lying snow off the way (snow at the feet).
+    SweepSnow,
     Shake,
     Chop,
     Gather,
@@ -90,6 +97,7 @@ impl Chore {
     fn cue(self) -> &'static str {
         match self {
             Chore::Sweep => "chores.sweep",
+            Chore::SweepSnow => "chores.sweep_snow",
             Chore::Shake => "chores.shake",
             Chore::Chop => "chores.chop",
             Chore::Gather => "chores.gather",
@@ -101,7 +109,7 @@ impl Chore {
     /// Its gain, dB: an axe on a block is the loudest thing in a quiet street.
     fn gain_db(self) -> f32 {
         match self {
-            Chore::Sweep => 5.0,
+            Chore::Sweep | Chore::SweepSnow => 5.0,
             Chore::Shake | Chore::Gather | Chore::Chop => 3.0,
             Chore::ShakeOff | Chore::Stumble => 1.0,
         }
@@ -109,7 +117,7 @@ impl Chore {
 
     fn reach(self) -> f32 {
         match self {
-            Chore::Sweep => SWEEP_M,
+            Chore::Sweep | Chore::SweepSnow => SWEEP_M,
             Chore::Shake => SHAKE_M,
             Chore::Chop => CHOP_M,
             Chore::Gather => SHAKE_M,
@@ -174,6 +182,31 @@ pub(crate) fn chore_sound(
                 }
             }
             0.7
+        }
+        Chore::SweepSnow => {
+            // The twigs shoving the snow along: a soft packing hiss sliding down in pitch,
+            // the snow crunching under it, and a broomful tossed aside to land in a puff.
+            let s = f.burst(
+                0.0,
+                rng.range(0.3, 0.45),
+                Biquad::bandpass(fs, 1_600.0, 0.7),
+                0.06,
+                0.12,
+            );
+            s.grains = 0.85;
+            s.glide = Some((2_000.0, 1_100.0, 0.7));
+            crate::snowday::crunch(&mut f, &mut rec, &mut rng, 0.05, 0.006, 0.35);
+            if rng.chance(0.4) {
+                let p = f.burst(0.5, 0.2, Biquad::lowpass(fs, 2_000.0, 0.7), 0.04, 0.01);
+                p.grains = 0.9;
+                f.strike(
+                    0.5,
+                    0.006,
+                    0.04,
+                    modes(fs, rng.range(90.0, 130.0), &[(1.0, 0.04, 1.0)]),
+                );
+            }
+            0.8
         }
         Chore::Shake => {
             // Gathered up and snapped out, twice.
@@ -307,6 +340,7 @@ pub(crate) fn chore_sounds(
     time: Res<Time>,
     mut triggers: MessageReader<AnimationTrigger>,
     bodies: Query<(Entity, &AnimationParams, &GlobalTransform)>,
+    surface: Option<Res<engine_world::SurfaceLayers>>,
     mut state: ResMut<ChoreSounds>,
     mut recordings: ResMut<Recordings>,
     mut cues: MessageWriter<AudioCue>,
@@ -342,7 +376,22 @@ pub(crate) fn chore_sounds(
             st.played += 1;
             let jitter = Noise::new(e.to_bits() ^ st.played).range(0.8, 1.25);
             *next = now + f64::from(STROKE_S * jitter);
-            moments.push((e, Chore::Sweep, at.translation()));
+            let p = at.translation();
+            let mut ahead = at.forward().as_dvec3();
+            ahead.y = 0.0;
+            let head = p + ahead.normalize_or_zero() * 0.7;
+            let snowy = surface
+                .as_ref()
+                .is_some_and(|s| s.sample(head).snow_m >= SNOW_SWEPT_M);
+            moments.push((
+                e,
+                if snowy {
+                    Chore::SweepSnow
+                } else {
+                    Chore::Sweep
+                },
+                p,
+            ));
         }
     }
     st.sweeping.retain(|e, _| held.contains(e));
@@ -409,6 +458,7 @@ mod tests {
             buf[..n].iter().fold(0.0f32, |a, v| a.max(v.abs()))
         };
         let sweep = peak(Chore::Sweep);
+        let snow = peak(Chore::SweepSnow);
         let shake = peak(Chore::Shake);
         let chop = peak(Chore::Chop);
         let gather = peak(Chore::Gather);
@@ -416,6 +466,7 @@ mod tests {
         let stumble = peak(Chore::Stumble);
         for (n, p) in [
             ("sweep", sweep),
+            ("sweep_snow", snow),
             ("shake", shake),
             ("gather", gather),
             ("shake_off", rain),

@@ -4,11 +4,12 @@
 //! every two seconds or so, and gathers the pieces up at the end.
 //!
 //! ```text
-//! cargo run -p engine_audio --release --example chores -- [out.wav] [--before]
+//! cargo run -p engine_audio --release --example chores -- [out.wav] [--before] [--snow]
 //! ```
 //!
 //! The chores are the NPC AI's params and triggers (`sweep`, `axe`, `shake_cloth`, `chop`,
-//! `gather_logs`); `--before` turns their sounds off, as they were until now.
+//! `gather_logs`); `--before` turns their sounds off, as they were until now. `--snow` lays
+//! 10 cm of snow over the street, so the neighbour is clearing her front.
 
 use std::path::PathBuf;
 
@@ -17,11 +18,12 @@ use engine_core::math::Vec3;
 use engine_core::prelude::*;
 use engine_core::time::TimeSource;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
-use engine_world::{WeatherState, WorldPlugin};
+use engine_world::{SurfaceLayers, WeatherState, WorldPlugin};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let before = args.iter().any(|a| a == "--before");
+    let snow = args.iter().any(|a| a == "--snow");
     let out = args
         .iter()
         .find(|a| !a.starts_with("--"))
@@ -52,6 +54,20 @@ fn main() {
         w.time_of_day_h = 7.5;
         w.sun_direction = Vec3::new(-0.7, 0.3, 0.3).normalize();
         w.wind = Vec3::new(1.5, 0.0, 0.5);
+        if snow {
+            w.temperature_c = -2.0;
+        }
+    }
+    if snow {
+        let mut s = app.world.resource_mut::<SurfaceLayers>();
+        for x in -25..=25 {
+            for z in -25..=25 {
+                s.modify(
+                    engine_core::math::DVec3::new(x as f64, 0.0, z as f64),
+                    |c| c.snow_m = 0.1,
+                );
+            }
+        }
     }
     app.world
         .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));

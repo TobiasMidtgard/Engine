@@ -132,7 +132,7 @@ impl Snowday {
 }
 
 /// Snow squeezed: a recorded crunch, or a made one.
-fn crunch(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, rms: f32, len: f32) {
+pub(crate) fn crunch(f: &mut Foley, rec: &mut Rec, rng: &mut Noise, at: f32, rms: f32, len: f32) {
     if rec.take_in(takes(), f, "snow_crunch", at, rms, len) {
         return;
     }
