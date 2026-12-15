@@ -164,6 +164,11 @@ pub struct Rocket {
     pub sas: bool,
     /// Fastest turn steering asks for, degrees per second.
     pub max_rate_deg_s: f32,
+    /// Steer by throttling engines apart as well: each burning engine may run this share of
+    /// its thrust above or below the rest (0 = never). Engines clustered level with the centre
+    /// of mass cannot turn it by swivelling, as MSL's descent stage could not: its eight
+    /// landing engines held its attitude by throttling against one another.
+    pub throttle_steer: f32,
     /// The attitude thrusters pushing along the nose, 0 to 1 of what they can (the quarter
     /// of their nozzles that face aft): small trims a main engine can't fly, as Apollo's
     /// crews made their last corrections home on the service module's thrusters.
@@ -1323,6 +1328,33 @@ fn fly(rocket: &mut Rocket, forces: &mut VehicleForces, controls: &VehicleContro
     }
     torque_b += got_g;
     want -= got_g;
+    // Throttling apart: each engine's push changed along its own axis, the changes summing
+    // to nothing over a symmetric cluster (so the propellant flow is the same).
+    if rocket.throttle_steer > 0.0 && want.length_squared() > 1e-6 {
+        let burning = || {
+            rocket.parts.iter().filter_map(|&i| {
+                let p = &design.parts[i];
+                let e = p.engine.as_ref()?;
+                let thrust = rocket.engines[i].thrust_n;
+                (thrust > 0.0).then(|| {
+                    let ax = (p.rotation * e.axis).normalize_or(Vec3::Y);
+                    ((p.position - com_local).cross(ax), ax, thrust)
+                })
+            })
+        };
+        let s: f32 = burning().map(|(c, _, _)| c.length_squared()).sum();
+        if s > 1e-6 {
+            let mut got = Vec3::ZERO;
+            for (c, ax, thrust) in burning() {
+                let room = thrust * rocket.throttle_steer;
+                let d = (2.0 * want.dot(c) / s).clamp(-room, room);
+                force_b += ax * d;
+                got += c * d;
+            }
+            torque_b += got;
+            want -= got;
+        }
+    }
     // RCS from any monopropellant on board.
     let rcs_cap: f32 = rocket
         .parts
@@ -1665,7 +1697,12 @@ fn forces_authority(
             cap += w.torque_nm;
         }
         if let Some(e) = &p.engine {
-            cap += rocket.engines[i].thrust_n * e.gimbal_deg.to_radians().sin() * r;
+            let thrust = rocket.engines[i].thrust_n;
+            cap += thrust * e.gimbal_deg.to_radians().sin() * r;
+            if rocket.throttle_steer > 0.0 {
+                let ax = (p.rotation * e.axis).normalize_or(Vec3::Y);
+                cap += thrust * rocket.throttle_steer * (p.position - com_local).cross(ax).length();
+            }
         }
         if let Some(rcs) = &p.rcs {
             cap += rcs.thrust_n * rcs.nozzles as f32 * 0.25 * r.max(p.radius_m).max(0.5);

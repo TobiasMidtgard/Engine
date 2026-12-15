@@ -30,6 +30,7 @@ mod camera;
 mod film;
 mod hud;
 mod map;
+mod msl_mesh;
 mod visual;
 
 use engine::prelude::*;
@@ -133,6 +134,9 @@ fn main() {
         ))
         .add_plugins(rocket_range::rendezvous::CrewMissionPlugin)
         .add_plugins(rocket_range::crew_return::CrewReturnPlugin)
+        .add_plugins(rocket_range::mars::MarsPlugin)
+        .add_systems(Update, msl_mesh::dress_msl)
+        .add_systems(Update, (msl_mesh::msl_motion, msl_mesh::msl_bridles))
         .add_systems(
             First,
             (
@@ -289,6 +293,27 @@ fn setup(mut commands: Commands, mut range: ResMut<Range>) {
     commands.entity(bodies["Moon"]).insert((
         Name::new("Moon"),
         PlanetTerrain::moon(7).with_radius(1_737_400.0),
+    ));
+    // Mars's ground, for the landing in Gale crater: the crater's floor flat round the site,
+    // 4.5 km under the datum, and Mount Sharp rising to the south-south-east.
+    let (site_lat, site_lon) = rocket_range::mars::msl::TARGET;
+    let gale = FlatPad {
+        lat_deg: site_lat,
+        lon_deg: site_lon,
+        radius_m: 7_000.0,
+        blend_m: 9_000.0,
+        height_m: rocket_range::mars::msl::SITE_HEIGHT_M,
+        mountains: 1.0,
+        mountain_azimuth_deg: 160.0,
+        mountain_distance_m: 24_000.0,
+        sea_distance_m: 0.0,
+        ..FlatPad::default()
+    };
+    commands.entity(bodies["Mars"]).insert((
+        Name::new("Mars"),
+        PlanetTerrain::mars(7)
+            .with_radius(3_389_500.0)
+            .with_pad(gale),
     ));
     commands.spawn((
         StarLight::default(),

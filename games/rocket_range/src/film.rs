@@ -18,6 +18,7 @@ use engine::render::RenderPaused;
 use engine_space::SpaceClock;
 use engine_vehicles::rocket::{AscentGuidance, AscentPhase, LandingGuidance, LandingPhase, Rocket};
 use rocket_range::crew_return::{CrewReturn, ReturnPhase};
+use rocket_range::mars::MarsLanding;
 use rocket_range::mission::{MoonAfterOrbit, MoonMission, MoonPhase, TripBodies, moon_window};
 use rocket_range::rendezvous::{CrewMission, CrewPhase};
 use rocket_range::{PAD_LAT_DEG, PAD_LON_DEG};
@@ -45,6 +46,8 @@ pub struct Film {
     dock: bool,
     /// Filming its return.
     home: bool,
+    /// Filming the Mars landing.
+    mars: bool,
 }
 
 /// One picture: when it is taken and where the camera stands.
@@ -159,15 +162,18 @@ impl Film {
         let landing = args.iter().any(|a| a == "--film-landing");
         let dock = args.iter().any(|a| a == "--film-dock");
         let home = args.iter().any(|a| a == "--film-return");
+        let mars = args.iter().any(|a| a == "--film-mars");
         let i = args.iter().position(|a| {
             a == "--film"
                 || a == "--film-moon"
                 || a == "--film-landing"
                 || a == "--film-dock"
                 || a == "--film-return"
+                || a == "--film-mars"
         })?;
         Some(Film {
             home,
+            mars,
             moon,
             landing,
             dock,
@@ -196,7 +202,9 @@ impl Film {
         });
         time.set_max_delta(FLY_S + 0.5);
         app.world.resource_mut::<FixedTime>().set_max_steps(300);
-        if self.moon {
+        if self.mars {
+            app.insert_resource(self).add_systems(Update, run_mars);
+        } else if self.moon {
             app.insert_resource(self)
                 .add_systems(Update, run_moon.after(rocket_range::mission::warp));
         } else if self.home {
@@ -1338,3 +1346,223 @@ fn run_return(
 /// The station and its port, between spawning the docked stack and the return taking over.
 #[derive(Resource)]
 struct PendingReturn(Entity, usize);
+
+// ---------------------------------------------------------------- Mars
+
+/// One picture of the Mars landing: when, where the camera stands, and what it follows.
+struct MarsShot {
+    name: &'static str,
+    when: fn(&MarsLanding) -> bool,
+    view: fn(&mut RangeCamera, &mut ViewState),
+    /// Follow the rover instead of the descent stage.
+    rover: bool,
+    /// Stand on the ground this far from it (east, up, north), m.
+    ground: Option<DVec3>,
+}
+
+fn mars_shots() -> Vec<MarsShot> {
+    let shot = |name, when, view| MarsShot {
+        name,
+        when,
+        view,
+        rover: false,
+        ground: None,
+    };
+    vec![
+        shot(
+            "m01_entry_interface",
+            |m| m.t > 2.0,
+            |c, v| behind(c, v, "Mars", 16.0, 2.5, 0.35),
+        ),
+        shot(
+            "m02_entry_plasma",
+            |m| m.log.last().is_some_and(|s| s.g > 9.0),
+            |c, v| chase(c, v, 18.0, 2.2, 0.12),
+        ),
+        shot(
+            "m03_guided_flight",
+            |m| m.log.last().is_some_and(|s| s.speed_mps < 2_200.0),
+            |c, v| behind(c, v, "Mars", 22.0, 0.6, 0.45),
+        ),
+        shot(
+            "m04_balance_masses",
+            |m| m.since("balance masses away").is_some_and(|t| t >= 0.7),
+            |c, v| chase(c, v, 14.0, 1.2, 0.3),
+        ),
+        shot(
+            "m05_parachute",
+            |m| m.since("parachute").is_some_and(|t| t >= 5.0),
+            |c, v| chase(c, v, 70.0, 0.8, -0.2),
+        ),
+        shot(
+            "m06_heat_shield_away",
+            |m| m.since("heat shield away").is_some_and(|t| t >= 1.6),
+            |c, v| chase(c, v, 16.0, 2.0, -0.35),
+        ),
+        shot(
+            "m07_over_gale_crater",
+            |m| m.since("heat shield away").is_some_and(|t| t >= 30.0),
+            |c, v| chase(c, v, 140.0, 2.6, 0.15),
+        ),
+        shot(
+            "m08_backshell_away",
+            |m| m.since("backshell away").is_some_and(|t| t >= 1.4),
+            |c, v| chase(c, v, 24.0, 1.0, 0.25),
+        ),
+        shot(
+            "m09_powered_descent",
+            |m| m.since("backshell away").is_some_and(|t| t >= 30.0),
+            |c, v| chase(c, v, 22.0, 2.4, -0.1),
+        ),
+        MarsShot {
+            name: "m10_sky_crane",
+            when: |m| m.since("sky crane").is_some_and(|t| t >= 7.0),
+            view: |c, v| chase(c, v, 30.0, 0.0, 0.0),
+            rover: true,
+            ground: Some(DVec3::new(-26.0, 1.7, -18.0)),
+        },
+        MarsShot {
+            name: "m11_flyaway",
+            when: |m| m.since("bridles cut").is_some_and(|t| t >= 2.5),
+            view: |c, v| chase(c, v, 30.0, 0.0, 0.0),
+            rover: false,
+            ground: Some(DVec3::new(-30.0, 1.7, -22.0)),
+        },
+        MarsShot {
+            name: "m12_rover_in_gale_crater",
+            when: |m| m.since("touchdown").is_some_and(|t| t >= 24.0),
+            view: |c, v| chase(c, v, 30.0, 0.0, 0.0),
+            rover: true,
+            ground: Some(DVec3::new(4.2, 1.2, -5.8)),
+        },
+        MarsShot {
+            name: "m13_mount_sharp",
+            when: |m| m.since("touchdown").is_some_and(|t| t >= 26.0),
+            view: |c, v| chase(c, v, 30.0, 0.0, 0.0),
+            rover: true,
+            ground: Some(DVec3::new(-3.0, 1.6, -7.5)),
+        },
+    ]
+}
+
+/// The Sun's height over the landing site, degrees, and whether it is past noon there.
+fn sun_at_site(space: &engine_space::SpaceState) -> Option<(f64, bool)> {
+    let mars = space.body("Mars")?;
+    let sun = space.body("Sun")?;
+    let (lat, lon) = rocket_range::mars::msl::TARGET;
+    let up = mars.world_rotation * engine_space::dir_from_lat_lon(lat, lon);
+    let to_sun = (sun.world_position - mars.world_position).normalize();
+    let pole = mars.world_rotation * DVec3::Y;
+    let east = pole.cross(up).normalize();
+    Some((up.dot(to_sun).asin().to_degrees(), to_sun.dot(east) < 0.0))
+}
+
+/// The Mars landing's film: the clock set to a Gale crater afternoon (MSL landed at about
+/// 3 p.m. local time), the lander spawned at its entry interface, then the pictures down to
+/// the rover standing on the crater floor.
+#[allow(clippy::too_many_arguments)]
+fn run_mars(
+    mut film: ResMut<Film>,
+    mut range: ResMut<crate::Range>,
+    mut commands: Commands,
+    mut view: ResMut<ViewState>,
+    mut cams: Query<&mut RangeCamera>,
+    missions: Query<&MarsLanding>,
+    bodies: Query<&Transform, With<Rocket>>,
+    all: Query<Entity, With<Rocket>>,
+    space: Option<Res<engine_space::SpaceState>>,
+    mut clock: ResMut<SpaceClock>,
+    mut shots: ResMut<Screenshots>,
+    mut exit: MessageWriter<AppExit>,
+    mut time: ResMut<Time>,
+    ground: Option<Res<engine::world::Ground>>,
+) {
+    film.frames += 1;
+    if film.frames > 400_000 {
+        exit.write(AppExit::Success);
+        return;
+    }
+    let m = missions.iter().next();
+    if m.is_none() {
+        commands.insert_resource(RenderPaused);
+        // An afternoon at Gale first (the Sun 35-50° up in the west).
+        if !film.launched {
+            let Some((sun, afternoon)) = space.as_deref().and_then(sun_at_site) else {
+                return;
+            };
+            if film.frames.is_multiple_of(2) {
+                return;
+            }
+            if !(afternoon && (32.0..50.0).contains(&sun)) {
+                clock.seconds += 900.0;
+                return;
+            }
+            engine::core::log::info!("film: Gale crater afternoon, the Sun {sun:.0}° up");
+            film.launched = true;
+        }
+        // Then the lander at its entry interface (tried again until the world is ready).
+        if film.frames.is_multiple_of(30) {
+            for e in &all {
+                commands.entity(e).despawn();
+            }
+            range.ship = None;
+            commands.queue(|world: &mut World| {
+                if rocket_range::mars::spawn_at_entry(world).is_none() {
+                    engine::core::log::info!("film: Mars lander not spawned yet");
+                }
+            });
+        }
+        return;
+    }
+    let m = m.expect("the landing");
+    let list = mars_shots();
+    let Some(shot) = list.get(film.shot) else {
+        exit.write(AppExit::Success);
+        return;
+    };
+    // The camera on the descent stage, or once let go, the rover.
+    let follow = if shot.rover { m.rover } else { m.descent_stage };
+    if let Some(e) = follow.filter(|e| bodies.contains(*e)) {
+        range.ship = Some(e);
+    }
+    if film.frames.is_multiple_of(20_000) {
+        engine::core::log::info!("film: Mars {:?} at {:.0} s", m.phase, m.t);
+    }
+    let due = (shot.when)(m);
+    time.set_source(TimeSource::Manual {
+        step_secs: if due { SETTLE_S } else { 1.0 / 60.0 },
+    });
+    if !due {
+        commands.insert_resource(RenderPaused);
+        return;
+    }
+    commands.remove_resource::<RenderPaused>();
+    if film.waited == 0 {
+        for mut c in &mut cams {
+            (shot.view)(&mut c, &mut view);
+        }
+        if let (Some(off), Some(tf)) = (shot.ground, range.ship.and_then(|s| bodies.get(s).ok())) {
+            let mut at = DVec3::new(
+                tf.translation.x + off.x,
+                tf.translation.y,
+                tf.translation.z + off.z,
+            );
+            if let Some(g) = ground.as_deref().and_then(|g| g.0.height(at)) {
+                at.y = g;
+            }
+            at.y += off.y;
+            view.fixed_at = Some(at);
+        }
+    }
+    film.waited += 1;
+    if film.waited == MOON_SETTLE_FRAMES {
+        shots.request(format!("{}/{}.png", film.dir, shot.name));
+    }
+    if film.waited >= MOON_SETTLE_FRAMES + 2 {
+        film.waited = 0;
+        film.shot += 1;
+        view.backdrop = None;
+        view.backdrop_ship = None;
+        view.fixed_at = None;
+    }
+}

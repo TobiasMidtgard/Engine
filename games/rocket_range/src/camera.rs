@@ -193,8 +193,8 @@ pub fn haze_table(
     let Some(cam) = cams.iter().next() else {
         return;
     };
-    let center = earth_center(&space);
-    let height = (cam.translation - center).length() - 6_371_000.0;
+    let (center, radius) = home_body(&space);
+    let height = (cam.translation - center).length() - radius;
     let low = height < HAZE_TABLE_CEILING_M;
     if settings.aerial_table != low {
         settings.aerial_table = low;
