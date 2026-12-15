@@ -17,6 +17,12 @@
 //! * **Searched in vain** (story `searched`, the searcher the actor: an errand that found
 //!   nothing): a "tch" and a long breath out.
 //!
+//! * **A bargain struck** (story `haggled`, the haggler the actor and the merchant the target):
+//!   hands clasped on the deal with a smack, and the merchant's grudging "hmph" when it gave a
+//!   good deal away.
+//! * **A pelt judged** (story `graded`, the skinner the actor, `place` its grade): the hide
+//!   shaken out and held up; a fine one gets an approving "mm", a masterwork a low whistle.
+//!
 //! The rest of these moments (the spoken lines, the coins of a paid stake, the screens) are
 //! others'.
 
@@ -37,7 +43,8 @@ use crate::singing::Throat;
 use crate::speech::{Looks, look_of};
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 
-/// Recorded takes: `wax_seal`, `letter_unfold`, `disgust_m`, `disgust_f`, `horse_snort`.
+/// Recorded takes: `wax_seal`, `letter_unfold`, `disgust_m`, `disgust_f`, `horse_snort` (and
+/// others' `hmph` and `hide_flop`).
 pub fn takes() -> &'static [TakeFile] {
     static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
     ALL.get_or_init(|| {
@@ -70,11 +77,35 @@ pub enum Trifle {
     DiceNoticed,
     DiceLoaded,
     Searched,
+    Haggled,
+    Graded(Grade),
 }
+
+/// A pelt's grade (the RPG's `graded` story's `place`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grade {
+    Common,
+    Fine,
+    Masterwork,
+}
+
+impl Grade {
+    pub fn of(place: &str) -> Grade {
+        match place {
+            "masterwork" => Grade::Masterwork,
+            "fine" => Grade::Fine,
+            _ => Grade::Common,
+        }
+    }
+}
+
+/// A haggle that saved at least this many chits off the asking price gets the merchant's
+/// grudging "hmph".
+const HMPH_SAVED: f64 = 3.0;
 
 impl Trifle {
     /// Every one, for tests and tools.
-    pub const ALL: [Trifle; 7] = [
+    pub const ALL: [Trifle; 11] = [
         Trifle::Letter,
         Trifle::Read,
         Trifle::HorseBought,
@@ -82,6 +113,10 @@ impl Trifle {
         Trifle::DiceNoticed,
         Trifle::DiceLoaded,
         Trifle::Searched,
+        Trifle::Haggled,
+        Trifle::Graded(Grade::Common),
+        Trifle::Graded(Grade::Fine),
+        Trifle::Graded(Grade::Masterwork),
     ];
 
     /// The story word it is heard on.
@@ -94,6 +129,8 @@ impl Trifle {
             "dice_noticed" => Trifle::DiceNoticed,
             "dice_loaded" => Trifle::DiceLoaded,
             "searched" => Trifle::Searched,
+            "haggled" => Trifle::Haggled,
+            "graded" => Trifle::Graded(Grade::Common),
             _ => return None,
         })
     }
@@ -107,6 +144,8 @@ impl Trifle {
             Trifle::DiceNoticed => "trifles.dice_noticed",
             Trifle::DiceLoaded => "trifles.dice_loaded",
             Trifle::Searched => "trifles.searched",
+            Trifle::Haggled => "trifles.haggled",
+            Trifle::Graded(_) => "trifles.graded",
         }
     }
 
@@ -131,7 +170,12 @@ impl Trifle {
     /// Where on the body (m above its feet).
     fn height(self) -> f64 {
         match self {
-            Trifle::Letter | Trifle::Read | Trifle::DiceNoticed | Trifle::DiceLoaded => 1.0,
+            Trifle::Letter
+            | Trifle::Read
+            | Trifle::DiceNoticed
+            | Trifle::DiceLoaded
+            | Trifle::Haggled => 1.0,
+            Trifle::Graded(_) => 1.2,
             Trifle::HorseBought => 1.3,
             _ => 1.6,
         }
@@ -306,6 +350,88 @@ pub(crate) fn trifle_sound(
             }
             3.4
         }
+        Trifle::Haggled => {
+            // Palms clasped on it: a fleshy smack and a firm shake.
+            let f = &mut m.foley;
+            f.burst(0.0, 0.03, Biquad::bandpass(fs, 1_300.0, 0.7), 0.3, 0.002);
+            f.strike(
+                0.0,
+                0.003,
+                0.12,
+                modes(
+                    fs,
+                    rng.range(150.0, 200.0),
+                    &[(1.0, 0.05, 1.0), (2.4, 0.02, 0.3)],
+                ),
+            );
+            let b = f.burst(0.08, 0.45, Biquad::bandpass(fs, 2_400.0, 0.8), 0.012, 0.2);
+            b.grains = 0.5;
+            b.wobble = 4.0;
+            // `many` here: 1 when the merchant gave a good deal away.
+            if many > 0 {
+                if !rec.take(&mut m.foley, "hmph", 0.75, 0.03, 0.7) {
+                    m.voice(
+                        throat,
+                        base,
+                        Some(base * 0.85),
+                        "hm",
+                        0.35,
+                        0.75,
+                        0.02,
+                        0.3,
+                        0.1,
+                        0.6,
+                    );
+                }
+                1.6
+            } else {
+                0.9
+            }
+        }
+        Trifle::Graded(grade) => {
+            // The hide shaken out and held up to the light.
+            if !rec.take(&mut m.foley, "hide_flop", 0.0, 0.03, 0.8) {
+                let b = m
+                    .foley
+                    .burst(0.0, 0.25, Biquad::bandpass(fs, 500.0, 0.6), 0.08, 0.05);
+                b.grains = 0.4;
+            }
+            let shake = m
+                .foley
+                .burst(0.55, 0.3, Biquad::bandpass(fs, 900.0, 0.7), 0.04, 0.1);
+            shake.wobble = 9.0;
+            match grade {
+                Grade::Common => 1.2,
+                Grade::Fine => {
+                    // An approving "mm", rising.
+                    m.voice(
+                        throat,
+                        base * 0.95,
+                        Some(base * 1.2),
+                        "mm",
+                        0.35,
+                        1.1,
+                        0.04,
+                        1.5,
+                        0.15,
+                        1.5,
+                    );
+                    1.9
+                }
+                Grade::Masterwork => {
+                    // A low whistle: up, then a long fall.
+                    let up =
+                        m.foley
+                            .burst(1.1, 0.22, Biquad::bandpass(fs, 1_000.0, 30.0), 1.6, 0.5);
+                    up.glide = Some((900.0, 1_500.0, 30.0));
+                    let down =
+                        m.foley
+                            .burst(1.32, 0.55, Biquad::bandpass(fs, 1_400.0, 30.0), 1.6, 0.1);
+                    down.glide = Some((1_450.0, 820.0, 30.0));
+                    2.2
+                }
+            }
+        }
         Trifle::Searched => {
             if !rec.take(&mut m.foley, "tut", 0.0, 0.02, 0.6) {
                 m.foley.strike(
@@ -360,9 +486,12 @@ pub(crate) fn trifle_sounds(
     let wait = audio.is_offline();
     let ears = audio.listener_position();
     for ev in stories.read() {
-        let Some(what) = Trifle::of_story(&ev.kind) else {
+        let Some(mut what) = Trifle::of_story(&ev.kind) else {
             continue;
         };
+        if let Trifle::Graded(_) = what {
+            what = Trifle::Graded(Grade::of(&ev.place));
+        }
         let Some(who) = ev.actor else {
             continue;
         };
@@ -393,7 +522,14 @@ pub(crate) fn trifle_sounds(
         }
         st.played += 1;
         let seed = 0x5452_0000 ^ st.played.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let look = look_of(&looks, who);
+        // A bargain's "hmph" is the merchant's.
+        let (look, many) = match what {
+            Trifle::Haggled => (
+                look_of(&looks, ev.target.unwrap_or(who)),
+                usize::from(ev.amount >= HMPH_SAVED),
+            ),
+            _ => (look_of(&looks, who), many),
+        };
         let sound = trifle_sound(fs, what, seed, look, many, &mut recordings, wait);
         let p = at + DVec3::Y * what.height();
         let id = audio.play_boxed(
@@ -446,5 +582,9 @@ mod tests {
         assert_eq!(Trifle::of_story("letter_opened"), Some(Trifle::Letter));
         assert_eq!(Trifle::of_story("dice_noticed"), Some(Trifle::DiceNoticed));
         assert_eq!(Trifle::of_story("gear_worn"), None);
+        assert_eq!(Trifle::of_story("haggled"), Some(Trifle::Haggled));
+        assert_eq!(Grade::of("masterwork"), Grade::Masterwork);
+        assert_eq!(Grade::of("fine"), Grade::Fine);
+        assert_eq!(Grade::of(""), Grade::Common);
     }
 }
