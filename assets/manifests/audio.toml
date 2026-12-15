@@ -6441,3 +6441,84 @@ sha256 = "50aa53688e606ab6773b2033bb72ced64c55671386ce8d90daf25b627ec2ec9d"
 license = "CC0-1.0"
 source = "https://freesound.org/people/mrh4hn/sounds/426631/"
 author = "mrh4hn"
+
+# Trades (potter_wheel): A craftsman working at a pottery wheel, recorded from 50 cm.
+[[file]]
+path = "audio/foley/trades/wuaga_potter_wheel_417857.ogg"
+url = "https://cdn.freesound.org/previews/417/417857_3084553-hq.ogg"
+sha256 = "16a56aeab22512652c1d8e716ddf282f5e40cafc2a455b3698c845d558eb076c"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/Wuaga/sounds/417857/"
+author = "Wuaga"
+
+# Limewash (brush_wall): Brush strokes on canvas, fast, slow and long.
+[[file]]
+path = "audio/foley/limewash/thesoundside_brush_wall_332572.ogg"
+url = "https://cdn.freesound.org/previews/332/332572_989468-hq.ogg"
+sha256 = "094324d58cb8cc6e0eee81d4babe282298637ffb6e6544a64780e6e113278227"
+license = "CC0-1.0"
+source = "https://freesound.org/people/The_Sound_Side/sounds/332572/"
+author = "The_Sound_Side"
+
+# Shops (nails): Sifting by hand through a box of bolts falling back onto each other.
+[[file]]
+path = "audio/foley/shops/razzvio_nails_79575.ogg"
+url = "https://cdn.freesound.org/previews/79/79575_1231168-hq.ogg"
+sha256 = "456acba634fdf90953787820ea3754ca474d590c8900b25a32529bcca601c70d"
+license = "CC-BY-3.0"
+source = "https://freesound.org/people/Razzvio/sounds/79575/"
+author = "Razzvio"
+
+# Shops (nails): Screws of varying sizes dropped on the floor.
+[[file]]
+path = "audio/foley/shops/timmeh515_nails_413288.ogg"
+url = "https://cdn.freesound.org/previews/413/413288_8096222-hq.ogg"
+sha256 = "7e9a1afe05883cd70eb727e588169a0eb624019fdc1d2b79ff59d6dbdd199003"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Timmeh515/sounds/413288/"
+author = "Timmeh515"
+
+# Shops (nails): Screws poured into a metal bucket, single parts dropped into a tray.
+[[file]]
+path = "audio/foley/shops/craigsmith_nails_481935.ogg"
+url = "https://cdn.freesound.org/previews/481/481935_2524442-hq.ogg"
+sha256 = "506b35b6b3283bb016b2843cae6191e912897422d19aab1347cbc9f7c02a82cf"
+license = "CC0-1.0"
+source = "https://freesound.org/people/craigsmith/sounds/481935/"
+author = "craigsmith"
+
+# Shops (firewood): A bunch of wood falling onto a pile on a stone floor.
+[[file]]
+path = "audio/foley/shops/ericssoundschmiede_firewood_669461.ogg"
+url = "https://cdn.freesound.org/previews/669/669461_1106446-hq.ogg"
+sha256 = "9c2398764a7ccb9e6f0c5337f39878ed1235a4905fe193d045a0d252360b6bfd"
+license = "CC0-1.0"
+source = "https://freesound.org/people/EricsSoundschmiede/sounds/669461/"
+author = "EricsSoundschmiede"
+
+# Shops (firewood): Pieces of wood falling onto other pieces of wood.
+[[file]]
+path = "audio/foley/shops/zimbot_firewood_89387.ogg"
+url = "https://cdn.freesound.org/previews/89/89387_1449999-hq.ogg"
+sha256 = "8b2a58135b9b5f46118192b7db5fd79cdca684bfee64cbfa857dbc95f4ce2546"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/zimbot/sounds/89387/"
+author = "zimbot"
+
+# Shops (firewood): Logs of wood thrown onto a small pile.
+[[file]]
+path = "audio/foley/shops/herbertboland_firewood_33209.ogg"
+url = "https://cdn.freesound.org/previews/33/33209_129090-hq.ogg"
+sha256 = "7af6af0d7b92b0c80f259f24a18764307d49c73d68a7ec5934659724c7ca7b61"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/HerbertBoland/sounds/33209/"
+author = "HerbertBoland"
+
+# Shops (jug_down): Ceramic bottles, jugs and bowls clanking and sliding over a wooden table.
+[[file]]
+path = "audio/foley/shops/kessir_jug_down_264757.ogg"
+url = "https://cdn.freesound.org/previews/264/264757_4521595-hq.ogg"
+sha256 = "47148df6ddd873521985e8d024f06875f727d34b45fdf9305d55f333e24f60cc"
+license = "CC0-1.0"
+source = "https://freesound.org/people/kessir/sounds/264757/"
+author = "kessir"

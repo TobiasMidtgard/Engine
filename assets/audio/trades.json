@@ -1,0 +1,50 @@
+{
+ "_about": "Crafts out of doors takes (engine_audio::trades): potter_wheel. Cut by hand, levels by scratchpad levels/relevel.py.",
+ "files": [
+  {
+   "species": "potter_wheel",
+   "calls": [
+    "potter_wheel"
+   ],
+   "file": "audio/foley/trades/wuaga_potter_wheel_417857.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 20,
+     "end": 23.5,
+     "rms": 0.02472
+    },
+    {
+     "start": 35,
+     "end": 38.5,
+     "rms": 0.01921
+    },
+    {
+     "start": 50,
+     "end": 53.5,
+     "rms": 0.01881
+    },
+    {
+     "start": 65,
+     "end": 68.5,
+     "rms": 0.01565
+    },
+    {
+     "start": 80,
+     "end": 83.5,
+     "rms": 0.01055
+    },
+    {
+     "start": 95,
+     "end": 98.5,
+     "rms": 0.00926
+    },
+    {
+     "start": 110,
+     "end": 113.5,
+     "rms": 0.0107
+    }
+   ]
+  }
+ ]
+}

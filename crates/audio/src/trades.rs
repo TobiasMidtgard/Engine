@@ -22,16 +22,19 @@
 //! cooper's `hammer` is its own here, not an anvil's (`work.rs` leaves it); a craftsperson's
 //! `take_in` is its work's, not the washing's.
 //!
-//! Recorded takes where in (`hand_saw`, `wood_plank` and `mallet` of the homes, `scrape` of
-//! the crafting, `flesh`, `cloth`), synthesized otherwise.
+//! Recorded takes where in (`potter_wheel` in `assets/audio/trades.json`; `hand_saw`,
+//! `wood_plank` and `mallet` of the homes, `scrape` of the crafting, `flesh`, `cloth`),
+//! synthesized otherwise.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::StoryEvent;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 
+use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
@@ -42,6 +45,23 @@ use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
 const MOST_AT_ONCE: usize = 5;
 /// A rope walk's wheel is where `twist_rope` came on, until it stops for this long (s).
 const WHEEL_KEPT_S: f64 = 30.0;
+
+/// Recorded takes: `potter_wheel` (a potter at the wheel, the clay under the hands).
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/trades.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/trades.json: {e}");
+                Vec::new()
+            })
+    })
+}
 
 /// A craft worked out of doors (the NPC AI's `Craft`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -292,8 +312,12 @@ fn work(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, trade: Trade) -> f32 {
             t + rng.range(0.5, 1.5)
         }
         Trade::Potter => {
+            let len = rng.range(3.0, 3.5);
+            // A potter at the wheel, recorded.
+            if rec.take(f, "potter_wheel", 0.0, 0.03, len) {
+                return len + rng.range(0.0, 0.3);
+            }
             // The kick wheel: the foot's thump each turn, the wheel rumbling round ...
-            let len = rng.range(3.0, 4.0);
             let b = f.burst(0.0, len, Biquad::lowpass(fs, 140.0, 0.8), 0.06, 0.3);
             b.wobble = 1.4;
             let mut t = 0.1;

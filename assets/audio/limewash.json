@@ -1,0 +1,40 @@
+{
+ "_about": "Limewashing takes (engine_audio::limewash): brush_wall. Cut by hand, levels by scratchpad levels/relevel.py.",
+ "files": [
+  {
+   "species": "brush_wall",
+   "calls": [
+    "brush_wall"
+   ],
+   "file": "audio/foley/limewash/thesoundside_brush_wall_332572.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 20,
+     "end": 24.0,
+     "rms": 0.0128
+    },
+    {
+     "start": 36,
+     "end": 40.0,
+     "rms": 0.0186
+    },
+    {
+     "start": 60,
+     "end": 64.0,
+     "rms": 0.03083
+    },
+    {
+     "start": 75,
+     "end": 79.0,
+     "rms": 0.0391
+    },
+    {
+     "start": 90,
+     "end": 94.0,
+     "rms": 0.03228
+    }
+   ]
+  }
+ ]
+}

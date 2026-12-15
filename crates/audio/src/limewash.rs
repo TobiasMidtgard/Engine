@@ -12,19 +12,39 @@
 //! * **A dip** (trigger `dip_brush`): the brush plunged into the bucket and worked about,
 //!   wiped twice on the rim, the drips falling back in.
 //!
-//! Recorded takes where in (`bucket_slosh`, `bucket_down` of the well), synthesized otherwise.
+//! Recorded takes where in (`brush_wall` in `assets/audio/limewash.json`, `bucket_slosh` and
+//! `bucket_down` of the well), synthesized otherwise.
 
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 use engine_core::math::DVec3;
 use engine_core::prelude::*;
 use engine_world::animation::{AnimationParams, AnimationTrigger};
 
+use crate::animal_takes::TakeFile;
 use crate::belongings::Rec;
 use crate::dsp::{Biquad, Noise};
 use crate::foley::{Foley, modes};
 use crate::recordings::Recordings;
 use crate::{Audio, AudioCue, AudioSettings, PlayOptions};
+
+/// Recorded takes: `brush_wall` (a brush worked over a wall in strokes).
+pub fn takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/limewash.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/limewash.json: {e}");
+                Vec::new()
+            })
+    })
+}
 
 /// Workers heard at once, the nearest.
 const MOST_AT_ONCE: usize = 4;
@@ -171,8 +191,20 @@ fn drip(f: &mut Foley, rng: &mut Noise, at: f32, into_bucket: bool, amp: f32) {
 
 /// A stretch of brushing: strokes up and down, sometimes a few dabs; how long before the next
 /// stretch (s, with its pause).
-fn brush(f: &mut Foley, rng: &mut Noise) -> f32 {
+fn brush(f: &mut Foley, rng: &mut Noise, rec: &mut Rec) -> f32 {
     let fs = f.fs;
+    // The strokes recorded, with the wet of the lime under them.
+    let len = rng.range(3.0, 4.2);
+    if rec.take(f, "brush_wall", 0.0, 0.025, len) {
+        let w = f.burst(0.0, len, Biquad::bandpass(fs, 520.0, 1.0), 0.02, 0.2);
+        w.grains = 0.85;
+        w.wobble = 5.0;
+        if rng.next_u32().is_multiple_of(2) {
+            let at = rng.range(0.5, len);
+            drip(f, rng, at, false, 0.03);
+        }
+        return len + rng.range(0.4, 1.2);
+    }
     let strokes = 4 + (rng.next_u32() % 4) as usize;
     let mut t = 0.0;
     let mut up = rng.next_u32().is_multiple_of(2);
@@ -284,7 +316,7 @@ pub(crate) fn lime_sound(
         rng: Noise::new(seed ^ 0x5741_5348),
     };
     let len = match what {
-        Lime::Brush => brush(&mut f, &mut rng),
+        Lime::Brush => brush(&mut f, &mut rng, &mut rec),
         Lime::Dip => dip(&mut f, &mut rng, &mut rec),
         Lime::SetDown => set_down(&mut f, &mut rng, &mut rec),
         Lime::TakeUp => take_up(&mut f, &mut rng, &mut rec),

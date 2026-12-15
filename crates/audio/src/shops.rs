@@ -368,7 +368,7 @@ fn cloth(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, len: f32, amp: 
 
 /// Paper or cloth wrapped round and tied: rustles and a tug of string.
 fn wrap(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, len: f32) {
-    if !rec.take(f, "parcel", at, 0.04, len) {
+    if !rec.take(f, "parcel", at, 0.015, len) {
         let fs = f.fs;
         for k in 0..3 {
             let t = at + k as f32 * len / 3.0 + rng.range(0.0, 0.1);
@@ -549,9 +549,9 @@ fn ware_down(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, goods: Goods, at: f3
         Goods::Greens => greens(f, rng, rec, at, amp),
         Goods::Baskets => wicker(f, rng, rec, at, amp),
         Goods::Eggs => eggs(f, rng, rec, at, amp),
-        Goods::Nails => nails(f, rng, at, amp),
+        Goods::Nails => nails(f, rng, rec, at, amp),
         Goods::Ale => ale(f, rng, rec, at, amp),
-        Goods::Firewood => sticks(f, rng, at, amp),
+        Goods::Firewood => sticks(f, rng, rec, at, amp),
     }
 }
 
@@ -574,7 +574,10 @@ fn eggs(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
 }
 
 /// A twist of nails: iron chinking on iron.
-fn nails(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
+fn nails(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
+    if rec.take(f, "nails", at, 0.025 * amp, 0.5) {
+        return;
+    }
     let fs = f.fs;
     for _ in 0..7 {
         f.strike(
@@ -594,17 +597,9 @@ fn nails(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
 /// A jug of ale knocked down on the wood, the ale slopping in it.
 fn ale(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
     let fs = f.fs;
-    f.strike(
-        at,
-        0.002,
-        0.22 * amp,
-        modes(
-            fs,
-            rng.range(420.0, 560.0),
-            &[(1.0, 0.07, 1.0), (2.2, 0.04, 0.4), (3.7, 0.025, 0.2)],
-        ),
-    );
-    tap(f, rng, at, 0.25 * amp);
+    if !rec.take(f, "jug_down", at - 0.03, 0.035 * amp, 0.5) {
+        jug_knock(f, rng, at, amp);
+    }
     if !rec.take(f, "bucket_slosh", at + 0.02, 0.012 * amp, 0.4) {
         let b = f.burst(
             at + 0.02,
@@ -618,8 +613,27 @@ fn ale(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
     }
 }
 
+/// An earthenware jug knocked down on wood, synthesized.
+fn jug_knock(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
+    let fs = f.fs;
+    f.strike(
+        at,
+        0.002,
+        0.22 * amp,
+        modes(
+            fs,
+            rng.range(420.0, 560.0),
+            &[(1.0, 0.07, 1.0), (2.2, 0.04, 0.4), (3.7, 0.025, 0.2)],
+        ),
+    );
+    tap(f, rng, at, 0.25 * amp);
+}
+
 /// A bundle of firewood: a dull thump and the sticks clattering on each other.
-fn sticks(f: &mut Foley, rng: &mut Noise, at: f32, amp: f32) {
+fn sticks(f: &mut Foley, rng: &mut Noise, rec: &mut Rec, at: f32, amp: f32) {
+    if rec.take(f, "firewood", at - 0.03, 0.05 * amp, 0.8) {
+        return;
+    }
     let fs = f.fs;
     f.strike(
         at,

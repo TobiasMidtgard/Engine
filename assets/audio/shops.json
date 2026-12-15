@@ -1,5 +1,5 @@
 {
- "_about": "Shop-front takes (engine_audio::shops): shutter_open, shutter_shut, board_down, pots, wicker, parcel, loaf. Cut by hand and scratchpad ride/picks.py, levels by levels/relevel.py.",
+ "_about": "Shop-front takes (engine_audio::shops): shutter_open, shutter_shut, board_down, pots, wicker, parcel, loaf, and the market's nails, firewood, jug_down. Cut by hand and scratchpad ride/picks.py, levels by levels/relevel.py.",
  "files": [
   {
    "species": "shutter_shut",
@@ -558,6 +558,251 @@
      "start": 6.05,
      "end": 6.4,
      "rms": 0.0514
+    }
+   ]
+  },
+  {
+   "species": "nails",
+   "calls": [
+    "nails"
+   ],
+   "file": "audio/foley/shops/timmeh515_nails_413288.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.28,
+     "end": 0.88,
+     "rms": 0.00513
+    },
+    {
+     "start": 8.18,
+     "end": 8.78,
+     "rms": 0.00506
+    },
+    {
+     "start": 10.32,
+     "end": 10.92,
+     "rms": 0.00439
+    },
+    {
+     "start": 17.58,
+     "end": 18.18,
+     "rms": 0.00324
+    }
+   ]
+  },
+  {
+   "species": "nails",
+   "calls": [
+    "nails"
+   ],
+   "file": "audio/foley/shops/razzvio_nails_79575.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 1.18,
+     "end": 1.78,
+     "rms": 0.03701
+    },
+    {
+     "start": 1.8,
+     "end": 2.4,
+     "rms": 0.0253
+    },
+    {
+     "start": 4.12,
+     "end": 4.72,
+     "rms": 0.0403
+    },
+    {
+     "start": 4.92,
+     "end": 5.52,
+     "rms": 0.03235
+    },
+    {
+     "start": 5.58,
+     "end": 6.18,
+     "rms": 0.03238
+    },
+    {
+     "start": 6.9,
+     "end": 7.5,
+     "rms": 0.05034
+    }
+   ]
+  },
+  {
+   "species": "nails",
+   "calls": [
+    "nails"
+   ],
+   "file": "audio/foley/shops/craigsmith_nails_481935.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.08,
+     "end": 0.68,
+     "rms": 0.10004
+    },
+    {
+     "start": 0.74,
+     "end": 1.34,
+     "rms": 0.02095
+    },
+    {
+     "start": 10.92,
+     "end": 11.52,
+     "rms": 0.01296
+    },
+    {
+     "start": 14.64,
+     "end": 15.24,
+     "rms": 0.02793
+    }
+   ]
+  },
+  {
+   "species": "firewood",
+   "calls": [
+    "firewood"
+   ],
+   "file": "audio/foley/shops/ericssoundschmiede_firewood_669461.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 1.25,
+     "rms": 0.02985
+    },
+    {
+     "start": 2.0,
+     "end": 3.2,
+     "rms": 0.02324
+    }
+   ]
+  },
+  {
+   "species": "firewood",
+   "calls": [
+    "firewood"
+   ],
+   "file": "audio/foley/shops/zimbot_firewood_89387.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 0.77,
+     "rms": 0.07895
+    }
+   ]
+  },
+  {
+   "species": "firewood",
+   "calls": [
+    "firewood"
+   ],
+   "file": "audio/foley/shops/herbertboland_firewood_33209.ogg",
+   "highpass_hz": 60.0,
+   "cuts": [
+    {
+     "start": 4.2,
+     "end": 5.2,
+     "rms": 0.20493
+    },
+    {
+     "start": 5.72,
+     "end": 6.72,
+     "rms": 0.2314
+    },
+    {
+     "start": 11.46,
+     "end": 12.46,
+     "rms": 0.18152
+    },
+    {
+     "start": 19.0,
+     "end": 20.0,
+     "rms": 0.14515
+    },
+    {
+     "start": 23.9,
+     "end": 24.9,
+     "rms": 0.12556
+    },
+    {
+     "start": 25.8,
+     "end": 26.8,
+     "rms": 0.22119
+    },
+    {
+     "start": 40.24,
+     "end": 41.24,
+     "rms": 0.1859
+    },
+    {
+     "start": 42.7,
+     "end": 43.7,
+     "rms": 0.22447
+    }
+   ]
+  },
+  {
+   "species": "jug_down",
+   "calls": [
+    "jug_down"
+   ],
+   "file": "audio/foley/shops/kessir_jug_down_264757.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 1.72,
+     "end": 2.32,
+     "rms": 0.03805
+    },
+    {
+     "start": 18.26,
+     "end": 18.86,
+     "rms": 0.03307
+    },
+    {
+     "start": 32.26,
+     "end": 32.86,
+     "rms": 0.07154
+    },
+    {
+     "start": 34.18,
+     "end": 34.78,
+     "rms": 0.05358
+    },
+    {
+     "start": 37.6,
+     "end": 38.2,
+     "rms": 0.05201
+    },
+    {
+     "start": 41.5,
+     "end": 42.1,
+     "rms": 0.05188
+    },
+    {
+     "start": 51.02,
+     "end": 51.62,
+     "rms": 0.04294
+    },
+    {
+     "start": 55.14,
+     "end": 55.74,
+     "rms": 0.05308
+    },
+    {
+     "start": 57.28,
+     "end": 57.88,
+     "rms": 0.0338
+    },
+    {
+     "start": 57.9,
+     "end": 58.5,
+     "rms": 0.05151
     }
    ]
   }
