@@ -1015,6 +1015,18 @@ const FAR_MOTTLE: f32 = 0.75;
 const FAR_THIN: f32 = 0.85;
 // How far a packed band's edge is torn along the wind into tongues and gaps, m (`floating_at`).
 const MAT_TONGUE_M: f32 = 7.0;
+// A mat's fringe (`floating_at`): how far out of its edge (in the mat field's units) broken-off
+// islets of weed lie, drawn out along the wind, and how much of that band they cover at most.
+const FRINGE_REACH: f32 = 0.3;
+const FRINGE_COVER: f32 = 0.85;
+// How far (m) off the edge of a mat packed against a wall its islets reach.
+const FRINGE_M: f32 = 6.0;
+// How much thinner the islets lie down the middle of a shut-in canal.
+const FRINGE_LANE: f32 = 0.7;
+// Leads: cracks of open water through a mat, where the wind split it or a punt went through.
+// Their half width (m) at the widest, and how far apart they wander (the field's scale, 1/m).
+const LEAD_HALF_M: f32 = 1.5;
+const LEAD_SCALE: f32 = 0.05;
 // How far a sump's films calm the wind's short waves over all of it, at full cover.
 const SUMP_CALM: f32 = 0.8;
 // How far a mat drifts with the wind, m/s.
@@ -1061,6 +1073,19 @@ const POUR_SOFT_M: f32 = 0.02;
 
 // The windrows' field at `a` across the wind and `b` along it (m): its rows run where it is
 // one half.
+// The leads' field (`floating_at`): a lead runs where it crosses its middle.
+fn lead_field(q: vec2<f32>) -> f32 {
+    return value_noise2(TURN_C * q * LEAD_SCALE + vec2<f32>(4.2, 7.7)) * 0.75
+        + value_noise2(TURN_A * q * LEAD_SCALE * 3.3 + vec2<f32>(0.6, 3.9)) * 0.25;
+}
+// How much the weed is drawn to a place `wall_d` meters from the nearest wall (`floating_at`).
+fn gather_heap(wall_d: f32, gat: vec4<f32>) -> f32 {
+    // (Away from the walls a canal's middle is a lane kept open by the boats and the drift
+    // that carries the mats to the sides: dark water, not a lawn.)
+    let lane = smoothstep(1.2, 3.5, wall_d) * gat.w;
+    return GATHER_WALL * exp(-wall_d / GATHER_WALL_M) + GATHER_SHUT * (gat.y - 0.3)
+        + GATHER_DOWN * gat.z * exp(-wall_d / 8.0) - GATHER_LANE * lane;
+}
 fn windrow_field(a: f32, b: f32) -> f32 {
     // (Two wobbles: rows a few meters off true over tens of meters, and slow meanders over a
     // hundred or two, so from the air they don't run ruler-straight.)
@@ -1117,11 +1142,11 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
     let wall_d = max(gat.x + MAT_TONGUE_M * tongue + (value_noise2(q * 0.3 + vec2<f32>(6.2, 1.4)) - 0.5) * 2.2
         + (value_noise2(q * 1.4 + vec2<f32>(2.5, 8.1)) - 0.5) * 0.7 * fine_seen, 0.0);
     let at_wall = exp(-wall_d / GATHER_WALL_M);
-    // (Away from the walls a canal's middle is a lane kept open by the boats and the drift
-    // that carries the mats to the sides: dark water, not a lawn.)
-    let lane = smoothstep(1.2, 3.5, wall_d) * gat.w;
-    let heap = GATHER_WALL * at_wall + GATHER_SHUT * (gat.y - 0.3) + GATHER_DOWN * gat.z * exp(-wall_d / 8.0)
-        - GATHER_LANE * lane;
+    let heap = gather_heap(wall_d, gat);
+    // (The same as if the wall were half the fringe and the whole fringe nearer: where the
+    // mat would reach, its islets do.)
+    let heap_half = gather_heap(max(wall_d - FRINGE_M * 0.5, 0.0), gat);
+    let heap_far = gather_heap(max(wall_d - FRINGE_M, 0.0), gat);
 
     // ---- algae and duckweed
     var weed = 0.0;
@@ -1172,6 +1197,42 @@ fn floating_at(wp: vec2<f32>, sc: vec4<f32>, wind_dir: vec2<f32>, lee: f32, chur
             clump = has * (1.0 - smoothstep(0.2, 0.32, c.d1));
         }
         weed = max(max(mat, streak * 0.95), mix(loose * 0.25, clump, clumps_seen));
+        // Off its edge the mat breaks up: islets of weed torn off it and drawn out along the
+        // wind, thinning out over several meters of water. (Seen from the air an edge cut
+        // clean from the field is a smooth painted outline, a lawn's.)
+        // (Off a mat packed against a wall the band is meters wide however steeply the
+        // heap falls off there: the field as it would be nearer the wall says how far out.)
+        let near_half = smoothstep(mat_th - 0.04, mat_th + 0.04, mat_field + gathers * (heap_half - heap));
+        let near_far = smoothstep(mat_th - 0.04, mat_th + 0.04, mat_field + gathers * (heap_far - heap));
+        // (Thinner down a shut-in canal's middle: the boats keep their lane open.)
+        let fringe = max(smoothstep(mat_th - FRINGE_REACH, mat_th, mat_field), 0.6 * near_half + 0.4 * near_far)
+            * (1.0 - mat) * (1.0 - FRINGE_LANE * smoothstep(1.2, 3.5, wall_d) * smoothstep(0.35, 0.6, gat.y) * gat.w);
+        if (fringe > 0.0) {
+            let isl_n = value_noise2(vec2<f32>(dot(q, wind_dir) * 0.2, dot(q, across) * 0.55) + vec2<f32>(7.3, 2.9)) * 0.7
+                + value_noise2(TURN_C * q * 1.1 + vec2<f32>(0.4, 5.2)) * 0.3 * fine_seen;
+            let isl_th = 1.0 - 0.85 * fringe;
+            let isl_w = max(0.02, pixel * 0.3);
+            let islet = smoothstep(isl_th - isl_w, isl_th + isl_w, isl_n);
+            // (Past a meter a pixel the islets are smaller than it: only how much they cover.)
+            let islet_seen = 1.0 - smoothstep(0.4, 1.5, pixel);
+            weed = max(weed, FRINGE_COVER * mix(fringe * fringe * 0.5, islet, islet_seen));
+        }
+        // Leads: cracks of dark water wandering through the mat, opening and closing along
+        // their length. (Not along a wall, where the weed is packed tight.) How far off a
+        // lead's line a place is (m) comes from the field's slope, so a lead stays a crack of
+        // the same width where the field runs flat.
+        if (inside > 0.0) {
+            let lf = lead_field(q2);
+            let lgx = (lead_field(q2 + vec2<f32>(0.3, 0.0)) - lf) / 0.3;
+            let lgy = (lead_field(q2 + vec2<f32>(0.0, 0.3)) - lf) / 0.3;
+            let off_m = abs(lf - 0.5) / max(length(vec2<f32>(lgx, lgy)), 0.002);
+            let open = smoothstep(0.25, 0.6, value_noise2(q * 0.04 + vec2<f32>(5.1, 8.4)));
+            let half_m = LEAD_HALF_M * (open * 1.2 - 0.2) + (value_noise2(q * 0.6) - 0.5) * 0.3 * fine_seen;
+            let e = max(0.04, pixel * 0.7);
+            let lead = (1.0 - smoothstep(half_m - e, half_m + e, off_m)) * step(0.0, half_m) * inside
+                * (1.0 - smoothstep(0.7, 0.95, at_wall));
+            weed *= 1.0 - lead * 0.92;
+        }
         // Rafts of weed broken off the mats, adrift over the open water (`weed_rafts`): from
         // a boat the open sump is never clear water.
         let rafts = weed_rafts(p, wind_dir, sc.x, pixel);
