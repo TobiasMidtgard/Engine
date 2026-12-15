@@ -34,6 +34,7 @@ pub mod doings;
 pub mod doors;
 pub mod dsp;
 pub mod effects;
+pub mod enchant;
 pub mod farming;
 pub mod farmyard;
 pub mod ferry;
@@ -217,6 +218,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<cover::Covers>()
             .init_resource::<blood::Bloods>()
             .init_resource::<fright::Frights>()
+            .init_resource::<enchant::Enchants>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -395,6 +397,7 @@ impl Plugin for AudioPlugin {
                         cover::cover_sounds,
                         blood::blood_sounds,
                         fright::fright_sounds,
+                        enchant::enchant_sounds,
                     ),
                     (
                         nature::nature_ambience,
@@ -738,6 +741,10 @@ pub struct AudioSettings {
     /// Cries of fright: a villager gasping or crying out at a beast or a fight, people screaming
     /// at the werewolf (`fright.rs`).
     pub fright: bool,
+    /// The role-playing game's enchanting: binding at the table, unmaking, recharging, curses
+    /// lifted, scrolls and wands loosed and where their bolts land, enchanted blows' flares
+    /// (`enchant.rs`).
+    pub enchanting: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -855,6 +862,7 @@ impl Default for AudioSettings {
             cover: true,
             blood: true,
             fright: true,
+            enchanting: true,
             pours: true,
             shots: true,
             combat: true,

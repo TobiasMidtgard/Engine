@@ -6114,3 +6114,73 @@ fn a_villager_cries_out_once_at_a_fright_and_people_scream_at_the_beast() {
     assert_eq!(kinds.len(), 4, "{kinds:?}");
     assert_eq!(kinds[1], "fright.scream");
 }
+
+#[test]
+fn enchanting_is_heard_and_a_wands_bolt_bursts_where_it_lands_but_a_lone_burn_does_not() {
+    use engine_world::{DamageEvent, DamageKind, StoryEvent};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let hero = app.world.spawn(Transform::from_xyz(1.0, 0.0, -3.0)).id();
+    let foe = app.world.spawn(Transform::from_xyz(4.0, 0.0, -10.0)).id();
+    app.update();
+    let mut kinds = Vec::new();
+    let listen = |app: &mut App, kinds: &mut Vec<String>, frames: usize| {
+        for _ in 0..frames {
+            app.update();
+            kinds.extend(
+                app.world
+                    .resource::<Messages<AudioCue>>()
+                    .iter_current_update_messages()
+                    .filter(|c| c.name.starts_with("enchant"))
+                    .map(|c| c.name.clone()),
+            );
+        }
+    };
+    let hurt = |app: &mut App, kind: DamageKind, source: Entity| {
+        app.world.write_message(DamageEvent {
+            target: foe,
+            amount: 10.0,
+            kind,
+            point: DVec3::new(4.0, 1.0, -10.0),
+            impulse: Vec3::ZERO,
+            source: Some(source),
+        });
+    };
+    // A burn nobody loosed or struck with: not this module's.
+    hurt(&mut app, DamageKind::Fire, hero);
+    listen(&mut app, &mut kinds, 30);
+    assert!(kinds.is_empty(), "{kinds:?}");
+    for (word, place) in [("enchanted", "ember_edge"), ("curse_lifted", "priest")] {
+        app.world.write_message(StoryEvent {
+            kind: word.into(),
+            actor: Some(hero),
+            place: place.into(),
+            ..Default::default()
+        });
+    }
+    listen(&mut app, &mut kinds, 10);
+    assert_eq!(
+        kinds,
+        ["enchant.bound", "enchant.curse_lifted"],
+        "{kinds:?}"
+    );
+    kinds.clear();
+    hurt(&mut app, DamageKind::Cold, hero);
+    app.world.write_message(StoryEvent {
+        kind: "wand_used".into(),
+        actor: Some(hero),
+        item: "wand".into(),
+        place: "frostbite".into(),
+        ..Default::default()
+    });
+    listen(&mut app, &mut kinds, 60);
+    assert_eq!(kinds, ["enchant.wand", "enchant.bolt_hit"], "{kinds:?}");
+    kinds.clear();
+    // An enchanted blade's blow: the blow, then its fire a frame on.
+    hurt(&mut app, DamageKind::Slash, hero);
+    listen(&mut app, &mut kinds, 1);
+    hurt(&mut app, DamageKind::Fire, hero);
+    listen(&mut app, &mut kinds, 30);
+    assert_eq!(kinds, ["enchant.flare"], "{kinds:?}");
+}
