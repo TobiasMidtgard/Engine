@@ -936,6 +936,9 @@ pub fn arrive(
 ) -> Result<(String, String, String, bool, Option<Foes>), String> {
     let from_id = travel::here(world, h).map(|w| w.id).unwrap_or_default();
     let from_post = post_of(world, &from_id).map(|p| p.1);
+    let set_out_at = world
+        .get::<Transform>(h)
+        .map_or(DVec3::ZERO, |t| t.translation);
     let start_h = engine_rpg::reputation::game_hours(world);
     let trip = travel::travel(world, h, to, force)?;
     let names: Vec<(String, String, String)> = travel::stations(world)
@@ -958,6 +961,7 @@ pub fn arrive(
             flow::place_hero(world, h, feet, dest.facing);
             look_along(world, dest.facing);
             bring_the_party(world, h, feet, dest.facing);
+            crate::riding::bring_the_horse(world, h, feet, dest.facing, set_out_at);
             Ok((
                 capital(&to_name),
                 capital(&region),
@@ -978,6 +982,7 @@ pub fn arrive(
             flow::place_hero(world, h, feet, facing);
             look_along(world, facing);
             bring_the_party(world, h, feet, facing);
+            crate::riding::bring_the_horse(world, h, feet, facing, set_out_at);
             let ahead = (f + FOES_AHEAD_M
                 / pts
                     .windows(2)

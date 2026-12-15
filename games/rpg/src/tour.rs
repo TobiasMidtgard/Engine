@@ -2763,7 +2763,160 @@ fn steps() -> Vec<Step> {
             frames: 30,
             check: None,
         },
+        Step {
+            name: "167_horse_stall",
+            // Three in the afternoon in Halfbell's stable: four horses for sale tied in their
+            // stalls facing out. By Hazel's, E says who she is and what she costs.
+            enter: |w| {
+                close_menus(w);
+                crate::riding::off_at_once(w);
+                to_hour(w, 15.0);
+                let (sx, sz) = crate::halfbell::stall(1);
+                at_place_pitched(
+                    w,
+                    crate::halfbell::HALFBELL,
+                    [sx + 0.9, 0.0, sz - 2.3],
+                    [-0.36, 0.0, 0.93],
+                    2.7,
+                    -0.12,
+                );
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "168_horse_bought",
+            // E with the money: Hazel is the player's; the prompt says ride her.
+            enter: |w| {
+                if let Some(h) = hero(w)
+                    && let Some(mut b) = w.get_mut::<engine_rpg::Belongings>(h)
+                {
+                    b.chits = b.chits.max(1700);
+                }
+                do_soon(w, 4, |w| {
+                    let (Some(h), Some(hazel)) = (hero(w), crate::riding::horse_named(w, "hazel"))
+                    else {
+                        tracing::warn!("tour: no Hazel");
+                        return;
+                    };
+                    w.write_message(engine::world::interact::Interact {
+                        actor: h,
+                        target: hazel,
+                        from: DVec3::ZERO,
+                    });
+                });
+            },
+            frames: 26,
+            check: None,
+        },
+        Step {
+            name: "169_horse_up",
+            // Up on Hazel in Halfbell's yard, saddled: seen from her near side.
+            enter: |w| {
+                close_menus(w);
+                let feet = w
+                    .resource::<stage::Site>()
+                    .at(crate::halfbell::HALFBELL + DVec3::new(-8.0, 0.0, 2.6));
+                let dir = Vec3::new(1.0, 0.0, -0.25).normalize();
+                crate::riding::tour_up(w, "hazel", feet, dir);
+                ride_camera(w, dir, 2.0, 4.4, -0.14);
+            },
+            frames: 40,
+            check: None,
+        },
+        Step {
+            name: "170_horse_trot",
+            // Nine in the morning on the road from the village to the farm: trotting on,
+            // the camera behind.
+            enter: |w| {
+                to_hour(w, 9.0);
+                let feet = valley_point(w, [58.0, 0.0, -14.7]);
+                let dir = Vec3::new(0.944, 0.0, -0.329);
+                crate::riding::tour_up(w, "hazel", feet, dir);
+                // The camera a little aside: the horse keeps to the road, not to the camera.
+                w.insert_resource(crate::riding::CameraSteers(false));
+                ride_camera(w, dir, 0.35, 5.0, -0.12);
+                go(w, true, false);
+                crate::riding::tour_gait(w, engine_rpg::horses::Gait::Trot);
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "171_horse_gallop",
+            // Galloping the same road, seen from ahead and aside.
+            enter: |w| {
+                let feet = valley_point(w, [46.0, 0.0, -10.5]);
+                let dir = Vec3::new(0.944, 0.0, -0.329);
+                crate::riding::tour_up(w, "hazel", feet, dir);
+                go(w, true, true);
+                do_soon(w, 2, |w| {
+                    crate::riding::tour_gait(w, engine_rpg::horses::Gait::Gallop)
+                });
+                ride_camera(w, dir, 2.45, 6.2, -0.1);
+            },
+            frames: 30,
+            check: None,
+        },
+        Step {
+            name: "172_horse_whistle",
+            // On foot in the farmyard: a whistle, and the farm's cob Bracken comes up the
+            // track at a canter.
+            enter: |w| {
+                go(w, false, false);
+                w.insert_resource(crate::riding::CameraSteers(true));
+                crate::riding::off_at_once(w);
+                at_place(w, DVec3::ZERO, [-3.0, 0.0, 1.0], [-0.95, 0.0, 0.3], 3.6);
+                if let Some(cob) = crate::riding::horse_named(w, "bracken") {
+                    let at = w.resource::<stage::Site>().at(DVec3::new(-26.0, 0.0, 7.6));
+                    if let Some(mut t) = w.get_mut::<Transform>(cob) {
+                        t.translation = at;
+                    }
+                }
+                if let Some(h) = hero(w) {
+                    engine_rpg::horses::give(w, h, "bracken", true);
+                    crate::riding::whistle_for(w, h);
+                }
+            },
+            frames: 30,
+            check: None,
+        },
     ]
+}
+
+/// A point of the Valley's world (waystations' coordinates) where the farm stands now.
+fn valley_point(w: &World, p: [f64; 3]) -> DVec3 {
+    w.resource::<stage::Site>()
+        .at(DVec3::from_array(p) - stage::Site::VALLEY.origin)
+}
+
+/// The camera on the rider: turned `turn` rad from behind (toward the horse's left), `boom` m
+/// out, pitched `pitch`.
+fn ride_camera(w: &mut World, dir: Vec3, turn: f32, boom: f32, pitch: f32) {
+    let yaw = (-dir.x).atan2(-dir.z) + turn;
+    let mut q = w.query::<&mut engine_movement::camera::PilotCamera>();
+    for mut c in q.iter_mut(w) {
+        c.distance = boom;
+        c.yaw = yaw;
+        c.pitch = pitch;
+        c.shoulder = 0.0;
+    }
+}
+
+/// The move keys held forward (and Shift), or let go.
+fn go(w: &mut World, ahead: bool, shift: bool) {
+    if let Some(mut a) = w.get_resource_mut::<engine::input::ActionState>() {
+        if ahead {
+            a.set_axis("move", Vec2::new(0.0, 1.0), None);
+        } else {
+            a.release("move");
+        }
+        if shift {
+            a.press("sprint");
+        } else {
+            a.release("sprint");
+        }
+    }
 }
 
 /// Whether the camera is at the player's eyes and the body knows it is seen from inside:

@@ -327,6 +327,8 @@ pub fn load(world: &mut World, id: &str) -> Result<(), String> {
         return Err(format!("there is no save \"{id}\""));
     }
     engine_ui::screens::hide_all(world, &[], true);
+    // Off the horse first: the load puts the player where the save has them.
+    crate::riding::off_at_once(world);
     if hero(world).is_none() {
         let feet = world.resource::<stage::Site>().at(stage::SPAWN);
         flow::spawn_hero(world, feet)?;

@@ -7,8 +7,9 @@
 //! * **Found by walking near** ([`DISCOVER_M`]): known ones are kept on the player
 //!   ([`Travels`], saved); each found says so and teaches a little.
 //! * **From a signpost to any known one** (the Witcher's rule): not in a fight, not down, not
-//!   carrying more than the body can. The hours are the road's km at a walk ([`WALK_KMH`]);
-//!   the world lives them (wages, shops, the sun).
+//!   carrying more than the body can. The hours are the road's km at a walk ([`WALK_KMH`]), or
+//!   at a horse's pace while riding ([`crate::horses::RIDE_KMH`]); the world lives them
+//!   (wages, shops, the sun).
 //! * **Waylaid** (Kingdom Come's encounters): a seeded roll per trip, from the road's danger,
 //!   the hours on it (night counts double) and how many walk together, says whether something
 //!   waits on the road and where. The trip stops there; the game puts what waits in front of
@@ -252,8 +253,21 @@ pub fn plan(
     company: usize,
     seed: u64,
 ) -> Trip {
+    plan_at(a, b, all, now_h, company, seed, WALK_KMH)
+}
+
+/// [`plan`] at `kmh` km an hour (a horse's pace).
+pub fn plan_at(
+    a: &Waystation,
+    b: &Waystation,
+    all: &[Waystation],
+    now_h: f64,
+    company: usize,
+    seed: u64,
+    kmh: f64,
+) -> Trip {
     let km = (a.road_km - b.road_km).abs() + a.side_km + b.side_km;
-    let hours = km / WALK_KMH;
+    let hours = km / kmh.max(0.5);
     // The road passes every waystation between: the worst of them is the road's danger, and
     // what waits at any of them may wait on it.
     let (lo, hi) = (a.road_km.min(b.road_km), a.road_km.max(b.road_km));
@@ -390,7 +404,8 @@ pub fn travel_with(
     }
     let now = game_hours(world);
     let seed = seed_of(world, player, &from.id, &dest.id);
-    let mut trip = plan(&from, &dest, &all, now, company(world, player), seed);
+    let pace = crate::horses::pace_kmh(world, player);
+    let mut trip = plan_at(&from, &dest, &all, now, company(world, player), seed, pace);
     if safe {
         trip.waylaid = None;
     }
@@ -510,6 +525,7 @@ pub fn waystations_json(world: &mut World, player: Entity) -> Value {
     let travels = world.get::<Travels>(player).cloned().unwrap_or_default();
     let now = game_hours(world);
     let n = company(world, player);
+    let pace = crate::horses::pace_kmh(world, player);
     let list: Vec<Value> = all
         .iter()
         .map(|w| {
@@ -518,7 +534,7 @@ pub fn waystations_json(world: &mut World, player: Entity) -> Value {
                 "known": travels.knows(&w.id), "here": from.as_ref().is_some_and(|f| f.id == w.id),
             });
             if let Some(f) = from.as_ref().filter(|f| f.id != w.id) {
-                let t = plan(f, w, &all, now, n, 0);
+                let t = plan_at(f, w, &all, now, n, 0, pace);
                 v["km"] = json!(t.km);
                 v["hours"] = json!(t.hours);
                 v["arrive_hour"] = json!(t.arrive_hour);

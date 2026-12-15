@@ -139,6 +139,17 @@ pub fn set_first(world: &mut World, on: bool) {
     }
 }
 
+/// The boom eased out (or in) to `boom` m, as the wheel would (getting up on a horse, and down).
+pub fn ease_to(world: &mut World, boom: f32) {
+    let boom = boom.clamp(BOOM_MIN, BOOM_MAX);
+    let mut v = world.resource_mut::<View>();
+    if v.first {
+        return;
+    }
+    v.boom = boom;
+    v.easing = Some(boom);
+}
+
 /// Back over the shoulder if the view was in the eyes (a scene, a tour step, a load).
 pub fn third_person(world: &mut World) {
     if world.get_resource::<View>().is_some_and(|v| v.first) {

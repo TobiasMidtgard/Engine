@@ -937,6 +937,17 @@ fn common_dressing(b: &mut Builder) {
     ));
 }
 
+/// Stall `k` of the stable's six (from the west end): its middle on the floor, in Halfbell's
+/// frame (x, z): where a horse is tied.
+pub fn stall(k: u32) -> (f64, f64) {
+    let (x0, x1) = STABLE_X;
+    let k = f64::from(k.min(5));
+    (
+        x0 + (x1 - x0) * (k + 0.5) / 6.0,
+        (STABLE_FRONT + YZ) * 0.5 - 0.05,
+    )
+}
+
 /// The stable along the north wall: open to the yard behind a row of posts, a lean-to roof,
 /// stalls with mangers, straw, a trough.
 fn stable(b: &mut Builder) {

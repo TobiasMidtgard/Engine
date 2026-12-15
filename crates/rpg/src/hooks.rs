@@ -486,18 +486,28 @@ pub fn equipment(
         Option<&mut Appearance>,
         Option<&mut CharacterStats>,
         Option<&crate::keepsakes::Honed>,
+        Option<&crate::horses::CarryExtra>,
     )>,
     clock: Option<Res<engine_world::GameClock>>,
 ) {
     let no_skills = Skills::default();
     let no_attributes = Attributes::default();
     let now = clock.as_ref().map(|c| c.total_hours());
-    for (e, mut bag, skills, attrs, progress, loadout, combat, look, stats, honed) in &mut bodies {
+    for (e, mut bag, skills, attrs, progress, loadout, combat, look, stats, honed, extra) in
+        &mut bodies
+    {
         let skills = skills.unwrap_or(&no_skills);
         let a = attrs.unwrap_or(&no_attributes);
         let being = progress.map_or(Default::default(), |p| p.being);
         let edge = crate::keepsakes::honed_mult(honed, now);
-        let new_stats = derive_edged(&bag, skills, a, being, &records, edge);
+        let mut new_stats = derive_edged(&bag, skills, a, being, &records, edge);
+        // A horse's saddlebags near (crate::horses).
+        if let Some(x) = extra
+            && x.kg > 0.0
+        {
+            new_stats.carry_limit_kg += x.kg;
+            new_stats.overloaded = new_stats.carried_kg > new_stats.carry_limit_kg;
+        }
         match stats {
             Some(mut s) => {
                 if *s != new_stats {

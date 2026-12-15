@@ -61,6 +61,7 @@ mod notices;
 mod party;
 mod people;
 mod rest;
+mod riding;
 mod roads;
 mod saves;
 mod screens;
@@ -321,6 +322,7 @@ fn main() {
     veins::register(&mut app);
     fishing::register(&mut app);
     dice::register(&mut app);
+    riding::register(&mut app);
     view::register(&mut app);
     wounds::register(&mut app);
     lamps::register(&mut app);

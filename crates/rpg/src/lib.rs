@@ -51,6 +51,7 @@ pub mod fishing;
 pub mod foes;
 pub mod homes;
 pub mod hooks;
+pub mod horses;
 pub mod hunting;
 pub mod items;
 pub mod keepsakes;
@@ -1137,6 +1138,7 @@ impl Plugin for RpgPlugin {
         craft::register(app);
         party::register(app);
         travel::register(app);
+        horses::register(app);
         homes::register(app);
         foes::register(app);
         survival::register(app);
