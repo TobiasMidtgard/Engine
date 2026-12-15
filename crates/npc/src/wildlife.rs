@@ -1699,6 +1699,8 @@ pub(crate) struct AnimalWorld<'w> {
     story: MessageWriter<'w, engine_world::StoryEvent>,
     /// What goes on in town, for its dog ([`crate::town_dog`]).
     town: Option<Res<'w, crate::town_dog::TownCues>>,
+    /// The game's clock, which spells (a fear) are timed by.
+    time: Res<'w, Time>,
 }
 
 type AnimalItem<'a> = (
@@ -1823,7 +1825,7 @@ pub(crate) fn animal_think(
     mut q: Query<AnimalItem, Without<crate::rest::Resting>>,
     mut noise: MessageWriter<NoiseEvent>,
     mut scratch: Local<AnimalScratch>,
-    seeds: Query<&crate::seed::Seed>,
+    (seeds, spells): (Query<&crate::seed::Seed>, Query<&crate::minds::Spellbound>),
     mut triggers: MessageWriter<AnimationTrigger>,
     fold_q: Query<(Entity, &Fold, &Transform), Without<Animal>>,
 ) {
@@ -2648,6 +2650,13 @@ pub(crate) fn animal_think(
                 })
                 .collect();
             let forward = t.rotation * Vec3::NEG_Z;
+            // Afraid (a spell's fear, timed on the game's clock): off from the fold, not on at it.
+            if spells
+                .get(e)
+                .is_ok_and(|s| s.afraid(w.time.elapsed_secs_f64()))
+            {
+                r.break_off(now);
+            }
             order = raid::step(
                 r,
                 e,

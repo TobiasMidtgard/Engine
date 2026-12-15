@@ -297,7 +297,9 @@ pub(crate) fn fallback_move(
                 new_pos += shove.as_dvec3();
             }
             // ---------------------------------------------------------------- collide and stand
-            new_pos = world.resolve_overlap(new_pos, motor.radius, motor.height, motor.step_height);
+            let wished = new_pos;
+            new_pos =
+                world.resolve_overlap(pos, new_pos, motor.radius, motor.height, motor.step_height);
             let mut surface = world.surface_height(new_pos, pos.y, motor.step_height, &ground);
             // Not off the edge into deep water by walking: at a deck's, a bridge's or a quay's
             // lip it slides along the edge (or stops), as a careful walker does. (A blow or a
@@ -352,7 +354,15 @@ pub(crate) fn fallback_move(
             }
             // Its own way of moving carries on; the step and the push don't (they are the
             // animation module's, frame by frame).
-            let moved = new_pos - pos - shove.as_dvec3();
+            let mut moved = new_pos - pos - shove.as_dvec3();
+            // Put out of an obstacle it stood in, it is no faster than its legs took it: a wall
+            // turns its step, a push out (spawned inside a box) never becomes its speed.
+            let legs = (wished - pos - shove.as_dvec3()).with_y(0.0).length();
+            let flat_moved = moved.with_y(0.0);
+            if flat_moved.length() > legs + 1e-6 {
+                let capped = flat_moved.normalize_or_zero() * legs;
+                moved = DVec3::new(capped.x, moved.y, capped.z);
+            }
             let vel = (moved / dt as f64).as_vec3();
             t.translation = new_pos;
             // ---------------------------------------------------------------- turn

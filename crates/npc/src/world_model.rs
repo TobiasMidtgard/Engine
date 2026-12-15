@@ -962,7 +962,19 @@ impl TacticalWorld {
 
     /// Push a body of `radius` at `p` (feet height `p.y`) out of obstacles it overlaps, in XZ.
     /// Returns the corrected position.
-    pub fn resolve_overlap(&self, mut p: DVec3, radius: f32, height: f32, climb: f32) -> DVec3 {
+    /// Out of what it stepped into, from `from` (where it stood) to `p`. Stood a body's width
+    /// within an obstacle whose middle is more than [`DEEP_INSIDE_M`] from its walls, it is
+    /// inside something hollow the model sees only as its bounds (a barrow's mound over its
+    /// rooms): kept inside it, its radius from the walls, as walls outside keep it out, never
+    /// thrown out through the nearest face.
+    pub fn resolve_overlap(
+        &self,
+        from: DVec3,
+        mut p: DVec3,
+        radius: f32,
+        height: f32,
+        climb: f32,
+    ) -> DVec3 {
         let mut near = Vec::new();
         let r = radius as f64 + 0.5;
         self.obstacles_near(
@@ -983,6 +995,17 @@ impl TacticalWorld {
                     continue; // we can step onto it
                 }
                 let (d, n) = o.footprint_distance(p);
+                // Big enough to be hollow, and it stood a body's width within.
+                if o.footprint_distance(o.center).0 < -DEEP_INSIDE_M
+                    && o.footprint_distance(from).0 < -(radius - 0.01)
+                {
+                    // Within it: held off its walls from inside.
+                    if d > -radius {
+                        p -= (n * (d + radius + 0.001)).as_dvec3();
+                        moved = true;
+                    }
+                    continue;
+                }
                 if d < radius {
                     p += (n * (radius - d + 0.001)).as_dvec3();
                     moved = true;
@@ -1229,6 +1252,13 @@ fn push_shape(
         }
     }
 }
+
+/// An obstacle whose middle is further than this from its walls may be hollow (a mound's
+/// bounds over its rooms, a roofed hall): one stood a body's width within it is kept inside,
+/// off its walls, not pushed out through the nearest face. A walker never gets within a solid
+/// (it is stopped at its radius), so only those put there (spawned, or the obstacle moved onto
+/// them) are. Meters.
+pub const DEEP_INSIDE_M: f32 = 1.0;
 
 fn bounds(points: impl Iterator<Item = Vec3>) -> Option<(Vec3, Vec3)> {
     let mut min = Vec3::splat(f32::INFINITY);
@@ -1709,9 +1739,35 @@ mod tests {
             vec![wall(DVec3::new(0.0, 1.0, 0.0), Vec3::new(1.0, 1.0, 1.0))],
             &Ground::default(),
         );
-        let p = w.resolve_overlap(DVec3::new(1.2, 0.0, 0.0), 0.4, 1.8, 0.4);
+        let p = w.resolve_overlap(
+            DVec3::new(1.2, 0.0, 0.0),
+            DVec3::new(1.2, 0.0, 0.0),
+            0.4,
+            1.8,
+            0.4,
+        );
         assert!(p.x >= 1.399, "{p}");
-        let inside = w.resolve_overlap(DVec3::new(0.8, 0.0, 0.1), 0.4, 1.8, 0.4);
+        let inside = w.resolve_overlap(
+            DVec3::new(0.8, 0.0, 0.1),
+            DVec3::new(0.8, 0.0, 0.1),
+            0.4,
+            1.8,
+            0.4,
+        );
         assert!(inside.x >= 1.399, "{inside}");
+    }
+
+    #[test]
+    fn deep_inside_a_big_obstacle_it_is_kept_within_not_thrown_out() {
+        // A mound's bounds, 20 by 10 m: one stood deep within walks toward its wall.
+        let w = TacticalWorld::from_obstacles(
+            vec![wall(DVec3::new(0.0, 3.0, 0.0), Vec3::new(10.0, 3.0, 5.0))],
+            &Ground::default(),
+        );
+        let from = DVec3::new(2.0, 0.0, 3.8);
+        let p = w.resolve_overlap(from, DVec3::new(2.0, 0.0, 4.7), 0.4, 1.8, 0.4);
+        assert!((p.z - 4.6).abs() < 0.01, "held off the wall inside: {p}");
+        let still = w.resolve_overlap(from, from, 0.4, 1.8, 0.4);
+        assert!(still.distance(from) < 0.21, "not thrown: {still}");
     }
 }

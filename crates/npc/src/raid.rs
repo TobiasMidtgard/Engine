@@ -148,6 +148,15 @@ impl Raider {
         self
     }
 
+    /// Frightened off (a spell's fear): the raid is given up, whatever it held let go.
+    pub fn break_off(&mut self, now: f64) {
+        if !matches!(self.phase, RaidPhase::Flee | RaidPhase::Done) {
+            self.set(RaidPhase::Flee, now);
+            self.carcass = None;
+            self.lunge = None;
+        }
+    }
+
     fn set(&mut self, phase: RaidPhase, now: f64) {
         if self.phase != phase {
             self.phase = phase;

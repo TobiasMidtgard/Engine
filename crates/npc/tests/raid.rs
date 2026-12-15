@@ -296,3 +296,56 @@ fn with_the_hand_in_the_fold_one_feints_one_lunges_and_two_struck_break_the_pack
         assert!(flat(pos(&app, w), DVec3::ZERO) > 40.0);
     }
 }
+
+#[test]
+fn a_fear_cast_on_the_raiders_breaks_off_the_raid_for_the_woods() {
+    let mut app = app();
+    let (f, _sheep) = fold(&mut app);
+    let wolves = pack(&mut app, f);
+    // Let them come down to the fold and begin.
+    let mut began = false;
+    for _ in 0..(90 * 60) {
+        app.update();
+        if wolves
+            .iter()
+            .any(|&w| phase(&app, w) != RaidPhase::Approach)
+        {
+            began = true;
+            break;
+        }
+    }
+    assert!(began, "the raid begun");
+    let near: Vec<f64> = wolves
+        .iter()
+        .map(|&w| flat(pos(&app, w), DVec3::ZERO))
+        .collect();
+    for &w in &wolves {
+        app.world
+            .resource_mut::<Messages<engine_world::MindEffect>>()
+            .write(engine_world::MindEffect {
+                target: w,
+                kind: engine_world::MindKind::Fear,
+                secs: 8.0,
+                source: None,
+            });
+    }
+    for _ in 0..60 {
+        app.update();
+    }
+    for &w in &wolves {
+        assert!(
+            matches!(phase(&app, w), RaidPhase::Flee | RaidPhase::Done),
+            "frightened off: {:?}",
+            phase(&app, w)
+        );
+    }
+    for _ in 0..(8 * 60) {
+        app.update();
+    }
+    let far: Vec<f64> = wolves
+        .iter()
+        .map(|&w| flat(pos(&app, w), DVec3::ZERO))
+        .collect();
+    let gone = near.iter().zip(&far).filter(|(a, b)| *b > *a).count();
+    assert!(gone >= 3, "off from the fold: {near:?} -> {far:?}");
+}
