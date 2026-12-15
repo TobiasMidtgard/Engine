@@ -7148,3 +7148,78 @@ fn one_put_to_sleep_sleeps_after_a_moment_and_a_blow_jerks_it_awake() {
     assert!(heard[0].1 == "sleep.snore" || heard[0].1 == "sleep.breath");
     assert_eq!(heard[1], (300, "sleep.jerked_awake".to_string()));
 }
+
+#[test]
+fn a_bucket_chain_hands_full_buckets_on_and_the_empties_back_hollow() {
+    use engine_core::math::Quat;
+    use engine_world::animation::{AnimationParams, AnimationTrigger};
+    let mut app = app();
+    app.world
+        .spawn((AudioListener::default(), Transform::from_xyz(0.0, 1.7, 0.0)));
+    let east = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2);
+    let west = Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+    let mut body = |x: f32, z: f32, facing: Quat| {
+        app.world
+            .spawn((
+                Transform::from_xyz(x as f64, 0.0, z as f64).with_rotation(facing),
+                AnimationParams::default(),
+            ))
+            .id()
+    };
+    // At the well, the next up the full line turned to it, and two on the empty line.
+    let well = body(-1.0, -3.0, east);
+    let next = body(0.6, -3.0, west);
+    let first_back = body(0.6, -4.4, east);
+    let second_back = body(-1.0, -4.4, east);
+    let set = |app: &mut App, e: Entity, name: &str, v: f32| {
+        app.world
+            .get_mut::<AnimationParams>(e)
+            .unwrap()
+            .set(name, v);
+    };
+    app.update();
+    let mut heard: Vec<(usize, String)> = Vec::new();
+    for frame in 0..140 {
+        match frame {
+            1 => set(&mut app, well, "draw_water", 1.0),
+            10 => {
+                set(&mut app, well, "draw_water", 0.0);
+                set(&mut app, well, "carry", 1.0);
+            }
+            20 => set(&mut app, next, "carry", 1.0),
+            21 => app.world.get_mut::<Transform>(well).unwrap().rotation = west,
+            40 => set(&mut app, well, "carry", 0.0),
+            50 => {
+                app.world.write_message(AnimationTrigger {
+                    entity: next,
+                    name: "throw".into(),
+                });
+            }
+            80 => set(&mut app, next, "carry", 0.0),
+            90 => set(&mut app, first_back, "carry", 1.0),
+            100 => set(&mut app, second_back, "carry", 1.0),
+            _ => {}
+        }
+        app.update();
+        heard.extend(
+            app.world
+                .resource::<Messages<AudioCue>>()
+                .iter_current_update_messages()
+                .filter(|c| c.name.starts_with("brigade."))
+                .map(|c| (frame, c.name.clone())),
+        );
+    }
+    let names: Vec<&str> = heard.iter().map(|h| h.1.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "brigade.drawn",
+            "brigade.taken",
+            "brigade.taken",
+            "brigade.heaved",
+            "brigade.taken_empty",
+            "brigade.taken_empty",
+        ],
+        "{heard:?}"
+    );
+}

@@ -16,6 +16,7 @@ pub mod beyond;
 pub mod blaze;
 pub mod blood;
 pub mod brews;
+pub mod brigade;
 pub mod buskers;
 pub mod carried;
 pub mod chores;
@@ -251,6 +252,7 @@ impl Plugin for AudioPlugin {
             .init_resource::<tinker::Tinkering>()
             .init_resource::<smithy::Smithing>()
             .init_resource::<snowday::SnowDay>()
+            .init_resource::<brigade::Brigades>()
             .init_resource::<pour::Pours>()
             .init_resource::<shots::Shots>()
             .register_resource::<VoiceLibrary>(
@@ -452,6 +454,7 @@ impl Plugin for AudioPlugin {
                         tinker::tinker_sounds,
                         smithy::smithy_sounds,
                         snowday::snowday_sounds,
+                        brigade::brigade_sounds,
                     ),
                     vehicle::vehicle_sounds,
                     mill::waterwheel_sounds,
@@ -841,6 +844,9 @@ pub struct AudioSettings {
     /// A snow day: snowballs thrown and bursting, a hit brushed off, a snowman's balls rolled,
     /// packed and lifted on (`snowday.rs`).
     pub snowday: bool,
+    /// A bucket chain at a fire: buckets drawn, handed on, carried slopping and heaved at the
+    /// flames (`brigade.rs`).
+    pub brigade: bool,
     /// Drains, flumes and outfalls pouring, from the water module's `WaterPour` (`pour.rs`).
     pub pours: bool,
     /// Melee: blows on flesh, cloth, padding, mail, plate, shields and parrying blades, swings
@@ -975,6 +981,7 @@ impl Default for AudioSettings {
             tinkering: true,
             smithy: true,
             snowday: true,
+            brigade: true,
             pours: true,
             shots: true,
             combat: true,

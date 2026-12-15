@@ -539,6 +539,91 @@ pub(crate) fn dip_sound(fs: f32, seed: u64, recordings: &mut Recordings, wait: b
     l.done(6.3)
 }
 
+/// A bucket chain's first drawing at the well, NPC AI's 3 s (`brigade.rs`): plunged in, filled
+/// in a hurry, hauled out streaming and swung round.
+pub(crate) fn chain_draw_sound(
+    fs: f32,
+    seed: u64,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> WaterSound {
+    let mut l = Lay::new(fs, seed, recordings, wait);
+    l.splash(0.2, 0.6, false);
+    if !l.rec.take(&mut l.top, "bucket_fill", 0.4, 0.05, 1.4) {
+        l.glugs(0.4, 1.4, 10, 1.0, false);
+    }
+    l.top.whoosh(1.9, 0.3, 300.0, 900.0, 0.04);
+    let s = l
+        .top
+        .burst(1.95, 0.5, Biquad::bandpass(fs, 1_700.0, 0.8), 0.09, 0.05);
+    s.grains = 0.3;
+    l.handle(2.1, 1.2);
+    l.slosh(2.5, 1.0);
+    l.done(3.0)
+}
+
+/// A bucket taken in hand (handed on down a chain, or taken up): the bail swung up creaking,
+/// and the water slapping round in a `full` one, or an empty knocking hollow on the hand.
+pub(crate) fn taken_sound(
+    fs: f32,
+    seed: u64,
+    full: bool,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> WaterSound {
+    let mut l = Lay::new(fs, seed, recordings, wait);
+    let hz = l.rng.range(1_700.0, 2_100.0);
+    l.top.strike(
+        0.0,
+        0.0004,
+        0.08,
+        modes(fs, hz, &[(1.0, 0.12, 1.0), (2.76, 0.08, 0.4)]),
+    );
+    l.handle(0.02, 1.2);
+    if full {
+        l.slosh(0.08, 1.2);
+    } else {
+        let hz = l.rng.range(260.0, 360.0);
+        l.knock(0.06, hz, 0.45, false);
+    }
+    l.done(0.7)
+}
+
+/// A bucket's water heaved at a fire (Animation's `bucket_throw`): swung back low with the
+/// water slapping, then flung out at `release` s in a sheet that spatters down (the fire's
+/// hiss is the douse's, `aftermath.rs`).
+pub(crate) fn heave_sound(
+    fs: f32,
+    seed: u64,
+    release: f32,
+    recordings: &mut Recordings,
+    wait: bool,
+) -> WaterSound {
+    let mut l = Lay::new(fs, seed, recordings, wait);
+    l.slosh(0.1, 1.2);
+    l.handle(0.15, 1.0);
+    if !l
+        .rec
+        .take(&mut l.top, "water_pour", release - 0.05, 0.06, 0.7)
+    {
+        l.top.whoosh(release - 0.05, 0.45, 500.0, 1_600.0, 0.12);
+        let s = l
+            .top
+            .burst(release, 0.5, Biquad::bandpass(fs, 2_400.0, 0.7), 0.1, 0.05);
+        s.grains = 0.55;
+    }
+    // Spattering down on the ground short of the fire.
+    let s = l.top.burst(
+        release + 0.35,
+        0.5,
+        Biquad::bandpass(fs, 3_000.0, 0.8),
+        0.06,
+        0.05,
+    );
+    s.grains = 0.8;
+    l.done(release + 1.0)
+}
+
 /// One stride with full pails: the water slaps in each, a handle creaks now and then.
 pub(crate) fn step_sound(
     fs: f32,
