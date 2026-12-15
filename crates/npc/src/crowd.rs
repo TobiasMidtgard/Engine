@@ -27,6 +27,10 @@
 //!   within [`ALERT_M`] they stop and stare; and fright spreads: a calm one near someone
 //!   running joins them a moment later (Watch Dogs 2). A frightened district stays frightened
 //!   ([`CrowdDistrict::calm_after_s`] `None`), or calms down after that long.
+//! * **Weather**: in the rain (or as a storm brews, [`crate::storm`]) the strollers make for
+//!   the nearest way out or doorway at a brisk walk (a hand over the head in the rain,
+//!   param `cover_head`) and go in; [`OUT_AGAIN_S`] after it has cleared they come out again
+//!   by the ways out and doorways near the district, a group at a time.
 
 use std::hash::{Hash, Hasher};
 
@@ -92,6 +96,8 @@ pub struct CrowdDistrict {
     /// A frightened district calms after this long (s); `None`: it never does while you are
     /// there (Hitman's crowds).
     pub calm_after_s: Option<f32>,
+    /// Keeps out in any weather (a covered market, a scene).
+    pub weatherproof: bool,
     /// Filled already.
     #[serde(skip)]
     pub filled: bool,
@@ -103,6 +109,11 @@ pub struct CrowdDistrict {
     pub last_left: f64,
     #[serde(skip)]
     pub next_arrival: f64,
+    /// Gone in out of the weather (they come out again once it has cleared, from when).
+    #[serde(skip)]
+    pub sheltered: u32,
+    #[serde(skip)]
+    pub cleared_at: Option<f64>,
 }
 
 impl Default for CrowdDistrict {
@@ -114,10 +125,13 @@ impl Default for CrowdDistrict {
             seed: 1,
             exits: Vec::new(),
             calm_after_s: None,
+            weatherproof: false,
             filled: false,
             next_group: 0,
             last_left: 0.0,
             next_arrival: 0.0,
+            sheltered: 0,
+            cleared_at: None,
         }
     }
 }
@@ -163,6 +177,9 @@ pub enum Errand {
     /// Warming its hands at a lit brazier on a cold day ([`crate::cold`]): its place in the
     /// ring, facing the coals, until then (from when it gets there).
     Warm { at: DVec3, face: Vec3, until: f64 },
+    /// Making for a way out or a doorway out of the rain or a coming storm, where it goes in
+    /// (and is gone till it clears).
+    Shelter { at: DVec3 },
 }
 
 /// Someone in a crowd.
@@ -217,6 +234,32 @@ fn mix(parts: impl Hash) -> u64 {
 pub const LEAVE_M: f64 = 2.0;
 /// Once a district has calmed, newcomers walk in by its ways out, a group this often (s).
 pub const ARRIVE_S: f64 = 1.5;
+/// Making for shelter at least this quick (m/s); in when within this of it (m).
+pub const SHELTER_MPS: f32 = 2.0;
+pub const SHELTER_IN_M: f64 = 0.9;
+/// Shelter is looked for within this (m).
+pub const SHELTER_FROM_M: f64 = 60.0;
+/// Out again this long after the weather has cleared (s).
+pub const OUT_AGAIN_S: f64 = 20.0;
+/// They come out again by the doorways within this of the district (m).
+pub const OUT_FROM_M: f64 = 25.0;
+
+/// Raining or snowing hard enough to go in (as the townsfolk judge it).
+fn wet_now(w: &engine_world::WeatherState) -> bool {
+    w.is_raining() || w.precipitation_mm_h > 1.0
+}
+
+/// The nearest way out of the district or doorway, within [`SHELTER_FROM_M`].
+fn shelter_for(pos: DVec3, exits: &[DVec3], doorways: &[DVec3]) -> Option<DVec3> {
+    exits
+        .iter()
+        .chain(doorways)
+        .copied()
+        .map(|p| (DVec2::new(p.x - pos.x, p.z - pos.z).length(), p))
+        .filter(|(d, _)| *d <= SHELTER_FROM_M)
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, p)| p)
+}
 
 /// Fills every district once, sends those who ran out by a way out on their way (they are
 /// gone), and in a district that calms, lets people back in by its ways out a group at a time
@@ -227,8 +270,17 @@ pub(crate) fn fill_districts(
     time: Res<Time>,
     mut districts: Query<(Entity, &Transform, &mut CrowdDistrict)>,
     agents: Query<(Entity, &Transform, &CrowdAgent)>,
+    weather: Option<Res<engine_world::WeatherState>>,
+    storm: Option<Res<crate::storm::Storm>>,
+    showers: Option<Res<crate::showers::Showers>>,
 ) {
     let now = time.elapsed_secs_f64();
+    let wet =
+        weather.as_deref().is_some_and(wet_now) || storm.as_deref().is_some_and(|s| s.brewing);
+    let doorways: Vec<DVec3> = showers
+        .as_deref()
+        .map(|sh| sh.covers.iter().map(|c| c.door).collect())
+        .unwrap_or_default();
     for (de, t, mut d) in &mut districts {
         if d.filled {
             continue;
@@ -258,6 +310,15 @@ pub(crate) fn fill_districts(
             d.last_left = now;
             continue;
         }
+        // In out of the weather at its way out or doorway.
+        if let Errand::Shelter { at } = a.errand
+            && wet
+            && DVec2::new(at.x - p.x, at.z - p.z).length() <= SHELTER_IN_M
+        {
+            commands.entity(e).despawn();
+            d.sheltered += 1;
+            continue;
+        }
         match present.iter_mut().find(|x| x.0 == a.district) {
             Some(x) => {
                 x.1 += 1;
@@ -266,15 +327,57 @@ pub(crate) fn fill_districts(
             None => present.push((a.district, 1, a.frightened())),
         }
     }
-    // In: newcomers, once it has calmed.
+    // In: newcomers, once it has calmed, or out again once the weather has cleared.
     for (de, t, mut d) in &mut districts {
-        let Some(calm) = d.calm_after_s else {
-            continue;
-        };
         let (n, scared) = present
             .iter()
             .find(|x| x.0 == de)
             .map_or((0, false), |x| (x.1, x.2));
+        if d.sheltered > 0 {
+            if wet {
+                d.cleared_at = None;
+                continue;
+            }
+            let cleared = *d.cleared_at.get_or_insert(now);
+            if scared || n >= d.count {
+                d.sheltered = 0;
+                continue;
+            }
+            if now - cleared < OUT_AGAIN_S || now < d.next_arrival {
+                continue;
+            }
+            // From a way out or a doorway near the district, a group at a time.
+            let c = t.translation;
+            let near: Vec<DVec3> = d
+                .exits
+                .iter()
+                .copied()
+                .chain(doorways.iter().copied().filter(|p| {
+                    let dx = ((p.x - c.x).abs() - d.half.x).max(0.0);
+                    let dz = ((p.z - c.z).abs() - d.half.y).max(0.0);
+                    dx.hypot(dz) <= OUT_FROM_M
+                }))
+                .collect();
+            let g = d.next_group;
+            let way = (!near.is_empty())
+                .then(|| near[(mix((d.seed, &d.name, g, "out")) % near.len() as u64) as usize]);
+            let k = spawn_group(
+                &mut commands,
+                de,
+                &d,
+                c,
+                g,
+                way,
+                (d.count - n).min(d.sheltered),
+            );
+            d.sheltered = d.sheltered.saturating_sub(k);
+            d.next_group += 1;
+            d.next_arrival = now + ARRIVE_S;
+            continue;
+        }
+        let Some(calm) = d.calm_after_s else {
+            continue;
+        };
         if scared || n >= d.count || d.exits.is_empty() {
             continue;
         }
@@ -408,6 +511,9 @@ pub(crate) struct CrowdWorld<'w, 's> {
     criers: Res<'w, crate::crier::Criers>,
     cold: Res<'w, crate::cold::Cold>,
     street: Res<'w, crate::street::Street>,
+    weather: Option<Res<'w, engine_world::WeatherState>>,
+    storm: Option<Res<'w, crate::storm::Storm>>,
+    showers: Option<Res<'w, crate::showers::Showers>>,
 }
 
 type AgentItem<'a> = (
@@ -499,6 +605,15 @@ pub(crate) fn move_crowds(
         Errand::Warm { at, .. } => Some(at),
         _ => None,
     }));
+    // Wet weather (rain, or a storm brewing): strollers make for the nearest way out or
+    // doorway and go in; the rain on them, a hand over the head.
+    let raining = w.weather.as_deref().is_some_and(wet_now);
+    let wet = raining || w.storm.as_deref().is_some_and(|s| s.brewing);
+    let doorways: Vec<DVec3> = w
+        .showers
+        .as_deref()
+        .map(|sh| sh.covers.iter().map(|c| c.door).collect())
+        .unwrap_or_default();
     let frame_s = w.time.delta_secs();
     let mut plans = 0usize;
     for (me, t, mut a, mut intent, mut nav, mut anim, resting) in &mut agents {
@@ -623,6 +738,24 @@ pub(crate) fn move_crowds(
         let mut afraid = 0.0;
         let mut cower = 0.0;
         let mut talk = 0.0;
+        // The weather: off to shelter, or (it has cleared) back to strolling.
+        if matches!(a.mood, Mood::Calm | Mood::Annoyed { .. }) {
+            let wet = wet && !district.weatherproof;
+            match a.errand {
+                Errand::Shelter { .. } if !wet => {
+                    a.errand = Errand::None;
+                    nav.clear();
+                }
+                Errand::Shelter { .. } => {}
+                _ if wet => {
+                    if let Some(at) = shelter_for(pos, &district.exits, &doorways) {
+                        a.errand = Errand::Shelter { at };
+                        nav.clear();
+                    }
+                }
+                _ => {}
+            }
+        }
         // What it wants: where to, how fast, which way to face when there.
         let (goal, speed, face): (Option<DVec3>, f32, Option<Vec3>) = match a.mood {
             Mood::Panic {
@@ -655,6 +788,12 @@ pub(crate) fn move_crowds(
                 0.0,
                 Some((at - pos).as_vec3().with_y(0.0).normalize_or_zero()),
             ),
+            Mood::Calm | Mood::Annoyed { .. } if matches!(a.errand, Errand::Shelter { .. }) => {
+                let Errand::Shelter { at } = a.errand else {
+                    unreachable!()
+                };
+                (Some(at), (a.pace * 1.5).max(SHELTER_MPS), None)
+            }
             Mood::Calm | Mood::Annoyed { .. } => {
                 // A street player's show near: most stop and stand round it, a group together, each in
                 // its own place on the ring.
@@ -861,11 +1000,13 @@ pub(crate) fn move_crowds(
                 nav.planned_at = now;
                 a.next_plan = now + 1.0;
             }
-            let next = if a.slot > 0 && !a.frightened() {
-                Some(goal)
-            } else {
-                nav.next_waypoint(pos, 0.5).or(Some(goal))
-            };
+            // A group member walks to its place by its leader; making for shelter, its own way.
+            let next =
+                if a.slot > 0 && !a.frightened() && !matches!(a.errand, Errand::Shelter { .. }) {
+                    Some(goal)
+                } else {
+                    nav.next_waypoint(pos, 0.5).or(Some(goal))
+                };
             if let Some(n) = next {
                 dir = (n - pos).as_vec3().with_y(0.0).normalize_or_zero();
             }
@@ -974,7 +1115,9 @@ pub(crate) fn move_crowds(
             } else {
                 was
             };
+            let covered = raining && matches!(a.errand, Errand::Shelter { .. }) && afraid == 0.0;
             for (name, value) in [
+                ("cover_head", if covered { 1.0 } else { 0.0 }),
                 ("afraid", afraid),
                 ("cower", cower),
                 ("talk", talk),

@@ -1840,6 +1840,60 @@ fn as_a_storm_brews_the_town_sheets_its_woodpiles_and_stalls_and_calls_the_child
     assert!(lowest > DECK - 0.3, "in the water: {lowest}");
 }
 
+#[test]
+fn in_the_rain_the_market_crowd_makes_for_the_doorways_and_comes_out_again_after() {
+    use engine_npc::crowd::{CrowdAgent, Errand};
+    let (mut app, folk) = lagoon_with(9.9, 1.0, 12);
+    app.world.resource_mut::<engine_npc::haul::Haul>().quiet = true;
+    app.world
+        .resource_mut::<engine_npc::chores::Chores>()
+        .in_100 = Some(0);
+    seconds(&mut app, 20.0);
+    let crowd = |app: &mut App| {
+        app.world
+            .query::<&CrowdAgent>()
+            .iter(&app.world)
+            .map(|a| matches!(a.errand, Errand::Shelter { .. }))
+            .collect::<Vec<_>>()
+    };
+    let before = crowd(&mut app).len();
+    assert!(before >= 10, "a crowd: {before}");
+    let rain = |app: &mut App, mm: f32| {
+        let mut w = app.world.resource_mut::<engine_world::WeatherState>();
+        w.precipitation_mm_h = mm;
+        w.precipitation_kind = engine_world::PrecipitationKind::Rain;
+    };
+    rain(&mut app, 7.0);
+    let (mut making, mut fewest, mut lowest) = (0usize, before, f64::MAX);
+    for _ in 0..(4 * 60) {
+        seconds(&mut app, 0.25);
+        let c = crowd(&mut app);
+        making = making.max(c.iter().filter(|s| **s).count());
+        fewest = fewest.min(c.len());
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+        }
+    }
+    eprintln!("crowd {before}, making for shelter {making}, fewest {fewest}");
+    assert!(
+        making >= before / 2,
+        "off out of the rain: {making} of {before}"
+    );
+    assert!(fewest <= before / 3, "gone in: {fewest} of {before} left");
+    // It clears: out they come again.
+    rain(&mut app, 0.0);
+    seconds(&mut app, 60.0);
+    let after = crowd(&mut app);
+    eprintln!("after: {}", after.len());
+    assert!(
+        after.len() >= before * 2 / 3,
+        "out again: {} of {before}",
+        after.len()
+    );
+    assert!(after.iter().all(|s| !*s), "nobody still sheltering");
+    assert!(lowest > DECK - 0.3, "in the water: {lowest}");
+}
+
 fn r_now(app: &App) -> f64 {
     app.world.resource::<Time>().elapsed_secs_f64()
 }
