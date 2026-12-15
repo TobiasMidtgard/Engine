@@ -15,6 +15,12 @@
 //! ([`Round`]). Where the top can be stood on it climbs onto it; on a ridge it stands up.
 //! Jump with the stick up is a leap up the wall, jump otherwise kicks off it (or leaps to
 //! what is in reach), crouch lets go.
+//!
+//! Crouch held is the way down (Assassin's Creed's parkour down). At a roof's edge the
+//! climber goes over it by the hands and in under the eaves onto the wall ([`over_edge`]);
+//! on the wall it lets itself down a slide at a time ([`SLIDE`]), goes down past where the
+//! wall is set back under it (a jetty) the same way, and lets go where the legs take the
+//! drop ([`DROP_OFF`]).
 
 use engine_core::math::{DVec3, Vec3};
 use engine_core::prelude::*;
@@ -53,6 +59,8 @@ const OVER_A_DROP: f32 = 1.6;
 /// What leans back more than this (the normal's rise) is scrambled up from a run; what is
 /// more upright is run up ([`crate::locomotion`]'s run-up takes walls up to 0.1).
 const SCRAMBLE_LEAN: f32 = 0.1;
+/// A top up to this far over the feet is taken in the stride of a sprint, m.
+const STRIDE_HIGH: f32 = 1.0;
 /// What stands out over the head this far ahead of the body stops a run-up, m (as far as
 /// the run-up looks for the wall at the head).
 const JETTY_REACH: f32 = 0.6;
@@ -87,6 +95,34 @@ const ROUND_SPEED: f32 = 3.2;
 const ROUND_SECS: f32 = 1.6;
 /// Stopped on the way round for this long, s, the climber lets go.
 const ROUND_HELD_UP: f32 = 0.3;
+/// The longest a way down over an edge takes, s.
+const DOWN_SECS: f32 = 2.6;
+/// With crouch held the climber lets itself down the wall this far at a time, m, in this
+/// long, s: both hands let go and catch.
+pub const SLIDE: f32 = 1.2;
+pub const SLIDE_SECS: f32 = 0.3;
+/// The furthest drop onto a floor a climber going down lets go into, m (from the feet).
+pub const DROP_OFF: f32 = 3.2;
+/// An edge is gone over by the hands where the drop past it is at least this deep, m.
+const EDGE_DROP: f32 = 1.5;
+/// One who walks with crouch held does not step off a drop deeper than this, m, where
+/// there is no way down it.
+const GUARD_DROP: f32 = 3.5;
+/// Going down past an edge the body is this far clear of it, m.
+const EDGE_CLEAR: f32 = 0.25;
+/// Caught in the air right under something that stands out, where the wall cannot be held
+/// at the hands' height over the body's middle, it is held this much lower, m.
+const LOW_GRIP: f32 = 0.3;
+/// A way down found to be none is not tried again from the same hold for this long, s.
+const NO_WAY_SECS: f32 = 4.0;
+
+/// Going down, with no hand finding its way on for this long, s, the climber is held up by
+/// what stands out under it.
+const HELD_UP: f32 = 0.4;
+
+/// Under an edge, the body's middle hangs this far below it by straight arms, m; the wall
+/// to go down is looked for with the middle down to this far below it.
+const UNDER_EDGE: (f32, f32) = (1.2, 3.0);
 
 /// The surface a free climber is on.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -106,6 +142,8 @@ pub struct Wall {
     /// it turned, and what that meant (across, up). Until the stick is let go or turned
     /// well away.
     pub carry: Option<(Vec3, f32, f32)>,
+    /// Going down, how long no hand has found its way on, s.
+    pub held_up: f32,
 }
 
 /// Going round what stands out over the climber (eaves, a jetty): out from under it, up
@@ -126,6 +164,24 @@ pub struct Round {
     pub floor: bool,
     /// How long the body has been held up on the way, s.
     pub held_up: f32,
+    /// A way down instead (over a roof's edge, past where a wall is set back): out past the
+    /// edge to the first of `via` (or straight down to it), down (or in) to the second.
+    pub down: bool,
+    /// On a way down: after the two, in under the edge to here, onto the wall.
+    pub under: Option<DVec3>,
+    /// On a way down with no wall under the edge: at the second of `via`, hanging from the
+    /// edge by straight arms, the climber lets go.
+    pub off: bool,
+    /// From on foot (over an edge): the body goes out to the first of `via` low, as
+    /// crouched.
+    pub tuck: bool,
+}
+
+impl Round {
+    /// Going out over an edge on the way down: the body is low over it, as crouched.
+    pub fn tucked(&self) -> bool {
+        self.tuck && self.stage == 0
+    }
 }
 
 /// Up the surface with outward normal `n`, and across it (to the right of one facing it).
@@ -263,11 +319,16 @@ pub(crate) fn catch(
 
 /// Where the hands would hold the surface at `at` (normal `n`) from where the body is.
 fn grip(b: &Body, probe: &Probe, at: DVec3, n: Vec3) -> Option<[DVec3; 2]> {
+    grip_at(b, probe, at, n, 0.0)
+}
+
+/// [`grip`] with the hands `low` under where they hold over the body's middle.
+fn grip_at(b: &Body, probe: &Probe, at: DVec3, n: Vec3, low: f32) -> Option<[DVec3; 2]> {
     let (fu, across) = frame(n, b.up);
     let nd = n.as_dvec3();
     // The body's middle, on the surface.
     let c = b.pos - nd * (b.pos - at).dot(nd);
-    let hm = c + (fu * HANDS_UP).as_dvec3();
+    let hm = c + (fu * (HANDS_UP - low)).as_dvec3();
     let hold = |p: DVec3| wall_at(b, probe, p, n).map(|w| w.0);
     let half = across * (HANDS_APART * 0.5);
     Some([
@@ -316,6 +377,7 @@ fn take(
             next: None,
             round: None,
             carry: None,
+            held_up: 0.0,
         }),
     });
     m.air_jumps_left = 0;
@@ -355,7 +417,25 @@ pub(crate) fn capture(
     if !(-CATCH_FALL..=CATCH_RISE).contains(&v.dot(up)) {
         return None;
     }
-    let (hit, hands) = ahead(m, b, probe, v, wish, &[0.25, 0.0, 0.42], |_| true)?;
+    let (hit, hands) = ahead(m, b, probe, v, wish, &[0.25, 0.0, 0.42], |_| true).or_else(|| {
+        // Right under what stands out (a jetty's floor at the head): the wall held lower,
+        // at the chest, where there is a way round what is overhead from there.
+        met(m, b, probe, v, wish, &[0.25, 0.0], |_| true)
+            .into_iter()
+            .find_map(|hit| {
+                let hands = grip_at(b, probe, hit.point, hit.normal, LOW_GRIP)?;
+                let w = Wall {
+                    at: (hands[0] + hands[1]) * 0.5,
+                    normal: hit.normal,
+                    normals: [hit.normal; 2],
+                    next: None,
+                    round: None,
+                    carry: None,
+                    held_up: 0.0,
+                };
+                round_out(b, probe, &w).map(|_| (hit, hands))
+            })
+    })?;
     Some(take(m, b, probe, hands, hit.normal, hit.entity, v, out))
 }
 
@@ -395,9 +475,12 @@ pub(crate) fn scramble(
         return Some(take(m, b, probe, hands, hit.normal, hit.entity, v, out));
     }
     // A step in a roof too steep to walk and too short to climb, a top to stand on over
-    // it: up onto that.
-    let mt = crate::locomotion::find_ledge(p, b, probe, v, wish)
-        .filter(|_| p.mantle && m.mantle_cooldown <= 0.0 && !found.is_empty())?;
+    // it: up onto that. And any top no higher than the hips that the feet do not take (the
+    // verge of the next roof, a kerb of a wall): in the stride, a hand on it.
+    let mt = crate::locomotion::find_ledge(p, b, probe, v, wish).filter(|mt| {
+        let high = (mt.top - b.feet()).as_vec3().dot(up);
+        p.mantle && m.mantle_cooldown <= 0.0 && (!found.is_empty() || high < STRIDE_HIGH)
+    })?;
     m.mantle = Some(mt);
     m.set_mode(LocomotionMode::Mantle);
     m.mode_secs = 0.0;
@@ -579,14 +662,22 @@ pub(crate) fn step(
     } else {
         Vec3::ZERO
     };
+    // Crouch held on is the way down, whatever the stick says.
+    let down_held = input.crouch && !input.crouch_pressed && f.secs > 0.2;
+    let dir = if down_held { -fu } else { dir };
 
     // (A press during a reach is not lost: it waits for the reach's end, a kick does not.)
     let jump = input.jump_pressed || m.jump_buffer > 0.0;
+    let mut dead_end = false;
     if jump && (f.moving.is_none() || dir.dot(fu) <= 0.6) {
         m.jump_buffer = 0.0;
         if dir.dot(fu) > 0.6 {
             // A leap up the wall: both hands at once, as far as the wall goes on.
-            let to = |hand: DVec3| wall_at(b, probe, hand + (fu * LEAP).as_dvec3(), n);
+            // (Not through what is built across over the hands: a jetty's floor.)
+            let mid = (f.hands[0] + f.hands[1]) * 0.5 + (n * 0.3).as_dvec3();
+            let clear = probe.ray(mid, fu, LEAP + 0.35).is_none();
+            let to =
+                |hand: DVec3| wall_at(b, probe, hand + (fu * LEAP).as_dvec3(), n).filter(|_| clear);
             if let (Some(l), Some(r)) = (to(f.hands[0]), to(f.hands[1])) {
                 f.moving = Some(LimbMove {
                     limb: 4,
@@ -600,7 +691,9 @@ pub(crate) fn step(
                 out.impact(b.entity, ImpactKind::Kick, f.feet[0], n, 3.0);
                 return fu * 4.0;
             }
-            // (No wall up there: the reach below finds its top or what stands out.)
+            // (No wall up there: the reach below finds its top or what stands out. Where it
+            // finds none, a dead end, the jump is a kick off the wall after all.)
+            dead_end = true;
         } else {
             // Kick off the wall (or leap to something in reach).
             let push = level * 4.5 + up * p.jump_speed(0.9, b.g) + dir * 1.5;
@@ -621,6 +714,35 @@ pub(crate) fn step(
 
     let hm = (f.hands[0] + f.hands[1]) * 0.5;
     let fm = (f.feet[0] + f.feet[1]) * 0.5;
+    // Going down and no hand finds its way on (the feet may look for theirs): something
+    // stands out under the climber (a string course, a bulge of the wall, a lean-to's
+    // roof).
+    if dir.dot(fu) < -0.5 && f.moving.is_none_or(|mv| matches!(mv.limb, 2 | 3)) {
+        w.held_up += dt;
+    } else {
+        w.held_up = 0.0;
+    }
+    f.wall = Some(w);
+    if w.held_up > HELD_UP && f.moving.is_none() {
+        w.held_up = 0.0;
+        f.wall = Some(w);
+        if let Some(r) = round_past(b, probe, &f, &w) {
+            // Out past it and down onto the wall under it.
+            keep(&mut w, wish, (sx, sy));
+            start_round(&mut f, &mut w, r);
+            m.face = Some(f);
+            return Vec3::ZERO;
+        }
+        // A roof too steep to stand on: let go, and down it in a slide.
+        let slope = probe
+            .ray(b.pos, -up, b.height * 0.5 + 0.4)
+            .is_some_and(|h| h.normal.dot(up) > 0.5);
+        if slope {
+            crate::traverse::let_go(m, Some(f.element), 0.6);
+            out.trigger(b.entity, "let_go");
+            return level * 1.0;
+        }
+    }
     if f.moving.is_none() && dir.dot(fu) < -0.5 {
         // Down at the ground (or a roof to stand on): step off.
         let soles = b.feet() + (level * 0.1).as_dvec3();
@@ -632,6 +754,34 @@ pub(crate) fn step(
             crate::traverse::let_go(m, Some(f.element), 0.6);
             m.set_mode(LocomotionMode::Idle);
             return level * 1.0;
+        }
+        if down_held {
+            // A floor under the feet that the legs take the drop onto: let go.
+            let floor = probe
+                .ray(b.feet() + (level * 0.05).as_dvec3(), -up, DROP_OFF)
+                .is_some_and(|h| h.normal.dot(up) > b.stands());
+            if floor {
+                crate::traverse::let_go(m, Some(f.element), 0.6);
+                out.trigger(b.entity, "let_go");
+                return level * 1.0;
+            }
+            // Down a slide: both hands let go and catch, where the wall goes on that far.
+            let on = |hand: DVec3, far: f32| wall_at(b, probe, hand - (fu * far).as_dvec3(), n);
+            if let (Some(l), Some(r)) = (on(f.hands[0], SLIDE), on(f.hands[1], SLIDE))
+                && on(f.hands[0], SLIDE * 0.5).is_some()
+                && on(f.hands[1], SLIDE * 0.5).is_some()
+            {
+                f.moving = Some(LimbMove {
+                    limb: 4,
+                    from: f.hands,
+                    to: [l.0, r.0],
+                    t: 0.0,
+                    secs: SLIDE_SECS,
+                });
+                m.face = Some(f);
+                out.trigger(b.entity, "ledge_drop");
+                return fu * -3.0;
+            }
         }
     }
 
@@ -655,15 +805,26 @@ pub(crate) fn step(
         };
         if dir.dot(fu).abs() > 0.5 {
             let rising = dir.dot(fu) > 0.0;
-            if (rising && span > FEET_BELOW + STEP * 1.6) || (!rising && span < FEET_BELOW - STEP) {
-                // After a leap: the feet catch up, one at a time.
-                let low = (f.feet[0].dot(upd) < f.feet[1].dot(upd)) == rising;
-                let j = if low { 0 } else { 1 };
-                let side = if j == 0 { -0.5 } else { 0.5 };
+            // After a leap: the feet catch up, one at a time (where a foot has somewhere
+            // to go: not onto what stands out under them).
+            let behind =
+                (rising && span > FEET_BELOW + STEP * 1.6) || (!rising && span < FEET_BELOW - STEP);
+            let catch_up = behind
+                .then(|| {
+                    let low = (f.feet[0].dot(upd) < f.feet[1].dot(upd)) == rising;
+                    let j = if low { 0 } else { 1 };
+                    let side = if j == 0 { -0.5 } else { 0.5 };
+                    (j, step_to(hm, side, FEET_BELOW - 0.1))
+                })
+                .filter(|(j, to)| {
+                    let gain = (*to - f.feet[*j]).as_vec3().dot(fu);
+                    if rising { gain > 0.1 } else { gain < -0.1 }
+                });
+            if let Some((j, to)) = catch_up {
                 f.moving = Some(LimbMove {
                     limb: 2 + j as u8,
                     from: [f.feet[j]; 2],
-                    to: [step_to(hm, side, FEET_BELOW - 0.1); 2],
+                    to: [to; 2],
                     t: 0.0,
                     secs: REACH_SECS * 0.6,
                 });
@@ -708,7 +869,18 @@ pub(crate) fn step(
                 }
                 match found {
                     Found::Hold(to, normal, body) => reach(&mut f, to, normal, body, 1.0),
-                    _ if !rising => {}
+                    _ if !rising => {
+                        // The wall ends under the hands (a jetty's foot, the wall set back
+                        // under it) or cannot be held there: let down past it to the wall
+                        // below.
+                        // (Not where a way down was just found to be none.)
+                        if w.held_up >= 0.0
+                            && let Some(r) = round_under(b, probe, &f, &w)
+                        {
+                            keep(&mut w, wish, (sx, sy));
+                            start_round(&mut f, &mut w, r);
+                        }
+                    }
                     Found::Out(hit) => {
                         // What stands out is itself to climb (a wall over a porch's roof, a
                         // buttress, a rib): the hand goes up onto it. Else round it.
@@ -773,6 +945,9 @@ pub(crate) fn step(
                             }
                         }
                     }
+                    // (A mantle just given up, held up under what is built across over it,
+                    // is not begun again from the wall at once.)
+                    Found::Floor | Found::Gone if m.mantle_cooldown > 0.0 => {}
                     Found::Floor | Found::Gone => {
                         // (Onto what the wall carries: not back onto what is behind, the
                         // eaves of the house across a crack between two.)
@@ -933,6 +1108,11 @@ pub(crate) fn step(
         }
     }
 
+    if dead_end && f.moving.is_none() && f.wall.is_some_and(|w| w.round.is_none()) {
+        let push = level * 4.5 + up * p.jump_speed(0.9, b.g);
+        out.impact(b.entity, ImpactKind::Kick, f.feet[0], n, 4.0);
+        return crate::target::jump_off(m, p, b, probe, input, Some(f.element), push, push, out);
+    }
     m.face = Some(f);
     m.trav_face = Some(-level);
     m.set_mode(LocomotionMode::Climb);
@@ -1018,6 +1198,10 @@ fn round_out(b: &Body, probe: &Probe, w: &Wall) -> Option<Round> {
             to: (at, up, body),
             floor: true,
             held_up: 0.0,
+            down: false,
+            under: None,
+            off: false,
+            tuck: false,
         };
         // Both hands hold a little up the steep thing at `hit`: beside it, then up it.
         let onto = |hit: &Hit| {
@@ -1040,6 +1224,10 @@ fn round_out(b: &Body, probe: &Probe, w: &Wall) -> Option<Round> {
                 to: (at, hit.normal, hit.entity),
                 floor: false,
                 held_up: 0.0,
+                down: false,
+                under: None,
+                off: false,
+                tuck: false,
             })
         };
         // Clear overhead from here: the lowest thing past the edge, looking back in.
@@ -1178,7 +1366,429 @@ fn over_ledge(b: &Body, probe: &Probe, w: &Wall, ledge: DVec3) -> Option<Round> 
         to: (on, behind.normal, behind.entity),
         floor: false,
         held_up: 0.0,
+        down: false,
+        under: None,
+        off: false,
+        tuck: false,
     })
+}
+
+/// A wall under an edge to go down onto: the body's middle in the clear column it is let
+/// down, its middle on the wall, where the hands hold it, and the wall (a point of it, its
+/// normal, its body).
+type Under = (DVec3, DVec3, [DVec3; 2], (DVec3, Vec3, Entity));
+
+/// With the body let down a column (`column`: a point of it at the edge's height; out from
+/// the edge is `o`), the highest its middle can be, from `depth.0` to `depth.1` below the
+/// edge, for both hands to hold a wall within `reach` in from there, the way in clear at
+/// the middle and at the head (under eaves, a jetty's floor).
+fn wall_under(
+    b: &Body,
+    probe: &Probe,
+    column: DVec3,
+    o: Vec3,
+    depth: (f32, f32),
+    reach: f32,
+) -> Option<Under> {
+    let up = b.up;
+    let upd = up.as_dvec3();
+    let half = b.height * 0.5;
+    for k in 0.. {
+        let below = depth.0 + 0.15 * k as f32;
+        // (The column is clear down to the feet.)
+        if below > depth.1 || probe.ray(column, -up, below + half).is_some() {
+            return None;
+        }
+        let c = column - upd * below as f64;
+        let Some(hit) = probe
+            .ray(c + upd * HANDS_UP as f64, -o, reach)
+            .filter(|h| h.distance > 0.0 && steep(b, probe, h) && h.normal.dot(o) > 0.5)
+        else {
+            continue;
+        };
+        let n = hit.normal;
+        let nd = n.as_dvec3();
+        let off = OFF + OFF_LEAN * n.dot(up).abs() + 0.03;
+        let r = c - nd * ((c - hit.point).dot(nd) - off as f64);
+        // (A wall that leans out into the column: no room to hang on it from there.)
+        if (r - c).as_vec3().dot(o) > 0.05 {
+            continue;
+        }
+        let there = Body { pos: r, ..*b };
+        let Some(hands) = grip(&there, probe, hit.point, n) else {
+            continue;
+        };
+        let clear = [0.0, half - 0.12].into_iter().all(|high| {
+            let from = c + upd * high as f64;
+            let way = (r - c).as_vec3();
+            way.length() < 0.05
+                || probe
+                    .ray(from, way.normalize_or_zero(), way.length())
+                    .is_none()
+        });
+        if clear {
+            return Some((c, r, hands, (hit.point, n, hit.entity)));
+        }
+    }
+    None
+}
+
+/// Takes the edge at `lip` (out from it is `o`, of body `body`) with the hands for the way
+/// down `r`.
+fn begin_down(
+    m: &mut Mover,
+    b: &Body,
+    lip: DVec3,
+    o: Vec3,
+    body: Entity,
+    r: Round,
+    out: &mut Outputs,
+) -> Vec3 {
+    let up = b.up;
+    let across = (up.cross(o) * (HANDS_APART * 0.5)).as_dvec3();
+    let shoulders = b.pos + (up * (b.height * 0.3)).as_dvec3();
+    let feet = b.feet();
+    let mut f = FaceClimb {
+        element: body,
+        ice: false,
+        hands: [shoulders - across, shoulders + across],
+        feet: [feet - across, feet + across],
+        moving: None,
+        last_hand: 1,
+        hand_moves: 0,
+        secs: 0.0,
+        center: b.pos,
+        wall: None,
+    };
+    let mut w = Wall {
+        at: lip,
+        normal: o,
+        normals: [o; 2],
+        next: None,
+        round: None,
+        carry: None,
+        held_up: 0.0,
+    };
+    start_round(&mut f, &mut w, r);
+    m.leave_elements();
+    m.hang = None;
+    m.face = Some(f);
+    m.air_jumps_left = 0;
+    m.wall_slide = 0.0;
+    m.jump_buffer = 0.0;
+    m.set_mode(LocomotionMode::Climb);
+    out.trigger(b.entity, "drop_hang");
+    out.noise(b.entity, b.pos, 3.0);
+    (r.via[0] - b.pos)
+        .as_vec3()
+        .clamp_length_max(ROUND_SPEED * 0.5)
+}
+
+/// What one on foot with crouch held does at the edge of a drop ([`over_edge`]).
+pub(crate) enum Edge {
+    /// Over it by the hands: the velocity to set out with.
+    Over(Vec3),
+    /// No way down there and a drop the legs do not take: no further (out from the edge
+    /// is this way).
+    Stop(Vec3),
+}
+
+/// On foot at the edge of a drop with crouch held (walking, or down a roof in a slide):
+/// over the edge by the hands, and in under it onto the wall there (eaves stand out over
+/// the wall: [`Round`]); with no wall under it, down to straight arms and off where the
+/// legs take the drop from there. Where there is no way down and the drop is deeper than
+/// [`GUARD_DROP`], one who walks stops at the edge (a slide flies off it). `None` where
+/// the drop is a step down.
+pub(crate) fn over_edge(
+    m: &mut Mover,
+    p: &MovementProfile,
+    b: &Body,
+    probe: &Probe,
+    v: Vec3,
+    wish: Vec3,
+    out: &mut Outputs,
+) -> Option<Edge> {
+    if !p.wall_climb {
+        return None;
+    }
+    let cooling = m.grab_cooldown > 0.0;
+    let up = b.up;
+    let upd = up.as_dvec3();
+    let vh = flat(v, up);
+    let wish = flat(wish, up);
+    let dir = wish
+        .try_normalize()
+        .filter(|_| wish.length() > 0.3)
+        .or_else(|| vh.try_normalize().filter(|_| vh.length() > 0.5))?;
+    let feet = b.feet();
+    let under = probe.ray(feet + upd * 0.3, -up, 0.7)?;
+    // The edge: where the floor ahead ends, followed down a roof that slopes.
+    // (At a walk no sooner than a clean edge is caught to hang from: a slide looks ahead.)
+    let sliding = m.mode == LocomotionMode::Slide;
+    let lead = b.radius
+        + 0.15
+        + if sliding {
+            0.05 + vh.length() * 0.03
+        } else {
+            0.0
+        };
+    let (mut last, mut gone) = (under.point, None);
+    let ahead = |k: usize, last: DVec3, reach: f32| {
+        let over = feet + (dir * (k as f32 * 0.1)).as_dvec3();
+        probe.ray(
+            over + upd * ((last - over).dot(upd) + 0.3),
+            -up,
+            0.3 + reach,
+        )
+    };
+    for k in 1..=(lead / 0.1).ceil() as usize {
+        // (Where it is too steep to stand on, the floor has ended.)
+        match ahead(k, last, 0.3).filter(|h| h.normal.dot(up) >= b.stands()) {
+            Some(h) => last = h.point,
+            None => {
+                gone = Some(k);
+                break;
+            }
+        }
+    }
+    let gone = gone?;
+    // Eaves that round off or are bevelled: on down them to where they end. (A roof that
+    // goes on under a step or a moulding in it has not ended there.)
+    let mut on = 0;
+    for k in gone..gone + 8 {
+        match ahead(k, last, 0.35).filter(|h| h.normal.dot(up) > 0.2) {
+            Some(h) => {
+                last = h.point;
+                on = if h.normal.dot(up) >= b.stands() {
+                    on + 1
+                } else {
+                    0
+                };
+                if on >= 3 {
+                    return None;
+                }
+            }
+            None => break,
+        }
+    }
+    // Its face, seen from past it (eaves have a fascia that leans, or none: a wedge), and
+    // the way out over it.
+    let face = [0.06, 0.15, 0.3].into_iter().find_map(|low| {
+        probe
+            .ray(last + (dir * 0.5).as_dvec3() - upd * low, -dir, 0.6)
+            .filter(|h| h.distance > 0.0 && h.normal.dot(dir) > 0.3)
+    });
+    let o = face
+        .and_then(|h| flat(h.normal, up).try_normalize())
+        .unwrap_or(dir);
+    let lip = face.map_or(last, |h| h.point + upd * (last - h.point).dot(upd));
+    let body = face.map_or(under.entity, |h| h.entity);
+    // (A ray can fall through the seam between two bodies of the ground: one beside it.)
+    let floor = |at: DVec3| {
+        [0.0, 0.06, -0.06]
+            .into_iter()
+            .find_map(|by: f32| probe.ray(at + (dir * by).as_dvec3() + upd * 0.2, -up, 40.0))
+            .map(|h| (h.distance - 0.2, h.normal))
+    };
+    let deep = |at: DVec3| floor(at).map_or(f32::MAX, |f| f.0);
+    // (Clear of the edge by more than the controller's reach for ground to snap down to.)
+    let column = lip + (o * (b.radius + EDGE_CLEAR)).as_dvec3();
+    let depth = deep(column);
+    // How far a step on would fall: onto the nearest floor under the way on that is a
+    // foot wide and more (not a sliver of a ledge over a crack between two houses), to
+    // stand on or to slide on down (not a roof that rises ahead: at its foot is a pocket).
+    let ahead: Vec<f32> = (1..=6)
+        .map(|k| {
+            floor(last + (dir * (0.15 * k as f32)).as_dvec3())
+                .filter(|(_, n)| n.dot(up) >= b.stands() || (n.dot(up) > 0.3 && n.dot(dir) > 0.0))
+                .map_or(f32::MAX, |f| f.0)
+        })
+        .collect();
+    let fall = ahead
+        .windows(3)
+        .map(|w| w.iter().copied().fold(0.0, f32::max))
+        .fold(f32::MAX, f32::min);
+    if fall < EDGE_DROP || (sliding && depth < DROP_OFF + 0.6) {
+        return None;
+    }
+    let stop = (!sliding && fall > GUARD_DROP).then_some(Edge::Stop(o));
+    if cooling {
+        // (Just let go of something: no hold yet, and no step off into a long drop.)
+        return stop;
+    }
+    // (Crouched the body is short, and stays so out over the edge, low over it: the way
+    // down from there is a standing body's.)
+    let tall = Body {
+        height: m.stand_height.max(b.height),
+        ..*b
+    };
+    let half = tall.height * 0.5;
+    let low = p.crouch_height.min(b.height) * 0.5 + 0.1;
+    let across = (up.cross(o) * (HANDS_APART * 0.5)).as_dvec3();
+    let hands = [lip - across, lip + across];
+    let hang = UNDER_EDGE.0 + half;
+    // Down a column clear of the edge; further out where the wall under it leans out.
+    for further in [0.0, 0.25, 0.5] {
+        let column = column + (o * further).as_dvec3();
+        // (Room for the body there: not in a crack between two houses, not in a wall that
+        // stands out under the edge.)
+        let room = [0.1, -0.6, -1.4]
+            .into_iter()
+            .all(|high| probe.ray(column + upd * high, o, b.radius + 0.1).is_none());
+        let start = column + upd * low as f64;
+        let way = (start - b.pos).as_vec3();
+        if !room
+            || probe
+                .ray(b.pos, way.normalize_or_zero(), way.length())
+                .is_some()
+        {
+            continue;
+        }
+        let round = |via: DVec3, grip, to, under, off| Round {
+            via: [start, via],
+            stage: 0,
+            secs: 0.0,
+            hands,
+            grip,
+            to,
+            floor: false,
+            held_up: 0.0,
+            down: true,
+            under,
+            off,
+            tuck: true,
+        };
+        let landing = floor(column).filter(|(_, n)| n.dot(up) >= b.stands());
+        let r = if further == 0.0
+            && landing.is_some_and(|(d, _)| (hang + 0.1..=hang + DROP_OFF).contains(&d))
+        {
+            // The legs take the drop from straight arms.
+            round(
+                column - upd * UNDER_EDGE.0 as f64,
+                hands,
+                (lip, o, body),
+                None,
+                true,
+            )
+        } else {
+            let reach = b.radius + EDGE_CLEAR + further + ROUND_OUT;
+            let Some((c, on, grip, to)) = wall_under(&tall, probe, column, o, UNDER_EDGE, reach)
+            else {
+                continue;
+            };
+            round(c, grip, to, Some(on), false)
+        };
+        return Some(Edge::Over(begin_down(m, &tall, lip, o, body, r, out)));
+    }
+    stop
+}
+
+/// Hanging from the ledge at `top` (out from it is `normal`, of body `wall`) over a wall
+/// set back under it (eaves, a jetty's foot) with crouch held: let down from it and in
+/// onto that wall.
+pub(crate) fn under_hang(
+    m: &mut Mover,
+    b: &Body,
+    probe: &Probe,
+    top: DVec3,
+    normal: Vec3,
+    wall: Entity,
+    out: &mut Outputs,
+) -> Option<Vec3> {
+    let upd = b.up.as_dvec3();
+    let column = b.pos + upd * (top - b.pos).dot(upd);
+    let reach = b.radius + ROUND_OUT + 0.3;
+    let depth = (UNDER_EDGE.0 + 0.15, UNDER_EDGE.1);
+    let (c, on, grip, to) = wall_under(b, probe, column, normal, depth, reach)?;
+    let across = (b.up.cross(normal) * (HANDS_APART * 0.5)).as_dvec3();
+    let r = Round {
+        via: [c, on],
+        stage: 0,
+        secs: 0.0,
+        hands: [top - across, top + across],
+        grip,
+        to,
+        floor: false,
+        held_up: 0.0,
+        down: true,
+        under: None,
+        off: false,
+        tuck: false,
+    };
+    Some(begin_down(m, b, top, normal, wall, r, out))
+}
+
+/// Going down `w` to where it ends under the hands or cannot be held (a jetty's foot over
+/// a wall set back, a window): the way down past that onto the wall below.
+fn round_under(b: &Body, probe: &Probe, f: &FaceClimb, w: &Wall) -> Option<Round> {
+    let up = b.up;
+    let upd = up.as_dvec3();
+    let level = flat(w.normal, up).try_normalize()?;
+    let hm = (f.hands[0] + f.hands[1]) * 0.5;
+    let column = b.pos + upd * (hm - b.pos).dot(upd);
+    let from = (hm - b.pos).dot(upd) as f32 + 0.3;
+    let reach = OFF + ROUND_OUT + 0.3;
+    let (c, on, grip, to) = wall_under(b, probe, column, level, (from, from + 2.4), reach)?;
+    Some(Round {
+        via: [c, on],
+        stage: 0,
+        secs: 0.0,
+        hands: f.hands,
+        grip,
+        to,
+        floor: false,
+        held_up: 0.0,
+        down: true,
+        under: None,
+        off: false,
+        tuck: false,
+    })
+}
+
+/// Going down `w` with something standing out under the feet that the body does not get
+/// past (a string course, a bulge of the wall): the way out past it and down onto the wall
+/// under it.
+fn round_past(b: &Body, probe: &Probe, f: &FaceClimb, w: &Wall) -> Option<Round> {
+    let up = b.up;
+    let upd = up.as_dvec3();
+    let level = flat(w.normal, up).try_normalize()?;
+    let hm = (f.hands[0] + f.hands[1]) * 0.5;
+    let high = (hm - b.pos).dot(upd);
+    let from = high as f32 + 0.3;
+    for k in 1..=5 {
+        let out = 0.15 * k as f32;
+        // (Room behind to go out into.)
+        if probe.ray(b.pos, level, out + b.radius + 0.1).is_some() {
+            return None;
+        }
+        let start = b.pos + (level * out).as_dvec3();
+        let reach = out + OFF + ROUND_OUT * 0.5;
+        let Some((c, on, grip, to)) = wall_under(
+            b,
+            probe,
+            start + upd * high,
+            level,
+            (from, from + 2.4),
+            reach,
+        ) else {
+            continue;
+        };
+        return Some(Round {
+            via: [start, c],
+            stage: 0,
+            secs: 0.0,
+            hands: f.hands,
+            grip,
+            to,
+            floor: false,
+            held_up: 0.0,
+            down: true,
+            under: Some(on),
+            off: false,
+            tuck: false,
+        });
+    }
+    None
 }
 
 /// One step going round what stands out (see [`Round`]).
@@ -1217,9 +1827,21 @@ fn go_round(
         let hang = under + (across * (FEET_APART * side)).as_dvec3();
         f.feet[j] += (hang - f.feet[j]) * k;
     }
-    let goal = r.via[r.stage as usize];
-    let gap = (goal - b.pos).as_vec3();
+    let goal_of = |r: &Round| match (r.stage, r.under) {
+        (2, Some(under)) => under,
+        (stage, _) => r.via[stage.min(1) as usize],
+    };
+    let gap = (goal_of(&r) - b.pos).as_vec3();
+    // (The last leg of a way down: in to the wall, the hands going to it.)
+    let last = if r.under.is_some() { 2 } else { 1 };
     if gap.length() < 0.08 {
+        if r.off && r.stage == 1 {
+            // Hanging from the edge over a drop the legs take: let go.
+            crate::traverse::let_go(m, Some(f.element), 0.4);
+            m.grab_cooldown = 0.4;
+            out.trigger(b.entity, "let_go");
+            return Vec3::ZERO;
+        }
         if r.floor && r.stage == 1 {
             // Out from under it: up onto its top.
             let top = r.to.0;
@@ -1238,8 +1860,18 @@ fn go_round(
             out.trigger(b.entity, "mantle");
             return up * p.mantle_speed;
         }
-        if r.stage == 0 {
-            r.stage = 1;
+        if r.stage < last {
+            r.stage += 1;
+            if r.down && r.stage == last {
+                f.moving = Some(LimbMove {
+                    limb: 4,
+                    from: f.hands,
+                    to: r.grip,
+                    t: 0.0,
+                    secs: 0.22,
+                });
+                out.trigger(b.entity, "ledge_drop");
+            }
         } else {
             // Beside what is past the edge: onto it.
             let (_, normal, body) = r.to;
@@ -1257,7 +1889,7 @@ fn go_round(
     } else {
         0.0
     };
-    if r.stage == 0 && r.held_up > ROUND_HELD_UP * 0.5 {
+    if r.stage == 0 && !r.down && r.held_up > ROUND_HELD_UP * 0.5 {
         // Stopped short on the way out (a stall, the house across an alley): from as far
         // as it got, where the body's inner side is clear of what is overhead, up.
         let rise = (r.via[1] - r.via[0]).dot(up.as_dvec3());
@@ -1268,7 +1900,73 @@ fn go_round(
             r.held_up = 0.0;
         }
     }
-    if r.secs > ROUND_SECS || r.held_up > ROUND_HELD_UP {
+    let long = if r.down { DOWN_SECS } else { ROUND_SECS };
+    if r.down && !r.off && r.held_up > ROUND_HELD_UP * 0.5 {
+        let gap = (goal_of(&r) - b.pos).length();
+        if r.stage == last && gap < 0.5 {
+            // Held up just short of the wall (it leans out to the legs): onto it from
+            // there.
+            let (_, normal, body) = r.to;
+            let v = take(m, b, probe, r.grip, normal, body, v, out);
+            if let Some(wall) = m.face.as_mut().and_then(|f| f.wall.as_mut()) {
+                wall.carry = w.carry;
+            }
+            return v;
+        }
+        if r.stage == 1 && r.under.is_some() && gap < 0.35 {
+            // Held up just short of how far down it was going: in to the wall from there.
+            r.stage = 2;
+            r.held_up = 0.0;
+            f.moving = Some(LimbMove {
+                limb: 4,
+                from: f.hands,
+                to: r.grip,
+                t: 0.0,
+                secs: 0.22,
+            });
+            out.trigger(b.entity, "ledge_drop");
+        }
+    }
+    if r.down && !r.off && r.stage == 1 && r.held_up > ROUND_HELD_UP {
+        // Held up on the way down by what stands out under the edge: in to the wall from
+        // as far down as it got, where the hands can hold it there.
+        let column = b.pos + up.as_dvec3() * HANDS_UP as f64;
+        let depth = (HANDS_UP - 0.15, HANDS_UP - 0.14);
+        let reach = b.radius + EDGE_CLEAR + ROUND_OUT;
+        if let Some((c, on, grip, to)) = wall_under(b, probe, column, level, depth, reach) {
+            r.via[1] = c;
+            r.under = Some(on);
+            r.grip = grip;
+            r.to = to;
+            r.stage = 2;
+            r.held_up = 0.0;
+            f.moving = Some(LimbMove {
+                limb: 4,
+                from: f.hands,
+                to: r.grip,
+                t: 0.0,
+                secs: 0.22,
+            });
+            out.trigger(b.entity, "ledge_drop");
+        }
+    }
+    if r.secs > long || r.held_up > ROUND_HELD_UP {
+        // Held up on the way down over a drop the legs do not take, the hands still at the
+        // edge: no way down there after all. Holding on, and not tried again at once.
+        let deep = probe
+            .ray(b.feet(), -up, DROP_OFF)
+            .is_none_or(|h| h.normal.dot(up) < b.stands());
+        if r.down && !r.off && r.stage < last && f.moving.is_none() && deep {
+            w.round = None;
+            w.held_up = -NO_WAY_SECS;
+            w.at = (f.hands[0] + f.hands[1]) * 0.5;
+            f.wall = Some(w);
+            f.center = b.pos;
+            m.face = Some(f);
+            m.trav_face = Some(-level);
+            m.set_mode(LocomotionMode::Climb);
+            return Vec3::ZERO;
+        }
         // Held up on the way: let go.
         crate::traverse::let_go(m, Some(f.element), 0.4);
         return level * 0.5;
@@ -1279,8 +1977,7 @@ fn go_round(
     m.face = Some(f);
     m.trav_face = Some(-level);
     m.set_mode(LocomotionMode::Climb);
-    let goal = r.via[r.stage as usize];
-    let gap = (goal - b.pos).as_vec3();
+    let gap = (goal_of(&r) - b.pos).as_vec3();
     gap.clamp_length_max(ROUND_SPEED * dt) / dt.max(1e-4)
 }
 

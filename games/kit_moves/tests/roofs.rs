@@ -629,8 +629,150 @@ fn a_look_round_the_town() {
         );
         return;
     }
+    // `ROOF_DOWN` ("half step secs"): from every roof on a grid about the place, down to
+    // the street each of four ways as a player goes down (the stick held, crouch held); a
+    // line for each that fell far or did not get down (`ROOF_DOWN_ONE` "x z dx dz": that
+    // one alone, with what happened).
+    if let Ok(line) = std::env::var("ROOF_DOWN") {
+        let n: Vec<f64> = line
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        let (half, step, secs) = (n[0], n[1], n[2]);
+        let one: Vec<f64> = std::env::var("ROOF_DOWN_ONE")
+            .unwrap_or_default()
+            .split_whitespace()
+            .filter_map(|v| v.parse().ok())
+            .collect();
+        if one.len() == 4 {
+            let d = descend(
+                &mut app,
+                one[0],
+                one[1],
+                Vec3::new(one[2] as f32, 0.0, one[3] as f32),
+                secs,
+                every,
+            );
+            println!("{}\n{}", d.line, d.log);
+            return;
+        }
+        let k = (half / step) as i32;
+        let (mut runs, mut down, mut fell, mut stuck, mut stopped) = (0, 0, 0, 0, 0);
+        for i in -k..=k {
+            for j in -k..=k {
+                let (x, z) = (at.x + i as f64 * step, at.z + j as f64 * step);
+                if top(&app, x, z) < 4.0 {
+                    continue;
+                }
+                for (dx, dz) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                    let d = descend(&mut app, x, z, Vec3::new(dx, 0.0, dz), secs, usize::MAX);
+                    runs += 1;
+                    if d.fall > FALL_OK {
+                        fell += 1;
+                    } else if !d.down && d.afoot {
+                        // (On its feet higher up: a house in the way, a long roof, or an
+                        // edge with no way down.)
+                        stopped += 1;
+                    } else if !d.down {
+                        stuck += 1;
+                    } else {
+                        down += 1;
+                        continue;
+                    }
+                    println!("from {x:7.2} {z:7.2} going {dx:2} {dz:2}: {}", d.line);
+                }
+            }
+        }
+        println!(
+            "{runs} descents: {down} down with no fall over {FALL_OK} m, {fell} fell further, {stuck} stuck on the way, {stopped} still afoot higher up"
+        );
+        return;
+    }
     let e = pilot(&mut app, at);
     println!("{}", play(&mut app, e, &legs, every));
+}
+
+/// The furthest a way down may fall in one go, m (a floor's height and a little).
+const FALL_OK: f64 = 3.5;
+
+/// How a way down from a roof went.
+struct Descent {
+    /// On the street (or a deck, a quay) at the end.
+    down: bool,
+    /// On its feet at the end.
+    afoot: bool,
+    /// The furthest it fell in one go, m.
+    fall: f64,
+    line: String,
+    log: String,
+}
+
+/// From the roof at `x`, `z` down to the street going `way`, as a player goes down: the
+/// stick held that way at a walk with crouch held. `every`: steps per line of the log.
+fn descend(app: &mut App, x: f64, z: f64, way: Vec3, secs: f64, every: usize) -> Descent {
+    let from = DVec3::new(x, top(app, x, z) + 0.905, z);
+    let e = pilot(app, from);
+    // (`ROOF_DOWN_HOW`: "walk" or "sprint" in place of crouch held.)
+    let how = std::env::var("ROOF_DOWN_HOW").unwrap_or_default();
+    let leg = Leg {
+        stick: way,
+        secs: DT,
+        crouch: how.is_empty(),
+        sprint: how == "sprint",
+        ..Leg::default()
+    };
+    let (mut t, mut log) = (0.0, String::new());
+    // The fall under way (from where the pilot last held or stood on something), the
+    // furthest so far and where it began.
+    let (mut high, mut fall, mut fell_at) = (from.y, 0.0f64, from);
+    let (mut held_at, mut step) = (from, 0usize);
+    let down = loop {
+        let l = play(app, e, &[leg], 1);
+        if every != usize::MAX && step.is_multiple_of(every) {
+            log.push_str(&l.replace('\n', &format!("\n{t:5.2}+")));
+        }
+        step += 1;
+        t += DT;
+        let (now, m) = (pos(app, e), mover(app, e));
+        if held(&m) == "air" || held(&m) == "leap" {
+            if high - now.y > fall {
+                fall = high - now.y;
+                fell_at = held_at;
+            }
+        } else {
+            high = now.y;
+            held_at = now;
+        }
+        // Down: on its feet within a meter and a half of the water's level.
+        if m.grounded && now.y - 0.9 < 1.6 {
+            break true;
+        }
+        if t > secs {
+            break false;
+        }
+    };
+    let (end, m) = (pos(app, e), mover(app, e));
+    app.world.despawn(e);
+    app.update();
+    let line = format!(
+        "from {:.1} up, {} after {t:4.1} s: {} at {:.1} {:.1} {:.1}, furthest fall {fall:.1} m (from {:.1} {:.1} {:.1})",
+        from.y - 0.9,
+        if down { "down" } else { "NOT DOWN" },
+        held(&m),
+        end.x,
+        end.y - 0.9,
+        end.z,
+        fell_at.x,
+        fell_at.y - 0.9,
+        fell_at.z,
+    );
+    Descent {
+        down,
+        afoot: m.grounded,
+        fall,
+        line,
+        log,
+    }
 }
 
 /// What is under a place within `reach`, from `from` down: the hit.
@@ -1224,6 +1366,45 @@ fn a_sprint_along_a_row_of_roofs_goes_on_from_house_to_house() {
             "west from z {z}: to {end:.1?}, stopped {stops}:{log}"
         );
     }
+}
+
+/// A drop a roll takes with ease (crouch is held all the way down), m.
+const ROLL_OK: f64 = 5.0;
+
+#[test]
+fn the_roofs_of_the_row_are_come_down_from_with_crouch_held() {
+    let Some(mut app) = town(ROW, 70.0) else {
+        return;
+    };
+    // From every roof on a grid about the row, each of four ways, as a player goes down:
+    // the stick held that way and crouch held. Over the eaves by the hands and in under
+    // them, down the wall, off where the legs take the drop; where there is no way down,
+    // no step off into a long fall. (Before 2026-12-15 most of these walked off the eaves
+    // and fell the height of the house.)
+    let (mut runs, mut down, mut fell) = (0, 0, Vec::new());
+    for i in -2..=2 {
+        for j in -2..=2 {
+            let (x, z) = (ROW.x + 5.0 * i as f64, ROW.z + 5.0 * j as f64);
+            if top(&app, x, z) < 4.0 {
+                continue;
+            }
+            for (dx, dz) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                let d = descend(&mut app, x, z, Vec3::new(dx, 0.0, dz), 14.0, usize::MAX);
+                runs += 1;
+                if d.fall > ROLL_OK {
+                    fell.push(format!("from {x} {z} going {dx} {dz}: {}", d.line));
+                } else if d.down && d.fall <= FALL_OK + 1.0 {
+                    down += 1;
+                }
+            }
+        }
+    }
+    assert!(fell.is_empty(), "{}", fell.join("\n"));
+    // (The rest stand on a lower roof, a jetty or a stall, or hold a wall with no way on.)
+    assert!(
+        runs >= 50 && down * 3 >= runs * 2,
+        "{down} of {runs} down on the street"
+    );
 }
 
 #[test]

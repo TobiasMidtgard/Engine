@@ -2702,3 +2702,261 @@ fn a_pilots_steps_land_with_its_heels_at_any_frame_rate() {
         );
     }
 }
+
+/// Runs `secs` and says the fastest the character fell in a step, m/s, and what it held on
+/// the way.
+fn fastest_fall(app: &mut App, c: Entity, secs: f64) -> (f64, String) {
+    let (mut worst, mut y) = (0.0_f64, pos(app, c).y);
+    let mut held: Vec<&str> = Vec::new();
+    for _ in 0..(secs / DT).round() as usize {
+        app.update();
+        let now = pos(app, c).y;
+        let m = mover(app, c);
+        let what = match (m.hang.is_some(), m.face.is_some(), m.grounded) {
+            (true, ..) => "hang",
+            (_, true, _) => "wall",
+            (.., true) => "ground",
+            _ => "air",
+        };
+        // (In the air: the hands' way out over an edge is not a fall.)
+        if what == "air" && held.last() == Some(&"air") {
+            worst = worst.max((y - now) / DT);
+        }
+        y = now;
+        if held.last() != Some(&what) {
+            held.push(what);
+        }
+    }
+    (worst, held.join(" "))
+}
+
+/// A floor, and a house 6 m tall whose wall is at x = 5 with eaves standing 0.6 m out over
+/// it (their edge at x = 4.4, 6.2 m up).
+fn house_with_eaves(app: &mut App) {
+    block(app, DVec3::new(0.0, -0.5, 0.0), Vec3::new(60.0, 1.0, 60.0));
+    block(app, DVec3::new(10.0, 3.0, 0.0), Vec3::new(10.0, 6.0, 10.0));
+    block(app, DVec3::new(9.7, 6.1, 0.0), Vec3::new(10.6, 0.2, 10.0));
+}
+
+#[test]
+fn crouch_held_at_the_eaves_goes_over_them_and_down_the_wall_to_the_ground() {
+    let mut app = app();
+    house_with_eaves(&mut app);
+    let c = character(
+        &mut app,
+        DVec3::new(7.0, 7.11, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::NEG_X;
+        i.crouch = true;
+    });
+    // Out over the eaves by the hands, in under them to the wall (set back 0.6 m: no wall
+    // right under the edge to hang against), down it, and off where the legs take the drop.
+    let (fall, held) = fastest_fall(&mut app, c, 9.0);
+    let (p, m) = (pos(&app, c), mover(&app, c));
+    assert!(
+        m.grounded && p.y < 1.2 && p.x < 5.0,
+        "down at {p:.2?} ({held})"
+    );
+    assert!(
+        held.contains("wall") && fall < 11.5,
+        "came down at {fall:.1} m/s ({held})"
+    );
+
+    // Walked off without crouch, it is a fall of the whole 6 m.
+    let d = character(
+        &mut app,
+        DVec3::new(7.0, 7.11, 3.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, d, |i| i.direction = Vec3::NEG_X);
+    let (fall, held) = fastest_fall(&mut app, d, 3.0);
+    assert!(fall > 13.0, "came down at {fall:.1} m/s ({held})");
+}
+
+#[test]
+fn crouch_held_at_an_edge_with_no_way_down_does_not_walk_off_it() {
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, -0.5, 0.0),
+        Vec3::new(60.0, 1.0, 60.0),
+    );
+    // A deck 7 m up on a mast: nothing under its edge to climb down, too far to drop.
+    block(
+        &mut app,
+        DVec3::new(0.0, 3.4, 0.0),
+        Vec3::new(0.5, 6.8, 0.5),
+    );
+    block(
+        &mut app,
+        DVec3::new(0.0, 6.9, 0.0),
+        Vec3::new(6.0, 0.2, 6.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(0.0, 7.91, 1.5),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::NEG_X;
+        i.crouch = true;
+    });
+    let (fall, held) = fastest_fall(&mut app, c, 6.0);
+    let p = pos(&app, c);
+    // (On the deck at its edge, or hanging from it by the hands: not on the ground.)
+    assert!(
+        p.y > 4.5 && fall < 8.0,
+        "at {p:.2?}, came down at {fall:.1} m/s ({held})"
+    );
+    // One who walks goes off it.
+    let d = character(
+        &mut app,
+        DVec3::new(0.0, 7.91, -1.5),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, d, |i| i.direction = Vec3::NEG_X);
+    let (fall, _) = fastest_fall(&mut app, d, 4.0);
+    assert!(pos(&app, d).y < 1.2 && fall > 13.0, "{fall:.1}");
+}
+
+#[test]
+fn crouch_held_at_an_edge_a_little_too_high_hangs_by_the_hands_and_drops() {
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, -0.5, 0.0),
+        Vec3::new(60.0, 1.0, 60.0),
+    );
+    // A deck 4.6 m up on a mast: from the hands at its edge the feet are 2.8 m up.
+    block(
+        &mut app,
+        DVec3::new(0.0, 2.2, 0.0),
+        Vec3::new(0.5, 4.4, 0.5),
+    );
+    block(
+        &mut app,
+        DVec3::new(0.0, 4.5, 0.0),
+        Vec3::new(6.0, 0.2, 6.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(0.0, 5.51, 1.5),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::NEG_X;
+        i.crouch = true;
+    });
+    let (fall, held) = fastest_fall(&mut app, c, 6.0);
+    let (p, m) = (pos(&app, c), mover(&app, c));
+    assert!(m.grounded && p.y < 1.2, "down at {p:.2?} ({held})");
+    assert!(
+        held.contains("hang") && fall < 11.5,
+        "came down at {fall:.1} m/s ({held})"
+    );
+    // Walked off, it is the whole 4.6 m.
+    let d = character(
+        &mut app,
+        DVec3::new(0.0, 5.51, -1.5),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.3);
+    intent(&mut app, d, |i| i.direction = Vec3::NEG_X);
+    let (fall, _) = fastest_fall(&mut app, d, 4.0);
+    assert!(fall > 12.5, "{fall:.1}");
+}
+
+#[test]
+fn a_sprint_takes_a_kerb_too_tall_for_the_feet_in_its_stride() {
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, -0.5, 0.0),
+        Vec3::new(60.0, 1.0, 60.0),
+    );
+    // A deck 0.45 m up (the feet step up 0.35 m; a jump's mantle begins at 0.4 m), its
+    // face at x = 5.
+    block(
+        &mut app,
+        DVec3::new(10.0, 0.225, 0.0),
+        Vec3::new(10.0, 0.45, 10.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(0.0, 0.91, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| {
+        i.direction = Vec3::X;
+        i.sprint = true;
+    });
+    run(&mut app, 1.6);
+    let p = pos(&app, c);
+    assert!(p.x > 9.0 && p.y > 1.3, "ran on over it: {p:.2?}");
+    assert_eq!(triggered(&app, c, "mantle"), 1);
+    // At a walk it stops one: it is a step to climb.
+    let d = character(
+        &mut app,
+        DVec3::new(0.0, 0.91, 3.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, d, |i| i.direction = Vec3::X);
+    run(&mut app, 2.0);
+    assert!(pos(&app, d).x < 5.0, "{:.2?}", pos(&app, d));
+}
+
+#[test]
+fn a_jump_at_a_dead_end_of_a_wall_is_a_kick_off_it() {
+    let mut app = app();
+    block(
+        &mut app,
+        DVec3::new(0.0, -0.5, 0.0),
+        Vec3::new(60.0, 1.0, 60.0),
+    );
+    // A wall at x = 5 and a floor built across 4.4 m up, 8 m out from it and as wide: no
+    // top to reach, no way round.
+    block(
+        &mut app,
+        DVec3::new(6.0, 5.0, 0.0),
+        Vec3::new(2.0, 10.0, 16.0),
+    );
+    block(
+        &mut app,
+        DVec3::new(1.0, 4.5, 0.0),
+        Vec3::new(8.0, 0.2, 16.0),
+    );
+    let c = character(
+        &mut app,
+        DVec3::new(3.5, 0.91, 0.0),
+        MovementProfile::pilot(),
+    );
+    run(&mut app, 0.2);
+    intent(&mut app, c, |i| i.direction = Vec3::X);
+    run(&mut app, 0.3);
+    tap_jump(&mut app, c);
+    // Up the wall as far as it goes under the floor.
+    run(&mut app, 4.0);
+    let (p, m) = (pos(&app, c), mover(&app, c));
+    assert!(m.face.is_some() && p.y > 2.5, "on the wall at {p:.2?}");
+    let still = pos(&app, c);
+    run(&mut app, 0.5);
+    assert!(pos(&app, c).distance(still) < 0.05, "at its end");
+    tap_jump(&mut app, c);
+    run(&mut app, 0.15);
+    let m = mover(&app, c);
+    assert!(
+        m.face.is_none() && m.velocity.x < -2.0,
+        "kicked off: {:?} {}",
+        m.mode,
+        m.velocity
+    );
+}

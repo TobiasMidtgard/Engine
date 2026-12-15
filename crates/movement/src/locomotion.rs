@@ -79,6 +79,13 @@ const HANG_GAP: f32 = 0.04;
 const HANG_PULL: f32 = 5.0;
 /// Holding toward the wall this long while hanging climbs up (or on up to the next ledge), s.
 const HANG_CLIMB_HOLD: f32 = 0.25;
+/// Hanging with crouch held on this long, s, goes on down.
+const HANG_DOWN_HOLD: f32 = 0.3;
+/// Stepped off an edge at a crouch, the body drifts out no faster than this, m/s.
+const STEP_OFF_SPEED: f32 = 0.8;
+/// Going down (crouch held), a wall in front is taken hold of in the air only when falling
+/// faster than this, m/s.
+const DOWN_CATCH_FALL: f32 = 5.0;
 /// Under a ledge hung from, down to the shoulders, nothing stands out further than this, m.
 const ARMS_CLEAR: f32 = 0.2;
 /// Bands standing out of a face are looked for this far in front of it, m.
@@ -1248,6 +1255,7 @@ fn step_one(
                 wish,
                 jump_pressed,
                 crouch_pressed,
+                intent.crouch,
                 dt,
                 out,
             );
@@ -1594,6 +1602,21 @@ fn step_one(
             out.trigger(b.entity, "drop_hang");
             return hop_pull(b, probe, &h, dt);
         }
+        // ---- crouched at eaves (the wall set back under them), or down a roof in a slide:
+        // over the edge by the hands and in under it
+        // (With no way down a drop the legs do not take, a crouched walk stops at the edge
+        // and goes on along it.)
+        let (mut v, mut wish) = (v, wish);
+        if intent.crouch {
+            match crate::wallclimb::over_edge(m, p, b, probe, v, wish, out) {
+                Some(crate::wallclimb::Edge::Over(v)) => return v,
+                Some(crate::wallclimb::Edge::Stop(o)) => {
+                    wish -= o * wish.dot(o).max(0.0);
+                    v -= o * v.dot(o).max(0.0);
+                }
+                None => {}
+            }
+        }
         // ---- sprinting into a wall too high to climb: run up it
         if p.ledge_grab
             && intent.sprint
@@ -1752,8 +1775,12 @@ fn step_one(
         .then(|| find_hang(p, b, probe, v, wish))
         .flatten()
         .filter(|h| hang_holds(b, probe, h));
+    // (Going down, crouch held, a wall is not taken hold of on the way off an edge: only
+    // out of a jump or well into a fall.)
+    let down = intent.crouch && !m.jumped && v.dot(up) > -DOWN_CATCH_FALL;
     if ledge.is_none()
         && !vault_ahead
+        && !down
         && let Some(v) = crate::wallclimb::capture(m, p, b, probe, v, wish, out)
     {
         return v;
@@ -1789,7 +1816,21 @@ fn step_one(
         .filter(|n| wish.dot(*n) < 0.0)
         .map_or(wish, |n| wish - n * wish.dot(n));
     let vh = air_steer(m, p, flat(v, up), steer, dt);
-    let vv = v.dot(up);
+    // Stepped off an edge at a crouch (going down, with care): down by the wall, onto what
+    // stands out under the edge, not out past it at a walk.
+    let vh = if intent.crouch && !m.jumped && vh.length() < p.crouch_speed + 1.0 {
+        vh.clamp_length_max(STEP_OFF_SPEED)
+    } else {
+        vh
+    };
+    // A fall held up (the body wedged in a crack between two houses, caught on a point):
+    // no speed gathers that the body does not have, to land with when it comes free.
+    let (vv, done) = (v.dot(up), state.velocity.dot(up));
+    let vv = if vv < -HELD_FALL && done > vv * 0.5 {
+        done.min(0.0)
+    } else {
+        vv
+    };
     let mut vv = (vv - air_gravity(m, p, vv, intent.jump, b.g) * dt).max(-p.max_fall_speed);
     // Sliding down the face a run-up ran out on: the hands and feet drag on it.
     if m.wall_slide > 0.0 {
@@ -1802,6 +1843,13 @@ fn step_one(
     m.set_mode(LocomotionMode::Air);
     vh + up * vv
 }
+
+/// Crouch held, the body stays crouched this long after the ground is lost, s.
+const CROUCH_AIR_SECS: f32 = 0.3;
+
+/// Falling faster than this by its own account, m/s, a body that came down less than half
+/// as fast in the last step is held up by something.
+const HELD_FALL: f32 = 3.0;
 
 const APEX_BAND: f32 = MovementProfile::APEX_BAND;
 
@@ -2052,6 +2100,13 @@ fn ground_move(
         .min(1.0);
     let target = wish * base * stagger * steep;
     let mut vh = flat(v, up);
+    // (The stick that keeps the feet down slides the body a little down a slope each step:
+    // that is not speed of its own. Kept as speed over the pace, a walk down a 37° roof
+    // ran away to 7 m/s and flew off the eaves.)
+    if let Some(downhill) = flat(n, up).try_normalize() {
+        let slid = GROUND_STICK * n.dot(up) * flat(n, up).length();
+        vh -= downhill * vh.dot(downhill).clamp(0.0, slid);
+    }
     if m.recover.0 > 0.0 {
         vh = vh.clamp_length_max(base * stagger + 0.5);
     }
@@ -2297,6 +2352,9 @@ const SLAB_UNDER: f32 = 0.03;
 const SLAB_LEAD_SECS: f32 = 0.05;
 const SLAB_LEAD_MAX: f32 = 0.45;
 
+/// A step's riser leans no more than this (the up part of its normal).
+const RISER_LEAN: f32 = 0.3;
+
 /// A ledge in front of the character that it can climb onto.
 pub(crate) fn find_ledge(
     p: &MovementProfile,
@@ -2333,6 +2391,17 @@ pub(crate) fn find_ledge(
             )?;
             (at, n)
         }
+    };
+    // A roof to stand on met at the shins, with an upright step under it the feet do not
+    // take (the verge of a roof that meets another's side): that step is the face.
+    let (face, normal) = if normal.dot(up) >= b.stands() {
+        [0.25, 0.12]
+            .into_iter()
+            .filter_map(|h| probe.ray(feet + upd * h, dir, b.radius + 0.5))
+            .find(|h| h.normal.dot(up).abs() < RISER_LEAN && h.normal.dot(dir) < -0.5)
+            .map_or((face, normal), |h| (h.point, h.normal))
+    } else {
+        (face, normal)
     };
     struct Face {
         point: DVec3,
@@ -2928,6 +2997,7 @@ fn hang(
     wish: Vec3,
     jump_pressed: bool,
     crouch_pressed: bool,
+    crouch: bool,
     dt: f32,
     out: &mut Outputs,
 ) -> Vec3 {
@@ -3007,6 +3077,28 @@ fn hang(
         let_go(m, 0.5);
         out.trigger(b.entity, "let_go");
         return normal * 1.0;
+    }
+    if crouch && m.mode_secs >= HANG_DOWN_HOLD {
+        // Crouch held on is the way down: the ledge below; off, where the legs take the
+        // drop; else (one who climbs walls) the wall under the ledge, hand under hand.
+        if let Some(next) = find_hop(b, probe, top, normal, Hop::Down) {
+            return hop_to(m, next, out, "ledge_drop");
+        }
+        let floor = probe
+            .ray(feet, -up, crate::wallclimb::DROP_OFF)
+            .is_some_and(|h| h.normal.dot(up) > b.stands());
+        if floor {
+            let_go(m, 0.5);
+            out.trigger(b.entity, "let_go");
+            return normal * 1.0;
+        }
+        if p.wall_climb
+            && let Some(v) = crate::wallclimb::catch(m, b, probe, face, normal, wall, v, out)
+                .or_else(|| crate::wallclimb::under_hang(m, b, probe, top, normal, wall, out))
+        {
+            m.hang = None;
+            return v;
+        }
     }
     if jump_pressed && toward < -0.3 && -toward >= side.abs() {
         // Kick off the wall, steered by the stick.
@@ -3427,6 +3519,14 @@ pub(crate) fn step_onto(
     None
 }
 
+/// Going out over an edge by the hands, low over it ([`crate::wallclimb::over_edge`]).
+fn tucked(m: &Mover) -> bool {
+    m.face
+        .and_then(|f| f.wall)
+        .and_then(|w| w.round)
+        .is_some_and(|r| r.tucked())
+}
+
 fn resize_capsule(
     m: &mut Mover,
     p: &MovementProfile,
@@ -3442,7 +3542,13 @@ fn resize_capsule(
     let crawl = CRAWL_HEIGHT.max(cc.radius * 2.0);
     let want = if m.crawl.is_some() {
         crawl
-    } else if m.mode == LocomotionMode::Slide || m.roll.is_some() || (crouch && m.grounded) {
+    } else if m.mode == LocomotionMode::Slide
+        || m.roll.is_some()
+        // (Crouched, and for a moment after the ground is lost: on a point or in a crack
+        // the ground comes and goes, and the body would bob with it.)
+        || (crouch && (m.grounded || (m.air_secs < CROUCH_AIR_SECS && !m.jumped)))
+        || tucked(m)
+    {
         p.crouch_height
     } else {
         m.stand_height

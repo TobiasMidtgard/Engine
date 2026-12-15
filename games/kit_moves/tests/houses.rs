@@ -436,10 +436,11 @@ fn a_roof_too_steep_to_stand_on_is_climbed_to_its_ridge() {
 }
 
 /// Sides of the town's houses a walk straight at them does not get up (2026-12-13): a
-/// counter under an awning with no room to stand on it, a notch beside an outside stair,
-/// and a dormer's overhang met at 57% of the height. The climber is not trapped at any of
-/// them: a step to the side goes on.
-const NOT_CLIMBED: [(&str, usize); 3] = [("shop_house", 3), ("tenement", 3), ("lodging_house", 3)];
+/// counter under an awning with no room to stand on it, and a dormer's overhang met at
+/// 57% of the height. The climber is not trapped at either: a step to the side goes on.
+/// (The third of that day, the tenement's notch beside its outside stair, is climbed since
+/// the hands hold lower right under what stands out, 2026-12-15.)
+const NOT_CLIMBED: [(&str, usize); 2] = [("shop_house", 3), ("lodging_house", 3)];
 
 /// The town's own fitted bodies, where `VANTRESS_HULLS` names the folder they were written
 /// to: every house is climbed from the ground to somewhere to stand above its eaves, from
