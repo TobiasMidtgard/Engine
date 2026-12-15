@@ -221,6 +221,8 @@ pub enum BarkLine {
     FineWork,
     /// The worker answering: "It'll do."
     ItllDo,
+    /// A neighbour going by a wall being limewashed: "That brightens the place."
+    Brightens,
 }
 
 impl BarkLine {
@@ -324,6 +326,7 @@ impl BarkLine {
             BarkLine::AskFor => "ask_for",
             BarkLine::FineWork => "fine_work",
             BarkLine::ItllDo => "itll_do",
+            BarkLine::Brightens => "brightens",
         }
     }
 }
@@ -768,6 +771,12 @@ fn sayings(line: BarkLine) -> &'static [&'static str] {
             "How do you get it so even?",
             "My father did that. Never had the knack myself.",
             "You make it look easy.",
+        ],
+        Brightens => &[
+            "That brightens the place.",
+            "Doing the front again? Looks fresh.",
+            "You've missed a bit. Only joking.",
+            "Mine wants doing too, come spring.",
         ],
         ItllDo => &[
             "It'll do.",

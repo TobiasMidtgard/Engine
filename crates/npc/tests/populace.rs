@@ -1100,6 +1100,50 @@ fn the_shop_lets_down_its_board_sells_over_it_to_the_street_and_shuts_at_evening
 }
 
 #[test]
+fn on_a_fair_day_a_household_limewashes_the_wall_beside_its_door() {
+    use engine_npc::limewash::Limewash;
+    let (mut app, folk) = lagoon_of(plan(), 17.62, 1.0, 8);
+    {
+        let mut l = app.world.resource_mut::<Limewash>();
+        l.wash_in_100 = Some(100);
+        l.start_h = Some(17.6);
+    }
+    let (mut washing, mut lowest) = (false, f64::MAX);
+    for _ in 0..(4 * 150) {
+        seconds(&mut app, 0.25);
+        let l = app.world.resource::<Limewash>();
+        for &e in &folk {
+            lowest = lowest.min(pos(&app, e).y);
+            washing |= l.busy(e)
+                && app
+                    .world
+                    .get::<ResidentState>(e)
+                    .is_some_and(|s| s.activity == Activity::Chore);
+        }
+    }
+    let l = app.world.resource::<Limewash>();
+    let walls = l.walls.values().filter(|w| w.is_some()).count();
+    let most = l.washed.values().map(|w| w.0).fold(0.0, f64::max);
+    eprintln!("walls {walls} of {}, most washed {most:.2}", l.walls.len());
+    assert!(walls >= 2, "room to wash before a few homes");
+    assert!(
+        !told(&app, "limewash_begun").is_empty(),
+        "out with the bucket"
+    );
+    assert!(washing, "at it before the wall");
+    assert!(most > 0.15, "a good stretch of the wall white: {most:.2}");
+    assert!(lowest > -0.5, "nobody in the water: {lowest:.2}");
+    // Rain: in with the bucket, the white left on the wall.
+    let done: f64 = l.washed.values().map(|w| w.0).sum();
+    app.world.resource_mut::<Limewash>().quiet = true;
+    seconds(&mut app, 5.0);
+    let l = app.world.resource::<Limewash>();
+    assert!(l.jobs.is_empty(), "nobody left washing");
+    let after: f64 = l.washed.values().map(|w| w.0).sum();
+    assert!((after - done).abs() < 0.02, "what was done stays done");
+}
+
+#[test]
 fn on_a_fair_morning_the_cooper_works_before_the_door_and_takes_it_in_at_evening() {
     use engine_npc::crafts::{Crafts, Stage};
     // The east raft's store a cooper's workshop.

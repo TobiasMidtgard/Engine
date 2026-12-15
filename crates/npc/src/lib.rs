@@ -50,6 +50,7 @@ pub mod lamp;
 pub mod laundry;
 pub mod law;
 pub mod learning;
+pub mod limewash;
 pub mod lob;
 pub mod locomotion;
 pub mod market;
@@ -200,6 +201,7 @@ impl Plugin for NpcPlugin {
             .init_resource::<showers::Showers>()
             .init_resource::<shops::Shops>()
             .init_resource::<crafts::Crafts>()
+            .init_resource::<limewash::Limewash>()
             .init_resource::<cutpurse::Cutpurses>()
             .init_resource::<town_dog::TownCues>()
             .init_resource::<waterside::Waterside>()

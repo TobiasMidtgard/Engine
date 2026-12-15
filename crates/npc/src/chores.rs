@@ -164,6 +164,8 @@ pub const DOOR_KIND: &str = "door";
 #[derive(Debug, Clone, PartialEq)]
 pub struct Homebody {
     pub who: Entity,
+    /// Its id (for what is drawn by lot).
+    pub id: String,
     pub pos: DVec3,
     /// Its home room (the household).
     pub home: String,
@@ -988,6 +990,7 @@ mod tests {
     fn body(n: u32, home: &str, homemaker: bool, child: bool) -> Homebody {
         Homebody {
             who: e(n),
+            id: format!("p{n}"),
             pos: DVec3::ZERO,
             home: home.into(),
             homemaker,

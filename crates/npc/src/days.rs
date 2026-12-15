@@ -2072,6 +2072,7 @@ pub(crate) struct LawWorld<'w, 's> {
     showers: ResMut<'w, crate::showers::Showers>,
     shops: ResMut<'w, crate::shops::Shops>,
     crafts: ResMut<'w, crate::crafts::Crafts>,
+    limewash: ResMut<'w, crate::limewash::Limewash>,
     /// The market's strollers, for a cutpurse working a show's crowd.
     strollers: Query<
         'w,
@@ -2431,6 +2432,7 @@ pub(crate) fn live_days(
                                 && !law.lamps.busy(i.0)
                                 && !law.hawkers.busy(i.0)
                                 && !law.chores.busy(i.0)
+                                && !law.limewash.busy(i.0)
                                 && !law.evenings.busy(i.0)
                                 && !law.showers.busy(i.0)
                                 && !law.shops.busy(i.0)
@@ -2891,6 +2893,7 @@ pub(crate) fn live_days(
                             && !law.lamps.busy(i.0)
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
+                            && !law.limewash.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -3286,7 +3289,8 @@ pub(crate) fn live_days(
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.hawkers.busy(i.0)
-                            && !law.chores.busy(i.0),
+                            && !law.chores.busy(i.0)
+                            && !law.limewash.busy(i.0),
                     })
                     .collect();
                 law.lamps.tend(&lighters, hour, now, &mut events);
@@ -3348,6 +3352,7 @@ pub(crate) fn live_days(
                             && !law.busking.busy(i.0)
                             && !law.cutpurses.busy(i.0)
                             && !law.chores.busy(i.0)
+                            && !law.limewash.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -3468,6 +3473,7 @@ pub(crate) fn live_days(
                         && !law.cutpurses.busy(i.0)
                         && !law.hawkers.busy(i.0)
                         && !law.chores.busy(i.0)
+                        && !law.limewash.busy(i.0)
                         && !law.evenings.busy(i.0)
                         && !law.showers.busy(i.0)
                 }};
@@ -3664,6 +3670,7 @@ pub(crate) fn live_days(
                         && !law.cutpurses.busy(i.0)
                         && !law.hawkers.busy(i.0)
                         && !law.chores.busy(i.0)
+                        && !law.limewash.busy(i.0)
                         && !law.evenings.busy(i.0)
                         && !law.showers.busy(i.0)
                         && !law.shops.busy(i.0)
@@ -3887,9 +3894,11 @@ pub(crate) fn live_days(
                         && !law.haul.busy(i.0)
                         && !law.lamps.busy(i.0)
                         && !law.busking.busy(i.0)
-                        && !law.hawkers.busy(i.0);
+                        && !law.hawkers.busy(i.0)
+                        && !law.limewash.busy(i.0);
                     crate::chores::Homebody {
                         who: i.0,
+                        id: i.1.id.clone(),
                         pos: i.3.translation,
                         home: i.1.home.clone(),
                         homemaker: i.1.groups.iter().any(|g| g == "trade.homemaker"),
@@ -3962,6 +3971,86 @@ pub(crate) fn live_days(
                     crate::chores::calm(i.7.as_deref_mut());
                 }
             }
+            // Limewashing the house front now and then: the wall's stretch on the door's
+            // other side from the woodpile, not where a shop's board or a craft stands.
+            let walls: Vec<String> = law
+                .limewash
+                .unknown(&folk)
+                .filter(|h| law.chores.yards.contains_key(*h))
+                .take(4)
+                .map(str::to_string)
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            if !walls.is_empty() {
+                let ground = &w.ground;
+                let water = &w.water;
+                let mut ctx = w.nav.ctx(&w.world, ground, water);
+                let mut open = |p: DVec3| {
+                    ctx.walkable(p)
+                        && water.sample(p).is_none_or(|w| w.surface_height < p.y - 0.2)
+                        && indoors.is_none_or(|i| i.room_at(p).is_none_or(|r| !r.indoor))
+                        && !infos.iter().any(|i| {
+                            !matches!(&i.spot.kind, SpotKind::Other(k) if k == crate::chores::DOOR_KIND)
+                                && flat_dist(i.at, p) < CRAFT_SPOT_CLEAR_M
+                        })
+                };
+                for home in walls {
+                    let yard = law.chores.yards.get(&home).cloned().flatten();
+                    let board = law
+                        .shops
+                        .fronts
+                        .get(&home)
+                        .and_then(|f| f.as_ref().map(|f| f.side));
+                    let pitch = law
+                        .crafts
+                        .pitches
+                        .get(&home)
+                        .and_then(|p| p.as_ref().map(|p| p.side));
+                    let wall = yard.and_then(|y| {
+                        [-1.0, 1.0]
+                            .into_iter()
+                            .filter(|&s| Some(s) != y.pile && Some(s) != board && Some(s) != pitch)
+                            .find(|&s| {
+                                crate::limewash::Wall::needs(y.door, y.out, s)
+                                    .into_iter()
+                                    .all(&mut open)
+                            })
+                            .map(|side| crate::limewash::Wall {
+                                home: home.clone(),
+                                door: y.door,
+                                out: y.out,
+                                side,
+                            })
+                    });
+                    law.limewash.walls.insert(home, wall);
+                }
+            }
+            let washers: Vec<crate::chores::Homebody> = folk
+                .iter()
+                .cloned()
+                .map(|mut f| {
+                    f.free = f.free && !law.chores.busy(f.who) && !law.evenings.busy(f.who);
+                    f
+                })
+                .collect();
+            law.limewash
+                .tend(&washers, day, hour, !raining, now, &mut events);
+            law.limewash.show(&mut commands);
+            for (who, at, line) in std::mem::take(&mut law.limewash.said) {
+                law.barks.say_quietly(now, who, line, at);
+            }
+            for (who, name) in std::mem::take(&mut law.limewash.triggers) {
+                triggers.push(AnimationTrigger {
+                    entity: who,
+                    name: name.into(),
+                });
+            }
+            for e in law.limewash.let_go() {
+                if let Ok(mut i) = residents.get_mut(e) {
+                    crate::limewash::calm(i.7.as_deref_mut());
+                }
+            }
         }
         // Fine evenings out of doors: sat by the door, a neighbour over, the children out to
         // play until they are called in.
@@ -4006,6 +4095,7 @@ pub(crate) fn live_days(
                         && !law.busking.busy(i.0)
                         && !law.hawkers.busy(i.0)
                         && !law.chores.busy(i.0)
+                        && !law.limewash.busy(i.0)
                         && !law.showers.busy(i.0)
                         && !law.shops.busy(i.0)
                         && !law.crafts.busy(i.0);
@@ -4089,6 +4179,7 @@ pub(crate) fn live_days(
                         && !law.busking.busy(i.0)
                         && !law.hawkers.busy(i.0)
                         && !law.chores.busy(i.0)
+                        && !law.limewash.busy(i.0)
                         && !law.evenings.busy(i.0)
                         && !law.cutpurses.busy(i.0);
                     let pos = i.3.translation;
@@ -4206,6 +4297,7 @@ pub(crate) fn live_days(
                         && !law.lamps.busy(i.0)
                         && !law.hawkers.busy(i.0)
                         && !law.chores.busy(i.0)
+                        && !law.limewash.busy(i.0)
                         && !law.evenings.busy(i.0)
                         && !law.showers.busy(i.0)
                         && !law.shops.busy(i.0)
@@ -4457,6 +4549,7 @@ pub(crate) fn live_days(
                             && !law.lamps.busy(i.0)
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
+                            && !law.limewash.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -4623,6 +4716,7 @@ pub(crate) fn live_days(
                             && !law.lamps.busy(i.0)
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
+                            && !law.limewash.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -4744,6 +4838,7 @@ pub(crate) fn live_days(
                             && !law.lamps.busy(i.0)
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
+                            && !law.limewash.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -4885,6 +4980,7 @@ pub(crate) fn live_days(
                             && !law.lamps.busy(i.0)
                             && !law.hawkers.busy(i.0)
                             && !law.chores.busy(i.0)
+                            && !law.limewash.busy(i.0)
                             && !law.evenings.busy(i.0)
                             && !law.showers.busy(i.0)
                             && !law.shops.busy(i.0)
@@ -5007,6 +5103,7 @@ pub(crate) fn live_days(
                     || law.lamps.busy(e)
                     || law.hawkers.busy(e)
                     || law.chores.busy(e)
+                    || law.limewash.busy(e)
                     || law.evenings.busy(e)
                     || law.showers.busy(e)
                     || law.shops.busy(e)
@@ -5414,6 +5511,7 @@ pub(crate) fn live_days(
             || law.lamps.busy(me)
             || law.hawkers.busy(me)
             || law.chores.busy(me)
+            || law.limewash.busy(me)
             || law.evenings.busy(me)
             || law.showers.busy(me)
             || law.shops.busy(me)
@@ -5658,6 +5756,13 @@ pub(crate) fn live_days(
                     return None;
                 }
                 crate::chores::chores_want(&law.chores, &around, anim.as_deref_mut())
+            });
+            // Limewashing the house front.
+            let by_word = by_word.or_else(|| {
+                if by_law.is_some() {
+                    return None;
+                }
+                crate::limewash::limewash_want(&law.limewash, &around, anim.as_deref_mut())
             });
             // Out of doors of an evening.
             let by_word = by_word.or_else(|| {
@@ -6118,6 +6223,19 @@ pub(crate) fn live_days(
                     yaw: yaw_of(Some(face.as_vec3())),
                     blend: 0.3,
                     walk,
+                });
+                *intent = MoveIntent::default();
+                break 'body;
+            }
+            // Limewashing: on its place before the wall, stepping along with the fresh edge.
+            if st.activity == Activity::Chore
+                && let Some((at, face)) = law.limewash.held(me, t.translation)
+            {
+                hold = Some(Hold {
+                    at: DVec3::new(at.x, t.translation.y, at.z),
+                    yaw: yaw_of(Some(face.as_vec3())),
+                    blend: 0.3,
+                    walk: false,
                 });
                 *intent = MoveIntent::default();
                 break 'body;
