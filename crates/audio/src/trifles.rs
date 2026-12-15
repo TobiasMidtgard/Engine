@@ -61,6 +61,25 @@ pub fn takes() -> &'static [TakeFile] {
     })
 }
 
+/// Recorded takes for moments first made from scratch: `handshake`, `whistle_impressed`,
+/// `hum_approve_m` (a man's approving "mm-hm"), `wood_floats` (net floats clacking) and
+/// `wet_net` (a soaked net slapped down).
+pub fn moment_takes() -> &'static [TakeFile] {
+    static ALL: OnceLock<Vec<TakeFile>> = OnceLock::new();
+    ALL.get_or_init(|| {
+        #[derive(serde::Deserialize)]
+        struct Json {
+            files: Vec<TakeFile>,
+        }
+        serde_json::from_str::<Json>(include_str!("../../../assets/audio/moments.json"))
+            .map(|t| t.files)
+            .unwrap_or_else(|e| {
+                engine_core::log::error!("audio: assets/audio/moments.json: {e}");
+                Vec::new()
+            })
+    })
+}
+
 /// One body's same moment is heard at most once in this long (s): `spoiled` for a pack of
 /// food, `searched` for one errand.
 const SAME_EVERY_S: f64 = 20.0;
@@ -353,20 +372,22 @@ pub(crate) fn trifle_sound(
         Trifle::Haggled => {
             // Palms clasped on it: a fleshy smack and a firm shake.
             let f = &mut m.foley;
-            f.burst(0.0, 0.03, Biquad::bandpass(fs, 1_300.0, 0.7), 0.3, 0.002);
-            f.strike(
-                0.0,
-                0.003,
-                0.12,
-                modes(
-                    fs,
-                    rng.range(150.0, 200.0),
-                    &[(1.0, 0.05, 1.0), (2.4, 0.02, 0.3)],
-                ),
-            );
-            let b = f.burst(0.08, 0.45, Biquad::bandpass(fs, 2_400.0, 0.8), 0.012, 0.2);
-            b.grains = 0.5;
-            b.wobble = 4.0;
+            if !rec.take(f, "handshake", 0.0, 0.025, 0.9) {
+                f.burst(0.0, 0.03, Biquad::bandpass(fs, 1_300.0, 0.7), 0.3, 0.002);
+                f.strike(
+                    0.0,
+                    0.003,
+                    0.12,
+                    modes(
+                        fs,
+                        rng.range(150.0, 200.0),
+                        &[(1.0, 0.05, 1.0), (2.4, 0.02, 0.3)],
+                    ),
+                );
+                let b = f.burst(0.08, 0.45, Biquad::bandpass(fs, 2_400.0, 0.8), 0.012, 0.2);
+                b.grains = 0.5;
+                b.wobble = 4.0;
+            }
             // `many` here: 1 when the merchant gave a good deal away.
             if many > 0 {
                 if !rec.take(&mut m.foley, "hmph", 0.75, 0.03, 0.7) {
@@ -403,31 +424,39 @@ pub(crate) fn trifle_sound(
             match grade {
                 Grade::Common => 1.2,
                 Grade::Fine => {
-                    // An approving "mm", rising.
-                    m.voice(
-                        throat,
-                        base * 0.95,
-                        Some(base * 1.2),
-                        "mm",
-                        0.35,
-                        1.1,
-                        0.04,
-                        1.5,
-                        0.15,
-                        1.5,
-                    );
+                    // An approving "mm-hm" (a recorded man's, else made, rising).
+                    if high || !rec.take(&mut m.foley, "hum_approve_m", 1.1, 0.02, 1.6) {
+                        m.voice(
+                            throat,
+                            base * 0.95,
+                            Some(base * 1.2),
+                            "mm",
+                            0.35,
+                            1.1,
+                            0.04,
+                            1.5,
+                            0.15,
+                            1.5,
+                        );
+                    }
                     1.9
                 }
                 Grade::Masterwork => {
                     // A low whistle: up, then a long fall.
-                    let up =
-                        m.foley
-                            .burst(1.1, 0.22, Biquad::bandpass(fs, 1_000.0, 30.0), 1.6, 0.5);
-                    up.glide = Some((900.0, 1_500.0, 30.0));
-                    let down =
-                        m.foley
-                            .burst(1.32, 0.55, Biquad::bandpass(fs, 1_400.0, 30.0), 1.6, 0.1);
-                    down.glide = Some((1_450.0, 820.0, 30.0));
+                    if !rec.take(&mut m.foley, "whistle_impressed", 1.1, 0.04, 1.0) {
+                        let up =
+                            m.foley
+                                .burst(1.1, 0.22, Biquad::bandpass(fs, 1_000.0, 30.0), 1.6, 0.5);
+                        up.glide = Some((900.0, 1_500.0, 30.0));
+                        let down = m.foley.burst(
+                            1.32,
+                            0.55,
+                            Biquad::bandpass(fs, 1_400.0, 30.0),
+                            1.6,
+                            0.1,
+                        );
+                        down.glide = Some((1_450.0, 820.0, 30.0));
+                    }
                     2.2
                 }
             }
@@ -557,6 +586,25 @@ mod tests {
     use crate::Sound;
 
     const FS: f32 = 48_000.0;
+
+    #[test]
+    fn the_moment_takes_load_with_every_species() {
+        let files = moment_takes();
+        for species in [
+            "handshake",
+            "whistle_impressed",
+            "hum_approve_m",
+            "wood_floats",
+            "wet_net",
+        ] {
+            assert!(
+                files
+                    .iter()
+                    .any(|t| t.species == species && !t.cuts.is_empty()),
+                "{species}"
+            );
+        }
+    }
 
     #[test]
     fn every_small_moment_sounds_and_ends() {

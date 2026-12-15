@@ -7454,3 +7454,84 @@ sha256 = "102584811a1da788f84718fd0c00690626eee7b092c25cc7f8366c86ccb8d2fb"
 license = "CC0-1.0"
 source = "https://freesound.org/people/Nox_Sound/sounds/474651/"
 author = "Nox_Sound"
+
+# Small moments (handshake): A real handshake (may have room).
+[[file]]
+path = "audio/foley/moments/amadeho_handshake_468255.ogg"
+url = "https://cdn.freesound.org/previews/468/468255_9934095-hq.ogg"
+sha256 = "4b005ac30fcc701419c20925a4693119c766887adbe7ed07c2ffce4552d2c3af"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Amadeho/sounds/468255/"
+author = "Amadeho"
+# Small moments (handshake): Two hands clapped hard, dry.
+[[file]]
+path = "audio/foley/moments/steeltowngaming_handshake_537734.ogg"
+url = "https://cdn.freesound.org/previews/537/537734_11976230-hq.ogg"
+sha256 = "37fac211d67be706bcc5470d59e49c05109f036f72ab4f2d1eeba084b645812b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/steeltowngaming/sounds/537734/"
+author = "steeltowngaming"
+# Small moments (handshake): A dry palm smack on skin.
+[[file]]
+path = "audio/foley/moments/peridactyloptrix_handshake_209764.ogg"
+url = "https://cdn.freesound.org/previews/209/209764_2737063-hq.ogg"
+sha256 = "ab44fa818da88d186173405e52622cfc4ecb2ccd53d2be9353e511736543738b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/peridactyloptrix/sounds/209764/"
+author = "peridactyloptrix"
+# Small moments (whistle_impressed): An awe whistle (wow).
+[[file]]
+path = "audio/foley/moments/inspectorj_whistle_impressed_411923.ogg"
+url = "https://cdn.freesound.org/previews/411/411923_5121236-hq.ogg"
+sha256 = "1b3a9028e2d62338ca4289f086348e79fa6b269f28f96cfae56f9185bbd8224d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/411923/"
+author = "InspectorJ"
+# Small moments (whistle_impressed): An awe whistle, second recorder.
+[[file]]
+path = "audio/foley/moments/inspectorj_whistle_impressed_411924.ogg"
+url = "https://cdn.freesound.org/previews/411/411924_5121236-hq.ogg"
+sha256 = "0943858c6a457da4b582920153f840c5194f1bda1ac81efd96bbd8b568cb609d"
+license = "CC-BY-4.0"
+source = "https://freesound.org/people/InspectorJ/sounds/411924/"
+author = "InspectorJ"
+# Small moments (hum_approve): Hmm? then an approving mhmm (quiet).
+[[file]]
+path = "audio/foley/moments/lasciviousgork_hum_approve_168132.ogg"
+url = "https://cdn.freesound.org/previews/168/168132_2478427-hq.ogg"
+sha256 = "82679f5f852a0ca4fd34702ae93adcdd323d6016d7455b92bec30f79eb932755"
+license = "CC0-1.0"
+source = "https://freesound.org/people/LasciviousGork/sounds/168132/"
+author = "LasciviousGork"
+# Small moments (hum_approve): A young man's hmms and ahhs, many inflections.
+[[file]]
+path = "audio/foley/moments/esperar_hum_approve_170781.ogg"
+url = "https://cdn.freesound.org/previews/170/170781_377731-hq.ogg"
+sha256 = "7b38eea0de501d8c11041b4154dda5af23e2d604b8c32b6d47ce3754739ceb1b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/esperar/sounds/170781/"
+author = "esperar"
+# Small moments (wood_floats): Wooden game pieces rattled and clicked.
+[[file]]
+path = "audio/foley/moments/taure_wood_floats_555190.ogg"
+url = "https://cdn.freesound.org/previews/555/555190_2940947-hq.ogg"
+sha256 = "f992c0f9646e56c3eb37755999f9d25084d0f7cc7f66292303436ff7f89461e8"
+license = "CC0-1.0"
+source = "https://freesound.org/people/taure/sounds/555190/"
+author = "taure"
+# Small moments (wood_floats): Two wooden sticks knocked together.
+[[file]]
+path = "audio/foley/moments/sketchcompod_wood_floats_277585.ogg"
+url = "https://cdn.freesound.org/previews/277/277585_4231259-hq.ogg"
+sha256 = "b09b9153184cd0ecbbf5cba4af372f5ba086c5b0556a8dff1977096e8d67115b"
+license = "CC0-1.0"
+source = "https://freesound.org/people/SketchComPod/sounds/277585/"
+author = "SketchComPod"
+# Small moments (wet_net): A soaked rag dropped onto wet sponges, heavy wet flop.
+[[file]]
+path = "audio/foley/moments/eneasz_wet_net_194456.ogg"
+url = "https://cdn.freesound.org/previews/194/194456_2103700-hq.ogg"
+sha256 = "b8df8ec6acb7002ad25cd432e4984a0b79945bba85b489c0975699220ee1fd43"
+license = "CC0-1.0"
+source = "https://freesound.org/people/Eneasz/sounds/194456/"
+author = "Eneasz"

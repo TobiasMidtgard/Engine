@@ -124,6 +124,11 @@ pub(crate) fn landing_sound(
         Landing::NetHung => {
             let mut rng = Noise::new(seed | 1);
             let mut f = Foley::new(fs, Noise::new(seed ^ 0x4e45_5448));
+            let mut rec = Rec {
+                recordings,
+                wait,
+                rng: Noise::new(seed ^ 0x4e45_5452),
+            };
             // The wet net heaved over the rack's pole: the pole knocks in its forks and
             // creaks under the weight, the wooden floats clack against it and each other.
             let pole = |f: &mut Foley, at: f32, force: f32, rng: &mut Noise| {
@@ -154,19 +159,25 @@ pub(crate) fn landing_sound(
                 ),
             );
             let mut at = 0.08;
-            for _ in 0..rng.range(7.0, 11.0) as usize {
-                at += rng.range(0.04, 0.16);
-                let hz = rng.range(650.0, 1_150.0);
-                f.strike(
-                    at,
-                    0.0015,
-                    rng.range(0.03, 0.08),
-                    modes(fs, hz, &[(1.0, 0.025, 1.0), (2.6, 0.012, 0.35)]),
-                );
+            if rec.take(&mut f, "wood_floats", 0.1, 0.03, 1.0) {
+                at = 1.1;
+            } else {
+                for _ in 0..rng.range(7.0, 11.0) as usize {
+                    at += rng.range(0.04, 0.16);
+                    let hz = rng.range(650.0, 1_150.0);
+                    f.strike(
+                        at,
+                        0.0015,
+                        rng.range(0.03, 0.08),
+                        modes(fs, hz, &[(1.0, 0.025, 1.0), (2.6, 0.012, 0.35)]),
+                    );
+                }
             }
             // The mesh settling with a wet slap.
-            let b = f.burst(0.3, 0.16, Biquad::bandpass(fs, 1_100.0, 0.7), 0.05, 0.05);
-            b.grains = 0.6;
+            if !rec.take(&mut f, "wet_net", 0.3, 0.03, 1.4) {
+                let b = f.burst(0.3, 0.16, Biquad::bandpass(fs, 1_100.0, 0.7), 0.05, 0.05);
+                b.grains = 0.6;
+            }
             f.last(at + 0.4);
             let mut parts = vec![(f, 0.0)];
             // Then the water running out of it, a few drops at a time.

@@ -1,0 +1,244 @@
+{
+ "files": [
+  {
+   "species": "handshake",
+   "calls": [
+    "handshake"
+   ],
+   "file": "audio/foley/moments/amadeho_handshake_468255.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.35,
+     "end": 1.3,
+     "rms": 0.00172
+    },
+    {
+     "start": 3.35,
+     "end": 3.95,
+     "rms": 0.00358
+    }
+   ]
+  },
+  {
+   "species": "handshake",
+   "calls": [
+    "handshake"
+   ],
+   "file": "audio/foley/moments/steeltowngaming_handshake_537734.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.05,
+     "end": 0.45,
+     "rms": 0.01475
+    }
+   ]
+  },
+  {
+   "species": "handshake",
+   "calls": [
+    "handshake"
+   ],
+   "file": "audio/foley/moments/peridactyloptrix_handshake_209764.ogg",
+   "highpass_hz": 150.0,
+   "cuts": [
+    {
+     "start": 0.16,
+     "end": 0.41,
+     "rms": 0.09484
+    }
+   ]
+  },
+  {
+   "species": "whistle_impressed",
+   "calls": [
+    "whistle_impressed"
+   ],
+   "file": "audio/foley/moments/inspectorj_whistle_impressed_411923.ogg",
+   "highpass_hz": 500.0,
+   "cuts": [
+    {
+     "start": 0.08,
+     "end": 0.95,
+     "rms": 0.32304
+    }
+   ]
+  },
+  {
+   "species": "whistle_impressed",
+   "calls": [
+    "whistle_impressed"
+   ],
+   "file": "audio/foley/moments/inspectorj_whistle_impressed_411924.ogg",
+   "highpass_hz": 500.0,
+   "cuts": [
+    {
+     "start": 0.07,
+     "end": 0.92,
+     "rms": 0.2137
+    }
+   ]
+  },
+  {
+   "species": "hum_approve_m",
+   "calls": [
+    "hum_approve_m"
+   ],
+   "file": "audio/foley/moments/lasciviousgork_hum_approve_168132.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 12.52,
+     "end": 13.39,
+     "rms": 0.0174
+    },
+    {
+     "start": 15.18,
+     "end": 16.38,
+     "rms": 0.01286
+    }
+   ]
+  },
+  {
+   "species": "hum_approve_m",
+   "calls": [
+    "hum_approve_m"
+   ],
+   "file": "audio/foley/moments/esperar_hum_approve_170781.ogg",
+   "highpass_hz": 70.0,
+   "cuts": [
+    {
+     "start": 3.59,
+     "end": 5.15,
+     "rms": 0.143
+    },
+    {
+     "start": 6.4,
+     "end": 7.11,
+     "rms": 0.09795
+    },
+    {
+     "start": 9.31,
+     "end": 10.12,
+     "rms": 0.06489
+    },
+    {
+     "start": 19.49,
+     "end": 20.23,
+     "rms": 0.06605
+    },
+    {
+     "start": 26.97,
+     "end": 27.6,
+     "rms": 0.07275
+    },
+    {
+     "start": 38.36,
+     "end": 39.12,
+     "rms": 0.06172
+    }
+   ]
+  },
+  {
+   "species": "wood_floats",
+   "calls": [
+    "wood_floats"
+   ],
+   "file": "audio/foley/moments/taure_wood_floats_555190.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 5.57,
+     "end": 6.52,
+     "rms": 0.03299
+    },
+    {
+     "start": 7.05,
+     "end": 8.14,
+     "rms": 0.03581
+    },
+    {
+     "start": 10.19,
+     "end": 10.83,
+     "rms": 0.01928
+    },
+    {
+     "start": 11.06,
+     "end": 11.72,
+     "rms": 0.03512
+    },
+    {
+     "start": 19.66,
+     "end": 20.14,
+     "rms": 0.02475
+    },
+    {
+     "start": 32.32,
+     "end": 33.03,
+     "rms": 0.01607
+    },
+    {
+     "start": 34.38,
+     "end": 35.12,
+     "rms": 0.01823
+    },
+    {
+     "start": 61.21,
+     "end": 61.83,
+     "rms": 0.00802
+    }
+   ]
+  },
+  {
+   "species": "wood_floats",
+   "calls": [
+    "wood_floats"
+   ],
+   "file": "audio/foley/moments/sketchcompod_wood_floats_277585.ogg",
+   "highpass_hz": 200.0,
+   "cuts": [
+    {
+     "start": 0.0,
+     "end": 1.04,
+     "rms": 0.09015
+    },
+    {
+     "start": 1.16,
+     "end": 1.87,
+     "rms": 0.10193
+    }
+   ]
+  },
+  {
+   "species": "wet_net",
+   "calls": [
+    "wet_net"
+   ],
+   "file": "audio/foley/moments/eneasz_wet_net_194456.ogg",
+   "highpass_hz": 100.0,
+   "cuts": [
+    {
+     "start": 0.15,
+     "end": 1.9,
+     "rms": 0.01569
+    },
+    {
+     "start": 2.48,
+     "end": 4.23,
+     "rms": 0.01113
+    },
+    {
+     "start": 4.64,
+     "end": 5.89,
+     "rms": 0.00859
+    },
+    {
+     "start": 7.98,
+     "end": 9.58,
+     "rms": 0.00609
+    }
+   ]
+  }
+ ]
+}
